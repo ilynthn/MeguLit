@@ -130,7 +130,8 @@ export async function openRemoteGames({ api, invoke, locale }) {
       }
       const actions = document.createElement('div'); actions.className = 'rg-job-actions';
       if (j.reason === 'HOSTED_INSECURE') void offerConsent(actions,j.libraryId,async () => { await call('resume',{ id:j.id }); await updateJobs(); });
-      const ops = active ? ['pause','cancel'] : ['paused','error'].includes(j.status) ? ['resume','cancel'] : j.status === 'importing' ? [] : ['remove'];
+      /* extraction can be cancelled (unpack takes the abort signal) but not paused: resuming would extract from the start */
+      const ops = j.status === 'extracting' ? ['cancel'] : active ? ['pause','cancel'] : ['paused','error'].includes(j.status) ? ['resume','cancel'] : j.status === 'importing' ? [] : ['remove'];
       for (const op of ops) {
         actions.append(button(t[op], async event => {
           event.currentTarget.disabled = true;
@@ -222,7 +223,8 @@ export async function openRemoteGames({ api, invoke, locale }) {
     ({ libraries } = await call('list'));
     if (!d.open) return;
     if (select && libraries.some(s => s.id === select)) current = select;
-    if (!libraries.some(s => s.id === current)) current = libraries[0]?.id || '';
+    /* falling back to another connection: the old folder belongs to the removed one, start at its root */
+    if (!libraries.some(s => s.id === current)) { current = libraries[0]?.id || ''; folder = '/'; }
     if (!libraries.length) { setMode(mode === 'add' && !select ? 'add' : 'empty'); return; }
     if (mode !== 'add' || select) { setMode('browse'); await go(select ? '/' : folder); }
     else renderSources();

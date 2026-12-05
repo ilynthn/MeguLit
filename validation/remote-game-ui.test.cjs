@@ -142,6 +142,93 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
   }
 });
 
+test('connection manager shows remove errors, a removed connection falls back to the next one at its root, extraction offers only cancel', { skip:!edge }, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-fixes-'));
+  let browser, web;
+  t.after(async () => { await browser?.stop(); web?.close(); await fs.promises.rm(root,{ recursive:true,force:true,maxRetries:10,retryDelay:100 }); });
+  web = await startWeb(); browser = await startEdge(path.join(root,'edge'));
+  await browser.send('Page.navigate',{ url:'http://127.0.0.1:'+web.address().port+'/remote-games.js' });
+  const r = await browser.evaluate(`(async () => {
+    const { openRemoteGames } = await import('/remote-games.js');
+    const { openConnections } = await import('/remote-connections.js');
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/remote-connections.css';
+    await new Promise(done => { css.onload = css.onerror = done; document.head.append(css); });
+    const until = async (fn, what) => { for (let i=0;i<300;i++) { if (fn()) return; await new Promise(r=>setTimeout(r,10)); } throw Error('UI wait timed out: '+what); };
+    const out = {};
+    /* 1. removing a connection fails before the form was ever used */
+    {
+      const api = async (action,req) => {
+        if (req.operation==='list') return { libraries:[{ id:'drive', protocol:'webdav', name:'Fixture NAS' }] };
+        if (req.operation==='remove') throw Error('HOSTED_NETWORK');
+      };
+      const dialog = await openConnections('games',null,{ api,locale:'zh' });
+      await until(()=>dialog.querySelector('.rc-row button'),'connection row');
+      dialog.querySelector('.rc-row button').click();
+      const result = dialog.querySelector('.rc-result');
+      await until(()=>result.querySelector('strong').textContent,'remove error');
+      out.removeError = [getComputedStyle(result).display!=='none', result.dataset.state, result.querySelector('strong').textContent, result.querySelector('span').textContent.length>0];
+      dialog.close();
+    }
+    /* 2. browse a subfolder of A, remove A through Manage connections, B takes over */
+    {
+      document.body.replaceChildren();
+      let libraries = [{ id:'a', protocol:'webdav', name:'A' },{ id:'b', protocol:'webdav', name:'B' }];
+      const browsed = [];
+      const api = async (action,req) => {
+        switch (req.operation) {
+          case 'list': return { libraries };
+          case 'remove': libraries = libraries.filter(l => l.id!==req.libraryId); return {};
+          case 'state': return { jobs:[],destination:'Games' };
+          case 'browse':
+            browsed.push(req.libraryId+':'+req.path);
+            if (req.path==='/') return { items:[{ path:'/Deep',name:'Deep',dir:true,size:null,kind:'folder',modified:null }],cursor:null };
+            return { items:[{ path:'/Deep/Game.zip',name:'Game.zip',dir:false,size:1,kind:'archive',modified:null }],cursor:null };
+        }
+        return {};
+      };
+      const d = await openRemoteGames({ api,locale:'zh',invoke:async () => [] });
+      await until(()=>d.querySelector('.remote-entries .remote-folder'),'root of A');
+      d.querySelector('.remote-entries .remote-folder').click();
+      await until(()=>browsed.at(-1)==='a:/Deep' && d.querySelector('.remote-entries li[data-kind=archive]'),'subfolder of A');
+      d.querySelector('[data-manage]').click();
+      const manager = await (async () => { await until(()=>document.querySelector('.remote-connections-dialog .rc-row button'),'manager'); return document.querySelector('.remote-connections-dialog'); })();
+      manager.querySelector('.rc-row button').click();
+      await until(()=>browsed.some(b=>b.startsWith('b:')) && d.querySelector('.remote-entries li'),'fallback to B');
+      out.fallback = [browsed.filter(b=>b.startsWith('b:')), d.querySelector('[data-source=b]')?.getAttribute('aria-pressed'), d.querySelectorAll('[data-path] .rg-crumb').length];
+      manager.close(); d.querySelector('[data-close]').click();
+    }
+    /* 3. a job that is extracting */
+    {
+      document.body.replaceChildren();
+      let job = { id:'job',name:'Game.zip',status:'extracting',received:5,total:5 };
+      const ops = [];
+      const api = async (action,req) => {
+        ops.push(req.operation);
+        switch (req.operation) {
+          case 'list': return { libraries:[{ id:'drive', protocol:'webdav', name:'Fixture NAS' }] };
+          case 'browse': return { items:[],cursor:null };
+          case 'state': return { jobs:job ? [job] : [],destination:'Games' };
+          case 'pause': job.status='paused'; return {};
+          case 'dismiss': job=null; return {};
+        }
+        return {};
+      };
+      const d = await openRemoteGames({ api,locale:'zh',invoke:async () => [] });
+      await until(()=>d.querySelector('.rg-job[data-status=extracting]'),'extracting row');
+      out.extractingButtons = [...d.querySelectorAll('[data-jobs] button')].map(b=>b.textContent);
+      [...d.querySelectorAll('[data-jobs] button')].find(b=>b.textContent==='取消').click();
+      await until(()=>!d.querySelector('.rg-job'),'cancelled');
+      out.cancelOps = ops.filter(o=>['pause','dismiss'].includes(o));
+      d.querySelector('[data-close]').click();
+    }
+    return out;
+  })()`);
+  assert.deepEqual(r.removeError,[true,'bad','连不上服务器',true],'a failed remove is shown with its cause and fix');
+  assert.deepEqual(r.fallback,[['b:/'],'true',1],'the remaining connection opens at its root, not the removed one\'s folder');
+  assert.deepEqual(r.extractingButtons,['取消'],'extracting: no pause, only cancel');
+  assert.deepEqual(r.cancelOps,['pause','dismiss'],'cancel stops extraction, then removes the job');
+});
+
 test('library toolbar and the add game dialog open the storage browser, which guides to adding a connection', { skip:!edge, timeout:240000 }, async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-entry-')), root = path.join(temp,'root');
   fs.mkdirSync(root);

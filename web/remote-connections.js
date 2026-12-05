@@ -190,7 +190,12 @@ export async function openConnections(group, onChange, { api = desktopCall, loca
   dialog.setAttribute('aria-label', t[group]);
   const form = connectionForm(group, { api, locale, onCancel:() => dialog.close(), onSaved:async () => { await refresh(); await onChange?.(); } });
   dialog.querySelector('.rc-body').append(form);
-  const list = dialog.querySelector('[data-connections]'), status = form.querySelector('.rc-result strong');
+  const list = dialog.querySelector('[data-connections]'), result = form.querySelector('.rc-result');
+  /* .rc-result is hidden until it has a state, so an error shown here must set one too */
+  const failed = e => {
+    result.dataset.state = 'bad';
+    result.querySelector('strong').textContent = connectionError(e, t); result.querySelector('span').textContent = connectionFix(e, t);
+  };
   async function refresh() {
     const { libraries } = await call({ operation:'list' });
     if (!dialog.open) return;
@@ -203,7 +208,7 @@ export async function openConnections(group, onChange, { api = desktopCall, loca
       remove.onclick = async () => {
         remove.disabled = true;
         try { await call({ operation:'remove', libraryId:entry.id }); await refresh(); await onChange?.(); }
-        catch (e) { status.textContent = connectionError(e, t); remove.disabled = false; }
+        catch (e) { failed(e); remove.disabled = false; }
       };
       text.innerHTML = `<span class="rc-type-icon">${protocolIcon(entry.protocol)}</span><span><strong></strong><small></small></span>`;
       text.querySelector('strong').textContent = entry.name; text.querySelector('small').textContent = protocolName(group, entry.protocol, locale);
@@ -213,6 +218,6 @@ export async function openConnections(group, onChange, { api = desktopCall, loca
   }
   dialog.addEventListener('close', () => dialog.remove(), { once:true });
   document.body.append(dialog); dialog.showModal();
-  await refresh().catch(e => { status.textContent = connectionError(e, t); });
+  await refresh().catch(failed);
   return dialog;
 }
