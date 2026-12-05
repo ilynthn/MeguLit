@@ -18,7 +18,7 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 
 | 引擎 | 已有读取或使用 | 窗口证据与后续工作 |
 |---|---|---|
-| KiriKiri / KAG | KS 标签、SCN/PSB 正文等；运行时也有 MessageLayer 字框 | [#1923 草稿](https://github.com/ilynthn/MeguLit/pull/1923) 读取 Config.tjs 画布、current、position、locate、前后台页和显式字体样式。ファタモルガーナの館（海市蜃楼之馆）两段 omake.ks 指令摘录的上边距从 420 变到 440，阅读层回放通过。完整发行版中 48280 个活动记录仍未取得布局。需区分只改说话人状态的条件宏与真正改窗口的分支，并验证入口标签的状态汇合。deffont/defstyle 及编译 SCN 待做 |
+| KiriKiri / KAG | KS 标签、SCN/PSB 正文等；运行时也有 MessageLayer 字框 | [#1923 草稿](https://github.com/ilynthn/MeguLit/pull/1923) 读取 Config.tjs 画布、current、position、locate、前后台页和显式样式，追踪条件宏和跨剧本入口。ファタモルガーナの館（海市蜃楼之馆）日版 Steam 整本有 473 / 48280 条获得布局（0.98%），第九章连续三句的正文上沿 420 → 100 → 420 已在阅读层回放。第八章 char_setopt 执行 TJS 循环，后续立绘宏在运行时注册，读取器尚不能证明它们对消息层的影响。整本过半覆盖、deffont/defstyle 和编译 SCN 待做 |
 | TyranoScript | KS 标签、宏、字体颜色与注音 | [#1920](https://github.com/ilynthn/MeguLit/pull/1920) 已实现。current、position、font/resetfont、layopt 和 ptext 分别影响层、框、字形、可见性和独立文字。画布来自 Config.tjs。读取外框、内层固定偏移和文字留白，再按当前层选择。真实样本的两个窗口宏分别设置 message0 和 message1。无法静态判断的 JS、切页和条件分支清除布局 |
 | NScripter | 读取点击分段、分页、语音和注音 | [#1919](https://github.com/ilynthn/MeguLit/pull/1919) 已实现经典横排字面量。setwindow 的正文原点、字数、行数、字号、字间和行间距决定文本矩形；末尾的背景区域可大于正文。setwindow2 只改背景。默认 640×480 及显式 320/400/640/800 模式已接。子程序、未决命令及动态参数清除布局。うみねこのなく頃に（海猫鸣泣之时）EP1 的窗口摘录可回放。基线读取整本得到 0 个场景，第 20622 行首次触发字符串显示缺陷。[独立修复 #1921](https://github.com/ilynthn/MeguLit/pull/1921) 已用整本回放得到 22 个场景、14104 行 |
 | Ren’Py | 源码或编译 AST 的 Say、菜单和角色；运行时可另取字形框 | [#1925](https://github.com/ilynthn/MeguLit/pull/1925) 读取桌面标准 say 的 window/what 样式、GUI 变量，以及 nvl clear 后首个固定高度条目。Ren'Py Tutorial（Ren'Py 教程）日文摘录两种模式的阅读层回放通过。动态样式、后续 NVL 条目、仅有编译 screen 的布局待做。[引擎文档](https://www.renpy.org/doc/html/screen_special.html) |
