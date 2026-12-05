@@ -51,7 +51,20 @@ public static partial class HookBridge {
  static void ScheduleEmbedSync(){bool start=false;lock(EmbedSyncGate){if(!EmbedSyncRunning&&EmbedSyncQueue.Count>0){EmbedSyncRunning=true;start=true;}}if(!start)return;Action run=RunEmbedSync;var dispatch=EmbedSyncDispatch;if(dispatch!=null)dispatch(run);else ThreadPool.QueueUserWorkItem(_=>run());}
  static void RunEmbedSync(){bool running=true;try{for(;;){string key;lock(EmbedSyncGate){if(EmbedSyncQueue.Count==0){EmbedSyncRunning=false;running=false;Monitor.PulseAll(EmbedSyncGate);return;}key=EmbedSyncQueue.Dequeue();EmbedSyncPending.Remove(key);}ThreadParam tp=default(ThreadParam);bool hasTp=false,want=false;lock(Gate){Candidate c;if(Candidates.TryGetValue(key,out c)){hasTp=true;want=WantEmbed(key,out tp);}}if(hasTp){try{var fn=_Luna_UseEmbed;if(fn!=null)fn(tp,want);}catch{}}}}finally{if(running)lock(EmbedSyncGate){EmbedSyncRunning=false;Monitor.PulseAll(EmbedSyncGate);}}}
  static void FlushEmbedSync(){if(EmbedSyncDispatch!=null||Monitor.IsEntered(Gate)){ScheduleEmbedSync();return;}for(;;){bool runHere=false;lock(EmbedSyncGate){if(!EmbedSyncRunning&&EmbedSyncQueue.Count==0)return;if(!EmbedSyncRunning){EmbedSyncRunning=true;runHere=true;}else Monitor.Wait(EmbedSyncGate);}if(runHere)RunEmbedSync();}}
- [UnmanagedFunctionPointer(CallingConvention.Cdecl,CharSet=CharSet.Unicode)] delegate void DLuna_EmbedCallback(ThreadParam tp,string text,string trans); static DLuna_EmbedCallback _Luna_EmbedCallback; static void Luna_EmbedCallback(ThreadParam tp,string text,string trans){_Luna_EmbedCallback(tp, text, trans);}
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl,CharSet=CharSet.Unicode)] delegate void DLuna_EmbedCallback(ThreadParam tp,string text,string trans); static DLuna_EmbedCallback _Luna_EmbedCallback; static void Luna_EmbedCallback(ThreadParam tp,string text,string trans){
+  _Luna_EmbedCallback(tp,text,trans);
+  ReportWriteback(tp,text,!String.IsNullOrEmpty(trans)&&trans!=text);
+ }
+ static string ReportedWritebackStream,ReportedWritebackText;static bool ReportedReplaced;
+ static void ReportWriteback(ThreadParam tp,string text,bool replaced){
+  lock(Gate){
+   string id=tp.Key();
+   if(id!=Selected||String.IsNullOrEmpty(text)||text.Length>4096)return;
+   if(ReportedWritebackStream==id&&ReportedWritebackText==text&&ReportedReplaced==replaced)return;
+   ReportedWritebackStream=id;ReportedWritebackText=text;ReportedReplaced=replaced;
+   Emit(new{type="hookWriteback",stream=id,text=text,replaced=replaced});
+  }
+ }
  [UnmanagedFunctionPointer(CallingConvention.Cdecl,CharSet=CharSet.Unicode)] delegate void DLuna_SettingsEx(uint pid,uint wait,byte charset,[MarshalAs(UnmanagedType.I1)]bool setCharset,string font,uint display,[MarshalAs(UnmanagedType.I1)]bool skip,[MarshalAs(UnmanagedType.I1)]bool clear,[MarshalAs(UnmanagedType.I1)]bool setSize,float size,[MarshalAs(UnmanagedType.I1)]bool veh,string unitydir); static DLuna_SettingsEx _Luna_SettingsEx; static void Luna_SettingsEx(uint pid,uint wait,byte charset,bool setCharset,string font,uint display,bool skip,bool clear,bool setSize,float size,bool veh,string unitydir){_Luna_SettingsEx(pid, wait, charset, setCharset, font, display, skip, clear, setSize, size, veh, unitydir);}
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr LoadLibraryEx(string path,IntPtr file,uint flags);
  [DllImport("kernel32.dll",CharSet=CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module,string name);
@@ -835,7 +848,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
  static string AnswerState(){try{return EmbedStateKey()+"|"+LeaveGen+"|"+Interlocked.Read(ref EmbedGen);}catch{return null;}}
  /* askedState: AnswerState() when the line was asked; an answer is remembered only if nothing changed since. line: the first answer set the selected line (LastEmbedText), covered: what it set LastEmbedCovered to */
  static void RememberAnswer(ThreadParam tp,string text,string reply,string askedState,bool line,bool covered){if(String.IsNullOrEmpty(reply))return;lock(Gate){if(tp.Key()!=Selected)return;string now=AnswerState();if(now==null||now!=askedState)return;if(MemoState!=now||MemoAnswers.Count>=4096){MemoAnswers.Clear();MemoState=now;}MemoAnswers[text]=new MemoAnswer{reply=reply,line=line,covered=covered};}}
- static bool AnswerFromMemo(ThreadParam tp,string text){lock(Gate){MemoAnswer m;if(tp.Key()!=Selected||MemoState!=AnswerState()||!MemoAnswers.TryGetValue(text,out m))return false;_Luna_EmbedCallback(tp,text,m.reply);if(m.line){LastEmbedAt=DateTime.UtcNow;LastEmbedText=text;LastEmbedCovered=m.covered;}return true;}}
+ static bool AnswerFromMemo(ThreadParam tp,string text){lock(Gate){MemoAnswer m;if(tp.Key()!=Selected||MemoState!=AnswerState()||!MemoAnswers.TryGetValue(text,out m))return false;Luna_EmbedCallback(tp,text,m.reply);if(m.line){LastEmbedAt=DateTime.UtcNow;LastEmbedText=text;LastEmbedCovered=m.covered;}return true;}}
  static string EmbedStateKey(){lock(Gate){Candidate c=null;if(Selected!="")Candidates.TryGetValue(Selected,out c);return Selected+"|"+Enabled+"|"+Connected+"|"+SeparateTmpTarget+"|"+ReplacementEnabled+"|"+TranslateMode+"|"+MarksMode+"|"+MarksPaused+"|"+GlyphAll+"|"+SkipHeld+"|"+EngineDialogHidden+"|"+HookTarget.ChineseText+"|"+(c==null?"-":c.embed+"|"+c.hideOnly+"|"+c.glyphHide+"|"+c.gdiProbe);}}
  static void SyncEmbedGeneration(){if(!Connected)return;string key;try{key=EmbedStateKey();}catch{return;}lock(EmbedGenGate){if(key==EmbedState)return;try{if(EmbedView==null){EmbedMem=System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("EMBED_SHARED_MEM"+Pid);EmbedView=EmbedMem.CreateViewAccessor(16,8);}EmbedView.Write(0,++EmbedGen);EmbedState=key;}catch(Exception e){EmbedView=null;if(!EmbedGenNoted){EmbedGenNoted=true;Diagnostic("embed generation unavailable "+e.Message);}}}}
  /* 2026-11-20 how long the bridge takes to answer a line the game thread waits for (OnEmbed), reported every 30 s with the slowest line: the game-side histogram ("MeguLit embed waits") says the game waited, this one says whether the bridge was the slow part */
@@ -872,7 +885,7 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
   }
   if(AnswerFromMemo(tp,text))return;if((tp.Key()==Selected||redraw)&&DialogueLike(text)){bool wasZh=HookTarget.ChineseText;HookTarget.ConfirmJapanese(text);if(HookTarget.ChineseText!=wasZh){lock(Gate)MarkAllEmbedDirty();ScheduleEmbedSync();}}
   string askedState=AnswerState();
-  if(GlyphAll&&Selected!=""&&tp.Key()==Selected&&GlyphAllOk(text)){GlyphLine(text);GlyphDrain(8);try{Luna_EmbedCallback(tp,text,text);}catch(Exception e){Diagnostic("glyph dots embed passthrough failed "+e.Message);return;}RememberAnswer(tp,text,text,askedState,false,false);lock(Gate){ReceivedText=true;ReplacementCallback=true;}RememberStream();/* the next launch pre-selects this stream before the first line, so caching engines never rasterise a real dialogue glyph */return;}
+  if(GlyphAll&&Selected!=""&&tp.Key()==Selected&&GlyphAllOk(text)){ReportWriteback(tp,text,false);GlyphLine(text);GlyphDrain(8);try{Luna_EmbedCallback(tp,text,text);}catch(Exception e){Diagnostic("glyph dots embed passthrough failed "+e.Message);return;}RememberAnswer(tp,text,text,askedState,false,false);lock(Gate){ReceivedText=true;ReplacementCallback=true;}RememberStream();/* the next launch pre-selects this stream before the first line, so caching engines never rasterise a real dialogue glyph */return;}
   lock(Gate){
    Candidate candidate;
    if(!redraw){

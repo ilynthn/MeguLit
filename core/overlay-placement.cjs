@@ -265,7 +265,7 @@ class OverlayPlacement {
        on every line and came back only while a calibration switched the mode) */
     /* 2026-11-21 r29 (owner, 千恋＊万花: lines tripled, the place moving, the original flashing): only for a game whose lines no engine reports
        with places (STEINS;GATE/MAGES); a game with an engine path (KiriKiri) keeps the note and its hide timing as before */
-    if (!this.hideSeen && !this.engineSeen && this.replaced()) { this.why('greplaced:' + id, 'not placed: glyph line ' + (Number(table.seq) || 0) + ' unhidden, but the write-back replaced the original (the reader draws it)'); if (this.current?.id === id) this.clear(); return; }
+    if (!this.hideSeen && !this.engineSeen && this.replaced(table.text)) { this.why('greplaced:' + id, 'not placed: glyph line ' + (Number(table.seq) || 0) + ' unhidden, but the write-back replaced the original (the reader draws it)'); if (this.current?.id === id) this.clear(); return; }
     /* 2026-11-21 (owner incr9, 千恋＊万花: glyph lines 7-25 arrived as "the game draws it itself" between the KiriKiri lines placed hidden at
        374,707): once an engine has placed one of this game's lines hidden, the engine's places are the source and the glyph path is only
        the fallback for games without one. An unhidden glyph line then sends no `visible` note that could keep the reader's Japanese away. */
