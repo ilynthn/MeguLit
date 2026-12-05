@@ -150,6 +150,9 @@ return (async()=>{
    await page.evaluate(async()=>{
     const family=getComputedStyle(document.documentElement).getPropertyValue('--megulit-gal-cn-font').trim();
     if(family)await document.fonts.load('16px '+family,'中文').catch(()=>{});
+    // Bootstrap sets ready after applying preferences. Let Edge paint that initial
+    // surface before the first recorded bridge event changes it to a bound game.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    });
    observer=await DomSampler.connect(page.c.ws.url,scenario.sampleEvery);
   }
