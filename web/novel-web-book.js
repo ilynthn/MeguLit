@@ -240,7 +240,9 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
         shell.dataset.cut = 'head';
         const tail = node.cloneNode(false);
         tail.removeAttribute('id');
-        tail.dataset.cut = 'tail';
+        /* 「接着上一页」和「接到下一页」分开记：中间那一片两样都是，缩进看前者，末行对齐看后者 */
+        delete tail.dataset.cut;
+        tail.dataset.cont = '';
         tail.append(...rest);
         return [tail, ...nodes.slice(i + 1)];
       }

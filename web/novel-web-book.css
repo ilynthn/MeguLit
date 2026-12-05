@@ -91,7 +91,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-ja { color: var(--ink); font-family: var(--nwb-font-ja); }
 .nwb .nw-zh { color: var(--ink-2); font-family: var(--nwb-font-zh); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; letter-spacing: .02em; }
 .nwb[data-indent="on"] .nw-row p { text-indent: 1em; }
-.nwb[data-indent="on"] .nw-row p[data-cut="tail"], .nwb .nw-row[data-cut="tail"] > p:first-child[data-cut="tail"] { text-indent: 0; }
+.nwb[data-indent="on"] .nw-row p[data-cont] { text-indent: 0; }
 /* 段落被切到下一页：本页这半截的最后一行照常靠起始边，不两端撑开 */
 .nwb p[data-cut="head"] { text-align-last: start; }
 .nwb .nw-br { block-size: calc(var(--nwb-size) * var(--nwb-lh) * .5); }

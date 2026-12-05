@@ -53,7 +53,7 @@ const rowsFor = chapter => {
     if (i === 12) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
     const k = (i + chapter * 3) % JA.length;
     /* 第一话第 50 段特别长：跨好几页，用来测恢复位置时分得清是哪一片 */
-    const long = chapter === 0 && i === 50 ? 30 : i % 9 === 4 ? 5 : 1;
+    const long = chapter === 0 && i === 50 ? 45 : i % 9 === 4 ? 5 : 1;
     const text = JA[k].repeat(long);
     rows.push({ t: 'p', ja: { text, tokens: i % 2 ? tokens(text) : undefined }, zh: [ZH[k].repeat(long)], state: 'ok', conf: 0.9 });
   }
@@ -383,6 +383,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await shot('07-doc');
     /* 长段落跨了好几页：记住的是中间那一片，重新打开回到那一片，不落到最后一片 */
     await ev('mount(0)');
+    /* 等 MeguLit 补译回来再量：补译那一行会让后面的分页整体挪动 */
+    for (let i = 0; i < 100 && !(await ev(`book().pagesText().join('').includes('推开门后')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    await ev('settle()');
     const docStarts = await ev('book().pageStarts()');
     const middle = docStarts.findIndex((start, i) => start === docStarts[i + 1]);
     assert.ok(middle > 0, '样文里有一段跨了三页以上（两页都从这段开始）');
