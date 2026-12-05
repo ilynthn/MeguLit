@@ -548,6 +548,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             else{failedKey=key;failedMods=mods;retryAt=DateTime.UtcNow.AddMilliseconds(1500);}
         }
         public void Release(){if(heldKey!=0){UnregisterHotKey(IntPtr.Zero,id);heldKey=0;heldMods=0;}}
+        public bool Held{get{return heldKey!=0;}}
     }
     static readonly GameKey FollowKeyHold=new GameKey(0x545);
     static bool GameKeyInFront(){IntPtr front=GetForegroundWindow();return TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(GetAncestor(front,3)==GetAncestor(Target,3)||Overlay!=IntPtr.Zero&&GetAncestor(front,3)==GetAncestor(Overlay,3));}
@@ -1135,7 +1136,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
            helpers. Unset, everything below runs as before (users never set it) */
         bool noHotkeys=Environment.GetEnvironmentVariable("MEGULIT_NO_HOTKEYS")=="1";
         /* 2026-11-27 the keys are the player's (BridgeHotkeys.cs, core/hotkeys.cjs): Alt+T / Alt+H / Alt+M / Alt+L unless chosen otherwise */
-        BridgeHotkeys.ConfigureFromEnvironment();BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;FollowKeyHold.Want(BridgeHotkeys.FollowMods,BridgeHotkeys.FollowKey);BridgeHotkeys.InFront=MouseKeysInFront;BridgeHotkeys.ApplyGlobal(noHotkeys);BridgeHotkeys.UpdateMouseHook(noHotkeys);
+        BridgeHotkeys.ConfigureFromEnvironment();BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;FollowKeyHold.Want(BridgeHotkeys.FollowMods,BridgeHotkeys.FollowKey);BridgeHotkeys.InFront=MouseKeysInFront;BridgeHotkeys.KeyLive=delegate(int i){return i<3?BridgeHotkeys.SlotHeld(i):i==BridgeHotkeys.Log?BacklogHeldKey!=0:i==BridgeHotkeys.Follow&&FollowKeyHold.Held;};BridgeHotkeys.ApplyGlobal(noHotkeys);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);
         bool hotkey=!noHotkeys&&BridgeHotkeys.SlotOk(0),coverHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(1),modeHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(2);
         /* E476: a helper left running by another MeguLit folder (an older download) holds Alt+T: end it and take the keys */
         /* E540: side-by-side test copies (MEGULIT_SIDE_BY_SIDE=1, E530) share the PC with other MeguLit folders on purpose;
@@ -1145,8 +1146,8 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         Emit(new{type="ready",hotkey=hotkey,coverHotkey=coverHotkey,modeHotkey=modeHotkey,coverEnabled=true,interfaceMode="normal"});
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
-        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64());}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired))HotkeyAction((ulong)BridgeHotkeys.Ids[fired]);
-          if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
+        try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64());}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired)){MaskAltRelease();HotkeyAction((ulong)BridgeHotkeys.Ids[fired]);};
+          if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);BridgeHotkeys.UpdateKeyHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}
           try{Glass.Follow(Overlay,TranslationMode&&Target!=IntPtr.Zero&&LayersMayFloat&&IsShown&&Overlay!=IntPtr.Zero&&IsWindowVisible(Overlay)&&!IsIconic(Overlay)&&!IsIconic(Target));}catch{}Thread.Sleep(Dragging?8:Target==IntPtr.Zero?250:16);}}

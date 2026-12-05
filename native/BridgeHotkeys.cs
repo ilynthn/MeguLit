@@ -47,6 +47,7 @@ public static class BridgeHotkeys {
     public static bool PauseChanged(){bool p=Paused;if(p==LastPaused)return false;LastPaused=p;return true;}
     /* slot 0..2 has what it wants (its key held, or no keyboard key wanted) */
     public static bool SlotOk(int i){return Ok[i];}
+    public static bool SlotHeld(int i){return i>=0&&i<3&&HeldKeys[i]!=0;}
     public static bool AllOk{get{return Ok[0]&&Ok[1]&&Ok[2];}}
     /* (un)registers menu / cover / bind to match the wanted keys; true when anything changed. Called on the bridge's main thread,
        which owns the WM_HOTKEY messages */
@@ -60,7 +61,10 @@ public static class BridgeHotkeys {
         }
         return changed;
     }
-    public static void ReleaseAll(){for(int i=0;i<3;i++)if(HeldKeys[i]!=0){UnregisterHotKey(IntPtr.Zero,Ids[i]);HeldKeys[i]=0;HeldMods[i]=0;}StopMouseHook();}
+    public static void ReleaseAll(){for(int i=0;i<3;i++)if(HeldKeys[i]!=0){UnregisterHotKey(IntPtr.Zero,Ids[i]);HeldKeys[i]=0;HeldMods[i]=0;}StopMouseHook();StopKeyHook();}
+    /* the slot whose keyboard key works right now: menu / cover / bind while RegisterHotKey holds them; the bridge adds the log key
+       and the follow key (held by GalWindowBridge only while the bound game is in front) */
+    public static Func<int,bool> KeyLive=delegate(int i){return i<3&&HeldKeys[i]!=0;};
     /* the log key for BacklogHotkeyTick: its keyboard key, or none */
     public static uint LogMods{get{return Keys[Log]!=0?Mods[Log]:0;}}
     public static uint LogKey{get{return Keys[Log];}}
@@ -129,6 +133,59 @@ public static class BridgeHotkeys {
         thread.IsBackground=true;thread.Name="MeguLit mouse keys";HookThread=thread;thread.Start();ready.WaitOne(2000);
     }
     static void StopMouseHook(){if(HookThread==null)return;if(HookThreadId!=0)PostThreadMessage(HookThreadId,0x12,UIntPtr.Zero,IntPtr.Zero);HookThread=null;HookThreadId=0;for(int i=0;i<Swallowed.Length;i++)Swallowed[i]=false;}
+
+    /* ---- keyboard ----
+       2026-12-06 (QQ, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「剧情中途按 alt+t 会退回游戏主页，字幕卡死在那」). RegisterHotKey turns Alt+T into
+       WM_HOTKEY, but the T still goes down in the system's key state: a game that polls the keyboard (GetAsyncKeyState / DirectInput,
+       Artemis) reads a T press, and in this game T goes back to the start. While the bound game (or MeguLit's own layer) is in front,
+       a low-level keyboard hook takes the key of a working hotkey before the system records it, and the action fires from here (the
+       bridge's main loop, the same as a mouse key). Elsewhere the hook lets everything through and RegisterHotKey works as before. */
+    [StructLayout(LayoutKind.Sequential)] struct KeyInfo{public uint vkCode,scanCode,flags,time;public UIntPtr extra;}
+    static readonly LowLevelProc KeyProcRef=KeyProc;
+    static IntPtr KeyHook=IntPtr.Zero;static Thread KeyThread;static uint KeyThreadId;
+    /* per key: 0 up, 1 its press went on to the game (its repeats and release go on too), 2 MeguLit took its press */
+    static readonly byte[] KeyState=new byte[256];
+    public static bool KeyHookActive{get{return KeyThread!=null;}}
+    /* the slot a keyboard key with exactly these modifiers belongs to, or -1 */
+    internal static int KeySlot(uint vk,uint mods){for(int i=0;i<Keys.Length;i++)if(Keys[i]!=0&&Keys[i]==vk&&Mods[i]==mods)return i;return -1;}
+    /* what the hook does with one key message: 0 pass it on, 1 take it, 2 take it and fire slot (out) */
+    internal static int KeyDecision(uint message,uint vk,uint mods,byte[] state,Func<int,bool> live,bool inFront,bool paused,out int slot){
+        slot=-1;if(vk>255)return 0;
+        bool down=message==0x100||message==0x104,up=message==0x101||message==0x105;
+        if(up){bool taken=state[vk]==2;state[vk]=0;return taken?1:0;}
+        if(!down)return 0;
+        if(state[vk]==2)return 1; /* auto-repeat of a key MeguLit took */
+        /* a press that went on to the game keeps going: Alt pressed while T repeats does not take T's release away (T would stay down) */
+        if(state[vk]==1)return 0;
+        int s=paused||!inFront?-1:KeySlot(vk,mods);
+        if(s<0||!live(s)){state[vk]=1;return 0;}
+        state[vk]=2;slot=s;return 2;
+    }
+    static IntPtr KeyProc(int code,IntPtr w,IntPtr l){
+        try{
+            if(code>=0){
+                var info=(KeyInfo)Marshal.PtrToStructure(l,typeof(KeyInfo));int slot;
+                int d=KeyDecision((uint)w.ToInt64(),info.vkCode,ModsNow(),KeyState,KeyLive,InFront(),Paused,out slot);
+                if(d==2)Fired.Enqueue(slot);
+                if(d!=0)return (IntPtr)1;
+            }
+        }catch{}
+        return CallNextHookEx(KeyHook,code,w,l);
+    }
+    /* the hook runs while some action is on a keyboard key */
+    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    static void StartKeyHook(){
+        var ready=new ManualResetEvent(false);
+        var thread=new Thread(delegate(){
+            KeyThreadId=GetCurrentThreadId();
+            KeyHook=SetWindowsHookEx(13,KeyProcRef,GetModuleHandle(null),0);
+            ready.Set();
+            HookMsg m;while(KeyHook!=IntPtr.Zero&&GetMessage(out m,IntPtr.Zero,0,0)>0){}
+            if(KeyHook!=IntPtr.Zero)UnhookWindowsHookEx(KeyHook);KeyHook=IntPtr.Zero;
+        });
+        thread.IsBackground=true;thread.Name="MeguLit keyboard keys";KeyThread=thread;thread.Start();ready.WaitOne(2000);
+    }
+    static void StopKeyHook(){if(KeyThread==null)return;if(KeyThreadId!=0)PostThreadMessage(KeyThreadId,0x12,UIntPtr.Zero,IntPtr.Zero);KeyThread=null;KeyThreadId=0;for(int i=0;i<KeyState.Length;i++)KeyState[i]=0;}
     /* --mode-self-test: what is a key, which slot a button belongs to, configure/off */
     internal static bool SelfTest(){
         if(!KeyValid(1,0x54)||!KeyValid(6,0x71)||!KeyValid(8,0x4C)||KeyValid(4,0x4C)||KeyValid(0,0x4C)||KeyValid(16,0x4C)||KeyValid(1,0x12))return false;
@@ -138,6 +195,21 @@ public static class BridgeHotkeys {
         bool ok=MouseSlot(2,0)==Menu&&MouseSlot(2,1)==-1&&MouseSlot(1,2)==Cover&&MouseSlot(3,0)==-1&&Keys[Bind]==0x71&&Mods[Bind]==3&&LogKey==0&&Keys[Menu]==0;
         Configure(new Dictionary<string,object>{{"coverMods",0},{"coverKey",0},{"coverMouse",1}});ok=ok&&Mouse[Cover]==0&&Mouse[Menu]==2;
         ok=ok&&FollowKey==0x52&&FollowMods==1;Configure(new Dictionary<string,object>{{"followMods",0},{"followKey",0},{"followMouse",3}});ok=ok&&MouseSlot(3,0)==Follow&&FollowKey==0;
-        Defaults();return ok&&Keys[Menu]==0x54&&LogKey==0x4C&&FollowKey==0x52;
+        Defaults();ok=ok&&Keys[Menu]==0x54&&LogKey==0x4C&&FollowKey==0x52;
+        /* the keyboard hook: Alt+T in front is taken with its repeats and release and fires menu once; T alone, Alt+T with another
+           window in front, a key no slot holds now, and a paused panel are let through */
+        var st=new byte[256];int slot;Func<int,bool> all=delegate(int i){return true;},none=delegate(int i){return false;};
+        ok=ok&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==2&&slot==Menu&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==1&&slot==-1
+           &&KeyDecision(0x101,0x54,0,st,all,true,false,out slot)==1&&st[0x54]==0&&KeyDecision(0x101,0x54,0,st,all,true,false,out slot)==0
+           &&KeyDecision(0x100,0x54,0,st,all,true,false,out slot)==0&&KeyDecision(0x101,0x54,0,st,all,true,false,out slot)==0
+           &&KeyDecision(0x104,0x54,1,st,all,false,false,out slot)==0&&KeyDecision(0x105,0x54,1,st,all,false,false,out slot)==0
+           &&KeyDecision(0x104,0x54,1,st,none,true,false,out slot)==0&&KeyDecision(0x105,0x54,1,st,none,true,false,out slot)==0
+           &&KeyDecision(0x104,0x54,1,st,all,true,true,out slot)==0&&KeyDecision(0x105,0x54,1,st,all,true,true,out slot)==0
+           &&KeyDecision(0x104,0x4C,1,st,all,true,false,out slot)==2&&slot==Log&&KeyDecision(0x105,0x4C,1,st,all,true,false,out slot)==1
+           &&KeyDecision(0x104,0x52,1,st,all,true,false,out slot)==2&&slot==Follow&&KeyDecision(0x105,0x52,1,st,all,true,false,out slot)==1;
+        /* Codex #1896: T held alone, then Alt while T repeats: the repeats and the release go on to the game like the first press */
+        ok=ok&&KeyDecision(0x100,0x54,0,st,all,true,false,out slot)==0&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==0&&slot==-1
+           &&KeyDecision(0x105,0x54,1,st,all,true,false,out slot)==0&&st[0x54]==0&&KeyDecision(0x104,0x54,1,st,all,true,false,out slot)==2;st[0x54]=0;
+        return ok;
     }
 }
