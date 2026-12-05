@@ -35,8 +35,10 @@ try {
     if ($method -eq 'PATCH' -and $route -eq '/releases/8' -and $data.draft -eq $false) { $script:rel.draft = $false; return $script:rel }
     throw "Unexpected API request: $method $route"
   }
-  function Upload-ReleaseAsset($release, $file, $name) {
-    $release.assets += @{ name = $name; state = 'uploaded'; size = $file.size; digest = 'sha256:' + $file.sha256 }
+  function Upload-ReleaseAssets($release, $files) {
+    foreach ($file in $files) {
+      $release.assets += @{ name = $file.name; state = 'uploaded'; size = $file.size; digest = 'sha256:' + $file.sha256 }
+    }
   }
 
   # No release for the tag yet (the real lookup reads GitHub's 404).

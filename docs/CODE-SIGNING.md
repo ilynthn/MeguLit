@@ -31,6 +31,21 @@ Beta 从 `beta` 运行，发布命令加 `-Beta`，上传并校验后保留草�
 
 SignPath 配置好之前，维护者可以决定不签名发布：版本提交经 PR 合进 `main` 后，在本地检出 `origin/main`，运行 `./Release.ps1 -Version X.Y.Z -Notes notes.md -Unsigned`；如果已有同一版本的 `-Prepare` 构建，可以加 `-SkipBuild`。脚本在本地构建、打包更新 ZIP、热更新差分和未签名的安装 EXE，然后按签名发布的同一套流程上传，SHA-256 和大小核对通过后才公开，只是不检查签名。加 `-DryRun` 时只做到只读核对，不改 GitHub。不加 `-Unsigned` 时仍走签名流程
 
+### 发版上传与断点续传
+
+上传工具使用 Node.js 22.21 或更高版本，读取环境代理或 Windows 为目标主机选定的系统代理。默认直接上传 GitHub。设置发版机环境变量 `MEGULIT_RELEASE_UPLOAD_TOKEN` 后，同一条发版命令改走下载镜像的 R2 分片中转。两条路径都需要本机的 GitHub 发版权限。启用中转需部署本仓库的 `site/mirror`，并为该 Worker 配置两个独立 Secret
+
+- `RELEASE_UPLOAD_TOKEN` 存放随机生成的高强度口令，与发版机的 `MEGULIT_RELEASE_UPLOAD_TOKEN` 相同
+- `RELEASE_GITHUB_TOKEN` 使用仅授权本仓库、具有 Contents 写权限的细粒度令牌。镜像原有的只读 `GITHUB_TOKEN` 继续供同步任务使用
+
+安装程序和更新 ZIP 同时上传。日志每 5 秒显示文件名、当前阶段、交给 HTTP 的字节数和速度。30 秒无进展会中止该次传输，每个资源每次运行最多尝试两次，每次传输总时限 15 分钟。草稿页面可能显示 0 个资源，专用的 `/releases/{id}/assets` 列表仍可返回未完成的 `starter`。脚本按这个列表清理同名残件，保留大小和 SHA-256 匹配的资源。两次都失败时，日志会给出资源名及原因
+
+中转把每个文件按 8 MiB 上传到私有的 `release-staging/`。本机在临时目录的 `megulit-release-r2` 下按文件名和 SHA-256 保存 R2 返回的 upload ID 和分片 ETag。中断后重跑原命令即可从最后一个确认分片继续。若文件已完整到达 R2，Worker 会直接用该副本上传到 GitHub。保留草稿还可以复用 GitHub 已校验的整件资源。公开发布仍要等 GitHub 校验全部资源，Beta 保留草稿。Worker 在 GitHub 确认摘要后删除中转对象，可为该私有前缀配置过期规则，回收放弃的发版对象
+
+无签名包同时保留打包提交。重跑时会逐提交检查祖先，版本字段、发行说明、更新记录和 HANDOFF 的变更沿用 CI 的白名单。符合条件时继续使用原始文件，并让标签和草稿指向实际打包的提交；经过程序改动时重新打包，随后撤销过的代码改动也会触发重打包
+
+GitHub Release 的资源接口用一次 POST 接收完整的二进制请求体，未提供上传偏移量或分片完成接口。R2 的 multipart API 会分别确认每个分片。[GitHub 资源上传接口](https://docs.github.com/en/rest/releases/assets#upload-a-release-asset) · [R2 上传方式](https://developers.cloudflare.com/r2/objects/upload-objects/)
+
 ## Privacy
 
 MeguLit does not send any data to other networked systems unless the user turns it on. The features that do go online are online translation (to the translation service the user picks and sets a key for) and update checks (GitHub Releases of this repository).

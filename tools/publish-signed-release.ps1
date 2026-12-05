@@ -4,7 +4,9 @@ function Find-ReleaseByTag([string]$Tag) {
   try { return (Api GET "/releases/tags/$Tag") }
   catch { if (-not $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw } }
   # GitHub may not return a draft from the tag endpoint until it has a published tag.
-  Api GET '/releases?per_page=100' | Where-Object { $_.tag_name -eq $Tag } | Select-Object -First 1
+  # Windows PowerShell emits the REST JSON array as a single pipeline item. Enumerate its members before filtering.
+  $releases = Api GET '/releases?per_page=100'
+  $releases | Where-Object { $_.tag_name -ceq $Tag } | Select-Object -First 1
 }
 
 function Assert-ReleaseTagCommit([string]$Tag, [string]$Commit) {
@@ -61,6 +63,7 @@ function Publish-ReleaseFiles([string]$work, $package, $setup, [string]$Commit, 
         }
       }
       $path = Join-Path $work $entry.name
+      Step "verify $($entry.name) ($($entry.size) bytes)"
       $local = Get-ReleaseFile $path
       if ($local.sha256 -cne $entry.sha256 -or $local.size -ne $entry.size) { throw "Workflow checksum differs for $($entry.name)" }
       $files += @{ name = $local.name; size = $local.size; sha256 = $local.sha256; path = $path; label = $description }
@@ -68,6 +71,7 @@ function Publish-ReleaseFiles([string]$work, $package, $setup, [string]$Commit, 
     if (-not $names.ContainsKey($Asset) -or $files.Count -gt 3) { throw 'Expected the installer, update ZIP and at most one hot delta' }
     if ($Signed) { Assert-ReleaseSignature (Join-Path $work $SetupAsset) }
 
+    Step "locate $Tag and verify the previous update ZIP"
     $release = Find-ReleaseByTag $Tag
     $latest = Api GET '/releases/latest'
     $base = Get-ReleaseAsset $latest "MeguLit-$($package.previousTag)-win-x64.zip"

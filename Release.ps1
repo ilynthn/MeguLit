@@ -83,7 +83,8 @@ if($Token){$Headers.Authorization="Bearer $Token"}
 function Api($method,$path,$body=$null){
  $p=@{Method=$method;Uri="https://api.github.com/repos/$Repo$path";Headers=$Headers}
  if($body){$p.Body=[Text.Encoding]::UTF8.GetBytes(($body|ConvertTo-Json -Depth 5));$p.ContentType='application/json; charset=utf-8'}
- Invoke-RestMethod @p -TimeoutSec 60
+ if ($publish) { Write-Host "  GitHub $method $path" }
+ Invoke-RestMethod @p -UseBasicParsing -TimeoutSec 60
 }
 . (Join-Path $Root 'tools/release-signing.ps1')
 if ($publish -or $Unsigned) {
@@ -164,22 +165,14 @@ if ($TrustMainCi) {
 }
 $StateFile=Join-Path $env:TEMP "megulit-release-state-$Tag-dry.json";$State=@{head='';stages=@{}};$Resuming=$false
 $headNow=(G rev-parse HEAD)
-function Publish-SavedUnsignedRelease($directory) {
+function Publish-SavedUnsignedRelease($directory, $sourceCommit) {
+  Step "verify the saved installer and packages for $Tag at $sourceCommit"
   $saved = Get-Content -LiteralPath (Join-Path $directory 'unsigned-release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   if ($saved.package.version -cne $Label -or $saved.package.tag -cne $Tag -or
-      $saved.package.sourceCommit -ne $headNow -or $saved.package.hotfix -ne [bool]$Hotfix -or
+      $saved.package.sourceCommit -cne $sourceCommit -or $saved.package.hotfix -ne [bool]$Hotfix -or
       $saved.setup.name -cne $SetupAsset) { throw 'Saved unsigned files belong to a different release' }
-  Publish-ReleaseFiles $directory $saved.package $saved.setup $headNow
+  Publish-ReleaseFiles $directory $saved.package $saved.setup $sourceCommit
   [IO.Directory]::Delete($directory, $true)
-}
-if ($publish -and $Unsigned) {
-  $mode = if ($Hotfix) { 'hotfix' } else { 'release' }
-  $savedDirectory = Join-Path $env:TEMP "megulit-unsigned-$Label-$mode-$headNow"
-  if ([IO.Directory]::Exists($savedDirectory)) {
-    Step "resume upload of the verified files for $Label at $headNow"
-    Publish-SavedUnsignedRelease $savedDirectory
-    return
-  }
 }
 if($DryRun -and (Test-Path $StateFile)){
  try{$s=Get-Content $StateFile -Raw|ConvertFrom-Json
@@ -200,6 +193,25 @@ if ($TrustMainCi) {
   if ($Resuming -and -not $sameBump) { $State.stages.Clear(); $Resuming=$false }
 }
 if ($DryRun -and $Restart) { $State.stages.Clear(); $Resuming=$false }
+if ($publish -and $Unsigned) {
+  $mode = if ($Hotfix) { 'hotfix' } else { 'release' }
+  $prefix = "megulit-unsigned-$Label-$mode-"
+  $savedDirectory = Join-Path $env:TEMP "$prefix$headNow"
+  if ([IO.Directory]::GetDirectories($env:TEMP, "$prefix*").Count) {
+    $candidate = $headNow
+    while ($candidate) {
+      $directory = Join-Path $env:TEMP "$prefix$candidate"
+      if ([IO.Directory]::Exists($directory)) {
+        Step "resume upload of the verified files for $Label built at $candidate (HEAD $headNow)"
+        Publish-SavedUnsignedRelease $directory $candidate
+        return
+      }
+      # The same per-commit check as -TrustMainCi, including every commit introduced by a merge.
+      $candidate = & node (Join-Path $Root 'tools/release-ci-parent.cjs') $candidate
+      if ($LASTEXITCODE -ne 0) { throw 'Could not verify the history of the saved unsigned package' }
+    }
+  }
+}
 if(-not $State.head){$State.head=$headNow}
 if($Resuming){Write-Host ("  RESUMING $Tag after: "+(($State.stages.Keys|Sort-Object) -join ', '));$SkipBuild=[switch]$true}
 function SaveState{if($DryRun){($State|ConvertTo-Json -Depth 4)|Set-Content $StateFile -Encoding ascii}}
@@ -427,6 +439,7 @@ if(-not $Beta){
 }
 
 $setupPath = Join-Path $work $SetupAsset
+Step "build installer $SetupAsset"
 & (Join-Path $Root 'tools/package-setup-exe.ps1') -ZipPath $zipPath -OutputPath $setupPath
 if ($PackageOnly) {
   $output = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PackageOutput)).FullName
@@ -442,6 +455,7 @@ if ($PackageOnly) {
   return
 }
 if ($Unsigned) {
+  Step "hash release packages and installer for $Tag"
   $files = @(Get-ReleaseFile $zipPath)
   if ($HotPath) { $files += Get-ReleaseFile $HotPath }
   $package = @{
@@ -458,8 +472,9 @@ if ($Unsigned) {
     $saved = @{package=$package; setup=$setup} | ConvertTo-Json -Depth 5
     [IO.File]::WriteAllText((Join-Path $ready 'unsigned-release.json'), $saved, (Utf8NoBom))
     [IO.Directory]::Move($ready, $savedDirectory)
+    Step "saved verified files for $Tag at $headNow"
     [IO.Directory]::Delete($work, $true)
-    Publish-SavedUnsignedRelease $savedDirectory
+    Publish-SavedUnsignedRelease $savedDirectory $headNow
     return
   }
   Publish-ReleaseFiles $work $package $setup $headNow -DryRun

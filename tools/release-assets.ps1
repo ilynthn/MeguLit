@@ -13,36 +13,35 @@ function Assert-ReleaseAsset($asset, $file) {
   if (-not (Test-ReleaseAsset $asset $file)) { throw "GitHub digest or size differs for $($file.name)" }
 }
 
-function Upload-ReleaseAsset($release, $file, [string]$name) {
-  Add-Type -AssemblyName System.Net.Http
-  $url = "https://uploads.github.com/repos/$Repo/releases/$($release.id)/assets?name=$([Uri]::EscapeDataString($name))&label=$([Uri]::EscapeDataString($file.label))"
-  $client = [Net.Http.HttpClient]::new()
-  $client.Timeout = [TimeSpan]::FromMinutes(15)
-  $client.DefaultRequestHeaders.UserAgent.ParseAdd('megulit-release')
-  $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $Token)
-  try {
-    $stream = [IO.File]::OpenRead($file.path)
-    $content = [Net.Http.StreamContent]::new($stream)
-    try {
-      $content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new('application/octet-stream')
-      $response = $client.PostAsync($url, $content).GetAwaiter().GetResult()
-      try {
-        if (-not $response.IsSuccessStatusCode) { throw "Upload failed for $($name): HTTP $([int]$response.StatusCode)" }
-      } finally { $response.Dispose() }
-    } finally { $content.Dispose(); $stream.Dispose() }
-  } finally { $client.Dispose() }
+function Upload-ReleaseAssets($release, [object[]]$files, [switch]$StagedHotfix) {
+  $pending = @(foreach ($file in $files) {
+    if (Test-ReleaseAsset (Get-ReleaseAsset $release $file.name) $file) { continue }
+    $name = if ($StagedHotfix) { 'next-' + $file.name } else { $file.name }
+    $existing = Get-ReleaseAsset $release $name
+    if ($existing -and $existing.state -ne 'starter') { Assert-ReleaseAsset $existing $file; continue }
+    @{name=$name; path=$file.path; label=$file.label; size=$file.size; sha256=$file.sha256}
+  })
+  if (-not $pending.Count) { return }
+  $request = @{repo=$Repo; releaseId=$release.id; files=$pending; stagedHotfix=[bool]$StagedHotfix}
+  if (-not ($env:HTTPS_PROXY -or $env:HTTP_PROXY)) {
+    $proxy = [Net.WebRequest]::DefaultWebProxy
+    $request.systemProxies = @{}
+    $destination = if ($env:MEGULIT_RELEASE_UPLOAD_TOKEN) { 'dl.megulit.com' } else { 'uploads.github.com' }
+    foreach ($server in 'api.github.com', $destination) {
+      $uri = [uri]("https://$server")
+      if ($proxy -and -not $proxy.IsBypassed($uri)) { $request.systemProxies[$server] = $proxy.GetProxy($uri).AbsoluteUri }
+    }
+  }
+  # Windows PowerShell 5.1 can replace non-ASCII labels/paths on native stdin even with a local $OutputEncoding.
+  $json = $request | ConvertTo-Json -Compress -Depth 4
+  [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)) |
+    & node --use-env-proxy --use-system-ca (Join-Path $PSScriptRoot 'release-upload.mjs') | ForEach-Object { Write-Host $_ }
+  if ($LASTEXITCODE -ne 0) { throw 'Asset upload stopped. See the asset, attempt and failure above; the verified files can be reused.' }
 }
 
 function Complete-DraftRelease($release, [object[]]$files, [switch]$KeepDraft) {
   if ($release.draft) {
-    foreach ($file in $files) {
-      $existing = Get-ReleaseAsset $release $file.name
-      if ($existing -and $existing.state -eq 'starter') {
-        Api DELETE "/releases/assets/$($existing.id)" | Out-Null
-        $existing = $null
-      }
-      if (-not $existing) { Upload-ReleaseAsset $release $file $file.name }
-    }
+    Upload-ReleaseAssets $release $files
   }
   $release = Api GET "/releases/$($release.id)"
   foreach ($file in $files) { Assert-ReleaseAsset (Get-ReleaseAsset $release $file.name) $file }
@@ -54,16 +53,7 @@ function Complete-DraftRelease($release, [object[]]$files, [switch]$KeepDraft) {
 
 # An in-place hotfix keeps the public release and numeric tag. Check all staged files before touching the old assets.
 function Set-HotfixAssets($release, [object[]]$files) {
-  foreach ($file in $files) {
-    if (Test-ReleaseAsset (Get-ReleaseAsset $release $file.name) $file) { continue }
-    $name = 'next-' + $file.name
-    $existing = Get-ReleaseAsset $release $name
-    if ($existing -and $existing.state -eq 'starter') {
-      Api DELETE "/releases/assets/$($existing.id)" | Out-Null
-      $existing = $null
-    }
-    if (-not $existing) { Upload-ReleaseAsset $release $file $name }
-  }
+  Upload-ReleaseAssets $release $files -StagedHotfix
   $release = Api GET "/releases/$($release.id)"
   foreach ($file in $files) {
     if (Test-ReleaseAsset (Get-ReleaseAsset $release $file.name) $file) { continue }

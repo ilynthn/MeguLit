@@ -2,6 +2,7 @@
 // dl.megulit.com: mirrors the latest MeguLit installer from GitHub Releases into R2, so downloads work where GitHub
 // is slow or blocked. A cron trigger checks GitHub; the fetch handler serves the file and latest.json.
 import { REPO, SETUP_RE, syncDecision, shapeLatest, shapeReleases, objectKey } from './release.mjs';
+import { releaseStaging } from './release-staging.mjs';
 
 const UA = 'megulit-download-mirror';
 const SITE = 'https://megulit.com';
@@ -15,6 +16,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
+    if (path.startsWith('/release-staging/')) return releaseStaging(request, env, ctx);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
 
     if (path === '/sync' && request.method === 'POST') {

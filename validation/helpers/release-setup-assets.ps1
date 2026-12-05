@@ -27,9 +27,12 @@ function Api($method, $route, $data) {
   }
   throw "Unexpected API request: $method $route"
 }
-function Upload-ReleaseAsset($release, $file, $name) {
-  $digest = if ($name -like '*.exe' -and $script:failDigest) { 'sha256:' + ('c' * 64) } else { 'sha256:' + $file.sha256 }
-  $release.assets += @{ name = $name; state = 'uploaded'; size = $file.size; digest = $digest }
+function Upload-ReleaseAssets($release, $files) {
+  foreach ($file in $files) {
+    if (Get-ReleaseAsset $release $file.name) { continue }
+    $digest = if ($file.name -like '*.exe' -and $script:failDigest) { 'sha256:' + ('c' * 64) } else { 'sha256:' + $file.sha256 }
+    $release.assets += @{ name = $file.name; state = 'uploaded'; size = $file.size; digest = $digest }
+  }
 }
 $script:failDigest = $true
 try {

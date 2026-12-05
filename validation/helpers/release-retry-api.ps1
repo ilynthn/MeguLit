@@ -19,7 +19,11 @@ function Api($method, $route, $data) {
     'GET /releases/latest' {
       return @{ tag_name='v1.0.0'; name='v1.0.0'; assets=@(@{name=$fixtureZip; digest='sha256:' + (Get-FileHash $previous).Hash.ToLowerInvariant()}) }
     }
-    "GET /git/ref/tags/$Tag" { return @{ object=@{type='commit'; sha=$headNow} } }
+    "GET /git/ref/tags/$Tag" {
+      $draft = Find-ReleaseByTag $Tag
+      $target = if ($draft) { $draft.target_commitish } else { $headNow }
+      return @{ object=@{type='commit'; sha=$target} }
+    }
     'GET /releases/8' { return (Find-ReleaseByTag $Tag) }
     'POST /releases' {
       $draft = @{ id=8; draft=$true; prerelease=$false; target_commitish=$data.target_commitish; assets=@(); html_url='fixture' }
@@ -37,10 +41,16 @@ function Api($method, $route, $data) {
 }
 function Upload-ReleaseAsset($release, $file, $name) {
   $interrupt = Join-Path $env:TEMP 'interrupted'
+  if (Get-ReleaseAsset $release $name) { return }
   if ($name -eq $Asset -and -not (Test-Path $interrupt)) {
     [IO.File]::WriteAllText($interrupt, '')
     throw 'simulated interrupted upload'
   }
   $release.assets += @{ name=$name; state='uploaded'; size=$file.size; digest=('sha256:' + $file.sha256) }
   Save-Draft $release
+}
+function Upload-ReleaseAssets($release, $files) {
+  foreach ($file in $files) {
+    Upload-ReleaseAsset $release $file $file.name
+  }
 }

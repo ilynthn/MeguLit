@@ -21,3 +21,6 @@ VERIFY_IN_WORKER = "1"
 # Secrets (never in this file):
 #   wrangler secret put GITHUB_TOKEN   # optional, fine-grained token with public read only; lifts the 60/h API limit
 #   wrangler secret put SYNC_TOKEN     # random string; lets you trigger POST /sync by hand
+# Optional private multipart release staging; configure both before enabling it on the release machine.
+#   wrangler secret put RELEASE_UPLOAD_TOKEN
+#   wrangler secret put RELEASE_GITHUB_TOKEN   # contents:write, this repository only
