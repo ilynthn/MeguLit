@@ -18,11 +18,11 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 
 | 引擎 | 已有读取或使用 | 窗口证据与后续工作 |
 |---|---|---|
-| KiriKiri / KAG | KS 标签、SCN/PSB 正文等；运行时也有 MessageLayer 字框 | 待做。KS 的 current 选择 layer/page，position 给窗口和四边 margin，font/deffont/resetfont 与 style/defstyle 设置字号、行距和对齐。需区分前后台页、宏与动态 TJS。编译 SCN 走另一读取路径 |
+| KiriKiri / KAG | KS 标签、SCN/PSB 正文等；运行时也有 MessageLayer 字框 | [#1923 草稿](https://github.com/ilynthn/MeguLit/pull/1923) 读取 Config.tjs 画布、current、position、locate、前后台页和显式样式，追踪条件宏和跨剧本入口。ファタモルガーナの館（海市蜃楼之馆）日版 Steam 整本有 473 / 48280 条获得布局（0.98%），第九章连续三句的正文上沿 420 → 100 → 420 已在阅读层回放。第八章 char_setopt 执行 TJS 循环，后续立绘宏在运行时注册，读取器尚不能证明它们对消息层的影响。整本过半覆盖、deffont/defstyle 和编译 SCN 待做 |
 | TyranoScript | KS 标签、宏、字体颜色与注音 | [#1920](https://github.com/ilynthn/MeguLit/pull/1920) 已实现。current、position、font/resetfont、layopt 和 ptext 分别影响层、框、字形、可见性和独立文字。画布来自 Config.tjs。读取外框、内层固定偏移和文字留白，再按当前层选择。真实样本的两个窗口宏分别设置 message0 和 message1。无法静态判断的 JS、切页和条件分支清除布局 |
 | NScripter | 读取点击分段、分页、语音和注音 | [#1919](https://github.com/ilynthn/MeguLit/pull/1919) 已实现经典横排字面量。setwindow 的正文原点、字数、行数、字号、字间和行间距决定文本矩形；末尾的背景区域可大于正文。setwindow2 只改背景。默认 640×480 及显式 320/400/640/800 模式已接。子程序、未决命令及动态参数清除布局。うみねこのなく頃に（海猫鸣泣之时）EP1 的窗口摘录可回放。基线读取整本得到 0 个场景，第 20622 行首次触发字符串显示缺陷。[独立修复 #1921](https://github.com/ilynthn/MeguLit/pull/1921) 已用整本回放得到 22 个场景、14104 行 |
-| Ren’Py | 源码或编译 AST 的 Say、菜单和角色；运行时可另取字形框 | 待做。ADV 的 say screen、NVL screen 中 window/what 的 style、角色覆写、padding、size、line_spacing、text_align 共同决定布局。需解析实际选中的 screen 和样式继承。[引擎文档](https://www.renpy.org/doc/html/screen_special.html) |
-| Siglus | Scene.pck 中编译调用、read flag 与对应 .ss 源行，读取消息、选择和颜色 | 待做。先配对 mwnd 窗口选择、Gameexe 配置与对应的 .ss 调用，验证窗口编号、文字区和换行步长 |
+| Ren’Py | 源码或编译 AST 的 Say、菜单和角色；运行时可另取字形框 | [#1925](https://github.com/ilynthn/MeguLit/pull/1925) 读取桌面标准 say 的 window/what 样式、GUI 变量，以及 nvl clear 后首个固定高度条目。Ren'Py Tutorial（Ren'Py 教程）日文摘录两种模式的阅读层回放通过。动态样式、后续 NVL 条目、仅有编译 screen 的布局待做。[引擎文档](https://www.renpy.org/doc/html/screen_special.html) |
+| Siglus | Scene.pck 中编译调用、read flag 与对应 .ss 源行，读取消息、选择和颜色 | 待做。set_mwnd 的整数重载选择 Gameexe 的 MWND 编号。銀色、遥か（银色遥远）的原版 _00_mess.ss 根据 SIDE 动态选择，LIME 模式将系统窗移出画布并用对象绘字。CLANNAD（团子大家族）的 Steam 版中 1/0 来自 _system_adv.ss 的互斥分支，剧情中 2 与 0 的正文坐标相同，且该版正文经 DBS。需把实际执行的选择和当前显示正文配对，再验证 WINDOW_POS、MESSAGE_POS、MOJI_CNT、MOJI_SIZE、MOJI_SPACE 及注音留白 |
 | BGI / Ethornell | BurikoCompiledScriptVer1.00 正文、名字、注音；运行时可用字形位置 | 待做。在同版调用表识别文字层的窗口选择、坐标与字体设置 |
 | CatSystem2 | CST 消息和选择；运行时 CS2 位置可以直接供阅读层使用 | 待做。对照 CST 的命令记录、窗口资源和运行时活动窗口，区分正文起点与单字位置 |
 | FVP | HCB 的具名系统调用、语音、注音、选择 | 待做。从该发行版的调用表确认消息窗口配置、选择和字体实参 |

@@ -32,6 +32,7 @@ const settingNames = {
  'source.siglusDbsNameColumn':'Siglus DBS 人名列编号',
  'source.versionMatch':'版本层怎么认',
  'placement.firstLineAnchor':'首行定位基准',
+ 'placement.scriptLayout':'使用剧本指定的逐句排版',
  'placement.dialogueArea':'游戏对话区参考位置',
  'placement.speakerArea':'游戏姓名框参考位置',
  'placement.lineOffsetY':'原文行垂直偏移（像素）',
