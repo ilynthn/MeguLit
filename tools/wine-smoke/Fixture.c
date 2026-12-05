@@ -13,12 +13,21 @@
 
 static const wchar_t *pages[] = { L"今日は図書館へ行きます。", L"明日は海に出かけます。" };
 static unsigned page;
+#ifdef MEGULIT_WINDOW_TEST
+void fixture_hide(BOOL enabled, const wchar_t *line);
+int fixture_paint(HDC display, const wchar_t *line);
+static int last_ink = -1;
+#endif
 
 static LRESULT CALLBACK paint(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_PAINT) {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(window, &ps);
+#ifdef MEGULIT_WINDOW_TEST
+        last_ink = fixture_paint(dc, pages[page]);
+#else
         TextOutW(dc, 12, 12, pages[page], lstrlenW(pages[page]));
+#endif
         EndPaint(window, &ps);
         return 0;
     }
@@ -60,6 +69,20 @@ static SOCKET connect_host(int port) {
 }
 
 int main(int argc, char **argv) {
+#ifdef MEGULIT_WINDOW_TEST
+    if (argc == 2 && strcmp(argv[1], "--check-pixels") == 0) {
+        HDC dc = CreateCompatibleDC(NULL);
+        if (!dc) return 11;
+        int original = fixture_paint(dc, pages[0]);
+        fixture_hide(TRUE, pages[0]);
+        int hidden = fixture_paint(dc, pages[0]);
+        fixture_hide(FALSE, pages[0]);
+        int restored = fixture_paint(dc, pages[0]);
+        DeleteDC(dc);
+        printf("dialogue pixels: %d -> %d -> %d\n", original, hidden, restored);
+        return original > 0 && hidden == 0 && restored == original ? 0 : 12;
+    }
+#endif
     if (argc != 2) return 2;
     int port = atoi(argv[1]);
     if (port < 1 || port > 65535) return 2;
@@ -78,14 +101,21 @@ int main(int argc, char **argv) {
         0, 0, 400, 180, NULL, NULL, cls.hInstance, NULL);
     if (!window) return 7;
     ShowWindow(window, SW_SHOW);
+#ifndef MEGULIT_WINDOW_TEST
     PROCESS_INFORMATION reader = {0};
     if (!start_reader(window, &reader)) return 8;
     CloseHandle(reader.hThread);
+#endif
     u_long nonblocking = 1;
     if (ioctlsocket(peer, FIONBIO, &nonblocking)) return 9;
     DWORD started = GetTickCount();
     int result = 10;
-    while (GetTickCount() - started < 100000) {
+#ifdef MEGULIT_WINDOW_TEST
+    const DWORD limit = 180000;
+#else
+    const DWORD limit = 100000;
+#endif
+    while (GetTickCount() - started < limit) {
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         char action;
@@ -93,13 +123,34 @@ int main(int argc, char **argv) {
         if (n == 0 || (n == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)) break;
         if (n == 1 && action == '2') page = 1;
         if (n == 1 && action == 'Q') { result = 0; break; }
+#ifdef MEGULIT_WINDOW_TEST
+        if (n == 1 && action == 'P') SetForegroundWindow(window);
+        if (n == 1 && action == 'M') {
+            RECT bounds;
+            if (!GetWindowRect(window, &bounds) ||
+                !SetWindowPos(window, NULL, bounds.left + 72, bounds.top + 48, 0, 0,
+                    SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER) ||
+                send(peer, "M\n", 2, 0) != 2) break;
+        }
+        if (n == 1 && (action == 'H' || action == 'R')) fixture_hide(action == 'H', pages[page]);
+#else
         if (WaitForSingleObject(reader.hProcess, 0) == WAIT_OBJECT_0) break;
+#endif
         InvalidateRect(window, NULL, FALSE);
         UpdateWindow(window);
+#ifdef MEGULIT_WINDOW_TEST
+        if (n == 1 && (action == 'H' || action == 'R' || action == 'P')) {
+            char result_line[64];
+            int size = snprintf(result_line, sizeof(result_line), "%c %d\n", action, last_ink);
+            if (send(peer, result_line, size, 0) != size) break;
+        }
+#endif
         Sleep(350);
     }
     DestroyWindow(window);
+#ifndef MEGULIT_WINDOW_TEST
     CloseHandle(reader.hProcess);
+#endif
     closesocket(peer);
     WSACleanup();
     return result;
