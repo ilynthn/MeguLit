@@ -37,6 +37,28 @@ require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
   await refresh(seed);assert.equal(hook.scriptSync.observe(prose).langs['zh-Hans'],'剧本译文');
   const engineRoot=path.dirname(game),exe=path.join(game,'game.exe');
   const selected=profileFor({engine:'tyrano',exe,exeSha256:seed.builds[0],prints:seed.prints});
+  // Compose two original window macros and two body lines from the release
+  // into one transition. The canvas and default typography are fixture inputs.
+  const config=path.join(game,'data/system/Config.tjs');
+  fs.mkdirSync(path.dirname(config),{recursive:true});
+  fs.writeFileSync(config,';scWidth=1280\n;scHeight=720\n;defaultFontSize=28\n;defaultLineSpacing=8\n');
+  const probe=['「でも、出てくれれば絶対に盛り上がると思うんだよね……」','「声、掛けられたらいいな……」','動的な位置です。'];
+  fs.writeFileSync(path.join(root,'window.ks'),['@会話on',probe[0],'@会話2on',probe[1],
+    '[position layer=message1 left="&f.x"]',probe[2]].join('\n'));
+  await refresh(seed);
+  hook.setProfile(selected);
+  assert.equal(hook.scriptSync.observe(prose).layout?.y,528,'original scene after its opening window macro');
+  const events=probe.map((s,i)=>{
+    hook.emitSource(s,'live','TyranoScript',20+i);
+    return {hookSource:s,hookSourceLayout:hook.state.hookSourceLayout,hookSequence:20+i,hookActive:true,hookSourceOrigin:'live'};
+  });
+  assert.deepEqual(events.map(e=>e.hookSourceLayout),[
+    {client:[1280,720],x:120,y:528,w:1090,h:120,size:28,step:36},
+    {client:[1280,720],x:70,y:30,w:1150,h:620,size:28,step:36},null]);
+  if(require('../../services/cardinal/cdp.cjs').findBrowser()){
+    const [normal,upper]=await require('../../validation/helpers/script-layout-reader.cjs')(events);
+    assert.deepEqual([normal.x,normal.y,normal.w,upper.x,upper.y,upper.w],[120,528,1090,70,30,1150]);
+  }
   fs.rmdirSync(path.join(game,'tyrano/libs'));
   await bind(hook,engineRoot,exe,selected,false);
   assert.equal(hook.scriptSync,null);

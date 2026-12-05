@@ -131,11 +131,12 @@ const engine={
 };
 const bridge=require('./rust-reader.cjs');
 const LANG=/(?:^|\/)data\/others\/lang\/([^/]+\.json)$/i;
+const configPath='data/system/Config.tjs';
 function semanticSources(dir,root){
  const files=[bridge.executable(root)];
  for(const c of containers(dir)){
   if(c.file)files.push(c.file);
-  else files.push(...looseMarkers(c.root),...walk(path.join(c.root,'data','scenario'),4),...kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i}));
+  else files.push(path.join(c.root,configPath),...looseMarkers(c.root),...walk(path.join(c.root,'data','scenario'),4),...kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i}));
  }
  return files;
 }
@@ -144,13 +145,16 @@ function semanticScenes(dir,root){
  const inputs=scenes(dir),maps=new Map();
  for(const c of containers(dir)){
   if(c.kind==='loose'){
+   const config=path.join(c.root,configPath);
+   if(fs.existsSync(config)&&!maps.has('@config'))maps.set('@config',{name:'@config',read:()=>fs.readFileSync(config)});
    for(const f of kit.files(path.join(c.root,'data','others','lang'),{name:/\.json$/i})){
     const name='@lang/'+path.basename(f);maps.set(name,{name,read:()=>fs.readFileSync(f)});
    }
   }else{
    for(const e of archiveList(c)||[]){
-    const m=LANG.exec(e.name.replaceAll('\\','/'));if(!m||e.encrypted)continue;
-    const name='@lang/'+m[1];
+    const entry=e.name.replaceAll('\\','/'), m=LANG.exec(entry);
+    const name=/(?:^|\/)data\/system\/Config\.tjs$/i.test(entry)?'@config':m?'@lang/'+m[1]:null;
+    if(!name||e.encrypted)continue;
     if(!maps.has(name))maps.set(name,{name,read:c.kind==='asar'?()=>readAt(c.file,e.offset,e.size):()=>zipRead(c.file,e)});
    }
   }

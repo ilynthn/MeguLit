@@ -23,6 +23,30 @@
         "[endmacro]"
       ],
       [
+        30,
+        "[macro name=\"会話on\"]"
+      ],
+      [
+        31,
+        "@current layer=\"message0\""
+      ],
+      [
+        32,
+        "@layopt layer=message0 visible=true"
+      ],
+      [
+        34,
+        "[position layer=\"message0\" left=0 top=460 width=\"1280\" height=\"248\" page=fore visible=true frame=\"会話枠.png\" opacity=\"230\"]"
+      ],
+      [
+        36,
+        "[position layer=message0 page=fore margint=\"58\" marginl=\"110\" marginr=\"70\" marginb=\"60\"]"
+      ],
+      [
+        43,
+        "[endmacro]"
+      ],
+      [
         54,
         "[macro name=\"sel\"]"
       ],
@@ -132,6 +156,10 @@
         ";本編開始"
       ],
       [
+        45,
+        "@会話on"
+      ],
+      [
         50,
         "*1"
       ],
@@ -228,6 +256,30 @@
   "after_macro.ks": {
     "sha256": "91354a5ad69837df40b4f59f711e940c8f3a18eb149111f5617d39a37ae9360e",
     "rows": [
+      [
+        58,
+        "[macro name=\"会話2on\"]"
+      ],
+      [
+        59,
+        "@current layer=\"message1\""
+      ],
+      [
+        60,
+        "@layopt layer=message1 visible=true"
+      ],
+      [
+        62,
+        "[position layer=\"message1\" left=10 top=10 width=\"1260\" height=\"650\" page=fore visible=true color=\"0xe3e6d8\" opacity=\"100\" frame=\"\"]"
+      ],
+      [
+        64,
+        "[position layer=message1 page=fore margint=\"10\" marginl=\"50\" marginr=\"50\" marginb=\"10\"]"
+      ],
+      [
+        71,
+        "[endmacro]"
+      ],
       [
         83,
         "[macro name=\"ryu\"]"

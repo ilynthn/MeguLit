@@ -5,11 +5,33 @@ use crate::model::{Choice,ChoiceOption,ColorSpan,Kind,Line,RubySpan,Script};
 use serde_json::Value;
 use std::collections::{BTreeMap,HashMap,HashSet};
 use std::io::BufRead;
+mod window;
+use window::{Config,Windows};
 
 #[derive(Clone)]
 enum Op { Text(String), Name(String), Tag(Tag), Label(String), Comment(String), End }
 type Program=Vec<(usize,Op)>;
 type Macros=HashMap<String,Vec<Op>>;
+
+fn attr<'a>(tag:&'a Tag,args:&'a HashMap<String,String>,key:&str)->&'a str {
+    let s=tag.attrs.get(key).map(String::as_str).unwrap_or("");
+    let Some(expr)=s.strip_prefix('%') else{return s};
+    let (key,default)=expr.split_once('|').unwrap_or((expr,s));
+    args.get(key.trim()).map(String::as_str).unwrap_or(default.trim())
+}
+
+// Resolve a choice macro's actual target at its call sites. Its formal
+// "%target" does not by itself make every label a possible entry point.
+fn jump_targets(tag:&Tag, macros:&Macros, args:&HashMap<String,String>, stack:&mut HashSet<String>, out:&mut HashSet<String>) {
+    if let Some(body)=macros.get(&tag.name) {
+        if !stack.insert(tag.name.clone()) {out.insert("&".into());return}
+        let params=tag.attrs.keys().map(|k|(k.clone(),attr(tag,args,k).to_owned())).collect();
+        for op in body {if let Op::Tag(t)=op {jump_targets(t,macros,&params,stack,out);}}
+        stack.remove(&tag.name);
+    } else if tag.attrs.contains_key("target") {
+        out.insert(attr(tag,args,"target").trim_start_matches('*').to_owned());
+    }
+}
 
 fn after_code<'a>(source:&'a str,close:&str)->Option<&'a str>{
     if source.strip_prefix('@').is_some_and(|tag|tag.trim().eq_ignore_ascii_case(close)){
@@ -37,7 +59,7 @@ fn tokenize(source:&str)->Program{
         if s.starts_with('*'){out.push((pos,Op::Label(s.split('|').next().unwrap_or(s).to_owned())));continue;}
         if let Some(t)=s.strip_prefix('#'){out.push((pos,Op::Name(t.split(':').next().unwrap_or("").trim().into())));continue;}
         if let Some(t)=s.strip_prefix('@'){let tag=parse_tag(t);match tag.name.as_str(){
-            "iscript"=>code="endscript".into(),"html"=>code="endhtml".into(),_=>out.push((pos,Op::Tag(tag)))
+            "iscript"=>{code="endscript".into();out.push((pos,Op::Tag(tag)));},"html"=>code="endhtml".into(),_=>out.push((pos,Op::Tag(tag)))
         }continue;}
         while !s.is_empty(){
             let Some(i)=s.find('[')else{out.push((pos,Op::Text(s.into())));break;};
@@ -53,7 +75,7 @@ fn tokenize(source:&str)->Program{
             let Some(j)=end else{out.push((pos,Op::Text(format!("[{s}"))));break;};
             let tag=parse_tag(&s[..j]);s=&s[j+1..];
             let close=match tag.name.as_str(){"iscript"=>Some("endscript"),"html"=>Some("endhtml"),_=>None};
-            if let Some(close)=close{if let Some(after)=after_code(s,close){s=after;}else{code=close.into();break;}}
+            if let Some(close)=close{if tag.name=="iscript"{out.push((pos,Op::Tag(tag)));}if let Some(after)=after_code(s,close){s=after;}else{code=close.into();break;}}
             else{out.push((pos,Op::Tag(tag)));}
         }
         out.push((pos,Op::End));
@@ -110,6 +132,7 @@ fn project_japanese(scene:&mut Script){
 
 #[derive(Default)]
 struct Reader<'a>{
+    windows: Windows,
     script:Script, macros:Option<&'a Macros>, names:HashMap<String,String>, maps:BTreeMap<String,&'a Value>,
     line:Line,pos:usize,speaker:Option<String>,color:Option<String>,reading:Option<String>,voice:Option<String>,
     auto:HashMap<String,(String,u32)>,vo_on:bool,broken:bool,continued:bool,
@@ -142,7 +165,9 @@ impl Reader<'_>{
             opt.text.push_str(s);return;
         }
         self.group();
-        if self.line.text.is_empty(){self.pos=pos;}
+        let layout=self.windows.layout();
+        if self.line.text.is_empty(){self.pos=pos;self.line.layout=layout;}
+        else if self.line.layout!=layout{self.line.layout=None;}
         let start=self.line.text.encode_utf16().count();self.line.text.push_str(s);
         for (lang,map) in &self.maps{self.line.langs.entry(lang.clone()).or_default().push_str(map["scenario"][s].as_str().unwrap_or(s));}
         if let Some(color)=&self.color{
@@ -162,13 +187,8 @@ impl Reader<'_>{
         }}
     }
     fn tag(&mut self,pos:usize,t:&Tag,args:&HashMap<String,String>,stack:&mut HashSet<String>){
-        let value=|k:&str|{
-            let s=t.attrs.get(k).map(String::as_str).unwrap_or("");
-            let Some(expr)=s.strip_prefix('%') else{return s;};
-            let mut parts=expr.split('|');
-            let key=parts.next().unwrap_or("").trim();
-            args.get(key).map(String::as_str).unwrap_or_else(||parts.next().map(str::trim).unwrap_or(s))
-        };
+        let value=|k:&str|attr(t,args,k);
+        self.windows.tag(&t.name,&t.attrs,|key|value(key).to_owned());
         match t.name.as_str(){
             "chara_new"=>{if literal(value("jname")){self.names.insert(value("name").into(),value("jname").into());}}
             "chara_ptext"=>self.name(value("name")),
@@ -209,10 +229,12 @@ impl Reader<'_>{
 }
 
 pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>>{
+    let mut config=Config::default();
     let mut programs=BTreeMap::new();let mut dict=BTreeMap::new();
     while !input.fill_buf()?.is_empty(){
         let name=String::from_utf8(crate::frame::read(&mut input)?)?;let raw=crate::text::decode(&crate::frame::read(&mut input)?);
-        if let Some(locale)=name.strip_prefix("@lang/").and_then(|s|s.strip_suffix(".json")){
+        if name=="@config" {config=Config::read(&raw);}
+        else if let Some(locale)=name.strip_prefix("@lang/").and_then(|s|s.strip_suffix(".json")){
             if let Some(tag)=lang(locale){
                 if let Ok(value)=serde_json::from_str::<Value>(&raw){dict.insert((locale.to_string(),tag),value);}
             }
@@ -231,14 +253,21 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
         labels.insert(name.clone(),ops.iter().filter_map(|(pos,op)|if let Op::Label(s)=op{Some((*pos,s.clone()))}else{None}).collect::<Vec<_>>());
     }
     let mut parsed=BTreeMap::new();
+    let mut targets=HashSet::new();
+    for (name,ops) in &programs {
+        for (_,op) in ops { if let Op::Tag(t)=op {
+            jump_targets(t,&libraries[&track(name)],&HashMap::new(),&mut HashSet::new(),&mut targets);
+        }}
+    }
+    let dynamic_target=targets.iter().any(|t|t.starts_with(['&','%']));
     for (name,ops) in programs{
         let locale=track(&name);
         let maps=dict.iter().filter_map(|((_,tag),m)|m["scenes"].get(&name).map(|v|(tag.to_string(),v))).collect();
-        let mut r=Reader{script:Script{name:name.clone(),active:true,..Default::default()},macros:libraries.get(&locale),names:casts[&locale].clone(),maps,..Default::default()};
+        let mut r=Reader{windows:Windows::new(config),script:Script{name:name.clone(),active:true,..Default::default()},macros:libraries.get(&locale),names:casts[&locale].clone(),maps,..Default::default()};
         for (pos,op) in ops{match op{
             Op::Name(n)=>r.name(&n),Op::Text(s)=>r.text(pos,&s),
             Op::Tag(t)=>r.tag(pos,&t,&HashMap::new(),&mut HashSet::new()),
-            Op::Label(_)=>{r.finish();r.group();}
+            Op::Label(label)=>{r.finish();r.group();if dynamic_target||targets.contains(label.trim_start_matches('*')){r.windows.forget();}}
             Op::End=>{if !r.continued{r.finish();}}
             Op::Comment(s) if !s.is_empty()=>{let index=r.script.lines.len() as u32;r.script.lines.push(Line{id:format!("{name}#{pos}:comment"),index,kind:Some(Kind::Comment),text:s,..Default::default()});}
             _=>{}
