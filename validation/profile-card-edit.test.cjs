@@ -105,3 +105,77 @@ test('profile card: edited in place (no edit mode, no duplicate fields), an empt
    {bio:'Two explosions',favorites:['Beta'],public:false}],'every save keeps the other parts as last saved');
  }finally{await browser?.stop();server?.close();try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}}
 });
+
+/* PR #1853 review: saves go out over the network, so the reader keeps working while one is on the way. Two games taken
+   off before the first save returns both stay off (each change starts from the latest one, not from the last saved
+   list), and a signature typed on after Enter is not wiped out when the first save comes back; a second Enter saves it. */
+test('profile card: changes made while a save is still on the way are kept',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
+ const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-profile-race-'));
+ let server,browser;
+ try{
+  server=await startWeb({call:async()=>null});
+  browser=await startEdge(path.join(temp,'edge'));
+  const base=`http://127.0.0.1:${server.address().port}`;
+  await browser.send('Page.navigate',{url:base+'/profile-card.css'});
+  for(let i=0;i<100&&!(await browser.evaluate(`document.readyState==='complete'&&!!document.head&&location.pathname.endsWith('.css')`).catch(()=>false));i++)await new Promise(r=>setTimeout(r,50));
+  const result=await browser.evaluate(`(async()=>{
+   for(const name of ['app.css','controls.css','leaderboard.css','profile-card.css']){const link=Object.assign(document.createElement('link'),{rel:'stylesheet',href:'/'+name});await new Promise(resolve=>{link.onload=resolve;document.head.append(link);});}
+   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+   const wait=async predicate=>{for(let i=0;i<150&&!predicate();i++)await sleep(20);return predicate();};
+   let profile={state:'ok',joined:true,public:true,bio:'',favorites:['Alpha','Beta','Gamma'].map(title=>({title,vndb:''}))};
+   /* each save waits until the test lets it through, like a slow network */
+   const saves=[],gates=[];
+   const release=async()=>{for(let i=0;i<10;i++){while(gates.length)gates.shift()();await sleep(30);}};
+   const api=async(action,args)=>{
+    if(action==='account_status')return {configured:true,loggedIn:true,email:'reader@example.com'};
+    if(action==='leaderboard_profile')return {configured:true,joined:true,name:'Reader',shareGames:true};
+    if(action==='leaderboard_profile_get')return profile;
+    if(action==='leaderboard_profile_save'){saves.push(JSON.parse(JSON.stringify(args)));await new Promise(r=>gates.push(r));profile={...profile,bio:args.bio,favorites:args.favorites,public:args.public};return profile;}
+    if(action==='leaderboard_avatar_status')return {state:'ok',status:'none'};
+    if(action==='leaderboard_banner_status')return {state:'ok',image:''};
+    if(action==='leaderboard_view')return {state:'ok',local:{stats:{all:{characters:79135,seconds:52260,words:214,streak:12}}}};
+    if(action==='leaderboard_library')return ['Alpha','Beta','Gamma','Delta'];
+    if(action==='profile_covers')return {covers:{}};
+    return null;};
+   const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+   const {openProfilePanel}=await import('/profile-panel.js');
+   const panel=await openProfilePanel({api,locale:'en',esc,toast:()=>{}});
+   await wait(()=>panel.querySelector('.pcard-fig-main')&&panel.querySelector('[name=profilePublic]')&&panel.querySelector('[data-remove-favorite]'));
+   const titles=()=>[...panel.querySelectorAll('.pcard [data-cover-title]')].map(li=>li.dataset.coverTitle);
+   const removeGame=title=>panel.querySelector('.pcard [data-cover-title="'+title+'"] [data-remove-favorite]').click();
+   const box=()=>panel.querySelector('[name=profileBio]'),bio=()=>panel.querySelector('[data-bio-edit]')?.textContent;
+   const press=key=>box().dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+
+   /* two games off, the first save still on the way */
+   removeGame('Alpha');await sleep(30);removeGame('Beta');await sleep(30);
+   await release();
+   const games={shown:titles(),saved:profile.favorites.map(f=>f.title),sent:saves.map(s=>s.favorites.map(f=>f.title))};
+   saves.length=0;
+
+   /* Enter, then typing on while that save is on the way */
+   panel.querySelector('[data-bio-edit]').click();box().value='First';press('Enter');await sleep(30);
+   box().value='First and more';
+   await release();
+   const typedOn={box:box()?.value??null,error:panel.querySelector('[data-card-error]').hidden};
+   if(box()){press('Enter');await release();}
+   const typedOnSaved={bio:bio(),box:!!box()};
+
+   /* Enter again while the save of the first Enter is on the way */
+   panel.querySelector('[data-bio-edit]').click();box().value='Second';press('Enter');await sleep(30);
+   box().value='Second, changed';press('Enter');
+   await release();
+   const enteredTwice={bio:bio(),box:!!box()};
+   panel.close();
+   return {games,typedOn,typedOnSaved,enteredTwice,bioSaves:saves.map(s=>s.bio),savedBio:profile.bio,savedGames:profile.favorites.map(f=>f.title)};
+  })()`);
+  assert.deepEqual(result.games.shown,['Gamma'],'both games taken off stay off on the card');
+  assert.deepEqual(result.games.saved,['Gamma'],'both games taken off stay off on the server');
+  assert.deepEqual(result.games.sent,[['Beta','Gamma'],['Gamma']],'the second change starts from the first');
+  assert.deepEqual(result.typedOn,{box:'First and more',error:true},'text typed after Enter stays in the box when the first save returns');
+  assert.deepEqual(result.typedOnSaved,{bio:'First and more',box:false},'Enter then saves what was typed on');
+  assert.deepEqual(result.enteredTwice,{bio:'Second, changed',box:false},'an Enter during a save is not dropped');
+  assert.deepEqual(result.bioSaves,['First','First and more','Second','Second, changed']);
+  assert.equal(result.savedBio,'Second, changed');
+  assert.deepEqual(result.savedGames,['Gamma'],'the signature saves keep the games as last changed');
+ }finally{await browser?.stop();server?.close();try{fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});}catch(error){if(!['EBUSY','EPERM','ENOTEMPTY'].includes(error?.code))throw error;}}
+});

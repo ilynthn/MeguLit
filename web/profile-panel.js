@@ -204,14 +204,21 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
    const shown=about.querySelector('[data-bio-edit]'),field=document.createElement('label');field.className='pcard-bio-edit';
    field.innerHTML=`<input type="text" name="profileBio" maxlength="60" placeholder="${esc(h.bioPh)}" aria-label="${esc(h.bio)}" autocomplete="off"><small>${h.bioHint}</small>`;
    const input=field.querySelector('input');input.value=d.bio||'';shown.replaceWith(field);input.focus();input.select();
-   let busy=false;
+   /* PR #1853 review: the box stays open while a save is on the way. An Enter or a blur in that time saves again once
+      it is back, and text typed on after the save left stays in the box instead of being replaced by the saved one. */
+   let saving=null,again=false,againFocus=false;
    const back=focus=>{if(!field.isConnected)return;field.outerHTML=bioHTML(d,h);bindBio();flushBio=async()=>true;if(focus)about.querySelector('[data-bio-edit]')?.focus();};
-   const commit=async focus=>{if(busy)return false;const v=input.value.trim();if(v===(d.bio||'')){error.hidden=true;back(focus);return true;}
-    busy=true;error.hidden=true;
-    try{const r=await store.save({bio:v});if(r?.state==='ok'){d.bio=store.get().bio||'';toast(h.saved);back(focus);return true;}fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
-    catch(e){fail(profileErrorText(e,locale));}
-    finally{busy=false;}
-    if(focus&&input.isConnected)input.focus();return false;};
+   const save=async focus=>{
+    for(;;){const v=input.value.trim();if(v===(d.bio||'')){error.hidden=true;back(focus);return true;}
+     error.hidden=true;let saved=false;
+     try{const r=await store.save({bio:v});saved=r?.state==='ok';if(saved)d.bio=store.get().bio||'';else fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
+     catch(e){fail(profileErrorText(e,locale));}
+     if(!saved){again=againFocus=false;if(focus&&input.isConnected)input.focus();return false;}
+     toast(h.saved);
+     if(again){focus=focus||againFocus;again=againFocus=false;continue;}
+     if(input.value.trim()===v)back(focus);
+     return true;}};
+   const commit=focus=>{if(saving){again=true;againFocus=againFocus||focus;return saving;}saving=save(focus).finally(()=>{saving=null;});return saving;};
    flushBio=()=>commit(false);
    input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();commit(true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();error.hidden=true;back(true);}};
    input.onblur=()=>{if(hero.isConnected)commit(false);};
@@ -219,13 +226,19 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
   bindBio();
   bindFavorites();
 
-  /* favourite games: × takes one off, the + slot (MeguLit's own list, select-control.js) puts one on; saved at once */
+  /* favourite games: × takes one off, the + slot (MeguLit's own list, select-control.js) puts one on; saved at once.
+     The card shows each change before its save returns, so the next change starts from it (PR #1853 review: two
+     games taken off before the first save returned brought the first one back). Once the last save is back the card
+     shows what the server keeps. */
+  let favoritesSaving=0;
+  const paintFavorites=()=>{const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;section.outerHTML=favoritesFor(d,h);bindFavorites();fillCovers(hero.querySelector('[data-pcard-favorites]'),coverApi);};
+  const saveFavorites=async next=>{error.hidden=true;d.favorites=next;paintFavorites();favoritesSaving++;let saved=false;
+   try{const r=await store.save({favorites:next});saved=r?.state==='ok';if(!saved)fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
+   catch(e){fail(profileErrorText(e,locale));}
+   if(--favoritesSaving)return;
+   d.favorites=store.get()?.favorites||[];if(saved)toast(h.saved);if(hero.isConnected)paintFavorites();};
   function bindFavorites(){
    const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;
-   const saveFavorites=async next=>{error.hidden=true;
-    try{const r=await store.save({favorites:next});if(r?.state==='ok'){d.favorites=store.get().favorites||[];toast(h.saved);}else fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
-    catch(e){fail(profileErrorText(e,locale));}
-    if(!section.isConnected)return;section.outerHTML=favoritesFor(d,h);bindFavorites();fillCovers(hero.querySelector('[data-pcard-favorites]'),coverApi);};
    section.querySelectorAll('[data-remove-favorite]').forEach(b=>b.onclick=()=>saveFavorites(d.favorites.filter((_,i)=>i!==Number(b.dataset.removeFavorite))));
    const add=section.querySelector('[data-add-favorite]');
    if(add){add.onchange=()=>{const title=add.value;if(!title||d.favorites.some(f=>f.title===title)||d.favorites.length>=5)return;saveFavorites([...d.favorites,{title,vndb:''}]);};
