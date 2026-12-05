@@ -13,7 +13,6 @@ html:not(#u):not(#v):not(#w) body .profile-hero{padding:6px 0 0}
 
 /* 1.4.33 (店主: 右上角空着、操作逻辑有问题、整体再提一档): the empty banner is a textured invitation, 编辑资料 sits in its
    top-right corner, the name and level stand beside the avatar, the figures are one even row in an inset panel, the
-   favourite games fill their row whatever their number, and the card itself is the editor (.is-editing). */
 
 /* banner: the reader's picture, or a wine-to-ember wash with a gold glow, a fine hatch and a few motes when there is none */
 html:not(#u):not(#v):not(#w):not(#x) body .pcard{container:pcard/inline-size}
@@ -45,8 +44,6 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite::before{border-color:rgba(161,67,47,.28)}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite:hover{background:rgba(255,250,244,.25)}
 
-/* while editing, a banner with a picture shows change / remove in its middle over a soft veil */
-html:not(#u):not(#v):not(#w):not(#x) body .pcard-banner-tools{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:10px;padding-bottom:6%;background:rgba(12,8,10,.38)}
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-button{all:unset;cursor:pointer;padding:7px 15px;border-radius:999px;font:500 12.5px/1.2 var(--g-serif,serif);letter-spacing:.04em;color:#f6ece0;
  background:rgba(14,10,12,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,236,214,.26);transition:background .15s,box-shadow .15s}
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-button:hover{background:rgba(120,24,40,.78);box-shadow:inset 0 0 0 1px rgba(237,181,110,.6)}
@@ -55,20 +52,6 @@ html:not(#u):not(#v):not(#w):not(#x) body .pcard-banner.is-busy::before{content:
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-banner.is-busy :is(.pcard-banner-tools,.pcard-banner-invite){display:none}
 @keyframes pcard-busy{to{background:rgba(12,8,10,.3)}}
 
-/* 编辑资料 / 完成: the one way into editing, in the banner's top-right corner */
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle{all:unset;position:absolute;top:12px;right:12px;z-index:3;display:inline-flex;align-items:center;gap:6px;padding:7px 14px 7px 11px;border-radius:999px;cursor:pointer;
- font:500 12.5px/1.2 var(--g-serif,serif);letter-spacing:.05em;color:#f6ece0;background:rgba(14,10,12,.58);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
- box-shadow:inset 0 0 0 1px rgba(255,236,214,.24),0 6px 16px rgba(0,0,0,.25);transition:background .15s,box-shadow .15s,transform .15s var(--g-ease,ease)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle svg{width:14px;height:14px;fill:var(--g-gold,#edb56e)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:hover{background:rgba(120,24,40,.8);box-shadow:inset 0 0 0 1px rgba(237,181,110,.6),0 8px 20px rgba(0,0,0,.3)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:active{transform:scale(.96)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:focus-visible{outline:2px solid var(--g-gold,#edb56e);outline-offset:2px}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle[aria-pressed=true]{color:#fff4ea;background:linear-gradient(180deg,#b3283a,#8c1c2c);box-shadow:inset 0 0 0 1px rgba(255,214,190,.35),0 0 18px rgba(200,50,60,.45)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle[aria-pressed=true] svg{fill:#fff4ea}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:not([aria-pressed=true]){color:#4a2a22;background:rgba(255,250,244,.82);box-shadow:inset 0 0 0 1px rgba(161,67,47,.28),0 6px 16px rgba(60,30,30,.14)}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:not([aria-pressed=true]) svg{fill:#a1432f}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:not([aria-pressed=true]):hover{color:#fff4ea;background:#a8283a}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body button.pcard-edit-toggle:not([aria-pressed=true]):hover svg{fill:#fff4ea}
 
 /* the avatar sits half on the banner, cut out of it by a ring in the card's own colour and a thin gold line; the name
    and level stand beside it */
@@ -151,20 +134,30 @@ html:not(#u):not(#v):not(#w):not(#x) body .pcard-covers:is([data-count="1"],[dat
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-covers:is([data-count="1"],[data-count="2"]) li[style*="--cover"]::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(28,20,22,.2),rgba(28,20,22,.75))}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-covers:is([data-count="1"],[data-count="2"]) li[style*="--cover"]::after{background:linear-gradient(90deg,rgba(255,250,244,.15),rgba(255,250,244,.78))}
 
-/* while editing: the card gets a gold edge; the picture says it can change, the name is underlined, the signature is a
    field on the card, each game has a remove button and an add slot ends the row */
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing{box-shadow:inset 0 0 0 1px rgba(237,181,110,.55),0 0 0 4px rgba(237,181,110,.1),0 18px 44px rgba(0,0,0,.28)}
-/* the picture while editing: a pen in a band along its foot, the words over the whole picture on hover */
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing .profile-hero-avatar-edit{opacity:1;inset:auto 0 0;height:30%;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;padding-top:7px;box-sizing:border-box;background:rgba(10,6,8,.7);transition:height .18s var(--g-ease,ease),padding .18s}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing .profile-hero-avatar-edit svg{flex:none;width:14px;height:14px;fill:var(--g-gold,#edb56e)}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing .profile-hero-avatar-edit b{display:none;font:500 11.5px/1.25 var(--g-serif,serif);letter-spacing:.04em;padding:0 10px;text-align:center}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing button.profile-hero-avatar:is(:hover,:focus-visible) .profile-hero-avatar-edit{height:100%;justify-content:center;padding-top:0}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing button.profile-hero-avatar:is(:hover,:focus-visible) .profile-hero-avatar-edit b{display:block}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing .profile-hero-name{border-bottom-color:color-mix(in srgb,var(--g-gold,#edb56e) 40%,transparent)}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing .profile-hero-name svg{opacity:.8}
+/* your own card: each part says it can change on hover. The banner with a picture shows its words over a veil, remove
+   in its corner; the picture shows a pen and its words; the signature shows a pen; a game shows its × */
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite.is-change{padding-bottom:6%;background:rgba(12,8,10,0)}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite.is-change:not(:hover):not(:focus-visible)>*{opacity:0}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite.is-change:not(:hover):not(:focus-visible)::before{border-color:transparent}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite.is-change:is(:hover,:focus-visible){background:rgba(12,8,10,.42)}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-invite.is-change>*{transition:opacity .18s}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-banner-remove{position:absolute;top:12px;right:12px;z-index:2;opacity:0;transition:opacity .18s,background .15s}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard-banner:is(:hover,:focus-within) .pcard-banner-remove{opacity:1}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-self .profile-hero-avatar-edit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0 10px;text-align:center}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-self .profile-hero-avatar-edit svg{width:16px;height:16px;fill:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-self .profile-hero-avatar-edit b{font:500 11.5px/1.25 var(--g-serif,serif);letter-spacing:.04em}
+html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body button.pcard-bio-button{display:flex!important;align-items:flex-start;gap:10px;width:100%;height:auto!important;min-height:0!important;margin:0;padding:1px 0 1px 13px!important;border:0!important;border-left:2px solid color-mix(in srgb,var(--g-gold,#edb56e) 60%,transparent)!important;border-radius:0!important;
+ background:transparent!important;box-shadow:none!important;text-align:left;font:400 14.5px/1.7 var(--g-serif,serif)!important;color:var(--g-t2,#c3ab9c)!important;cursor:text;transition:border-color .15s,background .15s}
+html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body button.pcard-bio-button.is-empty{border-left-color:var(--u-line-2,rgba(255,255,255,.14))!important;color:var(--g-t3,#a08a80)!important;font-style:italic!important}
+html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body button.pcard-bio-button:hover{border-left-color:var(--g-gold,#edb56e)!important;background:linear-gradient(90deg,rgba(237,181,110,.07),transparent 70%)!important}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-bio-button span{flex:1;min-width:0;overflow-wrap:anywhere}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-bio-button svg{flex:none;width:14px;height:14px;margin-top:6px;fill:var(--g-gold,#edb56e);opacity:0;transition:opacity .15s}
+html:not(#u):not(#v):not(#w):not(#x) body button.pcard-bio-button:is(:hover,:focus-visible) svg{opacity:.85}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-self .pcard-covers li:not(:hover):not(:focus-within) .pcard-cover-remove{opacity:0}
+html:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-remove{transition:opacity .15s,background .15s,transform .15s}
 html:not(#u):not(#v):not(#w):not(#x) body label.pcard-bio-edit{display:grid;gap:7px;margin:0;padding:0;cursor:text}
 html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body dialog.profile-panel label.pcard-bio-edit input[name=profileBio]{width:100%;height:38px!important;padding:0 12px!important;font:400 14.5px/1.5 var(--g-serif,serif)!important}
-html:not(#u):not(#v):not(#w):not(#x) body .pcard-edit-label{font:500 11.5px/1 var(--g-serif,serif);letter-spacing:.14em;color:var(--g-gold,#edb56e)}
 html:not(#u):not(#v):not(#w):not(#x) body label.pcard-bio-edit small{font-size:11.5px;color:var(--g-t3,#a08a80)}
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-cover-remove{all:unset;position:absolute;top:-7px;right:-7px;z-index:2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;font-size:14px;line-height:1;color:#f6ece0;
  background:#3a1820;box-shadow:0 0 0 2px var(--pcard-bg),inset 0 0 0 1px rgba(237,181,110,.45);transition:background .15s,transform .15s}
@@ -216,10 +209,9 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-fig-list>div{
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard :is(.profile-rank,.pcard-rank) .profile-rank-lv{color:#9a5a1c;background:linear-gradient(135deg,rgba(237,181,110,.22),rgba(200,50,60,.08));box-shadow:inset 0 0 0 1px rgba(154,90,28,.4)}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard :is(.profile-rank,.pcard-rank) .profile-rank-lv b{color:#8a3a1c}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard .profile-rank-bar{background:rgba(60,30,30,.08)}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body :is(.pcard-fig-main span,.pcard-section h4,.pcard-edit-label){color:#9a5a1c}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body :is(.pcard-fig-main span,.pcard-section h4){color:#9a5a1c}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-avatar{box-shadow:0 0 0 5px var(--pcard-ring),0 0 0 6.5px rgba(154,90,28,.45),0 10px 24px rgba(60,30,30,.22)}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-slot{border-color:rgba(154,90,28,.42);color:#9a5a1c;background:rgba(154,90,28,.04)}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard.is-editing{box-shadow:inset 0 0 0 1px rgba(154,90,28,.5),0 0 0 4px rgba(154,90,28,.08),0 18px 44px rgba(60,30,30,.14)}
 
 /* the drawer below the card: tight groups, each a titled inset list (the switches, the account) */
 html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-panel-editor{margin-top:26px;border-top:0}
@@ -260,4 +252,3 @@ html:not(#u):not(#v):not(#w):not(#x) body button.sharing-notice-close{all:unset;
 html:not(#u):not(#v):not(#w):not(#x) body button.sharing-notice-close:hover{color:var(--g-t1,#f1e0d2);background:rgba(255,255,255,.07)}
 html:not(#u):not(#v):not(#w):not(#x) body button.sharing-notice-close:focus-visible{outline:2px solid var(--g-gold,#edb56e);outline-offset:2px}
 
-@media (prefers-reduced-motion:reduce){html body :is(.sharing-notice,.sharing-notice.is-leaving,.pcard-banner.is-busy::before){animation:none!important}html body :is(.pcard-cover,.pcard-banner-tools,.pcard-banner-invite,.pcard-banner-invite svg,.pcard-edit-toggle,.pcard-cover-remove){transition:none!important}}

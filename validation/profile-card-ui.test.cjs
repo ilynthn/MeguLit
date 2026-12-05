@@ -17,6 +17,7 @@ test('profile card: banner upload and removal, another reader shows only public 
   browser=await startEdge(path.join(temp,'edge'));
   const base=`http://127.0.0.1:${server.address().port}`;
   await browser.send('Page.navigate',{url:base+'/profile-card.css'});
+  for(let i=0;i<100&&!(await browser.evaluate(`document.readyState==='complete'&&!!document.head&&location.pathname.endsWith('.css')`).catch(()=>false));i++)await new Promise(r=>setTimeout(r,50));
   /* your own drawer: the empty banner's invitation opens edit mode and adds a banner through the crop window; change / remove then sit on the banner */
   const own=await browser.evaluate(`(async()=>{${STYLES}${wait}
    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;const ctx=canvas.getContext('2d');ctx.fillStyle='#5a2030';ctx.fillRect(0,0,1200,600);ctx.fillStyle='#edb56e';ctx.fillRect(400,200,400,200);

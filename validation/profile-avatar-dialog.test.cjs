@@ -11,6 +11,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
   browser=await startEdge(path.join(temp,'edge'));
   const base=`http://127.0.0.1:${server.address().port}`;
   await browser.send('Page.navigate',{url:base+'/background-crop.css'});
+  for(let i=0;i<100&&!(await browser.evaluate(`document.readyState==='complete'&&!!document.head&&location.pathname.endsWith('.css')`).catch(()=>false));i++)await new Promise(r=>setTimeout(r,50));
   const crop=await browser.evaluate(`(async()=>{
    for(const name of ['background-crop.css','controls.css','leaderboard.css']){
     const link=Object.assign(document.createElement('link'),{rel:'stylesheet',href:'/'+name});
@@ -38,10 +39,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
    };
    window.profileToasts=[];
    const panel=await profile.openProfilePanel({api,locale:'en',esc:String,toast:message=>window.profileToasts.push(message)});
-   /* 1.4.33 the picture changes in edit mode (the 编辑资料 switch on the card) */
-   for(let i=0;i<100&&!panel.querySelector('[data-edit-profile]');i++)await new Promise(r=>setTimeout(r,20));
-   panel.querySelector('[data-edit-profile]').click();
-   for(let i=0;i<100&&panel.querySelector('[data-hero-avatar]')?.tagName!=='BUTTON';i++)await new Promise(r=>setTimeout(r,20));
+   for(let i=0;i<100&&!panel.querySelector('[data-hero-avatar]');i++)await new Promise(r=>setTimeout(r,20));
    const button=panel.querySelector('[data-hero-avatar]');button.click();
    for(let i=0;i<100&&!document.querySelector('.avatar-crop');i++)await new Promise(r=>setTimeout(r,20));
    const box=document.querySelector('.avatar-crop');
