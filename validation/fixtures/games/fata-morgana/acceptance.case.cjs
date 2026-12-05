@@ -75,6 +75,17 @@ module.exports=async ({assert,root,fixture})=>{
    const proof=driven?Timing.check({steps:r.steps,o,rules}):null;
    why=!o||!Array.isArray(o.errors)?'no output':o.errors.length?'driver: '+String(o.errors[0]).slice(0,120):!proof.reliable?'timing: '+proof.why+' (step p95 '+Math.round(proof.stepP95||0)+' ms, sample p95 '+Math.round(proof.sampleP95||0)+' ms, gap max '+Math.round(proof.sampleGapMax||0)+' ms)':'';
    if(!why)break;
+   if(driven && o.timing?.probes?.length){
+    const probes=o.timing.probes;
+    let previous=0,largest=0,end=0;
+    for(const probe of probes){
+     if(probe.at-previous>largest){largest=probe.at-previous;end=probe.at;}
+     previous=probe.at;
+    }
+    const step=o.timing.steps.findLast(s=>s.at<=end);
+    const input=r.steps[step?.step];
+    why+='; longest wait '+Math.round(largest)+' ms ending at '+Math.round(end)+' ms, step '+(step?.step??'-')+' '+(input?.gwb?.type||input?.hb?.type||input?.mark||'timer');
+   }
    console.log('# fata acceptance FLAKY-RETRY: '+r.name+' run '+attempt+'/3 was not a fair measurement ('+why+')'+(attempt<3?'; playing it again':'; judged as it is'));
   }
   outs.push({...r,o});}

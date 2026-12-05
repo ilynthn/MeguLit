@@ -21,6 +21,30 @@ test('a routed navigation can load within its own timeout after the ordinary com
   assert.equal(await page.evaluate(()=>document.title),'Replay ready');
  }finally{await browser.close();}
 });
+test('a ready replay can read the dialogue while an optional image still holds window.load', async () => {
+ const browser = await launch();
+ const {page} = browser;
+ const ready = Promise.withResolvers(), image = Promise.withResolvers();
+ try {
+  await page.exposeFunction('readerReady', ready.resolve);
+  page.route(url => {
+   if (url.endsWith('/pending.png')) return image.promise;
+   return {headers:{'content-type':'text/html'}, body:`<!doctype html>
+    <img src="/pending.png"><p id="line"></p><script>
+    document.addEventListener('DOMContentLoaded', () => {
+     document.querySelector('#line').textContent = 'Replay dialogue';
+     window.readerReady();
+    });
+    </script>`};
+  });
+  await page.goto('https://replay.invalid/', 5000, ready.promise);
+  assert.deepEqual(await page.evaluate(() => [document.readyState, document.querySelector('#line').textContent]),
+   ['interactive', 'Replay dialogue']);
+ } finally {
+  image.resolve('abort');
+  await browser.close();
+ }
+});
 test('real Conn removes a command when WebSocket.send throws synchronously',async()=>{
  class Broken extends Socket{send(){throw Error('send failed');}}
  const conn=new Conn('ws://unit',{WebSocketCtor:Broken,connectMs:30,commandMs:30});await conn.ready;
