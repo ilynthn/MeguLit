@@ -8,7 +8,7 @@
 #                                             visible run (megulit-adapter --foreground, owner away): it moves the real cursor
 #   dialog <pid> [name]                     a standard dialog of the game asking for text (YU-RIS name entry): an empty Edit gets
 #                                             name, OK is pressed; any other dialog is only reported
-#   dialogno <pid>                          No on the game's dialogs that ask no text (sent for an update offer only)
+#   dialogno <pid> <hwnd,...>               No on those dialogs of the game when they ask no text (sent for an update offer only)
 #   quit
 $ErrorActionPreference='Stop'
 # node writes UTF-8 (a Japanese name); the console code page would garble it
@@ -86,17 +86,18 @@ public static class ColdInput{
    if(edit!=IntPtr.Zero&&had.Trim().Length==0&&!string.IsNullOrEmpty(name)){SendMessage(edit,0x0C,IntPtr.Zero,name);filled=true;}
    /* only a dialog that asks for text: an OK on any other dialog may be 「終了しますか」 or an error the run should report */
    if(ok!=IntPtr.Zero&&edit!=IntPtr.Zero)SendMessage(ok,0xF5,IntPtr.Zero,IntPtr.Zero);
-   o.Append((o.Length>0?" | ":"")+"\""+Txt(d)+"\" "+string.Join("/",labels)+(edit!=IntPtr.Zero?" edit=\""+(filled?name:had)+"\"":"")+(ok==IntPtr.Zero?" no-ok":edit!=IntPtr.Zero?" ok":" left"));}
+   o.Append((o.Length>0?" | ":"")+"#"+d.ToInt64()+" \""+Txt(d)+"\" "+string.Join("/",labels)+(edit!=IntPtr.Zero?" edit=\""+(filled?name:had)+"\"":"")+(ok==IntPtr.Zero?" no-ok":edit!=IntPtr.Zero?" ok":" left"));}
   return o.ToString();}
- /* "dialogno": No (IDNO, or No / いいえ) on the game's dialogs that ask no text; services/cold-test-run.cjs sends it only for a dialog
-    its report showed offering an update (ライムライト・レモネードジャム: Yes there quits the game for the patch page) */
- public static string Decline(int pid){var dlgs=new System.Collections.Generic.List<IntPtr>();
+ /* "dialogno <pid> <hwnd,…>": No (IDNO, or No / いいえ) on those dialogs of the game, when they ask no text; services/cold-test-run.cjs
+    names only the dialogs its report showed offering an update (ライムライト・レモネードジャム: Yes there quits the game for the patch page) */
+ public static string Decline(int pid,string which){var dlgs=new System.Collections.Generic.List<IntPtr>();
+  var ids=new System.Collections.Generic.HashSet<long>();foreach(var x in (which??"").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){long v;if(long.TryParse(x.Trim(),out v))ids.Add(v);}
   try{foreach(System.Diagnostics.ProcessThread t in System.Diagnostics.Process.GetProcessById(pid).Threads)EnumThreadWindows(t.Id,(h,l)=>{if(IsWindowVisible(h)&&Cls(h)=="#32770")dlgs.Add(h);return true;},IntPtr.Zero);}catch{}
   if(dlgs.Count==0)return "";var o=new System.Text.StringBuilder();
-  foreach(var d in dlgs){IntPtr edit=IntPtr.Zero,no=IntPtr.Zero;
+  foreach(var d in dlgs){if(!ids.Contains(d.ToInt64()))continue;IntPtr edit=IntPtr.Zero,no=IntPtr.Zero;
    EnumChildWindows(d,(h,l)=>{string c=Cls(h),x=Txt(h).Trim();if(c=="Edit"&&edit==IntPtr.Zero)edit=h;else if(c=="Button"&&no==IntPtr.Zero&&(GetDlgCtrlID(h)==7||System.Text.RegularExpressions.Regex.IsMatch(x,"^(&?No|いいえ(\\(&?N\\))?)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)))no=h;return true;},IntPtr.Zero);
    bool pressed=edit==IntPtr.Zero&&no!=IntPtr.Zero;if(pressed)SendMessage(no,0xF5,IntPtr.Zero,IntPtr.Zero);
-   o.Append((o.Length>0?" | ":"")+"\""+Txt(d)+"\""+(pressed?" no":" kept"));}
+   o.Append((o.Length>0?" | ":"")+"#"+d.ToInt64()+" \""+Txt(d)+"\""+(pressed?" no":" kept"));}
   return o.ToString();}
  /* 2026-11-27 (ファタモルガーナの館: the game stayed under another window and every SendInput click went to that window): no real input
     at all unless the game is the foreground window and the point is on one of its windows */
@@ -123,6 +124,6 @@ while($null -ne ($l=[Console]::In.ReadLine())){$p=$l.Trim() -split '\s+';if(-not
    $why=[ColdInput]::Fg($hwnd,$p[1],$a,$b);Out-Line @{type='done';cmd=$l;ok=($why -eq '');why=$why}}
   'hwnd'{$hwnd=[long]$p[1]}
   'dialog'{$name=if($p.Count -gt 2){($l.Trim() -split '\s+',3)[2]}else{''};$what=[ColdInput]::Dialog([int]$p[1],$name);if($what){Out-Line @{type='dialog';what=$what}}}
-  'dialogno'{$what=[ColdInput]::Decline([int]$p[1]);if($what){Out-Line @{type='dialog';what=$what}}}
+  'dialogno'{$which=if($p.Count -gt 2){$p[2]}else{''};$what=[ColdInput]::Decline([int]$p[1],$which);if($what){Out-Line @{type='dialog';what=$what}}}
   'quit'{exit 0}}}
  catch{Out-Line @{type='error';cmd=$l;why=$_.Exception.Message}}}

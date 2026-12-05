@@ -136,19 +136,20 @@ static class ColdDesk{
    string had=edit!=IntPtr.Zero?WinText(edit):"";bool filled=false;
    if(edit!=IntPtr.Zero&&had.Trim().Length==0&&!String.IsNullOrEmpty(name)){SendText(edit,0x0C,IntPtr.Zero,name,2,2000,out res);filled=true;}
    if(ok!=IntPtr.Zero&&edit!=IntPtr.Zero)SendPlain(ok,0xF5,IntPtr.Zero,IntPtr.Zero,2,2000,out res);
-   o.Append((o.Length>0?" | ":"")+"\""+WinText(d)+"\" "+String.Join("/",labels)+(edit!=IntPtr.Zero?" edit=\""+(filled?name:had)+"\"":"")+(ok==IntPtr.Zero?" no-ok":edit!=IntPtr.Zero?" ok":" left"));}
+   o.Append((o.Length>0?" | ":"")+"#"+d.ToInt64()+" \""+WinText(d)+"\" "+String.Join("/",labels)+(edit!=IntPtr.Zero?" edit=\""+(filled?name:had)+"\"":"")+(ok==IntPtr.Zero?" no-ok":edit!=IntPtr.Zero?" ok":" left"));}
   Emit("{\"type\":\"dialog\",\"what\":"+Q(o.ToString())+"}");}
- /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: "dialogno" presses No (IDNO, or No / いいえ) on the game job's dialogs that ask no text;
-    services/cold-test-run.cjs sends it only for a dialog its report showed offering an update (Yes there quits the game) */
- static void DeclineDialog(){
+ /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: "dialogno <hwnd,…>" presses No (IDNO, or No / いいえ) on those dialogs of the game job,
+    when they ask no text; services/cold-test-run.cjs names only the dialogs its report showed offering an update (Yes quits the game) */
+ static void DeclineDialog(string which){
+  var ids=new HashSet<long>();foreach(var x in (which??"").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries)){long v;if(long.TryParse(x.Trim(),out v))ids.Add(v);}
   var pids=new HashSet<uint>(JobPids());var dlgs=new List<IntPtr>();var cls=new StringBuilder(80);
   EnumDesktopWindows(Desk,(h,l)=>{uint p;GetWindowThreadProcessId(h,out p);cls.Clear();GetClassName(h,cls,cls.Capacity);if(pids.Contains(p)&&IsWindowVisible(h)&&cls.ToString()=="#32770")dlgs.Add(h);return true;},IntPtr.Zero);
   if(dlgs.Count==0)return;var o=new StringBuilder();IntPtr res;
-  foreach(var d in dlgs){IntPtr edit=IntPtr.Zero,no=IntPtr.Zero;
+  foreach(var d in dlgs){if(!ids.Contains(d.ToInt64()))continue;IntPtr edit=IntPtr.Zero,no=IntPtr.Zero;
    EnumChildWindows(d,(h,l)=>{var c=new StringBuilder(80);GetClassName(h,c,c.Capacity);string k=c.ToString(),x=WinText(h).Trim();
     if(k=="Edit"&&edit==IntPtr.Zero)edit=h;else if(k=="Button"&&no==IntPtr.Zero&&(GetDlgCtrlID(h)==7||System.Text.RegularExpressions.Regex.IsMatch(x,"^(&?No|いいえ(\\(&?N\\))?)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)))no=h;return true;},IntPtr.Zero);
    bool pressed=edit==IntPtr.Zero&&no!=IntPtr.Zero;if(pressed)SendPlain(no,0xF5,IntPtr.Zero,IntPtr.Zero,2,2000,out res);
-   o.Append((o.Length>0?" | ":"")+"\""+WinText(d)+"\""+(pressed?" no":" kept"));}
+   o.Append((o.Length>0?" | ":"")+"#"+d.ToInt64()+" \""+WinText(d)+"\""+(pressed?" no":" kept"));}
   Emit("{\"type\":\"dialog\",\"what\":"+Q(o.ToString())+"}");}
  static void ReadGameDialog(IntPtr window){
   var cls=new StringBuilder(80);GetClassName(window,cls,cls.Capacity);
@@ -322,7 +323,7 @@ static class ColdDesk{
      case "activate":Activate();break;
      case "shot":Shot(int.Parse(p[1]),p[2]);break;
      case "dialog":AnswerDialog(p.Length>1?Uri.UnescapeDataString(p[1].Trim()):"");break;
-     case "dialogno":DeclineDialog();break;
+     case "dialogno":DeclineDialog(p.Length>1?p[1]:"");break;
      case "kill":why="killed";break;}}catch(Exception e){Emit("{\"type\":\"error\",\"what\":"+Q(c)+",\"why\":"+Q(e.Message)+"}");}
     if(why!="")break;continue;}
    if(observe!=null && observe(Job,pi.dwProcessId)){why="sampled";break;}

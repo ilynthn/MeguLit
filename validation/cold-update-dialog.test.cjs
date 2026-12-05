@@ -7,8 +7,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const run=require('../services/cold-test-run.cjs');
 const tmp=()=>fs.mkdtempSync(path.join(process.env.MEGULIT_TMP||os.tmpdir(),'cold-update-'));
-const UPDATE='"ライムライト・レモネードジャム" 最新の修正パッチが提供されています。\nゲームを終了して修正パッチのダウンロードページを開きますか？ no-ok';
-const QUIT='"ライムライト・レモネードジャム" ゲームを終了しますか？ no-ok';
+const UPDATE='#1001 "ライムライト・レモネードジャム" 最新の修正パッチが提供されています。\nゲームを終了して修正パッチのダウンロードページを開きますか？ no-ok';
+const QUIT='#1002 "ライムライト・レモネードジャム" ゲームを終了しますか？ no-ok';
 
 /* ColdDesk / the helper as the cold test sees them; `answer` is the dialog report a "dialog" command gets */
 function fakeDesk(answer){const sent=[];const child=new EventEmitter();child.stdout=new PassThrough();child.stdin=new PassThrough();child.exitCode=null;
@@ -28,18 +28,24 @@ const once=(opts,deps)=>alive(run.runOne({exe:'H:/g/limelight_lj_Crack.exe',runD
 test('hidden run: the game\'s update offer is declined by ColdDesk',async()=>{
  const desk=fakeDesk(UPDATE),inp=fakeInput('');
  const r=await once({inputFallback:{inputCtlDir:'',foreground:false}},{spawn:desk.spawn,inputSpawn:inp.spawn});
- assert.ok(desk.sent.includes('dialogno'),desk.sent.join(' | '));
+ assert.ok(desk.sent.includes('dialogno 1001'),desk.sent.join(' | '));
  assert.equal(r.input.dialogs[0].declined,true);assert.match(r.input.dialogs[0].what,/修正パッチ/);});
 
 test('visible run: the helper declines it',async()=>{
  const desk=fakeDesk(''),inp=fakeInput(UPDATE);
  await once({inputFallback:{inputCtlDir:'',foreground:true}},{spawn:desk.spawn,inputSpawn:inp.spawn});
- assert.ok(inp.sent.includes('dialogno 4242'),inp.sent.join(' | '));assert.ok(!desk.sent.includes('dialogno'));});
+ assert.ok(inp.sent.includes('dialogno 4242 1001'),inp.sent.join(' | '));assert.ok(!desk.sent.some(l=>l.startsWith('dialogno')));});
 
 test('any other dialog is only reported',async()=>{
  const desk=fakeDesk(QUIT),inp=fakeInput('');
  const r=await once({inputFallback:{inputCtlDir:'',foreground:false}},{spawn:desk.spawn,inputSpawn:inp.spawn});
- assert.ok(!desk.sent.includes('dialogno'),desk.sent.join(' | '));assert.equal(r.input.dialogs[0].declined,undefined);
- assert.equal(run.updatePrompt('"名前入力" edit="" ok'),false,'a text dialog is the name entry\'s');
- assert.equal(run.updatePrompt('"Game" A new version is available. Download it now? no-ok'),true);
- assert.equal(run.updatePrompt('"Game" A new version is available. no'),false,'already declined');});
+ assert.ok(!desk.sent.some(l=>l.startsWith('dialogno')),desk.sent.join(' | '));assert.equal(r.input.dialogs[0].declined,undefined);
+ assert.deepEqual(run.updatePrompt('#7 "名前入力" edit="" ok'),[],'a text dialog is the name entry\'s');
+ assert.deepEqual(run.updatePrompt('#8 "Game" A new version is available. Download it now? no-ok'),['8']);
+ assert.deepEqual(run.updatePrompt('#8 "Game" no'),[],'already declined');});
+
+test('with another Yes/No dialog open, only the update offer gets its No',async()=>{
+ const desk=fakeDesk(UPDATE+' | '+QUIT),inp=fakeInput('');
+ await once({inputFallback:{inputCtlDir:'',foreground:false}},{spawn:desk.spawn,inputSpawn:inp.spawn});
+ assert.ok(desk.sent.includes('dialogno 1001'),desk.sent.join(' | '));
+ assert.ok(!desk.sent.some(l=>/^dialogno .*1002/.test(l)),'the quit prompt is left alone');});

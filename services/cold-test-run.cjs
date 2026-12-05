@@ -88,10 +88,11 @@ const SHOT_W=160;
 /* the name a name-entry line offers: 「「アナタの名字を入力してください」 + 朽木」 (rows split by a newline or the trace's escaped one) -> 朽木 (a short row after the prompt row) */
 function nameOffered(text){const rows=String(text||'').split(/\\n|\n/).map(r=>r.trim()).filter(Boolean);const k=rows.findIndex(r=>/[入人][力カ]/.test(r));
  return k<0?'':rows.slice(k+1).find(r=>r.length<=10&&!/[「」『』。、？！?!]/.test(r))||'';}
-/* a dialog report (ColdDesk / cold-input.ps1 "dialog": `"title" label/label left|no-ok`) of a dialog left open that offers an update or a
-   patch; one that asks for text (edit=) is answered by the name, and any other (「終了しますか」, an error) stays the run's to report */
+/* a dialog report (ColdDesk / cold-input.ps1 "dialog": one `#<hwnd> "title" label/label left|no-ok` per dialog, joined by " | "): the
+   windows of the dialogs left open that offer an update or a patch, each dialog judged on its own text; one that asks for text (edit=)
+   is answered by the name, and any other (「終了しますか」, an error) stays the run's to report */
 const UPDATE_OFFER=/修正パッチ|パッチ|アップデート|バージョンアップ|新しいバージョン|最新(?:版|の)|更新(?:プログラム|データ|ファイル|版)|\bupdates?\b|\bpatch(?:es)?\b|new version/i;
-function updatePrompt(what){const t=String(what||'');return /\s(?:left|no-ok)$/.test(t)&&!/\sedit="/.test(t)&&UPDATE_OFFER.test(t);}
+function updatePrompt(what){return String(what||'').split(' | ').filter(t=>/\s(?:left|no-ok)$/.test(t)&&!/\sedit="/.test(t)&&UPDATE_OFFER.test(t)).map(t=>/^#(\d+)\s/.exec(t)?.[1]).filter(Boolean);}
 function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(cfg.inputCtlDir||'');
  const hasCtl=!!dir&&fs.existsSync(path.join(dir,'InputCtl32.exe'))&&fs.existsSync(path.join(dir,'InputShim32.dll'));
  const ladder=new InputFallback.Ladder(InputFallback.ladder({inputCtl:hasCtl,foreground:cfg.foreground===true,realInput:cfg.realInput===true,from:String(cfg.from||'')}),cfg.ladder||{});
@@ -126,8 +127,8 @@ function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(
     that offers an update is declined (its No), from where it was found: the helper on a visible run, ColdDesk on its own desktop */
  let declinedAt=-1e9;
  const dialog=(what,via)=>{const text=String(what||''),d=ladder.record.dialogs||(ladder.record.dialogs=[]),row={t:ctx.t(),what:text.slice(0,200),...(via?{via}:{})};if(d.length<10)d.push(row);
-  const t=ctx.t();if(!updatePrompt(text)||t-declinedAt<3000)return;declinedAt=t;row.declined=true;
-  if(via==='colddesk')send('dialogno');else{start();write('dialogno '+(res.pid|0));}};
+  const t=ctx.t(),ids=updatePrompt(text);if(!ids.length||t-declinedAt<3000)return;declinedAt=t;row.declined=true;
+  if(via==='colddesk')send('dialogno '+ids.join(','));else{start();write('dialogno '+(res.pid|0)+' '+ids.join(','));}};
  return {ladder,act,dialog,
   shot(m){const name=path.basename(String(m.path));
    if(/-a\.png$/i.test(name)){shotA=m.ok?read(m.path):null;if(queued){const q=queued;queued=null;via(q.lv,q.a);}}
