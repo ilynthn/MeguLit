@@ -66,26 +66,39 @@ module.exports=async ({assert,root,fixture})=>{
     typed-out line. That is the run's measurement being bad, not the reader being wrong, and the timing proof was written to say so.
     A run whose browser could not be driven (an error from the driver) or whose timing proof is not reliable is played again, up to
     three times, and each retry is named in the log; the checks below are exactly the same and judge the last run. A run that
-    was driven on time and fails a check fails the test at once. */
+    was driven on time and fails a check fails the test at once.
+    2026-12-06 The reader's own frames are not the runner being late. Opening Alt+T for the calibration is one animation frame of
+    about 150 ms (a task of the menu's modules, then their frame callbacks), and the first bind lays the page out with fonts no
+    line has used yet; a probe asked for meanwhile waits behind that frame, so with a 90 ms tick the wait passed 170 ms in most
+    runs, on every one of the three tries (CI runs 47546742481, 47546746700: 172-211 ms at the calibration, 295-382 ms at the
+    first bind), and playing again cannot shorten it. The reader reports these frames itself (timing.readerFrames), and the
+    question asked here is the one this retry is for: was the harness on time (Timing.check readerFrames). */
  const Timing=require(path.join(root,'core','cardinal','timing.cjs'));
  for(const r of runs){let o,why='';
   for(let attempt=1;attempt<=3;attempt++){
    o=await replay(r.scenario,{data,work,name:r.name,keep:!!process.env.MEGULIT_REPLAY_KEEP});
    const driven=o&&Array.isArray(o.errors)&&!o.errors.length;
-   const proof=driven?Timing.check({steps:r.steps,o,rules}):null;
+   const proof=driven?Timing.check({steps:r.steps,o,rules,readerFrames:true}):null;
    why=!o||!Array.isArray(o.errors)?'no output':o.errors.length?'driver: '+String(o.errors[0]).slice(0,120):!proof.reliable?'timing: '+proof.why+' (step p95 '+Math.round(proof.stepP95||0)+' ms, sample p95 '+Math.round(proof.sampleP95||0)+' ms, gap max '+Math.round(proof.sampleGapMax||0)+' ms)':'';
-   if(!why)break;
+   // The longest wait between two samples, and how much of it the probe spent behind one frame of the reader.
+   let longest='';
    if(driven && o.timing?.probes?.length){
-    const probes=o.timing.probes;
-    let previous=0,largest=0,end=0;
-    for(const probe of probes){
-     if(probe.at-previous>largest){largest=probe.at-previous;end=probe.at;}
+    const frames=o.timing.readerFrames||[];
+    let previous=0,largest=0,end=0,behind=0;
+    for(const probe of o.timing.probes){
+     if(probe.at-previous>largest){
+      largest=probe.at-previous;end=probe.at;
+      behind=Number.isFinite(probe.asked)?Timing.readerFrameTime(frames,probe.asked,probe.at):0;
+     }
      previous=probe.at;
     }
     const step=o.timing.steps.findLast(s=>s.at<=end);
     const input=r.steps[step?.step];
-    why+='; longest wait '+Math.round(largest)+' ms ending at '+Math.round(end)+' ms, step '+(step?.step??'-')+' '+(input?.gwb?.type||input?.hb?.type||input?.mark||'timer');
+    longest='longest wait '+Math.round(largest)+' ms ending at '+Math.round(end)+' ms, '+Math.round(behind)+' ms of it behind a frame of the reader, step '+(step?.step??'-')+' '+(input?.gwb?.type||input?.hb?.type||input?.mark||'timer');
+    if(!why&&largest>rules.sampleMs+rules.maxLagMs)console.log('# fata acceptance: '+r.name+' run '+attempt+'/3 was sampled on time ('+longest+')');
    }
+   if(!why)break;
+   if(longest)why+='; '+longest;
    console.log('# fata acceptance FLAKY-RETRY: '+r.name+' run '+attempt+'/3 was not a fair measurement ('+why+')'+(attempt<3?'; playing it again':'; judged as it is'));
   }
   outs.push({...r,o});}

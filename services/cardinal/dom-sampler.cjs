@@ -13,15 +13,15 @@ async function observe() {
  async function probe() {
   running = true;
   const start = performance.now();
-  let value;
+  let value, clock;
   try {
    const result = await c.send('Runtime.evaluate', {
-    expression:'window.__replayProbe()', returnByValue:true
+    expression:'({value:window.__replayProbe(),clock:window.__replayClock?.()})', returnByValue:true
    });
-   if (!result.exceptionDetails) value = result.result?.value;
+   if (!result.exceptionDetails) ({value, clock} = result.result?.value || {});
   } catch { /* a failed attempt still counts against the timing proof */ }
   const end = performance.now();
-  parentPort.postMessage({at:end-origin, wallAt:Date.now(), value});
+  parentPort.postMessage({asked:start-origin, at:end-origin, wallAt:Date.now(), value, clock});
   running = false;
   if (stopped) close();
   else timer = setTimeout(probe, Math.max(0, start + workerData.interval - end));
@@ -41,7 +41,9 @@ async function observe() {
 
 async function connect(url, interval) {
  const worker = new Worker(__filename, {workerData:{url, interval}});
- const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [];
+ const ready = Promise.withResolvers(), done = Promise.withResolvers(), probes = [], checks = [], frames = [];
+ // The page's clock against the replay clock: a probe ran after it was asked for and before its reply arrived.
+ let early = -Infinity, late = Infinity;
  let receive, truncated = false;
  done.promise.catch(() => {}); // also observed by stop() if the worker fails mid-tape
  worker.on('message', message => {
@@ -59,7 +61,12 @@ async function connect(url, interval) {
  return {
   start(origin, samples, sent) {
    let next = 0, hits = [];
-   receive = ({at, wallAt, value}) => {
+   receive = ({asked, at, wallAt, value, clock}) => {
+    if (Number.isFinite(clock?.at) && Array.isArray(clock.frames)) {
+     early = Math.max(early, clock.at - at);
+     late = Math.min(late, clock.at - asked);
+     if (frames.length < 4096) frames.push(...clock.frames);
+    }
     // Match the native hit regions at observation time, even if the runtime
     // advanced before this worker message could be delivered to the driver.
     while (next < sent.length && sent[next].at <= origin + at) {
@@ -67,7 +74,7 @@ async function connect(url, interval) {
      if (m.type === 'hitRegions') hits = m.regions || [];
     }
     if (probes.length < 65536) {
-     probes.push({at, ok:!!value && typeof value === 'object' && !Array.isArray(value) && !value.error});
+     probes.push({asked, at, ok:!!value && typeof value === 'object' && !Array.isArray(value) && !value.error});
      checks.push({at, wallAt});
     } else truncated = true;
     if (value) samples.push({...value, mark:'tick', watch:true, at, hitRegions:hits, src:value.hookSource});
@@ -82,10 +89,23 @@ async function connect(url, interval) {
    timing.truncated ||= truncated || combined.length > 65536;
    timing.wallChecks = combined.slice(0,65536);
    timing.probes = probes;
+   timing.readerFrames = onReplayClock(frames, early, late);
   },
   close() { return worker.terminate(); }
  };
 }
 
+// -> [{start, end}] on the replay clock, each shortened by what is not known about the offset between the two clocks
+function onReplayClock(frames, early, late) {
+ if (!(early <= late)) return [];
+ const shift = (early + late) / 2, slack = (late - early) / 2, out = [];
+ for (const frame of frames) {
+  if (!Array.isArray(frame) || !Number.isFinite(frame[0]) || !Number.isFinite(frame[1])) continue;
+  const start = frame[0] - shift + slack, end = frame[1] - shift - slack;
+  if (end > start) out.push({start, end});
+ }
+ return out.sort((a, b) => a.start - b.start);
+}
+
 if (require.main === module && parentPort) observe().catch(error => { throw error; });
-module.exports = {connect};
+module.exports = {connect, onReplayClock};
