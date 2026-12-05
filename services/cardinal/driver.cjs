@@ -163,6 +163,14 @@ return (async()=>{
    });
    observer=await DomSampler.connect(page.c.ws.url,scenario.sampleEvery);
   }
+  /* scenario.fontLoads: count the system font families this renderer loads from here on (Chromium trace: FontProxy::LoadFamily,
+     dwrite / fonts), so a test can show the bound reader's first frames load none (web/reader/font-warmup.js) */
+  let fontTrace=null;
+  if(scenario.fontLoads){const loads=[],complete=Promise.withResolvers();
+   page.c.on('Tracing.dataCollected',p=>{for(const e of p.value||[])if(e.ph==='X'&&e.name==='FontProxy::LoadFamily')loads.push(e);});
+   page.c.on('Tracing.tracingComplete',()=>complete.resolve());
+   await page.c.send('Tracing.start',{transferMode:'ReportEvents',traceConfig:{includedCategories:['dwrite','fonts'],excludedCategories:['*']}});
+   fontTrace={loads,complete:complete.promise};}
   const Timing=require('../../core/cardinal/timing.cjs'),timing=Timing.recorder({sampleMs:scenario.sampleEvery}),elapsed=timing.elapsed,t0=timing.origin;out.t0=timing.wallOrigin;measureTime=()=>t0+elapsed();let clock=0;const maxGap=scenario.maxGap||2500;
   observer?.start(t0,out.samples,gwb.sent);
   let prevT=null;
@@ -196,6 +204,7 @@ return (async()=>{
   /* the last line stays on screen a moment, so it is measured like the others */
   if(scenario.tailMs)await sleep(scenario.tailMs);
   await observer?.stop();
+  if(fontTrace){await page.c.send('Tracing.end');await fontTrace.complete;out.fontLoads=fontTrace.loads.length;}
   out.timing=timing.finish();measureTime=null;
   observer?.addEvidence(out.timing);
   out.lag=Timing.statistics(out.timing.steps,out.timing.probes,scenario.sampleEvery).lag;

@@ -42,6 +42,21 @@ test('binding a recorded game updates the reader fonts without looking up its ol
  assert.ok(out.events.some(e=>e.type==='fonts'),'the reader reported its font selection at bind');
  assert.equal(fs.existsSync(marker),false,'recorded PIDs must not resolve to processes on this host');
 });
+test('binding a game and showing its first line loads no system font family in the reader page', async t => {
+ // A family is loaded on the first layout that uses it. The reader preloads the faces it paints once bound
+ // (web/reader/font-warmup.js) before it reports ready, so the first bound frame does not load them.
+ const os=require('node:os'),path=require('node:path');
+ const {replay}=require('../services/cardinal/run.cjs');
+ const {attachSteps}=require('../core/cardinal/timeline.cjs');
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-font-warmup-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const game={pid:42453,exe:path.join(work,'fixture.exe'),title:'Fixture'},text='「おはよう」と彼女は言った。';
+ const steps=[...attachSteps(game,0),{t:400,hb:{type:'hookSource',text,sourceName:'hook',sourceCode:'',hookActive:true}},{t:1600}];
+ const out=await replay({game,steps,models:false,sampleEvery:90,fontLoads:true},{work});
+ assert.deepEqual(out.errors,[]);
+ assert.ok(out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text))),'the bound reader drew the first line');
+ assert.equal(out.fontLoads,0,'font families loaded after the reader reported ready');
+});
 test('a real replay observes interim dialogue and failed DOM probes while its service thread is busy', async () => {
  const path=require('node:path'), os=require('node:os');
  const {replay}=require('../services/cardinal/run.cjs');
