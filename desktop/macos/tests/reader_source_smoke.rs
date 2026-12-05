@@ -22,9 +22,10 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
         return Err("fixture window not bound".into());
     }
     let js = r#"(() => {
-      const line = document.querySelector('.megulit-hook-reader .sentence-text');
+      const lines = document.querySelectorAll('.megulit-hook-reader .sentence-text');
+      const line = lines[0];
       return {ready:window.__MEGULIT_READER_READY__ === true, line:line?.textContent ?? null,
-        width:line?.getBoundingClientRect().width ?? 0, visibility:document.visibilityState,
+        count:lines.length, width:line?.getBoundingClientRect().width ?? 0, visibility:document.visibilityState,
         host:!!document.querySelector('.megulit-hook-reader'), error:document.querySelector('#reader-status')?.textContent || ''};
     })()"#;
     for (index, expected) in [None, Some("今日は図書館へ行きます。"), Some("明日は海に出かけます。"), None].into_iter().enumerate() {
@@ -40,6 +41,7 @@ fn check(app: &tauri::AppHandle) -> Result<(), String> {
                 Err(error) => return Err(format!("WKWebView stage {index} gave no reply: {error}")),
             };
             if state["ready"] == true && state["line"].as_str() == expected &&
+                state["count"].as_u64() == Some(if expected.is_some() { 1 } else { 0 }) &&
                 (expected.is_none() || state["width"].as_f64().unwrap_or(0.0) > 0.0) { break; }
             if start.elapsed() > Duration::from_secs(45) {
                 // Name the stage that stopped: the bound game window, the page and the line it holds.

@@ -121,7 +121,19 @@ int main(int argc, char **argv) {
         char action;
         int n = recv(peer, &action, 1, 0);
         if (n == 0 || (n == SOCKET_ERROR && WSAGetLastError() != WSAEWOULDBLOCK)) break;
-        if (n == 1 && action == '2') page = 1;
+        if (n == 1 && action == '2') {
+#ifdef MEGULIT_WINDOW_TEST
+            // Replay the two pages in one paint burst after the host has moved
+            // the window. Each redraw goes through the real TextOutW hook.
+            for (int i = 0; i < 5; ++i) {
+                if (i == 2) page = 1;
+                InvalidateRect(window, NULL, FALSE);
+                UpdateWindow(window);
+            }
+#else
+            page = 1;
+#endif
+        }
         if (n == 1 && action == 'Q') { result = 0; break; }
 #ifdef MEGULIT_WINDOW_TEST
         if (n == 1 && action == 'P') SetForegroundWindow(window);

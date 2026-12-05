@@ -13,12 +13,13 @@ const {prepare} = require('../../services/macos/wine-session.cjs');
 const {source} = require('../../services/macos/start-with-source.cjs');
 
 // Every bridge event except the heartbeat, so a run that stops short names the stage it reached.
-function report(bridge) {
+function report(bridge, pages) {
   let shown = 0, last;
   readline.createInterface({input:bridge.stdout}).on('line', line => {
     let event;
     try { event = JSON.parse(line); } catch { event = {type:'unparsed', text:line.slice(0, 200)}; }
     const {type, hookActive, hookMessage, text, sourceName, origin, code} = event;
+    if (type === 'hookSource' && hookActive && origin !== 'history' && text !== pages.at(-1)) pages.push(text);
     if (type === 'hookHeartbeat' || type === 'hookThreads' || type === 'hookSource' && text === last || ++shown > 60) return;
     if (type === 'hookSource') last = text;
     console.log('bridge ' + JSON.stringify({type, hookActive, hookMessage, text, sourceName, origin, code}));
@@ -87,6 +88,7 @@ async function main([root, runner, finder]) {
       cwd:root, stdio:['ignore','pipe','inherit'], env:{...process.env, MEGULIT_ROOT:root,
         MEGULIT_TEST_WINDOW:owner + ':' + windowID, MEGULIT_READER_SOURCE:JSON.stringify(feed.grant)}});
     const shellExit = once(shell,'close');
+    const pages = [];
     let step = 0;
     for await (const line of readline.createInterface({input:shell.stdout})) {
       if (!line.startsWith('WK_RESULT ')) continue;
@@ -96,7 +98,7 @@ async function main([root, runner, finder]) {
         bridge = spawn(spec.runner, spec.args, {cwd:spec.cwd,env:spec.env,stdio:['pipe','pipe','inherit']});
         bridge.stdin.on('error', () => {});
         bridge.stdout.pipe(input);
-        report(bridge);
+        report(bridge, pages);
         socket.write('P');
         const painted = (await replies.next()).value;
         console.log('game painted ' + painted);
@@ -119,6 +121,8 @@ async function main([root, runner, finder]) {
     }
     assert.equal(step, 4, 'ready, first DOM page, second DOM page, EOF cleared');
     assert.equal((await shellExit)[0], 0);
+    assert.deepEqual(pages, ['今日は図書館へ行きます。', '明日は海に出かけます。'],
+      'every live hookSource through the window move and page turn');
     socket.write('Q');
     assert.equal((await exited)[0], 0);
     console.log('PASS live Wine dialogue, native overlay, two WKWebView pages, GDI hide and restore');

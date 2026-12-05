@@ -206,6 +206,26 @@ public sealed class EmbedSourceBatch{
    if(quoted||k>=3)return unit;return text;}
   return UnrepeatDrawn(text);
  }
+ // TextOut can flush repeated paints of two consecutive pages together. The
+ // previously delivered page identifies the boundary, even for multiline text.
+ // Require whole copies on both sides; a shared prefix is not a previous page.
+ public static string GdiRedraw(string previous,string text){
+  if(String.IsNullOrEmpty(previous)||text.Length>4000||previous.Length<2||
+     !text.StartsWith(previous,StringComparison.Ordinal))return text;
+  int at=previous.Length;
+  while(at+previous.Length<=text.Length&&String.CompareOrdinal(text,at,previous,0,previous.Length)==0)
+   at+=previous.Length;
+  if(at==text.Length)return previous;
+  if(at==previous.Length)return text;
+  string tail=text.Substring(at);
+  for(int size=2;size<=tail.Length/2;size++){
+   if(tail.Length%size!=0||"。！？!?」』）)".IndexOf(tail[size-1])<0)continue;
+   int copy=size;
+   while(copy<tail.Length&&String.CompareOrdinal(tail,copy,tail,0,size)==0)copy+=size;
+   if(copy==tail.Length)return tail.Substring(0,size);
+  }
+  return text;
+ }
  // E282 (user: 爱上火车 showed one line five times): the copies of a redrawn line differ in markup (one with ruby and a line
  // break, one plain), so they are compared without it. The first copy is kept as it was drawn (its ruby is the game's).
  static string UnrepeatDrawn(string text){
