@@ -12,6 +12,16 @@ pub fn ready(root:&Path)->bool{
 }
 
 #[cfg(windows)]
+pub fn report_webview_failure(language: &str, code: Option<u32>) {
+ let message = match language {
+  "en" => "MeguLit could not open its home window using Microsoft Edge WebView2. Restart your computer, then open MeguLit again. If this continues, share the startup logs.",
+  "ja" => "Microsoft Edge WebView2 で MeguLit のホーム画面を開けませんでした。パソコンを再起動してから MeguLit を開き直してください。繰り返す場合は起動ログを添えてご報告ください。",
+  _ => "MeguLit 无法使用 Microsoft Edge WebView2 打开首页。请重启电脑后重新打开 MeguLit。如果问题仍然出现，请附上启动日志反馈。",
+ };
+ splash::error(&match code { Some(n) => format!("{message}\n\nWebView2 · 0x{n:08X}"), None => message.to_string() });
+}
+
+#[cfg(windows)]
 pub fn check_webview(root: &Path, interactive: bool) -> bool {
  if let Err(error) = tauri::webview_version() {
   let _ = std::fs::create_dir_all(root.join("logs"));

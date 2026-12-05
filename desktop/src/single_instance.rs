@@ -37,7 +37,7 @@ fn processes()->Vec<(u32,String)>{unsafe{
  CloseHandle(snap);list
 }}
 #[cfg(windows)]
-fn image_of(pid:u32)->Option<PathBuf>{unsafe{
+pub(crate) fn image_of(pid:u32)->Option<PathBuf>{unsafe{
  let h=OpenProcess(0x1000,0,pid);if h.is_null(){return None;}
  let mut buffer=vec![0u16;1024];let mut size=buffer.len() as u32;let ok=QueryFullProcessImageNameW(h,0,buffer.as_mut_ptr(),&mut size)!=0;CloseHandle(h);
  if ok{Some(PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize])))}else{None}
@@ -49,6 +49,22 @@ fn end_pid(pid:u32,wait_ms:u32)->bool{unsafe{
  let ended=TerminateProcess(h,1)!=0;if ended{WaitForSingleObject(h,3000);}CloseHandle(h);ended
 }}
 fn norm(p:&Path)->String{let s=p.to_string_lossy().replace('/',"\\").to_lowercase();s.trim_start_matches("\\\\?\\").trim_end_matches('\\').to_string()}
+#[cfg(windows)]
+pub(crate) fn same_path(a:&Path,b:&Path)->bool{norm(a)==norm(b)}
+#[cfg(windows)]
+pub(crate) fn recorded_host(root:&Path,exe:&Path)->Option<u32>{
+ owner_pid(root).filter(|pid|image_of(*pid).is_some_and(|image|same_path(&image,exe)))
+}
+#[cfg(windows)]
+pub(crate) fn activate_owner(root:&Path,pid:u32)->bool{
+ // The stored root is the spelling the existing host used for its per-install show event.
+ let Some(record)=std::fs::read(root.join("cache/desktop-instance.json")).ok()
+     .and_then(|v|serde_json::from_slice::<serde_json::Value>(&v).ok()) else{return false};
+ let Some(owner_root)=record["root"].as_str().map(Path::new) else{return false};
+ if record["pid"].as_u64()!=Some(u64::from(pid)) || std::fs::canonicalize(root).ok()
+     .zip(std::fs::canonicalize(owner_root).ok()).is_none_or(|(a,b)|!same_path(&a,&b)){return false;}
+ show_running(owner_root) || (send(owner_root,"show").is_ok() && wait_consumed(owner_root,Duration::from_secs(3)))
+}
 #[cfg(windows)]
 pub fn retire_other_installations(root:&Path){
  let own=norm(&root.canonicalize().unwrap_or_else(|_|root.to_path_buf()));let me=std::process::id();

@@ -31,9 +31,13 @@ impl log::Log for WebviewErrors {
             let hex = tail.get(..8)?;
             u32::from_str_radix(hex, 16).ok()
         });
-        write_detail("~webview-create-failed", &code.map(|n| format!("0x{n:08X}")).unwrap_or_else(|| "unknown".into()));
+        webview_creation_error(code);
     }
     fn flush(&self) {}
+}
+
+pub(crate) fn webview_creation_error(code: Option<u32>) {
+    write_detail("~webview-create-failed", &code.map(|n| format!("0x{n:08X}")).unwrap_or_else(|| "unknown".into()));
 }
 
 fn session_file(path: &Path) -> bool {

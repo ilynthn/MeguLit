@@ -5,6 +5,8 @@ mod broker;
 #[cfg(target_os = "macos")]
 mod macos_dev_bundle;
 mod yui;
+#[cfg(windows)]
+mod webview_recovery;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
@@ -609,6 +611,39 @@ fn spawn_outside_job(args:&[String])->i32{
     /* CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP; a job that does not allow breakaway refuses it: start inside then */
     match start(0x01000000|0x00000200).or_else(|_|start(0x00000200)){Ok(mut child)=>{println!("{}",child.id());/* then its exit code, for the caller's checks (Steam restart: 53) */match child.wait(){Ok(s)=>{println!("exit {}",s.code().map(|c|c.to_string()).unwrap_or_else(||"null".into()));}Err(_)=>{}}0}Err(e)=>{eprintln!("{}",e);1}}
 }
+// With the App runtime still owned by the caller, Wry returns the actual creation error
+// before Tauri registers the window label. A failed first attempt can thus reuse "main".
+fn build_home(app: &tauri::App, profile: &std::path::Path) -> tauri::Result<tauri::WebviewWindow> {
+    let state = app.state::<DesktopState>();
+    let headless = state.headless;
+    let mut config=app.config().app.windows[0].clone();
+    if !headless{
+        let mut saved=state.window_memory.snapshot();
+        if let Some(monitor)=app.primary_monitor()?{let scale=monitor.scale_factor();let area=monitor.work_area();saved.fit(area.size.width as f64/scale,area.size.height as f64/scale);}
+        config.width=saved.width;config.height=saved.height;config.maximized=saved.maximized;config.center=true;
+        state.window_memory.prepare(saved);
+    }
+    tauri::WebviewWindowBuilder::from_config(app,&config)?.data_directory(profile.to_path_buf()).visible(false).shadow(false)
+        .initialization_script(include_str!("yui-init.js"))
+        .initialization_script("document.addEventListener('contextmenu',function(event){event.preventDefault();},true);")
+        .build()
+}
+
+#[cfg(windows)]
+fn finish_failed_home(state: &DesktopState, splash: Option<std::process::Child>, error: Option<&tauri::Error>, language: &str) {
+    if let Some(mut child) = splash {
+        // There is no home HWND to restore. Waiting for the helper's normal fade here can
+        // deadlock the UI thread when StartupIsland sends a synchronous window message.
+        if child.kill().is_ok() { let _ = child.wait(); }
+    }
+    if let Some(error) = error {
+        let code = webview_recovery::hresult(error);
+        yui::webview_creation_error(code);
+        if !state.headless { runtime_setup::report_webview_failure(language, code); }
+    }
+    broker::shutdown();
+}
+
 fn main() {
     #[cfg(windows)]
     {let args:Vec<String>=std::env::args().collect();if args.get(1).map(|a|a=="--spawn-outside-job").unwrap_or(false){std::process::exit(spawn_outside_job(&args[2..]));}}
@@ -656,6 +691,8 @@ fn main() {
     let profile=browser_profile(&cache, if headless {"smoke-profile"}else{"webview-profile"}, elevated);
     if !elevated { prepare_profile(&root,&profile); }
     if elevated { yui::mark("admin-profile"); }
+    // WebView2 applies this override to every controller in the host, including MOJi,
+    // Kanji Go, the reader and tray. The home window opens that shared profile first.
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",&profile);
     // E390 WebView2's own log is opt-in (MEGULIT_WEBVIEW_LOG=1): --enable-logging also opens a console window on Windows,
     // which 1.3.1 showed beside MeguLit. MEGULIT_WEBVIEW_ARGS adds arguments for comparison tests. The variable replaces
@@ -665,17 +702,28 @@ fn main() {
     let mut context=tauri::generate_context!();
     for window in &mut context.config_mut().app.windows {window.data_directory=Some(profile.clone());window.create=false;}
     hot_assets::wrap(&mut context,&root);
-    let splash=if !headless && root.join("native/StartupIsland.exe").is_file() {
+    let has_splash = !headless && root.join("native/StartupIsland.exe").is_file();
+    let preferences = if has_splash || (!headless && cfg!(windows)) {
+        run_service(root.clone(),json!({"action":"preferences"})).unwrap_or(json!({}))
+    } else { json!({}) };
+    let language = preferences["language"].as_str().unwrap_or("zh");
+    #[cfg(windows)]
+    let tray_language = language.to_owned();
+    let splash_process=if has_splash {
         let flag=cache.join(format!("splash-{}.flag",std::process::id()));
-        let preferences=run_service(root.clone(),json!({"action":"preferences"})).unwrap_or(json!({}));
         let mut command=Command::new(root.join("native/StartupIsland.exe"));
-        command.arg(&flag).arg(preferences["language"].as_str().unwrap_or("zh")).arg(preferences["accent"].as_str().unwrap_or("#ad1539"));
+        command.arg(&flag).arg(language).arg(preferences["accent"].as_str().unwrap_or("#ad1539"));
         #[cfg(windows)] command.creation_flags(0x08000000);
-        startup_mark(&root,"splash-start");if command.spawn().is_ok() {let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());let _=std::fs::write(format!("{}.progress",flag.display()),"20");Some(flag)}else{None}
+        startup_mark(&root,"splash-start");command.spawn().ok().map(|child|{
+            let _=std::fs::write(format!("{}.pid",flag.display()),std::process::id().to_string());
+            let _=std::fs::write(format!("{}.progress",flag.display()),"20");
+            (flag,child)
+        })
     }else{None};
+    let (splash, mut splash_child) = splash_process.unzip();
     let window_memory=window_memory::WindowMemory::new(&root);
     let state = DesktopState { root, exiting: AtomicBool::new(false), headless, main_ready: AtomicBool::new(false), splash,window_memory,reader_background:AtomicBool::new(true),home_transition:home_transition::HomeTransition::default(), main_ui_zoom_bits: AtomicU64::new(1.0_f64.to_bits()) };
-    tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
+    let app = tauri::Builder::default().manage(state).plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
@@ -690,41 +738,28 @@ fn main() {
                 if elevated { tray_menu::install(app.handle(), true)?; }
             }
             if !headless{single_instance::watch(app.handle().clone(),app.state::<DesktopState>().root.clone());}
-            let state=app.state::<DesktopState>();
-            let _=std::fs::create_dir_all(state.root.join("logs"));
-            let stage=state.root.join("logs/native-startup-stage.log");
-            let _=std::fs::write(&stage,"creating hidden WebView");startup_mark(&state.root,"webview-build-start");
-            let mut config=app.config().app.windows[0].clone();
-            if !headless{
-                let mut saved=state.window_memory.snapshot();
-                if let Some(monitor)=app.primary_monitor()?{let scale=monitor.scale_factor();let area=monitor.work_area();saved.fit(area.size.width as f64/scale,area.size.height as f64/scale);}
-                config.width=saved.width;config.height=saved.height;config.maximized=saved.maximized;config.center=true;
-                state.window_memory.prepare(saved);
-            }
-            let home=tauri::WebviewWindowBuilder::from_config(app,&config)?.data_directory(profile.clone()).visible(false).shadow(false)
-                .initialization_script(include_str!("yui-init.js"))
-                .initialization_script("document.addEventListener('contextmenu',function(event){event.preventDefault();},true);")
-                .build()
-                .map_err(|error| {yui::mark("webview-failed");let _=std::fs::write(&stage,format!("WebView creation failed: {error:?}"));error})?;
-            #[cfg(windows)]
-            let has_window=home.hwnd().is_ok();
             #[cfg(not(windows))]
-            let has_window=true;
-            if has_window {
-                let _=std::fs::write(&stage,"WebView created");startup_mark(&state.root,"webview-built");
-                #[cfg(windows)]
-                yui::watch_webview(&home);
-            } else {
-                let _=std::fs::write(&stage,"WebView has no native window");
-                startup_mark(&state.root,"webview-failed");
+            let state=app.state::<DesktopState>();
+            #[cfg(not(windows))]
+            {
+                let stage=state.root.join("logs/native-startup-stage.log");
+                startup_mark(&state.root,"webview-build-start");
+                let _=std::fs::write(&stage,"creating hidden WebView");
+                build_home(app, &profile).inspect_err(|error|{
+                    startup_mark(&state.root,"webview-failed");
+                    let _=std::fs::write(&stage,format!("WebView creation failed: {error:?}"));
+                })?;
+                let _=std::fs::write(&stage,"WebView created");
+                startup_mark(&state.root,"webview-built");
             }
             /* 2026-11-26 Yui: a page that never loads or a home window never shown leaves no failure of its own; record the silence */
             if !headless{yui::expect("document",std::time::Duration::from_secs(45),"document-timeout");yui::expect("window-revealed",std::time::Duration::from_secs(120),"reveal-timeout");}
             if let Some(home)=app.get_webview_window("main"){window_policy::configure_home_frame(&home);}
             if !headless {
-                if !elevated { tray_menu::install(app.handle(), !has_window)?; }
-                let language=run_service(app.state::<DesktopState>().root.clone(),json!({"action":"preferences"})).ok().and_then(|v|v["language"].as_str().map(str::to_string)).unwrap_or_else(||"zh".into());
-                let _=set_tray_language(language,app.handle().clone());
+                if !elevated { tray_menu::install(app.handle(), false)?; }
+                #[cfg(not(windows))]
+                let tray_language=run_service(app.state::<DesktopState>().root.clone(),json!({"action":"preferences"})).ok().and_then(|v|v["language"].as_str().map(str::to_string)).unwrap_or_else(||"zh".into());
+                let _=set_tray_language(tray_language,app.handle().clone());
             }
             if headless && !ui_check {
                 let handle=app.handle().clone();
@@ -755,5 +790,45 @@ fn main() {
                 if close_to_tray { api.prevent_close(); let _=window.hide(); }
             }
         }})
-        .build(context).inspect_err(|_|yui::mark("desktop-failed")).expect("MeguLit desktop startup failed").run(|app,event|{if matches!(event,tauri::RunEvent::Exit){app.state::<DesktopState>().window_memory.flush();broker::shutdown();yui::mark("closed");}});
+        .build(context).inspect_err(|_|yui::mark("desktop-failed")).expect("MeguLit desktop startup failed");
+    #[cfg(windows)]
+    {
+        let state = app.state::<DesktopState>();
+        let stage = state.root.join("logs/native-startup-stage.log");
+        startup_mark(&state.root, "webview-build-start");
+        let _ = std::fs::write(&stage, "creating hidden WebView");
+        let create = || {
+            let home = build_home(&app, &profile)?;
+            home.hwnd()?;
+            Ok(home)
+        };
+        let result = create().or_else(|error| {
+            match webview_recovery::recover(&error, &state.root, &profile) {
+                webview_recovery::Recovery::Retry => {
+                    startup_mark(&state.root, "webview-orphan-retry");
+                    create()
+                }
+                webview_recovery::Recovery::Forwarded => {
+                    startup_mark(&state.root, "webview-owner-activated");
+                    finish_failed_home(&state, splash_child.take(), None, language);
+                    std::process::exit(0);
+                }
+                webview_recovery::Recovery::Failed => Err(error),
+            }
+        });
+        match result {
+            Ok(home) => {
+                let _ = std::fs::write(&stage, "WebView created");
+                startup_mark(&state.root, "webview-built");
+                yui::watch_webview(&home);
+            }
+            Err(error) => {
+                let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));
+                startup_mark(&state.root, "webview-failed");
+                finish_failed_home(&state, splash_child.take(), Some(&error), language);
+                std::process::exit(1);
+            }
+        }
+    }
+    app.run(|app,event|{if matches!(event,tauri::RunEvent::Exit){app.state::<DesktopState>().window_memory.flush();broker::shutdown();yui::mark("closed");}});
 }
