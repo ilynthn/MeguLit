@@ -254,9 +254,11 @@ static void FinishEmbed(long id,string trans,bool hide=false){PendingEmbed p;loc
     took the real line that followed for a repeat. A stream's history is the line on screen only while the game has shown nothing since:
     after a live line of this click (EngineBatchMs, one click's texts) it is older than what the reader already has. */
  static DateTime LastLiveSourceAt=DateTime.MinValue;
+ /* source.historyAfterLive of the game profile: false = the rule above; left out = the kernel (the history is sent as before) */
+ static volatile bool ProfileHistoryAfterLive=true;
  static bool HistoryCurrent(DateTime lastLive,DateTime now){return (now-lastLive).TotalMilliseconds>=EngineBatchMs;}
  /// <summary>HookBridge --self-test: a stream's history is taken when no live line came in this click, not right after one.</summary>
- static bool HistoryCurrentSelfTest(){DateTime now=DateTime.UtcNow;return HistoryCurrent(DateTime.MinValue,now)&&HistoryCurrent(now.AddMilliseconds(-EngineBatchMs),now)&&!HistoryCurrent(now.AddMilliseconds(-16),now)&&!HistoryCurrent(now,now);}
+ static bool HistoryCurrentSelfTest(){DateTime now=DateTime.UtcNow;bool kept=ProfileHistoryAfterLive;try{ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"historyAfterLive\":false}"));if(ProfileHistoryAfterLive)return false;ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileHistoryAfterLive)return false;}finally{ProfileHistoryAfterLive=kept;}return HistoryCurrent(DateTime.MinValue,now)&&HistoryCurrent(now.AddMilliseconds(-EngineBatchMs),now)&&!HistoryCurrent(now.AddMilliseconds(-16),now)&&!HistoryCurrent(now,now);}
  /* 2026-11-15 (user group, 1.4.9, 時計仕掛けのレイライン: the reader stayed on old lines with names glued on, "満琉憂緒鍔姫", while the game showed the next line; log: the backlog was opened, its pages came through the same hook's role-0 context, three of them "left the dialogue-less stream" and that context was remembered). The stream the engine itself marks as the displayed dialogue (role 1) is never left for an unmarked context of the same hook. */static bool EngineDialogueSibling(Candidate cur,Candidate sib){return cur!=null&&sib!=null&&cur.role==1&&sib.role==0&&cur.code!=null&&cur.code==sib.code&&cur.tp.addr==sib.tp.addr;}
  static bool SameHookSibling(Candidate cur,Candidate sib){return cur!=null&&sib!=null&&cur!=sib&&cur.code!=null&&cur.code==sib.code&&cur.tp.addr==sib.tp.addr&&cur.role==sib.role&&sib.role!=2&&sib.role!=3;}
  /* 2026-11-28 (user, アオイトリ（青鸟）: the reader showed the translation of the short line first, then the whole line's). Profile
@@ -772,7 +774,7 @@ static bool DialogueLike(string text){return text!=null&&text.Length<=600&&Syste
  static void Status(string message){lock(Gate){Emit(new{type="hookStatus",hookMessage=message,hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Heartbeat(){if((DateTime.UtcNow-LastHeartbeat).TotalSeconds<2)return;LastHeartbeat=DateTime.UtcNow;lock(Gate){List();Emit(new{type="hookHeartbeat",hookActive=Enabled&&Selected!=""&&Connected,processAttached=Connected,streamSelected=Selected!="",receivedText=ReceivedText,replacementState=!ReplacementEnabled?"disabled":ReplacementCallback?"callback-acknowledged":Enabled&&Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].embed?"clear-requested":"unverified"});}}
  static void Rescan(){Candidate c=null;long probe;lock(Gate){List();if(StreamProbePending)return;probe=StreamProbe;if(Selected!=""&&Candidates.ContainsKey(Selected)&&Candidates[Selected].created)c=Candidates[Selected];}if(c!=null&&c.name!="EmbedToMeCS2_DrawPreserve"&&c.name!="EmbedEuphoria474_DrawHide_TEST2"){
- HistoryEvent history=s=>{lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)){if(!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true});}}};Luna_QueryThreadHistory(c.tp,true,history);GC.KeepAlive(history);}}
+ HistoryEvent history=s=>{lock(Gate){if(probe==StreamProbe&&Selected==c.tp.Key()&&!ReceivedText&&!String.IsNullOrWhiteSpace(s)){if(!ProfileHistoryAfterLive&&!HistoryCurrent(LastLiveSourceAt,DateTime.UtcNow)){Diagnostic("history not sent "+c.name+": a live line of this click is newer");return;}ReceivedText=true;Emit(new{type="hookSource",text=s,origin="history",sourceName=c.name,sourceCode=c.code,hookActive=true});}}};Luna_QueryThreadHistory(c.tp,true,history);GC.KeepAlive(history);}}
  static long StreamProbe, SelectingProbe;
  static bool StreamProbePending;
  static void ProbeStreams(long id){
@@ -2137,6 +2139,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    ScheduleEmbedSync();
   }
   GpuDrawProbe=!(d!=null&&d.TryGetValue("gpuDrawProbe",out av)&&false.Equals(av));
+  {bool was=ProfileHistoryAfterLive;ProfileHistoryAfterLive=!(d!=null&&d.TryGetValue("historyAfterLive",out av)&&false.Equals(av));if(was!=ProfileHistoryAfterLive)Diagnostic("profile historyAfterLive "+ProfileHistoryAfterLive);}
   {bool was=ProfileGlyphTrial;ProfileGlyphTrial=!(d!=null&&d.TryGetValue("glyphTrial",out av)&&false.Equals(av));if(was!=ProfileGlyphTrial)Diagnostic("profile glyphTrial "+ProfileGlyphTrial);}
   bool rendererOnly=d!=null&&d.TryGetValue("textTarget",out av)&&Convert.ToString(av)=="unityTmp";
   if(rendererOnly!=SeparateTmpTarget){

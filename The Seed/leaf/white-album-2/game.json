@@ -6,6 +6,9 @@
  "source": "official",
  "mode": "hide",
  "settings": {
+  "source": {
+   "historyAfterLive": false
+  },
   "placement": {
    "lineOffsetY": 0,
    "drawWhileBlanking": false,
@@ -65,5 +68,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 3
+ "rev": 4
 }

@@ -67,9 +67,20 @@ test('the bridge skips the trial line only on that profile and its self-test cov
   assert.ok(bridge.includes('ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileGlyphTrial||!GlyphAllOk('), 'self-test: the kernel rule is back without the key');
 });
 
-test('a stream\'s history is not sent as the line on screen right after a live line of the same click', () => {
+test('WHITE ALBUM2 does not take a stream\'s history for the line on screen right after a live line of the same click; other games keep the kernel rule', () => {
+  /* #1930 review: the rule is the game's (source.historyAfterLive=false), not a new kernel default for every stream switch */
+  const wa2 = P.profileFor({ exe: 'WA2.exe', exeSha256: 'c395d93f74695d2bb7a4fb2fe30486a5d37715b4c30bf20451883569bba3990b' });
+  assert.equal(wa2.source.historyAfterLive, false);
+  assert.equal(bridgeProfile(wa2).historyAfterLive, false);
+  for (const profile of [P.profileFor({}), P.profileFor({ engine: 'leaf', exe: 'D:/x/other.exe', title: 'other Leaf game' }), P.profileFor({ engine: 'kirikiri', exe: 'D:/x/other.exe', title: 'other' })]) {
+    assert.equal(profile.source.historyAfterLive, null, 'the kernel decides');
+    assert.equal('historyAfterLive' in bridgeProfile(profile), false, 'nothing is sent: the bridge sends the history as before');
+  }
+  assert.equal(okValue(DOMAINS['source.historyAfterLive'], false), true);
+  assert.equal(okValue(DOMAINS['source.historyAfterLive'], true), false);
   assert.ok(bridge.includes('static bool HistoryCurrent(DateTime lastLive,DateTime now){return (now-lastLive).TotalMilliseconds>=EngineBatchMs;}'));
-  assert.match(bridge, /!ReceivedText&&!String\.IsNullOrWhiteSpace\(s\)\)\{if\(!HistoryCurrent\(LastLiveSourceAt,DateTime\.UtcNow\)\)\{Diagnostic\("history not sent "/, 'asked before the history line is emitted');
+  assert.match(bridge, /!ReceivedText&&!String\.IsNullOrWhiteSpace\(s\)\)\{if\(!ProfileHistoryAfterLive&&!HistoryCurrent\(LastLiveSourceAt,DateTime\.UtcNow\)\)\{Diagnostic\("history not sent "/, 'only on that profile, asked before the history line is emitted');
+  assert.ok(bridge.includes('static volatile bool ProfileHistoryAfterLive=true;'), 'left out = the kernel rule');
   assert.ok(bridge.includes('ReceivedText=true;LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=LastSourceAt;Diagnostic("source id="'), 'only a live line of the selected stream counts');
   assert.ok(bridge.includes('LastSourceAt=DateTime.UtcNow;LastLiveSourceAt=DateTime.MinValue;Interlocked.Exchange(ref StreamProbe,0);'), 'a new game session starts without one: a remembered stream still shows the line on screen');
   assert.ok(bridge.includes('if(!HistoryCurrentSelfTest()){Console.Error.WriteLine("FAIL stream history after a live line");return 3;}'), 'checked by --self-test');

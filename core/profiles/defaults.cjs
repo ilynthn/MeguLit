@@ -46,6 +46,12 @@ module.exports={
   /* #1143 HookBridge streams (RegExp sources on the stream name, e.g. '^YU-RIS2?$') never auto-selected as the dialogue stream; their
      text stays auxiliary (choice candidates) even before a dialogue stream is chosen. [] = the kernel: any stream may be taken */
   autoSelectSkip:[],
+  /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）, first run on a PC: the bridge selected the read-only Leaf stream and, in the same click,
+     its writable EmbedLeaf stream; the writable stream's history still ended with the sentence before and was sent as the line on
+     screen, so the reader stayed on 「あ…」 over 「とうとう、降ってきた。」) false = a stream's history is not sent as the line on screen
+     right after a live line of the same click (native/HookBridge.cs HistoryCurrent). null = the kernel: the history is sent whenever
+     the newly selected stream has not spoken yet */
+  historyAfterLive:null,
   /* 2026-11-27 (ファタモルガーナの館) HookBridge streams (RegExp sources on the stream name, e.g. '^Krkr2wcs$') that, once selected, are never
      left for another stream with more dialogue lines (a fresh session left Krkr2wcs in the prologue and the page hide never ran).
      [] = the kernel: the selected stream may be left */

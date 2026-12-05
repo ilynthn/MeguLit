@@ -76,6 +76,7 @@ const settingNames = {
  'hide.engineTrial.clickMs':'同一次点击的文本时间窗（毫秒）',
  'hide.engineTrial.skipAside':'隐藏试验跳过场景标签和姓名牌',
  'hide.glyphTrial':'先放一句原文试验 Windows 字形隐藏',
+ 'source.historyAfterLive':'同一次点击已收到台词时仍补发文本流的历史行',
  'hide.glyphAfterLine':'整句画完后成批画的字（选项、名牌）不再顺带隐藏',
  'hide.nameChannel':'说话人名字的来源（隐藏层据此保留游戏名牌）',
  'hide.nameBrackets':'台词行首包住名字的括号',

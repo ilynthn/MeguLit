@@ -185,3 +185,17 @@ test('detail card localizes both Chinese settings lists while preserving English
   }
  }
 });
+
+test('WHITE ALBUM2 settings read as words in English and Japanese, not as configuration keys',async t=>{
+ /* #1930 review: the English and Japanese summaries showed `hide.glyphTrial = false` as it is */
+ const show=await receiptPage(t);if(!show)return;
+ const applied={'hide.glyphTrial':false,'source.historyAfterLive':false,'source.autoSelectSkip':['^Leaf$']};
+ const payload={state:'applied',application:{layers:[{layer:'seed',revision:3,keys:Object.keys(applied)}],personal:[],values:applied}};
+ for(const locale of ['zh','en','ja']){
+  const card=await show(locale,payload);
+  const row=(await card.locator('p').allInnerTexts())[0];
+  for(const key of Object.keys(applied))assert.equal(row.includes(key),false,locale+': '+key+' in "'+row+'"');
+  if(locale==='en')assert.match(row,/Try Windows glyph hiding on one original line first = false.*history line after a live line of the same click = false.*Text streams never auto-selected as dialogue/);
+  if(locale==='ja')assert.match(row,/Windows のグリフ非表示を試す = false.*履歴行を送る = false.*台詞として自動選択しないテキストストリーム/);
+ }
+});
