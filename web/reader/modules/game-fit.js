@@ -178,10 +178,9 @@
         if(plate&&full.left<plate.right&&full.right>plate.left&&upperEdge>plate.top-MARGIN&&upperEdge-full.height<plate.bottom+MARGIN)
          upperEdge=plate.top-MARGIN;
         const above=Math.max(0,Math.floor(upperEdge-Math.max(0,client.top)-MARGIN));
-        /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小
-           off the translation keeps the user's size under its Japanese and scrolls there, never above it (every engine) */
-        if(prefs.translationAutoShrink===false)cap=Math.max(below,Math.ceil(row));
-        else if(above>below){
+        /* (with 译文超出窗口边缘自动缩小 off the translation keeps the user's size and, where one row fits under its Japanese, scrolls
+           there: the branch above. Where not even one row fits inside the game it goes above, never out of the window) */
+        if(above>below){
          // At the top there can be room for the user's full font size.
          const rect=full.height<=above?full:smallest;
          if(rect===full)next=1;

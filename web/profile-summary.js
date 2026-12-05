@@ -38,6 +38,7 @@ const settingNames = {
  'placement.drawWhileBlanking':'隐藏过程中由阅读器绘制原文',
  'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数',
  'placement.orphanDraw':'重绘未配对的隐藏行',
+ 'placement.translationAbove':'译文放不下时可移到日文上方',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
