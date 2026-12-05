@@ -104,6 +104,8 @@ export function createFilterBar({ esc, text, onSelect }) {
     onSelect(button.dataset.nvFacet, button.dataset.nvKey);
   };
   for (const part of [segment, picked, panel]) part.addEventListener('click', handle);
+  /* 面板里的滚轮只滚面板：不冒泡给页面上的滚轮手势（书架流用滚轮翻书） */
+  panel.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
   draw();
 
   return {

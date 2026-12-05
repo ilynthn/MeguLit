@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 书架顶部的筛选（店主：「书架上面的也是非常乱」「这些类型啥的 都应该是集成进搜索附件的筛选控件之类的 不要一直常驻」）：
    类型、题材、状态平时不出现在页面上，收在搜索框旁边的「筛选」按钮里；面板里分组多选，书架跟着筛；
-   已选条件排在搜索框下面，可逐个去掉，也能一键清除。真实的书架页在无头 Edge 里跑，中英日三种语言。 */
+   已选条件排在搜索框下面，可逐个去掉，也能一键清除；书架流里在面板上滚滚轮不会翻书。真实的书架页在无头 Edge 里跑，中英日三种语言。 */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -101,4 +101,20 @@ test('书架筛选：标签不常驻，筛选面板里多选，已选条件可�
     await waitForReader(browser, `shown().length === 2`);
     assert.deepEqual(await run('return shown();'), ['comic-drama', 'comic-fantasy']);
   }
+
+  /* 书架流里在筛选面板上滚滚轮：只滚面板，书不跟着翻 */
+  await run(`localStorage.setItem('megulit-novel-view', 'flow'); await openShelf('zh'); return true;`);
+  await waitForReader(browser, `Boolean(document.querySelector('.nv-flow-book[data-active]'))`);
+  const before = await run(`return document.querySelector('.nv-flow-book[data-active]').dataset.nvBook;`);
+  await run(`document.querySelector('[data-nv-filter-toggle]').click(); return true;`);
+  await waitForReader(browser, `document.querySelector('.nv-filter-panel').matches(':popover-open')`);
+  await run(`const chip = document.querySelector('.nv-filter-panel .nv-chip');
+    for (let i = 0; i < 3; i++) chip.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+    return true;`);
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(await run(`return document.querySelector('.nv-flow-book[data-active]').dataset.nvBook;`), before, '面板里的滚轮没有翻动书架流');
+  /* 面板外的滚轮照常翻书 */
+  await run(`document.querySelector('.nv-filter-panel').hidePopover();
+    document.querySelector('main').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })); return true;`);
+  await waitForReader(browser, `document.querySelector('.nv-flow-book[data-active]').dataset.nvBook !== ${JSON.stringify(before)}`);
 });
