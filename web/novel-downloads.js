@@ -53,6 +53,7 @@ export function sameTask(task, ref) {
   if (ref.kind === 'book-site') return request.origin === ref.origin && request.id === ref.id && request.hash === ref.hash;
   if (ref.kind === 'hosted') return request.libraryId === ref.libraryId && request.ref === ref.ref;
   if (ref.kind === 'catalog') return request.provider === ref.provider && request.id === ref.id;
+  if (ref.kind === 'website') return request.siteId === ref.siteId && request.bookId === ref.bookId;
   return request.id === ref.id;
 }
 
@@ -96,10 +97,12 @@ export function createDownloadStore(api) {
   };
   function schedule() {
     clearTimeout(timer);
-    if (listeners.size && state.tasks.some(taskActive)) timer = setTimeout(refresh, 500);
+    if (listeners.size && state.tasks.some(taskActive)) timer = setTimeout(() => refresh().catch(() => {}), 500);
   }
+  /* 一次请求失败也接着排下一次，不然任务在服务端做完了页面还停在旧进度 */
   function refresh() {
-    loading ||= api('novel_downloads', { operation: 'list' }).then(accept).finally(() => { loading = null; });
+    loading ||= api('novel_downloads', { operation: 'list' }).then(accept, error => { schedule(); throw error; })
+      .finally(() => { loading = null; });
     return loading;
   }
   return {

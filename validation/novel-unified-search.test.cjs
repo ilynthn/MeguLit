@@ -141,3 +141,121 @@ test('自定义网站：列进搜索来源；会话没建立时不打开浏览�
   const result = await call('novel_search_all', { source: 'website:a1b2c3d4e5f60718', query: '本好き' });
   assert.deepEqual([result.items, result.error], [[], 'NOVEL_WEBSITE_LOGIN']);
 });
+
+/* ---------- #1905 评审（Codex）修复的回归 ---------- */
+const { createHash } = require('node:crypto');
+const hosted = require('../services/novel/hosted/index.cjs');
+const websites = require('../services/novel/source/websites.cjs');
+const online = require('../services/novel/online.cjs');
+const discoverImport = require('../services/novel/discover-import.cjs');
+const stub = (t, target, name, value) => { const original = target[name]; target[name] = value; t.after(() => { target[name] = original; }); };
+
+test('评审①⑦ 页面：网站结果按 siteId + bookId 认任务；一次列表请求失败后轮询照样继续', async t => {
+  const { sameTask, createDownloadStore } = await import('../web/novel-downloads.js');
+  const task = { request: { kind: 'website', siteId: 's1', bookId: 'b1' } };
+  assert.equal(sameTask(task, { kind: 'website', siteId: 's1', bookId: 'b1' }), true);
+  assert.equal(sameTask(task, { kind: 'website', siteId: 's1', bookId: 'b2' }), false, '同一网站的另一本');
+  assert.equal(sameTask(task, { kind: 'website', siteId: 's2', bookId: 'b1' }), false, '另一个网站');
+
+  const active = { tasks: [{ id: 'x', phase: 'downloading', request: { kind: 'syosetu', id: 'n1' } }], concurrency: 3, active: 1 };
+  let calls = 0;
+  const api = async () => {
+    calls++;
+    if (calls === 2) throw Error('NETWORK');
+    return calls >= 3 ? { tasks: [{ ...active.tasks[0], phase: 'done', bookId: 'b' }], concurrency: 3, active: 0 } : active;
+  };
+  const store = createDownloadStore(api);
+  const finished = [];
+  const stop = store.subscribe((state, done) => finished.push(...done));
+  t.after(stop);
+  for (let i = 0; i < 40 && !finished.length; i++) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.ok(calls >= 3, '失败之后又发了下一次');
+  assert.deepEqual(finished.map(item => item.id), ['x'], '服务端做完后页面收到完成');
+});
+
+test('评审②⑤ 私有书库的书不送去公开书目补全；只有书目的书不拿书库里别的卷顶替，对不上就作为待读书', async t => {
+  const { call } = fixture(t);
+  const scheduled = [];
+  const downloadsAsked = [];
+  stub(t, online, 'schedule', (root, runtime, ids) => scheduled.push(...ids));
+  stub(t, hosted, 'dispatch', async request => {
+    downloadsAsked.push(request.ref);
+    return { id: 'novel-' + createHash('sha1').update(request.ref).digest('hex').slice(0, 16) };
+  });
+  stub(t, discoverImport, 'findText', async () => ({ failures: [],
+    items: [{ source: 'hosted', libraryId: 'lib', library: '家里的 NAS', ref: 'saga-1', title: 'Sample Saga 1', author: 'A', score: 0.95 }] }));
+  const run = async task => {
+    const { task: started } = await call('novel_downloads', { operation: 'start', task });
+    return (await settle(call, state => ['done', 'failed'].includes(state.tasks.find(item => item.id === started.id).phase))).tasks.find(item => item.id === started.id);
+  };
+
+  const wrongVolume = await run({ kind: 'catalog', provider: 'bangumi', id: '2', title: 'Sample Saga 2', author: 'A' });
+  assert.deepEqual([wrongVolume.phase, wrongVolume.wish, downloadsAsked], ['done', true, []], '要第 2 卷、书库只有第 1 卷：不下载第 1 卷，作为待读书');
+
+  const sameVolume = await run({ kind: 'catalog', provider: 'bangumi', id: '1', title: 'Sample Saga 1', author: 'A' });
+  assert.deepEqual([sameVolume.phase, sameVolume.wish, downloadsAsked], ['done', false, ['saga-1']], '同一卷：从书库下载');
+  const direct = await run({ kind: 'hosted', libraryId: 'lib', ref: 'other' });
+  assert.equal(direct.phase, 'done');
+  assert.ok(!scheduled.includes(sameVolume.bookId) && !scheduled.includes(direct.bookId), '书库下载来的书不排公开书目查询');
+  const web = await run({ kind: 'syosetu', id: 'n4830bu' });
+  assert.ok(scheduled.includes(web.bookId), '公开来源的书照常补全');
+});
+
+test('评审③ 同一个自定义网站的两本：一次只下一本，各自认自己的完成', async t => {
+  const { call } = fixture(t);
+  let last = null;
+  const started = [];
+  stub(t, websites, 'dispatch', async request => {
+    if (request.operation === 'status') return { downloading: false, importing: false, failed: 0, last };
+    if (request.operation === 'download') { started.push(request.bookId); return { downloading: true }; }
+    throw Error('unexpected ' + request.operation);
+  });
+  for (const bookId of ['b1', 'b2']) await call('novel_downloads', { operation: 'start', task: { kind: 'website', siteId: 's1', bookId, display: { title: bookId } } });
+  let state = await settle(call, value => started.length === 1 && value.tasks.some(task => task.phase === 'downloading'));
+  assert.deepEqual(state.tasks.map(task => [task.request.bookId, task.phase]).sort(), [['b1', 'downloading'], ['b2', 'queued']], '第二本排队，不和第一本一起等同一个完成');
+  last = { at: 1, bookId: 'novel-0000000000000001' };
+  for (let i = 0; i < 80 && started.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  last = { at: 2, bookId: 'novel-0000000000000002' };
+  for (let i = 0; i < 80; i++) {
+    state = await call('novel_downloads');
+    if (state.tasks.every(task => task.phase === 'done')) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(state.tasks.map(task => [task.request.bookId, task.bookId]).sort(), [['b1', 'novel-0000000000000001'], ['b2', 'novel-0000000000000002']]);
+});
+
+test('评审④ 读成为小说家吧目录时取消：书不再进书架，并发名额马上让出', async t => {
+  const { call, gates, holdTocs } = fixture(t);
+  holdTocs(true);
+  await call('novel_downloads', { operation: 'settings', concurrency: 1 });
+  const { task } = await call('novel_downloads', { operation: 'start', task: { kind: 'syosetu', id: 'n4830bu' } });
+  await call('novel_downloads', { operation: 'start', task: { kind: 'syosetu', id: 'n9669bk' } });
+  await settle(call, state => state.tasks.find(item => item.id === task.id).phase === 'importing' && gates.length > 0);
+  const after = await call('novel_downloads', { operation: 'cancel', id: task.id });
+  assert.notEqual(after.tasks.find(item => item.id !== task.id).phase, 'queued', '取消后排队的下一本马上开始');
+  holdTocs(false);
+  while (gates.length) gates.shift()();
+  await settle(call, state => state.tasks.find(item => item.id !== task.id).phase === 'done');
+  const shelf = await call('novel_shelf');
+  assert.deepEqual(shelf.books.map(book => book.remoteId || book.title).length, 1, '只有没取消的那本进了书架');
+  assert.equal((await call('novel_downloads')).tasks.find(item => item.id === task.id).phase, 'canceled');
+});
+
+test('评审⑥ 下载来的文件被删了：做完的任务不再算数，可以重新下', async t => {
+  const { call, root } = fixture(t);
+  const file = path.join(root, 'book.txt');
+  fs.writeFileSync(file, '第一章\n猫がいます。\n');
+  const imported = await call('novel_import', { paths: [file] });
+  const bookId = (imported.imported || imported.books || [])[0]?.id;
+  assert.ok(bookId);
+  const id = createHash('sha1').update('syosetu\0n1').digest('hex').slice(0, 16);
+  const queueFile = path.join(root, 'data', 'novel-download-queue.json');
+  fs.writeFileSync(queueFile, JSON.stringify({ concurrency: 3, tasks: [{ id, request: { kind: 'syosetu', id: 'n1' }, phase: 'done', bookId, createdAt: 1, finishedAt: 1 }] }));
+  downloads.forget(root);
+  assert.equal((await call('novel_downloads', { operation: 'start', task: { kind: 'syosetu', id: 'n1' } })).task.phase, 'done', '文件还在：直接用');
+  const db = openStore(root);
+  const localPath = db.prepare('SELECT local_path FROM novels WHERE id=?').get(bookId).local_path;
+  db.close();
+  fs.rmSync(localPath);
+  assert.notEqual((await call('novel_downloads', { operation: 'start', task: { kind: 'syosetu', id: 'n1' } })).task.phase, 'done', '文件没了：重新排队');
+});

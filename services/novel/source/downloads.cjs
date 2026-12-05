@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { openStore } = require('../../store.cjs');
-const { schedule } = require('../online.cjs');
+const online = require('../online.cjs');
 const library = require('../library.cjs');
 const bookSite = require('./book-site.cjs');
 
@@ -117,11 +117,21 @@ function start(request, ctx) {
   return view(task);
 }
 
+/* 做完的任务还能不能直接用：书还在书架上；下载来的文件书（EPUB / PDF / 书库漫画）文件也还在。
+   网文、待读书没有本地文件，只看书在不在 */
 function alive(ctx, bookId) {
   if (!bookId) return false;
   const db = openStore(ctx.root);
-  try { return Boolean(db.prepare("SELECT 1 FROM novels WHERE id=? AND status='active'").get(bookId)); }
-  finally { db.close(); }
+  try {
+    const row = db.prepare("SELECT local_path FROM novels WHERE id=? AND status='active'").get(bookId);
+    if (!row) return false;
+    if (!row.local_path) return true;
+    try { library.sourceFile(db, ctx.root, bookId); return true; }
+    catch (error) {
+      if (['NOVEL_NOT_FOUND', 'NOVEL_LOCAL_FILE_MISSING'].includes(error.message)) return false;
+      throw error;
+    }
+  } finally { db.close(); }
 }
 
 function control(request, ctx) {
@@ -141,12 +151,12 @@ function control(request, ctx) {
   const task = queue.tasks.get(String(request.id || ''));
   if (!task) throw Error('NOVEL_DOWNLOAD_NOT_FOUND');
   if (operation === 'pause' && (task.phase === 'queued' || (ACTIVE.has(task.phase) && task.request.kind === 'book-site'))) {
-    queue.running.get(task.id)?.abort(Error('NOVEL_DOWNLOAD_PAUSED'));
+    release(queue, task, 'NOVEL_DOWNLOAD_PAUSED');
     Object.assign(task, { phase: 'paused', speed: 0 });
   } else if (operation === 'resume' && task.phase === 'paused') {
     Object.assign(task, { phase: 'queued', received: 0, error: '' });
   } else if (operation === 'cancel' && !TERMINAL.has(task.phase)) {
-    queue.running.get(task.id)?.abort(Error('NOVEL_DOWNLOAD_CANCELED'));
+    release(queue, task, 'NOVEL_DOWNLOAD_CANCELED');
     Object.assign(task, { phase: 'canceled', speed: 0, finishedAt: Date.now() });
   } else if (operation === 'retry' && ['failed', 'canceled'].includes(task.phase)) {
     Object.assign(task, { phase: 'queued', received: 0, total: 0, error: '', finishedAt: 0 });
@@ -158,11 +168,24 @@ function control(request, ctx) {
   return list(ctx);
 }
 
+/* 暂停 / 取消：中断这次传输并马上让出并发名额（还在收尾的请求结束时不再改这个任务） */
+function release(queue, task, reason) {
+  queue.running.get(task.id)?.abort(Error(reason));
+  queue.running.delete(task.id);
+}
+
 function pump(queue) {
   if (!queue.ctx) return;
+  /* 同一个自定义网站一次只下一本：它的完成状态是按网站记的（websites.cjs 只记最后完成的那本），并发会把别的任务也认成完成 */
+  const sites = new Set([...queue.running.keys()].map(id => queue.tasks.get(id)?.request).filter(request => request?.kind === 'website').map(request => request.siteId));
   for (const task of [...queue.tasks.values()].sort((a, b) => a.createdAt - b.createdAt)) {
     if (queue.running.size >= queue.concurrency) return;
-    if (task.phase === 'queued' && !queue.running.has(task.id)) run(queue, task);
+    if (task.phase !== 'queued' || queue.running.has(task.id)) continue;
+    if (task.request.kind === 'website') {
+      if (sites.has(task.request.siteId)) continue;
+      sites.add(task.request.siteId);
+    }
+    run(queue, task);
   }
 }
 
@@ -194,8 +217,9 @@ function run(queue, task) {
       if (controller.signal.aborted) return;
       Object.assign(task, { phase: 'done', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
         matched: result.matched || null, speed: 0 });
-      if (result.fresh) {
-        try { schedule(ctx.root, ctx.runtime, [result.bookId]); }
+      /* 私有书库的书不送去公开书目补全（和 novel_shelf / novel_detail 一样排除 hosted） */
+      if (result.fresh && !result.private) {
+        try { online.schedule(ctx.root, ctx.runtime, [result.bookId]); }
         catch { /* 书架打开时会再排一次书目查询 */ }
       }
     } catch (error) {
@@ -225,18 +249,25 @@ async function perform(task, ctx, report) {
     if (existing) return { bookId: existing, duplicate: true };
     report({ phase: 'importing', step: 'toc' });
     const webnovel = require('../webnovel/index.cjs');
-    return { bookId: library.addRemote(ctx.db, await webnovel.shelfEntry(ctx.root, { id: request.id }, ctx.web)), fresh: true };
+    const entry = await webnovel.shelfEntry(ctx.root, { id: request.id }, ctx.web);
+    /* 读目录期间被取消：不再把书加进书架 */
+    ctx.signal.throwIfAborted();
+    return { bookId: library.addRemote(ctx.db, entry), fresh: true };
   }
   if (request.kind === 'hosted') {
     report({ phase: 'downloading' });
     const book = await require('../hosted/index.cjs').dispatch({ operation: 'download', libraryId: request.libraryId, ref: request.ref }, ctx);
-    return { bookId: book.id, fresh: true };
+    return { bookId: book.id, fresh: true, private: true };
   }
   if (request.kind === 'website') return websiteDownload(request, ctx, report);
   /* 只有书目：先找正文，找到第一个就导入它，找不到作为待读书 */
   const discover = require('../discover-import.cjs');
   const found = await discover.findText(request, ctx);
-  const best = found.items[0];
+  /* 要的是哪一部 / 卷：书库里只有同一部作品的别的卷时不能拿来顶替（网文是整部作品，算对得上）；
+     没有对得上的就作为待读书进书架，读者之后自己挂文件或换来源 */
+  const { volumeKey } = require('../search-all.cjs');
+  const wanted = volumeKey(request.title);
+  const best = found.items.find(item => !wanted || item.source === 'syosetu' || volumeKey(item.title) === wanted);
   if (best?.shelfId) return { bookId: best.shelfId, duplicate: true, matched: { source: best.source, title: best.title } };
   if (best) {
     const inner = await perform({ request: best.source === 'syosetu' ? { kind: 'syosetu', id: best.id }
