@@ -70,12 +70,14 @@ module.exports=async ({assert,root,fixture})=>{
     A run whose browser could not be driven (an error from the driver) or whose timing proof is not reliable is played again, up to
     three times, and each retry is named in the log; the checks below are exactly the same and judge the last run. A run that
     was driven on time and fails a check fails the test at once.
-    2026-12-06 The reader's own frames are not the runner being late. Opening Alt+T for the calibration is one animation frame of
-    about 150 ms (a task of the menu's modules, then their frame callbacks), and the first bind lays the page out with fonts no
-    line has used yet; a probe asked for meanwhile waits behind that frame, so with a 90 ms tick the wait passed 170 ms in most
-    runs, on every one of the three tries (CI runs 47546742481, 47546746700: 172-211 ms at the calibration, 295-382 ms at the
-    first bind), and playing again cannot shorten it. The reader reports these frames itself (timing.readerFrames), and the
-    question asked here is the one this retry is for: was the harness on time (Timing.check readerFrames). */
+    2026-12-06 The reader's own frames are not the runner being late. Measured on fresh CI runners (run 47558404293): the first
+    layout after the first bind is one rendering task of 505-1956 ms with no script in it, only on the first replay a runner
+    plays (0-82 ms on the second and third, each with a new Edge and profile: the machine reading its fonts for the first
+    time), and opening Alt+T for the calibration is one animation frame of 103-155 ms on every try (a task of the menu's
+    modules, then their frame callbacks). A probe asked for meanwhile waits behind that frame, so with a 90 ms tick the wait
+    passed 170 ms in most runs and playing again could not shorten it. The reader reports these frames itself
+    (timing.readerFrames), and the question asked here is the one this retry is for: was the harness on time
+    (Timing.check readerFrames). The proof that is stored with a score still counts the whole wait. */
  const Timing=require(path.join(root,'core','cardinal','timing.cjs'));
  for(const r of runs){let o,why='';
   for(let attempt=1;attempt<=3;attempt++){

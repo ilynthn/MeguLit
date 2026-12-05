@@ -29,15 +29,15 @@
   return [...holders].map(([el,text])=>({el,text}));
  }
  function kindOf(el){/* an option's Chinese line sits inside the option: Chinese, not the option's Japanese */if(el.closest('.megulit-choice-cn'))return 'zh';/* an option itself (web/reader/modules/choice-overlay.js), not a container that only says options are up (megulit-choices-up, -covers-line) */if(el.closest('.megulit-choice,.megulit-choice-jp,.megulit-choice-layer'))return 'choice';if(el.closest('.megulit-cn-row,.megulit-cn-output,.megulit-zh,.megulit-choice-cn,.megulit-learning-notice'))return 'zh';if(el.closest('.megulit-first-run,.megulit-menu,[role="dialog"]'))return 'ui';if(el.closest('#megulit-place-extras'))return 'extra';if(el.closest('.megulit-art-text,[class*="art-text"]'))return 'art';if(el.closest('.sentence-text'))return 'line';if(el.closest('.megulit-page-lines'))return 'page';return 'other';}
- // The reader's own long animation frames: one task and the rendering after it. The screen keeps the previous frame
- // until such a frame ends and no probe can run inside it, so the replay can tell it apart from a late runner.
- // -> {at, frames:[[start,end]]} on this page's clock, each frame reported once; null where Edge has no such entries.
+ // This page's clock, read right after a probe, and the reader's own long animation frames since the last call: one task and
+ // the rendering after it. The screen keeps the previous frame until such a frame ends and a probe asked for meanwhile waits
+ // behind its task, so the replay can tell it apart from a late runner (services/cardinal/dom-sampler.cjs).
+ // -> {at, frames:[[start,end]]}; no frames where Edge does not report them.
  const frames=[];let frameObserver=null;
  const keepFrames=list=>{for(const e of list)frames.push([performance.timeOrigin+e.startTime,performance.timeOrigin+e.startTime+e.duration]);};
  try{frameObserver=new PerformanceObserver(list=>keepFrames(list.getEntries()));frameObserver.observe({type:'long-animation-frame',buffered:true});}catch{frameObserver=null;}
  window.__replayClock=function(){
-  if(!frameObserver)return null;
-  keepFrames(frameObserver.takeRecords());
+  if(frameObserver)keepFrames(frameObserver.takeRecords());
   return {at:performance.timeOrigin+performance.now(),frames:frames.splice(0)};
  };
  window.__replayProbe=function(){
