@@ -46,8 +46,10 @@ const tokens = text => text.split(/(\p{Script=Han}+)/u).filter(Boolean).map(s =>
 const rowsFor = chapter => {
   const rows = [];
   for (let i = 0; i < 64; i++) {
-    if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: '/img/plate.png' }); continue; }
-    if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: '/img/spread.png' }); continue; }
+    /* 插图是书源上的地址，阅读页经 novel_web_image 取来；第 30 段那张取不到 */
+    if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/plate.png', side: 'zh' }); continue; }
+    if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/missing.png', side: 'zh' }); continue; }
+    if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/spread.png', side: 'zh' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
     /* 第 12 段没有汉化：MeguLit 补译 */
     if (i === 12) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
@@ -73,6 +75,14 @@ const api = async (action, args) => {
     const n = rows.filter(row => row.t === 'p').length;
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' },
       align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
+  }
+  if (action === 'novel_web_image') {
+    const name = args.url.split('/').pop();
+    if (name === 'missing.png') return { error: 'WEBNOVEL_NOT_FOUND' };
+    const bytes = new Uint8Array(await (await fetch('/img/' + name)).arrayBuffer());
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return { mime: 'image/png', data: btoa(binary), cached: false };
   }
   if (action === 'daily_translate') {
     if (window.holdTranslate) await window.holdTranslate;
@@ -254,11 +264,16 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     const plate = pagesText.indexOf('[img]');
     assert.ok(plate > 0, '竖图单独占一页');
     assert.ok(starts[plate - 1] < starts[plate] && starts[plate + 1] === starts[plate] + 1, '插图页前面是它前一段，后面接它后一段');
+    await ev(`book().closeDrawer(); book().jumpTo(${plate})`);
+    await shot('12-book-plate');
     const half = pagesText.indexOf('[img:a]');
     assert.ok(half > 0 && half % 2 === 0, '横图从跨页的左边那页开始');
     assert.equal(pagesText[half + 1], '[img:b]', '横图的右半在右页');
     await ev(`book().jumpTo(${half})`);
     await shot('03-book-spread-picture');
+    assert.deepEqual(await ev(`[...new Set(calls.filter(([action]) => action === 'novel_web_image').map(([, args]) => args.url.split('/').pop()))].sort()`), ['missing.png', 'plate.png', 'spread.png'], '插图都经 novel_web_image 取');
+    assert.equal((await ev('book().pagesText()')).filter(text => text.startsWith('[img')).length, 3, '取不到的那张不占页（竖图一页、横图两页）');
+    assert.ok(await ev(`[...document.querySelectorAll('.nwb-book .nwb-plate img')].every(img => img.src.startsWith('blob:') && img.naturalWidth > 0)`), '书页上的图是取回来的本地图，画得出来');
 
     /* 翻页：从左往右时 → / 右页边 / 滚轮都往后翻，有卷页动画 */
     await ev(`book().jumpTo(2)`);
@@ -354,6 +369,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`pick('view','flow')`);
     assert.equal(await ev(`getComputedStyle(document.querySelector('.nwb-flow')).display`), 'block');
     assert.equal(await ev(`document.querySelectorAll('.nwb-flow .nw-img img[data-zoom]').length`), 2, '瀑布流里两张插图都在');
+    await ev(`book().closeDrawer(); document.querySelector('.nwb-flow .nw-img img').scrollIntoView({ block: 'center' })`);
+    await shot('13-flow-picture');
     await ev(`document.querySelector('.nwb-flow .nw-img img').click()`);
     assert.equal(await ev(`!document.querySelector('[data-nwb-zoom]').hidden`), true, '点插图放大');
     await ev(`press('Escape')`);
@@ -380,6 +397,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`pick('writing','h')`);
     await ev(`pick('view','doc')`);
     assert.equal((await ev('book().state()')).spread, false, '文档模式单页');
+    /* 文档模式：插图跟着正文按宽度放在原位置，不单独占页 */
+    assert.deepEqual(await ev(`(() => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i++) { book().jumpTo(i); for (const img of document.querySelectorAll('.nwb-book .nw-img img')) found.push(img.src.startsWith('blob:') && img.getBoundingClientRect().width <= img.closest('.nwb-body').getBoundingClientRect().width + 1); } book().jumpTo(0); return found; })()`), [true, true], '文档模式两张插图都在，宽度不超出版心');
     await shot('07-doc');
     /* 长段落跨了好几页：记住的是中间那一片，重新打开回到那一片，不落到最后一片 */
     await ev('mount(0)');

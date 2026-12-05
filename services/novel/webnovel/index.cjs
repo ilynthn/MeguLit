@@ -179,6 +179,7 @@ async function chapter(root, request, options) {
       const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.linovelib.toc(request.zh)).chapters : [];
       result.zh = await src.linovelib.chapter(request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
     } catch (error) { result.zhError = failure(error); }
+    if (result.zh) result.plates = await volumePlates(src, request.zh, result.zh.id);
   }
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   const runtime = options?.runtime;
@@ -190,7 +191,56 @@ async function chapter(root, request, options) {
     } catch { /* 没有分词也能读 */ }
   }
   result.align = alignChapter(ja.blocks, result.zh?.blocks || []);
+  /* 这一卷的彩页（「插图」章）放在卷首第一话的最前面，像文库本开头的彩页 */
+  if (result.plates?.length) result.align.rows.unshift(...result.plates.map(src => ({ t: 'img', src, side: 'zh', plate: true })));
+  delete result.plates;
   return result;
+}
+
+/* 哔哩轻小说每卷开头常有一章「插图」，只有图。读到这一卷的第一话时把那几张图取来；读别的话、取不到都不影响正文 */
+async function volumePlates(src, book, chapterId) {
+  try {
+    const { chapters } = await src.linovelib.toc(book);
+    const at = chapters.findIndex(chapter => chapter.id === chapterId);
+    if (at < 0) return [];
+    const extras = [];
+    let k = at - 1;
+    for (; k >= 0 && chapters[k].volume === chapters[at].volume && chapters[k].extra; k--) extras.unshift(chapters[k]);
+    if (!extras.length || (k >= 0 && chapters[k].volume === chapters[at].volume)) return [];
+    const plates = [];
+    for (const extra of extras) {
+      if (!extra.id) continue;
+      const page = await src.linovelib.chapter(book, extra.id);
+      for (const block of page.blocks) if (block.t === 'img') plates.push(block.src);
+    }
+    return plates;
+  } catch { return []; }
+}
+
+/* 插图图片：只取两个书源和它们的图床，带上书源页面作 Referer；落盘缓存（抓取层的缓存，90 天），同一张图不重复下载 */
+const IMAGE_HOSTS = /^https:\/\/(?:[a-z0-9-]+\.)*(?:linovelib\.com|readpai\.com|mitemin\.net|syosetu\.com)\//i;
+const IMAGE_SITE = { id: 'webnovel-image', routes: ['direct', 'proxy'], gap: 300 };
+const IMAGE_TTL = 90 * 24 * 60 * 60e3;
+function imageMime(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes.slice(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png';
+  if (bytes.slice(0, 4).toString() === 'RIFF' && bytes.slice(8, 12).toString() === 'WEBP') return 'image/webp';
+  if (bytes.slice(0, 4).toString() === 'GIF8') return 'image/gif';
+  return '';
+}
+async function image(root, request, options) {
+  const url = String(request.url || '');
+  if (!IMAGE_HOSTS.test(url)) throw Error('URL_NOT_ALLOWED');
+  const { fetcher } = sources(root, options);
+  const referer = /(?:^|\.)(?:mitemin\.net|syosetu\.com)$/i.test(new URL(url).hostname) ? 'https://ncode.syosetu.com/' : 'https://www.linovelib.com/';
+  try {
+    const { body, cached } = await fetcher.get(url, {
+      site: IMAGE_SITE, ttl: IMAGE_TTL, encoding: 'base64', headers: { Referer: referer, Accept: 'image/avif,image/webp,image/*,*/*;q=0.8' },
+      /* 不是图片（错误页、验证页）就不算成功，也不进缓存 */
+      parse: data => { if (!imageMime(Buffer.from(data, 'base64'))) throw Error('WEBNOVEL_RESPONSE'); return data; },
+    });
+    return { mime: imageMime(Buffer.from(body, 'base64')), data: body, cached };
+  } catch (error) { return failure(error); }
 }
 
 /* 只打开两个书源的页面和浏览器搜索页 */
@@ -230,4 +280,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, test, search, open, readSettings, sources, OPENABLE };
+module.exports = { shelfEntry, config, work, pair, chapter, image, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };

@@ -28,7 +28,8 @@ class RouteError extends Error {
   }
 }
 
-function httpsTransport(url, { proxy, headers = {}, timeout = 12000 } = {}) {
+/* encoding：网页按 utf8 读；插图按 base64 读（服务端不落成字符串乱码） */
+function httpsTransport(url, { proxy, headers = {}, timeout = 12000, encoding = 'utf8' } = {}) {
   const agent = proxy ? new https.Agent({ proxyEnv: { HTTPS_PROXY: proxy } }) : undefined;
   return new Promise((resolve, reject) => {
     const req = https.request(url, {
@@ -42,7 +43,7 @@ function httpsTransport(url, { proxy, headers = {}, timeout = 12000 } = {}) {
         if (size > MAX_BODY) { res.destroy(Error('WEBNOVEL_RESPONSE_TOO_LARGE')); return; }
         parts.push(chunk);
       });
-      res.on('end', () => { agent?.destroy(); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString('utf8') }); });
+      res.on('end', () => { agent?.destroy(); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString(encoding) }); });
       res.on('error', error => { agent?.destroy(); reject(error); });
     });
     req.once('error', error => { agent?.destroy(); reject(error); });
@@ -119,11 +120,11 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
   async function attempt(route, url, options) {
     const target = route.via ? `${route.via}?url=${encodeURIComponent(url)}` : url;
     const timeout = route.name === 'direct' && options.site.routes[0] !== 'direct' ? 8000 : 15000;
-    return transport(target, { proxy: route.proxy || '', headers: options.headers, timeout });
+    return transport(target, { proxy: route.proxy || '', headers: options.headers, timeout, ...(options.encoding ? { encoding: options.encoding } : {}) });
   }
 
   /* 指定 parse 时，返回解析后的 body，只缓存已成功解析的原始响应。 */
-  async function get(url, { site, ttl = 0, headers = {}, parse = body => body } = {}) {
+  async function get(url, { site, ttl = 0, headers = {}, parse = body => body, encoding } = {}) {
     const hit = readCache(url, ttl);
     if (hit) {
       try { return { body: parse(hit.body), route: hit.route, cached: true }; }
@@ -135,7 +136,7 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
       for (const route of routesFor(site, url)) {
         if (route.skip) { attempts.push({ route: route.name, state: 'skipped', reason: route.skip }); continue; }
         let response;
-        try { response = await attempt(route, url, { site, headers }); }
+        try { response = await attempt(route, url, { site, headers, encoding }); }
         catch (error) {
           attempts.push({ route: route.name, state: 'failed', reason: /timeout|abort/i.test(String(error?.name) + error?.message) ? 'timeout' : 'network' });
           continue;

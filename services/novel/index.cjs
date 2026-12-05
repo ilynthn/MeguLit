@@ -219,6 +219,8 @@ async function dispatch(request, ctx) {
       return webnovel.pair(root, request);
     case 'novel_web_chapter':
       return webnovel.chapter(root, request, { runtime });
+    case 'novel_web_image':
+      return webnovel.image(root, request, ctx.web);
     case 'novel_web_open':
       return webnovel.open(request);
     case 'novel_source_test':

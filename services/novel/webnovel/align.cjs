@@ -135,6 +135,7 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     flushExtras(k);
     k++;
   }
+  placeZhImages(rows, zhBlocks);
   const count = state => rows.filter(row => row.state === state).length;
   return {
     rows,
@@ -142,6 +143,27 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
       missing: count('missing'), extra: count('extra'), merged: count('merged'),
       truncated: rows.filter(row => row.reason === 'truncated').length },
   };
+}
+
+/* 汉化里的插图按原位置插回：跟在它前面那段汉化所在的行后面（汉化开头的图放在最前）。
+   日文原文自己的挿絵已经在行里；同一张图两边都有时不重复 */
+function placeZhImages(rows, zhBlocks) {
+  const seen = new Set(rows.filter(row => row.t === 'img').map(row => row.src));
+  let after = -1;
+  let lastText = null;
+  let searchFrom = 0;
+  for (const block of zhBlocks) {
+    if (block.t === 'p') { lastText = block.text; continue; }
+    if (block.t !== 'img' || !block.src || seen.has(block.src)) continue;
+    seen.add(block.src);
+    if (lastText !== null) {
+      const found = rows.findIndex((row, i) => i >= searchFrom && row.zh?.includes(lastText));
+      if (found >= 0) after = found;
+    }
+    rows.splice(after + 1, 0, { t: 'img', src: block.src, side: 'zh' });
+    after += 1;
+    searchFrom = after + 1;
+  }
 }
 
 module.exports = { alignChapter, pairScore, K };

@@ -498,6 +498,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       result = await load();
       if (!alive || ticket !== request || view !== 'read' || !book) return;
     }
+    /* 插图取回来再排（书本模式要按图的宽高决定整页还是跨页），这期间还算在加载 */
+    await localPictures(result);
+    if (!alive || ticket !== request || view !== 'read' || !book) return;
     reading.loading = false;
     book.loading(false);
     if (result.error) {
@@ -514,6 +517,23 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     saveProgress(index);
     fillMissing();
     watchEnd();
+  }
+
+  /* 插图：一张图在这次打开里只取一次，换成 blob 地址 */
+  const pictures = new Map();
+  function picture(url) {
+    if (!pictures.has(url)) {
+      pictures.set(url, api('novel_web_image', { url }).then(result => {
+        if (!result?.data || !/^image\//.test(result.mime || '')) return '';
+        const bytes = Uint8Array.from(atob(result.data), char => char.charCodeAt(0));
+        return URL.createObjectURL(new Blob([bytes], { type: result.mime }));
+      }).catch(() => ''));
+    }
+    return pictures.get(url);
+  }
+  async function localPictures(result) {
+    const rows = result.align?.rows.filter(row => row.t === 'img' && /^https:\/\//.test(row.src || '')) || [];
+    await Promise.all(rows.map(async row => { row.local = await picture(row.src); }));
   }
 
   function savedPlace(index) {
@@ -635,7 +655,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     result.align.rows.forEach((row, i) => {
       if (row.t === 'br') { parts.push('<div class="nw-br"></div>'); return; }
       if (row.t === 'img') {
-        const img = `<img src="${esc(row.src)}" loading="lazy" referrerpolicy="no-referrer" alt="">`;
+        /* 书源的图经服务端取来（带 Referer、有缓存），换成本地地址；取不到的图不显示 */
+        if (!row.local) return;
+        const img = `<img src="${esc(row.local)}" alt="" data-from="${row.side === 'zh' ? 'zh' : 'ja'}"${row.plate ? ' data-plate' : ''}>`;
         parts.push(`<div class="nw-img">${prefs.foldImages ? `<details><summary>${esc(w.foldImage)}</summary>${img}</details>` : img}</div>`);
         return;
       }
@@ -758,7 +780,11 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     openWork,
     /* 来源只剩成为小说家吧：参数不用了，名字留着（发现页和以后的统一搜索都按这个调） */
     setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
-    destroy() { alive = false; ++request; ++workRequest; endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false); },
+    destroy() {
+      alive = false; ++request; ++workRequest; endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false);
+      for (const local of pictures.values()) local.then(url => url && URL.revokeObjectURL(url));
+      pictures.clear();
+    },
     _state: () => ({ view, work, reading, prefs, book: book?.state() }),
     _book: () => book,
   };
