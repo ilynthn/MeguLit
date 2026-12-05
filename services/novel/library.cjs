@@ -954,7 +954,7 @@ function removeExcerpt(db, id, excerptId) {
   return { removed: true };
 }
 module.exports = {
-  editionsFor, editionGroups, searchEditionRecords, historyCover,
+  editionRecords, editionsFor, editionGroups, searchEditionRecords, historyCover,
   importFiles, addRemote, addWish, syncRemote, remoteBook, shelf, detail, preview, chapter, findInBook, remove, getProgress, saveProgress, readOnlineInfo, setOnlineInfo, onlineDetails, lookupState,
   bookmarks, addBookmark, removeBookmark, recordEvent, excerpts, addExcerpt, translateExcerpt, removeExcerpt,
   coverDataUrl, bookCover, cacheOnlineCover, canFetchCover, imageExt, image, existingFile, sourceFile, pdfRange, savePdfCover, kindOf, limitOf, MAX_FILE

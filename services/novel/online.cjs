@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionsFor } = require('./library.cjs');
+const { readOnlineInfo, setOnlineInfo, lookupState, cacheOnlineCover, canFetchCover, imageExt, editionsFor, editionRecords } = require('./library.cjs');
 const { catalogs, searchMoegirl } = require('./catalogs.cjs');
 const { chineseReviews, findWeRead } = require('./chinese-reviews.cjs');
 const worldReviews = require('./world-reviews.cjs');
@@ -253,14 +253,14 @@ function clear(db, root, id, request) {
 
 async function worldScore(db, root, runtime, id, provider) {
   requireBook(db, id);
-  const row = db.prepare('SELECT id,source,remote_id,title,author,original,local_path,word_count FROM novels WHERE id=?').get(id);
+  const row = db.prepare('SELECT id,source,remote_id,title,author,languages,original,local_path,word_count FROM novels WHERE id=?').get(id);
   if (['hosted', 'hosted-preview'].includes(row.source)) return null;
-  const meta = JSON.parse(row.original || '{}');
-  const titles = [...new Set([meta.originalTitle, row.title, ...(Array.isArray(meta.aliases) ? meta.aliases : [])]
+  const [edition] = editionRecords(db, root, [row]);
+  const titles = [...new Set([edition.originalTitle, edition.title, ...edition.aliases]
     .filter(value => typeof value === 'string' && value.length <= 180 && !/[\\/\r\n]/.test(value)))];
   const source = network(runtime);
-  return worldReviews.lookup(source, provider, { titles, query: titleParts(titles[0]).base, author: row.author,
-    isbn: isbnOf(meta.isbn), comic: classification.fileKind(root, row) === 'comic',
+  return worldReviews.lookup(source, provider, { titles, query: titleParts(titles[0]).base, author: edition.author,
+    isbn: isbnOf(edition.isbn), comic: classification.fileKind(root, row) === 'comic',
     ncode: row.source === 'syosetu' && /^n\d{4}[a-z]{1,3}$/i.test(row.remote_id) ? row.remote_id.toLowerCase() : '' },
   (query, options) => catalogResults(source, 'anilist', query, false, options));
 }

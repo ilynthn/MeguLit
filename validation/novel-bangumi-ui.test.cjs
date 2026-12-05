@@ -31,6 +31,16 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
   let reviews = 0;
   const api = async (action, args) => {
     window.bangumiCalls.push([action,args]);
+    if (action === 'novel_community_score') {
+      const records = {
+        syosetu: { recordId:'n1000a', title:'海辺の図書館', score:8.6, votes:90, scale:10, bookmarks:42, reviewCount:7, scope:'work' },
+        bookmeter: { recordId:'120', title:'海辺の図書館', score:79, registrations:53, scale:100, reviewCount:8 },
+        anilist: { recordId:'850', title:'海辺の図書館', score:84, votes:123, scale:100, scope:'work' },
+        myanimelist: { recordId:'203', title:'海辺の図書館', score:8.1, votes:61, scale:10, scope:'work' }
+      };
+      return records[args.provider];
+    }
+    if (action === 'reviews_translate') return { texts:['读到最后才明白她为什么一直留着那张借书证'], engine:'machine' };
     if (action === 'novel_online_bangumi_retry') return { matched:true };
     if (action === 'novel_detail') return { book: matched };
     if (action === 'novel_online_save') {
@@ -38,6 +48,8 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
       return { online:comic };
     }
     if (action === 'novel_online_reviews') {
+      if (args.provider === 'syosetu') return { items:[{ id:'syosetu-1', author:'読者', text:'最後まで読んで、あの貸出カードを取っておいた理由がわかりました' }],
+        matched:'海辺の図書館', sample:true, total:1, page:1, pages:1, available:true };
       if (args.provider) return {items:[{id:args.provider,author:'读者',date:'2025-06-15',likes:0,rating:{value:4,scale:5},
         text:args.provider === 'douban' ? '豆瓣书评。' + '对人物在故事里的选择写得很细致，值得重读。'.repeat(17) : '漫画点评'}],total:args.provider === 'douban' ? 13 : 1,page:1,pages:1,
         available:true,matched:args.provider === 'douban' ? douban.title : comic.title,url:args.provider === 'douban' ? douban.url : comic.url};
@@ -164,4 +176,19 @@ test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', 
   await visible(openlibrary + '?.textContent.includes("暂无评分")');
   await browser.evaluate(openlibrary + '.click()');
   assert.equal(await browser.evaluate('bangumiCalls.at(-1)[1].url'), 'https://openlibrary.org/works/OL10W');
+  await browser.evaluate('document.querySelector("[data-review-platform=syosetu]").click()');
+  const japanese = 'document.querySelector("[data-book-region=ja]")';
+  await visible(japanese + '?.querySelector(".review-item [lang=ja]")');
+  assert.match(await browser.evaluate(japanese + '.textContent'), /53 人登记/);
+  assert.match(await browser.evaluate('document.querySelector("[data-book-region=en]").textContent'), /MyAnimeList.*AniList/);
+  await browser.evaluate(japanese + '.querySelector("[data-review-translate]").click()');
+  await visible(japanese + '.querySelector(".review-body > p")?.textContent.includes("借书证")');
+  assert.equal(await browser.evaluate('bangumiCalls.find(([name])=>name==="reviews_translate")[1].target'), 'zh-CN');
+  if (process.env.MEGULIT_WORLD_REVIEW_SCREENSHOT) {
+    await browser.send('Emulation.setDeviceMetricsOverride', { width:720, height:1000, deviceScaleFactor:1, mobile:false });
+    await browser.evaluate('document.querySelector(".nv-detail").style.cssText="width:640px;max-width:100%"');
+    await browser.evaluate('document.querySelector(".book-reception").scrollIntoView({block:"start",behavior:"instant"})');
+    const shot = await browser.send('Page.captureScreenshot', { format:'png' });
+    fs.writeFileSync(process.env.MEGULIT_WORLD_REVIEW_SCREENSHOT, Buffer.from(shot.data,'base64'));
+  }
 });
