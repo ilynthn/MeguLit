@@ -59,7 +59,8 @@
   // A window of its own on the page body, like the Alt+T menu (user, 2026-11-02). Inside the menu it was offset and cut
   // off: the menu keeps will-change:scale, which makes it the containing block of position:fixed children. The window
   // opens beside the menu (or under the anchor on the home page), stays in the viewport and is dragged by its title.
-  document.body.append(panel);paint(false);
+  // Inside whatever is fullscreen (the novel reader can be): a body-level window sits behind the fullscreen element.
+  (document.fullscreenElement||document.body).append(panel);paint(false);
   const w=panel.offsetWidth,ph=panel.offsetHeight,r=(b=>b.width||b.height||!anchor.parentElement?b:anchor.parentElement.getBoundingClientRect())(anchor.getBoundingClientRect()),menu=anchor.closest('.megulit-cn-dialog')?.getBoundingClientRect();
   const fit=(x,y)=>[Math.max(8,Math.min(x,innerWidth-w-8)),Math.max(8,Math.min(y,innerHeight-ph-8))];
   let [left,top]=menu?fit(menu.right+12+w<=innerWidth-8?menu.right+12:menu.left-12-w>=8?menu.left-12-w:r.left,r.top-40):fit(r.left,r.bottom+8+ph<=innerHeight-8?r.bottom+8:r.top-ph-8);

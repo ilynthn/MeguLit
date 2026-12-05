@@ -7,7 +7,7 @@
    鼠标移到顶边 / 底边才浮出完整的顶栏 / 底栏，正文上的点击只留给点读和选句。 */
 import { BUNDLED, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
 import { bindTextLookup, lookupHost } from './lookup-host.js';
-import { THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
+import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
 
 export const VIEWS = ['book', 'flow', 'doc'];
 export const LAYOUT_DEFAULTS = Object.freeze({
@@ -26,7 +26,7 @@ export function cleanBookPrefs(prefs, saved = {}) {
   if (!['h', 'v'].includes(prefs.writing)) prefs.writing = 'h';
   if (!['ltr', 'rtl'].includes(prefs.turn)) prefs.turn = prefs.writing === 'v' ? 'rtl' : 'ltr';
   /* 阅读主题：内置 10 套 + 自己的；旧的「纸色」迁到最接近的主题 */
-  prefs.themes = (Array.isArray(prefs.themes) ? prefs.themes : []).map(cleanTheme).filter(Boolean).slice(0, 40);
+  prefs.themes = (Array.isArray(prefs.themes) ? prefs.themes : []).map(cleanTheme).filter(Boolean).slice(0, MAX_THEMES);
   const known = id => THEMES.some(theme => theme.id === id) || prefs.themes.some(theme => theme.id === id);
   if (!known(prefs.theme)) prefs.theme = PAPER_TO_THEME[prefs.paper] || 'cloud-dancer';
   delete prefs.paper;
@@ -64,6 +64,7 @@ const text = {
     themeImportHint: '把导出的主题文本粘贴到这里', themeImportGo: '导入', themeImportBad: '这段文字不是 MeguLit 阅读主题',
     themeEdit: '编辑', themeDelete: '删除', themeExport: '导出', themeExported: '主题文本已复制，也可以从下面框里复制', themeDone: '完成',
     themeName: '名字', themeColors: { paper: '纸张底色', ink: '正文', tr: '译文', ruby: '注音', accent: '强调色' }, texture: '纸纹', shade: '页边阴影',
+    themeFull: n => `自己的主题最多 ${n} 套，先删掉几套再新建或导入。`,
     contrastOf: (label, n, ok) => `${label}对比度 ${n}:1${ok ? '' : '（偏低，长时间读会累）'}`, mine: '自定义', copyOf: name => `${name} 副本`,
     bilingual: '对照', keys: '快捷键',
     keyList: [['← →', '翻页（跟着翻页方向）'], ['PageUp / PageDown / 空格', '上一页 / 下一页'], ['滚轮', '翻页（瀑布流里是滚动）'], ['T', '目录'], ['S', '阅读设置'], ['M', '点读与翻译设置'], ['F', '全屏'], ['Esc', '关掉抽屉'], ['1 / 2', '切换译文来源']],
@@ -90,6 +91,7 @@ const text = {
     themeImportHint: 'Paste an exported theme here', themeImportGo: 'Import', themeImportBad: 'That text is not a MeguLit reading theme',
     themeEdit: 'Edit', themeDelete: 'Delete', themeExport: 'Export', themeExported: 'Theme copied; you can also copy it from the box below', themeDone: 'Done',
     themeName: 'Name', themeColors: { paper: 'Paper', ink: 'Text', tr: 'Translation', ruby: 'Furigana', accent: 'Accent' }, texture: 'Paper grain', shade: 'Edge shadow',
+    themeFull: n => `You can keep up to ${n} custom themes. Delete some before creating or importing more.`,
     contrastOf: (label, n, ok) => `${label} contrast ${n}:1${ok ? '' : ' (low; tiring over long reads)'}`, mine: 'Custom', copyOf: name => `${name} copy`,
     bilingual: 'Bilingual', keys: 'Shortcuts',
     keyList: [['← →', 'Turn the page (follows page order)'], ['PageUp / PageDown / Space', 'Previous / next page'], ['Wheel', 'Turn the page (scrolls in Scroll mode)'], ['T', 'Contents'], ['S', 'Reading settings'], ['M', 'Lookup & translation'], ['F', 'Full screen'], ['Esc', 'Close the drawer'], ['1 / 2', 'Switch translation source']],
@@ -116,6 +118,7 @@ const text = {
     themeImportHint: '書き出したテーマのテキストを貼り付けてください', themeImportGo: '読み込む', themeImportBad: 'MeguLit の読書テーマではありません',
     themeEdit: '編集', themeDelete: '削除', themeExport: '書き出す', themeExported: 'テーマをコピーしました。下の欄からもコピーできます', themeDone: '完了',
     themeName: '名前', themeColors: { paper: '紙の色', ink: '本文', tr: '訳文', ruby: 'ふりがな', accent: 'アクセント' }, texture: '紙の質感', shade: 'ページ端の影',
+    themeFull: n => `マイテーマは ${n} 個までです。いくつか削除してから作成・読み込みしてください。`,
     contrastOf: (label, n, ok) => `${label}のコントラスト ${n}:1${ok ? '' : '（低め。長時間だと疲れます）'}`, mine: 'カスタム', copyOf: name => `${name} のコピー`,
     bilingual: '対訳', keys: 'ショートカット',
     keyList: [['← →', 'ページをめくる（めくる向きに従う）'], ['PageUp / PageDown / Space', '前 / 次のページ'], ['ホイール', 'ページをめくる（スクロールでは移動）'], ['T', '目次'], ['S', '表示設定'], ['M', '辞書と翻訳の設定'], ['F', '全画面'], ['Esc', '引き出しを閉じる'], ['1 / 2', '訳文の出典を切り替え']],
@@ -390,7 +393,7 @@ export function createBookReader(ctx) {
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
   let pages = [], cursor = 0, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
-  let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '';
+  let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
     root.style.setProperty('--paper', theme.paper);
@@ -907,6 +910,7 @@ export function createBookReader(ctx) {
     const editing = prefs.themes.find(theme => theme.id === editingTheme);
     return `<section data-nwb-theme-section><h3>${esc(t.theme)}</h3><p class="nwb-note">${esc(t.themeNote)}</p>
       ${group(t.themeGroups.light, THEMES.filter(theme => !theme.dark))}${group(t.themeGroups.dark, THEMES.filter(theme => theme.dark))}${group(t.themeGroups.mine, prefs.themes)}
+      ${themeFull ? `<p class="nwb-note nwb-theme-full" data-nwb-theme-full role="status">${esc(t.themeFull(MAX_THEMES))}</p>` : ''}
       ${editing ? themeEditor(editing) : ''}
       ${exported ? `<textarea class="nwb-theme-text" readonly data-nwb-theme-out>${esc(exported)}</textarea>` : ''}
       <div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-theme-new>${esc(t.themeNew)}</button><button type="button" class="nwb-btn" data-nwb-theme-import>${esc(t.themeImport)}</button></div>
@@ -1043,6 +1047,8 @@ export function createBookReader(ctx) {
       prefs.theme = target.dataset.nwbTheme;
       changed('look');
     } else if (target.matches('[data-nwb-theme-new]')) {
+      themeFull = prefs.themes.length >= MAX_THEMES;
+      if (themeFull) { changed('panel'); return; }
       const base = currentTheme();
       const copy = cleanTheme({ ...base, id: undefined, name: t.copyOf(themeName(base, ctx.locale)) });
       prefs.themes.push(copy);
@@ -1053,6 +1059,7 @@ export function createBookReader(ctx) {
       changed('panel');
     } else if (target.dataset.nwbThemeDelete) {
       prefs.themes = prefs.themes.filter(theme => theme.id !== target.dataset.nwbThemeDelete);
+      themeFull = false;
       if (prefs.theme === target.dataset.nwbThemeDelete) prefs.theme = THEMES[0].id;
       if (editingTheme === target.dataset.nwbThemeDelete) editingTheme = '';
       changed('look');
@@ -1070,6 +1077,8 @@ export function createBookReader(ctx) {
       importing = !importing;
       changed('panel');
     } else if (target.matches('[data-nwb-theme-import-go]')) {
+      themeFull = prefs.themes.length >= MAX_THEMES;
+      if (themeFull) { changed('panel'); return; }
       const theme = importTheme(drawer.querySelector('[data-nwb-theme-in]')?.value);
       if (!theme) { drawer.querySelector('[data-nwb-theme-error]').hidden = false; return; }
       prefs.themes.push(theme);

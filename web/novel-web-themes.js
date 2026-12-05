@@ -11,6 +11,8 @@
    中国传统色的公开色值各家出入很大，没找到能核对的权威来源，这一版不收。 */
 
 export const THEME_KEYS = ['paper', 'ink', 'tr', 'ruby', 'accent'];
+/* 自定义主题最多存这么多套：新建、导入时先查，满了不收 */
+export const MAX_THEMES = 40;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export const THEMES = [

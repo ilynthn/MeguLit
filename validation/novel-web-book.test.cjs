@@ -19,7 +19,7 @@ const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Micro
   .some(file => file && fs.existsSync(file));
 const shots = process.env.MEGULIT_SHOTS || '';
 
-const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css">
+const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css"><script src="/reader/modules/color-picker.js"></script>
 <style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
 
 const js = String.raw`
@@ -532,8 +532,56 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await wait(200);
     assert.equal(await ev('prefs().themes.length'), 1, '导入成一套新主题');
     assert.equal((await ev('contrastNow()')).bg, 'rgb(16, 32, 48)', '导入的主题马上用上');
+
+    /* 阅读器全屏时点取色：应用的取色器窗口挂在全屏元素里，看得见 */
+    await ev(`document.querySelector('[data-nwb-theme-edit]').click()`);
+    await wait(150);
+    await browser.send('Runtime.evaluate', { expression: `document.querySelector('.nwb').requestFullscreen()`, userGesture: true, awaitPromise: true });
+    await wait(300);
+    assert.equal(await ev(`document.fullscreenElement === root()`), true, '阅读器进了全屏');
+    await ev(`document.querySelector('[data-nwb-color="paper"]').click()`);
+    await wait(200);
+    assert.equal(await ev(`!!document.querySelector('.megulit-color-panel') && document.fullscreenElement.contains(document.querySelector('.megulit-color-panel'))`), true, '取色器挂在全屏元素里');
+    await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.exitFullscreen()`);
+    await wait(300);
+
+    /* 瀑布流里改纸纹强度也生效 */
+    await ev(`pick('view','flow')`);
+    await ev(`book().openDrawer('settings')`);
+    if (!(await ev(`!!document.querySelector('[data-nwb-theme-range="texture"]')`))) await ev(`document.querySelector('[data-nwb-theme-edit]').click()`);
+    await wait(150);
+    const grain = value => ev(`(input => { input.value = '${value}'; input.dispatchEvent(new Event('input', { bubbles: true })); return getComputedStyle(document.querySelector('.nwb-flow')).backgroundImage; })(document.querySelector('[data-nwb-theme-range="texture"]'))`);
+    const faint = await grain(0.1), strong = await grain(1);
+    assert.notEqual(faint, strong, '瀑布流的纸纹跟着强度变');
+    assert.match(faint, /rgba\(16, 32, 48, 0\.9\)|color\(srgb [^)]* \/ 0\.9\)/, '强度 0.1 时纸色薄纱遮掉九成纹理');
+    await ev(`press('Escape')`);
+    await ev(`pick('view','book')`);
     await ev(`press('Escape')`);
     await ev(`document.querySelector('[data-nwb-theme]') || 1`);
+
+    /* 自定义主题满 40 套：新建、导入前就拦下并说明，不先收下再丢 */
+    await ev(`(() => { const prefs = JSON.parse(localStorage.getItem('megulit-novel-web')); prefs.themes = Array.from({ length: 40 }, (_, i) => ({ id: 'c:t' + i, name: 'T' + i, paper: '#F0EEE9', ink: '#22201C', tr: '#57524A', ruby: '#6B655B', accent: '#BB2649', texture: 0.5, shade: 1 })); prefs.theme = 'c:t3'; localStorage.setItem('megulit-novel-web', JSON.stringify(prefs)); return 1; })()`);
+    await ev('mount(0)');
+    await ev(`book().openDrawer('settings')`);
+    assert.equal(await ev('nv._state().prefs.themes.length'), 40);
+    await ev(`document.querySelector('[data-nwb-theme-new]').click()`);
+    await wait(150);
+    assert.equal(await ev('nv._state().prefs.themes.length'), 40, '满了不再新建');
+    assert.equal(await ev('nv._state().prefs.theme'), 'c:t3', '当前主题不变');
+    assert.match(await ev(`document.querySelector('[data-nwb-theme-full]')?.textContent || ''`), /最多 40 套/, '告诉用户满了');
+    await ev(`document.querySelector('[data-nwb-theme-import]').click()`);
+    await wait(100);
+    await ev(`document.querySelector('[data-nwb-theme-in]').value = ${JSON.stringify(exportedText)}; document.querySelector('[data-nwb-theme-import-go]').click()`);
+    await wait(150);
+    assert.equal(await ev('nv._state().prefs.themes.length'), 40, '满了不再导入');
+    assert.ok(await ev(`!!document.querySelector('[data-nwb-theme-full]')`), '导入时也说明满了');
+    await ev(`document.querySelector('[data-nwb-theme-delete="c:t39"]').click()`);
+    await wait(150);
+    await ev(`document.querySelector('[data-nwb-theme-new]').click()`);
+    await wait(150);
+    assert.equal(await ev('nv._state().prefs.themes.length'), 40, '删掉一套后又能新建');
+    assert.equal(await ev(`!!document.querySelector('[data-nwb-theme-full]')`), false);
+    await ev(`press('Escape')`);
 
     /* 旧的「纸色」设置迁到最接近的主题 */
     await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ paper: 'night' }))`);
