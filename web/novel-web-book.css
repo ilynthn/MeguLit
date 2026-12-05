@@ -95,7 +95,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 /* 段落被切到下一页：本页这半截的最后一行照常靠起始边，不两端撑开 */
 .nwb p[data-cut="head"] { text-align-last: start; }
 .nwb .nw-br { block-size: calc(var(--nwb-size) * var(--nwb-lh) * .5); }
-.nwb .nw-from { font: 500 .52em/1 var(--mgc-ui, sans-serif); color: var(--ink-2); opacity: .7; margin-inline-end: .6em; letter-spacing: .04em; text-indent: 0; }
+.nwb .nw-from { display: none; }
+/* MeguLit 补译的句子：不加文字，只稍淡一点（悬停能看到来源） */
+.nwb .nw-zh[data-from="megulit"] { opacity: .78; }
 .nwb .nw-mark { font: 500 .55em/1 var(--mgc-ui, sans-serif); color: var(--accent); margin-inline-start: .6em; text-indent: 0; white-space: nowrap; }
 .nwb .nw-row[data-state="weak"] .nw-zh { text-decoration: underline dotted rgba(168, 120, 40, .5); text-underline-offset: .3em; }
 .nwb .nw-muted { margin: 0; margin-block-end: 1em; font-size: .7em; color: var(--ink-2); text-indent: 0; }

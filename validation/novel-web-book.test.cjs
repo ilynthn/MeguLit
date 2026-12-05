@@ -49,6 +49,8 @@ const rowsFor = chapter => {
     if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: '/img/plate.png' }); continue; }
     if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: '/img/spread.png' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
+    /* 第 12 段没有汉化：MeguLit 补译 */
+    if (i === 12) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
     const k = (i + chapter * 3) % JA.length;
     /* 第一话第 50 段特别长：跨好几页，用来测恢复位置时分得清是哪一片 */
     const long = chapter === 0 && i === 50 ? 30 : i % 9 === 4 ? 5 : 1;
@@ -171,6 +173,32 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.deepEqual(await ev('visible()'), [{ side: 'left', page: 0 }, { side: 'right', page: 1 }], '从左往右时第一页在左');
     assert.equal(await ev(`document.querySelector('.nwb-chapter-head h2').textContent`), 'プロローグ', '章首有话名');
     await shot('01-book-horizontal');
+
+    /* 译文前不带来源标签（出戏）；来源在悬停提示和目录 / 阅读设置里，补译的句子只稍淡 */
+    for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"]') || book().pagesText().join('').includes('译：')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    const noLabels = async where => {
+      assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(哔哩汉化|MeguLit 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
+      assert.ok(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].length > 0 && [...document.querySelectorAll('.nwb .nw-zh')].every(p => ['哔哩汉化', 'MeguLit 翻译'].includes(p.title))`), where + '：悬停译文能看到来源');
+    };
+    await noLabels('书本');
+    assert.ok(!(await ev('book().pagesText().join("")')).includes('哔哩汉化'), '分页后的正文里没有来源字样');
+    const pageOfFill = await ev(`book().pagesText().findIndex(text => text.includes('译：'))`);
+    assert.ok(pageOfFill >= 0, '没有汉化的段落用 MeguLit 补译了');
+    await ev(`book().jumpTo(${pageOfFill})`);
+    const opacity = await ev(`['linovelib', 'megulit'].map(id => Number(getComputedStyle(document.querySelector('.nwb-book .nw-zh[data-from="' + id + '"]')).opacity))`);
+    assert.ok(opacity[1] < opacity[0] && opacity[1] > 0.6, '补译的句子只是稍淡一点 ' + opacity);
+    assert.equal(await ev(`[...document.querySelectorAll('.nwb-book .nw-mark')].filter(mark => mark.closest('.nw-row').querySelector('.nw-zh[data-from="megulit"]')).length`), 0, '已经补译的段落不再标「无对应汉化」');
+    await ev(`press('t')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '目录里写本话译文来源');
+    await ev(`press('Escape'); book().openDrawer('settings')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '阅读设置的「对照」里也写');
+    await ev(`press('Escape')`);
+    await ev(`pick('view','flow')`);
+    await noLabels('瀑布流');
+    await ev(`pick('view','doc')`);
+    await noLabels('普通文档');
+    await ev(`pick('view','book')`);
+    await ev(`book().jumpTo(0)`);
 
     /* 分页：每一页都不溢出，所有文字按顺序都在 */
     const bookText = await ev('text()');

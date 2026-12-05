@@ -51,7 +51,7 @@ const messages = {
     zhError: '中文版没读到：', foldImage: '插图（点击展开）',
     prefs: { lang: '语言', ja: '日文', zh: '中文', jazh: '日中', zhja: '中日', mode: '译文', priority: '优先', parallel: '并列',
       translators: '译文来源', linovelib: '哔哩汉化', megulit: 'MeguLit 翻译', page: '翻页', chapter: '章节', scroll: '滚动',
-      foldImages: '折叠插图', indent: '缩进修正', showSource: '显示译文来源', fill: '汉化缺失时用 MeguLit 翻译补',
+      foldImages: '折叠插图', indent: '缩进修正', showSource: '标出没对上汉化的段落', fill: '汉化缺失时用 MeguLit 翻译补',
       keys: '← → 切换上一话 / 下一话，1 / 2 切换译文来源' },
   },
   ja: {
@@ -89,7 +89,7 @@ const messages = {
     zhError: '中国語版を読み込めません：', foldImage: '挿絵（クリックで表示）',
     prefs: { lang: '言語', ja: '日本語', zh: '中国語', jazh: '日中', zhja: '中日', mode: '訳文', priority: '優先', parallel: '並列',
       translators: '訳文ソース', linovelib: '哔哩訳', megulit: 'MeguLit 翻訳', page: 'ページ送り', chapter: '話ごと', scroll: 'スクロール',
-      foldImages: '挿絵をたたむ', indent: '字下げをそろえる', showSource: '訳文の出典を表示', fill: '訳がない段落を MeguLit で翻訳',
+      foldImages: '挿絵をたたむ', indent: '字下げをそろえる', showSource: '訳と対応しない段落に印をつける', fill: '訳がない段落を MeguLit で翻訳',
       keys: '← → で前後の話、1 / 2 で訳文ソースを切り替え' },
   },
   en: {
@@ -127,7 +127,7 @@ const messages = {
     zhError: 'Chinese edition not loaded: ', foldImage: 'Illustration (click to show)',
     prefs: { lang: 'Language', ja: 'Japanese', zh: 'Chinese', jazh: 'JA + ZH', zhja: 'ZH + JA', mode: 'Translations', priority: 'Preferred', parallel: 'Side by side',
       translators: 'Translation sources', linovelib: 'Linovelib', megulit: 'MeguLit translation', page: 'Paging', chapter: 'By episode', scroll: 'Scroll',
-      foldImages: 'Fold illustrations', indent: 'Even indentation', showSource: 'Show translation source', fill: 'Fill missing paragraphs with MeguLit translation',
+      foldImages: 'Fold illustrations', indent: 'Even indentation', showSource: 'Mark paragraphs without a matching translation', fill: 'Fill missing paragraphs with MeguLit translation',
       keys: '← → previous / next episode, 1 / 2 switch translation source' },
   },
 };
@@ -521,6 +521,14 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       zhIndex: () => work.chapters?.[reading.index]?.zh ?? null,
       zhTitle: () => zhTitleOf(reading.index),
       shelved: () => shelved.has(work.ja.id),
+      /* 本话译文来自哪：正文里不标（出戏），放在目录和阅读设置里 */
+      sources: () => {
+        const part = reading.parts.find(entry => entry.index === reading.index);
+        if (!part || prefs.lang === 'ja') return [];
+        const ids = new Set();
+        part.result.align.rows.forEach((row, i) => { for (const line of zhLines(row, `${part.index}:${i}`)) if (!line.pending && line.text) ids.add(line.id); });
+        return DEFAULTS.translators.filter(id => ids.has(id)).map(id => w.from[id]);
+      },
       stats: () => {
         const part = reading.parts.find(entry => entry.index === reading.index)?.result;
         return part?.zh ? w.stats(part.align.stats) + (part.zh.complete ? '' : ' · ' + w.partial) : '';
@@ -608,9 +616,11 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
         return;
       }
       const key = `${index}:${i}`;
-      const mark = state => prefs.showSource && result.zh && state !== 'ok' ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
+      /* 「无对应汉化」已经用 MeguLit 补译补上时不再标（补译的句子本身稍淡，悬停能看到来源） */
+      const filled = row.state === 'missing' && zhLines(row, key).some(line => line.id === 'megulit' && !line.pending && line.text);
+      const mark = state => prefs.showSource && result.zh && state !== 'ok' && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
       const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
-      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${prefs.showSource ? `<span class="nw-from">${esc(w.from[line.id])}</span>` : ''}${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
+      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => `<p class="nw-zh" lang="zh-CN" data-from="${line.id}" title="${esc(w.from[line.id])}">${esc(line.pending ? w.translating : line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
       if (!ja && !zh) return;
       const ordered = prefs.lang === 'zhja' || prefs.lang === 'zh' ? zh + ja : ja + zh;
       parts.push(`<div class="nw-row" data-state="${row.state}" data-key="${key}">${ordered}</div>`);

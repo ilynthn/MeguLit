@@ -61,6 +61,7 @@ const text = {
     tabs: { chapters: '章节', pictures: '插图', pair: '汉化对应' }, findChapter: '搜章节名', noPictures: '这一话没有插图',
     pairNote: '本话对应哔哩轻小说的哪一章，点一下改。', noZh: '不对应汉化', close: '关闭',
     hint: '目录和阅读设置在右上角。鼠标移到顶边或底边会浮出章节和进度，← → 翻页；点正文是点读。', gotIt: '知道了',
+    sourceOf: list => `本话译文：${list.length > 1 ? '混合（' + list.join(' + ') + '）' : list[0]}`,
     loading: '正在读取本话…', layingOut: '正在排版…', zoom: '查看大图', openSource: '在网页上打开',
   },
   en: {
@@ -81,6 +82,7 @@ const text = {
     tabs: { chapters: 'Episodes', pictures: 'Pictures', pair: 'Chinese match' }, findChapter: 'Search episodes', noPictures: 'No pictures in this episode',
     pairNote: 'Which linovelib chapter matches this episode. Click to change.', noZh: 'No Chinese chapter', close: 'Close',
     hint: 'Contents and settings are at the top right. Move the mouse to the top or bottom edge for episodes and progress; ← → turn pages; clicking the text looks words up.', gotIt: 'Got it',
+    sourceOf: list => `Translation in this episode: ${list.length > 1 ? 'mixed (' + list.join(' + ') + ')' : list[0]}`,
     loading: 'Loading this episode…', layingOut: 'Laying out pages…', zoom: 'View full size', openSource: 'Open on the web',
   },
   ja: {
@@ -101,6 +103,7 @@ const text = {
     tabs: { chapters: '話一覧', pictures: '挿絵', pair: '中国語版の対応' }, findChapter: '話を検索', noPictures: 'この話に挿絵はありません',
     pairNote: 'この話に対応する哔哩軽小説の章です。クリックで変更。', noZh: '中国語版なし', close: '閉じる',
     hint: '目次と表示設定は右上にあります。マウスを上端・下端に寄せると話数と進み具合が出ます。← → でめくり、本文をクリックすると辞書。', gotIt: 'わかった',
+    sourceOf: list => `この話の訳文：${list.length > 1 ? '混在（' + list.join(' + ') + '）' : list[0]}`,
     loading: 'この話を読み込んでいます…', layingOut: '組版しています…', zoom: '拡大して見る', openSource: 'Web で開く',
   },
 };
@@ -804,7 +807,9 @@ export function createBookReader(ctx) {
       const list = tab === 'chapters' ? work.ja.chapters.map((chapter, i) => ({ i, title: chapter.title, volume: chapter.volume }))
         : [{ i: '', title: t.noZh }, ...work.zh.chapters.map((chapter, i) => ({ i, title: chapter.title, volume: chapter.volume, extra: chapter.extra })).filter(item => !item.extra)];
       const current = tab === 'chapters' ? ctx.chapterIndex() : (ctx.zhIndex() ?? '');
+      const sources = ctx.sources?.() || [];
       body.innerHTML = `${tab === 'pair' ? `<p class="nwb-note">${esc(t.pairNote)}${ctx.stats() ? '<br>' + esc(ctx.stats()) : ''}</p>` : ''}
+        ${tab === 'chapters' && sources.length ? `<p class="nwb-note" data-nwb-sources>${esc(t.sourceOf(sources))}</p>` : ''}
         <input type="search" class="nwb-find" data-nwb-find placeholder="${esc(t.findChapter)}" aria-label="${esc(t.findChapter)}" spellcheck="false">
         <ol class="nwb-list" data-nwb-list></ol>`;
       const ol = body.querySelector('[data-nwb-list]');
@@ -865,7 +870,7 @@ export function createBookReader(ctx) {
       <section><h3>${esc(t.fonts)}</h3>${fontRow('ja')}${fontRow('zh')}<div class="nwb-font-pick" data-nwb-font-pick hidden></div>
         <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>
       <section><h3>${esc(t.paper)}</h3><div class="nwb-papers" role="group" data-nwb-set="paper">${PAPERS.map(paper => `<button type="button" data-value="${paper}" data-swatch="${paper}" aria-pressed="${prefs.paper === paper}"><i></i>${esc(t.papers[paper])}</button>`).join('')}</div></section>
-      <section><h3>${esc(t.bilingual)}</h3>
+      <section><h3>${esc(t.bilingual)}</h3>${(ctx.sources?.() || []).length ? `<p class="nwb-note" data-nwb-sources>${esc(t.sourceOf(ctx.sources()))}</p>` : ''}
         <h4>${esc(bp.lang)}</h4>${radio('lang', ['ja', 'zh', 'jazh', 'zhja'])}
         <h4>${esc(bp.mode)}</h4>${radio('mode', ['priority', 'parallel'])}
         <h4>${esc(bp.translators)}</h4><div class="nwb-checks">${['linovelib', 'megulit'].map((id, i) => `<label class="nwb-check"><input type="checkbox" data-nwb-tr="${id}" ${prefs.translators.includes(id) ? 'checked' : ''}><span>${i + 1} · ${esc(bp[id])}</span></label>`).join('')}</div>
