@@ -69,7 +69,23 @@
       Japanese's left edge, inside the client */
    'html body.megulit-gal-bound.megulit-cn-user-width'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-cn-user-width)!important;max-width:none!important}'+
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
+  /* 2026-12-06 (owner: 译文放不下时在日文下方滚动; 「用边缘渐隐 … 不要滚动条 太出戏」): a translation that scrolls has no scroll bar;
+     its top edge fades while there is more above and its bottom edge while there is more below (the 对话记录 list fades the same
+     way, backlog.js), and the whole box takes the wheel (gaps between characters included; interaction.js keeps it from the game).
+     Every reader path: this box and text-place.js rows */
+  const fade='linear-gradient(to bottom,var(--megulit-fade-top,#000),#000 .9em,#000 calc(100% - .9em),var(--megulit-fade-bottom,#000))';
+  css.textContent+='html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row){scrollbar-width:none}'+
+   'html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row)::-webkit-scrollbar{display:none}'+
+   'html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row)[data-scroll]{pointer-events:auto;-webkit-mask-image:'+fade+';mask-image:'+fade+'}'+
+   'html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row)[data-fade-top]{--megulit-fade-top:transparent}'+
+   'html body.megulit-gal-bound :is(.megulit-cn-output,.megulit-cn-row)[data-more]{--megulit-fade-bottom:transparent}';
   (d.head||d.documentElement).append(css);
+  const flag=(n,k,on)=>{if(on!==n.hasAttribute(k))n.toggleAttribute(k,on);};
+  const more=n=>{if(!n?.matches?.('.megulit-cn-output,.megulit-cn-row'))return;const s=w.getComputedStyle(n),scroll=(s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1;
+   flag(n,'data-scroll',scroll);flag(n,'data-fade-top',scroll&&n.scrollTop>1);flag(n,'data-more',scroll&&n.scrollHeight-n.clientHeight-n.scrollTop>2);};
+  d.addEventListener?.('scroll',e=>more(e.target),true);
+  /* a translation that changes starts at its top (a reused box keeps the old one's scroll position otherwise) */
+  const moreAll=()=>{for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row')){const text=n.textContent;if(n.__megulitScrollText!==text){n.__megulitScrollText=text;if(n.scrollTop)n.scrollTop=0;}more(n);}};
   let fit=1,shift=0,room=0,cnOffset=0,line='',frame=0,clientGeometry='',tight=false,wide=false;
   let notice=false,noticeWindow=null,noticeShift=0,blockRow=null;
   const main=()=>{
@@ -120,6 +136,8 @@
     if(!(base>0))return;
     const inline=cn.style;
     const saved=['font-size','--megulit-fit','min-height','max-height'].map(k=>[k,inline.getPropertyValue(k),inline.getPropertyPriority(k)]);
+    /* measuring lifts the height cap, which would put a scrolled translation back at its top on every frame */
+    const scrolledTo=cn.scrollTop;
     try{
      inline.setProperty('min-height','0','important');inline.setProperty('max-height','none','important');
      const measureAt=scale=>{
@@ -160,7 +178,10 @@
         if(plate&&full.left<plate.right&&full.right>plate.left&&upperEdge>plate.top-MARGIN&&upperEdge-full.height<plate.bottom+MARGIN)
          upperEdge=plate.top-MARGIN;
         const above=Math.max(0,Math.floor(upperEdge-Math.max(0,client.top)-MARGIN));
-        if(above>below){
+        /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小
+           off the translation keeps the user's size under its Japanese and scrolls there, never above it (every engine) */
+        if(prefs.translationAutoShrink===false)cap=Math.max(below,Math.ceil(row));
+        else if(above>below){
          // At the top there can be room for the user's full font size.
          const rect=full.height<=above?full:smallest;
          if(rect===full)next=1;
@@ -203,7 +224,7 @@
        }
       }
      }
-    }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
+    }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}if(scrolledTo&&cn.scrollTop!==scrolledTo)cn.scrollTop=scrolledTo;}
    }
    if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
   }
@@ -258,7 +279,7 @@
    const nf=Math.min(fit,p.fit),ns=Math.min(shift,p.shift),nr=Math.max(room,nextRoom);
    if(nf!==fit||ns!==shift||nr!==room){fit=nf;shift=ns;room=nr;set();schedule();}
   }
-  function schedule(){if(!frame)frame=(w.requestAnimationFrame||(f=>setTimeout(f,16)))(check);}
+  function schedule(){if(!frame)frame=(w.requestAnimationFrame||(f=>setTimeout(f,16)))(()=>{check();moreAll();});}
   const ro=w.ResizeObserver?new w.ResizeObserver(schedule):null;let watched=null;
   const content=w.MutationObserver?new w.MutationObserver(schedule):null;
   const watch=()=>{const win=main();if(win!==watched){
@@ -271,7 +292,8 @@
    if(m.type==='gameClosed'||m.bound===false)dialogueMetrics=null;
    else if(Object.hasOwn(m,'hookDialogueMetrics'))dialogueMetrics=m.hookDialogueMetrics;
    if(m.type==='gameClosed'||m.hookSource===null){notice=false;line='';reset();}
-   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;reset();notice=false;}
+   /* a new line starts its translation at the top */
+   if(typeof m.hookSource==='string'&&m.hookSource!==line){line=m.hookSource;reset();notice=false;for(const n of d.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row'))if(n.scrollTop)n.scrollTop=0;}
    if(typeof m.hookSource==='string'&&typeof m.hookSourceOrigin==='string'){
     const next=m.hookSourceOrigin==='ocr'&&line.includes('\n');
     if(next!==notice){notice=next;reset();}

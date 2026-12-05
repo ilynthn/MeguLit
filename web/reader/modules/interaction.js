@@ -24,12 +24,17 @@
  const NODES='.sentence-text:not(.megulit-art-row) .char-token,.megulit-page-lines>div,.megulit-inline-wait,.megulit-cn-output,.megulit-translation-char,.megulit-learning-notice,.megulit-hook-notice,.megulit-shared-notice,.megulit-chinese-notice,.megulit-first-run,.lookup-tooltip,.megulit-selection-card,.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-open],.megulit-backlog[data-leaving],.megulit-box-deco,.megulit-subtitle-drag-guide,.sentence-placeholder,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.mg-cap-hit,.megulit-hook-permission-notice,.mg-tip,.mg-tour,body.megulit-ui-translation:not(.megulit-gal-bound) .sentence-window';/* 2026-11-13 the choice overlay (E407.2) paints only inside the window region: without its boxes here it was drawn but never seen */
  // The lookup card and its dropdowns need the native pointer gate even when the game polls mouse buttons.
  const MENUS='.megulit-cn-dialog,.megulit-backlog,.mg-select-pop,.megulit-qq-pop,.megulit-color-panel,.megulit-subtitle-drag-guide,.megulit-selection-card';
- function movedTranslationScroll(node) {
-  const output=node?.closest('.megulit-fit-room .megulit-cn-output,.megulit-island-flow .megulit-cn-output');
-  if(output && output.scrollHeight>output.clientHeight)return output;
-  const row=node?.closest('.megulit-anchor-window .megulit-cn-row');
-  return row?.style.translate&&row.style.overflowY==='auto'?row:null;
+ /* 2026-12-06 (owner: a translation that does not fit scrolls under its Japanese, every engine): whatever translation box scrolls
+    right now (the reader's own box, an anchored row, a page row) owns the wheel over its whole painted box, gaps between the
+    characters included (they let pointer events through), so the wheel never reaches the game */
+ const scrolling=n=>{const s=getComputedStyle(n);return (s.overflowY==='auto'||s.overflowY==='scroll')&&n.scrollHeight>n.clientHeight+1&&s.visibility==='visible';};
+ const scrollingTranslations=()=>[...document.querySelectorAll('.sentence-window .megulit-cn-output,.sentence-window .megulit-cn-row')].filter(scrolling);
+ function movedTranslationScroll(x,y) {
+  for(const n of scrollingTranslations()){const r=n.getBoundingClientRect();if(x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)return n;}
+  return null;
  }
+ /* the scrolling translation box a text node sits in (its hit regions are cut to what shows) */
+ function scrollContainerOf(node){for(let n=node?.closest('.megulit-cn-output,.megulit-cn-row');n&&!n.matches('.sentence-window');n=n.parentElement)if(n.matches('.megulit-cn-output,.megulit-cn-row')&&scrolling(n))return n;return null;}
  /* 2026-11-26 (QQ #1130, p0: the wheel over the lookup popup advanced the game; wheel up over the line no longer opened the log):
     every lookup popup (the card and the word tooltip) owns the wheel over its box; over the line the log decides (backlog.js) */
  /* 2026-12-04 (owner: 「log、Alt+T 菜单、点读框这些地方，鼠标放上去了就不要影响游戏了」): the capsule is a MeguLit panel as well */
@@ -45,7 +50,7 @@
    const style=getComputedStyle(node);
    if(style.visibility==='visible'&&style.display!=='none'&&style.opacity!=='0')return {panel:true,panelUp:false};
   }
-  const scroll=movedTranslationScroll(at),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
+  const scroll=movedTranslationScroll(x,y),log=window.__megulitChinese?.backlogWheelTarget?.(at)||'';
   const panel=!!(scroll&&scroll.scrollHeight>scroll.clientHeight||log==='all');
   return {panel,panelUp:!panel&&log==='up'};
  }
@@ -146,7 +151,7 @@
   if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}const style=getComputedStyle(node),isMenu=node.matches(MENUS);
    if(node.matches('.megulit-cn-output')&&node.querySelector('.megulit-translation-char'))continue;
    // Text Ranges include fragments scrolled out of sight. Those pixels must stay clickable in the game.
-   const container=movedTranslationScroll(node);
+   const container=scrollContainerOf(node);
    if(container&&!clipRects.has(container))clipRects.set(container,container.getBoundingClientRect());const clip=clipRects.get(container);
    const followsPaintedBox=node.matches('.megulit-selection-card,.megulit-menu-resizing,.megulit-dragging,.megulit-qq-pop');
    const boxes=isMenu?[followsPaintedBox?node.getBoundingClientRect():menuBox(node)]:textBoxes(node);for(const r of boxes){if(style.display==='none'||style.visibility==='hidden'||(!isMenu&&Number(style.opacity)===0&&!node.classList.contains('megulit-typewriter-pending')&&!fadingIn(node))||!r.width||!r.height)continue;if(node.closest('[hidden]')||!node.getClientRects().length)continue;
@@ -159,6 +164,9 @@
    /* #1136: the 对话记录 sits over the game like the word card; a native press there is a press a polling game sees (relay: the bridge keeps it from the game and relays it) */
    const relay=!lookup&&node.matches('.megulit-backlog');
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:isMenu,...(lookup?{lookup:true}:{}),...(relay?{relay:true}:{})});}}}
+  /* a scrolling translation is MeguLit's over its whole box (the wheel scrolls it, gaps between characters included) */
+  if(bound)for(const n of scrollingTranslations()){const r=n.getBoundingClientRect(),x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);
+   if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);regions.push({x:leftPx,y:topPx,width:Math.ceil(right*scale)-leftPx,height:Math.ceil(bottom*scale)-topPx,menu:false});}}
   regions.sort((a,b)=>Number(a.menu)-Number(b.menu)||a.y-b.y||a.x-b.x);
   const merged=[];for(const r of regions){const p=merged.at(-1);if(p&&!p.menu&&!r.menu&&Math.abs(p.y-r.y)<=2&&Math.abs(p.height-r.height)<=2&&r.x<=p.x+p.width+2&&r.x+r.width>=p.x-2){/* Union on both sides: a region sorted first only by a 1px higher top (the moved wait marker) used to keep its left edge and drop the whole Japanese line left of it. */const top=Math.min(p.y,r.y),bottom=Math.max(p.y+p.height,r.y+r.height),left=Math.min(p.x,r.x);p.width=Math.max(p.x+p.width,r.x+r.width)-left;p.x=left;p.y=top;p.height=bottom-top;}else merged.push({...r});}regions.splice(0,regions.length,...compact(merged));/* #1136: the relayed 对话记录 keeps a native press where a drag is native-only (its scrollbar, sliders, drop-downs) */if(bound)for(const log of document.querySelectorAll('.megulit-backlog[data-open]')){const spots=[],list=log.querySelector('.megulit-log-list');if(list&&list.scrollHeight>list.clientHeight){const r=list.getBoundingClientRect(),cs=getComputedStyle(list),br=parseFloat(cs.borderRightWidth)||0,w=Math.max(12,list.offsetWidth-list.clientWidth-(parseFloat(cs.borderLeftWidth)||0)-br)/* an overlay scrollbar takes no layout width but is still dragged at the edge */;if(w>0)spots.push({left:r.right-br-w,top:r.top,right:r.right-br,bottom:r.bottom});}for(const c of log.querySelectorAll('input[type=range],select'))spots.push(c.getBoundingClientRect());for(const r of spots){const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);if(right>x&&bottom>y)regions.push({x,y,width:right-x,height:bottom-y,menu:true,nativeSpot:true});}}/* E533: art-text translations are painted (window region) but pass the pointer to the game (pass): a title card or button under them stays clickable *//* 2026-11-15 choices (ruby + translation over the game's options; 2026-12-05 only what is painted: the invisible copy over the game's caption is no region, or a click on the caption never reached the game) and the placed name plate / options (text-place.js) are painted the same way: the click reaches the game's own button */if(bound)for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,pass:true});}const lookupGrip=lookupGripBox(scale),message={type:'galHitRegions',regions,menuOpen,lookupDrag,lookupGrip};
   const key=dragKey||JSON.stringify(message);if(key!==last){last=key;repaint();try{window.__megulitTranslateRequest(JSON.stringify(message));}catch{}try{missDiag(regions.filter(r=>!r.pass));}catch{}}
