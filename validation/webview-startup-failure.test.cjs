@@ -9,31 +9,60 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const host = process.env.MEGULIT_TEST_DESKTOP_EXE || path.resolve(__dirname, '../desktop/target/release/megulit.exe');
 
+async function waitForHome(root, child) {
+  const timeline = path.join(root, 'logs/startup-timeline.log');
+  const start = Date.now();
+  while (!(fs.existsSync(timeline) && fs.readFileSync(timeline, 'utf8').includes('pid=' + child.pid + ' webview-built'))) {
+    assert.equal(child.exitCode, null, 'host exited before building its home');
+    assert.ok(Date.now() - start < 20000, 'home did not open');
+    await delay(50);
+  }
+}
+
 async function runFixture(mode, root) {
   const interactive = mode === 'dialog';
   const blocked = mode === 'blocked' || interactive;
+  const task = mode === 'task-reopen';
+  const shared = mode === 'shared-owner';
+  const damaged = mode === 'damaged-profile';
+  const fallback = ['foreign-browser', 'scanner', 'different-options'].includes(mode) || damaged;
+  const needsHelper = !['available', 'stale-lock', 'different-options'].includes(mode) && !damaged;
   const cache = path.join(root, 'cache');
   fs.mkdirSync(cache);
   const env = { ...process.env, MEGULIT_ROOT: root, MEGULIT_WORK: root, APPDATA: root, LOCALAPPDATA: root,
     MEGULIT_SIDE_BY_SIDE: '1', MEGULIT_DIALOG_FIXTURE: interactive ? '1' : '0' };
   const holder = path.join(root, 'MeguLit.exe');
-  if (mode !== 'available') {
+  if (needsHelper) {
     const csc = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     const build = spawnSync(csc, ['/nologo', '/out:' + holder, path.join(__dirname, 'helpers/WebviewProfileHolder.cs')]);
     assert.equal(build.status, 0, String(build.stdout));
-    fs.copyFileSync(holder, path.join(root, 'msedgewebview2.exe'));
-    assert.equal(spawnSync(holder, ['--launch', blocked ? 'another-app.exe' : path.basename(host)], { env, stdio: 'ignore' }).status, 0);
+  }
+  if (needsHelper && !task) {
+    fs.copyFileSync(holder, path.join(root, mode === 'scanner' ? 'FixtureScanner.exe' : 'msedgewebview2.exe'));
+    assert.equal(spawnSync(holder, ['--launch', mode === 'scanner' ? 'scanner' : (blocked || fallback ? 'another-app.exe' : path.basename(host))], { env, stdio: 'ignore' }).status, 0);
     const start = Date.now();
     while (!fs.existsSync(path.join(root, 'locked'))) {
       assert.ok(Date.now() - start < 5000, 'orphan failed to lock the profile');
       await delay(25);
     }
   }
-  if (interactive) {
+  if (blocked) fs.writeFileSync(path.join(cache, 'webview-recovery'), 'fresh profiles unavailable');
+  if (mode === 'stale-lock' || damaged) {
+    for (const name of ['smoke-profile', 'smoke-profile-admin']) {
+      const dir = path.join(cache, name, 'EBWebView');
+      fs.mkdirSync(path.dirname(dir), { recursive: true });
+      if (damaged) fs.writeFileSync(dir, 'preserve the original');
+      else {
+        fs.mkdirSync(dir);
+        fs.writeFileSync(path.join(dir, 'lockfile'), '');
+      }
+    }
+  }
+  if (interactive || shared || task) {
     for (const dir of ['native','services','runtime/python/Lib/encodings','runtime/python/Lib/zipfile']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
-    fs.copyFileSync(holder, path.join(root, 'native/StartupIsland.exe'));
+    if (interactive) fs.copyFileSync(holder, path.join(root, 'native/StartupIsland.exe'));
     fs.copyFileSync(process.execPath, path.join(root, 'runtime/node.exe'));
     for (const file of ['python.exe','Lib/encodings/__init__.py','Lib/zipfile/__init__.py']) {
       fs.writeFileSync(path.join(root, 'runtime/python', file), '');
@@ -45,24 +74,102 @@ async function runFixture(mode, root) {
         console.log(JSON.stringify({ id, ok: true, data: { language: 'en' } }));
       });`);
   }
-  const child = spawn(host, interactive ? ['--side-by-side'] : ['--headless-ui-check'], {
+  let owner;
+  if (shared || task) {
+    // A second, live host publishes its real installation record and show channel.
+    // The smoke-profile lock holder's original parent has already exited.
+    owner = spawn(host, ['--side-by-side'], { cwd: root, stdio: 'ignore', windowsHide: true, env });
+    const start = Date.now();
+    while (!fs.existsSync(path.join(cache, 'desktop-instance.json'))) {
+      assert.equal(owner.exitCode, null);
+      assert.ok(Date.now() - start < 20000, 'owner did not register');
+      await delay(50);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(cache, 'desktop-instance.json'))).pid, owner.pid);
+    assert.equal(spawnSync(holder, ['--hide-home', String(owner.pid)], { env }).status, 0);
+  }
+  if (mode === 'different-options') {
+    const other = path.join(root, 'DifferentWebviewHost.exe');
+    fs.copyFileSync(host, other);
+    fs.copyFileSync(path.join(path.dirname(host), 'WebView2Loader.dll'), path.join(root, 'WebView2Loader.dll'));
+    owner = spawn(other, ['--headless-ui-check'], { cwd: root, stdio: 'ignore', windowsHide: true,
+      env: { ...env, MEGULIT_WEBVIEW_ARGS: '--disable-pinch' } });
+    await waitForHome(root, owner);
+  }
+  const child = spawn(host, task ? ['--from-task', '--side-by-side'] : interactive ? ['--side-by-side'] : ['--headless-ui-check'], {
     cwd: root, stdio: 'ignore', windowsHide: true,
     env
   });
   const exited = new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
   try {
     const timeline = path.join(root, 'logs/startup-timeline.log');
-    const expected = blocked ? 'webview-failed' : 'webview-built';
+    if (shared || task) {
+      const browserPid = shared && Number(fs.readFileSync(path.join(root, 'locked'), 'utf8'));
+      const start = Date.now();
+      while (child.exitCode === null) {
+        assert.equal(owner.exitCode, null, 'reopening terminated the current host');
+        if (shared) assert.doesNotThrow(() => process.kill(browserPid, 0), 'recovery terminated the shared browser');
+        assert.ok(Date.now() - start < 12000, 'second launch did not forward to the owner');
+        await delay(50);
+      }
+      assert.equal(await exited, 0);
+      if (shared) assert.doesNotThrow(() => process.kill(browserPid, 0), 'the shared browser must survive activation');
+      assert.equal(spawnSync(holder, ['--visible-home', String(owner.pid)], { env }).status, 0,
+        'the registered host must show its previously hidden home');
+      const events = fs.readFileSync(timeline, 'utf8').split(/\r?\n/).filter(line => line.includes('pid=' + child.pid + ' ')).join('\n');
+      if (shared) assert.match(events, /webview-owner-activated/);
+      assert.doesNotMatch(events, /webview-orphan-retry|webview-built|webview-profile-fallback/);
+      return;
+    }
+    const expected = 'pid=' + child.pid + ' ' + (blocked ? 'webview-failed' : 'webview-built');
     const start = Date.now();
     while (!(fs.existsSync(timeline) && fs.readFileSync(timeline, 'utf8').includes(expected))) {
       if (!blocked && fs.existsSync(timeline) && fs.readFileSync(timeline, 'utf8').includes('webview-failed')) {
         const journal = path.join(root, 'logs/yui');
-        assert.fail('home failed to open: ' + fs.readFileSync(path.join(journal, fs.readdirSync(journal)[0]), 'utf8'));
+        const entry = fs.readdirSync(journal).find(f => f.endsWith('-' + child.pid + '.log'));
+        assert.fail('home failed to open: ' + fs.readFileSync(path.join(journal, entry), 'utf8'));
       }
       assert.equal(child.exitCode, null, 'host exited before recording ' + expected);
       assert.ok(Date.now() - start < 30000, 'missing ' + expected + ': ' + (fs.existsSync(timeline) && fs.readFileSync(timeline, 'utf8')));
       await delay(50);
     }
+    if (mode === 'orphan') {
+      const pid = Number(fs.readFileSync(path.join(root, 'locked'), 'utf8'));
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'the confirmed orphan must have exited');
+      assert.ok(fs.readFileSync(timeline, 'utf8').includes('pid=' + child.pid + ' webview-orphan-retry'));
+      assert.equal(fs.existsSync(path.join(cache, 'webview-recovery')), false);
+    }
+    if (fallback) {
+      const marker = fs.readdirSync(cache).find(f => f.endsWith('.active-profile'));
+      assert.ok(marker, 'expected a working fresh profile to be selected');
+      const slot = marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(cache, marker), 'utf8');
+      assert.ok(fs.existsSync(path.join(cache, 'webview-recovery', slot, 'EBWebView')));
+      const journalDir = path.join(root, 'logs/yui');
+      const journal = fs.readFileSync(path.join(journalDir, fs.readdirSync(journalDir).find(f => f.endsWith('-' + child.pid + '.log'))), 'utf8');
+      assert.match(journal, /~webview-profile-selected cache\/webview-recovery\//);
+      assert.ok(!journal.includes(root), 'diagnostics must omit absolute profile and executable paths');
+      if (damaged) {
+        const original = path.join(cache, marker.replace('.active-profile', ''), 'EBWebView');
+        assert.equal(fs.readFileSync(original, 'utf8'), 'preserve the original');
+      } else if (mode === 'different-options') {
+        assert.equal(owner.exitCode, null);
+        assert.match(journal, /~webview-profile-error 0x[0-9A-F]{8}/);
+      } else {
+        const pid = Number(fs.readFileSync(path.join(root, 'locked'), 'utf8'));
+        assert.doesNotThrow(() => process.kill(pid, 0), 'the external lock holder must survive');
+        assert.match(journal, /lockfile=win32-32/);
+        const name = mode === 'scanner' ? 'FixtureScanner.exe' : 'msedgewebview2.exe';
+        assert.ok(journal.toLowerCase().includes(name.toLowerCase() + ' pid=' + pid + ' parent='), 'expected lock holder in journal: ' + journal);
+      }
+      child.kill(); await exited;
+      const reopened = spawn(host, ['--headless-ui-check'], { cwd: root, stdio: 'ignore', windowsHide: true, env });
+      try {
+        await waitForHome(root, reopened);
+        assert.equal(marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(cache, marker), 'utf8'), slot,
+          'reopening must reuse the working profile');
+      } finally { if (reopened.exitCode === null) reopened.kill(); }
+    }
+    if (mode === 'stale-lock') assert.equal(fs.existsSync(path.join(cache, 'webview-recovery')), false);
     if (blocked) {
       if (interactive) {
         assert.equal(spawnSync(holder, ['--confirm', String(child.pid)], { env }).status, 0,
@@ -78,6 +185,7 @@ async function runFixture(mode, root) {
   } finally {
     if (child.exitCode === null) child.kill();
     await exited;
+    if (owner && owner.exitCode === null) owner.kill();
   }
 }
 
@@ -85,7 +193,7 @@ if (process.argv[2] === '--fixture') {
   runFixture(process.argv[3], process.argv[4]).catch(e => { console.error(e); process.exitCode = 1; });
 } else {
   const test = require('node:test');
-  for (const mode of ['orphan', 'blocked', 'dialog', 'available']) {
+  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'blocked', 'dialog', 'available']) {
     test('desktop startup with ' + mode + ' WebView2 user data directory', {
       skip: process.platform !== 'win32' || !fs.existsSync(host) ? 'requires built Windows desktop host' : false
     }, t => {

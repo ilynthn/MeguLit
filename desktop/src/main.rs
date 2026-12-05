@@ -546,10 +546,20 @@ fn fill_monitor(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
 // the window is shown and focused.
 static LAST_REVEAL:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
 fn reveal(app: &tauri::AppHandle) {
+    let home = app.get_webview_window("main");
+    #[cfg(windows)]
+    if home.as_ref().is_none_or(|window| window.hwnd().is_err()) {
+        if !app.state::<DesktopState>().exiting.load(Ordering::SeqCst) {
+            yui::mark("home-window-unavailable");
+            let language = app.try_state::<TrayItems>().and_then(|items| items.language.lock().ok().map(|v| v.clone())).unwrap_or_default();
+            runtime_setup::report_webview_failure(&language, None);
+        }
+        return;
+    }
     let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_millis() as u64).unwrap_or(0);
     let last=LAST_REVEAL.swap(now,Ordering::SeqCst);
     if let Some(flag)=&app.state::<DesktopState>().splash{let _=std::fs::write(format!("{}.suppressed",flag.display()),"0");}
-    if let Some(window) = app.get_webview_window("main") { let was_visible=window.is_visible().unwrap_or(false)&&!window.is_minimized().unwrap_or(false);
+    if let Some(window) = home { let was_visible=window.is_visible().unwrap_or(false)&&!window.is_minimized().unwrap_or(false);
         // v1.1.1 (home stayed half transparent after a game closed): closing a game reveals home twice in a row. The second
         // reveal used to cancel the first one's fade-in and then return early, freezing the window at partial alpha.
         // A repeated reveal now leaves a running fade-in alone; only a pending exit is cancelled.
@@ -630,6 +640,53 @@ fn build_home(app: &tauri::App, profile: &std::path::Path) -> tauri::Result<taur
 }
 
 #[cfg(windows)]
+fn create_windows_home(app: &tauri::App, base: &std::path::Path, profile: &std::path::Path)
+    -> tauri::Result<Option<tauri::WebviewWindow>> {
+    use webview_recovery::Recovery;
+    let state = app.state::<DesktopState>();
+    let create = |path: &std::path::Path| {
+        std::fs::create_dir_all(path.join("EBWebView"))?;
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", path);
+        let home = build_home(app, path)?;
+        home.hwnd()?;
+        Ok(home)
+    };
+    let mut error = match create(profile) {
+        Ok(home) => return Ok(Some(home)),
+        Err(error) => error,
+    };
+    let mut recovery = webview_recovery::recover(&error, &state.root, profile, true);
+    if matches!(recovery, Recovery::Retry) {
+        startup_mark(&state.root, "webview-orphan-retry");
+        error = match create(profile) {
+            Ok(home) => return Ok(Some(home)),
+            Err(error) => error,
+        };
+        recovery = webview_recovery::recover(&error, &state.root, profile, false);
+    }
+    match recovery {
+        Recovery::Forwarded => {
+            startup_mark(&state.root, "webview-owner-activated");
+            Ok(None)
+        }
+        Recovery::Fresh => {
+            let (n, fresh) = webview_recovery::reserve_profile(base).map_err(|e| {
+                yui::write_detail("~webview-fallback-failed", &format!("create-dir win32-{}", e.raw_os_error().unwrap_or(0)));
+                error
+            })?;
+            let home = create(&fresh).inspect_err(|e| webview_recovery::diagnose(e, &state.root, &fresh))?;
+            startup_mark(&state.root, "webview-profile-fallback");
+            yui::write_detail("~webview-profile-selected", &webview_recovery::label(&state.root, &fresh));
+            if let Err(e) = webview_recovery::remember_profile(base, n) {
+                yui::write_detail("~webview-fallback-failed", &format!("remember win32-{}", e.raw_os_error().unwrap_or(0)));
+            }
+            Ok(Some(home))
+        }
+        _ => Err(error),
+    }
+}
+
+#[cfg(windows)]
 fn finish_failed_home(state: &DesktopState, splash: Option<std::process::Child>, error: Option<&tauri::Error>, language: &str) {
     if let Some(mut child) = splash {
         // There is no home HWND to restore. Waiting for the helper's normal fade here can
@@ -668,6 +725,8 @@ fn main() {
     if !isolated&&std::env::args().any(|arg|arg=="--take-over"||arg=="--from-task"){single_instance::take_over(&root);}
     let _instance_lease=if isolated{None}else{match single_instance::acquire(&root,control){Ok(single_instance::Acquisition::Owner(lease))=>{if control.is_none()&&std::env::var("MEGULIT_SIDE_BY_SIDE").map(|v|v!="1").unwrap_or(true){single_instance::retire_other_installations(&root);}Some(lease)},Ok(_)=>{yui::mark("closed");return},Err(error)=>{yui::mark("instance-failed");let _=std::fs::create_dir_all(root.join("logs"));let _=std::fs::write(root.join("logs/instance-error.log"),error);return;}}};
     startup_mark(&root,"process-start");
+    #[cfg(windows)]
+    let opening_shows = if isolated { None } else { single_instance::opening_show_channel(&root) };
     #[cfg(not(target_os = "macos"))]
     if !isolated&&!runtime_setup::ensure(&root){yui::mark("runtime-unavailable");return;}
     #[cfg(target_os = "macos")]
@@ -690,6 +749,8 @@ fn main() {
     let elevated=single_instance::elevated();
     let profile=browser_profile(&cache, if headless {"smoke-profile"}else{"webview-profile"}, elevated);
     if !elevated { prepare_profile(&root,&profile); }
+    #[cfg(windows)] let base_profile = profile;
+    #[cfg(windows)] let profile = webview_recovery::active_profile(&base_profile);
     if elevated { yui::mark("admin-profile"); }
     // WebView2 applies this override to every controller in the host, including MOJi,
     // Kanji Go, the reader and tray. The home window opens that shared profile first.
@@ -738,6 +799,8 @@ fn main() {
                 if elevated { tray_menu::install(app.handle(), true)?; }
             }
             if !headless{single_instance::watch(app.handle().clone(),app.state::<DesktopState>().root.clone());}
+            #[cfg(windows)]
+            drop(opening_shows);
             #[cfg(not(windows))]
             let state=app.state::<DesktopState>();
             #[cfg(not(windows))]
@@ -797,27 +860,12 @@ fn main() {
         let stage = state.root.join("logs/native-startup-stage.log");
         startup_mark(&state.root, "webview-build-start");
         let _ = std::fs::write(&stage, "creating hidden WebView");
-        let create = || {
-            let home = build_home(&app, &profile)?;
-            home.hwnd()?;
-            Ok(home)
-        };
-        let result = create().or_else(|error| {
-            match webview_recovery::recover(&error, &state.root, &profile) {
-                webview_recovery::Recovery::Retry => {
-                    startup_mark(&state.root, "webview-orphan-retry");
-                    create()
-                }
-                webview_recovery::Recovery::Forwarded => {
-                    startup_mark(&state.root, "webview-owner-activated");
-                    finish_failed_home(&state, splash_child.take(), None, language);
-                    std::process::exit(0);
-                }
-                webview_recovery::Recovery::Failed => Err(error),
+        match create_windows_home(&app, &base_profile, &profile) {
+            Ok(None) => {
+                finish_failed_home(&state, splash_child.take(), None, language);
+                std::process::exit(0);
             }
-        });
-        match result {
-            Ok(home) => {
+            Ok(Some(home)) => {
                 let _ = std::fs::write(&stage, "WebView created");
                 startup_mark(&state.root, "webview-built");
                 yui::watch_webview(&home);

@@ -3,7 +3,10 @@
 use std::{path::{Path,PathBuf},time::{SystemTime,UNIX_EPOCH,Duration,Instant},sync::atomic::Ordering};
 use serde_json::json;
 use tauri::Manager;
-fn fingerprint(root:&Path)->u64{let mut h=14695981039346656037u64;for b in root.to_string_lossy().to_lowercase().bytes(){h^=b as u64;h=h.wrapping_mul(1099511628211);}h}
+fn fingerprint(root:&Path)->u64{
+ let canonical=std::fs::canonicalize(root).unwrap_or_else(|_|root.to_owned());
+ let mut h=14695981039346656037u64;for b in norm(&canonical).bytes(){h^=b as u64;h=h.wrapping_mul(1099511628211);}h
+}
 #[cfg(windows)]
 #[link(name="kernel32")]
 extern "system"{
@@ -37,11 +40,16 @@ fn processes()->Vec<(u32,String)>{unsafe{
  CloseHandle(snap);list
 }}
 #[cfg(windows)]
-pub(crate) fn image_of(pid:u32)->Option<PathBuf>{unsafe{
- let h=OpenProcess(0x1000,0,pid);if h.is_null(){return None;}
- let mut buffer=vec![0u16;1024];let mut size=buffer.len() as u32;let ok=QueryFullProcessImageNameW(h,0,buffer.as_mut_ptr(),&mut size)!=0;CloseHandle(h);
- if ok{Some(PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize])))}else{None}
+fn process_image(pid:u32)->std::io::Result<PathBuf>{unsafe{
+ let h=OpenProcess(0x1000,0,pid);if h.is_null(){return Err(std::io::Error::last_os_error());}
+ let mut buffer=vec![0u16;32768];let mut size=buffer.len() as u32;
+ let result=if QueryFullProcessImageNameW(h,0,buffer.as_mut_ptr(),&mut size)!=0{
+     Ok(PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize])))
+ }else{Err(std::io::Error::last_os_error())};
+ CloseHandle(h);result
 }}
+#[cfg(windows)]
+pub(crate) fn image_of(pid:u32)->Option<PathBuf>{process_image(pid).ok()}
 #[cfg(windows)]
 fn end_pid(pid:u32,wait_ms:u32)->bool{unsafe{
  let h=OpenProcess(0x0001|0x00100000,0,pid);if h.is_null(){return false;}
@@ -53,7 +61,22 @@ fn norm(p:&Path)->String{let s=p.to_string_lossy().replace('/',"\\").to_lowercas
 pub(crate) fn same_path(a:&Path,b:&Path)->bool{norm(a)==norm(b)}
 #[cfg(windows)]
 pub(crate) fn recorded_host(root:&Path,exe:&Path)->Option<u32>{
- owner_pid(root).filter(|pid|image_of(*pid).is_some_and(|image|same_path(&image,exe)))
+ checked_recorded_host(root,exe).ok().flatten()
+}
+#[cfg(windows)]
+pub(crate) fn checked_recorded_host(root:&Path,exe:&Path)->std::io::Result<Option<u32>>{
+ let bytes=match std::fs::read(root.join("cache/desktop-instance.json")){
+     Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(None),
+     result=>result?,
+ };
+ #[derive(serde::Deserialize)] struct Record{pid:u32}
+ let pid=serde_json::from_slice::<Record>(&bytes)?.pid;
+ if pid==std::process::id(){return Ok(None);}
+ match process_image(pid){
+     Ok(path)=>Ok(same_path(&path,exe).then_some(pid)),
+     Err(e) if e.raw_os_error()==Some(87)=>Ok(None), // ERROR_INVALID_PARAMETER: PID no longer exists
+     Err(e)=>Err(e),
+ }
 }
 #[cfg(windows)]
 pub(crate) fn activate_owner(root:&Path,pid:u32)->bool{
@@ -231,6 +254,12 @@ fn show_requests(root:&Path)->Option<ShowRequests>{unsafe{
  if h.is_null(){None}else{Some(ShowRequests(h))}
 }}
 #[cfg(windows)]
+pub fn opening_show_channel(root:&Path)->Option<ShowRequests>{
+ let exe=std::env::current_exe().ok()?;
+ if recorded_host(root,&exe).is_some(){return None;}
+ show_requests(root)
+}
+#[cfg(windows)]
 fn show_running(root:&Path)->bool{unsafe{
  let h=OpenEventW(0x0002,0,show_name(root).as_ptr());if h.is_null(){return false;}
  if let Some(pid)=owner_pid(root){AllowSetForegroundWindow(pid);}
@@ -251,13 +280,19 @@ fn through_task(root:&Path,exe:&Path)->Option<Started>{
  let saved=PathBuf::from(saved).canonicalize().ok();
  if own.is_none()||own!=saved{log(root,"task-path-mismatch",json!({}));return None;}
  let own=own?;
- /* an administrator instance is already open: the task ignores the request (MultipleInstances IgnoreNew), as before */
- let running=mutex_held(root);let before=instances(&own);
+ // Task Scheduler ignores a second launch of a running task. Deliver the actual show request.
+ if mutex_held(root){
+     if show_running(root) || (send(root,"show").is_ok() && wait_consumed(root,Duration::from_secs(3))){
+         return Some(Started::Forwarded);
+     }
+     return None;
+ }
+ let before=instances(&own);
  use std::os::windows::process::CommandExt;
  let ok=std::process::Command::new("schtasks").args(["/run","/tn","\\MeguLit\\MeguLit-Elevated"]).creation_flags(0x08000000).status().map(|s|s.success()).unwrap_or(false);
  log(root,"task-relaunch",json!({"ok":ok}));
  if !ok{return None;}
- Some(if running{Started::Forwarded}else{new_instance(&own,&before,Duration::from_secs(30)).map_or(Started::Missing,Started::Waitable)})
+ Some(new_instance(&own,&before,Duration::from_secs(30)).map_or(Started::Missing,Started::Waitable))
 }
 #[cfg(windows)]
 fn elevated_default(root:&Path,exe:&Path,off:&Path)->Option<Handle>{
@@ -299,9 +334,31 @@ fn wait_exit(handle:Handle)->i32{unsafe{
 /* 维护者 11-30「以管理员身份重新打开」：runas 起来的新实例（--take-over）先请当前实例退出，等它放开互斥量再接手 */
 pub fn take_over(root:&Path){
  if !mutex_held(root){return;}
+ // A second task/runas invocation at the same privilege level is a reopen.
+ // Only a verified transition from a standard host to an elevated one needs an exit.
+ #[cfg(windows)]
+ if !elevated() || std::env::current_exe().ok().and_then(|exe|recorded_host(root,&exe))
+     .and_then(host_elevated) != Some(false) { return; }
  let sent=send(root,"exit");log(root,"take-over",json!({"sent":sent.is_ok(),"error":sent.err()}));
  let deadline=Instant::now()+Duration::from_secs(10);
  while Instant::now()<deadline&&mutex_held(root){std::thread::sleep(Duration::from_millis(100));}
+}
+#[cfg(windows)]
+fn host_elevated(pid:u32)->Option<bool>{
+ use std::os::windows::io::{AsRawHandle,FromRawHandle,OwnedHandle};
+ use windows_sys::Win32::{Security::{GetTokenInformation,TokenElevation,TOKEN_ELEVATION,TOKEN_QUERY},
+     System::Threading::{OpenProcessToken,PROCESS_QUERY_LIMITED_INFORMATION}};
+ unsafe {
+  let h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,pid);
+  if h.is_null(){return None}
+  let host=OwnedHandle::from_raw_handle(h);
+  let mut token=std::ptr::null_mut();
+  if OpenProcessToken(host.as_raw_handle(),TOKEN_QUERY,&mut token)==0{return None}
+  let token=OwnedHandle::from_raw_handle(token);
+  let mut info=TOKEN_ELEVATION::default();let mut size=0;
+  (GetTokenInformation(token.as_raw_handle(),TokenElevation,(&mut info as *mut TOKEN_ELEVATION).cast(),
+    std::mem::size_of_val(&info) as u32,&mut size)!=0).then_some(info.TokenIsElevated!=0)
+ }
 }
 fn log(root:&Path,phase:&str,detail:serde_json::Value){use std::io::Write;let _=std::fs::create_dir_all(root.join("logs"));if let Ok(mut file)=std::fs::OpenOptions::new().create(true).append(true).open(root.join("logs/instance.log")){let _=writeln!(file,"{}",json!({"at":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,"pid":std::process::id(),"phase":phase,"detail":detail}));}}
 fn wait_consumed(root:&Path,grace:Duration)->bool{let deadline=Instant::now()+grace;loop{if !command_file(root).exists(){return true;}if Instant::now()>=deadline{return false;}std::thread::sleep(Duration::from_millis(50));}}
@@ -327,7 +384,14 @@ fn end_stale(_pid:u32)->Result<(),String>{Err("UNSUPPORTED".into())}
 fn try_acquire(root:&Path,command:Option<&str>)->Result<Option<Acquisition>,String>{
  #[cfg(windows)]unsafe{
   let name=mutex_name(root);let handle=CreateMutexW(std::ptr::null(),0,name.as_ptr());if handle.is_null(){return Err(std::io::Error::last_os_error().to_string());}
-  let exists=GetLastError()==183;if exists{CloseHandle(handle);send(root,command.unwrap_or("show"))?;return Ok(None);}
+  let exists=GetLastError()==183;if exists{CloseHandle(handle);
+   if command.is_none() && std::env::current_exe().ok().and_then(|exe|recorded_host(root,&exe)).is_none()
+       && show_running(root){return Ok(Some(Acquisition::Forwarded));}
+   if let Err(e)=send(root,command.unwrap_or("show")){
+    if command.is_none()&&show_running(root){return Ok(Some(Acquisition::Forwarded));}
+    return Err(e);
+   }
+   return Ok(None);}
   if command.is_some(){CloseHandle(handle);return Ok(Some(Acquisition::NotRunning));}let _=std::fs::remove_file(command_file(root));Ok(Some(Acquisition::Owner(Lease(handle))))
  }
  #[cfg(not(windows))]{let _=(root,command);Ok(Some(Acquisition::Owner(Lease)))}
