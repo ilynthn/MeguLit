@@ -34,12 +34,12 @@ async function runFixture(mode, root) {
   const holder = path.join(root, 'MeguLit.exe');
   if (needsHelper) {
     const csc = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-    const build = spawnSync(csc, ['/nologo', '/out:' + holder, path.join(__dirname, 'helpers/WebviewProfileHolder.cs')]);
+    const build = spawnSync(csc, ['/nologo', '/out:' + holder, path.join(__dirname, 'helpers/WebviewProfileHolder.cs')], { windowsHide: true });
     assert.equal(build.status, 0, String(build.stdout));
   }
   if (needsHelper && !task) {
     fs.copyFileSync(holder, path.join(root, mode === 'scanner' ? 'FixtureScanner.exe' : 'msedgewebview2.exe'));
-    assert.equal(spawnSync(holder, ['--launch', mode === 'scanner' ? 'scanner' : (blocked || fallback ? 'another-app.exe' : path.basename(host))], { env, stdio: 'ignore' }).status, 0);
+    assert.equal(spawnSync(holder, ['--launch', mode === 'scanner' ? 'scanner' : (blocked || fallback ? 'another-app.exe' : path.basename(host))], { env, stdio: 'ignore', windowsHide: true }).status, 0);
     const start = Date.now();
     while (!fs.existsSync(path.join(root, 'locked'))) {
       assert.ok(Date.now() - start < 5000, 'orphan failed to lock the profile');
@@ -86,7 +86,7 @@ async function runFixture(mode, root) {
       await delay(50);
     }
     assert.equal(JSON.parse(fs.readFileSync(path.join(cache, 'desktop-instance.json'))).pid, owner.pid);
-    assert.equal(spawnSync(holder, ['--hide-home', String(owner.pid)], { env }).status, 0);
+    assert.equal(spawnSync(holder, ['--hide-home', String(owner.pid)], { env, windowsHide: true }).status, 0);
   }
   if (mode === 'different-options') {
     const other = path.join(root, 'DifferentWebviewHost.exe');
@@ -114,7 +114,7 @@ async function runFixture(mode, root) {
       }
       assert.equal(await exited, 0);
       if (shared) assert.doesNotThrow(() => process.kill(browserPid, 0), 'the shared browser must survive activation');
-      assert.equal(spawnSync(holder, ['--visible-home', String(owner.pid)], { env }).status, 0,
+      assert.equal(spawnSync(holder, ['--visible-home', String(owner.pid)], { env, windowsHide: true }).status, 0,
         'the registered host must show its previously hidden home');
       const events = fs.readFileSync(timeline, 'utf8').split(/\r?\n/).filter(line => line.includes('pid=' + child.pid + ' ')).join('\n');
       if (shared) assert.match(events, /webview-owner-activated/);
@@ -172,7 +172,7 @@ async function runFixture(mode, root) {
     if (mode === 'stale-lock') assert.equal(fs.existsSync(path.join(cache, 'webview-recovery')), false);
     if (blocked) {
       if (interactive) {
-        assert.equal(spawnSync(holder, ['--confirm', String(child.pid)], { env }).status, 0,
+        assert.equal(spawnSync(holder, ['--confirm', String(child.pid)], { env, windowsHide: true }).status, 0,
           'expected a native error dialog with the reason and recovery action');
         const splashPid = Number(fs.readFileSync(path.join(root, 'splash.pid'), 'utf8'));
         assert.throws(() => process.kill(splashPid, 0), { code: 'ESRCH' }, 'the splash must close before the dialog');
