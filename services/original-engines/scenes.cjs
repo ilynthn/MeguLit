@@ -146,9 +146,9 @@ const KANA_LINE=/[ぁ-ゖァ-ヺ]/,HAN_LINE=/[一-鿿]/;
 function sceneLanguage(lines){let ja=0,zh=0;for(const t of lines||[]){if(KANA_LINE.test(t))ja++;else if(HAN_LINE.test(t))zh++;}return zh>=5&&zh>ja*3?'zh':ja>0&&ja>=zh?'ja':'';}
 function layerOriginal(running,layers,parse){let swapped=0,at=0;const align=require('./bgi.cjs').alignLines,added=[],rewritten=[];
  const out=running.flatMap(s=>{const r=scene(s);at+=r.length;return r;});
- function scene(s){let own;try{own=parse(s.read());}catch{return [];}const lines=own.lines||[];if(sceneLanguage(lines)!=='zh')return lines;
+ function scene(s){let own;try{own=parse(s.read(),s.name);}catch{return [];}const lines=own.lines||[];if(sceneLanguage(lines)!=='zh')return lines;
   const under=(layers.get(s.name.toLowerCase())||[]).slice(0,-1).reverse();
-  for(const u of under){let ja;try{ja=parse(u.read());}catch{continue;}if(sceneLanguage(ja.lines)!=='ja')continue;swapped++;const r=align([{name:s.name,lines}],[{name:s.name,lines:ja.lines}]);for(const i of r.added||[])added.push(at+i);for(const i of r.rewritten||[])rewritten.push(at+i);return r;}
+  for(const u of under){let ja;try{ja=parse(u.read(),u.name);}catch{continue;}if(sceneLanguage(ja.lines)!=='ja')continue;swapped++;const r=align([{name:s.name,lines}],[{name:s.name,lines:ja.lines}]);for(const i of r.added||[])added.push(at+i);for(const i of r.rewritten||[])rewritten.push(at+i);return r;}
   return lines.map(()=>'');}
  if(swapped)Object.defineProperties(out,{added:{value:added},rewritten:{value:rewritten}});return swapped?out:null;}
 const addLayer=(layers,s)=>{const k=s.name.toLowerCase();if(!layers.has(k))layers.set(k,[]);layers.get(k).push(s);};
@@ -166,8 +166,11 @@ function pfsList(file){
 function pfsRead(file,entry,key){const b=kit.readAt(file,entry.offset,entry.size);return key?kit.xor(b,key):b;}
 const AST=n=>/\.ast$/i.test(n);
 /* S5 Artemis keeps its scenario as Lua .ast, compiled .asb, or the plain-text form scenario/*.txt (恋生恋逝恋相随's pf8: 20 scenario\sNN.txt, no .ast) */
-const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.txt$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
-function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>({name:path.basename(e.name.replace(/\\/g,'/')),read:()=>pfsRead(file,e,t.key)}));}
+const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.(txt|iet)$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
+function artemisScene(name,read){
+ return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()))}:{name,read};
+}
+function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key)));}
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
@@ -185,7 +188,37 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
   if(cmd){const sel=cmd[1]==='sel_text'&&/\btext\s*=\s*("(?:\\"|[^"])*"|'(?:\\'|[^'])*'|[^\]"' ]*)/.exec(cmd[2]);if(sel){flush();lines.push(sel[1].replace(/^["']|["']$/g,''));}continue;}
   if(l.trim()){msg.push(l.trim().replace(/\[[^\]]*\]/g,''));continue;}flush();}
  flush();return {lines:lines.filter(t=>t.trim()),anchors};}
-function parseArtemis(buf){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
+function parseIet(text){
+ const lines=[],anchors=[],roles=[],who=[],glossary={};
+ let speaker='',page=[],words=[];
+ function flush(){
+  if(!page.length)return;const text=page.join('\n'),shown=words.filter(w=>text.includes(w));
+  if(shown.length){glossary[lines.length]=shown;words=words.filter(w=>!shown.includes(w));}
+  lines.push(text);roles.push('b');who.push(speaker);page=[];
+ }
+ for(const raw of text.split(/\r?\n/)){
+  const line=raw.trimStart();
+  if(line.startsWith('*')){flush();speaker='';anchors.push(line.slice(1).trim());continue;}
+  const cmd=/^\[(\w+)\b/.exec(line)?.[1];
+  // A glossary word ([dictionary_on_pf txt="教国"]) is drawn as a separate piece of the row of the next page that shows it.
+  if(/^dictionary_on/.test(cmd||'')){const word=/\btxt="([^"]+)"/.exec(line)?.[1];if(word)words.push(word);continue;}
+  if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
+  if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
+   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';continue;
+  }
+  const choice=cmd==='menutxt_set'||cmd==='menutxt_set_flag';
+  if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2')continue;
+  const value=/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
+  if(!value)continue;
+  const body=value.replace(/\\(["\\])/g,'$1');
+  if(choice){flush();lines.push(body);roles.push('c');who.push('');}
+  else page.push(body);
+ }
+ flush();
+ return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{})};
+}
+function parseArtemis(buf,name=''){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
+ if(/\.iet$/i.test(name)||(!name&&/^[ \t]*\[(?:maintxt_print2?|menutxt_set(?:_flag)?)\s/m.test(text)))return parseIet(text);
  if(/=\s*\{/.test(text)||/^\s*astver\b/m.test(text))return parseAst(buf);return parseArtemisTxt(text);}
 // Quoted strings in file order: the ones with any non-ASCII character are text, the rest are anchors.
 /* E352 multilingual Artemis (Steam The Shell: every message is text = { ja = {...}, en = {...}, tw = {...}, cn = {...} }):
@@ -246,11 +279,32 @@ function parseAst(buf){const lines=[],anchors=[],text=decode(buf),re=/"((?:[^"\\
 const isPfs=f=>/\.pfs(?:\.\d+)?$/i.test(f);
 const artemisLoose=(dir,pfs)=>{/* loose scenario/*.txt only next to Artemis evidence (a .pfs or an .iet entry script): other engines keep scenario/*.txt too */
  const txtOk=pfs.length>0||walk(dir,3,n=>/\.iet$/i.test(n)).length>0;
- return walk(dir,3,(n,f)=>AST(n)||/\.asb$/i.test(n)||txtOk&&ARTEMIS_SCRIPT(n,f));};
+ const ietGame=pfs.length>0||fs.existsSync(path.join(dir,'main.iet'));
+ return walk(dir,3,(n,f)=>AST(n)||/\.asb$/i.test(n)||(/\.iet$/i.test(n)?ietGame:txtOk)&&ARTEMIS_SCRIPT(n,f));};
 const artemis={
+ choicePanels(runtime,original,roles){
+  // The menu suffix gives all button captions. The prologue omits the suffix but redraws each button twice.
+  const captions=new Map(),redraws=new Map();
+  function add(table,key,group){const list=table.get(key)||[];list.push(group);table.set(key,list);}
+  for(let i=roles.indexOf('c');i>=0;){
+   let end=i+1;while(roles[end]==='c')end++;
+   const display=runtime.slice(i,end),options=original.slice(i,end);
+   if(display.length>=2&&options.every(Boolean)){
+    const group={i,panel:{display,options}};
+    add(captions,display.join('　'),group);
+    add(redraws,display.join('')+display.map(text=>text+text).join(''),group);
+   }
+   i=roles.indexOf('c',end);
+  }
+  return (packet,position)=>{
+   const menu=/『[^『』]+』([^『』]+)$/u.exec(packet);
+   const groups=menu?captions.get(menu[1].trim()):redraws.get(packet);
+   return groups?.reduce((a,b)=>Math.abs(a.i-position)<=Math.abs(b.i-position)?a:b).panel||null;
+  };
+ },
  id:'artemis',hint:'*.ast（或 .pfs）',
  scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
-  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),{name:path.basename(file),read:()=>fs.readFileSync(file)});
+  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file)));
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
  archiveEntries:pfsScenes,archiveName:isPfs,

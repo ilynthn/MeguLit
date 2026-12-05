@@ -323,7 +323,11 @@ class Reader{
    this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.humanLines?.clear();hooks.textSourceAllowed=allowed;
   }
   if(!exe){hooks.originalText=null;hooks.textSourceKey='';return;}
-  if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;hooks.originalText=ot.provider(this.root,exe,{id:game?.id});hooks.textSourceKey=key;hooks.textSourcePid=pid;
+  if(!force&&hooks.originalText&&hooks.textSourceKey===key)return;
+  const previous=hooks.originalText;
+  hooks.originalText=ot.provider(this.root,exe,{id:game?.id});
+  if(hooks.profile?.source?.artemisIetPages&&hooks.process&&(previous?.artemisIndex!==hooks.originalText?.artemisIndex||previous?.artemisOriginalIndex!==hooks.originalText?.artemisOriginalIndex))hooks.send({type:'profile',...hooks.bridgeProfile()});
+  hooks.textSourceKey=key;hooks.textSourcePid=pid;
   if(sourceChanged&&exe===this.gameExe){
    const session=require('./self-check-live.cjs').current();
    if(session?.reader===this&&session.exe===exe&&session.script!==ot.contributionScript(this.root,exe,game?.id))this.applyGameProfile(exe,game);

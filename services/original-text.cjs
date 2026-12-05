@@ -180,6 +180,15 @@ const whoFits=ain=>Array.isArray(ain?.who)&&Array.isArray(ain.lines)&&ain.who.le
 const COLOR=/^#[0-9a-f]{6}$/;
 const colorsOf=list=>list.some(x=>Array.isArray(x.colors)&&x.colors.length===x.lines.length&&x.colors.some(c=>COLOR.test(c)))?list.flatMap(x=>Array.isArray(x.colors)&&x.colors.length===x.lines.length?x.colors.map(c=>COLOR.test(c)?c:null):x.lines.map(()=>null)):undefined;
 const colorsFit=ain=>Array.isArray(ain?.colors)&&Array.isArray(ain.lines)&&ain.colors.length===ain.lines.length;
+/* Artemis IET glossary words by line: the engine draws each as a separate piece of its row (native ArtemisIetPages). */
+function indexedGlossary(list){
+ const glossary={};let offset=0;
+ for(const scene of list){
+  for(const [i,words] of Object.entries(scene.glossary||{}))glossary[offset+Number(i)]=words;
+  offset+=scene.lines.length;
+ }
+ return Object.keys(glossary).length?{glossary}:{};
+}
 function indexedColorSpans(list){
  if(!list.some(scene=>scene.colorSpans))return {};
  const colorSpans={};let offset=0;
@@ -234,7 +243,7 @@ function indexDisplay(scenes){
 }
 for(const id of Object.keys(scenes.ENGINES))ADAPTERS[id]={folder:true,scene:true,locate:dir=>scenes.readable(id,dir)?{engine:id,target:dir}:null,
  read:dir=>{const parsed=scenes.read(id,dir),list=parsed.map(identityScene),lines=list.flatMap(x=>x.lines),ruby=list.some(x=>x.ruby)?list.flatMap(x=>x.ruby||x.lines.map(()=>null)):undefined,who=whoOf(list),colors=colorsOf(list);const roles=list.some(scene=>scene.roles||scene.scope==='interface')?list.map(scene=>scene.roles||(scene.scope==='interface'?'i':'?').repeat(scene.lines.length)).join(''):undefined;
-  return {engine:id,version:0,codepage:'text',lines,ruby,...indexedColorSpans(list),...(who?{who}:{}),...(colors?{colors}:{}),roles,sizes:list.map(x=>x.lines.length),structure:{messages:lines.length,functions:list.length,functionHash:crypto.createHash('sha256').update(list.map(x=>x.name+':'+x.lines.length).join('\n')).digest('hex').slice(0,16)},...(hasDisplayProjection(id)?{display:indexDisplay(parsed)}:{})};},
+  return {engine:id,version:0,codepage:'text',lines,ruby,...indexedColorSpans(list),...indexedGlossary(list),...(who?{who}:{}),...(colors?{colors}:{}),roles,sizes:list.map(x=>x.lines.length),structure:{messages:lines.length,functions:list.length,functionHash:crypto.createHash('sha256').update(list.map(x=>x.name+':'+x.lines.length).join('\n')).digest('hex').slice(0,16)},...(hasDisplayProjection(id)?{display:indexDisplay(parsed)}:{})};},
  fingerprint:dir=>scenes.fingerprint(id,dir)};
 const runningDirOf=runtime=>ADAPTERS[runtime.engine||'system4']?.folder?runtime.file:path.dirname(runtime.file);
 // Switching to or from 1055.exe can change the reader without changing files in the folder.
@@ -278,7 +287,7 @@ function scanRunning(root,id,executable,opts={}){
  const ain=readScript(loc),japanese=ain.lines.filter(t=>prose(t)&&japaneseLine(t)).length,nonEmpty=ain.lines.filter(prose).length,zhOnly=chineseOnly(ain.lines);
  // An English (or other) original read by a scene engine is neither the Japanese game nor a Chinese build: nothing to do.
  if(ADAPTERS[loc.engine].scene&&!zhOnly){const chinese=ain.lines.filter(t=>prose(t)&&!japaneseLine(t)&&/[一-鿿]{2}/.test(t)).length,latin=ain.lines.filter(latinDialogue).length;if(!nonEmpty||(japanese<nonEmpty*.5||latin>=Math.max(100,japanese*2,chinese*2))&&chinese<nonEmpty*.3)return writeState(root,id,{status:'unsupported',error:'SCRIPT_NOT_JAPANESE',runtime:null,gameDir:dir});}
- const index=writeIndex(root,id,'runtime-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'runtime',engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash},structure:ain.structure,lines:ain.lines,...(ain.roles?{roles:ain.roles}:{}),...(ain.ruby?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{}),...(ain.sizes?{sizes:ain.sizes}:{}),...(ain.display?{display:ain.display}:{})});
+ const index=writeIndex(root,id,'runtime-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'runtime',engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash},structure:ain.structure,lines:ain.lines,...(ain.roles?{roles:ain.roles}:{}),...(ain.ruby?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{}),...(ain.glossary?{glossary:ain.glossary}:{}),...(ain.sizes?{sizes:ain.sizes}:{}),...(ain.display?{display:ain.display}:{})});
  const original=current?.original;const runtime={file,engine:loc.engine,sha256:hash,reader:READER,index,codepage:ain.codepage,version:ain.version,structure:ain.structure,lines:nonEmpty,japaneseLines:japanese};
  if(isSiaExecutable(executable))runtime.siaExecutable=true;
  // A changed game build invalidates the earlier alignment; the original index itself stays.
@@ -1226,11 +1235,17 @@ function staticProvider(root,executable,opts={}){
    const og=readIndex(state.original.index),[rt,ja]=displayPair(rtIndex,og),aliases=identityAliases(og,ja);
    const m=new Matcher(rt,ja,prepare,identityAliases(rtIndex,rt));
    // The original's own ruby (BGI <R よみ>漢字</R>) for the restored lines: game readings before dictionary ones.
-   const roles=displayMetadata(rtIndex,og.roles,'?');
+   const roles=displayMetadata(rtIndex,og.roles||rtIndex.roles,'?');
    const readings=Array.isArray(og.ruby)?displayMetadata(rtIndex,og.ruby,null):null,withRuby=r=>{if(!r||!readings||!Array.isArray(r.indices))return r;const pairs=r.indices.flatMap(i=>Array.isArray(readings[i])?readings[i]:[]);return pairs.length?{...r,ruby:pairs}:r;};
    const who=displaySpeakers(rtIndex,og),colors=displayColors(rtIndex,og);
    // A patched game shown in Japanese: the patched line itself is the group's translation of the restored line.
-   return {kind:'original',...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(m.match(text)),who),colors)};}
+   const panels=rtIndex.engine==='artemis'&&rtIndex.roles?scenes.ENGINES.artemis.choicePanels(rt,ja,rtIndex.roles):null;
+   const artemis=panels?{
+    artemisIndex:state.runtime.index,
+    artemisOriginalIndex:state.original.index,
+    artemisChoices:packet=>panels(packet,m.last)
+   }:{};
+   return {kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(m.match(text)),who),colors)};}
   const patched=state.patchStatus==='ready'&&state.patch?.index&&patchCurrent(state);
   if(!patched&&state.status!=='native-japanese')return null;
   // The Japanese game, with an imported patch or with none: the line stays Japanese; the patch's line at the same place is

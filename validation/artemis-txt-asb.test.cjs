@@ -45,6 +45,29 @@ const ZH_LINES=[
  '两人朝着车站的方向走了过去。',
  '「昨天看的电影真是太有趣了」',
 ];
+test('Artemis IET reads dialogue and choices from scenario files and pairs the Japanese base with the Chinese overlay',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'art-iet-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ function scenario(lines){return [
+  '*intro','[flag_set name="管理" num="0"]','[speaker_change_pf name="春香" chrdef="HARU"]',
+  '[maintxt_print text="'+lines[0].slice(0,3)+'"]','[maintxt_print2 text="'+lines[0].slice(3)+'"]','[batch_pf]',
+  ...lines.slice(1,4).flatMap(line=>['[maintxt_print2 text="'+line+'"]','[batch_pf]']),
+  '[menutxt_set text="'+lines[4]+'" file="200"]','[menutxt_set_flag nId="1" text="'+lines[5]+'"]'
+ ].join('\r\n');}
+ for(const [file,lines] of [['root.pfs',JA_LINES],['root.pfs.112',ZH_LINES]]){
+  fs.writeFileSync(path.join(dir,file),pf8({'scenario\\100.iet':Buffer.from(scenario(lines)),'system\\menu.iet':Buffer.from(scenario(lines))}));
+ }
+ const [scene]=scenes.read('artemis',dir);
+ const pages=lines=>[lines[0].slice(0,3)+'\n'+lines[0].slice(3),...lines.slice(1)];
+ assert.deepEqual(scene?.lines,pages(ZH_LINES));
+ assert.deepEqual(scene.who,['春香','','','','','']);
+ assert.equal(scene.roles,'bbbbcc');
+ assert.deepEqual(scene.anchors,['intro']);
+ assert.deepEqual(scenes.ENGINES.artemis.originalLines(dir),pages(JA_LINES));
+ assert.deepEqual(scenes.ENGINES.artemis.scenes(dir).map(s=>s.name),['100.iet']);
+ const result=require('../services/adapter-probe-core.cjs').probeGame({dir,executable:path.join(dir,'game.exe'),title:'sample'});
+ assert.equal(result.engines.find(e=>e.id==='artemis')?.dialogueLines,6);
+});
 function txtScene(lines){return '*start\r\n[name 春香]\r\n'+lines.map(l=>l+'\r\n').join('\r\n');}
 function asbScene(lines){return asb([{label:'top'},...lines.flatMap(l=>[{cmd:'print',a:{data:l}},{cmd:'p'}])]);}
 function mkGame(setup){
