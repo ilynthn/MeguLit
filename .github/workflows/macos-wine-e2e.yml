@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Wine game and native reader
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/macos-wine-e2e.yml'
-      - 'tools/wine-smoke/**'
-      - 'tools/macos/wine-e2e.cjs'
-      - 'desktop/macos/**'
-      - 'desktop/src/macos_reader.rs'
-      - 'services/macos/**'
-      - 'web/reader/modules/hook-reader.js'
+  push:
+    branches: [build/macos-reader-1433]
 permissions:
   contents: read
 jobs:
@@ -33,7 +26,7 @@ jobs:
           retention-days: 1
   reader:
     needs: fixture
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
