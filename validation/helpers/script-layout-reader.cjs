@@ -29,7 +29,7 @@ module.exports = async function boxes(events, screenshot) {
     const boxes = [];
     for (const event of events) {
       await page.evaluate(m=>window.__megulitChinese.galStatus(m),event);
-      await page.waitForFunction(text=>document.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(text),event.hookSource);
+      await page.waitForFunction(text=>document.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(window.__megulitChinese.splitDialogue(text).text),event.hookSource);
       boxes.push(await page.evaluate(async () => {
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const win = document.querySelector('.megulit-hook-reader');

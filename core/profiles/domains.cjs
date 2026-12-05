@@ -35,6 +35,7 @@ const DOMAINS={
  'layout.defaultRubyLineOffset':{number:[-1.9,4]},
  'placement.firstLineAnchor':{enum:[null,'glyph','box','page']},
  'placement.dialogueArea':{rect:true,nullable:true},
+ 'placement.scriptLayout':{bool:true},
  'placement.speakerArea':{rect:true,nullable:true,layer:'version'},
  'placement.lineOffsetY':{number:[-400,400]},
  'placement.drawWhileBlanking':{bool:true},

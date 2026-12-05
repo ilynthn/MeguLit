@@ -390,14 +390,14 @@
     const ruby = prefs.furigana && prefs.display !== 'chinese' ? (Number(prefs.rubyScale) || .55) : 0;
     const automaticPitch = prefs.lineHeight == null ? b.galLineHeight?.(ruby > 0) : undefined;
     const pitch = Math.max(1.18 + ruby, automaticPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
-    const authoredStep = prefs.lineHeight == null && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false && Number.isFinite(region.step) && region.step > 0;
-    set(win,'--megulit-dialogue-pitch',authoredStep ? region.step * rect.scale + 'px' : String(pitch));
+    const em = Number(region.size) * rect.scale;
+    const authoredStep = prefs.lineHeight == null && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false && em > 4 && Number.isFinite(region.step) && region.step > 0;
+    set(win,'--megulit-dialogue-pitch',authoredStep ? Math.max(region.step * rect.scale, ruby ? (1.18 + ruby) * em : 0) + 'px' : String(pitch));
     if (['left','center','right'].includes(region.align)) set(win,'--megulit-band-align',region.align);
     else win.style.removeProperty('--megulit-band-align');
     set(win,'--megulit-band-ruby-room',ruby ? Math.max(.15, ruby + .32 - (pitch - 1) * .5) + 'em' : '0px');
     // Follow the engine's em unless the user chose a size or disabled style sync.
     // The Japanese wraps at the box width. game-fit positions the translation separately.
-    const em = Number(region.size) * rect.scale;
     if (em > 4 && prefs.sizeSource !== 'user' && prefs.autoGameStyle !== false) set(win,'--megulit-band-jp-size',em.toFixed(2)+'px'); else win.style.removeProperty('--megulit-band-jp-size');
     for (const [key,value] of Object.entries({left:l+'px',width:width+'px','max-width':width+'px',height:'auto',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     // A large manual font may need extra rows before the translation arrives.
