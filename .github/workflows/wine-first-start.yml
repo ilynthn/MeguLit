@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-15]
+        runner: [macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
     steps:
@@ -31,6 +31,11 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           bin="$RUNNER_TEMP/Wine Stable.app/Contents/Resources/wine/bin"
+          system_profiler SPDisplaysDataType
+          # The GDI fixture does not use Vulkan. Exclude only the bundled Metal ICD in this disposable Wine copy.
+          dylib=$(find "$RUNNER_TEMP/Wine Stable.app" -type f -iname '*moltenvk*.dylib' -print)
+          [[ -f "$dylib" ]]
+          mv "$dylib" "$dylib.disabled"
           uname -m
           arch -x86_64 /usr/bin/true
           "$bin/wine" --version
@@ -41,14 +46,14 @@ jobs:
           }
           SWIFT
           xcrun swiftc windows.swift -o windows
-          export WINEDEBUG='-all,err+all,trace+wineboot,trace+setupapi,trace+mountmgr,trace+process'
+          export WINEDEBUG='-all,err+all,trace+wineboot,trace+setupapi,trace+display,trace+explorer'
           "$bin/wine" wineboot --init > boot.log 2>&1 &
           boot=$!
           sleep 35
           if kill -0 "$boot" 2>/dev/null; then
             ./windows
             ps -axo pid,ppid,stat,comm | grep -Ei '(wine|rundll32|\.exe|usernotification|SecurityAgent|trustd)' || true
-            for proc in $(ps -axo pid,comm | awk 'tolower($0) ~ /(wineboot|rundll32|mountmgr|services\.exe|winedevice|wineloader)/ {print $1}' | head -15); do
+            for proc in $(ps -axo pid,comm | awk 'tolower($0) ~ /(explorer|wineboot|rundll32|mountmgr|services\.exe|winedevice|wineloader)/ {print $1}' | head -15); do
               sample "$proc" 1 10 -file "stack-$proc.log" >/dev/null 2>&1 || true
               if [[ -s "stack-$proc.log" ]]; then head -100 "stack-$proc.log" | sed -E 's@/Users/[^/ ]+@~@g'; fi
             done
