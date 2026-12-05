@@ -20,7 +20,7 @@ param(
  [switch]$DryRun,
  [switch]$Prepare,
  [switch]$SkipBuild,
- [switch]$TrustMainCi, # build locally after verifying ci.yml on the current origin/main commit
+ [switch]$TrustMainCi, # build locally using main CI, allowing intervening release metadata
  [switch]$Hotfix,    # replace the package of the latest release (same version); installs from v1.1.8 on pick it up
  [switch]$Restart,
  [switch]$Beta,      # The maintainer keeps beta releases drafted.
@@ -130,20 +130,36 @@ if ($TrustMainCi) {
     if ($LASTEXITCODE -ne 0) { throw "Could not verify ci.yml: gh api $route failed" }
     return (ConvertFrom-Json -InputObject ($json -join "`n"))
   }
-  $runs = @(Get-CiPages "actions/workflows/ci.yml/runs?branch=main&head_sha=$commit&per_page=100" |
-    ForEach-Object { $_.workflow_runs } | Where-Object { $_.event -in 'push', 'workflow_dispatch' })
-  if (-not $runs.Count) { throw "No ci.yml run on origin/main at $commit" }
-  foreach ($run in $runs) {
-    $checks = @(Get-CiPages "check-suites/$($run.check_suite_id)/check-runs?filter=latest&per_page=100" | ForEach-Object { $_.check_runs })
-    if (-not $checks.Count) { throw "No ci.yml checks for suite $($run.check_suite_id) at $commit" }
-    foreach ($check in $checks) {
-      if ($check.status -ne 'completed' -or $check.conclusion -notin 'success', 'skipped') {
-        throw "ci.yml check '$($check.name)' at $commit is $($check.status) / $($check.conclusion)"
+  function Get-CiProblem($sha) {
+    $runs = @(Get-CiPages "actions/workflows/ci.yml/runs?branch=main&head_sha=$sha&per_page=100" |
+      ForEach-Object { $_.workflow_runs } | Where-Object { $_.event -in 'push', 'workflow_dispatch' })
+    if (-not $runs.Count) { return "No ci.yml run on origin/main at $sha" }
+    foreach ($run in $runs) {
+      $checks = @(Get-CiPages "check-suites/$($run.check_suite_id)/check-runs?filter=latest&per_page=100" | ForEach-Object { $_.check_runs })
+      if (-not $checks.Count) { return "No ci.yml checks for suite $($run.check_suite_id) at $sha" }
+      foreach ($check in $checks) {
+        if ($check.status -ne 'completed' -or $check.conclusion -notin 'success', 'skipped') {
+          return "ci.yml check '$($check.name)' at $sha is $($check.status) / $($check.conclusion)"
+        }
+      }
+      if ($run.status -ne 'completed' -or $run.conclusion -notin 'success', 'skipped') {
+        return "ci.yml at $sha is $($run.status) / $($run.conclusion)"
       }
     }
-    if ($run.status -ne 'completed' -or $run.conclusion -notin 'success', 'skipped') {
-      throw "ci.yml at $commit is $($run.status) / $($run.conclusion)"
-    }
+  }
+  $ciCommit = $commit
+  $headProblem = Get-CiProblem $commit
+  $problem = $headProblem
+  while ($problem) {
+    $parent = & node (Join-Path $Root 'tools/release-ci-parent.cjs') $ciCommit
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify release metadata at $ciCommit" }
+    if (-not $parent) { throw $headProblem }
+    $ciCommit = $parent
+    $problem = Get-CiProblem $ciCommit
+  }
+  if ($ciCommit -ne $commit) {
+    Step "reuse ci.yml at $ciCommit for origin/main at $commit"
+    G log --reverse --format=%H "$ciCommit..$commit"
   }
 }
 $StateFile=Join-Path $env:TEMP "megulit-release-state-$Tag-dry.json";$State=@{head='';stages=@{}};$Resuming=$false
@@ -243,7 +259,7 @@ if($SkipBuild -and -not $TrustMainCi -and (Test-Path $stampFile) -and (Test-Path
 if($reuse){Write-Host "  nothing changed since the last build of $Tag; reusing MeguLit.exe"}
 else{
  if ($TrustMainCi) {
-   Step "build using ci.yml results for $commit"
+   Step "build using ci.yml results for $ciCommit"
    $ea=$ErrorActionPreference
    try {
      $ErrorActionPreference='Continue'
