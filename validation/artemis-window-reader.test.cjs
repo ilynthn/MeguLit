@@ -56,10 +56,19 @@ test('Ricordo restores Japanese and moves both visible languages from Robert’s
   const paired=shown.map(e=>translations.get(e.hookSource));
   assert.deepEqual(paired,chinese);
   const actual=await boxes(shown,undefined,paired);
+  // The reader's window: Robert's box, Marco's box (240 px to the right), then the default box for the narration.
   assert.deepEqual(actual.map(b=>b.x),[115,355,100]);
   for(const [i,x] of [115,355].entries()){
-    for(const ink of [actual[i].ja,actual[i].zh]){
-      assert.ok(ink.left>=x-1 && ink.right<=x+815 && ink.top>=540 && ink.bottom<=721,JSON.stringify({i,ink}));
+    const {ja,zh}=actual[i];
+    assert.equal(Math.round(ja.left),x,'the Japanese starts at the script’s text origin: '+JSON.stringify({i,ja}));
+    // the translation's first glyph has its own side bearing: within 3 px of the Japanese above it
+    assert.ok(Math.abs(zh.left-ja.left)<=3,'the translation starts under the Japanese: '+JSON.stringify({i,ja,zh}));
+    assert.ok(zh.top>=ja.bottom-1,'the translation is below the Japanese: '+JSON.stringify({i,ja,zh}));
+    for(const ink of [ja,zh]){
+      assert.ok(ink.left>=x-3 && ink.right<=x+815 && ink.top>=541 && ink.bottom<=720,'inside the game’s text window: '+JSON.stringify({i,ink}));
     }
   }
+  // Both languages moved with the box, by the same 240 px.
+  assert.equal(Math.round(actual[1].ja.left-actual[0].ja.left),240);
+  assert.ok(Math.abs(actual[1].zh.left-actual[0].zh.left-240)<=2,JSON.stringify(actual.map(b=>b.zh.left)));
 });
