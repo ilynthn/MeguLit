@@ -70,7 +70,7 @@ function timeline(ex,game,{markEvery=true,side=true,actions=[]}={}){
  return steps;
 }
 /* GalWindowBridge's messages (core/gal-native.cjs reads them); every other record of a tape is HookBridge's */
-const GWB=new Set(['ready','bound','layout','readerInput','hookChoiceBoxes','artText','hookVisual','hotkey','bindHotkey','modeRequest','backlogHotkey','regionApplied','waitMarkerFrame','hotkeyState','error','dialogScene','dialogAway','dialogVisibility','choiceBoxes','ocrChoices','choiceOcr']);
+const GWB=new Set(['ready','bound','layout','readerInput','hookChoiceBoxes','artText','hookVisual','hotkey','bindHotkey','modeRequest','backlogHotkey','followHotkey','regionApplied','waitMarkerFrame','hotkeyState','error','dialogScene','dialogAway','dialogVisibility','choiceBoxes','ocrChoices','choiceOcr']);
 /* 2026-11-26 what the game's screen showed, as the cold test / a live capture saw it (not a bridge record): {t, screen:{type:'choices',
    texts:[...], until?}} -> a screenChoice step. The driver only notes when it came (o.screenChoices); nothing is fed to the reader, so
    options the hook did not turn into a choice stay unoffered and core/cardinal/checks.cjs choices() fails them as unseen by the player */

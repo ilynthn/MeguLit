@@ -794,6 +794,16 @@
    zh:'提示词保存失败，请重试',ja:'追加指示を保存できませんでした',en:'Could not save the prompt. Try again'})[document.documentElement.lang.slice(0,2)];};
   // Live position tracking (text-position.js): moves the text box for the current line without saving each move.
   bridge.galLayoutInfo = () => layoutInfo ? { ...layoutInfo } : null;
+  /* 2026-12-06 (QQ: 「我好像没有找到修改位置，然后可以搞个快捷键恢复跟随原位置」) the 回到原文位置 key (hotkeys 'follow', held while the bound
+     game is in front) does what the calibration tab's buttons do: a line on the game's own places drops the offset it was dragged by
+     and saves that with the game (回到游戏原字位置); the reader's own box measures the game's text place again (同步位置,
+     game-style-sync-ui.js). A dragged place stays until then: it is saved with the game like any position the user set. */
+  bridge.followGamePosition = () => {
+    if (bridge.textPlaceAnchorActive?.() !== true) { bridge.gameStyleResync?.('position'); return; }
+    if (bridge.gameStyleCommitReady?.() === false) return;
+    preferences = appearance.clean({ ...preferences, anchorDX: 0, anchorDY: 0 });
+    send({ type: 'galConfigure', settings: preferences }); bridge.saveGameProfileFromMenu?.(preferences); apply();
+  };
   bridge.previewGalPosition = values => { preferences = appearance.clean({ ...preferences, ...styleOnly(values) }); send({ type:'galPreview', settings:preferences });
    apply(); };
   bridge.restoreGalSettings = (saved, options = {}) => {

@@ -533,8 +533,26 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(want&&!noHotkeys&&RegisterHotKey(IntPtr.Zero,0x544,BacklogMods|0x4000,BacklogKey)){BacklogHeldKey=BacklogKey;BacklogHeldMods=BacklogMods;BacklogFailedKey=0;BacklogFailedMods=0;}
         else{BacklogFailedKey=BacklogKey;BacklogFailedMods=BacklogMods;BacklogRetryAt=DateTime.UtcNow.AddMilliseconds(1500);}
     }
+    /* a key held only while the bound game (or MeguLit's layer over it) is in front in translation mode, like the log key; a key another
+       program holds is tried again after 1.5 s, not every tick */
+    sealed class GameKey{
+        readonly int id;uint mods,key,heldMods,heldKey,failedMods,failedKey;DateTime retryAt=DateTime.MinValue;
+        public GameKey(int id){this.id=id;}
+        public void Want(uint m,uint k){if(!BridgeHotkeys.KeyValid(m,k)){m=0;k=0;}mods=m;key=k;}
+        public void Tick(bool inFront){
+            bool want=inFront&&key!=0;
+            if(want&&heldKey==key&&heldMods==mods||!want&&heldKey==0)return;
+            Release();
+            if(!want||key==failedKey&&mods==failedMods&&DateTime.UtcNow<retryAt)return;
+            if(RegisterHotKey(IntPtr.Zero,id,mods|0x4000,key)){heldKey=key;heldMods=mods;failedKey=0;failedMods=0;}
+            else{failedKey=key;failedMods=mods;retryAt=DateTime.UtcNow.AddMilliseconds(1500);}
+        }
+        public void Release(){if(heldKey!=0){UnregisterHotKey(IntPtr.Zero,id);heldKey=0;heldMods=0;}}
+    }
+    static readonly GameKey FollowKeyHold=new GameKey(0x545);
+    static bool GameKeyInFront(){IntPtr front=GetForegroundWindow();return TranslationMode&&Target!=IntPtr.Zero&&front!=IntPtr.Zero&&(GetAncestor(front,3)==GetAncestor(Target,3)||Overlay!=IntPtr.Zero&&GetAncestor(front,3)==GetAncestor(Overlay,3));}
     /* one place for what a key does, whether it came as WM_HOTKEY or from a mouse button (BridgeHotkeys) */
-    static void HotkeyAction(ulong id){if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover();}else if(id==0x541){Emit(new{type="hotkey"});}}
+    static void HotkeyAction(ulong id){if(id==0x545){Emit(new{type="followHotkey"});}else if(id==0x544){Emit(new{type="backlogHotkey"});}else if(id==0x543){BindHotkey();}else if(id==0x542){ToggleCover();}else if(id==0x541){Emit(new{type="hotkey"});}}
     static volatile bool HotkeysDirty;
     /* the keys as wanted now; tells the service when menu / cover / bind became held or lost (E476 "Alt+T is taken") */
     static void HotkeysApplied(bool noHotkeys,ref bool hotkey,ref bool coverHotkey,ref bool modeHotkey){BridgeHotkeys.ApplyGlobal(noHotkeys);bool h=!noHotkeys&&BridgeHotkeys.SlotOk(0),c=!noHotkeys&&BridgeHotkeys.SlotOk(1),m=!noHotkeys&&BridgeHotkeys.SlotOk(2);
@@ -687,7 +705,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         else if(type=="glass")GlassCommand(d);
         else if(type=="lookup"){bool open=Bool(d,"open");LookupOpen=open&&TranslationMode&&CoverEnabled;if(!open){LookupDragRegion=0;LookupGrip=null;}RefreshReaderPointer();}
         else if(type=="backlogHotkey")BacklogHotkeyConfigure(d);
-        else if(type=="hotkeys"){BridgeHotkeys.Configure(d);BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;HotkeysDirty=true;}
+        else if(type=="hotkeys"){BridgeHotkeys.Configure(d);BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;FollowKeyHold.Want(BridgeHotkeys.FollowMods,BridgeHotkeys.FollowKey);HotkeysDirty=true;}
         else if(type=="hotkeysPause"){object p;BridgeHotkeys.Pause(d.TryGetValue("paused",out p)&&p is bool&&(bool)p);HotkeysDirty=true;}
         else if(type=="wheelDecision"){int id;if(PointerGate!=null&&Int32.TryParse(Str(d,"id"),out id))PointerGate.ResolveWheel(id,Bool(d,"panel"),Bool(d,"panelUp"));}
         else if(type=="quit")Running=false;
@@ -1117,7 +1135,7 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
            helpers. Unset, everything below runs as before (users never set it) */
         bool noHotkeys=Environment.GetEnvironmentVariable("MEGULIT_NO_HOTKEYS")=="1";
         /* 2026-11-27 the keys are the player's (BridgeHotkeys.cs, core/hotkeys.cjs): Alt+T / Alt+H / Alt+M / Alt+L unless chosen otherwise */
-        BridgeHotkeys.ConfigureFromEnvironment();BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;BridgeHotkeys.InFront=MouseKeysInFront;BridgeHotkeys.ApplyGlobal(noHotkeys);BridgeHotkeys.UpdateMouseHook(noHotkeys);
+        BridgeHotkeys.ConfigureFromEnvironment();BacklogMods=BridgeHotkeys.LogMods;BacklogKey=BridgeHotkeys.LogKey;FollowKeyHold.Want(BridgeHotkeys.FollowMods,BridgeHotkeys.FollowKey);BridgeHotkeys.InFront=MouseKeysInFront;BridgeHotkeys.ApplyGlobal(noHotkeys);BridgeHotkeys.UpdateMouseHook(noHotkeys);
         bool hotkey=!noHotkeys&&BridgeHotkeys.SlotOk(0),coverHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(1),modeHotkey=!noHotkeys&&BridgeHotkeys.SlotOk(2);
         /* E476: a helper left running by another MeguLit folder (an older download) holds Alt+T: end it and take the keys */
         /* E540: side-by-side test copies (MEGULIT_SIDE_BY_SIDE=1, E530) share the PC with other MeguLit folders on purpose;
@@ -1128,10 +1146,10 @@ if(args.Length==2&&args[0]=="--art-scan-file"){Console.OutputEncoding=Encoding.U
         DateTime nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);
         var input=new Thread(delegate(){string line;while((line=Console.ReadLine())!=null){try{var command=Json.Deserialize<Dictionary<string,object>>(line);if(Str(command,"type")=="glass"){GlassCommand(command);continue;}Commands.Enqueue(command);}catch{}}Running=false;});input.IsBackground=true;input.Start();
         try{while(Running){Dictionary<string,object> command;while(Commands.TryDequeue(out command)){try{Command(command);}catch(Exception error){Emit(new{type="error",message=error.Message});}}Msg message;while(PeekMessage(out message,IntPtr.Zero,0,0,1)){if(message.message==0x0312)MaskAltRelease();if(message.message==0x0312){HotkeyAction(message.wParam.ToUInt64());}else{TranslateMessage(ref message);DispatchMessage(ref message);}}int fired;while(BridgeHotkeys.Fired.TryDequeue(out fired))HotkeyAction((ulong)BridgeHotkeys.Ids[fired]);
-          if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}
+          if(HotkeysDirty||BridgeHotkeys.PauseChanged()){HotkeysDirty=false;HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);BridgeHotkeys.UpdateMouseHook(noHotkeys);}try{ModeRequestTick();PickTick();Tick();}catch{}try{BacklogHotkeyTick(noHotkeys);}catch{}try{FollowKeyHold.Tick(!noHotkeys&&GameKeyInFront()&&!BridgeHotkeys.Paused);}catch{}
           /* E476: keys another program held are taken as soon as it lets go, so "not ready" heals by itself */
           if(!noHotkeys&&(!hotkey||!coverHotkey||!modeHotkey)&&DateTime.UtcNow>=nextHotkeyTry){nextHotkeyTry=DateTime.UtcNow.AddSeconds(2);HotkeysApplied(noHotkeys,ref hotkey,ref coverHotkey,ref modeHotkey);}
           try{Glass.Follow(Overlay,TranslationMode&&Target!=IntPtr.Zero&&LayersMayFloat&&IsShown&&Overlay!=IntPtr.Zero&&IsWindowVisible(Overlay)&&!IsIconic(Overlay)&&!IsIconic(Target));}catch{}Thread.Sleep(Dragging?8:Target==IntPtr.Zero?250:16);}}
-        finally{RevealGame(Target);TopmostGuard.Uninstall();UninstallShowWatch();ForgetGame();if(HookVerifier!=null)HookVerifier.Dispose();Restore();TextMask.Dispose();WaitMarker.Dispose();MaskLayer.Dispose();Glass.Dispose();BridgeHotkeys.ReleaseAll();if(BacklogHeldKey!=0)UnregisterHotKey(IntPtr.Zero,0x544);}return 0;
+        finally{RevealGame(Target);TopmostGuard.Uninstall();UninstallShowWatch();ForgetGame();if(HookVerifier!=null)HookVerifier.Dispose();Restore();TextMask.Dispose();WaitMarker.Dispose();MaskLayer.Dispose();Glass.Dispose();BridgeHotkeys.ReleaseAll();FollowKeyHold.Release();if(BacklogHeldKey!=0)UnregisterHotKey(IntPtr.Zero,0x544);}return 0;
     }
 }

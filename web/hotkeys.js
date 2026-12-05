@@ -12,16 +12,18 @@
  else root.MeguHotkeys=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
  'use strict';
- const ACTIONS=['bind','menu','cover','log'];
- const DEFAULTS={bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L'};
+ const ACTIONS=['bind','menu','cover','log','follow'];
+ const DEFAULTS={bind:'Alt+M',menu:'Alt+T',cover:'Alt+H',log:'Alt+L',follow:'Alt+R'};
  const NAMES={
   bind:{zh:'绑定窗口',en:'Bind window',ja:'ウィンドウ割り当て'},
   menu:{zh:'开关菜单',en:'Toggle menu',ja:'メニュー開閉'},
   cover:{zh:'开关内嵌 / 覆盖',en:'Toggle inline / overlay',ja:'埋め込み・オーバーレイ切替'},
-  log:{zh:'打开日志',en:'Open log',ja:'ログを開く'}};
+  log:{zh:'打开日志',en:'Open log',ja:'ログを開く'},
+  /* 2026-12-06 (QQ: 「搞个快捷键恢复跟随原位置」) the subtitles back on the game's own text after the box was dragged away */
+  follow:{zh:'回到原文位置',en:'Back to the game text position',ja:'元の文字位置に戻す'}};
  /* where a key works: the first three anywhere (as before), the log key only while the bound game is in front;
     a mouse button only ever while the bound game (or MeguLit's own layer) is in front */
- const SCOPE={bind:'global',menu:'global',cover:'global',log:'game'};
+ const SCOPE={bind:'global',menu:'global',cover:'global',log:'game',follow:'game'};
  const MODS=['Ctrl','Alt','Shift','Win'];
  const MOD_BITS={Alt:1,Ctrl:2,Shift:4,Win:8};
  const MOUSE={MouseMiddle:1,MouseX1:2,MouseX2:3};

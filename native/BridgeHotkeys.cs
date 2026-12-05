@@ -15,17 +15,17 @@ using System.Web.Script.Serialization;
    it takes the button only while the bound game (or MeguLit's own layer) is in front and passes it on untouched otherwise,
    so other programs keep their mouse buttons. While the 热键 panel records a key everything is let go (Pause). */
 public static class BridgeHotkeys {
-    public const int Menu=0,Cover=1,Bind=2,Log=3;
-    public static readonly int[] Ids={0x541,0x542,0x543,0x544};
-    static readonly string[] Names={"menu","cover","bind","log"};
-    public static readonly uint[] Mods=new uint[4],Keys=new uint[4],Mouse=new uint[4];
+    public const int Menu=0,Cover=1,Bind=2,Log=3,Follow=4;
+    public static readonly int[] Ids={0x541,0x542,0x543,0x544,0x545};
+    static readonly string[] Names={"menu","cover","bind","log","follow"};
+    public static readonly uint[] Mods=new uint[5],Keys=new uint[5],Mouse=new uint[5];
     static readonly uint[] HeldMods=new uint[3],HeldKeys=new uint[3];
     static readonly bool[] Ok={true,true,true};
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     static BridgeHotkeys(){Defaults();}
-    public static void Defaults(){Set(Menu,1,0x54,0);Set(Cover,1,0x48,0);Set(Bind,1,0x4D,0);Set(Log,1,0x4C,0);}
+    public static void Defaults(){Set(Menu,1,0x54,0);Set(Cover,1,0x48,0);Set(Bind,1,0x4D,0);Set(Log,1,0x4C,0);Set(Follow,1,0x52,0);}
     static void Set(int i,uint mods,uint key,uint mouse){Mods[i]=mods;Keys[i]=key;Mouse[i]=mouse;}
     /* a keyboard key: Alt (1), Ctrl (2) or Win (8), maybe Shift (4), plus one key that is not itself a modifier */
     internal static bool KeyValid(uint mods,uint key){return key>=0x08&&key<=0xFE&&key!=0x10&&key!=0x11&&key!=0x12&&key!=0x5B&&key!=0x5C&&key!=0xA0&&key!=0xA1&&key!=0xA2&&key!=0xA3&&key!=0xA4&&key!=0xA5&&(mods&~15u)==0&&(mods&11u)!=0;}
@@ -34,7 +34,7 @@ public static class BridgeHotkeys {
     static uint Num(Dictionary<string,object> d,string k){object v;if(d==null||!d.TryGetValue(k,out v)||v==null)return 0;try{double x=Convert.ToDouble(v);return x<0||x>255?0u:(uint)x;}catch{return 0;}}
     /* {menuMods,menuKey,menuMouse,...} (web/hotkeys.js nativeSpec); an action left out keeps its key, a broken one is off */
     public static void Configure(Dictionary<string,object> d){
-        for(int i=0;i<4;i++){string n=Names[i];if(d==null||!d.ContainsKey(n+"Mods"))continue;uint m=Num(d,n+"Mods"),k=Num(d,n+"Key"),mo=Num(d,n+"Mouse");
+        for(int i=0;i<Names.Length;i++){string n=Names[i];if(d==null||!d.ContainsKey(n+"Mods"))continue;uint m=Num(d,n+"Mods"),k=Num(d,n+"Key"),mo=Num(d,n+"Mouse");
             if(mo!=0){if(MouseValid(m,mo))Set(i,m,0,mo);else Set(i,0,0,0);}
             else if(k!=0&&KeyValid(m,k))Set(i,m,k,0);else Set(i,0,0,0);}
     }
@@ -64,6 +64,10 @@ public static class BridgeHotkeys {
     /* the log key for BacklogHotkeyTick: its keyboard key, or none */
     public static uint LogMods{get{return Keys[Log]!=0?Mods[Log]:0;}}
     public static uint LogKey{get{return Keys[Log];}}
+    /* 2026-12-06 (QQ: 「搞个快捷键恢复跟随原位置」) the follow key (回到原文位置, Alt+R by default) is held like the log key: only while the
+       bound game is in front (GalWindowBridge.FollowHotkeyTick) */
+    public static uint FollowMods{get{return Keys[Follow]!=0?Mods[Follow]:0;}}
+    public static uint FollowKey{get{return Keys[Follow];}}
 
     /* ---- mouse ---- */
     delegate IntPtr LowLevelProc(int code,IntPtr wParam,IntPtr lParam);
@@ -87,7 +91,7 @@ public static class BridgeHotkeys {
     /* Alt 1, Ctrl 2, Shift 4, Win 8 as held right now */
     static uint ModsNow(){uint m=0;if(GetAsyncKeyState(0x12)<0)m|=1;if(GetAsyncKeyState(0x11)<0)m|=2;if(GetAsyncKeyState(0x10)<0)m|=4;if(GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0)m|=8;return m;}
     /* the slot a button (1 middle, 2 X1, 3 X2) with these modifiers belongs to, or -1 */
-    internal static int MouseSlot(uint button,uint mods){for(int i=0;i<4;i++)if(Mouse[i]!=0&&Mouse[i]==button&&Mods[i]==mods)return i;return -1;}
+    internal static int MouseSlot(uint button,uint mods){for(int i=0;i<Mouse.Length;i++)if(Mouse[i]!=0&&Mouse[i]==button&&Mods[i]==mods)return i;return -1;}
     /* the button a low-level mouse message is about (0 for anything else) and whether it went down */
     internal static uint MouseButton(uint message,uint mouseData,out bool down){
         down=message==0x207||message==0x20B;
@@ -112,7 +116,7 @@ public static class BridgeHotkeys {
         return CallNextHookEx(Hook,code,w,l);
     }
     /* the hook runs only while some action is on a mouse button */
-    public static void UpdateMouseHook(bool noHotkeys){bool want=!noHotkeys&&(Mouse[0]|Mouse[1]|Mouse[2]|Mouse[3])!=0;if(want&&HookThread==null)StartMouseHook();else if(!want&&HookThread!=null)StopMouseHook();}
+    public static void UpdateMouseHook(bool noHotkeys){bool want=!noHotkeys&&(Mouse[0]|Mouse[1]|Mouse[2]|Mouse[3]|Mouse[4])!=0;if(want&&HookThread==null)StartMouseHook();else if(!want&&HookThread!=null)StopMouseHook();}
     static void StartMouseHook(){
         var ready=new ManualResetEvent(false);
         var thread=new Thread(delegate(){
@@ -133,6 +137,7 @@ public static class BridgeHotkeys {
         Configure(new Dictionary<string,object>{{"menuMods",0},{"menuKey",0},{"menuMouse",2},{"coverMods",2},{"coverKey",0},{"coverMouse",1},{"logMods",0},{"logKey",0},{"logMouse",0},{"bindMods",3},{"bindKey",0x71},{"bindMouse",0}});
         bool ok=MouseSlot(2,0)==Menu&&MouseSlot(2,1)==-1&&MouseSlot(1,2)==Cover&&MouseSlot(3,0)==-1&&Keys[Bind]==0x71&&Mods[Bind]==3&&LogKey==0&&Keys[Menu]==0;
         Configure(new Dictionary<string,object>{{"coverMods",0},{"coverKey",0},{"coverMouse",1}});ok=ok&&Mouse[Cover]==0&&Mouse[Menu]==2;
-        Defaults();return ok&&Keys[Menu]==0x54&&LogKey==0x4C;
+        ok=ok&&FollowKey==0x52&&FollowMods==1;Configure(new Dictionary<string,object>{{"followMods",0},{"followKey",0},{"followMouse",3}});ok=ok&&MouseSlot(3,0)==Follow&&FollowKey==0;
+        Defaults();return ok&&Keys[Menu]==0x54&&LogKey==0x4C&&FollowKey==0x52;
     }
 }

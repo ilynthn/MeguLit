@@ -260,7 +260,9 @@
   beforeSaveStatus?.(m);
   if('processAttached' in m)paintStreamProbe();
   if(m.type==='gameClosed'&&saving){clearSave();paint();}
+  if(m.type==='followHotkey')b.followGamePosition?.();
  };
+ b.gameStyleResync=resync;
  b.calibrationMenuOpened=dialog=>{if(!session.key)session.load('',session.name,values(),getMap(),0,[]);wire(dialog);buildImports(dialog);send({type:'gameStyleImportList'});
   paint();};
  // Two import groups (user, 2026-11-02): text appearance, and position/wrapping with its coordinate map. Each previews a

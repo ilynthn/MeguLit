@@ -25,7 +25,7 @@ test('Settings → 热键 records a combination and a mouse side button, refuses
  /* to Settings, then its 热键 section (in 游戏中) */
  await until('the settings tab',`(()=>{const b=[...document.querySelectorAll('button,a')].find(e=>/^(设置|Settings)$/.test(e.textContent.trim()));if(!b)return false;b.click();return true;})()`);
  await until('the 热键 section in the settings nav',`(()=>{const b=document.querySelector('.settings-nav [data-section=hotkeys]');if(!b)return false;b.click();return true;})()`);
- await until('the hotkeys panel',`document.querySelectorAll('.megu-hotkeys-row').length===4`);
+ await until('the hotkeys panel',`document.querySelectorAll('.megu-hotkeys-row').length===5`);
  /* the page fades in after the route change: wait until the key box is what a click would hit */
  await until('the panel on screen',`(()=>{/* the first-start notices open late; they are not what is tested here */document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});const e=document.querySelector('.megu-hotkeys-row[data-action=menu] [data-record]');e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!hit&&e.contains(hit);})()`);
  await sleep(1500);
