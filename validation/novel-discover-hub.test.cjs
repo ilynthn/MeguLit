@@ -142,18 +142,18 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   assert.equal(await run('return document.querySelector(".nw-hero [data-nw-shelf]").textContent;'), '加入书架');
   assert.equal(await run('return getComputedStyle(document.querySelector(".nv-hub-chrome")).display;'), 'none', '作品页占满页面，来源栏收起');
   await run('document.querySelector(".nw-toc [data-nw-read=\\"1\\"]").click(); return true;');
-  await until('Boolean(document.querySelector(".nw-bar [data-nw-shelf]"))');
+  await until('Boolean(document.querySelector(".nwb-top [data-nwb-shelf-add]"))');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save");'), [], '没加入书架的作品不记进度');
-  await run('document.querySelector(".nw-bar [data-nw-shelf]").click(); return true;');
-  await until('!document.querySelector(".nw-bar [data-nw-shelf]")');
+  await run('document.querySelector(".nwb-top [data-nwb-shelf-add]").click(); return true;');
+  await until('!document.querySelector(".nwb-top [data-nwb-shelf-add]")');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save").map(call => call[1]);'),
     [{ id: 'novel-00000000000000b2', chapterIdx: 1, percent: 2 / 8 }], '在阅读页加入书架，当前这一话就是进度');
-  await run('document.querySelector("[data-nw-next]").click(); return true;');
+  await run('document.querySelector("[data-nwb-chapter=\\"1\\"]").click(); return true;');
   await until('calls.filter(call => call[0] === "novel_progress_save").length === 2');
   assert.deepEqual(await run('return calls.filter(call => call[0] === "novel_progress_save")[1][1];'), { id: 'novel-00000000000000b2', chapterIdx: 2, percent: 3 / 8 });
 
-  /* 回到搜索结果，再回书架：两本网文都在，带话数和来源 */
-  await run('document.querySelector("[data-nw-back]").click(); return true;');
+  /* 回到搜索结果，再回书架：两本网文都在，带话数和来源（阅读页的返回在它自己的顶栏里） */
+  await run('document.querySelector("[data-nwb-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-hero [data-nw-shelf]"))');
   await run('document.querySelector("[data-nw-back]").click(); return true;');
   await until('document.querySelectorAll(".nw-item [data-nw-shelf][data-on]").length === 2');

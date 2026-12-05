@@ -162,12 +162,12 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await run('hold("zh"); calls.length = 0; document.querySelector(".nw-item [data-nw-work]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[aria-busy=true]"))');
   await run('document.querySelector(".nw-toc [data-nw-read=\\"0\\"]").click(); return true;');
-  await until('Boolean(document.querySelector(".nw-reader .nw-ja"))');
+  await until('Boolean(document.querySelector(".nwb .nw-ja"))');
   assert.deepEqual(await calls('novel_web_chapter'), [{ id: 'n9669bk', chapter: '1' }], '先只读日文');
   await run('release("zh"); return true;');
-  await until('calls.filter(call => call[0] === "novel_web_chapter").length === 2 && Boolean(document.querySelector(".nw-reader .nw-zh"))');
+  await until('calls.filter(call => call[0] === "novel_web_chapter").length === 2 && Boolean(document.querySelector(".nwb .nw-zh"))');
   assert.deepEqual((await calls('novel_web_chapter'))[1], { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话带上中文重读');
-  assert.match(await run('return document.querySelector(".nw-reader .nw-zh").textContent;'), /正文。/);
-  await run('document.querySelector("[data-nw-back]").click(); return true;');
+  assert.match(await run('return document.querySelector(".nwb .nw-zh").textContent;'), /正文。/);
+  await run('document.querySelector("[data-nwb-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
 });

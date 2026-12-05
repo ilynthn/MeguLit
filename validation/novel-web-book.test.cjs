@@ -85,7 +85,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 window.mount = async (chapter = 0) => {
   window.nv?.destroy();
   document.getElementById('host').replaceChildren();
-  window.nv = mountWebNovel(document.getElementById('host'), { api, locale: 'zh', esc, toast: () => {}, source: 'syosetu' });
+  window.nv = mountWebNovel(document.getElementById('host'), { api, locale: 'zh', esc, toast: () => {}, source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
   await window.nv.openWork('n9999zz', { chapter });
   return window.settle();
 };
