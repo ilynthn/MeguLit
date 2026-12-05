@@ -17,7 +17,7 @@ import {feedbackPost,syncPendingFeedback} from './feedback.js';
 import {settle,trackIssue,issueNumber,syncTrackers} from './issue-trackers.js';
 /* E397 public profiles, follows, 同好 */
 import {profileOwn,profileCard,followEdit,followingFeed,kindred,socialDeletes,profileReport,profileAppeal} from './social.js';
-import {avatarUpload,avatarDelete,avatarGet,avatarReport,avatarsFor,avatarStatus,avatarAppeal,avatarReview,signReview,cleanupAvatars,hotStatements,hotWordsGet,settleDue} from './community.js';
+import {bannerUpload,bannerDelete,bannerGet,bannerStatus,bannerFor,avatarUpload,avatarDelete,avatarGet,avatarReport,avatarsFor,avatarStatus,avatarAppeal,avatarReview,signReview,cleanupAvatars,hotStatements,hotWordsGet,settleDue} from './community.js';
 /* #117 交流 board */
 import {forumRoute,forumDeletes,cleanupForumImages} from './forum.js';
 import {newsGet,hotWordsDailyGet,refreshDaily,imageGet,articleGet} from './daily.js';
@@ -50,7 +50,7 @@ import {updatePolicy,updateGuard} from './update-policy.js';
    internet café or a school behind one IP no longer share 120 a minute; 'ip-shared' still caps one IP as a whole.
    Old: ip 120/60 s, lb-get 60, adapt-get 120/h, avatar-get 600, hot 60, daily 60, daily-img 240, release 30,
    social-get 120, forum-get 120. */
-export const RATE={'seed-usage':[60,3600],ip:[600,60],user:[600,60],'ip-shared':[3000,60],'adapt-feed':[60,3600],'adapt-pack':[1200,3600],'adapt-report':[30,3600],'autoprof-report':[30,3600],'cardinal-score':[60,3600],'autoprof-credit':[30,3600],'profile-runtime':[6,3600],probe:[64,3600],contrib:[96,3600],'probe-full':[300,3600],feedback:[4,3600],'feedback-day':[12,86400],'lb-post':[6,600],'lb-id':[20,3600],'lb-get':[300,60],'adapt-post':[30,3600],'adapt-get':[600,3600],diag:[20,3600],'diag-dl':[30,3600],avatar:[5,3600],'avatar-get':[1200,60],report:[20,3600],hot:[300,60],daily:[300,60],'daily-img':[900,60],release:[120,60],appeal:[3,86400],profile:[30,3600],'social-get':[600,60],follow:[60,3600],'profile-report':[3,86400],'profile-appeal':[3,86400],'forum-get':[600,60],'forum-post':[5,3600],'forum-reply':[30,3600],'forum-day':[60,86400],'forum-ip':[40,3600],'forum-img':[60,3600]};
+export const RATE={'seed-usage':[60,3600],ip:[600,60],user:[600,60],'ip-shared':[3000,60],'adapt-feed':[60,3600],'adapt-pack':[1200,3600],'adapt-report':[30,3600],'autoprof-report':[30,3600],'cardinal-score':[60,3600],'autoprof-credit':[30,3600],'profile-runtime':[6,3600],probe:[64,3600],contrib:[96,3600],'probe-full':[300,3600],feedback:[4,3600],'feedback-day':[12,86400],'lb-post':[6,600],'lb-id':[20,3600],'lb-get':[300,60],'adapt-post':[30,3600],'adapt-get':[600,3600],diag:[20,3600],'diag-dl':[30,3600],avatar:[5,3600],banner:[5,3600],'avatar-get':[1200,60],report:[20,3600],hot:[300,60],daily:[300,60],'daily-img':[900,60],release:[120,60],appeal:[3,86400],profile:[30,3600],'social-get':[600,60],follow:[60,3600],'profile-report':[3,86400],'profile-appeal':[3,86400],'forum-get':[600,60],'forum-post':[5,3600],'forum-reply':[30,3600],'forum-day':[60,86400],'forum-ip':[40,3600],'forum-img':[60,3600]};
 const encoder=new TextEncoder();
 const hex=buffer=>[...new Uint8Array(buffer)].map(b=>b.toString(16).padStart(2,'0')).join('');
 export async function sha256(value){return hex(await crypto.subtle.digest('SHA-256',typeof value==='string'?encoder.encode(value):value));}
@@ -201,7 +201,7 @@ export async function leaderboardDelete(request,url,env,ip,now=new Date()){
  return removeSubjects(env,[...new Set([(await subjects(request,env,id,now)).account,await sha256(id)])].filter(Boolean));
 }
 export async function removeSubjects(env,hashes){
- await avatarDelete(env,hashes);
+ await avatarDelete(env,hashes);await bannerDelete(env,hashes);
  await env.DB.batch([...hashes.flatMap(h=>['leaderboard_stats','leaderboard_games','leaderboard_users','hot_lookups'].map(table=>env.DB.prepare(`DELETE FROM ${table} WHERE id_hash=?`).bind(h))),...socialDeletes(env,hashes),...forumDeletes(env,hashes)]);
  return json({ok:true});
 }
@@ -285,7 +285,7 @@ async function overall(request,env,ip,now){
  return hit(env,'ip',ip,now.getTime());
 }
 /* ---- router ---------------------------------------------------------------------------------------------------- */
-const social={json,fail,readJSON,hit,sha256,authenticate,avatarsFor,signReview};
+const social={json,fail,readJSON,hit,sha256,authenticate,avatarsFor,bannerFor,signReview};
 export async function handle(request,env,now=new Date(),ctx=null){
  const url=new URL(request.url),cors=corsHeaders(request,env),path=url.pathname.replace(/\/+$/,'')||'/';
  if(request.method==='OPTIONS')return new Response(null,{status:Object.keys(cors).length?204:403,headers:cors});
@@ -307,6 +307,12 @@ export async function handle(request,env,now=new Date(),ctx=null){
    if(request.method==='GET')response=await avatarStatus(env,who.primary);
    else if(!await hit(env,'avatar',who.primary||ip,now.getTime()))response=fail('RATE_LIMITED',429);
    else response=request.method==='POST'?await avatarUpload(request,env,who.primary,now):request.method==='DELETE'?await avatarDelete(env,[who.primary]):fail('METHOD_NOT_ALLOWED',405);}
+  /* 1.4.32 profile banners (relay/src/community.js): same id, sign-in and hourly limit as the avatar */
+  else if(path==='/api/leaderboard/banner'){const who=await subjects(request,env,url.searchParams.get('id'),now);
+   if(request.method==='GET')response=await bannerStatus(env,who.primary);
+   else if(!await hit(env,'banner',who.primary||ip,now.getTime()))response=fail('RATE_LIMITED',429);
+   else response=request.method==='POST'?await bannerUpload(request,env,who.primary,now):request.method==='DELETE'?await bannerDelete(env,[who.primary]):fail('METHOD_NOT_ALLOWED',405);}
+  else if(/^\/api\/banner\/[0-9a-f]{32}$/.test(path)&&request.method==='GET')response=await hit(env,'avatar-get',ip,now.getTime())?await bannerGet(env,path.split('/').pop()):fail('RATE_LIMITED',429);
   else if(/^\/api\/avatar\/[0-9a-f]{32}$/.test(path)&&request.method==='GET')response=await hit(env,'avatar-get',ip,now.getTime())?await avatarGet(env,path.split('/').pop()):fail('RATE_LIMITED',429);
   else if(/^\/api\/avatar\/[0-9a-f]{32}\/report$/.test(path)&&request.method==='POST'){const who=await subjects(request,env,url.searchParams.get('id'),now);response=await hit(env,'report',who.primary||ip,now.getTime())?await avatarReport(env,path.split('/')[3],who.primary||'ip:'+ip,now):fail('RATE_LIMITED',429);}
   /* E397 profiles and follows (relay/src/social.js) */

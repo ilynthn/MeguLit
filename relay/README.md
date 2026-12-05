@@ -8,6 +8,7 @@ One Cloudflare Worker that MeguLit's online features talk to, so nothing depends
 | `POST /api/adaptation`, `POST /api/adaptation/query`, `GET /api/adaptation?fp=` | 共享适配 (`services/shared-adaptation-sync.cjs`) | D1 `adaptation_records` |
 | `POST` / `GET` / `DELETE /api/leaderboard` | 排行榜 (`services/leaderboard.cjs`) | D1 `leaderboard_*` |
 | `POST/GET/DELETE /api/leaderboard/avatar`, `GET /api/avatar/:id`, `POST /api/avatar/:id/report` | 排行榜头像 | R2 `avatars/`, D1 `avatars`, `avatar_reports`, `moderation_queue` |
+| `POST/GET/DELETE /api/leaderboard/banner`, `GET /api/banner/:id` | 个人主页背景图 | R2 `banners/`, D1 `banners` |
 | `GET /api/hotwords` + weekly cron | 每周热词 | D1 `hot_lookups` (raw, deleted after settling), `hot_awards`, `hot_weeks` |
 | `/api/auth/*`, `/api/me`, `/api/sync/*` | 账号与云同步 (`relay/ACCOUNTS.md`) | D1 `accounts`, `account_sessions`, `sync_records` |
 | `GET /api/health` | checks | none |
@@ -248,6 +249,28 @@ POST   /api/avatar/<avatar id>/report[?id=<uuid>]   → {"ok":true,"hidden":bool
 With `authorization: Bearer <account token>` the account is the identity instead of the install id (one row and one
 avatar across PCs). The user must have joined the leaderboard first (403 `NOT_JOINED`). Leaderboard rows carry
 `avatar` (the approved id or null); avatar ids are random per upload and say nothing about the user.
+
+### Profile banners (1.4.32)
+
+```
+POST   /api/leaderboard/banner?id=<uuid>   body: still WebP, 3:1, 480–960 px wide, ≤ 160 KB, content-type image/webp
+                                            → {"ok":true,"status":"approved"|"rejected","reason","banner":"<32 hex>"|null}
+GET    /api/leaderboard/banner?id=<uuid>   → {"banner":"<32 hex>"|null}
+DELETE /api/leaderboard/banner?id=<uuid>   → {"ok":true}
+GET    /api/banner/<banner id>              → image/webp, only while the row in `banners` exists
+```
+
+Same identity, `NOT_JOINED` rule and hourly limit (5 uploads, bucket `banner`) as the avatar. The bytes go through the
+same vision check first; a refused picture is not stored and the previous banner stays (no appeal). The app crops and
+encodes 960×320 WebP. Profile cards (`GET /api/profile/:pid`) carry `banner`. Leaving the leaderboard or deleting the
+account removes it. To take one user's banner down by hand:
+
+```
+npx wrangler d1 execute megulit-relay --remote --command "DELETE FROM banners WHERE id_hash=(SELECT id_hash FROM profiles WHERE pid='<pid>')"
+```
+
+(the R2 object under `banners/` can then be deleted with `npx wrangler r2 object delete`; it is never served without
+its row).
 
 ### Appeals (the check got it wrong)
 

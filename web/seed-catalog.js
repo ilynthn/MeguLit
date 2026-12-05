@@ -247,7 +247,7 @@ export function openSeedCatalog({api,locale,esc,toast}){
    let count=info.count;
    if(!result.offline&&known(result.count)){
     count=result.count;info.count=count;info.stale=false;
-    const c=engineView.querySelector('[data-engine-count]');c.textContent=countText(count);c.removeAttribute('title');
+    const c=engineView.querySelector('[data-engine-count]');c.textContent=countText(count);c.title='';
    }
    const pages=known(count)&&count>0?Math.ceil(count/100):0;
    const games=result.games.length?`<ul class="sc-grid">${result.games.map(g=>cardHTML(g,locale,mode,esc,false)).join('')}</ul>`:`<p class="sc-empty">${esc(t.empty)}</p>`;

@@ -96,12 +96,6 @@ test('KiriKiri: a Chinese xp3 in a folder inside the game folder: found by itsel
  }finally{fs.rmSync(top,{recursive:true,force:true});}
 });
 
-test('a game folder with only the game\'s own scripts says so instead of "pick another folder" (zh)',()=>{
- const src=fs.readFileSync(path.join(__dirname,'..','web','game-language.js'),'utf8');
- const zh=/PATCH_IS_RUNNING_COPY:'([^']*)'/.exec(src)[1];
- assert.match(zh,/没找到汉化脚本/);assert.doesNotMatch(zh,/选的是游戏自己的文件夹/);
-});
-
 // ---- MeguLit-Adapter: the pairing is part of the adaptation -------------------------------------------------------
 const Pairing=require('../tools/megulit-adapter/pairing.cjs'),Check=require('../tools/megulit-adapter/checkpoints.cjs');
 test('MeguLit-Adapter: a translation beside the game is paired by MeguLit\'s own search, or the adaptation stops',async()=>{

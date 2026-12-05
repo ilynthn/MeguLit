@@ -12,7 +12,7 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edg
 const PROBE=err=>`(async()=>{const old=document.querySelector('#reader-notice [data-reader-diagnostics]');old&&old.remove();window.__megulitTest.readerNotice(${JSON.stringify(err)},2);await new Promise(r=>setTimeout(r,300));
  const p=document.querySelector('#reader-notice'),q=n=>n.getBoundingClientRect(),lines=n=>Math.round(q(n).height/parseFloat(getComputedStyle(n).lineHeight==='normal'?parseFloat(getComputedStyle(n).fontSize)*1.4:getComputedStyle(n).lineHeight));
  const title=p.querySelector('.reader-notice-title'),buttons=[...p.querySelectorAll('.reader-notice-actions>button')];
- return {panel:q(p).toJSON(),title:q(title).toJSON(),titleH:title.scrollHeight,fs:parseFloat(getComputedStyle(title).fontSize),detail:p.querySelector('.reader-notice-detail').textContent,tip:p.title,close:q(p.querySelector('.reader-notice-close')).toJSON(),
+ return {panel:q(p).toJSON(),title:q(title).toJSON(),titleH:title.scrollHeight,fs:parseFloat(getComputedStyle(title).fontSize),detail:p.querySelector('.reader-notice-detail').textContent,tip:p.dataset.tooltip,close:q(p.querySelector('.reader-notice-close')).toJSON(),
   buttons:buttons.map(b=>({r:q(b).toJSON(),ws:getComputedStyle(b).whiteSpace,fit:b.scrollWidth<=b.clientWidth+1,fs:parseFloat(getComputedStyle(b).fontSize)}))};})()`;
 test('reader notice: one-line title and buttons, readable message, buttons wrap together on a narrow window',{skip:!hasEdge&&'Edge not installed',timeout:CI?400000:180000},async()=>{
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-reader-notice-'));const root=path.join(temp,'root');fs.mkdirSync(root);
@@ -27,9 +27,9 @@ test('reader notice: one-line title and buttons, readable message, buttons wrap 
   // The reader status arrives asynchronously after the home window is ready.
   const title = await cdp.evaluate(`new Promise(resolve => {
    const panel = document.querySelector('#reader-notice');
-   if (panel.title) return resolve(panel.title);
-   const changed = new MutationObserver(() => { changed.disconnect(); resolve(panel.title); });
-   changed.observe(panel, {attributes:true, attributeFilter:['title']});
+   if (panel.dataset.tooltip) return resolve(panel.dataset.tooltip);
+   const changed = new MutationObserver(() => { changed.disconnect(); resolve(panel.dataset.tooltip); });
+   changed.observe(panel, {attributes:true, attributeFilter:['data-tooltip']});
   })`);
   assert.equal(title,startupError);
   await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('library');return 1;})()`);

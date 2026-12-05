@@ -4,7 +4,7 @@
      that account's leaderboard row, so a reader must have joined the leaderboard first.
    - Privacy: a profile is private by default. Only a public profile gets a pid on the board, can be opened by others,
      followed, or suggested as 同好. "Recently reading" only ever comes from readers who share game titles.
-   - ctx carries the worker helpers (json, fail, readJSON, hit, sha256, authenticate, avatarsFor) so this file does not
+   - ctx carries the worker helpers (json, fail, readJSON, hit, sha256, authenticate, avatarsFor, bannerFor) so this file does not
      import worker.js. */
 import {validateProfile,PROFILE,PID,REPORT_KINDS,cleanReportReason,mdText} from './validate.js';
 
@@ -44,12 +44,17 @@ export async function profileOwn(request,env,ip,now,ctx){
 export async function profileCard(request,env,ip,now,ctx,pid){
  if(!PID.test(pid))return ctx.fail('NOT_FOUND',404);
  const viewer=await me(request,env,now,ctx);if(!await ctx.hit(env,'social-get',viewer||ip,now.getTime()))return ctx.fail('RATE_LIMITED',429);
- const row=await env.DB.prepare('SELECT p.id_hash,p.bio,u.name FROM profiles p JOIN leaderboard_users u ON u.id_hash=p.id_hash WHERE p.pid=? AND p.public=1 AND p.hidden=0').bind(pid).first();
+ const row=await env.DB.prepare('SELECT p.id_hash,p.bio,u.name,u.level,u.element,u.share_games FROM profiles p JOIN leaderboard_users u ON u.id_hash=p.id_hash WHERE p.pid=? AND p.public=1 AND p.hidden=0').bind(pid).first();
  if(!row)return ctx.fail('NOT_FOUND',404);
  const avatars=await ctx.avatarsFor(env,[row.id_hash]);
  const following=viewer?!!await env.DB.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').bind(viewer,row.id_hash).first():false;
  const followers=(await env.DB.prepare('SELECT COUNT(*) n FROM follows WHERE followee=?').bind(row.id_hash).first())?.n||0;
- return ctx.json({ok:true,pid,name:row.name,avatar:avatars.get(row.id_hash)||null,bio:row.bio,favorites:await favoritesOf(env,row.id_hash),recent:await recentOf(env,row.id_hash),followers,following,me:viewer===row.id_hash});
+ /* 1.4.32 the card also carries what the leaderboard already shows of this reader (level, element, all-time totals),
+    the banner, and their most-read games only while they share game titles */
+ const all=await env.DB.prepare("SELECT characters,seconds,words,streak FROM leaderboard_stats WHERE id_hash=? AND period='all' AND period_key='all'").bind(row.id_hash).first();
+ const games=row.share_games?(await env.DB.prepare('SELECT title,characters,seconds FROM leaderboard_games WHERE id_hash=? ORDER BY characters DESC LIMIT ?').bind(row.id_hash,PROFILE.games).all()).results.map(g=>({title:g.title,characters:g.characters,seconds:g.seconds})):[];
+ return ctx.json({ok:true,pid,name:row.name,avatar:avatars.get(row.id_hash)||null,banner:await ctx.bannerFor(env,row.id_hash),level:row.level||0,element:row.element||'',
+  stats:{characters:all?.characters||0,seconds:all?.seconds||0,words:all?.words||0,streak:all?.streak||0},games,bio:row.bio,favorites:await favoritesOf(env,row.id_hash),recent:await recentOf(env,row.id_hash),followers,following,me:viewer===row.id_hash});
 }
 
 /* POST / DELETE /api/follow/:pid */
@@ -127,7 +132,7 @@ export async function profileReport(request,env,ip,now,ctx,pid){
    `- kind: \`${kind}\``,`- reason: ${reason.reason?mdText(reason.reason):'(none given)'}`,`- nickname: ${mdText(row.name)}`,`- signature: ${row.bio?mdText(row.bio):'(empty)'}`,
    `- favourites: ${favorites.length?favorites.map(f=>mdText(f.title)).join(' / '):'(none)'}`,`- picture: ${picture?`[private link, 72 h](${picture})`:'(none)'}`,`- pid: \`${pid}\``,'',
    'Restore (nothing wrong):',...sql(`UPDATE profiles SET hidden=0 WHERE pid='${pid}'; UPDATE moderation_queue SET resolved_at=unixepoch() WHERE kind='profile' AND subject='${pid}'`),
-   'Clear it (signature and favourites removed, profile stays private; remove the picture separately if needed):',...sql(`UPDATE profiles SET bio='',public=0,hidden=0 WHERE pid='${pid}'; DELETE FROM profile_favorites WHERE id_hash=(SELECT id_hash FROM profiles WHERE pid='${pid}'); UPDATE moderation_queue SET resolved_at=unixepoch() WHERE kind='profile' AND subject='${pid}'`)].join('\n');
+   'Clear it (signature, favourites and banner removed, profile stays private; remove the picture separately if needed):',...sql(`UPDATE profiles SET bio='',public=0,hidden=0 WHERE pid='${pid}'; DELETE FROM profile_favorites WHERE id_hash=(SELECT id_hash FROM profiles WHERE pid='${pid}'); DELETE FROM banners WHERE id_hash=(SELECT id_hash FROM profiles WHERE pid='${pid}'); UPDATE moderation_queue SET resolved_at=unixepoch() WHERE kind='profile' AND subject='${pid}'`)].join('\n');
   try{const r=await (env.fetch||fetch)(`https://api.github.com/repos/${repo}/issues`,{method:'POST',headers:{authorization:'Bearer '+token,accept:'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'megulit-relay','content-type':'application/json'},
     body:JSON.stringify({title:`[主页举报] ${kind} · ${row.name}`.slice(0,200),body:text,labels:['profile-report']})});
    if(r.ok){const data=await r.json().catch(()=>({}));issueUrl=typeof data.html_url==='string'?data.html_url:'';}}catch{}

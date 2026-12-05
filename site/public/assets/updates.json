@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-05",
+  "text": "1.4.32：个人主页改成可放背景图的资料卡，能看别人公开的资料卡，登录用户默认参加排行榜和公开资料卡（升级时提示一次，可在「共享与隐私」里关掉）；首页双击抽卡从整个游戏库抽。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.32: the profile is a card with your own banner, others' public cards can be viewed, and signed-in users share on the leaderboard and their card by default (a one-time notice; turn it off under Sharing & privacy); the home draw picks from the whole library. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.32：プロフィールを背景画像付きのカードに刷新し、他の人の公開カードを見られるように、ログイン中は既定でランキングとカードを公開（初回に案内、「共有とプライバシー」でオフ可）、ホームの抽選はライブラリ全体から"
+ },
+ {
   "date": "2026-12-04",
   "text": "1.4.31：新手引导加到 16 步、主界面教程分章配图；有新版时每次打开都提示更新；游戏库新增品牌、类型、题材、时长等筛选，卡片和详情页显示类型；游戏库和书架都能连接自己的 NAS、网站或自建书库（Alist、WebDAV、局域网共享、OPDS、Komga、LANraragi），搜索并下载回本地；书架「发现」成为统一入口，网文能加入书架；整个文件夹拖进来即可导入；隐藏游戏不再出现在学习页等修复。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.31: a 16-step in-game tour and a chaptered tutorial with screenshots; an update prompt at every start while a newer version exists; game library filters by brand, genre, theme, length and more, with genres on cards and the detail page; the game library and bookshelf connect to your own NAS, website or self-hosted library (Alist, WebDAV, LAN shares, OPDS, Komga, LANraragi) to search and download back; Discover is the single bookshelf entry and web novels can be added to the shelf; drag a folder in to import; hidden games no longer show in learning and other fixes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

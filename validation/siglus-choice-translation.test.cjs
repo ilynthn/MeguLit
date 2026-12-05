@@ -25,6 +25,32 @@ function fixture(t){
  const set=rows=>fs.writeFileSync(path.join(patch,'text00.dbs'),dbs(rows.map(([id,ja,zh])=>['【名前】',ja,zh,id]),ids));
  return {root,exe,db,set,patch};
 }
+test('saved Steam language tables with a .bak suffix restore dialogue and choices by serial',async t=>{
+ const {root,exe,db,set,patch}=fixture(t);
+ set([[2420,options[1],labels[1]],[20,body,'测试正文'],[2410,options[0],labels[0]],[2430,'異なる本文。','错行']]);
+ fs.renameSync(path.join(patch,'text00.dbs'),path.join(path.dirname(exe),'dat','text00.dbs.bak'));
+ const result=await original.autoPatch(root,db,'game',{drives:false});
+ assert.ok(result.found);
+ const reader=original.provider(root,exe);
+ assert.equal(reader.resolve(body).translation,'测试正文');
+ assert.equal(reader.resolveChoice(options[1]).translation,labels[1]);
+ assert.equal(reader.resolve('何もしない。').translation,undefined);
+ assert.match(original.status(root,db,'game').patchHint,/dat[/\\]\*\.dbs/);
+});
+test('cached dialogue and an interface table do not hide a newly available choice in the restore backup',async t=>{
+ const {root,exe,db,set,patch}=fixture(t);
+ set([[20,body,'测试正文']]);
+ original.importPatch(root,db,'game',patch,{auto:true});
+ const game=path.dirname(exe),backup=path.join(game,'.megulit-japanese-import','files','dat');
+ fs.mkdirSync(backup,{recursive:true});
+ set([[2410,options[0],labels[0]]]);
+ fs.renameSync(path.join(patch,'text00.dbs'),path.join(backup,'text00.dbs'));
+ fs.writeFileSync(path.join(game,'dat','config_options.dbs'),dbs([['画面を切り替えます','切换画面'],['表示を元に戻します','恢复显示']],[0,2]));
+ await original.autoPatch(root,db,'game',{drives:false});
+ const reader=original.provider(root,exe);
+ assert.equal(reader.resolve(body).translation,'测试正文');
+ assert.equal(reader.resolveChoice(options[0]).translation,labels[0]);
+});
 test('hooked native choices open before coordinates, survive a missed locate and close on the next line',t=>{
  const {root,exe,db,set,patch}=fixture(t);
  set([[20,body,'测试正文']]);

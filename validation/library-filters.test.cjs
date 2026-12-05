@@ -129,7 +129,7 @@ test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏�
   await until(`${cards}.length===3`, '游戏库列出三部没隐藏的作品');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results [data-member-id=\"game-a\"] .library-card-genres')].map(node=>node.textContent).join()"),
     '悬疑 · 剧情', '卡片上阅读时长旁边是最贴切的两个类型');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-a\"] .library-card-genres').previousElementSibling.title"), '累计阅读');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-a\"] .library-card-genres').previousElementSibling.dataset.tooltip"), '累计阅读');
 
   await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
   await until("!!document.querySelector('.lf-panel:not([hidden]) [data-lf-facet=\"genres\"]')", '筛选面板展开在类型上');
