@@ -352,8 +352,22 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
   return;}attrs(root);for(const e of root.querySelectorAll?.('[data-placeholder]')||[])attrs(e);const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,
   {acceptNode:n=>n.nodeType===1&&n.matches(SKIP)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;while((n=w.nextNode()))n.nodeType===3?textNode(n):attrs(n);
   }
- let busy=false;const observer=new MutationObserver(list=>{if(busy)return;busy=true;try{for(const m of list){if(m.type==='characterData')textNode(m.target);else if(m.type==='attributes')attrs(m.target);
-  else for(const n of m.addedNodes)walk(n);}placePicker();}finally{busy=false;}});
+ let busy=false;const observer=new MutationObserver(list=>{if(busy)return;busy=true;try{
+  const added=new Set();
+  for(const m of list){
+   if(m.type==='characterData')textNode(m.target);
+   else if(m.type==='attributes')attrs(m.target);
+   else for(const n of m.addedNodes)if(n.isConnected)added.add(n);
+  }
+  // Menu sections are moved into their final tabs before this batch arrives.
+  // Walk each attached subtree once, including its moved fields and text.
+  for(const n of added){
+   let parent=n.parentNode;
+   while(parent&&!added.has(parent))parent=parent.parentNode;
+   if(!parent)walk(n);
+  }
+  placePicker();
+ }finally{busy=false;}});
  function start(){walk(document.body);observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});document.documentElement.lang=lang==='zh'?'zh-CN':lang;
   placePicker();}
  function setLang(v){if(!LANGS.some(([k])=>k===v))return;lang=v;try{localStorage.setItem(KEY,v);}catch{}document.documentElement.lang=v==='zh'?'zh-CN':v;busy=true;
@@ -383,10 +397,11 @@ Object.assign(ZH,{"隐藏点击等待图标（绘制 Hook，仅支持已适配�
  function syncPick(box){const t=(LANGS.find(([k])=>k===lang)||LANGS[0])[1];box.querySelector('.megulit-pick-btn span').textContent=t;for(const li of box.querySelectorAll('li'))li.setAttribute('aria-selected',
   String(li.dataset.value===lang));}
  // MeguLit Settings > General: add a row above "Theme"; MeguLit menu > 外观: add a row at the top.
- function findText(src){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))if((source.get(n)??n.nodeValue).trim()===src)return n;
+ function findText(root,src){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))if((source.get(n)??n.nodeValue).trim()===src)return n;
   return null;}
  function placePicker(){
-  if(!document.querySelector('.megulit-lang-row')){const theme=findText('Theme'),user=findText('Username');
+  const settings=document.querySelector('.settings-page');
+  if(settings&&!settings.querySelector('.megulit-lang-row')){const theme=findText(settings,'Theme'),user=findText(settings,'Username');
    if(theme&&user){let a=theme.parentElement;while(a&&!a.contains(user))a=a.parentElement;if(a){let row=theme.parentElement;while(row.parentElement!==a)row=row.parentElement;
     const mine=document.createElement(row.tagName);mine.className=row.className+' megulit-lang-row';mine.dataset.noI18n='';const label=document.createElement('span');
      label.dataset.megulitLangLabel='';label.textContent=LABEL[lang];const first=row.firstElementChild;if(first)label.className=first.className;mine.append(label,picker());

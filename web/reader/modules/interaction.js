@@ -69,9 +69,20 @@
     boxes (110 ms for 8000 tokens): a typing line mutates every frame, so the page did nothing else. A report that took long holds the
     next one back by three times its cost (at most a quarter of the time goes to regions, whatever the page holds); a page of normal size
     (a report under 12 ms) reports at once as before. */
- let nextReport=0,reportTimer=0;const clock=()=>typeof performance==='object'&&performance?performance.now():Date.now();
- function runReport(){reportTimer=0;const t=clock();report();/* a panel that opened or closed under a resting pointer */wheelHold();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
- function schedule(){if(queued)return;queued=true;const wait=nextReport-clock();if(wait>0){if(!reportTimer)reportTimer=setTimeout(runReport,wait);}else queueMicrotask(runReport);}
+ let nextReport=0,reportTimer=0,reportFrame=0;const clock=()=>typeof performance==='object'&&performance?performance.now():Date.now();
+ function runReport(){clearTimeout(reportTimer);if(reportFrame)cancelAnimationFrame(reportFrame);reportTimer=reportFrame=0;if(!queued)return;const t=clock();report();/* a panel that opened or closed under a resting pointer */wheelHold();const now=clock(),cost=now-t;nextReport=cost>12?now+cost*3:0;}
+ function schedule(){
+  if(queued)return;queued=true;
+  const wait=nextReport-clock();
+  if(wait>0)reportTimer=setTimeout(runReport,wait);
+  else if(!document.hidden && document.querySelector('.megulit-cn-dialog[open]')){
+   // Menu observers can update hundreds of controls before the next paint. The
+   // native window needs one set of rectangles for the frame. A hidden WebView
+   // can stop producing frames after this request, so also keep a timer.
+   reportFrame=requestAnimationFrame(runReport);
+   reportTimer=setTimeout(runReport,32);
+  }else queueMicrotask(runReport);
+ }
  /* 2026-11-19 (1.4.17 candidate, user: 「打字机效果…像运行了两遍…像被啃了一块走又恢复」, every game): a character the typewriter has
     just let in starts its 70 ms fade at opacity 0. Counted as invisible, it and its neighbour dropped out of the window region
     for one report; the bridge applies regions a few frames late, so the hole showed on letters already painted and swept

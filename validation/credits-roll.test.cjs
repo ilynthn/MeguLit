@@ -68,7 +68,9 @@ function serve(){const server=http.createServer((req,res)=>{const rel=decodeURIC
 
 const OPEN_ABOUT=`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));window.__megulitMode.set('translation');document.body.classList.add('megulit-gal-bound');
  setTimeout(()=>dispatchEvent(new CustomEvent('megulit-region-applied',{detail:{surfaceWidth:innerWidth*devicePixelRatio,surfaceHeight:innerHeight*devicePixelRatio}})),0);
- window.__megulitChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const tab=d&&d.querySelector('.megulit-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';tab.click();
+ window.__megulitChinese.toggleGalMenu();await w(1200);const d=document.querySelector('.megulit-cn-dialog[open]');const tab=d&&d.querySelector('.megulit-menu-tabs button[data-menu-key=about]');if(!tab)return 'no about tab';
+ if(d.dataset.menuTab!=='about' && d.querySelector('.megulit-roll'))return 'credits roll started on an unopened tab';
+ tab.click();
  for(let i=0;i<40&&!document.querySelector('.megulit-cn-dialog[open] .megulit-roll-item');i++)await w(100);return 'ok';})()`;
 const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),roll=d&&d.querySelector('.megulit-roll');const r=roll?roll.getBoundingClientRect():null;
  return {cards:[...d.querySelectorAll('.megulit-credit')].map(c=>({name:c.querySelector('b')?.textContent,links:[...c.querySelectorAll('.megulit-credit-links button')].map(b=>b.textContent)})),
