@@ -55,8 +55,8 @@ class Page{
  async binding(p){const fn=this.bindings.get(p.name);if(!fn)return;let call;try{call=JSON.parse(p.payload);}catch{return;}let ok=true,v;try{v=await fn(...call.args);}catch(e){ok=false;v=String(e&&e.message||e);}
   try{await this.c.send('Runtime.evaluate',{expression:'window.__cdpDone('+call.id+','+ok+','+JSON.stringify(v===undefined?null:v)+')',contextId:p.executionContextId});}catch{}}
  addInitScript(fnOrSource){const source=typeof fnOrSource==='function'?'('+fnOrSource+')();':String(fnOrSource);return this.c.send('Page.addScriptToEvaluateOnNewDocument',{source});}
- async goto(url,timeout=30000){
-  const loaded=new Promise(resolve=>{this.loaded=resolve;});
+ async goto(url,timeout=30000,ready){
+  const loaded=ready??new Promise(resolve=>{this.loaded=resolve;});
   try{
    const navigate=this.c.send('Page.navigate',{url},timeout).then(result=>{
     if(result.errorText)throw Error(result.errorText);

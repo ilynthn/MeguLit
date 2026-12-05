@@ -18,13 +18,45 @@ test('pending timing proof validation does not accept legacy or incomplete boole
  const p=Timing.check({steps,o:output(),rules});for(const change of [p=>delete p.sampleAttempts,p=>p.sampleCount=3,p=>p.sampleIntervals=1,p=>p.stepCount=0,p=>p.expectedStepCount=4,p=>p.stepP95=5000,p=>p.sampleP95='0',p=>p.sampleGapMax=1000,p=>p.durationMs=NaN]){const bad=structuredClone(p);change(bad);assert.equal(Timing.validProof(bad),false);}
  assert.equal(Timing.validProof({reliable:true}),false);
 });
-test('the actual driver sampler records successful and failed probe timings through the shared recorder',async()=>{
- const source=fs.readFileSync(require.resolve('../services/cardinal/driver.cjs'),'utf8'),start=source.indexOf('const sampler=(async()=>'),end=source.indexOf('/* scenario.attachSettleMs',start),sampler=source.slice(start,end);
- assert.ok(start>0&&end>start);const execute=new Function('Timing','probes',`return (async()=>{let clock=0,sampling=true,n=0;const out={samples:[],sourceEpisodes:[]},timing=Timing.recorder({sampleMs:90,now:()=>clock,wallNow:()=>100000+clock}),page={evaluate:async()=>structuredClone(probes[n])},hits=()=>[],scenario={sampleEvery:90},sleep=async ms=>{clock+=ms;if(++n>=probes.length)sampling=false;};timing.step(0,0);${sampler}await sampler;out.t0=timing.wallOrigin;out.timing=timing.finish();out.lag=Timing.statistics(out.timing.steps,out.timing.probes,90).lag;return out;})()`);
- const probes=Array.from({length:4},()=>({glyphs:[],hookSource:'合成の計測本文'})),o=await execute(Timing,probes);assert.equal(Timing.check({steps,o,rules}).reliable,true);assert.deepEqual(o.samples.map(s=>s.at),[0,90,180,270]);assert.equal(o.timing.probes.length,4);
- probes[1]=null;const failed=await execute(Timing,probes);assert.equal(failed.samples.length,3);assert.equal(failed.timing.probes.length,4);assert.equal(failed.timing.probes[1].ok,false);assert.equal(Timing.check({steps,o:failed,rules}).reliable,false);
+test('a real replay observes interim dialogue and failed DOM probes while its service thread is busy', async () => {
+ const path=require('node:path'), os=require('node:os');
+ const {replay}=require('../services/cardinal/run.cjs');
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-observer-'));
+ try {
+  // Make the service thread busy just after the DOM has scheduled its changes.
+  const preload=path.join(work,'block-driver.cjs');
+  const timingPath=require.resolve('../core/cardinal/timing.cjs');
+  fs.writeFileSync(preload,`if(require('node:worker_threads').isMainThread) {
+   const timing=require(${JSON.stringify(timingPath)}), original=timing.recorder;
+   timing.recorder=options=>{
+    const clock=original(options), step=clock.step;
+    clock.step=(index,due)=>{step(index,due);if(index===1)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1800);};
+    return clock;
+   };
+  }`);
+  const steps=[{t:0,page:String(()=>{
+   const line=document.createElement('p');
+   document.body.append(line);
+   const read=window.__replayProbe;
+   window.__replayProbe=()=>{
+    if(line.textContent==='失敗')throw Error('fixture probe failed');
+    return {...read(),observedLine:line.textContent};
+   };
+   setTimeout(()=>{line.textContent='途中の台詞';},180);
+   setTimeout(()=>{line.textContent='失敗';},900);
+   setTimeout(()=>{line.textContent='最終行';},1450);
+  })},{t:10},{t:2000}];
+  const env={NODE_OPTIONS:[process.env.NODE_OPTIONS,'--require "'+preload.replaceAll('\\','/')+'"'].filter(Boolean).join(' ')};
+  const o=await replay({game:{exe:'fixture.exe'},steps,sampleEvery:90,tailMs:250},{work,env});
+  assert.deepEqual(o.errors,[]);
+  const ticks=o.samples.filter(s=>s.mark==='tick');
+  assert.ok(ticks.some(s=>s.observedLine==='途中の台詞'),'dialogue visible only while the service thread was busy');
+  assert.ok(ticks.some(s=>s.observedLine==='最終行'),'dialogue visible after the stall');
+  assert.ok(o.timing.probes.some(s=>!s.ok),'the failed DOM observation stays in the timing proof');
+  assert.deepEqual(ticks.map(s=>s.at),o.timing.probes.filter(s=>s.ok).map(s=>s.at));
+  assert.equal(Timing.check({steps,o,rules}).reliable,false);
+ } finally { fs.rmSync(work,{recursive:true,force:true}); }
 });
-
 
 test('wall-clock jumps cannot mix native log offsets with monotonic DOM or survive pending retry',()=>{
  const normal=output(),good=Timing.check({steps,o:normal,rules});assert.equal(good.reliable,true);

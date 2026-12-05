@@ -8,6 +8,8 @@
   const defaults = appearance.defaults;
   let preferences = { ...defaults }, dialogFields, commitSynchronizedStyle=null, refreshTimer, renderSerial = 0, lastText = '', bound = false;
   bridge.isGalBound = () => bound;
+  const inkInsets = new Map();
+  let inkContext, inkFontCount;
   const tokenCache = new Map();
   let lineRuby = {}, lineReadings = [];
   const rubyText = text => text.replace(/\s+/g, '');
@@ -524,48 +526,88 @@
     }
   }
   function markReader() {
-    for (const node of document.querySelectorAll('[data-gal-reader-container]')) node.removeAttribute('data-gal-reader-container');
-    if (!bound) return;
-    let node = document.querySelector('.sentence-window')?.parentElement;
-    while (node) { node.setAttribute('data-gal-reader-container', ''); node = node.parentElement; }
+    const previous = new Set(document.querySelectorAll('[data-gal-reader-container]'));
+    for (let node = bound && document.querySelector('.sentence-window')?.parentElement; node; node = node.parentElement) {
+      if (!previous.delete(node)) node.setAttribute('data-gal-reader-container', '');
+    }
+    for (const node of previous) node.removeAttribute('data-gal-reader-container');
+  }
+  // Ink belongs to a font and its first code point. The bracket width below belongs to
+  // the live DOM (wrapping, spacing, transforms), so read it in the current layout.
+  function firstInk(node, text) {
+    const style = getComputedStyle(node);
+    const font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+    const glyph = String.fromCodePoint(text.codePointAt(0));
+    const key = document.documentElement.lang + '\n' + font + '\n' + glyph;
+    if (inkInsets.has(key)) return inkInsets.get(key);
+    inkContext.font = font;
+    const left = inkContext.measureText(glyph).actualBoundingBoxLeft;
+    if (!Number.isFinite(left)) return null;
+    const inset = Math.max(-60, Math.min(5, left)) + 'px';
+    if (inkInsets.size >= 256) inkInsets.clear();
+    inkInsets.set(key, inset);
+    return inset;
   }
   function alignText() {
-    /* E323 (user, WoH: every click pushed the previous line one space to the right): "leading" ran on across the whole
-       page, so only the first sentence in DOM order (the newest) lost its indent and every older one got it back.
-       It is per sentence now, and a flow page keeps the game's own paragraph indent on every line. */
-    const spans=[...document.querySelectorAll('.sentence-text .char-token')];
-    for(const sentence of document.querySelectorAll('.sentence-text')){
-      let leading=!sentence.closest('.megulit-island-flow');
-      for(const span of sentence.querySelectorAll('.char-token')){
-        const text=span.textContent||'';
-        const hide=leading&&/^[ \t\u00a0\u3000]+$/.test(text);
-        if(hide)span.setAttribute('data-megulit-leading-space','');else span.removeAttribute('data-megulit-leading-space');
-        if(text.includes('\n'))leading=true;else if(!hide&&text)leading=false;
+    const perLine = document.body.classList.contains('megulit-readonly-hook');
+    const root = document.documentElement.style;
+    const rows = [];
+    let firstRow;
+    for (const sentence of document.querySelectorAll('.sentence-text')) {
+      // E323: keep a flow page's paragraph indent and restart after an explicit newline.
+      let leading = !sentence.closest('.megulit-island-flow'), firstGlyph;
+      for (const span of sentence.querySelectorAll('.char-token')) {
+        const text = span.textContent || '';
+        const hide = leading && /^[ \t\u00a0\u3000]+$/.test(text);
+        span.toggleAttribute('data-megulit-leading-space', hide);
+        if (!firstGlyph && !hide && text.trim()) firstGlyph = span;
+        if (text.includes('\n')) leading = true;
+        else if (!hide && text) leading = false;
       }
+      if (!perLine) {
+        sentence.style.removeProperty('--megulit-jp-indent');
+        sentence.style.removeProperty('--megulit-jp-hang');
+      }
+      const row = {sentence, firstGlyph};
+      rows.push(row);
+      if (!firstRow && firstGlyph) firstRow = row;
     }
-    const context=document.createElement('canvas').getContext?.('2d');
-    if(context){
-      /* E416 (user 2026-11-11: one rule for every engine): each line is aligned by its OWN first character. The indent and
-         the hanging opening bracket used to be measured on the first sentence only and applied to every line, so a name
-         row, a 「…」 line and a narration line drawn together could not all sit on the game's text (穢翼のユースティア:
-         spoken lines off, narration on). The root values stay as the fallback for elements measured before layout. */
-      const measure=(node,text)=>{if(!node||!text)return null;const s=getComputedStyle(node);context.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;const left=context.measureText(Array.from(text)[0]).actualBoundingBoxLeft;
-       return Number.isFinite(left)?Math.max(-60,Math.min(5,left))+'px':null;};
-      /* only where the hook cannot hide the game's text (its own text stays under ours); every other game keeps the page-wide measure */
-      const perLine=document.body.classList.contains('megulit-readonly-hook');let first=true;
-      for(const sentence of document.querySelectorAll('.sentence-text')){if(!perLine){sentence.style.removeProperty('--megulit-jp-indent');sentence.style.removeProperty('--megulit-jp-hang');
-       }
-        const japanese=[...sentence.querySelectorAll('.char-token')].find(span=>!span.hasAttribute('data-megulit-leading-space')&&span.textContent.trim());
-        const indent=measure(sentence,japanese?.textContent),open=japanese&&(perLine?/^[「『（“‘〈《【〔［(]$/:/^[「『（“‘〈《【(]$/).test(japanese.textContent.trim()),hang=open?japanese.getBoundingClientRect().width+'px':'0px';
-        if(indent){if(perLine)sentence.style.setProperty('--megulit-jp-indent',indent);if(first)document.documentElement.style.setProperty('--megulit-jp-indent',indent);
-         }
-        if(perLine)sentence.style.setProperty('--megulit-jp-hang',hang);if(first)document.documentElement.style.setProperty('--megulit-jp-hang',hang);
-        if(japanese)first=false;
-      }
-      let firstCn=true;
-      for(const cn of document.querySelectorAll('.megulit-cn-output')){const indent=measure(cn,cn.textContent?.trimStart());if(!indent)continue;if(perLine)cn.style.setProperty('--megulit-cn-indent',
-       indent);else cn.style.removeProperty('--megulit-cn-indent');if(firstCn){document.documentElement.style.setProperty('--megulit-cn-indent',indent);firstCn=false;
-       }}
+    const translations = [];
+    for (const output of document.querySelectorAll('.megulit-cn-output')) {
+      const text = output.textContent.trimStart();
+      if (!text) continue;
+      if (!perLine) output.style.removeProperty('--megulit-cn-indent');
+      if (perLine || !translations.length) translations.push({output, text});
+    }
+
+    inkContext ??= document.createElement('canvas').getContext?.('2d');
+    if (!inkContext) return;
+    // Game fonts may already be loaded when game-fonts-ui adds them to the set.
+    if (inkFontCount !== document.fonts?.size) {
+      inkInsets.clear();
+      inkFontCount = document.fonts?.size;
+    }
+    // E416: only the read-only hook needs independent edges. Finish all the geometry
+    // reads before changing inherited indents on the root or any of the rows.
+    const measured = perLine ? rows : firstRow ? [firstRow] : [];
+    const brackets = perLine ? /^[「『（“‘〈《【〔［(]$/ : /^[「『（“‘〈《【(]$/;
+    for (const row of measured) {
+      const {sentence, firstGlyph} = row;
+      const text = firstGlyph?.textContent;
+      row.indent = text && firstInk(sentence, text);
+      row.hang = text && brackets.test(text.trim()) ? firstGlyph.getBoundingClientRect().width + 'px' : '0px';
+    }
+    for (const tr of translations) tr.indent = firstInk(tr.output, tr.text);
+
+    if (firstRow?.indent) root.setProperty('--megulit-jp-indent', firstRow.indent);
+    if (rows.length) root.setProperty('--megulit-jp-hang', firstRow?.hang || '0px');
+    if (perLine) for (const row of rows) {
+      if (row.indent) row.sentence.style.setProperty('--megulit-jp-indent', row.indent);
+      row.sentence.style.setProperty('--megulit-jp-hang', row.hang);
+    }
+    if (translations[0]?.indent) root.setProperty('--megulit-cn-indent', translations[0].indent);
+    if (perLine) for (const {output, indent} of translations) {
+      if (indent) output.style.setProperty('--megulit-cn-indent', indent);
     }
   }
   bridge.alignText=alignText;
@@ -693,10 +735,6 @@
     root.setProperty('--megulit-gal-gradient',unreadPaint.gradient);root.setProperty('--megulit-gal-fill',unreadPaint.fill);
     root.setProperty('--megulit-gal-read-gradient',readPaint.gradient);root.setProperty('--megulit-gal-read-fill',readPaint.fill);
     root.setProperty('--megulit-gal-shadow', appearance.shadowFor(preferences.textColor, preferences.shadow));
-    if (preferences.style !== 'custom') {
-      root.setProperty('--megulit-gal-jp-font', appearance.fonts[preferences.style].ja);
-      root.setProperty('--megulit-gal-cn-font', appearance.fonts[preferences.style].zh);
-    }
     root.setProperty('--megulit-gal-jp-font',appearance.japaneseFonts[preferences.japaneseFont]||(/^engine:/.test(preferences.japaneseFont||'')?(/ゴシック|gothic|sans|meiryo|メイリオ/i.test(preferences.japaneseFont)?'"'+preferences.japaneseFont.slice(7)+'","MS Gothic","ＭＳ ゴシック",sans-serif':'"'+preferences.japaneseFont.slice(7)+'","MS Mincho","ＭＳ 明朝",serif'):appearance.japaneseFonts[appearance.defaults.japaneseFont]));
     root.setProperty('--megulit-gal-cn-font',appearance.chineseFonts[preferences.chineseFont]);
     root.setProperty('--megulit-ruby-font',appearance.japaneseFonts[preferences.rubyFont]|| (preferences.rubyFont==='round'?'Meiryo,\"Yu Gothic UI\",sans-serif':preferences.rubyFont==='inherit'?appearance.japaneseFonts[preferences.japaneseFont]:appearance.japaneseFonts[preferences.rubyFont==='mincho'?'originalMincho':'originalGothic']));
@@ -1394,7 +1432,7 @@
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
   // The first glyph's ink inset changes when the bundled font replaces its fallback.
   // Apply the new metrics with the font, before a translation can trigger another alignment.
-  const fontsReady=()=>{alignText();updateRuby();};
+  const fontsReady=()=>{inkInsets.clear();alignText();updateRuby();};
   window.addEventListener('resize', apply);document.fonts?.ready.then(fontsReady);{let rubyFrame=0;const again=()=>{cancelAnimationFrame(rubyFrame);rubyFrame=requestAnimationFrame(()=>updateRuby());
    };const seen=new WeakSet(),boxes=new ResizeObserver(again);const watch=()=>{for(const n of document.querySelectorAll('.sentence-text,.sentence-window'))if(!seen.has(n)){
    seen.add(n);boxes.observe(n);}};new MutationObserver(watch).observe(document.documentElement,{childList:true,subtree:true});watch();addEventListener('megulit-reveal-progress',

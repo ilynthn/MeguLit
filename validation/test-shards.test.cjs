@@ -89,3 +89,55 @@ test('CLI --plan prints shard JSON lanes and exits 2 on invalid arguments', () =
     err => err.status === 2
   );
 });
+
+test('a CI shard runs an indirect browser fixture without competing test-file workers', {
+  skip: process.platform !== 'win32',
+}, t => {
+  const fs = require('node:fs'), os = require('node:os');
+  const root = path.join(__dirname, '..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-shard-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['native', 'tools', 'validation', 'results']) fs.mkdirSync(path.join(dir, name));
+  // Use the workflow's PowerShell, planner, Node runner and timing reporter with a tiny, offline suite.
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const step = workflow.match(/- name: Unit and integration tests\n\s+shell: pwsh\n\s+run: \|\n((?:(?: {10}[^\n]*|)\n)+)/)[1];
+  const shardCount = workflow.match(/^\s+shard: \[([\d, ]+)\]/m)[1].split(',').length;
+  fs.writeFileSync(path.join(dir, 'run.ps1'), "\uFEFF$ErrorActionPreference='Stop'\n" + step
+    .replace(/^ {10}/gm, '').replaceAll('$' + '{{ matrix.shard }}', '1')
+    .replaceAll('$' + '{{ strategy.job-total }}', String(shardCount)));
+  fs.writeFileSync(path.join(dir, 'native/Build-HookBridge.ps1'), '');
+  for (const name of ['test-shards.cjs', 'test-file-times.mjs', 'no-live-relay.cjs']) {
+    fs.copyFileSync(path.join(root, 'tools', name), path.join(dir, 'tools', name));
+  }
+
+  // Record the actual interval during which a worker holds its fixture. One suite reaches it via a helper
+  // like home-card-motion, one calls startEdge directly, and one represents an ordinary service test.
+  fs.writeFileSync(path.join(dir, 'validation/fixture.cjs'), [
+    "const fs = require('node:fs'), path = require('node:path');",
+    "exports.record = async file => {",
+    "  const start = Date.now();",
+    "  await new Promise(resolve => setTimeout(resolve, 1000));",
+    "  fs.writeFileSync(path.join('results', path.basename(file)), JSON.stringify([start, Date.now()]));",
+    "};",
+  ].join('\n'));
+  for (let i = 0; i < shardCount; i++) {
+    for (const [name, enter] of [['direct', 'startEdge'], ['helper', 'openHome'], ['service', 'serve']]) {
+      fs.writeFileSync(path.join(dir, 'validation', name + i + '.test.cjs'),
+        "const " + enter + " = require('./fixture.cjs').record;\n" +
+        "require('node:test')('" + name + "', () => " + enter + "(__filename));\n");
+    }
+  }
+  const env = { ...process.env, RUNNER_TEMP: dir, TEMP: dir, TMP: dir, MEGULIT_ROOT: dir, MEGULIT_WORK: dir,
+    GITHUB_EVENT_NAME: 'pull_request' };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.PSModulePath;
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'run.ps1'],
+    { cwd: dir, env, windowsHide: true, stdio: 'pipe' });
+  const files = fs.readdirSync(path.join(dir, 'results'));
+  assert.deepEqual(files.map(f => f.replace(/\d+\.test\.cjs$/, '')).sort(), ['direct', 'helper', 'service']);
+  const runs = files.map(file => ({ file, times: JSON.parse(fs.readFileSync(path.join(dir, 'results', file))) }))
+    .sort((a, b) => a.times[0] - b.times[0]);
+  for (let i = 1; i < runs.length; i++) {
+    assert.ok(runs[i].times[0] >= runs[i - 1].times[1], runs[i].file + ' overlaps ' + runs[i - 1].file);
+  }
+});

@@ -217,15 +217,15 @@ jobs:
         run: cargo test --locked --manifest-path engine/Cargo.toml
 
   tests:
-    name: Tests (shard ${{ matrix.shard }}/3)
-    # Waits for the cheap syntax check so that a broken script does not occupy three Windows runners.
+    name: Tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    # Waits for the cheap syntax check so that a broken script does not occupy Windows test runners.
     needs: [syntax, native]
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -273,40 +273,15 @@ jobs:
           # Set here, not on the job: actions/checkout also runs node, before the file exists.
           $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)  # NODE_OPTIONS reads backslashes inside quotes as escapes
           $env:NODE_OPTIONS = "--require `"$guard`""
-          # Every runner needs the same parallelism to compute the same shard plan.
-          $parallelism = 3
-          $plan = node tools/test-shards.cjs --plan ${{ matrix.shard }} 3 $parallelism | ConvertFrom-Json
-          if ($LASTEXITCODE -or -not $plan) { throw 'Failed to compute shard plan' }
-          $replay = @($plan.replay | ForEach-Object { $_.Replace('/', '\') })
-          $browser = @($plan.browser | ForEach-Object { $_.Replace('/', '\') })
-          $isolatedFiles = @('validation/torch-revocation-cli.test.cjs', 'validation/unity-kemco-snapshot.test.cjs')
-          $isolated = @($plan.standard | Where-Object { $_ -in $isolatedFiles } | ForEach-Object { $_.Replace('/', '\') })
-          $standard = @($plan.standard | Where-Object { $_ -notin $isolatedFiles } | ForEach-Object { $_.Replace('/', '\') })
-          if (($replay.Count + $browser.Count + $isolated.Count + $standard.Count) -eq 0) { throw 'No tests in this shard' }
-
-          $nodeExe = (Get-Command node).Source
-          function Quote-WinArg([string]$arg) {
-            if ($arg -eq '' -or $arg -match '[\s"]') {
-              return '"' + ($arg -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
-            }
-            return $arg
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $memoryMiB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
+            Write-Host "Test runner: $([Environment]::ProcessorCount) logical CPUs, $memoryMiB MiB RAM"
+            $sampler = Start-Job -FilePath ./tools/sample-test-processes.ps1
           }
-          function Start-BackgroundBatch([string]$name, [string[]]$files, [int]$concurrency) {
-            $outFile = Join-Path $env:RUNNER_TEMP "test-batch-$name.out"
-            $errFile = Join-Path $env:RUNNER_TEMP "test-batch-$name.err"
-            $timeFile = Join-Path $env:RUNNER_TEMP "test-file-times-$name.json"
-            Remove-Item -LiteralPath $outFile, $errFile, $timeFile -Force -ErrorAction SilentlyContinue
-            $nodeArgs = @(
-              '--test', '--test-force-exit', "--test-concurrency=$concurrency",
-              '--test-reporter=tap', '--test-reporter-destination=stdout',
-              '--test-reporter=./tools/test-file-times.mjs', "--test-reporter-destination=$timeFile"
-            ) + $files
-            $argString = ($nodeArgs | ForEach-Object { Quote-WinArg $_ }) -join ' '
-            $proc = Start-Process -FilePath $nodeExe -ArgumentList $argString `
-              -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-            $null = $proc.Handle
-            return [pscustomobject]@{ Name = $name; Process = $proc; Out = $outFile; Err = $errFile; Timings = $timeFile }
-          }
+          # Keep the whole runner for one test file, including browsers and services launched through helpers.
+          # The single-slot planner balances their recorded wall times across independent runners.
+          $files = @(node tools/test-shards.cjs ${{ matrix.shard }} ${{ strategy.job-total }})
+          if ($LASTEXITCODE -or -not $files.Count) { throw 'Could not get test files for this shard' }
 
           $failed = $false
           $count = 0
@@ -335,11 +310,11 @@ jobs:
             }
           }
 
-          function Invoke-ForegroundBatch([string]$name, [string[]]$files, [int]$concurrency) {
+          function Invoke-TestBatch([string]$name, [string[]]$files) {
             $timeFile = Join-Path $env:RUNNER_TEMP "test-file-times-$name.json"
             Remove-Item -LiteralPath $timeFile -Force -ErrorAction SilentlyContinue
             $batchOutput = $null
-            & node --test --test-force-exit "--test-concurrency=$concurrency" `
+            & node --test --test-force-exit --test-concurrency=1 `
               --test-reporter=tap --test-reporter-destination=stdout `
               --test-reporter=./tools/test-file-times.mjs "--test-reporter-destination=$timeFile" `
               @files 2>&1 | Tee-Object -Variable batchOutput | Tee-Object -FilePath test-output.txt -Append
@@ -348,59 +323,12 @@ jobs:
             Record-BatchResult $name $exitCode $outText $timeFile
           }
 
-          function Complete-BackgroundBatch($job) {
-            $job.Process.WaitForExit()
-            $rawOut = if (Test-Path -LiteralPath $job.Out) { Get-Content -LiteralPath $job.Out -Raw -Encoding utf8 } else { '' }
-            $rawErr = if (Test-Path -LiteralPath $job.Err) { Get-Content -LiteralPath $job.Err -Raw -Encoding utf8 } else { '' }
-            $outText = if ($null -eq $rawOut) { '' } else { [string]$rawOut }
-            $errText = if ($null -eq $rawErr) { '' } else { [string]$rawErr }
-            $combined = $outText + $(if ($errText) { "`n$errText" } else { '' })
-            if ($combined) {
-              Write-Output $combined
-              Add-Content -LiteralPath test-output.txt -Value $combined -Encoding utf8
-            }
-            $exitCode = if ($null -eq $job.Process.ExitCode) { 1 } else { [int]$job.Process.ExitCode }
-            Record-BatchResult $job.Name $exitCode $outText $job.Timings
-          }
-
-          # Compile the KEMCO snapshot harness before starting competing test workers.
-          $kemcoSnapshot = 'validation\unity-kemco-snapshot.test.cjs'
-          if ($standard -contains $kemcoSnapshot) {
-            $standard = @($standard | Where-Object { $_ -ne $kemcoSnapshot })
-            Invoke-ForegroundBatch 'kemco-snapshot' @($kemcoSnapshot) 1
-          }
-          # Run the two timeout-prone child-process fixtures before concurrent test batches.
-          if ($isolated.Count) {
-            Invoke-ForegroundBatch 'isolated' $isolated 1
-          }
-          # The real-time reader replay needs regular browser samples even while the runner is busy.
-          if ($replay.Count) {
-            Invoke-ForegroundBatch 'replay' $replay 1
-          }
-          # Headless browser tests stream in the foreground one at a time while non-browser tests run in the background.
-          if ($browser.Count -and $standard.Count) {
-            $stdConcurrency = [Math]::Max(1, $parallelism - 1)
-            $bg = Start-BackgroundBatch 'standard' $standard $stdConcurrency
-            $fgCompleted = $false
-            try {
-              Invoke-ForegroundBatch 'browser' $browser 1
-              $fgCompleted = $true
-            } finally {
-              if (-not $fgCompleted -and -not $bg.Process.HasExited) {
-                try { $bg.Process.Kill($true) } catch { try { $bg.Process.Kill() } catch {} }
-              }
-              Complete-BackgroundBatch $bg
-            }
-          } elseif ($browser.Count) {
-            Invoke-ForegroundBatch 'browser' $browser 1
-          } elseif ($standard.Count) {
-            Invoke-ForegroundBatch 'standard' $standard $parallelism
-          }
+          Invoke-TestBatch 'shard' $files
 
           # One more try for the files that are known to be timing-sensitive on a shared runner (headless Edge, the real-time
           # replay, a throttled local HTTP server, the C# compiler, software WebGL). This is not for tests in general: a failure
           # in any other file, or one that cannot be tied to a file, fails the job as before. Only the failed files run again,
-          # alone and one at a time, after every other lane has finished, so the machine is quiet. The retry is never silent: a
+          # alone and one at a time, after the first pass has finished, so the machine is quiet. The retry is never silent: a
           # FLAKY-RETRY line in the log, a warning annotation and a row in the job summary name each file, and a file that fails
           # twice fails the job. The list and the numbers behind it are in the pull request that added this block.
           $flakyFiles = @(
@@ -432,7 +360,7 @@ jobs:
                 Add-Content -LiteralPath test-output.txt -Value "FLAKY-RETRY: $f"
               }
               $failed = $false
-              Invoke-ForegroundBatch 'retry' @($retry | ForEach-Object { $_.Replace('/', '\') }) 1
+              Invoke-TestBatch 'retry' $retry
               $verdict = if ($failed) { 'failed again' } else { 'passed on the retry' }
               foreach ($f in $retry) {
                 $level = if ($failed) { 'error' } else { 'warning' }
@@ -444,6 +372,12 @@ jobs:
 
           # Keep the same artifact format for tools/test-shards.cjs --update.
           ConvertTo-Json -InputObject $timings | Set-Content -LiteralPath test-file-times.json
+          if ($sampler) {
+            Stop-Job $sampler
+            Write-Host 'UTC,CPU%,freeMiB,node,edge,headlessRoots,services,rootPids,testWorkers'
+            Receive-Job $sampler
+            ./tools/sample-test-processes.ps1 -Once
+          }
           if ($batchErrors.Count) { throw ($batchErrors -join '; ') }
           if ($failed) { throw 'Tests failed' }
           "Ran $count tests"

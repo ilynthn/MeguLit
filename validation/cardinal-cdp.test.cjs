@@ -7,6 +7,29 @@ class Socket extends EventTarget{
  send(){}
  close(){this.dispatchEvent(new Event('close'));}
 }
+test('the replay observes painted menu text without forcing layout of transparent controls',async()=>{
+ const browser=await launch();
+ try{
+  const {page}=browser;
+  page.route(()=>({headers:{'content-type':'text/html; charset=utf-8'},body:
+   '<p>台詞</p><dialog open style="opacity:0"><form style="content-visibility:hidden"><span>設定</span></form></dialog>'}));
+  await page.goto('https://replay.invalid/');
+  await page.addScriptTag({path:require.resolve('../web/reader/replay-probe.js')});
+  const observations=await page.evaluate(()=>{
+   const field=document.querySelector('dialog span'),rect=field.getBoundingClientRect.bind(field);
+   let reads=0;
+   field.getBoundingClientRect=()=>{reads++;return rect();};
+   const labels=()=>window.__replayProbe().glyphs.map(g=>g.text);
+   const hidden=labels(),hiddenReads=reads;
+   field.closest('form').style.contentVisibility='visible';
+   field.closest('dialog').style.opacity='1';
+   return {hidden,hiddenReads,painted:labels()};
+  });
+  assert.deepEqual(observations.hidden,['台詞']);
+  assert.equal(observations.hiddenReads,0,'transparent controls must not request geometry');
+  assert.deepEqual(observations.painted,['台詞','設定']);
+ }finally{await browser.close();}
+});
 test('a routed navigation can load within its own timeout after the ordinary command deadline',async()=>{
  const browser=await launch();
  try{
@@ -20,6 +43,30 @@ test('a routed navigation can load within its own timeout after the ordinary com
   page.c.commandMs=15000;
   assert.equal(await page.evaluate(()=>document.title),'Replay ready');
  }finally{await browser.close();}
+});
+test('a ready replay can read the dialogue while an optional image still holds window.load', async () => {
+ const browser = await launch();
+ const {page} = browser;
+ const ready = Promise.withResolvers(), image = Promise.withResolvers();
+ try {
+  await page.exposeFunction('readerReady', ready.resolve);
+  page.route(url => {
+   if (url.endsWith('/pending.png')) return image.promise;
+   return {headers:{'content-type':'text/html'}, body:`<!doctype html>
+    <img src="/pending.png"><p id="line"></p><script>
+    document.addEventListener('DOMContentLoaded', () => {
+     document.querySelector('#line').textContent = 'Replay dialogue';
+     window.readerReady();
+    });
+    </script>`};
+  });
+  await page.goto('https://replay.invalid/', 5000, ready.promise);
+  assert.deepEqual(await page.evaluate(() => [document.readyState, document.querySelector('#line').textContent]),
+   ['interactive', 'Replay dialogue']);
+ } finally {
+  image.resolve('abort');
+  await browser.close();
+ }
 });
 test('real Conn removes a command when WebSocket.send throws synchronously',async()=>{
  class Broken extends Socket{send(){throw Error('send failed');}}
