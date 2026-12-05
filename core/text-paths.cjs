@@ -96,7 +96,12 @@ function rubyPairs(rec){
    Game screen -> client pixels. The engine's own viewport wins; otherwise the game screen is fitted into the client
    area keeping its aspect ratio and centred (KiriKiri and Ren'Py letterbox that way). */
 function viewportOf(rec,cw,ch){
- const v=rec.viewport||[0,0,0,0];if(v[2]>0&&v[3]>0)return v;
+ const v=rec.viewport||[0,0,0,0];
+ // GlyphQuads reports the complete presented back buffer here, in buffer pixels.
+ // Its cells follow the full client on each axis, just like the GPU page record.
+ if(rec.engine==='gpu'&&cw>0&&ch>0&&rec.sw>0&&rec.sh>0&&
+    v[0]===0&&v[1]===0&&v[2]===rec.sw&&v[3]===rec.sh)return [0,0,cw,ch];
+ if(v[2]>0&&v[3]>0)return v;
  if(!(rec.sw>0&&rec.sh>0&&cw>0&&ch>0))return [0,0,cw||rec.sw,ch||rec.sh];
  const k=Math.min(cw/rec.sw,ch/rec.sh),w=rec.sw*k,h=rec.sh*k;return [(cw-w)/2,(ch-h)/2,w,h];
 }

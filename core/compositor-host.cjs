@@ -15,15 +15,11 @@ const NAME_PLATE = /^\s*[\[【［][^\]】］]{1,16}[\]】］]\s*/;
 const speakerless = t => String(t || '').replace(NAME_PLATE, '').replace(/^[^\s「『“"（(：:]{1,12}[：:]\s*/, '').replace(/^[^\s「『“"（(：:]{1,12}(?=[「『“"（(])/, '');
 const { CaptureCompositor, strip, rubyToStripped } = require('../services/capture-compositor.cjs');
 
-/* ③ records: game-screen px → client px (engine viewport, else aspect fit centred), as core/text-paths.cjs does. */
+const { toClient } = require('./text-paths.cjs');
+
+/* The overlay and the capture compositor place cells on integer client pixels. */
 function rectsToClient(rec, cw, ch) {
-  let [vx, vy, vw, vh] = rec.viewport || [0, 0, 0, 0];
-  if (!(vw > 0 && vh > 0)) {
-    if (rec.sw > 0 && rec.sh > 0 && cw > 0 && ch > 0) { const k = Math.min(cw / rec.sw, ch / rec.sh); vw = rec.sw * k; vh = rec.sh * k; vx = (cw - vw) / 2; vy = (ch - vh) / 2; }
-    else { vx = 0; vy = 0; vw = cw || rec.sw; vh = ch || rec.sh; }
-  }
-  const kx = rec.sw > 0 ? vw / rec.sw : 1, ky = rec.sh > 0 ? vh / rec.sh : 1;
-  return (rec.rects || []).map(([x, y, w, h]) => [Math.round(vx + x * kx), Math.round(vy + y * ky), Math.round(w * kx), Math.round(h * ky)]);
+  return toClient(rec, cw, ch).map(rect => rect.map(Math.round));
 }
 
 class CompositorHost {
