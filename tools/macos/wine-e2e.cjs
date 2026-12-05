@@ -25,7 +25,13 @@ function report(bridge) {
   bridge.on('close', (code, signal) => console.log('bridge exited ' + (signal ?? code)));
 }
 
-function diagnostics(prefix) {
+function diagnostics(prefix, root) {
+  const shellLogs = path.join(root, 'logs');
+  for (const name of fs.existsSync(shellLogs) ? fs.readdirSync(shellLogs) : []) {
+    if (!fs.statSync(path.join(shellLogs, name)).isFile()) continue;
+    console.log('--- shell ' + name);
+    console.log(fs.readFileSync(path.join(shellLogs, name), 'utf8').split('\n').slice(-60).join('\n'));
+  }
   const base = path.join(prefix, 'drive_c', 'MeguLit-Bridge');
   for (const dir of fs.existsSync(base) ? fs.readdirSync(base) : []) {
     const logs = path.join(base, dir, 'logs');
@@ -108,7 +114,7 @@ async function main([root, runner, finder]) {
     assert.equal((await exited)[0], 0);
     console.log('PASS live Wine dialogue, native overlay, two WKWebView pages, GDI hide and restore');
   } catch (error) {
-    diagnostics(process.env.WINEPREFIX);
+    diagnostics(process.env.WINEPREFIX, root);
     throw error;
   } finally {clearTimeout(deadline); close();}
 }
