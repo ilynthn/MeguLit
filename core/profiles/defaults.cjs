@@ -74,6 +74,7 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  scriptLayout:false, // Use the active script record?s authored text window.
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
   /* extra pixels (game client) added to the Japanese line's top, after the kernel placed it */

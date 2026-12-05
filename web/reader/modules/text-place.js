@@ -24,7 +24,7 @@
   style.textContent = [
     'html body .sentence-window.megulit-dialogue-band{box-sizing:border-box!important;position:fixed!important;display:block!important;padding:var(--megulit-band-ruby-room,0px) 0 0!important;background:none!important;overflow:visible!important;text-align:left!important;font-size:var(--megulit-band-jp-size,var(--megulit-gal-jp-size,26px))!important;line-height:var(--megulit-dialogue-pitch,1.6)!important}',
     'html body .sentence-window.megulit-dialogue-band .sentence-text,html body .sentence-window.megulit-dialogue-band .megulit-cn-row:not([hidden]){position:static!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-break:strict!important}',
-    'html body .sentence-window.megulit-dialogue-band .sentence-text{font-size:inherit!important;line-height:inherit!important}',
+    'html body .sentence-window.megulit-dialogue-band .sentence-text{font-size:inherit!important;line-height:inherit!important;text-align:var(--megulit-band-align,inherit)!important}',
     'html body .sentence-window.megulit-dialogue-band .megulit-cn-output{font-size:var(--megulit-gal-cn-size,20px)!important}',
     'html body .megulit-dialogue-band :is(.megulit-old-line,.megulit-page-lines){display:none!important}',
     /* 2026-11-30 (owner: 「还有很大位置的时候译文就全部缩小了」): inject.js reserves the last three translations' height while a line is
@@ -337,12 +337,12 @@
     map.bounds = [L, T, R, B];
     return map;
   }
-  const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.() || window.MeguLitProfile?.get?.('placement.dialogueArea');
+  const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.(readerLine()) || window.MeguLitProfile?.get?.('placement.dialogueArea');
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
   function clearBand() {
     if (!bandWindow) return;
     bandWindow.classList.remove('megulit-dialogue-band', 'megulit-anchor-window');
-    for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
+    for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-align','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
     bandWindow = null;
   }
   function retireBand(text) {
@@ -390,7 +390,10 @@
     const ruby = prefs.furigana && prefs.display !== 'chinese' ? (Number(prefs.rubyScale) || .55) : 0;
     const automaticPitch = prefs.lineHeight == null ? b.galLineHeight?.(ruby > 0) : undefined;
     const pitch = Math.max(1.18 + ruby, automaticPitch ?? ((ruby ? 1.85 : 1.4) + (Number(prefs.lineHeight) || 0)));
-    set(win,'--megulit-dialogue-pitch',String(pitch));
+    const authoredStep = prefs.lineHeight == null && prefs.autoGameStyle !== false && Number.isFinite(region.step) && region.step > 0;
+    set(win,'--megulit-dialogue-pitch',authoredStep ? region.step * rect.scale + 'px' : String(pitch));
+    if (['left','center','right'].includes(region.align)) set(win,'--megulit-band-align',region.align);
+    else win.style.removeProperty('--megulit-band-align');
     set(win,'--megulit-band-ruby-room',ruby ? Math.max(.15, ruby + .32 - (pitch - 1) * .5) + 'em' : '0px');
     // Follow the engine's em unless the user chose a size or disabled style sync.
     // The Japanese wraps at the box width. game-fit positions the translation separately.

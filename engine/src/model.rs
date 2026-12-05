@@ -22,10 +22,29 @@ pub struct RubySpan { pub start: usize, pub end: usize, pub reading: String }
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct Branch { pub start: usize, pub end: usize, pub options: Vec<String> }
 
+/// Writable text area in native canvas pixels, with the origin at the top left.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct LineLayout {
+    pub client: [u32; 2],
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+    /// Distance between consecutive baselines, including the font height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<String>,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Line {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LineLayout>,
     pub id: String,
     pub index: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
