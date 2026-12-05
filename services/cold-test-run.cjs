@@ -88,6 +88,10 @@ const SHOT_W=160;
 /* the name a name-entry line offers: 「「アナタの名字を入力してください」 + 朽木」 (rows split by a newline or the trace's escaped one) -> 朽木 (a short row after the prompt row) */
 function nameOffered(text){const rows=String(text||'').split(/\\n|\n/).map(r=>r.trim()).filter(Boolean);const k=rows.findIndex(r=>/[入人][力カ]/.test(r));
  return k<0?'':rows.slice(k+1).find(r=>r.length<=10&&!/[「」『』。、？！?!]/.test(r))||'';}
+/* a dialog report (ColdDesk / cold-input.ps1 "dialog": `"title" label/label left|no-ok`) of a dialog left open that offers an update or a
+   patch; one that asks for text (edit=) is answered by the name, and any other (「終了しますか」, an error) stays the run's to report */
+const UPDATE_OFFER=/修正パッチ|パッチ|アップデート|バージョンアップ|新しいバージョン|最新(?:版|の)|更新(?:プログラム|データ|ファイル|版)|\bupdates?\b|\bpatch(?:es)?\b|new version/i;
+function updatePrompt(what){const t=String(what||'');return /\s(?:left|no-ok)$/.test(t)&&!/\sedit="/.test(t)&&UPDATE_OFFER.test(t);}
 function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(cfg.inputCtlDir||'');
  const hasCtl=!!dir&&fs.existsSync(path.join(dir,'InputCtl32.exe'))&&fs.existsSync(path.join(dir,'InputShim32.dll'));
  const ladder=new InputFallback.Ladder(InputFallback.ladder({inputCtl:hasCtl,foreground:cfg.foreground===true,realInput:cfg.realInput===true,from:String(cfg.from||'')}),cfg.ladder||{});
@@ -101,7 +105,7 @@ function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(
   catch(e){err('helper: '+e.message);helper={stdin:{write(){}},kill(){}};return;}
   helper.on?.('error',e=>err('helper: '+e.message));
   createInterface({input:helper.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}
-   if(m.type==='dialog'){const d=ladder.record.dialogs||(ladder.record.dialogs=[]);if(d.length<10)d.push({t:ctx.t(),what:String(m.what||'').slice(0,200)});}
+   if(m.type==='dialog')dialog(m.what,'');
    else if(m.type==='init'){ladder.record.inject={ok:m.ok===true,why:String(m.why||''),bits:bits()};if(m.ok!==true)ladder.drop('inputctl',String(m.why||'init failed'));}
    else if(m.type==='error'||m.type==='done'&&m.ok===false)err(String(m.cmd||'')+': '+String(m.why||''));});
   write('hwnd '+String(res.window?.hwnd||0));};
@@ -117,7 +121,14 @@ function inputLadder(cfg,ctx){const {res,runDir,send,post}=ctx;const dir=String(
    if(lv!=='post')queued={a,lv,at:t};send('shot '+SHOT_W+' '+path.join(runDir,'inp-'+(++shotN)+'-a.png'));if(lv==='post')via(lv,a);return;}
   via(lv,a);};
  const read=file=>{try{return InputFallback.pngGray(fs.readFileSync(file));}catch{return null;}};
- return {ladder,act,
+ /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）FANZA 1.10: at start the game asks 「最新の修正パッチが提供されています。ゲームを終了して
+    修正パッチのダウンロードページを開きますか？」 (Yes / No); the run reported the dialog, left it and stopped after one line. A dialog
+    that offers an update is declined (its No), from where it was found: the helper on a visible run, ColdDesk on its own desktop */
+ let declinedAt=-1e9;
+ const dialog=(what,via)=>{const text=String(what||''),d=ladder.record.dialogs||(ladder.record.dialogs=[]),row={t:ctx.t(),what:text.slice(0,200),...(via?{via}:{})};if(d.length<10)d.push(row);
+  const t=ctx.t();if(!updatePrompt(text)||t-declinedAt<3000)return;declinedAt=t;row.declined=true;
+  if(via==='colddesk')send('dialogno');else{start();write('dialogno '+(res.pid|0));}};
+ return {ladder,act,dialog,
   shot(m){const name=path.basename(String(m.path));
    if(/-a\.png$/i.test(name)){shotA=m.ok?read(m.path):null;if(queued){const q=queued;queued=null;via(q.lv,q.a);}}
    else if(/-b\.png$/i.test(name))ladder.screen(m.ok?InputFallback.screenChange(shotA,read(m.path)):null);},
@@ -231,7 +242,7 @@ function runOne(opts,deps={}){const {root='',exe,runDir,budgetMs=360000,profile=
       const req0=ocrFor;ocrFor=null;const req=req0&&locatePending&&(req0===locatePending||req0.chain===locatePending.chain)?locatePending:null;if(req){const ans=locateAnswer(lines,req.options,res.window);if(ans||++req.tries>=LOCATE_TRIES){locatePending=null;if(!ans){const mi=res.choiceLocateMisses||(res.choiceLocateMisses=[]);if(mi.length<10)mi.push({at:new Date(req.at).toISOString(),options:req.options.slice(0,4)});}}if(ans){res.choiceLocates=(res.choiceLocates||0)+1;try{require('../core/cardinal/tape.cjs').record('gwb',ans);}catch{}try{hooks?.choiceBoxes?.(ans);}catch{}}}
       {const opts=choiceItems(lines,choiceAuxAt>=lastLineAt-1000?choiceAux:'');if(opts.length>=2){for(let i=menu.length-1;i>=0;i--)if(menu[i].role==='choice')menu.splice(i,1);for(const it of opts.slice().reverse())menu.unshift(it);res.choices++;res.ocrChoices=opts.map(o=>o.text);}}});break;}
      if(m.ok&&m.path){res.shots.push(path.basename(m.path));if(m.black===true)res.black=true;else res.black=false;}break;
-    case 'dialog':if(input){const d=input.ladder.record.dialogs||(input.ladder.record.dialogs=[]);if(d.length<10)d.push({t:now()-t0,what:String(m.what||'').slice(0,200),via:'colddesk'});}break;
+    case 'dialog':if(input)input.dialog(m.what,'colddesk');break;
     case 'input':res.stopped='input';finish('input');break;
     case 'power':if(m.ac===false){res.stopped='battery';finish('battery');}break;
     /* 2026-11-27 (千恋＊万花, visible run: the game opens full screen at 1920x1080; once it was the top window, Windows reported a full-screen
@@ -265,4 +276,4 @@ function runOne(opts,deps={}){const {root='',exe,runDir,budgetMs=360000,profile=
     else if(a.do==='shot'){const file=path.join(runDir,'shot-'+(++shotN)+'-'+String(a.tag).replace(/[^a-z0-9-]/gi,'')+'.jpg');send('shot '+shotWidth+' '+file);}}},TICK);
   timer.unref?.();});}
 
-module.exports={auxPiece,hookSetup,tapeOfRun,TAPE_SLOW,TAPE_FAST,nameOffered,runOne,helperPath,menuItem,ocrItems,choiceItems,locateAnswer,ocr,stopActive:()=>stopActive?.()};
+module.exports={auxPiece,updatePrompt,hookSetup,tapeOfRun,TAPE_SLOW,TAPE_FAST,nameOffered,runOne,helperPath,menuItem,ocrItems,choiceItems,locateAnswer,ocr,stopActive:()=>stopActive?.()};
