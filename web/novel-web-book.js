@@ -246,11 +246,19 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
     return [];
   };
   let start = null;
+  /* 每块已经排出去多少字：长段落跨了好几页时，用「这一页从这块的第几个字开始」区分是哪一片 */
+  const placed = new Map();
   const flush = () => {
     if (!body.childNodes.length) return;
+    const offset = placed.get(start) || 0;
+    for (const child of body.children) {
+      if (child.dataset.ord == null) continue;
+      const ord = Number(child.dataset.ord);
+      placed.set(ord, (placed.get(ord) || 0) + child.textContent.length);
+    }
     const frag = document.createDocumentFragment();
     frag.append(...body.childNodes);
-    pages.push({ frag, start });
+    pages.push({ frag, start, offset });
     start = null;
   };
   const ordOf = node => Number(node.dataset?.ord ?? -1);
@@ -357,7 +365,7 @@ export function createBookReader(ctx) {
   const stage = $('[data-nwb-stage]'), bookEl = $('[data-nwb-book]'), flow = $('[data-nwb-flow]'), flowInner = $('[data-nwb-flow-inner]');
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
-  let pages = [], cursor = 0, spread = false, source = null, anchor = 0, turning = null, ready = Promise.resolve();
+  let pages = [], cursor = 0, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
   let drawerKind = '', layoutTicket = 0, alive = true;
   const listeners = new AbortController();
   const on = (target, type, fn, options = {}) => target.addEventListener(type, fn, { signal: listeners.signal, ...options });
@@ -462,9 +470,8 @@ export function createBookReader(ctx) {
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
-    if (typeof at === 'number') {
-      for (let i = 0; i < pages.length; i++) if (pages[i].start != null && pages[i].start <= at) target = i;
-    }
+    if (typeof at === 'number') target = pageOfPlace(at, 0);
+    else if (at && typeof at === 'object') target = pageOfPlace(at.ord, at.offset);
     cursor = spread ? target - (target % 2) : target;
     paintPages();
     paintChrome();
@@ -661,17 +668,20 @@ export function createBookReader(ctx) {
     paintChrome();
   }
 
-  function pageOfOrd(ord) {
+  /* 含「第 ord 块、第 offset 个字」的那一页 */
+  function pageOfPlace(ord, offset = 0) {
     let found = 0;
-    for (let i = 0; i < pages.length; i++) if (pages[i].start != null && pages[i].start <= ord) found = i;
+    pages.forEach((page, i) => {
+      if (page.start != null && (page.start < ord || (page.start === ord && (page.offset || 0) <= offset))) found = i;
+    });
     return found;
   }
 
   /* ---------- 位置 ---------- */
   function reportPosition() {
-    if (prefs.view === 'flow') anchor = firstVisibleOrd();
-    else anchor = pages[cursor]?.start ?? 0;
-    ctx.onPosition?.(anchor);
+    if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; }
+    else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
+    ctx.onPosition?.(anchor, anchorOffset);
   }
   function firstVisibleOrd() {
     const box = flow.getBoundingClientRect();
@@ -683,7 +693,7 @@ export function createBookReader(ctx) {
   }
   function scrollToOrd(at) {
     if (at === 'end') { flow.scrollTo({ top: flow.scrollHeight, left: prefs.writing === 'v' ? -flow.scrollWidth : flow.scrollWidth }); return; }
-    const ord = typeof at === 'number' ? at : 0;
+    const ord = typeof at === 'number' ? at : at && typeof at === 'object' ? at.ord : 0;
     const block = flowInner.querySelector(`[data-ord="${ord}"]`);
     if (!block || ord === 0) { flow.scrollTo({ top: 0, left: 0 }); return; }
     const box = flow.getBoundingClientRect(), rect = block.getBoundingClientRect();
@@ -904,7 +914,7 @@ export function createBookReader(ctx) {
   function relayoutSoon() {
     applyLook();
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(() => relayout(anchor), 90);
+    relayoutTimer = setTimeout(() => relayout({ ord: anchor, offset: anchorOffset }), 90);
   }
   function changed(kind) {
     ctx.save();
@@ -949,6 +959,7 @@ export function createBookReader(ctx) {
       prefs.fonts[lang] = target.dataset.nwbFontId;
       changed('look');
     } else if (target.matches('[data-nwb-megulit]')) openMegulit();
+    else if (target.dataset.nwbOpen) ctx.onOpen(target.dataset.nwbOpen);
   });
   on(drawer, 'input', event => {
     const row = event.target.closest('[data-nwb-field]');
@@ -1040,7 +1051,7 @@ export function createBookReader(ctx) {
   }, { passive: true });
 
   let resizeTimer = 0;
-  const resize = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (prefs.view !== 'flow') relayout(anchor); }, 140); });
+  const resize = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (prefs.view !== 'flow') relayout({ ord: anchor, offset: anchorOffset }); }, 140); });
   resize.observe(stage);
 
   /* 点读、拖选：同一张点读框，只认正文里的日文句子 */
@@ -1081,7 +1092,7 @@ export function createBookReader(ctx) {
 
   function goToOrd(ord) {
     if (prefs.view === 'flow') scrollToOrd(ord);
-    else jumpTo(pageOfOrd(ord));
+    else jumpTo(pageOfPlace(ord, 0));
     reportPosition();
   }
 
@@ -1100,13 +1111,14 @@ export function createBookReader(ctx) {
     setContent(html, at = 'start') {
       source = html;
       status.hidden = true;
-      return relayout(at === 'keep' ? anchor : at);
+      return relayout(at === 'keep' ? { ord: anchor, offset: anchorOffset } : at);
     },
     appendContent(html) {
       source = (source || '') + html;
-      if (prefs.view !== 'flow') return relayout(anchor);
+      if (prefs.view !== 'flow') return relayout({ ord: anchor, offset: anchorOffset });
       const blocks = blocksOf(source);
-      const have = flowInner.children.length;
+      for (const sentinel of flowInner.querySelectorAll(':scope > .nwb-sentinel')) sentinel.remove();
+      const have = flowInner.querySelectorAll(':scope > [data-ord]').length;
       flowInner.append(...blocks.slice(have));
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       paintChrome();
@@ -1119,12 +1131,13 @@ export function createBookReader(ctx) {
     goToOrd,
     openDrawer: kind => openDrawer(kind, false),
     closeDrawer,
-    relayout: () => relayout(anchor),
+    relayout: () => relayout({ ord: anchor, offset: anchorOffset }),
     ready: () => ready,
-    state: () => ({ view: prefs.view, cursor, pages: pages.length, spread, anchor, drawer: drawerKind, turning: Boolean(turning) }),
+    state: () => ({ view: prefs.view, cursor, pages: pages.length, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),
     pageStarts: () => pages.map(page => page.start),
+    pageOffsets: () => pages.map(page => page.offset || 0),
     destroy() {
       alive = false;
       finishTurn();

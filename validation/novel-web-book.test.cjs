@@ -29,7 +29,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 window.lookups = []; window.capsule = false; window.menus = 0; window.calls = [];
 useLookupHost({ setContext(value) { window.lookupContext = value; }, setArea() {}, capsule: shown => { window.capsule = shown; }, solid: () => false, menuOpen: () => false, closeMenu() {},
-  openMenu() { window.menus++; }, controls() {}, close() {}, isOpen: () => false, onClosed() {},
+  openMenu() { window.menus++; }, warm() { window.warmed = (window.warmed || 0) + 1; }, controls() {}, close() {}, isOpen: () => false, onClosed() {},
   word: async request => { window.lookups.push({ kind: 'word', text: request.text, position: request.position, context: request.context }); return { start: request.position, end: request.position + 1 }; },
   range: request => { window.lookups.push({ kind: 'range', text: request.text }); } });
 
@@ -50,7 +50,8 @@ const rowsFor = chapter => {
     if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: '/img/spread.png' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
     const k = (i + chapter * 3) % JA.length;
-    const long = i % 9 === 4 ? 5 : 1;
+    /* 第一话第 50 段特别长：跨好几页，用来测恢复位置时分得清是哪一片 */
+    const long = chapter === 0 && i === 50 ? 30 : i % 9 === 4 ? 5 : 1;
     const text = JA[k].repeat(long);
     rows.push({ t: 'p', ja: { text, tokens: i % 2 ? tokens(text) : undefined }, zh: [ZH[k].repeat(long)], state: 'ok', conf: 0.9 });
   }
@@ -166,6 +167,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(state.spread, true, '宽窗口摊开成两页');
     assert.ok(state.pages > 6, `分成了多页（${state.pages}）`);
     assert.equal(await ev('window.capsule'), false, '读书时不挂 MeguLit 胶囊');
+    assert.ok(await ev('window.warmed') >= 1, '不挂胶囊也在阅读页打开时预热语音引擎');
     assert.deepEqual(await ev('visible()'), [{ side: 'left', page: 0 }, { side: 'right', page: 1 }], '从左往右时第一页在左');
     assert.equal(await ev(`document.querySelector('.nwb-chapter-head h2').textContent`), 'プロローグ', '章首有话名');
     await shot('01-book-horizontal');
@@ -310,6 +312,19 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`press('Escape')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-zoom]').hidden`), true, 'Esc 收起大图');
     await shot('06-flow');
+    /* 瀑布流读到底接下一话：只发一次请求，下一话从章首开始一块不少，底部只留一个哨兵 */
+    /* 直接以瀑布流打开（排版完 onLaidOut 和 openChapter 各调一次 watchEnd 的路径），从章首读起 */
+    await ev(`localStorage.removeItem('megulit-novel-web-place')`);
+    await ev('mount(0)');
+    assert.equal(await ev(`document.querySelectorAll('.nwb-sentinel').length`), 1, '排版完和读完一话各调一次 watchEnd，也只留一个哨兵');
+    const chapterCalls = id => ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter === '${id}').length`);
+    const beforeTwo = await chapterCalls(2);
+    await ev(`(f => { f.scrollTop = f.scrollHeight; })(document.querySelector('.nwb-flow'))`);
+    for (let i = 0; i < 100 && (await ev('nv._state().reading.parts.length')) < 2; i++) await new Promise(resolve => setTimeout(resolve, 30));
+    await ev('settle()');
+    assert.equal(await chapterCalls(2) - beforeTwo, 1, '下一话只请求一次');
+    assert.deepEqual(await ev(`[...document.querySelectorAll('.nwb-flow .nwb-chapter-head h2')].map(h => h.textContent)`), ['プロローグ', '第一話　春の窓'], '接上的下一话从章首开始，第一块没被吞掉');
+    assert.ok(await ev(`document.querySelectorAll('.nwb-sentinel').length`) <= 1);
     await ev(`pick('writing','v')`);
     const flowStart = await ev(`document.querySelector('.nwb-flow').scrollLeft`);
     assert.ok(await ev(`(f => f.scrollWidth > f.clientWidth + 100)(document.querySelector('.nwb-flow'))`), '竖排的长卷横着展开');
@@ -319,6 +334,17 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`pick('view','doc')`);
     assert.equal((await ev('book().state()')).spread, false, '文档模式单页');
     await shot('07-doc');
+    /* 长段落跨了好几页：记住的是中间那一片，重新打开回到那一片，不落到最后一片 */
+    await ev('mount(0)');
+    const docStarts = await ev('book().pageStarts()');
+    const middle = docStarts.findIndex((start, i) => start === docStarts[i + 1]);
+    assert.ok(middle > 0, '样文里有一段跨了三页以上（两页都从这段开始）');
+    await ev(`book().jumpTo(${middle})`);
+    const remembered = await ev('book().state()');
+    assert.ok(remembered.offset > 0, '记下了这一片在段落里的字偏移');
+    state = await ev('mount(0)');
+    assert.equal(state.cursor, middle, '回到同一片（第 ' + (middle + 1) + ' 页），不是这段的最后一片');
+    assert.equal(state.offset, remembered.offset);
     await ev(`pick('view','book')`);
 
     /* 点正文是点读，不是呼出控件 */
@@ -341,9 +367,21 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`press('m')`);
     assert.equal(await ev('menus'), 1, 'M 打开点读与翻译设置（原来胶囊里的面板）');
 
-    /* 读到一话的尽头往后翻进下一话，往前翻回上一话的最后一页 */
+    /* 目录里的「打开原网页」 */
+    await ev(`press('t')`);
+    await ev(`document.querySelector('[data-nwb-open="ja"]').click()`);
+    assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_web_open').at(-1)`), ['novel_web_open', { url: 'https://example.invalid/ja' }], '目录里的原文链接能打开');
+    await ev(`press('Escape')`);
+
+    /* 读到一话的尽头往后翻进下一话（下一话还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
     state = await ev('book().state()');
-    await ev(`book().jumpTo(${state.pages - 1}); press('ArrowRight')`);
+    const twoBefore = await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter !== '1').length`);
+    await ev(`window.holdChapter = new Promise(resolve => { window.releaseChapter = resolve; }); book().jumpTo(${state.pages - 1}); press('ArrowRight')`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await ev(`press('ArrowRight'); press('PageDown')`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter !== '1').length`) - twoBefore, 1, '下一话还在加载时再翻页不重复请求');
+    await ev(`window.holdChapter = null; window.releaseChapter()`);
     state = await ev('settle()');
     assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓', '翻进下一话');
     assert.equal(state.cursor, 0);

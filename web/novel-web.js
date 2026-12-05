@@ -460,8 +460,11 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     const zhChapter = work.zh && match && match.zh !== null ? work.zh.chapters[match.zh] : null;
     if (!append) {
       show('read');
-      reading = { index, parts: [] };
+      /* 下一话还在路上时连续翻页不再发第二次请求（onEdge 看 loading） */
+      reading = { index, parts: [], loading: true };
       lookupHost.capsule(false);
+      /* 不挂胶囊了，阅读页一打开就让服务备好语音引擎（原来跟着胶囊显示才做） */
+      lookupHost.warm();
       ensureBook();
       book.loading(true);
       book.chrome();
@@ -492,16 +495,16 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
   function savedPlace(index) {
     try {
       const place = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}')[work.ja.id];
-      return place && place.chapter === index && Number.isInteger(place.ord) ? place.ord : 'start';
+      return place && place.chapter === index && Number.isInteger(place.ord) ? { ord: place.ord, offset: Number.isInteger(place.offset) ? place.offset : 0 } : 'start';
     } catch { return 'start'; }
   }
-  function savePlace(ord) {
+  function savePlace(ord, offset = 0) {
     /* 瀑布流接着往下读了好几话时序号跨话，不记 */
     if (!work || !reading || reading.parts.length !== 1) return;
     try {
       const all = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}');
       delete all[work.ja.id];
-      all[work.ja.id] = { chapter: reading.index, ord };
+      all[work.ja.id] = { chapter: reading.index, ord, offset };
       const ids = Object.keys(all);
       for (const id of ids.slice(0, Math.max(0, ids.length - 80))) delete all[id];
       localStorage.setItem(PLACE_KEY, JSON.stringify(all));
@@ -525,8 +528,9 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       onBack: () => { ++request; paintWork(); },
       onChapter: next => { if (next >= 0 && next < work.ja.chapters.length) openChapter(next); },
       onEdge: delta => {
+        if (reading.loading) return;
         const next = delta < 0 ? reading.parts[0].index - 1 : reading.index + 1;
-        if (next >= 0 && next < work.ja.chapters.length && !reading.loading) openChapter(next, { at: delta < 0 ? 'end' : 'start' });
+        if (next >= 0 && next < work.ja.chapters.length) openChapter(next, { at: delta < 0 ? 'end' : 'start' });
       },
       onPair: value => pairZh(value),
       onBilingual: () => { rerender(); fillMissing(); },
@@ -646,6 +650,8 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     endObserver?.disconnect();
     if (!book || prefs.view !== 'flow' || !reading || reading.loading || !('IntersectionObserver' in window)) return;
     if (reading.index >= work.ja.chapters.length - 1) return;
+    /* 排版完（onLaidOut）和读完一话各会调一次：先清掉上一次留下的哨兵，免得同一个底部触发两次追加 */
+    for (const old of book.flow.querySelectorAll('.nwb-sentinel')) old.remove();
     const sentinel = document.createElement('div');
     sentinel.className = 'nwb-sentinel';
     book.flow.firstElementChild.append(sentinel);
@@ -664,7 +670,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     try {
       await api('novel_web_pair', { id: work.ja.id, chapter: chapter.id, zhChapter: zhChapter ? (zhChapter.id || '#' + value) : null });
       work.chapters[reading.index] = { zh: zhChapter ? Number(value) : null, score: 1, sure: true, manual: true };
-      openChapter(reading.index, { at: book?.state().anchor });
+      openChapter(reading.index, { at: book ? { ord: book.state().anchor, offset: book.state().offset } : undefined });
     } catch { toast(w.errors.WEBNOVEL_INTERNAL); }
   }
 

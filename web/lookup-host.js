@@ -305,6 +305,8 @@ function showCapsule(shown, inset = {}) {
 export const lookupHost = {
   word, range,
   close() { host?.close(); },
+  /* 阅读页一打开就让服务备好语音引擎（原来只在胶囊显示时做），不挂胶囊的阅读页（网文对照阅读）第一次点读朗读也不用等冷启动 */
+  async warm() { const h = await mount(); h.warm?.(); },
   /* 阅读页打开时显示胶囊；inset 是右边、下边要让开的宽度（阅读页自己的按钮）。inset.dock：点读层照常挂上，但不浮胶囊，
      入口在阅读页自己的菜单里（lookupTools / settings） */
   capsule: showCapsule,

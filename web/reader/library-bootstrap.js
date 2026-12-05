@@ -94,7 +94,9 @@ try{
   /* 阅读菜单里的「点读设置」（书页上没有胶囊时的入口）：打开设置面板的那一页；已经停在那一页就收起，和胶囊上的按钮一样 */
   openMenu:key=>{const d=document.querySelector('.megulit-cn-dialog[open]');if(d){if(d.dataset.menuTab===key){b.toggleGalMenu?.();return;}d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]')?.click();return;}
    try{localStorage.setItem(window.__megulitReaderHost.menu.key,key);}catch{}b.toggleGalMenu?.();},
-  capsule:(shown,inset={})=>{/* 阅读页刚打开：让服务把语音引擎备好，第一次查词朗读不用等冷启动 */if(shown===true&&!capsule.shown)api('reader_message',{scope:'library',message:{type:'readingOpened'}}).catch(()=>{});capsule={shown:shown===true,docked:inset.dock===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
+  /* 阅读页刚打开：让服务把语音引擎备好，第一次查词朗读不用等冷启动。挂胶囊的阅读页跟着胶囊做，不挂胶囊的（网文对照阅读）自己调 warm */
+  warm:()=>{api('reader_message',{scope:'library',message:{type:'readingOpened'}}).catch(()=>{});},
+  capsule:(shown,inset={})=>{if(shown===true&&!capsule.shown)window.__megulitLibraryHost.warm();capsule={shown:shown===true,docked:inset.dock===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
   /* 阅读页告诉胶囊它的控件在哪；avoid 是页面刚变过（开了菜单），马上重新找位置 */
   controls:fn=>{pageControls=typeof fn==='function'?fn:()=>[];window.__megulitCapsule?.avoid();},avoid:()=>window.__megulitCapsule?.avoid(),
   onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);},
