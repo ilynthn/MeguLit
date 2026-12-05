@@ -751,6 +751,8 @@ export async function mountNovel(main, ctx) {
       bodyEl.querySelector('[data-nv-go-local]').onclick = () => navigateShelf('local');
       return;
     }
+    /* 空书架收起的工具栏在书架有书时放回来：监视文件夹、书库等直接重画书架的路径不经过 paint() */
+    toolbar.hidden = false;
     const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
     const scope = new Map(books.filter(book => {
       const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));

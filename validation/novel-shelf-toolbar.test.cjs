@@ -27,8 +27,12 @@ test('书架首页：加书、发现是页顶带字的入口，搜索框常驻�
       action==='novel_discover'||action==='novel_search'?{provider:'bangumi',catalog:true,books:[]}:{};
     /* 按钮读出来的字：图标、✦ 这些 aria-hidden 的不算 */
     window.label=node=>{const copy=node.cloneNode(true);copy.querySelectorAll('[aria-hidden]').forEach(n=>n.remove());return copy.textContent.trim();};
+    /* Tauri 事件的替身：记下书架订阅的事件，测试里手动发「书架更新了」（监视文件夹加进新书时就是这条） */
+    const callbacks=[];window.events={};
+    window.__TAURI_INTERNALS__={transformCallback:fn=>callbacks.push(fn)-1};
+    const invoke=async(cmd,args)=>{if(cmd==='plugin:event|listen'){window.events[args.event]=callbacks[args.handler];return 1;}};
     window.openShelf=async (locale,empty)=>{window.dispose?.();window.empty=empty;
-      window.dispose=await mountNovel(document.querySelector('main'),{api,invoke:async()=>{},esc:String,toast:()=>{},locale,isCurrent:()=>true});};`;
+      window.dispose=await mountNovel(document.querySelector('main'),{api,invoke,esc:String,toast:()=>{},locale,isCurrent:()=>true});};`;
   const server = http.createServer((req, res) => {
     if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end('<body style="margin:0"><main id="main" style="height:100vh;overflow:auto"></main><script type="module" src="/test.mjs"></script>'); }
     if (req.url === '/test.mjs') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fixture); }
@@ -77,4 +81,13 @@ test('书架首页：加书、发现是页顶带字的入口，搜索框常驻�
     [words.zh.find, words.zh.files]);
   await run(`document.querySelector('[data-nv-go-discover]').click(); return true;`);
   await waitForReader(browser, `Boolean(document.querySelector('.nv-hub-sources'))`);
+
+  /* 空书架时监视文件夹加进了书（novel-shelf-updated）：书出来，收起的工具栏也回来 */
+  await run(`await openShelf('zh', true); return true;`);
+  await waitForReader(browser, `Boolean(document.querySelector('.nv-empty [data-nv-go-discover]')) && Boolean(window.events['novel-shelf-updated'])`);
+  assert.equal(await run(`return document.querySelector('[data-nv-toolbar]').hidden;`), true, '空书架时工具栏收起');
+  await run(`window.empty = false; window.events['novel-shelf-updated']({ payload: {} }); return true;`);
+  await waitForReader(browser, `document.querySelectorAll('[data-nv-book]').length === 3`);
+  assert.deepEqual(await run(`const toolbar = document.querySelector('[data-nv-toolbar]'), r = toolbar.getBoundingClientRect();
+    return { hidden: toolbar.hidden, shown: r.width > 0 && r.height > 0 };`), { hidden: false, shown: true }, '书架有书后工具栏（导入、发现、搜索、排序、视图）回来');
 });
