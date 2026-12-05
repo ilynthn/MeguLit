@@ -105,7 +105,15 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  t.after(async()=>{await edge?.stop();web?.close();await service.stop();await sleep(300);});
  web=await startWeb(service);edge=await startEdge(path.join(temp,'edge'));
  const {send,evaluate}=edge;
- const until=async(js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(js).catch(()=>false))return;await sleep(200);}throw new Error('timed out waiting for '+js);};
+ const until=async(js,ms=60000)=>{
+  const end=Date.now()+ms;
+  while(Date.now()<end){
+   const value=await evaluate(js);
+   if(value)return value;
+   await sleep(200);
+  }
+  throw new Error('timed out waiting for '+js);
+ };
  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
  await send('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
  await openAppPage(edge, 'reader', `http://127.0.0.1:${web.address().port}/reader/index.html`);
@@ -113,26 +121,42 @@ test('Alt+T shows the offer under the prompt box; 追加 answers the host and hi
  /* the offer arrives at startup, before Alt+T was ever opened (the replay on loadGalPreferences) */
  await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['人物（人名和称呼全篇保持一致）：','- 小春：自称「私」；称呼春希为「春希先輩」']})");
  await evaluate('window.__megulitChinese.toggleGalMenu()');
- await until("!!document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]')");
+ // A pending surface already has a form. Wait for the menu to finish unfolding before scrolling or aiming a click.
+ await until("document.querySelector('.megulit-cn-dialog[open]:not([data-surface-pending], .megulit-menu-enter) [data-menu-key=translate]')?.checkVisibility({visibilityProperty:true})");
  await evaluate('document.querySelector(".megulit-cn-dialog[open] [data-menu-key=translate]").click()');
  await until("!!document.querySelector('.megulit-cn-dialog[open] [name=provider]')");
- await evaluate("(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));})()");await sleep(600);
- await evaluate("document.querySelector('[data-prompt-suggestion]').scrollIntoView({block:'center'})");await sleep(500);
+ await evaluate("(()=>{const s=document.querySelector('.megulit-cn-dialog[open] [name=provider]');s.value='deepseek';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+ await until("document.querySelector('[data-prompt-suggestion] button')?.checkVisibility({visibilityProperty:true})");
  const card=await evaluate("(()=>{const c=document.querySelector('[data-prompt-suggestion]'),r=c.getBoundingClientRect();return {hidden:c.hidden,h:r.height,text:c.textContent,afterBox:!!c.previousElementSibling?.querySelector?.('[name=galTranslationPrompt]')}})()");
  assert.equal(card.hidden,false,'the offer made before the menu opened is shown');assert.ok(card.h>40);assert.match(card.text,/2 条新内容/);assert.match(card.text,/小春/);assert.ok(card.afterBox,'right under the prompt box, outside its label');
- if(process.env.MEGULIT_SHOT){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(shot.data,'base64'));}
  /* typing not yet saved survives a prompt the host sends meanwhile */
  await evaluate("(()=>{const t=document.querySelector('[name=galTranslationPrompt]');t.value='我自己写的：语气要轻松\\n正在打字';t.dispatchEvent(new Event('input',{bubbles:true}));})()");
  await evaluate('window.__megulitChinese.workTranslationPrompt("work-1","【由游戏档案自动生成，可直接修改】")');
  assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松\n正在打字','the typing is kept');
- const b=await evaluate("(()=>{const r=[...document.querySelectorAll('[data-prompt-suggestion] button')][0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+ const b=await until(`(()=>{
+  const button=document.querySelector('[data-prompt-suggestion] button');
+  button.scrollIntoView({block:'center',behavior:'instant'});
+  const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+  return document.elementFromPoint(x,y)===button && {x,y};
+ })()`);
+ if(process.env.MEGULIT_SHOT){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.MEGULIT_SHOT,Buffer.from(shot.data,'base64'));}
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:b.x,y:b.y,button:'left',buttons:1,clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.x,y:b.y,button:'left',buttons:0,clickCount:1});
- await sleep(300);
  assert.equal(await evaluate("document.querySelector('[name=galTranslationPrompt]').value"),'我自己写的：语气要轻松\n正在打字\n人物（人名和称呼全篇保持一致）：\n- 小春：自称「私」；称呼春希为「春希先輩」','追加 appends after what is in the box, typing included');
- const answer=(await evaluate('window.__sent')).find(m=>m.type==='workPromptSuggestionAnswer');
+ const answer=await until("window.__sent.find(m=>m.type==='workPromptSuggestionAnswer')");
  assert.deepEqual({key:answer.key,accept:answer.accept,lines:answer.lines.length},{key:'work-1',accept:true,lines:2},'the host is told which lines were taken');
  assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'and the card goes away');
  /* an offer for one game goes when another is bound */
  await evaluate("window.__megulitChinese.workPromptSuggestion({key:'work-1',lines:['- x']})");assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),false);
  await evaluate('window.__megulitChinese.workTranslationPrompt("work-2","")');assert.equal(await evaluate("document.querySelector('[data-prompt-suggestion]').hidden"),true,'another game: the old offer is gone');
+ // Finish the new game's profile only after the open form has displayed its empty prompt.
+ const boxValue="document.querySelector('.megulit-cn-dialog[open] [name=galTranslationPrompt]').value";
+ assert.equal(await evaluate(boxValue),'');
+ const host=reader();
+ host.setWorkPrompt('work-2');
+ memory.save(host.root,'work-2',PROFILE);
+ assert.equal(host.applyGamePrompt('work-2').action,'write');
+ const draft=host.events.at(-1);
+ assert.equal(draft.type,'workTranslationPrompt');
+ await evaluate(`window.__megulitChinese.workTranslationPrompt(${JSON.stringify(draft.key)},${JSON.stringify(draft.prompt)})`);
+ assert.match(await evaluate(boxValue),/人物（人名和称呼全篇保持一致）：\n- 春希（はるき，男）：自称「俺」/,'the open Alt+T field receives the late cast');
 });
