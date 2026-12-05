@@ -17,7 +17,7 @@ test('profile card: banner upload and removal, another reader shows only public 
   browser=await startEdge(path.join(temp,'edge'));
   const base=`http://127.0.0.1:${server.address().port}`;
   await browser.send('Page.navigate',{url:base+'/profile-card.css'});
-  /* your own drawer: add a banner through the crop window, then remove it */
+  /* your own drawer: the empty banner's invitation opens edit mode and adds a banner through the crop window; change / remove then sit on the banner */
   const own=await browser.evaluate(`(async()=>{${STYLES}${wait}
    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;const ctx=canvas.getContext('2d');ctx.fillStyle='#5a2030';ctx.fillRect(0,0,1200,600);ctx.fillStyle='#edb56e';ctx.fillRect(400,200,400,200);
    const png=await new Promise(resolve=>canvas.toBlob(resolve));
@@ -39,7 +39,7 @@ test('profile card: banner upload and removal, another reader shows only public 
    const toasts=[];const profile=await import('/profile-panel.js');
    const panel=await profile.openProfilePanel({api,locale:'en',esc:s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),toast:m=>toasts.push(m)});
    await wait(()=>panel.querySelector('[data-banner-pick]'));
-   const before={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick]')?.textContent,remove:!!panel.querySelector('[data-banner-remove]'),
+   const before={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick] b')?.textContent,remove:!!panel.querySelector('[data-banner-remove]'),
     figure:panel.querySelector('.pcard-fig-main b')?.textContent,favourite:panel.querySelector('[data-cover-title]')?.dataset.coverTitle};
    panel.querySelector('[data-banner-pick]').click();
    const crop=await wait(()=>document.querySelector('.avatar-crop.is-banner [data-ok]'));
@@ -52,7 +52,7 @@ test('profile card: banner upload and removal, another reader shows only public 
     webp:bytes.slice(0,4)==='RIFF'&&bytes.slice(8,12)==='WEBP',size:[img.naturalWidth,img.naturalHeight],fits:bytes.length<=160*1024,frameRatio:Math.round(frame.width/frame.height*10)/10,toast:toasts.at(-1)};
    panel.querySelector('[data-banner-remove]').click();
    await wait(()=>!panel.querySelector('.pcard-banner img'));
-   const removed={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick]')?.textContent,called:window.calls.includes('leaderboard_banner_remove'),toast:toasts.at(-1)};
+   const removed={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick] b')?.textContent,called:window.calls.includes('leaderboard_banner_remove'),toast:toasts.at(-1)};
    panel.close();
    return {crop:!!crop,before,after,removed};
   })()`);
