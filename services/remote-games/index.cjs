@@ -37,8 +37,8 @@ class RemoteGames {
         const row = await page.rows.next();
         if (row.done) { this.pages.delete(id); return { items, cursor:null }; }
         if (!row.value) { directories++; continue; }
-        const { path,name,dir,size } = row.value;
-        items.push({ path,name,dir,size,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
+        const { path,name,dir,size,time } = row.value;
+        items.push({ path,name,dir,size,modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
       }
       page.at = Date.now();
       return { items, cursor:id };

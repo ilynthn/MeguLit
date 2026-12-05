@@ -102,7 +102,7 @@ async function provider(config, signal) {
         for (const row of rows) {
           const folder = query ? remotePath(row.parent || '/') : parent;
           if (query && parent !== '/' && folder !== parent && !folder.startsWith(parent + '/')) continue;
-          const result = entry(folder, row.name, row.is_dir, row.size, row.modified);
+          const result = entry(folder, row.name, row.is_dir, row.size, row.modified, row.modified);
           if (result) yield result;
         }
         if (!rows.length || (data.has_more ?? (rows.length >= perPage && page * perPage < Number(data.total))) === false) return;

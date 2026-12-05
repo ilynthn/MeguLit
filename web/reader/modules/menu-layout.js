@@ -10,6 +10,9 @@
  const style=document.createElement('style');style.textContent=`
  .megulit-cn-dialog { --menu-bg:var(--theme-surface,#18181b);--menu-border:var(--theme-border,#34343a);--menu-accent:var(--theme-primary,#e0495a); background:var(--menu-bg)!important;color:var(--theme-text,#e8e9ec)!important;border:1px solid var(--menu-border)!important;border-radius:16px!important;box-shadow:0 16px 60px #0005!important;padding:0!important;width:520px!important;max-width:calc(100vw - 24px)!important;max-height:calc(var(--megulit-screen-height,100vh) - 24px)!important;overflow:hidden!important;font:14px/1.55 'Microsoft YaHei',sans-serif!important; }
  .megulit-cn-dialog form { display:flex;flex-direction:column;height:min(730px,calc(var(--megulit-screen-height,100vh) - 26px));margin:0; }
+ /* The native region uses the fixed-size form's outer box. Lay out its controls
+    when the bridge releases the transparent panel for painting. */
+ .megulit-cn-dialog[data-surface-pending] > form { content-visibility:hidden; }
  .megulit-menu-header { padding:19px 22px 12px;flex-shrink:0; }
  .megulit-menu-header h3 { font-size:18px!important;letter-spacing:.03em;margin:0 0 3px!important; }
     /* The menu itself takes focus when opened: no focus ring around its corners (user, 2026-11-02). */
@@ -226,8 +229,7 @@
   group.append(text,calibration,panels.mask);
   /* 2026-11-27 热键: the same panel as Settings → 热键 (web/hotkeys-panel.js); a key being recorded is let go by the bridge meanwhile */
   const service=(action,params)=>window.__megulitInvoke('service',{request:{action,...params}});
-  window.MeguHotkeys?.mountPanel?.(panels.hotkeys,{lang:()=>window.__megulitI18n?.get?.()||'zh',load:()=>service('hotkeys_get'),save:changes=>service('hotkeys_save',{changes}),pause:paused=>service('hotkeys_pause',{paused})?.catch?.(()=>{})});
-  const about=panels.about;about.classList.add('megulit-about');about.replaceChildren(window.__megulitAboutPanel?.()||document.createTextNode('MeguLit'));
+  panels.about.classList.add('megulit-about');
   for(const n of [...form.children]){
    if(n===footer||n===group)continue;
    if(n.tagName==='H3'||n.tagName==='SMALL'){n.remove();continue;}
@@ -277,7 +279,19 @@
   }
 
   installMenuDrag(dialog);
-  function activate(key){dialog.dataset.menuTab=key;for(const [name,panel] of Object.entries(panels))panel.hidden=name!==key;group.hidden=!['text','calibrate','mask'].includes(key);for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.menuKey===key));}
+  let aboutLoaded=false,hotkeysLoaded=false;
+  function activate(key){
+   if(key==='about' && !aboutLoaded){
+    panels.about.append(window.__megulitAboutPanel?.()||document.createTextNode('MeguLit'));
+    aboutLoaded=true;
+   }
+   if(key==='hotkeys' && !hotkeysLoaded && window.MeguHotkeys?.mountPanel){
+    window.MeguHotkeys.mountPanel(panels.hotkeys,{lang:()=>window.__megulitI18n?.get?.()||'zh',load:()=>service('hotkeys_get'),save:changes=>service('hotkeys_save',{changes}),pause:paused=>service('hotkeys_pause',{paused})?.catch?.(()=>{})});
+    hotkeysLoaded=true;
+   }
+   dialog.dataset.menuTab=key;for(const [name,panel] of Object.entries(panels))panel.hidden=name!==key;group.hidden=!['text','calibrate','mask'].includes(key);for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.menuKey===key));
+   dialog.dispatchEvent(new CustomEvent('megulit-menu-tab',{bubbles:true}));
+  }
   // Reopen on the tab (and scroll position) used last time instead of always starting at 文字.
   let saved=hostMenu?.tabs?.[0]||'calibrate';try{let t=localStorage.getItem(TAB_KEY);if(t==='layout')t='calibrate';if(categories.some(([k])=>k===t)&&offered(t))saved=t;}catch{}activate(saved);
   content.scrollTop=0;

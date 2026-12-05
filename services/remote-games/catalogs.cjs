@@ -32,7 +32,7 @@ function webdav(bytes, base, parent) {
     }
     if (tag === 'response') {
       const item = record.ok && record.href && childLink(base, parent, record.href);
-      if (item) result.push(entry(parent, item.name, record.dir ?? item.dir, record.size, record.etag || record.modified));
+      if (item) result.push(entry(parent, item.name, record.dir ?? item.dir, record.size, record.etag || record.modified, record.modified));
       record = null;
     }
     text = '';
@@ -52,7 +52,7 @@ function directoryIndex(bytes, type, base, parent) {
       // nginx autoindex and Caddy file_server browse JSON.
       if (!row || typeof row.name !== 'string' ||
           !['file','directory'].includes(row.type) && typeof row.is_dir !== 'boolean') return [];
-      const item = entry(parent, row.name.replace(/\/$/, ''), row.is_dir ?? (row.type === 'directory'), row.size, row.mtime || row.mod_time);
+      const item = entry(parent, row.name.replace(/\/$/, ''), row.is_dir ?? (row.type === 'directory'), row.size, row.mtime || row.mod_time, row.mtime || row.mod_time);
       return item ? [item] : [];
     });
   }

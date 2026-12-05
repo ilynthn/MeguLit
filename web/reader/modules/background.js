@@ -574,15 +574,17 @@
  function saveGame(){try{localStorage.setItem(GAME_KEY,JSON.stringify(gcfg));}catch{}paint();refreshGameMenu();}
  b.backgroundPanel=()=>{const host=document.createElement('div');buildMenu(host);return host.firstElementChild;};
  // Runs as soon as the settings page or menu appears (the 600 ms timer alone made the 主页背景 tab pop in late).
- const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-bg-menu:not(.megulit-game-bg)'))old.remove();
-  const dialog=document.querySelector('.megulit-cn-dialog[open]');
-  if(dialog){if(!dialog.querySelector(':scope>.megulit-menu-bg')){const layer=document.createElement('div');layer.className='megulit-menu-bg';layer.setAttribute('aria-hidden',
-   'true');layer.append(document.createElement('b'),document.createElement('i'));dialog.prepend(layer);}
-   const misc=dialog.querySelector('[data-menu-category=misc]');if(misc&&!misc.querySelector('.megulit-game-bg'))buildGameMenu(misc,true);
+ function mountTab(dialog){
+   const active=dialog.dataset.menuTab;
+   const misc=!active||active==='misc'?dialog.querySelector('[data-menu-category=misc]'):null;if(misc&&!misc.querySelector('.megulit-game-bg'))buildGameMenu(misc,true);
    /* the panel groups come first on the page, whichever of them and the capsule's own section was mounted first */
    const look=misc?.querySelector(':scope>.megulit-look');if(look&&misc.firstElementChild!==look)misc.prepend(look);
    /* the option groups on 翻译 and 文字; their samples line the furigana up once shown (a hidden tab has no geometry) and follow settings restored for a work */
-   mountChoiceGroups(dialog);}
+   if(!active||active==='translate'||active==='text')mountChoiceGroups(dialog);}
+ document.addEventListener('megulit-menu-tab',e=>mountTab(e.target));
+ const tick=()=>{for(const old of document.querySelectorAll('.megulit-cn-dialog .megulit-bg-menu:not(.megulit-game-bg)'))old.remove();
+  const dialog=document.querySelector('.megulit-cn-dialog[open]');
+  if(dialog){menuLayer(dialog);mountTab(dialog);}
   const page=document.querySelector('.settings-page'),content=page?.querySelector('.settings-content'),nav=page?.querySelector('.settings-tabs');if(!content||!nav)return;
   let tab=nav.querySelector('[data-megulit-bg-tab]');if(!tab){tab=document.createElement('button');tab.type='button';tab.dataset.megulitBgTab='';tab.dataset.noI18n='';
    tab.className=nav.querySelector('button')?.className||'';tab.classList.remove('active');tab.onclick=()=>{content.classList.remove('megulit-about-selected','megulit-learning-selected');

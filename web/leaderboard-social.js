@@ -63,9 +63,9 @@ export async function openProfileCard(person,{api,locale,esc,toast,images={},ava
  const close=`<button type="button" class="lb-profile-close pcard-close" data-close aria-label="${w.close}">×</button>`;
  const rank=p=>{if(!p.level)return '';const school=SCHOOLS[p.element]?p.element:'';
   return `<p class="pcard-rank"><span class="profile-rank-lv">Lv.<b>${Number(p.level)||0}</b></span><span class="profile-rank-name">${school?`<i class="profile-school" style="--c:${SCHOOLS[school].color}">${esc(elementName(school,locale))}</i>`:''}${esc(rankTitle(p.level,locale,school))}</span></p>`;};
- /* banner, avatar, name, level; actions sit to the right of the avatar like Discord's */
- const top=(p,img,actions='')=>`${bannerHTML(p.banners?.[p.banner]||'',{locale})}${close}<div class="pcard-head"><span class="pcard-avatar lb-profile-avatar">${avatarHTML(p,img,esc)}</span><div class="pcard-actions">${actions}</div></div>
-  <div class="pcard-who"><h3 class="pcard-name">${esc(p.name)}</h3>${rank(p)}${p.followers!==undefined?`<small class="pcard-followers">${esc(fill(w.followers,{n:p.followers}))}</small>`:''}${p.bio?`<p class="pcard-bio">${esc(p.bio)}</p>`:''}</div>`;
+ /* banner; the avatar with the name and level beside it, actions at the right (1.4.33: no empty strip beside the avatar) */
+ const top=(p,img,actions='')=>`${bannerHTML(p.banners?.[p.banner]||'',{locale})}${close}<div class="pcard-head"><span class="pcard-avatar lb-profile-avatar">${avatarHTML(p,img,esc)}</span>
+  <div class="pcard-who"><h3 class="pcard-name">${esc(p.name)}</h3>${rank(p)}${p.followers!==undefined?`<small class="pcard-followers">${esc(fill(w.followers,{n:p.followers}))}</small>`:''}</div><div class="pcard-actions">${actions}</div></div>${p.bio?`<div class="pcard-about"><p class="pcard-bio">${esc(p.bio)}</p></div>`:''}`;
  const base={name:person.name,avatar:person.avatar||null};
  const shell=html=>{dialog.innerHTML=`<article class="pcard is-other">${html}</article>`;bindCommon();};
  const paintPrivate=()=>shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">${person.me?w.privateMine:w.privateCard}</p></div>${person.me?`<footer class="pcard-foot"><button type="button" class="primary" data-edit>${w.editProfile}</button></footer>`:''}`);

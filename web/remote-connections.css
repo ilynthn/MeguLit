@@ -1,9 +1,54 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-.remote-connections-dialog { max-height: 85vh; overflow: auto; }
-.remote-connections-dialog form > label:not([hidden]) {
-  display: grid;
-  gap: 4px;
-  margin-block: 10px;
-}
-.remote-connections-dialog input, .remote-connections-dialog select { width: 100%; }
-.remote-connections-dialog [data-connections] p { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+/* 2026-12-05 the shared connection form (books and games): type cards, a segmented authentication row, a result line that
+   names the cause and the fix. Colours come from the control tokens, so dark and light follow the theme. */
+dialog.remote-connections-dialog { width: min(640px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); padding: 0; overflow: auto;
+  border-radius: 18px; border: 1px solid var(--mgc-line-soft); background: linear-gradient(180deg, var(--mgc-plate-2), var(--mgc-plate)); color: var(--mgc-ink); box-shadow: var(--mgc-shadow); }
+.remote-connections-dialog .rc-head { padding: 24px 28px 16px; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--mgc-red) 20%, transparent), transparent 60%); border-bottom: 1px solid var(--mgc-line-soft); }
+.remote-connections-dialog .rc-head h2 { margin: 0; font-size: 21px; letter-spacing: .03em; }
+.rc-kicker, .rc-label { display: block; font-size: 11px; letter-spacing: .2em; color: var(--mgc-red-ink); margin-bottom: 6px; }
+.rc-label { letter-spacing: .08em; color: var(--mgc-ink-2); margin-bottom: 8px; }
+.remote-connections-dialog .rc-body { padding: 18px 28px 0; }
+.rc-existing { margin-bottom: 18px; }
+.rc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--mgc-line-soft); overflow-wrap: anywhere; }
+.rc-row > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rc-row strong, .rc-row small { display: block; }
+.rc-row small { color: var(--mgc-ink-3); font-size: 12px; }
+
+.rc-form { display: flex; flex-direction: column; gap: 14px; }
+.rc-form [hidden] { display: none !important; }
+.rc-field { display: grid; gap: 6px; font-size: 12.5px; color: var(--mgc-ink-2); min-width: 0; }
+.rc-field input.form-input { width: 100%; box-sizing: border-box; }
+.rc-hint { font-size: 12px; color: var(--mgc-ink-3); }
+.rc-hint code { font: 12px/1.4 var(--mgc-mono); color: var(--mgc-ink-2); user-select: all; }
+.rc-note { margin: -4px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-2); background: color-mix(in srgb, var(--mgc-ink) 5%, transparent); }
+.rc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+.rc-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.rc-type { display: grid !important; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px !important; margin: 0 !important;
+  border: 1px solid var(--mgc-line-soft) !important; border-radius: 12px !important; background: color-mix(in srgb, var(--mgc-ink) 3%, transparent) !important; color: var(--mgc-ink) !important;
+  text-align: start; cursor: pointer; box-shadow: none !important; font: inherit !important; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
+.rc-type:hover { border-color: var(--mgc-line) !important; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent) !important; }
+.rc-type[aria-checked=true] { border-color: color-mix(in srgb, var(--mgc-red) 70%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 10%, transparent) !important; }
+.rc-type:focus-visible, .rc-seg > button:focus-visible { outline: var(--mgc-focus) !important; outline-offset: 2px; }
+.rc-type-text { display: grid; gap: 2px; min-width: 0; }
+.rc-type-text strong { font-size: 14px; font-weight: 600; }
+.rc-type-text small { font-size: 11.5px; line-height: 1.45; color: var(--mgc-ink-3); }
+.rc-type-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--mgc-red) 14%, transparent); color: var(--mgc-red-ink); }
+.rc-type[aria-checked=true] .rc-type-icon { background: var(--mgc-red); color: #fff; }
+
+.rc-seg { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--mgc-line); border-radius: 10px; overflow: hidden; }
+.rc-seg > button { min-height: 34px; padding: 0 14px !important; margin: 0 !important; border: 0 !important; border-left: 1px solid var(--mgc-line) !important; border-radius: 0 !important;
+  background: transparent !important; color: var(--mgc-ink-2) !important; font: 500 13px/1 var(--mgc-ui) !important; box-shadow: none !important; cursor: pointer; transition: background-color var(--mgc-t), color var(--mgc-t); }
+.rc-seg > button:first-child { border-left: 0 !important; }
+.rc-seg > button:hover { background: var(--mgc-tint) !important; color: var(--mgc-ink) !important; }
+.rc-seg > button[aria-checked=true] { background: var(--mgc-red) !important; color: #fff !important; font-weight: 600 !important; }
+
+.rc-result { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.55; }
+.rc-result:not([data-state]), .rc-result[data-state=""] { display: none; }
+.rc-result span { color: var(--mgc-ink-2); font-size: 12.5px; }
+.rc-result span:empty { display: none; }
+.rc-result[data-state=busy] { background: color-mix(in srgb, var(--mgc-ink) 5%, transparent); color: var(--mgc-ink-2); }
+.rc-result[data-state=ok] { background: color-mix(in srgb, var(--mgc-green) 14%, transparent); color: var(--mgc-green); }
+.rc-result[data-state=bad] { background: color-mix(in srgb, var(--mgc-red) 12%, transparent); color: var(--mgc-red-ink); box-shadow: inset 3px 0 0 var(--mgc-red); }
+.remote-connections-dialog .rc-actions { margin: 6px -28px 0; padding: 16px 28px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .rc-type, .rc-seg > button { transition: none; } }
