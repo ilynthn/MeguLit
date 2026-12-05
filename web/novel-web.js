@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 内置网文书源（syosetu 日文原文 + linovelib 中文汉化）：书源设置的一组行、网文搜索与配对页、日中对照阅读器。
    服务端在 services/novel/webnovel/。阅读设置参考 Novelia（auto-novel，GPL-3.0）的 ReaderSetting / BuildParagraphs：
-   语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，翻页 章节 / 滚动，折叠插图，缩进修正，方向键切章、数字键切译文。 */
+   语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，折叠插图，缩进修正，数字键切译文。
+   阅读页本身（真实书本 / 瀑布流 / 普通文档、翻页方向、竖横排、版式和字体、目录和设置抽屉）在 novel-web-book.js。 */
 
 import { paragraphHTML } from './daily-view.js';
-import { bindTextLookup, lookupHost } from './lookup-host.js';
+import { lookupHost } from './lookup-host.js';
+import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
+/* 每部作品读到哪：{ 作品号: { chapter, ord } }，ord 是那一页第一块的序号 */
+const PLACE_KEY = 'megulit-novel-web-place';
 const DEFAULTS = { lang: 'jazh', mode: 'priority', translators: ['linovelib', 'megulit'], page: 'chapter', foldImages: false,
   indent: true, showSource: true, fill: true };
 
@@ -142,20 +146,6 @@ const STYLE = `
 .nw-item b{display:block;font-weight:600;font-family:var(--t-serif,serif);font-size:15px;overflow-wrap:anywhere}.nw-item small{display:block;color:var(--muted);margin-top:4px;line-height:1.6;overflow-wrap:anywhere}
 .nw-shelf{flex-shrink:0;white-space:nowrap}.nw-item .nw-shelf{margin:10px 0}.nw-shelf[data-on]{border-color:#c9a24a66;color:#d8bd78}
 .nw-muted{color:var(--muted);font-size:12px;line-height:1.8}.nw-error{color:var(--accent-light);font-size:13px;line-height:1.8;white-space:pre-line}
-.nw-reader{--nw-size:18px;position:relative;--dl-gold:var(--g-gold,#edb56e);--dl-rule:var(--g-rule-strong,rgba(237,181,110,.24));--dl-hair:var(--g-rule,rgba(237,181,110,.11));--dl-ease:var(--g-ease,cubic-bezier(.2,.7,.2,1))}.nw-bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 10px;background:var(--bg)}
-.nw-bar h1{flex:1;font-size:16px;margin:0;font-weight:600;min-width:160px}.nw-bar select{max-width:260px}
-.nw-prefs{flex-basis:100%;background:var(--surface);border-radius:16px;padding:14px 18px;margin:4px 0 0;box-shadow:0 10px 30px #0006;display:grid;gap:10px;font-size:13px}.nw-prefs[hidden]{display:none}
-.nw-prefs fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.nw-prefs legend{float:left;width:96px;color:var(--muted)}
-.nw-prefs label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
-.nw-text{font-family:var(--t-serif,"Noto Serif JP","Noto Serif SC",serif);font-size:var(--nw-size);line-height:1.9;padding:6px 0 0}
-.nw-row{margin:0 0 .9em}.nw-row p{margin:0}.nw-row .nw-ja{color:var(--text)}.nw-row .nw-zh{color:var(--muted);font-size:.9em;margin-top:.15em}
-.nw-reader[data-indent=on] .nw-row p{text-indent:1em}.nw-br{height:.9em}
-.nw-row[data-state=weak] .nw-zh{text-decoration:underline dotted #c9a24a88;text-underline-offset:.3em}
-.nw-mark{font-family:var(--ui-font,inherit);font-size:11px;color:#d8bd78;margin-left:.6em;text-indent:0;white-space:nowrap}
-.nw-row[data-state=missing] .nw-mark,.nw-row[data-state=extra] .nw-mark{color:var(--accent-light)}
-.nw-from{font-family:var(--ui-font,inherit);font-size:10px;color:var(--muted);margin-right:.5em;opacity:.8}
-.nw-img img{max-width:100%;border-radius:10px;display:block;margin:8px auto}.nw-img summary{cursor:pointer;color:var(--muted);font-size:13px}
-.nw-foot{display:flex;justify-content:space-between;gap:8px;margin:28px 0 0}
 `;
 function ensureStyle() {
   if (document.querySelector('style[data-novel-web]')) return;
@@ -167,13 +157,14 @@ function ensureStyle() {
 
 function loadPrefs() {
   try {
-    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    const prefs = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) };
+    const read = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    const saved = read && typeof read === 'object' ? read : {};
+    const prefs = { ...DEFAULTS, ...saved };
     if (!['ja', 'zh', 'jazh', 'zhja'].includes(prefs.lang)) prefs.lang = DEFAULTS.lang;
     if (!Array.isArray(prefs.translators)) prefs.translators = DEFAULTS.translators.slice();
     prefs.translators = prefs.translators.filter(id => DEFAULTS.translators.includes(id));
-    return prefs;
-  } catch { return { ...DEFAULTS, translators: DEFAULTS.translators.slice() }; }
+    return cleanBookPrefs(prefs, saved);
+  } catch { return cleanBookPrefs({ ...DEFAULTS, translators: DEFAULTS.translators.slice() }); }
 }
 const savePrefs = prefs => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 隐私模式 */ } };
 function readRecent() { try { const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(list) ? list.slice(0, 8) : []; } catch { return []; } }
@@ -269,7 +260,13 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
   const shelved = new Map();
   const translations = new Map();
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
-  const show = next => { view = next; onView?.(next); };
+  /* 阅读页挂在 body 上（和文库阅读器一样按视口铺满），离开阅读就拆掉 */
+  let book = null;
+  const show = next => {
+    if (next !== 'read' && book) { endObserver?.disconnect(); book.destroy(); book = null; }
+    view = next;
+    onView?.(next);
+  };
   /* 搜索结果里的按钮保持原样（结果页会被书架顶部的统一搜索取代）；作品页头部的是毛玻璃版 */
   const shelfButton = id => `<button type="button" class="nv-ghost nw-shelf" data-nw-shelf="${esc(id)}" ${shelved.has(id) ? 'data-on' : ''}>${esc(shelved.has(id) ? w.onShelf : w.addShelf)}</button>`;
   const heroShelfButton = id => shelved.has(id)
@@ -321,6 +318,8 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
       if (alive) toast(w.errors[error.message] || w.errors.WEBNOVEL_INTERNAL);
     }
     if (!alive) return;
+    /* 阅读页加完就收起按钮，别处换成「已在书架」（点了去书架上的这本书） */
+    book?.chrome();
     for (const shown of host.querySelectorAll('[data-nw-shelf]')) {
       if (view === 'read' && shelved.has(id)) shown.remove();
       else shown.outerHTML = shown.closest('.nw-hero') ? heroShelfButton(shown.dataset.nwShelf) : shelfButton(shown.dataset.nwShelf);
@@ -453,7 +452,7 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
 
   /* ---------------- 对照阅读 ---------------- */
 
-  async function openChapter(index, { keepScroll = false, append = false } = {}) {
+  async function openChapter(index, { append = false, at } = {}) {
     const chapter = work.ja.chapters[index];
     if (!chapter) return;
     const ticket = ++request;
@@ -462,88 +461,96 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     if (!append) {
       show('read');
       reading = { index, parts: [] };
-      host.innerHTML = readerShell(chapter);
-      bindPrefs();
-      lookupHost.capsule(true);
-    }
-    const body = host.querySelector('[data-nw-text]');
-    const loading = document.createElement('p');
-    loading.className = 'nw-muted';
-    loading.textContent = w.loadingChapter;
-    body.append(loading);
+      lookupHost.capsule(false);
+      ensureBook();
+      book.loading(true);
+      book.chrome();
+    } else reading.loading = true;
     const result = await api('novel_web_chapter', {
       id: work.ja.id, chapter: chapter.id, zh: zhChapter ? work.zh.id : undefined,
       zhChapter: zhChapter?.id || undefined, zhIndex: zhChapter && !zhChapter.id ? match.zh : undefined,
     }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
-    if (!alive || ticket !== request || view !== 'read') return;
-    loading.remove();
+    if (!alive || ticket !== request || view !== 'read' || !book) return;
+    reading.loading = false;
+    book.loading(false);
     if (result.error) {
-      const error = document.createElement('p');
-      error.className = 'nw-error';
-      error.textContent = explain(w, result);
-      body.append(error);
+      if (!append) book.setContent(`<p class="nw-error">${esc(explain(w, result))}</p>`);
       return;
     }
     reading.parts.push({ index, result });
     reading.index = index;
-    body.insertAdjacentHTML('beforeend', chapterHtml(index, result));
-    if (!keepScroll && !append) host.scrollIntoView?.({ block: 'start' });
-    syncBar();
+    const html = chapterHtml(index, result);
+    if (append) await book.appendContent(html);
+    else await book.setContent(html, at ?? savedPlace(index));
+    if (!book) return;
+    book.chrome();
     saveProgress(index);
     fillMissing();
+    watchEnd();
   }
 
-  function readerShell(chapter) {
-    const option = (name, value) => `<label><input type="radio" name="${name}" value="${value}" ${prefs[name] === value ? 'checked' : ''}>${esc(w.prefs[value])}</label>`;
-    const check = name => `<label><input type="checkbox" name="${name}" ${prefs[name] ? 'checked' : ''}>${esc(w.prefs[name])}</label>`;
-    return `<div class="nw-page nw-reader" data-lang="${prefs.lang}" data-indent="${prefs.indent ? 'on' : 'off'}">
-      <div class="nw-bar">${back(w.chapters)}<h1 data-nw-title>${esc(chapter.title)}</h1>
-        ${work.zh ? `<select data-nw-zhpick aria-label="${esc(w.zhChapter)}"></select>` : ''}
-        ${shelved.has(work.ja.id) ? '' : shelfButton(work.ja.id)}
-        <button type="button" class="secondary" data-nw-prefs aria-expanded="false">${esc(w.settings)}</button>
-      <form class="nw-prefs" data-nw-prefform hidden>
-        <fieldset><legend>${esc(w.prefs.lang)}</legend>${['ja', 'zh', 'jazh', 'zhja'].map(value => option('lang', value)).join('')}</fieldset>
-        <fieldset><legend>${esc(w.prefs.mode)}</legend>${['priority', 'parallel'].map(value => option('mode', value)).join('')}</fieldset>
-        <fieldset><legend>${esc(w.prefs.translators)}</legend>${DEFAULTS.translators.map((id, i) => `<label><input type="checkbox" name="tr-${id}" ${prefs.translators.includes(id) ? 'checked' : ''}>${i + 1} · ${esc(w.prefs[id])}</label>`).join('')}</fieldset>
-        <fieldset><legend>${esc(w.prefs.page)}</legend>${['chapter', 'scroll'].map(value => option('page', value)).join('')}</fieldset>
-        <fieldset><legend></legend>${['foldImages', 'indent', 'showSource', 'fill'].map(check).join('')}</fieldset>
-        <p class="nw-muted">${esc(w.prefs.keys)}</p>
-      </form></div>
-      <div class="nw-text" data-nw-text></div>
-      <div class="nw-foot" data-nw-foot><button type="button" class="secondary" data-nw-prev>‹ ${esc(w.prev)}</button>
-        <span><button type="button" class="text-button" data-nw-open="ja">${esc(w.openJa)}</button>${work.zh ? ` <button type="button" class="text-button" data-nw-open="zh">${esc(w.openZh)}</button>` : ''}</span>
-        <button type="button" class="secondary" data-nw-next>${esc(w.next)} ›</button></div>
-    </div>`;
+  function savedPlace(index) {
+    try {
+      const place = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}')[work.ja.id];
+      return place && place.chapter === index && Number.isInteger(place.ord) ? place.ord : 'start';
+    } catch { return 'start'; }
+  }
+  function savePlace(ord) {
+    /* 瀑布流接着往下读了好几话时序号跨话，不记 */
+    if (!work || !reading || reading.parts.length !== 1) return;
+    try {
+      const all = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}');
+      delete all[work.ja.id];
+      all[work.ja.id] = { chapter: reading.index, ord };
+      const ids = Object.keys(all);
+      for (const id of ids.slice(0, Math.max(0, ids.length - 80))) delete all[id];
+      localStorage.setItem(PLACE_KEY, JSON.stringify(all));
+    } catch { /* 隐私模式 */ }
   }
 
-  /* 点读、拖选：和游戏阅读层同一张点读框（web/lookup-host.js）。整个页面只绑一次，阅读页重画不用重绑 */
-  const lookups = new AbortController();
-  bindTextLookup({
-    root: host, signal: lookups.signal,
-    blockOf: node => view === 'read' ? node?.closest?.('.nw-ja') || null : null,
-    contextOf: block => {
-      const [part, index] = String(block.closest('[data-key]')?.dataset.key || '').split(':').map(Number);
-      const row = reading?.parts.find(entry => entry.index === part)?.result.align.rows[index];
-      const translation = row ? zhLines(row, `${part}:${index}`).find(line => !line.pending && line.text)?.text || '' : '';
-      return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation };
-    },
-  });
-
-  function syncBar() {
-    const chapter = work.ja.chapters[reading.index];
-    const title = host.querySelector('[data-nw-title]');
-    if (title) title.textContent = chapter.title;
-    host.querySelector('[data-nw-prev]').disabled = reading.parts[0].index <= 0;
-    host.querySelector('[data-nw-next]').disabled = reading.index >= work.ja.chapters.length - 1;
-    host.querySelector('[data-nw-foot]').hidden = prefs.page === 'scroll' && reading.index < work.ja.chapters.length - 1;
-    const select = host.querySelector('[data-nw-zhpick]');
-    if (select) {
-      const current = work.chapters?.[reading.index]?.zh;
-      select.innerHTML = `<option value="">${esc(w.noZhChapter)}</option>` + work.zh.chapters.map((entry, i) => entry.extra ? '' :
-        `<option value="${i}" ${i === current ? 'selected' : ''}>${esc((entry.volume ? entry.volume.slice(-14) + ' · ' : '') + entry.title)}</option>`).join('');
-    }
-    if (prefs.page === 'scroll') watchEnd();
+  function ensureBook() {
+    if (book) return;
+    book = createBookReader({
+      locale, esc, prefs, w, toast,
+      save: () => savePrefs(prefs),
+      work: () => work,
+      chapterIndex: () => reading.index,
+      zhIndex: () => work.chapters?.[reading.index]?.zh ?? null,
+      zhTitle: () => zhTitleOf(reading.index),
+      shelved: () => shelved.has(work.ja.id),
+      stats: () => {
+        const part = reading.parts.find(entry => entry.index === reading.index)?.result;
+        return part?.zh ? w.stats(part.align.stats) + (part.zh.complete ? '' : ' · ' + w.partial) : '';
+      },
+      onBack: () => { ++request; paintWork(); },
+      onChapter: next => { if (next >= 0 && next < work.ja.chapters.length) openChapter(next); },
+      onEdge: delta => {
+        const next = delta < 0 ? reading.parts[0].index - 1 : reading.index + 1;
+        if (next >= 0 && next < work.ja.chapters.length && !reading.loading) openChapter(next, { at: delta < 0 ? 'end' : 'start' });
+      },
+      onPair: value => pairZh(value),
+      onBilingual: () => { rerender(); fillMissing(); },
+      onShelf: button => addToShelf(work.ja.id, button),
+      onOpen: which => {
+        const part = reading?.parts.at(-1)?.result;
+        const url = which === 'ja' ? part?.ja?.url : part?.zh?.url || work.zh?.url;
+        if (url) browse(url);
+      },
+      onPosition: savePlace,
+      onLaidOut: () => watchEnd(),
+      contextOf: block => {
+        const [part, index] = String(block.closest('[data-key]')?.dataset.key || '').split(':').map(Number);
+        const row = reading?.parts.find(entry => entry.index === part)?.result.align.rows[index];
+        const translation = row ? zhLines(row, `${part}:${index}`).find(line => !line.pending && line.text)?.text || '' : '';
+        return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation };
+      },
+    });
   }
+
+  const zhTitleOf = index => {
+    const match = work.chapters?.[index];
+    return work.zh && match && match.zh !== null ? work.zh.chapters[match.zh]?.title || '' : '';
+  };
 
   /* 一行译文：按偏好挑来源（优先：第一个有的；并列：都列） */
   function zhLines(row, key) {
@@ -584,10 +591,11 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
 
   function chapterHtml(index, result) {
     const parts = [];
-    if (reading.parts.length > 1) parts.push(`<h2 class="nw-muted">${esc(work.ja.chapters[index].title)}</h2>`);
-    const s = result.align?.stats;
-    if (result.zh) parts.push(`<p class="nw-muted">${esc(w.stats(s))}${result.zh.complete ? '' : ' · ' + esc(w.partial)}</p>`);
-    else if (result.zhError) parts.push(`<p class="nw-error">${esc(w.zhError + explain(w, result.zhError))}</p>`);
+    const chapter = work.ja.chapters[index];
+    const zhTitle = zhTitleOf(index);
+    /* 章首：卷名、日文话名、中文话名；对照统计在目录抽屉的「汉化对应」里 */
+    parts.push(`<header class="nwb-chapter-head">${chapter.volume ? `<small>${esc(chapter.volume)}</small>` : ''}<h2 lang="ja">${esc(chapter.title)}</h2>${zhTitle ? `<p lang="zh-CN">${esc(zhTitle)}</p>` : ''}</header>`);
+    if (!result.zh && result.zhError) parts.push(`<p class="nw-error">${esc(w.zhError + explain(w, result.zhError))}</p>`);
     result.align.rows.forEach((row, i) => {
       if (row.t === 'br') { parts.push('<div class="nw-br"></div>'); return; }
       if (row.t === 'img') {
@@ -628,70 +636,47 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
   }
 
   function rerender() {
-    const body = host.querySelector('[data-nw-text]');
-    if (!body || !reading) return;
-    const root = host.querySelector('.nw-reader');
-    root.dataset.lang = prefs.lang;
-    root.dataset.indent = prefs.indent ? 'on' : 'off';
-    const scroll = document.scrollingElement?.scrollTop;
-    body.innerHTML = reading.parts.map(part => chapterHtml(part.index, part.result)).join('');
-    if (scroll != null) document.scrollingElement.scrollTop = scroll;
+    if (!book || !reading?.parts.length) return;
+    book.setContent(reading.parts.map(part => chapterHtml(part.index, part.result)).join(''), 'keep');
   }
 
-  function bindPrefs() {
-    const form = host.querySelector('[data-nw-prefform]');
-    host.querySelector('[data-nw-prefs]').onclick = event => {
-      form.hidden = !form.hidden;
-      event.currentTarget.setAttribute('aria-expanded', String(!form.hidden));
-    };
-    form.onchange = event => {
-      const input = event.target;
-      if (input.name.startsWith('tr-')) {
-        const id = input.name.slice(3);
-        prefs.translators = DEFAULTS.translators.filter(entry => entry === id ? input.checked : prefs.translators.includes(entry));
-      } else if (input.type === 'radio') prefs[input.name] = input.value;
-      else prefs[input.name] = input.checked;
-      savePrefs(prefs);
-      rerender();
-      syncBar();
-      fillMissing();
-    };
-  }
-
+  /* 瀑布流读到底自动接下一话 */
   let endObserver;
   function watchEnd() {
     endObserver?.disconnect();
-    if (!('IntersectionObserver' in window)) return;
-    const foot = host.querySelector('[data-nw-text]');
+    if (!book || prefs.view !== 'flow' || !reading || reading.loading || !('IntersectionObserver' in window)) return;
+    if (reading.index >= work.ja.chapters.length - 1) return;
     const sentinel = document.createElement('div');
-    foot.append(sentinel);
+    sentinel.className = 'nwb-sentinel';
+    book.flow.firstElementChild.append(sentinel);
     endObserver = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || prefs.page !== 'scroll' || reading.loading) return;
+      if (!entries.some(entry => entry.isIntersecting) || prefs.view !== 'flow' || reading.loading) return;
       endObserver.disconnect();
       sentinel.remove();
-      if (reading.index < work.ja.chapters.length - 1) openChapter(reading.index + 1, { append: true });
-    }, { rootMargin: '600px' });
+      openChapter(reading.index + 1, { append: true });
+    }, { root: book.flow, rootMargin: '600px' });
     endObserver.observe(sentinel);
   }
 
-  function step(delta) {
-    if (view !== 'read') return;
-    const next = (delta < 0 ? reading.parts[0].index : reading.index) + delta;
-    if (next >= 0 && next < work.ja.chapters.length) openChapter(next);
+  async function pairZh(value) {
+    const chapter = work.ja.chapters[reading.index];
+    const zhChapter = value === '' ? null : work.zh.chapters[Number(value)];
+    try {
+      await api('novel_web_pair', { id: work.ja.id, chapter: chapter.id, zhChapter: zhChapter ? (zhChapter.id || '#' + value) : null });
+      work.chapters[reading.index] = { zh: zhChapter ? Number(value) : null, score: 1, sure: true, manual: true };
+      openChapter(reading.index, { at: book?.state().anchor });
+    } catch { toast(w.errors.WEBNOVEL_INTERNAL); }
   }
 
   function onKey(event) {
-    if (!alive || view !== 'read' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    if (/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && document.activeElement.type !== 'radio' && document.activeElement.type !== 'checkbox') return;
-    if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
-    else if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
-    else if (/^[12]$/.test(event.key)) {
+    if (!alive || view !== 'read' || !book || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (book.key(event)) { event.preventDefault(); return; }
+    if (/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['radio', 'checkbox', 'range'].includes(document.activeElement.type)) return;
+    if (/^[12]$/.test(event.key)) {
       const id = DEFAULTS.translators[Number(event.key) - 1];
       if (prefs.mode === 'priority') prefs.translators = [id, ...DEFAULTS.translators.filter(entry => entry !== id)];
       else prefs.translators = prefs.translators.includes(id) ? prefs.translators.filter(entry => entry !== id) : DEFAULTS.translators.filter(entry => entry === id || prefs.translators.includes(entry));
       savePrefs(prefs);
-      const form = host.querySelector('[data-nw-prefform]');
-      for (const entry of DEFAULTS.translators) if (form) form.elements['tr-' + entry].checked = prefs.translators.includes(entry);
       rerender();
       fillMissing();
     }
@@ -718,38 +703,20 @@ export function mountWebNovel(host, { api, locale = 'zh', esc, toast, onView, on
     else if (target.matches('[data-nw-jaonly]')) savePair({ zh: null });
     else if (target.matches('[data-nw-auto]')) savePair({ zh: '' });
     else if (target.matches('[data-nw-browser]')) browse(work.searchUrl);
-    else if (target.dataset.nwOpen) {
-      const part = reading?.parts.at(-1)?.result;
-      const url = target.dataset.nwOpen === 'ja' ? part?.ja?.url : part?.zh?.url || work.zh?.url;
-      if (url) browse(url);
-    }
-    else if (target.matches('[data-nw-prev]')) step(-1);
-    else if (target.matches('[data-nw-next]')) step(1);
   };
   host.onsubmit = event => {
     event.preventDefault();
     const form = event.target;
     if (form.matches('[data-nw-paste]')) { const zh = form.elements.zh.value.trim(); if (zh) savePair({ zh }); }
   };
-  host.onchange = async event => {
-    if (!event.target.matches('[data-nw-zhpick]')) return;
-    const value = event.target.value;
-    const chapter = work.ja.chapters[reading.index];
-    const zhChapter = value === '' ? null : work.zh.chapters[Number(value)];
-    try {
-      await api('novel_web_pair', { id: work.ja.id, chapter: chapter.id, zhChapter: zhChapter ? (zhChapter.id || '#' + value) : null });
-      work.chapters[reading.index] = { zh: zhChapter ? Number(value) : null, score: 1, sure: true, manual: true };
-      openChapter(reading.index);
-    } catch { toast(w.errors.WEBNOVEL_INTERNAL); }
-  };
-
   home();
   return {
     search: searchFor,
     openWork,
     /* 来源只剩成为小说家吧：参数不用了，名字留着（发现页和以后的统一搜索都按这个调） */
     setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
-    destroy() { alive = false; ++request; ++workRequest; endObserver?.disconnect(); removeEventListener('keydown', onKey); lookups.abort(); lookupHost.capsule(false); },
-    _state: () => ({ view, work, reading, prefs }),
+    destroy() { alive = false; ++request; ++workRequest; endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false); },
+    _state: () => ({ view, work, reading, prefs, book: book?.state() }),
+    _book: () => book,
   };
 }

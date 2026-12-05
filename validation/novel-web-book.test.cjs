@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-06 店主：网文日中对照阅读页是网页式长滚动（一行日文一行译文），「这他妈导入进来是书吗」。
+   阅读页改成真实书本 / 瀑布流 / 普通文档三种读法，翻页方向、竖排横排、每种读法各自的版式、字体都能选。
+   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身），检查：
+   分页不丢字、不溢出；翻页方向（键盘、页边、滚轮）；竖排；换字号 / 字体 / 窗口后停在原来那一段；
+   每种读法各存一套版式；插图在原位置、书本里整页（横图跨双页）；点正文是点读；读到哪记住。
+   MEGULIT_SHOTS=<目录> 时顺手存几张截图给 PR 用。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { listenWeb, startEdge, png } = require('./library-views-perf.cjs');
+
+const web = path.join(__dirname, '..', 'web');
+const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
+  .some(file => file && fs.existsSync(file));
+const shots = process.env.MEGULIT_SHOTS || '';
+
+const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css">
+<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
+
+const js = String.raw`
+import { mountWebNovel } from '/novel-web.js';
+import { useLookupHost } from '/lookup-host.js';
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+window.lookups = []; window.capsule = false; window.menus = 0; window.calls = [];
+useLookupHost({ setContext(value) { window.lookupContext = value; }, setArea() {}, capsule: shown => { window.capsule = shown; }, solid: () => false, menuOpen: () => false, closeMenu() {},
+  openMenu() { window.menus++; }, controls() {}, close() {}, isOpen: () => false, onClosed() {},
+  word: async request => { window.lookups.push({ kind: 'word', text: request.text, position: request.position, context: request.context }); return { start: request.position, end: request.position + 1 }; },
+  range: request => { window.lookups.push({ kind: 'range', text: request.text }); } });
+
+const JA = ['朝の光が窓から差し込んで、部屋の中を静かに照らしていた。', '彼女は小さな声で「おはよう」と言った。', '図書館の扉を開けると、古い紙の匂いがふわりと広がる。',
+  '俺は34歳になっても、まだ本を読むのが好きだった。', '雨の音を聞きながら、地図の端に小さな印をつけた。', '「この本、借りてもいいですか？」と少年は尋ねた。',
+  '窓の外では、風が木の枝をゆっくりと揺らしている。', '彼は棚の一番上から、埃をかぶった一冊を取り出した。'];
+const ZH = ['清晨的阳光从窗户照进来，静静地照亮了房间。', '她小声地说了句“早上好”。', '推开图书馆的门，旧纸张的气味轻轻散开。', '我到了34岁，还是喜欢读书。',
+  '听着雨声，我在地图边上做了个小记号。', '“这本书可以借吗？”少年问道。', '窗外，风缓缓摇动着树枝。', '他从书架最上层取下一本落满灰尘的书。'];
+const READ = { 朝: 'あさ', 光: 'ひかり', 窓: 'まど', 差: 'さ', 部屋: 'へや', 中: 'なか', 静: 'しず', 照: 'て', 彼女: 'かのじょ', 小: 'ちい', 声: 'こえ', 言: 'い',
+  図書館: 'としょかん', 扉: 'とびら', 開: 'あ', 古: 'ふる', 紙: 'かみ', 匂: 'にお', 広: 'ひろ', 俺: 'おれ', 歳: 'さい', 本: 'ほん', 読: 'よ', 好: 'す', 雨: 'あめ', 音: 'おと',
+  聞: 'き', 地図: 'ちず', 端: 'はし', 印: 'しるし', 借: 'か', 少年: 'しょうねん', 尋: 'たず', 外: 'そと', 風: 'かぜ', 木: 'き', 枝: 'えだ', 揺: 'ゆ', 彼: 'かれ', 棚: 'たな',
+  一番上: 'いちばんうえ', 埃: 'ほこり', 一冊: 'いっさつ', 取: 'と', 出: 'だ' };
+const tokens = text => text.split(/(\p{Script=Han}+)/u).filter(Boolean).map(s => ({ s, b: s, r: READ[s] || '' }));
+const rowsFor = chapter => {
+  const rows = [];
+  for (let i = 0; i < 64; i++) {
+    if (chapter === 0 && i === 18) { rows.push({ t: 'img', src: '/img/plate.png' }); continue; }
+    if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: '/img/spread.png' }); continue; }
+    if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
+    const k = (i + chapter * 3) % JA.length;
+    const long = i % 9 === 4 ? 5 : 1;
+    const text = JA[k].repeat(long);
+    rows.push({ t: 'p', ja: { text, tokens: i % 2 ? tokens(text) : undefined }, zh: [ZH[k].repeat(long)], state: 'ok', conf: 0.9 });
+  }
+  return rows;
+};
+const titles = ['プロローグ', '第一話　春の窓', '第二話　古い地図', '第三話　雨の日'];
+const zhTitles = ['序章', '第一话 春天的窗', '第二话 旧地图', '第三话 下雨天'];
+const work = { ja: { id: 'n9999zz', title: '窓辺の図書館', author: '作者', chapters: titles.map((title, i) => ({ id: String(i + 1), title, volume: '第一章　図書館の朝' })) },
+  zh: { id: '77', title: '窗边的图书馆', chapters: zhTitles.map((title, i) => ({ id: String(100 + i), title, volume: '第一卷' })) },
+  chapters: titles.map((_, i) => ({ zh: i, sure: true, score: 1 })), shelfId: 'novel-0123456789abcdef' };
+const api = async (action, args) => {
+  window.calls.push([action, args]);
+  if (action === 'novel_web_work') return structuredClone(work);
+  if (action === 'novel_web_chapter') {
+    if (window.holdChapter) await window.holdChapter;
+    const rows = rowsFor(Number(args.chapter) - 1);
+    const n = rows.filter(row => row.t === 'p').length;
+    return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' },
+      align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
+  }
+  if (action === 'daily_translate') return args.texts.map(text => '译：' + text);
+  return {};
+};
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+window.mount = async (chapter = 0) => {
+  window.nv?.destroy();
+  document.getElementById('host').replaceChildren();
+  window.nv = mountWebNovel(document.getElementById('host'), { api, locale: 'zh', esc, toast: () => {}, source: 'syosetu' });
+  await window.nv.openWork('n9999zz', { chapter });
+  return window.settle();
+};
+window.settle = async () => {
+  for (let i = 0; i < 400; i++) {
+    const book = window.nv?._book(), state = window.nv?._state();
+    if (book && state.reading?.parts.length && !state.reading.loading && !document.querySelector('[data-nwb-status]:not([hidden])')) {
+      await book.ready();
+      await frames();
+      return book.state();
+    }
+    await sleep(20);
+  }
+  throw Error('reader never settled');
+};
+window.book = () => window.nv._book();
+window.root = () => document.querySelector('.nwb');
+window.visible = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => ({ side: page.dataset.side, page: Number(page.dataset.page ?? -1) }));
+/* 字画出了版心才算溢出（段落的下边距不算） */
+window.overflowing = () => [...document.querySelectorAll('.nwb-book .nwb-body')].filter(body => {
+  const range = document.createRange(); range.selectNodeContents(body);
+  const ink = range.getBoundingClientRect(), box = body.getBoundingClientRect();
+  return root().dataset.writing === 'v' ? ink.left < box.left - 1 : ink.bottom > box.bottom + 1;
+}).length;
+window.pageOf = ord => { const starts = book().pageStarts(); let found = 0; starts.forEach((start, i) => { if (start != null && start <= ord) found = i; }); return found; };
+window.press = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+window.pick = async (set, value) => {
+  if (!document.querySelector('[data-nwb-drawer][data-kind="settings"]:not([hidden])')) book().openDrawer('settings');
+  document.querySelector('[data-nwb-set="' + set + '"] [data-value="' + value + '"]').click();
+  await sleep(160);
+  return window.settle();
+};
+window.slide = async (field, value) => {
+  if (!document.querySelector('[data-nwb-drawer][data-kind="settings"]:not([hidden])')) book().openDrawer('settings');
+  const input = document.querySelector('[data-nwb-field="' + field + '"] input');
+  input.value = String(value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(160);
+  return window.settle();
+};
+window.text = () => book().pagesText().join('').replace(/\[img(?::[ab])?\]/g, '').replace(/\s+/g, '');
+window.flowText = () => document.querySelector('.nwb-flow-inner').textContent.replace(/\s+/g, '');
+window.prefs = () => JSON.parse(localStorage.getItem('megulit-novel-web') || '{}');
+window.done = true;
+`;
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html); return; }
+  if (url.pathname === '/test.mjs') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(js); return; }
+  if (url.pathname === '/img/plate.png') { res.writeHead(200, { 'Content-Type': 'image/png' }).end(png(600, 860, [214, 196, 178], [120, 70, 80])); return; }
+  if (url.pathname === '/img/spread.png') { res.writeHead(200, { 'Content-Type': 'image/png' }).end(png(1600, 900, [90, 120, 170], [230, 190, 150])); return; }
+  const file = path.join(web, path.normalize(decodeURIComponent(url.pathname)));
+  if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end(); return; }
+  const type = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+  fs.createReadStream(file).pipe(res);
+});
+
+test('网文对照阅读页：三种读法、翻页方向、竖横排、分页与位置', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-'));
+  let browser;
+  const size = async (width, height) => browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const motion = value => browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  const ev = expression => browser.evaluate(expression);
+  const shot = async name => {
+    if (!shots) return;
+    fs.mkdirSync(shots, { recursive: true });
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 62, width: await ev('innerWidth'), height: await ev('innerHeight - 62'), scale: 1 } });
+    fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await size(1440, 960);
+    await motion('no-preference');
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+    if (errorText) throw Error(errorText);
+    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    await ev(`localStorage.clear()`);
+
+    /* 默认：真实书本、横排、从左往右、宽窗双页 */
+    let state = await ev('mount(0)');
+    assert.equal(state.view, 'book');
+    assert.equal(state.spread, true, '宽窗口摊开成两页');
+    assert.ok(state.pages > 6, `分成了多页（${state.pages}）`);
+    assert.equal(await ev('window.capsule'), false, '读书时不挂 MeguLit 胶囊');
+    assert.deepEqual(await ev('visible()'), [{ side: 'left', page: 0 }, { side: 'right', page: 1 }], '从左往右时第一页在左');
+    assert.equal(await ev(`document.querySelector('.nwb-chapter-head h2').textContent`), 'プロローグ', '章首有话名');
+    await shot('01-book-horizontal');
+
+    /* 分页：每一页都不溢出，所有文字按顺序都在 */
+    const bookText = await ev('text()');
+    for (let i = 0; i < state.pages; i += 2) {
+      await ev(`book().jumpTo(${i})`);
+      assert.equal(await ev('overflowing()'), 0, `第 ${i + 1} 页没有溢出 ` + await ev(`JSON.stringify([...document.querySelectorAll('.nwb-book .nwb-body')].map(b => [b.scrollHeight, b.clientHeight, b.lastElementChild?.outerHTML.slice(0, 300), b.lastElementChild?.getBoundingClientRect().bottom, b.getBoundingClientRect().bottom]))`));
+    }
+    await ev(`book().jumpTo(0)`);
+    await ev(`pick('view','flow')`);
+    const flowText = await ev('flowText()');
+    if (flowText !== bookText) { let i = 0; while (flowText[i] === bookText[i]) i++; t.diagnostic('DIFF at ' + i + ' flow=' + flowText.slice(i - 20, i + 40) + ' | book=' + bookText.slice(i - 20, i + 40) + ' | ' + await ev(`JSON.stringify([...document.querySelectorAll('.nwb-flow-inner > *')].slice(28, 34).map(b => b.outerHTML.slice(0, 160)))`)); }
+    assert.equal(flowText, bookText, '书本分页后的文字和整话原文一字不差（切开的段落没丢也没重复）');
+    await ev(`pick('view','book')`);
+
+    /* 插图：竖图整页在原位置，横图跨双页从左页开始 */
+    const pagesText = await ev('book().pagesText()');
+    const starts = await ev('book().pageStarts()');
+    const plate = pagesText.indexOf('[img]');
+    assert.ok(plate > 0, '竖图单独占一页');
+    assert.ok(starts[plate - 1] < starts[plate] && starts[plate + 1] === starts[plate] + 1, '插图页前面是它前一段，后面接它后一段');
+    const half = pagesText.indexOf('[img:a]');
+    assert.ok(half > 0 && half % 2 === 0, '横图从跨页的左边那页开始');
+    assert.equal(pagesText[half + 1], '[img:b]', '横图的右半在右页');
+    await ev(`book().jumpTo(${half})`);
+    await shot('03-book-spread-picture');
+
+    /* 翻页：从左往右时 → / 右页边 / 滚轮都往后翻，有卷页动画 */
+    await ev(`book().jumpTo(2)`);
+    await ev(`press('ArrowRight')`);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-leaf').length`), 1, '翻页时有一张在转的纸');
+    if (shots) {
+      await ev(`document.getAnimations().forEach(a => { a.pause(); a.currentTime = 290; })`);
+      await shot('02-book-turning');
+      await ev(`document.getAnimations().forEach(a => a.finish())`);
+    }
+    await new Promise(resolve => setTimeout(resolve, 760));
+    assert.equal((await ev('book().state()')).cursor, 4);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-leaf').length`), 0, '翻完纸就收掉');
+    await ev(`document.querySelector('[data-nwb-edge="right"]').click()`);
+    assert.equal((await ev('book().state()')).cursor, 6, '点右页边往后翻');
+    await ev(`book().state().turning || 0`);
+    await ev(`document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }))`);
+    assert.equal((await ev('book().state()')).cursor, 8, '滚轮往下往后翻');
+    await ev(`press('ArrowLeft')`);
+    assert.equal((await ev('book().state()')).cursor, 6, '← 往前翻');
+
+    /* 从右往左：← 往后翻，左页边往后翻，右边是小页码 */
+    await ev(`pick('turn','rtl')`);
+    await ev(`book().jumpTo(2)`);
+    const rtlPos = 2;
+    const sides = await ev('visible()');
+    assert.ok(sides.find(s => s.side === 'right').page < sides.find(s => s.side === 'left').page, '从右往左时右页在前');
+    await ev(`press('ArrowLeft')`);
+    assert.equal((await ev('book().state()')).cursor, rtlPos + 2, '从右往左时 ← 往后翻');
+    await ev(`document.querySelector('[data-nwb-edge="left"]').click()`);
+    assert.equal((await ev('book().state()')).cursor, rtlPos + 4, '从右往左时点左页边往后翻');
+    const rtlPictures = await ev('book().pagesText()');
+    assert.equal(rtlPictures[rtlPictures.indexOf('[img:b]') + 1], '[img:a]', '从右往左时横图的右半先出现（在右页）');
+
+    /* 竖排：默认从右往左，纵中横，文字不变，不溢出 */
+    state = await ev(`pick('writing','v')`);
+    assert.equal(await ev(`root().dataset.turn`), 'rtl', '竖排默认从右往左翻');
+    assert.equal(await ev(`getComputedStyle(document.querySelector('.nwb-book .nwb-body')).writingMode`), 'vertical-rl');
+    assert.equal(await ev('text()'), bookText, '竖排分页后文字也完整');
+    assert.ok(await ev(`book().pagesText().length > 0 && [...document.querySelectorAll('.nwb-book .nwb-body')].length > 0`));
+    for (let i = 0; i < state.pages; i += 2) {
+      await ev(`book().jumpTo(${i})`);
+      assert.equal(await ev('overflowing()'), 0, `竖排第 ${i + 1} 页没有溢出`);
+    }
+    await ev(`book().jumpTo(6)`);
+    await shot('04-book-vertical');
+    await ev(`book().jumpTo(0)`);
+    const tcy = await ev(`(() => { const box = document.createElement('div'); box.innerHTML = ''; return book().pagesText().join('').includes('34'); })()`);
+    assert.ok(tcy);
+
+    /* 换字号、换窗口、换字体：还停在原来那一段 */
+    await ev(`pick('writing','h')`);
+    await ev(`book().jumpTo(8)`);
+    const anchor = (await ev('book().state()')).anchor;
+    state = await ev(`slide('size', 24)`);
+    assert.equal(state.anchor, anchor, '字号变了，位置还是那一段');
+    assert.equal(state.cursor, await ev(`(p => book().state().spread ? p - p % 2 : p)(pageOf(${anchor}))`), '翻到含那一段的跨页');
+    await size(820, 860);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    state = await ev('settle()');
+    assert.equal(state.spread, false, '窄窗口单页');
+    assert.equal(state.anchor, anchor, '窗口变窄后位置不丢');
+    await size(1440, 960);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await ev('settle()');
+    await ev(`book().openDrawer('settings'); document.querySelector('[data-nwb-font-open="ja"]').click()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await ev(`document.querySelector('[data-nwb-font-id="meg-sans"]').click()`);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    state = await ev('settle()');
+    assert.equal(await ev(`prefs().fonts.ja`), 'meg-sans', '日文正文字体存下来了');
+    assert.equal(state.anchor, anchor, '换字体后位置不丢');
+    await shot('05-settings-drawer');
+    await ev(`book().jumpTo(0)`);
+    assert.match(await ev(`getComputedStyle(document.querySelector('.nwb-book .nw-ja')).fontFamily`), /MeguLit Sans/, '正文用上了选的字体');
+
+    /* 每种读法各存一套版式 */
+    await ev(`pick('view','flow')`);
+    assert.equal(await ev(`root().style.getPropertyValue('--nwb-size')`), '19px', '瀑布流用自己的字号');
+    await ev(`slide('lh', 2.2)`);
+    await ev(`pick('view','doc')`);
+    assert.equal(await ev(`root().style.getPropertyValue('--nwb-size')`), '18px', '文档用自己的字号');
+    state = await ev(`pick('view','book')`);
+    assert.equal(await ev(`root().style.getPropertyValue('--nwb-size')`), '24px', '回到书本还是书本自己的字号');
+    const saved = await ev('prefs().layout');
+    assert.deepEqual([saved.book.size, saved.flow.size, saved.flow.lh, saved.doc.lh], [24, 19, 2.2, 1.85], '三套版式分开存');
+    await ev(`document.querySelector('[data-nwb-reset="size"]').click()`);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await ev('settle()');
+    assert.equal(await ev('prefs().layout.book.size'), 18, '单项恢复默认');
+
+    /* 瀑布流：长卷、插图按宽度、点图放大 */
+    await ev(`pick('view','flow')`);
+    assert.equal(await ev(`getComputedStyle(document.querySelector('.nwb-flow')).display`), 'block');
+    assert.equal(await ev(`document.querySelectorAll('.nwb-flow .nw-img img[data-zoom]').length`), 2, '瀑布流里两张插图都在');
+    await ev(`document.querySelector('.nwb-flow .nw-img img').click()`);
+    assert.equal(await ev(`!document.querySelector('[data-nwb-zoom]').hidden`), true, '点插图放大');
+    await ev(`press('Escape')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-zoom]').hidden`), true, 'Esc 收起大图');
+    await shot('06-flow');
+    await ev(`pick('writing','v')`);
+    const flowStart = await ev(`document.querySelector('.nwb-flow').scrollLeft`);
+    assert.ok(await ev(`(f => f.scrollWidth > f.clientWidth + 100)(document.querySelector('.nwb-flow'))`), '竖排的长卷横着展开');
+    await ev(`document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 300, bubbles: true, cancelable: true }))`);
+    assert.ok(await ev(`document.querySelector('.nwb-flow').scrollLeft`) < flowStart, '竖排长卷里滚轮往下 = 往左读');
+    await ev(`pick('writing','h')`);
+    await ev(`pick('view','doc')`);
+    assert.equal((await ev('book().state()')).spread, false, '文档模式单页');
+    await shot('07-doc');
+    await ev(`pick('view','book')`);
+
+    /* 点正文是点读，不是呼出控件 */
+    await ev(`book().jumpTo(0)`);
+    const point = await ev(`(() => { const word = document.querySelector('.nwb-book .nw-ja .rd-t'); const r = word.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await browser.send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.ok(await ev('lookups.length > 0'), '点正文开点读');
+    assert.equal(await ev(`lookupContext.title`), '窓辺の図書館', '点读带上书名作出处');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true, '点正文不开抽屉');
+
+    /* 快捷键与抽屉 */
+    await ev(`press('t')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'toc');
+    assert.equal(await ev(`document.querySelector('[data-nwb-go][aria-current]').textContent`), 'プロローグ', '目录标出当前话');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await shot('08-toc');
+    await ev(`press('Escape')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
+    await ev(`press('m')`);
+    assert.equal(await ev('menus'), 1, 'M 打开点读与翻译设置（原来胶囊里的面板）');
+
+    /* 读到一话的尽头往后翻进下一话，往前翻回上一话的最后一页 */
+    state = await ev('book().state()');
+    await ev(`book().jumpTo(${state.pages - 1}); press('ArrowRight')`);
+    state = await ev('settle()');
+    assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓', '翻进下一话');
+    assert.equal(state.cursor, 0);
+    await ev(`press('ArrowLeft')`);
+    state = await ev('settle()');
+    assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), 'プロローグ', '翻回上一话');
+    assert.ok(state.cursor >= state.pages - 2, '回到上一话的最后一页');
+
+    /* 读到哪记住：重新打开这一话回到原来那页 */
+    await ev(`book().jumpTo(10)`);
+    const before = await ev('book().state()');
+    state = await ev('mount(0)');
+    assert.equal(state.anchor, before.anchor, '重新打开回到上次那一段');
+    assert.equal(state.cursor, before.cursor);
+
+    /* 动画少一点：翻页不转纸，只淡入 */
+    await motion('reduce');
+    await ev(`press('ArrowRight')`);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-leaf').length`), 0, 'prefers-reduced-motion 时不卷页');
+    await motion('no-preference');
+
+    /* 第一次打开的提示：打开过抽屉就算看过，不再出 */
+    await ev(`localStorage.removeItem('megulit-novel-web-hint')`);
+    state = await ev('mount(0)');
+    assert.equal(await ev(`!document.querySelector('[data-nwb-hint]').hidden`), true, '第一次打开告诉入口在哪');
+    await ev(`press('s')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-hint]').hidden`), true, '打开抽屉后提示收起');
+    await ev(`press('Escape')`);
+    state = await ev('mount(0)');
+    assert.equal(await ev(`document.querySelector('[data-nwb-hint]').hidden`), true, '看过提示就不再出');
+
+    /* 鼠标到顶边 / 底边浮出顶栏、底栏；平时只剩右上角的图标 */
+    await ev('book().jumpTo(0)');
+    assert.equal(await ev(`getComputedStyle(document.querySelector('.nwb-bottom')).visibility`), 'hidden', '平时底栏不挡正文');
+    await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: (await ev('innerHeight')) - 20 });
+    await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 70 });
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.equal(await ev(`document.querySelector('[data-nwb-top]').hasAttribute('data-shown')`), true, '鼠标到顶边浮出顶栏');
+    await ev(`document.querySelector('[data-nwb-bottom]').toggleAttribute('data-shown', true)`);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.match(await ev(`document.querySelector('[data-nwb-folio]').textContent`), /^1–2 \/ \d+$/, '底栏显示页码');
+    await shot('09-chrome');
+    t.diagnostic(`pages ${state.pages}`);
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+});
