@@ -20,7 +20,7 @@ Rust 记录由 `engine/src/model.rs` 定义，经 `rust-reader.cjs` 转为语义
 |---|---|---|
 | KiriKiri / KAG | KS 标签、SCN/PSB 正文等；运行时也有 MessageLayer 字框 | 待做。KS 的 current 选择 layer/page，position 给窗口和四边 margin，font/deffont/resetfont 与 style/defstyle 设置字号、行距和对齐。需区分前后台页、宏与动态 TJS。编译 SCN 走另一读取路径 |
 | TyranoScript | KS 标签、宏、字体颜色与注音 | [#1920](https://github.com/ilynthn/MeguLit/pull/1920) 已实现。current、position、font/resetfont、layopt 和 ptext 分别影响层、框、字形、可见性和独立文字。画布来自 Config.tjs。读取外框、内层固定偏移和文字留白，再按当前层选择。真实样本的两个窗口宏分别设置 message0 和 message1。无法静态判断的 JS、切页和条件分支清除布局 |
-| NScripter | 读取点击分段、分页、语音和注音 | [#1919](https://github.com/ilynthn/MeguLit/pull/1919) 已实现经典横排字面量。setwindow 的正文原点、字数、行数、字号、字间和行间距决定文本矩形；末尾的背景区域可大于正文。setwindow2 只改背景。默认 640×480 及显式 320/400/640/800 模式已接。子程序、未决命令及动态参数清除布局。EP1 窗口摘录可回放；该版整本在既有语义读取器中返回空 |
+| NScripter | 读取点击分段、分页、语音和注音 | [#1919](https://github.com/ilynthn/MeguLit/pull/1919) 已实现经典横排字面量。setwindow 的正文原点、字数、行数、字号、字间和行间距决定文本矩形；末尾的背景区域可大于正文。setwindow2 只改背景。默认 640×480 及显式 320/400/640/800 模式已接。子程序、未决命令及动态参数清除布局。うみねこのなく頃に（海猫鸣泣之时）EP1 的窗口摘录可回放。基线读取整本得到 0 个场景，第 20622 行首次触发字符串显示缺陷。[独立修复 #1921](https://github.com/ilynthn/MeguLit/pull/1921) 已用整本回放得到 22 个场景、14104 行 |
 | Ren’Py | 源码或编译 AST 的 Say、菜单和角色；运行时可另取字形框 | 待做。ADV 的 say screen、NVL screen 中 window/what 的 style、角色覆写、padding、size、line_spacing、text_align 共同决定布局。需解析实际选中的 screen 和样式继承。[引擎文档](https://www.renpy.org/doc/html/screen_special.html) |
 | Siglus | Scene.pck 中编译调用、read flag 与对应 .ss 源行，读取消息、选择和颜色 | 待做。先配对 mwnd 窗口选择、Gameexe 配置与对应的 .ss 调用，验证窗口编号、文字区和换行步长 |
 | BGI / Ethornell | BurikoCompiledScriptVer1.00 正文、名字、注音；运行时可用字形位置 | 待做。在同版调用表识别文字层的窗口选择、坐标与字体设置 |
