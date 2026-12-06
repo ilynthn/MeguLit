@@ -37,17 +37,18 @@ async function openSettings(t){
 test('the long settings pages fit far shorter and every setting is still found',{skip:!hasEdge,timeout:300000},async t=>{
  const {service,browser}=await openSettings(t);
  /* the height of each page's settings, summed over its tabs (1920×1080). Before: 特效 841, 翻译 1719, 查词 1271 over three tabs,
-    文字 显示与排版 1101, 内嵌 736, 游戏内面板 703 per tab, 位置 334 */
+    文字 显示与排版 1101, 内嵌 736, 游戏内面板 703 per tab, 位置 334. 2026-12-07: 内嵌与 Hook and 沉浸模式 are one page
+    (读取与显示, with its two demo screens) and 阅读框位置 is one page with its picture of the game screen; each still fits one screen */
  const heights=await browser.evaluate(`(async()=>{const h=el=>Math.round(el.getBoundingClientRect().height),out={};
   for(const id of ['fx','translation','lookup','text','embedding','panels','position']){await __open(id);
    if(id==='fx'){out.fx=h(document.querySelector('.fx-panel'));continue;}
    const c=document.querySelector('.settings-content'),tabs=[...c.querySelectorAll('[data-page]')];
    if(!tabs.length){out[id]=h(c.querySelector('[data-page-panel]'));continue;}
-   let sum=0;for(const tab of tabs){tab.click();await __sleep(150);const v=h(c.querySelector('[data-page-panel]:not([hidden])'));if(id==='text'&&tab.dataset.page==='display')out['text:display']=v;if(id==='panels'&&tab.dataset.page==='menu')out['panels:menu']=v;if(id==='position'&&tab.dataset.page==='reader')out['position:reader']=v;sum+=v;}
+   let sum=0;for(const tab of tabs){tab.click();await __sleep(150);const v=h(c.querySelector('[data-page-panel]:not([hidden])'));if(id==='text'&&tab.dataset.page==='display')out['text:display']=v;if(id==='panels'&&tab.dataset.page==='menu')out['panels:menu']=v;sum+=v;}
    out[id]=sum;}
   return out;})()`);
  /* 翻译 2026-12-07: the engine cards and 试译 take the place of the type switch and the dropdown (865 px with 高级 folded) */
- const limits={fx:700,translation:900,lookup:800,'text:display':750,embedding:550,'panels:menu':550,'position:reader':260};
+ const limits={fx:700,translation:900,lookup:800,'text:display':750,embedding:800,'panels:menu':550,position:600};
  for(const [page,limit] of Object.entries(limits))assert.ok(heights[page]<=limit,`${page} is ${heights[page]} px tall, expected at most ${limit}: ${JSON.stringify(heights)}`);
 
  /* every setting of the laid-out pages comes up in the search */

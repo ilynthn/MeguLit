@@ -37,41 +37,59 @@ const SPEC={
   {title:T('未掌握单词','Unknown words','未習得の単語'),parts:[['tiles',['track_unknown_words','treat_new_as_unknown'],3],['cells',['unknown_words_count','unknown_words_min_lookups'],2]]}],
   seg:['lookup_mode'],dep:{treat_new_as_unknown:'track_unknown_words',unknown_words_count:'track_unknown_words',unknown_words_min_lookups:'track_unknown_words'}}},
  speech:{all:{groups:[{title:T('朗读','Reading aloud','読み上げ'),parts:[['cells',['aivisSpeed','aivisVolume'],2],['tiles',['aivisAutoSpeak','aivisGpu'],3]]}],more:['aivisUrl']}},
+ /* 2026-12-07 (owner: 「间距与换行 八条长滑条…看不出哪条管预览里哪里」): the most used (display, sizes, line width) on the first page;
+    spacing grouped as 日文 / 译文 / 两者之间; every slider says in one line what it changes (hints) and the preview marks it */
  text:{
-  display:{groups:[
+  display:{hints:true,groups:[
    {title:T('显示','Display','表示'),parts:[['rows',['display']],['tiles',['translationInline','japaneseOneLine','autoScale'],3]]},
-   {title:T('字号','Size','文字サイズ'),parts:[['cells',['japaneseSize','translationSize'],2]]},
+   {title:T('字号与换行宽度','Size and line width','文字サイズと折り返し幅'),parts:[['cells',['japaneseSize','translationSize','translationWidth'],3]]},
    {title:T('字体','Fonts','フォント'),parts:[['cells',['japaneseFont','chineseFont'],2],['tiles',['japaneseBold','chineseBold'],3]]}],
    more:['englishEnabled','englishFont','englishBold','englishSize','englishSpacingPx'],moreTitle:T('英文单独样式','Separate English style','英語の個別スタイル'),
    seg:['display'],dep:{englishFont:'englishEnabled',englishBold:'englishEnabled',englishSize:'englishEnabled',englishSpacingPx:'englishEnabled'}},
-  spacing:{groups:[
-   {title:T('行距与间距','Line and gap','行間・間隔'),parts:[['cells',['lineHeight','translationLineHeight','gap','translationWidth'],2]]},
-   {title:T('字距与边距','Letters and padding','字間・余白'),parts:[['cells',['japaneseSpacingPx','chineseSpacingPx','paddingX','paddingY'],2]]}]},
-  ruby:{groups:[{parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['rows',['rubyFont']]]}],
-   dep:{rubyScale:'furigana',rubyOffsetX:'furigana',rubyOffsetY:'furigana',rubyFont:'furigana'}},
-  typewriter:{groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed'],2]]}],dep:{typewriterSpeed:'typewriter'}},
+  spacing:{hints:true,groups:[
+   {id:'ja',pair:3,title:T('日文','Japanese','日本語'),parts:[['cells',['lineHeight','japaneseSpacingPx'],1]]},
+   {id:'zh',pair:3,title:T('译文','Translation','翻訳'),parts:[['cells',['translationLineHeight','chineseSpacingPx'],1]]},
+   {id:'both',pair:3,title:T('两者之间与边距','Between them and padding','間隔と余白'),parts:[['cells',['gap','paddingX','paddingY'],1]]}]},
+  ruby:{hints:true,groups:[
+   {parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['cells',['rubyFont'],3]]},
+   {title:T('注音描边','Furigana outline','ふりがなの縁取り'),parts:[['tiles',['rubyOutline'],3],['cells',['rubyOutlineWidth','rubyOutlineColor'],3]]}],
+   dep:{rubyScale:'furigana',rubyOffsetX:'furigana',rubyOffsetY:'furigana',rubyFont:'furigana',rubyOutlineWidth:'rubyOutline',rubyOutlineColor:'rubyOutline'}},
+  typewriter:{hints:true,groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed'],3]]}],dep:{typewriterSpeed:'typewriter'}},
   effects:{groups:[
-   {title:T('颜色与阴影','Colours and shadow','色・影'),parts:[['cells',['textColor','readTextColor'],2],['rows',['shadow']]]},
-   {title:T('描边','Outlines','縁取り'),parts:[['tiles',['japaneseOutline','chineseOutline','rubyOutline','englishOutline'],4],
-    ['cells',['japaneseOutlineWidth','chineseOutlineWidth','rubyOutlineWidth','englishOutlineWidth'],4],['cells',['japaneseOutlineColor','chineseOutlineColor','rubyOutlineColor','englishOutlineColor'],4]]}],
+   {title:T('颜色与阴影','Colours and shadow','色・影'),parts:[['cells',['textColor','readTextColor'],3],['rows',['shadow']]]},
+   {title:T('描边','Outlines','縁取り'),parts:[['tiles',['japaneseOutline','chineseOutline','englishOutline'],3],
+    ['cells',['japaneseOutlineWidth','chineseOutlineWidth','englishOutlineWidth'],3],['cells',['japaneseOutlineColor','chineseOutlineColor','englishOutlineColor'],3]]}],
    seg:['shadow'],dep:{japaneseOutlineWidth:'japaneseOutline',japaneseOutlineColor:'japaneseOutline',chineseOutlineWidth:'chineseOutline',chineseOutlineColor:'chineseOutline',
-    rubyOutlineWidth:'rubyOutline',rubyOutlineColor:'rubyOutline',englishOutlineWidth:'englishOutline',englishOutlineColor:'englishOutline'}},
+    englishOutlineWidth:'englishOutline',englishOutlineColor:'englishOutline'}},
   gradient:{groups:[
-   {title:T('未读文字','Unread text','未読の文字'),parts:[['tiles',['textGradient'],3],['cells',['textGradientStart','textGradientTop','textGradientBottom'],3]]},
-   {title:T('已读文字','Read text','既読の文字'),parts:[['tiles',['readTextGradient'],3],['cells',['readTextGradientStart','readTextGradientTop','readTextGradientBottom'],3]]}],
+   {id:'unread',pair:true,title:T('未读文字','Unread text','未読の文字'),parts:[['tiles',['textGradient'],1],['cells',['textGradientStart','textGradientTop','textGradientBottom'],1]]},
+   {id:'read',pair:true,title:T('已读文字','Read text','既読の文字'),parts:[['tiles',['readTextGradient'],1],['cells',['readTextGradientStart','readTextGradientTop','readTextGradientBottom'],1]]}],
    dep:{textGradientStart:'textGradient',textGradientTop:'textGradient',textGradientBottom:'textGradient',readTextGradientStart:'readTextGradient',readTextGradientTop:'readTextGradient',readTextGradientBottom:'readTextGradient'}}},
+ /* 2026-12-07 读取与显示 = the former 内嵌与 Hook and 沉浸模式 pages (web/settings-layout.js MERGED) */
  embedding:{all:{groups:[
-  {title:T('读取与显示','Capture and display','取得・表示'),parts:[['rows',['textRenderer','hookProfile']],['tiles',['hookAutoStart','hookHide','hookFast','autoGameStyle'],2]]},
-  {title:T('点击等待图标','Wait marker','クリック待ちアイコン'),parts:[['tiles',['hideWaitMarker','relocateWaitMarker'],2]]}],seg:['textRenderer']}},
- immersion:{all:{groups:[{parts:[['rows',['immersion','dialogDetection']]]}],seg:['dialogDetection'],dep:{dialogDetection:'immersion'}}},
- position:{
-  reader:{groups:[{parts:[['cells',['x','y','width','height'],2]]}]},
-  ocr:{groups:[{parts:[['cells',['scanX','scanY','scanWidth','scanHeight'],2]]}]}},
+  {title:T('读取台词','Reading the lines','台詞の取得'),parts:[['rows',['textRenderer','hookProfile']],['tiles',['hookAutoStart','hookFast','autoGameStyle'],3]]},
+  {title:T('隐藏原文与点击等待图标','Hiding the original and the wait marker','原文とクリック待ちアイコンを隠す'),
+   note:T('MeguLit 显示台词时，可以把游戏自己的原文和翻页小图标藏起来或挪开。','While MeguLit shows the line, the game\'s own text and its click-to-continue icon can be hidden or moved.','MeguLit が台詞を表示している間、ゲーム自身の原文とクリック待ちアイコンを隠したり移動したりできます。'),
+   parts:[['tiles',['hookHide','hideWaitMarker','relocateWaitMarker'],3]]},
+  {title:T('沉浸模式与对话框检测','Immersion and dialogue detection','没入モードと会話枠の検出'),
+   note:T('沉浸模式：游戏对话框消失时（看 CG、过场）MeguLit 也一起隐藏；对话框检测决定怎么判断对话框还在。','Immersion: when the game hides its dialogue box (CGs, cut-scenes) MeguLit hides too; detection decides how MeguLit tells the box is still there.','没入モード：ゲームが会話枠を消すと（CG・演出）MeguLit も隠れます。検出方法で会話枠の有無の判断方法を選びます。'),
+   parts:[['tiles',['immersion'],3],['rows',['dialogDetection']]]}],
+  seg:['textRenderer','dialogDetection'],dep:{dialogDetection:'immersion'}}},
+ /* 2026-12-07 阅读框位置: both areas side by side under the picture of the game screen (web/settings-ingame.js) */
+ position:{all:{groups:[
+  {id:'reader',pair:true,title:T('文字框','Text area','字幕領域'),note:T('MeguLit 的字幕出现在游戏画面的哪里。','Where MeguLit\'s subtitles appear on the game screen.','MeguLit の字幕がゲーム画面のどこに出るか。'),
+   parts:[['cells',['x','y','width','height'],2]]},
+  {id:'ocr',pair:true,title:T('OCR 区域','OCR area','OCR 領域'),note:T('游戏无法 Hook 时，MeguLit 从画面这一块识别文字。','When a game can\'t be hooked, MeguLit reads the text from this part of the screen.','Hook できないゲームでは、画面のこの範囲から文字を読み取ります。'),
+   parts:[['cells',['scanX','scanY','scanWidth','scanHeight'],2]]}]}},
+ /* 2026-12-07 游戏内面板: pick the panel (tabs), then its background style; only the sliders of that style show (web/settings-ingame.js) */
  panels:Object.fromEntries(['menu','log','card'].map(n=>[n,{groups:[
-  {parts:[['rows',[`surfaces.${n}`]]]},
-  {title:T('背景图','Picture','背景画像'),parts:[['cells',[`panels.${n}.blur`,`panels.${n}.dim`,`panels.${n}.saturate`],3]]},
-  {title:T('毛玻璃','Frosted glass','すりガラス'),parts:[['cells',[`panels.${n}.glassBlur`,`panels.${n}.glassDim`,`panels.${n}.glassSaturate`],3]]},
-  {title:T('面板','Panel','パネル'),parts:[['cells',[`panels.${n}.alpha`,`panels.${n}.radius`,`panels.${n}.border`],3]]}],seg:[`surfaces.${n}`]}]))
+  {id:'surface',parts:[['rows',[`surfaces.${n}`]]]},
+  {id:'image',pair:true,title:T('背景图','Picture','背景画像'),note:T('面板底下垫的那张图：模糊、变暗和饱和度。','The picture under the panel: blur, dimming and saturation.','パネルの下に敷く画像：ぼかし・暗さ・彩度。'),
+   parts:[['cells',[`panels.${n}.blur`,`panels.${n}.dim`,`panels.${n}.saturate`],1]]},
+  {id:'glass',pair:true,title:T('毛玻璃','Frosted glass','すりガラス'),note:T('透过面板看到的游戏画面，磨砂的模糊、变暗和饱和度。','The game seen through the panel: how blurred, dimmed and saturated the frosting is.','パネル越しに見えるゲーム画面のすりガラス：ぼかし・暗さ・彩度。'),
+   parts:[['cells',[`panels.${n}.glassBlur`,`panels.${n}.glassDim`,`panels.${n}.glassSaturate`],1]]},
+  {id:'panel',pair:true,title:T('面板','Panel','パネル'),note:T('面板本身：深色底的不透明度、圆角和边框亮度。','The panel itself: how opaque its dark fill is, its corners and its border.','パネル本体：暗い下地の不透明度・角の丸み・枠の明るさ。'),
+   parts:[['cells',[`panels.${n}.alpha`,`panels.${n}.radius`,`panels.${n}.border`],1]]}],seg:[`surfaces.${n}`]}]))
 };
 /* page scripts put helpers right after a row (the context presets after 上下文句数); they move with it */
 const COMPANIONS=['context-estimate-box'];
@@ -97,7 +115,7 @@ export function compactSettings({form,section,locale='zh'}){
  form.classList.add('settings-compact');
  for(const panel of form.querySelectorAll('[data-page-panel]')){
   const plan=spec[panel.dataset.pagePanel];if(!plan||panel.dataset.compact)continue;
-  panel.dataset.compact='true';
+  panel.dataset.compact='true';if(plan.hints)panel.classList.add('sc-hints');
   const rowOf=key=>{const field=form.elements.namedItem(key);const row=field?.closest?.('.settings-row');return row&&panel.contains(row)?row:null;};
   const used=(plan.groups||[]).flatMap(g=>(g.parts||[]).filter(p=>p[0]!=='extra').flatMap(p=>p[1])).concat(plan.more||[]).map(rowOf).filter(Boolean);
   if(!used.length)continue;
@@ -109,9 +127,10 @@ export function compactSettings({form,section,locale='zh'}){
   const extras=new Map((plan.groups||[]).flatMap(g=>(g.parts||[]).filter(p=>p[0]==='extra').flatMap(p=>p[1])).map(selector=>[selector,panel.querySelector(selector)]));
   for(const group of plan.groups||[]){
    if(group.heading){const h=document.createElement('h3');h.className='panel-title sc-title sc-heading';h.textContent=group.heading[l];blocks.push(h);continue;}
-   const box=document.createElement(group.fold?'details':'div');box.className=group.fold?'settings-more sc-more sc-topic':'sc-group';
+   const box=document.createElement(group.fold?'details':'div');box.className=group.fold?'settings-more sc-more sc-topic':'sc-group';if(group.id)box.dataset.group=group.id;
    if(group.fold){box.innerHTML='<summary><span class="settings-label"></span><small class="settings-help"></small></summary>';box.querySelector('summary .settings-label').textContent=group.fold[l];}
    else if(group.title){const h=document.createElement('h3');h.className='panel-title sc-title';h.textContent=group.title[l];box.append(h);}
+   if(group.note&&!group.fold){const p=document.createElement('p');p.className='sc-group-note';p.textContent=group.note[l];box.append(p);}
    const names=[];
    for(const [kind,keys,cols] of group.parts){
     if(kind==='extra'){const found=keys.map(selector=>extras.get(selector)).filter(Boolean);if(found.length){const part=document.createElement('div');part.className='sc-extra';part.append(...found);box.append(part);}continue;}
@@ -123,7 +142,11 @@ export function compactSettings({form,section,locale='zh'}){
     box.append(part);
    }
    if(group.fold)box.querySelector('summary .settings-help').textContent=names.filter(Boolean).join(l==='en'?', ':'、');
-   if(box.querySelector('.settings-row')){blocks.push(box);if(group.dep){const dep=dependsOn(form,group.dep);if(dep){const sync=()=>box.classList.toggle('sc-off',!dep.on());sync();dep.control.addEventListener('change',sync);}}}
+   if(!box.querySelector('.settings-row'))continue;
+   if(group.dep){const dep=dependsOn(form,group.dep);if(dep){const sync=()=>box.classList.toggle('sc-off',!dep.on());sync();dep.control.addEventListener('change',sync);}}
+   /* groups marked pair sit side by side, two to a line */
+   const last=blocks.at(-1);if(group.pair&&last?.classList.contains('sc-pair'))last.append(box);
+   else if(group.pair){const pair=document.createElement('div');pair.className='sc-pair';pair.style.setProperty('--sc-pair-cols',String(group.pair===true?2:group.pair));pair.append(box);blocks.push(pair);}else blocks.push(box);
   }
   const moreRows=(plan.more||[]).map(rowOf).filter(Boolean);
   if(moreRows.length){

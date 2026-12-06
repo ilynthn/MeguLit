@@ -807,8 +807,9 @@ html:not(#u):not(#v):not(#w) body :is(button.primary,.g-btn.primary):disabled{op
 html:not(#u):not(#v):not(#w) body :is(button.secondary,.g-blank .acts button.alt):not(.icon-button):not(.switch):not(.select-trigger):not(.tab):not(.text-button){height:42px;border-radius:3px!important;font-size:14px!important}
 
 /* settings rows: larger option names and help (user: the option names were too small to read) */
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-label{font-size:17px!important;line-height:1.45!important}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-help{font-size:14px!important;line-height:1.75!important}
+:root{--settings-label-size:17px;--settings-help-size:14px}
+html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-label{font-size:var(--settings-label-size)!important;line-height:1.45!important}
+html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-help{font-size:var(--settings-help-size)!important;line-height:1.75!important}
 
 /* ---- primary button, megu-edit: a galgame dialogue box you advance — paper-black box, hairline frame with a cut
    corner, a red rule at its foot and the "click to continue" ▼; on hover red ink sweeps in from the left like a line

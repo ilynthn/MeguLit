@@ -1,4 +1,4 @@
-import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
+import {mountSettingsAutosave,leaveSettings,flushSettings,settingNumber} from './settings-autosave.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountPathPickers} from './path-picker.js';
 import {mountRemoteSettings,remoteSettingsTitle} from './remote-games.js';
@@ -31,7 +31,8 @@ import {translationKind} from './translation-settings.js';
 import {mountHomeBackground} from './home-background-settings.js';
 let stopTranslation=()=>{};
 export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
-import {navigation,fieldPages,visibleFields} from './settings-layout.js';
+import {navigation,fieldPages,visibleFields,MERGED,sectionOf} from './settings-layout.js';
+import {mountPositionMap,mountPanelSurfaces,mountPageIntro,mountReadingDemo} from './settings-ingame.js';
 const selectedPages=new Map();
 let settingsRender=0;
 /* v1.1.5 (user: redundant labels): under a tab named "Alt+T 菜单", show "背景模糊" instead of "Alt+T 菜单 · 背景模糊" */
@@ -56,6 +57,8 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='personal'){openProfilePanel({api,locale,esc,toast,onClose:onProfileClose,openSettings:next=>{setSection(next);renderSettings({main,api,invoke,text,locale,esc,toast,heading,
   basicSettings,isCurrent,onSaved,onProfileClose,section:next,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));}}).catch(()=>toast(text.serviceFailed));section='online';
   setSection(section);}
+ /* 2026-12-07 沉浸模式 is part of 读取与显示 now: a remembered section, an old link or a search hit for it opens that page */
+ if(section&&sectionOf(section)!==section){section=sectionOf(section);setSection(section);}
  if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','remote-connections','hotkeys'].includes(section))section='general';
  const sectionName=id=>id==='hotkeys'?{zh:'热键',en:'Hotkeys',ja:'ホットキー'}[locale]:id==='general'?labels.general:id==='personal'?profileLabel[locale]||profileLabel.zh:id==='account'?accountLabel[locale]||accountLabel.zh:id==='data'?{
   zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='remote-connections'?remoteSettingsTitle(locale):id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale];
@@ -79,7 +82,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   easing:'cubic-bezier(.2,.8,.2,1)'});animation.onfinish=()=>{category.open=expand;delete category.dataset.expanded;};};});
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
- const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
+ const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,pageOf:sectionOf,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
   if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
@@ -97,13 +100,15 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   target:body,api,locale,esc,toast,onSaved:async detail=>{delete main.__settingsData;await onSaved(detail);}});return;}
  /* 2026-11-27 热键: the same panel as the Alt+T menu's 热键 page (web/hotkeys-panel.js) */
  if(section==='hotkeys'){content.insertAdjacentHTML('beforeend',`<h2 class="settings-section-title">${esc(sectionName('hotkeys'))}</h2>`);const body=document.createElement('section');body.className='panel hotkeys-settings';content.append(body);
-  window.MeguHotkeys?.mountPanel?.(body,{lang:locale,load:()=>api('hotkeys_get'),save:changes=>api('hotkeys_save',{changes}),pause:paused=>api('hotkeys_pause',{paused}).catch(()=>{})});return;}
+  mountPageIntro({content,section,locale});window.MeguHotkeys?.mountPanel?.(body,{lang:locale,load:()=>api('hotkeys_get'),save:changes=>api('hotkeys_save',{changes}),pause:paused=>api('hotkeys_pause',{paused}).catch(()=>{})});return;}
  /* E378 账号 page (web/account-ui.js) */
  if(section==='account'){const body=document.createElement('div');content.append(body);renderAccount({target:body,api,locale,esc,toast}).catch(()=>toast(text.serviceFailed));
   return;}
  if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});return;}
  if(section==='remote-connections'){await mountRemoteSettings(content,{api,locale});return;}
- const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields).filter(field=>!movedFrom(section,field.key)),values=data.values[section];
+ /* a merged page shows the fields of every scope in it; each scope's values are still saved to that scope */
+ const scopes=[section,...(MERGED[section]||[])];
+ const group=data.groups.find(g=>g.id===section),fields=scopes.flatMap(scope=>visibleFields(scope,data.fields).filter(field=>!movedFrom(scope,field.key))),values=Object.assign({},...scopes.map(scope=>data.values[scope]));
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;
  const input=field=>{
@@ -193,13 +198,22 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='translation'){mountIntro({form,locale,esc});mountEngineCards({form,locale,providers:data.providers||{},esc});mountLearnerPreview({form,locale});const conn=content.querySelector('.tr-conn');
   if(conn){keyTest=mountConnectionTest({conn,locale,api,esc,hasSavedKeys:!!data.hasSavedKeys,kind:()=>translationKind(form.elements.namedItem('provider').value),
    save:async()=>{await flushSettings();if(content.querySelector('#translation-key')?.value)await saveTranslationKey();}});form.elements.namedItem('provider').addEventListener('change',()=>keyTest.reset());}}
+ mountPageIntro({content,section,locale});
+ if(section==='embedding')mountReadingDemo({form,locale});
+ if(section==='position')mountPositionMap({form,locale});
+ if(section==='panels')mountPanelSurfaces({form,locale});
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
   api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
   });
- mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const result=await api('settings_save',{scope:section,values:update,profile});if(['background',
-  'panels'].includes(section)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
-  await onSaved({...result,scope:section});}});
+ /* on a merged page only the scope whose values changed is written; the start is what the form shows, read the way autosave reads it */
+ const shownValue=element=>element.type==='checkbox'?element.checked:element.type==='number'||element.type==='range'?settingNumber(element):element.type==='color'&&element.dataset.empty==='true'?'':element.value;
+ const sent=new Map(scopes.length>1?scopes.map(scope=>[scope,JSON.stringify(Object.fromEntries(fields.filter(f=>f.scope===scope&&form.elements.namedItem(f.key)).map(f=>[f.key,shownValue(form.elements.namedItem(f.key))])))]):[]);
+ mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const parts=scopes.length>1?scopes.map(scope=>[scope,Object.fromEntries(fields.filter(f=>f.scope===scope&&f.key in update).map(f=>[f.key,update[f.key]]))]):[[section,update]];
+  for(const [scope,part] of parts){const key=JSON.stringify(part);if(scopes.length>1&&sent.get(scope)===key)continue;
+  const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);if(['background',
+  'panels'].includes(scope)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
+  await onSaved({...result,scope});}}});
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
   try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}

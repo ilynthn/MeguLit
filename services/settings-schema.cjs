@@ -160,7 +160,7 @@ bool('reader','history_enabled','保存阅读历史','Save reading history','読
  'sentence_window_inverted','翻转原文与译文位置','Reverse source and translation order','原文と翻訳の順序を反転');
 const groups=[['translation','翻译','Translation','翻訳'],['dictionary','辞典与解释','Dictionaries and explanations','辞書・解説'],['lookup','查词与高亮','Lookup and highlighting',
  '単語検索・色分け'],['study','学习与复习','Study and review','学習・復習'],['reader','阅读记录','Reading records','読書記録'],['text','文字与注音','Text and furigana','文字・ふりがな'],['embedding',
- '内嵌与 Hook','Embedding and Hook','埋め込み・Hook'],['immersion','沉浸模式','Immersion','没入モード'],['position','位置与 OCR','Position and OCR','位置・OCR'],['panels','游戏内面板','In-game panels',
+ '读取与显示','Capture and display','取得・表示'],['immersion','沉浸模式','Immersion','没入モード'],['position','阅读框位置','Reader position','字幕の位置'],['panels','游戏内面板','In-game panels',
  'ゲーム内パネル'],['speech','语音','Speech','音声'],['anki','Anki','Anki','Anki'],['library','游戏库','Library','ライブラリ'],['background','主页背景','Home background','ホーム背景'],['online',
  '联网服务','Online services','オンラインサービス']].map(([id,zh,en,ja])=>({id,label:{zh,en,ja}}));
 for(const field of fields)if(field.scope==='dictionary'&&/^lookupProfiles\.(deepseek|gemini)\.baseUrl$/.test(field.key))field.readOnly=true;

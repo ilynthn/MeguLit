@@ -9,19 +9,19 @@
  const H=root.MeguHotkeys;if(!H)return;
  const W={
   zh:{title:'热键',note:'点一下按键框，再按下想要的组合键或鼠标键。鼠标侧键可以单独用，中键要加 Ctrl / Alt / Shift。鼠标键只在游戏窗口在前面时生效。',
-   record:'按下按键或鼠标键…（Esc 取消）',reset:'恢复默认',clear:'清除',off:'未设置',saved:'已保存，立即生效',
+   record:'按下按键或鼠标键…（Esc 取消）',held:'已按住 {k}，再按一个键',reset:'恢复默认',clear:'清除',off:'未设置',saved:'已保存，立即生效',
    conflict:'和「{a}」冲突了：先给「{a}」换一个键',reserved:'这是 Windows 自己的快捷键，不能用',modifier:'键盘键要加 Ctrl、Alt 或 Win；鼠标中键要加修饰键',invalid:'这个键不能用',failed:'没保存成功，稍后再试',
    system:'提醒：这也是 Windows 或常用软件的快捷键，按下时那边就不会响应了',game:'提醒：不少游戏自己用这个键（存档、全屏、跳过等），游戏里按下会先被 MeguLit 用掉',mouse:'提醒：游戏窗口在前面时，这个鼠标键只给 MeguLit 用，游戏收不到',
    scopeGlobal:'任何时候',scopeGame:'游戏在前面时',defaultIs:'默认 {k}',
    taken:'这个键被其他程序占用了（常见的是显卡覆盖层、录屏或聊天软件），按下去 MeguLit 收不到，请换一个'},
   en:{title:'Hotkeys',note:'Click a key box, then press the keys or mouse button you want. Side buttons work alone; the middle button needs Ctrl / Alt / Shift. Mouse buttons only work while the game window is in front.',
-   record:'Press keys or a mouse button… (Esc cancels)',reset:'Default',clear:'Clear',off:'Not set',saved:'Saved; works now',
+   record:'Press keys or a mouse button… (Esc cancels)',held:'Holding {k}: now press a key',reset:'Default',clear:'Clear',off:'Not set',saved:'Saved; works now',
    conflict:'Already used by “{a}”: give “{a}” another key first',reserved:'Windows keeps this shortcut for itself',modifier:'Keyboard keys need Ctrl, Alt or Win; the middle button needs a modifier',invalid:'This key cannot be used',failed:'Could not save; try again',
    system:'Note: Windows or common apps use this shortcut too; they will not see it while MeguLit has it',game:'Note: many games use this key themselves (save, full screen, skip…); in the game MeguLit takes it first',mouse:'Note: while the game is in front this button goes to MeguLit only, not to the game',
    scopeGlobal:'Anywhere',scopeGame:'While the game is in front',defaultIs:'Default {k}',
    taken:'Another program already uses this key (often a graphics overlay, recorder or chat app), so MeguLit never gets it: pick another'},
   ja:{title:'ホットキー',note:'キー欄をクリックしてから、使いたいキーの組み合わせかマウスボタンを押してください。サイドボタンは単独で、ホイールクリックは Ctrl / Alt / Shift と一緒に使えます。マウスボタンはゲームのウィンドウが前面のときだけ有効です。',
-   record:'キーかマウスボタンを押してください…（Esc で取り消し）',reset:'既定に戻す',clear:'解除',off:'未設定',saved:'保存しました。すぐ有効になります',
+   record:'キーかマウスボタンを押してください…（Esc で取り消し）',held:'{k} を押しています。続けてキーを押してください',reset:'既定に戻す',clear:'解除',off:'未設定',saved:'保存しました。すぐ有効になります',
    conflict:'「{a}」と重なっています。先に「{a}」を別のキーにしてください',reserved:'Windows 自身のショートカットなので使えません',modifier:'キーボードのキーは Ctrl・Alt・Win と組み合わせてください。ホイールクリックも修飾キーが必要です',invalid:'このキーは使えません',failed:'保存できませんでした。もう一度お試しください',
    system:'注意：Windows やよく使うアプリのショートカットでもあります。MeguLit が使っている間はそちらに届きません',game:'注意：多くのゲームが自分で使うキーです（セーブ・全画面・スキップなど）。ゲーム中は MeguLit が先に使います',mouse:'注意：ゲームが前面のとき、このボタンは MeguLit だけが使い、ゲームには届きません',
    scopeGlobal:'いつでも',scopeGame:'ゲームが前面のとき',defaultIs:'既定 {k}',
@@ -81,9 +81,11 @@
    try{o.pause&&o.pause(true);}catch(e){}
    const done=value=>{stop();if(value===undefined){paint();return;}commit(a,value);};
    const onKey=e=>{e.preventDefault();e.stopPropagation();e.stopImmediatePropagation&&e.stopImmediatePropagation();
-    if(e.type!=='keydown')return;
-    if(e.code==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){done(undefined);return;}
-    const v=H.fromKeyboard(e);if(v)done(v);};
+    /* 2026-12-07 the modifiers held so far show on the row at once, so a half-pressed combination is not a blind wait */
+    const mods=[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Win'].filter(Boolean).join('+');
+    if(e.type!=='keydown'){if(!mods)say(a,'','');return;}
+    if(e.code==='Escape'&&!mods){done(undefined);return;}
+    const v=H.fromKeyboard(e);if(v)done(v);else if(mods)say(a,'live',w(lang(),'held',{k:mods}));};
    const onMouse=e=>{const v=H.fromMouse(e);
     if(e.button===0&&e.type==='mousedown'){if(!button.contains(e.target))done(undefined);return;}
     if(e.button===2)return;
