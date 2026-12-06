@@ -3,7 +3,7 @@
 /* #1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01. No script line carries them, so the
    reader showed whatever the art scan read off the picture: hook-events of the live run has 「ビうしてこうなるんだろう・」, 「嬉しいこどが」,
    「夢のように幸せな時間を手に人れたはずなの」, 「なのに、ビ)して、一ラなっちゃうんたろ, )、」, each translated as read.
-   The game's seed now lists the eight lines with their times (draw.movieTracks), the hook reports the script command that plays
+   The game's seed now lists the eight lines with their times (source.movieTracks), the hook reports the script command that plays
    the video (hookCue), and the reader shows the lines by that clock. The replay drives the real GalNative / HookNative chain with
    the bridge's messages; only the bridge process and the clock are the test's. */
 const test = require('node:test');
@@ -128,7 +128,8 @@ test('the track ends when the player skips the video and when the script goes on
 
 test('other games report no cue and read the picture as before', async () => {
   const none = profileFor({});
-  assert.deepEqual(none.draw.movieTracks, []);
+  assert.deepEqual(none.source.movieTracks, []);
+  assert.equal('movieTracks' in none.draw, false, 'a subtitle track is no draw permission: every engine keeps its draw set');
   assert.equal('movieCues' in HookNative.prototype.bridgeProfile.call({ profile: none }), false);
   const other = profileFor({ engine: 'kirikiri', exe: 'D:/x/other.exe', title: 'other' });
   assert.equal('movieCues' in HookNative.prototype.bridgeProfile.call({ profile: other }), false);
@@ -170,7 +171,7 @@ test('the track keeps time by itself: each line once, gaps cleared, a repeat of 
 });
 
 test('the seed track is data only: its domain refuses anything else', () => {
-  const domain = DOMAINS['draw.movieTracks'];
+  const domain = DOMAINS['source.movieTracks'];
   assert.equal(domain.layer, 'version');
   const good = [{ cue: 'mv01', skip: 'input', lines: [{ start: 0, end: 10, ja: 'あ' }, { start: 10, end: 20, ja: 'い', zh: '乙' }] }];
   assert.equal(okValue(domain, good), true);
@@ -186,17 +187,18 @@ test('the seed track is data only: its domain refuses anything else', () => {
     [{ cue: 'mv01', lines: [{ start: 0, end: 1, ja: 'あ' }], script: 'x' }],
     [{ cue: 'mv01', lines: [{ start: 0, end: 1, ja: 'あ' }] }, { cue: 'mv01', lines: [{ start: 0, end: 1, ja: 'い' }] }],
   ]) assert.equal(okValue(domain, bad), false, JSON.stringify(bad));
-  const cleaned = clean({ draw: { movieTracks: [{ cue: 'mv01', lines: [{ start: 0, end: 1, ja: 'あ', run: 'x' }] }] } });
-  assert.deepEqual(cleaned.rejected, ['draw.movieTracks']);
+  const cleaned = clean({ source: { movieTracks: [{ cue: 'mv01', lines: [{ start: 0, end: 1, ja: 'あ', run: 'x' }] }] } });
+  assert.deepEqual(cleaned.rejected, ['source.movieTracks']);
 });
 
 test('the WHITE ALBUM2 seed holds the eight cards of mv01 as they are drawn', () => {
-  const tracks = profileFor(WA2).draw.movieTracks;
+  const tracks = profileFor(WA2).source.movieTracks;
+  assert.equal('movieTracks' in profileFor(WA2).draw, false);
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].cue, 'mv01');
   assert.equal(tracks[0].skip, 'input');
   assert.deepEqual(tracks[0].lines.map(line => line.ja), MONOLOGUE);
-  assert.equal(okValue(DOMAINS['draw.movieTracks'], tracks), true);
+  assert.equal(okValue(DOMAINS['source.movieTracks'], tracks), true);
   assert.equal(tracks[0].lines.at(-1).end, 48300, 'the video is 51.2 s long; its last card leaves at 48.3 s');
 });
 

@@ -8,11 +8,7 @@
   "source": {
    "autoSelectSkip": [
     "^Leaf$"
-   ]
-  },
-  "draw": {
-   "embed": false,
-   "embedTranslation": true,
+   ],
    "movieTracks": [
     {
      "cue": "mv01",
@@ -63,6 +59,10 @@
      ]
     }
    ]
+  },
+  "draw": {
+   "embed": false,
+   "embedTranslation": true
   }
  },
  "exe": "WA2.exe",

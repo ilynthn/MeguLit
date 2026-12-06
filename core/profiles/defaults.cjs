@@ -52,6 +52,14 @@ module.exports={
      right after a live line of the same click (native/HookBridge.cs HistoryCurrent). null = the kernel: the history is sent whenever
      the newly selected stream has not spoken yet */
   historyAfterLive:null,
+  /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
+     them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
+     script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
+     line exactly as drawn; zh = an official or patch translation when one exists (left out: the reader's translator translates
+     ja); skip:'input' = the player's click or key skips this video, so the track ends with it. While a track runs the reader
+     shows its lines by the clock and the picture is not read (core/movie-track.cjs). [] = the kernel: such text is whatever the
+     art scan reads. A source of text, not a draw permission: it lives under source */
+  movieTracks:[],
   /* 2026-11-27 (ファタモルガーナの館) HookBridge streams (RegExp sources on the stream name, e.g. '^Krkr2wcs$') that, once selected, are never
      left for another stream with more dialogue lines (a fresh session left Krkr2wcs in the prologue and the page hide never ran).
      [] = the kernel: the selected stream may be left */
@@ -252,14 +260,6 @@ module.exports={
   /* Known rows of picture text, matched by the art reader. */
   artRows:[],
   artPages:[],
-  /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）: the opening monologue is eight cards inside the video mv01, no script line carries
-     them) subtitle tracks of videos whose text is part of the picture: [{cue, skip?, lines:[{start, end, ja, zh?}]}]. cue = the
-     script string that plays the video, as the hook reports it; start / end = milliseconds from the video's first frame; ja = the
-     line exactly as drawn; zh = an official or patch translation when one exists (left out: the reader's translator translates
-     ja); skip:'input' = the player's click or key skips this video, so the track ends with it. While a track runs the reader
-     shows its lines by the clock and the picture is not read (core/movie-track.cjs). [] = the kernel: such text is whatever the
-     art scan reads */
-  movieTracks:[],
   // Fit catalog readings and translations inside the left or right page of an open book.
   catalogFacingPages:false,
   /* report each drawn run with its role (name / choice / button / menu / system); false = the kernel: names are not

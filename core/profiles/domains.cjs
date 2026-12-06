@@ -74,6 +74,7 @@ const DOMAINS={
  'hide.engineTrial.skipAside':{enum:[null,true,false],layer:'version'},
  'hide.glyphTrial':{enum:[null,false]},
  'source.historyAfterLive':{enum:[null,false]},
+ 'source.movieTracks':{movieTracks:true,layer:'version'},
  'hide.glyphAfterLine':{bool:true},
  'hide.gpuBodyRecheck':{bool:true},
  'hide.nameChannel':{enum:[null,'stream','script','font','inline']},
@@ -96,7 +97,6 @@ const DOMAINS={
  'draw.roles':{bool:true},
  'draw.artRows':{artRows:true},
  'draw.artPages':{artPages:true},
- 'draw.movieTracks':{movieTracks:true,layer:'version'},
  'draw.catalogFacingPages':{bool:true,layer:'game'},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
@@ -165,7 +165,7 @@ function okValue(d,v){
    p.samples.every(q=>quad(q)&&q[0]<w&&q[2]<w&&q[1]<h&&q[3]<h)&&okValue({artRows:true},p.rows)&&p.rows.length>0&&
    p.rows.every(r=>Array.isArray(r.boxes)&&r.boxes.length>0&&r.boxes.length<=8&&r.boxes.every(q=>quad(q)&&q[2]>0&&q[3]>0&&q[0]+q[2]<=w&&q[1]+q[3]<=h));
  });
- /* draw.movieTracks (core/movie-track.cjs): text and times only; lines in time order, none over another */
+ /* source.movieTracks (core/movie-track.cjs): text and times only; lines in time order, none over another */
  if(d.movieTracks){
   const label=s=>typeof s==='string'&&s.trim().length>0&&s.length<=240&&!/[\u0000-\u001f\u007f]/u.test(s);
   const ms=n=>Number.isInteger(n)&&n>=0&&n<=7200000;

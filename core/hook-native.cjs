@@ -143,7 +143,7 @@ class HookNative{
   /* 2026-12-06 (WHITE ALBUM2) a stream's history is not the line on screen right after a live line of the same click (native/HookBridge.cs HistoryCurrent) */
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
   /* 2026-12-06 the videos this game's seed has a subtitle track for: the bridge reports the script command that plays one (hookCue) */
-  {const cues=[...new Set((this.profile?.draw?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
+  {const cues=[...new Set((this.profile?.source?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
   if(this.profile?.engine==='artemis'&&this.profile.source?.artemisIetPages){profile.artemisIetPages=true;if(this.originalText?.artemisIndex){profile.artemisIndex=this.originalText.artemisIndex;profile.artemisOriginalIndex=this.originalText.artemisOriginalIndex;}}
   return profile;}
@@ -477,7 +477,7 @@ class HookNative{
   if(this.scriptAllowed?.()===false)return '';
   const value=(this.scriptSync||this.menuTranslations)?.officialTranslation?.(text,role,id) ||
    (id==null && role!=='ui' && this.trackPairs?.get(String(text||'').replace(/\s+/g,''))) ||
-   (id==null && role!=='ui' && require('./movie-track.cjs').translation(this.profile?.draw?.movieTracks,text)) || '';
+   (id==null && role!=='ui' && require('./movie-track.cjs').translation(this.profile?.source?.movieTracks,text)) || '';
   return dialogueQuotes(value,text);
  }
  scriptTranslation(text,returned={},role='line'){try{const official=this.officialTranslation?.(text,role);if(official){returned.source='official';return official;}const provider=this.originalText;if(!provider||this.scriptAllowed?.()===false)return '';if(provider.resolveJapanese){const hit=provider.resolveJapanese(text);if(hit.status==='exact'){returned.source='official';return dialogueQuotes(hit.translation,text);}}
@@ -606,11 +606,11 @@ class HookNative{
   O.shown.set(m.id,{id:m.id,text:m.text,observed:m.text,reads:[...(was?.reads||[]),rowTexts].slice(-8),firstSeen:was?.firstSeen??now,rows:Array.isArray(m.rows)?m.rows:[],sw:+m.sw||0,sh:+m.sh||0,dialogSeen:m.dialogSeen===true,others:+m.others||0,once:m.once===true,seenAt:now,changedAt:m.once===true?now-OCR_LINE_SETTLE_MS:was&&was.observed===m.text?was.changedAt:now});/* once: read a single time and already gone (a card that faded within a second): taken at once, under the stricter once rule */
   if(O.current?.notice&&O.current.groups.has(m.id)&&(m.dialogSeen||!notice?.anchors.some(anchor=>HookNative.flat(m.text).includes(anchor))))this.ocrGroupGone(m.id);
   this.ocrSchedule(OCR_LINE_SETTLE_MS);}catch{}}
- /* 2026-12-06 (#1872 WHITE ALBUM2 opening) a video whose lines the seed lists with their times (draw.movieTracks): the hook reports
+ /* 2026-12-06 (#1872 WHITE ALBUM2 opening) a video whose lines the seed lists with their times (source.movieTracks): the hook reports
     the script command that plays it, core/movie-track.cjs keeps the clock, and each line is a read-only line of the reader like one
     the art scan read, with the exact text and without reading the picture. */
  movieCue(m){const name=String(m?.cue||'');if(!name)return;
-  this.movies??=new (require('./movie-track.cjs').MovieTrack)({tracks:()=>this.profile?.draw?.movieTracks,show:line=>this.movieLine(line),clear:why=>this.ocrClear(why),now:()=>this.now(),trace:t=>this.trace(t)});
+  this.movies??=new (require('./movie-track.cjs').MovieTrack)({tracks:()=>this.profile?.source?.movieTracks,show:line=>this.movieLine(line),clear:why=>this.ocrClear(why),now:()=>this.now(),trace:t=>this.trace(t)});
   if(!this.movies.cue(name))return;
   /* what the art scan read before the video is not on the picture any more */
   if(this.ocr){clearTimeout(this.ocr.timer);this.ocr.shown.clear();}}

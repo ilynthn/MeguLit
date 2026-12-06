@@ -3,7 +3,7 @@
 /* 2026-12-06 (#1872 WHITE ALBUM2（白色相簿2）, opening monologue 「どうしてこうなるんだろう…」: eight cards that are frames of the
    video mv01, no script line and no hook text for any of them; the art scan read them as 「ビうしてこうなるんだろう・」, 「嬉しいこどが」,
    「なのに、ビ)して、一ラなっちゃうんたろ, )、」 and those readings were translated).
-   A game's seed lists such a video's lines with the times they are on the picture (draw.movieTracks: {cue, skip?, lines:
+   A game's seed lists such a video's lines with the times they are on the picture (source.movieTracks: {cue, skip?, lines:
    [{start, end, ja, zh?}]}, milliseconds from the video's first frame, the Japanese exactly as drawn). The script command that
    plays the video is the clock's start: its name (the cue) comes from the hook like any script string. The track then shows
    each line for its time and nothing reads the picture. It ends with its last line, when the script goes on (the next hook

@@ -189,7 +189,7 @@ test('detail card localizes both Chinese settings lists while preserving English
 test('WHITE ALBUM2 settings read as words in English and Japanese, not as configuration keys',async t=>{
  /* #1930 review: the English and Japanese summaries showed `hide.glyphTrial = false` as it is */
  const show=await receiptPage(t);if(!show)return;
- const applied={'hide.glyphTrial':false,'source.historyAfterLive':false,'source.autoSelectSkip':['^Leaf$'],'draw.movieTracks':[{cue:'mv01',lines:[{start:1700,end:7200,ja:'どうしてこうなるんだろう…'}]}]};
+ const applied={'hide.glyphTrial':false,'source.historyAfterLive':false,'source.autoSelectSkip':['^Leaf$'],'source.movieTracks':[{cue:'mv01',lines:[{start:1700,end:7200,ja:'どうしてこうなるんだろう…'}]}]};
  const payload={state:'applied',application:{layers:[{layer:'seed',revision:3,keys:Object.keys(applied)}],personal:[],values:applied}};
  for(const locale of ['zh','en','ja']){
   const card=await show(locale,payload);
