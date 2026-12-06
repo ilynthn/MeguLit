@@ -62,6 +62,11 @@ test('the folded pages still open from their old ids, at the block that moved',{
  const rows=await browser.evaluate(`(async()=>{const rows=()=>[...document.querySelectorAll('.settings-content .sc-nav-row b')].map(b=>b.textContent);const books=rows();
   await __open('library');await __wait(()=>document.querySelector('[data-block="remote-games"] .sc-nav-row'),'the NAS row');return {books,library:rows()};})()`);
  assert.deepEqual(rows,{books:['我的书库'],library:['我的网盘 / NAS']});
+ /* 学习目标 left 常规与外观 (it also showed under 特效) for the top of 学习 → 复习 */
+ const goal=await browser.evaluate(`(async()=>{await __open('general');await __sleep(600);const general=!!document.querySelector('.settings-content .lg-settings');
+  await __open('study');await __wait(()=>document.querySelector('.settings-content [data-block="learning-goal"] .lg-settings h3'),'the goal');
+  return {general,study:document.querySelector('.settings-content [data-block="learning-goal"] .lg-settings h3').textContent};})()`);
+ assert.deepEqual(goal,{general:false,study:'学习目标'});
 });
 
 test('a search hit names its page and help, and lights the row it lands on',{skip:!hasEdge,timeout:180000},async t=>{

@@ -53,6 +53,7 @@ export function globalSearchEntries(data,text){return [
  {scope:'background',key:'homeLines',label:{zh:'背景细线纹理 横线 条纹 扫描线',en:'Background fine line texture horizontal lines stripes scan lines',ja:'背景の細い線 横線 走査線'}},
  {scope:'general',key:'closeAsk',label:{zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'}},
  {scope:'background',key:'homeBackground',label:{zh:'主页背景图片 选择图片 调整显示区域 使用已有背景图',en:'Home background image crop',ja:'ホーム背景画像'}},
+ {scope:'study',key:'learningGoal',label:{zh:'学习目标 倒计时 课程顺序 考试 JLPT',en:'Study goal countdown lesson order exam JLPT',ja:'学習目標 カウントダウン 講座の順番 試験 JLPT'}},
  {scope:'data',key:'backup',label:{zh:'数据导入导出备份恢复',en:'Data import export backup restore',ja:'データ バックアップ 復元'}}
  ,{scope:'hotkeys',key:'hotkeys',label:{zh:'热键 快捷键 Alt+T Alt+H Alt+M Alt+L 鼠标侧键 中键 自定义按键',en:'Hotkeys shortcuts keyboard mouse side button middle button',ja:'ホットキー ショートカット キー マウス サイドボタン'}}
  ,{scope:'speech',key:'voice-preview',label:{zh:'语音角色 情感 试听 惠惠咏唱 推荐声音下载',en:'Voice character emotion preview recommended voice downloads',ja:'音声キャラクター 感情 試聴 おすすめの声'}}
