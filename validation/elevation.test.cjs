@@ -14,14 +14,16 @@ function install(t){
 }
 /* HKCU\...\Uninstall\MeguLit InstallLocation, as reg query prints it */
 const installedAt=root=>({reg:()=>({code:0,stdout:'\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeguLit\r\n    InstallLocation    REG_SZ    '+root+'\r\n\r\n',stderr:''})});
+/* powershell.exe calls are administrator scripts; the read-only query for the registered task is its own 'task-query' */
+const taskQuery=args=>String(args.at(-1)).includes('Get-ScheduledTask');
 function shell(handlers={}){
  const calls=[];
- const exec=async(file,args,options)=>{const name=path.win32.basename(file);calls.push([name,...args]);const h=handlers[name];return h?h(args,options):{code:0,stdout:'',stderr:''};};
+ const exec=async(file,args,options)=>{const name=taskQuery(args)?'task-query':path.win32.basename(file);calls.push([name,...args]);const h=handlers[name];return h?h(args,options):{code:0,stdout:'',stderr:''};};
  return {calls,exec};
 }
 
 test('一次性管理员脚本：跳过整树备份，把整个安装目录交给 Administrators、Users 只读执行，最后注册最高权限计划任务',()=>{
- const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',user:'PC\\P',sid:DESKTOP_SID});
+ const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',sid:DESKTOP_SID});
  assert.doesNotMatch(script,/\/save\b/i,'新安装不遍历整树备份 ACL');
  const order=["/setowner '*S-1-5-32-544'",'/reset /T',"'*S-1-5-32-545:(OI)(CI)RX'",'RunLevel Highest','elevated-task.json'].map(k=>script.indexOf(k));
  assert.ok(order.every(i=>i>=0),order.join());
@@ -39,8 +41,8 @@ test('一次性管理员脚本：跳过整树备份，把整个安装目录交�
  for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin','webview-recovery'])assert.match(script,new RegExp(`'${profile}'[^\\n]*'\\*${DESKTOP_SID}:\\(OI\\)\\(CI\\)M'`),profile+' stays writable for the de-elevated WebView2');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("'webview-profile'"),'profiles are opened after the lock');
  assert.match(script,/\$root=\(Get-Location\)\.ProviderPath;\$exe=Join-Path \$root 'MeguLit\.exe'/,'the install path stays out of the encoded script');
- const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
- assert.match(off,/else\{& \$icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
+ const off=E.disableScript({root:'C:\\M',sid:DESKTOP_SID});
+ assert.match(off,/else\{& \$icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,new RegExp(`/setowner '\\*${DESKTOP_SID}'`));
 });
 
 /* 12-06 反馈（解压版）：锁目录后只按 whoami 打印的提权账户名授权。名字解析不到 WebView2 实际使用的账户时，
@@ -67,6 +69,82 @@ test('锁目录后按宿主传来的桌面用户 SID 授权浏览器数据目录
   assert.match(scripts[0],new RegExp(`'webview-recovery'[^\\n]*'\\*${expected}:\\(OI\\)\\(CI\\)M'`),
    passed?'the elevated service grants the desktop user the host passed, not its own account':'without the host it falls back to its own account SID');
  }
+});
+
+/* 12-07（#1949 未处理）：计划任务仍按 whoami 打印的名字注册。whoami 按控制台代码页输出（中文系统是 GBK），Node 按 UTF-8
+   读成乱码；替别的用户提权的账户名也不是桌面用户。Task Scheduler 解析不到就拒绝注册，不写 elevated-task.json，
+   之后每次 --take-over 启动、首页打开后都再跑一遍锁目录脚本。
+   Task Scheduler 在这里按脚本实际传的 principal 模拟：只认得 SID 和能解析的账户名 */
+const ADMIN_SID='S-1-5-21-1110-2220-3330-500';
+function scheduler(root,{accounts={[DESKTOP_SID]:DESKTOP_SID,[ADMIN_SID]:ADMIN_SID,'PC\\张三':DESKTOP_SID,'PC\\admin':ADMIN_SID},refuse='0x80070534'}={}){
+ const state={task:null,scripts:0};
+ const principal=script=>{
+  const sid=/-UserId '(S-1-[\d-]+)'/.exec(script)?.[1];if(sid)return sid;
+  const name=/\$user=\[Text\.Encoding\]::Unicode\.GetString\(\[Convert\]::FromBase64String\('([^']+)'\)\)/.exec(script)?.[1];
+  return name?Buffer.from(name,'base64').toString('utf16le'):'';
+ };
+ const handlers={
+  'powershell.exe':args=>{
+   const script=Buffer.from(args.at(-1),'base64').toString('utf16le');state.scripts++;
+   if(!/Register-ScheduledTask/.test(script))return {code:0,stdout:'',stderr:''};
+   const account=accounts[principal(script)];
+   if(!account)return {code:Number(/catch\{.*?;exit (\d+)\}/.exec(script)?.[1]||1),stdout:'',stderr:refuse+'\r\n'};
+   state.task={exe:path.join(root,'MeguLit.exe'),account};
+   fs.writeFileSync(path.join(root,'elevated-task.json'),JSON.stringify({exe:state.task.exe}));
+   return {code:0,stdout:'',stderr:''};
+  },
+  'task-query':()=>({code:0,stdout:state.task?Buffer.from(state.task.exe).toString('base64')+'\r\n':'',stderr:''}),
+  schtasks:()=>({code:state.task?0:1,stdout:'',stderr:''}),
+ };
+ return {state,handlers};
+}
+const HIGH='Mandatory Label\\High Mandatory Level Label S-1-16-12288';
+const account=(name,sid)=>args=>({code:0,stdout:args[0]==='/groups'?HIGH:args[0]==='/user'?`"${name}","${sid}"\r\n`:name+'\r\n',stderr:''});
+test('计划任务按桌面用户 SID 注册：中文账户名（GBK 输出）和替别的用户提权都能注册，第二次启动不再跑锁目录脚本',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows administrator startup');
+ const byDefault=async()=>true;
+ /* 「张三」in GBK as whoami prints it on a Chinese system, read by Node as UTF-8 */
+ const gbk=Buffer.concat([Buffer.from('PC\\'),Buffer.from([0xD5,0xC5,0xC8,0xFD])]).toString('utf8');
+ for(const [label,whoami] of [['Chinese account name',account(gbk,DESKTOP_SID)],['elevated by another account',account('PC\\admin',ADMIN_SID)]]){
+  const {root,exe}=install(t),{state,handlers}=scheduler(root);
+  const start=()=>{const runner=shell({...installedAt(root),...handlers,whoami});return E.ensureDefault(root,exe,runner.exec,byDefault).then(result=>({result,runner}));};
+  const first=await start();
+  assert.equal(state.task?.account,DESKTOP_SID,label+': the task runs as the desktop user');
+  assert.deepEqual(first.result,{silent:true},label);
+  const second=await start();
+  assert.ok(!second.runner.calls.some(c=>c[0]==='powershell.exe'),label+': the next --take-over start does not lock the installation again');
+  assert.deepEqual(second.result,{silent:true});
+ }
+});
+test('注册被拒时诊断记下原因，不再每次启动重锁；任务只在缺失或指向别的 exe 时重做，旧版账户名形式的记录照样认',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows administrator startup');
+ const byDefault=async()=>true,whoami=account('PC\\P',DESKTOP_SID);
+ const {root,exe}=install(t),{state,handlers}=scheduler(root,{accounts:{},refuse:'0x80070422'});
+ const start=()=>{const runner=shell({...installedAt(root),...handlers,whoami});return E.ensureDefault(root,exe,runner.exec,byDefault).then(result=>({result,runner}));};
+ assert.deepEqual((await start()).result,{silent:false});
+ const log=fs.readFileSync(path.join(root,'logs','elevation.log'),'utf8');
+ assert.match(log,/task-register-failed exit=3 hresult=0x80070422/);
+ assert.ok(!log.includes(root)&&!log.includes('PC\\P'),'no path or account name in the diagnostics');
+ const again=await start();
+ assert.ok(!again.runner.calls.some(c=>c[0]==='powershell.exe'),'a refused registration is not retried on every start');
+ /* the settings switch still tries again */
+ const retry=shell({...installedAt(root),...handlers,whoami});await E.enableSilent(root,exe,retry.exec);
+ assert.ok(retry.calls.some(c=>c[0]==='powershell.exe'));
+
+ /* the task is there for this exe: an old name-form marker still counts; a lost marker is only written back */
+ const ok=install(t),task=scheduler(ok.root);task.state.task={exe:ok.exe,account:DESKTOP_SID};
+ const startOk=()=>{const runner=shell({...installedAt(ok.root),...task.handlers,whoami});return E.ensureDefault(ok.root,ok.exe,runner.exec,byDefault).then(result=>({result,runner}));};
+ fs.writeFileSync(path.join(ok.root,'elevated-task.json'),JSON.stringify({exe:ok.exe,user:'PC\\P'}));
+ assert.deepEqual((await startOk()).result,{silent:true},'a marker from an older version');
+ fs.rmSync(path.join(ok.root,'elevated-task.json'));
+ const lost=await startOk();
+ assert.ok(!lost.runner.calls.some(c=>c[0]==='powershell.exe'),'a lost marker does not lock the installation again');
+ assert.deepEqual(lost.result,{silent:true},'the marker is written back');
+ /* the task starts another exe (moved installation): set it up again */
+ task.state.task={exe:path.join(ok.root,'..','elsewhere','MeguLit.exe'),account:DESKTOP_SID};fs.rmSync(path.join(ok.root,'elevated-task.json'));
+ const moved=await startOk();
+ assert.ok(moved.runner.calls.some(c=>c[0]==='powershell.exe'));
+ assert.deepEqual(moved.result,{silent:true});
 });
 
 test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{
@@ -129,12 +207,8 @@ test('administrator scripts are passed inline without leaving a PowerShell file 
    }});
   await E.enableSilent(root,exe,runner.exec);
   await E.disableSilent(root,runner.exec);
-  assert.deepEqual(scripts,[E.enableScript({user,sid:DESKTOP_SID}),E.disableScript({user})]);
-  for(const script of scripts){
-   assert.equal(script.includes(user),false,'the account name is passed as data');
-   const encodedUser=script.match(/FromBase64String\('([A-Za-z0-9+/=]+)'\)/)?.[1];
-   assert.equal(Buffer.from(encodedUser,'base64').toString('utf16le'),user);
-  }
+  assert.deepEqual(scripts,[E.enableScript({sid:DESKTOP_SID}),E.disableScript({sid:DESKTOP_SID})]);
+  for(const script of scripts)assert.equal(script.includes('Brian'),false,'no account name reaches the script');
  }
 });
 

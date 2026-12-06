@@ -7,8 +7,8 @@
        1) 把整个安装目录的所有者改为 Administrators，权限改为 Administrators/SYSTEM 完全控制、Users 只读和执行
           （MeguLit.exe、Node、services、core、native、runtime 里的 Python/AivisSpeech/钩子、cache 里的更新包都在里面，
           普通权限的程序改不了；关掉时恢复继承，旧安装已有的备份仍可还原）
-       2) 注册计划任务 \MeguLit\MeguLit-Elevated（该用户、交互式、最高权限、只按需运行，动作是这个 MeguLit.exe --from-task）
-       3) 写 elevated-task.json 记下 exe 路径，桌面宿主启动时路径一致才走计划任务，不一致（搬家、升级换路径）就照常普通启动
+       2) 注册计划任务 \MeguLit\MeguLit-Elevated（桌面用户的 SID、交互式、最高权限、只按需运行，动作是这个 MeguLit.exe --from-task）
+       3) 写 elevated-task.json 记下 exe 路径和桌面用户 SID（旧版记的是账户名，只看 exe，照样认），桌面宿主启动时路径一致才走计划任务，不一致（搬家、升级换路径）就照常普通启动
      之后每次打开不再弹确认。
    仍然存在的风险（维护者已知并接受）：以管理员身份运行的 MeguLit 启动的游戏、补丁工具、光盘安装程序在安装目录以外，
    它们也会以管理员身份运行。 */
@@ -24,7 +24,6 @@ function exePath(root=process.env.MEGULIT_ROOT){
 const run=(file,args,options={})=>new Promise(resolve=>execFile(file,args,{cwd:options.cwd,env:options.env,windowsHide:true,timeout:options.timeout||15000},(error,stdout,stderr)=>
  resolve({code:error?(typeof error.code==='number'?error.code:1):0,stdout:String(stdout||''),stderr:String(stderr||'')})));
 const encodePowerShell=text=>Buffer.from(text,'utf16le').toString('base64');
-const userAssignment=user=>`$user=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${encodePowerShell(user)}'))`;
 
 /* High (S-1-16-12288) or System (S-1-16-16384) mandatory label in this process's token */
 async function elevated(exec=run){
@@ -44,19 +43,21 @@ const systemTools=[
  "$env:PSModulePath=Join-Path $PSHOME 'Modules'",
  "$icacls=Join-Path $env:SystemRoot 'System32/icacls.exe'",
 ];
-/* 12-06 feedback (extracted release): the grants went to the name whoami prints for the elevated account. When that name
-   does not resolve to the account WebView2 runs as, the lock below left cache/webview-profile-admin, its fallback and
-   data unwritable for the browser, and every --take-over start whose task registration had not finished locked it again.
-   The grants now go to the desktop user's SID, which the desktop host reads from the shell's token (browser_access.rs). */
+/* 12-06 feedback (extracted release): the grants and the task went to the name whoami prints for the elevated account.
+   whoami prints in the console code page, not UTF-8, so a Chinese account name arrived garbled; an account that elevated
+   for another user named the wrong one. The lock below then left the browser profiles and data unwritable, the task
+   failed to register, and every --take-over start locked the installation again. Grants, task principal and owner now
+   use the desktop user's SID, which the desktop host reads from the shell's token (browser_access.rs). */
 const SID=/^S-1-\d+(-\d+)+$/;
-function enableScript({user,sid}){
+/* Exit code of the script when everything before the task worked but Task Scheduler refused it */
+const TASK_FAILED=3;
+function enableScript({sid}){
  if(!SID.test(String(sid||'')))throw Error('USER_UNKNOWN');
  const modify=`'*${sid}:(OI)(CI)M'`;
  return [
   "$ErrorActionPreference='Stop'",
   ...systemTools,
   "$root=(Get-Location).ProviderPath;$exe=Join-Path $root 'MeguLit.exe'",
-  userAssignment(user),
   "& $icacls $root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "& $icacls (Join-Path $root '*') /reset /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
   "& $icacls $root /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
@@ -71,25 +72,26 @@ function enableScript({user,sid}){
   `foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;& $icacls $dir /grant ${modify} /C /Q | Out-Null}`,
   `$dir=Join-Path $profiles 'webview-recovery';if(Test-Path -LiteralPath $dir -PathType Container){& $icacls $dir /grant ${modify} /C /Q | Out-Null}`,
   "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
-  "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
+  `$principal=New-ScheduledTaskPrincipal -UserId '${sid}' -LogonType Interactive -RunLevel Highest`,
   "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
-  "Register-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Action $action -Principal $principal -Settings $settings -Force | Out-Null",
-  "[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;user=$user}))",
+  // The HRESULT goes to stderr for the diagnostics: no account name or path in it
+  `try{Register-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -Action $action -Principal $principal -Settings $settings -Force | Out-Null}catch{[Console]::Error.WriteLine(('0x{0:X8}' -f $_.Exception.HResult));exit ${TASK_FAILED}}`,
+  `[IO.File]::WriteAllText((Join-Path $root 'elevated-task.json'),(ConvertTo-Json @{exe=$exe;sid='${sid}'}))`,
  ].join('\n');
 }
-function disableScript({user}){
+function disableScript({sid}){
+ if(!SID.test(String(sid||'')))throw Error('USER_UNKNOWN');
  return [
   "$ErrorActionPreference='Stop'",
   ...systemTools,
   "$root=(Get-Location).ProviderPath",
-  userAssignment(user),
   "$parent=Split-Path $root -Parent",
   "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\MeguLit\\' -and $_.TaskName -eq 'MeguLit-Elevated'} | Unregister-ScheduledTask -Confirm:$false",
   "Remove-Item (Join-Path $root 'elevated-task.json') -Force -ErrorAction SilentlyContinue",
   "$backup=Join-Path $root '.acl-backup'",
   "if(Test-Path $backup){& $icacls $parent /restore $backup /C /Q | Out-Null}else{& $icacls $root /reset /T /C /Q | Out-Null}",
   "if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
-  "& $icacls $root /setowner $user /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}",
+  `& $icacls $root /setowner '*${sid}' /T /C /Q | Out-Null;if($LASTEXITCODE -ne 0){throw 'Installation ACL update failed'}`,
   "Remove-Item $backup -Force -ErrorAction SilentlyContinue",
  ].join('\n');
 }
@@ -99,15 +101,15 @@ async function runElevated(root,script,exec=run){
  const encoded=encodePowerShell(script);
  const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',
   `$p=Start-Process (Join-Path $PSHOME 'powershell.exe') -Verb RunAs -WindowStyle Hidden -Wait -PassThru -WorkingDirectory (Get-Location).ProviderPath -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}';exit $p.ExitCode`],{cwd:root,timeout:300000});
- return {ok:result.code===0};
+ return {ok:result.code===0,code:result.code};
 }
 /* This process already has administrator rights: run the script directly, no second confirmation */
 async function runHere(root,script,exec=run){
  const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-EncodedCommand',encodePowerShell(script)],{cwd:root,timeout:300000});
- return {ok:result.code===0};
+ return {ok:result.code===0,code:result.code,hresult:/0x[0-9A-F]{8}/.exec(result.stderr)?.[0]};
 }
-async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
-/* The desktop host's MEGULIT_DESKTOP_USER_SID; a service started without it uses its own account's SID */
+/* The desktop host's MEGULIT_DESKTOP_USER_SID; a service started without it uses its own account's SID.
+   whoami prints names in the console code page, not UTF-8: only the ASCII SID is read from it */
 async function desktopSid(exec=run){
  const passed=String(process.env.MEGULIT_DESKTOP_USER_SID||'');
  if(SID.test(passed))return passed;
@@ -131,20 +133,33 @@ async function installedHere(root,exec=run){
  const location=/^\s*InstallLocation\s+REG_SZ\s+(.+?)\s*$/im.exec(result.stdout)?.[1];
  return result.code===0&&!!location&&path.resolve(location).toLowerCase()===path.resolve(root).toLowerCase();
 }
+/* A task Task Scheduler refused is remembered for this exe, so the automatic registration (ensureDefault) does not lock
+   the installation again on every start; the settings switch still tries again. The reason goes to logs/elevation.log,
+   which the diagnostics package collects, without account names or paths */
+const failedFile=root=>path.join(root,'data','elevation-task-failed.json');
+const sameExe=(a,b)=>!!a&&!!b&&path.resolve(String(a)).toLowerCase()===path.resolve(String(b)).toLowerCase();
+function failedBefore(root,exe){try{return sameExe(JSON.parse(fs.readFileSync(failedFile(root),'utf8')).exe,exe);}catch{return false;}}
+function recordFailure(root,exe,{code,hresult}){
+ try{
+  fs.mkdirSync(path.join(root,'logs'),{recursive:true});
+  fs.appendFileSync(path.join(root,'logs','elevation.log'),`${new Date().toISOString()} task-register-failed exit=${code}${hresult?' hresult='+hresult:''}\n`);
+  fs.mkdirSync(path.dirname(failedFile(root)),{recursive:true});
+  fs.writeFileSync(failedFile(root),JSON.stringify({exe,at:Date.now(),code,hresult:hresult||''}));
+ }catch{}
+}
 async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
  if(!await installedHere(root,exec))return {silent:false};
- const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
- const script=enableScript({user,sid:await desktopSid(exec)});
+ const script=enableScript({sid:await desktopSid(exec)});
  const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
- if(done.ok)setOptOut(root,false);
+ if(done.ok){setOptOut(root,false);fs.rmSync(failedFile(root),{force:true});}
+ else if(done.code===TASK_FAILED)recordFailure(root,exe,done);
  return {silent:done.ok&&await silent(root,exe,exec)};
 }
 async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
  if(!root)throw Error('EXE_NOT_FOUND');
  const exe=exePath(root),wasSilent=await silent(root,exe,exec);
- const user=await currentUser(exec);
- const script=disableScript({user});
+ const script=disableScript({sid:await desktopSid(exec)});
  const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
  const active=await silent(root,exe,exec);
  const taskRemoved=wasSilent&&!active;
@@ -155,8 +170,24 @@ async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
 /* The administrator instance the desktop host opened by default registers the task once, so later starts need no confirmation */
 /* Only the instance the desktop host reopened by default (--take-over / --from-task) registers it: an elevated
    --headless-ui-check or a separate test installation never rewrites the user's task */
+/* The program file the registered task starts, '' when there is none. Passed as UTF-8 base64: the console code page
+   would garble a Chinese path */
+async function taskExe(exec=run){
+ const query="$env:PSModulePath=Join-Path $PSHOME 'Modules';$t=Get-ScheduledTask -TaskPath '\\MeguLit\\' -TaskName 'MeguLit-Elevated' -ErrorAction SilentlyContinue;if($t){[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$t.Actions[0].Execute))}";
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',query]);
+ return result.code===0?Buffer.from(result.stdout.trim(),'base64').toString('utf8'):'';
+}
+/* The administrator script runs again only when the task is missing or starts another exe. A task already there for this
+   exe (elevated-task.json lost) only gets its marker back; a registration that failed for this exe is not retried on
+   every start */
 async function ensureDefault(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run,isDefault=takeoverHost){
  if(!root||!exe||optedOut(root)||!await elevated(exec)||await silent(root,exe,exec)||!await isDefault())return {silent:await silent(root,exe,exec)};
+ if(!await installedHere(root,exec))return {silent:false};
+ if(sameExe(await taskExe(exec),exe)){
+  try{fs.writeFileSync(marker(root),JSON.stringify({exe,sid:await desktopSid(exec)}));}catch{}
+  return {silent:await silent(root,exe,exec)};
+ }
+ if(failedBefore(root,exe))return {silent:false};
  return enableSilent(root,exe,exec);
 }
 /* Reopen with administrator rights: through the task when it is set up (no confirmation), otherwise runas (Windows confirms) */
