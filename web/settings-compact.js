@@ -10,7 +10,7 @@ const T=(zh,en,ja)=>({zh,en,ja});
 /* pages built only from the components of docs/settings-design.md: their buttons, fields and rows take the shared look
    (settings-compact.css .sc-unified). A page joins by adding its id here once it no longer draws its own controls. */
 export const UNIFIED=['dictionary','lookup','speech','study','reader','anki','library','novel-sources','data','online'];
-export function markPage(content,section){content.dataset.section=section||'';content.classList.toggle('sc-unified',UNIFIED.includes(section));}
+export function markPage(content,section){content.dataset.settingsPage=section||'';content.classList.toggle('sc-unified',UNIFIED.includes(section));}
 /* a full-width row that opens a dialog or another page: icon, name, one line of what is behind it, a chevron */
 export function navRow({label,help='',icon='',onClick}){const row=document.createElement('button');row.type='button';row.className='sc-nav-row';
  row.innerHTML='<span class="sc-nav-icon" aria-hidden="true"></span><span class="sc-nav-text"><b></b><small></small></span><span class="sc-nav-go" aria-hidden="true">›</span>';
