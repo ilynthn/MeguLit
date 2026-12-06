@@ -90,10 +90,14 @@
        token "\n") breaks unless the game's own row breaks (br.megulit-row-br, which stay shown) already place the rows, or the
        Japanese is set to one line; the translation's forced row breaks are the only ones hidden. */
     inline + ' .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:pre-line!important}',
-    inline.replace('html body.', 'html body.megulit-jp-one-line.') + ' .sentence-text:not(.megulit-old-line):not(#megulit-x),' + inline + '.megulit-game-rows .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:normal!important}',
+    inline + '.megulit-game-rows .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:normal!important}',
+    /* 2026-12-06 (QQ, たいせつなきみのために、ぼくにできるいちばんのこと: 「开『中文紧随日文』…『日文原文只占一行』就失效了」): the Japanese set to one
+       line does not wrap with the translation following it either (this rule had it white-space:normal, so it wrapped at the box and
+       never shrank); the translation starts after it, on the next row when the Japanese fills its row */
+    inline.replace('html body.', 'html body.megulit-jp-one-line.') + ' .sentence-text:not(.megulit-old-line):not(#megulit-x){white-space:nowrap!important}',
     inline + ' .megulit-cn-output br.megulit-cn-br{display:none!important}',
     inline + ' .megulit-cn-row.megulit-fit-block:not([hidden]),' + inline + ' .megulit-cn-row.megulit-fit-block .megulit-cn-output:not([hidden]){display:block!important}',
-    inline + ' .megulit-cn-row:not(.megulit-fit-block):has(.megulit-cn-output:not([hidden]):not(:empty))::before{content:" ";white-space:pre;word-spacing:max(0px,var(--megulit-gal-gap,0px))}',
+    inline + ' .megulit-cn-row:not(.megulit-fit-block):has(.megulit-cn-output:not([hidden]):not(:empty))::before{content:" ";white-space:pre-wrap;word-spacing:max(0px,var(--megulit-gal-gap,0px))}',
   ].join('\n');
   document.head.append(style);
   const blank = c => /^[\s　​﻿]*$/.test(c);

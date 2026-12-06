@@ -34,14 +34,15 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
     }};
   });
   await openAppPage(page, 'reader', 'http://127.0.0.1:'+web.address().port+'/reader/index.html');
-  const setup = translationWidth => page.evaluate(translationWidth=>{
+  /* box: the session's measured text box (x 20, width 60) or, 2026-12-06, the same box widened by the user (文字换行宽度) */
+  const setup = (translationWidth,box={x:20,width:60}) => page.evaluate(([translationWidth,box])=>{
     const b=window.__megulitChinese;
     window.__megulitMode.set('translation');
-    b.galLayout({readerX:341,readerY:810.67,readerWidth:1024,readerHeight:256,clientX:0,clientY:0,clientWidth:1706,clientHeight:1067});
+    b.galLayout({readerX:1706*box.x/100,readerY:810.67,readerWidth:1706*box.width/100,readerHeight:256,clientX:0,clientY:0,clientWidth:1706,clientHeight:1067});
     b.galStatus({bound:true,hookActive:true,dialogVisible:true,interfaceMode:'translation'});
-    b.applyGalPreferences({japaneseSize:45.33,translationSize:40,sizeSource:'user',autoScale:false,x:20,y:76,width:60,height:24,
+    b.applyGalPreferences({japaneseSize:45.33,translationSize:40,sizeSource:'user',autoScale:false,x:box.x,y:76,width:box.width,height:24,
       paddingX:26,paddingY:0,gap:-2,translationWidth,furigana:false,typewriter:false,japaneseFont:'originalGothic',chineseFont:'notoSansSC'},{persist:false});
-  },translationWidth);
+  },[translationWidth,box]);
   const measure = () => page.evaluate(async()=>{
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const win=document.querySelector('.megulit-hook-reader'),jp=win.querySelector('.sentence-text').getBoundingClientRect(),cn=win.querySelector('.megulit-cn-output');
@@ -57,13 +58,19 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
     return measure();
   };
 
-  // The width the user set: 100 % of the client, from the Japanese's left edge, inside the client.
+  /* The width the user set: % of the client, from the Japanese's left edge, inside the client. 2026-12-06 (QQ, たいせつなきみのために、
+     ぼくにできるいちばんのこと, reader-box-wrap-one-line.test.cjs): and never past the box's right edge, so in this 60 % box 100 % fills the
+     box; a translation wider than the measured box is the box widened (文字换行宽度 96 %, the Japanese keeps its own rows). */
   await setup(100);
+  const boxed = await show(lines[0],10);
+  assert.ok(Math.abs(boxed.rowWidth-boxed.jpWidth)<1&&boxed.cnRight<=boxed.jpLeft+boxed.jpWidth+.5,'translation fills the box, not past it '+JSON.stringify(boxed));
+  await setup(100,{x:2,width:96});
   for (const [i,line] of lines.entries()) {
     const m = await show(line,i);
     t.diagnostic(JSON.stringify({i,...m}));
-    assert.ok(m.rowWidth>m.jpWidth+200,'translation wider than the Japanese box '+JSON.stringify({i,m}));
+    assert.ok(m.rowWidth>972+200,'translation wider than the measured 60 % box '+JSON.stringify({i,m}));
     assert.ok(Math.abs(m.cnLeft-m.jpLeft)<4,'starts under the Japanese '+JSON.stringify({i,m}));
+    assert.ok(m.cnRight<=m.jpLeft+m.jpWidth+.5,'inside the box '+JSON.stringify({i,m}));
     assert.ok(m.cnRight<=1706-8+.5,'inside the client '+JSON.stringify({i,m}));
     assert.ok(Math.abs(m.size-m.base)<.02,'full size: one row fits under the Japanese '+JSON.stringify({i,m}));
     assert.ok(m.cnTop>=m.jpBottom-1,'under its Japanese, not moved above it '+JSON.stringify({i,m}));
@@ -71,6 +78,7 @@ test('the reader box takes the user 译文换行宽度 (ピオフィオーレの
   }
 
   // Alt+T: a new 译文换行宽度 takes the line on screen at once, with no new line.
+  await setup(100);
   await page.evaluate(()=>window.__megulitChinese.applyGalPreferences({translationWidth:40},{persist:false}));
   const narrow = await measure();
   assert.ok(Math.abs(narrow.rowWidth-Math.round(1706*.4))<=1,'40 % of the client '+JSON.stringify(narrow));

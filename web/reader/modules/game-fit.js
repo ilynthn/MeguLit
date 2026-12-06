@@ -68,6 +68,9 @@
       set (text-place.js userRowLayout, the default 75 is not set) is the translation's width here too: % of the game client, from the
       Japanese's left edge, inside the client */
    'html body.megulit-gal-bound.megulit-cn-user-width'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row{width:var(--megulit-cn-user-width)!important;max-width:none!important}'+
+   /* 中文紧随日文 with the Japanese on one line: the translation fills the rows after the Japanese's, so the paragraph's right edge is the
+      translation's width (the one-line Japanese is not wrapped by it and is fitted to the box, gal.js japaneseOneLineFit) */
+   'html body.megulit-gal-bound.megulit-cn-user-width.megulit-inline-translation.megulit-jp-one-line'+own+' .sentence-window.megulit-hook-reader:not(.megulit-island-page){padding-right:calc(var(--megulit-gal-pad-x,20px) + var(--megulit-cn-inline-cut,0px))!important}'+
    'html body.megulit-gal-bound'+own+' .sentence-window.megulit-ocr-notice{translate:0 var(--notice-shift,0px)!important;box-sizing:border-box!important;max-height:var(--notice-height)!important;overflow-y:auto!important;overscroll-behavior:contain}';
   /* 2026-12-06 (owner: 译文放不下时在日文下方滚动; 「用边缘渐隐 … 不要滚动条 太出戏」): a translation that scrolls has no scroll bar;
      its top edge fades while there is more above and its bottom edge while there is more below (the 对话记录 list fades the same
@@ -239,11 +242,17 @@
    win.style.setProperty('--megulit-engine-font-size',size+'px');
    win.style.setProperty('--megulit-engine-row-height',String(m.step/m.size));
   }
-  let userWidth=0;
+  let userWidth=0,inlineCut=0;
+  /* 2026-12-06 (QQ, 1.4.35, たいせつなきみのために、ぼくにできるいちばんのこと（为了重要的你，我能做到的最好的事）, fixed box, no engine positions: the
+     translation ran past the box onto the game's Skip/Auto/Q-Save menu, 「文字换行」「调不了了」): the user width (% of the game client) was
+     cut at the client's right edge only, so a box narrowed to the game's frame (文字换行宽度) did not hold the translation. The box the
+     user sets is where the text lives: the translation wraps at the user width, never past the box's right edge (nor the client's). */
   function wrapWidth(win,info,dpr){
-   const share=b.textPlaceUserRowLayout?.(b.galPreferences?.()||{})?.width||0,row=win?.querySelector('.megulit-cn-row');let next=0;
-   if(share>0&&row&&info?.clientWidth>0){const left=(info.clientX||0)/dpr,width=info.clientWidth/dpr,x=row.getBoundingClientRect().left;
-    next=Math.round(Math.max(80,Math.min(left+width-x-8,width*share/100)));}
+   const share=b.textPlaceUserRowLayout?.(b.galPreferences?.()||{})?.width||0;let next=0,cut=0;
+   if(share>0&&win?.querySelector('.megulit-cn-row')&&info?.clientWidth>0){const width=info.clientWidth/dpr,box=win.getBoundingClientRect(),pad=parseFloat(w.getComputedStyle(win).paddingLeft)||0;
+    const x=box.left+pad,right=Math.min((info.clientX||0)/dpr+width-8,box.right-pad);
+    next=Math.round(Math.max(80,Math.min(right-x,width*share/100)));cut=Math.max(0,Math.floor(right-x-next));}
+   if(cut!==inlineCut){inlineCut=cut;d.documentElement.style.setProperty('--megulit-cn-inline-cut',cut+'px');}
    if(next===userWidth)return;userWidth=next;
    if(next>0)d.documentElement.style.setProperty('--megulit-cn-user-width',next+'px');else d.documentElement.style.removeProperty('--megulit-cn-user-width');
    d.body.classList.toggle('megulit-cn-user-width',next>0);
