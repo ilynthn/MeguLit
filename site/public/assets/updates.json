@@ -1,9 +1,9 @@
 [
  {
   "date": "2026-12-06",
-  "text": "1.4.34：书架重做（统一搜索、筛选面板、下载管理器）；「发现」直接导入书架、配对全自动；网文阅读页做成书，三种阅读模式、插图、10 套阅读主题；书籍详情加镭射封面和中日英社区评分；弹窗统一毛玻璃；阅读层按剧本对话框位置排版；修复白色相簿2原文隐藏、晚钟物语 Alt+T 回标题、只剩译文和黑框。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.34: a rebuilt bookshelf (unified search, filter panel, download manager); Discover imports straight to the shelf with automatic pairing; the novel reader is now a book with three modes, illustrations and 10 reading themes; book details get a holographic cover and CN/JP/EN community ratings; unified glass dialogs; the reading layer follows the script's dialogue box; fixes for WHITE ALBUM2 hiding, Piofiore Alt+T returning to title, and leftover translations / black boxes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.34：本棚を刷新（統合検索・絞り込み・ダウンロード管理）、「発見」から本棚へ直接取り込み・自動ペアリング、小説リーダーを本の形に（3 つの表示モード・挿絵・10 種の読書テーマ）、書籍詳細にホロカバーと日中英コミュニティ評価、ダイアログをガラス調に統一、読書レイヤーがスクリプトのメッセージ枠に追従、WHITE ALBUM2 の原文非表示・晩鐘 Alt+T でタイトルに戻る問題・訳文だけ残る／黒い枠を修正"
+  "text": "1.4.34：书架重做（统一搜索、筛选面板、下载管理器）；「发现」直接导入书架、配对全自动；网文阅读页做成书，三种阅读模式、插图、10 套阅读主题；书籍详情加镭射封面和中日英社区评分；弹窗统一毛玻璃；阅读层按剧本对话框位置排版；修复 WHITE ALBUM2（白色相簿2）原文隐藏、ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）Alt+T 回标题、只剩译文和黑框。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.34: a rebuilt bookshelf (unified search, filter panel, download manager); Discover imports straight to the shelf with automatic pairing; the novel reader is now a book with three modes, illustrations and 10 reading themes; book details get a holographic cover and CN/JP/EN community ratings; unified glass dialogs; the reading layer follows the script's dialogue box; fixes for WHITE ALBUM2 hiding, Piofiore no Banshou -Ricordo- Alt+T returning to title, and leftover translations / black boxes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.34：本棚を刷新（統合検索・絞り込み・ダウンロード管理）、「発見」から本棚へ直接取り込み・自動ペアリング、小説リーダーを本の形に（3 つの表示モード・挿絵・10 種の読書テーマ）、書籍詳細にホロカバーと日中英コミュニティ評価、ダイアログをガラス調に統一、読書レイヤーがスクリプトのメッセージ枠に追従、WHITE ALBUM2 の原文非表示・ピオフィオーレの晩鐘 -Ricordo- の Alt+T でタイトルに戻る問題・訳文だけ残る／黒い枠を修正"
  },
  {
   "date": "2026-12-05",
