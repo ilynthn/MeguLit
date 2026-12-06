@@ -144,10 +144,14 @@
  new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches?.('input[type=range]'))fill(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])fill(i);}}).observe(document.documentElement,{childList:true,subtree:true});
  (window.__megulitReaderIntervals?.set||setInterval)(()=>{for(const r of document.querySelectorAll('input[type=range]'))fill(r);},400);
  // While dragging, a small bubble follows the thumb with the live value.
+ /* 2026-12-06 (QQ, 1.4.35, Alt+T 校准: dragging 文字换行宽度 showed its number on the 文本框上边距 row): the bubble stands above the
+    thumb, which in the dense Alt+T rows is the row above, so it read as that row's value. A slider whose row shows its own live
+    value (output.megulit-slider-value, every Alt+T slider) shows it there only; a slider without one keeps the bubble. */
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
- function format(input){const out=input.parentElement?.querySelector?.('.megulit-slider-value');const text=out?.textContent?.trim();if(text)return text;const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
+ const ownValue=input=>!!input.closest('label')?.querySelector('output.megulit-slider-value');
+ function format(input){const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
  function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
- document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled)return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
+ document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled||ownValue(e.target))return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
  const release=()=>{if(!dragging)return;dragging=null;bubble.classList.remove('mg-on');};
  document.addEventListener('pointerup',release,true);document.addEventListener('pointercancel',release,true);addEventListener('blur',release);
