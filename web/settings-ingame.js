@@ -63,13 +63,13 @@ export function mountPositionMap({form,locale:lang}){
 }
 
 /* 游戏内面板: which slider groups a background style uses; the preview marks the layer a slider changes (settings-preview.js) */
-const USES={image:['image','panel'],glass:['glass','panel'],both:['image','glass','panel'],plain:['panel']};
+
 export function mountPanelSurfaces({form,locale:lang}){
  const l=locale(lang);
  for(const panel of form.querySelectorAll('[data-page-panel]')){
   const select=form.elements.namedItem(`surfaces.${panel.dataset.pagePanel}`);if(!select||!panel.contains(select))continue;
   const label=select.closest('.settings-row')?.querySelector('.settings-label');if(label)label.textContent=pick(WORDS.style,l);
-  const sync=()=>{const uses=USES[select.value]||USES.image;panel.querySelectorAll('.sc-group[data-group]').forEach(group=>{if(group.dataset.group!=='surface')group.classList.toggle('sc-off',!uses.includes(group.dataset.group));});};
+  const sync=()=>{const USES=globalThis.MeguPanelLook?.USES||{},uses=USES[select.value]||USES.image||[];panel.querySelectorAll('.sc-group[data-group]').forEach(group=>{if(group.dataset.group!=='surface')group.classList.toggle('sc-off',!uses.includes(group.dataset.group));});};
   select.addEventListener('change',sync);sync();
  }
 }

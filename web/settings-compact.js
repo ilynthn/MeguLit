@@ -82,14 +82,10 @@ const SPEC={
   {id:'ocr',pair:true,title:T('OCR 区域','OCR area','OCR 領域'),note:T('游戏无法 Hook 时，MeguLit 从画面这一块识别文字。','When a game can\'t be hooked, MeguLit reads the text from this part of the screen.','Hook できないゲームでは、画面のこの範囲から文字を読み取ります。'),
    parts:[['cells',['scanX','scanY','scanWidth','scanHeight'],2]]}]}},
  /* 2026-12-07 游戏内面板: pick the panel (tabs), then its background style; only the sliders of that style show (web/settings-ingame.js) */
+ /* the groups, their order and their one-line notes are the Alt+T 外观 page's too (web/panel-look.js) */
  panels:Object.fromEntries(['menu','log','card'].map(n=>[n,{groups:[
   {id:'surface',parts:[['rows',[`surfaces.${n}`]]]},
-  {id:'image',pair:true,title:T('背景图','Picture','背景画像'),note:T('面板底下垫的那张图：模糊、变暗和饱和度。','The picture under the panel: blur, dimming and saturation.','パネルの下に敷く画像：ぼかし・暗さ・彩度。'),
-   parts:[['cells',[`panels.${n}.blur`,`panels.${n}.dim`,`panels.${n}.saturate`],1]]},
-  {id:'glass',pair:true,title:T('毛玻璃','Frosted glass','すりガラス'),note:T('透过面板看到的游戏画面，磨砂的模糊、变暗和饱和度。','The game seen through the panel: how blurred, dimmed and saturated the frosting is.','パネル越しに見えるゲーム画面のすりガラス：ぼかし・暗さ・彩度。'),
-   parts:[['cells',[`panels.${n}.glassBlur`,`panels.${n}.glassDim`,`panels.${n}.glassSaturate`],1]]},
-  {id:'panel',pair:true,title:T('面板','Panel','パネル'),note:T('面板本身：深色底的不透明度、圆角和边框亮度。','The panel itself: how opaque its dark fill is, its corners and its border.','パネル本体：暗い下地の不透明度・角の丸み・枠の明るさ。'),
-   parts:[['cells',[`panels.${n}.alpha`,`panels.${n}.radius`,`panels.${n}.border`],1]]}],seg:[`surfaces.${n}`]}]))
+  ...(globalThis.MeguPanelLook?.GROUPS||[]).map(g=>({id:g.id,pair:true,title:g.title,note:g.note,parts:[['cells',g.keys.map(k=>`panels.${n}.${k}`),1]]}))],seg:[`surfaces.${n}`]}]))
 };
 /* page scripts put helpers right after a row (the context presets after 上下文句数); they move with it */
 const COMPANIONS=['context-estimate-box'];

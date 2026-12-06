@@ -90,18 +90,11 @@ function typewriter(box,v){
   cs.forEach(c=>c.style.visibility='hidden');tick();},1600);};
  box.__tw=setTimeout(tick,step);
 }
-function panelPreview(box,s,kind,locale){
- const t=T[locale]||T.zh,p=n=>Number(s[`panels.${kind}.${n}`]),surface=s[`surfaces.${kind}`]||'image';
- const image=surface==='image'||surface==='both',glass=surface==='glass'||surface==='both';
- const alpha=Math.max(0,Math.min(100,p('alpha')))/100,border=Math.max(0,Math.min(100,p('border')))/100;
- const pic=image?`<div class="sp-pic" style="background-image:${homeImage()};filter:blur(${p('blur')}px) brightness(${1-p('dim')/100}) saturate(${p('saturate')}%)"></div>`:'';
- const glassStyle=glass?`backdrop-filter:blur(${p('glassBlur')}px) brightness(${1-p('glassDim')/100}) saturate(${p('glassSaturate')}%);-webkit-backdrop-filter:blur(${p('glassBlur')}px) brightness(${1-p('glassDim')/100}) saturate(${p('glassSaturate')}%);`:'';
- const body={
-  menu:`<div class="sp-p-title">MeguLit · ${t.menu}</div>${['启用中文翻译','结合前文翻译','逐字显示','假名注音'].map((l,i)=>`<div class="sp-p-row"><span>${l}</span><i class="${i!==2?'on':''}"></i></div>`).join('')}`,
-  log:`<div class="sp-p-title">${t.log}</div>${[['めぐみん','「我が名はめぐみん！」','「吾名惠惠！」'],['','風が冷たい夜だった。','那是个寒风凛冽的夜晚。'],['カズマ','「またか……」','「又来了……」']].map(([n,j,z])=>`<div class="sp-p-log"><b>${n||'旁白'}</b><span>${j}<small>${z}</small></span></div>`).join('')}`,
-  card:`<div class="sp-p-word">漆黒<small>しっこく</small></div><div class="sp-p-def">名詞・形容動詞 · 漆黑；乌黑发亮的黑色</div><div class="sp-p-def dim">例：漆黒の闇に包まれる</div>`
- }[kind];
- box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene sp-scene-panel" style="background-image:${homeImage()}"><div class="sp-panel sp-${kind}" style="border-radius:${p('radius')}px;border:1px solid rgba(255,236,214,${(.05+border*.6).toFixed(3)});${glassStyle}">${pic}<div class="sp-tint" style="background:rgba(22,14,16,${alpha.toFixed(3)})"></div><div class="sp-body">${body}</div></div></div>`;
+/* 游戏内面板: the same live thumbnail as the Alt+T 外观 cards (web/panel-look.js) */
+function panelPreview(box,s,kind){
+ const P=window.MeguPanelLook;if(!P)return;const p=n=>s[`panels.${kind}.${n}`],v={surface:s[`surfaces.${kind}`]||'image'};
+ for(const g of P.GROUPS)for(const k of g.keys)v[k]=p(k);
+ box.querySelector('.sp-stage').innerHTML=P.thumb(kind,v,{scene:homeImage(),picture:homeImage()});
 }
 
 /* 2026-12-07 (owner: 「好多东西都是盲操」): the setting under the pointer (or being dragged) is marked on the preview. Text: the
@@ -134,7 +127,7 @@ function textGuides(box,t){
  if(layer.childElementCount)scene.append(layer);
 }
 /* 游戏内面板: which layer of the panel a slider changes */
-const panelPart=key=>/\.(glassBlur|glassDim|glassSaturate)$/.test(key)?'glass':/\.(blur|dim|saturate)$/.test(key)?'image':/\.(alpha|radius|border)$/.test(key)?'panel':'';
+const panelPart=key=>/^panels\./.test(key)?window.MeguPanelLook?.groupOf(key)||'':'';
 
 export function mountSettingsPreview({content,section,values,locale,readerLayout}){
  if(!['text','panels'].includes(section)||!values)return;
@@ -157,7 +150,7 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
-  v,readerLayout);else panelPreview(box,v,activeKind(),locale);fit();if(section==='text')textGuides(box,t);});};
+  v,readerLayout);else panelPreview(box,v,activeKind());fit();if(section==='text')textGuides(box,t);});};
  /* the setting under the pointer, focused or being changed is the one marked; the chip names it */
  const chip=document.createElement('span');chip.className='sp-focus';chip.hidden=true;box.querySelector('.sp-head').append(chip);
  const keyOf=target=>{const row=target?.closest?.('.settings-row');return row&&form.contains(row)?row.querySelector('[name]')?.name||'':'';};
