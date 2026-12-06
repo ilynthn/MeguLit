@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* E404 个人主页 as its own panel (a drawer on the right, grimoire style), opened from the 我的主页 chip on the 排行榜
-   page, the 编辑个人主页 links, a profile card and Settings search. Signed out it shows sign-up / sign-in first (one
-   flow: e-mail + 6-digit code; the first sign-in creates the account) with what an account unlocks; once signed in
-   the same panel turns into the profile editor (web/profile-settings.js) without closing or moving. Signing out turns
-   it back. The drawer has a fixed size; only its body changes, with a short fade. */
+/* 个人主页 is a page of its own (route 'profile'), opened from the picture and name at the right of the top bar, the
+   我的主页 chip and 编辑个人主页 on the 社区 page, Settings → 个人主页 and the settings search. 2026-12-07 (店主: 上面留空
+   还是没解决 整体抽屉形式太奇怪了 … 不如给个人主页单开一个页面呢) it was a drawer (E404 … 1.4.34); the drawer is gone.
+   Signed out the page shows sign-up / sign-in first (one flow: e-mail + 6-digit code; the first sign-in creates the
+   account) with what an account unlocks; signed in it is your card, edited where it shows, with 共享与隐私 and 账号
+   beside it (web/profile-settings.js). Another reader's card is the same page, read-only (mountProfileCard in
+   web/leaderboard-social.js). 2026-12-07 (店主: 能配和确实需要真实可互动可视化即时反馈更好的地方就都加上): every sharing
+   switch shows at once what others see: the parts of your card it hides are veiled and tagged 仅你可见, the row says
+   公开 or 仅自己, hovering a row lights up the parts it governs, and 别人看到的 shows the card exactly as a visitor gets it. */
 import {mountEmailLogin} from './account-ui.js';
 import {mountProfileSettings,createProfileStore,profileErrorText,profileLockText} from './profile-settings.js';
 import {avatarCropWords,cropAvatarFile,cropBannerFile,pickImageFile} from './avatar-crop.js';
-import {bannerHTML,figuresHTML,favoritesHTML,fillCovers,safePicture,cardWords} from './profile-card.js';
+import {bannerHTML,figuresHTML,favoritesHTML,gamesHTML,fillCovers,safePicture,cardWords} from './profile-card.js';
 import {readerLevel,rankTitle,SCHOOLS,SCHOOL_LEVEL,classWords,openRite,elementName} from './reader-class.js';
+import {mountProfileCard,socialWords,ago} from './leaderboard-social.js';
 const T={
- zh:{title:'个人主页',close:'关闭',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
+ zh:{title:'个人主页',view:'预览',self:'我看到的',visitor:'别人看到的',onlyYou:'仅你可见',seen:'公开',unseen:'仅自己',hiddenBoard:'没有参加排行榜，别人看不到你的主页',hiddenCard:'资料卡没有公开，别人只看到你的头像和昵称',hiddenGames:'读过的游戏没有公开',joinTitle:'注册 / 登录 MeguLit 账号',joinText:'用邮箱收一个 6 位验证码就能登录，第一次登录就是注册，不用密码',
   perks:['公开个人主页：头像、签名、最喜欢的游戏','关注别的读者，看他们最近在玩什么，找到同好','参加排行榜，几台电脑合并成一行','云同步单词、收藏的句子和阅读记录'],
   privacy:'邮箱只用来登录，不会显示在任何地方',notReady:'联网服务还在准备中，暂时不能登录',offline:'暂时连不上联网服务',welcome:'已登录，欢迎'},
- ja:{title:'プロフィール',close:'閉じる',joinTitle:'MeguLit アカウントに登録 / ログイン',joinText:'メールに届く 6 桁のコードでログインします。初回のログインがそのまま登録になり、パスワードは不要です',
+ ja:{title:'プロフィール',view:'プレビュー',self:'自分の表示',visitor:'ほかの人の表示',onlyYou:'自分だけ',seen:'公開',unseen:'自分だけ',hiddenBoard:'ランキングに参加していないため、ほかの人にはプロフィールが見えません',hiddenCard:'プロフィールカードは非公開です。ほかの人にはアイコンとニックネームだけが見えます',hiddenGames:'読んだゲームは非公開です',joinTitle:'MeguLit アカウントに登録 / ログイン',joinText:'メールに届く 6 桁のコードでログインします。初回のログインがそのまま登録になり、パスワードは不要です',
   perks:['プロフィールを公開：アイコン・ひとこと・好きなゲーム','ほかの読者をフォローして最近読んでいるゲームを見たり、同好を探したり','ランキングに参加（複数の PC を 1 行にまとめます）','単語・保存した文・読書記録をクラウド同期'],
   privacy:'メールアドレスはログインにのみ使い、どこにも表示されません',notReady:'オンラインサービスは準備中のため、まだログインできません',offline:'オンラインサービスに接続できません',welcome:'ログインしました'},
- en:{title:'Profile',close:'Close',joinTitle:'Sign up / sign in to MeguLit',joinText:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password',
+ en:{title:'Profile',view:'Preview',self:'As you see it',visitor:'As others see it',onlyYou:'Only you',seen:'Public',unseen:'Only you',hiddenBoard:'You have not joined the leaderboard, so nobody else can see your profile',hiddenCard:'Your card is not public; others see only your picture and nickname',hiddenGames:'The games you read are not shared',joinTitle:'Sign up / sign in to MeguLit',joinText:'Sign in with a 6-digit code sent to your e-mail; the first sign-in creates your account. No password',
   perks:['A public profile: picture, signature, favourite games','Follow readers, see what they read lately, find kindred ones','Join the leaderboard, all your PCs as one row',
    'Cloud sync for words, saved sentences and reading records'],
   privacy:'Your e-mail is only used to sign in and is never shown',notReady:'Online services are not ready yet, so signing in is unavailable',offline:'Cannot reach the online service right now',
@@ -37,48 +42,70 @@ async function heroData(api,store){
  const [board,prof,view,pic,cls,banner]=await Promise.all([api('leaderboard_profile',{}).catch(()=>null),store.load(),api('leaderboard_view',
   {period:'all',metric:'seconds'}).catch(()=>null),api('leaderboard_avatar_status').catch(()=>null),api('reader_class_get').catch(()=>null),api('leaderboard_banner_status').catch(()=>null)]);
  return {board,school:SCHOOLS[cls?.element]?cls.element:'',pic:pic?.state==='ok'?pic:null,banner:banner?.state==='ok'?safePicture(banner.image):'',name:board?.name||'',bio:prof?.state==='ok'?prof.bio:'',favorites:prof?.state==='ok'?(prof.favorites||[]):[],
-  stats:view?.local?.stats?.all||null,streak:view?.local?.currentStreak};
+  stats:view?.local?.stats?.all||null,streak:view?.local?.currentStreak,games:Array.isArray(view?.local?.games)?view.local.games:[]};
 }
 
 /* the level, ranks and 转职 live in reader-class.js */
 export {readerLevel};
 export const panelWords=locale=>T[locale]||T.zh;
-let current=null;
-/* opens (or brings back) the panel; onClose runs once when it closes, e.g. to refresh the 排行榜 page */
-export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},openSettings=()=>{}}){
- if(current?.isConnected&&current.open){current.querySelector('[data-close]')?.focus();return current;}
- const t=panelWords(locale),dialog=document.createElement('dialog');dialog.className='profile-panel';dialog.setAttribute('aria-label',t.title);
- dialog.innerHTML=`<header class="profile-panel-head"><h2>${t.title}</h2><button type="button" class="profile-panel-close" data-close aria-label="${t.close}">×</button></header><div class="profile-panel-body settings-content" data-body></div>`;
- /* inside .main so the settings form styles (.main .settings-content …) apply; a modal dialog is drawn on top anyway */
- (document.querySelector('.main')||document.body).append(dialog);current=dialog;
- const body=dialog.querySelector('[data-body]');
- const finish=()=>{if(!dialog.isConnected)return;dialog.remove();if(current===dialog)current=null;onClose();};
- const close=()=>{flushBio().catch(()=>{});dialog.close();finish();};
- dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
- dialog.addEventListener('close',finish,{once:true});
- dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
- dialog.querySelector('[data-close]').onclick=close;
- /* swap the body with a short fade; the drawer itself never changes size or place */
+/* which sharing switch governs which part of your card, as others get it: not on the leaderboard, nobody sees the
+   page; a card that is not public shows only the picture and the nickname; unshared games drop the reading lists */
+const SWITCHES={leaderboardEnabled:'board',profilePublic:'card',leaderboardShareGames:'games'};
+/* draws the page into main; resolves, once it is drawn, to the function that saves an open signature on leaving.
+   person = another reader ({pid,name,avatar}) for their card, read-only; none for your own. */
+export async function mountProfilePage(main,{api,locale,esc,toast,person=null,images={},avatarHTML=()=>'',openSettings=()=>{},openProfile=()=>{},onChanged=()=>{}}){
+ const t=panelWords(locale);
+ main.innerHTML=`<div class="profile-page${person?' is-other':''}" data-profile-page style="--pp-only-you:'${t.onlyYou}'"><h1 class="pp-title">${person?esc(person.name||t.title):t.title}</h1><div class="pp-body" data-body></div></div>`;
+ const page=main.querySelector('[data-profile-page]'),body=page.querySelector('[data-body]');
+ if(person){body.innerHTML='<div class="pp-other" data-card></div>';
+  await mountProfileCard(body.querySelector('[data-card]'),person,{api,locale,esc,toast,images,avatarHTML,openProfile:()=>openProfile(null),onChange:onChanged});return ()=>{};}
+ /* swap the body with a short fade */
  const swap=html=>{body.classList.remove('is-in');body.innerHTML=html;void body.offsetWidth;body.classList.add('is-in');};
  const paintLogin=state=>{
-  if(!state.configured){swap(`<div class="profile-panel-intro"><p class="settings-help">${t.notReady}</p></div>`);return;}
-  swap(`<section class="profile-panel-intro"><h3>${t.joinTitle}</h3><p class="settings-help">${t.joinText}</p><ul class="profile-perks">${t.perks.map(p=>`<li>${p}</li>`).join('')}</ul><div class="profile-panel-login" data-login-box></div><p class="profile-privacy">${t.privacy}</p></section>`);
+  if(!state.configured){swap(`<div class="profile-page-intro"><p class="settings-help">${t.notReady}</p></div>`);return;}
+  swap(`<section class="profile-page-intro"><h3>${t.joinTitle}</h3><p class="settings-help">${t.joinText}</p><ul class="profile-perks">${t.perks.map(p=>`<li>${p}</li>`).join('')}</ul><div class="profile-page-login" data-login-box></div><p class="profile-privacy">${t.privacy}</p></section>`);
   /* 1.4.32 the sign-in form applies sharing on by default itself (account-ui.js), before this repaints */
   mountEmailLogin(body.querySelector('[data-login-box]'),{api,locale,esc,toast,onDone:async()=>{toast(t.welcome);await paint();}});
  };
- /* 2026-11-12 (user: the profile was only a settings form): a real profile first, then the settings below. 1.4.32:
-    drawn as the same card others see (profile-card.js). 1.4.33 (店主: 签名根本不需要单开一个设置，直接点就可以设置了):
-    your own card is edited where it shows, with no edit mode and no second set of fields below. Click the banner to
-    pick a picture (remove sits in its corner), the picture or the name to change them, the signature to type a new
-    one (Enter or leaving the box saves, Esc puts it back); the games end with a + slot and show × on hover. Every
-    change is saved at once. Below the card only 共享与隐私 and 账号. */
+ /* what others see, read off the switches beside the card as they are now (a switch is drawn again after each save,
+    so the side is watched rather than each switch) */
+ let watch=null;
+ const seeing=side=>{
+  const on=name=>{const box=side.querySelector(`[name=${name}]`);return !!box&&box.checked&&!box.disabled;};
+  const board=on('leaderboardEnabled'),see={board:board?'on':'off',card:board&&on('profilePublic')?'on':'off',games:board&&on('leaderboardShareGames')?'on':'off'};
+  for(const [part,value] of Object.entries(see))if(page.dataset['see'+part[0].toUpperCase()+part.slice(1)]!==value)page.dataset['see'+part[0].toUpperCase()+part.slice(1)]=value;
+  for(const [name,part] of Object.entries(SWITCHES)){const row=side.querySelector(`[name=${name}]`)?.closest('.settings-row');if(!row)continue;
+   if(row.dataset.part!==part)row.dataset.part=part;
+   const label=row.querySelector('.settings-label');let pill=label?.querySelector('.pp-see');if(label&&!pill){pill=document.createElement('span');pill.className='pp-see';pill.setAttribute('aria-hidden','true');label.append(pill);}
+   const text=see[part]==='on'?t.seen:t.unseen;if(pill&&pill.textContent!==text){pill.textContent=text;pill.dataset.on=see[part];}}
+ };
+ const bindSeeing=side=>{
+  watch?.disconnect();const sync=()=>seeing(side);
+  watch=new MutationObserver(sync);watch.observe(side,{childList:true,subtree:true});
+  side.addEventListener('change',sync);side.addEventListener('click',()=>setTimeout(sync));
+  const focus=event=>{const part=event.target.closest?.('.settings-row[data-part]')?.dataset.part;if(part)page.dataset.seeFocus=part;else delete page.dataset.seeFocus;};
+  side.addEventListener('pointerover',focus);side.addEventListener('focusin',focus);
+  side.addEventListener('pointerleave',()=>delete page.dataset.seeFocus);side.addEventListener('focusout',()=>delete page.dataset.seeFocus);
+  sync();
+ };
+ /* 2026-11-12 (user: the profile was only a settings form): a real profile first, then the settings. 1.4.32: drawn
+    as the same card others see (profile-card.js). 1.4.33 (店主: 签名根本不需要单开一个设置，直接点就可以设置了): your
+    own card is edited where it shows, with no edit mode and no second set of fields. Click the banner to pick a
+    picture (remove sits in its corner), the picture or the name to change them, the signature to type a new one
+    (Enter or leaving the box saves, Esc puts it back); the games end with a + slot and show × on hover. Every change
+    is saved at once and shows on the card at once. Beside the card only 预览, 共享与隐私 and 账号. */
  const store=createProfileStore(api);let hero=null,flushBio=async()=>true;
  const paintEditor=async()=>{
-  swap('<section class="profile-hero" data-hero aria-live="polite"></section><div data-editor class="profile-panel-editor"></div>');
+  swap(`<div class="pp-grid"><section class="profile-hero pp-main" data-hero aria-live="polite"></section><aside class="pp-side"><div class="pp-view"><span class="pp-view-label" id="pp-view-label">${t.view}</span><div class="pp-view-switch" role="radiogroup" aria-labelledby="pp-view-label"><button type="button" role="radio" data-pp-view="self" aria-checked="true">${t.self}</button><button type="button" role="radio" data-pp-view="visitor" aria-checked="false">${t.visitor}</button></div></div><div data-editor class="profile-page-editor"></div></aside></div>`);
+  page.dataset.visitor='';
+  body.querySelectorAll('[data-pp-view]').forEach(b=>b.onclick=()=>{const visitor=b.dataset.ppView==='visitor';if(visitor)flushBio().catch(()=>{});page.dataset.visitor=visitor?'1':'';
+   body.querySelectorAll('[data-pp-view]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));});
   hero=null;paintHero(body.querySelector('[data-hero]')).catch(()=>{});
-  await mountProfileSettings({content:body.querySelector('[data-editor]'),api,locale,esc,toast,store,openSection:section=>{close();openSettings(section);},onSignedOut:()=>paint(),
+  const side=body.querySelector('[data-editor]');
+  await mountProfileSettings({content:side,api,locale,esc,toast,store,openSection:section=>openSettings(section),onSignedOut:()=>paint(),
    /* joining or leaving the leaderboard below changes what the card may edit */
    onProfileChanged:p=>{if(!hero?.el.isConnected||p?.state!=='ok'||hero.el.querySelector('[name=profileBio]'))return;hero.d.bio=p.bio||'';hero.d.favorites=p.favorites||[];renderHero(hero.el,hero.d);}});
+  if(side.isConnected)bindSeeing(side);
  };
 
  async function paintHero(el){
@@ -102,15 +129,20 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
   return lock?`<p class="pcard-bio is-empty">${d.bio?esc(d.bio):esc(lock)}</p>`
    :`<button type="button" class="pcard-bio pcard-bio-button${d.bio?'':' is-empty'}" data-bio-edit title="${esc(h.bioEdit)}"><span>${d.bio?esc(d.bio):h.bioAdd}</span>${PEN}</button>`;};
 
+ /* what the reader read most and lately, from this PC's own records: the same lists others get when games are shared */
+ const readingHTML=d=>{const games=d.games||[];if(!games.length)return '';const sw=socialWords(locale);
+  const recent=[...games].sort((a,b)=>(b.last||0)-(a.last||0)).slice(0,3);
+  return `<div class="pp-reading" data-pcard-reading>${gamesHTML(games.slice(0,6),{locale,esc})}<section class="pcard-section"><h4>${sw.recent}</h4><div class="lb-profile-recent">${recent.map(g=>`<span>${esc(g.title)}${g.last?` <small>· ${esc(ago(g.last,locale))}</small>`:''}</span>`).join('')}</div></section></div>`;};
  function renderHero(el,d){
   const h=HERO[locale]||HERO.zh;
   const nf=new Intl.NumberFormat({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale]||'zh-CN');
   const lv=readerLevel(d.stats,d.school),cw=classWords(locale);
   el.innerHTML=`<article class="pcard is-self">${bannerHTML(d.banner,{locale,editable:true})}
-<div class="pcard-head"><button type="button" class="profile-hero-avatar pcard-avatar" data-hero-avatar title="${h.pick}" aria-label="${h.pick}"></button><div class="pcard-who"><h3 class="pcard-name"><button type="button" class="profile-hero-name" data-hero-name title="${h.rename}"><span data-hero-name-text>${esc(d.name||h.rename)}</span>${PEN}</button></h3><small class="profile-hero-note" hidden></small>
+<div class="pcard-head"><button type="button" class="profile-hero-avatar pcard-avatar" data-hero-avatar title="${h.pick}" aria-label="${h.pick}"></button><div class="pcard-who"><h2 class="pcard-name"><button type="button" class="profile-hero-name" data-hero-name title="${h.rename}"><span data-hero-name-text>${esc(d.name||h.rename)}</span>${PEN}</button></h3><small class="profile-hero-note" hidden></small>
 <div class="profile-rank"><span class="profile-rank-lv">Lv.<b>${lv.level}</b></span><span class="profile-rank-name">${d.school?`<i class="profile-school" style="--c:${SCHOOLS[d.school].color}">${esc(elementName(d.school,locale))}</i>`:''}${esc(rankTitle(lv.level,locale,d.school))}${lv.level>=SCHOOL_LEVEL?`<button type="button" class="profile-class-go${lv.locked?' is-due':''}" data-class-go>${d.school?cw.again:cw.open}</button>`:`<small class="profile-class-locked">${cw.locked(SCHOOL_LEVEL)}</small>`}</span><span class="profile-rank-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${lv.need}" aria-valuenow="${lv.into}" aria-label="${h.xp}"><i style="--p:${(lv.into/lv.need*100).toFixed(1)}%"></i></span><span class="profile-rank-xp">${lv.locked?`<b class="profile-rank-due">${esc(cw.due)}</b>`:`${nf.format(lv.into)} / ${nf.format(lv.need)} ${h.xp}`}</span></div></div></div>
 <div class="pcard-about" data-pcard-about>${bioHTML(d,h)}<p class="leaderboard-error pcard-error" data-card-error hidden></p></div>
-<div class="pcard-body">${figuresHTML(d.stats,locale)}${favoritesFor(d,h)}</div></article>`;
+<div class="pcard-body">${figuresHTML(d.stats,locale)}${favoritesFor(d,h)}${readingHTML(d)}</div>
+<p class="pp-note" data-note="card">${esc(t.hiddenCard)}</p><p class="pp-note" data-note="games">${esc(t.hiddenGames)}</p></article><p class="pp-note pp-note-board" data-note="board">${esc(t.hiddenBoard)}</p>`;
   bindHero(el,d,h);fillCovers(el,coverApi);
  }
 
@@ -248,12 +280,12 @@ export async function openProfilePanel({api,locale,esc,toast,onClose=()=>{},open
  }
  async function paint(){
   let state;try{state=await api('account_status',{autoSync:false});}catch{state=null;}
-  if(!dialog.isConnected)return;
-  if(!state){swap(`<div class="profile-panel-intro"><p class="settings-help">${t.offline}</p></div>`);return;}
+  if(!page.isConnected)return;
+  watch?.disconnect();delete page.dataset.visitor;
+  if(!state){swap(`<div class="profile-page-intro"><p class="settings-help">${t.offline}</p></div>`);return;}
   if(!state.loggedIn)paintLogin(state);else await paintEditor();
  }
- dialog.showModal();
- swap('<div class="profile-panel-loading"><span class="spinner"></span></div>');
+ swap('<div class="profile-page-loading"><span class="spinner"></span></div>');
  await paint();
- return dialog;
+ return ()=>{watch?.disconnect();flushBio().catch(()=>{});};
 }

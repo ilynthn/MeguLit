@@ -2,8 +2,8 @@
 /* 设置页紧凑排版 (2026-12-06, owner on 1.4.34: 「特效 翻译 词典 查词 语音 也要优化 … 文字这边下面的设置也是太难用了 太长 全部都参考常规的」,
    个人主页「上面这里太空了」, 账号页「用户名 还没有设置 … 那个只是 id？」). The real web/ UI in headless Edge: the long pages are much
    shorter, every setting is still found by the settings search and shown when picked (also inside 高级 or behind a switch
-   that is off), a segmented switch saves the same value the select did, 特效 keeps its stored values, the 个人主页 drawer
-   has no empty title bar, and 账号 tells the nickname and the sign-in ID apart. */
+   that is off), a segmented switch saves the same value the select did, 特效 keeps its stored values, 个人主页 (a page
+   since 2026-12-07) has no empty title bar, and 账号 tells the nickname and the sign-in ID apart. */
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -27,7 +27,7 @@ async function openSettings(t){
  await openAppPage(browser,'home',`http://127.0.0.1:${server.address().port}/`);
  await browser.evaluate(`(async()=>{const deadline=Date.now()+60000;window.__sleep=ms=>new Promise(r=>setTimeout(r,ms));
   window.__wait=async(read,what)=>{let v;while(!(v=read())){if(Date.now()>deadline)throw Error('Timed out waiting for '+what);await __sleep(50);}return v;};
-  window.__quiet=()=>document.querySelectorAll('dialog:not(.profile-panel)').forEach(d=>{try{d.close();}catch{}d.remove();});
+  window.__quiet=()=>document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});
   window.__open=async id=>{__quiet();(await __wait(()=>id==='fx'?document.querySelector('[data-fx-panel]'):document.querySelector('.settings-nav [data-section="'+id+'"]'),'the '+id+' button')).click();
    await __wait(()=>id==='fx'?document.querySelector('.fx-panel'):document.querySelector('.settings-content form.settings-compact [data-page-panel]')&&document.querySelector('.settings-nav [data-section="'+id+'"].active'),id);await __sleep(300);__quiet();};
   await window.__megulitTest.navigate('settings');await __wait(()=>document.querySelector('.settings-nav [data-section]'),'the settings');return 1;})()`);
@@ -146,13 +146,12 @@ test('个人主页 has no empty title bar; 账号 shows the nickname apart from 
   await __wait(()=>body.querySelector('[data-nickname] b'),'the nickname');
   const rows=[...body.querySelectorAll('.account-identity .settings-row')].map(r=>[r.querySelector('.settings-label').textContent,...[...r.querySelectorAll('.settings-help')].map(p=>p.textContent)]);
   const set=body.querySelector('[data-username-set]')?.textContent;body.remove();
-  const profile=await import('/profile-panel.js');const panel=await profile.openProfilePanel({api,locale:'zh',esc,toast:()=>{}});
-  await __wait(()=>panel.querySelector('.pcard-name, .pcard'),'the card');const box=panel.getBoundingClientRect(),head=panel.querySelector('.profile-panel-head'),body2=panel.querySelector('[data-body]').getBoundingClientRect();
-  const close=panel.querySelector('[data-close]');const r=close.getBoundingClientRect();
-  const result={rows,set,bodyGap:Math.round(body2.top-box.top),closeVisible:close.checkVisibility()&&r.width>0,title:panel.getAttribute('aria-label'),heading:head.querySelector('h2').textContent};
-  close.click();return result;})()`);
+  const profile=await import('/profile-page.js');const host=document.createElement('div');host.className='main';document.body.append(host);await profile.mountProfilePage(host,{api,locale:'zh',esc,toast:()=>{}});
+  await __wait(()=>host.querySelector('.pcard-name'),'the card');const box=host.getBoundingClientRect(),card=host.querySelector('.pcard').getBoundingClientRect();
+  const result={rows,set,bodyGap:Math.round(card.top-box.top),dialogs:document.querySelectorAll('dialog.profile-panel').length,heading:host.querySelector('h1').textContent};
+  host.remove();return result;})()`);
  assert.deepEqual(out.rows,[['昵称','魚魚棟 · 资料卡和排行榜上显示的名字，在「个人主页」随时可改'],['登录 ID','还没有设置（可选）','只用于登录：可以代替邮箱，配合密码登录；只能设一次，和昵称无关']]);
  assert.equal(out.set,'设置登录 ID');
- assert.ok(out.bodyGap<=4,`the card starts at the top of the drawer, not under a title bar (gap ${out.bodyGap} px)`);
- assert.equal(out.closeVisible,true);assert.equal(out.title,'个人主页');assert.equal(out.heading,'个人主页','the title stays for screen readers');
+ assert.ok(out.bodyGap<32,`the card starts at the top of the 个人主页 page, not under a title bar (gap ${out.bodyGap} px)`);
+ assert.equal(out.dialogs,0);assert.equal(out.heading,'个人主页','the title stays for screen readers');
 });

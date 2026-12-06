@@ -51,61 +51,58 @@ export function socialHTML(state,locale,esc,avatarHTML){
  const kindred=state.kindred.length?`<ul class="lb-people">${state.kindred.map(p=>`<li>${who(p)}<div class="lb-people-recent"><span>${esc(fill(w.both,{titles:p.shared.join(locale==='en'?', ':'、')}))}</span></div>${p.following?`<span class="lb-chip">${w.following}</span>`:`<button type="button" class="lb-follow-button" data-lb-follow="${esc(p.pid)}" data-on="1">${w.follow}</button>`}</li>`).join('')}</ul>`:emptyState('empty',w.kindredEmptyTitle,w.kindredEmpty);
  return `<section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.followingTitle} <span>· ${state.following.length}</span></h2></div>${following}</section><section class="lb-card"><div class="lb-card-head"><h2 class="lb-h2">${w.kindred}</h2></div><p class="lb-card-sub">${w.kindredHint}</p>${kindred}</section>`;
 }
-let openDialog=null;
-/* opens a reader's card; person = {pid,name,avatar,me} from the clicked row, images = data URLs already on the page.
-   1.4.32 drawn as the same Discord-style card as your own profile (profile-card.js): banner, avatar on its edge, level,
-   signature, figures, favourite games as covers, most-read games. The relay sends only what that reader made public. */
-export async function openProfileCard(person,{api,locale,esc,toast,images={},avatarHTML,openSettings=()=>{},onChange=()=>{}}){
- openDialog?.close();const w=socialWords(locale);
- const dialog=document.createElement('dialog');dialog.className='lb-profile-card pcard-dialog';dialog.setAttribute('aria-label',person.name||'');document.body.append(dialog);openDialog=dialog;
- dialog.addEventListener('close',()=>{dialog.remove();if(openDialog===dialog)openDialog=null;},{once:true});
- dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
- const close=`<button type="button" class="lb-profile-close pcard-close" data-close aria-label="${w.close}">×</button>`;
+/* draws a reader's card into host (the 个人主页 page, read-only); person = {pid,name,avatar,me} from the clicked row,
+   images = data URLs already on the page. 1.4.32 the same Discord-style card as your own profile (profile-card.js):
+   banner, avatar on its edge, level, signature, figures, favourite games as covers, most-read games. The relay sends
+   only what that reader made public. 2026-12-07 (店主: 抽屉形式太奇怪了 … 不如给个人主页单开一个页面): no dialog any more;
+   the card is the page, the report form takes the card's place and goes back to it. */
+export async function mountProfileCard(host,person,{api,locale,esc,toast,images={},avatarHTML,openProfile=()=>{},onChange=()=>{}}){
+ const w=socialWords(locale);
  const rank=p=>{if(!p.level)return '';const school=SCHOOLS[p.element]?p.element:'';
   return `<p class="pcard-rank"><span class="profile-rank-lv">Lv.<b>${Number(p.level)||0}</b></span><span class="profile-rank-name">${school?`<i class="profile-school" style="--c:${SCHOOLS[school].color}">${esc(elementName(school,locale))}</i>`:''}${esc(rankTitle(p.level,locale,school))}</span></p>`;};
  /* banner; the avatar with the name and level beside it, actions at the right (1.4.33: no empty strip beside the avatar) */
- const top=(p,img,actions='')=>`${bannerHTML(p.banners?.[p.banner]||'',{locale})}${close}<div class="pcard-head"><span class="pcard-avatar lb-profile-avatar">${avatarHTML(p,img,esc)}</span>
-  <div class="pcard-who"><h3 class="pcard-name">${esc(p.name)}</h3>${rank(p)}${p.followers!==undefined?`<small class="pcard-followers">${esc(fill(w.followers,{n:p.followers}))}</small>`:''}</div><div class="pcard-actions">${actions}</div></div>${p.bio?`<div class="pcard-about"><p class="pcard-bio">${esc(p.bio)}</p></div>`:''}`;
+ const top=(p,img,actions='')=>`${bannerHTML(p.banners?.[p.banner]||'',{locale})}<div class="pcard-head"><span class="pcard-avatar lb-profile-avatar">${avatarHTML(p,img,esc)}</span>
+  <div class="pcard-who"><h2 class="pcard-name">${esc(p.name)}</h2>${rank(p)}${p.followers!==undefined?`<small class="pcard-followers">${esc(fill(w.followers,{n:p.followers}))}</small>`:''}</div><div class="pcard-actions">${actions}</div></div>${p.bio?`<div class="pcard-about"><p class="pcard-bio">${esc(p.bio)}</p></div>`:''}`;
  const base={name:person.name,avatar:person.avatar||null};
- const shell=html=>{dialog.innerHTML=`<article class="pcard is-other">${html}</article>`;bindCommon();};
+ const shell=html=>{if(!host.isConnected)return;host.innerHTML=`<article class="pcard is-other">${html}</article>`;host.querySelector('[data-edit]')?.addEventListener('click',()=>openProfile());};
  const paintPrivate=()=>shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">${person.me?w.privateMine:w.privateCard}</p></div>${person.me?`<footer class="pcard-foot"><button type="button" class="primary" data-edit>${w.editProfile}</button></footer>`:''}`);
- const bindCommon=()=>{dialog.querySelector('[data-close]')?.addEventListener('click',()=>dialog.close());dialog.querySelector('[data-edit]')?.addEventListener('click',()=>{dialog.close();openSettings('personal');});};
- shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">…</p></div>`);dialog.showModal();
+ shell(`${top(base,images)}<div class="pcard-body"><p class="lb-note">…</p></div>`);
  if(!person.pid){paintPrivate();return;}
  let card;try{card=await api('leaderboard_card',{pid:person.pid});}catch{card={state:'error'};}
- if(!dialog.isConnected)return;
+ if(!host.isConnected)return;
  if(card.state==='private'){paintPrivate();return;}
- if(card.state!=='ok'){dialog.querySelector('.lb-note').textContent=w.offline;return;}
+ if(card.state!=='ok'){host.querySelector('.lb-note').textContent=w.offline;return;}
  const img={...images,...(card.avatars||{})};
  const paint=()=>{
   const actions=card.me?`<span class="lb-chip">${w.you}</span><button type="button" class="primary" data-edit>${w.editProfile}</button>`:card.canFollow?`<button type="button" class="${card.following?'secondary':'primary'}" data-follow>${card.following?w.following:w.follow}</button>`:'';
   const recent=card.recent.length?`<section class="pcard-section"><h4>${w.recent}</h4><div class="lb-profile-recent">${recentLine(card.recent,w,locale,esc)}</div></section>`:'';
   shell(`${top(card,img,actions)}<div class="pcard-body">${card.stats?figuresHTML(card.stats,locale):''}${favoritesHTML(card.favorites,{locale,esc})}${gamesHTML(card.games,{locale,esc})}${recent}</div>
    ${card.me?'':`<footer class="pcard-foot">${card.canFollow?'':`<small>${w.loginToFollow}</small>`}<button type="button" class="leaderboard-leave pcard-report" data-report>${w.report}</button></footer>`}`);
-  fillCovers(dialog,api);
-  dialog.querySelector('[data-follow]')?.addEventListener('click',async event=>{const b=event.currentTarget;b.disabled=true;
+  fillCovers(host,api);
+  host.querySelector('[data-follow]')?.addEventListener('click',async event=>{const b=event.currentTarget;b.disabled=true;
    try{const r=await api('leaderboard_follow',{pid:card.pid,on:!card.following});if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}card.following=r.following;card.followers=Math.max(0,card.followers+(r.following?1:-1));paint();onChange();}
    catch{toast(w.offline);b.disabled=false;}});
-  dialog.querySelector('[data-report]')?.addEventListener('click',paintReport);
+  host.querySelector('[data-report]')?.addEventListener('click',paintReport);
  };
  const paintReport=()=>{
-  shell(`${top(card,img)}<div class="pcard-body"><h4 class="pcard-report-title">${w.reportTitle}</h4><p class="lb-note">${w.reportHint}</p>
+  shell(`${top(card,img)}<div class="pcard-body"><h3 class="pcard-report-title">${w.reportTitle}</h3><p class="lb-note">${w.reportHint}</p>
    <fieldset class="lb-report-kinds"><legend>${w.reportKind}</legend>${Object.entries(w.kinds).map(([k,label])=>`<label><input type="radio" name="kind" value="${k}"><span>${label}</span></label>`).join('')}</fieldset>
    <label class="lb-report-reason"><span>${w.reportReason}</span><textarea rows="3" maxlength="500"></textarea></label>
    <p class="leaderboard-error" data-error hidden></p></div><footer class="pcard-foot"><button type="button" class="secondary" data-back>${w.back}</button><button type="button" class="primary" data-send>${w.reportSend}</button></footer>`);
-  dialog.querySelector('[data-back]').onclick=paint;
-  dialog.querySelector('[data-send]').onclick=async event=>{const kind=dialog.querySelector('[name=kind]:checked')?.value,error=dialog.querySelector('[data-error]');
+  host.querySelector('[data-back]').onclick=paint;
+  host.querySelector('[data-send]').onclick=async event=>{const kind=host.querySelector('[name=kind]:checked')?.value,error=host.querySelector('[data-error]');
    if(!kind){error.textContent=w.reportPick;error.hidden=false;return;}const b=event.currentTarget;b.disabled=true;
-   try{const r=await api('leaderboard_report_profile',{pid:card.pid,kind,reason:dialog.querySelector('textarea').value});
-    if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}toast(w.reportSent);dialog.close();onChange();}
+   try{const r=await api('leaderboard_report_profile',{pid:card.pid,kind,reason:host.querySelector('textarea').value});
+    if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}toast(w.reportSent);paint();onChange();}
    catch{toast(w.offline);b.disabled=false;}};
  };
  paint();
 }
-/* wires clicks inside the page: person buttons open cards, follow buttons in the 关注 tab toggle and re-render */
-export function bindSocial(main,{api,locale,esc,toast,images,avatarHTML,openSettings,rerender}){
+/* wires clicks inside the page: a reader's picture or name opens their 个人主页 page (yours opens your own), follow
+   buttons in the 关注 tab toggle and re-render */
+export function bindSocial(main,{api,locale,esc,toast,images,openProfile,rerender}){
  const w=socialWords(locale);
- main.querySelectorAll('[data-lb-person]').forEach(b=>b.addEventListener('click',()=>openProfileCard({pid:b.dataset.pid,name:b.dataset.name,avatar:b.dataset.avatar||null,me:b.dataset.me==='1'},{api,locale,esc,toast,images:images(),avatarHTML,openSettings,onChange:rerender})));
+ main.querySelectorAll('[data-lb-person]').forEach(b=>b.addEventListener('click',()=>openProfile({pid:b.dataset.pid,name:b.dataset.name,avatar:b.dataset.avatar||null,me:b.dataset.me==='1'},images())));
  main.querySelectorAll('[data-lb-follow]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
   try{const r=await api('leaderboard_follow',{pid:b.dataset.lbFollow,on:b.dataset.on==='1'});if(r.state!=='ok'){toast(r.state==='login'?w.loginToFollow:w.offline);b.disabled=false;return;}rerender();}
   catch{toast(w.offline);b.disabled=false;}}));

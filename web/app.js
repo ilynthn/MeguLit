@@ -45,7 +45,7 @@ let startupDialogsReady=false;
 /* 2026-11-13 the detail tab a page asked the game page to open on (学习 › 句子 书架 → 收录句子); used once */
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
-import {openProfilePanel} from './profile-panel.js';
+import {mountProfilePage} from './profile-page.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
@@ -1329,7 +1329,7 @@ function restoreSettingsScroll(section){const target=settingsScroll.get(section)
  return;}if(++tries<60)requestAnimationFrame(step);};requestAnimationFrame(step);}
 async function settings(token){
   stopDetailPage=stopSettings;
-  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent:()=>token===pageToken,section:settingsSection,onProfileClose:paintTopProfile,
+  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
    const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();if(reload)applyBackground(image);}});
@@ -1431,7 +1431,7 @@ function learningFailed(target,error,token){if(token!==pageToken||!target)return
 
 function loading(){return '<div class="loading-screen"><span class="spinner" aria-label="'+text.loading+'"></span></div>';}
 /* v1.1.6 (user): the second-level tab bar starts under the first top tab (首页), on every page and size */
-/* the 个人主页 pill at the right of the top bar: same panel as the 排行榜 chip; shows your picture and name once known */
+/* the 个人主页 pill at the right of the top bar: opens the 个人主页 page (route 'profile'); shows your picture and name once known */
 let topProfileRevision=0;
 async function paintTopProfile(){
  const revision=++topProfileRevision,me=document.querySelector('[data-top-me]');if(!me)return;
@@ -1445,10 +1445,13 @@ async function paintTopProfile(){
  }catch{}
 }
 window.addEventListener('megulit-profile-changed',paintTopProfile);
+/* 2026-12-07 个人主页 is a page: your own (subtab '') or another reader's, read-only (subtab = their pid). person keeps the
+   name and picture of the reader clicked on the 社区 page, so their page has them before their card arrives. */
+let profilePerson=null;
+function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
 function bindTopProfile(){
  const me=document.querySelector('[data-top-me]');if(!me)return;
- me.addEventListener('click',()=>openProfilePanel({api,locale,esc,toast,openSettings:()=>navigate('settings'),onClose:()=>{paintTopProfile();if(route==='leaderboard')renderRoute();
-  }}).catch(()=>toast(text.serviceFailed)));
+ me.addEventListener('click',()=>openProfile());
  paintTopProfile();
 }
 function alignSubtabs(){const bar=document.querySelector('#main>.tabs'),home=document.querySelector('.top-tabs .top-tab');if(!bar||!home)return;bar.style.setProperty('margin-left',
@@ -1518,11 +1521,14 @@ async function renderRouteNow(){
      onBack:()=>navigate(gameOrigin),onLaunch:startGame,onEdit:editGame,onJapaneseRestore:only=>japaneseRestore(only),onRemove:removeGame,onForum:game=>{setForumFilter({game:String(game?.title||''),engine:'',
      tag:'',mine:false});setLeaderboardView({tab:'forum'});navigate('leaderboard');},onLookup:word=>{pendingLookup=word;navigate('learning','dictionary');},onOriginalChanged:async()=>{model=await api('home');if(token===pageToken)renderRoute();
      },toast});if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
-     else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
+     else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
-     }});else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsHTML(locale,esc);
+     }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
+     const stop=await mountProfilePage(main,{api,locale,esc,toast,person,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
+     try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
+     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsHTML(locale,esc);
      main.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>b.dataset.tool==='0'?japaneseRestore():toast((grimoireWords[locale]||grimoireWords.zh).toolPending)));
      }else if(route==='statistics')await statistics(token);
     if(token===pageToken){enhanceSelects(main);dockPageTools();moveTabInk();alignSubtabs();{const group=route==='statistics'?'learning':route,view=group+':'+subtab;
@@ -1551,7 +1557,8 @@ async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='k
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
  }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning')button.setAttribute('aria-current',
- 'page');else button.removeAttribute('aria-current');});renderRoute();}
+ 'page');else button.removeAttribute('aria-current');});
+ {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();}
 async function start(){
   app.innerHTML=loading();
   if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
@@ -1572,7 +1579,7 @@ async function start(){
      afterStartupUpdate(updates,{notice:()=>{showHotDone();return route==='home'?mountDevNotice({api,locale,esc,toast,version:VERSION,canShow:()=>route==='home'&&!document.querySelector('dialog[open]')}):null;},
       ready:()=>{startupDialogsReady=true;if(route==='home')maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
        /* 1.4.32 sharing on by default, applied once when signed in; a corner card says what is public (web/sharing-notice.js) */
-       showSharingNotice({api,locale,esc,openProfile:()=>document.querySelector('[data-top-me]')?.click()}).catch(()=>{});}
+       showSharingNotice({api,locale,esc,openProfile:()=>openProfile()}).catch(()=>{});}
      }).catch(()=>{startupDialogsReady=true;});
      let showingRequired=false;
      const timer=setInterval(async()=>{if(showingRequired||updateIsRequired())return;try{const policy=await api('update_required_status');if(!policy)return;showingRequired=true;

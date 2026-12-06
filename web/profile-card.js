@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 1.4.32 the profile card (店主: 参考 Discord 的个人资料卡): a banner across the top, the avatar sitting on its lower
    edge, name, level and title, the signature, the reading figures and the favourite games as cover cards. One renderer
-   for both places a card appears, so they look the same: your own 个人主页 drawer (profile-panel.js, editable) and another
-   reader's card opened from the 排行榜 (leaderboard-social.js, only what they made public).
+   for both places a card appears, so they look the same: your own 个人主页 page (profile-page.js, editable) and another
+   reader's 个人主页 page opened from the 社区 page (leaderboard-social.js, only what they made public).
    Covers come from bridge profile_covers (your own library cover first, then VNDB's safe cover; services/leaderboard.cjs
    featureCover owns that lookup). Pictures are data URLs from the local service; anything else is ignored.
    1.4.33 (店主: 右上角空着、编辑入口两套、签名直接点就能改): the banner without a picture is a textured invitation, the
    figures are one even row, the favourite games fill the row whatever their number, and your own card is edited where
-   it shows (profile-panel.js) instead of in a form below it. */
+   it shows (profile-page.js) instead of in a form below it. */
 const W={
  zh:{favorites:'最喜欢的游戏',mostRead:'读得最多',recent:'最近在玩',chars:'读过的字',time:'累计阅读',words:'收录单词',streak:'最长连续',days:'天',h:'小时',m:'分',charsUnit:'字',
   addBanner:'添加背景图',changeBanner:'更换背景',removeBanner:'移除背景',bannerBusy:'正在上传…',bannerHint:'3:1 横图，显示在资料卡顶部'},

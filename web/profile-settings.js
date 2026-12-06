@@ -7,7 +7,7 @@
    1.4.32 three groups: 共享与隐私 (the three switches, each saying in one line what it makes public), 资料卡内容
    (signature, favourite games) and 账号.
    1.4.33 (店主: 编辑资料和资料卡内容是两套入口): the signature and favourite games are edited on the card itself
-   (profile-panel.js); here are only 共享与隐私 and 账号. createProfileStore is the one owner of the public profile
+   (profile-page.js); here are only 共享与隐私 and 账号. createProfileStore is the one owner of the public profile
    (bio, favourites, the public switch): the card and the switch both save through it, so neither overwrites the other. */
 import {mountEmailLogin} from './account-ui.js';
 import {mountAvatarSettings} from './leaderboard-avatar.js';
@@ -21,7 +21,7 @@ const T={
   sharing:'共享与隐私',sharingIntro:'决定别人能看到你的什么，改动立即生效',
   joinNow:'参加',saved:'已保存',leaveAsk:'退出排行榜会删除服务器上的记录（名次、昵称、头像、背景图和资料卡），之后可以重新参加。确定退出吗？',leaveYes:'确认退出',leaveNo:'取消',left:'已退出排行榜，服务器上的记录已删除',leftLocal:'已退出排行榜；服务器暂时连不上，下次联网时不会再上传',
   offline:'暂时连不上联网服务',
-  publicTitle:'公开资料卡',publicSwitch:'公开资料卡',publicHint:'公开上面这张卡，别人能在排行榜点开它、关注你',
+  publicTitle:'公开资料卡',publicSwitch:'公开资料卡',publicHint:'公开你的资料卡，别人能在排行榜点开它、关注你',
   publicLogin:'登录后可以公开资料卡',publicJoin:'参加排行榜后可以公开资料卡',publicHidden:'你的主页被举报，已暂时隐藏，等待人工审核。审核通过后会自动恢复',objection:'一斤鸭梨！',objectionTitle:'驳回举报',objectionHint:'觉得举报不成立？提出异议，开发者会人工复核。每次被隐藏只能提一次',objectionPh:'说说为什么（可不填）',objectionSend:'提出异议',appealed:'已提出异议，等待人工复核'},
  ja:{account:'アカウント',signedIn:'ログイン中',signOut:'ログアウト',signedOut:'ログアウトしました',syncDevices:'同期とデバイス',notReady:'オンラインサービスは準備中のため、アカウントとランキングはまだ使えません',
   loginHint:'ランキングに参加するには、メールアドレスで MeguLit アカウントにログインしてください。アドレスはログインにのみ使い、ランキングには表示されません',
@@ -30,7 +30,7 @@ const T={
   sharing:'共有とプライバシー',sharingIntro:'ほかの人に見えるものを決めます。変更はすぐ反映されます',
   joinNow:'参加する',saved:'保存しました',leaveAsk:'退出すると、サーバー上の記録（順位・ニックネーム・アイコン・背景画像・プロフィールカード）が削除されます。あとで再参加できます。退出しますか？',leaveYes:'退出する',leaveNo:'キャンセル',left:'ランキングから退出し、サーバーの記録を削除しました',leftLocal:'ランキングから退出しました。サーバーに接続できませんでしたが、今後は送信しません',
   offline:'オンラインサービスに接続できません',
-  publicTitle:'プロフィールカードを公開',publicSwitch:'プロフィールカードを公開',publicHint:'上のカードを公開し、ランキングから開いたりフォローしたりできるようにします',
+  publicTitle:'プロフィールカードを公開',publicSwitch:'プロフィールカードを公開',publicHint:'あなたのプロフィールカードを公開し、ランキングから開いたりフォローしたりできるようにします',
   publicLogin:'ログインするとプロフィールカードを公開できます',publicJoin:'ランキングに参加するとプロフィールカードを公開できます',publicHidden:'通報を受けたため、プロフィールは確認まで非表示です。問題がなければ自動で戻ります',objection:'異議あり！',objectionTitle:'通報に異議を申し立てる',objectionHint:'通報が不当だと思ったら異議を申し立てられます。開発者が確認します。非表示 1 回につき 1 度だけです',objectionPh:'理由（任意）',objectionSend:'異議を申し立てる',appealed:'異議を申し立てました。確認をお待ちください'},
  en:{account:'Account',signedIn:'Signed in',signOut:'Sign out',signedOut:'Signed out',syncDevices:'Sync and devices',notReady:'Online services are not ready yet, so accounts and the leaderboard are unavailable',
   loginHint:'Sign in to a MeguLit account with your email to join the leaderboard. Your email is used only to sign in and never shows on the board',
@@ -39,7 +39,7 @@ const T={
   sharing:'Sharing and privacy',sharingIntro:'What others can see of you; changes apply at once',
   joinNow:'Join',saved:'Saved',leaveAsk:'Leaving deletes your entry on the server (rank, nickname, picture, banner and profile card). You can join again later. Leave now?',leaveYes:'Leave',leaveNo:'Cancel',left:'You left the leaderboard; your server entry was deleted',leftLocal:'You left the leaderboard; the server could not be reached, but nothing more will be uploaded',
   offline:'Cannot reach the online service right now',
-  publicTitle:'Make my profile card public',publicSwitch:'Make my profile card public',publicHint:'Shows the card above; others can open it from the leaderboard and follow you',
+  publicTitle:'Make my profile card public',publicSwitch:'Make my profile card public',publicHint:'Shows your profile card; others can open it from the leaderboard and follow you',
   publicLogin:'Sign in to make your profile card public',publicJoin:'Join the leaderboard to make your profile card public',publicHidden:'Your profile was reported and is hidden until it is reviewed; it comes back by itself if all is fine',objection:'Objection!',objectionTitle:'Dispute the report',objectionHint:'Think the report is wrong? Object and the developer reviews it by hand. Once per hiding',objectionPh:'Why (optional)',objectionSend:'Send objection',appealed:'Objection sent; waiting for a human review'}
 };
 /* E400 the bridge error may arrive as an Error or a plain string, sometimes with a prefix: pick the code out of it */
@@ -65,7 +65,7 @@ export async function mountProfileSettings({content,api,locale,esc,toast,openSec
  const switchBox=root.querySelector('[data-profile-public-switch]'),accountBox=root.querySelector('[data-profile-account]'),avatarBox=root.querySelector('[data-profile-avatar]'),form=root.querySelector('[data-profile-board]');
  let account={configured:false,loggedIn:false},board=null;
  const errorText=error=>profileErrorText(error,locale);
- /* 2026-11-12 (user): the picture and the nickname are edited on the profile header (profile-panel.js) */
+ /* 2026-11-12 (user): the picture and the nickname are edited on the profile header (profile-page.js) */
  async function paintAvatar(){if(!avatarBox)return;avatarBox.replaceChildren();await mountAvatarSettings({content:avatarBox,api,locale,esc,toast}).catch(()=>{});}
  async function paintAccount(){
   try{account=await api('account_status',{autoSync:false});}catch{account={configured:false,loggedIn:false};}

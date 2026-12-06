@@ -205,10 +205,6 @@
 .lb-follow-button{border:0;padding:6px 14px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer;color:#1a1210;background:var(--lb-gold,var(--accent))}
 .lb-social-empty{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .lb-social-empty p{margin:0}
-.lb-profile-card{width:min(440px,calc(100vw - 32px));padding:22px 24px;border:0;border-radius:18px;background:var(--g-surface,var(--surface,#1d1a19));color:var(--g-t1,var(--text,#eee));box-shadow:0 24px 70px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.08)}
-.lb-profile-card::backdrop{background:rgba(0,0,0,.5)}
-.lb-profile-close{all:unset;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:20px;color:var(--g-t3,var(--muted))}
-.lb-profile-close:hover{background:rgba(255,255,255,.08)}
 .lb-profile-recent{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .lb-profile-recent small{color:var(--g-t3,var(--muted))}
 .lb-report-kinds{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;padding:0;border:0}
@@ -289,30 +285,12 @@ button.lb-mychip:focus-visible{outline:2px solid var(--lb-gold);outline-offset:3
 button.lb-mychip:active{transform:scale(.98)}
 .lb-mychip strong{display:block;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* E404 个人主页 panel: a drawer on the right, fixed size; only the body changes (fade) */
-.profile-panel{position:fixed;inset:0 0 0 auto;margin:0;width:min(520px,calc(100vw - 24px));height:100vh;max-height:none;max-width:none;padding:0;border:0;border-radius:18px 0 0 18px;
- background:var(--g-surface,var(--surface,#1d1a19));color:var(--g-t1,var(--text,#eee));box-shadow:-24px 0 60px rgba(0,0,0,.45),inset 1px 0 0 color-mix(in srgb,var(--g-gold,#edb56e) 30%,transparent);
- display:flex;flex-direction:column;animation:profile-panel-in .24s var(--g-ease,cubic-bezier(.2,.8,.2,1)) both}
-.profile-panel:not([open]){display:none}
-.profile-panel::backdrop{background:rgba(0,0,0,.45)}
-@keyframes profile-panel-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
-.profile-panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--g-rule,rgba(255,255,255,.08))}
-.profile-panel-head h2{margin:0;font-family:var(--g-serif,serif);font-size:19px;font-weight:600}
-.profile-panel-close{all:unset;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;cursor:pointer;font-size:20px;color:var(--g-t3,var(--muted))}
-.profile-panel-close:hover{background:rgba(255,255,255,.08);color:var(--g-t1,var(--text))}
-.profile-panel-close:focus-visible{outline:2px solid var(--g-gold,var(--accent));outline-offset:2px}
-.profile-panel-body{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 28px;opacity:0}
-.profile-panel-body.is-in{opacity:1;transition:opacity .18s ease}
-.profile-panel-body .profile-settings{gap:14px}
-.profile-panel-body .panel{margin:0}
-.profile-panel-loading{display:grid;place-items:center;min-height:240px}
-.profile-panel-intro h3{margin:4px 0 6px;font-family:var(--g-serif,serif);font-size:17px}
+.profile-page-intro h3{margin:4px 0 6px;font-family:var(--g-serif,serif);font-size:17px}
 .profile-perks{list-style:none;margin:14px 0 18px;padding:0;display:grid;gap:8px}
 .profile-perks li{position:relative;padding:10px 12px 10px 34px;border-radius:10px;font-size:13px;line-height:1.5;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--g-rule,rgba(255,255,255,.08))}
 .profile-perks li::before{content:"";position:absolute;left:13px;top:50%;width:8px;height:8px;margin-top:-4px;transform:rotate(45deg);background:var(--g-gold,var(--accent))}
-.profile-panel-login{margin-top:6px}
+.profile-page-login{margin-top:6px}
 .profile-privacy{margin:14px 0 0;font-size:11.5px;color:var(--g-t3,var(--muted))}
-@media (prefers-reduced-motion:reduce){.profile-panel{animation:none}.profile-panel-body.is-in{transition:none}}
 
 /* E418 geometric pass: chamfered slabs, giant outlined numerals, diamond avatars, hard-edged tags, value bars.
    No glow, no blur; medal colours only as flat fills, hairlines and hatching. */
@@ -622,3 +600,20 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body [data-lb-group=period]
 .lb-game-top .leaderboard-avatar{width:30px;height:30px}
 @media (max-width:760px){.lb-chart-row{grid-template-columns:36px 36px minmax(0,1fr) auto;gap:10px}.lb-chart-votes{display:none}}
 @media (prefers-reduced-motion:reduce){.lb-chart-row{transition:none}.lb-chart-row:active{transform:none}}
+
+/* 2026-12-07 (店主 on the 社区 page: 我的主页 and 编辑个人主页 look like hard-edged boxes): 我的主页 is a frosted glass capsule
+   with the picture and the name, 编辑个人主页 the global glass pill (#1893) at a header's height. Both open the 个人主页 page.
+   Twelve id-weights: unify.css and controls-b.css square every .lb-mychip and secondary button. */
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip{
+ display:inline-flex!important;align-items:center!important;gap:10px!important;height:auto!important;min-height:0!important;padding:3px 18px 3px 4px!important;clip-path:none!important;
+ border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-glass)!important;box-shadow:var(--mgc-glass-shadow)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;color:var(--mgc-ink)!important;font:inherit!important;letter-spacing:0!important;
+ transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease)!important}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip:hover{border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;box-shadow:var(--mgc-glass-shadow-hot)!important}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip:active{transform:scale(.97)}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip .leaderboard-avatar{width:32px!important;height:32px!important;margin:0!important;border-radius:50%!important;clip-path:none!important;box-shadow:0 0 0 1px rgb(237 181 110/.45)}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip small{font:500 10px/1.3 var(--g-serif,serif)!important;letter-spacing:.12em!important;color:var(--mgc-ink-2)!important}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip strong{font:600 14px/1.3 var(--g-serif,serif)!important;color:var(--mgc-ink)!important}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-mychip>.lb-mychip-value{border-left-color:var(--mgc-glass-line)!important;color:var(--g-gold,#edb56e)!important}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page .lb-card-head-end{display:flex;align-items:center;gap:14px}
+html:not(#p1):not(#p2):not(#p3):not(#p4):not(#p5):not(#p6):not(#p7):not(#p8):not(#p9):not(#p10):not(#p11):not(#p12) body .leaderboard-page button.lb-profile-go{height:36px!important;min-height:36px!important;padding:0 20px!important;font-size:13.5px!important}

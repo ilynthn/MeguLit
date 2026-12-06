@@ -26,7 +26,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
     const files=new DataTransfer();files.items.add(new File([png],'avatar.png',{type:'image/png'}));
     this.files=files.files;this.dispatchEvent(new Event('change'));
    };
-   const profile=await import('/profile-panel.js');
+   const profile=await import('/profile-page.js');
    let name='Reader';
    const api=async(action,args)=>{
     if(action==='account_status')return {configured:true,loggedIn:true};
@@ -38,7 +38,8 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
     return [];
    };
    window.profileToasts=[];
-   const panel=await profile.openProfilePanel({api,locale:'en',esc:String,toast:message=>window.profileToasts.push(message)});
+   const panel=document.createElement('div');panel.className='main';document.body.append(panel);
+   await profile.mountProfilePage(panel,{api,locale:'en',esc:String,toast:message=>window.profileToasts.push(message)});
    for(let i=0;i<100&&!panel.querySelector('[data-hero-avatar]');i++)await new Promise(r=>setTimeout(r,20));
    const button=panel.querySelector('[data-hero-avatar]');button.click();
    for(let i=0;i<100&&!document.querySelector('.avatar-crop');i++)await new Promise(r=>setTimeout(r,20));
@@ -46,7 +47,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
    const confirm=box?.querySelector('[data-ok]');
    if(!confirm)return null;
    const rect=confirm.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-   return {x,y,clickable:document.elementFromPoint(x,y)===confirm,focused:document.activeElement===confirm,panelOpen:panel.open};
+   return {x,y,clickable:document.elementFromPoint(x,y)===confirm,focused:document.activeElement===confirm,panelOpen:panel.isConnected&&!!panel.querySelector('.profile-page')};
   })()`);
   assert.ok(crop,'the normal avatar action opens the crop');
   assert.deepEqual({clickable:crop.clickable,focused:crop.focused,panelOpen:crop.panelOpen},{clickable:true,focused:true,panelOpen:true});
@@ -56,7 +57,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
    for(let i=0;i<100&&!document.querySelector('[data-hero-avatar] img');i++)await new Promise(r=>setTimeout(r,20));
    const img=document.querySelector('[data-hero-avatar] img');
    return {uploaded:window.upload?.startsWith('data:image/webp;base64,')===true,picture:!!img&&img.src===window.upload,
-    cropClosed:!document.querySelector('.avatar-crop'),profileOpen:document.querySelector('.profile-panel').open};
+    cropClosed:!document.querySelector('.avatar-crop'),profileOpen:!!document.querySelector('.main .profile-page [data-hero-avatar]')};
   })()`);
   assert.deepEqual(result,{uploaded:true,picture:true,cropClosed:true,profileOpen:true});
   const rename=await browser.evaluate(`(async()=>{

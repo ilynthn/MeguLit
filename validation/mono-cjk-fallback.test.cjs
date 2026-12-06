@@ -8,5 +8,5 @@ test('no mono font stack ends straight in the generic monospace after Consolas',
  for(const f of files){const s=fs.readFileSync(f,'utf8');assert.doesNotMatch(s,/Consolas,monospace/,path.basename(f));}
 });
 test('the login heading is a real heading, not the mono kicker',()=>{
- const s=fs.readFileSync(path.join(web,'theme.css'),'utf8');assert.match(s,/\.profile-panel-intro h3\{font-family:var\(--t-serif\)/);
+ const s=fs.readFileSync(path.join(web,'theme.css'),'utf8');assert.match(s,/\.profile-page-intro h3\{font-family:var\(--t-serif\)/);
 });

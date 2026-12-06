@@ -17,7 +17,7 @@ const T={
 export const sharingWords=locale=>T[locale]||T.zh;
 /* settled once the service said it applied (notice) or had applied it before (done); signed out it asks again later */
 let settled=false;
-/* openProfile: opens the 个人主页 drawer (where the switches are); omitted, 去设置 is not offered */
+/* openProfile: opens the 个人主页 page (where the switches are); omitted, 去设置 is not offered */
 export async function showSharingNotice({api,locale,esc,openProfile=null}){
  if(settled)return null;
  let r;try{r=await api('sharing_defaults',{locale});}catch{return null;}

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* 1.4.32 the profile card (web/profile-card.js): Discord's shape — banner, the avatar on its lower edge, name and rank,
    signature, figures, covers — in MeguLit's own look: warm dark glass, serif titles, gold small labels, red accents.
-   Used in the 个人主页 drawer (.pcard.is-self) and for another reader (.pcard-dialog .pcard.is-other). Also the
    corner card that says sharing is now on (.sharing-notice, web/sharing-notice.js) and the 3:1 banner crop window.
    The selectors carry the same #u/#v/#w/#x prefix as unify.css so the global form and button rules do not win. */
 :root{--pcard-bg:#1c1416;--pcard-ring:#1c1416;--pcard-face:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012) 46%);--pcard-edge:rgba(237,181,110,.14)}
@@ -157,7 +156,7 @@ html:not(#u):not(#v):not(#w):not(#x) body button.pcard-bio-button:is(:hover,:foc
 html:not(#u):not(#v):not(#w):not(#x) body .pcard.is-self .pcard-covers li:not(:hover):not(:focus-within) .pcard-cover-remove{opacity:0}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-remove{transition:opacity .15s,background .15s,transform .15s}
 html:not(#u):not(#v):not(#w):not(#x) body label.pcard-bio-edit{display:grid;gap:7px;margin:0;padding:0;cursor:text}
-html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body dialog.profile-panel label.pcard-bio-edit input[name=profileBio]{width:100%;height:38px!important;padding:0 12px!important;font:400 14.5px/1.5 var(--g-serif,serif)!important}
+html:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body .profile-page label.pcard-bio-edit input[name=profileBio]{width:100%;height:38px!important;padding:0 12px!important;font:400 14.5px/1.5 var(--g-serif,serif)!important}
 html:not(#u):not(#v):not(#w):not(#x) body label.pcard-bio-edit small{font-size:11.5px;color:var(--g-t3,#a08a80)}
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-cover-remove{all:unset;position:absolute;top:-7px;right:-7px;z-index:2;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;font-size:14px;line-height:1;color:#f6ece0;
  background:#3a1820;box-shadow:0 0 0 2px var(--pcard-bg),inset 0 0 0 1px rgba(237,181,110,.45);transition:background .15s,transform .15s}
@@ -192,11 +191,6 @@ html:not(#u):not(#v):not(#w):not(#x) body .pcard-game-bar{grid-column:1/-1;grid-
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-game-bar i{position:absolute;inset:0 auto 0 0;width:var(--p);background:linear-gradient(90deg,#9a1f30,#c8323c 60%,var(--g-gold,#edb56e))}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard .lb-profile-recent{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--g-t2,#c3ab9c)}
 
-/* another reader's card as a dialog */
-html:not(#u):not(#v):not(#w):not(#x) body dialog.lb-profile-card.pcard-dialog{width:min(480px,calc(100vw - 32px));max-height:min(860px,calc(100vh - 40px));padding:0;border-radius:16px;overflow:hidden auto;background:var(--pcard-bg);box-shadow:0 30px 80px rgba(0,0,0,.55)}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.pcard-dialog .pcard{border-radius:16px;box-shadow:inset 0 0 0 1px var(--pcard-edge)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-close{position:absolute;top:10px;right:10px;z-index:2;width:32px;height:32px;border-radius:50%;color:#f6ece0;background:rgba(14,10,12,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-html:not(#u):not(#v):not(#w):not(#x) body button.pcard-close:hover{background:rgba(120,24,40,.75)}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-foot{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 20px 18px}
 html:not(#u):not(#v):not(#w):not(#x) body .pcard-foot small{margin-right:auto;font-size:12px;color:var(--g-t3,#a08a80)}
 html:not(#u):not(#v):not(#w):not(#x) body button.pcard-report{all:unset;cursor:pointer;font-size:12.5px;color:var(--g-t3,#a08a80);border-bottom:1px solid transparent}
@@ -213,22 +207,22 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body :is(.pcard-fig-main 
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-avatar{box-shadow:0 0 0 5px var(--pcard-ring),0 0 0 6.5px rgba(154,90,28,.45),0 10px 24px rgba(60,30,30,.22)}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .pcard-cover-slot{border-color:rgba(154,90,28,.42);color:#9a5a1c;background:rgba(154,90,28,.04)}
 
-/* the drawer below the card: tight groups, each a titled inset list (the switches, the account) */
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-panel-editor{margin-top:26px;border-top:0}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-settings{display:grid;gap:24px}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-settings>.panel{margin:0!important;padding:0!important;border:0!important}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-settings .panel-title{margin:0 0 4px!important;font-size:12.5px!important;font-weight:500!important;letter-spacing:.16em!important;color:var(--g-gold,#edb56e)!important}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-sharing-intro{margin:0 0 10px!important;font-size:12.5px}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel :is(.profile-sharing-list,.profile-account .settings-row){padding:0 16px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));box-shadow:inset 0 0 0 1px var(--u-line,rgba(255,255,255,.08))}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-sharing-list .profile-board{margin:0}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-sharing-list .settings-row{min-height:0;padding-block:14px!important;gap:20px}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-public-switch .settings-row{border-bottom:0!important}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-account .settings-row{min-height:0;padding-block:12px!important;border-bottom:0!important;margin-top:8px}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel :is(.profile-sharing-list,.profile-account) .settings-label{font-size:14.5px!important}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel :is(.profile-sharing-list,.profile-account) .settings-help{font-size:12.5px!important;line-height:1.55!important}
-html:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel .profile-sharing-list :is(.profile-join,.profile-leave,.leaderboard-error,.profile-hidden){margin:0 0 14px}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body dialog.profile-panel :is(.profile-sharing-list,.profile-account .settings-row){background:#fffdfa;box-shadow:inset 0 0 0 1px var(--pcard-edge)}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body dialog.profile-panel .profile-settings .panel-title{color:#9a5a1c!important}
+/* beside the card on the 个人主页 page: tight groups, each a titled inset list (the switches, the account) */
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-page-editor{margin:0;border-top:0}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-settings{display:grid;gap:24px}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-settings>.panel{margin:0!important;padding:0!important;border:0!important}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-settings .panel-title{margin:0 0 4px!important;font-size:12.5px!important;font-weight:500!important;letter-spacing:.16em!important;color:var(--g-gold,#edb56e)!important}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-sharing-intro{margin:0 0 10px!important;font-size:12.5px}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page :is(.profile-sharing-list,.profile-account .settings-row){padding:0 16px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));box-shadow:inset 0 0 0 1px var(--u-line,rgba(255,255,255,.08))}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-sharing-list .profile-board{margin:0}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-sharing-list .settings-row{min-height:0;padding-block:14px!important;gap:20px}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-public-switch .settings-row{border-bottom:0!important}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-account .settings-row{min-height:0;padding-block:12px!important;border-bottom:0!important;margin-top:8px}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page :is(.profile-sharing-list,.profile-account) .settings-label{font-size:14.5px!important}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page :is(.profile-sharing-list,.profile-account) .settings-help{font-size:12.5px!important;line-height:1.55!important}
+html:not(#u):not(#v):not(#w):not(#x) body .profile-page .profile-sharing-list :is(.profile-join,.profile-leave,.leaderboard-error,.profile-hidden){margin:0 0 14px}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x) body .profile-page :is(.profile-sharing-list,.profile-account .settings-row){background:#fffdfa;box-shadow:inset 0 0 0 1px var(--pcard-edge)}
+html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5) body .profile-page .profile-settings .panel-title{color:#9a5a1c!important}
 
 /* the 3:1 crop window for banners */
 .avatar-crop.is-banner .megulit-crop-stage i::after{border-radius:10px}
