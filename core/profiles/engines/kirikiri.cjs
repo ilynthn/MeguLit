@@ -5,5 +5,5 @@
    KiriKiri and broke each other while their fixes lived in the shared code). */
 module.exports={
  engine:'kirikiri',
- settings:{source:{scriptSemantics:true},input:{keepPhysicalWheelOutsideLookup:true}},
+ settings:{source:{scriptSemantics:true},placement:{scriptLayout:true},input:{keepPhysicalWheelOutsideLookup:true}},
 };
