@@ -48,7 +48,7 @@ test('特效: each strength is one short line in its card, and each card shows w
  for(const line of seen.lines){assert.ok(line.h<60,`${line.id}: the strength line is ${line.h} px tall`);assert.ok(line.inCard,`${line.id}: its strength sits in its own card`);}
  assert.equal(seen.demos.length,8);
  for(const demo of seen.demos)assert.ok(demo.w>=80&&demo.h>=40&&demo.pieces>0,`${demo.id} has a visible demo: ${JSON.stringify(demo)}`);
- const play=await browser.evaluate(`(async()=>{const c=document.querySelector('.fx-panel'),blast=c.querySelector('[data-fx="explosion"] .fx-demo');blast.click();await __sleep(250);
+ const play=await browser.evaluate(`(async()=>{const c=document.querySelector('.fx-panel'),blast=c.querySelector('[data-fx="explosion"] .fx-demo');blast.click();await __wait(()=>blast.classList.contains('is-playing')&&blast.getAnimations({subtree:true}).length>0,'demo playing');
   return {playing:blast.classList.contains('is-playing'),moving:blast.getAnimations({subtree:true}).length>0,panel:Math.round(c.getBoundingClientRect().height)};})()`);
  assert.ok(play.playing&&play.moving,'a click plays the demo');
  assert.ok(play.panel<900,`the 特效 page is ${play.panel} px tall`);
@@ -93,7 +93,7 @@ test('主页背景: a live home preview follows the sliders; 首页光效 and th
   s.value='细线';s.dispatchEvent(new Event('input'));const lines=[...document.querySelectorAll('.settings-search-results [data-result] span')].map(x=>x.textContent).filter(x=>x.includes('细线')).sort();
   s.value='';s.dispatchEvent(new Event('input'));
   return {where,visible,lines,off:document.querySelector('[data-hb-preview]').classList.contains('glow-off')};})()`);
- assert.deepEqual(glow,{where:'主页背景 →',visible:true,lines:['背景细线纹理 横线 条纹 扫描线','页面玻璃 细线纹理 条纹 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整'].sort(),off:true});
+ assert.deepEqual(glow,{where:'看起来 › 主页背景',visible:true,lines:['背景细线纹理 横线 条纹 扫描线','页面玻璃 细线纹理 条纹 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整'].sort(),off:true});
  const saved=await settle(prefs,p=>p.glow===false&&p.glowSpeed===2);
  assert.deepEqual({glow:saved.glow,glowSpeed:saved.glowSpeed},{glow:false,glowSpeed:2});
  assert.deepEqual(look.general,[],'常规与外观 no longer has the glow controls');

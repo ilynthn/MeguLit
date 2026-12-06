@@ -41,7 +41,7 @@ html:not(#u):not(#v) body .main[data-kids~="tabs"]>.page-header{right:clamp(48px
 /* ---- dialogs and panels: one sheet below the top bar — since 2026-12-06 the 我的网盘 / NAS sheet: 18px corners, a hairline,
    the plate gradient (tokens in controls-b-tokens.css), the app's own buttons
    (E446 / E450 sizes kept: the 54px request row, the tall notice with room for the update list) ---- */
-html:not(#u):not(#v) body :is(dialog.game-dialog,dialog.game-dialog.feedback-dialog,dialog.game-dialog.dev-notice,.lv-dialog,dialog.profile-panel){
+html:not(#u):not(#v) body :is(dialog.game-dialog,dialog.game-dialog.feedback-dialog,dialog.game-dialog.dev-notice,.lv-dialog){
  border:0!important;border-radius:var(--mgc-dlg-r)!important;color:var(--mgc-ink);
  background:var(--mgc-dlg-fill)!important;
  box-shadow:inset 0 0 0 1px var(--mgc-dlg-line),var(--mgc-dlg-shadow)!important;
@@ -49,7 +49,7 @@ html:not(#u):not(#v) body :is(dialog.game-dialog,dialog.game-dialog.feedback-dia
 html:not(#u):not(#v) body dialog.game-dialog[open]{inset:var(--titlebar-height,56px) 0 0 0;margin:auto;max-height:calc(100vh - var(--titlebar-height,56px) - 40px)!important}
 html:not(#u):not(#v) body dialog.game-dialog.dev-notice[open]{height:min(940px,calc(100vh - var(--titlebar-height,56px) - 40px))!important}
 html:not(#u):not(#v) body dialog.game-dialog.dev-notice[open]:not(:has(.dev-notice-updates:not([hidden]))):not(:has(.dev-notice-page:not([hidden])>.dev-notice-scroll)){height:auto!important}
-html:not(#u):not(#v) body :is(dialog.game-dialog,dialog.profile-panel)::backdrop{background:rgba(6,5,7,.62)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+html:not(#u):not(#v) body :is(dialog.game-dialog)::backdrop{background:rgba(6,5,7,.62)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 html:not(#u):not(#v) body dialog.startup-notice::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
 html:not(#u):not(#v) body .lv-backdrop{padding-top:calc(var(--titlebar-height,56px) + 16px)!important;background:rgba(6,5,7,.62)!important;backdrop-filter:blur(6px)!important}
 /* kickers in every dialog: gold mono, readable */
@@ -272,16 +272,6 @@ html:not(#u):not(#v) body .leaderboard-avatar.is-default{background:radial-gradi
 
 /* ---- profile panel: slides out below the top bar (window buttons stay reachable), solid glass, serif section titles,
    square buttons, one divider per section ---- */
-html:not(#u):not(#v) body dialog.profile-panel{inset:var(--titlebar-height,56px) 0 0 auto!important;height:calc(100vh - var(--titlebar-height,56px))!important;border-radius:0!important;
- background:linear-gradient(var(--t-red),var(--t-red)) 0 0/14px 2px no-repeat,linear-gradient(var(--t-red),var(--t-red)) 0 0/2px 14px no-repeat,linear-gradient(160deg,rgba(28,22,26,.97),rgba(14,12,15,.97))!important}
-html:not(#u):not(#v) body dialog.profile-panel .profile-panel-head h2,html:not(#u):not(#v) body dialog.profile-panel .panel-title{font-family:var(--g-serif,serif)!important;font-weight:600!important;letter-spacing:.02em}
-html:not(#u):not(#v) body dialog.profile-panel .panel-title{font-size:18px!important}
-html:not(#u):not(#v) body dialog.profile-panel .panel{background:none!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--u-line)!important;border-radius:0!important}
-html:not(#u):not(#v) body dialog.profile-panel .panel+.panel{border-top:0!important}
-html:not(#u):not(#v) body dialog.profile-panel :is(button.secondary,.profile-leave,.profile-objection){border-radius:2px!important;background:rgba(255,255,255,.03)!important;box-shadow:inset 0 0 0 1px rgba(232,220,200,.22)!important;border:0!important}
-html:not(#u):not(#v) body dialog.profile-panel :is(button.secondary,.profile-leave,.profile-objection)::after{display:none!important}
-html:not(#u):not(#v) body dialog.profile-panel input[type=text]{text-align:left!important;border:1px solid var(--u-line-2)!important;border-radius:2px!important;background:rgba(10,9,12,.55)!important;padding:0 12px!important}
-html:not(#u):not(#v) body dialog.profile-panel .profile-panel-close{border-radius:2px!important}
 
 /* ---- guide: the current tab is the only marked one, keycaps on hairlines, body text regular weight, the scroll area
    fades at the foot ---- */
@@ -500,8 +490,6 @@ html:not(#u):not(#v) body dialog.feedback-dialog .feedback-text{border-left:0!im
 html:not(#u):not(#v) body dialog.feedback-dialog .feedback-text:not(:focus){box-shadow:inset 0 0 0 1px var(--u-line-2),inset 2px 0 0 var(--u-red)!important}
 html:not(#u):not(#v) body dialog.game-dialog .dialog-actions :is(button.primary,.text-button){height:46px!important;font-size:15px!important}
 /* profile: one divider between sections */
-html:not(#u):not(#v) body dialog.profile-panel .panel:last-child{border-bottom:0!important}
-html:not(#u):not(#v) body dialog.profile-panel hr{display:none}
 
 /* ---- settings, round 1 fixes ---- */
 /* the sticky search and preview cover what scrolls beneath them, gaps included */
@@ -594,7 +582,6 @@ html:not(#u):not(#v) body :is(.tool-key-note,.tool-desc,.about-support-text,.abo
 /* dialogs: CJK kickers without Latin tracking */
 html:not(#u):not(#v):is(:lang(zh-CN),:lang(ja-JP)) body :is(.dev-notice-top,.game-dialog-kicker){letter-spacing:.12em!important}
 /* profile: quiet sign-out */
-html:not(#u):not(#v) body dialog.profile-panel .profile-account button.secondary:last-child{box-shadow:none!important;background:none!important;color:var(--g-t3,#a08a80)!important;text-decoration:underline;text-underline-offset:4px}
 
 /* notice page 2: Done is the primary; the update list in regular weight */
 html:not(#u):not(#v) body dialog.game-dialog.dev-notice .dev-notice-actions button[data-ok]:not(.notice-go).secondary.secondary.secondary{border-radius:10px!important;color:#fbeedd!important;background:radial-gradient(120% 140% at 0% 50%,rgba(196,40,58,.5),transparent 62%),linear-gradient(135deg,#3a1720 0%,#2a1219 45%,#1d1016 100%)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold-accent,#edb56e) 42%,transparent),inset 0 0 0 3px rgba(20,10,12,.55),inset 0 0 0 4px color-mix(in srgb,var(--gold-accent,#edb56e) 12%,transparent)!important}
@@ -772,7 +759,7 @@ html:not(#u):not(#v) body .main .settings-content>div>.panel:first-child>h2:firs
    leaderboard grids become ruled lists ---- */
 html:not(#u):not(#v) body .workspace>.stage-cover .dtv-glyph{display:none!important}
 html:not(#u):not(#v) body :is(.leaderboard-page .lb-card,.main[data-kids~="dtv-bg"] .game-detail-content .panel,.about-qcard)::before{display:none!important}
-html:not(#u):not(#v) body :is(dialog.game-dialog,.lv-dialog,dialog.profile-panel){background:var(--mgc-dlg-fill)!important}
+html:not(#u):not(#v) body :is(dialog.game-dialog,.lv-dialog){background:var(--mgc-dlg-fill)!important}
 html:not(#u):not(#v) body :is(button.primary,.g-btn.primary,.hero-play):not(.icon-button)::before{display:none!important}
 html:not(#u):not(#v) body :is(button.primary,.g-btn.primary,.hero-play):not(.icon-button){padding:0 26px!important;gap:0!important}
 html:not(#u):not(#v) body .leaderboard-page .leaderboard-ai{background:none!important;box-shadow:none!important;padding:0!important;font-size:11px;color:var(--g-t3,#a08a80)!important}
@@ -780,7 +767,6 @@ html:not(#u):not(#v) body .leaderboard-page .leaderboard-ai{background:none!impo
 html:not(#u):not(#v) body .about-page .about-qcard{box-shadow:inset 0 0 0 1px var(--u-line)!important;background:none!important}
 html:not(#u):not(#v) body .about-page .about-eyebrow::before{content:none!important}
 /* profile: kicker titles without tracking */
-html:not(#u):not(#v) body dialog.profile-panel .panel-title{letter-spacing:.02em!important}
 /* level picker: a ladder from zero to native, one ruled line per level, not a 4×2 card grid */
 html:not(#u):not(#v) body .lv-dialog .lv-grid{display:grid!important;grid-template-columns:1fr!important;gap:0!important;border-top:1px solid var(--u-line-2)}
 html:not(#u):not(#v) body .lv-dialog .lv-opt{display:grid!important;grid-template-columns:56px 200px minmax(0,1fr);align-items:baseline;gap:16px;min-height:0!important;padding:12px 14px!important;border-radius:0!important;background:none!important;box-shadow:none!important;border-bottom:1px solid var(--u-line)!important;text-align:left}
@@ -807,8 +793,9 @@ html:not(#u):not(#v):not(#w) body :is(button.primary,.g-btn.primary):disabled{op
 html:not(#u):not(#v):not(#w) body :is(button.secondary,.g-blank .acts button.alt):not(.icon-button):not(.switch):not(.select-trigger):not(.tab):not(.text-button){height:42px;border-radius:3px!important;font-size:14px!important}
 
 /* settings rows: larger option names and help (user: the option names were too small to read) */
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-label{font-size:17px!important;line-height:1.45!important}
-html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-help{font-size:14px!important;line-height:1.75!important}
+:root{--settings-label-size:17px;--settings-help-size:14px}
+html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-label{font-size:var(--settings-label-size)!important;line-height:1.45!important}
+html:not(#u):not(#v):not(#w) body .main .settings-content .settings-row .settings-help{font-size:var(--settings-help-size)!important;line-height:1.75!important}
 
 /* ---- primary button, megu-edit: a galgame dialogue box you advance — paper-black box, hairline frame with a cut
    corner, a red rule at its foot and the "click to continue" ▼; on hover red ink sweeps in from the left like a line
@@ -1007,8 +994,6 @@ html:not(#u):not(#v):not(#w):not(#x) body .main .detail-actions>button:not(.prim
 
 /* ---- profile panel, rebuilt as a profile (user): the person first — a large initial medallion, name and signature,
    four lifetime figures on a ruled row, favourite games as a serif list — then the settings ---- */
-html:not(#u):not(#v):not(#w) body dialog.profile-panel{width:min(620px,calc(100vw - 24px))!important}
-html:not(#u):not(#v):not(#w) body dialog.profile-panel .profile-panel-editor{margin-top:18px;border-top:1px solid var(--u-line-2)}
 /* JLPT level on each word */
 html:not(#u):not(#v):not(#w) body .main .record.word-row .word-jlpt{display:inline-block;margin-left:10px;padding:1px 7px;border-radius:2px;font-family:var(--u-mono);font-size:10.5px;letter-spacing:.08em;color:#120d0c;background:var(--g-gold);vertical-align:1px}
 html:not(#u):not(#v):not(#w) body .main .record.word-row .word-jlpt.is-off{color:var(--g-t2,#c3ab9c);background:none;box-shadow:inset 0 0 0 1px var(--u-line-2)}

@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* web/panel-look.js thumbnails: a panel over a scene, drawn in container units (one design pixel = --pl-px of a 360 px wide scene),
+   so the Alt+T 外观 cards and the Settings preview show the same thing at any size. */
+.pl-frame{container-type:inline-size;width:100%}
+.pl-scene{--pl-px:calc(100cqw / 300);position:relative;aspect-ratio:16/10;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#140c0c center/cover no-repeat}
+.pl-panel{position:relative;width:62%;max-height:84%;overflow:hidden;isolation:isolate;border:1px solid transparent;color:#f3e6da;box-shadow:0 calc(10 * var(--pl-px)) calc(28 * var(--pl-px)) calc(-10 * var(--pl-px)) rgba(0,0,0,.8)}
+.pl-panel.pl-card{width:52%}
+.pl-layer{position:absolute;inset:0;z-index:-1;background:#16121a;overflow:hidden}
+.pl-layer>i{position:absolute;inset:0;background:center/cover no-repeat}
+.pl-layer>.pl-glass{inset:calc(-24 * var(--pl-px))}
+.pl-body{position:relative;display:flex;flex-direction:column;gap:calc(5 * var(--pl-px));padding:calc(12 * var(--pl-px)) calc(14 * var(--pl-px));font:500 calc(10.5 * var(--pl-px))/1.35 var(--g-sans,"Microsoft YaHei",sans-serif)}
+.pl-title{color:#edb56e;font-weight:600;font-size:calc(11 * var(--pl-px))}
+.pl-row{display:flex;align-items:center;gap:calc(10 * var(--pl-px))}
+.pl-line{display:block;flex:1;height:calc(5 * var(--pl-px));border-radius:99px;background:rgba(243,230,218,.55)}
+.pl-switch{display:block;flex:none;width:calc(20 * var(--pl-px));height:calc(10 * var(--pl-px));border-radius:99px;background:rgba(255,255,255,.22)}
+.pl-switch.on{background:#c8323f}
+.pl-word{font:600 calc(20 * var(--pl-px))/1.2 "Yu Mincho","Noto Serif JP",serif}
+.pl-def{font-size:calc(10 * var(--pl-px))}
+.pl-def.dim{opacity:.7}
+.pl-log>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-tr{opacity:.75}
+/* hosts style small, b and span themselves (the Alt+T menu sizes them with id-weighted rules): every size is --pl-fs, which a host
+   can apply with its own weight (web/reader/modules/background.js) */
+.pl-body{--pl-fs:calc(10.5 * var(--pl-px))}
+.pl-title{--pl-fs:calc(11 * var(--pl-px))}
+.pl-name,.pl-tr{--pl-fs:calc(9 * var(--pl-px))}
+.pl-word{--pl-fs:calc(20 * var(--pl-px))}
+.pl-reading{--pl-fs:calc(10 * var(--pl-px))}
+.pl-def{--pl-fs:calc(10 * var(--pl-px))}
+.pl-body,.pl-body *{margin:0!important;letter-spacing:0!important;text-transform:none!important;font-size:var(--pl-fs)!important;line-height:1.35!important}
+.pl-body{color:#f3e6da!important}
+.pl-title,.pl-name{color:#edb56e!important}
+.pl-reading{color:#efd49c!important;margin-left:calc(6 * var(--pl-px))!important}

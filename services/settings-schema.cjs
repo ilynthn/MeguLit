@@ -118,8 +118,8 @@ for(const[panel,names]of Object.entries(panelNames)){
 }
 field('library','steamPath','Steam 安装目录','Steam folder','Steam フォルダ');field('library','folders','其他游戏目录（一行一个）','Other game folders (one per line)','ほかのゲームフォルダ（1行に1つ）',
  'multiline');
-bool('library','nsfw','显示成人向封面和成人向类型（NSFW，默认关）','Show adult covers and adult genres (NSFW, off by default)','成人向けの表紙とジャンルを表示（NSFW・既定はオフ）');
-bool('library','spoilerTags','类型和题材包含剧透的（默认关）','Include genres and themes that are spoilers (off by default)','ネタバレになるジャンル・題材も表示（既定はオフ）');
+bool('library','nsfw','显示成人向封面和成人向类型（NSFW）','Show adult covers and adult genres (NSFW)','成人向けの表紙とジャンルを表示（NSFW）');
+bool('library','spoilerTags','显示含剧透的类型和题材','Show genres and themes that are spoilers','ネタバレになるジャンル・題材も表示');
 choice('library','infoSource','作品和游戏社介绍的来源','Source of work and developer introductions','作品・ブランド紹介の取得元',[option('auto','自动（中文界面用 Bangumi 的中文简介，没有再用萌娘百科、Bangumi 日文简介、VNDB；其他语言用 VNDB）','Automatic (Chinese introductions from Bangumi in the Chinese UI, then Moegirlpedia, then Bangumi in Japanese, then VNDB; VNDB in other languages)','自動（中国語 UI は Bangumi の中国語紹介→萌娘百科→Bangumi の日本語紹介→VNDB、他の言語は VNDB）'),option('moegirl','萌娘百科优先（任何界面语言），没有再用 VNDB','Moegirlpedia first (any UI language), then VNDB','萌娘百科を優先（どの言語でも）、なければ VNDB'),option('bangumi','Bangumi 优先（任何界面语言），没有再用 VNDB','Bangumi first (any UI language), then VNDB','Bangumi を優先（どの言語でも）、なければ VNDB'),option('bangumi-only','只用 Bangumi','Bangumi only','Bangumi のみ'),option('vndb','只用 VNDB','VNDB only','VNDB のみ')]);
 bool('library','autoSeries','自动识别游戏系列','Automatically recognize game series','ゲームシリーズを自動認識');
 /* E370: anonymous adaptation records (hook stream, embed result, calibration) shared between users; off stops both directions */
@@ -160,7 +160,7 @@ bool('reader','history_enabled','保存阅读历史','Save reading history','読
  'sentence_window_inverted','翻转原文与译文位置','Reverse source and translation order','原文と翻訳の順序を反転');
 const groups=[['translation','翻译','Translation','翻訳'],['dictionary','辞典与解释','Dictionaries and explanations','辞書・解説'],['lookup','查词与高亮','Lookup and highlighting',
  '単語検索・色分け'],['study','学习与复习','Study and review','学習・復習'],['reader','阅读记录','Reading records','読書記録'],['text','文字与注音','Text and furigana','文字・ふりがな'],['embedding',
- '内嵌与 Hook','Embedding and Hook','埋め込み・Hook'],['immersion','沉浸模式','Immersion','没入モード'],['position','位置与 OCR','Position and OCR','位置・OCR'],['panels','游戏内面板','In-game panels',
+ '读取与显示','Capture and display','取得・表示'],['immersion','沉浸模式','Immersion','没入モード'],['position','阅读框位置','Reader position','字幕の位置'],['panels','游戏内面板','In-game panels',
  'ゲーム内パネル'],['speech','语音','Speech','音声'],['anki','Anki','Anki','Anki'],['library','游戏库','Library','ライブラリ'],['background','主页背景','Home background','ホーム背景'],['online',
  '联网服务','Online services','オンラインサービス']].map(([id,zh,en,ja])=>({id,label:{zh,en,ja}}));
 for(const field of fields)if(field.scope==='dictionary'&&/^lookupProfiles\.(deepseek|gemini)\.baseUrl$/.test(field.key))field.readOnly=true;
@@ -181,7 +181,7 @@ num('reader','history_line_height','对话记录行高','Dialogue history line s
   25,.5],['englishOutlineWidth','英文描边粗细','English outline width','英語の縁取りの太さ',0,4,.05]])num('text',key,zh,en,ja,min,max,step);
  field('text','englishOutlineColor','英文描边颜色','English outline color','英語の縁取り色','color');}
 // New-game tip (E215): shown at each of a work's first five launches unless turned off here.
-bool('reader','new_game_tip','新游戏推进提示','New-game tip','ニューゲームの案内');
+bool('reader','new_game_tip','新作品开头提示','Tip when a new game starts','新しい作品の開始時の案内');
 // E377 online services: the leaderboard opt-in and the shared relay address (services/relay-config.cjs).
 bool('online','leaderboardEnabled','参加排行榜','Join the leaderboard','ランキングに参加');
 field('online','leaderboardName','排行榜昵称','Leaderboard nickname','ランキングのニックネーム');

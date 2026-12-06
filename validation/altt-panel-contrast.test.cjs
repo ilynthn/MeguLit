@@ -676,9 +676,11 @@ if (require.main === module) {
     if (state.stale.delete(ref)) state.reclaimed = true;
     revoke(url);
    };
-   let jpegs = 0;
+   /* each render encodes its picture, then (a white picture is squeezed) its readable copy, both PNG since 2026-12-07:
+      the third encode after defer is the second panel's picture */
+   let encodes = 0;
    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
-    if (state.defer && type === 'image/jpeg' && ++jpegs === 2) {
+    if (state.defer && type === 'image/png' && ++encodes === 3) {
      return toBlob.call(this,blob => {state.resume = () => callback(blob);},type,quality);
     }
     return toBlob.call(this,callback,type,quality);

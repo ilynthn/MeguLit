@@ -105,7 +105,7 @@ export function mountEmailLogin(box,{api,locale,esc,toast,kinds=()=>null,onDone=
  const finish=async method=>{
   let suggestPassword=false;
   if(method==='code'&&suggest){try{const me=await api('account_me',{});suggestPassword=!me?.hasPassword;}catch{}}
-  /* 1.4.32 every sign-in (drawer, leaderboard, forum, Settings) applies sharing on by default here, once per install,
+  /* 1.4.32 every sign-in (个人主页 page, leaderboard, forum, Settings) applies sharing on by default here, once per install,
      before the entry repaints its switches (sharing-notice.js, services/leaderboard.cjs sharingDefaults) */
   await showSharingNotice({api,locale,esc}).catch(()=>{});
   await onDone({method,suggestPassword});

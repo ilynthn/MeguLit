@@ -311,7 +311,7 @@ test('privacy: synced per-game settings carry no paths, local paths survive a re
 test('UI and wiring: settings page, bridge hook, ACCOUNTS.md router note',()=>{
  const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
  const ui=read('web/account-ui.js');for(const s of ['联网服务还在准备中','立即同步','退出登录','删除账号（含云端数据）','今すぐ同期','Sync now'])assert.ok(ui.includes(s),s);
- assert.match(read('web/settings-layout.js'),/ids\.push\('account'\)/);assert.match(read('web/settings.js'),/section==='account'/);
+ /* 2026-12-07 账号 is the top block of 账号与联网 (online); the old id still opens it */assert.match(read('web/settings-layout.js'),/account:\{to:'online',block:'account'\}/);assert.match(read('web/settings.js'),/dataset\.block='account'[^]*renderAccount\(\{target:box/);
  assert.match(read('services/bridge.cjs'),/startsWith\('account_'\)/);
  assert.match(read('relay/ACCOUNTS.md'),/isAccountsPath\(path\)/);
  for(const f of ['services/account.cjs','web/account-ui.js'])assert.doesNotMatch(read(f).split('\n').slice(1).join('\n'),/(^|[;{}])\s*\/\/(?!\/)/m,f+' has no inline // comments');

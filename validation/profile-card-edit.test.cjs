@@ -1,10 +1,10 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 1.4.33 (店主: 「编辑资料」和下面的「资料卡内容」是两套入口；签名根本不需要单开一个设置，直接点就可以设置了): your own
-   card in the 个人主页 drawer is edited where it shows. There is no edit mode and no signature / favourite-game fields
+   card on the 个人主页 page is edited where it shows. There is no edit mode and no signature / favourite-game fields
    below the card; an empty banner invites a picture. Clicking the signature turns it into a box: Enter saves and the
    card shows the new one at once, Esc puts the old one back, leaving the box saves, a refusal keeps the text with its
-   reason. The games end with a + slot (MeguLit's own list, above the modal drawer so the mouse reaches it) and × takes
+   reason. The games end with a + slot (MeguLit's own list, where the mouse reaches it) and × takes
    one off. Every save keeps the other parts as last saved, and the sharing switch below saves over the card's latest. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startWeb,startEdge}=require('./library-views-perf.cjs');
@@ -36,8 +36,9 @@ test('profile card: edited in place (no edit mode, no duplicate fields), an empt
     if(action==='profile_covers')return {covers:{}};
     return null;};
    const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-   const {openProfilePanel}=await import('/profile-panel.js');
-   const panel=window.panel=await openProfilePanel({api,locale:'en',esc,toast:()=>{}});
+   const {mountProfilePage}=await import('/profile-page.js');
+   const panel=window.panel=document.createElement('div');panel.className='main';document.body.append(panel);
+   await mountProfilePage(panel,{api,locale:'en',esc,toast:()=>{}});
    await wait(()=>panel.querySelector('.pcard-fig-main')&&panel.querySelector('[name=profilePublic]')&&(panel.querySelector('.pcard-cover-add .select-trigger')||panel.querySelector('[data-edit-profile]')));
    return {editMode:panel.querySelectorAll('[data-edit-profile],[aria-pressed]').length,
     fieldsBelowCard:[...panel.querySelectorAll('[data-editor] :is([name=profileBio],[data-add-favorite],[data-remove-favorite],[data-profile-public])')].length,
@@ -84,7 +85,7 @@ test('profile card: edited in place (no edit mode, no duplicate fields), an empt
 
    const toggle=panel.querySelector('[name=profilePublic]');toggle.checked=false;toggle.dispatchEvent(new Event('change'));
    await wait(()=>saves.length===6);
-   panel.close();
+   panel.remove();
    return {opened,saved,escaped,refused,blurred,offered,reachable,added,removed,saves:saves.map(s=>({bio:s.bio,favorites:s.favorites.map(f=>f.title),public:s.public}))};
   })()`);
   assert.equal(result.opened,true,'a click on the signature opens a box with the cursor in it');
@@ -93,7 +94,7 @@ test('profile card: edited in place (no edit mode, no duplicate fields), an empt
   assert.deepEqual(result.refused,{kept:'BAD',reason:true},'a refused signature stays in the box with its reason');
   assert.deepEqual(result.blurred,{bio:'Two explosions',error:true},'leaving the box saves');
   assert.deepEqual(result.offered,['Beta','Gamma'],'the + list offers library games not already chosen');
-  assert.equal(result.reachable,true,'the + list is not hidden under the modal drawer');
+  assert.equal(result.reachable,true,'the + list is not hidden under anything');
   assert.deepEqual(result.added,{favourites:['Alpha','Beta'],count:'3'});
   assert.deepEqual(result.removed,['Beta']);
   assert.deepEqual(result.saves,[
@@ -138,8 +139,9 @@ test('profile card: changes made while a save is still on the way are kept',{ski
     if(action==='profile_covers')return {covers:{}};
     return null;};
    const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-   const {openProfilePanel}=await import('/profile-panel.js');
-   const panel=await openProfilePanel({api,locale:'en',esc,toast:()=>{}});
+   const {mountProfilePage}=await import('/profile-page.js');
+   const panel=document.createElement('div');panel.className='main';document.body.append(panel);
+   await mountProfilePage(panel,{api,locale:'en',esc,toast:()=>{}});
    await wait(()=>panel.querySelector('.pcard-fig-main')&&panel.querySelector('[name=profilePublic]')&&panel.querySelector('[data-remove-favorite]'));
    const titles=()=>[...panel.querySelectorAll('.pcard [data-cover-title]')].map(li=>li.dataset.coverTitle);
    const removeGame=title=>panel.querySelector('.pcard [data-cover-title="'+title+'"] [data-remove-favorite]').click();
@@ -165,7 +167,7 @@ test('profile card: changes made while a save is still on the way are kept',{ski
    box().value='Second, changed';press('Enter');
    await release();
    const enteredTwice={bio:bio(),box:!!box()};
-   panel.close();
+   panel.remove();
    return {games,typedOn,typedOnSaved,enteredTwice,bioSaves:saves.map(s=>s.bio),savedBio:profile.bio,savedGames:profile.favorites.map(f=>f.title)};
   })()`);
   assert.deepEqual(result.games.shown,['Gamma'],'both games taken off stay off on the card');

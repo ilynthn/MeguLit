@@ -43,11 +43,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const hex=v=>/^#[0-9a-f]{6}$/i.test(String(v||''))?v:'';
 /* 2026-11-14 the value is url("…"): its double quotes ended the style="…" attribute it is written into, so the stage stayed
    black and 背景/模糊/变暗/饱和度 showed nothing. Escape them; with the home background off, use the default art. */
-const homeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim();
+export const homeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim();
  const img=v&&v!=='none'?v:`url("assets/default-background-${document.documentElement.dataset.theme==='light'?'light':'dark'}.webp")`;return img.replace(/"/g,'&quot;');};
-const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读'},
- ja:{title:'プレビュー',hint:'変更はすぐここに反映されます',next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書'},
- en:{title:'Live preview',hint:'Changes show here at once',next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup'}};
+const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',how:{text:'指着或拖动哪一项，预览就标出它改的地方',panels:'先选上面的面板，指着哪条滑条，预览就标出它改的那一层'},next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读',editing:'正在调：',guide:{lines:'行距',letters:'字距',gap:'日文与译文的间距',padX:'左右边距',padY:'上下边距',width:'换行宽度'}},
+ ja:{title:'プレビュー',hint:'変更はすぐここに反映されます',how:{text:'項目を指すかドラッグすると、変わる部分をプレビューに示します',panels:'上でパネルを選び、スライダーを指すと、変わる層をプレビューに示します'},next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書',editing:'調整中：',guide:{lines:'行間',letters:'字間',gap:'原文と翻訳の間隔',padX:'左右の余白',padY:'上下の余白',width:'折り返し幅'}},
+ en:{title:'Live preview',hint:'Changes show here at once',how:{text:'Point at or drag a setting and the preview marks what it changes',panels:'Pick a panel above, then point at a slider and the preview marks the layer it changes'},next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup',editing:'Adjusting: ',guide:{lines:'Line spacing',letters:'Letter spacing',gap:'Gap to the translation',padX:'Side padding',padY:'Top and bottom padding',width:'Line width'}}};
 
 function readValues(form,values){
  const v={...values};
@@ -77,7 +77,7 @@ function textPreview(box,s,readerLayout){
  const show=v.display||'bilingual',inline=show==='bilingual'&&v.translationInline;
  const tag=inline?'span':'div';
  const jaHtml=show==='chinese'?'':`<${tag} class="sp-ja" style="font-family:${jaFont};font-size:${v.japaneseSize*k}px;font-weight:${v.japaneseBold?700:500};letter-spacing:${(Number(v.japaneseSpacingPx)||0)*k}px;line-height:${lh};${jaPaint}${grad?`filter:${gradientOutline(v)};`:`text-shadow:${join(outline(v.japaneseOutline,v.japaneseOutlineColor,v.japaneseOutlineWidth),shadow)};`}">${ja}</${tag}>`;
- const zhHtml=show==='japanese'?'':`<${tag} class="sp-zh" style="font-family:${zhFont};font-size:${v.translationSize*k}px;font-weight:${v.chineseBold?700:500};letter-spacing:${(Number(v.chineseSpacingPx)||0)*k}px;line-height:${1.5+(Number(v.translationLineHeight)||0)};margin-${inline?'left':'top'}:${(inline?Math.max(4,Number(v.gap)||0):Number(v.gap)||0)*k}px;max-width:${Number(v.translationWidth)>0?v.translationWidth+'%':'none'};color:${hex(v.textColor)||'#fffaf2'};opacity:.92;text-shadow:${join(outline(v.chineseOutline,v.chineseOutlineColor,v.chineseOutlineWidth),shadow)}">${esc(SAMPLE.zh)}</${tag}>`;
+ const zhHtml=show==='japanese'?'':`<${tag} class="sp-zh" style="font-family:${zhFont};font-size:${v.translationSize*k}px;font-weight:${v.chineseBold?700:500};letter-spacing:${(Number(v.chineseSpacingPx)||0)*k}px;line-height:${1.5+(Number(v.translationLineHeight)||0)};margin-${inline?'left':'top'}:${(inline?Math.max(4,Number(v.gap)||0):Number(v.gap)||0)*k}px;max-width:${Number(v.translationWidth)>0?v.translationWidth+'%':'none'};color:${hex(v.textColor)||'#fffaf2'};opacity:.92;text-shadow:${join(outline(v.chineseOutline,v.chineseOutlineColor,v.chineseOutlineWidth),shadow)}">${[...SAMPLE.zh].map(c=>`<span class="sp-z">${esc(c)}</span>`).join('')}</${tag}>`;
  box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene" style="background-image:${homeImage()}"><div class="sp-window" style="padding:${Math.max(0,(Number(v.paddingY)||0)*k)+14}px ${Math.max(0,(Number(v.paddingX)||0)*k)+22}px"><div class="sp-name">${SAMPLE.name}</div>${jaHtml+zhHtml}</div></div>`;
  typewriter(box,v);
 }
@@ -90,25 +90,50 @@ function typewriter(box,v){
   cs.forEach(c=>c.style.visibility='hidden');tick();},1600);};
  box.__tw=setTimeout(tick,step);
 }
-function panelPreview(box,s,kind,locale){
- const t=T[locale]||T.zh,p=n=>Number(s[`panels.${kind}.${n}`]),surface=s[`surfaces.${kind}`]||'image';
- const image=surface==='image'||surface==='both',glass=surface==='glass'||surface==='both';
- const alpha=Math.max(0,Math.min(100,p('alpha')))/100,border=Math.max(0,Math.min(100,p('border')))/100;
- const pic=image?`<div class="sp-pic" style="background-image:${homeImage()};filter:blur(${p('blur')}px) brightness(${1-p('dim')/100}) saturate(${p('saturate')}%)"></div>`:'';
- const glassStyle=glass?`backdrop-filter:blur(${p('glassBlur')}px) brightness(${1-p('glassDim')/100}) saturate(${p('glassSaturate')}%);-webkit-backdrop-filter:blur(${p('glassBlur')}px) brightness(${1-p('glassDim')/100}) saturate(${p('glassSaturate')}%);`:'';
- const body={
-  menu:`<div class="sp-p-title">MeguLit · ${t.menu}</div>${['启用中文翻译','结合前文翻译','逐字显示','假名注音'].map((l,i)=>`<div class="sp-p-row"><span>${l}</span><i class="${i!==2?'on':''}"></i></div>`).join('')}`,
-  log:`<div class="sp-p-title">${t.log}</div>${[['めぐみん','「我が名はめぐみん！」','「吾名惠惠！」'],['','風が冷たい夜だった。','那是个寒风凛冽的夜晚。'],['カズマ','「またか……」','「又来了……」']].map(([n,j,z])=>`<div class="sp-p-log"><b>${n||'旁白'}</b><span>${j}<small>${z}</small></span></div>`).join('')}`,
-  card:`<div class="sp-p-word">漆黒<small>しっこく</small></div><div class="sp-p-def">名詞・形容動詞 · 漆黑；乌黑发亮的黑色</div><div class="sp-p-def dim">例：漆黒の闇に包まれる</div>`
- }[kind];
- box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene sp-scene-panel" style="background-image:${homeImage()}"><div class="sp-panel sp-${kind}" style="border-radius:${p('radius')}px;border:1px solid rgba(255,236,214,${(.05+border*.6).toFixed(3)});${glassStyle}">${pic}<div class="sp-tint" style="background:rgba(22,14,16,${alpha.toFixed(3)})"></div><div class="sp-body">${body}</div></div></div>`;
+/* 游戏内面板: the same live thumbnail as the Alt+T 外观 cards (web/panel-look.js) */
+function panelPreview(box,s,kind){
+ const P=window.MeguPanelLook;if(!P)return;const p=n=>s[`panels.${kind}.${n}`],v={surface:s[`surfaces.${kind}`]||'image'};
+ for(const g of P.GROUPS)for(const k of g.keys)v[k]=p(k);
+ box.querySelector('.sp-stage').innerHTML=P.thumb(kind,v,{scene:homeImage(),picture:homeImage()});
 }
+
+/* 2026-12-07 (owner: 「好多东西都是盲操」): the setting under the pointer (or being dragged) is marked on the preview. Text: the
+   part it changes is outlined, and spacing gets guide lines (line boxes, letter boxes, the gap, the padding, the line width).
+   Panels: the layer a slider changes is brought forward (data-part). The guides measure the drawn preview, so they follow it. */
+const GUIDES=[[/^lineHeight$/,'lines','.sp-ja'],[/^translationLineHeight$/,'lines','.sp-zh'],[/^japaneseSpacingPx$/,'letters','.sp-ja .sp-c'],[/^chineseSpacingPx$/,'letters','.sp-zh .sp-z'],
+ [/^gap$/,'gap'],[/^paddingX$/,'padX'],[/^paddingY$/,'padY'],[/^translationWidth$/,'width','.sp-zh'],[/^(ruby|furigana)/,'box','.sp-ja rt'],
+ [/^(japanese|textGradient|textColor|readText|english|typewriter|display|autoScale|shadow)/,'box','.sp-ja'],[/^(chinese|translation)/,'box','.sp-zh']];
+function textGuides(box,t){
+ const scene=box.querySelector('.sp-scene');scene?.querySelector('.sp-guides')?.remove();const key=box.dataset.focus;if(!scene||!key)return;
+ const rule=GUIDES.find(([re])=>re.test(key));if(!rule)return;const [,kind,selector]=rule;
+ const base=scene.getBoundingClientRect(),z=base.width/(scene.offsetWidth||base.width||1)||1;
+ const rel=r=>({x:(r.left-base.left)/z,y:(r.top-base.top)/z,w:r.width/z,h:r.height/z});
+ const layer=document.createElement('div');layer.className='sp-guides';layer.dataset.kind=kind;layer.setAttribute('aria-hidden','true');
+ const add=(cls,{x,y,w,h},label)=>{const d=document.createElement('i');d.className='sp-g '+cls;d.style.cssText=`left:${x}px;top:${y}px;width:${Math.max(0,w)}px;height:${Math.max(0,h)}px`;if(label)d.dataset.label=label;layer.append(d);return d;};
+ const one=selector&&scene.querySelector(selector),win=scene.querySelector('.sp-window');
+ if(kind==='box')scene.querySelectorAll(selector).forEach((el,i)=>add('sp-g-box',rel(el.getBoundingClientRect())));
+ else if(kind==='lines'&&one){
+  /* each line box: centred on the glyphs of that line, as tall as the computed line height */
+  const range=document.createRange();range.selectNodeContents(one);const lh=parseFloat(getComputedStyle(one).lineHeight)||0,area=rel(one.getBoundingClientRect()),rows=[];
+  for(const r of range.getClientRects()){if(!r.width)continue;const mid=(r.top+r.bottom)/2;const row=rows.find(x=>Math.abs(x.mid-mid)<4*z);if(!row)rows.push({mid});}
+  rows.sort((a,b)=>a.mid-b.mid).forEach((row,i)=>add('sp-g-line',{x:area.x,y:(row.mid-base.top)/z-lh/2,w:area.w,h:lh},i===0?t.guide.lines:''));}
+ else if(kind==='letters')[...scene.querySelectorAll(selector)].slice(0,12).forEach((el,i)=>add('sp-g-letter',rel(el.getBoundingClientRect()),i===0?t.guide.letters:''));
+ else if(kind==='gap'){const ja=scene.querySelector('.sp-ja'),zh=scene.querySelector('.sp-zh');if(ja&&zh){const a=rel(ja.getBoundingClientRect()),b=rel(zh.getBoundingClientRect());
+  const top=Math.min(a.y+a.h,b.y),bottom=Math.max(a.y+a.h,b.y);add('sp-g-gap',{x:Math.min(a.x,b.x),y:top,w:Math.max(a.w,b.w),h:Math.max(2,bottom-top)},t.guide.gap);}}
+ else if((kind==='padX'||kind==='padY')&&win){const w=rel(win.getBoundingClientRect()),cs=getComputedStyle(win),pl=parseFloat(cs.paddingLeft),pr=parseFloat(cs.paddingRight),pt=parseFloat(cs.paddingTop),pb=parseFloat(cs.paddingBottom);
+  if(kind==='padX'){add('sp-g-pad',{x:w.x,y:w.y,w:pl,h:w.h},t.guide.padX);add('sp-g-pad',{x:w.x+w.w-pr,y:w.y,w:pr,h:w.h});}
+  else{add('sp-g-pad',{x:w.x,y:w.y,w:w.w,h:pt},t.guide.padY);add('sp-g-pad',{x:w.x,y:w.y+w.h-pb,w:w.w,h:pb});}}
+ else if(kind==='width'&&one){const a=rel(one.getBoundingClientRect());add('sp-g-box',a);add('sp-g-edge',{x:a.x+a.w-1,y:a.y-6,w:2,h:a.h+12},t.guide.width);}
+ if(layer.childElementCount)scene.append(layer);
+}
+/* 游戏内面板: which layer of the panel a slider changes */
+const panelPart=key=>/^panels\./.test(key)?window.MeguPanelLook?.groupOf(key)||'':'';
 
 export function mountSettingsPreview({content,section,values,locale,readerLayout}){
  if(!['text','panels'].includes(section)||!values)return;
  const form=content.querySelector('#advanced-settings-form');if(!form)return;
  const t=T[locale]||T.zh,box=document.createElement('section');box.className='sp-preview';box.setAttribute('aria-label',t.title);
- box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small>${t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}</div><div class="sp-stage"></div>`;
+ box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small class="sp-cap">${t.how?.[section]||t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}</div><div class="sp-stage"></div>`;
  box.querySelectorAll('.sp-read button').forEach(b=>b.addEventListener('click',()=>{box.dataset.read=b.dataset.read;box.querySelectorAll('.sp-read button').forEach(x=>x.setAttribute('aria-pressed',
   String(x===b)));draw();}));
  box.querySelector('.sp-next')?.addEventListener('click',()=>{lineIndex=(lineIndex+1+Math.floor(Math.random()*(LINES.length-1)))%LINES.length;draw();});
@@ -125,9 +150,20 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
-  v,readerLayout);else panelPreview(box,v,activeKind(),locale);fit();});};
+  v,readerLayout);else panelPreview(box,v,activeKind());fit();if(section==='text')textGuides(box,t);});};
+ /* the setting under the pointer, focused or being changed is the one marked; the chip names it */
+ const chip=document.createElement('span');chip.className='sp-focus';chip.hidden=true;box.querySelector('.sp-head').append(chip);
+ const keyOf=target=>{const row=target?.closest?.('.settings-row');return row&&form.contains(row)?row.querySelector('[name]')?.name||'':'';};
+ const mark=key=>{if((box.dataset.focus||'')===key)return;if(key)box.dataset.focus=key;else delete box.dataset.focus;
+  const part=section==='panels'?panelPart(key):'';if(part)box.dataset.part=part;else delete box.dataset.part;
+  const label=key&&form.elements.namedItem(key)?.closest('.settings-row')?.querySelector('.settings-label')?.textContent.trim();
+  chip.textContent=label?t.editing+label:'';chip.hidden=!label||section==='panels'&&!part;if(section==='text')textGuides(box,t);};
+ form.addEventListener('pointerover',event=>{if(!event.buttons)mark(keyOf(event.target));});
+ form.addEventListener('pointerleave',event=>{if(!event.buttons&&!form.contains(document.activeElement?.closest?.('.settings-row')))mark('');});
+ form.addEventListener('focusin',event=>mark(keyOf(event.target)));
+ form.addEventListener('focusout',event=>{if(!keyOf(event.relatedTarget))mark('');});
  const onResize=()=>{if(!box.isConnected){removeEventListener('resize',onResize);return;}pin();draw();};addEventListener('resize',onResize,{passive:true});requestAnimationFrame(pin);
- form.addEventListener('input',e=>{if(e.target.type==='color')e.target.dataset.touched='1';draw();});form.addEventListener('change',draw);
+ form.addEventListener('input',e=>{if(e.target.type==='color')e.target.dataset.touched='1';mark(keyOf(e.target));draw();});form.addEventListener('change',draw);
  form.querySelector('.settings-page-tabs')?.addEventListener('click',()=>setTimeout(draw,0));
  if(typeof ResizeObserver==='function')new ResizeObserver(draw).observe(box);
  draw();

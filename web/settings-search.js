@@ -53,20 +53,22 @@ export function globalSearchEntries(data,text){return [
  {scope:'background',key:'homeLines',label:{zh:'背景细线纹理 横线 条纹 扫描线',en:'Background fine line texture horizontal lines stripes scan lines',ja:'背景の細い線 横線 走査線'}},
  {scope:'general',key:'closeAsk',label:{zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'}},
  {scope:'background',key:'homeBackground',label:{zh:'主页背景图片 选择图片 调整显示区域 使用已有背景图',en:'Home background image crop',ja:'ホーム背景画像'}},
+ {scope:'study',key:'learningGoal',label:{zh:'学习目标 倒计时 课程顺序 考试 JLPT',en:'Study goal countdown lesson order exam JLPT',ja:'学習目標 カウントダウン 講座の順番 試験 JLPT'}},
  {scope:'data',key:'backup',label:{zh:'数据导入导出备份恢复',en:'Data import export backup restore',ja:'データ バックアップ 復元'}}
  ,{scope:'hotkeys',key:'hotkeys',label:{zh:'热键 快捷键 Alt+T Alt+H Alt+M Alt+L 鼠标侧键 中键 自定义按键',en:'Hotkeys shortcuts keyboard mouse side button middle button',ja:'ホットキー ショートカット キー マウス サイドボタン'}}
  ,{scope:'speech',key:'voice-preview',label:{zh:'语音角色 情感 试听 惠惠咏唱 推荐声音下载',en:'Voice character emotion preview recommended voice downloads',ja:'音声キャラクター 感情 試聴 おすすめの声'}}
  ,{scope:'translation',key:'local-models',label:{zh:'翻译方式 免费在线机翻 API 本地翻译模型 下载部署 启动服务',en:'Translation type free online API local models download deploy server',
   ja:'翻訳方式 無料オンライン API ローカルモデル ダウンロード サーバー'}}
  ];}
-export function mountSettingsSearch({content,data,text,locale,esc,navigate}){
+/* pathOf / helpOf come from settings-layout.js and settings-help.js (passed in, so this file stays import-free) */
+export function mountSettingsSearch({content,data,text,locale,esc,navigate,pageOf=id=>id,pathOf=()=>'',helpOf=()=>''}){
  const search=content.querySelector(':scope > .settings-search')||document.createElement('input'),results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
   search.type='search';search.className='settings-search';search.placeholder={zh:'搜索全部设置，支持拼音…',en:'Search all settings…',ja:'すべての設定を検索…'}[locale];search.setAttribute('aria-label',
   search.placeholder);results.className='settings-search-results';results.hidden=true;results.replaceChildren();search.value='';if(!search.isConnected)content.prepend(search,
   results);
  const entries=globalSearchEntries(data,text);
  search.oninput=()=>{const query=search.value.trim();results.hidden=!query;content.classList.toggle('searching',!!query);if(!query){results.replaceChildren();return;
-  }const found=entries.filter(item=>matchesSetting(item,query));results.innerHTML=found.length?found.map((item,index)=>`<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(data.groups.find(group=>group.id===item.scope)?.label[locale]||text.settings)} →</small></button>`).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
+  }const found=entries.filter(item=>matchesSetting(item,query));/* 2026-12-07 each hit says where it lives (分组 › 页) and what it does in one line */results.innerHTML=found.length?found.map((item,index)=>{const help=helpOf(item.scope,item.key,locale);return `<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(pathOf(pageOf(item.scope),locale)||data.groups.find(group=>group.id===pageOf(item.scope))?.label[locale]||text.settings)}</small>${help?`<em>${esc(help)}</em>`:''}</button>`;}).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
   results.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>navigate(found[Number(button.dataset.result)]));};
  return search;
 }

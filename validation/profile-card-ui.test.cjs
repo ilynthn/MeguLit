@@ -1,7 +1,7 @@
 'use strict';
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 1.4.32 the profile card in headless Edge: your own banner can be added (3:1 crop, WebP upload) and removed from the
-   个人主页 drawer; another reader's card shows only what the service returned as public; the "sharing is on" corner
+   个人主页 page; another reader's card shows only what the service returned as public; the "sharing is on" corner
    card shows when the service says it applied the default, marks it seen, and does not show otherwise. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {startWeb,startEdge}=require('./library-views-perf.cjs');
@@ -18,7 +18,7 @@ test('profile card: banner upload and removal, another reader shows only public 
   const base=`http://127.0.0.1:${server.address().port}`;
   await browser.send('Page.navigate',{url:base+'/profile-card.css'});
   for(let i=0;i<100&&!(await browser.evaluate(`document.readyState==='complete'&&!!document.head&&location.pathname.endsWith('.css')`).catch(()=>false));i++)await new Promise(r=>setTimeout(r,50));
-  /* your own drawer: the empty banner's invitation opens edit mode and adds a banner through the crop window; change / remove then sit on the banner */
+  /* your own page: the empty banner's invitation opens edit mode and adds a banner through the crop window; change / remove then sit on the banner */
   const own=await browser.evaluate(`(async()=>{${STYLES}${wait}
    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=600;const ctx=canvas.getContext('2d');ctx.fillStyle='#5a2030';ctx.fillRect(0,0,1200,600);ctx.fillStyle='#edb56e';ctx.fillRect(400,200,400,200);
    const png=await new Promise(resolve=>canvas.toBlob(resolve));
@@ -37,8 +37,9 @@ test('profile card: banner upload and removal, another reader shows only public 
     if(action==='profile_covers')return {covers:{}};
     if(action==='leaderboard_library')return [];
     return null;};
-   const toasts=[];const profile=await import('/profile-panel.js');
-   const panel=await profile.openProfilePanel({api,locale:'en',esc:s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),toast:m=>toasts.push(m)});
+   const toasts=[];const profile=await import('/profile-page.js');
+   const panel=document.createElement('div');panel.className='main';document.body.append(panel);
+   await profile.mountProfilePage(panel,{api,locale:'en',esc:s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),toast:m=>toasts.push(m)});
    await wait(()=>panel.querySelector('[data-banner-pick]'));
    const before={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick] b')?.textContent,remove:!!panel.querySelector('[data-banner-remove]'),
     figure:panel.querySelector('.pcard-fig-main b')?.textContent,favourite:panel.querySelector('[data-cover-title]')?.dataset.coverTitle};
@@ -54,7 +55,7 @@ test('profile card: banner upload and removal, another reader shows only public 
    panel.querySelector('[data-banner-remove]').click();
    await wait(()=>!panel.querySelector('.pcard-banner img'));
    const removed={image:!!panel.querySelector('.pcard-banner img'),add:panel.querySelector('[data-banner-pick] b')?.textContent,called:window.calls.includes('leaderboard_banner_remove'),toast:toasts.at(-1)};
-   panel.close();
+   panel.remove();
    return {crop:!!crop,before,after,removed};
   })()`);
   assert.deepEqual(own,{crop:true,
@@ -69,12 +70,13 @@ test('profile card: banner upload and removal, another reader shows only public 
    const banner='data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
    const shared={state:'ok',pid:'0123456789abcdef',name:'Haibara',avatar:null,banner:'b'.repeat(32),banners:{['b'.repeat(32)]:banner},bio:'one chapter a day',favorites:[{title:'サクラノ詩'}],
     recent:[{title:'サクラノ詩',last:0}],games:[{title:'サクラノ詩',characters:620000,seconds:1}],stats:{characters:1284000,seconds:3600,words:7,streak:2},level:23,element:'',followers:4,following:false,me:false,canFollow:true,avatars:{}};
-   const read=()=>{const d=document.querySelector('.pcard-dialog');return {name:d.querySelector('.pcard-name')?.textContent,banner:d.querySelector('.pcard-banner img')?.getAttribute('src')===banner,
+   const read=d=>{return {name:d.querySelector('.pcard-name')?.textContent,banner:d.querySelector('.pcard-banner img')?.getAttribute('src')===banner,
     level:d.querySelector('.pcard-rank b')?.textContent,bio:d.querySelector('.pcard-bio')?.textContent,figure:d.querySelector('.pcard-fig-main b')?.textContent,
     favourites:[...d.querySelectorAll('[data-cover-title]')].map(li=>li.dataset.coverTitle),games:[...d.querySelectorAll('.pcard-game-title')].map(e=>e.textContent),
     sections:[...d.querySelectorAll('.pcard-section h4')].map(h=>h.textContent),follow:d.querySelector('[data-follow]')?.textContent||null};};
-   const open=async card=>{social.openProfileCard({pid:'0123456789abcdef',name:'Haibara'},{api:async a=>a==='leaderboard_card'?card:a==='profile_covers'?{covers:{}}:null,locale:'en',esc,toast:()=>{},avatarHTML:view.avatarHTML});
-    await wait(()=>document.querySelector('.pcard-dialog .pcard-fig-main, .pcard-dialog .lb-note:not(:empty)')&&document.querySelector('.pcard-dialog .lb-note')?.textContent!=='…');await new Promise(r=>setTimeout(r,50));const out=read();document.querySelector('.pcard-dialog').close();await wait(()=>!document.querySelector('.pcard-dialog'));return out;};
+   const open=async card=>{const host=document.createElement('div');document.body.append(host);
+    await social.mountProfileCard(host,{pid:'0123456789abcdef',name:'Haibara'},{api:async a=>a==='leaderboard_card'?card:a==='profile_covers'?{covers:{}}:null,locale:'en',esc,toast:()=>{},avatarHTML:view.avatarHTML});
+    await new Promise(r=>setTimeout(r,50));const out=read(host);host.remove();return out;};
    const full=await open(shared);
    const unshared=await open({...shared,games:[],recent:[],banner:null,banners:{}});
    const hidden=await open({state:'private'});
@@ -144,9 +146,10 @@ test('a favourite whose library cover is adult keeps the tag on a card and is ve
   const social=await import('/leaderboard-social.js'),view=await import('/leaderboard-view.js');
   const card={state:'ok',pid:'0123456789abcdef',name:'Haibara',avatar:null,banner:null,banners:{},bio:'',favorites:[{title:'Adult'},{title:'Safe'}],recent:[],games:[],
    stats:{characters:1,seconds:1,words:0,streak:0},level:1,element:'',followers:0,following:false,me:false,canFollow:false,avatars:{}};
-  social.openProfileCard({pid:'0123456789abcdef',name:'Haibara'},{api:async a=>a==='leaderboard_card'?card:a==='profile_covers'?{covers:{Adult:png+'#r18',Safe:png}}:null,locale:'en',esc:String,toast:()=>{},avatarHTML:view.avatarHTML});
-  await wait(()=>document.querySelectorAll('.pcard-dialog .pcard-cover img').length===2&&document.querySelector('.pcard-dialog .nsfw-veil'));
-  const cover=title=>{const img=document.querySelector('.pcard-dialog [data-cover-title="'+title+'"] img');return img?{tagged:img.getAttribute('src').endsWith('#r18'),veiled:img.classList.contains('nsfw-masked')&&!!img.nextElementSibling?.classList.contains('nsfw-veil')}:null;};
+  const host=document.createElement('div');document.body.append(host);
+  social.mountProfileCard(host,{pid:'0123456789abcdef',name:'Haibara'},{api:async a=>a==='leaderboard_card'?card:a==='profile_covers'?{covers:{Adult:png+'#r18',Safe:png}}:null,locale:'en',esc:String,toast:()=>{},avatarHTML:view.avatarHTML});
+  await wait(()=>host.querySelectorAll('.pcard-cover img').length===2&&host.querySelector('.nsfw-veil'));
+  const cover=title=>{const img=host.querySelector('[data-cover-title="'+title+'"] img');return img?{tagged:img.getAttribute('src').endsWith('#r18'),veiled:img.classList.contains('nsfw-masked')&&!!img.nextElementSibling?.classList.contains('nsfw-veil')}:null;};
   return {adult:cover('Adult'),safe:cover('Safe')};
  })()`));
  assert.deepEqual(result,{adult:{tagged:true,veiled:true},safe:{tagged:false,veiled:false}});

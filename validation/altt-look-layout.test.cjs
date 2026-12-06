@@ -3,7 +3,8 @@
 const {openAppPage} = require('./helpers/edge-page-ready.cjs');
 /* 2026-11-28 (user: alt+t现在的外观设置还是非常不好用啊 很拥挤 而且 易读性很差 必须优化外观设置那边的排版): the Alt+T 外观 page is laid
    out by panel (Alt+T 菜单 / 对话记录 / 点读弹窗), each slider has a typed value beside it, the rarely used sliders sit under
-   更多, and a preview strip repaints as values change. The real reader page runs in headless Edge with a stub Tauri
+   更多, and a preview strip repaints as values change. 2026-12-07: no 更多 (picture / glass / panel groups, each with a note),
+   and the strip is three live cards that pick the panel (validation/altt-look-page.test.cjs). The real reader page runs in headless Edge with a stub Tauri
    transport. Every setting that was on the page is still there and still changes what it changed. Skipped without Edge. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {startEdge,listenWeb}=require('./library-views-perf.cjs');
@@ -54,8 +55,8 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   // Structure: one group per panel, with a title; the everyday sliders on the group, the others under 更多; capsule and reset still there.
   const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
    const groups=[...misc.querySelectorAll('.megulit-look-group')].map(g=>({panel:g.dataset.lookGroup,title:g.querySelector('.megulit-look-title')?.textContent,
-    main:[...g.querySelectorAll(':scope>.megulit-look-row [data-game-key]')].map(i=>i.dataset.gameKey),
-    more:[...g.querySelectorAll(':scope>details.megulit-look-more [data-game-key]')].map(i=>i.dataset.gameKey),moreLabel:g.querySelector(':scope>details.megulit-look-more>summary')?.textContent,
+    subs:[...g.querySelectorAll(':scope>.megulit-look-sub')].map(sub=>[sub.dataset.lookSub,[...sub.querySelectorAll('[data-game-key]')].map(i=>i.dataset.gameKey),!!sub.querySelector(':scope>small')?.textContent]),
+    more:g.querySelectorAll('details.megulit-look-more').length,
     surface:!!g.querySelector('select[data-game-surface='+g.dataset.lookGroup+']'),chips:[...g.querySelectorAll('[data-surface-pick]')].map(c=>c.dataset.surfacePick)}));
    const order=[...misc.children].map(n=>n.classList.contains('megulit-look')?'look':n.classList.contains('mg-cap-set')?'capsule':n.classList.contains('megulit-reset-zone')?'reset':'other').filter(x=>x!=='other');
    const cap=misc.querySelector('.mg-cap-set');
@@ -64,9 +65,9 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
     reset:!!misc.querySelector('[data-reset-open]'),oldGrid:misc.querySelectorAll('.megulit-bg-grid output').length};})()`);
   assert.deepEqual(shape.groups.map(g=>[g.panel,g.title]),[['menu','Alt+T 菜单'],['log','对话记录'],['card','点读弹窗']],'three panel groups; the option settings live on 翻译 and 文字');
   for(const g of shape.groups){
-   assert.deepEqual(g.main,EVERYDAY,g.panel+': opacity, corner radius and border on the group itself');
-   assert.deepEqual(g.more.sort(),Object.keys(SLIDERS).filter(k=>!EVERYDAY.includes(k)).sort(),g.panel+': picture and glass sliders under 更多');
-   assert.equal(g.moreLabel,'更多');assert.equal(g.surface,true);assert.deepEqual(g.chips,['image','glass','both','plain']);
+   /* 2026-12-07 no 更多: picture, glass and panel groups, each with its one-line note; which show follows the background style */
+   assert.deepEqual(g.subs,[['image',['blur','dim','saturate'],true],['glass',['glassBlur','glassDim','glassSaturate'],true],['panel',EVERYDAY,true]],g.panel+': three groups with notes');
+   assert.equal(g.more,0,g.panel+': no 更多');assert.equal(g.surface,true);assert.deepEqual(g.chips,['image','glass','both','plain']);
   }
   assert.deepEqual(shape.order,['look','capsule','reset'],'panels first, then the capsule, the danger zone last');
   assert.deepEqual(shape.tiles,PANELS,'one preview tile per panel');
@@ -75,7 +76,8 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
 
   // Readability at 1366: labels 14px left of their control, hints at least 12px, value field beside every slider, rows not squeezed.
   const read=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
-   for(const d of misc.querySelectorAll('details.megulit-look-more'))d.open=true;
+   /* measure every row: show every panel's groups for the measurement (the page shows one panel and its style's groups) */
+   for(const n of misc.querySelectorAll('.megulit-look-group,.megulit-look-sub'))n.hidden=false;
    const rows=[...misc.querySelectorAll('.megulit-look-row')].map(r=>{const l=r.querySelector('.megulit-look-label'),c=r.querySelector('.megulit-bg-range,.megulit-look-chips,.megulit-look-colour,select'),n=r.querySelector('[data-num-key],[data-choice-num]');
     const lr=l.getBoundingClientRect(),cr=c.getBoundingClientRect(),nr=n?.getBoundingClientRect(),range=r.querySelector('input[type=range]')?.getBoundingClientRect();
     return {label:l.textContent,size:parseFloat(getComputedStyle(l).fontSize),leftOf:lr.right<=cr.left+1,height:r.getBoundingClientRect().height,
@@ -110,6 +112,8 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   }
 
   // A real Enter in a value field applies it at once and leaves the menu open.
+  /* the page shows the panel picked on its card: pick 点读弹窗 to type into its field */
+  await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-look-tile=card]').click()`);await sleep(100);
   await cdp.evaluate(`(()=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=card][data-num-key=border]');n.focus();n.select();})()`);
   await cdp.send('Input.insertText',{text:'12'});
   for(const type of ['rawKeyDown','char','keyUp'])await cdp.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,...(type==='char'?{text:'\r'}:{})});
@@ -124,9 +128,10 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   // Preview: the tile of the panel follows its corner radius and opacity as they change.
   for(const p of PANELS){
    const tile=await cdp.evaluate(`(async()=>{const set=(k,v)=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key='+k+']');n.value=String(v);n.dispatchEvent(new Event('change',{bubbles:true}));};
-    const t=document.querySelector('.megulit-cn-dialog[open] [data-look-tile=${p}]'),read=()=>[getComputedStyle(t).borderTopLeftRadius,getComputedStyle(t.querySelector('u')).opacity];
-    const wait=()=>new Promise(r=>setTimeout(r,350));set('radius',3);set('alpha',30);await wait();const a=read();set('radius',25);set('alpha',90);await wait();const b=read();return [a,b];})()`);
-   assert.deepEqual(tile,[['3px','0.3'],['25px','0.9']],`${p}: preview tile repaints`);
+    /* the card is the panel's live thumbnail (web/panel-look.js): its corners are the radius at the card's scale */
+    const t=document.querySelector('.megulit-cn-dialog[open] [data-look-tile=${p}]'),read=()=>[parseFloat(getComputedStyle(t.querySelector('.pl-panel')).borderTopLeftRadius),getComputedStyle(t.querySelector('.pl-layer')).opacity];
+    const wait=()=>new Promise(r=>setTimeout(r,350));set('radius',3);set('alpha',30);await wait();const a=read();set('radius',25);set('alpha',90);await wait();const b=read();return [Math.round(b[0]/a[0]*3),a[1],b[1]];})()`);
+   assert.deepEqual(tile,[25,'0.3','0.9'],`${p}: preview card repaints`);
   }
 
   // Background chips: one click picks the panel's background, saved and applied, and only that chip is selected.
@@ -144,7 +149,7 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
 
   // Language: the group titles and 更多 follow the interface language.
   await cdp.evaluate(`window.__megulitI18n?.set?.('en')`);await sleep(900);
-  const en=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] [data-menu-category=misc] .megulit-look-title,.megulit-cn-dialog[open] [data-menu-category=misc] .megulit-look-more>summary')].map(n=>n.textContent).slice(0,3)`);
-  if(await cdp.evaluate(`typeof window.__megulitI18n?.set==='function'`))assert.deepEqual(en,['Alt+T menu','More','Backlog']);
+  const en=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog[open] [data-menu-category=misc] .megulit-look-title,.megulit-cn-dialog[open] [data-menu-category=misc] .megulit-look-sub>h6')].map(n=>n.textContent).slice(0,3)`);
+  if(await cdp.evaluate(`typeof window.__megulitI18n?.set==='function'`))assert.deepEqual(en,['Alt+T menu','Picture','Frosted glass']);
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });

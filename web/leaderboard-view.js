@@ -8,7 +8,6 @@ import {mountEmailLogin} from './account-ui.js';
 import {changeAvatar} from './avatar-crop.js';
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
 import {personButton,socialHTML,bindSocial} from './leaderboard-social.js';
-import {openProfilePanel} from './profile-panel.js';
 import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>Lv.${e.level} · ${el?esc(elementName(el,loc))+' · ':''}${esc(rankTitle(e.level,loc,el))}</small>`;};
@@ -217,7 +216,7 @@ export function leaderboardHTML(data,locale,esc){
  /* E397 关注: people you follow, then 同好 */
  if(tab==='follow')return page(topRow(w,tab,myChip(data,w,locale,esc)),`<p class="lb-subrow-caption">${w.followSub}</p>`,socialHTML(data.social,locale,esc,avatarHTML));
  if(tab==='hot')return page(topRow(w,tab,myChip(data,w,locale,esc)),hotControls(data.hot,w,esc),`<section class="lb-card leaderboard-hot"><div class="lb-card-head"><h2 class="lb-h2">${w.hot} <span>· ${w[view.category]}</span></h2></div>${hotHTML(data.hot,w,locale,esc)}</section>`);
- const body=data.joined?`<section class="lb-card leaderboard-board"><div class="lb-card-head"><h2 class="lb-h2">${w[view.metric]} <span>· ${view.metric==='games'?w.all:w[view.period]}</span></h2><small>${esc(fill(w.joinedAs,{name:data.name}))} · <button type="button" class="leaderboard-leave" data-lb-profile>${w.editProfile}</button></small></div>${boardHTML(data,w,locale,esc)}</section>`:joinHTML(data,w,esc);
+ const body=data.joined?`<section class="lb-card leaderboard-board"><div class="lb-card-head"><h2 class="lb-h2">${w[view.metric]} <span>· ${view.metric==='games'?w.all:w[view.period]}</span></h2><div class="lb-card-head-end"><small>${esc(fill(w.joinedAs,{name:data.name}))}</small><button type="button" class="primary lb-profile-go" data-lb-profile>${w.editProfile}</button></div></div>${boardHTML(data,w,locale,esc)}</section>`:joinHTML(data,w,esc);
  return page(topRow(w,tab,myChip(data,w,locale,esc)),boardControls(w),body+localHTML(data,w,locale,esc));
 }
 /* Mounts the page into main; isCurrent() guards against a late reply after the user moved on. */
@@ -228,7 +227,7 @@ export function leaderboardHTML(data,locale,esc){
 /* 2026-11-28 (user: 切时长/字数/次数一直跳「请求太频繁」) views stay fresh 3 minutes; the service also keeps every metric of a
    period from one relay request, so switching tabs asks the relay nothing */
 const viewCache=new Map(),inflight=new Map(),FRESH_MS=180000;
-export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>true,openSettings=()=>{},lookup=null,openGame=null}){
+export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>true,openSettings=()=>{},openProfile=()=>{},lookup=null,openGame=null}){
  const w=leaderboardWords(locale);
  let last=null;
  /* E457 switching was slow: every click waited for the relay (and the local stats, avatars, cover) before
@@ -285,7 +284,7 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
  const forum=async()=>{const w2=words(locale),html=page(topRow(w2,'forum',last?myChip(last,w2,locale,esc):''),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
   await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
-   bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,avatarHTML,openSettings:section=>section==='personal'?openProfilePanel({api,locale,esc,toast,openSettings}):openSettings(section),rerender:()=>{}})});};
+   bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
  const render=async(action='leaderboard_view',extra={})=>{
   if(view.tab==='forum'&&action==='leaderboard_view'){seq++;return forum();}
   const plain=action==='leaderboard_view'&&!Object.keys(extra).length,key=keyOf(),mine=++seq,hit=plain?cache.get(key):null;
@@ -324,11 +323,10 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
    if(!main.querySelector('[data-lb-consent]').checked){box.textContent=w.CONSENT_REQUIRED;box.hidden=false;return;}
    render('leaderboard_join',{name:main.querySelector('[data-lb-name]').value,shareGames:main.querySelector('[data-lb-share]').checked,consent:true});});
   /* E394 leaving, nickname and sharing moved to Settings → 个人主页 */
-  /* E404 the chip and every 编辑个人主页 open the 个人主页 panel; closing it refreshes the page */
-  const openProfile=()=>openProfilePanel({api,locale,esc,toast,openSettings,onClose:()=>{if(isCurrent())render();}});
-  main.querySelectorAll('[data-lb-me],[data-lb-profile]').forEach(b=>b.addEventListener('click',openProfile));
+  /* the chip and every 编辑个人主页 open the 个人主页 page (2026-12-07; it was a drawer) */
+  main.querySelectorAll('[data-lb-me],[data-lb-profile]').forEach(b=>b.addEventListener('click',()=>openProfile()));
   main.querySelectorAll('[data-lb-lookup]').forEach(b=>b.addEventListener('click',()=>lookup?.(b.dataset.lbLookup)));
-  bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),avatarHTML,openSettings:section=>section==='personal'?openProfile():openSettings(section),rerender:()=>{if(isCurrent())render();}});
+  bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),openProfile,rerender:()=>{if(isCurrent())render();}});
  };
  main.innerHTML=leaderboardHTML(null,locale,esc);
  await render();

@@ -26,6 +26,7 @@
 .megu-hotkeys-msg[data-level=error]{color:var(--accent-light,#e88b9e)}
 .megu-hotkeys-msg[data-level=warn]{color:var(--hk-gold)}
 .megu-hotkeys-msg[data-level=ok]{opacity:.82}
+.megu-hotkeys-msg[data-level=live]{color:var(--hk-gold)}
 .hotkeys-settings{padding:18px 22px}
 @media (max-width:560px){.megu-hotkeys-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "key key" "clear reset" "msg msg";row-gap:6px}.megu-hotkeys-key{width:100%}}
 @media (prefers-reduced-motion:reduce){.megu-hotkeys-key,.megu-hotkeys-small{transition:none}.megu-hotkeys-key:active{transform:none}}

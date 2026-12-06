@@ -138,28 +138,22 @@
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head{display:flex;flex-direction:column;gap:4px;margin:2px 0 14px}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head>h4{margin:0!important;font-size:16px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important;letter-spacing:.01em}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-head>small,.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-bg-hint{display:block;margin:0!important;font-size:12.5px!important;line-height:1.6!important;color:var(--megulit-picture-muted,#b9b4c4)!important;text-wrap:pretty}
+  /* 2026-12-07 the three cards are live thumbnails of the panels (web/panel-look.js) and pick the panel the sliders below change */
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-pick{margin:0 0 8px;font-size:12.5px;line-height:1.55;color:var(--megulit-picture-reading,#efd49c)}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:2px 0 6px}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile{position:relative;height:78px;overflow:hidden;isolation:isolate;border-radius:var(--r,18px);border:1px solid rgba(255,255,255,var(--bd,.08));transition:border-radius .15s ease-out}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>b{position:absolute;inset:-14px;background:radial-gradient(circle at 22% 30%,#f6d39a 0 9%,transparent 30%),linear-gradient(135deg,#5d6fae 0%,#b98aa8 48%,#efb38e 100%)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>i{position:absolute;inset:0;display:none;background:var(--img,none) center/cover}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>u{position:absolute;inset:0;background:var(--theme-surface,#121218);opacity:var(--a,.62)}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>span{position:absolute;left:10px;top:7px;font-size:12px;font-weight:600;color:var(--theme-text,#ece6e0);opacity:.92}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile>em{position:absolute;left:10px;right:8px;bottom:8px;font-style:normal;font-size:12.5px;color:var(--theme-text,#ece6e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]{--r:var(--megulit-menu-radius,18px);--bd:var(--megulit-menu-border,.08);--a:var(--megulit-menu-alpha,.62);--img:var(--megulit-menu-image,none);--gb:var(--megulit-menu-glass-blur,18px);--gl:var(--megulit-menu-glass-bright,1);--gs:var(--megulit-menu-glass-sat,1)}
-  html:is(:not([data-megulit-menu-surface]),[data-megulit-menu-surface=image],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>i{display:block}
-  html[data-megulit-menu-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>i{opacity:.55}
-  html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-megulit-menu-surface=glass],[data-megulit-menu-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=menu]>u{opacity:calc(var(--a) * .6)}
-.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]{--r:var(--megulit-log-radius,18px);--bd:var(--megulit-log-border,.08);--a:var(--megulit-log-alpha,.62);--img:var(--megulit-log-image,none);--gb:var(--megulit-log-glass-blur,18px);--gl:var(--megulit-log-glass-bright,1);--gs:var(--megulit-log-glass-sat,1)}
-  html:is(:not([data-megulit-log-surface]),[data-megulit-log-surface=image],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>i{display:block}
-  html[data-megulit-log-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>i{opacity:.55}
-  html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-megulit-log-surface=glass],[data-megulit-log-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=log]>u{opacity:calc(var(--a) * .6)}
-.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]{--r:var(--megulit-card-radius,18px);--bd:var(--megulit-card-border,.08);--a:var(--megulit-card-alpha,.62);--img:var(--megulit-card-image,none);--gb:var(--megulit-card-glass-blur,18px);--gl:var(--megulit-card-glass-bright,1);--gs:var(--megulit-card-glass-sat,1)}
-  html:is(:not([data-megulit-card-surface]),[data-megulit-card-surface=image],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>i{display:block}
-  html[data-megulit-card-surface=both] .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>i{opacity:.55}
-  html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>b{filter:blur(calc(var(--gb) / 2)) brightness(var(--gl)) saturate(var(--gs))}
-  html:is([data-megulit-card-surface=glass],[data-megulit-card-surface=both]) .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[data-look-tile=card]>u{opacity:calc(var(--a) * .6)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:12px;border:1px solid color-mix(in srgb,var(--theme-text,#eee) 12%,transparent);cursor:pointer;transition:border-color .15s,background-color .15s,box-shadow .15s}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile:hover{border-color:color-mix(in srgb,var(--theme-text,#eee) 32%,transparent)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile[aria-selected=true]{border-color:var(--mgc-red,#c8323f);background:color-mix(in srgb,var(--mgc-red,#c8323f) 14%,transparent);box-shadow:0 0 0 1px var(--mgc-red,#c8323f)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile:focus-visible{outline:2px solid var(--mgc-red,#c8323f);outline-offset:2px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-thumb{display:block;width:100%}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile .pl-scene{border-radius:8px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile .pl-panel{width:80%}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) :is(.pl-body,.pl-body *){font-size:var(--pl-fs)!important;line-height:1.35!important;margin:0!important;letter-spacing:0!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile-name{font-size:12.5px;font-weight:600;color:var(--theme-text,#ece6e0);text-align:center}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-sub{display:flex;flex-direction:column;gap:2px;margin-top:12px}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-sub>h6{margin:0!important;font-size:13px!important;font-weight:650!important;color:var(--megulit-picture-reading,#efd49c)!important}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-sub>small{display:block;margin:0 0 4px;font-size:12px;line-height:1.55;color:var(--megulit-picture-muted,#b9b4c4)}
+  .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) :is(.megulit-look-sub,.megulit-look-group)[hidden]{display:none!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-group{display:flex;flex-direction:column;gap:2px;padding:18px 0 14px;border-top:1px solid color-mix(in srgb,var(--theme-text,#eee) 9%,transparent)}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview+.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-group{margin-top:12px}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-title{display:flex;align-items:center;gap:8px;margin:0 0 6px!important;font-size:15px!important;font-weight:650!important;color:var(--theme-text,#ece6e0)!important}
@@ -203,7 +197,7 @@
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-follow{font-size:12.5px!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-follow[aria-pressed=true]{color:var(--theme-text,#ece6e0)!important;border-color:color-mix(in srgb,var(--menu-accent,#e0495a) 55%,transparent)!important}
   .megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row>select{width:100%;min-width:0}
-  @container (max-width:320px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview{grid-template-columns:minmax(0,1fr)}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-tile{height:56px}}
+  @container (max-width:320px){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look .megulit-look-row{grid-template-columns:minmax(0,1fr)!important;row-gap:4px!important;padding:6px 0!important}.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look-preview{grid-template-columns:minmax(0,1fr)}}
   @media (prefers-reduced-motion:reduce){.megulit-cn-dialog:not(#q1):not(#q2):not(#q3) .megulit-look *{transition:none!important}}`;
  document.head.append(style);document.body.prepend(layer);
 
@@ -293,6 +287,7 @@
   const l=.2126*gamma[data[i]]+.7152*gamma[data[i+1]]+.0722*gamma[data[i+2]];
   return Math.max(0,Math.ceil(269.025*l**(1/2.4)-14.025-1e-6));
  }
+ const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
  function preparePicture(pixels){
   const {data}=pixels,histogram=new Uint32Array(256),brightness=new Uint8Array(data.length/4);
   let peak=0;
@@ -302,22 +297,31 @@
   // Return to the ink tint for daylight photos to keep their usual translucency.
   const tint=pictureInkTint+Math.round(35*Math.max(0,Math.min(1,(median-16)/12,(96-median)/48)));
   if(peak<=pictureLimit)return {peak,tint};
-  const slope=(pictureLimit-highlightStart)/(peak-highlightStart);
+  /* the dither can round a channel up by one level: keep the bound the readability composite (reader-panels.js) relies on */
+  const slope=(pictureLimit-highlightStart)/(peak-highlightStart),width=pixels.width||1;
+  /* 2026-12-07 (owner: 「变成像油画一样的质感了 好多细节都没了」): the highlights are squeezed into a few levels, and rounding every
+     channel down drew them as flat bands with hard contours. An ordered dither (4x4 Bayer) spreads the rounding instead, so a
+     gradient stays a gradient; the result never rounds above the exact value plus one level, which the peak below allows for. */
   for(let j=0,i=0;j<brightness.length;j++,i+=4){
    const level=brightness[j];if(level<=highlightStart)continue;
-   const gain=(highlightStart+(level-highlightStart)*slope)/level;
-   for(let channel=i;channel<i+3;channel++)data[channel]=Math.floor(data[channel]*gain);
+   const gain=(highlightStart+(level-highlightStart)*slope)/level,x=j%width,y=(j/width)|0,threshold=(BAYER[(y&3)*4+(x&3)]+.5)/16;
+   for(let channel=i;channel<i+3;channel++){const exact=data[channel]*gain,low=Math.floor(exact);data[channel]=exact-low>threshold?low+1:low;}
   }
-  return {peak:pictureLimit,tint,compressed:true};
+  return {peak:pictureLimit+1,tint,compressed:true};
  }
  function revokePicture(picture){URL.revokeObjectURL(picture.url);if(picture.readable!==picture.url)URL.revokeObjectURL(picture.readable);}
+ /* 2026-12-07 the picture is rendered as large as a panel can show it: enough to cover the whole screen in device pixels (no panel is
+    larger), never above the picture's own size. It was 640 px wide and stretched two to three times over a panel, which blurred
+    detail at blur 0 and blew JPEG blocks up into patches. The blur radius scales with it, so a value looks the same as before. */
+ function pictureWidth(img){const dpr=window.devicePixelRatio||1,sw=(screen?.width||innerWidth)*dpr,sh=(screen?.height||innerHeight)*dpr;
+  const cover=Math.max(sw/img.naturalWidth,sh/img.naturalHeight)*img.naturalWidth;return Math.max(1,Math.round(Math.min(img.naturalWidth,Math.max(640,cover),4096)));}
  async function renderPicture(img,v){
-  const w=640,h=Math.max(1,Math.round(img.naturalHeight*w/img.naturalWidth)),blur=v.blur*.8,pad=Math.ceil(blur*2);
+  const w=pictureWidth(img),h=Math.max(1,Math.round(img.naturalHeight*w/img.naturalWidth)),blur=v.blur*.8*w/640,pad=Math.ceil(blur*2);
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   ctx.filter='blur('+blur+'px) saturate('+v.saturate+'%) brightness('+(100-v.dim)+'%)';
   ctx.drawImage(img,-pad,-pad,w+pad*2,h+pad*2);
-  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.9));
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
   if(!blob)return;
   const url=URL.createObjectURL(blob);let readable=url;
   try{
@@ -453,17 +457,28 @@
     slider row is label | slider | value, and the value is a number field that can be typed into. The strip at the top shows
     the three panels with their current values and repaints as they change. Same controls, data attributes and storage
     as before (data-game-panel / data-game-key / data-game-surface, localStorage megulit-menu-background). */
+ /* 2026-12-07 (owner: 「这三个模块根本就没发生任何变化 在这我也不知道到底在展示什么」「更多……非常乱不知道在干啥」): the three cards at the
+    top are live thumbnails of the panels (web/panel-look.js, the same as Settings → 游戏内面板) and pick the panel the rows below
+    change. Below: that panel's background style, then only the groups of sliders that style uses, each with one line on what
+    it changes; no 更多. Same controls, data attributes and storage as before (data-game-panel / data-game-key / data-game-surface,
+    localStorage megulit-menu-background). */
+ let lookPanel='menu';
+ const LOOK_RANGES={blur:[0,40],dim:[0,85],saturate:[0,200],alpha:[20,100],radius:[0,28],border:[0,40],glassBlur:[0,40],glassDim:[0,85],glassSaturate:[0,200]};
+ const lookLang=()=>window.__megulitI18n?.get?.()||'zh';
  function buildGameLook(misc){
+  const P=window.MeguPanelLook;
   const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
   const copy=(tag,cls,key)=>{const n=el(tag,cls);n.dataset.bgCopy=key;return n;};
+  const shared=(tag,cls,words)=>{const n=el(tag,cls);n.__lookWords=words;return n;};
   const box=el('section','megulit-bg-menu megulit-game-bg megulit-look');box.dataset.noI18n='';
   const source=el('small','megulit-bg-hint');source.dataset.gameSource='';
   const head=el('div','megulit-look-head');head.append(copy('h4','','gameTitle'),copy('small','megulit-bg-hint','gameText'),source);
-  const preview=el('div','megulit-look-preview');preview.setAttribute('aria-hidden','true');
-  for(const [p,c] of LOOK_PANELS){const tile=el('div','megulit-look-tile');tile.dataset.lookTile=p;tile.append(el('b','megulit-look-tile-scene'),el('i','megulit-look-tile-picture'),el('u','megulit-look-tile-tint'),copy('span','megulit-look-tile-name',c),copy('em','','sample'));preview.append(tile);}
-  box.append(head,preview);
+  const preview=el('div','megulit-look-preview');preview.setAttribute('role','tablist');
+  for(const [p,c] of LOOK_PANELS){const tile=el('button','megulit-look-tile');tile.type='button';tile.dataset.lookTile=p;tile.setAttribute('role','tab');
+   const thumb=el('span','megulit-look-thumb');thumb.setAttribute('aria-hidden','true');tile.append(thumb,copy('span','megulit-look-tile-name',c));tile.onclick=()=>{lookPanel=p;refreshGameMenu();};preview.append(tile);}
+  box.append(head,shared('p','megulit-look-pick',P?.WORDS.pick),preview);
   const unit=k=>k==='blur'||k==='radius'||k==='glassBlur'?'px':'%';
-  const slider=(p,k,min,max)=>{const row=el('div','setting-row megulit-look-row'),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
+  const slider=(p,k)=>{const [min,max]=LOOK_RANGES[k],row=el('div','setting-row megulit-look-row'),range=el('div','megulit-bg-range'),i=el('input'),value=el('label','megulit-look-num'),n=el('input'),u=el('span');
    i.type='range';i.min=min;i.max=max;i.step='any';i.dataset.gamePanel=p;i.dataset.gameKey=k;
    n.type='number';n.min=min;n.max=max;n.step=1;n.inputMode='numeric';n.dataset.numPanel=p;n.dataset.numKey=k;u.textContent=unit(k);
    const set=v=>{v=Number(v);if(!Number.isFinite(v)){refreshGameMenu();return;}v=Math.min(max,Math.max(min,v));gcfg.panels[p][k]=Number(v.toFixed(3));saveGame();};
@@ -471,17 +486,26 @@
    /* Enter applies the typed value at once; change alone waits for the field to lose focus. */
    n.onkeydown=e=>{if(e.key==='Enter'){set(n.value===''?NaN:n.value);n.select();}};
    value.append(n,u);range.append(i,value);row.append(copy('span','megulit-look-label',k),range);return row;};
-  for(const [p,c] of LOOK_PANELS){const group=el('section','megulit-look-group');group.dataset.lookGroup=p;
+  for(const [p,c] of LOOK_PANELS){const group=el('section','megulit-look-group');group.dataset.lookGroup=p;group.setAttribute('role','tabpanel');
    const row=el('div','setting-row megulit-look-row megulit-look-surface'),chips=el('div','mg-subtabs megulit-look-chips'),select=el('select');chips.setAttribute('role','tablist');
    select.dataset.gameSurface=p;select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');
    for(const [v,cc] of LOOK_MODES){select.add(new Option(t(cc),v));const chip=copy('button','',cc);chip.type='button';chip.dataset.surfacePick=v;chip.setAttribute('role','tab');
     chip.onclick=()=>{select.value=v;select.dispatchEvent(new Event('change'));};chips.append(chip);}
    select.onchange=()=>{gcfg.surfaces={...gameDefaults.surfaces,...gcfg.surfaces,[p]:select.value};saveGame();};
-   chips.append(select);row.append(copy('span','megulit-look-label','surfaceRow'),chips);
-   const more=el('details','megulit-look-more');more.append(copy('summary','','more'),copy('div','megulit-look-cap','capImage'),slider(p,'blur',0,40),slider(p,'dim',0,85),slider(p,'saturate',0,200),
-    copy('div','megulit-look-cap','capGlass'),slider(p,'glassBlur',0,40),slider(p,'glassDim',0,85),slider(p,'glassSaturate',0,200));
-   group.append(copy('h5','megulit-look-title',c),row,slider(p,'alpha',20,100),slider(p,'radius',0,28),slider(p,'border',0,40),more);box.append(group);}
+   chips.append(select);row.append(shared('span','megulit-look-label',P?.WORDS.style),chips);
+   group.append(copy('h5','megulit-look-title',c),row);
+   for(const g of P?.GROUPS||[]){const sub=el('div','megulit-look-sub');sub.dataset.lookSub=g.id;sub.append(shared('h6','',g.title),shared('small','',g.note),...g.keys.map(k=>slider(p,k)));group.append(sub);}
+   box.append(group);}
   misc.prepend(box);refreshGameMenu();
+ }
+ /* the cards: each panel drawn with its current values over the home picture; its picture is the one the panel uses */
+ function paintLook(box){const P=window.MeguPanelLook;if(!P)return;const lang=lookLang(),home=imageHome(),scene=home?`url("${String(home).replace(/"/g,'%22')}")`:'';
+  for(const node of box.querySelectorAll('*')){if(!node.__lookWords)continue;const text=P.word(node.__lookWords,lang);if(node.textContent!==text)node.textContent=text;}
+  for(const tile of box.querySelectorAll('[data-look-tile]')){const p=tile.dataset.lookTile,on=String(p===lookPanel);if(tile.getAttribute('aria-selected')!==on)tile.setAttribute('aria-selected',on);
+   const html=P.thumb(p,{surface:gcfg.surfaces?.[p]||'image',...gcfg.panels[p]},{scene,picture:`var(--megulit-${p}-image)`,filtered:true}),thumb=tile.querySelector('.megulit-look-thumb');
+   if(thumb.__html!==html){thumb.__html=html;thumb.innerHTML=html;}}
+  for(const group of box.querySelectorAll('.megulit-look-group[data-look-group]')){const p=group.dataset.lookGroup;group.hidden=p!==lookPanel;
+   const uses=P.USES[gcfg.surfaces?.[p]]||P.USES.image;for(const sub of group.querySelectorAll('[data-look-sub]'))sub.hidden=!uses.includes(sub.dataset.lookSub);}
  }
  /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊; then
     这他妈不该放在翻译或者字体里面吗): the option overlay's translation (choice-overlay.js) is set in its own group 选项译文 on the 翻译 page,
@@ -571,6 +595,7 @@
    const pick=chip.dataset.surfacePick,tip=pick==='glass'||pick==='both'?t('glassGo'):t(chip.dataset.bgCopy);if(chip.title!==tip)chip.title=tip;}}for(const node of box.querySelectorAll('[data-bg-copy]')){const text=t(node.dataset.bgCopy);if(node.textContent!==text)node.textContent=text;
   }const st=box.querySelector('[data-bg-state]');if(st)st.textContent=gameImage?t('set'):t('none');const acts=box.querySelector('.megulit-bg-actions');if(acts)acts.hidden=!gcfg.custom;
   const src=box.querySelector('[data-game-source]');if(src)src.textContent=gcfg.custom&&gameImage?t('sourceCustom'):t('sourceHome');
+  if(box.classList.contains('megulit-look'))paintLook(box);
   for(const input of box.querySelectorAll('[data-game-key]')){const k=input.dataset.gameKey;if(input.type==='checkbox'){input.checked=!!gcfg[k];continue;}const v=gcfg.panels[input.dataset.gamePanel]?.[k];
    if(document.activeElement!==input)input.value=v;const out=input.parentElement.querySelector('output');if(out)out.textContent=v+(k==='blur'||k==='radius'||k==='glassBlur'?' px':'%');
    const num=input.parentElement.querySelector('[data-num-key]');if(num){if(document.activeElement!==num)num.value=String(Math.round(v));const label=t(k);if(num.getAttribute('aria-label')!==label)num.setAttribute('aria-label',label);}

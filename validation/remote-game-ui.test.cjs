@@ -108,7 +108,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
       fail=''; d.querySelector('.rg-problem-actions button').click(); await until(()=>d.querySelector('.remote-entries li') && d.querySelector('[data-source=drive]').dataset.state==='ok','retry');
       d.querySelector('[data-close]').click(); await until(()=>!document.querySelector('.remote-games-dialog'),'closed');
       await mountRemoteSettings(document.body,ctx);
-      document.querySelector('.panel button').click(); await until(()=>document.querySelector('.remote-connections-dialog form'),'books form');
+      /* 2026-12-07 the settings show one entry row per kind of connection; the first is 我的书库 */document.querySelector('.sc-nav-row').click(); await until(()=>document.querySelector('.remote-connections-dialog form'),'books form');
       r.bookProtocols=[...document.querySelectorAll('.remote-connections-dialog .rc-types [data-protocol]')].map(b=>b.dataset.protocol);
       document.querySelector('.remote-connections-dialog').close();
       await until(()=>!document.querySelector('.remote-connections-dialog'),'books closed');

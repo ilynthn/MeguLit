@@ -236,7 +236,7 @@ test('E394 个人主页: leaderboard fields leave 联网服务, search lands on 
  assert.equal(entries.find(e=>e.key==='leaderboardName').scope,'personal');assert.equal(entries.find(e=>e.key==='relayUrl').scope,'online');
  const hits=q=>entries.filter(e=>search.matchesSetting(e,q)).map(e=>e.scope);
  assert.ok(hits('touxiang').includes('personal'),'头像 by pinyin');assert.ok(hits('gerenzhuye').includes('personal'),'个人主页 by pinyin');assert.ok(hits('tuichu').includes('personal'),'退出 by pinyin');
- const view=fs.readFileSync(path.join(__dirname,'..','web','leaderboard-view.js'),'utf8');assert.doesNotMatch(view,/data-lb-leave/,'no leave button on the 排行榜 page');assert.match(view,/openProfilePanel\(/);
+ const view=fs.readFileSync(path.join(__dirname,'..','web','leaderboard-view.js'),'utf8');assert.doesNotMatch(view,/data-lb-leave/,'no leave button on the 排行榜 page');assert.match(view,/forEach\(b=>b\.addEventListener\('click',\(\)=>openProfile\(\)\)\)/,'the chip and 编辑个人主页 open the 个人主页 page');
  const {root}=fixture(t);lb.join(root,{name:'Kazuma',shareGames:true,consent:true});
  const {execFileSync}=require('node:child_process');
  const out=execFileSync(process.execPath,['-e',`require(${JSON.stringify(path.join(__dirname,'..','services','bridge.cjs'))}).dispatch({action:'leaderboard_profile'}).then(r=>console.log(JSON.stringify(r))).catch(e=>console.log('ERR '+e.message))`],{env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},encoding:'utf8'});
@@ -331,8 +331,8 @@ test('E404 the 我的主页 chip shows on every tab and opens the panel; signed 
  const board=view.leaderboardHTML({...base,joined:true,account:true,name:'A',tab:'board',board:{state:'ok',entries:[{rank:3,name:'A',value:9,me:true}],me:{rank:3,value:9}}},'en',esc);
  assert.match(chip(board),/My profile/);assert.doesNotMatch(chip(board),/#3/,'E419 no rank on the chip');assert.match(chip(board),/data-lb-me/);assert.match(chip(board),/<span class="lb-mychip-value">[^<]+<\/span>/,'the value has its own class: .lb-mychip>span also hit the default avatar');assert.doesNotMatch(chip(guest),/lb-mychip-value/,'signed out: no value, so the avatar span is the only span');
  for(const html of [guest,follow,board])assert.equal((chip(html).match(/<small>/g)||[]).length,1,'same two-line chip in every state');
- const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{openProfilePanel/);assert.doesNotMatch(settings,/mountProfileSettings/);
- const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-panel.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
+ const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{setSection\('online'\);openProfile\(\);return;\}/);assert.doesNotMatch(settings,/mountProfileSettings/);
+ const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
 });
 
 test('E420 the board head: most-read work with cover for time / characters, a lookup word for new words, the circle otherwise',async()=>{

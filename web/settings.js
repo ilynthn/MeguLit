@@ -1,4 +1,4 @@
-import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
+import {mountSettingsAutosave,leaveSettings,flushSettings,settingNumber} from './settings-autosave.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountPathPickers} from './path-picker.js';
 import {mountRemoteSettings,remoteSettingsTitle} from './remote-games.js';
@@ -6,7 +6,6 @@ import {renderBackup} from './backup-ui.js';
 import {mountSettingsReset} from './settings-reset.js';
 import {renderAccount,accountLabel} from './account-ui.js';
 import {profileLabel} from './profile-settings.js';
-import {openProfilePanel} from './profile-panel.js';
 
 import {enhanceSelects} from './select-control.js';
 import {configureSpeech} from './speech-settings.js';
@@ -24,20 +23,25 @@ import {mountGuide} from './settings-guides.js';
 import {mountSettingsSearch} from './settings-search.js';
 import {configureDictionary,fieldHelp} from './settings-help.js';
 import {mountSettingsPreview} from './settings-preview.js';
-import {compactSettings} from './settings-compact.js';
+import {compactSettings,markPage,navRow} from './settings-compact.js';
+import {mountPreviews} from './settings-previews.js';
 import {mountEngineCards,mountConnectionTest,mountIntro,mountLearnerPreview} from './translation-engines.js';
 import {mountMovedSettings,movedFrom,withMovedFields} from './settings-moved.js';
 import {translationKind} from './translation-settings.js';
 import {mountHomeBackground} from './home-background-settings.js';
 let stopTranslation=()=>{};
 export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
-import {navigation,fieldPages,visibleFields} from './settings-layout.js';
+import {navigation,fieldPages,visibleFields,MERGED,sectionOf,resolveSection,pageName,pageHead,pagePath} from './settings-layout.js';
+import {mountPositionMap,mountPanelSurfaces,mountPageIntro,mountReadingDemo} from './settings-ingame.js';
 const selectedPages=new Map();
 let settingsRender=0;
 /* v1.1.5 (user: redundant labels): under a tab named "Alt+T 菜单", show "背景模糊" instead of "Alt+T 菜单 · 背景模糊" */
 function pageLabel(label,page){if(!page||!label||!label.startsWith(page))return label;const rest=label.slice(page.length).replace(/^\s*[·・:：-]?\s*/,'');return rest||label;
  }
-export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section,setSection,profile,setProfile}){
+/* a search hit or an old link lands on its row or block: scrolled into view and lit for a moment */
+function flash(element){if(!element)return;element.classList.remove('sc-flash');void element.offsetWidth;element.classList.add('sc-flash');element.addEventListener('animationend',()=>element.classList.remove('sc-flash'),{once:true});}
+function showBlock(content,block){const target=content.querySelector(`[data-block="${block}"]`);if(!target)return;requestAnimationFrame(()=>{target.scrollIntoView({block:'start'});flash(target);});}
+export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,openProfile=()=>{},section,setSection,profile,setProfile}){
  await leaveSettings();stopSettings();const renderId=++settingsRender;
  const labels={zh:{general:'常规与外观',global:'全局默认',profile:'按游戏设置',apiKey:'API 密钥',keyHint:'留空保留已有密钥，密钥仅由当前 Windows 账户加密保存',saveKey:'保存密钥',keySaved:'密钥已加密保存',invalid:'设置值无效，请检查后重试',
   selectProfile:'选择已保存的游戏配置',saved:'设置已保存',savedHint:'游戏内设置将由独立阅读服务读取',emptyProfiles:'绑定并保存游戏设置后，可在这里选择',models:'离线模型',modelHint:'保留已下载的模型文件；只在使用对应引擎时运行',refreshVoices:'刷新声音列表',
@@ -52,16 +56,18 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  const cacheKey=profile||'';const data=main.__settingsData?.key===cacheKey?main.__settingsData.data:await api('settings_get',{profile});main.__settingsData={key:cacheKey,
   data};if(!isCurrent()||renderId!==settingsRender)return;
  if(data.macHost)labels.keyHint=({zh:'密钥由 macOS 钥匙串保护，留空保留已有密钥',en:'Keys are protected by macOS Keychain. Leave this field empty to keep an existing key',ja:'キーは macOS キーチェーンで保護されます。空欄の場合は既存のキーを保持します'})[locale];
- /* E404 个人主页 is a panel now: an old link or a search hit opens it over 联网服务 */
- if(section==='personal'){openProfilePanel({api,locale,esc,toast,onClose:onProfileClose,openSettings:next=>{setSection(next);renderSettings({main,api,invoke,text,locale,esc,toast,heading,
-  basicSettings,isCurrent,onSaved,onProfileClose,section:next,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));}}).catch(()=>toast(text.serviceFailed));section='online';
-  setSection(section);}
+ /* 2026-12-07 pages folded into another (我的书库与网盘 → 书源与书库, 账号 → 账号与联网) open the new page at the old block */
+ let block='';{const resolved=resolveSection(section);if(resolved.block){section=resolved.section;block=resolved.block;setSection(section);}}
+ /* 个人主页 is a page of its own (2026-12-07): its row, an old link or a search hit goes there; settings keeps 联网服务 */
+ if(section==='personal'){setSection('online');openProfile();return;}
+ /* 2026-12-07 沉浸模式 is part of 读取与显示 now: a remembered section, an old link or a search hit for it opens that page */
+ if(section&&sectionOf(section)!==section){section=sectionOf(section);setSection(section);}
  if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','remote-connections','hotkeys'].includes(section))section='general';
- const sectionName=id=>id==='hotkeys'?{zh:'热键',en:'Hotkeys',ja:'ホットキー'}[locale]:id==='general'?labels.general:id==='personal'?profileLabel[locale]||profileLabel.zh:id==='account'?accountLabel[locale]||accountLabel.zh:id==='data'?{
-  zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='remote-connections'?remoteSettingsTitle(locale):id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale];
+const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotkeys',ja:'ホットキー'}[locale]:id==='general'?labels.general:id==='personal'?profileLabel[locale]||profileLabel.zh:id==='account'?accountLabel[locale]||accountLabel.zh:id==='data'?{
+  zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='remote-connections'?remoteSettingsTitle(locale):id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale]);
  if(savedCategories===null){for(const category of navigation)if(category.ids.includes(section))openCategories.add(category.ids[0]);}
  const navScroll=main.querySelector('.settings-nav')?.scrollTop??main.__settingsNavScroll??0;main.__settingsNavScroll=navScroll;
- {const shell=heading(text.settings)+`<div class="settings-layout"><nav class="settings-nav" aria-label="${text.settings}">${navigation.map(category=>`<details class="settings-category" data-category="${category.ids[0]}" ${openCategories.has(category.ids[0])?'open':''}><summary>${category.label[locale]}</summary><div class="settings-category-items">${category.ids.map(id=>`<button data-section="${id}" class="${section===id?'active':''}" ${section===id?'aria-current="page"':''}>${esc(sectionName(id))}</button>`).join('')}</div></details>`).join('')}</nav><div class="settings-content"></div></div>`;
+ {const shell=heading(text.settings)+`<div class="settings-layout"><nav class="settings-nav" aria-label="${text.settings}">${navigation.map(category=>`<details class="settings-category" data-category="${category.ids[0]}" ${openCategories.has(category.ids[0])?'open':''}><summary>${category.label[locale]}</summary><div class="settings-category-items">${category.ids.map(id=>id==='personal'?`<button data-section="${id}" class="settings-nav-out">${esc(sectionName(id))}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:`<button data-section="${id}" class="${section===id?'active':''}" ${section===id?'aria-current="page"':''}>${esc(sectionName(id))}</button>`).join('')}</div></details>`).join('')}</nav><div class="settings-content"></div></div>`;
   const old=main.querySelector('.settings-layout');if(old&&old.querySelector('.settings-nav')){const t=document.createElement('div');t.innerHTML=shell;const nav=t.querySelector('.settings-nav'),
   oldNav=old.querySelector('.settings-nav');/* 2026-11-14 every nav button, incl. ones other modules inject without data-section (特效), or they stay .active */oldNav.querySelectorAll('.settings-category-items>button').forEach(b=>{const on=b.dataset.section===section;b.classList.toggle('active',
   on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});nav.querySelectorAll('details').forEach(d=>{const o=oldNav.querySelector(`details[data-category="${d.dataset.category}"]`);
@@ -78,32 +84,33 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   animation=items.animate([{height:height+'px',opacity},{height:(expand?fullHeight:0)+'px',opacity:expand?1:0}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?0:190,
   easing:'cubic-bezier(.2,.8,.2,1)'});animation.onfinish=()=>{category.open=expand;delete category.dataset.expanded;};};});
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
- const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
+  toast,heading,basicSettings,isCurrent,onSaved,openProfile,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
+ const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,pageOf:sectionOf,pathOf:pagePath,helpOf:fieldHelp,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
+  toast,heading,basicSettings,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
   if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}/* a connection field the chosen engine does not use: show the API engines instead of a hidden row */(row?.dataset.unavailable==='true'?area.querySelector('[data-engine-group=api]'):row)?.scrollIntoView({
-  block:'center'});}else area.querySelector('.background-tools,.panel')?.scrollIntoView({block:'start'});}});
+  block:'center'});flash(row);}else area.querySelector('.background-tools,.panel')?.scrollIntoView({block:'start'});}});
  if(!section)return;
  main.querySelector('.settings-autosave-status')?.remove();
  const saveStatus=document.createElement('span');saveStatus.className='settings-autosave-status';saveStatus.hidden=true;saveStatus.setAttribute('role','status');
   saveStatus.setAttribute('aria-live','polite');main.querySelector('.page-tools').append(saveStatus);
- if(section==='general'){/* 2026-11-11 the general page gets the same serif title as every other section */content.insertAdjacentHTML('beforeend',`<h2 class="settings-section-title">${esc(sectionName('general')||'')}</h2>`);
-  const body=document.createElement('div');content.append(body);basicSettings(body);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:content,api,
-  esc,toast,locale})).catch(()=>{});body.querySelector('.page-header')?.remove();enhanceSelects(body);try{mountGlassSettings({body,data,locale,esc,api,toast,text,
+ markPage(content,section);content.insertAdjacentHTML('beforeend',pageHead(section,locale,esc));
+ if(section==='general'){
+  const body=document.createElement('div');content.append(body);basicSettings(body);/* 学习目标 lives on 学习 → 复习 since 2026-12-07 */body.querySelector('.page-header')?.remove();enhanceSelects(body);try{mountGlassSettings({body,data,locale,esc,api,toast,text,
   main,onSaved});}catch(error){console.warn('glass settings',error);}return;}
  if(section==='data'){const body=document.createElement('div');content.append(body);renderBackup({target:body,api,invoke,locale,esc,toast,onSaved});mountSettingsReset({
   target:body,api,locale,esc,toast,onSaved:async detail=>{delete main.__settingsData;await onSaved(detail);}});return;}
  /* 2026-11-27 热键: the same panel as the Alt+T menu's 热键 page (web/hotkeys-panel.js) */
- if(section==='hotkeys'){content.insertAdjacentHTML('beforeend',`<h2 class="settings-section-title">${esc(sectionName('hotkeys'))}</h2>`);const body=document.createElement('section');body.className='panel hotkeys-settings';content.append(body);
-  window.MeguHotkeys?.mountPanel?.(body,{lang:locale,load:()=>api('hotkeys_get'),save:changes=>api('hotkeys_save',{changes}),pause:paused=>api('hotkeys_pause',{paused}).catch(()=>{})});return;}
- /* E378 账号 page (web/account-ui.js) */
- if(section==='account'){const body=document.createElement('div');content.append(body);renderAccount({target:body,api,locale,esc,toast}).catch(()=>toast(text.serviceFailed));
-  return;}
- if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});return;}
+ if(section==='hotkeys'){const body=document.createElement('section');body.className='panel hotkeys-settings';content.append(body);
+  mountPageIntro({content,section,locale});window.MeguHotkeys?.mountPanel?.(body,{lang:locale,load:()=>api('hotkeys_get'),save:changes=>api('hotkeys_save',{changes}),pause:paused=>api('hotkeys_pause',{paused}).catch(()=>{})});return;}
+ /* E378 账号 (web/account-ui.js) is the top of 账号与联网 since 2026-12-07, see the online branch below */
+ if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});
+  const remote=document.createElement('section');remote.className='sc-block';remote.dataset.block='remote-connections';content.append(remote);await mountRemoteSettings(remote,{api,locale,esc},['books']);if(block)showBlock(content,block);return;}
  if(section==='remote-connections'){await mountRemoteSettings(content,{api,locale});return;}
- const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields).filter(field=>!movedFrom(section,field.key)),values=data.values[section];
+ /* a merged page shows the fields of every scope in it; each scope's values are still saved to that scope */
+ const scopes=[section,...(MERGED[section]||[])];
+ const group=data.groups.find(g=>g.id===section),fields=scopes.flatMap(scope=>visibleFields(scope,data.fields).filter(field=>!movedFrom(scope,field.key))),values=Object.assign({},...scopes.map(scope=>data.values[scope]));
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;
  const input=field=>{
@@ -118,7 +125,10 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  };
  content.insertAdjacentHTML('beforeend',`${scoped?`<section class="profile-selector"><span>${labels.profile}</span><select id="settings-profile"><option value="">${labels.global}</option>${data.profiles.map(p=>`<option value="${p.id}" ${p.id===profile?'selected':''}>${esc(p.name)}</option>`).join('')}</select></section>`:''}<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout});
- if(section==='online')mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});
+ /* 学习目标 (web/learning-goal.js) heads 学习 → 复习; its holder is placed now, so a page switch before the import lands leaves it detached */
+ if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.before(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
+ if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
+  renderAccount({target:box,api,locale,esc,toast}).then(()=>{if(block==='account')showBlock(content,block);}).catch(()=>toast(text.serviceFailed));}
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',
   String(button.dataset.page===activePage)));};
@@ -153,14 +163,19 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved});
  }
  if(section==='library'){
-  mountHiddenGames({content,api,locale,esc,toast,onSaved,text});
+  /* 2026-12-07 the rest of the page: 我的网盘 / NAS (moved here from 我的书库与网盘) and 已隐藏游戏 as entry rows under 更多 */
+  {const more=document.createElement('section');more.className='sc-block';more.dataset.block='remote-games';more.innerHTML=`<h3 class="sc-title">${{zh:'更多',en:'More',ja:'その他'}[locale]}</h3>`;content.append(more);
+   const hidden=mountHiddenGames({content:more,api,locale,esc,toast,onSaved,text});mountRemoteSettings(more,{api,locale,esc,heading:false},['games']).then(()=>more.append(hidden)).catch(()=>{});}
   const tools=document.createElement('div');tools.className='review-controls';const words={zh:['自动查找 Steam','扫描游戏目录','已更新游戏库'],en:['Find Steam','Scan game folders',
    'Library updated'],ja:['Steam を探す','ゲームフォルダをスキャン','ライブラリを更新しました']}[locale];tools.innerHTML=`<button type="button" class="secondary" data-steam>${words[0]}</button><button type="button" class="secondary" data-scan>${words[1]}</button>`;
-   content.append(tools);
-  tools.querySelector('[data-steam]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const value=await api('library_find_steam');
+   /* each sits beside the field it fills: 自动查找 Steam by the Steam folder, 扫描游戏目录 by the game folders */
+   const pickerOf=name=>form.elements.namedItem(name)?.closest('.settings-row')?.querySelector('.path-picker');
+   const steamButton=tools.querySelector('[data-steam]'),scanButton=tools.querySelector('[data-scan]');
+   if(pickerOf('steamPath')&&pickerOf('folders')){pickerOf('steamPath').append(steamButton);pickerOf('folders').append(scanButton);}else content.append(tools);
+  steamButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const value=await api('library_find_steam');
    form.elements.namedItem('steamPath').value=value.path||'';form.elements.namedItem('steamPath').dispatchEvent(new Event('change',{bubbles:true}));}catch{toast(text.serviceFailed);
    }finally{button.disabled=false;}};
-  tools.querySelector('[data-scan]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{await flushSettings();const scanned=await api('library_scan');
+  scanButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{await flushSettings();const scanned=await api('library_scan');
    await onSaved();const missed=scanned?.unconfirmed||[];if(missed.length){const names=missed.slice(0,3).map(m=>m.title).join(locale==='en'?', ':'、');toast(({zh:`已更新游戏库；有 ${missed.length} 个文件夹没认出是 galgame（${names}${missed.length>3?' 等':''}），可在游戏库点「${text.addGame}」手动加入`,
    en:`Library updated; ${missed.length} folder(s) were not recognised as visual novels (${names}${missed.length>3?'…':''}). Use ${text.addGame} in the library to add them`,
    ja:`ライブラリを更新しました。${missed.length} 個のフォルダーをノベルゲームと判定できませんでした（${names}${missed.length>3?' など':''}）。ライブラリの「${text.addGame}」で追加できます`})[locale]||words[2]);}else toast(words[2]);
@@ -169,7 +184,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  if(section==='anki'){
   const button=document.createElement('button');button.className='secondary';button.textContent={zh:'检查 Anki 连接',en:'Check Anki connection',ja:'Anki との接続を確認'}[locale];
    button.onclick=async()=>{button.disabled=true;try{const status=await api('anki_status');toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);
-   }finally{button.disabled=false;}};content.append(button);
+   }finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
  if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{});}
@@ -186,20 +201,29 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
   mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
- enhanceSelects(content);compactSettings({form,section,locale});
+ enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
  /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */
  if(section==='translation'){mountIntro({form,locale,esc});mountEngineCards({form,locale,providers:data.providers||{},esc});mountLearnerPreview({form,locale});const conn=content.querySelector('.tr-conn');
   if(conn){keyTest=mountConnectionTest({conn,locale,api,esc,hasSavedKeys:!!data.hasSavedKeys,kind:()=>translationKind(form.elements.namedItem('provider').value),
    save:async()=>{await flushSettings();if(content.querySelector('#translation-key')?.value)await saveTranslationKey();}});form.elements.namedItem('provider').addEventListener('change',()=>keyTest.reset());}}
+ mountPageIntro({content,section,locale});
+ if(section==='embedding')mountReadingDemo({form,locale});
+ if(section==='position')mountPositionMap({form,locale});
+ if(section==='panels')mountPanelSurfaces({form,locale});
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
-  api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
+  api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,openProfile,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
   });
- mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const result=await api('settings_save',{scope:section,values:update,profile});if(['background',
-  'panels'].includes(section)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
-  await onSaved({...result,scope:section});}});
+ /* on a merged page only the scope whose values changed is written; the start is what the form shows, read the way autosave reads it */
+ const shownValue=element=>element.type==='checkbox'?element.checked:element.type==='number'||element.type==='range'?settingNumber(element):element.type==='color'&&element.dataset.empty==='true'?'':element.value;
+ const sent=new Map(scopes.length>1?scopes.map(scope=>[scope,JSON.stringify(Object.fromEntries(fields.filter(f=>f.scope===scope&&form.elements.namedItem(f.key)).map(f=>[f.key,shownValue(form.elements.namedItem(f.key))])))]):[]);
+ mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const parts=scopes.length>1?scopes.map(scope=>[scope,Object.fromEntries(fields.filter(f=>f.scope===scope&&f.key in update).map(f=>[f.key,update[f.key]]))]):[[section,update]];
+  for(const [scope,part] of parts){const key=JSON.stringify(part);if(scopes.length>1&&sent.get(scope)===key)continue;
+  const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);if(['background',
+  'panels'].includes(scope)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
+  await onSaved({...result,scope});}}});
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
   try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}
@@ -211,7 +235,8 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
  const [title,empty,show,close]=({zh:['已隐藏游戏','没有隐藏的游戏','取消隐藏','关闭'],en:['Hidden games','No hidden games','Unhide','Close'],ja:['非表示のゲーム','非表示のゲームはありません','再表示',
   '閉じる']})[locale];
- const button=document.createElement('button');button.className='secondary';button.textContent=title;content.append(button);
+ const help={zh:'在游戏库里隐藏掉的游戏，在这里看到并取消隐藏',en:'Games you hid in the library; see and unhide them here',ja:'ライブラリで非表示にしたゲームを確認して再表示'}[locale]||'';
+ const button=navRow({label:title,help,icon:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"/></svg>',onClick:()=>{}});content.append(button);
  button.onclick=async()=>{
   try{
    const games=await api('hidden_games');if(!button.isConnected)return;
@@ -226,6 +251,7 @@ function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
    };
   }catch{toast(text.serviceFailed);}
  };
+ return button;
 }
 
 // E261: frosted-glass options live in General → Appearance; they are still stored in the background scope

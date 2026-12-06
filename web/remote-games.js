@@ -246,10 +246,18 @@ export async function openRemoteGames({ api, invoke, locale }) {
   await Promise.all([sources(),updateJobs()]).catch(e => { problem(e); });
   return d;
 }
-export async function mountRemoteSettings(target, context) {
-  const { api,locale } = context, t = connectionWords(locale), panel = document.createElement('section');
-  panel.className = 'panel'; target.append(panel);
-  const heading = document.createElement('h2'); heading.textContent = remoteSettingsTitle(locale); panel.append(heading);
+/* 2026-12-07 settings: one entry row per kind of connection. 我的书库 sits on 书源与书库, 我的网盘 / NAS (games) on 游戏库 */
+const rowHelp = {
+  zh:{ books:'连上 OPDS、Komga、LANraragi 等自己的书库，书架里直接浏览和下载', games:'连上放游戏的 NAS、网盘或共享文件夹，浏览后一键下载进游戏库' },
+  en:{ books:'Connect your own OPDS, Komga or LANraragi server and browse it from the bookshelf', games:'Connect the NAS, drive or shared folder that holds your games, then download them into the library' },
+  ja:{ books:'OPDS・Komga・LANraragi など自分の書庫をつなぎ、本棚から閲覧・ダウンロード', games:'ゲームを置いた NAS・ストレージ・共有フォルダーをつなぎ、ライブラリへダウンロード' }
+};
+export async function mountRemoteSettings(target, context, only) {
+  const { api,locale } = context, t = connectionWords(locale), help = rowHelp[locale] || rowHelp.zh;
+  const { navRow } = await import('./settings-compact.js');
   const { groups } = await api('remote_game_library',{ operation:'groups' });
-  for (const group of groups) panel.append(button(t[group],() => openConnections(group,undefined,context)));
+  const shown = groups.filter(group => !only || only.includes(group));
+  if (!shown.length) return;
+  if (context.heading !== false) { const heading = document.createElement('h3'); heading.className = 'sc-title'; heading.textContent = only?.length === 1 ? t[shown[0]] : remoteSettingsTitle(locale); target.append(heading); }
+  for (const group of shown) target.append(navRow({ label:t[group], help:help[group], icon:glyph(shapes[group === 'books' ? 'archive' : 'folder'], 18), onClick:() => openConnections(group,undefined,context) }));
 }

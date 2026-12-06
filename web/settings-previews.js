@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 不许盲操 (docs/settings-design.md, 2026-12-07; owner: 「好多东西都是盲操」「能配和确实需要真实可互动可视化即时反馈更好的地方就都加上」).
+   A small stage on top of each page whose settings show somewhere else: it is drawn from the form's own controls and redrawn on
+   every input, nothing is saved by it. Pointing at a setting lights the part of the stage it changes ([data-part].is-hot).
+   查词与单词高亮 follows web/reader/word-status.js: a collected word is underlined in its level colour at the set width, and only
+   while 词汇高亮 and 标记已收录单词 are both on. The words and definitions on the stages are samples, marked as such. */
+const T=(zh,en,ja)=>({zh,en,ja});
+const W={
+ sample:T('示意','Sample','サンプル'),
+ lookup:T('游戏里的一句台词','A line in the game','ゲーム内の台詞'),click:T('单击词语打开点读卡','Click a word to open its card','単語をクリックでカードを開く'),hover:T('鼠标停在词上打开点读卡','Rest the pointer on a word to open its card','単語にポインターを置くとカードを開く'),
+ levels:[T('新收录','New','新規'),T('学习中','Learning','学習中'),T('熟悉','Familiar','なじみ'),T('掌握','Known','習得'),T('精通','Mastered','熟達')],off:T('单词标记已关','Word marks are off','単語の印はオフ'),
+ round:T('一轮复习','One review round','1 回の復習'),words:T('张单词卡','word cards','枚の単語カード'),sentences:T('条句子','sentences','文'),examples:T('条例句','examples','例文'),more:T('还有 {n} 条','{n} more','ほか {n} 件'),
+ minutes:T('约 {n} 分钟','about {n} min','約 {n} 分'),translated:T('只出有译文的','Only with a translation','訳文ありのみ'),safe:T('全年龄','All ages','全年齢'),
+ log:T('「历史」里的对话记录','The dialogue log in History','「履歴」の会話ログ'),paused:T('不再保存新读的台词','New lines are not kept','新しい台詞は保存されません'),
+ card:T('新做的一张卡','A new card','新しいカード'),front:T('正面','Front','表'),back:T('背面','Back','裏'),deck:T('牌组','Deck','デッキ'),model:T('笔记类型','Note type','ノートタイプ'),
+ voice:T('游戏原声','Game voice','ゲーム音声'),tts:T('朗读','Read aloud','読み上げ'),isolated:T('已去背景音乐','Music removed','BGM 除去済み'),shot:T('游戏截图','Game picture','ゲーム画像'),noAudio:T('不带语音','No audio','音声なし'),
+ library:T('游戏库里的卡片','Cards in the library','ライブラリのカード'),adult:T('成人向封面已遮住','Adult cover hidden','成人向け表紙は隠しています'),spoiler:T('剧透','spoiler','ネタバレ'),
+ hiddenTags:T('+{n} 个剧透标签已藏','+{n} spoiler tags hidden','ネタバレタグ {n} 件を非表示'),series:T('系列 · 4 部','Series · 4','シリーズ · 4 作'),apart:T('4 部分开显示','4 shown apart','4 作を別々に表示'),
+ shots:T('卡背：截下的场景','Card back: saved scenes','カード裏：保存した場面'),only:T('只管理和启动，不开伴读','Manage and launch only, no reader','管理と起動のみ（読書なし）'),
+ card2:T('点一个词弹出的点读卡','The card a clicked word opens','単語をクリックで開くカード'),source:T('释义','Definition','語義'),context:T('这句里','In this line','この文では'),
+ auto:T('改语速、音量后自动试听一句','Changing speed or volume plays a line','速さ・音量を変えると 1 文試聴します')
+};
+const pick=(w,l)=>w[l]||w.zh;
+const fill=(s,n)=>s.replace('{n}',n);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function valueOf(form,key){const e=form.elements.namedItem(key);if(!e)return undefined;return e.type==='checkbox'?e.checked:e.value;}
+function stage(caption,locale,body,extra=''){const box=document.createElement('figure');box.className='sc-stage';
+ box.innerHTML=`<figcaption class="sc-stage-cap"><span>${esc(pick(caption,locale))} <small>· ${esc(pick(W.sample,locale))}</small></span>${extra}</figcaption>${body}`;return box;}
+/* pointing at (or tabbing into) a setting lights the parts of the stage it changes */
+function hover(form,box,map){for(const [key,parts] of Object.entries(map)){const row=form.elements.namedItem(key)?.closest('.settings-row');if(!row)continue;
+ const light=on=>box.querySelectorAll(parts.map(p=>`[data-part~="${p}"]`).join(',')).forEach(e=>e.classList.toggle('is-hot',on));
+ row.addEventListener('pointerenter',()=>light(true));row.addEventListener('pointerleave',()=>light(false));row.addEventListener('focusin',()=>light(true));row.addEventListener('focusout',()=>light(false));}}
+function live(form,paint){form.addEventListener('input',paint);form.addEventListener('change',paint);paint();}
+function place(form,box,before){const row=before&&form.elements.namedItem(before)?.closest('.settings-row');if(row){row.before(box);return box;}const panel=form.querySelector('[data-page-panel]');(panel||form).prepend(box);return box;}
+
+/* 查词与单词高亮 */
+function lookup(form,l){
+ const words=[['漆黒',0],['の',-1],['闇',2],['より',-1],['暗き',1],['深紅',4],['の',-1],['混淆',-1],['を',-1],['望み',3],['たもう',-1]];
+ const box=place(form,stage(W.lookup,l,`<p class="pv-line" data-part="w">「${words.map(([w,n])=>n<0?esc(w):`<span class="pv-w" data-level="${n}" data-part="w c${n}">${esc(w)}</span>`).join('')}」</p>
+  <p class="pv-legend">${W.levels.map((name,n)=>`<span class="pv-chip" data-part="c${n}"><i data-level="${n}"></i>${esc(pick(name,l))}</span>`).join('')}<span class="pv-note" data-part="w" hidden>${esc(pick(W.off,l))}</span></p>`,
+  `<span class="pv-mode" data-part="mode"></span>`));
+ box.classList.add('pv-lookup');
+ live(form,()=>{const on=valueOf(form,'word_highlight_enabled')&&valueOf(form,'underline_mined_words'),width=Math.max(0,Math.min(5,Number(valueOf(form,'status_underline_width'))||0));
+  for(const n of [0,1,2,3,4]){const color=valueOf(form,`word_level_colors.${n}`)||'';box.querySelectorAll(`[data-level="${n}"]`).forEach(e=>{if(e.tagName==='I'){e.style.background=color;return;}
+   e.style.textDecoration=on&&width?'underline':'none';e.style.textDecorationColor=color;e.style.textDecorationThickness=width+'px';});}
+  box.querySelector('.pv-note').hidden=!!on;box.querySelector('.pv-mode').textContent=pick(valueOf(form,'lookup_mode')==='hover'?W.hover:W.click,l);});
+ hover(form,box,{lookup_mode:['mode'],word_highlight_enabled:['w'],underline_mined_words:['w'],status_underline_width:['w'],...Object.fromEntries([0,1,2,3,4].map(n=>[`word_level_colors.${n}`,[`c${n}`]]))});
+ return box;
+}
+/* 复习 */
+function study(form,l){
+ const box=place(form,stage(W.round,l,`<div class="pv-round"><div class="pv-stack" data-part="words"><span class="pv-deck"></span><b data-n="words"></b><small>${esc(pick(W.words,l))}</small></div>
+  <div class="pv-stack" data-part="sentences"><span class="pv-deck"></span><b data-n="sentences"></b><small>${esc(pick(W.sentences,l))}</small><em class="pv-badge" data-badge="translated">${esc(pick(W.translated,l))}</em></div>
+  <div class="pv-word" data-part="examples"><b>漆黒</b><small>しっこく · 漆黑</small><ol class="pv-examples"></ol><em class="pv-badge" data-badge="safe">${esc(pick(W.safe,l))}</em></div></div><p class="pv-est"></p>`));
+ box.classList.add('pv-study');
+ const lines=['漆黒の闇より暗き…','深紅の混淆を望みたもう','漆黒に、我が深紅の…'];
+ live(form,()=>{const n=k=>Math.max(0,Math.round(Number(valueOf(form,k))||0));const words=n('word_review_count'),sentences=n('sentence_review_count'),examples=n('word_sentence_count');
+  box.querySelector('[data-n=words]').textContent=words;box.querySelector('[data-n=sentences]').textContent=sentences;
+  for(const [part,count] of [['words',words],['sentences',sentences]])box.querySelector(`[data-part="${part}"] .pv-deck`).style.setProperty('--pv-depth',String(Math.min(6,Math.ceil(count/10))));
+  const list=box.querySelector('.pv-examples');list.innerHTML=lines.slice(0,Math.min(3,examples)).map(x=>`<li>${esc(x)}</li>`).join('')+(examples>3?`<li class="pv-more">${esc(fill(pick(W.more,l),examples-3))}</li>`:'');
+  box.querySelector('[data-badge=translated]').hidden=!valueOf(form,'only_review_translated');box.querySelector('[data-badge=safe]').hidden=!valueOf(form,'safe_examples');
+  /* about 8 s a word card and 20 s a sentence */box.querySelector('.pv-est').textContent=fill(pick(W.minutes,l),Math.max(1,Math.ceil((words*8+sentences*20)/60)));});
+ hover(form,box,{word_review_count:['words'],sentence_review_count:['sentences'],only_review_translated:['sentences'],word_sentence_count:['examples'],safe_examples:['examples']});
+ return box;
+}
+/* 阅读历史 */
+function reader(form,l){
+ const lines=[['めぐみん','黒より黒く、闇より暗き漆黒に','比黑色更黑，比黑暗更暗的漆黑'],['カズマ','おい、ここで撃つなよ！','喂，别在这儿放啊！']];
+ const box=place(form,stage(W.log,l,`<div class="pv-log" data-part="log">${lines.map(([who,ja,zh])=>`<div class="pv-entry"><small>${esc(who)}</small><p class="pv-ja">${esc(ja)}</p><p class="pv-tr" data-part="order">${esc(zh)}</p></div>`).join('')}<span class="pv-paused" data-part="save">${esc(pick(W.paused,l))}</span></div>`));
+ box.classList.add('pv-reader');
+ live(form,()=>{const log=box.querySelector('.pv-log');log.style.fontFamily=`"${String(valueOf(form,'history_font_family')||'Yu Gothic').replace(/["\\]/g,'')}",sans-serif`;
+  log.style.fontSize=(Number(valueOf(form,'history_font_size'))||16)+'px';log.style.lineHeight=String(Number(valueOf(form,'history_line_height'))||1.9);
+  log.classList.toggle('is-inverted',!!valueOf(form,'sentence_window_inverted'));box.querySelector('.pv-paused').hidden=valueOf(form,'history_enabled')!==false;});
+ hover(form,box,{history_font_family:['log'],history_font_size:['log'],history_line_height:['log'],sentence_window_inverted:['order'],history_enabled:['save']});
+ return box;
+}
+/* Anki 制卡 */
+function anki(form,l){
+ const box=place(form,stage(W.card,l,`<div class="pv-anki"><div class="pv-face" data-part="front"><small>${esc(pick(W.front,l))}</small><b class="pv-term">漆黒</b></div>
+  <div class="pv-face" data-part="back"><small>${esc(pick(W.back,l))}</small><b class="pv-term">漆黒 <em>しっこく</em></b><p>漆黑，乌黑</p><p class="pv-ex">「黒より黒く、闇より暗き漆黒に」</p>
+   <p class="pv-media"><span class="pv-audio" data-part="audio"></span><span class="pv-shot" data-part="shot">${esc(pick(W.shot,l))}</span></p></div></div>`,
+  `<span class="pv-deck-name" data-part="deck"></span>`));
+ box.classList.add('pv-ankistage');
+ live(form,()=>{const audio=!!valueOf(form,'ankiAudio'),game=!!valueOf(form,'ankiGameMedia'),isolate=!!valueOf(form,'ankiVoiceIsolate');
+  box.querySelector('.pv-deck-name').textContent=`${pick(W.deck,l)} ${valueOf(form,'ankiDeck')||'—'} · ${pick(W.model,l)} ${valueOf(form,'ankiModel')||'—'}`;
+  const a=box.querySelector('.pv-audio');a.textContent=audio?`♪ ${pick(game?W.voice:W.tts,l)}${game&&isolate?' · '+pick(W.isolated,l):''}`:pick(W.noAudio,l);a.classList.toggle('is-off',!audio);
+  box.querySelector('.pv-shot').hidden=!game;});
+ hover(form,box,{ankiDeck:['deck'],ankiModel:['deck','back'],ankiAudio:['audio'],ankiGameMedia:['audio','shot'],ankiVoiceIsolate:['audio']});
+ return box;
+}
+/* 游戏库 */
+function library(form,l){
+ const box=place(form,stage(W.library,l,`<div class="pv-shelf"><div class="pv-cover" data-part="tags"><span class="pv-art" style="--pv-a:#5a2434;--pv-b:#23304a"></span><b>恋×シンアイ彼女</b><p class="pv-tags"><span>纯爱</span><span>校园</span><span class="pv-spoil">${esc(pick(W.spoiler,l))}</span><small class="pv-hidden-tags"></small></p></div>
+  <div class="pv-cover" data-part="adult"><span class="pv-art is-adult" style="--pv-a:#6b2a45;--pv-b:#2a1a30"></span><b>18+</b><small class="pv-adult-note">${esc(pick(W.adult,l))}</small></div>
+  <div class="pv-cover" data-part="series"><span class="pv-art pv-series" style="--pv-a:#7a4a2a;--pv-b:#2a3a4a"></span><b>NEKOPARA</b><small class="pv-series-note"></small></div>
+  <div class="pv-cover" data-part="shots"><span class="pv-art" style="--pv-a:#2a4a4a;--pv-b:#3a2440"></span><b>${esc(pick(W.shots,l))}</b><span class="pv-strip"><i></i><i></i><i></i></span></div></div>
+  <p class="pv-mode-note" data-part="mode">${esc(pick(W.only,l))}</p>`));
+ box.classList.add('pv-library');
+ live(form,()=>{const spoil=!!valueOf(form,'spoilerTags');box.querySelector('.pv-spoil').hidden=!spoil;box.querySelector('.pv-hidden-tags').textContent=spoil?'':fill(pick(W.hiddenTags,l),1);
+  const adult=!!valueOf(form,'nsfw');box.querySelector('.is-adult').classList.toggle('is-shown',adult);box.querySelector('.pv-adult-note').hidden=adult;
+  const series=!!valueOf(form,'autoSeries');box.querySelector('.pv-series').classList.toggle('is-stacked',series);box.querySelector('.pv-series-note').textContent=pick(series?W.series:W.apart,l);
+  box.querySelector('[data-part=shots]').classList.toggle('is-off',!valueOf(form,'sceneShots'));box.querySelector('.pv-mode-note').hidden=!valueOf(form,'libraryOnly');});
+ hover(form,box,{nsfw:['adult'],spoilerTags:['tags'],autoSeries:['series'],sceneShots:['shots'],libraryOnly:['mode']});
+ return box;
+}
+/* 辞典与分词: what the chosen sources put on the card */
+const DEFS={local:T('〔名·形动〕漆黑，乌黑。','[n./adj.] jet black, pitch dark.','〔名・形動〕真っ黒。'),moji:T('【名·形动】漆黑；乌黑发亮。','[n./adj.] jet black; glossy black.','【名・形動】真っ黒でつやのあること。'),
+ weblio:T('漆を塗ったように黒くてつやのあること。','漆を塗ったように黒くてつやのあること。','漆を塗ったように黒くてつやのあること。'),ai:T('漆黑。这里用来形容黑暗之深，带中二咏唱的夸张语气。','Jet black. Here it stresses how deep the darkness is, in a grandiose chanting tone.','漆黒。ここでは闇の深さを大げさな詠唱口調で強調しています。')};
+function dictionary(form,l){
+ const box=place(form,stage(W.card2,l,`<div class="pv-lookcard"><b class="pv-term">漆黒 <em>しっこく</em></b><p data-part="def"><small class="pv-src" data-src="def"></small><span class="pv-def"></span></p>
+  <p data-part="ctx"><small class="pv-src" data-src="ctx"></small><span>${esc(pick(T('形容黑暗深到极点，是咏唱里的夸张说法。','The darkness at its deepest; a grandiose chant.','闇の深さを極端に言う、詠唱の誇張表現です。'),l))}</span></p></div>`),'contextProvider');
+ box.classList.add('pv-dict');
+ const label=key=>{const s=form.elements.namedItem(key);return s?.selectedOptions?.[0]?.textContent.replace(/\s*[（(][^（()）]*[)）]\s*$/,'')||'';};
+ live(form,()=>{const p=valueOf(form,'lookupProvider')||'local';box.querySelector('.pv-def').textContent=pick(DEFS[['local','moji','weblio'].includes(p)?p:'ai'],l);
+  box.querySelector('[data-src=def]').textContent=`${pick(W.source,l)} · ${label('lookupProvider')}`;box.querySelector('[data-src=ctx]').textContent=`${pick(W.context,l)} · ${label('contextProvider')}`;});
+ hover(form,box,{lookupProvider:['def'],contextProvider:['ctx']});
+ return box;
+}
+/* 朗读语音: a changed speed or volume is heard at once, through the page's own 试听 (web/speech-settings.js), once voices are loaded */
+function speech(form,l,content){
+ const choices=content.querySelector('.speech-choices'),preview=choices?.querySelector('[data-preview]'),voice=choices?.querySelector('[data-voice]');if(!preview)return null;
+ const idle=preview.textContent;
+ const note=document.createElement('small');note.className='sc-sub pv-auto';note.textContent=pick(W.auto,l);preview.closest('.speech-preview-actions')?.append(note);
+ for(const key of ['aivisSpeed','aivisVolume'])form.elements.namedItem(key)?.addEventListener('change',()=>{if(voice&&!voice.disabled&&!preview.disabled&&preview.textContent===idle)preview.click();});
+ return note;
+}
+const PAGES={lookup,study,reader,anki,library,dictionary};
+export function mountPreviews({form,section,locale='zh',content}){
+ const l=['zh','en','ja'].includes(locale)?locale:'zh';
+ if(section==='speech')return speech(form,l,content);
+ return form&&PAGES[section]?PAGES[section](form,l):null;
+}
