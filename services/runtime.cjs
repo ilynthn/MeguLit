@@ -247,7 +247,8 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     const {createTranslationService,resolveOptions}=require('../core/providers.cjs');this.translator??=createTranslationService();
     const preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))),options=resolveOptions(preferences);
     if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless){const {SecretStore}=require('../core/secrets.cjs');for(const[base,key]of new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe')).entries())this.translator.setKey(base,key);}
-    await this.local().ensure(options);return {text:await this.translator.translate(text,options)};
+    /* 2026-12-07 the 试译 of the translation page says what went wrong: the engine's Chinese messages become codes the page can name (the service passes codes only) */
+    try{await this.local().ensure(options);return {text:await this.translator.translate(text,options)};}catch(error){throw Error(previewError(error));}
    }
    default:throw Error('UNKNOWN_RUNTIME_ACTION');
   }
@@ -268,4 +269,13 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
   this.stopping.catch(()=>{});return this.stopping;
  }
 }
+/* the reason a translation failed, as a code (core/providers.cjs messages, Node network errors) */
+function previewError(error){const m=String(error?.message||'')+' '+String(error?.cause?.code||error?.code||'');
+ if(/^[A-Z_]+$/.test(String(error?.message||'')))return error.message;
+ if(/API ?Key|API 密钥|密钥|Key 或|权限/i.test(m))return 'TRANSLATE_KEY';
+ if(/额度|余额/.test(m))return 'TRANSLATE_QUOTA';
+ if(/ETIMEDOUT|UND_ERR_.*TIMEOUT|timed? ?out|超时|AbortError/i.test(m))return 'TRANSLATE_TIMEOUT';
+ if(/地址或模型名|模型名|模型没有返回/.test(m))return 'TRANSLATE_MODEL';
+ if(/ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|fetch failed|HTTPS|地址/i.test(m))return 'TRANSLATE_UNREACHABLE';
+ return 'TRANSLATE_FAILED';}
 module.exports={Runtime};

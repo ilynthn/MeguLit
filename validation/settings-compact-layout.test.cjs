@@ -46,7 +46,8 @@ test('the long settings pages fit far shorter and every setting is still found',
    let sum=0;for(const tab of tabs){tab.click();await __sleep(150);const v=h(c.querySelector('[data-page-panel]:not([hidden])'));if(id==='text'&&tab.dataset.page==='display')out['text:display']=v;if(id==='panels'&&tab.dataset.page==='menu')out['panels:menu']=v;if(id==='position'&&tab.dataset.page==='reader')out['position:reader']=v;sum+=v;}
    out[id]=sum;}
   return out;})()`);
- const limits={fx:700,translation:700,lookup:800,'text:display':750,embedding:550,'panels:menu':550,'position:reader':260};
+ /* 翻译 2026-12-07: the engine cards and 试译 take the place of the type switch and the dropdown (865 px with 高级 folded) */
+ const limits={fx:700,translation:900,lookup:800,'text:display':750,embedding:550,'panels:menu':550,'position:reader':260};
  for(const [page,limit] of Object.entries(limits))assert.ok(heights[page]<=limit,`${page} is ${heights[page]} px tall, expected at most ${limit}: ${JSON.stringify(heights)}`);
 
  /* every setting of the laid-out pages comes up in the search */
@@ -67,7 +68,7 @@ test('the long settings pages fit far shorter and every setting is still found',
    out[key]={visible:!!row?.checkVisibility(),kind:row?['sc-tile','sc-cell','sc-row'].find(c=>row.classList.contains(c))||'':'',folded:!!row?.closest('details.sc-more')};}
   return out;})()`);
  assert.deepEqual(shown,{hideWaitMarker:{visible:true,kind:'sc-tile',folded:false},'panels.card.glassDim':{visible:true,kind:'sc-cell',folded:false},
-  contextTokens:{visible:true,kind:'sc-row',folded:true},aivisUrl:{visible:true,kind:'sc-row',folded:true},englishSize:{visible:true,kind:'sc-row',folded:true},
+  contextTokens:{visible:true,kind:'sc-cell',folded:true},aivisUrl:{visible:true,kind:'sc-row',folded:true},englishSize:{visible:true,kind:'sc-row',folded:true},
   typewriterSpeed:{visible:true,kind:'sc-cell',folded:false},lookup_mode:{visible:true,kind:'sc-row',folded:false}});
 
  /* the segmented 查词触发方式 saves the same value the select did; 未掌握单词 sliders follow their switch */
@@ -89,7 +90,7 @@ test('with 上下文翻译 off, only its own sliders hide; 游戏档案 and the 
  /* #1943 review: 游戏档案 completion runs without context translation, so its switch and budget must not disappear with it */
  const {service,browser}=await openSettings(t);
  const off=await browser.evaluate(`(async()=>{await __open('translation');const form=document.querySelector('.settings-content form.settings-compact'),row=k=>form.elements.namedItem(k).closest('.settings-row');
-  const box=form.elements.namedItem('contextEnabled');box.checked=false;box.dispatchEvent(new Event('change',{bubbles:true}));form.querySelector('details.sc-more').open=true;
+  const box=form.elements.namedItem('contextEnabled');box.checked=false;box.dispatchEvent(new Event('change',{bubbles:true}));form.querySelectorAll('details.sc-more').forEach(d=>d.open=true);
   return Object.fromEntries(['contextLines','contextTokens','memoryTokens','memoryComplete','contextPrice'].map(k=>[k,row(k).checkVisibility()]));})()`);
  assert.deepEqual(off,{contextLines:false,contextTokens:false,memoryTokens:true,memoryComplete:true,contextPrice:true});
  let saved;for(let i=0;i<100;i++){saved=(await service.call({action:'settings_get',profile:''})).values.translation;if(saved.contextEnabled===false)break;await new Promise(r=>setTimeout(r,100));}

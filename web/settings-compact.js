@@ -5,16 +5,31 @@
    segmented switch, rarely changed items folded under 高级, and the strength of a switch only shown while it is on.
    Presentation only: the same <label class="settings-row"> nodes are moved, every control keeps its name and value, so
    autosave, the settings search (it opens the enclosing <details>) and every other page script work as before. */
+import {managedLocal} from './translation-settings.js';
 const T=(zh,en,ja)=>({zh,en,ja});
 const ADVANCED=T('高级','Advanced','詳細');
 /* a part is [kind, keys, columns]: rows = the usual one-per-line rows; tiles = switches in a grid; cells = label above
-   control, side by side. A group is {title, parts}. more = keys folded under 高级. seg = selects drawn as a segmented
-   switch. dep = key → the switch (or [select, values]) it belongs to; the row only shows while that is on. */
+   control, side by side; extra = elements a page script made (by selector), moved into the group. A group is {title, parts};
+   {fold, parts, dep} is a group folded under its title (the dep hides the whole fold); {heading} is a title alone. more = keys
+   folded under 高级. seg = selects drawn as a segmented switch. dep = key → the switch (or [select, values or a test]) it belongs
+   to; the row only shows while that is on. short = one line under a tile's label; its full help stays on hover. */
 const SPEC={
- translation:{all:{groups:[{parts:[['tiles',['enabled','scriptTranslation','contextEnabled'],3],['rows',['learnerLanguage']]]}],
-  more:['reviewEngine','localContext','contextLines','contextTokens','memoryTokens','memoryComplete','contextPrice','scriptColdRun'],
-  seg:['learnerLanguage'],dep:{contextLines:'contextEnabled',contextTokens:'contextEnabled'}}},
- /* 游戏档案 (memoryTokens, memoryComplete) and the price run without 上下文翻译 (core/providers.cjs withMemory, services/game-memory-job.cjs), so they always show */
+ /* 2026-12-07 (owner: 「翻译这边…根本不知道该调什么 太他妈乱了」): the engine cards and the connection card come first (web/translation-engines.js),
+    then the four everyday switches on one line, then 高级 as small folds by subject. 后台准备加密剧本 lives in 内嵌与 Hook now
+    (web/settings-moved.js). 游戏档案 and the price run without 上下文翻译 (core/providers.cjs withMemory, services/game-memory-job.cjs),
+    so they always show; 本地模型窗口 is the window of MeguLit's own server, so its fold shows only for that. */
+ translation:{all:{groups:[
+  {title:T('常用','Everyday','よく使う'),parts:[['tiles',['enabled','scriptTranslation','contextEnabled','learnerLanguage'],4]]},
+  {heading:ADVANCED},
+  {fold:T('参考前文：每句带多少前文','Context: how many previous lines go with each line','文脈：1 文ごとに送る前の文'),parts:[['cells',['contextLines','contextTokens'],2],['extra',['.context-view','.context-presets']]]},
+  {fold:T('游戏档案：统一人名和称呼','Game profile: consistent names and forms of address','ゲームプロファイル：名前と呼び方をそろえる'),parts:[['cells',['memoryTokens'],2],['tiles',['memoryComplete'],2]]},
+  {fold:T('费用估算：每句花多少','Cost: what each line costs','費用：1 文あたりの見積もり'),parts:[['cells',['contextPrice'],2],['extra',['.context-estimate']]]},
+  {fold:T('本地模型：服务的窗口大小','Local model: the server’s window','ローカルモデル：サーバーの窓'),parts:[['rows',['localContext']]],dep:['provider',managedLocal]},
+  {fold:T('作品页社区评价用什么翻','How community reviews on game pages are translated','作品ページのコミュニティレビューの翻訳'),parts:[['rows',['reviewEngine']]]}],
+  seg:['learnerLanguage','localContext','reviewEngine'],dep:{contextLines:'contextEnabled',contextTokens:'contextEnabled'},
+  short:{enabled:T('游戏里显示整句译文','Whole-line translation in the game','ゲーム内に文全体の訳を表示'),scriptTranslation:T('有汉化剧本时直接显示','Shown at once from a translation script','翻訳スクリプトがあれば即表示'),
+   contextEnabled:T('参考前几句，人名语气更准','Uses previous lines for names and tone','前の文を参照して名前や口調を正確に'),
+   memoryComplete:T('让翻译模型补全角色和术语，另花 token','The model fills in characters and terms; costs tokens','モデルが人物と用語を補完・追加トークン')}}},
  lookup:{all:{groups:[
   {title:T('查词','Lookup','辞書引き'),parts:[['rows',['lookup_mode']],['tiles',['show_related_entries'],3]]},
   {title:T('高亮与标记','Highlighting','色分け・下線'),parts:[['tiles',['word_highlight_enabled','underline_mined_words','underline_names'],3],
@@ -73,7 +88,7 @@ function segmented(select,locale){
 }
 function dependsOn(form,rule){
  const [name,values]=Array.isArray(rule)?rule:[rule,null],control=form.elements.namedItem(name);if(!control)return null;
- return {control,on:()=>values?values.includes(control.value):control.checked};
+ return {control,on:()=>typeof values==='function'?values(control.value):values?values.includes(control.value):control.checked};
 }
 /* returns the page panels it laid out (none when the section has no layout) */
 export function compactSettings({form,section,locale='zh'}){
@@ -84,22 +99,31 @@ export function compactSettings({form,section,locale='zh'}){
   const plan=spec[panel.dataset.pagePanel];if(!plan||panel.dataset.compact)continue;
   panel.dataset.compact='true';
   const rowOf=key=>{const field=form.elements.namedItem(key);const row=field?.closest?.('.settings-row');return row&&panel.contains(row)?row:null;};
-  const used=(plan.groups||[]).flatMap(g=>g.parts.flatMap(p=>p[1])).concat(plan.more||[]).map(rowOf).filter(Boolean);
+  const used=(plan.groups||[]).flatMap(g=>(g.parts||[]).filter(p=>p[0]!=='extra').flatMap(p=>p[1])).concat(plan.more||[]).map(rowOf).filter(Boolean);
   if(!used.length)continue;
   /* groups go where the first of their rows was, so headers page scripts put above them (翻译 通用翻译选项) stay above */
   const first=[...panel.querySelectorAll('.settings-row')].find(row=>used.includes(row));
   const anchor=document.createElement('span');anchor.hidden=true;first.before(anchor);
   const blocks=[];
+  /* extras are found before anything moves: a helper may sit beside a row that goes into an earlier group */
+  const extras=new Map((plan.groups||[]).flatMap(g=>(g.parts||[]).filter(p=>p[0]==='extra').flatMap(p=>p[1])).map(selector=>[selector,panel.querySelector(selector)]));
   for(const group of plan.groups||[]){
-   const box=document.createElement('div');box.className='sc-group';
-   if(group.title){const h=document.createElement('h3');h.className='panel-title sc-title';h.textContent=group.title[l];box.append(h);}
+   if(group.heading){const h=document.createElement('h3');h.className='panel-title sc-title sc-heading';h.textContent=group.heading[l];blocks.push(h);continue;}
+   const box=document.createElement(group.fold?'details':'div');box.className=group.fold?'settings-more sc-more sc-topic':'sc-group';
+   if(group.fold){box.innerHTML='<summary><span class="settings-label"></span><small class="settings-help"></small></summary>';box.querySelector('summary .settings-label').textContent=group.fold[l];}
+   else if(group.title){const h=document.createElement('h3');h.className='panel-title sc-title';h.textContent=group.title[l];box.append(h);}
+   const names=[];
    for(const [kind,keys,cols] of group.parts){
+    if(kind==='extra'){const found=keys.map(selector=>extras.get(selector)).filter(Boolean);if(found.length){const part=document.createElement('div');part.className='sc-extra';part.append(...found);box.append(part);}continue;}
     const rows=keys.map(rowOf).filter(Boolean);if(!rows.length)continue;
     const part=document.createElement('div');part.className='sc-'+kind;if(cols)part.style.setProperty('--sc-cols',String(cols));
-    for(const row of rows){row.classList.add(kind==='tiles'?'sc-tile':kind==='cells'?'sc-cell':'sc-row');const help=helpOf(row);if(help&&kind!=='rows')row.title=help;part.append(...take(row));}
+    for(const row of rows){row.classList.add(kind==='tiles'?'sc-tile':kind==='cells'?'sc-cell':'sc-row');const help=helpOf(row);if(help&&kind!=='rows')row.title=help;
+     const key=keys.find(k=>rowOf(k)===row),short=plan.short?.[key]?.[l];if(short){const sub=document.createElement('small');sub.className='sc-sub';sub.textContent=short;row.querySelector('.setting-description')?.append(sub);}
+     names.push(row.querySelector('.settings-label')?.textContent.trim());part.append(...take(row));}
     box.append(part);
    }
-   if(box.querySelector('.settings-row'))blocks.push(box);
+   if(group.fold)box.querySelector('summary .settings-help').textContent=names.filter(Boolean).join(l==='en'?', ':'、');
+   if(box.querySelector('.settings-row')){blocks.push(box);if(group.dep){const dep=dependsOn(form,group.dep);if(dep){const sync=()=>box.classList.toggle('sc-off',!dep.on());sync();dep.control.addEventListener('change',sync);}}}
   }
   const moreRows=(plan.more||[]).map(rowOf).filter(Boolean);
   if(moreRows.length){
@@ -112,6 +136,8 @@ export function compactSettings({form,section,locale='zh'}){
    blocks.push(more);
   }
   anchor.replaceWith(...blocks);
+  /* a helper whose parts were all taken into groups goes */
+  for(const name of COMPANIONS)panel.querySelectorAll('.'+name).forEach(el=>{if(!el.children.length)el.remove();});
   for(const key of plan.seg||[]){const select=form.elements.namedItem(key);if(select?.tagName==='SELECT'&&panel.contains(select))segmented(select,l);}
   for(const [key,rule] of Object.entries(plan.dep||{})){
    const row=rowOf(key),dep=dependsOn(form,rule);if(!row||!dep)continue;

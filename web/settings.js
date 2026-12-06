@@ -25,6 +25,9 @@ import {mountSettingsSearch} from './settings-search.js';
 import {configureDictionary,fieldHelp} from './settings-help.js';
 import {mountSettingsPreview} from './settings-preview.js';
 import {compactSettings} from './settings-compact.js';
+import {mountEngineCards,mountConnectionTest,mountIntro,mountLearnerPreview} from './translation-engines.js';
+import {mountMovedSettings,movedFrom,withMovedFields} from './settings-moved.js';
+import {translationKind} from './translation-settings.js';
 let stopTranslation=()=>{};
 export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
 import {navigation,fieldPages,visibleFields} from './settings-layout.js';
@@ -75,11 +78,11 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   easing:'cubic-bezier(.2,.8,.2,1)'});animation.onfinish=()=>{category.open=expand;delete category.dataset.expanded;};};});
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
- const search=mountSettingsSearch({content,data,text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key);
-  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
+ const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
+  toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
+  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
-  provider.dispatchEvent(new Event('change',{bubbles:true}));}if(row?.dataset.unavailable==='true')area.querySelector('[data-kind=api]')?.click();row?.scrollIntoView({
+  provider.dispatchEvent(new Event('change',{bubbles:true}));}/* a connection field the chosen engine does not use: show the API engines instead of a hidden row */(row?.dataset.unavailable==='true'?area.querySelector('[data-engine-group=api]'):row)?.scrollIntoView({
   block:'center'});}else area.querySelector('.background-tools,.panel')?.scrollIntoView({block:'start'});}});
  if(!section)return;
  main.querySelector('.settings-autosave-status')?.remove();
@@ -99,7 +102,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   return;}
  if(section==='novel-sources'){const body=document.createElement('div');content.append(body);await mountNovelSourceSettings(body,{api,invoke,locale,esc,toast});return;}
  if(section==='remote-connections'){await mountRemoteSettings(content,{api,locale});return;}
- const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields),values=data.values[section];
+ const group=data.groups.find(g=>g.id===section),fields=visibleFields(section,data.fields).filter(field=>!movedFrom(section,field.key)),values=data.values[section];
  const scoped=['text','embedding','position'].includes(section);
  const pages=fieldPages(section,fields);let activePage=selectedPages.get(section)||pages[0].id;if(!pages.some(p=>p.id===activePage))activePage=pages[0].id;
  const input=field=>{
@@ -182,6 +185,12 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
  enhanceSelects(content);compactSettings({form,section,locale});
+ if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
+ let keyTest=null;
+ /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */
+ if(section==='translation'){mountIntro({form,locale,esc});mountEngineCards({form,locale,providers:data.providers||{},esc});mountLearnerPreview({form,locale});const conn=content.querySelector('.tr-conn');
+  if(conn){keyTest=mountConnectionTest({conn,locale,api,esc,hasSavedKeys:!!data.hasSavedKeys,kind:()=>translationKind(form.elements.namedItem('provider').value),
+   save:async()=>{await flushSettings();if(content.querySelector('#translation-key')?.value)await saveTranslationKey();}});form.elements.namedItem('provider').addEventListener('change',()=>keyTest.reset());}}
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
   api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
@@ -191,9 +200,10 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   await onSaved({...result,scope:section});}});
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
-  try{await api('save_key',{provider:form.elements.namedItem('provider').value,baseUrl:form.elements.namedItem('baseUrl').value,apiKey:element.value});element.value='';
-   element.placeholder='••••••••';toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}
+  try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}
  });
+ async function saveTranslationKey(){const element=content.querySelector('#translation-key');await api('save_key',{provider:form.elements.namedItem('provider').value,baseUrl:form.elements.namedItem('baseUrl').value,apiKey:element.value});element.value='';
+  element.placeholder='••••••••';keyTest?.keySaved();}
 }
 
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){

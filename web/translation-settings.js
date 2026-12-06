@@ -19,10 +19,11 @@ export function estimate({contextLines,contextTokens,memoryTokens=600,contextPri
     is set aside from the window first (core/providers.cjs) */
  const memory=profile&&context&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),MEMORY,local?localTokens/2:Infinity):0;
  const reserve=profile&&local&&Number(memoryTokens)>0?Math.min(Number(memoryTokens),localTokens/2):0;
- const input=(lines?inputTokens(lines,local?Math.max(500,budget-reserve):budget):SYSTEM+CURRENT)+memory;
+ const room=local?Math.max(500,budget-reserve):budget,input=(lines?inputTokens(lines,room):SYSTEM+CURRENT)+memory;
  const saver=inputTokens(PRESETS.saver.contextLines,PRESETS.saver.contextTokens);
  const perThousand=input*1000,price=Number(contextPrice)>0?perThousand/1e6*Number(contextPrice):null;
- return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines||memory>0,localTokens,memory};
+ /* sent: how many previous lines fit the budget; lines: how many were asked for */
+ return {input,output:OUTPUT,ratio:input/saver,perThousand,price:local?null:price,local,context:!!lines||memory>0,localTokens,memory,lines,sent:lines?Math.min(lines,Math.floor(room/PER_LINE)):0};
 }
 const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
 export function estimateText(values,locale){
@@ -32,29 +33,28 @@ export function estimateText(values,locale){
  if(e.local)return ({zh:`本地模型，不计费。每句约 ${fmt(e.input,locale)} 输入 token${mem}；前文和游戏档案按本地服务实际的窗口带（读不到窗口时按 4k，最多约 ${fmt(e.localTokens,locale)} token），句数多时会少带几句。前文越长，每句越慢`,
   en:`Local model, no charge. About ${fmt(e.input,locale)} input tokens per line${mem}; the previous lines and the game profile fill the window the local server reports (when it reports none, a 4k window: at most about ${fmt(e.localTokens,locale)} tokens), and fewer lines are sent when needed. Longer context makes each line slower`,
   ja:`ローカルモデルのため料金はかかりません。1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}。文脈とゲームプロファイルはローカルサーバーが報告する実際の窓に合わせて送ります（報告がなければ 4k とみなし最大約 ${fmt(e.localTokens,locale)} トークン）。文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`})[locale]||'';
- if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line${mem}, ${ratio}× the saver preset (8 lines, no profile); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price below to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
- if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}、節約（8 文・プロファイルなし）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。下に料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
- return `每句约 ${fmt(e.input,locale)} 输入 token${mem}，是「省钱」（8 句、不带档案）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，在下面填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
+ if(locale==='en')return `About ${fmt(e.input,locale)} input tokens per line${mem}, ${ratio}× the saver preset (8 lines, no profile); ${(e.perThousand/1e6).toFixed(1)}M tokens per 1,000 lines`+(money?`, about ${money} at your price`:'; enter your price to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
+ if(locale==='ja')return `1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}、節約（8 文・プロファイルなし）の ${ratio} 倍。1,000 文で約 ${fmt(e.perThousand/1e4,locale)} 万トークン`+(money?`、入力した料金で約 ${money}`:'。料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
+ return `每句约 ${fmt(e.input,locale)} 输入 token${mem}，是「省钱」（8 句、不带档案）的 ${ratio} 倍；每千句约 ${fmt(e.perThousand/1e4,locale)} 万 token`+(money?`，按你填的价格约 ${money}`:'，填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
 }
 export function downloadProgress(job){return job?.total>0?Math.min(job.state==='done'?100:99,Math.max(0,job.received/job.total*100)):null;}
-const ui={zh:{free:'免费在线机翻',api:'API 翻译',local:'本地模型',kind:'翻译方式',models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
+const ui={zh:{models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
  download:'下载',install:'下载并安装',cancel:'取消下载',use:'使用此模型',installed:'已安装',idle:'未安装',downloading:'下载中',cancelled:'已取消',error:'下载失败，可重试',start:'启动本地服务',starting:'正在加载模型',
- running:'服务运行中',stop:'停止服务',source:'下载来源',approx:'约',vram:'参考显存',saved:'已选择模型',failed:'操作失败，请重试',retry:'重试',load:'正在读取本地模型状态'},en:{free:'Free online',api:'Translation API',
- local:'Local models',kind:'Translation type',models:'Local translation models',runtime:'Local server',hint:'Install the server, then download and select a model. It starts when translating, or you can start it below',
+ running:'服务运行中',stop:'停止服务',source:'下载来源',approx:'约',vram:'参考显存',saved:'已选择模型',failed:'操作失败，请重试',retry:'重试',load:'正在读取本地模型状态'},en:{
+ models:'Local translation models',runtime:'Local server',hint:'Install the server, then download and select a model. It starts when translating, or you can start it below',
  external:'This engine uses your Ollama / LM Studio server. Enter its URL and model name',download:'Download',install:'Download and install',cancel:'Cancel download',
  use:'Use this model',installed:'Installed',idle:'Not installed',downloading:'Downloading',cancelled:'Cancelled',error:'Download failed; retry available',start:'Start local server',
  starting:'Loading model',running:'Server running',stop:'Stop server',source:'Download source',approx:'Approx.',vram:'VRAM guide',saved:'Model selected',failed:'Operation failed; try again',
- retry:'Retry',load:'Loading local model status'},ja:{free:'無料オンライン翻訳',api:'翻訳 API',local:'ローカルモデル',kind:'翻訳方式',models:'ローカル翻訳モデル',runtime:'ローカルサーバー',hint:'サーバーを導入し、モデルを取得・選択してください。翻訳時に自動起動し、ここからも起動できます',
+ retry:'Retry',load:'Loading local model status'},ja:{models:'ローカル翻訳モデル',runtime:'ローカルサーバー',hint:'サーバーを導入し、モデルを取得・選択してください。翻訳時に自動起動し、ここからも起動できます',
  external:'Ollama / LM Studio のサーバーを使用します。URL とモデル名を指定してください',download:'ダウンロード',install:'取得・インストール',cancel:'取得を中止',use:'このモデルを使う',installed:'導入済み',idle:'未導入',downloading:'ダウンロード中',
  cancelled:'中止済み',error:'取得失敗・再試行できます',start:'ローカルサーバーを起動',starting:'モデルを読み込み中',running:'サーバー稼働中',stop:'サーバーを停止',source:'ダウンロード元',approx:'約',vram:'VRAM の目安',saved:'モデルを選択しました',
  failed:'操作を再試行してください',retry:'再試行',load:'モデルの状態を確認中'}};
 export function configureTranslation({content,form,data,locale,api,esc,toast}){
- const w=ui[locale],provider=form.elements.namedItem('provider'),base=form.elements.namedItem('baseUrl'),model=form.elements.namedItem('model'),original=[...provider.options].map(option=>option.cloneNode(true)),
-  drafts=new Map();let kind=translationKind(provider.value);
- const types=document.createElement('div');types.className='translation-types';types.setAttribute('aria-label',w.kind);types.innerHTML=['free','api','local'].map(type=>`<button type="button" data-kind="${type}">${w[type]}</button>`).join('');
-  form.querySelector('.settings-page').before(types);
- const panel=document.createElement('section');panel.className='panel local-models';panel.innerHTML=`<h2 class="panel-title">${w.models}</h2><p class="settings-help local-hint"></p><label class="download-source">${w.source}<span><label><input type="radio" name="download-source" value="hf" checked> Hugging Face</label> <label><input type="radio" name="download-source" value="mirror"> hf-mirror.com</label></span></label><div class="local-model-status">${w.load}</div>`;
-  content.append(panel);let status=null,busy=false,timer;
+ const w=ui[locale],provider=form.elements.namedItem('provider'),base=form.elements.namedItem('baseUrl'),model=form.elements.namedItem('model'),drafts=new Map();let kind=translationKind(provider.value);
+ /* 2026-12-07 the engine is picked from the cards of web/translation-engines.js; the local model downloads sit right under the
+    connection card. Inside the form, so its radios belong to no form (form=) and its events stay out of autosave. */
+ const panel=document.createElement('section');panel.className='panel local-models';panel.innerHTML=`<h2 class="panel-title">${w.models}</h2><p class="settings-help local-hint"></p><label class="download-source">${w.source}<span><label><input type="radio" form="megulit-download-source" name="download-source" value="hf" checked> Hugging Face</label> <label><input type="radio" form="megulit-download-source" name="download-source" value="mirror"> hf-mirror.com</label></span></label><div class="local-model-status">${w.load}</div>`;
+  for(const type of ['input','change'])panel.addEventListener(type,event=>event.stopPropagation());let status=null,busy=false,timer;
  const row=name=>form.elements.namedItem(name)?.closest('.settings-row');const addressNote=document.createElement('small');addressNote.className='settings-help';
   row('baseUrl').querySelector('.setting-description').append(addressNote);
  /* 2026-11-21 模型名: known names of the engine as a datalist; the field stays free text and a saved name is kept */
@@ -118,15 +118,9 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  conn.innerHTML=`<div class="tr-conn-head">${({zh:'连接设置',en:'Connection',ja:'接続設定'})[locale]}</div><p class="tr-conn-empty settings-help">${({zh:'这个引擎不需要额外设置，直接可用',en:'This engine needs no setup',ja:'このエンジンは追加設定なしで使えます'})[locale]}</p>`;
  row('provider').after(conn);for(const name of ['baseUrl','model','region','deeplTier'])conn.append(row(name));const keyPanel=content.querySelector('.key-panel');
   if(keyPanel){conn.append(keyPanel);keyPanel.querySelectorAll('button:not([type])').forEach(b=>b.type='button');}
- const shared=document.createElement('div');shared.className='tr-shared-head';shared.textContent=({zh:'通用翻译选项',en:'Shared options',ja:'共通オプション'})[locale];conn.after(shared);
- function filter(){provider.replaceChildren(...original.filter(option=>translationKind(option.value)===kind).map(option=>option.cloneNode(true)));}
- function updateTypes(){types.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.kind===kind)));}
- types.querySelectorAll('button').forEach(button=>button.onclick=()=>{drafts.set(provider.value,{baseUrl:base.value,model:model.value});const selected=provider.value;
-  kind=button.dataset.kind;filter();if([...provider.options].some(option=>option.value===selected))provider.value=selected;provider.dispatchEvent(new Event('change',
-  {bubbles:true}));updateTypes();});
- provider.addEventListener('change',()=>{kind=translationKind(provider.value);apply(true);updateTypes();});base.addEventListener('input',()=>drafts.set(provider.value,
-  {baseUrl:base.value,model:model.value}));model.addEventListener('input',()=>drafts.set(provider.value,{baseUrl:base.value,model:model.value}));const selected=provider.value;
-  filter();provider.value=selected;apply(false);updateTypes();
+ conn.after(panel);
+ provider.addEventListener('change',()=>{kind=translationKind(provider.value);apply(true);});base.addEventListener('input',()=>drafts.set(provider.value,
+  {baseUrl:base.value,model:model.value}));model.addEventListener('input',()=>drafts.set(provider.value,{baseUrl:base.value,model:model.value}));apply(false);
  const bytes=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':(n/1048576).toFixed(1)+' MiB';
  function card(item,runtime=false){const job=item.job,downloading=job?.state==='downloading',progress=downloadProgress(job),label=runtime?w.runtime:item.label.split('（')[0].split(' (')[0];
   return `<div class="model-download"><div class="model-info"><strong>${esc(label)}</strong><span class="settings-help">${runtime?esc(item.version):`${w.approx} ${item.size} GB · ${w.vram} ${item.vram} GB`}</span><span class="model-state">${esc(downloading?w.downloading:job?.state==='error'?w.error:item.installed?w.installed:job?.state==='cancelled'?w.cancelled:w.idle)}</span>${downloading?`<progress ${progress===null?'':`value="${progress}" max="100"`}></progress><small>${bytes(job.received)} / ${job.total?bytes(job.total):'…'}</small>`:''}${job?.state==='error'?`<small class="model-error">${esc(job.error)}</small>`:''}</div><div class="model-actions">${downloading?`<button type="button" class="secondary" data-job="${runtime?'runtime_cancel':'model_cancel'}" data-id="${item.id||''}">${w.cancel}</button>`:!item.installed?`<button type="button" class="secondary" data-job="${runtime?'runtime_download':'model_download'}" data-id="${item.id||''}">${job?.state==='error'?w.retry:runtime?w.install:w.download}</button>`:runtime?'':`<button type="button" class="secondary" data-use="${item.id}">${w.use}</button>`}</div></div>`;
@@ -167,13 +161,33 @@ export function mountContextEstimate({form,row,locale,esc,providers={},localToke
  const box=document.createElement('div');box.className='context-estimate-box';
  box.innerHTML=`<div class="context-presets"><button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句，不带档案）',en:'Saver (8 lines, no profile)',ja:'節約（8 文・プロファイルなし）'})[locale])}</button></div><p class="settings-help context-estimate" aria-live="polite"></p>`;
  row.after(box);const note=box.querySelector('.context-estimate');
+ /* 2026-12-07 (owner: 「好多东西都是盲操」): which previous lines go with a line, drawn on a short sample dialogue */
+ const view=document.createElement('div');view.className='context-view';box.prepend(view);
  const value=name=>form.elements.namedItem(name);
  /* a custom address on this computer is local too, as core/providers.cjs isLocalBase decides */
  const onThisComputer=url=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(String(url)).hostname);}catch{return false;}};
  const show=()=>{const provider=value('provider')?.value||'',meta=providers[provider]||{};
-  note.textContent=estimateText({contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
-   contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,profile:meta.memory!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens},locale);};
+  const values={contextLines:Number(value('contextLines')?.value),contextTokens:Number(value('contextTokens')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
+   contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,profile:meta.memory!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens};
+  note.textContent=estimateText(values,locale);drawView(view,estimate(values),{locale,esc,max:Number(value('contextLines')?.max)||80,enabled:values.contextEnabled,engine:values.context});};
  for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
  form.addEventListener('input',show);form.addEventListener('change',show);show();
  return {box,show};
+}
+/* the sample: four lines before the one being translated; the strip above them has one tick per line the slider can reach */
+export const DIALOGUE=['ねえ、先輩のこと、どう思ってるの？','どうって……別に、普通だけど。','嘘。顔に書いてあるよ。','……うるさいな。'],CURRENT_LINE='そんなこと、言われなくても分かってるよ。';
+export function contextCaption(e,{locale,enabled,engine}){
+ const n=v=>Math.round(v).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
+ if(!enabled)return ({zh:'上下文翻译已关闭：只译当前这一句',en:'Context translation is off: only the current line is sent',ja:'文脈翻訳はオフ：今の文だけを送ります'})[locale]||'';
+ if(!engine)return ({zh:'这个引擎不参考前文：只译当前这一句',en:'This engine is not sent previous lines: only the current line',ja:'このエンジンには文脈を送りません：今の文だけ'})[locale]||'';
+ const cut=e.lines-e.sent,tokens=n(e.sent*PER_LINE);
+ if(locale==='en')return `Translating the red line also sends the ${n(e.sent)} lines before it (about ${tokens} tokens)`+(cut>0?`; ${n(cut)} more are past the token budget`:'');
+ if(locale==='ja')return `赤い文を訳すとき、直前の ${n(e.sent)} 文（約 ${tokens} トークン）も送ります`+(cut>0?`。残り ${n(cut)} 文はトークン上限を超えるため送りません`:'');
+ return `翻译红色这句时，会一起发送前面 ${n(e.sent)} 句（约 ${tokens} token）`+(cut>0?`；另外 ${n(cut)} 句超出 token 上限，不发送`:'');
+}
+function drawView(view,e,{locale,esc,max,enabled,engine}){
+ const sent=enabled&&engine?e.sent:0,asked=enabled&&engine?e.lines:0,ticks=Math.max(max,asked);
+ const tick=i=>{const back=ticks-i;return `<i data-state="${back<=sent?'sent':back<=asked?'cut':'off'}"></i>`;};
+ const label=({zh:['发送','不发送','当前'],en:['Sent','Not sent','Now'],ja:['送る','送らない','今の文']})[locale]||['Sent','Not sent','Now'];
+ view.innerHTML=`<div class="cv-strip" aria-hidden="true">${Array.from({length:ticks},(_,i)=>tick(i)).join('')}<i data-state="now"></i></div><ol class="cv-lines">${DIALOGUE.map((line,i)=>{const back=DIALOGUE.length-i,on=back<=sent;return `<li data-state="${on?'sent':'off'}"><span class="cv-tag">${esc(on?label[0]:label[1])}</span><span lang="ja">${esc(line)}</span></li>`;}).join('')}<li data-state="now"><span class="cv-tag">${esc(label[2])}</span><span lang="ja">${esc(CURRENT_LINE)}</span></li></ol><p class="cv-caption">${esc(contextCaption(e,{locale,enabled,engine}))}</p>`;
 }
