@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-07",
+  "text": "1.4.37：开屏公告「当前版本不再提示」改成毛玻璃样式，更新日志滚动条换回红灰；开机自动提权的计划任务改按账户编号注册，中文用户名也能成功，失败时不再反复锁住安装目录；Alt+T 拖滑条的数值不再显示在上一行。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.37: the start notice's \"Don't show again\" uses the glass style and its update list the red-and-grey scrollbar; the auto-elevation task is registered by account ID, works with Chinese account names, and no longer re-locks the install folder after a failure; Alt+T slider values no longer show next to the row above. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.37：起動時のお知らせの「このバージョンでは表示しない」をガラス調に、更新履歴のスクロールバーを赤とグレーに統一、自動昇格のタスクをアカウント ID で登録し中国語のユーザー名でも成功・失敗時にインストール先を繰り返しロックしないように、Alt+T のスライダーの値が上の行に表示される問題を修正"
+ },
+ {
   "date": "2026-12-06",
   "text": "1.4.36：修复部分电脑首页打不开（WebView2 · 0x800700AA），解压版也适用；游戏解包缓存超过 2 GB 自动清理；阅读层文字换行宽度重新生效，译文不再越过阅读框，「中文紧随日文」和「日文原文只占一行」可同时开。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.36: fixes the home page failing to open on some PCs (WebView2 · 0x800700AA), including the zip version; the game unpack cache is cleaned above 2 GB; the reading layer's wrap width works again, translations stay inside the reading box, and \"Chinese follows Japanese\" works with \"Japanese on one line\". Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
