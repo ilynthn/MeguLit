@@ -28,8 +28,11 @@
  --mgc-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
  --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));
  --mgc-glass-line:color-mix(in srgb,var(--mgc-ink) 18%,transparent);--mgc-glass-line-hot:color-mix(in srgb,var(--mgc-red) 55%,transparent);
- --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 10px 28px rgb(0 0 0 / .22);
- --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 12px 32px color-mix(in srgb,var(--mgc-red) 22%,transparent);
+ /* 2026-12-07 (user: 这个地方的发光边缘渐变有无问题): the pill's shadow and hover glow stay within 9px of it and centre on it, so a
+    window that clips its foot row (padding 16-18px below the pill) never cuts the glow into a straight line; the hot rim's top
+    highlight is a lighter red, not white over the red line, so the rim reads as one red from top to bottom */
+ --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 3px 8px -2px rgb(0 0 0 / .3);
+ --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,var(--mgc-red-ink) 30%,transparent),0 0 0 1px color-mix(in srgb,var(--mgc-red) 14%,transparent),0 0 12px -3px color-mix(in srgb,var(--mgc-red) 45%,transparent),0 2px 6px -2px color-mix(in srgb,var(--mgc-red) 22%,transparent);
 }
 :root[data-theme=light]{
  --mgc-ground:#f4ede6;--mgc-plate:#fffaf5;--mgc-plate-2:#fbf4ee;--mgc-plate-hi:#f0e5dc;--mgc-well:#fffdfa;
@@ -42,7 +45,7 @@
  --mgc-glass:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.46));
  --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 14%,#fff),color-mix(in srgb,var(--mgc-red) 6%,#fff));
  --mgc-glass-line:rgba(60,30,30,.2);
- --mgc-glass-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(60,30,20,.12);
- --mgc-glass-shadow-hot:inset 0 1px 0 #fff,0 10px 26px color-mix(in srgb,var(--mgc-red) 18%,transparent);
+ --mgc-glass-shadow:inset 0 1px 0 #fff,0 3px 8px -2px rgba(60,30,20,.16);
+ --mgc-glass-shadow-hot:inset 0 1px 0 #fff,0 0 0 1px color-mix(in srgb,var(--mgc-red) 10%,transparent),0 0 12px -3px color-mix(in srgb,var(--mgc-red) 30%,transparent),0 2px 6px -2px color-mix(in srgb,var(--mgc-red) 16%,transparent);
 }
 @media (prefers-reduced-motion:reduce){:root{--mgc-t:0s}}
