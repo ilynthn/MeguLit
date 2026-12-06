@@ -126,7 +126,7 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   seg.querySelector('[data-value=glass]').click();await __sleep(1500);
   __hover('panels.menu.glassBlur');await __sleep(50);const p=document.querySelector('.sp-preview');out.part=p.dataset.part;out.chip=p.querySelector('.sp-focus').textContent;
   __hover('panels.menu.radius');await __sleep(50);out.part2=p.dataset.part;
-  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;return out;})()`);
+  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;out.cap=p.querySelector('.sp-cap')?.textContent||'';out.parts=[...p.querySelectorAll('.pl-scene [data-part]')].map(n=>n.dataset.part);return out;})()`);
  assert.equal(shown.label,'背景样式');
  assert.deepEqual(shown.image,['surface','image','panel']);
  assert.deepEqual(shown.glass,['surface','glass','panel'],'毛玻璃 hides the picture sliders');
@@ -134,6 +134,9 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  assert.deepEqual(shown.plain,['surface','panel']);
  assert.equal(shown.part,'glass');assert.match(shown.chip,/毛玻璃模糊/);assert.equal(shown.part2,'panel');
  assert.equal(shown.notes,2,'each shown group says what it changes');
+ /* the caption line of the preview says how to use it; the thumbnail's layers are marked for highlighting */
+ assert.equal(shown.cap,'先选上面的面板，指着哪条滑条，预览就标出它改的那一层');
+ assert.deepEqual(shown.parts,['panel','glass'],'毛玻璃: the panel and its glass layer are marked');
  assert.equal((await saved()).panels['surfaces.menu'],'glass');
 });
 
