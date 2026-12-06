@@ -10,10 +10,16 @@ const storage = require('./storage.cjs');
 const { schedule } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
 const catalog = require('./website-catalog.cjs');
+const builtin = require('./builtin-catalog.cjs');
 
 const settingsPath = root => path.join(root, 'data', 'config', 'novel-websites.json');
 const sourceId = /^[a-f\d]{16}$/;
 const watches = new Map();
+
+function originSite(url, mode = 'system') {
+  const key = mode === 'system' ? url : mode + ':' + url;
+  return { id: createHash('sha256').update(key).digest('hex').slice(0, 16), name: new URL(url).hostname, url, mode };
+}
 
 function websiteUrl(raw) {
   let url;
@@ -28,15 +34,30 @@ function websiteUrl(raw) {
 function readSites(root) {
   try {
     const sites = JSON.parse(fs.readFileSync(settingsPath(root), 'utf8'));
-    return Array.isArray(sites) ? sites.filter(site => sourceId.test(site?.id)) : [];
+    return Array.isArray(sites) ? sites.filter(site => sourceId.test(site?.id) && URL.canParse(site.url)) : [];
   } catch (error) {
     if (error.code !== 'ENOENT') return [];
     const { origin, alternate } = bookSite.readConfig(root);
-    const sites = [...new Set([origin, alternate].filter(Boolean))].map(url => ({
-      id: createHash('sha256').update(url).digest('hex').slice(0, 16), name: new URL(url).hostname, url, mode: 'system'
-    }));
-    return sites;
+    return [...new Set([origin, alternate].filter(Boolean))].map(url => originSite(url));
   }
+}
+
+// The browser session for a protected catalog remains addressable after editing the website list.
+function catalogSite(root, origin, mode, sites = readSites(root)) {
+  return sites.find(site => new URL(site.url).href === origin + '/' && site.mode === mode) ||
+    originSite(origin, mode);
+}
+
+function accessibleSites(root) {
+  const sites = readSites(root);
+  const config = bookSite.readConfig(root);
+  for (const url of [config.origin, config.alternate].filter(Boolean)) {
+    for (const proxy of bookSite.connectionRoutes(config, url)) {
+      const site = catalogSite(root, url, proxy ? 'proxy' : 'direct', sites);
+      if (!sites.some(entry => entry.id === site.id)) sites.push(site);
+    }
+  }
+  return sites;
 }
 
 function writeSites(root, sites) {
@@ -119,7 +140,7 @@ async function scan(root, runtime) {
   if (state.scanning || runtime?.stopped) return;
   state.scanning = true;
   try {
-    for (const site of readSites(root)) {
+    for (const site of accessibleSites(root)) {
       if (runtime?.stopped) break;
       const { incoming } = folders(root, site.id);
       for (const entry of entries(incoming)) {
@@ -181,9 +202,8 @@ function routeFor(root, site) {
   return '';
 }
 
-function browserOptions(root, id) {
-  const site = readSites(root).find(item => item.id === id);
-  if (!site) throw Error('NOVEL_WEBSITE_NOT_FOUND');
+function browserOptions(root, site) {
+  const { id } = site;
   const url = websiteUrl(site.url);
   const proxy = bookSite.readConfig(root).proxy;
   if (site.mode === 'proxy' && !proxy) throw Error('BOOK_SITE_INVALID_PROXY');
@@ -194,7 +214,8 @@ function browserOptions(root, id) {
   return { key: profile, binary: browser, args: launchArgs(profile, url, proxy, site.mode).slice(0, -2), url };
 }
 
-async function dispatch(request, { root, runtime, db }) {
+async function dispatch(request, ctx) {
+  const { root, runtime, db } = ctx;
   const { operation, id } = request;
   if (operation === 'save') return save(root, request);
   if (operation === 'remove') {
@@ -202,15 +223,18 @@ async function dispatch(request, { root, runtime, db }) {
     return { sites: readSites(root) };
   }
   if (operation === 'open' || ['browse', 'cover', 'download', 'authenticate', 'authStatus', 'session', 'logout'].includes(operation)) {
-    const options = browserOptions(root, id);
-    const site = readSites(root).find(item => item.id === id);
+    const site = accessibleSites(root).find(item => item.id === id);
+    if (!site) throw Error('NOVEL_WEBSITE_NOT_FOUND');
+    const provider = builtin.providerFor(site.url);
+    if (operation === 'browse' && provider) return { ...await builtin.discover(provider, request, ctx), website: null };
+    const options = browserOptions(root, site);
     const proxy = site?.mode === 'proxy' ? bookSite.readConfig(root).proxy : '';
     options.titleVariants = (query, books) => bookSite.titleVariants(query, { root, runtime, db }, proxy, books);
     if (['open', 'download', 'authenticate'].includes(operation)) watch(root, runtime);
     return catalog.handle(options, { ...request, operation: operation === 'open' ? 'openBrowser' : operation });
   }
   if (operation === 'status') {
-    if (!readSites(root).some(site => site.id === id)) throw Error('NOVEL_WEBSITE_NOT_FOUND');
+    if (!accessibleSites(root).some(site => site.id === id)) throw Error('NOVEL_WEBSITE_NOT_FOUND');
     const state = watchState(root);
     const list = entries(folders(root, id).incoming);
     const incoming = folders(root, id).incoming;
@@ -224,8 +248,8 @@ async function dispatch(request, { root, runtime, db }) {
 
 function resume(root, runtime) {
   const sites = readSites(root);
-  if (sites.some(site => fs.existsSync(folders(root, site.id).incoming))) watch(root, runtime);
+  if (runtime && accessibleSites(root).some(site => fs.existsSync(folders(root, site.id).incoming))) watch(root, runtime);
   return sites;
 }
 
-module.exports = { dispatch, scan, resume };
+module.exports = { dispatch, scan, resume, catalogSite };

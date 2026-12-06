@@ -460,7 +460,7 @@ export async function mountNovel(main, ctx) {
   function updateSortOptions() {
     const onDiscovery = tab === 'discover';
     const provider = discoverResult?.provider || discoverState.source;
-    const orders = provider === 'bangumi' ? ['match', 'popular'] : provider === 'openlibrary' ? ['match', 'popular', 'year'] : Object.keys(sourceText.order);
+    const orders = provider === 'bangumi' ? ['match', 'popular'] : provider === 'syosetu' ? ['match', 'popular', 'date'] : provider === 'openlibrary' ? ['match', 'popular', 'year'] : Object.keys(sourceText.order);
     const current = onDiscovery ? (orders.includes(discoverState.order) ? discoverState.order : 'match') : sort;
     updateSortButton(current, onDiscovery ? sourceText.order[current] : w.sort[current]);
     sortOptions.innerHTML = onDiscovery
@@ -1527,6 +1527,17 @@ export async function mountNovel(main, ctx) {
       onRefresh: () => { void invoke?.('window_action', { action: 'show_home' }).catch(() => {}); fetchDiscovery(discoverState.page); }, onPage: fetchDiscovery,
       onBook: (book, preview, index) => {
         clearTimeout(discoverTimer);
+        if (result.provider === 'syosetu') {
+          hubSource = 'syosetu';
+          pendingWork = { id: book.id, known: book, leave: () => {
+            hubSource = 'catalog';
+            toolbar.hidden = false;
+            mountHub();
+            syncHub(discoverState.page);
+          } };
+          syncHub(1);
+          return;
+        }
         discoveredBook = { origin: result.host, provider: result.provider, catalog: result.catalog, website: result.website, book, preview, index, scroll: main.scrollTop, proxiedCovers: result.proxiedCovers };
         main.scrollTop = 0;
         paint();
@@ -1567,7 +1578,7 @@ export async function mountNovel(main, ctx) {
       }
       const { query, order, source } = discoverState;
       const website = discoverState.websites.find(site => 'website-' + site.id === source);
-      const preferred = pageNumber > 1 ? discoverResult?.provider : '';
+      const preferred = pageNumber > 1 ? discoverResult?.requestedProvider || discoverResult?.provider : '';
       const result = website ? { website, proxiedCovers: true, ...await api('novel_website_sources', {
         operation: 'browse', id: website.id, query, order, page: pageNumber
       }) } : await api(query ? 'novel_search' : 'novel_discover', { source, query, order, page: pageNumber, preferred });

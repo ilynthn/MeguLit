@@ -190,6 +190,7 @@ test('书源首次配置留空，保存后默认发现日文轻小说', async t 
   });
   assert.equal(requests.length, 0);
   await call('novel_source_config', { operation: 'save', origin, proxy });
+  requests.length = 0; // The save probes the catalog before persisting it.
   const found = await call('novel_discover', { page: 2, order: 'date' });
   assert.deepEqual(found.books.map(book => book.title), ['魔法の旅']);
   assert.equal(found.books[0].japanese, true);

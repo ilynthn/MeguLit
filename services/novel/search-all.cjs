@@ -17,6 +17,7 @@ const library = require('./library.cjs');
 const webnovel = require('./webnovel/index.cjs');
 const bookSite = require('./source/book-site.cjs');
 const publicCatalog = require('./source/catalogs.cjs');
+const { providerFor } = require('./source/builtin-catalog.cjs');
 const websites = require('./source/websites.cjs');
 const { key } = require('./webnovel/match.cjs');
 const { searchTitle } = require('./discover-import.cjs');
@@ -74,11 +75,21 @@ async function sources(ctx) {
   list.push({ id: 'bangumi', group: 'online' });
   const site = bookSite.readConfig(ctx.root);
   const origin = site.origin || site.alternate;
-  if (origin) list.push({ id: 'book-site', group: 'custom', name: new URL(origin).hostname });
+  const builtinSources = new Set(['syosetu', 'bangumi']);
+  if (origin && !builtinSources.has(providerFor(origin))) {
+    list.push({ id: 'book-site', group: 'custom', name: new URL(origin).hostname });
+    if (providerFor(origin)) builtinSources.add(providerFor(origin));
+  }
   for (const shelf of await hostedLibraries(ctx)) {
     list.push({ id: 'hosted:' + shelf.id, group: 'custom', name: shelf.name, protocol: shelf.protocol });
   }
-  for (const entry of websites.resume(ctx.root, ctx.runtime)) list.push({ id: 'website:' + entry.id, group: 'custom', name: entry.name });
+  for (const entry of websites.resume(ctx.root, ctx.runtime)) {
+    const provider = providerFor(entry.url);
+    if (!builtinSources.has(provider)) {
+      list.push({ id: 'website:' + entry.id, group: 'custom', name: entry.name });
+      if (provider) builtinSources.add(provider);
+    }
+  }
   return { sources: list };
 }
 
@@ -98,7 +109,11 @@ function local(query, ctx) {
 async function syosetu(query, ctx) {
   const result = await webnovel.search(ctx.root, { keyword: query, source: 'syosetu' }, ctx.web);
   if (result.error) return { items: [], error: result.error };
-  return { items: result.items.slice(0, LIMIT).map(item => ({
+  return syosetuItems(result.items, ctx);
+}
+
+function syosetuItems(books, ctx) {
+  return { items: books.slice(0, LIMIT).map(item => ({
     source: 'syosetu', group: 'online', id: item.id, title: item.title, author: item.author || '', format: 'web', kind: 'novel',
     language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short),
     shelfId: library.remoteBook(ctx.db, 'syosetu', item.id), ...shape(item.title),
@@ -108,20 +123,26 @@ async function syosetu(query, ctx) {
 
 async function catalog(query, ctx) {
   const result = await publicCatalog.discover('bangumi', { query, page: 1, order: 'match' }, ctx);
+  return catalogItems(result);
+}
+
+function catalogItems(result) {
   if (result.error) return { items: [], error: result.error };
   return { items: result.books.slice(0, LIMIT).map(book => ({
-    source: 'bangumi', group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
-    coverFrom: { source: 'bangumi' }, format: 'catalog', kind: 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
+    source: result.provider, group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
+    coverFrom: { source: result.provider }, format: 'catalog', kind: 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
     ...shape(book.title),
-    task: { kind: 'catalog', provider: 'bangumi', id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
+    task: { kind: 'catalog', provider: result.provider, id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
       aliases: book.aliases || [], cover: book.cover || '', url: book.url || '', isbn: book.isbn || '', year: book.year || '',
       publisher: book.publisher || '', intro: book.description || '' },
   })) };
 }
 
 async function site(query, ctx) {
-  const result = await bookSite.discover({ query, page: 1, order: 'match' }, ctx);
+  const result = await bookSite.discover({ query, page: 1, order: 'match' }, ctx, false);
   if (result.error) return { items: [], error: result.error };
+  if (result.provider === 'syosetu') return syosetuItems(result.books, ctx);
+  if (result.catalog) return catalogItems(result);
   const origin = result.host;
   return { items: result.books.filter(book => book.downloadable && ['pdf', 'epub'].includes(book.extension)).slice(0, LIMIT).map(book => ({
     source: 'book-site', group: 'custom', name: new URL(origin).hostname, id: book.id, title: book.title, author: book.author || '',
@@ -145,11 +166,15 @@ async function hosted(libraryId, query, ctx) {
 }
 
 async function website(siteId, query, ctx) {
+  const entry = websites.resume(ctx.root, ctx.runtime).find(site => site.id === siteId);
+  const provider = providerFor(entry?.url);
+  if (provider === 'syosetu') return syosetu(query, ctx);
+  if (provider) return catalogItems(await publicCatalog.discover(provider, { query, page: 1, order: 'match' }, ctx));
   const call = (operation, extra = {}) => websites.dispatch({ operation, id: siteId, ...extra }, ctx);
   if (!(await call('session')).ready) return { items: [], error: 'NOVEL_WEBSITE_LOGIN' };
   const result = await call('browse', { query, page: 1, order: 'match' });
   if (result.error) return { items: [], error: result.error };
-  const name = websites.resume(ctx.root, ctx.runtime).find(entry => entry.id === siteId)?.name || '';
+  const name = entry?.name || '';
   return { items: result.books.filter(book => book.downloadable).slice(0, LIMIT).map(book => ({
     source: 'website', group: 'custom', name, siteId, id: book.id, title: book.title, author: book.author || '',
     cover: book.cover ? 'website:' + book.id : '', coverFrom: book.cover ? { website: siteId, bookId: book.id } : null,

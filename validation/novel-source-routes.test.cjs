@@ -18,6 +18,7 @@ test('自定义书源的直连、代理及备用地址与目录回退', async t 
   let primaryWorksWithProxy = false;
   let backupWorks = true;
   let relayWorks = false;
+  let validating = false;
   const relayHost = 'relay.example';
   const previousRelay = process.env.MEGULIT_RELAY_BASE;
   process.env.MEGULIT_RELAY_BASE = 'https://' + relayHost;
@@ -41,7 +42,7 @@ test('自定义书源的直连、代理及备用地址与目录回退', async t 
       requests.push({hostname,proxy});
       const mirrorWorks = hostname === 'mirror.example.org' && backupWorks;
       const primaryWorks = hostname === 'books.example.org' && proxy && primaryWorksWithProxy;
-      let data = mirrorWorks || primaryWorks ? {success:true,books:[{id:1,href:'/book/1',title:'日本語',language:'japanese'}]} : null;
+      let data = validating || mirrorWorks || primaryWorks ? {success:true,books:[{id:1,href:'/book/1',title:'日本語',language:'japanese'}]} : null;
       if (hostname === 'openlibrary.org') data = {numFound:1,docs:[{key:'/works/OL123W',title:'日本語',language:['jpn']}]};
       const response = Readable.from([Buffer.from(data ? JSON.stringify(data) : '<html>Browser validation</html>')]);
       response.statusCode = hostname === 'api.bgm.tv' ? 503 : 200;
@@ -51,8 +52,13 @@ test('自定义书源的直连、代理及备用地址与目录回退', async t 
     return request;
   });
   const proxy = 'http://127.0.0.1:8080';
-  const save = connection => call('novel_source_config',{operation:'save',origin:'https://books.example.org',
-    alternate:'https://mirror.example.org',proxy,connection});
+  const save = async connection => {
+    validating = true;
+    try {
+      return await call('novel_source_config',{operation:'save',origin:'https://books.example.org',
+        alternate:'https://mirror.example.org',proxy,connection});
+    } finally { validating = false; }
+  };
   const browse = source => call('novel_discover',{source});
   await save('direct');
   const direct = await browse('book-site');
@@ -89,5 +95,5 @@ test('自定义书源的直连、代理及备用地址与目录回退', async t 
   assert.equal(fallback.books[0].title,'日本語');
   assert.deepEqual(catalogRequests(), [...bangumiRoutes, {hostname: 'openlibrary.org', proxy: ''}]);
   assert.equal((await browse('openlibrary')).books[0].title, '日本語');
-  assert.equal((await browse('book-site')).error,'BOOK_SITE_WEB_REQUIRED');
+  assert.equal((await browse('book-site')).error,'BOOK_SITE_UNSUPPORTED_CATALOG');
 });

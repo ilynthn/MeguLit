@@ -93,15 +93,18 @@ function create(fetcher) {
       const { route } = await get(`${API}?out=json&lim=1&of=n`, 0);
       return { ok: true, route, ms: Date.now() - started };
     },
-    async search(keyword) {
+    async search(keyword, { page, order } = {}) {
       const query = clean(keyword).slice(0, 100);
-      if (!query) return [];
+      if (!query && !page) return [];
       const direct = ncodeOf(query);
-      const params = new URLSearchParams({ out: 'json', lim: '20', of: 't-n-w-s-ga-nt-e', order: 'hyoka' });
-      if (direct) params.set('ncode', direct); else params.set('word', query);
+      const params = new URLSearchParams({ out: 'json', lim: page ? '21' : '20', of: 't-n-w-s-ga-nt-e',
+        order: order === 'date' || order === 'year' ? 'new' : 'hyoka' });
+      if (page > 100) return [];
+      if (page > 1) params.set('st', String(1 + 20 * (page - 1)));
+      if (direct) params.set('ncode', direct); else if (query) params.set('word', query);
       const find = async () => parseSearch((await get(`${API}?${params}`, TTL.search)).body);
       const items = await find();
-      if (direct || items.length) return items;
+      if (!query || direct || items.length) return items;
       const japanese = japaneseSearchSpelling(query);
       if (japanese === query) return items;
       params.set('word', japanese);

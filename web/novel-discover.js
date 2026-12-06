@@ -14,7 +14,7 @@ const messages = {
     websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网页书源。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
     alternate:'备用图书源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
     providers:{auto:'自动选择', 'book-site':'自定义图书源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
-    siteBrowser:'此网站要求浏览器验证，或当前地址未提供应用可用的书目接口。', fallback:'自定义书源暂不可用，已切换到备用目录。',
+    unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。普通网页可在浏览器打开，手动下载 EPUB 或 PDF。', fallback:'自定义书源暂不可用，已切换到备用目录。',
     order: { match: '相关度', popular: '热门', date: '最新收录', year: '出版年份' },
     search: '搜索书名、作者或 ISBN', loading: '正在读取书源…', empty: '没有找到图书', retry: '重试',
     alias: title => '日文原名 · ' + title, original: '日文', open: '打开书页', source: '打开网站',
@@ -61,7 +61,7 @@ const messages = {
     websiteBrowser:'ウェブソースを開くには Edge または Chrome が必要です。', websiteBusy:'書籍を追加しています…', websiteDownloading:'ダウンロード中…', websiteDone:'本棚に追加しました', websiteFailed:'追加できないファイルがあります。再度ダウンロードしてください。',
     alternate:'予備の書籍サイト', connection:'接続方法', connections:{auto:'自動（直接接続を優先）',direct:'直接接続のみ',proxy:'プロキシのみ'},
     providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'書籍ソース', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
-    siteBrowser:'ブラウザーでの認証が必要か、このサイトに対応する検索 API がありません。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
+    unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。一般のサイトはブラウザーで開いて EPUB や PDF を手動でダウンロードできます。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
     order: { match: '関連度', popular: '人気順', date: '新着順', year: '出版年順' },
     search: '書名・著者・ISBN を検索', loading: '書籍ソースを読み込んでいます…', empty: '本が見つかりません', retry: '再試行',
     alias: title => '日本語原題 · ' + title, original: '日本語', open: '書籍ページ', source: 'サイトを開く',
@@ -107,7 +107,7 @@ const messages = {
     websiteBrowser:'Install Edge or Chrome to open website sources.', websiteBusy:'Importing your book…', websiteDownloading:'Downloading…', websiteDone:'Added to your shelf', websiteFailed:'Some files could not be imported. Download them again and retry.',
     alternate:'Backup book source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
     providers:{auto:'Automatic', 'book-site':'Custom book source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
-    siteBrowser:'This site requires browser verification or does not provide a compatible catalog API.', fallback:'The custom source is unavailable. Showing a backup catalog.',
+    unsupportedCatalog:'This address did not return a compatible book catalog.', pendingCatalog:'Address saved. Open the catalog to complete site verification.', websiteFormats:'Supports OPDS catalogs and pages with Book structured data. Other sites can be opened in the browser for manual EPUB or PDF downloads.', fallback:'The custom source is unavailable. Showing a backup catalog.',
     order: { match: 'Relevance', popular: 'Popular', date: 'Recently added', year: 'Publication year' },
     search: 'Search title, author or ISBN', loading: 'Loading the book source…', empty: 'No books found', retry: 'Retry',
     alias: title => 'Japanese title · ' + title, original: 'Japanese', open: 'Book page', source: 'Open website',
@@ -148,10 +148,11 @@ const messages = {
   },
 };
 
-export const discoverMessages = locale => ({ ...(messages[locale] || messages.zh), storageError: code => bookStorageError(locale, code) });
+export const discoverMessages = locale => ({ ...(messages[locale] || messages.zh), web: webMessages(locale), storageError: code => bookStorageError(locale, code) });
 
 function errorText(w, code, fallback) {
-  return w.storageError(code) || ({
+  return w.storageError(code) || w.web.errors[code] || ({
+    BOOK_SITE_UNSUPPORTED_CATALOG: w.unsupportedCatalog + ' ' + w.web.siteHelp,
     NOVEL_EPUB_ENCRYPTED: w.epubEncrypted, NOVEL_EPUB_PACKAGE: w.epubPackage, NOVEL_EPUB_CONTENT: w.epubContent, NOVEL_EPUB_DAMAGED: w.epubDamaged,
     NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_CATALOG_UNAVAILABLE: w.catalogUnavailable,
     BOOK_SITE_UNCONFIGURED: w.unconfigured, BOOK_SITE_INVALID_ORIGIN: w.invalidOrigin, BOOK_SITE_INVALID_PROXY: w.invalidProxy, BOOK_SITE_AUTH: w.auth,
@@ -167,7 +168,7 @@ export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage
   const website = result?.website;
   const providers = [...Object.entries(w.providers), ...(state.websites || []).map(site => ['website-' + site.id, site.name])];
   host.innerHTML = `<header class="nv-discover-head">
-    <div>${website ? '<p>' + esc(website.name) + '</p>' : result?.alias ? '<p>' + esc(w.alias(result.alias)) + '</p>' : result?.provider ? '<p>' + esc(w.providers[result.provider]) + '</p>' : ''}</div>
+    <div>${website ? '<p>' + esc(website.name) + '</p>' : result?.alias ? '<p>' + esc(w.alias(result.alias)) + '</p>' : result?.provider ? '<p>' + esc(result.provider === 'syosetu' ? w.flow.syosetu : w.providers[result.provider]) + '</p>' : ''}</div>
     <div class="nv-discover-links">
       <select data-source-provider aria-label="${esc(w.provider)}">${providers.map(([key, label]) => `<option value="${key}" ${state.source === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
       ${website ? `<button type="button" class="nv-primary" data-website-open>${esc(w.websiteOpen)}</button>` : ''}
@@ -176,7 +177,7 @@ export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage
   </header>
   ${result?.fallbackError ? `<p class="nv-discover-status" role="status">${esc(w.fallback)}</p>` : ''}
   ${!result ? `<p class="nv-discover-status" role="status">${esc(w.loading)}</p>` : ''}
-  ${result?.error ? `<div class="nv-discover-status"><p role="status">${esc(result.auth ? w.authWaiting : result.error === 'BOOK_SITE_WEB_REQUIRED' ? w.siteBrowser : errorText(w, result.error, w.unavailable))}</p>
+  ${result?.error ? `<div class="nv-discover-status"><p role="status">${esc(result.auth ? w.authWaiting : errorText(w, result.error, w.unavailable))}</p>
     ${result.error !== 'BOOK_SITE_UNCONFIGURED' ? `<button type="button" class="nv-ghost" data-source-page="${state.page}">${esc(w.retry)}</button>` : ''}</div>` : ''}
   ${website ? `<section class="nv-discover-status">${!result.adapter && !result.auth ? '<p>' + esc(w.websiteGuide) + '</p>' : ''}
     <p data-website-status role="status"></p><button type="button" class="nv-ghost" data-website-book hidden>${esc(w.viewBook)}</button></section>` : ''}
@@ -580,7 +581,7 @@ async function mountWebsiteSettings(host, { api, esc, w, toast }) {
   host.innerHTML = `<h3 class="ns-title">${esc(w.websiteTitle)}</h3>
     <form class="ns-card" data-website-form>
       <label class="ns-row"><span class="ns-label">${esc(w.websiteName)}</span><input name="name" maxlength="60"></label>
-      <label class="ns-row"><span class="ns-label">${esc(w.websiteUrl)}</span><input name="url" type="url" autocomplete="off" spellcheck="false" required></label>
+      <label class="ns-row"><div class="nw-field"><span class="ns-label">${esc(w.websiteUrl)}</span><span class="ns-help">${esc(w.websiteFormats)}</span></div><input name="url" type="url" autocomplete="off" spellcheck="false" required></label>
       <label class="ns-row"><span class="ns-label">${esc(w.connection)}</span><select name="mode">
         ${Object.entries(w.websiteModes).map(([value,label]) => `<option value="${value}">${esc(label)}</option>`).join('')}
       </select></label>
@@ -740,7 +741,7 @@ export async function mountNovelSourceSettings(host, { api, invoke, locale, esc,
     settings.elements.proxy.value = state.proxy;
     settings.elements.alternate.value = state.alternate || '';
     settings.elements.connection.value = state.connection || 'auto';
-    const origins = [...new Set([state.origin, state.alternate].filter(Boolean))];
+    const origins = state.accountOrigins ?? [...new Set([state.origin, state.alternate].filter(Boolean))];
     account.elements.accountOrigin.replaceChildren(...origins.map(url => new Option(new URL(url).hostname, url)));
     if (state.accountOrigin) account.elements.accountOrigin.value = state.accountOrigin;
     const status = { verified: w.signedIn, expired: w.expired, unavailable: w.unverified, signedOut: w.signedOut };
@@ -761,7 +762,7 @@ export async function mountNovelSourceSettings(host, { api, invoke, locale, esc,
     for (const button of buttons) button.disabled = true;
     try {
       update(await api('novel_source_config', { operation, ...values }));
-      if (note) toast(note);
+      if (note) toast(current.pendingVerification?.length ? w.pendingCatalog : note);
     } catch (error) {
       const message = operation === 'login' && error.message === 'BOOK_SITE_WEB_REQUIRED'
         ? w.loginBrowser : errorText(w, error.message, fallback);

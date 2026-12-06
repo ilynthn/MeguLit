@@ -231,14 +231,16 @@ async function dispatch(request, ctx) {
     case 'novel_search': {
       if (['bangumi', 'openlibrary'].includes(request.source)) return publicCatalog.discover(request.source, request, ctx);
       /* 显式选了自定义书源也带上 provider（自动选择那一支本来就带）：书页导入待读书时要用 */
-      if (request.source !== 'auto') return { ...await (request.action === 'novel_search' ? pick().search(request, ctx) : pick().discover(request, ctx)), ...(request.source ? { provider: String(request.source) } : {}) };
+      if (request.source !== 'auto') return { ...(request.source ? { provider: String(request.source) } : {}),
+        ...await (request.action === 'novel_search' ? pick().search(request, ctx) : pick().discover(request, ctx)) };
       const targets = ['book-site', 'bangumi', 'openlibrary'];
       const start = Math.max(0, targets.indexOf(request.preferred));
       let first;
       for (const provider of targets.slice(start)) {
         const result = provider === 'book-site' ? await bookSite.discover(request, ctx) : await publicCatalog.discover(provider, request, ctx);
-        result.provider = provider;
-        if (!result.error) return first?.error && first.error !== 'BOOK_SITE_UNCONFIGURED'
+        result.provider ??= provider;
+        if (result.provider !== provider) result.requestedProvider = provider;
+        if (!result.error || result.auth) return first?.error && first.error !== 'BOOK_SITE_UNCONFIGURED'
           ? { ...result, fallbackError: first.error } : result;
         if (!first) first = result;
       }

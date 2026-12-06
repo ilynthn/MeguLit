@@ -308,7 +308,10 @@ async function search(root, request, options) {
     const keyword = String(request.keyword || '').trim();
     return keyword ? { items: [], searchUrl: src.linovelib.searchUrl(keyword) } : { items: [] };
   }
-  try { return { items: await src.syosetu.search(request.keyword) }; }
+  try {
+    const items = await src.syosetu.search(request.keyword, request);
+    return request.page ? { items: items.slice(0, 20), more: items.length > 20 && request.page < 100 } : { items };
+  }
   catch (error) { return { items: [], ...failure(error) }; }
 }
 

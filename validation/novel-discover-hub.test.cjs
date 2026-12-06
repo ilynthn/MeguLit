@@ -35,6 +35,7 @@ const api = async (action, params = {}) => {
   window.calls.push([action, params]);
   if (action === 'novel_shelf') return { books: shelfBooks, collections: [], totals: {}, categoryLabels: {} };
   if (action === 'novel_website_sources') return { sites: [] };
+  if (['novel_discover', 'novel_search'].includes(action) && params.source === 'book-site') return { provider: 'syosetu', catalog: true, books: works };
   if (action === 'novel_discover' || action === 'novel_search') return { provider: 'bangumi', catalog: true, books: [{ id: 'c1', title: 'キノの旅', author: '時雨沢恵一', japanese: true, year: 2000 }] };
   if (action === 'novel_web_search') return params.source === 'linovelib'
     ? { items: [], searchUrl: 'https://www.linovelib.com/S6/?searchkey=' + encodeURIComponent(params.keyword) }
@@ -81,6 +82,7 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
   await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const resize = (width, height) => browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await resize(1360, 860);
+
   await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port + '/', '/test.mjs');
   const run = code => browser.evaluate(`(async () => { ${code} })()`);
   const until = expression => waitForReader(browser, expression);
@@ -124,6 +126,14 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
     assert.deepEqual(layout, { outside: [], clipped: 0, scrolls: false }, `${width}x${height} 来源栏排得下`);
   }
   await resize(1360, 860);
+
+  await run(`const select = document.querySelector('[data-source-provider]'); select.value = 'book-site'; select.dispatchEvent(new Event('change')); return true;`);
+  await until('document.querySelector("[data-source-entry]")?.textContent.includes("ゼロ")');
+  await run('document.querySelector("[data-source-entry]").click(); return true;');
+  await until('Boolean(document.querySelector(".nw-hero [data-nw-shelf]"))');
+  await run('document.querySelector("[data-nw-back]").click(); return true;');
+  await until('document.querySelector("[data-source-entry]")?.textContent.includes("ゼロ")');
+  assert.equal(await run('return document.querySelector("[data-source-provider]").value;'), 'book-site');
 
   /* 成为小说家吧：搜日文原作，结果里就能加入书架 */
   await pick('syosetu');

@@ -17,6 +17,7 @@ const { searchBangumi } = require('../online.cjs');
 const { importFiles, limitOf } = require('../library.cjs');
 const { directoryForDownload } = require('./storage.cjs');
 const { decodeEntities } = require('../parse-epub.cjs');
+const builtin = require('./builtin-catalog.cjs');
 
 const DISCOVERY_QUERY = 'ライトノベル';
 const ORDERS = new Set(['match', 'popular', 'date', 'year']);
@@ -70,16 +71,37 @@ function readConfig(root) {
   }
 }
 
-function saveConfig(root, request) {
+async function saveConfig(root, request) {
   const previous = readConfig(root);
   const config = { origin: originOf(request.origin), alternate: originOf(request.alternate ?? previous.alternate),
     proxy: proxyOf(request.proxy), connection: connectionOf(request.connection ?? previous.connection) };
   if (config.connection === 'proxy' && !config.proxy) throw Error('BOOK_SITE_INVALID_PROXY');
+  const pendingVerification = [];
+  for (const origin of new Set([config.origin, config.alternate].filter(Boolean))) {
+    if (builtin.providerFor(origin)) continue;
+    let failure;
+    for (const proxy of connectionRoutes(config, origin)) {
+      try {
+        await queryPage({ origin, proxy }, DISCOVERY_QUERY, 'match', 1, true);
+        failure = null;
+        break;
+      } catch (error) {
+        // A protected catalog can be verified interactively when it is opened.
+        if (['BOOK_SITE_WEB_REQUIRED', 'BOOK_SITE_AUTH'].includes(error.message)) {
+          pendingVerification.push(origin);
+          failure = null;
+          break;
+        }
+        failure = error.message.startsWith('BOOK_SITE_') ? error : Error('BOOK_SITE_UNAVAILABLE');
+      }
+    }
+    if (failure) throw failure;
+  }
   const file = settingsFile(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + '.tmp', JSON.stringify(config));
   fs.renameSync(file + '.tmp', file);
-  return config;
+  return { ...config, pendingVerification };
 }
 
 function configuredOrigin(config, origin) {
@@ -142,17 +164,26 @@ async function jsonRequest(url, proxy, options, allowEmpty = false) {
     if (size > 4 * 1024 * 1024) throw Error('BOOK_SITE_RESPONSE');
     parts.push(chunk);
   }
+  const text = Buffer.concat(parts).toString('utf8');
   let data;
-  try { data = JSON.parse(Buffer.concat(parts).toString('utf8')); }
+  try { data = JSON.parse(text); }
   catch { if (!allowEmpty) throw Error(response.statusCode === 429 ? 'BOOK_SITE_RATE_LIMIT' : 'BOOK_SITE_RESPONSE'); }
-  return { status: response.statusCode, data, headers: response.headers };
+  const challenge = !data && (response.headers['cf-mitigated'] === 'challenge' ||
+    /<title[^>]*>\s*(?:just a moment|checking your browser|attention required)|id=["'](?:challenge-form|cf-challenge-running)["']/i.test(text));
+  return { status: response.statusCode, data, headers: response.headers, challenge };
 }
 
 async function eapi(config, route, { body, cookie, timeout } = {}) {
-  const { status, data, headers } = await jsonRequest(config.origin + '/eapi/' + route, config.proxy, {
+  const { status, data, headers, challenge } = await jsonRequest(config.origin + '/eapi/' + route, config.proxy, {
     body, timeout, headers: { Accept: 'application/json', source: 'android', ...(cookie ? { Cookie: cookie } : {}) },
   }, true);
   if (status === 429) throw Error('BOOK_SITE_RATE_LIMIT');
+  if (route === 'book/search' && !challenge) {
+    if (status >= 500) throw Error('BOOK_SITE_UNAVAILABLE');
+    if (status === 401) throw Error('BOOK_SITE_AUTH');
+    if (status !== 403 && data?.success == null) throw Error('BOOK_SITE_UNSUPPORTED_CATALOG');
+  }
+  if (challenge) throw Error('BOOK_SITE_WEB_REQUIRED');
   if (!data && (status === 403 || /text\/html/i.test(String(headers['content-type'])))) throw Error('BOOK_SITE_WEB_REQUIRED');
   if (!['1', 'true'].includes(String(data?.success)) || status >= 400) {
     const error = clip(data?.error || data?.message).toLowerCase();
@@ -254,7 +285,7 @@ async function queryPage(config, query, order, page, japanese, cookie) {
   if (order !== 'match') body.set('order', order);
   if (japanese) body.set('languages[0]', 'japanese');
   const data = await eapi(config, 'book/search', { body, cookie, timeout: 5500 });
-  if (!Array.isArray(data.books)) throw Error('BOOK_SITE_RESPONSE');
+  if (!Array.isArray(data.books)) throw Error('BOOK_SITE_UNSUPPORTED_CATALOG');
   return {
     books: data.books.map(book => record(book, config.origin)).filter(Boolean),
     more: Boolean(data.pagination?.next ?? data.pagination?.hasNext ?? (data.books.length >= PAGE_SIZE)),
@@ -271,12 +302,20 @@ function rememberEditions(root, origin, books) {
   }
 }
 
-async function discover(request, ctx) {
+async function discover(request, ctx, browserFallback = true) {
   const config = readConfig(ctx.root);
   const origins = [...new Set([config.origin, config.alternate].filter(Boolean))];
   if (!origins.length) return { books: [], page: 1, more: false, error: 'BOOK_SITE_UNCONFIGURED' };
   let failure;
+  let gated;
   for (const origin of origins) {
+    const provider = builtin.providerFor(origin);
+    if (provider) {
+      const result = await builtin.discover(provider, request, ctx);
+      if (!result.error) return result;
+      failure ??= result;
+      continue;
+    }
     for (const proxy of connectionRoutes(config, origin)) {
       const result = await discoverAt(request, ctx, { origin, proxy });
       if (!result.error) {
@@ -284,7 +323,18 @@ async function discover(request, ctx) {
         routes.set(origin, proxy);
         return { ...result, connection: proxy ? 'proxy' : 'direct' };
       }
-      if (!failure || result.error === 'BOOK_SITE_WEB_REQUIRED') failure = result;
+      failure ??= result;
+      if (['BOOK_SITE_WEB_REQUIRED', 'BOOK_SITE_AUTH'].includes(result.error)) gated ??= { origin, mode: proxy ? 'proxy' : 'direct' };
+    }
+  }
+  if (gated && browserFallback) {
+    const websites = require('./websites.cjs');
+    const website = websites.catalogSite(ctx.root, gated.origin, gated.mode);
+    try {
+      const result = await websites.dispatch({ ...request, operation: 'browse', id: website.id }, ctx);
+      return { ...result, website, proxiedCovers: true };
+    } catch (error) {
+      return { books: [], page: failure.page, error: error.message, more: false };
     }
   }
   return failure;
@@ -366,6 +416,7 @@ function readSession(result, cookies = []) {
 async function login(root, request) {
   const settings = readConfig(root);
   const config = configForOrigin(root, request.origin);
+  if (builtin.providerFor(config.origin)) throw Error('BOOK_SITE_INVALID_ORIGIN');
   const email = clip(request.email, 254);
   const password = typeof request.password === 'string' ? request.password : '';
   if (!email || !password || password.length > 1024) throw Error('BOOK_SITE_AUTH');
@@ -388,17 +439,20 @@ async function login(root, request) {
   const verified = await profile(config, sessionCookie(session.id, session.key));
   if (!verified.signedIn) throw Error(verified.status === 'expired' ? 'BOOK_SITE_AUTH' : 'BOOK_SITE_VERIFY_FAILED');
   vault(root).set(config.origin, session.id + ':' + session.key);
-  return { ...settings, accountOrigin: config.origin, ...verified };
+  return { ...settings, accountOrigins: accountSites(settings), accountOrigin: config.origin, ...verified };
 }
+
+const accountSites = config => [...new Set([config.origin, config.alternate].filter(origin => origin && !builtin.providerFor(origin)))];
 
 async function configuration(request, { root }) {
   if (request.operation === 'login') return login(root, request);
-  const config = request.operation === 'save' ? saveConfig(root, request) : readConfig(root);
-  const accountOrigin = request.accountOrigin || config.origin || config.alternate;
-  if (!accountOrigin) return { ...config, status: 'unconfigured', signedIn: false, hasSession: false };
+  const config = request.operation === 'save' ? await saveConfig(root, request) : readConfig(root);
+  const accountOrigins = accountSites(config);
+  const accountOrigin = accountOrigins.includes(request.accountOrigin) ? request.accountOrigin : accountOrigins[0];
+  if (!accountOrigin) return { ...config, accountOrigins, status: 'unconfigured', signedIn: false, hasSession: false };
   const account = configForOrigin(root, accountOrigin);
   if (request.operation === 'logout') vault(root).set(account.origin, '');
-  return { ...config, accountOrigin, ...(await profile(account, cookieOf(root, account.origin))) };
+  return { ...config, accountOrigins, accountOrigin, ...(await profile(account, cookieOf(root, account.origin))) };
 }
 
 function safeUrl(link, origin) {
