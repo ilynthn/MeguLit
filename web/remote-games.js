@@ -258,6 +258,6 @@ export async function mountRemoteSettings(target, context, only) {
   const { groups } = await api('remote_game_library',{ operation:'groups' });
   const shown = groups.filter(group => !only || only.includes(group));
   if (!shown.length) return;
-  const heading = document.createElement('h3'); heading.className = 'sc-title'; heading.textContent = only?.length === 1 ? t[shown[0]] : remoteSettingsTitle(locale); target.append(heading);
+  if (context.heading !== false) { const heading = document.createElement('h3'); heading.className = 'sc-title'; heading.textContent = only?.length === 1 ? t[shown[0]] : remoteSettingsTitle(locale); target.append(heading); }
   for (const group of shown) target.append(navRow({ label:t[group], help:help[group], icon:glyph(shapes[group === 'books' ? 'archive' : 'folder'], 18), onClick:() => openConnections(group,undefined,context) }));
 }

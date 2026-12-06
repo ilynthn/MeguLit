@@ -6,6 +6,7 @@
    Presentation only: the same <label class="settings-row"> nodes are moved, every control keeps its name and value, so
    autosave, the settings search (it opens the enclosing <details>) and every other page script work as before. */
 import {managedLocal} from './translation-settings.js';
+import {WHERE} from './settings-layout.js';
 const T=(zh,en,ja)=>({zh,en,ja});
 /* pages built only from the components of docs/settings-design.md: their buttons, fields and rows take the shared look
    (settings-compact.css .sc-unified). A page joins by adding its id here once it no longer draws its own controls. */
@@ -47,6 +48,27 @@ const SPEC={
    ['cells',['word_level_colors.0','word_level_colors.1','word_level_colors.2','word_level_colors.3','word_level_colors.4'],5],['cells',['status_underline_width'],2]]},
   {title:T('未掌握单词','Unknown words','未習得の単語'),parts:[['tiles',['track_unknown_words','treat_new_as_unknown'],3],['cells',['unknown_words_count','unknown_words_min_lookups'],2]]}],
   seg:['lookup_mode'],dep:{treat_new_as_unknown:'track_unknown_words',unknown_words_count:'track_unknown_words',unknown_words_min_lookups:'track_unknown_words'}}},
+ /* 2026-12-07 the pages of docs/settings-design.md (学习, 书架与游戏库, 账号与数据): grouped by what they change; long help stays
+    one line (full text on hover); the privacy switches of 游戏库 keep that one line in view (help in the part's fourth slot) */
+ study:{all:{groups:[
+  {title:T('每轮复习','Each round','1 回の復習'),parts:[['cells',['word_review_count','sentence_review_count','word_sentence_count'],3],['rows',['default_dictionary_sort']]]},
+  {title:T('过滤','Filters','除外'),parts:[['tiles',['only_review_translated','safe_examples','safe_cg'],3]]}],
+  seg:['default_dictionary_sort']}},
+ reader:{all:{groups:[
+  {title:T('保存','Saving','保存'),parts:[['tiles',['history_enabled','new_game_tip'],2,'help']]},
+  {title:T('对话记录的样子','How the dialogue log looks','会話ログの見た目'),parts:[['rows',['history_font_family']],['cells',['history_font_size','history_line_height'],2],['tiles',['sentence_window_inverted'],2,'help']]}],
+  where:{new_game_tip:'game'}}},
+ anki:{all:{groups:[
+  {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden'],3]]},
+  {title:T('存到哪','Where cards go','保存先'),parts:[['cells',['ankiDeck','ankiModel'],2]]},
+  {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate'],3]]}],
+  more:['ankiUrl']}},
+ library:{all:{groups:[
+  {title:T('去哪找游戏','Where games are found','ゲームの場所'),parts:[['rows',['steamPath','folders']]]},
+  {title:T('库里显示什么','What the library shows','ライブラリの表示'),parts:[['tiles',['nsfw','spoilerTags','autoSeries','sceneShots','libraryOnly'],3],['rows',['infoSource']]]},
+  {title:T('帮 MeguLit 改进适配','Helping MeguLit support more games','対応ゲームを増やす協力'),parts:[['tiles',['sharedAdaptation','runtimeHarvest','probeUpload','adapterContrib','coldTest','coldTestShots'],2,'help']]}],
+  dep:{coldTestShots:'coldTest'}}},
+ online:{all:{groups:[{title:T('联网服务','Online service','オンラインサービス'),parts:[['rows',['relayUrl']]]}]}},
  speech:{all:{groups:[{title:T('朗读','Reading aloud','読み上げ'),parts:[['cells',['aivisSpeed','aivisVolume'],2],['tiles',['aivisAutoSpeak','aivisGpu'],3]]}],more:['aivisUrl']}},
  /* 2026-12-07 (owner: 「间距与换行 八条长滑条…看不出哪条管预览里哪里」): the most used (display, sizes, line width) on the first page;
     spacing grouped as 日文 / 译文 / 两者之间; every slider says in one line what it changes (hints) and the preview marks it */
@@ -139,11 +161,13 @@ export function compactSettings({form,section,locale='zh'}){
    else if(group.title){const h=document.createElement('h3');h.className='panel-title sc-title';h.textContent=group.title[l];box.append(h);}
    if(group.note&&!group.fold){const p=document.createElement('p');p.className='sc-group-note';p.textContent=group.note[l];box.append(p);}
    const names=[];
-   for(const [kind,keys,cols] of group.parts){
+   for(const [kind,keys,cols,show] of group.parts){
     if(kind==='extra'){const found=keys.map(selector=>extras.get(selector)).filter(Boolean);if(found.length){const part=document.createElement('div');part.className='sc-extra';part.append(...found);box.append(part);}continue;}
     const rows=keys.map(rowOf).filter(Boolean);if(!rows.length)continue;
     const part=document.createElement('div');part.className='sc-'+kind;if(cols)part.style.setProperty('--sc-cols',String(cols));
-    for(const row of rows){row.classList.add(kind==='tiles'?'sc-tile':kind==='cells'?'sc-cell':'sc-row');const help=helpOf(row);if(help&&kind!=='rows')row.title=help;
+    for(const row of rows){row.classList.add(kind==='tiles'?'sc-tile':kind==='cells'?'sc-cell':'sc-row');const help=helpOf(row);if(help&&kind!=='rows')row.title=help;if(help&&kind==='rows')row.querySelector('.setting-description>.settings-help').title=help;
+     if(help&&show==='help'&&kind==='tiles'){const sub=document.createElement('small');sub.className='sc-sub';sub.textContent=help;row.querySelector('.setting-description')?.append(sub);}
+     const where=plan.where?.[keys.find(k=>rowOf(k)===row)];if(where&&WHERE[where]){const tag=document.createElement('span');tag.className='sc-where';tag.dataset.where=where;tag.textContent=WHERE[where][l];row.querySelector('.settings-label')?.after(tag);}
      const key=keys.find(k=>rowOf(k)===row),short=plan.short?.[key]?.[l];if(short){const sub=document.createElement('small');sub.className='sc-sub';sub.textContent=short;row.querySelector('.setting-description')?.append(sub);}
      names.push(row.querySelector('.settings-label')?.textContent.trim());part.append(...take(row));}
     box.append(part);
@@ -175,6 +199,8 @@ export function compactSettings({form,section,locale='zh'}){
   }
   done.push(panel);
  }
+ /* Anki: 插件管理, 牌组学习设置 and 检查 Anki 连接 (web/path-picker.js, settings.js) join 连接 Anki, under the program path */
+ if(section==='anki'){const tools=form.querySelector('.anki-tools'),path=form.elements.namedItem('ankiPath')?.closest('.sc-row');if(tools&&path){tools.classList.add('sc-row','sc-actions-row');path.after(tools);}}
  /* 语音: character and emotion side by side; 读取已安装声音 joins 试听 on one line */
  if(section==='speech'){const choices=form.closest('.settings-content')?.querySelector('.speech-choices');const refresh=choices?.querySelector(':scope>[data-refresh]'),actions=choices?.querySelector('.speech-preview-actions');
   if(choices){choices.classList.add('sc-speech');choices.querySelectorAll(':scope>.settings-row').forEach(row=>row.classList.add('sc-cell'));if(refresh&&actions)actions.append(refresh);}}

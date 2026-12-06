@@ -61,7 +61,7 @@ test('the folded pages still open from their old ids, at the block that moved',{
  assert.deepEqual(books,{active:'novel-sources',saved:'novel-sources',blocks:['remote-connections'],flashes:['remote-connections']});
  const rows=await browser.evaluate(`(async()=>{const rows=()=>[...document.querySelectorAll('.settings-content .sc-nav-row b')].map(b=>b.textContent);const books=rows();
   await __open('library');await __wait(()=>document.querySelector('[data-block="remote-games"] .sc-nav-row'),'the NAS row');return {books,library:rows()};})()`);
- assert.deepEqual(rows,{books:['我的书库'],library:['我的网盘 / NAS']});
+ assert.deepEqual(rows,{books:['我的书库'],library:['我的网盘 / NAS','已隐藏游戏']});
  /* 学习目标 left 常规与外观 (it also showed under 特效) for the top of 学习 → 复习 */
  const goal=await browser.evaluate(`(async()=>{await __open('general');await __sleep(600);const general=!!document.querySelector('.settings-content .lg-settings');
   await __open('study');await __wait(()=>document.querySelector('.settings-content [data-block="learning-goal"] .lg-settings h3'),'the goal');
@@ -83,12 +83,12 @@ test('unified pages have no square 1px-frame buttons, and the page head keeps it
  const {UNIFIED}=await import('../web/settings-compact.js');
  const {browser}=await openSettings(t);
  const square=await browser.evaluate(`(async()=>{const out=[];for(const id of ${JSON.stringify(UNIFIED)}){await __open(id);
-  for(const b of document.querySelectorAll('.settings-content button')){if(!b.checkVisibility()||b.matches('.select-trigger,.switch,[role=tab],[role=radio],.sc-nav-row,.guide-head,[data-result]'))continue;
+  for(const b of document.querySelectorAll('.settings-content :is(button,.rpk-eng-pick)')){if(!b.checkVisibility()||b.matches('.select-trigger,.switch,[role=tab],[role=radio],.sc-nav-row,.guide-head,[data-result]'))continue;
    const s=getComputedStyle(b);if(s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1&&parseFloat(s.borderTopLeftRadius)<8)out.push(id+': '+b.textContent.trim().slice(0,16));}}
   return out;})()`);
  assert.deepEqual(square,[]);
  const sizes=async()=>browser.evaluate(`(async()=>{await __open('reader');const px=sel=>getComputedStyle(document.querySelector('.settings-content '+sel)).fontSize;
-  return {title:px('.sc-page-title'),lede:px('.sc-page-lede'),label:px('.settings-label'),help:px('.settings-help')};})()`);
+  return {title:px('.sc-page-title'),lede:px('.sc-page-lede'),label:px('.settings-row.sc-row .settings-label'),help:px('.settings-row.sc-row .setting-description>.settings-help')};})()`);
  const normal=await sizes();
  /* WebView2 zoom 1.25: the page sees a viewport 1.25× narrower at 1.25 device pixels per CSS px */
  await browser.send('Emulation.setDeviceMetricsOverride',{width:1536,height:864,deviceScaleFactor:1.25,mobile:false});

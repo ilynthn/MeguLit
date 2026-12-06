@@ -23,7 +23,8 @@ import {mountGuide} from './settings-guides.js';
 import {mountSettingsSearch} from './settings-search.js';
 import {configureDictionary,fieldHelp} from './settings-help.js';
 import {mountSettingsPreview} from './settings-preview.js';
-import {compactSettings,markPage} from './settings-compact.js';
+import {compactSettings,markPage,navRow} from './settings-compact.js';
+import {mountPreviews} from './settings-previews.js';
 import {mountEngineCards,mountConnectionTest,mountIntro,mountLearnerPreview} from './translation-engines.js';
 import {mountMovedSettings,movedFrom,withMovedFields} from './settings-moved.js';
 import {translationKind} from './translation-settings.js';
@@ -162,15 +163,19 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved});
  }
  if(section==='library'){
-  /* 我的网盘 / NAS (games) moved here from 我的书库与网盘, 2026-12-07 */{const remote=document.createElement('section');remote.className='sc-block';remote.dataset.block='remote-games';content.append(remote);mountRemoteSettings(remote,{api,locale,esc},['games']).catch(()=>{});}
-  mountHiddenGames({content,api,locale,esc,toast,onSaved,text});
+  /* 2026-12-07 the rest of the page: 我的网盘 / NAS (moved here from 我的书库与网盘) and 已隐藏游戏 as entry rows under 更多 */
+  {const more=document.createElement('section');more.className='sc-block';more.dataset.block='remote-games';more.innerHTML=`<h3 class="sc-title">${{zh:'更多',en:'More',ja:'その他'}[locale]}</h3>`;content.append(more);
+   const hidden=mountHiddenGames({content:more,api,locale,esc,toast,onSaved,text});mountRemoteSettings(more,{api,locale,esc,heading:false},['games']).then(()=>more.append(hidden)).catch(()=>{});}
   const tools=document.createElement('div');tools.className='review-controls';const words={zh:['自动查找 Steam','扫描游戏目录','已更新游戏库'],en:['Find Steam','Scan game folders',
    'Library updated'],ja:['Steam を探す','ゲームフォルダをスキャン','ライブラリを更新しました']}[locale];tools.innerHTML=`<button type="button" class="secondary" data-steam>${words[0]}</button><button type="button" class="secondary" data-scan>${words[1]}</button>`;
-   content.append(tools);
-  tools.querySelector('[data-steam]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const value=await api('library_find_steam');
+   /* each sits beside the field it fills: 自动查找 Steam by the Steam folder, 扫描游戏目录 by the game folders */
+   const pickerOf=name=>form.elements.namedItem(name)?.closest('.settings-row')?.querySelector('.path-picker');
+   const steamButton=tools.querySelector('[data-steam]'),scanButton=tools.querySelector('[data-scan]');
+   if(pickerOf('steamPath')&&pickerOf('folders')){pickerOf('steamPath').append(steamButton);pickerOf('folders').append(scanButton);}else content.append(tools);
+  steamButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const value=await api('library_find_steam');
    form.elements.namedItem('steamPath').value=value.path||'';form.elements.namedItem('steamPath').dispatchEvent(new Event('change',{bubbles:true}));}catch{toast(text.serviceFailed);
    }finally{button.disabled=false;}};
-  tools.querySelector('[data-scan]').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{await flushSettings();const scanned=await api('library_scan');
+  scanButton.onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{await flushSettings();const scanned=await api('library_scan');
    await onSaved();const missed=scanned?.unconfirmed||[];if(missed.length){const names=missed.slice(0,3).map(m=>m.title).join(locale==='en'?', ':'、');toast(({zh:`已更新游戏库；有 ${missed.length} 个文件夹没认出是 galgame（${names}${missed.length>3?' 等':''}），可在游戏库点「${text.addGame}」手动加入`,
    en:`Library updated; ${missed.length} folder(s) were not recognised as visual novels (${names}${missed.length>3?'…':''}). Use ${text.addGame} in the library to add them`,
    ja:`ライブラリを更新しました。${missed.length} 個のフォルダーをノベルゲームと判定できませんでした（${names}${missed.length>3?' など':''}）。ライブラリの「${text.addGame}」で追加できます`})[locale]||words[2]);}else toast(words[2]);
@@ -179,7 +184,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  if(section==='anki'){
   const button=document.createElement('button');button.className='secondary';button.textContent={zh:'检查 Anki 连接',en:'Check Anki connection',ja:'Anki との接続を確認'}[locale];
    button.onclick=async()=>{button.disabled=true;try{const status=await api('anki_status');toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);
-   }finally{button.disabled=false;}};content.append(button);
+   }finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
  if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{});}
@@ -196,7 +201,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
   mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
- enhanceSelects(content);compactSettings({form,section,locale});
+ enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
  /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */
@@ -230,7 +235,8 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
  const [title,empty,show,close]=({zh:['已隐藏游戏','没有隐藏的游戏','取消隐藏','关闭'],en:['Hidden games','No hidden games','Unhide','Close'],ja:['非表示のゲーム','非表示のゲームはありません','再表示',
   '閉じる']})[locale];
- const button=document.createElement('button');button.className='secondary';button.textContent=title;content.append(button);
+ const help={zh:'在游戏库里隐藏掉的游戏，在这里看到并取消隐藏',en:'Games you hid in the library; see and unhide them here',ja:'ライブラリで非表示にしたゲームを確認して再表示'}[locale]||'';
+ const button=navRow({label:title,help,icon:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"/></svg>',onClick:()=>{}});content.append(button);
  button.onclick=async()=>{
   try{
    const games=await api('hidden_games');if(!button.isConnected)return;
@@ -245,6 +251,7 @@ function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){
    };
   }catch{toast(text.serviceFailed);}
  };
+ return button;
 }
 
 // E261: frosted-glass options live in General → Appearance; they are still stored in the background scope
