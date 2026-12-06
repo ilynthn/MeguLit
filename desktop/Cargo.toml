@@ -19,7 +19,7 @@ tauri-plugin-dialog = "2.7.2"
 webview2-com = "=0.38.2"
 tauri-runtime = "2"
 wry = { version = "0.55", default-features = false }
-windows-sys = { version = "0.61", features = ["Win32_System_Threading", "Win32_System_RestartManager", "Win32_Security", "Win32_UI_Shell"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Threading", "Win32_System_RestartManager", "Win32_Security", "Win32_Security_Authorization", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

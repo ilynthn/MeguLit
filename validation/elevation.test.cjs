@@ -4,6 +4,9 @@
    锁好安装目录（所有者 Administrators，Users 只读执行）并注册计划任务，之后打开不再询问。没勾就每次由 Windows 确认。 */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const E=require('../services/elevation.cjs');
+/* The desktop host passes the desktop user's SID to the service (desktop/src/browser_access.rs) */
+const DESKTOP_SID='S-1-5-21-1110-2220-3330-1001';
+process.env.MEGULIT_DESKTOP_USER_SID=DESKTOP_SID;
 
 function install(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-elev-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -18,7 +21,7 @@ function shell(handlers={}){
 }
 
 test('一次性管理员脚本：跳过整树备份，把整个安装目录交给 Administrators、Users 只读执行，最后注册最高权限计划任务',()=>{
- const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',user:'PC\\P'});
+ const script=E.enableScript({root:'C:\\Users\\P\\AppData\\Local\\MeguLit',exe:'C:\\Users\\P\\AppData\\Local\\MeguLit\\MeguLit.exe',user:'PC\\P',sid:DESKTOP_SID});
  assert.doesNotMatch(script,/\/save\b/i,'新安装不遍历整树备份 ACL');
  const order=["/setowner '*S-1-5-32-544'",'/reset /T',"'*S-1-5-32-545:(OI)(CI)RX'",'RunLevel Highest','elevated-task.json'].map(k=>script.indexOf(k));
  assert.ok(order.every(i=>i>=0),order.join());
@@ -28,16 +31,42 @@ test('一次性管理员脚本：跳过整树备份，把整个安装目录交�
  assert.match(script,/-Argument '--from-task'/);
  /* 维护者：锁了也不影响用户自己调整——纯数据目录和根目录 json 给该用户修改权，会执行的目录不给 */
  assert.match(script,/@\('data','logs','The Seed','secrets'\)/);
- assert.match(script,/\$\{user\}:\(OI\)\(CI\)M/);
- for(const code of ['services','core','native','runtime','cache','web'])assert.doesNotMatch(script,new RegExp(`'${code}'[^\\n]*\\$\\{user\\}`),code+' stays read-only');
+ assert.match(script,/@\('data','logs','The Seed','secrets'\)[^\n]*\/grant '\*S-1-5-21-1110-2220-3330-1001:\(OI\)\(CI\)M'/);
+ for(const code of ['services','core','native','runtime','cache','web','update'])assert.doesNotMatch(script,new RegExp(`'${code}'[^\\n]*${DESKTOP_SID}`),code+' stays read-only');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("@('data'"),'data folders are opened after the lock');
  assert.doesNotMatch(script,/\/grant [^\n]+?\/T\b/,'继承已恢复，开放数据目录无需再逐文件授予权限');
  /* 11-30 实测：管理员进程里的 WebView2 会降回普通权限，浏览器数据目录锁成只读就白屏报 data directory 错 */
- for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin'])assert.match(script,new RegExp(`'${profile}'[^\\n]*\\$\\{user\\}:\\(OI\\)\\(CI\\)M`),profile+' stays writable for the de-elevated WebView2');
+ for(const profile of ['webview-profile','webview-profile-admin','moji-web-profile-admin','kanji-go-profile-admin','webview-recovery'])assert.match(script,new RegExp(`'${profile}'[^\\n]*'\\*${DESKTOP_SID}:\\(OI\\)\\(CI\\)M'`),profile+' stays writable for the de-elevated WebView2');
  assert.ok(script.indexOf("'*S-1-5-32-545:(OI)(CI)RX'")<script.indexOf("'webview-profile'"),'profiles are opened after the lock');
  assert.match(script,/\$root=\(Get-Location\)\.ProviderPath;\$exe=Join-Path \$root 'MeguLit\.exe'/,'the install path stays out of the encoded script');
  const off=E.disableScript({root:'C:\\M',user:'PC\\P'});
  assert.match(off,/else\{& \$icacls \$root \/reset \/T/);assert.match(off,/Unregister-ScheduledTask/);assert.match(off,/\/restore \$backup/);assert.match(off,/\/setowner \$user/);
+});
+
+/* 12-06 反馈（解压版）：锁目录后只按 whoami 打印的提权账户名授权。名字解析不到 WebView2 实际使用的账户时，
+   cache/webview-profile-admin、cache/webview-recovery 和 data 对浏览器都只读，首页报 0x800700AA；计划任务没登记成功的
+   每次 --take-over 启动都会重新锁一遍，所以手动放开权限、更新后又复发 */
+test('锁目录后按宿主传来的桌面用户 SID 授权浏览器数据目录、备用目录和 data，不依赖解析账户名',async t=>{
+ const unresolved='PC\\��';
+ const script=E.enableScript({user:unresolved,sid:DESKTOP_SID});
+ const grants=script.split('\n').filter(line=>line.includes('/grant ')&&!line.includes('/grant:r'));
+ for(const dir of ["'data'","'webview-profile-admin'","'webview-recovery'","'*.json'"])
+  assert.ok(grants.some(line=>line.includes(dir)&&line.includes(`'*${DESKTOP_SID}:`)),dir+' is granted to the desktop user SID');
+ assert.ok(grants.every(line=>!/\$user\b|\$\{user\}/.test(line)),'no grant depends on resolving an account name');
+ assert.throws(()=>E.enableScript({user:unresolved,sid:'PC\\P'}),/USER_UNKNOWN/,'only a SID is accepted');
+
+ const {root,exe}=install(t);
+ const high='Mandatory Label\\High Mandatory Level Label S-1-16-12288';
+ const elevatedAccount='S-1-5-21-1110-2220-3330-500';
+ for(const [passed,expected] of [[DESKTOP_SID,DESKTOP_SID],[undefined,elevatedAccount]]){
+  const scripts=[];
+  const runner=shell({...installedAt(root),whoami:args=>({code:0,stdout:args[0]==='/groups'?high:args[0]==='/user'?`"pc\\admin","${elevatedAccount}"\r\n`:'PC\\admin\r\n',stderr:''}),
+   'powershell.exe':args=>{scripts.push(Buffer.from(args.at(-1),'base64').toString('utf16le'));return {code:0,stdout:'',stderr:''};}});
+  if(passed)process.env.MEGULIT_DESKTOP_USER_SID=passed;else delete process.env.MEGULIT_DESKTOP_USER_SID;
+  try{await E.enableSilent(root,exe,runner.exec);}finally{process.env.MEGULIT_DESKTOP_USER_SID=DESKTOP_SID;}
+  assert.match(scripts[0],new RegExp(`'webview-recovery'[^\\n]*'\\*${expected}:\\(OI\\)\\(CI\\)M'`),
+   passed?'the elevated service grants the desktop user the host passed, not its own account':'without the host it falls back to its own account SID');
+ }
 });
 
 test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{
@@ -100,7 +129,7 @@ test('administrator scripts are passed inline without leaving a PowerShell file 
    }});
   await E.enableSilent(root,exe,runner.exec);
   await E.disableSilent(root,runner.exec);
-  assert.deepEqual(scripts,[E.enableScript({user}),E.disableScript({user})]);
+  assert.deepEqual(scripts,[E.enableScript({user,sid:DESKTOP_SID}),E.disableScript({user})]);
   for(const script of scripts){
    assert.equal(script.includes(user),false,'the account name is passed as data');
    const encodedUser=script.match(/FromBase64String\('([A-Za-z0-9+/=]+)'\)/)?.[1];

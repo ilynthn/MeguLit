@@ -44,7 +44,14 @@ const systemTools=[
  "$env:PSModulePath=Join-Path $PSHOME 'Modules'",
  "$icacls=Join-Path $env:SystemRoot 'System32/icacls.exe'",
 ];
-function enableScript({user}){
+/* 12-06 feedback (extracted release): the grants went to the name whoami prints for the elevated account. When that name
+   does not resolve to the account WebView2 runs as, the lock below left cache/webview-profile-admin, its fallback and
+   data unwritable for the browser, and every --take-over start whose task registration had not finished locked it again.
+   The grants now go to the desktop user's SID, which the desktop host reads from the shell's token (browser_access.rs). */
+const SID=/^S-1-\d+(-\d+)+$/;
+function enableScript({user,sid}){
+ if(!SID.test(String(sid||'')))throw Error('USER_UNKNOWN');
+ const modify=`'*${sid}:(OI)(CI)M'`;
  return [
   "$ErrorActionPreference='Stop'",
   ...systemTools,
@@ -56,12 +63,13 @@ function enableScript({user}){
   /* 维护者：锁了也不要影响用户自己调整东西。只放开纯数据（不会被执行）：设置和存档 data、日志 logs、适配配置 The Seed（只按 JSON 读）、
      secrets、根目录的 *.json 数据文件。会被执行的（exe、node、services、core、native、web、runtime、cache 里的更新包）保持只读 */
   // The reset above restored child inheritance; grant at each data directory once.
-  "foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){& $icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}}",
-  "Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {& $icacls $_.FullName /grant \"${user}:M\" /C /Q | Out-Null}",
+  `foreach($name in @('data','logs','The Seed','secrets')){$dir=Join-Path $root $name;if(Test-Path $dir){& $icacls $dir /grant ${modify} /C /Q | Out-Null}}`,
+  `Get-ChildItem -LiteralPath $root -File -Filter '*.json' | ForEach-Object {& $icacls $_.FullName /grant '*${sid}:M' /C /Q | Out-Null}`,
   /* 11-30 实测：WebView2 在管理员进程里会自动降回普通权限运行，浏览器数据目录必须该用户可写，否则「We couldn't create the data directory」。
-     这些目录只放浏览器缓存和网页存储，不放会执行的东西 */
+     这些目录只放浏览器缓存和网页存储，不放会执行的东西。cache/webview-recovery 是首页打不开时的备用配置（desktop/src/webview_recovery.rs） */
   "$profiles=Join-Path $root 'cache'",
-  "foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;& $icacls $dir /grant \"${user}:(OI)(CI)M\" /C /Q | Out-Null}",
+  `foreach($name in @('webview-profile','webview-profile-admin','smoke-profile','smoke-profile-admin','moji-web-profile','moji-web-profile-admin','kanji-go-profile','kanji-go-profile-admin')){$dir=Join-Path $profiles $name;New-Item -ItemType Directory -Force -Path $dir | Out-Null;& $icacls $dir /grant ${modify} /C /Q | Out-Null}`,
+  `$dir=Join-Path $profiles 'webview-recovery';if(Test-Path -LiteralPath $dir -PathType Container){& $icacls $dir /grant ${modify} /C /Q | Out-Null}`,
   "$action=New-ScheduledTaskAction -Execute $exe -Argument '--from-task' -WorkingDirectory $root",
   "$principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest",
   "$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew",
@@ -99,6 +107,12 @@ async function runHere(root,script,exec=run){
  return {ok:result.code===0};
 }
 async function currentUser(exec=run){const result=await exec('whoami',[]);return result.stdout.trim();}
+/* The desktop host's MEGULIT_DESKTOP_USER_SID; a service started without it uses its own account's SID */
+async function desktopSid(exec=run){
+ const passed=String(process.env.MEGULIT_DESKTOP_USER_SID||'');
+ if(SID.test(passed))return passed;
+ return /S-1-\d+(-\d+)+/.exec((await exec('whoami',['/user','/fo','csv','/nh'])).stdout)?.[0]||'';
+}
 /* 维护者 12-01：MeguLit 默认以管理员身份运行。用户在设置里关掉「总是以管理员身份打开」才记下 data/elevation-off.json，
    桌面宿主看到它就照常普通启动（desktop/src/single_instance.rs relaunch_elevated_default） */
 const optOutFile=root=>path.join(root,'data','elevation-off.json');
@@ -121,7 +135,7 @@ async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
  if(!await installedHere(root,exec))return {silent:false};
  const user=await currentUser(exec);if(!user)throw Error('USER_UNKNOWN');
- const script=enableScript({user});
+ const script=enableScript({user,sid:await desktopSid(exec)});
  const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
  if(done.ok)setOptOut(root,false);
  return {silent:done.ok&&await silent(root,exe,exec)};

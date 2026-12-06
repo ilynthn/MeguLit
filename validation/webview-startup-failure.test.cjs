@@ -8,6 +8,9 @@ const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const host = process.env.MEGULIT_TEST_DESKTOP_EXE || path.resolve(__dirname, '../desktop/target/release/megulit.exe');
+const currentSid = () => spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.match(/S-1-[0-9-]+/)[0];
+// An elevated host runs WebView2 with the desktop shell's standard token.
+const elevated = process.platform === 'win32' && /S-1-16-(12288|16384)/.test(spawnSync('whoami.exe', ['/groups'], { encoding: 'utf8', windowsHide: true }).stdout);
 
 async function waitForHome(root, child) {
   const timeline = path.join(root, 'logs/startup-timeline.log');
@@ -27,9 +30,10 @@ async function runFixture(mode, root) {
   const legacyFallback = mode === 'legacy-fallback';
   const damaged = mode === 'damaged-profile' || legacyFallback;
   const deniedFiles = mode === 'denied-files';
+  const locked = mode === 'locked-install';
   const fallback = ['foreign-browser', 'scanner', 'different-options'].includes(mode) || damaged || deniedFiles;
   const legacy = mode === 'legacy-selection';
-  const needsHelper = !['available', 'stale-lock', 'different-options'].includes(mode) && !damaged && !deniedFiles && !legacy;
+  const needsHelper = !['available', 'stale-lock', 'different-options'].includes(mode) && !damaged && !deniedFiles && !legacy && !locked;
   const cache = path.join(root, 'cache');
   const dataCache = path.join(root, 'data', 'cache');
   fs.mkdirSync(cache);
@@ -39,12 +43,27 @@ async function runFixture(mode, root) {
   if (deniedFiles) {
     // New child directories inherit a denial of FILE_ADD_FILE. Creating EBWebView still succeeds.
     // The receipt and the application log stay writable outside those child directories.
-    const identity = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
-    assert.equal(identity.status, 0, identity.stderr);
-    const sid = identity.stdout.match(/S-1-[0-9-]+/)[0];
-    const acl = spawnSync('icacls.exe', [cache, '/deny', '*' + sid + ':(CI)(IO)(WD)'], { encoding: 'utf8', windowsHide: true });
-    assert.equal(acl.status, 0, acl.stderr);
+    // The host cannot change those permissions either (no WRITE_DAC, and OWNER RIGHTS replaces the owner's implicit one),
+    // so it falls back to data/cache.
+    const sid = currentSid();
+    for (const args of [['/deny', '*' + sid + ':(CI)(IO)(WD,WDAC)'], ['/grant', '*S-1-3-4:(CI)(IO)(RX)']]) {
+      const acl = spawnSync('icacls.exe', [cache, ...args], { encoding: 'utf8', windowsHide: true });
+      assert.equal(acl.status, 0, acl.stderr);
+    }
     fs.writeFileSync(path.join(cache, 'keep'), 'original');
+  }
+  if (locked) {
+    // 12-06 feedback: services/elevation.cjs leaves cache and data read-only for Users, and its grant did not reach
+    // the account WebView2 runs as. The host may create and re-permission these directories, the browser cannot
+    // write them: here the host owns them, in the field it is elevated.
+    for (const dir of [path.join(cache, 'smoke-profile', 'EBWebView'), path.join(cache, 'webview-recovery'), path.join(root, 'data')]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    for (const dir of [path.join(cache, 'smoke-profile'), path.join(cache, 'webview-recovery'), path.join(root, 'data')]) {
+      const acl = spawnSync('icacls.exe', [dir, '/inheritance:r', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F',
+        '*S-1-5-32-545:(OI)(CI)RX', '/C', '/Q'], { encoding: 'utf8', windowsHide: true });
+      assert.equal(acl.status, 0, acl.stdout + acl.stderr);
+    }
   }
   if (legacy) {
     for (const name of ['smoke-profile', 'smoke-profile-admin']) {
@@ -186,6 +205,7 @@ async function runFixture(mode, root) {
         assert.equal(fs.readFileSync(path.join(cache, 'keep'), 'utf8'), 'original');
         assert.match(journal, /~webview-profile-error 0x800700AA/);
         assert.match(journal, /host-file-probe=win32-5/);
+        assert.match(journal, /~webview-acl dir=cache\/smoke-profile sids=S-1-[0-9-]+\(host\) access=grant-failed-win32-5 /);
       } else if (damaged) {
         const original = path.join(cache, marker.replace('.active-profile', ''), 'EBWebView');
         assert.equal(fs.readFileSync(original, 'utf8'), 'preserve the original');
@@ -207,6 +227,22 @@ async function runFixture(mode, root) {
         assert.equal(marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(selectedCache, marker), 'utf8'), slot,
           'reopening must reuse the working profile');
       } finally { if (reopened.exitCode === null) reopened.kill(); }
+    }
+    if (locked) {
+      const events = fs.readFileSync(timeline, 'utf8').split(/\r?\n/).filter(line => line.includes('pid=' + child.pid + ' ')).join('\n');
+      assert.doesNotMatch(events, /webview-profile-fallback/, 'the original browser data directory must open');
+      const journalDir = path.join(root, 'logs/yui');
+      const journal = fs.readFileSync(path.join(journalDir, fs.readdirSync(journalDir).find(f => f.endsWith('-' + child.pid + '.log'))), 'utf8');
+      const sid = currentSid();
+      assert.match(journal, new RegExp('~webview-acl dir=cache/smoke-profile sids=' + sid + '\\(host\\) access=granted owner=S-1-[0-9-]+ acl=.*S-1-5-32-545:A:RX'));
+      assert.ok(!journal.includes(root), 'diagnostics must omit absolute profile paths');
+      // icacls prints the account name for the SID
+      const account = spawnSync('whoami.exe', [], { encoding: 'utf8', windowsHide: true }).stdout.trim().toLowerCase();
+      const aces = dir => spawnSync('icacls.exe', [dir], { encoding: 'utf8', windowsHide: true }).stdout.toLowerCase();
+      assert.ok(aces(path.join(cache, 'smoke-profile')).includes(account + ':(oi)(ci)(m)'), aces(path.join(cache, 'smoke-profile')));
+      for (const dir of [root, cache, path.join(cache, 'webview-recovery'), path.join(root, 'data')]) {
+        assert.ok(!aces(dir).includes(account + ':(oi)(ci)(m)'), 'only the browser data directory in use is opened: ' + aces(dir));
+      }
     }
     if (mode === 'stale-lock') assert.equal(fs.existsSync(path.join(cache, 'webview-recovery')), false);
     if (blocked) {
@@ -232,12 +268,16 @@ if (process.argv[2] === '--fixture') {
   runFixture(process.argv[3], process.argv[4]).catch(e => { console.error(e); process.exitCode = 1; });
 } else {
   const test = require('node:test');
-  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'legacy-selection', 'legacy-fallback', 'denied-files', 'blocked', 'dialog', 'available']) {
+  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'legacy-selection', 'legacy-fallback', 'denied-files', 'locked-install', 'blocked', 'dialog', 'available']) {
     test('desktop startup with ' + mode + ' WebView2 user data directory', {
-      skip: process.platform !== 'win32' || !fs.existsSync(host) ? 'requires built Windows desktop host' : false
+      skip: process.platform !== 'win32' || !fs.existsSync(host) ? 'requires built Windows desktop host'
+        : mode === 'locked-install' && elevated ? 'an elevated host starts its browser through the desktop shell, outside the test desktop' : false
     }, t => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-webview-start-'));
-      t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }));
+      t.after(() => {
+        if (mode === 'locked-install') spawnSync('icacls.exe', [root, '/reset', '/T', '/C', '/Q'], { windowsHide: true });
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+      });
       const result = spawnSync(process.execPath, [
         path.resolve(__dirname, '../tools/run-isolated.cjs'), process.execPath, __filename, '--fixture', mode, root
       ], { encoding: 'utf8', windowsHide: true, timeout: 50000 });

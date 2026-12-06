@@ -32,7 +32,7 @@ struct ProcessEntry{size:u32,usage:u32,pid:u32,heap:usize,module:u32,threads:u32
    the helper programs still running from that folder (GalWindowBridge, HookBridge, node, python...) are ended too. Only
    processes whose program file lies inside another MeguLit folder (one that holds MeguLit.exe) are touched. */
 #[cfg(windows)]
-fn processes()->Vec<(u32,String)>{unsafe{
+pub(crate) fn processes()->Vec<(u32,String)>{unsafe{
  let mut list=Vec::new();let snap=CreateToolhelp32Snapshot(0x2,0);if snap.is_null()||snap as isize==-1{return list;}
  let mut e:ProcessEntry=std::mem::zeroed();e.size=std::mem::size_of::<ProcessEntry>() as u32;
  let mut ok=Process32FirstW(snap,&mut e)!=0;

@@ -7,6 +7,8 @@ mod macos_dev_bundle;
 mod yui;
 #[cfg(windows)]
 mod webview_recovery;
+#[cfg(windows)]
+mod browser_access;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
 mod single_instance;
@@ -645,8 +647,10 @@ fn create_windows_home(app: &tauri::App, base: &std::path::Path, profile: &std::
     -> tauri::Result<Option<tauri::WebviewWindow>> {
     use webview_recovery::Recovery;
     let state = app.state::<DesktopState>();
+    let browser_user = browser_access::browser_user(single_instance::elevated());
     let create = |path: &std::path::Path| {
         std::fs::create_dir_all(path.join("EBWebView"))?;
+        if let Some(user) = &browser_user { user.open_profile(&state.root, path); }
         std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", path);
         let home = build_home(app, path)?;
         home.hwnd()?;
@@ -753,6 +757,9 @@ fn main() {
     #[cfg(windows)] let base_profile = profile;
     #[cfg(windows)] let profile = webview_recovery::active_profile(&base_profile);
     if elevated { yui::mark("admin-profile"); }
+    // services/elevation.cjs grants this account, not the elevated one, when it locks the installation
+    #[cfg(windows)]
+    if let Some(user) = browser_access::browser_user(elevated) { std::env::set_var("MEGULIT_DESKTOP_USER_SID", &user.sid); }
     // WebView2 applies this override to every controller in the host, including MOJi,
     // Kanji Go, the reader and tray. The home window opens that shared profile first.
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER",&profile);
