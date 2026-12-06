@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-06",
+  "text": "1.4.36：修复部分电脑首页打不开（WebView2 · 0x800700AA），解压版也适用；游戏解包缓存超过 2 GB 自动清理；阅读层文字换行宽度重新生效，译文不再越过阅读框，「中文紧随日文」和「日文原文只占一行」可同时开。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.36: fixes the home page failing to open on some PCs (WebView2 · 0x800700AA), including the zip version; the game unpack cache is cleaned above 2 GB; the reading layer's wrap width works again, translations stay inside the reading box, and \"Chinese follows Japanese\" works with \"Japanese on one line\". Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.36：一部の PC でホームが開けない問題（WebView2 · 0x800700AA）を修正（zip 版を含む）、ゲーム展開キャッシュが 2 GB を超えると自動整理、読書レイヤーの折り返し幅が再び有効になり訳文が枠からはみ出さないように、「中国語を日本語の直後に」と「原文を 1 行に」を同時に使用可能に"
+ },
+ {
+  "date": "2026-12-06",
   "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏；修复自定义图书源填成为小说家吧时报「要求浏览器验证」；無職転生 - 異世界行ったら本気だす -（无职转生）等网文配上哔哩轻小说中文版的人工译文和插图。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar; a syosetu.com custom book source no longer asks for browser verification; web novels such as Mushoku Tensei pair with the Linovelib Chinese edition for human translations and illustrations. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合、カスタム書籍ソースに syosetu.com を指定するとブラウザー認証を求められる問題を修正、無職転生 - 異世界行ったら本気だす - などの Web 小説がLinovelib（哔哩轻小说）の中国語版と対応し人手翻訳と挿絵を表示"
