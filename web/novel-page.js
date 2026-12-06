@@ -1033,6 +1033,11 @@ export async function mountNovel(main, ctx) {
       return;
     }
     if (stale()) return;
+    if (readOnOpen === id && detail.book.format === 'web') {
+      readOnOpen = '';
+      openWebBook(detail.book, detail.progress?.chapterIdx);
+      return;
+    }
     if (entry) {
       if (!reducedMotion()) {
         flight = liftCoverForDetail(entry.art);
