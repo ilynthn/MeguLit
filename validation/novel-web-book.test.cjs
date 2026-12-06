@@ -732,6 +732,14 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     assert.equal(panel.tabs, false, '不画面板左边的页签，换页由侧栏一级管');
     assert.equal(panel.save, true, '保存按钮还在');
     assert.match(await ev(`document.querySelector('[data-nwb-mg-back]').textContent`), /翻译/, '顶部是返回，写着这一页的名字');
+    /* 保存设置是全局主按钮那颗毛玻璃胶囊，不是游戏面板里的实色红块（店主统一规则，#1893） */
+    const SAVE = `(() => { const b = document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog[open] button[type=submit]'), cs = getComputedStyle(b);
+      return { radius: parseFloat(cs.borderTopLeftRadius), height: b.getBoundingClientRect().height, image: cs.backgroundImage, color: cs.backgroundColor, ink: cs.color }; })()`;
+    const save = await ev(SAVE);
+    assert.ok(save.radius >= save.height / 2 - 1, '保存按钮是圆角胶囊：' + JSON.stringify(save));
+    assert.match(save.image, /gradient/, '保存按钮是毛玻璃渐变，不是实色：' + save.image);
+    assert.match(save.color, /rgba\(0, 0, 0, 0\)|transparent/, '没有实色红底：' + save.color);
+    assert.equal(save.ink, 'rgb(240, 229, 218)', '字是侧栏的暖白，暗玻璃上看得清');
     await shot('mg-2-translate');
 
     /* 改引擎、保存：和游戏里同一条保存路径，服务收到新引擎，面板记住 */
@@ -754,6 +762,20 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await wait(300);
     await ev(`document.querySelector('[data-nwb-mg-tab="voice"]').click()`);
     await until(`(${PANEL})?.tab === 'voice'`, '语音页没有出现在侧栏里');
+
+    /* 暗色阅读主题下侧栏和保存按钮一样看得清（截图给 PR 看） */
+    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ paper: 'night' }))`);
+    await ev('mount(0)');
+    await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
+    await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
+    await until(`(${PANEL})?.tab === 'translate'`, '暗色主题下翻译页没有出现在侧栏里');
+    await wait(400);
+    /* 打开侧栏后马上进翻译（侧栏还在滑入）：停稳以后面板也摆在空位里，不错开 */
+    const darkPanel = await ev(PANEL), darkSlot = await ev(SLOT);
+    for (const side of ['left', 'right']) assert.ok(Math.abs(darkPanel[side] - darkSlot[side]) <= 1, `侧栏滑入时进的翻译，停稳后面板对齐（${side} ${darkPanel[side]} / ${darkSlot[side]}）`);
+    assert.equal((await ev(SAVE)).ink, 'rgb(240, 229, 218)', '暗色阅读主题下保存按钮的字一样');
+    await shot('mg-3-translate-dark');
 
     /* 收起侧栏：面板跟着收起 */
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);

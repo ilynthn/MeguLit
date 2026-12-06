@@ -25,3 +25,18 @@ html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form{display:flex!important;flex-direction:column!important;background:transparent!important;border:0!important;box-shadow:none!important}
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked .megulit-menu-content{flex:1 1 auto!important;min-height:0!important;width:auto!important;padding:2px 18px 12px!important;background:transparent!important;border:0!important}
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer{flex:none!important;padding:12px 18px 14px!important;background:transparent!important;border-top:1px solid rgba(240,229,218,.07)!important}
+/* 保存设置：和所有面板、弹窗的主按钮一样是网盘弹窗那颗圆角毛玻璃胶囊（controls-b.css 的主按钮，变量在 controls-b-tokens.css），
+   悬停变暖红；不是游戏面板里的实色红块。侧栏总是暖色暗玻璃，所以这里固定用暗色那套变量，亮色阅读主题下也看得清 */
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer button[type=submit]{
+ --mgc-ink:#f0e5da;--mgc-red:#c8323c;
+ --mgc-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
+ --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));
+ --mgc-glass-line:color-mix(in srgb,var(--mgc-ink) 18%,transparent);--mgc-glass-line-hot:color-mix(in srgb,var(--mgc-red) 55%,transparent);
+ --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 10px 28px rgb(0 0 0 / .22);
+ --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 12px 32px color-mix(in srgb,var(--mgc-red) 22%,transparent);
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;height:38px!important;min-height:38px!important;padding:0 24px!important;
+ border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-glass)!important;color:var(--mgc-ink)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;box-shadow:var(--mgc-glass-shadow)!important;
+ font-weight:600!important;letter-spacing:.06em!important;text-shadow:none!important;clip-path:none!important;filter:none!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer button[type=submit]:hover:not(:disabled){border-color:var(--mgc-glass-line-hot)!important;background:var(--mgc-glass-hot)!important;box-shadow:var(--mgc-glass-shadow-hot)!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer button[type=submit]:disabled{opacity:.5!important}

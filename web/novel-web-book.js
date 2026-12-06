@@ -878,6 +878,8 @@ export function createBookReader(ctx) {
   /* 面板自己收起了（在里面按了 Esc）：回到一级菜单 */
   const offMenuClosed = lookupHost.onMenuClosed(() => { if (mgTab && drawerKind === 'megulit') paintMegulit(); });
   on(window, 'resize', () => dockMegulit());
+  /* 侧栏打开时有一段滑入动画（transform，ResizeObserver 看不到）：动画中途量的位置差 14px，停稳后再摆一次 */
+  on(drawer, 'animationend', () => dockMegulit());
 
   let tocTab = 'chapters';
   function paintToc(tab = tocTab) {
