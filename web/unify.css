@@ -936,13 +936,20 @@ html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-up
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-more{grid-area:more;margin:14px 0 0!important;font-size:12.5px!important;display:block!important}
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-actions{grid-area:act;margin-top:22px!important}
 /* 以后不再提示: a band across the bottom left, level with the button row and sticky like it, so on a small window the text scrolls
-   away under a fade instead of under the box; the box itself is lit in the accent so it is found */
+   away under a fade instead of under the box */
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-offbar{grid-area:off;align-self:end;justify-self:stretch;display:flex;align-items:center;min-height:auto;margin:0;padding:16px 0 18px;position:sticky;bottom:0;z-index:2;background:linear-gradient(to bottom,transparent,var(--mgc-plate) 16px)}
-html:not(#u):not(#v):not(#w) body .dev-notice-off{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:1px solid color-mix(in srgb,var(--g-gold,#edb56e) 60%,transparent);background:color-mix(in srgb,var(--g-gold,#edb56e) 12%,var(--t-panel-base,#1b1416));color:var(--g-gold,#edb56e);font-size:14px;letter-spacing:.04em;cursor:pointer;user-select:none;transition:background .2s,border-color .2s}
-html:not(#u):not(#v):not(#w) body .dev-notice-off:hover{background:color-mix(in srgb,var(--g-gold,#edb56e) 20%,var(--t-panel-base,#1b1416));border-color:var(--g-gold,#edb56e)}
-html:not(#u):not(#v):not(#w) body .dev-notice-off:has(input:checked){background:color-mix(in srgb,var(--g-gold,#edb56e) 24%,var(--t-panel-base,#1b1416));border-color:var(--g-gold,#edb56e)}
-html:not(#u):not(#v):not(#w) body .dev-notice-off:has(input:focus-visible){outline:2px solid var(--g-gold,#edb56e);outline-offset:2px}
-html:not(#u):not(#v):not(#w) body .dev-notice-off input{width:16px;height:16px;margin:0;accent-color:var(--g-gold,#edb56e);cursor:pointer}
+/* 2026-12-07 (user: 把左下角不再提示的样式搞好看点): not a gold plate beside the glass 下一步 pill, a quiet row of the same family —
+   no frame at rest, the pill's frosted glass on hover, the box a rounded tick that fills with the red accent; as tall as 下一步.
+   .dev-notice-page scrolls (overflow:auto), so nothing may reach past its left edge: the shared gold focus ring goes round the row
+   just inside its edge, and the box drops its own ring and halo so there is one ring, not two */
+html:not(#u):not(#v):not(#w) body .dev-notice-off{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:0 18px 0 13px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--mgc-ink-2);font-size:13.5px;letter-spacing:.04em;cursor:pointer;user-select:none;transition:background-color .2s,border-color .2s,color .2s}
+html:not(#u):not(#v):not(#w) body .dev-notice-off:hover{background:var(--mgc-glass);border-color:var(--mgc-glass-line);color:var(--mgc-ink)}
+html:not(#u):not(#v):not(#w) body .dev-notice-off:has(input:checked){color:var(--mgc-ink)}
+html:not(#u):not(#v):not(#w) body .dev-notice-off:has(input:focus-visible){outline:var(--mgc-focus);outline-offset:-2px}
+html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off>input[type=checkbox]{border-radius:5px!important;border-color:color-mix(in srgb,var(--mgc-ink) 38%,transparent)!important;background:color-mix(in srgb,var(--mgc-ink) 5%,transparent)!important}
+html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off>input[type=checkbox]:focus-visible{outline:none!important;box-shadow:none!important}
+html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off:hover>input[type=checkbox]{border-color:color-mix(in srgb,var(--mgc-ink) 70%,transparent)!important}
+html:not(#no1):not(#no2):not(#no3):not(#no4):not(#no5):not(#no6):not(#no7):not(#no8):not(#no9) body .dev-notice-off>input[type=checkbox]:checked{border-color:var(--mgc-red)!important;background:var(--mgc-red)!important}
 /* 11-27 (user: 文字位置错了): the CJK fallback glyphs of the Sitka Text stack sit about 2px above the line box centre, so the label text looked higher than the tick box; nudge the text down to the box centre */
 html:not(#u):not(#v):not(#w) body .dev-notice-off span{display:block;line-height:1;transform:translateY(1.5px)}
 /* the request line as a single underlined field */
