@@ -40,8 +40,8 @@
   const effects=(b,d,s)=>`blur(calc(${num(b,0)} * var(--pl-px))) brightness(${1-num(d,0)/100}) saturate(${num(s,100)}%)`;
   /* the images go into style="…": a quote inside url("…") would end the attribute */
   const quote=v=>String(v).replace(/"/g,'&quot;'),scene=o.scene?`background-image:${quote(o.scene)}`:'';
-  return `<div class="pl-frame"><div class="pl-scene" data-panel="${kind}" data-surface="${surface}" style="${scene}"><div class="pl-panel pl-${kind}" style="border-radius:calc(${radius} * var(--pl-px));border-color:rgba(255,255,255,${border.toFixed(3)})">`+
-   `<div class="pl-layer" style="opacity:${alpha.toFixed(3)}">${glass?`<i class="pl-glass" style="${scene};filter:${effects(v.glassBlur,v.glassDim,v.glassSaturate)}"></i>`:''}${image&&o.picture?`<i class="pl-pic" style="background-image:${quote(o.picture)};${o.filtered?'':`filter:${effects(v.blur,v.dim,v.saturate)}`}${glass?';opacity:.55':''}"></i>`:''}</div>`+
+  return `<div class="pl-frame"><div class="pl-scene" data-panel="${kind}" data-surface="${surface}" style="${scene}"><div class="pl-panel pl-${kind}" data-part="panel" style="border-radius:calc(${radius} * var(--pl-px));border-color:rgba(255,255,255,${border.toFixed(3)})">`+
+   `<div class="pl-layer" style="opacity:${alpha.toFixed(3)}">${glass?`<i class="pl-glass" data-part="glass" style="${scene};filter:${effects(v.glassBlur,v.glassDim,v.glassSaturate)}"></i>`:''}${image&&o.picture?`<i class="pl-pic" data-part="image" style="background-image:${quote(o.picture)};${o.filtered?'':`filter:${effects(v.blur,v.dim,v.saturate)}`}${glass?';opacity:.55':''}"></i>`:''}</div>`+
    `<div class="pl-body">${BODY[kind]()}</div></div></div></div>`;
  }
  root.MeguPanelLook={PANELS,STYLES,USES,GROUPS,WORDS,groupOf,thumb,word,lang:L};
