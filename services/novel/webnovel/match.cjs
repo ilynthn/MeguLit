@@ -23,7 +23,7 @@ const fold = value => {
 const key = value => fold(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const han = value => new Set([...fold(value)].filter(char => /\p{Script=Han}/u.test(char)));
 
-const SPIN_OFF = /fanbook|番外|外传|外傳|短篇|短编|短編|画集|画册|漫画|漫畫|設定|设定|特典|官方|公式|アンソロジー|anthology|ss集/i;
+const SPIN_OFF = /fanbook|番外|外传|外傳|外伝|蛇足[篇編编]|後日談|后日谈|短篇|短编|短編|画集|画册|漫画|漫畫|設定|设定|特典|官方|公式|アンソロジー|anthology|ss集/i;
 /* 副标题（～…～、―…―、括号）不算核心书名 */
 const coreTitle = value => String(value || '').normalize('NFKC').replace(/[\s　]*[~～〜―－\-–—(（【［\[].*$/u, '').trim() || String(value || '').trim();
 
@@ -55,8 +55,8 @@ function workScore(ja, zh, aliases = []) {
   };
   const title = Math.max(0, ...titles.map(name => (textScore(coreTitle(name), coreTitle(zh.title)) * 0.75 +
     textScore(name, zh.title) * 0.25) * lengthFit(name, zh.title)));
-  /* 衍生书：中文一侧有、日文一侧没有 */
-  const spin = SPIN_OFF.test(zh.title) && !titles.some(name => SPIN_OFF.test(name)) ? 0.35 : 0;
+  /* 正篇和衍生书分开，日文也明确是衍生书时才把对应中文版视作同一部 */
+  const spin = titles.every(name => SPIN_OFF.test(name) !== SPIN_OFF.test(zh.title)) ? 0.35 : 0;
   const score = Math.max(0, (zh.author ? author * 0.5 + title * 0.5 : title) - spin);
   const sure = score >= 0.62 && (author >= 0.9 || title >= 0.8);
   return { score: Math.round(score * 1000) / 1000, author, title, sure };
@@ -117,11 +117,29 @@ function matchChapters(jaChapters, zhChapters) {
     const step = B[i][j];
     if (step === 1) {
       const s = at(i - 1, j - 1);
-      out[i - 1] = { zh: zhIndex[j - 1].index, score: Math.round(s * 1000) / 1000, sure: s >= 0.5 };
+      const subject = title => key(title).replace(/^第[零〇一二三四五六七八九十百千两\d]+[话話章回]/u, '');
+      const sure = s >= .5 && textScore(subject(ja[i - 1]), subject(zh[j - 1])) > 0;
+      out[i - 1] = { zh: zhIndex[j - 1].index, score: Math.round(s * 1000) / 1000, sure };
       i--; j--;
     } else if (step === 2) i--;
     else if (step === 3) j--;
     else break;
+  }
+  // Between reliable titles, check nearby chapter bodies when a translation changed the title.
+  // Never cross an anchor or consider illustration-only entries.
+  for (let start = 0; start < n;) {
+    if (out[start].sure) { start++; continue; }
+    let end = start + 1;
+    while (end < n && !out[end].sure) end++;
+    const first = out[start - 1]?.zh ?? -1;
+    const last = out[end]?.zh ?? zhChapters.length;
+    const available = zhIndex.filter(entry => entry.index > first && entry.index < last);
+    for (let i = start; i < end && available.length; i++) {
+      const proposed = available.findIndex(entry => entry.index === out[i].zh);
+      const center = proposed >= 0 ? proposed : Math.floor((i - start + .5) * available.length / (end - start));
+      out[i].candidates = available.slice(Math.max(0, center - 1), center + 2).map(entry => entry.index);
+    }
+    start = end;
   }
   return out;
 }

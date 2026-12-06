@@ -7,6 +7,26 @@
    linovelib 截断处（gap）可以吞掉任意多段日文，这些段落标成「汉化缺失」。 */
 const { han } = require('./match.cjs');
 
+const segments = { ja: new Intl.Segmenter('ja', { granularity: 'sentence' }), zh: new Intl.Segmenter('zh', { granularity: 'sentence' }) };
+function sentences(block, lang) {
+  if (block.t !== 'p') return [block];
+  const spans = [...segments[lang].segment(block.text)];
+  if (spans.length < 2) return [block];
+  return spans.map(({ segment, index }) => {
+    const part = { t: 'p', text: segment };
+    if (block.ruby) {
+      let pos = 0;
+      part.ruby = block.ruby.flatMap(run => {
+        const start = pos;
+        pos += run.text.length;
+        const text = run.text.slice(Math.max(0, index - start), Math.max(0, index + segment.length - start));
+        return text ? [{ ...run, text }] : [];
+      });
+    }
+    return part;
+  });
+}
+
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const size = value => Math.max(1, (String(value).match(CJK) || []).length + (String(value).match(/[A-Za-z0-9]/g) || []).length * 0.5);
 const R = 0.8;
@@ -43,8 +63,10 @@ function pairScore(ja, zh) {
 }
 
 /* jaBlocks / zhBlocks：[{t:'p', text} | {t:'br'} | {t:'img'} | {t:'gap'}] */
-function alignChapter(jaBlocks = [], zhBlocks = []) {
-  const jaText = jaBlocks.map((block, index) => ({ block, index })).filter(entry => entry.block.t === 'p');
+function alignChapter(jaBlocks = [], zhBlocks = [], refine = true) {
+  const hasWords = block => block.t === 'p' && /[\p{L}\p{N}]/u.test(block.text);
+  const jaText = jaBlocks.filter(hasWords);
+  zhBlocks = zhBlocks.filter(block => block.t !== 'p' || hasWords(block));
   const zh = zhBlocks.filter(block => block.t === 'p' || block.t === 'gap');
   const n = jaText.length;
   const m = zh.length;
@@ -52,7 +74,7 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
   const D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(INF));
   const B = Array.from({ length: n + 1 }, () => new Int8Array(m + 1));
   D[0][0] = 0;
-  const J = i => jaText[i].block.text;
+  const J = i => jaText[i].text;
   const Z = j => zh[j].text;
   const isGap = j => zh[j]?.t === 'gap';
   /* 书籍版改写多，汉字重合比长度更可信；跳过一段的代价要低于「随便配一段」 */
@@ -77,8 +99,8 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     if (i < n && j < m) step(1, 1, cost(J(i), Z(j)), 1);
     if (i < n) step(1, 0, K.skip, 2);
     if (j < m) step(0, 1, K.skipZh, 3);
-    if (i + 1 < n && j < m) step(2, 1, cost(J(i) + J(i + 1), Z(j)) + K.merge, 4);
-    if (i < n && j + 1 < m && !isGap(j + 1)) step(1, 2, cost(J(i), Z(j) + Z(j + 1)) + K.merge, 5);
+    if (refine && i + 1 < n && j < m) step(2, 1, cost(J(i) + J(i + 1), Z(j)) + K.merge, 4);
+    if (refine && i < n && j + 1 < m && !isGap(j + 1)) step(1, 2, cost(J(i), Z(j) + Z(j + 1)) + K.merge, 5);
   }
   /* 回溯成「事件」：每个日文段落一个状态，另外记下没配上的中文段 */
   const byJa = new Array(n).fill(null);
@@ -121,6 +143,7 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
   let k = 0;
   for (const block of jaBlocks) {
     if (block.t !== 'p') { rows.push({ t: block.t, src: block.src }); continue; }
+    if (!hasWords(block)) { rows.push({ t: 'p', ja: block, zh: [], state: 'separator' }); continue; }
     const event = byJa[k] || { zh: [], conf: 0, state: 'missing' };
     let state = event.state || (event.conf >= OK ? 'ok' : event.conf >= WEAK ? 'weak' : 'unpaired');
     /* 一对一、长度合得上、前后两段都配上了（或在章首章尾）：汉字不重合的短对白也算「可能」，不拆开 */
@@ -130,6 +153,7 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     }
     if (state === 'unpaired') {
       /* 对不上：原文一行、汉化另起一行 */
+      if (event.span === 2) byJa[k + 1] = { zh: [], state: 'missing', conf: 0 };
       rows.push({ t: 'p', ja: block, zh: [], state: 'missing', conf: event.conf });
       place({ t: 'p', ja: null, zh: event.zh, state: 'extra', conf: event.conf }, event.zi);
     } else {
@@ -138,13 +162,35 @@ function alignChapter(jaBlocks = [], zhBlocks = []) {
     flushExtras(k);
     k++;
   }
-  placeZhImages(rows, zhBlocks, rowOfZh);
-  const count = state => rows.filter(row => row.state === state).length;
+  const refined = new Map();
+  const result = refine ? rows.flatMap(row => {
+    if (!row.ja || row.state === 'merged') return [row];
+    const ja = sentences(row.ja, 'ja');
+    if (ja.length === 1) return [row];
+    if (!row.zh.length) return ja.map(block => ({ ...row, ja: block }));
+    const zh = row.zh.flatMap(text => sentences({ t: 'p', text }, 'zh'));
+    const parts = alignChapter(ja, zh, false).rows;
+    refined.set(row, parts);
+    return parts;
+  }) : rows;
+  // Keep the illustration next to its Chinese paragraph, even when the Japanese edition adds a sentence after it.
+  const offsets = new Map();
+  for (const [index, row] of rowOfZh) {
+    const parts = refined.get(row);
+    if (!parts) continue;
+    const end = (offsets.get(row) || 0) + zh[index].text.length;
+    offsets.set(row, end);
+    let offset = 0;
+    const anchor = parts.find(part => (offset += part.zh.join('').length) >= end);
+    if (anchor) rowOfZh.set(index, anchor);
+  }
+  placeZhImages(result, zhBlocks, rowOfZh);
+  const count = state => result.filter(row => row.state === state).length;
   return {
-    rows,
-    stats: { ja: n, zh: zh.filter(block => block.t === 'p').length, ok: count('ok'), weak: count('weak'),
+    rows: result,
+    stats: { ja: result.filter(row => row.ja && row.state !== 'separator').length, zh: result.reduce((n, row) => n + (row.zh?.length || 0), 0), ok: count('ok'), weak: count('weak'),
       missing: count('missing'), extra: count('extra'), merged: count('merged'),
-      truncated: rows.filter(row => row.reason === 'truncated').length },
+      truncated: result.filter(row => row.reason === 'truncated').length },
   };
 }
 
@@ -171,4 +217,16 @@ function placeZhImages(rows, zhBlocks, rowOfZh) {
   }
 }
 
-module.exports = { alignChapter, pairScore, K };
+// Score only ordered pairs with shared content words. Similar lengths alone are common across unrelated chapters.
+function chapterEvidence(jaBlocks, zhBlocks) {
+  const sample = blocks => blocks.filter(block => block.t === 'p').slice(0, 24);
+  const rows = alignChapter(sample(jaBlocks), sample(zhBlocks), false).rows;
+  const anchors = rows.filter(row => {
+    if (!row.ja || row.state !== 'ok') return false;
+    const words = han(row.zh.join(''));
+    return [...han(row.ja.text)].filter(char => !COMMON.has(char) && words.has(char)).length >= 2;
+  });
+  return new Set(anchors.map(row => row.ja.text)).size;
+}
+
+module.exports = { alignChapter, chapterEvidence, pairScore, K };

@@ -92,6 +92,33 @@ test('「插图」章的彩页只放在这一卷第一话的最前面', async t 
   assert.equal(first.align.rows[2].zh?.[0], '正文。', '彩页后面接正文');
   const second = await webnovel.chapter(root, { id: 'n4830bu', chapter: '2', zh: '73', zhChapter: '10687' }, options);
   assert.equal(second.align.rows.filter(row => row.t === 'img').length, 0, '同一卷后面的话不再放彩页');
+  assert.deepEqual(second.volumePictures, first.align.rows.filter(row => row.plate).map(row => row.src), '本话原文无图时，插图页签仍有本卷彩页');
+});
+
+test('标题不同的候选章凭正文配对，保留插图位置，文库删去的一句留给补译', async t => {
+  const ja = '<div class="js-novel-text p-novel__text"><p>山頂の天文台に着いた。銀河を撮影した。</p><p>赤道儀を調整した。</p></div>';
+  const catalog = '<div class="volume"><h2>第一卷</h2><li class="col-4"><a href="/novel/73/101.html">图书馆</a></li><li class="col-4"><a href="/novel/73/102.html">星空</a></li></div>';
+  const src = 'https://img3.readpai.com/sky.jpg';
+  const { root, options } = fixture(t, {
+    'https://ncode.syosetu.com/n4830bu/1/': ja,
+    'https://www.linovelib.com/novel/73.html': '<meta property="og:novel:book_name" content="星">',
+    'https://www.linovelib.com/novel/73/catalog': catalog,
+    'https://www.linovelib.com/novel/73/101.html': page('<p>翻开旧书。</p><p>红色的油墨。</p>'),
+    'https://www.linovelib.com/novel/73/102.html': page('<p>抵达山顶的天文台。</p><img src="' + src + '"><p>调整赤道仪。</p>'),
+  });
+  const { matchChapters } = require('../services/novel/webnovel/match.cjs');
+  const [match] = matchChapters([{ title: '第一話「観測」' }], [{ title: '第一话「图书馆」' }, { title: '星空' }]);
+  assert.deepEqual(match.candidates, [0, 1], '相同的话数不能独自确定章节');
+  const result = await webnovel.chapter(root, { id: 'n4830bu', chapter: '1', zh: '73', candidates: match.candidates }, options);
+  assert.equal(result.zh?.id, '102');
+  const rows = result.align.rows;
+  assert.deepEqual(rows.filter(row => row.ja).map(row => [row.ja.text, row.zh]), [
+    ['山頂の天文台に着いた。', ['抵达山顶的天文台。']], ['銀河を撮影した。', []], ['赤道儀を調整した。', ['调整赤道仪。']],
+  ]);
+  const image = rows.findIndex(row => row.src === src);
+  assert.ok(image > 0 && image < rows.findIndex(row => row.ja?.text.startsWith('赤道儀')));
+  const wrong = await webnovel.chapter(root, { id: 'n4830bu', chapter: '1', zh: '73', candidates: [0] }, options);
+  assert.equal(wrong.zh, null);
 });
 
 test('novel_web_image：带书源页面作 Referer，落盘缓存，第二次不再下载；别的站和不是图片的响应都不收', async t => {

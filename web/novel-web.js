@@ -143,6 +143,13 @@ const messages = {
 };
 export const webMessages = locale => messages[locale] || messages.zh;
 
+export function pairedEdition(work, w) {
+  if (work?.zh) return [w.linovelib, work.zh.title].join(' · ');
+  if (work?.zhDisabled) return w.zhOff;
+  if (work?.zhError || work?.error) return w.zhError + explain(w, work.zhError || work);
+  return work?.pairing ? w.findingZh : w.zhNone;
+}
+
 const STYLE = `
 .nw-source{align-items:flex-start}.nw-source-text{flex:1;min-width:0}.nw-source-text .ns-help{margin:4px 0 0;color:var(--muted)}
 .nw-source-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.nw-source-actions label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
@@ -269,7 +276,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let leaveWork = null;
   /* 已在书架的作品：书源作品号 → 书架书号 */
   const shelved = new Map();
-  const translations = new Map();
+  const translations = new WeakMap();
+  const translating = new WeakSet();
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
   /* 阅读页挂在 body 上（和文库阅读器一样按视口铺满），离开阅读就拆掉 */
   let book = null;
@@ -488,7 +496,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       book.chrome();
     } else reading.loading = true;
     const load = () => api('novel_web_chapter', {
-      id: work.ja.id, chapter: chapter.id, zh: zhChapter ? work.zh.id : undefined,
+      id: work.ja.id, chapter: chapter.id, zh: zhChapter || match?.candidates?.length ? work.zh?.id : undefined,
+      candidates: match?.candidates,
       zhChapter: zhChapter?.id || undefined, zhIndex: zhChapter && !zhChapter.id ? match.zh : undefined,
     }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
     let result = await load();
@@ -513,6 +522,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       if (!append) book.setContent(`<p class="nw-error">${esc(explain(w, result))}</p>`);
       return;
     }
+    if (match?.candidates && !result.zhError) match.zh = result.zhIndex ?? null;
     reading.parts.push({ index, result });
     reading.index = index;
     const html = chapterHtml(index, result);
@@ -577,6 +587,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   async function localPictures(result) {
     const rows = result.align?.rows.filter(row => row.t === 'img' && /^https:\/\//.test(row.src || '')) || [];
     await Promise.all(rows.map(async row => { row.local = await picture(row.src); }));
+    result.volumePictures = (await Promise.all((result.volumePictures || []).map(picture))).filter(Boolean);
   }
 
   function savedPlace(index) {
@@ -607,13 +618,15 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       chapterIndex: () => reading.index,
       zhIndex: () => work.chapters?.[reading.index]?.zh ?? null,
       zhTitle: () => zhTitleOf(reading.index),
+      pairedEdition: () => pairedEdition(work, w),
+      volumePictures: () => reading?.parts.at(-1)?.result.volumePictures || [],
       shelved: () => shelved.has(work.ja.id),
       /* 本话译文来自哪：正文里不标（出戏），放在目录和阅读设置里 */
       sources: () => {
         const part = reading.parts.find(entry => entry.index === reading.index);
         if (!part || prefs.lang === 'ja') return [];
         const ids = new Set();
-        part.result.align.rows.forEach((row, i) => { for (const line of zhLines(row, `${part.index}:${i}`)) if (!line.pending && line.text) ids.add(line.id); });
+        for (const row of part.result.align.rows) for (const line of zhLines(row)) if (!line.pending && line.text) ids.add(line.id);
         return DEFAULTS.translators.filter(id => ids.has(id)).map(id => w.from[id]);
       },
       stats: () => {
@@ -640,7 +653,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       contextOf: block => {
         const [part, index] = String(block.closest('[data-key]')?.dataset.key || '').split(':').map(Number);
         const row = reading?.parts.find(entry => entry.index === part)?.result.align.rows[index];
-        const translation = row ? zhLines(row, `${part}:${index}`).find(line => !line.pending && line.text)?.text || '' : '';
+        const translation = row ? zhLines(row).find(line => !line.pending && line.text)?.text || '' : '';
         return { link: reading?.parts.at(-1)?.result.ja?.url || '', title: work?.ja.title || '', translation };
       },
     });
@@ -652,12 +665,15 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   };
 
   /* 一行译文：按偏好挑来源（优先：第一个有的；并列：都列） */
-  function zhLines(row, key) {
+  const needsTranslation = row => row.state !== 'merged' && /[\p{L}\p{N}]/u.test(row.ja?.text || '') &&
+    (!row.zh?.length || !prefs.translators.includes('linovelib') || (prefs.mode === 'priority' && prefs.translators[0] === 'megulit'));
+
+  function zhLines(row) {
     const out = [];
     for (const id of prefs.translators) {
-      const text = id === 'linovelib' ? (row.zh || []).join('') : translations.get(key);
-      if (id === 'megulit' && !prefs.fill) continue;
-      if (id === 'megulit' && text === undefined && row.ja && (!row.zh?.length || row.state === 'weak')) out.push({ id, text: '', pending: true });
+      const text = id === 'linovelib' ? (row.zh || []).join('') : translations.get(row);
+      if (id === 'megulit' && (!prefs.fill || !needsTranslation(row))) continue;
+      if (id === 'megulit' && text === undefined) out.push({ id, text: '', pending: true });
       else if (text) out.push({ id, text });
       if (prefs.mode === 'priority' && out.length && !out.at(-1).pending) break;
     }
@@ -706,10 +722,10 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       }
       const key = `${index}:${i}`;
       /* 「无对应汉化」已经用 MeguLit 补译补上时不再标（补译的句子本身稍淡） */
-      const filled = row.state === 'missing' && zhLines(row, key).some(line => line.id === 'megulit' && !line.pending && line.text);
-      const mark = state => prefs.showSource && result.zh && state !== 'ok' && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state] || '')}</span>` : '';
+      const filled = row.state === 'missing' && zhLines(row).some(line => line.id === 'megulit' && !line.pending && line.text);
+      const mark = state => prefs.showSource && result.zh && w.mark[state] && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state])}</span>` : '';
       const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
-      const zh = prefs.lang === 'ja' ? '' : zhLines(row, key).map(line => line.pending
+      const zh = prefs.lang === 'ja' ? '' : zhLines(row).map(line => line.pending
         /* 补译还没回来：只留一条极淡的占位，不写字、不放原文；补译失败时 zhLines 不再给这一行 */
         ? `<p class="nw-zh nwb-pending" lang="zh-CN" data-from="${line.id}" aria-busy="true" data-lookup-skip></p>`
         : `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
@@ -725,18 +741,21 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     if (!prefs.fill || !prefs.translators.includes('megulit') || prefs.lang === 'ja') return;
     const ticket = request;
     for (const part of reading.parts) {
-      const todo = part.result.align.rows.map((row, i) => ({ row, key: `${part.index}:${i}` }))
-        .filter(({ row, key }) => row.ja && (!row.zh?.length || row.state === 'weak') && !translations.has(key));
+      const todo = part.result.align.rows.filter(row => needsTranslation(row) && !translations.has(row));
       for (let start = 0; start < todo.length; start += 18) {
-        const batch = todo.slice(start, start + 18);
+        const batch = todo.slice(start, start + 18).filter(row => !translating.has(row) && !translations.has(row));
+        if (!batch.length) continue;
+        batch.forEach(row => translating.add(row));
         let texts = [];
         try {
-          const result = await api('daily_translate', { texts: batch.map(entry => entry.row.ja.text), target: 'zh' });
+          const result = await api('daily_translate', { texts: batch.map(row => row.ja.text), target: 'zh' });
           texts = Array.isArray(result) ? result : result?.texts || [];
         } catch { texts = []; }
-        if (!alive || ticket !== request) return;
-        batch.forEach((entry, i) => translations.set(entry.key, String(texts[i] || '')));
+        finally { batch.forEach(row => translating.delete(row)); }
+        if (!alive || !reading?.parts.includes(part)) return;
+        batch.forEach((row, i) => translations.set(row, String(texts[i] || '')));
         rerender();
+        if (ticket !== request) return;
       }
     }
   }

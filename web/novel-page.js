@@ -7,7 +7,7 @@ import { openReader } from './novel-reader.js';
 import { createPdfCover, openPdfReader } from './novel-pdf-reader.js';
 import { bindPdfSavedPages, pdfSavedMessages } from './novel-pdf-favorites.js';
 import { discoverMessages, novelImportError, paintDiscovery, paintDiscoveryDetail } from './novel-discover.js';
-import { mountWebNovel, webMessages } from './novel-web.js';
+import { mountWebNovel, pairedEdition, webMessages } from './novel-web.js';
 import { applyShelfFlowSettings, bindNovelCover, novelCoverSource, plainCover, bindShelfFlow, createCoverPreview, liftCoverForDetail, reducedMotion, shelfMotionPreference, readingDuration } from './novel-shelf.js';
 import { hostedLabels, hostedShelf } from './novel-hosted.js';
 import { folderControls, shelfEvents } from './novel-folder-import.js';
@@ -1068,6 +1068,7 @@ export async function mountNovel(main, ctx) {
                 <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
+                ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
                 <div class="nv-category" data-nv-category>
                   <dl class="nv-category-facts" data-nv-category-facts></dl>
                   <p class="nv-category-tags" data-nv-category-tags></p>
@@ -1111,6 +1112,12 @@ export async function mountNovel(main, ctx) {
     disposeSavedPages?.();
     disposeSavedPages = undefined;
     bodyEl.replaceChildren(detailView);
+    const webEdition = detailView.querySelector('[data-nv-web-edition]');
+    if (webEdition) {
+      api('novel_web_work', { id: book.remoteId }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' })).then(work => {
+        if (webEdition.isConnected) webEdition.textContent = pairedEdition(work, webText);
+      });
+    }
     const editionPicker = detailView.querySelector('[data-nv-edition]');
     if (keepFocus) editionPicker?.focus({ preventScroll: true });
     editionPicker?.addEventListener('change', () => {

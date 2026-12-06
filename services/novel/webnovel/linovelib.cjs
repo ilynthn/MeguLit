@@ -48,7 +48,7 @@ function parseCatalog(body, id) {
       const cid = (new RegExp(`^/novel/${id}/(\\d+)\\.html$`).exec(href) || [])[1] || '';
       const title = text(item[2]);
       /* 插图页只有图，没有可对照的正文 */
-      chapters.push({ id: cid, title, volume, extra: /^插图$|^插畫$/.test(title) });
+      chapters.push({ id: cid, title, volume, extra: /^(?:插[图圖画畫]|彩[页頁])$/.test(title) });
     }
   }
   return chapters;

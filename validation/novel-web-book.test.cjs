@@ -53,6 +53,7 @@ const rowsFor = chapter => {
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
     /* 第 12 段没有汉化：MeguLit 补译 */
     if (i === 12) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
+    if (i === 16) { rows.push({ t: 'p', ja: { text: '——・・——・・・' }, zh: [], state: 'missing', conf: 0 }); continue; }
     const k = (i + chapter * 3) % JA.length;
     /* 第一话第 50 段特别长：跨好几页，用来测恢复位置时分得清是哪一片 */
     const long = chapter === 0 && i === 50 ? 45 : i % 9 === 4 ? 5 : 1;
@@ -72,6 +73,7 @@ const api = async (action, args) => {
   if (action === 'novel_web_chapter') {
     if (window.holdChapter) await window.holdChapter;
     const rows = rowsFor(Number(args.chapter) - 1);
+    if (args.chapter === '2' && args.zhChapter === '103') rows.find(row => row.state === 'missing').ja.text = '別の版で補う一文。';
     /* 第二话：一张时有时无的图（第一次取失败） */
     if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
     /* 第三话：HTTP 只拿到前几段，要隐藏 WebView 取整章；取回来以后服务给完整的 */
@@ -82,6 +84,7 @@ const api = async (action, args) => {
     }
     const n = rows.filter(row => row.t === 'p').length;
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: !browser, url: 'https://example.invalid/zh' }, ...(browser ? { browser } : {}),
+      volumePictures: args.chapter === '2' ? ['https://img3.readpai.com/test/plate.png'] : [],
       align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
   }
   if (action === 'novel_web_zh_pages') { window.savedPages = args; return { saved: true }; }
@@ -98,7 +101,7 @@ const api = async (action, args) => {
   if (action === 'daily_translate') {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
-    return args.texts.map(() => '推开门后，旧纸的气味淡淡散开。');
+    return args.texts.map(text => text === '別の版で補う一文。' ? '新配对的句子。' : '推开门后，旧纸的气味淡淡散开。');
   }
   return {};
 };
@@ -200,6 +203,11 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
     await ev(`window.holdTranslate = new Promise(resolve => { window.releaseTranslate = resolve; }); window.failTranslate = true; 1`);
     await ev('mount(0)');
+    await ev("book().openDrawer('settings')");
+    await ev("document.querySelector('[data-nwb-bi=lang]').scrollIntoView({block:'center'}); new Promise(resolve => setTimeout(resolve, 180))");
+    await shot('translation-settings');
+    await ev("press('Escape')");
+    assert.equal(await ev("calls.filter(([a]) => a === 'daily_translate').flatMap(([,p]) => p.texts).includes('——・・——・・・')"), false, '分隔符只在原文出现，不送补译');
     /* 逐个跨页找补译那一行（它和日文可能被分在两页） */
     await ev(`window.fillLines = () => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')) found.push({ text: p.textContent, busy: p.classList.contains('nwb-pending') }); } book().jumpTo(0); return found; }; 1`);
     const pending = await ev('fillLines()');
@@ -241,6 +249,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '目录里写本话译文来源');
     await ev(`press('Escape'); book().openDrawer('settings')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '阅读设置的「对照」里也写');
+    assert.match(await ev(`document.querySelector('[data-nwb-edition]').textContent`), /哔哩轻小说.*窗边的图书馆/);
     await ev(`press('Escape')`);
     await ev(`pick('view','flow')`);
     await noLabels('瀑布流');
@@ -489,6 +498,14 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await openChapter(1);
     assert.equal(await ev('window.flakyCalls'), 2, '失败的图没被记住，再打开这一话重新取');
     assert.equal(await ev(`nv._book().pagesText().filter(text => text.startsWith('[img')).length`), 1, '第二次取到：插图整页出现');
+    await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pictures"]').click()`);
+    assert.equal(await ev("document.querySelectorAll('[data-nwb-picture]').length"), 2, '插图页签同时列出本章插图和本卷彩页');
+    await ev(`document.querySelector('[data-nwb-picture=""]').click()`);
+    assert.equal(await ev("document.querySelector('[data-nwb-zoom]').hidden"), false, '卷中打开彩页可以放大');
+    await ev(`press('Escape'); book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pair"]').click(); document.querySelector('[data-nwb-pair="3"]').click()`);
+    await ev('settle()');
+    assert.ok(await ev(`book().pagesText().join('').includes('新配对的句子。')`), '换章后旧行号不会带回旧补译');
+    await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="chapters"]').click(); press('Escape')`);
 
     /* HTTP 截断 → 转隐藏 WebView：一页一页取（跟着「下一页」，不跨到下一章），交给服务存整章，再读就是完整的 */
     await ev('window.invokes.length = 0; window.savedPages = null; 1');

@@ -8,7 +8,7 @@ const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
 const linovelib = require('./linovelib.cjs');
 const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
-const { alignChapter } = require('./align.cjs');
+const { alignChapter, chapterEvidence } = require('./align.cjs');
 const { simplify } = require('../forms.cjs');
 
 const BUILTIN = ['syosetu', 'linovelib'];
@@ -148,13 +148,10 @@ function pair(root, request) {
   const pairs = readPairs(root);
   const entry = pairs[pairKey(id)] || {};
   if ('zh' in request) {
-    if (request.zh === null || request.zh === '') entry.zh = request.zh === null ? null : undefined;
-    else {
-      const zh = linovelib.bookIdOf(request.zh);
-      if (!zh) throw Error('WEBNOVEL_BAD_ID');
-      if (entry.zh !== zh) entry.chapters = {};
-      entry.zh = zh;
-    }
+    const zh = request.zh === null ? null : request.zh === '' ? undefined : linovelib.bookIdOf(request.zh);
+    if (zh === '') throw Error('WEBNOVEL_BAD_ID');
+    if (entry.zh !== zh) delete entry.chapters;
+    entry.zh = zh;
   }
   if (request.chapter !== undefined) {
     entry.chapters ||= {};
@@ -174,28 +171,52 @@ async function chapter(root, request, options) {
   let ja;
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null };
-  if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex))) {
+  const candidates = Array.isArray(request.candidates) ? [...new Set(request.candidates.filter(Number.isInteger))].slice(0, 3) : [];
+  if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex) || candidates.length)) {
     const browser = [];
     try {
-      const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.linovelib.toc(request.zh)).chapters : [];
-      result.zh = await zhChapter(root, src, request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
-      needsBrowser(result.zh, request.zh, browser);
+      if (candidates.length) {
+        const { chapters } = await src.linovelib.toc(request.zh);
+        const ranked = [];
+        let failed;
+        for (const index of candidates) {
+          if (!chapters[index] || chapters[index].extra) continue;
+          try {
+            const page = await zhChapter(root, src, request.zh, chapters[index].id, { chapters, index });
+            ranked.push({ page, index, score: chapterEvidence(ja.blocks, page.blocks) });
+          } catch (error) { failed = error; }
+        }
+        if (!ranked.length && failed) throw failed;
+        ranked.sort((a, b) => b.score - a.score);
+        if (ranked[0]?.score >= 2 && ranked[0].score > (ranked[1]?.score || 0) * 1.25) {
+          result.zh = ranked[0].page;
+          result.zhIndex = ranked[0].index;
+        }
+      } else {
+        const toc = Number.isInteger(request.zhIndex) && !request.zhChapter ? (await src.linovelib.toc(request.zh)).chapters : [];
+        result.zh = await zhChapter(root, src, request.zh, request.zhChapter || '', { chapters: toc, index: request.zhIndex });
+      }
+      if (result.zh) needsBrowser(result.zh, request.zh, browser);
     } catch (error) { result.zhError = failure(error); }
-    if (result.zh) result.plates = await volumePlates(root, src, request.zh, result.zh.id, browser);
+    if (result.zh) {
+      const volume = await volumePlates(root, src, request.zh, result.zh.id, browser, result.zhIndex ?? request.zhIndex);
+      result.volumePictures = volume.pictures;
+      if (volume.opening) result.plates = volume.pictures;
+    }
     /* 纯 HTTP 拿不全的章（正文被截断、插图块没给）：交给阅读页用隐藏 WebView 取整章（desktop/src/linovelib_verify.rs 的 page），
        取回来经 novel_web_zh_pages 存进按章缓存，下次直接读缓存 */
     if (browser.length) result.browser = browser;
   }
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
+  result.align = alignChapter(ja.blocks, result.zh?.blocks || []);
   const runtime = options?.runtime;
   if (runtime) {
-    const paragraphs = ja.blocks.filter(block => block.t === 'p');
+    const paragraphs = result.align.rows.flatMap(row => row.ja ? [row.ja] : []);
     try {
       const tokenized = await require('../../daily.cjs').paragraphTokens(runtime, paragraphs.map(block => block.text));
       paragraphs.forEach((block, index) => { if (tokenized[index]?.tokens?.length) block.tokens = tokenized[index].tokens; });
     } catch { /* 没有分词也能读 */ }
   }
-  result.align = alignChapter(ja.blocks, result.zh?.blocks || []);
   /* 这一卷的彩页（「插图」章）放在卷首第一话的最前面，像文库本开头的彩页 */
   if (result.plates?.length) result.align.rows.unshift(...result.plates.map(src => ({ t: 'img', src, side: 'zh', plate: true })));
   delete result.plates;
@@ -215,7 +236,8 @@ function browserChapter(root, book, cid) {
 }
 /* 汉化的一章：有整章缓存就用缓存，没有走 HTTP */
 async function zhChapter(root, src, book, cid, options) {
-  return (cid && browserChapter(root, book, cid)) || src.linovelib.chapter(book, cid, options);
+  if (!cid) cid = await src.linovelib.resolve(book, options.chapters, options.index);
+  return browserChapter(root, book, cid) || src.linovelib.chapter(book, cid);
 }
 function needsBrowser(zh, book, list) {
   if (zh.browser || (zh.complete && !zh.imagesHidden)) return;
@@ -237,25 +259,25 @@ function savePages(root, request) {
   return { saved: true, complete, paragraphs: blocks.filter(block => block.t === 'p').length, images: blocks.filter(block => block.t === 'img').length };
 }
 
-/* 哔哩轻小说每卷开头常有一章「插图」，只有图。读到这一卷的第一话时把那几张图取来；读别的话、取不到都不影响正文 */
-async function volumePlates(root, src, book, chapterId, browser = []) {
+/* 本卷彩页可从任一话的插图页签查看，只有卷首第一话也在正文开头排入彩页 */
+async function volumePlates(root, src, book, chapterId, browser, index) {
+  const pictures = new Set();
+  let opening = false;
   try {
     const { chapters } = await src.linovelib.toc(book);
-    const at = chapters.findIndex(chapter => chapter.id === chapterId);
-    if (at < 0) return [];
-    const extras = [];
-    let k = at - 1;
-    for (; k >= 0 && chapters[k].volume === chapters[at].volume && chapters[k].extra; k--) extras.unshift(chapters[k]);
-    if (!extras.length || (k >= 0 && chapters[k].volume === chapters[at].volume)) return [];
-    const plates = [];
-    for (const extra of extras) {
-      if (!extra.id) continue;
-      const page = await zhChapter(root, src, book, extra.id);
+    const at = Number.isInteger(index) ? index : chapters.findIndex(chapter => chapter.id === chapterId);
+    if (!chapters[at]) return { pictures: [], opening };
+    let first = at;
+    while (first > 0 && chapters[first - 1].volume === chapters[at].volume) first--;
+    let i = first;
+    for (; chapters[i]?.volume === chapters[at].volume && chapters[i].extra; i++) {
+      const page = await zhChapter(root, src, book, chapters[i].id, { chapters, index: i });
       needsBrowser(page, book, browser);
-      for (const block of page.blocks) if (block.t === 'img') plates.push(block.src);
+      for (const block of page.blocks) if (block.t === 'img') pictures.add(block.src);
     }
-    return plates;
-  } catch { return []; }
+    opening = i === at;
+  } catch { /* A missing plate must not discard the readable chapter. */ }
+  return { pictures: [...pictures], opening };
 }
 
 /* 插图图片：只取两个书源和它们的图床，带上书源页面作 Referer；落盘缓存（抓取层的缓存，90 天），同一张图不重复下载 */

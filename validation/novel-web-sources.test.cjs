@@ -131,6 +131,14 @@ test('chapter matching: titles pair in order, unsure ones are flagged, extras ar
   assert.equal(new Set(used).size, used.length);
 });
 
+test('书架网文从作者的正篇和同名续篇中选中正篇，译名同样含糊时仍待确认', () => {
+  const ja = { title: '無職転生 - 異世界行ったら本気だす -', author: '理不尽な孫の手' };
+  const rank = titles => rankWorks(ja, titles.map(title => ({ title, author: '理不尽な孙の手' })));
+  const main = '无职转生 ～到了异世界就拿出真本事～';
+  assert.equal(rank([main, '无职转生 ～蛇足篇～']).find(book => book.match.sure)?.title, main);
+  assert.equal(rank([main, main]).some(book => book.match.sure), false);
+});
+
 test('work(): finds the Chinese edition offline, honours a manual pairing and "Japanese only"', async t => {
   const root = tempRoot(t);
   const log = [];
@@ -173,9 +181,9 @@ test('alignment on the recorded chapter: real pairs found, rewritten paragraphs 
   assert.ok(rows.some(row => row.reason === 'truncated'), 'paragraphs after the cut are marked as not sent by Linovelib');
   const zhUsed = rows.flatMap(row => row.zh || []);
   const zhSource = result.zh.blocks.filter(block => block.t === 'p').map(block => block.text);
-  assert.deepEqual([...zhUsed].sort(), [...zhSource].sort(), 'every Chinese paragraph shows up exactly once');
+  assert.equal(zhUsed.join(''), zhSource.join(''), 'all Chinese text shows up exactly once in source order');
   const ja = rows.filter(row => row.ja).map(row => row.ja.text);
-  assert.deepEqual(ja, result.ja.blocks.filter(block => block.t === 'p').map(block => block.text), 'Japanese order kept');
+  assert.equal(ja.join(''), result.ja.blocks.filter(block => block.t === 'p').map(block => block.text).join(''), 'all Japanese text and source order kept');
   assert.equal(rows.filter(row => row.t === 'br').length, result.ja.blocks.filter(block => block.t === 'br').length);
 });
 
