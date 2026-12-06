@@ -11,7 +11,9 @@ const messages = {
     authWebsite:'登录或验证', authWaiting:'请在浏览器完成登录或验证。书目恢复后将自动返回。', loggedOut:'已清除该书源的登录会话', catalogUnavailable:'这个网址没有返回可用书目。可切到浏览器查看网站。',
     websiteTitle:'网页书源', websiteName:'名称（可选）', websiteUrl:'网站网址', websiteAdd:'添加网页书源', edit:'编辑', remove:'移除', cancel:'取消',
     websiteModes:{system:'跟随系统网络',direct:'直连',proxy:'使用已配置的代理'}, websiteOpen:'在浏览器打开', websiteGuide:'在打开的窗口浏览、登录或完成人机验证。下载的 EPUB 和 PDF 会自动加入书架。',
-    websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网页书源。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
+    websiteBrowser:'需要安装 Edge 或 Chrome 才能打开网页书源。', websiteDns:'找不到这个网站（域名解析失败）。请检查网址；如果该站在当前网络被屏蔽，把连接方式改成「使用已配置的代理」。',
+    websiteTimeout:'连接网站超时。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。', websiteRefused:'网站拒绝或中断了连接。这个站可能需要代理才能访问，可把连接方式改成「使用已配置的代理」。',
+    websiteProxy:'代理连不上。请检查 HTTP 代理地址，并确认代理软件正在运行。', websiteBrowserClosed:'内置浏览器刚启动就退出了。请关闭这个书源已打开的浏览器窗口后重试。', websiteBusy:'正在导入图书…', websiteDownloading:'正在下载…', websiteDone:'已加入书架', websiteFailed:'有文件导入失败，可重新下载后重试。',
     alternate:'备用图书源网站', connection:'连接方式', connections:{auto:'自动（直连优先）',direct:'仅直连',proxy:'仅代理'},
     providers:{auto:'自动选择', 'book-site':'自定义图书源', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'图书来源', catalogOnly:'可到原站查看阅读或借阅选项。', accountSite:'登录网站',
     unsupportedCatalog:'此地址没有返回兼容的图书目录。', pendingCatalog:'地址已保存，打开目录时还需完成站点验证。', websiteFormats:'支持 OPDS 目录和含 Book 结构化数据的网页。普通网页可在浏览器打开，手动下载 EPUB 或 PDF。', fallback:'自定义书源暂不可用，已切换到备用目录。',
@@ -58,7 +60,9 @@ const messages = {
     authWebsite:'ログイン・認証', authWaiting:'ブラウザーでログインまたは認証してください。カタログに接続できると自動的に戻ります。', loggedOut:'このソースのログイン情報を削除しました', catalogUnavailable:'この URL ではカタログを取得できません。ブラウザーでサイトを開いてください。',
     websiteTitle:'ウェブ書籍ソース', websiteName:'名前（任意）', websiteUrl:'サイトの URL', websiteAdd:'ウェブソースを追加', edit:'編集', remove:'削除', cancel:'キャンセル',
     websiteModes:{system:'システムの接続設定に従う',direct:'直接接続',proxy:'設定済みプロキシを使用'}, websiteOpen:'ブラウザーで開く', websiteGuide:'開いたウィンドウで閲覧、ログイン、認証ができます。ダウンロードした EPUB と PDF は本棚に追加されます。',
-    websiteBrowser:'ウェブソースを開くには Edge または Chrome が必要です。', websiteBusy:'書籍を追加しています…', websiteDownloading:'ダウンロード中…', websiteDone:'本棚に追加しました', websiteFailed:'追加できないファイルがあります。再度ダウンロードしてください。',
+    websiteBrowser:'ウェブソースを開くには Edge または Chrome が必要です。', websiteDns:'サイトが見つかりません（名前解決に失敗）。URL を確認してください。このネットワークでブロックされている場合は、接続方法を「設定済みプロキシを使用」に変更してください。',
+    websiteTimeout:'サイトへの接続がタイムアウトしました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。', websiteRefused:'サイトが接続を拒否または切断しました。プロキシが必要なサイトかもしれません。接続方法を「設定済みプロキシを使用」に変更してください。',
+    websiteProxy:'プロキシに接続できません。HTTP プロキシのアドレスと、プロキシソフトが起動しているかを確認してください。', websiteBrowserClosed:'内蔵ブラウザーが起動直後に終了しました。このソースで開いているブラウザーウィンドウを閉じてから再試行してください。', websiteBusy:'書籍を追加しています…', websiteDownloading:'ダウンロード中…', websiteDone:'本棚に追加しました', websiteFailed:'追加できないファイルがあります。再度ダウンロードしてください。',
     alternate:'予備の書籍サイト', connection:'接続方法', connections:{auto:'自動（直接接続を優先）',direct:'直接接続のみ',proxy:'プロキシのみ'},
     providers:{auto:'自動選択', 'book-site':'カスタム書籍サイト', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'書籍ソース', catalogOnly:'閲覧や貸出については元のサイトをご確認ください。', accountSite:'ログイン先',
     unsupportedCatalog:'このアドレスから対応する書籍カタログを取得できませんでした。', pendingCatalog:'アドレスを保存しました。カタログを開く際にサイトの認証が必要です。', websiteFormats:'OPDS カタログと Book 構造化データを含むページに対応しています。一般のサイトはブラウザーで開いて EPUB や PDF を手動でダウンロードできます。', fallback:'カスタム書籍ソースに接続できないため、予備のカタログを表示しています。',
@@ -104,7 +108,9 @@ const messages = {
     authWebsite:'Sign in or verify', authWaiting:'Finish signing in or verifying in the browser. The catalog will resume automatically when available.', loggedOut:'This source’s sign-in session was cleared', catalogUnavailable:'This address returned no compatible catalog. Open the website in the browser.',
     websiteTitle:'Website sources', websiteName:'Name (optional)', websiteUrl:'Website URL', websiteAdd:'Add website source', edit:'Edit', remove:'Remove', cancel:'Cancel',
     websiteModes:{system:'Use system network settings',direct:'Direct',proxy:'Use configured proxy'}, websiteOpen:'Open in browser', websiteGuide:'Browse, sign in, or complete verification in the browser window. Downloaded EPUB and PDF files are added to your shelf.',
-    websiteBrowser:'Install Edge or Chrome to open website sources.', websiteBusy:'Importing your book…', websiteDownloading:'Downloading…', websiteDone:'Added to your shelf', websiteFailed:'Some files could not be imported. Download them again and retry.',
+    websiteBrowser:'Install Edge or Chrome to open website sources.', websiteDns:'The site could not be found (DNS lookup failed). Check the address. If the site is blocked on this network, set the connection to “Use configured proxy”.',
+    websiteTimeout:'The connection to the site timed out. The site may need a proxy. Set the connection to “Use configured proxy”.', websiteRefused:'The site refused or reset the connection. The site may need a proxy. Set the connection to “Use configured proxy”.',
+    websiteProxy:'Could not reach the proxy. Check the HTTP proxy address and make sure the proxy app is running.', websiteBrowserClosed:'The built-in browser closed as soon as it started. Close any browser window already open for this source and try again.', websiteBusy:'Importing your book…', websiteDownloading:'Downloading…', websiteDone:'Added to your shelf', websiteFailed:'Some files could not be imported. Download them again and retry.',
     alternate:'Backup book source website', connection:'Connection', connections:{auto:'Auto (direct first)',direct:'Direct only',proxy:'Proxy only'},
     providers:{auto:'Automatic', 'book-site':'Custom book source', bangumi:'Bangumi', openlibrary:'Open Library'}, provider:'Book provider', catalogOnly:'Open the original site for reading or borrowing options.', accountSite:'Sign-in website',
     unsupportedCatalog:'This address did not return a compatible book catalog.', pendingCatalog:'Address saved. Open the catalog to complete site verification.', websiteFormats:'Supports OPDS catalogs and pages with Book structured data. Other sites can be opened in the browser for manual EPUB or PDF downloads.', fallback:'The custom source is unavailable. Showing a backup catalog.',
@@ -150,11 +156,12 @@ const messages = {
 
 export const discoverMessages = locale => ({ ...(messages[locale] || messages.zh), web: webMessages(locale), storageError: code => bookStorageError(locale, code) });
 
-function errorText(w, code, fallback) {
+export function errorText(w, code, fallback) {
   return w.storageError(code) || w.web.errors[code] || ({
     BOOK_SITE_UNSUPPORTED_CATALOG: w.unsupportedCatalog + ' ' + w.web.siteHelp,
     NOVEL_EPUB_ENCRYPTED: w.epubEncrypted, NOVEL_EPUB_PACKAGE: w.epubPackage, NOVEL_EPUB_CONTENT: w.epubContent, NOVEL_EPUB_DAMAGED: w.epubDamaged,
-    NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_CATALOG_UNAVAILABLE: w.catalogUnavailable,
+    NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_DNS: w.websiteDns, NOVEL_WEBSITE_TIMEOUT: w.websiteTimeout,
+    NOVEL_WEBSITE_REFUSED: w.websiteRefused, NOVEL_WEBSITE_PROXY: w.websiteProxy, NOVEL_WEBSITE_BROWSER_CLOSED: w.websiteBrowserClosed, NOVEL_WEBSITE_CATALOG_UNAVAILABLE: w.catalogUnavailable,
     BOOK_SITE_UNCONFIGURED: w.unconfigured, BOOK_SITE_INVALID_ORIGIN: w.invalidOrigin, BOOK_SITE_INVALID_PROXY: w.invalidProxy, BOOK_SITE_AUTH: w.auth,
     BOOK_SITE_DOWNLOAD_LINK: w.noLink, BOOK_SITE_DOWNLOAD_LIMIT: w.limit, BOOK_SITE_RATE_LIMIT: w.rate, NOVEL_FILE_TOO_LARGE: w.large,
     BOOK_SITE_WEB_REQUIRED: w.webRequired, BOOK_SITE_FILE_NETWORK: w.transferError, BOOK_SITE_FILE_HOST: w.noLink,

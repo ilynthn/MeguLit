@@ -4,7 +4,8 @@
 const { spawn } = require('node:child_process');
 
 async function startBrowser(binary, args, { visible }) {
-  const chrome = spawn(binary, [...args, '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new']), 'about:blank'], {
+  // MeguLit usually runs elevated; Chromium otherwise relaunches de-elevated and the debugging pipe closes at once.
+  const chrome = spawn(binary, [...args, '--do-not-de-elevate', '--remote-debugging-pipe', ...(visible ? [] : ['--headless=new']), 'about:blank'], {
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: !visible
   });
   const pending = new Map();
@@ -58,6 +59,11 @@ async function startBrowser(binary, args, { visible }) {
     const { targetId } = page || await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const command = (method, params) => send(method, params, sessionId);
+    if (!visible) {
+      // Sites tie verification to the User-Agent, so the hidden session presents the same one as the visible window.
+      const { userAgent } = await send('Browser.getVersion');
+      await command('Emulation.setUserAgentOverride', { userAgent: userAgent.replace('HeadlessChrome/', 'Chrome/') });
+    }
     const navigate = url => command('Page.navigate', { url });
     async function windowState(value) {
       const { windowId } = await send('Browser.getWindowForTarget', { targetId });
@@ -72,6 +78,12 @@ async function startBrowser(binary, args, { visible }) {
         if (result.exceptionDetails) throw Error('NOVEL_WEBSITE_BROWSER_PAGE');
         return result.result?.value;
       },
+      async sessionCookies() {
+        const { cookies } = await send('Storage.getCookies');
+        return cookies.filter(cookie => cookie.session).map(({ name, value, domain, path, secure, httpOnly, sameSite, priority }) =>
+          ({ name, value, domain, path, secure, httpOnly, sameSite, priority }));
+      },
+      restoreCookies: cookies => send('Storage.setCookies', { cookies }),
       async clear(origin) {
         await command('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
         await command('Network.clearBrowserCookies');
