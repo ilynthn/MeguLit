@@ -28,12 +28,12 @@ html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6
 /* 保存设置：和所有面板、弹窗的主按钮一样是网盘弹窗那颗圆角毛玻璃胶囊（controls-b.css 的主按钮，变量在 controls-b-tokens.css），
    悬停变暖红；不是游戏面板里的实色红块。侧栏总是暖色暗玻璃，所以这里固定用暗色那套变量，亮色阅读主题下也看得清 */
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer button[type=submit]{
- --mgc-ink:#f0e5da;--mgc-red:#c8323c;
+ --mgc-ink:#f0e5da;--mgc-red:#c8323c;--mgc-red-ink:#ff8a90;
  --mgc-glass:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent));
  --mgc-glass-hot:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent));
  --mgc-glass-line:color-mix(in srgb,var(--mgc-ink) 18%,transparent);--mgc-glass-line-hot:color-mix(in srgb,var(--mgc-red) 55%,transparent);
- --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 10px 28px rgb(0 0 0 / .22);
- --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 12px 32px color-mix(in srgb,var(--mgc-red) 22%,transparent);
+ --mgc-glass-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 3px 8px -2px rgb(0 0 0 / .3);
+ --mgc-glass-shadow-hot:inset 0 1px 0 color-mix(in srgb,var(--mgc-red-ink) 30%,transparent),0 0 0 1px color-mix(in srgb,var(--mgc-red) 14%,transparent),0 0 12px -3px color-mix(in srgb,var(--mgc-red) 45%,transparent),0 2px 6px -2px color-mix(in srgb,var(--mgc-red) 22%,transparent);
  display:inline-flex!important;align-items:center!important;justify-content:center!important;height:38px!important;min-height:38px!important;padding:0 24px!important;
  border:1px solid var(--mgc-glass-line)!important;border-radius:999px!important;background:var(--mgc-glass)!important;color:var(--mgc-ink)!important;
  -webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;box-shadow:var(--mgc-glass-shadow)!important;

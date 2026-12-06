@@ -27,3 +27,8 @@ html:not(#ng1):not(#ng2):not(#ng3):not(#ng4):not(#ng5):not(#ng6):not(#ng7):not(#
 
 :is(.elevation-dialog,.megulit-hook-permission-notice) .dev-notice-actions{--notice-min-width:0;--notice-height:34px;--notice-padding:5px 15px;--notice-margin:0;--notice-font:13px;--notice-leading:1.25;--notice-tracking:.035em;--notice-fill:transparent}
 :is(.elevation-dialog,.megulit-hook-permission-notice) [data-elevation-go]{--notice-fill:var(--accent,var(--theme-primary,#ad1539));--notice-hover:color-mix(in srgb,var(--notice-fill) 88%,white);--notice-ink:white}
+
+/* 2026-12-07: the start flow's page scrolls inside the window, so it clips its foot row; the 下一步 / 完成 pill sat flush with
+   its right edge (6px of padding) and its hover glow was cut into a straight line there. The page reaches 10px further into the
+   window's side padding and pads that back, so the content stays where it was and the glow has room to fade out */
+html:not(#ng1):not(#ng2):not(#ng3):not(#ng4):not(#ng5) body dialog.game-dialog.dev-notice[open]>.dev-notice-page:not([hidden]){margin-right:-10px;padding-right:16px}
