@@ -36,7 +36,7 @@ try{require('./probe-auto.cjs').start(root,()=>require('./store.cjs').openStore(
 /* 2026-11-21 (owner: 闲时冷测试，默认开) idle-time cold test of library games for The Seed (services/cold-test.cjs; Settings
    library.coldTest); never while MeguLit has a game bound */
 require('./background-games.cjs').configure(()=>!!runtime.reader?.gamePid);
-require('./background-budget.cjs').schedule(root,()=>require('./garbro-cache.cjs').schedule(root));
+try{require('./background-budget.cjs').schedule(root,()=>require('./garbro-cache.cjs').schedule(root));}catch{}
 try{require('./cold-test.cjs').start(root,()=>require('./store.cjs').openStore(root),{isPlaying:()=>{try{const r=runtime.reader;return !!(r&&r.gamePid);}catch{return false;}}});}catch{}
 require('./yui.cjs').start(root);
 /* 2026-11-27 favourites, study counts and reading progress upload by themselves for the website (services/account-auto.cjs) */
