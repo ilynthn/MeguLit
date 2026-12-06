@@ -61,7 +61,7 @@ test('沉浸模式 is part of 读取与显示: found, shown, saved to its own sc
    const hit=[...document.querySelectorAll('.settings-search-results [data-result]')].find(b=>b.querySelector('span').textContent===label);if(!hit){out[key]='not found';continue;}
    const page=hit.querySelector('small').textContent;hit.click();let row=null;for(let i=0;i<200&&!(row&&row.checkVisibility());i++){await __sleep(50);row=__form()?.elements.namedItem(key)?.closest('.settings-row');}
    out[key]=page+(row?.checkVisibility()?' shown':' hidden');}return out;})()`);
- for(const [key] of keys)assert.equal(found[key],'读取与显示 → shown',key);
+ for(const [key] of keys)assert.equal(found[key],'游戏里 › 读取与显示 shown',key);
 
  /* each switch is saved to the scope it always had; the other scope is not touched */
  const before=await saved();
