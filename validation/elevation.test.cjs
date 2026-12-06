@@ -14,11 +14,14 @@ function install(t){
 }
 /* HKCU\...\Uninstall\MeguLit InstallLocation, as reg query prints it */
 const installedAt=root=>({reg:()=>({code:0,stdout:'\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MeguLit\r\n    InstallLocation    REG_SZ    '+root+'\r\n\r\n',stderr:''})});
-/* powershell.exe calls are administrator scripts; the read-only query for the registered task is its own 'task-query' */
-const taskQuery=args=>String(args.at(-1)).includes('Get-ScheduledTask');
+/* powershell.exe calls are administrator scripts; the read-only queries for the registered task and the local
+   Administrators group are their own 'task-query' and 'group-query'. Unless a test says otherwise the desktop user is
+   an administrator */
+const query=args=>{const text=String(args.at(-1));return text.includes('Get-ScheduledTask')?'task-query':text.includes('Get-LocalGroupMember')?'group-query':'';};
+const adminGroup=()=>({code:0,stdout:DESKTOP_SID+'\r\n',stderr:''});
 function shell(handlers={}){
  const calls=[];
- const exec=async(file,args,options)=>{const name=taskQuery(args)?'task-query':path.win32.basename(file);calls.push([name,...args]);const h=handlers[name];return h?h(args,options):{code:0,stdout:'',stderr:''};};
+ const exec=async(file,args,options)=>{const name=query(args)||path.win32.basename(file);calls.push([name,...args]);const h=handlers[name]||(name==='group-query'?adminGroup:null);return h?h(args,options):{code:0,stdout:'',stderr:''};};
  return {calls,exec};
 }
 
@@ -76,7 +79,7 @@ test('锁目录后按宿主传来的桌面用户 SID 授权浏览器数据目录
    之后每次 --take-over 启动、首页打开后都再跑一遍锁目录脚本。
    Task Scheduler 在这里按脚本实际传的 principal 模拟：只认得 SID 和能解析的账户名 */
 const ADMIN_SID='S-1-5-21-1110-2220-3330-500';
-function scheduler(root,{accounts={[DESKTOP_SID]:DESKTOP_SID,[ADMIN_SID]:ADMIN_SID,'PC\\张三':DESKTOP_SID,'PC\\admin':ADMIN_SID},refuse='0x80070534'}={}){
+function scheduler(root,{accounts={[DESKTOP_SID]:DESKTOP_SID,[ADMIN_SID]:ADMIN_SID,'PC\\张三':DESKTOP_SID,'PC\\admin':ADMIN_SID},refuse='0x80070534',admins=[ADMIN_SID,DESKTOP_SID]}={}){
  const state={task:null,scripts:0};
  const principal=script=>{
   const sid=/-UserId '(S-1-[\d-]+)'/.exec(script)?.[1];if(sid)return sid;
@@ -95,6 +98,7 @@ function scheduler(root,{accounts={[DESKTOP_SID]:DESKTOP_SID,[ADMIN_SID]:ADMIN_S
   },
   'task-query':()=>({code:0,stdout:state.task?Buffer.from(state.task.exe).toString('base64')+'\r\n':'',stderr:''}),
   schtasks:()=>({code:state.task?0:1,stdout:'',stderr:''}),
+  'group-query':()=>({code:0,stdout:admins.join('\r\n')+'\r\n',stderr:''}),
  };
  return {state,handlers};
 }
@@ -103,7 +107,8 @@ const account=(name,sid)=>args=>({code:0,stdout:args[0]==='/groups'?HIGH:args[0]
 test('计划任务按桌面用户 SID 注册：中文账户名（GBK 输出）和替别的用户提权都能注册，第二次启动不再跑锁目录脚本',async t=>{
  if(process.platform!=='win32')return t.skip('Windows administrator startup');
  const byDefault=async()=>true;
- /* 「张三」in GBK as whoami prints it on a Chinese system, read by Node as UTF-8 */
+ /* 「张三」in GBK as whoami prints it on a Chinese system, read by Node as UTF-8. The second desktop user is an
+    administrator who elevated with another administrator account */
  const gbk=Buffer.concat([Buffer.from('PC\\'),Buffer.from([0xD5,0xC5,0xC8,0xFD])]).toString('utf8');
  for(const [label,whoami] of [['Chinese account name',account(gbk,DESKTOP_SID)],['elevated by another account',account('PC\\admin',ADMIN_SID)]]){
   const {root,exe}=install(t),{state,handlers}=scheduler(root);
@@ -116,10 +121,12 @@ test('计划任务按桌面用户 SID 注册：中文账户名（GBK 输出）�
   assert.deepEqual(second.result,{silent:true});
  }
 });
-test('注册被拒时诊断记下原因，不再每次启动重锁；任务只在缺失或指向别的 exe 时重做，旧版账户名形式的记录照样认',async t=>{
+const version=(root,label)=>{fs.mkdirSync(path.join(root,'web'),{recursive:true});fs.writeFileSync(path.join(root,'web','about.js'),`export const VERSION='${label}';\n`);};
+test('注册被拒时诊断记下原因，同一版本不再每次启动重锁、更新后再试一次；任务只在缺失或指向别的 exe 时重做，旧版账户名形式的记录照样认',async t=>{
  if(process.platform!=='win32')return t.skip('Windows administrator startup');
  const byDefault=async()=>true,whoami=account('PC\\P',DESKTOP_SID);
  const {root,exe}=install(t),{state,handlers}=scheduler(root,{accounts:{},refuse:'0x80070422'});
+ version(root,'1.4.36');
  const start=()=>{const runner=shell({...installedAt(root),...handlers,whoami});return E.ensureDefault(root,exe,runner.exec,byDefault).then(result=>({result,runner}));};
  assert.deepEqual((await start()).result,{silent:false});
  const log=fs.readFileSync(path.join(root,'logs','elevation.log'),'utf8');
@@ -127,6 +134,10 @@ test('注册被拒时诊断记下原因，不再每次启动重锁；任务只�
  assert.ok(!log.includes(root)&&!log.includes('PC\\P'),'no path or account name in the diagnostics');
  const again=await start();
  assert.ok(!again.runner.calls.some(c=>c[0]==='powershell.exe'),'a refused registration is not retried on every start');
+ version(root,'1.4.37');
+ assert.ok((await start()).runner.calls.some(c=>c[0]==='powershell.exe'),'after an update it is tried once more');
+ assert.ok(!(await start()).runner.calls.some(c=>c[0]==='powershell.exe'),'then not again within that version');
+ assert.equal(JSON.parse(fs.readFileSync(path.join(root,'data','elevation-task-failed.json'),'utf8')).version,'1.4.37');
  /* the settings switch still tries again */
  const retry=shell({...installedAt(root),...handlers,whoami});await E.enableSilent(root,exe,retry.exec);
  assert.ok(retry.calls.some(c=>c[0]==='powershell.exe'));
@@ -145,6 +156,28 @@ test('注册被拒时诊断记下原因，不再每次启动重锁；任务只�
  const moved=await startOk();
  assert.ok(moved.runner.calls.some(c=>c[0]==='powershell.exe'));
  assert.deepEqual(moved.result,{silent:true});
+});
+
+/* 维护者 12-07：标准用户输入管理员凭据提权时，计划任务给桌面用户也拿不到管理员令牌：不登记、不锁目录，每次照旧由 Windows 确认 */
+test('桌面用户不是管理员（标准用户输入管理员凭据）：不登记计划任务、不锁目录，诊断记下原因，之后启动也不重跑',async t=>{
+ if(process.platform!=='win32')return t.skip('Windows administrator startup');
+ const byDefault=async()=>true,whoami=account('PC\\admin',ADMIN_SID);
+ const {root,exe}=install(t),{state,handlers}=scheduler(root,{admins:[ADMIN_SID]});
+ const start=()=>{const runner=shell({...installedAt(root),...handlers,whoami});return E.ensureDefault(root,exe,runner.exec,byDefault).then(result=>({result,runner}));};
+ const first=await start();
+ assert.deepEqual(first.result,{silent:false});
+ assert.ok(!first.runner.calls.some(c=>c[0]==='powershell.exe'),'the installation is not locked');
+ assert.equal(state.task,null,'no task is registered');
+ assert.equal(fs.existsSync(path.join(root,'elevated-task.json')),false,'later starts keep asking Windows');
+ const second=await start();
+ assert.ok(!second.runner.calls.some(c=>c[0]==='powershell.exe'||c[0]==='group-query'),'nothing runs again on the next start');
+ const log=fs.readFileSync(path.join(root,'logs','elevation.log'),'utf8');
+ assert.deepEqual(log.trim().split('\n').map(line=>line.split(' ').slice(1).join(' ')),['task-skipped desktop-user-not-admin']);
+ /* an administrator desktop user elevated by the same account never needs the group lookup */
+ const own=install(t),mine=scheduler(own.root,{admins:[]});
+ const runner=shell({...installedAt(own.root),...mine.handlers,whoami:account('PC\\P',DESKTOP_SID)});
+ assert.deepEqual(await E.ensureDefault(own.root,own.exe,runner.exec,byDefault),{silent:true});
+ assert.ok(!runner.calls.some(c=>c[0]==='group-query'));
 });
 
 test('计划任务只在记录的 exe 就是本 exe 且任务存在时使用；否则重开走 Windows 确认',async t=>{

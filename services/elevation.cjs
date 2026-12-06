@@ -133,27 +133,41 @@ async function installedHere(root,exec=run){
  const location=/^\s*InstallLocation\s+REG_SZ\s+(.+?)\s*$/im.exec(result.stdout)?.[1];
  return result.code===0&&!!location&&path.resolve(location).toLowerCase()===path.resolve(root).toLowerCase();
 }
-/* A task Task Scheduler refused is remembered for this exe, so the automatic registration (ensureDefault) does not lock
-   the installation again on every start; the settings switch still tries again. The reason goes to logs/elevation.log,
-   which the diagnostics package collects, without account names or paths */
+/* 维护者 12-07：A task that was not set up (Task Scheduler refused it, or the desktop user is no administrator) is
+   remembered for this exe and version. The automatic registration (ensureDefault) does not lock the installation again on
+   every start of that version and tries once more after an update; the settings switch still tries again. The reason
+   goes to logs/elevation.log, which the diagnostics package collects, without account names or paths */
 const failedFile=root=>path.join(root,'data','elevation-task-failed.json');
+const appVersion=root=>require('./adapt-component-format.cjs').appVersion(root);
 const sameExe=(a,b)=>!!a&&!!b&&path.resolve(String(a)).toLowerCase()===path.resolve(String(b)).toLowerCase();
-function failedBefore(root,exe){try{return sameExe(JSON.parse(fs.readFileSync(failedFile(root),'utf8')).exe,exe);}catch{return false;}}
-function recordFailure(root,exe,{code,hresult}){
+function failedBefore(root,exe){
+ try{const saved=JSON.parse(fs.readFileSync(failedFile(root),'utf8'));return sameExe(saved.exe,exe)&&saved.version===appVersion(root);}catch{return false;}
+}
+function recordFailure(root,exe,reason){
  try{
   fs.mkdirSync(path.join(root,'logs'),{recursive:true});
-  fs.appendFileSync(path.join(root,'logs','elevation.log'),`${new Date().toISOString()} task-register-failed exit=${code}${hresult?' hresult='+hresult:''}\n`);
+  fs.appendFileSync(path.join(root,'logs','elevation.log'),`${new Date().toISOString()} ${reason}\n`);
   fs.mkdirSync(path.dirname(failedFile(root)),{recursive:true});
-  fs.writeFileSync(failedFile(root),JSON.stringify({exe,at:Date.now(),code,hresult:hresult||''}));
+  fs.writeFileSync(failedFile(root),JSON.stringify({exe,version:appVersion(root),at:Date.now(),reason}));
  }catch{}
+}
+/* 维护者 12-07：a standard user who typed an administrator's password elevates as another account. A task for the desktop
+   user only gets their standard token at RunLevel Highest, so no task is set up and each start asks Windows as before.
+   The same account as this one is an administrator already; another one is looked up in the local Administrators group */
+async function desktopAdmin(sid,exec=run){
+ if(/S-1-\d+(-\d+)+/.exec((await exec('whoami',['/user','/fo','csv','/nh'])).stdout)?.[0]===sid)return true;
+ const query="$env:PSModulePath=Join-Path $PSHOME 'Modules';Get-LocalGroupMember -SID 'S-1-5-32-544' | ForEach-Object {$_.SID.Value}";
+ const result=await exec(POWERSHELL,['-NoProfile','-NonInteractive','-Command',query]);
+ return result.code===0&&result.stdout.split(/\r?\n/).map(line=>line.trim()).includes(sid);
 }
 async function enableSilent(root=process.env.MEGULIT_ROOT,exe=exePath(root),exec=run){
  if(!root||!exe)throw Error('EXE_NOT_FOUND');
  if(!await installedHere(root,exec))return {silent:false};
- const script=enableScript({sid:await desktopSid(exec)});
+ const sid=await desktopSid(exec),script=enableScript({sid});
+ if(!await desktopAdmin(sid,exec)){recordFailure(root,exe,'task-skipped desktop-user-not-admin');return {silent:false};}
  const done=await elevated(exec)?await runHere(root,script,exec):await runElevated(root,script,exec);
  if(done.ok){setOptOut(root,false);fs.rmSync(failedFile(root),{force:true});}
- else if(done.code===TASK_FAILED)recordFailure(root,exe,done);
+ else if(done.code===TASK_FAILED)recordFailure(root,exe,`task-register-failed exit=${done.code}${done.hresult?' hresult='+done.hresult:''}`);
  return {silent:done.ok&&await silent(root,exe,exec)};
 }
 async function disableSilent(root=process.env.MEGULIT_ROOT,exec=run){
