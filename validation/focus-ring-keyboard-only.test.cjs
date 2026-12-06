@@ -57,7 +57,24 @@ async function click(page,where){
  await page.c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
  await settle(page);
 }
-const settle=page=>page.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(r)),700)));
+// Sample the finished paint. A timer can expire while the dialog, its backdrop,
+// or a button hover/focus transition is still on an intermediate frame.
+const settle=page=>page.evaluate(async()=>{
+ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+ await frame();
+ const animations=document.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime));
+ await Promise.all(animations.map(a=>a.finished));
+ await frame();
+ await frame();
+});
+
+async function openModal(page,id){
+ await page.evaluate(id=>{
+  document.getElementById(id).showModal();
+  document.activeElement?.blur();
+ },id);
+ await settle(page);
+}
 /* selectors may pierce one shadow root with ' >>> ' */
 const finder=`(s)=>{const [a,b]=s.split(' >>> ');const el=document.querySelector(a);return b?el.shadowRoot.querySelector(b):el;}`;
 const centre=(page,sel)=>page.evaluate(new Function('s',`const r=(${finder})(s).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];`),sel);
@@ -67,8 +84,21 @@ const focusState=(page,sel)=>page.evaluate(new Function('s',`const el=(${finder}
 const ringed=s=>s.style!=='none'&&s.width>0;
 async function shot(page,sel,pad=14){
  const r=await rectOf(page,sel);
- const clip={x:Math.max(0,r.x-pad),y:Math.max(0,r.y-pad),width:r.width+pad*2,height:r.height+pad*2,scale:SCALE};
- return (await page.c.send('Page.captureScreenshot',{format:'png',clip})).data;
+ // CDP's clip rescales and moves the viewport for each shot, which can
+ // re-rasterize the glass behind the button. Crop the already painted pixels.
+ const {data}=await page.c.send('Page.captureScreenshot',{format:'png'});
+ return page.evaluate(async({data,r,pad})=>{
+  const image=new Image();
+  image.src='data:image/png;base64,'+data;
+  await image.decode();
+  const x=Math.max(0,Math.floor((r.x-pad)*devicePixelRatio));
+  const y=Math.max(0,Math.floor((r.y-pad)*devicePixelRatio));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.min(image.width,Math.ceil((r.x+r.width+pad)*devicePixelRatio))-x;
+  canvas.height=Math.min(image.height,Math.ceil((r.y+r.height+pad)*devicePixelRatio))-y;
+  canvas.getContext('2d').drawImage(image,-x,-y);
+  return canvas.toDataURL('image/png').split(',')[1];
+ },{data,r,pad});
 }
 const save=(name,png)=>{const dir=process.env.MEGULIT_SHOT_DIR;if(dir)fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(png,'base64'));};
 
@@ -123,7 +153,10 @@ async function shared(){
 }
 test.after(async()=>{if(browser)await browser.close();});
 
-const mainBody=`<main class="main" style="padding:40px;display:flex;gap:18px;align-items:center">
+// Stretch the real entrance in the light-theme case so a click sampled on a
+// fixed timer catches it mid-animation. Dark mode exercises the normal timing.
+const mainBody=`<style>html[data-theme="light"] #dlg[open]{animation-duration:2.2s}</style>
+<main class="main" style="padding:40px;display:flex;gap:18px;align-items:center">
  <button class="primary" id="go">开始</button><button class="secondary" id="sec">设置</button><button id="plain">更多</button>
 </main>
 <dialog class="game-dialog" id="dlg"><p>点击下面点提</p><div style="display:flex;gap:12px;justify-content:flex-end"><button class="secondary" id="close">关闭</button><button class="primary" id="ok">确定</button></div></dialog>
@@ -131,15 +164,15 @@ const mainBody=`<main class="main" style="padding:40px;display:flex;gap:18px;ali
 
 test('main window: Shift/Ctrl/Alt/shortcuts after a click draw no focus ring; Tab draws the new one; a click removes it',async()=>{
  const page=await shared();
- await page.c.send('Emulation.setDeviceMetricsOverride',{width:900,height:600,deviceScaleFactor:1,mobile:false});
+ await page.c.send('Emulation.setDeviceMetricsOverride',{width:900,height:600,deviceScaleFactor:SCALE,mobile:false});
   const problems=[],rings={};
   for(const theme of ['dark','light']){
    await open(page,'index.html',mainBody,{theme});
    let r=await scenario(page,{label:`main-${theme}`,clickTarget:'#go',tabTarget:'#sec'});problems.push(...r.problems);rings[theme]=r.tab.color;
-   await page.evaluate(()=>{document.getElementById('dlg').showModal();document.activeElement?.blur();return new Promise(r=>setTimeout(r,450));});
+   await openModal(page,'dlg');
    r=await scenario(page,{label:`dialog-close-${theme}`,clickTarget:'#close',tabTarget:'#ok'});problems.push(...r.problems);
    await page.evaluate(()=>document.getElementById('dlg').close());
-   await page.evaluate(()=>{document.getElementById('jr').showModal();document.activeElement?.blur();return new Promise(r=>setTimeout(r,450));});
+   await openModal(page,'jr');
    r=await scenario(page,{label:`journal-item-${theme}`,clickTarget:'#jr-a',tabTarget:'#jr-b',shiftWatch:['#jr-a .jr-art']});problems.push(...r.problems);
    await page.evaluate(()=>document.getElementById('jr').close());
   }
@@ -150,7 +183,7 @@ test('main window: Shift/Ctrl/Alt/shortcuts after a click draw no focus ring; Ta
 
 test('reader overlay (Alt+T panel, point-read card): no ring after Shift, ring on Tab, gone after a click',async()=>{
  const page=await shared();
- await page.c.send('Emulation.setDeviceMetricsOverride',{width:700,height:400,deviceScaleFactor:1,mobile:false});
+ await page.c.send('Emulation.setDeviceMetricsOverride',{width:700,height:400,deviceScaleFactor:SCALE,mobile:false});
   await open(page,'reader/index.html',`<dialog class="megulit-cn-dialog" id="rd" style="left:40px;top:40px;margin:0;padding:24px"><div style="display:flex;gap:14px"><button id="r-copy">复制</button><button id="r-close">关闭</button></div></dialog>
    <div class="megulit-selection-card" id="card" style="position:fixed;left:300px;top:40px;padding:18px;display:flex;gap:10px"><button id="c-say">朗读</button><button id="c-add">加入生词本</button></div>`,{htmlClass:'megulit-ready'});
   await page.evaluate(()=>{document.getElementById('rd').show();document.activeElement?.blur();return new Promise(r=>setTimeout(r,300));});
@@ -162,7 +195,7 @@ test('reader overlay (Alt+T panel, point-read card): no ring after Shift, ring o
 
 test('kana page shadow root follows the same rule',async()=>{
  const page=await shared();
- await page.c.send('Emulation.setDeviceMetricsOverride',{width:700,height:400,deviceScaleFactor:1,mobile:false});
+ await page.c.send('Emulation.setDeviceMetricsOverride',{width:700,height:400,deviceScaleFactor:SCALE,mobile:false});
   await open(page,'index.html','<div id="kana-host" style="padding:40px"></div>');
   await page.evaluate(o=>{const s=document.getElementById('kana-host').attachShadow({mode:'open'});
    s.innerHTML=`<link rel="stylesheet" href="${o}/kana/kana.css"><div class="kana-root"><button class="chapter" id="k1" style="padding:10px 18px">あ行</button> <button class="chapter" id="k2" style="padding:10px 18px">か行</button></div>`;
