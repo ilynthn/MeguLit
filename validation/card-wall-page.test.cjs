@@ -18,7 +18,7 @@ test('entry sits in the library capsule, the top bar is untouched, the sheet is 
 });
 
 test('uses the spec actions and listens for the card maker', () => {
-  for (const action of ['cards_state', 'cards_insert', 'cards_eject', 'cards_add_toploaders', 'cards_set_mode'])
+  for (const action of ['cards_state', 'cards_insert', 'cards_eject', 'cards_add_toploaders'])
     assert.ok(js.includes(`'${action}'`), action);
   assert.match(js, /addEventListener\('megulit:cards-changed'/);
   assert.match(js, /import\('\.\/card-maker\.js'\)/);
@@ -94,4 +94,66 @@ test('on the wall the card rests on its still; the CG moves only under the point
   /* the tour travels the whole picture: still -> nearer end -> far end -> still, looping */
   assert.match(js, /iterations:Infinity\}\);/);
   assert.doesNotMatch(js, /function kenBurns/);
+});
+
+/* 2026-12-07 owner: keep only the wall (the simple list and its switch go) and fit the wall to the window's width. */
+test('no layout switch: no toggle in the capsule, no list words, the page never reads or writes a mode', () => {
+  for (const gone of ['cw-mode', 'cards_set_mode', 'setMode', 'role="switch"', 'dataset.mode', 'state.mode', 'P.mode'])
+    assert.ok(!js.includes(gone), gone);
+  assert.doesNotMatch(css, /data-mode/);
+  assert.doesNotMatch(js, /\blist:'|简洁列表|Simple list|シンプル表示|emptyShort/);
+});
+
+/* the page's own wall layout and paint, on a fake page of the given main-area size; each toploader's box comes from the
+   transform paint() writes (the 1.3 degree rest tilt is CSS and left out). The tab and pin stand 38 px above the sleeve. */
+const cutLine = from => { const a = js.indexOf(from); assert.ok(a >= 0, from); return js.slice(a, js.indexOf('\n', a)); };
+const cutTo = (from, to) => { const a = js.indexOf(from), b = js.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return js.slice(a, b); };
+const wallSrc = () => [cutLine('const clamp='), cutLine('function hash('), cutLine('const TL_W='), cutTo('const WALL_CW=', '/* bring a toploader')].join('\n');
+function wallAt(width, height, { n = 50, end = false } = {}) {
+  const run = new Function('page', wallSrc() + ';layoutGrid();page.view={x:(page.cols-1)*page.cw/2,y:' + (end ? '1e9' : '-1e9') + ',z:page.zFit};paint();return page;');
+  const cells = new Map();
+  for (let i = 0; i < n; i++) cells.set('t' + i, { id: 't' + i, index: i, node: { style: {} }, t: '', o: '' });
+  /* the floor: the first-card line's top (86 px up, about 21 px tall) less the 18 px gap */
+  const P = run({ cells, width, height, floor: height - 125, smear: 0, smearX: 1, smearY: 0, sigil: { style: {} }, painted: '' });
+  const boxes = [];
+  for (const c of cells.values()) {
+    const m = c.t.match(/^translate\((-?[\d.]+)px,(-?[\d.]+)px\) scale\(([\d.]+)\)$/);
+    if (!m) continue;
+    const k = +m[3], cx = +m[1] + 84, cy = +m[2] + 113;
+    const box = { index: c.index, l: cx - 84 * k, r: cx + 84 * k, t: cy - 151 * k, b: cy + 113 * k };
+    if (box.b > 0 && box.t < height) boxes.push(box);
+  }
+  return { P, boxes };
+}
+/* main-area sizes under the 64 px top bar for 1280x720, 1600x900, 1920x1080 and 2560x1440 windows */
+const WIDTHS = [[1280, 656], [1600, 836], [1920, 1016], [2560, 1376]];
+
+test('the wall fits the width: more columns on wider windows, toploaders scale, even side margins, nothing overlaps', () => {
+  let cols = 0;
+  for (const [w, h] of WIDTHS) {
+    const { P, boxes } = wallAt(w, h);
+    assert.ok(P.cols > cols, w + ': columns grow with the width (' + P.cols + ')'); cols = P.cols;
+    const card = 168 * P.zFit;
+    assert.ok(card >= 160 && card <= 240, w + ': toploader ' + card.toFixed(0) + ' px wide');
+    assert.ok(boxes.length >= P.cols * 2, w + ': at least two rows in view');
+    for (const b of boxes) assert.ok(b.l >= 0 && b.r <= w, w + ': toploader ' + b.index + ' inside the page');
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      assert.ok(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, w + ': ' + a.index + ' and ' + b.index + ' overlap');
+    }
+    const left = Math.min(...boxes.map(b => b.l)), right = w - Math.max(...boxes.map(b => b.r));
+    assert.ok(Math.abs(left - right) < 8, w + ': side margins ' + left.toFixed(1) + ' / ' + right.toFixed(1));
+    assert.ok(left >= 20 && left <= 0.06 * w, w + ': side margin ' + left.toFixed(1));
+    assert.ok(Math.min(...boxes.map(b => b.t)) >= 20, w + ': the first row\'s pins clear the top');
+  }
+});
+
+test('panned to the end, the last row stops above the first-card line and the capsule', () => {
+  for (const [w, h] of WIDTHS) {
+    const { P, boxes } = wallAt(w, h, { end: true });
+    const last = boxes.filter(b => Math.floor(b.index / P.cols) === P.rows - 1);
+    assert.ok(last.length, w + ': the last row is in view');
+    /* a filled toploader's title hangs 52 px under the sleeve */
+    for (const b of last) assert.ok(b.b + 52 * P.zFit <= h - 125 + 0.5, w + ': last row bottom ' + (b.b + 52 * P.zFit).toFixed(1) + ' under the floor ' + (h - 125));
+  }
 });

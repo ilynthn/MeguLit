@@ -2,7 +2,7 @@
 'use strict';
 /* 2026-11-13 card wall (user: Toploaders hang on a wall, 50 by default; the player turns a CG they like, the game's
    cover or a MeguLit scene shot into a card and slides it into a Toploader). Everything lives in data/cards:
-   cards.json (Toploaders, cards, wall mode), img/ (each card's face and its moving picture), thumbs/ (picker
+   cards.json (Toploaders, cards; a 'mode' key older versions wrote is dropped on the next write), img/ (each card's face and its moving picture), thumbs/ (picker
    thumbnails), seen/ (pictures an engine reported on screen). Pictures reach the page as data: URLs like covers do.
 
    NO SPOILERS: a picture is offered only when this computer has proof the player saw it:
@@ -40,7 +40,7 @@ function clean(raw){
  let tops=(Array.isArray(v.toploaders)?v.toploaders:[]).filter(t=>t&&typeof t.id==='string');
  if(!Array.isArray(v.toploaders))for(let i=0;i<DEFAULT_TOPLOADERS;i++)tops.push({id:'t'+i,cardId:null,order:i});
  const used=new Set();tops=tops.sort((a,b)=>(a.order||0)-(b.order||0)).map((t,i)=>{let cardId=typeof t.cardId==='string'&&ids.has(t.cardId)&&!used.has(t.cardId)?t.cardId:null;if(cardId)used.add(cardId);return {id:t.id,cardId,order:i};});
- return {version:1,toploaders:tops,cards,mode:v.mode==='b'?'b':'a'};}
+ return {version:1,toploaders:tops,cards};}
 function readState(root){try{return clean(JSON.parse(fs.readFileSync(stateFile(root),'utf8')));}catch{return clean(null);}}
 function writeState(root,s){atomicWrite(stateFile(root),JSON.stringify(s));}
 const mutate=(root,fn)=>withLock(root,()=>{const s=readState(root);const out=fn(s);writeState(root,s);return out;});
@@ -247,7 +247,7 @@ function games(db,root){
 const initialOf=t=>{const c=[...String(t||'').trim()][0]||'?';return c.toUpperCase();};
 const num=(v,d,lo,hi)=>{const n=Number(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):d;};
 function publicCard(root,c){const img=path.join(dirOf(root),'img');return {id:c.id,gameId:c.gameId,title:c.title,initial:c.initial,kind:c.kind,source:c.source,srcId:c.srcId,src:dataUrl(path.join(img,c.face)),w:c.w,h:c.h,fullW:c.fullW,fullH:c.fullH,still:c.still,finish:c.finish||'plain',createdAt:c.createdAt};}
-function state(root){const s=readState(root);return {toploaders:s.toploaders,cards:s.cards.map(c=>publicCard(root,c)),mode:s.mode};}
+function state(root){const s=readState(root);return {toploaders:s.toploaders,cards:s.cards.map(c=>publicCard(root,c))};}
 function create(db,root,req){
  const g=gameRow(db,req.gameId),srcId=String(req.srcId||'');
  const s=sources(root,g).find(x=>x.id===srcId);if(!s)throw Error('CARD_SOURCE_LOCKED');
@@ -281,7 +281,6 @@ function eject(root,toploaderId){mutate(root,s=>{const t=s.toploaders.find(x=>x.
 /* a made card's finish can be changed later: plain, shine (闪卡) or holo (镭射) */
 function setFinish(root,cardId,finish){const f=finish==='shine'||finish==='holo'?finish:'plain';mutate(root,s=>{const c=s.cards.find(x=>x.id===cardId);if(!c)throw Error('CARD_NOT_FOUND');c.finish=f;});return state(root);}
 function addToploaders(root,count){const n=Math.floor(num(count,1,1,100));mutate(root,s=>{if(s.toploaders.length+n>MAX_TOPLOADERS)throw Error('TOPLOADER_LIMIT');for(let i=0;i<n;i++)s.toploaders.push({id:newId('t'),cardId:null,order:s.toploaders.length});});return state(root);}
-function setMode(root,mode){if(mode!=='a'&&mode!=='b')throw Error('INVALID_MODE');mutate(root,s=>{s.mode=mode;});return state(root);}
 
 function handle(db,root,r){
  switch(r.action){
@@ -297,7 +296,6 @@ function handle(db,root,r){
   case 'cards_eject':return eject(root,String(r.toploaderId||''));
   case 'cards_add_toploaders':return addToploaders(root,r.count);
   case 'cards_set_finish':return setFinish(root,String(r.cardId||''),r.finish);
-  case 'cards_set_mode':return setMode(root,r.mode);
  }
  throw Error('UNKNOWN_ACTION');}
 module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};

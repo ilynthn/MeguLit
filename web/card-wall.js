@@ -4,7 +4,8 @@
    The wall is the library wall's motion (grimoire.js fieldify): the same drag velocity estimate, the same 105 ms coast
    decay with no snap on release, the same chased wheel zoom (85 ms), the same lens falloff and speed stretch, covers in
    classless <mg-cell> wrappers moved by transform and opacity only. It is finite: the pan stops at the wall's edges.
-   The second mode is the library's simple list (a scrolling grid); the switch is a FLIP, like library-switch-motion.
+   2026-12-07 the wall is the only layout (the simple list and its switch are gone; a stored list mode opens the wall). Its
+   columns and zoom follow the window's width (wallFit), with even side margins and the last row clear of the capsule.
    Every toploader motion (insert, eject, hang, the viewer's shared-element zoom) runs on one small spring integrator,
    so any motion can be retargeted mid-flight from its current position and velocity. Reduced motion jumps to the end. */
 import {fxPref} from './fx-prefs.js';
@@ -12,14 +13,14 @@ import {fxPref} from './fx-prefs.js';
 const reduceQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
 const reduce=()=>reduceQuery.matches;
 const WORDS={
- zh:{inspect:'拖卡片抽出或放回 · 拖空白处旋转 · 拖到窗口边缘丢弃',title:'卡面墙',back:'游戏库',list:'简洁列表',add:'加 Toploader',empty:'空 Toploader：点一下制作收藏卡',filled:'查看收藏卡',eject:'从 Toploader 取出',insert:'放回 Toploader',close:'关闭',flip:'点卡片翻面',loading:'制卡功能加载中',failed:'操作没有成功，请再试一次',count:(a,b)=>a+' / '+b,emptyShort:'空卡套',stale:'卡面墙刚刚有变化，已刷新，请再试一次',finish:'卡面',finishes:{plain:'普通',shine:'闪卡',holo:'镭射'},binQ:'丢掉这张卡？',binBody:'只是这张卡没了，原来的 CG、封面和截图都还在',keep:'留着',discard:'丢掉',first:'点任意一个空卡套，用已解锁的 CG、封面或截图做第一张卡',source:{save:'存档已解锁 CG',seen:'游戏中见过',shot:'MeguLit 截图',cover:'作品封面',cg:'游戏 CG'}},
- en:{inspect:'Drag the card out or back in · drag around it to turn · drag to a window edge to discard',title:'Card wall',back:'Library',list:'Simple list',add:'Add toploader',empty:'Empty toploader: click to make a card',filled:'View card',eject:'Take out of toploader',insert:'Put back in toploader',close:'Close',flip:'Click the card to turn it over',loading:'The card maker is loading',failed:'That did not work, please try again',count:(a,b)=>a+' / '+b,emptyShort:'Empty toploader',stale:'The wall changed meanwhile; it has been refreshed, please try again',finish:'Finish',finishes:{plain:'Plain',shine:'Sparkle',holo:'Holo'},binQ:'Discard this card?',binBody:'Only the card goes; the CG, cover or screenshot it came from stays',keep:'Keep it',discard:'Discard',first:'Click any empty toploader to make your first card from an unlocked CG, the cover or a shot',source:{save:'Unlocked in saves',seen:'Seen in game',shot:'MeguLit shot',cover:'Cover',cg:'Game CG'}},
- ja:{inspect:'カードをドラッグで出し入れ · 周りをドラッグで回転 · 画面の端へドラッグで手放す',title:'カードウォール',back:'ライブラリ',list:'シンプル表示',add:'トップローダーを追加',empty:'空のトップローダー：クリックでカードを作る',filled:'カードを見る',eject:'トップローダーから出す',insert:'トップローダーに戻す',close:'閉じる',flip:'カードをクリックで裏返す',loading:'カード作成を読み込み中',failed:'うまくいきませんでした。もう一度お試しください',count:(a,b)=>a+' / '+b,emptyShort:'空のトップローダー',stale:'ウォールが更新されました。もう一度お試しください',finish:'カード面',finishes:{plain:'ノーマル',shine:'キラ',holo:'ホロ'},binQ:'このカードを手放しますか？',binBody:'なくなるのはカードだけで、元の CG・カバー・スクリーンショットは残ります',keep:'残す',discard:'手放す',first:'空のトップローダーをクリックして、解放済みの CG・カバー・撮影から最初のカードを作りましょう',source:{save:'セーブで解放済み',seen:'ゲーム中に表示',shot:'MeguLit の撮影',cover:'作品カバー',cg:'ゲーム CG'}}
+ zh:{inspect:'拖卡片抽出或放回 · 拖空白处旋转 · 拖到窗口边缘丢弃',title:'卡面墙',back:'游戏库',add:'加 Toploader',empty:'空 Toploader：点一下制作收藏卡',filled:'查看收藏卡',eject:'从 Toploader 取出',insert:'放回 Toploader',close:'关闭',flip:'点卡片翻面',loading:'制卡功能加载中',failed:'操作没有成功，请再试一次',count:(a,b)=>a+' / '+b,stale:'卡面墙刚刚有变化，已刷新，请再试一次',finish:'卡面',finishes:{plain:'普通',shine:'闪卡',holo:'镭射'},binQ:'丢掉这张卡？',binBody:'只是这张卡没了，原来的 CG、封面和截图都还在',keep:'留着',discard:'丢掉',first:'点任意一个空卡套，用已解锁的 CG、封面或截图做第一张卡',source:{save:'存档已解锁 CG',seen:'游戏中见过',shot:'MeguLit 截图',cover:'作品封面',cg:'游戏 CG'}},
+ en:{inspect:'Drag the card out or back in · drag around it to turn · drag to a window edge to discard',title:'Card wall',back:'Library',add:'Add toploader',empty:'Empty toploader: click to make a card',filled:'View card',eject:'Take out of toploader',insert:'Put back in toploader',close:'Close',flip:'Click the card to turn it over',loading:'The card maker is loading',failed:'That did not work, please try again',count:(a,b)=>a+' / '+b,stale:'The wall changed meanwhile; it has been refreshed, please try again',finish:'Finish',finishes:{plain:'Plain',shine:'Sparkle',holo:'Holo'},binQ:'Discard this card?',binBody:'Only the card goes; the CG, cover or screenshot it came from stays',keep:'Keep it',discard:'Discard',first:'Click any empty toploader to make your first card from an unlocked CG, the cover or a shot',source:{save:'Unlocked in saves',seen:'Seen in game',shot:'MeguLit shot',cover:'Cover',cg:'Game CG'}},
+ ja:{inspect:'カードをドラッグで出し入れ · 周りをドラッグで回転 · 画面の端へドラッグで手放す',title:'カードウォール',back:'ライブラリ',add:'トップローダーを追加',empty:'空のトップローダー：クリックでカードを作る',filled:'カードを見る',eject:'トップローダーから出す',insert:'トップローダーに戻す',close:'閉じる',flip:'カードをクリックで裏返す',loading:'カード作成を読み込み中',failed:'うまくいきませんでした。もう一度お試しください',count:(a,b)=>a+' / '+b,stale:'ウォールが更新されました。もう一度お試しください',finish:'カード面',finishes:{plain:'ノーマル',shine:'キラ',holo:'ホロ'},binQ:'このカードを手放しますか？',binBody:'なくなるのはカードだけで、元の CG・カバー・スクリーンショットは残ります',keep:'残す',discard:'手放す',first:'空のトップローダーをクリックして、解放済みの CG・カバー・撮影から最初のカードを作りましょう',source:{save:'セーブで解放済み',seen:'ゲーム中に表示',shot:'MeguLit の撮影',cover:'作品カバー',cg:'ゲーム CG'}}
 };
 const words=()=>{const l=String(document.documentElement.lang||'zh').toLowerCase();return WORDS[l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh'];};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
-/* ---------- API (spec: cards_state / cards_insert / cards_eject / cards_add_toploaders / cards_set_mode) ---------- */
+/* ---------- API (spec: cards_state / cards_insert / cards_eject / cards_add_toploaders) ---------- */
 const invoke=(command,args={})=>{
  if(window.__MEGULIT_TEST_TRANSPORT__)return window.__MEGULIT_TEST_TRANSPORT__(command,args);
  const native=window.__TAURI_INTERNALS__?.invoke;
@@ -31,7 +32,7 @@ let offline=null;
 const unknownAction=e=>/unknown|unsupported|not (found|implemented|supported)|DESKTOP_REQUIRED|no such action/i.test(String(e?.message||e));
 function offlineWall(){
  if(offline)return offline;
- offline={toploaders:Array.from({length:50},(_,i)=>({id:'tl'+(i+1),cardId:null,order:i})),cards:[],mode:'a'};
+ offline={toploaders:Array.from({length:50},(_,i)=>({id:'tl'+(i+1),cardId:null,order:i})),cards:[]};
  return offline;
 }
 function offlineCall(action,p){
@@ -40,7 +41,6 @@ function offlineCall(action,p){
  if(action==='cards_insert'){const t=s.toploaders.find(x=>x.id===p.toploaderId);if(t)t.cardId=p.cardId;return copy();}
  if(action==='cards_eject'){const t=s.toploaders.find(x=>x.id===p.toploaderId);if(t)t.cardId=null;return copy();}
  if(action==='cards_add_toploaders'){const n=Math.max(1,Math.min(200,p.count|0||1));for(let i=0;i<n;i++){const o=s.toploaders.length;s.toploaders.push({id:'tl'+(o+1)+'-'+Date.now().toString(36),cardId:null,order:o});}return copy();}
- if(action==='cards_set_mode'){s.mode=p.mode==='b'?'b':'a';return copy();}
  return null;
 }
 async function call(action,params={}){
@@ -243,7 +243,7 @@ function buildToploader(t,card,{withBack=false}={}){
  /* the pin stays on the wall; the hang tab, the sleeve and its card swing on it together */
  el.innerHTML=`<div class="cw-hang"><i class="cw-tab" aria-hidden="true"></i><i class="cw-pin" aria-hidden="true"></i><div class="cw-tilt"><i class="cw-drop" aria-hidden="true"></i>`+
   `<div class="cw-card"><i class="cw-lift" aria-hidden="true"></i><div class="cw-flip"><div class="cw-face"><img class="cw-art" alt="" draggable="false" decoding="async"><img class="cw-full" alt="" draggable="false" decoding="async"><i class="cw-foil"></i><i class="cw-glint is-b"></i><i class="cw-glint is-c"></i></div>${withBack?`<div class="cw-back">${crestHTML(card)}</div>`:''}</div></div>`+
-  `<div class="cw-shell" aria-hidden="true"><i class="cw-glare"></i><i class="cw-sweep"></i><i class="cw-lip"></i></div>${withBack?'<div class="cw-thick" aria-hidden="true"><i class="cw-pane"></i><i class="cw-side is-l"></i><i class="cw-side is-r"></i><i class="cw-side is-b"></i><i class="cw-side is-t"></i></div>':''}</div></div>${withBack?'':'<p class="cw-label" aria-hidden="true"><b></b><small></small></p>'}`;
+  `<div class="cw-shell" aria-hidden="true"><i class="cw-glare"></i><i class="cw-sweep"></i><i class="cw-lip"></i></div>${withBack?'<div class="cw-thick" aria-hidden="true"><i class="cw-pane"></i><i class="cw-side is-l"></i><i class="cw-side is-r"></i><i class="cw-side is-b"></i><i class="cw-side is-t"></i></div>':''}</div></div>${withBack?'':'<p class="cw-label" aria-hidden="true"><b></b></p>'}`;
  const parts={el,hang:el.querySelector('.cw-hang'),tilt:el.querySelector('.cw-tilt'),card:el.querySelector('.cw-card'),flip:el.querySelector('.cw-flip'),img:el.querySelector('.cw-art'),full:el.querySelector('.cw-full'),shell:el.querySelector('.cw-shell'),sweep:el.querySelector('.cw-sweep'),back:el.querySelector('.cw-back'),label:el.querySelector('.cw-label'),lift:el.querySelector('.cw-lift'),drop:withBack?el.querySelector('.cw-drop'):null,thick:el.querySelector('.cw-thick')};
  {const h=hash(t.id);parts.el.querySelector('.cw-glare').style.translate=((h%41)-20)+'% '+(((h>>6)%17)-8)+'%';const sc=scuffOf(t.id);if(sc)parts.shell.style.setProperty('--cw-scuff',sc);if(!withBack){parts.el.style.setProperty('--cw-rest',(((h>>11)%27)-13)/10+'deg');parts.el.style.setProperty('--cw-dy',(((h>>15)%7)-3)+'px');}}
  fill(parts,card);
@@ -257,7 +257,7 @@ function fill(parts,card,phase){
  if(card){if(parts.img.getAttribute('src')!==card.src)parts.img.src=card.src;parts.img.decode?.().catch(()=>{});if(parts.touring){parts.touring=false;tour(parts,true);}{for(const a of parts.img.getAnimations())a.cancel();parts.img.style.transform=stillTransform(FACED);}}
  else{for(const a of parts.img.getAnimations())a.cancel();parts.img.removeAttribute('src');}
  if(parts.back)parts.back.innerHTML=crestHTML(card);
- if(parts.label){const w=words();parts.label.firstChild.textContent=card?.title||w.emptyShort;const d=card?.createdAt?new Date(card.createdAt):null;parts.label.lastChild.textContent=card&&card.source!=='cover'?[w.source[card.source]||w.source[card.kind]||'',d&&!isNaN(d)?d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0'):''].filter(Boolean).join(' · '):'';}
+ if(parts.label)parts.label.firstChild.textContent=card?.title||'';
  motion(parts).jump({cy:0,cx:0,cr:0,co:card?1:0});
 }
 /* the toploader's own spring: card (cx,cy,cr,co,f flip), shell (sx,sy press), glare sweep g, hang (hr swing, hy, ho) */
@@ -366,16 +366,16 @@ export async function openCardWall(main=document.querySelector('#main')){
  root.innerHTML=`<div class="cw-field"><div class="cw-sigil" aria-hidden="true"></div><div class="cw-plane"></div></div>`+
   `<div class="field-search cw-pod"><span class="side"><button type="button" class="icon-button cw-back-btn" aria-label="${esc(w.back)}" title="${esc(w.back)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></span>`+
   `<span class="cw-title"><b>${esc(w.title)}</b><small class="cw-count"></small></span>`+
-  `<span class="side"><button type="button" class="library-wall-toggle cw-mode" role="switch" aria-label="${esc(w.list)}" title="${esc(w.list)}"></button><button type="button" class="icon-button cw-add" aria-label="${esc(w.add)}" title="${esc(w.add)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M12 9v6M9 12h6"/></svg></button></span></div>`+
+  `<span class="side"><button type="button" class="icon-button cw-add" aria-label="${esc(w.add)}" title="${esc(w.add)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M12 9v6M9 12h6"/></svg></button></span></div>`+
   `<p class="cw-first" hidden>${esc(w.first)}</p><div class="cw-toast" role="status" aria-live="polite"></div>`;
  document.body.append(root);
  const field=root.querySelector('.cw-field'),plane=root.querySelector('.cw-plane');root.querySelector('.cw-sigil').style.backgroundImage=sigil();
- const P=page={root,field,plane,sigil:root.querySelector('.cw-sigil'),main,cells:new Map(),state:null,mode:'a',view:{x:0,y:0,z:1},cols:1,rows:1,cw:212,ch:318,events:new AbortController()};
+ const P=page={root,field,plane,sigil:root.querySelector('.cw-sigil'),main,cells:new Map(),state:null,view:{x:0,y:0,z:1},cols:1,rows:1,cw:212,ch:318,events:new AbortController()};
  const signal=P.events.signal;
  /* the page covers the main area only (the top bar stays as it is) */
  const place=()=>{const r=(P.main&&P.main.isConnected?P.main:document.documentElement).getBoundingClientRect();root.style.left=r.left+'px';root.style.top=r.top+'px';root.style.width=r.width+'px';root.style.height=r.height+'px';};
  place();
- const ro=new ResizeObserver(()=>{place();measure();{const prev=P.zFit;layoutGrid();if(prev&&P.view.z===prev&&P.zoomTarget===prev)P.view.z=P.zoomTarget=P.zFit;}relayout();});if(P.main)ro.observe(P.main);ro.observe(root);
+ const ro=new ResizeObserver(()=>{place();measure();{const prev=P.zFit;layoutGrid();if(prev&&P.view.z===prev&&P.zoomTarget===prev){P.view.z=P.zoomTarget=P.zFit;P.view.x=(P.cols-1)*P.cw/2;}}relayout();});if(P.main)ro.observe(P.main);ro.observe(root);
  /* navigating away rebuilds #main; the library's capsule going away closes the wall */
  const pod=P.main?.querySelector('.field-search');
  const mo=new MutationObserver(()=>{if(pod&&!pod.isConnected)closeCardWall({instant:true});});if(P.main)mo.observe(P.main,{childList:true,subtree:false});
@@ -387,7 +387,6 @@ export async function openCardWall(main=document.querySelector('#main')){
  P.cleanup=()=>{ro.disconnect();mo.disconnect();for(const el of hidden)el.style.visibility='';};
  root.querySelector('.cw-back-btn').addEventListener('click',()=>closeCardWall(),{signal});
  root.querySelector('.cw-add').addEventListener('click',e=>addToploaders(e.shiftKey?10:1),{signal});
- root.querySelector('.cw-mode').addEventListener('click',()=>setMode(P.mode==='a'?'b':'a'),{signal});
  addEventListener('keydown',e=>{if(e.key==='Escape'&&page===P&&!P.viewer){e.preventDefault();closeCardWall();}},{signal});
  document.addEventListener('pointermove',onHover,{passive:true,capture:true,signal});
  addEventListener('megulit:cards-changed',e=>refresh(e.detail),{signal});
@@ -395,7 +394,6 @@ export async function openCardWall(main=document.querySelector('#main')){
  if(!reduce())root.animate([{opacity:0},{opacity:1}],{duration:260,easing:'cubic-bezier(.2,.7,.2,1)'});
  try{P.state=await call('cards_state');}catch(e){console.warn('cards_state',e);P.state=offlineCall('cards_state',{});}
  if(page!==P)return null;
- P.mode=P.state.mode==='b'?'b':'a';
  build(true);
  return P;
 }
@@ -418,8 +416,6 @@ function updateCount(){
  const P=page;if(!P?.state)return;const filled=P.state.toploaders.filter(t=>t.cardId).length;
  P.root.querySelector('.cw-count').textContent=words().count(filled,P.state.toploaders.length);
  P.root.querySelector('.cw-first').hidden=filled>0;
- const m=P.root.querySelector('.cw-mode');m.setAttribute('aria-checked',String(P.mode==='b'));
- P.root.dataset.mode=P.mode;
 }
 
 /* cells: one <mg-cell> per toploader, kept across refreshes */
@@ -433,13 +429,12 @@ function build(first=false){
  });
  for(const [id,cell] of P.cells)if(!seen.has(id)){cell.node.remove();P.cells.delete(id);}
  if(frag.childNodes.length)P.plane.append(frag);
- /* DOM order follows the toploaders' order (the list mode reads it) */
+ /* DOM order follows the toploaders' order (focus moves through them in that order) */
  const nodes=list.map(t=>P.cells.get(t.id).node);if(nodes.some((n,i)=>P.plane.children[i]!==n))P.plane.append(...nodes);
  updateCount();
  measure();layoutGrid();
- /* the first build sets the wall's view whichever mode it opens in, so switching to the wall later starts from it
-    (opening in the list left the view unset: every toploader stacked in the top left corner) */
- if(first){const z=P.zFit||1;P.view.z=z;P.zoomTarget=z;P.view.x=(P.cols-1)*P.cw/2;P.view.y=Math.max(0,(P.height/z-P.ch)/2-60/z);}
+ /* the first build opens on the top of the wall, centred, at the fitted zoom */
+ if(first){const z=P.zFit||1;P.view.z=z;P.zoomTarget=z;P.view.x=(P.cols-1)*P.cw/2;P.view.y=-1e9;constrain();}
  relayout();
  if(first&&!reduce()){let n=0;for(const cell of P.cells.values()){if(n<36&&onScreen(cell))hangMotion(cell.parts,n++*28+60);}}
 }
@@ -476,62 +471,46 @@ async function addToploaders(count){
   added.forEach((c,i)=>hangMotion(c.parts,i*45));
  }catch(e){console.warn('cards_add_toploaders',e);toast(words().failed);}
 }
-async function setMode(mode){
- const P=page;if(!P||P.switching||mode===P.mode)return;
- P.switching=true;
- try{
-  const first=new Map();for(const c of P.cells.values())if(onScreen(c))first.set(c,c.parts.el.getBoundingClientRect());
-  P.mode=mode;updateCount();measure();layoutGrid();relayout();
-  if(mode==='b'){const pivot=[...first.keys()].sort((a,b)=>a.index-b.index)[0];if(pivot)P.field.scrollTop=Math.max(0,pivot.node.offsetTop-80);}
-  if(!reduce()){
-   /* FLIP: each toploader glides from where it hung to its new place on one spring curve, nearest the centre first */
-   const cx=innerWidth/2,cy=innerHeight/2,anims=[];
-   for(const c of P.cells.values()){
-    const a=first.get(c),b=c.parts.el.getBoundingClientRect();
-    const inView=b.bottom>0&&b.top<innerHeight;
-    if(!a&&!inView)continue;
-    const from=a||{left:b.left,top:b.top+60,width:b.width,height:b.height};
-    const dx=from.left-b.left,dy=from.top-b.top,s=from.width/(b.width||1);
-    const d=Math.hypot(b.left+b.width/2-cx,b.top+b.height/2-cy);
-    anims.push(c.parts.el.animate([{translate:dx+'px '+dy+'px',scale:String(s),opacity:a?1:0},{translate:'0 0',scale:'1',opacity:1}],{duration:SPRING_MS,delay:Math.min(220,d*.18),easing:SPRING_EASE,fill:'backwards'}));
-   }
-   await Promise.all(anims.map(a=>a.finished.catch(()=>{})));
-  }
-  call('cards_set_mode',{mode}).catch(e=>console.warn('cards_set_mode',e));
- }finally{P.switching=false;}
-}
-/* a spring sampled into a CSS linear() curve, for the compositor-run FLIP */
-const SPRING_MS=760;
-const SPRING_EASE=(()=>{const k=210,c=22,pts=[];let x=0,v=0;const steps=60,dt=SPRING_MS/1000/steps;for(let i=0;i<=steps;i++){pts.push(Math.round(x*1000)/1000);for(let j=0;j<8;j++){const a=-k*(x-1)-c*v;v+=a*dt/8;x+=v*dt/8;}}pts[pts.length-1]=1;return 'linear('+pts.join(',')+')';})();
-
 /* ---------- the wall: the library wall's motion, finite ---------- */
 function measure(){
  const P=page;if(!P)return;
  P.width=P.field.clientWidth;P.height=P.field.clientHeight;
  const pod=P.root.querySelector('.cw-pod'),pr=pod.getBoundingClientRect(),fr=P.field.getBoundingClientRect();
  P.podTop=pr.height?pr.top-fr.top:P.height;
+ /* the wall stops above the first-card line and the capsule (whichever is higher) */
+ const hint=P.root.querySelector('.cw-first'),hr=hint&&!hint.hidden?hint.getBoundingClientRect():null;
+ P.floor=Math.min(P.podTop,hr&&hr.height?hr.top-fr.top:P.height)-WALL_GAP;
+}
+/* 2026-12-07 the wall fills the window's width: the side margin (window edge to the outer toploaders) scales with the
+   width, the column count is the one whose toploaders come closest to WALL_PITCH on screen, and the zoom makes those
+   columns fill the width exactly. Narrow windows get fewer columns, wide ones more; rows and gaps scale with the zoom.
+   (Was: 5-8 columns at a fixed 1:1 size with 96 px margins, so 1920 left wide empty sides.) */
+const WALL_CW=212,WALL_CH=318,WALL_PITCH=245,WALL_GAP=18,PIN_UP=40,LABEL_DOWN=52;
+function wallFit(W){
+ const margin=clamp(W*.035,24,72),avail=Math.max(1,W-2*margin),span=c=>c*WALL_CW-(WALL_CW-TL_W);
+ const cols=clamp(Math.round(avail/WALL_PITCH),2,14);
+ return {cols,z:avail/span(cols),margin};
 }
 function layoutGrid(){
  const P=page;if(!P)return;
- P.cw=212;P.ch=318;
- const n=Math.max(1,P.cells.size);
- /* as many columns as fit the window at full size (none cut by its edge); the wall then runs down */
- /* the wall is sized to the window: 5-8 columns, and the whole wall is zoomed so the columns fill the width between the page margins
-    (a fixed 1:1 zoom left a maximised window with small cards); the wheel zooms around that fit */
- const W=P.width||1600,margin=Math.max(40,Math.min(96,W*.05)),want=Math.max(5,Math.min(8,Math.round(W/260)));
- P.cols=Math.min(n,want);
- P.zFit=clamp((W-2*margin)/(Math.max(P.cols,want>n?want:P.cols)*P.cw),.7,1.35);
+ P.cw=WALL_CW;P.ch=WALL_CH;
+ const n=Math.max(1,P.cells.size),fit=wallFit(P.width||1600);
+ P.cols=Math.min(n,fit.cols);P.zFit=fit.z;P.margin=fit.margin;
  P.rows=Math.ceil(n/P.cols);
 }
+/* x: centred on the columns, a little give sideways only when zoomed in past the width;
+   y: from the first row's pins one margin below the top to the last row's labels just above the floor */
 function constrain(){
- const P=page,v=P.view;
- const cx0=(P.cols-1)*P.cw/2,cy0=(P.rows-1)*P.ch/2;
- const rangeX=Math.max(0,(P.cols*P.cw-P.width/v.z)/2+P.cw*.15),rangeY=Math.max(0,(P.rows*P.ch-P.height/v.z)/2+P.ch*.15+120/v.z);
- v.x=clamp(v.x,cx0-rangeX,cx0+rangeX);v.y=clamp(v.y,cy0-rangeY,cy0+rangeY);
+ const P=page,v=P.view,z=v.z;
+ const cx0=(P.cols-1)*P.cw/2,rangeX=Math.max(0,(P.cols*P.cw-P.width/z)/2+P.cw*.15);
+ v.x=clamp(v.x,cx0-rangeX,cx0+rangeX);
+ const top=Math.max(28,P.margin||0),yMin=(P.height/2-top)/z-TL_H/2-PIN_UP;
+ const yMax=(P.rows-1)*P.ch+TL_H/2+LABEL_DOWN-((P.floor??P.height)-P.height/2)/z;
+ v.y=clamp(v.y,yMin,Math.max(yMin,yMax));
 }
-function relayout(){const P=page;if(!P)return;P.painted='';if(P.mode==='a')paint();else for(const c of P.cells.values()){if(c.t){c.node.style.transform='';c.node.style.opacity='';c.t=c.o='';}}}
+function relayout(){const P=page;if(!P)return;P.painted='';paint();}
 function paint(){
- const P=page;if(!P||P.mode!=='a'||!P.cells.size)return;
+ const P=page;if(!P||!P.cells.size)return;
  constrain();
  const {x,y,z}=P.view,cx=P.width/2,cy=P.height/2,cw=P.cw,ch=P.ch;
  const stamp=x.toFixed(2)+' '+y.toFixed(2)+' '+z.toFixed(4)+' '+P.width+' '+P.height+' '+P.smear.toFixed(4)+' '+P.cells.size;
@@ -557,7 +536,6 @@ function paint(){
 /* bring a toploader to the middle before a motion plays on it (a short glide of the view, then rest) */
 function reveal(cell){
  const P=page;if(!P)return Promise.resolve();
- if(P.mode==='b'){const r=cell.node.getBoundingClientRect(),f=P.field.getBoundingClientRect();if(r.top<f.top+40||r.bottom>f.bottom-90){P.field.scrollTo({top:P.field.scrollTop+r.top-f.top-f.height/2+r.height/2,behavior:reduce()?'auto':'smooth'});return new Promise(r=>setTimeout(r,reduce()?0:420));}return Promise.resolve();}
  const col=cell.index%P.cols,row=Math.floor(cell.index/P.cols),tx=col*P.cw,ty=row*P.ch;
  const r=cell.parts.el.getBoundingClientRect();if(r.left>40&&r.right<innerWidth-40&&r.top>60&&r.bottom<innerHeight-120&&Math.hypot(tx-P.view.x,ty-P.view.y)*P.view.z<P.height*.36)return Promise.resolve();
  const s=new Spring({x:P.view.x,y:P.view.y},v=>{P.view.x=v.x;P.view.y=v.y;P.moving(true);paint();},{x:.4,y:.4});
@@ -600,7 +578,7 @@ function wireWall(P){
  const queue=()=>{if(!P.raf)P.raf=requestAnimationFrame(frame);};
  P.queue=queue;
  field.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0||P.mode!=='a')return;
+  if(!e.isPrimary||e.button!==0)return;
   P.glide?.stop();coastEnd=vx=vy=0;queue();lastMove=performance.now();suppress=false;
   drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:P.view.x,y:P.view.y,active:false};
  },{signal});
@@ -622,7 +600,6 @@ function wireWall(P){
  };
  addEventListener('pointerup',end,{signal});addEventListener('pointercancel',end,{signal});field.addEventListener('lostpointercapture',end,{signal});
  field.addEventListener('wheel',e=>{
-  if(P.mode!=='a')return;
   e.preventDefault();if(drag)return;P.glide?.stop();coastEnd=vx=vy=0;
   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?field.clientHeight:1);
   P.zoomTarget=clamp(P.zoomTarget*Math.exp(-delta*.0015),(P.zFit||1)*.6,(P.zFit||1)*1.6);
@@ -988,4 +965,4 @@ function openViewer(cell){
 }
 
 /* test hooks for the headless checks (validation/card-wall-*.cjs) */
-if(window.__MEGULIT_TEST_TRANSPORT__)window.__megulitCardWall={open:openCardWall,close:closeCardWall,page:()=>page,insertMotion,hangMotion,scuffPicks,sleeveY,inMouth,binProgress,setMode,activate,refresh,stillTransform};
+if(window.__MEGULIT_TEST_TRANSPORT__)window.__megulitCardWall={open:openCardWall,close:closeCardWall,page:()=>page,insertMotion,hangMotion,scuffPicks,sleeveY,inMouth,binProgress,activate,refresh,stillTransform};

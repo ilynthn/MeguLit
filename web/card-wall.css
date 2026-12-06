@@ -38,13 +38,8 @@
 .cw-field{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .cw-page.cw-dragging .cw-field{cursor:grabbing}
 .cw-plane{position:absolute;inset:0}
-.cw-page[data-mode=b] .cw-sigil{display:none}
 .cw-plane>mg-cell{display:block;position:absolute;left:0;top:0;width:168px;height:226px;will-change:transform}
 .cw-tl.cw-anim .cw-hang{will-change:transform}
-/* simple list: the library's simple mode, a scrolling grid */
-.cw-page[data-mode=b] .cw-field{overflow-y:auto;overflow-x:hidden;touch-action:auto;cursor:default}
-.cw-page[data-mode=b] .cw-plane{position:relative;inset:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));justify-items:center;row-gap:70px;padding:78px max(32px,4vw) 150px}
-.cw-page[data-mode=b] .cw-plane>mg-cell{position:relative;will-change:auto}
 
 /* ---------- the toploader ---------- */
 .cw-tl{position:relative;display:block;width:168px;height:226px;outline:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -127,7 +122,6 @@
 /* ---------- the capsule: the library's capsule, at the bottom ---------- */
 .field-search.cw-pod{position:absolute;top:auto;left:50%;bottom:22px;transform:translateX(-50%);z-index:5;backdrop-filter:blur(14px) saturate(1.2)}
 .cw-pod .side{flex:0 0 96px}
-.cw-pod .cw-mode{margin:0 8px}
 .cw-title{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:150px;padding:0 6px;line-height:1}
 .cw-title b{font:400 15px/1 var(--g-serif-ja,serif);letter-spacing:.06em;color:var(--g-t1)}
 .cw-title small{font:500 10.5px/1 var(--t-mono,monospace);letter-spacing:.14em;color:var(--g-t2);font-variant-numeric:tabular-nums}
@@ -158,8 +152,7 @@
 /* the museum label under a filled toploader: the work's title, quiet, one line */
 .cw-label{position:absolute;left:-18px;right:-18px;top:238px;margin:0;text-align:center;font:400 13px/1.35 var(--g-serif-ja,serif);letter-spacing:.02em;color:#c9bfae;transition:color .3s ease;pointer-events:none}
 .cw-label b{font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
-.cw-label small{display:none}
-.cw-page:not([data-mode=b]) .cw-tl:not(.is-filled) .cw-label{display:none}
+.cw-tl:not(.is-filled) .cw-label{display:none}
 .cw-first{position:absolute;left:50%;bottom:86px;z-index:5;margin:0;transform:translateX(-50%);max-width:min(560px,80%);text-align:center;font:400 13px/1.6 var(--g-serif,serif);letter-spacing:.06em;color:var(--g-t2,#c3ab9c);pointer-events:none;text-wrap:balance}
 .cw-pod{z-index:6}
 .cw-toast{z-index:21}
@@ -236,15 +229,6 @@
 /* the ask stands by the bin */
 .cw-confirm{display:block;background:transparent}
 .cw-confirm-box{position:absolute;width:min(360px,calc(100% - 48px))}
-/* simple list: real rows, a small toploader beside the title, source and date */
-.cw-page[data-mode=b] .cw-plane{grid-template-columns:repeat(auto-fill,minmax(400px,1fr));justify-items:stretch;row-gap:0;column-gap:48px;padding:56px max(40px,5vw) 150px}
-.cw-page[data-mode=b] .cw-plane>mg-cell{width:auto;height:112px;border-bottom:1px solid var(--g-rule,rgba(237,181,110,.11))}
-.cw-page[data-mode=b] .cw-plane .cw-tl{zoom:.38;rotate:none;translate:none;margin:42px 0 0 6px}
-.cw-page[data-mode=b] .cw-plane .cw-pin,.cw-page[data-mode=b] .cw-plane .cw-tab{display:none}
-.cw-page[data-mode=b] .cw-plane .cw-label{display:block;zoom:2.632;left:84px;right:auto;top:50%;width:300px;transform:translateY(-50%);text-align:left;font-size:15px}
-.cw-page[data-mode=b] .cw-plane .cw-tl:not(.is-filled) .cw-label{display:block;color:var(--g-t3,#8a746b)}
-.cw-page[data-mode=b] .cw-plane .cw-label b{-webkit-line-clamp:2}
-.cw-page[data-mode=b] .cw-plane .cw-label small{display:block;margin-top:7px;font:400 12px/1 var(--g-serif,serif);letter-spacing:.04em;color:var(--g-t3,#8a746b)}
 @media (prefers-reduced-motion:reduce){.cw-drop{transition:none}}
 
 /* hover: one quick light across the plastic */

@@ -22,7 +22,7 @@ function setup(){
  fs.mkdirSync(path.join(root,'data','assets','covers'),{recursive:true});fs.writeFileSync(path.join(root,'data','assets','covers','c.png'),PNG);
  const db=fakeDb([{id:'g1',title:'sample',executable:exe,cover:'c.png'}]);return {root,exe,db};}
 
-test('a fresh wall has 50 empty Toploaders, mode a',()=>{const {root}=setup();const s=wall.state(root);assert.equal(s.toploaders.length,50);assert.ok(s.toploaders.every(t=>t.cardId===null));assert.equal(s.mode,'a');assert.deepEqual(s.cards,[]);});
+test('a fresh wall has 50 empty Toploaders and no layout mode',()=>{const {root}=setup();const s=wall.state(root);assert.equal(s.toploaders.length,50);assert.ok(s.toploaders.every(t=>t.cardId===null));assert.equal('mode' in s,false);assert.deepEqual(s.cards,[]);});
 
 test('only the CG the save marks is offered; unmarked CGs never appear',()=>{
  const {root,db}=setup();wall.unlocked(db,root,'g1');const list=wall.unlocked(db,root,'g1');const ids=list.map(x=>x.id).sort();
@@ -44,7 +44,7 @@ test('cards_create refuses a locked or made-up source',()=>{
  for(const srcId of ['save:ev102a','save:ev103a','seen:bg_school','shot:../../x.jpg','x'])assert.throws(()=>wall.create(db,root,{gameId:'g1',srcId}),/CARD_SOURCE_LOCKED/);
  assert.throws(()=>wall.handle(db,root,{action:'cards_image',gameId:'g1',srcId:'save:ev102a'}),/CARD_SOURCE_LOCKED/);});
 
-test('create, insert, eject, delete, add Toploaders, mode',()=>{
+test('create, insert, eject, delete, add Toploaders',()=>{
  const {root,db}=setup();
  const card=wall.handle(db,root,{action:'cards_create',gameId:'g1',kind:'cg',srcId:'save:ev101a',still:{x:2,y:-1,scale:0.2}});
  assert.equal(card.initial,'S');assert.deepEqual(card.still,{x:1,y:0,scale:1});assert.match(card.src,/^data:image\//);assert.equal(card.full,undefined,'the big picture is not sent with every state');assert.match(wall.handle(db,root,{action:'cards_full',cardId:card.id}).full,/^data:image\//);
@@ -52,7 +52,6 @@ test('create, insert, eject, delete, add Toploaders, mode',()=>{
  s=wall.handle(db,root,{action:'cards_insert',toploaderId:'t5',cardId:card.id});assert.equal(s.toploaders[3].cardId,null);assert.equal(s.toploaders[5].cardId,card.id);
  s=wall.handle(db,root,{action:'cards_eject',toploaderId:'t5'});assert.equal(s.toploaders[5].cardId,null);assert.equal(s.cards.length,1);
  s=wall.handle(db,root,{action:'cards_add_toploaders',count:3});assert.equal(s.toploaders.length,53);
- s=wall.handle(db,root,{action:'cards_set_mode',mode:'b'});assert.equal(s.mode,'b');
  wall.handle(db,root,{action:'cards_insert',toploaderId:'t0',cardId:card.id});
  s=wall.handle(db,root,{action:'cards_delete',cardId:card.id});assert.equal(s.cards.length,0);assert.equal(s.toploaders[0].cardId,null);
  assert.equal(fs.readdirSync(path.join(root,'data','cards','img')).length,0);});
@@ -94,8 +93,18 @@ test('an unsuccessful crop or thumbnail leaves no new card or picture',t=>{
 
 test('a damaged cards.json falls back to a clean wall; writes leave no temp files',()=>{
  const {root}=setup();fs.mkdirSync(path.join(root,'data','cards'),{recursive:true});fs.writeFileSync(path.join(root,'data','cards','cards.json'),'{oops');
- assert.equal(wall.state(root).toploaders.length,50);wall.handle(null,root,{action:'cards_set_mode',mode:'b'});
+ assert.equal(wall.state(root).toploaders.length,50);wall.handle(null,root,{action:'cards_add_toploaders',count:1});
  assert.deepEqual(fs.readdirSync(path.join(root,'data','cards')).filter(f=>/tmp|lock/.test(f)),[]);});
+
+/* 2026-12-07 the simple list is gone (owner: only the wall): a cards.json an older version saved in list mode opens
+   as the wall, its 'mode' key is dropped on the next write, and the switch action no longer exists */
+test('a wall saved in the old list mode loads as the wall; the mode key is dropped on the next write',()=>{
+ const {root}=setup();const dir=path.join(root,'data','cards'),file=path.join(dir,'cards.json');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(file,JSON.stringify({version:1,toploaders:[{id:'t0',cardId:null,order:0},{id:'t1',cardId:null,order:1}],cards:[],mode:'b'}));
+ const s=wall.state(root);assert.equal(s.toploaders.length,2);assert.equal('mode' in s,false);
+ wall.handle(null,root,{action:'cards_add_toploaders',count:1});
+ const saved=JSON.parse(fs.readFileSync(file,'utf8'));assert.equal(saved.toploaders.length,3);assert.equal('mode' in saved,false);
+ assert.throws(()=>wall.handle(null,root,{action:'cards_set_mode',mode:'b'}),/UNKNOWN_ACTION/);});
 
 test('cards_games lists games with at least one picture',()=>{
  const {root,exe}=setup();const store=require('../services/store.cjs'),orig=store.games;
