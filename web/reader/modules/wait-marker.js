@@ -13,8 +13,10 @@
   for(const reader of readers){const current=reader.querySelector('.megulit-island-pair.megulit-island-current')||reader.querySelector('.megulit-island-pair');if(current){const ja=current.querySelector('.sentence-text');if(visible(ja))return ja;}const ja=reader.querySelector('.sentence-text');if(visible(ja)&&ja.textContent.trim())return ja;const cn=reader.querySelector('.megulit-cn-output:not([data-state=error])');if(visible(cn)&&cn.textContent.trim())return cn;}
   return null;
  }
+ /* without a fresh frame of the game's marker there is nothing to place: target() reads every reader's style and boxes, and
+    this runs on each change of the page (the Alt+T menu opening, a typed character) and every 150 ms */
  function place(){
-  const parent=target();if(!png||!parent||performance.now()-lastAt>450){if(image?.isConnected)image.remove();return;}
+  const parent=png&&performance.now()-lastAt<=450?target():null;if(!parent){if(image?.isConnected)image.remove();return;}
   if(!image){image=document.createElement('img');image.className='megulit-inline-wait';image.alt='';image.setAttribute('aria-hidden','true');image.draggable=false;}
   if(image.getAttribute('src')!=='data:image/png;base64,'+png)image.src='data:image/png;base64,'+png;
   image.style.width=aspect+'em';if(image.parentNode!==parent||parent.lastChild!==image)parent.append(image);

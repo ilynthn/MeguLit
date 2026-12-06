@@ -119,7 +119,7 @@
  // (black) pixels when the region grows, which showed as black blocks for the first frame of a menu or the backlog.
  // Damage the whole viewport for two frames before the native side applies the new region.
  let damage=null,damageFrames=0;
- function repaint(){if(!document.body)return;if(!damage){damage=document.createElement('div');damage.setAttribute('aria-hidden','true');damage.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:rgba(0,0,0,.004);contain:strict';}
+ function repaint(){if(!document.body)return;if(!damage){damage=document.createElement('div');damage.setAttribute('aria-hidden','true');damage.setAttribute('data-megulit-repaint','');damage.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:rgba(0,0,0,.004);contain:strict';}
   if(!damage.isConnected)document.body.append(damage);const serial=++damageFrames;damage.style.opacity=damage.style.opacity==='1'?'.99':'1';
   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(serial===damageFrames)damage.remove();}));}
  // force: send even if nothing changed (the native side dropped its regions, e.g. after binding a game).
