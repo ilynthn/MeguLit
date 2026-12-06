@@ -13,7 +13,8 @@ const ADVANCED=T('高级','Advanced','詳細');
 const SPEC={
  translation:{all:{groups:[{parts:[['tiles',['enabled','scriptTranslation','contextEnabled'],3],['rows',['learnerLanguage']]]}],
   more:['reviewEngine','localContext','contextLines','contextTokens','memoryTokens','memoryComplete','contextPrice','scriptColdRun'],
-  seg:['learnerLanguage'],dep:{contextLines:'contextEnabled',contextTokens:'contextEnabled',memoryTokens:'contextEnabled',memoryComplete:'contextEnabled',contextPrice:'contextEnabled'}}},
+  seg:['learnerLanguage'],dep:{contextLines:'contextEnabled',contextTokens:'contextEnabled'}}},
+ /* 游戏档案 (memoryTokens, memoryComplete) and the price run without 上下文翻译 (core/providers.cjs withMemory, services/game-memory-job.cjs), so they always show */
  lookup:{all:{groups:[
   {title:T('查词','Lookup','辞書引き'),parts:[['rows',['lookup_mode']],['tiles',['show_related_entries'],3]]},
   {title:T('高亮与标记','Highlighting','色分け・下線'),parts:[['tiles',['word_highlight_enabled','underline_mined_words','underline_names'],3],

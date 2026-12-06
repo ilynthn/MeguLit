@@ -85,6 +85,26 @@ test('the long settings pages fit far shorter and every setting is still found',
  assert.equal(saved.lookup_mode,'hover');assert.equal(saved.track_unknown_words,true);
 });
 
+test('with 上下文翻译 off, only its own sliders hide; 游戏档案 and the price stay reachable',{skip:!hasEdge,timeout:180000},async t=>{
+ /* #1943 review: 游戏档案 completion runs without context translation, so its switch and budget must not disappear with it */
+ const {service,browser}=await openSettings(t);
+ const off=await browser.evaluate(`(async()=>{await __open('translation');const form=document.querySelector('.settings-content form.settings-compact'),row=k=>form.elements.namedItem(k).closest('.settings-row');
+  const box=form.elements.namedItem('contextEnabled');box.checked=false;box.dispatchEvent(new Event('change',{bubbles:true}));form.querySelector('details.sc-more').open=true;
+  return Object.fromEntries(['contextLines','contextTokens','memoryTokens','memoryComplete','contextPrice'].map(k=>[k,row(k).checkVisibility()]));})()`);
+ assert.deepEqual(off,{contextLines:false,contextTokens:false,memoryTokens:true,memoryComplete:true,contextPrice:true});
+ let saved;for(let i=0;i<100;i++){saved=(await service.call({action:'settings_get',profile:''})).values.translation;if(saved.contextEnabled===false)break;await new Promise(r=>setTimeout(r,100));}
+ assert.equal(saved.contextEnabled,false);
+ /* the page is drawn again from the saved values: the 游戏档案 rows still come up from the search */
+ const label=key=>fields.find(f=>f.key===key).label.zh;
+ const found=await browser.evaluate(`(async()=>{const out={};for(const [key,label] of ${JSON.stringify(['memoryComplete','memoryTokens'].map(k=>[k,label(k)]))}){__quiet();
+   const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));
+   [...document.querySelectorAll('.settings-search-results [data-result]')].find(b=>b.querySelector('span').textContent===label).click();
+   let row=null;for(let i=0;i<200&&!(row&&row.checkVisibility()&&row.closest('form.settings-compact'));i++){await __sleep(50);row=document.querySelector('.settings-content form.settings-compact')?.elements.namedItem(key)?.closest('.settings-row');}
+   out[key]={visible:!!row?.checkVisibility(),contextOn:document.querySelector('.settings-content form').elements.namedItem('contextEnabled').checked};}
+  return out;})()`);
+ assert.deepEqual(found,{memoryComplete:{visible:true,contextOn:false},memoryTokens:{visible:true,contextOn:false}});
+});
+
 test('特效: two preset cards, a grid of switches, strengths only for effects that are on',{skip:!hasEdge,timeout:180000},async t=>{
  const {browser}=await openSettings(t);
  const fx=await browser.evaluate(`(async()=>{await __open('fx');const c=document.querySelector('.settings-content'),read=()=>JSON.parse(localStorage.getItem('megulit.fx.v1')||'null');
