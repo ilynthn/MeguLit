@@ -40,10 +40,10 @@ async function runFixture(mode, root) {
     // New child directories inherit a denial of FILE_ADD_FILE. Creating EBWebView still succeeds.
     // The receipt and the application log stay writable outside those child directories.
     const options = { encoding: 'utf8', windowsHide: true };
-    const identity = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], options);
+    const identity = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
     assert.equal(identity.status, 0, identity.stderr);
     const sid = identity.stdout.match(/S-1-[0-9-]+/)[0];
-    const acl = spawnSync('icacls.exe', [cache, '/deny', '*' + sid + ':(CI)(IO)(WD)'], options);
+    const acl = spawnSync('icacls.exe', [cache, '/deny', '*' + sid + ':(CI)(IO)(WD)'], { encoding: 'utf8', windowsHide: true });
     assert.equal(acl.status, 0, acl.stderr);
     fs.writeFileSync(path.join(cache, 'keep'), 'original');
   }
