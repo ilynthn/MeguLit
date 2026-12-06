@@ -51,6 +51,8 @@ test('沉浸模式 is part of 读取与显示: found, shown, saved to its own sc
  assert.equal(landed.active,'embedding');assert.equal(landed.title,'读取与显示');
  assert.ok(!landed.nav.includes('immersion'),'沉浸模式 has no page of its own: '+landed.nav);
  assert.deepEqual(landed.groups,['读取台词','隐藏原文与点击等待图标','沉浸模式与对话框检测']);
+ /* 后台准备加密剧本 (moved here from 翻译, still saved as translation.scriptColdRun) sits with the other 读取台词 switches */
+ assert.equal(await browser.evaluate(`document.querySelector('[data-search-key=scriptColdRun]')?.closest('.sc-group')?.querySelector('.sc-title')?.textContent||''`),'读取台词');
  assert.ok(landed.immersion&&landed.hookHide);assert.match(landed.intro,/拿到游戏的台词/);
 
  /* every setting of the merged pages is found by the search, labelled with the page it is on, and shown when picked */
