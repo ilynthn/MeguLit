@@ -148,6 +148,9 @@ for (const [identity, elevated] of [['管理员', true], ['普通', false]]) tes
   const hidden = chromium.launches.at(-1);
   assert.equal(hidden.headless, true);
   assert.equal(hidden.ua, UA);
+  // 退出登录后不再带回这次会话。
+  await call('logout', { id: site.id });
+  assert.equal((await call('browse', { id: site.id })).auth, 'verify');
 });
 
 test('普通身份运行、还没验证时，后台浏览报需要验证，而不是连不上', async t => {
@@ -177,6 +180,11 @@ test('网站连不上时说明是域名解析、超时、被拒还是代理的�
     }
   }
   for (const texts of Object.values(shown)) assert.equal(texts.size, 4);
+  // 页面迟迟不响应（调试管道超时）也按超时提示。
+  for (const locale of ['zh', 'ja', 'en']) {
+    const w = discoverMessages(locale);
+    assert.equal(errorText(w, 'NOVEL_WEBSITE_BROWSER_TIMEOUT', w.unavailable), w.websiteTimeout);
+  }
   assert.match(errorText(discoverMessages('zh'), 'NOVEL_WEBSITE_DNS', ''), /域名解析失败/);
   assert.match(errorText(discoverMessages('zh'), 'NOVEL_WEBSITE_TIMEOUT', ''), /需要代理/);
 });

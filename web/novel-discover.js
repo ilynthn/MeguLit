@@ -160,7 +160,7 @@ export function errorText(w, code, fallback) {
   return w.storageError(code) || w.web.errors[code] || ({
     BOOK_SITE_UNSUPPORTED_CATALOG: w.unsupportedCatalog + ' ' + w.web.siteHelp,
     NOVEL_EPUB_ENCRYPTED: w.epubEncrypted, NOVEL_EPUB_PACKAGE: w.epubPackage, NOVEL_EPUB_CONTENT: w.epubContent, NOVEL_EPUB_DAMAGED: w.epubDamaged,
-    NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_DNS: w.websiteDns, NOVEL_WEBSITE_TIMEOUT: w.websiteTimeout,
+    NOVEL_WEBSITE_BROWSER_MISSING: w.websiteBrowser, NOVEL_WEBSITE_DNS: w.websiteDns, NOVEL_WEBSITE_TIMEOUT: w.websiteTimeout, NOVEL_WEBSITE_BROWSER_TIMEOUT: w.websiteTimeout,
     NOVEL_WEBSITE_REFUSED: w.websiteRefused, NOVEL_WEBSITE_PROXY: w.websiteProxy, NOVEL_WEBSITE_BROWSER_CLOSED: w.websiteBrowserClosed, NOVEL_WEBSITE_CATALOG_UNAVAILABLE: w.catalogUnavailable,
     BOOK_SITE_UNCONFIGURED: w.unconfigured, BOOK_SITE_INVALID_ORIGIN: w.invalidOrigin, BOOK_SITE_INVALID_PROXY: w.invalidProxy, BOOK_SITE_AUTH: w.auth,
     BOOK_SITE_DOWNLOAD_LINK: w.noLink, BOOK_SITE_DOWNLOAD_LIMIT: w.limit, BOOK_SITE_RATE_LIMIT: w.rate, NOVEL_FILE_TOO_LARGE: w.large,

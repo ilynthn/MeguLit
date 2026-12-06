@@ -45,15 +45,8 @@ const networkErrors = [
   [/CONNECTION_(?:REFUSED|RESET|CLOSED|ABORTED|FAILED)|EMPTY_RESPONSE|SSL_|CERT_/, 'NOVEL_WEBSITE_REFUSED']
 ];
 
-async function openSite(browser, url, visible) {
-  let result;
-  try { result = await browser.navigate(url); }
-  catch (error) {
-    if (error.message !== 'NOVEL_WEBSITE_BROWSER_TIMEOUT') throw error;
-    // A visible window keeps loading a slow site; the user sees it finish or fail there.
-    if (visible) return;
-    throw Error('NOVEL_WEBSITE_TIMEOUT');
-  }
+async function openSite(browser, url) {
+  const result = await browser.navigate(url);
   if (result?.errorText) throw Error(networkErrors.find(([pattern]) => pattern.test(result.errorText))?.[1] || 'BOOK_SITE_UNAVAILABLE');
 }
 
@@ -66,7 +59,7 @@ async function ensureBrowser(state, options, visible = false) {
     try {
       // Session-only cookies from a verification window the user has since closed.
       if (state.cookies.length) await browser.restoreCookies(state.cookies);
-      await openSite(browser, options.url, visible);
+      await openSite(browser, options.url);
       for (let attempt = 0; attempt < 12; attempt++) {
         if (await browser.evaluate('location.href !== "about:blank" && document.readyState !== "loading"').catch(() => false)) break;
         await new Promise(resolve => setTimeout(resolve, 180));
