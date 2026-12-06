@@ -129,8 +129,8 @@ function alignChapter(jaBlocks = [], zhBlocks = [], refine = true) {
   /* 组装成行，保持日文原有的空行和插图 */
   const rows = [];
   /* 每段汉化（按它在汉化里的序号）落在哪一行：插图按序号找位置，同样的字出现两次也不会找错 */
-  const rowOfZh = new Map();
-  const place = (row, indices = []) => { for (const index of indices) rowOfZh.set(index, row); rows.push(row); };
+  const indicesOfRow = new Map();
+  const place = (row, indices) => { indicesOfRow.set(row, indices); rows.push(row); };
   const pendingExtras = new Map();
   for (const extra of extras.reverse()) {
     if (!pendingExtras.has(extra.after)) pendingExtras.set(extra.after, []);
@@ -162,28 +162,25 @@ function alignChapter(jaBlocks = [], zhBlocks = [], refine = true) {
     flushExtras(k);
     k++;
   }
-  const refined = new Map();
-  const result = refine ? rows.flatMap(row => {
-    if (!row.ja || row.state === 'merged') return [row];
+  const rowOfZh = new Map();
+  const result = rows.flatMap(row => {
+    const indices = indicesOfRow.get(row) || [];
+    for (const index of indices) rowOfZh.set(index, row);
+    if (!refine || !row.ja || row.state === 'merged') return [row];
     const ja = sentences(row.ja, 'ja');
     if (ja.length === 1) return [row];
     if (!row.zh.length) return ja.map(block => ({ ...row, ja: block }));
-    const zh = row.zh.flatMap(text => sentences({ t: 'p', text }, 'zh'));
-    const parts = alignChapter(ja, zh, false).rows;
-    refined.set(row, parts);
+    const paragraphs = row.zh.map(text => sentences({ t: 'p', text }, 'zh').filter(hasWords));
+    const parts = alignChapter(ja, paragraphs.flat(), false).rows;
+    // Without merges, each retained Chinese sentence has one output row, in source order.
+    const translated = parts.filter(part => part.zh.length);
+    let end = 0;
+    paragraphs.forEach((paragraph, i) => {
+      end += paragraph.length;
+      rowOfZh.set(indices[i], translated[end - 1]);
+    });
     return parts;
-  }) : rows;
-  // Keep the illustration next to its Chinese paragraph, even when the Japanese edition adds a sentence after it.
-  const offsets = new Map();
-  for (const [index, row] of rowOfZh) {
-    const parts = refined.get(row);
-    if (!parts) continue;
-    const end = (offsets.get(row) || 0) + zh[index].text.length;
-    offsets.set(row, end);
-    let offset = 0;
-    const anchor = parts.find(part => (offset += part.zh.join('').length) >= end);
-    if (anchor) rowOfZh.set(index, anchor);
-  }
+  });
   placeZhImages(result, zhBlocks, rowOfZh);
   const count = state => result.filter(row => row.state === state).length;
   return {

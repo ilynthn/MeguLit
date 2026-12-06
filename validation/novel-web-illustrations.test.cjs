@@ -157,6 +157,19 @@ test('同一句汉化出现两次时，插图跟着它真正前面那一段（�
   assert.equal(rows[at + 1].zh?.[0], '推开了门。');
 });
 
+test('段内独立标点不占译文行，随后插图仍紧跟最后一句汉化', () => {
+  const src = 'https://img3.readpai.com/galaxy.jpg';
+  const p = text => ({ t: 'p', text });
+  for (const separator of ['……。', '']) {
+    const ja = [p('山頂に着いた。' + separator + '銀河を見た。'), p('天文台に戻った。')];
+    const zh = [p('到了山顶。' + separator + '看到了银河。'), { t: 'img', src }, p('回到天文台。')];
+    const { rows } = alignChapter(ja, zh);
+    assert.deepEqual(rows.flatMap(row => row.t === 'img' ? [row.src] : row.zh), [
+      '到了山顶。', '看到了银河。', src, '回到天文台。',
+    ]);
+  }
+});
+
 test('HTTP 只拿到前几段 / 插图块没给：标出要用隐藏 WebView 取整章；取回的各页存进按章缓存，再读就是完整的', async t => {
   const truncated = `<html><body><div id="mlfy_main_text"><h1>序章</h1><div id="TextContent" class="TextContent"><p>第一段。</p><p>第二段……（內容加載失敗！請刷新或更換瀏覽器）</p></div></div>
     <div class="mlfy_page"><a href="/novel/73/10687.html">下一页</a></div></body></html>`;

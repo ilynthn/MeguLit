@@ -619,7 +619,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       zhIndex: () => work.chapters?.[reading.index]?.zh ?? null,
       zhTitle: () => zhTitleOf(reading.index),
       pairedEdition: () => pairedEdition(work, w),
-      volumePictures: () => reading?.parts.at(-1)?.result.volumePictures || [],
+      volumePictures: () => reading?.parts.flatMap(part => part.result.volumePictures) || [],
       shelved: () => shelved.has(work.ja.id),
       /* 本话译文来自哪：正文里不标（出戏），放在目录和阅读设置里 */
       sources: () => {

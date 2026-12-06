@@ -876,7 +876,7 @@ export function createBookReader(ctx) {
     for (const section of holder.children) {
       for (const block of section.tagName === 'SECTION' ? section.children : [section]) {
         const img = block.classList.contains('nw-img') ? block.querySelector('img') : null;
-        if (img && (section.dataset.part == null || Number(section.dataset.part) === ctx.chapterIndex())) out.push({ ord, src: img.getAttribute('src') });
+        if (img) out.push({ ord, src: img.getAttribute('src') });
         ord++;
       }
     }

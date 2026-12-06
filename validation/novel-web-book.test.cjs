@@ -418,6 +418,12 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await chapterCalls(2) - beforeTwo, 1, '下一话只请求一次');
     assert.deepEqual(await ev(`[...document.querySelectorAll('.nwb-flow .nwb-chapter-head h2')].map(h => h.textContent)`), ['プロローグ', '第一話　春の窓'], '接上的下一话从章首开始，第一块没被吞掉');
     assert.ok(await ev(`document.querySelectorAll('.nwb-sentinel').length`) <= 1);
+    await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pictures"]').click()`);
+    const previousPicture = await ev(`document.querySelector('.nwb-flow .nw-img').dataset.ord`);
+    assert.equal(await ev(`!!document.querySelector('[data-nwb-picture="${previousPicture}"]')`), true, '预加载下一话后仍能从插图页签跳回上一话的图');
+    await ev(`document.querySelector('[data-nwb-picture="${previousPicture}"]').click()`);
+    assert.equal(await ev(`(() => { const image = document.querySelector('.nwb-flow .nw-img').getBoundingClientRect(); const flow = book().flow.getBoundingClientRect(); return image.top < flow.bottom && image.bottom > flow.top; })()`), true);
+    await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="chapters"]').click(); press('Escape')`);
     await ev(`pick('writing','v')`);
     const flowStart = await ev(`document.querySelector('.nwb-flow').scrollLeft`);
     assert.ok(await ev(`(f => f.scrollWidth > f.clientWidth + 100)(document.querySelector('.nwb-flow'))`), '竖排的长卷横着展开');
