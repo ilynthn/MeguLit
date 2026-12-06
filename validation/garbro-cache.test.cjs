@@ -98,3 +98,82 @@ test('maintenance retries a locked retired copy, keeps an under-budget entry and
  assert.equal(fs.existsSync(retired),false);
  assert.equal(fs.readFileSync(path.join(keep,'scene.txt'),'utf8'),'scene');
 });
+
+test('a terminated extraction worker releases its stage and stops pinning the completed archive',async t=>{
+ const {root,archive}=fixture(t),file=archive('interrupted'),dir=g.cacheDir(file);
+ const {Worker}=require('node:worker_threads'),{once}=require('node:events');
+ const store=require('../services/garbro-cache.cjs');
+ async function startWorker(){
+  const worker=new Worker(`
+   const {workerData,parentPort}=require('node:worker_threads'),fs=require('node:fs'),path=require('node:path');
+   require(workerData.packs).RuntimePacks.prototype.installed=()=>true;
+   require('node:child_process').spawnSync=(_ps,args)=>{
+    const tmp=args[args.indexOf('-Out')+1];
+    fs.mkdirSync(tmp,{recursive:true});
+    const partial=path.join(tmp,'partial');fs.writeFileSync(partial,'unfinished');
+    parentPort.postMessage({partial,host:args[args.indexOf('-StageLock')+1]});Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0);
+   };
+   require(workerData.reader).unpackSync(workerData.file);
+  `,{eval:true,workerData:{file,packs:require.resolve('../core/runtime-packs.cjs'),reader:require.resolve('../services/original-engines/garbro.cjs')}});
+  t.after(()=>worker.terminate());
+  const [stage]=await once(worker,'message');
+  return {worker,...stage};
+ }
+ const abandoned=await startWorker(),active=await startWorker();
+ await abandoned.worker.terminate();
+ const lstat=fs.promises.lstat.bind(fs.promises);
+ let oversized=abandoned.partial;
+ t.mock.method(fs.promises,'lstat',async(file,...args)=>{
+  const stat=await lstat(file,...args);
+  if(file===oversized)stat.size=2*1024**3+1;
+  return stat;
+ });
+ t.mock.method(require('../core/runtime-packs.cjs').RuntimePacks.prototype,'installed',()=>true);
+ t.mock.method(require('node:child_process'),'spawnSync',(_ps,args)=>{
+  const tmp=args[args.indexOf('-Out')+1];fs.mkdirSync(tmp,{recursive:true});fs.writeFileSync(path.join(tmp,'scene.txt'),'finished');
+  return {stdout:JSON.stringify({format:'ZIP',files:['scene.txt'],bytes:8})};
+ });
+ g.unpackSync(file);
+ await store.schedule(root);
+ assert.equal(fs.existsSync(abandoned.partial),false,'abandoned extraction was reclaimed');
+ assert.equal(fs.readFileSync(active.partial,'utf8'),'unfinished','the concurrent worker keeps its stage');
+ oversized=path.join(dir,'scene.txt');
+ await store.schedule(root);
+ assert.equal(fs.readFileSync(oversized,'utf8'),'finished','the live worker pins the published entry');
+ await active.worker.terminate();
+ fs.utimesSync(path.join(dir,'.last-used'),1,1);
+ await store.schedule(root);
+ assert.equal(fs.existsSync(dir),false,'a dead worker no longer pins the oldest entry');
+ assert.ok(fs.existsSync(active.partial),'small newer orphan is below budget');
+ oversized=active.partial;
+ if(process.platform==='win32'){
+  // A surviving PowerShell writer holds the same exclusive handle as garbro-host.ps1.
+  const ps=require('node:child_process').spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+   "$ErrorActionPreference='Stop'; $h=[IO.File]::Open($env:TEST_GARBRO_LOCK,'Open','Read','None'); [Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null; $h.Dispose()"],
+   {env:{...process.env,TEST_GARBRO_LOCK:active.host},windowsHide:true,stdio:['pipe','pipe','inherit']});
+  const exited=once(ps,'exit');t.after(()=>{if(ps.exitCode===null)ps.kill();});
+  const output=await Promise.race([once(ps.stdout,'data'),exited]);
+  assert.match(String(output[0]),/ready/);
+  await store.schedule(root);
+  assert.ok(fs.existsSync(active.partial),'a host that outlives its JS worker still owns the stage');
+  ps.stdin.end('\n');await exited;
+ }
+ await store.schedule(root);
+ assert.equal(fs.existsSync(dir+'.part'),false,'a standalone oversized stage and its empty parent are reclaimed');
+});
+
+test('unlabelled legacy stages from before boot can be reclaimed alongside a current legacy extraction',async t=>{
+ const {root,archive}=fixture(t),parent=g.cacheDir(archive('legacy'))+'.part';
+ const old=path.join(parent,'extract-aBc345'),recent=path.join(parent,'extract-aBc678');
+ for(const dir of [old,recent]){
+  fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'partial'),'data');
+ }
+ fs.utimesSync(old,1,1);
+ const lstat=fs.promises.lstat.bind(fs.promises);
+ t.mock.method(fs.promises,'lstat',async(file,...args)=>{
+  const stat=await lstat(file,...args);stat.size=2*1024**3+1;return stat;
+ });
+ await require('../services/garbro-cache.cjs').schedule(root);
+ assert.equal(fs.existsSync(old),false);
+ assert.equal(fs.readFileSync(path.join(recent,'partial'),'utf8'),'data');
+});

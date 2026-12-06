@@ -131,14 +131,19 @@ function staging(out){
     if(!fs.existsSync(parent))continue;
     throw Error('GARBRO_CACHE_PATH');
    }
-   return fs.mkdtempSync(path.join(parent,'extract-'));
+   const dir=fs.mkdtempSync(path.join(parent,'extract-'+process.pid+'-'));
+   return cacheStore.leaseStage(dir);
   }
   catch(error){if(error.code!=='ENOENT')throw error;} // A finishing worker removed the empty parent.
  }
 }
-function releaseStage(tmp){
- try{if(cacheStore.ownedDirectory(tmp))fs.rmSync(tmp,{recursive:true,force:true});}catch{}
- try{fs.rmdirSync(path.dirname(tmp));}catch{} // Other extractors may still own a stage here.
+function releaseStage({tmp,lease}){
+ const dir=path.dirname(tmp);
+ lease.close();
+ try{
+  if(cacheStore.ownedDirectory(dir)&&cacheStore.detachHost(dir))fs.rmSync(dir,{recursive:true,force:true});
+  cacheStore.dropEmptyParent(dir);
+ }catch{}
 }
 function publish(file,out,tmp,result,v){
  const info={archive:file,format:result.format,files:result.files,bytes:result.bytes,version:v,at:Date.now()};
@@ -163,15 +168,15 @@ async function unpack(file,{download=true}={}){
  const ready=readManifest(out);if(ready)return ready;
  if(!installed()){if(!download)throw Error('PACK_NOT_INSTALLED');await packs().ensure(PACK);}
  const v=version(),bad=cachedFailure(out,v);if(bad)throw Error(bad.error||'GARBRO_FAILED');
- const tmp=staging(out);
+ const stage=staging(out),{tmp,host}=stage;
  try{
-  const r=await run(['-Mode','extract','-Archive',file,'-Out',tmp,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)]);
+  const r=await run(['-Mode','extract','-Archive',file,'-Out',tmp,'-StageLock',host,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)]);
   if(!r.files?.length)throw Error('GARBRO_NO_SCRIPTS');
   return publish(file,out,tmp,r,v);
  }catch(error){
   if(!TRANSIENT_FAILURE.test(error.message)&&!readManifest(out)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
   throw error;
- }finally{releaseStage(tmp);void cacheStore.schedule(cacheRoot());}
+ }finally{releaseStage(stage);void cacheStore.schedule(cacheRoot());}
 }
 /* S5 the same unpack, synchronous, for the probe worker (its probe is one synchronous call): only when the pack is already
    installed (a probe never downloads), within timeout. → done.json info; throws PACK_NOT_INSTALLED / GARBRO_* like unpack */
@@ -179,9 +184,9 @@ function unpackSync(file,{timeout=60000}={}){
  const out=cacheDir(file),failed=path.join(out,'failed.json');
  const ready=readManifest(out);if(ready)return ready;if(!installed())throw Error('PACK_NOT_INSTALLED');
  const v=version(),bad=cachedFailure(out,v);if(bad)throw Error(bad.error||'GARBRO_FAILED');
- const tmp=staging(out);
+ const stage=staging(out),{tmp,host}=stage;
  try{const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-  const call=dir=>require('node:child_process').spawnSync(ps,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',HOST,'-GarbroDir',dir,'-Mode','extract','-Archive',file,'-Out',tmp,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)],{windowsHide:true,encoding:'utf8',timeout,maxBuffer:16<<20});
+  const call=dir=>require('node:child_process').spawnSync(ps,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',HOST,'-GarbroDir',dir,'-Mode','extract','-Archive',file,'-Out',tmp,'-StageLock',host,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)],{windowsHide:true,encoding:'utf8',timeout,maxBuffer:16<<20});
   const parse=r=>{let json=null;try{json=JSON.parse(String(r.stdout||'').trim().split(/\r?\n/).pop()||'');}catch{}return json;};
   let r=call(DIR()),json=parse(r);
   if(legacyReady()&&!(r.error&&/ETIMEDOUT/.test(String(r.error.code||r.error.message)))&&(!json||FALLBACK.test(String(json.error||'')))){fs.rmSync(tmp,{recursive:true,force:true});r=call(LEGACY_DIR());json=parse(r);}
@@ -192,7 +197,7 @@ function unpackSync(file,{timeout=60000}={}){
  }catch(error){
   if(!TRANSIENT_FAILURE.test(error.message)&&!readManifest(out)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
   throw error;
- }finally{releaseStage(tmp);void cacheStore.schedule(cacheRoot());}
+ }finally{releaseStage(stage);void cacheStore.schedule(cacheRoot());}
 }
 /* 2026-11-19 game fonts: only the entries whose names match (font files), synchronously (engine-font-scan runs in a worker),
    only when the pack is installed (a font scan never downloads it). -> list of extracted files, or [] */

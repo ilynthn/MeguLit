@@ -5,11 +5,12 @@
 #   -Mode list    : print {"format":"NPK","entries":[{"name":..,"size":..}]}
 #   -Mode extract : write the entries whose names match -Match (regex) under -Out, print {"format":..,"files":[..]}
 # Output is one JSON line on stdout; errors are {"error":"..."} with exit code 2.
-param([string]$GarbroDir,[string]$Mode='probe',[string]$Archive='',[string]$Out='',[string]$Match='.',[int]$Limit=20000,[long]$MaxBytes=1073741824)
+param([string]$GarbroDir,[string]$Mode='probe',[string]$Archive='',[string]$Out='',[string]$Match='.',[int]$Limit=20000,[long]$MaxBytes=1073741824,[string]$StageLock='')
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 function Say($o){[Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4))}
 try{
+ if($StageLock){$stageHandle=[IO.File]::Open($StageLock,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)}
  $gameRes=[Reflection.Assembly]::LoadFrom((Join-Path $GarbroDir 'GameRes.dll'))
  $catalog=$gameRes.GetType('GameRes.FormatCatalog')::Instance
  # Encrypted formats ask which game (scheme) the archive belongs to, in the GUI through the format's own access widget.
@@ -56,4 +57,4 @@ try{
   }
   Say @{format=$tag;scheme=$scheme;files=@($files);bytes=$total};exit 0
  }finally{$arc.Dispose()}
-}catch{Say @{error=[string]$_.Exception.Message};exit 2}
+}catch{Say @{error=[string]$_.Exception.Message};exit 2}finally{if($stageHandle){$stageHandle.Dispose()}}
