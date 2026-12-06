@@ -19,7 +19,7 @@ for(const [syllable,characters]of Object.entries({qing:'擎',zhi:'址',hu:'户�
  cang:'藏',ji:'击',chen:'沉',jin:'浸',kuang:'框',pai:'牌',bi:'笔',jing:'径',xian:'先',jie:'截',bao:'饱',mao:'毛',bo:'玻',li:'璃',mian:'面',ban:'伴板',cai:'菜材',jiao:'角脚',chu:'触',hui:'汇',
  wo:'握',shi:'视',shao:'少',xun:'询',shu:'熟',qian:'嵌',bai:'百',wan:'万',tian:'填',gu:'估',suan:'算',hua:'花',dang:'档',an:'案',shan:'善',ling:'另'}))for(const character of characters)pinyinMap.set(character,syllable);
 const normalize=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f\s_-]/g,'').toLowerCase();
-/* 页面玻璃 条纹 浓郁 点缀色 界面尺寸 */for(const [c,p] of Object.entries({纹:'wen',浓:'nong',郁:'yu',缀:'zhui',尺:'chi',寸:'cun'}))pinyinMap.set(c,p);
+/* 页面玻璃 条纹 浓郁 点缀色 界面尺寸 细线纹理 */for(const [c,p] of Object.entries({纹:'wen',浓:'nong',郁:'yu',缀:'zhui',尺:'chi',寸:'cun',细:'xi',线:'xian',理:'li'}))pinyinMap.set(c,p);
 pinyinMap.set('引','yin');pinyinMap.set('紧','jin');
 pinyinMap.set('封','feng');pinyinMap.set('品','pin');pinyinMap.set('介','jie');pinyinMap.set('绍','shao');
 /* E377 联网服务 / 排行榜昵称 */
@@ -45,11 +45,12 @@ export function globalSearchEntries(data,text){return [
  {scope:'personal',key:'profilePublic',label:{zh:'公开主页 公开资料卡 共享与隐私 背景图 签名 最喜欢的游戏 关注 同好',en:'Public profile card sharing and privacy banner signature favourite games follow kindred',ja:'公開プロフィール プロフィールカード 共有とプライバシー 背景画像 ひとこと 好きなゲーム フォロー 同好'}},
  ...['language','username','closeToTray','accent','fontFamily','themeMode','homeFontScale'].map(key=>({scope:'general',key,label:{zh:({fontFamily:'界面字体',homeFontScale:'界面尺寸',
   themeMode:'明暗模式',avatar:'头像'})[key]||text[key]||key,en:key}})),
- {scope:'general',key:'pageVeilPreset',label:{zh:'页面玻璃 条纹 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整',en:'Page glass layer scan lines stripes blur opacity clear standard rich custom per page',ja:'ページのガラス 走査線 ぼかし 濃さ クリア 標準 濃いめ カスタム ページごと'}},
+ {scope:'general',key:'pageVeilPreset',label:{zh:'页面玻璃 细线纹理 条纹 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整',en:'Page glass layer fine line texture scan lines stripes blur opacity clear standard rich custom per page',ja:'ページのガラス 細い線 走査線 ぼかし 濃さ クリア 標準 濃いめ カスタム ページごと'}},
  {scope:'general',key:'barColor',label:{zh:'顶部栏颜色',en:'Top bar colour',ja:'トップバーの色'}},
  {scope:'general',key:'glassColor',label:{zh:'玻璃面板颜色',en:'Glass panel colour',ja:'すりガラスの色'}},
  {scope:'general',key:'goldColor',label:{zh:'点缀色',en:'Detail colour',ja:'装飾色'}},
- {scope:'general',key:'glow',label:{zh:'首页光效 光效速度',en:'Home glow speed',ja:'ホームの光 光の速さ'}},
+ {scope:'background',key:'glow',label:{zh:'首页光效 光效速度',en:'Home glow speed',ja:'ホームの光 光の速さ'}},
+ {scope:'background',key:'homeLines',label:{zh:'背景细线纹理 横线 条纹 扫描线',en:'Background fine line texture horizontal lines stripes scan lines',ja:'背景の細い線 横線 走査線'}},
  {scope:'general',key:'closeAsk',label:{zh:'关闭窗口时询问',en:'Ask when closing the window',ja:'閉じるときに確認する'}},
  {scope:'background',key:'homeBackground',label:{zh:'主页背景图片 选择图片 调整显示区域 使用已有背景图',en:'Home background image crop',ja:'ホーム背景画像'}},
  {scope:'data',key:'backup',label:{zh:'数据导入导出备份恢复',en:'Data import export backup restore',ja:'データ バックアップ 復元'}}

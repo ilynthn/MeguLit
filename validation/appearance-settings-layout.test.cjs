@@ -89,7 +89,8 @@ test('常规与外观 puts the common items first and folds the page glass into 
  assert.deepEqual(page.presets,[['clear','清透','false'],['standard','标准','true'],['rich','浓郁','false'],['custom','自定义','false']]);
  assert.equal(page.visibleSliders,0,'no page-glass slider shows until 自定义 or a page of its own is chosen');
  assert.equal(page.perPageOpen,false);assert.equal(page.moreOpen,false);
- assert.deepEqual(page.folded,['barColor','glassColor','goldColor','glow','glowSpeed']);
+ /* 首页光效 and its speed moved to 主页背景 (2026-12-07, validation/settings-visual.test.cjs) */
+ assert.deepEqual(page.folded,['barColor','glassColor','goldColor']);
  assert.deepEqual(page.scale,['小','标准*','大','特大']);
 });
 
@@ -118,7 +119,8 @@ test('settings search finds the page glass by pinyin and opens it',{skip:!hasEdg
   search.value='dianzhuise';search.dispatchEvent(new Event('input'));const gold=document.querySelector('.settings-search-results [data-result]');const goldLabel=gold?.querySelector('span').textContent;gold.click();
   const row=await __wait(()=>{const field=document.querySelector('#settings-form [name=goldColor]');return field?.closest('details').open&&field;},'the detail colour row to open');
   return {hit,goldLabel,opened:row.closest('details').open,shown:row.getClientRects().length>0};})()`);
- assert.equal(found.hit.length,1);assert.match(found.hit[0],/^页面玻璃/);
+ /* 条纹 also finds 主页背景 → 背景细线纹理, the same lines on the home page (2026-12-07) */
+ assert.deepEqual(found.hit.map(h=>h.split(' ')[0]).sort(),['背景细线纹理','页面玻璃'].sort());
  assert.equal(found.goldLabel,'点缀色');assert.equal(found.opened,true);assert.equal(found.shown,true);
 });
 

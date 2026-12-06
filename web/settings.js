@@ -28,6 +28,7 @@ import {compactSettings} from './settings-compact.js';
 import {mountEngineCards,mountConnectionTest,mountIntro,mountLearnerPreview} from './translation-engines.js';
 import {mountMovedSettings,movedFrom,withMovedFields} from './settings-moved.js';
 import {translationKind} from './translation-settings.js';
+import {mountHomeBackground} from './home-background-settings.js';
 let stopTranslation=()=>{};
 export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
 import {navigation,fieldPages,visibleFields} from './settings-layout.js';
@@ -149,6 +150,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   toggle.onchange=async()=>{toggle.disabled=true;try{await api('save_preferences',{values:{homeBackground:toggle.checked}});await onSaved({scope:'background-toggle'});
    }catch{toggle.checked=!toggle.checked;toast(text.serviceFailed);}finally{toggle.disabled=false;}};
   controls.querySelector('[data-crop]').onclick=()=>dispatchEvent(new Event('megulit-open-home-crop'));controls.querySelector('[data-choose]').onclick=()=>dispatchEvent(new Event('megulit-pick-home-picture'));
+  mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved});
  }
  if(section==='library'){
   mountHiddenGames({content,api,locale,esc,toast,onSaved,text});

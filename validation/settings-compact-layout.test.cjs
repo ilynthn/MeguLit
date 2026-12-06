@@ -110,22 +110,23 @@ test('特效: two preset cards, a grid of switches, strengths only for effects t
  const {browser}=await openSettings(t);
  const fx=await browser.evaluate(`(async()=>{await __open('fx');const c=document.querySelector('.settings-content'),read=()=>JSON.parse(localStorage.getItem('megulit.fx.v1')||'null');
   const state=()=>({active:[...c.querySelectorAll('[data-fx-preset].active')].map(b=>b.dataset.fxPreset),switches:c.querySelectorAll('.fx-grid .switch').length,
-   enabled:c.querySelectorAll('.fx-grid .switch:not(:disabled)').length,sliders:[...c.querySelectorAll('[data-fx-k]')].map(x=>x.dataset.fxK),strength:!c.querySelector('.fx-strength').hidden,count:c.querySelector('.fx-count').textContent});
+   enabled:c.querySelectorAll('.fx-grid .switch:not(:disabled)').length,sliders:[...c.querySelectorAll('[data-fx-k]')].map(x=>x.dataset.fxK),count:c.querySelector('.fx-count').textContent});
   const fresh=state();
   const tilt=c.querySelector('[data-fx="cardTilt"] .switch');tilt.checked=false;tilt.dispatchEvent(new Event('change'));
   const oneOff={...state(),stored:read().items.cardTilt};
-  c.querySelector('.fx-strength').open=true;const range=c.querySelector('[data-fx-k="explosion"] input');range.value='60';range.dispatchEvent(new Event('change'));
+  const range=c.querySelector('[data-fx-k="explosion"] input');range.value='60';range.dispatchEvent(new Event('change'));
   const strength=read().items.explosion.k;
   c.querySelector('[data-fx-preset="off"]').click();const allOff={...state(),all:read().all,tiltKept:read().items.cardTilt.on};
   c.querySelector('[data-fx-preset="all"]').click();const allOn={...state(),all:read().all,k:read().items.explosion.k};
   return {fresh,oneOff,strength,allOff,allOn};})()`);
  const ids=['dictImpact','dictField','explosion','heal','rite','wallBlur','cardTilt','aboutReel'];
  assert.deepEqual(fx,{
-  fresh:{active:['all'],switches:8,enabled:8,sliders:ids,strength:true,count:'8 / 8'},
-  oneOff:{active:[],switches:8,enabled:8,sliders:ids.filter(id=>id!=='cardTilt'),strength:true,count:'7 / 8',stored:{on:false,k:1}},
+  fresh:{active:['all'],switches:8,enabled:8,sliders:ids,count:'8 / 8'},
+  oneOff:{active:[],switches:8,enabled:8,sliders:ids.filter(id=>id!=='cardTilt'),count:'7 / 8',stored:{on:false,k:1}},
   strength:.6,
-  allOff:{active:['off'],switches:8,enabled:0,sliders:ids.filter(id=>id!=='cardTilt'),strength:false,count:'0 / 8',all:false,tiltKept:false},
-  allOn:{active:['all'],switches:8,enabled:8,sliders:ids,strength:true,count:'8 / 8',all:true,k:.6}});
+  /* 2026-12-07 each strength sits in its own card, shown while that effect plays */
+  allOff:{active:['off'],switches:8,enabled:0,sliders:[],count:'0 / 8',all:false,tiltKept:false},
+  allOn:{active:['all'],switches:8,enabled:8,sliders:ids,count:'8 / 8',all:true,k:.6}});
 });
 
 test('个人主页 has no empty title bar; 账号 shows the nickname apart from the sign-in ID',{skip:!hasEdge,timeout:180000},async t=>{
