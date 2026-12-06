@@ -14,6 +14,9 @@
   },
   "source": {
    "versionMatch": "prints"
+  },
+  "placement": {
+   "translationPastBox": true
   }
  },
  "exe": "",

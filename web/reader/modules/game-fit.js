@@ -246,11 +246,13 @@
   /* 2026-12-06 (QQ, 1.4.35, たいせつなきみのために、ぼくにできるいちばんのこと（为了重要的你，我能做到的最好的事）, fixed box, no engine positions: the
      translation ran past the box onto the game's Skip/Auto/Q-Save menu, 「文字换行」「调不了了」): the user width (% of the game client) was
      cut at the client's right edge only, so a box narrowed to the game's frame (文字换行宽度) did not hold the translation. The box the
-     user sets is where the text lives: the translation wraps at the user width, never past the box's right edge (nor the client's). */
+     user sets is where the text lives: the translation wraps at the user width, never past the box's right edge (nor the client's); a
+     game whose measured box is narrower than its own text rows declares placement.translationPastBox (the client's edge only, #1888). */
   function wrapWidth(win,info,dpr){
    const share=b.textPlaceUserRowLayout?.(b.galPreferences?.()||{})?.width||0;let next=0,cut=0;
    if(share>0&&win?.querySelector('.megulit-cn-row')&&info?.clientWidth>0){const width=info.clientWidth/dpr,box=win.getBoundingClientRect(),pad=parseFloat(w.getComputedStyle(win).paddingLeft)||0;
-    const x=box.left+pad,right=Math.min((info.clientX||0)/dpr+width-8,box.right-pad);
+    const x=box.left+pad,pastBox=w.MeguLitProfile?.get?.('placement.translationPastBox',false)===true;
+    const right=Math.min((info.clientX||0)/dpr+width-8,pastBox?Infinity:box.right-pad);
     next=Math.round(Math.max(80,Math.min(right-x,width*share/100)));cut=Math.max(0,Math.floor(right-x-next));}
    if(cut!==inlineCut){inlineCut=cut;d.documentElement.style.setProperty('--megulit-cn-inline-cut',cut+'px');}
    if(next===userWidth)return;userWidth=next;

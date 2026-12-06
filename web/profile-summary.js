@@ -41,6 +41,7 @@ const settingNames = {
  'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数',
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'placement.translationAbove':'译文放不下时可移到日文上方',
+ 'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
  'layout.defaultLineOffset':'无注音时的默认日文行距偏移（em）',
  'layout.defaultRubyLineOffset':'有注音时的默认日文行距偏移（em）',
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',

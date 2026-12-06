@@ -39,6 +39,7 @@ const DOMAINS={
  'placement.scriptLayout':{bool:true},
  'placement.speakerArea':{rect:true,nullable:true,layer:'version'},
  'placement.translationAbove':{bool:true},
+ 'placement.translationPastBox':{bool:true},
  'placement.lineOffsetY':{number:[-400,400]},
  'placement.drawWhileBlanking':{bool:true},
  'placement.translationGrowsDown':{bool:true},'placement.orphanDraw':{bool:true},'placement.bottomReserveLines':{number:[0,6]},

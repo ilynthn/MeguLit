@@ -115,6 +115,10 @@ module.exports={
      then set tighter, then given wider rows, and what is still left runs over the box's lower edge; with it off it keeps the user's
      size, spacing and width */
   translationAbove:true,
+  /* the user's 译文换行宽度 (% of the game client) in the reader's own box (game-fit.js): false = the kernel: the translation never runs
+     past the box's right edge (2026-12-06, たいせつなきみのために、ぼくにできるいちばんのこと: it ran onto the game's menu right of the box);
+     true = it may run on to the client's right edge, past a box narrower than the game's text rows (ピオフィオーレの晩鐘 -Ricordo-, #1888) */
+  translationPastBox:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
