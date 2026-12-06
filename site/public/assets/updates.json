@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-06",
+  "text": "1.4.35：设置各页按「常规与外观」重新整理；个人主页去掉空标题栏，账号页分清登录 ID 和昵称；网文阅读页的 ✦ 设置改进右侧侧栏；修复自定义图书源填成为小说家吧时报「要求浏览器验证」；無職転生 - 異世界行ったら本気だす -（无职转生）等网文配上哔哩轻小说中文版的人工译文和插图。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.35: settings pages reorganised like General & Appearance; no empty title bar on the profile drawer and a clearer login ID on the account page; the novel reader's ✦ settings move into the right sidebar; a syosetu.com custom book source no longer asks for browser verification; web novels such as Mushoku Tensei pair with the Linovelib Chinese edition for human translations and illustrations. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.35：設定の各ページを「一般と外観」と同じ構成に整理、プロフィールの空のタイトルバーを削除しアカウントのログイン ID とニックネームを区別、小説リーダーの ✦ 設定を右サイドバーに統合、カスタム書籍ソースに syosetu.com を指定するとブラウザー認証を求められる問題を修正、無職転生 - 異世界行ったら本気だす - などの Web 小説がLinovelib（哔哩轻小说）の中国語版と対応し人手翻訳と挿絵を表示"
+ },
+ {
+  "date": "2026-12-06",
   "text": "1.4.34：书架重做（统一搜索、筛选面板、下载管理器）；「发现」直接导入书架、配对全自动；网文阅读页做成书，三种阅读模式、插图、10 套阅读主题；书籍详情加镭射封面和中日英社区评分；弹窗统一毛玻璃；阅读层按剧本对话框位置排版；修复 WHITE ALBUM2（白色相簿2）原文隐藏、ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）Alt+T 回标题、只剩译文和黑框。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.34: a rebuilt bookshelf (unified search, filter panel, download manager); Discover imports straight to the shelf with automatic pairing; the novel reader is now a book with three modes, illustrations and 10 reading themes; book details get a holographic cover and CN/JP/EN community ratings; unified glass dialogs; the reading layer follows the script's dialogue box; fixes for WHITE ALBUM2 hiding, Piofiore no Banshou -Ricordo- Alt+T returning to title, and leftover translations / black boxes. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.34：本棚を刷新（統合検索・絞り込み・ダウンロード管理）、「発見」から本棚へ直接取り込み・自動ペアリング、小説リーダーを本の形に（3 つの表示モード・挿絵・10 種の読書テーマ）、書籍詳細にホロカバーと日中英コミュニティ評価、ダイアログをガラス調に統一、読書レイヤーがスクリプトのメッセージ枠に追従、WHITE ALBUM2 の原文非表示・ピオフィオーレの晩鐘 -Ricordo- の Alt+T でタイトルに戻る問題・訳文だけ残る／黒い枠を修正"
