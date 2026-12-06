@@ -14,7 +14,7 @@ let frame = null, ready = null, host = null;
 let capsule = { shown: false, inset: {} };
 /* 阅读器被停放（在书里直接点顶栏去了别的页面，回来接着读）时它要的胶囊状态 */
 let parked = null;
-const closed = new Set();
+const closed = new Set(), menuClosed = new Set();
 
 /* 阅读页上可点的东西：胶囊浮在书页上面，不能压住它们（漫画菜单的「全屏阅读 / 返回书籍」、日报的今日热词） */
 const CONTROL = 'button,a[href],input,select,textarea,summary,[role=button],[role=tab],[role=menuitem],[role=option],[role=slider],[role=link],[tabindex]:not([tabindex="-1"])';
@@ -108,7 +108,7 @@ function mount() {
       /* 两边配色方案不一致时浏览器会给 iframe 垫一层不透明底 */
       frame.style.colorScheme = frame.contentDocument.documentElement.style.colorScheme || 'normal';
       host.onClosed(() => { clearHighlight(); refocus(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
-      host.onMenuClosed?.(refocus);
+      host.onMenuClosed?.(() => { refocus(); for (const fn of menuClosed) { try { fn(); } catch { /* 页面已经关了 */ } } });
       host.capsule(capsule.shown, capsule.inset);
       host.controls?.(pageControls);
       resolve(host);
@@ -293,6 +293,7 @@ export function useLookupHost(other) {
   other?.capsule?.(capsule.shown, capsule.inset);
   other?.controls?.(pageControls);
   other?.onClosed?.(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+  other?.onMenuClosed?.(() => { for (const fn of menuClosed) { try { fn(); } catch { /* 页面已经关了 */ } } });
 }
 
 function showCapsule(shown, inset = {}) {
@@ -312,6 +313,12 @@ export const lookupHost = {
   capsule: showCapsule,
   /* 打开点读设置面板的某一页（translate / learn / voice / misc）。书页把胶囊并进自己的阅读菜单时（capsule 的 inset.dock），从这里进 */
   async settings(tab) { (await mount()).openMenu?.(tab); },
+  /* 把设置面板的某一页嵌进阅读页自己的侧栏（rect 是侧栏里留给它的那一块，窗口坐标）：还是同一个面板、同一份设置和保存，
+     只是不画标题栏和左边页签、不浮在书页上，换页和返回由侧栏管。侧栏挪动或变大小时再调一次。 */
+  async dock(tab, rect) { (await mount()).dock?.(tab, plainRect(rect)); },
+  undock() { host?.undock?.(); },
+  /* 设置面板收起时通知（嵌在侧栏里时，面板自己按 Esc 收起，侧栏回到一级菜单） */
+  onMenuClosed(fn) { menuClosed.add(fn); return () => menuClosed.delete(fn); },
   /* 阅读器停放 / 回来：停放期间胶囊、点读框、设置面板都收起，不留在别的页面上（v1.4.29：在书里点顶栏去日报，
      胶囊留在日报页上压住今日热词）；回来时恢复阅读器要的样子。停放期间别的阅读页（日报文章）照常用自己的胶囊。 */
   suspend(on) {

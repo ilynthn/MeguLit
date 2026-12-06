@@ -49,6 +49,7 @@ export function cleanBookPrefs(prefs, saved = {}) {
 const text = {
   zh: {
     toc: '目录', settings: '阅读设置', megulit: '点读与翻译设置', megulitHelp: '翻译、学习、语音、外观',
+    mgTabs: { translate: ['翻译', '翻译引擎、API Key、结合前文'], learn: ['学习', '释义语言、分词注音、Anki 制卡'], voice: ['语音', '朗读的声音、音量语速、自动朗读'], misc: ['外观', '点读框和面板的样子、快捷胶囊'] }, mgBack: '返回点读与翻译设置',
     fullscreen: '全屏', exitFullscreen: '退出全屏', prevChapter: '上一话', nextChapter: '下一话', prevPage: '上一页', nextPage: '下一页',
     chapterOf: (a, b) => `第 ${a} 话 · 共 ${b} 话`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: '在这一话里跳页',
     view: '阅读模式', views: { book: '真实书本', flow: '瀑布流', doc: '普通文档' },
@@ -76,6 +77,7 @@ const text = {
   },
   en: {
     toc: 'Contents', settings: 'Reading settings', megulit: 'Lookup & translation', megulitHelp: 'Translation, learning, voice, appearance',
+    mgTabs: { translate: ['Translation', 'Engine, API key, earlier lines as context'], learn: ['Learning', 'Gloss language, tokenizer and furigana, Anki cards'], voice: ['Voice', 'Read-aloud voice, volume and speed, auto read'], misc: ['Appearance', 'Lookup card and panel look, quick capsule'] }, mgBack: 'Back to lookup & translation',
     fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', prevChapter: 'Previous', nextChapter: 'Next', prevPage: 'Previous page', nextPage: 'Next page',
     chapterOf: (a, b) => `Episode ${a} of ${b}`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: 'Jump within this episode',
     view: 'Reading mode', views: { book: 'Book', flow: 'Scroll', doc: 'Pages' },
@@ -103,6 +105,7 @@ const text = {
   },
   ja: {
     toc: '目次', settings: '表示設定', megulit: '辞書と翻訳の設定', megulitHelp: '翻訳・学習・音声・外観',
+    mgTabs: { translate: ['翻訳', '翻訳エンジン・API キー・前文の参照'], learn: ['学習', '解説の言語・形態素解析とふりがな・Anki'], voice: ['音声', '読み上げの声・音量と速さ・自動読み上げ'], misc: ['外観', '辞書カードとパネルの見た目・カプセル'] }, mgBack: '辞書と翻訳の設定に戻る',
     fullscreen: '全画面', exitFullscreen: '全画面を終了', prevChapter: '前の話', nextChapter: '次の話', prevPage: '前のページ', nextPage: '次のページ',
     chapterOf: (a, b) => `第 ${a} 話 · 全 ${b} 話`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: 'この話の中でページを移動',
     view: '表示モード', views: { book: '本', flow: 'スクロール', doc: 'ページ' },
@@ -135,6 +138,11 @@ const ICONS = {
   toc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 9.5 5h1L16 19M6.2 14h7.6"/><path d="M17 10.5c.5-.9 1.4-1.4 2.4-1.4 1.6 0 2.6 1 2.6 2.7V19m0-4.2c-.6-.5-1.5-.8-2.5-.8-1.7 0-2.9.9-2.9 2.4s1.1 2.5 2.6 2.5c1.2 0 2.2-.6 2.8-1.6"/></svg>',
   megulit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.4 3.9 2.1 6.6 6 7-3.9.4-5.6 3.1-6 9-.4-5.9-2.1-8.6-6-9 3.9-.4 5.6-3.1 6-7Z"/></svg>',
+  /* 点读与翻译设置的四页：和面板自己的页签同一套图标 */
+  mg_translate: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c.6 3 2.6 5.6 5.5 7M11 5c-.7 3.5-3.2 6.5-6.5 8"/><path d="m12 21 4.5-10 4.5 10M13.6 17.5h5.8"/></svg>',
+  mg_learn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8 7h8M8 11h5"/></svg>',
+  mg_voice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
+  mg_misc: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
   full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
@@ -810,15 +818,18 @@ export function createBookReader(ctx) {
     drawer.dataset.kind = kind;
     dismissHint();
     drawer.hidden = false;
-    drawer.setAttribute('aria-label', kind === 'toc' ? t.toc : t.settings);
+    leaveMegulit();
+    drawer.setAttribute('aria-label', kind === 'toc' ? t.toc : kind === 'megulit' ? t.megulit : t.settings);
     for (const button of root.querySelectorAll('[data-nwb-tool]')) button.setAttribute('aria-pressed', String(button.dataset.nwbTool === kind));
     if (kind === 'toc') paintToc('chapters');
+    else if (kind === 'megulit') paintMegulit();
     else paintSettings();
     reveal('top', true);
   }
   function closeDrawer() {
     if (!drawerKind) return;
     drawerKind = '';
+    leaveMegulit();
     drawer.hidden = true;
     drawer.replaceChildren();
     for (const button of root.querySelectorAll('[data-nwb-tool]')) button.setAttribute('aria-pressed', 'false');
@@ -832,6 +843,41 @@ export function createBookReader(ctx) {
     try { localStorage.setItem(HINT_KEY, '1'); } catch { /* 隐私模式 */ }
   }
   const drawerHead = title => `<div class="nwb-drawer-head"><b>${esc(title)}</b><button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div>`;
+
+  /* ---------- 抽屉：点读与翻译设置（二级菜单） ----------
+     店主 2026-12-06：✦ 不再在书页上弹游戏里那个悬浮面板，「书架就直接做进去成二级菜单」。一级列出四页，点进去是那一页；
+     那一页还是点读层的同一个设置面板（lookup-host.js 的 dock 把它摆进下面这块空位），同一份设置、同一个保存 */
+  const MG_TABS = ['translate', 'learn', 'voice', 'misc'];
+  let mgTab = '', mgSlot = null;
+  const mgResize = new ResizeObserver(() => dockMegulit());
+  function paintMegulit(tab = '') {
+    leaveMegulit();
+    if (!tab) {
+      drawer.innerHTML = drawerHead(t.megulit) + `<div class="nwb-drawer-body"><nav class="nwb-mg-list" aria-label="${esc(t.megulit)}">${MG_TABS.map(key =>
+        `<button type="button" class="nwb-mg-entry" data-nwb-mg-tab="${key}">${ICONS['mg_' + key]}<span><b>${esc(t.mgTabs[key][0])}</b><small>${esc(t.mgTabs[key][1])}</small></span>${ICONS.next}</button>`).join('')}</nav></div>`;
+      return;
+    }
+    mgTab = tab;
+    drawer.innerHTML = `<div class="nwb-drawer-head"><button type="button" class="nwb-btn nwb-mg-back" data-nwb-mg-back aria-label="${esc(t.mgBack)}" title="${esc(t.mgBack)}">${ICONS.back}<b>${esc(t.mgTabs[tab][0])}</b></button>`
+      + `<button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div><div class="nwb-mg-slot" data-nwb-mg-slot></div>`;
+    mgSlot = drawer.querySelector('[data-nwb-mg-slot]');
+    mgResize.observe(mgSlot);
+    dockMegulit();
+  }
+  function dockMegulit() {
+    if (!mgTab || !mgSlot?.isConnected) return;
+    lookupHost.dock(mgTab, mgSlot.getBoundingClientRect()).catch(error => { console.error('lookup host', error); ctx.toast?.(String(error?.message || error)); });
+  }
+  function leaveMegulit() {
+    if (!mgTab) return;
+    mgTab = '';
+    mgSlot = null;
+    mgResize.disconnect();
+    lookupHost.undock();
+  }
+  /* 面板自己收起了（在里面按了 Esc）：回到一级菜单 */
+  const offMenuClosed = lookupHost.onMenuClosed(() => { if (mgTab && drawerKind === 'megulit') paintMegulit(); });
+  on(window, 'resize', () => dockMegulit());
 
   let tocTab = 'chapters';
   function paintToc(tab = tocTab) {
@@ -1018,6 +1064,8 @@ export function createBookReader(ctx) {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.matches('[data-nwb-close]')) closeDrawer();
+    else if (target.dataset.nwbMgTab) paintMegulit(target.dataset.nwbMgTab);
+    else if (target.matches('[data-nwb-mg-back]')) { paintMegulit(); drawer.querySelector('[data-nwb-mg-tab]')?.focus({ preventScroll: true }); }
     else if (target.dataset.nwbTab) paintToc(target.dataset.nwbTab);
     else if (target.dataset.nwbGo != null) { closeDrawer(); ctx.onChapter(Number(target.dataset.nwbGo)); }
     else if (target.dataset.nwbPair != null) { closeDrawer(); ctx.onPair(target.dataset.nwbPair); }
@@ -1085,7 +1133,7 @@ export function createBookReader(ctx) {
       prefs.theme = theme.id;
       importing = false;
       changed('look');
-    } else if (target.matches('[data-nwb-megulit]')) openMegulit();
+    } else if (target.matches('[data-nwb-megulit]')) openDrawer('megulit');
     else if (target.dataset.nwbOpen) ctx.onOpen(target.dataset.nwbOpen);
   });
   on(drawer, 'input', event => {
@@ -1141,12 +1189,11 @@ export function createBookReader(ctx) {
     }
   });
 
-  function openMegulit() { lookupHost.settings('translate'); }
   function toggleFull() {
     if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
     else root.requestFullscreen?.().catch(() => {});
   }
-  on(document, 'fullscreenchange', () => { paintChrome(); relayoutSoon(); });
+  on(document, 'fullscreenchange', () => { paintChrome(); relayoutSoon(); dockMegulit(); });
 
   /* ---------- 点击、滚轮 ---------- */
   on(root, 'click', event => {
@@ -1157,8 +1204,7 @@ export function createBookReader(ctx) {
     }
     if (target.dataset.nwbTool) {
       const tool = target.dataset.nwbTool;
-      if (tool === 'toc' || tool === 'settings') openDrawer(tool);
-      else if (tool === 'megulit') openMegulit();
+      if (tool === 'toc' || tool === 'settings' || tool === 'megulit') openDrawer(tool);
       else if (tool === 'full') toggleFull();
     } else if (target.matches('[data-nwb-back]')) ctx.onBack();
     else if (target.dataset.nwbChapter) ctx.onChapter(ctx.chapterIndex() + Number(target.dataset.nwbChapter));
@@ -1220,7 +1266,7 @@ export function createBookReader(ctx) {
     const lower = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (lower === 't') { openDrawer('toc'); return true; }
     if (lower === 's') { openDrawer('settings'); return true; }
-    if (lower === 'm') { openMegulit(); return true; }
+    if (lower === 'm') { openDrawer('megulit'); return true; }
     if (lower === 'f') { toggleFull(); return true; }
     if (event.target?.type === 'range') return false;
     if (prefs.view === 'flow') {
@@ -1290,6 +1336,8 @@ export function createBookReader(ctx) {
     destroy() {
       alive = false;
       finishTurn();
+      leaveMegulit();
+      offMenuClosed();
       listeners.abort();
       resize.disconnect();
       clearTimeout(relayoutTimer);

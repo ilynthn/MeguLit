@@ -28,7 +28,8 @@ import { useLookupHost } from '/lookup-host.js';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 window.lookups = []; window.capsule = false; window.menus = 0; window.calls = [];
-useLookupHost({ setContext(value) { window.lookupContext = value; }, setArea() {}, capsule: shown => { window.capsule = shown; }, solid: () => false, menuOpen: () => false, closeMenu() {},
+/* ?realhost：不换宿主，点读层是真的 reader/library.html（后端由下面的服务换成替身） */
+if (!new URLSearchParams(location.search).has('realhost')) useLookupHost({ setContext(value) { window.lookupContext = value; }, setArea() {}, capsule: shown => { window.capsule = shown; }, solid: () => false, menuOpen: () => false, closeMenu() {},
   openMenu() { window.menus++; }, warm() { window.warmed = (window.warmed || 0) + 1; }, controls() {}, close() {}, isOpen: () => false, onClosed() {},
   word: async request => { window.lookups.push({ kind: 'word', text: request.text, position: request.position, context: request.context }); return { start: request.position, end: request.position + 1 }; },
   range: request => { window.lookups.push({ kind: 'range', text: request.text }); } });
@@ -162,8 +163,18 @@ window.prefs = () => JSON.parse(localStorage.getItem('megulit-novel-web') || '{}
 window.done = true;
 `;
 
+/* 点读层（reader/library.html）的后端替身：设置保存（configure）记在主窗口的 window.configured 里，并回「保存成功」 */
+const HOST_STUB = `<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
+ if(cmd!=='service')return null;if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
+ if(r.action==='reader_bootstrap')return {engines:{},native:{}};
+ if(r.action==='reader_message'&&r.message&&r.message.type==='configure'){(window.parent.configured=window.parent.configured||[]).push(r.message);return {replies:[{method:'configured',args:[true,'',r.message.configureId]}]};}
+ if(r.action==='reader_message')return {replies:[]};return {};}};</script>`;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/reader/library.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(fs.readFileSync(path.join(web, 'reader', 'library.html'), 'utf8').replace('<head>', '<head>' + HOST_STUB));
+    return;
+  }
   if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html); return; }
   if (url.pathname === '/test.mjs') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(js); return; }
   if (url.pathname === '/img/plate.png') { res.writeHead(200, { 'Content-Type': 'image/png' }).end(png(600, 860, [214, 196, 178], [120, 70, 80])); return; }
@@ -454,7 +465,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`press('Escape')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
     await ev(`press('m')`);
-    assert.equal(await ev('menus'), 1, 'M 打开点读与翻译设置（原来胶囊里的面板）');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'megulit', 'M 在侧栏里打开点读与翻译设置');
+    assert.equal(await ev('menus'), 0, '不再弹悬浮面板');
+    await ev(`press('Escape')`);
 
     /* 目录里的「打开原网页」 */
     await ev(`press('t')`);
@@ -652,6 +665,95 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
     await shot('11-book-dark');
     t.diagnostic(`pages ${state.pages}`);
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+});
+
+/* 店主 2026-12-06（1.4.34 实测）：书架阅读页右上的 ✦ 在书页上弹出游戏里那个「MeguLit」悬浮面板，盖住书页、和右侧的阅读设置叠在一起，
+   「点这个就没必要弹出个悬浮窗了啊 书架就直接做进去成二级菜单」。现在 ✦ 在右侧侧栏里打开：一级是 翻译 / 学习 / 语音 / 外观，
+   点进去是那一页，还是点读层同一个设置面板、同一个保存。这里跑真的点读层（library.html + 阅读层模块），后端换成替身。 */
+test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板；进翻译改引擎能保存生效', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-mg-'));
+  let browser;
+  const ev = expression => browser.evaluate(expression);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const until = async (expression, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(expression)) return; await wait(30); } assert.fail(what); };
+  const shot = async name => {
+    if (!shots) return;
+    fs.mkdirSync(shots, { recursive: true });
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 62, width: 1440, height: 898, scale: 1 } });
+    fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  /* 点读层里的设置面板现在的样子（窗口坐标） */
+  const PANEL = `(() => { const doc = document.querySelector('iframe.mg-lookup-host')?.contentDocument; const d = doc?.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
+    if (!d) return null; const r = d.getBoundingClientRect(), seen = n => !!n && n.getClientRects().length > 0;
+    return { tab: d.dataset.menuTab, left: r.left, top: r.top, right: r.right, bottom: r.bottom, header: seen(d.querySelector('.megulit-menu-header')), tabs: seen(d.querySelector('.megulit-menu-tabs')),
+      provider: d.querySelector('select[name=provider]')?.value, save: seen(d.querySelector('button[type=submit]')) }; })()`;
+  const SLOT = `(() => { const r = document.querySelector('[data-nwb-mg-slot]')?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null; })()`;
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
+    if (errorText) throw Error(errorText);
+    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await ev(`localStorage.clear()`);
+    await ev('mount(0)');
+    /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
+    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
+
+    await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
+    await wait(900);
+    assert.equal(await ev(PANEL), null, '点 ✦ 不在书页上弹悬浮面板');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), false, '右侧侧栏打开');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'megulit');
+    assert.deepEqual(await ev(`[...document.querySelectorAll('[data-nwb-drawer] [data-nwb-mg-tab]')].map(b => b.dataset.nwbMgTab + ':' + b.querySelector('b').textContent)`),
+      ['translate:翻译', 'learn:学习', 'voice:语音', 'misc:外观'], '侧栏一级列出四个入口');
+    assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'true');
+    await shot('mg-1-list');
+
+    /* 进「翻译」：那一页的设置摆在侧栏里，没有面板自己的标题栏和左边页签 */
+    await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
+    await until(`(${PANEL})?.tab === 'translate'`, '翻译页没有出现在侧栏里');
+    await wait(300);
+    const panel = await ev(PANEL), slot = await ev(SLOT);
+    assert.ok(slot, '二级有放设置的空位');
+    for (const side of ['left', 'top', 'right', 'bottom']) assert.ok(Math.abs(panel[side] - slot[side]) <= 1, `设置面板摆在侧栏里（${side} ${panel[side]} / ${slot[side]}）`);
+    assert.equal(panel.header, false, '不画面板自己的标题栏');
+    assert.equal(panel.tabs, false, '不画面板左边的页签，换页由侧栏一级管');
+    assert.equal(panel.save, true, '保存按钮还在');
+    assert.match(await ev(`document.querySelector('[data-nwb-mg-back]').textContent`), /翻译/, '顶部是返回，写着这一页的名字');
+    await shot('mg-2-translate');
+
+    /* 改引擎、保存：和游戏里同一条保存路径，服务收到新引擎，面板记住 */
+    await ev(`(() => { const doc = document.querySelector('iframe.mg-lookup-host').contentDocument, sel = doc.querySelector('.megulit-cn-dialog[open] select[name=provider]');
+      sel.value = 'deepl'; sel.dispatchEvent(new Event('change', { bubbles: true })); doc.querySelector('.megulit-cn-dialog[open] button[type=submit]').click(); return 1; })()`);
+    await until(`(window.configured || []).length > 0`, '保存没有发到服务');
+    assert.equal(await ev(`window.configured.at(-1).provider`), 'deepl', '服务收到的引擎是新选的');
+    await until(`JSON.parse(document.querySelector('iframe.mg-lookup-host').contentWindow.localStorage.getItem('megulit-chinese-settings') || '{}').provider === 'deepl'`, '保存成功后设置里记的不是新引擎');
+
+    /* 返回一级：面板收起；再进翻译，显示的是刚保存的引擎 */
+    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await wait(500);
+    assert.equal(await ev(PANEL), null, '返回一级后面板收起');
+    assert.equal(await ev(`document.querySelectorAll('[data-nwb-drawer] [data-nwb-mg-tab]').length`), 4, '回到四个入口');
+    await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
+    await until(`(${PANEL})?.provider === 'deepl'`, '再进翻译，引擎不是刚保存的');
+
+    /* 换一页：同一块空位里换成那一页 */
+    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await wait(300);
+    await ev(`document.querySelector('[data-nwb-mg-tab="voice"]').click()`);
+    await until(`(${PANEL})?.tab === 'voice'`, '语音页没有出现在侧栏里');
+
+    /* 收起侧栏：面板跟着收起 */
+    await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
+    await wait(500);
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
+    assert.equal(await ev(PANEL), null, '收起侧栏，面板不留在书页上');
   } finally {
     await browser?.stop();
     await new Promise(resolve => server.close(resolve));

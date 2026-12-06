@@ -14,3 +14,14 @@ html:root:root:root:root body.megulit-library-host [data-menu-category=translate
 html:root:root:root:root body.megulit-library-host :is([data-look-tile=log],[data-look-group=log],.megulit-reset-zone){display:none!important}
 /* 游戏里这一行写的是台词译文的来源（剧本、汉化补丁…），书页上没有这回事 */
 html:root:root:root:root body.megulit-library-host .megulit-translation-origin{display:none!important}
+/* 嵌进阅读页侧栏的设置面板（library-bootstrap.js 的 dock，网文阅读页的 ✦）：侧栏自己有标题、返回和毛玻璃，
+   这里只留当前这一页的设置和底部的保存；不画面板底色、标题栏、左边页签、拖动缩放边，配色跟侧栏的暖色暗玻璃。
+   面板自己的规则（reader-panels.js）带 9 个 :not(#id)，这里多一个才压得过 */
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked{
+ --theme-text:#f0e5da;--theme-textSecondary:#b8a69a;--theme-border:rgba(240,229,218,.14);--theme-surface:transparent;--theme-background:transparent;
+ --mg-surface:transparent;color-scheme:dark;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ scale:none!important;opacity:1!important;animation:none!important;clip-path:none!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked :is(.megulit-menu-bg,.megulit-menu-header,.megulit-menu-tabs,.megulit-menu-resize,.mgp-line){display:none!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form{display:flex!important;flex-direction:column!important;background:transparent!important;border:0!important;box-shadow:none!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked .megulit-menu-content{flex:1 1 auto!important;min-height:0!important;width:auto!important;padding:2px 18px 12px!important;background:transparent!important;border:0!important}
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form>footer{flex:none!important;padding:12px 18px 14px!important;background:transparent!important;border-top:1px solid rgba(240,229,218,.07)!important}
