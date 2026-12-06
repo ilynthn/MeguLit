@@ -182,7 +182,6 @@ html:not(#u):not(#v):not(#w) body .seed-catalog .sc-fold-all{height:26px!importa
 html:not(#u):not(#v):not(#w) body .seed-catalog .sc-fold-all:hover:not(:disabled){color:var(--g-gold,#edb56e)!important}
 html:not(#u):not(#v):not(#w) body .seed-catalog .sc-fold-all:disabled{opacity:.4;cursor:default}
 .sc-fold-all+.sc-fold-all::before{content:"·";margin-right:10px;color:var(--g-t3,#8a746b)}
-/* the scrollbar shows (scrollbar.css draws it), thin and in the dialog's gold */
-html:not(#u):not(#v):not(#w) body .seed-catalog .sc-body{--megu-scrollbar-size:8px;--megu-scrollbar-inset:2px;--megu-scrollbar-min:36px;
- --megu-scrollbar-track:color-mix(in srgb,var(--g-gold,#edb56e) 12%,transparent);--megu-scrollbar-thumb:color-mix(in srgb,var(--g-gold,#edb56e) 48%,transparent)}
+/* the scrollbar shows (scrollbar.css draws it), thin; 2026-12-07 (user: 只要红灰的那个就行) in the app's grey and red, not gold */
+html:not(#u):not(#v):not(#w) body .seed-catalog .sc-body{--megu-scrollbar-size:8px;--megu-scrollbar-inset:2px;--megu-scrollbar-min:36px}
 @media (max-width:720px){.sc-peek .sc-thumb:nth-child(n+3){display:none}}

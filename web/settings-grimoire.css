@@ -485,7 +485,7 @@ dialog.game-dialog.dev-notice[open]{display:flex}
 .dev-notice-page[hidden],.guide-panel [data-pane][hidden],.guide-panel .guide-empty[hidden]{display:none}
 .dev-notice-page>*{flex:0 0 auto}
 .dev-notice-page>.dev-notice-updates,.dev-notice-page>.dev-notice-scroll,.guide-panel>.dev-notice-scroll{flex:1 1 auto;min-height:0}
-.dev-notice-scroll{overflow-y:auto;overscroll-behavior:contain;padding-right:10px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--accent) 60%,transparent) transparent}
+.dev-notice-scroll{overflow-y:auto;overscroll-behavior:contain;padding-right:10px}
 .dev-notice .guide-success{margin:4px 0 18px;padding:14px 18px;border:1px solid #c8323c;border-left-width:3px;background:rgba(200,50,60,.08)}
 .dev-notice .guide-success h3{margin:0 0 8px;font-size:14px;font-weight:600;color:#f2efe9}
 .dev-notice .guide-success ol{margin:0;padding-left:20px;font-size:13px;line-height:1.85;color:var(--text)}

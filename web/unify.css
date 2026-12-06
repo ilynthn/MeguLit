@@ -1037,18 +1037,10 @@ html body .dict-shards b{position:absolute;width:60px;height:60px;border-radius:
 
 /* start-up notice: the request field and its button share one baseline — the field's gold rule runs into the
    button's red foot — and the button keeps the field's height */
-/* the update ledger (notice-ledger.js): no native bar; a thin draggable rail in the gutter; the rows stretch when
-   scrolled past an end */
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-updates[data-ledger]{scrollbar-width:none;padding-right:22px!important;overscroll-behavior:contain}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-updates[data-ledger]::-webkit-scrollbar{display:none}
+/* the update ledger (notice-ledger.js): the rows stretch when scrolled past an end. 2026-12-07 (user: 这里的滚动条有问题 只要红灰的那个就行):
+   no gold rail of its own, the list shows the app's one scrollbar (scrollbar.css) */
+html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-updates[data-ledger]{overscroll-behavior:contain}
 html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.dev-notice-updates[data-ledger]>li{translate:0 var(--over,0px)}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail{grid-area:upd;justify-self:end;align-self:start;position:relative;z-index:2;width:14px;margin-top:26px;cursor:pointer;touch-action:none;
- background:linear-gradient(90deg,transparent 6px,var(--u-line-2,rgba(255,255,255,.12)) 6px,var(--u-line-2,rgba(255,255,255,.12)) 7px,transparent 7px)}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail[hidden]{display:none}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail>i{position:absolute;top:0;left:4px;width:5px;background:color-mix(in srgb,var(--g-gold,#edb56e) 70%,transparent);cursor:grab;transition:left .15s,width .15s,background .15s}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail:hover>i,html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail.is-drag>i{left:2px;width:9px;background:var(--g-gold,#edb56e)}
-html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail.is-drag>i{cursor:grabbing;background:#c8323c}
-@media (max-width:900px){html:not(#u):not(#v):not(#w) body .dev-notice-page[data-page="1"]>.u-rail{grid-area:upd}}
 
 /* profile: rank and experience under the name — level numeral, rank title, a thin bar that fills on open */
 html:not(#u):not(#v):not(#w) body .profile-rank{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;column-gap:12px;row-gap:8px;margin-top:10px;max-width:520px}

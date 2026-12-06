@@ -86,7 +86,6 @@ html:not(#u):not(#v):not(#w):not(#x):not(#y) body .dtv-marks{display:none!import
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .sentence-word{background:transparent!important;box-shadow:inset 0 0 0 1px var(--t-line-2)!important;border:0!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .sentence-filter .tab{background:transparent!important;box-shadow:none!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .sentence-filter .tab.active{border-bottom-color:var(--t-red)!important}
-html:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(.dev-notice-scroll,.guide-panel){scrollbar-width:thin!important;scrollbar-color:var(--t-line-2) transparent!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body dialog.feedback-dialog .feedback-text:not(:focus){border-color:var(--t-line-2)!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .tool-top em{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:inset 0 0 0 1px var(--t-line-2)!important;color:var(--t-label-color)!important;font:500 10px/1.8 var(--t-mono)!important;letter-spacing:.12em!important;font-style:normal!important;padding:0 6px!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .tools-grid{gap:14px!important}
