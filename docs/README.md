@@ -53,6 +53,7 @@
 
 ## 主界面 UI
 
+- [settings-design.md](settings-design.md) **[权威]** 设置页信息架构（分组、页名、旧位置对照）、组件规范和「不许盲操」。改任何设置页前读。
 - [library-config-preservation.md](library-config-preservation.md) 游戏库扫描不得覆盖已有配置。改库扫描时读。
 - [story-progress.md](story-progress.md) 回想、分支图、只读规则分析。改回想页读。
 - [story-progress-v2.md](story-progress-v2.md)、[story-content-rating.md](story-content-rating.md) 回想后端 v2 与 CG 内容分级。

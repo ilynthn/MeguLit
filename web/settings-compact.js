@@ -7,6 +7,17 @@
    autosave, the settings search (it opens the enclosing <details>) and every other page script work as before. */
 import {managedLocal} from './translation-settings.js';
 const T=(zh,en,ja)=>({zh,en,ja});
+/* pages built only from the components of docs/settings-design.md: their buttons, fields and rows take the shared look
+   (settings-compact.css .sc-unified). A page joins by adding its id here once it no longer draws its own controls. */
+export const UNIFIED=['dictionary','lookup','speech','study','reader','anki','library','novel-sources','data','online'];
+export function markPage(content,section){content.dataset.section=section||'';content.classList.toggle('sc-unified',UNIFIED.includes(section));}
+/* a full-width row that opens a dialog or another page: icon, name, one line of what is behind it, a chevron */
+export function navRow({label,help='',icon='',onClick}){const row=document.createElement('button');row.type='button';row.className='sc-nav-row';
+ row.innerHTML='<span class="sc-nav-icon" aria-hidden="true"></span><span class="sc-nav-text"><b></b><small></small></span><span class="sc-nav-go" aria-hidden="true">›</span>';
+ row.querySelector('.sc-nav-icon').innerHTML=icon;row.querySelector('b').textContent=label;row.querySelector('small').textContent=help;if(!help)row.querySelector('small').remove();
+ if(help)row.title=help;row.addEventListener('click',onClick);return row;}
+/* a round icon button (恢复默认, 清除, 浏览): the name is its tooltip and accessible name */
+export function iconButton({label,svg,onClick}){const b=document.createElement('button');b.type='button';b.className='sc-icon-btn';b.title=label;b.setAttribute('aria-label',label);b.innerHTML=svg;if(onClick)b.addEventListener('click',onClick);return b;}
 const ADVANCED=T('高级','Advanced','詳細');
 /* a part is [kind, keys, columns]: rows = the usual one-per-line rows; tiles = switches in a grid; cells = label above
    control, side by side; extra = elements a page script made (by selector), moved into the group. A group is {title, parts};

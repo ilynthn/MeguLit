@@ -59,14 +59,15 @@ export function globalSearchEntries(data,text){return [
  ,{scope:'translation',key:'local-models',label:{zh:'翻译方式 免费在线机翻 API 本地翻译模型 下载部署 启动服务',en:'Translation type free online API local models download deploy server',
   ja:'翻訳方式 無料オンライン API ローカルモデル ダウンロード サーバー'}}
  ];}
-export function mountSettingsSearch({content,data,text,locale,esc,navigate,pageOf=id=>id}){
+/* pathOf / helpOf come from settings-layout.js and settings-help.js (passed in, so this file stays import-free) */
+export function mountSettingsSearch({content,data,text,locale,esc,navigate,pageOf=id=>id,pathOf=()=>'',helpOf=()=>''}){
  const search=content.querySelector(':scope > .settings-search')||document.createElement('input'),results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
   search.type='search';search.className='settings-search';search.placeholder={zh:'搜索全部设置，支持拼音…',en:'Search all settings…',ja:'すべての設定を検索…'}[locale];search.setAttribute('aria-label',
   search.placeholder);results.className='settings-search-results';results.hidden=true;results.replaceChildren();search.value='';if(!search.isConnected)content.prepend(search,
   results);
  const entries=globalSearchEntries(data,text);
  search.oninput=()=>{const query=search.value.trim();results.hidden=!query;content.classList.toggle('searching',!!query);if(!query){results.replaceChildren();return;
-  }const found=entries.filter(item=>matchesSetting(item,query));results.innerHTML=found.length?found.map((item,index)=>`<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(data.groups.find(group=>group.id===pageOf(item.scope))?.label[locale]||text.settings)} →</small></button>`).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
+  }const found=entries.filter(item=>matchesSetting(item,query));/* 2026-12-07 each hit says where it lives (分组 › 页) and what it does in one line */results.innerHTML=found.length?found.map((item,index)=>{const help=helpOf(item.scope,item.key,locale);return `<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(pathOf(pageOf(item.scope),locale)||data.groups.find(group=>group.id===pageOf(item.scope))?.label[locale]||text.settings)}</small>${help?`<em>${esc(help)}</em>`:''}</button>`;}).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
   results.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>navigate(found[Number(button.dataset.result)]));};
  return search;
 }
