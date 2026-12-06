@@ -4,7 +4,7 @@ mod locks;
 use std::{
     ffi::OsString,
     io,
-    os::windows::{ffi::OsStringExt, io::{AsRawHandle, FromRawHandle, OwnedHandle}, process::CommandExt},
+    os::windows::{ffi::OsStringExt, fs::OpenOptionsExt, io::{AsRawHandle, FromRawHandle, OwnedHandle}, process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -40,7 +40,7 @@ $found=@(Get-CimInstance Win32_Process -Filter $env:MEGULIT_PROCESS_FILTER | For
     @{pid=$_.ProcessId;parent=$_.ParentProcessId;created=$_.CreationDate.ToUniversalTime().ToFileTimeUtc();command=$_.CommandLine;name=$_.Name}
 })
 ConvertTo-Json -Compress -InputObject $found"#;
-    let mut filter = String::from("Name='msedgewebview2.exe'");
+    let mut filter = String::from("Name='msedgewebview2.exe' OR Name='MicrosoftEdgeUpdate.exe'");
     for pid in lockers { filter.push_str(&format!(" OR ProcessId={pid}")); }
     let result = Command::new(shell).env("MEGULIT_PROCESS_FILTER", filter).args(["-NoProfile", "-NonInteractive", "-Command", query])
         .creation_flags(0x08000000).output().ok()?;
@@ -125,13 +125,24 @@ fn slot(base: &Path, n: u32) -> PathBuf {
     fallback_dir(base).join(format!("{}-{n}", base.file_name().unwrap().to_string_lossy()))
 }
 
-pub fn active_profile(base: &Path) -> PathBuf {
+fn selected_slot(base: &Path) -> Option<PathBuf> {
     std::fs::read_to_string(base.with_extension("active-profile")).ok()
         .and_then(|s| s.parse::<u32>().ok()).filter(|&n| n > 0)
-        .map(|n| slot(base, n)).filter(|p| p.is_dir()).unwrap_or_else(|| base.to_owned())
+        .map(|n| slot(base, n)).filter(|p| p.is_dir())
 }
 
-pub fn reserve_profile(base: &Path) -> io::Result<(u32, PathBuf)> {
+// elevation.cjs protects cache (it holds update packages) but grants the interactive
+// user Modify on data. An elevated host may create directories that its browser cannot use.
+fn data_base(base: &Path) -> PathBuf {
+    let install = base.parent().and_then(Path::parent).expect("profile under installation cache");
+    install.join("data/cache").join(base.file_name().expect("named profile"))
+}
+
+pub fn active_profile(base: &Path) -> PathBuf {
+    selected_slot(&data_base(base)).or_else(|| selected_slot(base)).unwrap_or_else(|| base.to_owned())
+}
+
+fn reserve_slot(base: &Path) -> io::Result<(u32, PathBuf)> {
     std::fs::create_dir_all(fallback_dir(base))?;
     for n in 1..=u32::MAX {
         let path = slot(base, n);
@@ -144,9 +155,49 @@ pub fn reserve_profile(base: &Path) -> io::Result<(u32, PathBuf)> {
     Err(io::Error::other("No available WebView profile directory"))
 }
 
-pub fn remember_profile(base: &Path, n: u32) -> io::Result<()> {
-    let tmp = base.with_extension(format!("active-profile-{}.tmp", std::process::id()));
-    std::fs::write(&tmp, n.to_string())?;
+// CREATE_NEW never opens an existing file. Closing the handle removes only our probe,
+// and tests the create/delete access needed for a transient browser lock file.
+fn probe_file(dir: &Path) -> io::Result<()> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x04000000;
+    let name = format!(".megulit-probe-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+    std::fs::OpenOptions::new().write(true).create_new(true).share_mode(0)
+        .custom_flags(FILE_FLAG_DELETE_ON_CLOSE).open(dir.join(name)).map(drop)
+}
+
+pub enum Selection { Legacy(u32), Data(u32) }
+
+pub fn reserve_profile(base: &Path) -> io::Result<(Selection, PathBuf)> {
+    match reserve_slot(&data_base(base)) {
+        Ok((n, path)) => Ok((Selection::Data(n), path)),
+        Err(error) => {
+            crate::yui::write_detail("~webview-fallback-failed", &format!("reserve-data win32-{}", error.raw_os_error().unwrap_or(0)));
+            let (n, path) = reserve_slot(base)?;
+            Ok((Selection::Legacy(n), path))
+        }
+    }
+}
+
+pub fn remember_profile(base: &Path, selection: Selection) -> io::Result<()> {
+    match selection {
+        Selection::Data(n) => write_selection(&data_base(base), n),
+        Selection::Legacy(n) => {
+            write_selection(base, n)?;
+            // The preferred store could be read-only. Only invalidate a receipt if it exists.
+            let prior = data_base(base).with_extension("active-profile");
+            if prior.is_file() { std::fs::remove_file(prior)?; }
+            Ok(())
+        }
+    }
+}
+
+fn write_selection(base: &Path, n: u32) -> io::Result<()> {
+    use std::io::Write;
+    let tmp = base.with_extension(format!("active-profile-{}-{n}.tmp", std::process::id()));
+    let mut file = std::fs::File::create_new(&tmp)?;
+    write!(file, "{n}")?;
+    drop(file);
     std::fs::rename(tmp, base.with_extension("active-profile"))
 }
 
@@ -176,15 +227,27 @@ fn match_only_the_browser_for_the_exact_profile_and_host() {
 fn inventory(error: &tauri::Error, root: &Path, profile: &Path) -> Option<Vec<Browser>> {
     let code = hresult(error).map(|c| format!("0x{c:08X}")).unwrap_or_else(|| "unknown".into());
     let version = tauri::webview_version().unwrap_or_else(|_| "unknown".into());
+    let probe = probe_file(&profile.join("EBWebView"))
+        .map(|_| String::from("ok")).unwrap_or_else(|e| format!("win32-{}", e.raw_os_error().unwrap_or(0)));
+    let source = match error {
+        tauri::Error::Io(_) => "host-io",
+        tauri::Error::Runtime(tauri_runtime::Error::CreateWebview(_)) => "webview-create",
+        _ => "other",
+    };
     crate::yui::write_detail("~webview-profile-error", &format!(
-        "{code} dir={} runtime={version} extra-args={}", label(root, profile),
-        std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some()));
+        "{code} dir={} runtime={version} extra-args={} source={source} absolute={} host-file-probe={probe} runtime-override={} elevation-task-receipt={}", label(root, profile),
+        std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some(), profile.is_absolute(),
+        std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_some(), root.join("elevated-task.json").is_file()));
     let locked = locks::inspect(profile);
     let Some(rows) = processes(&locked) else {
         crate::yui::write_detail("~webview-profile-process", "inventory unavailable");
         return None;
     };
     let mut seen = false;
+    let browsers = rows.iter().filter(|r| r.name.eq_ignore_ascii_case("msedgewebview2.exe"));
+    crate::yui::write_detail("~webview-process-snapshot", &format!("browser-rows={} unreadable-command={} edgeupdate-rows={}",
+        browsers.clone().count(), browsers.filter(|r| r.command.as_deref().unwrap_or("").is_empty()).count(),
+        rows.iter().filter(|r| r.name.eq_ignore_ascii_case("MicrosoftEdgeUpdate.exe")).count()));
     for row in &rows {
         let args = arguments(row.command.as_deref().unwrap_or(""));
         let path = profile_argument(&args, profile);

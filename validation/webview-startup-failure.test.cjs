@@ -24,14 +24,39 @@ async function runFixture(mode, root) {
   const blocked = mode === 'blocked' || interactive;
   const task = mode === 'task-reopen';
   const shared = mode === 'shared-owner';
-  const damaged = mode === 'damaged-profile';
-  const fallback = ['foreign-browser', 'scanner', 'different-options'].includes(mode) || damaged;
-  const needsHelper = !['available', 'stale-lock', 'different-options'].includes(mode) && !damaged;
+  const legacyFallback = mode === 'legacy-fallback';
+  const damaged = mode === 'damaged-profile' || legacyFallback;
+  const deniedFiles = mode === 'denied-files';
+  const fallback = ['foreign-browser', 'scanner', 'different-options'].includes(mode) || damaged || deniedFiles;
+  const legacy = mode === 'legacy-selection';
+  const needsHelper = !['available', 'stale-lock', 'different-options'].includes(mode) && !damaged && !deniedFiles && !legacy;
   const cache = path.join(root, 'cache');
+  const dataCache = path.join(root, 'data', 'cache');
   fs.mkdirSync(cache);
   const env = { ...process.env, MEGULIT_ROOT: root, MEGULIT_WORK: root, APPDATA: root, LOCALAPPDATA: root,
     MEGULIT_SIDE_BY_SIDE: '1', MEGULIT_DIALOG_FIXTURE: interactive ? '1' : '0' };
   const holder = path.join(root, 'MeguLit.exe');
+  if (deniedFiles) {
+    // New child directories inherit a denial of FILE_ADD_FILE. Creating EBWebView still succeeds.
+    // The receipt and the application log stay writable outside those child directories.
+    const options = { encoding: 'utf8', windowsHide: true };
+    const identity = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], options);
+    assert.equal(identity.status, 0, identity.stderr);
+    const sid = identity.stdout.match(/S-1-[0-9-]+/)[0];
+    const acl = spawnSync('icacls.exe', [cache, '/deny', '*' + sid + ':(CI)(IO)(WD)'], options);
+    assert.equal(acl.status, 0, acl.stderr);
+    fs.writeFileSync(path.join(cache, 'keep'), 'original');
+  }
+  if (legacy) {
+    for (const name of ['smoke-profile', 'smoke-profile-admin']) {
+      fs.mkdirSync(path.join(cache, 'webview-recovery', name + '-7'), { recursive: true });
+      fs.writeFileSync(path.join(cache, name + '.active-profile'), '7');
+    }
+  }
+  if (legacyFallback) {
+    fs.mkdirSync(dataCache, { recursive: true });
+    fs.writeFileSync(path.join(dataCache, 'webview-recovery'), 'data recovery directory unavailable');
+  }
   if (needsHelper) {
     const csc = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
     const build = spawnSync(csc, ['/nologo', '/out:' + holder, path.join(__dirname, 'helpers/WebviewProfileHolder.cs')], { windowsHide: true });
@@ -46,7 +71,10 @@ async function runFixture(mode, root) {
       await delay(25);
     }
   }
-  if (blocked) fs.writeFileSync(path.join(cache, 'webview-recovery'), 'fresh profiles unavailable');
+  if (blocked) {
+    fs.mkdirSync(dataCache, { recursive: true });
+    for (const parent of [cache, dataCache]) fs.writeFileSync(path.join(parent, 'webview-recovery'), 'fresh profiles unavailable');
+  }
   if (mode === 'stale-lock' || damaged) {
     for (const name of ['smoke-profile', 'smoke-profile-admin']) {
       const dir = path.join(cache, name, 'EBWebView');
@@ -133,6 +161,12 @@ async function runFixture(mode, root) {
       assert.ok(Date.now() - start < 30000, 'missing ' + expected + ': ' + (fs.existsSync(timeline) && fs.readFileSync(timeline, 'utf8')));
       await delay(50);
     }
+    if (legacy) {
+      const slots = path.join(cache, 'webview-recovery');
+      assert.ok(fs.readdirSync(slots).some(name => fs.existsSync(path.join(slots, name, 'EBWebView', 'Default'))),
+        'the host must open the existing browser data selected by the old receipt');
+      assert.equal(fs.existsSync(path.join(dataCache, 'webview-recovery')), false);
+    }
     if (mode === 'orphan') {
       const pid = Number(fs.readFileSync(path.join(root, 'locked'), 'utf8'));
       assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'the confirmed orphan must have exited');
@@ -140,15 +174,20 @@ async function runFixture(mode, root) {
       assert.equal(fs.existsSync(path.join(cache, 'webview-recovery')), false);
     }
     if (fallback) {
-      const marker = fs.readdirSync(cache).find(f => f.endsWith('.active-profile'));
+      const selectedCache = legacyFallback ? cache : dataCache;
+      const marker = fs.readdirSync(selectedCache).find(f => f.endsWith('.active-profile'));
       assert.ok(marker, 'expected a working fresh profile to be selected');
-      const slot = marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(cache, marker), 'utf8');
-      assert.ok(fs.existsSync(path.join(cache, 'webview-recovery', slot, 'EBWebView')));
+      const slot = marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(selectedCache, marker), 'utf8');
+      assert.ok(fs.existsSync(path.join(selectedCache, 'webview-recovery', slot, 'EBWebView')));
       const journalDir = path.join(root, 'logs/yui');
       const journal = fs.readFileSync(path.join(journalDir, fs.readdirSync(journalDir).find(f => f.endsWith('-' + child.pid + '.log'))), 'utf8');
-      assert.match(journal, /~webview-profile-selected cache\/webview-recovery\//);
+      assert.ok(journal.includes('~webview-profile-selected ' + (legacyFallback ? 'cache' : 'data/cache') + '/webview-recovery/'));
       assert.ok(!journal.includes(root), 'diagnostics must omit absolute profile and executable paths');
-      if (damaged) {
+      if (deniedFiles) {
+        assert.equal(fs.readFileSync(path.join(cache, 'keep'), 'utf8'), 'original');
+        assert.match(journal, /~webview-profile-error 0x800700AA/);
+        assert.match(journal, /host-file-probe=win32-5/);
+      } else if (damaged) {
         const original = path.join(cache, marker.replace('.active-profile', ''), 'EBWebView');
         assert.equal(fs.readFileSync(original, 'utf8'), 'preserve the original');
       } else if (mode === 'different-options') {
@@ -165,7 +204,8 @@ async function runFixture(mode, root) {
       const reopened = spawn(host, ['--headless-ui-check'], { cwd: root, stdio: 'ignore', windowsHide: true, env });
       try {
         await waitForHome(root, reopened);
-        assert.equal(marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(cache, marker), 'utf8'), slot,
+        assert.ok(!fs.readFileSync(timeline, 'utf8').includes('pid=' + reopened.pid + ' webview-profile-fallback'));
+        assert.equal(marker.replace('.active-profile', '') + '-' + fs.readFileSync(path.join(selectedCache, marker), 'utf8'), slot,
           'reopening must reuse the working profile');
       } finally { if (reopened.exitCode === null) reopened.kill(); }
     }
@@ -193,7 +233,7 @@ if (process.argv[2] === '--fixture') {
   runFixture(process.argv[3], process.argv[4]).catch(e => { console.error(e); process.exitCode = 1; });
 } else {
   const test = require('node:test');
-  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'blocked', 'dialog', 'available']) {
+  for (const mode of ['shared-owner', 'task-reopen', 'orphan', 'foreign-browser', 'scanner', 'different-options', 'damaged-profile', 'stale-lock', 'legacy-selection', 'legacy-fallback', 'denied-files', 'blocked', 'dialog', 'available']) {
     test('desktop startup with ' + mode + ' WebView2 user data directory', {
       skip: process.platform !== 'win32' || !fs.existsSync(host) ? 'requires built Windows desktop host' : false
     }, t => {
