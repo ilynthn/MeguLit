@@ -14,7 +14,7 @@ const styles=[...fs.readFileSync(path.join(web,'index.html'),'utf8').matchAll(/<
 const types={'.css':'text/css','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml'};
 const html=theme=>'<!doctype html><html lang="zh-CN" data-theme="'+theme+'"><head><meta charset="utf-8">'+styles.map(f=>`<link rel="stylesheet" href="${origin}/${f}">`).join('')+'</head><body><main class="main"></main></body></html>';
 /* the shared launcher hides scrollbars for stable screenshots; this test is about the scrollbar, so it starts Edge without that flag */
-const showScrollbars=(exe,args,options)=>spawn(exe,args.filter(a=>a!=='--hide-scrollbars'),options);
+const showScrollbars=(exe,args,options)=>spawn(exe,args.filter(a=>a!=='--hide-scrollbars'),{...options,windowsHide:true});
 const rows=Array.from({length:40},(_,i)=>({date:`2026-11-${String(30-i%28).padStart(2,'0')}`,text:`1.4.${40-i}: 第 ${i+1} 条更新，书架、阅读层和适配的修复，一行写不下时换行继续写`}));
 
 for(const theme of ['dark','light'])test(`the start notice's update list (${theme}) uses the app's grey-and-red scrollbar, not a gold rail`,async()=>{
