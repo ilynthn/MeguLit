@@ -18,7 +18,7 @@ async function discover(provider, request, ctx) {
   if (provider !== 'syosetu') return require('./catalogs.cjs').discover(provider, request, ctx);
   const page = Math.max(1, Math.trunc(Number(request.page) || 1));
   const result = await webnovel.search(ctx.root, { source: provider, keyword: request.query, page, order: request.order }, ctx.web);
-  return { provider, catalog: true, page, more: Boolean(result.more), books: result.items,
+  return { provider, catalog: true, page, more: Boolean(result.more), books: result.items, proxiedCovers: true,
     ...(result.error ? { error: result.error } : {}) };
 }
 

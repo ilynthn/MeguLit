@@ -721,6 +721,28 @@ function schedule(root, runtime, ids, prioritize = false) {
   })().catch(() => {});
 }
 
+/* 网络小说的作品条目不带封面（小説家になろう的 API 没有封面）：按书名和作者配 Bangumi 上的同一部作品，借它的封面地址。
+   配法和书架配 Bangumi 同一套（matchCatalog），有正文的书不配漫画改编版。发现页一屏书同时要封面，同时最多查 3 部；
+   结果（包括没配上）按作品缓存，翻回来不再查。 */
+const workCoverSlots = { free: 3, waiting: [] };
+async function workCoverUrl(root, runtime, request) {
+  const book = { title: text(request.title, 180), author: text(request.author, 120) };
+  if (!book.title) return '';
+  const source = network(runtime);
+  return source.cached('novel:work-cover:' + JSON.stringify([book.author, book.title]), 6 * 60 * 60_000, async () => {
+    if (workCoverSlots.free > 0) workCoverSlots.free--;
+    else await new Promise(resolve => workCoverSlots.waiting.push(resolve));
+    try {
+      const record = await matchCatalog(bangumiSource(root, source, true), 'bangumi', book, [],
+        { accept: record => !classification.adaptation(true, record) });
+      return record?.coverUrl || '';
+    } finally {
+      const next = workCoverSlots.waiting.shift();
+      if (next) next(); else workCoverSlots.free++;
+    }
+  });
+}
+
 const classificationSources = ['anilist', 'ndc'];
 
 /* 书架打开时，给还没查过分类的旧书补一次；上次失败或没查到的，过了重试期限也在这里重新排队。 */
@@ -748,4 +770,4 @@ function resume(root, runtime, ids) {
   schedule(root, runtime, ids.filter(id => lookupState(root, id)?.pending));
 }
 
-module.exports = { normalizeSubject, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, worldScore, retryBangumi, schedule, resume, classify, classifying };
+module.exports = { normalizeSubject, workCoverUrl, fetchCover, blankCover, matchCatalog, enrich, wrongEdition, editionCheck, lookupDue, search, searchBangumi, save, clear, reviews, worldScore, retryBangumi, schedule, resume, classify, classifying };

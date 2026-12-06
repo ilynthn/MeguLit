@@ -107,7 +107,7 @@ async function dispatch(request, ctx) {
     case 'novel_source_open':
       return bookSite.openSite(request, ctx);
     case 'novel_source_cover':
-      return ['bangumi', 'openlibrary'].includes(request.source) ? publicCatalog.cover(request, ctx) : bookSite.cover(request, ctx);
+      return ['bangumi', 'openlibrary', 'syosetu'].includes(request.source) ? publicCatalog.cover(request, ctx) : bookSite.cover(request, ctx);
     case 'novel_source_detail':
       return bookSite.detail(request, ctx);
     case 'novel_source_download_start':

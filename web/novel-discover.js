@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { mountWebSourceSettings, webMessages } from './novel-web.js';
+import { mountWebSourceSettings, webMessages, workCover } from './novel-web.js';
 import { styleSourceSettings } from './novel-source-look.js';
 import { bookStorageError, bookStorageMessages } from './novel-i18n.js';
 import { importDialog } from './novel-import-dialog.js';
@@ -208,10 +208,12 @@ export function paintDiscovery(host, { state, result, api, esc, w, toast, onPage
       if (!entry.isIntersecting) continue;
       const button = entry.target;
       covers.unobserve(button);
-      const { cover, id } = books[Number(button.dataset.sourceOpen)];
-      if (!cover) continue;
-      const picture = website ? websiteRequest(api, website, 'cover', { bookId: id }) : api('novel_source_cover', { url: cover, source: result.provider, origin: result.host });
-      picture.then(({ data }) => {
+      const book = books[Number(button.dataset.sourceOpen)];
+      const { cover, id } = book;
+      /* 成为小说家吧的作品不带封面：借 Bangumi 上同一部作品的（和「成为小说家吧」搜索结果共用） */
+      const picture = result.provider === 'syosetu' ? workCover(api, book).then(data => ({ data }))
+        : !cover ? null : website ? websiteRequest(api, website, 'cover', { bookId: id }) : api('novel_source_cover', { url: cover, source: result.provider, origin: result.host });
+      picture?.then(({ data }) => {
         if (signal?.aborted || !button.isConnected || !/^data:image\/(?:jpeg|png|webp|gif);base64,/.test(data)) return;
         const image = new Image();
         image.alt = '';

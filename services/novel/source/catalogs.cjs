@@ -4,7 +4,7 @@
 const { Readable } = require('node:stream');
 const { isbnOf } = require('../identity.cjs');
 const { imageExt } = require('../library.cjs');
-const { normalizeSubject, fetchCover } = require('../online.cjs');
+const { normalizeSubject, fetchCover, workCoverUrl } = require('../online.cjs');
 const bookSite = require('./book-site.cjs');
 const { routedFetch, searchOptions } = require('../bangumi-network.cjs');
 
@@ -94,8 +94,14 @@ async function discover(provider, request, ctx) {
   }
 }
 
-async function cover(request, { root, runtime }) {
+async function cover(request, ctx) {
+  const { root, runtime } = ctx;
   const { source, url } = request;
+  /* 成为小说家吧的作品没有封面：用 Bangumi 上同一部作品的封面，没配上就没有封面（书名卡） */
+  if (source === 'syosetu') {
+    const found = await workCoverUrl(root, runtime, request);
+    return found ? cover({ source: 'bangumi', url: found }, ctx) : { data: '' };
+  }
   if (!Object.hasOwn(providers, source)) throw Error('BOOK_SITE_INVALID_ORIGIN');
   async function loadImage(fetcher) {
     const image = await fetchCover({ fetcher }, url, source);

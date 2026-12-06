@@ -143,6 +143,46 @@ const messages = {
 };
 export const webMessages = locale => messages[locale] || messages.zh;
 
+/* 网文作品的封面：书源本身不给封面，借 Bangumi 上同一部作品的（services/novel/online.cjs workCoverUrl）。
+   按作品记住结果，搜索结果、发现页的图书目录和作品页共用，重画时不再请求；没配上就是 ''，留书名卡。 */
+const workCovers = new Map();
+const shownCovers = new Map();
+export function workCover(api, item) {
+  const key = item.source + ':' + item.id;
+  if (!workCovers.has(key)) {
+    workCovers.set(key, api('novel_source_cover', { source: item.source, title: item.title, author: item.author || '' }).then(result => {
+      const data = /^data:image\/(?:jpeg|png|webp|gif);base64,/.test(result?.data || '') ? result.data : '';
+      shownCovers.set(key, data);
+      return data;
+    }, () => { workCovers.delete(key); return ''; }));
+  }
+  return workCovers.get(key);
+}
+/* 已经拿到的封面直接画成图，作品页重画时不闪回书名卡 */
+const coverHtml = (item, plainCover, esc, classes) => shownCovers.get(item.source + ':' + item.id)
+  ? `<img src="${esc(shownCovers.get(item.source + ':' + item.id))}" alt="">` : plainCover(item, esc, classes);
+
+/* 封面位：先是书名卡，进了视口再要封面，拿到后换成图 */
+function showWorkCovers(host, api, items) {
+  const slots = host.querySelectorAll('[data-nw-cover]');
+  if (!slots.length) return;
+  const watch = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const slot = entry.target;
+      watch.unobserve(slot);
+      workCover(api, items[Number(slot.dataset.nwCover)]).then(data => {
+        if (!data || !slot.isConnected) return;
+        const image = new Image();
+        image.alt = '';
+        image.src = data;
+        return image.decode().then(() => { if (slot.isConnected) slot.replaceChildren(image); });
+      }).catch(() => {});
+    }
+  });
+  slots.forEach(slot => watch.observe(slot));
+}
+
 export function pairedEdition(work, w) {
   if (work?.zh) return [w.linovelib, work.zh.title].join(' · ');
   if (work?.zhDisabled) return w.zhOff;
@@ -159,7 +199,7 @@ const STYLE = `
 .nw-page{max-width:980px;margin:0 auto;padding:4px 4px 48px}
 .nw-back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);padding:6px 10px;border-radius:10px;background:var(--surface);flex-shrink:0}.nw-back:hover{color:var(--text)}
 .nw-list{display:grid;gap:8px;margin:0 0 20px;padding:0;list-style:none}.nw-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;background:var(--surface);border-radius:14px;padding:0 16px 0 0;color:var(--text)}
-.nw-item:hover{background:var(--surface-hover)}.nw-item-open{flex:1 1 280px;min-width:0;text-align:left;padding:14px 16px;border-radius:14px;color:inherit}
+.nw-item:hover{background:var(--surface-hover)}.nw-item-open{flex:1 1 280px;min-width:0;text-align:left;padding:14px 16px;border-radius:14px;color:inherit;display:flex;gap:14px;align-items:flex-start}.nw-item-text{flex:1;min-width:0}
 .nw-item b{display:block;font-weight:600;font-family:var(--t-serif,serif);font-size:15px;overflow-wrap:anywhere}.nw-item small{display:block;color:var(--muted);margin-top:4px;line-height:1.6;overflow-wrap:anywhere}
 .nw-shelf{flex-shrink:0;white-space:nowrap}.nw-item .nw-shelf{margin:10px 0}.nw-shelf[data-on]{border-color:#c9a24a66;color:#d8bd78}
 .nw-muted{color:var(--muted);font-size:12px;line-height:1.8}.nw-error{color:var(--accent-light);font-size:13px;line-height:1.8;white-space:pre-line}
@@ -278,6 +318,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   const shelved = new Map();
   const translations = new WeakMap();
   const translating = new WeakSet();
+  const heroWork = item => ({ source: 'syosetu', id: item.id, title: item.title, author: item.author });
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
   /* 阅读页挂在 body 上（和文库阅读器一样按视口铺满），离开阅读就拆掉 */
   let book = null;
@@ -298,15 +339,16 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const recent = !results ? readRecent() : [];
     host.innerHTML = `<div class="nw-page">
       <div data-nw-results>${resultsHtml()}</div>
-      ${recent.length ? `<p class="nw-muted">${esc(w.recent)}</p><ul class="nw-list">${recent.map(item => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}"><b>${esc(item.title)}</b><small>${esc(item.author || '')}</small></button></li>`).join('')}</ul>` : ''}
+      ${recent.length ? `<p class="nw-muted">${esc(w.recent)}</p><ul class="nw-list">${recent.map(item => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}"><span class="nw-item-text"><b>${esc(item.title)}</b><small>${esc(item.author || '')}</small></span></button></li>`).join('')}</ul>` : ''}
       <p class="nw-muted">${esc(w.edition)}</p>
     </div>`;
+    if (results?.items) showWorkCovers(host, api, results.items);
   }
   const resultsHtml = () => !results ? `<p class="nw-muted">${esc(w.start)}</p>`
     : results.note ? `<p class="nw-muted">${esc(results.note)}</p>` : results.error ? `<p class="nw-error">${esc(results.error)}</p>` : resultList(results.items);
-  const resultList = items => items.length ? `<ul class="nw-list">${items.map(item => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}">
-      <b>${esc(item.title)}</b><small>${esc([item.author, item.short ? w.short : w.episodes(item.episodes), item.finished === true ? w.finished : item.finished === false ? w.ongoing : ''].filter(Boolean).join(' · '))}</small>
-      ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
+  const resultList = items => items.length ? `<ul class="nw-list">${items.map((item, i) => `<li class="nw-item"><button type="button" class="nw-item-open" data-nw-work="${esc(item.id)}">
+      <span class="nw-item-cover" data-nw-cover="${i}">${coverHtml(item, plainCover, esc)}</span><span class="nw-item-text"><b>${esc(item.title)}</b><small>${esc([item.author, item.short ? w.short : w.episodes(item.episodes), item.finished === true ? w.finished : item.finished === false ? w.ongoing : ''].filter(Boolean).join(' · '))}</small>
+      ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</span></button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
 
   const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
   /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
@@ -361,7 +403,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const steps = w.steps.map((label, i) => `<li data-state="${error && i === step ? 'failed' : i < step ? 'done' : i === step ? 'active' : 'wait'}">${esc(label)}</li>`).join('');
     return `<div class="nw-page nw-work">
       <div class="nw-hero">
-        <div class="nw-hero-cover">${known?.title ? plainCover(known, esc, 'nw-card-cover') : '<span class="nw-skeleton nw-skeleton-cover"></span>'}</div>
+        <div class="nw-hero-cover" data-nw-cover="0">${known?.title ? coverHtml(heroWork(known), plainCover, esc, 'nw-card-cover') : '<span class="nw-skeleton nw-skeleton-cover"></span>'}</div>
         <div class="nw-hero-text">${back()}
           ${known?.title ? `<h1>${esc(known.title)}</h1>` : '<span class="nw-skeleton nw-skeleton-title"></span>'}
           ${known?.author ? `<p class="nw-muted">${esc(known.author)}</p>` : '<span class="nw-skeleton nw-skeleton-line"></span>'}
@@ -385,6 +427,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     lookupHost.capsule(false);
     known ||= (results?.items || []).find(item => item.id === id) || readRecent().find(item => item.id === id);
     host.innerHTML = loadingHtml(known, 0);
+    if (known?.title) showWorkCovers(host, api, [heroWork(known)]);
     const failed = (result, step) => {
       host.innerHTML = loadingHtml(known, step, explain(w, result));
       host.querySelector('[data-nw-retry]').onclick = () => openWork(id, { chapter, leave, known });
@@ -455,7 +498,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const episodes = work.ja.chapters.length;
     host.innerHTML = `<div class="nw-page nw-work">
       <div class="nw-hero">
-        <div class="nw-hero-cover">${plainCover(work.ja, esc, 'nw-card-cover')}</div>
+        <div class="nw-hero-cover" data-nw-cover="0">${coverHtml(heroWork(work.ja), plainCover, esc, 'nw-card-cover')}</div>
         <div class="nw-hero-text">${back()}
           <h1>${esc(work.ja.title)}</h1>
           <p class="nw-muted">${esc(work.ja.author)}</p>
@@ -467,6 +510,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       <h3 class="nw-section">${esc(w.chapters)} · ${esc(w.episodes(episodes))}</h3>
       <ul class="nw-toc" data-paired="${work.zh ? 'yes' : 'no'}">${rows}</ul>
     </div>`;
+    showWorkCovers(host, api, [heroWork(work.ja)]);
   }
 
   async function savePair(payload) {
