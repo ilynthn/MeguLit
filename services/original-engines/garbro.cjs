@@ -8,11 +8,12 @@
 // Japanese lines with a generic text scan (Shift-JIS, UTF-8, UTF-16). Results, and failures, are cached per archive
 // size + mtime + GARbro version, so a game is unpacked once and an archive GARbro cannot open is not retried.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const cacheStore=require('../garbro-cache.cjs');
 const kit=require('./kit.cjs');
 const ivoryNtk=require('./ivory-ntk.cjs');
 const ROOT=()=>process.env.MEGULIT_GARBRO_ROOT||path.join(__dirname,'..','..');
 const HOST=path.join(__dirname,'..','garbro-host.ps1');
-const PACK='archives',DIR=()=>path.join(ROOT(),'runtime','garbro'),CACHE=()=>process.env.MEGULIT_GARBRO_CACHE||path.join(ROOT(),'cache','garbro');
+const PACK='archives',DIR=()=>path.join(ROOT(),'runtime','garbro'),cacheRoot=()=>process.env.MEGULIT_GARBRO_ROOT||process.env.MEGULIT_ROOT||ROOT(),CACHE=()=>cacheStore.rootOf(cacheRoot());
 /* Archive extensions that are visual-novel containers in GARbro's list; generic game formats (.pak/.cpk of Unreal, Unity
    .assets/.bundle) are left out so a non-VN game in the library never pulls the pack in.
    E569 (engine survey): QLIE GameData/*.pack, ShiinaRio .war, Entis GLS .noa, AliceSoft .ald/.afa, Marble .mbl and rUGP
@@ -49,8 +50,9 @@ function version(){try{return String(fs.statSync(path.join(DIR(),'ArcFormats.dll
 function key(file,format=''){const st=fs.statSync(file);return crypto.createHash('sha256').update(path.resolve(file).toLowerCase()+'|'+st.size+'|'+st.mtimeMs+format).digest('hex').slice(0,24);}
 function cacheDir(file){return archiveCache(file,scriptPack(file)).dir;}
 function readJson(file){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return null;}}
+function readManifest(dir,name='done.json'){const info=readJson(path.join(dir,name));if(info)cacheStore.touch(dir);return info;}
 function cachedFailure(cache,v=version()){
- const bad=readJson(path.join(cache,'failed.json'));
+ const bad=readManifest(cache,'failed.json');
  return bad?.version===v&&!TRANSIENT_FAILURE.test(bad.error||'')?bad:null;
 }
 
@@ -118,29 +120,66 @@ function runIn(dir,args,{timeout=10*60000}={}){
  });
 }
 
+function staging(out){
+ const parent=out+'.part';
+ fs.mkdirSync(path.dirname(out),{recursive:true});
+ if(!cacheStore.ownedDirectory(path.dirname(out)))throw Error('GARBRO_CACHE_PATH');
+ for(;;){
+  fs.mkdirSync(parent,{recursive:true});
+  try{
+   if(!cacheStore.ownedDirectory(parent)){
+    if(!fs.existsSync(parent))continue;
+    throw Error('GARBRO_CACHE_PATH');
+   }
+   return fs.mkdtempSync(path.join(parent,'extract-'));
+  }
+  catch(error){if(error.code!=='ENOENT')throw error;} // A finishing worker removed the empty parent.
+ }
+}
+function releaseStage(tmp){
+ try{if(cacheStore.ownedDirectory(tmp))fs.rmSync(tmp,{recursive:true,force:true});}catch{}
+ try{fs.rmdirSync(path.dirname(tmp));}catch{} // Other extractors may still own a stage here.
+}
+function publish(file,out,tmp,result,v){
+ const info={archive:file,format:result.format,files:result.files,bytes:result.bytes,version:v,at:Date.now()};
+ fs.writeFileSync(path.join(tmp,'done.json'),JSON.stringify(info));
+ // Another worker may have published while this one was extracting. Its complete copy wins.
+ if(fs.existsSync(out)){
+  const ready=readManifest(out);
+  if(ready)return ready;
+  cacheStore.retire(out);
+ }
+ try{fs.renameSync(tmp,out);}catch(error){
+  const concurrent=readManifest(out);
+  if(concurrent)return concurrent;
+  throw error;
+ }
+ cacheStore.touch(out);
+ return info;
+}
 /* Unpack one archive's script entries into the cache; downloads the pack first if allowed. Resolves with done.json. */
 async function unpack(file,{download=true}={}){
- const out=cacheDir(file),done=path.join(out,'done.json'),failed=path.join(out,'failed.json');
- const ready=readJson(done);if(ready)return ready;
+ const out=cacheDir(file),failed=path.join(out,'failed.json');
+ const ready=readManifest(out);if(ready)return ready;
  if(!installed()){if(!download)throw Error('PACK_NOT_INSTALLED');await packs().ensure(PACK);}
  const v=version(),bad=cachedFailure(out,v);if(bad)throw Error(bad.error||'GARBRO_FAILED');
- const tmp=out+'.part';fs.rmSync(tmp,{recursive:true,force:true});
+ const tmp=staging(out);
  try{
   const r=await run(['-Mode','extract','-Archive',file,'-Out',tmp,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)]);
   if(!r.files?.length)throw Error('GARBRO_NO_SCRIPTS');
-  fs.rmSync(out,{recursive:true,force:true});fs.renameSync(tmp,out);
-  const info={archive:file,format:r.format,files:r.files,bytes:r.bytes,version:v,at:Date.now()};fs.writeFileSync(done,JSON.stringify(info));return info;
- }catch(error){fs.rmSync(tmp,{recursive:true,force:true});
-  if(!TRANSIENT_FAILURE.test(error.message)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
-  throw error;}
+  return publish(file,out,tmp,r,v);
+ }catch(error){
+  if(!TRANSIENT_FAILURE.test(error.message)&&!readManifest(out)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
+  throw error;
+ }finally{releaseStage(tmp);void cacheStore.schedule(cacheRoot());}
 }
 /* S5 the same unpack, synchronous, for the probe worker (its probe is one synchronous call): only when the pack is already
    installed (a probe never downloads), within timeout. → done.json info; throws PACK_NOT_INSTALLED / GARBRO_* like unpack */
 function unpackSync(file,{timeout=60000}={}){
- const out=cacheDir(file),done=path.join(out,'done.json'),failed=path.join(out,'failed.json');
- const ready=readJson(done);if(ready)return ready;if(!installed())throw Error('PACK_NOT_INSTALLED');
+ const out=cacheDir(file),failed=path.join(out,'failed.json');
+ const ready=readManifest(out);if(ready)return ready;if(!installed())throw Error('PACK_NOT_INSTALLED');
  const v=version(),bad=cachedFailure(out,v);if(bad)throw Error(bad.error||'GARBRO_FAILED');
- const tmp=out+'.part';fs.rmSync(tmp,{recursive:true,force:true});
+ const tmp=staging(out);
  try{const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
   const call=dir=>require('node:child_process').spawnSync(ps,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',HOST,'-GarbroDir',dir,'-Mode','extract','-Archive',file,'-Out',tmp,'-Match',scriptPack(file)?.entries.source||MATCH,'-Limit',String(LIMIT_FILES),'-MaxBytes',String(LIMIT_BYTES)],{windowsHide:true,encoding:'utf8',timeout,maxBuffer:16<<20});
   const parse=r=>{let json=null;try{json=JSON.parse(String(r.stdout||'').trim().split(/\r?\n/).pop()||'');}catch{}return json;};
@@ -149,11 +188,11 @@ function unpackSync(file,{timeout=60000}={}){
   if(r.error&&/ETIMEDOUT/.test(String(r.error.code||r.error.message)))throw Error('GARBRO_TIMEOUT');
   if(!json)throw Error('GARBRO_BAD_OUTPUT '+String(r.stderr||r.stdout||'').slice(0,300));if(json.error)throw Error(json.error);
   if(!json.files?.length)throw Error('GARBRO_NO_SCRIPTS');
-  fs.rmSync(out,{recursive:true,force:true});fs.renameSync(tmp,out);
-  const info={archive:file,format:json.format,files:json.files,bytes:json.bytes,version:v,at:Date.now()};fs.writeFileSync(done,JSON.stringify(info));return info;
- }catch(error){fs.rmSync(tmp,{recursive:true,force:true});
-  if(!TRANSIENT_FAILURE.test(error.message)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
-  throw error;}
+  return publish(file,out,tmp,json,v);
+ }catch(error){
+  if(!TRANSIENT_FAILURE.test(error.message)&&!readManifest(out)){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(failed,JSON.stringify({archive:file,version:v,error:error.message,at:Date.now()}));}
+  throw error;
+ }finally{releaseStage(tmp);void cacheStore.schedule(cacheRoot());}
 }
 /* 2026-11-19 game fonts: only the entries whose names match (font files), synchronously (engine-font-scan runs in a worker),
    only when the pack is installed (a font scan never downloads it). -> list of extracted files, or [] */
@@ -167,7 +206,11 @@ const cacheOnly=new (require('node:async_hooks').AsyncLocalStorage)();
 const queue=[];let busy=false;
 function schedule(file){if(jobs.has(file))return;jobs.set(file,{state:'queued',startedAt:Date.now(),error:''});queue.push(file);pump();}
 async function pump(){if(busy)return;busy=true;try{while(queue.length){const file=queue.shift(),job=jobs.get(file);job.state='running';
-  try{await unpack(file);job.state='done';}catch(error){job.state='error';job.error=error.message;}}}finally{busy=false;}}
+  // The on-disk result owns completed jobs. Evicting it must allow a later visit to unpack again.
+  try{await unpack(file);jobs.delete(file);}catch(error){
+   job.state='error';job.error=error.message;
+   try{if(cachedFailure(cacheDir(file)))jobs.delete(file);}catch{}
+  }}}finally{busy=false;}}
 
 /* E573 the generic kana scan is shared with every reader whose grammar is unknown (kit.cjs) */
 const {decodeRuns}=kit;
@@ -179,7 +222,7 @@ const engine={id:'garbro',
   for(const file of archives(dir)){
    const pack=scriptPack(file);
    let cache;try{cache=archiveCache(file,pack);}catch{continue;}
-   const {dir:c,includeNtk}=cache,info=readJson(path.join(c,'done.json'));
+   const {dir:c,includeNtk}=cache,info=readManifest(c);
    if(info){
     const names=pack?.paired?new Set(info.files.map(ivoryName)):null;
     for(const rel of info.files){
@@ -209,4 +252,4 @@ const engine={id:'garbro',
   const startedAt=Math.min(...files.map(f=>jobs.get(f).startedAt)),pj=installed()?null:packs().status().packs.find(p=>p.id===PACK)?.job;
   return pj?{kind:'garbro',stage:'download',startedAt,received:pj.received,total:pj.total}:{kind:'garbro',stage:'unpack',startedAt};},
 };
-module.exports={engine,archives,unpack,unpackSync,extractMatchSync,run,decodeRuns,cacheDir,cachedFailure,schedule,installed,version,readJson,MATCH,PACK,jobs,withCached:fn=>cacheOnly.run(true,fn)};
+module.exports={engine,archives,unpack,unpackSync,extractMatchSync,run,decodeRuns,cacheDir,cachedFailure,schedule,installed,version,readJson,readManifest,MATCH,PACK,jobs,withCached:fn=>cacheOnly.run(true,fn)};

@@ -126,8 +126,9 @@ function readWarm(root,exe){try{const v=JSON.parse(fs.readFileSync(warmFile(root
 const warmBusy=(root,exe)=>!!readWarm(root,exe);
 function readFailed(root,exe){try{const v=JSON.parse(fs.readFileSync(failedFile(root,exe),'utf8'));return new Set(Array.isArray(v)?v:[]);}catch{return new Set();}}
 /* the reader says which game process is open (reader.cjs gameProcessId / gameClosed); the worker yields to it */
-function noteGame(root,pid){try{if(pid)atomicWrite(playingFile(root),JSON.stringify({pid:Number(pid)}));else fs.rmSync(playingFile(root),{force:true});}catch{}}
-function playingPid(root){try{const p=Number(JSON.parse(fs.readFileSync(playingFile(root),'utf8')).pid);return p&&alive(p)?p:0;}catch{return 0;}}
+function noteGame(root,pid,executable=''){try{if(pid)atomicWrite(playingFile(root),JSON.stringify({pid:Number(pid),executable}));else fs.rmSync(playingFile(root),{force:true});}catch{}}
+function playingGame(root){try{const game=JSON.parse(fs.readFileSync(playingFile(root),'utf8'));return game.pid&&alive(Number(game.pid))?game:null;}catch{return null;}}
+function playingPid(root){return Number(playingGame(root)?.pid)||0;}
 let spawnWarm=function(root,exe,items){
  if(warmBusy(root,exe))return;const job=path.join(dirOf(root),'warm-'+exeKey(exe)+'-job.json');atomicWrite(job,JSON.stringify({root,exe,items,recipes:require('./game-cg.cjs')._recipes(exe)}));
  const child=require('node:child_process').spawn(process.execPath,[__filename,'--warm',job],{detached:true,stdio:'ignore',windowsHide:true});
@@ -299,5 +300,5 @@ function handle(db,root,r){
   case 'cards_set_mode':return setMode(root,r.mode);
  }
  throw Error('UNKNOWN_ACTION');}
-module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
+module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
 if(require.main===module&&process.argv[2]==='--warm'){setTimeout(()=>process.exit(0),30*60000).unref();try{const j=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));require('./game-cg.cjs').setRecipes(j.exe,j.recipes||[]);warmRun(j.root,j.exe,j.items||j.names||[]).catch(()=>{}).finally(()=>{try{fs.rmSync(warmFile(j.root,j.exe),{force:true});fs.rmSync(process.argv[3],{force:true});}catch{}process.exit(0);});}catch{}}

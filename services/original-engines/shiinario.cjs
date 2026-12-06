@@ -144,14 +144,14 @@ function scenarios(dir,accept,schedule){const out=new Map(),all=wars(dir),keyed=
  for(const a of all){const l=list(a);if(l){for(const e of l)add(a,e);}else keyed.push(a);}
  const targets=keyed.filter(f=>SCENARIO.test(path.basename(f))),viaGarbro=[];
  for(const a of targets.length?targets:keyed){let arc=null;try{arc=open(a);}catch{}if(arc){for(const e of arc.entries)add(a,e);}else viaGarbro.push(a);}
- for(const a of viaGarbro){let c;try{c=garbro.cacheDir(a);}catch{continue;}const info=garbro.readJson(path.join(c,'done.json'));
+ for(const a of viaGarbro){let c;try{c=garbro.cacheDir(a);}catch{continue;}const info=garbro.readManifest(c);
   if(Array.isArray(info?.files)){for(const rel of info.files){
    const file=cachedFile(c,rel);
    if(!file||!accept.test(rel)||!fs.existsSync(file))continue;
    const name=path.basename(a)+'/'+rel.replace(/\\/g,'/');
    out.set(name.toLowerCase(),{name,read:()=>{try{return fs.readFileSync(file);}catch{return Buffer.alloc(0);}}});
   }continue;}
-  if(garbro.readJson(path.join(c,'failed.json'))?.version===garbro.version())continue;
+  if(garbro.readManifest(c,'failed.json')?.version===garbro.version())continue;
   if(schedule)try{garbro.schedule(a);}catch{}}
  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));}
 const scenes=dir=>scenarios(dir,/\.txt$/i,true);
@@ -162,7 +162,7 @@ function semanticSources(dir,root){
  for(const archive of files){
   let cache;try{cache=garbro.cacheDir(archive);}catch{continue;}
   const manifest=path.join(cache,'done.json');
-  const info=garbro.readJson(manifest);
+  const info=garbro.readManifest(cache);
   if(!Array.isArray(info?.files))continue;
   cacheSources.push(manifest,...info.files.map(rel=>cachedFile(cache,rel)).filter(file=>file&&/\.(txt|scn)$/i.test(file)));
  }
