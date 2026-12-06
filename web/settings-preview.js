@@ -45,9 +45,9 @@ const hex=v=>/^#[0-9a-f]{6}$/i.test(String(v||''))?v:'';
    black and 背景/模糊/变暗/饱和度 showed nothing. Escape them; with the home background off, use the default art. */
 export const homeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim();
  const img=v&&v!=='none'?v:`url("assets/default-background-${document.documentElement.dataset.theme==='light'?'light':'dark'}.webp")`;return img.replace(/"/g,'&quot;');};
-const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读',editing:'正在调：',guide:{lines:'行距',letters:'字距',gap:'日文与译文的间距',padX:'左右边距',padY:'上下边距',width:'换行宽度'}},
- ja:{title:'プレビュー',hint:'変更はすぐここに反映されます',next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書',editing:'調整中：',guide:{lines:'行間',letters:'字間',gap:'原文と翻訳の間隔',padX:'左右の余白',padY:'上下の余白',width:'折り返し幅'}},
- en:{title:'Live preview',hint:'Changes show here at once',next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup',editing:'Adjusting: ',guide:{lines:'Line spacing',letters:'Letter spacing',gap:'Gap to the translation',padX:'Side padding',padY:'Top and bottom padding',width:'Line width'}}};
+const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',how:{text:'指着或拖动哪一项，预览就标出它改的地方',panels:'先选上面的面板，指着哪条滑条，预览就标出它改的那一层'},next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读',editing:'正在调：',guide:{lines:'行距',letters:'字距',gap:'日文与译文的间距',padX:'左右边距',padY:'上下边距',width:'换行宽度'}},
+ ja:{title:'プレビュー',hint:'変更はすぐここに反映されます',how:{text:'項目を指すかドラッグすると、変わる部分をプレビューに示します',panels:'上でパネルを選び、スライダーを指すと、変わる層をプレビューに示します'},next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書',editing:'調整中：',guide:{lines:'行間',letters:'字間',gap:'原文と翻訳の間隔',padX:'左右の余白',padY:'上下の余白',width:'折り返し幅'}},
+ en:{title:'Live preview',hint:'Changes show here at once',how:{text:'Point at or drag a setting and the preview marks what it changes',panels:'Pick a panel above, then point at a slider and the preview marks the layer it changes'},next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup',editing:'Adjusting: ',guide:{lines:'Line spacing',letters:'Letter spacing',gap:'Gap to the translation',padX:'Side padding',padY:'Top and bottom padding',width:'Line width'}}};
 
 function readValues(form,values){
  const v={...values};
@@ -133,7 +133,7 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
  if(!['text','panels'].includes(section)||!values)return;
  const form=content.querySelector('#advanced-settings-form');if(!form)return;
  const t=T[locale]||T.zh,box=document.createElement('section');box.className='sp-preview';box.setAttribute('aria-label',t.title);
- box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small>${t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}</div><div class="sp-stage"></div>`;
+ box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small class="sp-cap">${t.how?.[section]||t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}</div><div class="sp-stage"></div>`;
  box.querySelectorAll('.sp-read button').forEach(b=>b.addEventListener('click',()=>{box.dataset.read=b.dataset.read;box.querySelectorAll('.sp-read button').forEach(x=>x.setAttribute('aria-pressed',
   String(x===b)));draw();}));
  box.querySelector('.sp-next')?.addEventListener('click',()=>{lineIndex=(lineIndex+1+Math.floor(Math.random()*(LINES.length-1)))%LINES.length;draw();});
