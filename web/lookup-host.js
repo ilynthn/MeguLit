@@ -15,6 +15,8 @@ let capsule = { shown: false, inset: {} };
 /* 阅读器被停放（在书里直接点顶栏去了别的页面，回来接着读）时它要的胶囊状态 */
 let parked = null;
 const closed = new Set(), menuClosed = new Set();
+/* 每次 dock / undock 换一个号：mount() 等完以后号变了，说明这次嵌入已经作废 */
+let docking = 0;
 
 /* 阅读页上可点的东西：胶囊浮在书页上面，不能压住它们（漫画菜单的「全屏阅读 / 返回书籍」、日报的今日热词） */
 const CONTROL = 'button,a[href],input,select,textarea,summary,[role=button],[role=tab],[role=menuitem],[role=option],[role=slider],[role=link],[tabindex]:not([tabindex="-1"])';
@@ -315,8 +317,12 @@ export const lookupHost = {
   async settings(tab) { (await mount()).openMenu?.(tab); },
   /* 把设置面板的某一页嵌进阅读页自己的侧栏（rect 是侧栏里留给它的那一块，窗口坐标）：还是同一个面板、同一份设置和保存，
      只是不画标题栏和左边页签、不浮在书页上，换页和返回由侧栏管。侧栏挪动或变大小时再调一次。 */
-  async dock(tab, rect) { (await mount()).dock?.(tab, plainRect(rect)); },
-  undock() { host?.undock?.(); },
+  async dock(tab, rect) {
+    const ticket = ++docking, h = await mount();
+    /* 点读层还在起来的时候侧栏就关了、换了或退出了阅读页（undock 换了号）：这次不再摆 */
+    if (ticket === docking) h.dock?.(tab, plainRect(rect));
+  },
+  undock() { docking++; host?.undock?.(); },
   /* 设置面板收起时通知（嵌在侧栏里时，面板自己按 Esc 收起，侧栏回到一级菜单） */
   onMenuClosed(fn) { menuClosed.add(fn); return () => menuClosed.delete(fn); },
   /* 阅读器停放 / 回来：停放期间胶囊、点读框、设置面板都收起，不留在别的页面上（v1.4.29：在书里点顶栏去日报，
