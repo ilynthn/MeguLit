@@ -11,6 +11,7 @@ const settingNames = {
  'input.keepPhysicalWheelOutsideLookup':'点读框外的游戏区域接收原始滚轮输入',
  'diagnostics.gpuDrawProbe':'GPU 绘制探针',
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
+ 'source.ocrScenePages':'对话框不在时用 OCR 读画面里的图片文字',
  'source.scriptSemantics':'剧本语义判断',
  'source.arrowSoundCaptions':'双箭头开头的音效字幕不当台词',
  'source.uiTextRoute':'只读界面文本来源',

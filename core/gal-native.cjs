@@ -299,19 +299,25 @@ class GalNative {
     }
     if(typeof m.naninovelMenuOpen==='boolean')flags.fullscreenMenu=m.naninovelMenuOpen;
     const paused=Object.values(flags).some(Boolean);
-    const pictureScene=!!flags.dialogScene&&!!this.hooks.profile?.draw?.artPages?.length&&!flags.skip&&!flags.burst&&!flags.fullscreenMenu;
+    const artPages=!!this.hooks.profile?.draw?.artPages?.length;
+    /* 2026-12-07 (素晴らしき日々 ～不連続存在～ opening quotes) a game whose pictures carry text while the dialogue box is away for a scene
+       (source.ocrScenePages): such a scene is a picture scene too, and its settled pages get the full OCR art scan (capture mode 5) */
+    const sceneRead=this.hooks.profile?.source?.ocrScenePages===true;
+    const pictureScene=!!flags.dialogScene&&(artPages||sceneRead)&&!flags.skip&&!flags.burst&&!flags.fullscreenMenu;
+    const readScene=pictureScene&&sceneRead;
     const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene));
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
-    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene){
+    if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
+      this.visualReadScene=readScene;
       this.visualHiddenBox=hiddenBox;
       this.visualSkip=skip;
       this.visualPaused=paused;
-      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(hiddenBox&&{hiddenBox:true})});
+      this.send({type:'visualActivity',paused,skip,...(pictureScene&&{pictureScene:true}),...(readScene&&{readScene:true}),...(hiddenBox&&{hiddenBox:true})});
       clearTimeout(this.artScanTimer);
       if(!paused)boundary=true;
     }
-    const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox)&&this.hooks.profile?.draw?.artPages?.length&&
+    const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox&&artPages)&&
       (m.type==='dialogScene'&&m.visible===false||m.type==='hookDialog'&&m.visible===false||m.type==='readerInput'&&m.complete);
     if(paused&&!pictureBoundary)return;
     if(pictureBoundary)boundary=true;
@@ -334,7 +340,7 @@ class GalNative {
    const pages=this.hooks.profile?.draw?.artPages;
    const scripted=this.scriptArtPid&&this.scriptArtPid===this.state.gameProcessId;
    if(scripted&&!art&&this.hooks.profile.source?.ocrDialogue===false)s.on=false;
-   if(!scripted&&boundary&&this.visualPaused&&this.state.bound&&(art||read)&&pages?.length)s.on=true;
+   if(!scripted&&boundary&&this.visualPaused&&this.state.bound&&(art||read)&&(pages?.length||this.visualReadScene))s.on=true;
    if(!scripted&&(art||read)&&s.on&&pages?.length){
     s.artPages=pages.map(({name,size,samples})=>({name,size,samples}));
     s.namedOnly=!!this.visualPaused||(!art&&this.hooks.profile.source?.ocrDialogue===false);

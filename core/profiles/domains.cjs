@@ -12,6 +12,7 @@ const DOMAINS={
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
  'source.ocrDialogue':{bool:true},
+ 'source.ocrScenePages':{bool:true,layer:'game'},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
  'source.arrowSoundCaptions':{bool:true},

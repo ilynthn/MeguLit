@@ -43,7 +43,9 @@ internal sealed class CaptureSchedule : IDisposable {
   state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(0,Math.Abs(Epoch)+1);
  }
  public void Next(){int epoch=Epoch;if(epoch>0)state.Write(0,epoch+1);}
- public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false){state.Write(4,skip?2:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
+ /* mode 5 (2026-12-07, 素晴らしき日々 ～不連続存在～ opening quotes): a picture scene of a game whose pictures carry text while the dialogue
+    box is away (profile source.ocrScenePages); mode 4 is the same scene for a game with named picture templates (draw.artPages) */
+ public void Activity(bool paused,bool skip=false,bool hiddenBox=false,bool pictureScene=false,bool readScene=false){state.Write(4,skip?2:readScene?5:pictureScene?4:paused?(hiddenBox?3:1):0);Next();}
  public bool ChoicesVisible{get{return state.ReadBoolean(24);}}
  public void ChoicePanel(bool visible){state.Write(24,visible);}
  public void Recovery(bool allowed){state.Write(8,allowed);}
@@ -57,7 +59,9 @@ internal sealed class CaptureSchedule : IDisposable {
   if(ChoicesVisible&&(use==Use.Verify||use==Use.Scene||use==Use.Art||use==Use.Dialog||use==Use.Marker))return true;
   int mode=state.ReadInt32(4);
   if(mode==2)return true;
-  if(use==Use.NamedArt&&(mode==4||mode==3||mode==0))return false;
+  if(use==Use.NamedArt&&(mode==5||mode==4||mode==3||mode==0))return false;
+  // The host asks for one OCR art scan per settled page of such a scene; every other capture stays paused.
+  if(use==Use.Art&&mode==5)return false;
   if(mode==3&&(use==Use.Card||use==Use.Sentence))return false;
   // A catalog field is visible while the dialogue box is closed.
   if(mode==3&&(use==Use.MenuTitle||use==Use.MenuDescription||use==Use.MenuDetail||use==Use.MenuParagraphs))return state.ReadBoolean(12);

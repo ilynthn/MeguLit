@@ -19,6 +19,12 @@ module.exports={
  },
  source:{
   ocrDialogue:true,
+  /* 2026-12-07 (素晴らしき日々 ～不連続存在～: the opening quotes 「6.41 世界の意義は世界の外になければならない、…」 are pictures shown while the
+     dialogue box is away; since the capture budget (#1562) a scene that hides the dialogue box stops every capture, so the art scan never
+     read them and they had no reader line). true = each settled page of such a scene (the scene change, then each click on it) gets one
+     OCR art scan, read like any OCR line (core/gal-native.cjs visualEvent, native/CaptureSchedule.cs mode 5). false = the kernel: no
+     capture while a scene hides the dialogue box */
+  ocrScenePages:false,
   scriptSemantics:false,
   /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
      arrows and end in 【…】 are no line, alone or glued to one (core/line-once.js stripStageNotes, core/language-tracks.cjs
