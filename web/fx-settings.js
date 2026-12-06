@@ -5,24 +5,37 @@
    this PC (fx-prefs.js) and take effect immediately. */
 import {FX,readFx,writeFx} from './fx-prefs.js';
 const L=()=>{const l=String(document.documentElement.lang||'zh');return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
-const W={zh:{nav:'特效',title:'特效',lead:'所有动效都可以一起关掉，也可以逐个开关、调强度。只影响画面，不影响学习数据。',all:'全部特效',allHint:'关掉后所有特效都不播放',strength:'强度',reset:'恢复默认'},
- ja:{nav:'エフェクト',title:'エフェクト',lead:'演出はまとめてオフにも、ひとつずつオン・オフや強さの調整もできます。画面だけの設定で、学習データには影響しません。',all:'すべてのエフェクト',allHint:'オフにするとすべての演出を再生しません',strength:'強さ',reset:'既定に戻す'},
- en:{nav:'Effects',title:'Effects',lead:'Turn every effect off at once, or switch each one and set its strength. Only the look changes; your study data does not.',all:'All effects',allHint:'Off plays no effects at all',strength:'Strength',reset:'Reset to default'}};
+const W={zh:{nav:'特效',title:'特效',lead:'只影响画面，不影响学习数据',all:'全部开启',allHint:'每个特效都播放',off:'全部关闭',offHint:'什么特效都不播放',each:'逐个开关',strength:'强度',strengthHint:'开着的特效可以单独调强弱',reset:'恢复默认'},
+ ja:{nav:'エフェクト',title:'エフェクト',lead:'画面だけの設定で、学習データには影響しません',all:'すべてオン',allHint:'すべての演出を再生します',off:'すべてオフ',offHint:'演出を再生しません',each:'ひとつずつ',strength:'強さ',strengthHint:'オンの演出ごとに強さを調整できます',reset:'既定に戻す'},
+ en:{nav:'Effects',title:'Effects',lead:'Only the look changes; your study data does not',all:'All on',allHint:'Every effect plays',off:'All off',offHint:'No effects play',each:'One by one',strength:'Strength',strengthHint:'Set the strength of each effect that is on',reset:'Reset to default'}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* 2026-12-06 (owner: 「特效的设置也要优化」, nine long slider rows): two preset cards (全部开启 / 全部关闭), the effects as a grid of
+   switches, and the strengths folded below, one slider per effect that is on. Same stored values (fx-prefs.js). */
+let strengthOpen=false;
 function render(content){
- const l=L(),w=W[l],v=readFx();
- content.innerHTML=`<h2 class="settings-section-title">${w.title}</h2><p class="settings-help fx-lead">${w.lead}</p>
+ const l=L(),w=W[l],v=readFx(),item=id=>v.items[id]||{},isOn=id=>item(id).on!==false,k=id=>Math.round((Number(item(id).k)||1)*100);
+ const onCount=FX.filter(f=>isOn(f.id)).length,preset=!v.all?'off':onCount===FX.length?'all':'';
+ const card=(id,name,hint,glyph)=>`<button type="button" class="veil-preset${preset===id?' active':''}" data-fx-preset="${id}" role="radio" aria-checked="${preset===id}"><span class="veil-sample fx-sample" data-kind="${id}"><b>${glyph}</b></span><span class="veil-preset-name">${name}</span><small>${hint}</small></button>`;
+ content.innerHTML=`<h2 class="settings-section-title">${w.title}</h2>
   <section class="fx-panel">
-   <label class="settings-row fx-all"><span class="setting-description"><span class="settings-label">${w.all}</span><small class="settings-help">${w.allHint}</small></span><input class="switch" type="checkbox" data-fx-all ${v.all?'checked':''}></label>
-   ${FX.map(f=>{const it=v.items[f.id]||{},on=it.on!==false,k=Math.round((Number(it.k)||1)*100);return `<div class="settings-row fx-row${v.all?'':' is-off'}" data-fx="${f.id}"><span class="setting-description"><span class="settings-label">${esc(f.name[l])}</span><small class="settings-help">${esc(f.desc[l])}</small></span>
-    <span class="fx-controls"><span class="setting-slider"><input type="range" min="20" max="150" step="5" value="${k}" aria-label="${esc(f.name[l])} · ${w.strength}" ${on&&v.all?'':'disabled'}><output>${k}%</output></span><input class="switch" type="checkbox" ${on?'checked':''} ${v.all?'':'disabled'} aria-label="${esc(f.name[l])}"></span></div>`;}).join('')}
+   <p class="settings-help fx-lead">${w.lead}</p>
+   <div class="veil-presets fx-presets" role="radiogroup" aria-label="${w.title}">${card('all',w.all,w.allHint,'✦✦✦')}${card('off',w.off,w.offHint,'—')}</div>
+   <h3 class="panel-title sc-title">${w.each}<span class="fx-count">${v.all?onCount:0} / ${FX.length}</span></h3>
+   <div class="sc-tiles fx-grid" style="--sc-cols:2">${FX.map(f=>`<label class="settings-row sc-tile fx-row${v.all?'':' is-off'}" data-fx="${f.id}" title="${esc(f.desc[l])}"><span class="setting-description"><span class="settings-label">${esc(f.name[l])}</span><small class="settings-help">${esc(f.desc[l])}</small></span><input class="switch" type="checkbox" ${isOn(f.id)?'checked':''} ${v.all?'':'disabled'} aria-label="${esc(f.name[l])}"></label>`).join('')}</div>
+   <details class="settings-more sc-more fx-strength" ${strengthOpen?'open':''} ${v.all&&onCount?'':'hidden'}><summary><span class="settings-label">${w.strength}</span><small class="settings-help">${w.strengthHint}</small></summary>
+    <div class="veil-custom fx-strengths">${FX.filter(f=>isOn(f.id)).map(f=>`<label class="veil-field" data-fx-k="${f.id}"><span>${esc(f.name[l])}</span><span class="setting-slider"><input type="range" min="20" max="150" step="5" value="${k(f.id)}" aria-label="${esc(f.name[l])} · ${w.strength}"><output>${k(f.id)}%</output></span></label>`).join('')}</div>
+   </details>
    <div class="fx-foot"><button type="button" class="secondary" data-fx-reset>${w.reset}</button></div>
   </section>`;
- const save=()=>{const next={all:content.querySelector('[data-fx-all]').checked,items:{}};for(const row of content.querySelectorAll('[data-fx]')){next.items[row.dataset.fx]={on:row.querySelector('.switch').checked,k:Number(row.querySelector('input[type=range]').value)/100};}writeFx(next);};
- content.querySelector('[data-fx-all]').onchange=()=>{save();render(content);};
- for(const row of content.querySelectorAll('[data-fx]')){const sw=row.querySelector('.switch'),rg=row.querySelector('input[type=range]'),out=row.querySelector('output');
-  sw.onchange=()=>{rg.disabled=!sw.checked;save();};rg.oninput=()=>{out.textContent=rg.value+'%';rg.style.setProperty('--fill',((rg.value-20)/130*100)+'%');};rg.onchange=save;rg.style.setProperty('--fill',((rg.value-20)/130*100)+'%');}
- content.querySelector('[data-fx-reset]').onclick=()=>{writeFx({all:true,items:{}});render(content);};
+ const write=next=>{writeFx(next);render(content);};
+ const items=()=>Object.fromEntries(FX.map(f=>[f.id,{on:isOn(f.id),k:k(f.id)/100}]));
+ content.querySelector('[data-fx-preset="all"]').onclick=()=>write({all:true,items:Object.fromEntries(FX.map(f=>[f.id,{on:true,k:k(f.id)/100}]))});
+ content.querySelector('[data-fx-preset="off"]').onclick=()=>write({all:false,items:items()});
+ content.querySelector('.fx-strength').ontoggle=e=>{strengthOpen=e.currentTarget.open;};
+ for(const row of content.querySelectorAll('[data-fx]'))row.querySelector('.switch').onchange=e=>{const next=items();next[row.dataset.fx].on=e.currentTarget.checked;write({all:v.all,items:next});};
+ for(const field of content.querySelectorAll('[data-fx-k]')){const rg=field.querySelector('input'),out=field.querySelector('output'),fill=()=>rg.style.setProperty('--fill',((rg.value-20)/130*100)+'%');
+  fill();rg.oninput=()=>{out.textContent=rg.value+'%';fill();};rg.onchange=()=>{const next=items();next[field.dataset.fxK].k=Number(rg.value)/100;writeFx({all:v.all,items:next});v.items=next;};}
+ content.querySelector('[data-fx-reset]').onclick=()=>write({all:true,items:{}});
 }
 function inject(){
  const nav=document.querySelector('.settings-nav');if(!nav||nav.querySelector('[data-fx-panel]'))return;

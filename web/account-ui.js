@@ -32,40 +32,40 @@ const T={
 /* 2026-11-12 (user: the code mail is slow; add a Steam-like user name and password, chosen once and never changed): two
    ways to sign in (code / password with the e-mail or the user name) and the account page's 登录方式 section */
 const P={
- zh:{modeCode:'验证码登录',modePassword:'密码登录',loginId:'邮箱或用户名',loginIdPh:'邮箱或用户名',password:'密码',passwordPh:'密码',sending:'正在发送验证码…邮件一般几秒到一分钟内到达，可以先把输入框准备好',resendIn:'{n} 秒后可重发',
-  forgot:'忘记密码？用验证码登录后可以重新设置',methods:'登录方式',methodsHelp:'设置用户名和密码后，可以用邮箱或用户名加密码直接登录，不用每次等验证码',username:'用户名',usernameNone:'还没有设置',usernamePh:'3–20 位，字母开头，可用字母、数字和 _',
-  usernameSet:'设置用户名',usernameFixed:'用户名设置后不能更改',usernameWarn:'注意：用户名只能设置一次，设置后永远不能更改',usernameConfirmTitle:'确定使用这个用户名？',usernameConfirmBody:'用户名设置后永远不能更改，也不能换成别的名字。之后可以用它和密码登录',
-  usernameDone:'用户名已设置',passwordNone:'还没有设置密码',passwordOn:'已设置',setPassword:'设置密码',changePassword:'修改密码',currentPassword:'当前密码',newPassword:'新密码',newPasswordPh:'至少 8 位',
-  repeatPassword:'再输入一次新密码',save:'保存',passwordDone:'密码已保存，下次可以用密码登录',mismatch:'两次输入的密码不一样',suggest:'设置一个密码，下次就能用邮箱或用户名直接登录，不用再等验证码',suggestToast:'登录成功。可以在 设置 → 账号 里设置密码，下次不用再等验证码',
+ zh:{modeCode:'验证码登录',modePassword:'密码登录',loginId:'邮箱或登录 ID',loginIdPh:'邮箱或登录 ID',password:'密码',passwordPh:'密码',sending:'正在发送验证码…邮件一般几秒到一分钟内到达，可以先把输入框准备好',resendIn:'{n} 秒后可重发',
+  forgot:'忘记密码？用验证码登录后可以重新设置',methods:'登录方式',methodsHelp:'设置登录 ID 和密码后，可以用邮箱或登录 ID 加密码直接登录，不用每次等验证码',username:'登录 ID',usernameNone:'还没有设置（可选）',usernameAbout:'只用于登录：可以代替邮箱，配合密码登录；只能设一次，和昵称无关',nickname:'昵称',nicknameNone:'还没有设置',nicknameAbout:'资料卡和排行榜上显示的名字，在「个人主页」随时可改',usernamePh:'3–20 位，字母开头，可用字母、数字和 _',
+  usernameSet:'设置登录 ID',usernameFixed:'登录 ID 设置后不能更改',usernameWarn:'注意：登录 ID 只能设置一次，设置后永远不能更改',usernameConfirmTitle:'确定使用这个登录 ID？',usernameConfirmBody:'登录 ID 设置后永远不能更改，也不能换成别的名字。之后可以用它和密码登录',
+  usernameDone:'登录 ID 已设置',passwordNone:'还没有设置密码',passwordOn:'已设置',setPassword:'设置密码',changePassword:'修改密码',currentPassword:'当前密码',newPassword:'新密码',newPasswordPh:'至少 8 位',
+  repeatPassword:'再输入一次新密码',save:'保存',passwordDone:'密码已保存，下次可以用密码登录',mismatch:'两次输入的密码不一样',suggest:'设置一个密码，下次就能用邮箱或登录 ID 直接登录，不用再等验证码',suggestToast:'登录成功。可以在 设置 → 账号 里设置密码，下次不用再等验证码',
   forgotCurrent:'忘记当前密码？用邮箱验证码重设',useCurrent:'改用当前密码',pwCode:'邮箱验证码',pwCodeHelp:'为了确认是你本人，先给 {email} 发一个验证码',
   otherDevices:'改密码后，其他已登录的设备不会被退出；需要的话可以在下面「已登录的设备」里逐个移除',
   freshHint:'刚用验证码登录：10 分钟内修改密码不需要当前密码（忘记密码时就这样重设）',
-  err:{CODE_REQUIRED:'请先发送邮箱验证码并填写',WRONG_PASSWORD:'账号或密码不对',PASSWORD_LENGTH:'密码需要 8–128 位',PASSWORD_WEAK:'密码太简单了，换一个吧',USERNAME_INVALID:'用户名需要 3–20 位，字母开头，只能用字母、数字和 _（部分名字被保留）',USERNAME_TAKEN:'这个用户名已经被别人用了',
-   USERNAME_LOCKED:'用户名已经设置过，不能更改',LOGIN_INVALID:'请输入邮箱或用户名',NO_CODE:'请先发送验证码；如果一直没收到邮件，请重新发送'}},
- ja:{modeCode:'確認コードでログイン',modePassword:'パスワードでログイン',loginId:'メールアドレスまたはユーザー名',loginIdPh:'メールアドレスまたはユーザー名',password:'パスワード',passwordPh:'パスワード',sending:'確認コードを送信中…メールは数秒〜1 分ほどで届きます',
-  resendIn:'{n} 秒後に再送信できます',forgot:'パスワードを忘れた場合は、確認コードでログインしてから再設定できます',methods:'ログイン方法',methodsHelp:'ユーザー名とパスワードを設定すると、メールアドレスかユーザー名とパスワードですぐにログインできます',username:'ユーザー名',
-  usernameNone:'未設定',usernamePh:'3〜20 文字、英字で始まり、英数字と _ が使えます',usernameSet:'ユーザー名を設定',usernameFixed:'ユーザー名は変更できません',usernameWarn:'注意：ユーザー名は一度しか設定できず、あとから変更できません',
-  usernameConfirmTitle:'このユーザー名にしますか？',usernameConfirmBody:'設定したユーザー名はあとから変更できません。以後、このユーザー名とパスワードでログインできます',usernameDone:'ユーザー名を設定しました',passwordNone:'パスワード未設定',
+  err:{CODE_REQUIRED:'请先发送邮箱验证码并填写',WRONG_PASSWORD:'账号或密码不对',PASSWORD_LENGTH:'密码需要 8–128 位',PASSWORD_WEAK:'密码太简单了，换一个吧',USERNAME_INVALID:'登录 ID 需要 3–20 位，字母开头，只能用字母、数字和 _（部分名字被保留）',USERNAME_TAKEN:'这个登录 ID 已经被别人用了',
+   USERNAME_LOCKED:'登录 ID 已经设置过，不能更改',LOGIN_INVALID:'请输入邮箱或登录 ID',NO_CODE:'请先发送验证码；如果一直没收到邮件，请重新发送'}},
+ ja:{modeCode:'確認コードでログイン',modePassword:'パスワードでログイン',loginId:'メールアドレスまたはログイン ID',loginIdPh:'メールアドレスまたはログイン ID',password:'パスワード',passwordPh:'パスワード',sending:'確認コードを送信中…メールは数秒〜1 分ほどで届きます',
+  resendIn:'{n} 秒後に再送信できます',forgot:'パスワードを忘れた場合は、確認コードでログインしてから再設定できます',methods:'ログイン方法',methodsHelp:'ログイン ID とパスワードを設定すると、メールアドレスかログイン ID とパスワードですぐにログインできます',username:'ログイン ID',
+  usernameNone:'未設定（任意）',usernameAbout:'ログイン専用：メールアドレスの代わりにパスワードと一緒に使えます。一度だけ設定でき、ニックネームとは別です',nickname:'ニックネーム',nicknameNone:'未設定',nicknameAbout:'プロフィールカードとランキングに表示される名前。「プロフィール」でいつでも変更できます',usernamePh:'3〜20 文字、英字で始まり、英数字と _ が使えます',usernameSet:'ログイン ID を設定',usernameFixed:'ログイン ID は変更できません',usernameWarn:'注意：ログイン ID は一度しか設定できず、あとから変更できません',
+  usernameConfirmTitle:'このログイン ID にしますか？',usernameConfirmBody:'設定したログイン ID はあとから変更できません。以後、このログイン ID とパスワードでログインできます',usernameDone:'ログイン ID を設定しました',passwordNone:'パスワード未設定',
   passwordOn:'設定済み',setPassword:'パスワードを設定',changePassword:'パスワードを変更',currentPassword:'現在のパスワード',newPassword:'新しいパスワード',newPasswordPh:'8 文字以上',repeatPassword:'新しいパスワード（確認）',
-  save:'保存',passwordDone:'パスワードを保存しました。次回からパスワードでログインできます',mismatch:'パスワードが一致しません',suggest:'パスワードを設定すると、次回から確認コードを待たずにメールアドレスかユーザー名でログインできます',suggestToast:'ログインしました。設定 → アカウントでパスワードを設定すると、次回は確認コードが不要です',
+  save:'保存',passwordDone:'パスワードを保存しました。次回からパスワードでログインできます',mismatch:'パスワードが一致しません',suggest:'パスワードを設定すると、次回から確認コードを待たずにメールアドレスかログイン ID でログインできます',suggestToast:'ログインしました。設定 → アカウントでパスワードを設定すると、次回は確認コードが不要です',
   forgotCurrent:'現在のパスワードを忘れた場合は、メールの確認コードで再設定',useCurrent:'現在のパスワードを使う',pwCode:'メールの確認コード',pwCodeHelp:'本人確認のため、{email} に確認コードを送ります',
   otherDevices:'パスワードを変更しても、ほかのデバイスはログアウトされません。必要なら下の「ログイン中のデバイス」から個別に解除できます',
   freshHint:'確認コードでログインした直後の 10 分間は、現在のパスワードなしで変更できます（忘れたときの再設定）',
-  err:{CODE_REQUIRED:'先にメールの確認コードを送信して入力してください',WRONG_PASSWORD:'アカウントまたはパスワードが違います',PASSWORD_LENGTH:'パスワードは 8〜128 文字にしてください',PASSWORD_WEAK:'パスワードが単純すぎます',USERNAME_INVALID:'ユーザー名は 3〜20 文字、英字で始まり、英数字と _ のみ使えます（一部の名前は予約済み）',
-   USERNAME_TAKEN:'このユーザー名はすでに使われています',USERNAME_LOCKED:'ユーザー名は設定済みのため変更できません',LOGIN_INVALID:'メールアドレスかユーザー名を入力してください',NO_CODE:'先に確認コードを送信してください。メールが届かない場合は再送信してください'}},
- en:{modeCode:'Sign in with a code',modePassword:'Sign in with a password',loginId:'Email or user name',loginIdPh:'Email or user name',password:'Password',passwordPh:'Password',
+  err:{CODE_REQUIRED:'先にメールの確認コードを送信して入力してください',WRONG_PASSWORD:'アカウントまたはパスワードが違います',PASSWORD_LENGTH:'パスワードは 8〜128 文字にしてください',PASSWORD_WEAK:'パスワードが単純すぎます',USERNAME_INVALID:'ログイン ID は 3〜20 文字、英字で始まり、英数字と _ のみ使えます（一部の名前は予約済み）',
+   USERNAME_TAKEN:'このログイン ID はすでに使われています',USERNAME_LOCKED:'ログイン ID は設定済みのため変更できません',LOGIN_INVALID:'メールアドレスかログイン ID を入力してください',NO_CODE:'先に確認コードを送信してください。メールが届かない場合は再送信してください'}},
+ en:{modeCode:'Sign in with a code',modePassword:'Sign in with a password',loginId:'Email or sign-in ID',loginIdPh:'Email or sign-in ID',password:'Password',passwordPh:'Password',
   sending:'Sending the code… the email usually arrives within a few seconds to a minute',resendIn:'Resend in {n}s',forgot:'Forgot your password? Sign in with a code, then set a new one',
-  methods:'Sign-in methods',methodsHelp:'With a user name and password you can sign in with your email or user name right away, without waiting for a code',username:'User name',
-  usernameNone:'Not set',usernamePh:'3–20 characters, starts with a letter; letters, digits and _',usernameSet:'Set user name',usernameFixed:'Your user name cannot be changed',
-  usernameWarn:'Note: you can choose a user name only once. It can never be changed afterwards',usernameConfirmTitle:'Use this user name?',usernameConfirmBody:'A user name can never be changed or replaced once it is set. You can then sign in with it and your password',
-  usernameDone:'User name set',passwordNone:'No password yet',passwordOn:'Set',setPassword:'Set password',changePassword:'Change password',currentPassword:'Current password',
+  methods:'Sign-in methods',methodsHelp:'With a sign-in ID and password you can sign in with your email or sign-in ID right away, without waiting for a code',username:'Sign-in ID',
+  usernameNone:'Not set (optional)',usernameAbout:'Only for signing in: use it with your password instead of your email. It can be set once and is separate from your nickname',nickname:'Nickname',nicknameNone:'Not set',nicknameAbout:'The name on your profile card and the leaderboard; change it any time in Profile',usernamePh:'3–20 characters, starts with a letter; letters, digits and _',usernameSet:'Set sign-in ID',usernameFixed:'Your sign-in ID cannot be changed',
+  usernameWarn:'Note: you can choose a sign-in ID only once. It can never be changed afterwards',usernameConfirmTitle:'Use this sign-in ID?',usernameConfirmBody:'A sign-in ID can never be changed or replaced once it is set. You can then sign in with it and your password',
+  usernameDone:'Sign-in ID set',passwordNone:'No password yet',passwordOn:'Set',setPassword:'Set password',changePassword:'Change password',currentPassword:'Current password',
   newPassword:'New password',newPasswordPh:'At least 8 characters',repeatPassword:'Repeat the new password',save:'Save',passwordDone:'Password saved, you can sign in with it next time',
-  mismatch:'The two passwords do not match',suggest:'Set a password to sign in with your email or user name next time, without waiting for a code',suggestToast:'Signed in. Set a password in Settings → Account to skip the code next time',
+  mismatch:'The two passwords do not match',suggest:'Set a password to sign in with your email or sign-in ID next time, without waiting for a code',suggestToast:'Signed in. Set a password in Settings → Account to skip the code next time',
   forgotCurrent:'Forgot your current password? Reset it with an email code',useCurrent:'Use the current password instead',pwCode:'Email code',pwCodeHelp:'To confirm it is you, we send a code to {email} first',
   otherDevices:'Changing the password does not sign out your other devices; you can remove them one by one under Signed-in devices below',
   freshHint:'You just signed in with a code: for 10 minutes you can change the password without the current one (how a forgotten password is reset)',
-  err:{CODE_REQUIRED:'Send the email code first and enter it',WRONG_PASSWORD:'Wrong account or password',PASSWORD_LENGTH:'Passwords need 8–128 characters',PASSWORD_WEAK:'That password is too simple',USERNAME_INVALID:'User names need 3–20 characters, start with a letter and use only letters, digits and _ (some names are reserved)',
-   USERNAME_TAKEN:'That user name is already taken',USERNAME_LOCKED:'Your user name is already set and cannot be changed',LOGIN_INVALID:'Enter your email or user name',
+  err:{CODE_REQUIRED:'Send the email code first and enter it',WRONG_PASSWORD:'Wrong account or password',PASSWORD_LENGTH:'Passwords need 8–128 characters',PASSWORD_WEAK:'That password is too simple',USERNAME_INVALID:'Sign-in IDs need 3–20 characters, start with a letter and use only letters, digits and _ (some names are reserved)',
+   USERNAME_TAKEN:'That sign-in ID is already taken',USERNAME_LOCKED:'Your sign-in ID is already set and cannot be changed',LOGIN_INVALID:'Enter your email or sign-in ID',
    NO_CODE:'Send a code first; if the email never arrives, send a new one'}}
 };
 for(const k of Object.keys(T)){const {err,...rest}=P[k];Object.assign(T[k],rest);Object.assign(T[k].err,err);}
@@ -149,7 +149,8 @@ export function mountSignInMethods(box,{api,locale,esc,toast,status,me=null,onCh
  const fresh=!!status.codeFresh,email=me?.email||status.email||'';
  box.innerHTML=`<h3 class="settings-label" style="margin:22px 0 4px">${t.methods}</h3><p class="settings-help">${t.methodsHelp}</p>
   ${known&&!hasPassword?`<p class="settings-help u-status account-suggest" data-state="busy">${t.suggest}</p>`:''}
-  <div class="settings-row"><span><span class="settings-label">${t.username}</span><p class="settings-help">${username?esc(username)+' · '+t.usernameFixed:t.usernameNone}</p></span></div>
+  <div class="account-identity"><div class="settings-row"><span><span class="settings-label">${t.nickname}</span><p class="settings-help" data-nickname>${t.nicknameAbout}</p></span></div>
+  <div class="settings-row"><span><span class="settings-label">${t.username}</span><p class="settings-help">${username?'<b>'+esc(username)+'</b> · '+t.usernameFixed:t.usernameNone}</p><p class="settings-help">${t.usernameAbout}</p></span></div></div>
   ${username?'':`<div class="account-username"><div class="input-group"><input class="form-input" data-username maxlength="20" spellcheck="false" autocomplete="off" placeholder="${t.usernamePh}" aria-label="${t.username}"><button type="button" class="secondary" data-username-set>${t.usernameSet}</button></div><p class="settings-help u-status" data-state="error">${t.usernameWarn}</p></div>`}
   <div class="settings-row"><span><span class="settings-label">${t.password}</span><p class="settings-help">${known?(hasPassword?t.passwordOn:t.passwordNone):'…'}</p></span><button type="button" class="secondary" data-password-open>${hasPassword?t.changePassword:t.setPassword}</button></div>
   <form class="account-password" data-password-form hidden autocomplete="off" onsubmit="return false">
@@ -190,6 +191,8 @@ export function mountSignInMethods(box,{api,locale,esc,toast,status,me=null,onCh
   try{await api('account_password',{password:next,current,code});clearInterval(timer);form.reset();toast(t.passwordDone);await onChange();}
   catch(error){toast(errorText(t,error));form.querySelectorAll('input,button').forEach(el=>el.disabled=false);const raw=String(error?.code||error?.message||'');if(raw.includes('CODE_REQUIRED')){proof='code';showProof();}else if(!proof&&raw.includes('WRONG_PASSWORD')){proof=hasPassword?'current':'code';showProof();}}
  };
+ /* 2026-12-06 (owner: 资料卡里设了昵称，这里还写用户名还没有设置): the nickname from 个人主页 sits above the sign-in ID */
+ Promise.resolve(api('leaderboard_profile',{})).then(b=>{const el=box.querySelector('[data-nickname]');if(el&&el.isConnected)el.innerHTML=(b?.name?'<b>'+esc(b.name)+'</b>':t.nicknameNone)+' · '+t.nicknameAbout;}).catch(()=>{});
  const setName=box.querySelector('[data-username-set]');
  if(setName){
   const input=box.querySelector('[data-username]');input.onkeydown=e=>{if(e.key==='Enter')setName.click();};

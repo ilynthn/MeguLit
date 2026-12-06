@@ -24,6 +24,7 @@ import {mountGuide} from './settings-guides.js';
 import {mountSettingsSearch} from './settings-search.js';
 import {configureDictionary,fieldHelp} from './settings-help.js';
 import {mountSettingsPreview} from './settings-preview.js';
+import {compactSettings} from './settings-compact.js';
 let stopTranslation=()=>{};
 export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
 import {navigation,fieldPages,visibleFields} from './settings-layout.js';
@@ -76,7 +77,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
  const search=mountSettingsSearch({content,data,text,locale,esc,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
   toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key);
-  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
+  if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}if(row?.dataset.unavailable==='true')area.querySelector('[data-kind=api]')?.click();row?.scrollIntoView({
   block:'center'});}else area.querySelector('.background-tools,.panel')?.scrollIntoView({block:'start'});}});
@@ -180,7 +181,7 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
   mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
- enhanceSelects(content);
+ enhanceSelects(content);compactSettings({form,section,locale});
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
   api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,onProfileClose,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));

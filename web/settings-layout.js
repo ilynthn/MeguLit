@@ -24,7 +24,7 @@ export function fieldPages(scope,fields){
  else if(scope==='panels')pages=['menu','log','card'].map((name,i)=>[name,[words('Alt+T 菜单','Alt+T menu','Alt+T メニュー'),words('对话记录','Dialogue log','会話ログ'),words('点读窗口','Lookup card','辞書カード')][i],f=>f.key===`surfaces.${name}`||f.key.startsWith(`panels.${name}.`)]);
  else if(scope==='background')pages=[['image',words('图片效果','Image effects','画像効果'),f=>['blur','dim','saturate'].includes(f.key)],['glass',words('毛玻璃','Frosted glass','すりガラス'),f=>f.key.startsWith('glass')],['crop',words('位置与缩放','Position and zoom','位置・拡大率'),()=>true]];
  else if(scope==='position')pages=[['reader',words('文字框','Text area','字幕領域'),f=>!f.key.startsWith('scan')],['ocr',words('OCR 区域','OCR area','OCR 領域'),()=>true]];
- else if(scope==='lookup')pages=[['gesture',words('查词操作','Lookup controls','辞書の操作'),f=>/^lookup_|^show_related/.test(f.key)],['highlight',words('高亮与标记','Highlighting','色分け・下線'),f=>!/unknown|treat_new/.test(f.key)],['unknown',words('未掌握单词','Unknown words','未習得の単語'),()=>true]];
+ /* 查词与高亮 is one page with three titled groups (web/settings-compact.js), 2026-12-06 */
  else return [{id:'all',label:null,fields}];
  const remaining=new Set(fields);
  const result=pages.map(([id,label,matches])=>{const selected=fields.filter(f=>remaining.has(f)&&matches(f));selected.forEach(f=>remaining.delete(f));return{id,label,fields:selected};}).filter(page=>page.fields.length);

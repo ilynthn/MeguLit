@@ -31,12 +31,16 @@ export function mountRuntimePacks({content,api,locale,esc,toast}){
    ['Manga text recognition','Look up manga text and read vertical PDFs'];
  const labels={...w,'comic-ocr':comic,'comic-ocrNote':comicNote};
  const anchor=content.querySelector('.settings-page')||content.firstElementChild;if(!anchor)return()=>{};anchor.before(panel);
- let timer=0,status=null;
+ let timer=0,status=null,expanded=false;
+ /* 2026-12-06 (owner: 词典 / 语音 pages too long): with everything installed and nothing downloading the list folds to its summary line */
+ const fold=({zh:['查看组件','收起'],en:['Show components','Hide'],ja:['コンポーネントを表示','閉じる']})[locale]||['Show components','Hide'];
  function draw(){
   if(!status)return;const packs=status.packs||[],installed=packs.filter(p=>p.installed),missing=packs.filter(p=>!p.installed&&!p.onDemand);
   const busy=packs.some(p=>['queued','downloading'].includes(p.job?.state)),[usedNum,usedUnit]=sizeParts(installed.reduce((n,p)=>n+p.size,0));
+  const folded=!missing.length&&!busy&&!expanded;panel.dataset.folded=String(folded);
   const meta=`<b>${installed.length}</b>/${packs.length} ${esc(w.of)} · ${esc(w.used)} <b>${usedNum}</b><small>${usedUnit}</small> · ${esc(missing.length?w.slim:w.offline)}`;
-  panel.innerHTML=`<header class="rpk-head"><div class="rpk-headtext"><h3 class="rpk-title">${esc(w.title)}</h3><p class="rpk-meta">${meta}</p></div>${missing.length&&!busy?`<button type="button" class="rpk-act go rpk-cta" data-pack-act="full">${esc(w.full)} · ${sizeText(missing.reduce((n,p)=>n+p.size,0))}</button>`:''}</header><ul class="rpk-list">${packs.map(p=>packRowHtml(p,labels,esc)).join('')}</ul>`;
+  panel.innerHTML=`<header class="rpk-head"><div class="rpk-headtext"><h3 class="rpk-title">${esc(w.title)}</h3><p class="rpk-meta">${meta}</p></div>${!missing.length&&!busy?`<button type="button" class="rpk-act rpk-fold" data-rpk-fold aria-expanded="${!folded}">${esc(folded?fold[0]:fold[1])}</button>`:''}${missing.length&&!busy?`<button type="button" class="rpk-act go rpk-cta" data-pack-act="full">${esc(w.full)} · ${sizeText(missing.reduce((n,p)=>n+p.size,0))}</button>`:''}</header><ul class="rpk-list">${packs.map(p=>packRowHtml(p,labels,esc)).join('')}</ul>`;
+  panel.querySelector('[data-rpk-fold]')?.addEventListener('click',()=>{expanded=!expanded;draw();});
   panel.querySelectorAll('[data-pack-act]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const act=b.dataset.packAct;
    try{status=await api(act==='cancel'?'pack_cancel':'pack_download',{ids:act==='download'?[b.dataset.pack]:[]});draw();refresh();}catch{b.disabled=false;toast(w.failed);}}));
  }

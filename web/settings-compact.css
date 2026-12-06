@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Settings pages laid out like 常规与外观 (2026-12-06, web/settings-compact.js): gold group titles, switches as small glass
+   tiles in a grid, related sliders side by side with their label above, segmented switches for short choices, 高级 folded.
+   settings-appearance.css carries ten id-weights; these rules carry eleven and load after it. */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content{--sc-fill:color-mix(in srgb,var(--t-text,#fff) 4.5%,transparent);--sc-fill-2:color-mix(in srgb,var(--t-text,#fff) 8%,transparent);--sc-line:var(--t-line,rgba(255,255,255,.08));--sc-ring:color-mix(in srgb,var(--accent) 55%,transparent)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-off.sc-off.sc-off{display:none!important}
+
+/* group titles */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-group{margin:0 0 6px;padding:0}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-group+.sc-group{margin-top:18px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-title{margin:14px 0 10px!important;padding:0!important;border:0!important;font-family:inherit!important;font-size:11.5px!important;font-weight:600!important;letter-spacing:.32em!important;color:var(--g-gold,#edb56e)!important;text-transform:none}
+
+/* ordinary rows inside a group: one line of help, the rest on hover */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-row{min-height:0!important;padding-block:12px!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-row .setting-description>.settings-help{display:block;max-width:640px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-row .setting-description>.settings-help:hover{white-space:normal}
+
+/* switches: glass tiles in a grid */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-tiles{display:grid;grid-template-columns:repeat(var(--sc-cols,3),minmax(0,1fr));gap:8px;margin:6px 0 4px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-tile{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:12px!important;min-height:0!important;margin:0;padding:11px 14px!important;border:0!important;border-radius:12px;background:var(--sc-fill);box-shadow:inset 0 0 0 1px var(--sc-line);transition:background .18s,box-shadow .18s}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-tile:hover{background:var(--sc-fill-2)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-tile:has(.switch:checked){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,var(--sc-line))}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-tile .setting-description{min-width:0}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-tile .settings-label{font-size:13.5px!important;line-height:1.35}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content :is(.sc-tile,.sc-cell) .setting-description>.settings-help{display:none!important}
+
+/* sliders, colours and short selects side by side, label above */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cells{display:grid;grid-template-columns:repeat(var(--sc-cols,2),minmax(0,1fr));gap:4px 28px;margin:4px 0}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .settings-row.sc-cell{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start;gap:6px!important;min-height:0!important;padding:10px 0!important;border:0!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cell .settings-label{font-size:12.5px!important;font-weight:500!important;color:var(--t-text-2,inherit)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cell .setting-slider{width:100%!important;max-width:none!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cell :is(.select-control,.font-control){width:100%!important;max-width:none!important;--select-width:100%}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cell .select-trigger{width:100%!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-cell input[type=color]{width:100%!important;height:30px!important}
+
+/* 高级 */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-more{margin-top:14px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-more>summary{padding:14px 0!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-more>summary .settings-help{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+@media(max-width:900px){html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content :is(.sc-tiles,.sc-cells){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 特效 (web/fx-settings.js): two preset cards, a grid of switches, strengths folded */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-presets{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:440px!important;max-width:100%!important;margin:12px 0 4px!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-sample{aspect-ratio:auto!important;height:64px;background:linear-gradient(135deg,#5a2434,#23304a)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-sample b{font-size:24px;letter-spacing:.3em}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-sample[data-kind=all] b{color:var(--g-gold,#edb56e);text-shadow:0 0 14px color-mix(in srgb,var(--g-gold,#edb56e) 70%,transparent)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-sample[data-kind=off]{filter:grayscale(.85) brightness(.75)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-count{margin-left:10px;letter-spacing:0;color:var(--t-text-2,inherit);font-weight:500}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-grid .settings-row.sc-tile.is-off{opacity:.5}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-grid .sc-tile .setting-description>.settings-help{display:block!important;margin-top:2px;font-size:11.5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-strengths{grid-template-columns:repeat(3,minmax(0,1fr))!important;max-width:none;margin:4px 0 8px!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-strengths .veil-field>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .fx-foot{display:flex;justify-content:flex-end;margin-top:14px}
+
+/* 运行组件 folded to its summary line while everything is installed */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .rpk[data-folded=true] .rpk-list{display:none}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .rpk-fold{flex:none;align-self:center}
+
+/* 语音: character and emotion side by side, the three actions on one line */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:end}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech>:not(.settings-row){grid-column:1/-1}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech textarea{min-height:0!important;height:64px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech .speech-preview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech .speech-preview-actions [data-refresh]{margin-left:auto}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .speech-choices.sc-speech .speech-feedback:empty{display:none}
+
+/* 个人主页: no title bar; the close button floats over the card's banner */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body dialog.profile-panel .profile-panel-head{position:absolute;top:24px;right:30px;z-index:5;padding:0!important;border:0!important;background:none!important;pointer-events:none}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body dialog.profile-panel .profile-panel-head h2{position:absolute!important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body dialog.profile-panel .profile-panel-close{pointer-events:auto;width:30px;height:30px;border-radius:50%!important;background:rgb(20 12 12/.45);box-shadow:inset 0 0 0 1px rgb(255 255 255/.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-size:18px}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body dialog.profile-panel .profile-panel-close:hover{background:rgb(20 12 12/.7)}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body dialog.profile-panel .profile-panel-body{padding-top:16px}
+
+/* 账号: nickname and sign-in ID read as two different things */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .account-identity .settings-row{min-height:0!important;padding-block:12px!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .account-identity b{font-weight:600;color:var(--t-text,inherit)}
