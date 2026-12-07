@@ -91,6 +91,21 @@ test('draw.yurisMessage: off by default, version layer, only a seed that sets it
  assert.equal(on.active,true);assert.match(ED.krkrControlText(writes.at(-1),new Map()),/^#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n/);
 });
 
+/* A name plate that is a picture (女装山脈 0.450, native/megulithook/YurisNamePlate.h): the version's data travels as the engine
+   table line of the control file, the line the hook parses. Nothing new in the kernel: draw.engineTable is the version
+   layer's existing key, null by default. */
+test('the name plate data of a version reaches the control file as the yuris table line',()=>{
+ const P=require('../core/profiles/index.cjs'),D=require('../core/profiles/domains.cjs'),ED=require('../core/engine-draw.cjs');
+ assert.equal(P.profileFor({engine:'yuris'}).draw.engineTable,null,'no YU-RIS game has a table unless its version diff gives one');
+ const table={engine:'yuris',nameCg:1,nameLayer:'_NAMETMP',nameFile:29,nameAt:[168,403],nameSize:24,canvas:[800,600]};
+ const cleaned=D.clean({draw:{yurisMessage:true,engineTable:table}});assert.deepEqual(cleaned.rejected,[]);
+ assert.equal(D.layerOf('draw.engineTable'),'version');
+ const profile=structuredClone(P.profileFor({engine:'yuris'}));profile.draw.yurisMessage=true;profile.draw.engineTable=cleaned.value.draw.engineTable;const writes=[];
+ new ED.EngineDraw({profile,transport:{write:c=>writes.push(c),stop(){}}});
+ assert.equal(ED.krkrControlText(writes.at(-1),new Map()).split('\r\n').slice(0,2).join('\n'),
+  '#cfg roles=0 embed=0 zh=1 yurisMessage=1\n#table yuris nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600');
+});
+
 test('the control file is written for a game whose diff turns draw.yurisMessage on',()=>{
  const {HookNative}=require('../core/hook-native.cjs'),P=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs');
  const h=Object.create(HookNative.prototype),writes=[];Object.assign(h,{emit(){},trace(){},notify(){},state:{gameProcessId:4322},profile:P.profileFor({engine:'yuris'})});
