@@ -275,6 +275,14 @@ acceptance item (h) they can be pushed as **extra lines**, each blanked and repo
 - Bridge → front end: `{"type":"hookGlyphExtra","state":"line","id":1,"kind":"n","text":"古河渚"}` and
   `{"type":"hookGlyphExtra","state":"dots","id":1,"path":"text","dots":[...]}`. HookNative keeps them in
   `state.hookGlyphExtras` (a new name replaces the old one).
+- An engine that knows where a name or an option stands on its own canvas (it blanks the text at its own layout entry and
+  says the layer's place: Artemis text layers first) has no glyph cells to report. It hands HookNative the text with
+  its boxes directly: `{"type":"hookGlyphExtra","state":"placed","id":7,"kind":"n"|"o","text":"…","rects":[[x,y,w,h],…],"canvas":[w,h]}`,
+  one box per character in canvas pixels, and `{"type":"hookGlyphExtra","state":"gone","id":7}` when the text leaves.
+  The entry lives in the same `state.hookGlyphExtras`; `OverlayPlacement.extras` scales the boxes into the game client
+  (`OverlayPlacement.fromCanvas`: the canvas keeps its shape and is centred, bars on two sides when the client has another
+  shape) and sends the same `textPlaceExtra` / `placeChoiceBoxes`. Ids are the sender's; keep them apart from the font
+  layer's small counters (Artemis uses 900000000 and up).
 - Front end → bridge: `{"type":"glyphExtras","names":true,"choices":["…","…"]}` (`HookNative.setGlyphExtras`). `names`
   makes the bridge push every line of the name stream (`role 2`); `choices` replaces the options (`[]` clears).
   **Off by default**: turn it on only when the reader overlay draws names and choices itself, otherwise they would
