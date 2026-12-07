@@ -161,10 +161,14 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     await ev("document.querySelector('[data-nw-check]').click(); releaseCheck(); window.holdCheck = null; new Promise(resolve => setTimeout(resolve, 120))");
     assert.equal(await ev("text('[data-nw-check]')"), '检查全部');
     assert.equal((await calls('novel_web_check')).length, 1, '停止以后不再接着问');
+    /* 停止时告诉服务：在路上的那一话的对齐也停掉（检查用自己的阅读页号） */
+    const checker = (await calls('novel_web_check'))[0].reader;
+    assert.match(checker, /^nw-check-[a-z0-9]+$/);
+    assert.deepEqual(await calls('novel_web_cancel'), [{ reader: checker }]);
     assert.equal(await ev("text('[data-nw-import-status]')"), '还没有检查过', '停止时还在路上的那一话不算');
     const before = await ev("document.querySelector('.nw-hero-cover').firstElementChild.dataset.kept = '1'; scrollY");
     await ev("document.querySelector('[data-nw-check]').click(); until(() => text('[data-nw-check]') === '检查全部' && calls.filter(([name]) => name === 'novel_web_check').length === 5)");
-    assert.deepEqual((await calls('novel_web_check')).slice(1), [
+    assert.deepEqual((await calls('novel_web_check')).slice(1).map(({ reader, ...rest }) => (assert.equal(reader, checker), rest)), [
       { id: 'n0000aa', chapter: '1', zh: 'import', zhChapter: '1' }, { id: 'n0000aa', chapter: '2', zh: 'import', zhChapter: '2' },
       { id: 'n0000aa', chapter: '3', zh: 'import', candidates: [1, 2], zhChapter: '2' }, { id: 'n0000aa', chapter: '4', zh: 'import' }]);
     assert.equal(await ev("text('[data-nw-import-status]')"), '检查了 3 话：2 话逐句对上，1 话对不上；1 话在汉化里没找到');
@@ -194,7 +198,9 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     await ev("mount(); 1");
     await ev("until(() => panel().hasAttribute('data-imported'))");
     await ev("calls.length = 0; document.querySelector('.nw-toc [data-nw-read=\"3\"]').click(); until(() => nv._state().reading?.parts.length && !nv._state().reading.loading)");
-    assert.deepEqual((await calls('novel_web_chapter'))[0], { id: 'n0000aa', chapter: '4', zh: 'import' });
+    const { reader: readerId, ...asked } = (await calls('novel_web_chapter'))[0];
+    assert.deepEqual(asked, { id: 'n0000aa', chapter: '4', zh: 'import' });
+    assert.match(readerId, /^nw-[a-z0-9]+$/);
     await ev("nv._book().openDrawer('toc'); until(() => document.querySelector('[data-nwb-import]'))");
     assert.deepEqual(await ev("[...document.querySelectorAll('[data-nwb-import]')].map(button => [button.dataset.nwbImport, button.textContent])"), [['file', '导入汉化文件'], ['folder', '导入汉化文件夹']]);
     assert.equal(await ev("document.querySelector('[data-nwb-open=zh]')"), null, '导入的汉化没有网页可开');

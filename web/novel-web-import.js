@@ -220,7 +220,10 @@ export function createImporter(ctx) {
     finally { busy = false; }
   }
 
+  /* 检查用自己的阅读页号：停止、换作品、关页面时告诉服务，正在对齐的那一话也停掉（novel_web_cancel） */
+  const reader = 'nw-check-' + Math.random().toString(36).slice(2, 10);
   function stop() {
+    if (checking) api('novel_web_cancel', { reader }).catch(() => {});
     run++;
     checking = null;
   }
@@ -236,7 +239,7 @@ export function createImporter(ctx) {
     refresh();
     for (const item of todo) {
       const zhChapter = item.match && item.match.zh !== null ? work.zh.chapters[item.match.zh] : null;
-      const result = await api('novel_web_check', { id: work.ja.id, chapter: item.chapter.id, zh: work.zh.id,
+      const result = await api('novel_web_check', { reader, id: work.ja.id, chapter: item.chapter.id, zh: work.zh.id,
         candidates: item.match?.candidates, zhChapter: zhChapter?.id }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
       if (ticket !== run || !ctx.alive() || ctx.work() !== work) return;
       if (result.error) { checking.failed = true; break; }

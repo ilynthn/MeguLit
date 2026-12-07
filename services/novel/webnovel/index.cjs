@@ -39,39 +39,38 @@ function importedBook(root, id) {
 const importedToc = saved => ({ source: IMPORTED, id: IMPORTED, title: saved.title || '', author: '', url: '', files: saved.files || [],
   chapters: saved.chapters.map((chapter, index) => ({ id: String(index + 1), title: chapter.title || '', volume: chapter.volume || '' })) });
 
-/* 一话开头用了哪些词（折成简体的汉字二字组、数字）：拿来在整本导入的汉化里粗筛「哪几话像这一话」 */
+/* 每一话开头的前 HEAD 段：拿来在整本导入的汉化里粗筛「哪几话像这一话」（用了哪些词在工作线程里算） */
 const HEAD = 40;
-function headWords(blocks, lang) {
-  const words = new Set();
-  for (const unit of units(blocks.filter(block => block.t === 'p').slice(0, HEAD), lang)) {
-    if (!unit.gap) for (const token of unit.tokens) if (token[0] === 'b' || token[0] === '#') words.add(token);
-  }
-  return words;
-}
 /* 导入的汉化里哪一话是这一话。整本都在本机，可以拿正文比（哔哩轻小说那边每比一话都要取一次页面，只比得起目录上相邻的三话）：
    用户手动配的照用；按话名配上的先看正文开头对不对得上，对得上就是它；
    对不上、或者话名没配上的，在整本里挑开头用词最像的几话比正文，有一话明显对得上才换过去；都对不上就留着话名配的那一话，交给逐句对齐去判定 */
-function importedChapter(root, id, own, jaBlocks, request, candidates) {
+async function importedChapter(root, id, own, jaBlocks, request, candidates, signal) {
   const at = index => Number.isInteger(index) && own.chapters[index] ? { index, page: { title: own.chapters[index].title || '', blocks: own.chapters[index].blocks,
     url: '', route: IMPORTED, complete: true, imagesHidden: false, id: String(index + 1) } } : null;
   const named = request.zhChapter ? Number(request.zhChapter) - 1 : Number.isInteger(request.zhIndex) ? request.zhIndex : null;
   if (readPairs(root)[pairKey(id)]?.chapters?.[String(request.chapter)] !== undefined) return at(named);
   const scores = new Map();
-  const evidence = index => {
-    if (!scores.has(index)) scores.set(index, chapterEvidence(jaBlocks, own.chapters[index].blocks));
+  const evidence = async index => {
+    if (!scores.has(index)) scores.set(index, await aligner.chapterEvidence(jaBlocks, own.chapters[index].blocks, { signal }));
     return scores.get(index);
   };
-  if (at(named) && evidence(named) >= 2) return at(named);
+  if (at(named) && await evidence(named) >= 2) return at(named);
+  /* 整本的开头用词只算一次（导入的文件变了才重算） */
   const entry = importedBooks.get(translationFile(root, id));
-  entry.heads ||= own.chapters.map(chapter => headWords(chapter.blocks, 'zh'));
-  const words = headWords(jaBlocks, 'ja');
-  const alike = entry.heads.map((head, index) => {
+  entry.heads ||= aligner.headWords(own.chapters.map(chapter => chapter.blocks), 'zh', HEAD).then(list => list.map(words => new Set(words)));
+  let heads;
+  try { heads = await entry.heads; } catch (error) { entry.heads = null; throw error; }
+  const words = new Set((await aligner.headWords([jaBlocks], 'ja', HEAD, { signal }))[0]);
+  const alike = heads.map((head, index) => {
     let shared = 0;
     for (const word of words) if (head.has(word)) shared++;
     return { index, value: shared / Math.sqrt(Math.max(1, words.size) * Math.max(1, head.size)) };
   }).filter(item => item.value > 0).sort((a, b) => b.value - a.value).slice(0, 3).map(item => item.index);
-  const ranked = [...new Set([...candidates.filter(index => at(index)), ...alike, ...(at(named) ? [named] : [])])]
-    .map(index => ({ index, score: evidence(index) })).sort((a, b) => b.score - a.score);
+  const indexes = [...new Set([...candidates.filter(index => at(index)), ...alike, ...(at(named) ? [named] : [])])]
+    .sort((a, b) => a - b);
+  const ranked = [];
+  for (const index of indexes) ranked.push({ index, score: await evidence(index) });
+  ranked.sort((a, b) => b.score - a.score);
   if (ranked[0]?.score >= 2 && ranked[0].score > (ranked[1]?.score || 0) * 1.25) return at(ranked[0].index);
   return at(named);
 }
@@ -281,7 +280,9 @@ async function chapterOnce(root, request, options) {
   const candidates = Array.isArray(request.candidates) ? [...new Set(request.candidates.filter(Number.isInteger))].slice(0, 3) : [];
   if (request.zh === IMPORTED) {
     const own = importedBook(root, syosetu.ncodeOf(request.id));
-    const found = own ? importedChapter(root, syosetu.ncodeOf(request.id), own, ja.blocks, request, candidates) : null;
+    let found = null;
+    try { found = own ? await importedChapter(root, syosetu.ncodeOf(request.id), own, ja.blocks, request, candidates, options?.signal) : null; }
+    catch (error) { return { ...failure(error), side: 'align' }; }
     if (found) { result.zh = found.page; result.zhIndex = found.index; }
   } else if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex) || candidates.length)) {
     const browser = [];
