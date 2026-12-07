@@ -478,7 +478,6 @@
  "validation/grammar-stages.test.cjs": 126,
  "validation/grammar-token-wrap.test.cjs": 3190,
  "validation/grammar.test.cjs": 2913,
- "validation/grid-motion.test.cjs": 107,
  "validation/growing-translation-retry.test.cjs": 85,
  "validation/guide-install-state.test.cjs": 108,
  "validation/guide-notice.test.cjs": 99,
