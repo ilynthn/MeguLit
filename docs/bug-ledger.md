@@ -13,11 +13,11 @@
 
 | 项 | 数 |
 |---|---|
-| main 上的提交（不含合并） | 4071 |
-| 台账条目 | 998 |
-| 有属性测试 | 28 |
-| 只有例子测试 | 688 |
-| 没有回归测试 | 282 |
+| main 上的提交（不含合并） | 4124 |
+| 台账条目 | 1002 |
+| 有属性测试 | 29 |
+| 只有例子测试 | 690 |
+| 没有回归测试 | 283 |
 
 ### 修复最多的模块
 
@@ -53,6 +53,10 @@
 
 | 编号 | 日期 | 现象 | 根因模块 | 修复提交 | 回归测试 |
 |---|---|---|---|---|---|
+| #2012 | 2026-12-08 | hook 去重：句内三连重复不再被当成整句副本删字，逐字双发按字符（含 BMP 外汉字）去重 | core/repeat-normalizer | 841f2f76b | 例子 repeat-normalizer-evidence.test.cjs |
+| #2003 | 2026-12-08 | tools：删掉 17 个早期迁移和一次性补丁脚本（依赖的 migration/ 快照和旧源码树都已不存在，再运行即报错或空转） | tools/apply-e194-fixes, tools/apply-e195 +15 | f8165f133 | 无 |
+| #1993 | 2026-12-07 | Fix CatSystem2 probe scene discovery | engine/tests/catsystem2-runtime, services/original-engines/catsystem2 | 904a897f9 | 例子 catsystem2-who.test.cjs |
+| #1990 | 2026-12-08 | 标记下划线宽度调到 1 以下时粗细不再和 1 一样 | Build, web/reader/underline-style +2 | 237ab8bde | 属性 prop-ruby-words.test.cjs |
 | #1985 | 2026-12-08 | 设置去掉「Hook 模式」下拉，旧存的 read/off 一次性迁移为内嵌 | services/hook-profile-migration, services/settings-schema +3 | e72405155 | 属性 prop-settings.test.cjs |
 | #1949 | 2026-12-06 | 修复解压版锁目录后浏览器数据目录对 WebView2 账户不可写 | desktop/Cargo, desktop/src/browser_access +3 | cab22e32a | 例子 elevation.test.cjs, webview-startup-failure.test.cjs |
 | #1946 | 2026-12-06 | 修复 WebView2 缓存权限受限时备用目录也打不开首页 | desktop/src/webview_recovery | da1848f46 | 例子 webview-startup-failure.test.cjs |
