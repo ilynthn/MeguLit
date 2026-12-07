@@ -16,7 +16,7 @@ const MAX=64;
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
-function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
+function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
 const withTable=t=>t?{table:t}:{};
 /* draw.engineTable (the version layer: this exe's addresses for an engine DLL that finds its functions by signature and
    checks them against the table, e.g. MAGES) -> one control-file line "#table <engine> key=value ..."; '' = none */
@@ -39,6 +39,8 @@ function krkrControlText(cfg,entries){
  const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)+(cfg.advhdInput===true?' advhdInput=1':'')+(cfg.cmvsInput===true?' cmvsInput=1':'')+(cfg.fvpInput===true?' fvpInput=1':'')+(cfg.minoriInput===true?' minoriInput=1':'')+(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')+(cfg.unityUiHide===true?' unityUiHide=1':'')];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
+ /* draw.hideNames: a '#' line, so an engine reader that does not know it skips it (the #cfg tokens are checked strictly) */
+ if(cfg.hideNames===true)lines.push('#hidename');
  for(const f of cfg.choiceFrames||[])lines.push('#choiceframe '+f);
  for(const r of cfg.viaRoles||[])lines.push('#role '+r);
  for(const [k,e] of entries)if(k&&!/[\t\r\n]/.test(k))lines.push(k+'\t'+rubyField(e.ruby)+'\t'+(cfg.zh?clean(e.zh):''));
@@ -63,7 +65,7 @@ class KrkrTransport{
 class EngineDraw{
  constructor({profile,transport,onAsk=()=>{}}){this.cfg=settings(profile);this.transport=transport;this.onAsk=onAsk;this.entries=new Map();this.asked=new Set();this.sync();}
  setProfile(profile){if(this.closed)return;const c=settings(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
- get active(){return !this.closed&&(this.cfg.roles||this.cfg.embed||this.cfg.clear||this.cfg.advhdInput===true||this.cfg.spikechunsoftInput===true||this.cfg.cmvsInput===true||this.cfg.fvpInput===true||this.cfg.minoriInput===true||this.cfg.unityUiHide===true||(this.cfg.choiceFrames||[]).length>0);}
+ get active(){return !this.closed&&(this.cfg.roles||this.cfg.embed||this.cfg.clear||this.cfg.advhdInput===true||this.cfg.spikechunsoftInput===true||this.cfg.cmvsInput===true||this.cfg.fvpInput===true||this.cfg.minoriInput===true||this.cfg.unityUiHide===true||this.cfg.hideNames===true||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */
  line(rec){if(this.closed||!this.cfg.embed||!rec||rec.emb)return false;const k=keyOf(rec.text);if(!k||this.entries.has(k)||this.asked.has(k))return false;
@@ -98,8 +100,11 @@ class UiTracker{
    if(was.size)this.defer(()=>{const now=this.groups.get(group);const gone=[...was].filter(k=>!now||!now.ids.has(k));for(const k of gone)this.items.delete(k);if(gone.length)later(gone.map(k=>({type:'artText',id:k,visible:false})));});}
   const rows=rowsOf(rec);if(!rows.length)return out;
   const key='ui:'+group+':'+(id||rows[0].text),cur=this.groups.get(group);cur.ids.add(key);
-   const sig=JSON.stringify([rec.text,rows,rec.localizationKey]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
-   out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows,sw:rec.sw,sh:rec.sh,
+   /* hidden=1 on a UI item: the engine layer took the game's own text off the screen (draw.hideNames), so the reader draws that row
+      itself (art-text originalHidden), in the colour the engine reports */
+   const hidden=rec.hidden===true,shown=hidden&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
+   const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
+   out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
     ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{})});
   return out;
  }

@@ -142,7 +142,7 @@ test('embed: no room under the sentence = ruby only (emb=1); no entry yet = wait
 });
 
 test('script wiring: name plates only with roles, links routed before the sentence starts, processCh path never hidden while embedding',()=>{
- assert.ok(script.includes("if(!choice && L.height<sh*0.2) {if(!this.cfg.roles) return;role='name';}"));
+ assert.ok(script.includes("if(!choice && L.height<sh*0.2) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}"),'name plates only with draw.roles or draw.hideNames');
  assert.ok(script.includes("if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}"));
  assert.ok(script.indexOf("this.linkCh(rec,L,il")<script.indexOf("if(rec.n==0) {\n     if(role=='line') this.fontReport(L);"));
  assert.ok(script.includes("st.hideMsg=function(){return !this.cfg.embed && this.hideOn();}"));

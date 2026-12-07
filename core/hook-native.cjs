@@ -1756,7 +1756,7 @@ class HookNative{
  /* 2026-11-29 (群友: 人名也会被隐藏; owner: 分引擎) an engine that declares where its speaker name comes from (profile hide.nameChannel) keeps the
     game's own name plate out of the hide; for every other engine, while the game's text is hidden (not read mode, not the game drawing
     the translation itself), the reader shows the speaker it knows just above its own line */
- speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&this.route!=='embed'&&!HookNative.keepsName(this.profile);}
+ speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&this.route!=='embed'&&!HookNative.keepsName(this.profile)&&/* draw.hideNames: the engine layer reports the hidden name plate and the reader draws the name at the game's own place (art-text), so no second name above the line */Profiles.get(this.profile,'draw.hideNames',false)!==true;}
  /* the hide layers keep this engine's name plate: only a declaration they act on (today 'inline' with its brackets; the other channels are
     declared ahead of the hide paths that will read them, and until then the reader still shows the speaker, so no name is lost) */
  static keepsName(profile){const h=profile?.hide;return h?.nameChannel==='inline'&&typeof h.nameBrackets==='string'&&h.nameBrackets.length===2;}
@@ -1881,7 +1881,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.hideNames===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
