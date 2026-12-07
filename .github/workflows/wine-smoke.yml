@@ -55,19 +55,40 @@ jobs:
           path: ${{ runner.temp }}/lab/native
       # Wine and MinGW from the Ubuntu mirror are several hundred MB; the mirror has been slow enough to run a job past its timeout
       # (2026-12-08, wine-hide.yml). The .deb files are kept in the Actions cache, so a run downloads only what changed since.
-      - uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/apt-archives
-          key: wine-smoke-apt-ubuntu-24.04-${{ matrix.triplet }}-v1
-      - name: Install Wine with PE32 and PE32+ support
+      # The key names the exact package files this run installs, so an Ubuntu update makes a new key and the new files are saved;
+      # restore-keys still brings the previous set, and only what changed is downloaded.
+      - name: List the packages to install
+        id: apt
+        env:
+          PACKAGES: wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
+          sudo apt-get install -qq --print-uris --no-install-recommends $PACKAGES | awk '{print $2}' | sort > "$RUNNER_TEMP/apt-files.txt"
+          echo "key=wine-smoke-apt-ubuntu-24.04-${{ matrix.triplet }}-$(sha256sum < "$RUNNER_TEMP/apt-files.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt.outputs.key }}
+          restore-keys: wine-smoke-apt-ubuntu-24.04-${{ matrix.triplet }}-
+      - name: Install Wine with PE32 and PE32+ support
+        env:
+          PACKAGES: wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
+        run: |
           mkdir -p "$RUNNER_TEMP/apt-archives"
           sudo find "$RUNNER_TEMP/apt-archives" -name '*.deb' -exec cp -t /var/cache/apt/archives/ {} +
-          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
-          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$RUNNER_TEMP/apt-archives/" {} +
+          time sudo apt-get install -y --no-install-recommends $PACKAGES
+          # keep exactly this run's package files (older versions restored from a previous key are dropped)
+          rm -rf "$RUNNER_TEMP/apt-archives" && mkdir -p "$RUNNER_TEMP/apt-archives"
+          while read -r name; do cp "/var/cache/apt/archives/$name" "$RUNNER_TEMP/apt-archives/" 2>/dev/null || true; done < "$RUNNER_TEMP/apt-files.txt"
+          echo "kept $(ls "$RUNNER_TEMP/apt-archives" | wc -l) of $(wc -l < "$RUNNER_TEMP/apt-files.txt") package files"
           wine --version
+      - uses: actions/cache/save@v4
+        if: steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt.outputs.key }}
       - name: Prepare synthetic game and verified runtime
         env:
           GH_TOKEN: ${{ github.token }}
