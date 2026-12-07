@@ -53,6 +53,14 @@ for(const file of RUNTIMES){
     assert.equal([...src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*hide\s*\)/g)].length,1,'HideMask takes the control value in one place');
     for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
     continue;}
+   /* DrawSites.h (2026-12-08, AVG32 and the other GDI draw sites): the same srcHide grant, decoded by HideFromControl() of the file RolesAsked() just read */
+   if(file==='DrawSites.h'&&/\(\s*roles\s*\|\|\s*hide\s*\)\s*\)\s*Install\s*\(\s*\)/.test(line)){
+    assert.match(raw,/const\s+bool\s+roles\s*=\s*RolesAsked\s*\(\s*\)\s*;\s*const\s+LONG\s+hide\s*=\s*ControlHide\s*;/,'roles and hide both come from the control file');
+    assert.match(raw,/ControlHide\s*=\s*HideFromControl\s*\(\s*text\s*,\s*len\s*,/,'the hide mask is the decoded srcHide of the file just read');
+    assert.match(raw,/if\s*\(\s*mask\s*>\s*15\s*\)\s*return\s+0\s*;/,'srcHide is 0..15, else no hide');
+    assert.equal([...src.matchAll(/\bControlHide\s*=(?!=)/g)].length,3,'ControlHide is set only by RolesAsked (declaration, cleared at entry, decoded)');
+    for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['installed ? hide : 0','0'].includes(m2[1].trim()),'HideMask is only ever the control value (once hooked) or 0');
+    continue;}
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());
    /* ReadControl() as the guard (BGI): it must return the roles=1 flag of the #cfg line */
    if(/ReadControl\s*\(\s*\)\s*&&/.test(line)){const rc=fns.find(f=>f.name==='ReadControl');assert.ok(rc,file+': ReadControl()');const body=raw.slice(rc.start,rc.end);
