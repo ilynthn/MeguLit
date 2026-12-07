@@ -1,0 +1,226 @@
+{
+ "roles0": {
+  "reports": [
+   "ToMe_KRKR begin line=1 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_DIALOG engine=krkr visible=1",
+   "ToMe_KRKR end line=1 same=0 nvl=0 x0=40 y0=506 x1=184 y1=506 size=24 sw=1280 sh=720 n=7 color=ffffff paint=f:ffffffff text=「あっ、はい」",
+   "ToMe_CHARS engine=krkr line=1 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=7 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24;136,506,24,24;160,506,24,24;184,506,24,24 text=「あっ、はい」",
+   "ToMe_KRKR begin line=2 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_KRKR end line=2 same=0 nvl=0 x0=40 y0=506 x1=112 y1=506 size=24 sw=1280 sh=720 n=4 color=ffffff paint=f:ffffffff text=「ええ」",
+   "ToMe_CHARS engine=krkr line=2 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=4 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24 text=「ええ」",
+   "ToMe_KRKR begin line=3 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_KRKR end line=3 same=0 nvl=0 x0=40 y0=506 x1=112 y1=506 size=24 sw=1280 sh=720 n=4 color=ffffff paint=f:ffffffff text=地の文。",
+   "ToMe_CHARS engine=krkr line=3 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=4 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24 text=地の文。"
+  ],
+  "drawn": [
+   [
+    "message1",
+    "将",
+    0
+   ],
+   [
+    "message1",
+    "臣",
+    0
+   ],
+   [
+    "message0",
+    "「",
+    0
+   ],
+   [
+    "message0",
+    "あ",
+    0
+   ],
+   [
+    "message0",
+    "っ",
+    0
+   ],
+   [
+    "message0",
+    "、",
+    0
+   ],
+   [
+    "message0",
+    "は",
+    0
+   ],
+   [
+    "message0",
+    "い",
+    0
+   ],
+   [
+    "message0",
+    "」",
+    0
+   ],
+   [
+    "message1",
+    "芳",
+    0
+   ],
+   [
+    "message1",
+    "乃",
+    0
+   ],
+   [
+    "message0",
+    "「",
+    0
+   ],
+   [
+    "message0",
+    "え",
+    0
+   ],
+   [
+    "message0",
+    "え",
+    0
+   ],
+   [
+    "message0",
+    "」",
+    0
+   ],
+   [
+    "message0",
+    "地",
+    0
+   ],
+   [
+    "message0",
+    "の",
+    0
+   ],
+   [
+    "message0",
+    "文",
+    0
+   ],
+   [
+    "message0",
+    "。",
+    0
+   ]
+  ]
+ },
+ "roles1": {
+  "reports": [
+   "ToMe_DIALOG engine=krkr visible=1",
+   "ToMe_KRKR begin line=2 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_KRKR end line=2 same=0 nvl=0 x0=40 y0=506 x1=184 y1=506 size=24 sw=1280 sh=720 n=7 color=ffffff paint=f:ffffffff text=「あっ、はい」",
+   "ToMe_CHARS engine=krkr line=2 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=7 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24;136,506,24,24;160,506,24,24;184,506,24,24 text=「あっ、はい」",
+   "ToMe_CHARS engine=krkr line=1 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=2 rects=60,446,24,24;84,446,24,24 role=name text=将臣",
+   "ToMe_KRKR begin line=4 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_KRKR end line=4 same=0 nvl=0 x0=40 y0=506 x1=112 y1=506 size=24 sw=1280 sh=720 n=4 color=ffffff paint=f:ffffffff text=「ええ」",
+   "ToMe_CHARS engine=krkr line=4 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=4 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24 text=「ええ」",
+   "ToMe_CHARS engine=krkr line=3 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=2 rects=60,446,24,24;84,446,24,24 role=name text=芳乃",
+   "ToMe_KRKR begin line=5 same=0 nvl=0 x0=40 y0=506 x1=1216 y1=506 size=24 sw=1280 sh=720 n=0 color=ffffff paint=f:ffffffff",
+   "ToMe_KRKR end line=5 same=0 nvl=0 x0=40 y0=506 x1=112 y1=506 size=24 sw=1280 sh=720 n=4 color=ffffff paint=f:ffffffff text=地の文。",
+   "ToMe_CHARS engine=krkr line=5 hidden=1 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=4 rects=40,506,24,24;64,506,24,24;88,506,24,24;112,506,24,24 text=地の文。"
+  ],
+  "drawn": [
+   [
+    "message1",
+    "将",
+    255
+   ],
+   [
+    "message1",
+    "臣",
+    255
+   ],
+   [
+    "message0",
+    "「",
+    0
+   ],
+   [
+    "message0",
+    "あ",
+    0
+   ],
+   [
+    "message0",
+    "っ",
+    0
+   ],
+   [
+    "message0",
+    "、",
+    0
+   ],
+   [
+    "message0",
+    "は",
+    0
+   ],
+   [
+    "message0",
+    "い",
+    0
+   ],
+   [
+    "message0",
+    "」",
+    0
+   ],
+   [
+    "message1",
+    "芳",
+    255
+   ],
+   [
+    "message1",
+    "乃",
+    255
+   ],
+   [
+    "message0",
+    "「",
+    0
+   ],
+   [
+    "message0",
+    "え",
+    0
+   ],
+   [
+    "message0",
+    "え",
+    0
+   ],
+   [
+    "message0",
+    "」",
+    0
+   ],
+   [
+    "message0",
+    "地",
+    0
+   ],
+   [
+    "message0",
+    "の",
+    0
+   ],
+   [
+    "message0",
+    "文",
+    0
+   ],
+   [
+    "message0",
+    "。",
+    0
+   ]
+  ]
+ }
+}
