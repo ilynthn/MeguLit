@@ -68,7 +68,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 网文对照导入用户自己的汉化：TXT（GBK / UTF-8 / UTF-16）、EPUB、DOCX、HTML / MHTML、Markdown、ZIP 和文件夹，认章节、按话配（话名加正文）、逐句对齐，对不上的话标出原因；汉化只存本机 | — | t3/novel-translation-import | 12-08 | 等 CI #2064 |
 | 魚魚棟 · Claude | 网文对照的逐句对齐放进工作线程：服务进程不被一话的对齐卡住，结果和同步一致，可取消、有时限 | — | t3/novel-align-worker | 12-08 | 等 CI #2073 |
 | 魚魚棟 · Claude | 设置 → 主页背景预览改成真实首页（复用首页模板与样式，滑块实时作用），去掉预览中间的横向黑带；顺带盘点其他设置页的示意预览 | — | t3/home-bg-real-preview | 12-08 | 等 CI #2001 |
-| 魚魚棟 · Claude | 整体性能基准与热路径提速：tools/bench 可复跑基准（启动、各页打开、设置搜索、阅读层一句台词、点读、小说分页注音、词典/单词状态/库扫描/封包/Anki 服务端），基线写 docs/perf-baseline.md，按瓶颈逐个 PR | — | t3/perf-benchmark-hotpaths | 12-08 | 等 CI #2022 #2044 #2046 #2047 #2054 #2061 |
+| 魚魚棟 · Claude | 整体性能基准与热路径提速：tools/bench 可复跑基准（启动、各页打开、设置搜索、阅读层一句台词、点读、小说分页注音、词典/单词状态/库扫描/封包/Anki 服务端），基线写 docs/perf-baseline.md，按瓶颈逐个 PR | — | t3/perf-benchmark-hotpaths | 12-08 | 等 CI #2022 #2044 #2046 #2047 #2054 #2061 #2070 #2074 #2080 |
 | 魚魚棟 · Claude | 个人主页打开太慢：资料卡等全量排行榜等远端请求才出来，改为本机资料先画、远端到了再补 | — | t3/profile-page-fast | 12-08 | 等 CI #1995 |
 | 魚魚棟 · Claude | 设置 → 复习页讲清复习是什么（Anki 复习 / 本地复习），去掉没生效的控件；全年龄例句、卡背过滤 R18 移到「界面与常规 → 内容过滤」 | — | t3/review-settings-explain | 12-08 | 等 CI #1997 |
 | 魚魚棟 · Claude | 翻译设置「参考前文」：上限改按字数截断（不同服务商 token 不一样），预估按翻译请求返回的 usage 实测比率显示，机翻显示字符数 | — | t3/context-chars-budget | 12-08 | 等 CI #1994 |
