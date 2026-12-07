@@ -188,8 +188,30 @@ function rememberVerdict(root, id, zh, chapterId, align) {
   try { writeJson(verdictFile(root), all); } catch { /* 记不下来不影响阅读 */ }
 }
 
-/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex? } */
-async function chapter(root, request, options) {
+/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex?, reader? }。
+   reader 是阅读页这一个实例的号：同一个阅读页又要了一话（翻到下一话、换了话），前一话还没算完的对齐就不要了——
+   排着队的拿掉，正在算的停掉（align-worker.cjs）；阅读页关掉时发 novel_web_cancel。对齐的 30 秒时限只是最后的保护 */
+const reading = new Map();
+const READER = /^[\w-]{1,64}$/;
+async function chapter(root, request, options = {}) {
+  const reader = typeof request.reader === 'string' && READER.test(request.reader) ? request.reader : '';
+  if (!reader) return chapterOnce(root, request, options);
+  reading.get(reader)?.abort();
+  const controller = new AbortController();
+  reading.set(reader, controller);
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+  try { return await chapterOnce(root, request, { ...options, signal }); }
+  finally { if (reading.get(reader) === controller) reading.delete(reader); }
+}
+/* 阅读页关掉了：它还没算完的那一话不要了。request { reader } */
+function cancel(request) {
+  const reader = typeof request.reader === 'string' && READER.test(request.reader) ? request.reader : '';
+  const controller = reader ? reading.get(reader) : null;
+  controller?.abort();
+  if (controller) reading.delete(reader);
+  return { cancelled: Boolean(controller) };
+}
+async function chapterOnce(root, request, options) {
   const src = sources(root, options);
   let ja;
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
@@ -382,4 +404,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
+module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };

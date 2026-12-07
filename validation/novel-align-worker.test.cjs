@@ -157,3 +157,74 @@ test('服务的一话对照走工作线程：被取消时给出错误结果，�
   assert.deepEqual(await webnovel.chapter(root, { id: 'n9669bk', chapter: '2' }, { ...options, signal: controller.signal }),
     { error: 'WEBNOVEL_ALIGN_CANCELLED', attempts: [], side: 'align' });
 });
+
+/* ---------------- 阅读页翻走、换话：前一话没算完的对齐不要了 ---------------- */
+
+const NCODE = 'n9669bk';
+const syosetuPage = blocks => '<h1 class="p-novel__title">話</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text">'
+  + blocks.filter(block => block.t === 'p').map(block => `<p>${block.text}</p>`).join('') + '</div></div>';
+/* 原文站点的替身：第 n 话是 pages[n]；asked 记下问过哪几话 */
+function site(pages, asked = []) {
+  const { createFetcher } = require('../services/novel/webnovel/fetch.cjs');
+  const transport = async url => {
+    const found = /\/n9669bk\/(\d+)\/$/.exec(url);
+    if (found) asked.push(found[1]);
+    return found && pages[found[1]] ? { status: 200, body: syosetuPage(pages[found[1]]) } : { status: 404, body: 'not found' };
+  };
+  return { fetcher: createFetcher({ transport, sleep: async () => {} }), proxy: '' };
+}
+const tempRoot = t => {
+  const fs = require('node:fs');
+  const dir = fs.mkdtempSync(require('node:path').join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-align-reader-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+const until = async (ready, what) => { for (let i = 0; i < 500 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(ready(), what); };
+
+test('快速连翻 5 话：同一个阅读页只算最后一话，前四话的对齐都没开始算', async t => {
+  const webnovel = require('../services/novel/webnovel/index.cjs');
+  const root = tempRoot(t);
+  const pages = Object.fromEntries([1, 2, 3, 4, 5].map(n => [n, [p(`第${n}話の一文目。`), p(`第${n}話の二文目だ。`)]]));
+  const asked = [];
+  const options = site(pages, asked);
+  await worker.alignChapter([p('あ。')], [p('啊。')]);
+  const before = worker.state().started;
+  const results = await Promise.all([1, 2, 3, 4, 5].map(n => webnovel.chapter(root, { reader: 'reader-a', id: NCODE, chapter: String(n) }, options)));
+  assert.deepEqual(results.slice(0, 4), Array(4).fill({ error: 'WEBNOVEL_ALIGN_CANCELLED', attempts: [], side: 'align' }), '前四话都说「不要了」');
+  assert.deepEqual(results[4].align.rows.map(row => row.ja.text), ['第5話の一文目。', '第5話の二文目だ。'], '最后一话照常算出来');
+  assert.equal(worker.state().started - before, 1, '工作线程只算了最后一话');
+  assert.equal(worker.state().queued, 0);
+});
+
+test('换话时前一话正在算：马上停掉，新的一话照常算；别的阅读页不受影响；阅读页关掉时 novel_web_cancel 停掉它的', async t => {
+  const webnovel = require('../services/novel/webnovel/index.cjs');
+  const { dispatch } = require('../services/novel/index.cjs');
+  const root = tempRoot(t);
+  /* 第 1 话很长（算得要一阵），第 2、3 话很短 */
+  const pages = { 1: longChapter(3000, false).ja, 2: [p('短い話だ。')], 3: [p('もう一つの短い話。')] };
+  const options = site(pages);
+  await worker.alignChapter([p('あ。')], [p('啊。')]);
+
+  const long = webnovel.chapter(root, { reader: 'reader-b', id: NCODE, chapter: '1' }, options);
+  await until(() => worker.state().running, '第 1 话开始算了');
+  const switched = performance.now();
+  const next = webnovel.chapter(root, { reader: 'reader-b', id: NCODE, chapter: '2' }, options);
+  assert.deepEqual(await long, { error: 'WEBNOVEL_ALIGN_CANCELLED', attempts: [], side: 'align' });
+  assert.ok(performance.now() - switched < 200, `换话以后 ${(performance.now() - switched).toFixed(0)} 毫秒就停了，不等它算完`);
+  assert.deepEqual((await next).align.rows.map(row => row.ja.text), ['短い話だ。']);
+
+  /* 两个阅读页各读各的：一个换话不停掉另一个的 */
+  const other = webnovel.chapter(root, { reader: 'reader-c', id: NCODE, chapter: '3' }, options);
+  await webnovel.chapter(root, { reader: 'reader-d', id: NCODE, chapter: '2' }, options);
+  assert.deepEqual((await other).align.rows.map(row => row.ja.text), ['もう一つの短い話。']);
+
+  /* 阅读页关掉：走服务分发层的 novel_web_cancel，它正在算的那一话停掉 */
+  const leaving = webnovel.chapter(root, { reader: 'reader-e', id: NCODE, chapter: '1' }, options);
+  await until(() => worker.state().running, '又开始算长的那一话');
+  assert.deepEqual(await dispatch({ action: 'novel_web_cancel', reader: 'reader-e' }, { root, db: null }), { cancelled: true });
+  assert.deepEqual(await leaving, { error: 'WEBNOVEL_ALIGN_CANCELLED', attempts: [], side: 'align' });
+  assert.deepEqual(await dispatch({ action: 'novel_web_cancel', reader: 'reader-e' }, { root, db: null }), { cancelled: false }, '没有在算的就什么都不做');
+  assert.deepEqual(webnovel.cancel({ reader: '../不是号' }), { cancelled: false });
+  /* 不带 reader 号的请求（测试、旧调用方）照旧，不会被别人停掉 */
+  assert.equal((await webnovel.chapter(root, { id: NCODE, chapter: '2' }, options)).align.rows.length, 1);
+});

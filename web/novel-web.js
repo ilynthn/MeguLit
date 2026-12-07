@@ -315,12 +315,15 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   const shelved = new Map();
   const translations = new WeakMap();
   const translating = new WeakSet();
+  /* 这个阅读页的号：服务按它把「又要了一话」时前一话没算完的对齐停掉，阅读页关掉时也停掉（novel_web_cancel） */
+  const reader = 'nw-' + Math.random().toString(36).slice(2, 12);
+  const stopReading = () => api('novel_web_cancel', { reader }).catch(() => {});
   const heroWork = item => ({ source: 'syosetu', id: item.id, title: item.title, author: item.author });
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
   /* 阅读页挂在 body 上（和文库阅读器一样按视口铺满），离开阅读就拆掉 */
   let book = null;
   const show = next => {
-    if (next !== 'read' && book) { endObserver?.disconnect(); book.destroy(); book = null; }
+    if (next !== 'read' && book) { endObserver?.disconnect(); book.destroy(); book = null; stopReading(); }
     view = next;
     onView?.(next);
   };
@@ -537,7 +540,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       book.chrome();
     } else reading.loading = true;
     const load = () => api('novel_web_chapter', {
-      id: work.ja.id, chapter: chapter.id, zh: zhChapter || match?.candidates?.length ? work.zh?.id : undefined,
+      reader, id: work.ja.id, chapter: chapter.id, zh: zhChapter || match?.candidates?.length ? work.zh?.id : undefined,
       candidates: match?.candidates,
       zhChapter: zhChapter?.id || undefined, zhIndex: zhChapter && !zhChapter.id ? match.zh : undefined,
     }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
@@ -886,6 +889,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     /* 来源只剩成为小说家吧：参数不用了，名字留着（发现页和以后的统一搜索都按这个调） */
     setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
     destroy() {
+      if (book) stopReading();
       alive = false; ++request; ++workRequest; endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false);
       for (const local of pictures.values()) local.then(url => url && URL.revokeObjectURL(url));
       pictures.clear();

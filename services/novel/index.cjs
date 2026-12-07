@@ -221,6 +221,9 @@ async function dispatch(request, ctx) {
       return webnovel.pair(root, request);
     case 'novel_web_chapter':
       return webnovel.chapter(root, request, { runtime });
+    /* 阅读页关掉了：它还没算完的对齐不要了（webnovel/index.cjs chapter 的 reader） */
+    case 'novel_web_cancel':
+      return webnovel.cancel(request);
     case 'novel_web_image':
       return webnovel.image(root, request, ctx.web);
     case 'novel_web_zh_pages':
