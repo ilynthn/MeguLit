@@ -14,6 +14,10 @@ function findExample(db,wordId,text,gameId,bookId){
  return db.prepare(`SELECT id FROM examples WHERE word_id=? AND text=? AND ${scope(bookId)} ORDER BY id LIMIT 1`).get(wordId,text,bookId||gameId||null);
 }
 function migrate(db){
+ /* 2026-12-08 (perf): a line's translation, a sentence's saved state and the history page look sentences up by their text
+    (history-view.cjs dialogueEntry: once per shown line, two tables). Without these indexes each look-up read the whole table;
+    1000 history lines took about a second. */
+ db.exec('CREATE INDEX IF NOT EXISTS saved_sentences_by_text ON saved_sentences(text);CREATE INDEX IF NOT EXISTS examples_by_text ON examples(text);');
  const marker=db.prepare("SELECT 1 FROM meta WHERE key='novel-sentence-sources-v1'");
  const needsSource=()=>!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source');
  if(marker.get()&&!needsSource())return;
