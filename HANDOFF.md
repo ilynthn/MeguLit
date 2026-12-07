@@ -51,6 +51,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 锁接管竞态：tools/game-copies.cjs 接管死锁改为按锁实例认领（claim 链，不靠 30 秒/5 秒超时），同类的 card-wall、embedded-japanese、旧全机游戏锁一并修；并发压力与随机交错测试 | — | t3/lock-takeover-claim | 12-08 | 在做 |
 | 魚魚棟 · Claude | CI 测试分片按近期绿色运行的中位耗时重排，4 片改 8 片（每片约 12 分钟），耗时表一条命令刷新（tools/refresh-test-timings.cjs） | — | t3/ci-test-shard-balance | 12-08 | 等 CI #2031 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 引擎内嵌统筹：docs/engine-coverage.md 新增「内嵌状态总览」，逐引擎、逐版本记对话框里有没有原文、谁在做、PR；早上按各引擎会话实际结果更新 | — | t3/engine-embed-overview | 12-08 | 草稿 #2019 |
