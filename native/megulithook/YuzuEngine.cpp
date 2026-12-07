@@ -167,6 +167,7 @@ namespace
         uint64_t id{0};
         std::string version{""};
         uint32_t eden_startup_addr_offset = 0;
+        int eden_start = 0; /* MeguLit: 0 no block seen yet, 1 the game started under the hook, -1 the hook came in later */
     } game_info;
     bool checkiscurrentgame(const emfuncinfo &em)
     {
@@ -737,21 +738,10 @@ struct NSGameInfoC
 // {
 // }
 
-bool yuzu::attach_function1()
+namespace
 {
-    auto RegisterBlock = getRegisterBlock();
-    if (!RegisterBlock)
-        return false;
-    yuzu_load_functions(emfunctionhooks);
-    FindObjectReaders(); /* MeguLit */
-    MeguLitGuestEngineReset = GuestEngineReset;
-    JIT_Keeper<NSGameInfoC>::CreateStatic(NS_CheckEmAddrHOOKable);
-    if (!LOG_INFO())
-        return false;
-    HookParam hp;
-    hp.address = RegisterBlock;
-    hp.user_value = (decltype(hp.user_value))this;
-    hp.text_fun = [](hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    /* the block registration hook (LunaHook's, unchanged): the guest address and the host entry point of every JIT block */
+    void OnRegisterBlock(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
     {
         auto descriptor = context->argof(idxDescriptor + 1); // r8
         auto entrypoint = context->argof(idxEntrypoint + 1); // r9
@@ -768,12 +758,18 @@ bool yuzu::attach_function1()
         }
         else if (type->isedenv0_0_4_rc2_above)
         {
-            if (em_address & 0xfff != 0)
+            /* MeguLit: Eden moves the game's code by a random page count, and the only place that count shows is the first block
+               of a boot, which starts on a page. A first block that does not start on a page means the game was running before
+               the hook came in: the offset cannot be told any more, no table address would match, and guessing one would hook
+               the wrong code. (Upstream meant the same test; its `em_address & 0xfff != 0` reads as `em_address & 1`.) */
+            if (!game_info.eden_start)
             {
-                // 非初始化启动。
-                hp->text_fun = nullptr;
-                return;
+                game_info.eden_start = (em_address & 0xfff) ? -1 : 1;
+                if (game_info.eden_start < 0)
+                    Msg::Log("MeguLit_YUZU late: Eden was already running the game when the hook came in, its code offset is unknown. Connect MeguLit first, then start the game.");
             }
+            if (game_info.eden_start < 0)
+                return;
             if (game_info.eden_startup_addr_offset == 0)
             {
                 if (em_address >= 0x80000000)
@@ -791,8 +787,95 @@ bool yuzu::attach_function1()
         NS_CheckEmAddrHOOKable(em_address, entrypoint);
         delayinsertNewHook(em_address);
         GuestEngineStart(em_address, entrypoint); /* MeguLit */
-    };
-    return NewHook(hp, "RegisterBlock");
+    }
+    bool HookRegisterBlock(uintptr_t RegisterBlock, yuzu *self)
+    {
+        HookParam hp;
+        hp.address = RegisterBlock;
+        hp.user_value = (decltype(hp.user_value))self;
+        hp.text_fun = OnRegisterBlock;
+        return NewHook(hp, "RegisterBlock");
+    }
+    /* MeguLit: a build none of the signatures in getRegisterBlock knows (Eden's clang builds, a release that came out after
+       this file). Dynarmic names every block it registers through one virtual function, LocationDescriptorToFriendlyName, and
+       that function's format string is the same in every build. The function that calls it is the block registration: so the
+       naming function is found by its string, hooked, and the first call tells where it was called from. The block being
+       named at that moment is not seen by the registration hook any more; its address still sets Eden's start offset. */
+    uintptr_t FunctionAround(uintptr_t address, DWORD *size = nullptr)
+    {
+        DWORD64 base = 0;
+        auto entry = RtlLookupFunctionEntry(address, &base, nullptr);
+        for (int hop = 0; entry && hop < 8; hop++)
+        {
+            auto unwind = (BYTE *)(base + entry->UnwindData);
+            if (!((unwind[0] >> 3) & UNW_FLAG_CHAININFO))
+                break;
+            entry = (PRUNTIME_FUNCTION)(unwind + 4 + ((unwind[2] + 1) & ~1) * 2); // a split-off part of a function: its parent
+        }
+        if (!entry)
+            return 0;
+        if (size)
+            *size = entry->EndAddress - entry->BeginAddress;
+        return base + entry->BeginAddress;
+    }
+    uintptr_t NamingFunction(const char *format)
+    {
+        auto text = MemDbg::findBytes(format, strlen(format), processStartAddress, processStopAddress);
+        auto use = text ? MemDbg::find_leaorpush_addr(text, processStartAddress, processStopAddress) : 0;
+        return use ? FunctionAround(use) : 0;
+    }
+    std::atomic<bool> registerBlockFound{false};
+    bool FindRegisterBlockAtRunTime(yuzu *self)
+    {
+        bool any = false;
+        for (auto format : {"a64_{:016X}_fpcr", "a32_{}{:08X}"})
+        {
+            auto naming = NamingFunction(format);
+            if (!naming)
+                continue;
+            HookParam hp;
+            hp.address = naming;
+            hp.user_value = (decltype(hp.user_value))self;
+            hp.text_fun = [](hook_context *context, HookParam *hp, TextBuffer *, uintptr_t *)
+            {
+                if (registerBlockFound)
+                    return;
+                DWORD size = 0;
+                auto caller = FunctionAround(context->retaddr, &size);
+                if (!caller || size > 0x400) // the registration was inlined into the block emitter: this route has nothing to hook
+                    return;
+                if (registerBlockFound.exchange(true))
+                    return;
+                auto type = (yuzu *)hp->user_value;
+                auto em_address = *(uint64_t *)context->argof(3); // (this, the returned string, the location descriptor)
+                if (type->isedenv0_0_4_rc2_above && !game_info.eden_start)
+                {
+                    game_info.eden_start = (em_address & 0xfff) ? -1 : 1;
+                    if (game_info.eden_start > 0)
+                        game_info.eden_startup_addr_offset = em_address >= 0x80000000 ? em_address - 0x80000000 : em_address >= 0x200000 ? em_address - 0x200000 : 0;
+                    else
+                        Msg::Log("MeguLit_YUZU late: Eden was already running the game when the hook came in, its code offset is unknown. Connect MeguLit first, then start the game.");
+                }
+                HookRegisterBlock(caller, type);
+                Msg::Log("MeguLit_YUZU block registration found at run time: +%llX (%u bytes)", (unsigned long long)(caller - processStartAddress), (unsigned)size);
+            };
+            any |= NewHook(hp, "MeguLitBlockName");
+        }
+        return any;
+    }
+}
+bool yuzu::attach_function1()
+{
+    auto RegisterBlock = getRegisterBlock();
+    yuzu_load_functions(emfunctionhooks);
+    FindObjectReaders(); /* MeguLit */
+    MeguLitGuestEngineReset = GuestEngineReset;
+    JIT_Keeper<NSGameInfoC>::CreateStatic(NS_CheckEmAddrHOOKable);
+    /* MeguLit: a build without a known signature is looked up at run time (above); there the boot log call may not be found
+       either, and the title then comes from the emulator's log (CurrentTitle) */
+    if (!LOG_INFO() && RegisterBlock)
+        return false;
+    return RegisterBlock ? HookRegisterBlock(RegisterBlock, this) : FindRegisterBlockAtRunTime(this);
 }
 /* main.cc, before the hooks are removed when the host goes away: the watch thread gives every blanked line its text back */
 void MeguLitYuzuBeforeDetach()

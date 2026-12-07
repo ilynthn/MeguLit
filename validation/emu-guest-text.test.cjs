@@ -166,3 +166,14 @@ test('Vita3K、PCSX2：直读整串的钩子可写回，轮询固定地址的不
  assert.match(table,/^## Vita3K（PS Vita）$/m);assert.match(table,/^## PCSX2（PS2）$/m);
  assert.match(table,/只读（轮询固定地址）/);
 });
+test('yuzu 系没有已知签名的构建：按 Dynarmic 起名函数的格式串在运行时找块注册函数', () => {
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/for \(auto format : \{"a64_\{:016X\}_fpcr", "a32_\{\}\{:08X\}"\}\)/,'the naming function is found by its format string, the same in every build');
+ assert.match(engine,/auto caller = FunctionAround\(context->retaddr, &size\);\s*if \(!caller \|\| size > 0x400\)[^\n]*\s*return;/,'the caller of the naming function is the block registration; a large caller means it was inlined and is left alone');
+ assert.match(engine,/return RegisterBlock \? HookRegisterBlock\(RegisterBlock, this\) : FindRegisterBlockAtRunTime\(this\);/,'a known signature still wins');
+ assert.match(engine,/if \(!LOG_INFO\(\) && RegisterBlock\)\s*return false;/,'without a signature the title may come from the emulator log instead of the boot call');
+ /* Eden: a hook that came in after the game booted cannot know the code offset; it says so and hooks nothing instead of guessing */
+ assert.match(engine,/game_info\.eden_start = \(em_address & 0xfff\) \? -1 : 1;\s*if \(game_info\.eden_start < 0\)\s*Msg::Log\("MeguLit_YUZU late:/);
+ assert.match(engine,/if \(game_info\.eden_start < 0\)\s*return;/);
+ assert.match(read('docs/engine-emulator-embed.md'),/没有已知签名的构建/);
+});

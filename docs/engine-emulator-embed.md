@@ -31,6 +31,21 @@ LunaHook 的表是按作品写死地址的，表里没有的作品就没有钩�
 
 样本情况（2026-12-08）：下载工在允许的来源名单里查过，MAGES.（CHAOS;CHILD、この世の果てで恋を唄う少女YU-NO）、PROTOTYPE（CLANNAD、Summer Pockets）、ENTERGRAM（千恋＊万花、9-nine-）、KiriKiri Z 移植（ATRI -My Dear Moments-、9-nine-）、Siglus 移植（Summer Pockets REFLECTION BLUE、クドわふたー Converted Edition）这几类的 Switch 版都只有 eShop 的购买版，名单上的站点没有可下的 XCI / NSP；名单里只有乙女向的站点收了 Switch 游戏。所以这几行只能等有样本再做。本机现有的 Switch 样本：ときめきメモリアル Girl's Side 4th Heart（Unity）、OZMAFIA!! -vivace-（自研引擎）、ピオフィオーレの晩鐘 -Ricordo-（オトメイト引擎）、Blackish House sideA→ -Retour-（Unity，LunaHook 表里是直读 `System.String` 字符区 x0+0x14 的 UTF-16 行，可写回；它要 `master_key_13`，本机模拟器的密钥只到 `master_key_12`，解不开主程序，也还跑不起来）。
 
+## yuzu 系：认模拟器构建
+
+钩子要先在模拟器里找到 Dynarmic 的「块注册」函数（每编译出一个 JIT 块，它拿到客户机地址和宿主入口），再谈读台词。
+
+| 构建 | 怎么找块注册函数 | 状态 |
+|---|---|---|
+| yuzu、suyu、sudachi、sumi、旧版 citron | LunaHook 的字节签名（两种） | 未实机 |
+| citron-neo | LunaHook 的字节签名，客户机地址平移 0x500000 | 未实机 |
+| Eden 0.0.4（msvc） | LunaHook 的字节签名 | 未实机 |
+| Eden 0.2.0（msvc） | LunaHook 的字节签名；离线核对过 v0.2.0 的 `eden.exe` 命中 1 处 | 未实机 |
+| Eden ef22d01ad2（msvc） | 并入的上游签名（f040e9ec7），启动日志参数布局也不同 | 未实机 |
+| 没有已知签名的构建（Eden 的 clang / clang-pgo 构建，比如 v0.2.1 clang-pgo；以后的新版本） | 不靠字节签名：Dynarmic 给每个块起名的虚函数里有固定的格式串（`a64_{:016X}_fpcr…`、`a32_{}{:08X}…`），按格式串找到这个函数并挂上，它第一次被调用时看返回地址落在哪个函数里，那个函数就是块注册函数。块注册被内联进大函数的构建认不出，照旧提示版本不支持。这类构建上启动日志的调用点也可能找不到，标题改从模拟器日志文件读 | 未实机；离线核对过 v0.2.1 clang-pgo 和 v0.2.0 msvc 两个 `eden.exe` 里格式串和起名函数都各只有一处 |
+
+Eden 0.0.4-rc2 以后：游戏代码的地址带随机偏移，这个偏移只在一次启动的第一个块上看得出来（第一个块落在页首）。钩子进来时游戏已经在跑，第一个看到的块不在页首，偏移就无从得知；这时钩子不猜偏移、不挂任何表里的地址，在诊断日志写一行 `MeguLit_YUZU late`（上游的同一处判断因为运算符优先级写错而从不生效，结果是静默地一个钩子都对不上）。界面上「请先连接 MeguLit 再启动游戏」的三语提示还没有做，现在只有日志这一行。
+
 ## 读法分类
 
 读码表里每条钩子按 LunaHook 表里的读法分成下面几类。只有前两类写回。
