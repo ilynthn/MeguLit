@@ -4,7 +4,7 @@
    line and nothing else: the speaker's name and the labels of a choice are text of their own. An engine hook that knows from
    the game's own script commands which text is which hands the engine blanks for it while the dialogue line is hidden and
    says, through HookBridge 'hookEngineText':
-     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice|probe id=<row> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<the row>
+     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice|log|probe id=<row> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<the row>
      ToMe_ENGINE_TEXT engine=<id> ev=show id=<row> value=0|1     the row's layer was switched off or on (a menu, "hide window")
      ToMe_ENGINE_TEXT engine=<id> ev=gone id=<row>               the row was removed
    x / y / size are pixels of the game's own canvas. A row the engine was handed blanks for (hidden=1) and that is switched on
@@ -16,12 +16,15 @@
    The canvas is the hook's to say (canvas= on the row). An engine whose hook cannot know it registers a reader of the game's
    own files instead (canvasReader); without a canvas no row is placed.
 
+   role=log (2026-12-08, docs/hide-layers.md "Backlog channel") is a row of the game's own backlog page; it is placed as kind b,
+   one row per id, beside the names and options. Whether the backlog page is up is said apart (ToMe_ENGINE_LOG, core/engine-log.cjs).
+
    Nothing here is about one engine: the hook side decides what a row is (docs/engine-<name>-embed.md). */
 /* rows kept per game process: a hook that never says gone (a build whose removal is not hooked, a crash between text and gone)
    cannot grow the table; the oldest row leaves, and leaves the screen */
 const MAX=64;
 const ID='[0-9A-Za-z._-]{1,23}';
-const LINE=new RegExp('^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice|probe) id=('+ID+') x=(-?\\d{1,6}) y=(-?\\d{1,6}) size=(\\d{1,3})(?: canvas=(\\d{3,5})x(\\d{3,5}))? hidden=([01]) text=([^\\u0000-\\u001f]{1,200})|(show) id=('+ID+') value=([01])|(gone) id=('+ID+'))$','u');
+const LINE=new RegExp('^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice|log|probe) id=('+ID+') x=(-?\\d{1,6}) y=(-?\\d{1,6}) size=(\\d{1,3})(?: canvas=(\\d{3,5})x(\\d{3,5}))? hidden=([01]) text=([^\\u0000-\\u001f]{1,200})|(show) id=('+ID+') value=([01])|(gone) id=('+ID+'))$','u');
 const screen=(w,h)=>w>=320&&w<=8192&&h>=240&&h<=8192;
 function parse(line){
  const m=LINE.exec(String(line||''));if(!m)return null;
@@ -58,7 +61,7 @@ function publish(h,S,key){
  const show=t.role!=='probe'&&t.hidden&&t.shown&&c&&t.text.trim();
  if(!show){if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});return;}
  S.placed.add(id);
- h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:t.role==='name'?'n':'o',text:t.text,rects:boxes(t),canvas:c.slice()});
+ h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:t.role==='name'?'n':t.role==='log'?'b':'o',text:t.text,rects:boxes(t),canvas:c.slice()});
 }
 function receive(h,line){
  const m=parse(line);if(!m)return;

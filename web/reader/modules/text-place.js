@@ -544,7 +544,7 @@
       const chars = [...item.text].filter(c => !blank(c)), boxes = item.rects.map(item.client ? mapper(item.client) : map);
       if (!boxes.length || !boxes.every(Boolean)) continue;
       const size = Math.max(6, median(boxes.map(r => r[2])) || median(boxes.map(r => r[3])));
-      const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : 'choice');
+      const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         if (cs) for (const p of ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']) span.style.setProperty(p, cs.getPropertyValue(p));

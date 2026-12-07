@@ -360,3 +360,78 @@ placement that the CMVS change addresses.
 - Test: `validation/page-elsewhere.test.cjs` (node + headless Edge DOM), `validation/saya-garble.test.cjs` updated to the
   bilingual fallback. Headless before/after on the user's screenshot: before = translation alone, after = both. Not verified in the game: this copy needs the
   DVD (only an unknown no-DVD patch exe in the folder, not run); verify with the reporter's log / next live check.
+
+## Backlog channel: the game's own backlog page, every engine (2026-12-08)
+
+The game's backlog (回想 / ログ) is a page of earlier lines in the game's own text. This is the one channel every engine uses
+for it; no engine writes a second one (AGENTS.md: one owner per interpretation). It has two parts, used together or apart:
+the page is up (the reader's dialogue line goes away under it), and the rows of the page the engine left undrawn (the reader
+draws them in place). Test: `validation/backlog-channel.test.cjs` (real HookNative, OverlayPlacement and Immersion).
+
+### 1. Open / close: the reader's line goes away under the backlog page
+
+女装山脈（女装山脉）, YU-RIS live (#2027): with the game's backlog page open, MeguLit still drew the current line at the bottom,
+over the page.
+
+- **Engine hook → HookBridge**: `ToMe_ENGINE_LOG engine=<id> ev=open` when the backlog page is on screen,
+  `ToMe_ENGINE_LOG engine=<id> ev=close` when it is gone (`<id>` lower case letters and digits, 2–12). HookBridge passes the
+  line on as `{type:'hookEngineLog', line}` (`EngineInfo`, covered by `--self-test`); any other line of that prefix is dropped.
+- **Kernel** (`core/engine-log.cjs`): turns it into the engine's own text-window signal the reader already follows whatever
+  the immersion setting (KiriKiri, CatSystem2 and Artemis send the same): `{type:'hookDialog', engine, visible:false,
+  settled:true, reason:'backlog'}` at `open`, `visible:true` at `close`. `open` is said at once; `close` after 300 ms without
+  another `open` (paging or scrolling may close and reopen the page in one step; the line must not blink). Another engine
+  id's `close` does not close it. A new game process (or the engine starting over) closes a backlog said open.
+- **Reader**: `services/reader.cjs` → `Immersion.engine` → `dialogVisible:false` → body class `megulit-dialog-text-hidden`:
+  the sentence window, the selection card and the look-up tooltip go; the placed names, options and backlog rows
+  (`#megulit-place-extras`) stay.
+- **Lines the game lays out for its backlog page** are the engine hook's to keep out of the dialogue stream (it knows the
+  caller: SiglusEngine `add_msg`'s caller, YU-RIS `es.LOG.DRAW`). This signal only moves the reader's line.
+
+### 2. Rows: the backlog page in MeguLit's text
+
+- **Engine hook → kernel**, either wire, both ending in the same table:
+  - generic: `ToMe_ENGINE_TEXT engine=<id> ev=text role=log id=<row> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<row>`,
+    `ev=gone id=<row>` (`core/engine-text-rows.cjs`, the wire of the names and options, docs/text-architecture.md);
+  - an engine layer with a placer of its own (SiglusEngine's draw runs): `HookNative.glyphExtra({type:'hookGlyphExtra',
+    state:'placed', id, kind:'b', text, rects, canvas})` / `{state:'gone', id}`, ids in a range of its own (font layer: small
+    counters; Artemis 900000000+; engine text rows 910000000+; SiglusEngine 920000000+).
+  One message per row of the page; a row that moved (scroll) is said again under the same id with its new place.
+- **Only rows the engine really left undrawn** (`hidden=1`) are drawn; a row the game drew itself is never drawn a second
+  time, and with the hide off the hook says `gone` (or `hidden=0`) for every row.
+- **Kernel**: `state.hookGlyphExtras[id] = {id, kind:'b', text, rects, canvas}`, at most 80 rows (the oldest go first), apart
+  from the 16 names and options. `OverlayPlacement.extras()` sends them in `textPlaceExtra` with the names and options; never
+  to the choice overlay.
+- **Reader** (`web/reader/modules/text-place.js drawExtras`): each row at its boxes in the line's own font and colour, class
+  `megulit-place-backlog`, click-through (the wheel and clicks that scroll and close the backlog reach the game).
+- **Rule until an engine places its rows**: its backlog page is not hidden at the source (the player would see an empty
+  page). Saying open / close needs no rows and is always safe.
+
+### 3. What the reader draws on a backlog row (design; version 1 draws the text only)
+
+Version 1 draws the row's Japanese where the game would have. Next, in this order, all in the reader, no engine work:
+
+1. **Readings**: the row's text is looked up in MeguLit's own log of this session (the same key as the embedded-translation
+   table, `web/reader/modules/gal.js embedKey`: letters and digits only); a row found there gets that line's ruby, as the
+   dialogue line had it. A row not found (an earlier session, a save loaded) gets the reading the sentence window would give.
+2. **Translation**: the found line's translation under the row, in the space down to the next row; when it does not fit, on
+   hover / click only (the row's look-up card). A row not found is translated like a new line, in the background, and filled
+   in when it comes.
+3. **Look-up**: the row's characters are clickable like the sentence window's (the hit regions of `#megulit-place-extras`),
+   while the clicks that are not on a character still reach the game.
+4. **Voice**: a row that names its voice (an engine that knows it adds `voice=<id>` to the row) plays the game's own voice
+   from the row's card, as the log page of MeguLit does.
+
+### Engines
+
+| Engine | Open / close | Rows | Who |
+|---|---|---|---|
+| SiglusEngine | when any backlog row (`role=system`, `hid=1`) is placed / the last one taken back | its draw runs (`core/siglus-draw.cjs`), kind b 920000000+ | Siglus session (#2025, after this channel) |
+| YU-RIS 0.450–0.500 | the ERIS routines `ES.LOG.INIT` (page up) and `ES.LOG.FIN` (page gone), read at the `GOSUB` hook of `YurisMessage.h` (labels in `yst00032` of 女装山脈; whether ERIS reaches them by `GOSUB` or `GO` is not checked yet) | `es.LOG.DRAW`'s runs at the draw loop (`YurisDraw.h`), `role=log` | YU-RIS session (#2027) |
+| KiriKiri | not said yet; the kernel's text rule below (#2035) | — | KiriKiri session |
+| any other | the kernel's text rule below | — | — |
+
+**The kernel's text rule** (`core/hook-native.cjs` native LOG, E-numbers in the code; #2035 adds lines glued into one text):
+an engine that says nothing still has its backlog told from the text it hands over (earlier lines read lately arriving again
+in a burst while the story does not move). It pauses reading and hides the reader's line (`hookNativeLog`, body class
+`megulit-native-log`). It stays for engines without a sender; an engine that sends `ToMe_ENGINE_LOG` is the authority for its
+own page, and the text rule is only its backstop.

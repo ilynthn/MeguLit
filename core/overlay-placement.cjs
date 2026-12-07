@@ -342,7 +342,8 @@ class OverlayPlacement {
     if (!this.on) return;
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {
-      if (!t || typeof t.text !== 'string' || !t.text || !(t.kind === 'n' || t.kind === 'o')) continue;
+      /* kind b: a row of the game's backlog page the engine left undrawn (placed on the engine's canvas only) */
+      if (!t || typeof t.text !== 'string' || !t.text || !(t.kind === 'n' || t.kind === 'o' || t.kind === 'b' && Array.isArray(t.rects))) continue;
       /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
       const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client) } : this.rectsOf(t, [t.kind]);
       const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
