@@ -107,6 +107,7 @@ const settingNames = {
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.cmvsMessage':'CMVS 名字行由阅读层显示',
  'draw.cmvsChoiceText':'CMVS 选项所在的文本对象',
+ 'draw.majiroMessage':'Majiro 台词在画字前留白',
  'draw.fvpInput':'采集 FVP 原始文字',
  'draw.minoriInput':'采集 minori 原始文字',
  'draw.spikechunsoftInput':'采集 Spike Chunsoft 原始文字',

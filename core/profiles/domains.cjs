@@ -105,6 +105,7 @@ const DOMAINS={
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.cmvsMessage':{bool:true},
  'draw.cmvsChoiceText':{number:[0,11],nullable:true,int:true},
+ 'draw.majiroMessage':{bool:true},
  'draw.fvpInput':{bool:true,layer:'version'},
  'draw.minoriInput':{bool:true,layer:'version'},
  'draw.spikechunsoftInput':{bool:true,layer:'version'},

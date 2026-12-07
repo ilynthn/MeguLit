@@ -286,6 +286,11 @@ module.exports={
   /* with cmvsMessage: the script text object (0-11) this game's choice routine draws its option labels on; those rows are handed
      blanks the same way and go to the reader's choice layer. null = none: the labels are drawn by the game */
   cmvsChoiceText:null,
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; old Majiro, native/megulithook/MajiroMessage.h) while the dialogue is hidden,
+     the characters the interpreter's proc opcode draws (speaker, bracket, line) are handed to the engine's string draw as blanks,
+     before its glyph cache. Only where the build's opcode table is recognised. false = the kernel: the GDI layer hides what
+     reaches TextOutA, a character the engine already cached stays on the page */
+  majiroMessage:false,
   fvpInput:false,
   minoriInput:false,
   spikechunsoftInput:false,
