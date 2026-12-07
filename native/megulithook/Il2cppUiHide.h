@@ -191,10 +191,12 @@ namespace Il2cppUiHide
     if (found.role == UnityRoles::Line) return false;
     return NamePlate(component);
   }
-  // A name plate belongs to a dialogue line when one framework owner holds both; without a framework, when they share a window
+  // A name plate belongs to a dialogue line when one framework owner holds both. A line whose owner names its own plate takes
+  // no other text with it (a label merely called like a name stays); without that, the plate is one that shares the line's window.
   static bool Belongs(const Plate &line, const Plate &plate)
   {
     if (line.owner && plate.owner) return line.owner == plate.owner;
+    if (line.owner && !UnityRoles::NamesOf(line.owner).empty()) return false;
     return SameWindow(line.component, plate.component);
   }
   // TextMeshPro: TMP_Text.alpha. A CanvasRenderer is one mesh only, and a name in a fallback font is drawn by sub-meshes.
