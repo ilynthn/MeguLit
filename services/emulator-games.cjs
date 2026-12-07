@@ -16,14 +16,19 @@ const canonical=file=>file?path.win32.normalize(String(file)).toLowerCase():'';
 
 function emulatorOf(exe){const name=path.win32.basename(String(exe||'')).toLowerCase().replace(/\.exe$/,'');return FAMILY.includes(name)?name:null;}
 
-/* 「yuzu 1734 | 千恋＊万花 | 1.0.0 | 64-bit | Vulkan | NVIDIA」→ 千恋＊万花. The idle title (no game) has no game part. Dev builds
-   put their branch in the first part too (「yuzu | master-abc123 | Game | 1.0.0」), so the game is the part before the version. */
+/* 「yuzu 1734 | 千恋＊万花 | 1.0.0 | 64-bit | Vulkan | NVIDIA」→ 千恋＊万花. Forks put more of their own build first (live Eden v0.2.1:
+   idle 「Eden | v0.2.1 | Clang 22.1.4」, with a game 「Eden | v0.2.1 | Clang 22.1.4 | OZMAFIA!! VIVACE (64-bit) | 1.0.0 | Nvidia」;
+   yuzu dev builds 「yuzu | master-abc123 | Game | 1.0.0」). The game is the part marked (64-bit)/(32-bit), else the part before the
+   game's version; a title with neither (the idle title) names no game. */
 function gameFromCaption(caption,emulator){
  const parts=String(caption||'').split('|').map(s=>s.trim()).filter(Boolean);
  if(parts.length<2||!new RegExp('^'+(emulator||FAMILY.join('|')),'i').test(parts[0]))return null;
- const version=parts.findIndex((p,i)=>i>1&&/^v?\d+(\.\d+)+$/i.test(p));
- const name=(version>1?parts[version-1]:/^[\w.]+-[0-9a-f]{6,}$/i.test(parts[1])?parts[2]:parts[1])?.replace(/\s*\((32|64)-bit\)$/i,'').trim();
- return name?{name}:null;
+ const build=p=>/^v?\d+(\.\d+)+\b|^(clang|msvc|gcc|mingw)\b|^[\w.]+-[0-9a-f]{6,}$/i.test(p);
+ const marked=parts.findIndex((p,i)=>i>0&&/\((32|64)-bit\)$/i.test(p));
+ const version=parts.findIndex((p,i)=>i>1&&/^v?\d+(\.\d+)+$/i.test(p)&&!build(parts[i-1]));
+ const at=marked>0?marked:version>1?version-1:-1;
+ const name=at>0?parts[at].replace(/\s*\((32|64)-bit\)$/i,'').trim():'';
+ return name&&!build(name)?{name}:null;
 }
 
 /* the emulator's user folder: portable (user\ beside the program) or %APPDATA%\<emulator> */
@@ -38,6 +43,13 @@ function cachedTitleId(dir,name){
  for(const file of files){const m=/^([0-9a-f]{16})\.appname\.txt$/i.exec(file);if(!m)continue;
   try{if(normalize(fs.readFileSync(path.join(dir,'cache','game_list',file),'utf8'))===want)return m[1].toUpperCase();}catch{}}
  return '';
+}
+/* the game just booted (live Eden v0.2.1: a -g start fills no game list cache, but cache/launched.json gets the title ID with the
+   boot time): the newest entry, when it is from the last few minutes */
+function bootedTitleId(dir,now=Date.now()){
+ let launched;try{launched=JSON.parse(fs.readFileSync(path.join(dir,'cache','launched.json'),'utf8'));}catch{return '';}
+ const newest=Object.entries(launched||{}).filter(([id,v])=>/^[0-9a-f]{16}$/i.test(id)&&Number.isFinite(v?.timestamp)).sort((a,b)=>b[1].timestamp-a[1].timestamp)[0];
+ return newest&&now/1000-newest[1].timestamp<=300?newest[0].toUpperCase():'';
 }
 /* qt-config.ini [UI]: Paths\recentFiles=a, b and Paths\gamedirs\N\path / deep_scan (Qt writes '/' and quotes values with commas) */
 function config(dir){
@@ -81,7 +93,7 @@ function gameFile(exe,{name,titleId},{env=process.env}={}){
 function identify(exe,caption,options={}){
  const emulator=emulatorOf(exe);if(!emulator)return null;
  const game=gameFromCaption(caption,emulator);if(!game)return null;
- const titleId=cachedTitleId(userDir(exe,options.env||process.env),game.name);
+ const dir=userDir(exe,options.env||process.env),titleId=cachedTitleId(dir,game.name)||bootedTitleId(dir,options.now);
  return {emulator,name:game.name,titleId,file:gameFile(exe,{name:game.name,titleId},options),key:titleId?'nx:'+titleId:'nx:'+normalize(game.name)};
 }
 
@@ -90,11 +102,17 @@ const running=new Map();
 const current=exe=>running.get(canonical(exe))||null;
 function setCurrent(exe,identity){if(identity)running.set(canonical(exe),identity);else running.delete(canonical(exe));}
 const gameOf=row=>{try{return JSON.parse(row.original||'{}').library?.emulator||null;}catch{return null;}};
+/* one game: the same key, title ID or name (a game first seen without its title ID is keyed by name, later by its ID) */
+function sameGame(a,b){
+ if(!a||!b)return false;if(a.key&&a.key===b.key)return true;
+ if(a.titleId&&b.titleId)return a.titleId===b.titleId;
+ return !!normalize(a.name)&&normalize(a.name)===normalize(b.name);
+}
 /* activeGameForProgram for an emulator: among the rows of this program, the running game's row; with no game known, the
    emulator's own row (one added by hand before this) */
 function pickRow(exe,rows){
  const now=current(exe);
- const pick=now?rows.filter(row=>gameOf(row)?.key===now.key):rows.filter(row=>!gameOf(row));
+ const pick=now?rows.filter(row=>sameGame(gameOf(row),now)):rows.filter(row=>!gameOf(row));
  return pick.length===1?pick[0]:null;
 }
 /* dedupe's install key: each game in one emulator is its own install */
@@ -102,12 +120,12 @@ function installKey(row,o){const game=o?.library?.emulator;return game?.key&&row
 
 /* the library row of an identified game: found by its key (the program may have moved), else added */
 function ensureEntry(db,exe,identity){
- const rows=db.prepare("SELECT * FROM games WHERE removed_at IS NULL AND json_valid(original)").all().filter(row=>gameOf(row)?.key===identity.key);
+ const rows=db.prepare("SELECT * FROM games WHERE removed_at IS NULL AND json_valid(original)").all().filter(row=>sameGame(gameOf(row),identity));
  const row=rows.find(r=>canonical(r.executable)===canonical(exe))||rows[0];
  const game={kind:identity.emulator,key:identity.key,name:identity.name,titleId:identity.titleId||'',file:identity.file||''};
  if(row){
-  const original=JSON.parse(row.original),saved=original.library.emulator;
-  const next={...saved,...game,file:game.file||saved.file||'',titleId:game.titleId||saved.titleId||''};
+  const original=JSON.parse(row.original),saved=original.library.emulator,titleId=game.titleId||saved.titleId||'';
+  const next={...saved,...game,file:game.file||saved.file||'',titleId,key:titleId?'nx:'+titleId:saved.key};
   if(JSON.stringify(next)===JSON.stringify(saved)&&canonical(row.executable)===canonical(exe))return {row,added:false};
   original.library={...original.library,exe,dir:path.dirname(exe),emulator:next};
   db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(exe,JSON.stringify(original),row.id);
@@ -135,15 +153,17 @@ function windowCaption(pid){
    launch named (setCurrent before the start) stands while the emulator still shows its idle title; once a game was shown,
    the idle title means none. When the emulator ends, the game this watch set is forgotten. */
 function watch({exe,pid,alive,onGame,caption=windowCaption,interval=4000,options={}}){
- let mine=current(exe),last=mine?.key,seen=false,stopped=false,timer=null;
+ let mine=current(exe),last=mine?.key,seen=false,stopped=false,timer=null,lastText,lastIdentity;
  const end=()=>{stopped=true;clearTimeout(timer);if(mine&&current(exe)===mine)setCurrent(exe,null);};
  const tick=async()=>{if(stopped)return;if(!alive())return end();
   const text=await caption(pid);if(stopped)return;if(!alive())return end();
-  const identity=text===null?undefined:identify(exe,text,options);
+  /* the folders are read once per title: the same title keeps the identity it got when it appeared */
+  if(text!==null&&text!==lastText){lastText=text;lastIdentity=identify(exe,text,options);}
+  const identity=text===null?undefined:lastIdentity;
   if(identity||identity===null&&seen){seen||=!!identity;const key=identity?.key||'';
    if(key!==last){last=key;mine=identity;setCurrent(exe,identity);try{await onGame(identity);}catch{}}}
   if(!stopped){timer=setTimeout(tick,interval);timer.unref?.();}};
  tick();
  return end;
 }
-module.exports={emulatorOf,gameFromCaption,userDir,cachedTitleId,config,titleIdOf,gameFile,identify,current,setCurrent,pickRow,installKey,ensureEntry,launchPlan,windowCaption,watch};
+module.exports={emulatorOf,gameFromCaption,userDir,cachedTitleId,bootedTitleId,sameGame,config,titleIdOf,gameFile,identify,current,setCurrent,pickRow,installKey,ensureEntry,launchPlan,windowCaption,watch};

@@ -173,3 +173,26 @@ test('an open yuzu that is not running the chosen game is not just brought to th
  const {launchReason}=await import('../web/launch-feedback.js');
  for(const [l,re] of [['zh',/在 yuzu 里打开这部游戏/],['en',/Start this game in yuzu/],['ja',/yuzu でこのゲームを起動/]])assert.match(launchReason('EMULATOR_RUNNING_OTHER',l),re);
 });
+
+/* live Eden v0.2.1 (2026-12-08): the titles it showed, the launched.json and recentFiles it wrote for a -g start */
+test('Eden: its idle title names no game, its game title does, and a -g start is found by the title ID in launched.json',t=>{
+ const idle='Eden | v0.2.1 | Clang 22.1.4',running='Eden | v0.2.1 | Clang 22.1.4 | OZMAFIA!! VIVACE (64-bit) | 1.0.0 | Nvidia';
+ assert.equal(E.gameFromCaption(idle,'eden'),null);
+ assert.deepEqual(E.gameFromCaption(running,'eden'),{name:'OZMAFIA!! VIVACE'});
+ assert.deepEqual(E.gameFromCaption('yuzu 1734 | 9-nine- | 1.0.0','yuzu'),{name:'9-nine-'},'a name that starts with a digit is still a name');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'emulator-eden-'));t.after(()=>{E.setCurrent(exe,null);fs.rmSync(dir,{recursive:true,force:true});});
+ const exe=path.join(dir,'emu','eden.exe'),user=path.join(dir,'emu','user'),game=path.join(dir,'games','[01002BE0118AE000] [JPN].xci');
+ for(const d of [path.join(user,'cache'),path.join(user,'config'),path.dirname(game)])fs.mkdirSync(d,{recursive:true});
+ fs.writeFileSync(exe,'MZ');fs.writeFileSync(game,'XCI');
+ const now=Date.UTC(2026,11,7,22,47,30);
+ fs.writeFileSync(path.join(user,'cache','launched.json'),JSON.stringify({'01002BE0118AE000':{launch_count:1,timestamp:Math.floor(now/1000)-25},'0100AAAA00010000':{launch_count:3,timestamp:Math.floor(now/1000)-86400}},null,4));
+ fs.writeFileSync(path.join(user,'config','qt-config.ini'),['[UI]','Paths\\gamedirs\\1\\path=SDMC','Paths\\gamedirs\\1\\deep_scan\\default=true','Paths\\gamedirs\\1\\deep_scan=false','Paths\\gamedirs\\size=3','Paths\\recentFiles='+game.replace(/\\/g,'/'),''].join('\r\n'));
+ const id=E.identify(exe,running,{now});
+ assert.deepEqual(id,{emulator:'eden',name:'OZMAFIA!! VIVACE',titleId:'01002BE0118AE000',file:game,key:'nx:01002BE0118AE000'});
+ assert.equal(E.identify(exe,running,{now:now+3600e3}).titleId,'','an old boot is not this one');
+ /* seen first without its ID (MeguLit attached late), later with it: one row, upgraded to the ID */
+ const db=library(),late=E.identify(exe,running,{now:now+3600e3}),first=E.ensureEntry(db,exe,late),again=E.ensureEntry(db,exe,id);
+ assert.equal(again.added,false);assert.equal(again.row.id,first.row.id);
+ assert.equal(JSON.parse(again.row.original).library.emulator.key,'nx:01002BE0118AE000');
+ E.setCurrent(exe,late);assert.equal(require('../services/library.cjs').activeGameForProgram(db,exe).id,first.row.id);
+});

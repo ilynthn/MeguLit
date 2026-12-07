@@ -201,7 +201,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   /* an emulator already open on its list or on another game cannot be told to switch (no such command line); bringing it to
      the front would look like a start of this game, so say what to do instead */
-  if((focused==='focused'||focused==='running')&&profile.emulator?.key&&require('./emulator-games.cjs').current(game.executable)?.key!==profile.emulator.key){trace('emulator-running-other');throw Error('EMULATOR_RUNNING_OTHER');}
+  if((focused==='focused'||focused==='running')&&profile.emulator?.key&&!require('./emulator-games.cjs').sameGame(profile.emulator,require('./emulator-games.cjs').current(game.executable))){trace('emulator-running-other');throw Error('EMULATOR_RUNNING_OTHER');}
   if(focused==='focused'||focused==='running') {
     // An earlier instance that never showed (or lost) its window blocks single-instance games: say so (E215.2, user:
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).
