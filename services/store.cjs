@@ -143,7 +143,12 @@ function openStore(root) {
   fs.mkdirSync(folder, { recursive: true });
   const brand=require('./brand-migration.cjs');brand.relocateConfig(root);
   const db = new DatabaseSync(brand.databasePath(root));
-  db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON;');
+  /* 2026-12-08 (owner-approved, docs/perf-baseline.md): write-ahead log. In the old rollback-journal mode every statement outside
+     a transaction locked the file again and looked for a hot journal (~90 µs on Windows), and a writer waited for every reader
+     (the service, its worker threads, a second process). The mode is stored in the file, so an existing database switches on
+     its first open here; it stays a single megulit.sqlite plus -wal/-shm beside it (backup.cjs exports through the SQLite
+     backup API and checkpoints before a restore). Commits stay synchronous=FULL, as before. */
+  db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
   db.exec(SCHEMA);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
