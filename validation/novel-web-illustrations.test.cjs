@@ -78,18 +78,18 @@ test('「插图」章的彩页只放在这一卷第一话的最前面', async t 
     <li class="col-4"><a href="/novel/73/10686.html">序章</a></li><li class="col-4"><a href="/novel/73/10687.html">第一话</a></li></ul></div>`;
   const book = '<meta property="og:novel:book_name" content="小书痴的下克上"><meta property="og:novel:author" content="香月美夜">';
   const { root, options } = fixture(t, {
-    'https://ncode.syosetu.com/n4830bu/1/': `<h1 class="p-novel__title">プロローグ</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text"><p>本文。</p></div></div>`,
+    'https://ncode.syosetu.com/n4830bu/1/': `<h1 class="p-novel__title">プロローグ</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text"><p>図書館で古い本を読んだ。</p></div></div>`,
     'https://ncode.syosetu.com/n4830bu/2/': `<h1 class="p-novel__title">一</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text"><p>本文二。</p></div></div>`,
     'https://www.linovelib.com/novel/73.html': book,
     'https://www.linovelib.com/novel/73/catalog': catalog,
     'https://www.linovelib.com/novel/73/122736.html': page('<img src="https://img3.readpai.com/0/73/122736/1.jpg"><img src="https://img3.readpai.com/0/73/122736/2.jpg">', '/novel/73/10686.html'),
-    'https://www.linovelib.com/novel/73/10686.html': page('<p>正文。</p>', '/novel/73/10687.html'),
+    'https://www.linovelib.com/novel/73/10686.html': page('<p>在图书馆读了旧书。</p>', '/novel/73/10687.html'),
     'https://www.linovelib.com/novel/73/10687.html': page('<p>正文二。</p>', '/novel/73/10688.html'),
   });
   const first = await webnovel.chapter(root, { id: 'n4830bu', chapter: '1', zh: '73', zhChapter: '10686' }, options);
   assert.deepEqual(first.align.rows.slice(0, 2).map(row => [row.t, row.src, row.plate]), [
     ['img', 'https://img3.readpai.com/0/73/122736/1.jpg', true], ['img', 'https://img3.readpai.com/0/73/122736/2.jpg', true]], '卷首第一话前面是彩页');
-  assert.equal(first.align.rows[2].zh?.[0], '正文。', '彩页后面接正文');
+  assert.equal(first.align.rows[2].zh?.[0], '在图书馆读了旧书。', '彩页后面接正文');
   const second = await webnovel.chapter(root, { id: 'n4830bu', chapter: '2', zh: '73', zhChapter: '10687' }, options);
   assert.equal(second.align.rows.filter(row => row.t === 'img').length, 0, '同一卷后面的话不再放彩页');
   assert.deepEqual(second.volumePictures, first.align.rows.filter(row => row.plate).map(row => row.src), '本话原文无图时，插图页签仍有本卷彩页');
@@ -164,8 +164,9 @@ test('段内独立标点不占译文行，随后插图仍紧跟最后一句汉�
     const ja = [p('山頂に着いた。' + separator + '銀河を見た。'), p('天文台に戻った。')];
     const zh = [p('到了山顶。' + separator + '看到了银河。'), { t: 'img', src }, p('回到天文台。')];
     const { rows } = alignChapter(ja, zh);
+    /* 只有标点的一截跟着前一句，不单独占一行 */
     assert.deepEqual(rows.flatMap(row => row.t === 'img' ? [row.src] : row.zh), [
-      '到了山顶。', '看到了银河。', src, '回到天文台。',
+      '到了山顶。' + separator, '看到了银河。', src, '回到天文台。',
     ]);
   }
 });
@@ -189,10 +190,10 @@ test('HTTP 只拿到前几段 / 插图块没给：标出要用隐藏 WebView 取
   '正文被截断的这一话、插图块没给的「插图」章都要用隐藏 WebView 取');
 
   /* 隐藏 WebView 取回的整页（浏览器里的结构：正文完整，插图块在） */
-  const full = (n, more) => `<div id="mlfy_main_text"><h1>序章</h1><div id="TextContent" class="TextContent"><p>第一段。</p><p>第二段。</p>${more}</div></div><div class="mlfy_page"><a href="/novel/73/10686_${n + 1}.html">下一页</a></div>`;
+  const full = (n, more) => `<div id="mlfy_main_text" data-shown="1"><h1>序章</h1><div id="TextContent" class="TextContent"><p>第一段。</p><p>第二段。</p>${more}</div></div><div class="mlfy_page"><a href="/novel/73/10686_${n + 1}.html">下一页</a></div>`;
   const saved = webnovel.savePages(root, { zh: '73', chapter: '10686', pages: [full(1, '<p>第三段。</p>'), full(2, '<p>第四段。</p>')] });
   assert.deepEqual([saved.saved, saved.complete, saved.paragraphs], [true, true, 6]);
-  webnovel.savePages(root, { zh: '73', chapter: '122736', pages: [`<div id="mlfy_main_text"><h1>插图</h1><div id="TextContent" class="TextContent"><p>插图页说明</p>
+  webnovel.savePages(root, { zh: '73', chapter: '122736', pages: [`<div id="mlfy_main_text" data-shown="1"><h1>插图</h1><div id="TextContent" class="TextContent"><p>插图页说明</p>
     <img src="https://img3.readpai.com/0/73/122736/263442.jpg"><div id="hidden-images"><img data-src="https://img3.readpai.com/0/73/122736/263443.jpg"></div></div></div>`] });
 
   const again = await webnovel.chapter(root, request, options);

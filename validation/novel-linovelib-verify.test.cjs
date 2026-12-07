@@ -136,3 +136,68 @@ test('the hidden-view page scripts read the captcha, refresh it, and see a wrong
   assert.equal(await browser.evaluate(submitScript('ab12')), true);
   assert.equal((await settle()).state, 'passed');
 });
+
+/* 2026-12-08 店主：「原文匹配有问题啊」。哔哩轻小说的章节页在浏览器里铺满之后，正文的 <p> 之间混着不显示的重复段落
+   （同一页别的段落的副本，位置随机；藏它们的样式规则由脚本插进样式表，HTML 上分不出来）。隐藏窗口早先把整块 HTML 交回去，
+   对照阅读里就多出重复、错位的汉化。READ_PAGE 现在只交回页面上实际显示的段落。假页面照 2026-12-08 实测的结构做。 */
+test('reading a chapter page hands back only the paragraphs the page displays, not the hidden duplicates', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
+  const { startEdge } = require('./library-views-perf.cjs');
+  const linovelib = require('../services/novel/webnovel/linovelib.cjs');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const chapterPage = `<!doctype html><meta charset="utf-8"><title>第一话</title><style>#TextContent p{margin:.5em 0}</style>
+    <div id="mlfy_main_text"><h1>第一话</h1><div id="TextContent" class="TextContent">
+    <p data-k2678692681>我们在黄昏时分到达。</p><p data-k336559983>马车停下。</p><p data-k41>「你知道那是什么吗？」</p>
+    <p data-k42><img src="https://www.linovelib.com/files/a.png"></p><p data-k43>我们在黄昏时分到达。</p><p data-k44>马车停下。</p><p data-k45>进入宅邸。</p></div></div>
+    <div class="mlfy_page"><a href="/novel/2013/72050_2.html">下一页</a></div>
+    <script>
+      /* 站点的做法：规则插进样式表（<style> 的文字是空的），被选中的段落不占位置、缩成零 */
+      const sheet = document.head.appendChild(document.createElement('style')).sheet;
+      sheet.insertRule('#TextContent p[data-k336559983], #TextContent p[data-k43] { position: absolute; transform: scale(0); }');
+    </script>`;
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'linovelib-page-edge-'));
+  let browser;
+  t.after(async () => {
+    try { await browser?.stop(); }
+    finally { await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
+  });
+  browser = await startEdge(path.join(temp, 'edge'));
+  await browser.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.linovelib.com/*' }] });
+  browser.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const image = request.url.endsWith('.png');
+    void browser.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: image ? 'image/png' : 'text/html; charset=utf-8' }],
+      body: (image ? png : Buffer.from(chapterPage)).toString('base64') }).catch(() => {});
+  });
+  await browser.send('Page.navigate', { url: 'https://www.linovelib.com/novel/2013/72050.html' });
+  let got = { state: 'loading' };
+  for (let i = 0; i < 60 && got.state !== 'page'; i++) {
+    got = await browser.evaluate(script('READ_PAGE')).catch(() => ({ state: 'loading' }));
+    if (got.state !== 'page') await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(got.state, 'page');
+  const parsed = linovelib.parsePage(got.html, '2013', '72050');
+  assert.deepEqual(parsed.blocks.map(block => block.t === 'p' ? block.text : block.t),
+    ['我们在黄昏时分到达。', '「你知道那是什么吗？」', 'img', '马车停下。', '进入宅邸。'],
+    '藏起来的两段（「马车停下。」的副本、「我们在黄昏时分到达。」的副本）不交回去；显示出来的段落和插图按原来的顺序都在');
+  assert.equal(parsed.shown, true, '交回去的页面带「只有显示出来的段落」的记号');
+  assert.equal(parsed.nextPage, 2, '页码栏照常交回');
+
+  /* 书源服务只收带记号的页面；没有记号的旧缓存（混着重复段落）不再用 */
+  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-linovelib-shown-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  assert.throws(() => webnovel.savePages(root, { zh: '2013', chapter: '72050', pages: [got.html.replace(' data-shown="1"', '')] }), /WEBNOVEL_RESPONSE/);
+  assert.deepEqual(webnovel.savePages(root, { zh: '2013', chapter: '72050', pages: [got.html] }), { saved: true, complete: true, paragraphs: 4, images: 1 });
+  const file = path.join(root, 'cache', 'novel-web-browser', 'linovelib-2013-72050.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(saved.blocks.filter(block => block.t === 'p').length, 4);
+  const transport = async url => url === 'https://ncode.syosetu.com/n9669bk/13/'
+    ? { status: 200, body: '<h1 class="p-novel__title">第十二話</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text"><p>ロアに到着した。</p></div></div>' }
+    : { status: 200, body: `<div id="mlfy_main_text"><h1>第一话</h1><div id="TextContent"><p>只有前几段……（內容加載失敗！請刷新或更換瀏覽器）</p></div></div><div class="mlfy_page"><a href="/novel/2013/72051.html">下一页</a></div>` };
+  const options = { fetcher: createFetcher({ transport, sleep: async () => {} }), proxy: '' };
+  const request = { id: 'n9669bk', chapter: '13', zh: '2013', zhChapter: '72050' };
+  assert.equal((await webnovel.chapter(root, request, options)).zh.browser, true, '整章缓存照常用');
+  fs.writeFileSync(file, JSON.stringify({ ...saved, v: undefined }));
+  const stale = await webnovel.chapter(root, request, options);
+  assert.equal(stale.zh.browser, undefined, '没有记号的旧缓存不用');
+  assert.deepEqual(stale.browser?.map(job => job.chapter), ['72050'], '重新用隐藏窗口取这一话');
+});

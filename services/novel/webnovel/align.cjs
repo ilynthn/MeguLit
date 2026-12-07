@@ -94,7 +94,12 @@ function numbers(text) {
 
 /* 日文和中文用词不同、汉字对不上的常用词：[日文, 中文]。没装本地辞书时全靠它；和汉字重合一样按稀有程度计分。
    SOFT 是代词、连词、副词、应答这类哪句话里都可能有的词：能加分，但不能单凭它们认定两句讲的是同一件事 */
-const pairs = list => list.map(([ja, zh]) => [new RegExp(ja, 'u'), new RegExp(zh, 'u')]);
+/* 中文那一栏里和日文同一个汉字的单字（開く：开、泣く：泣）去掉：那已经算在「汉字相同」里了，不重复算；去完没剩的整条不要 */
+const pairs = list => list.flatMap(([ja, zh]) => {
+  const same = new Set(simplify(ja).match(/\p{Script=Han}/gu) || []);
+  const rest = zh.split('|').filter(word => !(word.length === 1 && same.has(word)));
+  return rest.length ? [[new RegExp(ja, 'u'), new RegExp(rest.join('|'), 'u')]] : [];
+});
 const SOFT = pairs([
   ['はい(?![らりるれっ])|ええ(?=[、。！…」]|$)|うん(?=[、。！…」]|$)|うむ', '是的|好的|是[。！，、」]|嗯|对[。！，啊]|没错|好[。！，、」]'],
   ['いいえ|いえ(?=[、。！…」]|$)|いや(?=[、。！…」，]|$)', '不[，。、！…」]|不是|不对|没有|不用|哪里'],
@@ -358,9 +363,7 @@ function prepare(ja, zh, learned) {
   const jaList = keep(jaAll);
   const zhList = keep(zhAll);
   const mass = lists => Float64Array.from(lists, list => list.reduce((sum, id) => sum + (bonus[id] ? 0 : worth[id]), 0));
-  /* 这句日文有没有实词：有的话，配上的中文至少要有一条实在的线索 */
-  const content = ja.map(unit => !unit.gap && unit.tokens.some(token => 'ub#ag'.includes(token[0])));
-  return { jaList, zhList, worth, solid, bonus, jaSeen, zhSeen, jaMass: mass(jaList), zhMass: mass(zhList), content, idOf: token => ids.get(token) };
+  return { jaList, zhList, worth, solid, bonus, jaSeen, zhSeen, jaMass: mass(jaList), zhMass: mass(zhList), idOf: token => ids.get(token) };
 }
 
 /* 一组日文句 [i, i+a) 和一组中文句 [j, j+b) 配成一对的分数；细项放在 group.detail */
@@ -928,8 +931,9 @@ function slice(block, start, end) {
   return part;
 }
 
-/* 这一话的汉化够不够格：对上的句子（按字数）在两边各占多少。阈值用金标准校准（tools/novel-align-eval.cjs） */
-const PERFECT = { ja: 0.8, zh: 0.6 };
+/* 这一话的汉化够不够格：对上的句子（按字数）在两边各占多少。金标准的两话（书籍版译文对网络版原文）是 0.97 / 0.83 和 0.99 / 0.99，
+   配错的两话是 0.15 / 0.15。same：连这么多都对不上，说明根本不是同一话，零星对上的那几句是巧合，一句也不显示 */
+const PERFECT = { ja: 0.8, zh: 0.6, same: 0.35 };
 
 /* jaBlocks / zhBlocks：[{t:'p', text, ruby?} | {t:'br'} | {t:'img', src} | {t:'gap'}]
    options.glossOf：见 units()。没有就只靠汉字和内置词表 */
@@ -937,7 +941,11 @@ function alignChapter(jaBlocks = [], zhBlocks = [], options = {}) {
   const ja = units(jaBlocks, 'ja', options);
   const zh = units(zhBlocks, 'zh');
   lexicon(ja, zh);
-  const { beads } = alignUnits(ja, zh);
+  let { beads } = alignUnits(ja, zh);
+  const lengthOf = list => list.reduce((sum, i) => sum + ja[i].len, 0);
+  if (lengthOf(beads.filter(bead => bead.sure).flatMap(bead => bead.ja)) < PERFECT.same * lengthOf(ja.map((_, i) => i))) {
+    beads = beads.flatMap(bead => bead.sure ? [...bead.ja.map(i => ({ ja: [i], zh: [] })), ...bead.zh.map(j => ({ ja: [], zh: [j] }))] : [bead]);
+  }
   const zhOf = new Map(); // 日文句 → 配上的中文句（序号）
   const state = new Map();
   for (const bead of beads) {

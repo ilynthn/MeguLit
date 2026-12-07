@@ -10,6 +10,10 @@
      - 站内搜索（POST /S6/）要图片验证码，不自动搜索；匹配走作者作品页 /authorarticle/{作者}.html（不需要验证），
        找不到时让用户粘贴书页链接；
      - robots.txt 不禁止 /novel/ 与 /authorarticle/。同站串行、每次请求间隔 3 秒，结果落盘缓存。
+   2026-12-08 实测（無職転生 /novel/2013/72050.html，在浏览器里看）：浏览器里铺满的正文，每一页的 <p> 之间混着 20 段不显示的
+   重复段落（同一页里别的段落的副本，位置随机；每个 <p> 都带一个随机的 data-k… 属性，其中 20 个被脚本插进样式表的规则
+   position:absolute; transform:scale(0) 藏起来）。读者在网页上看不到它们；从 HTML 上分不出来，只能在浏览器里看哪些段落真的显示了。
+   所以由隐藏 WebView（desktop/src/linovelib_verify.rs 的 READ_PAGE）只交回显示出来的段落，并给页面打上 data-shown 记号。
    选择器与 ZWolken/Light-Novel-Yuedu-Source（MIT）的「哔哩轻小说」阅读书源核对过（#TextContent、li.col-4、下一页）。 */
 const { attr, text, inner, meta } = require('./html.cjs');
 
@@ -85,7 +89,9 @@ function parsePage(body, id, cid) {
   }
   /* 「点击查看完整插图」按钮在、插图块却没给：非浏览器请求拿不到这一页的插图 */
   const imagesHidden = /id="show-more-images"/i.test(body) && !/id="hidden-images"/i.test(body);
-  return { title, blocks, truncated, imagesHidden, ...parseNavigation(body, id, cid) };
+  /* 隐藏 WebView 交来的页面带这个记号：正文里只剩页面上实际显示的段落（站点混进去的、不显示的重复段落已经去掉） */
+  const shown = /<div id="mlfy_main_text" data-shown="1">/.test(body);
+  return { title, blocks, truncated, imagesHidden, shown, ...parseNavigation(body, id, cid) };
 }
 
 /* 正文里图片换成的占位段落的开头（不会出现在真正的正文里） */

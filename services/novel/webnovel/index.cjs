@@ -8,7 +8,8 @@ const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
 const linovelib = require('./linovelib.cjs');
 const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
-const { alignChapter, chapterEvidence } = require('./align.cjs');
+const { alignChapter, chapterEvidence, units } = require('./align.cjs');
+const { glossary } = require('./gloss.cjs');
 const { simplify } = require('../forms.cjs');
 
 const BUILTIN = ['syosetu', 'linovelib'];
@@ -16,6 +17,8 @@ const settingsFile = root => path.join(root, 'data', 'config', 'novel-web.json')
 const pairsFile = root => path.join(root, 'data', 'config', 'novel-web-pairs.json');
 /* 哔哩轻小说验证码通过后的会话 cookie（desktop/src/linovelib_verify.rs 交回）：放 cache，不进设置、日志和诊断 */
 const sessionFile = root => path.join(root, 'cache', 'novel-web-session.json');
+/* 每一话的汉化能不能完整对上（alignChapter 的 perfect）：读过的话记在这里，作品页据此说这本书的汉化能不能用 */
+const verdictFile = root => path.join(root, 'cache', 'novel-web-align.json');
 const sessionCookie = root => {
   const saved = readJson(sessionFile(root), {})?.linovelib;
   return typeof saved?.cookie === 'string' ? saved.cookie : '';
@@ -126,6 +129,7 @@ async function work(root, request, options) {
   }
   result.searchUrl = src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
   if (result.zh) {
+    Object.assign(result, bookVerdict(root, ja.id, result.zh.id));
     const overrides = readPairs(root)[pairKey(ja.id)]?.chapters || {};
     result.chapters = matchChapters(ja.chapters, result.zh.chapters).map((entry, index) => {
       const forced = overrides[ja.chapters[index].id];
@@ -163,6 +167,24 @@ function pair(root, request) {
   else pairs[pairKey(id)] = entry;
   writeJson(pairsFile(root), pairs);
   return { saved: true };
+}
+
+/* 这本书的汉化能不能当译文用，按读过的话算：perfect 为 null 表示还一话都没判定过，否则是「判定过的话里至少一半能完整对上」；
+   judged 是判定过的话（{ 话号: true | false }）。没取全的话（truncated）不算数，那是取页面的事，不是版本的事 */
+function bookVerdict(root, id, zh) {
+  const saved = readJson(verdictFile(root), {})?.[pairKey(id)];
+  const judged = saved?.zh === String(zh) ? saved.chapters || {} : {};
+  const votes = Object.values(judged);
+  return { perfect: votes.length ? votes.filter(Boolean).length * 2 >= votes.length : null, judged };
+}
+function rememberVerdict(root, id, zh, chapterId, align) {
+  if (!id || !zh || align.reason === 'truncated' || align.reason === 'none') return;
+  const all = readJson(verdictFile(root), {}) || {};
+  const entry = all[pairKey(id)]?.zh === String(zh) ? all[pairKey(id)] : { zh: String(zh), chapters: {} };
+  if (entry.chapters[String(chapterId)] === align.perfect) return;
+  entry.chapters[String(chapterId)] = align.perfect;
+  all[pairKey(id)] = entry;
+  try { writeJson(verdictFile(root), all); } catch { /* 记不下来不影响阅读 */ }
 }
 
 /* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex? } */
@@ -207,9 +229,14 @@ async function chapter(root, request, options) {
        取回来经 novel_web_zh_pages 存进按章缓存，下次直接读缓存 */
     if (browser.length) result.browser = browser;
   }
-  /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
-  result.align = alignChapter(ja.blocks, result.zh?.blocks || []);
+  /* 装了本地辞书（学习组件）时，日文每句的词的中文释义也拿去当对齐的线索；都在本机，不联网 */
   const runtime = options?.runtime;
+  const zhBlocks = result.zh?.blocks || [];
+  const glosses = runtime && zhBlocks.length
+    ? await glossary(runtime, units(ja.blocks, 'ja').flatMap(unit => unit.pieces.map(piece => piece.text))) : new Map();
+  result.align = alignChapter(ja.blocks, zhBlocks, glosses.size ? { glossOf: text => glosses.get(text) } : {});
+  if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
+  /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   if (runtime) {
     const paragraphs = result.align.rows.flatMap(row => row.ja ? [row.ja] : []);
     try {
@@ -223,14 +250,17 @@ async function chapter(root, request, options) {
   return result;
 }
 
-/* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天 */
+/* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天。
+   SHOWN：只收「页面上实际显示的段落」。哔哩轻小说的页面里混着藏起来不显示的重复段落（每页二十来段），
+   早先的缓存把它们也存进去了，对照里就成了重复、错位的汉化；没有这个记号的旧缓存不再用，重新取 */
 const BROWSER_TTL = 30 * 24 * 60 * 60e3;
+const SHOWN = 2;
 const browserFile = (root, book, cid) => path.join(root, 'cache', 'novel-web-browser', `linovelib-${book}-${cid}.json`);
 function browserChapter(root, book, cid) {
   const id = linovelib.bookIdOf(book);
   if (!id || !/^\d{1,9}$/.test(String(cid))) return null;
   const saved = readJson(browserFile(root, id, cid), null);
-  if (!saved || !Array.isArray(saved.blocks) || Date.now() - saved.at > BROWSER_TTL) return null;
+  if (!saved || saved.v !== SHOWN || !Array.isArray(saved.blocks) || Date.now() - saved.at > BROWSER_TTL) return null;
   return { title: saved.title || '', blocks: saved.blocks, url: `https://www.linovelib.com/novel/${id}/${cid}.html`, route: 'browser',
     complete: saved.complete !== false, imagesHidden: false, id: String(cid), browser: true };
 }
@@ -252,10 +282,12 @@ function savePages(root, request) {
   if (!book || !/^\d{1,9}$/.test(cid) || !pages.length || pages.some(html => html.length > 2e6)) throw Error('WEBNOVEL_BAD_ID');
   let parsed;
   try { parsed = pages.map(html => linovelib.parsePage(html, book, cid)); } catch { throw Error('WEBNOVEL_RESPONSE'); }
+  /* 桌面端交来的必须是筛过的页面：只留显示出来的段落（desktop/src/linovelib_verify.rs 的 READ_PAGE 打上记号） */
+  if (!parsed.every(page => page.shown)) throw Error('WEBNOVEL_RESPONSE');
   const blocks = parsed.flatMap(page => page.blocks);
   if (!blocks.length) throw Error('WEBNOVEL_RESPONSE');
   const complete = parsed.every(page => !page.truncated);
-  writeJson(browserFile(root, book, cid), { at: Date.now(), title: parsed[0].title, blocks, complete });
+  writeJson(browserFile(root, book, cid), { v: SHOWN, at: Date.now(), title: parsed[0].title, blocks, complete });
   return { saved: true, complete, paragraphs: blocks.filter(block => block.t === 'p').length, images: blocks.filter(block => block.t === 'img').length };
 }
 
