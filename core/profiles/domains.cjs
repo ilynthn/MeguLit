@@ -7,7 +7,7 @@
    the app (services/auto-profile-feed.cjs). validation/profile-domains.test.cjs fails when a key of defaults.cjs has no domain.
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
-const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe)$/;
+const LAYER_ROLE=/^(?:auto|[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
@@ -201,7 +201,7 @@ function okValue(d,v){
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
  if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='catalogLabels'&&v.engine==='naninovel'&&catalogLabels(x))||(k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
- /* draw.layerRoles: "<layer ids>=<role>", the grammar the engine side reads (native/megulithook/ArtemisTags.h Roles) */
+ /* draw.layerRoles: "auto", or "<layer ids>=<role>" in the grammar the engine side reads (native/megulithook/ArtemisTags.h Roles) */
  if(d.layerRoles)return Array.isArray(v)&&v.length<=16&&v.every(s=>typeof s==='string'&&LAYER_ROLE.test(s));
  return false;}
 /* settings (a nested layer) -> {value, rejected}: only domain keys with in-domain values survive (any depth: hide.engineTrial.*) */

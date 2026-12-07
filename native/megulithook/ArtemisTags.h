@@ -126,7 +126,7 @@ struct Roles {
 struct Places {
  typedef void(*Say)(const char* line);
  struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;}; // warp: bit per xscale, yscale, zoom, rotate that is not at rest
- struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh;};
+ struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh,said;}; // said: its place was known and the text went out
  Layer layers[192];unsigned count=0,clock=0;
  char stack[16][24];unsigned depth=0;char message[24]="";
  Text texts[16];unsigned textCount=0;
@@ -150,19 +150,21 @@ struct Places {
  static bool Under(const char* id,const char* root){size_t n=strlen(root);return n&&!strncmp(id,root,n)&&(id[n]=='.'||!id[n]);}
  Text* TextOf(const char* id){for(unsigned i=0;i<textCount;i++)if(!strcmp(texts[i].id,id))return &texts[i];return nullptr;}
  void Gone(Text* text,Say say){
-  char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=gone id=%s",text->id);
-  *text=texts[--textCount];say(line);
+  char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=gone id=%s",text->id);bool said=text->said;
+  *text=texts[--textCount];if(said)say(line);
  }
  // The canvas place of a layer's text, its character height and whether every layer on its path is switched on.
- bool Origin(const char* id,int& x,int& y,int& height,bool& shown){
-  Layer* own=Find(id);if(!own||own->fontSize<=0)return false;
+ // 0 = known; 1 = not placed yet (the scripts print a name before they place its window); 2 = cannot be known (no
+ // character height, a scaled or rotated layer on the path).
+ int Origin(const char* id,int& x,int& y,int& height,bool& shown){
+  Layer* own=Find(id);if(!own||own->fontSize<=0)return 2;
   x=own->fontLeft;y=own->fontTop;height=own->fontSize;shown=true;
   char path[24];strcpy_s(path,id);bool placed=false;
   for(;;){
-   if(Layer* layer=Find(path)){if(layer->warp)return false;if(layer->off)shown=false;if(layer->placed){x+=layer->left;y+=layer->top;placed=true;}}
+   if(Layer* layer=Find(path)){if(layer->warp)return 2;if(layer->off)shown=false;if(layer->placed){x+=layer->left;y+=layer->top;placed=true;}}
    char* dot=strrchr(path,'.');if(!dot)break;*dot=0;
   }
-  return placed;
+  return placed?0:1;
  }
  void SayText(const Text& text,Say say){
   char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
@@ -172,9 +174,10 @@ struct Places {
  void Moved(const char* id,Say say){
   for(unsigned i=0;i<textCount;){
    Text& text=texts[i];if(!Under(text.id,id)){i++;continue;}
-   int x,y,height;bool shown;
-   if(!Origin(text.id,x,y,height,shown)){Gone(&text,say);continue;}
-   if(x!=text.x||y!=text.y||height!=text.height){text.x=x;text.y=y;text.height=height;SayText(text,say);}
+   int x,y,height;bool shown;int known=Origin(text.id,x,y,height,shown);
+   if(known==2){Gone(&text,say);continue;}
+   if(known==1){i++;continue;}
+   if(!text.said||x!=text.x||y!=text.y||height!=text.height){text.x=x;text.y=y;text.height=height;text.said=true;SayText(text,say);}
    if(shown!=text.shown){text.shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text.id,shown?1:0);say(line);}
    i++;
   }
@@ -233,15 +236,17 @@ struct Places {
  }
  void FontInit(){if(Layer* layer=message[0]?Find(message):nullptr)layer->fontLeft=layer->fontTop=layer->fontSize=0;}
  void Boot(Say say){while(textCount)Gone(&texts[textCount-1],say);count=clock=depth=0;message[0]=0;}
- // The role of the layer the next text is laid out in, when its place is known: 'n' name, 'o' choice, 'p' probed, 0 none of ours.
+ // The role of the layer the next text is laid out in: 'n' name, 'o' choice, 'p' probed, 0 none of ours. A layer whose place
+ // cannot be known has none; one that is only not placed yet has its role (its text is said when the place comes).
  char Role(const Roles& roles){
   if(!message[0]||!roles.count)return 0;
   char role=roles.Of(message);if(!role)return 0;
-  int x,y,height;bool shown;return Origin(message,x,y,height,shown)?role:0;
+  int x,y,height;bool shown;return Origin(message,x,y,height,shown)!=2?role:0;
  }
  // One piece (a glyph, a ruby base or a whole line of UTF-8) laid out in the current layer, which has the role given.
  void Piece(char role,const char* piece,bool hidden,Say say){
-  int x,y,height;bool shown;if(!piece||!*piece||!Origin(message,x,y,height,shown))return;
+  int x=0,y=0,height=0;bool shown=true;if(!piece||!*piece)return;
+  int known=Origin(message,x,y,height,shown);if(known==2)return;
   Text* text=TextOf(message);
   if(text&&text->fresh){text->size=0;text->text[0]=0;text->fresh=false;}
   if(!text){
@@ -251,7 +256,9 @@ struct Places {
   size_t n=strlen(piece);if(text->size+n>=sizeof(text->text))return;
   for(size_t i=0;i<n;i++)if((unsigned char)piece[i]<0x20)return; // a control code is no name and no option
   memcpy(text->text+text->size,piece,n+1);text->size+=(unsigned)n;
-  text->role=role;text->x=x;text->y=y;text->height=height;text->hidden=hidden;
+  text->role=role;text->hidden=hidden;
+  if(known==1){text->said=false;return;} // said by Moved once a layer on its path is placed
+  text->x=x;text->y=y;text->height=height;text->said=true;
   SayText(*text,say);
   if(shown!=text->shown){text->shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
  }
