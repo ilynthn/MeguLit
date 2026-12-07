@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 namespace ArtemisTags {
 static bool Peek(uintptr_t p,void* out,size_t n){__try{memcpy(out,(const void*)p,n);return true;}__except(EXCEPTION_EXECUTE_HANDLER){return false;}}
 // A std::string's first cap-1 bytes and its whole length.
@@ -80,6 +81,195 @@ static bool Layer(Filter& filter,const char* tag,uintptr_t object,char* line,siz
  if(!strcmp(tag,"chgmsg"))return Attr(object,"id",id,sizeof(id))&&filter.Message(id,line,cap);
  return false;
 }
+// 2026-12-08 the text layers beside the dialogue line (docs/engine-artemis-embed.md): the speaker's name plate and the
+// choice buttons are message layers of their own, placed by the same tags:
+//   [lyprop id=<layer> left= top= visible=]  moves or shows a layer inside its parent (an id "a.b.c" is a child of "a.b")
+//   [lytween id=<layer> param=left|top to=]  slides a layer: it ends where the tween ends
+//   [chgmsg id=<layer> stack=]               the layer the next text is laid out in; [/chgmsg] returns to the one before
+//                                            unless stack=0
+//   [font left= top= size=]                  where the text starts inside that layer and how tall a character is
+//   [lydel id=<layer>]                       the layer and its children are gone
+// A layout call of the text hook is therefore a text of a known layer, at a known place of the game's canvas, in a known
+// size. Which layer is the name and which are choices is this game's data (profile draw.layerRoles -> control file lines
+// "#layer <ids>=<role>", Roles below); every other layer is left exactly as it was. For a layer with a role the hook hands
+// the engine blanks while the dialogue line is hidden (Artemis.cpp) and says what the layer holds:
+//   ToMe_ARTEMIS_TEXT ev=text role=name|choice|probe id=<layer> x= y= size= hidden=0|1 text=<UTF-8>
+//   ToMe_ARTEMIS_TEXT ev=show id=<layer> value=0|1      a layer on its path was switched off or on
+//   ToMe_ARTEMIS_TEXT ev=gone id=<layer>                the layer was removed, or another text is about to be laid out in it
+// Scale, rotation and anchors are not followed: a layer on the path that carries xscale / yscale / zoom other than 100 or
+// rotate other than 0 has no known place, and a text without a known place is never blanked (the game draws it as before).
+// The role "probe" only says what a layer holds and never blanks it: that is how a game's name and choice layers are found
+// when it is adapted ("#layer **=probe" says every layer whose place is known).
+struct Roles {
+ struct Rule{char ids[24];char role;} rules[16];unsigned count=0;
+ // '*' stands for one segment of an id (no dot), "**" alone for every id; every other character is itself
+ static bool Match(const char* ids,const char* id){
+  if(!strcmp(ids,"**"))return true;
+  for(;*ids;ids++){
+   if(*ids=='*'){while(*id&&*id!='.')id++;continue;}
+   if(*ids!=*id)return false;
+   id++;
+  }
+  return !*id;
+ }
+ // "#layer <ids>=<name|choice|probe>": ids of 1 to 23 of 0-9 A-Z a-z . _ - *; the first line that fits an id is its role
+ bool Add(const char* line){
+  if(strncmp(line,"#layer ",7)||count>=16)return false;
+  const char* ids=line+7;const char* eq=strchr(ids,'=');size_t n=eq?(size_t)(eq-ids):0;
+  if(!n||n>23)return false;
+  for(size_t i=0;i<n;i++){char c=ids[i];if(!(c>='0'&&c<='9'||c>='a'&&c<='z'||c>='A'&&c<='Z'||c=='.'||c=='_'||c=='-'||c=='*'))return false;}
+  char role=!strcmp(eq+1,"name")?'n':!strcmp(eq+1,"choice")?'o':!strcmp(eq+1,"probe")?'p':0;if(!role)return false;
+  memcpy(rules[count].ids,ids,n);rules[count].ids[n]=0;rules[count++].role=role;return true;
+ }
+ char Of(const char* id)const{for(unsigned i=0;i<count;i++)if(Match(rules[i].ids,id))return rules[i].role;return 0;}
+};
+struct Places {
+ typedef void(*Say)(const char* line);
+ struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;}; // warp: bit per xscale, yscale, zoom, rotate that is not at rest
+ struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh;};
+ Layer layers[192];unsigned count=0,clock=0;
+ char stack[16][24];unsigned depth=0;char message[24]="";
+ Text texts[16];unsigned textCount=0;
+ static bool Number(const char* text,int& out){
+  if(!text||!*text)return false;
+  char* end=nullptr;double value=strtod(text,&end);
+  if(end==text||*end||!(value>-100000&&value<100000))return false;
+  out=(int)(value<0?value-0.5:value+0.5);return true;
+ }
+ Layer* Find(const char* id){for(unsigned i=0;i<count;i++)if(!strcmp(layers[i].id,id))return &layers[i];return nullptr;}
+ Layer* Take(const char* id){
+  Layer* layer=Find(id);
+  if(!layer){
+   if(count<192)layer=&layers[count++];
+   else{layer=&layers[0];for(unsigned i=1;i<count;i++)if(layers[i].stamp<layer->stamp)layer=&layers[i];}
+   memset(layer,0,sizeof(*layer));strcpy_s(layer->id,id);
+  }
+  layer->stamp=++clock;return layer;
+ }
+ static constexpr const char* Warps[4]={"xscale","yscale","zoom","rotate"};
+ static bool Under(const char* id,const char* root){size_t n=strlen(root);return n&&!strncmp(id,root,n)&&(id[n]=='.'||!id[n]);}
+ Text* TextOf(const char* id){for(unsigned i=0;i<textCount;i++)if(!strcmp(texts[i].id,id))return &texts[i];return nullptr;}
+ void Gone(Text* text,Say say){
+  char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=gone id=%s",text->id);
+  *text=texts[--textCount];say(line);
+ }
+ // The canvas place of a layer's text, its character height and whether every layer on its path is switched on.
+ bool Origin(const char* id,int& x,int& y,int& height,bool& shown){
+  Layer* own=Find(id);if(!own||own->fontSize<=0)return false;
+  x=own->fontLeft;y=own->fontTop;height=own->fontSize;shown=true;
+  char path[24];strcpy_s(path,id);bool placed=false;
+  for(;;){
+   if(Layer* layer=Find(path)){if(layer->warp)return false;if(layer->off)shown=false;if(layer->placed){x+=layer->left;y+=layer->top;placed=true;}}
+   char* dot=strrchr(path,'.');if(!dot)break;*dot=0;
+  }
+  return placed;
+ }
+ void SayText(const Text& text,Say say){
+  char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
+  say(line);
+ }
+ // A layer moved or was switched: every text under it is said again where that changed what was said.
+ void Moved(const char* id,Say say){
+  for(unsigned i=0;i<textCount;){
+   Text& text=texts[i];if(!Under(text.id,id)){i++;continue;}
+   int x,y,height;bool shown;
+   if(!Origin(text.id,x,y,height,shown)){Gone(&text,say);continue;}
+   if(x!=text.x||y!=text.y||height!=text.height){text.x=x;text.y=y;text.height=height;SayText(text,say);}
+   if(shown!=text.shown){text.shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text.id,shown?1:0);say(line);}
+   i++;
+  }
+ }
+ // [lyprop]
+ void Move(uintptr_t tag,Say say){
+  char id[24],value[24];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))return;
+  int left=0,top=0;bool hasLeft=Attr(tag,"left",value,sizeof(value))&&Number(value,left),hasTop=Attr(tag,"top",value,sizeof(value))&&Number(value,top);
+  int off=-1,v;unsigned set=0,clear=0;
+  for(unsigned i=0;i<4;i++)if(Attr(tag,Warps[i],value,sizeof(value))){if(Number(value,v)&&v==(i<3?100:0))clear|=1u<<i;else set|=1u<<i;}
+  if(Attr(tag,"visible",value,sizeof(value))&&(!strcmp(value,"0")||!strcmp(value,"1")))off=value[0]=='0';
+  if(!hasLeft&&!hasTop&&!set&&!clear&&off<0)return;
+  Layer* layer=Take(id);
+  if(hasLeft){layer->left=left;layer->placed=true;}
+  if(hasTop){layer->top=top;layer->placed=true;}
+  layer->warp=(unsigned char)((layer->warp&~clear)|set);
+  if(off>=0)layer->off=off==1;
+  Moved(id,say);
+ }
+ // [lytween]: the layer ends where the tween ends; the way there is not followed
+ void Tween(uintptr_t tag,Say say){
+  char id[24],param[12],value[24];int v;
+  if(!Attr(tag,"id",id,sizeof(id))||!Id(id)||!Attr(tag,"param",param,sizeof(param))||!Attr(tag,"to",value,sizeof(value))||!Number(value,v))return;
+  bool left=!strcmp(param,"left"),top=!strcmp(param,"top");int warp=-1;
+  for(unsigned i=0;i<4;i++)if(!strcmp(param,Warps[i]))warp=(int)i;
+  if(!left&&!top&&warp<0)return;
+  Layer* layer=Take(id);
+  if(left){layer->left=v;layer->placed=true;}
+  if(top){layer->top=v;layer->placed=true;}
+  if(warp>=0)layer->warp=(unsigned char)(v==(warp<3?100:0)?layer->warp&~(1u<<warp):layer->warp|1u<<warp);
+  Moved(id,say);
+ }
+ // [lydel]
+ void Delete(uintptr_t tag,Say say){
+  char id[24];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))return;
+  for(unsigned i=0;i<count;)if(Under(layers[i].id,id))layers[i]=layers[--count];else i++;
+  for(unsigned i=0;i<textCount;)if(Under(texts[i].id,id))Gone(&texts[i],say);else i++;
+  if(Under(message,id))message[0]=0;
+  for(unsigned i=0;i<depth;i++)if(Under(stack[i],id))stack[i][0]=0;
+ }
+ // [chgmsg]: stack=0 replaces the current layer, anything else is undone by [/chgmsg]. The text laid out next starts the layer over.
+ void Change(uintptr_t tag){
+  char id[24],value[8];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))id[0]=0;
+  bool push=!(Attr(tag,"stack",value,sizeof(value))&&!strcmp(value,"0"));
+  if(push){if(depth==16){memmove(stack[0],stack[1],sizeof(stack[0])*15);depth=15;}strcpy_s(stack[depth++],message);}
+  strcpy_s(message,id);
+  if(Text* text=id[0]?TextOf(id):nullptr)text->fresh=true;
+ }
+ void Return(){if(depth)strcpy_s(message,stack[--depth]);}
+ void Font(uintptr_t tag){
+  if(!message[0])return;
+  char value[24];int v;Layer* layer=Take(message);
+  if(Attr(tag,"left",value,sizeof(value))&&Number(value,v))layer->fontLeft=v;
+  if(Attr(tag,"top",value,sizeof(value))&&Number(value,v))layer->fontTop=v;
+  if(Attr(tag,"size",value,sizeof(value))&&Number(value,v)&&v>0&&v<1000)layer->fontSize=v;
+ }
+ void FontInit(){if(Layer* layer=message[0]?Find(message):nullptr)layer->fontLeft=layer->fontTop=layer->fontSize=0;}
+ void Boot(Say say){while(textCount)Gone(&texts[textCount-1],say);count=clock=depth=0;message[0]=0;}
+ // The role of the layer the next text is laid out in, when its place is known: 'n' name, 'o' choice, 'p' probed, 0 none of ours.
+ char Role(const Roles& roles){
+  if(!message[0]||!roles.count)return 0;
+  char role=roles.Of(message);if(!role)return 0;
+  int x,y,height;bool shown;return Origin(message,x,y,height,shown)?role:0;
+ }
+ // One piece (a glyph, a ruby base or a whole line of UTF-8) laid out in the current layer, which has the role given.
+ void Piece(char role,const char* piece,bool hidden,Say say){
+  int x,y,height;bool shown;if(!piece||!*piece||!Origin(message,x,y,height,shown))return;
+  Text* text=TextOf(message);
+  if(text&&text->fresh){text->size=0;text->text[0]=0;text->fresh=false;}
+  if(!text){
+   if(textCount==16)Gone(&texts[0],say);
+   text=&texts[textCount++];memset(text,0,sizeof(*text));strcpy_s(text->id,message);text->shown=true;
+  }
+  size_t n=strlen(piece);if(text->size+n>=sizeof(text->text))return;
+  for(size_t i=0;i<n;i++)if((unsigned char)piece[i]<0x20)return; // a control code is no name and no option
+  memcpy(text->text+text->size,piece,n+1);text->size+=(unsigned)n;
+  text->role=role;text->x=x;text->y=y;text->height=height;text->hidden=hidden;
+  SayText(*text,say);
+  if(shown!=text->shown){text->shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
+ }
+ // The blanks the engine lays out in place of a piece: one ideographic space per character wider than ASCII, one space per
+ // ASCII character, so the layer keeps its width (a button its size, a centred name its place). False when it does not fit.
+ static bool Blank(const char* piece,char* out,size_t cap){
+  size_t used=0;
+  for(const unsigned char* p=(const unsigned char*)piece;*p;){
+   size_t n=*p<0x80?1:(*p&0xe0)==0xc0?2:(*p&0xf0)==0xe0?3:(*p&0xf8)==0xf0?4:0;
+   if(!n)return false;
+   for(size_t i=1;i<n;i++)if((p[i]&0xc0)!=0x80)return false;
+   if(n==1){if(used+2>cap)return false;out[used++]=*p<0x20?(char)*p:' ';}
+   else{if(used+4>cap)return false;memcpy(out+used,"\xe3\x80\x80",3);used+=3;}
+   p+=n;
+  }
+  out[used]=0;return true;
+ }
+};
 // Where the engine registers a tag: tags["lyprop"] = bind(&Class::handler, this) is compiled as
 //   push offset "lyprop" / lea ecx,[name] / call std::string(const char*) / ... / mov edx, offset handler / ... / call bind
 // Given the address of the push, the handler: the first mov edx, imm32 in the next bytes that points at a function

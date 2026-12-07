@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <vector>
 static int Failures = 0;
 static void Check(bool ok, const char *what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what); if (!ok) Failures++; }
 struct Tag { char head[0x1c]; std::map<std::string, std::string> attrs; };
@@ -15,6 +16,17 @@ static bool Line(ArtemisTags::Filter &filter, const char *name, Tag &tag, const 
   char line[80] = "";
   bool said = ArtemisTags::Layer(filter, name, (uintptr_t)&tag, line, sizeof(line));
   return expected ? said && !strcmp(line, expected) : !said;
+}
+static std::vector<std::string> Said;
+static void Say(const char *line) { Said.push_back(line); }
+static bool SaidOnly(const char *expected)
+{
+  bool ok = expected ? Said.size() == 1 && Said[0] == expected : Said.empty();
+  if (!ok)
+    for (auto &line : Said)
+      printf("  said: %s\n", line.c_str());
+  Said.clear();
+  return ok;
 }
 // push offset name / lea ecx,[ebp-disp32] / call / mov byte ptr [ebp-4],n / ... / mov edx, offset handler: the two shapes of the 2019 engine
 static const unsigned char Lyprop[] = {0x68,0xdc,0x3e,0x7d,0x00,0x8d,0x8d,0xf0,0xf9,0xff,0xff,0xe8,0x18,0x3e,0xf6,0xff,0xc6,0x45,0xfc,0xa3,0x0f,0xb6,0x05,0x69,0xa9,0x72,0x00,0x50,0x0f,0xb6,0x05,0xcf,0xa6,0x72,0x00,0x50,0x57,0xba,0x80,0x3d,0x56,0x00,0x8d,0x8d,0x3c,0xf3,0xff,0xff,0xe8,0x13,0xe2,0x03,0x00,0x83,0xc4,0x0c};
@@ -80,6 +92,136 @@ int main()
   }
   tag.attrs = {{"id", "1039"}, {"visible", "1"}};
   Check(Line(filter, "lyprop", tag, nullptr) && filter.count == 24, "more layers than the table holds: the newest are kept, the table stays in bounds");
+
+  /* 2026-12-08 the other text layers: where a layer's text starts, which layers have a role, what the engine is handed */
+  {
+    using ArtemisTags::Places;
+    using ArtemisTags::Roles;
+    Roles roles{};
+    Check(roles.Add("#layer 900.3=name") && roles.Add("#layer sel.*.2=choice") && roles.count == 2, "role lines of the control file are taken");
+    Check(!roles.Add("#layer 900.3=line") && !roles.Add("#layer =name") && !roles.Add("#layer a b=name") && !roles.Add("#layer 0123456789012345678901234=name") && !roles.Add("#role 900.3=name") && roles.count == 2, "a role the engine side does not know, an empty or malformed id and another kind of line are refused");
+    Check(roles.Of("900.3") == 'n' && roles.Of("sel.1.2") == 'o' && roles.Of("sel.12.2") == 'o', "a layer's role is found by its id; * is one segment");
+    Check(!roles.Of("900.1") && !roles.Of("900.3.1") && !roles.Of("sel.1.3") && !roles.Of("sel.1.x.2") && !roles.Of("900"), "a child, a sibling and a longer path have no role");
+    Roles probe{};
+    Check(probe.Add("#layer 900.3=name") && probe.Add("#layer **=probe") && probe.Of("900.3") == 'n' && probe.Of("a.b.c") == 'p', "the first line that fits wins; ** is every layer");
+
+    Places places;
+    Tag t = {};
+    t.attrs = {{"id", "900"}, {"left", "40"}, {"top", "540"}};
+    places.Move((uintptr_t)&t, Say);
+    t.attrs = {{"id", "900.3"}, {"layered", "1"}, {"stack", "0"}};
+    places.Change((uintptr_t)&t);
+    Check(!places.Role(roles), "a layer whose character height is not known has no place: no role");
+    t.attrs = {{"left", "12"}, {"top", "6"}, {"size", "26"}};
+    places.Font((uintptr_t)&t);
+    t.attrs = {{"id", "900.3"}, {"left", "100.0"}, {"top", "-30"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(places.Role(roles) == 'n' && SaidOnly(nullptr), "the name layer has a place and a role; moving a layer without text says nothing");
+    places.Piece('n', "\xe3\x83\x9e", true, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e"), "a piece is said with the layer's place on the canvas: parents' offsets and the font's own");
+    places.Piece('n', "\xe3\x83\xab\xe3\x82\xb3", true, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the next piece of the same layer joins the text");
+    t.attrs = {{"id", "900"}, {"left", "280"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=392 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the window moves to another speaker: the name is said at its new place");
+    t.attrs = {{"id", "900"}, {"visible", "0"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=show id=900.3 value=0"), "the menu switches the window off: the name is not on screen");
+    places.Move((uintptr_t)&t, Say);
+    Check(SaidOnly(nullptr), "and that is not said twice");
+    t.attrs = {{"id", "900"}, {"visible", "1"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=show id=900.3 value=1"), "the menu closes: it is back");
+    t.attrs = {{"id", "900.3"}, {"layered", "1"}, {"stack", "0"}};
+    places.Change((uintptr_t)&t);
+    places.Piece('n', "\xe3\x83\xad", false, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=392 y=516 size=26 hidden=0 text=\xe3\x83\xad"), "text laid out after the layer was chosen again starts over; hidden=0 when the engine got the original");
+    places.Piece('n', "a\x01", true, Say);
+    Check(SaidOnly(nullptr), "a piece with a control code joins nothing");
+
+    t.attrs = {{"id", "sel.1.2"}, {"layered", "1"}};
+    places.Change((uintptr_t)&t);
+    t.attrs = {{"size", "24"}};
+    places.Font((uintptr_t)&t);
+    Check(!places.Role(roles), "a layer no tag ever placed has no place: no role");
+    t.attrs = {{"id", "sel.1"}, {"left", "300"}, {"top", "200"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(places.Role(roles) == 'o', "a choice button placed by its parent has a role");
+    places.Piece('o', "A", true, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=choice id=sel.1.2 x=300 y=200 size=24 hidden=1 text=A"), "a choice is said");
+    places.Return();
+    Check(places.Role(roles) == 'n', "[/chgmsg] returns to the layer before");
+    t.attrs = {{"id", "sel.1"}, {"xscale", "120"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=sel.1.2"), "a scaled layer has no known place: its text is taken back");
+    t.attrs = {{"id", "sel.1.2"}, {"layered", "1"}};
+    places.Change((uintptr_t)&t);
+    Check(!places.Role(roles), "and nothing more is blanked in it");
+    t.attrs = {{"id", "sel.1"}, {"xscale", "100"}, {"yscale", "100"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(places.Role(roles) == 'o', "until the scale is back at 100");
+    places.Piece('o', "A", true, Say);
+    Said.clear();
+    t.attrs = {{"id", "sel.1"}, {"param", "top"}, {"from", "200"}, {"to", "260"}, {"time", "200"}};
+    places.Tween((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=choice id=sel.1.2 x=300 y=260 size=24 hidden=1 text=A"), "a button slides: it is said where the tween ends");
+    t.attrs = {{"id", "sel.1"}, {"param", "alpha"}, {"from", "0"}, {"to", "255"}};
+    places.Tween((uintptr_t)&t, Say);
+    Check(SaidOnly(nullptr), "a fade moves nothing");
+    t.attrs = {{"id", "sel.1"}, {"param", "yscale"}, {"from", "100"}, {"to", "0"}};
+    places.Tween((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=sel.1.2"), "a tween that ends scaled leaves no known place");
+    t.attrs = {{"id", "sel.1"}, {"param", "yscale"}, {"from", "0"}, {"to", "100"}};
+    places.Tween((uintptr_t)&t, Say);
+    t.attrs = {{"id", "sel.1.2"}, {"layered", "1"}};
+    places.Change((uintptr_t)&t);
+    Check(places.Role(roles) == 'o', "one that ends at rest gives it back");
+    places.Return();
+    places.Return();
+    t.attrs = {{"id", "900"}};
+    places.Delete((uintptr_t)&t, Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=900.3") && !places.Role(roles), "the window is removed: its name is gone and its layer has no place");
+    t.attrs = {{"id", "900.3"}, {"layered", "1"}, {"stack", "0"}};
+    places.Change((uintptr_t)&t);
+    t.attrs = {{"size", "26"}};
+    places.Font((uintptr_t)&t);
+    t.attrs = {{"id", "900.3"}, {"left", "1"}, {"top", "2"}};
+    places.Move((uintptr_t)&t, Say);
+    places.Piece('n', "B", true, Say);
+    Said.clear();
+    places.FontInit();
+    Check(!places.Role(roles), "[fontinit] forgets the character height");
+    places.Boot(Say);
+    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=900.3") && !places.Role(roles) && !places.count && !places.textCount, "a reset: every text is gone and nothing is remembered");
+    for (int i = 0; i < 20; i++)
+      places.Return();
+    for (int i = 0; i < 40; i++)
+    {
+      t.attrs = {{"id", "s." + std::to_string(i)}, {"layered", "1"}};
+      places.Change((uintptr_t)&t);
+      t.attrs = {{"size", "20"}};
+      places.Font((uintptr_t)&t);
+      t.attrs = {{"id", "s." + std::to_string(i)}, {"left", "1"}, {"top", "1"}};
+      places.Move((uintptr_t)&t, Say);
+      places.Piece('o', "x", true, Say);
+    }
+    Check(places.textCount == 16 && places.depth == 16, "more texts and a deeper stack than the tables hold stay in bounds");
+    for (int i = 0; i < 300; i++)
+    {
+      t.attrs = {{"id", "p." + std::to_string(i)}, {"left", "1"}};
+      places.Move((uintptr_t)&t, Say);
+    }
+    Check(places.count == 192, "more layers than the table holds: the oldest are replaced");
+
+    char blank[32];
+    Check(Places::Blank("\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80\xe3\x80\x80\xe3\x80\x80"), "a name becomes as many ideographic spaces");
+    Check(Places::Blank("A\xe5\xae\xa4 1", blank, sizeof(blank)) && !strcmp(blank, " \xe3\x80\x80  "), "ASCII becomes ASCII spaces: the layer keeps its width");
+    Check(Places::Blank("\xf0\x9f\x98\x80", blank, sizeof(blank)) && !strcmp(blank, "\xe3\x80\x80"), "a character outside the basic plane is one blank");
+    Check(!Places::Blank("\xe3\x83", blank, sizeof(blank)) && !Places::Blank("\xff", blank, sizeof(blank)), "a text that is not UTF-8 is left to the engine");
+    char tiny[4];
+    Check(!Places::Blank("\xe3\x83\x9e\xe3\x83\xab", tiny, sizeof(tiny)), "blanks that do not fit are not cut");
+    Said.clear();
+  }
 
   const unsigned char prologue[] = {0x55, 0x8b, 0xec};
   memcpy(Code + 0x180, prologue, sizeof(prologue));
