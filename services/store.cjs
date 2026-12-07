@@ -142,13 +142,37 @@ function openStore(root) {
   const folder = path.join(root, 'data');
   fs.mkdirSync(folder, { recursive: true });
   const brand=require('./brand-migration.cjs');brand.relocateConfig(root);
-  const db = new DatabaseSync(brand.databasePath(root));
+  const file=brand.databasePath(root),db = new DatabaseSync(file);
   /* 2026-12-08 (owner-approved, docs/perf-baseline.md): write-ahead log. In the old rollback-journal mode every statement outside
      a transaction locked the file again and looked for a hot journal (~90 µs on Windows), and a writer waited for every reader
      (the service, its worker threads, a second process). The mode is stored in the file, so an existing database switches on
      its first open here; it stays a single megulit.sqlite plus -wal/-shm beside it (backup.cjs exports through the SQLite
      backup API and checkpoints before a restore). Commits stay synchronous=FULL, as before. */
   db.exec('PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
+  if(migrated.get(file)!==migrationState(db,file)){if(migrateStore(db,root))migrated.set(file,migrationState(db,file));else migrated.delete(file);}
+  reconcileRemovedGames(db);
+  /* 2026-11-15 the store is opened for every service request, and the duplicate scan reads every game row and its files:
+     a CPU profile of the host (沙耶の唄, in-place drawing) showed 25 of 48 s inside dedupe, single stalls up to 3.2 s, which
+     held every message behind it (the page's characters arrived in bursts). It runs on the first open of a process and
+     again only when the games table changed (rows added, removed or hidden). */
+  try{const g=db.prepare('SELECT COUNT(*) c,COALESCE(MAX(id),0) m,COALESCE(SUM(removed_at IS NOT NULL),0) r,COALESCE(SUM(hidden_at IS NOT NULL),0) h FROM games').get(),mark=[g.c,g.m,g.r,g.h].join('/');
+   if(dedupeMark.get(root)!==mark){require('./library-dedupe.cjs').dedupe(db,root);const d=db.prepare('SELECT COUNT(*) c,COALESCE(MAX(id),0) m,COALESCE(SUM(removed_at IS NOT NULL),0) r,COALESCE(SUM(hidden_at IS NOT NULL),0) h FROM games').get();dedupeMark.set(root,[d.c,d.m,d.r,d.h].join('/'));}
+  }catch(error){console.warn('library dedupe',error.message);}
+  return db;
+}
+/* 2026-12-08 (perf, docs/perf-baseline.md): every service request opens the store, and running the whole schema script and every
+   migration check took 5-8 ms of each (the reader asks once per line). They run the first time a process opens a database
+   file, and again whenever that file, its schema (PRAGMA schema_version) or its migration markers (the keys of meta) are not
+   what they were when they last ran here: another process changing the schema, a restored backup (a new file) or a marker
+   written or removed all bring the full run back. Every migration is gated by a meta marker, so a skipped run would have
+   done nothing; a migration that failed (a locked settings file) leaves nothing recorded, so the next open tries again. */
+const migrated=new Map();
+function migrationState(db,file){
+  try{const ino=fs.statSync(file).ino,version=db.prepare('PRAGMA schema_version').get().schema_version,meta=db.prepare("SELECT COUNT(*) n,COALESCE(group_concat(key,char(1)),'') k FROM (SELECT key FROM meta ORDER BY key)").get();
+   return [ino,version,meta.n,meta.k].join('|');}catch{return '';}
+}
+function migrateStore(db,root){
+  const brand=require('./brand-migration.cjs');let ok=true;
   db.exec(SCHEMA);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
@@ -171,20 +195,12 @@ function openStore(root) {
   require('./saved-sentences.cjs').migrate(db);
   require('./visible-learning.cjs').install(db);
   require('./series-migration.cjs').migrateSeries(db,root);
-  try{require('./wait-marker-migration.cjs').migrateWaitMarker(db,root);}catch(error){console.warn('wait marker migration',error.message);}
-  try{require('./font-follow-migration.cjs').migrateFontFollow(db,root);}catch(error){console.warn('font follow migration',error.message);}
-  try{require('./ruby-font-migration.cjs').migrateRubyFont(db,root);}catch(error){console.warn('ruby font migration',error.message);}
-  try{require('./japanese-font-migration.cjs').migrateJapaneseFont(db,root);}catch(error){console.warn('japanese font migration',error.message);}
-  try{require('./hook-profile-migration.cjs').migrateHookProfile(db,root);}catch(error){console.warn('hook profile migration',error.message);}
-  reconcileRemovedGames(db);
-  /* 2026-11-15 the store is opened for every service request, and the duplicate scan reads every game row and its files:
-     a CPU profile of the host (沙耶の唄, in-place drawing) showed 25 of 48 s inside dedupe, single stalls up to 3.2 s, which
-     held every message behind it (the page's characters arrived in bursts). It runs on the first open of a process and
-     again only when the games table changed (rows added, removed or hidden). */
-  try{const g=db.prepare('SELECT COUNT(*) c,COALESCE(MAX(id),0) m,COALESCE(SUM(removed_at IS NOT NULL),0) r,COALESCE(SUM(hidden_at IS NOT NULL),0) h FROM games').get(),mark=[g.c,g.m,g.r,g.h].join('/');
-   if(dedupeMark.get(root)!==mark){require('./library-dedupe.cjs').dedupe(db,root);const d=db.prepare('SELECT COUNT(*) c,COALESCE(MAX(id),0) m,COALESCE(SUM(removed_at IS NOT NULL),0) r,COALESCE(SUM(hidden_at IS NOT NULL),0) h FROM games').get();dedupeMark.set(root,[d.c,d.m,d.r,d.h].join('/'));}
-  }catch(error){console.warn('library dedupe',error.message);}
-  return db;
+  try{require('./wait-marker-migration.cjs').migrateWaitMarker(db,root);}catch(error){console.warn('wait marker migration',error.message);ok=false;}
+  try{require('./font-follow-migration.cjs').migrateFontFollow(db,root);}catch(error){console.warn('font follow migration',error.message);ok=false;}
+  try{require('./ruby-font-migration.cjs').migrateRubyFont(db,root);}catch(error){console.warn('ruby font migration',error.message);ok=false;}
+  try{require('./japanese-font-migration.cjs').migrateJapaneseFont(db,root);}catch(error){console.warn('japanese font migration',error.message);ok=false;}
+  try{require('./hook-profile-migration.cjs').migrateHookProfile(db,root);}catch(error){console.warn('hook profile migration',error.message);ok=false;}
+  return ok;
 }
 
 function reconcileRemovedGames(db){
