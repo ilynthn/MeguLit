@@ -82,6 +82,7 @@ const DOMAINS={
  'hide.gpuBodyRecheck':{bool:true},
  'hide.nameChannel':{enum:[null,'stream','script','font','inline']},
  'hide.nameBrackets':{enum:[null,'【】','［］']},
+ 'hide.skipHidden':{regexList:{max:8,chars:100}},
  'choice.ocrLoose':{bool:true},
  'selfCheck.window':{number:[5,200]},
  'selfCheck.minLines':{number:[1,200]},
