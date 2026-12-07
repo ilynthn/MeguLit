@@ -41,7 +41,7 @@ test('隐藏只改 CanvasRenderer 透明度、记住原值并在关掉、断开�
  const hide=read('native/megulithook/Il2cppUiHide.h');
  assert.doesNotMatch(hide,/"set_text"|unity_ui_string_embed_fun|_string_new/,'never writes the text');
  assert.match(hide,/"get_canvasRenderer"/);assert.match(hide,/"UnityEngine\.CanvasRenderer::GetAlpha\(\)"/);assert.match(hide,/"UnityEngine\.CanvasRenderer::SetAlpha\(System\.Single\)"/);assert.match(hide,/Find\(renderer, "get_cull", 0\)\) && \(SetMethod = Find\(renderer, "set_cull", 1\)/,'a build that stripped the alpha calls is culled instead');
- assert.match(hide,/Hidden h\{component, renderer, A\.gc_new\(component, false\), saved, name, line, 0\}/);
+ assert.match(hide,/Hidden h\{component, renderer, Keep\(component\), saved, name, line, 0\}/);
  assert.match(hide,/SetAlpha\(h\.renderer, h\.saved\)/);
  assert.match(hide,/if \(Detaching \|\| !Names\(\) \|\| !HaveStream \|\| !check_embed_able\(Stream\)\) \{ RestoreAll\(\);/);
  assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*MeguLitUiHideBeforeDetach\(\);/);
