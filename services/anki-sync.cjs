@@ -79,12 +79,21 @@ class AnkiSync{
   const progress=this.db.prepare('SELECT value FROM meta WHERE key=?'),saved=progress.get(key)?.value;
   const start=saved?notes.findIndex(n=>n.noteId===Number(saved))+1:0,matches=[];
   let attempts=0,lastAttempt,more=false;
+  /* 2026-12-08 (perf, docs/perf-baseline.md): each statement is prepared once per sync, and a link is written without running
+     the table setup again (the constructor did it): 5000 cards took 2.6 s, most of it in link() -> schema() per card. The links
+     are read in one query: each statement outside a transaction locks the file again (~90 µs on Windows), 5000 of them per sync */
+  const links=new Map(this.db.prepare('SELECT note_id,word_id FROM anki_links').all().map(r=>[r.note_id,r.word_id]));
+  const q={bySpelling:this.db.prepare('SELECT id,reading FROM vocabulary WHERE spelling=?'),
+   word:this.db.prepare('SELECT id FROM vocabulary WHERE id=?'),trashed:this.db.prepare('SELECT 1 FROM word_trash WHERE word_id=?'),
+   add:this.db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)'),
+   link:this.db.prepare('INSERT OR REPLACE INTO anki_links VALUES(?,?)'),status:this.db.prepare('UPDATE vocabulary SET status=? WHERE id=? AND status!=?'),
+   synced:this.db.prepare('INSERT OR IGNORE INTO anki_synced_reviews VALUES(?,?)'),review:this.db.prepare('INSERT INTO review_events(word_id,reviewed_at) VALUES(?,?)')};
   for(let i=0;i<notes.length;i++){
    const index=(start+i)%notes.length,note=notes[index];if(!Number.isSafeInteger(note.noteId))continue;
-   const linked=this.db.prepare('SELECT word_id FROM anki_links WHERE note_id=?').get(note.noteId);let entry=null,wordId=linked?.word_id;
+   const linked=links.has(note.noteId)?{word_id:links.get(note.noteId)}:undefined;let entry=null,wordId=linked?.word_id;
    if(!linked){
     const rawWord=String(note.word||''),rawReading=String(note.reading||''),wantReading=hira(rawReading)||(!KANJI.test(rawWord)?hira(rawWord):'');
-    const rows=this.db.prepare('SELECT id,reading FROM vocabulary WHERE spelling=?').all(rawWord);
+    const rows=q.bySpelling.all(rawWord);
     const existing=rows.find(row=>String(row.reading||'')===rawReading)||(wantReading?rows.find(row=>hira(row.reading)===wantReading):null);
     wordId=existing?.id;
     if(!wordId&&note.word){
@@ -96,13 +105,13 @@ class AnkiSync{
   }
   const resolved=matches.filter(Boolean);
   const result={linked:0,imported:0,reviews:0,status:0,skipped:notes.length-resolved.length};this.db.exec('BEGIN IMMEDIATE');
-  try{for(const{note,wordId,entry,linked}of resolved){let word=this.db.prepare('SELECT id FROM vocabulary WHERE id=?').get(wordId);
+  try{for(const{note,wordId,entry,linked}of resolved){let word=q.word.get(wordId);
     // A user deletion has priority over importing an Anki note again.
-    if(!word&&(linked||this.db.prepare('SELECT 1 FROM word_trash WHERE word_id=?').get(wordId))){result.skipped++;continue;}
-    if(!word&&entry){this.db.prepare('INSERT INTO vocabulary(id,spelling,reading,definitions,status,created_at,original) VALUES(?,?,?,?,0,?,?)').run(wordId,entry.spellings?.[0]||entry.readings?.[0]||note.word,entry.readings?.[0]||note.reading||'',JSON.stringify(entry.definitions||[]),Math.floor(note.noteId/1000),JSON.stringify({entry,noteId:note.noteId,origin:'anki'}));result.imported++;word={id:wordId};}
-    if(!word)continue;link(this.db,wordId,note.noteId);result.linked++;
-    const status=Number(note.status);if(Number.isInteger(status)&&status>=0&&status<=4)result.status+=Number(this.db.prepare('UPDATE vocabulary SET status=? WHERE id=? AND status!=?').run(status,wordId,status).changes);
-    for(const id of note.reviews||[]){if(!Number.isSafeInteger(id)||id<0)continue;const inserted=this.db.prepare('INSERT OR IGNORE INTO anki_synced_reviews VALUES(?,?)').run(id,wordId);if(inserted.changes){this.db.prepare('INSERT INTO review_events(word_id,reviewed_at) VALUES(?,?)').run(wordId,Math.floor(id/1000));result.reviews++;}}
+    if(!word&&(linked||q.trashed.get(wordId))){result.skipped++;continue;}
+    if(!word&&entry){q.add.run(wordId,entry.spellings?.[0]||entry.readings?.[0]||note.word,entry.readings?.[0]||note.reading||'',JSON.stringify(entry.definitions||[]),Math.floor(note.noteId/1000),JSON.stringify({entry,noteId:note.noteId,origin:'anki'}));result.imported++;word={id:wordId};}
+    if(!word)continue;q.link.run(wordId,note.noteId);result.linked++;
+    const status=Number(note.status);if(Number.isInteger(status)&&status>=0&&status<=4)result.status+=Number(q.status.run(status,wordId,status).changes);
+    for(const id of note.reviews||[]){if(!Number.isSafeInteger(id)||id<0)continue;const inserted=q.synced.run(id,wordId);if(inserted.changes){q.review.run(wordId,Math.floor(id/1000));result.reviews++;}}
    }
    if((more||saved)&&progress.get(key)?.value===saved){
     if(more)this.db.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)').run(key,String(lastAttempt));
