@@ -5,7 +5,8 @@
    认的格式：TXT（UTF-8 / UTF-16 / GBK / GB18030，自动判断）、Markdown、HTML / XHTML（网页另存）、MHTML、DOCX、EPUB，
    以及装着这些文件的 ZIP、文件夹（一个文件一话，或者一个文件一整本，都行）。
    读出来的东西只在本机用，这里不联网。
-   返回 { title, chapters: [{ title, blocks: [{ t: 'p', text }], file }], files: [{ name, format, chapters }], skipped: [{ name, reason }] } */
+   返回 { title, chapters: [{ title, volume, blocks: [{ t: 'p', text }], file }], files: [{ name, format, chapters }], skipped: [{ name, reason }] }
+   skipped 的 reason：format 不认识的格式 / empty 没有正文 / missing 找不到 / damaged 损坏 / locked 有密码 / large 太大 */
 const fs = require('node:fs');
 const path = require('node:path');
 const zip = require('../../core/zip-extract.cjs');
@@ -36,12 +37,12 @@ const heading = (line, previousBlank, index) => {
   return ZH_HEADINGS.some(pattern => pattern.test(text)) || looksLikeHeading(line, previousBlank, index);
 };
 
-/* 下载站、录入组留在文件里的话：网址、出处声明、「请在 24 小时内删除」之类，不是正文 */
+/* 下载站、录入组留在文件里的话：网址、出处声明、「请在 24 小时内删除」之类，不是正文。只看短行：正文里长长的一段碰巧带上这些词的不动 */
 const BOILERPLATE = /https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|本文来自|本书来自|更多精彩|TXT\s*(?:手机)?电子书|电子书下载|轻之国度|輕之國度|lightnovel\.(?:cn|us)|wenku8|轻小说文库|輕小說文庫|仅供.{0,10}(?:学习|试阅|交流)|僅供.{0,10}(?:學習|試閱|交流)|24\s*小时内删除|24\s*小時內刪除|禁[作止]商业|不负担任何责任|^(?:录入|錄入|图源|圖源|扫图|掃圖|修图|修圖|翻译|翻譯|校对|校對|润色|潤色|发布|發布|转自|轉自)\s*[:：]/i;
 /* 网页另存带下来的翻页条：整行只有「上一章 目录 下一章」这类词 */
 const NAVIGATION = /^(?:(?:上一?[章页頁话話节節篇]|下一?[章页頁话話节節篇]|返回(?:目录|目錄|书页|書頁|首页|首頁|顶部|頂部)?|目录|目錄|首页|首頁|[+＋]?书签|[+＋]?書籤|加入书[签架]|加入書[籤架]|推荐本书|推薦本書|点赞|點贊|投票|举报|舉報)[\s　|｜·>＞<＜←→«»-]*)+$/;
 /* 零宽字符、BOM 之类看不见的格式符（Unicode Cf）去掉 */
-const clean = lines => lines.map(line => String(line).replace(/\p{Cf}/gu, '').trim()).filter(line => line && !BOILERPLATE.test(line) && !NAVIGATION.test(line));
+const clean = lines => lines.map(line => String(line).replace(/\p{Cf}/gu, '').trim()).filter(line => line && !(line.length <= 80 && BOILERPLATE.test(line)) && !NAVIGATION.test(line));
 const SENTENCE = /[。！？!?…」』]/;
 const sizeOf = chapter => chapter.blocks.reduce((sum, block) => sum + block.text.length, 0);
 
@@ -127,7 +128,10 @@ function fromMarkdown(bytes) {
 }
 
 /* HTML：h1–h3 是章节标题；编码看 <meta charset> 和 BOM，没写的按 TXT 的办法猜 */
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
 function decodeHtml(bytes) {
+  /* 读得通 UTF-8 的就是 UTF-8：另存、转存过的网页常常内容已经是 UTF-8，<meta> 里还写着原来的 GBK */
+  try { return strictUtf8.decode(bytes); } catch { /* 不是 UTF-8，看网页自己写的编码 */ }
   const head = bytes.subarray(0, 2048).toString('latin1');
   const declared = /charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1]?.toLowerCase();
   if (declared && !/^utf-?8$/.test(declared)) {
@@ -201,7 +205,7 @@ function fromMhtml(bytes) {
     } else data = Buffer.from(body, 'latin1');
     const charset = /charset\s*=\s*"?([\w-]+)/i.exec(headers)?.[1];
     let text;
-    try { text = charset ? new TextDecoder(/^(?:gb2312|gbk)$/i.test(charset) ? 'gb18030' : charset).decode(data) : decodeHtml(data); } catch { text = decodeHtml(data); }
+    try { text = charset && !/^utf-?8$/i.test(charset) ? new TextDecoder(/^(?:gb2312|gbk)$/i.test(charset) ? 'gb18030' : charset).decode(data) : decodeHtml(data); } catch { text = decodeHtml(data); }
     return [{ type, text }];
   });
   const page = parts.find(part => part.type === 'text/html');
@@ -333,9 +337,10 @@ async function readTranslation(paths) {
       }
     } catch (error) { skipped.push({ name: source.name, reason: reasonOf(error) }); }
   }
-  /* 没写书名的：选的是一个文件、压缩包或文件夹，就叫它的名字 */
+  /* 没写书名的：选的是一个文件、压缩包或文件夹，就叫它的名字（文件夹名里的点不是扩展名） */
   const picked = (Array.isArray(paths) ? paths : [paths]).map(String).filter(Boolean);
-  if (!title && picked.length) title = picked.length === 1 ? stem(picked[0].replace(/[\\/]+$/, '')) : path.basename(path.dirname(picked[0]));
+  const isFolder = target => { try { return fs.statSync(target).isDirectory(); } catch { return false; } };
+  if (!title && picked.length) title = picked.length > 1 ? path.basename(path.dirname(picked[0])) : isFolder(picked[0]) ? path.basename(picked[0]) : stem(picked[0]);
   return { title, chapters: joinPages(chapters), files, skipped };
 }
 

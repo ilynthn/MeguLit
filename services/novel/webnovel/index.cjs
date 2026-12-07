@@ -363,7 +363,7 @@ async function importTranslation(root, request) {
   const summary = { title: book.title, chapters: book.chapters.length, files: book.files, skipped: book.skipped };
   if (!book.chapters.length) return { imported: false, ...summary };
   writeJson(translationFile(root, id), { v: 1, at: Date.now(), title: book.title, files: book.files,
-    chapters: book.chapters.map(({ title, blocks }) => ({ title, blocks })) });
+    chapters: book.chapters.map(({ title, volume, blocks }) => ({ title, volume, blocks })) });
   forgetPairing(root, id);
   return { imported: true, ...summary };
 }

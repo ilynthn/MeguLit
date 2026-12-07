@@ -69,6 +69,12 @@ test('下载站留在文件里的东西不算正文：出处声明、网址、�
   const page = sample.html().replace('<div class="footer">', '<p>上一章 | 目录 | 下一章</p><p>加入书签 推荐本书</p><div class="footer">');
   const saved = await readTranslation([put(dir, 'page.html', page)]);
   assert.deepEqual(told(saved), WHOLE, '网页里的导航、脚本、样式、页脚都不在正文里');
+  /* 内容已经是 UTF-8、<meta> 里还写着 GBK 的网页（另存、转存过的）照 UTF-8 读 */
+  assert.deepEqual(told(await readTranslation([put(dir, 'resaved.html', sample.html(sample.CHAPTERS, 'gbk'))])), WHOLE);
+  /* 正文里长长的一段碰巧带着「更多精彩」的不是出处声明 */
+  const long = '他说更多精彩的故事还在后面，' + '于是大家又坐了下来，听他把那个关于旧书店的故事从头讲了一遍。'.repeat(3);
+  const kept = await readTranslation([put(dir, 'long.txt', ['第一话 测试', '', long, '更多精彩请访问本站', ''].join('\n'))]);
+  assert.deepEqual(told(kept), [['第一话 测试', [long]]]);
 });
 
 test('页面上藏起来的字不算正文：站点混在正文里的隐藏重复段落按存下来的样式规则去掉，只在特定条件下才藏的不动', async t => {
@@ -118,6 +124,10 @@ test('卷名记在后面各话上；第一个章名之前的长前言留着', as
   assert.deepEqual(book.chapters.map(chapter => [chapter.volume, chapter.title]),
     [['第一卷 雨', first.title], ['第一卷 雨', second.title], ['第二卷 晴', third.title]]);
   const preface = '这是一段写在第一话之前的前言。'.repeat(40);
+  /* 卷名跟着存进本机那份，目录里按卷分组 */
+  const root = tempRoot(t);
+  await webnovel.importTranslation(root, { id: NCODE, paths: [path.join(dir, 'volumes.txt')] });
+  assert.deepEqual((await webnovel.work(root, { id: NCODE }, site([]))).zh.chapters.map(chapter => chapter.volume), ['第一卷 雨', '第一卷 雨', '第二卷 晴']);
   const withPreface = await readTranslation([put(dir, 'preface.txt', [preface, '', ...body(first)].join('\n'))]);
   assert.deepEqual(withPreface.chapters.map(chapter => chapter.title), ['', first.title]);
 });
@@ -130,6 +140,8 @@ test('一话一个文件：文件夹、文件名是 GBK 的压缩包、几种格
   const folder = await readTranslation([path.join(dir, '汉化')]);
   assert.deepEqual(told(folder), sample.CHAPTERS.map((chapter, index) => [`第${numbers[index]}话`, chapter.lines]), '文件里没有章名的，话名取文件名；第 2 话排在第 10 话前面');
   assert.equal(folder.title, '汉化', '书名取文件夹名');
+  put(dir, '汉化 v1.2/第1话.txt', sample.gbk(sample.chapterText(sample.CHAPTERS[0])));
+  assert.equal((await readTranslation([path.join(dir, '汉化 v1.2')])).title, '汉化 v1.2', '文件夹名里的点不是扩展名');
   assert.deepEqual(folder.skipped, [], '文件夹里别的文件（图片）不算读不了的');
 
   const names = sample.CHAPTERS.map((chapter, index) => `某汉化组/第${numbers[index]}话 ${chapter.title.split(' ')[1]}.txt`);
@@ -207,6 +219,7 @@ test('导入整本 GBK 的 TXT：存在本机，按话配上，每一话逐句�
   assert.deepEqual(work.zh.chapters.map(chapter => chapter.title), sample.CHAPTERS.map(chapter => chapter.title));
   assert.deepEqual(work.chapters.map(match => [match.zh, match.sure]), [[0, true], [1, true], [2, true]], '三话按话名配上');
   assert.equal(work.perfect, null, '还没读过任何一话，没有判定');
+  assert.deepEqual(work.zh.chapters[0], { id: '1', title: sample.CHAPTERS[0].title, volume: '' });
 
   for (let index = 0; index < 3; index++) {
     const result = await webnovel.chapter(root, ask(work, index), options);
