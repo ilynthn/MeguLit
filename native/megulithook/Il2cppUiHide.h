@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 #include "UnityRoles.h"
+#include "UnityChoiceText.h"
 
 bool check_embed_able(const ThreadParam &tp);
 
@@ -40,7 +41,7 @@ namespace Il2cppUiHide
   typedef void *(*icall_t)(const char *);
   struct Api { class_of_t class_of; method_t method; parent_t parent; invoke_t invoke; unbox_t unbox; gc_new_t gc_new; gc_free_t gc_free; icall_t icall; };
   static Api A{};
-  static volatile LONG Armed = 0, On = 0, NameOn = 0, Detaching = 0;
+  static volatile LONG Armed = 0, On = 0, NameOn = 0, ChoiceBoxes = 0, ChoiceHide = 0, Detaching = 0;
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
   static void (*InstallOwners)() = nullptr; // UnityEngine.cpp: the framework owner hooks (UnityRoles.h), made the first time this game asks for the name hide
@@ -318,7 +319,8 @@ namespace Il2cppUiHide
     if (!On) for (auto &p : Seen) p.hidden = false;
   }
 
-  // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1
+  // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1, bit 2 unityChoiceBoxes=1,
+  // bit 3 unityChoiceHide=1 (which reports the boxes too)
   static int Asked()
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
@@ -340,7 +342,8 @@ namespace Il2cppUiHide
     }
     if (line.compare(0, 5, "#cfg ")) return 0;
     line = " " + line + " ";
-    return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0);
+    return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0) |
+           (line.find(" unityChoiceBoxes=1 ") != std::string::npos ? 4 : 0) | (line.find(" unityChoiceHide=1 ") != std::string::npos ? 12 : 0);
   }
   static DWORD WINAPI Watch(void *)
   {
@@ -354,13 +357,15 @@ namespace Il2cppUiHide
         Msg::Log(frame ? "ToMe_UIHIDE on canvas" : "ToMe_UIHIDE off: no canvas update method");
         if (!frame) return 0;
       }
-      if ((asked & 2) && frame && !owners)
+      if ((asked & 14) && frame && !owners)
       {
         owners = true;
         if (InstallOwners) InstallOwners();
       }
       InterlockedExchange(&On, (asked & 1) && frame ? 1 : 0);
       InterlockedExchange(&NameOn, (asked & 2) && frame ? 1 : 0);
+      InterlockedExchange(&ChoiceBoxes, (asked & 4) && frame ? 1 : 0);
+      InterlockedExchange(&ChoiceHide, (asked & 8) && frame ? 1 : 0);
       Sleep(1000);
     }
   }
@@ -419,8 +424,168 @@ namespace Il2cppUiHide
   // UnityEngine.cpp, the entry of a framework owner's site method (main thread): UnityRoles.h keeps the owner
   static void Met(void *owner, int row)
   {
-    if (!Names()) return;
+    if (!Names() && !ChoiceBoxes) return;
     __try { UnityRoles::Met(owner, row); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
+
+  // ---- choice labels (UnityChoiceText.h): the labels a framework row names as options, told on Naninovel's choice wire -------
+  struct Choice { void *component; uintptr_t handle; std::wstring text, signature; };
+  static std::vector<Choice> Choices;  // main thread
+  static void *ScreenClass = nullptr;  // UnityEngine.Screen (UnityEngine.cpp looks it up when the owner hooks are made)
+  static ULONGLONG ChoiceNext = 0;
+  static const unsigned ChoicePanel = 0x55; // one panel per game: the framework's own list of options
+  template <class T> static bool Read(void *obj, const char *getter, T &out)
+  {
+    void *boxed = Call(obj, getter);
+    if (!boxed) return false;
+    out = *(T *)A.unbox(boxed);
+    return true;
+  }
+  static bool ScreenSize(int &w, int &h)
+  {
+    static void *width = nullptr, *height = nullptr;
+    if (!ScreenClass) return false;
+    if (!width) { width = A.method(ScreenClass, "get_width", 0); height = A.method(ScreenClass, "get_height", 0); }
+    if (!width || !height) return false;
+    void *exc = nullptr, *bw = A.invoke(width, nullptr, nullptr, &exc);
+    if (exc || !bw) return false;
+    void *bh = A.invoke(height, nullptr, nullptr, &exc);
+    if (exc || !bh) return false;
+    w = *(int *)A.unbox(bw); h = *(int *)A.unbox(bh);
+    return w > 0 && h > 0;
+  }
+  static void GiveBack(void *component)
+  {
+    for (size_t i = 0; i < Shown.size(); i++)
+      if (Shown[i].component == component) { Give(Shown[i]); A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); return; }
+  }
+  static void ChoiceDrop(size_t i)
+  {
+    Msg::Log(L"ToMe_NANICHOICE remove\t%X\t%p", ChoicePanel, Choices[i].component);
+    GiveBack(Choices[i].component);
+    A.gc_free(Choices[i].handle);
+    Choices.erase(Choices.begin() + i);
+    if (Choices.empty()) Msg::Log(L"ToMe_NANICHOICE clear\t%X", ChoicePanel);
+  }
+  static std::wstring Numbers(const UnityChoiceText::Box &b)
+  {
+    return std::to_wstring(b.l) + L"," + std::to_wstring(b.t) + L"," + std::to_wstring(b.r) + L"," + std::to_wstring(b.b);
+  }
+  // The label's rectangle and one estimated box per character, in screen pixels; false while the label has no place yet
+  static bool ChoiceMeasure(const Choice &c, int sw, int sh, std::wstring &layout, std::vector<std::wstring> &glyphs)
+  {
+    using namespace UnityChoiceText;
+    void *rt = Call(c.component, "get_rectTransform");
+    Rect rect{};
+    Matrix matrix{};
+    if (!rt || !Read(rt, "get_rect", rect) || !Read(rt, "get_localToWorldMatrix", matrix)) return false;
+    void *canvas = Call(Call(c.component, "get_canvas"), "get_rootCanvas");
+    int mode = 0;
+    if (!canvas || !Read(canvas, "get_renderMode", mode)) return false;
+    Projection projection{sh, false};
+    if (mode != 0)
+    {
+      void *camera = Call(canvas, "get_worldCamera");
+      if (!camera || !Read(camera, "get_worldToCameraMatrix", projection.view) || !Read(camera, "get_projectionMatrix", projection.projection) ||
+          !Read(camera, "get_pixelRect", projection.viewport)) return false;
+      projection.camera = true;
+    }
+    const bool tmp = IsTmp(c.component);
+    float font = 0, preferred = 0;
+    int size = 0, alignment = 0;
+    if (tmp ? !Read(c.component, "get_fontSize", font) : !Read(c.component, "get_fontSize", size)) return false;
+    if (!tmp) font = (float)size;
+    Read(c.component, "get_alignment", alignment);
+    Read(c.component, "get_preferredWidth", preferred);
+    int horizontal = 0, vertical = 0;
+    Alignment(tmp, alignment, horizontal, vertical);
+    Box bounds{}, em{};
+    if (!projection.box(matrix, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, bounds) || bounds.r <= bounds.l || bounds.b <= bounds.t) return false;
+    if (!projection.box(matrix, 0, 0, 0, font, em) || em.b <= em.t) return false;
+    for (const auto &cell : Estimate(c.text, rect, font, preferred, horizontal, vertical))
+    {
+      Box b{};
+      if (!projection.box(matrix, cell.x0, cell.y0, cell.x1, cell.y1, b)) return false;
+      glyphs.push_back(Numbers(b));
+    }
+    if (glyphs.empty() || glyphs.size() > 320) return false;
+    layout = std::to_wstring(sw) + L"\t" + std::to_wstring(sh) + L"\t" + Numbers(bounds) + L"\t" + std::to_wstring(em.b - em.t);
+    return true;
+  }
+  static void ChoiceSetText(void *component, const wchar_t *text, size_t length)
+  {
+    if (UnityRoles::RoleOf(component).role != UnityRoles::Choice) return;
+    std::wstring s(text, length > 320 ? 320 : length);
+    bool shows = false;
+    for (auto &ch : s) { if (ch < L' ') ch = L' '; if (ch != L' ' && ch != L'\u3000') shows = true; }
+    for (size_t i = 0; i < Choices.size(); i++)
+    {
+      if (Choices[i].component != component) continue;
+      if (!shows) { ChoiceDrop(i); return; }
+      if (Choices[i].text == s) return;
+      Choices[i].text = s; Choices[i].signature.clear();
+      Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
+      return;
+    }
+    if (!shows) return;
+    if (Choices.size() >= 12) ChoiceDrop(0);
+    Choices.push_back({component, A.gc_new(component, false), s, L""});
+    Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
+  }
+  // UnityEngine.cpp, after a text setter saw its string (main thread)
+  static void ChoiceSet(void *component, const wchar_t *text, size_t length)
+  {
+    if (!A.invoke || !component || !text || !(ChoiceBoxes || ChoiceHide)) return;
+    __try { ChoiceSetText(component, text, length); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
+  static void ChoiceTickAll()
+  {
+    int sw = 0, sh = 0;
+    const bool sized = ScreenSize(sw, sh);
+    const bool hide = ChoiceHide && HaveStream && !Detaching && check_embed_able(Stream);
+    for (size_t i = 0; i < Choices.size();)
+    {
+      bool active = false;
+      if (!Read(Choices[i].component, "get_isActiveAndEnabled", active) || !active) { ChoiceDrop(i); continue; }
+      auto &c = Choices[i++];
+      if (hide) HideOne(c.component, true);
+      else if (IsShown(c.component)) GiveBack(c.component);
+      std::wstring layout;
+      std::vector<std::wstring> glyphs;
+      if (!sized || !ChoiceMeasure(c, sw, sh, layout, glyphs))
+      {
+        if (!c.signature.empty()) { c.signature.clear(); Msg::Log(L"ToMe_NANICHOICE lost\t%X\t%p", ChoicePanel, c.component); }
+        continue;
+      }
+      std::wstring signature = layout;
+      for (auto &g : glyphs) signature += L";" + g;
+      if (signature == c.signature) continue;
+      // LunaHost's wide log holds 499 characters: the boxes go out in chunks, the reader takes the layout with the last one
+      const int count = (int)glyphs.size();
+      for (int at = 0; at < count;)
+      {
+        const int start = at;
+        std::wstring chunk = glyphs[at++];
+        while (at < count && chunk.size() + glyphs[at].size() < 290) chunk += L";" + glyphs[at++];
+        Msg::Log(L"ToMe_NANICHOICE box\t%X\t%p\t%ls\t%d\t%d\t%ls", ChoicePanel, c.component, layout.c_str(), start, count, chunk.c_str());
+      }
+      c.signature = signature;
+    }
+  }
+  // once per frame, on the cadence Naninovel's choices use; switched off, every label is forgotten and given back
+  static void ChoiceTick()
+  {
+    if (Choices.empty()) return;
+    __try
+    {
+      if (!(ChoiceBoxes || ChoiceHide) || Detaching) { while (!Choices.empty()) ChoiceDrop(Choices.size() - 1); return; }
+      ULONGLONG now = GetTickCount64();
+      if (now < ChoiceNext) return;
+      ChoiceNext = now + 80;
+      ChoiceTickAll();
+    }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
 
@@ -549,6 +714,7 @@ namespace Il2cppUiHide
   // Once per frame (main thread): keep the alpha at 0 while the stream stays on, give it back once it is not
   static void Frame()
   {
+    ChoiceTick();
     if (!HaveStream && !Detaching && Enabled()) Late();
     if (Shown.empty() && !HaveStream) { if (Restored) SetEvent(Restored); return; }
     __try

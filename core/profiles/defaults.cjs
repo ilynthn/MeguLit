@@ -294,6 +294,16 @@ module.exports={
      control file '#cfg ... unityNameHide=1'; which component is the name plate: native/megulithook/UnityRoles.h). false = the
      kernel: the game's name plate stays as the game draws it */
   unityNameHide:false,
+  /* 2026-12-08 (Unity frameworks whose option label is a field of the framework's own component: Utage AdvUguiSelection): the
+     label of each option on screen is reported with its place (its rectangle and one estimated box per character), on the wire
+     Naninovel's choices already use, so the reader places its reading and translation by the label instead of looking for the
+     option on the picture (native/megulithook/UnityChoiceText.h, control file '#cfg ... unityChoiceBoxes=1'). Nothing of the game
+     changes. false = the kernel: the options come from the script alone */
+  unityChoiceBoxes:false,
+  /* with the boxes above, the option's own label draws nothing while the dialogue is hidden, and the reader draws the option in
+     its place (hookGlyphExtra -> OverlayPlacement.extras, kind 'o'); the button and its click stay the game's. Control file
+     '#cfg ... unityChoiceHide=1'. false = the kernel: the game draws its options */
+  unityChoiceHide:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */

@@ -15,6 +15,28 @@ function captionGlyphs(raw,text){
  return indices;
 }
 
+/* draw.unityChoiceHide: the game's option labels draw nothing (native/megulithook/UnityChoiceText.h), so each measured option is
+   handed to the channel the font layer's names and options already use (HookNative.glyphExtra 'placed' ->
+   OverlayPlacement.extras -> the reader draws it in place): the option's text with one box per character in screen pixels.
+   An option that left the screen, lost its place or changed is taken back. Without the key nothing is placed. */
+function placeOptions(hooks,visible){
+ const on=require('./profiles/index.cjs').get(hooks.profile,'draw.unityChoiceHide',false)===true;
+ const S=hooks.unityPlacedOptions;
+ if(!on&&!S)return;
+ const state=S||(hooks.unityPlacedOptions={ids:new Map(),next:1,placed:new Map()}),now=new Map();
+ if(on)for(const b of visible){
+  const glyphs=b.box?.glyphs;
+  if(!glyphs?.length||glyphs.length!==[...b.text].length)continue;
+  let id=state.ids.get(b.text);
+  if(!id){id=state.next++;state.ids.set(b.text,id);if(state.ids.size>64)state.ids.delete(state.ids.keys().next().value);}
+  const rects=glyphs.map(([l,t,r,bottom])=>[l,t,r-l,bottom-t]),key=JSON.stringify([b.text,rects,b.box.sw,b.box.sh]);
+  now.set(id,key);
+  if(state.placed.get(id)!==key)hooks.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:'o',text:b.text,rects,canvas:[b.box.sw,b.box.sh]});
+ }
+ for(const id of state.placed.keys())if(!now.has(id))hooks.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
+ state.placed=now;
+}
+
 // Each bridge owns its panel map. A hidden panel can be shown again with the
 // same buttons; removing a button (or clearing its panel) retires its ID.
 function choice(hooks,panels,m){
@@ -53,6 +75,7 @@ function choice(hooks,panels,m){
  const buttons=[];
  for(const p of panels.values())if(p.visible)buttons.push(...p.buttons.values());
  const visible=buttons.slice(0,12),next=visible.map(b=>b.text),previous=hooks.naninovelOptions;
+ placeOptions(hooks,hooks.choiceReaderAllowed?.()===false?[]:visible);
  if(hooks.choiceReaderAllowed?.()===false||!next.length){
   if(previous)hooks.clearChoices('Naninovel panel closed');
   return;

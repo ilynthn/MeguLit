@@ -111,6 +111,8 @@ const settingNames = {
  'draw.kemcoSprites':'采集 KEMCO 文字精灵',
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.unityNameHide':'Unity 隐藏游戏自带的名字框',
+ 'draw.unityChoiceBoxes':'Unity 上报选项文字的位置',
+ 'draw.unityChoiceHide':'Unity 隐藏游戏自带的选项文字',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.engineTable':'引擎绘制参数',

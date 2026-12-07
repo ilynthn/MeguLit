@@ -12,6 +12,7 @@
      Naninovel  RevealableTextPrinterPanel: revealableText -> body (the RevealableText itself), authorNamePanel -> name
                 (AuthorNameTMProPanel keeps its TextMeshProUGUI in textCompCache)
      Fungus     SayDialog: storyText -> body, nameText -> name (uGUI; a TextMeshPro text set through TextAdapter has no field)
+     Utage      AdvUguiSelection: text / textMeshPro -> the label of one option (role choice)
    The owner is met at one of its site methods (the hook reads `this`); a text no row holds keeps the object-name rule
    (an object called name / speaker / author up to two levels above the text). */
 
@@ -21,6 +22,7 @@ const OWNERS=[
  ['naninovel',['Elringus.Naninovel.Runtime','Naninovel.Runtime','Assembly-CSharp'],'Naninovel.UI','RevealableTextPrinterPanel',{revealableText:'line',authorNamePanel:'name'},
   [['SetMessages',1],['AddMessage',1],['AppendText',1],['SetAuthorNameText',1],['set_PrintedText',1],['set_AuthorNameText',1]]],
  ['fungus',['Assembly-CSharp','Fungus','Fungus.Runtime'],'Fungus','SayDialog',{storyText:'line',nameText:'name'},[['SetCharacterName',2],['SetActive',1]]],
+ ['utage',['Utage','Assembly-CSharp'],'Utage','AdvUguiSelection',{text:'choice',textMeshPro:'choice'},[['Init',2]]],
 ];
 /* [namespace, class, field]: a field value of this class is not the text component, its field holds it */
 const WRAPPERS=[
