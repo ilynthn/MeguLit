@@ -8,7 +8,9 @@
      0x842 ctrl   page / wait / line break
    The opcodes from 0x836 on go through one jump table. The entry of 0x841 is 「push 2; call proc」, and inside proc the call
    of the string draw that follows the check for 「 (push 0x8175) is the one that puts the message's characters on the page.
-   Text the scripts draw themselves (choices, system pages) reaches the string draw from elsewhere and is not this call.
+   Both the text opcode and proc read the message slot through one global (mov esi,[slot]): proc's first such load names it.
+   A game whose scripts draw the message themselves (STARLESS 体験版: a text syscall, rows of the message one call each) reaches
+   the string draw from elsewhere; those pieces are told by being part of the message proc took (native/megulithook/MajiroMessage.h).
    Mirrors native/megulithook/MajiroMessageSig.h; no fixed image address. */
 const fs=require('node:fs');
 const FIRST=0x836,TEXT=0x840,PROC=0x841,REACH=0x2000,BRACKET=Buffer.from('6875810000','hex');
@@ -39,7 +41,11 @@ function build(image,base,lo,hi,draw){
   if(at>=0)sites.push(p);
  }
  if(sites.length!==1)return {ok:false,why:'message draw',table,proc,text};
- return {ok:true,why:'',table,proc,text,site:sites[0],ret:sites[0]+5};
+ /* the message slot: proc's first 「mov esi,[abs]」 in its head, which the text opcode's handler reads too */
+ let slot=0;for(let p=proc;p+6<=proc+0x20;p++)if(image[p]===0x8b&&image[p+1]===0x35){slot=image.readUInt32LE(p+2);break;}
+ let shared=false;for(let p=text;p+6<=Math.min(hi,text+0x80)&&slot;p++)if(image[p]===0x8b&&image[p+1]===0x35&&image.readUInt32LE(p+2)===slot)shared=true;
+ if(!slot||!shared||slot-base>=image.length)return {ok:false,why:'message slot',table,proc,text};
+ return {ok:true,why:'',table,proc,text,site:sites[0],ret:sites[0]+5,slot:slot-base};
 }
 /* the file as it is mapped: index = RVA */
 function mapped(file){

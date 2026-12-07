@@ -24,6 +24,7 @@ int main() {
  Check(Build(image, &map) && map.ok, "the opcode table, proc and its message draw call are found");
  Check(map.table == MajiroMessageTable && map.proc == MajiroMessageProc && map.text == MajiroMessageText, "0x841 is proc, 0x840 is the text opcode");
  Check(map.site == MajiroMessageSite && map.ret == MajiroMessageSite + 5, "the call after the bracket check");
+ Check(map.slot == MajiroMessageSlot, "the message slot proc and the text opcode both read");
  for (unsigned other : MajiroMessageOthers) Check(other != map.site && (other < map.proc || other >= map.proc + MajiroMessageSig::Reach), "text the scripts draw themselves reaches the string draw from outside proc");
  unsigned procEntry = MajiroMessageTable + (0x841 - 0x836) * 4, textEntry = MajiroMessageTable + (0x840 - 0x836) * 4;
  { auto bad = image; Put(bad, procEntry, Get(image, textEntry)); MajiroMessageSig::Map m; Check(!Build(bad, &m) && !m.ok, "0x841 without its `push 2; call`: off"); }

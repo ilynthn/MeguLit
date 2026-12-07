@@ -19,7 +19,8 @@ const entry=op=>fx.table+(op-M.FIRST)*4;
 
 test('the message draw call of STARLESS 体験版: 0x841 is proc, and the call after the bracket check draws the message',()=>{
  const r=build(image());
- assert.deepEqual(r,{ok:true,why:'',table:fx.table,proc:fx.proc,text:fx.text,site:fx.site,ret:fx.site+5});
+ assert.deepEqual(r,{ok:true,why:'',table:fx.table,proc:fx.proc,text:fx.text,site:fx.site,ret:fx.site+5,slot:fx.slot});
+ assert.equal(fx.slot,0x118190,'the message slot proc and the text opcode both read');
  assert.equal(fx.otherDrawCalls.length,2,'the string draw has other callers');
  for(const other of fx.otherDrawCalls)assert.ok(other<r.proc||other>=r.proc+0x2000,'text the scripts draw themselves reaches the string draw from outside proc');
 });
@@ -87,8 +88,10 @@ test('replay: a Majiro game\'s profile reaches the hook\'s control file as soon 
 test('the hook side: off unless the control file asks, only the recognised call, the host still gets the piece, the backlog is not touched',()=>{
  const hook=fs.readFileSync(path.join(root,'native/megulithook/MajiroMessage.h'),'utf8'),engine=fs.readFileSync(path.join(root,'native/megulithook/Majiro.cpp'),'utf8');
  assert.match(hook,/if \(!InterlockedCompareExchange\(&Ready, 0, 0\) \|\| !InterlockedCompareExchange\(&On, 0, 0\)\)\s+return;/);
- assert.match(hook,/if \(\(std::uint32_t\)\(context->retaddr - Image\) != Message\.ret \|\| !HideRequested\(\)\)\s+return;/,'one call, and only while the host hides');
- assert.match(hook,/if \(!ok\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build never arms');
+ assert.match(hook,/if \(!HideRequested\(\)\)\s+return;/,'only while the host hides');
+ assert.match(hook,/if \(!piece \|\| \(\(std::uint32_t\)\(context->retaddr - Image\) != Message\.ret && !PartOfMessage\(piece\)\)\)\s+return;/,'the draw proc makes, or a piece of the message proc took (2026-12-08 live: STARLESS draws its rows through a text syscall)');
+ assert.match(hook,/hp\.address = Image \+ Message\.proc;[\s\S]*hp\.text_fun = Remember;/,'a quiet hook at the entry of proc keeps the message');
+ assert.match(hook,/if \(!ok\)\s+return;\s+HookParam hp;[\s\S]*if \(!NewHook\(hp, "MajiroProc"\)\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build, or one whose proc cannot be hooked, never arms');
  assert.match(hook,/on = flags == 1;/,'exactly one majiroMessage=1 token');
  assert.match(hook,/Msg::Log\("MeguLit_GDIHIDE hit fn=majiromessage size=0 n=1"\);/,'the bridge is told the hide happened, as the GDI layer tells it');
  assert.match(engine,/buffer->from\(\(LPCSTR\)arg3\);[\s\S]*?if \(!hp->user_value\)\s+MajiroMessage::Piece\(context\);/,'the piece goes to the host before the engine is handed a blank; the old engine only');
