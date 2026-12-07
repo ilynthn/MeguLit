@@ -406,7 +406,12 @@ class HookNative{
   else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
-  this.state={...this.state,hookGlyphExtras:all};this.emit(m);}
+  this.state={...this.state,hookGlyphExtras:all};this.emit(m);
+  /* 2026-12-08 (ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）, live: the options were blanked and placed, but the game closes its text window
+     for a choice, so "no text window" hid the whole reader with them). Options an engine placed on its own canvas are choices on
+     screen: the reader stays shown while they are (services/reader.cjs, the same as hookChoices) */
+  const placedChoices=Object.values(all).some(v=>v.kind==='o'&&Array.isArray(v.rects));
+  if(placedChoices!==(this.state.hookPlacedChoices===true))this.notify({hookPlacedChoices:placedChoices});}
  setGlyphMode(mode){this.send({type:'glyphMode',mode:'blank'});/* 2026-11-21 dot glyphs retired: always blank */}
  /* Colour evidence for engines whose dialogue is hidden as blank glyphs or skipped GPU draws (nothing of the game's text is on
     screen): the colour of the draw itself. GDI / GDI+ / Direct2D report the DC text colour or brush per line (src text|gdip|d2d|run,

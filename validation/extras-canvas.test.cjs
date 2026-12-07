@@ -9,14 +9,14 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
 
 function rig(client=[1280,720]){
- const sent=[];let placement;
- const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},e=>{if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},()=>{},()=>1000);
+ const sent=[],events=[];let placement;
+ const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},e=>{events.push(e);if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},()=>{},()=>1000);
  clearInterval(h.timer);h.trace=()=>{};h.send=()=>{};
  placement=new OverlayPlacement({send:m=>sent.push(m)});
  placement.configure({},{bound:true,clientWidth:client[0],clientHeight:client[1]});
  const drawn=()=>sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[];
  const choices=()=>sent.filter(m=>m.type==='placeChoiceBoxes').at(-1)?.items||[];
- return {h,drawn,choices,sent};
+ return {h,drawn,choices,sent,events};
 }
 const cells=(x,y,size,text)=>[...text].map((c,i)=>[x+i*size,y,size,size]);
 const round=r=>r.map(v=>Math.round(v));
@@ -73,4 +73,27 @@ test('placed texts and the font layer\'s own extras share one table, and what is
  assert.deepEqual(r.drawn().map(i=>i.text),['選ぶ']);
  r.h.glyphExtra({...placed(12,'o','画面外',5000,5000,20)});
  assert.deepEqual(r.drawn().map(i=>i.text),['選ぶ'],'a text outside the client is not drawn');
+});
+
+test('options placed on the canvas keep the reader shown while they are on screen, also with the game\'s text window closed',()=>{
+ /* 2026-12-08 ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）, live: the game closes its text window for a choice; "no text window" hid the
+    whole reader, and the placed options with it. The reader service keeps the reader shown while choices are up
+    (services/reader.cjs -> Immersion.choices); placed options now count as choices up. */
+ const r=rig(),flags=()=>r.events.filter(e=>e.type==='hook'&&'hookPlacedChoices' in e).map(e=>e.hookPlacedChoices);
+ r.h.glyphExtra(placed(1,'n','ロベルト',152,516,26));
+ assert.deepEqual(flags(),[],'a name is no choice');
+ r.h.glyphExtra(placed(11,'o','はい',400,220,24));r.h.glyphExtra(placed(12,'o','いいえ',400,300,24));
+ assert.deepEqual(flags(),[true],'said once when the first option is placed');
+ r.h.glyphExtra({type:'hookGlyphExtra',state:'gone',id:11});
+ assert.deepEqual(flags(),[true],'one option left: still up');
+ r.h.glyphExtra({type:'hookGlyphExtra',state:'gone',id:12});
+ assert.deepEqual(flags(),[true,false],'the last option is gone');
+ r.h.glyphExtra({type:'hookGlyphExtra',state:'line',id:5,kind:'o',text:'選ぶ'});
+ assert.deepEqual(flags(),[true,false],'a font-layer option line is not an engine-placed one (its own flow says when choices are up)');
+
+ const {Immersion}=require('../core/immersion.cjs');let visible=null;
+ const im=new Immersion(m=>{if('dialogVisible' in m)visible=m.dialogVisible;},()=>1000);im.configure({immersion:true,dialogDetection:'hook'});
+ im.engine(false,'artemis',true);assert.equal(im.visible,false,'the text window closed for the choice');
+ im.choices(true);assert.equal(im.visible,true,'choices up: the reader is shown');
+ im.choices(false);
 });
