@@ -31,6 +31,7 @@ test('the profile avatar crop accepts clicks above the profile and displays the 
    const api=async(action,args)=>{
     if(action==='account_status')return {configured:true,loggedIn:true};
     if(action==='leaderboard_profile')return {configured:true,joined:true,name};
+    if(action==='profile_local')return {configured:true,joined:true,name,stats:null,games:[],avatar:{status:'',image:''},banner:''};
     if(action==='leaderboard_profile_get')return {state:'ok',joined:true,favorites:[]};
     if(action==='leaderboard_avatar_status')return {state:'ok',status:'none'};
     if(action==='leaderboard_avatar_set'){window.upload=args.data;window.uploads=(window.uploads||0)+1;return {state:'ok',status:window.uploadStatus||'approved'};}

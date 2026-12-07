@@ -658,6 +658,7 @@ async function dispatch(request,runtime=null) {
       /* E377 opt-in leaderboard (services/leaderboard.cjs) */
       case 'profile_name_save':return await require('./leaderboard.cjs').saveProfileName(root,db,{name:request.name,joinBoard:request.joinBoard===true});
       case 'profile_chip':return require('./leaderboard.cjs').chip(root);
+      case 'profile_local':return require('./leaderboard.cjs').profileLocal(root,db);
       /* 2026-11-21 传火碑 (services/torch-monument.cjs, web/torch-monument.js) */
       case 'torch_page':return await require('./torch-monument.cjs').page(root,{month:String(request.month||''),cursor:String(request.cursor??''),before:String(request.before??''),limit:Number(request.limit)||300});
       case 'torch_months':return await require('./torch-monument.cjs').months(root);
