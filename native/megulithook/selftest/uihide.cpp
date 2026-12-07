@@ -49,7 +49,7 @@ namespace Il2cppUiHide {
 // klass / slots: what UnityRoles.h reads (the object's class with its named reference fields, the fields' values);
 // tmp / textAlpha: a TextMeshPro text has an alpha of its own (TMP_Text.alpha) besides its renderer
 struct Klass { const char *ns, *name; Klass *parent; const char *fields[4]; };
-struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; Klass *klass; void *slots[4]; bool tmp; float textAlpha; };
+struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; Klass *klass; void *slots[4]; bool tmp; float textAlpha; bool stripped; float colour[4]; };
 enum { Component = 1, Renderer, Transform, GameObject };
 static float boxed;
 static void *ClassOf(void *o) { return o; }
@@ -57,8 +57,9 @@ static void *Parent(void *) { return nullptr; }
 static void *Method(void *obj, const char *name, int) { // the name is the method; unknown names do not exist
   static const char *known[] = {"get_canvasRenderer", "GetAlpha", "SetAlpha", "get_transform", "get_parent", "get_gameObject", "get_name", "SetVerticesDirty"};
   for (auto k : known) if (!strcmp(k, name)) return (void *)k;
-  static const char *text[] = {"get_alpha", "set_alpha"};
-  if (((Obj *)obj)->tmp) for (auto k : text) if (!strcmp(k, name)) return (void *)k;
+  static const char *text[] = {"get_alpha", "set_alpha"}, *colour[] = {"get_color", "set_color"};
+  if (((Obj *)obj)->tmp && !((Obj *)obj)->stripped) for (auto k : text) if (!strcmp(k, name)) return (void *)k;
+  if (((Obj *)obj)->tmp) for (auto k : colour) if (!strcmp(k, name)) return (void *)k;
   return nullptr;
 }
 static void *Invoke(const void *method, void *obj, void **args, void **exc) {
@@ -68,6 +69,8 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc) {
   if (!strcmp(m, "SetAlpha")) { o->alpha = *(float *)args[0]; return nullptr; }
   if (!strcmp(m, "get_alpha")) { boxed = o->textAlpha; return &boxed; }
   if (!strcmp(m, "set_alpha")) { o->textAlpha = *(float *)args[0]; return nullptr; }
+  if (!strcmp(m, "get_color")) return o->colour;
+  if (!strcmp(m, "set_color")) { memcpy(o->colour, args[0], sizeof o->colour); return nullptr; }
   if (!strcmp(m, "get_transform")) return o->transform;
   if (!strcmp(m, "get_parent")) return o->parent;
   if (!strcmp(m, "get_gameObject")) return o->gameObject;
@@ -75,8 +78,13 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc) {
   return nullptr;
 }
 static void *Unbox(void *b) { return b; }
-static uint32_t GcNew(void *, bool) { return 1; }
-static void GcFree(uint32_t) {}
+#ifdef UIHIDE_BEFORE_NAMES
+typedef uint32_t Handle; // a header from before draw.unityNameHide kept the GC handle at 32 bits
+#else
+typedef uintptr_t Handle;
+#endif
+static Handle GcNew(void *, bool) { return 1; }
+static void GcFree(Handle) {}
 static void *Icall(const char *) { return nullptr; }
 // the runtime as UnityRoles.h reads it: a field is its 1-based slot, a weak handle its 1-based entry (cleared = the object is gone)
 static std::vector<void *> handles;
@@ -89,10 +97,10 @@ static void *MetaField(void *k, const char *name) {
 static int MetaOffset(void *f) { return (int)(offsetof(Obj, slots) + ((intptr_t)f - 1) * sizeof(void *)); }
 static const char *MetaName(void *k) { return ((Klass *)k)->name; }
 static const char *MetaSpace(void *k) { return ((Klass *)k)->ns; }
-static uint32_t MetaWeak(void *o, int) { handles.push_back(o); return (uint32_t)handles.size(); }
+static uintptr_t MetaWeak(void *o, int) { handles.push_back(o); return handles.size(); }
 static void *MetaTarget(uintptr_t h) { return h && h <= handles.size() ? handles[h - 1] : nullptr; }
 static void MetaRelease(uintptr_t h) { if (h && h <= handles.size()) handles[h - 1] = nullptr; }
-static Klass TextClass{"UnityEngine.UI", "Text"}, TmpClass{"TMPro", "TextMeshProUGUI"};
+static Klass TextClass{"UnityEngine.UI", "Text"}, TmpBase{"TMPro", "TMP_Text"}, TmpClass{"TMPro", "TextMeshProUGUI", &TmpBase};
 static Klass UtageWindow{"Utage", "AdvUguiMessageWindow", nullptr, {"text", "textPro", "nameText", "nameTextPro"}};
 static Klass GameWindow{"Game", "MyMessageWindow", &UtageWindow}; // a game's own subclass keeps the framework's fields
 static Klass UtageNovelText{"Utage", "TextMeshProNovelText", nullptr, {"textMeshPro"}};
@@ -259,6 +267,18 @@ int main() {
   Check(tmpPlate.component.textAlpha == 0.f, "a colour the game sets on the hidden plate does not show it");
   on.clear(); Il2cppUiHide::Frame();
   Check(tmpPlate.component.textAlpha == 0.8f, "switched off: the plate gets the game's latest alpha back");
+
+  // 10b. a build that stripped TMP_Text.alpha: the plate is hidden through the alpha of its colour, the colour itself is kept
+  utage();
+  MakeTmp(tmpPlate, L"Label", &panelAT); tmpPlate.component.stripped = true;
+  const float pink[4] = {1.f, .5f, .7f, 1.f}; memcpy(tmpPlate.component.colour, pink, sizeof pink);
+  wrapper = Obj{}; wrapper.klass = &UtageNovelText; wrapper.slots[0] = &tmpPlate.component;
+  windowA.slots[2] = nullptr; windowA.slots[3] = &wrapper;
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.colour[3] == 0.f && tmpPlate.component.colour[1] == .5f, "without TMP_Text.alpha the plate is hidden through its colour's alpha");
+  Check(tmpPlate.renderer.alpha == 1.f, "and still not through the single CanvasRenderer");
+  on.clear(); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.colour[3] == 1.f && tmpPlate.component.colour[2] == .7f, "switched off: the colour has its alpha back");
 
   // 11. a plate the framework holds but whose text was never set through a hooked setter is still found through the field
   utage();

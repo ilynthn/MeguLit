@@ -52,7 +52,7 @@ namespace UnityRoles
     int (*offset)(void *field);
     const char *(*class_name)(void *klass);
     const char *(*class_namespace)(void *klass);
-    uint32_t (*weak)(void *object, int trackResurrection);
+    uintptr_t (*weak)(void *object, int trackResurrection); // 32 bits in Mono and older IL2CPP, pointer-sized in newer IL2CPP
     void *(*target)(uintptr_t handle);
     void (*release)(uintptr_t handle);
   };
