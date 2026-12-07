@@ -176,4 +176,7 @@ test('yuzu 系没有已知签名的构建：按 Dynarmic 起名函数的格式�
  assert.match(engine,/game_info\.eden_start = \(em_address & 0xfff\) \? -1 : 1;\s*if \(game_info\.eden_start < 0\)\s*Msg::Log\("MeguLit_YUZU late:/);
  assert.match(engine,/if \(game_info\.eden_start < 0\)\s*return;/);
  assert.match(read('docs/engine-emulator-embed.md'),/没有已知签名的构建/);
+ /* which title the emulator hook recognised (the boot log call) goes into the diagnostics: without it a run where no text hook
+    went in cannot tell "title not recognised" from "the text function has not run yet" */
+ assert.match(read('native/HookBridge.cs'),/GameEvent game=\(i,t,v\)=>\{Diagnostic\("game "\+i\+" \| "\+t\+" \| "\+v\);\}/);
 });
