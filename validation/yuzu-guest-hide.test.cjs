@@ -23,9 +23,13 @@ test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', ()
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/#include "GuestText\.h"/);
  assert.match(read('native/megulithook/GuestText.h'),/#include "YuzuGuestText\.h"/);
- const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && MeguLitYuzu::Writable\(CurrentTitle\(\), em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = ListedEmbed;\s*KeepListed\(em_address, op\.hookfunc, op\.filterfun\);\s*hpinternal\.text_fun = ListedRead;\s*hpinternal\.filter_fun = ListedFilter;\s*\}/);
+ const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && ListedRowTitle\(op, em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = ListedEmbed;\s*KeepListed\(em_address, op\.hookfunc, op\.filterfun\);\s*hpinternal\.text_fun = ListedRead;\s*hpinternal\.filter_fun = ListedFilter;\s*\}/);
  assert.ok(arm,'EMBED_ABLE, the embed function and the reader that gives a blanked line back only behind the table');
- /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins */
+ /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins; the log is written late,
+    so an unknown title is asked again (at most every 2 s) and a listed hook writes from the first call that knows it */
+ assert.match(engine,/bool ListedRowTitle\(const emfuncinfo &op, uint32_t em\)[\s\S]*?MeguLitYuzu::Writable\(\*one, em\)/);
+ assert.match(engine,/if \(askedAt && now - askedAt < 2000\)\s*return 0;/);
+ assert.match(engine,/bool ListedSpan\([^)]*\)\s*\{\s*auto guest = MeguLitYuzu::Writable\(CurrentTitle\(\), hp->emu_addr\);\s*if \(!guest\)\s*return false;/,'no write until the running title is known');
  assert.match(engine,/if \(game_info\.id\)\s*return game_info\.id;[\s\S]*?MeguLitYuzu::TitleFromEmulatorLog\(exe, appData, created\)/);
  assert.match(engine,/void ListedRead\([^)]*\)\s*\{[\s\S]*?if \(ListedSpan\(context, hp, s\) && Guest\.Read\(thread, hp->emu_addr, hp->emu_addr, s, text\)\)/,'a blanked line read again gets its text back before the hook reads it (GuestText.h Session, one owner)');
  assert.match(engine,/Guest\.Dropped\(GetCurrentThreadId\(\), hp->emu_addr\);[\s\S]*?if \(!Guest\.Sent\(/,'a line the filter drops is blanked again, the line that went out is kept for the answer');

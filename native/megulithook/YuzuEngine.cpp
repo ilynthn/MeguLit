@@ -280,13 +280,21 @@ namespace
 {
     /* MeguLit (YuzuGuestText.h): the running title. The boot log call (LOG_INFO below) gives it when the hook was in before the
        game booted; a hook that came in later reads it from the emulator's own log, once that log was written by this process. */
+    /* The emulator writes its log file late (live 2026-12-08, Eden 0.2.1: the boot line reached eden_log.txt more than a minute
+       after the boot), so an unknown title is asked again, at most every 2 seconds: the emulated CPU thread that asks never waits
+       on a log read per line. */
     uint64_t CurrentTitle()
     {
         static uint64_t fromLog = 0;
+        static volatile ULONGLONG askedAt = 0;
         if (game_info.id)
             return game_info.id;
         if (fromLog)
             return fromLog;
+        ULONGLONG now = GetTickCount64();
+        if (askedAt && now - askedAt < 2000)
+            return 0;
+        askedAt = now;
         FILETIME created{}, exited{}, kernel{}, user{};
         GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
         wchar_t exe[MAX_PATH * 2] = {}, appData[MAX_PATH * 2] = {};
@@ -436,6 +444,16 @@ namespace
             Msg::Log("MeguLit_YUZU writes the blanked line into the guest string (%s)", hp->name);
         }
     }
+    /* a table row whose title (one id or several) has this address listed as a writable setter */
+    bool ListedRowTitle(const emfuncinfo &op, uint32_t em)
+    {
+        if (auto one = std::get_if<uint64_t>(&op._id))
+            return MeguLitYuzu::Writable(*one, em) != nullptr;
+        for (auto id : std::get<std::vector<uint64_t>>(op._id))
+            if (MeguLitYuzu::Writable(id, em))
+                return true;
+        return false;
+    }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {
         auto found = emfunctionhooks.find(em_address);
@@ -457,7 +475,9 @@ namespace
         hpinternal.offset = op.offset;
         hpinternal.padding = op.padding;
         hpinternal.jittype = JITTYPE::YUZU;
-        if ((op.type & CODEC_UTF16) && op.hookfunc && MeguLitYuzu::Writable(CurrentTitle(), em_address))
+        /* armed by the row's own title (a listed setter of a listed title); whether it writes is asked per call (ListedSpan:
+           the running title), so a hook created before the title is known starts writing once it is, and one of another game never */
+        if ((op.type & CODEC_UTF16) && op.hookfunc && ListedRowTitle(op, em_address))
         {
             hpinternal.type |= EMBED_ABLE;
             hpinternal.embed_fun = ListedEmbed;
