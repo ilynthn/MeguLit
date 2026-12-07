@@ -1,6 +1,7 @@
 #include "Pal.h"
 #include "ToMeTextPos.h"
 #include "PalTextBounds.h"
+#include "PalMessage.h"
 // MeguLit (issues 120/121): where Pal draws its text, for MeguLit's position following (E422). Every Pal.dll export is
 // cdecl. The layout routine locks a text sprite (PalSpriteLock(sprite,&w,&h) returns its pixels), draws the text one
 // glyph per PalFontDrawText(buffer,glyph,x,y,w,h,...) call in sprite pixels, with the size from PalFontGetFontSize(),
@@ -133,6 +134,13 @@ namespace PalPos
       if (g.size * 4 >= largest * 3)
         ToMeTextPos::Glyph("pal_sprite_v1", px + g.x, py + g.y, g.size ? g.size : largest);
     ToMeTextPos::Flush("pal_sprite_v1");
+    /* MeguLit 2026-12-08 (PalMessage.h): the row the text routine was just handed, when it was the speaker's name */
+    for (auto &g : glyphs)
+      if (g.size * 4 >= largest * 3)
+      {
+        PalMessage::Placed(px + g.x, py + g.y, g.size ? g.size : largest);
+        break;
+      }
   }
   static void Observe(const char *function, void (*fn)(hook_context *, HookParam *, TextBuffer *, uintptr_t *))
   {
@@ -270,6 +278,9 @@ namespace
     if (*(WORD *)(retaddr - 8) == 0x088b) // 8b08  mov ecx,dword ptr ds:[eax]
       *role = s->stack[3] ? Engine::ScenarioRole : Engine::NameRole;
     buffer->from(Pending.bytes + Pending.slice.prefix, (int)Pending.slice.body);
+    /* MeguLit 2026-12-08 (PalMessage.h): the host has the text; the speaker's name row is handed to the routine as blanks while
+       the line is hidden (off unless draw.softpalMessage is on and the build is recognised) */
+    PalMessage::Row(s);
   }
   void after(hook_context *s, TextBuffer buffer, HookParam *)
   {
@@ -317,7 +328,10 @@ static bool InsertNewPal1Hook()
     buffer->from(rubyRemove(buffer->strA()));
   };
   hp.embed_hook_font = F_CreateFontIndirectA | F_CreateFontA;
-  return NewHook(hp, "Pal");
+  bool hooked = NewHook(hp, "Pal");
+  if (hooked)
+    PalMessage::Arm(addr);
+  return hooked;
 }
 // Eguni 2016/11/06
 // Supporting new Pal engine, tested with 恋×シンアイ彼女

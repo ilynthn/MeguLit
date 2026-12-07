@@ -17,6 +17,7 @@ for %%A in (x86 x64) do (
 rem A6 embed wait replay (MeguLitEmbedWait.h): must pass, and the old waiting (--old) must fail, so the test can see a regression
 set "MEGULIT_TEST_OUT=%TEMP%\megulit-pal-text-bounds"
 call "%~dp0pal-text-bounds.cmd" || exit /b 1
+call "%~dp0run-palmessage.cmd" || exit /b 1
 for %%B in (32 64) do (
  echo [embed wait %%B-bit]
  "%TEMP%\megulit-gdihide%%B\embedwait.exe"
