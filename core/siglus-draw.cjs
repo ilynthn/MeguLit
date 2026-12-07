@@ -116,6 +116,8 @@ function state(h){
  if(!h.siglusDraw||h.siglusDraw.pid!==pid||h.siglusDraw.folder!==folder){const canvas=folder?canvasOf(folder):null;h.siglusDraw={pid,folder,tracker:new SiglusTracker({canvas})};h.trace?.('siglus canvas '+(canvas?canvas.join('x'):'unknown'));}
  return h.siglusDraw;
 }
+/* whether a text left undrawn can be drawn in place for this game: its canvas (Gameexe #SCREEN_SIZE) was read */
+function canPlace(h){return !!state(h).tracker.canvas;}
 function receive(h,line){const m=parse(line);if(!m)return;for(const e of state(h).tracker.feed(m))h.glyphExtra(e);}
 function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())h.glyphExtra(e);h.siglusDraw=null;}
-module.exports={parse,boxes,canvasOf,SiglusTracker,receive,reset};
+module.exports={parse,boxes,canvasOf,SiglusTracker,receive,reset,canPlace};

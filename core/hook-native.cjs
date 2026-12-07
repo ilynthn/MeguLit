@@ -1902,9 +1902,17 @@ class HookNative{
  /* draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function) follows the hide itself: only while MeguLit hides the game's
     text (this.enabled: bound, 隐藏游戏原文 on, no calibration baseline) does the control file ask for it; read mode and a paused hide get the game's own glyphs */
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
-  if(Profiles.get(p,'draw.sourceHide',0)>0){this.sourceHideSent=this.enabled===true;if(!this.sourceHideSent){p=Profiles.apply(p,{draw:{sourceHide:0}},'source-hide-paused');/* the game draws its own names, options and backlog again: MeguLit's copies go */require('./siglus-draw.cjs').reset(this);}}return p;}
- /* the hide switched since the control file was written (configure, a game start that set enabled after its first drawSync) */
- syncSourceHide(){if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||(this.enabled===true)===this.sourceHideSent)return;this.drawSync();}
+  const want=Profiles.get(p,'draw.sourceHide',0);
+  if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
+   /* the game draws its own names, options and backlog again: MeguLit's copies go */if(!(mask&14))require('./siglus-draw.cjs').reset(this);}
+  return p;}
+ /* the roles the engine layer may leave undrawn right now: none while the hide is off (read mode, a calibration baseline, not bound); a choice (4) or a
+    backlog row (8) only when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas),
+    else the player would see nothing where the options are. The dialogue (1) and the name (2) need neither: the reader's own line and plate show them */
+ sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.enabled!==true)return 0;
+  if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
+ /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
+ syncSourceHide(){if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}
  ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a})});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  engineDrawLine(rec){if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;/* both read the same control file (%TEMP%\MeguLit\draw\<pid>.txt) */const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid).line(rec);}
  /* engine-draw: every parsed ToMe_CHARS record, timestamped, in logs/engine-draw.log (its own file: hook-events.log rotates at 1 MB and

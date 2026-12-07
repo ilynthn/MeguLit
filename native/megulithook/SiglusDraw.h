@@ -31,7 +31,8 @@
 // when the item has had no frame for 400 ms (the choice was taken). Items come in the order of their runs.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this
 // game's diff in The Seed) or srcHide=<mask> (draw.sourceHide); a watcher thread checks it every 2 s, every 250 ms once
-// the hooks are in. The hooks call the game's own functions in every case; observing only reads the engine's memory
+// the hooks are in. Records are written with roles=1, and also while srcHide hides a name, a choice or the backlog
+// (MeguLit draws what was left out from them). The hooks call the game's own functions in every case; observing only reads the engine's memory
 // (inside __try).
 // Source hide (2026-12-08, draw.sourceHide; docs/engine-siglus-embed.md): srcHide is a bit per role (1 line, 2 name,
 // 4 choice, 8 system = the backlog page). A glyph of such a role is pushed as U+3000: the character code in the moji on
@@ -166,6 +167,7 @@ static void OnRubyStart(uintptr_t vec) {
   if(!Observing||epoch!=Epoch)return;
   if(!RunRuby.empty())RunRuby+='|';RunRuby+=head;RunRuby+=reading;
 }
+static int HideRole(int src,int addSrc);
 static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   if(!Observing||src<0||src>=SiglusDrawSig::P_COUNT)return;
   LONG epoch=Epoch;
@@ -178,7 +180,7 @@ static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   else if (src == SiglusDrawSig::P_MSGSEL || src == SiglusDrawSig::P_SELBTN) role = R_CHOICE;
   else role = R_SYSTEM;
   bool same = !RunG.empty() && vec == RunVec && role == RunRole && src == RunSrc && m.y == RunG.back().y && m.x >= RunG.back().x;
-  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; RunHid = (HideMask >> role & 1) != 0; }
+  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; int hideRole = HideRole(src, addSrc); RunHid = hideRole >= 0 && (HideMask >> hideRole & 1) != 0 && !(hideRole == R_LINE && ReplyArea && vec == ReplyArea); }
   Glyph g; g.x = m.x; g.y = m.y; g.size = m.size; g.c = m.type == 0 ? (wchar_t)m.code : (wchar_t)0xfffc; RunG.push_back(g);
   if (src == SiglusDrawSig::P_PRINT || src == SiglusDrawSig::P_NAME) MarkDrawn(vec - (uintptr_t)Sig.vec);
   if (RunG.size() > 400) Flush();
@@ -289,7 +291,9 @@ static int HideRole(int src,int addSrc){
   if(src==SiglusDrawSig::P_PRINT)return addSrc==SiglusDrawSig::A_NAMEMSG?R_NAME:addSrc==SiglusDrawSig::A_BACKLOG?R_SYSTEM:addSrc==SiglusDrawSig::A_LINE?R_LINE:-1;
   if(src==SiglusDrawSig::P_RUBY)return R_LINE;
   if(src==SiglusDrawSig::P_NAME)return R_NAME;
-  if(src==SiglusDrawSig::P_MSGSEL||src==SiglusDrawSig::P_SELBTN)return R_CHOICE;
+  // a choice is only left out when MeguLit can draw it where it stood: an item of mwnd.sel / selmsg is placed by its own
+  // frame (the optional signature); a global.selbtn item has no place yet and stays the game's
+  if(src==SiglusDrawSig::P_MSGSEL)return OrigSelFrame?R_CHOICE:-1;
   return -1;
 }
 // 1 = the code was swapped and push_back must come back through PushAfter
@@ -576,7 +580,9 @@ static bool LoadControl(){
  swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);if(h==INVALID_HANDLE_VALUE)return false;
  unsigned char bytes[512];DWORD got=0;BOOL ok=ReadFile(h,bytes,sizeof bytes,&got,nullptr);CloseHandle(h);
  ControlHide=ok?HideFromControl(bytes,got):0;
- return ok&&RolesFromControl(bytes,got);
+ // a name, a choice or a backlog row left undrawn here must be drawn by MeguLit: hiding one of those roles asks for the
+ // records too (the dialogue alone does not: its text comes from the scenario hook)
+ return ok&&(RolesFromControl(bytes,got)||(ControlHide&(HIDE_NAME|HIDE_CHOICE|HIDE_SYSTEM))!=0);
 }
 static bool RolesAsked(){
  EnterCriticalSection(&Lock);bool allowed=false;
