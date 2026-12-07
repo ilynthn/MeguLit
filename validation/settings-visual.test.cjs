@@ -79,9 +79,9 @@ test('主页背景: a live home preview follows the sliders; 首页光效 and th
  assert.notEqual(look.after.dim,look.before.dim,'背景变暗 changes the preview');
  assert.notEqual(look.after.filter,look.before.filter,'背景模糊 changes the preview');
  assert.notEqual(look.after.lines,look.before.lines,'背景细线纹理 changes the preview');
- /* the line texture is the home page glass's own stripe value; the other pages keep following the global look */
- const veil=await settle(prefs,p=>p.pageVeils?.home?.s===.4);
- assert.deepEqual({home:veil.pageVeils.home,own:veil.pageVeilOwn,preset:veil.pageVeilPreset??'standard'},{home:{a:.35,s:.4,b:14},own:['home'],preset:'standard'});
+ /* the lines are one value for every page (validation/glass-lines.test.cjs); the page glass settings stay as they were */
+ const veil=await settle(prefs,p=>p.glassLines===.4);
+ assert.deepEqual({lines:veil.glassLines,own:veil.pageVeilOwn,preset:veil.pageVeilPreset??'standard'},{lines:.4,own:[],preset:'standard'});
 
  /* 首页光效: found by the search on this page, the row is shown, and it saves glow / glowSpeed as before */
  const glow=await browser.evaluate(`(async()=>{const s=document.querySelector('.settings-search');s.value='首页光效';s.dispatchEvent(new Event('input'));
@@ -93,7 +93,7 @@ test('主页背景: a live home preview follows the sliders; 首页光效 and th
   s.value='细线';s.dispatchEvent(new Event('input'));const lines=[...document.querySelectorAll('.settings-search-results [data-result] span')].map(x=>x.textContent).filter(x=>x.includes('细线')).sort();
   s.value='';s.dispatchEvent(new Event('input'));
   return {where,visible,lines,off:document.querySelector('[data-hb-preview]').classList.contains('glow-off')};})()`);
- assert.deepEqual(glow,{where:'外观 › 主页背景',visible:true,lines:['背景细线纹理 横线 条纹 扫描线','页面玻璃 细线纹理 条纹 模糊 不透明度 清透 标准 浓郁 自定义 按页面单独调整'].sort(),off:true});
+ assert.deepEqual(glow,{where:'外观 › 主页背景',visible:true,lines:['所有页面的背景细线 背景细线纹理 横线 黑线 条纹 扫描线 细线'],off:true});
  const saved=await settle(prefs,p=>p.glow===false&&p.glowSpeed===2);
  assert.deepEqual({glow:saved.glow,glowSpeed:saved.glowSpeed},{glow:false,glowSpeed:2});
  assert.deepEqual(look.general,[],'常规与外观 no longer has the glow controls');
