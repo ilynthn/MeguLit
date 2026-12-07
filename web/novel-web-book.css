@@ -99,8 +99,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-from { display: none; }
 /* MeguLit 补译的句子：不加文字，只稍淡一点；来源写在目录和阅读设置里 */
 .nwb .nw-zh[data-from="megulit"] { opacity: .78; }
-.nwb .nw-mark { font: 500 .55em/1 var(--mgc-ui, sans-serif); color: var(--ink-2); margin-inline-start: .6em; text-indent: 0; white-space: nowrap; }
-.nwb .nw-row[data-state="weak"] .nw-zh { text-decoration: underline dotted rgba(168, 120, 40, .5); text-underline-offset: .3em; }
+/* 机器翻译的状态灯：句末一个 4px 的小点，颜色很淡；默认不出现，阅读设置里开了才有，悬停显示「机器翻译」 */
+.nwb .nw-mt { display: inline-block; inline-size: 4px; block-size: 4px; border-radius: 50%; background: currentColor; opacity: .3; margin-inline-start: .5em; vertical-align: middle; text-indent: 0; }
 .nwb .nw-muted { margin: 0; margin-block-end: 1em; font-size: .7em; color: var(--ink-2); text-indent: 0; }
 .nwb .nw-error { margin: 0; margin-block-end: 1em; font-size: .78em; line-height: 1.7; color: var(--ink); text-indent: 0; white-space: pre-line; }
 .nwb .nw-img { margin-block: .6em; text-align: center; }

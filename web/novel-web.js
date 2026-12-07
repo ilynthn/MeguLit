@@ -14,7 +14,7 @@ const RECENT_KEY = 'megulit-novel-web-recent';
 /* 每部作品读到哪：{ 作品号: { chapter, ord } }，ord 是那一页第一块的序号 */
 const PLACE_KEY = 'megulit-novel-web-place';
 const DEFAULTS = { lang: 'jazh', mode: 'priority', translators: ['linovelib', 'megulit'], page: 'chapter', foldImages: false,
-  indent: true, showSource: true, fill: true };
+  indent: true, mtLight: false, fill: true };
 
 const messages = {
   zh: {
@@ -49,13 +49,12 @@ const messages = {
       image: '验证码图片', input: '验证码', refresh: '换一张', confirm: '确定', cancel: '取消', close: '关闭', loading: '正在打开验证…', checking: '正在提交…', saving: '验证通过，接着找中文版…',
       wrong: '验证码不对，再看一次', invalid: '验证码只有字母和数字', blocked: '站点这次要的不是图片验证码，没法在这里填。可以稍后再试。', failed: '验证没有完成：' },
     loadingChapter: '正在读取这一话…', prev: '上一话', next: '下一话', settings: '阅读设置', openJa: '打开原网页', openZh: '打开汉化网页',
-    stats: s => `已对齐 ${s.ok} 段 · 可能 ${s.weak} · 无汉化 ${s.missing} · 原文无对应 ${s.extra}`,
-    mark: { weak: '可能不对应', missing: '无对应汉化', truncated: '哔哩未提供这一段', extra: '原文无对应', merged: '与上一段合并' },
-    from: { linovelib: '哔哩汉化', megulit: 'MeguLit 翻译' }, translating: '正在翻译…', partial: '哔哩轻小说只给了这一话的前几段，后面的段落标成「无对应汉化」。',
+    stats: s => `对上 ${s.ok} 句 · 只有原文有的 ${s.missing} 句 · 只有汉化有的 ${s.extra} 句`, machine: '机器翻译',
+    from: { linovelib: '哔哩汉化', megulit: 'MeguLit 翻译' }, translating: '正在翻译…', partial: '哔哩轻小说只给了这一话的前几段。',
     zhError: '中文版没读到：', foldImage: '插图（点击展开）',
     prefs: { lang: '语言', ja: '日文', zh: '中文', jazh: '日中', zhja: '中日', mode: '译文', priority: '优先', parallel: '并列',
       translators: '译文来源', linovelib: '哔哩汉化', megulit: 'MeguLit 翻译', page: '翻页', chapter: '章节', scroll: '滚动',
-      foldImages: '折叠插图', indent: '缩进修正', showSource: '标出没对上汉化的段落', fill: '汉化缺失时用 MeguLit 翻译补',
+      foldImages: '折叠插图', indent: '缩进修正', mtLight: '机器翻译的句子末尾亮一个小点', fill: '汉化缺失时用 MeguLit 翻译补',
       keys: '← → 切换上一话 / 下一话，1 / 2 切换译文来源' },
   },
   ja: {
@@ -90,13 +89,12 @@ const messages = {
       image: '認証コード画像', input: '認証コード', refresh: '別の画像', confirm: '送信', cancel: 'キャンセル', close: '閉じる', loading: '認証ページを開いています…', checking: '送信しています…', saving: '認証できました。中国語版の検索を続けます…',
       wrong: 'コードが違います。もう一度確認してください', invalid: 'コードは英数字だけです', blocked: '今回は画像認証ではないため、ここでは入力できません。しばらくしてからお試しください。', failed: '認証が完了しませんでした：' },
     loadingChapter: 'この話を読み込んでいます…', prev: '前の話', next: '次の話', settings: '表示設定', openJa: '原文ページ', openZh: '訳文ページ',
-    stats: s => `対応 ${s.ok} · 不確か ${s.weak} · 訳なし ${s.missing} · 原文なし ${s.extra}`,
-    mark: { weak: '対応が不確か', missing: '対応する訳なし', truncated: '哔哩が返さなかった段落', extra: '対応する原文なし', merged: '前の段落とまとめて訳出' },
-    from: { linovelib: '哔哩訳', megulit: 'MeguLit 翻訳' }, translating: '翻訳中…', partial: '哔哩軽小説はこの話の冒頭しか返さないため、以降の段落は「対応する訳なし」になります。',
+    stats: s => `対応 ${s.ok} 文 · 原文だけ ${s.missing} 文 · 訳だけ ${s.extra} 文`, machine: '機械翻訳',
+    from: { linovelib: '哔哩訳', megulit: 'MeguLit 翻訳' }, translating: '翻訳中…', partial: '哔哩軽小説はこの話の冒頭しか返しませんでした。',
     zhError: '中国語版を読み込めません：', foldImage: '挿絵（クリックで表示）',
     prefs: { lang: '言語', ja: '日本語', zh: '中国語', jazh: '日中', zhja: '中日', mode: '訳文', priority: '優先', parallel: '並列',
       translators: '訳文ソース', linovelib: '哔哩訳', megulit: 'MeguLit 翻訳', page: 'ページ送り', chapter: '話ごと', scroll: 'スクロール',
-      foldImages: '挿絵をたたむ', indent: '字下げをそろえる', showSource: '訳と対応しない段落に印をつける', fill: '訳がない段落を MeguLit で翻訳',
+      foldImages: '挿絵をたたむ', indent: '字下げをそろえる', mtLight: '機械翻訳の文末に小さな点を付ける', fill: '訳がない段落を MeguLit で翻訳',
       keys: '← → で前後の話、1 / 2 で訳文ソースを切り替え' },
   },
   en: {
@@ -131,13 +129,12 @@ const messages = {
       image: 'Verification code image', input: 'Code', refresh: 'New picture', confirm: 'Submit', cancel: 'Cancel', close: 'Close', loading: 'Opening the check…', checking: 'Submitting…', saving: 'Verified. Continuing to look for the Chinese edition…',
       wrong: 'That code was wrong. Look again', invalid: 'The code has only letters and digits', blocked: 'The site wants a different kind of check this time, which cannot be done here. Try again later.', failed: 'The check did not finish: ' },
     loadingChapter: 'Loading this episode…', prev: 'Previous', next: 'Next', settings: 'Reading settings', openJa: 'Original page', openZh: 'Translation page',
-    stats: s => `${s.ok} aligned · ${s.weak} unsure · ${s.missing} untranslated · ${s.extra} without original`,
-    mark: { weak: 'May not match', missing: 'No matching translation', truncated: 'Linovelib did not send this paragraph', extra: 'No matching original', merged: 'Translated together with the previous paragraph' },
-    from: { linovelib: 'Linovelib', megulit: 'MeguLit translation' }, translating: 'Translating…', partial: 'Linovelib only sent the first paragraphs of this episode; the rest are marked as untranslated.',
+    stats: s => `${s.ok} sentences matched · ${s.missing} only in the original · ${s.extra} only in the translation`, machine: 'Machine translation',
+    from: { linovelib: 'Linovelib', megulit: 'MeguLit translation' }, translating: 'Translating…', partial: 'Linovelib only sent the first paragraphs of this episode.',
     zhError: 'Chinese edition not loaded: ', foldImage: 'Illustration (click to show)',
     prefs: { lang: 'Language', ja: 'Japanese', zh: 'Chinese', jazh: 'JA + ZH', zhja: 'ZH + JA', mode: 'Translations', priority: 'Preferred', parallel: 'Side by side',
       translators: 'Translation sources', linovelib: 'Linovelib', megulit: 'MeguLit translation', page: 'Paging', chapter: 'By episode', scroll: 'Scroll',
-      foldImages: 'Fold illustrations', indent: 'Even indentation', showSource: 'Mark paragraphs without a matching translation', fill: 'Fill missing paragraphs with MeguLit translation',
+      foldImages: 'Fold illustrations', indent: 'Even indentation', mtLight: 'Small dot after machine-translated sentences', fill: 'Fill missing paragraphs with MeguLit translation',
       keys: '← → previous / next episode, 1 / 2 switch translation source' },
   },
 };
@@ -709,7 +706,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   };
 
   /* 一行译文：按偏好挑来源（优先：第一个有的；并列：都列） */
-  const needsTranslation = row => row.state !== 'merged' && /[\p{L}\p{N}]/u.test(row.ja?.text || '') &&
+  const needsTranslation = row => row.state !== 'joined' && /[\p{L}\p{N}]/u.test(row.ja?.text || '') &&
     (!row.zh?.length || !prefs.translators.includes('linovelib') || (prefs.mode === 'priority' && prefs.translators[0] === 'megulit'));
 
   function zhLines(row) {
@@ -765,14 +762,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
         return;
       }
       const key = `${index}:${i}`;
-      /* 「无对应汉化」已经用 MeguLit 补译补上时不再标（补译的句子本身稍淡） */
-      const filled = row.state === 'missing' && zhLines(row).some(line => line.id === 'megulit' && !line.pending && line.text);
-      const mark = state => prefs.showSource && result.zh && w.mark[state] && !filled ? `<span class="nw-mark" data-lookup-skip>${esc(row.reason === 'truncated' ? w.mark.truncated : w.mark[state])}</span>` : '';
-      const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}${prefs.lang === 'ja' ? '' : mark(row.state)}</p>` : '';
+      /* 正文里不写「对没对上」的字（店主 12-08：界面上不存在模糊态）。机器翻译的句子：开了开关才在句末亮一个极小的点，悬停显示「机器翻译」 */
+      const light = line => prefs.mtLight && line.id === 'megulit' ? `<span class="nw-mt" title="${esc(w.machine)}" aria-label="${esc(w.machine)}" data-lookup-skip></span>` : '';
+      const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}</p>` : '';
       const zh = prefs.lang === 'ja' ? '' : zhLines(row).map(line => line.pending
         /* 补译还没回来：只留一条极淡的占位，不写字、不放原文；补译失败时 zhLines 不再给这一行 */
         ? `<p class="nw-zh nwb-pending" lang="zh-CN" data-from="${line.id}" aria-busy="true" data-lookup-skip></p>`
-        : `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.text)}${!row.ja ? mark(row.state) : ''}</p>`).join('');
+        : `<p class="nw-zh" lang="zh-CN" data-from="${line.id}">${esc(line.text)}${light(line)}</p>`).join('');
       if (!ja && !zh) return;
       const ordered = prefs.lang === 'zhja' || prefs.lang === 'zh' ? zh + ja : ja + zh;
       parts.push(`<div class="nw-row" data-state="${row.state}" data-key="${key}">${ordered}</div>`);
