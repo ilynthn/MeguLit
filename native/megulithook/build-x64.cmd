@@ -42,6 +42,9 @@ rem engine-draw Unity IL2CPP: LunaHook's Unity engine with the text setters obse
 copy /y "%~dp0UnityEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\unity.cpp" >nul || exit /b 1
 for %%F in (Il2cppDraw.h Il2cppDrawRoles.h Il2cppUiHide.h UtageRead.h NaninovelChoices.h NaninovelChoiceGeometry.h NaninovelCatalogGeometry.h HigurashiTmp.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\unity\%%F" >nul || exit /b 1
 for %%F in (hde32.h pstdint.h) do copy /y "%~dp0..\shared\minhook\src\hde\%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engines\mages\%%F" >nul || exit /b 1
+rem yuzu (64-bit only): LunaHook's emulators/yuzu.cpp with the guest-string write-back of the dialogue setters YuzuGuestText.h lists
+copy /y "%~dp0YuzuEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\yuzu.cpp" >nul || exit /b 1
+copy /y "%~dp0YuzuGuestText.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\YuzuGuestText.h" >nul || exit /b 1
 cmake -S "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook" -B "%MEGULIT_HOOK_TREE%\build-x64-vs" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_HOST=OFF -DBUILD_HOOK=ON -DWIN10ABOVE=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DFETCHCONTENT_SOURCE_DIR_MINHOOK="%~dp0..\shared\minhook" -DFETCHCONTENT_FULLY_DISCONNECTED=ON || exit /b 1
 if not defined CMAKE_BUILD_PARALLEL_LEVEL set "CMAKE_BUILD_PARALLEL_LEVEL=8"
 cmake --build "%MEGULIT_HOOK_TREE%\build-x64-vs" --target LunaHook

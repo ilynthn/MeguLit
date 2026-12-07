@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 yuzu, ときめきメモリアル4（心跳回忆4）: in hide mode the game's own text stayed on screen. The user's log had
+   "thread 0100B0100E26C000 BQXN2@817E7DA8:JIT:YUZU embed=False": the LunaHook yuzu hook was read-only, and the GDI / glyph / GPU
+   hide layers on the emulator never see text the game draws inside the emulated machine. The dialogue setters listed in
+   native/megulithook/YuzuGuestText.h are now write-back streams whose blanked answer is laid over the guest string in place
+   (selftest/yuzuguest.cpp replays the user's line on that code). This test checks the wiring the self-test cannot see: the build
+   ships the changed engine file, only listed hooks are armed, and the bridge never asks a translation for such a stream. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+
+test('64 位钩子构建用改过的 yuzu 引擎文件，自测进 CI', () => {
+ const build=read('native/megulithook/build-x64.cmd');
+ assert.match(build,/copy \/y "%~dp0YuzuEngine\.cpp" "[^"]*\\emulators\\yuzu\.cpp"/);
+ assert.match(build,/copy \/y "%~dp0YuzuGuestText\.h" "[^"]*\\emulators\\YuzuGuestText\.h"/);
+ const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
+ assert.ok(ci.includes('native/megulithook/selftest/run-yuzuguest.cmd'),'the guest-string replay runs on CI');
+});
+
+test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', () => {
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/#include "YuzuGuestText\.h"/);
+ const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && MeguLitYuzu::Writable\(game_info\.id, em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = GuestEmbed;\s*\}/);
+ assert.ok(arm,'EMBED_ABLE and the embed function only behind the table');
+ assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,2,'no other place makes a yuzu hook writable');
+ const table=read('native/megulithook/YuzuGuestText.h').match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)[1];
+ const rows=[...table.matchAll(/\{(0x[0-9A-Fa-f]+)ull, (0x[0-9A-Fa-f]+), (\d), (\d)\}/g)].map(m=>[m[1],m[2].toLowerCase(),+m[3],+m[4]]);
+ assert.deepEqual(rows,[['0x0100B0100E26C000','0x817e7da8',2,0],['0x0100B0100E26C000','0x8154c5e0',2,0]],'ときメモ4 dialogue setters only');
+});
+
+test('嵌入翻译模式下 yuzu 流直接回空白版，不等译文', () => {
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/static bool GuestText\(string code\)\{return \(code\?\?""\)\.EndsWith\(":JIT:YUZU",StringComparison\.Ordinal\);\}/);
+ assert.match(bridge,/static bool AnswersLater\(string code\)\{return TranslateMode&&!Printer\(code\)&&!UnitySetter\(code\)&&!GuestText\(code\);\}/);
+ assert.match(bridge,/if\(!GuestTextSelfTest\(\)\)\{Console\.Error\.WriteLine\(/,'part of HookBridge --self-test');
+});
