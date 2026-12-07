@@ -23,7 +23,8 @@
 // and every later run of that area carries ox= oy= too (screen x = x0 + ox). rgb= is the colour number through the
 // engine's own colour table (#COLOR_TABLE, 0xFFRRGGBB entries), when the build has the lookup.
 // The name window has a frame of its own (name::frame): its origin is reported the same way, under the name window's
-// glyph vector. A choice item (mwnd.sel / selmsg) is laid out into a temporary and copied into the item, so its runs
+// glyph vector. When it empties it is told as a clear of that id; when it has had no frame for 400 ms (its message
+// window was closed with the name still in it) as "origin gone id=", and its origin is told again when frames resume. A choice item (mwnd.sel / selmsg) is laid out into a temporary and copied into the item, so its runs
 // cannot be matched by address; the item's own frame gives, once it has held for 3 frames and changed,
 //   ToMe_DRAWRUN engine=siglus sel id=<item> n=<glyphs> box=<left>,<top>,<right>,<bottom> ox= oy=
 // (box = the item's click rect, ox oy = where its glyphs' x0 y0 sit, all screen pixels), and
@@ -74,11 +75,14 @@ static Origin Origins[32]; static int NOrigins = 0;
 // choice items on screen (keyed by the item object): the click rect and glyph origin last told, and when a frame last came
 struct SelItem { uintptr_t item; long box[4], ox, oy, cur[6]; int same, n; bool told; DWORD seen; };
 static SelItem Sels[16]; static int NSels = 0;
+// the name window: its glyph vector while it shows a name, and when its frame last came (a name window that emptied or
+// stopped having frames is told as a clear of its text area, like msg::clear tells a message area)
+static uintptr_t NameArea = 0; static DWORD NameSeen = 0;
 static void ResetPending(){
  RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunHid=false;
  RunG.clear();RunRuby.clear();LastTick=0;InRuby=false;
  NDrawn=NOrigins=0;memset(Drawn,0,sizeof Drawn);memset(Origins,0,sizeof Origins);
- NSels=0;memset(Sels,0,sizeof Sels);
+ NSels=0;memset(Sels,0,sizeof Sels);NameArea=0;NameSeen=0;
 }
 static void RevokeLocked(){Epoch++;Permitted=false;InterlockedExchange(&Observing,0);ResetPending();}
 static Origin *OriginOf(uintptr_t vec, bool make) {
@@ -238,14 +242,19 @@ static void OriginAt(uintptr_t vec, long ox, long oy) {
 }
 // at name::frame: ecx = the name window, [esp+4] = param, [esp+10h] / [esp+14h] = x / y
 static void OnNameFrameUnsafe(uintptr_t name, const unsigned char *esp) {
-  LONG epoch=Epoch;long ox, oy;
+  LONG epoch=Epoch;long ox, oy; bool empty;
   __try {
     const unsigned char *param = *(const unsigned char *const *)(esp + 4);
     ox = (long)*(const float *)(param + 0x14) + *(const long *)(esp + 0x10);
     oy = (long)*(const float *)(param + 0x18) + *(const long *)(esp + 0x14);
+    const unsigned char *vec = (const unsigned char *)name + Sig.nameVec;
+    empty = *(const unsigned char *const *)vec == *(const unsigned char *const *)(vec + 4);
   } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
   if(!Observing||epoch!=Epoch)return;
-  OriginAt(name + (uintptr_t)Sig.nameVec, ox, oy);
+  uintptr_t area = name + (uintptr_t)Sig.nameVec;
+  if (empty) { if (NameArea == area) { NameArea = 0; Msg::Log("ToMe_DRAWRUN engine=siglus clear id=%x", (unsigned)area); } return; }
+  NameArea = area; NameSeen = GetTickCount();
+  OriginAt(area, ox, oy);
 }
 // at selitem::frame: ecx = the item, [esp+4] = param, [esp+14h] / [esp+18h] = x / y. Only a shown item (state 1 / 2) counts.
 static void OnSelFrameUnsafe(uintptr_t item, const unsigned char *esp) {
@@ -269,9 +278,15 @@ static void OnSelFrameUnsafe(uintptr_t item, const unsigned char *esp) {
     Msg::Log("ToMe_DRAWRUN engine=siglus sel id=%x n=%d box=%ld,%ld,%ld,%ld ox=%ld oy=%ld", (unsigned)item, n, v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 }
-// a choice item without a frame for 400 ms is off the screen
+// a choice item without a frame for 400 ms is off the screen; so is the name window (its message window was closed)
 static void SelIdle() {
   DWORD now = GetTickCount();
+  if (NameArea && now - NameSeen > 400) {
+    // the window is off the screen with its name still in it: its place is taken back and told again when frames resume
+    Msg::Log("ToMe_DRAWRUN engine=siglus origin gone id=%x", (unsigned)NameArea);
+    if (Origin *o = OriginOf(NameArea, false)) { o->told = false; o->known = false; o->same = 0; }
+    NameArea = 0;
+  }
   for (int i = 0; i < NSels;) {
     if (now - Sels[i].seen <= 400) { i++; continue; }
     if (Sels[i].told) Msg::Log("ToMe_DRAWRUN engine=siglus sel gone id=%x", (unsigned)Sels[i].item);

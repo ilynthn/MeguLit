@@ -7,6 +7,7 @@
                                 [rgb=] [ox= oy=] [hid=1] [gw=<px>x<count>,…] [ruby=…] text=
      ToMe_DRAWRUN engine=siglus clear id=<text area>                    a text area cleared for a new page
      ToMe_DRAWRUN engine=siglus origin id=<text area> ox= oy=           where a text area sits on the game's screen
+     ToMe_DRAWRUN engine=siglus origin gone id=<text area>              the name window left the screen with its name still in it
      ToMe_DRAWRUN engine=siglus sel id=<item> n= box=l,t,r,b ox= oy=    a choice item on screen (its click rect, its glyph origin)
      ToMe_DRAWRUN engine=siglus sel gone id=<item>
    A run the engine was told to leave undrawn (hid=1, draw.sourceHide) is MeguLit's to draw: this module turns such runs
@@ -24,6 +25,7 @@ function parse(line){
  const b=s.slice(HEAD.length);let m;
  if((m=/^clear id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'clear',area:m[1]};
  if((m=/^origin id=([0-9a-f]{1,8}) ox=(-?\d{1,6}) oy=(-?\d{1,6})$/.exec(b)))return {ev:'origin',area:m[1],ox:Number(m[2]),oy:Number(m[3])};
+ if((m=/^origin gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'origingone',area:m[1]};
  if((m=/^sel gone id=([0-9a-f]{1,8})$/.exec(b)))return {ev:'selgone',item:m[1]};
  if((m=/^sel id=([0-9a-f]{1,8}) n=(\d{1,4}) box=(-?\d{1,6}),(-?\d{1,6}),(-?\d{1,6}),(-?\d{1,6}) ox=(-?\d{1,6}) oy=(-?\d{1,6})$/.exec(b)))
   return {ev:'sel',item:m[1],n:Number(m[2]),box:[3,4,5,6].map(i=>Number(m[i])),ox:Number(m[7]),oy:Number(m[8])};
@@ -81,6 +83,8 @@ class SiglusTracker{
    if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;this.publishName(out);}
    for(const r of this.rows.values())if(r.area===m.area){r.ox=undefined;r.oy=undefined;}
    this.publishRows(out,m.area);return out;}
+  /* the name window left the screen (a choice, the backlog, the menu) keeping its name: MeguLit's copy goes with it and comes back with the window */
+  if(m.ev==='origingone'){this.origins.delete(m.area);if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;this.drop(out,'name');}return out;}
   if(m.ev==='clear'){
    /* a backlog entry cleared: its rows go; the message area cleared: the name of the page before is stale until this page names a speaker */
    let rows=false;for(const [key,r] of [...this.rows])if(r.area===m.area){rows=true;this.rows.delete(key);this.drop(out,key);}

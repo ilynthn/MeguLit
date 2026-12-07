@@ -47,6 +47,19 @@ test('名字窗：留空的名字等到名字窗的屏幕原点后画在原位�
  assert.deepEqual(out,[{type:'hookGlyphExtra',state:'gone',id}]);
 });
 
+test('名字窗离开画面（进选项、开回想）时名字跟着收回，名字窗回来时放回原位',()=>{
+ const t=new S.SiglusTracker({canvas:CANVAS});
+ const placed=feedAll(t,['origin id=1677bcb4 ox=240 oy=710','run=221 role=name id=name:1677bcb4 n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 rgb=51d8b8 ox=240 oy=710 hid=1 gw=35x1 text=朋也']);
+ assert.deepEqual(placed.map(e=>[e.kind,e.text,e.rects[0]]),[['n','朋也',[240,710,35,36]]]);
+ assert.deepEqual(S.parse(P+'origin gone id=1677bcb4'),{ev:'origingone',area:'1677bcb4'});
+ assert.deepEqual(feedAll(t,['origin gone id=1677bcb4']),[{type:'hookGlyphExtra',state:'gone',id:placed[0].id}],'2026-12-08 CLANNAD 实机：选项和回想画面上还留着上一句的「朋也」');
+ assert.deepEqual(feedAll(t,['origin gone id=1677bcb4']),[]);
+ const back=feedAll(t,['origin id=1677bcb4 ox=240 oy=710']);
+ assert.deepEqual(back.map(e=>[e.state,e.id,e.text,e.rects[0]]),[['placed',placed[0].id,'朋也',[240,710,35,36]]]);
+ /* 名字窗清空（下一页没有说话人）是 clear：不再放回 */
+ feedAll(t,['clear id=1677bcb4']);assert.deepEqual(feedAll(t,['origin gone id=1677bcb4','origin id=1677bcb4 ox=240 oy=710']),[]);
+});
+
 test('游戏自己画的名字（没有 hid）不画第二遍；已经画着的收回',()=>{
  const t=new S.SiglusTracker({canvas:CANVAS});
  feedAll(t,['origin id=16bbef8c ox=96 oy=716']);
