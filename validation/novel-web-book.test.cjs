@@ -1004,6 +1004,45 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     assert.equal(await ev('prefs().layout.doc.scale'), 0, 'Ctrl + 0 回到适应窗口');
     assert.deepEqual((await ev(PAGES)).map(page => page.w), fitDoc.map(page => page.w), '适应窗口和原来一样');
 
+    /* 页面高度：默认适应窗口高度；选了比例，页高 = 页宽 × 比例，高过窗口就等比收窄；改比例也以首句为锚 */
+    assert.equal(await ev('prefs().layout.doc.ratio'), 'fit', '页面高度默认适应窗口');
+    const ratio = async value => { await ev(`book().openDrawer('settings')`); await ev(`document.querySelector('[data-nwb-ratio] [data-value="${value}"]').click()`); await wait(200); return ev('settle()'); };
+    const innerH = await ev('innerHeight');
+    state = await resize(600);
+    await ev(`book().jumpTo(Math.floor(book().state().pages / 2))`);
+    const ratioAnchor = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    for (const [value, r] of [['iso', Math.SQRT2], ['3:4', 4 / 3], ['16:9', 9 / 16]]) {
+      state = await ratio(value);
+      const shown = await ev(PAGES);
+      assert.ok(shown.every(page => page.w === 600 && Math.abs(page.h - 600 * r) <= 1), `页宽 600、${value}：页高 ${Math.round(600 * r)}（${shown.map(page => page.w + '×' + page.h)}）`);
+      assert.equal(await ev('overflowing()'), 0, `${value} 不溢出`);
+      assert.deepEqual({ anchor: state.anchor, offset: state.offset }, ratioAnchor, `改成 ${value} 后还是那一句`);
+      assert.ok(await anchorShown(ratioAnchor), `改成 ${value} 后那一句在屏上`);
+      assert.equal(await ev('prefs().layout.doc.ratio'), value, `${value} 存进普通文档的版式`);
+      if (value === '16:9') { await ev('book().closeDrawer()'); await shot('size-doc-16x9'); }
+    }
+    /* A4 + 页宽 900：1080 高的窗口放不下 900 × 1273，等比收窄，提示已收小 */
+    await ratio('iso');
+    state = await resize(900);
+    let tall = await ev(PAGES);
+    assert.ok(tall.every(page => page.w < 900 && page.h <= innerH && Math.abs(page.h - page.w * Math.SQRT2) <= 2), `A4 页宽 900 放不下：等比收到 ${tall.map(page => page.w + '×' + page.h)}`);
+    assert.equal((await ev('book().size()')).clamped, true, 'A4 页宽 900 记成已收小');
+    assert.match(await ev(`document.querySelector('[data-nwb-size-now]').textContent`), /窗口放不下.*\d+ × \d+ px/, '设置里写着收小后的宽 × 高');
+    await ev('book().closeDrawer()');
+    await shot('size-doc-a4');
+    /* 适应窗口宽度 + A4：页宽不超过「窗口高 / √2」 */
+    await ctrl('0');
+    tall = await ev(PAGES);
+    assert.ok(tall.every(page => page.h <= innerH && Math.abs(page.h - page.w * Math.SQRT2) <= 2), `适应窗口宽度 + A4 也按比例（${tall.map(page => page.w + '×' + page.h)}）`);
+    await ratio('fit');
+    assert.deepEqual((await ev(PAGES)).map(page => page.w), fitDoc.map(page => page.w), '页面高度回到适应窗口后和原来一样');
+    /* 全部恢复默认也恢复页面高度 */
+    await ratio('16:9');
+    await ev(`document.querySelector('[data-nwb-reset-all]').click()`);
+    await wait(200);
+    await ev('settle()');
+    assert.deepEqual([await ev('prefs().layout.doc.ratio'), await ev('prefs().layout.doc.scale')], ['fit', 0], '普通文档全部恢复默认：页宽和页面高度都回到适应窗口');
+
     /* ---------- 真实书本：整本书等比缩放 ---------- */
     state = await ev(`pick('view','book')`);
     assert.equal(await ev('prefs().layout.book.scale'), 0, '书本还是适应窗口，不受普通文档影响');
