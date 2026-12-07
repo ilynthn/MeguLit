@@ -939,8 +939,12 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
       const seg = document.querySelector('[data-nwb-set="view"]'), thumb = seg.querySelector('.nwb-seg-thumb'), button = seg.querySelector('[data-value="doc"]');
       const x = () => new DOMMatrix(getComputedStyle(thumb).transform).m41;
       const from = x(), target = button.offsetLeft; button.click();
-      await new Promise(r => setTimeout(r, 70)); const mid = x();
-      await new Promise(r => setTimeout(r, 400)); const end = x();
+      /* 不按墙钟取样（CI 忙时一帧可能就超过 200ms）：把刚起的过渡停在一半看位置，再放它走完 */
+      getComputedStyle(thumb).transform;
+      const slide = thumb.getAnimations().find(a => a.transitionProperty === 'transform');
+      let mid = NaN;
+      if (slide) { slide.pause(); slide.currentTime = 100; mid = x(); slide.play(); await slide.finished.catch(() => {}); }
+      await new Promise(r => setTimeout(r, 50)); const end = x();
       return { from, mid, end, target, same: button.isConnected && seg.isConnected, duration: getComputedStyle(thumb).transitionDuration }; })()`);
     assert.ok(glide.mid > glide.from + 2 && glide.mid < glide.target - 2, `底块在半路（${glide.from} → ${glide.mid} → ${glide.target}）`);
     assert.equal(Math.round(glide.end), Math.round(glide.target), '停在新选项上');
