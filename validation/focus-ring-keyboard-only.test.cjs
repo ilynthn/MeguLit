@@ -100,6 +100,27 @@ async function shot(page,sel,pad=14){
   return canvas.toDataURL('image/png').split(',')[1];
  },{data,r,pad});
 }
+/* Two shots of one control paint the same: every pixel outside its label's glyphs is identical (a ring, glow or border change
+   shows there), and the glyph box keeps its average colour. Glass buttons (backdrop-filter) are their own composited layer, and
+   Chromium may re-raster that layer after a later style change with the label one device pixel off (layout and styles unchanged;
+   seen on loaded CI runners, 12-05/12-06). That moves antialiasing inside the glyph box, not its colour. */
+async function samePaint(page,sel,a,b,pad=14){
+ if(a===b)return true;
+ return page.evaluate(new Function('arg',`const {sel,a,b,pad}=arg,el=(${finder})(sel),r=el.getBoundingClientRect(),dpr=devicePixelRatio;
+  const x0=Math.max(0,Math.floor((r.x-pad)*dpr)),y0=Math.max(0,Math.floor((r.y-pad)*dpr));
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),boxes=[];
+  for(let n=walker.nextNode();n;n=walker.nextNode()){if(!n.data.trim())continue;const range=document.createRange();range.selectNodeContents(n);for(const q of range.getClientRects())boxes.push([Math.floor(q.left*dpr)-x0-1,Math.floor(q.top*dpr)-y0-1,Math.ceil(q.right*dpr)-x0+1,Math.ceil(q.bottom*dpr)-y0+1]);}
+  const pixels=async data=>{const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);return g.getImageData(0,0,c.width,c.height);};
+  return Promise.all([pixels(a),pixels(b)]).then(([p,q])=>{
+   if(p.width!==q.width||p.height!==q.height)return false;
+   const inLabel=(x,y)=>boxes.findIndex(([l,t,rr,bb])=>x>=l&&x<rr&&y>=t&&y<bb);
+   const sums=boxes.map(()=>[0,0,0,0,0,0,0]);
+   for(let y=0;y<p.height;y++)for(let x=0;x<p.width;x++){const i=(y*p.width+x)*4,k=inLabel(x,y);
+    if(k<0){if(p.data[i]!==q.data[i]||p.data[i+1]!==q.data[i+1]||p.data[i+2]!==q.data[i+2])return false;continue;}
+    const s=sums[k];for(let c=0;c<3;c++){s[c]+=p.data[i+c];s[c+3]+=q.data[i+c];}s[6]++;}
+   return sums.every(s=>!s[6]||[0,1,2].every(c=>Math.abs(s[c]-s[c+3])/s[6]<=2));
+  });`),{sel,a,b,pad});
+}
 const save=(name,png)=>{const dir=process.env.MEGULIT_SHOT_DIR;if(dir)fs.writeFileSync(path.join(dir,name+'.png'),Buffer.from(png,'base64'));};
 
 /* the three steps the user does: click then modifier keys (no ring), Tab (new ring), click again (ring gone) */
@@ -117,7 +138,7 @@ async function scenario(page,{label,clickTarget,tabTarget,shiftWatch=[]}){
   if(!st.focused)problems.push(`${label}: ${tag} moved focus away from the clicked control`);
   if(ringed(st))problems.push(`${label}: after clicking and pressing ${tag}, the control has a ${st.width}px ${st.style} ${st.color} focus ring`);
   const now=await shot(page,clickTarget);
-  if(now!==before){problems.push(`${label}: pressing ${tag} after the click changed how the control is painted`);save(label+'-2-after-'+name,now);}
+  if(!await samePaint(page,clickTarget,before,now)){problems.push(`${label}: pressing ${tag} after the click changed how the control is painted`);save(label+'-2-after-'+name,now);}
   for(let i=0;i<shiftWatch.length;i++){const bs=await page.evaluate(new Function('s',`return getComputedStyle((${finder})(s)).boxShadow;`),shiftWatch[i]);if(bs!==watched[i])problems.push(`${label}: ${tag} changed the box-shadow of ${shiftWatch[i]} (${watched[i]} -> ${bs})`);}
  }
  save(label+'-2-after-shift',await shot(page,clickTarget));

@@ -75,6 +75,10 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
  const io={fs,spawn,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
  const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-size='+viewport.width+','+viewport.height,'about:blank'];
+ /* Under node --test the host's Windows "animation effects" must not decide what a page shows: the GitHub Windows runner has them
+    off, so Edge reported prefers-reduced-motion: reduce there and animations that play on every desk never started (12-03..12-07,
+    13 CI failures). A test that wants reduce still sets it with Emulation.setEmulatedMedia. Cardinal on a player's PC follows the OS. */
+ if(process.env.NODE_TEST_CONTEXT)args.splice(-1,0,'--force-prefers-no-reduced-motion');
  let child=null,conn=null,port=0,browserPath='',ended=false,spawnError=null,disposal=null;let finishExit;const exited=new Promise(resolve=>finishExit=resolve);
  const connect=url=>new Conn(url,{WebSocketCtor:io.WebSocket||globalThis.WebSocket,connectMs:limits.connect,commandMs:limits.command});
  const noteExit=()=>{ended=true;finishExit();};

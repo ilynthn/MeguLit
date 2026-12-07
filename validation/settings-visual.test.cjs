@@ -48,8 +48,6 @@ test('特效: each strength is one short line in its card, and each card shows w
  for(const line of seen.lines){assert.ok(line.h<60,`${line.id}: the strength line is ${line.h} px tall`);assert.ok(line.inCard,`${line.id}: its strength sits in its own card`);}
  assert.equal(seen.demos.length,8);
  for(const demo of seen.demos)assert.ok(demo.w>=80&&demo.h>=40&&demo.pieces>0,`${demo.id} has a visible demo: ${JSON.stringify(demo)}`);
- /* the Windows CI runner has animation effects off, which Edge reports as prefers-reduced-motion: reduce; pin it so the demo may play */
- await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  const play=await browser.evaluate(`(async()=>{const c=document.querySelector('.fx-panel'),blast=c.querySelector('[data-fx="explosion"] .fx-demo');blast.click();await __wait(()=>blast.classList.contains('is-playing')&&blast.getAnimations({subtree:true}).length>0,'demo playing');
   return {playing:blast.classList.contains('is-playing'),moving:blast.getAnimations({subtree:true}).length>0,panel:Math.round(c.getBoundingClientRect().height)};})()`);
  assert.ok(play.playing&&play.moving,'a click plays the demo');

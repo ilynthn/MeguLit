@@ -37,7 +37,11 @@ for (const entry of ['auto', 'start', 'repair', 'reconnect']) {
  });
 }
 // Exercise the real watcher with a late, nonactivating offscreen HWND.
-test('a late native window in the launched process tree becomes hidden', {skip:process.platform !== 'win32', timeout:30000}, async t => {
+// The watcher compiles its C# with Add-Type and the probe is compiled with csc before any window exists. On loaded CI runners
+// those cold compiles alone took 30-50 s (12-04/12-05: timeouts at 31-47 s; #1816 saw 17 of 20 stressed copies still before the
+// watcher's first enumeration at 30 s). So the test waits for both to be ready, and only the hiding itself has a short limit.
+const HIDE_MS = 15000;
+test('a late native window in the launched process tree becomes hidden', {skip:process.platform !== 'win32', timeout:180000}, async t => {
  const {execFile, spawn} = require('node:child_process');
  const {once} = require('node:events');
  const {createInterface} = require('node:readline');
@@ -81,6 +85,11 @@ test('a late native window in the launched process tree becomes hidden', {skip:p
  t.signal.throwIfAborted();
  runner.watchOwned(launcher.pid, born);
  closed.push(waitForClose(runner.watcher));
+ const watcherReady = new Promise((resolve, reject) => {
+  createInterface({input:runner.watcher.stdout, crlfDelay:Infinity}).on('line', line => line === 'ready' && resolve());
+  runner.watcher.once('exit', code => reject(Error('the window watcher exited (' + code + ') before it was ready')));
+ });
+ watcherReady.catch(() => {});
  // Prepare the fixture while the production watcher starts. Its descendant cannot
  // show the first HWND until compilation succeeds and the launcher gets the byte.
  const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
@@ -90,12 +99,17 @@ test('a late native window in the launched process tree becomes hidden', {skip:p
   closed.push(waitForClose(build));
  });
  t.signal.throwIfAborted();
- const reports = createInterface({input:launcher.stdout, crlfDelay:Infinity});
+ await watcherReady;
+ t.signal.throwIfAborted();
+ const reports = createInterface({input:launcher.stdout, crlfDelay:Infinity})[Symbol.asyncIterator]();
  launcher.stdin.write('1');
  const hidden = [];
- for await (const line of reports) {
-  hidden.push(line);
-  if (hidden.length === 2) break;
+ while (hidden.length < 2) {
+  let timer;
+  const next = await Promise.race([reports.next(), new Promise(resolve => {timer = setTimeout(resolve, HIDE_MS, 'late');})]).finally(() => clearTimeout(timer));
+  if (next === 'late') assert.fail('window ' + (hidden.length + 1) + ' was not hidden within ' + HIDE_MS + ' ms of the watcher being ready (reports so far: ' + JSON.stringify(hidden) + ')');
+  if (next.done) break;
+  hidden.push(next.value);
  }
  assert.deepEqual(hidden, ['hidden 1', 'hidden 2'], 'both real HWNDs were shown and then hidden');
  verified = true;

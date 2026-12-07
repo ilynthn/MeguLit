@@ -154,6 +154,9 @@ public static class MeguLitAnkiWindows{
 }
 '@
 if($mode -like 'owned:*'){
+ # Add-Type compiles the class above on every start; on a loaded machine that alone took 30-50 s (CI 12-04/12-05).
+ # "ready" tells a caller that may wait for it that windows are watched from now on.
+ [Console]::Out.WriteLine('ready')
  $tracked=@{}
  if($launcher){$tracked[$rootId]=$launcher}
  $tick=0
