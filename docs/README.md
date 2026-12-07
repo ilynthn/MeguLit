@@ -36,6 +36,7 @@
 - [probe-structure-guard.md](probe-structure-guard.md) 探针样本结构守卫。
 - 引擎专项（每篇只对应一个引擎，改该引擎时读）：
   - Artemis：[engine-artemis-embed.md](engine-artemis-embed.md) **[权威]** 内嵌读码表：逐版本的正文、名字、选项读取点和写回点，名字层和选项层怎么隐藏
+  - CMVS：[engine-cmvs-embed.md](engine-cmvs-embed.md) **[权威]** 内嵌读码表：按脚本指令号认正文、名字行、选项，名字行和选项怎么隐藏
   - Siglus：[engine-siglus-verification.md](engine-siglus-verification.md)（来源见 [third-party-siglus-verification.md](third-party-siglus-verification.md)）
   - BGI：[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
   - Ren'Py：[re-renpy-live.md](re-renpy-live.md)、[re-renpy-bounded-pickle.md](re-renpy-bounded-pickle.md)、[re-renpy-compiled-groups.md](re-renpy-compiled-groups.md)、[re-renpy-compiled-root.md](re-renpy-compiled-root.md)、[re-renpy-explicit-track.md](re-renpy-explicit-track.md)、[re-renpy-node-state.md](re-renpy-node-state.md)、[re-renpy-rpc2.md](re-renpy-rpc2.md)

@@ -30,7 +30,9 @@
    "textEffectsRead": false
   },
   "draw": {
-   "roles": false
+   "roles": false,
+   "cmvsMessage": true,
+   "cmvsChoiceText": 1
   },
   "safeMode": {
    "effectJudge": false
