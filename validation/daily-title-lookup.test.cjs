@@ -63,7 +63,9 @@ test('daily list opens the article and the reader looks up title words with the 
 
   browser = await startEdge(path.join(root, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
-  await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+  /* 并发跑时偶发过页面打不开（之后在 chrome-error 页里 import 失败），原因还没抓到：打不开就直接报浏览器给的网络错误 */
+  const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+  assert.ok(!errorText, '测试页没有打开：' + errorText);
   const result = await browser.evaluate(`(async () => {
     const { mountDaily } = await import('/daily-view.js');
     /* 点读框是游戏阅读层那一张（web/lookup-host.js）；这里用假的宿主接住日报交过去的请求 */

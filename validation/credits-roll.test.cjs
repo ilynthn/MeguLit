@@ -79,6 +79,10 @@ const STATE=`(()=>{const d=document.querySelector('.megulit-cn-dialog[open]'),ro
   top:roll?roll.scrollTop:-1,max:roll?roll.scrollHeight-roll.clientHeight:-1,height:r?Math.round(r.height):0,static:!!roll&&roll.classList.contains('static'),
   centre:r?[Math.round(r.left+r.width/2),Math.round(r.top+Math.min(r.height,300)/2)]:null};})()`;
 
+/* 等页面上的条件成立。机器忙时无头 Edge 一秒只出两三帧（实测 500 ms 里只有 1 帧），按墙钟睡 1.6 s 再量，卷轴可能一帧都没走（「0 -> 0」）。
+   动起来的断言等它真的动了（最多 20 s）；超时就把最后一次的值交给断言 */
+const until=async(cdp,expr,ok,ms=20000)=>{const end=Date.now()+ms;let v;do{v=await cdp.evaluate(expr);if(ok(v))return v;await sleep(100);}while(Date.now()<end);return v;};
+const HOVER=sel=>`document.querySelector(${JSON.stringify(sel)}).matches(':hover')`;
 test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film credits',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  const data=readCredits(),expected=data.groups.flatMap(g=>g.items.map(nameOf));
  const shots=process.env.CREDITS_SHOTS;if(shots)fs.mkdirSync(shots,{recursive:true});
@@ -99,21 +103,22 @@ test('Alt+T 关于: MeguLit card keeps its links, everyone else rolls like film 
   assert.ok(s.height>=200&&s.height<=260&&s.max>500,'the roll is a window onto a long list: '+s.height+' / '+s.max);
   await shoot('after-start');
   /* creeps upward on its own */
-  const t0=s.top;await sleep(1600);s=await cdp.evaluate(STATE);assert.ok(s.top>t0+10,'auto scroll: '+t0+' -> '+s.top);
+  const t0=s.top;s=await until(cdp,STATE,v=>v.top>t0+10);assert.ok(s.top>t0+10,'auto scroll: '+t0+' -> '+s.top);
   await cdp.evaluate(`document.querySelector('.megulit-roll').scrollTop=${Math.round(s.max*0.45)}`);await sleep(900);await shoot('after-middle');
   /* hover stops it */
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.centre[0],y:s.centre[1]});await sleep(300);
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.centre[0],y:s.centre[1]});await until(cdp,HOVER('.megulit-cn-dialog[open] .megulit-roll'),Boolean);await sleep(300);
   const h0=(await cdp.evaluate(STATE)).top;await sleep(1200);const h1=(await cdp.evaluate(STATE)).top;assert.ok(Math.abs(h1-h0)<=1,'paused while hovered: '+h0+' -> '+h1);
   /* the wheel scrolls it by hand */
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:-240});await sleep(500);
-  const w1=(await cdp.evaluate(STATE)).top;assert.ok(w1<h1-100,'wheel scrolls back: '+h1+' -> '+w1);
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:-240});
+  const w1=(await until(cdp,STATE,v=>v.top<h1-100)).top;assert.ok(w1<h1-100,'wheel scrolls back: '+h1+' -> '+w1);
   await sleep(1000);assert.ok(Math.abs((await cdp.evaluate(STATE)).top-w1)<=1,'still paused after the wheel while hovered');
   /* leaving resumes */
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});await sleep(3600);
-  assert.ok((await cdp.evaluate(STATE)).top>w1+5,'resumes after the pointer leaves');
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});
+  assert.ok((await until(cdp,STATE,v=>v.top>w1+5)).top>w1+5,'resumes after the pointer leaves');
   /* reduced motion: a still, plain list */
-  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await load();await sleep(600);
-  s=await cdp.evaluate(STATE);assert.ok(s.static,'reduced motion: plain list');assert.deepEqual(s.names,expected,'reduced motion: every name');
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await load();
+  /* 卷轴在它的第一帧里才换成静止列表：等它换好 */
+  s=await until(cdp,STATE,v=>v.static);assert.ok(s.static,'reduced motion: plain list');assert.deepEqual(s.names,expected,'reduced motion: every name');
   assert.ok(s.max<=0&&s.height>1000,'reduced motion: the whole list, no inner window: '+s.height);
   const r0=s.top;await sleep(1200);assert.equal((await cdp.evaluate(STATE)).top,r0,'reduced motion: no auto scroll');
   await shoot('after-reduced');
@@ -161,12 +166,12 @@ test('main About page: credits are a small rolling window from web/credits.json;
   assert.ok(tomoyo.name<1&&tomoyo.use<1,'tomoyo is on the roll axis: '+JSON.stringify(tomoyo));assert.equal(tomoyo.weight,'400');
   assert.ok(s.height>=160&&s.height<=200&&s.max>1000,'a 160-200 px window onto the list: '+s.height);
   assert.match(String(s.mask),/linear-gradient/,'edges fade');
-  const t0=s.top;await sleep(1600);s=await cdp.evaluate(MAIN_STATE);assert.ok(s.top>t0+10,'rolls upward by itself: '+t0+' -> '+s.top);
+  const t0=s.top;s=await until(cdp,MAIN_STATE,v=>v.top>t0+10);assert.ok(s.top>t0+10,'rolls upward by itself: '+t0+' -> '+s.top);
   await shoot('main-rolling');
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.centre[0],y:s.centre[1]});await sleep(300);
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:s.centre[0],y:s.centre[1]});await until(cdp,HOVER('.ab-thanks [data-credits]'),Boolean);await sleep(300);
   const h0=(await cdp.evaluate(MAIN_STATE)).top;await sleep(1200);const h1=(await cdp.evaluate(MAIN_STATE)).top;assert.ok(Math.abs(h1-h0)<=1,'paused under the pointer');
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:400});await sleep(500);
-  assert.ok((await cdp.evaluate(MAIN_STATE)).top>h1+100,'the wheel scrolls it');
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:400});
+  assert.ok((await until(cdp,MAIN_STATE,v=>v.top>h1+100)).top>h1+100,'the wheel scrolls it');
   /* clicking a name with a page opens that page */
   const target=rows.find(([i])=>i.url&&i.name==='LunaTranslator / LunaHook')[0];
   const at=await cdp.evaluate(`(()=>{const b=[...document.querySelectorAll('.ab-cr button')].find(b=>b.textContent==='LunaTranslator / LunaHook');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]})()`);
@@ -176,11 +181,11 @@ test('main About page: credits are a small rolling window from web/credits.json;
   /* the loop: at the bottom it rests, then starts again from the top */
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await sleep(200);
   await cdp.evaluate(`(()=>{const r=document.querySelector('[data-credits]');r.scrollTop=r.scrollHeight;return 1})()`);
-  let wrapped=false;for(let i=0;i<40&&!wrapped;i++){await sleep(250);wrapped=(await cdp.evaluate(MAIN_STATE)).top<50;}assert.ok(wrapped,'loops back to the top');
+  assert.ok((await until(cdp,MAIN_STATE,v=>v.top<50)).top<50,'loops back to the top');
   /* reduced motion: no motion, still scrollable by hand */
-  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await load();await sleep(600);
-  s=await cdp.evaluate(MAIN_STATE);assert.ok(s.still,'reduced motion');const r0=s.top;await sleep(1500);assert.equal((await cdp.evaluate(MAIN_STATE)).top,r0,'reduced motion: no auto scroll');
-  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:300});await sleep(400);assert.ok((await cdp.evaluate(MAIN_STATE)).top>r0+100,'reduced motion: the wheel still scrolls');
+  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await load();
+  s=await until(cdp,MAIN_STATE,v=>v.still);assert.ok(s.still,'reduced motion');const r0=s.top;await sleep(1500);assert.equal((await cdp.evaluate(MAIN_STATE)).top,r0,'reduced motion: no auto scroll');
+  await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:s.centre[0],y:s.centre[1],deltaX:0,deltaY:300});assert.ok((await until(cdp,MAIN_STATE,v=>v.top>r0+100)).top>r0+100,'reduced motion: the wheel still scrolls');
   await shoot('main-reduced');
  }finally{await cdp?.stop();server?.close();await sleep(400);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 });
