@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | hook 文本去重 | 7 | 0 | 2 | 0 |
 | 翻译上下文预算 | 6 | 1 | 0 | 1 |
-| 封包读取 | 5 | 0 | 1（待修） | 1 |
+| 封包读取 | 5 | 0 | 1 | 1 |
 
 ## hook 文本去重
 
@@ -57,6 +57,6 @@
 | 1 | 合法的包读回来逐字节相同（zip 存储/deflate、UTF-8 名；NPK2；不加密的 NPA，压缩与否） | 证明 | `E327: a zip reads back…`、`#995 E580: an NPK2 reads back…`、`NPA: an unencrypted archive reads back…` |
 | 2 | 截断或损坏的 zip 不崩溃，只抛 `IMPORT_*`（界面有三语文案），读出的成员不超过上限；有上限和无上限两种调用都测 | 证明 | `E327: … a damaged one throws only IMPORT_* codes` |
 | 3 | 损坏的 NPK2 索引只抛 `NPK_NOT_NPK2` / `NPK_HEADER` / `NPK_KEY`；损坏的 NPA 索引只抛 `NPA_*` | 证明 | `#995 E580: …`、`NPA: …` |
-| 4 | 损坏的数据段报读取器自己的错误码 | **反例**（待修） | 沙耶の唄（沙耶之歌）2003 版 `script.pak` 截断后，`readPak` / `read()` 抛 zlib 的 `unexpected end of file`、`incorrect data check` 或 `RangeError`；NPK2 数据段改一个字节，`npkData` 抛 OpenSSL 的 `bad decrypt`。这些消息不在 `web/app.js` 的错误表里，导入页把原文当提示显示。修法（单独 PR，回归测试随修复一起加）：在 `core/nitroplus-npk.cjs` 把这几处包成 `PAK_DATA` / `NPK_DATA`，并在 `web/app.js` 三种语言的错误表里加文案 |
+| 4 | 损坏的数据段报读取器自己的错误码 | **反例**（修复：PR #2017） | 沙耶の唄（沙耶之歌）2003 版 `script.pak` 截断后，`readPak` / `read()` 抛 zlib 的 `unexpected end of file`、`incorrect data check` 或 `RangeError`；NPK2 数据段改一个字节，`npkData` 抛 OpenSSL 的 `bad decrypt`。这些消息不在 `web/app.js` 的错误表里，导入页把原文当提示显示。修复 PR #2017（回归测试 `validation/npk-pak-damaged.test.cjs`）：在 `core/nitroplus-npk.cjs` 把这几处包成 `PAK_DATA` / `NPK_DATA`，并在 `web/app.js` 三种语言的错误表里加文案 |
 | 5 | LZMA 遇到随机字节在限定时间内返回或抛 `LZMA_*`，输出不超过给定大小 | 证明 | `E700: LZMA on random bytes…` |
 | 6 | 加密的 NPA（按作品的密钥表） | 未证明 | 参考写入器只写不加密的包；加密分支（`keyTable`、`entryKey`）只有 `validation/` 里的真实样本例子测试 |
