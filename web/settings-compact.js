@@ -50,10 +50,6 @@ const SPEC={
   seg:['lookup_mode'],dep:{treat_new_as_unknown:'track_unknown_words',unknown_words_count:'track_unknown_words',unknown_words_min_lookups:'track_unknown_words'}}},
  /* 2026-12-07 the pages of docs/settings-design.md (学习, 书架与游戏库, 账号与数据): grouped by what they change; long help stays
     one line (full text on hover); the privacy switches of 游戏库 keep that one line in view (help in the part's fourth slot) */
- study:{all:{groups:[
-  {title:T('每轮复习','Each round','1 回の復習'),parts:[['cells',['word_review_count','sentence_review_count','word_sentence_count'],3],['rows',['default_dictionary_sort']]]},
-  {title:T('过滤','Filters','除外'),parts:[['tiles',['only_review_translated','safe_examples','safe_cg'],3]]}],
-  seg:['default_dictionary_sort']}},
  reader:{all:{groups:[
   {title:T('保存','Saving','保存'),parts:[['tiles',['history_enabled','new_game_tip'],2,'help']]},
   {title:T('对话记录的样子','How the dialogue log looks','会話ログの見た目'),parts:[['rows',['history_font_family']],['cells',['history_font_size','history_line_height'],2],['tiles',['sentence_window_inverted'],2,'help']]}],

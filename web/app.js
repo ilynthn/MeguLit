@@ -28,6 +28,7 @@ import {messages,locales} from './i18n.js';
 import {icon} from './icons.js';
 import {enhanceSelects} from './select-control.js';
 import {renderAnkiReview} from './anki-review.js';
+import {reviewCardHTML} from './review-card.js';
 import {createHomeMotion} from './home-motion.js';
 import {renderGamePage} from './game-detail.js';
 import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,toolsHTML,dockPageTools,pageEnter,subpageEnter,
@@ -127,6 +128,8 @@ async function editHomeBackground(path=null){
 }
 
 addEventListener('megulit-open-home-crop',()=>editHomeBackground());
+/* 设置 → 复习 opens 学习 → 复习 (web/settings-previews.js) */
+addEventListener('megulit-open-route',event=>{const {route,tab}=event.detail||{};if(route==='learning')navigate('learning',tab==='review'?'review':'');});
 addEventListener('megulit-pick-home-picture',async()=>{try{const path=await invoke('pick_image');if(path)editHomeBackground(path);}catch(error){toast(errorMessage(error));
  }});
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1315,7 +1318,7 @@ async function localReview(token,target,isCurrent=()=>token===pageToken&&target.
   if(!words.length){target.innerHTML=empty(text.emptyWords,'learning');return;}
   let index=0,revealed=false,busy=false;
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
-    target.innerHTML=`<section class="panel review-card"><div class="muted">${index+1} / ${words.length}</div><h2>${esc(word.spelling)}</h2>${revealed?`<div class="word-reading">${esc(word.reading)}</div><div class="word-def">${esc(definitions(word.definitions))}</div>`:`<p class="muted">${text.reviewSub}</p>`}<div class="review-controls"><button class="primary" id="review-next">${revealed?text.next:text.showAnswer}</button></div></section>`;
+    target.innerHTML=reviewCardHTML({spelling:word.spelling,reading:word.reading,definition:definitions(word.definitions),index,total:words.length,revealed,labels:text,esc});
     const nextButton=target.querySelector('#review-next');
     nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;try{await api('record_review',{id:word.id});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
      draw();});

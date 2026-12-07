@@ -5,13 +5,13 @@
    查词与单词高亮 follows web/reader/word-status.js: a collected word is underlined in its level colour at the set width (web/reader/underline-style.js), and only
    while 词汇高亮 and 标记已收录单词 are both on. The words and definitions on the stages are samples, marked as such. */
 import {underlineStyle} from './reader/underline-style.js';
+import {reviewCardHTML} from './review-card.js';
+import {messages} from './i18n.js';
 const T=(zh,en,ja)=>({zh,en,ja});
 const W={
  sample:T('示意','Sample','サンプル'),
  lookup:T('游戏里的一句台词','A line in the game','ゲーム内の台詞'),click:T('单击词语打开点读卡','Click a word to open its card','単語をクリックでカードを開く'),hover:T('鼠标停在词上打开点读卡','Rest the pointer on a word to open its card','単語にポインターを置くとカードを開く'),
  levels:[T('新收录','New','新規'),T('学习中','Learning','学習中'),T('熟悉','Familiar','なじみ'),T('掌握','Known','習得'),T('精通','Mastered','熟達')],off:T('单词标记已关','Word marks are off','単語の印はオフ'),
- round:T('一轮复习','One review round','1 回の復習'),words:T('张单词卡','word cards','枚の単語カード'),sentences:T('条句子','sentences','文'),examples:T('条例句','examples','例文'),more:T('还有 {n} 条','{n} more','ほか {n} 件'),
- minutes:T('约 {n} 分钟','about {n} min','約 {n} 分'),translated:T('只出有译文的','Only with a translation','訳文ありのみ'),safe:T('全年龄','All ages','全年齢'),
  log:T('「历史」里的对话记录','The dialogue log in History','「履歴」の会話ログ'),paused:T('不再保存新读的台词','New lines are not kept','新しい台詞は保存されません'),
  card:T('新做的一张卡','A new card','新しいカード'),front:T('正面','Front','表'),back:T('背面','Back','裏'),deck:T('牌组','Deck','デッキ'),model:T('笔记类型','Note type','ノートタイプ'),
  voice:T('游戏原声','Game voice','ゲーム音声'),tts:T('朗读','Read aloud','読み上げ'),isolated:T('已去背景音乐','Music removed','BGM 除去済み'),shot:T('游戏截图','Game picture','ゲーム画像'),noAudio:T('不带语音','No audio','音声なし'),
@@ -48,20 +48,39 @@ function lookup(form,l){
  hover(form,box,{lookup_mode:['mode'],word_highlight_enabled:['w'],underline_mined_words:['w'],status_underline_width:['w'],...Object.fromEntries([0,1,2,3,4].map(n=>[`word_level_colors.${n}`,[`c${n}`]]))});
  return box;
 }
-/* 复习 */
-function study(form,l){
- const box=place(form,stage(W.round,l,`<div class="pv-round"><div class="pv-stack" data-part="words"><span class="pv-deck"></span><b data-n="words"></b><small>${esc(pick(W.words,l))}</small></div>
-  <div class="pv-stack" data-part="sentences"><span class="pv-deck"></span><b data-n="sentences"></b><small>${esc(pick(W.sentences,l))}</small><em class="pv-badge" data-badge="translated">${esc(pick(W.translated,l))}</em></div>
-  <div class="pv-word" data-part="examples"><b>漆黒</b><small>しっこく · 漆黑</small><ol class="pv-examples"></ol><em class="pv-badge" data-badge="safe">${esc(pick(W.safe,l))}</em></div></div><p class="pv-est"></p>`));
- box.classList.add('pv-study');
- const lines=['漆黒の闇より暗き…','深紅の混淆を望みたもう','漆黒に、我が深紅の…'];
- live(form,()=>{const n=k=>Math.max(0,Math.round(Number(valueOf(form,k))||0));const words=n('word_review_count'),sentences=n('sentence_review_count'),examples=n('word_sentence_count');
-  box.querySelector('[data-n=words]').textContent=words;box.querySelector('[data-n=sentences]').textContent=sentences;
-  for(const [part,count] of [['words',words],['sentences',sentences]])box.querySelector(`[data-part="${part}"] .pv-deck`).style.setProperty('--pv-depth',String(Math.min(6,Math.ceil(count/10))));
-  const list=box.querySelector('.pv-examples');list.innerHTML=lines.slice(0,Math.min(3,examples)).map(x=>`<li>${esc(x)}</li>`).join('')+(examples>3?`<li class="pv-more">${esc(fill(pick(W.more,l),examples-3))}</li>`:'');
-  box.querySelector('[data-badge=translated]').hidden=!valueOf(form,'only_review_translated');box.querySelector('[data-badge=safe]').hidden=!valueOf(form,'safe_examples');
-  /* about 8 s a word card and 20 s a sentence */box.querySelector('.pv-est').textContent=fill(pick(W.minutes,l),Math.max(1,Math.ceil((words*8+sentences*20)/60)));});
- hover(form,box,{word_review_count:['words'],sentence_review_count:['sentences'],only_review_translated:['sentences'],word_sentence_count:['examples'],safe_examples:['examples']});
+/* 复习: what 学习 → 复习 really does (2026-12-08, owner: 「看不懂这边设置到底是干啥的 我知道是 anki 但是我也不知道 这东西到底咋设置好有啥用」).
+   Its two sources (web/app.js review): Anki 复习 drives Anki's own review through AnkiConnect (services/anki-review.cjs
+   guiDeckReview), so Anki schedules it and its daily limits are set on the review page; 本地复习 (web/app.js localReview) goes
+   through every saved word, newest first, with no schedule. The 本地复习 card is drawn by the page's own template. */
+const R={
+ anki:T('Anki 复习','Anki review','Anki 復習'),local:T('本地复习','Local review','ローカル復習'),
+ default:T('默认','Default','既定'),noAnki:T('不用 Anki','No Anki needed','Anki 不要'),
+ what:T('复习什么','What','内容'),when:T('多久一次','How often','間隔'),needs:T('需要','Needs','必要なもの'),record:T('记录','Records','記録'),
+ ankiRecord:T('答卡直接记进 Anki，和在 Anki 里复习一样','Answers go straight into Anki, the same as reviewing in Anki','答えはそのまま Anki に記録され、Anki で復習したのと同じです'),
+ localRecord:T('每过一个词记一次复习，算进你的复习次数','Each word you pass counts as one review in your totals','1 語進むごとに復習 1 回として記録されます'),
+ ankiWhat:T('你选的 Anki 牌组里今天到期的卡；默认就是「Anki 制卡」存卡的牌组','Cards due today in the Anki deck you pick; by default the deck your Anki cards are saved to','選んだ Anki デッキで今日が期限のカード。既定は「Anki カード」の保存先デッキです'),
+ ankiWhen:T('Anki 自己的间隔重复：答得越顺，下次隔得越久，点「重来」很快再出。每天出多少张，在复习页点「每日上限」改','Anki\'s own spaced repetition: the easier a card, the longer until it returns; Again brings it back soon. How many a day: Daily limits on the review page','Anki 自身の間隔反復：よく覚えているほど次は先に、「もう一度」ならすぐまた出ます。1 日の枚数は復習ページの「1日の上限」で変更'),
+ ankiNeeds:T('电脑上装了 Anki 和 AnkiConnect 插件，连接在「Anki 制卡」里设置','Anki and its AnkiConnect add-on on this PC; the connection is set in Anki cards','この PC の Anki と AnkiConnect アドオン。接続は「Anki カード」で設定'),
+ localWhat:T('你在 MeguLit 收藏的单词（「学习 → 单词」里的），新收的在前','The words you saved in MeguLit (Study → Words), newest first','MeguLit で登録した単語（「学習 → 単語」）、新しい順'),
+ localWhen:T('不排期：每次打开都从第一个过到最后一个','No schedule: each time it goes from the first word to the last','スケジュールなし：開くたびに最初の単語から最後まで'),
+ caption:T('「学习 → 复习」里的两种复习','The two kinds of review in Study → Review','「学習 → 復習」の 2 種類の復習'),
+ open:T('打开复习','Open review','復習を開く'),ankiSettings:T('Anki 制卡设置','Anki card settings','Anki カードの設定'),
+ word:{spelling:'漆黒',reading:'しっこく',definition:T('漆黑，乌黑','jet black, pitch dark','真っ黒でつやのあること')}
+};
+function study(form,l,content){
+ const labels=messages[l]||messages.zh,fact=(k,v)=>`<div><dt>${esc(pick(R[k],l))}</dt><dd>${esc(pick(v,l))}</dd></div>`;
+ const card=reviewCardHTML({spelling:R.word.spelling,reading:R.word.reading,definition:pick(R.word.definition,l),index:2,total:128,revealed:true,labels,esc});
+ const box=place(form,stage(R.caption,l,`<div class="pv-modes">
+  <section class="pv-mode" data-mode="anki"><header class="pv-mode-head"><b>${esc(pick(R.anki,l))}</b><em class="pv-tag">${esc(pick(R.default,l))}</em></header>
+   <dl class="pv-facts">${fact('what',R.ankiWhat)}${fact('when',R.ankiWhen)}${fact('record',R.ankiRecord)}${fact('needs',R.ankiNeeds)}</dl>
+   <p class="pv-mode-foot"><button type="button" class="gm-link" data-open="anki">${esc(pick(R.ankiSettings,l))} →</button></p></section>
+  <section class="pv-mode" data-mode="local"><header class="pv-mode-head"><b>${esc(pick(R.local,l))}</b><em class="pv-tag is-quiet">${esc(pick(R.noAnki,l))}</em></header>
+   <div class="pv-mode-body"><div class="pv-real" inert aria-hidden="true">${card}</div>
+   <dl class="pv-facts">${fact('what',R.localWhat)}${fact('when',R.localWhen)}${fact('record',R.localRecord)}</dl></div></section></div>`,
+  `<button type="button" class="gm-link" data-open="review">${esc(pick(R.open,l))} →</button>`));
+ box.classList.add('pv-review');
+ box.querySelector('[data-open=review]').addEventListener('click',()=>dispatchEvent(new CustomEvent('megulit-open-route',{detail:{route:'learning',tab:'review'}})));
+ box.querySelector('[data-open=anki]').addEventListener('click',()=>(content?.closest('.main')||document).querySelector('.settings-nav [data-section="anki"]')?.click());
  return box;
 }
 /* 阅读历史 */
@@ -129,5 +148,5 @@ const PAGES={lookup,study,reader,anki,library,dictionary};
 export function mountPreviews({form,section,locale='zh',content}){
  const l=['zh','en','ja'].includes(locale)?locale:'zh';
  if(section==='speech')return speech(form,l,content);
- return form&&PAGES[section]?PAGES[section](form,l):null;
+ return form&&PAGES[section]?PAGES[section](form,l,content):null;
 }

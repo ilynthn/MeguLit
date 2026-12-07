@@ -34,7 +34,7 @@ export const PAGES={
  speech:{name:words('朗读语音','Read-aloud voice','読み上げ音声'),where:['game','shelf','study'],
   desc:words('点读和复习时念日语的声音、语速和音量','The Japanese voice, speed and volume used to read words and lines aloud','辞書や復習で日本語を読み上げる声・速さ・音量')},
  study:{name:words('复习','Review','復習'),where:['study'],
-  desc:words('学习目标，以及「学习 → 复习」每轮出多少张卡、每个词配几条例句、过滤哪些内容','Your study goal, how many cards a Study → Review round has, how many examples each word shows, and what is filtered out','学習目標と、「学習 → 復習」の 1 回のカード数、単語ごとの例文数、除外する内容')},
+  desc:words('「学习 → 复习」复习的是什么、从哪来、多久复习一次，以及你的学习目标','What Study → Review goes over, where it comes from and how often, and your study goal','「学習 → 復習」で何を、どこから、どのくらいの間隔で復習するかと、学習目標')},
  reader:{name:words('阅读历史','Reading history','読書履歴'),where:['history'],
   desc:words('要不要保存读过的台词，以及「历史」页对话记录的样子','Whether the lines you read are kept, and how the dialogue log in History looks','読んだ台詞を残すかどうかと、「履歴」の会話ログの見た目')},
  anki:{name:words('Anki 制卡','Anki cards','Anki カード'),where:['anki'],
@@ -69,8 +69,13 @@ export function pagePath(id,locale){const page=SECTION_ALIAS[id]?.to||sectionOf(
 export function pageHead(id,locale,esc){const page=PAGES[id];if(!page)return '';const l=['zh','en','ja'].includes(locale)?locale:'zh';
  const label={zh:'生效位置',en:'Applies to',ja:'反映先'}[l];
  return `<header class="sc-page-head" data-page-head="${esc(id)}"><h2 class="sc-page-title">${esc(page.name[l])}</h2><p class="sc-page-lede"><span>${esc(page.desc[l])}</span><span class="sc-where-list" aria-label="${esc(label)}">${page.where.map(w=>`<span class="sc-where" data-where="${esc(w)}">${esc(WHERE[w][l])}</span>`).join('')}</span></p></header>`;}
+/* 2026-12-08 (owner: 「看不懂这边设置到底是干啥的」) settings nothing reads: 学习 → 复习 is Anki's own review or 本地复习, which goes
+   through every saved word, so the round sizes, examples per word, 仅复习有译文 and 词汇排序 changed nothing. They are not shown
+   or searched; their stored values stay as they were. */
+export const RETIRED={study:['word_review_count','sentence_review_count','word_sentence_count','only_review_translated','default_dictionary_sort']};
+export const retired=(scope,key)=>!!RETIRED[scope]?.includes(key);
 // Crop values stay in storage and are edited by the visual crop dialog only.
-export function visibleFields(scope,fields){return fields.filter(field=>field.scope===scope&&!(scope==='background'&&(field.key.startsWith('crop.')||field.key.startsWith('glass')))&&!(scope==='online'&&PROFILE_KEYS.includes(field.key)));}
+export function visibleFields(scope,fields){return fields.filter(field=>field.scope===scope&&!retired(scope,field.key)&&!(scope==='background'&&(field.key.startsWith('crop.')||field.key.startsWith('glass')))&&!(scope==='online'&&PROFILE_KEYS.includes(field.key)));}
 /* E394 these live on the 个人主页 page (web/profile-settings.js), not in the 联网服务 form */
 export const PROFILE_KEYS=['leaderboardEnabled','leaderboardName','leaderboardShareGames'];
 // Each schema field belongs to exactly one page; all controls remain in the form.
