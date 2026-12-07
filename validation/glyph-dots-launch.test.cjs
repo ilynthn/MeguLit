@@ -41,7 +41,7 @@ test('glyph-dots: off by default; the placed setting turns on the launcher and p
 
 test('launch flow: direct starts use the launcher (helper, not indirect); Steam keeps the late attach; HookBridge gets the dot env', () => {
   const b = read('services/bridge.cjs');
-  /* ③ text paths (web/Unity) start the game themselves: no early glyph launcher then; the launcher starts the shadow program */assert.ok(b.includes("const early=steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);"));
+  /* ③ text paths (web/Unity) start the game themselves: no early glyph launcher then; the launcher starts the shadow program */assert.ok(b.includes("const early=steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);"));
   assert.ok(b.includes("startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:"));
   assert.ok(b.includes('{helper:steam||!!early,indirect:steam,'), 'the launcher exiting is not the game exiting; a game that quits at once is still seen');
   assert.match(read('core/hook-native.cjs'),/env:\{\.\.\.process\.env,(?:MEGULIT_PROFILE:JSON\.stringify\(this\.bridgeProfile\(\)\),)?(?:\.\.\.\(this\.sourceLanguage\?\{MEGULIT_SOURCE_LANGUAGE:this\.sourceLanguage\}:\{\}\),)?\.\.\.require\('\.\/glyph-dots\.cjs'\)\.bridgeEnv\(path\.join\(this\.folder,'\.\.'\)\)/);

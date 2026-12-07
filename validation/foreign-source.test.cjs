@@ -31,7 +31,7 @@ test('a Steam game with a companion launcher is started with the launcher own co
  const {argsIn}=require('../services/steam-companion.cjs');
  assert.deepEqual(argsIn(Buffer.from('\0WinExec\0Game.exe mages_sgate\0E:\\windev\0','latin1'),'C:/g/Game.exe'),['mages_sgate']);
  assert.equal(argsIn(Buffer.from('\0Game.exe\0nothing here','latin1'),'C:/g/Game.exe'),null,'no command line: keep the Steam path');
- const s=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');assert.match(s,/companion\?companionArgs:\[\]/);
+ const s=fs.readFileSync(path.join(__dirname,'../services/bridge.cjs'),'utf8');assert.match(s,/companion\?companionArgs:emulatorPlan\?\.args\|\|\[\]/);
  assert.match(s,/SteamAppId:String\(steamAppid\)/);assert.match(s,/launchAppid\(game\.executable,profile\)/); /* E-SteamOwned: steamAppid = the record's appid (source steam) or Steam's install manifest */assert.match(s,/const steam=steamApp&&!companion/);
  /* fix/baldr-steam moved the sibling list to core/steam-owned.cjs installPrograms (NOT_GAME), parts of the install included */
  assert.match(s,/installPrograms\(game\.executable\)/);assert.match(fs.readFileSync(path.join(__dirname,'../core/steam-owned.cjs'),'utf8'),/const NOT_GAME=\/\^\([^)]*vc_\?redist\|dxsetup\|launcher\|/,'Launcher.exe is never taken for the game');
