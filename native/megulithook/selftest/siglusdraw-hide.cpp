@@ -209,6 +209,20 @@ int main() {
   Control(L"\xfeff#cfg roles=0 srcHide=15\r\n");
   Check(Blank(One(LineCall, MsgA, L'雪')) && Blank(One(NameMsgCall, MsgA, L'朋')) && Blank(One(NamePush, MsgName, L'朋')) && Blank(One(SelPush, Item, L'は')) && Blank(One(BacklogCall, MsgA, L'旧')) && Blank(One(RubyPush, MsgA, L'ゆ')), "mask 15: every role");
 
+  /* the scenario hook's write-back beside the hide (Siglus.cpp hookafter): blanks are not written while the line is hidden
+     here; MeguLit's own text for the game to draw is written and its text area is not hidden for that add_msg call */
+  Control(L"\xfeff#cfg roles=0 srcHide=3\r\n");
+  const wchar_t blanks[] = L"\x3000\x3000 \x3000", shown[] = L"\x6211\x662f\x8c01";
+  SiglusDraw::LineEntry();
+  Check(SiglusDraw::KeepLine((uintptr_t)MsgA, blanks, 4) && Blank(One(LineCall, MsgA, L'雪')), "a blank write-back is not written: the engine keeps its string, the glyph is left out here");
+  SiglusDraw::LineEntry();
+  Check(!SiglusDraw::KeepLine((uintptr_t)MsgA, shown, 3) && Own(One(LineCall, MsgA, L'我'), L'我') && Own(One(RubyPush, MsgA, L'ゆ'), L'ゆ') && Blank(One(NamePush, MsgName, L'朋')), "a write-back with text to see is written and drawn (its ruby too); the name stays hidden");
+  SiglusDraw::LineEntry();
+  Check(Blank(One(LineCall, MsgA, L'雪')), "the next add_msg call without a reply is hidden again");
+  Control(L"\xfeff#cfg roles=0 srcHide=2\r\n");
+  Check(!SiglusDraw::KeepLine((uintptr_t)MsgA, blanks, 4), "without the line bit every write-back is written as before");
+  Control(L"\xfeff#cfg roles=0 srcHide=15\r\n");
+
   /* with roles the run keeps the original text and says it was left out */
   Logs.clear(); Control(L"\xfeff#cfg roles=1 embed=0 zh=1 srcHide=3\r\n");
   const wchar_t *s = L"そう、雪だ。"; bool all = true;

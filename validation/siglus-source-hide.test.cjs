@@ -106,9 +106,13 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  assert.equal([...draw.matchAll(/\*\(unsigned short \*\)\(moji\+4\)=0x3000/g)].length,1);
  assert.match(draw,/static DWORD __cdecl OnPushAfter\(\)\{[\s\S]{0,200}\*\(unsigned short \*\)\(slot->moji\+4\)=slot->code;/);
  assert.match(draw,/test eax,eax\s*\n\s*jz pass\s*\n\s*mov dword ptr \[ebx\+36\],offset PushAfter/,'只有要隐藏的这一次调用改返回地址');
- assert.match(draw,/LONG mask=HideMask;return mask\?HideSafe\(ret,moji,ebp,mask\):0;/,'没有掩码时 push 原样通过');
+ assert.match(draw,/LONG mask=HideMask;return mask\?HideSafe\(ret,moji,vec,ebp,mask\):0;/,'没有掩码时 push 原样通过');
  /* add_msg 的三种调用方：回想页不上报，消息内名字走名字流，台词流的身份不变 */
  assert.match(cpp,/int role = SiglusDraw::StreamRole\(\(DWORD\)s->stack\[0\]\);\s*if \(role == 3\)\s*return;\s*if \(role == 2\)\s*\*split = Engine::NameRole;/);
  assert.match(draw,/static int StreamRole\(DWORD ret\) \{\s*if \(!Installed\) return 0;/,'没开键（钩子没装）时台词钩子和原来一样');
+ /* 正文在画字处隐藏时不再把空白写进引擎的字符串（回想记录保持原文）；MeguLit 写回的可见文字照写、那一行不隐藏 */
+ assert.match(cpp,/auto reply = buffer\.viewW\(\);\s*if \(type_ == Type2 && SiglusDraw::KeepLine\(s->ecx, reply\.data\(\), reply\.size\(\)\)\)\s*return;\s*arg->setText\(reply\);/);
+ assert.match(draw,/static bool KeepLine\(uintptr_t msg, const wchar_t \*text, size_t length\) \{\s*if \(!Installed \|\| !\(HideMask & HIDE_LINE\)\) return false;/,'没开正文位时写回和原来一样');
+ assert.match(draw,/if\(role==R_LINE&&ReplyArea&&vec==ReplyArea\)return 0;/);
  assert.match(read('native/megulithook/selftest/run-siglus-permission.cmd'),/siglusdraw-hide\.cpp[\s\S]*hide32\.exe" \|\| exit \/b 1/);
 });

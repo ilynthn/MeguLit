@@ -50,6 +50,7 @@ namespace SiglusDraw {
 static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr, *OrigNameFrame = nullptr, *OrigSelFrame = nullptr;
 static SiglusDrawSig::Result Sig;
 static volatile LONG Armed = 0, Installed = 0, Observing = 0, HideMask = 0;
+static volatile uintptr_t ReplyArea = 0; // the text area whose current add_msg call lays out MeguLit's own write-back (KeepLine)
 static bool Permitted=false,Blocked=false;
 static LONG Epoch=0;
 static CRITICAL_SECTION Lock;
@@ -292,12 +293,13 @@ static int HideRole(int src,int addSrc){
   return -1;
 }
 // 1 = the code was swapped and push_back must come back through PushAfter
-static int HideUnsafe(DWORD ret,unsigned char *moji,const unsigned char *callerEbp,LONG mask){
+static int HideUnsafe(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned char *callerEbp,LONG mask){
   if(ret==(DWORD)(uintptr_t)PushAfter||HideTls==TLS_OUT_OF_INDEXES)return 0;
   int src=SiglusDrawSig::PushRole(Sig,ret),addSrc=-1;
   if(src==SiglusDrawSig::P_PRINT)addSrc=SiglusDrawSig::AddRole(Sig,*(const DWORD *)(callerEbp+4));
   int role=HideRole(src,addSrc);
   if(role<0||!(mask>>role&1)||*(const int *)moji!=0)return 0;
+  if(role==R_LINE&&ReplyArea&&vec==ReplyArea)return 0; /* this call lays out MeguLit's own write-back */
   unsigned short code=*(const unsigned short *)(moji+4);
   if(code==0x3000||code==0x20||code==0x0a||code==0x0d||code==0)return 0;
   HideSlot *slot=(HideSlot *)TlsGetValue(HideTls);
@@ -307,10 +309,10 @@ static int HideUnsafe(DWORD ret,unsigned char *moji,const unsigned char *callerE
   *(unsigned short *)(moji+4)=0x3000;InterlockedIncrement(&Hidden);
   return 1;
 }
-static int HideSafe(DWORD ret,unsigned char *moji,const unsigned char *ebp,LONG mask){__try{return HideUnsafe(ret,moji,ebp,mask);}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
+static int HideSafe(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned char *ebp,LONG mask){__try{return HideUnsafe(ret,moji,vec,ebp,mask);}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
 static int __cdecl OnPush(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned char *ebp){
  EnterCriticalSection(&Lock);try{if(Observing)PushSafe(ret,moji,vec,ebp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
- LONG mask=HideMask;return mask?HideSafe(ret,moji,ebp,mask):0;
+ LONG mask=HideMask;return mask?HideSafe(ret,moji,vec,ebp,mask):0;
 }
 // push_back returned: the caller's moji gets its own code back; the result is where the call really returns
 static DWORD __cdecl OnPushAfter(){
@@ -606,6 +608,22 @@ static int StreamRole(DWORD ret) {
   if (!Installed) return 0;
   int add = SiglusDrawSig::AddRole(Sig, ret);
   return add == SiglusDrawSig::A_NAMEMSG ? 2 : add == SiglusDrawSig::A_BACKLOG ? 3 : 0;
+}
+// The scenario hook's write-back and the source hide (Siglus.cpp). While the line bit of the hide is on, a write-back that is
+// only blanks is not written: the glyphs are left out here, and the engine's own string (its layout, its backlog) stays
+// the original's. A write-back with something to see (MeguLit's own text for the game to draw) is written as before and
+// its text area is then not hidden: ReplyArea names that area for the pushes of this very add_msg call.
+static bool BlankReply(const wchar_t *text, size_t length) {
+  for (size_t i = 0; i < length; i++) { wchar_t c = text[i]; if (c != 0x3000 && c != L' ' && c != L'\t' && c != L'\r' && c != L'\n') return false; }
+  return true;
+}
+// at add_msg's entry, before any reply: no reply for this call yet
+static void LineEntry() { ReplyArea = 0; }
+// true = leave the engine's string alone (the hide does the work); false = write the reply, its area shows MeguLit's text
+static bool KeepLine(uintptr_t msg, const wchar_t *text, size_t length) {
+  if (!Installed || !(HideMask & HIDE_LINE)) return false;
+  if (BlankReply(text, length)) return true;
+  ReplyArea = msg + (uintptr_t)Sig.vec; return false;
 }
 // Siglus::attach_function calls Prepare before it inserts any LunaHook hook and Arm after: LunaHook's own inline hooks sit
 // inside add_msg (the scenario hooks patch the bracket check this signature starts from), so the image must be read
