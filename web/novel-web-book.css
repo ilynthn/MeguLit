@@ -134,11 +134,11 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   background-image: linear-gradient(color-mix(in srgb, var(--paper) calc((1 - var(--nwb-texture)) * 100%), transparent), color-mix(in srgb, var(--paper) calc((1 - var(--nwb-texture)) * 100%), transparent)), var(--nwb-noise);
 }
 .nwb-flow-inner {
-  box-sizing: border-box; max-width: 900px; margin: 0 auto; padding: 72px var(--nwb-margin) 140px;
+  box-sizing: border-box; max-width: var(--nwb-flow-w, 900px); margin: 0 auto; padding: 72px var(--nwb-margin) 140px;
   font-family: var(--nwb-font-ja); font-size: var(--nwb-size); line-height: var(--nwb-lh); letter-spacing: var(--nwb-track); text-align: justify; line-break: strict;
 }
 .nwb[data-writing="v"] .nwb-flow { writing-mode: vertical-rl; }
-.nwb[data-writing="v"] .nwb-flow-inner { max-width: none; max-inline-size: none; inline-size: 100%; margin: 0; padding-block: 120px 140px; padding-inline: var(--nwb-margin); }
+.nwb[data-writing="v"] .nwb-flow-inner { max-width: none; max-inline-size: var(--nwb-flow-w, none); inline-size: 100%; margin: 0; margin-inline: auto; padding-block: 120px 140px; padding-inline: var(--nwb-margin); }
 .nwb[data-view="flow"] .nw-img img { max-height: none; }
 .nwb[data-writing="v"][data-view="flow"] .nw-img img { max-width: none; max-height: calc(100vh - 220px); }
 
