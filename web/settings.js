@@ -71,7 +71,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   const old=main.querySelector('.settings-layout');if(old&&old.querySelector('.settings-nav')){const t=document.createElement('div');t.innerHTML=shell;const nav=t.querySelector('.settings-nav'),
   oldNav=old.querySelector('.settings-nav');/* 2026-11-14 every nav button, incl. ones other modules inject without data-section (特效), or they stay .active */oldNav.querySelectorAll('.settings-category-items>button').forEach(b=>{const on=b.dataset.section===section;b.classList.toggle('active',
   on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});nav.querySelectorAll('details').forEach(d=>{const o=oldNav.querySelector(`details[data-category="${d.dataset.category}"]`);
-  if(o&&d.open&&!o.open)o.open=true;});const existingContent=old.querySelector('.settings-content');[...existingContent.children].forEach(child=>{if(!child.matches('.settings-search,.settings-search-results'))child.remove();
+  if(o&&d.open&&!o.open)o.open=true;});const existingContent=old.querySelector('.settings-content');[...existingContent.children].forEach(child=>{if(!child.matches('.settings-search-bar,.settings-search-results'))child.remove();
   });existingContent.classList.remove('searching');}else main.innerHTML=shell;}
  const nav=main.querySelector('.settings-nav');if(nav){nav.scrollTop=navScroll;/* 2026-11-11 the current section is always in view */requestAnimationFrame(()=>{
   const cur=nav.querySelector('[data-section].active');if(cur){const a=cur.getBoundingClientRect(),b=nav.getBoundingClientRect();if(a.top<b.top+8||a.bottom>b.bottom-24)cur.scrollIntoView({

@@ -143,7 +143,7 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
     beneath it, and kept compact: the scene is scaled down as a whole, like a thumbnail (never clipped or re-wrapped) so the whole box fits in ~30% of the window.
     One layout read per animation frame; the pin offset is measured only on mount and resize. */
  const scroller=box.closest('.settings-content');
- const pin=()=>{if(!scroller||!box.isConnected)return;const search=scroller.querySelector('.settings-search');const st=search?getComputedStyle(search):null;
+ const pin=()=>{if(!scroller||!box.isConnected)return;const search=scroller.querySelector('.settings-search-bar')||scroller.querySelector('.settings-search');const st=search?getComputedStyle(search):null;
   const top=st&&st.position==='sticky'?(parseFloat(st.top)||0)+search.offsetHeight+8:8;box.style.setProperty('--sp-top',top+'px');
   scroller.style.scrollPaddingTop=(top+parseFloat(getComputedStyle(scroller).paddingTop||0)+box.offsetHeight+8)+'px';};
  const fit=()=>{const stage=box.querySelector('.sp-stage'),scene=stage?.querySelector('.sp-scene');if(!scene)return;scene.style.transform='';stage.style.height='';
