@@ -39,9 +39,11 @@ class Page{
   conn.on('Runtime.exceptionThrown',p=>{const d=p.exceptionDetails||{};const e=Error(d.exception?.description||d.text||'page error');for(const fn of this.listeners.pageerror)fn(e);});
   conn.on('Page.loadEventFired',()=>{const l=this.loaded;this.loaded=null;l?.();});}
  on(kind,fn){(this.listeners[kind]||(this.listeners[kind]=[])).push(fn);}
- async init(viewport){await this.c.send('Page.enable');await this.c.send('Runtime.enable');await this.c.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
-  await this.c.send('Emulation.setDeviceMetricsOverride',{width:viewport.width,height:viewport.height,deviceScaleFactor:1,mobile:false});
-  await this.addInitScript(()=>{window.__cdpCalls=new Map();window.__cdpSeq=0;window.__cdpDone=(id,ok,v)=>{const c=window.__cdpCalls.get(id);if(!c)return;window.__cdpCalls.delete(id);ok?c.res(v):c.rej(Error(v));};});}
+ /* ms: how long each of these first commands may take. A fresh page on a busy machine answered Page.enable after more than the
+    ordinary 15 s command deadline (CI); launch gives them its whole page-init budget, which bounds init as a whole anyway */
+ async init(viewport,ms=this.c.commandMs){await this.c.send('Page.enable',{},ms);await this.c.send('Runtime.enable',{},ms);await this.c.send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]},ms);
+  await this.c.send('Emulation.setDeviceMetricsOverride',{width:viewport.width,height:viewport.height,deviceScaleFactor:1,mobile:false},ms);
+  await this.addInitScript(()=>{window.__cdpCalls=new Map();window.__cdpSeq=0;window.__cdpDone=(id,ok,v)=>{const c=window.__cdpCalls.get(id);if(!c)return;window.__cdpCalls.delete(id);ok?c.res(v):c.rej(Error(v));};},ms);}
  /* handler(url, request) -> {status, body, headers} | 'abort' | null (continue) */
  route(handler){this.router=handler;}
  async paused(p){const u=p.request?.url||'';let r=null;try{r=this.router?await this.router(u,p.request):null;}catch{r={status:500,body:''};}
@@ -54,7 +56,7 @@ class Page{
   await this.addInitScript('window['+JSON.stringify(name)+']=(...args)=>new Promise((res,rej)=>{const id=++window.__cdpSeq;window.__cdpCalls.set(id,{res,rej});window['+JSON.stringify(b)+'](JSON.stringify({id,args}));});');}
  async binding(p){const fn=this.bindings.get(p.name);if(!fn)return;let call;try{call=JSON.parse(p.payload);}catch{return;}let ok=true,v;try{v=await fn(...call.args);}catch(e){ok=false;v=String(e&&e.message||e);}
   try{await this.c.send('Runtime.evaluate',{expression:'window.__cdpDone('+call.id+','+ok+','+JSON.stringify(v===undefined?null:v)+')',contextId:p.executionContextId});}catch{}}
- addInitScript(fnOrSource){const source=typeof fnOrSource==='function'?'('+fnOrSource+')();':String(fnOrSource);return this.c.send('Page.addScriptToEvaluateOnNewDocument',{source});}
+ addInitScript(fnOrSource,ms){const source=typeof fnOrSource==='function'?'('+fnOrSource+')();':String(fnOrSource);return this.c.send('Page.addScriptToEvaluateOnNewDocument',{source},ms);}
  async goto(url,timeout=30000,ready){
   const loaded=ready??new Promise(resolve=>{this.loaded=resolve;});
   try{
@@ -72,7 +74,9 @@ class Page{
 }
 /* -> {page, close()} */
 async function launch({executable=findBrowser(),viewport={width:1920,height:1080},userDataDir,timeouts={}}={},dependencies={}){if(!executable)throw Error('CARDINAL_NO_BROWSER');
- const io={fs,spawn,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},limits={startup:30000,target:5000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
+ const io={fs,spawn,signalProcess:process.kill,fetch:globalThis.fetch,sleep,...dependencies},/* target: how long Edge may take, after writing its DevTools port, to list its first page. It was 5 s, and a busy CI runner
+    took longer (CARDINAL_BROWSER_TARGET); the list is watched until the page is there, within the same budget as the start */
+ limits={startup:30000,target:30000,connect:10000,command:15000,init:30000,close:2000,exit:2000,cleanupAttempts:20,...timeouts};
  const owned=!userDataDir,dir=userDataDir||io.fs.mkdtempSync(path.join(os.tmpdir(),'megulit-cardinal-edge-'));const ownedPath=owned?path.resolve(dir):null;
  const args=['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--no-default-browser-check','--disable-extensions','--disable-gpu','--mute-audio','--disable-sync','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-features=Translate,msEdgeSidebarV2,msImplicitSignin,EdgeCollections','--hide-scrollbars','--window-size='+viewport.width+','+viewport.height,'about:blank'];
  /* Under node --test the host's Windows "animation effects" must not decide what a page shows: the GitHub Windows runner has them
@@ -129,7 +133,7 @@ async function launch({executable=findBrowser(),viewport={width:1920,height:1080
   if(!port)throw Error('CARDINAL_BROWSER_START'+(spawnError?': '+spawnError.message:''));
   let target=null;const targetUntil=Date.now()+limits.target;while(Date.now()<targetUntil&&!target){try{const remaining=Math.max(1,Math.min(1000,targetUntil-Date.now()));const response=await bounded(io.fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(remaining)}),remaining,'cdp target timeout');const list=await bounded(response.json(),remaining,'cdp target JSON timeout');target=list.find(t=>t.type==='page');}catch{}if(!target)await io.sleep(100);}
   if(!target)throw Error('CARDINAL_BROWSER_TARGET');
-  conn=connect(target.webSocketDebuggerUrl);await conn.ready;const page=new Page(conn);await bounded(page.init(viewport),limits.init,'CARDINAL_PAGE_INIT_TIMEOUT');
+  conn=connect(target.webSocketDebuggerUrl);await conn.ready;const page=new Page(conn);await bounded(page.init(viewport,limits.init),limits.init,'CARDINAL_PAGE_INIT_TIMEOUT');
   return {page,pid:child.pid,close:()=>dispose(true)};
  }catch(error){try{await dispose(false);}catch(cleanupError){const combined=Error(error.message+'; cleanup: '+cleanupError.message,{cause:error});combined.cleanupFailure=cleanupError.cleanupFailure;throw combined;}throw error;}
 }

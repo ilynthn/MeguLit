@@ -110,7 +110,8 @@ test('a connection closing before open and a never-opening connection settle the
   const conn=new Conn('ws://unit',{WebSocketCtor,connectMs:15});await assert.rejects(conn.ready,/closed|connect timeout/);assert.equal(conn.closed,true);
  }
 });
-function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false}={}){
+/* pageAfter: ms before Edge lists its first page; enableDelay: ms before the page answers Page.enable */
+function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false,pageAfter=0,enableDelay=0}={}){const born=Date.now();
  const child=new EventEmitter();child.pid=123456;child.exitCode=null;
  const state={spawned:0,killed:0,removed:[],made:0,sockets:[],closed:false};const profile=path.resolve('virtual-cardinal-profile');
  const terminate=()=>{state.killed++;if(!neverExit)setTimeout(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);},exitDelay);};child.kill=()=>{terminate();return true;};
@@ -118,13 +119,14 @@ function environment(stage,{exitDelay=0,neverExit=false,cleanupFails=false}={}){
   constructor(url){super();this.url=url;state.sockets.push(this);queueMicrotask(()=>{if(stage==='connect-fail'&&!url.includes('/browser/'))this.dispatchEvent(new Event('error'));else if(stage!=='connect-hang'&&!(stage==='close-connect-hang'&&url.includes('/browser/')))this.dispatchEvent(new Event('open'));});}
   send(data){const m=JSON.parse(data);if(stage==='init-hang'&&!this.url.includes('/browser/'))return;
    if(m.method==='Browser.close'){if(stage==='close-hang')return;if(stage!=='ack-only')queueMicrotask(()=>{child.exitCode=0;state.closed=true;child.emit('close',0);});}
-   queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(stage==='init-reject'&&!this.url.includes('/browser/')?{id:m.id,error:{message:'injected init failure'}}:{id:m.id,result:{}})})));}
+   const answer=()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(stage==='init-reject'&&!this.url.includes('/browser/')?{id:m.id,error:{message:'injected init failure'}}:{id:m.id,result:{}})}));
+   if(m.method==='Page.enable'&&enableDelay)setTimeout(answer,enableDelay);else queueMicrotask(answer);}
   close(){this.dispatchEvent(new Event('close'));}
  }
  const io={WebSocket:BrowserSocket,signalProcess:()=>true,
   fs:{mkdtempSync(){state.made++;return profile;},readFileSync(){return stage==='start-fail'?'':'1234\n/devtools/browser/one';},rmSync(dir){state.removed.push(dir);assert.equal(path.resolve(dir),profile);if(cleanupFails)throw Error('profile locked');}},
   spawn(_exe,args,options){state.spawned++;assert.ok(args.includes('--headless=new'));assert.equal(options.windowsHide,true);if(stage==='spawn-throw')throw Error('spawn rejected');return child;},
-  fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
+  fetch:async()=>stage==='target-hang'?new Promise(()=>{}):{json:async()=>Date.now()-born<pageAfter?[{type:'browser'}]:[{type:'page',webSocketDebuggerUrl:'ws://unit/page/one'}]},
   sleep:()=>new Promise(r=>setTimeout(r,1))};
  return {io,state,child,options:{executable:'virtual-edge.exe',timeouts:{startup:15,target:15,connect:15,command:15,init:25,close:15,exit:60,cleanupAttempts:2}}};
 }
@@ -134,6 +136,19 @@ test('every failure after profile creation kills the spawned process and cleans 
   assert.equal(env.state.removed.length,1,stage);assert.equal(env.state.made,1);
   if(stage!=='spawn-throw'){assert.equal(env.state.killed,1,stage);assert.equal(env.state.closed,true,stage+' cleanup awaited child close');}
  }
+});
+/* CI (altt-box-width-live, busy runner): Edge listed its first page only after the 5 s the launcher used to allow (CARDINAL_BROWSER_TARGET).
+   The default now waits for the page within the start budget. */
+test('an Edge that lists its first page after more than 5 s still launches with the default page wait',{timeout:20000},async()=>{
+ const env=environment('ok',{pageAfter:5600});const {target,...timeouts}=env.options.timeouts;
+ const browser=await launch({...env.options,timeouts},env.io);
+ await browser.close();assert.equal(env.state.removed.length,1);
+});
+/* CI: a fresh page on a busy runner answered Page.enable after the ordinary command deadline; the page-init budget applies instead */
+test('page set-up commands may take the whole page-init budget, not only the ordinary command deadline',async()=>{
+ const env=environment('ok',{enableDelay:120});
+ const browser=await launch({...env.options,timeouts:{...env.options.timeouts,command:15,init:2000}},env.io);
+ await browser.close();assert.equal(env.state.removed.length,1);
 });
 test('a caller-owned profile is preserved when page initialization rejects',async()=>{
  const env=environment('init-reject');await assert.rejects(launch({...env.options,userDataDir:'caller-owned-profile'},env.io),/init failure/);
