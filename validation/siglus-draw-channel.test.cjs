@@ -11,7 +11,8 @@ const P='ToMe_DRAWRUN engine=siglus ';
 const R=require('../core/engine-text-rows.cjs');
 /* one HookNative stand-in per tracker: what reaches glyphExtra, the engine text rows through the real core/engine-text-rows.cjs */
 const hosts=new WeakMap();
-const pass=(t,events)=>{let h=hosts.get(t);if(!h){h={out:[],glyphExtra(e){h.out.push(e);},trace(){}};hosts.set(t,h);}h.out=[];for(const e of events)e.engineText?R.receive(h,e.engineText):h.glyphExtra(e);return h.out;};
+const L=require('../core/engine-log.cjs');
+const pass=(t,events)=>{let h=hosts.get(t);if(!h){h={out:[],dialog:[],glyphExtra(e){h.out.push(e);},emit(e){h.dialog.push(e);},trace(){}};hosts.set(t,h);}h.out=[];for(const e of events)e.engineText?R.receive(h,e.engineText):e.engineLog?L.receive(h,e.engineLog):h.glyphExtra(e);return h.out;};
 const feedAll=(t,lines)=>pass(t,lines.flatMap(l=>{const m=S.parse(P+l);assert.ok(m,'parses: '+l);return t.feed(m);}));
 const CANVAS=[1280,960];
 

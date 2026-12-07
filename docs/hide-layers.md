@@ -387,4 +387,28 @@ second one.
   version; MeguLit's own log (Alt+T 对话记录) has them.
 - **SiglusEngine** (`core/siglus-draw.cjs`): a backlog entry is a text area of its own; every row is a `role=system` run
   with `hid=1`, placed by the entry's screen origin (`origin id=`), sent again when the origin changes (scroll) and taken
-  back at the entry's `clear`.
+  back at the entry's `clear`. While any backlog row is placed it says the backlog is open (below).
+
+### Backlog open / close: the reader's line goes away under the game's backlog
+
+While the game shows its own backlog page, MeguLit's dialogue line at the bottom does not belong on screen (女装山脈, YU-RIS
+live, #2027: the current line stayed over the backlog). An engine layer that knows when its backlog page is up says so,
+whether or not it also places the rows:
+
+- **Engine layer → HookBridge**: `ToMe_ENGINE_LOG engine=<id> ev=open` when the backlog page is on screen,
+  `ToMe_ENGINE_LOG engine=<id> ev=close` when it is gone (`<id>` lower case letters and digits, 2–12). HookBridge passes the
+  line on as `{type:'hookEngineLog', line}` (`EngineInfo`, covered by `--self-test`); anything else of that prefix is dropped.
+- **Kernel** (`core/engine-log.cjs`): turns it into the engine's own text-window signal the reader already follows, whatever
+  the immersion setting: `{type:'hookDialog', engine, visible:false, settled:true, reason:'backlog'}` at `open`, `visible:true`
+  at `close`. `open` is said at once; `close` only after 300 ms without another `open` (paging or scrolling the backlog may
+  close and reopen it in one step, and the line must not blink). Another engine id's `close` does not close it. A new game
+  process (or the engine starting over) closes a backlog said open.
+- **Reader**: `services/reader.cjs` → `Immersion.engine` → `dialogVisible:false` → body class `megulit-dialog-text-hidden`,
+  which hides the sentence window, the selection card and the look-up tooltip only. The placed names, options and backlog
+  rows (`#megulit-place-extras`) stay.
+- **Lines laid out for the backlog page** are the engine layer's to keep out of the dialogue stream (SiglusEngine: by
+  `add_msg`'s caller while the source hide is on; KiriKiri: #2035); this signal only moves the reader's line.
+- **SiglusEngine** (`core/siglus-draw.cjs`): open while any backlog row (`role=system`, `hid=1`) is placed, closed when the
+  last one is taken back (the entries cleared, the hide switched off). Without the backlog bit of `draw.sourceHide` (no
+  canvas: the rows are the game's own) nothing is reported yet.
+- Test: `validation/engine-log.test.cjs`.

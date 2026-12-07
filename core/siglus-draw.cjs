@@ -16,7 +16,8 @@
      choice   an item of mwnd.sel / selmsg: laid out into a temporary, so run and item meet by order and glyph count
               both as engine text rows (core/engine-text-rows.cjs, 'ToMe_ENGINE_TEXT engine=siglus ev=text role=name|choice
               id=name|sel.<item> x= y= size= canvas=<w>x<h> hidden=1 text=', 'ev=gone'), which places them as kind n / o
-     system   a row of the backlog page: kind b, one box per character (docs/hide-layers.md, backlog channel), ids 920000000+
+     system   a row of the backlog page: kind b, one box per character (docs/hide-layers.md, backlog channel), ids 920000000+;
+              while any row is placed the backlog is open ('ToMe_ENGINE_LOG engine=siglus ev=open|close', core/engine-log.cjs)
    A run the engine drew itself (no hid) is never drawn a second time. Nothing here touches the game. */
 const fs=require('node:fs'),path=require('node:path');
 const HEAD='ToMe_DRAWRUN engine=siglus ';
@@ -64,7 +65,7 @@ function canvasOf(dir){
    messages for HookNative.glyphExtra ({state:'placed', id, kind:'b', text, rects, canvas} / {state:'gone', id}) for a backlog row. Backlog
    ids are 920000000 and up, apart from the font layer's, the Artemis layers' (900000000+) and the engine text rows' (910000000+). */
 class SiglusTracker{
- constructor({canvas=null}={}){this.canvas=canvas;this.origins=new Map();this.next=1;this.ids=new Map();this.placed=new Map();this.rowsSent=new Map();
+ constructor({canvas=null}={}){this.canvas=canvas;this.origins=new Map();this.next=1;this.ids=new Map();this.placed=new Map();this.rowsSent=new Map();this.logOpen=false;
   this.name=null;this.nameStale=false;this.choices=[];this.sels=new Map();this.rows=new Map();}
  idOf(key){let id=this.ids.get(key);if(!id){id=920000000+this.next++;this.ids.set(key,id);if(this.ids.size>512)this.ids.delete(this.ids.keys().next().value);}return id;}
  /* a name or a choice: an engine text row from the first character's box, the run's size; a backlog row: its own boxes (kind b) */
@@ -87,7 +88,9 @@ class SiglusTracker{
    this.put(out,'sel:'+item,'o',s.run.text,shift(boxes({...s.run,x0:0,y0:0,x1:s.run.x1-s.run.x0}),s.ox,s.oy));
   }
  }
- feed(m){
+ /* the backlog page is up while any of its rows is placed: said to core/engine-log.cjs (the reader's line goes away under it) */
+ feed(m){const out=this.feedRecord(m),open=this.rows.size>0;if(open!==this.logOpen){this.logOpen=open;out.push({engineLog:'ToMe_ENGINE_LOG engine=siglus ev='+(open?'open':'close')});}return out;}
+ feedRecord(m){
   const out=[];if(!m)return out;
   if(m.ev==='origin'){this.origins.set(m.area,{ox:m.ox,oy:m.oy});if(this.origins.size>64)this.origins.delete(this.origins.keys().next().value);
    if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;if(this.nameAway){this.nameAway=false;if(this.rowsSent.has('name'))out.push({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=show id=name value=1'});}this.publishName(out);}
@@ -123,7 +126,7 @@ class SiglusTracker{
   return out;
  }
  /* every placed text taken back (the hide went off, another process) */
- reset(){const out=[...this.placed.keys()].map(id=>({type:'hookGlyphExtra',state:'gone',id})).concat([...this.rowsSent.keys()].map(row=>({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=gone id='+row})));this.placed.clear();this.rowsSent.clear();this.nameAway=false;this.name=null;this.choices=[];this.sels.clear();this.rows.clear();this.origins.clear();this.nameStale=false;return out;}
+ reset(){const log=this.logOpen?[{engineLog:'ToMe_ENGINE_LOG engine=siglus ev=close'}]:[];this.logOpen=false;const out=log.concat([...this.placed.keys()].map(id=>({type:'hookGlyphExtra',state:'gone',id})),[...this.rowsSent.keys()].map(row=>({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=gone id='+row})));this.placed.clear();this.rowsSent.clear();this.nameAway=false;this.name=null;this.choices=[];this.sels.clear();this.rows.clear();this.origins.clear();this.nameStale=false;return out;}
 }
 /* HookNative side: one tracker per bound game process, the canvas read once from the game folder */
 function state(h){
@@ -133,7 +136,7 @@ function state(h){
 }
 /* whether a text left undrawn can be drawn in place for this game: its canvas (Gameexe #SCREEN_SIZE) was read */
 function canPlace(h){return !!state(h).tracker.canvas;}
-const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.engineText):h.glyphExtra(e);
+const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.engineText):e.engineLog?require('./engine-log.cjs').receive(h,e.engineLog):h.glyphExtra(e);
 function receive(h,line){const m=parse(line);if(!m)return;for(const e of state(h).tracker.feed(m))send(h,e);}
 function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
 module.exports={parse,boxes,canvasOf,SiglusTracker,receive,reset,canPlace};
