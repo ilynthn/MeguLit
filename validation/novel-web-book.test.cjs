@@ -163,6 +163,7 @@ window.slide = async (field, value) => {
 window.text = () => book().pagesText().join('').replace(/\[img(?::[ab])?\]/g, '').replace(/\s+/g, '');
 window.flowText = () => document.querySelector('.nwb-flow-inner').textContent.replace(/\s+/g, '');
 window.prefs = () => JSON.parse(localStorage.getItem('megulit-novel-web') || '{}');
+window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-place') || '{}')[work.ja.id]?.ord;
 window.done = true;
 `;
 
@@ -537,6 +538,17 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     const whole = (await ev('nv._book().pagesText().join("")'));
     assert.ok(whole.includes('完整的第1页。') && whole.includes('完整的第2页。'), '再读一次就是完整的');
     await ev('mount(0)');
+
+    /* 重排还在等插图尺寸 / 字体（异步）时翻了页：排完停在翻到的那一页并记住它，不跳回重排开始时的位置。
+       之前排版结束时按开始那一刻的位置定页，「重新打开回到上次那一段」在机器忙时偶发失败（窗口尺寸触发的重排晚到） */
+    const raced = await ev(`(async () => {
+      const b = book(); b.jumpTo(0); b.relayout(); b.jumpTo(10);
+      const moved = b.state().anchor; await b.ready();
+      return { moved, anchor: b.state().anchor, saved: prefsPlace() };
+    })()`);
+    assert.ok(raced.moved > 0, '翻到了后面的一页：' + JSON.stringify(raced));
+    assert.equal(raced.anchor, raced.moved, '重排完停在翻到的那一页：' + JSON.stringify(raced));
+    assert.equal(raced.saved, raced.moved, '记住的是翻到的那一页：' + JSON.stringify(raced));
 
     /* 读到哪记住：重新打开这一话回到原来那页 */
     await ev(`book().jumpTo(10)`);
