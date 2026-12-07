@@ -12,9 +12,10 @@
 // Off, or a build whose command table is not recognised: the hooks send their text as upstream does and change nothing.
 //
 // Said through Msg::Log (CP932), read by core/engine-text-rows.cjs:
-//   ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= hidden=0|1 text=<row without the engine's codes>
+//   ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= canvas=<w>x<h> hidden=0|1 text=<row without the engine's codes>
 //   ToMe_ENGINE_TEXT engine=cmvs ev=gone id=<n>
-// x / y are pixels of the game's own canvas (the text object's place on it plus its pen), size is the character height.
+// x / y are pixels of the game's own canvas (the text object's place on it plus its pen), size is the character height. The
+// canvas is cmvs.cfg [WINDOW_RESOLVING] BASE=<w>,<h> beside the program; a game without it is left alone.
 #pragma once
 #ifndef _WIN64
 #include <windows.h>
@@ -28,6 +29,7 @@ namespace CmvsMessage
   static CmvsMessageSig::Map Roles;
   static uintptr_t Image = 0;
   static volatile LONG Ready = 0, On = 0, ChoiceObject = -1;
+  static long CanvasW = 0, CanvasH = 0;
   // a text object (the one a message window writes on, or a script's own): its place on the canvas, character size and pen
   enum { PlaceX = 0x04, PlaceY = 0x08, CharSize = 0x1c, PenX = 0x98, PenY = 0x9c, NameId = 1, ChoiceId = 100, MaxChoices = 12 };
   static ThreadParam BodyStream{};
@@ -90,7 +92,7 @@ namespace CmvsMessage
     long x = place[0] + pen[0], y = place[1] + pen[1];
     if (x < -8192 || x > 8192 || y < -8192 || y > 8192)
       return;
-    Msg::Log(932, "ToMe_ENGINE_TEXT engine=cmvs ev=text role=%s id=%d x=%ld y=%ld size=%ld hidden=%d text=%s", role, id, x, y, size, hidden ? 1 : 0, plain);
+    Msg::Log(932, "ToMe_ENGINE_TEXT engine=cmvs ev=text role=%s id=%d x=%ld y=%ld size=%ld canvas=%ldx%ld hidden=%d text=%s", role, id, x, y, size, CanvasW, CanvasH, hidden ? 1 : 0, plain);
   }
   static bool Hand(hook_context *context, const char *text)
   {
@@ -234,6 +236,25 @@ namespace CmvsMessage
       Sleep(1000);
     }
   }
+  // cmvs.cfg beside the program: [WINDOW_RESOLVING] BASE=<w>,<h>, the size every script coordinate is written in
+  static bool ReadCanvas()
+  {
+    wchar_t file[MAX_PATH + 16], value[64] = L"";
+    DWORD n = GetModuleFileNameW(nullptr, file, MAX_PATH);
+    if (!n || n >= MAX_PATH)
+      return false;
+    wchar_t *slash = wcsrchr(file, L'\\');
+    if (!slash)
+      return false;
+    wcscpy_s(slash + 1, 16, L"cmvs.cfg");
+    GetPrivateProfileStringW(L"WINDOW_RESOLVING", L"BASE", L"", value, 64, file);
+    long w = 0, h = 0;
+    if (swscanf_s(value, L"%ld,%ld", &w, &h) != 2 || w < 320 || w > 8192 || h < 240 || h > 8192)
+      return false;
+    CanvasW = w;
+    CanvasH = h;
+    return true;
+  }
   // typed / immediate: the two text functions the engine's hooks sit on
   static void Arm(uintptr_t typed, uintptr_t immediate)
   {
@@ -258,8 +279,9 @@ namespace CmvsMessage
       name += Roles.site[i].role == CmvsMessageSig::Name;
       object += Roles.site[i].role == CmvsMessageSig::Object && Roles.site[i].index >= 0;
     }
-    Msg::Log("ToMe_ENGINE_TEXT engine=cmvs commands %s table=%x count=%u body=%d name=%d object=%d", ok ? "found" : "not found", Roles.table, Roles.count, body, name, object);
-    if (!ok)
+    bool canvas = ok && ReadCanvas();
+    Msg::Log("ToMe_ENGINE_TEXT engine=cmvs commands %s table=%x count=%u body=%d name=%d object=%d canvas=%ldx%ld", ok ? "found" : "not found", Roles.table, Roles.count, body, name, object, CanvasW, CanvasH);
+    if (!ok || !canvas)
       return;
     InterlockedExchange(&Ready, 1);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))

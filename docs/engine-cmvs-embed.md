@@ -42,15 +42,15 @@ CMVS 的 ADV 层是剧本字节码。显示一句话是剧本里的一个函数�
 | x64（`cmvs64.exe`） | LunaHook `EmbedCMVS`（`rdx` 是字符串） | HookBridge 写回等宽空白 | 未做：`CmvsMessageSig.h` 只认 32 位的分发函数和调用形状 | 未做 | 未做 | — | 未做 |
 | 旧版（`CMVS1` / `CMVS2` 字形钩子，2012 年以前） | `GetGlyphOutlineA` 的调用者 | 只读，隐藏走字形层 | 无 | 无 | 无 | — | 未做，无本机样本 |
 
-文本对象里钩子读的字段（ハピメア 这个版本，由 `0x2102` / `0x2105` / `0x210c` 的处理函数写入的位置核对）：`+0x04 / +0x08` 对象在画布上的位置，`+0x1c` 字号，`+0x98 / +0x9c` 笔位。上报的坐标是位置加笔位，单位是游戏画布像素；画布大小读游戏目录 `cmvs.cfg` 的 `[WINDOW_RESOLVING] BASE=宽,高`。
+文本对象里钩子读的字段（ハピメア 这个版本，由 `0x2102` / `0x2105` / `0x210c` 的处理函数写入的位置核对）：`+0x04 / +0x08` 对象在画布上的位置，`+0x1c` 字号，`+0x98 / +0x9c` 笔位。上报的坐标是位置加笔位，单位是游戏画布像素；画布大小由钩子读主程序旁边 `cmvs.cfg` 的 `[WINDOW_RESOLVING] BASE=宽,高`，随每一行一起上报。读不到（旧作没有这一节）时整个功能不启用。
 
 ## 名字行和选项怎么隐藏
 
 1. 游戏差分打开 `draw.cmvsMessage: true`；选项另外写 `draw.cmvsChoiceText: <这部游戏的选项例程用的文本对象编号>`。内核默认 `false` / `null`：钩子把文字照上游的方式发给宿主，别的什么都不做。
 2. 内核把它写进这个游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … cmvsMessage=1 cmvsChoiceText=1`），钩子每秒读一次。
 3. 文字函数被调用时，钩子按返回地址查角色。名字：只有当它画在「正文流正被隐藏的那个文本对象」上时，才把交给引擎的字符串换成等宽空白（全角字符换全角空格，半角换空格，控制码原样保留），所以排版、居中、等待都不变。选项：对象编号等于差分里那个编号、且正文流正被隐藏时同样处理。宿主照常收到原文。
-4. 钩子上报 `ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= hidden=0|1 text=<去掉控制码和读音的文字>`，以及 `ev=gone id=<n>`。
-5. `core/engine-text-rows.cjs` 把 `hidden=1` 的行按画布坐标换成逐字框，走字形层的名字和选项已经在用的通道（`hookGlyphExtra` 的 `placed` → `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` 和选项叠层）。`hidden=0`（隐藏关了、快进中）的行游戏自己画了，阅读层不再画一遍。读不到画布大小时什么都不放。
+4. 钩子上报 `ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= canvas=<宽>x<高> hidden=0|1 text=<去掉控制码和读音的文字>`，以及 `ev=gone id=<n>`。
+5. `core/engine-text-rows.cjs` 把 `hidden=1` 的行按画布坐标换成逐字框，走字形层的名字和选项已经在用的通道（`hookGlyphExtra` 的 `placed` → `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` 和选项叠层）。`hidden=0`（隐藏关了、快进中）的行游戏自己画了，阅读层不再画一遍。这个模块不分引擎，Softpal 等别的引擎的钩子用同一种上报行。
 
 ### 给一部游戏找选项的文本对象编号
 

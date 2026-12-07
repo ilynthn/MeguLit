@@ -103,13 +103,11 @@ test('cmvs32.exe is every CMVS game\'s program: it names no game, so ハピメ�
 
 /* ---- the replay ---------------------------------------------------------------------------------------------------------- */
 const T='ToMe_ENGINE_TEXT engine=cmvs ';
-const NAME=T+'ev=text role=name id=1 x=258 y=578 size=28 hidden=1 text=咲';
+const NAME=T+'ev=text role=name id=1 x=258 y=578 size=28 canvas=1280x720 hidden=1 text=咲';
 const tmp=p=>fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),p));
-/* a game folder whose cmvs.cfg says the canvas, as a CMVS game's does */
-function game(t,cfg='[CMVS_SYSTEM_MAIN]\r\nWINDOW_SIZE=9\r\n\r\n[WINDOW_RESOLVING]\r\nSELECT=1\r\nUSE=3,3\r\nBASE=1280,720\r\nMODE01=800,450,800,600\r\n'){const dir=tmp('cmvs-game-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));if(cfg)fs.writeFileSync(path.join(dir,'cmvs.cfg'),cfg,'latin1');return dir;}
-async function rig(t,{client=[1280,720],folder=game(t)}={}){
+async function rig(t,{client=[1280,720]}={}){
  const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
- const native=tmp('n-'),hook=tmp('h-'),logs=tmp('l-');t.after(()=>{for(const d of [native,hook,logs])fs.rmSync(d,{recursive:true,force:true});});
+ const native=tmp('n-'),hook=tmp('h-'),logs=tmp('l-'),folder=tmp('cmvs-game-');t.after(()=>{for(const d of [native,hook,logs,folder])fs.rmSync(d,{recursive:true,force:true});});
  fs.writeFileSync(path.join(native,'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
  const sent=[];let placement;
  const h=new HookNative({native,hook,logs},e=>{if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},()=>child,()=>100000);
@@ -137,7 +135,7 @@ test('replay: the name the engine was handed blanks for is drawn by the reader b
 test('replay: several lines in a row: each speaker replaces the last, a line without a name row takes the name away',async t=>{
  const r=await rig(t);
  await r.say(NAME);assert.deepEqual(r.drawn().map(i=>i.text),['咲']);
- await r.say(T+'ev=text role=name id=1 x=230 y=578 size=28 hidden=1 text=有栖');
+ await r.say(T+'ev=text role=name id=1 x=230 y=578 size=28 canvas=1280x720 hidden=1 text=有栖');
  assert.deepEqual(r.drawn().map(i=>[i.text,round(i.rects[0])]),[['有栖',[230,578,28,28]]],'never two names');
  await r.say(T+'ev=gone id=1');assert.deepEqual(r.drawn(),[],'narration: no name left on the page');
  await r.say(T+'ev=gone id=1');assert.deepEqual(r.drawn(),[],'said twice: still nothing');
@@ -146,7 +144,7 @@ test('replay: several lines in a row: each speaker replaces the last, a line wit
 
 test('replay: the options of a choice are drawn on their labels and given to the choice overlay; the next line takes them away',async t=>{
  const r=await rig(t);
- await r.say(NAME,T+'ev=text role=choice id=100 x=584 y=240 size=28 hidden=1 text=我慢する',T+'ev=text role=choice id=101 x=556 y=312 size=28 hidden=1 text=我慢出来ない');
+ await r.say(NAME,T+'ev=text role=choice id=100 x=584 y=240 size=28 canvas=1280x720 hidden=1 text=我慢する',T+'ev=text role=choice id=101 x=556 y=312 size=28 canvas=1280x720 hidden=1 text=我慢出来ない');
  assert.deepEqual(r.drawn().map(i=>[i.kind,i.text]),[['n','咲'],['o','我慢する'],['o','我慢出来ない']]);
  assert.deepEqual(round(r.drawn()[1].rects[0]),[584,240,28,28]);assert.equal(r.drawn()[2].rects.length,6,'one box per character');
  assert.deepEqual(r.choices().map(c=>c.text),['我慢する','我慢出来ない']);
@@ -156,22 +154,22 @@ test('replay: the options of a choice are drawn on their labels and given to the
 
 test('replay: a row the game drew itself (the hide is off, a skip) is never drawn a second time, and takes back one that was',async t=>{
  const r=await rig(t);
- await r.say(T+'ev=text role=name id=1 x=258 y=578 size=28 hidden=0 text=咲');assert.deepEqual(r.drawn(),[]);
+ await r.say(T+'ev=text role=name id=1 x=258 y=578 size=28 canvas=1280x720 hidden=0 text=咲');assert.deepEqual(r.drawn(),[]);
  await r.say(NAME);assert.equal(r.drawn().length,1);
- await r.say(T+'ev=text role=name id=1 x=258 y=578 size=28 hidden=0 text=咲');assert.deepEqual(r.drawn(),[],'the game shows this one');
+ await r.say(T+'ev=text role=name id=1 x=258 y=578 size=28 canvas=1280x720 hidden=0 text=咲');assert.deepEqual(r.drawn(),[],'the game shows this one');
 });
 
-test('replay: without the game\'s canvas nothing is placed; a damaged line is not a row; another process leaves no row',async t=>{
- const none=await rig(t,{folder:game(t,'')});await none.say(NAME);assert.deepEqual(none.drawn(),[]);
- const old=await rig(t,{folder:game(t,'[CMVS_SYSTEM_MAIN]\r\nWINDOW_SIZE=9\r\n')});await old.say(NAME);assert.deepEqual(old.drawn(),[],'a cmvs.cfg without [WINDOW_RESOLVING] BASE');
+test('replay: a row without the game\'s canvas is not placed; a damaged line is not a row; another process leaves no row',async t=>{
  const r=await rig(t);
- await r.say(T+'ev=text role=line id=1 x=1 y=1 size=28 hidden=1 text=a',T+'ev=text role=name id=1 x=1 y=1 size=28 hidden=2 text=a',T+'ev=text role=name id=1 x=1 y=1 size=28 hidden=1 text=',
-  'ToMe_ENGINE_TEXT engine=cmvs commands found table=6b030 count=928 body=1 name=1 object=2','ToMe_ENGINE_TEXT engine=cmvs on choiceText=1',T+'ev=text role=name id=1 x=1 y=1 size=28 hidden=1 text='+'あ'.repeat(201));
+ await r.say(T+'ev=text role=name id=1 x=258 y=578 size=28 hidden=1 text=咲',T+'ev=text role=name id=1 x=258 y=578 size=28 canvas=12x7 hidden=1 text=咲');
+ assert.deepEqual(r.drawn(),[],'no canvas, or one that is no screen');
+ await r.say(T+'ev=text role=line id=1 x=1 y=1 size=28 canvas=1280x720 hidden=1 text=a',T+'ev=text role=name id=1 x=1 y=1 size=28 canvas=1280x720 hidden=2 text=a',T+'ev=text role=name id=1 x=1 y=1 size=28 canvas=1280x720 hidden=1 text=',
+  'ToMe_ENGINE_TEXT engine=cmvs commands found table=6b030 count=928 body=1 name=1 object=2 canvas=1280x720','ToMe_ENGINE_TEXT engine=cmvs on choiceText=1',T+'ev=text role=name id=1 x=1 y=1 size=28 canvas=1280x720 hidden=1 text='+'あ'.repeat(201));
  assert.deepEqual(r.drawn(),[]);
  await r.say(NAME);assert.equal(r.drawn().length,1);
  Rows.reset(r.h);for(let i=0;i<3;i++)await new Promise(s=>setImmediate(s));
  assert.deepEqual(r.drawn(),[],'reset: the next game does not start under this name');
- assert.deepEqual(Rows.cmvsCanvasOf('[WINDOW_RESOLVING]\r\nBASE=1024,576\r\n'),[1024,576]);assert.equal(Rows.cmvsCanvasOf('[WINDOW_RESOLVING]\r\nBASE=10,5\r\n'),null);
+ assert.deepEqual(Rows.parse(NAME),{engine:'cmvs',ev:'text',role:'name',id:1,x:258,y:578,size:28,canvas:[1280,720],hidden:true,text:'咲'});
 });
 
 test('the hook side: off unless the control file asks, the two text functions keep upstream\'s text, and the build lists the files',()=>{
@@ -179,7 +177,7 @@ test('the hook side: off unless the control file asks, the two text functions ke
  assert.match(hook,/if \(!InterlockedCompareExchange\(&Ready, 0, 0\) \|\| !InterlockedCompareExchange\(&On, 0, 0\) \|\| !\*text\)\s+return;/,'off: the text is sent as upstream sends it and nothing else happens');
  assert.match(hook,/buffer->from\(text\);\s+if \(!InterlockedCompareExchange\(&Ready/,'the host receives the original text whatever the engine is handed');
  assert.match(hook,/bool hidden = object == BodyObject && HideRequested\(\) && Hand\(context, text\);/,'a name row is blanked only in the window whose line is being hidden');
- assert.match(hook,/if \(!ok\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build never arms');
+ assert.match(hook,/if \(!ok \|\| !canvas\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build, or a game whose canvas is not known, never arms');
  assert.match(hook,/on = flags == 1;/,'exactly one cmvsMessage=1 token');
  assert.match(engine,/hp\.text_fun = CmvsMessage::Text;/);assert.match(engine,/CmvsMessage::Arm\(TextFunction\[0\], TextFunction\[1\]\);/);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(CMVS\.cpp CmvsMessage\.h CmvsMessageSig\.h /);
