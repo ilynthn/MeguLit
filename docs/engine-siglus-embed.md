@@ -17,10 +17,13 @@ SiglusEngine 的对话框文字怎么读、怎么让游戏不画原文，按引�
 
 | 角色 | 引擎里是什么 | 怎么认 | `srcHide` 位 | 隐藏后谁来显示 |
 |---|---|---|---|---|
-| line | `mwnd.print` 的正文，加上它的注音字 | push 调用点 print / ruby，`add_msg` 返回地址 = 台词调用方 | 1 | 阅读层正文 |
-| name | 名字窗（`mwnd.namae`）；写在消息里的名字 | push 调用点 name；或 print + `add_msg` 返回地址 = namemsg | 2 | 阅读层名牌（`hookSpeakerPlate`） |
-| choice | `mwnd.sel` / `selmsg` 的项，`global.selbtn` 的项 | push 调用点 msgsel / selbtn | 4 | 还没有：隐藏后选项文字要由阅读层自己画，现在不开 |
-| system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8 | 还没有：现在不开，回想页是游戏自己的原文 |
+| line | `mwnd.print` 的正文，加上它的注音字 | push 调用点 print / ruby，`add_msg` 返回地址 = 台词调用方 | 1 | 阅读层正文（日文 + 注音 + 译文） |
+| name | 名字窗（`mwnd.namae`）；写在消息里的名字 | push 调用点 name；或 print + `add_msg` 返回地址 = namemsg | 2 | 阅读层画在名字窗原位（名字窗的屏幕原点来自 `name::frame`）；这一版没有 `name::frame` 签名时退回阅读层名牌（`hookSpeakerPlate`） |
+| choice | `mwnd.sel` / `selmsg` 的项 | push 调用点 msgsel | 4 | 阅读层画在选项项原位（位置来自选项项自己的 frame）；没有这个签名的版本不隐藏选项 |
+| choice | `global.selbtn` 的项 | push 调用点 selbtn | 不隐藏 | 游戏自己画（还没有它的屏幕位置） |
+| system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8 | 阅读层逐行画在回想页原位（kind `b`，见 [hide-layers.md](hide-layers.md) 的回想通道），滚动时跟着移动 |
+
+名字、选项、回想行走已有的通道：`core/siglus-draw.cjs` 把留空的行变成 `hookGlyphExtra`（`placed` / `gone`，每个字一个框，画布 = Gameexe `#SCREEN_SIZE`）→ `OverlayPlacement.extras` → 阅读层 `textPlaceExtra`。只有画得出来才隐藏：选项和回想的位只在阅读层在游戏原位画字、并且读到了 `#SCREEN_SIZE` 时才写进控制文件（`HookNative.sourceHideWanted`），否则这两种留给游戏自己画。隐藏了名字、选项或回想时原生一侧自动上报记录，不需要 `draw.roles`。
 
 `add_msg` 的返回地址也用在文本流上：钩子装上以后，回想页的排版不再上报（以前会被当成新台词，并在回想里被写回成空白），消息里的名字走名字流（从不写回）。台词流的身份不变。
 
@@ -43,11 +46,13 @@ SiglusEngine 的对话框文字怎么读、怎么让游戏不画原文，按引�
 | 选项 push（msgsel / selbtn） | 0x5b9aa6 / 0x58c096 | 0x5e1d96 / 0x5b3dc6 | 0x5e1ef6 / 0x5b3f16 |
 | 清页 `msg::clear` | 0x5b3d70 | 0x5dbf60 | 0x5dc0b0 |
 | 屏幕原点 `msg::frame` | 0x5b4b40 | 0x5dcd30 | 0x5dce80 |
+| 名字窗原点 `name::frame`（可选） | 0x5b7670 | 0x5df9d0 | 夹具里没有这一段，未核对 |
+| 选项项位置 `selitem::frame`（可选） | 0x5b96d0 | 0x5e1960 | 夹具里没有这一段，未核对 |
 | 颜色表 | 0xad3d80 | 0xbac4c0 | 0xbad4c0 |
 | 写回点 | `add_msg` 的字符串参数（Type2：第一个栈参数） | 同左 | 同左 |
 | 源头隐藏 | `push_back` 入口换字码，返回后还原 | 同左 | 同左 |
 | 清页时机 | `msg::clear`（换页、清屏）；回放见 `ToMe_DRAWRUN … clear id=` | 同左 | 同左 |
-| 状态 | 签名静态通过（夹具 + 本机整文件）；未实机 | 实机：钩子装上，四种角色都能隐藏，记录带原文和逐字坐标 | 签名静态通过（夹具）；本机现在没有这份 exe，未实机 |
+| 状态 | 签名静态通过（夹具 + 本机整文件）；未实机 | 完整 MeguLit 实机：正文、名字、选项、回想四处只有 MeguLit 的文字，快进约 450 句没有一行按原文画 | 签名静态通过（夹具）；本机现在没有这份 exe，未实机；名字窗和选项项的两条可选签名没核对，对不上时名字退回名牌、选项不隐藏 |
 
 别的版本：签名对上就走同一套；对不上时日志写 `ToMe_DRAWRUN engine=siglus off: <原因>`，钩子不装，源头隐藏不生效，只剩写回。新版本先跑 `node tools/engine-sigs/siglus-draw.cjs <exe>`，再用 `node tools/engine-sigs/siglus-draw-fixture.cjs add <名字> <exe>` 和 `… header` 把它加进夹具。
 
@@ -61,7 +66,18 @@ ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<布局>:<字�
 
 - `ox oy`：这块文字区在游戏画面（Gameexe `#SCREEN_SIZE`）里的原点，字的屏幕 x = `x0 + ox`。CLANNAD 正文区 `ox=252 oy=788`（1280×960），和截图里第一个字的位置一致。名字窗和选项项没有原点
 - `gw`：相邻两个字的间距，按「间距 x 连续个数」分组，逐字位置 = `x0` 加前面的间距
-- `hid=1`：这一行是按源头隐藏画的；`text` 仍是原文。写回同时开着时字符串在更早的地方已经是空白，`text` 也是空白
+- `hid=1`：这一行是按源头隐藏画的；`text` 仍是原文。正文位开着时，只含空白的写回不再写进引擎的字符串（引擎自己的回想记录保持原文）；MeguLit 写回的是可见文字（让游戏画译文）时照写，那一行不隐藏
+
+另外三种记录：
+
+```
+ToMe_DRAWRUN engine=siglus origin id=<字表地址> ox= oy=        文字区（消息区、名字窗、回想条目）的屏幕原点，稳定 3 帧且变了才报
+ToMe_DRAWRUN engine=siglus origin gone id=<字表地址>           名字窗带着名字离开画面（进选项、开回想、开菜单）；回来时原点重新上报
+ToMe_DRAWRUN engine=siglus sel id=<选项项> n=<字数> box=左,上,右,下 ox= oy=    屏幕上的一个选项项：点击区和它的字的原点
+ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 ms 没有 frame（选完了）
+```
+
+选项的字先排进临时区再拷进选项项，run 的地址对不上选项项；按顺序和字数配对（`core/siglus-draw.cjs matchChoices`）。
 
 ## 控制文件
 
@@ -73,7 +89,7 @@ ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<布局>:<字�
 
 `srcHide` 是 0–15 的十进制数，出现两次、不是数字、超范围都当 0。钩子装上后每 250 ms 读一次；文件没有了（MeguLit 退出、暂停隐藏、读模式）就不再换字。已经排进文字区的字不会变回来，下一次排版（下一句、翻页）恢复。
 
-开关在引擎层：`core/profiles/engines/siglus.cjs` 设 `draw.sourceHide: 3`（正文 + 名字），所有 Siglus 游戏都带这个键；原生一侧只有签名对上的版本才装钩子，对不上的版本照旧只有写回。某部游戏要关掉，在它的 Seed 里设 `draw.sourceHide: 0`。选项（4）和回想页（8）等阅读层能在原位画出来以后再开。
+开关在引擎层：`core/profiles/engines/siglus.cjs` 设 `draw.sourceHide: 15`（四种角色），所有 Siglus 游戏都带这个键；原生一侧只有签名对上的版本才装钩子，对不上的版本照旧只有写回。某部游戏要关掉，在它的 Seed 里设 `draw.sourceHide: 0`。
 
 内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
 
@@ -81,10 +97,11 @@ ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<布局>:<字�
 
 | 游戏 | 版本 | Seed | `draw.sourceHide` | 实机 |
 |---|---|---|---|---|
-| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 3（引擎层：正文 + 名字） | 2026-12-08 桥接直连：正文、名字窗、选项、回想四种角色逐个隐藏通过；完整 app 待补 |
+| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 15（引擎层） | 2026-12-08 完整 MeguLit（测试副本 + 阅读层），新游戏开局：正文、名字窗、第一个选项、回想页都只有 MeguLit 的文字；按住 Ctrl 快进约 450 句，906 行记录全部 `hid=1`；选完选项后选项文字收回。读档后没测 |
 
 ## 回归
 
-- `node --test validation/siglus-source-hide.test.cjs`：键、控制文件、随隐藏开关写和撤、名牌
+- `node --test validation/siglus-source-hide.test.cjs`：键、控制文件、随隐藏开关写和撤、名牌、选项和回想只在画得出来时隐藏
+- `node --test validation/siglus-draw-channel.test.cjs`：记录行 → 名字 / 选项 / 回想行 → 真实 HookNative 和 OverlayPlacement → 阅读层
 - `node --test validation/engine-draw-sig-siglus.test.cjs`：三个版本的签名
 - `native\megulithook\selftest\run-siglus-permission.cmd`：真实 gate + MinHook，`siglusdraw-hide.cpp` 回放每个角色的隐藏、返回后还原、寄存器
