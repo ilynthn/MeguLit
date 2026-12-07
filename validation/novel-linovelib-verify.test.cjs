@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createFetcher, USER_AGENT } = require('../services/novel/webnovel/fetch.cjs');
 const webnovel = require('../services/novel/webnovel/index.cjs');
+const linovelib = require('../services/novel/webnovel/linovelib.cjs');
 
 const FIX = path.join(__dirname, 'fixtures', 'novel-web');
 const read = name => fs.readFileSync(path.join(FIX, name), 'utf8');
@@ -142,7 +143,6 @@ test('the hidden-view page scripts read the captcha, refresh it, and see a wrong
    对照阅读里就多出重复、错位的汉化。READ_PAGE 现在只交回页面上实际显示的段落。假页面照 2026-12-08 实测的结构做。 */
 test('reading a chapter page hands back only the paragraphs the page displays, not the hidden duplicates', { skip: !edge && 'Edge not installed', timeout: 60000 }, async t => {
   const { startEdge } = require('./library-views-perf.cjs');
-  const linovelib = require('../services/novel/webnovel/linovelib.cjs');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const chapterPage = `<!doctype html><meta charset="utf-8"><title>第一话</title><style>#TextContent p{margin:.5em 0}</style>
     <div id="mlfy_main_text"><h1>第一话</h1><div id="TextContent" class="TextContent">
@@ -200,4 +200,64 @@ test('reading a chapter page hands back only the paragraphs the page displays, n
   const stale = await webnovel.chapter(root, request, options);
   assert.equal(stale.zh.browser, undefined, '没有记号的旧缓存不用');
   assert.deepEqual(stale.browser?.map(job => job.chapter), ['72050'], '重新用隐藏窗口取这一话');
+});
+
+/* 自己编的一小话（原文和它的译文），只为测「没筛过的页面」和「原文没有文字」 */
+const STORY_JA = ['雨は夕方になっても止まなかった。', '「この傘を使いなさい。返すのは明日でいい」', '源蔵が差し出したのは黒い大きな傘だった。',
+  '美咲は礼を言って、川沿いのアパートへ歩いていった。', '家に着いたのは夜の七時だった。猫が窓辺で彼女を待っていた。', '彼女は詩集を机に置き、明日は必ず傘を返しに行こうと決めた。'];
+const STORY_ZH = ['雨到了傍晚也没有停。', '「这把伞你拿去用吧。明天再还就行。」', '源藏递过来的是一把黑色的大伞。',
+  '美咲道了谢，朝着河边的公寓走去。', '回到家已经是晚上七点了。猫正趴在窗边等她。', '她把诗集放在桌上，决定明天一定要去还伞。'];
+const syosetuPage = inner => `<h1 class="p-novel__title">第二話</h1><div class="p-novel__body"><div class="js-novel-text p-novel__text">${inner}</div></div>`;
+/* 哔哩轻小说给完整正文时的样子：每段带一个随机名字的属性，中间混着别处段落的副本（页面上不显示，HTML 里分不出来） */
+const withAttributes = lines => lines.map((line, index) => `<p data-k${7000 + index * 13}="">${line}</p>`).join('');
+const zhPage = (lines, shown) => `<div id="mlfy_main_text"${shown ? ' data-shown="1"' : ''}><h1>第二话</h1><div id="TextContent" class="TextContent">${withAttributes(lines)}</div></div><div class="mlfy_page"><a href="/novel/2013/72051.html">下一章</a></div>`;
+const MIXED = [STORY_ZH[0], STORY_ZH[4], STORY_ZH[1], STORY_ZH[2], STORY_ZH[0], STORY_ZH[3], STORY_ZH[5], STORY_ZH[4], STORY_ZH[2], STORY_ZH[5], STORY_ZH[1]];
+const verdictFile = root => path.join(root, 'cache', 'novel-web-align.json');
+
+test('a complete chapter fetched over plain HTTP that still carries the site’s per-paragraph attributes is not judged: it goes to the hidden view, and only the filtered copy counts', async t => {
+  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-linovelib-unfiltered-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const transport = async url => url === 'https://ncode.syosetu.com/n9669bk/13/'
+    ? { status: 200, body: syosetuPage(STORY_JA.map(line => `<p>${line}</p>`).join('')) }
+    : { status: 200, body: zhPage(MIXED, false) };
+  const options = { fetcher: createFetcher({ transport, sleep: async () => {} }), proxy: '' };
+  const request = { id: 'n9669bk', chapter: '13', zh: '2013', zhChapter: '72050' };
+
+  const parsed = linovelib.parsePage(zhPage(MIXED, false), '2013', '72050');
+  assert.equal(parsed.truncated, false, '这一页是完整的，不是只有前几段');
+  assert.equal(parsed.unfiltered, true, '每段带着站点的随机属性、又没经隐藏窗口筛过：可能混着不显示的重复段落');
+  assert.equal(linovelib.parsePage(zhPage(STORY_ZH, true), '2013', '72050').unfiltered, false, '隐藏窗口筛过的页面（带记号）不算');
+  assert.equal(linovelib.parsePage('<div id="mlfy_main_text"><h1>x</h1><div id="TextContent"><p>只有前几段……（內容加載失敗！請刷新或更換瀏覽器）</p></div></div>', '2013', '72050').unfiltered, false,
+    '站点给脚本的前几段没有这些属性，不混重复段落');
+
+  const first = await webnovel.chapter(root, request, options);
+  assert.equal(first.zh.unfiltered, true);
+  assert.deepEqual(first.browser?.map(job => job.chapter), ['72050'], '交给隐藏窗口重取这一话');
+  assert.equal(first.align.reason, 'unfiltered');
+  assert.equal(first.align.perfect, false, '没筛过的不说「能用」');
+  assert.equal(fs.existsSync(verdictFile(root)), false, '也不给这本汉化记一票「不能用」');
+
+  /* 隐藏窗口取回筛过的页面以后：用它，照常判定并记下来 */
+  webnovel.savePages(root, { zh: '2013', chapter: '72050', pages: [zhPage(STORY_ZH, true)] });
+  const second = await webnovel.chapter(root, request, options);
+  assert.equal(second.zh.browser, true);
+  assert.equal(second.browser, undefined);
+  assert.equal(second.align.reason, '');
+  assert.equal(second.align.perfect, true);
+  assert.deepEqual(second.align.coverage, { ja: 1, zh: 1 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(verdictFile(root), 'utf8')), { 'syosetu:n9669bk': { zh: '2013', chapters: { 13: true } } });
+});
+
+test('an episode whose original has no text (illustrations only) has nothing to compare: reason none, and no vote against the translation', async t => {
+  const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-linovelib-empty-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  webnovel.savePages(root, { zh: '2013', chapter: '72050', pages: [zhPage(STORY_ZH, true)] });
+  const transport = async () => ({ status: 200, body: syosetuPage('<p><img src="https://img.example.invalid/plate.jpg"></p>') });
+  const options = { fetcher: createFetcher({ transport, sleep: async () => {} }), proxy: '' };
+  const result = await webnovel.chapter(root, { id: 'n9669bk', chapter: '13', zh: '2013', zhChapter: '72050' }, options);
+  assert.equal(result.zh.browser, true, '汉化是筛过的完整一话');
+  assert.equal(result.align.stats.ja, 0);
+  assert.equal(result.align.reason, 'none', '原文没有句子，谈不上版本不同');
+  assert.equal(result.align.perfect, false);
+  assert.equal(fs.existsSync(verdictFile(root)), false, '不记成这本汉化对不上');
 });

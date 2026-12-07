@@ -91,7 +91,11 @@ function parsePage(body, id, cid) {
   const imagesHidden = /id="show-more-images"/i.test(body) && !/id="hidden-images"/i.test(body);
   /* 隐藏 WebView 交来的页面带这个记号：正文里只剩页面上实际显示的段落（站点混进去的、不显示的重复段落已经去掉） */
   const shown = /<div id="mlfy_main_text" data-shown="1">/.test(body);
-  return { title, blocks, truncated, imagesHidden, shown, ...parseNavigation(body, id, cid) };
+  /* 站点给完整正文时每段都带一个随机名字的属性（data-k123…），里面混着不显示的重复段落，藏哪几段是页面脚本现算的，
+     从 HTML 分不出来。这样的页面没经隐藏 WebView 筛过（没有上面的记号）就是「没筛过」：要交给隐藏 WebView 重取，
+     这一次的对齐不拿来判定这本汉化能不能用（重复段落会把配上的比例拉低） */
+  const unfiltered = !shown && /<p\b[^>]*\sdata-k\d+/i.test(content);
+  return { title, blocks, truncated, imagesHidden, shown, unfiltered, ...parseNavigation(body, id, cid) };
 }
 
 /* 正文里图片换成的占位段落的开头（不会出现在真正的正文里） */
@@ -184,6 +188,7 @@ function create(fetcher, { cookie = () => '' } = {}) {
       let title = '';
       let truncated = false;
       let imagesHidden = false;
+      let unfiltered = false;
       let page = 1;
       let route = '';
       for (; page <= MAX_PAGES; page++) {
@@ -200,12 +205,13 @@ function create(fetcher, { cookie = () => '' } = {}) {
         title ||= parsed.title;
         truncated ||= parsed.truncated;
         imagesHidden ||= parsed.imagesHidden;
+        unfiltered ||= parsed.unfiltered;
         /* 页尾被截断时补一个占位，对齐时知道这里缺了内容 */
         blocks.push(...parsed.blocks);
         if (parsed.truncated) blocks.push({ t: 'gap' });
         if (!parsed.nextPage) break;
       }
-      return { title, blocks, url: `${ORIGIN}/novel/${id}/${cid}.html`, route, complete: !truncated, imagesHidden, id: cid };
+      return { title, blocks, url: `${ORIGIN}/novel/${id}/${cid}.html`, route, complete: !truncated, imagesHidden, unfiltered, id: cid };
     },
     /* 目录里 javascript:cid(0) 的章：读前一章最后一页的「下一页」 */
     async resolve(id, chapters, index) {

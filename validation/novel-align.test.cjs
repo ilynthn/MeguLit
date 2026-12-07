@@ -152,3 +152,54 @@ test('同一句汉化不会配给两句日文，也不会既配上又算多出�
   assert.ok(loose.every(j => !used.includes(j)));
   assert.deepEqual(beads.filter(bead => bead.sure).map(bead => [bead.ja, bead.zh]).sort((a, b) => a[0][0] - b[0][0]), [[[0], [0]], [[1], [1]], [[2], [2]], [[3], [3]], [[4], [4]]]);
 });
+
+test('原文这一话没有文字（只有插图）：没有可比的，判定的原因是 none，不是「版本不同」', () => {
+  const result = alignChapter([{ t: 'img', src: 'https://img.example.invalid/plate.jpg' }, br], [p('这一话的汉化有字。'), p('而且不止一句。')]);
+  assert.equal(result.stats.ja, 0);
+  assert.equal(result.perfect, false);
+  assert.equal(result.reason, 'none');
+  assert.deepEqual(result.coverage, { ja: 0, zh: 0 });
+  assert.equal(alignChapter([], []).reason, 'none');
+});
+
+/* 很长的一话。原来一个锚点都找不到时每句日文要在整话两成的范围里找：两边各三千句要算三百多万格，
+   十七秒、三百多兆内存，这期间服务什么都做不了。现在要算的格数有上限 */
+const { P } = require('../services/novel/webnovel/align.cjs');
+function longChapter(count, anchored) {
+  let seed = 20261208;
+  const next = size => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % size; };
+  const kana = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん';
+  const hanzi = '的一是了我不人在他有这个上们来到时大地为子中你说生国年着就那和要她出也得里后自以会';
+  const pick = (set, length) => Array.from({ length }, () => set[next(set.length)]).join('');
+  const ja = [];
+  const zh = [];
+  for (let index = 0; index < count; index++) {
+    /* anchored：每一句两边都带同一个数字（真的是同一话时到处都有的线索） */
+    const mark = anchored ? String(10000 + index * 7) : '';
+    ja.push(p(pick(kana, 8 + next(30)) + mark + '。'));
+    zh.push(p(pick(hanzi, 6 + next(22)) + mark + '。'));
+  }
+  return { ja, zh };
+}
+
+test('两边各三千句、一个锚点都没有的一话：要算的格数封顶，几秒内算完', () => {
+  const { ja, zh } = longChapter(3000, false);
+  const jaUnits = units(ja, 'ja');
+  const zhUnits = units(zh, 'zh');
+  lexicon(jaUnits, zhUnits);
+  const started = performance.now();
+  const result = alignUnits(jaUnits, zhUnits);
+  const seconds = (performance.now() - started) / 1000;
+  assert.ok(result.cells <= P.cells + jaUnits.length + 1, `算了 ${result.cells} 格，上限 ${P.cells + jaUnits.length + 1}`);
+  assert.ok(seconds < 10, `用了 ${seconds.toFixed(1)} 秒`);
+  assert.equal(result.beads.filter(bead => bead.sure).length, 0, '不相干的两话一对也不配');
+});
+
+test('格数封顶不影响真的是同一话的长话：一千五百句照样逐句对上', () => {
+  const { ja, zh } = longChapter(1500, true);
+  const result = alignChapter(ja, zh);
+  assert.equal(result.perfect, true);
+  assert.ok(result.coverage.ja >= 0.98 && result.coverage.zh >= 0.98, JSON.stringify(result.coverage));
+  const wrong = result.rows.filter(row => row.t === 'p' && row.zh.length && row.ja.text.match(/[0-9]+/)[0] !== row.zh.join('').match(/[0-9]+/)[0]);
+  assert.equal(wrong.length, 0, '每句日文下面是带同一个数字的那句');
+});

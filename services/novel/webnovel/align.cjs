@@ -316,6 +316,9 @@ const P = {
   learn: { count: 2, overlap: 0.5 },
   chain: { score: 6, lead: 0.7, drift: 0.2, slack: 8, rare: 4, enough: 3 },
   band: 60,
+  /* 动态规划最多算这么多格（每句日文在估计位置前后找的句数由它反推）：平常一话四五百句用不到这个数，结果不受影响；
+     几千句的一话算的时间和内存也就封顶了 */
+  cells: 240000,
 };
 const GROUPS = [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1], [2, 2], [2, 3], [3, 2]];
 const NEG = -1e15;
@@ -497,23 +500,40 @@ function corridor(context, ja, zh) {
   chain.reverse();
   const lo = new Int32Array(J + 1);
   const hi = new Int32Array(J + 1);
-  if (chain.length >= P.chain.enough) {
+  const chained = chain.length >= P.chain.enough;
+  if (chained) {
     let next = 0;
     for (let i = 0; i <= J; i++) {
       while (next < chain.length && chain[next].i < i) next++;
       lo[i] = Math.max(0, (next ? chain[next - 1].j : 0) - P.chain.slack);
       hi[i] = Math.min(Z, (next < chain.length ? chain[next].j + 1 : Z) + P.chain.slack);
     }
-  } else {
-    /* 没有这样的句子（很短的一话，或者两话根本不是同一话）：按累计长度估计对角线，两边各留一段余量 */
-    const scale = zhSum[Z - 1] / Math.max(1, jaSum[J - 1]);
-    const half = Math.max(P.band, Math.abs(J - Z) + 30, Math.ceil(Math.max(J, Z) * 0.2));
-    for (let i = 0, j = 0; i <= J; i++) {
-      const target = i ? jaSum[i - 1] * scale : 0;
-      while (j < Z && zhSum[j] < target) j++;
-      lo[i] = Math.max(0, j - half);
-      hi[i] = Math.min(Z, j + half);
+  }
+  /* 每句日文估计落在中文的哪儿：相邻两个锚点之间（没有锚点串就是整话）按累计长度比例 */
+  const center = new Int32Array(J + 1);
+  const stops = [{ i: 0, j: 0 }, ...(chained ? chain.map(hit => ({ i: hit.i + 1, j: hit.j + 1 })) : []), { i: J, j: Z }];
+  const jaAt = i => i ? jaSum[i - 1] : 0;
+  const zhAt = j => j ? zhSum[j - 1] : 0;
+  for (let k = 1, j = 0; k < stops.length; k++) {
+    const from = stops[k - 1];
+    const to = stops[k];
+    const scale = (zhAt(to.j) - zhAt(from.j)) / Math.max(1, jaAt(to.i) - jaAt(from.i));
+    for (let i = from.i; i <= to.i; i++) {
+      const target = zhAt(from.j) + (jaAt(i) - jaAt(from.i)) * scale;
+      while (j < to.j && zhSum[j] < target) j++;
+      center[i] = j;
     }
+  }
+  /* 在估计位置前后各留多少句。没有锚点串的（很短的一话，或者两话根本不是同一话）留长的一边的两成；
+     有锚点串的本来就只在相邻两个锚点之间找。再加一个总量上限：要算的格子不超过 P.cells——
+     两边各三千句、一个锚点都没有的一话原来要算三百多万格，十七秒、三百多兆内存，服务这期间什么都做不了 */
+  const reach = Math.max(P.chain.slack, Math.floor(P.cells / (2 * (J + 1))));
+  const half = chained ? reach : Math.min(reach, Math.max(P.band, Math.abs(J - Z) + 30, Math.ceil(Math.max(J, Z) * 0.2)));
+  for (let i = 0; i <= J; i++) {
+    lo[i] = Math.max(chained ? lo[i] : 0, center[i] - half);
+    hi[i] = Math.min(chained ? hi[i] : Z, center[i] + half);
+    /* 上下两行的范围要接得上，不然走不过去 */
+    if (i && lo[i] > hi[i - 1]) lo[i] = hi[i - 1];
   }
   lo[0] = 0;
   hi[J] = Z;
@@ -588,7 +608,7 @@ function dynamic(context, ja, zh, ratio, kinds = GROUPS.length) {
     else beads.push({ ja: [i], zh: [], ...(kind === 10 ? { truncated: true } : {}) });
   }
   beads.reverse();
-  return { beads, F, B, lo, hi, cell, moves, group, total: F[cell(J, Z)] };
+  return { beads, F, B, lo, hi, cell, moves, group, cells, total: F[cell(J, Z)] };
 }
 
 /* 每一对「换一种配法差多少」：这句日文改配到别的中文句（和现在配的不相交）时全局最好的结果，比现在差的分数 */
@@ -684,6 +704,8 @@ function alignUnits(ja, zh) {
   /* 第二遍：带着学到的译名和校准过的长度比，各种分组都试 */
   if (learned.size) context = prepare(ja, zh, learned);
   pass = dynamic(context, ja, zh, ratio);
+  /* 这一遍算了多少格（评测和测试看它有没有封顶） */
+  result.cells = pass.cells;
   margins(pass, ja, zh);
   result.ratio = ratio;
   result.names = [...learned].map(([name, tokens]) => [name, [...tokens]]);
@@ -949,7 +971,8 @@ function slice(block, start, end) {
 const PERFECT = { ja: 0.8, zh: 0.6, same: 0.35 };
 
 /* jaBlocks / zhBlocks：[{t:'p', text, ruby?} | {t:'br'} | {t:'img', src} | {t:'gap'}]
-   options.glossOf：见 units()。没有就只靠汉字和内置词表 */
+   options.glossOf：见 units()。没有就只靠汉字和内置词表
+   options.unfiltered：这份汉化是没筛过的页面（见 linovelib.cjs parsePage 的 unfiltered），对齐照做，但不下「能不能用」的结论 */
 function alignChapter(jaBlocks = [], zhBlocks = [], options = {}) {
   const ja = units(jaBlocks, 'ja', options);
   const zh = units(zhBlocks, 'zh');
@@ -1013,8 +1036,11 @@ function alignChapter(jaBlocks = [], zhBlocks = [], options = {}) {
   const share = { ja: all.length ? weight(ja, matched) / weight(ja, all) : 0, zh: real.length ? weight(zh, real.filter(j => paired.has(j))) / weight(zh, real) : 0 };
   const truncated = zh.some(unit => unit.gap);
   const round = value => Math.round(value * 1000) / 1000;
-  /* none 没有汉化 / truncated 汉化没取全 / edition 和原文不是一个版本，对不上的太多 */
-  const reason = !real.length ? 'none' : truncated ? 'truncated' : share.ja >= PERFECT.ja && share.zh >= PERFECT.zh ? '' : 'edition';
+  /* none 没有可比的：汉化没有，或者原文这一话没有文字（只有插图）/ truncated 汉化没取全 /
+     unfiltered 汉化里可能混着页面上不显示的重复段落，还没筛过 / edition 和原文不是一个版本，对不上的太多。
+     前三种说的是「这一次拿到的东西不能下结论」，不算这本汉化的一票 */
+  const reason = !real.length || !all.length ? 'none' : truncated ? 'truncated' : options.unfiltered ? 'unfiltered'
+    : share.ja >= PERFECT.ja && share.zh >= PERFECT.zh ? '' : 'edition';
   return {
     rows,
     /* 这份汉化能不能当这一话的译文：能（true）就只用它，不能就整话换别的译文来源，不混排 */

@@ -170,7 +170,7 @@ function pair(root, request) {
 }
 
 /* 这本书的汉化能不能当译文用，按读过的话算：perfect 为 null 表示还一话都没判定过，否则是「判定过的话里至少一半能完整对上」；
-   judged 是判定过的话（{ 话号: true | false }）。没取全的话（truncated）不算数，那是取页面的事，不是版本的事 */
+   judged 是判定过的话（{ 话号: true | false }）。没取全的（truncated）、没筛过的（unfiltered）、没有可比的（none）不算数，那是取页面的事，不是版本的事 */
 function bookVerdict(root, id, zh) {
   const saved = readJson(verdictFile(root), {})?.[pairKey(id)];
   const judged = saved?.zh === String(zh) ? saved.chapters || {} : {};
@@ -178,7 +178,7 @@ function bookVerdict(root, id, zh) {
   return { perfect: votes.length ? votes.filter(Boolean).length * 2 >= votes.length : null, judged };
 }
 function rememberVerdict(root, id, zh, chapterId, align) {
-  if (!id || !zh || align.reason === 'truncated' || align.reason === 'none') return;
+  if (!id || !zh || ['truncated', 'none', 'unfiltered'].includes(align.reason)) return;
   const all = readJson(verdictFile(root), {}) || {};
   const entry = all[pairKey(id)]?.zh === String(zh) ? all[pairKey(id)] : { zh: String(zh), chapters: {} };
   if (entry.chapters[String(chapterId)] === align.perfect) return;
@@ -234,7 +234,7 @@ async function chapter(root, request, options) {
   const zhBlocks = result.zh?.blocks || [];
   const glosses = runtime && zhBlocks.length
     ? await glossary(runtime, units(ja.blocks, 'ja').flatMap(unit => unit.pieces.map(piece => piece.text))) : new Map();
-  result.align = alignChapter(ja.blocks, zhBlocks, glosses.size ? { glossOf: text => glosses.get(text) } : {});
+  result.align = alignChapter(ja.blocks, zhBlocks, { ...(glosses.size ? { glossOf: text => glosses.get(text) } : {}), unfiltered: Boolean(result.zh?.unfiltered) });
   if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   if (runtime) {
@@ -264,13 +264,14 @@ function browserChapter(root, book, cid) {
   return { title: saved.title || '', blocks: saved.blocks, url: `https://www.linovelib.com/novel/${id}/${cid}.html`, route: 'browser',
     complete: saved.complete !== false, imagesHidden: false, id: String(cid), browser: true };
 }
-/* 汉化的一章：有整章缓存就用缓存，没有走 HTTP */
+/* 汉化的一章：有整章缓存（隐藏 WebView 取回、筛过的）就用缓存，没有走 HTTP */
 async function zhChapter(root, src, book, cid, options) {
   if (!cid) cid = await src.linovelib.resolve(book, options.chapters, options.index);
   return browserChapter(root, book, cid) || src.linovelib.chapter(book, cid);
 }
+/* HTTP 拿到的不够用的章要隐藏 WebView 重取：正文被截断、插图块没给，或者正文没筛过（可能混着不显示的重复段落） */
 function needsBrowser(zh, book, list) {
-  if (zh.browser || (zh.complete && !zh.imagesHidden)) return;
+  if (zh.browser || (zh.complete && !zh.imagesHidden && !zh.unfiltered)) return;
   list.push({ zh: linovelib.bookIdOf(book), chapter: zh.id, url: zh.url, viaProxy: zh.route === 'proxy' });
 }
 
