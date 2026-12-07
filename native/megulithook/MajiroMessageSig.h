@@ -12,7 +12,7 @@
 #include <cstring>
 namespace MajiroMessageSig {
 enum { First = 0x836, TextOp = 0x840, ProcOp = 0x841, Reach = 0x2000 };
-struct Map { bool ok; std::uint32_t table, proc, text, site, ret; };
+struct Map { bool ok; std::uint32_t table, proc, text, site, ret, slot; };
 inline std::uint32_t Word(const unsigned char *image, std::uint32_t p) { std::uint32_t v; std::memcpy(&v, image + p, 4); return v; }
 inline bool Build(const unsigned char *image, std::size_t size, std::uint32_t base, std::uint32_t lo, std::uint32_t hi, std::uint32_t draw, Map *out) {
  std::memset(out, 0, sizeof *out);
@@ -45,6 +45,12 @@ inline bool Build(const unsigned char *image, std::size_t size, std::uint32_t ba
  }
  if (sites != 1) return false;
  out->ret = out->site + 5;
+ // the message slot: proc's first `mov esi,[abs]` in its head, which the text opcode's handler reads too
+ std::uint32_t slot = 0; bool shared = false;
+ for (std::uint32_t p = out->proc; p + 6 <= out->proc + 0x20 && !slot; p++) if (image[p] == 0x8b && image[p + 1] == 0x35) slot = Word(image, p + 2);
+ for (std::uint32_t p = out->text; slot && p + 6 <= out->text + 0x80 && p + 6 <= hi && !shared; p++) shared = image[p] == 0x8b && image[p + 1] == 0x35 && Word(image, p + 2) == slot;
+ if (!slot || !shared || slot - base >= size) return false;
+ out->slot = slot - base;
  return out->ok = true;
 }
 // What the engine draws for a piece MeguLit hides: every character becomes a blank of the same width (CP932, same length).

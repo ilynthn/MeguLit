@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Old Majiro, x86: while the host hides this game's dialogue, the characters the interpreter's `proc` opcode draws (speaker,
-// bracket and line of one message) are handed to the string draw as blanks of the same width.
+// Old Majiro, x86: while the host hides this game's dialogue, the pieces of the current message (speaker, bracket and line)
+// are handed to the string draw as blanks of the same width.
+//
+// What a message is comes from the script: the interpreter's `proc` opcode (0x841) takes the message the text opcodes built.
+// A game either lets proc draw it (the call MajiroMessageSig.h finds inside proc) or draws it itself from its scripts through
+// a text syscall, one row or piece per call (2026-12-08 live, STARLESS 体験版: every row came from the syscall's draw, none from
+// proc's). A quiet hook at proc's entry keeps the message; a string draw is blanked when it is proc's own, or when its piece
+// is part of that message. Text the scripts draw that is no part of the message (choices, system pages) is left alone.
 //
 // 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」). The string draw keeps a glyph cache: a
 // character that was drawn once is copied from the cache and never reaches TextOutA again, so the GDI layer's hide
@@ -21,9 +27,51 @@ namespace MajiroMessage
   static MajiroMessageSig::Map Message;
   static uintptr_t Image = 0;
   static volatile LONG Ready = 0, On = 0;
-  static char BlankRing[16][64];
+  static char BlankRing[16][512];
   static unsigned BlankNext = 0;
   static ULONGLONG SaidAt = 0;
+  // the message proc last took (CP932), written on the game's script thread at proc's entry
+  static SRWLOCK MessageLock = SRWLOCK_INIT;
+  static char Current[1028] = "";
+  // proc's entry: the message slot is read, nothing is sent to the host
+  static void Remember(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    char copy[sizeof(Current)] = "";
+    __try
+    {
+      auto slot = *(const char *const *)(Image + Message.slot);
+      if (slot)
+        for (size_t i = 0; i + 1 < sizeof(copy) && slot[i]; i++)
+        {
+          copy[i] = slot[i];
+          copy[i + 1] = 0;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+      copy[0] = 0;
+    }
+    AcquireSRWLockExclusive(&MessageLock);
+    memcpy(Current, copy, sizeof(Current));
+    ReleaseSRWLockExclusive(&MessageLock);
+  }
+  // a piece of the message proc took: whole characters only (a CP932 trail byte is never a match start)
+  static bool PartOfMessage(const char *piece)
+  {
+    size_t n = strlen(piece);
+    if (n < 2)
+      return false;
+    bool part = false;
+    AcquireSRWLockShared(&MessageLock);
+    for (const char *p = Current; *p && !part;)
+    {
+      part = !strncmp(p, piece, n);
+      unsigned char c = (unsigned char)*p;
+      p += ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc)) && p[1] ? 2 : 1;
+    }
+    ReleaseSRWLockShared(&MessageLock);
+    return part;
+  }
   // The host switched a stream of this game on for hiding, and the player is not skipping.
   static bool HideRequested()
   {
@@ -39,9 +87,11 @@ namespace MajiroMessage
   {
     if (!InterlockedCompareExchange(&Ready, 0, 0) || !InterlockedCompareExchange(&On, 0, 0))
       return;
-    if ((std::uint32_t)(context->retaddr - Image) != Message.ret || !HideRequested())
+    if (!HideRequested())
       return;
     auto piece = (const char *)context->stack[3];
+    if (!piece || ((std::uint32_t)(context->retaddr - Image) != Message.ret && !PartOfMessage(piece)))
+      return;
     char *blank = BlankRing[BlankNext % 16];
     if (!piece || !MajiroMessageSig::Blank(piece, blank, sizeof(BlankRing[0])))
       return;
@@ -124,8 +174,14 @@ namespace MajiroMessage
         hi = lo + section[i].Misc.VirtualSize;
       }
     bool ok = hi && MajiroMessageSig::Build((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &Message);
-    Msg::Log("ToMe_MAJIRO_MESSAGE proc %s table=%x proc=%x text=%x draw=%x site=%x", ok ? "found" : "not found", Message.table, Message.proc, Message.text, (unsigned)(draw - Image), Message.site);
+    Msg::Log("ToMe_MAJIRO_MESSAGE proc %s table=%x proc=%x text=%x draw=%x site=%x slot=%x", ok ? "found" : "not found", Message.table, Message.proc, Message.text, (unsigned)(draw - Image), Message.site, Message.slot);
     if (!ok)
+      return;
+    HookParam hp;
+    hp.address = Image + Message.proc;
+    hp.type = USING_STRING | NO_CONTEXT;
+    hp.text_fun = Remember;
+    if (!NewHook(hp, "MajiroProc"))
       return;
     InterlockedExchange(&Ready, 1);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
