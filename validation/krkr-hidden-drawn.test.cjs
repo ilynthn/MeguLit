@@ -12,11 +12,14 @@ const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirna
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
 .sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
 <div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main><script>window.__megulitChinese={};</script></body></html>`;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* 2026-12-08: the waits are page time on Playwright's virtual clock, not wall-clock sleeps raced against the page's own timers (on a busy
+   machine the 700 ms sleeps failed now and then; see validation/fata-advance-clear.test.cjs) */
+let page; const sleep = ms => page.clock.runFor(ms);
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.clock.install({ time: 0 });
     await page.setContent(html); await page.addScriptTag({ content: code });
     await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
     /* the reader's sentence (from the hook) and the game's hidden line (placement) */
