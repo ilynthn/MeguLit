@@ -636,6 +636,8 @@ export function createBookReader(ctx) {
     applyLook();
     if (!source) return;
     if (prefs.view === 'flow') {
+      /* 换到瀑布流时还卷着的纸先落定，不然它的 turning 一直挂着 */
+      finishTurn();
       pages = [];
       pagesSource = null;
       cols = 1;
@@ -1670,7 +1672,12 @@ export function createBookReader(ctx) {
       else if (tool === 'full') toggleFull();
     } else if (target.matches('[data-nwb-back]')) ctx.onBack();
     else if (target.dataset.nwbChapter) ctx.onChapter(ctx.chapterIndex() + Number(target.dataset.nwbChapter));
-    else if (target.dataset.nwbEdge) { if (!swallowClick) turn(sideDelta(target.dataset.nwbEdge)); }
+    else if (target.dataset.nwbEdge) {
+      /* 这次按下已经交给卷页了（拖完、点一下、或中途被翻页键 / 滚轮 / 重排收掉的拖动）：跟着来的 click 不再翻一次 */
+      const handled = swallowClick;
+      swallowClick = false;
+      if (!handled) turn(sideDelta(target.dataset.nwbEdge));
+    }
     else if (target.matches('[data-nwb-shelf-add]')) ctx.onShelf(target);
     else if (target.matches('[data-nwb-hint-ok]')) dismissHint();
     else if (target.matches('img[data-zoom]')) zoom(target.currentSrc || target.src);
@@ -1703,9 +1710,6 @@ export function createBookReader(ctx) {
     const { leaf, moved } = drag;
     drag.listening.abort();
     drag = null;
-    /* 这次按下已经在这里处理了，跟着来的 click 不再翻一次 */
-    swallowClick = true;
-    setTimeout(() => { swallowClick = false; }, 0);
     if (cancelled) { leaf.session.cancel(); return; }
     if (!moved) {
       const now = performance.now();
@@ -1715,6 +1719,8 @@ export function createBookReader(ctx) {
       leaf.session.auto({ fast });
     } else if (leaf.session.release(event.timeStamp) === 'turn') commitCurl(leaf);
   }
+  /* 跟着这次按下来的 click 在松手的同一个任务里派发；过了这一拍还没来（在别处松的手）就不再吞 */
+  on(window, 'pointerup', () => { if (swallowClick) setTimeout(() => { swallowClick = false; }, 0); }, { capture: true });
   for (const edge of root.querySelectorAll('[data-nwb-edge]')) {
     on(edge, 'pointerenter', event => peekAt(edge, event));
     on(edge, 'pointermove', event => peekAt(edge, event));
@@ -1723,11 +1729,13 @@ export function createBookReader(ctx) {
       if (event.button !== 0) return;
       /* 鼠标按下不让按钮拿走焦点（方向键翻页还在书上，之后按键盘也不会在热区上亮出焦点框），也不开始选字；click 照常来 */
       event.preventDefault();
+      swallowClick = false;
       if (drag || !canCurl()) return;
       const delta = sideDelta(edge.dataset.nwbEdge);
       if (curl && (curl.committed || curl.delta !== delta)) finishTurn();
       const leaf = curl || openCurl(delta);
       if (!leaf) return;
+      swallowClick = true;
       try { edge.setPointerCapture(event.pointerId); } catch { /* 指针已经不在了 */ }
       leaf.peek = false;
       const listening = new AbortController();

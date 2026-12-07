@@ -90,7 +90,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 window.mount = async (look = {}) => {
   window.book?.destroy();
   localStorage.setItem('megulit-novel-web-hint', '1');
-  const prefs = cleanBookPrefs({ indent: true, translators: [], ...look });
+  const prefs = window.prefs = cleanBookPrefs({ indent: true, translators: [], ...look });
   window.book = createBookReader({ locale: 'zh', esc, prefs, w: webMessages('zh'), toast() {}, save() {}, work: () => work, chapterIndex: () => 0, zhIndex: () => null, zhTitle: () => '',
     pairedEdition: () => null, volumePictures: () => [], shelved: () => true, sources: () => [], stats: () => '', onBack() {}, onChapter() {}, onEdge: delta => window.edges.push(delta),
     onPair() {}, onBilingual() {}, onShelf() {}, onOpen() {}, contextOf: () => ({}) });
@@ -123,6 +123,29 @@ window.zones = () => {
     }) };
 };
 /* 帧间隔：从 start 到 stop 之间每一帧的时间差 */
+/* 等某个状态到了再往下走（不按固定毫秒等）：每一帧看一次，超时就报是在等什么 */
+const nextFrame = window.requestAnimationFrame.bind(window);
+window.until = (test, what, ms = 5000) => new Promise((resolve, reject) => {
+  const end = performance.now() + ms;
+  const check = () => {
+    let value;
+    try { value = test(); } catch (error) { reject(error); return; }
+    if (value) { setTimeout(() => resolve(value), 0); return; }
+    if (performance.now() > end) { reject(Error('一直没等到：' + what)); return; }
+    nextFrame(check);
+  };
+  check();
+});
+/* 卷着的纸的弹簧停了（悬停、按住不动）/ 翻页的动画收完了 */
+window.untilStill = () => until(() => { const c = window.book.state().curl; return !c || c.still; }, '弹簧停下');
+window.untilTurned = () => until(() => !window.book.state().turning, '翻页动画收完');
+/* 卷页一路上每一帧的折线角度，直到纸收掉 */
+window.angles = () => new Promise(resolve => { const out = []; const step = () => { const c = window.book.state().curl; if (!c) { resolve(out); return; } out.push(c.angle); nextFrame(step); }; step(); });
+/* 把页面上的动画帧扣住：纸停在扣住那一刻的样子，确定地构造「纸还在落」这种状态；放开以后接着走 */
+let held = null;
+window.requestAnimationFrame = callback => held ? (held.push(callback), -1) : nextFrame(callback);
+window.holdFrames = () => { held ??= []; };
+window.releaseFrames = () => { const list = held || []; held = null; for (const callback of list) nextFrame(callback); };
 window.frames = { on: false, list: [], start() { this.list = []; this.on = true; let last = performance.now(); const loop = now => { if (!this.on) return; this.list.push(now - last); last = now; requestAnimationFrame(loop); }; requestAnimationFrame(loop); },
   stop() { this.on = false; const list = this.list.slice(1).sort((a, b) => a - b); if (!list.length) return null;
     return { frames: list.length, mean: list.reduce((a, b) => a + b, 0) / list.length, p95: list[Math.floor(list.length * 0.95)], max: list[list.length - 1], over20: list.filter(n => n > 20).length }; } };
@@ -159,7 +182,8 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     const from = { ...at };
     for (let i = 1; i <= steps; i++) await mouse('mouseMoved', from.x + (x - from.x) * i / steps, from.y + (y - from.y) * i / steps, step);
   };
-  const settled = async (what, tries = 120) => { for (let i = 0; i < tries; i++) { if (!(await ev('book.state().turning'))) return; await wait(25); } assert.fail(what + '：纸一直没停'); };
+  const settled = what => ev('untilTurned()').catch(error => assert.fail(what + '：' + error.message));
+  const still = () => ev('untilStill()');
   const near = (actual, expected, slack, what) => assert.ok(Math.abs(actual - expected) <= slack, `${what}：${actual.toFixed(2)}，应约 ${expected.toFixed(2)}`);
   let shotIndex = 0;
   const shot = async name => {
@@ -220,7 +244,7 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await ev(`document.querySelector('.nwb-slot[data-side="right"] > .nwb-page').mine = 1`);
     await mouse('mouseMoved', 700, 300);
     await mouse('mouseMoved', right.right + 20, right.bottom - 60);
-    await wait(450);
+    await still();
     let curl = await ev('curl()');
     assert.ok(curl && curl.peek && curl.mode === 'peek' && !curl.committed, '悬停在热区：页角掀起');
     assert.ok(curl.advance > 0.01 && curl.advance < 0.08 && !curl.flat, `只掀起一点（${curl.advance.toFixed(3)}）`);
@@ -237,13 +261,13 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     const local = point => ({ x: point.x - right.left, y: point.y - right.top });
     const follow = async (x, y, what) => {
       await glide(x, y, 8);
-      await wait(260);
+      await still();
       const c = await ev('curl()'), p = local({ x, y });
       assert.equal(c.mode, 'drag', what);
-      near(c.point.x, p.x, 1.5, what + '：抓住的点在指针下（x）');
-      near(c.point.y, p.y, 1.5, what + '：抓住的点在指针下（y）');
-      near(c.fold.x, (c.grab.x + p.x) / 2, 1.5, what + '：折线过中点（x）');
-      near(c.fold.y, (c.grab.y + p.y) / 2, 1.5, what + '：折线过中点（y）');
+      near(c.point.x, p.x, 1, what + '：抓住的点在指针下（x）');
+      near(c.point.y, p.y, 1, what + '：抓住的点在指针下（y）');
+      near(c.fold.x, (c.grab.x + p.x) / 2, 1, what + '：折线过中点（x）');
+      near(c.fold.y, (c.grab.y + p.y) / 2, 1, what + '：折线过中点（y）');
       return c;
     };
     /* 从右下角抓 */
@@ -260,15 +284,12 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await shot('drag-corner-deep');
     const cornerAngle = (await follow(right.right - 250, right.bottom - 200, '角：同一个比较点')).angle;
     /* 慢拖停住：不松手就一直停在那里，不翻页 */
-    const held = await ev('curl()');
-    await wait(500);
     curl = await ev('curl()');
     assert.equal(curl.mode, 'drag');
-    near(curl.advance, held.advance, 0.002, '停住不动');
+    assert.equal(curl.still, true, '停住不动：弹簧停了，一帧一帧的循环也歇了（不会自己再动）');
     assert.equal((await ev('book.state()')).cursor, 2, '没松手不翻页');
     /* 往回拖到页边松手：弹回，页没翻，原来那一页没被换掉 */
     await glide(right.right - 30, right.bottom - 30, 10, 60);
-    await wait(120);
     await mouse('mouseReleased', right.right - 30, right.bottom - 30, 200);
     assert.equal((await ev('curl()')).mode, 'back', '往回拖松手：弹回');
     await shot('release-back');
@@ -285,14 +306,13 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mousePressed', right.right - 6, middleY);
     const level = await follow(right.right - 250, middleY, '中间：横着拖');
     near(level.angle, 0, 2.5, '从中间抓横着拖，折线是竖的');
-    near(level.grab.y, right.height / 2, 2, '抓的是页边中间');
+    near(level.grab.y, right.height / 2, 1, '抓的是页边中间');
     await shot('drag-middle-flat');
     const middleAngle = (await follow(right.right - 250, right.bottom - 200, '中间：同一个比较点')).angle;
     assert.ok(cornerAngle > 30 && middleAngle < -30, `抓的高度不同，折线角度不同（角 ${cornerAngle.toFixed(1)}°，中 ${middleAngle.toFixed(1)}°）`);
     await shot('drag-middle-raised');
     /* 没到线、慢慢松手：弹回 */
     await glide(right.right - 250, middleY, 6, 80);
-    await wait(100);
     await mouse('mouseReleased', right.right - 250, middleY, 200);
     assert.equal((await ev('curl()')).mode, 'back', '没到线松手：弹回');
     await mouse('mouseMoved', 700, 300);
@@ -303,24 +323,28 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', right.right - 6, right.bottom - 4);
     await mouse('mousePressed', right.right - 6, right.bottom - 4);
     await glide(right.left - 120, right.bottom - 120, 14, 60);
-    await wait(260);
+    await still();
     curl = await ev('curl()');
     assert.ok(curl.advance > 0.55, '拖过了书脊');
     /* 翻的途中：底下新页的字就在它翻完以后的位置上（不错位） */
     const during = await ev(`(() => { const p = document.querySelector('.nwb-curl-under .nw-ja'); const r = p.getBoundingClientRect(); return { key: p.closest('.nw-row').dataset.key, left: r.left, top: r.top }; })()`);
     await shot('drag-past-spine');
+    /* 扣住动画帧再松手：纸停在刚松手的样子，「已经算翻过去、纸还在落」这个状态一直在 */
+    await ev('holdFrames()');
     await mouse('mouseReleased', right.left - 120, right.bottom - 120, 200);
     assert.equal((await ev('curl()')).mode, 'turn', '过线松手：翻过去');
     assert.equal((await ev('book.state()')).cursor, 4, '页码马上跟上');
+    assert.equal(await ev('book.state().turning'), true, '纸还在落');
     /* 纸还在落的时候点左页：底下还是翻过去的旧页，不拿它点读 */
     const stale = await ev(`(() => { const p = document.querySelector('.nwb-slot[data-side="left"] > .nwb-page .nw-ja'); const range = document.createRange(); range.setStart(p.firstChild, 2); range.setEnd(p.firstChild, 3); const r = range.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await mouse('mouseMoved', stale.x, stale.y);
     await mouse('mousePressed', stale.x, stale.y);
     await mouse('mouseReleased', stale.x, stale.y);
-    if (await ev('book.state().turning')) assert.equal(await ev('lookups.length'), 0, '纸落定之前点不到旧页上的句子');
+    await ev('new Promise(resolve => setTimeout(resolve, 0))');
+    assert.equal(await ev('lookups.length'), 0, '纸落定之前点不到旧页上的句子');
+    await ev('releaseFrames()');
     await mouse('mouseMoved', 700, 300);
     await settled('翻过去');
-    await ev('lookups.length = 0');
     assert.equal(await ev('layers()'), 0, '翻完收掉');
     assert.deepEqual(await ev('shown()'), [4, 5]);
     const after = await ev(`(() => { const p = document.querySelector('.nwb-slot[data-side="right"] > .nwb-page .nw-ja'); const r = p.getBoundingClientRect(); return { key: p.closest('.nw-row').dataset.key, left: r.left, top: r.top }; })()`);
@@ -331,15 +355,18 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', word.x, word.y);
     await mouse('mousePressed', word.x, word.y);
     await mouse('mouseReleased', word.x, word.y);
-    await wait(60);
+    await ev(`until(() => lookups.length, '点读')`);
     assert.equal(await ev('lookups.length'), 1, '翻完马上能点读（点的是纸背换进来的那一页）');
 
     /* 快甩：刚掀起一点、指针很快，松手就翻过去 */
     await mouse('mouseMoved', right.right - 6, right.bottom - 40);
     await mouse('mousePressed', right.right - 6, right.bottom - 40);
     await glide(right.right - 150, right.bottom - 70, 6, 8);
+    /* 扣住动画帧再松手：读到的是松手那一刻的样子，不是之后弹簧又走了多少（忙的机器上 CDP 往返慢） */
+    await ev('holdFrames()');
     await mouse('mouseReleased', right.right - 150, right.bottom - 70, 8);
     curl = await ev('curl()');
+    await ev('releaseFrames()');
     assert.equal(curl.mode, 'turn', '快甩：翻过去');
     assert.ok(curl.advance < 0.3, `松手时才掀起一点（${curl.advance.toFixed(2)}）`);
     assert.equal((await ev('book.state()')).cursor, 6);
@@ -349,12 +376,12 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
 
     /* ---------- 点击、键盘：同一张卷着的纸，自己沿对角线翻完；连按不排队 ---------- */
     await mouse('mouseMoved', right.right + 30, middleY);
-    await wait(60);
     await mouse('mousePressed', right.right + 30, middleY);
+    await ev('window.tilts = angles(); 1');
     await mouse('mouseReleased', right.right + 30, middleY, 40);
     assert.equal((await ev('book.state()')).cursor, 8, '点右页边：往后翻一次（不会点一下翻两次）');
-    const tilts = [];
-    for (let i = 0; i < 8; i++) { await wait(45); const c = await ev('curl()'); if (c) tilts.push(c.angle); if (i === 3) await shot('click-turning'); }
+    await shot('click-turning');
+    const tilts = await ev('tilts');
     assert.ok(tilts.length >= 3 && tilts.some(angle => Math.abs(angle) > 8), `点击也是卷着翻，折线是斜的（${tilts.map(n => n.toFixed(0))}）`);
     await mouse('mouseMoved', 700, 300);
     await settled('点击翻页');
@@ -370,11 +397,12 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     assert.deepEqual(await ev('shown()'), [4, 5]);
     await ev(`document.querySelector('[data-nwb-edge="left"]').click()`);
     assert.equal((await ev('book.state()')).cursor, 2, '脚本点击（没有指针事件）照常翻');
-    /* 卷到一半按住它：接过来拖 */
-    await ev(`book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
-    await wait(120);
+    /* 卷到一半按住它：接过来拖（扣住动画帧，按下的时候纸确定还在卷） */
+    await ev(`holdFrames(); book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
+    assert.equal((await ev('curl()')).mode, 'auto');
     await mouse('mouseMoved', right.right - 6, right.bottom - 4);
     await mouse('mousePressed', right.right - 6, right.bottom - 4);
+    await ev('releaseFrames()');
     state = await ev('book.state()');
     assert.equal(state.cursor, 4);
     assert.ok(state.curl && state.curl.mode === 'drag' && !state.curl.committed && state.curl.delta === 1, '上一张直接落定，按住的是新的一页');
@@ -383,6 +411,37 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await settled('按一下');
     assert.equal((await ev('book.state()')).cursor, 6);
 
+    /* ---------- 拖到一半被翻页键 / 滚轮 / 重排收掉：之后松手不再多翻一页 ---------- */
+    const interrupted = async (what, interrupt, expected) => {
+      await ev('book.jumpTo(2)');
+      await mouse('mouseMoved', right.right - 6, right.bottom - 4);
+      await mouse('mousePressed', right.right - 6, right.bottom - 4);
+      /* 松手的地方还在热区里（click 才会落到热区按钮上） */
+      await glide(right.right - 22, right.bottom - 30, 4);
+      assert.equal((await ev('curl()')).mode, 'drag', what + '：在拖');
+      await ev(interrupt);
+      await mouse('mouseReleased', at.x, at.y, 200);
+      await ev('new Promise(resolve => setTimeout(resolve, 0))');
+      assert.equal((await ev('book.state()')).cursor, expected, what + '：松手（跟着来的 click）不再翻一页');
+      await mouse('mouseMoved', 700, 300);
+      await settled(what);
+      assert.equal((await ev('book.state()')).cursor, expected, what + '：纸落定以后页数不变');
+    };
+    await interrupted('拖到一半按 →', `book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`, 4);
+    await interrupted('拖到一半滚轮往后', `document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }))`, 4);
+    await interrupted('拖到一半重排', 'book.relayout()', 2);
+
+    /* ---------- 卷着的时候换到瀑布流：纸先落定，turning 不挂着 ---------- */
+    await ev('book.jumpTo(2)');
+    await ev(`holdFrames(); book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
+    assert.equal(await ev('book.state().turning'), true);
+    await ev(`prefs.view = 'flow'; book.relayout()`);
+    assert.equal(await ev('book.state().turning'), false, '换到瀑布流以后不再算在翻页');
+    assert.equal(await ev('layers()'), 0, '卷着的纸收掉了');
+    await ev('releaseFrames()');
+    await ev(`prefs.view = 'book'; book.relayout()`);
+    assert.equal(await ev('book.state().view'), 'book');
+
     /* ---------- 拖的时候不重排正文（一次排版都没有），只动 transform / opacity；顺带记帧间隔 ---------- */
     await ev('book.jumpTo(2)');
     await browser.send('Performance.enable');
@@ -390,7 +449,7 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', right.right - 6, right.bottom - 4);
     await mouse('mousePressed', right.right - 6, right.bottom - 4);
     await glide(right.right - 30, right.bottom - 20, 3);
-    await wait(150);
+    await still();
     const before = await metrics();
     await ev('frames.start()');
     for (let i = 1; i <= 60; i++) { await mouse('mouseMoved', right.right - 30 - i * 12, right.bottom - 20 - Math.sin(i / 60 * Math.PI) * 160); await wait(8); }
@@ -421,7 +480,6 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     assert.equal(zones.edges.find(edge => edge.side === 'right').chip, true, '最后一页的右页边：圆形箭头');
     assert.equal(zones.edges.find(edge => edge.side === 'left').chip, false);
     await mouse('mouseMoved', right.right + 30, middleY);
-    await wait(120);
     assert.equal(await ev('curl()'), null, '没有下一页，不掀页角');
     await mouse('mousePressed', right.right + 30, middleY);
     await mouse('mouseReleased', right.right + 30, middleY, 40);
@@ -435,12 +493,12 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', left.left + 6, left.bottom - 4);
     await mouse('mousePressed', left.left + 6, left.bottom - 4);
     await glide(left.left + 220, left.bottom - 120, 10);
-    await wait(260);
+    await still();
     curl = await ev('curl()');
     assert.equal(curl.hinge, 'right');
     near(curl.grab.x, 0, 0.5, '抓的是左页的翻口');
-    near(curl.point.x, 220, 1.5, '从右往左：抓住的点在指针下');
-    near(curl.fold.x, 110, 1.5, '从右往左：折线过中点');
+    near(curl.point.x, 220, 1, '从右往左：抓住的点在指针下');
+    near(curl.fold.x, 110, 1, '从右往左：折线过中点');
     await shot('rtl-drag');
     await glide(left.right + 150, left.bottom - 100, 10, 40);
     await mouse('mouseReleased', left.right + 150, left.bottom - 100, 200);
@@ -461,10 +519,10 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', one.right - 6, one.bottom - 130);
     await mouse('mousePressed', one.right - 6, one.bottom - 130);
     await glide(one.left + 40, one.bottom - 240, 10);
-    await wait(260);
+    await still();
     curl = await ev('curl()');
     assert.ok(curl.mode === 'drag' && !curl.lay && curl.hinge === 'left');
-    near(curl.point.x, 40, 1.5, '单页往后：抓住的点在指针下');
+    near(curl.point.x, 40, 1, '单页往后：抓住的点在指针下');
     await shot('single-forward');
     await mouse('mouseReleased', one.left + 40, one.bottom - 240, 200);
     assert.equal((await ev('book.state()')).cursor, 4, '单页：过线松手翻到下一页');
@@ -474,14 +532,13 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', one.left + 4, one.top + 300);
     await mouse('mousePressed', one.left + 4, one.top + 300);
     await glide(one.left + 200, one.top + 300, 10);
-    await wait(260);
+    await still();
     curl = await ev('curl()');
     assert.ok(curl.mode === 'drag' && curl.lay, '单页往前：前一页盖回来');
-    near(curl.fold.x, 200, 2, '单页往前：折线在指针下');
+    near(curl.fold.x, 200, 1, '单页往前：折线在指针下');
     near(curl.angle, 0, 2.5, '横着拖折线是竖的');
     await shot('single-backward');
     await glide(one.left + 60, one.top + 300, 6, 80);
-    await wait(100);
     await mouse('mouseReleased', one.left + 60, one.top + 300, 200);
     assert.equal((await ev('curl()')).mode, 'back', '单页往前：没到线松手，退回去');
     await mouse('mouseMoved', one.left + one.width / 2, 20);
@@ -504,10 +561,10 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', sharp.right - 6, sharp.top + 4);
     await mouse('mousePressed', sharp.right - 6, sharp.top + 4);
     await glide(sharp.right - 260, sharp.top + 130, 10);
-    await wait(260);
+    await still();
     curl = await ev('curl()');
-    near(curl.point.x, sharp.width - 260, 1.5, '高分屏：抓住的点在指针下（x）');
-    near(curl.point.y, 130, 1.5, '高分屏：抓住的点在指针下（y）');
+    near(curl.point.x, sharp.width - 260, 1, '高分屏：抓住的点在指针下（x）');
+    near(curl.point.y, 130, 1, '高分屏：抓住的点在指针下（y）');
     assert.ok(curl.angle < -15, '从上面的页角抓，折线往另一边斜');
     /* 这里不截图：无头 Edge 在 2 倍缩放下给这个页面截图会直接退出（没有卷页时也一样） */
     await mouse('mouseReleased', sharp.right - 260, sharp.top + 130, 200);
@@ -523,7 +580,6 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     zones = await ev('zones()');
     assert.ok(zones.edges.every(edge => edge.chip), '少动画时页边是圆形箭头');
     await mouse('mouseMoved', right.right + 30, middleY);
-    await wait(120);
     assert.equal(await ev('layers()'), 0, '少动画时悬停不掀页角');
     await mouse('mousePressed', right.right + 30, middleY);
     await glide(right.right - 300, middleY, 6);

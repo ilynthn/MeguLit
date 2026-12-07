@@ -278,6 +278,8 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
       const real = x => norm(x);
       return {
         mode, lay, hinge, advance: advanceNow(), angle: fold.angle, roll: fold.roll, flat: fold.flat,
+        /* 弹簧停了（悬停、按住不动时一帧一帧的循环已经歇了） */
+        still: raf === 0,
         fold: { x: real(fold.fx), y: fold.fy }, grab: { x: real(w), y: fold.grabY }, point: { x: real(fold.x), y: fold.y },
       };
     },
