@@ -21,6 +21,13 @@ html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6
  --theme-text:#f0e5da;--theme-textSecondary:#b8a69a;--theme-border:rgba(240,229,218,.14);--theme-surface:transparent;--theme-background:transparent;
  --mg-surface:transparent;color-scheme:dark;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
  scale:none!important;opacity:1!important;animation:none!important;clip-path:none!important}
+/* 侧栏先搭好、藏着的面板（一级菜单时）：看不见、点不到、键盘到不了 */
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked[data-dock-parked]{visibility:hidden!important;pointer-events:none!important}
+/* 收起时不走面板自己的折叠动画：侧栏已经带着它淡出了。原来这里动画被上面的 animation:none 关掉，等不到 animationend，
+   旧面板原样盖在一级菜单上 320ms（店主 2026-12-08：返回时两层字叠在一起） */
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked[data-leaving]{display:none!important}
+/* 面板里的内容由侧栏的推入推出带着动（library-bootstrap.js 的 dockAnimate），不再自己从透明淡入 */
+html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form{animation:none!important}
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked :is(.megulit-menu-bg,.megulit-menu-header,.megulit-menu-tabs,.megulit-menu-resize,.mgp-line){display:none!important}
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked>form{display:flex!important;flex-direction:column!important;background:transparent!important;border:0!important;box-shadow:none!important}
 html:not(#mgd0):not(#mgd1):not(#mgd2):not(#mgd3):not(#mgd4):not(#mgd5):not(#mgd6):not(#mgd7):not(#mgd8):not(#mgd9) body.megulit-library-host .megulit-cn-dialog.megulit-menu-docked .megulit-menu-content{flex:1 1 auto!important;min-height:0!important;width:auto!important;padding:2px 18px 12px!important;background:transparent!important;border:0!important}

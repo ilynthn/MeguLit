@@ -654,7 +654,7 @@
  let glassKey='',glassFrame=0;const glassHeld=new WeakMap();
  /* during a drag or resize the panel list cannot change: kept instead of a selector query every frame and every picture */
  let glassLive=null;const glassPanels=()=>glassLive&&glassLive.every(l=>l.isConnected&&l.parentElement?.matches('.megulit-menu-resizing,.megulit-menu-dragging,[data-lookup-drag]'))?glassLive:(glassLive=null,glassQuery());
- const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
+ const glassQuery=()=>[...document.querySelectorAll('.megulit-cn-dialog[open]:not(.megulit-menu-docked)>.megulit-menu-bg,.megulit-cn-dialog[data-leaving]>.megulit-menu-bg,.megulit-backlog[data-open]>.megulit-menu-bg,.megulit-backlog[data-leaving]>.megulit-menu-bg,body>.megulit-selection-card>.megulit-menu-bg')].filter(l=>{
   const k=l.parentElement.matches('.megulit-cn-dialog')?'menu':l.parentElement.matches('.megulit-backlog')?'log':'card';return ['glass','both'].includes(document.documentElement.dataset['megulit'+k[0].toUpperCase()+k.slice(1)+'Surface']);
   });
  const glassReport=()=>{const scale=Number(devicePixelRatio)||1,list=document.body.matches('.megulit-ui-translation,.megulit-library-host')?glassPanels().map(l=>l.parentElement).filter(p=>(p.hasAttribute('data-glass-pending')||p.checkVisibility?.({
