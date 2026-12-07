@@ -203,7 +203,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
   mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
- enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content});
+ enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content,api});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
  /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */

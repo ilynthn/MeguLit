@@ -3,7 +3,8 @@
    「过滤也不该放在复习这边的，该放进常规」). The real web/ UI in headless Edge:
    - the page explains both kinds of review in 学习 → 复习 (Anki 复习, 本地复习): what, how often, where it is recorded, and links
      to 学习 → 复习 and to Anki 制卡;
-   - the 本地复习 sample there is drawn by the same template as the real 本地复习 card (same element tree);
+   - the 本地复习 sample there is drawn by the same template as the real 本地复习 card (same element tree), with the newest saved
+     word and the real count;
    - the controls nothing reads (round sizes, examples per word, 仅复习有译文, 词汇排序) are gone from the page and the search;
    - 全年龄例句 and 卡背过滤 R18 are under 界面与常规 → 内容过滤, each with a line on what it changes, found by the search, and still
      saved to the same keys; they are no longer on the 复习 page;
@@ -47,7 +48,10 @@ test('设置 → 复习 explains both kinds of review; the filters live under �
   out.modes=[...stage.querySelectorAll('.pv-mode')].map(m=>({mode:m.dataset.mode,title:m.querySelector('.pv-mode-head b').textContent,
    facts:[...m.querySelectorAll('.pv-facts>div')].map(d=>[d.querySelector('dt').textContent,d.querySelector('dd').textContent.length>8])}));
   out.links=[...stage.querySelectorAll('[data-open]')].map(b=>b.dataset.open);
+  /* the sample is the newest saved word with the real count, not a made-up 3 / 128 */
+  const note=await wait(()=>stage.querySelector('.pv-real-note[data-real="true"]'),'the saved word on the sample');out.sampleNote=note.textContent;
   const sample=stage.querySelector('.pv-real>.review-card');out.sampleTree=tree(sample);out.sampleInert=stage.querySelector('.pv-real').inert;
+  out.sampleCard=[sample.querySelector('.muted').textContent,sample.querySelector('h2').textContent,sample.querySelector('.word-def').textContent];
   const goal=await wait(()=>c.querySelectorAll('.lg-effects>li').length===4&&c.querySelectorAll('.lg-effects>li'),'goal effects');
   out.goals=[...goal].map(li=>[li.dataset.goal,li.querySelector('span').textContent.length>12]);
   out.retiredSearch=(await Promise.all(['每轮单词复习数','每轮句子复习数','每个词条显示例句数','仅复习有译文的句子','词汇排序'].map(search))).map(h=>h.length);
@@ -73,6 +77,8 @@ test('设置 → 复习 explains both kinds of review; the filters live under �
   {mode:'local',title:'本地复习',facts:[['复习什么',true],['多久一次',true],['记录',true]]}]);
  assert.deepEqual(got.links,['review','anki']);
  assert.equal(got.sampleInert,true);
+ assert.equal(got.sampleNote,'你的单词本里最新的一个，共 1 个');
+ assert.deepEqual(got.sampleCard,['1 / 1','漆黒','漆黑，乌黑']);
  assert.deepEqual(got.goals,[['jlpt',true],['eju',true],['fun',true],['talk',true]]);
  assert.deepEqual(got.retiredSearch,[0,0,0,0,0]);
  assert.equal(got.searchPage,'general');

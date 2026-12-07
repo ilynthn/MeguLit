@@ -5,7 +5,7 @@
    查词与单词高亮 follows web/reader/word-status.js: a collected word is underlined in its level colour at the set width (web/reader/underline-style.js), and only
    while 词汇高亮 and 标记已收录单词 are both on. The words and definitions on the stages are samples, marked as such. */
 import {underlineStyle} from './reader/underline-style.js';
-import {reviewCardHTML} from './review-card.js';
+import {reviewCardHTML,definitions} from './review-card.js';
 import {messages} from './i18n.js';
 const T=(zh,en,ja)=>({zh,en,ja});
 const W={
@@ -65,20 +65,25 @@ const R={
  localWhen:T('不排期：每次打开都从第一个过到最后一个','No schedule: each time it goes from the first word to the last','スケジュールなし：開くたびに最初の単語から最後まで'),
  caption:T('「学习 → 复习」里的两种复习','The two kinds of review in Study → Review','「学習 → 復習」の 2 種類の復習'),
  open:T('打开复习','Open review','復習を開く'),ankiSettings:T('Anki 制卡设置','Anki card settings','Anki カードの設定'),
- word:{spelling:'漆黒',reading:'しっこく',definition:T('漆黑，乌黑','jet black, pitch dark','真っ黒でつやのあること')}
+ word:{spelling:'漆黒',reading:'しっこく',definition:T('漆黑，乌黑','jet black, pitch dark','真っ黒でつやのあること')},
+ mine:T('你的单词本里最新的一个，共 {n} 个','Your newest saved word, {n} in all','登録単語の最新 1 語（全 {n} 語）'),
+ example:T('示例：你还没有收藏单词','Example: you have no saved words yet','例：まだ登録単語がありません')
 };
-function study(form,l,content){
+function study(form,l,content,api){
  const labels=messages[l]||messages.zh,fact=(k,v)=>`<div><dt>${esc(pick(R[k],l))}</dt><dd>${esc(pick(v,l))}</dd></div>`;
- const card=reviewCardHTML({spelling:R.word.spelling,reading:R.word.reading,definition:pick(R.word.definition,l),index:2,total:128,revealed:true,labels,esc});
+ /* the card 本地复习 opens on: the newest saved word and the real count (the same api('vocabulary') list), or a marked example */
+ const draw=(word,total)=>{const real=!!word;word=word||{spelling:R.word.spelling,reading:R.word.reading,definition:pick(R.word.definition,l)};
+  return `<small class="pv-real-note" data-real="${real}">${esc(real?fill(pick(R.mine,l),total):pick(R.example,l))}</small><div class="pv-real" inert aria-hidden="true">${reviewCardHTML({spelling:word.spelling,reading:word.reading,definition:word.definition,index:0,total:total||1,revealed:true,labels,esc})}</div>`;};
  const box=place(form,stage(R.caption,l,`<div class="pv-modes">
   <section class="pv-mode" data-mode="anki"><header class="pv-mode-head"><b>${esc(pick(R.anki,l))}</b><em class="pv-tag">${esc(pick(R.default,l))}</em></header>
    <dl class="pv-facts">${fact('what',R.ankiWhat)}${fact('when',R.ankiWhen)}${fact('record',R.ankiRecord)}${fact('needs',R.ankiNeeds)}</dl>
    <p class="pv-mode-foot"><button type="button" class="gm-link" data-open="anki">${esc(pick(R.ankiSettings,l))} →</button></p></section>
   <section class="pv-mode" data-mode="local"><header class="pv-mode-head"><b>${esc(pick(R.local,l))}</b><em class="pv-tag is-quiet">${esc(pick(R.noAnki,l))}</em></header>
-   <div class="pv-mode-body"><div class="pv-real" inert aria-hidden="true">${card}</div>
+   <div class="pv-mode-body"><div class="pv-real-wrap">${draw(null,1)}</div>
    <dl class="pv-facts">${fact('what',R.localWhat)}${fact('when',R.localWhen)}${fact('record',R.localRecord)}</dl></div></section></div>`,
   `<button type="button" class="gm-link" data-open="review">${esc(pick(R.open,l))} →</button>`));
  box.classList.add('pv-review');
+ api?.('vocabulary').then(words=>{const w=Array.isArray(words)&&words[0];if(w&&box.isConnected)box.querySelector('.pv-real-wrap').innerHTML=draw({spelling:w.spelling,reading:w.reading,definition:definitions(w.definitions)},words.length);}).catch(()=>{});
  box.querySelector('[data-open=review]').addEventListener('click',()=>dispatchEvent(new CustomEvent('megulit-open-route',{detail:{route:'learning',tab:'review'}})));
  box.querySelector('[data-open=anki]').addEventListener('click',()=>(content?.closest('.main')||document).querySelector('.settings-nav [data-section="anki"]')?.click());
  return box;
@@ -145,8 +150,8 @@ function speech(form,l,content){
  return note;
 }
 const PAGES={lookup,study,reader,anki,library,dictionary};
-export function mountPreviews({form,section,locale='zh',content}){
+export function mountPreviews({form,section,locale='zh',content,api}){
  const l=['zh','en','ja'].includes(locale)?locale:'zh';
  if(section==='speech')return speech(form,l,content);
- return form&&PAGES[section]?PAGES[section](form,l,content):null;
+ return form&&PAGES[section]?PAGES[section](form,l,content,api):null;
 }
