@@ -11,6 +11,7 @@ const { exampleSpans } = require('../../core/example-ruby.cjs');
 
 const VERSION = 2;
 const CHUNK = 3000;           // tokenize 的上限是 4000，留余量
+const PARALLEL = 8;           // 同时在分词的段落数
 const SURROGATE = /[\uD800-\uDFFF]/;
 let recentEpub;
 
@@ -189,12 +190,18 @@ async function chapter(root, runtime, id, index, db, range) {
   const result = [];
   const words = [];
   let failed = false;
-  for (const text of selected) {
-    const annotated = await annotateParagraph(learning, text);
-    result.push(annotated.spans);
-    words.push(annotated.words);
-    failed ||= annotated.failed;
-  }
+  /* 2026-12-08 (perf, docs/perf-baseline.md): eight paragraphs in flight, so the tokenizer never waits on this side and its
+     helper processes (core/learning-native.cjs) share the chapter; each paragraph's result keeps its place */
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, selected.length) }, async () => {
+    while (next < selected.length) {
+      const at = next++;
+      const annotated = await annotateParagraph(learning, selected[at]);
+      result[at] = annotated.spans;
+      words[at] = annotated.words;
+      failed ||= annotated.failed;
+    }
+  }));
   if (!failed && from === 0 && to === paragraphs.length) {
     try {
       const file = cacheFile(root, id, idx);

@@ -80,6 +80,9 @@ class LocalLearning{
   if(this.closed)throw Error('本地辞书已关闭');
   while(this.installing)await this.installing.catch(()=>{});
   if(this.closed)throw Error('本地辞书已关闭');
+  /* 2026-12-08 (perf): a running worker has the dictionary open (mapped: Windows cannot delete it), so the files are asked about
+     only when there is none to start; a novel chapter called this check once per paragraph */
+  if(this.worker)return this.starting;
   if(!this.installed()){await this.install();return this.ready();}
   if(this.worker)return this.starting;
   /* 2026-12-08 (perf): the dictionary indexes are built while the worker's Python starts (about a second), not after it */
