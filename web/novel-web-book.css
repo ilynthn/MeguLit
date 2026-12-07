@@ -110,6 +110,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb ruby rt { font-size: .5em; letter-spacing: 0; color: var(--ruby); }
 .nwb ::highlight(mg-lookup) { background: color-mix(in srgb, var(--accent) 34%, transparent); }
 .nwb ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+/* 主界面 grimoire.css 给 body 设了 user-select:none：正文和译文在这里放开，才能拖选查词、复制（注音不选） */
+.nwb :is(.nw-ja, .nw-zh) { user-select: text; -webkit-user-select: text; }
+.nwb :is(rt, rp) { user-select: none; -webkit-user-select: none; }
 
 .nwb-chapter-head { text-align: center; padding-block: 1.8em 1.4em; text-indent: 0; }
 .nwb-chapter-head small { display: block; font: 500 .62em/1.6 var(--nwb-font-zh); color: var(--ink-2); letter-spacing: .24em; margin-block-end: .9em; }

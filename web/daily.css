@@ -212,6 +212,8 @@ a:hover .dl-plate b{transform:translateY(-3%)}
 /* 注音比底字宽时（「発表」上的「はっぴょう」），底字不被撑开成「発 表」：底字挨在一起、注音居中；假名之间再由 daily-view.js 的 fitRuby 收紧 */
 .rd-ja ruby,.rd-body h1 ruby{ruby-align:center}
 .rd-ja rt{font-size:.5em;color:var(--g-t3);letter-spacing:0;user-select:none;-webkit-user-select:none}
+/* 主界面 grimoire.css 给 body 设了 user-select:none：标题、正文、译文在这里放开，才能拖选查词、复制（注音不选） */
+.rd-body :is(h1,.rd-ja,.rd-tr){user-select:text;-webkit-user-select:text}.rd-body :is(rt,rp){user-select:none;-webkit-user-select:none}
 .rd-ja ::selection{background:color-mix(in srgb,var(--dl-red) 55%,transparent);color:#fff}
 .rd-wait{color:var(--g-t3);font-size:13px}
 .rd-shimmer{display:block;height:12px;width:80%;background:linear-gradient(90deg,var(--dl-hair),color-mix(in srgb,var(--dl-gold) 18%,transparent),var(--dl-hair)) 0 0/200% 100%;animation:rd-sh 1.2s linear infinite}
