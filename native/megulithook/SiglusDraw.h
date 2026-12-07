@@ -23,8 +23,14 @@
 // and every later run of that area carries ox= oy= too (screen x = x0 + ox). rgb= is the colour number through the
 // engine's own colour table (#COLOR_TABLE, 0xFFRRGGBB entries), when the build has the lookup.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this
-// game's diff in The Seed); a watcher thread checks it every 2 s. The hooks call the game's own functions in every case
-// and only read the engine's memory (inside __try).
+// game's diff in The Seed) or srcHide=<mask> (draw.sourceHide); a watcher thread checks it every 2 s, every 250 ms once
+// the hooks are in. The hooks call the game's own functions in every case; observing only reads the engine's memory
+// (inside __try).
+// Source hide (2026-12-08, draw.sourceHide; docs/engine-siglus-embed.md): srcHide is a bit per role (1 line, 2 name,
+// 4 choice, 8 system = the backlog page). A glyph of such a role is pushed as U+3000: the character code in the moji on
+// the caller's stack is swapped for the call only and put back when push_back returns, so the layout the engine already
+// did (pen positions, wrapping, the plain text and backlog strings, the script's own string) stays the original's and the
+// text area draws nothing for it. A run laid out that way carries hid=1. Glyphs already pushed keep what they were.
 #pragma once
 #include <windows.h>
 #include <cstdio>
@@ -36,17 +42,18 @@
 namespace SiglusDraw {
 static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr;
 static SiglusDrawSig::Result Sig;
-static volatile LONG Armed = 0, Installed = 0, Observing = 0;
+static volatile LONG Armed = 0, Installed = 0, Observing = 0, HideMask = 0;
 static bool Permitted=false,Blocked=false;
 static LONG Epoch=0;
 static CRITICAL_SECTION Lock;
 // moji layout (both builds): +0 type (0 = character), +4 code, +8 size, +0xc colour no., +0x18 x, +0x1c y
 struct Moji { int type, code, size, color, x, y; long rgb; };
 struct Glyph { long x, y, size; wchar_t c; };
+enum { HIDE_LINE = 1, HIDE_NAME = 2, HIDE_CHOICE = 4, HIDE_SYSTEM = 8, HIDE_ALL = 15 };
 enum { R_LINE, R_NAME, R_CHOICE, R_SYSTEM };
 static const char *const RoleName[] = {"line", "name", "choice", "system"};
 // the current run (under Lock)
-static uintptr_t RunVec = 0; static int RunRole = -1, RunSrc = -1, RunColor = 0; static long RunRgb = -1; static unsigned Run = 0, RunNo = 0;
+static uintptr_t RunVec = 0; static int RunRole = -1, RunSrc = -1, RunColor = 0; static long RunRgb = -1; static unsigned Run = 0, RunNo = 0; static bool RunHid = false;
 static std::vector<Glyph> RunG; static std::string RunRuby; static DWORD LastTick = 0;
 // the ruby being laid out: the glyphs of one ruby call come one after another
 static bool InRuby = false;
@@ -56,7 +63,7 @@ static uintptr_t Drawn[32]; static int NDrawn = 0;
 struct Origin { uintptr_t vec; long ox, oy, cx, cy; int same; bool known, told; };
 static Origin Origins[32]; static int NOrigins = 0;
 static void ResetPending(){
- RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;
+ RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunHid=false;
  RunG.clear();RunRuby.clear();LastTick=0;InRuby=false;
  NDrawn=NOrigins=0;memset(Drawn,0,sizeof Drawn);memset(Origins,0,sizeof Origins);
 }
@@ -89,9 +96,23 @@ static void Flush() {
     if(g.size>size)size=g.size;w.push_back(g.c);
   }
   std::string ruby=RunRuby;Clean(ruby,90);
-  char extra[64]="";Origin *o=OriginOf(vec,false);
+  char extra[160]="";Origin *o=OriginOf(vec,false);
   if(RunRgb>=0)sprintf_s(extra," rgb=%06lx",RunRgb&0xffffff);
   if(o&&o->known){size_t n=strlen(extra);sprintf_s(extra+n,sizeof extra-n," ox=%ld oy=%ld",o->ox,o->oy);}
+  if(RunHid){size_t n=strlen(extra);sprintf_s(extra+n,sizeof extra-n," hid=1");}
+  // gw = the advance from each glyph to the next as <px>x<count> groups (a row is mostly one pitch), so every glyph's
+  // cell is known: x of glyph i = x0 + the advances before it; left out when it does not fit
+  if(count>1){
+    char gw[96]="";size_t used=0;bool fits=true;long step=RunG[1].x-RunG[0].x;int same=1;
+    for(size_t i=2;i<=count&&fits;i++){
+      long next=i<count?RunG[i].x-RunG[i-1].x:0x7fffffff;
+      if(next==step){same++;continue;}
+      int wrote=_snprintf_s(gw+used,sizeof gw-used,_TRUNCATE,"%s%ldx%d",used?",":"",step,same);
+      if(wrote<0)fits=false;else used+=(size_t)wrote;
+      step=next;same=1;
+    }
+    if(fits&&used){size_t n=strlen(extra);if(n+used+5<sizeof extra)sprintf_s(extra+n,sizeof extra-n," gw=%s",gw);}
+  }
   std::string t=Utf8(w.data(),(int)w.size());Clean(t,120);
   if(!Observing||epoch!=Epoch)return;
   Msg::Log("ToMe_DRAWRUN engine=siglus run=%u role=%s id=%s:%x n=%d x0=%ld y0=%ld x1=%ld y1=%ld size=%ld color=%d%s%s%s text=%s",
@@ -145,7 +166,7 @@ static void HandleUnsafe(int src, int addSrc, uintptr_t vec, const Moji &m) {
   else if (src == SiglusDrawSig::P_MSGSEL || src == SiglusDrawSig::P_SELBTN) role = R_CHOICE;
   else role = R_SYSTEM;
   bool same = !RunG.empty() && vec == RunVec && role == RunRole && src == RunSrc && m.y == RunG.back().y && m.x >= RunG.back().x;
-  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; }
+  if (!same) { Flush();if(!Observing||epoch!=Epoch)return;RunNo = ++Run; RunVec = vec; RunRole = role; RunSrc = src; RunColor = m.color; RunRgb = m.rgb; RunHid = (HideMask >> role & 1) != 0; }
   Glyph g; g.x = m.x; g.y = m.y; g.size = m.size; g.c = m.type == 0 ? (wchar_t)m.code : (wchar_t)0xfffc; RunG.push_back(g);
   if (src == SiglusDrawSig::P_PRINT || src == SiglusDrawSig::P_NAME) MarkDrawn(vec - (uintptr_t)Sig.vec);
   if (RunG.size() > 400) Flush();
@@ -196,8 +217,44 @@ static int ObservationException(DWORD code){return code==0xe06d7363?EXCEPTION_CO
 static void PushSafe(DWORD ret,const unsigned char *moji,uintptr_t vec,const unsigned char *ebp){__try{OnPushUnsafe(ret,moji,vec,ebp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void ClearSafe(uintptr_t msg){__try{OnClearUnsafe(msg);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void FrameSafe(uintptr_t msg,const unsigned char *esp){__try{OnFrameUnsafe(msg,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
-static void __cdecl OnPush(DWORD ret,const unsigned char *moji,uintptr_t vec,const unsigned char *ebp){
+// Source hide. The push being hidden, per thread: where push_back really returns, the moji whose code was swapped and
+// the code it had (the layout runs on the script thread; a slot per thread keeps any other caller apart).
+struct HideSlot { DWORD ret; unsigned char *moji; unsigned short code; bool held; };
+static DWORD HideTls = TLS_OUT_OF_INDEXES; static volatile LONG Hidden = 0;
+static void PushAfter();
+static int HideRole(int src,int addSrc){
+  if(src==SiglusDrawSig::P_PRINT)return addSrc==SiglusDrawSig::A_NAMEMSG?R_NAME:addSrc==SiglusDrawSig::A_BACKLOG?R_SYSTEM:addSrc==SiglusDrawSig::A_LINE?R_LINE:-1;
+  if(src==SiglusDrawSig::P_RUBY)return R_LINE;
+  if(src==SiglusDrawSig::P_NAME)return R_NAME;
+  if(src==SiglusDrawSig::P_MSGSEL||src==SiglusDrawSig::P_SELBTN)return R_CHOICE;
+  return -1;
+}
+// 1 = the code was swapped and push_back must come back through PushAfter
+static int HideUnsafe(DWORD ret,unsigned char *moji,const unsigned char *callerEbp,LONG mask){
+  if(ret==(DWORD)(uintptr_t)PushAfter||HideTls==TLS_OUT_OF_INDEXES)return 0;
+  int src=SiglusDrawSig::PushRole(Sig,ret),addSrc=-1;
+  if(src==SiglusDrawSig::P_PRINT)addSrc=SiglusDrawSig::AddRole(Sig,*(const DWORD *)(callerEbp+4));
+  int role=HideRole(src,addSrc);
+  if(role<0||!(mask>>role&1)||*(const int *)moji!=0)return 0;
+  unsigned short code=*(const unsigned short *)(moji+4);
+  if(code==0x3000||code==0x20||code==0x0a||code==0x0d||code==0)return 0;
+  HideSlot *slot=(HideSlot *)TlsGetValue(HideTls);
+  if(!slot){slot=(HideSlot *)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(HideSlot));if(!slot||!TlsSetValue(HideTls,slot)){if(slot)HeapFree(GetProcessHeap(),0,slot);return 0;}}
+  if(slot->held)return 0;
+  slot->ret=ret;slot->moji=moji;slot->code=code;slot->held=true;
+  *(unsigned short *)(moji+4)=0x3000;InterlockedIncrement(&Hidden);
+  return 1;
+}
+static int HideSafe(DWORD ret,unsigned char *moji,const unsigned char *ebp,LONG mask){__try{return HideUnsafe(ret,moji,ebp,mask);}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
+static int __cdecl OnPush(DWORD ret,unsigned char *moji,uintptr_t vec,const unsigned char *ebp){
  EnterCriticalSection(&Lock);try{if(Observing)PushSafe(ret,moji,vec,ebp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ LONG mask=HideMask;return mask?HideSafe(ret,moji,ebp,mask):0;
+}
+// push_back returned: the caller's moji gets its own code back; the result is where the call really returns
+static DWORD __cdecl OnPushAfter(){
+ HideSlot *slot=(HideSlot *)TlsGetValue(HideTls);
+ __try{*(unsigned short *)(slot->moji+4)=slot->code;}__except(EXCEPTION_EXECUTE_HANDLER){}
+ slot->held=false;return slot->ret;
 }
 static void __cdecl OnClear(uintptr_t msg){
  EnterCriticalSection(&Lock);try{if(Observing)ClearSafe(msg);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
@@ -249,11 +306,38 @@ static __declspec(naked) void PushGate() {
     push dword ptr [ebx+36]
     call OnPush
     add esp,16
+    test eax,eax
+    jz pass
+    mov dword ptr [ebx+36],offset PushAfter
+  pass:
     fxrstor [esp]
     mov esp,ebx
     popad
     popfd
     jmp dword ptr [OrigPush]
+  }
+}
+// where a hidden push returns to (push_back's own ret 4 came here): every register, the flags and the FPU / SSE state
+// are the callee's, kept for the real caller
+static __declspec(naked) void PushAfter() {
+  __asm {
+    lea esp,[esp-4]
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr ObserverMxcsr
+    cld
+    call OnPushAfter
+    mov dword ptr [ebx+36],eax
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    ret
   }
 }
 static __declspec(naked) void ClearGate() {
@@ -294,6 +378,7 @@ static void IdleSafe(){__try{if(!RunG.empty()&&GetTickCount()-LastTick>150)Flush
 static void FlushIdle(){EnterCriticalSection(&Lock);try{if(Observing)IdleSafe();}catch(...){ResetPending();}LeaveCriticalSection(&Lock);}
 static bool Install() {
   if(Installed)return true;if(Blocked)return false;
+  if(HideTls==TLS_OUT_OF_INDEXES)HideTls=TlsAlloc();
   if(MH_CreateHook((void *)(uintptr_t)Sig.push,(void *)PushGate,&OrigPush)!=MH_OK||
      MH_CreateHook((void *)(uintptr_t)Sig.clear,(void *)ClearGate,&OrigClear)!=MH_OK||
      MH_EnableHook((void *)(uintptr_t)Sig.push)!=MH_OK||MH_EnableHook((void *)(uintptr_t)Sig.clear)!=MH_OK){
@@ -334,10 +419,43 @@ static bool RolesFromControl(const unsigned char *bytes,size_t length){
  }
  return found&&enabled;
 }
+// srcHide=<0..15> of the same first line; anything else (twice, not a number, out of range) = 0
+static LONG HideFromControl(const unsigned char *bytes,size_t length){
+ char line[256];size_t used=0,pos=0;bool wide=false,complete=false;
+ if(length>=2&&bytes[0]==0xff&&bytes[1]==0xfe){wide=true;pos=2;}
+ else if(length>=2&&bytes[0]=='#'&&!bytes[1])wide=true;
+ else if(length>=3&&bytes[0]==0xef&&bytes[1]==0xbb&&bytes[2]==0xbf)pos=3;
+ while(pos<length&&used<sizeof(line)-1){
+  if(wide&&(pos+1>=length||bytes[pos+1]))return 0;
+  unsigned char c=bytes[pos];pos+=wide?2:1;
+  if(c=='\r'){
+   if(pos>=length||bytes[pos]!='\n'||(wide&&(pos+1>=length||bytes[pos+1])))return 0;
+   complete=true;break;
+  }
+  if(c=='\n'){complete=true;break;}
+  if(c!='\t'&&(c<32||c>126))return 0;
+  line[used++]=(char)c;
+ }
+ if(!complete||used<5||std::memcmp(line,"#cfg",4)||(line[4]!=' '&&line[4]!='\t'))return 0;
+ bool found=false;LONG mask=0;
+ for(size_t i=4;i<used;){
+  while(i<used&&(line[i]==' '||line[i]=='\t'))i++;
+  size_t start=i;while(i<used&&line[i]!=' '&&line[i]!='\t')i++;
+  size_t size=i-start;
+  if(size>=7&&!std::memcmp(line+start,"srcHide",7)){
+   if(found||size<9||size>10||line[start+7]!='=')return 0;found=true;
+   for(size_t k=start+8;k<start+size;k++){if(line[k]<'0'||line[k]>'9')return 0;mask=mask*10+(line[k]-'0');}
+   if(mask>HIDE_ALL)return 0;
+  }
+ }
+ return found?mask:0;
+}
+static LONG ControlHide=0;
 static bool LoadControl(){
- wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
+ ControlHide=0;wchar_t tmp[MAX_PATH],file[MAX_PATH+64];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
  swprintf_s(file,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());HANDLE h=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);if(h==INVALID_HANDLE_VALUE)return false;
  unsigned char bytes[512];DWORD got=0;BOOL ok=ReadFile(h,bytes,sizeof bytes,&got,nullptr);CloseHandle(h);
+ ControlHide=ok?HideFromControl(bytes,got):0;
  return ok&&RolesFromControl(bytes,got);
 }
 static bool RolesAsked(){
@@ -346,21 +464,43 @@ static bool RolesAsked(){
  LeaveCriticalSection(&Lock);return allowed;
 }
 static void RefreshControl(){
- try{if(RolesAsked()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}}
- catch(...){EnterCriticalSection(&Lock);RevokeLocked();LeaveCriticalSection(&Lock);}
+ try{
+  bool roles=RolesAsked();LONG hide=ControlHide;
+  if((roles||hide)&&Install()){
+   if(roles){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
+   InterlockedExchange(&HideMask,hide);
+  }else InterlockedExchange(&HideMask,0);
+ }
+ catch(...){InterlockedExchange(&HideMask,0);EnterCriticalSection(&Lock);RevokeLocked();LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){
  DWORD last=GetTickCount()-2000;
  for(;;){
-  DWORD now=GetTickCount();if(now-last>=2000){RefreshControl();last=now;}
+  DWORD now=GetTickCount();if(now-last>=(DWORD)(Installed?250:2000)){RefreshControl();last=now;}
   if(Observing)FlushIdle();
-  DWORD delay=Observing?50:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,delay)==WAIT_OBJECT_0)return 0;}else Sleep(delay);
+  DWORD delay=Observing?50:Installed?250:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,delay)==WAIT_OBJECT_0)return 0;}else Sleep(delay);
  }
 }
-// called from Siglus::attach_function; never fails the engine
+// For the scenario hook on add_msg (Siglus.cpp), once the hooks are in (this game's diff asked for roles or the source
+// hide): what this call of add_msg is, from its own return address. 0 = the dialogue (mwnd.print) or unknown, 2 = a name
+// written inside the message, 3 = a backlog page (old lines laid out again, never new text).
+static int StreamRole(DWORD ret) {
+  if (!Installed) return 0;
+  int add = SiglusDrawSig::AddRole(Sig, ret);
+  return add == SiglusDrawSig::A_NAMEMSG ? 2 : add == SiglusDrawSig::A_BACKLOG ? 3 : 0;
+}
+// Siglus::attach_function calls Prepare before it inserts any LunaHook hook and Arm after: LunaHook's own inline hooks sit
+// inside add_msg (the scenario hooks patch the bracket check this signature starts from), so the image must be read
+// while it is still the game's own bytes (2026-12-08, CLANNAD live: "off: no bracket check" on every attach before).
+// Neither ever fails the engine.
+static volatile LONG Prepared = 0;
+static void Prepare(uintptr_t imageBase) {
+  if (InterlockedExchange(&Prepared, 1)) return;
+  __try { if (!FindInImage(imageBase)) InterlockedExchange(&Prepared, 2); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&Prepared, 2); }
+}
 static void Arm(uintptr_t imageBase) {
-  if (InterlockedExchange(&Armed, 1)) return;
-  __try { if (!FindInImage(imageBase)) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+  Prepare(imageBase);
+  if (Prepared != 1 || InterlockedExchange(&Armed, 1)) return;
   InitializeCriticalSection(&Lock);
   HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
 }

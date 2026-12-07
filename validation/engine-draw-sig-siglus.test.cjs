@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* engine-draw static signature test, SiglusEngine (docs/engine-draw-native.md, template: engine-draw-sig-yuris.test.cjs).
-   1. the reference matcher (tools/engine-sigs/siglus-draw.cjs) on the fixture windows of CLANNAD and Summer Pockets: the
+   1. the reference matcher (tools/engine-sigs/siglus-draw.cjs) on the fixture windows of CLANNAD (1.1.134.0), Summer Pockets
+      (1.1.137.0) and 銀色、遥か (1.1.102.1, whose mwnd.print reaches add_msg through another code shape): the
       same functions, call sites, roles and msg field offsets the C++ matcher must also find (selftest/siglusdraw.cpp
       runs the same bytes);
    2. near misses match nothing;
@@ -15,7 +16,7 @@ const segsOf=g=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,
 const byteAt=(segs,va)=>{for(const s of segs)if(va>=s.va&&va<s.va+s.code.length)return {s,o:va-s.va};return null;};
 
 test('fixture windows: every function, call site and offset of both builds',()=>{
- assert.deepEqual(Object.keys(fx.games).sort(),['clannad','summer-pockets']);
+ assert.deepEqual(Object.keys(fx.games).sort(),['clannad','gin-iro-haruka','summer-pockets']);
  for(const [name,g] of Object.entries(fx.games)){
   const r=S.find(segsOf(g));
   assert.equal(r.ok,true,name+': '+r.why);
@@ -23,6 +24,20 @@ test('fixture windows: every function, call site and offset of both builds',()=>
   assert.deepEqual(Object.fromEntries(Object.entries(r.sites).map(([k,v])=>[k,v.length])),{selbtn:1,print:1,ruby:2,name:1,msgsel:1},name+': push roles');
   assert.deepEqual(Object.fromEntries(Object.entries(r.adds).map(([k,v])=>[k,v.length])),{backlog:2,line:1,namemsg:1},name+': add_msg callers');
  }
+});
+
+/* 2026-12-08: 銀色、遥か (SiglusEngine 1.1.102.1, 2016) pushes mwnd.print's arguments as  lea eax,[ebp-x]; mov ecx,esi; push eax;
+   lea eax,[ebp+x]; push eax  where 1.1.134 / 1.1.137 push [ebp+c] / [ebp+8]; without that shape the matcher said
+   "no mwnd.print call of add_msg" and the draw hooks (roles, the source hide) stayed off for the whole build */
+test('1.1.102.1: the dialogue caller of add_msg is found by its own shape, the rest is the same layout',()=>{
+ const g=fx.games['gin-iro-haruka'],r=S.find(segsOf(g));
+ assert.equal(r.ok,true,r.why);
+ assert.deepEqual(S.describe(r).adds,{backlog:['0x5aaeac','0x5aaf38'],namemsg:['0x5b6089'],line:['0x623566']});
+ const p=byteAt(segsOf(g),0x623566);assert.equal(p.s.code.subarray(p.o-10,p.o).toString('hex').replace(/^(8d45)..(8bce508d45)..(50)$/,'$1??$2??$3'),'8d45??8bce508d45??50');
+ assert.deepEqual([g.expect.vec,g.expect.off],[fx.games.clannad.expect.vec,fx.games.clannad.expect.off],'same msg / moji layout as the later builds');
+ /* the same bytes with that call's tail changed: the line caller is unknown again, nothing is hooked */
+ const segs=segsOf(g).map(s=>({va:s.va,code:Buffer.from(s.code)})),q=byteAt(segs,0x623566);q.s.code[q.o-1]=0x51;
+ const broken=S.find(segs);assert.equal(broken.ok,false);assert.match(broken.why,/no mwnd\.print call of add_msg/);
 });
 
 test('both builds: same moji layout and msg fields, only the addresses move',()=>{
@@ -61,6 +76,13 @@ test('near misses never match: bracket check, a ruby call site, clear, an extra 
  }
 });
 
+/* further exes of this PC, by SHA-256: MEGULIT_SIGLUS_EXES = paths separated by ';' */
+for(const exe of String(process.env.MEGULIT_SIGLUS_EXES||'').split(';').filter(Boolean)){
+ test('local exe '+path.basename(exe)+': the whole code section gives the answer of its fixture',{skip:!fs.existsSync(exe)&&'not on this PC'},()=>{
+  const buf=fs.readFileSync(exe),sha=crypto.createHash('sha256').update(buf).digest('hex'),g=Object.values(fx.games).find(x=>x.sha256===sha);
+  const r=S.scanFile(exe);assert.equal(r.ok,true,r.why);if(g)assert.deepEqual(S.describe(r),g.expect);
+ });
+}
 for(const [name,exe] of Object.entries(EXES)){
  const here=fs.existsSync(exe);
  test('owner\'s exe '+name+': the whole code section gives the fixture\'s answer',{skip:!here&&'not on this PC'},()=>{

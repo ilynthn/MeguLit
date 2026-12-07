@@ -1,0 +1,88 @@
+# SiglusEngine 内嵌读码表
+
+SiglusEngine 的对话框文字怎么读、怎么让游戏不画原文，按引擎版本逐版登记。改 Siglus 的钩子、给一部 Siglus 游戏开 Seed 之前读这一篇。画字钩子的逆向过程和签名细节在 [engine-draw-native.md](engine-draw-native.md) 的 SiglusEngine 一节，上报格式在 [engine-draw-protocol.md](engine-draw-protocol.md)。
+
+## 两条通道
+
+| 通道 | 位置 | 做什么 | 开关 |
+|---|---|---|---|
+| 文本流 | LunaHook `EmbedSiglus`，挂在 `msg::add_msg` 入口（`native/megulithook/Siglus.cpp` ScenarioHook） | 读每次排版的字符串；写回开着时把字符串换成空白，引擎照空白排版 | 一直有，写回由桥接按「隐藏游戏原文」决定 |
+| 画字 | `vector<moji>::push_back`、`msg::clear`、`msg::frame`（`native/megulithook/SiglusDraw.h`，按结构找，不写死地址） | 每个字的角色、文字区内坐标、字号、颜色、注音；可在这里把字码换成全角空格（源头隐藏） | 控制文件 `#cfg … roles=1`（`draw.roles`）上报，`srcHide=<位>`（`draw.sourceHide`）隐藏；都没有就不装钩子 |
+
+写回要等桥接答复，答复晚了这一句就照原文画出来（2026-12-08 CLANNAD 实机：「そう、雪だ。」答复晚 136 ms，原文留在对话框）。源头隐藏在游戏进程内当场决定，不等任何答复；引擎自己的字符串、回想记录、已读判定都不变，排版位置也是原文的位置。
+
+## 角色
+
+`push_back` 的调用点和 `add_msg` 的调用方合起来给出角色：
+
+| 角色 | 引擎里是什么 | 怎么认 | `srcHide` 位 | 隐藏后谁来显示 |
+|---|---|---|---|---|
+| line | `mwnd.print` 的正文，加上它的注音字 | push 调用点 print / ruby，`add_msg` 返回地址 = 台词调用方 | 1 | 阅读层正文 |
+| name | 名字窗（`mwnd.namae`）；写在消息里的名字 | push 调用点 name；或 print + `add_msg` 返回地址 = namemsg | 2 | 阅读层名牌（`hookSpeakerPlate`） |
+| choice | `mwnd.sel` / `selmsg` 的项，`global.selbtn` 的项 | push 调用点 msgsel / selbtn | 4 | 还没有：隐藏后选项文字要由阅读层自己画，现在不开 |
+| system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8 | 还没有：现在不开，回想页是游戏自己的原文 |
+
+`add_msg` 的返回地址也用在文本流上：钩子装上以后，回想页的排版不再上报（以前会被当成新台词，并在回想里被写回成空白），消息里的名字走名字流（从不写回）。台词流的身份不变。
+
+## 读码表（按 exe 版本）
+
+地址是 ImageBase 0x400000 下的 VA，只作核对用；运行时全靠签名定位。字段偏移三个版本相同：`msg+0x1ac` 字表，`+0xe0` 笔位 x，`+0xe8` 笔位偏移，`+0x14c` 注音串，`+0x180/0x184` 注音起点；moji `+0` 类型、`+4` 字码、`+8` 字号、`+0xc` 颜色号、`+0x18/0x1c` x / y。
+
+| 项 | 1.1.102.1 | 1.1.134.0 | 1.1.137.0 |
+|---|---|---|---|
+| 样本 | 銀色、遥か（银色、遥远）`SiglusEngine.exe` | CLANNAD Steam 版 `SiglusEngine_Steam.exe` | Summer Pockets `SiglusEngine_Steam.exe` |
+| exe SHA-256 | `da87e1ac…1dabd7d5` | `116a1b6a…97dea2d` | `c9c5d963…fd0f392a` |
+| 文本入口 `msg::add_msg` | 0x5b57c0 | 0x5ddaa0 | 0x5ddc00 |
+| 台词调用方（`mwnd.print`） | 0x623566，`lea eax,[ebp-x]; mov ecx,esi; push eax; lea eax,[ebp+x]; push eax; call` | 0x5de2f8，`push [ebp+c]; push [ebp+8]; call` | 0x5de458，同 1.1.134.0 |
+| 消息内名字调用方 | 0x5b6089 | 0x5de359 | 0x5de4b9 |
+| 回想页调用方（两处） | 0x5aaeac、0x5aaf38 | 0x5d329c、0x5d3328 | 0x5d33ec、0x5d3478 |
+| 画字 `push_back` | 0x58ccd0 | 0x5b4a00 | 0x5b4b50 |
+| 正文 push | 0x5b5e34 | 0x5de0d2 | 0x5de232 |
+| 注音 push（两处） | 0x5b678b、0x5b6a32 | 0x5deaba、0x5ded7a | 0x5dec1a、0x5deeda |
+| 名字窗 push | 0x5b7c89 | 0x5e0009 | 0x5e0169 |
+| 选项 push（msgsel / selbtn） | 0x5b9aa6 / 0x58c096 | 0x5e1d96 / 0x5b3dc6 | 0x5e1ef6 / 0x5b3f16 |
+| 清页 `msg::clear` | 0x5b3d70 | 0x5dbf60 | 0x5dc0b0 |
+| 屏幕原点 `msg::frame` | 0x5b4b40 | 0x5dcd30 | 0x5dce80 |
+| 颜色表 | 0xad3d80 | 0xbac4c0 | 0xbad4c0 |
+| 写回点 | `add_msg` 的字符串参数（Type2：第一个栈参数） | 同左 | 同左 |
+| 源头隐藏 | `push_back` 入口换字码，返回后还原 | 同左 | 同左 |
+| 清页时机 | `msg::clear`（换页、清屏）；回放见 `ToMe_DRAWRUN … clear id=` | 同左 | 同左 |
+| 状态 | 签名静态通过（夹具 + 本机整文件）；未实机 | 实机：钩子装上，四种角色都能隐藏，记录带原文和逐字坐标 | 签名静态通过（夹具）；本机现在没有这份 exe，未实机 |
+
+别的版本：签名对上就走同一套；对不上时日志写 `ToMe_DRAWRUN engine=siglus off: <原因>`，钩子不装，源头隐藏不生效，只剩写回。新版本先跑 `node tools/engine-sigs/siglus-draw.cjs <exe>`，再用 `node tools/engine-sigs/siglus-draw-fixture.cjs add <名字> <exe>` 和 `… header` 把它加进夹具。
+
+## 记录
+
+`roles=1` 时每一行文字一条：
+
+```
+ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<布局>:<字表地址> n= x0= y0= x1= y1= size= color= [rgb=] [ox= oy=] [hid=1] [gw=<间距>x<个数>,…] [ruby=起:长:读音|…] text=
+```
+
+- `ox oy`：这块文字区在游戏画面（Gameexe `#SCREEN_SIZE`）里的原点，字的屏幕 x = `x0 + ox`。CLANNAD 正文区 `ox=252 oy=788`（1280×960），和截图里第一个字的位置一致。名字窗和选项项没有原点
+- `gw`：相邻两个字的间距，按「间距 x 连续个数」分组，逐字位置 = `x0` 加前面的间距
+- `hid=1`：这一行是按源头隐藏画的；`text` 仍是原文。写回同时开着时字符串在更早的地方已经是空白，`text` 也是空白
+
+## 控制文件
+
+`%TEMP%\MeguLit\draw\<pid>.txt`，UTF-16LE 带 BOM，只认第一行：
+
+```
+#cfg roles=0 embed=0 zh=1 srcHide=3
+```
+
+`srcHide` 是 0–15 的十进制数，出现两次、不是数字、超范围都当 0。钩子装上后每 250 ms 读一次；文件没有了（MeguLit 退出、暂停隐藏、读模式）就不再换字。已经排进文字区的字不会变回来，下一次排版（下一句、翻页）恢复。
+
+内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
+
+## 已验证的游戏
+
+| 游戏 | 版本 | Seed | `draw.sourceHide` | 实机 |
+|---|---|---|---|---|
+| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 3（正文 + 名字） | 2026-12-08 桥接直连：正文、名字窗、选项、回想四种角色逐个隐藏通过；完整 app 待补 |
+
+## 回归
+
+- `node --test validation/siglus-source-hide.test.cjs`：键、控制文件、随隐藏开关写和撤、名牌
+- `node --test validation/engine-draw-sig-siglus.test.cjs`：三个版本的签名
+- `native\megulithook\selftest\run-siglus-permission.cmd`：真实 gate + MinHook，`siglusdraw-hide.cpp` 回放每个角色的隐藏、返回后还原、寄存器
