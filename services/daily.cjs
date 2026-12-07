@@ -188,9 +188,12 @@ async function tokens(text,learning){
  }catch{return null;}
 }
 /* 分词 + 注音：日报文章和文库的日中对照阅读（services/novel/webnovel）共用。没装学习组件时 tokens 为 null，页面只显示原文 */
+/* 一段一段排队发给分词进程：一话 468 段串行要 1.8 秒，同时发 16 段（进程那边照样一段一段分）只要 0.26 秒 */
 async function paragraphTokens(runtime,texts){
  let learning=null;try{const l=runtime?.learning?.();if(l?.installed?.())learning=l;}catch{}
- const out=[];for(const text of texts)out.push({text,tokens:await tokens(text,learning)});return out;
+ const out=new Array(texts.length);let next=0;
+ const lane=async()=>{while(next<texts.length){const i=next++;out[i]={text:texts[i],tokens:await tokens(texts[i],learning)};}};
+ await Promise.all(Array.from({length:Math.min(16,texts.length)},lane));return out;
 }
 async function article(root,link,options={}){
  if(!canOpen(link))throw Error('URL_NOT_ALLOWED');

@@ -143,7 +143,8 @@ function create(fetcher, { cookie = () => '' } = {}) {
     const session = cookie();
     return { Referer: referer, 'Accept-Language': LANGUAGE, ...(session ? { Cookie: session } : {}) };
   };
-  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, headers: headers(referer || ORIGIN + '/') });
+  /* 书页、目录、作者页变得慢：过期了先用缓存，后台换新（同站 3 秒一次，等它们会让配对和读一话多等十几秒） */
+  const get = (url, ttl, referer) => fetcher.get(url, { site: SITE, ttl, stale: ttl > 0, headers: headers(referer || ORIGIN + '/') });
   const readPage = (id, cid, page, parse = parsePage) => fetcher.get(`${ORIGIN}/novel/${id}/${cid}${page > 1 ? '_' + page : ''}.html`, {
     site: SITE, ttl: TTL.chapter, headers: headers(`${ORIGIN}/novel/${id}/catalog`),
     parse: body => parse(body, id, cid),

@@ -1789,6 +1789,10 @@ export function createBookReader(ctx) {
       source = html;
       refreshSources();
       status.hidden = true;
+      /* 指定了位置就先记成当前位置：排版还没完时紧接着来的 'keep'（补译、中文版后补）回到这里，不回到换内容前的块序号 */
+      if (typeof at === 'number') { anchor = at; anchorOffset = 0; }
+      else if (at && typeof at === 'object') { anchor = at.ord; anchorOffset = at.offset || 0; }
+      else if (at === 'start') { anchor = 0; anchorOffset = 0; }
       return relayout(at === 'keep' ? { ord: anchor, offset: anchorOffset } : at);
     },
     appendContent(html) {

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 店主：书架里的网文点一话「整页空白，中间只有『正在读取本话…』，等很久」；补充截图里正文和插图都出来了，
+   屏幕中央的「正在读取本话…」还挂着盖在书页上。原因是阅读页等带中文版的完整一话（哔哩轻小说同站 3 秒一页）、
+   插图、分词全部回来才排版，后补中文版时又把这个提示重新打开。
+   这里在无头 Edge 里跑真实的 novel-web.js + novel-web-book.js（书源换成替身，带中文版的请求一直不回）：
+   书架上读过的书点开直接进那一话、原文在 1 秒内排出来、提示撤掉；中文版回来后原地补上、提示不再出现；
+   读当前话时预取了前后话，翻到下一话不再等请求。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+
+const web = path.join(__dirname, '..', 'web');
+const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
+  .some(file => file && fs.existsSync(file));
+
+const html = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/controls-b-tokens.css"><link rel="stylesheet" href="/daily.css"><script src="/reader/modules/color-picker.js"></script>
+<style>body{margin:0;background:#120d0f;color:#eee}body [hidden]{display:none!important}</style><div id="host"></div><script type="module" src="/test.mjs"></script>`;
+
+const js = String.raw`
+import { mountWebNovel } from '/novel-web.js';
+import { useLookupHost } from '/lookup-host.js';
+useLookupHost({ setContext() {}, setArea() {}, capsule() {}, solid: () => false, menuOpen: () => false, closeMenu() {}, openMenu() {}, warm() {}, controls() {}, close() {},
+  isOpen: () => false, onClosed() {}, word: async request => ({ start: request.position, end: request.position + 1 }), range() {} });
+window.calls = [];
+const titles = ['プロローグ', '第一話　春の窓', '第二話　古い地図', '第三話　雨の日'];
+const ja = { source: 'syosetu', id: 'n9999zz', title: '窓辺の図書館', author: '作者', chapters: titles.map((title, i) => ({ id: String(i + 1), title, volume: '' })) };
+const zh = { id: '77', title: '窗边的图书馆', chapters: titles.map((title, i) => ({ id: String(100 + i), title: '第' + i + '话', volume: '' })) };
+const chapters = titles.map((_, i) => ({ zh: i, sure: true, score: 1 }));
+/* 书架上读过的书：作品页的「马上能给」是上一次的结果（cached），完整刷新一直不回；没读过的（pairing）只有目录 */
+window.mode = 'cached';
+let releaseZh;
+window.zhGate = new Promise(resolve => { releaseZh = resolve; });
+window.releaseZh = () => releaseZh();
+/* 分词：一话四五百段要 3～4 秒，这里一直等到测试放行 */
+let releaseTokens;
+window.tokenGate = new Promise(resolve => { releaseTokens = resolve; });
+window.releaseTokens = () => releaseTokens();
+const never = new Promise(() => {});
+const tokens = text => text.split(/(\p{Script=Han}+)/u).filter(Boolean).map(s => ({ s, b: s, r: /\p{Script=Han}/u.test(s) ? 'よみ' : '' }));
+const rows = (chapter, withZh, plain) => Array.from({ length: 24 }, (_, i) => {
+  const text = '第' + chapter + '話の' + i + '段目。窓の外では風が木の枝を揺らしている。';
+  return { t: 'p', ja: plain ? { text } : { text, tokens: tokens(text) },
+    zh: withZh ? ['第' + chapter + '话第' + i + '段。窗外风吹树枝。'] : [], state: withZh ? 'ok' : 'missing', conf: withZh ? 0.9 : 0 };
+});
+const api = async (action, args) => {
+  window.calls.push([action, args]);
+  if (action === 'novel_web_work') {
+    if (args.pair === false) return window.mode === 'cached' ? { ja, zh, chapters, candidates: [], manual: false, cached: true, refresh: true, shelfId: 'novel-1' }
+      : { ja, zh: null, chapters: [], candidates: [], manual: false, pairing: true, shelfId: 'novel-1' };
+    return never;
+  }
+  if (action === 'novel_web_chapter') {
+    if (args.only === 'ja') {
+      const plain = args.tokens === false;
+      if (!plain) await window.tokenGate;
+      return { only: 'ja', ...(plain ? { plain: true } : {}), ja: { url: 'https://example.invalid/ja' }, zh: null, volumePictures: [],
+        align: { rows: rows(args.chapter, false, plain), stats: { ja: 24, zh: 0, ok: 0, weak: 0, missing: 24, extra: 0, merged: 0, truncated: 0 } } };
+    }
+    /* 带中文版的完整一话：哔哩轻小说同站 3 秒一页，这里一直等到测试放行 */
+    await window.zhGate;
+    return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: true, url: 'https://example.invalid/zh' }, volumePictures: [],
+      align: { rows: rows(args.chapter, true), stats: { ja: 24, zh: 24, ok: 24, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
+  }
+  if (action === 'daily_translate') return never;
+  return {};
+};
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+window.open = chapter => {
+  window.nv?.destroy();
+  document.getElementById('host').replaceChildren();
+  window.calls.length = 0;
+  window.nv = mountWebNovel(document.getElementById('host'), { api, locale: 'zh', esc, toast: () => {}, source: 'syosetu', plainCover: () => '' });
+  window.started = performance.now();
+  window.nv.openWork('n9999zz', { chapter });
+  return 1;
+};
+/* 原文排出来、提示撤掉的那一刻（毫秒，从点开算起） */
+window.shownAt = async (limit = 3000) => {
+  while (performance.now() - window.started < limit) {
+    const text = document.querySelector('.nwb .nw-ja');
+    const status = document.querySelector('[data-nwb-status]');
+    if (text && status?.hidden) return Math.round(performance.now() - window.started);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  return -1;
+};
+window.statusShown = () => { const status = document.querySelector('[data-nwb-status]'); return Boolean(status && !status.hidden); };
+window.chapterCalls = () => window.calls.filter(([action]) => action === 'novel_web_chapter').map(([, args]) => args);
+window.done = true;
+`;
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html); return; }
+  if (url.pathname === '/test.mjs') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(js); return; }
+  const file = path.join(web, path.normalize(decodeURIComponent(url.pathname)));
+  if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end(); return; }
+  const type = { '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json' }[path.extname(file)] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+  fs.createReadStream(file).pipe(res);
+});
+
+test('书架网文：点开即读原文，「正在读取本话」随原文撤掉；中文版后补不再挡书页；前后话已预取', { skip: !edgeInstalled && 'Edge not installed', timeout: 120000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-speed-'));
+  let browser;
+  t.after(async () => {
+    server.close();
+    try { await browser?.stop(); }
+    finally { await fs.promises.rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
+  });
+  await listenWeb(server);
+  browser = await startEdge(path.join(temp, 'edge'));
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
+  await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+  if (errorText) throw Error(errorText);
+  const ev = expression => browser.evaluate(expression);
+  for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+  await ev('localStorage.clear(); 1');
+
+  /* 书架上读到第二话的书：作品页刷新、带中文版的这一话都还没回来 */
+  await ev('open(1)');
+  const shown = await ev('shownAt()');
+  t.diagnostic(`读过的书：原文排出来 ${shown} ms`);
+  assert.ok(shown >= 0 && shown < 1000, `原文 1 秒内排出来、提示撤掉（${shown} ms）`);
+  assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓', '直接进书架记的那一话');
+  assert.deepEqual((await ev('chapterCalls()')).filter(call => call.chapter === '2')[0], { id: 'n9999zz', chapter: '2', only: 'ja', tokens: false }, '先只要原文，不等分词');
+  assert.equal(await ev(`document.querySelectorAll('.nwb .nw-ja .rd-t').length`), 0, '分词还没回来');
+  /* 预取：下一话分好词的原文和中文版、上一话的原文 */
+  const calls = await ev('chapterCalls()');
+  assert.ok(calls.some(call => call.chapter === '3' && call.only === 'ja' && call.tokens === undefined), '预取了下一话（分好词的）原文');
+  assert.ok(calls.some(call => call.chapter === '1' && call.only === 'ja'), '预取了上一话原文');
+  assert.ok(calls.some(call => call.chapter === '3' && call.zh === '77'), '预取了下一话的中文版');
+  /* 分词回来：原地换上（可点读的词），提示不出现 */
+  await ev('releaseTokens(); 1');
+  for (let i = 0; i < 100 && !(await ev(`document.querySelectorAll('.nwb .nw-ja .rd-t').length > 0`)); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(await ev(`document.querySelectorAll('.nwb .nw-ja .rd-t').length > 0`), '注音、点读的词后补上了');
+  assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓');
+
+  /* 中文版还在路上：提示一直不出现（店主截图里盖在书页中间的那个） */
+  for (let i = 0; i < 10; i++) {
+    assert.equal(await ev('statusShown()'), false, '等中文版时书页上没有「正在读取本话」');
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  assert.equal(await ev(`document.querySelectorAll('.nwb .nw-zh').length`), 0);
+  /* 中文版回来：原地补上，提示也不出现 */
+  await ev('releaseZh(); 1');
+  for (let i = 0; i < 100 && !(await ev(`document.querySelectorAll('.nwb .nw-zh').length > 0`)); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(await ev(`document.querySelector('.nwb .nw-zh')?.textContent.includes('第2话第')`), '中文版补上了');
+  assert.equal(await ev('statusShown()'), false, '补中文版时不再打开提示');
+
+  /* 翻到下一话：预取过，直接显示，不再发请求 */
+  const before = (await ev('chapterCalls()')).length;
+  await ev(`(() => { const b = nv._book(); b.openDrawer('toc'); document.querySelector('[data-nwb-go="2"]').click(); return 1; })()`);
+  for (let i = 0; i < 100 && !(await ev(`document.querySelector('[data-nw-title]').textContent === '第二話　古い地図' && Boolean(document.querySelector('.nwb .nw-zh'))`)); i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(await ev(`document.querySelector('.nwb .nw-zh')?.textContent.includes('第3话第')`), '下一话连中文版一起直接出来');
+  assert.equal((await ev('chapterCalls()')).filter(call => call.chapter === '3').length, (await ev('chapterCalls()')).slice(0, before).filter(call => call.chapter === '3').length, '下一话没有再请求');
+
+  /* 第一次打开（没有上一次的结果）、从书架接着读：不等找中文版，原文先出 */
+  await ev(`window.mode = 'pairing'; window.zhGate = new Promise(() => {}); window.tokenGate = new Promise(() => {}); open(1)`);
+  const first = await ev('shownAt()');
+  t.diagnostic(`没读过的书：原文排出来 ${first} ms`);
+  assert.ok(first >= 0 && first < 1000, `没读过的书也是原文先出（${first} ms）`);
+});
