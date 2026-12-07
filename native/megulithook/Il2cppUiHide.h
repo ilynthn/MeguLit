@@ -32,8 +32,10 @@ namespace Il2cppUiHide
   typedef void *(*method_t)(void *, const char *, int);
   typedef void *(*invoke_t)(const void *, void *, void **, void **);
   typedef void *(*unbox_t)(void *);
-  typedef uint32_t (*gc_new_t)(void *, bool);
-  typedef void (*gc_free_t)(uint32_t);
+  // a GC handle is 32 bits in Mono and in older IL2CPP, pointer-sized in newer IL2CPP: kept at pointer width (the low half is
+  // all there is where the runtime returns 32 bits)
+  typedef uintptr_t (*gc_new_t)(void *, bool);
+  typedef void (*gc_free_t)(uintptr_t);
   typedef void *(*parent_t)(void *);
   typedef void *(*icall_t)(const char *);
   struct Api { class_of_t class_of; method_t method; parent_t parent; invoke_t invoke; unbox_t unbox; gc_new_t gc_new; gc_free_t gc_free; icall_t icall; };
@@ -48,8 +50,9 @@ namespace Il2cppUiHide
      epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late.
      owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it. */
   struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; };
-  /* line: the dialogue component a name plate was hidden with. way: 0 the CanvasRenderer (alpha or cull), 1 the TextMeshPro alpha. */
-  struct Hidden { void *component; void *renderer; uint32_t handle; float saved; bool name; void *line; int way; };
+  /* line: the dialogue component a name plate was hidden with. way: 0 the CanvasRenderer (alpha or cull), 1 the TextMeshPro alpha,
+     2 the alpha of the TextMeshPro colour (a build that stripped TMP_Text.alpha). */
+  struct Hidden { void *component; void *renderer; uintptr_t handle; float saved; bool name; void *line; int way; };
   static std::vector<Plate> Seen;      // components whose text was set, newest last (main thread only)
   static std::vector<Hidden> Shown;    // renderers drawn at alpha 0 (main thread only)
   static ThreadParam Stream{};         // the stream the bridge switched on when the dialogue was hidden
@@ -218,18 +221,73 @@ namespace Il2cppUiHide
     A.invoke(method, component, args, &exc);
     return exc == nullptr;
   }
+  // A build strips what the game never calls, TMP_Text.alpha included; Graphic.color stays (TextMeshPro overrides it and every
+  // tint goes through it). Only for a TextMeshPro text: a uGUI text is one mesh and keeps the CanvasRenderer way.
+  struct Rgba { float r, g, b, a; };
+  static bool IsTmp(void *component)
+  {
+    auto &M = UnityRoles::M;
+    if (!M.class_of || !M.parent || !M.class_name) return false;
+    for (void *k = M.class_of(component); k; k = M.parent(k))
+    {
+      const char *name = M.class_name(k);
+      if (name && !strcmp(name, "TMP_Text")) return true;
+    }
+    return false;
+  }
+  static bool TmpColor(void *component, Rgba &out)
+  {
+    void *method = Find(component, "get_color", 0);
+    if (!method) return false;
+    void *exc = nullptr, *boxed = A.invoke(method, component, nullptr, &exc);
+    if (exc || !boxed) { Why = "managed exception"; return false; }
+    out = *(Rgba *)A.unbox(boxed);
+    return true;
+  }
+  static bool SetTmpColor(void *component, Rgba v)
+  {
+    void *method = Find(component, "set_color", 1);
+    if (!method) return false;
+    void *args[1] = {&v};
+    void *exc = nullptr;
+    A.invoke(method, component, args, &exc);
+    return exc == nullptr;
+  }
+  // the alpha a hidden text has now, by its way (1 or 2)
+  static bool TextAlpha(const Hidden &h, float &out)
+  {
+    if (h.way == 1) return TmpAlpha(h.component, out);
+    Rgba c{};
+    if (!TmpColor(h.component, c)) return false;
+    out = c.a;
+    return true;
+  }
+  static bool SetTextAlpha(const Hidden &h, float v)
+  {
+    if (h.way == 1) return SetTmpAlpha(h.component, v);
+    Rgba c{};
+    if (!TmpColor(h.component, c)) return false;
+    c.a = v;
+    return SetTmpColor(h.component, c);
+  }
   static bool IsShown(void *component) { for (auto &h : Shown) if (h.component == component) return true; return false; }
   static void HideOne(void *component, bool name, void *line = nullptr)
   {
     if (IsShown(component)) return;
     float saved = 1.f;
-    if (name && TmpAlpha(component, saved))
+    if (name)
     {
-      Hidden h{component, nullptr, A.gc_new(component, false), saved, name, line, 1};
-      if (!SetTmpAlpha(component, 0.f)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip name: text alpha refused (%s)", Why); return; }
-      Shown.push_back(h);
-      Msg::Log("ToMe_UIHIDE hide name by text alpha, kept %.2f", saved);
-      return;
+      Rgba colour{};
+      const int way = TmpAlpha(component, saved) ? 1 : IsTmp(component) && TmpColor(component, colour) ? 2 : 0;
+      if (way)
+      {
+        if (way == 2) saved = colour.a;
+        Hidden h{component, nullptr, A.gc_new(component, false), saved, name, line, way};
+        if (!SetTextAlpha(h, 0.f)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip name: text alpha refused (%s)", Why); return; }
+        Shown.push_back(h);
+        Msg::Log("ToMe_UIHIDE hide name by text %s, kept %.2f", way == 1 ? "alpha" : "colour", saved);
+        return;
+      }
     }
     void *renderer = Call(component, "get_canvasRenderer");
     if (!renderer) { Msg::Log("ToMe_UIHIDE skip %s: no canvas renderer (%s)", name ? "name" : "line", Why); return; }
@@ -244,7 +302,7 @@ namespace Il2cppUiHide
   {
     __try
     {
-      if (h.way == 1) SetTmpAlpha(h.component, h.saved);
+      if (h.way) SetTextAlpha(h, h.saved);
       else if (SetAlpha(h.renderer, h.saved) && HiddenValue != 0.f) Call(h.component, "SetVerticesDirty");
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -499,11 +557,11 @@ namespace Il2cppUiHide
       for (size_t i = 0; i < Shown.size();)
       {
         float now = 0.f;
-        const bool text = Shown[i].way == 1;
-        if (!(text ? TmpAlpha(Shown[i].component, now) : Alpha(Shown[i].renderer, now))) { A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
+        const bool text = Shown[i].way != 0;
+        if (!(text ? TextAlpha(Shown[i], now) : Alpha(Shown[i].renderer, now))) { A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
         if (LineLeft(Shown[i])) { Msg::Log("ToMe_UIHIDE name back: its line was left as the game drew it"); Give(Shown[i]); A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
         const float hidden = text ? 0.f : HiddenValue;
-        if (now != hidden) { Shown[i].saved = now; if (text) SetTmpAlpha(Shown[i].component, 0.f); else SetAlpha(Shown[i].renderer, HiddenValue); } // the game set a value of its own (a fade)
+        if (now != hidden) { Shown[i].saved = now; if (text) SetTextAlpha(Shown[i], 0.f); else SetAlpha(Shown[i].renderer, HiddenValue); } // the game set a value of its own (a fade)
         i++;
       }
     }
