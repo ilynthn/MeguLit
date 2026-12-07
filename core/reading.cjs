@@ -11,7 +11,8 @@ function createReadingResolver(file=require('node:path').join(require('./paths.c
   let index;
   function load(){
     if(index)return;index=new Map();
-    try{for(const entry of JSON.parse(fs.readFileSync(file,'utf8'))){
+    /* the entries are parsed once for this index and core/learning-native.cjs's lookup index (core/jmdict-file.cjs) */
+    try{for(const entry of require('./jmdict-file.cjs').entries(file)){
       if(!Array.isArray(entry.spellings)||!Array.isArray(entry.readings))continue;
       for(const [k,spelling] of entry.spellings.entries()){if(typeof spelling!=='string'||!hasKanji(spelling))continue;const list=index.get(spelling)||[];if(!list.headed)list.headed=new Set();
         // Entries headed by this spelling are its own readings; entries listing it only as a variant (下る for 降る) are secondary.

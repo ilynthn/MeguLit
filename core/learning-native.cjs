@@ -82,7 +82,8 @@ class LocalLearning{
   if(this.closed)throw Error('本地辞书已关闭');
   if(!this.installed()){await this.install();return this.ready();}
   if(this.worker)return this.starting;
-  try{await this.spawnWorker();}
+  /* 2026-12-08 (perf): the dictionary indexes are built while the worker's Python starts (about a second), not after it */
+  try{const starting=this.spawnWorker();this.preload();await starting;}
   catch(error){
    // User report (2026-11-09): the worker died on start (a half-finished install) and every lookup said
    // "reinstall in settings" without saying where. Repair the reading components once on our own, then retry.
@@ -96,6 +97,8 @@ class LocalLearning{
    return this.ready();
   }
  }
+ /* builds the lookup and reading indexes now; a missing dictionary is reported by the call that needs it, as before */
+ preload(){try{this.load();}catch{}try{this.readings?.lookup?.('');}catch{}}
  workerError(error){const why=String(error?.message||'').slice(0,200);return Error('分词组件无法运行，自动修复后仍失败：请按 Alt+T → 设置 → 词典 → 「修复 / 重新下载」'+(why?'（'+why+'）':''));}
  // Starts reading-worker.py and resolves once it reports ready; a crash before that rejects with its last stderr
  // line, which is also kept in logs/reading-worker.log so a failed start can be diagnosed.
@@ -299,14 +302,20 @@ class LocalLearning{
  }
  load(){
   if(this.index)return;
-  const root=require('./paths.cjs').resources,index=new Map(),byId=new Map(),english=new Map();
-  for(const entry of JSON.parse(fs.readFileSync(path.join(root,'jmdict.json'),'utf8'))){byId.set(entry.id,entry);for(const key of [...entry.spellings,...entry.readings]){const ids=index.get(key)||[];ids.push(entry.id);index.set(key,ids);}}
-  const backup=path.join(root,'jmdict.english.json'); // English senses for the English learner mode
+  /* 2026-12-08 (perf): jmdict.json is parsed once for this index and the reading index (core/jmdict-file.cjs); the English
+     senses (76 MB) are read only when an English learner first needs them (englishEntries) */
+  const root=require('./paths.cjs').resources,index=new Map(),byId=new Map();
+  for(const entry of require('./jmdict-file.cjs').entries(path.join(root,'jmdict.json'))){byId.set(entry.id,entry);for(const key of [...entry.spellings,...entry.readings]){const ids=index.get(key)||[];ids.push(entry.id);index.set(key,ids);}}
+  Object.assign(this,{index,byId});
+ }
+ /* English senses for the English learner mode */
+ englishEntries(){
+  if(this.english)return this.english;const english=new Map(),backup=path.join(require('./paths.cjs').resources,'jmdict.english.json');
   if(fs.existsSync(backup))for(const entry of JSON.parse(fs.readFileSync(backup,'utf8')))english.set(entry.id,entry);
-  Object.assign(this,{index,byId,english});
+  return this.english=english;
  }
  adapt(entry,language){
-  this.load();const selected=language==='en'?(this.english.get(entry.id)||entry):(this.byId.get(entry.id)||entry);
+  this.load();const selected=language==='en'?(this.englishEntries().get(entry.id)||entry):(this.byId.get(entry.id)||entry);
   return {...selected,pos:language==='en'?selected.pos:selected.pos.map(chinesePos),definition_groups:definitionGroups(selected,language)};
  }
  adaptResult(result,language){if(Array.isArray(result))return result.map(r=>this.adaptResult(r,language));if(!result)return result;return {...result,entries:(result.entries||[]).map(e=>this.adapt(e,language)),related_entries:(result.related_entries||[]).map(e=>this.adapt(e,language))};}
