@@ -5,6 +5,9 @@
 // BQXN2@817E7DA8:JIT:YUZU, mode=hide, "embed=False"; reader: 「ヤッベー…… これマジでカッコイイじゃん！」 21 chars): the original
 // stayed on screen because nothing wrote the guest string. Build and run: run-yuzuguest.cmd (PASS/FAIL per case, exit code =
 // failures). A tree from before the fix has no YuzuGuestText.h: this file does not build there.
+#include <windows.h>
+#include <shlobj.h>
+#include <shellapi.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -40,6 +43,7 @@ static void Put(GuestString &g, const std::wstring &s)
   g.length = (int32_t)s.size();
   wmemcpy(g.chars, s.data(), s.size());
 }
+static MeguLitYuzu::Ledger ledger;
 static std::wstring Text(const GuestString &g) { return std::wstring(g.chars, (size_t)g.length); }
 
 // LunaHook yuzu_1.cpp F0100982015606000: re::sub(s, L"\\n+|(\\\\n)+", L" ")
@@ -56,7 +60,7 @@ static std::wstring Hide(const std::wstring &s, bool marks = false)
 // What the hook does with the bridge's answer: the hook sent filter(guest), the answer comes back for that line
 static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &), const std::wstring &reply)
 {
-  return MeguLitYuzu::Embed((uintptr_t)&g, filter, reply.data(), reply.size());
+  return MeguLitYuzu::Embed(ledger, (uintptr_t)&g, filter, reply.data(), reply.size());
 }
 
 int main()
@@ -103,7 +107,7 @@ int main()
   auto bars = [](const std::wstring &s) { return std::regex_replace(s, std::wregex(L"\x2225"), L"!!"); };
   Put(g, L"えっ\x2225 そうなの");
   sent = bars(Text(g));
-  MeguLitYuzu::Embed((uintptr_t)&g, bars, Hide(sent).data(), sent.size());
+  MeguLitYuzu::Embed(ledger, (uintptr_t)&g, bars, Hide(sent).data(), sent.size());
   Check(Text(g) == L"\x3000\x3000\x3000 \x3000\x3000\x3000\x3000", "a glyph the filter rewrote is blanked too");
 
   // never written: a translation (other length), a same-length answer that is not a blanking, an unchanged answer
@@ -121,7 +125,72 @@ int main()
   Check(Answer(g, Filter100, Hide(sent)) == 0, "length 0: nothing written");
   g.length = 0x7fffffff;
   Check(Answer(g, Filter100, Hide(sent)) == 0, "a runaway length: nothing written");
-  Check(MeguLitYuzu::Embed((uintptr_t)0, Filter100, Hide(sent).data(), sent.size()) == 0, "no string: nothing written");
+  Check(MeguLitYuzu::Embed(ledger, (uintptr_t)0, Filter100, Hide(sent).data(), sent.size()) == 0, "no string: nothing written");
+
+  // ---- the Ledger: the string may be the game's own copy of the script line, read again later ----
+  ledger.RestoreAll();
+  GuestString a, b;
+  const std::wstring line2 = L"だよな～。\nやっぱモデルが着ると違うよな。";
+  Put(a, line1);
+  Answer(a, Filter100, Hide(Filter100(line1)));
+  Check(Text(a) != line1 && ledger.Count() == 1, "hide: the blanked line is kept with its original");
+  // a load / replay hands the same string to the setter again: the hook reads the real line, then the answer blanks it again
+  Check(ledger.Take((uintptr_t)&a) && Text(a) == line1, "read again: the original is back before the hook reads it (the reader gets the line)");
+  Answer(a, Filter100, Hide(Filter100(Text(a))));
+  Check(Text(a) == Hide(L"ヤッベー……") + L"\n" + Hide(L"これマジでカッコイイじゃん！"), "read again with hide on: blanked again");
+  // the next line: the previous one gets its text back (the game's backlog shows it), only the line on screen stays blank
+  Put(b, line2);
+  Answer(b, Filter100, Hide(Filter100(line2)));
+  Check(Text(a) == line1 && Text(b) != line2 && ledger.Count() == 1, "next line: the previous line has its text back, the new one is blank");
+  // hide switched off (or MeguLit going away): the line on screen gets its text back
+  Check(ledger.RestoreAll() == 1 && Text(b) == line2 && ledger.Count() == 0, "hide off: every blanked line has its text back");
+  // a string the game rewrote after it was blanked (the object was reused for another line) is left as the game wrote it
+  Put(a, line1);
+  Answer(a, Filter100, Hide(Filter100(line1)));
+  Put(a, line2);
+  Check(ledger.RestoreAll() == 0 && Text(a) == line2, "a string the game rewrote is not overwritten with an old line");
+  Put(a, line1);
+  Check(!ledger.Take((uintptr_t)&a) && Text(a) == line1, "a string never blanked is read as it is");
+
+  // ---- the running title when the hook comes in after the boot (the boot log call already happened) ----
+  const std::string boot1 = "[   1.204] Frontend <Info> main.cpp:BootGame:2133: Booting game: 01002BE0118AE000 | OZMAFIA!! -vivace- (64-bit) | 1.0.0\n";
+  const std::string boot2 = "[  95.511] Frontend <Info> main.cpp:BootGame:2133: Booting game: 0100B0100E26C000 | \xE3\x81\xA8\xE3\x81\x8D\xE3\x82\x81\xE3\x81\x8D (64-bit) | 1.0.0\n[  96.000] Loader <Info> ...\n";
+  Check(MeguLitYuzu::TitleFromLog(boot1 + boot2) == 0x0100B0100E26C000ull, "the last boot in the log is the running title");
+  Check(MeguLitYuzu::TitleFromLog("Booting game: 0100b0100e26c000 | x | 1.0.0") == 0x0100B0100E26C000ull, "lower-case title id");
+  Check(MeguLitYuzu::TitleFromLog("no boot yet\n") == 0 && MeguLitYuzu::TitleFromLog("Booting game: 0100B01 | x") == 0 &&
+            MeguLitYuzu::TitleFromLog("Booting game: {:016X} | {} | {}") == 0,
+        "no boot line, a cut id or the format string itself: unknown");
+  wchar_t tmp[MAX_PATH];
+  GetTempPathW(MAX_PATH, tmp);
+  std::wstring root = std::wstring(tmp) + L"megulit-yuzuguest-" + std::to_wstring(GetCurrentProcessId());
+  auto write = [](const std::wstring &dir, const std::wstring &name, const std::string &text) {
+    SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+    HANDLE h = CreateFileW((dir + L"\\" + name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    DWORD n = 0;
+    WriteFile(h, text.data(), (DWORD)text.size(), &n, nullptr);
+    CloseHandle(h);
+  };
+  FILETIME now{}, hourAgo{}, hourLater{};
+  GetSystemTimeAsFileTime(&now);
+  ULARGE_INTEGER u{now.dwLowDateTime, now.dwHighDateTime}, v = u;
+  u.QuadPart -= 36000000000ull, v.QuadPart += 36000000000ull;
+  hourAgo = {u.LowPart, u.HighPart}, hourLater = {v.LowPart, v.HighPart};
+  // portable Eden: emu\user\log\eden_log.txt next to eden.exe
+  write(root + L"\\portable\\user\\log", L"eden_log.txt", boot1 + boot2);
+  Check(MeguLitYuzu::TitleFromEmulatorLog(root + L"\\portable\\eden.exe", L"", hourAgo) == 0x0100B0100E26C000ull,
+        "late attach, portable emulator: the title comes from user\\log");
+  Check(MeguLitYuzu::TitleFromEmulatorLog(root + L"\\portable\\eden.exe", L"", hourLater) == 0,
+        "a log older than the emulator process names no title");
+  // installed yuzu: %APPDATA%\yuzu\log\yuzu_log.txt
+  write(root + L"\\appdata\\yuzu\\log", L"yuzu_log.txt", boot2);
+  Check(MeguLitYuzu::TitleFromEmulatorLog(root + L"\\installed\\yuzu.exe", root + L"\\appdata", hourAgo) == 0x0100B0100E26C000ull,
+        "late attach, installed emulator: the title comes from %APPDATA%\\<name>\\log");
+  Check(MeguLitYuzu::TitleFromEmulatorLog(root + L"\\installed\\citron.exe", root + L"\\appdata", hourAgo) == 0,
+        "another emulator's log folder is not read");
+  SHFILEOPSTRUCTW del{};
+  std::wstring from = root + L'\0';
+  del.wFunc = FO_DELETE, del.pFrom = from.c_str(), del.fFlags = FOF_NO_UI;
+  SHFileOperationW(&del);
 
   printf("%d failure(s)\n", failures);
   return failures;

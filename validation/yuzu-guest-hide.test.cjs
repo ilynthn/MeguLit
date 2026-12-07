@@ -20,8 +20,13 @@ test('64 位钩子构建用改过的 yuzu 引擎文件，自测进 CI', () => {
 test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', () => {
  const engine=read('native/megulithook/YuzuEngine.cpp');
  assert.match(engine,/#include "YuzuGuestText\.h"/);
- const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && MeguLitYuzu::Writable\(game_info\.id, em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = GuestEmbed;\s*\}/);
- assert.ok(arm,'EMBED_ABLE and the embed function only behind the table');
+ const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && MeguLitYuzu::Writable\(CurrentTitle\(\), em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = GuestEmbed;\s*KeepReader\(em_address, op\.hookfunc\);\s*hpinternal\.text_fun = GuestRead;\s*\}/);
+ assert.ok(arm,'EMBED_ABLE, the embed function and the reader that gives a blanked line back only behind the table');
+ /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins */
+ assert.match(engine,/if \(game_info\.id\)\s*return game_info\.id;[\s\S]*?MeguLitYuzu::TitleFromEmulatorLog\(exe, appData, created\)/);
+ assert.match(engine,/void GuestRead\([^)]*\)\s*\{[\s\S]*?Kept\.Take\(YUZU::emu_arg\(context\)\[guest->arg\] \+ guest->shift\);\s*read\(context, hp, buffer, split\);/,'a blanked line read again gets its text back before the hook reads it');
+ assert.match(engine,/else if \(HaveStream && !check_embed_able\(Stream\)\)\s*GiveBack\("hide switched off"\);/,'hide off gives every line back');
+ assert.match(read('native/megulithook/main.cc'),/MeguLitUiHideBeforeDetach\(\);[^\n]*\r?\n#ifdef _WIN64\r?\n\s*MeguLitYuzuBeforeDetach\(\);/,'MeguLit going away gives every line back before the hooks come off');
  assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,2,'no other place makes a yuzu hook writable');
  const table=read('native/megulithook/YuzuGuestText.h').match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)[1];
  const rows=[...table.matchAll(/\{(0x[0-9A-Fa-f]+)ull, (0x[0-9A-Fa-f]+), (\d), (\d)\}/g)].map(m=>[m[1],m[2].toLowerCase(),+m[3],+m[4]]);

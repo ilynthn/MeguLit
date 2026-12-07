@@ -7,6 +7,8 @@
 #include "yuzu_1.h"
 #include "JIT_Keeper.hpp"
 #include "YuzuGuestText.h"
+bool check_embed_able(const ThreadParam &tp);
+extern ThreadParam MeguLitEmbedTp; /* texthook.cc: the stream of the embed function being called */
 
 namespace
 {
@@ -276,10 +278,89 @@ namespace
 }
 namespace
 {
+    /* MeguLit (YuzuGuestText.h): the running title. The boot log call (LOG_INFO below) gives it when the hook was in before the
+       game booted; a hook that came in later reads it from the emulator's own log, once that log was written by this process. */
+    uint64_t CurrentTitle()
+    {
+        static uint64_t fromLog = 0;
+        if (game_info.id)
+            return game_info.id;
+        if (fromLog)
+            return fromLog;
+        FILETIME created{}, exited{}, kernel{}, user{};
+        GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+        wchar_t exe[MAX_PATH * 2] = {}, appData[MAX_PATH * 2] = {};
+        GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
+        GetEnvironmentVariableW(L"APPDATA", appData, ARRAYSIZE(appData));
+        if ((fromLog = MeguLitYuzu::TitleFromEmulatorLog(exe, appData, created)))
+            Msg::Log("MeguLit_YUZU title %016llX from the emulator log (hook came in after the boot)", fromLog);
+        return fromLog;
+    }
+
+    MeguLitYuzu::Ledger Kept;
+    ThreadParam Stream{};                        // the stream the bridge switched on when a line was blanked
+    volatile LONG HaveStream = 0, Detaching = 0;
+    HANDLE Restored = nullptr;                   // set when the watch thread gave every line back for a detach
+    void GiveBack(const char *why)
+    {
+        if (size_t n = Kept.RestoreAll())
+            Msg::Log("MeguLit_YUZU original text given back to %u line(s): %s", (unsigned)n, why);
+        InterlockedExchange(&HaveStream, 0);
+    }
+    /* hide switched off (the bridge switches the stream off) or MeguLit going away: every blanked line gets its text back */
+    DWORD WINAPI Watch(void *)
+    {
+        for (;;)
+        {
+            if (Detaching)
+            {
+                GiveBack("MeguLit went away");
+                SetEvent(Restored);
+                InterlockedExchange(&Detaching, 0);
+            }
+            else if (HaveStream && !check_embed_able(Stream))
+                GiveBack("hide switched off");
+            Sleep(250);
+        }
+    }
+
+    /* the listed streams read through this: a line blanked earlier and read again (a load, a replay, the backlog redrawn through
+       the setter) gets its text back first, so the reader receives the real line; the bridge's answer blanks it again while hide is on */
+    /* the hook's own reader per listed address; fixed slots, written once by the block registration thread before the hook exists
+       and read by the emulated CPU threads */
+    struct GuestReader
+    {
+        volatile uint32_t em;
+        decltype(HookParam::text_fun) read;
+    } GuestReaders[8];
+    void KeepReader(uint32_t em, decltype(HookParam::text_fun) read)
+    {
+        for (auto &r : GuestReaders)
+            if (r.em == em || !r.em)
+            {
+                r.read = read;
+                MemoryBarrier();
+                r.em = em;
+                return;
+            }
+    }
+    void GuestRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    {
+        decltype(HookParam::text_fun) read = nullptr;
+        for (auto &r : GuestReaders)
+            if (r.em == hp->emu_addr)
+                read = r.read;
+        if (!read)
+            return;
+        if (auto guest = MeguLitYuzu::Writable(CurrentTitle(), hp->emu_addr))
+            Kept.Take(YUZU::emu_arg(context)[guest->arg] + guest->shift);
+        read(context, hp, buffer, split);
+    }
+
     /* MeguLit: the answer to a line of a listed stream goes into the guest string itself (only a blanked or marked answer) */
     void GuestEmbed(hook_context *context, TextBuffer buffer, HookParam *hp)
     {
-        auto guest = MeguLitYuzu::Writable(game_info.id, hp->emu_addr);
+        auto guest = MeguLitYuzu::Writable(CurrentTitle(), hp->emu_addr);
         if (!guest || !(hp->type & CODEC_UTF16))
             return;
         auto str = YUZU::emu_arg(context)[guest->arg] + guest->shift;
@@ -293,7 +374,16 @@ namespace
             hp->filter_fun(&line, hp);
             return std::wstring((wchar_t *)data.data(), line.size / sizeof(wchar_t));
         };
-        MeguLitYuzu::Embed(str, filter, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t));
+        if (!MeguLitYuzu::Embed(Kept, str, filter, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t)))
+            return;
+        Stream = MeguLitEmbedTp; /* texthook.cc sets it to the stream right before calling an embed function */
+        if (!InterlockedExchange(&HaveStream, 1) && !Restored)
+        {
+            Restored = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
+                CloseHandle(t);
+            Msg::Log("MeguLit_YUZU writes the blanked line into the guest string (%s)", hp->name);
+        }
     }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {
@@ -316,10 +406,12 @@ namespace
         hpinternal.offset = op.offset;
         hpinternal.padding = op.padding;
         hpinternal.jittype = JITTYPE::YUZU;
-        if ((op.type & CODEC_UTF16) && MeguLitYuzu::Writable(game_info.id, em_address))
+        if ((op.type & CODEC_UTF16) && op.hookfunc && MeguLitYuzu::Writable(CurrentTitle(), em_address))
         {
             hpinternal.type |= EMBED_ABLE;
             hpinternal.embed_fun = GuestEmbed;
+            KeepReader(em_address, op.hookfunc);
+            hpinternal.text_fun = GuestRead;
         }
 
         std::string ids;
@@ -423,6 +515,15 @@ bool yuzu::attach_function1()
         delayinsertNewHook(em_address);
     };
     return NewHook(hp, "RegisterBlock");
+}
+/* main.cc, before the hooks are removed when the host goes away: the watch thread gives every blanked line its text back */
+void MeguLitYuzuBeforeDetach()
+{
+    if (!Restored)
+        return;
+    ResetEvent(Restored);
+    InterlockedExchange(&Detaching, 1);
+    WaitForSingleObject(Restored, 1000);
 }
 bool yuzu::attach_function()
 {
