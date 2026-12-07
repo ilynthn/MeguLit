@@ -23,7 +23,7 @@ test('binding a recorded game updates the reader fonts without looking up its ol
  const {replay}=require('../services/cardinal/run.cjs');
  const {attachSteps}=require('../core/cardinal/timeline.cjs');
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-font-process-'));
- t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
  const preload=path.join(work,'process-lookup.cjs'),marker=path.join(work,'unexpected-lookup');
  const game={pid:42452,exe:path.join(work,'fixture.exe'),title:'Fixture'};
  fs.writeFileSync(preload,`const cp=require('node:child_process'),execFile=cp.execFile;
@@ -49,10 +49,23 @@ test('binding a game and showing its first line loads no system font family in t
  const {replay}=require('../services/cardinal/run.cjs');
  const {attachSteps}=require('../core/cardinal/timeline.cjs');
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-font-warmup-'));
- t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
  const game={pid:42453,exe:path.join(work,'fixture.exe'),title:'Fixture'},text='「おはよう」と彼女は言った。';
- const steps=[...attachSteps(game,0),{t:400,hb:{type:'hookSource',text,sourceName:'hook',sourceCode:'',hookActive:true}},{t:1600}];
- const out=await replay({game,steps,models:false,sampleEvery:90,fontLoads:true},{work});
+ /* CI (#2037, busy runner): 'the bound reader drew the first line' was false. The line is fed at 400 ms on the timeline, but binding
+    (services/reader.cjs) applies the game's profile by switching the hook off ('reader-profile') and on again, and reports activeGame;
+    on a busy machine that finished after 400 ms (seen: activeGame at 586 ms), and a line the hook gets while it is switched off is not
+    shown. As on a player's PC, where the reader is up before the game says anything, the line now comes once the page has had
+    activeGame and the hook's latest state is no longer 'disabled'; the timeline then waits until the reader's own probe shows the line
+    drawn (20 s at most) and takes a sample there, instead of ending at a fixed 1.6 s. */
+ const seen=String(()=>{window.__replayTypes=new Set();const pass=window.__replayEvent;window.__replayEvent=m=>{if(m?.type)window.__replayTypes.add(m.type);
+  if(m?.type==='hook'&&typeof m.replacementState==='string')window.__replayHookState=m.replacementState;return pass(m);};});
+ const bound=`async()=>{for(const end=Date.now()+20000;Date.now()<end&&!(window.__replayTypes.has('activeGame')&&window.__replayHookState&&window.__replayHookState!=='disabled');)
+  await new Promise(r=>setTimeout(r,25));}`;
+ const drawn=`async()=>{const text=${JSON.stringify(text)};for(const end=Date.now()+20000;Date.now()<end;){const s=window.__replayProbe?.();
+  if(s&&s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text)))return;await new Promise(r=>setTimeout(r,50));}}`;
+ const steps=[...attachSteps(game,0),{page:bound,pageTimeoutMs:25000},{t:400,hb:{type:'hookSource',text,sourceName:'hook',sourceCode:'',hookActive:true}},
+  {page:drawn,pageTimeoutMs:25000},{mark:'first line drawn',settle:0},{t:1600}];
+ const out=await replay({game,steps,before:[seen],models:false,sampleEvery:90,fontLoads:true},{work});
  assert.deepEqual(out.errors,[]);
  assert.ok(out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text))),'the bound reader drew the first line');
  assert.equal(out.fontLoads,0,'font families loaded after the reader reported ready');
@@ -62,7 +75,7 @@ test('a bundled face first used during the replay is not sent over the debugger 
  const os=require('node:os'),path=require('node:path');
  const {replay}=require('../services/cardinal/run.cjs');
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-late-font-'));
- t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
  const steps=[{t:0,page:String(()=>{const p=document.createElement('p');p.style.fontFamily="'Noto Serif JP'";p.textContent='明朝の台詞';document.body.append(p);})},{t:900}];
  const out=await replay({game:{exe:'fixture.exe'},steps,sampleEvery:90,tailMs:200},{work});
  assert.deepEqual(out.errors,[]);
