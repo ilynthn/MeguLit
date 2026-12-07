@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 SiglusEngine, CLANNAD（CLANNAD）1.1.134.0 实机：写回隐藏晚到一句（「そう、雪だ。」留在对话框），名字窗、选项、回想页
+   一直是游戏原文，而且 SiglusDraw 的画字钩子在真实进程里从没装上（LunaHook 先在 add_msg 的括号判断上打了内联钩子，签名报
+   "no bracket check"）。draw.sourceHide（版本层，默认 0）让引擎层在画字函数 push_back 处按角色把字码换成空白：
+   控制文件 `#cfg … srcHide=<位>`，只在 MeguLit 正在隐藏原文时写，读模式、暂停隐藏、MeguLit 退出都没有这个键。
+   原生一侧的同一行由 native/megulithook/selftest/siglusdraw-hide.cpp 回放（真实 gate + MinHook）。 */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),Domains=require('../core/profiles/domains.cjs');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const siglus=(extra)=>{const p=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
+function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
+/* a HookNative whose control file goes to a folder of this test (KrkrTransport reads os.tmpdir() when it is made) */
+function hookIn(t,profile){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-source-hide-')),keep={TEMP:process.env.TEMP,TMP:process.env.TMP};
+ process.env.TEMP=process.env.TMP=dir;
+ const {HookNative}=require('../core/hook-native.cjs'),hook=new HookNative({native:dir,hook:dir,logs:dir},()=>{},()=>{throw Error('native helper forbidden in replay');});
+ hook.trace=()=>{};hook.target={pid:424242,started:'1234567890123'};hook.profile=profile;
+ t.after(()=>{try{hook.engineDraw?.stop();}catch{}for(const k of ['TEMP','TMP'])if(keep[k]===undefined)delete process.env[k];else process.env[k]=keep[k];fs.rmSync(dir,{recursive:true,force:true});});
+ const file=path.join(dir,'MeguLit','draw','424242.txt');
+ return {hook,file,text:()=>{if(!fs.existsSync(file))return null;const b=fs.readFileSync(file);assert.deepEqual([b[0],b[1]],[0xff,0xfe],'UTF-16LE with BOM');return b.subarray(2).toString('utf16le');}};
+}
+
+test('内核默认不要求源头隐藏：键是 0，设置和控制文件与原来逐字节相同',()=>{
+ for(const profile of [Profiles.profileFor({}),siglus(),Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'})]){
+  assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
+  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
+  assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
+ }
+ assert.equal(ED.krkrControlText({roles:true,embed:false,zh:true},new Map()),'#cfg roles=1 embed=0 zh=1\r\n');
+});
+
+test('键的值域：0–15 的整数，版本层；别的值整层不用',()=>{
+ assert.equal(Domains.layerOf('draw.sourceHide'),'version');
+ for(const v of [0,1,3,15])assert.deepEqual(Domains.clean({draw:{sourceHide:v}}),{value:{draw:{sourceHide:v}},rejected:[]});
+ for(const v of [16,-1,1.5,'3',true,null,[1]])assert.equal(Domains.clean({draw:{sourceHide:v}}).rejected.length,1,JSON.stringify(v));
+ /* a value that got past the domain (a repository file) still asks for nothing */
+ for(const v of [16,-1,1.5,'3',0])assert.equal('sourceHide' in ED.settings({draw:{sourceHide:v}}),false,JSON.stringify(v));
+});
+
+test('开了键：控制文件带 srcHide=<位>，只有这一个键也会写控制文件',()=>{
+ for(const mask of [1,3,15]){
+  const t=recorder(),draw=new ED.EngineDraw({profile:siglus({draw:{sourceHide:mask}}),transport:t});
+  assert.equal(draw.active,true);assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 srcHide='+mask+'\r\n']);assert.equal(t.stops,0);
+ }
+ const t=recorder();new ED.EngineDraw({profile:siglus({draw:{roles:true,sourceHide:3}}),transport:t});
+ assert.deepEqual(t.writes,['#cfg roles=1 embed=0 zh=1 srcHide=3\r\n']);
+});
+
+test('完整链路：只有 MeguLit 正在隐藏原文时控制文件才带 srcHide，暂停隐藏立刻撤掉',async t=>{
+ const {hook,file,text}=hookIn(t,siglus({draw:{sourceHide:3}}));
+ /* 游戏刚绑定、隐藏还没开（读模式、校准基线、未绑定都是 enabled 不为 true） */
+ hook.enabled=false;hook.drawSync();await wait(120);
+ assert.equal(text(),null,'隐藏没开：不写控制文件，游戏照常画自己的字');
+ /* 隐藏打开（configure 把 enabled 置 true 后调 syncSourceHide） */
+ hook.enabled=true;hook.syncSourceHide();await wait(120);
+ assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n');
+ /* 同一状态再同步不重写 */
+ const stamp=fs.statSync(file).mtimeMs;hook.syncSourceHide();await wait(120);assert.equal(fs.statSync(file).mtimeMs,stamp);
+ /* 用户关掉「隐藏游戏原文」/ 进读模式 / 校准要看原文 */
+ hook.enabled=false;hook.syncSourceHide();await wait(120);
+ assert.equal(text(),null,'暂停隐藏：控制文件删除，原生一侧读不到 srcHide 就不再换字');
+ hook.enabled=true;hook.syncSourceHide();await wait(120);
+ assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n','再打开立刻恢复');
+ /* 游戏进程启动时第一次 drawSync 早于 enabled 赋值：之后的 configure 也要补上 */
+ hook.engineDraw.stop();hook.engineDraw=null;hook.enabled=false;hook.drawSync();await wait(120);assert.equal(text(),null);
+ hook.enabled=true;hook.syncSourceHide();await wait(120);assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n');
+});
+
+test('名字也由引擎层隐藏时（位 2），写回路线上也由 MeguLit 的名牌显示说话人；没开键照旧留给游戏自己的名字窗',t=>{
+ const {hook}=hookIn(t,siglus()),plate=(profile,route,enabled=true)=>{hook.profile=profile;hook.enabled=enabled;hook.route=route;return hook.speakerPlate('朋也');};
+ assert.equal(plate(siglus(),'embed'),false,'默认：写回路线保留游戏名字窗，不画名牌');
+ assert.equal(plate(siglus({draw:{sourceHide:1}}),'embed'),false,'只隐藏正文：名字窗还是游戏的');
+ assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),true,'名字也隐藏：名牌接替');
+ assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed',false),false,'隐藏没开：不画名牌');
+ assert.equal(plate(siglus(),'custom'),true,'非写回路线的原有行为不变');
+});
+
+test('没开键的游戏：隐藏开关怎么变都不写控制文件',async t=>{
+ const {hook,text}=hookIn(t,siglus());
+ hook.drawSync=()=>{throw Error('drawSync must not run for a game without draw.sourceHide');};
+ hook.enabled=true;hook.syncSourceHide();hook.enabled=false;hook.syncSourceHide();await wait(80);
+ assert.equal(text(),null);
+});
+
+test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的字码并在返回后还原；回想页不再当新台词',()=>{
+ const cpp=read('native/megulithook/Siglus.cpp'),draw=read('native/megulithook/SiglusDraw.h');
+ /* Prepare 在 attach_function 的第一句，早于任何 NewHook / Insert…Hook */
+ const attach=cpp.slice(cpp.indexOf('bool Siglus::attach_function()'));
+ assert.match(attach,/^bool Siglus::attach_function\(\)\s*\{\s*SiglusDraw::Prepare\(processStartAddress\);/);
+ assert.ok(attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('ScenarioHook::attach(')&&attach.indexOf('SiglusDraw::Prepare(')<attach.indexOf('InsertSiglusHook()'));
+ assert.match(draw,/static void Arm\(uintptr_t imageBase\) \{\s*Prepare\(imageBase\);\s*if \(Prepared != 1 \|\| InterlockedExchange\(&Armed, 1\)\) return;/,'签名没对上就不起监视线程');
+ /* 换字只在 HideUnsafe 里、只换成 U+3000，返回后由 OnPushAfter 写回原码 */
+ assert.equal([...draw.matchAll(/\*\(unsigned short \*\)\(moji\+4\)=0x3000/g)].length,1);
+ assert.match(draw,/static DWORD __cdecl OnPushAfter\(\)\{[\s\S]{0,200}\*\(unsigned short \*\)\(slot->moji\+4\)=slot->code;/);
+ assert.match(draw,/test eax,eax\s*\n\s*jz pass\s*\n\s*mov dword ptr \[ebx\+36\],offset PushAfter/,'只有要隐藏的这一次调用改返回地址');
+ assert.match(draw,/LONG mask=HideMask;return mask\?HideSafe\(ret,moji,ebp,mask\):0;/,'没有掩码时 push 原样通过');
+ /* add_msg 的三种调用方：回想页不上报，消息内名字走名字流，台词流的身份不变 */
+ assert.match(cpp,/int role = SiglusDraw::StreamRole\(\(DWORD\)s->stack\[0\]\);\s*if \(role == 3\)\s*return;\s*if \(role == 2\)\s*\*split = Engine::NameRole;/);
+ assert.match(draw,/static int StreamRole\(DWORD ret\) \{\s*if \(!Installed\) return 0;/,'没开键（钩子没装）时台词钩子和原来一样');
+ assert.match(read('native/megulithook/selftest/run-siglus-permission.cmd'),/siglusdraw-hide\.cpp[\s\S]*hide32\.exe" \|\| exit \/b 1/);
+});

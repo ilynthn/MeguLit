@@ -29,7 +29,7 @@ MeguLit 对一款游戏的支持分三层：
 | BGI / Ethornell | 337 | 329 | 195 | ✅ | ✅（旧适配层 bgi.cjs） | ✅ |  |
 | ShiinaRio | 333 | 301 | 42 | ✅（WARC 魔数） | ✅ shiinario.cjs：WARC 1.1 原生，1.2–1.7 原生解密（shiinario-crypt.cjs，GARbro 127 作密钥，对拍逐字节一致，E602），TXT 逐行；打不开的仍经 GARbro | ✅ | 新作密钥走适配包 params:warc-scheme |
 | CatSystem2 | 264 | 236 | 108 | ✅ | ✅ scene.int（含 cnscene.int） | ✅ |  |
-| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ |  |
+| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ 写回；◎ 画字处按角色源头隐藏（`draw.sourceHide`，1.1.102.1 / 1.1.134.0 / 1.1.137.0，CLANNAD 实机） | 读码表 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | codeX RScript（Liar-soft） | 211 | 211 | 91 | 🆕（"LB" .xfl 归档） | 🆕 liar.cjs：scr.xfl（可嵌套）+ .gsc 字符串表 | ⚪ | 就是 Liar-soft 引擎（Liar、raiL、Studio Ubai、SUKARADOG） |
 | RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ |  |
 | Majiro | 265 | 205 | 21 | ✅ 扩展（任何名字的 MajiroArc） | 🆕 majiro.cjs：MajiroArcV1–V3 + .mjo 字节码精确遍历 | ✅ |  |

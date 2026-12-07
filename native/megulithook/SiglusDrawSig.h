@@ -73,8 +73,9 @@ static const int PushTailRole[] = {P_RUBY, P_NAME, P_MSGSEL, P_SELBTN};
 static const char *const AddTail[] = {
   "ff 75 0c ff 75 08",                // line
   "6a 00 ff 75 08 89 86 ?? ?? 00 00",  // namemsg
-  "6a 00 51 8d 4e ??"};               // backlog
-static const int AddTailRole[] = {A_LINE, A_NAMEMSG, A_BACKLOG};
+  "6a 00 51 8d 4e ??",                // backlog
+  "8d 45 ?? 8b ce 50 8d 45 ?? 50"};   // line, 1.1.102.1 (lea eax,[ebp-x]; mov ecx,esi; push eax; lea eax,[ebp+x]; push eax)
+static const int AddTailRole[] = {A_LINE, A_NAMEMSG, A_BACKLOG, A_LINE};
 static const int Want[P_COUNT] = {1, 2, 1, 1, 1, 0};
 
 inline const Seg *At(const Seg *s, int ns, std::uint32_t va) { for (int i = 0; i < ns; i++) if (va >= s[i].va && va < s[i].va + s[i].n) return &s[i]; return nullptr; }
@@ -130,7 +131,7 @@ inline Result Find(const Seg *s, int ns) {
   if (r.penAdd < 0) { r.why = "pen offset not found"; return r; }
   // who calls add_msg
   CallsTo(s, ns, r.addMsg, [&](const Seg &g, size_t off) {
-    int role = A_OTHER; for (int t = 0; t < 3; t++) if (Tail(g, off, AddTail[t])) { role = AddTailRole[t]; break; }
+    int role = A_OTHER; for (int t = 0; t < 4; t++) if (Tail(g, off, AddTail[t])) { role = AddTailRole[t]; break; }
     if (r.nAdds < MaxSites) { r.add[r.nAdds] = g.va + (std::uint32_t)off; r.addRole[r.nAdds++] = role; }
   });
   bool line = false; for (int i = 0; i < r.nAdds; i++) line |= r.addRole[i] == A_LINE;

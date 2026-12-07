@@ -1735,6 +1735,18 @@ namespace
         auto arg = (TextUnionW *)(type_ == Type1 ? s->ecx : s->stack[1]);
         if (!arg || !arg->isValid())
           return;
+        // MeguLit (2026-12-08, CLANNAD live): this hook is msg::add_msg itself, which also lays out a name written inside
+        // the message and every backlog page. With the engine-draw hooks in (the game's diff asked for them) the call is
+        // told apart by its return address: a backlog page is old text laid out again and is not reported at all (it came
+        // back as new dialogue and was blanked in the backlog), a name goes out as the name stream (never written back).
+        if (type_ == Type2)
+        {
+          int role = SiglusDraw::StreamRole((DWORD)s->stack[0]);
+          if (role == 3)
+            return;
+          if (role == 2)
+            *split = Engine::NameRole;
+        }
         buffer->from(arg->view());
       }
       void hookafter(hook_context *s, TextBuffer buffer, HookParam *)
@@ -1921,6 +1933,7 @@ static bool h3()
 }
 bool Siglus::attach_function()
 {
+  SiglusDraw::Prepare(processStartAddress); /* before any hook below patches add_msg */
   std::vector<HookParam> hps;
   auto b3 = ScenarioHook::attach(processStartAddress, processStopAddress); // 这个会和其他有重叠。
   if (b3)

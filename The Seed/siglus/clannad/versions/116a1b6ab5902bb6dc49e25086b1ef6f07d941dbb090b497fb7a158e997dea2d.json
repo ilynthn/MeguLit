@@ -10,7 +10,8 @@
   },
   "draw": {
    "embed": false,
-   "embedTranslation": true
+   "embedTranslation": true,
+   "sourceHide": 3
   }
  },
  "exe": "SiglusEngine_Steam.exe",
@@ -22,5 +23,5 @@
   "head": "27c87e4242516f33d2b85f686732880f351a442b905eda7cfd88fed46cd9c2e6",
   "pe": "1.1.134.0@5b3ecb72"
  },
- "rev": 2
+ "rev": 3
 }

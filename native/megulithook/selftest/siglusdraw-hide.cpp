@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* engine-draw SiglusEngine, source hide (SiglusDraw.h, draw.sourceHide), 32-bit: the real push gate and MinHook on a
+   stand-in push_back that keeps what it was given (the code a glyph is pushed with), called the way the engine calls it
+   from the message layout (mwnd.print, a name inside the message, the backlog), the ruby layout, the name window and a
+   choice item. Checks, per srcHide mask, which glyphs are pushed as U+3000, that the caller's moji has its own code back
+   when the call returns, that the hidden call still returns to its caller with the callee's registers, that the control
+   file alone (no roles) installs the hooks without any record, and what the scenario hook is told about each caller of
+   add_msg. Exit code = failures. */
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <string>
+#include <vector>
+#include "siglusdraw-control-write.h"
+static std::vector<std::string> Logs;
+namespace Msg { void Log(const char *f, ...) { char b[700]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+#include "../SiglusDraw.h"
+
+static int Failures = 0, Checks = 0;
+static void Check(bool ok, const std::string &what) { Checks++; printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str()); if (!ok) Failures++; }
+
+struct FakeMoji { int type, code, size, color, shadow, fuchi, x, y; unsigned char rest[0x3b4 - 32]; };
+static FakeMoji M;
+alignas(16) static unsigned char MsgA[0x400], MsgName[0x400], Item[0x400];
+static void *Vec(unsigned char *msg) { return msg + 0x1ac; }
+/* what the stand-in push_back was given, in order */
+static std::vector<unsigned short> Pushed;
+static volatile DWORD LastRet, LastAddRet;
+static void __cdecl Keep(const FakeMoji *m) { Pushed.push_back((unsigned short)m->code); }
+/* std::vector<moji>::push_back(const moji&): thiscall, ret 4; leaves its own values in eax / ecx / edx and sets carry */
+static __declspec(naked) void FakePush() {
+  __asm {
+    mov eax, [esp]
+    mov LastRet, eax
+    mov eax, [ebp + 4]
+    mov LastAddRet, eax
+    push dword ptr [esp + 4]
+    call Keep
+    add esp, 4
+    mov eax, 0x11111111
+    mov ecx, 0x22222222
+    mov edx, 0x33333333
+    stc
+    ret 4
+  }
+}
+/* msg::clear stand-in (never called here; Install hooks it with the push) */
+static __declspec(naked) void FakeClear() { __asm {
+  mov eax, 309
+  ret } }
+static DWORD AfterEax, AfterEcx, AfterEdx, AfterEbx, AfterEsi, AfterEdi, AfterFlags, EspBefore, EspAfter;
+/* add_msg: a frame, then the push; what the caller sees right after push_back returned is recorded */
+static __declspec(naked) void AddMsg() { __asm {
+  push ebp
+  mov ebp, esp
+  push ebx
+  push esi
+  push edi
+  mov ebx, 0x44444444
+  mov esi, 0x55555555
+  mov edi, 0x66666666
+  mov EspBefore, esp
+  push dword ptr [ebp + 8]
+  call FakePush
+  mov AfterEax, eax
+  mov AfterEcx, ecx
+  mov AfterEdx, edx
+  mov AfterEbx, ebx
+  mov AfterEsi, esi
+  mov AfterEdi, edi
+  mov EspAfter, esp
+  pushfd
+  pop eax
+  mov AfterFlags, eax
+  pop edi
+  pop esi
+  pop ebx
+  pop ebp
+  ret 4 } }
+/* (each stub starts with its own mov eax,N so the linker cannot fold identical ones into one address) */
+static __declspec(naked) void __cdecl LineCall(void *, void *) { __asm {
+  mov eax, 301
+  mov ecx, [esp + 4]
+  push dword ptr [esp + 8]
+  call AddMsg
+  ret } }
+static __declspec(naked) void __cdecl NameMsgCall(void *, void *) { __asm {
+  mov eax, 302
+  mov ecx, [esp + 4]
+  push dword ptr [esp + 8]
+  call AddMsg
+  ret } }
+static __declspec(naked) void __cdecl BacklogCall(void *, void *) { __asm {
+  mov eax, 303
+  mov ecx, [esp + 4]
+  push dword ptr [esp + 8]
+  call AddMsg
+  ret } }
+static __declspec(naked) void __cdecl OtherCall(void *, void *) { __asm {
+  mov eax, 304
+  mov ecx, [esp + 4]
+  push dword ptr [esp + 8]
+  call AddMsg
+  ret } }
+static __declspec(naked) void __cdecl RubyPush(void *, void *) { __asm {
+  mov eax, 305
+  push ebp
+  mov ebp, esp
+  mov ecx, [ebp + 8]
+  push dword ptr [ebp + 12]
+  call FakePush
+  pop ebp
+  ret } }
+static __declspec(naked) void __cdecl NamePush(void *, void *) { __asm {
+  mov eax, 306
+  push ebp
+  mov ebp, esp
+  mov ecx, [ebp + 8]
+  push dword ptr [ebp + 12]
+  call FakePush
+  pop ebp
+  ret } }
+static __declspec(naked) void __cdecl SelPush(void *, void *) { __asm {
+  mov eax, 307
+  push ebp
+  mov ebp, esp
+  mov ecx, [ebp + 8]
+  push dword ptr [ebp + 12]
+  call FakePush
+  pop ebp
+  ret } }
+static __declspec(naked) void __cdecl UnknownPush(void *, void *) { __asm {
+  mov eax, 308
+  push ebp
+  mov ebp, esp
+  mov ecx, [ebp + 8]
+  push dword ptr [ebp + 12]
+  call FakePush
+  pop ebp
+  ret } }
+
+static FakeMoji *Moji(wchar_t c, int x, int y, int type = 0) { memset(&M, 0, sizeof M); M.type = type; M.code = c; M.x = x; M.y = y; M.size = 32; M.color = -1; return &M; }
+/* pushes one glyph through `call`; returns the code push_back was given, and whether the caller's moji kept its own */
+struct Got { unsigned short pushed; bool kept; };
+static Got One(void (__cdecl *call)(void *, void *), unsigned char *msg, wchar_t c, int type = 0) {
+  Pushed.clear(); FakeMoji *m = Moji(c, 0, 0, type); call(Vec(msg), m);
+  Got g; g.pushed = Pushed.size() == 1 ? Pushed[0] : 0xffff; g.kept = m->code == c; return g;
+}
+static bool Blank(Got g) { return g.pushed == 0x3000 && g.kept; }
+static bool Own(Got g, wchar_t c) { return g.pushed == c && g.kept; }
+static std::wstring ControlFile() { wchar_t tmp[MAX_PATH], file[MAX_PATH + 64]; GetTempPathW(MAX_PATH, tmp); std::wstring dir = std::wstring(tmp) + L"MeguLit"; CreateDirectoryW(dir.c_str(), nullptr); dir += L"\\draw"; CreateDirectoryW(dir.c_str(), nullptr); swprintf_s(file, L"%s\\%lu.txt", dir.c_str(), GetCurrentProcessId()); return file; }
+static void Control(const wchar_t *s) { WriteControlFixture(ControlFile(), s, (DWORD)(wcslen(s) * 2)); SiglusDraw::RefreshControl(); }
+static bool Has(const char *needle) { for (auto &l : Logs) if (l.find(needle) != std::string::npos) return true; return false; }
+static int Runs() { int n = 0; for (auto &l : Logs) n += l.find("engine=siglus run=") != std::string::npos; return n; }
+static LONG Mask(const char *line) { return SiglusDraw::HideFromControl((const unsigned char *)line, strlen(line)); }
+
+int main() {
+  setvbuf(stdout, nullptr, _IONBF, 0);
+  using namespace SiglusDrawSig;
+  auto &S = SiglusDraw::Sig;
+  auto site = [&](DWORD ret, int role) { S.site[S.nSites] = ret - 5; S.siteRole[S.nSites++] = role; };
+  auto add = [&](DWORD ret, int role) { S.add[S.nAdds] = ret - 5; S.addRole[S.nAdds++] = role; };
+  DWORD retLine, retNameMsg, retBacklog, retOther;
+  LineCall(Vec(MsgA), Moji(L'x', 0, 0)); site(LastRet, P_PRINT); add(retLine = LastAddRet, A_LINE);
+  NameMsgCall(Vec(MsgA), Moji(L'x', 0, 0)); add(retNameMsg = LastAddRet, A_NAMEMSG);
+  BacklogCall(Vec(MsgA), Moji(L'x', 0, 0)); add(retBacklog = LastAddRet, A_BACKLOG);
+  OtherCall(Vec(MsgA), Moji(L'x', 0, 0)); retOther = LastAddRet;
+  RubyPush(Vec(MsgA), Moji(L'x', 0, 0)); site(LastRet, P_RUBY);
+  NamePush(Vec(MsgName), Moji(L'x', 0, 0)); site(LastRet, P_NAME);
+  SelPush(Vec(Item), Moji(L'x', 0, 0)); site(LastRet, P_MSGSEL);
+  S.ok = true; S.vec = 0x1ac; S.penAdd = 0xe8; S.penX = 0xe0; S.rubyStr = 0x14c; S.rubyX = 0x180; S.rubyY = 0x184;
+  S.push = (std::uint32_t)(uintptr_t)&FakePush; S.clear = (std::uint32_t)(uintptr_t)&FakeClear;
+  InitializeCriticalSection(&SiglusDraw::Lock);
+  Check(MH_Initialize() == MH_OK, "MinHook");
+
+  /* the control line */
+  Check(Mask("#cfg roles=0 embed=0 zh=1 srcHide=3\r\n") == 3 && Mask("#cfg srcHide=15\n") == 15 && Mask("#cfg roles=1 srcHide=0\n") == 0, "srcHide=<mask> of the first #cfg line");
+  Check(Mask("#cfg roles=1\n") == 0 && Mask("#cfg srcHide=16\n") == 0 && Mask("#cfg srcHide=x\n") == 0 && Mask("#cfg srcHide=\n") == 0 && Mask("#cfg srcHide=1 srcHide=1\n") == 0 && Mask("#cfg srcHide\n") == 0 && Mask("#cfg srcHide=3") == 0 && Mask("#table srcHide=3\n") == 0 && Mask("#cfg srcHide=003\n") == 0,
+        "no key, out of range, not a number, twice, no line end, another line or a padded number = no hide");
+  Check(SiglusDraw::StreamRole(retBacklog) == 0 && SiglusDraw::StreamRole(retNameMsg) == 0, "before the hooks are in the scenario hook is told nothing");
+
+  /* no control file: nothing is hooked, the glyph is the game's */
+  DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
+  Check(!SiglusDraw::Installed && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "no control file: no hook, the line's glyph is pushed as it is");
+  Control(L"\xfeff#cfg roles=0 embed=0 zh=1\r\n");
+  Check(!SiglusDraw::Installed && Own(One(LineCall, MsgA, L'雪'), L'雪'), "a control file without srcHide or roles: no hook");
+
+  /* srcHide alone installs the hooks, hides, and writes no record */
+  Logs.clear(); Control(L"\xfeff#cfg roles=0 embed=0 zh=1 srcHide=1\r\n");
+  Check(SiglusDraw::Installed && !SiglusDraw::Observing && SiglusDraw::HideMask == 1, "srcHide=1 without roles: hooks in, not observing");
+  Got line = One(LineCall, MsgA, L'雪');
+  Check(Blank(line), "line glyph pushed as U+3000, the caller's moji has its own code again");
+  Check(AfterEax == 0x11111111 && AfterEcx == 0x22222222 && AfterEdx == 0x33333333 && AfterEbx == 0x44444444 && AfterEsi == 0x55555555 && AfterEdi == 0x66666666 && (AfterFlags & 1) == 1 && EspAfter == EspBefore,
+        "the hidden push returns to its caller with push_back's own registers and carry, the stack where ret 4 leaves it");
+  Check(Blank(One(RubyPush, MsgA, L'ゆ')), "ruby glyphs go with the line");
+  Check(Own(One(NameMsgCall, MsgA, L'朋'), L'朋') && Own(One(NamePush, MsgName, L'朋'), L'朋') && Own(One(SelPush, Item, L'は'), L'は') && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 1 leaves names, choices and the backlog alone");
+  Check(Own(One(OtherCall, MsgA, L'他'), L'他') && Own(One(UnknownPush, MsgA, L'他'), L'他'), "an unknown caller of add_msg or of push is never hidden");
+  Check(Own(One(LineCall, MsgA, L'　'), L'　') && Own(One(LineCall, MsgA, L' '), L' ') && Own(One(LineCall, MsgA, L'\n'), L'\n') && Own(One(LineCall, MsgA, L'絵', 1), L'絵'), "blanks, a line break and a moji that is not a character pass as they are");
+  Check(Runs() == 0, "hiding without roles writes no run record");
+  Check(SiglusDraw::StreamRole(retLine) == 0 && SiglusDraw::StreamRole(retNameMsg) == 2 && SiglusDraw::StreamRole(retBacklog) == 3 && SiglusDraw::StreamRole(retOther) == 0, "with the hooks in: dialogue 0, a name inside the message 2, a backlog page 3, unknown 0");
+
+  /* each bit */
+  Control(L"\xfeff#cfg roles=0 srcHide=2\r\n");
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Blank(One(NameMsgCall, MsgA, L'朋')) && Blank(One(NamePush, MsgName, L'朋')) && Own(One(SelPush, Item, L'は'), L'は') && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 2: the name window and a name inside the message");
+  Control(L"\xfeff#cfg roles=0 srcHide=4\r\n");
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Own(One(NamePush, MsgName, L'朋'), L'朋') && Blank(One(SelPush, Item, L'は')) && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 4: choice items");
+  Control(L"\xfeff#cfg roles=0 srcHide=8\r\n");
+  Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Own(One(NamePush, MsgName, L'朋'), L'朋') && Own(One(SelPush, Item, L'は'), L'は') && Blank(One(BacklogCall, MsgA, L'旧')), "mask 8: the backlog page");
+  Control(L"\xfeff#cfg roles=0 srcHide=15\r\n");
+  Check(Blank(One(LineCall, MsgA, L'雪')) && Blank(One(NameMsgCall, MsgA, L'朋')) && Blank(One(NamePush, MsgName, L'朋')) && Blank(One(SelPush, Item, L'は')) && Blank(One(BacklogCall, MsgA, L'旧')) && Blank(One(RubyPush, MsgA, L'ゆ')), "mask 15: every role");
+
+  /* with roles the run keeps the original text and says it was left out */
+  Logs.clear(); Control(L"\xfeff#cfg roles=1 embed=0 zh=1 srcHide=3\r\n");
+  const wchar_t *s = L"そう、雪だ。"; bool all = true;
+  for (int i = 0; s[i]; i++) { Pushed.clear(); FakeMoji *m = Moji(s[i], 8 + i * 35, 0); LineCall(Vec(MsgA), m); all = all && Pushed.size() == 1 && Pushed[0] == 0x3000 && m->code == s[i]; }
+  Got choice = One(SelPush, Item, L'は');
+  EnterCriticalSection(&SiglusDraw::Lock); SiglusDraw::Flush(); LeaveCriticalSection(&SiglusDraw::Lock);
+  std::string want = std::string(" hid=1 gw=35x5 text=") + SiglusDraw::Utf8(s, (int)wcslen(s));
+  Check(all && Has("role=line id=print:") && Has(want.c_str()), "observed run: the original text, hid=1 and the glyph pitch");
+  bool choiceShown = false; for (auto &l : Logs) if (l.find("role=choice") != std::string::npos) choiceShown = l.find(" hid=1") == std::string::npos;
+  Check(Own(choice, L'は') && choiceShown, "a role outside the mask is pushed as it is and its run has no hid");
+
+  /* the hide stops with the control file */
+  Control(L"\xfeff#cfg roles=0 embed=0 zh=1\r\n");
+  Check(SiglusDraw::Installed && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "srcHide gone from the control file: the glyph is the game's again (the hooks stay, pass-through)");
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); bool on = Blank(One(LineCall, MsgA, L'雪'));
+  DeleteFileW(ControlFile().c_str()); SiglusDraw::RefreshControl();
+  Check(on && !SiglusDraw::HideMask && Own(One(LineCall, MsgA, L'雪'), L'雪'), "control file removed (MeguLit closed): no hide");
+
+  Check(MH_DisableHook((void *)(uintptr_t)S.push) == MH_OK, "push detour disables cleanly"); MH_Uninitialize();
+  printf("siglus source hide: %d checks, %d failure(s)\n", Checks, Failures);
+  return Failures;
+}
