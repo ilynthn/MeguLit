@@ -53,7 +53,21 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 | KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵 | `MainScene.nameMessage` | `MainScene.dialogList` 的 `Button.Text` | 未读 |
 | 07th（ひぐらしのなく頃に奉） | `Assets.Scripts.Core.TextWindow.TextController.SetText(4)`，日文槽在前 | 同一调用的说话人参数 | 未读 | 未读 |
 
-选项和回想目前不藏：选项由阅读层在游戏的选项旁加注音和译文，点击区域留给游戏；回想打开时阅读层收起。要把这两处也换成 MeguLit 画，需要阅读层先能在原位置画出整行文字，再让钩子按上表的字段藏掉对应组件。
+## 选项
+
+选项文字走已有的选项通道，不另起一套。
+
+| 步骤 | 位置 | 说明 |
+|---|---|---|
+| 认出选项文字 | `native/megulithook/UnityRoles.h` 角色 Choice | Utage：`AdvUguiSelection.Init(2)` 登记拥有者，`text`（uGUI）或 `textMeshPro`（经 `TextMeshProNovelText`）指向的组件就是这一项的文字。Naninovel 由 `NaninovelChoices.h` 从 `ChoiceHandlerPanel.AddChoiceButton` 读 |
+| 上报文字和位置 | `native/megulithook/UnityChoiceText.h`、`Il2cppUiHide.h` 的 Choice 部分 | 文字 setter 里记下选项文字，之后每 80 ms 在画布更新时量位置，沿用 Naninovel 的线格式 `ToMe_NANICHOICE add / box / remove / clear`。位置是估算：文字框、对齐、字号和首选宽度，全角一格、半角半格，经组件变换和画布相机投影到屏幕。不读网格，所以 uGUI 和 TextMeshPro、Mono 和 IL2CPP 是同一份代码 |
+| 内核 | `core/naninovel-ui-source.cjs choice()` | 把选项和按钮框交给阅读层的选项叠层，在游戏的选项旁加注音和译文 |
+| 游戏里不画 | `Il2cppUiHide.h ChoiceTick` | `draw.unityChoiceHide` 打开且对话流处于隐藏时，选项文字组件透明度 0（TextMeshPro 改文字透明度，uGUI 改 CanvasRenderer）。按钮和点击区域不动。隐藏关掉、选项消失、卸钩子时还原 |
+| 阅读层画在原位 | `core/naninovel-ui-source.cjs placeOptions()` | 量到位置且字数对得上的选项，交给名字和选项已经在用的原位通道：`HookNative.glyphExtra` 的 `placed`（逐字框，屏幕像素）→ `OverlayPlacement.extras` → 阅读层 `textPlaceExtra`。选项离开屏幕或位置丢失时发 `gone` |
+
+`placed` 这个入口由 Artemis 的 #2018 提供。它合并之前，`draw.unityChoiceHide` 不要在任何差分里打开，否则游戏里的选项文字藏掉了，阅读层却画不出来。
+
+回想目前不藏。等共用的回想通道定下来再接，在那之前不在源头隐藏回想里的文字。
 
 ## 逐版本表
 
@@ -73,6 +87,8 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 |---|---|---|
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
 | `draw.unityNameHide` | false | 对话行被写回时，同一窗口的名字框不画 |
+| `draw.unityChoiceBoxes` | false | 上报框架选项文字的位置（Utage），游戏画面不变 |
+| `draw.unityChoiceHide` | false | 在上一项的基础上，游戏里不画选项文字，由阅读层画在原位 |
 | `draw.roles` | false；Utage 引擎层 true | 上报名字、选项、按钮的角色 |
 | `draw.engineTable` | null | 版本层：Naninovel 的命名空间、菜单调用点等 |
 | `hide.legacyUnityDialogue` | Unity 引擎层 true | 07th `TextController` 的旧版 TextMeshPro |
