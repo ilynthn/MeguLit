@@ -444,6 +444,10 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok(await ev(`document.querySelector('.nwb-flow').scrollLeft`) < flowStart, '竖排长卷里滚轮往下 = 往左读');
     await ev(`pick('writing','h')`);
     await ev(`pick('view','doc')`);
+    /* 这一段按单页量（多页并排见「每屏页数」那条用例） */
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="1"]').click()`);
+    await new Promise(resolve => setTimeout(resolve, 160));
+    await ev('settle()');
     assert.equal((await ev('book().state()')).spread, false, '文档模式单页');
     /* 文档模式：插图跟着正文按宽度放在原位置，不单独占页 */
     assert.deepEqual(await ev(`(() => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i++) { book().jumpTo(i); for (const img of document.querySelectorAll('.nwb-book .nw-img img')) found.push(img.src.startsWith('blob:') && img.getBoundingClientRect().width <= img.closest('.nwb-body').getBoundingClientRect().width + 1); } book().jumpTo(0); return found; })()`), [true, true], '文档模式两张插图都在，宽度不超出版心');
@@ -701,6 +705,174 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
     await shot('11-book-dark');
     t.diagnostic(`pages ${state.pages}`);
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+});
+
+/* 店主 2026-12-08：「就算是普通文档也要提供单页显示、双页、三页或者四页的选项设置啊」——普通文档原来只在中间放一张约 900px 宽的单页，两边大片空着。
+   现在「普通文档」的版式里有「每屏页数」：自动 / 单页 / 双页 / 三页 / 四页（自动 = 窗口放得下几页放几页，每页一行的字数还在舒服的范围），
+   翻页可选一次一屏或一次一页；「真实书本」也有 自动 / 单页 / 双页。这里检查：选了几页屏上就并排几页、按模式存；
+   竖排（从右往左）时第一页在最右；窗口来回缩放后还停在原来那一句；每一页上都能点读。 */
+test('网文阅读页的每屏页数：普通文档一到四页、自动、竖排页序、缩放不丢位置', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-cols-'));
+  let browser;
+  const ev = expression => browser.evaluate(expression);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const size = async (width, height) => { await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await wait(400); return ev('settle()'); };
+  const shot = async name => {
+    if (!shots) return;
+    fs.mkdirSync(shots, { recursive: true });
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 62, width: await ev('innerWidth'), height: await ev('innerHeight - 62'), scale: 1 } });
+    fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  const cols = async value => { await ev(`document.querySelector('[data-nwb-cols] [data-value="${value}"]').click()`); await wait(160); return ev('settle()'); };
+  /* 屏上从左到右的每一页：页号、左右边、正文一行能放几个字 / 几行 */
+  const SCREEN = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => { const r = page.getBoundingClientRect(), body = page.querySelector('.nwb-body'), style = body && getComputedStyle(body);
+    const size = style ? parseFloat(style.fontSize) : 1; return { page: Number(page.dataset.page ?? -1), left: r.left, right: r.right, chars: body ? body.clientWidth / (size + (parseFloat(style.letterSpacing) || 0)) : 0, lines: body ? body.clientWidth / parseFloat(style.lineHeight) : 0 }; })`;
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+    if (errorText) throw Error(errorText);
+    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await ev(`localStorage.clear()`);
+    await ev('mount(0)');
+    await ev(`pick('view','doc')`);
+    assert.equal(await ev('prefs().layout.doc.cols'), 0, '普通文档默认「自动」');
+
+    /* 自动：宽屏并排多页，每页一行至少 28 个字；窄一点就少放几页 */
+    let state = await ev('settle()');
+    const wideAuto = state.cols;
+    assert.ok(wideAuto >= 2, `1920 宽时自动并排多页（${wideAuto}）`);
+    assert.ok((await ev(SCREEN)).every(page => page.chars >= 28), '自动并排时每页一行至少 28 个字');
+    assert.match(await ev(`document.querySelector('[data-nwb-cols-now]').textContent`), new RegExp(`${wideAuto} 页`), '设置里写着现在放了几页');
+    await ev("document.querySelector('[data-nwb-cols-row]').scrollIntoView({ block: 'center' })");
+    await shot('cols-settings');
+    await ev('book().closeDrawer()');
+    await shot('cols-auto-1920-h');
+    state = await size(1280, 800);
+    assert.ok(state.cols < wideAuto, `1280 宽时自动少放几页（${state.cols}）`);
+    assert.ok((await ev(SCREEN)).every(page => page.chars >= 28), '窄窗口也保证每页一行的字数');
+    await shot('cols-auto-1280-h');
+
+    /* 一到四页：选几页并排几页，从左往右页号递增，页与页之间留缝，没有溢出，存进普通文档自己的版式 */
+    for (const width of [1920, 1280]) {
+      await size(width, width === 1920 ? 1080 : 800);
+      await ev(`book().openDrawer('settings')`);
+      for (const n of [1, 2, 3, 4]) {
+        state = await cols(n);
+        assert.equal(state.cols, n, `${width} 宽选 ${n} 页`);
+        const screen = await ev(SCREEN);
+        assert.deepEqual(screen.map(page => page.page), Array.from({ length: n }, (_, i) => state.cursor + i), `${width} 宽 ${n} 页：从左往右依次是连续的几页`);
+        for (let i = 1; i < n; i++) assert.ok(screen[i].left - screen[i - 1].right >= 20, `${width} 宽 ${n} 页：第 ${i} 页和第 ${i + 1} 页之间留缝`);
+        assert.ok(screen[0].left >= 0 && screen.at(-1).right <= width, `${width} 宽 ${n} 页：都在窗口里`);
+        assert.equal(await ev('overflowing()'), 0, `${width} 宽 ${n} 页：每页都不溢出`);
+        assert.equal(await ev('prefs().layout.doc.cols'), n, `${n} 页存进普通文档的版式`);
+        if (shots) { await ev('book().closeDrawer()'); await shot(`cols-${n}-${width}-h`); await ev(`book().openDrawer('settings')`); }
+      }
+    }
+    assert.equal(await ev('prefs().layout.book.cols'), 0, '真实书本的每屏页数不受影响');
+    await ev(`book().openDrawer('settings')`);
+
+    /* 翻页：默认一次一屏；改成一次一页后每次挪一页 */
+    await size(1920, 1080);
+    state = await cols(3);
+    assert.equal(state.cursor % 3, 0);
+    const before = state.cursor;
+    await ev(`press('ArrowRight')`);
+    assert.equal((await ev('book().state()')).cursor, before + 3, '一次翻一屏');
+    assert.match(await ev(`document.querySelector('[data-nwb-folio]').textContent`), new RegExp(`^${before + 4}–${before + 6} /`), '底栏页码写这一屏是第几到第几页');
+    await ev(`document.querySelector('[data-nwb-step] [data-value="page"]').click()`);
+    await wait(160);
+    await ev('settle()');
+    assert.equal(await ev('prefs().layout.doc.step'), 'page');
+    const at = (await ev('book().state()')).cursor;
+    await ev(`press('ArrowRight')`);
+    assert.equal((await ev('book().state()')).cursor, at + 1, '改成一次翻一页');
+    await ev(`document.querySelector('[data-nwb-step] [data-value="screen"]').click()`);
+    await wait(160);
+    await ev('settle()');
+
+    /* 竖排（从右往左翻）：第一页在最右，往左依次后翻 */
+    state = await ev(`pick('writing','v')`);
+    assert.equal(await ev('root().dataset.turn'), 'rtl');
+    await ev(`book().jumpTo(3)`);
+    state = await ev('book().state()');
+    assert.deepEqual((await ev(SCREEN)).map(page => page.page), [state.cursor + 2, state.cursor + 1, state.cursor], '竖排三页：从右往左依次是连续的几页');
+    assert.equal(await ev('overflowing()'), 0, '竖排三页不溢出');
+    await ev(`press('ArrowLeft')`);
+    assert.equal((await ev('book().state()')).cursor, state.cursor + 3, '竖排 ← 往后翻一屏');
+    await ev(`document.querySelector('[data-nwb-edge="left"]').click()`);
+    assert.equal((await ev('book().state()')).cursor, state.cursor + 6, '竖排点左边往后翻');
+    for (const width of [1920, 1280]) {
+      await size(width, width === 1920 ? 1080 : 800);
+      await ev(`book().openDrawer('settings')`);
+      for (const n of [0, 1, 2, 3, 4]) {
+        state = await cols(n);
+        if (n) assert.equal(state.cols, n, `竖排 ${width} 宽选 ${n} 页`);
+        else assert.ok((await ev(SCREEN)).every(page => page.lines >= 12), `竖排自动时每页至少 12 行（${width} 宽 ${state.cols} 页）`);
+        const screen = await ev(SCREEN);
+        assert.deepEqual(screen.map(page => page.page), Array.from({ length: state.cols }, (_, i) => state.cursor + state.cols - 1 - i), `竖排 ${width} 宽 ${state.cols} 页从右往左`);
+        if (shots) { await ev('book().closeDrawer()'); await shot(`cols-${n || 'auto'}-${width}-v`); await ev(`book().openDrawer('settings')`); }
+      }
+    }
+    await ev(`pick('writing','h')`);
+
+    /* 缩放窗口：以当前首句为锚，来回几次也停在同一句，那一句一直在屏上 */
+    await size(1920, 1080);
+    await ev(`book().openDrawer('settings')`);
+    await cols(0);
+    await ev('book().closeDrawer()');
+    await ev(`book().jumpTo(Math.floor(book().state().pages / 2))`);
+    const anchor = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    for (const [w, h] of [[1280, 800], [1600, 900], [1100, 760], [1920, 1080], [1280, 800], [1920, 1080]]) {
+      state = await size(w, h);
+      assert.deepEqual({ anchor: state.anchor, offset: state.offset }, anchor, `缩放到 ${w}×${h} 后还是那一句`);
+      const shown = (await ev(SCREEN)).map(page => page.page);
+      const page = await ev(`(() => { const starts = book().pageStarts(), offsets = book().pageOffsets(); let found = 0; starts.forEach((start, i) => { if (start < ${anchor.anchor} || (start === ${anchor.anchor} && offsets[i] <= ${anchor.offset})) found = i; }); return found; })()`);
+      assert.ok(shown.includes(page), `缩放到 ${w}×${h} 后那一句所在的页在屏上（${page} / ${shown}）`);
+    }
+
+    /* 每一页上都能点读 */
+    await ev(`book().openDrawer('settings')`);
+    await cols(4);
+    await ev('book().closeDrawer()');
+    await ev('book().jumpTo(4)');
+    for (let i = 0; i < 4; i++) {
+      const point = await ev(`(() => { const word = document.querySelectorAll('.nwb-book .nwb-slot')[${i}].querySelector('.nw-ja .rd-t'); if (!word) return null; const r = word.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      if (!point) continue;
+      const count = await ev('lookups.length');
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await browser.send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
+      await wait(200);
+      assert.ok(await ev('lookups.length') > count, `第 ${i + 1} 页上点正文开点读`);
+      await ev(`press('Escape')`);
+    }
+
+    /* 真实书本：自动 / 单页 / 双页，存在书本自己的版式里 */
+    state = await ev(`pick('view','book')`);
+    assert.equal(state.spread, true, '书本自动：宽窗口双页');
+    state = await cols(1);
+    assert.equal(state.spread, false, '书本选单页：宽窗口也单页');
+    assert.equal((await ev(SCREEN)).length, 1);
+    const single = state.cursor;
+    await ev(`press('ArrowRight')`);
+    await wait(50);
+    assert.equal((await ev('book().state()')).cursor, single + 1, '书本单页一次翻一页');
+    await ev('book().closeDrawer()');
+    await shot('cols-book-1-1920');
+    await ev(`book().openDrawer('settings')`);
+    await size(820, 800);
+    state = await cols(0);
+    assert.equal(state.spread, false, '书本自动：820 宽单页');
+    state = await cols(2);
+    assert.equal(state.spread, true, '书本选双页：820 宽也摊开');
+    assert.deepEqual([await ev('prefs().layout.book.cols'), await ev('prefs().layout.doc.cols')], [2, 4], '书本和普通文档各存各的');
+    t.diagnostic(`auto 1920=${wideAuto}`);
   } finally {
     await browser?.stop();
     await new Promise(resolve => server.close(resolve));

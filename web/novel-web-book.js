@@ -11,10 +11,15 @@ import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, e
 
 export const VIEWS = ['book', 'flow', 'doc'];
 export const LAYOUT_DEFAULTS = Object.freeze({
-  book: Object.freeze({ size: 18, track: 0.04, lh: 1.8, para: 0.3, margin: 44 }),
+  book: Object.freeze({ size: 18, track: 0.04, lh: 1.8, para: 0.3, margin: 44, cols: 0 }),
   flow: Object.freeze({ size: 19, track: 0.02, lh: 1.9, para: 0.9, margin: 48 }),
-  doc: Object.freeze({ size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }),
+  doc: Object.freeze({ size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56, cols: 0, step: 'screen' }),
 });
+/* 每屏页数（0 = 自动），和版式一起按模式存：书本最多摊开两页，普通文档最多并排四页 */
+export const PAGE_COLUMNS = Object.freeze({ book: Object.freeze([0, 1, 2]), doc: Object.freeze([0, 1, 2, 3, 4]) });
+const DOC_GAP = 28, DOC_MAX_W = 900, DOC_MIN_W = 280;
+/* 「自动」时每页正文至少要有这么宽才再多放一页：横排一行至少 28 个字，竖排一页至少 12 行 */
+const COMFORT = { h: 28, v: 12 };
 export const LAYOUT_RANGE = Object.freeze({ size: [13, 34, 1], track: [-0.05, 0.3, 0.01], lh: [1.2, 3, 0.05], para: [0, 2, 0.05], margin: [12, 120, 2] });
 const HINT_KEY = 'megulit-novel-web-hint';
 const FONT_DB = 'megulit-novel-fonts';
@@ -39,6 +44,8 @@ export function cleanBookPrefs(prefs, saved = {}) {
       const n = Number(from[key]);
       prefs.layout[view][key] = from[key] != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : LAYOUT_DEFAULTS[view][key];
     }
+    if (PAGE_COLUMNS[view]) prefs.layout[view].cols = PAGE_COLUMNS[view].includes(Number(from.cols)) ? Number(from.cols) : 0;
+    if (view === 'doc') prefs.layout[view].step = from.step === 'page' ? 'page' : 'screen';
   }
   const fonts = prefs.fonts && typeof prefs.fonts === 'object' ? prefs.fonts : {};
   const font = value => typeof value === 'string' && value && value.length < 120 ? value : 'auto';
@@ -57,6 +64,9 @@ const text = {
     writing: '文字方向', writings: { h: '横排', v: '竖排' }, turn: '翻页方向', turns: { rtl: '从右往左', ltr: '从左往右' },
     layoutOf: name => `「${name}」的版式`, layoutNote: '每种模式各存一套，切换模式时用它自己的。',
     fields: { size: '字号', track: '字间距', lh: '行距', para: '段间距', margin: '页边距' }, marginBook: '版心留白',
+    cols: '每屏页数', colsLabels: ['自动', '单页', '双页', '三页', '四页'], colsNow: n => `现在 ${n} 页`,
+    colsNote: '自动：窗口放得下几页就并排几页，每页一行的字数保持在读着舒服的范围。', colsNoteBook: '自动：窗口够宽就双页摊开，窄了单页。',
+    step: '翻页', steps: { screen: '一次翻一屏', page: '一次翻一页' },
     reset: '恢复默认', resetAll: '这个模式全部恢复默认',
     fonts: '字体', fontJa: '日文正文', fontZh: '译文', auto: '自动', bundled: 'MeguLit 自带', imported: '导入的字体', system: '本机字体',
     findFont: '找字体', importFont: '导入字体文件', importFailed: '这个文件不是能用的字体', importedOne: name => `已导入「${name}」`, noFont: '没有找到',
@@ -85,6 +95,9 @@ const text = {
     writing: 'Text direction', writings: { h: 'Horizontal', v: 'Vertical' }, turn: 'Page order', turns: { rtl: 'Right to left', ltr: 'Left to right' },
     layoutOf: name => `Layout for ${name}`, layoutNote: 'Each mode keeps its own layout.',
     fields: { size: 'Font size', track: 'Letter spacing', lh: 'Line height', para: 'Paragraph gap', margin: 'Margins' }, marginBook: 'Page margins',
+    cols: 'Pages per screen', colsLabels: ['Auto', 'One', 'Two', 'Three', 'Four'], colsNow: n => `showing ${n}`,
+    colsNote: 'Auto: as many pages side by side as the window holds, keeping each line a comfortable length.', colsNoteBook: 'Auto: an open spread when the window is wide enough, one page when it is narrow.',
+    step: 'Turn by', steps: { screen: 'Whole screen', page: 'One page' },
     reset: 'Reset', resetAll: 'Reset this mode',
     fonts: 'Fonts', fontJa: 'Japanese text', fontZh: 'Translation', auto: 'Auto', bundled: 'Bundled with MeguLit', imported: 'Imported', system: 'Installed fonts',
     findFont: 'Find a font', importFont: 'Import a font file', importFailed: 'That file is not a usable font', importedOne: name => `Imported ${name}`, noFont: 'No match',
@@ -113,6 +126,9 @@ const text = {
     writing: '文字の向き', writings: { h: '横書き', v: '縦書き' }, turn: 'めくる向き', turns: { rtl: '右から左', ltr: '左から右' },
     layoutOf: name => `「${name}」の組版`, layoutNote: 'モードごとに別々に保存されます。',
     fields: { size: '文字サイズ', track: '字間', lh: '行間', para: '段落の間', margin: '余白' }, marginBook: '版面の余白',
+    cols: '1 画面のページ数', colsLabels: ['自動', '1 ページ', '2 ページ', '3 ページ', '4 ページ'], colsNow: n => `いまは ${n} ページ`,
+    colsNote: '自動：ウィンドウの幅に収まるだけ並べ、1 行の長さは読みやすい範囲に保ちます。', colsNoteBook: '自動：幅が足りれば見開き、狭ければ 1 ページ。',
+    step: 'めくる単位', steps: { screen: '1 画面ずつ', page: '1 ページずつ' },
     reset: '初期値に戻す', resetAll: 'このモードをすべて初期値に',
     fonts: 'フォント', fontJa: '日本語本文', fontZh: '訳文', auto: '自動', bundled: 'MeguLit 同梱', imported: '読み込んだフォント', system: 'インストール済み',
     findFont: 'フォントを探す', importFont: 'フォントファイルを読み込む', importFailed: 'このファイルは使えるフォントではありません', importedOne: name => `「${name}」を読み込みました`, noFont: '見つかりません',
@@ -400,7 +416,7 @@ export function createBookReader(ctx) {
   const stage = $('[data-nwb-stage]'), bookEl = $('[data-nwb-book]'), flow = $('[data-nwb-flow]'), flowInner = $('[data-nwb-flow-inner]');
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
-  let pages = [], cursor = 0, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
+  let pages = [], cursor = 0, cols = 1, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
   /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方） */
   let moves = 0, pagesSource = null;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
@@ -442,19 +458,39 @@ export function createBookReader(ctx) {
     set('--nwb-font-zh', fontStack(prefs.fonts.zh, 'zh', system));
   }
 
+  /* 一屏放几页、每页多大。普通文档：选了几页就并排几页（窗口实在放不下才少放）；「自动」从四页往下试，
+     取每页正文还够宽（横排一行 ≥ 28 字、竖排一页 ≥ 12 行）的最多页数。书本：自动 = 原来的「够宽就摊开」 */
   function pageBox() {
     const W = stage.clientWidth, H = stage.clientHeight;
+    const L = layout(), want = L.cols || 0;
     if (prefs.view === 'doc') {
-      return { spread: false, w: Math.max(280, Math.min(W - 48, 900)), h: Math.max(320, H - 84) };
+      const h = Math.max(320, H - 84), room = W - 48;
+      const raw = n => (room - (n - 1) * DOC_GAP) / n;
+      const widthOf = n => Math.max(DOC_MIN_W, Math.min(DOC_MAX_W, Math.floor(raw(n))));
+      const fits = n => n === 1 || raw(n) >= DOC_MIN_W;
+      const comfortable = n => {
+        const inner = widthOf(n) - L.margin * 2;
+        return prefs.writing === 'v' ? inner / (L.size * L.lh) >= COMFORT.v : inner / (L.size * (1 + L.track)) >= COMFORT.h;
+      };
+      let n = want;
+      if (!n) { n = 1; for (let k = 4; k > 1; k--) if (fits(k) && comfortable(k)) { n = k; break; } }
+      while (n > 1 && !fits(n)) n--;
+      return { cols: n, w: widthOf(n), h };
     }
     let h = Math.max(320, H - 96);
     let pw = Math.round(h * 0.7);
-    const two = W >= 860 && W - 96 >= pw * 1.6;
+    let two = W >= 860 && W - 96 >= pw * 1.6;
+    if (want === 1) two = false;
+    else if (want === 2) two = W - 96 >= 2 * 260;
     if (two) pw = Math.min(pw, Math.floor((W - 96) / 2));
     else pw = Math.min(Math.max(pw, Math.min(560, W - 120)), W - 120);
     pw = Math.max(260, pw);
-    return { spread: two, w: pw, h };
+    return { cols: two ? 2 : 1, w: pw, h };
   }
+  /* 翻一下走几页：书本跨页一次两页；普通文档默认一次一屏，可改成一次一页 */
+  const stepOf = () => prefs.view === 'doc' && cols > 1 && layout().step === 'page' ? 1 : cols;
+  /* 含第 index 页的那一屏从第几页开始 */
+  const screenAt = index => stepOf() === 1 && cols > 1 ? Math.max(0, Math.min(index, pages.length - cols)) : index - (index % cols);
 
   /* ---------- 内容 ---------- */
   function blocksOf(html) {
@@ -485,6 +521,8 @@ export function createBookReader(ctx) {
     if (prefs.view === 'flow') {
       pages = [];
       pagesSource = null;
+      cols = 1;
+      spread = false;
       bookEl.replaceChildren();
       const blocks = blocksOf(source);
       flowInner.replaceChildren(...blocks);
@@ -496,10 +534,13 @@ export function createBookReader(ctx) {
     }
     flowInner.replaceChildren();
     const box = pageBox();
-    spread = prefs.view === 'book' && box.spread;
+    cols = box.cols;
+    spread = prefs.view === 'book' && cols === 2;
     root.style.setProperty('--nwb-page-w', box.w + 'px');
     root.style.setProperty('--nwb-page-h', box.h + 'px');
+    root.style.setProperty('--nwb-gap', DOC_GAP + 'px');
     root.dataset.spread = spread ? 'two' : 'one';
+    root.dataset.cols = String(cols);
     const blocks = blocksOf(source);
     const plates = new Map();
     const images = blocks.filter(block => block.classList.contains('nw-img'));
@@ -526,11 +567,14 @@ export function createBookReader(ctx) {
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
-    if (typeof at === 'number') target = pageOfPlace(at, 0);
-    else if (at && typeof at === 'object') target = pageOfPlace(at.ord, at.offset);
-    cursor = spread ? target - (target % 2) : target;
-    paintPages();
+    /* 重排（换字号、换窗口、换每屏页数）时锚点是原来那一句：那一页在这一屏里就行，不把锚点挪到这一屏的第一页，来回缩放不往前漂 */
+    const place = typeof at === 'number' ? { ord: at, offset: 0 } : at && typeof at === 'object' ? { ord: at.ord, offset: at.offset || 0 } : null;
+    if (place) target = pageOfPlace(place.ord, place.offset);
+    cursor = screenAt(target);
+    paintPages(place);
     paintChrome();
+    const now = drawer.querySelector('[data-nwb-cols-now]');
+    if (now) now.textContent = t.colsNow(cols);
     ctx.onLaidOut?.();
   }
 
@@ -564,8 +608,14 @@ export function createBookReader(ctx) {
     return el;
   }
 
-  /* 一个跨页里左右两边各是哪一页 */
-  const sidesOf = first => spread ? (prefs.turn === 'rtl' ? { right: first, left: first + 1 } : { left: first, right: first + 1 }) : { center: first };
+  /* 一个跨页里左右两边各是哪一页；普通文档多页并排时从左到右依次是 p0、p1…，从右往左翻时第一页在最右 */
+  const sidesOf = first => {
+    if (spread) return prefs.turn === 'rtl' ? { right: first, left: first + 1 } : { left: first, right: first + 1 };
+    if (cols <= 1) return { center: first };
+    const list = Array.from({ length: cols }, (_, i) => first + i);
+    if (prefs.turn === 'rtl') list.reverse();
+    return Object.fromEntries(list.map((index, i) => ['p' + i, index]));
+  };
 
   function sheet(sides) {
     const el = document.createElement('div');
@@ -575,7 +625,7 @@ export function createBookReader(ctx) {
     const readSide = prefs.turn === 'rtl' ? 'right' : 'left';
     el.style.setProperty('--nwb-depth-' + readSide, (2 + done * 9).toFixed(1) + 'px');
     el.style.setProperty('--nwb-depth-' + (readSide === 'left' ? 'right' : 'left'), (2 + (1 - done) * 9).toFixed(1) + 'px');
-    for (const side of spread ? ['left', 'right'] : ['center']) {
+    for (const side of spread ? ['left', 'right'] : Object.keys(sides)) {
       const slot = document.createElement('div');
       slot.className = 'nwb-slot';
       slot.dataset.side = side;
@@ -587,11 +637,11 @@ export function createBookReader(ctx) {
     return el;
   }
 
-  function paintPages() {
+  function paintPages(place) {
     finishTurn();
     bookEl.replaceChildren(sheet(sidesOf(cursor)));
     placeEdges();
-    reportPosition();
+    reportPosition(place);
   }
 
   function placeEdges() {
@@ -613,11 +663,10 @@ export function createBookReader(ctx) {
   function turn(delta) {
     if (prefs.view === 'flow' || !pages.length) return false;
     finishTurn();
-    const step = spread ? 2 : 1;
     const from = cursor;
-    const target = from + delta * step;
-    if (target < 0) { ctx.onEdge(-1); return true; }
-    if (target >= pages.length) { ctx.onEdge(1); return true; }
+    if (delta > 0 && from + cols >= pages.length) { ctx.onEdge(1); return true; }
+    if (delta < 0 && from <= 0) { ctx.onEdge(-1); return true; }
+    const target = screenAt(Math.max(0, from + delta * stepOf()));
     cursor = target;
     moves++;
     if (reduced.matches) fade();
@@ -720,7 +769,7 @@ export function createBookReader(ctx) {
   function jumpTo(index) {
     if (!pages.length) return;
     const clamped = Math.max(0, Math.min(pages.length - 1, index));
-    cursor = spread ? clamped - (clamped % 2) : clamped;
+    cursor = screenAt(clamped);
     moves++;
     paintPages();
     paintChrome();
@@ -736,8 +785,9 @@ export function createBookReader(ctx) {
   }
 
   /* ---------- 位置 ---------- */
-  function reportPosition() {
+  function reportPosition(place) {
     if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; }
+    else if (place) { anchor = place.ord; anchorOffset = place.offset; }
     else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
     ctx.onPosition?.(anchor, anchorOffset);
   }
@@ -782,7 +832,7 @@ export function createBookReader(ctx) {
       scrub.max = String(Math.max(0, pages.length - 1));
       scrub.value = String(cursor);
       scrub.style.direction = prefs.turn === 'rtl' ? 'rtl' : 'ltr';
-      const last = spread && cursor + 1 < pages.length ? cursor + 2 : cursor + 1;
+      const last = Math.min(pages.length, cursor + cols);
       folio.textContent = t.pageOf(last > cursor + 1 ? `${cursor + 1}–${last}` : cursor + 1, pages.length);
     }
     const shelf = $('[data-nwb-shelf]');
@@ -1010,13 +1060,22 @@ export function createBookReader(ctx) {
     };
     const fontRow = lang => `<div class="nwb-font" data-nwb-font="${lang}"><span>${esc(lang === 'ja' ? t.fontJa : t.fontZh)}</span>
       <button type="button" class="nwb-font-current" data-nwb-font-open="${lang}" style="font-family:${esc(fontStack(prefs.fonts[lang], lang, system))}">${esc(fontName(prefs.fonts[lang]))}</button></div>`;
+    /* 每屏页数（书本：自动 / 单页 / 双页；普通文档：自动 / 一到四页）和普通文档的翻页步长 */
+    const colsRow = () => {
+      const list = PAGE_COLUMNS[prefs.view];
+      if (!list) return '';
+      const small = (attr, values, labels, current) => `<div class="nwb-seg nwb-seg-small" role="group" ${attr}>${values.map(value => `<button type="button" data-value="${value}" aria-pressed="${current === value}">${esc(labels[value])}</button>`).join('')}</div>`;
+      return `<div class="nwb-cols" data-nwb-cols-row><h4>${esc(t.cols)}</h4>${small('data-nwb-cols', list, t.colsLabels, L.cols)}
+        <p class="nwb-note">${esc(prefs.view === 'book' ? t.colsNoteBook : t.colsNote)} <span data-nwb-cols-now>${esc(t.colsNow(cols))}</span></p>
+        ${prefs.view === 'doc' ? `<h4>${esc(t.step)}</h4>${small('data-nwb-step', ['screen', 'page'], t.steps, L.step)}` : ''}</div>`;
+    };
     const bp = w.prefs;
     const radio = (name, values) => `<div class="nwb-seg nwb-seg-small" role="group" data-nwb-bi="${name}">${values.map(value => `<button type="button" data-value="${value}" aria-pressed="${prefs[name] === value}">${esc(bp[value])}</button>`).join('')}</div>`;
     const check = name => `<label class="nwb-check"><input type="checkbox" data-nwb-bi-check="${name}" ${prefs[name] ? 'checked' : ''}><span>${esc(bp[name])}</span></label>`;
     drawer.innerHTML = drawerHead(t.settings) + `<div class="nwb-drawer-body">
       <section><h3>${esc(t.view)}</h3>${seg('view', VIEWS, t.views, t.viewNotes)}</section>
       <section><h3>${esc(t.writing)}</h3>${seg('writing', ['h', 'v'], t.writings)}<h3>${esc(t.turn)}</h3>${seg('turn', ['rtl', 'ltr'], t.turns)}</section>
-      <section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${Object.keys(LAYOUT_RANGE).map(field).join('')}
+      <section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
         <button type="button" class="nwb-btn nwb-wide" data-nwb-reset-all>${ICONS.reset}<span>${esc(t.resetAll)}</span></button></section>
       <section><h3>${esc(t.fonts)}</h3>${fontRow('ja')}${fontRow('zh')}<div class="nwb-font-pick" data-nwb-font-pick hidden></div>
         <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>
@@ -1103,6 +1162,12 @@ export function createBookReader(ctx) {
       prefs[name] = target.dataset.value;
       /* 竖排默认从右往左翻，横排默认从左往右翻 */
       if (name === 'writing') prefs.turn = prefs.writing === 'v' ? 'rtl' : 'ltr';
+      changed('look');
+    } else if (target.closest('[data-nwb-cols]') && target.dataset.value != null) {
+      layout().cols = Number(target.dataset.value);
+      changed('look');
+    } else if (target.closest('[data-nwb-step]') && target.dataset.value) {
+      layout().step = target.dataset.value;
       changed('look');
     } else if (target.closest('[data-nwb-bi]') && target.dataset.value) {
       prefs[target.closest('[data-nwb-bi]').dataset.nwbBi] = target.dataset.value;
@@ -1357,7 +1422,7 @@ export function createBookReader(ctx) {
     closeDrawer,
     relayout: () => relayout({ ord: anchor, offset: anchorOffset }),
     ready: () => ready,
-    state: () => ({ view: prefs.view, cursor, pages: pages.length, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
+    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),
     pageStarts: () => pages.map(page => page.start),
