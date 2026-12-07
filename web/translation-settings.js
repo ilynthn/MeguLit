@@ -13,6 +13,9 @@ const EMPTY={typical:{line:50,entry:81,fixed:200,current:25,profile:200},range:[
 /* local: a model on this computer (core/providers.cjs localEngine): no bill, and its previous lines stay within localTokens
    (core/context-budget.cjs LOCAL_TOKENS, a 4k window; as many characters as tokens). context: whether the engine is sent previous
    lines at all (sendsContext); profile: whether it is sent the game profile (sendsMemory); billing: 'tokens' or 'chars' (billing) */
+/* what a line sends, in three parts: the previous lines (their source and translation, what the character budget counts and the
+   strip above shows), the instructions and format (the system prompt, the line itself, the JSON around the entries), the game
+   profile (core/game-memory.cjs forRequest, measured through core/usage-meter.cjs; a typical excerpt before any was measured) */
 function sendChars(values,meter){
  const {contextLines,contextChars,memoryTokens=600,contextEnabled=true,local=false,context=true,profile=true,localTokens=1500}=values;
  const t=meter.typical,m=meter.engines?.[values.key]||null;
@@ -22,53 +25,65 @@ function sendChars(values,meter){
  const reserve=withProfile&&local?Math.min(Number(memoryTokens),localTokens/2):0;
  const room=local?Math.max(500,Math.min(budget,localTokens-reserve)):budget;
  const line=m?.line??t.line,entry=m?.entry??t.entry,sent=lines?Math.min(lines,Math.floor(room/line)):0;
- const memory=withProfile?Math.min(m?.profile??t.profile,Number(memoryTokens)*2):0;
- return {chars:(m?.fixed??t.fixed)+sent*entry+memory,lines,sent,line,memory,measured:m};
+ const parts={context:sent*line,format:(m?.fixed??t.fixed)+sent*(entry-line),profile:withProfile?Math.min(m?.profile??t.profile,Number(memoryTokens)*2):0};
+ return {chars:parts.context+parts.format+parts.profile,parts,lines,sent,line,memory:parts.profile,measured:m};
 }
 export function estimate(values,meter=EMPTY){
  const m=meter.engines?.[values.key]||null,price=Number(values.contextPrice)>0?Number(values.contextPrice):0,local=values.local===true;
  /* machine translation: the characters of the line. DeepL is given the previous lines as context, which it does not bill */
  if(values.billing==='chars'){const own=sendChars({...values,memoryTokens:0},meter),chars=m?.chars??meter.typical.current;
-  return {billing:'chars',chars,perThousand:chars*1000,measured:m?m.n:0,context:!!own.lines,local,lines:own.lines,sent:own.sent,memory:0,line:own.line};}
+  return {billing:'chars',chars,perThousand:chars*1000,measured:m?m.n:0,context:!!own.lines,local,lines:own.lines,sent:own.sent,memory:0,line:own.line,parts:own.parts};}
  const own=sendChars(values,meter),saver=sendChars({...values,...PRESETS.saver},meter);
  const ratio=m?.ratio??null,[lo,hi]=meter.range;
  const input=ratio?own.chars*ratio:null,low=own.chars*lo,high=own.chars*hi;
  const per=n=>n*1000,cost=n=>price&&!local?per(n)/1e6*price:null;
- return {billing:'tokens',chars:own.chars,ratio:own.chars/saver.chars,tokensPerChar:ratio,measured:ratio?m.measured:0,input,low,high,
-  perThousand:input===null?null:per(input),perThousandLow:per(low),perThousandHigh:per(high),price:cost(input??0),priceLow:cost(low),priceHigh:cost(high),
-  local,context:!!own.lines||own.memory>0,localTokens:values.localTokens||1500,memory:own.memory,memoryTokens:ratio?own.memory*ratio:null,lines:own.lines,sent:own.sent,line:own.line};
+ return {billing:'tokens',chars:own.chars,parts:own.parts,ratio:own.chars/saver.chars,tokensPerChar:ratio,measured:ratio?m.measured:0,input,low,high,
+  perThousand:input===null?null:per(input),perThousandLow:per(low),perThousandHigh:per(high),price:input===null?null:cost(input),priceLow:cost(low),priceHigh:cost(high),
+  local,context:!!own.lines||own.memory>0,localTokens:values.localTokens||1500,memory:own.memory,lines:own.lines,sent:own.sent,line:own.line};
 }
-const fmt=(n,locale)=>Math.round(n).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
-/* an estimate is not given to the token: two significant figures */
+const tag=locale=>locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US';
+const fmt=(n,locale)=>Math.round(n).toLocaleString(tag(locale));
+/* nothing here is given to the last unit: two significant figures, the same rounding for a part and for the strip that shows it */
 const rough=n=>{if(!(n>0))return 0;const p=10**Math.max(0,Math.floor(Math.log10(n))-1);return Math.round(n/p)*p;};
-const money=v=>v===null?'':v<0.01?'<0.01':v.toFixed(2);
-const tenK=(n,locale)=>(n/1e4).toLocaleString(locale==='ja'?'ja-JP':'zh-CN',{maximumFractionDigits:n<1e5?1:0});
-export function estimateText(values,locale,meter=EMPTY){
- const e=estimate(values,meter);
+export const roughChars=rough;
+const money=(v,locale)=>v.toLocaleString(tag(locale),{maximumSignificantDigits:2});
+const tenK=(n,locale)=>(rough(n)/1e4).toLocaleString(tag(locale),{maximumFractionDigits:n<1e5?1:0});
+const span=(a,b,locale,sep)=>a===b?a:`${a}${sep}${b}`;
+/* two lines: the numbers, then what they mean. estimateText joins them with a line break; the page shows them as two lines */
+export function estimateLines(values,locale,meter=EMPTY){
+ const e=estimate(values,meter),dash=locale==='ja'?'〜':'–';
  if(e.billing==='chars'){
-  const per=e.measured?({zh:`按你最近 ${e.measured} 句实测，每句约 ${fmt(e.chars,locale)} 字`,en:`measured on your last ${e.measured} lines, about ${fmt(e.chars,locale)} characters per line`,ja:`最近の ${e.measured} 文の実測で 1 文あたり約 ${fmt(e.chars,locale)} 文字`})[locale]
-   :({zh:`每句约 ${fmt(e.chars,locale)} 字（估算，按一句 ${e.chars} 个日文字）`,en:`about ${fmt(e.chars,locale)} characters per line (an estimate for a ${e.chars}-character line)`,ja:`1 文あたり約 ${fmt(e.chars,locale)} 文字（見積もり：1 文 ${e.chars} 文字として）`})[locale];
+  const c=fmt(rough(e.chars),locale);
+  const numbers=({zh:`每句约 ${c} 字 · 每千句约 ${tenK(e.perThousand,locale)} 万字`,en:`About ${c} characters per line · ${fmt(rough(e.perThousand),locale)} characters per 1,000 lines`,ja:`1 文あたり約 ${c} 文字 · 1,000 文で約 ${tenK(e.perThousand,locale)} 万文字`})[locale];
   const lead=e.context?({zh:'前文只作为参考发给这个引擎，不计入用量。',en:'The previous lines go to this engine as reference only and are not billed. ',ja:'文脈は参考として送るだけで、利用量には数えません。'})[locale]
    :({zh:'这个引擎不参考前文，句数和字数上限对它不起作用。',en:'This engine is not sent previous lines, so the line count and character budget do not apply. ',ja:'このエンジンには文脈を送らないため、文数と文字数上限は影響しません。'})[locale];
-  if(locale==='en')return `${lead}Machine translation counts characters, not tokens: ${per}; ${fmt(e.perThousand,locale)} characters per 1,000 lines.`;
-  if(locale==='ja')return `${lead}機械翻訳はトークンではなく文字数で数えます：${per}、1,000 文で約 ${tenK(e.perThousand,locale)} 万文字。`;
-  return `${lead}机器翻译按字数计量，不按 token：${per}，每千句约 ${tenK(e.perThousand,locale)} 万字。`;
+  const how=e.measured?({zh:`机器翻译按字数计量，不按 token（按你最近 ${e.measured} 句实测）`,en:`Machine translation counts characters, not tokens (measured on your last ${e.measured} lines)`,ja:`機械翻訳はトークンではなく文字数で数えます（最近の ${e.measured} 文の実測）`})[locale]
+   :({zh:`机器翻译按字数计量，不按 token（估算：按一句 ${e.chars} 个日文字）`,en:`Machine translation counts characters, not tokens (an estimate for a ${e.chars}-character line)`,ja:`機械翻訳はトークンではなく文字数で数えます（見積もり：1 文 ${e.chars} 文字として）`})[locale];
+  return [numbers,lead+how];
  }
- if(!e.context)return ({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和字数上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and character budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数と文字数上限は影響しません'})[locale]||'';
- const measured=e.input!==null,r=measured?e.tokensPerChar.toFixed(2):'',[lo,hi]=meter.range,ratio=e.ratio.toFixed(1);
- const mem=!e.memory?'':measured?({zh:`（含游戏档案约 ${fmt(e.memoryTokens,locale)} token）`,en:` (about ${fmt(e.memoryTokens,locale)} of them for the game profile)`,ja:`（うちゲームプロファイル約 ${fmt(e.memoryTokens,locale)}）`})[locale]
-  :({zh:`（含游戏档案约 ${fmt(rough(e.memory),locale)} 字）`,en:` (about ${fmt(rough(e.memory),locale)} of them for the game profile)`,ja:`（うちゲームプロファイル約 ${fmt(rough(e.memory),locale)} 文字）`})[locale];
- const tokensLine=measured?({zh:`按你最近 ${e.measured} 句实测（这个服务每字约 ${r} token），每句约 ${fmt(e.input,locale)} 输入 token${mem}`,en:`Measured on your last ${e.measured} lines (${r} tokens per character with this service): about ${fmt(e.input,locale)} input tokens per line${mem}`,ja:`最近の ${e.measured} 文の実測（このサービスは 1 文字約 ${r} トークン）で、1 文あたり入力約 ${fmt(e.input,locale)} トークン${mem}`})[locale]
-  :({zh:`估算：每句约发送 ${fmt(rough(e.chars),locale)} 字${mem}。各家服务商切分 token 的方法不同，每字约合 ${lo}–${hi} token，即每句约 ${fmt(rough(e.low),locale)}–${fmt(rough(e.high),locale)} 输入 token`,en:`Estimate: about ${fmt(rough(e.chars),locale)} characters sent per line${mem}. Every provider splits text into tokens its own way, ${lo} to ${hi} tokens per character, so about ${fmt(rough(e.low),locale)} to ${fmt(rough(e.high),locale)} input tokens per line`,ja:`見積もり：1 文あたり約 ${fmt(rough(e.chars),locale)} 文字を送信${mem}。トークンの区切り方はサービスごとに違い、1 文字あたり約 ${lo}〜${hi} トークン、つまり 1 文あたり入力約 ${fmt(rough(e.low),locale)}〜${fmt(rough(e.high),locale)} トークン`})[locale];
- const later=measured?'':({zh:'；用这个引擎翻译几句后，这里改按实测显示',en:'; once this engine has translated a few lines, this shows what they really cost',ja:'。このエンジンで数文訳すと実測に切り替わります'})[locale];
- if(e.local)return tokensLine+({zh:`。本地模型，不计费；前文和游戏档案按本地服务实际的窗口带（读不到窗口时按 4k，最多约 ${fmt(e.localTokens,locale)} 字），句数多时会少带几句。前文越长，每句越慢`+later,
-  en:`. Local model, no charge; the previous lines and the game profile fill the window the local server reports (when it reports none, a 4k window: at most about ${fmt(e.localTokens,locale)} characters), and fewer lines are sent when needed. Longer context makes each line slower`+later,
-  ja:`。ローカルモデルのため料金はかかりません。文脈とゲームプロファイルはローカルサーバーが報告する実際の窓に合わせて送ります（報告がなければ 4k とみなし最大約 ${fmt(e.localTokens,locale)} 文字）。文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります`+later})[locale];
- const cost=measured?money(e.price):e.priceLow===null?'':`${money(e.priceLow)}–${money(e.priceHigh)}`;
- if(locale==='en')return `${tokensLine}, ${ratio}× the saver preset (8 lines, no profile); `+(measured?`${(e.perThousand/1e6).toFixed(2)}M tokens per 1,000 lines`:`${(e.perThousandLow/1e6).toFixed(1)}M to ${(e.perThousandHigh/1e6).toFixed(1)}M tokens per 1,000 lines`)+(cost?`, about ${cost} at your price`:'; enter your price to see the cost')+later+'. With a provider that caches prompts, most previous lines are billed at the cached price.';
- if(locale==='ja')return `${tokensLine}、節約（8 文・プロファイルなし）の ${ratio} 倍。1,000 文で約 `+(measured?`${tenK(e.perThousand,locale)} 万トークン`:`${tenK(rough(e.perThousandLow),locale)}〜${tenK(rough(e.perThousandHigh),locale)} 万トークン`)+(cost?`、入力した料金で約 ${cost}`:'。料金を入れると費用も表示します')+later+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。';
- return `${tokensLine}，是「省钱」（8 句、不带档案）的 ${ratio} 倍；每千句约 `+(measured?`${tenK(e.perThousand,locale)} 万 token`:`${tenK(rough(e.perThousandLow),locale)}–${tenK(rough(e.perThousandHigh),locale)} 万 token`)+(cost?`，按你填的价格约 ${cost}`:'，填上价格即可显示花费')+later+'。服务商支持前缀缓存时，大部分前文按缓存价计费。';
+ if(!e.context)return [({zh:'当前引擎不参考前文（或已关闭上下文翻译），句数和字数上限对它不起作用',en:'This engine is not sent previous lines (or context translation is off); the line count and character budget do not apply',ja:'このエンジンには文脈を送りません（または文脈翻訳がオフ）。文数と文字数上限は影響しません'})[locale]||''];
+ const measured=e.input!==null,[lo,hi]=meter.range,ratio=e.ratio.toFixed(1);
+ const x=rough(e.parts.context),y=rough(e.parts.format),z=rough(e.parts.profile),total=fmt(x+y+z,locale);
+ const label=({zh:['前文','指令与格式','游戏档案'],en:['previous lines','instructions and format','game profile'],ja:['文脈','指示と書式','ゲームプロファイル']})[locale];
+ const unit=({zh:' 字',en:'',ja:' 文字'})[locale],parts=[[label[0],x],[label[1],y],...(z?[[label[2],z]]:[])].map(([k,v])=>`${k} ${fmt(v,locale)}${unit}`).join(' + ');
+ const split=({zh:`其中${parts}。`,en:`Of which ${parts}. `,ja:`内訳：${parts}。`})[locale];
+ const tokens=measured?fmt(rough(e.input),locale):span(fmt(rough(e.low),locale),fmt(rough(e.high),locale),locale,dash);
+ const perK=e.price!==null?money(e.price,locale):e.priceLow!==null?span(money(e.priceLow,locale),money(e.priceHigh,locale),locale,dash):null;
+ const tokensK=measured?(locale==='en'?`${money(e.perThousand/1e6,locale)}M`:`${tenK(e.perThousand,locale)} 万`):(locale==='en'?`${money(e.perThousandLow/1e6,locale)}M${dash}${money(e.perThousandHigh/1e6,locale)}M`:`${tenK(e.perThousandLow,locale)}${dash}${tenK(e.perThousandHigh,locale)} 万`);
+ const numbers=({zh:`每句约 ${total} 字 · 约 ${tokens} token`+(e.local?'':perK?` · 每千句约 ${perK}`:` · 每千句约 ${tokensK} token`),
+  en:`About ${total} characters per line · about ${tokens} tokens`+(e.local?'':perK?` · about ${perK} per 1,000 lines`:` · ${tokensK} tokens per 1,000 lines`),
+  ja:`1 文あたり約 ${total} 文字 · 約 ${tokens} トークン`+(e.local?'':perK?` · 1,000 文で約 ${perK}`:` · 1,000 文で約 ${tokensK}トークン`)})[locale];
+ const basis=measured?({zh:`按你最近 ${e.measured} 句实测：这个服务每字约 ${e.tokensPerChar.toFixed(2)} token。`,en:`Measured on your last ${e.measured} lines: ${e.tokensPerChar.toFixed(2)} tokens per character with this service. `,ja:`最近の ${e.measured} 文の実測：このサービスは 1 文字約 ${e.tokensPerChar.toFixed(2)} トークン。`})[locale]
+  :({zh:`估算：各家服务商切分 token 的方法不同，每字约合 ${lo}–${hi} token；用这个引擎翻译几句后改按实测显示。`,en:`Estimate: every provider splits text into tokens its own way, ${lo} to ${hi} tokens per character; once this engine has translated a few lines, this shows what they really cost. `,ja:`見積もり：トークンの区切り方はサービスごとに違い、1 文字あたり約 ${lo}〜${hi} トークン。このエンジンで数文訳すと実測に切り替わります。`})[locale];
+ if(e.local)return [numbers,split+basis+({zh:`本地模型，不计费；前文和游戏档案按本地服务实际的窗口带（读不到窗口时按 4k，最多约 ${fmt(e.localTokens,locale)} 字），句数多时会少带几句。前文越长，每句越慢。`,
+  en:`Local model, no charge; the previous lines and the game profile fill the window the local server reports (when it reports none, a 4k window: at most about ${fmt(e.localTokens,locale)} characters), and fewer lines are sent when needed. Longer context makes each line slower.`,
+  ja:`ローカルモデルのため料金はかかりません。文脈とゲームプロファイルはローカルサーバーが報告する実際の窓に合わせて送ります（報告がなければ 4k とみなし最大約 ${fmt(e.localTokens,locale)} 文字）。文数が多いと少なめに送ります。文脈が長いほど 1 文ごとに遅くなります。`})[locale]];
+ const note=({zh:`是「省钱」（8 句、不带档案）的 ${ratio} 倍`+(perK?'，费用按你填的价格':'，填上价格即可显示花费')+'。服务商支持前缀缓存时，大部分前文按缓存价计费。',
+  en:`${ratio}× the saver preset (8 lines, no profile)`+(perK?', the cost at your price':'; enter your price to see the cost')+'. With a provider that caches prompts, most previous lines are billed at the cached price.',
+  ja:`節約（8 文・プロファイルなし）の ${ratio} 倍`+(perK?'。費用は入力した料金で計算':'。料金を入れると費用も表示します')+'。プロンプトキャッシュのあるサービスでは、文脈の大半がキャッシュ料金になります。'})[locale];
+ return [numbers,split+basis+note];
 }
+export function estimateText(values,locale,meter=EMPTY){return estimateLines(values,locale,meter).join('\n');}
 export function downloadProgress(job){return job?.total>0?Math.min(job.state==='done'?100:99,Math.max(0,job.received/job.total*100)):null;}
 const ui={zh:{models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
  download:'下载',install:'下载并安装',cancel:'取消下载',use:'使用此模型',installed:'已安装',idle:'未安装',downloading:'下载中',cancelled:'已取消',error:'下载失败，可重试',start:'启动本地服务',starting:'正在加载模型',
@@ -203,7 +218,7 @@ export function mountContextEstimate({form,row,locale,esc,providers={},localToke
   const billing=meta.billing==='chars'?'chars':'tokens',model=(value('model')?.value||meta.model||'').trim();
   const values={contextLines:Number(value('contextLines')?.value),contextChars:Number(value('contextChars')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
    contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,profile:meta.memory!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens,billing,key:provider+'|'+(billing==='chars'?'':model)};
-  note.textContent=estimateText(values,locale,meter||EMPTY);drawView(view,estimate(values,meter||EMPTY),{locale,esc,max:Number(value('contextLines')?.max)||80,enabled:values.contextEnabled,engine:values.context});};
+  note.replaceChildren(...estimateLines(values,locale,meter||EMPTY).map((text,i)=>Object.assign(document.createElement('span'),{className:i?'ce-note':'ce-numbers',textContent:text})));drawView(view,estimate(values,meter||EMPTY),{locale,esc,max:Number(value('contextLines')?.max)||80,enabled:values.contextEnabled,engine:values.context});};
  for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
  form.addEventListener('input',show);form.addEventListener('change',show);show();
  return {box,show};
@@ -214,7 +229,8 @@ export function contextCaption(e,{locale,enabled,engine}){
  const n=v=>Math.round(v).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
  if(!enabled)return ({zh:'上下文翻译已关闭：只译当前这一句',en:'Context translation is off: only the current line is sent',ja:'文脈翻訳はオフ：今の文だけを送ります'})[locale]||'';
  if(!engine)return ({zh:'这个引擎不参考前文：只译当前这一句',en:'This engine is not sent previous lines: only the current line',ja:'このエンジンには文脈を送りません：今の文だけ'})[locale]||'';
- const cut=e.lines-e.sent,chars=n(e.sent*e.line);
+ /* the same number, rounded the same way, as 前文 in the estimate below */
+ const cut=e.lines-e.sent,chars=n(roughChars(e.parts.context));
  if(locale==='en')return `Translating the red line also sends the ${n(e.sent)} lines before it (about ${chars} characters)`+(cut>0?`; ${n(cut)} more are past the character budget`:'');
  if(locale==='ja')return `赤い文を訳すとき、直前の ${n(e.sent)} 文（約 ${chars} 文字）も送ります`+(cut>0?`。残り ${n(cut)} 文は文字数上限を超えるため送りません`:'');
  return `翻译红色这句时，会一起发送前面 ${n(e.sent)} 句（约 ${chars} 字）`+(cut>0?`；另外 ${n(cut)} 句超出字数上限，不发送`:'');

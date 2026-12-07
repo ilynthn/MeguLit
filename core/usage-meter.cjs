@@ -38,10 +38,10 @@ function usageOf(body){
 }
 
 /* one sample from a request: messages, the text sent (all of it, as the service reads it); previous, the previous lines in it;
-   profile, the game profile excerpt in it; reply, the translation; usage, usageOf the answer (absent for machine translation) */
+   profile, the game profile it carried (core/game-memory.cjs forRequest, whose chars count it); reply, the translation; usage, usageOf the answer (absent for machine translation) */
 function sample({messages,text,previous=[],profile=null,reply='',usage=null}){
  const sent=messages?messages.reduce((n,m)=>n+chars(m.content),0):chars(text);
- const out={chars:sent,lines:previous.length,lineChars:previous.reduce((n,h)=>n+lineChars(h),0),contextChars:previous.length?chars(JSON.stringify(previous)):0,profileChars:profile?chars(JSON.stringify(profile)):0};
+ const out={chars:sent,lines:previous.length,lineChars:previous.reduce((n,h)=>n+lineChars(h),0),contextChars:previous.length?chars(JSON.stringify(previous)):0,profileChars:profile?.notes?profile.chars:0};
  if(usage){out.input=usage.input;out.output=usage.output;out.outChars=chars(reply);}
  return out;
 }

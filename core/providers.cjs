@@ -173,7 +173,6 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
     const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
     const memory = require('./game-memory.cjs');
-    const about = lang === 'en' ? 'Characters and terms of this game: keep names consistent; aliases name the same character. firstPerson is their self-reference, calls how they address others, and style and tics how they speak.' : '本作品的人物和术语：名称和 aliases（别名）有 zh 时统一按 zh 译；firstPerson 是自称，calls 是对别人的称呼，style 和 tics 是说话方式。';
     const memoryTokens = (options.memoryTokens === undefined || options.memoryTokens === null ? memory.EXCERPT.tokens : Math.max(0,Number(options.memoryTokens)||0));
     const withMemory = sendsMemory(options.provider) && !!options.gameMemory && memoryTokens > 0;
     /* on a model on this computer the profile's share is set aside first, a fixed amount, so the previous lines keep their block
@@ -182,7 +181,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     /* a local window is in tokens: the previous lines get at most as many characters (core/context-budget.cjs LOCAL_TOKENS) */
     const contextChars = local ? Math.max(budget.CHARS.min, Math.min(budget.budgetOf(options), localTokens - reserve)) : budget.budgetOf(options);
     let context = budget.pick(candidates,{...options,contextChars},next);
-    const notes = withMemory ? memory.excerpt(options.gameMemory, text, context.map(h=>h.source), (local ? reserve : memoryTokens) - budget.tokens(about) - 8, {lang}) : null;
+    const profile = withMemory ? memory.forRequest(options.gameMemory, text, context.map(h=>h.source), local ? reserve : memoryTokens, {lang}) : null;
+    const about = profile?.about || '', notes = profile?.notes || null;
     context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     const usageKey = meter.keyOf(options.provider, (options.model || ENGINES[options.provider]?.model || (options.provider === 'gpt' ? 'gpt-4.1-mini' : '')).trim(), billing(options.provider));
     if (options.provider === 'google') {
@@ -271,7 +271,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
       const body = await response.json(), reply = completionText(singleResult(body?.choices)?.message?.content);
       /* the tokens the service counted for what was sent (core/usage-meter.cjs); Sakura's prompt carries no JSON previous lines */
       const usage = meter.usageOf(body);
-      if (usage) measure(usageKey, { messages:payload.messages, previous:sakuraOptions ? [] : previous, profile:sakuraOptions ? null : notes, reply:typeof reply === 'string' ? reply : '', usage });
+      if (usage) measure(usageKey, { messages:payload.messages, previous:sakuraOptions ? [] : previous, profile:sakuraOptions ? null : profile, reply:typeof reply === 'string' ? reply : '', usage });
       return reply;
     };
     const pending = queue.then(async () => {

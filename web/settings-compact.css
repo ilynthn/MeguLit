@@ -154,6 +154,10 @@ html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-topic.sc-off{display:none!important}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-extra .context-presets{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 2px}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-extra .context-estimate{margin:6px 0 2px;max-width:820px;line-height:1.6}
+/* 2026-12-08 the estimate in two lines: what one line sends and costs, then what the numbers rest on */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-extra .context-estimate>span{display:block}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-extra .context-estimate>.ce-numbers{color:var(--mgc-ink);font-variant-numeric:tabular-nums}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-extra .context-estimate>.ce-note{margin-top:2px}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-moved .sc-tiles{margin-top:6px}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sc-topic .sc-cell input:is([type=number],[type=text]):not([data-slider-number]){width:100%!important;max-width:260px!important;height:36px!important;margin:0!important;align-self:flex-start!important;border:0!important;border-radius:10px!important;background:color-mix(in srgb,var(--t-text,#fff) 6%,transparent)!important;box-shadow:inset 0 0 0 1px var(--mgc-glass-line)!important}
 

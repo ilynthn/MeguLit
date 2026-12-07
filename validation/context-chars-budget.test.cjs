@@ -70,7 +70,7 @@ test('the usage each provider reports becomes its tokens per character, and the 
  for(const locale of ['zh','en','ja'])assert.match(m.estimateText(values('claude|claude-haiku-5-5'),locale,settings),/最近 20 句实测|last 20 lines|最近の 20 文の実測/);
  /* an engine with nothing measured yet: a range, marked as an estimate, never one exact-looking number */
  const none={...values('kimi|kimi-latest')},text=m.estimateText(none,'zh',settings);
- assert.match(text,/^估算/);assert.match(text,/\d[\d,]*–\d[\d,]* 输入 token/);assert.doesNotMatch(text,/实测（/);
+ assert.match(text,/\n其中.*。估算/);assert.match(text,/约 \d[\d,]*–\d[\d,]* token/);assert.doesNotMatch(text,/按你最近/);
  assert.equal(m.estimate(none,settings).input,null);
  /* the samples stay on this computer, in the config folder */
  assert.ok(fs.existsSync(path.join(folder,meter.FILE)));
@@ -87,7 +87,7 @@ test('machine translation is shown in characters, not tokens',async()=>{
   assert.match(text,unit);assert.doesNotMatch(text,/输入 token|input tokens|入力約/);}
  /* DeepL is given the previous lines as context it does not bill; the other translation APIs get none */
  assert.match(m.estimateText({billing:'chars',key:'deepl|',context:true},'zh',settings),/前文只作为参考.*不计入用量/);
- assert.match(m.estimateText({billing:'chars',key:'baiduapi|',context:false},'zh',settings),/不参考前文.*每句约 25 字（估算/);
+ assert.match(m.estimateText({billing:'chars',key:'baiduapi|',context:false},'zh',settings),/^每句约 25 字 · 每千句约 2\.5 万字\n这个引擎不参考前文.*（估算/);
 });
 
 test('usageOf reads the three forms of usage and nothing else',()=>{
@@ -96,4 +96,46 @@ test('usageOf reads the three forms of usage and nothing else',()=>{
  assert.deepEqual(usageOf({usage:{input_tokens:20,cache_read_input_tokens:90,cache_creation_input_tokens:10,output_tokens:30}}),{input:120,output:30});
  assert.deepEqual(usageOf({usageMetadata:{promptTokenCount:120,candidatesTokenCount:30}}),{input:120,output:30});
  assert.equal(usageOf({choices:[]}),null);assert.equal(usageOf(null),null);
+});
+
+/* review of #1994: one set of settings showed three numbers that did not agree (上限 3000 字, the strip's 「前面 40 句（约 2,000 字）」,
+   the estimate's 「每句约发送 3,600 字」), so the limit looked ignored. The estimate is now split into the previous lines (the number
+   the strip shows, within the limit), the instructions and format, and the game profile; it is two lines, the numbers then what they
+   rest on; money has two significant figures. */
+test('the estimate splits a line into previous lines, instructions and profile; the previous lines are the strip\'s number, within the limit',async()=>{
+ const m=await page(),meter=require('../core/usage-meter.cjs');
+ const measured={...meter.forSettings(path.join(tmp,'none')),engines:{'deepseek|deepseek-chat':{n:50,measured:50,ratio:0.63,line:43,entry:74,fixed:201,profile:180,chars:2600}}};
+ for(const [values,meterData] of [[{contextLines:40,contextChars:3000,contextPrice:2},undefined],[{contextLines:40,contextChars:1200,memoryTokens:0},undefined],[{contextLines:40,contextChars:3000,contextPrice:2,key:'deepseek|deepseek-chat'},measured]]){
+  const e=m.estimate(values,meterData),lines=m.estimateLines(values,'zh',meterData);
+  assert.equal(lines.length,2,'two lines: '+JSON.stringify(lines));
+  const total=/^每句约 ([\d,]+) 字 · 约 [\d,–]+ token/.exec(lines[0]);assert.ok(total,lines[0]);
+  const split=/^其中前文 ([\d,]+) 字 \+ 指令与格式 ([\d,]+) 字(?: \+ 游戏档案 ([\d,]+) 字)?。/.exec(lines[1]);assert.ok(split,lines[1]);
+  const parts=[null,total[1],...split.slice(1)];
+  const n=s=>Number(String(s||'0').replace(/,/g,''));
+  assert.equal(n(parts[1]),n(parts[2])+n(parts[3])+n(parts[4]),'the total is the sum of its parts');
+  const strip=/约 ([\d,]+) 字/.exec(m.contextCaption(e,{locale:'zh',enabled:true,engine:true}));
+  assert.equal(strip[1],parts[2],'the strip and the estimate name the same number for the previous lines');
+  assert.ok(n(parts[2])<=values.contextChars,'and it is within the limit ('+parts[2]+' of '+values.contextChars+')');
+  assert.equal(n(parts[4])>0,values.memoryTokens!==0,'the profile part is there only when a profile is sent');
+ }
+ /* the numbers line, then the line that says what they rest on, in all three languages */
+ for(const locale of ['zh','en','ja']){const [numbers,note]=m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2},locale);
+  assert.match(numbers,/3,600/);assert.doesNotMatch(numbers,/2,000/);assert.match(note,/2,000.*(估算|Estimate|見積もり)/);}
+ /* money: two significant figures (4.37–10.92 before) */
+ const cost=/每千句约 ([\d.]+)–([\d.]+)$/.exec(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2},'zh')[0]);
+ assert.deepEqual([cost[1],cost[2]],['4.4','11']);
+ assert.match(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2,key:'deepseek|deepseek-chat'},'zh',measured)[0],/每千句约 4\.2$/);
+});
+
+test('the profile part is what core/game-memory.cjs forRequest says a request carries',async()=>{
+ const folder=path.join(tmp,'profile'),meter=require('../core/usage-meter.cjs'),gm=require('../core/game-memory.cjs');
+ const gameMemory={characters:[{name:'ひより',zh:'日和',gender:'f',firstPerson:['あたし'],style:'元气'},{name:'真琴',zh:'真琴',gender:'m',firstPerson:['僕']}],terms:[{ja:'星見祭',zh:'观星祭'}]};
+ const p=provider(0.7,'openai',folder),o={provider:'deepseek',model:'deepseek-chat',contextEnabled:true,contextLines:40,contextChars:3000,memoryTokens:600,gameMemory};
+ for(let i=0;i<6;i++)await p.service.translate((i%2?'ひより、':'真琴、')+line(i)+'星見祭',o);
+ const rows=JSON.parse(fs.readFileSync(path.join(folder,meter.FILE),'utf8')).engines['deepseek|deepseek-chat'];
+ const last=p.bodies.at(-1),sent=JSON.parse(last.messages.at(-1).content);
+ const own=gm.forRequest(gameMemory,sent.current,sent.previous.map(h=>h.source),600,{lang:'zh'});
+ assert.deepEqual(own.notes,(({about,...notes})=>notes)(sent.profile),'the request carries what forRequest returns');
+ assert.equal(rows.at(-1).profileChars,own.chars,'and the meter counts the characters forRequest counts');
+ assert.equal(own.chars,[...JSON.stringify(sent.profile)].length);
 });

@@ -109,9 +109,9 @@ test('the settings estimate: characters per line, the ratio to the saver preset,
  assert.ok(e.ratio>3&&e.ratio<5,'ratio '+e.ratio);
  assert.equal(m.estimate({contextLines:8,contextChars:3000,memoryTokens:0}).ratio,1,'the saver preset: 8 lines, no game profile');
  assert.equal(e.price,null);
- assert.match(m.estimateText({contextLines:40,contextChars:3000},'zh'),/输入 token.*倍.*填上价格/);
- assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'zh'),/估算.*约 \d+\.\d\d–\d+\.\d\d/,'no measured line yet: a range, marked as an estimate');
- assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'en'),/input tokens per line/);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000},'zh'),/token[\s\S]*倍.*填上价格/);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'zh'),/每千句约 \d[\d.]*–\d[\d.]*\n其中.*。估算/,'no measured line yet: a range, marked as an estimate');
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'en'),/characters per line.*tokens/);
  assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'ja'),/トークン/);
  /* against a real request of typical lines (25 characters, a translation of about the same length) */
  const budget=require('../core/context-budget.cjs');

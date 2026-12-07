@@ -97,7 +97,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
   assert.equal(v.inside,false,'the preset buttons are not inside the row label');
   assert.equal(v.valid,true,'a budget of 2200 is a valid form value (autosave needs a valid form)');
   assert.equal(v.afterRowClick,'8','clicking the row text did not apply a preset');
-  assert.match(v.cloud,/输入 token.*约 \d/);
+  assert.match(v.cloud,/^每句约 [\d,]+ 字 · 约 [\d,–]+ token.*其中前文 [\d,]+ 字 \+ 指令与格式 [\d,]+ 字/);
   assert.deepEqual(v.long,['40','3000']);assert.match(v.events,/contextLines/);assert.equal(v.saver,'8');
   assert.match(v.google,/不参考前文/);assert.match(v.ollama,/不计费/);assert.match(v.custom,/不计费/,'a custom address on this computer is local');
  }finally{await cdp?.stop();server?.close();for(let i=0;i<5;i++){try{fs.rmSync(temp,{recursive:true,force:true});break;}catch{await new Promise(r=>setTimeout(r,30));}}}
