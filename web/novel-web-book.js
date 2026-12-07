@@ -445,8 +445,19 @@ export function createBookReader(ctx) {
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
   let pages = [], cursor = 0, cols = 1, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
-  /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方） */
-  let moves = 0, pagesSource = null;
+  /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方）。
+     shownSource：屏幕上（书页或长卷）是按哪份正文画的；anchorSource：anchor 这个块序号是哪份正文里的。
+     remaps：同一话换了正文（注音、中文版后补）时，调用方给的「旧正文块序号 → 新正文块序号」，一步一步记着，
+     排完时期间翻到的位置（按旧正文）沿着它们换算到新正文；换话（没给换算）时清空，位置按调用方给的 at */
+  let moves = 0, pagesSource = null, shownSource = null, anchorSource = null, remaps = [];
+  function convert(place, from) {
+    if (from === source) return place;
+    const start = remaps.findIndex(step => step.from === from);
+    if (start < 0) return null;
+    let at = place;
+    for (const step of remaps.slice(start)) if (!(at = step.fn(at.ord, at.offset || 0))) return null;
+    return at;
+  }
   /* 上一次排版的页面尺寸（clamped = 自定义的大小窗口放不下、收小了）；书本自定义大小的缩放系数 */
   let lastBox = null, bookK = 1;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
@@ -629,7 +640,7 @@ export function createBookReader(ctx) {
     const ticket = ++layoutTicket;
     /* 同一份正文重排（窗口尺寸、字号、字体）要等插图尺寸和字体，期间读者可能已经翻了页：排完按翻到的位置定页。
        换了正文（换话）时旧 pages 上的位置不算数，仍按 at */
-    const movesAtStart = moves, sameText = pagesSource === source;
+    const movesAtStart = moves;
     applyLook();
     if (!source) return;
     if (prefs.view === 'flow') {
@@ -640,6 +651,8 @@ export function createBookReader(ctx) {
       bookEl.replaceChildren();
       const blocks = blocksOf(source);
       flowInner.replaceChildren(...blocks);
+      shownSource = source;
+      remaps = [];
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       requestAnimationFrame(() => { if (ticket === layoutTicket) { scrollToOrd(at); reportPosition(); paintSizeNow(); } });
       paintChrome();
@@ -677,9 +690,11 @@ export function createBookReader(ctx) {
     try { await document.fonts.ready; } catch { /* 没有字体接口就直接排 */ }
     if (ticket !== layoutTicket) return;
     measure.replaceChildren();
-    if (sameText && moves !== movesAtStart) at = { ord: anchor, offset: anchorOffset };
+    /* 排的这段时间里翻过页：按翻到的地方定页（同一份正文原样用；换了正文的沿 remaps 换算；换了话的不算数） */
+    if (moves !== movesAtStart) at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || at;
     pages = paginate({ blocks, body: measure, vertical: prefs.writing === 'v', plates, spread, turn: prefs.turn });
-    pagesSource = source;
+    pagesSource = shownSource = source;
+    remaps = [];
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
@@ -910,6 +925,7 @@ export function createBookReader(ctx) {
     if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; }
     else if (place) { anchor = place.ord; anchorOffset = place.offset; }
     else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
+    anchorSource = shownSource;
     ctx.onPosition?.(anchor, anchorOffset);
   }
   function firstVisibleOrd() {
@@ -1784,18 +1800,25 @@ export function createBookReader(ctx) {
     root,
     flow,
     loading(on) { status.textContent = t.loading; status.hidden = !on; },
-    /* at: 'start' | 'end' | 序号（块的 data-ord） | 'keep' */
-    setContent(html, at = 'start') {
+    /* at: 'start' | 'end' | 序号（块的 data-ord） | { ord, offset } | 'keep'（同一话换了正文，停在同一处）。
+       remap(ord, offset) → { ord, offset } | null：同一话换正文时旧块序号怎么对到新正文；'keep' 不给时块序号不变（补译） */
+    setContent(html, at = 'start', remap = null) {
+      const previous = source;
       source = html;
       refreshSources();
       status.hidden = true;
-      /* 指定了位置就先记成当前位置：排版还没完时紧接着来的 'keep'（补译、中文版后补）回到这里，不回到换内容前的块序号 */
-      if (typeof at === 'number') { anchor = at; anchorOffset = 0; }
-      else if (at && typeof at === 'object') { anchor = at.ord; anchorOffset = at.offset || 0; }
-      else if (at === 'start') { anchor = 0; anchorOffset = 0; }
-      return relayout(at === 'keep' ? { ord: anchor, offset: anchorOffset } : at);
+      if (at === 'keep' || remap) remaps.push({ from: previous, to: html, fn: remap || ((ord, offset) => ({ ord, offset })) });
+      else remaps = [];
+      if (at === 'keep') at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || { ord: anchor, offset: anchorOffset };
+      /* 先记成当前位置：排版还没完时紧接着又换正文，从这里接着换算 */
+      if (typeof at === 'number') { anchor = at; anchorOffset = 0; anchorSource = html; }
+      else if (at && typeof at === 'object') { anchor = at.ord; anchorOffset = at.offset || 0; anchorSource = html; }
+      else if (at === 'start') { anchor = 0; anchorOffset = 0; anchorSource = html; }
+      return relayout(at);
     },
     appendContent(html) {
+      /* 接在后面：前面各块的序号不变 */
+      remaps.push({ from: source, to: (source || '') + html, fn: (ord, offset) => ({ ord, offset }) });
       source = (source || '') + html;
       refreshSources();
       if (prefs.view !== 'flow') return relayout({ ord: anchor, offset: anchorOffset });
@@ -1803,6 +1826,7 @@ export function createBookReader(ctx) {
       for (const sentinel of flowInner.querySelectorAll(':scope > .nwb-sentinel')) sentinel.remove();
       const have = flowInner.querySelectorAll(':scope > [data-ord]').length;
       flowInner.append(...blocks.slice(have));
+      shownSource = source;
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       paintChrome();
       return Promise.resolve();
@@ -1818,7 +1842,7 @@ export function createBookReader(ctx) {
     ready: () => ready,
     sizeKey,
     size: () => ({ scale: layout().scale, now: sizeNow(), clamped: sizeClamped() }),
-    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
+    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning), moves }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),
     pageStarts: () => pages.map(page => page.start),

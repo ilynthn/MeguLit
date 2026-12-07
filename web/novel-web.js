@@ -639,11 +639,11 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const html = chapterHtml(index, result, settled(part));
     shown = null;
     const saved = at ?? savedPlace(index, html);
-    /* 注音、中文版补上前没动过：补上后回到记下的那一处（原文版面里那一处的字偏移可能落在译文里，按原记录） */
+    /* 注音、中文版补上前没翻过页：补上后回到记下的那一处（原文版面里那一处的字偏移可能落在译文里，按原记录） */
     if (saved?.place) part.place = saved.place;
     if (append) await book.appendContent(html);
     else await book.setContent(html, saved?.place ? { ord: saved.ord, offset: saved.offset } : saved);
-    if (part.place && book) part.opened = book.state();
+    if (part.place && book) part.openedMoves = book.state().moves;
     if (!book) return;
     book.chrome();
     saveProgress(index);
@@ -668,15 +668,23 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   const track = async job => { filling++; try { await job; } finally { filling--; } };
   const stillOn = part => alive && book && reading?.parts.includes(part);
 
-  /* 后补的结果原地换上，停在同一段原文上 */
+  /* 后补的结果原地换上，停在同一段原文上。停在哪由阅读器定（novel-web-book.js 的 moves / remaps：换正文期间翻了页，
+     排完停在翻到的那页）；这里只告诉它旧正文的块怎么对到新正文——按原文和它是第几次出现 */
   async function replace(part, result) {
-    const now = book.state();
-    const keep = part.place && part.opened && now.anchor === part.opened.anchor && now.offset === part.opened.offset;
-    const place = keep ? part.place : readingPlace();
-    if (!keep) part.place = null;
+    const before = shownTexts();
     part.result = result;
-    await rerender(place);
-    if (part.place && book) part.opened = book.state();
+    shown = null;
+    const html = currentHtml();
+    const after = shownTexts();
+    const remap = (ord, offset) => {
+      /* 打开后还没翻过页：回到记下的那一处 */
+      const place = part.place && book?.state().moves === part.openedMoves ? part.place : placeIn(before, ord, offset);
+      const found = place ? ordIn(after, place) : -1;
+      return found < 0 ? null : { ord: found, offset: place.offset || 0 };
+    };
+    await book.setContent(html, 'keep', remap);
+    /* 翻过页了，记下的那一处不再用 */
+    if (part.place && book && book.state().moves !== part.openedMoves) part.place = null;
     book?.chrome();
   }
 
@@ -726,7 +734,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     fillMissing();
   }
 
-  /* 现在读到的那段原文（块序号会随中文版、插图的加入而变，按原文找回来） */
+  /* 每一块是哪段原文（块序号会随注音、中文版、插图的加入而变，按原文找回同一段） */
   const sectionBlocks = html => {
     const holder = document.createElement('div');
     holder.innerHTML = html;
@@ -736,38 +744,35 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const [index, i] = String(value || '').split(':').map(Number);
     return reading?.parts.find(entry => entry.index === index)?.result.align.rows[i];
   };
-  /* 正在显示的内容里每一块的 data-key（按块序号），内容一换就重算 */
-  let shown = null;
-  function shownKeys() {
-    shown ||= sectionBlocks(reading?.parts.map(entry => chapterHtml(entry.index, entry.result, settled(entry))).join('') ?? '').map(block => block.dataset.key || '');
-    return shown;
-  }
-  /* 同一话里同样的一句可能出现好几次（「はい」），记下这是第几次出现（nth） */
   const partOf = key => Number(String(key).split(':')[0]);
-  function placeAt(ord, offset = 0) {
-    const keys = shownKeys();
-    for (let k = ord; k < keys.length; k++) {
-      const text = rowOfKey(keys[k])?.ja?.text;
-      if (!text) continue;
-      const part = partOf(keys[k]);
+  const currentHtml = () => reading?.parts.map(entry => chapterHtml(entry.index, entry.result, settled(entry))).join('') ?? '';
+  /* html 里按块序号排的 [{ part, text } | null] */
+  const textsOf = html => sectionBlocks(html).map(block => {
+    const key = block.dataset.key;
+    const text = key ? rowOfKey(key)?.ja?.text : '';
+    return text ? { part: partOf(key), text } : null;
+  });
+  /* 正在显示的内容的那一份，内容一换就重算 */
+  let shown = null;
+  const shownTexts = () => (shown ||= textsOf(currentHtml()));
+  /* 第 ord 块（不是原文就往后找）是哪段原文；同一话里同样的一句可能出现好几次（「はい」），记下这是第几次出现（nth） */
+  function placeIn(texts, ord, offset = 0) {
+    for (let k = ord; k < texts.length; k++) {
+      if (!texts[k]) continue;
+      const { part, text } = texts[k];
       let nth = 0;
-      for (let j = 0; j < k; j++) if (keys[j] && partOf(keys[j]) === part && rowOfKey(keys[j])?.ja?.text === text) nth++;
+      for (let j = 0; j < k; j++) if (texts[j]?.part === part && texts[j].text === text) nth++;
       return { part, text, nth, offset: k === ord ? offset : 0 };
     }
     return null;
   }
-  function readingPlace() {
-    const state = book?.state();
-    return state && state.anchor ? placeAt(state.anchor, state.offset) : null;
-  }
   /* 先找一模一样的第 nth 句；找不到（中文版对齐后两句并成一段）再找以它开头、或它以之开头的那一段 */
-  function ordOfPlace(html, place) {
-    const texts = sectionBlocks(html).map(block => block.dataset.key && partOf(block.dataset.key) === place.part ? rowOfKey(block.dataset.key)?.ja?.text : '');
+  function ordIn(texts, place) {
     let seen = 0;
-    const exact = texts.findIndex(text => text === place.text && seen++ === (place.nth || 0));
+    const same = entry => entry?.part === place.part;
+    const exact = texts.findIndex(entry => same(entry) && entry.text === place.text && seen++ === (place.nth || 0));
     if (exact >= 0) return exact;
-    const near = texts.findIndex(text => text && (text.startsWith(place.text) || place.text.startsWith(text)));
-    return near < 0 ? 'keep' : near;
+    return texts.findIndex(entry => same(entry) && (entry.text.startsWith(place.text) || place.text.startsWith(entry.text)));
   }
 
   /* 隐藏 WebView 取整章（desktop/src/linovelib_verify.rs 的 page，和验证码共用一个窗口、profile、UA、代理）：
@@ -835,8 +840,8 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       const offset = Number.isInteger(place.offset) ? place.offset : 0;
       if (!place.text) return { ord: place.ord, offset };
       const at = { part: index, text: place.text, nth: place.nth, offset };
-      const ord = ordOfPlace(html, at);
-      return { ord: typeof ord === 'number' ? ord : place.ord, offset, place: at };
+      const ord = ordIn(textsOf(html), at);
+      return { ord: ord >= 0 ? ord : place.ord, offset, place: at };
     } catch { return 'start'; }
   }
   function savePlace(ord, offset = 0) {
@@ -845,7 +850,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     try {
       const all = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}');
       delete all[work.ja.id];
-      const at = placeAt(ord);
+      const at = placeIn(shownTexts(), ord);
       all[work.ja.id] = { chapter: reading.index, ord, offset, ...(at ? { text: at.text, nth: at.nth } : {}) };
       const ids = Object.keys(all);
       for (const id of ids.slice(0, Math.max(0, ids.length - 80))) delete all[id];
@@ -928,7 +933,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
 
   const lead = /^[\s　]+/;
   /* 有分词结果（服务端走日报的 paragraphTokens）时用日报的 paragraphHTML：注音 + 可点的 .rd-t 词 */
-  const jaHtml = block => {
+  const jaHtml = (block, reserve = false) => {
     if (block.tokens?.length) {
       let tokens = block.tokens;
       if (prefs.indent) {
@@ -937,16 +942,20 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       }
       return paragraphHTML({ text: block.text, tokens }, esc);
     }
-    return plainJaHtml(block);
+    return plainJaHtml(block, reserve);
   };
-  const plainJaHtml = block => {
+  /* reserve：分好词的原文（带注音）随后就到。汉字先套一层看不见的注音（一个假名，不比汉字宽），行高按带注音时的留好，
+     注音补上时各行不变高、不重新分页跳走 */
+  const kanji = /[\p{Script=Han}々〆ヶ]+/gu;
+  const plainJaHtml = (block, reserve = false) => {
+    const bare = text => reserve ? esc(text).replace(kanji, run => `<ruby>${run}<rt data-hold aria-hidden="true">あ</rt></ruby>`) : esc(text);
     const plain = prefs.indent ? block.text.replace(lead, '') : block.text;
-    if (!block.ruby) return esc(plain);
+    if (!block.ruby) return bare(plain);
     let trimmed = !prefs.indent;
     return block.ruby.map(seg => {
       let text = seg.text;
       if (!trimmed) { text = text.replace(lead, ''); trimmed = Boolean(text); }
-      return seg.rt ? `<ruby>${esc(text)}<rt>${esc(seg.rt)}</rt></ruby>` : esc(text);
+      return seg.rt ? `<ruby>${esc(text)}<rt>${esc(seg.rt)}</rt></ruby>` : bare(text);
     }).join('');
   };
 
@@ -970,7 +979,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       const key = `${index}:${i}`;
       /* 正文里不写「对没对上」的字（店主 12-08：界面上不存在模糊态）。机器翻译的句子：开了开关才在句末亮一个极小的点，悬停显示「机器翻译」 */
       const light = line => prefs.mtLight && line.id === 'megulit' ? `<span class="nw-mt" title="${esc(w.machine)}" aria-label="${esc(w.machine)}" data-lookup-skip></span>` : '';
-      const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja)}</p>` : '';
+      const ja = row.ja && prefs.lang !== 'zh' ? `<p class="nw-ja" lang="ja">${jaHtml(row.ja, Boolean(result.plain))}</p>` : '';
       const zh = prefs.lang === 'ja' || !settled ? '' : zhLines(row).map(line => line.pending
         /* 补译还没回来：只留一条极淡的占位，不写字、不放原文；补译失败时 zhLines 不再给这一行 */
         ? `<p class="nw-zh nwb-pending" lang="zh-CN" data-from="${line.id}" aria-busy="true" data-lookup-skip></p>`
@@ -1008,12 +1017,11 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     }
   }
 
-  function rerender(place) {
+  /* 同样的块换了内容（补译回来、换了显示的译文）：块序号不变，停在原处 */
+  function rerender() {
     if (!book || !reading?.parts.length) return Promise.resolve();
-    const html = reading.parts.map(part => chapterHtml(part.index, part.result, settled(part))).join('');
     shown = null;
-    const ord = place ? ordOfPlace(html, place) : 'keep';
-    return book.setContent(html, typeof ord === 'number' ? { ord, offset: place.offset || 0 } : 'keep');
+    return book.setContent(currentHtml(), 'keep');
   }
 
   /* 瀑布流读到底自动接下一话 */
