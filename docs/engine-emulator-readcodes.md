@@ -786,3 +786,582 @@
 | Canvas3 ～七色の奇跡～ | ULJM05659 | `886000C` Shift-JIS a0 写回 | 未实机 |
 | どこでもいっしょ | UCJS10002 | `8819C88` Shift-JIS a1 写回 | 未实机 |
 | テイルズ オブ ファンタジア なりきりダンジョンX | ULJS00293 | `88F45D0` Shift-JIS a5 写回 | 未实机 |
+
+## Vita3K（PS Vita）
+
+186 部作品、307 条钩子；其中 167 部作品的 276 条钩子可写回。
+
+| 作品 | 标题 ID | 钩子：客户机地址 · 编码 · 参数 · 写回 | 状态 |
+|---|---|---|---|
+| 下天の華 with 夢灯り 愛蔵版 | PCSG00921 | `80129BE0` Shift-JIS r0 只读（自带读法 PCSG01124）（下天の華）<br>`8014C56C` Shift-JIS r0 只读（自带读法 PCSG01124）（下天の華 with 夢灯り） | 只读 |
+| 金色のコルダ オクターヴ | PCSG01245 | `8000854A` Shift-JIS r0 只读（自带读法 PCSG01124） | 只读 |
+| 金色のコルダ２ff フォルテッシモ | PCSG01124 | `80202CA6` Shift-JIS r0 只读（自带读法 PCSG01124） | 只读 |
+| 金色のコルダ３ AnotherSky feat.神南/至誠館/天音学園 | PCSG01212 | `8020BE6E` Shift-JIS r0 只读（自带读法 PCSG01124）（神南）<br>`8020E876` Shift-JIS r0 只读（自带读法 PCSG01124）（至誠館）<br>`80218E4A` Shift-JIS r0 只读（自带读法 PCSG01124）（天音学園） | 只读 |
+| 金色のコルダ３ フルボイス Special | PCSG01211 | `801F64CE` Shift-JIS r0 只读（自带读法 PCSG01124） | 只读 |
+| 薔薇に隠されしヴェリテ | PCSG00708 | `81558104` UTF-16 r0+0xc 写回<br>`81558264` UTF-16 r0+0xc 写回（1.01） | 未实机 |
+| 遙かなる時空の中で Ultimate | PCSG01157 | `800608F0` Shift-JIS r4 写回<br>`80060980` Shift-JIS r4 写回（1.01） | 未实机 |
+| 遙かなる時空の中で３ Ultimate | PCSG00992 | `800A927E` Shift-JIS r1 只读（自带读法 PCSG00992） | 只读 |
+| ソラユメ | PCSG00401 | `8000C1C8` Shift-JIS r0 写回 | 未实机 |
+| Princess Arthur | PCSG00271 | `80065554` Shift-JIS r0 写回 | 未实机 |
+| 冴えない彼女の育てかた -blessing flowers- | PCSG00543 | `80014426` UTF-16 r11 写回（这作可以用来锚定不同版本模拟器的偏移量。搜索后这条很明显。然后再用任意另一作验证即可。） | 未实机 |
+| ToLOVEる ダークネス トゥループリンセス | PCSG00689 | `8097D494` UTF-16 r1 写回 | 未实机 |
+| オメルタ CODE:TYCOON 戒 | PCSG00789 | `800BB456` Shift-JIS r5 写回<br>`800BC462` Shift-JIS r3 写回 | 未实机 |
+| 大図書館の羊飼い -Library Party- | PCSG00505 | `80031B24` Shift-JIS r0 写回 | 未实机 |
+| TOKYOヤマノテBOYS for V FAN DISC | PCSG01049 | `81F38A40` UTF-16 r0+0xc 写回 | 未实机 |
+| なないろ リンカネーション | PCSG00664 | `80035C34` Shift-JIS r0 写回 | 未实机 |
+| 白と黒のアリス | PCSG00944 | `80039656` UTF-8 r0 写回<br>`80012DFE` UTF-8 r0 写回 | 未实机 |
+| 白と黒のアリス -Twilight line- | PCSG01192 | `80013B9A` UTF-8 r0 写回<br>`800381E6` UTF-8 r0 写回 | 未实机 |
+| ROOT∞REXX | PCSG00458 | `8009F048` Shift-JIS r1 写回<br>`8000F3E0` Shift-JIS r11 写回 | 未实机 |
+| Rear pheles | PCSG00663 | `80BB4F70` UTF-16 r1 只读（逐字）<br>`83CB10D4` UTF-16 r1 只读（逐字）（1.00）<br>`80848520` UTF-16 r1 只读（逐字）（1.02） | 只读 |
+| TIME TRAVELERS | PCSG00062 | `8119ADDA` Shift-JIS r7 写回<br>`811A6052` Shift-JIS r8 写回 | 未实机 |
+| ヴァルプルガの詩 | PCSG00768 | `8003345A` Shift-JIS r1 写回 | 未实机 |
+| アブナイ☆恋の捜査室 ～Eternal Happiness～ | PCSG00591 | `800151A4` UTF-16 r4 写回 | 未实机 |
+| 絶対迷宮　秘密のおやゆび姫 | PCSG00611 | `800B9DEA` Shift-JIS r3 写回 | 未实机 |
+| フォトカノ Kiss | PCSG00139 | `81161B0E` Shift-JIS r0 写回 | 未实机 |
+| POSSESSION MAGENTA | PCSG00509 | `80016C76` Shift-JIS r0 写回 | 未实机 |
+| 極限脱出ＡＤＶ 善人シボウデス | PCSG00020 | `810DE344` UTF-8 r6 写回 | 未实机 |
+| イケメン戦国◆時をかける恋　新たなる出逢い | PCSG01063 | `8009B496` UTF-8 r8 写回 | 未实机 |
+| ニル・アドミラリの天秤 帝都幻惑綺譚 | PCSG00766 | `80073862` Shift-JIS r0 写回 | 未实机 |
+| ニル・アドミラリの天秤 クロユリ炎陽譚 | PCSG01014 | `80030CC8` Shift-JIS r5 写回<br>`80074F2A` Shift-JIS r0 写回 | 未实机 |
+| BROTHERS CONFLICT　Precious Baby | PCSG00755 | `800B2C66` Shift-JIS r5 写回<br>`800B4548` Shift-JIS r1 写回 | 未实机 |
+| CLOCK ZERO ～終焉の一秒～ ExTime | PCSG00469 | `8002BA9C` UTF-8 r0 写回 | 未实机 |
+| Collar×Malice | PCSG00866 | `80030250` UTF-8 r0 写回 | 未实机 |
+| Side Kicks! | PCSG01001 | `80020C78` UTF-8 r0+8 写回 | 未实机 |
+| 俺たちに翼はない | PCSG00299 | `8003EC88` Shift-JIS r7 写回 | 未实机 |
+| シルヴァリオ トリニティ -Beyond the Horizon- | PCSG01259 | `800B7702` Shift-JIS r3 写回 | 未实机 |
+| 追放選挙 | PCSG01023 | `8002E176` Shift-JIS r0 写回<br>`8003B256` Shift-JIS r0 写回<br>`8003B4A0` Shift-JIS r0 写回 | 未实机 |
+| 死神と少女 | PCSG01282 | `800204BA` Shift-JIS r2 写回（dialogueNVL,sjis）<br>`8000F00E` Shift-JIS r1 写回（dialogue main）<br>`80011F1A` Shift-JIS r0 写回（Name）<br>`8001EBAC` Shift-JIS r1 写回（choices） | 未实机 |
+| 神凪ノ杜 五月雨綴り | PCSG01268 | `828BB50C` UTF-16 r0 只读（自带读法 ReadU16TextAndLenDW）（dialogue）<br>`828BA9B6` UTF-16 r0 只读（自带读法 ReadU16TextAndLenDW）（name）<br>`8060D376` UTF-8 r0 写回（vita3k v0.2.0 can't find 0x828bb50c && 0x828ba9b6, unknown reason.） | 未实机 |
+| 参千世界遊戯 ~MultiUniverse Myself~ | PCSG01194 | `8005AE24` Shift-JIS r0 写回（dialouge+name,sjis,need remap jis char,to complex） | 未实机 |
+| Marginal #4 Road to Galaxy | PCSG01008 | `8002FF90` UTF-8 r0 写回（text） | 未实机 |
+| MARGINAL#4 IDOL OF SUPERNOVA | PCSG00448 | `800718F8` Shift-JIS r0 写回（dialogue,sjis） | 未实机 |
+| BLACK WOLVES SAGA  -Weiβ und Schwarz- | PCSG00935 | `800581A2` UTF-8 r0 写回（text）<br>`800644F6` UTF-8 r8 写回<br>`800259DC` UTF-8 r1 写回（过场prolog） | 未实机 |
+| New Game! The Challenge Stage! | PCSG00903 | `8012674C` UTF-8 r0 只读（自带读法 TPCSG00903） | 只读 |
+| 喧嘩番長 乙女 | PCSG00829 | `80009722` UTF-16 r0 写回<br>`800086C0` UTF-16 r0 写回（缺少部分） | 未实机 |
+| アルカナ・ファミリア -La storia della Arcana Famiglia- Ancora | PCSG00751 | `80070E30` Shift-JIS r2 写回（all,sjis）<br>`80070CDC` Shift-JIS r1 写回（text） | 未实机 |
+| もし、この世界に神様がいるとするならば。 | PCSG00706 | `80C1F270` UTF-16 r0 只读（自带读法 ReadU16TextAndLenDW）（dialogue）<br>`80D48BFC` UTF-16 r1 只读（自带读法 ReadU16TextAndLenDW）（Dictionary1）<br>`80D48C20` UTF-16 r0 只读（自带读法 ReadU16TextAndLenDW）（Dictionary2） | 只读 |
+| アンジェーリーク ルトゥール | PCSG00696 | `8008BD1A` Shift-JIS r1 写回（text1,sjis）<br>`8008CD48` Shift-JIS r0 写回（text2）<br>`8008F75A` Shift-JIS r0 写回（choice） | 未实机 |
+| 月に寄りそう乙女の作法 | PCSG00648 | `8002AEFA` Shift-JIS r2 写回（dialogue,sjis） | 未实机 |
+| 熱血異能部活譚 Trigger Kiss | PCSG00410 | `8004E44A` Shift-JIS r0 写回（dialogue,sjis） | 未实机 |
+| バイナリースター | PCSG00389 | `800B85C6` Shift-JIS r0 写回（1.00）<br>`800B849A` Shift-JIS r0 写回（1.01） | 未实机 |
+| アマガミ | PCSG00291 | `80070658` Shift-JIS r0 只读（自带读法 TPCSG00291） | 只读 |
+| るいは智を呼ぶ | PCSG00216 | `81003DB0` UTF-8 r1 写回（dialogue） | 未实机 |
+| レンドフルール | PCSG00405 | `8001BFF2` Shift-JIS r0 写回（dialogue,sjis） | 未实机 |
+| Muv-Luv | PCSG00776 | `80118F10` Shift-JIS r5 写回（dialogue, choices）<br>`80126E7E` Shift-JIS r0 写回（dialogue） | 未实机 |
+| Re:BIRTHDAY SONG～恋を唄う死神～ | PCSG00911 | `80033AF6` Shift-JIS r0+2 写回（dialogue） | 未实机 |
+| Un:BIRTHDAY SONG ～愛を唄う死神～ | PCSG00912 | `80038538` Shift-JIS r0 只读（自带读法 PCSG00912）<br>`80033D66` Shift-JIS r3+4 写回 | 未实机 |
+| ソラ*ユメ | PCSG00401 | `8000BAD4` Shift-JIS r1 写回 | 未实机 |
+| 天涯ニ舞ウ、粋ナ花 | PCSG01180 | `8006808E` UTF-8 r0 写回<br>`80089408` UTF-8 r0 写回 | 未实机 |
+| 黒蝶のサイケデリカ | PCSG00468 | `80043538` UTF-8 r1 写回 | 未实机 |
+| 灰鷹のサイケデリカ | PCSG00812 | `80022C06` UTF-8 r4 写回 | 未实机 |
+| 悠久のティアブレイド -Lost Chronicle- | PCSG00808 | `8003542A` UTF-8 r10 写回<br>`8002A95A` UTF-8 r6 写回<br>`801A98AA` UTF-8 r9 写回<br>`801A42BC` UTF-8 r9 写回<br>`801A42D0` UTF-8 r7 写回 | 未实机 |
+| 悠久のティアブレイド -Fragments of Memory- | PCSG01075 | `80035F44` UTF-8 r10 写回<br>`8000D868` UTF-8 r9 写回<br>`8004598E` UTF-8 r0 写回<br>`801B1D16` UTF-8 r9 写回<br>`801AC31E` UTF-8 r9 写回<br>`801AC33A` UTF-8 r7 写回<br>`801B879A` UTF-8 r5 写回<br>`8009F570` UTF-8 r5 写回 | 未实机 |
+| マジきゅんっ！ルネッサンス | PCSG00852 | `8008375A` Shift-JIS r1 写回<br>`8001C194` Shift-JIS r1 写回 | 未实机 |
+| 蝶々事件ラブソディック | PCSG01066 | `8008DEA2` UTF-8 r4 写回<br>`8008EB38` UTF-8 r0 写回 | 未实机 |
+| 百華夜光 | PCSG00477 | `80032B30` Shift-JIS r8 写回<br>`80019C5A` Shift-JIS r5 写回<br>`80031A46` Shift-JIS r6 写回<br>`8003A49A` Shift-JIS r0 写回<br>`80182532` Shift-JIS r7 写回<br>`8017D1DA` Shift-JIS r5 写回<br>`8017D478` Shift-JIS r4 写回<br>`8017A6AA` Shift-JIS r6 写回 | 未实机 |
+| 花朧 ～戦国伝乱奇～ | PCSG00855 | `80037600` UTF-8 r6 写回<br>`80036580` UTF-8 r6 写回<br>`801A2ADA` UTF-8 r0 写回<br>`801A2BA8` UTF-8 r0 写回<br>`801A2D9E` UTF-8 r0 写回<br>`801A2E68` UTF-8 r0 写回<br>`80024C08` UTF-8 r5 写回<br>`8000D544` UTF-8 r0 写回 | 未实机 |
+| サイキックエモーション ムー | PCSG00815 | `80035948` UTF-8 r9 写回<br>`80034580` UTF-8 r6 写回 | 未实机 |
+| Code：Realize ～創世の姫君～ | PCSG00402 | `800879DE` Shift-JIS r0 写回<br>`8001A39A` Shift-JIS r0+0x1c 写回 | 未实机 |
+| Code：Realize ～祝福の未来～ | PCSG00805 | `8008E566` UTF-8 r1 写回<br>`80024DE0` UTF-8 r11+0x1c 写回 | 未实机 |
+| Code:Realize ～白銀の奇跡～ | PCSG01110 | `80015BCC` UTF-8 r0+0x1c 写回<br>`80038E76` UTF-8 r8 写回 | 未实机 |
+| 紅色天井艶妖綺譚 二藍 | PCSG01221 | `8003F554` Shift-JIS r4 写回 | 未实机 |
+| 絶対迷宮 秘密のおやゆび姫 | PCSG00611 | `8003F554` Shift-JIS r5 写回 | 未实机 |
+| 鏡界の白雪 | PCSG00787 | `810286C8` UTF-8 r0 写回（VPK版手动复制安装）<br>`8002BB78` UTF-8 r0 写回（zip安装版）<br>`80025F0E` UTF-8 r5 写回<br>`80141978` UTF-8 r1 写回<br>`8001D862` UTF-8 r4 写回 | 未实机 |
+| ニセコイ　ヨメイリ！？ | PCSG00397 | `8189E60C` UTF-8 r4 写回 | 未实机 |
+| DIABOLIK LOVERS DARK FATE | PCSG00530 | `8002CF8E` Shift-JIS r1 写回 | 未实机 |
+| DIABOLIK LOVERS VANDEAD CARNIVAL | PCSG00472 | `8007300E` Shift-JIS r5 写回 | 未实机 |
+| DIABOLIK LOVERS LOST EDEN | PCSG00910 | `8007443E` Shift-JIS r0 写回 | 未实机 |
+| DIABOLIK LOVERS LUNATIC PARADE | PCSG00826 | `800579EE` Shift-JIS r0 写回 | 未实机 |
+| DIABOLIK LOVERS LIMITED V EDITION | PCSG00272 | `8105A176` Shift-JIS r5 写回（prologue+text）<br>`8103416C` Shift-JIS r0 写回（name+text） | 未实机 |
+| DIABOLIK LOVERS MORE,BLOOD LIMITED V EDITION | PCSG00476 | `800285BE` Shift-JIS r8 写回<br>`80033F0E` Shift-JIS r0 写回 | 未实机 |
+| Norn9 ~Norn + Nonette~ Act Tune | PCSG00833 | `8001E288` UTF-8 r0 写回 | 未实机 |
+| NORN9 VAR COMMONS | PCSG00431 | `80019DFA` Shift-JIS r4 写回<br>`800338AA` Shift-JIS r13 写回 | 未实机 |
+| 空蝉の廻 | PCSG01011 | `82535242` UTF-16 r1 只读（逐字）（后缀有人名，需要额外过滤）<br>`801AE35A` UTF-8 r7 只读（自带读法 PCSG01011） | 只读 |
+| 真紅の焔 真田忍法帳 | PCSG01158 | `80025064` UTF-8 r0 写回 | 未实机 |
+| 月影の鎖　～狂爛モラトリアム～ | PCSG00991 | `8007AA94` Shift-JIS r1 写回 | 未实机 |
+| 月影の鎖　～錯乱パラノイア～ | PCSG00794 | `8000E8E0` Shift-JIS r0 写回 | 未实机 |
+| 源氏恋絵巻 | PCSG00619 | `8002C640` UTF-8 r1 写回 | 未实机 |
+| Starry☆Sky ~Spring Stories~ / Starry Sky ~Spring Stories~ | PCSG00510 | `8003542E` Shift-JIS r3 写回<br>`80033F2E` Shift-JIS r0 写回<br>`8002C5B8` Shift-JIS r0+8 写回 | 未实机 |
+| Starry☆Sky ~Summer Stories~ / Starry Sky ~Summer Stories~ | PCSG00916 | `80035634` Shift-JIS r3 写回<br>`80034114` Shift-JIS r0 写回<br>`8002C77A` Shift-JIS r0+8 写回 | 未实机 |
+| Starry☆Sky ~Autumn Stories~ / Starry Sky ~Autumn Stories~ | PCSG00917 | `80035B10` Shift-JIS r3 写回（1.00）<br>`800345F0` Shift-JIS r0 写回<br>`8002CC56` Shift-JIS r0+8 写回<br>`80035B2C` Shift-JIS r3 写回（1.01）<br>`8003460C` Shift-JIS r0 写回<br>`8002CC72` Shift-JIS r0+8 写回 | 未实机 |
+| Starry☆Sky ~Winter Stories~ / Starry Sky ~Winter Stories~ | PCSG00918 | `80035A20` Shift-JIS r3 写回<br>`80034500` Shift-JIS r0 写回<br>`8002CB66` Shift-JIS r0+8 写回 | 未实机 |
+| ワンドオブフォーチュン R | PCSG00917 | `8008128A` UTF-8 r0 写回（1.00）<br>`800345F0` UTF-8 r0 写回<br>`8002CC56` UTF-8 r8 写回<br>`8008134E` UTF-8 r0 写回（1.01）<br>`80081378` UTF-8 r0 写回<br>`8002CB8C` UTF-8 r8 写回 | 未实机 |
+| ワンド オブ フォーチュン Ｒ２ ～時空に沈む黙示録～ | PCSG00938 | `8006C986` UTF-8 r0 写回<br>`8006C9B0` UTF-8 r0 写回<br>`8001A860` UTF-8 r8 写回<br>`80022BD2` UTF-8 r4+0x14 写回<br>`80022BF0` UTF-8 r5 写回 | 未实机 |
+| ワンド オブ フォーチュン Ｒ２ ＦＤ ～君に捧げるエピローグ～ | PCSG01208 | `80035B80` UTF-8 r6 写回 | 未实机 |
+| I DOLL U | PCSG00592 | `8000AC70` UTF-8 r0 写回（需要自己替换#Name[1] #Name[2]）<br>`8000AE7E` UTF-8 r4 写回 | 未实机 |
+| ピリオドキューブ～鳥籠のアマデウス～ | PCSG00853 | `8000BDF2` UTF-8 r5 写回 | 未实机 |
+| ロミオVSジュリエット 全巻パック | PCSG00618 | `80017F50` UTF-8 r1 写回 | 未实机 |
+| １２時の鐘とシンデレラ～シンデレラシリーズ　トリプル全巻パック～ | PCSG00561 | `8001701C` UTF-8 r1 写回 | 未实机 |
+| ハートの国のアリス～Wonderful Wonder World～ | PCSG00614 | `8100F0CA` UTF-8 r1 写回（手动解压）<br>`8001290A` UTF-8 r1 写回 | 未实机 |
+| 新装版魔法使いとご主人様～Wizard and The Master～ | PCSG00580 | `8001733C` UTF-8 r1 写回 | 未实机 |
+| 円環のメモーリア -カケラ灯し- | PCSG01167 | `80029AB2` Shift-JIS r0 写回 | 未实机 |
+| ネオ アンジェリーク 天使の涙 | PCSG01068 | `8005426C` UTF-8 r0 写回 | 未实机 |
+| スカーレッドライダーゼクス Rev. | PCSG00745 | `800BEE38` UTF-8 r0 写回 | 未实机 |
+| 緋色の欠片 ～おもいいろの記憶～ | PCSG01036 | `8007838C` UTF-8 r5 写回<br>`8001154C` UTF-8 r8 写回<br>`800879EE` UTF-8 r2 写回 | 未实机 |
+| 嘘月シャングリラ | PCSG01046 | `81E1F5C8` UTF-16 r0 只读（自带读法 PCSG01046）<br>`81E4A514` UTF-16 r0 只读（自带读法 PCSG01046） | 只读 |
+| 罪喰い～千の呪い、千の祈り～ for V | PCSG01019 | `80080CD0` Shift-JIS r0 写回<br>`8001C73E` Shift-JIS r1 写回 | 未实机 |
+| LOVE:QUIZ ~恋する乙女のファイナルアンサー~ | PCSG00667 | `8003ACBA` UTF-16 r0 写回<br>`80016DD6` UTF-16 r1 写回 | 未实机 |
+| DRAMAtical Murder | PCSG00420 | `8004630A` Shift-JIS r0 写回<br>`8003EED2` Shift-JIS r0 写回 | 未实机 |
+| GALTIA V Edition | PCSG01151 | `8001B7AA` Shift-JIS r0 写回 | 未实机 |
+| ハナヤマタ　よさこいLIVE！ | PCSG00451 | `810789EE` UTF-16 r3 写回<br>`81078B22` UTF-16 r1 写回 | 未实机 |
+| sweet pool | PCSG01196 | `8003D5B6` Shift-JIS r0 写回 | 未实机 |
+| 学園CLUB ～ヒミツのナイトクラブ～ | PCSG01065 | `80029854` Shift-JIS r1 写回 | 未实机 |
+| 学園K -Wonderful School Days- V  Edition | PCSG00654 | `80059946` UTF-8 r5 写回 | 未实机 |
+| 学園ヘヴン BOY'S LOVE SCRAMBLE! | PCSG00535 | `80060E58` Shift-JIS r2 写回<br>`80083A94` Shift-JIS r2 写回 | 未实机 |
+| 学園ヘヴン2 ～DOUBLE SCRAMBLE!～ | PCSG00585 | `80036616` Shift-JIS r12 写回 | 未实机 |
+| デュラララ!! 3way standoff -alley- V | PCSG00370 | `80053BD0` Shift-JIS r0 写回 | 未实机 |
+| デュラララ!! Relay | PCSG00482 | `80086798` UTF-8 r1 写回<br>`8005F0C4` UTF-8 r1 写回 | 未实机 |
+| 神咒神威神楽 | PCSG00172 | `810A2486` Shift-JIS r0 写回 | 未实机 |
+| ツキトモ。 TSUKIUTA. １２memories | PCSG01025 | `8004D078` UTF-8 r0 写回 | 未实机 |
+| アイドリッシュセブン　Twelve Fantasia! | PCSG01094 | `8011E570` UTF-8 r4 写回（或0x8011e580。映射地址会发生切换，导致用特殊码搜索搜不到，且有好几个杂乱线程，但我也不想改框架了，很烦） | 未实机 |
+| VARIABLE BARRICADE | PCSG01159 | `80031CDE` UTF-8 r6 写回<br>`80038874` UTF-8 r6 写回 | 未实机 |
+| ワールドエンド・シンドローム | PCSG01114 | `80029E5C` UTF-8 r4 写回 | 未实机 |
+| 添いカノ ～ぎゅっと抱きしめて～ | PCSG01254 | `8007D250` Shift-JIS r0 写回 | 未实机 |
+| アイキス | PCSG01325 | `80322DDA` UTF-8 r5 写回<br>`801B8F9A` UTF-8 r5 写回 | 未实机 |
+| スキとスキとでサンカク恋愛 | PCSG01250 | `80013ED6` Shift-JIS r4 写回<br>`80013EE6` Shift-JIS r4 写回 | 未实机 |
+| 戦場の円舞曲 | PCSG00428 | `8006C08C` Shift-JIS r5 写回<br>`8002B1DE` Shift-JIS r7 写回 | 未实机 |
+| ピオフィオーレの晩鐘 | PCSG01139 | `80034656` UTF-8 r0 写回 | 未实机 |
+| 千の刃濤、桃花染の皇姫 | PCSG01127 | `802D44D4` UTF-8 r6 写回（有注音时有乱码） | 未实机 |
+| Panic Palette～パニック パレット～ | PCSG01247 | `80010C96` Shift-JIS r0 写回 | 未实机 |
+| ノラと皇女と野良猫ハート2 | PCSG01235 | `80027620` UTF-8 r11 只读（自带读法 PCSG01235）（开头少十几句） | 只读 |
+| IxSHE Tell | PCSG01297 | `80027EB0` UTF-8 r11 只读（自带读法 PCSG01235）（少很多句） | 只读 |
+| NG | PCSG01204 | `80063E54` Shift-JIS r0 写回 | 未实机 |
+| Making*Lovers | PCSG01284 | `808E1530` Shift-JIS r6 写回 | 未实机 |
+| LOVE CLEAR | PCSG01314 | `8031BFA2` UTF-8 r5 写回 | 未实机 |
+| アマツツミ | PCSG01198 | `800785C8` Shift-JIS r2 写回 | 未实机 |
+| Cafe Cuillere ～カフェ キュイエール～ | PCSG01197 | `8000DF58` Shift-JIS r0 写回<br>`800104FC` Shift-JIS r1 写回 | 未实机 |
+| CharadeManiacs | PCSG01150 | `800A0264` UTF-8 r2 写回 | 未实机 |
+| Collar×Malice -Unlimited- | PCSG01162 | `8000D3A4` UTF-8 r0 写回 | 未实机 |
+| D.S.-Dal Segno- | PCSG01122 | `80014AEC` Shift-JIS r0 写回 | 未实机 |
+| ダンジョンに出会いを求めるのは間違っているだろうか インフィニト・コンバーテ | PCSG01002 | `8232D5C0` UTF-16 r2 写回 | 未实机 |
+| ダンジョントラベラーズ２－２ 闇堕ちの乙女とはじまりの書 | PCSG00841 | `800BE808` UTF-8 r3 写回 | 未实机 |
+| DYNAMIC CHORD feat.apple-polisher V edition | PCSG00915 | `80033F6C` Shift-JIS r0 写回<br>`8003C61E` Shift-JIS r0 写回（prolog1）<br>`80035924` Shift-JIS r6 写回（prolog2+name2）<br>`8003548C` Shift-JIS r3 写回（prolog2） | 未实机 |
+| フローラル・フローラブ | PCSG01202 | `80022C9C` Shift-JIS r7 写回 | 未实机 |
+| EVE rebirth terror | PCSG01249 | `80030CAA` Shift-JIS r1 写回 | 未实机 |
+| フルキス | PCSG01260 | `801B28C8` UTF-8 r5 写回<br>`801B1FC0` UTF-8 r0 写回 | 未实机 |
+| アオナツライン | PCSG01283 | `8031E464` UTF-8 r5 写回 | 未实机 |
+| 軍靴をはいた猫 | PCSG01289 | `800647D0` Shift-JIS r1 写回 | 未实机 |
+| グリザイア ファントムトリガー ０３＆０４ | PCSG01218 | `80052EFE` Shift-JIS r4 写回 | 未实机 |
+| かりぐらし恋愛 | PCSG01253 | `800444CC` Shift-JIS r0 写回<br>`800443B8` Shift-JIS r0 写回 | 未实机 |
+| カタハネ -An' call Belle- | PCSG01153 | `8005D784` Shift-JIS r1 写回 | 未实机 |
+| 金色ラブリッチェ | PCSG01318 | `800154CC` Shift-JIS r0 写回<br>`800158B8` Shift-JIS r4 写回 | 未实机 |
+| 幕末Rock 超魂 | PCSG00425 | `8000BF18` Shift-JIS r4 写回 | 未实机 |
+| your diary + | PCSG01267 | `800482CE` Shift-JIS r0 写回 | 未实机 |
+| 絶対絶望少女　ダンガンロンパ Another Episode | PCSG00433 | `80086CB8` UTF-16 r1 写回 | 未实机 |
+| 夢現Re:Master | PCSG01266 | `8000CD76` UTF-8 r2 写回 | 未实机 |
+| 結城友奈は勇者である　樹海の記憶 | PCSG00502 | `800E954E` UTF-16 r0 写回 | 未实机 |
+| 終わりのセラフ　運命の始まり | PCSG00728 | `8028394A` UTF-8 r4 写回 | 未实机 |
+| Dance with Devils My Carol | PCSG01152 | `82303AB0` UTF-16 r0 写回（会超前读取） | 未实机 |
+| ひめひび　-Princess Days- | PCSG01092 | `80C5A6EA` Shift-JIS r4 写回<br>`80020EA0` Shift-JIS r1 写回 | 未实机 |
+| ひめひび 続！二学期-New Princess Days!!- | PCSG01144 | `815F96EA` Shift-JIS r4 写回<br>`8000D3C2` Shift-JIS r8 写回 | 未实机 |
+| カエル畑 ＤＥ つかまえて・夏　千木良参戦！ | PCSG00534 | `80014488` Shift-JIS r6 写回<br>`80011E7A` Shift-JIS r0 写回 | 未实机 |
+| カレイドイヴ | PCSG00520 | `80018748` Shift-JIS r0 写回 | 未实机 |
+| 神々の悪戯 InFinite | PCSG00595 | `8009730E` Shift-JIS r0+0x20 只读（自带读法 PCSG00595） | 只读 |
+| 神さまと恋ゴコロ | PCSG00449 | `8000E47A` Shift-JIS r0 写回<br>`80015842` Shift-JIS r1 写回 | 未实机 |
+| キミの瞳にヒットミー | PCSG01087 | `8006080E` Shift-JIS r0 写回 | 未实机 |
+| 古書店街の橋姫 々 | PCSG01213 | `8000C74A` Shift-JIS r0 写回 | 未实机 |
+| ナデレボ！ | PCSG01178 | `80043D1A` Shift-JIS r0 写回 | 未实机 |
+| 猛獣たちとお姫様 ～in blossom～ | PCSG01096 | `8001DD9E` UTF-8 r0 写回 | 未实机 |
+| クロガネ回姫譚 －閃夜一夜－ | PCSG00417 | `8003979C` Shift-JIS r0 写回 | 未实机 |
+| スクール・ウォーズ～全巻パック　本編＆卒業戦線～ //PCSG00574 | PCSG00574<br>PCSG00618<br>PCSG00574 | `80017628` UTF-8 r1 写回 | 未实机 |
+| 猛獣使いと王子様 ～Flower ＆ Snow～ | PCSG00604 | `80071E3C` UTF-8 r0 写回<br>`80080BAA` UTF-8 r7 写回 | 未实机 |
+| 新装版お菓子な島のピーターパン～Sweet Never Land～ | PCSG00526 | `80027140` UTF-8 r1 写回 | 未实机 |
+| タユタマ２ -you're the only one- | PCSG01203 | `8004C0CA` Shift-JIS r0 写回 | 未实机 |
+| 戦極姫７～戦雲つらぬく紅蓮の遺志～ | PCSG01034 | `8276B2CE` UTF-16 r9 写回 | 未实机 |
+| 新装版クリムゾン・エンパイア | PCSG00481 | `800125AE` UTF-8 r1 写回 | 未实机 |
+| うたの☆プリンスさまっ♪Repeat LOVE | PCSG00914 | `8005A534` Shift-JIS r1+0x20 只读（自带读法 PCSG00914） | 只读 |
+| うたの☆プリンスさまっ♪Amazing Aria & Sweet Serenade LOVE | PCSG01081 | `80052B34` Shift-JIS r0+0x24 只读（自带读法 PCSG00595） | 只读 |
+| スカーレッドライダーゼクス | PCSG00745 | `8000C2D4` UTF-8 r12+8 写回 | 未实机 |
+| 東京喰種トーキョーグール JAIL | PCSG00615 | `800714BC` UTF-16 r4 写回（时断时续） | 未实机 |
+| PSYCHO-PASS MANDATORY HAPPINESS | PCSB00985 | `8004D360` UTF-16 r0 只读（自带读法 PCSB00985） | 只读 |
+| 逢魔が刻～かくりよの縁～ | PCSG00769 | `8003CA08` Shift-JIS r3 只读（自带读法 PCSG00769） | 只读 |
+| Goes! | PCSG00367 | `8004D4A0` UTF-16 r14 写回（1.01）<br>`8004D2D4` UTF-16 r14 写回（1.00） | 未实机 |
+| RE:VICE[D] | PCSG00382 | `8002D4CA` Shift-JIS r0 写回 | 未实机 |
+| SA7 -Silent Ability Seven- | PCSG00640 | `800291B2` UTF-16 r2 写回<br>`80045C48` UTF-16 r1 写回 | 未实机 |
+| 赤い砂堕ちる月 | PCSG00780 | `8006DF02` Shift-JIS r1 写回 | 未实机 |
+
+## PCSX2（PS2）
+
+379 部作品、398 条钩子；其中 121 部作品的 126 条钩子可写回。
+
+| 作品 | 光盘号 | 钩子：客户机地址 · 编码 · 参数 · 写回 | 状态 |
+|---|---|---|---|
+| 召しませ浪漫茶房 | SLPM-65737 | `19FD30` Shift-JIS reg 0 只读（自带读法 SLPM65737add）（EvMsgWin_AddStr a0=JIS串）<br>`1A0010` Shift-JIS reg 0 只读（自带读法 SLPM65737add）（EvMsgWin_SetNameStr a0=名）<br>`1A1590` Shift-JIS reg 0 只读（自带读法 SLPM65737add）（EvSelector_AddItem a0=项文本） | 只读 |
+| うるるんクエスト恋遊記 | SLPM-66028 | `129B40` Shift-JIS reg 0 只读（自带读法 SLPM65737add） | 只读 |
+| 幕末恋華・花柳剣士伝 | SLPS-25818 | `1A3FC0` UTF-16 reg 0 只读（逐字） | 只读 |
+| 緋色の欠片 ～あの空の下で～ | SLPM-66687 | `1056D0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 緋色の欠片 ～玉依姫奇譚～ | SLPM-66453<br>SLPM-66454 | `16C960` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 緋色の欠片 愛蔵版 ～玉依姫奇譚～ | SLPM-55216 | `12BBC0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 翡翠の雫 ～緋色の欠片2～ | SLPM-66824<br>SLPM-66825 | `1AAB60` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 真翡翠の雫 ～緋色の欠片2～ | SLPM-55217 | `172990` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| ウィル・オ・ウィスプ | SLPM-66841<br>SLPM-66842 | `1056E8` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| THE 鑑識官 | SLPM-62586 | `118958` UTF-16 PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| Darling Special Backlash ～恋のエキゾースト・ヒート～ | SLPM-65653 | `1890C0` UTF-16 reg 0 只读（逐字） | 只读 |
+| ガイザード・レボリューション ～ 僕らは想いを身に纏う ～ | SLPM-65886 | `11AC90` UTF-16 reg 0 只读（自带读法 SLPM65886） | 只读 |
+| 少年陰陽師 翼よいま、天へ還れ |  | `1A4A40` UTF-16 reg 0 只读（逐字） | 只读 |
+| フタコイ オルタナティブ 恋と少女とマシンガン | SLPS-25516 | `1902D0` UTF-16 reg 0 只读（逐字） | 只读 |
+| 俺の下でAGAKE | SLPS-25796 | `119D68` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| D・N・ANGEL TV Animation Series ～紅の翼～ | SLPM-65368 | `139F6C` UTF-16 reg 0 只读（逐字）<br>`13A194` UTF-16 reg 0 只读（逐字） | 只读 |
+| リトルアンカー |  | `1C2C60` UTF-16 reg 0 只读（自带读法 SLPS25868<5） | 只读 |
+| デビルサマナー 葛葉ライドウ対超力兵団 | SLPM-66246 | `17E928` UTF-16 PCSX2_REG_OFFSET(a1) 只读（逐字） | 只读 |
+| デビルサマナー 葛葉ライドウ 対 アバドン王 Plus | SLPM-66679 | `193720` UTF-16 PCSX2_REG_OFFSET(a1) 只读（逐字） | 只读 |
+| テニスの王子様 ドキドキサバイバル 山麓のMystic | SLPM-66608 | `15E1B0` UTF-16 PCSX2_REG_OFFSET(a3) 只读（逐字） | 只读 |
+| テニスの王子様 ～学園祭の王子様～ | SLPM-66219 | `1558E0` UTF-16 PCSX2_REG_OFFSET(a3) 只读（逐字） | 只读 |
+| かしまし ～ガールミーツガール～「初めての夏物語。」 | SLPS-25621 | `1C1E60` UTF-16 reg 0 只读（自带读法 SLPS25621fff0） | 只读 |
+| EVE ~new generation~ | SLPM-66338 | `10C7F0` UTF-16 reg 0 只读（自带读法 SLPM66338print） | 只读 |
+| 少女義経伝 | SLPM-65363 | `19AE64` UTF-16 PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| 少女義経伝・弐 ～刻を超える契り～ | SLPM-65988 | `1AA180` UTF-16 PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| DEAR My SUN！！ ～ムスコ★育成★狂騒曲～ | SLPS-25804<br>SLPS-25810 | `1DAD5C` Shift-JIS PCSX2_REG_OFFSET(a0) 写回<br>`115FA0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| SNOW | SLPS-25332 | `2D7870` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 灼眼のシャナ |  | `1C1DE0` UTF-16 reg 0 只读（自带读法 SLPS25868<3） | 只读 |
+| Under the Moon ～クレセント～ | SLPM-55175 | `133E98` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（逐字） | 只读 |
+| ダブルリアクション！ プラス | SLPM-65703 | `1814B0` Shift-JIS reg 0 只读（自带读法 SLPM65703init） | 只读 |
+| ななついろ★ドロップス Pure！！ |  | `1A8990` UTF-16 reg 0 只读（自带读法 SLPS25868<2） | 只读 |
+| デザート・キングダム | SLPM-55259 | `106220` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| キミキス [eb!コレ+] | SLPS-25850 | `17F1E0` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPS25850a1c） | 只读 |
+| キミキス | SLPS-25643 | `108B10` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（自带读法 SLPS25850a0c） | 只读 |
+| 花宵ロマネスク 愛と哀しみ−それは君のためのアリア |  | `13B3E0` UTF-16 reg 0 只读（自带读法 SLPS25868<1） | 只读 |
+| フラグメンツ・ブルー | SLPM-66203 | `1B2C50` UTF-16 reg 0 只读（自带读法 SLPM66203） | 只读 |
+| Erde ～ネズの樹の下で～ | SLPS-25188 | `1062F8` UTF-16 reg 0 只读（自带读法 SLPS25188） | 只读 |
+| そしてこの宇宙にきらめく君の詩 | SLPM-66351 | `12B1D0` Shift-JIS reg 0 只读（自带读法 SLPM66351<0x1d8fd40>） | 只读 |
+| そしてこの宇宙にきらめく君の詩 XXX | SLPM-66659 | `1B6B70` Shift-JIS reg 0 只读（自带读法 SLPM66351<0x1e7d400>） | 只读 |
+| 暴れん坊プリンセス | SLPM-65054 | `2D6490` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| ギャラクシーエンジェルⅡ 無限回廊の鍵 | SLPM-66779<br>SLPM-66780 | `284D08` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 漢のためのバイブル THE 友情アドベンチャー ～炎多留・魂～ | SLPM-65393 | `12FC50` Shift-JIS PCSX2_REG_OFFSET(v0) 写回<br>`12FE80` Shift-JIS PCSX2_REG_OFFSET(v0) 写回 | 未实机 |
+| 学園ヘヴン おかわりっ！ | SLPM-62597 | `138950` Shift-JIS reg 0 只读（自带读法 SLPM62597） | 只读 |
+| プリンセス・プリンセス 姫たちのアブナい放課後 | SLPS-25693 | `14F0C8` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPS25693） | 只读 |
+| モノクローム・ファクター cross road | SLPM-55103 | `1B9120` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 桜蘭高校ホスト部 | SLPM-66737 | `1056F8` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| Love Songs アイドルがクラスメ～ト | SLPM-65016<br>SLPM-65017 | `14A4E8` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| S.Y.K ～新説西遊記～ | SLPM-55206 | `1D8F90` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| 咎狗の血 True Blood | SLPM-66855<br>SLPM-66856 | `1424F8` Shift-JIS PCSX2_REG_OFFSET(v0) 写回（@mills） | 未实机 |
+| 風色サーフ | SLPM-55166 | `10A328` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| 悠久ノ桜 | SLPM-66845 | `13DDC0` Shift-JIS PCSX2_REG_OFFSET(s2) 写回<br>`12A630` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| WHITE CLARITY ～And The tears became you.～ | SLPM-66214 | `16AC58` Shift-JIS PCSX2_REG_OFFSET(v0) 写回 | 未实机 |
+| 学園ヘヴン BOY'S LOVE SCRAMBLE！ | SLPS-25282 | `1D39B4` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 不確定世界の探偵紳士 ～悪行双麻の事件ファイル～ | SLPM-55121 | `114128` Shift-JIS PCSX2_REG_OFFSET(s2) 只读（逐字） | 只读 |
+| 第2次スーパーロボット大戦α | SLPS-25228 | `1C3A2C` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| スーパーロボット大戦Ｚ | SLPS-25887 | `1A0D88` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| スーパーロボット大戦Z スペシャルディスク | SLPS-25920 | `1A5238` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| はかれなはーと ～君がために輝きを～ | SLPM-66882 | `1053D8` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 花帰葬 | SLPM-66471 | `15DAC0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| Cherry blossom ～チェリーブロッサム～ | SLPS-25444 | `128B78` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 薔薇ノ木ニ薔薇ノ花咲ク -Das Versprechen- | SLPM-66390 | `1231C8` Shift-JIS PCSX2_REG_OFFSET(t7) 写回 | 未实机 |
+| ピヨたん ～お屋敷潜入大作戦～ | SLPM-55032 | `12396C` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| Fragrance Tale ～フレグランス テイル～ | SLPS-25494 | `128B7C` Shift-JIS PCSX2_REG_OFFSET(a1) 写回（也是128b78，但是退让一下）<br>`4A47A0` Shift-JIS reg 0 只读（轮询固定地址） | 未实机 |
+| そして僕らは、・・・and he said | SLPM-65971 | `134A6C` Shift-JIS reg 0 只读（自带读法 SLPM65971） | 只读 |
+| Apocripha/0 | SLPM-65710 | `1222C8` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（自带读法 SLPM65710） | 只读 |
+| Angel's Feather |  | `31B880` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Angel's Feather −黒の残影− | SLPM-65943 | `12D940` Shift-JIS PCSX2_REG_OFFSET(t7) 写回 | 未实机 |
+| 銀のエクリプス | SLPM-66980 | `112858` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| カフェ・リンドバーグ -summer season- | SLPM-65910 | `211E08` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 裏切りは僕の名前を知っている ～黄昏に堕ちた祈り～ | SLPM-55274 | `B424B6` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| きみスタ ～きみとスタディ～ | SLPM-66376 | `1A37A4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| オレンジハニー 僕はキミに恋してる | SLPS-25766 | `6FC7FA` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 紫の焔 | SLPM-55053 | `D68412` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ヘルミーナとクルス | SLPM-62122 | `12E374` Shift-JIS PCSX2_REG_OFFSET(s1) 写回 | 未实机 |
+| 君が望む永遠 ～Rumbling hearts～ | SLPM-65154 | `230D00` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| エンジェリック・コンサート | SLPM-65239 | `A2B038` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Canvas～セピア色のモチーフ～ | SLPS-25223 | `1940C8` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| Never7 ～the end of infinity～ | SLPS-25256 | `1A0DD0` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| カナリア～この想いを歌に乗せて～ | SLPS-25219 | `1C6BE4` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（自带读法 SLPS25219） | 只读 |
+| 探偵学園Q ～奇翁館の殺意～ | SLPM-65450 | `158040` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| トライアングルアゲイン2 | SLPM-65273 | `16598C` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| EVE burst error PLUS | SLPM-65320 | `49B590` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| あいかぎ ～ぬくもりとひだまりの中で～ | SLPS-25274 | `4F263C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| My Merry May | SLPS-25192<br>SLPS-25193 | `1293C0` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| My Merry Maybe | SLPS-25238 | `1598B0` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| My Merry May with be | SLPM-66045 | `1DB7DC` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| とらかぷっ！だーっしゅ！！でらっくすぱっく | SLPM-65301 | `A5E964` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| カフェ・リトルウィッシュ ～魔法のレシピ～ | SLPM-65295 | `11A9B8` Shift-JIS PCSX2_REG_OFFSET(v0) 写回 | 未实机 |
+| ゆめりあ | SLPS-25235 | `227374` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 最終兵器彼女 | SLPM-65275 | `AF4351` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| D→A:BLACK | SLPS-25292 | `177298` Shift-JIS PCSX2_REG_OFFSET(v0) 只读（逐字） | 只读 |
+| ビストロ・きゅーぴっと2 特別版 | SLPM-65255 | `14A3FC` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| ファンタスティックフォーチュン2 ☆☆☆ | SLPS-25396 | `36DA10` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ビストロ・きゅーぴっと2 特別版 | SLPM-65347 | `F61D20` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| トゥルーラブストーリー サマーデイズ アンド イエット... | SLPS-25245 | `168B1C` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| SAKURA～雪月華～ | SLPM-65306 | `25B5C0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| キノの旅 -the Beautiful World- | SLPS-25248 | `12920C` Shift-JIS PCSX2_REG_OFFSET(s1) 只读（逐字） | 只读 |
+| グリーングリーン ～鐘の音ロマンティック～ | SLPM-65281<br>SLPM-65282 | `94B318` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| カンブリアンQTS ～化石になっても～ | SLPM-65448 | `159E10` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| アラビアンズ・ロスト ～The engagement on desert～ | SLPM-66847 | `3A2F70` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| INTERLUDE | SLPS-25283 | `572040` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| てんたま -1st Sunny Side- | SLPS-25298 | `1DFD630` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| てんたま2wins | SLPM-65520 | `4A3A60` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Remember11 ～the age of infinity～ | SLPM-65550 | `AFCF80` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 宇宙のステルヴィア | SLPS-25294 | `4CDE54` Shift-JIS PCSX2_REG_OFFSET(s1) 写回 | 未实机 |
+| ステディ×スタディ | SLPM-65557 | `194EA40` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ロスト・アヤ・ソフィア | SLPM-65592 | `1992960` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ふぁいなる・アプローチ | SLPM-65676 | `21298C` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| W ～ウィッシュ～ | SLPM-65671 | `1107C0` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| D→A:WHITE | SLPS-25438 | `1769BC` Shift-JIS PCSX2_REG_OFFSET(v0) 只读（逐字） | 只读 |
+| Princess Holiday～転がるりんご亭千夜一夜～ | SLPM-65585 | `13C208` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPM65585） | 只读 |
+| おしえて！ ぽぽたん | SLPM-65535 | `B116A4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| メンアットワーク！3 愛と青春のハンター学園 | SLPM-65764 | `16FD1C` Shift-JIS PCSX2_REG_OFFSET(s0) 只读（逐字） | 只读 |
+| DESIRE | SLPS-25392 | `1072D0` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| セイント・ビースト ～螺旋の章～ | SLPS-25807 | `1056DC` Shift-JIS PCSX2_REG_OFFSET(s0) 写回 | 未实机 |
+| てのひらをたいように ～永久の絆～ | SLPM-65559 | `211590` Shift-JIS reg 0 只读（自带读法 SLPM65559） | 只读 |
+| パティシエなにゃんこ ～初恋はいちご味～ | SLPM-65639 | `147A70` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 水月 ～迷心～ | SLPM-65751 | `1E6A20` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 夏少女 Promised Summer | SLPM-65634 | `BBBA70` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 十六夜れんか ～かみふるさと～ | SLPM-65545 | `112F2C` Shift-JIS PCSX2_REG_OFFSET(v1) 只读（逐字） | 只读 |
+| オレンジポケット -リュート- | SLPM-65524 | `12AF28` Shift-JIS PCSX2_REG_OFFSET(v0) 只读（逐字） | 只读 |
+| 3LDK ～幸せになろうよ～ | SLPM-65607 | `15562C` Shift-JIS reg 0 只读（自带读法 SLPM65607） | 只读 |
+| 帝国千戦記 | SLPS-25433 | `1DB228` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| サクラ大戦 ～熱き血潮に～ | SLPM-67003 | `1F1420` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| サクラ大戦Ⅴ ～さらば愛しき人よ～ | SLPM-67009 | `1F6E550` Shift-JIS reg 0 只读（轮询固定地址）<br>`645CC0` Shift-JIS reg 0 只读（轮询固定地址）<br>`1F6E790` Shift-JIS reg 0 只读（轮询固定地址）（不知道为什么地址变成这个了，可能不是很稳定） | 只读 |
+| 月は東に日は西に -Operation Sanctuary- | SLPM-65717 | `131890` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| うたう♪タンブリング・ダイス ～私たち3人、あ・げ・る～ | SLPM-65641 | `122A60` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| CROSS+CHANNEL ～To all people～ | SLPM-65546 | `198500` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| THE 恋愛ホラーアドベンチャー～漂流少女～ | SLPM-62343 | `1A1640` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| THE 外科医 |  | `22BF40` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| THE 娘育成シミュレーション | SLPM-62375 | `132234` Shift-JIS reg 0 只读（自带读法 SLPM62375） | 只读 |
+| THE 恋愛アドベンチャー ～BITTERSWEET FOOLS～ | SLPM-62207 | `16C798` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| THE 呪いのゲーム | SLPS-25581 | `128D58` Shift-JIS PCSX2_REG_OFFSET(s1) 只读（逐字）（@mills） | 只读 |
+| ドラゴンクエストⅤ 天空の花嫁 | SLPM-65555 | `745A7C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| プリンセスナイトメア | SLPM-66973 | `3E1960` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Routes PE | SLPS-25727 | `175D48` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（逐字） | 只读 |
+| Drastic Killer | SLPS-25870<br>SLPS-25871 | `1AC6040` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| カラフルBOX ～to LOVE～ | SLPM-65589 | `D1A970` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| PIZZICATO POLKA ～縁鎖現夜～ | SLPM-65611 | `1DA6C0` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| なついろ ～星屑のメモリー～ | SLPM-65785 | `16D22C` Shift-JIS PCSX2_REG_OFFSET(s0) 只读（逐字） | 只读 |
+| こころの扉 初回限定版 [コレクターズエディション] | SLPS-25348 | `12A508` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| センチメンタルプレリュード | SLPS-25395 | `1653680` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 蒼のままで・・・・・・ | SLPM-65736 | `2DB2B0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 片神名 ～喪われた因果律～ | SLPM-65762 | `1CF65C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 双恋—フタコイ— | SLPS-25409 | `18A4F8` Shift-JIS reg 0 只读（逐字） | 只读 |
+| ラブルートゼロ KissKiss☆ラビリンス | SLPM-55149 | `2E8368` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ふしぎ遊戯 朱雀異聞 | SLPM-66998<br>SLPM-66999 | `F7294C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ふしぎ遊戯 玄武開伝 外伝 鏡の巫女 | SLPM-66023<br>SLPM-66024 | `17975E5` Shift-JIS reg 0 只读（轮询固定地址）（&&） | 只读 |
+| きまぐれストロベリーカフェ |  | `2151F0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Yo-Jin-Bo ～運命のフロイデ～ | SLPM-66543 | `20EE28` Shift-JIS PCSX2_REG_OFFSET(t4) 写回 | 未实机 |
+| 永遠のアセリア −この大地の果てで− | SLPS-25468 | `141A80` Shift-JIS PCSX2_REG_OFFSET(t7) 写回 | 未实机 |
+| IZUMO コンプリート | SLPM-65832 | `12DD1C` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| 新世紀エヴァンゲリオン 綾波育成計画 with アスカ補完計画 | SLPM-65334 | `F2AA20` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 新世紀エヴァンゲリオン 鋼鉄のガールフレンド2nd | SLPM-65867 | `126BC4` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 何処へ行くの、あの日 ～光る明日へ…～ | SLPM-65866 | `219A2C` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 月は切り裂く ～探偵 相楽恭一郎～ | SLPM-65895 | `19722F5` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| すい～とし～ずん | SLPS-25483 | `20B810` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ナチュラル2 -DUO- 桜色の季節 DXパック | SLPM-65771 | `132150` Shift-JIS PCSX2_REG_OFFSET(s3) 写回 | 未实机 |
+| マビノ×スタイル | SLPM-65941 | `4DC238` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Dear My Friend ～Love like powdery snow～ | SLPM-65918 | `16EA9C` Shift-JIS PCSX2_REG_OFFSET(s0) 写回 | 未实机 |
+| 初恋-first kiss- 初回限定版 | SLPM-66026 | `2133F8` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| for Symphony ～with all one's heart～ | SLPS-25506 | `2AFEF0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ホームメイド ～終の館～ | SLPM-65962 | `16CBB4` Shift-JIS PCSX2_REG_OFFSET(s0) 写回 | 未实机 |
+| まじかる☆ている ～ちっちゃな魔法使い～ | SLPM-65964 | `17F3A8` Shift-JIS reg 0 只读（轮询固定地址）<br>`110DA0` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| Like Life an hour | SLPM-65887 | `1AE51C` Shift-JIS PCSX2_REG_OFFSET(t0) 写回 | 未实机 |
+| らぶドル ～Lovely Idol～ | SLPM-65968 | `190888` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| スクールランブル ねる娘は育つ。 | SLPS-25540 | `18C0A0` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 巫女舞 ～永遠の想い～ | SLPM-66052 | `165E38` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| 雪語り リニューアル版 | SLPS-25482 | `4152C0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ラムネ ～ガラスびんに映る海～ 初回限定版 | SLPM-66083 | `256070` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 双恋島 恋と水着のサバイバル！ | SLPS-25543 | `15C5E8` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| 極上生徒会 | SLPM-66086 | `1DB1A60` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| しろがねの鳥籠 | SLPM-66150 | `424710` UTF-8 reg 0 只读（轮询固定地址） | 只读 |
+| 星界の戦旗 |  | `60300C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ふしぎの海のナディア |  | `330D08` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ルーンプリンセス 初回限定版 | SLPM-66157 | `11AA2C` Shift-JIS PCSX2_REG_OFFSET(t5) 只读（逐字） | 只读 |
+| 式神の城 七夜月幻想曲 | SLPM-66069 | `1722E8` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| ふぁいなりすと | SLPM-66254 | `167428` Shift-JIS PCSX2_REG_OFFSET(s2) 只读（逐字） | 只读 |
+| メタルウルフREV | SLPM-65552 | `125830` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| ジュエルスオーシャン Star of Sierra Leone | SLPM-66245 | `115CB8` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| 闇夜にささやく ～探偵 相楽恭一郎～ | SLPM-66296 | `186AB6C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 魔法先生ネギま！ 課外授業 乙女のドキドキ・ビーチサイド | SLPM-66329 | `2A1CF8` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| e'tude prologue ～揺れ動く心のかたち～ | SLPS-25617 | `2EF2C0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 高円寺女子サッカー 1st stage限定版 | SLPM-66331 | `53FA10` UTF-8 reg 0 只读（轮询固定地址） | 只读 |
+| つよきす ～Mighty Heart～ | SLPM-66408 | `99A124` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ローゼンメイデン ドゥエルヴァルツァ | SLPM-66357 | `2178C4` Shift-JIS PCSX2_REG_OFFSET(t0) 写回 | 未实机 |
+| F～ファナティック～ | SLPM-65296<br>SLPM-65297 | `102748` Shift-JIS PCSX2_REG_OFFSET(t2) 只读（逐字）（@mills） | 只读 |
+| 想いのかけら ～Close to ～ | SLPS-25257 | `C28066` Shift-JIS reg 0 只读（轮询固定地址）（@mills） | 只读 |
+| 舞-HiME 運命の系統樹 | SLPS-25508 | `4AEE40` Shift-JIS reg 0 只读（轮询固定地址）（@mills） | 只读 |
+| 桜華 ～心輝かせる桜～ | SLPM-66406 | `16AABC` Shift-JIS PCSX2_REG_OFFSET(s1) 写回 | 未实机 |
+| ギャラクシーエンジェルⅡ ～絶対領域の扉～ | SLPM-66243 | `1529DC3` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 魂響 ～御霊送りの詩～ | SLPM-66433 | `1D344D0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| あそびにいくヨ！ ～ちきゅうぴんちのこんやくせんげん～ | SLPM-66457 | `1A80F42` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| スクールランブル二学期 恐怖の(?)夏合宿！ 洋館に幽霊現る！？ お宝を巡って真っ向勝負!!!の巻 | SLPS-25669 | `19C8D4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| あやかしびと -幻妖異聞録- | SLPM-66491 | `23F138` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Strawberry Panic！ | SLPS-25612 | `1E53908` UTF-16 reg 0 只读（轮询固定地址） | 只读 |
+| パルフェ Chocolat Second Style | SLPM-66398 | `1E0C7FB` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| レッスルエンジェルス SURVIVOR | SLPM-66239 | `7EA530` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| _summer## | SLPM-66460 | `15EDDC` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| 鳥篭の向こうがわ | SLPS-25668 | `12B96C` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 龍刻 Ryu-Koku | SLPM-66534 | `1E15280` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 夢見師 | SLPM-66618 | `1AD96C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 乙女の事情 | SLPM-66507 | `1B090C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 神様家族 応援願望 | SLPM-66499 | `1293AC` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| Gift -prism- | SLPM-66530 | `4B5A50` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 女子高生 GAME'S-HIGH！ | SLPM-66495 | `12A5445` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 世界ノ全テ ～two of us～ | SLPM-66544 | `1C0F98` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| ホワイトブレス～絆～ | SLPM-66607 | `1EC6018` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 保健室へようこそ | SLPM-66440 | `1A0510` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| I”s Pure | SLPM-66570 | `DADAF8` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| REC☆ドキドキ声優パラダイス☆ | SLPM-66565 | `16BA7B2` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| すくぅ～る らぶっ！～恋と希望のメトロノーム～ | SLPM-66641 | `14FE48` Shift-JIS reg 0 只读（自带读法 SLPM66641） | 只读 |
+| 「ラブ★コン ～パンチDEコント～」[通常版] | SLPM-66470 | `18B810` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| 蒼い空のネオスフィア ～ナノカ・フランカ発明工房記2～ | SLPS-25749 | `1AEEB4B` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 智代アフター ～It's a Wonderful Life～ CS Edition | SLPM-66611 | `58E7C5` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| はぴねす！でらっくす | SLPS-25719 | `1A13B4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ひぐらしのなく頃に祭 | SLPM-66620 | `1E0697C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| きると ～貴方と紡ぐ夢と恋のドレス～ | SLPM-66734 | `113470` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| シムーン 異薔薇戦争 封印のリ・マージョン | SLPS-25689 | `1D3D178` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| お嬢様組曲 -Sweet Concert- | SLPM-66726 | `116E34` Shift-JIS PCSX2_REG_OFFSET(t5) 写回 | 未实机 |
+| まじしゃんず・あかでみい | SLPS-25775 | `2DB307` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 許嫁 | SLPM-66732 | `1B22E4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 魔女っ娘ア・ラ・モードⅡ ～魔法と剣のストラグル～ | SLPM-66755 | `549F50` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Que ～エンシェントリーフの妖精～ | SLPM-66757 | `8A2488` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| IZUMO零 ～横濱あやかし絵巻～ | SLPM-66764 | `657790` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 夜刀姫斬鬼行 -剣の巻- | SLPM-66598 | `10BC0C` Shift-JIS PCSX2_REG_OFFSET(t0) 只读（逐字） | 只读 |
+| キャッスルファンタジア アリハト戦記 | SLPM-66605 | `127184` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| 月面兎兵器ミーナ -ふたつのPROJECT M- | SLPM-66754 | `394E3C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| プリンセスコンチェルト | SLPM-66285 | `389920` Shift-JIS reg 0 只读（自带读法 SLPM66285） | 只读 |
+| 妖鬼姫伝 ～あやかし幻灯話～ | SLPM-66826 | `D103A2` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| StarTRain -your past makes your future- | SLPM-66879 | `18E980` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| カラフルアクアリウム～My Little Mermaid～ | SLPM-66805 | `9D9804` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 熱帯低気圧少女 | SLPM-66861 | `1B4044` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ぷりサガ～プリンセスをさがせ～ | SLPM-66890 | `114128` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| 水夏A.S+ Eternal Name //SLPM-66787 | SLPM-66809<br>SLPM-66787 | `1FFE8C0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| プリンセスメーカー5 | SLPM-66918 | `19B5D4` Shift-JIS PCSX2_REG_OFFSET(v0) 写回 | 未实机 |
+| School Days L×H | SLPM-67015 | `1421AC` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| IZUMO2 学園狂想曲 ダブルタクト | SLPM-66908 | `DDC80E` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 君が主で執事が俺で～お仕え日記～ | SLPM-66933 | `1EF66E0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Φなる・あぷろーち 2 ～1st priority～ | SLPM-66942 | `1B64F4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 12RIVEN - the Ψcliminal of integral - | SLPM-66901 | `1D3DDB0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 吸血奇譚 ムーンタイズ | SLPM-66919 | `2B1780` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| true tears～トゥルーティアーズ～ | SLPM-66935 | `564568` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| プリズム・アーク -AWAKE- | SLPM-66846 | `173F94` Shift-JIS PCSX2_REG_OFFSET(s1) 写回 | 未实机 |
+| 終末少女幻想アリスマチック Apocalypse | SLPM-66997 | `1BCA7D0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ほしがりエンプーサ | SLPM-66969 | `3649D0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ほしフル～星の降る街～ |  | `6F0B28` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| H2Oプラス | SLPM-66921 | `D88890` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Lの季節2 ～Invisible Memories～ | SLPM-55009 | `1D43970` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| アオイシロ | SLPM-66958 | `B2F560` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| よつのは ～a journey of sincerity～ | SLPM-55016 | `114218` Shift-JIS PCSX2_REG_OFFSET(s2) 写回 | 未实机 |
+| 白銀のソレイユ Contract to the future 未来への契約 | SLPM-55026 | `1FFD934` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Sugar+Spice！ ～あの子のステキな何もかも～ | SLPM-55047 | `64508E` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| シークレットゲーム -KILLER QUEEN- | SLPM-55028 | `1BC90C0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| レッスルエンジェルス サバイバー2 | SLPM-55058 | `EAC080` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 夢見白書 ～Second Dream～ | SLPM-55071 | `1B3EC4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Scarlett ～日常の境界線～ | SLPM-55079 | `4906D9` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 恋する乙女と守護の楯 | SLPM-55098 | `13294C` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 大奥記 | SLPM-66441 | `1BF050` Shift-JIS reg 0 只读（自带读法 SLPM66441） | 只读 |
+| Piaキャロットへようこそ！！G.P. ～学園プリンセス～ | SLPM-55102 | `23AF40` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Piaキャロットへようこそ！！3 ～round summer～ | SLPS-25221 | `11F960` Shift-JIS reg 0 只读（自带读法 SLPS025221） | 只读 |
+| Clear ～新しい風の吹く丘で～ | SLPM-55136 | `1D0C580` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ヒャッコ よろずや事件簿！ | SLPM-55159 | `17B6D4` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| トリガーハート エグゼリカ エンハンスド | SLPM-55052 | `324694` Shift-JIS PCSX2_REG_OFFSET(s0) 写回 | 未实机 |
+| Memories Off Duet ～1st & 2nd Stories～ | SLPS-25226 | `A929BC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off ～それから～ | SLPM-65610 | `B9B400` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off ～それから again～ | SLPM-66352 | `1E03CF0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off AfterRain vol.1 折鶴 | SLPM-65857 | `C49B80` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off AfterRain Vol.2 想演 | SLPM-65903 | `C49D00` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off #5 とぎれたフィルム | SLPM-66146<br>SLPM-66147 | `1F34FE0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off #5 encore | SLPM-66791 | `1D4E270` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Memories Off 6 ～T-Wave～ | SLPM-66988 | `1A1528` Shift-JIS PCSX2_REG_OFFSET(s3) 写回 | 未实机 |
+| Memories Off 6 Next Relation | SLPM-55197 | `17F334` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| メモオフみっくす | SLPS-25278 | `1943860` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| メルティブラッド アクトレスアゲイン | SLPM-55184 | `853710` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| つよきす2学期 ～Swift Love～ | SLPM-55154 | `19E41C` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| Sweet Honey Coming [DXパック] | SLPM-55185 | `1DDB4D0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| お掃除戦隊くりーんきーぱー H | SLPM-55220 | `14658A4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 顔のない月 Select story | SLPM-62784 | `B3FCDC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ef - A Fairy Tale of the Two. | SLPM-55240 | `A10588` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| スズノネセブン！～Rebirth Knot～ | SLPM-55243 | `1FF9A70` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 萌え萌え2次大戦（略）☆デラックス | SLPS-25896 | `1ACF30` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| 萌え萌え2次大戦(略)2[chu～♪] | SLPS-25956 | `1A2690` Shift-JIS PCSX2_REG_OFFSET(t4) 写回 | 未实机 |
+| ストライクウィッチーズ あなたとできること | SLPM-55174 | `10A948` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（逐字） | 只读 |
+| 恋姫†夢想 ～ドキッ☆乙女だらけの三国志演義～ | SLPM-55068 | `66C5C0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 真・恋姫†夢想 ～乙女繚乱☆三国志演義～ | SLPM-55288 | `BC9740` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 神曲奏界ポリフォニカ | SLPM-66743 | `1239C8` Shift-JIS PCSX2_REG_OFFSET(s0) 写回 | 未实机 |
+| 神曲奏界ポリフォニカ 0～4話フルパック | SLPM-66977 | `3B56F0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 神曲奏界ポリフォニカ THE BLACK -EPSODE 1 & 2 BOX EDITION- | SLPM-55095 | `309570` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 神曲奏界ポリフォニカ ３&４話完結編 | SLPM-66909 | `38A8B0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 神曲奏界ポリフォニカ アフタースクール | SLPM-55270 | `32A3F0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 戦極姫 ～戦乱に舞う乙女達～ | SLPM-55225 | `13C16C` Shift-JIS reg 0 只读（自带读法 SLPM55225） | 只读 |
+| 戦極姫2・炎 ～百華、戦乱辰風の如く～ | SLPM-55278 | `1C5D7C` Shift-JIS PCSX2_REG_OFFSET(v0) 写回 | 未实机 |
+| 花と乙女に祝福を ～春風の贈り物～ | SLPM-55263 | `109C5C` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（逐字） | 只读 |
+| Monochrome (モノクローム) | SLPM-65682 | `4B7A60` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Missing Blue | SLPS-25039<br>SLPS-25051 | `12A80C` Shift-JIS reg 0 只读（自带读法 SLPS25051）（@mills） | 只读 |
+| 四八 （仮） | SLPS-25759 | `17529C` Shift-JIS reg 0 只读（自带读法 SLPS25759）（@mills） | 只读 |
+| かまいたちの夜2 ～監獄島のわらべ唄～ | SLPS-25135 | `111C78` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（逐字）（@mills） | 只读 |
+| かまいたちの夜x3 三日月島事件の真相 | SLPM-66452 | `112830` Shift-JIS PCSX2_REG_OFFSET(v0) 只读（逐字）（@mills） | 只读 |
+| 桃華月憚 ～光風の陵王～ | SLPM-55200 | `29AB3C` Shift-JIS reg 0 写回 | 未实机 |
+| 夏色の砂時計 | SLPM-65136<br>SLPM-65125<br>SLPS-25026 | `205554` Shift-JIS PCSX2_REG_OFFSET(v1) 只读（逐字） | 只读 |
+| なついろ ～星屑のメモリー～ | SLPM-65786 | `16D230` Shift-JIS PCSX2_REG_OFFSET(s0) 只读（逐字） | 只读 |
+| 夏色小町【一日千夏】 | SLPM-65355<br>SLPM-65356 | `2AB318` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| SDガンダム - G GENERATION WARS | SLPS-25941 | `4BF474` Shift-JIS PCSX2_REG_OFFSET(a1) 写回<br>`51B59C` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| 風雨来記 | SLPM-66458 | `1FFACA0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 風雨来記2 | SLPM-66163 | `259400` Shift-JIS PCSX2_REG_OFFSET(a2) 写回 | 未实机 |
+| あかね色に染まる坂 ぱられる | SLPM-55006 | `126660` Shift-JIS PCSX2_REG_OFFSET(v1) 写回 | 未实机 |
+| 赤川次郎ミステリー月の光　 ～沈める鐘の殺人～ | SLPS-20196 | `118150` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（逐字）（@mills） | 只读 |
+| 最終電車 | SLPS-25081 | `1264EC` Shift-JIS reg 0 只读（自带读法 SLPS25081）（@mills） | 只读 |
+| 夏夢夜話 | SLPS-25276 | `7689BC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| マイネリーベ 優美なる記憶 | SLPM-65684 | `19BF230` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| マイネリーベⅡ ～誇りと正義と愛～ | SLPM-66247 | `1FFD0DC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 幻想水滸伝V | SLPM-66286<br>SLPM-66170<br>SLPM-74238 | `24CB94` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| セパレイトハーツ (Separate Hearts) | SLPM-66298 | `1F63320` Shift-JIS reg 0 只读（轮询固定地址）（@mills） | 只读 |
+| アカイイト | SLPM-65732 | `136800` Shift-JIS PCSX2_REG_OFFSET(t0) 写回 | 未实机 |
+| Nana | SLPM-65914 | `15036C` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| CLANNAD - ゲオオンラインストア | SLPM-66302 | `14AC38` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| 苺ましまろ | SLPS-25547 | `1439F4` Shift-JIS PCSX2_REG_OFFSET(s1) 写回 | 未实机 |
+| ブラッドプラス ワン ナイト キス | SLPS-25677 | `267B58` Shift-JIS PCSX2_REG_OFFSET(a3) 写回<br>`268260` Shift-JIS PCSX2_REG_OFFSET(a3) 写回 | 未实机 |
+| プリンセスラバー！ Eternal Love For My Lady | SLPM-55195 | `92748C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 破滅のマルス | SLPM-65997 | `308460` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| フレンズ ～青春の輝き～ | SLPS-25385 | `456048` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| SAMURAI 7 | SLPM-66399 | `190FDAC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 高円寺女子サッカー | SLPM-66332 | `53FA10` UTF-8 reg 0 只读（轮询固定地址） | 只读 |
+| 銀魂 銀さんと一緒！ボクのかぶき町日記 | SLPS-25809 | `8DA13A` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 好きなものは好きだからしょうがない！！ -FIRST LIMIT & TARGET†NIGHTS- Sukisho！ Episode ＃01+＃02 |  | `268CE9` Shift-JIS reg 0 只读（轮询固定地址）（[ディスク 1]） | 只读 |
+| 好きなものは好きだからしょうがない！！ -FIRST LIMIT & TARGET†NIGHTS- Sukisho！ Episode ＃01+＃02 | SLPS-20353 | `1010DC` Shift-JIS PCSX2_REG_OFFSET(a2) 写回（[ディスク 2]） | 未实机 |
+| 好きなものは好きだからしょうがない！！ -RAIN- Sukisyo！ Episode #03 |  | `2AF161` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ドラスティックキラー | SLPS-25871 | `1AC5D40` Shift-JIS reg 0 只读（轮询固定地址）<br>`1AC6970` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| うたわれるもの 散りゆく者への子守唄 | SLPS-25678<br>SLPS-25679 | `50574C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Only you リベルクルス ドラマCD付き | SLPS-25150 | `461F38` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| D.C.P.S. ～ダ・カーポ～ プラスシチュエーション | SLPM-65400 | `114384` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| D.C.Ⅱ P.S. ～ダ・カーポⅡ～ プラスシチュエーション DXパック | SLPM-66922 | `10DAF8` Shift-JIS PCSX2_REG_OFFSET(a1) 写回 | 未实机 |
+| D.C. ～ダ・カーポ～ the Origin | SLPM-66905 | `517688` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| D.C.I.F. ～ダ・カーポ～イノセント・フィナーレ～ | SLPM-55156 | `114068` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| D.C.F.S. ～ダ・カーポ～ フォーシーズンズ DXパック | SLPM-66225 | `112A98` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |
+| Soul Link EXTENSION | SLPM-66437 | `1E14A3C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| デ・ジ・キャラット ファンタジー エクセレント | SLPM-65396 | `10E2C80` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| I/O | SLPM-66272 | `F0BF80` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| シークレット・オブ・エヴァンゲリオン | SLPM-66569 | `842E48` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| PANDORA ～君の名前を僕は知る～ | SLPM-55269 | `1690C50` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 学園アリス ～きらきら★メモリーキッス～ | SLPM-66293 | `711FC0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| After...～忘れえぬ絆～ | SLPM-65481 | `15DA4C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ゼロの使い魔 夢魔が紡ぐ夜風の幻想曲 //SLPS-25830 | SLPM-66858<br>SLPS-25830 | `1FFD900` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ゼロの使い魔 迷子の終止符と幾千の交響曲 | SLPS-25897 | `1FFD934` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ゼロの使い魔 小悪魔と春風の協奏曲 | SLPS-25709 | `1C0E38` Shift-JIS reg 0 只读（自带读法 SLPS25709） | 只读 |
+| スキップ・ビート | SLPM-55170 | `1CF70F0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Myself;Yourself | SLPM-66891<br>SLPM-66892 | `1443E8` Shift-JIS reg 0 只读（自带读法 SLPM66892）（&&）<br>`13F1F8` Shift-JIS reg 0 只读（自带读法 SLPM66892_1）（&&） | 只读 |
+| Myself; Yourself それぞれのfinale | SLPM-55163 | `1C785A8` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ARIA The ORIGINATION ～蒼い惑星のエルシエロ～ | SLPM-55014 | `10F8488` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ARIA The NATURAL ～遠い記憶のミラージュ～ | SLPM-66536 | `1137428` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 猛獣使いと王子様 | SLPM-55264 | `16681E0` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 120円の春 | SLPM-65843 | `1CEAF56` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ゲームになったよ！ドクロちゃん～健康診断大作戦～ | SLPM-66186 | `1B9BBEC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 地獄少女 澪縁 | SLPM-55213 | `2A078F` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| エーデルブルーメ | SLPM-66975 | `46631C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| セキレイ ～未来からのおくりもの～ | SLPM-55227 | `4639C5` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Fate/stay night[Realta Nua] | SLPM-66513 | `2C0DD5` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| アルトネリコ 世界の終わりで詩い続ける少女 | SLPS-25604 | `C3FC8C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| アルトネリコ 世界の終わりで詩い続ける少女 [PlayStation2 the Best] | SLPS-73249 | `C3F6CC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| アルトネリコ2 世界に響く少女たちの創造詩 | SLPS-25819 | `AF15BC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| アルトネリコ2 世界に響く少女たちの創造詩 [PlayStation2 the Best] | SLPS-73263 | `AF1B3C` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| CLOCK ZERO ～終焉の一秒～ | SLPM-55281 | `1A07855` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| ToHeart2 | SLPS-25414 | `20AB10` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 仔羊捕獲ケーカク！ スイートボーイズライフ | SLPM-66582 | `911CA2` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| Palais de Reine | SLPM-66817 | `B9DDC4` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 東京魔人學園外法帖血風録 | SLPS-25378<br>SLPS-25379 | `FA73EC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| エリュシオン～永遠のサンクチュアリ～ | SLPS-25220 | `312FDC` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 純情ロマンチカ ～恋のドキドキ大作戦 | SLPS-25902 | `83907A` Shift-JIS reg 0 只读（轮询固定地址） | 只读 |
+| 今日からマ王！はじマりの旅 [プレミアムBOX] | SLPS-25662 | `356FB0` UTF-8 reg 0 只读（轮询固定地址） | 只读 |
+| 今日からマ王！ 眞マ国の休日 | SLPS-25801 | `3428D0` UTF-8 reg 0 只读（轮询固定地址） | 只读 |
+| 遙かなる時空の中で ～八葉抄～ | SLPM-65957 | `1AD28C` Shift-JIS PCSX2_REG_OFFSET(a0) 只读（自带读法 SLPM66127X） | 只读 |
+| 遙かなる時空の中で 夢の浮橋 | SLPM-55138 | `1ECF7C` Shift-JIS PCSX2_REG_OFFSET(s4) 写回 | 未实机 |
+| 遙かなる時空の中で 舞一夜 | SLPM-66548 | `1C04EC` Shift-JIS PCSX2_REG_OFFSET(a3) 只读（逐字） | 只读 |
+| 遙かなる時空の中で3 | SLPM-65834<br>SLPM-65849<br>SLPM-65850 | `24CAE8` Shift-JIS PCSX2_REG_OFFSET(t7) 只读（逐字）<br>`24CA50` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPM66127X） | 只读 |
+| 遙かなる時空の中で3 運命の迷宮 | SLPM-66344<br>SLPM-66347<br>SLPM-66348 | `1FD73C` Shift-JIS PCSX2_REG_OFFSET(t7) 只读（逐字）（开场）<br>`1FD6A0` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPM66127X） | 只读 |
+| 遙かなる時空の中で3 十六夜記 Harukanaru Toki no Naka de 3 - Izayoiki | SLPM-66099<br>SLPM-66100<br>SLPM-66127 | `25882C` Shift-JIS PCSX2_REG_OFFSET(t7) 只读（逐字）<br>`258790` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPM66127X） | 只读 |
+| 遙かなる時空の中で4 | SLPM-66952 | `1B043C` Shift-JIS PCSX2_REG_OFFSET(s1) 只读（逐字）<br>`1B0360` Shift-JIS PCSX2_REG_OFFSET(a1) 只读（自带读法 SLPM66127X） | 只读 |
+| 空色の風琴 ～Remix～ | SLPM-65848 | `1A9238` Shift-JIS reg 0 只读（轮询固定地址）<br>`10C324` Shift-JIS PCSX2_REG_OFFSET(a0) 写回 | 未实机 |

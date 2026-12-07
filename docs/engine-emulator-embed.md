@@ -11,10 +11,10 @@
 | yuzu 系（Switch）：yuzu、suyu、sudachi、sumi、citron、Eden | `yuzu.exe` `suyu.exe` `sudachi.exe` `sumi.exe` `citron.exe` `eden.exe` | Dynarmic 注册 JIT 块时拿到客户机函数入口，在入口下断点 | 「Booting game」日志里的标题 ID 和版本号 | 直读整串的钩子、读 `System.String` 对象的钩子 | 未实机 |
 | Ryujinx（Switch） | `Ryujinx.exe` | 无 | 无 | 无 | 不支持：固定版本的 LunaHook 对 Ryujinx 只提示「不支持」，它的 ARM 翻译器是 .NET 代码，没有可挂的 JIT 块注册点 |
 | PPSSPP（PSP） | `PPSSPPWindows64.exe` `PPSSPPWindows.exe` 等 | JIT 块入口（32 位和 64 位都有） | 光盘号（窗口标题或启动日志） | 直读整串的钩子 | 未实机 |
-| Vita3K（PS Vita） | `Vita3K.exe` | JIT 块入口 | 标题 ID | 尚未接入 | 只读 |
-| PCSX2（PS2） | `pcsx2-qt.exe` 等 | 重编译块入口；部分作品是轮询固定地址 | 光盘号 | 尚未接入 | 只读 |
+| Vita3K（PS Vita） | `Vita3K.exe` | JIT 块入口 | 标题 ID（窗口标题） | 直读整串的钩子 | 未实机 |
+| PCSX2（PS2） | `pcsx2-qt.exe` 等 | 重编译块入口；部分作品是轮询固定地址 | 光盘号 | 重编译块入口上直读整串的钩子；轮询固定地址的作品（表里 185 行）只读 | 未实机 |
 
-PPSSPP 的钩子文件是 `native/megulithook/PpssppEngine.cpp`。yuzu 系各分支共用同一份钩子文件（`native/megulithook/YuzuEngine.cpp`）：分支之间只有「JIT 块注册函数怎么找」和客户机地址偏移不同（citron 的地址平移、Eden 0.0.4-rc2 之后的随机基址），写回发生在这之后，对所有分支一样。
+PPSSPP、Vita3K、PCSX2 的钩子文件是 `native/megulithook/PpssppEngine.cpp`、`Vita3kEngine.cpp`、`Pcsx2Engine.cpp`。yuzu 系各分支共用同一份钩子文件（`native/megulithook/YuzuEngine.cpp`）：分支之间只有「JIT 块注册函数怎么找」和客户机地址偏移不同（citron 的地址平移、Eden 0.0.4-rc2 之后的随机基址），写回发生在这之后，对所有分支一样。
 
 ## 按客户机引擎
 
@@ -85,6 +85,6 @@ LunaHook 的表是按作品写死地址的，表里没有的作品就没有钩�
 
 ## 维护
 
-- 读码表不手改。升级固定的 LunaHook 树之后重新生成：`node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators --emulators yuzu,ppsspp > docs/engine-emulator-readcodes.md`。
+- 读码表不手改。升级固定的 LunaHook 树之后重新生成：`node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators --emulators yuzu,ppsspp,vita3k,pcsx2 > docs/engine-emulator-readcodes.md`。
 - 某部作品写回后出问题（显示异常、卡住），先看读码表里它是哪种读法；需要单独处理的作品在引擎文件里按标题 ID 加例外，不改通用规则。
 - 给「自带读法」的作品加写回：认清它的字符串结构后，在对应引擎文件的 `GuestLocate` 里加一种定位方式（像 IL2CPP 字符串对象那样），读、发出、答复三步不用改。

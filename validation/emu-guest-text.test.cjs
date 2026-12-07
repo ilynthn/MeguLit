@@ -148,3 +148,21 @@ test('PPSSPP：认得出光盘号的直读钩子可写回，32 位和 64 位构�
  assert.match(table,/^## PPSSPP（PSP）$/m);
  assert.match(table,/\| CLANNAD \| ULJM05338<br>ULJM05339 \| `880F240` UTF-16 a0 写回 \|/);
 });
+test('Vita3K、PCSX2：直读整串的钩子可写回，轮询固定地址的不动', () => {
+ const vita=read('native/megulithook/Vita3kEngine.cpp'),ps2=read('native/megulithook/Pcsx2Engine.cpp');
+ assert.match(vita,/hpinternal\.jittype = JITTYPE::VITA3K;\s*if \(GuestDirect\(op\.type, op\.hookfunc != nullptr\)\) \/\* MeguLit \*\/\s*GuestArm\(hpinternal\);/);
+ assert.match(vita,/return VITA3K::emu_arg\(context\)\[hp->offset\] \+ hp->padding;/);
+ assert.match(ps2,/hpinternal\.jittype = JITTYPE::PCSX2;\s*if \(GuestDirect\(op\.type, op\.hookfunc != nullptr\)\)[^\n]*\s*GuestArm\(hpinternal\);/);
+ assert.match(ps2,/return PCSX2Types::argsof\(hp->offset\) \+ hp->padding;/);
+ assert.equal((ps2.match(/GuestArm\(/g)||[]).length,1,'the polled-address path (DIRECT_READ) never arms');
+ const build=read('native/megulithook/build-x64.cmd');
+ assert.match(build,/copy \/y "%~dp0Vita3kEngine\.cpp" "[^"]*\\emulators\\vita3k\.cpp"/);
+ assert.match(build,/copy \/y "%~dp0Pcsx2Engine\.cpp" "[^"]*\\emulators\\PCSX2\.cpp"/);
+ /* MeguLit going away gives their blanked strings their text back */
+ assert.match(read('native/megulithook/main.cc'),/MeguLitYuzuBeforeDetach\(\);[^\n]*\r?\n\s*MeguLitVita3kBeforeDetach\(\);\r?\n\s*MeguLitPcsx2BeforeDetach\(\);/);
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/c\.EndsWith\(":JIT:VITA3K",StringComparison\.Ordinal\)\|\|c\.EndsWith\(":JIT:PCSX2",StringComparison\.Ordinal\)/);
+ const table=read('docs/engine-emulator-readcodes.md');
+ assert.match(table,/^## Vita3K（PS Vita）$/m);assert.match(table,/^## PCSX2（PS2）$/m);
+ assert.match(table,/只读（轮询固定地址）/);
+});
