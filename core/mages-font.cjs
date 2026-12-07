@@ -13,7 +13,6 @@ const SIZE=32;
 function mpkWithFont(root){for(const dir of [path.join(root,'USRDIR'),root]){let names=[];try{names=fs.readdirSync(dir);}catch{continue;}
   for(const n of names.filter(n=>/^system\.mpk$/i.test(n)).concat(names.filter(n=>/\.mpk$/i.test(n)&&!/^system\.mpk$/i.test(n))))return path.join(dir,n);}
  return null;}
-function isMages(root){return !!mpkWithFont(root);}
 /* PNG -> {width,height,alpha:Uint8Array} (8-bit, non-interlaced; colour types 0,2,4,6). Ink = alpha, or grey when opaque. */
 function decodePng(buf){if(buf.readUInt32BE(0)!==0x89504e47)throw new Error('not png');let p=8,w=0,h=0,depth=0,ct=0,inter=0;const idat=[];
  while(p<buf.length){const len=buf.readUInt32BE(p),type=buf.toString('latin1',p+4,p+8),d=buf.subarray(p+8,p+8+len);p+=12+len;
@@ -66,4 +65,4 @@ async function read(root,{cacheDir,match=runMatch}={}){const s=sample(root);if(!
  let found=cache[s.key];if(!found){const list=await match(s,cacheDir||require('node:os').tmpdir());found=list.slice(0,5);if(cacheFile){cache[s.key]=found;try{fs.mkdirSync(cacheDir,{recursive:true});fs.writeFileSync(cacheFile,JSON.stringify(cache));}catch{}}}
  const best=found[0];if(!best||!(best.score>=0.8))return {engine:'mages',face:null,size:s.cell,sheet:s.sheet,candidates:found};
  return {engine:'mages',face:best.family,style:best.style,score:best.score,size:s.cell,bold:best.style==='Bold',sheet:s.sheet,candidates:found};}
-module.exports={read,sample,matchSync,closest,MIN_SCORE,isMages,decodePng,normCell,SIZE};
+module.exports={read,sample,matchSync,closest,MIN_SCORE,decodePng,normCell,SIZE};

@@ -21,5 +21,4 @@ function order(source,locale){
  if(source==='vndb')return ['vndb'];
  return locale==='zh'?['bangumi-zh','moegirl','bangumi','vndb']:['vndb'];
 }
-const prefersMoegirl=(source,locale)=>order(source,locale).find(s=>s!=='bangumi-zh')==='moegirl';
-module.exports={get,VALUES,order,prefersMoegirl,forRoot:(root,locale)=>order(get(root),locale)};
+module.exports={get,VALUES,order,forRoot:(root,locale)=>order(get(root),locale)};

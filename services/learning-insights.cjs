@@ -43,7 +43,6 @@ function applyGameRuby(tokens,gameRuby={},rubyPairs=[]){
 }
 
 /* ---- Anki field mapping for a sentence card ---- */
-const ANKI_EXTRA=['Game','TranslationSource'];
 function ankiSentenceFields({sentence='',sentenceHtml='',translation='',translationSource='',gameTitle='',reading='',word=''}={},available=[]){
   const has=name=>available.includes(name),out={};
   out.Sentence=sentence;
@@ -277,4 +276,4 @@ function saveWord(db,entry,example,{status=null}={}){
   }catch(error){db.exec('ROLLBACK');throw error;}
   return {id:entry.id,status:Number.isInteger(status)&&status>=0&&status<=4?status:undefined,spelling,reading};
 }
-module.exports={plainLine,entryMatches,readableLine,isHuman,usable,humanFromResolve,pickTranslation,SOURCE_LABEL,applyGameRuby,ANKI_EXTRA,ankiSentenceFields,lineWords,savedForms,countWords,weekStart,loadJlpt,jlptIndex,jlptCoverage,gameLevels,LEVELS,ensure,refresh,pending,lineRows,describe,report,exampleLine,saveWord,jlptWords,jlptDescribe};
+module.exports={plainLine,entryMatches,readableLine,isHuman,usable,humanFromResolve,pickTranslation,SOURCE_LABEL,applyGameRuby,ankiSentenceFields,lineWords,savedForms,countWords,weekStart,loadJlpt,jlptIndex,jlptCoverage,gameLevels,LEVELS,ensure,refresh,pending,lineRows,describe,report,exampleLine,saveWord,jlptWords,jlptDescribe};

@@ -28,7 +28,6 @@ function writeLib(root,patch){const f=libFile(root);fs.mkdirSync(path.dirname(f)
 const enabled=root=>readLib(root).coldTest!==false;
 const shotsEnabled=root=>readLib(root).coldTestShots!==false;
 function setEnabled(root,on){writeLib(root,{coldTest:on===true});if(on!==true)stopNow('off');return enabled(root);}
-function setShots(root,on){writeLib(root,{coldTestShots:on===true});return shotsEnabled(root);}
 const reportsOn=root=>{try{return require('./auto-profile-feed.cjs').sharing(root);}catch{return false;}};
 const samplesOn=root=>{try{return require('./runtime-sample.cjs').enabled(root);}catch{return false;}};
 
@@ -221,4 +220,4 @@ function start(root,openDb,{delay=FIRST_DELAY,isPlaying=null}={}){if(process.env
 function stop(){clearTimeout(timer);timer=null;stopNow('stop');}
 function status(root){const s=load(root);return {enabled:enabled(root),shots:shotsEnabled(root),running:current?{title:current.game?.title||'',since:current.started}:null,today:today(s),tested:Object.keys(s.tested).length,blocked:Object.keys(s.blocked).length,log:s.log.slice(-20),failedRestores:Saves.failed(root).length};}
 
-module.exports={enabled,shotsEnabled,setEnabled,setShots,explain,WORDS,load,save,tick,testOne,start,stop,status,reading,withSeeds,libraryGames,steamOf,bundleOf,reportResult,uploadSample,retest,runInWorker};
+module.exports={enabled,shotsEnabled,setEnabled,explain,WORDS,load,save,tick,testOne,start,stop,status,reading,withSeeds,libraryGames,steamOf,bundleOf,reportResult,uploadSample,retest,runInWorker};
