@@ -165,23 +165,25 @@
 .main .first-player-from{margin:0!important;font-size:13px!important;color:var(--g-t1)!important;overflow-wrap:anywhere}
 .main .first-player[data-state="received"]{padding-top:11px;padding-bottom:11px}
 .main .first-player[data-state="received"] .first-player-head{margin:0}
-/* 2026-12-06 (owner: 这几个控件我要稍微圆角一点点的毛玻璃控件效果 这个方块太丑了) the synopsis source picker, 「更新简介」 and the picker's
+/* 2026-12-08 the synopsis 「展开」 toggle joins them (owner: 设计太割裂).
+   2026-12-06 (owner: 这几个控件我要稍微圆角一点点的毛玻璃控件效果 这个方块太丑了) the synopsis source picker, 「更新简介」 and the picker's
    list are frosted glass with a small radius, the recipe of the remote-games call to action (remote-games.css .rg-cta): a translucent
    gradient, backdrop blur, a fine edge, a red glow under the pointer. Scoped to this panel (data-select-glass); the control system
    (controls-b.css, unify.css) wins by specificity, so the rules sit under the same root with more classes. A source this work is missing
    from is a greyed row that cannot be picked. */
 html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7):not(#mgc8) body{
-& .main .synopsis-panel .synopsis-actions :is(.select-trigger,[data-refresh].text-button){
+& .main .synopsis-panel :is(.synopsis-actions :is(.select-trigger,[data-refresh].text-button),.synopsis-footer [data-synopsis-toggle]){
  height:30px;min-height:30px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 18%,transparent)!important;border-radius:9px!important;
  background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 12%,transparent),color-mix(in srgb,var(--mgc-ink) 4%,transparent))!important;
  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);color:var(--mgc-ink)!important;
  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 6px 18px rgb(0 0 0 / .18)!important;
  transition:border-color var(--mgc-t),background-color var(--mgc-t),box-shadow var(--mgc-t),transform var(--mgc-t)!important}
-& .main .synopsis-panel .synopsis-actions :is(.select-trigger,[data-refresh].text-button):is(:hover,[aria-expanded=true]):not(:disabled){
+& .main .synopsis-panel :is(.synopsis-actions :is(.select-trigger,[data-refresh].text-button),.synopsis-footer [data-synopsis-toggle]):is(:hover,[aria-expanded=true]):not(:disabled){
  border-color:color-mix(in srgb,var(--mgc-red) 55%,transparent)!important;
  background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-red) 22%,transparent),color-mix(in srgb,var(--mgc-red) 8%,transparent))!important;
  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 8px 22px color-mix(in srgb,var(--mgc-red) 22%,transparent)!important}
-& .main .synopsis-panel .synopsis-actions [data-refresh].text-button:active:not(:disabled){transform:scale(.97)}
+& .main .synopsis-panel :is(.synopsis-actions [data-refresh].text-button,.synopsis-footer [data-synopsis-toggle]):active:not(:disabled){transform:scale(.97)}
+& .main .synopsis-panel .synopsis-footer [data-synopsis-toggle]{padding:0 12px!important;font-size:12px}
 & .select-popup.select-popup-glass{
  padding:5px!important;border:1px solid color-mix(in srgb,var(--mgc-ink) 18%,transparent)!important;border-radius:10px!important;
  background:linear-gradient(180deg,color-mix(in srgb,var(--mgc-plate) 74%,transparent),color-mix(in srgb,var(--mgc-plate) 60%,transparent))!important;
