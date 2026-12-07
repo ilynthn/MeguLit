@@ -1,5 +1,5 @@
 {
- "note": "CatSystem2 per-glyph composer: 0x100 bytes before the hook point to 0x40 after, from the owner's exe (static, read only). Expected values are what the matcher found on the whole file.",
+ "note": "CatSystem2 per-glyph composer: 0x100 bytes before the hook point to 0x40 (ISLAND) or 0x90 (アマカノ2+: far enough to hold the byte pair once misread as a jump into the hook) after, from the owner's exes (static, read only). Expected values are what the matcher finds on these bytes.",
  "exes": {
   "island": {
    "file": "ISLAND/ISLAND.exe",
@@ -15,6 +15,22 @@
     "0x53e1fc"
    ],
    "note": "ISLAND_CHS.exe (the Chinese patch, sha 7bd9f6dc...) is the same code at the same addresses"
+  },
+  "amakano2plus": {
+   "file": "アマカノ2+/cs2.exe",
+   "sha256": "69a06b969d65ae2a52e9ca86da2044d441cb9b7e3d394fcf58ca60f21b76e1f1",
+   "hooks": [
+    "0x5d8d05",
+    "0x5e0c37",
+    "0x5e2717"
+   ],
+   "text": [
+    "0x588c4b"
+   ],
+   "raster": [
+    "0x5d2e10"
+   ],
+   "note": "cs2.exe linked 2023-03 with *UTF8 string classes: one direct composer, two origin composers (one per string-class family: its plain and its *UTF8 classes; which is which is not known from the file), the same record layout as ISLAND"
   }
  },
  "snippets": {
@@ -50,6 +66,57 @@
     "colour": 8,
     "bx": 24,
     "ox": 196
+   }
+  },
+  "amakano2plus-direct": {
+   "sha256": "69a06b969d65ae2a52e9ca86da2044d441cb9b7e3d394fcf58ca60f21b76e1f1",
+   "va": "0x5d8c05",
+   "hex": "008b47108b4f148944244c83e88089442454894c24508d8180000000894424588b442410894424348b442414894424388d44242c508d442450508d44243450ff15f8e58c0085c00f84c20100000fb6470a8b0b500fb64709500fb6470850e89898ffff0fb6470e8b0b500fb6470d500fb6470c50e8a298ffffff775c8b03ff77588b4b08ff77548b30ff7750e85ad5ffff8b4c24345033c0ffb1cc00000081b9c0000000bc0200008b0b0f94c0508d473450ff771c0fb74704508d44246050ff56048bb424e40000008bce0f10000f114424180f10000f114740e81c44eeff8bce8944245ce8f138efff894424608bce8b442410894424648b442414894424688b4710034424188944246c8b47140344241c894424708b442420894424748b44242489442478e83028f4ff8bcd8944247cc784248000000000000000e8ba43eeff8bcd89842484000000e88c38efff898424880000008bcd8d442414508d44241450e81466ffff8b4424108bcd8984248c0000008b442414898424900000008b442418898424940000008b44241c8984",
+   "expect": {
+    "hookOffset": 256,
+    "shape": "direct",
+    "rec": "edi",
+    "x": 16,
+    "y": 20,
+    "char": 4,
+    "size": 28,
+    "colour": 8,
+    "bx": 24,
+    "ox": -1
+   }
+  },
+  "amakano2plus-origin-a": {
+   "sha256": "69a06b969d65ae2a52e9ca86da2044d441cb9b7e3d394fcf58ca60f21b76e1f1",
+   "va": "0x5e0b37",
+   "hex": "a4edff8944242085c00f84030200005355578bbc24c80000008b4f08e82858ffff8bac24c40000008bd80fb64d0a510fb64d09510fb64d08518b8ee0010000e88519ffff0fb6450e8b8ee0010000500fb6450d500fb6450c50e88b19ffffff755c8b86e0010000ff75588b4f08ff75548b30ff7550e83f56ffff50ffb3cc00000033c081bbc0000000bc0200008b5c242c0f94c0508d45348b8be001000050ff751c0fb74504508d44245450ff56048b8be40100000f10000f1144241ce807c5edff8b8be401000089442440e8d8b9eeff8b8be4010000894424448d442414508d44241450e85fe7feff8b4424108b8be4010000894424488b4424148944244c8b45100344241c038424cc000000894424508b451403442420038424d0000000894424548b442424894424588b4424288944245ce8f0a8f3ff894424608b6c242c8bcdc744246400000000e879c4edff8bcd89442468e84eb9eeff8944246c8bcd8d442414508d44241450e8d9e6feff8b4424108bcd894424708b442414894424748b44241c894424788b4424208944",
+   "expect": {
+    "hookOffset": 256,
+    "shape": "origin",
+    "rec": "ebp",
+    "x": 16,
+    "y": 20,
+    "char": 4,
+    "size": 28,
+    "colour": 8,
+    "bx": 28,
+    "ox": 204
+   }
+  },
+  "amakano2plus-origin-b": {
+   "sha256": "69a06b969d65ae2a52e9ca86da2044d441cb9b7e3d394fcf58ca60f21b76e1f1",
+   "va": "0x5e2617",
+   "hex": "89edff8944242085c00f84030200005355578bbc24c80000008b4f08e8483dffff8bac24c40000008bd80fb64d0a510fb64d09510fb64d08518b8e68020000e8a5fefeff0fb6450e8b8e68020000500fb6450d500fb6450c50e8abfefeffff755c8b8668020000ff75588b4f08ff75548b30ff7550e8ff9bffff50ffb30c01000033c081bb00010000bc0200008b5c242c0f94c0508d45348b8b6802000050ff751c0fb74504508d44245450ff56048b8b6c0200000f10000f1144241ce827aaedff8b8b6c02000089442440e8f89eeeff8b8b6c020000894424448d442414508d44241450e87fccfeff8b4424108b8b6c020000894424488b4424148944244c8b45100344241c038424cc000000894424508b451403442420038424d0000000894424548b442424894424588b4424288944245ce8108ef3ff894424608b6c242c8bcdc744246400000000e899a9edff8bcd89442468e86e9eeeff8944246c8bcd8d442414508d44241450e8f9cbfeff8b4424108bcd894424708b442414894424748b44241c894424788b4424208944",
+   "expect": {
+    "hookOffset": 256,
+    "shape": "origin",
+    "rec": "ebp",
+    "x": 16,
+    "y": 20,
+    "char": 4,
+    "size": 28,
+    "colour": 8,
+    "bx": 28,
+    "ox": 204
    }
   }
  }
