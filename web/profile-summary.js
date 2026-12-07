@@ -112,6 +112,7 @@ const settingNames = {
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
+ 'draw.sourceHide':'引擎画字处按角色隐藏原文',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
  lang:'原文语言设置',
