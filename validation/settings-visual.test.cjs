@@ -65,20 +65,11 @@ test('主页背景: a live home preview follows the sliders; 首页光效 and th
  const {browser,prefs}=await openApp(t,'background');
  const hasPreview=await browser.evaluate(`(async()=>{await __megulitTest.navigate('settings');await __open('background');await __sleep(600);return !!document.querySelector('[data-hb-preview]');})()`);
  assert.ok(hasPreview,'主页背景 shows a live preview of the home page');
- const look=await browser.evaluate(`(async()=>{const p=document.querySelector('[data-hb-preview]'),form=document.querySelector('#advanced-settings-form'),css=k=>getComputedStyle(p).getPropertyValue(k).trim();
-  const img=p.querySelector('.hb-img'),dim=p.querySelector('.hb-dim'),glass=p.querySelector('.hb-glass');
-  const before={dim:getComputedStyle(dim).backgroundColor,filter:getComputedStyle(img).filter,lines:getComputedStyle(glass).backgroundImage};
-  const set=(el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));};
-  set(form.elements.dim,80);set(form.elements.blur,20);set(document.querySelector('[data-search-key="homeLines"] input'),40);await __sleep(200);
-  const after={dim:getComputedStyle(dim).backgroundColor,filter:getComputedStyle(img).filter,lines:getComputedStyle(glass).backgroundImage};
-  const box=p.getBoundingClientRect();
-  return {before,after,size:[Math.round(box.width),Math.round(box.height)],image:css('--hb-image').startsWith('url('),
-   general:[...(document.querySelector('#settings-form')?.elements||[])].map(e=>e.name).filter(n=>/glow/i.test(n))};})()`);
+ /* what the preview shows and how it follows each control: validation/home-background-preview.test.cjs */
+ const look=await browser.evaluate(`(async()=>{const p=document.querySelector('[data-hb-preview]'),box=p.getBoundingClientRect();await __wait(()=>p.dataset.ready,'the home preview');
+  const set=(el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));};set(document.querySelector('[data-search-key="homeLines"] input'),40);await __sleep(200);
+  return {size:[Math.round(box.width),Math.round(box.height)],general:[...(document.querySelector('#settings-form')?.elements||[])].map(e=>e.name).filter(n=>/glow/i.test(n))};})()`);
  assert.ok(look.size[0]>=400&&look.size[1]>=220,`the preview is ${look.size}`);
- assert.ok(look.image,'the preview shows the home picture');
- assert.notEqual(look.after.dim,look.before.dim,'背景变暗 changes the preview');
- assert.notEqual(look.after.filter,look.before.filter,'背景模糊 changes the preview');
- assert.notEqual(look.after.lines,look.before.lines,'背景细线纹理 changes the preview');
  /* the lines are one value for every page (validation/glass-lines.test.cjs); the page glass settings stay as they were */
  const veil=await settle(prefs,p=>p.glassLines===.4);
  assert.deepEqual({lines:veil.glassLines,own:veil.pageVeilOwn,preset:veil.pageVeilPreset??'standard'},{lines:.4,own:[],preset:'standard'});
@@ -92,7 +83,7 @@ test('主页背景: a live home preview follows the sliders; 首页光效 and th
   const speed=document.querySelector('[data-search-key="glowSpeed"] input');speed.value='2';speed.dispatchEvent(new Event('input',{bubbles:true}));
   s.value='细线';s.dispatchEvent(new Event('input'));const lines=[...document.querySelectorAll('.settings-search-results [data-result] span')].map(x=>x.textContent).filter(x=>x.includes('细线')).sort();
   s.value='';s.dispatchEvent(new Event('input'));
-  return {where,visible,lines,off:document.querySelector('[data-hb-preview]').classList.contains('glow-off')};})()`);
+  return {where,visible,lines,off:(await __wait(()=>{const p=document.querySelector('[data-hb-preview]');return p?.dataset.ready&&p;},'the home preview')).querySelector('iframe').contentDocument.documentElement.dataset.glow==='off'};})()`);
  assert.deepEqual(glow,{where:'外观 › 主页背景',visible:true,lines:['所有页面的背景细线 背景细线纹理 横线 黑线 条纹 扫描线 细线'],off:true});
  const saved=await settle(prefs,p=>p.glow===false&&p.glowSpeed===2);
  assert.deepEqual({glow:saved.glow,glowSpeed:saved.glowSpeed},{glow:false,glowSpeed:2});

@@ -10,6 +10,7 @@
    The schema rows (blur / dim / saturate) stay in the background form, so its autosave and the search work as before; the
    controls added here have no name and save through their own preference calls. */
 import {veilOf,glassLines} from './page-veils.js';
+import {mountHomePreview} from './home-preview.js';
 const WORDS={
  zh:{lead:'管首页背后的图片、压暗、模糊和光效，改了立刻在左边的预览和首页生效',satHelp:'背景图的颜色浓淡，100 是原图，0 是黑白',speedHelp:'光在首页流动的快慢，越大越快',preview:'主页预览',image:'背景图片',effects:'背景效果',glow:'首页光效',glowHelp:'取上次游玩封面的颜色，从顶部栏向下蔓延',speed:'光效速度',lines:'所有页面的背景细线',linesHelp:'首页、社区、历史等所有页面共用这一个值，0 是没有',greeting:'晚上好'},
  en:{lead:'The picture behind the home page, its dimming, blur and the home glow. Changes show at once in the preview on the left and on the home page',satHelp:'How colourful the picture is; 100 is as it is, 0 is black and white',speedHelp:'How fast the glow moves on the home page; higher is faster',preview:'Home preview',image:'Background image',effects:'Background effects',glow:'Home glow',glowHelp:'Colours from the last-played cover, spreading down from the top bar',speed:'Glow speed',lines:'Background lines on every page',linesHelp:'One value for every page: home, community, history…; 0 is none',greeting:'Good evening'},
@@ -20,12 +21,11 @@ const num=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
 export function homeLinesPatch(prefs,s){return {glassLines:s};}
 const cell=(cls,key,label,help,control)=>`<label class="settings-row sc-cell ${cls}" data-search-key="${key}" title="${help}"><span class="setting-description"><span class="settings-label">${label}</span><small class="settings-help">${help}</small></span>${control}</label>`;
 const slider=(min,max,step,value,label)=>`<span class="setting-slider"><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}"><input type="number" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}"></span>`;
-export function mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed,onSaved}){
+export function mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed,onSaved,homeContext}){
  const w=homeBackgroundWords(locale),title=form.querySelector('.settings-section-title'),rowOf=key=>form.elements.namedItem(key)?.closest('.settings-row');
  const page=document.createElement('section');page.className='hb-page';
  page.innerHTML=`<p class="settings-help sc-lead">${w.lead}</p><div class="hb-top">
-   <figure class="hb-preview" data-hb-preview aria-label="${w.preview}"><span class="hb-img"></span><span class="hb-dim"></span><span class="hb-glow"><i></i><i></i><i></i></span><span class="hb-glass"></span>
-    <span class="hb-bar"><i class="hb-logo"></i><i></i><i></i><i></i><i></i></span><span class="hb-hello">${w.greeting}</span><span class="hb-shelf"><i></i><i></i><i></i><i></i><i></i></span></figure>
+   <figure class="hb-preview" data-hb-preview role="img" aria-label="${w.preview}"></figure>
    <div class="hb-side"><h3 class="panel-title sc-title">${w.image}</h3><div class="hb-image"></div>
     <h3 class="panel-title sc-title">${w.glow}</h3><div class="sc-tiles hb-glow-tiles" style="--sc-cols:1">
      <label class="settings-row sc-tile" data-search-key="glow" title="${w.glowHelp}"><span class="setting-description"><span class="settings-label">${w.glow}</span><small class="settings-help">${w.glowHelp}</small></span><input class="switch" type="checkbox" checked></label></div>
@@ -41,17 +41,17 @@ export function mountHomeBackground({content,form,controls,toggle,api,locale,toa
  for(const key of ['blur','dim','saturate']){const row=rowOf(key);if(!row)continue;row.classList.add('sc-cell');let help=row.querySelector('.setting-description>.settings-help');if(!help&&key==='saturate'){help=document.createElement('small');help.className='settings-help';help.textContent=w.satHelp;row.querySelector('.setting-description')?.append(help);}if(help)row.title=help.textContent.trim();effects.append(row);}
  effects.insertAdjacentHTML('beforeend',cell('hb-lines','homeLines',w.lines,w.linesHelp,slider(0,100,1,0,w.lines)));
  const rest=form.querySelector('[data-page-panel]');if(rest&&!rest.querySelector('.settings-row'))rest.hidden=true;
- const preview=page.querySelector('[data-hb-preview]'),glowBox=page.querySelector('[data-search-key="glow"] input'),speedRow=page.querySelector('.hb-speed'),speed=speedRow.querySelector('input[type=range]'),speedNum=speedRow.querySelector('input[type=number]');
+ const glowBox=page.querySelector('[data-search-key="glow"] input'),speedRow=page.querySelector('.hb-speed'),speed=speedRow.querySelector('input[type=range]'),speedNum=speedRow.querySelector('input[type=number]');
  const lines=page.querySelector('[data-search-key="homeLines"] input[type=range]'),linesNum=lines.nextElementSibling;
  let prefs={};
- const paint=()=>{const val=key=>num(form.elements.namedItem(key)?.value,{blur:0,dim:35,saturate:100}[key]),home=veilOf(prefs,'home')||{a:.35,s:0,b:14},scale=preview.clientWidth/Math.max(1,innerWidth);
-  const src=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim();
-  const p=preview.style;p.setProperty('--hb-image',src&&src!=='none'?src:'none');p.setProperty('--hb-blur',(val('blur')*scale).toFixed(2)+'px');p.setProperty('--hb-dim',val('dim')/100);
-  p.setProperty('--hb-sat',val('saturate')+'%');p.setProperty('--hb-a',home.a);p.setProperty('--hb-b',(home.b*scale).toFixed(2)+'px');p.setProperty('--hb-s',Number(lines.value)/100);
-  p.setProperty('--hb-speed',Number(speed.value)||1);preview.classList.toggle('glow-off',!glowBox.checked);speedRow.classList.toggle('sc-off',!glowBox.checked);};
+ /* 2026-12-08 (owner: 「这个地方预览图也是假的 根本不真实预览」) the preview is the real home page (web/home-preview.js): blur, dimming,
+    saturation, the picture's crop, the glow and its speed reach it through the same <html> variables as the home page; the glass is
+    the home page's own, with the line slider's value while it moves */
+ const preview=mountHomePreview(page.querySelector('[data-hb-preview]'),{context:homeContext,veil:()=>({...(veilOf(prefs,'home')||{a:.35,b:14}),s:Number(lines.value)/100})});
+ const paint=()=>{preview.sync();speedRow.classList.toggle('sc-off',!glowBox.checked);};
  /* these controls save themselves; their events stay away from the background form and its autosave */
  for(const el of [glowBox,speed,speedNum,lines,linesNum])for(const type of ['input','change'])el.addEventListener(type,e=>e.stopPropagation());
- form.addEventListener('input',paint);addEventListener('resize',paint);
+ form.addEventListener('input',paint);
  /* one pending save for the three controls: a later change joins it instead of dropping the earlier one */
  let timer=0,pending={};const save=(values,ms)=>{pending={...pending,...values};clearTimeout(timer);timer=setTimeout(async()=>{const values=pending;pending={};try{prefs=await api('save_preferences',{values});await onSaved({scope:'home-background'});}catch{toast(failed);}},ms);};
  const pair=(range,number,onValue,ms)=>{range.addEventListener('input',()=>{number.value=String(Number(Number(range.value).toFixed(2)));onValue(Number(range.value),ms);});
@@ -61,8 +61,6 @@ export function mountHomeBackground({content,form,controls,toggle,api,locale,toa
  pair(lines,linesNum,(v,ms)=>{paint();save(homeLinesPatch(prefs,v/100),ms);},350);
  api('preferences').then(p=>{if(!page.isConnected)return;prefs=p||{};glowBox.checked=prefs.glow!==false;speed.value=String(num(prefs.glowSpeed,1));speedNum.value=String(Number(Number(speed.value).toFixed(2)));
   const s=Math.round(glassLines(prefs)*100);lines.value=String(s);linesNum.value=String(s);paint();}).catch(()=>toast(failed));
- /* the picture arrives after the page is drawn (and changes with 选择图片 / 恢复默认背景) */
- const backdrop=document.querySelector('.app-backdrop');if(backdrop){const watch=new MutationObserver(()=>{if(!page.isConnected){watch.disconnect();return;}paint();});watch.observe(backdrop,{attributes:true,attributeFilter:['style']});}
  paint();
  return page;
 }
