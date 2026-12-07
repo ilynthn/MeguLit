@@ -39,6 +39,11 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 - 隐藏开关：HookBridge 置位事件 `Local\MeguLitKrkrHide-<pid>` 且管道连着时 `__megulitKrkrHide()==1`；MeguLit 一走游戏立刻自己画
 - 已读颜色：句子的颜色取自行图层 `drawText` 的实参（`paint=f:rrggbbaa…`），淡入中的句子带 `a:1`
 - 对话框可见性：每 100 ms 看最近一句所在层及其父层，变化时报 `ToMe_DIALOG engine=krkr visible=0|1`
+- 名字层怎么认：几何启发，消息层高度不到屏高的 20 %（不是引擎给的角色）。误判的情况：
+  - 正文窗本身很矮（单行字幕条、720p 下不到 144 px 高的对话窗）会被当成名字层：默认状态下它的字被隐藏却不上报，开了 `draw.roles` / `draw.hideNames` 会按名字上报、不进页面
+  - 名字和正文写在同一层（行首【名字】）的游戏没有名字层，开键没有效果，名字跟着正文走
+  - 名字是图片的游戏没有文字可报
+  - 所以 `draw.hideNames` 只由单部游戏的 seed 在实机看过之后打开，不放引擎层
 - 名字层（本文新增 `draw.hideNames`）：名字层的字和正文一样以不透明度 0 画，在它下面的句子开始时（或两个节拍没有新字时）上报 `role=name hidden=1 color=<chColor>`；名字层被清空、或所在层不再显示时补一条空的名字快照，层回来时原样再报。不开这个键时行为和以前一样
 
 ### B：KiriKiri Z + TextRender

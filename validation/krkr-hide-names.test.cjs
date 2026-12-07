@@ -62,11 +62,16 @@ test('KAG3: with #hidename the name plate is drawn invisible, reported hidden wi
  assert.ok(!s.h.reports.some(r=>/^ToMe_KRKR (begin|end) .*将臣/.test(r)),'a name plate is no sentence of the page');
 });
 
-test('KAG3: without the key nothing changes (kernel default): the small layer goes with the dialogue, unreported; with roles alone the game keeps its name',()=>{
+/* this one holds on the base commit too: the key off is the behaviour before */
+test('KAG3: without the key nothing changes (kernel default): the small layer goes with the dialogue and is not reported',()=>{
  const s=stage({ctl:'#cfg roles=0 embed=0 zh=1\r\n'});
- s.say(s.name,'将臣');s.say(s.msg,'「あ');s.st.nameQuiet?.();s.st.nameQuiet?.();
- assert.deepEqual(s.drawn.filter(d=>d.on==='message1').map(d=>d.op),[0,0],'as before: the reader\'s speaker plate stands in for the name');
+ s.say(s.name,'将臣');s.say(s.msg,'「あ');s.st.nameQuiet?.();s.st.nameQuiet?.();for(const rec of [...s.st.recs])s.st.flush(rec); /* the click wait (showLineBreak) */
+ assert.deepEqual(s.drawn.map(d=>[d.on,d.op]),[['message1',0],['message1',0],['message0',0],['message0',0]],'as before: the reader\'s speaker plate stands in for the name');
  assert.deepEqual(s.records().filter(r=>r.role==='name'),[]);
+ assert.deepEqual(s.records().map(r=>[r.role,r.hidden,r.text]),[[undefined,true,'「あ']],'the sentence alone, at its click wait');
+});
+
+test('KAG3: draw.roles alone keeps the game\'s own name; its record now comes when the sentence under it starts',()=>{
  const r=stage({ctl:'#cfg roles=1 embed=0 zh=1\r\n'});r.say(r.name,'将臣');r.say(r.msg,'「あ');
  assert.deepEqual(r.drawn.filter(d=>d.on==='message1').map(d=>d.op),[255,255]);
  assert.deepEqual(r.records().filter(x=>x.role==='name').map(x=>[x.hidden,x.text,x.color]),[[false,'将臣',undefined]]);
