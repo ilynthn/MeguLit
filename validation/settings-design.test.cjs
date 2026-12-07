@@ -47,7 +47,8 @@ test('the side nav is grouped by intent and every page says what it changes and 
  const ids=navigation.flatMap(c=>c.ids).filter(id=>id!=='personal');
  const heads=await browser.evaluate(`(async()=>{const out={};for(const id of ${JSON.stringify(ids)}){await __open(id);const h=document.querySelector('.settings-content [data-page-head="'+id+'"]');
   out[id]={title:h.querySelector('.sc-page-title').textContent,lede:h.querySelector('.sc-page-lede>span').textContent,where:[...h.querySelectorAll('.sc-where')].map(w=>w.textContent),
-   /* one page title only: the module titles it replaced (52px 数据与备份, 26px 书源设置, the 11px eyebrow) are gone */visible:h.querySelector('.sc-page-title').checkVisibility(),titles:[...document.querySelectorAll('.settings-content :is(h1,h2,h3)')].filter(x=>x.checkVisibility()&&parseFloat(getComputedStyle(x).fontSize)>=18).length};}return out;})()`);
+   /* one page title only: the module titles it replaced (52px 数据与备份, 26px 书源设置, the 11px eyebrow) are gone; a sample drawn on a
+      stage (复习's real 本地复习 card, whose word is an h2) is not a page title */visible:h.querySelector('.sc-page-title').checkVisibility(),titles:[...document.querySelectorAll('.settings-content :is(h1,h2,h3)')].filter(x=>!x.closest('.sc-stage')&&x.checkVisibility()&&parseFloat(getComputedStyle(x).fontSize)>=18).length};}return out;})()`);
  for(const id of ids)assert.deepEqual(heads[id],{title:PAGES[id].name.zh,lede:PAGES[id].desc.zh,where:PAGES[id].where.map(w=>WHERE[w].zh),visible:true,titles:1},id);
 });
 

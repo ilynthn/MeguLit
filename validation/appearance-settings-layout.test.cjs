@@ -84,7 +84,8 @@ test('常规与外观 puts the common items first and folds the page glass into 
    perPageOpen:block.querySelector('.veil-pages').open,moreOpen:form.querySelector('[data-more-appearance]').open,
    folded:[...form.querySelectorAll('[data-more-appearance] [name]')].filter(el=>el.form===form).map(el=>el.name),
    scale:[...form.querySelectorAll('[data-ui-scale]')].map(b=>b.textContent+(b.getAttribute('aria-checked')==='true'?'*':''))};})()`);
- assert.deepEqual(page.panels,['外观','通用']);
+ /* 内容过滤 (全年龄例句, 卡背过滤 R18) moved here from 复习 on 2026-12-08 (web/settings-moved.js) */
+ assert.deepEqual(page.panels,['外观','通用','内容过滤']);
  assert.deepEqual(page.rows,['明暗模式','强调色','界面尺寸','界面字体','页面玻璃']);
  assert.deepEqual(page.presets,[['clear','清透','false'],['standard','标准','true'],['rich','浓郁','false'],['custom','自定义','false']]);
  assert.equal(page.visibleSliders,0,'no page-glass slider shows until 自定义 or a page of its own is chosen');
