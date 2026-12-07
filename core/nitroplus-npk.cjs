@@ -40,7 +40,9 @@ function readNpkAny(buf){
  for(const k of ALL_KEYS){try{return readNpk(buf,k);}catch(e){if(e.message==='NPK_NOT_NPK2'||e.message==='NPK_HEADER')throw e;}}
  throw Error('NPK_KEY');}
 /* E580 the decrypted index -> entries; shared with the script reader (services/original-engines/npk.cjs) */
-function npkIndex(idx,count,fileSize=Infinity){let o=0;const entries=[];
+/* 2026-12-08 (property test, docs/assumptions-audit.md「封包读取」4): a damaged index is NPK_INDEX, never a RangeError of a read past its end */
+function npkIndex(idx,count,fileSize=Infinity){try{return indexEntries(idx,count,fileSize);}catch(e){if(e.message==='NPK_INDEX')throw e;throw Error('NPK_INDEX');}}
+function indexEntries(idx,count,fileSize){let o=0;const entries=[];
  for(let i=0;i<count;i++){
   const flag=idx[o++],nl=idx.readUInt16LE(o);o+=2;if(!nl||o+nl>idx.length)throw Error('NPK_INDEX');
   const name=idx.toString('utf8',o,o+nl);o+=nl;const length=idx.readUInt32LE(o);o+=4;const hash=Buffer.from(idx.subarray(o,o+32));o+=32;
@@ -49,7 +51,9 @@ function npkIndex(idx,count,fileSize=Infinity){let o=0;const entries=[];
   for(const s of segments)if(s.offset+s.stored>fileSize)throw Error('NPK_INDEX');
   entries.push({flag,name,length,hash,segments});}
  return entries;}
-function npkData(arc,entry){
+/* a damaged segment (bad padding, broken zlib / zstd) is NPK_DATA, which the import page explains, not OpenSSL's or zlib's own text */
+function npkData(arc,entry){try{return segmentData(arc,entry);}catch{throw Error('NPK_DATA');}}
+function segmentData(arc,entry){
  return Buffer.concat(entry.segments.map(s=>{const plain=aes(true,arc.key,arc.iv,arc.buf.subarray(s.offset,s.offset+s.stored)).subarray(0,s.size);return s.size<s.unpacked?unpackSeg(arc.major,plain,s.unpacked):plain;}));}
 
 // Writes a new archive: entries whose data is given are packed again, the rest keep their encrypted segments as they are.
@@ -72,14 +76,16 @@ function writeNpk(arc,replace=new Map()){
  return Buffer.concat(parts);}
 
 function isPak(buf){return buf.length>0x114&&buf.readUInt32LE(0)===2&&buf.readUInt32LE(12)>0&&buf[0x114]===0x78;}
+/* a damaged index or entry (cut short, broken zlib) is PAK_DATA (2026-12-08, assumptions audit「封包读取」4) */
 function readPak(buf){
  if(!isPak(buf))throw Error('PAK_FORMAT');
- const count=buf.readUInt32LE(4),packed=buf.readUInt32LE(12),idx=zlib.inflateSync(buf.subarray(0x114,0x114+packed)),base=0x114+packed,sj=new TextDecoder('shift_jis'),out=[];let o=0;
- for(let i=0;i<count;i++){const l=idx.readUInt32LE(o);o+=4;const raw=idx.subarray(o,o+l);o+=l;
+ const count=buf.readUInt32LE(4),packed=buf.readUInt32LE(12),base=0x114+packed,sj=new TextDecoder('shift_jis'),out=[];let o=0;
+ let idx;try{idx=zlib.inflateSync(buf.subarray(0x114,0x114+packed));}catch{throw Error('PAK_DATA');}
+ for(let i=0;i<count;i++){if(o+4>idx.length)throw Error('PAK_DATA');const l=idx.readUInt32LE(o);o+=4;if(o+l+20>idx.length)throw Error('PAK_DATA');const raw=idx.subarray(o,o+l);o+=l;
   const off=idx.readUInt32LE(o),size=idx.readUInt32LE(o+4),isPacked=idx.readUInt32LE(o+12),psize=idx.readUInt32LE(o+16);o+=20;
   /* Shift-JIS 0x5C is the path separator here, not a yen sign */
   const name=raw.toString('latin1').split('\\').map(p=>sj.decode(Buffer.from(p,'latin1'))).join('/');
-  out.push({name,read:()=>{const d=buf.subarray(base+off,base+off+(isPacked?psize:size));return isPacked?zlib.inflateSync(d):Buffer.from(d);}});}
+  out.push({name,read:()=>{const d=buf.subarray(base+off,base+off+(isPacked?psize:size));if(isPacked){try{return zlib.inflateSync(d);}catch{throw Error('PAK_DATA');}}if(d.length!==size)throw Error('PAK_DATA');return Buffer.from(d);}});}
  return out;}
 
 // New archives from scratch (tests, and files the port adds): {name: Buffer}.
