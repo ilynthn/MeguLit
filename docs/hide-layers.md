@@ -372,7 +372,9 @@ second one.
   one message per row of the page. `text` is the row's original text, `rects` one box `[x, y, w, h]` per character in the
   engine's canvas pixels, `canvas` the canvas size `[w, h]` (`OverlayPlacement.fromCanvas` maps it into the client area,
   scaled evenly and centred). `id` is a number that stays the same while the row stays on the page; a row that moved
-  (scroll) is sent again under the same id with its new boxes. `{state:'gone', id}` takes a row back (scrolled off, the
+  (scroll) is sent again under the same id with its new boxes. Each sender keeps its ids in its own range, apart from the
+  font layer's small counters, the Artemis layers (900000000+) and the engine text rows (`core/engine-text-rows.cjs`,
+  910000000+): SiglusEngine's backlog rows are 920000000+. `{state:'gone', id}` takes a row back (scrolled off, the
   backlog closed, the hide switched off).
 - **Only rows the engine really left undrawn** are sent. A row the game drew itself is never drawn a second time; with the
   hide off the engine layer sends `gone` for every row it placed.

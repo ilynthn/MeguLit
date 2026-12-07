@@ -2,12 +2,17 @@
 'use strict';
 /* 2026-12-08 SiglusEngine：名字窗、选项、回想页在引擎画字处留空以后（draw.sourceHide 的 2 / 4 / 8 位），要由 MeguLit 在原位画出来，
    否则玩家看不到说话人、选项和回想。原生钩子（native/megulithook/SiglusDraw.h）把每一行的原文、角色和屏幕位置报上来，
-   core/siglus-draw.cjs 把留空的行变成名字 / 选项 / 回想行，走已有的 hookGlyphExtra → OverlayPlacement.extras → 阅读层通道
-   （回想行是新增的 kind b，docs/hide-layers.md）。记录行取自 CLANNAD Steam 版 1.1.134.0 的实机日志。 */
+   core/siglus-draw.cjs 把留空的行变成名字 / 选项行（各引擎共用的 ToMe_ENGINE_TEXT 行，core/engine-text-rows.cjs）和回想行（kind b，
+   docs/hide-layers.md），都走 hookGlyphExtra → OverlayPlacement.extras → 阅读层通道。这里断言的是到达 glyphExtra 的内容（阅读层画什么、画在哪）。
+   记录行取自 CLANNAD Steam 版 1.1.134.0 的实机日志。 */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const S=require('../core/siglus-draw.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
 const P='ToMe_DRAWRUN engine=siglus ';
-const feedAll=(t,lines)=>lines.flatMap(l=>{const m=S.parse(P+l);assert.ok(m,'parses: '+l);return t.feed(m);});
+const R=require('../core/engine-text-rows.cjs');
+/* one HookNative stand-in per tracker: what reaches glyphExtra, the engine text rows through the real core/engine-text-rows.cjs */
+const hosts=new WeakMap();
+const pass=(t,events)=>{let h=hosts.get(t);if(!h){h={out:[],glyphExtra(e){h.out.push(e);},trace(){}};hosts.set(t,h);}h.out=[];for(const e of events)e.engineText?R.receive(h,e.engineText):h.glyphExtra(e);return h.out;};
+const feedAll=(t,lines)=>pass(t,lines.flatMap(l=>{const m=S.parse(P+l);assert.ok(m,'parses: '+l);return t.feed(m);}));
 const CANVAS=[1280,960];
 
 test('记录行的解析：run / clear / origin / sel，别的行不认',()=>{
@@ -34,7 +39,7 @@ test('名字窗：留空的名字等到名字窗的屏幕原点后画在原位�
  let out=feedAll(t,['clear id=16b77954','run=120 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 rgb=963228 hid=1 gw=35x1 text=朋也']);
  assert.deepEqual(out,[],'原点还没报：不猜位置');
  out=feedAll(t,['origin id=16bbef8c ox=96 oy=716']);
- assert.equal(out.length,1);assert.deepEqual({state:out[0].state,kind:out[0].kind,text:out[0].text,rects:out[0].rects,canvas:out[0].canvas},{state:'placed',kind:'n',text:'朋也',rects:[[96,716,35,36],[131,716,36,36]],canvas:CANVAS});
+ assert.equal(out.length,1);assert.deepEqual({state:out[0].state,kind:out[0].kind,text:out[0].text,rects:out[0].rects,canvas:out[0].canvas},{state:'placed',kind:'n',text:'朋也',rects:[[96,716,36,36],[132,716,36,36]],canvas:CANVAS});
  const id=out[0].id;
  /* 同一个人接着说：名字窗重排一次，同一个 id，同一份内容不重发 */
  out=feedAll(t,['clear id=16b77954','run=122 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 rgb=963228 hid=1 gw=35x1 text=朋也','run=123 role=line id=print:16b77954 n=3 x0=0 y0=0 x1=106 y1=36 size=36 color=0 hid=1 gw=35x2 text=「…」']);
@@ -50,12 +55,12 @@ test('名字窗：留空的名字等到名字窗的屏幕原点后画在原位�
 test('名字窗离开画面（进选项、开回想）时名字跟着收回，名字窗回来时放回原位',()=>{
  const t=new S.SiglusTracker({canvas:CANVAS});
  const placed=feedAll(t,['origin id=1677bcb4 ox=240 oy=710','run=221 role=name id=name:1677bcb4 n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 rgb=51d8b8 ox=240 oy=710 hid=1 gw=35x1 text=朋也']);
- assert.deepEqual(placed.map(e=>[e.kind,e.text,e.rects[0]]),[['n','朋也',[240,710,35,36]]]);
+ assert.deepEqual(placed.map(e=>[e.kind,e.text,e.rects[0]]),[['n','朋也',[240,710,36,36]]]);
  assert.deepEqual(S.parse(P+'origin gone id=1677bcb4'),{ev:'origingone',area:'1677bcb4'});
  assert.deepEqual(feedAll(t,['origin gone id=1677bcb4']),[{type:'hookGlyphExtra',state:'gone',id:placed[0].id}],'2026-12-08 CLANNAD 实机：选项和回想画面上还留着上一句的「朋也」');
  assert.deepEqual(feedAll(t,['origin gone id=1677bcb4']),[]);
  const back=feedAll(t,['origin id=1677bcb4 ox=240 oy=710']);
- assert.deepEqual(back.map(e=>[e.state,e.id,e.text,e.rects[0]]),[['placed',placed[0].id,'朋也',[240,710,35,36]]]);
+ assert.deepEqual(back.map(e=>[e.state,e.id,e.text,e.rects[0]]),[['placed',placed[0].id,'朋也',[240,710,36,36]]]);
  /* 名字窗清空（下一页没有说话人）是 clear：不再放回 */
  feedAll(t,['clear id=1677bcb4']);assert.deepEqual(feedAll(t,['origin gone id=1677bcb4','origin id=1677bcb4 ox=240 oy=710']),[]);
 });
@@ -118,8 +123,8 @@ test('读不到画面尺寸（Gameexe #SCREEN_SIZE）就什么都不放；关掉
  const t=new S.SiglusTracker({canvas:CANVAS});
  const placed=feedAll(t,['origin id=16bbef8c ox=96 oy=716','run=1 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 hid=1 gw=35x1 text=朋也','run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=462 hid=1 gw=36x2 text=ああ…']);
  assert.equal(placed.length,2);
- assert.deepEqual(t.reset().map(e=>[e.state,e.id]).sort(),placed.map(e=>['gone',e.id]).sort());
- assert.deepEqual(t.reset(),[]);
+ assert.deepEqual(pass(t,t.reset()).map(e=>[e.state,e.id]).sort(),placed.map(e=>['gone',e.id]).sort());
+ assert.deepEqual(pass(t,t.reset()),[]);
 });
 
 test('完整链路：桥接的记录行 → HookNative → hookGlyphExtras → OverlayPlacement.extras 给阅读层的名字、选项和回想行',async t=>{
@@ -144,7 +149,7 @@ test('完整链路：桥接的记录行 → HookNative → hookGlyphExtras → O
   'run=464 role=choice id=msgsel:8fe750 n=5 x0=0 y0=0 x1=180 y1=36 size=36 color=0 hid=1 gw=36x4 text=やめておく','sel id=17a03f80 n=5 box=240,836,1040,880 ox=252 oy=838',
   'run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=462 hid=1 gw=36x2 text=ああ…');
  assert.deepEqual(Object.values(h.state.hookGlyphExtras||{}).map(e=>[e.kind,e.text]).sort(),[['b','ああ…'],['n','朋也'],['o','やめておく']]);
- assert.deepEqual(drawn().map(i=>[i.kind,i.text,i.rects[0]]).sort(),[['b','ああ…',[20,231,18,18]],['n','朋也',[48,358,17.5,18]],['o','やめておく',[126,419,18,18]]]);
+ assert.deepEqual(drawn().map(i=>[i.kind,i.text,i.rects[0]]).sort(),[['b','ああ…',[20,231,18,18]],['n','朋也',[48,358,18,18]],['o','やめておく',[126,419,18,18]]]);
  assert.deepEqual(sent.filter(m=>m.type==='placeChoiceBoxes').at(-1).items.map(i=>i.text),['やめておく'],'选项框也给阅读层的选项叠层（注音 + 译文）');
  /* 选完、关回想：只剩名字 */
  await say('sel gone id=17a03f80','clear id=17e159f8');

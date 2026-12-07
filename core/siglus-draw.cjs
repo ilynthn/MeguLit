@@ -11,11 +11,12 @@
      ToMe_DRAWRUN engine=siglus sel id=<item> n= box=l,t,r,b ox= oy=    a choice item on screen (its click rect, its glyph origin)
      ToMe_DRAWRUN engine=siglus sel gone id=<item>
    A run the engine was told to leave undrawn (hid=1, draw.sourceHide) is MeguLit's to draw: this module turns such runs
-   into placed texts, one box per character in screen pixels (the canvas is Gameexe #SCREEN_SIZE), through the channel the
-   other engines' names and options already use (HookNative.glyphExtra 'placed' / 'gone' -> OverlayPlacement.extras):
-     name     kind n   the name window, or a name written inside the message (one at a time; it goes with the page)
-     choice   kind o   an item of mwnd.sel / selmsg: laid out into a temporary, so run and item meet by order and glyph count
-     system   kind b   a row of the backlog page (docs/hide-layers.md, backlog channel)
+   into rows on the game's screen (the canvas is Gameexe #SCREEN_SIZE) and hands them to the channels every engine shares:
+     name     the name window, or a name written inside the message (one at a time; it goes with the page)
+     choice   an item of mwnd.sel / selmsg: laid out into a temporary, so run and item meet by order and glyph count
+              both as engine text rows (core/engine-text-rows.cjs, 'ToMe_ENGINE_TEXT engine=siglus ev=text role=name|choice
+              id=name|sel.<item> x= y= size= canvas=<w>x<h> hidden=1 text=', 'ev=gone'), which places them as kind n / o
+     system   a row of the backlog page: kind b, one box per character (docs/hide-layers.md, backlog channel), ids 920000000+
    A run the engine drew itself (no hid) is never drawn a second time. Nothing here touches the game. */
 const fs=require('node:fs'),path=require('node:path');
 const HEAD='ToMe_DRAWRUN engine=siglus ';
@@ -59,15 +60,24 @@ function canvasOf(dir){
   const w=Number(m[1]),h=Number(m[2]);return w>=320&&w<=8192&&h>=240&&h<=8192?[w,h]:null;
  }catch{return null;}
 }
-/* The tracker: feed(record) -> messages for HookNative.glyphExtra ({state:'placed', id, kind, text, rects, canvas} / {state:'gone', id}).
-   ids are numbers above the font layer's and the Artemis layers' own. */
+/* The tracker: feed(record) -> {engineText:<ToMe_ENGINE_TEXT line>} for a name or a choice (core/engine-text-rows.cjs places it), and
+   messages for HookNative.glyphExtra ({state:'placed', id, kind:'b', text, rects, canvas} / {state:'gone', id}) for a backlog row. Backlog
+   ids are 920000000 and up, apart from the font layer's, the Artemis layers' (900000000+) and the engine text rows' (910000000+). */
 class SiglusTracker{
- constructor({canvas=null}={}){this.canvas=canvas;this.origins=new Map();this.next=1;this.ids=new Map();this.placed=new Map();
+ constructor({canvas=null}={}){this.canvas=canvas;this.origins=new Map();this.next=1;this.ids=new Map();this.placed=new Map();this.rowsSent=new Map();
   this.name=null;this.nameStale=false;this.choices=[];this.sels=new Map();this.rows=new Map();}
- idOf(key){let id=this.ids.get(key);if(!id){id=910000000+this.next++;this.ids.set(key,id);if(this.ids.size>512)this.ids.delete(this.ids.keys().next().value);}return id;}
- put(out,key,kind,text,rects){if(!this.canvas||!rects.length)return;const id=this.idOf(key),sig=JSON.stringify([kind,text,rects]);
+ idOf(key){let id=this.ids.get(key);if(!id){id=920000000+this.next++;this.ids.set(key,id);if(this.ids.size>512)this.ids.delete(this.ids.keys().next().value);}return id;}
+ /* a name or a choice: an engine text row from the first character's box, the run's size; a backlog row: its own boxes (kind b) */
+ put(out,key,kind,text,rects){if(!this.canvas||!rects.length)return;
+  if(kind!=='b'){const flat=String(text).replace(/[\u0000-\u001f]/g,'').slice(0,200);if(!flat.trim())return this.drop(out,key);
+   const row=SiglusTracker.rowId(key),line='ToMe_ENGINE_TEXT engine=siglus ev=text role='+(kind==='n'?'name':'choice')+' id='+row+' x='+Math.round(rects[0][0])+' y='+Math.round(rects[0][1])+' size='+Math.max(1,Math.min(999,Math.round(rects[0][3])))+' canvas='+this.canvas.join('x')+' hidden=1 text='+flat;
+   if(this.rowsSent.get(row)===line)return;this.rowsSent.set(row,line);out.push({engineText:line});return;}
+  const id=this.idOf(key),sig=JSON.stringify([kind,text,rects]);
   if(this.placed.get(id)===sig)return;this.placed.set(id,sig);out.push({type:'hookGlyphExtra',state:'placed',id,kind,text,rects,canvas:this.canvas.slice()});}
- drop(out,key){const id=this.ids.get(key);if(id&&this.placed.delete(id))out.push({type:'hookGlyphExtra',state:'gone',id});}
+ drop(out,key){const row=SiglusTracker.rowId(key);if(row){if(row==='name')this.nameAway=false;if(this.rowsSent.delete(row))out.push({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=gone id='+row});return;}
+  const id=this.ids.get(key);if(id&&this.placed.delete(id))out.push({type:'hookGlyphExtra',state:'gone',id});}
+ /* the engine text row id of a name or choice key ('name', 'sel:<item>'), null for a backlog row */
+ static rowId(key){return key==='name'?'name':key.startsWith('sel:')?'sel.'+key.slice(4):null;}
  publishName(out){const n=this.name;if(!n)return;const o=n.ox!==undefined?n:this.origins.get(n.area);if(!o)return;this.put(out,'name','n',n.text,shift(boxes(n),o.ox,o.oy));}
  publishRows(out,area){const o=this.origins.get(area);for(const [key,r] of this.rows){if(r.area!==area)continue;const at=r.ox!==undefined?r:o;if(at)this.put(out,key,'b',r.text,shift(boxes(r),at.ox,at.oy));}}
  /* choice runs and choice items meet in order: the first item not yet matched takes the first run not yet matched with its glyph count */
@@ -80,11 +90,12 @@ class SiglusTracker{
  feed(m){
   const out=[];if(!m)return out;
   if(m.ev==='origin'){this.origins.set(m.area,{ox:m.ox,oy:m.oy});if(this.origins.size>64)this.origins.delete(this.origins.keys().next().value);
-   if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;this.publishName(out);}
+   if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;if(this.nameAway){this.nameAway=false;if(this.rowsSent.has('name'))out.push({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=show id=name value=1'});}this.publishName(out);}
    for(const r of this.rows.values())if(r.area===m.area){r.ox=undefined;r.oy=undefined;}
    this.publishRows(out,m.area);return out;}
-  /* the name window left the screen (a choice, the backlog, the menu) keeping its name: MeguLit's copy goes with it and comes back with the window */
-  if(m.ev==='origingone'){this.origins.delete(m.area);if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;this.drop(out,'name');}return out;}
+  /* the name window left the screen (a choice, the backlog, the menu) keeping its name: MeguLit's copy is switched off with it (the row's
+     ev=show value=0) and on again when the window comes back */
+  if(m.ev==='origingone'){this.origins.delete(m.area);if(this.name&&this.name.area===m.area){this.name.ox=undefined;this.name.oy=undefined;if(!this.nameAway&&this.rowsSent.has('name')){this.nameAway=true;out.push({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=show id=name value=0'});}}return out;}
   if(m.ev==='clear'){
    /* a backlog entry cleared: its rows go; the message area cleared: the name of the page before is stale until this page names a speaker */
    let rows=false;for(const [key,r] of [...this.rows])if(r.area===m.area){rows=true;this.rows.delete(key);this.drop(out,key);}
@@ -112,7 +123,7 @@ class SiglusTracker{
   return out;
  }
  /* every placed text taken back (the hide went off, another process) */
- reset(){const out=[...this.placed.keys()].map(id=>({type:'hookGlyphExtra',state:'gone',id}));this.placed.clear();this.name=null;this.choices=[];this.sels.clear();this.rows.clear();this.origins.clear();this.nameStale=false;return out;}
+ reset(){const out=[...this.placed.keys()].map(id=>({type:'hookGlyphExtra',state:'gone',id})).concat([...this.rowsSent.keys()].map(row=>({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=gone id='+row})));this.placed.clear();this.rowsSent.clear();this.nameAway=false;this.name=null;this.choices=[];this.sels.clear();this.rows.clear();this.origins.clear();this.nameStale=false;return out;}
 }
 /* HookNative side: one tracker per bound game process, the canvas read once from the game folder */
 function state(h){
@@ -122,6 +133,7 @@ function state(h){
 }
 /* whether a text left undrawn can be drawn in place for this game: its canvas (Gameexe #SCREEN_SIZE) was read */
 function canPlace(h){return !!state(h).tracker.canvas;}
-function receive(h,line){const m=parse(line);if(!m)return;for(const e of state(h).tracker.feed(m))h.glyphExtra(e);}
-function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())h.glyphExtra(e);h.siglusDraw=null;}
+const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.engineText):h.glyphExtra(e);
+function receive(h,line){const m=parse(line);if(!m)return;for(const e of state(h).tracker.feed(m))send(h,e);}
+function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
 module.exports={parse,boxes,canvasOf,SiglusTracker,receive,reset,canPlace};

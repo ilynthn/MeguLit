@@ -23,7 +23,7 @@ SiglusEngine 的对话框文字怎么读、怎么让游戏不画原文，按引�
 | choice | `global.selbtn` 的项 | push 调用点 selbtn | 不隐藏 | 游戏自己画（还没有它的屏幕位置） |
 | system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8 | 阅读层逐行画在回想页原位（kind `b`，见 [hide-layers.md](hide-layers.md) 的回想通道），滚动时跟着移动 |
 
-名字、选项、回想行走已有的通道：`core/siglus-draw.cjs` 把留空的行变成 `hookGlyphExtra`（`placed` / `gone`，每个字一个框，画布 = Gameexe `#SCREEN_SIZE`）→ `OverlayPlacement.extras` → 阅读层 `textPlaceExtra`。只有画得出来才隐藏：选项和回想的位只在阅读层在游戏原位画字、并且读到了 `#SCREEN_SIZE` 时才写进控制文件（`HookNative.sourceHideWanted`），否则这两种留给游戏自己画。隐藏了名字、选项或回想时原生一侧自动上报记录，不需要 `draw.roles`。
+名字、选项、回想行走各引擎共用的通道，不另造：`core/siglus-draw.cjs` 把留空的名字和选项变成引擎文字行（`ToMe_ENGINE_TEXT engine=siglus ev=text role=name|choice id=name|sel.<选项项> x= y= size= canvas=<宽>x<高> hidden=1 text=`，名字窗离开画面时 `ev=show value=0`、回来时 `value=1`，收回时 `ev=gone`），交给 `core/engine-text-rows.cjs`；回想行是 kind `b`（id 920000000 起）。画布 = Gameexe `#SCREEN_SIZE`。两条都到 `hookGlyphExtra`（`placed` / `gone`）→ `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` / 选项叠层。引擎文字行每个字按字号算一个框（半角半宽），和引擎实际的字距（`gw=`，名字 35px / 字号 36）差 1px 一字，回想行仍按 `gw=` 逐字放。只有画得出来才隐藏：选项和回想的位只在阅读层在游戏原位画字、并且读到了 `#SCREEN_SIZE` 时才写进控制文件（`HookNative.sourceHideWanted`），否则这两种留给游戏自己画。隐藏了名字、选项或回想时原生一侧自动上报记录，不需要 `draw.roles`。
 
 `add_msg` 的返回地址也用在文本流上：钩子装上以后，回想页的排版不再上报（以前会被当成新台词，并在回想里被写回成空白），消息里的名字走名字流（从不写回）。台词流的身份不变。
 
