@@ -622,11 +622,12 @@ static DWORD WINAPI Watch(void *stop){
   DWORD delay=Observing?50:Installed?250:2000;if(stop){if(WaitForSingleObject((HANDLE)stop,delay)==WAIT_OBJECT_0)return 0;}else Sleep(delay);
  }
 }
-// For the scenario hook on add_msg (Siglus.cpp), once the hooks are in (this game's diff asked for roles or the source
-// hide): what this call of add_msg is, from its own return address. 0 = the dialogue (mwnd.print) or unknown, 2 = a name
-// written inside the message, 3 = a backlog page (old lines laid out again, never new text).
+// For the scenario hook on add_msg (Siglus.cpp), while the source hide is on (draw.sourceHide in the control file now, not
+// merely hooks left in from before or put in for roles=1 records): what this call of add_msg is, from its own return
+// address. 0 = the dialogue (mwnd.print) or unknown, 2 = a name written inside the message, 3 = a backlog page (old lines
+// laid out again, never new text). With the hide off the text streams are upstream's, call for call.
 static int StreamRole(DWORD ret) {
-  if (!Installed) return 0;
+  if (!Installed || !HideMask) return 0;
   int add = SiglusDrawSig::AddRole(Sig, ret);
   return add == SiglusDrawSig::A_NAMEMSG ? 2 : add == SiglusDrawSig::A_BACKLOG ? 3 : 0;
 }

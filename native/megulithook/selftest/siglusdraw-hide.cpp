@@ -220,6 +220,14 @@ int main() {
     std::string nameRun = std::string(" hid=1 text=") + SiglusDraw::Utf8(L"朋", 1);
     Check(Blank(hiddenName) && SiglusDraw::Observing && Has("role=name id=name:") && Has(nameRun.c_str()), "srcHide=2 without roles: the hidden name is reported with its original text"); }
   Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(!SiglusDraw::Observing, "back to the dialogue alone: no records");
+  /* #2075 review: the hooks stay in once installed; with the hide off (read mode) or only roles=1 records asked for, the
+     scenario hook is told nothing and its streams are upstream's again */
+  Control(L"\xfeff#cfg roles=1\r\n");
+  Check(SiglusDraw::Installed && !SiglusDraw::HideMask && SiglusDraw::StreamRole(retNameMsg) == 0 && SiglusDraw::StreamRole(retBacklog) == 0, "roles=1 only: the text streams are upstream's");
+  Control(L"\xfeff#cfg roles=0\r\n");
+  Check(SiglusDraw::Installed && SiglusDraw::StreamRole(retNameMsg) == 0 && SiglusDraw::StreamRole(retBacklog) == 0, "hide off with the hooks still in: the text streams are upstream's");
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n");
+  Check(SiglusDraw::StreamRole(retNameMsg) == 2 && SiglusDraw::StreamRole(retBacklog) == 3, "hide on again: the backlog is not new dialogue, a name in the message is the name stream");
   Control(L"\xfeff#cfg roles=0 srcHide=2\r\n");
   Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Blank(One(NameMsgCall, MsgA, L'朋')) && Blank(One(NamePush, MsgName, L'朋')) && Own(One(SelPush, Item, L'は'), L'は') && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 2: the name window and a name inside the message");
   Control(L"\xfeff#cfg roles=0 srcHide=4\r\n");

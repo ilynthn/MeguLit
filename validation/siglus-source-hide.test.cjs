@@ -130,7 +130,7 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  assert.match(draw,/LONG mask=HideMask;return mask\?HideSafe\(ret,moji,vec,ebp,mask\):0;/,'没有掩码时 push 原样通过');
  /* add_msg 的三种调用方：回想页不上报，消息内名字走名字流，台词流的身份不变 */
  assert.match(cpp,/int role = SiglusDraw::StreamRole\(\(DWORD\)s->stack\[0\]\);\s*if \(role == 3\)\s*return;\s*if \(role == 2\)\s*\*split = Engine::NameRole;/);
- assert.match(draw,/static int StreamRole\(DWORD ret\) \{\s*if \(!Installed\) return 0;/,'没开键（钩子没装）时台词钩子和原来一样');
+ assert.match(draw,/static int StreamRole\(DWORD ret\) \{\s*if \(!Installed \|\| !HideMask\) return 0;/,'隐藏没在生效时（没开键、读模式、只要 roles 记录，钩子装着也一样）台词钩子的分流和上游相同（#2075 审查）');
  /* 正文在画字处隐藏时不再把空白写进引擎的字符串（回想记录保持原文）；MeguLit 写回的可见文字照写、那一行不隐藏 */
  assert.match(cpp,/auto reply = buffer\.viewW\(\);\s*if \(type_ == Type2 && SiglusDraw::KeepLine\(s->ecx, reply\.data\(\), reply\.size\(\)\)\)\s*return;\s*arg->setText\(reply\);/);
  assert.match(draw,/static bool KeepLine\(uintptr_t msg, const wchar_t \*text, size_t length\) \{\s*if \(!Installed \|\| !\(HideMask & HIDE_LINE\)\) return false;/,'没开正文位时写回和原来一样');
