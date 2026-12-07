@@ -674,9 +674,9 @@ namespace
                       Places.Boot(SayLine);
                   }, "ArtemisBoot");
     Msg::Log("ToMe_ARTEMIS_LAYER hooks %s", ok ? "installed" : "incomplete");
-    /* the places of the other text layers need three more tags; without all of them no place is known and nothing is blanked */
-    ULONG endmsg = TagHandler("/chgmsg"), font = TagHandler("font"), fontinit = TagHandler("fontinit");
-    bool places = ok && endmsg && font && fontinit;
+    /* the places of the other text layers need four more tags; without all of them no place is known and nothing is blanked */
+    ULONG endmsg = TagHandler("/chgmsg"), font = TagHandler("font"), fontinit = TagHandler("fontinit"), tween = TagHandler("lytween");
+    bool places = ok && endmsg && font && fontinit && tween;
     if (places)
     {
       places = TagHook(endmsg, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
@@ -685,8 +685,10 @@ namespace
                         { if (PlacesOn) Places.Font(context->stack[1]); }, "ArtemisTagFont");
       places &= TagHook(fontinit, [](hook_context *, HookParam *, TextBuffer *, uintptr_t *)
                         { if (PlacesOn) Places.FontInit(); }, "ArtemisTagFontinit");
+      places &= TagHook(tween, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
+                        { if (PlacesOn) Places.Tween(context->stack[1], SayLine); }, "ArtemisTagLytween");
     }
-    Msg::Log("ToMe_ARTEMIS_TEXT hooks %s endmsg=%x font=%x fontinit=%x", places ? "installed" : "incomplete", endmsg, font, fontinit);
+    Msg::Log("ToMe_ARTEMIS_TEXT hooks %s endmsg=%x font=%x fontinit=%x lytween=%x", places ? "installed" : "incomplete", endmsg, font, fontinit, tween);
     if (places)
     {
       InterlockedExchange(&PlacesOn, 1);

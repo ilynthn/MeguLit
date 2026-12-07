@@ -84,6 +84,7 @@ static bool Layer(Filter& filter,const char* tag,uintptr_t object,char* line,siz
 // 2026-12-08 the text layers beside the dialogue line (docs/engine-artemis-embed.md): the speaker's name plate and the
 // choice buttons are message layers of their own, placed by the same tags:
 //   [lyprop id=<layer> left= top= visible=]  moves or shows a layer inside its parent (an id "a.b.c" is a child of "a.b")
+//   [lytween id=<layer> param=left|top to=]  slides a layer: it ends where the tween ends
 //   [chgmsg id=<layer> stack=]               the layer the next text is laid out in; [/chgmsg] returns to the one before
 //                                            unless stack=0
 //   [font left= top= size=]                  where the text starts inside that layer and how tall a character is
@@ -124,7 +125,7 @@ struct Roles {
 };
 struct Places {
  typedef void(*Say)(const char* line);
- struct Layer{char id[24];int left,top;bool placed,warped,off;int fontLeft,fontTop,fontSize;unsigned stamp;};
+ struct Layer{char id[24];int left,top;bool placed,off;unsigned char warp;int fontLeft,fontTop,fontSize;unsigned stamp;}; // warp: bit per xscale, yscale, zoom, rotate that is not at rest
  struct Text{char id[24];char role;char text[200];unsigned size;int x,y,height;bool hidden,shown,fresh;};
  Layer layers[192];unsigned count=0,clock=0;
  char stack[16][24];unsigned depth=0;char message[24]="";
@@ -145,6 +146,7 @@ struct Places {
   }
   layer->stamp=++clock;return layer;
  }
+ static constexpr const char* Warps[4]={"xscale","yscale","zoom","rotate"};
  static bool Under(const char* id,const char* root){size_t n=strlen(root);return n&&!strncmp(id,root,n)&&(id[n]=='.'||!id[n]);}
  Text* TextOf(const char* id){for(unsigned i=0;i<textCount;i++)if(!strcmp(texts[i].id,id))return &texts[i];return nullptr;}
  void Gone(Text* text,Say say){
@@ -157,7 +159,7 @@ struct Places {
   x=own->fontLeft;y=own->fontTop;height=own->fontSize;shown=true;
   char path[24];strcpy_s(path,id);bool placed=false;
   for(;;){
-   if(Layer* layer=Find(path)){if(layer->warped)return false;if(layer->off)shown=false;if(layer->placed){x+=layer->left;y+=layer->top;placed=true;}}
+   if(Layer* layer=Find(path)){if(layer->warp)return false;if(layer->off)shown=false;if(layer->placed){x+=layer->left;y+=layer->top;placed=true;}}
    char* dot=strrchr(path,'.');if(!dot)break;*dot=0;
   }
   return placed;
@@ -181,17 +183,28 @@ struct Places {
  void Move(uintptr_t tag,Say say){
   char id[24],value[24];if(!Attr(tag,"id",id,sizeof(id))||!Id(id))return;
   int left=0,top=0;bool hasLeft=Attr(tag,"left",value,sizeof(value))&&Number(value,left),hasTop=Attr(tag,"top",value,sizeof(value))&&Number(value,top);
-  int warp=-1,off=-1,v;
-  static const char* const scales[]={"xscale","yscale","zoom"};
-  for(const char* key:scales)if(Attr(tag,key,value,sizeof(value))&&warp<1)warp=Number(value,v)&&v==100?0:1;
-  if(Attr(tag,"rotate",value,sizeof(value))&&warp<1)warp=Number(value,v)&&v==0?0:1;
+  int off=-1,v;unsigned set=0,clear=0;
+  for(unsigned i=0;i<4;i++)if(Attr(tag,Warps[i],value,sizeof(value))){if(Number(value,v)&&v==(i<3?100:0))clear|=1u<<i;else set|=1u<<i;}
   if(Attr(tag,"visible",value,sizeof(value))&&(!strcmp(value,"0")||!strcmp(value,"1")))off=value[0]=='0';
-  if(!hasLeft&&!hasTop&&warp<0&&off<0)return;
+  if(!hasLeft&&!hasTop&&!set&&!clear&&off<0)return;
   Layer* layer=Take(id);
   if(hasLeft){layer->left=left;layer->placed=true;}
   if(hasTop){layer->top=top;layer->placed=true;}
-  if(warp>=0)layer->warped=warp==1;
+  layer->warp=(unsigned char)((layer->warp&~clear)|set);
   if(off>=0)layer->off=off==1;
+  Moved(id,say);
+ }
+ // [lytween]: the layer ends where the tween ends; the way there is not followed
+ void Tween(uintptr_t tag,Say say){
+  char id[24],param[12],value[24];int v;
+  if(!Attr(tag,"id",id,sizeof(id))||!Id(id)||!Attr(tag,"param",param,sizeof(param))||!Attr(tag,"to",value,sizeof(value))||!Number(value,v))return;
+  bool left=!strcmp(param,"left"),top=!strcmp(param,"top");int warp=-1;
+  for(unsigned i=0;i<4;i++)if(!strcmp(param,Warps[i]))warp=(int)i;
+  if(!left&&!top&&warp<0)return;
+  Layer* layer=Take(id);
+  if(left){layer->left=v;layer->placed=true;}
+  if(top){layer->top=v;layer->placed=true;}
+  if(warp>=0)layer->warp=(unsigned char)(v==(warp<3?100:0)?layer->warp&~(1u<<warp):layer->warp|1u<<warp);
   Moved(id,say);
  }
  // [lydel]
