@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」) TyranoScript with draw.webUiHide: while the
+   original is hidden, the name area and the glink choice buttons show no text of their own from the moment they exist, and the
+   reader draws their text in place. Independently authored DOM (the class names TyranoScript gives these elements), the real
+   page script, and its reports through the real WebTextPath -> HookNative.charRects -> OverlayPlacement chain. */
+const test=require('node:test'),assert=require('node:assert/strict');
+let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+const domTest=(name,fn)=>test(name,{skip:!chromium&&'playwright-core unavailable'},fn);
+const W=require('../core/text-paths-web.cjs'),{HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+let browser;
+test.before(async()=>{if(chromium)browser=await chromium.launch({channel:'msedge',headless:true});});
+test.after(async()=>{await browser?.close();});
+const html=`<!doctype html><style>body{margin:0}.tyrano_base{position:relative;width:1200px;height:720px}
+.message_outer{position:absolute;left:100px;top:500px;width:1000px;height:200px}
+.chara_name_area{position:absolute;left:100px;top:450px;font:24px/1 monospace;color:rgb(255,255,255);text-shadow:0 0 2px #000;width:240px;height:30px}
+.message_inner{position:absolute;left:120px;top:520px;font:28px/1.5 monospace;color:rgb(240,230,220);width:960px}
+.glink_button{position:absolute;left:400px;width:400px;height:48px;font:28px/48px monospace;color:rgb(250,250,250);text-align:center;background:#468;cursor:pointer}
+</style><div class="tyrano_base"><div class="chara_name_area"></div><div class="message_inner" id="active"></div></div>`;
+
+async function rig(cfg){
+ const page=await browser.newPage({viewport:{width:1200,height:720}});
+ await page.setContent(html);
+ await page.evaluate(()=>{window.reports=[];window.__megulitReport=s=>reports.push(s);
+  window.TYRANO={kag:{stat:{is_adding_text:false},getMessageInnerLayer(){return [document.querySelector('#active')];},chara:{getCharaNameArea(){return document.querySelectorAll('.chara_name_area');}}}};});
+ await page.addScriptTag({content:W.PAGE_SCRIPT});
+ await page.evaluate(c=>{__megulitText.config(c);__megulitText.hide(true);},cfg);
+ const sent=[],ui=[],placement=new OverlayPlacement({send:m=>sent.push(m)});placement.on=true;placement.client=[1200,720];
+ const hook=Object.assign(Object.create(HookNative.prototype),{state:{},textPathActive:true,drawLog(){},engineDrawLine(){},nativeLineRuby(){},now:()=>1,
+  emit:m=>{if(m.type==='hookGlyphExtra')placement.extras(hook.state.hookGlyphExtras);else if(m.type==='hookDrawUi')ui.push(m);else placement.hook(m);}});
+ const web=new W.WebTextPath({port:1,onChars:wire=>HookNative.prototype.charRects.call(hook,wire)});
+ const pump=async()=>{for(const s of await page.evaluate(()=>reports.splice(0)))web.report(s);};
+ const extras=()=>(sent.filter(m=>m.type==='textPlaceExtra').at(-1)||{items:[]}).items.map(i=>({kind:i.kind,text:i.text,first:i.rects[0].map(Math.round)}));
+ /* the scene: a speaker, a line, then two choices appear (inserted the way the engine adds them) */
+ const say=()=>page.evaluate(()=>{document.querySelector('.chara_name_area').textContent='あかね';document.querySelector('#active').textContent='ここはどこ';});
+ /* the colours the choices have in the very task that inserts them: before any scan or timer of the page script */
+ const choose=()=>page.evaluate(()=>{const base=document.querySelector('.tyrano_base');const out=[];['行く','残る'].forEach((t,i)=>{const b=document.createElement('div');b.className='glink_button';b.style.top=(200+i*70)+'px';b.textContent=t;base.append(b);const cs=getComputedStyle(b);out.push([cs.color,cs.webkitTextFillColor]);});return out;});
+ const settle=async()=>{await page.waitForTimeout(450);await pump();};
+ return {page,sent,ui,pump,extras,say,choose,settle,colour:sel=>page.evaluate(q=>getComputedStyle(document.querySelector(q)).webkitTextFillColor,sel),close:()=>page.close()};
+}
+const clear='rgba(0, 0, 0, 0)';
+
+domTest('hidden original: the name area and the choices show no text from their first frame; the reader draws them in place',async()=>{
+ const r=await rig({roles:true,uiHide:true});
+ try{
+  await r.say();const first=await r.choose();
+  assert.deepEqual(first,[[clear,clear],[clear,clear]],'a choice is transparent in the task that inserts it');
+  assert.equal(await r.colour('.chara_name_area'),clear);
+  await r.settle();assert.equal(await r.colour('#active'),clear,'the line itself stays hidden as before');
+  assert.deepEqual(r.extras().map(e=>[e.kind,e.text]),[['n','あかね'],['o','行く'],['o','残る']]);
+  const n=r.extras()[0].first;assert.ok(Math.abs(n[0]-100)<=1&&n[1]>=440&&n[1]<480,'the name sits where the game lays it out: '+n);
+  const boxes=r.sent.filter(m=>m.type==='placeChoiceBoxes').at(-1);assert.deepEqual(boxes.items.map(i=>i.text),['行く','残る']);
+  assert.equal(r.ui.filter(m=>(m.role==='name'||m.role==='choice')&&m.text).length,0,'not annotated beside a blank');
+ }finally{await r.close();}
+});
+
+domTest('the choices removed after a click take the reader\'s copies away; showing the original gives the game its colours back',async()=>{
+ const r=await rig({roles:true,uiHide:true});
+ try{
+  await r.say();await r.choose();await r.settle();assert.equal(r.extras().length,3);
+  await r.page.evaluate(()=>document.querySelectorAll('.glink_button').forEach(b=>b.remove()));await r.settle();
+  assert.deepEqual(r.extras().map(e=>e.text),['あかね']);
+  await r.choose();await r.settle();
+  await r.page.evaluate(()=>__megulitText.hide(false));await r.settle();
+  assert.equal(await r.colour('.glink_button'),'rgb(250, 250, 250)');assert.equal(await r.colour('.chara_name_area'),'rgb(255, 255, 255)');
+  assert.deepEqual(r.extras(),[],'nothing drawn over the game\'s own text');
+ }finally{await r.close();}
+});
+
+domTest('default (no draw.webUiHide): names and choices keep the game\'s text and are annotated beside, as before',async()=>{
+ const r=await rig({roles:true});
+ try{
+  await r.say();const first=await r.choose();
+  assert.deepEqual(first,[['rgb(250, 250, 250)','rgb(250, 250, 250)'],['rgb(250, 250, 250)','rgb(250, 250, 250)']]);
+  assert.equal(await r.colour('.chara_name_area'),'rgb(255, 255, 255)');
+  await r.settle();assert.deepEqual(r.extras(),[]);
+  assert.ok(r.ui.some(m=>m.role==='choice'&&m.text==='行く'),'choice annotated beside');
+ }finally{await r.close();}
+});

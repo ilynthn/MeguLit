@@ -38,7 +38,7 @@ function launchArgs(port){return ['--remote-debugging-port='+port,'--remote-debu
 const PAGE_SCRIPT=String.raw`(function(){
  if(window.__megulitText)return;
  var KNOWN=['.message_inner','.tyrano_base .message_inner','#tyrano_base .message_inner','[data-content="dialog"]','text-box [data-content="text"]','#textBoxMain','[class*="TextBox_main"]','[class*="textbox_main"]','#story p:last-of-type','.story p:last-of-type','#dialogue','.dialogue-text','.textbox .text','#message','.message-text'];
- var S={on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,embed:false,zh:true},emb:{},order:[],asked:{},embDone:-1,embLevel:0,embFlat:'',embNodes:[],embTimer:0,ui:0,uiKey:{}};
+ var S={on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,embed:false,zh:true,uiHide:false},emb:{},order:[],asked:{},embDone:-1,embLevel:0,embFlat:'',embNodes:[],embTimer:0,ui:0,uiKey:{}};
  function send(o){try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function norm(s){return String(s||'').replace(/[\s　]+/g,'');}
  function kag(){var k=window.TYRANO&&window.TYRANO.kag;return k&&k.stat&&typeof k.getMessageInnerLayer==='function'?k:null;}
@@ -63,13 +63,20 @@ const PAGE_SCRIPT=String.raw`(function(){
  function ensureStyle(){if(S.style&&S.style.isConnected)return;S.style=document.createElement('style');S.style.setAttribute('data-megulit','hide');
   S.style.textContent='[data-megulit-hide],[data-megulit-hide] *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important}';
   (document.head||document.documentElement).appendChild(S.style);}
+ /* draw.webUiHide (core/web-ui-text.cjs): while the original is hidden, the engine's name areas and choice buttons draw their text
+    transparent too, from the moment they exist (one rule on a flag of <html>, no scan in between); the buttons, their pictures and
+    their clicks stay the game's. The reader draws the text in place from the reported character boxes. */
+ var UI_HIDE='.chara_name_area,.glink_button';
+ function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide&&!S.cfg.embed;}
+ function uiStyle(){ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html[data-megulit-uihide] '+q+',html[data-megulit-uihide] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
+  var h=document.documentElement;if(!h)return;if(uiHiding())h.setAttribute('data-megulit-uihide','');else h.removeAttribute('data-megulit-uihide');}
  function mixed(el){return tyrano(el)&&(!!el.querySelector(UI_TEXT)||nameAreas().some(function(a){return a&&el.contains(a);}));}
- function apply(){var can=S.on&&!S.cfg.embed&&S.el&&!mixed(S.el)&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
+ function apply(){uiStyle();var can=S.on&&!S.cfg.embed&&S.el&&(!mixed(S.el)||uiHiding())&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
   if(can){ensureStyle();S.el.setAttribute('data-megulit-hide','');}}
  function transparent(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return c==='transparent';var p=m[1].split(/[ ,\/]+/).filter(Boolean);return p.length>=4&&+p[3]===0;}
  function fits(m){if(!m||!m.rects.length||m.text.length>4000||m.rects.length>4000)return false;var cs=Array.from(m.text.replace(/\n/g,''));return cs.length===m.rects.length&&cs.every(function(c){var cp=c.codePointAt(0);return cp<0xd800||cp>0xdfff;});}
  function measure(el,body){
-  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body&&S.on&&!S.cfg.embed&&el.hasAttribute('data-megulit-hide'),prevTop=null,w=walker(el,body);
+  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&!S.cfg.embed&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(UI_HIDE),prevTop=null,w=walker(el,body);
   for(var n;(n=w.nextNode());){var p=n.parentElement,cs=getComputedStyle(p);if(!painted(p))continue;
    if(hidden&&!(transparent(cs.color)&&transparent(cs.webkitTextFillColor||cs.color)||transparent(cs.webkitTextFillColor)))hidden=false;
    var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1,ch=d.substr(i,len);
@@ -100,7 +107,7 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
   send({line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color,emb:emb});
  }catch(e){send({status:'error '+(e&&e.message)});}}
- function later(){if(!S.timer)S.timer=setTimeout(scan,40);}
+ function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding())uiScan();},40);}
  /* The engine's is_adding_text and visible glyphs gate Tyrano embedding; a quiet DOM alone is not typewriter completion.
     Only owned ruby/Chinese additions are removed on withdrawal, preserving native ruby and game nodes/events. */
  function embTry(){S.embTimer=0;try{
@@ -132,14 +139,14 @@ const PAGE_SCRIPT=String.raw`(function(){
  function uiScan(){try{if(!S.on||!S.cfg.roles)return;if(menuOpen()){clearUi();return;}var dpr=window.devicePixelRatio||1,sw=innerWidth*dpr,sh=innerHeight*dpr;
   ROLE_SEL.forEach(function(rs){var list=document.querySelectorAll(rs[1]),items=[];
    list=Array.from(list);if(rs[0]==='name')nameAreas().forEach(function(a){if(list.indexOf(a)<0)list.push(a);});
-   for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;var m=measure(el,false);if(!fits(m))continue;var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr]});}
-   var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);})];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
+   for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;var m=measure(el,false);if(!fits(m))continue;var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true});}
+   var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});
+   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});
  }catch(e){}}
  setInterval(function(){uiScan();if(S.on)later();},300);
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){restoreEmbed();clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false};if(S.cfg.roles&&!cfg.roles)clearUi();if(S.cfg.embed!==cfg.embed||S.cfg.zh!==cfg.zh){restoreEmbed();clearBody();}S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true};if(S.cfg.roles&&!cfg.roles)clearUi();if(S.cfg.embed!==cfg.embed||S.cfg.zh!==cfg.zh){restoreEmbed();clearBody();}S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);S.emb={};S.order=[];S.asked={};},
   embed:function(k,e){k=String(k||'');if(!k)return;if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:Array.isArray(e&&e.ruby)?e.ruby:[],zh:String(e&&e.zh||'')};while(S.order.length>64)delete S.emb[S.order.shift()];if(S.cfg.embed){clearTimeout(S.embTimer);S.embTimer=setTimeout(embTry,0);}}};
  function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);later();}
