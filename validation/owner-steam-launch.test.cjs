@@ -9,7 +9,7 @@ function harness(t,{running=false,waitError=false,confirmError=false,policy=true
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const calls=[],token={},game={id:'game',title:'neutral',executable:exe,original:JSON.stringify({library:{engine:'renpy',source:'steam',localeMode:'off'}})};
  const record=(name,...args)=>calls.push([name,...args]);
  let stopped=false;const prepared={exe:alias,cwd:root,shadow:root,env:{TEMP:path.join(root,'cache/owner-temp'),TMP:path.join(root,'cache/owner-temp')},session:{get stopped(){return stopped;},async stop(){stopped=true;await new Promise(r=>setImmediate(r));record('stopped');}},async confirm(pid){record('confirmed',pid);if(confirmError)throw Error('RESTART_FROM_OWNER_TEST_ENTRY');}};
- const modules={
+ const modules={'./emulator-games.cjs':require('../services/emulator-games.cjs'),
   '../core/library-mode.cjs':{libraryOnly:()=>false},'./import-source.cjs':{backfill(){},targetOf:()=>null},
   './embedded-japanese-jobs.cjs':{reserveLaunch:()=>({release:()=>record('lease-released')})},
   './background-games.cjs':{foreground:async()=>record('foreground'),unmute:async()=>{record('unmute');await unmuteHook?.();}},

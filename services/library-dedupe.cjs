@@ -24,7 +24,7 @@ function work(o){
  if(lib.appid!=null&&String(lib.appid).trim())return 'steam:'+String(lib.appid).trim();
  return '';
 }
-const install=(row,o)=>{const lib=o.library||{};return lib.key&&lib.dir?'dir:'+lib.key+'|'+canonical(lib.dir):row.executable?'exe:'+canonical(row.executable):'';};
+const install=(row,o)=>{const lib=o.library||{};if(lib.emulator)return require('./emulator-games.cjs').installKey(row,o);return lib.key&&lib.dir?'dir:'+lib.key+'|'+canonical(lib.dir):row.executable?'exe:'+canonical(row.executable):'';};
 function gameTables(db){
  return db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(t=>t.name)
   .filter(t=>t!=='games'&&!t.startsWith('sqlite_')&&db.prepare(`PRAGMA table_info("${t}")`).all().some(c=>c.name==='game_id'));

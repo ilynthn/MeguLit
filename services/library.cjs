@@ -82,6 +82,8 @@ function activeGameForProgram(db,exe){
  if(!exe)return null;
  const target=canonical(exe),rows=db.prepare('SELECT * FROM games WHERE removed_at IS NULL').all();
  const exact=rows.filter(row=>canonical(row.executable)===target);
+ /* an emulator runs many games: the row of the game it shows now (services/emulator-games.cjs) */
+ const emulator=require('./emulator-games.cjs');if(exact.length&&emulator.emulatorOf(exe))return emulator.pickRow(exe,exact);
  if(exact.length)return exact.length===1?exact[0]:null;
  const variants=rows.filter(row=>knownPrograms(row,JSON.parse(row.original||'{}').library||{}).some(file=>canonical(file)===target));
  if(variants.length||path.basename(target)!=='fata.exe')return variants.length===1?variants[0]:null;
