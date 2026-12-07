@@ -193,6 +193,12 @@ test('外观: the cards are the real panels, small; they follow the sliders and 
   await cdp.evaluate(`document.querySelector('${menu} [data-look-tile=log]').click()`);await sleep(150);
   const log=await cdp.evaluate(state);
   assert.deepEqual(log.tiles.map(t=>t.split(':')[1]),['false','true','false']);assert.deepEqual(log.groups,['log']);
+  /* the chosen card shows it is chosen: its own rounded frame turns red (the menu's generic button rule must not paint the cards) */
+  const frames=await cdp.evaluate(`[...document.querySelectorAll('${menu} [data-look-tile]')].map(t=>{const s=getComputedStyle(t);return {tile:t.dataset.lookTile,radius:s.borderTopLeftRadius,border:s.borderTopColor,shadow:s.boxShadow};})`);
+  const chosen=frames.find(f=>f.tile==='log'),other=frames.find(f=>f.tile==='menu');
+  assert.equal(chosen.radius,'12px','the cards keep their own 12px rounded frame: '+JSON.stringify(frames));
+  assert.notEqual(chosen.border,other.border,'the chosen card frame differs from the others: '+JSON.stringify(frames));
+  assert.match(chosen.shadow,/rgb\(/,'the chosen card is ringed: '+JSON.stringify(chosen));
   assert.ok(log.sliders.every(s=>s.startsWith('log.')),'the sliders below are the log\'s: '+log.sliders);
   const pick=async v=>{await cdp.evaluate(`document.querySelector('${menu} .megulit-look-group[data-look-group=log] [data-surface-pick=${v}]').click()`);await sleep(150);return cdp.evaluate(state);};
   assert.deepEqual((await pick('glass')).subs,['glass','panel'],'毛玻璃 hides the picture sliders');
