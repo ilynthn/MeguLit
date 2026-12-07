@@ -14,7 +14,8 @@
 //           and every paired character is replaced by a blank of the same byte size. Nothing else is ever written: the string
 //           keeps its length, its terminator and every byte the filter dropped (control codes, tags, line breaks).
 //   after   only the line on screen stays blank: the line before of the same stream gets its text back when the next one is
-//           written, and everything does when hide is switched off or MeguLit goes away (the rules of YuzuGuestText.h's Ledger).
+//           written, and everything does when hide is switched off or MeguLit goes away. This file is the one owner of what was
+//           blanked and its original, for every emulator (YuzuGuestText.h keeps none).
 //
 // Pure logic plus two Win32 calls (code page 932, VirtualQuery): no LunaHook type, so selftest/guesttext.cpp drives this exact
 // code outside an emulator.
@@ -286,8 +287,8 @@ namespace MeguLitGuest
     }
   }
 
-  // One emulator's write-back state: the strings it blanked, each with its original (the same rules as the Ledger of
-  // YuzuGuestText.h, for every encoding). A stream (a hook, or one text component of a hook) keeps one line blank, the line on
+  // One emulator's write-back state: the strings it blanked, each with its original, for every encoding (the only place this
+  // map is kept). A stream (a hook, or one text component of a hook) keeps one line blank, the line on
   // screen: when it writes the next one, the line before gets its text back, so the game's own backlog and its saved data hold
   // the real text. Hide switched off or MeguLit going away gives everything back (Restore, RestoreAll). Any thread.
   class Session
