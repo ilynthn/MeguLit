@@ -2,8 +2,8 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const path = require('node:path');
-const { shards, shardPlan, testFiles, readTimings, detectBrowserFiles } = require('../tools/test-shards.cjs');
+const fs = require('node:fs'), path = require('node:path');
+const { shards, shardPlan, testFiles, readTimings, mergeTimings, detectBrowserFiles } = require('../tools/test-shards.cjs');
 
 test('every test file lands in exactly one shard, whatever the timings', () => {
   const files = testFiles(), timings = readTimings();
@@ -30,6 +30,23 @@ test('the real-time replay consumes all test slots while it runs alone', () => {
     { total: 300, files: [replay] },
     { total: 360, files: ['a', 'b', 'c', 'd'] },
   ]);
+});
+
+test('recorded timings keep each file\'s median across runs and drop files that no longer exist', () => {
+  const runs = [{ a: 100, b: 10, gone: 5 }, { a: 400, b: 12 }, { a: 120, b: 11, c: 7 }];
+  assert.deepEqual(mergeTimings(runs, ['a', 'b', 'c']), { a: 120, b: 11, c: 7 });
+});
+
+test('with the recorded timings, every CI shard is planned to finish its tests within 15 minutes', () => {
+  // Four shards took 20-29 minutes against the job's 30-minute limit and one was cancelled (#1994). The workflow's shard
+  // count and tools/test-timings.json must keep every shard well inside it; refresh with tools/refresh-test-timings.cjs.
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github/workflows/ci.yml'), 'utf8');
+  const count = workflow.match(/^\s+shard: \[([\d, ]+)\]/m)[1].split(',').length;
+  const files = testFiles(), timings = readTimings();
+  assert.ok(files.filter(f => Number.isFinite(timings[f])).length >= files.length * 0.9, 'most test files have a recorded time');
+  for (const [i, s] of shards(files, timings, count).entries()) {
+    assert.ok(s.total <= 15 * 60000, `shard ${i + 1}/${count} is planned at ${(s.total / 60000).toFixed(1)} minutes`);
+  }
 });
 
 test('the split is the same on every runner', () => {
