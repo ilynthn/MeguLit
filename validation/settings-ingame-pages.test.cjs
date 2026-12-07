@@ -36,6 +36,11 @@ async function openSettings(t,section='general'){
   window.__open=async id=>{__quiet();(await __wait(()=>document.querySelector('.settings-nav [data-section="'+id+'"]'),'the '+id+' button')).click();
    await __wait(()=>document.querySelector('.settings-nav [data-section="'+id+'"].active')&&(id==='hotkeys'?document.querySelector('.megu-hotkeys-row'):document.querySelector('.settings-content form [data-page-panel]')),id);await __sleep(300);__quiet();};
   window.__form=()=>document.querySelector('#advanced-settings-form');
+  /* pointer events reach the page on animation frames, after the CDP call that sent them has returned: under load the box was read
+     before the last pointermove moved it, and the next press missed the corner (1 in 6 runs on main, 2026-12-08). Wait until the box
+     is no longer being dragged and stands still for two frames. */
+  window.__settle=async sel=>{let last='',same=0;for(let i=0;i<120;i++){await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=document.querySelector(sel),r=b.getBoundingClientRect(),
+   k=[r.left,r.top,r.width,r.height].map(Math.round).join();if(k===last&&!b.dataset.dragging){if(++same>=2)return;}else same=0;last=k;}throw Error(sel+' did not settle');};
   window.__hover=key=>{const row=__form().elements.namedItem(key).closest('.settings-row');row.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));};
   await window.__megulitTest.navigate('settings');await __wait(()=>document.querySelector('.settings-nav [data-section]'),'the settings');return 1;})()`);
  const saved=async()=>(await service.call({action:'settings_get'})).values;
@@ -100,11 +105,12 @@ test('阅读框位置: the boxes on the game screen and the sliders are one valu
  assert.equal(moved,'50%');
 
  /* box → sliders: drag the text area right and down by a tenth of the screen, then its bottom-right corner */
- const box=await browser.evaluate(`(()=>{const s=document.querySelector('.pos-screen');s.scrollIntoView({block:'center'});const a=s.getBoundingClientRect(),b=document.querySelector('.pos-rect[data-area=reader]').getBoundingClientRect(),h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();
+ const box=await browser.evaluate(`(async()=>{const s=document.querySelector('.pos-screen');s.scrollIntoView({block:'center'});await __settle('.pos-rect[data-area=reader]');const a=s.getBoundingClientRect(),b=document.querySelector('.pos-rect[data-area=reader]').getBoundingClientRect(),h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();
   const f=__form().elements;return {w:a.width,h:a.height,x:b.left+b.width/2,y:b.top+12,hx:h.left+h.width/2,hy:h.top+h.height/2,start:{x:+f.x.value,y:+f.y.value,width:+f.width.value,height:+f.height.value}};})()`);
  const drag=async(x,y,dx,dy)=>{await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
   for(let i=1;i<=5;i++)await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+dx*i/5,y:y+dy*i/5,button:'left',buttons:1});
-  await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+dx,y:y+dy,button:'left',buttons:0,clickCount:1});};
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+dx,y:y+dy,button:'left',buttons:0,clickCount:1});
+  await browser.evaluate(`__settle('.pos-rect[data-area=reader]')`);};
  await drag(box.x,box.y,box.w*.1,-box.h*.1);
  const afterMove=await browser.evaluate(`(()=>{const f=__form().elements;return {x:+f.x.value,y:+f.y.value,width:+f.width.value,shown:document.querySelector('[data-slider-number=x]').value};})()`);
  assert.ok(Math.abs(afterMove.x-(box.start.x+10))<1.5,`x follows the drag: ${JSON.stringify(afterMove)} from ${JSON.stringify(box.start)}`);
