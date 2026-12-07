@@ -245,7 +245,7 @@ test('a complete chapter fetched over plain HTTP that still carries the site’s
   assert.equal(second.align.reason, '');
   assert.equal(second.align.perfect, true);
   assert.deepEqual(second.align.coverage, { ja: 1, zh: 1 });
-  assert.deepEqual(JSON.parse(fs.readFileSync(verdictFile(root), 'utf8')), { 'syosetu:n9669bk': { zh: '2013', chapters: { 13: true } } });
+  assert.deepEqual(JSON.parse(fs.readFileSync(verdictFile(root), 'utf8')), { 'syosetu:n9669bk': { zh: '2013', chapters: { 13: true }, coverage: { 13: [1, 1] } } });
 });
 
 test('an episode whose original has no text (illustrations only) has nothing to compare: reason none, and no vote against the translation', async t => {

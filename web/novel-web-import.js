@@ -172,7 +172,8 @@ export function createImporter(ctx) {
     const chapter = work?.ja.chapters[index];
     if (!chapter || !verdict) return;
     if (verdict.perfect === null || verdict.reason === 'none') { (work.absent ||= {})[chapter.id] = true; return; }
-    if (verdict.reason === 'truncated') return;
+    /* 汉化没取全、没筛过：这一次不能下结论 */
+    if (verdict.reason === 'truncated' || verdict.reason === 'unfiltered') return;
     (work.judged ||= {})[chapter.id] = Boolean(verdict.perfect);
     (work.coverage ||= {})[chapter.id] = [verdict.coverage?.ja || 0, verdict.coverage?.zh || 0];
     const votes = Object.values(work.judged);
