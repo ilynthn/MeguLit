@@ -100,6 +100,8 @@ async function dispatch(request, ctx) {
       return pdfBattery();
     case 'novel_comic_ocr':
       return require('./comic.cjs').pageText(db, root, request);
+    case 'novel_comic_pair':
+      return require('./comic-pair.cjs').dispatch(db, root, request);
     case 'novel_website_sources':
       return websites.dispatch(request, ctx);
     case 'novel_source_config':
