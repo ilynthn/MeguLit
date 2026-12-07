@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-const path=require('node:path'),store=require('./store.cjs'),tick=require('../core/tick-cache.cjs');
-/* asked two or three times per game in one home request (store.games, game-metadata wanted/pending): judged once per task
-   (core/tick-cache.cjs), with everything it reads in the key */
+const path=require('node:path'),store=require('./store.cjs'),tick=require('../core/request-cache.cjs');
+/* asked two or three times per game in one home request (store.games, game-metadata wanted/pending): judged once per request
+   (core/request-cache.cjs), with everything it reads in the key */
 function workIdentity(root,row,original){
  return tick.once('workIdentity',JSON.stringify([root,row.executable,row.title,original]),()=>judgeWork(root,row,original));
 }

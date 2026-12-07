@@ -20,7 +20,7 @@
      - a position source the recording has no sample of is unmeasured and cannot be chosen.
    The stored file (data/config/auto-profiles/<key>.json, schema in docs/auto-profile.md) is newest-wins: a new calibration or a
    gate trip replaces it; 重新校准 deletes it. */
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),tick=require('./tick-cache.cjs');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),tick=require('./request-cache.cjs');
 const {SelfCheck,DEFAULTS,reasonText,effectFrame,windowEvidence}=require('./self-check.cjs');
 const SCHEMA=1;
 /* only keys and values core/profiles/domains.cjs allows: a stored or uploaded diff is data the kernel already understands */

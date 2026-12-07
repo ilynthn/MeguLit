@@ -5,10 +5,9 @@ process.env.MEGULIT_RELAY_BASE??='off';
    Every game's work was judged two or three times per request, each time with a dozen file-system calls (the program, the
    exe-hashes.json read and parsed again, three failed steam_appid.txt reads) and 120 seed scores that hashed the title
    again per seed; the learned-word count scanned every example once per game. Now the work is judged once per request,
-   each file is asked once per request (core/tick-cache.cjs), and the count uses an index. The answers are the same, and
-   a file that changes between two requests is seen by the next one. */
+   each file is asked once per home computation (core/request-cache.cjs), and the count uses an index. The answers are the
+   same, and outside a home computation every call asks the disk again. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const nextTask=()=>new Promise(r=>setImmediate(r));
 
 function fixture(t,count){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-home-speed-'));process.env.MEGULIT_ROOT=root;
@@ -22,7 +21,7 @@ function fixture(t,count){
 
 test('a home request asks the disk a bounded number of times per game (was a dozen and more)',async t=>{
  const {root,db,store}=fixture(t,200);
- store.home(db,root);await nextTask();/* modules loaded, as in a running service */
+ store.home(db,root);/* modules loaded, as in a running service */
  let calls=0;for(const name of ['statSync','existsSync','readFileSync','lstatSync','accessSync']){const real=fs[name];t.mock.method(fs,name,function(...a){calls++;return real.apply(this,a);});}
  const model=store.home(db,root);
  assert.equal(model.games.length,200);
@@ -30,32 +29,45 @@ test('a home request asks the disk a bounded number of times per game (was a doz
  t.diagnostic('file-system calls per game: '+(calls/200).toFixed(1));assert.ok(calls/200<=4,'file-system calls per game: '+(calls/200).toFixed(1));
 });
 
-test('the work of a game is judged once per request, and judged again in the next one',async t=>{
+test('a home request judges each game\'s work once for refreshInBackground and the model together',async t=>{
  const {root,db,store}=fixture(t,30);
- const profiles=require('../core/profiles/index.cjs'),steam=require('../core/steam-owned.cjs');
- store.home(db,root);await nextTask();
+ const profiles=require('../core/profiles/index.cjs'),{dispatch}=require('../services/bridge.cjs');
+ await dispatch({action:'home'},null);/* modules loaded, as in a running service */
  const real=profiles.findGame;let searches=0;t.mock.method(profiles,'findGame',function(...a){searches++;return real.apply(this,a);});
- require('../services/game-metadata.cjs').refreshInBackground(db,root,()=>{});store.home(db,root);
- assert.equal(searches,30,'one seed search per game for refreshInBackground + games() + pending()');
- /* a steam_appid.txt that appears between two requests is read by the next one */
- const exe=db.prepare("SELECT executable FROM games WHERE id='game-3'").get().executable;
- assert.equal(steam.steamOf(exe),null);
- await nextTask();assert.equal(steam.steamOf(exe),null);fs.writeFileSync(path.join(path.dirname(exe),'steam_appid.txt'),'1234567');
- assert.equal(steam.steamOf(exe),null,'the same request still has its first answer');
- await nextTask();
- assert.deepEqual(steam.steamOf(exe),{appid:'1234567',installed:false,steamapps:''},'the next request sees the new file');
+ const model=await dispatch({action:'home'},null);
+ assert.equal(model.games.length,30);
+ assert.equal(searches,30,'one seed search per game for the whole home request (refreshInBackground, games(), pending())');
 });
 
-test('a program hash written between two requests is used by the next one',async t=>{
- const {root,db}=fixture(t,1);const ap=require('../core/auto-profile.cjs');
- const exe=db.prepare("SELECT executable FROM games WHERE id='game-1'").get().executable,hash='ab'.repeat(32);
+/* CI (2026-12-08): a first version kept the answers until the next turn of the event loop. An async flow that only awaits
+   promises (GameEnrichment.ensure with a stubbed fetch, game-enrichment-refresh.test.cjs) stayed in that turn, so after it
+   rewrote the program its next check still saw the old size and time. Answers are now kept only inside one home computation. */
+test('outside a home request a file that changes is read anew at once, also within one turn of the event loop',async t=>{
+ const {root,db,store}=fixture(t,3);const ap=require('../core/auto-profile.cjs'),steam=require('../core/steam-owned.cjs');
+ const exe=db.prepare("SELECT executable FROM games WHERE id='game-1'").get().executable,file=path.join(root,'data','config','exe-hashes.json');
+ const keyOf=()=>{const st=fs.statSync(exe);return path.resolve(exe).toLowerCase()+'|'+st.size+'|'+Math.floor(st.mtimeMs);};
+ fs.mkdirSync(path.dirname(file),{recursive:true});
  assert.equal(ap.exeKeySync(root,exe),'');
- await nextTask();
- const s=fs.statSync(exe),key=path.resolve(exe).toLowerCase()+'|'+s.size+'|'+Math.floor(s.mtimeMs),file=path.join(root,'data','config','exe-hashes.json');
- fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify({[key]:hash}));
- assert.equal(ap.exeKeySync(root,exe),hash);
- await nextTask();fs.writeFileSync(file,JSON.stringify({[key]:'cd'.repeat(32),other:'x'}));await nextTask();
- assert.equal(ap.exeKeySync(root,exe),'cd'.repeat(32),'a rewritten file is parsed again');
+ fs.writeFileSync(file,JSON.stringify({[keyOf()]:'ab'.repeat(32)}));await Promise.resolve();
+ assert.equal(ap.exeKeySync(root,exe),'ab'.repeat(32),'the written hash');
+ /* the program replaced (another size): its old hash no longer applies */
+ fs.writeFileSync(exe,'MZ a longer program');await Promise.resolve();
+ assert.equal(ap.exeKeySync(root,exe),'','the replaced program has no hash yet');
+ fs.writeFileSync(file,JSON.stringify({[keyOf()]:'cd'.repeat(32)}));
+ assert.equal(ap.exeKeySync(root,exe),'cd'.repeat(32),'a rewritten hash file is parsed again');
+ /* steam_appid.txt appearing, and a program removed, between two calls of one task */
+ assert.equal(steam.steamOf(exe),null);fs.writeFileSync(path.join(path.dirname(exe),'steam_appid.txt'),'1234567');
+ assert.deepEqual(steam.steamOf(exe),{appid:'1234567',installed:false,steamapps:''});
+ assert.equal(store.home(db,root).games.find(g=>g.id==='game-2').available,true);
+ fs.rmSync(db.prepare("SELECT executable FROM games WHERE id='game-2'").get().executable);await Promise.resolve();
+ assert.equal(store.home(db,root).games.find(g=>g.id==='game-2').available,false,'the next home model sees the program gone');
+});
+
+test('inside one home computation a file is asked once, and the answer is dropped when it ends',t=>{
+ const {db}=fixture(t,1);const steam=require('../core/steam-owned.cjs'),cache=require('../core/request-cache.cjs');
+ const exe=db.prepare("SELECT executable FROM games WHERE id='game-1'").get().executable;
+ cache.within(()=>{assert.equal(steam.steamOf(exe),null);fs.writeFileSync(path.join(path.dirname(exe),'steam_appid.txt'),'7654321');assert.equal(steam.steamOf(exe),null,'shared within the computation');});
+ assert.equal(steam.steamOf(exe).appid,'7654321','dropped when the computation ends');
 });
 
 test('learned words per game are counted as before',async t=>{
