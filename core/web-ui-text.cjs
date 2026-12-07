@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」; web engines). With draw.webUiHide the
+   web engine layers (core/text-paths-web.cjs for TyranoScript's DOM, core/text-paths-rpgm.cjs for RPG Maker MV/MZ's canvas)
+   hide the speaker's name and the choices together with the dialogue while the original is hidden, and report them as
+   ToMe_CHARS UI records with hidden=1 and one box per character (docs/engine-draw-protocol.md).
+
+   Such a record is not an annotation beside visible text (core/engine-draw.cjs UiTracker -> art-text): nothing of the game is
+   left to annotate. It is drawn by the reader in place, through the channel the font layer's blanked names and options use:
+   state.hookGlyphExtras -> OverlayPlacement.extras -> the reader's textPlaceExtra (in the dialogue's style) and its choice
+   overlay (readings and translation under each option, the click area stays the game's own). The boxes are the page's
+   device pixels; the surface is the page itself (m<sw>x<sh>), which OverlayPlacement scales to the client.
+
+   A group (role + the id's part before ':') is one snapshot, as for UiTracker: a record with another line number replaces
+   the group's items, an empty one clears it. A record the game drew itself (hidden=0) takes the group's drawn items back and
+   goes on to the annotation path as before. */
+const ROLES={name:'n',choice:'o'};
+const BASE=910000000;
+
+function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1};}
+const groupOf=rec=>rec.role+':'+(String(rec.id||'').includes(':')?String(rec.id).split(':')[0]:'');
+function idOf(S,key){let id=S.ids.get(key);if(!id){id=BASE+S.next++;S.ids.set(key,id);}return id;}
+
+/* one placeable entry, or null when a box is missing for any character (a guessed place is worse than none) */
+function entry(rec,id){
+ const chars=[...String(rec.text||'')].filter(c=>c!=='\n'),rects=Array.isArray(rec.rects)?rec.rects:[];
+ const sw=Math.round(Number(rec.sw)),sh=Math.round(Number(rec.sh));
+ if(!chars.length||chars.length!==rects.length||chars.length>200||!(sw>0&&sh>0))return null;
+ const space='m'+sw+'x'+sh,kind=ROLES[rec.role],dots=[];
+ for(let i=0;i<chars.length;i++){const r=rects[i];if(!Array.isArray(r)||r.length<4||!r.every(Number.isFinite)||!(r[2]>0&&r[3]>0))return null;
+  dots.push({i,ch:chars[i],h:Math.max(1,Math.round(r[3])),b:0,a:Math.max(1,Math.round(r[2])),x:0,y:0,s:0,k:kind,path:'web',at:{x:Math.round(r[0]),y:Math.round(r[1]),space}});}
+ return {id,kind,text:chars.join(''),dots};
+}
+
+function apply(h,change){
+ const all={...(h.state?.hookGlyphExtras||{})};change(all);
+ h.state={...h.state,hookGlyphExtras:all};h.emit({type:'hookGlyphExtra',state:'web'});
+}
+function drop(h,S,group){
+ const g=S.groups.get(group);if(!g||!g.ids.size)return false;
+ const ids=[...g.ids];g.ids.clear();apply(h,all=>{for(const id of ids)delete all[id];});return true;
+}
+
+/* true when the record was taken (a hidden name / choice): the caller does not annotate it */
+function receive(h,rec){
+ if(!rec||!ROLES[rec.role]||(rec.engine!=='web'&&rec.engine!=='rpgm'))return false;
+ const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
+ let g=S.groups.get(group);
+ if(!g||g.line!==line){if(g)drop(h,S,group);g={line,ids:new Set()};S.groups.set(group,g);}
+ if(rec.hidden!==true){drop(h,S,group);return false;}
+ const id=idOf(S,group+'|'+String(rec.id||'')),e=entry(rec,id);
+ if(!e){if(g.ids.delete(id))apply(h,all=>{delete all[id];});return true;}
+ g.ids.add(id);
+ apply(h,all=>{if(e.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n'&&Number(k)!==id)delete all[k];all[id]=e;});
+ return true;
+}
+
+/* the page went away (reader stopped, another process): every drawn item is taken back */
+function reset(h){
+ const S=h.webUiText;if(!S)return;h.webUiText=null;
+ const ids=[...S.groups.values()].flatMap(g=>[...g.ids]);if(ids.length)apply(h,all=>{for(const id of ids)delete all[id];});
+}
+
+module.exports={receive,reset,entry,ROLES};

@@ -109,6 +109,7 @@ const DOMAINS={
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
  'draw.hideNames':{bool:true},
+ 'draw.webUiHide':{bool:true},
  'draw.embed':{bool:true,layer:'version'},
  'draw.embedTranslation':{bool:true,layer:'version'},
  'draw.embedAll':{bool:true},
