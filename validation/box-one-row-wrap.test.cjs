@@ -63,7 +63,8 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
         assert.strictEqual(s.first, done.first, 'its first character does not move sideways while it types');
         near(s.mid, 640, 'the Japanese is centred on the box middle', s); near(s.cnMid, 640, 'the translation is centred with it', s);
       }
-      assert.strictEqual(done.win, 644 + 40, 'the reader box takes the row (and its own padding) instead of wrapping it');
+      /* the row's own width, not 23 x 28 px: how wide the quotes are depends on the Japanese font the machine has */
+      near(done.win, done.maxR - done.minL + 40, 'the reader box takes the row (and its own padding) instead of wrapping it', done);
       assert.strictEqual((await p.place(SHORT, centred(11, 656))).win, 560, 'a short line after it gets the reader box back');
       await p.place(LONG, all);
       await p.page.evaluate(() => window.__megulitChinese.textPlaceMode({ on: false })); await p.frame();
@@ -206,7 +207,8 @@ test('a centred line the game keeps on one row stays on it; other layouts keep t
     await t.test('the first paint of the next line does not keep the one-row box width', async () => {
       const p = await open({ growsDown: true });
       await p.place(SHORT, centred(11, 656));
-      assert.strictEqual((await p.place(LONG, centred(N, 656))).win, 644 + 40);
+      const long = await p.place(LONG, centred(N, 656));
+      assert.strictEqual(long.rows, 1); near(long.win, long.maxR - long.minL + 40, 'the long line widens the box to its row', long);
       const next = await p.page.evaluate(([h]) => { const s = document.querySelector('.sentence-text'); s.innerHTML = h; window.__megulitChinese.textPlaceFirstPaint(s.closest('.sentence-window'), s); return Math.round(s.closest('.sentence-window').getBoundingClientRect().width); }, [tokens(SHORT)]);
       assert.strictEqual(next, 560, 'a short next line is pinned in the reader box at once');
       await p.page.close();

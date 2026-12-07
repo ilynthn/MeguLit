@@ -14,7 +14,7 @@ test('the first position edit after calibration moves only the edited axis', { s
     ]) {
       const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       await page.route('http://reader.test/', route => route.fulfill({ contentType:'text/html', body:
-        '<main><div class="sentence-window"></div></main><dialog open class="megulit-cn-dialog"><form><label><input name="enabled"></label><label><input name="contextLines"></label></form></dialog>' }));
+        '<main><div class="sentence-window"></div></main><dialog open class="megulit-cn-dialog"><form><label><input name="enabled"></label><label><input name="contextLines"></label><label><input name="apiKey"></label></form></dialog>' }));
       await page.goto('http://reader.test/');
       await page.evaluate(() => {
         window.__megulitChinese = { openSettings(){}, setTranslationVisible(){}, textPlaceAnchorActive:()=>true };
