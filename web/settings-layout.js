@@ -3,7 +3,7 @@ const words=(zh,en,ja)=>({zh,en,ja});
 /* 2026-12-07 settings by what the player wants to change (owner: 「太乱不知道到底在哪设置什么东西 什么东西到底是管什么的根本不知道」).
    docs/settings-design.md has the old → new table. Each page has one name, one sentence on what it changes and where that shows;
    this file owns them, every other place (nav, page head, search path) reads them from here. */
-export const WHERE={home:words('主界面','Main window','メイン画面'),game:words('游戏里','In game','ゲーム内'),shelf:words('书架','Bookshelf','本棚'),
+export const WHERE={home:words('主界面','Main window','メイン画面'),game:words('游戏中','In game','ゲーム中'),shelf:words('书架','Bookshelf','本棚'),
  study:words('学习页','Study','学習'),history:words('历史页','History','履歴'),library:words('游戏库','Library','ライブラリ'),anki:words('Anki','Anki','Anki'),
  all:words('全局','Everywhere','全体')};
 export const PAGES={
@@ -51,8 +51,8 @@ export const PAGES={
   desc:words('把游戏库、单词、阅读记录和设置导出成备份、再导入，或全部恢复默认','Export your library, words, history and settings to a backup, restore it, or reset everything','ライブラリ・単語・履歴・設定のバックアップと復元、すべてを既定に戻す')}
 };
 export const navigation=[
- {label:words('看起来','Look and feel','見た目'),ids:['general','background']},
- {label:words('游戏里','In game','ゲーム内'),ids:['text','embedding','position','panels','hotkeys']},
+ {label:words('外观','Appearance','外観'),ids:['general','background']},
+ {label:words('游戏中','In game','ゲーム中'),ids:['text','embedding','position','panels','hotkeys']},
  {label:words('翻译与查词','Translation and lookup','翻訳と辞書'),ids:['translation','dictionary','lookup','speech']},
  {label:words('学习','Study','学習'),ids:['study','reader','anki']},
  {label:words('书架与游戏库','Library and bookshelf','ライブラリと本棚'),ids:['library','novel-sources']},

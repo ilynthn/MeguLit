@@ -23,6 +23,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 书架小说阅读器三种模式「整体大小」：真实书本缩放、普通文档页宽、瀑布流栏宽，按模式保存，Ctrl+滚轮 / Ctrl+= / Ctrl+- 调整，保持首句 | — | t3/reader-size-settings | 12-08 | 等 CI #2014 |
 | 魚魚棟 · Claude | 设置「游戏档案：统一人名和称呼」：「用翻译模型完善游戏档案」默认打开；token 上限滑块加实时预览（示例档案里哪些角色和术语随每句发送、哪些被截掉，每句多带约多少 token） | — | t3/memory-profile-preview | 12-08 | 等合并 #1987 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
 | Codex | 排查ライムライト・レモネードジャム（聚光灯下的青柠恋曲）校准后字幕消失及正文停在音效字幕 | — | t3/limelight-text-calibration | 12-06 | 等合并 #1884 |
@@ -49,13 +50,20 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 引擎内嵌统筹：docs/engine-coverage.md 新增「内嵌状态总览」，逐引擎、逐版本记对话框里有没有原文、谁在做、PR；早上按各引擎会话实际结果更新 | — | t3/engine-embed-overview | 12-08 | 草稿 #2019 |
+| 魚魚棟 · Claude | 网页类引擎完美内嵌：TyranoScript（kag 消息标签处写回，名字/选项/backlog 不露原文）和 RPG Maker MV/MZ（Window_Message / ChoiceList / NameBox 处写回），分版本读码表 docs/engine-tyrano-embed.md、docs/engine-rpgmaker-embed.md；core/text-paths-web.cjs、core/text-paths-rpgm.cjs，新行为走 draw.* 键、默认关、seed 打开 | — | t3/web-engine-tyrano-rpgmaker-embed | 12-08 | 在做 |
+| 魚魚棟 · Claude | Unity 引擎内嵌（Mono / IL2CPP；Utage、Naninovel、Fungus、KEMCO 及各厂自研）：按框架细分读码表，在文字 setter 与框架消息组件处让对话框的正文、名字、选项、回想不露原文；读码表 docs/engine-unity-embed.md | — | t3/unity-dialogue-text-embed | 12-08 | 在做 |
+| 魚魚棟 · Claude | KiriKiri / KAG 引擎完美内嵌：分版本读码表（docs/engine-kirikiri-embed.md），KAG3 processCh 路线一级证据与实机签收，KiriKiri Z TextRender（柚子社）名字/正文/选项/回想不露原文（native/krkrtext/script.inc，新行为走 draw.* 键、默认关、seed 打开） | — | t3/kirikiri-kag-engine-embed | 12-08 | 在做 |
+| 魚魚棟 · Claude | SiglusEngine / RealLive / AVG32 完美内嵌：对话框正文、名字、选项、回想只显示 MeguLit 文字，按 exe 版本细分读码表（docs/engine-siglus-embed.md、engine-reallive-embed.md、engine-avg32-embed.md）；样本 CLANNAD、Summer Pockets、銀色、遥か、智代アフター、鬼畜眼鏡、Air、さよならを教えて | — | t3/siglus-reallive-avg32-embed、t3/siglus-embed、t3/reallive-embed、t3/avg32-embed | 12-08 | Siglus 草稿 PR #2025（等实机截图）；RealLive / AVG32 在做 |
+| 魚魚棟 · Claude | Artemis / CatSystem2 / AdvHD（WillPlus）完美内嵌：对话框的正文、名字、选项、回想只显示 MeguLit 文字，按引擎版本细分读码表（docs/engine-artemis-embed.md、engine-catsystem2-embed.md、engine-advhd-embed.md）；Artemis 在逐层排版调用上按层分名字 / 选项 / 回想写回（native/megulithook/Artemis.cpp），CatSystem2 泛化 CS2Draw，AdvHD 接缓存之前的输入点；接手协调 #1924 | — | t3/engine-embed-artemis-cs2-advhd | 12-08 | 在做 |
 | 魚魚棟 · Claude | 书架小说阅读器「普通文档」加每屏页数（自动 / 单页 / 双页 / 三页 / 四页）和一次翻一屏 / 一页，「真实书本」加自动 / 单页 / 双页；竖排页序、缩放不丢位置 | — | feat/novel-pages-per-screen | 12-08 | 在做 |
-| 魚魚棟 · Claude | 小说阅读器「全屏」后 MeguLit 窗口消失、回来底部白条（窗口仍是最大化，客户区只到工作区）：全屏改走主线程上 Tao 的无边框全屏 | — | t3/8cfa6cd7 | 12-08 | 在做 |
-| 魚魚棟 · Claude | 小说无汉化时用用户配置的翻译 API 翻译（一本书一种来源，不混排机翻）；书本档案（人物/术语/文体/提示词）自动生成、可编辑，复用游戏档案存储 | — | t3/73354762 | 12-08 | 在做 |
+| 魚魚棟 · Claude | 小说阅读器「全屏」后 MeguLit 窗口消失、回来底部白条（窗口仍是最大化，客户区只到工作区）：全屏改走主线程上 Tao 的无边框全屏 | — | t3/8cfa6cd7 | 12-08 | 等 CI #2002 |
+| 魚魚棟 · Claude | 小说无汉化时用用户配置的翻译 API 翻译（一本书一种来源，不混排机翻）；书本档案（人物/术语/文体/提示词）自动生成、可编辑，复用游戏档案存储 | — | t3/73354762 | 12-08 | 等 CI #2008 |
 | 魚魚棟 · Claude | 网文中日对照重做：哔哩轻小说页面里藏起来的重复段落不再混进正文，对照按句逐一对上（专名、数字、引号做锚点），版本增删收进句末标记，给出「这一话汉化能否完整对上」的判定；评测脚本和金标准 | — | t3/novel-align-perfect | 12-08 | 在做 |
 | 魚魚棟 · Claude | 背景横细线改为全局一个设置（主页背景里调，社区/历史等页一起生效），页面玻璃预设不再带条纹，老设置迁移 | — | design/global-glass-lines | 12-08 | 在做 |
 | 魚魚棟 · Claude | 标记下划线宽度（lookup.status_underline_width）调到 1 以下时粗细和 1 一样：阅读层和设置预览共用 web/reader/underline-style.js，不足一个设备像素时按比例淡化线色 | — | t3/underline-width-under-1 | 12-08 | 进行中 |
-| 魚魚棟 · Claude | 设置 → 主页背景预览改成真实首页（复用首页模板与样式，滑块实时作用），去掉预览中间的横向黑带；顺带盘点其他设置页的示意预览 | — | t3/home-bg-real-preview | 12-08 | 在做 |
+| 魚魚棟 · Claude | 设置 → 主页背景预览改成真实首页（复用首页模板与样式，滑块实时作用），去掉预览中间的横向黑带；顺带盘点其他设置页的示意预览 | — | t3/home-bg-real-preview | 12-08 | 等 CI #2001 |
+| 魚魚棟 · Claude | 整体性能基准与热路径提速：tools/bench 可复跑基准（启动、各页打开、设置搜索、阅读层一句台词、点读、小说分页注音、词典/单词状态/库扫描/封包/Anki 服务端），基线写 docs/perf-baseline.md，按瓶颈逐个 PR | — | t3/perf-benchmark-hotpaths | 12-08 | 在做 |
 | 魚魚棟 · Claude | 个人主页打开太慢：资料卡等全量排行榜等远端请求才出来，改为本机资料先画、远端到了再补 | — | t3/profile-page-fast | 12-08 | 等 CI #1995 |
 | 魚魚棟 · Claude | 设置 → 复习页讲清复习是什么（Anki 复习 / 本地复习），去掉没生效的控件；全年龄例句、卡背过滤 R18 移到「界面与常规 → 内容过滤」 | — | t3/review-settings-explain | 12-08 | 等 CI #1997 |
 | 魚魚棟 · Claude | 翻译设置「参考前文」：上限改按字数截断（不同服务商 token 不一样），预估按翻译请求返回的 usage 实测比率显示，机翻显示字符数 | — | t3/context-chars-budget | 12-08 | 等 CI #1994 |
@@ -208,10 +216,19 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | CI 反复失败的用例分类并修根因（焦点环截图、Anki 迟到窗口、runner 关动画统一固定）；开 PR 前预检 tools/pre-pr-check.cjs | — | t3/ci-flaky-root-causes、t3/pre-pr-check | 12-07 | 等 CI #1975 #1976 |
 | 魚魚棟 · Claude | 设置去掉「Hook 模式」下拉（读取原文/内嵌/euphoria 0.474/关闭），只留内嵌；旧存的 read/off 一次性迁移为 embed | — | t3/hide-hook-mode-setting | 12-08 | 在做 |
 | 魚魚棟 · Claude | 设置·翻译：每个要密钥的引擎写清凭据叫什么、去哪申请（连接设置加说明和「获取密钥」按钮），「翻译怎么选？」教程跟随所选引擎，不再只写 DeepSeek | — | t3/translation-key-guides | 12-08 | 等 CI #1992 |
+| 魚魚棟 · Claude | 漫画日文原版与汉化版逐页真实匹配（图像特征 + 单调对齐，允许插页/缺页/拆合跨页，置信度不足不硬配）；阅读器按钮和快捷键随时切换，默认按住显示汉化、可设点按切换，交叉淡入不跳动；匹配缓存本机 | — | t3/manga-jp-translation-page-match | 12-08 | 等 CI #2021 |
 
-| 魚魚棟 · Claude | 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） | — | t3/reader-panel-motion | 12-08 | 在做 |
-| 魚魚棟 · Claude | 书架网文「读取目录」「读取本话」太慢：目录/正文本地缓存先显示、分页并行、找中文版并行、预取前后话 | — | t3/novel-web-speed | 12-08 | 在做 |
+| 魚魚棟 · Claude | 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） | — | t3/reader-panel-motion | 12-08 | 等 CI #2016 |
+| 魚魚棟 · Claude | 书架网文「读取目录」「读取本话」太慢：目录/正文本地缓存先显示、分页并行、找中文版并行、预取前后话 | — | t3/novel-web-speed | 12-08 | 等 CI #2006 |
 | 魚魚棟 · Claude | 设置·游戏内面板的实时预览改成游戏里真实的 Alt+T 菜单、对话记录、点读窗口（阅读层模块原样渲染，不再画示意图） | — | t3/7f02f964 | 12-08 | 在做 |
-| 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 在做 |
-| 魚魚棟 · Claude | 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） | — | t3/web-novel-drag-select | 12-08 | 在做 |
-| 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 在做 |
+| 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 等 CI #2020 |
+| 魚魚棟 · Claude | 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） | — | t3/web-novel-drag-select | 12-08 | 等 CI #2004 |
+| 魚魚棟 · Claude | 书架网文阅读页：重排（等插图尺寸/字体）进行中翻页，排完跳回重排开始时的位置并记住它；novel-web-book.test「重新打开回到上次那一段」并发下偶发失败的根因 | — | t3/web-book-relayout-jump | 12-08 | 等 CI #2013 |
+| 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
+| 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 |
+| 魚魚棟 · Claude | 测试与正确性：bug 台账（docs/bug-ledger.md）、按模块根因的属性测试（validation/prop-*.test.cjs）、隐含前提审计（docs/assumptions-audit.md）；分模块小批 PR，被其他会话改的模块只加测试/记反例 | — | t3/property-tests-bug-ledger | 12-08 | 在做 |
+| 魚魚棟 · Claude | 模拟器上的游戏完美内嵌：在 #1988 的客户机字符串写回上扩展到 yuzu 系各分支（suyu / sudachi / citron / Eden）的按标题读码表，再到 PPSSPP、Vita3K、PCSX2；隐藏原文时对话框里只剩 MeguLit 文字（只动模拟器钩子文件，不碰 KiriKiri / Unity / YU-RIS / BGI / Siglus / RealLive / Artemis / CatSystem2 / AdvHD） | — | t3/emulator-embed-text-hide | 12-08 | 在做 |
+| 魚魚棟 · Claude | 引擎内嵌：YU-RIS 各版本在 RETURNCODE 指令处读整句、用引擎自己的 WORD 代码写回（draw.yurisMessage，默认不挂）；BGI / Ethornell 排版写回；读码表 docs/engine-yuris-embed.md、docs/engine-bgi-embed.md | — | t3/yuris-bgi-engine-embed | 12-08 | 在做 |
+| 魚魚棟 · Claude | 引擎内嵌：CMVS（Purple software）、Majiro、Softpal ADV 在引擎把剧本文本交给消息窗口的点写回 MeguLit 文字（正文、名字、选项、回想分开处理，新钩子默认不挂）；读码表 docs/engine-cmvs-embed.md、docs/engine-majiro-embed.md、docs/engine-softpal-embed.md | — | t3/engine-gap-cmvs-majiro-softpal | 12-08 | 在做 |
+| 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
+| 魚魚棟 · Claude | 书架本地书阅读器（真实书本）也用 novel-page-curl.js 跟手卷页、热区去越界描边；窄窗口单页时底栏让出页角，四个页角都能抓（叠在 #2020 上） | — | t3/novel-reader-curl | 12-08 | 在做 |

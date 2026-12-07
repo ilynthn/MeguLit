@@ -61,14 +61,37 @@ export function globalSearchEntries(data,text){return [
   ja:'翻訳方式 無料オンライン API ローカルモデル ダウンロード サーバー'}}
  ];}
 /* pathOf / helpOf come from settings-layout.js and settings-help.js (passed in, so this file stays import-free) */
+/* 2026-12-08 (owner: 「搜索框真该优化了，丑的不行」) the search is the settings glass pill: magnifier, the field, a Ctrl F hint while it is empty,
+   a clear button once there is a query. Ctrl+F or / on the settings page focuses it, Esc clears it, ↓ / Enter go to the hits. */
+const SEARCH_ICON='<svg class="ssb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
+const CLEAR_ICON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7-7 7"/></svg>';
+export function isSearchShortcut(event,target){if(event.defaultPrevented||event.altKey||event.metaKey)return false;
+ const typing=target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName||''));
+ if((event.ctrlKey)&&!event.shiftKey&&(event.key==='f'||event.key==='F'))return true;return !event.ctrlKey&&event.key==='/'&&!typing;}
+function bindSearchShortcut(){if(globalThis.__settingsSearchKeys||typeof document==='undefined')return;globalThis.__settingsSearchKeys=true;
+ document.addEventListener('keydown',event=>{const search=document.querySelector('.settings-content > .settings-search-bar .settings-search');
+  if(!search||!search.offsetParent||document.querySelector('dialog[open]')||!isSearchShortcut(event,event.target))return;event.preventDefault();search.focus();search.select();});}
 export function mountSettingsSearch({content,data,text,locale,esc,navigate,pageOf=id=>id,pathOf=()=>'',helpOf=()=>''}){
- const search=content.querySelector(':scope > .settings-search')||document.createElement('input'),results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
-  search.type='search';search.className='settings-search';search.placeholder={zh:'搜索全部设置，支持拼音…',en:'Search all settings…',ja:'すべての設定を検索…'}[locale];search.setAttribute('aria-label',
-  search.placeholder);results.className='settings-search-results';results.hidden=true;results.replaceChildren();search.value='';if(!search.isConnected)content.prepend(search,
-  results);
+ let bar=content.querySelector(':scope > .settings-search-bar');const results=content.querySelector(':scope > .settings-search-results')||document.createElement('section');
+ if(!bar){bar=document.createElement('div');bar.className='settings-search-bar';bar.innerHTML=`<label class="ssb-field">${SEARCH_ICON}<input type="search" class="settings-search" autocomplete="off" spellcheck="false"><kbd class="ssb-key" aria-hidden="true">Ctrl F</kbd><button type="button" class="ssb-clear" hidden>${CLEAR_ICON}</button></label>`;}
+ const search=bar.querySelector('.settings-search'),clear=bar.querySelector('.ssb-clear');
+ search.placeholder={zh:'搜索全部设置，支持拼音',en:'Search all settings',ja:'すべての設定を検索'}[locale];search.setAttribute('aria-label',search.placeholder);
+ clear.setAttribute('aria-label',{zh:'清除搜索',en:'Clear search',ja:'検索をクリア'}[locale]);clear.title=clear.getAttribute('aria-label');
+ results.className='settings-search-results';results.hidden=true;results.replaceChildren();search.value='';bar.classList.remove('has-query');clear.hidden=true;
+ if(!bar.isConnected)content.prepend(bar,results);bindSearchShortcut();
+ if(!content.__searchStuck){content.__searchStuck=true;const stick=()=>bar.classList.toggle('is-stuck',content.scrollTop>4);content.addEventListener('scroll',stick,{passive:true});stick();}
  const entries=globalSearchEntries(data,text);
- search.oninput=()=>{const query=search.value.trim();results.hidden=!query;content.classList.toggle('searching',!!query);if(!query){results.replaceChildren();return;
+ search.oninput=()=>{const query=search.value.trim();results.hidden=!query;content.classList.toggle('searching',!!query);bar.classList.toggle('has-query',!!search.value);clear.hidden=!search.value;if(!query){results.replaceChildren();return;
   }const found=entries.filter(item=>matchesSetting(item,query));/* 2026-12-07 each hit says where it lives (分组 › 页) and what it does in one line */results.innerHTML=found.length?found.map((item,index)=>{const help=helpOf(item.scope,item.key,locale);return `<button type="button" data-result="${index}"><span>${esc(item.label[locale]||item.label.zh)}</span><small>${esc(pathOf(pageOf(item.scope),locale)||data.groups.find(group=>group.id===pageOf(item.scope))?.label[locale]||text.settings)}</small>${help?`<em>${esc(help)}</em>`:''}</button>`;}).join(''):`<p class="settings-help">${{zh:'没有找到匹配的设置',en:'No matching settings',ja:'一致する設定はありません'}[locale]}</p>`;
   results.querySelectorAll('[data-result]').forEach(button=>button.onclick=()=>navigate(found[Number(button.dataset.result)]));};
+ const reset=()=>{search.value='';search.oninput();search.focus();};
+ clear.onclick=reset;
+ search.onkeydown=event=>{const hits=[...results.querySelectorAll('[data-result]')];
+  if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();reset();}
+  else if(event.key==='Enter'&&hits[0]){event.preventDefault();hits[0].click();}
+  else if(event.key==='ArrowDown'&&hits[0]){event.preventDefault();hits[0].focus();}};
+ results.onkeydown=event=>{const hits=[...results.querySelectorAll('[data-result]')],at=hits.indexOf(document.activeElement);if(at<0)return;
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const next=at+(event.key==='ArrowDown'?1:-1);(next<0?search:hits[Math.min(next,hits.length-1)]).focus();}
+  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();reset();}};
  return search;
 }
