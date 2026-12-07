@@ -64,7 +64,7 @@ test('KAG3: with #hidename the name plate is drawn invisible, reported hidden wi
 
 test('KAG3: without the key nothing changes (kernel default): the small layer goes with the dialogue, unreported; with roles alone the game keeps its name',()=>{
  const s=stage({ctl:'#cfg roles=0 embed=0 zh=1\r\n'});
- s.say(s.name,'将臣');s.say(s.msg,'「あ');s.st.nameQuiet();s.st.nameQuiet();
+ s.say(s.name,'将臣');s.say(s.msg,'「あ');s.st.nameQuiet?.();s.st.nameQuiet?.();
  assert.deepEqual(s.drawn.filter(d=>d.on==='message1').map(d=>d.op),[0,0],'as before: the reader\'s speaker plate stands in for the name');
  assert.deepEqual(s.records().filter(r=>r.role==='name'),[]);
  const r=stage({ctl:'#cfg roles=1 embed=0 zh=1\r\n'});r.say(r.name,'将臣');r.say(r.msg,'「あ');

@@ -11,7 +11,7 @@
 | 路线 | 认法（exe / 插件） | 文本入口 | 正文读取 | 名字 | 选项 | 回想 | 隐藏 / 写回点 | 清页 | 已验证 |
 |---|---|---|---|---|---|---|---|---|---|
 | A. KiriKiri 2 + KAG3（标准 `MessageLayer`） | exe 资源串 `TVP(KIRIKIRI) 2 core`，`data.xp3` 里 `system/MessageLayer.tjs` 有 `processCh` | TJS：`MessageLayer.processCh(ch)`（`native/krkrtext/script.inc` 逐层包一层）；文本流：`Krkr2wcs`（wcslen / wcscpy 特征）、`KiriKiri1/2`、`tTVPNativeBaseBitmap::DrawText` | 每个字画完后读 `lineLayerPos` / `lineLayerBase` / `fontSize`，一句 = 第一个字到点击等待（`showLineBreak` / `showPageBreak`）；记录 `ToMe_KRKR begin/end` + `ToMe_CHARS` 逐字框 | 高度不到屏高 20 % 的消息层 = 名字层。默认随正文一起不画、不上报，阅读层用自己的说话人名牌；`draw.roles` 上报 `role=name`（游戏照画）；`draw.hideNames` 不画并上报 `role=name hidden=1`，阅读层在原位置画 | `[link]`（`inLink>=0`）或选项框图（`choice.pageFrames` 对 `frameGraphic`）；永不隐藏，`draw.roles` 时逐项上报 `role=choice id=L<层>:<link>` | KAG `HistoryLayer`：游戏自己画，未接管 | 行图层 `lineLayer.drawText` 包一层，隐藏时以不透明度 0 调原函数（排版、换行、点击等待都是引擎自己的）；`draw.embed` 时游戏自己画原文，句末附绘注音和译文 | `MessageLayer.clear` 包装：结束当前句，`page.reportClear` 时补一条空记录 | ファタモルガーナの館（`fata_jp.exe`）：正文隐藏、选项页；见「实机记录」 |
-| B. KiriKiri Z + KAGParserEx + TextRender（柚子社系） | exe 资源串 `TVP(KIRIKIRI) Z core`，`plugin\textrender.dll`、`KAGParserEx.dll`、`yuzuex.dll` | 剧本串：exe 内 UTF-8 解码函数（LunaHook `EmbedKrkrZ`，可写回，`EMBED_AFTER_NEW`）；渲染输入：`textrender.dll`（`TextRender` 流）；TJS：`TextRender.done` 之后 `getCharacters(0,n)`（`script.inc trDone`） | `getCharacters` 每项 `text / x / y / cw / size`，原点 = 消息层绝对位置 + `marginL / marginT`，记录号 `100000+n` | `MessageLayer.processName` / `processNameText` 收到的名字 + `nameLayer` 的框；`draw.roles` 上报，`draw.hideNames` 隐藏并上报 | KAG `links[i].x/y/w/h` 热区里的字（`role=choice id=K<层>:<link>`）；带链接的缓冲区保持游戏原样 | 游戏自己的回想界面重新走 `TextRender`；未接管，见「缺口」 | 两条：① 引擎侧不画（`textLayer.opacity = 0`，由 `ToMe_CHARS hidden=1` 证明）；② 写回（`EmbedKrkrZ` 把剧本串换成空白或译文，游戏排版的就是 MeguLit 给的串）。HookBridge 的 `hide.engineTrial.*` 决定用哪条 | 空快照 `n=0 rects= text=`（层隐藏、换层、空布局都退休旧行） | 千恋＊万花（`SenrenBanka.exe`）、ライムライト・レモネードジャム：正文隐藏；见「实机记录」 |
+| B. KiriKiri Z + KAGParserEx + TextRender（柚子社系） | exe 资源串 `TVP(KIRIKIRI) Z core`，`plugin\textrender.dll`、`KAGParserEx.dll`、`yuzuex.dll` | 剧本串：exe 内 UTF-8 解码函数（LunaHook `EmbedKrkrZ`，可写回，`EMBED_AFTER_NEW`）；渲染输入：`textrender.dll`（`TextRender` 流）；TJS：`TextRender.done` 之后 `getCharacters(0,n)`（`script.inc trDone`） | `getCharacters` 每项 `text / x / y / cw / size`，原点 = 消息层绝对位置 + `marginL / marginT`，记录号 `100000+n` | `MessageLayer.processName` / `processNameText` 收到的名字 + `nameLayer` 的框；`draw.roles` 上报（游戏照画）。名字层的隐藏还没做：实机基线里名字牌是游戏原文 | KAG `links[i].x/y/w/h` 热区里的字（`role=choice id=K<层>:<link>`）；带链接的缓冲区保持游戏原样 | 游戏自己的回想界面重新走 `TextRender`；未接管，见「缺口」 | 两条：① 引擎侧不画（`textLayer.opacity = 0`，由 `ToMe_CHARS hidden=1` 证明）；② 写回（`EmbedKrkrZ` 把剧本串换成空白或译文，游戏排版的就是 MeguLit 给的串）。HookBridge 的 `hide.engineTrial.*` 决定用哪条 | 空快照 `n=0 rects= text=`（层隐藏、换层、空布局都退休旧行） | 千恋＊万花（`SenrenBanka.exe`）、ライムライト・レモネードジャム：正文隐藏；见「实机记录」 |
 | C. KiriKiri Z + KAG3（没有 TextRender） | `TVP(KIRIKIRI) Z core`，没有 `textrender.dll` | 同 A（64 位游戏用 `MeguLitKrkr64.dll`，同一份源码） | 同 A | 同 A | 同 A | 同 A | 同 A | 同 A | 无本机样本 |
 | D. KiriKiri 2，自家消息系统（没有 KAG `processCh`） | `kag.fore.messages` 不存在或没有 `processCh`（`script.inc` 返回 `wait kag`） | `tTVPNativeBaseBitmap::DrawText`（图层级画字，逐字）；读正文用 `KiriKiri2`（`GetTextExtentPoint32W`） | HookBridge 按句接片段（`KrkrNoKag`） | 线程拆分值区分（人名线程不锁） | 选项线程不锁，保留原样 | 未接管 | 「源头不画」：`MeguLitDrawSkip.h` 在画字入口把文本换成空 `ttstr`，只对被选中的正文线程 | 按句接器的静默 / 句尾 | オルフレール（冷测试，11-27） |
 | E. 旧版 KiriKiri 2（TJS2 2.25 之前，stdcall 导出） | `MeguLitKrkr32` 报 `off: stdcall engine interface` | 只有 LunaHook 文本流 | 流 | 流的角色（ctx2） | 流 | 未接管 | 通用层（写回 / 字形 / GPU） | 流 | 无 |
@@ -58,7 +58,7 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 | 键（`core/profiles/defaults.cjs`） | 默认 | 作用 | 控制文件 `%TEMP%\MeguLit\draw\<pid>.txt` |
 |---|---|---|---|
 | `draw.roles` | false | 名字 / 选项 / 按钮按角色上报，游戏照画，阅读层只在旁边补注音和译文 | `#cfg roles=1` |
-| `draw.hideNames` | false | 名字层随正文不画，上报 `role=name hidden=1`，阅读层在原位置画可点读的名字；同时关掉阅读层自己的说话人名牌 | `#hidename` |
+| `draw.hideNames` | false | 名字层随正文不画，上报 `role=name hidden=1`，阅读层在原位置画可点读的名字；同时关掉阅读层自己的说话人名牌。目前只有 A 路线实现（回放），B 路线待做 | `#hidename` |
 | `draw.embed` / `draw.embedTranslation` | false / true | 游戏自己画原文，句末附绘注音（和译文） | `#cfg embed=1 zh=1` |
 | `page.reportClear` | false | 被清掉的句子补一条空记录 | `#clearline` |
 | `choice.pageFrames` | [] | 这些框图上的字是选项页，不隐藏 | `#choiceframe <正则>` |
@@ -67,3 +67,19 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 `#cfg` 行的字段严格校验（多一个不认识的字段整份作废）；`#` 开头的指令行不认识就跳过，所以新开关都加成 `#` 行，旧 DLL 读到新控制文件也不会关掉别的功能
 
 `ToMe_CHARS` 里 UI 项的 `hidden=1`（本文新增的约定）：引擎层已经把这一项自己的字拿掉了，内核把它交给阅读层时带 `originalHidden`，阅读层在原位置画可点读的副本，颜色用记录里的 `color`。`hidden=0` 的 UI 项照旧只补注音和译文
+
+## 实机记录
+
+| 日期 | 作品 / 版本 | 构建 | 看到什么 | 结论 |
+|---|---|---|---|---|
+| 2026-12-08 | 千恋＊万花（千恋万花）Steam 版，`SenrenBanka.exe` `fd37d708…`，日文，新游戏 CHAPTER 1-1 | main `1a7070b2f`（1.4.37 外壳） | 正文：游戏画面里对话框是空的，阅读层在原位置画日文 + 注音 + 译文；名字牌【将臣】【運転手】是游戏自己画的；打开回想：游戏的回想正文是空白（剧本串被写回成空白），名字是原文，阅读层把回想重排的几句拼成一行画在对话框位置 | 正文过；名字牌、回想界面不过 |
+
+这一局里正文走的是写回（`guarded replace EmbedKrkrZ`），`krkr trwhy blank` 逐句增长：`TextRender` 排的是空白，所以没有逐字框。打开回想时被选中的流一次送来 647 个字（最近几句重新解码），`TextRender.done` 记 `layer`（没有可见的消息层）
+
+## 缺口
+
+- B 路线名字牌：要先在运行中的游戏里看 `nameLayer` 的结构（是独立图层还是和框图同层、名字是不是另一个 `TextRender` 实例画的），再决定藏哪一层、逐字框从哪来
+- 回想界面（A、B）：游戏自己画，A 路线照出原文；B 路线在写回模式下是空白，阅读层会把重排的旧句当成新句。需要引擎侧给出「消息窗不在、正在画的不是对话」的信号，内核据此收起阅读层的当前句
+- 选项：A 路线 `[link]` 文字和选项页永不隐藏（阅读层在旁边补注音和译文）；B 路线同样。要做到「选项也只显示 MeguLit 的字」得藏字并由阅读层在原位置画，点击区留给游戏
+- A 路线的名字层隐藏（`draw.hideNames`）只有回放，没有实机；ファタモルガーナの館 的剧本里 `message1` 是 800×600 的整屏层，不是名字牌（只看了脚本），要另找一部带名字层的 KAG3 作品
+- C、E 路线没有本机样本
