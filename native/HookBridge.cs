@@ -2477,7 +2477,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // Artemis: a text layer beside the dialogue line, as the hook says it (native/megulithook/ArtemisTags.h Places); read by core/artemis-layer-text.cjs.
     if((s??"").StartsWith("ToMe_ARTEMIS_TEXT ev=",StringComparison.Ordinal))return s.Length<=400?new{type="hookArtemisText",line=s}:null;
     if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
-    // An engine's own text rows beside the dialogue line (name row, choice labels) with their place (CMVS: native/megulithook/CmvsMessage.h); read by core/engine-text-rows.cjs.
+    // An engine hook's own text rows beside the dialogue line (name row, choice labels) with their place on the game's canvas; read by core/engine-text-rows.cjs.
     if((s??"").StartsWith("ToMe_ENGINE_TEXT engine=",StringComparison.Ordinal)&&s.IndexOf(" ev=",StringComparison.Ordinal)>0)return s.Length<=400?new{type="hookEngineText",line=s}:null;
     return null;
  }
@@ -2522,9 +2522,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   var layerText=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=ロベルト")));
   if(Convert.ToString(layerText["type"])!="hookArtemisText"||Convert.ToString(layerText["line"])!="ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=ロベルト"||
      EngineInfo("ToMe_ARTEMIS_TEXT hooks installed endmsg=1 font=2 fontinit=3")!=null||EngineInfo("ToMe_ARTEMIS_TEXT roles 2")!=null||EngineInfo("ToMe_ARTEMIS_TEXT ev=text "+new string('a',400))!=null)return false;
-  var engineRow=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ENGINE_TEXT engine=cmvs ev=text role=name id=1 x=228 y=578 size=24 hidden=1 text=咲")));
-  if(Convert.ToString(engineRow["type"])!="hookEngineText"||Convert.ToString(engineRow["line"])!="ToMe_ENGINE_TEXT engine=cmvs ev=text role=name id=1 x=228 y=578 size=24 hidden=1 text=咲"||
-     EngineInfo("ToMe_ENGINE_TEXT engine=cmvs commands found table=6b030 count=928 body=1 name=1 object=2")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=cmvs on choiceText=1")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=cmvs ev=text "+new string('a',400))!=null)return false;
+  var engineRow=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ENGINE_TEXT engine=demo ev=text role=name id=1 x=228 y=578 size=24 canvas=1280x720 hidden=1 text=咲")));
+  if(Convert.ToString(engineRow["type"])!="hookEngineText"||Convert.ToString(engineRow["line"])!="ToMe_ENGINE_TEXT engine=demo ev=text role=name id=1 x=228 y=578 size=24 canvas=1280x720 hidden=1 text=咲"||
+     EngineInfo("ToMe_ENGINE_TEXT engine=demo commands found")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo on")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo ev=text "+new string('a',400))!=null)return false;
   return Convert.ToString(layout["engine"])=="cs2_screen_v2"&&Convert.ToString(layout["color"])=="#b0e2ff"&&Convert.ToBoolean(layout["replacementRequested"])&&Convert.ToInt64(layout["y1"])==190&&Convert.ToString(p["type"])=="hookTextPos"&&Convert.ToInt64(p["token"])==4294967295L&&Convert.ToInt64(p["x1"])==306&&Convert.ToString(page["type"])=="hookPage"&&Convert.ToBoolean(page["same"])&&!Convert.ToBoolean(hide["visible"])&&Convert.ToBoolean(show["visible"])&&EngineInfo("ToMe_TEXTPOS_DUMP engine=cs2 line=1 record=1234")==null;
  }
  static Exception InjectorFailure(string stderr){

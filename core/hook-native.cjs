@@ -326,7 +326,7 @@ class HookNative{
    if(m.type==='hookTextPos'&&m.engine==='pal_sprite_v1'){this.palPosition(m);return;}
    /* 2026-11-12 the engine's own text window state (KiriKiri ToMe_DIALOG): a line arriving while it is hidden is art text */
    /* 2026-12-06 Artemis: what the game's script tags did to a layer; the declared text window's state becomes hookDialog (core/artemis-dialog-layer.cjs) */
-   /* an engine's own text rows beside the dialogue line (name row, choice labels), their place and whether the engine was handed blanks (CMVS: native/megulithook/CmvsMessage.h) */
+   /* an engine hook's own text rows beside the dialogue line (name row, choice labels), their place and whether the engine was handed blanks (core/engine-text-rows.cjs) */
    if(m.type==='hookEngineText'){require('./engine-text-rows.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);if(m.ev==='boot')require('./artemis-layer-text.cjs').reset(this);return;}
    /* Artemis: the text of a layer beside the dialogue line (name plate, choice button), its place and whether the engine was handed blanks (native/megulithook/ArtemisTags.h Places) */
