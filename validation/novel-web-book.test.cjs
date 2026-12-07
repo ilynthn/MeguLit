@@ -325,7 +325,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
       await shot('02-book-turning');
       await ev(`document.getAnimations().forEach(a => a.finish())`);
     }
-    await new Promise(resolve => setTimeout(resolve, 760));
+    /* 等这次翻页的动画真正播完（机器忙时会比标称时长慢），再等一个任务让 onfinish 收掉纸；之前固定等 760 ms，并发跑时偶发「翻完纸就收掉」1 !== 0 */
+    await ev(`Promise.all(document.querySelector('.nwb-book').getAnimations({ subtree: true }).map(a => a.finished)).then(() => new Promise(resolve => setTimeout(resolve, 0)))`);
     assert.equal((await ev('book().state()')).cursor, 4);
     assert.equal(await ev(`document.querySelectorAll('.nwb-leaf').length`), 0, '翻完纸就收掉');
     await ev(`document.querySelector('[data-nwb-edge="right"]').click()`);
