@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 设置页「游戏内面板」的实时预览（panel-preview.html）：面板、点读框、对话记录都是游戏阅读层模块原样画的，这里只垫一张
+   「游戏画面」并收起和三个面板无关的东西（胶囊、新手引导、弹出的提示）。 */
+html,body{background:transparent!important}
+.mg-preview-scene{position:fixed;inset:0;z-index:-2147483647;background:#140c0c center/cover no-repeat;pointer-events:none}
+body.megulit-panel-preview :is(#mg-cap,#mg-menu-tour,.megulit-tip,.megulit-learning-notice){display:none!important}
+/* 设置页指着的那一层：面板描金边；改背景图 / 毛玻璃时面板里的字和控件淡下去，露出背景层；改面板本身时把画面压暗 */
+html body.megulit-panel-preview[data-part] :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card){outline:2px solid #edb56e!important;outline-offset:3px!important}
+html body.megulit-panel-preview:is([data-part=image],[data-part=glass]) :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card)>:not(.megulit-menu-bg){opacity:.15!important}
+html body.megulit-panel-preview[data-part=panel] .mg-preview-scene::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.45)}
+html body.megulit-panel-preview[data-part=panel] :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card){box-shadow:0 0 0 1px #edb56e,0 0 30px -6px #edb56e!important}
+body.megulit-panel-preview *{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}

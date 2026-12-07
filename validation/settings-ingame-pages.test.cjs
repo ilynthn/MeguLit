@@ -4,7 +4,9 @@
    - 内嵌与 Hook and 沉浸模式 are one page, 读取与显示; each setting is still found and saved to its own scope, and an old link
      or remembered section for 沉浸模式 opens it;
    - 阅读框位置 draws both areas on a picture of the game screen: a slider moves its box, dragging a box moves the sliders;
-   - 游戏内面板 lists only the sliders of the chosen background style, and the preview marks the layer a slider changes;
+   - 游戏内面板 lists only the sliders of the chosen background style; its preview is the game's own Alt+T menu, dialogue log and
+     lookup card (web/reader/panel-preview.html, owner 2026-12-08: 「这都是假的啊 我要真实的」), follows the unsaved values and marks
+     the layer a slider changes;
    - 文字与注音 marks on the preview what the slider under the pointer changes (line boxes, the gap, the padding);
    - 读取与显示 shows the effect of 隐藏游戏原文 on a small game screen;
    - 热键 rows use the same name and help sizes as every other settings row, at every 界面尺寸, and say which modifiers are held. */
@@ -125,8 +127,17 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   for(const v of ['glass','both','plain','image']){seg.querySelector('[data-value='+v+']').click();await __sleep(100);out[v]=groups();}
   seg.querySelector('[data-value=glass]').click();await __sleep(1500);
   __hover('panels.menu.glassBlur');await __sleep(50);const p=document.querySelector('.sp-preview');out.part=p.dataset.part;out.chip=p.querySelector('.sp-focus').textContent;
-  __hover('panels.menu.radius');await __sleep(50);out.part2=p.dataset.part;
-  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;out.cap=p.querySelector('.sp-cap')?.textContent||'';out.parts=[...p.querySelectorAll('.pl-scene [data-part]')].map(n=>n.dataset.part);return out;})()`);
+  const doc=()=>p.querySelector('iframe')?.contentDocument;await __wait(()=>doc()?.querySelector('.megulit-cn-dialog[open]')&&doc().body.dataset.part==='glass','the real menu marked');out.inside=doc().body.dataset.part;
+  __hover('panels.menu.radius');await __sleep(50);out.part2=p.dataset.part;await __wait(()=>doc().body.dataset.part==='panel','the panel marked');
+  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;out.cap=p.querySelector('.sp-cap')?.textContent||'';out.drawn=!!p.querySelector('.pl-scene,.pl-panel');
+  /* an unsaved slider reaches the real menu */
+  const r=__form().elements.namedItem('panels.menu.radius');r.value='37';r.dispatchEvent(new Event('input',{bubbles:true}));
+  await __wait(()=>getComputedStyle(doc().querySelector('.megulit-cn-dialog[open]')).borderTopLeftRadius==='37px','the radius in the menu');
+  out.surface=doc().documentElement.dataset.megulitMenuSurface;out.tabs=doc().querySelectorAll('.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key]').length;
+  /* the other two tabs show the real log and lookup card */
+  for(const [page,sel] of [['log','.megulit-backlog[data-open] .megulit-log-item'],['card','body>.megulit-selection-card .megulit-word-heading']]){document.querySelector('.settings-content [data-page='+page+']').click();
+   await __wait(()=>doc().querySelector(sel),'the real '+page);out[page]=doc().querySelectorAll(sel).length;}
+  out.leak=localStorage.getItem('megulit-backlog-session');return out;})()`);
  assert.equal(shown.label,'背景样式');
  assert.deepEqual(shown.image,['surface','image','panel']);
  assert.deepEqual(shown.glass,['surface','glass','panel'],'毛玻璃 hides the picture sliders');
@@ -134,9 +145,13 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  assert.deepEqual(shown.plain,['surface','panel']);
  assert.equal(shown.part,'glass');assert.match(shown.chip,/毛玻璃模糊/);assert.equal(shown.part2,'panel');
  assert.equal(shown.notes,2,'each shown group says what it changes');
- /* the caption line of the preview says how to use it; the thumbnail's layers are marked for highlighting */
+ /* the caption line of the preview says how to use it; the layer is marked on the game's own menu */
  assert.equal(shown.cap,'先选上面的面板，指着哪条滑条，预览就标出它改的那一层');
- assert.deepEqual(shown.parts,['panel','glass'],'毛玻璃: the panel and its glass layer are marked');
+ assert.equal(shown.inside,'glass','the real menu marks its glass layer');
+ assert.equal(shown.drawn,false,'no drawn thumbnail');
+ assert.equal(shown.surface,'glass');assert.ok(shown.tabs>=8,'the real category bar: '+shown.tabs);
+ assert.equal(shown.log,4,'the real dialogue log with its lines');assert.equal(shown.card,1,'the real lookup card');
+ assert.equal(shown.leak,null,'the lines of the preview stay in the preview');
  assert.equal((await saved()).panels['surfaces.menu'],'glass');
 });
 
