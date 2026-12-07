@@ -41,3 +41,25 @@ test('a schema changed by another connection, a migration marker removed or a re
  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name='games'").get());db.close();
  store.openStore(root).close();assert.equal(runs.n,4,'and then skipped again');
 });
+
+test('a migration that failed on a locked settings file runs again at every open until it succeeds, then is skipped',t=>{
+ const {root,runs,file}=fixture(t);const {FLAG}=require('../services/japanese-font-migration.cjs');
+ const cfg=path.join(root,'data','config'),prefs=path.join(cfg,'gal-preferences.json'),saved=JSON.stringify({japaneseFont:'originalGothic',japaneseSize:40});
+ store.openStore(root).close();assert.equal(runs.n,1);
+ /* an older settings file and no marker: the Japanese font migration has work to do */
+ let other=new DatabaseSync(file());other.prepare('DELETE FROM meta WHERE key=?').run(FLAG);other.close();
+ fs.mkdirSync(cfg,{recursive:true});fs.writeFileSync(prefs,saved);
+ const rename=fs.renameSync,warn=console.warn;console.warn=()=>{};
+ fs.renameSync=(from,to)=>{if(path.resolve(to)===path.resolve(prefs))throw Object.assign(Error('locked'),{code:'EBUSY'});return rename(from,to);};
+ const flag=()=>{const db=new DatabaseSync(file());try{return db.prepare('SELECT 1 FROM meta WHERE key=?').get(FLAG);}finally{db.close();}};
+ try{
+  store.openStore(root).close();/* 1: the file is locked, the migration fails */
+  assert.equal(runs.n,2);assert.equal(flag(),undefined);assert.equal(fs.readFileSync(prefs,'utf8'),saved);
+  store.openStore(root).close();/* 2: still locked: tried again, not skipped */
+  assert.equal(runs.n,3,'the next open runs the setup and the migration again');assert.equal(flag(),undefined);
+ }finally{fs.renameSync=rename;console.warn=warn;}
+ store.openStore(root).close();/* 3: unlocked: the migration runs and leaves its marker */
+ assert.equal(runs.n,4);assert.ok(flag());assert.equal(JSON.parse(fs.readFileSync(prefs,'utf8')).japaneseFont,'notoSansJP');
+ store.openStore(root).close();/* 4: nothing left to do: skipped */
+ assert.equal(runs.n,4,'a database with every migration done is not set up again');
+});
