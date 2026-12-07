@@ -170,6 +170,7 @@ function openStore(root) {
   try{require('./font-follow-migration.cjs').migrateFontFollow(db,root);}catch(error){console.warn('font follow migration',error.message);}
   try{require('./ruby-font-migration.cjs').migrateRubyFont(db,root);}catch(error){console.warn('ruby font migration',error.message);}
   try{require('./japanese-font-migration.cjs').migrateJapaneseFont(db,root);}catch(error){console.warn('japanese font migration',error.message);}
+  try{require('./hook-profile-migration.cjs').migrateHookProfile(db,root);}catch(error){console.warn('hook profile migration',error.message);}
   reconcileRemovedGames(db);
   /* 2026-11-15 the store is opened for every service request, and the duplicate scan reads every game row and its files:
      a CPU profile of the host (沙耶の唄, in-place drawing) showed 25 of 48 s inside dedupe, single stalls up to 3.2 s, which

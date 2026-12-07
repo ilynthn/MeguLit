@@ -81,8 +81,6 @@ choice('text','shadow','文字阴影','Text shadow','文字の影',['outline','s
  none:['关闭','Off','なし']}[v]))));
 
 field('embedding','textRenderer','文字显示','Text drawing','文字の描画','select',{globalOnly:true,options:[option('overlay','阅读窗口','Reader window','リーダーウィンドウ'),option('compositor','画进游戏画面','Into the game picture','ゲーム画面に描く')]});
-choice('embedding','hookProfile','Hook 模式','Hook mode','Hook モード',[option('read','读取原文','Read source','原文を取得'),option('embed','内嵌','Embedding','埋め込み'),option('euphoria474',
- 'euphoria 0.474'),option('off','关闭','Off','オフ')]);
 for(const[key,zh,en,ja]of [['hookAutoStart','绑定后自动启动 Hook','Start Hook after binding','紐付け後に Hook を開始'],['hookHide','隐藏游戏原文','Hide game source','ゲームの原文を隠す'],['hookFast',
  '快速 Hook','Fast Hook','高速 Hook'],['autoGameStyle','自动同步游戏样式','Match game style automatically','ゲームの文字設定を自動取得'],['hideWaitMarker','隐藏点击等待图标','Hide wait marker',
  'クリック待ちアイコンを隠す'],['relocateWaitMarker','重定位点击等待图标','Reposition wait marker','クリック待ちアイコンを移動']])bool('embedding',key,zh,en,ja);

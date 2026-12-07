@@ -100,7 +100,7 @@ const SPEC={
    dep:{textGradientStart:'textGradient',textGradientTop:'textGradient',textGradientBottom:'textGradient',readTextGradientStart:'readTextGradient',readTextGradientTop:'readTextGradient',readTextGradientBottom:'readTextGradient'}}},
  /* 2026-12-07 读取与显示 = the former 内嵌与 Hook and 沉浸模式 pages (web/settings-layout.js MERGED) */
  embedding:{all:{groups:[
-  {title:T('读取台词','Reading the lines','台詞の取得'),parts:[['rows',['textRenderer','hookProfile']],['tiles',['hookAutoStart','hookFast','autoGameStyle'],3]]},
+  {title:T('读取台词','Reading the lines','台詞の取得'),parts:[['rows',['textRenderer']],['tiles',['hookAutoStart','hookFast','autoGameStyle'],3]]},
   {title:T('隐藏原文与点击等待图标','Hiding the original and the wait marker','原文とクリック待ちアイコンを隠す'),
    note:T('MeguLit 显示台词时，可以把游戏自己的原文和翻页小图标藏起来或挪开。','While MeguLit shows the line, the game\'s own text and its click-to-continue icon can be hidden or moved.','MeguLit が台詞を表示している間、ゲーム自身の原文とクリック待ちアイコンを隠したり移動したりできます。'),
    parts:[['tiles',['hookHide','hideWaitMarker','relocateWaitMarker'],3]]},
