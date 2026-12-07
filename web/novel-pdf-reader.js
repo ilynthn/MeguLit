@@ -10,6 +10,7 @@ import { defaults as pdfDefaults, pdfSettingsLabels, pdfSettingsState, pdfSettin
   pdfMode, pdfStrip, pdfStripPage, pdfImageFilter, pdfFavorites } from './novel-pdf-settings.js';
 
 import { openPictureDocument } from './novel-picture-document.js';
+import { bindComicPair, comicPairMenu, HOLD_DELAY } from './comic-pair.js';
 
 const asset = name => new URL('./vendor/pdfjs/' + name, import.meta.url).href;
 const chunkSize = 512 * 1024;
@@ -118,6 +119,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
       </div>
       </div>
       ${comicModeControls(comicLabels[locale] || comicLabels.zh, esc)}
+      ${comicPairMenu(locale, esc)}
       ${lookupTools(locale, esc)}
       ${pdfSettingsMenu(settingsLabels,esc,reader)}
       <div class="nv-pdf-end">
@@ -161,9 +163,13 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     claimDrag: () => {
       const state = gesture;
       gesture = null;
-      if (state) { clearTimeout(state.timer); if (state.held) resize(state.zoom, state.anchor); }
+      if (state) { clearTimeout(state.timer); if (state.pair) pair.press(false); else if (state.held) resize(state.zoom, state.anchor); }
       suppressClick = true;
     } });
+  /* 日中对照：另一个语言版本逐页叠在这一页上（web/comic-pair.js） */
+  const pair = bindComicPair({ api, shell, readerUI, glass, locale, esc, id, signal: cancellation.signal,
+    active: () => alive && !closing && !host.inert,
+    openDocument: (book, bookFormat) => bookFormat === 'comic' ? openPictureDocument(api, book, locale) : loadPdf(api, book, () => alive) });
   const settings=pdfSettingsState(id), prefs=()=>settings.values;
   const mode=()=>pdfMode(prefs().mode);
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -542,6 +548,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     overlay.className='nv-comic-layer';
     slot.replaceChildren(buffer,overlay);
     comic.present(page,overlay);
+    pair.decorate(page,slot);
     if (page===activePage) {
       if (Number(scrubSlot.dataset.previewPage) === page) clearScrubImage();
       status.hidden=true;
@@ -940,7 +947,8 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     const state=gesture;
     gesture=null;
     clearTimeout(state.timer);
-    if (state.held) resize(state.zoom,state.anchor);
+    if (state.pair) pair.press(false);
+    else if (state.held) resize(state.zoom,state.anchor);
     autoAdvance();
   }
 
@@ -1059,7 +1067,14 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     suppressClick=false;
     const state=gesture={id:event.pointerId,x:event.clientX,y:event.clientY,position:strip?position():0,
       left:stage.scrollLeft,top:stage.scrollTop,zoom};
-    if (prefs().holdZoom) state.timer=setTimeout(()=>{
+    // 有对照版本时长按显示另一版（按住模式）或切换（点按模式），不再长按放大
+    if (pair.holds()) state.timer=setTimeout(()=>{
+      if (gesture!==state) return;
+      state.held=state.pair=true;
+      suppressClick=true;
+      pair.press(true);
+    },HOLD_DELAY);
+    else if (prefs().holdZoom) state.timer=setTimeout(()=>{
       if (gesture!==state) return;
       state.held=true;
       suppressClick=true;
