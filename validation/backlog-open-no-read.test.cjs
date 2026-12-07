@@ -3,10 +3,11 @@
 /* The backlog channel (docs/hide-layers.md「Backlog channel」, core/engine-log.cjs): while an engine says its backlog page is up, a live
    line of the dialogue stream is that page's text, never the story's, and is not read.
    Live 千恋＊万花（千恋万花）2026-12-08 22:43:25Z, KiriKiri with draw.backlogSignal (#2088): ToMe_ENGINE_LOG engine=krkr ev=open arrived,
-   then the backlog page's decode of older entries came down the dialogue stream (EmbedKrkrZ, 664 characters, the last of them
-   「志那都荘まで行って欲しいんですけど」) and was read as a new line, drawn over the page. The engine-log module leaves keeping those lines out
-   to the engine hook, but KiriKiri's dialogue stream is a LunaHook string hook its TJS layer cannot stop; the kernel holds them back on
-   the signal the engine already gave. A close pending (the page is going) lets a line through: it is the game coming back.
+   then the backlog page's decode of older entries came down the dialogue stream (EmbedKrkrZ, 664 characters: the five visible entries,
+   newest first, each drawn four times) and the last of them, 「志那都荘まで行って欲しいんですけど」, was read as a new line drawn over the page.
+   Rule (the backlog channel owner's): while the page is up and no close is pending, a line read before or earlier lines glued together are
+   the page's text: not read, the sentence window stays away. A line never read means the story went on: the backlog is taken as closed
+   (a close the engine lost never leaves the reader shut) and the line is read.
    Real HookNative fed the bridge's stdout; a controlled clock (the lines are seconds apart, as in the live log). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
@@ -27,23 +28,39 @@ async function rig(t){
  return {h,clock,events,line,read,log,settle:ms=>new Promise(r=>setTimeout(r,ms))};
 }
 
-test('backlog page open: the page\'s own line is not read; a close pending lets the game\'s next line through',async t=>{
- const r=await rig(t);
- r.line('それが顔に出ていたのか、運転手が愛想笑いを浮かべながら言葉を続ける。');
- r.clock.now+=4000;await r.log('open');
- r.clock.now+=300;r.line('「志那都荘まで行って欲しいんですけど」');
- r.clock.now+=1000;r.line('「お客さんってば」');
- assert.deepEqual(r.read(),['それが顔に出ていたのか、運転手が愛想笑いを浮かべながら言葉を続ける。'],'nothing of the backlog page is read');
- r.clock.now+=6000;await r.log('close');
- r.clock.now+=3000;r.line('「……わかりました。じゃあ、ここでいいです」');await r.settle(600);
- assert.equal(r.read().at(-1),'「……わかりました。じゃあ、ここでいいです」');
- r.clock.now+=3000;r.line('財布を取り出して、料金を支払う。');await r.settle(50);
- assert.equal(r.read().at(-1),'財布を取り出して、料金を支払う。','after the close settles every line is read again');
+const STORY=['電車を降りて、駅前でタクシーを捕まえたものの、いつの間にかうたた寝していたらしい。','「志那都荘まで行って欲しいんですけど」',
+ '「あー……すみません。アタシはここいらに詳しくないんですよ」','「ですからね……奥まで行くのは勘弁してもらえますか」','「（サービスの悪い運転手だ……）」',
+ 'それが顔に出ていたのか、運転手が愛想笑いを浮かべながら言葉を続ける。'];
+const story=async r=>{for(const s of STORY){r.clock.now+=2500;r.line(s);}};
+const dialog=r=>r.events.filter(e=>e.type==='hookDialog').map(e=>e.visible);
+
+test('backlog open: lines read before, alone or glued, are the page\'s: not read, the sentence window stays away',async t=>{
+ const r=await rig(t);await story(r);const n=r.read().length;
+ r.clock.now+=11000;await r.log('open');
+ r.clock.now+=300;r.line(STORY.slice(1).reverse().join('').repeat(4));
+ r.clock.now+=800;r.line(STORY[1]);
+ r.clock.now+=800;r.line(STORY.slice(2,4).reverse().join(''));
+ assert.equal(r.read().length,n,'nothing of the backlog page is read');
+ assert.deepEqual(dialog(r),[false],'the sentence window went away and nothing brought it back');
+ r.clock.now+=6000;await r.log('close');r.clock.now+=3000;r.line('「……わかりました。じゃあ、ここでいいです」');await r.settle(600);
+ assert.equal(r.read().at(-1),'「……わかりました。じゃあ、ここでいいです」');assert.deepEqual(dialog(r),[false,true]);
+});
+
+test('backlog open: a line never read means the story went on: the backlog is taken as closed and the line is read',async t=>{
+ const r=await rig(t);await story(r);
+ r.clock.now+=11000;await r.log('open');
+ r.clock.now+=300;r.line(STORY.slice(1).reverse().join(''));
+ r.clock.now+=5000;r.line('「……わかりました。じゃあ、ここでいいです」');await r.settle(50);
+ assert.equal(r.read().at(-1),'「……わかりました。じゃあ、ここでいいです」','the new line is read');
+ assert.deepEqual(dialog(r),[false,true],'the sentence window is back without the engine\'s close');
+ r.clock.now+=3000;r.line('財布を取り出して、料金を支払う。');await r.settle(50);assert.equal(r.read().at(-1),'財布を取り出して、料金を支払う。');
+ /* the engine's late close changes nothing more */
+ await r.log('close');await r.settle(400);assert.deepEqual(dialog(r),[false,true]);
 });
 
 /* With no backlog signal the kernel does what it did before this rule: the same session (new lines, a repeated line, a page drawn again,
-   a burst) is compared event by event with fixtures/backlog-open-no-read/no-signal.json, recorded from #2083's head 613f2f39b before the
-   rule (MEGULIT_GOLDEN_WRITE=1 writes it again). */
+   a burst) is compared event by event with fixtures/backlog-open-no-read/no-signal.json, recorded before the rule (#2083's head
+   merged with #2035, 5f73681be) (MEGULIT_GOLDEN_WRITE=1 writes it again). */
 const SESSION=[[0,'それが顔に出ていたのか、運転手が愛想笑いを浮かべながら言葉を続ける。'],[3000,'「ですからね……奥まで行くのは勘弁してください」'],
  [2500,'「（サービスの悪い運転手だ……）」'],[2500,'「ですからね……奥まで行くのは勘弁してください」'],[400,'「（サービスの悪い運転手だ……）」'],
  [3000,'「志那都荘まで行って欲しいんですけど」'],[200,'「志那都荘まで行って欲しいんですけど」「志那都荘まで行って欲しいんですけど」'],

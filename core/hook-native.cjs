@@ -988,11 +988,6 @@ class HookNative{
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
  source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;
-  /* 2026-12-08 (live 千恋＊万花 with draw.backlogSignal: KiriKiri said its backlog page open, then the page's own decode of older entries came
-     down the dialogue stream and its last line, 「志那都荘まで行って欲しいんですけど」, was read as a new line and drawn over the page). While an
-     engine says its backlog page is up (core/engine-log.cjs) and no close is pending, a live line of the dialogue stream is that page's text,
-     never the story's: it is not read. A close pending (the page is going) lets the line through: it is the game coming back */
-  if((!m?.origin||m.origin==='live')&&this.engineLog?.open&&!this.engineLog.timer){this.trace('line while the engine backlog page is open: not read '+JSON.stringify(String(m?.text||'').slice(0,24)));return;}if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');
@@ -1159,6 +1154,15 @@ class HookNative{
    /* the 2 s without progress keeps a page the game draws again right after its newest line from being taken for the LOG; such a page always
       holds the line read last (or is a part of it). A text of earlier sentences outside it is no page drawn again (live 千恋＊万花 22:43:25Z: a line not in the story
       came 0.4 s before the backlog's entries) */
+   /* 2026-12-08 the backlog channel (core/engine-log.cjs; live 千恋＊万花 with draw.backlogSignal: KiriKiri said its backlog page open, then
+      the page's decode of older entries came down the dialogue stream and its last line, 「志那都荘まで行って欲しいんですけど」, was read as a new
+      line over the page). While an engine says its backlog page is up and no close is pending, a line read before, or earlier lines glued
+      together, is that page's text: not read, and the sentence window stays away. A line never read means the story went on (a close the
+      engine never said, the game back by another way): the backlog is taken as closed and the line is read */
+   if(this.engineLog?.open&&!this.engineLog.timer&&(m?.origin||'live')==='live'&&key){
+    if(L.seen.has(key)||HookNative.gluedLines(key,recent)){this.trace('earlier line while the engine backlog page is open: not read '+JSON.stringify(text.slice(0,24)));return;}
+    this.trace('new line while the engine backlog page is open: the backlog is taken as closed');require('./engine-log.cjs').reset(this);
+   }
    const lastRead=recent.length?recent[recent.length-1]:'',quiet=L.active||now-(progressWas||0)>=2000||!!lastRead&&!key.includes(lastRead)&&!lastRead.includes(key);
    if(!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
