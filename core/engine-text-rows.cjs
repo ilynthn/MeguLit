@@ -17,6 +17,9 @@
    own files instead (canvasReader); without a canvas no row is placed.
 
    Nothing here is about one engine: the hook side decides what a row is (docs/engine-<name>-embed.md). */
+/* rows kept per game process: a hook that never says gone (a build whose removal is not hooked, a crash between text and gone)
+   cannot grow the table; the oldest row leaves, and leaves the screen */
+const MAX=64;
 const ID='[0-9A-Za-z._-]{1,23}';
 const LINE=new RegExp('^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice|probe) id=('+ID+') x=(-?\\d{1,6}) y=(-?\\d{1,6}) size=(\\d{1,3})(?: canvas=(\\d{3,5})x(\\d{3,5}))? hidden=([01]) text=([^\\u0000-\\u001f]{1,200})|(show) id=('+ID+') value=([01])|(gone) id=('+ID+'))$','u');
 const screen=(w,h)=>w>=320&&w<=8192&&h>=240&&h<=8192;
@@ -44,9 +47,15 @@ function readCanvas(h,S,engine){
 /* the numeric id of a row in the extras table: above the font layer's own ids and the Artemis layers (900000000+), one per
    engine row for this process */
 function idOf(S,key){let id=S.ids.get(key);if(!id){id=910000000+S.next++;S.ids.set(key,id);}return id;}
+/* the row is removed: its text leaves the screen and its id is free */
+function drop(h,S,key){
+ S.rows.delete(key);const id=S.ids.get(key);if(id===undefined)return;
+ S.ids.delete(key);if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
+}
 function publish(h,S,key){
- const t=S.rows.get(key),id=idOf(S,key),c=t&&(t.canvas||readCanvas(h,S,t.engine));
- const show=t&&t.role!=='probe'&&t.hidden&&t.shown&&c&&t.text.trim();
+ const t=S.rows.get(key);if(!t)return;
+ const id=idOf(S,key),c=t.canvas||readCanvas(h,S,t.engine);
+ const show=t.role!=='probe'&&t.hidden&&t.shown&&c&&t.text.trim();
  if(!show){if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});return;}
  S.placed.add(id);
  h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:t.role==='name'?'n':'o',text:t.text,rects:boxes(t),canvas:c.slice()});
@@ -56,10 +65,11 @@ function receive(h,line){
  const S=state(h),key=m.engine+':'+m.id;
  if(m.ev==='text'){
   if(m.role==='probe'){h.trace?.(m.engine+' row '+m.id+' at '+m.x+','+m.y+' size '+m.size+': '+m.text.slice(0,60));return;}
-  const old=S.rows.get(key);
+  const old=S.rows.get(key);S.rows.delete(key);/* said again: the newest */
   S.rows.set(key,{engine:m.engine,role:m.role,x:m.x,y:m.y,size:m.size,canvas:m.canvas||null,hidden:m.hidden,text:m.text,shown:old?old.shown:true});
+  while(S.rows.size>MAX)drop(h,S,S.rows.keys().next().value);
  }else if(m.ev==='show'){const t=S.rows.get(key);if(!t)return;t.shown=m.shown;}
- else S.rows.delete(key);
+ else{drop(h,S,key);return;}
  publish(h,S,key);
 }
 /* another process is bound, or the engine started over: no row is left */
@@ -68,4 +78,4 @@ function reset(h){
  for(const id of S.placed)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
  h.engineTextRows=null;
 }
-module.exports={receive,reset,parse,boxes,canvasReader};
+module.exports={receive,reset,parse,boxes,canvasReader,MAX};

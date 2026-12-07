@@ -109,6 +109,24 @@ test('two engines\' rows with the same id do not replace each other',async t=>{
  assert.deepEqual(r.drawn().map(i=>i.text),['はい','いいえ']);
 });
 
+test('a hook that never says gone: 200 rows keep the table at its limit, and a row that left it leaves the screen',async t=>{
+ const r=await rig(t),row=i=>T+'ev=text role=choice id=r'+i+' x=10 y='+(i%700)+' size=20 canvas=1280x720 hidden=1 text=行'+i;
+ const lines=[];for(let i=0;i<200;i++)lines.push(row(i));
+ await r.say(...lines);
+ const S=r.h.engineTextRows;
+ assert.equal(S.rows.size,Rows.MAX);assert.equal(S.ids.size,Rows.MAX,'an id is kept only for a row that is kept');assert.ok(S.placed.size<=Rows.MAX);
+ assert.deepEqual([...S.rows.keys()].slice(0,2),['demo:r'+(200-Rows.MAX),'demo:r'+(201-Rows.MAX)],'the oldest rows left');
+ const texts=new Set(r.drawn().map(i=>i.text));
+ for(let i=0;i<200-Rows.MAX;i++)assert.equal(texts.has('行'+i),false,'row '+i+' is no longer in the table and not on the screen');
+ assert.ok(texts.has('行199'),'the newest row is drawn');
+ const live=Object.keys(r.h.state.hookGlyphExtras||{}).length;assert.ok(live>0&&live<=Rows.MAX);
+ /* a row said again is the newest: it outlives the rows said before it */
+ await r.say(row(200-Rows.MAX));for(let i=300;i<300+Rows.MAX-1;i++)await r.say(row(i));
+ assert.ok(S.rows.has('demo:r'+(200-Rows.MAX)));assert.equal(S.rows.has('demo:r'+(201-Rows.MAX)),false);assert.equal(S.rows.size,Rows.MAX);
+ /* gone frees the id as well */
+ await r.say(T+'ev=gone id=r'+(200-Rows.MAX));assert.equal(S.ids.has('demo:r'+(200-Rows.MAX)),false);assert.equal(S.rows.size,Rows.MAX-1);
+});
+
 test('the bridge hands the hook\'s rows on and nothing else of that prefix',()=>{
  const bridge=fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8'),reader=fs.readFileSync(path.join(root,'core/hook-native.cjs'),'utf8');
  assert.match(bridge,/StartsWith\("ToMe_ENGINE_TEXT engine=",StringComparison\.Ordinal\)&&s\.IndexOf\(" ev=",StringComparison\.Ordinal\)>0\)return s\.Length<=400\?new\{type="hookEngineText",line=s\}:null;/);
