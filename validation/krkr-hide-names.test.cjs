@@ -71,10 +71,15 @@ test('KAG3: without the key nothing changes (kernel default): the small layer go
  assert.deepEqual(s.records().map(r=>[r.role,r.hidden,r.text]),[[undefined,true,'「あ']],'the sentence alone, at its click wait');
 });
 
-test('KAG3: draw.roles alone keeps the game\'s own name; its record now comes when the sentence under it starts',()=>{
+test('KAG3: draw.roles alone keeps the game\'s own name and reports it at the click wait, as before',()=>{
  const r=stage({ctl:'#cfg roles=1 embed=0 zh=1\r\n'});r.say(r.name,'将臣');r.say(r.msg,'「あ');
  assert.deepEqual(r.drawn.filter(d=>d.on==='message1').map(d=>d.op),[255,255]);
+ assert.deepEqual(r.records().filter(x=>x.role==='name'),[],'not yet: no early flush without draw.hideNames');
+ r.st.nameQuiet?.();r.st.nameQuiet?.();for(let i=0;i<10;i++){r.st.ctlTick=i;}assert.deepEqual(r.records().filter(x=>x.role==='name'),[]);
+ for(const rec of [...r.st.recs])r.st.flush(rec); /* the click wait */
  assert.deepEqual(r.records().filter(x=>x.role==='name').map(x=>[x.hidden,x.text,x.color]),[[false,'将臣',undefined]]);
+ /* the plate cleared: no empty name snapshot from the hideNames bookkeeping */
+ const n=r.records().length;r.name.clear();assert.equal(r.records().length,n);
 });
 
 test('KAG3: MeguLit not asking (reader off) or the game embedding: the name is the game\'s again, reported not hidden',()=>{
@@ -115,4 +120,27 @@ test('kernel: a hidden UI item becomes an art-text item the reader draws itself,
  /* the empty snapshot takes it off */
  t.feed(TP.parseChars('ToMe_CHARS engine=krkr line=9 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=0 rects= role=name box=0,0,0,0 text='),g=>later.push(...g));
  settle();assert.deepEqual(later.map(m=>[m.type,m.visible]),[['artText',false]]);
+});
+
+/* With draw.hideNames off the script must do exactly what it did before the key existed. The same KAG3 session (a name and a sentence,
+   the 100 ms tick, the click wait, cleared layers, the window hidden and back, a narration line) is played with draw.roles off and on; every
+   record the script sends and every glyph draw (with its opacity) is compared with fixtures/krkr-hide-names/key-off.json, recorded from
+   main 6bfdb5b03 before the key (MEGULIT_GOLDEN_WRITE=1 writes it again). */
+function keyOffSession(roles){
+ const s=stage({ctl:'#cfg roles='+roles+' embed=0 zh=1\r\n'});
+ vm.runInContext(js(slice('st.vis=function','   /* the face the latest')),s.h.sandbox);
+ const tick=n=>{for(let i=0;i<n;i++)try{s.st.vis();}catch{}};
+ const wait=()=>{for(const rec of [...s.st.recs])s.st.flush(rec);};
+ s.say(s.name,'将臣');tick(3);s.say(s.msg,'「あっ、はい」');tick(6);wait();tick(3);
+ s.name.clear();s.msg.clear();tick(6);
+ s.say(s.name,'芳乃');s.say(s.msg,'「ええ」');tick(3);s.name.visible=false;tick(6);s.name.visible=true;tick(6);wait();
+ s.name.clear();s.msg.clear();s.say(s.msg,'地の文。');tick(6);wait();
+ return {reports:s.h.reports.slice(),drawn:s.drawn.map(d=>[d.on,d.text,d.op])};
+}
+test('KAG3: with draw.hideNames off every record and every glyph draw is the one main sent before the key (roles off and on)',()=>{
+ const got={roles0:keyOffSession(0),roles1:keyOffSession(1)},fx=path.join(__dirname,'fixtures','krkr-hide-names','key-off.json');
+ if(process.env.MEGULIT_GOLDEN_WRITE==='1'){fs.mkdirSync(path.dirname(fx),{recursive:true});fs.writeFileSync(fx,JSON.stringify(got,null,1)+'\n');}
+ const want=JSON.parse(fs.readFileSync(fx,'utf8'));
+ assert.ok(want.roles0.reports.length>0&&want.roles1.reports.some(r=>/ role=name /.test(r)),'the fixture holds a real session');
+ assert.deepEqual(got.roles0,want.roles0);assert.deepEqual(got.roles1,want.roles1);
 });

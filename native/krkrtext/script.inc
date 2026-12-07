@@ -103,7 +103,7 @@ LR"MGLT((function(){
     if(rec.n==0) {
      if(role=='line') this.fontReport(L);
      /* the name plate over this sentence is complete: reported now, not at the click wait */
-     if(role=='line') for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
+     if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
      rec.role=role;rec.ra=[];rec.rb=[];rec.args=void;rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;rec.ct='';
@@ -143,7 +143,7 @@ LR"MGLT((function(){
     var prefix=rec.head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');rec.rubyField=this.rubyWire(rec.rb);
     if((prefix+rec.rubyField+' text='+t).length>=28000) rec.rubyField='';
     this.report(prefix+rec.rubyField+' text='+t);
-    if(rec.role!='name') rec.sentLine=rec.line; else {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
+    if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
    } incontextof st;
    /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
       the dialogue and reported hidden=1 with its colour, so the reader draws the name at its place. The reader's name must leave with the
@@ -153,8 +153,9 @@ LR"MGLT((function(){
     if(!rec.nameSent || rec.nameOff) return;rec.nameOff=1;var scr=this.screen();
     this.report('ToMe_CHARS engine=krkr line='+(++this.line)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=name box=0,0,0,0 text=');
    } incontextof st;
-   st.nameQuiet=function(){for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.n>0 && r.role=='name' && ++r.nq>=2) this.flush(r);}} incontextof st;
+   st.nameQuiet=function(){if(!this.cfg.hideName) return;for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.n>0 && r.role=='name' && ++r.nq>=2) this.flush(r);}} incontextof st;
    st.nameTick=function(){
+    if(!this.cfg.hideName) return;
     for(var i=0;i<this.recs.count;i++) {
      var r=this.recs[i];if(!r.nameSent || !isvalid r.target) continue;
      var v=this.shown(r.target);
@@ -314,7 +315,7 @@ LR"MGLT((function(){
      return result;
     } incontextof rec;
     rec.clr=function(){
-     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;this.st.nameGone(this);this.nameSent=0;this.st.linkClear(this);var bk=this.st.embBk;if(bk!==void && bk.L===this.target) {if(bk.tr) this.st.embRestore(); else this.st.embDrop();}} catch(e) {}
+     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);var bk=this.st.embBk;if(bk!==void && bk.L===this.target) {if(bk.tr) this.st.embRestore(); else this.st.embDrop();}} catch(e) {}
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
@@ -801,10 +802,10 @@ LR"MGLT((function(){
    } incontextof st;
 )MGLT", LR"MGLT(
    st.vis=function(){
-    try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();this.nameTick();}} catch(e) {}
+    try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
     try {this.embTry();} catch(e) {}
-    try {if(this.cfg.roles || this.cfg.hideName) this.nameQuiet();} catch(e) {}
+    try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
     try {this.trHide();} catch(e) {}
