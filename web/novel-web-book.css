@@ -18,9 +18,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-stage { position: absolute; inset: 0; display: grid; place-items: center; padding: 52px 24px 44px; box-sizing: border-box; }
 .nwb-book { display: grid; place-items: center; }
 .nwb-sheet { position: relative; display: flex; }
-.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); perspective: 3400px; transform-style: preserve-3d; }
-.nwb-slot[data-side="left"] { perspective-origin: 100% 50%; }
-.nwb-slot[data-side="right"] { perspective-origin: 0 50%; }
+.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); }
 
 /* ---------- 一页纸 ---------- */
 .nwb-page {
@@ -147,32 +145,61 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb[data-view="flow"] .nw-img img { max-height: none; }
 .nwb[data-writing="v"][data-view="flow"] .nw-img img { max-width: none; max-height: calc(100vh - 220px); }
 
-/* ---------- 翻页热区：只在页边，不压正文 ---------- */
+/* ---------- 翻页热区：从窗口边到书页外侧的留白，不压正文 ----------
+   热区本身不画任何东西：书本视图里悬停是页角掀起（卷页预览），没有页角可掀时才出一个圆形箭头。
+   键盘焦点用统一的金色焦点环，画在热区落在书页留白里的那一条上，不出书页。 */
 .nwb-edge {
-  position: absolute; top: 52px; bottom: 44px; z-index: 3; width: var(--nwb-edge, 56px); padding: 0; border: 0; background: transparent;
-  display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .2s ease;
+  position: absolute; top: var(--nwb-edge-top, 52px); height: var(--nwb-edge-h, calc(100% - 96px)); z-index: 3; width: var(--nwb-edge, 56px);
+  padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer;
+  outline: none !important; touch-action: none; -webkit-user-select: none; user-select: none;
 }
 .nwb-edge[data-nwb-edge="left"] { left: 0; }
 .nwb-edge[data-nwb-edge="right"] { right: 0; }
-.nwb-edge:hover { opacity: 1; }
 .nwb-edge span {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da);
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da); opacity: 0; transition: opacity .2s ease;
   background: rgba(30, 22, 25, .55); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(240, 229, 218, .14), 0 8px 20px -8px rgba(0, 0, 0, .6);
 }
+.nwb-edge[data-chip]:hover span { opacity: 1; }
+.nwb-edge::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: max(10px, calc(var(--nwb-edge-in, 24px) - 4px)); border-radius: 6px; pointer-events: none; }
+.nwb-edge[data-nwb-edge="left"]::after { right: 2px; }
+.nwb-edge[data-nwb-edge="right"]::after { left: 2px; }
+.nwb-edge:focus-visible::after { outline: var(--mgc-focus, 2px solid var(--mgc-gold, #d6a434)); outline-offset: -2px; }
+/* 全站的键盘焦点规则（controls-b.css，8 个 :not(#id) 加 !important）会把金框和光晕画在整个按钮上；热区这个按钮从窗口边一直到书页里，
+   框就盖住了书页一条边。这里用更高的优先级关掉热区自己的框，焦点只画在上面那一条上。 */
+html:not(#nwb1):not(#nwb2):not(#nwb3):not(#nwb4):not(#nwb5):not(#nwb6):not(#nwb7):not(#nwb8):not(#nwb9) body .nwb .nwb-edge:is(:focus, :focus-visible, :hover, :active) { outline: none !important; box-shadow: none !important; }
 
-/* ---------- 卷页 ---------- */
-.nwb-leaf { position: absolute; inset: 0; z-index: 2; transform-style: preserve-3d; will-change: transform; }
-.nwb-leaf[data-hinge="left"] { transform-origin: 0 50%; }
-.nwb-leaf[data-hinge="right"] { transform-origin: 100% 50%; }
-.nwb-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 22px -6px rgba(0, 0, 0, .35); }
-.nwb-face-back { transform: rotateY(180deg); }
-.nwb-face > .nwb-page { position: absolute; inset: 0; }
-.nwb-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.nwb-leaf[data-hinge="left"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="right"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(270deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="left"] .nwb-face-back .nwb-shade { background: linear-gradient(90deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-leaf[data-hinge="right"] .nwb-face-back .nwb-shade { background: linear-gradient(270deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-cast { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .12) 60%, rgba(0, 0, 0, .3)); }
+/* ---------- 卷页（web/novel-page-curl.js） ----------
+   .nwb-curl-frame 的原点在折线上、x 轴朝翻口；两个 .nwb-curl-half 是折线两侧的裁剪框：
+   out 一侧露出底下的新页和落在上面的影子，in 一侧是折过来的纸背。里面的 .nwb-curl-hold 用反变换把书页摆回原位。
+   每一帧只改 transform 和 opacity。 */
+.nwb-curl { position: absolute; left: 0; top: 0; width: var(--nwb-page-w); height: var(--nwb-page-h); z-index: 2; pointer-events: none; --nwb-curl-hi: .5; }
+.nwb[data-dark="on"] .nwb-curl { --nwb-curl-hi: .16; }
+/* 单页：纸背翻过装订边就看不见了 */
+.nwb-curl[data-single][data-hinge="left"] { clip-path: inset(-600px -600px -600px 0); }
+.nwb-curl[data-single][data-hinge="right"] { clip-path: inset(-600px 0 -600px -600px); }
+.nwb-curl-frame { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+/* --nwb-curl-r：从折线上的原点出发，纸（连同翻过去的那一面和影子）够得着的最远距离，裁剪框只开这么大 */
+.nwb-curl-half { position: absolute; top: calc(-1 * var(--nwb-curl-r)); width: var(--nwb-curl-r); height: calc(2 * var(--nwb-curl-r)); overflow: hidden; }
+/* 新页往纸背底下多伸 1px，折线上不露出旧页的细缝 */
+.nwb-curl-half[data-half="out"] { left: -1px; }
+.nwb-curl-half[data-half="in"] { left: calc(-1 * var(--nwb-curl-r)); }
+.nwb-curl-hold { position: absolute; top: var(--nwb-curl-r); width: var(--nwb-page-w); height: var(--nwb-page-h); transform-origin: 0 0; will-change: transform; }
+.nwb-curl-half[data-half="out"] > .nwb-curl-hold { left: 1px; }
+.nwb-curl-half[data-half="in"] > .nwb-curl-hold { left: var(--nwb-curl-r); }
+.nwb-curl-under, .nwb-curl-paper { position: absolute; inset: 0; overflow: hidden; }
+.nwb-curl-paper { background-color: var(--paper); }
+.nwb-curl-drop { position: absolute; inset: 0; box-shadow: 0 0 34px 2px rgba(0, 0, 0, .42), 0 0 7px rgba(0, 0, 0, .3); will-change: opacity; }
+.nwb-curl-tint { position: absolute; inset: 0; background: rgba(40, 26, 14, .08); will-change: opacity; }
+.nwb-curl-cast, .nwb-curl-gloss { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform, opacity; }
+.nwb-curl-cast::before, .nwb-curl-gloss::before { content: ""; position: absolute; left: 0; top: calc(-1 * var(--nwb-curl-r)); width: 100px; height: calc(2 * var(--nwb-curl-r)); }
+/* 卷起的纸投在新页上的影子：贴着折线最深 */
+.nwb-curl-cast::before { background: linear-gradient(90deg, rgba(0, 0, 0, .52), rgba(0, 0, 0, .27) 22%, rgba(0, 0, 0, .1) 58%, transparent); }
+/* 卷边：贴着折线一条暗边，往里是一道高光，再慢慢回到平的纸；底下垫一层纸色，卷进去的字淡掉 */
+.nwb-curl-gloss::before {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .1) 10%, rgba(255, 255, 255, 0) 22%, rgba(255, 255, 255, var(--nwb-curl-hi)) 40%, rgba(255, 255, 255, calc(var(--nwb-curl-hi) * .3)) 60%, rgba(0, 0, 0, .07) 80%, transparent),
+    linear-gradient(90deg, color-mix(in srgb, var(--paper) 94%, transparent), color-mix(in srgb, var(--paper) 78%, transparent) 40%, transparent 90%);
+}
 
 /* ---------- 毛玻璃控件 ---------- */
 .nwb-glass {
@@ -357,7 +384,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   .nwb-top-main { max-width: calc(100% - 170px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge { transition: none; }
+  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge span { transition: none; }
   .nwb-hint { animation: none; }
 }
 .nwb-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(240, 229, 218, .07); }
