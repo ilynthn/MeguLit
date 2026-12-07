@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const Claim=require('../core/lock-claim.cjs');
 const engine=require('./original-engines/utage-embedded.cjs');
 const {inspectFolder}=require('./original-engines/folder-diagnostic.cjs');
 const ADAPTER='utage-embedded',BACKUP='.megulit-japanese',MAX_FILE=128<<20;
@@ -16,7 +17,10 @@ function lockState(dir){
 }
 function acquireLock(dir,recover=false){
  const lock=lockFolder(dir),owner=path.join(lock,'owner.json');
- if(recover&&lockState(dir)==='stale'){fs.rmSync(owner);fs.rmdirSync(lock);}
+ /* a dead owner's lock: two undo calls that both see it stale remove it once (the claim on that owner file, core/lock-claim.cjs), never
+    the lock the first of them made right after */
+ if(recover&&lockState(dir)==='stale'){const seen=Claim.snapshot(owner),current=()=>Claim.snapshot(owner)?.id;
+  if(seen)Claim.withClaim(lock,seen.id,()=>{if(current()!==seen.id||lockState(dir)!=='stale')return;fs.rmSync(owner);fs.rmdirSync(lock);},{current});}
  fs.mkdirSync(lock);const token=crypto.randomBytes(16).toString('hex');
  try{fs.writeFileSync(owner,JSON.stringify({pid:process.pid,token}),{flag:'wx'});}catch(error){try{fs.rmdirSync(lock);}catch{}throw error;}
  return ()=>{const current=JSON.parse(read(owner,4096));if(current.pid!==process.pid||current.token!==token)throw Error('EMBEDDED_LOCK_CHANGED');fs.rmSync(owner);fs.rmdirSync(lock);};
