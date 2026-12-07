@@ -169,6 +169,18 @@ function shifted(part, scale, dx, dy) {
   return featuresOf(out);
 }
 
+/* 位移副本只留最近用过的几页（对齐时按汉化页顺序扫，同一页的副本连着用完），不给每页常驻 26 份 */
+const variantCache = new Map();
+const VARIANT_PAGES = 8;
+function variantsOf(part) {
+  let variants = variantCache.get(part);
+  if (variants) variantCache.delete(part);
+  else variants = searchSteps.map(([scale, dx, dy]) => shifted(part, scale, dx, dy));
+  variantCache.set(part, variants);
+  if (variantCache.size > VARIANT_PAGES) variantCache.delete(variantCache.keys().next().value);
+  return variants;
+}
+
 const searchSteps = [];
 for (const scale of [.95, 1, 1.05]) for (const dx of [-.03, 0, .03]) for (const dy of [-.03, 0, .03]) {
   if (scale !== 1 || dx || dy) searchSteps.push([scale, dx, dy]);
@@ -192,8 +204,7 @@ export function similarity(a, b, search = false) {
   const fa = features(a);
   let score = compare(fa, features(b));
   if (search) {
-    b.variants ??= searchSteps.map(([scale, dx, dy]) => shifted(b, scale, dx, dy));
-    for (const variant of b.variants) score = Math.max(score, compare(fa, variant));
+    for (const variant of variantsOf(b)) score = Math.max(score, compare(fa, variant));
   }
   return Math.max(0, score - Math.max(0, ratio - 1.12) * 1.5);
 }
@@ -227,7 +238,7 @@ export function alignPages(sigsA, sigsB, { band } = {}) {
   const colBase = Array.from({ length: m }, (_, j) => settle(Array.from({ length: n }, (_, i) => raw[i * m + j])));
   const lift = (value, base) => value < thresholds.floor ? 0 : (value - base) / Math.max(.05, 1 - base);
   // 拿不准的配对再试几种小幅缩放平移（裁边、扫描缩放不同）
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
     const value = raw[i * m + j];
     if (!value) continue;
     const lifted = (value - Math.max(rowBase[i], colBase[j])) / Math.max(.05, 1 - Math.max(rowBase[i], colBase[j]));
@@ -305,7 +316,7 @@ export function alignPages(sigsA, sigsB, { band } = {}) {
     if (step.kind === 'match') result[i].parts[0].page = j + 1;
     k = step.from;
   }
-  for (const sig of [...sigsA, ...sigsB]) delete sig.variants;
+  variantCache.clear();
   return result;
 }
 

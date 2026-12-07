@@ -173,3 +173,12 @@ test('对照快捷键：默认 C；翻页、首尾页、关闭和焦点键不能
   for (const code of ['KeyC', 'KeyV', 'Digit1', 'Backquote', 'F2']) assert.equal(keyAllowed(code), true, code);
   assert.equal(keyName('KeyC'), 'C');
 });
+
+test('对照出错时给人话（三语），不显示错误码', async () => {
+  const { pairErrorText } = await import('../web/comic-pair.js');
+  assert.equal(pairErrorText('zh', Error('INVALID_COMIC_PAGE')), '有页面读不出来（文件损坏或格式不支持）');
+  assert.equal(pairErrorText('ja', Error('NOVEL_NOT_FOUND')), 'この本はライブラリにありません');
+  assert.equal(pairErrorText('en', Error('HOSTED_INSECURE')), 'Cannot reach the remote library');
+  assert.equal(pairErrorText('zh', Error('NOVEL_LOCAL_FILE_MISSING')), (await import('../web/novel-i18n.js')).bookStorageError('zh', 'NOVEL_LOCAL_FILE_MISSING'));
+  assert.equal(pairErrorText('zh', Error('worker exploded')), '读取或比对页面时出错');
+});

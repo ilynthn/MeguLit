@@ -100,7 +100,9 @@ function score(self, other) {
 
 function summary(entry, extra = {}) {
   return { id: entry.record.id, title: entry.record.title, format: entry.record.format,
-    language: entry.language, pages: entry.pages, hash: entry.record.hash || '', ...extra };
+    language: entry.language, pages: entry.pages, hash: entry.record.hash || '',
+    // 远程书库（NAS 等）的书：阅读器不会自动整本读取它来匹配
+    remote: entry.record.source === 'hosted', ...extra };
 }
 
 function entries(db, root) {

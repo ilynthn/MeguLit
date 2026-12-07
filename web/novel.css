@@ -2929,6 +2929,7 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-pair-status:empty { display: none; }
 .nv-pdf-tools .nv-pair-key { min-width: 64px; min-height: 26px; padding: 2px 10px; background: var(--nr-surface); font-variant-numeric: tabular-nums; }
 .nv-pdf-tools .nv-pair-key[aria-pressed="true"] { color: var(--nr-accent-ui); background: var(--nr-pressed); }
+.nv-pdf-tools .nv-pair-start { min-height: 34px; border-radius: 12px; background: var(--nr-chip); }
 @media (prefers-reduced-motion: reduce) {
   .nv-pdf-stage canvas.nv-pair-page, .nv-pair-missing, .nv-pair-switch button { transition: none; }
 }

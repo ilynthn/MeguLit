@@ -44,13 +44,14 @@ function books(root) {
   return [write('テスト漫画 第1巻', ja, false), write('[测试汉化组] テスト漫画 第1巻 [中文]', zh, true)];
 }
 
-test('日中对照：自动配对、按住/点按切换、快捷键可改、翻页保持、对不上的页不乱配', { skip: !edge && 'Edge not installed', timeout: 90000 }, async () => {
+/* 导入两本、起服务和无头 Edge、打开日文那本；run 拿到 browser / until / shot */
+async function withReader(makeBooks, { width = 1000, height = 740, settings, intercept } = {}, run) {
   const root = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'megulit-comic-pair-'));
   const db = openStore(root);
   const call = (action, params) => dispatch({ action, ...params }, { root, db });
   let browser, server;
   try {
-    const [jaDir, zhDir] = books(root);
+    const [jaDir, zhDir] = makeBooks(root);
     const { imported } = await call('novel_import', { paths: [jaDir, zhDir] });
     const jaId = imported.find(book => !book.title.includes('中文')).id;
     server = http.createServer(async (req, res) => {
@@ -79,7 +80,8 @@ test('日中对照：自动配对、按住/点按切换、快捷键可改、翻�
           if (action === 'novel_comic_ocr') return answer(args.nativeOnly ? { available: true, nativeCorrections: {} } : { available: false });
           if (action === 'tokenize') return answer([]);
           if (action === 'novel_pdf_battery') return answer({ percent: 72 });
-          return answer(await call(action, args));
+          const result = await call(action, args);
+          return answer(intercept?.(action, args, result) ?? result);
         }
         const local = path.join(web, req.url);
         assert(local.startsWith(web + path.sep));
@@ -89,7 +91,7 @@ test('日中对照：自动配对、按住/点按切换、快捷键可改、翻�
     });
     await listenWeb(server);
     browser = await startEdge(path.join(root, 'edge'));
-    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 740, deviceScaleFactor: 1, mobile: false });
+    await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port, '/fixture.mjs');
     const until = async (expression, ms = 30000) => {
       const end = Date.now() + ms;
@@ -107,6 +109,18 @@ test('日中对照：自动配对、按住/点按切换、快捷键可改、翻�
       fs.mkdirSync(process.env.COMIC_PAIR_SHOTS, { recursive: true });
       fs.writeFileSync(path.join(process.env.COMIC_PAIR_SHOTS, name + '.png'), Buffer.from(data, 'base64'));
     };
+    if (settings) await browser.evaluate(`localStorage.setItem('megulit-pdf-reader-settings', ${JSON.stringify(JSON.stringify(settings))});true`);
+    await run({ browser, until, shot, root, jaId });
+  } finally {
+    await browser?.stop();
+    if (server) await new Promise(resolve => server.close(resolve));
+    db.close?.();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+}
+
+test('日中对照：自动配对、按住/点按切换、快捷键可改、翻页保持、对不上的页不乱配', { skip: !edge && 'Edge not installed', timeout: 90000 }, () =>
+  withReader(books, {}, async ({ browser, until, shot, root, jaId }) => {
     await browser.evaluate('window.reader();true');
 
     // 自动配对：工具栏出现「日文 / 汉化」，匹配完成后第 1 页叠着汉化第 2 页（汉化版第 1 页是制作人员页）
@@ -213,10 +227,78 @@ test('日中对照：自动配对、按住/点按切换、快捷键可改、翻�
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'novel-comic-pairs.json'), 'utf8'))[jaId], { other: null });
     await browser.evaluate(`(()=>{const s=document.querySelector('[data-pair-choice]');s.value='@auto';s.dispatchEvent(new Event('change'));})();true`);
     await until(`!document.querySelector('.nv-pair-switch').hidden && sheet(6)?.querySelector('.nv-pair-missing')`);
-  } finally {
-    await browser?.stop();
-    if (server) await new Promise(resolve => server.close(resolve));
-    db.close?.();
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
-  }
+  }));
+
+/* 150 页的书：日文和汉化各 150 页（汉化版开头多一张制作人员页） */
+function longBooks(root) {
+  const rand = manga.random(9);
+  const write = (name, pages) => {
+    const directory = path.join(root, name);
+    fs.mkdirSync(directory);
+    pages.forEach((image, n) => fs.writeFileSync(path.join(directory, String(n + 1).padStart(3, '0') + '.png'), manga.png(image)));
+    return directory;
+  };
+  const art = Array.from({ length: 150 }, (_, n) => manga.drawArt(3000 + n, 200, 280, { layout: Math.floor(rand() * 5) }));
+  return [write('長いテスト漫画 第2巻', art.map((page, n) => manga.writeText(page, 'ja', 5000 + n))),
+    write('[测试汉化组] 長いテスト漫画 第2巻 [中文]', [manga.creditsPage(5, 200, 280), ...art.map((page, n) => manga.writeText(page, 'zh', 7000 + n))])];
+}
+
+// CI 管家审 #2021：① 阅读器移走离屏页后，对照层还一直持有那一页的格子和 canvas，翻得越多占得越多；
+// ② 连续模式一屏 7 页以上时，6 项源图缓存把还在画的页清成 0×0，drawImage 出错被当成「没有对应页」。
+test('对照层：连续模式一屏 7 页以上全部画出（不把读取错误当成没有对应页）；翻 150 页后占用的格子和像素有上限', { skip: !edge && 'Edge not installed', timeout: 180000 }, () =>
+  withReader(longBooks, { width: 2200, height: 640, settings: { mode: 'flow-ltr' } }, async ({ browser, until }) => {
+    await browser.evaluate('window.handle=window.reader();true');
+    // 先缩小到一屏 7 页以上，再等匹配结果：结果一到，屏幕上这些页同时开画（源图同时在读的页多于缓存项数）
+    await until(`sheet(1)?.querySelector(':scope > canvas')`, 30000);
+    for (let k = 0; k < 3; k++) await browser.evaluate(`document.querySelector('[data-action="smaller"]').click();true`);
+    assert.equal(await browser.evaluate(`!!document.querySelector('.nv-pair-page')`), false, '缩小时匹配还没出结果');
+    await until(`document.querySelector('.nv-pair-page.is-ready')`, 120000);
+    const visible = `[...document.querySelectorAll('[data-pdf-sheet]')].filter(s=>{const r=s.getBoundingClientRect();return r.right>0&&r.left<innerWidth&&s.querySelector(':scope > canvas:not(.nv-pair-page)')})`;
+    await until(`${visible}.length >= 7 && ${visible}.every(s=>s.querySelector('.nv-pair-page.is-ready'))`, 30000);
+    // 按住看汉化：每一页补成全分辨率，同时在画的页超过源图缓存的项数
+    await browser.evaluate(`key('keydown','KeyC');true`);
+    await until(`${visible}.every(s=>s.querySelector('.nv-pair-page.is-ready[data-pair-quality="full"]'))`, 30000);
+    const pages = await browser.evaluate(`${visible}.map(s=>[s.dataset.pdfSheet, s.querySelector('.nv-pair-page').dataset.pairPages, s.querySelector('.nv-pair-missing')?.textContent||''])`);
+    assert.ok(pages.length >= 7, JSON.stringify(pages));
+    for (const [page, paired, note] of pages) {
+      assert.equal(paired, String(Number(page) + 1), `日文第 ${page} 页对汉化第 ${Number(page) + 1} 页`);
+      assert.equal(note, '');
+    }
+    // 每一页对照 canvas 确实画上了内容（不是被清空的 0×0 或白板）
+    assert.equal(await browser.evaluate(`${visible}.every(s=>{const c=s.querySelector('.nv-pair-page');if(!c.width)return false;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let dark=0;for(let i=0;i<d.length;i+=16)if(d[i]<100)dark++;return dark>50;})`), true);
+    await browser.evaluate(`key('keyup','KeyC');true`);
+
+    // 换回翻页模式，一页一页翻 150 次
+    await browser.evaluate(`(()=>{const s=document.querySelector('[data-pdf-setting="mode"]');s.value='page-ltr';s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));})();true`);
+    await until(`!document.querySelector('.nv-pdf').dataset.pdfMode.startsWith('flow')`);
+    for (let k = 0; k < 150; k++) {
+      await browser.evaluate(`key('keydown', ${k < 75 ? "'ArrowRight'" : "'ArrowLeft'"});true`);
+      if (k % 10 === 9) await until(`sheet(Number(page()))?.querySelector('.nv-pair-page.is-ready')`, 20000);
+    }
+    const stats = await browser.evaluate('handle.pairStats()');
+    const onScreen = await browser.evaluate(`document.querySelectorAll('[data-pdf-sheet]').length`);
+    assert.ok(stats.slots <= onScreen, `对照层只记屏幕上的页：${JSON.stringify(stats)}，屏幕上 ${onScreen} 页`);
+    assert.ok(stats.sources <= 8, JSON.stringify(stats));
+    assert.ok(stats.pixels <= 24_000_000 + onScreen * 4_000_000, JSON.stringify(stats));
+  }));
+
+// 自动配到远程书库（NAS 等）的书：不先整本读取，也就不会弹 HTTP 同意框；用户点「开始匹配」后才读
+test('对照版本在远程书库时，点「开始匹配」之前不读它的任何一页', { skip: !edge && 'Edge not installed', timeout: 90000 }, () => {
+  const reads = [];
+  let zhId;
+  return withReader(books, { intercept: (action, args, result) => {
+    if (action === 'novel_comic_pair' && result.pair) { zhId = result.pair.id; result.pair.remote = true; }
+    if (action === 'novel_picture_page' && args.id === zhId) reads.push(args.page ?? 'count');
+  } }, async ({ browser, until }) => {
+    await browser.evaluate('window.reader();true');
+    await until(`!document.querySelector('.nv-pair-switch').hidden && sheet(1)?.querySelector('.nv-pair-missing')`);
+    assert.equal(await browser.evaluate(`sheet(1).querySelector('.nv-pair-missing').textContent`), '远程书库的书，在菜单里点「开始匹配」后对照');
+    assert.match(await browser.evaluate(`document.querySelector('[data-pair-status]').textContent`), /点「开始匹配」后才读取/);
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.deepEqual(reads, [], '没读远程那本');
+    await browser.evaluate(`document.querySelector('[data-pair-start]').click();true`);
+    await until(`sheet(1)?.querySelector('.nv-pair-page.is-ready')`);
+    assert.ok(reads.length > 8, '点了以后才读');
+    assert.equal(await browser.evaluate(`document.querySelector('[data-pair-start]').hidden`), true);
+  });
 });

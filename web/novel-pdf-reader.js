@@ -337,6 +337,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     const slot=slots.get(page);
     if (!slot) return;
     comic.forget(page);
+    pair.forget(page);
     slots.delete(page);
     slot.remove();
   }
@@ -590,7 +591,7 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
   }
 
   function evict() {
-    let pixels=0;
+    let pixels=pair.pixels();
     const keys=[...rendered.keys()].sort((a,b)=>Number(slots.has(b))-Number(slots.has(a))||
       Number(wanted.includes(b))-Number(wanted.includes(a))||Math.abs(a-activePage)-Math.abs(b-activePage));
     for (const page of keys) {
@@ -1219,5 +1220,5 @@ export function openPdfReader(host, { api, esc, locale, id, title, format, toast
     fail(error);
   });
 
-  return { exit };
+  return { exit, pairStats: () => pair.stats() };
 }
