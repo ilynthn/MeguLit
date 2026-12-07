@@ -16,6 +16,19 @@
 
 yuzu 系各分支共用同一份钩子文件（`native/megulithook/YuzuEngine.cpp`）：分支之间只有「JIT 块注册函数怎么找」和客户机地址偏移不同（citron 的地址平移、Eden 0.0.4-rc2 之后的随机基址），写回发生在这之后，对所有分支一样。
 
+## 按客户机引擎
+
+LunaHook 的表是按作品写死地址的，表里没有的作品就没有钩子。要做到「模拟器上任意游戏」，得按游戏在主机上用的引擎来找文本入口，不靠逐作品的地址。目前的进度：
+
+| 客户机引擎 | 怎么认 | 文本入口 | 写回方式 | 已验证 | 状态 |
+|---|---|---|---|---|---|
+| Unity（IL2CPP） | 客户机内存里有 `global-metadata.dat` 这个名字（IL2CPP 运行时加载元数据用的文件名） | `TMPro.TMP_Text.set_text` / `SetText`、`UnityEngine.UI.Text.set_text`、`UnityEngine.TextMesh.set_text`。地址从 IL2CPP 运行时自己的 `MethodInfo` 记录里读出来（方法名在元数据字符串表里只有一份，找指向它的指针，再看所属的类），每部作品、每个版本都不用单独写。每个文本组件（`this`）是一条独立的流 | 参数里的 `System.String` 原地换等长空白 | 无 | 实验：默认关，模拟器进程带环境变量 `MEGULIT_GUEST_ENGINE=1` 启动才扫描。只在自造的内存映像上回放过（`selftest/guestil2cpp.cpp`），没有 Unity 的 Switch 样本可实机 |
+| Unity（表里有的作品） | 标题 ID | LunaHook 表里的 `ReadUnityString` 行和 UTF-16 直读行 | 同上 | 无 | 未实机 |
+| MAGES | 标题 ID（LunaHook 表里 `mages_readstring` 的 36 行） | 脚本文本读取函数，字符是 MAGES 字库索引 | 未做：空白要写成字库里的空白索引，得按字库表做 | 无 | 只读 |
+| 其他引擎（KiriKiri Z 移植、Siglus 移植、PROTOTYPE / ENTERGRAM 等移植框架、各厂自研） | 还认不出：没有这些引擎的 Switch 样本，没法从 NSO 里取识别特征和文本函数的签名 | 只有 LunaHook 表里按作品写的地址 | 表里是直读整串的行可写回 | 无 | 表里有的作品未实机，表里没有的作品没有钩子 |
+
+没有样本的那几行，卡在样本上：下载工的来源名单里没有 Switch 游戏，本机只有两部：OZMAFIA!! -vivace-（自研脚本引擎，Shift-JIS）和 ときめきメモリアル Girl's Side 4th Heart（Unity）。
+
 ## 读法分类
 
 读码表里每条钩子按 LunaHook 表里的读法分成下面几类。只有前两类写回。

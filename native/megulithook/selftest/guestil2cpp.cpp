@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Self-test for ..\GuestIl2cpp.h outside an emulator: a made-up guest image with a metadata string table, Il2CppClass records
+// and MethodInfo records in both layouts (metadata up to v27: name at +0x10; v29 and later: name at +0x18). Before the change a
+// Unity game that LunaHook's table does not list had no hook at all on yuzu: nothing was read and nothing could be hidden.
+// Build and run: run-guestil2cpp.cmd (PASS/FAIL per case, exit code = failures). A tree from before the change has no
+// GuestIl2cpp.h: this file does not build there.
+#include <cstdio>
+#include "../GuestIl2cpp.h"
+
+using namespace MeguLitGuestIl2cpp;
+static int failures = 0;
+static void Check(bool ok, const char *what)
+{
+  printf("%s %s\n", ok ? "PASS" : "FAIL", what);
+  if (!ok)
+    failures++;
+}
+
+// A guest image: code at 0x80004000, the metadata string table at 0x2000000000, runtime records on a heap at 0x2100000000.
+struct Image
+{
+  static constexpr uint64_t Code = 0x80004000, Strings = 0x2000000000ull, Heap = 0x2100000000ull;
+  std::vector<uint8_t> strings, heap;
+  Image() : strings(1, 0), heap(0x40, 0xCC) {}
+  uint64_t Str(const char *s)
+  {
+    uint64_t at = Strings + strings.size();
+    strings.insert(strings.end(), s, s + strlen(s) + 1);
+    return at;
+  }
+  uint64_t Put(std::initializer_list<uint64_t> words)
+  {
+    while (heap.size() % 8)
+      heap.push_back(0);
+    uint64_t at = Heap + heap.size();
+    for (uint64_t w : words)
+      heap.insert(heap.end(), (uint8_t *)&w, (uint8_t *)&w + 8);
+    return at;
+  }
+  uint64_t Class(uint64_t name, uint64_t space) { return Put({0x2100000000ull, 0, name, space, 0, 0}); }
+  // metadata up to v27: methodPointer, invoker, name, klass
+  uint64_t MethodOld(uint64_t code, uint64_t name, uint64_t klass) { return Put({code, Code + 0x10, name, klass, 0, 0}); }
+  // metadata v29 on: methodPointer, virtualMethodPointer, invoker, name, klass
+  uint64_t MethodNew(uint64_t code, uint64_t name, uint64_t klass) { return Put({code, code, Code + 0x10, name, klass, 0, 0}); }
+  Memory View() const
+  {
+    Memory m;
+    m.runs.push_back({Strings, strings.data(), strings.size()});
+    m.runs.push_back({Heap, heap.data(), heap.size()});
+    return m;
+  }
+};
+static const Setter *Find(const std::vector<Setter> &all, uint64_t method)
+{
+  for (auto &s : all)
+    if (s.method == method)
+      return &s;
+  return nullptr;
+}
+
+int main()
+{
+  for (int layout = 0; layout < 2; layout++)
+  {
+    Image g;
+    uint64_t getText = g.Str("get_text"), setText = g.Str("set_text"), SetText = g.Str("SetText"), other = g.Str("offset_text");
+    uint64_t tmpText = g.Class(g.Str("TMP_Text"), g.Str("TMPro"));
+    uint64_t uiText = g.Class(g.Str("Text"), g.Str("UnityEngine.UI"));
+    uint64_t input = g.Class(g.Str("InputField"), g.Str("UnityEngine.UI"));
+    uint64_t string = g.Class(g.Str("String"), g.Str("System"));
+    auto method = [&](uint64_t code, uint64_t name, uint64_t klass)
+    { return layout ? g.MethodNew(code, name, klass) : g.MethodOld(code, name, klass); };
+    method(Image::Code + 0x1000, getText, tmpText);
+    method(Image::Code + 0x1100, setText, tmpText);
+    method(Image::Code + 0x1200, SetText, tmpText);
+    method(Image::Code + 0x1300, SetText, tmpText); // an overload
+    method(Image::Code + 0x2000, setText, uiText);
+    method(Image::Code + 0x3000, setText, input);  // an input field is not a text box
+    method(Image::Code + 0x4000, other, tmpText);  // a name that only ends like the setter
+    method(0x7000000000ull, setText, tmpText);     // a method pointer outside the game's code: not a record
+    g.Put({setText, 0x1234, 0x5678});              // the name's address in unrelated data
+    uint64_t line = g.Put({string, 0, 5});         // a System.String object
+    uint64_t builder = g.Put({input, 0, 5});       // some other object
+
+    auto all = TextSetters(g.View(), Image::Code, Image::Code + 0x1000000);
+    const char *tag = layout ? "v29 layout" : "v24-v27 layout";
+    printf("-- %s\n", tag);
+    Check(all.size() == 4, "exactly the four text setters are found");
+    auto a = Find(all, Image::Code + 0x1100);
+    Check(a && a->space == "TMPro" && a->klass == "TMP_Text" && a->name == "set_text", "TMPro.TMP_Text.set_text");
+    Check(Find(all, Image::Code + 0x1200) && Find(all, Image::Code + 0x1300), "both TMP_Text.SetText overloads");
+    auto b = Find(all, Image::Code + 0x2000);
+    Check(b && b->space == "UnityEngine.UI" && b->klass == "Text", "UnityEngine.UI.Text.set_text");
+    Check(!Find(all, Image::Code + 0x1000) && !Find(all, Image::Code + 0x3000) && !Find(all, Image::Code + 0x4000), "a getter, another class and a look-alike name are left out");
+    Check(IsString(g.View(), line) && !IsString(g.View(), builder) && !IsString(g.View(), 0x1000), "the argument is checked to be a System.String");
+  }
+  {
+    // not a Unity game: no such names anywhere
+    Image g;
+    g.Str("drawText");
+    g.Put({Image::Code + 0x100, 0, 0});
+    Check(TextSetters(g.View(), Image::Code, Image::Code + 0x1000000).empty(), "an image without the names yields nothing");
+  }
+  printf("%d failure(s)\n", failures);
+  return failures;
+}
