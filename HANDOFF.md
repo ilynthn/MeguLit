@@ -235,7 +235,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 各版本在 RETURNCODE 指令处读整句、用引擎自己的 WORD 代码写回（draw.yurisMessage，默认不挂）；BGI / Ethornell 排版写回；读码表 docs/engine-yuris-embed.md、docs/engine-bgi-embed.md | — | t3/yuris-bgi-engine-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：CMVS（Purple software）、Majiro、Softpal ADV 在引擎把剧本文本交给消息窗口的点写回 MeguLit 文字（正文、名字、选项、回想分开处理，新钩子默认不挂）；读码表 docs/engine-cmvs-embed.md、docs/engine-majiro-embed.md、docs/engine-softpal-embed.md | — | t3/engine-gap-cmvs-majiro-softpal | 12-08 | 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
-| 魚魚棟 · Claude | 书架本地书阅读器（真实书本）也用 novel-page-curl.js 跟手卷页、热区去越界描边；窄窗口单页时底栏让出页角，四个页角都能抓（叠在 #2020 上） | — | t3/novel-reader-curl | 12-08 | 在做 |
+| 魚魚棟 · Claude | 书架本地书阅读器（真实书本）也用 novel-page-curl.js 跟手卷页、热区去越界描边；窄窗口单页时底栏让出页角，四个页角都能抓（叠在 #2020 上） | — | t3/novel-reader-curl | 12-08 | 等 CI #2036（叠在 #2020 上） |
 | 魚魚棟 · Claude | 隐含前提审计反例：新装时文字设置每存一次注音下移 3px、译文间距减 8px（docs/assumptions-audit.md「设置存储与迁移」5） | — | t3/fix-text-preset-spacing-idempotent | 12-08 | 在做 |
 | 魚魚棟 · Claude | 隐含前提审计反例：设置文件带 UTF-8 BOM 时读成空、下一次保存覆盖其余值；解析失败不再用空对象覆盖原文件（「设置存储与迁移」6） | — | t3/fix-settings-bom-keep-file | 12-08 | 在做 |
 | 魚魚棟 · Claude | 隐含前提审计反例：同写法不同读音的生词（辛い つらい / からい）下划线颜色按写法+读音确定，不再取决于数据库返回顺序（「单词状态着色」3） | — | t3/fix-word-status-reading | 12-08 | 在做 |
