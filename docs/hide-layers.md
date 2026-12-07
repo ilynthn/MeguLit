@@ -384,6 +384,13 @@ over the page.
 - **Reader**: `services/reader.cjs` → `Immersion.engine` → `dialogVisible:false` → body class `megulit-dialog-text-hidden`:
   the sentence window, the selection card and the look-up tooltip go; the placed names, options and backlog rows
   (`#megulit-place-extras`) stay.
+- **Lines that reach the kernel while the page is open** (`HookNative.source`, the native LOG detector, 2026-12-08 #2096):
+  千恋＊万花（千恋万花）, KiriKiri live: the engine's text draw also carries the backlog page's rows, and the reader read the old
+  line and brought its sentence window back over the page. With the page said open and no `close` pending, a live line that
+  is an earlier line (seen before, or glued from earlier lines) is not read and the window stays away. A line never read before
+  means the story went on (the game closed the page without saying so): the kernel takes the backlog as closed
+  (`engine-log.reset`) and reads it. Without a backlog signal nothing changes. Test: `validation/backlog-open-no-read.test.cjs`
+  (old line not read, new line brings reading back, and with no signal the lines go as on main).
 - **Lines the game lays out for its backlog page** are the engine hook's to keep out of the dialogue stream (it knows the
   caller: SiglusEngine `add_msg`'s caller, YU-RIS `es.LOG.DRAW`). This signal only moves the reader's line.
 

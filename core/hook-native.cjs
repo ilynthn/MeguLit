@@ -987,7 +987,7 @@ class HookNative{
   const next=q.rest.shift();if(!q.rest.length)this.pageQueue=null;
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
- source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;
+ source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');

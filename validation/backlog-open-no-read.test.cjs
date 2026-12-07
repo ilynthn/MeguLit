@@ -76,3 +76,23 @@ test('no backlog signal: every line, sequence and dialogue event is the one the 
  assert.ok(want.filter(e=>e[0]==='line'&&e[1]).length>=5,'the fixture holds a real session');
  assert.deepEqual(got,want);
 });
+
+/* 2026-12-08 review of #2096 (9f9c49135 dropped the rest of source()'s first line when its first version of the rule moved): the steps at the
+   top of HookNative.source() run for every line, backlog signal or not. Each assertion fails without that line. */
+test('source() still runs its entry steps: the source gates, the video stop, Utage markup, the TextRender mark',async t=>{
+ const r=await rig(t);
+ r.line('一行目、物語の始まり。');
+ /* the gates see the raw message with no origin only from source(); deliverSource/emitSource pass the line's authority and origin */
+ const gates=require('../core/source-gates.cjs'),blocks=gates.blocks,seen=[];t.after(()=>{gates.blocks=blocks;});
+ gates.blocks=(h,m,origin,load)=>{seen.push([m,origin]);return blocks(h,m,origin,load);};
+ const gone={type:'hookSource',text:'取り下げられた流れの文字列です。',sourceName:'EmbedKrkrZ',origin:'live',streamSelection:{withdrawn:true}};
+ r.clock.now+=3000;r.h.source(gone,'');gates.blocks=blocks;
+ assert.ok(seen.some(([m,origin])=>m===gone&&origin===undefined),'source() asks the source gates (core/source-gates.cjs) about the raw message');
+ assert.equal(r.read().at(-1),'一行目、物語の始まり。','a withdrawn stream\'s line is not read');
+ const stops=[];r.h.movies={stop:why=>stops.push(why)};
+ r.clock.now+=3000;r.line('二行目、映像のあとの台詞。');assert.deepEqual(stops,['the script went on'],'a line of the script stops the video');
+ r.clock.now+=3000;r.line('三行目、TextRender の流れ。','TextRender');assert.equal(r.h.trSeen,r.h.gamePid(),'a TextRender line marks the process');
+ r.h.profile={...(r.h.profile||{}),source:{...(r.h.profile?.source||{}),utageMarkup:true}};
+ r.clock.now+=3000;r.line('四行目、旅の前の日<dash=2>。');
+ assert.equal(r.read().at(-1),'四行目、旅の前の日――。','Utage <dash=2> becomes two dashes (core/utage-text.cjs), only source() does that');
+});
