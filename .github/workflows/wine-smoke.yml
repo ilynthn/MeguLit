@@ -6,6 +6,15 @@ on:
       - 'tools/wine-smoke/**'
       - 'services/macos/bottle.cjs'
       - 'tools/macos/prepare-bottle.cjs'
+  # main keeps the apt cache below where every pull request can read it (a pull request's own cache is visible to it only)
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wine-smoke.yml'
+      - 'tools/wine-smoke/**'
+      - 'services/macos/bottle.cjs'
+      - 'tools/macos/prepare-bottle.cjs'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -44,11 +53,20 @@ jobs:
         with:
           name: smoke-bridge
           path: ${{ runner.temp }}/lab/native
+      # Wine and MinGW from the Ubuntu mirror are several hundred MB; the mirror has been slow enough to run a job past its timeout
+      # (2026-12-08, wine-hide.yml). The .deb files are kept in the Actions cache, so a run downloads only what changed since.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: wine-smoke-apt-ubuntu-24.04-${{ matrix.triplet }}-v1
       - name: Install Wine with PE32 and PE32+ support
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
+          mkdir -p "$RUNNER_TEMP/apt-archives"
+          sudo find "$RUNNER_TEMP/apt-archives" -name '*.deb' -exec cp -t /var/cache/apt/archives/ {} +
           sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 gcc-mingw-w64-${{ matrix.triplet == 'i686' && 'i686' || 'x86-64' }} xvfb xauth
+          find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$RUNNER_TEMP/apt-archives/" {} +
           wine --version
       - name: Prepare synthetic game and verified runtime
         env:
