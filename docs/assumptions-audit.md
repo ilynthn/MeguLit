@@ -17,6 +17,9 @@
 | 翻译上下文预算 | 6 | 1 | 0 | 1 |
 | 封包读取 | 5 | 0 | 1 | 1 |
 | 设置存储与迁移 | 3 | 1 | 2（待修） | 1 |
+| 注音 | 3 | 0 | 0 | 1 |
+| 单词状态着色 | 1 | 1 | 1（待修） | 0 |
+| 小说对齐 | 3 | 0 | 0 | 1 |
 
 ## hook 文本去重
 
@@ -75,3 +78,35 @@
 | 5 | 新装（还没有 `gal-preferences.json`）时，文字设置存几次都不变 | **反例**（待修） | 存 `{rubyOffsetY:5, gap:4, japaneseSize:40}`，读回 `8 / -4`；照读回的再存，变成 `11 / -12`、`14 / -20`……每存一次，注音下移 3 px、译文间距少 8 px。根因：`Settings.read('text')` 合并预设时带上 `layoutVersion:22`，会话文件为空，所以合并结果没有 `spacingDefaults:1`，`gameStyle.clean` 把预设里用户自己输的值当成旧存档，又做了一次「注音 +3、间距 -8」的一次性搬移。测试：`fresh install: saving the text settings twice…`（skip，去掉 skip 即失败） |
 | 6 | 设置文件是不带 BOM 的 UTF-8 | **反例**（待修） | `services/store.cjs` 的 `readJSON` 和迁移的 `rewrite` 都直接 `JSON.parse`。文件开头有 BOM（PowerShell 5.1 的 `Set-Content -Encoding utf8`、部分编辑器的「UTF-8 with BOM」）时读成 `{}`：设置全回默认，下一次保存把文件里其余的值都覆盖掉；迁移把它当成「没有文件」，FLAG 照记。测试：`a settings file saved with a UTF-8 BOM…`（skip）。修法：读之前去掉开头的 `﻿`（`core/context-budget.cjs` 的 `migrate` 已经这么做） |
 | 7 | 两个进程同时写同一个设置文件 | 未证明 | 所有写入都是 tmp+rename（tmp 名带 pid），文件不会写坏；但读改写之间没锁，两个写者会丢一方的改动。是否只有一个写者（单实例）未测 |
+
+## 注音
+
+`core/furigana.js`（`splitReading`、`annotations`、`withGameRuby`），阅读层、生词本、例句共用。台账：#917、#1192、#1548。测试：`validation/prop-ruby-words.test.cjs`。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 一个词的读音按汉字段切开：每段正好落在一段汉字上，送假名在外面，各段读音和假名拼回去就是整词读音 | 证明 | `#917 #1192: a reading is split over the kanji runs…`（汉字段、假名段交替的生成词） |
+| 2 | 一行的注音互不重叠、都在行内；BMP 外的汉字按一个字算 | 证明 | `#917: the annotations of a line never overlap…` |
+| 3 | 游戏自己的注音替换猜的读音，不与它们重叠 | 证明 | `#1548: the game's own ruby replaces guessed readings…` |
+| 4 | 读音在相邻汉字段之间怎么分只有一种 | 未证明（固有歧义） | `splitReading` 按「前一段取最短」回溯。两段汉字夹着假名、读音里该假名出现不止一次时（`K1かK2`，读音 `かかかき`），会把 `か / かき` 分给两段，而不是 `かか / き`（实测 `splitReading("日か本","かかかき")`）。只有词典（JmdictFurigana 的 `token.ruby.parts`）能定，`annotations` 有它时优先用它 |
+
+## 单词状态着色
+
+`web/reader/word-status.js`（阅读层和书架阅读器给生词画下划线）和它查询的 `services/reader.cjs` `word_states`。台账：#658。测试：`validation/prop-ruby-words.test.cjs`，在假页面里跑真实脚本。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 有状态的词正好在它的字上画线，颜色是它等级的颜色，粗细按设置；没状态的字、关掉高亮时什么都不画 | 证明（前提：同一写法只有一行生词） | `#658: a word with a status is underlined on exactly its characters…` |
+| 2 | 一句里不同的词不超过 200 个 | 调用方保证 | `word_states` 只查前 200 个不同写法，多出来的词不画线。按 `.sentence-text` 一句一查，游戏台词和书架的句子都远小于这个数 |
+| 3 | 同一写法只有一行生词 | **反例**（待修） | 生词表按（写法、读音）存，`辛い`（つらい，等级 1）和 `辛い`（からい，等级 5）可以同时在。`word_states` 只按写法查，着色用 `new Map(rows…)` 取最后一行，颜色由 SQL 的返回顺序决定，和查词卡片上这个读音的等级对不上。测试：`#658: two saved words with one spelling…`（skip，去掉 skip 即失败）。修法：查询带上 token 的读音，或同写法多行时按读音选 |
+
+## 小说对齐
+
+`services/novel/bilingual.cjs` 的 `align`（书架日中对照）。小说阅读器的对齐、加载、翻页正被其他会话改，本节只加测试、不改代码。台账：9c9366d1d。测试：`validation/prop-ruby-words.test.cjs`。生成方式：同一套汉字词拼成日文句和中文句，每个中文句带编号（第 n 号），随机删掉一些中文句。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 对齐结果保持两版的顺序（单调），每个中文句最多给一个日文句（唯一；两句中文合给一句日文算一次） | 证明 | `9c9366d1d: the alignment keeps both editions in order…` |
+| 2 | 结果只指向存在的日文句 | 证明 | 同上 |
+| 3 | 译本一句没删时，每个日文句都对上自己的中文句 | 证明 | `9c9366d1d: when the translation drops nothing…` |
+| 4 | 真实译本（意译、拆句、合句、注释）上的准确率 | 未证明 | 属性测试只证明结构性质；准确率要靠带人工标注的真实书对，现有 `novel-*` 例子测试只覆盖几本 |
