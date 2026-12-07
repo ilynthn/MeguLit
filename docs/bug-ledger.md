@@ -13,11 +13,11 @@
 
 | 项 | 数 |
 |---|---|
-| main 上的提交（不含合并） | 4050 |
-| 台账条目 | 986 |
-| 有属性测试 | 6 |
-| 只有例子测试 | 697 |
-| 没有回归测试 | 283 |
+| main 上的提交（不含合并） | 4058 |
+| 台账条目 | 987 |
+| 有属性测试 | 10 |
+| 只有例子测试 | 695 |
+| 没有回归测试 | 282 |
 
 ### 修复最多的模块
 
@@ -234,7 +234,7 @@
 | #1001 | 2026-11-24 | fix(rugp): keep choice translations within their own record | services/original-engines/rugp | 97e2be9ab | 例子 rugp.test.cjs, cold-update-dialog.test.cjs |
 | #999 | 2026-11-24 | 修复大索引 ASAR 的 TyranoScript 游戏被认成 HTML5、原文混入中文副本 | services/original-engines/registry, services/original-engines/tyrano | 6e8f602d9 | 例子 e565-engine-readers.test.cjs |
 | #996 | 2026-11-24 | 修复 QLIE 汉化覆盖包压住日文原版时读不到底层日文 | services/original-engines/qlie | b9e452104 | 例子 chinese-build-underlay.test.cjs |
-| #995 | 2026-11-24 | 修复 NPK2 未知密钥偶尔报成索引错误 | core/nitroplus-npk | 52b87e7a7 | 例子 nitro-key-trial.test.cjs |
+| #995 | 2026-11-24 | 修复 NPK2 未知密钥偶尔报成索引错误 | core/nitroplus-npk | 52b87e7a7 | 属性 prop-pack-readers.test.cjs |
 | #993 | 2026-11-24 | 修复 KiriKiri 加密剧本的 PSB 头认不出、整款读出 0 行 | services/original-engines/cx-filter, services/original-engines/cx-worker +2 | e83a1480e | 例子 kirikiri-cx.test.cjs |
 | #986 | 2026-11-24 | fix(naninovel): fall back per block to Chinese source in classic documents | services/original-engines/naninovel | efa73f9fc | 例子 naninovel.test.cjs |
 | #989 | 2026-11-24 | fix(readers): keep readable entries when index counts overrun | services/original-engines/drv3, services/original-engines/evb +1 | 43c9907a1 | 例子 e630-engine-makers.test.cjs, patch-auto.test.cjs 等 3 个 |
@@ -678,6 +678,7 @@
 | d1395440d | 2026-11-14 | 卡面墙打磨：检视里抽卡/放卡改成无极惯性拖动（不再用按钮）：卡在卡套里只能沿套滑动、前 14px 被塑料夹住，卡底边离开卡口就自由跟手，松手按手速带惯性滑行并停在窗口内，拖到卡口上方松手就入套；抽卡时镜头拉远到毛毡工作… | web/card-maker, web/card-wall | d1395440d | 例子 card-wall-eject.test.cjs, card-wall-page.test.cjs 等 3 个 |
 | E605 | 2026-11-14 | 二轮查重与合流修复（E605）：41 个读取器各自 new TextDecoder('shift_jis') 和手写的定长档名截 NUL 解码收进 kit.SJIS / kit.cname，archive-scan 的… | services/original-engines/advhd, services/original-engines/alicesoft +40 | f3594e4c7 | 例子 e573-engine-kit.test.cjs |
 | E602 | 2026-11-14 | ShiinaRio 加密 WARC 1.2–1.7 原生解密（E602）：移植 GARbro WarcEncryption.cs 的 Decoder（DecryptIndex / Decrypt / Encrypt /… | services/adapter-packs, services/original-engines/shiinario-acos +6 | cc9f930ce | 例子 e602-warc-decrypt.test.cjs |
+| E580 | 2026-11-14 | 查重第四、五批（E580）：剧本读取器以外的引擎格式代码也合并——字体扫描改用 Ren'Py 读取器的 pickle / RPA / rpyc 分段（删掉整套复制）；Siglus .dbs 解压改用 kit.lzDis… | core/engine-font-scan, core/japanese-restore +13 | a53fd3522 | 属性 prop-pack-readers.test.cjs |
 | E599 | 2026-11-14 | 探针样本改成脱敏后 gzip 压缩整段上传（E599 补）：脚本整份（≤16MB）、封包整份或头尾各 8MB，按压缩后大小设上限（每样本 2MB，超了窗口缩到 1/4 重取；整包 8MB），本机每游戏最多读 64MB/… | services/adapter-sample, services/desensitize +2 | 8d6d3a7ab | 例子 adapter-pipeline.test.cjs, adapter-sample-compress.test.cjs 等 4 个 |
 | E596 | 2026-11-14 | 运行时读取游戏结构（E596–E599）：玩家玩着的游戏已经把自己的封包解开了，开启后（默认关，可按游戏关）在绑定后 4 分钟只读地读一次内存——native/RuntimeHarvest.exe 只拿查询/读取/等待… | Build, Release +15 | 71ae3c4f8 | 例子 runtime-harvest.test.cjs, adapter-sample-compress.test.cjs 等 5 个 |
 | E570 | 2026-11-14 | 引擎补缺组 1：System-NNN（spt 按 dword 异或解密，PRINT/SELECT 按命令顺序出行，依据公开的引擎源码）；codeX RScript 即 Liar-soft 引擎（.xfl 归档可嵌套 +… | core/library, services/original-engines/ast +4 | db662ce1b | 例子 e570-engine-readers-a.test.cjs |
@@ -896,7 +897,7 @@
 | E263 | v1.0.0 前 | 批次号，3 个文件的注释提到；首处：the auto-calibrated box probe (any game, no setup). A visible wait marker or an engine sign… | core/immersion, native/DialogBoxProbe +1 | 代码注释 | 无 |
 | E348 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：InstallShield cabinets (data1.hdr + data1.cab, data2.cab, ...) for the Japanese import (use… | core/installshield, core/japanese-import-original | 代码注释 | 例子 installshield.test.cjs |
 | E278 | v1.0.0 前 | Siglus crashed on shared strings) | core/japanese-auto | 代码注释 | 例子 japanese-auto.test.cjs |
-| E327 | v1.0.0 前 | 批次号，5 个文件的注释提到；首处：Import from a Japanese original the user already has (user 2026-11-10): a folder, its game … | core/japanese-import-original, core/zip-extract +3 | 代码注释 | 无 |
+| E327 | v1.0.0 前 | 批次号，5 个文件的注释提到；首处：Import from a Japanese original the user already has (user 2026-11-10): a folder, its game … | core/japanese-import-original, core/zip-extract +3 | 代码注释 | 属性 prop-pack-readers.test.cjs |
 | E338 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：(user 2026-11-10, The Song of Saya: the Steam build is Saya_Steam.exe + *.npk, the 2003 Jap… | core/japanese-import-original, web/app | 代码注释 | 例子 japanese-import-original.test.cjs |
 | E280 | v1.0.0 前 | 批次号，8 个文件的注释提到；首处：Japanese import (user report 2026-11-10, 装甲悪鬼村正 Chinese repack): some packages are Chinese … | core/japanese-import, desktop/src/main +6 | 代码注释 | 例子 japanese-import.test.cjs, patch-auto.test.cjs 等 3 个 |
 | E237 | v1.0.0 前 | 批次号，5 个文件的注释提到；首处：Japanese restore: a game that ships its Japanese text can be switched back to it, per engin… | core/japanese-restore, services/bridge +3 | 代码注释 | 例子 japanese-restore.test.cjs |
@@ -951,7 +952,7 @@
 | E344 | v1.0.0 前 | The Chinese patch (ck-gal.pak + fon.pak, WA2_chs.exe) keeps the Shift-JIS bytes and redraws the font atlases … | services/original-engines/aquaplus | 代码注释 | 例子 scene-engines-more.test.cjs |
 | E645 | v1.0.0 前 | –E652 engines of family F4a whose archives are documented but whose script grammar is not public: each opens … | services/original-engines/archive-scan | 代码注释 | 无 |
 | E652 | v1.0.0 前 | engines of family F4a whose archives are documented but whose script grammar is not public: each opens its | services/original-engines/archive-scan | 代码注释 | 无 |
-| E700 | v1.0.0 前 | 批次号，11 个文件的注释提到；首处：CRI CPK (ゆのはな and other CRIWARE titles): files read through cri-cpk.cjs, then the generic … | services/original-engines/archive-scan, services/original-engines/cri-cpk +9 | 代码注释 | 例子 e700-fpd.test.cjs, unity-cpk.test.cjs |
+| E700 | v1.0.0 前 | 批次号，11 个文件的注释提到；首处：CRI CPK (ゆのはな and other CRIWARE titles): files read through cri-cpk.cjs, then the generic … | services/original-engines/archive-scan, services/original-engines/cri-cpk +9 | 代码注释 | 属性 prop-pack-readers.test.cjs |
 | E356 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：Blowfish (Schneier) for CatSystem2 archives. The initial P-array and S-boxes are the hexade… | services/original-engines/blowfish, services/original-engines/catsystem2 | 代码注释 | 例子 blowfish.test.cjs, catsystem2.test.cjs |
 | E343 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：Capcom Unity Ace Attorney collections (Steam 逆転検事 1&2 御剣セレクション, GK12.exe). The dialogue of … | services/original-engines/capcom-msg, services/original-engines/scenes | 代码注释 | 例子 steam-engines.test.cjs |
 | E661 | v1.0.0 前 | DDSystem (Daisy2 / PIL / SLASH: フランス少女, 絶対階級学園, 三国恋戦記): *.dat archives "DDP2" / "DDP3", as in GARbro | services/original-engines/ddsystem | 代码注释 | 无 |
