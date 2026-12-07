@@ -79,36 +79,20 @@ img{-webkit-user-drag:none}
 .g-btn.quiet{background:none;color:var(--g-t1);border-color:var(--g-rule-strong)}
 .g-btn.quiet:hover{border-color:var(--g-gold)}
 .g-btn[aria-busy=true]{pointer-events:none;opacity:.75}
-.g-link{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--g-t2);font:inherit;font-size:13px;cursor:pointer;padding:0}
-.g-link:hover{color:var(--g-t1)}
-.g-link svg{width:14px;height:14px}
-.g-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding-bottom:12px;margin:40px 0 24px;border-bottom:1px solid var(--g-rule-strong)}
-.g-head h2,.home-page .section-header h2{margin:0;font-family:var(--g-serif);font-size:20px;font-weight:400;display:flex;align-items:center;gap:12px}
-.g-head h2::before{content:"";width:6px;height:6px;background:var(--g-gold);transform:rotate(45deg);flex:none}
+.home-page .section-header h2{margin:0;font-family:var(--g-serif);font-size:20px;font-weight:400;display:flex;align-items:center;gap:12px}
 
 
 
 /* ---------- home ---------- */
 
-.g-hero{display:grid;gap:clamp(28px,3.2vw,56px);padding:clamp(20px,2.6vw,44px) 0 8px;background:none;border:0;box-shadow:none;min-height:0}
-.g-hero.empty{grid-template-columns:minmax(0,1fr) minmax(200px,248px);grid-template-areas:"copy today"}
 .jacket{grid-area:jacket;position:relative;width:clamp(150px,13vw,232px);aspect-ratio:2/3}
 .jacket .hero-placeholder{width:100%;height:100%;object-fit:cover;display:block;border-radius:3px;box-shadow:var(--g-shadow),0 30px 60px -30px rgba(0,0,0,.6)}
 .jacket .ribbon{position:absolute;right:18%;}
-.hero-copy{grid-area:copy;display:flex;flex-direction:column;align-self:stretch;min-width:0;padding-bottom:4px}
-.greet{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 auto;padding-bottom:24px;font-size:13px;color:var(--g-t3);transition:transform 420ms var(--g-ease);will-change:transform}
-.greet b{font-weight:500;color:var(--g-t2)}
 .kicker{margin:0 0 6px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--g-gold)}
 .kicker::before{content:"";width:16px;height:1px;background:var(--g-gold)}
 
 
 
-.hero-figs{display:flex;gap:clamp(24px,2.6vw,40px);margin-top:22px}
-.hero-figs div{display:flex;flex-direction:column;gap:2px}
-.hero-figs b{font-family:var(--g-serif);font-weight:400;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums lining-nums}
-.hero-figs b small{font-family:inherit;font-size:12px;color:var(--g-t3);margin-left:4px}
-.hero-figs span{font-size:12px;color:var(--g-t3)}
-.hero-actions{display:flex;gap:10px;margin-top:24px}
 .today{grid-area:today;display:flex;padding-left:28px;}
 
 .fig{display:flex;flex-direction:column;gap:4px;text-align:left;border:0;background:none;padding:0;color:var(--g-t1);cursor:pointer;font:inherit}
@@ -197,14 +181,11 @@ img{-webkit-user-drag:none}
 @media (max-width:1080px){
   .titlebar{gap:12px}
   .top-tab{padding:0 8px}
-  .g-hero{row-gap:28px}
-  .g-hero.empty{grid-template-columns:1fr;grid-template-areas:"copy" "today"}
-  .today{padding-left:0;}
+      .today{padding-left:0;}
   
   
 }
-@media (max-width:760px){}
-@media (prefers-reduced-motion:reduce){.greet,.library-card .cover-frame{transition:none}}
+@media (prefers-reduced-motion:reduce){.library-card .cover-frame{transition:none}}
 
 /* library tiles: no panel behind the jacket, even with the glass option on */
 .library-card .game-card,.library-card .game-card:hover,.home-glass .library-card .game-card{background:none!important;border-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
@@ -272,9 +253,6 @@ img{-webkit-user-drag:none}
 .main .settings-content [role=tab],.main .settings-content .settings-tabs button{background:none!important;border-radius:0!important;padding:6px 0!important;border-bottom:1px solid transparent!important;color:var(--g-t2)}
 .main .settings-content [role=tab][aria-selected=true],.main .settings-content .settings-tabs button.active{color:var(--g-t1)!important;border-bottom-color:var(--g-gold)!important}
 @media (max-width:760px){.main .settings-layout{grid-template-columns:1fr!important}.main .settings-nav{border-right:0!important;border-bottom:1px solid var(--g-rule)!important;max-height:none}}
-.g-hero .jacket{display:block!important;}
-@media (max-width:520px){}
-@media (max-width:520px){.g-hero .jacket{display:block!important}}
 .top-tab{white-space:nowrap}
 @media (max-width:600px){.top-tab{padding:0 6px;font-size:13px}.titlebar .nav-history{display:none}}
 /* back/forward sit just left of the gear; the menu follows the logo */
@@ -286,24 +264,14 @@ img{-webkit-user-drag:none}
 .titlebar-end .nav-step:hover:not(:disabled){background:#2e211f}
 .titlebar-end .nav-history{margin:0 clamp(16px,2vw,32px) 0 0!important;padding:0!important;transform:none!important;top:auto!important;position:static!important}.titlebar-end .nav-step{transform:none!important;margin:0!important;padding:0!important}.titlebar-end .nav-step svg{display:block;width:16px;height:16px}
 /* greeting sits on top of today's figures; the hero starts higher so the shelf moves up */
-.today .greet{transform:none!important;}
 
-.hero-copy{justify-content:flex-end}
-.g-hero~*,.home-library-section .g-head{margin-top:28px}
-@media (max-width:1080px){}
 /* tab lozenge sits under the word, never through it */
 .top-tabs{align-items:stretch!important}
 .top-tab{height:100%}
 .top-tab[aria-current=page]::after{bottom:6px!important}
 /* bigger "last read" block */
-.g-hero .kicker{font-size:14px}
 
 
-.g-hero .hero-figs{margin-top:26px;gap:clamp(28px,3vw,52px)}
-.g-hero .hero-figs b{font-size:30px}
-.g-hero .hero-figs span{font-size:13px}
-.g-hero .hero-actions{margin-top:28px}
-.g-hero .hero-actions .g-btn{height:46px;padding:0 22px;font-size:15px}
 /* settings: content not cut off, sliders don't squeeze the label, smooth section scrolling */
 .main[data-kids~="settings-layout"]{padding-bottom:0!important}
 .main .settings-layout{min-height:0}
@@ -327,20 +295,15 @@ img{-webkit-user-drag:none}
 .main .settings-content .background-tools .settings-row{min-height:0;padding:12px 0}
 
 /* home hero: jacket top lines up with the greeting; jacket fills the whole block */
-.g-hero{padding-top:clamp(20px,2.4vw,36px)!important}
-.g-hero .jacket{max-height:none;transition:none}
 
 /* greeting: a small heading for the today column */
 .today{justify-content:flex-start!important;padding-top:2px}
-.today .greet{display:flex;flex-direction:column;gap:6px;}
 
 
 
 
 
 
-
-@media (max-width:1080px){.today .greet{border:0;}}
 
 /* library: search centred in the bar, tools spread evenly on both sides */
 .bar-tools.centered{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;gap:14px}
@@ -385,10 +348,7 @@ img{-webkit-user-drag:none}
 .lib-field.lib-entering::after{opacity:0;transition:none}
 @media (prefers-reduced-motion:reduce){.lib-field::after{transition:none}}
 /* jacket: as tall as the greeting + figures column (or the copy, whichever is taller); top aligned with the greeting */
-.g-hero{align-items:start!important}
 
-.g-hero .hero-copy{align-self:end}
-@media (max-width:1080px){}
 /* centred search only when there's room; otherwise it sits after the tabs */
 @media (max-width:1380px){.bar-tools.centered{position:static;transform:none;margin-left:auto}.bar-tools.centered #game-search{width:clamp(140px,18vw,240px)}}
 /* field: covers and titles only, details on hover */
@@ -415,29 +375,21 @@ img{-webkit-user-drag:none}
 .field-search #game-search{width:clamp(180px,22vw,320px);height:36px;border-radius:18px;border:0;background:rgba(0,0,0,.22);color:var(--g-t1);padding:0 16px;}
 .field-search #game-search:focus{outline:none;box-shadow:inset 0 0 0 1px var(--g-gold)}
 /* today column stays on the right until the window is genuinely narrow */
-.g-hero{grid-template-columns:auto minmax(0,1fr) clamp(220px,20vw,300px)!important;grid-template-areas:"jacket copy today"!important}
 .today{flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;border-left:1px solid var(--g-rule)!important;border-top:0!important;padding:2px 0 0 clamp(18px,2vw,28px)!important}
-.today .greet{border-bottom:1px solid var(--g-rule-strong)!important;padding:0 0 14px!important;margin:0!important}
 
 
-.today .g-link{margin-left:0!important}
 
 @media (max-width:820px){
- .g-hero{grid-template-columns:auto minmax(0,1fr)!important;grid-template-areas:"jacket copy" "today today"!important}
- .today{display:grid!important;grid-template-columns:auto repeat(3,1fr) auto;align-items:end!important;column-gap:20px;border-left:0!important;border-top:1px solid var(--g-rule)!important;padding:18px 0 0!important}
- .today .greet{border:0!important;padding:0!important;grid-column:1/-1;flex-direction:row!important;gap:12px!important}
+  .today{display:grid!important;grid-template-columns:auto repeat(3,1fr) auto;align-items:end!important;column-gap:20px;border-left:0!important;border-top:1px solid var(--g-rule)!important;padding:18px 0 0!important}
+  
  
  
- 
- .today .g-link{justify-self:end}
- 
+  
 }
 .lib-field>.field-search{position:absolute!important;left:50%;top:50%;width:auto;transform:translate(-50%,-50%)}
 .today,.today *{text-align:left}
-.today .greet{align-items:flex-start}
 /* logo +10% */
 .brand-logo{height:clamp(31px,calc(1.32vw + 17.6px),44px)!important}
-.today .greet{align-self:stretch!important;margin-right:0!important}
 .main.field-page{position:relative}
 .main.field-page>.field-search{position:absolute!important;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6}
 /* page tools (e.g. history's 字体与排版) sit at the top of their own page, right-aligned; the page name stays hidden */
@@ -484,9 +436,7 @@ img{-webkit-user-drag:none}
 
 
 
-.today .g-link{margin-top:6px!important;font-size:12px}
-.today{gap:0!important}.today .greet{margin-bottom:14px!important}
-/* clean rounded corners: no dark backing, no mask */
+.today{gap:0!important}/* clean rounded corners: no dark backing, no mask */
 .library-card .cover-frame{-webkit-mask-image:none!important;mask-image:none!important;}
 .library-card .cover-frame img,.library-card .cover-frame .cover{border-radius:6px!important;display:block}
 
