@@ -282,7 +282,7 @@ export function mountKeyHelp({ conn, provider, locale = 'zh', esc, api, toast })
   const show = () => {
     const id = provider.value, text = keyLine(id, locale);
     line.hidden = !text; line.dataset.engine = id;
-    line.innerHTML = text ? `<span class="tr-key-what">${esc(text)}</span><button type="button" class="guide-chip tr-key-get" data-key-page="${esc(id)}">${esc(keyButtonLabel(locale))} ↗</button>` : '';
+    line.innerHTML = text ? `<span class="tr-key-what">${esc(text)}</span><button type="button" class="secondary tr-key-get" data-key-page="${esc(id)}">${esc(keyButtonLabel(locale))} ↗</button>` : '';
   };
   line.addEventListener('click', event => { const b = event.target.closest('[data-key-page]'); if (b) openKeyPage(b.dataset.keyPage, { api, toast }); });
   provider.addEventListener('change', show); show();

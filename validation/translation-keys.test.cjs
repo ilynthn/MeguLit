@@ -42,10 +42,12 @@ test('the tutorial follows the chosen engine and is no longer about DeepSeek alo
  const deepl=g.engineBlockMarkup('deepl'),qwen=g.engineBlockMarkup('qwen'),baidu=g.engineBlockMarkup('baiduapi',{locale:'en'});
  assert.match(deepl,/接入 DeepL/);assert.match(deepl,/:fx/);assert.match(deepl,/data-key-page="deepl"/);
  assert.match(qwen,/接入 通义千问/);assert.match(qwen,/data-key-page="qwen"/);assert.doesNotMatch(qwen,/DeepL/);
+ for(const html of [deepl,qwen,baidu]){assert.doesNotMatch(html,/<li>[^]*?<button[^]*?<\/li>/,'the key button is not inside a step');assert.match(html,/<div class="guide-engine-head"><h3>[^<]*<\/h3><button[^>]*data-key-page=/,'the key button ends the title row');}
  assert.match(baidu,/Set up Baidu Translate/);assert.match(baidu,/Developer info/);
  const src=read('settings-guides.js');assert.match(src,/provider\.addEventListener\('change', follow\)/);assert.match(src,/data-guide-engine/);
  const settings=read('settings.js');
  assert.match(settings,/mountGuide\(\{[^)]*provider:section==='translation'\?form\.elements\.namedItem\('provider'\):null/,'the guide is given the page engine');
  assert.match(settings,/mountKeyHelp\(\{conn,provider:form\.elements\.namedItem\('provider'\)/,'the API key row gets its help line');
  assert.match(read('index.html'),/href="settings-keys\.css"/);
+ assert.match(read('translation-keys.js'),/class="secondary tr-key-get"/,'the key row uses the same capsule secondary button as 保存密钥');
 });

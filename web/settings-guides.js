@@ -179,7 +179,8 @@ export function guideEngine(provider) { return keyGuide(provider) ? provider : k
 export function engineBlockMarkup(id, { locale = 'zh', esc = s => String(s) } = {}) {
   if (!keyGuide(id)) return '';
   const facts = keyFacts(id, locale).map(f => `<span class="guide-fact" data-fact="${esc(f.kind)}">${esc(f.text)}</span>`).join('');
-  return `<h3>${esc(keyHeading(id, locale))}</h3><p class="guide-facts">${facts}</p><ol>${keySteps(id, locale).map((s, i) => `<li>${esc(s)}${i === 0 ? `<button type="button" class="guide-chip" data-key-page="${esc(id)}">${esc(keyButtonLabel(locale))} ↗</button>` : ''}</li>`).join('')}</ol>`;
+  /* the key button ends the title row, never the middle of a step (it split 「… verification [Get a key]」 in English) */
+  return `<div class="guide-engine-head"><h3>${esc(keyHeading(id, locale))}</h3><button type="button" class="guide-chip guide-key-get" data-key-page="${esc(id)}">${esc(keyButtonLabel(locale))} ↗</button></div><p class="guide-facts">${facts}</p><ol>${keySteps(id, locale).map(s => `<li>${esc(s)}</li>`).join('')}</ol>`;
 }
 function pickerMarkup(block, { locale, esc }) {
   const pick = v => v[locale] || v.zh;
