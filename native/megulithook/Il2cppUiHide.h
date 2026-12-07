@@ -420,8 +420,19 @@ namespace Il2cppUiHide
   static void Met(void *owner, int row)
   {
     if (!Names()) return;
-    __try { UnityRoles::Met(owner, row); }
-    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try
+    {
+      const size_t before = UnityRoles::Known.size();
+      UnityRoles::Met(owner, row);
+      /* 2026-12-08 live (制服カノジョ3): what the framework row found is logged once per owner, so a plate that stays drawn can be
+         told apart from an owner whose fields were not found */
+      if (UnityRoles::Known.size() != before)
+      {
+        const auto &k = UnityRoles::Known.back();
+        Msg::Log("ToMe_UIHIDE owner %s.%s fields %d %d %d %d", UnityRoles::Owners[k.row].ns, UnityRoles::Owners[k.row].klass, k.offsets[0], k.offsets[1], k.offsets[2], k.offsets[3]);
+      }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE owner %d: exception", row); }
   }
 
   // set_text of a uGUI Text or a TextMeshPro text (main thread): remember the component, and let a new name plate of the hidden
@@ -508,7 +519,13 @@ namespace Il2cppUiHide
       Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner});
       line = &Seen.back();
     }
-    if (line->name) return; // a name plate picked as the stream is not a line that takes name plates with it
+    if (line->name)
+    {
+      // a name plate picked as the stream is not a line that takes name plates with it (logged once: the live check reads it)
+      static bool told = false;
+      if (!told) { told = true; Msg::Log("ToMe_UIHIDE written text counted as a name plate (owner %p)", line->owner); }
+      return;
+    }
     if (!HaveStream) Msg::Log("ToMe_UIHIDE stream on (names)");
     Stream = tp; HaveStream = true;
     line->hidden = true; line->epoch = Epoch;
@@ -521,7 +538,7 @@ namespace Il2cppUiHide
   {
     if (On || !NameOn || !A.invoke || !component || Detaching) return;
     __try { WrittenLine(component, tp); }
-    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE written: exception"); }
   }
   // written back: the game set a new text on the line of this name plate and the bridge left it as the game drew it
   static bool LineLeft(const Hidden &h)
