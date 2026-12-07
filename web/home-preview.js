@@ -32,31 +32,43 @@ function buildShell(doc){const real=document,copy=(sel,deep)=>{const node=real.q
  bar?.querySelector('.top-tab[data-route="home"]')?.setAttribute('aria-current','page');
  return main;}
 
+/* the preview runs only while someone is looking: on screen, in a shown window, and touched in the last IDLE ms */
+const IDLE=12000,ACTIVITY=['pointermove','pointerdown','wheel','keydown','input'];
+
 export function mountHomePreview(box,{context,veil}){
  const frame=document.createElement('iframe');frame.className='hp-frame';frame.src='home-preview.html';frame.tabIndex=-1;frame.inert=true;frame.setAttribute('aria-hidden','true');
  frame.setAttribute('scrolling','no');box.append(frame);
- let view=null,cover=null,watch=null;
+ let view=null,cover=null,painted='',watch=null,queued=0,onScreen=true,active=Date.now(),napTimer=0;
  const fit=()=>{const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);box.style.aspectRatio=`${w} / ${h}`;frame.style.width=w+'px';frame.style.height=h+'px';
   frame.style.transform=`scale(${box.clientWidth/w})`;};
- const glow=()=>{if(!view||cover===null)return;if(document.documentElement.dataset.glow==='off')view.home.stopGlow();else view.home.paintGlow(cover);};
- const sync=()=>{if(!box.isConnected){stop();return;}if(!view)return;const doc=view.doc,root=doc.documentElement,src=document.documentElement;
+ const awake=()=>onScreen&&!document.hidden&&Date.now()-active<IDLE;
+ /* the glow is repainted only when its switch or the shown cover changes */
+ const glow=()=>{if(!view||cover===null)return;const off=document.documentElement.dataset.glow==='off',key=off?'off':'on:'+cover;if(key===painted)return;painted=key;
+  if(off)view.home.stopGlow();else view.home.paintGlow(cover);};
+ const syncNow=()=>{queued=0;if(!box.isConnected){stop();return;}if(!view)return;const doc=view.doc,root=doc.documentElement,src=document.documentElement;
   for(const {name} of [...root.attributes])if(!src.hasAttribute(name))root.removeAttribute(name);
   for(const {name,value} of src.attributes)root.setAttribute(name,value);
-  root.dataset.stage='home';
+  root.dataset.stage='home';if(doc.hidden)root.dataset.ui='hidden';
   const v=veil?.();if(v){root.style.setProperty('--glass-a',v.a);root.style.setProperty('--glass-s',v.s);root.style.setProperty('--glass-b',v.b+'px');}
-  doc.body.className=document.body.className;
   const back=doc.querySelector('.app-backdrop'),real=document.querySelector('.app-backdrop');if(back&&real)back.setAttribute('style',real.getAttribute('style')||'');
   glow();};
- const stop=()=>{watch?.disconnect();watch=null;resize.disconnect();removeEventListener('resize',fit);};
- const resize=new ResizeObserver(fit);resize.observe(box);addEventListener('resize',fit);fit();
+ /* many changes in one frame (a slider drag sets several variables) make one copy */
+ const sync=()=>{if(!queued)queued=requestAnimationFrame(syncNow);};
+ const wake=()=>{if(!view)return;const on=awake();view.win.megulitHomeFrameAwake?.(on);clearTimeout(napTimer);if(on)napTimer=setTimeout(wake,IDLE-(Date.now()-active)+50);syncNow();};
+ const touched=()=>{const was=awake();active=Date.now();if(!was)wake();};
+ const seen=new IntersectionObserver(entries=>{onScreen=entries.at(-1).isIntersecting;wake();});seen.observe(box);
+ for(const type of ACTIVITY)document.addEventListener(type,touched,{capture:true,passive:true});document.addEventListener('visibilitychange',wake);
+ const stop=()=>{cancelAnimationFrame(queued);clearTimeout(napTimer);watch?.disconnect();watch=null;resize.disconnect();seen.disconnect();removeEventListener('resize',fit);
+  for(const type of ACTIVITY)document.removeEventListener(type,touched,{capture:true});document.removeEventListener('visibilitychange',wake);};
+ const resize=new ResizeObserver(()=>{if(!box.isConnected){stop();return;}fit();});resize.observe(box);addEventListener('resize',fit);fit();
  frame.addEventListener('load',()=>draw().catch(error=>console.error('home preview',error)),{once:true});
  const draw=async()=>{const win=frame.contentWindow,home=await win?.megulitHomeFrame;if(!home||!box.isConnected)return;
-  view={doc:win.document,home};const main=buildShell(view.doc);sync();
-  watch=new MutationObserver(sync);watch.observe(document.documentElement,{attributes:true});watch.observe(document.body,{attributes:true,attributeFilter:['class']});
+  view={win,doc:win.document,home};const main=buildShell(view.doc);syncNow();
+  watch=new MutationObserver(sync);watch.observe(document.documentElement,{attributes:true});
   const back=document.querySelector('.app-backdrop');if(back)watch.observe(back,{attributes:true,attributeFilter:['style']});
   const ctx=context();const api=(command,args)=>command==='game_detail'&&String(args?.id||'').startsWith(SAMPLE_ID)?Promise.resolve({}):ctx.api(command,args);
   const idle=()=>{};
   home.renderHomeTV(main,{...ctx,api,model:previewModel(ctx.model,ctx.locale),navigate:idle,toast:idle,onLaunch:idle,onDetail:idle,onAdd:idle,savePreferences:async()=>{},
    onGame:g=>{cover=g?.cover||'';glow();}});
-  box.dataset.ready='1';};
- return {sync,frame};}
+  wake();box.dataset.ready='1';};
+ return {sync:syncNow,frame};}

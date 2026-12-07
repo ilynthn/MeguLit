@@ -49,6 +49,16 @@ test('主页背景: the preview is the home page itself, from the same styleshee
    inert:document.querySelector('[data-hb-preview] iframe').inert};})()`);
  assert.deepEqual(seen,{sheets:true,count:seen.count,home:true,stage:'home',backdrop:true,tab:'home',tabs:true,title:'示例作品',drawn:0,inert:true});
  assert.ok(seen.count>20,'the frame has index.html\'s stylesheets');
+ /* 明暗模式 reaches the preview (its colour scheme too), and the preview sleeps like a hidden window when nobody sees it */
+ const life=await browser.evaluate(`(async()=>{const d=__frame(),p=document.querySelector('[data-hb-preview]'),frame=()=>({hidden:d.hidden,ui:d.documentElement.dataset.ui});
+  document.documentElement.dataset.theme='light';await __wait(()=>d.documentElement.dataset.theme==='light','the light theme');const light={theme:d.documentElement.dataset.theme,scheme:getComputedStyle(d.documentElement).colorScheme};
+  document.documentElement.dataset.theme='dark';await __wait(()=>d.documentElement.dataset.theme==='dark','the dark theme');const dark=getComputedStyle(d.documentElement).colorScheme;
+  document.dispatchEvent(new PointerEvent('pointermove'));await __sleep(200);const shown=frame();
+  p.style.transform='translateY(5000px)';await __wait(()=>d.hidden,'the preview asleep');await __sleep(100);const away=frame();
+  p.style.transform='';document.dispatchEvent(new PointerEvent('pointermove'));await __wait(()=>!d.hidden,'the preview awake');await __sleep(100);return {light,dark,shown,away,back:frame()};})()`);
+ assert.deepEqual({light:life.light,dark:life.dark,shown:life.shown.hidden,away:life.away,back:life.back.hidden},
+  {light:{theme:'light',scheme:'light'},dark:'dark',shown:false,away:{hidden:true,ui:'hidden'},back:false});
+ assert.notEqual(life.shown.ui,'hidden');assert.notEqual(life.back.ui,'hidden');
 });
 
 test('主页背景: every control changes the home page in the preview',{skip:!hasEdge,timeout:180000},async t=>{
