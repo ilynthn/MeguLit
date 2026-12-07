@@ -13,7 +13,7 @@
    Every case runs in its own node process on a fresh temp MEGULIT_ROOT, so "first" is a cold first call (empty module
    and file caches of the service) and later rounds are the steady state. Nothing reads or writes a real install. */
 const {spawnSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path');
-const CASES=[...require('./cases.cjs'),...require('./web-cases.cjs')];
+const CASES=[...require('./cases.cjs'),...require('./web-cases.cjs'),...require('./reader-cases.cjs')];
 
 function args(argv){const out={only:[],runtime:process.env.MEGULIT_BENCH_RUNTIME||'',edge:false,json:'',list:false,child:''};
  for(let i=0;i<argv.length;i++){const a=argv[i];
@@ -45,7 +45,7 @@ async function runChild(name,opts){
 }
 
 function wanted(c,opts){if(opts.only.length&&!opts.only.some(p=>c.name.startsWith(p)))return false;
- if(c.needs==='runtime'&&!opts.runtime)return false;if(c.needs==='edge'&&!opts.edge)return false;return true;}
+ const needs=String(c.needs||'').split('+');if(needs.includes('runtime')&&!opts.runtime)return false;if(needs.includes('edge')&&!opts.edge)return false;return true;}
 
 const fmt=v=>Number.isFinite(v)?(v>=100?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2)):'—';
 

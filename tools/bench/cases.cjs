@@ -25,7 +25,17 @@ const sizeNote=r=>{const n=Array.isArray(r)?r.length:Array.isArray(r?.games)?r.g
 /* the tokenizer of an installed MeguLit, linked read-only into a temp root */
 function learningRoot(ctx,label){
  const root=F.makeRoot(label);if(!F.linkRuntime(root,ctx.runtime))throw Error('--runtime must be an installed MeguLit runtime folder');
- process.env.MEGULIT_ROOT=root;return root;
+ process.env.MEGULIT_ROOT=root;prebuiltIndex(root);return root;
+}
+/* a checkout that has the dictionary index (core/jmdict-index.cjs) is measured with it built, as from the second start on
+   (MEGULIT_BENCH_NO_INDEX=1 measures the first start): built once per dictionary into the temp folder, linked into each
+   case's cache, not timed */
+function prebuiltIndex(root){
+ const file=path.join(repo,'core','jmdict-index.cjs');if(!fs.existsSync(file)||process.env.MEGULIT_BENCH_NO_INDEX)return;
+ const J=require(file),files=J.sourceFiles(path.join(root,'runtime','dictionaries')),name=path.basename(J.cacheFile(J.stampOf(files)));
+ const shared=path.join(require('node:os').tmpdir(),'megulit-bench-jmdict-index',name);
+ if(!fs.existsSync(shared))J.build(files,shared);
+ fs.mkdirSync(path.join(root,'cache'),{recursive:true});fs.linkSync(shared,path.join(root,'cache',name));
 }
 const LINES=['「それにしても、今日はずいぶんと暑いですね。」','俺は彼女の言葉を聞いて、思わず立ち止まってしまった。','そのうち上の二人が戻ってくるだろう、と私は考えていた。','十分だけ待ってくれないか？　すぐに戻るから。','窓の外では、桜の花びらが静かに舞い落ちていた。','「ねえ、明日の放課後、一緒に図書館へ行かない？」'];
 
