@@ -2,8 +2,8 @@
 'use strict';
 /* 2026-12-08 SiglusEngine：名字窗、选项、回想页在引擎画字处留空以后（draw.sourceHide 的 2 / 4 / 8 位），要由 MeguLit 在原位画出来，
    否则玩家看不到说话人、选项和回想。原生钩子（native/megulithook/SiglusDraw.h）把每一行的原文、角色和屏幕位置报上来，
-   core/siglus-draw.cjs 把留空的行变成名字 / 选项行（各引擎共用的 ToMe_ENGINE_TEXT 行，core/engine-text-rows.cjs）和回想行（kind b，
-   docs/hide-layers.md），都走 hookGlyphExtra → OverlayPlacement.extras → 阅读层通道。这里断言的是到达 glyphExtra 的内容（阅读层画什么、画在哪）。
+   core/siglus-draw.cjs 把留空的行变成名字 / 选项行（各引擎共用的 ToMe_ENGINE_TEXT 行，core/engine-text-rows.cjs），
+   走 hookGlyphExtra → OverlayPlacement.extras → 阅读层通道。这里断言的是到达 glyphExtra 的内容（阅读层画什么、画在哪）。
    记录行取自 CLANNAD Steam 版 1.1.134.0 的实机日志。 */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const S=require('../core/siglus-draw.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
@@ -11,8 +11,7 @@ const P='ToMe_DRAWRUN engine=siglus ';
 const R=require('../core/engine-text-rows.cjs');
 /* one HookNative stand-in per tracker: what reaches glyphExtra, the engine text rows through the real core/engine-text-rows.cjs */
 const hosts=new WeakMap();
-const L=require('../core/engine-log.cjs');
-const pass=(t,events)=>{let h=hosts.get(t);if(!h){h={out:[],dialog:[],glyphExtra(e){h.out.push(e);},emit(e){h.dialog.push(e);},trace(){}};hosts.set(t,h);}h.out=[];for(const e of events)e.engineText?R.receive(h,e.engineText):e.engineLog?L.receive(h,e.engineLog):h.glyphExtra(e);return h.out;};
+const pass=(t,events)=>{let h=hosts.get(t);if(!h){h={out:[],glyphExtra(e){h.out.push(e);},trace(){}};hosts.set(t,h);}h.out=[];for(const e of events)R.receive(h,e.engineText);return h.out;};
 const feedAll=(t,lines)=>pass(t,lines.flatMap(l=>{const m=S.parse(P+l);assert.ok(m,'parses: '+l);return t.feed(m);}));
 const CANVAS=[1280,960];
 
@@ -99,23 +98,10 @@ test('游戏自己画的选项（没有 hid）不进通道',()=>{
  assert.deepEqual(out,[]);
 });
 
-test('回想页：每一行是一条 kind b，滚动（原点变了）用同一个 id 重发，条目清掉就收回',()=>{
+test('回想页的行（role system）不进通道：回想共用通道出来之前引擎层不藏回想页，带 hid 也不画（2026-12-08 统筹改派）',()=>{
  const t=new S.SiglusTracker({canvas:CANVAS});
- let out=feedAll(t,['run=12 role=system id=print:17e12b98 n=22 x0=0 y0=0 x1=792 y1=36 size=36 color=0 rgb=963228 hid=1 gw=36x21 text=今なお、それは降り続け、僕の体を白く覆ってい',
-  'run=13 role=system id=print:17e12b98 n=2 x0=0 y0=45 x1=72 y1=81 size=36 color=0 rgb=963228 hid=1 gw=36x1 text=く。']);
- assert.deepEqual(out,[],'条目的原点还没报');
- out=feedAll(t,['origin id=17e12b98 ox=40 oy=345']);
- assert.deepEqual(out.map(e=>[e.kind,e.text,e.rects[0]]),[['b','今なお、それは降り続け、僕の体を白く覆ってい',[40,345,36,36]],['b','く。',[40,390,36,36]]]);
- const ids=out.map(e=>e.id);
- const scrolled=feedAll(t,['origin id=17e12b98 ox=40 oy=201']);
- assert.deepEqual(scrolled.map(e=>[e.id,e.rects[0]]),[[ids[0],[40,201,36,36]],[ids[1],[40,246,36,36]]]);
- /* 带原点的行直接放 */
- const direct=feedAll(t,['run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 rgb=963228 ox=40 oy=462 hid=1 gw=36x2 text=ああ…']);
- assert.deepEqual(direct.map(e=>[e.kind,e.text,e.rects[0]]),[['b','ああ…',[40,462,36,36]]]);
- const closed=feedAll(t,['clear id=17e12b98']);
- assert.deepEqual(closed.map(e=>[e.state,e.id]).sort(),[['gone',ids[0]],['gone',ids[1]]].sort());
- /* 没隐藏的回想行（srcHide 没开 8）不进通道 */
- assert.deepEqual(feedAll(t,['run=20 role=system id=print:17e0fd38 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=273 gw=36x2 text=ああ…']),[]);
+ assert.deepEqual(feedAll(t,['origin id=17e12b98 ox=40 oy=345','run=12 role=system id=print:17e12b98 n=22 x0=0 y0=0 x1=792 y1=36 size=36 color=0 rgb=963228 hid=1 gw=36x21 text=今なお、それは降り続け、僕の体を白く覆ってい',
+  'run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=462 hid=1 gw=36x2 text=ああ…','clear id=17e12b98']),[]);
 });
 
 test('读不到画面尺寸（Gameexe #SCREEN_SIZE）就什么都不放；关掉隐藏时全部收回',()=>{
@@ -123,12 +109,12 @@ test('读不到画面尺寸（Gameexe #SCREEN_SIZE）就什么都不放；关掉
  assert.deepEqual(feedAll(blind,['origin id=16bbef8c ox=96 oy=716','run=1 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 hid=1 gw=35x1 text=朋也']),[]);
  const t=new S.SiglusTracker({canvas:CANVAS});
  const placed=feedAll(t,['origin id=16bbef8c ox=96 oy=716','run=1 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 hid=1 gw=35x1 text=朋也','run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=462 hid=1 gw=36x2 text=ああ…']);
- assert.equal(placed.length,2);
+ assert.equal(placed.length,1,'回想行不画');
  assert.deepEqual(pass(t,t.reset()).map(e=>[e.state,e.id]).sort(),placed.map(e=>['gone',e.id]).sort());
  assert.deepEqual(pass(t,t.reset()),[]);
 });
 
-test('完整链路：桥接的记录行 → HookNative → hookGlyphExtras → OverlayPlacement.extras 给阅读层的名字、选项和回想行',async t=>{
+test('完整链路：桥接的记录行 → HookNative → hookGlyphExtras → OverlayPlacement.extras 给阅读层的名字和选项',async t=>{
  const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events'),Profiles=require('../core/profiles/index.cjs');
  const tmp=p=>fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),p));
  const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
@@ -147,13 +133,12 @@ test('完整链路：桥接的记录行 → HookNative → hookGlyphExtras → O
  const say=async(...lines)=>{for(const line of lines)out.write(JSON.stringify({type:'hookEngineDraw',engine:'siglus',line:P+line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
  const drawn=()=>sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[];
  await say('origin id=16bbef8c ox=96 oy=716','run=1 role=name id=name:16bbef8c n=2 x0=0 y0=0 x1=71 y1=36 size=36 color=0 hid=1 gw=35x1 text=朋也',
-  'run=464 role=choice id=msgsel:8fe750 n=5 x0=0 y0=0 x1=180 y1=36 size=36 color=0 hid=1 gw=36x4 text=やめておく','sel id=17a03f80 n=5 box=240,836,1040,880 ox=252 oy=838',
-  'run=14 role=system id=print:17e159f8 n=3 x0=0 y0=0 x1=108 y1=36 size=36 color=0 ox=40 oy=462 hid=1 gw=36x2 text=ああ…');
- assert.deepEqual(Object.values(h.state.hookGlyphExtras||{}).map(e=>[e.kind,e.text]).sort(),[['b','ああ…'],['n','朋也'],['o','やめておく']]);
- assert.deepEqual(drawn().map(i=>[i.kind,i.text,i.rects[0]]).sort(),[['b','ああ…',[20,231,18,18]],['n','朋也',[48,358,18,18]],['o','やめておく',[126,419,18,18]]]);
+  'run=464 role=choice id=msgsel:8fe750 n=5 x0=0 y0=0 x1=180 y1=36 size=36 color=0 hid=1 gw=36x4 text=やめておく','sel id=17a03f80 n=5 box=240,836,1040,880 ox=252 oy=838');
+ assert.deepEqual(Object.values(h.state.hookGlyphExtras||{}).map(e=>[e.kind,e.text]).sort(),[['n','朋也'],['o','やめておく']]);
+ assert.deepEqual(drawn().map(i=>[i.kind,i.text,i.rects[0]]).sort(),[['n','朋也',[48,358,18,18]],['o','やめておく',[126,419,18,18]]]);
  assert.deepEqual(sent.filter(m=>m.type==='placeChoiceBoxes').at(-1).items.map(i=>i.text),['やめておく'],'选项框也给阅读层的选项叠层（注音 + 译文）');
- /* 选完、关回想：只剩名字 */
- await say('sel gone id=17a03f80','clear id=17e159f8');
+ /* 选完：只剩名字 */
+ await say('sel gone id=17a03f80');
  assert.deepEqual(drawn().map(i=>i.kind),['n']);
  /* 钩子自己的 on / off 说明不是记录 */
  await say('on: push e54a00 add_msg e7daa0 clear e7bf60');assert.deepEqual(drawn().map(i=>i.kind),['n']);

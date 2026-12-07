@@ -2480,8 +2480,6 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
     // An engine hook's own text rows beside the dialogue line (name row, choice labels) with their place on the game's canvas; read by core/engine-text-rows.cjs.
     if((s??"").StartsWith("ToMe_ENGINE_TEXT engine=",StringComparison.Ordinal)&&s.IndexOf(" ev=",StringComparison.Ordinal)>0)return s.Length<=400?new{type="hookEngineText",line=s}:null;
-    // The game's own backlog page opened or closed (core/engine-log.cjs, docs/hide-layers.md): the reader's line goes away under it.
-    if(System.Text.RegularExpressions.Regex.IsMatch(s??"",@"^ToMe_ENGINE_LOG engine=[a-z0-9]{2,12} ev=(?:open|close)$"))return new{type="hookEngineLog",line=s};
     return null;
  }
  static int[] ChoiceRect(string field){
@@ -2528,7 +2526,6 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      EngineInfo("ToMe_ARTEMIS_LAYER hooks installed")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=visible id=900 value=2")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=del id=9 00")!=null)return false;
   var engineRow=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ENGINE_TEXT engine=demo ev=text role=name id=1 x=228 y=578 size=24 canvas=1280x720 hidden=1 text=咲")));
   if(Convert.ToString(engineRow["type"])!="hookEngineText"||Convert.ToString(engineRow["line"])!="ToMe_ENGINE_TEXT engine=demo ev=text role=name id=1 x=228 y=578 size=24 canvas=1280x720 hidden=1 text=咲"||
-     Convert.ToString(Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ENGINE_LOG engine=siglus ev=open")))["type"])!="hookEngineLog"||EngineInfo("ToMe_ENGINE_LOG engine=siglus ev=opened")!=null||EngineInfo("ToMe_ENGINE_LOG engine=Siglus ev=close")!=null||
      EngineInfo("ToMe_ENGINE_TEXT engine=demo commands found")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo on")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo ev=text "+new string('a',400))!=null)return false;
   return Convert.ToString(layout["engine"])=="cs2_screen_v2"&&Convert.ToString(layout["color"])=="#b0e2ff"&&Convert.ToBoolean(layout["replacementRequested"])&&Convert.ToInt64(layout["y1"])==190&&Convert.ToString(p["type"])=="hookTextPos"&&Convert.ToInt64(p["token"])==4294967295L&&Convert.ToInt64(p["x1"])==306&&Convert.ToString(page["type"])=="hookPage"&&Convert.ToBoolean(page["same"])&&!Convert.ToBoolean(hide["visible"])&&Convert.ToBoolean(show["visible"])&&EngineInfo("ToMe_TEXTPOS_DUMP engine=cs2 line=1 record=1234")==null;
  }

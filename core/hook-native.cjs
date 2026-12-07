@@ -187,7 +187,7 @@ class HookNative{
      is shown again so the next game does not start under it */
   const P=this.pastScreen;this.pastScreen=null;clearTimeout(P?.timer);clearTimeout(this.artRecheck);this.artRecheck=null;this.artDates=0;
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
-  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);require('./siglus-draw.cjs').reset(this);require('./engine-log.cjs').reset(this);
+  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);require('./siglus-draw.cjs').reset(this);
  }
  configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;this.preferences=preferences;this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
@@ -322,15 +322,13 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookChars'){this.charRects(m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}
-   /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names, options and backlog rows (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
+   /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names and options (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
    if(m.type==='hookTextPos'&&m.engine==='pal_sprite_v1'){this.palPosition(m);return;}
    /* 2026-11-12 the engine's own text window state (KiriKiri ToMe_DIALOG): a line arriving while it is hidden is art text */
    /* 2026-12-06 Artemis: what the game's script tags did to a layer; the declared text window's state becomes hookDialog (core/artemis-dialog-layer.cjs) */
    /* an engine hook's own text rows beside the dialogue line (name row, choice labels), their place and whether the engine was handed blanks (core/engine-text-rows.cjs) */
    if(m.type==='hookEngineText'){require('./engine-text-rows.cjs').receive(this,String(m.line||''));return;}
-   /* the game's backlog page opened / closed (docs/hide-layers.md): the reader's line goes away under it and comes back */
-   if(m.type==='hookEngineLog'){require('./engine-log.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
@@ -407,9 +405,7 @@ class HookNative{
   /* 2026-12-08 an engine that knows where a name or an option stands on its own canvas (the first: Artemis text layers): the text comes
      with one box per character in canvas pixels and the canvas size, OverlayPlacement.extras scales them into the client; 'gone' takes
      the text back. The table and its consumers are the ones the font layer's names and options already use. */
-  /* kind b (2026-12-08, docs/hide-layers.md "backlog channel"): a row of the game's backlog page the engine left undrawn; up to 80 rows beside the names and options */
-  else if(m.state==='placed'&&m.kind==='b'&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){all[m.id]={id:m.id,kind:'b',text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const rows=Object.values(all).filter(v=>v.kind==='b').map(v=>v.id).sort((a,b)=>a-b);while(rows.length>80)delete all[rows.shift()];}
-  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const ids=Object.values(all).filter(v=>v.kind!=='b').map(v=>v.id).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
+  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const ids=Object.keys(all).map(Number).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
   else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
@@ -1907,13 +1903,14 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
-   /* the game draws its own names, options and backlog again: MeguLit's copies go */if(!(mask&14))require('./siglus-draw.cjs').reset(this);}
+   /* the game draws its own names and options again: MeguLit's copies go */if(!(mask&6))require('./siglus-draw.cjs').reset(this);}
   return p;}
- /* the roles the engine layer may leave undrawn right now: none while the hide is off (read mode, a calibration baseline, not bound); a choice (4) or a
-    backlog row (8) only when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas),
-    else the player would see nothing where the options are. The dialogue (1) and the name (2) need neither: the reader's own line and plate show them */
+ /* the roles the engine layer may leave undrawn right now: none while the hide is off (read mode, a calibration baseline, not bound); a choice (4) only
+    when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas), else the player would see
+    nothing where the options are. The dialogue (1) and the name (2) need neither: the reader's own line and plate show them. The backlog page (8) never:
+    MeguLit has no backlog drawn in place yet (the shared backlog channel is another session's, 2026-12-08), an undrawn backlog would be empty */
  sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.enabled!==true)return 0;
-  if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
+  mask&=7;if(mask&4&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}
  ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a})});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}

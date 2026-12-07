@@ -41,13 +41,13 @@ test('键的值域：0–15 的整数，版本层；别的值整层不用',()=>{
  for(const v of [16,-1,1.5,'3',0])assert.equal('sourceHide' in ED.settings({draw:{sourceHide:v}}),false,JSON.stringify(v));
 });
 
-test('Siglus 引擎层：正文、名字、选项、回想页四种角色都在画字处隐藏（15），签名对得上的版本都生效',()=>{
+test('Siglus 引擎层：正文、名字、选项三种角色在画字处隐藏（7），回想页留给游戏，签名对得上的版本都生效',()=>{
  for(const profile of [siglus(),Profiles.profileFor({engine:'SiglusEngine',exe:'SiglusEngine_Steam.exe'}),
   Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'})]){
-  assert.equal(Profiles.get(profile,'draw.sourceHide',null),15);
-  const t=recorder();new ED.EngineDraw({profile,transport:t});assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 srcHide=15\r\n']);
+  assert.equal(Profiles.get(profile,'draw.sourceHide',null),7);
+  const t=recorder();new ED.EngineDraw({profile,transport:t});assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 srcHide=7\r\n']);
  }
- assert.match(read('core/profiles/engines/siglus.cjs'),/draw:\{sourceHide:15\}/);
+ assert.match(read('core/profiles/engines/siglus.cjs'),/draw:\{sourceHide:7\}/);
 });
 
 test('选项和回想页只有 MeguLit 画得出来时才隐藏：阅读层不在游戏原位画字、或读不到游戏画面尺寸时只隐藏正文和名字',async t=>{
@@ -58,9 +58,12 @@ test('选项和回想页只有 MeguLit 画得出来时才隐藏：阅读层不�
  /* 画面尺寸读到了，但用户选了别的「文字显示」（阅读层不在原位画） */
  canvas([1280,960]);hook.ownTextFn=()=>false;hook.syncSourceHide();await wait(120);
  assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n');
- /* 阅读层在原位画：四种角色 */
+ /* 阅读层在原位画：正文、名字、选项 */
  hook.ownTextFn=()=>true;hook.syncSourceHide();await wait(120);
- assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=15\r\n');
+ assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=7\r\n');
+ /* 版本差分就算要了回想页（8），回想通道出来之前也不下发：回想页空着没人画 */
+ hook.profile=siglus({draw:{sourceHide:15}});hook.syncSourceHide();await wait(120);
+ assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=7\r\n');hook.profile=siglus();
  /* 读不到 Gameexe #SCREEN_SIZE：选项、回想放不了位置，留给游戏自己画 */
  canvas(null);hook.syncSourceHide();await wait(120);
  assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n');
