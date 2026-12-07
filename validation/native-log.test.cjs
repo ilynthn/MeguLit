@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // E215.2: the game's own LOG replays earlier lines in a burst. MeguLit stops reading them and hides its text until the
 // burst ends or a new line arrives; one repeated line on its own is still read.
-const test=require('node:test'),assert=require('node:assert/strict');const {HookNative}=require('../core/hook-native.cjs');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');const {HookNative}=require('../core/hook-native.cjs');
 function fixture(t){t.mock.timers.enable({apis:['setTimeout']});let now=1000;const events=[];
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>now);hook.trace=()=>{};t.after(()=>hook.stop());
  return {hook,events,line(text){hook.source({text,sourceName:'EmbedTest',origin:'live'},'');},tick(ms){now+=ms;t.mock.timers.tick(ms);},
@@ -51,4 +51,41 @@ test('a text with anything new in it, or arriving while the story moves on, is n
  const grown=BACKLOG[1]+BACKLOG[2]+'新しい文がここに続く。';f.line(grown);assert.ok(f.read().at(-1).endsWith('新しい文がここに続く。'),'its new sentence is read');assert.deepEqual(f.log(),[]);
  /* a relayout right after a line (within 2 s): not the LOG */
  f.tick(500);f.line(BACKLOG[1]+BACKLOG[2]);assert.deepEqual(f.log(),[],'the reader keeps its line');
+});
+
+/* live 千恋＊万花 2026-12-08 22:43:13–25Z (hook-events, KiriKiri Z, no backlog signal yet): the player opened the backlog 11 s after the last line.
+   The game first drew a line that is not in the story (【夕音】「では二年縛りで。…」, read as sequence 16), then 0.4 s later the backlog page's
+   five visible entries, newest first, as one text of 128 characters. The glued rule waited for 2 s without progress and the line just read
+   was that progress, so the entries went on and their last one, 「志那都荘まで行って欲しいんですけど」, was read as a new line. A page the game draws
+   again always holds the line read last; a text of earlier sentences without it is no page drawn again. */
+const SENREN=[[0,'電車を降りて、駅前でタクシーを捕まえたものの、いつの間にかうたた寝していたらしい。'],[1800,'まだ大雑把な目的地しか伝えていなかったのを思い出す。'],
+ [1600,'「志那都荘まで行って欲しいんですけど」'],[1500,'「あー……すみません。アタシはここいらに詳しくないんですよ」'],[11300,'「ですからね……奥まで行くのは勘弁してもらえますか」'],
+ [2050,'「（サービスの悪い運転手だ……）」'],[2050,'それが顔に出ていたのか、運転手が愛想笑いを浮かべながら言葉を続ける。']];
+test('live 千恋＊万花: the backlog\'s entries right after an unrelated line are still the LOG; a page drawn again holds the last line and is not',t=>{
+ const f=fixture(t);for(const [dt,s] of SENREN){f.tick(dt);f.line(s);}
+ f.tick(11550);f.line('【夕音】「では二年縛りで。更新月以外には違約金が発生しますが、よろしいですか？」');
+ const n=f.read().length;
+ f.tick(400);f.line(SENREN.slice(2).map(x=>x[1]).reverse().join(''));
+ assert.equal(f.read().length,n,'nothing of the backlog page is read');assert.deepEqual(f.log(),[true],'the reader hides its line');
+ f.tick(1600);assert.deepEqual(f.log(),[true,false]);
+});
+test('live 千恋＊万花 counterpart: a page drawn again 0.4 s after its newest line, holding that line, is read as before (no LOG)',t=>{
+ const g=fixture(t);for(const [dt,s] of SENREN){g.tick(dt);g.line(s);}
+ g.tick(400);g.line(SENREN.slice(4).map(x=>x[1]).join(''));assert.deepEqual(g.log(),[],'a page drawn again is not the LOG');
+});
+
+/* A session with no glued text (new lines, a line repeated by the script, the LOG of separate earlier lines, a page drawn again line by line,
+   a skip of read text) reads, hides and returns exactly as before the glued rule: compared with fixtures/native-log/no-glued.json, recorded
+   on main before it (MEGULIT_GOLDEN_WRITE=1 writes it again). */
+test('no glued text: every read line and LOG switch is the one the kernel gave before the glued rule',t=>{
+ const f=fixture(t),A=['一行目のせりふです。','二行目のせりふです。','三行目のせりふです。','四行目のせりふです。','五行目のせりふです。'];
+ for(const s of A){f.line(s);f.tick(2500);}
+ f.line(A[1]);f.tick(200);f.line(A[2]);f.tick(200);f.line(A[3]);f.tick(1800);
+ f.line('六行目の新しいせりふ。');f.tick(2500);f.line('「待って」');f.tick(2500);f.line('「待って」');f.tick(600);
+ f.line('七行目。');f.tick(300);f.line('六行目の新しいせりふ。');f.tick(300);f.line('七行目。');f.tick(2500);
+ f.line(A[0]);f.tick(100);f.line(A[1]);f.tick(100);f.line('八行目、物語は先へ進む。');f.tick(3000);
+ const got={read:f.read(),log:f.log()},fx=path.join(__dirname,'fixtures','native-log','no-glued.json');
+ if(process.env.MEGULIT_GOLDEN_WRITE==='1'){fs.mkdirSync(path.dirname(fx),{recursive:true});fs.writeFileSync(fx,JSON.stringify(got,null,1)+'\n');}
+ const want=JSON.parse(fs.readFileSync(fx,'utf8'));assert.ok(want.read.length>=6&&want.log.length>=1,'the fixture holds a real session');
+ assert.deepEqual(got,want);
 });

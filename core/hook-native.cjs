@@ -1131,7 +1131,11 @@ class HookNative{
       bridge hands the burst over as a single text: five earlier lines glued together, so no key above matched an earlier line. A text made of
       nothing but lines read lately (the last 40, as above), at least two of them real sentences, arriving while the story has not moved on
       for 2 s (the same evidence as above), is the LOG. Short lines alone (「うん」「はい」) never make one: a new line built of them is read. */
-   if(!L.seen.has(key)&&key.length>=12&&(L.active||now-(progressWas||0)>=2000)&&HookNative.gluedLines(key,recent)){
+   /* the 2 s without progress keeps a page the game draws again right after its newest line from being taken for the LOG; such a page always
+      holds the line read last (or is a part of it). A text of earlier sentences outside it is no page drawn again (live 千恋＊万花 22:43:25Z: a line not in the story
+      came 0.4 s before the backlog's entries) */
+   const lastRead=recent.length?recent[recent.length-1]:'',quiet=L.active||now-(progressWas||0)>=2000||!!lastRead&&!key.includes(lastRead)&&!lastRead.includes(key);
+   if(!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
