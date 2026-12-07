@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,cmvsMessage:false,cmvsChoiceText:null,majiroMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,cmvsMessage:false,cmvsChoiceText:null,majiroMessage:false,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -321,7 +321,7 @@ test('engine profiles enable only their declared draw permissions, including Uta
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
  /* the message draw call of a recognised old Majiro build takes blanks while the dialogue is hidden (native/megulithook/MajiroMessage.h) */
- const declared={utage,majiro:{...expected,majiroMessage:true}};
+ const declared={utage,majiro:{...expected,majiroMessage:true},softpal:{...expected,softpalMessage:true}};
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
