@@ -55,7 +55,7 @@ function lookup(form,l){
 const R={
  anki:T('Anki 复习','Anki review','Anki 復習'),local:T('本地复习','Local review','ローカル復習'),
  default:T('默认','Default','既定'),noAnki:T('不用 Anki','No Anki needed','Anki 不要'),
- what:T('复习什么','What','内容'),when:T('多久一次','How often','間隔'),needs:T('需要','Needs','必要なもの'),record:T('记录','Records','記録'),
+ what:T('复习什么','What','内容'),when:T('多久一次','How often','間隔'),needs:T('需要','Needs','必要'),record:T('记录','Records','記録'),
  ankiRecord:T('答卡直接记进 Anki，和在 Anki 里复习一样','Answers go straight into Anki, the same as reviewing in Anki','答えはそのまま Anki に記録され、Anki で復習したのと同じです'),
  localRecord:T('每过一个词记一次复习，算进你的复习次数','Each word you pass counts as one review in your totals','1 語進むごとに復習 1 回として記録されます'),
  ankiWhat:T('你选的 Anki 牌组里今天到期的卡；默认就是「Anki 制卡」存卡的牌组','Cards due today in the Anki deck you pick; by default the deck your Anki cards are saved to','選んだ Anki デッキで今日が期限のカード。既定は「Anki カード」の保存先デッキです'),
