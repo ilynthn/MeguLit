@@ -156,7 +156,7 @@ sealed class PendingEmbed {public ThreadParam tp;public string text;public strin
 static volatile bool TranslateMode;static long EmbedSerial;
 static bool Printer(string code){return (code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:");}
 /* #696 review: embedded translation of a line that is neither a Naninovel printer nor a veiled Unity setter is answered later (FinishEmbed). While that is so, the selected stream is the only one that waits: LunaHost wakes every wait for a line with any answer for that line, so a Japanese twin's passthrough answer would end the selected stream's wait without its translation, and the translation would be written into the twin. Its twins are never written back in that state anyway (LastEmbedCovered stays false), so WantEmbed keeps them off. */
-/* 2026-12-08 (yuzu, ときめきメモリアル4): an emulator hook writes into the guest string in place (native/megulithook/YuzuGuestText.h): the
+/* 2026-12-08 (yuzu, ときめきメモリアル Girl's Side 4th Heart): an emulator hook writes into the guest string in place (native/megulithook/YuzuGuestText.h): the
    guest cannot hold a longer string and its font cannot be assumed to draw a translation, so such a stream is only ever blanked, in
    embedded-translation mode too, and MeguLit draws the translation */
 static bool GuestText(string code){return (code??"").EndsWith(":JIT:YUZU",StringComparison.Ordinal);}

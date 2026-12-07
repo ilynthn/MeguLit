@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// MeguLit 2026-12-08 (yuzu, ときめきメモリアル4: hide mode left the game's own text on screen). A Switch game draws its text
+// MeguLit 2026-12-08 (yuzu, ときめきメモリアル Girl's Side 4th Heart: hide mode left the game's own text on screen). A Switch game draws its text
 // with its own renderer inside the emulated machine, so the GDI, glyph and GPU hide layers on the emulator process never see a
 // glyph of it. The LunaHook yuzu hook already holds the guest string the game is about to draw; the only place the original can
 // be hidden is that string. Streams listed here are write-back streams (EMBED_ABLE): the bridge answers each line with its
@@ -35,7 +35,7 @@ namespace MeguLitYuzu
   inline const GuestString *Writable(uint64_t title, uint32_t em)
   {
     static const GuestString table[] = {
-        // ときめきメモリアル4: the line setter (name x1, dialogue x2) of 1.0.0 and of 1.1.0
+        // ときめきメモリアル Girl's Side 4th Heart: the line setter (name x1, dialogue x2) of 1.0.0 and of 1.1.0
         {0x0100B0100E26C000ull, 0x817e7da8, 2, 0},
         {0x0100B0100E26C000ull, 0x8154C5E0, 2, 0},
     };

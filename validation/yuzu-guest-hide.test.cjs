@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-08 yuzu, ときめきメモリアル4（心跳回忆4）: in hide mode the game's own text stayed on screen. The user's log had
+/* 2026-12-08 yuzu, ときめきメモリアル Girl's Side 4th Heart（心跳回忆 女生版4）: in hide mode the game's own text stayed on screen. The user's log had
    "thread 0100B0100E26C000 BQXN2@817E7DA8:JIT:YUZU embed=False": the LunaHook yuzu hook was read-only, and the GDI / glyph / GPU
    hide layers on the emulator never see text the game draws inside the emulated machine. The dialogue setters listed in
    native/megulithook/YuzuGuestText.h are now write-back streams whose blanked answer is laid over the guest string in place
@@ -30,7 +30,7 @@ test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', ()
  assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,2,'no other place makes a yuzu hook writable');
  const table=read('native/megulithook/YuzuGuestText.h').match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)[1];
  const rows=[...table.matchAll(/\{(0x[0-9A-Fa-f]+)ull, (0x[0-9A-Fa-f]+), (\d), (\d)\}/g)].map(m=>[m[1],m[2].toLowerCase(),+m[3],+m[4]]);
- assert.deepEqual(rows,[['0x0100B0100E26C000','0x817e7da8',2,0],['0x0100B0100E26C000','0x8154c5e0',2,0]],'ときメモ4 dialogue setters only');
+ assert.deepEqual(rows,[['0x0100B0100E26C000','0x817e7da8',2,0],['0x0100B0100E26C000','0x8154c5e0',2,0]],'GS4 dialogue setters only');
 });
 
 test('嵌入翻译模式下 yuzu 流直接回空白版，不等译文', () => {

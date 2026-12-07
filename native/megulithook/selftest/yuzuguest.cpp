@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Self-test for ..\YuzuGuestText.h outside the emulator: the guest System.String is a plain struct, the hook's filter is the
-// same rule as LunaHook F0100982015606000 (ときめきメモリアル4 1.0.0: line breaks and "\n" escapes become one space), the answers
+// same rule as LunaHook F0100982015606000 (ときめきメモリアル Girl's Side 4th Heart 1.0.0: line breaks and "\n" escapes become one space), the answers
 // are what EmbedTextPolicy.Hide / Mark return for that line. Replays the user's yuzu session of 2026-12-07 (hook-diagnostics:
 // BQXN2@817E7DA8:JIT:YUZU, mode=hide, "embed=False"; reader: 「ヤッベー…… これマジでカッコイイじゃん！」 21 chars): the original
 // stayed on screen because nothing wrote the guest string. Build and run: run-yuzuguest.cmd (PASS/FAIL per case, exit code =
@@ -65,13 +65,13 @@ static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &
 
 int main()
 {
-  // the streams that are written: ときめきメモリアル4's dialogue setters, nothing else
+  // the streams that are written: Girl's Side 4th Heart's dialogue setters, nothing else
   Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8) && MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8)->arg == 2,
-        "ときメモ4 1.0.0 dialogue setter (x2) writes back");
-  Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x8154C5E0) != nullptr, "ときメモ4 1.1.0 dialogue setter writes back");
+        "GS4 1.0.0 dialogue setter (x2) writes back");
+  Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x8154C5E0) != nullptr, "GS4 1.1.0 dialogue setter writes back");
   Check(!MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x81429f54) && !MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x8180633c) &&
             !MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x81DB3210),
-        "ときメモ4 choices, help and the other 1.1.0 stream stay read-only");
+        "GS4 choices, help and the other 1.1.0 stream stay read-only");
   Check(!MeguLitYuzu::Writable(0x010079201BD88000ull, 0x817e7da8) && !MeguLitYuzu::Writable(0x0100982015606000ull, 0x817e7da8),
         "another title at the same address stays read-only");
 
