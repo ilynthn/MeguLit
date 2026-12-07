@@ -40,6 +40,8 @@ namespace Il2cppUiHide
   typedef void *(*icall_t)(const char *);
   struct Api { class_of_t class_of; method_t method; parent_t parent; invoke_t invoke; unbox_t unbox; gc_new_t gc_new; gc_free_t gc_free; icall_t icall; };
   static Api A{};
+  static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
+  static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
   static volatile LONG Armed = 0, On = 0, NameOn = 0, Detaching = 0;
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
@@ -282,7 +284,7 @@ namespace Il2cppUiHide
       if (way)
       {
         if (way == 2) saved = colour.a;
-        Hidden h{component, nullptr, A.gc_new(component, false), saved, name, line, way};
+        Hidden h{component, nullptr, Keep(component), saved, name, line, way};
         if (!SetTextAlpha(h, 0.f)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip name: text alpha refused (%s)", Why); return; }
         Shown.push_back(h);
         Msg::Log("ToMe_UIHIDE hide name by text %s, kept %.2f", way == 1 ? "alpha" : "colour", saved);
@@ -292,7 +294,7 @@ namespace Il2cppUiHide
     void *renderer = Call(component, "get_canvasRenderer");
     if (!renderer) { Msg::Log("ToMe_UIHIDE skip %s: no canvas renderer (%s)", name ? "name" : "line", Why); return; }
     if (!Alpha(renderer, saved)) { Msg::Log("ToMe_UIHIDE skip %s: no alpha (%s)", name ? "name" : "line", Why); return; }
-    Hidden h{component, renderer, A.gc_new(component, false), saved, name, line, 0};
+    Hidden h{component, renderer, Keep(component), saved, name, line, 0};
     if (!SetAlpha(renderer, HiddenValue)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip %s: refused (%s)", name ? "name" : "line", Why); return; }
     Shown.push_back(h);
     Msg::Log("ToMe_UIHIDE hide %s by %s, kept %.2f", name ? "name" : "line", WayName(), saved);
@@ -376,6 +378,7 @@ namespace Il2cppUiHide
         !Get(runtime, (p + "gchandle_new_weakref").c_str(), M.weak) || !Get(runtime, (p + "gchandle_get_target").c_str(), M.target) ||
         !Get(runtime, (p + "gchandle_free").c_str(), M.release))
       M = UnityRoles::Meta{};
+    M.narrow = p == "mono_";
   }
   static void Start(bool (*installFrame)(), void (*installOwners)())
   {
@@ -403,6 +406,7 @@ namespace Il2cppUiHide
   {
     if (InterlockedExchange(&Armed, 1)) return;
     A.icall = nullptr;
+    GcNarrow = true;
     if (!Get(mono, "mono_object_get_class", A.class_of) || !Get(mono, "mono_class_get_method_from_name", A.method) || !Get(mono, "mono_class_get_parent", A.parent) ||
         !Get(mono, "mono_runtime_invoke", A.invoke) || !Get(mono, "mono_object_unbox", A.unbox) ||
         !Get(mono, "mono_gchandle_new", A.gc_new) || !Get(mono, "mono_gchandle_free", A.gc_free))
@@ -416,6 +420,32 @@ namespace Il2cppUiHide
   static bool Enabled() { return A.invoke && On; }
   // the name plates are watched for either hide: the renderer hide of the line takes them with it, the name hide alone as well
   static bool Names() { return A.invoke && (On || NameOn); }
+  // which runtime call of UnityRoles::Met raised, logged once (2026-12-08 live: 制服カノジョ3, Mono, raised on every owner)
+  static void MetWhy(void *owner, int row)
+  {
+    static bool told = false;
+    if (told) return;
+    told = true;
+    auto &M = UnityRoles::M;
+    void *klass = nullptr, *field = nullptr;
+    const char *name = "?";
+    int offset = -1;
+    uintptr_t handle = 0;
+    int step = 0;
+    __try
+    {
+      step = 1; klass = M.class_of(owner);
+      step = 2; name = M.class_name(klass);
+      step = 3; field = M.field(klass, UnityRoles::Owners[row].fields[0].name);
+      step = 4; offset = field ? M.offset(field) : -2;
+      step = 5; handle = M.weak(owner, 0); if (M.narrow) handle = (uint32_t)handle;
+      step = 6; M.target(handle);
+      step = 7; M.release(handle);
+      step = 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Msg::Log("ToMe_UIHIDE owner %d: exception, owner %p class %p %s field %p offset %d handle %llx, raised at step %d", row, owner, klass, name ? name : "-", field, offset, (unsigned long long)handle, step);
+  }
   // UnityEngine.cpp, the entry of a framework owner's site method (main thread): UnityRoles.h keeps the owner
   static void Met(void *owner, int row)
   {
@@ -432,7 +462,7 @@ namespace Il2cppUiHide
         Msg::Log("ToMe_UIHIDE owner %s.%s fields %d %d %d %d", UnityRoles::Owners[k.row].ns, UnityRoles::Owners[k.row].klass, k.offsets[0], k.offsets[1], k.offsets[2], k.offsets[3]);
       }
     }
-    __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE owner %d: exception", row); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { MetWhy(owner, row); }
   }
 
   // set_text of a uGUI Text or a TextMeshPro text (main thread): remember the component, and let a new name plate of the hidden

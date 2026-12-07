@@ -97,7 +97,8 @@ static void *MetaField(void *k, const char *name) {
 static int MetaOffset(void *f) { return (int)(offsetof(Obj, slots) + ((intptr_t)f - 1) * sizeof(void *)); }
 static const char *MetaName(void *k) { return ((Klass *)k)->name; }
 static const char *MetaSpace(void *k) { return ((Klass *)k)->ns; }
-static uintptr_t MetaWeak(void *o, int) { handles.push_back(o); return handles.size(); }
+static uintptr_t dirtyHigh = 0; // a 32-bit export that leaves the upper half of rax set (Mono, 2026-12-08 live)
+static uintptr_t MetaWeak(void *o, int) { handles.push_back(o); return handles.size() | dirtyHigh; }
 static void *MetaTarget(uintptr_t h) { return h && h <= handles.size() ? handles[h - 1] : nullptr; }
 static void MetaRelease(uintptr_t h) { if (h && h <= handles.size()) handles[h - 1] = nullptr; }
 static Klass TextClass{"UnityEngine.UI", "Text"}, TmpBase{"TMPro", "TMP_Text"}, TmpClass{"TMPro", "TextMeshProUGUI", &TmpBase};
@@ -315,6 +316,15 @@ int main() {
   Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
   Check(plateA.renderer.alpha == 1.f && Il2cppUiHide::Seen.empty(), "without draw.unityNameHide the name plate stays and nothing is watched");
   InterlockedExchange(&Il2cppUiHide::NameOn, 1);
+
+  // 14b. Mono's 32-bit handles: the upper half of the returned register is not part of the handle
+#ifndef UIHIDE_BEFORE_NAMES
+  utage(); UnityRoles::M.narrow = true; dirtyHigh = (uintptr_t)0x281 << 32;
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "a 32-bit handle with garbage above it still finds its owner the next time");
+  UnityRoles::M.narrow = false; dirtyHigh = 0;
+#endif
 
   // 15. the bridge dies while a name plate is hidden: the detach gives it back and later frames leave it
   utage();

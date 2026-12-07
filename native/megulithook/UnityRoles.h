@@ -55,6 +55,10 @@ namespace UnityRoles
     uintptr_t (*weak)(void *object, int trackResurrection); // 32 bits in Mono and older IL2CPP, pointer-sized in newer IL2CPP
     void *(*target)(uintptr_t handle);
     void (*release)(uintptr_t handle);
+    /* the runtime's handles are 32 bits (Mono's exports): only the low half of the returned register is the handle. 2026-12-08 live,
+       制服カノジョ3 (Unity 6 Mono x64): mono_gchandle_new_weakref left the upper half of rax set, and the whole value handed to
+       mono_gchandle_get_target raised */
+    bool narrow;
   };
   static Meta M{};
   static bool Ready() { return M.class_of && M.parent && M.field && M.offset && M.class_name && M.class_namespace && M.weak && M.target && M.release; }
@@ -113,6 +117,7 @@ namespace UnityRoles
     }
     if (!any) return; // a class of that name without these fields: not this framework's
     entry.handle = M.weak(owner, 0);
+    if (M.narrow) entry.handle = (uint32_t)entry.handle;
     if (!entry.handle) return;
     if (Known.size() >= 32) { M.release(Known[0].handle); Known.erase(Known.begin()); }
     Known.push_back(entry);
