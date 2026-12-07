@@ -37,7 +37,10 @@ html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not
 
 /* 游戏内面板: the preview is the reader's own panel (web/reader/panel-preview.html) on a game screen, scaled into the box by
    settings-preview.js; it cannot be clicked. The layer the slider under the pointer changes is marked inside it (panel-preview.css). */
-html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-stage.sp-real{position:relative;overflow:hidden;border-radius:10px}
+/* 实时预览 sits in the same rounded glass card as the other cards of Settings (.tr-conn): 2026-12-08 acceptance, the square
+   hairline frame around a rounded game screen did not belong to the page */
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-preview{padding:12px!important;border:0!important;border-radius:16px!important;background:var(--mgc-glass)!important;box-shadow:inset 0 0 0 1px var(--mgc-glass-line),var(--mgc-glass-shadow)!important;-webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important}
+html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-stage.sp-real{position:relative;overflow:hidden;border-radius:8px}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-stage.sp-real .sp-real-screen{position:absolute;top:0;left:0;display:block;min-height:0;padding:0;margin:0;border-radius:0;transform-origin:0 0;background:none!important;overflow:hidden}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-stage.sp-real .sp-real-screen::before{content:none}
 html:not(#c1):not(#c2):not(#c3):not(#c4):not(#c5):not(#c6):not(#c7):not(#c8):not(#c9):not(#c10):not(#c11) body .main .settings-content .sp-stage.sp-real iframe{display:block;width:100%;height:100%;border:0;background:transparent;pointer-events:none}

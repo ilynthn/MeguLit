@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 设置 → 游戏里 → 游戏内面板 的实时预览（店主 2026-12-08：「这都是假的啊 我要真实的」）。
+/* 设置 → 游戏中 → 游戏内面板 的实时预览（店主 2026-12-08：「这都是假的啊 我要真实的」）。
    web/settings-preview.js 把这一页以 iframe 嵌进设置页。这里和游戏阅读层（bootstrap.js）、书架点读宿主（library-bootstrap.js）
    加载同一份模块（module-list.js），所以 Alt+T 菜单、对话记录、点读框就是游戏里那一个：同样的结构、类名、样式表和设置。
    只换宿主：
@@ -116,7 +116,9 @@ try{
  /* 游戏宿主（bootstrap.js）在内嵌页加的「扫描游戏界面文字」也装上，菜单和游戏里一页不差（预览里点不到） */
  installGameUiScan(b);
  window.__megulitMode?.set('translation');b.galStatus?.({bound:true,interfaceMode:'translation'});document.body.classList.add('megulit-gal-bound');
- b.galLayout?.({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});
+ /* 游戏窗口的大小：设置页按预览框的宽度改这一页的宽度，和游戏窗口改大小时一样重新报给面板 */
+ const layout=()=>b.galLayout?.({clientX:0,clientY:0,clientWidth:innerWidth,clientHeight:innerHeight,surfaceWidth:innerWidth,surfaceHeight:innerHeight});
+ layout();addEventListener('resize',()=>{layout();if(glassOn)window.__megulitGlassReport?.();});
  ready=true;
 }catch(e){error=String(e?.stack||e);document.querySelector('#reader-status').textContent=String(e);}
 

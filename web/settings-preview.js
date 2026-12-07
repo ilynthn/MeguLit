@@ -172,10 +172,12 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
  const fit=()=>{const stage=box.querySelector('.sp-stage'),scene=stage?.querySelector('.sp-scene');if(!scene)return;scene.style.transform='';stage.style.height='';
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
- /* the real panels: a whole game screen, scaled to the box width and to at most ~42% of the window's height */
- const fitReal=()=>{const stage=box.querySelector('.sp-stage'),screen=stage?.querySelector('.sp-real-screen');if(!screen)return;const chrome=box.offsetHeight-stage.offsetHeight,
-  z=Math.max(.2,Math.min(1,stage.clientWidth/FRAME.w,(Math.round(innerHeight*.42)-chrome)/FRAME.h));screen.style.transform='scale('+z.toFixed(4)+')';
-  screen.style.left=Math.max(0,Math.round((stage.clientWidth-FRAME.w*z)/2))+'px';stage.style.height=Math.round(FRAME.h*z)+'px';};
+ /* the real panels: a whole game screen as wide as the box (never enlarged), so the panel's own text stays readable (2026-12-08
+    acceptance: capped at 42% of the window height it was ~546 px wide at 1360×860 and the text ~5 px). The box is not pinned
+    (unify.css), so its height is free. A box wider than the screen gets a wider game screen at 1:1 instead of empty sides. */
+ const fitReal=()=>{const stage=box.querySelector('.sp-stage'),screen=stage?.querySelector('.sp-real-screen');if(!screen)return;
+  const z=Math.max(.2,Math.min(1,stage.clientWidth/FRAME.w)),w=Math.max(FRAME.w,Math.floor(stage.clientWidth/z));screen.style.transform='scale('+z.toFixed(4)+')';
+  if(screen.style.width!==w+'px')screen.style.width=w+'px';stage.style.height=Math.round(FRAME.h*z)+'px';};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
   v,readerLayout);else{real.render(v,activeKind(),box.dataset.part||'');fitReal();}if(section==='text'){fit();textGuides(box,t);}});};
  /* the setting under the pointer, focused or being changed is the one marked; the chip names it */

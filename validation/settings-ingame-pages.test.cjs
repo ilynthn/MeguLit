@@ -136,7 +136,8 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   out.surface=doc().documentElement.dataset.megulitMenuSurface;out.tabs=doc().querySelectorAll('.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key]').length;
   /* the other two tabs show the real log and lookup card */
   for(const [page,sel] of [['log','.megulit-backlog[data-open] .megulit-log-item'],['card','body>.megulit-selection-card .megulit-word-heading']]){document.querySelector('.settings-content [data-page='+page+']').click();
-   await __wait(()=>doc().querySelector(sel),'the real '+page);out[page]=doc().querySelectorAll(sel).length;}
+   await __wait(()=>doc().querySelector(sel),'the real '+page);out[page]=doc().querySelectorAll(sel).length;
+   if(page==='log')out.logMotion=getComputedStyle(doc().querySelector('.megulit-backlog[data-open] .megulit-log-list')).animationDuration;}
   out.leak=localStorage.getItem('megulit-backlog-session');return out;})()`);
  assert.equal(shown.label,'背景样式');
  assert.deepEqual(shown.image,['surface','image','panel']);
@@ -152,7 +153,20 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  assert.equal(shown.surface,'glass');assert.ok(shown.tabs>=8,'the real category bar: '+shown.tabs);
  assert.equal(shown.log,4,'the real dialogue log with its lines');assert.equal(shown.card,1,'the real lookup card');
  assert.equal(shown.leak,null,'the lines of the preview stay in the preview');
+ assert.ok(parseFloat(shown.logMotion)>0,'the real dialogue log opens with its own animation, as in game: '+shown.logMotion);
  assert.equal((await saved()).panels['surfaces.menu'],'glass');
+ /* 2026-12-08 acceptance: the preview was capped at 42% of the window height, so at 1360×860 the game screen was ~546 px wide in a
+    927 px box and the panel's text ~5 px. The game screen now fills the box's width (1:1 at most), at every window size; the panels
+    keep their own transitions; the box is the rounded glass card of the other Settings cards. */
+ const size=async(w,h)=>{await browser.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  return browser.evaluate(`(async()=>{document.querySelector('.settings-content [data-page=menu]').click();await __sleep(800);const p=document.querySelector('.sp-preview'),stage=p.querySelector('.sp-stage'),screen=stage.querySelector('.sp-real-screen');
+   const doc=p.querySelector('iframe').contentDocument;await __wait(()=>doc.querySelector('.megulit-cn-dialog[open]'),'the menu');const s=stage.getBoundingClientRect(),r=screen.getBoundingClientRect(),m=doc.querySelector('.megulit-cn-dialog[open]');
+   return {fill:r.width/s.width,scale:r.width/screen.offsetWidth,menu:m.getBoundingClientRect().width*r.width/screen.offsetWidth/s.width,radius:parseFloat(getComputedStyle(p).borderTopLeftRadius)};})()`);};
+ for(const [w,h] of [[1360,860],[1280,720],[1920,1080]]){const fit=await size(w,h);
+  assert.ok(fit.fill>.98,`${w}×${h}: the game screen fills the box's width: ${JSON.stringify(fit)}`);
+  assert.ok(fit.scale>.75,`${w}×${h}: the panels are drawn at ≥75% of their size, so their text reads: ${JSON.stringify(fit)}`);
+  assert.ok(fit.menu>=.4,`${w}×${h}: the Alt+T menu takes ≥40% of the box's width: ${JSON.stringify(fit)}`);
+  assert.ok(fit.radius>=12,'the rounded card frame: '+fit.radius);}
 });
 
 test('文字与注音: the most used settings come first and the preview marks what a slider changes',{skip:!hasEdge,timeout:300000},async t=>{

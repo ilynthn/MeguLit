@@ -9,4 +9,3 @@ html body.megulit-panel-preview[data-part] :is(.megulit-cn-dialog[open],.megulit
 html body.megulit-panel-preview:is([data-part=image],[data-part=glass]) :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card)>:not(.megulit-menu-bg){opacity:.15!important}
 html body.megulit-panel-preview[data-part=panel] .mg-preview-scene::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.45)}
 html body.megulit-panel-preview[data-part=panel] :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card){box-shadow:0 0 0 1px #edb56e,0 0 30px -6px #edb56e!important}
-body.megulit-panel-preview *{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important}
