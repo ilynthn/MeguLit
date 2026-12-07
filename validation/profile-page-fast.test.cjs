@@ -106,3 +106,68 @@ test('bridge profile_local reads this PC only: numbers, name, cached picture and
  assert.equal(local.banner,WEBP);
  assert.equal(sent,0,'nothing goes to the relay');
 });
+
+/* two small pictures that differ, for a cover and for the banner the relay changes */
+const PNG_A='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const PNG_B='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+
+test('the second visit draws the kept signature, games and banner on the first frame; the relay\'s changes fade in without a flash',{skip:!hasEdge,timeout:300000},async t=>{
+ const {browser,fake}=await openApp(t);
+ /* this PC kept the signature, one game and banner A; the relay now has a second game and banner B, the same signature */
+ Object.assign(fake.answers,{
+  profile_local:()=>({configured:true,joined:true,enabled:true,name:'魚魚棟',shareGames:true,account:true,stats:{characters:79621,seconds:24060,words:14,streak:8},currentStreak:8,games:[],
+   avatar:{status:'approved',image:WEBP},banner:WEBP,profile:{bio:'一日一爆裂',favorites:[{title:'Alpha',vndb:''}]}}),
+  leaderboard_profile_get:()=>({state:'ok',joined:true,public:true,bio:'一日一爆裂',favorites:[{title:'Alpha',vndb:''},{title:'Beta',vndb:''}]}),
+  leaderboard_banner_status:()=>({state:'ok',image:PNG_B}),
+  profile_covers:r=>({covers:Object.fromEntries((r.titles||[]).map(title=>[title,PNG_A]))})});
+ delete SLOW.profile_covers;t.after(()=>{SLOW.profile_covers=1200;});
+ await browser.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ const seen=await browser.evaluate(`(async()=>{
+  document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close();}catch{}d.remove();});
+  await window.__megulitTest.navigate('home');document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close();}catch{}d.remove();});
+  await new Promise(r=>setTimeout(r,2000));
+  const q=s=>document.querySelector('#main .profile-page:not(.is-other) '+s),op=el=>Number(getComputedStyle(el).opacity);
+  const out={first:null,bioGone:0,bioDim:0,alphaGone:0,coverLost:0,bannerBare:0,betaFade:false,bannerFade:false};let alphaCover=false;
+  const start=performance.now();document.querySelector('[data-top-me]').click();
+  while(performance.now()-start<${SLOW.leaderboard_profile_get}+1300){
+   const card=q('.pcard .pcard-fig-main');
+   if(card){
+    const bio=q('.pcard .pcard-bio'),alpha=q('.pcard [data-cover-title="Alpha"]'),beta=q('.pcard [data-cover-title="Beta"]'),imgs=[...(q('.pcard .pcard-banner')?.querySelectorAll('img')||[])];
+    if(!out.first)out.first={bio:bio?.textContent||'',games:[...document.querySelectorAll('#main .pcard [data-cover-title]')].map(li=>li.dataset.coverTitle),banner:imgs.map(i=>i.getAttribute('src')===${JSON.stringify(WEBP)}?'A':'?')};
+    /* the signature is the same on both sides: it never goes away or dims */
+    if(!bio||bio.textContent!=='一日一爆裂')out.bioGone++;else if(op(bio)<1)out.bioDim++;
+    /* the game kept on this PC stays, and its cover, once shown, never falls back to the stand-in */
+    if(!alpha)out.alphaGone++;else{const has=!!alpha.querySelector('.pcard-cover.has-image');if(alphaCover&&!has)out.coverLost++;alphaCover||=has;}
+    if(beta&&op(beta)>0&&op(beta)<1)out.betaFade=true;
+    /* some banner picture is fully shown on every frame: the old one stays under the new one until it is covered */
+    if(!imgs.some(i=>op(i)>=0.999&&i.complete&&i.naturalWidth))out.bannerBare++;
+    const fresh=imgs.find(i=>i.getAttribute('src')===${JSON.stringify(PNG_B)});if(fresh&&op(fresh)>0&&op(fresh)<1)out.bannerFade=true;}
+   await new Promise(r=>requestAnimationFrame(r));}
+  out.last={bio:!!q('.pcard [data-bio-edit]'),games:[...document.querySelectorAll('#main .pcard [data-cover-title]')].map(li=>li.dataset.coverTitle),banner:[...q('.pcard .pcard-banner').querySelectorAll('img')].map(i=>i.getAttribute('src')===${JSON.stringify(PNG_B)}?'B':'?')};
+  return out;})()`);
+ console.log('second visit, frame by frame:',JSON.stringify(seen));
+ assert.deepEqual(seen.first,{bio:'一日一爆裂',games:['Alpha'],banner:['A']},'the first frame of the card already has what this PC kept');
+ assert.deepEqual({bioGone:seen.bioGone,bioDim:seen.bioDim,alphaGone:seen.alphaGone,coverLost:seen.coverLost,bannerBare:seen.bannerBare},{bioGone:0,bioDim:0,alphaGone:0,coverLost:0,bannerBare:0},'nothing the relay confirms blinks');
+ assert.equal(seen.betaFade,true,'the game the relay adds fades in');
+ assert.equal(seen.bannerFade,true,'the new banner fades in over the old one');
+ assert.deepEqual(seen.last,{bio:true,games:['Alpha','Beta'],banner:['B']},'then the card is the relay\'s, editable, with one banner picture');
+});
+
+test('the signature and games are kept on this PC for the signed-in account only, written when they change, gone on leaving',async t=>{
+ const lb=require('../services/leaderboard.cjs'),{SCHEMA}=require('../services/store.cjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-profile-kept-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const db=new DatabaseSync(':memory:');db.exec(SCHEMA);t.after(()=>db.close());
+ let answer={joined:true,public:true,bio:'一日一爆裂',favorites:[{title:'ATRI',vndb:''}]};
+ const me={accountId:'acc1',token:()=>''},env={MEGULIT_RELAY_BASE:'https://relay.test'},fetch=async()=>Response.json(answer);
+ assert.equal((await lb.profileGet(root,{env,account:me,fetch})).bio,'一日一爆裂');
+ assert.deepEqual(lb.profileLocal(root,db,{env,account:me}).profile,{bio:'一日一爆裂',favorites:[{title:'ATRI',vndb:''}]});
+ assert.equal(lb.profileLocal(root,db,{env,account:{accountId:'acc2',token:()=>''}}).profile,null,'another account on this PC does not get it');
+ assert.equal(lb.profileLocal(root,db,{env,account:null}).profile,null,'nor does nobody signed in');
+ const old=new Date(2026,0,1);fs.utimesSync(lb.stateFile(root),old,old);
+ await lb.profileGet(root,{env,account:me,fetch});
+ assert.equal(fs.statSync(lb.stateFile(root)).mtimeMs,old.getTime(),'the same answer is not written again');
+ answer={...answer,bio:'新しいひとこと'};await lb.profileGet(root,{env,account:me,fetch});
+ assert.equal(lb.profileLocal(root,db,{env,account:me}).profile.bio,'新しいひとこと');
+ await lb.leave(root,{env:{MEGULIT_RELAY_BASE:'off'}});
+ assert.equal(lb.profileLocal(root,db,{env,account:me}).profile,null,'leaving the leaderboard forgets it');
+});

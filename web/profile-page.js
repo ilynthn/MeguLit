@@ -42,13 +42,17 @@ const HERO={zh:{useCrop:'使用此裁剪',bio:'签名',bioAdd:'点这里写一�
    once, the slowest being leaderboard_view, which fetches the whole remote leaderboard (and its pictures) only for this
    PC's own numbers. Now the card is drawn from what this PC has (bridge profile_local: the leaderboard fields, the
    reading numbers, the picture and banner as last seen; the level; the library), and the relay's parts (signature and
-   games, picture review state, banner) are each filled in as they come, none waiting for another. */
+   games, picture review state, banner) are each brought in as they come, none waiting for another. The signature and
+   the games are kept on this PC too, so they are on the first frame from the second visit on. What the relay changes
+   fades in (FADE_MS); what it confirms stays as it is. */
 async function localHero(api){
  const [mine,cls,library]=await Promise.all([api('profile_local',{}).catch(()=>null),api('reader_class_get').catch(()=>null),api('leaderboard_library',{}).catch(()=>[])]);
- const image=safePicture(mine?.avatar?.image);
+ const image=safePicture(mine?.avatar?.image),kept=mine?.profile;
  return {board:mine,school:SCHOOLS[cls?.element]?cls.element:'',pic:image||mine?.avatar?.status==='rejected'?{status:image?'approved':mine.avatar.status,image}:null,banner:safePicture(mine?.banner),
-  name:mine?.name||'',bio:'',favorites:[],stats:mine?.stats||null,streak:mine?.currentStreak,games:Array.isArray(mine?.games)?mine.games:[],library:Array.isArray(library)?library:[]};
+  name:mine?.name||'',kept:!!kept,bio:kept?.bio||'',favorites:Array.isArray(kept?.favorites)?kept.favorites:[],stats:mine?.stats||null,streak:mine?.currentStreak,games:Array.isArray(mine?.games)?mine.games:[],library:Array.isArray(library)?library:[]};
 }
+const FADE_MS=180;
+const fadeIn=(el,from=0)=>{if(!el||matchMedia('(prefers-reduced-motion:reduce)').matches)return null;return el.animate([{opacity:from},{opacity:1}],{duration:FADE_MS,easing:'ease-out'});};
 
 /* the level, ranks and 转职 live in reader-class.js */
 export {readerLevel};
@@ -133,16 +137,19 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
   return {covers:Object.fromEntries((args.titles||[]).map(t=>[t,coverCache.get(t)||'']))};};
  const PEN='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11.5V13h1.5l6.8-6.8-1.5-1.5L3 11.5zm9.7-6.2a.6.6 0 000-.9l-1-1a.6.6 0 00-.9 0l-.8.8 1.9 1.9.8-.8z"/></svg>';
 
- /* until the relay answers, the signature and the games keep their place, empty and still */
+ /* until the relay answers, the signature and the games show as last kept on this PC (or keep their place, empty),
+    drawn as they will be but not editable yet: a change then would be saved over values not yet known */
  const loadingProfile=()=>store.get()===null;
+ const SLOT='<span class="pcard-cover-slot" aria-hidden="true">＋</span>';
  function favoritesFor(d,h){
-  if(loadingProfile())return favoritesHTML([],{locale,esc,edit:{add:'<span class="pcard-cover-slot" aria-hidden="true">＋</span>'}}).replace('data-pcard-favorites','data-pcard-favorites aria-busy="true"');
+  if(loadingProfile())return favoritesHTML(d.favorites,{locale,esc,edit:{remove:'',add:SLOT}}).replace(/<button type="button" class="pcard-cover-remove"[^>]*>×<\/button>/g,'').replace('data-pcard-favorites','data-pcard-favorites aria-busy="true"');
   if(profileLockText(store.get(),locale))return favoritesHTML(d.favorites,{locale,esc});
   const left=(d.library||[]).filter(title=>!d.favorites.some(f=>f.title===title));
   const add=d.favorites.length<5?`<span class="pcard-cover-slot" aria-hidden="true">＋</span><select data-add-favorite aria-label="${esc(h.addFavorite)}"${left.length?'':' disabled'}><option value="" hidden selected>${esc(h.addFavorite)}</option>${left.map(title=>`<option value="${esc(title)}">${esc(title)}</option>`).join('')}</select>`:'';
   return favoritesHTML(d.favorites,{locale,esc,edit:{remove:h.removeFavorite,add}});
  }
- const bioHTML=(d,h)=>{if(loadingProfile())return '<p class="pcard-bio is-empty" aria-busy="true"> </p>';const lock=profileLockText(store.get(),locale);
+ const bioHTML=(d,h)=>{if(loadingProfile())return d.kept?`<button type="button" class="pcard-bio pcard-bio-button${d.bio?'':' is-empty'}" aria-busy="true" aria-disabled="true"><span>${d.bio?esc(d.bio):h.bioAdd}</span>${PEN}</button>`:'<p class="pcard-bio is-empty" aria-busy="true">&nbsp;</p>';
+  const lock=profileLockText(store.get(),locale);
   return lock?`<p class="pcard-bio is-empty">${d.bio?esc(d.bio):esc(lock)}</p>`
    :`<button type="button" class="pcard-bio pcard-bio-button${d.bio?'':' is-empty'}" data-bio-edit title="${esc(h.bioEdit)}"><span>${d.bio?esc(d.bio):h.bioAdd}</span>${PEN}</button>`;};
 
@@ -199,7 +206,17 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
   /* 1.4.32 the banner: pick, crop 3:1 (avatar-crop.js), upload; or remove. Like the picture it needs the leaderboard. */
   const cw=cardWords(locale);let bannerBusy=false;
   const bindBanner=()=>{hero.querySelector('[data-banner-pick]')?.addEventListener('click',pickBanner);hero.querySelector('[data-banner-remove]')?.addEventListener('click',dropBanner);};
-  const paintBanner=()=>{const old=hero.querySelector('[data-pcard-banner]');if(!old)return;old.outerHTML=bannerHTML(d.banner,{locale,editable:true});bindBanner();};
+  /* late (the relay's banner after the one kept on this PC): the same picture stays untouched; a new one is decoded first,
+     then fades in over the old one, which goes once it is covered */
+  const paintBanner=(late=false)=>{const old=hero.querySelector('[data-pcard-banner]');if(!old)return;const before=old.querySelector(':scope>img')?.getAttribute('src')||'';
+   if(late&&before===(d.banner||''))return;
+   old.outerHTML=bannerHTML(d.banner,{locale,editable:true});bindBanner();if(!late)return;
+   const now=hero.querySelector('[data-pcard-banner]'),img=now.querySelector(':scope>img');let prev=null;
+   if(before){prev=document.createElement('img');prev.src=before;prev.alt='';prev.setAttribute('aria-hidden','true');prev.dataset.bannerPrev='';now.prepend(prev);}
+   if(!img){const out=prev&&!matchMedia('(prefers-reduced-motion:reduce)').matches?prev.animate([{opacity:1},{opacity:0}],{duration:FADE_MS,easing:'ease-out'}):null;
+    if(out)out.onfinish=()=>prev.remove();else prev?.remove();return;}
+   img.style.opacity='0';
+   img.decode().catch(()=>{}).then(()=>{img.style.opacity='';const run=fadeIn(img);if(run)run.onfinish=()=>prev?.remove();else prev?.remove();});};
   const bannerWorking=on=>{bannerBusy=on;const el=hero.querySelector('[data-pcard-banner]');el?.classList.toggle('is-busy',on);el?.setAttribute('aria-busy',on?'true':'false');if(on)el?.setAttribute('data-busy-label',cw.bannerBusy);};
   async function pickBanner(){
    if(bannerBusy)return;bannerBusy=true;const w=avatarCropWords(locale);
@@ -279,8 +296,18 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
      games taken off before the first save returned brought the first one back). Once the last save is back the card
      shows what the server keeps. */
   let favoritesSaving=0;
-  const paintFavorites=()=>{const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;section.outerHTML=favoritesFor(d,h);bindFavorites();fillCovers(hero.querySelector('[data-pcard-favorites]'),coverApi);};
-  const saveFavorites=async next=>{error.hidden=true;d.favorites=next;paintFavorites();favoritesSaving++;let saved=false;
+  /* drawn again with the covers already shown carried over (no stand-in flashing back); late, a game the card did not
+     have yet fades in, and so does the + slot that was held still */
+  const paintFavorites=(late=false)=>{const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;
+   const shown=new Map([...section.querySelectorAll('[data-cover-title]')].map(li=>[li.dataset.coverTitle,{cover:li.querySelector('.pcard-cover'),backdrop:li.style.getPropertyValue('--cover')}]));
+   const held=section.getAttribute('aria-busy')==='true';
+   section.outerHTML=favoritesFor(d,h);bindFavorites();const now=hero.querySelector('[data-pcard-favorites]');
+   for(const li of now.querySelectorAll('[data-cover-title]')){const old=shown.get(li.dataset.coverTitle);
+    if(old?.cover?.classList.contains('has-image')){li.querySelector('.pcard-cover').replaceWith(old.cover);if(old.backdrop)li.style.setProperty('--cover',old.backdrop);}
+    if(late&&!old)fadeIn(li);}
+   if(late&&held&&now.getAttribute('aria-busy')!=='true')fadeIn(now.querySelector('.pcard-cover-add'),.4);
+   fillCovers(now,coverApi);};
+  const saveFavorites=async next=>{if(loadingProfile())return;error.hidden=true;d.favorites=next;paintFavorites();favoritesSaving++;let saved=false;
    try{const r=await store.save({favorites:next});saved=r?.state==='ok';if(!saved)fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
    catch(e){fail(profileErrorText(e,locale));}
    if(--favoritesSaving)return;
@@ -296,9 +323,14 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
   /* the parts the relay answers later, drawn again in place: the signature and the games once the profile is back (or
      the switches beside change it; an open signature box or a games save on the way is left alone), the picture and
      the banner unless one is being changed */
+  /* the card and the switches beside it hear of the same answer: drawn once (a second drawing would cut the fade short) */
+  const profileKey=()=>JSON.stringify([loadingProfile(),profileLockText(store.get(),locale),d.bio,d.favorites.map(f=>f.title)]);let painted=profileKey();
   const paintProfile=()=>{if(!hero.isConnected||about.querySelector('[name=profileBio]')||favoritesSaving)return;
-   about.querySelector('.pcard-bio').outerHTML=bioHTML(d,h);bindBio();paintFavorites();};
-  return {profile:paintProfile,avatar:()=>{if(!choosingAvatar)paintAvatar();},banner:()=>{if(!bannerBusy)paintBanner();}};
+   const key=profileKey();if(key===painted)return;painted=key;
+   const old=about.querySelector('.pcard-bio'),was=old.textContent.trim();
+   old.outerHTML=bioHTML(d,h);bindBio();const now=about.querySelector('.pcard-bio');if(now.textContent.trim()!==was)fadeIn(now);
+   paintFavorites(true);};
+  return {profile:paintProfile,avatar:()=>{if(!choosingAvatar)paintAvatar();},banner:()=>{if(!bannerBusy)paintBanner(true);}};
  }
  async function paint(){
   let state;try{state=await api('account_status',{autoSync:false});}catch{state=null;}

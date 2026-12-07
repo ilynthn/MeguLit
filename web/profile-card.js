@@ -66,7 +66,8 @@ export function gamesHTML(games,{locale,esc}){
 /* fills the cover cards once the service answers; a title without a cover keeps its stand-in. The cover also becomes
    --cover, the blurred backdrop of a wide card (one or two games); an adult cover (#r18) keeps no backdrop, only its veil. */
 export async function fillCovers(root,api){
- const items=[...root.querySelectorAll('[data-cover-title]')];if(!items.length)return;
+ /* a cover already shown (carried over when the list is drawn again) is left as it is */
+ const items=[...root.querySelectorAll('[data-cover-title]')].filter(li=>!li.querySelector('.pcard-cover.has-image'));if(!items.length)return;
  let covers={};try{covers=(await api('profile_covers',{titles:items.map(li=>li.dataset.coverTitle)}))?.covers||{};}catch{return;}
  for(const li of items){const src=safePicture(covers[li.dataset.coverTitle]);if(!src||!li.isConnected)continue;
   const img=new Image();img.alt='';img.decoding='async';img.src=src;img.onload=()=>{li.querySelector('.pcard-cover')?.classList.add('has-image');if(!src.endsWith('#r18'))li.style.setProperty('--cover',`url("${src}")`);};li.querySelector('.pcard-cover')?.append(img);}

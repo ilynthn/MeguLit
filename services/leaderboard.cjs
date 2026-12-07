@@ -321,7 +321,7 @@ async function leave(root,options={}){
  const c=config(root,options.env,options);let remote='skipped';
  if(c.installId&&c.configured){const res=await call(c.base+'/api/leaderboard?id='+encodeURIComponent(c.installId),{method:'DELETE'},options.fetch||fetch,identity(root,options));remote=res.state==='ok'?'deleted':res.error;}
  else if(!c.configured)remote='not-configured';
- const s=relay.readJSON(stateFile(root));delete s.installId;delete s.consentAt;delete s.lastSubmitAt;delete s.lastSubmitHash;delete s.avatar;delete s.banner;atomic(stateFile(root),s);
+ const s=relay.readJSON(stateFile(root));delete s.installId;delete s.consentAt;delete s.lastSubmitAt;delete s.lastSubmitHash;delete s.avatar;delete s.banner;delete s.profile;atomic(stateFile(root),s);
  saveOnline(root,{leaderboardEnabled:false});
  return {state:'left',remote};
 }
@@ -461,12 +461,14 @@ function remember(root,key,value){
 }
 /* 个人主页's first frame (2026-12-08, 店主: 打开主页太慢了 — the card waited for the whole remote leaderboard to read
    this PC's own numbers): everything your card shows that this PC already has, with no relay call. The leaderboard
-   fields, this PC's reading numbers (collectStats, the same local part leaderboard_view brings), and the picture and
-   banner as last seen. The page fills in the relay's parts (signature, games, picture review state) as they come. */
+   fields, this PC's reading numbers (collectStats, the same local part leaderboard_view brings), and the picture,
+   banner, signature and favourite games as last seen (the last two only for the account signed in now). The page
+   brings in the relay's answers as they come. */
 function profileLocal(root,db,options={}){
- const c=config(root,options.env,options),local=collectStats(db,options.now||new Date(),root),s=relay.readJSON(stateFile(root));
+ const c=config(root,options.env,options),local=collectStats(db,options.now||new Date(),root),s=relay.readJSON(stateFile(root)),who=identity(root,options);
+ const kept=who?.accountId&&s.profile?.account===publicHash('account:'+who.accountId)?{bio:str(s.profile.bio,60),favorites:cleanFavorites(s.profile.favorites)}:null;
  return {configured:c.configured,joined:c.joined,enabled:c.enabled,name:c.name,shareGames:c.shareGames,account:c.account,
-  stats:local.stats.all,currentStreak:local.currentStreak,games:local.games,
+  stats:local.stats.all,currentStreak:local.currentStreak,games:local.games,profile:kept,
   avatar:{status:typeof s.avatar?.status==='string'?s.avatar.status:'',image:cachedPicture(root,'avatars',s.avatar?.id)},banner:cachedPicture(root,'banners',s.banner)};
 }
 
@@ -558,7 +560,10 @@ async function socialCall(root,method,route,body,options={},needLogin=true){
 /* your own profile as the relay has it ({joined,pid,public,hidden,bio,favorites}) */
 async function profileGet(root,options={}){
  const res=await socialCall(root,'GET','/api/profile',undefined,options);if(res.state!=='ok')return res;const d=res.data;
- return {state:'ok',joined:d.joined===true,pid:PID.test(String(d.pid||''))?d.pid:null,public:d.public===true,hidden:d.hidden===true,appealed:d.appealed===true,bio:str(d.bio,60),favorites:cleanFavorites(d.favorites)};
+ const profile={state:'ok',joined:d.joined===true,pid:PID.test(String(d.pid||''))?d.pid:null,public:d.public===true,hidden:d.hidden===true,appealed:d.appealed===true,bio:str(d.bio,60),favorites:cleanFavorites(d.favorites)};
+ /* kept with the account it belongs to, so the next 个人主页 draws the signature and the games from this PC at once */
+ const who=identity(root,options);if(who?.accountId)remember(root,'profile',{account:publicHash('account:'+who.accountId),bio:profile.bio,favorites:profile.favorites});
+ return profile;
 }
 async function profileSave(root,{bio,favorites,public:open}={},options={}){
  const checked=cleanBio(bio);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
