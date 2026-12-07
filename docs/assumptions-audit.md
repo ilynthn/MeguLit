@@ -20,6 +20,7 @@
 | 注音 | 3 | 0 | 0 | 1 |
 | 单词状态着色 | 1 | 1 | 1（待修） | 0 |
 | 小说对齐 | 3 | 0 | 0 | 1 |
+| 时钟与平台 | 2 | 1 | 1 | 2 |
 
 ## hook 文本去重
 
@@ -110,3 +111,16 @@
 | 2 | 结果只指向存在的日文句 | 证明 | 同上 |
 | 3 | 译本一句没删时，每个日文句都对上自己的中文句 | 证明 | `9c9366d1d: when the translation drops nothing…` |
 | 4 | 真实译本（意译、拆句、合句、注释）上的准确率 | 未证明 | 属性测试只证明结构性质；准确率要靠带人工标注的真实书对，现有 `novel-*` 例子测试只覆盖几本 |
+
+## 时钟与平台
+
+跨模块的环境前提：时钟单调、路径里有空格或日文、CPU 架构、显示缩放。台账：#1909。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 墙上时钟只往前走 | **反例**（修复：PR #2029） | `services/unknown-words.cjs` 的查词去重窗口把「现在-2 秒之后」的记录都算近期，未来时间戳也算。时钟往回调过（手动改时间、NTP 大幅校正）后，这本书这个词的查词一直被吞掉，直到时钟追上旧记录。回归测试：`validation/lookup-dedupe-clock.test.cjs`。其他用到时间差的地方（`core/immersion.cjs`、`core/cardinal/timing.cjs`）注入了时钟或用 `performance.now()`，未逐一审 |
+| 2 | 数据目录路径里有空格和日文 | 证明（设置） | `prop-settings.test.cjs` 的临时 `MEGULIT_ROOT` 是 `megulit prop 設定 xxxx`，保存、读取、迁移都在里面跑 |
+| 3 | zip 成员名不会写到目标文件夹外 | 证明（代码 + 例子） | `core/zip-extract.cjs` `extract` 用 `path.resolve` 后要求以「目标/」开头，空名、`..\` 都拒绝；属性测试 `E327` 只覆盖读，不覆盖写盘 |
+| 4 | 只在 Windows x64 上运行 | 调用方保证 | 产品只支持 Windows 10/11 x64（`docs/architecture.md`「项目简介」）。代码里按架构分支的只有 `core/disc-tools.cjs` `findClient`（ia32 选 `batchmnt.exe`）；ARM64 Windows 上的 x64 仿真未测 |
+| 5 | 显示缩放为 100%（DPI=1） | 未证明 | 覆盖层定位（`core/overlay-placement.cjs`、`native/GalWindowBridge`）按物理像素换算，有多显示器、多缩放的例子测试，没有属性测试；本轮未审 |
+| 6 | 两个 MeguLit 进程不会同时写同一个数据文件 | 未证明 | 写入都是 tmp+rename，不会写坏，但读改写之间没锁（见「设置存储与迁移」7、「翻译上下文预算」8） |
