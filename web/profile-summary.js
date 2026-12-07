@@ -116,6 +116,7 @@ const settingNames = {
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
+ 'draw.layerRoles':'按文字层隐藏名字和选项',
  lang:'原文语言设置',
  'library.partLabels':'游戏分部名称',
  'safeMode.redrawRate':'特效期间每秒重绘次数',

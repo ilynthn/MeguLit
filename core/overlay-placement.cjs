@@ -343,8 +343,9 @@ class OverlayPlacement {
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {
       if (!t || typeof t.text !== 'string' || !t.text || !(t.kind === 'n' || t.kind === 'o')) continue;
-      const { rects } = this.rectsOf(t, [t.kind]);
-      const ok = rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
+      /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
+      const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client) } : this.rectsOf(t, [t.kind]);
+      const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
       if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok });
     }
     const key = JSON.stringify(items);
@@ -401,6 +402,14 @@ class OverlayPlacement {
      with no such box (all 0 / null, the client size unknown) or whose boxes all share one origin (a hook that reports
      0,0 for every character, e.g. a centred line drawn without a text box) is not placeable and goes out as fallback,
      never as boxes at the client's (or the monitor's) top-left corner. */
+  /* canvas boxes [x, y, w, h] -> client boxes: the game scales its canvas evenly and centres it (bars on two sides when the
+     client has another shape) */
+  static fromCanvas(rects, canvas, client) {
+    const [w, h] = Array.isArray(canvas) ? canvas : [0, 0], [cw, ch] = client || [0, 0];
+    if (!(w > 0 && h > 0 && cw > 0 && ch > 0)) return [];
+    const k = Math.min(cw / w, ch / h), ox = (cw - w * k) / 2, oy = (ch - h * k) / 2;
+    return rects.map(r => Array.isArray(r) && r.length >= 4 && r.every(Number.isFinite) ? [ox + r[0] * k, oy + r[1] * k, r[2] * k, r[3] * k] : null);
+  }
   static sane(rects, client) {
     const [cw, ch] = client || [0, 0];
     if (!(cw > 0 && ch > 0) || !Array.isArray(rects)) return null;

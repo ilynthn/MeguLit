@@ -15,10 +15,13 @@ const MAX=64;
 
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
+/* draw.layerRoles entries (Artemis, native/megulithook/ArtemisTags.h Roles): "<layer ids>=<role>" */
+const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe)$/;
+function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
 /* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
 function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
-function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...cmvsMessage(profile),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
+function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...cmvsMessage(profile),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
 const withTable=t=>t?{table:t}:{};
 /* draw.engineTable (the version layer: this exe's addresses for an engine DLL that finds its functions by signature and
    checks them against the table, e.g. MAGES) -> one control-file line "#table <engine> key=value ..."; '' = none */
@@ -43,6 +46,7 @@ function krkrControlText(cfg,entries){
  if(cfg.clear)lines.push('#clearline');
  for(const f of cfg.choiceFrames||[])lines.push('#choiceframe '+f);
  for(const r of cfg.viaRoles||[])lines.push('#role '+r);
+ for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  for(const [k,e] of entries)if(k&&!/[\t\r\n]/.test(k))lines.push(k+'\t'+rubyField(e.ruby)+'\t'+(cfg.zh?clean(e.zh):''));
  return lines.join('\r\n')+'\r\n';
 }
@@ -65,7 +69,7 @@ class KrkrTransport{
 class EngineDraw{
  constructor({profile,transport,onAsk=()=>{}}){this.cfg=settings(profile);this.transport=transport;this.onAsk=onAsk;this.entries=new Map();this.asked=new Set();this.sync();}
  setProfile(profile){if(this.closed)return;const c=settings(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
- get active(){return !this.closed&&(this.cfg.roles||this.cfg.embed||this.cfg.clear||this.cfg.advhdInput===true||this.cfg.spikechunsoftInput===true||this.cfg.cmvsInput===true||this.cfg.cmvsMessage===true||this.cfg.fvpInput===true||this.cfg.minoriInput===true||this.cfg.unityUiHide===true||(this.cfg.choiceFrames||[]).length>0);}
+ get active(){return !this.closed&&(this.cfg.roles||this.cfg.embed||this.cfg.clear||this.cfg.advhdInput===true||this.cfg.spikechunsoftInput===true||this.cfg.cmvsInput===true||this.cfg.cmvsMessage===true||this.cfg.fvpInput===true||this.cfg.minoriInput===true||this.cfg.unityUiHide===true||(this.cfg.layerRoles||[]).length>0||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */
  line(rec){if(this.closed||!this.cfg.embed||!rec||rec.emb)return false;const k=keyOf(rec.text);if(!k||this.entries.has(k)||this.asked.has(k))return false;

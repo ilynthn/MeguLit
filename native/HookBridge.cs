@@ -2474,6 +2474,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};
     // Artemis: what the game's own tags did to a layer (native/megulithook/ArtemisTags.h). Which layer is the text window is the profile's to say (core/artemis-dialog-layer.cjs).
     var layer=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_ARTEMIS_LAYER ev=(?:(visible) id=([0-9A-Za-z._-]{1,23}) value=([01])|(del|msg) id=([0-9A-Za-z._-]{1,23})|(boot))$");
+    // Artemis: a text layer beside the dialogue line, as the hook says it (native/megulithook/ArtemisTags.h Places); read by core/artemis-layer-text.cjs.
+    if((s??"").StartsWith("ToMe_ARTEMIS_TEXT ev=",StringComparison.Ordinal))return s.Length<=400?new{type="hookArtemisText",line=s}:null;
     if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
     // An engine's own text rows beside the dialogue line (name row, choice labels) with their place (CMVS: native/megulithook/CmvsMessage.h); read by core/engine-text-rows.cjs.
     if((s??"").StartsWith("ToMe_ENGINE_TEXT engine=",StringComparison.Ordinal)&&s.IndexOf(" ev=",StringComparison.Ordinal)>0)return s.Length<=400?new{type="hookEngineText",line=s}:null;
@@ -2517,6 +2519,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   if(Convert.ToString(layerHidden["type"])!="hookArtemisLayer"||Convert.ToString(layerHidden["ev"])!="visible"||Convert.ToString(layerHidden["id"])!="900"||Convert.ToBoolean(layerHidden["visible"])||
      Convert.ToString(layerGone["ev"])!="del"||Convert.ToString(layerGone["id"])!="900"||layerGone.ContainsKey("visible")||Convert.ToString(layerBoot["ev"])!="boot"||layerBoot.ContainsKey("id")||
      EngineInfo("ToMe_ARTEMIS_LAYER hooks installed")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=visible id=900 value=2")!=null||EngineInfo("ToMe_ARTEMIS_LAYER ev=del id=9 00")!=null)return false;
+  var layerText=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=ロベルト")));
+  if(Convert.ToString(layerText["type"])!="hookArtemisText"||Convert.ToString(layerText["line"])!="ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=ロベルト"||
+     EngineInfo("ToMe_ARTEMIS_TEXT hooks installed endmsg=1 font=2 fontinit=3")!=null||EngineInfo("ToMe_ARTEMIS_TEXT roles 2")!=null||EngineInfo("ToMe_ARTEMIS_TEXT ev=text "+new string('a',400))!=null)return false;
   var engineRow=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo("ToMe_ENGINE_TEXT engine=cmvs ev=text role=name id=1 x=228 y=578 size=24 hidden=1 text=咲")));
   if(Convert.ToString(engineRow["type"])!="hookEngineText"||Convert.ToString(engineRow["line"])!="ToMe_ENGINE_TEXT engine=cmvs ev=text role=name id=1 x=228 y=578 size=24 hidden=1 text=咲"||
      EngineInfo("ToMe_ENGINE_TEXT engine=cmvs commands found table=6b030 count=928 body=1 name=1 object=2")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=cmvs on choiceText=1")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=cmvs ev=text "+new string('a',400))!=null)return false;
