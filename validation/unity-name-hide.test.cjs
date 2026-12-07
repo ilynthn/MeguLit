@@ -60,7 +60,8 @@ test('框架读码表：JavaScript 表与 DLL 里的表逐项相同', () => {
 
 test('读码表在本机三部样本的类布局上都能定位正文与名字', () => {
  const fx=JSON.parse(read('validation/fixtures/engine-sigs/unity-roles.json'));
- const got=Object.fromEntries(Object.entries(fx.games).map(([slug,g])=>[slug,T.resolve(g.classes)]));
+ /* the rows that say body and name (the option rows have their own test, validation/unity-choice-place.test.cjs) */
+ const got=Object.fromEntries(Object.entries(fx.games).map(([slug,g])=>{const r=T.resolve(g.classes);return [slug,{rows:r.rows.filter(row=>row.roles.line||row.roles.name),wrappers:r.wrappers}];}));
  /* Utage 3 (uGUI only, IL2CPP x86): the window's two uGUI fields */
  assert.deepEqual(got['hoshizora-tetsudou-to-shiro-no-tabi'],{rows:[{framework:'utage',owner:'Utage.AdvUguiMessageWindow',roles:{line:['text'],name:['nameText']},sites:['OnTextChanged/1']}],wrappers:[]});
  /* Utage 4 (Mono): the TextMeshPro fields too, behind TextMeshProNovelText.textMeshPro */

@@ -407,6 +407,14 @@ int main() {
   Check(said(L"ToMe_NANICHOICE box"), "and its place is still told, for the reader to draw it there");
   on.clear(); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 1.f, "switched off: the label is drawn again");
+  // 19. a label Naninovel's own reader tells: hidden the same way, never told a second time
+  choice();
+  Make(line, L"Text", &windowT);
+  WriteText(line, dialogue, true);
+  Il2cppUiHide::ChoiceLabel(&option.component); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 0.f && wire.empty(), "a label another reader places is hidden with the dialogue and not told again");
+  option.component.active = false; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f && wire.empty() && Il2cppUiHide::Choices.empty(), "it is given back when the game switches it off");
   InterlockedExchange(&Il2cppUiHide::ChoiceHide, 0);
   InterlockedExchange(&Il2cppUiHide::ChoiceBoxes, 0);
   choice();

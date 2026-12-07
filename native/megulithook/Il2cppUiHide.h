@@ -430,7 +430,8 @@ namespace Il2cppUiHide
   }
 
   // ---- choice labels (UnityChoiceText.h): the labels a framework row names as options, told on Naninovel's choice wire -------
-  struct Choice { void *component; uintptr_t handle; std::wstring text, signature; };
+  // quiet: a label another reader already tells with its place (Naninovel's choices, NaninovelChoices.h): only hidden here
+  struct Choice { void *component; uintptr_t handle; std::wstring text, signature; bool quiet; };
   static std::vector<Choice> Choices;  // main thread
   static void *ScreenClass = nullptr;  // UnityEngine.Screen (UnityEngine.cpp looks it up when the owner hooks are made)
   static ULONGLONG ChoiceNext = 0;
@@ -462,11 +463,14 @@ namespace Il2cppUiHide
   }
   static void ChoiceDrop(size_t i)
   {
-    Msg::Log(L"ToMe_NANICHOICE remove\t%X\t%p", ChoicePanel, Choices[i].component);
+    const bool quiet = Choices[i].quiet;
+    if (!quiet) Msg::Log(L"ToMe_NANICHOICE remove\t%X\t%p", ChoicePanel, Choices[i].component);
     GiveBack(Choices[i].component);
     A.gc_free(Choices[i].handle);
     Choices.erase(Choices.begin() + i);
-    if (Choices.empty()) Msg::Log(L"ToMe_NANICHOICE clear\t%X", ChoicePanel);
+    if (quiet) return;
+    for (auto &c : Choices) if (!c.quiet) return;
+    Msg::Log(L"ToMe_NANICHOICE clear\t%X", ChoicePanel);
   }
   static std::wstring Numbers(const UnityChoiceText::Box &b)
   {
@@ -530,8 +534,21 @@ namespace Il2cppUiHide
     }
     if (!shows) return;
     if (Choices.size() >= 12) ChoiceDrop(0);
-    Choices.push_back({component, A.gc_new(component, false), s, L""});
+    Choices.push_back({component, A.gc_new(component, false), s, L"", false});
     Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
+  }
+  static void ChoiceLabelKeep(void *component)
+  {
+    for (auto &c : Choices) if (c.component == component) return;
+    if (Choices.size() >= 12) ChoiceDrop(0);
+    Choices.push_back({component, A.gc_new(component, false), L"", L"", true});
+  }
+  // NaninovelChoices.h, each time it told a label's place (main thread): with draw.unityChoiceHide that label is hidden as well
+  static void ChoiceLabel(void *component)
+  {
+    if (!A.invoke || !component || !ChoiceHide) return;
+    __try { ChoiceLabelKeep(component); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
   // UnityEngine.cpp, after a text setter saw its string (main thread)
   static void ChoiceSet(void *component, const wchar_t *text, size_t length)
@@ -552,6 +569,7 @@ namespace Il2cppUiHide
       auto &c = Choices[i++];
       if (hide) HideOne(c.component, true);
       else if (IsShown(c.component)) GiveBack(c.component);
+      if (c.quiet) continue;
       std::wstring layout;
       std::vector<std::wstring> glyphs;
       if (!sized || !ChoiceMeasure(c, sw, sh, layout, glyphs))
