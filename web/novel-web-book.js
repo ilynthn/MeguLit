@@ -780,7 +780,9 @@ export function createBookReader(ctx) {
     const sheetEl = bookEl.firstElementChild;
     if (!sheetEl) return;
     const box = sheetEl.getBoundingClientRect(), frame = root.getBoundingClientRect();
-    const inside = Math.round(layout().margin * 0.7);
+    /* 页边距按实际画出来的算（书本缩放时 --nwb-margin 跟着缩），不按设置里没缩放的值，不然缩小时热区会伸进正文 */
+    const margin = parseFloat(root.style.getPropertyValue('--nwb-margin')) || layout().margin;
+    const inside = Math.round(margin * 0.7);
     const set = (name, value) => root.style.setProperty(name, Math.round(value) + 'px');
     set('--nwb-edge', Math.max(0, box.left - frame.left) + inside);
     set('--nwb-edge-in', inside);
