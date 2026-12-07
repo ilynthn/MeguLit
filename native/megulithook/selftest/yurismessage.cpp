@@ -300,6 +300,30 @@ int main() {
     YurisMessage::Covered = 1; YurisMessage::Plate = Config();
     YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
     Check(types[29] == 3 && Logs.empty(), "name plate: without the version's table nothing is touched");
+    /* the equivalence with base: a control file whose table has no nameCg (another yuris table, or none) leaves every CG
+       exactly as the engine evaluated it, over a run of CG calls (the plate layer with a file, other layers, no file), on a
+       covered line and on a passed one, and no row is said */
+    {
+      const wchar_t *const files[] = {L"#cfg yurisMessage=1\r\n",
+        L"#cfg yurisMessage=1\r\n#table yuris nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600\r\n",
+        L"#cfg yurisMessage=1\r\n#table yuris other=1\r\n"};
+      const char *const layers[] = {"_NAMETMP", "TX.GAIJI1", "_NAMETMP", "BG"};
+      const unsigned char files29[] = {3, 3, 0, 3};
+      bool same = true; YurisMessage::Placed = 0;
+      for (const wchar_t *file : files) {
+        YurisMessage::Plate = table(file);
+        same = same && !YurisMessage::Plate.on;
+        for (int covered = 0; covered < 2; covered++)
+          for (int k = 0; k < 4; k++) {
+            unsigned char before[64] = {0}; before[0] = 2; before[1] = 5; before[29] = files29[k]; before[31] = 7;
+            memcpy(types, before, sizeof before); values[2] = layers[k]; YurisMessage::Covered = covered; Logs.clear();
+            YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+            same = same && !memcmp(types, before, sizeof before) && Logs.empty() && YurisMessage::Placed == 0;
+          }
+      }
+      Check(same, "name plate: no nameCg in the table, every CG call is left exactly as on base and nothing is said");
+    }
+    YurisMessage::Placed = 0;
     YurisMessage::On = 0;
 #endif
   }
