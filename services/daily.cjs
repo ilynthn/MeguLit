@@ -40,7 +40,6 @@ function dictFor(db,term){
   const first=String(row.definition||'').split('\n')[0].split(/[；;]/).map(x=>x.trim()).filter(Boolean).slice(0,2).join('；');
   return {reading:str(String(row.reading||'').split(/\s*·\s*/)[0],40),gloss:first.slice(0,30)};}catch{return null;}
 }
-function readingFor(db,term){return dictFor(db,term)?.reading||'';}
 function cleanWords(d,db){
  const words=(Array.isArray(d?.words)?d.words:[]).slice(0,20).map(w=>{const term=str(w?.term,40).trim(),dict=dictFor(db,term);
   /* gloss: dictionary first, then the relay's one-line note (Workers AI, with the headline as context); machine translation fills the rest in view() */
@@ -250,4 +249,4 @@ async function anki(root,runtime,{term,reading,meaning,sentence,link,title,check
  const at=word.sentence.indexOf(term),html=at<0?h(word.sentence):h(word.sentence.slice(0,at))+'<b class="tm-hl">'+h(term)+'</b>'+h(word.sentence.slice(at+term.length));
  return await client.sync(word,config,null,{sentenceHtml:html,gameTitle:str(title,200)});
 }
-module.exports={sensitive,view,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,NEWS_DECK,cleanNews,cleanWords,readingFor};
+module.exports={sensitive,view,canOpen,article,paragraphTokens,translate,translateList,dictFor,anki,NEWS_DECK,cleanNews,cleanWords};

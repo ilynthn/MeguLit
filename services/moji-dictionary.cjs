@@ -285,6 +285,5 @@ async function wordComments(id,page=1,options={}){
  const items=comments(result);
  return {page:n,comments:items,hasMore:items.length>=20};
 }
-const clearWarm=()=>warm.clear();
 
-module.exports={cachedFacts,wordFacts,facts,jlpt,cachedDetail,cachedAudio,prefetch,wordComments,clearWarm,lookupMoji,wordDetail,wordAudio,notes,comments,loginStart,loginPoll,status,logout,grammar,meanings};
+module.exports={cachedFacts,wordFacts,facts,jlpt,cachedDetail,cachedAudio,prefetch,wordComments,lookupMoji,wordDetail,wordAudio,notes,comments,loginStart,loginPoll,status,logout,grammar,meanings};

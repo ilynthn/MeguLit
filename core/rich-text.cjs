@@ -66,5 +66,4 @@ function stripRichText(text, sprite = '') {
    renderer reads sits in its Japanese lines, so outside a Unity text setter only a line with Japanese in it is stripped */
 const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/u;
 function stripRichTextInJapanese(text) { const s = String(text ?? ''); return JAPANESE.test(s) ? stripRichText(s) : s; }
-function hasRichText(text) { TAG.lastIndex = 0; const s = String(text ?? ''); return TAG.test(s) || /<\/?noparse>|<br\s*\/?>/i.test(s); }
-module.exports = { stripRichText, stripRichTextInJapanese, hasRichText, richTextColors, RICH_TAGS: TAGS };
+module.exports = { stripRichText, stripRichTextInJapanese, richTextColors };
