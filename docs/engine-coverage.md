@@ -286,3 +286,41 @@ MeguLit 对一款游戏的支持分三层：
 | F4b 无资料的私有引擎 | 2 | 3 | 8 + 9 | — |
 
 二轮后查重（E605）：41 个读取器各自 `new TextDecoder('shift_jis')`，档案索引名「截到 NUL 再解码」也各写一遍。现在统一走 `kit.SJIS` 和 `kit.cname(b, start, end)`，archive-scan 的 rotr / rotl 改用 kit.ror / rol。各家族新加的 kit 共用件有 peOverlay、scan、poolLines、textRuns（F3），归 kit 后其余读取器都可以用
+
+## 内嵌状态总览（2026-12-08 起）
+
+店主目标：游戏对话框里不出现任何游戏原文（名字、正文、选项、回想），只显示 MeguLit 写进去的文字；点读、注音、翻译可用；推进不闪、不叠、不残影。验收细则见技能 megulit-reader-acceptance。本节按引擎和版本跟踪这个目标，覆盖表的 Hook 列只说明有没有钩子，不代表达到了本节的标准
+
+状态：
+
+- **实机通过**：本轮在样本上实际开游戏，截图证明对话框里只有 MeguLit 文字，正文、名字、选项、回想都查过
+- **静态完成未实机**：签名、回放测试和读码表都有，没有在真游戏里看过
+- **进行中**：有会话在做，见「负责」
+- **未做**：没有会话负责
+
+| 引擎 | 版本 / 样本 | 写回或隐藏的位置 | 状态 | 负责 | PR | 读码表 |
+|---|---|---|---|---|---|---|
+| KiriKiri / KAG3 | 千恋＊万花（千恋万花）、ファタモルガーナの館（海市蜃楼之馆）等普通 KAG3 | MeguLitKrkr 桥包 MessageLayer.processCh | 进行中；此前按旧标准验收过千恋＊万花 | KiriKiri 会话 | — | docs/engine-kirikiri-embed.md |
+| KiriKiri Z / TextRender | 柚子社、ライムライト・レモネードジャム（聚光灯下的青柠恋曲） | TextRender.done | 进行中 | KiriKiri 会话 | — | docs/engine-kirikiri-embed.md |
+| Unity（Mono / IL2CPP） | Utage、Naninovel、Fungus、KEMCO、魔法少女ノ魔女裁判（魔法少女的魔女审判）等 | 文字 setter 与框架消息组件 | 进行中 | Unity 会话 | — | docs/engine-unity-embed.md |
+| YU-RIS | 女装山脈（女装山脉）、euphoria 等 | RETURNCODE 处读整句，WORD 代码写回（draw.yurisMessage） | 进行中 | YU-RIS + BGI 会话 | — | docs/engine-yuris-embed.md |
+| BGI / Ethornell | 素晴らしき日々（素晴之日）HD、穢翼のユースティア（秽翼的尤斯蒂娅） | 排版写回 | 进行中 | YU-RIS + BGI 会话 | — | docs/engine-bgi-embed.md |
+| SiglusEngine | CLANNAD Steam、Summer Pockets、銀色、遥かに仰ぎ、麗しの（遥仰凰华） | SiglusDraw | 进行中 | Siglus 会话 | — | docs/engine-siglus-embed.md |
+| RealLive | 智代アフター（智代 After）、鬼畜眼鏡（鬼畜眼镜） | 待定 | 进行中 | Siglus 会话 | — | docs/engine-reallive-embed.md |
+| AVG32 | Air、さよならを教えて2001 CD-ROM 版 | DrawSites avg32 | 进行中 | Siglus 会话 | — | docs/engine-avg32-embed.md |
+| Artemis | ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）、ハミダシクリエイティブ | 逐层排版调用按层写回 | 进行中；此前按旧标准验收过 Ricordo | Artemis 会话 | — | docs/engine-artemis-embed.md |
+| CatSystem2 | アマカノ（甜蜜女友）1 / 2+ | CS2Draw 泛化 | 进行中 | Artemis 会话 | — | docs/engine-catsystem2-embed.md |
+| AdvHD / WillPlus | Under The Moon 等 | 字形缓存之前的输入点 | 进行中 | Artemis 会话 | — | docs/engine-advhd-embed.md |
+| yuzu 系（suyu / sudachi / citron / Eden） | ときめきメモリアル4（心跳回忆4）等客户机 IL2CPP | 客户机字符串写回 | 进行中 | 模拟器会话 | #1988 | 待定 |
+| PPSSPP / Vita3K / PCSX2 | CLANNAD PSP 等 | 待定 | 进行中 | 模拟器会话 | — | 待定 |
+| NScripter / ONScripter | うみねこのなく頃に（海猫鸣泣之时）ep1、ほたるゆき | 待定（DrawSites nscripter 只是字形点） | 进行中 | NScripter 会话 | — | docs/engine-nscripter-embed.md |
+| TyranoScript | 待下载样本 | 消息标签处理处写回 | 进行中 | 网页引擎会话 | — | docs/engine-tyrano-embed.md |
+| RPG Maker MV / MZ | 待确认样本 | Window_Message / 选项 / 名字窗写回 | 进行中 | 网页引擎会话 | — | docs/engine-rpgmaker-embed.md |
+| Ren'Py | INtLOVErt Game Club、自写 8.4 样本 | say / menu / history 数据流写回 | 进行中 | Ren'Py 会话 | — | docs/engine-renpy-embed.md |
+| CMVS | ハピメア | 字形缓存之前的全文输入点 | 进行中 | CMVS + Majiro + Softpal 会话 | — | docs/engine-cmvs-embed.md |
+| Majiro | 姫子 | MajiroDraw 字体缓存之前 | 进行中（排在 CMVS 后） | CMVS + Majiro + Softpal 会话 | — | docs/engine-majiro-embed.md |
+| Softpal ADV | 時計仕掛けのレイライン | Pal 输入回调有界写回 | 进行中（排在 Majiro 后） | CMVS + Majiro + Softpal 会话 | — | docs/engine-softpal-embed.md |
+| MAGES. | CHAOS;CHILD、STEINS;GATE | MAGES 内嵌 | 未做（本轮无人负责）；此前按旧标准验收过 CHAOS;CHILD | — | — | — |
+| Nitroplus | 沙耶の唄（沙耶之歌） | DrawSites nitroplus | 未做；此前按旧标准验收过 | — | — | — |
+| FVP、Musica、minori、BRUNS | — | DrawSites（默认不挂） | 未做 | — | — | — |
+| NeXAS、QLIE、Malie、System-NNN、ShiinaRio、Liar-soft、Entis、System4、EAGLS、LiveMaker、Wolf RPG 等 | — | — | 未做 | — | — | — |
