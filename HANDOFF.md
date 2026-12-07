@@ -227,7 +227,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 设置·游戏内面板的实时预览改成游戏里真实的 Alt+T 菜单、对话记录、点读窗口（阅读层模块原样渲染，不再画示意图） | — | t3/7f02f964 | 12-08 | 等合并 #1999 |
 | 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 等 CI #2020 |
 | 魚魚棟 · Claude | 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） | — | t3/web-novel-drag-select | 12-08 | 等 CI #2004 |
-| 魚魚棟 · Claude | 书架网文阅读页：重排（等插图尺寸/字体）进行中翻页，排完跳回重排开始时的位置并记住它；novel-web-book.test「重新打开回到上次那一段」并发下偶发失败的根因 | — | t3/web-book-relayout-jump | 12-08 | 等 CI #2013 |
 | 魚魚棟 · Claude | 测试偶发失败修根因：novel-reader-interaction 关 Edge 算进超时、credits-roll 按墙钟等帧、网文 ✦ 保存按钮和侧栏面板量在动画半路（daily 页面打不开未查明，只加了报错） | — | t3/reader-interaction-flake | 12-08 | 等 CI #2038 |
 | 魚魚棟 · Claude | 测试偶发失败修根因（第二批）：release-input-guard Git Bash 下 tar、visual-check-budget 固定时长等 OCR（synopsis-moegirl / checkbox-square / profile-card-ui 未复现，game-copies 交 #2052） | — | t3/flake-batch-2 | 12-08 | 等 CI #2067 |
 | 魚魚棟 · Claude | 测试偶发失败修根因（第三批）：backlog-missing-translation、altt-drag-glass（Fata）、altt-look-layout、altt-panel-contrast、altt-resize 高负载下失败 | — | t3/flake-batch-3 | 12-08 | 等 CI #2084 |
