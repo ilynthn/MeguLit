@@ -5,7 +5,9 @@
    longest first, to the shard with the least total so far, so every file lands in exactly one shard.
    Usage: node tools/test-shards.cjs <shard> <count> [parallelism]  prints that shard's files, one per line
           node tools/test-shards.cjs --plan <shard> <count> [parallelism]  prints JSON lanes {replay,browser,standard}
-          node tools/test-shards.cjs --update <times.json>...  replaces the timings with the recorded ones */
+          node tools/test-shards.cjs --report <count>  prints each shard's predicted minutes
+          node tools/test-shards.cjs --update <times.json>...  replaces the timings with the median of the recorded ones
+          (tools/refresh-test-timings.cjs downloads the CI artifacts of recent green runs and runs --update on them) */
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const timingsFile = path.join(root, 'tools', 'test-timings.json');
@@ -132,21 +134,37 @@ function shardPlan(files, timings, count, parallelism = 1, { browserFiles } = {}
   });
 }
 
+/* Several runs of the same file differ by up to a third on CI runners; the median of each file's records keeps one
+   slow or fast run from moving the split. Inputs are { file: ms } objects (one per shard artifact). */
+function mergeTimings(records, files = testFiles()) {
+  const current = new Set(files), all = {};
+  for (const rec of records) {
+    for (const [f, ms] of Object.entries(rec)) if (current.has(f) && Number.isFinite(ms)) (all[f] ??= []).push(ms);
+  }
+  return Object.fromEntries(Object.keys(all).sort().map(f => [f, Math.round(median(all[f]))]));
+}
+
+function writeTimings(timings, file = timingsFile) {
+  fs.writeFileSync(file, JSON.stringify(timings, null, 1) + '\n');
+}
+
 function shards(files, timings, count, parallelism = 1, options) {
   return shardPlan(files, timings, count, parallelism, options).map(({ total, files: list }) => ({ total, files: list }));
 }
 
-module.exports = { shards, shardPlan, testFiles, readTimings, median, isBrowserTest, detectBrowserFiles };
+module.exports = { shards, shardPlan, testFiles, readTimings, mergeTimings, writeTimings, median, isBrowserTest, detectBrowserFiles };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   if (args[0] === '--update') {
-    const merged = {};
-    for (const f of args.slice(1)) Object.assign(merged, readTimings(path.resolve(f)));
-    const current = new Set(testFiles());
-    const kept = Object.fromEntries(Object.entries(merged).filter(([f, ms]) => current.has(f) && Number.isFinite(ms)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-    fs.writeFileSync(timingsFile, JSON.stringify(kept, null, 1) + '\n');
-    console.log('recorded ' + Object.keys(kept).length + ' of ' + current.size + ' test files');
+    const kept = mergeTimings(args.slice(1).map(f => readTimings(path.resolve(f))));
+    writeTimings(kept);
+    console.log('recorded ' + Object.keys(kept).length + ' of ' + testFiles().length + ' test files');
+  } else if (args[0] === '--report') {
+    const count = Number(args[1]);
+    if (!Number.isInteger(count) || count < 1) { console.error('usage: node tools/test-shards.cjs --report <count>'); process.exit(2); }
+    shards(testFiles(), readTimings(), count).forEach((s, i) =>
+      console.log('shard ' + (i + 1) + '/' + count + ': ' + (s.total / 60000).toFixed(1) + ' min, ' + s.files.length + ' files'));
   } else if (args[0] === '--plan') {
     const index = Number(args[1]), count = Number(args[2]), parallelism = Number(args[3] ?? 1);
     if (!Number.isInteger(count) || count < 1 || !Number.isInteger(index) || index < 1 || index > count ||
