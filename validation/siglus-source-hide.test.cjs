@@ -10,6 +10,7 @@ const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/i
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const siglus=(extra)=>{const p=Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
+const other=()=>Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'});
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* a HookNative whose control file goes to a folder of this test (KrkrTransport reads os.tmpdir() when it is made) */
 function hookIn(t,profile){
@@ -23,7 +24,7 @@ function hookIn(t,profile){
 }
 
 test('内核默认不要求源头隐藏：键是 0，设置和控制文件与原来逐字节相同',()=>{
- for(const profile of [Profiles.profileFor({}),siglus(),Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'})]){
+ for(const profile of [Profiles.profileFor({}),other(),Profiles.profileFor({engine:'yuris',exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
   assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
@@ -38,6 +39,15 @@ test('键的值域：0–15 的整数，版本层；别的值整层不用',()=>{
  for(const v of [16,-1,1.5,'3',true,null,[1]])assert.equal(Domains.clean({draw:{sourceHide:v}}).rejected.length,1,JSON.stringify(v));
  /* a value that got past the domain (a repository file) still asks for nothing */
  for(const v of [16,-1,1.5,'3',0])assert.equal('sourceHide' in ED.settings({draw:{sourceHide:v}}),false,JSON.stringify(v));
+});
+
+test('Siglus 引擎层：正文和名字（位 1+2）在画字处隐藏，签名对得上的版本都生效；选项和回想页的位不开',()=>{
+ for(const profile of [siglus(),Profiles.profileFor({engine:'SiglusEngine',exe:'SiglusEngine_Steam.exe'}),
+  Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'})]){
+  assert.equal(Profiles.get(profile,'draw.sourceHide',null),3);
+  const t=recorder();new ED.EngineDraw({profile,transport:t});assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 srcHide=3\r\n']);
+ }
+ assert.match(read('core/profiles/engines/siglus.cjs'),/draw:\{sourceHide:3\}/);
 });
 
 test('开了键：控制文件带 srcHide=<位>，只有这一个键也会写控制文件',()=>{
@@ -70,16 +80,16 @@ test('完整链路：只有 MeguLit 正在隐藏原文时控制文件才带 srcH
 });
 
 test('名字也由引擎层隐藏时（位 2），写回路线上也由 MeguLit 的名牌显示说话人；没开键照旧留给游戏自己的名字窗',t=>{
- const {hook}=hookIn(t,siglus()),plate=(profile,route,enabled=true)=>{hook.profile=profile;hook.enabled=enabled;hook.route=route;return hook.speakerPlate('朋也');};
- assert.equal(plate(siglus(),'embed'),false,'默认：写回路线保留游戏名字窗，不画名牌');
+ const {hook}=hookIn(t,other()),plate=(profile,route,enabled=true)=>{hook.profile=profile;hook.enabled=enabled;hook.route=route;return hook.speakerPlate('朋也');};
+ assert.equal(plate(other(),'embed'),false,'默认：写回路线保留游戏名字窗，不画名牌');
  assert.equal(plate(siglus({draw:{sourceHide:1}}),'embed'),false,'只隐藏正文：名字窗还是游戏的');
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),true,'名字也隐藏：名牌接替');
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed',false),false,'隐藏没开：不画名牌');
- assert.equal(plate(siglus(),'custom'),true,'非写回路线的原有行为不变');
+ assert.equal(plate(other(),'custom'),true,'非写回路线的原有行为不变');
 });
 
 test('没开键的游戏：隐藏开关怎么变都不写控制文件',async t=>{
- const {hook,text}=hookIn(t,siglus());
+ const {hook,text}=hookIn(t,other());
  hook.drawSync=()=>{throw Error('drawSync must not run for a game without draw.sourceHide');};
  hook.enabled=true;hook.syncSourceHide();hook.enabled=false;hook.syncSourceHide();await wait(80);
  assert.equal(text(),null);
