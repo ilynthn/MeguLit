@@ -71,6 +71,45 @@ test('下载站留在文件里的东西不算正文：出处声明、网址、�
   assert.deepEqual(told(saved), WHOLE, '网页里的导航、脚本、样式、页脚都不在正文里');
 });
 
+test('页面上藏起来的字不算正文：站点混在正文里的隐藏重复段落按存下来的样式规则去掉，只在特定条件下才藏的不动', async t => {
+  const dir = tempRoot(t);
+  const [first] = sample.CHAPTERS;
+  /* 仿哔哩轻小说的章节页：每段带一个随机名字的属性，其中几段是别处段落的重复，靠脚本加的样式规则藏起来（规则不在网页源码里） */
+  const decoys = new Map([[1, first.lines[4]], [3, first.lines[0]], [6, first.lines[2]]]);
+  const paragraphs = [];
+  first.lines.forEach((line, index) => {
+    if (decoys.has(index)) paragraphs.push(`<p data-k9${index}00="">${decoys.get(index)}</p>`);
+    paragraphs.push(`<p data-k1${index}00="">${line}</p>`);
+  });
+  paragraphs.push('<p data-k9600="">' + decoys.get(6) + '</p>');
+  const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>x</title><style>.note{color:gray}</style></head><body><h1>${first.title}（2/3）</h1>
+    <div id="TextContent" class="TextContent">${paragraphs.join('\n')}<p class="mobile-only">手机上才不显示的一段。</p><p class="folded">展开以后才显示的一段。</p>
+    <p style="display: none">行内样式藏起来的一段。</p><p>正文外的<span style="font-size:0">看不见的字</span>一句。</p></div><p>上一页 点赞 目录 +书签 下一页</p></body></html>`;
+  const hide = [1, 3, 6].map(index => `#TextContent p[data-k9${index}00] { position: absolute; transform: scale(0); }`).join('\n\n') +
+    '\n@media (max-width: 600px) { #TextContent p.mobile-only { display: none; } }\n.collapsed p.folded { display: none; }\n#TextContent p[data-k1000]:hover { opacity: 0; }';
+  const shown = [...first.lines, '手机上才不显示的一段。', '展开以后才显示的一段。', '正文外的一句。'];
+  const saved = await readTranslation([put(dir, '单个文件.mhtml', sample.mhtml(null, { page, css: ['p { margin: 0px; }', hide] }))]);
+  assert.deepEqual(told(saved), [[first.title, shown]], '浏览器另存的单个文件：藏起来的重复段落、行内隐藏的字、翻页条都不在；话名后面的页码去掉');
+  /* 样式写在网页自己的 <style> 里的也认 */
+  const inline = await readTranslation([put(dir, '网页.html', page.replace('<style>.note{color:gray}</style>', '<style>' + hide + '</style>'))]);
+  assert.deepEqual(told(inline), [[first.title, shown]]);
+  /* 没有样式可看（只存了网页源码）：不猜哪一段是藏起来的，重复的段落留着，交给逐句对齐去认 */
+  const bare = await readTranslation([put(dir, '只有源码.html', page)]);
+  assert.equal(bare.chapters[0].blocks.length, shown.length + decoys.size, '三段重复的都还在');
+});
+
+test('站点把一话分成几页、一页存一个文件的，按页码接回一话', async t => {
+  const dir = tempRoot(t);
+  const [first, second] = sample.CHAPTERS;
+  const page = (title, lines) => `<html><head><meta charset="utf-8"></head><body><h1>${title}</h1><div id="TextContent">${lines.map(line => `<p>${line}</p>`).join('')}</div></body></html>`;
+  put(dir, '存下来的网页/100.html', page(first.title + '（1/3）', first.lines.slice(0, 2)));
+  put(dir, '存下来的网页/100_2.html', page(first.title + '（2/3）', first.lines.slice(2, 4)));
+  put(dir, '存下来的网页/100_3.html', page(first.title + '（3/3）', first.lines.slice(4)));
+  put(dir, '存下来的网页/101.html', page(second.title, second.lines));
+  const book = await readTranslation([path.join(dir, '存下来的网页')]);
+  assert.deepEqual(told(book), [[first.title, first.lines], [second.title, second.lines]]);
+});
+
 test('卷名记在后面各话上；第一个章名之前的长前言留着', async t => {
   const dir = tempRoot(t);
   const [first, second, third] = sample.CHAPTERS;

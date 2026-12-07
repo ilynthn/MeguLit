@@ -104,12 +104,13 @@ ${chapters.map((chapter, index) => `<h2>${chapter.title}</h2>\n<div id="content"
     ? chapter.lines.map(line => '&nbsp;&nbsp;&nbsp;&nbsp;' + line.replace(/「/g, '&#12300;')).join('<br />\n<br />\n')
     : chapter.lines.map(line => `<p>${line}</p>`).join('\n')) + '</div>').join('\n')}
 <div class="footer">本文来自 某轻小说站 https://example.com/</div></body></html>`;
-/* 浏览器「另存为单个文件」：MIME 多段，正文是 quoted-printable 的 UTF-8 */
-function mhtml(chapters = CHAPTERS) {
-  const quoted = [...Buffer.from(html(chapters))].map(byte => byte === 0x0a ? '\r\n' : byte === 0x3d || byte > 0x7e || (byte < 0x20 && byte !== 0x09)
+/* 浏览器「另存为单个文件」：MIME 多段，各段是 quoted-printable 的 UTF-8。page 是网页那一段（默认是上面的整本网页），
+   css 是样式表各段（浏览器把页面当时生效的规则存成 text/css 段，脚本加的规则也在里面） */
+function quotedPrintable(text) {
+  const quoted = [...Buffer.from(text)].map(byte => byte === 0x0a ? '\r\n' : byte === 0x3d || byte > 0x7e || (byte < 0x20 && byte !== 0x09)
     ? '=' + byte.toString(16).toUpperCase().padStart(2, '0') : String.fromCharCode(byte)).join('');
   /* 一行不超过 76 个字符，用「=」软换行；不能把 =XX 拆开 */
-  const lines = quoted.split('\r\n').flatMap(line => {
+  return quoted.split('\r\n').flatMap(line => {
     const out = [];
     while (line.length > 72) {
       let cut = 72;
@@ -119,12 +120,16 @@ function mhtml(chapters = CHAPTERS) {
     }
     return [...out, line];
   });
+}
+function mhtml(chapters = CHAPTERS, { page = html(chapters), css = ['p{margin:0}'] } = {}) {
+  const mark = '------MultipartBoundary--sample----';
   return Buffer.from(['From: <Saved by Blink>', 'Snapshot-Content-Location: https://example.com/book/1.html', 'Subject: =?utf-8?Q?test?=', 'MIME-Version: 1.0',
     'Content-Type: multipart/related;', '\ttype="text/html";', '\tboundary="----MultipartBoundary--sample----"', '', '',
-    '------MultipartBoundary--sample----', 'Content-Type: text/html', 'Content-ID: <frame-1@mhtml.blink>', 'Content-Transfer-Encoding: quoted-printable',
-    'Content-Location: https://example.com/book/1.html', '', ...lines, '',
-    '------MultipartBoundary--sample----', 'Content-Type: text/css', 'Content-Transfer-Encoding: quoted-printable', 'Content-Location: https://example.com/a.css', '', 'p{margin:0}', '',
-    '------MultipartBoundary--sample------', ''].join('\r\n'), 'latin1');
+    mark, 'Content-Type: text/html', 'Content-ID: <frame-1@mhtml.blink>', 'Content-Transfer-Encoding: quoted-printable',
+    'Content-Location: https://example.com/book/1.html', '', ...quotedPrintable(page), '',
+    ...css.flatMap((sheet, index) => [mark, 'Content-Type: text/css', 'Content-Transfer-Encoding: quoted-printable', `Content-Location: cid:css-${index}@mhtml.blink`, '',
+      ...quotedPrintable('@charset "utf-8";\n\n' + sheet), '']),
+    mark + '--', ''].join('\r\n'), 'latin1');
 }
 /* DOCX：styled 为真时章名用「标题 1」样式，否则章名只是普通的一段 */
 function docx(chapters = CHAPTERS, styled = true) {

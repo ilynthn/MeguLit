@@ -19,6 +19,9 @@ const formatOf = name => FORMAT[path.extname(String(name)).slice(1).toLowerCase(
 const stem = name => path.basename(String(name)).replace(/\.[^.]+$/, '');
 /* 文件名里的数字按数值排：第2话 排在 第10话 前面 */
 const natural = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
+/* 先比不带扩展名的名字：12.html 排在 12_2.html 前面（站点分页存下来的文件） */
+const bare = name => name.replace(/\.[^./\\]+$/, '');
+const byName = (a, b) => natural.compare(bare(a), bare(b)) || natural.compare(a, b);
 
 /* 汉化里常见的章节标题（parse-txt 的规则之外）：第 X 话 / 回 / 节 / 集，卷 X，以及只有汉化里才有的叫法 */
 const ZH_HEADINGS = [
@@ -36,7 +39,7 @@ const heading = (line, previousBlank, index) => {
 /* 下载站、录入组留在文件里的话：网址、出处声明、「请在 24 小时内删除」之类，不是正文 */
 const BOILERPLATE = /https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|本文来自|本书来自|更多精彩|TXT\s*(?:手机)?电子书|电子书下载|轻之国度|輕之國度|lightnovel\.(?:cn|us)|wenku8|轻小说文库|輕小說文庫|仅供.{0,10}(?:学习|试阅|交流)|僅供.{0,10}(?:學習|試閱|交流)|24\s*小时内删除|24\s*小時內刪除|禁[作止]商业|不负担任何责任|^(?:录入|錄入|图源|圖源|扫图|掃圖|修图|修圖|翻译|翻譯|校对|校對|润色|潤色|发布|發布|转自|轉自)\s*[:：]/i;
 /* 网页另存带下来的翻页条：整行只有「上一章 目录 下一章」这类词 */
-const NAVIGATION = /^(?:(?:上一?[章页頁话話节節篇]|下一?[章页頁话話节節篇]|返回(?:目录|目錄|书页|書頁|首页|首頁|顶部|頂部)?|目录|目錄|首页|首頁|书签|書籤|加入书[签架]|加入書[籤架]|推荐本书|推薦本書|投票|举报|舉報)[\s　|｜·>＞<＜←→«»-]*)+$/;
+const NAVIGATION = /^(?:(?:上一?[章页頁话話节節篇]|下一?[章页頁话話节節篇]|返回(?:目录|目錄|书页|書頁|首页|首頁|顶部|頂部)?|目录|目錄|首页|首頁|[+＋]?书签|[+＋]?書籤|加入书[签架]|加入書[籤架]|推荐本书|推薦本書|点赞|點贊|投票|举报|舉報)[\s　|｜·>＞<＜←→«»-]*)+$/;
 /* 零宽字符、BOM 之类看不见的格式符（Unicode Cf）去掉 */
 const clean = lines => lines.map(line => String(line).replace(/\p{Cf}/gu, '').trim()).filter(line => line && !BOILERPLATE.test(line) && !NAVIGATION.test(line));
 const SENTENCE = /[。！？!?…」』]/;
@@ -133,22 +136,62 @@ function decodeHtml(bytes) {
   return decodeText(bytes);
 }
 const MARK = '\u0001';
-function fromHtmlText(html) {
-  const marked = String(html).replace(/<title\b[\s\S]*?<\/title>/gi, '')
+/* 页面上不显示的字不是正文。哔哩轻小说每页混着二十段藏起来的重复段落（和网文对照取页面时一样，见 webnovel/linovelib.cjs），
+   藏法是一条样式规则 #TextContent p[data-k…]{position:absolute;transform:scale(0)}；浏览器「另存为单个文件」会把这条规则一起存下来。
+   这里只认写死的规则：不在 @media 之类条件里，选择器最后一节是 标签[属性] / 标签.类 / 标签#id，前面只有标签名和 #id（不看 :hover、祖先的类这些会变的状态） */
+const HIDES = /(?:^|[;{\s])(?:display\s*:\s*none|visibility\s*:\s*hidden|transform\s*:\s*scale\(\s*0(?:\s*,\s*0)?\s*\)|font-size\s*:\s*0(?:px|em|rem|%)?|opacity\s*:\s*0(?:\.0+)?)\s*(?:!important\s*)?(?:;|$)/i;
+/* 只动这几种装字的元素，先里后外（段落里藏着的一小截先去掉，再看段落本身） */
+const TEXT_ELEMENTS = ['span|font|em|i|b|strong|a', 'li', 'p'];
+function hiddenBy(css) {
+  const hidden = { attrs: new Set(), classes: new Set(), ids: new Set() };
+  /* 注释和不带花括号的 @ 语句（@charset、@import）先去掉 */
+  let plain = String(css).replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[\w-]+[^{};]*;/g, '');
+  /* 条件规则（@media、@supports…）整块不看：先去掉最里层的普通规则，再去掉剩下的带花括号的 @ 块 */
+  for (let before = ''; before !== plain;) { before = plain; plain = plain.replace(/@[\w-]+[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, ''); }
+  for (const [, selectors, body] of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!HIDES.test(body)) continue;
+    for (const selector of selectors.split(',')) {
+      const steps = selector.trim().split(/\s*[\s>]\s*/);
+      const last = steps.pop();
+      if (!steps.every(step => /^(?:[a-z][a-z0-9]*|#[\w-]+)$/i.test(step))) continue;
+      let found;
+      if ((found = /^[a-z0-9]*\[([\w-]+)\]$/i.exec(last))) hidden.attrs.add(found[1].toLowerCase());
+      else if ((found = /^[a-z0-9]*\.([\w-]+)$/i.exec(last))) hidden.classes.add(found[1]);
+      else if ((found = /^[a-z0-9]*#([\w-]+)$/i.exec(last))) hidden.ids.add(found[1]);
+    }
+  }
+  return hidden;
+}
+function withoutHidden(html, css) {
+  const hidden = hiddenBy(css);
+  const shown = (whole, tag, attributes) => {
+    const names = [...attributes.matchAll(/([^\s"'=<>/]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?/g)].map(found => found[1].toLowerCase());
+    const value = name => new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]*))`, 'i').exec(attributes)?.slice(1).find(part => part !== undefined) || '';
+    if (names.some(name => hidden.attrs.has(name))) return '';
+    if (hidden.classes.size && value('class').split(/\s+/).some(name => hidden.classes.has(name))) return '';
+    if (hidden.ids.size && hidden.ids.has(value('id'))) return '';
+    return HIDES.test(value('style')) ? '' : whole;
+  };
+  return TEXT_ELEMENTS.reduce((text, tags) => text.replace(new RegExp(`<(${tags})\\b([^>]*)>[\\s\\S]*?<\\/\\1\\s*>`, 'gi'), shown), html);
+}
+function fromHtmlText(html, css = '') {
+  const styles = [...String(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(found => found[1]).join('\n');
+  const marked = withoutHidden(String(html), css + '\n' + styles).replace(/<title\b[\s\S]*?<\/title>/gi, '')
     .replace(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level, inner) => `<p>${MARK}${inner.replace(/<[^>]+>/g, '')}</p>`);
   return chaptersOf(htmlToParagraphs(marked).map(text => text.startsWith(MARK) ? { text: text.slice(1), heading: true } : text));
 }
 
-/* MHTML（浏览器「另存为单个文件」）：MIME 多段，取第一段 text/html */
+/* MHTML（浏览器「另存为单个文件」）：MIME 多段。正文是第一段 text/html；text/css 的各段是页面当时生效的样式（脚本加的规则也在），
+   用来认出页面上藏起来的字 */
 function fromMhtml(bytes) {
   const raw = bytes.toString('latin1');
   const boundary = /boundary\s*=\s*"?([^"\r\n;]+)"?/i.exec(raw.slice(0, 4000))?.[1];
-  const parts = boundary ? raw.split('--' + boundary).slice(1) : [raw];
-  for (const part of parts) {
+  const parts = (boundary ? raw.split('--' + boundary).slice(1) : [raw]).flatMap(part => {
     const split = part.search(/\r?\n\r?\n/);
-    if (split < 0) continue;
+    if (split < 0) return [];
     const headers = part.slice(0, split);
-    if (!/content-type\s*:\s*text\/html/i.test(headers)) continue;
+    const type = /content-type\s*:\s*(text\/(?:html|css))/i.exec(headers)?.[1]?.toLowerCase();
+    if (!type) return [];
     const body = part.slice(split).replace(/^\r?\n\r?\n/, '');
     const encoding = /content-transfer-encoding\s*:\s*([\w-]+)/i.exec(headers)?.[1]?.toLowerCase() || '8bit';
     let data;
@@ -157,11 +200,12 @@ function fromMhtml(bytes) {
       data = Buffer.from(body.replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), 'latin1');
     } else data = Buffer.from(body, 'latin1');
     const charset = /charset\s*=\s*"?([\w-]+)/i.exec(headers)?.[1];
-    let html;
-    try { html = charset ? new TextDecoder(/^(?:gb2312|gbk)$/i.test(charset) ? 'gb18030' : charset).decode(data) : decodeHtml(data); } catch { html = decodeHtml(data); }
-    return fromHtmlText(html);
-  }
-  return [];
+    let text;
+    try { text = charset ? new TextDecoder(/^(?:gb2312|gbk)$/i.test(charset) ? 'gb18030' : charset).decode(data) : decodeHtml(data); } catch { text = decodeHtml(data); }
+    return [{ type, text }];
+  });
+  const page = parts.find(part => part.type === 'text/html');
+  return page ? fromHtmlText(page.text, parts.filter(part => part.type === 'text/css').map(part => part.text).join('\n')) : [];
 }
 
 /* DOCX：word/document.xml 里一个 <w:p> 一段；段落样式是「标题 1–3」（Heading1–3 / Title）的是章节标题 */
@@ -211,6 +255,28 @@ async function readOne(name, { file, bytes }) {
   return { format, chapters: fromMhtml(data) };
 }
 
+/* 站点把一话分成几页、一页存一个文件的（话名后面带「（2/3）」）：挨着的几页按页码接回一话 */
+const PAGED = /^(.*?)[\s　]*[（(]\s*(\d{1,3})\s*[/／]\s*\d{1,3}\s*[）)]$/;
+function joinPages(chapters) {
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    run.pages.sort((a, b) => a.page - b.page);
+    out.push({ ...run.pages[0].chapter, title: run.title, blocks: run.pages.flatMap(entry => entry.chapter.blocks) });
+    run = null;
+  };
+  for (const chapter of chapters) {
+    const found = PAGED.exec(chapter.title);
+    if (!found) { flush(); out.push(chapter); continue; }
+    if (run && run.title !== found[1]) flush();
+    run ||= { title: found[1], pages: [] };
+    run.pages.push({ page: Number(found[2]), chapter });
+  }
+  flush();
+  return out;
+}
+
 /* ZIP 里的文件名：没标 UTF-8 的，中文系统打的包是 GBK。core/zip-extract 按日文包的习惯当 Shift_JIS 读，这里从本地文件头
    取原始字节自己认（和 TXT 一样：先 UTF-8，再在 GB18030 / Shift_JIS 里挑像话的） */
 function memberName(fd, entry) {
@@ -234,7 +300,7 @@ async function readTranslation(paths) {
     try { stat = fs.statSync(target); } catch { skipped.push({ name: path.basename(target), reason: 'missing' }); return; }
     if (stat.isDirectory()) {
       if (depth > 3) return;
-      for (const name of fs.readdirSync(target).sort(natural.compare)) walk(path.join(target, name), depth + 1);
+      for (const name of fs.readdirSync(target).sort(byName)) walk(path.join(target, name), depth + 1);
     } else if (!formatOf(target)) { if (!depth) skipped.push({ name: path.basename(target), reason: 'format' }); }
     else if (stat.size > MAX_FILE) skipped.push({ name: path.basename(target), reason: 'large' });
     else add(path.basename(target), { file: target });
@@ -257,7 +323,7 @@ async function readTranslation(paths) {
       let members;
       try {
         members = (await zip.entries(source.file, { maxEntries: 20000 })).map(entry => ({ entry, name: memberName(fd, entry) }))
-          .filter(({ name }) => !name.endsWith('/') && formatOf(name) && formatOf(name) !== 'zip').sort((a, b) => natural.compare(a.name, b.name));
+          .filter(({ name }) => !name.endsWith('/') && formatOf(name) && formatOf(name) !== 'zip').sort((a, b) => byName(a.name, b.name));
       } finally { fs.closeSync(fd); }
       if (!members.length) skipped.push({ name: source.name, reason: 'empty' });
       for (const member of members.slice(0, MAX_FILES)) {
@@ -270,7 +336,7 @@ async function readTranslation(paths) {
   /* 没写书名的：选的是一个文件、压缩包或文件夹，就叫它的名字 */
   const picked = (Array.isArray(paths) ? paths : [paths]).map(String).filter(Boolean);
   if (!title && picked.length) title = picked.length === 1 ? stem(picked[0].replace(/[\\/]+$/, '')) : path.basename(path.dirname(picked[0]));
-  return { title, chapters, files, skipped };
+  return { title, chapters: joinPages(chapters), files, skipped };
 }
 
 module.exports = { readTranslation, chaptersOf, decodeText, formatOf };
