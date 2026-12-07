@@ -153,7 +153,7 @@ test('without the deck the grammar page offers it on AnkiWeb, with a notice that
  assert.match(off,/data-anki-get/);assert.match(off,/data-anki-reload/);assert.match(off,/责任由你自己承担/);assert.equal(g.ANKI_DECK,'https://ankiweb.net/shared/info/1748349244');
  assert.match(g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',anki:{available:true,points:[1,2]}}),/已读取你的 Anki：蓝宝书等语法卡 2 条/);
  assert.doesNotMatch(g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',anki:null}),/data-anki-get/,'nothing while still reading');
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8'),/'ankiweb\.net'\]\.includes\(url\.hostname\)/,'the page may open AnkiWeb');
+ {const allow=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8').match(/case 'open_source':\{[^\n]*?\[([^\]]*)\]\.includes\(url\.hostname\)/);assert.ok(allow&&allow[1].split(',').map(s=>s.trim()).includes("'ankiweb.net'"),'the page may open AnkiWeb');}
 });
 
 test('the 五十音 voice choice (女声 / 男声 / AI 合成) can be changed and is kept',()=>{
