@@ -283,6 +283,14 @@ acceptance item (h) they can be pushed as **extra lines**, each blanked and repo
   (`OverlayPlacement.fromCanvas`: the canvas keeps its shape and is centred, bars on two sides when the client has another
   shape) and sends the same `textPlaceExtra` / `placeChoiceBoxes`. Ids are the sender's; keep them apart from the font
   layer's small counters (Artemis uses 900000000 and up).
+- An engine hook that blanks such a text itself does not build that message: it says the row as one line and
+  `core/engine-text-rows.cjs` turns it into the `placed` / `gone` entries (ids 910000000 and up):
+  `ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice|probe id=<row> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<row>`,
+  `… ev=show id=<row> value=0|1` (the row's layer was switched off or on) and `… ev=gone id=<row>`. x / y / size are
+  canvas pixels; the row is one character box per character from there. Only a row the engine was handed blanks for
+  (`hidden=1`) and that is switched on is drawn; `probe` is only traced. The canvas is the hook's to say; an engine whose
+  hook cannot know it registers a reader of the game's files (`canvasReader`). HookBridge passes the line on as
+  `hookEngineText` (`EngineInfo`); a line of that prefix without ` ev=` is the hook's own status and stays in the diagnostics.
 - Front end → bridge: `{"type":"glyphExtras","names":true,"choices":["…","…"]}` (`HookNative.setGlyphExtras`). `names`
   makes the bridge push every line of the name stream (`role 2`); `choices` replaces the options (`[]` clears).
   **Off by default**: turn it on only when the reader overlay draws names and choices itself, otherwise they would
