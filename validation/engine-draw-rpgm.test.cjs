@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,sourceHide:0,engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,embed:false,embedTranslation:true,sourceHide:0,layerRoles:[],engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -320,8 +320,8 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const engines=fs.readdirSync(P.ENGINE_DIR).filter(f=>f.endsWith('.cjs')).map(f=>require(path.join(P.ENGINE_DIR,f)).engine);
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
- /* SiglusEngine (2026-12-08): the dialogue and the name are left undrawn at the engine's glyph function (draw.sourceHide 3), nothing else */
- const declared={utage,siglus:{...expected,sourceHide:3}};
+ /* SiglusEngine (2026-12-08): the dialogue, the name, the choices and the backlog are left undrawn at the engine's glyph function (draw.sourceHide 15), nothing else */
+ const declared={utage,siglus:{...expected,sourceHide:15}};
  for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');

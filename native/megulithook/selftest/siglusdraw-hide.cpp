@@ -129,6 +129,19 @@ static __declspec(naked) void __cdecl SelPush(void *, void *) { __asm {
   call FakePush
   pop ebp
   ret } }
+/* a global.selbtn item's push, and the choice item's frame the hook must be on before a choice is hidden */
+static __declspec(naked) void __cdecl SelBtnPush(void *, void *) { __asm {
+  mov eax, 310
+  push ebp
+  mov ebp, esp
+  mov ecx, [ebp + 8]
+  push dword ptr [ebp + 12]
+  call FakePush
+  pop ebp
+  ret } }
+static __declspec(naked) void FakeSelFrame() { __asm {
+  mov eax, 311
+  ret 0x18 } }
 static __declspec(naked) void __cdecl UnknownPush(void *, void *) { __asm {
   mov eax, 308
   push ebp
@@ -168,6 +181,8 @@ int main() {
   RubyPush(Vec(MsgA), Moji(L'x', 0, 0)); site(LastRet, P_RUBY);
   NamePush(Vec(MsgName), Moji(L'x', 0, 0)); site(LastRet, P_NAME);
   SelPush(Vec(Item), Moji(L'x', 0, 0)); site(LastRet, P_MSGSEL);
+  SelBtnPush(Vec(Item), Moji(L'x', 0, 0)); site(LastRet, P_SELBTN);
+  S.selFrame = (std::uint32_t)(uintptr_t)&FakeSelFrame;
   S.ok = true; S.vec = 0x1ac; S.penAdd = 0xe8; S.penX = 0xe0; S.rubyStr = 0x14c; S.rubyX = 0x180; S.rubyY = 0x184;
   S.push = (std::uint32_t)(uintptr_t)&FakePush; S.clear = (std::uint32_t)(uintptr_t)&FakeClear;
   InitializeCriticalSection(&SiglusDraw::Lock);
@@ -199,11 +214,19 @@ int main() {
   Check(Runs() == 0, "hiding without roles writes no run record");
   Check(SiglusDraw::StreamRole(retLine) == 0 && SiglusDraw::StreamRole(retNameMsg) == 2 && SiglusDraw::StreamRole(retBacklog) == 3 && SiglusDraw::StreamRole(retOther) == 0, "with the hooks in: dialogue 0, a name inside the message 2, a backlog page 3, unknown 0");
 
-  /* each bit */
+  /* each bit; a hidden name, choice or backlog row is reported without roles (MeguLit has to draw it), the dialogue alone is not */
+  Logs.clear(); Control(L"\xfeff#cfg roles=0 srcHide=2\r\n");
+  { Got hiddenName = One(NamePush, MsgName, L'朋'); EnterCriticalSection(&SiglusDraw::Lock); SiglusDraw::Flush(); LeaveCriticalSection(&SiglusDraw::Lock);
+    std::string nameRun = std::string(" hid=1 text=") + SiglusDraw::Utf8(L"朋", 1);
+    Check(Blank(hiddenName) && SiglusDraw::Observing && Has("role=name id=name:") && Has(nameRun.c_str()), "srcHide=2 without roles: the hidden name is reported with its original text"); }
+  Control(L"\xfeff#cfg roles=0 srcHide=1\r\n"); Check(!SiglusDraw::Observing, "back to the dialogue alone: no records");
   Control(L"\xfeff#cfg roles=0 srcHide=2\r\n");
   Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Blank(One(NameMsgCall, MsgA, L'朋')) && Blank(One(NamePush, MsgName, L'朋')) && Own(One(SelPush, Item, L'は'), L'は') && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 2: the name window and a name inside the message");
   Control(L"\xfeff#cfg roles=0 srcHide=4\r\n");
   Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Own(One(NamePush, MsgName, L'朋'), L'朋') && Blank(One(SelPush, Item, L'は')) && Own(One(BacklogCall, MsgA, L'旧'), L'旧'), "mask 4: choice items");
+  Check(Own(One(SelBtnPush, Item, L'は'), L'は'), "a global.selbtn item has no screen place yet: never left out");
+  { void *keep = SiglusDraw::OrigSelFrame; SiglusDraw::OrigSelFrame = nullptr; Got g = One(SelPush, Item, L'は'); SiglusDraw::OrigSelFrame = keep;
+    Check(Own(g, L'は'), "without the choice item's frame hook (the build lacks the signature) a choice is not left out"); }
   Control(L"\xfeff#cfg roles=0 srcHide=8\r\n");
   Check(Own(One(LineCall, MsgA, L'雪'), L'雪') && Own(One(NamePush, MsgName, L'朋'), L'朋') && Own(One(SelPush, Item, L'は'), L'は') && Blank(One(BacklogCall, MsgA, L'旧')), "mask 8: the backlog page");
   Control(L"\xfeff#cfg roles=0 srcHide=15\r\n");
@@ -224,7 +247,8 @@ int main() {
   Control(L"\xfeff#cfg roles=0 srcHide=15\r\n");
 
   /* with roles the run keeps the original text and says it was left out */
-  Logs.clear(); Control(L"\xfeff#cfg roles=1 embed=0 zh=1 srcHide=3\r\n");
+  Control(L"\xfeff#cfg roles=1 embed=0 zh=1 srcHide=3\r\n");
+  EnterCriticalSection(&SiglusDraw::Lock); SiglusDraw::Flush(); LeaveCriticalSection(&SiglusDraw::Lock); Logs.clear(); /* the runs of the checks above */
   const wchar_t *s = L"そう、雪だ。"; bool all = true;
   for (int i = 0; s[i]; i++) { Pushed.clear(); FakeMoji *m = Moji(s[i], 8 + i * 35, 0); LineCall(Vec(MsgA), m); all = all && Pushed.size() == 1 && Pushed[0] == 0x3000 && m->code == s[i]; }
   Got choice = One(SelPush, Item, L'は');
