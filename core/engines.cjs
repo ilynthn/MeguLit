@@ -11,7 +11,7 @@ const ENGINES={
  // machine translation APIs
  baiduapi:{label:'百度翻译 API',group:'api',kind:'mt',baseUrl:'https://fanyi-api.baidu.com',pair:true,hint:'填「APP ID:密钥」，在百度翻译开放平台申请，标准版免费额度'},
  youdaoapi:{label:'有道智云 API',group:'api',kind:'mt',baseUrl:'https://openapi.youdao.com',pair:true,hint:'填「应用ID:应用密钥」，在有道智云控制台创建应用'},
- tencentapi:{label:'腾讯云机器翻译 API',group:'api',kind:'mt',baseUrl:'https://tmt.tencentcloudapi.com',pair:true,hint:'填「SecretId:SecretKey」，腾讯云每月有免费字符额度'},
+ tencentapi:{label:'腾讯云机器翻译 API',group:'api',kind:'mt',baseUrl:'https://tmt.tencentcloudapi.com',pair:true,hint:'填「SecretId:SecretKey」，在腾讯云「API 密钥管理」新建，需开通机器翻译'},
  aliyunapi:{label:'阿里云机器翻译 API',group:'api',kind:'mt',baseUrl:'https://mt.cn-hangzhou.aliyuncs.com',pair:true,hint:'填「AccessKey ID:AccessKey Secret」，需开通机器翻译服务'},
  caiyunapi:{label:'彩云小译 API',group:'api',kind:'mt',baseUrl:'https://api.interpreter.caiyunai.com',hint:'填彩云小译开放平台的 Token'},
  xiaoniu:{label:'小牛翻译 API',group:'api',kind:'mt',baseUrl:'https://api.niutrans.com',hint:'填小牛翻译开放平台的 API-KEY'},
@@ -19,10 +19,10 @@ const ENGINES={
  yandexapi:{label:'Yandex 翻译 API',group:'api',kind:'mt',baseUrl:'https://translate.api.cloud.yandex.net',hint:'填 Yandex Cloud 服务账号的 API Key'},
  // LLMs (OpenAI-compatible)
  gemini:{label:'Google Gemini',group:'llm',kind:'llm',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-2.5-flash',hint:'填 Google AI Studio 的 API Key'},
- claude:{label:'Anthropic Claude',group:'llm',kind:'llm',baseUrl:'https://api.anthropic.com/v1',model:'claude-haiku-5-5',hint:'填 Anthropic Console 的 API Key（使用官方 OpenAI 兼容接口）'},
+ claude:{label:'Anthropic Claude',group:'llm',kind:'llm',baseUrl:'https://api.anthropic.com/v1',model:'claude-haiku-5-5',hint:'填 Claude Console 的 API Key（使用官方 OpenAI 兼容接口）'},
  qwen:{label:'通义千问（阿里云百炼）',group:'llm',kind:'llm',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-plus',hint:'填阿里云百炼的 API Key'},
  kimi:{label:'Kimi（月之暗面）',group:'llm',kind:'llm',baseUrl:'https://api.moonshot.cn/v1',model:'kimi-latest',hint:'填 Moonshot 开放平台的 API Key'},
- glm:{label:'智谱 GLM',group:'llm',kind:'llm',baseUrl:'https://open.bigmodel.cn/api/paas/v4',model:'glm-4-flash',hint:'填智谱开放平台的 API Key；glm-4-flash 免费'},
+ glm:{label:'智谱 GLM',group:'llm',kind:'llm',baseUrl:'https://open.bigmodel.cn/api/paas/v4',model:'glm-4-flash',hint:'填智谱开放平台的 API Key'},
  siliconflow:{label:'硅基流动 SiliconFlow',group:'llm',kind:'llm',baseUrl:'https://api.siliconflow.cn/v1',model:'Qwen/Qwen2.5-7B-Instruct',hint:'填硅基流动的 API Key，可用多种开源模型'},
  doubao:{label:'豆包（火山方舟）',group:'llm',kind:'llm',baseUrl:'https://ark.cn-beijing.volces.com/api/v3',model:'doubao-1-5-lite-32k-250115',hint:'填火山方舟控制台的 API Key；模型名可换成你开通的豆包模型或接入点 ID'},
  grok:{label:'xAI Grok',group:'llm',kind:'llm',baseUrl:'https://api.x.ai/v1',model:'grok-3-mini',hint:'填 xAI Console 的 API Key'},

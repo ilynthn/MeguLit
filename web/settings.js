@@ -20,6 +20,7 @@ const openCategories=new Set(savedCategories||[]);
 const saveCategories=()=>{try{localStorage.setItem(categoryStateKey,JSON.stringify([...openCategories]));}catch{}};
 import {configureTranslation} from './translation-settings.js';
 import {mountGuide} from './settings-guides.js';
+import {mountKeyHelp} from './translation-keys.js';
 import {mountSettingsSearch} from './settings-search.js';
 import {configureDictionary,fieldHelp} from './settings-help.js';
 import {mountSettingsPreview} from './settings-preview.js';
@@ -199,13 +200,13 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    if(installed.voice)try{const speech=await api('speech_status');if(!speech.running)installed.voice=speech.error?'failed':'idle';}catch{installed.voice='idle';}}
   const pack=id=>async()=>{try{const now=(await api('pack_status')).packs?.find(p=>p.id===id);if(now?.installed){toast(ready);return;}await api('pack_download',{ids:[id]});toast(started);content.querySelector('.runtime-packs,[data-runtime-packs]')?.scrollIntoView({
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
-  mountGuide({content,section,locale,esc,api,toast,installed,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
+  mountGuide({content,section,locale,esc,api,toast,installed,provider:section==='translation'?form.elements.namedItem('provider'):null,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
    toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
  enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
  /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */
- if(section==='translation'){mountIntro({form,locale,esc});mountEngineCards({form,locale,providers:data.providers||{},esc});mountLearnerPreview({form,locale});const conn=content.querySelector('.tr-conn');
+ if(section==='translation'){mountIntro({form,locale,esc});mountEngineCards({form,locale,providers:data.providers||{},esc});mountLearnerPreview({form,locale});const conn=content.querySelector('.tr-conn');mountKeyHelp({conn,provider:form.elements.namedItem('provider'),locale,esc,api,toast});
   if(conn){keyTest=mountConnectionTest({conn,locale,api,esc,hasSavedKeys:!!data.hasSavedKeys,kind:()=>translationKind(form.elements.namedItem('provider').value),
    save:async()=>{await flushSettings();if(content.querySelector('#translation-key')?.value)await saveTranslationKey();}});form.elements.namedItem('provider').addEventListener('change',()=>keyTest.reset());}}
  mountPageIntro({content,section,locale});
