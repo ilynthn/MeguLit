@@ -401,6 +401,8 @@ export function createBookReader(ctx) {
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
   let pages = [], cursor = 0, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
+  /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方） */
+  let moves = 0, pagesSource = null;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
@@ -475,10 +477,14 @@ export function createBookReader(ctx) {
 
   async function layoutPages(at) {
     const ticket = ++layoutTicket;
+    /* 同一份正文重排（窗口尺寸、字号、字体）要等插图尺寸和字体，期间读者可能已经翻了页：排完按翻到的位置定页。
+       换了正文（换话）时旧 pages 上的位置不算数，仍按 at */
+    const movesAtStart = moves, sameText = pagesSource === source;
     applyLook();
     if (!source) return;
     if (prefs.view === 'flow') {
       pages = [];
+      pagesSource = null;
       bookEl.replaceChildren();
       const blocks = blocksOf(source);
       flowInner.replaceChildren(...blocks);
@@ -514,7 +520,9 @@ export function createBookReader(ctx) {
     try { await document.fonts.ready; } catch { /* 没有字体接口就直接排 */ }
     if (ticket !== layoutTicket) return;
     measure.replaceChildren();
+    if (sameText && moves !== movesAtStart) at = { ord: anchor, offset: anchorOffset };
     pages = paginate({ blocks, body: measure, vertical: prefs.writing === 'v', plates, spread, turn: prefs.turn });
+    pagesSource = source;
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
@@ -611,6 +619,7 @@ export function createBookReader(ctx) {
     if (target < 0) { ctx.onEdge(-1); return true; }
     if (target >= pages.length) { ctx.onEdge(1); return true; }
     cursor = target;
+    moves++;
     if (reduced.matches) fade();
     else if (prefs.view === 'book') flip(from, target, delta);
     else slide(delta);
@@ -712,6 +721,7 @@ export function createBookReader(ctx) {
     if (!pages.length) return;
     const clamped = Math.max(0, Math.min(pages.length - 1, index));
     cursor = spread ? clamped - (clamped % 2) : clamped;
+    moves++;
     paintPages();
     paintChrome();
   }
