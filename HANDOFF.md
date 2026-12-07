@@ -227,6 +227,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） | — | t3/web-novel-drag-select | 12-08 | 等 CI #2004 |
 | 魚魚棟 · Claude | 书架网文阅读页：重排（等插图尺寸/字体）进行中翻页，排完跳回重排开始时的位置并记住它；novel-web-book.test「重新打开回到上次那一段」并发下偶发失败的根因 | — | t3/web-book-relayout-jump | 12-08 | 等 CI #2013 |
 | 魚魚棟 · Claude | 测试偶发失败修根因：novel-reader-interaction 关 Edge 算进超时、credits-roll 按墙钟等帧、网文 ✦ 保存按钮和侧栏面板量在动画半路（daily 页面打不开未查明，只加了报错） | — | t3/reader-interaction-flake | 12-08 | 等 CI #2038 |
+| 魚魚棟 · Claude | 测试偶发失败修根因（第二批）：release-input-guard Git Bash 下 tar、visual-check-budget 固定时长等 OCR（synopsis-moegirl / checkbox-square / profile-card-ui 未复现，game-copies 交 #2052） | — | t3/flake-batch-2 | 12-08 | 等 CI #2067 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |
 | 魚魚棟 · Claude | 测试与正确性：bug 台账（docs/bug-ledger.md）、按模块根因的属性测试（validation/prop-*.test.cjs）、隐含前提审计（docs/assumptions-audit.md）；分模块小批 PR，被其他会话改的模块只加测试/记反例 | — | t3/property-tests-bug-ledger | 12-08 | 等 CI #2005 #2012 #2015 #2017 #2026 #2028 #2029（#2015/#2026/#2028 依次叠在 #2005 上） |
