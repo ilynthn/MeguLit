@@ -59,7 +59,7 @@ const messages = {
     failed: 'The import did not work. Try another file.', unavailable: 'Files cannot be chosen here. Import in the MeguLit desktop app.',
     check: 'Check all', stop: 'Stop', checkHelp: 'Compares every episode with its translation sentence by sentence and marks the ones that do not line up.',
     checking: (done, total) => `Checking ${done} / ${total} episodes…`,
-    checked: (good, bad, none) => [bad ? `${good + bad} episodes checked: ${good} line up sentence by sentence, ${bad} do not` : good ? `${good} episodes checked, all line up sentence by sentence` : '',
+    checked: (good, bad, none) => [bad ? `${good + bad} episodes checked: ${good} line up sentence by sentence, ${bad} ${bad === 1 ? 'does' : 'do'} not` : good ? `${good} episodes checked, all line up sentence by sentence` : '',
       none ? `${none} not found in the translation` : ''].filter(Boolean).join('; ') || 'Not checked yet',
     checkFailed: 'The check stopped: the original could not be fetched.',
     good: 'Lines up sentence by sentence', bad: 'Does not line up',
@@ -75,6 +75,8 @@ const STYLE = `
 .nw-import-status { margin: 0; color: var(--muted, #a59ba1); font-size: 12.5px; line-height: 1.7; white-space: pre-line; }
 .nw-import-status[data-tone="bad"] { color: var(--accent-light, #e9a3ad); }
 .nw-import-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
+.nw-page .nw-import-foot .nw-link { color: var(--muted, #a59ba1); font-size: 12.5px; }
+.nw-page .nw-import-foot .nw-link:hover { color: var(--text, #f3f3f5); }
 .nw-fit { margin-inline-start: 8px; color: var(--muted, #a59ba1); font-size: 12px; }
 .nw-fit[data-fit="yes"] { color: #a9dcc3; }
 .nw-page .nw-chip[data-tone="warn"] { margin-inline-start: 8px; border-color: rgba(233, 163, 173, .4); color: var(--accent-light, #e9a3ad); background: rgba(233, 163, 173, .08); cursor: help; }

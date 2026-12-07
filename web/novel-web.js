@@ -504,7 +504,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const match = work.chapters?.[index];
     const zh = match && match.zh !== null && work.zh ? work.zh.chapters[match.zh] : null;
     if (!work.zh) return '';
-    return (zh ? `<span>${esc(zh.title)}</span>${match.sure ? '' : `<span class="nw-chip">${esc(w.unsure)}</span>`}` : `<span class="nw-none">—</span>`) + importer.mark(index);
+    /* 话名没把握、但正文逐句对上了的，就不再写「不确定」 */
+    const sure = match?.sure || work.judged?.[work.ja.chapters[index].id] === true;
+    return (zh ? `<span>${esc(zh.title)}</span>${sure ? '' : `<span class="nw-chip">${esc(w.unsure)}</span>`}` : `<span class="nw-none">—</span>`) + importer.mark(index);
   }
 
   function paintWork() {
