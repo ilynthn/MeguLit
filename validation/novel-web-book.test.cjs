@@ -782,7 +782,9 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     assert.equal(panel.save, true, '保存按钮还在');
     assert.match(await ev(`document.querySelector('[data-nwb-mg-back]').textContent`), /翻译/, '顶部是返回，写着这一页的名字');
     /* 保存设置是全局主按钮那颗毛玻璃胶囊，不是游戏面板里的实色红块（店主统一规则，#1893） */
-    const SAVE = `(() => { const b = document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog[open] button[type=submit]'), cs = getComputedStyle(b);
+    /* 面板摆进侧栏时按钮从游戏面板的实色红过渡到毛玻璃：等过渡走完再量（机器忙时会量到半路的红色） */
+    const SAVE = `(async () => { const b = document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog[open] button[type=submit]');
+      getComputedStyle(b).backgroundColor; await Promise.all(b.getAnimations().map(a => a.finished.catch(() => {}))); const cs = getComputedStyle(b);
       return { radius: parseFloat(cs.borderTopLeftRadius), height: b.getBoundingClientRect().height, image: cs.backgroundImage, color: cs.backgroundColor, ink: cs.color }; })()`;
     const save = await ev(SAVE);
     assert.ok(save.radius >= save.height / 2 - 1, '保存按钮是圆角胶囊：' + JSON.stringify(save));
