@@ -53,11 +53,11 @@ test('a lock file that is still being written is not a dead lock',async t=>{cons
 /* 2026-12-08: on main this failed 1 run in 6 (won,lost,won,lost,lost,lost). Each taker exited 800 ms after answering, and on a loaded
    runner a taker that started later found the winner already gone: taking over a dead winner's lock is correct. The winners now stay
    alive for the whole round, and the rounds run many times with randomly interleaved steps. */
-test('parallel takers of a dead lock, 1000 rounds with interleaved steps: exactly one live winner every round',async t=>{const d=tmp(),locks=path.join(d,'locks');
+test('parallel takers of a dead lock, many rounds (MEGULIT_STRESS=1: 1000) with interleaved steps: exactly one live winner every round',async t=>{const d=tmp(),locks=path.join(d,'locks');
  const g=path.join(d,'g');fs.mkdirSync(g);fs.mkdirSync(locks);const file=C.lockFile(g,locks);
  const w=Race.workers(6,`a=>{const r=require(${JSON.stringify(TOOL)}).tryAcquire(a.g,{owner:'w'+a.worker,dir:a.locks});return r.ok;}`);
  t.after(()=>{w.close();fs.rmSync(d,{recursive:true,force:true});});
- const rounds=Number(process.env.LOCK_RACE_ROUNDS||1000);let dead=Race.deadPid();const bad=[];
+ const rounds=Race.rounds(120,1000);let dead=Race.deadPid();const bad=[];
  for(let i=0;i<rounds;i++){if(Race.running(dead))dead=Race.deadPid();
   fs.rmSync(file,{force:true});fs.writeFileSync(file,JSON.stringify({owner:'crashed',pid:dead,host:os.hostname()}));
   const outs=await w.round({g,locks}),won=outs.flatMap((ok,k)=>ok===true?['w'+k]:[]);
@@ -91,7 +91,7 @@ test('a taker stopped inside its takeover for longer than any timeout never remo
 
 test('random interleavings of four takers, each stopped at random steps past every timeout: exactly one winner',async t=>{const d=tmp();t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
  const bad=[],dead=Race.deadPid();
- for(let seed=1;seed<=400;seed++){const locks=path.join(d,'l'+seed),g=path.join(d,'g');fs.mkdirSync(g,{recursive:true});fs.mkdirSync(locks);
+ for(let seed=1,seeds=Race.rounds(60,400);seed<=seeds;seed++){const locks=path.join(d,'l'+seed),g=path.join(d,'g');fs.mkdirSync(g,{recursive:true});fs.mkdirSync(locks);
   fs.writeFileSync(C.lockFile(g,locks),JSON.stringify({owner:'crashed',pid:dead,host:os.hostname()}));
   const won=interleave(locks,{seed,takers:['t1','t2','t3','t4'],g});const holder=C.status({dir:locks})[0]?.owner;
   if(won.length!==1||holder!==won[0])bad.push(seed+': won '+won.join('+')+', file '+holder);}

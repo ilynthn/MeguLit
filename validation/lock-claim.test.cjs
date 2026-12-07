@@ -43,23 +43,23 @@ test('on a volume without hard links the lock is still created exclusively',()=>
 
 /* before: both waiters saw the stale lock, the first removed it and made its own, the second removed that one and made its own, and two
    writers were inside the card storage at once (the marker below is made exclusively inside, so a second writer inside finds it) */
-test('card wall storage: waiters that all see a stale lock never have two writers inside, 300 rounds',async t=>{const d=tmp(),root=path.join(d,'root');
+test('card wall storage: waiters that all see a stale lock never have two writers inside, many rounds (MEGULIT_STRESS=1: 300)',async t=>{const d=tmp(),root=path.join(d,'root');
  const lock=path.join(root,'data','cards','.lock'),marker=path.join(d,'inside');fs.mkdirSync(path.dirname(lock),{recursive:true});
  const w=Race.workers(6,`a=>{const fs=require('node:fs');let both=false;require(${JSON.stringify(CARDS)})._withLock(a.root,()=>{
-  try{fs.writeFileSync(a.marker,'',{flag:'wx'});}catch{both=true;return;}const u=process.hrtime.bigint()+300000n;while(process.hrtime.bigint()<u);fs.unlinkSync(a.marker);});return both;}`);
+  try{fs.writeFileSync(a.marker,'',{flag:'wx'});}catch{both=true;return;}const u=process.hrtime.bigint()+3000000n;while(process.hrtime.bigint()<u);fs.unlinkSync(a.marker);});return both;}`);
  t.after(()=>{w.close();fs.rmSync(d,{recursive:true,force:true});});
  const bad=[];const old=(Date.now()-3600e3)/1000;
- for(let i=0;i<300;i++){fs.rmSync(marker,{force:true});fs.rmSync(lock,{force:true});fs.writeFileSync(lock,'left by a writer that died');fs.utimesSync(lock,old,old);
+ for(let i=0,n=Race.rounds(60,300);i<n;i++){fs.rmSync(marker,{force:true});fs.rmSync(lock,{force:true});fs.writeFileSync(lock,'left by a writer that died');fs.utimesSync(lock,old,old);
   const outs=await w.round({root,marker});if(outs.some(o=>o!==false))bad.push(i+': '+JSON.stringify(outs));}
  assert.deepEqual(bad,[],'rounds with two writers inside (true) or an error');});
 
 /* before: two undo calls that both saw the dead owner removed the lock twice: the second removed the first one's fresh lock and both went on */
-test('embedded text in a game folder: undo calls that all see a dead owner\'s lock, exactly one gets it, 300 rounds',async t=>{const d=tmp(),dir=path.join(d,'game');
+test('embedded text in a game folder: undo calls that all see a dead owner\'s lock, exactly one gets it, many rounds (MEGULIT_STRESS=1: 300)',async t=>{const d=tmp(),dir=path.join(d,'game');
  const lock=path.join(dir,'.megulit-embedded-lock');fs.mkdirSync(dir);
  const w=Race.workers(6,`a=>{try{require(${JSON.stringify(EMBEDDED)})._internal.acquireLock(a.dir,true);return process.pid;}catch(e){return false;}}`);
  t.after(()=>{w.close();fs.rmSync(d,{recursive:true,force:true});});
  const bad=[];let dead=Race.deadPid();
- for(let i=0;i<300;i++){if(Race.running(dead))dead=Race.deadPid();
+ for(let i=0,n=Race.rounds(100,300);i<n;i++){if(Race.running(dead))dead=Race.deadPid();
   fs.rmSync(lock,{recursive:true,force:true});fs.mkdirSync(lock);fs.writeFileSync(path.join(lock,'owner.json'),JSON.stringify({pid:dead,token:'old'}));
   const outs=await w.round({dir}),won=outs.filter(Boolean);let owner=null;try{owner=JSON.parse(fs.readFileSync(path.join(lock,'owner.json'),'utf8')).pid;}catch{}
   if(won.length!==1||owner!==won[0])bad.push(i+': '+JSON.stringify(outs)+' owner '+owner);}

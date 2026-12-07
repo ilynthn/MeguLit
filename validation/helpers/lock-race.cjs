@@ -22,6 +22,8 @@ function workers(n,body){
 
 /* A pid that is not running now (a process that has exited and whose pid nobody has taken again yet). */
 function deadPid(){for(;;){const pid=spawnSync(process.execPath,['-e','0'],{windowsHide:true}).pid;if(!running(pid))return pid;}}
+/* CI runs the quick count (still red on the old code every time, see PR #2052); MEGULIT_STRESS=1 runs the full stress count. */
+const rounds=(quick,full)=>process.env.MEGULIT_STRESS==='1'?full:quick;
 const running=pid=>{try{process.kill(pid,0);return true;}catch(e){return e.code==='EPERM';}};
 
-module.exports={workers,deadPid,running};
+module.exports={workers,deadPid,running,rounds};
