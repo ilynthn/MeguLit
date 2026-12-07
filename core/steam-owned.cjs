@@ -6,7 +6,7 @@
    (source 'manual') or found by a folder scan is still Steam's then, and is started through Steam; its SteamStub (.bind)
    is Steam's own licence wrapper, never a reason to look for a crack launcher. steam_appid.txt alone is not evidence of an
    install (copies and emulators carry it too), it only names the app. */
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),tick=require('./tick-cache.cjs');
 const cache=new Map();
 function manifests(steamapps){
  const key=steamapps.toLowerCase();let map=cache.get(key);if(map)return map;map=new Map();
@@ -18,7 +18,9 @@ function steamOf(exe){
  const file=path.resolve(String(exe||''));const m=/^(.*[\\/]steamapps)[\\/]common[\\/]([^\\/]+)[\\/]/i.exec(file);
  if(m){let map=manifests(m[1]);const inst=m[2].toLowerCase();if(!map.has(inst)){cache.delete(m[1].toLowerCase());map=manifests(m[1]);}
   const appid=map.get(inst);if(appid)return {appid,installed:true,steamapps:m[1]};}
- let dir=path.dirname(file);for(let i=0;i<3;i++){try{const id=fs.readFileSync(path.join(dir,'steam_appid.txt'),'utf8').trim();if(/^\d+$/.test(id))return {appid:id,installed:false,steamapps:''};}catch{}const up=path.dirname(dir);if(up===dir)break;dir=up;}
+ /* the missing file is asked with stat, not by a failed read (steamOf runs for every library game on every home request; a
+    thrown ENOENT costs far more), and a folder many games share is asked once per request (core/tick-cache.cjs) */
+ let dir=path.dirname(file);for(let i=0;i<3;i++){const at=path.join(dir,'steam_appid.txt');try{if(tick.stat(at)){const id=fs.readFileSync(at,'utf8').trim();if(/^\d+$/.test(id))return {appid:id,installed:false,steamapps:''};}}catch{}const up=path.dirname(dir);if(up===dir)break;dir=up;}
  return null;
 }
 /* The app id a launch should go through Steam with: the record's own (source steam) or Steam's install manifest. */

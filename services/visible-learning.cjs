@@ -20,6 +20,9 @@ function install(db) {
     SELECT r.* FROM ${table} r WHERE ${sourceIsVisible};`);
   db.exec(views.join('\n') + `
     CREATE INDEX IF NOT EXISTS examples_by_word_game ON examples(word_id,game_id);
+    /* store.games counts each game's learned words with a subquery by game_id: without this index it scanned every example
+       once per game (2000 games x 5000 examples: 0.9 s of every home request) */
+    CREATE INDEX IF NOT EXISTS examples_by_game ON examples(game_id,word_id);
     CREATE VIEW IF NOT EXISTS visible_vocabulary AS
     SELECT v.* FROM vocabulary v WHERE NOT EXISTS (SELECT 1 FROM examples e WHERE e.word_id=v.id)
       OR EXISTS (SELECT 1 FROM visible_examples e WHERE e.word_id=v.id);
