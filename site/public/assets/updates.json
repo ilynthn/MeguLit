@@ -1,9 +1,9 @@
 [
  {
   "date": "2026-12-07",
-  "text": "1.4.37：开屏公告「当前版本不再提示」改成毛玻璃样式，更新日志滚动条换回红灰；开机自动提权的计划任务改按账户编号注册，中文用户名也能成功，失败时不再反复锁住安装目录；Alt+T 拖滑条的数值不再显示在上一行。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
-  "text_en": "1.4.37: the start notice's \"Don't show again\" uses the glass style and its update list the red-and-grey scrollbar; the auto-elevation task is registered by account ID, works with Chinese account names, and no longer re-locks the install folder after a failure; Alt+T slider values no longer show next to the row above. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.37：起動時のお知らせの「このバージョンでは表示しない」をガラス調に、更新履歴のスクロールバーを赤とグレーに統一、自動昇格のタスクをアカウント ID で登録し中国語のユーザー名でも成功・失敗時にインストール先を繰り返しロックしないように、Alt+T のスライダーの値が上の行に表示される問題を修正"
+  "text": "1.4.37：设置整体重新设计，按用途分组、每页说明管什么，看不出效果的设置都有即时预览；翻译页改成引擎卡片并能试译；个人主页改成独立页面；卡面墙随窗口自适应；Alt+T 外观背景不再「油画感」；修复背景变暗调不亮、网页书源连不上、素晴らしき日々 ～不連続存在～（素晴之日）片头没有译文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.37: settings redesigned, grouped by purpose with live previews for settings you couldn't see; translation engine cards with a test-translate; the profile is its own page; the card wall fits the window; the Alt+T background no longer looks like an oil painting; fixes for the home background not brightening, website book sources failing to open, and Subarashiki Hibi's opening having no translation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.37：設定を全面的に再設計（用途別グループ、効果が見えない項目にリアルタイムプレビュー）、翻訳エンジンをカード化し試し翻訳を追加、プロフィールを独立ページに、カード壁がウィンドウ幅に追従、Alt+T 背景の「油絵のような」劣化を修正、背景の暗さを 0 にしても明るくならない問題・Web 書籍ソースに接続できない問題・素晴らしき日々 ～不連続存在～ の冒頭に訳文が出ない問題を修正"
  },
  {
   "date": "2026-12-06",
