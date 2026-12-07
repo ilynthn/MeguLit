@@ -50,6 +50,9 @@ validation/fixtures/*
 # the kernel's LOG detector with no glued text, recorded before the glued rule (only the test's own lines)
 !validation/fixtures/native-log/
 !validation/fixtures/native-log/*.json
+# the backlog channel: the kernel's events with no backlog signal, recorded before the open-no-read rule (no game text beyond the test's own lines)
+!validation/fixtures/backlog-open-no-read/
+!validation/fixtures/backlog-open-no-read/*.json
 # Weblio page markup with placeholder text for services/weblio-dictionary.cjs (#1110)
 !validation/fixtures/weblio/
 !validation/fixtures/weblio/*.html

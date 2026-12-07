@@ -987,7 +987,12 @@ class HookNative{
   const next=q.rest.shift();if(!q.rest.length)this.pageQueue=null;
   this.trace('page part advance '+JSON.stringify(next.slice(0,20)));this.source({...q.base,text:next},q.name);return true;
  }
- source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
+ source(m,name){if(m?.bridgeSerial!==undefined&&m.bridgeSerial!==this.serial)return;
+  /* 2026-12-08 (live 千恋＊万花 with draw.backlogSignal: KiriKiri said its backlog page open, then the page's own decode of older entries came
+     down the dialogue stream and its last line, 「志那都荘まで行って欲しいんですけど」, was read as a new line and drawn over the page). While an
+     engine says its backlog page is up (core/engine-log.cjs) and no close is pending, a live line of the dialogue stream is that page's text,
+     never the story's: it is not read. A close pending (the page is going) lets the line through: it is the game coming back */
+  if((!m?.origin||m.origin==='live')&&this.engineLog?.open&&!this.engineLog.timer){this.trace('line while the engine backlog page is open: not read '+JSON.stringify(String(m?.text||'').slice(0,24)));return;}if(require('./source-gates.cjs').blocks(this,m,undefined,require))return;/* the script went on to a line of its own: the video is over */if(m?.origin!=='ocr')this.movies?.stop('the script went on');m=this.utageMarkup(m);if(m&&/textrender/i.test(String(m.sourceName||'')))this.trSeen=this.gamePid();
   const picture=m.origin==='ocr'&&m.ocrRect&&(this.textPath?.legacyDialogue||this.higurashiSourceActive());
   /* E560 Unity setter streams: typewriter steps and whole NVL pages become the one paragraph the game is on (core/unity-source.cjs) */
   const code=String(m.sourceCode||'');
