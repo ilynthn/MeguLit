@@ -1,12 +1,16 @@
-/* MeguLit 2026-12-08 (YuzuGuestText.h): LunaHook's emulators/yuzu.cpp (GPL-3.0, pinned tree f72381db) with one addition. A hook
-   the table in YuzuGuestText.h lists (a dialogue line setter whose argument is the guest System.String the game draws) is made
-   EMBED_ABLE, and its embed function lays the bridge's blanked answer over that guest string, so hide mode hides text the game
-   draws inside the emulated machine. Every other hook is created exactly as before. build-x64.cmd copies this file over
-   emulators/yuzu.cpp. */
+/* MeguLit 2026-12-08: LunaHook's emulators/yuzu.cpp (GPL-3.0, pinned tree f72381db plus upstream f040e9ec7, the signature and
+   boot-log layout of a newer Eden build) with one addition, the guest-string write-back (GuestText.h, GuestTextHook.h,
+   YuzuGuestText.h). A hook that reads one whole string straight from guest memory, and a hook whose reader reads an IL2CPP
+   System.String object (LunaHook's ReadUnityString, and the reader of the setters YuzuGuestText.h lists), are made EMBED_ABLE
+   once the running title is known: the bridge's blanked answer is laid over that guest string, so hide mode hides text the game
+   draws inside the emulated machine, on yuzu and on every fork this file attaches to (suyu, sudachi, sumi, citron, Eden). A hook
+   with any other reader function of its own, a per-character hook and every hook of an unidentified title are created exactly
+   as before. build-x64.cmd copies this file over emulators/yuzu.cpp. */
 #include "yuzu.h"
 #include "yuzu_1.h"
 #include "JIT_Keeper.hpp"
-#include "GuestText.h" /* includes YuzuGuestText.h */
+#include "YuzuGuestText.h"
+#include "GuestText.h"
 bool check_embed_able(const ThreadParam &tp);
 extern ThreadParam MeguLitEmbedTp; /* texthook.cc: the stream of the embed function being called */
 
@@ -114,9 +118,31 @@ namespace
             0x48, 0x89, 0xc2,
             0x4c, 0x89, 0xc1,
             0xe8, XX4};
+
+        BYTE sig6[] = {
+            // Eden-Windows-ef22d01ad2-amd64-msvc-standard
+            0xff, 0x50, 0x10,
+            0x48, 0x8B, XX, XX, XX,
+            0x48, 0x83, 0xf8, 0x10,
+            0x72, XX,
+            0x48, 0x8b, XX, XX, XX,
+            0x48, 0x8d, 0x50, 0x01,
+            0x48, 0x81, 0xfa, 0x00, 0x10, 0x00, 0x00,
+            0x72, XX,
+            0x4c, 0x8b, 0x41, 0xf8,
+            0x48, 0x83, 0xc1, 0xf8,
+            0x4c, 0x29, 0xc1,
+            0x48, 0x83, 0xf9, 0x20,
+            0x0f, 0x83, XX4,
+            0X48, 0x83, 0xc0, 0x28,
+            0x48, 0x89, 0xc2,
+            0x4c, 0x89, 0xc1,
+            0xe8, XX4};
         RegisterBlock = MemDbg::findBytes(sig4, sizeof(sig4), processStartAddress, processStopAddress);
         if (!RegisterBlock)
             RegisterBlock = MemDbg::findBytes(sig5, sizeof(sig5), processStartAddress, processStopAddress);
+        if (!RegisterBlock)
+            RegisterBlock = MemDbg::findBytes(sig6, sizeof(sig6), processStartAddress, processStopAddress);
         if (RegisterBlock)
         {
             auto addr = MemDbg::findEnclosingAlignedFunction(RegisterBlock, 0x40);
@@ -261,11 +287,27 @@ namespace
                    (strcmp(target, *(char **)loadinfo) == 0))))
                 return;
             auto param = (uint64_t *)context->argof(7);
-            auto v134 = (uint64_t *)param[1];
-            auto title_id = v134[0];
-            auto title_name = std::string((char *)v134[2], v134[3]);
+
+            auto args = (uint64_t *)param[1];
+            uint64_t title_id;
+            std::string title_name, title_version;
+
+            const auto uidrange = 0x0100000000000000ull;
+            if (args[0] > uidrange && !IsBadReadPtr((LPVOID)args[2], args[3]) && !IsBadReadPtr((LPVOID)args[4], args[5]))
+            {
+                title_id = args[0];
+                title_name = std::string((const char *)args[2], args[3]);
+                title_version = std::string((const char *)args[4], args[5]);
+            }
+            else if (args[3] > uidrange && !IsBadReadPtr((LPVOID)args[4], args[5]) && !IsBadReadPtr((LPVOID)args[6], args[7]))
+            {
+                // Eden-Windows-ef22d01ad2-amd64-msvc-standard
+                title_id = args[3];
+                title_name = std::string((const char *)args[4], (size_t)args[5]);
+                title_version = std::string((const char *)args[6], (size_t)args[7]);
+            }
+
             title_name = title_name.substr(0, title_name.size() - sizeof("(64-bit)")); // const auto instruction_set_suffix = is_64bit ? tr("(64-bit)") : tr("(32-bit)");
-            auto title_version = std::string((char *)v134[4], v134[5]);
             game_info = GameInfo{title_name, title_id, title_version};
             if (game_info.id)
             {
@@ -305,87 +347,94 @@ namespace
         return fromLog;
     }
 
-    /* MeguLit (GuestText.h): the write-back state of this emulator, one owner (MeguLitGuest::Session) for every emulator file. The
-       listed setters (YuzuGuestText.h Writable) read through ListedRead, keep the line they sent in ListedFilter (after the table's
-       own filter) and take the bridge's blanked answer in ListedEmbed. A line blanked earlier and read again (a load, a replay, the
-       backlog redrawn through the setter) is put back before the hook reads it, so the reader receives the real line; the bridge's
-       answer blanks it again while hide is on. Writing the next line of a stream gives the line before its text back, so only the
-       line on screen is blank. */
-    MeguLitGuest::Session Guest;
-    std::mutex StreamLock;
-    std::unordered_map<uint64_t, ThreadParam> Streams; // stream that holds a blanked line -> the bridge's stream
-    volatile LONG Watching = 0, Detaching = 0;
-    HANDLE Restored = nullptr; // set when the watch thread gave every line back for a detach
-    /* hide switched off (the bridge switches the stream off) or MeguLit going away: blanked lines get their text back */
-    DWORD WINAPI Watch(void *)
+#include "GuestTextHook.h"
+    /* MeguLit: two of LunaHook's reader functions (file-local in yuzu_1.cpp) read the IL2CPP System.String at an argument:
+       ReadUnityString, which most Unity rows use, and T0100B0100E26C000, the reader of the setters YuzuGuestText.h lists (the
+       same object, 0xA further on when the row's padding is 2). The first is found as the reader most UTF-16 rows share, the
+       second through a listed row; each is proven on a made-up string before a hook relies on it. A row with any other reader
+       stays read-only. */
+    decltype(HookParam::text_fun) unityReader = nullptr, listedReader = nullptr;
+    bool ReadsObject(decltype(HookParam::text_fun) reader, hook_context *context, HookParam *hp, TextBuffer *buffer)
     {
-        for (;;)
+        uintptr_t split = 0;
+        __try
         {
-            if (Detaching)
-            {
-                {
-                    std::lock_guard<std::mutex> g(StreamLock);
-                    Streams.clear();
-                }
-                if (size_t n = Guest.RestoreAll())
-                    Msg::Log("MeguLit_YUZU original text given back to %u string(s): MeguLit went away", (unsigned)n);
-                SetEvent(Restored);
-                InterlockedExchange(&Detaching, 0);
-            }
-            else
-            {
-                std::vector<uint64_t> off;
-                {
-                    std::lock_guard<std::mutex> g(StreamLock);
-                    for (auto &s : Streams)
-                        if (!check_embed_able(s.second))
-                            off.push_back(s.first);
-                    for (auto key : off)
-                        Streams.erase(key);
-                }
-                size_t n = 0;
-                for (auto key : off)
-                    n += Guest.Restore(key);
-                if (n)
-                    Msg::Log("MeguLit_YUZU original text given back to %u string(s): hide switched off", (unsigned)n);
-            }
-            Sleep(250);
+            reader(context, hp, buffer, &split);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
         }
     }
-
-    /* the hook's own reader and filter per listed address; fixed slots, written once by the block registration thread before the
-       hook exists and read by the emulated CPU threads */
-    struct Listed
+    bool ProvesObject(decltype(HookParam::text_fun) reader)
     {
-        volatile uint32_t em;
-        decltype(HookParam::text_fun) read;
-        decltype(HookParam::filter_fun) filter;
-    } ListedRows[8];
-    void KeepListed(uint32_t em, decltype(HookParam::text_fun) read, decltype(HookParam::filter_fun) filter)
-    {
-        for (auto &r : ListedRows)
-            if (r.em == em || !r.em)
-            {
-                r.read = read, r.filter = filter;
-                MemoryBarrier();
-                r.em = em;
-                return;
-            }
+        struct
+        {
+            uint64_t klass, monitor;
+            int32_t length;
+            wchar_t chars[4];
+        } str = {1, 0, 3, {0x3042, 0x3044, 0x3046, 0}};
+        uintptr_t args[32] = {};
+        args[1] = (uintptr_t)&str;
+        hook_context context;
+        memset(&context, 0, sizeof(context));
+        context.r15 = (uintptr_t)args; // r13 (the guest memory base) stays 0: the argument is a host address here
+        HookParam hp;
+        hp.offset = 1;
+        hp.type = CODEC_UTF16 | USING_STRING;
+        std::vector<BYTE> data(TEXT_BUFFER_SIZE);
+        TextBuffer buffer{data.data(), 0};
+        return ReadsObject(reader, &context, &hp, &buffer) && buffer.size == 3 * sizeof(wchar_t) && !memcmp(data.data(), str.chars, buffer.size);
     }
-    const Listed *ListedRow(uint32_t em)
+    void FindObjectReaders()
     {
-        for (auto &r : ListedRows)
-            if (r.em == em)
-                return &r;
-        return nullptr;
+        std::unordered_map<uintptr_t, int> uses;
+        decltype(HookParam::text_fun) best = nullptr;
+        int most = 0;
+        for (auto &row : emfunctionhooks)
+            if (row.second.hookfunc && (row.second.type & CODEC_UTF16) && !row.second.padding)
+                if (int n = ++uses[(uintptr_t)row.second.hookfunc]; n > most)
+                    most = n, best = row.second.hookfunc;
+        if (best && ProvesObject(best))
+            unityReader = best;
+        for (auto &row : emfunctionhooks)
+        {
+            auto title = std::get_if<uint64_t>(&row.second._id);
+            if (!title || !row.second.hookfunc || !(row.second.type & CODEC_UTF16) || !MeguLitYuzu::Writable(*title, row.first))
+                continue;
+            if (ProvesObject(row.second.hookfunc))
+                listedReader = row.second.hookfunc;
+            break;
+        }
     }
-    /* the System.String of this call: UTF-16 characters at +0x14, their count at +0x10 */
-    bool ListedSpan(hook_context *context, HookParam *hp, MeguLitGuest::Span &s)
+    /* a table row whose reader reads a System.String object */
+    bool ObjectRow(uint32_t em_address)
     {
-        auto guest = MeguLitYuzu::Writable(CurrentTitle(), hp->emu_addr);
-        if (!guest)
+        auto row = emfunctionhooks.find(em_address);
+        if (row == emfunctionhooks.end() || !row->second.hookfunc || !(row->second.type & CODEC_UTF16))
             return false;
-        auto str = YUZU::emu_arg(context)[guest->arg] + guest->shift;
+        return row->second.hookfunc == unityReader || row->second.hookfunc == listedReader;
+    }
+    /* MeguLit: where a write-back hook's string is. An object row holds an IL2CPP System.String (length at +0x10, UTF-16 at
+       +0x14); every other write-back hook reads a zero-terminated string at its argument, as LunaHook's default reader does. */
+    uintptr_t GuestPointer(hook_context *context, HookParam *hp)
+    {
+        return YUZU::emu_arg(context, hp->emu_addr)[hp->offset] + hp->padding;
+    }
+    bool RowOfRunningTitle(const emfuncinfo &op);
+    bool GuestLocate(hook_context *context, HookParam *hp, MeguLitGuest::Span &s)
+    {
+        /* asked per call, not when the hook is made: a hook made before the title was known (late attach, the log written late)
+           starts writing once it is, and a row of another game never writes */
+        auto row = emfunctionhooks.find(hp->emu_addr);
+        if (row == emfunctionhooks.end() || !RowOfRunningTitle(row->second))
+            return false;
+        if (!ObjectRow(hp->emu_addr))
+            return MeguLitGuest::Terminated(GuestPointer(context, hp), GuestCodec(hp->type), s);
+        auto str = YUZU::emu_arg(context)[hp->offset];
+        if (hp->padding == 2 && emfunctionhooks.find(hp->emu_addr)->second.hookfunc == listedReader)
+            str += 0xA;
         if (MeguLitGuest::Extent(str, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt)
             return false;
         int32_t len = *(int32_t *)(str + MeguLitYuzu::LengthAt);
@@ -394,65 +443,32 @@ namespace
         s.p = str + MeguLitYuzu::CharsAt, s.n = (size_t)len * sizeof(wchar_t), s.codec = MeguLitGuest::Utf16;
         return true;
     }
-    void ListedRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    /* MeguLit: the speaker's name. LunaHook's note on the 1.0.0 setter YuzuGuestText.h lists is "name (x1) + dialogue (x2)": the
+       same call draws the name, and no hook reads it, so it is hidden with the line. It must be a System.String like the line (the
+       same class pointer) and short. */
+    bool GuestBeside(hook_context *context, HookParam *hp, const MeguLitGuest::Span &line, MeguLitGuest::Span &beside)
     {
-        MeguLitGuest::Span s;
-        MeguLitGuest::Bytes text;
-        DWORD thread = GetCurrentThreadId();
-        if (ListedSpan(context, hp, s) && Guest.Read(thread, hp->emu_addr, hp->emu_addr, s, text))
-        {
-            buffer->from(text.data(), text.size());
-            return;
-        }
-        Guest.Forget(thread);
-        if (auto row = ListedRow(hp->emu_addr))
-            if (row->read)
-                row->read(context, hp, buffer, split);
+        if (CurrentTitle() != 0x0100B0100E26C000ull || hp->emu_addr != 0x817e7da8)
+            return false;
+        auto name = YUZU::emu_arg(context)[1], text = line.p - MeguLitYuzu::CharsAt;
+        if (MeguLitGuest::Extent(name, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt || *(uint64_t *)name != *(uint64_t *)text)
+            return false;
+        int32_t len = *(int32_t *)(name + MeguLitYuzu::LengthAt);
+        if (len <= 0 || len > 64)
+            return false;
+        beside.p = name + MeguLitYuzu::CharsAt, beside.n = (size_t)len * sizeof(wchar_t), beside.codec = MeguLitGuest::Utf16;
+        return true;
     }
-    void ListedFilter(TextBuffer *buffer, HookParam *hp)
+    /* a table row of the running title (CurrentTitle above: the boot call, or the emulator's log for a hook that came in later) */
+    bool RowOfRunningTitle(const emfuncinfo &op)
     {
-        auto row = ListedRow(hp->emu_addr);
-        if (row && row->filter)
-        {
-            row->filter(buffer, hp);
-            if (buffer->size <= 0)
-            {
-                Guest.Dropped(GetCurrentThreadId(), hp->emu_addr);
-                return;
-            }
-        }
-        if (!Guest.Sent(GetCurrentThreadId(), hp->emu_addr, MeguLitGuest::Wide(buffer->data, buffer->size, MeguLitGuest::Utf16)))
-            buffer->size = 0;
-    }
-    /* MeguLit: the answer to a line of a listed stream goes into the guest string itself (only a blanked or marked answer) */
-    void ListedEmbed(hook_context *context, TextBuffer buffer, HookParam *hp)
-    {
-        const uint64_t none = ~0ull;
-        uint64_t held = none;
-        Guest.Answer(GetCurrentThreadId(), hp->emu_addr, MeguLitGuest::Wide(buffer.data, buffer.size, MeguLitGuest::Utf16), &held);
-        if (held == none)
-            return;
-        {
-            std::lock_guard<std::mutex> g(StreamLock);
-            Streams[held] = MeguLitEmbedTp; /* texthook.cc sets it to the stream right before calling an embed function */
-        }
-        if (!InterlockedExchange(&Watching, 1))
-        {
-            Restored = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-            if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
-                CloseHandle(t);
-            Msg::Log("MeguLit_YUZU writes the blanked line into the guest string (%s)", hp->name);
-        }
-    }
-    /* a table row whose title (one id or several) has this address listed as a writable setter */
-    bool ListedRowTitle(const emfuncinfo &op, uint32_t em)
-    {
+        uint64_t title = CurrentTitle();
+        if (!title)
+            return false;
         if (auto one = std::get_if<uint64_t>(&op._id))
-            return MeguLitYuzu::Writable(*one, em) != nullptr;
-        for (auto id : std::get<std::vector<uint64_t>>(op._id))
-            if (MeguLitYuzu::Writable(id, em))
-                return true;
-        return false;
+            return *one == title;
+        auto &several = std::get<std::vector<uint64_t>>(op._id);
+        return std::find(several.begin(), several.end(), title) != several.end();
     }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {
@@ -475,16 +491,10 @@ namespace
         hpinternal.offset = op.offset;
         hpinternal.padding = op.padding;
         hpinternal.jittype = JITTYPE::YUZU;
-        /* armed by the row's own title (a listed setter of a listed title); whether it writes is asked per call (ListedSpan:
-           the running title), so a hook created before the title is known starts writing once it is, and one of another game never */
-        if ((op.type & CODEC_UTF16) && op.hookfunc && ListedRowTitle(op, em_address))
-        {
-            hpinternal.type |= EMBED_ABLE;
-            hpinternal.embed_fun = ListedEmbed;
-            KeepListed(em_address, op.hookfunc, op.filterfun);
-            hpinternal.text_fun = ListedRead;
-            hpinternal.filter_fun = ListedFilter;
-        }
+        /* MeguLit: a row whose reading the write-back understands is made writable; whether it writes is asked per call
+           (GuestLocate: only while the running title is one of the row's) */
+        if (ObjectRow(em_address) || GuestDirect(op.type, op.hookfunc != nullptr))
+            GuestArm(hpinternal);
 
         std::string ids;
         auto visitf = [&](auto &&_ids)
@@ -540,6 +550,7 @@ bool yuzu::attach_function1()
     if (!RegisterBlock)
         return false;
     yuzu_load_functions(emfunctionhooks);
+    FindObjectReaders(); /* MeguLit */
     JIT_Keeper<NSGameInfoC>::CreateStatic(NS_CheckEmAddrHOOKable);
     if (!LOG_INFO())
         return false;
@@ -591,11 +602,7 @@ bool yuzu::attach_function1()
 /* main.cc, before the hooks are removed when the host goes away: the watch thread gives every blanked line its text back */
 void MeguLitYuzuBeforeDetach()
 {
-    if (!Restored)
-        return;
-    ResetEvent(Restored);
-    InterlockedExchange(&Detaching, 1);
-    WaitForSingleObject(Restored, 1000);
+    GuestBeforeDetach();
 }
 bool yuzu::attach_function()
 {

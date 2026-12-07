@@ -12,32 +12,31 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 test('64 位钩子构建用改过的 yuzu 引擎文件，自测进 CI', () => {
  const build=read('native/megulithook/build-x64.cmd');
  assert.match(build,/copy \/y "%~dp0YuzuEngine\.cpp" "[^"]*\\emulators\\yuzu\.cpp"/);
- assert.match(build,/copy \/y "%~dp0YuzuGuestText\.h" "[^"]*\\emulators\\YuzuGuestText\.h"/);
- assert.match(build,/copy \/y "%~dp0GuestText\.h" "[^"]*\\emulators\\GuestText\.h"/);
+ assert.match(build,/for %%F in \(YuzuGuestText\.h GuestText\.h GuestTextHook\.h[^)]*\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/);
  const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
  assert.ok(ci.includes('native/megulithook/selftest/run-yuzuguest.cmd'),'the guest-string replay runs on CI');
  assert.ok(ci.includes('native/megulithook/selftest/run-guesttext.cmd'),'the write-back state (GuestText.h Session) self-test runs on CI');
+ assert.match(read('native/megulithook/GuestText.h'),/#include "YuzuGuestText\.h"/);
+ assert.doesNotMatch(read('native/megulithook/YuzuGuestText.h'),/class Ledger/,'one owner of the address -> original map: GuestText.h');
 });
 
-test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', () => {
- const engine=read('native/megulithook/YuzuEngine.cpp');
- assert.match(engine,/#include "GuestText\.h"/);
- assert.match(read('native/megulithook/GuestText.h'),/#include "YuzuGuestText\.h"/);
- const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && ListedRowTitle\(op, em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = ListedEmbed;\s*KeepListed\(em_address, op\.hookfunc, op\.filterfun\);\s*hpinternal\.text_fun = ListedRead;\s*hpinternal\.filter_fun = ListedFilter;\s*\}/);
- assert.ok(arm,'EMBED_ABLE, the embed function and the reader that gives a blanked line back only behind the table');
- /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins; the log is written late,
-    so an unknown title is asked again (at most every 2 s) and a listed hook writes from the first call that knows it */
- assert.match(engine,/bool ListedRowTitle\(const emfuncinfo &op, uint32_t em\)[\s\S]*?MeguLitYuzu::Writable\(\*one, em\)/);
- assert.match(engine,/if \(askedAt && now - askedAt < 2000\)\s*return 0;/);
- assert.match(engine,/bool ListedSpan\([^)]*\)\s*\{\s*auto guest = MeguLitYuzu::Writable\(CurrentTitle\(\), hp->emu_addr\);\s*if \(!guest\)\s*return false;/,'no write until the running title is known');
+test('表里的台词 setter 是可写回的 IL2CPP 字符串对象；重读还原、关隐藏和断开全还原', () => {
+ const engine=read('native/megulithook/YuzuEngine.cpp'),glue=read('native/megulithook/GuestTextHook.h');
+ assert.match(engine,/#include "YuzuGuestText\.h"/);
+ /* the reader of a listed setter is taken from the table and proven before use; its rows are System.String object rows */
+ assert.match(engine,/if \(!title \|\| !row\.second\.hookfunc \|\| !\(row\.second\.type & CODEC_UTF16\) \|\| !MeguLitYuzu::Writable\(\*title, row\.first\)\)\s*continue;\s*if \(ProvesObject\(row\.second\.hookfunc\)\)\s*listedReader = row\.second\.hookfunc;/);
+ assert.match(engine,/return row->second\.hookfunc == unityReader \|\| row->second\.hookfunc == listedReader;/);
+ /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins */
  assert.match(engine,/if \(game_info\.id\)\s*return game_info\.id;[\s\S]*?MeguLitYuzu::TitleFromEmulatorLog\(exe, appData, created\)/);
- assert.match(engine,/void ListedRead\([^)]*\)\s*\{[\s\S]*?if \(ListedSpan\(context, hp, s\) && Guest\.Read\(thread, hp->emu_addr, hp->emu_addr, s, text\)\)/,'a blanked line read again gets its text back before the hook reads it (GuestText.h Session, one owner)');
- assert.match(engine,/Guest\.Dropped\(GetCurrentThreadId\(\), hp->emu_addr\);[\s\S]*?if \(!Guest\.Sent\(/,'a line the filter drops is blanked again, the line that went out is kept for the answer');
- assert.match(engine,/if \(!check_embed_able\(s\.second\)\)\s*off\.push_back\(s\.first\);[\s\S]*?n \+= Guest\.Restore\(key\);/,'hide off gives the stream its lines back');
- assert.match(engine,/if \(Detaching\)[\s\S]*?Guest\.RestoreAll\(\)/,'MeguLit going away gives every line back');
- assert.doesNotMatch(read('native/megulithook/YuzuGuestText.h'),/class Ledger/,'one owner of the address -> original map: GuestText.h');
+ assert.match(engine,/if \(ObjectRow\(em_address\) \|\| GuestDirect\(op\.type, op\.hookfunc != nullptr\)\)\s*GuestArm\(hpinternal\);/);
+ assert.match(engine,/if \(row == emfunctionhooks\.end\(\) \|\| !RowOfRunningTitle\(row->second\)\)\s*return false;/,'write-back only while the running title is one of the row\'s, asked per call');
+ /* the shared glue (GuestTextHook.h): a blanked line read again gets its text back first; hide off and MeguLit going away give everything back */
+ assert.match(glue,/if \(GuestLocate\(context, hp, s\) && guestText\.Read\(thread, hp->emu_addr, GuestStream\(hp, \*split\), s, text\)\)/);
+ assert.match(glue,/if \(!check_embed_able\(stream\.second\)\)\s*off\.push_back\(stream\.first\);/,'hide off: the bridge switches the stream off and its text comes back');
+ assert.match(engine,/void MeguLitYuzuBeforeDetach\(\)\s*\{\s*GuestBeforeDetach\(\);\s*\}/);
  assert.match(read('native/megulithook/main.cc'),/MeguLitUiHideBeforeDetach\(\);[^\n]*\r?\n#ifdef _WIN64\r?\n\s*MeguLitYuzuBeforeDetach\(\);/,'MeguLit going away gives every line back before the hooks come off');
- assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,2,'no other place makes a yuzu hook writable');
+ assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,0,'the engine file itself never sets the flag');
+ assert.equal((glue.match(/\|= EMBED_ABLE/g)||[]).length,1,'GuestArm is the one place that makes an emulator hook writable');
  const table=read('native/megulithook/YuzuGuestText.h').match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)[1];
  const rows=[...table.matchAll(/\{(0x[0-9A-Fa-f]+)ull, (0x[0-9A-Fa-f]+), (\d), (\d)\}/g)].map(m=>[m[1],m[2].toLowerCase(),+m[3],+m[4]]);
  assert.deepEqual(rows,[['0x0100B0100E26C000','0x817e7da8',2,0],['0x0100B0100E26C000','0x8154c5e0',2,0]],'GS4 dialogue setters only');

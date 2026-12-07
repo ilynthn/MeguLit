@@ -41,6 +41,7 @@
   - RPG Maker：[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
   - Tyrano：[engine-tyrano/result.md](engine-tyrano/result.md)、[engine-tyrano/sweetdolls-hidden-20261122.md](engine-tyrano/sweetdolls-hidden-20261122.md)
   - Unity：[engine-unity-il2cpp-play.md](engine-unity-il2cpp-play.md)、[re-unity-kemco.md](re-unity-kemco.md)
+  - 模拟器（yuzu 系、PPSSPP、Vita3K、PCSX2）：[engine-emulator-embed.md](engine-emulator-embed.md)，逐作品读码表 [engine-emulator-readcodes.md](engine-emulator-readcodes.md)（工具生成，100KB，按标题 ID 查）
   - Artemis：[artemis-lua-input.md](artemis-lua-input.md)
   - MAGES：[re-mages-verification.md](re-mages-verification.md)（[来源](third-party-mages-verification.md)）
   - Softpal：[re-softpal-host-input.md](re-softpal-host-input.md)（[来源](third-party-softpal.md)）

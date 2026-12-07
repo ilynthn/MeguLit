@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 emulators: a console game draws its text inside the emulated machine, so in hide mode the original stayed in the
+   game's text box for every game but the two ときめきメモリアル4 setters of YuzuGuestText.h ("embed=False" on every other
+   :JIT: stream). native/megulithook/GuestText.h writes the bridge's blanked line back into the guest string for every hook
+   that reads one whole string (selftest/guesttext.cpp replays real rows on that code). This test checks the wiring the
+   self-test cannot see: which hooks are armed, that the build ships the files, that the self-test runs on CI, and that the
+   read-code table in docs/ is the one the tool prints for the same rule. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const tool=require('../tools/emu-readcode-table.cjs');
+
+test('通用写回的自测进 CI，构建带上两份头文件', () => {
+ const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
+ assert.ok(ci.includes('native/megulithook/selftest/run-guesttext.cmd'),'the guest-string replay runs on CI');
+ assert.match(read('native/megulithook/build-x64.cmd'),/for %%F in \(YuzuGuestText\.h GuestText\.h GuestTextHook\.h\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/);
+});
+
+test('只有整串直读的钩子和读 System.String 对象的两种读法可写回，而且要认得出标题', () => {
+ const glue=read('native/megulithook/GuestTextHook.h');
+ assert.match(glue,/return !reader && !\(type & ~\(uint64_t\)\(CODEC_UTF16 \| CODEC_UTF8 \| CODEC_UTF32 \| FULL_STRING \| USING_STRING\)\);/,'a direct row: no reader, no flag beyond encoding and whole-string');
+ assert.equal((glue.match(/\|= EMBED_ABLE/g)||[]).length,1,'GuestArm is the one place that makes an emulator hook writable');
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/if \(ObjectRow\(em_address\) \|\| GuestDirect\(op\.type, op\.hookfunc != nullptr\)\)\s*GuestArm\(hpinternal\);/);
+ /* the title is asked per call (a hook made before the title is known, late attach with the emulator log written late, starts
+    writing once it is known); an unknown title is asked again at most every 2 s */
+ assert.match(engine,/bool GuestLocate\([^)]*\)\s*\{[\s\S]*?if \(row == emfunctionhooks\.end\(\) \|\| !RowOfRunningTitle\(row->second\)\)\s*return false;/);
+ assert.match(engine,/if \(askedAt && now - askedAt < 2000\)\s*return 0;/);
+ assert.match(engine,/uint64_t title = CurrentTitle\(\);\s*if \(!title\)\s*return false;/,'no title, no write-back');
+ assert.equal((engine.match(/EMBED_ABLE|embed_fun =/g)||[]).length,1,'the engine file itself never sets the flag (the one mention is its header comment)');
+ assert.match(engine,/return ReadsObject\(reader, &context, &hp, &buffer\) && buffer\.size == 3 \* sizeof\(wchar_t\) && !memcmp\(data\.data\(\), str\.chars, buffer\.size\);/,'a reader is proven on a made-up string before it is trusted');
+ assert.match(engine,/if \(best && ProvesObject\(best\)\)\s*unityReader = best;/);
+});
+
+test('写回只写空白：答复先过 Substitution，再按原字节宽度落空白', () => {
+ const core=read('native/megulithook/GuestText.h');
+ assert.match(core,/if \(!MeguLitYuzu::Substitution\(line, reply\.data\(\), reply\.size\(\), marks\)\)\s*return false;/,'a translation is refused before anything is paired');
+ assert.match(core,/return changed && out\.size\(\) == orig\.size\(\);/,'the string never changes length');
+ assert.doesNotMatch(core,/new |malloc|VirtualAlloc/,'nothing is allocated in or for the guest');
+});
+
+test('同一次调用里的名字跟着台词一起藏：只在认得出的那条 setter 上，且必须是同类的 System.String', () => {
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/if \(CurrentTitle\(\) != 0x0100B0100E26C000ull \|\| hp->emu_addr != 0x817e7da8\)\s*return false;/,'only the setter LunaHook documents as name (x1) + dialogue (x2)');
+ assert.match(engine,/\*\(uint64_t \*\)name != \*\(uint64_t \*\)text\)\s*return false;/,'the name must be an object of the same class as the line');
+ const glue=read('native/megulithook/GuestTextHook.h');
+ assert.match(glue,/if \(GuestBeside\(context, hp, s, beside\) && guestText\.Beside\(thread, hp->emu_addr, beside, &name\)\)\s*GuestSendName\(hp, name\);/,'the hidden name goes out on a stream of its own, before the line');
+ assert.match(glue,/out->type = hp->type & ~\(uint64_t\)EMBED_ABLE;\s*TextOutput\(ThreadParam\{GetCurrentProcessId\(\), hp->address, 0, GuestNameSplit\}, \*hp, out, \(int\)name\.size\(\)\);/,'a read-only stream of the same hook');
+});
+
+test('只留屏幕上那一句是空白：同一条流写下一句时上一句还原，关隐藏和断开全还原', () => {
+ const core=read('native/megulithook/GuestText.h'),glue=read('native/megulithook/GuestTextHook.h');
+ assert.match(core,/BackWhere\(false, h\.stream, h\.span\.p, beside \? h\.beside\.p : 0\); \/\/ the line before of this stream gets its text back/);
+ assert.match(core,/return GuestSame\(p, k\.blank\.data\(\), k\.blank\.size\(\)\) && GuestWrite\(p, k\.orig\.data\(\), k\.orig\.size\(\)\);/,'text goes back only while the guest still holds what was written');
+ assert.match(glue,/back \+= guestText\.Restore\(key\);/,'a stream the bridge switched off gets its text back');
+ assert.match(glue,/void GuestBeforeDetach\(\)\s*\{[\s\S]*?guestText\.RestoreAll\(\)/,'MeguLit going away gives everything back');
+});
+
+test('读码表生成规则和钩子里的规则一致', () => {
+ const emulator=tool.EMULATORS.yuzu;
+ const source=['static const emfuncinfoX emfunctionhooks_1[] = {',
+  '    // ハミダシクリエイティブ',
+  '    {0x8003F6D4, {FULL_STRING | CODEC_UTF8, 1, 0, 0, 0, 0x01006FF014152000ull, "1.0.0"}},',
+  '    // OZMAFIA!! VIVACE',
+  '    {0x80058544, {FULL_STRING, 1, 0, 0, F0100509013040000, 0x01002BE0118AE000ull, nullptr}}, // 1.0.0 && 1.0.1',
+  '    // 乙女ゲームの破滅フラグしかない悪役令嬢に転生してしまった… 〜波乱を呼ぶ海賊〜',
+  '    {0x81e75940, {CODEC_UTF16, 1, 0, ReadUnityString, F0100982015606000, 0x0100982015606000ull, "1.0.0"}}, // Hamekai.TalkPresenter$$AddMessageBacklog',
+  '    // CHAOS;CHILD',
+  '    {0x80034450, {FULL_STRING | CODEC_UTF16, 0, 0, mages_readstring, 0, 0x01004620180D2000ull, "1.0.0"}},',
+  '    // Clover Reset',
+  '    {0x80046370, {USING_CHAR | DATA_INDIRECT | CODEC_UTF8, 1, 0, 0, 0, 0x0100C920270AA000ull, "1.0.0"}},',
+  '    // ときめきメモリアル Girl\'s Side 4th Heart',
+  '    {0x817e7da8, {CODEC_UTF16, 2, 0, T0100B0100E26C000, F0100982015606000, 0x0100B0100E26C000ull, "1.0.0"}},   // name (x1) + dialogue (x2)',
+  '    {0x81429f54, {CODEC_UTF16, 0, 1, T0100B0100E26C000, F0100982015606000, 0x0100B0100E26C000ull, "1.0.0"}},   // choice (x0)',
+  '};'].join('\n');
+ const rows=tool.parse(source,emulator,tool.listedSetters(read('native/megulithook/YuzuGuestText.h')));
+ assert.deepEqual(rows.map(r=>[r.address,r.codec,r.arg,r.write.replace(/（自带读法.*/,'')]),[
+  ['8003F6D4','UTF-8','x1','写回'],
+  ['80058544','Shift-JIS','x1','写回'],
+  ['81E75940','UTF-16','x1','写回（IL2CPP 字符串对象）'],
+  ['80034450','UTF-16','x0','只读'],
+  ['80046370','UTF-8','x1','只读（逐字）'],
+  ['817E7DA8','UTF-16','x2','写回（IL2CPP 字符串对象）'],
+  ['81429F54','UTF-16','x0','写回（IL2CPP 字符串对象）']]);
+ assert.equal(rows[1].version,'全部');assert.equal(rows[0].ids[0],'01006FF014152000');
+});
+
+test('文档里的读码表列出每个模拟器，并和状态说明对得上', () => {
+ const table=read('docs/engine-emulator-readcodes.md'),doc=read('docs/engine-emulator-embed.md');
+ assert.match(table,/^## yuzu \/ suyu \/ sudachi \/ sumi \/ citron \/ Eden（Switch）$/m);
+ assert.match(table,/\| OZMAFIA!! VIVACE \| 01002BE0118AE000 \| 全部 `80058544` Shift-JIS x1 写回/);
+ assert.match(table,/`817E7DA8` UTF-16 x2 写回（IL2CPP 字符串对象）/);
+ assert.match(doc,/engine-emulator-readcodes\.md/);
+ const coverage=read('docs/engine-coverage.md');
+ assert.match(coverage,/engine-emulator-embed\.md/,'the coverage table points at the emulator page');
+});
