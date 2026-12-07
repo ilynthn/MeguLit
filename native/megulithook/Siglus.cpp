@@ -1741,6 +1741,7 @@ namespace
         // back as new dialogue and was blanked in the backlog), a name goes out as the name stream (never written back).
         if (type_ == Type2)
         {
+          SiglusDraw::LineEntry();
           int role = SiglusDraw::StreamRole((DWORD)s->stack[0]);
           if (role == 3)
             return;
@@ -1752,7 +1753,12 @@ namespace
       void hookafter(hook_context *s, TextBuffer buffer, HookParam *)
       {
         auto arg = (TextUnionW *)(type_ == Type1 ? s->ecx : s->stack[1]);
-        arg->setText(buffer.viewW());
+        // MeguLit: while the engine-draw hooks leave the line's glyphs undrawn (draw.sourceHide), a write-back that is only
+        // blanks is not written (the engine's string, its layout and its backlog stay the original's)
+        auto reply = buffer.viewW();
+        if (type_ == Type2 && SiglusDraw::KeepLine(s->ecx, reply.data(), reply.size()))
+          return;
+        arg->setText(reply);
       }
     }
     std::optional<HookParam> attach(ULONG startAddress, ULONG stopAddress) // attach scenario
