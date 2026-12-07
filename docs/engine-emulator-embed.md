@@ -22,12 +22,14 @@ LunaHook 的表是按作品写死地址的，表里没有的作品就没有钩�
 
 | 客户机引擎 | 怎么认 | 文本入口 | 写回方式 | 已验证 | 状态 |
 |---|---|---|---|---|---|
-| Unity（IL2CPP） | 客户机内存里有 `global-metadata.dat` 这个名字（IL2CPP 运行时加载元数据用的文件名） | `TMPro.TMP_Text.set_text` / `SetText`、`UnityEngine.UI.Text.set_text`、`UnityEngine.TextMesh.set_text`。地址从 IL2CPP 运行时自己的 `MethodInfo` 记录里读出来（方法名在元数据字符串表里只有一份，找指向它的指针，再看所属的类），每部作品、每个版本都不用单独写。每个文本组件（`this`）是一条独立的流 | 参数里的 `System.String` 原地换等长空白 | 无 | 实验：默认关，模拟器进程带环境变量 `MEGULIT_GUEST_ENGINE=1` 启动才扫描。只在自造的内存映像上回放过（`selftest/guestil2cpp.cpp`），没有 Unity 的 Switch 样本可实机 |
+| Unity（IL2CPP） | 客户机内存里有 `global-metadata.dat` 这个名字（IL2CPP 运行时加载元数据用的文件名） | `TMPro.TMP_Text.set_text` / `SetText`、`UnityEngine.UI.Text.set_text`、`UnityEngine.TextMesh.set_text`。地址从 IL2CPP 运行时自己的 `MethodInfo` 记录里读出来（方法名在元数据字符串表里只有一份，找指向它的指针，再看所属的类），每部作品、每个版本都不用单独写。每个文本组件（`this`）是一条独立的流 | 参数里的 `System.String` 原地换等长空白 | 无 | 实验：默认关，模拟器进程带环境变量 `MEGULIT_GUEST_ENGINE=1` 启动才扫描。只在自造的内存映像上回放过（`selftest/guestil2cpp.cpp`），未实机。静态：ときめきメモリアル Girl's Side 4th Heart 的主程序是 Unity 2020.1.10f1，对应 IL2CPP 元数据 v27，`MethodInfo` 的方法名在 +0x10，是扫描认的两种布局之一；主程序里的 `set_text` 字样都是引擎内部调用名（如 `UnityEngine.TextMesh::set_text`），不是单独的方法名，不会被误认 |
 | Unity（表里有的作品） | 标题 ID | LunaHook 表里的 `ReadUnityString` 行和 UTF-16 直读行 | 同上 | 无 | 未实机 |
 | MAGES | 标题 ID（LunaHook 表里 `mages_readstring` 的 36 行） | 脚本文本读取函数，字符是 MAGES 字库索引 | 未做：空白要写成字库里的空白索引，得按字库表做 | 无 | 只读 |
-| 其他引擎（KiriKiri Z 移植、Siglus 移植、PROTOTYPE / ENTERGRAM 等移植框架、各厂自研） | 还认不出：没有这些引擎的 Switch 样本，没法从 NSO 里取识别特征和文本函数的签名 | 只有 LunaHook 表里按作品写的地址 | 表里是直读整串的行可写回 | 无 | 表里有的作品未实机，表里没有的作品没有钩子 |
+| オトメイト（アイディアファクトリー）的 ADV 引擎 | 主程序字符串：`advTalkMsg`、`adv_disp_text`、`AdvLogTextMsg`、`MgsExec2D`、`#Color[%d]`、`Ruby[`，贴图是 `.tid`、模型是 `ism2`；脚本文本里带 `#Ruby[正文,读音]`、`#Color[n]`、`#n`（换行）标记。LunaHook 表里 15 部作品共用同一个去标记的过滤函数（`F0100BDD01AAE4000`） | 每部作品三类函数：台词（LunaHook 注作 handlerMsg）、名字（handlerName）、选项（handlerPrompt），整串（表里这 15 部作品的 45 行：40 行 UTF-8、5 行 Shift-JIS，都没有自带读法）。ピオフィオーレの晩鐘 -Ricordo- 1.0.0 上这三个地址都落在函数入口，开头 12 到 16 条指令在整个主程序里各只出现一次，可以作为按指令找入口的候选签名 | 整串直读，原地换等长空白（表里这 15 部作品的行已经可写回） | 无 | 表里的作品未实机。表里没有的オトメイト作品：候选签名只在一部样本上核对过，没有第二部样本证明它跨作品成立，所以没有写进钩子；另外按反汇编推测台词函数里被当成字符串用的是 x0，表里写的是 x2（x2 在函数里只当 32 位整数用），实机时要核对 |
+| OZMAFIA!! -vivace- 的自研引擎 | 主程序里没有上面任何一种引擎的字样；脚本解释器按 3 个字符的指令码分派（`0x80059DF0` 起的大 switch） | LunaHook 表里的 `80058544` 在画字调用前：x1 是 Shift-JIS 字符串，后面跟画面坐标和缩放 | 整串直读，Shift-JIS 原地换等长空白 | 无 | 未实机，只此一部 |
+| 其他引擎（KiriKiri Z 移植、Siglus 移植、PROTOTYPE / ENTERGRAM 等移植框架、MAGES 的 Switch 移植） | 还认不出：没有样本 | 只有 LunaHook 表里按作品写的地址 | 表里是直读整串的行可写回 | 无 | 表里有的作品未实机，表里没有的作品没有钩子 |
 
-没有样本的那几行，卡在样本上：下载工的来源名单里没有 Switch 游戏，本机只有两部：OZMAFIA!! -vivace-（自研脚本引擎，Shift-JIS）和 ときめきメモリアル Girl's Side 4th Heart（Unity）。
+样本情况（2026-12-08）：下载工在允许的来源名单里查过，MAGES.（CHAOS;CHILD、この世の果てで恋を唄う少女YU-NO）、PROTOTYPE（CLANNAD、Summer Pockets）、ENTERGRAM（千恋＊万花、9-nine-）、KiriKiri Z 移植（ATRI -My Dear Moments-、9-nine-）、Siglus 移植（Summer Pockets REFLECTION BLUE、クドわふたー Converted Edition）这几类的 Switch 版都只有 eShop 的购买版，名单上的站点没有可下的 XCI / NSP；名单里只有乙女向的站点收了 Switch 游戏。所以这几行只能等有样本再做。本机现有的 Switch 样本：ときめきメモリアル Girl's Side 4th Heart（Unity）、OZMAFIA!! -vivace-（自研引擎）、ピオフィオーレの晩鐘 -Ricordo-（オトメイト引擎）。
 
 ## 读法分类
 
