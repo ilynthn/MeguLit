@@ -2,8 +2,9 @@
 /* 不许盲操 (docs/settings-design.md, 2026-12-07; owner: 「好多东西都是盲操」「能配和确实需要真实可互动可视化即时反馈更好的地方就都加上」).
    A small stage on top of each page whose settings show somewhere else: it is drawn from the form's own controls and redrawn on
    every input, nothing is saved by it. Pointing at a setting lights the part of the stage it changes ([data-part].is-hot).
-   查词与单词高亮 follows web/reader/word-status.js: a collected word is underlined in its level colour at the set width, and only
+   查词与单词高亮 follows web/reader/word-status.js: a collected word is underlined in its level colour at the set width (web/reader/underline-style.js), and only
    while 词汇高亮 and 标记已收录单词 are both on. The words and definitions on the stages are samples, marked as such. */
+import {underlineStyle} from './reader/underline-style.js';
 const T=(zh,en,ja)=>({zh,en,ja});
 const W={
  sample:T('示意','Sample','サンプル'),
@@ -42,7 +43,7 @@ function lookup(form,l){
  box.classList.add('pv-lookup');
  live(form,()=>{const on=valueOf(form,'word_highlight_enabled')&&valueOf(form,'underline_mined_words'),width=Math.max(0,Math.min(5,Number(valueOf(form,'status_underline_width'))||0));
   for(const n of [0,1,2,3,4]){const color=valueOf(form,`word_level_colors.${n}`)||'';box.querySelectorAll(`[data-level="${n}"]`).forEach(e=>{if(e.tagName==='I'){e.style.background=color;return;}
-   e.style.textDecoration=on&&width?'underline':'none';e.style.textDecorationColor=color;e.style.textDecorationThickness=width+'px';});}
+   Object.assign(e.style,underlineStyle(on?width:0,color,window.devicePixelRatio));});}
   box.querySelector('.pv-note').hidden=!!on;box.querySelector('.pv-mode').textContent=pick(valueOf(form,'lookup_mode')==='hover'?W.hover:W.click,l);});
  hover(form,box,{lookup_mode:['mode'],word_highlight_enabled:['w'],underline_mined_words:['w'],status_underline_width:['w'],...Object.fromEntries([0,1,2,3,4].map(n=>[`word_level_colors.${n}`,[`c${n}`]]))});
  return box;

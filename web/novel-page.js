@@ -1083,7 +1083,7 @@ export async function mountNovel(main, ctx) {
                   <button type="button" class="nv-primary" data-nv-read>${esc(book.format === 'wish' ? sourceText.local : startAt ? w.continueReading : w.start)}</button>
                   <button type="button" class="nv-ghost" data-nv-remove>${esc(w.remove)}</button>
                 </div>
-                <p class="nv-category-edit"><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
+                <p class="nv-category-edit" data-select-glass><label><span>${esc(categoryText.kind)}</span><select aria-label="${esc(categoryText.kind)}" data-nv-category-kind></select></label>
                   <span class="nv-category-note" data-nv-category-note role="status"></span></p>
                 ${book.format === 'wish' ? `<p class="nv-wish-note" role="note">${esc(w.wishNote)}</p>` : ''}
                 ${book.localPath ? `<p class="nv-file-row"><span class="nv-file-label">${esc(storageText.location)}</span><span class="nv-file-path" title="${esc(book.localPath)}"><bdi>${esc(book.localPath)}</bdi></span><button type="button" class="nv-file-copy" data-nv-copy-path>${esc(storageText.copy)}</button></p>` : ''}

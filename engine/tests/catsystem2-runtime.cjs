@@ -66,7 +66,7 @@ async function replay() {
     }
     await bind(hooks,root,exe,profileFor({engine:'catsystem2',exe}),true);
     hooks.emitSource('再这么玩下去，就会被黄昏的幽暗吞没，变得迷失方向。','live','CatSystem2',3);
-    const legacy=cs2.parse(cs2.scenes(dir,root)[1].read());
+    const legacy=cs2.parse(cs2.scenes(dir,{root})[1].read());
     const marked=legacy.lines.findIndex(text=>text.includes('誰彼'));
     assert.ok(marked>=0);
     const observed=['左边！','右だ！'], mixed=hooks.scriptSync.choiceGroup(observed);
@@ -92,7 +92,7 @@ async function replay() {
       offset+=entry.length;
     }
     fs.writeFileSync(path.join(dir,'scene.int'),Buffer.concat([head,...entries]));
-    const physical=cs2.parse(cs2.scenes(dir,root)[1].read());
+    const physical=cs2.parse(cs2.scenes(dir,{root})[1].read());
     assert.deepEqual(physical.lines,['最初の台詞。�','次の台詞。']);
     assert.deepEqual(physical.who,['葵','']);
     assert.deepEqual(physical.voices,['voice_101',null]);

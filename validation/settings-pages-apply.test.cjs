@@ -89,6 +89,31 @@ test('the stages follow the controls at once and light what a setting changes',{
  assert.deepEqual(got,{lookup:['underline','rgb(17, 34, 51)','3px'],lookupOff:'none',study:['40',2],hot:['words'],cold:0,reader:['24px',true],anki:[true,true],library:'4 部分开显示',dictionary:'释义 · MOJi 辞書'});
 });
 
+/* 2026-12-08 owner: 「下划线到 1 以下还是不行，就是厚度没变化了」. Chromium draws text-decoration-thickness at no less than one device
+   pixel, so every width under 1 came out as thick as 1. The stage's underline is captured at 0.3, 0.6, 1 and 2 (glyphs hidden; the red line's
+   ink is how much redder than green each pixel got against the same word drawn at 0, which the grey background grain cancels out of) and must get heavier at every step. */
+test('标记下划线宽度 under 1 draws a visibly lighter underline than 1',{skip:!hasEdge,timeout:240000},async t=>{
+ const {browser}=await openSettings(t);
+ await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+ await browser.evaluate(`(async()=>{await __open('lookup');__set('word_highlight_enabled',true);__set('underline_mined_words',true);__set('word_level_colors.1','#d03030');
+  document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]').style.webkitTextFillColor='transparent';return 1;})()`);
+ /* the word at width 0 and at the width, captured back to back at the same place (the page may scroll while settings save) */
+ const capture=async(width,tries=5)=>{const shot=[];for(const value of [0,width]){const rect=await browser.evaluate(`(async()=>{__set('status_underline_width','${value}');
+   const w=document.querySelector('.settings-content .sc-stage .pv-w[data-level="1"]');w.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,300));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   const b=w.getBoundingClientRect();return {x:Math.floor(b.left),y:Math.floor(b.top),width:Math.ceil(b.width),height:Math.ceil(b.height)+12};})()`);
+  if(shot[0]&&JSON.stringify(rect)!==JSON.stringify(shot[0].rect)&&tries)return capture(width,tries-1);
+  shot.push({rect,data:(await browser.send('Page.captureScreenshot',{format:'png',clip:{...rect,scale:1}})).data});}
+  return shot.map(s=>s.data);};
+ const shots={};for(const width of [0.3,0.6,1,2])shots[width]=await capture(width);
+ const ink=await browser.evaluate(`(async()=>{const pixels=async data=>{const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);return g.getImageData(0,0,c.width,c.height).data;};
+  const shots=${JSON.stringify(shots)},out={};
+  for(const [width,[blank,data]] of Object.entries(shots)){const base=await pixels(blank),p=await pixels(data);let sum=0;for(let i=0;i<p.length;i+=4)sum+=(p[i]-p[i+1])-(base[i]-base[i+1]);out[width]=sum;}
+  return out;})()`);
+ assert.ok(ink['0.3']>0,'0.3 still draws a line');
+ assert.ok(ink['0.3']<ink['0.6']&&ink['0.6']<ink['1']&&ink['1']<ink['2'],'underline ink grows with the width: '+JSON.stringify(ink));
+});
+
 test('朗读语音 plays a line when speed or volume changes, once voices are loaded',{skip:!hasEdge,timeout:180000},async t=>{
  const {browser}=await openSettings(t);
  const clicks=await browser.evaluate(`(async()=>{await __open('speech');const c=document.querySelector('.settings-content'),preview=c.querySelector('[data-preview]'),voice=c.querySelector('[data-voice]');

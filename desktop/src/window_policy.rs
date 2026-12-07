@@ -118,6 +118,65 @@ pub fn restore_home_surface(window:&tauri::WebviewWindow){
  }
  round_home_frame(window);
 }
+// Full screen of the home window (2026-12-08, 1.4.37: the window vanished and came back with a white strip the height
+// of the taskbar). tao keeps WS_MAXIMIZE when a maximized window goes full screen, and it fits a maximized borderless
+// window's client area, and with it the WebView, to the work area: the window covered the screen, the page did not.
+// Now, on the window thread and in one go, a maximized window is restored first (as Chromium does; a borderless
+// window has no restore animation), then tao's own borderless full screen covers the monitor and tells the taskbar.
+// Leaving puts back the placement saved before, maximized or not, on the monitor it was on.
+// Two ways in, one owner: the window_action command (novel reader, Anki review) and the page's own element full
+// screen (web novel book view, PDF and reader fallbacks), see follow_page_fullscreen.
+#[cfg(windows)]
+static FULLSCREEN_PLACEMENT:std::sync::Mutex<Option<windows_sys::Win32::UI::WindowsAndMessaging::WINDOWPLACEMENT>>=std::sync::Mutex::new(None);
+#[cfg(windows)]
+pub fn set_home_fullscreen(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
+ use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement,SetWindowPlacement,ShowWindow,SW_RESTORE,SW_SHOWMAXIMIZED,WINDOWPLACEMENT};
+ if window.label()!="main"{return Err("INVALID_HOME_WINDOW".into());}
+ // The startup island shows this HWND outside tao; tao must see it visible first or its next flag change hides it.
+ restore_home_surface(window);window.show().map_err(|e|e.to_string())?;
+ if window.is_minimized().map_err(|e|e.to_string())?{window.unminimize().map_err(|e|e.to_string())?;}
+ let hwnd=window.hwnd().map_err(|e|e.to_string())?.0 as windows_sys::Win32::Foundation::HWND;
+ let mut saved=FULLSCREEN_PLACEMENT.lock().map_err(|_|"FULLSCREEN_LOCK".to_string())?;
+ if on {
+  if saved.is_none(){
+   let mut placement:WINDOWPLACEMENT=unsafe{std::mem::zeroed()};placement.length=std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+   if unsafe{GetWindowPlacement(hwnd,&mut placement)}==0{return Err("FULLSCREEN_PLACEMENT".into());}
+   if placement.showCmd==SW_SHOWMAXIMIZED as u32{
+    let monitor=window.current_monitor().map_err(|e|e.to_string())?;
+    unsafe{ShowWindow(hwnd,SW_RESTORE);}
+    // The restored rectangle can lie on another monitor; full screen covers the one the window was maximized on.
+    if let Some(monitor)=monitor{if window.current_monitor().map_err(|e|e.to_string())?.map(|now|now.position()!=monitor.position()).unwrap_or(true){window.set_position(tauri::Position::Physical(*monitor.position())).map_err(|e|e.to_string())?;}}
+   }
+   *saved=Some(placement);
+  }
+  if let Err(error)=window.set_fullscreen(true){if let Some(placement)=saved.take(){unsafe{SetWindowPlacement(hwnd,&placement);}}return Err(error.to_string());}
+ } else {
+  window.set_fullscreen(false).map_err(|e|e.to_string())?;
+  if let Some(placement)=saved.take(){unsafe{SetWindowPlacement(hwnd,&placement);}}
+ }
+ drop(saved);
+ window.set_focus().map_err(|e|e.to_string())
+}
+// A page element entering full screen (requestFullscreen, Esc to leave) makes tauri-runtime-wry post tao's
+// set_fullscreen as it is, which left a maximized home window maximized under the full-screen styles: the 1.4.37 report
+// (style 0x15000000, WebView 1032 px high on a 1080 px screen). This handler runs on the window thread as soon as
+// WebView2 reports the change, before that posted message; tao then finds the window already in the asked state.
+#[cfg(windows)]
+pub fn follow_page_fullscreen(home:&tauri::WebviewWindow){
+ use webview2_com::ContainsFullScreenElementChangedEventHandler;
+ if home.label()!="main"{return;}
+ let target=home.clone();
+ let _=home.with_webview(move|webview|unsafe{
+  let Ok(view)=webview.controller().CoreWebView2() else{return};
+  let mut token=0;
+  let _=view.add_ContainsFullScreenElementChanged(&ContainsFullScreenElementChangedEventHandler::create(Box::new(move|sender,_|{
+   let Some(sender)=sender else{return Ok(())};
+   let mut full=Default::default();sender.ContainsFullScreenElement(&mut full)?;
+   let _=set_home_fullscreen(&target,full.as_bool());
+   Ok(())
+  })),&mut token);
+ });
+}
 /// v1.0.6: the home window must never stay half-faded. If a fade-out ended without the native hide
 /// (hide failed, or a game exit raced the transition), clear the layered alpha whenever it is used again.
 pub fn ensure_home_opaque(window:&tauri::WebviewWindow){

@@ -499,10 +499,8 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
         "show_home" => reveal(window.app_handle()),
         "resize_nw"|"resize_ne"|"resize_sw"|"resize_se" => {if window.label()!="main"{return Err("INVALID_HOME_WINDOW".into());}if !window.is_maximized().unwrap_or(false){let name=match action.as_str(){"resize_nw"=>"NorthWest","resize_ne"=>"NorthEast","resize_sw"=>"SouthWest",_=>"SouthEast"};let direction=serde_json::from_value(json!(name)).map_err(|e|e.to_string())?;let native:&tauri::Webview<tauri::Wry>=window.as_ref();native.window().start_resize_dragging(direction).map_err(|e|e.to_string())?;}},
         "minimize" => window.minimize().map_err(|e| e.to_string())?,
-        // 2026-11-13 Anki review: immersive full screen (Esc in the page leaves it)
-        // (user 2026-11-13: F made the whole MeguLit vanish) Tao's set_fullscreen on this borderless window whose HWND the
-        // StartupIsland showed outside Tao applied a hide with the change. Instead: make Tao see the window as visible, then
-        // cover the current monitor by hand and put back the saved rect on leave. Never hides; errors go to page full screen.
+        // 2026-11-13 Anki review: immersive full screen (Esc in the page leaves it). Also the novel reader's full screen.
+        // Runs on the window's own thread so each step has finished before the next one starts (window_policy.rs).
         "fullscreen_on"|"fullscreen_off" => {if window.label()!="main"{return Err("INVALID_HOME_WINDOW".into());}fill_monitor(&window,action=="fullscreen_on")?;},
         // StartupIsland shows the HWND outside Tao. Synchronize Tao's VISIBLE flag
         // before changing MAXIMIZED; otherwise apply_diff maximizes then hides the
@@ -520,7 +518,15 @@ async fn window_action(action: String, window: tauri::WebviewWindow, state: Stat
     Ok(())
 }
 
+#[cfg(windows)]
+fn fill_monitor(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
+    let (done,result)=std::sync::mpsc::channel();let target=window.clone();
+    window.run_on_main_thread(move||{let _=done.send(window_policy::set_home_fullscreen(&target,on));}).map_err(|e|e.to_string())?;
+    result.recv().map_err(|_|"FULLSCREEN_NOT_RUN".to_string())?
+}
+#[cfg(not(windows))]
 static FULL_RESTORE:std::sync::Mutex<Option<(tauri::PhysicalPosition<i32>,tauri::PhysicalSize<u32>,bool)>>=std::sync::Mutex::new(None);
+#[cfg(not(windows))]
 fn fill_monitor(window:&tauri::WebviewWindow,on:bool)->Result<(),String>{
     window_policy::restore_home_surface(window);window.show().map_err(|e|e.to_string())?;
     if window.is_minimized().unwrap_or(false){window.unminimize().map_err(|e|e.to_string())?;}
@@ -877,6 +883,7 @@ fn main() {
                 let _ = std::fs::write(&stage, "WebView created");
                 startup_mark(&state.root, "webview-built");
                 yui::watch_webview(&home);
+                window_policy::follow_page_fullscreen(&home);
             }
             Err(error) => {
                 let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));
