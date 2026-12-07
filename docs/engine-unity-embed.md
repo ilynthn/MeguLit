@@ -31,7 +31,15 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 - 还原时机：隐藏关掉、桥接断开、卸钩子；桥接放行的一行（快进连发、读不出的行）由游戏自己画，名字框跟着回来。
 - 游戏在 setter 里把桥接写回的空白或透明串再设一遍，不算新的一行。
 
-哪个组件是名字框，先查框架读码表，查不到用物体名规则（文字所在物体或往上两级叫 name / speaker / author，且和对话行同在一个窗口）。框架自己的名字字段有值时，只藏那个字段指向的组件。
+哪个组件是名字框，先查框架读码表，查不到用物体名规则。框架自己的名字字段有值时，只藏那个字段指向的组件。
+
+### 物体名兜底的范围和风险
+
+- 生效条件，两种之一：对话行所在的组件不属于任何框架行（各厂自研框架、还没登记的框架）；或者框架行的名字字段都是空的（游戏自己另画名字牌）。
+- 规则：候选必须是被 setter 设置过文字的组件，它所在的物体或往上两级的物体名含 name / speaker / author；并且和被藏的对话行有共同祖先（对话行往上 3 级以内，候选往上 4 级以内）。
+- 误藏风险：同一个消息窗口里，物体名带 name 但不是名字框的文字（例如改名按钮上的标签）会在对话行隐藏期间一起不画。窗口以外的文字不受影响，走框架字段的游戏不受影响。
+- 后果有限：只改透明度，不改文字和布局，点击区域不变；隐藏关掉、桥接放行一行、卸钩子时都会还原。
+- 本机样本：星空鉄道とシロの旅、制服カノジョ3 按 Utage 的字段认，不走兜底。魔法少女ノ魔女裁判的名字牌由游戏自己拼串，`authorNamePanel` 是否有值待实机确认。
 
 ## 框架读码表
 
@@ -53,16 +61,24 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 | KEMCO（レイジングループ） | `Message.Mes(string,bool)`，逐字 `TextMesh` 精灵 | `MainScene.nameMessage` | `MainScene.dialogList` 的 `Button.Text` | 未读 |
 | 07th（ひぐらしのなく頃に奉） | `Assets.Scripts.Core.TextWindow.TextController.SetText(4)`，日文槽在前 | 同一调用的说话人参数 | 未读 | 未读 |
 
-选项和回想目前不藏：选项由阅读层在游戏的选项旁加注音和译文，点击区域留给游戏；回想打开时阅读层收起。要把这两处也换成 MeguLit 画，需要阅读层先能在原位置画出整行文字，再让钩子按上表的字段藏掉对应组件。
+选项和回想的隐藏点（写回点）：
+
+| 框架 | 选项文字的组件 | 选项怎么藏、谁来画 | 回想文字的组件 | 回想 |
+|---|---|---|---|---|
+| Utage | `AdvUguiSelection.text`（uGUI）/ `textMeshPro` → `TextMeshProNovelText.textMeshPro` | 组件透明度 0，按钮和点击区域不动；文字和逐字位置经已有的选项通道交给阅读层画在原位（`hookGlyphExtra` → `OverlayPlacement.extras`，kind 'o'） | `AdvUguiBacklog.text` / `textMeshProLogText`，名字 `characterName` / `textMeshProCharacterName`；全屏回想 `AdvUguiBacklogManager.fullScreenLogText` | 等共用的回想通道，在那之前不在源头隐藏 |
+| Naninovel | `ChoiceHandlerButton` 下的 TextMeshPro 标签（`NaninovelChoices.h` 已在读它的字形框） | 同上，位置用 TextMeshPro 的真实字形框 | `BacklogMessageUI` 下的消息文字和作者文字（由 `SetText` / `SetAuthor` 经事件设置） | 同上 |
+| Fungus | `MenuDialog.cachedButtons` 各按钮下的文字 | 未做，本机无样本 | `NarrativeLogMenu.narrativeLogView` 下的文字 | 同上 |
+
+选项这一步在后续 PR 里做（分支 `t3/unity-choice-embed`）：原位通道的逐字框入口由 Artemis 的 #2018 提供，等它合并后再开。在那之前选项维持现状：由阅读层在游戏的选项旁加注音和译文，游戏自己画选项文字。回想由游戏自己画（Naninovel 的回想面板打开时阅读层收起）。
 
 ## 逐版本表
 
 | 游戏 | 可执行文件 SHA-256 | Unity | 运行时 | 框架 | 正文隐藏 | 名字框 | 选项 | 回想 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide`：CanvasRenderer cull | 随正文一起藏（同一模块） | 阅读层标注 | 未处理 | 正文与名字 2026-12-03 实机通过 |
+| 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide`：CanvasRenderer cull | 随正文一起藏（同一模块） | 阅读层标注 | 未处理 | 正文与名字此前实机通过（`Il2cppUiHide.h` 里 12-01、12-03 的记录）；本次改动后待复测 |
 | 制服カノジョ3 | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 阅读层标注 | 未处理 | 待实机 |
 | 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | `NaninovelChoices` 屏幕框 + 阅读层标注 | 回想打开时阅读层收起 | 待实机 |
-| ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文 2026-12-04 实机通过 |
+| ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
 | レイジングループ（Raging Loop） | 原版 Assembly-CSharp `c4d74235…7314` | 2018.3.10 | Mono | KEMCO 自研 | 只读诊断（`draw.kemcoSprites`） | 未处理 | 未处理 | 未读 | 静态，未实机 |
 | 海沙风云 Far Away | `c4d35f7a…1c65` | 2019.4.29 | IL2CPP x64 | Fungus | 写回 | 读码表行按 Fungus 源码写成 | 未处理 | 未读 | 本机无样本，未实机 |
 | 月に寄りそう乙女の作法 | `c7375fbb…a16c` | 2020.3.29 | Mono | 自研，uGUI 逐字打字机 | 桥接改为遮盖模式（打字机读回文字，写回会卡死） | 物体名规则 | 未处理 | 未读 | 本机无样本，未实机 |
