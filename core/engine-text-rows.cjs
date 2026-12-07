@@ -3,21 +3,21 @@
 /* 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」). The dialogue stream's write-back hides the
    line and nothing else. An engine whose script commands say which row is the speaker's name and which rows are choice labels
    hands the engine blanks for them while the dialogue line is hidden and says, through HookBridge 'hookEngineText':
-     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice id=<n> x= y= size= hidden=0|1 text=<the row>
+     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice id=<n> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<the row>
      ToMe_ENGINE_TEXT engine=<id> ev=gone id=<n>
    x / y / size are pixels of the game's own canvas. A row the engine was handed blanks for (hidden=1) is drawn by the reader at
    that place, through the channel the font layer's names and options already use (HookNative.glyphExtra 'placed' ->
    OverlayPlacement.extras -> the reader's textPlaceExtra and the choice overlay). A row the engine drew itself (hidden=0: the
    hide is off, a skip) is never drawn a second time.
 
-   Engines: cmvs (native/megulithook/CmvsMessage.h; the canvas is cmvs.cfg [WINDOW_RESOLVING] BASE=). Without a canvas no row
-   is placed. */
+   Engines: cmvs (native/megulithook/CmvsMessage.h; the canvas is cmvs.cfg [WINDOW_RESOLVING] BASE=) and softpal
+   (native/megulithook/PalMessage.h; the hook says the canvas, Pal.dll's own design size). Without a canvas no row is placed. */
 const fs=require('node:fs'),path=require('node:path');
-const LINE=/^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice) id=(\d{1,4}) x=(-?\d{1,5}) y=(-?\d{1,5}) size=(\d{1,3}) hidden=([01]) text=([^\u0000-\u001f]{1,200})|(gone) id=(\d{1,4}))$/u;
+const LINE=/^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice) id=(\d{1,4}) x=(-?\d{1,5}) y=(-?\d{1,5}) size=(\d{1,3})(?: canvas=(\d{3,5})x(\d{3,5}))? hidden=([01]) text=([^\u0000-\u001f]{1,200})|(gone) id=(\d{1,4}))$/u;
 function parse(line){
  const m=LINE.exec(String(line||''));if(!m)return null;
- if(m[2])return {engine:m[1],ev:'text',role:m[3],id:Number(m[4]),x:Number(m[5]),y:Number(m[6]),size:Number(m[7]),hidden:m[8]==='1',text:m[9]};
- return {engine:m[1],ev:'gone',id:Number(m[11])};
+ if(m[2]){const w=Number(m[8]),h=Number(m[9]);return {engine:m[1],ev:'text',role:m[3],id:Number(m[4]),x:Number(m[5]),y:Number(m[6]),size:Number(m[7]),...(w>=320&&w<=8192&&h>=240&&h<=8192?{canvas:[w,h]}:{}),hidden:m[10]==='1',text:m[11]};}
+ return {engine:m[1],ev:'gone',id:Number(m[13])};
 }
 /* cmvs.cfg, [WINDOW_RESOLVING] BASE=<w>,<h>: the size every script coordinate is written in */
 function cmvsCanvasOf(cfg){
@@ -42,7 +42,7 @@ function canvasFor(h,S,engine){
 const idOf=m=>910000000+m.id;
 function receive(h,line){
  const m=parse(line);if(!m)return;
- const S=state(h),id=idOf(m),c=m.ev==='text'&&m.hidden?canvasFor(h,S,m.engine):null;
+ const S=state(h),id=idOf(m),c=m.ev==='text'&&m.hidden?m.canvas||canvasFor(h,S,m.engine):null;
  if(c&&m.text.trim()){
   S.placed.add(id);
   h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:m.role==='name'?'n':'o',text:m.text,rects:boxes(m),canvas:c.slice()});
