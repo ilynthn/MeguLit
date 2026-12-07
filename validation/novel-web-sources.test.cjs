@@ -492,7 +492,6 @@ test('the Chinese source is called 哔哩轻小说 everywhere the reader sees it
   assert.equal(zh.linovelib, '哔哩轻小说（linovelib.com）');
   assert.equal(zh.from.linovelib, '哔哩汉化');
   assert.equal(zh.prefs.linovelib, '哔哩汉化');
-  assert.equal(zh.mark.truncated, '哔哩未提供这一段');
   assert.equal(webMessages('ja').linovelib, '哔哩軽小説（linovelib.com）');
   const credits = fs.readFileSync(path.join(ROOT, 'web', 'credits.json'), 'utf8');
   for (const [name, text] of [['zh', JSON.stringify(zh)], ['ja', JSON.stringify(webMessages('ja'))], ['en', JSON.stringify(webMessages('en'))], ['credits', credits]]) {

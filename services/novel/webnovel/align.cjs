@@ -312,6 +312,7 @@ const P = {
   evidence: { lexical: 1.5, score: 0.8, margin: 0.8 },
   fit: { length: 0.8, run: 8, content: 8 },
   cross: { lexical: 10, solid: 8, score: 1.5, window: 8, ja: 0.4, zh: 0.2, lead: 0.6 },
+  island: { each: 1, total: 4 },
   learn: { count: 2, overlap: 0.5 },
   chain: { score: 6, lead: 0.7, drift: 0.2, slack: 8, rare: 4, enough: 3 },
   band: 60,
@@ -911,7 +912,19 @@ function alignUnits(ja, zh) {
   for (let i = 1; i < ja.length; i++) attachJa(i, i - 1);
   for (let i = ja.length - 2; i >= 0; i--) attachJa(i, i + 1);
 
-  result.beads = [...sure.map(bead => ({ ...bead, sure: true })), ...loose(usedJa, usedZh, truncated)];
+  /* 孤零零的一对不算：前后都隔着没配上的句子（两边加起来四句以上），说明这一带两个版本写的不是一回事，
+     碰巧有几个词相同而已（书籍版整段重写的地方，「本」「読む」这种贯穿全话的词到处都能对上） */
+  const ordered = [...sure].sort((a, b) => a.ja[0] - b.ja[0]);
+  const spare = (used, from, to) => { let count = 0; for (let k = from + 1; k < to; k++) if (!used.has(k)) count++; return count; };
+  const between = (a, b) => spare(usedJa, a.ja.at(-1), b.ja[0]) + spare(usedZh, Math.min(a.zh.at(-1), b.zh[0]), Math.max(a.zh.at(-1), b.zh[0]));
+  const gaps = zh.reduce((set, unit, j) => unit.gap ? set.add(j) : set, new Set(usedZh));
+  const islands = ordered.filter((bead, at) => {
+    const before = at ? between(ordered[at - 1], bead) : spare(usedJa, -1, bead.ja[0]) + spare(gaps, -1, bead.zh[0]);
+    const after = at + 1 < ordered.length ? between(bead, ordered[at + 1]) : spare(usedJa, bead.ja.at(-1), ja.length) + spare(gaps, bead.zh.at(-1), zh.length);
+    return Math.min(before, after) >= P.island.each && before + after >= P.island.total;
+  });
+  for (const bead of islands) { for (const i of bead.ja) usedJa.delete(i); for (const j of bead.zh) usedZh.delete(j); }
+  result.beads = [...sure.filter(bead => !islands.includes(bead)).map(bead => ({ ...bead, sure: true })), ...loose(usedJa, usedZh, truncated)];
   return result;
 }
 
