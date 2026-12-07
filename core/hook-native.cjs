@@ -187,7 +187,7 @@ class HookNative{
      is shown again so the next game does not start under it */
   const P=this.pastScreen;this.pastScreen=null;clearTimeout(P?.timer);clearTimeout(this.artRecheck);this.artRecheck=null;this.artDates=0;
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
-  require('./artemis-dialog-layer.cjs').reset(this);
+  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);
  }
  configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;this.preferences=preferences;this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
@@ -326,6 +326,8 @@ class HookNative{
    if(m.type==='hookTextPos'&&m.engine==='pal_sprite_v1'){this.palPosition(m);return;}
    /* 2026-11-12 the engine's own text window state (KiriKiri ToMe_DIALOG): a line arriving while it is hidden is art text */
    /* 2026-12-06 Artemis: what the game's script tags did to a layer; the declared text window's state becomes hookDialog (core/artemis-dialog-layer.cjs) */
+   /* an engine's own text rows beside the dialogue line (name row, choice labels), their place and whether the engine was handed blanks (CMVS: native/megulithook/CmvsMessage.h) */
+   if(m.type==='hookEngineText'){require('./engine-text-rows.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
@@ -1881,7 +1883,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.cmvsMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
