@@ -51,3 +51,27 @@ test('the tutorial follows the chosen engine and is no longer about DeepSeek alo
  assert.match(read('index.html'),/href="settings-keys\.css"/);
  assert.match(read('translation-keys.js'),/class="secondary tr-key-get"/,'the key row uses the same capsule secondary button as 保存密钥');
 });
+
+/* 2026-12-08 验收（「获取密钥 ↗」是直角方框按钮，紧挨着胶囊样式的「保存密钥」）：在真实设置页里，API 密钥行和教程「接入 X」标题行的
+   两个「获取密钥」都是胶囊（圆角 ≥ 高度一半），和「保存密钥」同一套 */
+test('both 获取密钥 buttons on the real translation page are capsules like 保存密钥',{skip:![process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(f=>f&&fs.existsSync(f)),timeout:180000},async t=>{
+ const os=require('node:os');const {openAppPage}=require('./helpers/edge-page-ready.cjs');const {startEdge,startService,startWeb}=require('./library-views-perf.cjs');
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-key-pill-'));process.env.MEGULIT_WORK=work;
+ fs.mkdirSync(path.join(work,'data'),{recursive:true});fs.writeFileSync(path.join(work,'data','preferences.json'),JSON.stringify({language:'zh'}));
+ const service=startService(work);let server,browser;
+ t.after(async()=>{await browser?.stop();server?.close();await service.stop();await fs.promises.rm(work,{recursive:true,force:true,maxRetries:10,retryDelay:150});});
+ server=await startWeb(service);browser=await startEdge(path.join(work,'edge'));
+ await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`localStorage.setItem('megulit-settings-section','translation');localStorage.setItem('megulit-guide-open',JSON.stringify({translation:true}))`});
+ await openAppPage(browser,'home',`http://127.0.0.1:${server.address().port}/`);
+ const seen=await browser.evaluate(`(async()=>{const sleep=ms=>new Promise(r=>setTimeout(r,ms));const until=Date.now()+60000;
+  await window.__megulitTest.navigate('settings');
+  const provider=()=>document.querySelector('.settings-content [name=provider]');
+  while(!provider()&&Date.now()<until)await sleep(50);
+  const p=provider();p.value='deepl';p.dispatchEvent(new Event('change',{bubbles:true}));
+  while(!(document.querySelector('.tr-key-get')&&document.querySelector('.guide-key-get'))&&Date.now()<until)await sleep(50);await sleep(400);
+  const pill=e=>{if(!e)return null;const s=getComputedStyle(e),h=e.getBoundingClientRect().height;return {radius:parseFloat(s.borderTopLeftRadius),height:Math.round(h),pill:h>0&&parseFloat(s.borderTopLeftRadius)>=h/2-0.5};};
+  const anc=e=>{const a=[];for(let n=e;n&&a.length<9;n=n.parentElement)a.push(n.tagName+"."+String(n.className).split(" ").slice(0,3).join("."));return a.join(" < ");};return {row:pill(document.querySelector(".tr-key-get")),guide:pill(document.querySelector('.guide-key-get')),save:pill([...document.querySelectorAll('.settings-content button')].find(b=>/保存密钥/.test(b.textContent)))};})()`);
+ assert.equal(seen.save?.pill,true,'保存密钥 is a capsule: '+JSON.stringify(seen));
+ assert.equal(seen.row?.pill,true,'the API key row\'s 获取密钥 is a capsule: '+JSON.stringify(seen));
+ assert.equal(seen.guide?.pill,true,'the tutorial\'s 获取密钥 is a capsule: '+JSON.stringify(seen));
+});
