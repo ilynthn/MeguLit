@@ -117,6 +117,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
   const target = { x: rest, y: h, g: h };
   let mode = 'idle', raf = 0, last = 0, done = false, fold = null;
   let samples = [];
+  let released = null;
   let auto = null;
   const toward = lay ? 1 : -1;
   const norm = x => hinge === 'left' ? x : w - x;
@@ -234,14 +235,16 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
       if (done || mode !== 'drag') return 'back';
       const recent = samples.filter(sample => time - sample.t <= 90);
       let vx = 0, vy = 0;
-      if (recent.length >= 2) {
-        const first = recent[0], end = recent[recent.length - 1], dt = Math.max(1, end.t - first.t);
+      /* 时间戳挤在一起（合并的事件、拿不到时间的输入）就当没有速度，只看位置，不把慢慢松手当成甩 */
+      if (recent.length >= 2 && recent[recent.length - 1].t - recent[0].t >= 8) {
+        const first = recent[0], end = recent[recent.length - 1], dt = end.t - first.t;
         vx = (end.x - first.x) / dt;
         vy = (end.y - first.y) / dt;
       }
       /* 按指针真正在的位置算（画出来的纸比指针慢一两帧） */
       const reached = curlFold({ w, h, grabY: target.g, x: target.x, y: target.y }).advance;
       const outcome = curlRelease({ advance: lay ? 1 - reached : reached, speed: vx * toward, span });
+      released = { time, speed: vx * toward, advance: lay ? 1 - reached : reached, samples: samples.map(sample => sample.t), outcome };
       mode = outcome;
       const gain = lay ? 2 : 1;
       state.vx = clamp(vx * gain * 1000, -6000, 6000);
@@ -280,6 +283,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
         mode, lay, hinge, advance: advanceNow(), angle: fold.angle, roll: fold.roll, flat: fold.flat,
         /* 弹簧停了（悬停、按住不动时一帧一帧的循环已经歇了） */
         still: raf === 0,
+        released,
         fold: { x: real(fold.fx), y: fold.fy }, grab: { x: real(w), y: fold.grabY }, point: { x: real(fold.x), y: fold.y },
       };
     },

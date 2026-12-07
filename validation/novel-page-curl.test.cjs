@@ -109,7 +109,7 @@ window.slot = side => rect(document.querySelector('.nwb-book .nwb-slot[data-side
 window.shown = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet > .nwb-slot > .nwb-page')].map(el => Number(el.dataset.page ?? -1));
 window.layers = () => document.querySelectorAll('.nwb-curl').length;
 window.curl = () => window.book.state().curl;
-/* 页边热区、书页、版心（正文）的位置，和热区上画了什么 */
+/* 页边热区、书页、版心（正文）的位置，和热区上画了什么（圆形箭头的淡入淡出先走完再读，忙的机器上读到的不是半路的值） */
 window.zones = () => {
   const sheet = rect(document.querySelector('.nwb-book .nwb-sheet'));
   const bodies = [...document.querySelectorAll('.nwb-book > .nwb-sheet > .nwb-slot > .nwb-page > .nwb-body')].map(rect);
@@ -117,7 +117,7 @@ window.zones = () => {
     edges: [...document.querySelectorAll('[data-nwb-edge]')].map(edge => {
       const style = getComputedStyle(edge), ring = getComputedStyle(edge, '::after'), box = rect(edge);
       const ringWidth = parseFloat(ring.width), ringLeft = edge.dataset.nwbEdge === 'left' ? box.right - parseFloat(ring.right) - ringWidth : box.left + parseFloat(ring.left);
-      return { side: edge.dataset.nwbEdge, box, chip: edge.hasAttribute('data-chip'), chipOpacity: Number(getComputedStyle(edge.querySelector('span')).opacity),
+      return { side: edge.dataset.nwbEdge, box, chip: edge.hasAttribute('data-chip'), chipOpacity: (edge.querySelector('span').getAnimations().forEach(motion => motion.finish()), Number(getComputedStyle(edge.querySelector('span')).opacity)),
         outline: style.outlineStyle, border: style.borderTopWidth, background: style.backgroundColor, shadow: style.boxShadow,
         ring: { style: ring.outlineStyle, width: ring.outlineWidth, color: ring.outlineColor, left: ringLeft, right: ringLeft + ringWidth, top: box.top + parseFloat(ring.top), bottom: box.bottom - parseFloat(ring.bottom) } };
     }) };
@@ -200,6 +200,8 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     if (errorText) throw Error(errorText);
     for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    /* 鼠标事件的时间戳从页面的时间原点之后算起：早于原点的会被浏览器压成 0，松手时的速度就算错了 */
+    clock = await ev('performance.timeOrigin + performance.now()');
     let state = await ev('mount()');
     assert.equal(state.spread, true, '宽窗口摊开两页');
     assert.ok(state.pages >= 12, `够翻的页数（${state.pages}）`);
@@ -386,13 +388,11 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', 700, 300);
     await settled('点击翻页');
     assert.deepEqual(await ev('shown()'), [8, 9]);
-    await ev(`book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`);
-    assert.equal((await ev('curl()')).mode, 'auto', '键盘翻页：卷着翻');
-    assert.equal(await ev('layers()'), 1);
-    await ev(`for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft']) book.key(new KeyboardEvent('keydown', { key }))`);
-    state = await ev('book.state()');
-    assert.equal(state.cursor, 4, '连按三次马上到位，不排队');
-    assert.equal(await ev('layers()'), 1, '同时只有一张卷着的纸');
+    /* 按下和读状态在同一个任务里：忙的机器上一帧可能晚到好几百毫秒，分两次读的时候纸可能已经落定了 */
+    assert.deepEqual(await ev(`book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' })), [curl().mode, layers()]`), ['auto', 1], '键盘翻页：卷着翻');
+    const burst = await ev(`for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft']) book.key(new KeyboardEvent('keydown', { key })), [book.state().cursor, layers()]`);
+    assert.equal(burst[0], 4, '连按三次马上到位，不排队');
+    assert.equal(burst[1], 1, '同时只有一张卷着的纸');
     await settled('键盘连翻');
     assert.deepEqual(await ev('shown()'), [4, 5]);
     await ev(`document.querySelector('[data-nwb-edge="left"]').click()`);
@@ -568,9 +568,10 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     assert.ok(curl.angle < -15, '从上面的页角抓，折线往另一边斜');
     /* 这里不截图：无头 Edge 在 2 倍缩放下给这个页面截图会直接退出（没有卷页时也一样） */
     await mouse('mouseReleased', sharp.right - 260, sharp.top + 130, 200);
+    const sharpRelease = await ev('JSON.stringify(curl()?.released)');
     await mouse('mouseMoved', 700, 300);
     await settled('高分屏');
-    assert.equal((await ev('book.state()')).cursor, 2);
+    assert.equal((await ev('book.state()')).cursor, 2, '高分屏：没到线、慢慢松手，弹回 ' + sharpRelease);
     await size(1440, 962, 1);
 
     /* ---------- 少动画：不卷页，淡入；悬停出圆形箭头 ---------- */
