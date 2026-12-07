@@ -38,11 +38,13 @@ const round=r=>r.map(v=>Math.round(v));
 test('the diff key: layer roles are data in the engine side\'s grammar, and reach the hook as control-file lines',()=>{
  assert.deepEqual(Profiles.profileFor({}).draw.layerRoles,[],'the kernel: no layer has a role');
  assert.deepEqual(D.clean({draw:{layerRoles:['900.3=name','sel.*.2=choice','**=probe']}}),{value:{draw:{layerRoles:['900.3=name','sel.*.2=choice','**=probe']}},rejected:[]});
+ assert.deepEqual(D.clean({draw:{layerRoles:['auto']}}).rejected,[],'"auto": the layers the engine layer reads out of the game');
  for(const bad of [['900.3=line'],['900.3'],['a b=name'],['0123456789012345678901234=name'],['x=name\r\n#cfg roles=1'],'900.3=name',Array(17).fill('a=name')])
   assert.deepEqual(D.clean({draw:{layerRoles:bad}}).rejected,['draw.layerRoles'],JSON.stringify(bad));
  assert.equal(D.layerOf('draw.layerRoles'),'game','the scripts name the layers: the same for every build of the game');
  const base=Profiles.profileFor({}),on=ED.settings({...base,draw:{...base.draw,layerRoles:['900.3=name','sel.*.2=choice','evil=line']}});
  assert.deepEqual(on.layerRoles,['900.3=name','sel.*.2=choice']);
+ assert.equal('layerRoles' in ED.settings({...base,draw:{...base.draw,layerRoles:['auto']}}),false,'an unresolved "auto" never reaches the hook');
  const text=ED.krkrControlText(on,new Map());
  assert.match(text,/^#cfg roles=0 embed=0 zh=1\r\n/,'the first line grants nothing else');
  assert.ok(text.includes('\r\n#layer 900.3=name\r\n#layer sel.*.2=choice\r\n'));
@@ -110,4 +112,48 @@ test('nothing is placed without the game\'s canvas, for a probed layer, or from 
  await r.say(T+'ev=text role=probe id=900.3 x=152 y=516 size=26 hidden=0 text=ロベルト',T+'ev=text role=line id=900.1 x=1 y=1 size=26 hidden=1 text=あ',T+'ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=a\u0001b',T+'ev=text role=name id=bad id x=1 y=1 size=26 hidden=1 text=あ','ToMe_ARTEMIS_LAYER ev=boot');
  assert.deepEqual(r.drawn(),[]);
  assert.equal(r.sent.filter(m=>m.type==='textPlaceExtra'&&m.items.length).length,0);
+});
+
+/* the IET ADV library's own shapes, written for this test (no game file): window numbers, the name printed into the root's
+   child 1, one button per option at "%d.%d" with its text layers at "%s.1.%d" */
+const IET={
+ 'adv_gptran.lua':['POSZ_MAIN_WIN\t\t= 900\t','POSZ_NAME_WIN\t\t= 910\t','POSZ_SELECT_WIN\t\t= 950\t',''].join('\n'),
+ 'adv_talk_name.lua':['function AD_AdvSpeakerApp(e, name, count)','\tlocal root_id = POSZ_NAME_WIN','\tAD_AdvSpeakerApp00(e, root_id, name)','end','',
+  'function AD_AdvSpeakerApp00(e, root_id, text)','\tlocal id','\tid = root_id..".1"','\te:tag{ "chgmsg", id = id, layered = 1, stack = 1 }','\te:tag{ "rp" }','end',''].join('\n'),
+ 'adv_select_win.lua':['function AD_SelectWinMake(e, index, item_index)','\tlocal root_id = POSZ_SELECT_WIN','\tAD_SelectWinMake00(e, root_id, index, item_index)','end','',
+  'function AD_SelectWinMake00(e, root_id, index, item_index)','\tlocal base_id = string.format("%d.%d", root_id, index)','\tlocal id','\tfor i = 0, 1 do',
+  '\t\tid = string.format("%s.1.%d", base_id, i)','\t\tAD_SelectWinFontFrame00(e, 0, "text", false, id, i == 1)','\tend','end','',
+  'function AD_SelectWinFontFrame00(e, no, text, is_sys_text, root_id, selected)','\tlocal id = root_id','\te:tag{ "chgmsg", id = id, layered = 1, stack = 1 }','\te:tag{ "/chgmsg" }','end',''].join('\n'),
+};
+function ietGame(t,change={}){const dir=game(t);fs.mkdirSync(path.join(dir,'system'));for(const [name,text] of Object.entries({...IET,...change}))if(text!==null)fs.writeFileSync(path.join(dir,'system',name),text);return dir;}
+
+test('"auto": the name and choice layers are read out of the game\'s own scripts, and nothing is guessed',t=>{
+ const read=require('../core/artemis-layer-roles.cjs');
+ assert.deepEqual(read(ietGame(t)),['910.1=name','950.*.1.*=choice']);
+ assert.equal(read(ietGame(t,{'adv_gptran.lua':'POSZ_NAME_WIN = 910\n'})),null,'no select window number');
+ assert.equal(read(ietGame(t,{'adv_gptran.lua':'POSZ_NAME_WIN = NAME\nPOSZ_SELECT_WIN = 950\n'})),null,'a window number that is no literal');
+ assert.equal(read(ietGame(t,{'adv_select_win.lua':IET['adv_select_win.lua'].replace('"%s.1.%d"','"%s.2.%d"')})),null,'option text layers built another way');
+ assert.equal(read(ietGame(t,{'adv_talk_name.lua':IET['adv_talk_name.lua'].replace('root_id..".1"','root_id..".name"')})),null,'the name printed into another layer');
+ assert.equal(read(ietGame(t,{'adv_talk_name.lua':null})),null,'a script is missing');
+ assert.equal(read(game(t)),null,'another kind of Artemis game');
+ assert.equal(typeof require('../core/profiles/index.cjs').loadEngine('artemis').layerRoles,'function','the Artemis engine layer owns the reading');
+});
+
+test('the hook gets name and choice roles only while the reader hides the game\'s text; "auto" is resolved for it',async t=>{
+ const r=await rig(t,{folder:ietGame(t)});
+ const base=Profiles.profileFor({engine:'artemis'});
+ r.h.profile={...base,draw:{...base.draw,layerRoles:['auto','2500.*=probe']}};
+ const lines=()=>ED.settings(r.h.engineDrawProfile()).layerRoles||[];
+ r.h.enabled=true;r.h.preferences={hookHide:true};
+ assert.deepEqual(lines(),['910.1=name','950.*.1.*=choice','2500.*=probe']);
+ r.h.preferences={hookHide:false};
+ assert.deepEqual(lines(),['2500.*=probe'],'「隐藏游戏原文」 off: the engine draws its names and choices, a probe still reports');
+ r.h.preferences={hookHide:true};r.h.enabled=false;
+ assert.deepEqual(lines(),['2500.*=probe'],'the reader is away (collapsed, unbound, read profile): the same');
+ r.h.enabled=true;
+ assert.deepEqual(lines(),['910.1=name','950.*.1.*=choice','2500.*=probe'],'back on');
+ const other=await rig(t);other.h.profile={...base,draw:{...base.draw,layerRoles:['auto']}};other.h.enabled=true;other.h.preferences={hookHide:true};
+ assert.equal('layerRoles' in ED.settings(other.h.engineDrawProfile()),false,'a game whose scripts give no layers: "auto" is nothing, the game draws as before');
+ const plain=await rig(t);plain.h.enabled=true;plain.h.preferences={hookHide:true};
+ assert.equal(plain.h.engineDrawProfile(),plain.h.profile,'no role in the diff: the profile goes to the hook untouched');
 });
