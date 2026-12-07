@@ -113,7 +113,7 @@ int main() {
   StubK = DrawSites::Stub(0);
   Check(StubK != nullptr, "stub");
   const char *ai = "\x82\xa0\x82\xa2"; /* あい */
-  DrawSites::DrawSitesOnCall(0, (const DWORD *)1, 1);
+  DrawSites::DrawSitesOnCall(0, (DWORD *)1, 1);
   CallerA(ai, 1, 10, 20);
   Check(Logged.empty() && !DrawSites::RunChars && GotStr == ai && AfterEax == 77, "default off neither observes bad pointers nor alters original API");
   DrawSites::SetObserving(true);
@@ -137,7 +137,7 @@ int main() {
   Check(Logged.empty() && !DrawSites::RunChars && DrawSites::RunText.empty(), "revocation discards pending text and blocks future calls and flush");
   Check(GotStr == ai + 2 && AfterEax == 77 && AfterEsi == 0x5151 && AfterEbx == 0x7373, "disabled detour preserves original call and registers");
   DrawSites::SetObserving(true);
-  DrawSites::DrawSitesOnCall(0, (const DWORD *)1, 1);
+  DrawSites::DrawSitesOnCall(0, (DWORD *)1, 1);
   HANDLE revoked = CreateThread(nullptr, 0, Revoke, nullptr, 0, nullptr);
   Check(revoked && WaitForSingleObject(revoked, 2000) == WAIT_OBJECT_0, "SEH releases observation lock for another thread");
   if (revoked) CloseHandle(revoked);
