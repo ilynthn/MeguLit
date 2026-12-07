@@ -26,7 +26,8 @@ function runs(text){
  // Keep the copy that carries the game's own line breaks when the copies differ only in breaks.
  return out.map(r=>({raw:r.raw,count:r.count}));
 }
-function charFactor(text){const s=norm(text);if(s.length<4)return 1;for(const f of [2,3]){if(s.length%f)continue;let ok=true;for(let i=0;i<s.length&&ok;i+=f)for(let k=1;k<f;k++)if(s[i+k]!==s[i]){ok=false;break;}if(ok)return f;}return 1;}
+/* by character, not by UTF-16 unit: a kanji outside the BMP (𠮷, 𩸽) is one character (2026-12-08, assumptions audit 7) */
+function charFactor(text){const s=[...norm(text)];if(s.length<4)return 1;for(const f of [2,3]){if(s.length%f)continue;let ok=true;for(let i=0;i<s.length&&ok;i+=f)for(let k=1;k<f;k++)if(s[i+k]!==s[i]){ok=false;break;}if(ok)return f;}return 1;}
 class RepeatNormalizer{
  constructor({window=5,need=3}={}){this.streams=new Map();this.window=window;this.need=need;}
  // Learned factor for a stream: the run factor (or per-character factor) seen in at least `need` of its last lines.
@@ -36,13 +37,18 @@ class RepeatNormalizer{
   if(typeof text!=='string'||!text)return text;const key=String(stream||'');let st=this.streams.get(key);if(!st){st=[];this.streams.set(key,st);if(this.streams.size>64)this.streams.delete(this.streams.keys().next().value);}
   const list=runs(text),japanese=list.some(r=>KANA.test(r.raw));
   // The repetition evidence of this block: the smallest repeat count among its Japanese (or all) runs.
-  const repeated=list.filter(r=>r.count>1&&(!japanese||KANA.test(r.raw)));const runFactor=repeated.length?Math.min(...repeated.map(r=>r.count)):1;
+  /* 2026-12-08 (property test, docs/assumptions-audit.md「hook 文本去重」6: 「ねえねえねえ」「ほらほらほら」「待って待って待って」 on a
+     stream that draws each line once showed the third as 「待って」): only a block made of copies is evidence of the stream's factor.
+     A stretch the line repeats inside itself leaves the rest of the line (its brackets, its other words) outside every copy;
+     copies of a whole line leave nothing but spacing. */
+  const copiesOnly=list.every(r=>r.count>1||!norm(r.raw).trim());
+  const repeated=list.filter(r=>r.count>1&&(!japanese||KANA.test(r.raw)));const runFactor=copiesOnly&&repeated.length?Math.min(...repeated.map(r=>r.count)):1;
   const cf=charFactor(text);st.push({run:runFactor,char:cf});if(st.length>this.window)st.shift();
   // One block is evidence enough when a long unit (10+ characters) repeats 3+ times in a row, or a whole 12+ character
   // line has every character doubled: scripts do not do that, so the stream's first lines are not shown repeated.
-  const strong=repeated.filter(r=>norm(r.raw).length>=10&&r.count>=3).map(r=>r.count);
+  const strong=copiesOnly?repeated.filter(r=>norm(r.raw).length>=10&&r.count>=3).map(r=>r.count):[];
   const f=Math.max(this.factor(st,'run'),strong.length?Math.min(...strong):1),c=Math.max(this.factor(st,'char'),cf>1&&norm(text).length>=12?cf:1);
-  if(c>1&&cf===c){let out='';const s=text;for(let i=0;i<s.length;){out+=s[i];let j=i+1;while(j<s.length&&j-i<c&&s[j]===s[i])j++;i=j;}return out;}
+  if(c>1&&cf===c){let out='';const s=[...text];for(let i=0;i<s.length;){out+=s[i];let j=i+1;while(j<s.length&&j-i<c&&s[j]===s[i])j++;i=j;}return out;}
   if(f<=1)return text;
   let seenJapanese=false;const parts=[];
   for(const r of list){const isJp=KANA.test(r.raw);
