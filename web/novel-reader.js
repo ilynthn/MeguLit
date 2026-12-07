@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { applyType, bindType, cleanType, typePanel, typeStyle, typeDefaults } from './novel-reader-type.js';
 import { pageTurns, readerIcon, readerLabels, readerMenu, lookupTools, bindReaderLookupSettings, readerSettings, readerCustomSettings, translationModes, showReadingProgress, syncReaderRange, requestReaderFullscreen, settleReaderViewport, createNovelHistory, historySentences, createPassageSampler, createReadingClock } from './novel-reader-controls.js';
-import { stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
+import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader-turn.js';
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 import { lookupHost, sentenceAt } from './lookup-host.js';
@@ -77,6 +77,7 @@ export async function openReader(host, ctx) {
   let columns = [];
   let paras = [];
   let panel = '';
+  let readerCurl;
   let bookmarks = [];
   let bookLang = '';
   let segmenter;
@@ -178,6 +179,7 @@ export async function openReader(host, ctx) {
     /* 供 CSS 给承载层上色，接缝处不会透出背景图 */
     document.documentElement.style.setProperty('--nv-paper', paper.paper);
     savePrefs(prefs);
+    readerCurl?.place();
   }
 
   function syncChrome() {
@@ -196,7 +198,9 @@ export async function openReader(host, ctx) {
     const vertical = prefs.dir === 'v';
     const mode = prefs.dir === 's' ? 'scroll' : prefs.dir === 'v' ? 'vscroll' : 'paged';
     root.dataset.mode = mode;
+    readerCurl?.finish();
     stopReaderTurn(root);
+    readerCurl?.place();
     const rubyParent = mode === 'scroll' ? root : stage;
     if (rubyLayer.parentElement !== rubyParent) rubyParent.append(rubyLayer);
     paragraphPages.clear();
@@ -276,6 +280,7 @@ export async function openReader(host, ctx) {
     const columnCount = Math.round((content + GAP) / (columnW + GAP));
     pages = Math.max(1, Math.ceil(columnCount / perPage));
     measureParagraphs();
+    readerCurl?.place();
     const origin = body.getBoundingClientRect().left;
     for (const figure of body.querySelectorAll('[data-nr-img]')) {
       const number = Math.max(0, Math.floor((figure.getBoundingClientRect().left - origin) / stride + .001));
@@ -301,8 +306,10 @@ export async function openReader(host, ctx) {
     });
   }
 
-  function goTo(next, { silent = false } = {}) {
+  function goTo(next, { silent = false, keepCurl = false } = {}) {
     if (!pages) return;
+    /* 卷着的纸先落定（拖了没翻过去的会先换回原来那一页），再从现在这一页算；卷页自己换页时不打断它 */
+    if (!keepCurl) readerCurl?.finish();
     const previousPage = page;
     page = Math.max(0, Math.min(pages - 1, next | 0));
     if (previousPage === page && !silent) return;
@@ -322,7 +329,9 @@ export async function openReader(host, ctx) {
       /* 竖排：横向滚动容器，RTL 下 scrollLeft 为负值往左走 */
       viewport.scrollLeft = -page * stride;
     } else {
-      const animate = !silent && previousPage !== page && !reducedMotion();
+      const animate = !silent && !keepCurl && previousPage !== page && !reducedMotion();
+      /* 卷页：书页换成新页之前拍下旧页 */
+      const curlStart = animate && prefs.turn === 'curl' ? readerCurl.prepare(page > previousPage ? 1 : -1, previousPage) : null;
       stopReaderTurn(root);
       body.style.transform = `translateX(${-page * stride}px)`;
       for (const figure of figuresByPage.get(page) || []) {
@@ -334,7 +343,7 @@ export async function openReader(host, ctx) {
         const shift = (page - previousPage) * stride;
         const outgoing = animate && prefs.turn === 'fade' && Math.abs(page - previousPage) === 1
           ? (figuresByPage.get(previousPage) || []).map(figure => figure.firstElementChild).filter(Boolean) : [];
-        revealReadingPage(animate ? () => turnReaderPage(root, stage, prefs.turn, forward, outgoing, shift) : undefined);
+        revealReadingPage(animate ? curlStart || (() => turnReaderPage(root, stage, prefs.turn, forward, outgoing, shift)) : undefined);
       }
       scheduleFigures(page >= previousPage ? 1 : -1);
     }
@@ -346,8 +355,79 @@ export async function openReader(host, ctx) {
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion = () => motionPreference.matches;
 
+  /* 卷页（翻页方式选「卷页」、横排分页时）：novel-reader-turn.js 的 createReaderCurl，几何和画法和网文书本视图共用 novel-page-curl.js */
+  const curlEvents = new AbortController();
+  readerCurl = createReaderCurl({
+    root, stage, signal: curlEvents.signal,
+    view() {
+      const on = prefs.turn === 'curl' && prefs.dir === 'h' && root.dataset.mode === 'paged' && Boolean(chapter);
+      const motion = on && !reducedMotion();
+      return { on, motion, enabled: motion && !panel && !glass.menuOpen && !turningChapter, page, pages, spread: root.dataset.spread === 'double' };
+    },
+    snapshot: pageSnapshot,
+    move: target => goTo(target, { keepCurl: true }),
+    step: forward => stepPage(forward),
+  });
+
+  /* 一页的快照（卷页用）：照着书页上现在的排版，把第 index 页里 region（相对整个书页）那一块另外画一份。
+     只复制这一页上的段落：从跨进这一页的那一段开始，它前面空出来的高度用一块空白顶住，分栏和断行就和书页上一样，
+     不用把整章再排一遍。withRuby：书页上现在画着的注音就是这一页的，一起复制。图是 canvas 的照着画一遍。 */
+  function pageSnapshot(index, region, withRuby) {
+    const frame = document.createElement('div');
+    frame.className = 'nr-curl-page';
+    frame.style.width = region.width + 'px';
+    frame.style.height = region.height + 'px';
+    const sheet = document.createElement('div');
+    sheet.className = 'nr-curl-sheet';
+    sheet.style.cssText = `left:${-region.left}px;top:${-region.top}px;width:${stage.offsetWidth}px;height:${stage.offsetHeight}px`;
+    const port = document.createElement('div');
+    port.className = 'nr-viewport';
+    port.style.cssText = `position:absolute;left:${viewport.offsetLeft}px;top:${viewport.offsetTop}px;width:${viewport.clientWidth}px;height:${viewport.clientHeight}px`;
+    const copy = document.createElement('div');
+    copy.className = 'nr-body';
+    copy.style.cssText = body.style.cssText;
+    const perPage = root.dataset.spread === 'double' ? 2 : 1;
+    const pitch = (viewport.clientWidth - GAP * (perPage - 1)) / perPage + GAP;
+    const boundary = pageBoundary(index);
+    const start = boundary === 0 ? body.firstElementChild : paras[boundary - 1];
+    const end = paras[pageBoundary(index + 1)] || null;
+    /* 只有插图没有段落的一话：这一页上就是它那几张图 */
+    const originals = paras.length ? [] : [...(figuresByPage.get(index) || [])];
+    if (paras.length) for (let node = start; node && node !== end; node = node.nextElementSibling) originals.push(node);
+    const lead = originals.find(node => node.getClientRects().length);
+    let column = index * perPage;
+    if (lead) {
+      const origin = body.getBoundingClientRect(), rect = lead.getClientRects()[0];
+      column = Math.round((rect.left - origin.left) / pitch);
+      const offset = rect.top - origin.top;
+      if (offset > .5) {
+        const spacer = document.createElement('div');
+        spacer.style.height = offset + 'px';
+        copy.append(spacer);
+      }
+    }
+    for (const node of originals) {
+      const clone = node.cloneNode(true);
+      if (node === lead) clone.style.marginTop = '0px';
+      copy.append(clone);
+      const canvases = node.querySelectorAll('canvas');
+      if (canvases.length) clone.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d')?.drawImage(canvases[i], 0, 0));
+    }
+    copy.style.transform = `translateX(${-(index * perPage - column) * pitch}px)`;
+    port.append(copy);
+    sheet.append(port);
+    if (withRuby && rubyLayer.firstChild) {
+      const readings = rubyLayer.cloneNode(true);
+      readings.className = 'nr-curl-ruby';
+      sheet.append(readings);
+    }
+    frame.append(sheet);
+    return frame;
+  }
+
   function stepPage(forward) {
     if (!chapter) return;
+    readerCurl.finish();
     if (turningChapter) {
       pendingTurns.push(forward);
       return;
@@ -362,7 +442,10 @@ export async function openReader(host, ctx) {
     const sequence = ++turnSequence;
     closeLookup();
     setHoveredWord(null);
-    void loadChapter(index, 0, undefined, { turn: true, forward }).then(advanced => {
+    /* 换话也卷页：新一话排进来会把书页整个换掉，先拍下旧页 */
+    const curlStart = prefs.turn === 'curl' && prefs.dir === 'h' && root.dataset.mode === 'paged' && !reducedMotion()
+      ? readerCurl.prepare(forward ? 1 : -1, page) : null;
+    void loadChapter(index, 0, undefined, { turn: true, forward, curlStart }).then(advanced => {
       if (!alive || turnSequence !== sequence) return;
       turningChapter = false;
       if (!advanced) pendingTurns.length = 0;
@@ -1031,7 +1114,7 @@ export async function openReader(host, ctx) {
     }, { timeout: 300 });
   }
 
-  async function loadChapter(index, offset = 0, savedPage, { turn = false, forward = true, windowReady } = {}) {
+  async function loadChapter(index, offset = 0, savedPage, { turn = false, forward = true, windowReady, curlStart } = {}) {
     if (exiting) return false;
     const request = ++chapterRequest;
     if (!turn) {
@@ -1065,7 +1148,7 @@ export async function openReader(host, ctx) {
       configureTranslationLayout();
       renderChapter(markup, turn && !forward);
       const animate = turn && prefs.dir !== 's' && !reducedMotion();
-      revealReadingPage(animate ? () => turnReaderPage(root, stage, prefs.turn, forward) : undefined);
+      revealReadingPage(animate ? curlStart || (() => turnReaderPage(root, stage, prefs.turn, forward)) : undefined);
       if (previousChapter !== chapter.idx) showChapterProgress(previousChapter != null);
       requestRuby(prepared);
       prefetchAdjacent(index, forward);
@@ -1987,7 +2070,7 @@ export async function openReader(host, ctx) {
         const changesMetrics = (setting === 'turn' && prefs.dir !== (value === 'scroll' ? 's' : 'h')) ||
           setting === 'spread' || (setting === 'paper' && (prefs.paper === 'bold') !== (value === 'bold'));
         const anchor = changesMetrics ? offsetOfPage() : 0;
-        if (setting === 'paper' || setting === 'turn') stopReaderTurn(root);
+        if (setting === 'paper' || setting === 'turn') { readerCurl.finish(); stopReaderTurn(root); }
         prefs[setting] = value;
         if (setting === 'turn') prefs.dir = value === 'scroll' ? 's' : 'h';
         for (const option of panelEl.querySelectorAll(`[data-setting="${setting}"]`)) {
@@ -2109,11 +2192,13 @@ export async function openReader(host, ctx) {
   let hoverRaf = 0;
   const textEvents = new AbortController();
   motionPreference.addEventListener('change', () => {
-    if (reducedMotion()) stopReaderTurn(root);
+    if (reducedMotion()) { readerCurl.finish(); stopReaderTurn(root); }
+    readerCurl.place();
   }, { signal: textEvents.signal });
   const selectionHit = (x, y) => baseTextHit(body, x, y);
   stage.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.pointerType === 'touch') return;
+    /* 页边热区和正在落下的卷页：不选字、不点读 */
+    if (event.button !== 0 || event.pointerType === 'touch' || event.target.closest?.('.nr-curl-deck')) return;
     if (glass.menuOpen) { closeMenu(); return; }
     if (panel) { closePanel(); return; }
     if (isChineseBook() || event.target.closest?.('.nr-paragraph-translation')) return;
@@ -2302,6 +2387,8 @@ export async function openReader(host, ctx) {
     themeObserver.disconnect();
     textEvents.abort();
     cancelAnimationFrame(hoverRaf);
+    readerCurl.finish();
+    curlEvents.abort();
     stopReaderTurn(root);
     clearHit();
     if (fullscreen) void setFullscreen(false, { remember: false, closingReader: true });
@@ -2320,5 +2407,7 @@ export async function openReader(host, ctx) {
   return { exit, reload: () => {
     chapterCache.clear();
     return loadChapter(chapter?.idx || 0, 0);
-  } };
+  },
+  /* 测试、诊断用：卷着的那张纸（折线、抓住的点、翻没翻过去） */
+  _curl: () => readerCurl.state() };
 }

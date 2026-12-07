@@ -1808,7 +1808,8 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 .nr-card-body .nr-defs small { opacity: .55; font-size: 11px; margin-left: 4px; }
 .nr-card-body .nr-defs p { margin: 2px 0 0; font-size: 12px; line-height: 1.7; opacity: .85; }
 .nr-card-wait { list-style: none; margin-left: -18px; opacity: .5; font-size: 12px; }
-.nr-auto-ruby {
+/* .nr-curl-ruby：卷页时旧页快照上复制的那一份注音（web/novel-reader-turn.js） */
+.nr-auto-ruby, .nr-curl-ruby {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -1819,7 +1820,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   font: 400 calc(var(--nr-size) * .48)/1.05 var(--nr-font);
   user-select: none;
 }
-.nr-auto-ruby span {
+.nr-auto-ruby span, .nr-curl-ruby span {
   position: absolute;
   white-space: nowrap;
   transform: translate(-50%, -82%);
@@ -2251,28 +2252,7 @@ body.nv-reading-body {
 .nr-custom svg { width: 15px; height: 15px; }
 
 .novel-reader { overflow: hidden; }
-.nr-page-turn, .nr-page-paper, .nr-page-reverse { position: absolute; inset: 0; pointer-events: none; }
-.nr-page-turn { z-index: 4; overflow: hidden; contain: layout paint; }
 .nr-page-fade { position: absolute; inset: 0; z-index: 5; background: var(--nr-paper); pointer-events: none; }
-.nr-page-paper { background: var(--nr-paper); }
-.nr-page-reverse { background: color-mix(in srgb, var(--nr-paper) 92%, var(--nr-ink)); overflow: hidden; }
-.nr-page-fold-gradient {
-  position: absolute;
-  top: -30%;
-  bottom: -30%;
-  left: 0;
-  transform-origin: left center;
-  background-image: linear-gradient(var(--nr-fold-side, to right), transparent, #3c261f38 24%, #fff8 52%, #d6c3a94a 77%, #21170f4d);
-}
-.nr-page-cast-shadow {
-  position: absolute;
-  top: -30%;
-  bottom: -30%;
-  left: -2px;
-  width: 70px;
-  transform-origin: left center;
-  background: linear-gradient(to right, #21171268, #21171228 35%, transparent);
-}
 body > .nr-host.nr-fullscreen {
   inset: 0 !important;
   height: 100dvh !important;
@@ -3166,3 +3146,21 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nv-import-dialog .nv-captcha-input:focus-visible { outline: 0; border-color: var(--g-gold, #edb56e); }
 .nv-captcha .nw-link { padding: 2px 0; border: 0; background: none; color: var(--muted, #a59ba1); font-size: 12.5px; cursor: pointer; }
 .nv-captcha .nw-link:hover { color: var(--text, #f3f3f5); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- 卷页（web/novel-reader-turn.js 的 createReaderCurl；纸怎么卷、怎么画在 novel-page-curl.js / .css，和网文书本视图共用） ----
+   .nr-curl-deck 盖在书页上，平时不接指针，只有左右页边距里的两条热区接；纸落下的那一小段整块挡住点击（底下已经是新页了）。
+   书页在等注音时整个藏起来（data-ruby-pending），卷着的纸不跟着藏。 */
+.nr-curl-deck { position: absolute; inset: 0; z-index: 5; pointer-events: none; visibility: visible; --page-curl-paper: var(--nr-paper); }
+.nr-curl-deck[hidden] { display: none; }
+.nr-curl-deck[data-landing] { pointer-events: auto; }
+.novel-reader[data-paper="night"] .nr-curl-deck { --page-curl-hi: .16; }
+.nr-curl-slot { position: absolute; top: 0; height: 100%; }
+.nr-curl-slot[data-side="full"] { left: 0; width: 100%; }
+.nr-curl-slot[data-side="left"] { left: 0; width: 50%; }
+.nr-curl-slot[data-side="right"] { left: 50%; width: 50%; }
+/* 热区自己不画任何东西（没有描边、没有底色），悬停是页角掀起；不接键盘焦点（方向键本来就翻页） */
+.nr-curl-edge { position: absolute; top: 0; bottom: 0; z-index: 4; pointer-events: auto; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; outline: none; background: none; }
+.nr-curl-edge[data-edge="prev"] { left: 0; }
+.nr-curl-edge[data-edge="next"] { right: 0; }
+.nr-curl-page { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--nr-paper); }
+.nr-curl-sheet { position: absolute; }

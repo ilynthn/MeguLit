@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 卷页（web/novel-page-curl.js），网文书本视图和本地书阅读器共用。
+   .page-curl 是一页纸那么大的一块，放在那一页的位置上；.page-curl-frame 的原点在折线上、x 轴朝翻口；
+   两个 .page-curl-half 是折线两侧的裁剪框：out 一侧是折线外面（新页、或还没被盖住的旧页，和落在上面的影子），
+   in 一侧是装订边到折线（还没折过去的那部分纸，和折过来的纸背）。里面的 .page-curl-hold 用反变换把书页摆回原位。
+   每一帧只改 transform 和 opacity。
+   阅读器给的变量：--page-curl-paper 纸背的颜色；--page-curl-hi 卷边高光的强度（暗色纸调低）。 */
+.page-curl { position: absolute; left: 0; top: 0; width: var(--page-curl-w); height: var(--page-curl-h); z-index: 2; pointer-events: none; }
+/* 单页：纸背翻过装订边就看不见了 */
+.page-curl[data-single][data-hinge="left"] { clip-path: inset(-600px -600px -600px 0); }
+.page-curl[data-single][data-hinge="right"] { clip-path: inset(-600px 0 -600px -600px); }
+.page-curl-frame { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+/* --page-curl-r：从折线上的原点出发，纸（连同翻过去的那一面和影子）够得着的最远距离，裁剪框只开这么大 */
+.page-curl-half { position: absolute; top: calc(-1 * var(--page-curl-r)); width: var(--page-curl-r); height: calc(2 * var(--page-curl-r)); overflow: hidden; }
+/* 折线外面那一侧往折线里面多伸 1px，折线上不露出底下的细缝 */
+.page-curl-half[data-half="out"] { left: -1px; }
+.page-curl-half[data-half="in"] { left: calc(-1 * var(--page-curl-r)); }
+.page-curl-hold { position: absolute; top: var(--page-curl-r); width: var(--page-curl-w); height: var(--page-curl-h); transform-origin: 0 0; will-change: transform; }
+.page-curl-half[data-half="out"] > .page-curl-hold { left: 1px; }
+.page-curl-half[data-half="in"] > .page-curl-hold { left: var(--page-curl-r); }
+.page-curl-under, .page-curl-paper { position: absolute; inset: 0; overflow: hidden; }
+.page-curl-paper { background-color: var(--page-curl-paper, #f4ecdb); }
+.page-curl-drop { position: absolute; inset: 0; box-shadow: 0 0 34px 2px rgba(0, 0, 0, .42), 0 0 7px rgba(0, 0, 0, .3); will-change: opacity; }
+.page-curl-tint { position: absolute; inset: 0; background: rgba(40, 26, 14, .08); will-change: opacity; }
+.page-curl-cast, .page-curl-gloss { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform, opacity; }
+.page-curl-cast::before, .page-curl-gloss::before { content: ""; position: absolute; left: 0; top: calc(-1 * var(--page-curl-r)); width: 100px; height: calc(2 * var(--page-curl-r)); }
+/* 卷起的纸投在底下那页上的影子：贴着折线最深 */
+.page-curl-cast::before { background: linear-gradient(90deg, rgba(0, 0, 0, .52), rgba(0, 0, 0, .27) 22%, rgba(0, 0, 0, .1) 58%, transparent); }
+/* 卷边：贴着折线一条暗边，往里是一道高光，再慢慢回到平的纸；底下垫一层纸色，卷进去的字淡掉 */
+.page-curl-gloss::before {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .1) 10%, rgba(255, 255, 255, 0) 22%, rgba(255, 255, 255, var(--page-curl-hi, .5)) 40%, rgba(255, 255, 255, calc(var(--page-curl-hi, .5) * .3)) 60%, rgba(0, 0, 0, .07) 80%, transparent),
+    linear-gradient(90deg, color-mix(in srgb, var(--page-curl-paper, #f4ecdb) 94%, transparent), color-mix(in srgb, var(--page-curl-paper, #f4ecdb) 78%, transparent) 40%, transparent 90%);
+}

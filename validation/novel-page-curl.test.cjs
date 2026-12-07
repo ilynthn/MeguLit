@@ -117,7 +117,7 @@ window.mount = async (look = {}) => {
 const rect = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
 window.slot = side => rect(document.querySelector('.nwb-book .nwb-slot[data-side="' + side + '"]'));
 window.shown = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet > .nwb-slot > .nwb-page')].map(el => Number(el.dataset.page ?? -1));
-window.layers = () => document.querySelectorAll('.nwb-curl').length;
+window.layers = () => document.querySelectorAll('.page-curl').length;
 window.curl = () => window.book.state().curl;
 /* 页边热区、书页、版心（正文）的位置，和热区上画了什么（圆形箭头的淡入淡出先走完再读，忙的机器上读到的不是半路的值） */
 window.zones = () => {
@@ -345,7 +345,7 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     curl = await ev('curl()');
     assert.ok(curl.advance > 0.55, '拖过了书脊');
     /* 翻的途中：底下新页的字就在它翻完以后的位置上（不错位） */
-    const during = await ev(`(() => { const p = document.querySelector('.nwb-curl-under .nw-ja'); const r = p.getBoundingClientRect(); return { key: p.closest('.nw-row').dataset.key, left: r.left, top: r.top }; })()`);
+    const during = await ev(`(() => { const p = document.querySelector('.page-curl-under .nw-ja'); const r = p.getBoundingClientRect(); return { key: p.closest('.nw-row').dataset.key, left: r.left, top: r.top }; })()`);
     await shot('drag-past-spine');
     /* 扣住动画帧再松手：纸停在刚松手的样子，「已经算翻过去、纸还在落」这个状态一直在 */
     await ev('holdFrames()');
@@ -615,16 +615,28 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     const one = await ev(`slot('center')`);
     zones = await ev('zones()');
     for (const edge of zones.edges) assert.ok(edge.side === 'left' ? edge.box.right < zones.textLeft - 2 : edge.box.left > zones.textRight + 2, '单页：热区碰不到正文');
-    /* 窄窗口里底栏会盖到页角上，从页边靠下的地方抓 */
-    await mouse('mouseMoved', one.right - 6, one.bottom - 130);
-    await mouse('mousePressed', one.right - 6, one.bottom - 130);
-    await glide(one.left + 40, one.bottom - 240, 10);
+    /* 窄窗口里底栏浮出来也不盖到页角：底栏左右让开热区；指针一进热区底栏就收起 */
+    const hit = (x, y) => ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el?.closest('[data-nwb-edge]')?.dataset.nwbEdge || el?.closest('[data-nwb-bottom]') && 'bottom-bar' || el?.className; })()`);
+    const pageCorners = [[one.left + 4, one.top + 4, 'left'], [one.right - 4, one.top + 4, 'right'], [one.left + 4, one.bottom - 4, 'left'], [one.right - 4, one.bottom - 4, 'right']];
+    await mouse('mouseMoved', one.left + one.width / 2, one.bottom - 6);
+    await ev(`until(() => document.querySelector('[data-nwb-bottom]').hasAttribute('data-shown'), '底栏浮出')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-bottom]').hasAttribute('data-shown')`), true, '指针到底边中间：底栏浮出来');
+    const bar = await ev(`(() => { const r = document.querySelector('[data-nwb-bottom]').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; })()`);
+    zones = await ev('zones()');
+    assert.ok(bar.top < one.bottom, '底栏和书页下沿是叠着的（不让开就会盖到页角）');
+    assert.ok(bar.left >= zones.edges[0].box.right && bar.right <= zones.edges[1].box.left, `底栏左右让开热区（底栏 ${bar.left.toFixed(0)}–${bar.right.toFixed(0)}，热区到 ${zones.edges[0].box.right.toFixed(0)}、从 ${zones.edges[1].box.left.toFixed(0)}）`);
+    for (const [x, y, side] of pageCorners) assert.equal(await hit(x, y), side, `底栏浮出时页角 (${x.toFixed(0)}, ${y.toFixed(0)}) 也抓得到`);
+    await mouse('mouseMoved', one.right - 6, one.bottom - 4);
+    assert.equal(await ev(`document.querySelector('[data-nwb-bottom]').hasAttribute('data-shown')`), false, '指针进了页角的热区：底栏收起');
+    await shot('narrow-corner-bar');
+    await mouse('mousePressed', one.right - 6, one.bottom - 4);
+    await glide(one.left + 40, one.bottom - 120, 10);
     await still();
     curl = await ev('curl()');
     assert.ok(curl.mode === 'drag' && !curl.lay && curl.hinge === 'left');
     near(curl.point.x, 40, 1, '单页往后：抓住的点在指针下');
     await shot('single-forward');
-    await mouse('mouseReleased', one.left + 40, one.bottom - 240, 200);
+    await mouse('mouseReleased', one.left + 40, one.bottom - 120, 200);
     assert.equal((await ev('book.state()')).cursor, 4, '单页：过线松手翻到下一页');
     await mouse('mouseMoved', one.left + one.width / 2, 20);
     await settled('单页往后');

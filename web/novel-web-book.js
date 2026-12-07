@@ -7,7 +7,7 @@
    鼠标移到顶边 / 底边才浮出完整的顶栏 / 底栏，正文上的点击只留给点读和选句。 */
 import { BUNDLED, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
 import { bindTextLookup, lookupHost } from './lookup-host.js';
-import { openPageCurl } from './novel-page-curl.js';
+import { bindPageCurlEdges, openPageCurl } from './novel-page-curl.js';
 import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
 
 export const VIEWS = ['book', 'flow', 'doc'];
@@ -451,7 +451,7 @@ export function createBookReader(ctx) {
   /* 上一次排版的页面尺寸（clamped = 自定义的大小窗口放不下、收小了）；书本自定义大小的缩放系数 */
   let lastBox = null, bookK = 1;
   /* 卷着的那张纸（悬停掀起的页角、拖着的、正在自动翻完的都是它）和按住它的指针 */
-  let curl = null, drag = null, lastTurnAt = 0, swallowClick = false;
+  let curl = null, edgeDrive = null, lastTurnAt = 0;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
@@ -868,11 +868,14 @@ export function createBookReader(ctx) {
     /* 书页在屏幕上的位置开卷时量一次：卷着的时候书不动（一重排就收卷），指针每动一下不必再量 */
     const leaf = { delta, target, slot, box: slot.getBoundingClientRect(), committed: false, peek: false, session: null };
     slot.style.zIndex = '3';
+    const lay = !two && delta < 0;
+    /* 书页上原来那一页一直在：掀起来翻走时新页在折线外面，盖回来时新页在装订边到折线之间 */
     leaf.session = openPageCurl({
-      slot, w: leaf.box.width, h: leaf.box.height, hinge: two ? other : backSide, single: !two, lay: !two && delta < 0, cover, back,
+      slot, w: leaf.box.width, h: leaf.box.height, hinge: two ? other : backSide, single: !two, lay,
+      outPage: lay ? null : cover, inPage: lay ? cover : null, back,
       onDone(committed) {
         if (curl === leaf) curl = null;
-        if (drag?.leaf === leaf) { drag.listening.abort(); drag = null; }
+        edgeDrive?.drop(leaf);
         slot.style.zIndex = '';
         delete sheetEl.dataset.turning;
         if (!committed || !slot.isConnected) return;
@@ -995,6 +998,8 @@ export function createBookReader(ctx) {
   };
   on(root, 'pointermove', event => {
     if (event.target.closest('[data-nwb-drawer]')) return;
+    /* 指针在页边热区上（要掀页角、在拖）：顶栏底栏让开，窄窗口里它们会压到页角 */
+    if (event.target.closest('[data-nwb-edge]') || edgeDrive?.dragging) { reveal('top', false); reveal('bottom', false); return; }
     const box = root.getBoundingClientRect();
     const y = event.clientY - box.top;
     reveal('top', y < 64 || Boolean(event.target.closest('[data-nwb-top]')));
@@ -1677,12 +1682,7 @@ export function createBookReader(ctx) {
       else if (tool === 'full') toggleFull();
     } else if (target.matches('[data-nwb-back]')) ctx.onBack();
     else if (target.dataset.nwbChapter) ctx.onChapter(ctx.chapterIndex() + Number(target.dataset.nwbChapter));
-    else if (target.dataset.nwbEdge) {
-      /* 这次按下已经交给卷页了（拖完、点一下、或中途被翻页键 / 滚轮 / 重排收掉的拖动）：跟着来的 click 不再翻一次 */
-      const handled = swallowClick;
-      swallowClick = false;
-      if (!handled) turn(sideDelta(target.dataset.nwbEdge));
-    }
+    else if (target.dataset.nwbEdge) turn(sideDelta(target.dataset.nwbEdge));
     else if (target.matches('[data-nwb-shelf-add]')) ctx.onShelf(target);
     else if (target.matches('[data-nwb-hint-ok]')) dismissHint();
     else if (target.matches('img[data-zoom]')) zoom(target.currentSrc || target.src);
@@ -1691,73 +1691,22 @@ export function createBookReader(ctx) {
   const sideDelta = side => (side === 'left') === (prefs.turn === 'rtl') ? 1 : -1;
   on($('[data-nwb-zoom]'), 'click', event => { if (!event.target.closest('img')) unzoom(); });
 
-  /* 页边热区上的指针：悬停时页角轻轻掀起；按住拖，纸跟着指针卷，松手按位置和速度翻过去或弹回来；
-     按一下不拖就是点击，从掀起的样子接着自动翻完。到了这一话的头尾没有下一页可卷，照旧交给 click 换话。 */
-  const localPoint = (leaf, event) => [event.clientX - leaf.box.left, event.clientY - leaf.box.top];
-  function peekAt(edge, event) {
-    if (drag || event.buttons || event.pointerType === 'touch' || !canCurl()) return;
-    const delta = sideDelta(edge.dataset.nwbEdge);
-    if (curl && (curl.committed || curl.delta !== delta)) return;
-    const leaf = curl || openCurl(delta);
-    if (!leaf || (leaf.peek && leaf.session.mode === 'peek')) return;
-    leaf.peek = true;
-    leaf.session.peek(localPoint(leaf, event)[1] < leaf.box.height / 2);
-  }
-  function dropPeek() {
-    if (drag || !curl || curl.committed) return;
-    curl.peek = false;
-    curl.session.cancel();
-  }
-  /* 拖的时候指针的移动和松手在 window 上听：指针捕获在的时候事件本来就会到这里；
-     捕获被系统收走了（窗口失去鼠标捕获）也照样跟着走，不会卡在半空。 */
-  function letGo(event, cancelled) {
-    if (!drag || event.pointerId !== drag.id) return;
-    const { leaf, moved } = drag;
-    drag.listening.abort();
-    drag = null;
-    if (cancelled) { leaf.session.cancel(); return; }
-    if (!moved) {
-      const now = performance.now();
-      const fast = now - lastTurnAt < 450;
-      lastTurnAt = now;
-      commitCurl(leaf);
-      leaf.session.auto({ fast });
-    } else if (leaf.session.release(event.timeStamp) === 'turn') commitCurl(leaf);
-  }
-  /* 跟着这次按下来的 click 在松手的同一个任务里派发；过了这一拍还没来（在别处松的手）就不再吞 */
-  on(window, 'pointerup', () => { if (swallowClick) setTimeout(() => { swallowClick = false; }, 0); }, { capture: true });
-  for (const edge of root.querySelectorAll('[data-nwb-edge]')) {
-    on(edge, 'pointerenter', event => peekAt(edge, event));
-    on(edge, 'pointermove', event => peekAt(edge, event));
-    on(edge, 'pointerleave', dropPeek);
-    on(edge, 'pointerdown', event => {
-      if (event.button !== 0) return;
-      /* 鼠标按下不让按钮拿走焦点（方向键翻页还在书上，之后按键盘也不会在热区上亮出焦点框），也不开始选字；click 照常来 */
-      event.preventDefault();
-      swallowClick = false;
-      if (drag || !canCurl()) return;
-      const delta = sideDelta(edge.dataset.nwbEdge);
-      if (curl && (curl.committed || curl.delta !== delta)) finishTurn();
-      const leaf = curl || openCurl(delta);
-      if (!leaf) return;
-      swallowClick = true;
-      try { edge.setPointerCapture(event.pointerId); } catch { /* 指针已经不在了 */ }
-      leaf.peek = false;
-      const listening = new AbortController();
-      drag = { leaf, id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, listening };
-      const during = { signal: listening.signal, capture: true };
-      window.addEventListener('pointermove', move => {
-        if (!drag || move.pointerId !== drag.id) return;
-        /* 在窗口外面松的手：回来时已经没有按着了 */
-        if (move.buttons === 0) { letGo(move, false); return; }
-        if (Math.hypot(move.clientX - drag.x, move.clientY - drag.y) > 4) drag.moved = true;
-        drag.leaf.session.move(...localPoint(drag.leaf, move), move.timeStamp);
-      }, during);
-      window.addEventListener('pointerup', up => letGo(up, false), during);
-      window.addEventListener('pointercancel', gone => letGo(gone, true), during);
-      leaf.session.grab(...localPoint(leaf, event), event.timeStamp);
-    });
-  }
+  /* 页边热区上的指针（悬停掀页角、按住拖、松手、点一下）在 novel-page-curl.js 里统一处理。
+     到了这一话的头尾没有下一页可卷，照旧交给 click 换话。 */
+  const clickTurn = leaf => {
+    const now = performance.now();
+    const fast = now - lastTurnAt < 450;
+    lastTurnAt = now;
+    commitCurl(leaf);
+    leaf.session.auto({ fast });
+  };
+  edgeDrive = bindPageCurlEdges({
+    edges: root.querySelectorAll('[data-nwb-edge]'), signal: listeners.signal,
+    enabled: canCurl, deltaOf: edge => sideDelta(edge.dataset.nwbEdge),
+    current: () => curl, open: openCurl, finish: finishTurn,
+    press: () => { reveal('top', false); reveal('bottom', false); },
+    click: clickTurn, turned: commitCurl,
+  });
   function zoom(src) { const box = $('[data-nwb-zoom]'); box.querySelector('img').src = src; box.hidden = false; }
   function unzoom() { $('[data-nwb-zoom]').hidden = true; }
 
@@ -1810,7 +1759,7 @@ export function createBookReader(ctx) {
   /* 点读、拖选：同一张点读框，只认正文里的日文句子 */
   bindTextLookup({
     root, signal: listeners.signal,
-    blockOf: node => node?.closest?.('.nwb-curl, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
+    blockOf: node => node?.closest?.('.page-curl, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
     contextOf: block => ctx.contextOf(block),
   });
 

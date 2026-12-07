@@ -352,7 +352,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 翻页：从左往右时 → / 右页边 / 滚轮都往后翻，有卷页动画 */
     await ev(`book().jumpTo(2)`);
     await ev(`press('ArrowRight')`);
-    assert.equal(await ev(`document.querySelectorAll('.nwb-curl').length`), 1, '翻页时有一张卷着的纸（跟手、松手、热区在 novel-page-curl.test.cjs 里测）');
+    assert.equal(await ev(`document.querySelectorAll('.page-curl').length`), 1, '翻页时有一张卷着的纸（跟手、松手、热区在 novel-page-curl.test.cjs 里测）');
     if (shots) {
       await new Promise(resolve => setTimeout(resolve, 230));
       await shot('02-book-turning');
@@ -360,7 +360,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 等这次翻页的纸真正落定（卷页是一帧一帧推的，机器忙时比标称时长慢），不按固定毫秒等；卷页不用 Web Animations，看不到 getAnimations */
     await ev(`new Promise(resolve => { const check = () => book().state().turning ? requestAnimationFrame(check) : setTimeout(resolve, 0); check(); })`);
     assert.equal((await ev('book().state()')).cursor, 4);
-    assert.equal(await ev(`document.querySelectorAll('.nwb-curl').length`), 0, '翻完纸就收掉');
+    assert.equal(await ev(`document.querySelectorAll('.page-curl').length`), 0, '翻完纸就收掉');
     await ev(`document.querySelector('[data-nwb-edge="right"]').click()`);
     assert.equal((await ev('book().state()')).cursor, 6, '点右页边往后翻');
     await ev(`book().state().turning || 0`);
@@ -602,7 +602,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 动画少一点：翻页不转纸，只淡入 */
     await motion('reduce');
     await ev(`press('ArrowRight')`);
-    assert.equal(await ev(`document.querySelectorAll('.nwb-curl').length`), 0, 'prefers-reduced-motion 时不卷页');
+    assert.equal(await ev(`document.querySelectorAll('.page-curl').length`), 0, 'prefers-reduced-motion 时不卷页');
     await motion('no-preference');
 
     /* 第一次打开的提示：打开过抽屉就算看过，不再出 */

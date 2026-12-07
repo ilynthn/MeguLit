@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 书页的卷曲翻页（网文书本视图用）。
+/* 书页的卷曲翻页，网文书本视图（novel-web-book.js）和本地书阅读器（novel-reader.js）共用。
    纸沿一条折线折过来：抓住翻口上的一点 g，把它带到指针 P，折线就是 gP 的垂直平分线，所以折线的位置和角度每一帧都跟着指针走。
    折线一侧露出底下的新页，另一侧是折过来的纸背；折线旁的一条卷边（明暗渐变）和投在新页上的影子让它看起来是弯的而不是硬折。
    画的时候只动 transform 和 opacity：折线两侧各是一个跟着折线转的大裁剪框（overflow: hidden），里面的书页用反变换摆回原位，
    纸背再乘一个「先左右翻面、再沿折线反射」的矩阵（两次镜像合起来是一次旋转，字是正的）。正文不重排、不重画。
-   几何（curlFold、curlRelease）不碰 DOM，在 node 里也能直接测。 */
+   几何（curlFold、curlRelease）不碰 DOM，在 node 里也能直接测。
+   样式在 novel-page-curl.css，第一次卷页时自己挂上。页边热区上的指针（悬停掀页角、按住拖、松手、点一下）由 bindPageCurlEdges 统一处理。 */
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -75,39 +76,62 @@ function ease(t) {
 
 const div = className => { const el = document.createElement('div'); el.className = className; return el; };
 
+function ensureStyle() {
+  if (document.querySelector('link[data-page-curl]')) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.dataset.pageCurl = '';
+  link.href = new URL('./novel-page-curl.css', import.meta.url).href;
+  document.head.append(link);
+}
+
 /* 在 slot（一页大小、position: relative）里卷一张纸。
    hinge：装订边在这一页的哪一侧；single：单页（纸背翻过装订边就看不见了）；
-   lay = false：这一页掀起来翻走，cover 是底下露出来的新页；
-   lay = true：前一页从装订边盖回来（单页往回翻），cover 是盖回来的那一页。
-   back：纸背上的那一页。onDone(committed) 在动画停下时调一次：翻过去了（true）还是回到原样（false）。 */
-export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDone }) {
-  const root = div('nwb-curl');
+   lay = false：这一页掀起来翻走；lay = true：前一页从装订边盖回来（单页往回翻）。
+   折线两侧各要显示什么页，看书页上原来那一页现在是哪一页：
+     outPage：折线外面那一侧。掀起来翻走时是底下露出来的新页；盖回来时是还没被盖住的旧页。
+     inPage：装订边到折线那一侧。掀起来翻走时是还没折过去的旧页；盖回来时是盖回来的那一页。
+     书页上原来那一页正好就是该显示的那一页时，对应的那一侧不给（null），直接透出原来的书页。
+   back：纸背上的那一页。三者都可以用 setPages 换（undefined 不动，null 拿掉）。
+   onDone(committed) 在动画停下时调一次：翻过去了（true）还是回到原样（false）。 */
+export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, inPage = null, back, onDone }) {
+  ensureStyle();
+  const root = div('page-curl');
   root.dataset.hinge = hinge;
   if (single) root.dataset.single = '';
   root.setAttribute('aria-hidden', 'true');
+  root.style.setProperty('--page-curl-w', w + 'px');
+  root.style.setProperty('--page-curl-h', h + 'px');
   /* 折线上的原点离书页最远 (对角线 − 高) / 2，书页上的点离它最远就是一条半对角线；再留出影子的宽度 */
-  root.style.setProperty('--nwb-curl-r', Math.ceil(Math.hypot(w, h) * 1.5 + 60) + 'px');
-  const frame = div('nwb-curl-frame');
-  const out = div('nwb-curl-half'), inside = div('nwb-curl-half');
+  root.style.setProperty('--page-curl-r', Math.ceil(Math.hypot(w, h) * 1.5 + 60) + 'px');
+  const frame = div('page-curl-frame');
+  const out = div('page-curl-half'), inside = div('page-curl-half');
   out.dataset.half = 'out';
   inside.dataset.half = 'in';
-  const underHold = div('nwb-curl-hold'), under = div('nwb-curl-under'), cast = div('nwb-curl-cast');
-  if (!lay) under.append(cover);
+  const underHold = div('page-curl-hold'), under = div('page-curl-under'), cast = div('page-curl-cast');
   under.append(cast);
   underHold.append(under);
   out.append(underHold);
-  let frontHold = null;
-  if (lay) {
-    frontHold = div('nwb-curl-hold');
-    frontHold.append(cover);
-    inside.append(frontHold);
-  }
-  const flapHold = div('nwb-curl-hold'), drop = div('nwb-curl-drop'), paper = div('nwb-curl-paper'), tint = div('nwb-curl-tint'), gloss = div('nwb-curl-gloss');
-  paper.append(back, tint, gloss);
+  const frontHold = div('page-curl-hold');
+  const flapHold = div('page-curl-hold'), drop = div('page-curl-drop'), paper = div('page-curl-paper'), tint = div('page-curl-tint'), gloss = div('page-curl-gloss');
+  paper.append(tint, gloss);
   flapHold.append(drop, paper);
-  inside.append(flapHold);
+  inside.append(frontHold, flapHold);
   frame.append(out, inside);
   root.append(frame);
+  let shown = { outPage: null, inPage: null, back: null };
+  function setPages(next) {
+    const put = (key, place) => {
+      if (next[key] === undefined || next[key] === shown[key]) return;
+      shown[key]?.remove();
+      shown[key] = next[key];
+      if (next[key]) place(next[key]);
+    };
+    put('outPage', node => under.prepend(node));
+    put('inPage', node => frontHold.append(node));
+    put('back', node => paper.prepend(node));
+  }
+  setPages({ outPage, inPage, back });
   slot.append(root);
 
   /* 没动过的位置（rest）和翻过去以后的位置（goal）：P 的 x */
@@ -132,7 +156,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
     const matrix = [-turn, skew, -skew, 1 - 2 * ny * ny, turn * w + 2 * along * nx, -skew * w + 2 * along * ny].map(n => n.toFixed(5)).join(',');
     frame.style.transform = place;
     underHold.style.transform = undo;
-    if (frontHold) frontHold.style.transform = undo;
+    frontHold.style.transform = undo;
     flapHold.style.transform = `${undo} matrix(${matrix})`;
     const bend = clamp(fold.roll / 12, 0, 1);
     cast.style.transform = `${place} scaleX(${(fold.roll * 3.2 / 100).toFixed(4)})`;
@@ -197,6 +221,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
   paint();
   return {
     get mode() { return mode; },
+    setPages,
     /* 悬停预览：页角轻轻掀起一点 */
     peek(top) {
       if (done) return;
@@ -287,5 +312,100 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
         fold: { x: real(fold.fx), y: fold.fy }, grab: { x: real(w), y: fold.grabY }, point: { x: real(fold.x), y: fold.y },
       };
     },
+  };
+}
+
+/* 页边热区上的指针，两个阅读器共用：悬停时页角轻轻掀起，移开放下；按住拖，纸跟着指针卷，松手按位置和速度翻过去或弹回；
+   按一下不拖就是点击，从掀起的样子接着自动翻完。按下交给了卷页的，跟着来的 click 吞掉、不再翻一次：
+   吞不吞在按下时决定，不看怎么松的手（拖到一半被翻页键、滚轮、重排收掉的拖动，松手的 click 也不能再翻）。
+   拖的时候移动和松手在 window 上听：指针捕获被系统收走（窗口失去鼠标捕获）也照样跟着走，不会卡在半空。
+   阅读器给：
+     enabled()       现在能不能卷（视图、少动画）
+     deltaOf(edge)   这个热区往前（-1）还是往后（1）
+     current()       正在卷的那张纸（{ delta, committed, peek, box, session }），没有就是 null
+     open(delta)     开一张新的纸（没有那一页可翻就返回 null）
+     finish()        让正在卷的那张纸立刻落定
+     press(leaf)     按下、开始拖之前（可选）
+     click(leaf)     按一下没拖：算翻过去，接着自动翻完
+     turned(leaf)    拖完松手、决定翻过去
+   返回 { drop(leaf) }：那张纸停下了（onDone 里调），手上的拖动作废。 */
+export function bindPageCurlEdges({ edges, signal, enabled, deltaOf, current, open, finish, press = () => {}, click, turned }) {
+  let drag = null, swallow = false;
+  const on = (target, type, fn, options = {}) => target.addEventListener(type, fn, { signal, ...options });
+  const local = (leaf, event) => [event.clientX - leaf.box.left, event.clientY - leaf.box.top];
+  function peekAt(edge, event) {
+    if (drag || event.buttons || event.pointerType === 'touch' || !enabled()) return;
+    const delta = deltaOf(edge);
+    const active = current();
+    if (active && (active.committed || active.delta !== delta)) return;
+    const leaf = active || open(delta);
+    if (!leaf || (leaf.peek && leaf.session.mode === 'peek')) return;
+    leaf.peek = true;
+    leaf.session.peek(local(leaf, event)[1] < leaf.box.height / 2);
+  }
+  function dropPeek() {
+    const active = current();
+    if (drag || !active || active.committed || !active.peek) return;
+    active.peek = false;
+    active.session.cancel();
+  }
+  function letGo(event, cancelled) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { leaf, moved } = drag;
+    drag.listening.abort();
+    drag = null;
+    if (cancelled) leaf.session.cancel();
+    else if (!moved) click(leaf);
+    else if (leaf.session.release(event.timeStamp) === 'turn') turned(leaf);
+  }
+  /* 跟着这次按下来的 click 在松手的同一个任务里派发；过了这一拍还没来（在别处松的手）就不再吞 */
+  on(window, 'pointerup', () => { if (swallow) setTimeout(() => { swallow = false; }, 0); }, { capture: true });
+  for (const edge of edges) {
+    on(edge, 'click', event => {
+      if (!swallow) return;
+      swallow = false;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }, { capture: true });
+    on(edge, 'pointerenter', event => peekAt(edge, event));
+    on(edge, 'pointermove', event => peekAt(edge, event));
+    on(edge, 'pointerleave', dropPeek);
+    on(edge, 'pointerdown', event => {
+      if (event.button !== 0) return;
+      /* 鼠标按下不让热区拿走焦点（方向键翻页还在书上），也不开始选字；click 照常来 */
+      event.preventDefault();
+      swallow = false;
+      if (drag || !enabled()) return;
+      const delta = deltaOf(edge);
+      const active = current();
+      if (active && (active.committed || active.delta !== delta)) finish();
+      const leaf = current() || open(delta);
+      if (!leaf) return;
+      swallow = true;
+      try { edge.setPointerCapture(event.pointerId); } catch { /* 指针已经不在了 */ }
+      leaf.peek = false;
+      const listening = new AbortController();
+      drag = { leaf, id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, listening };
+      const during = { signal: AbortSignal.any([listening.signal, signal]), capture: true };
+      window.addEventListener('pointermove', move => {
+        if (!drag || move.pointerId !== drag.id) return;
+        /* 在窗口外面松的手：回来时已经没有按着了 */
+        if (move.buttons === 0) { letGo(move, false); return; }
+        if (Math.hypot(move.clientX - drag.x, move.clientY - drag.y) > 4) drag.moved = true;
+        drag.leaf.session.move(...local(drag.leaf, move), move.timeStamp);
+      }, during);
+      window.addEventListener('pointerup', up => letGo(up, false), during);
+      window.addEventListener('pointercancel', gone => letGo(gone, true), during);
+      press(leaf);
+      leaf.session.grab(...local(leaf, event), event.timeStamp);
+    });
+  }
+  return {
+    drop(leaf) {
+      if (drag?.leaf !== leaf) return;
+      drag.listening.abort();
+      drag = null;
+    },
+    get dragging() { return Boolean(drag); },
   };
 }
