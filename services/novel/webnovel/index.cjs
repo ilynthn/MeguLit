@@ -11,6 +11,7 @@ const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
 /* 逐句对齐在工作线程里算（align-worker.cjs），服务进程不被一话的对齐卡住 */
 const aligner = require('./align-worker.cjs');
 const { glossary } = require('./gloss.cjs');
+const { readTranslation } = require('../translation-import.cjs');
 const { simplify } = require('../forms.cjs');
 
 const BUILTIN = ['syosetu', 'linovelib'];
@@ -20,6 +21,60 @@ const pairsFile = root => path.join(root, 'data', 'config', 'novel-web-pairs.jso
 const sessionFile = root => path.join(root, 'cache', 'novel-web-session.json');
 /* 每一话的汉化能不能完整对上（alignChapter 的 perfect）：读过的话记在这里，作品页据此说这本书的汉化能不能用 */
 const verdictFile = root => path.join(root, 'cache', 'novel-web-align.json');
+/* 用户自己导入的汉化（services/novel/translation-import.cjs 读出来的章节）：一部作品一份，只存在本机，不上传 */
+const IMPORTED = 'import';
+const translationFile = (root, id) => path.join(root, 'data', 'novel-translations', id + '.json');
+const importedBooks = new Map();
+function importedBook(root, id) {
+  if (!id) return null;
+  const file = translationFile(root, id);
+  let stamp;
+  try { stamp = fs.statSync(file).mtimeMs; } catch { importedBooks.delete(file); return null; }
+  if (importedBooks.get(file)?.stamp !== stamp) {
+    const saved = readJson(file, null);
+    importedBooks.set(file, { stamp, book: saved && Array.isArray(saved.chapters) && saved.chapters.length ? saved : null, heads: null });
+  }
+  return importedBooks.get(file).book;
+}
+const importedToc = saved => ({ source: IMPORTED, id: IMPORTED, title: saved.title || '', author: '', url: '', files: saved.files || [],
+  chapters: saved.chapters.map((chapter, index) => ({ id: String(index + 1), title: chapter.title || '', volume: chapter.volume || '' })) });
+
+/* 一话开头用了哪些词（折成简体的汉字二字组、数字）：拿来在整本导入的汉化里粗筛「哪几话像这一话」 */
+const HEAD = 40;
+function headWords(blocks, lang) {
+  const words = new Set();
+  for (const unit of units(blocks.filter(block => block.t === 'p').slice(0, HEAD), lang)) {
+    if (!unit.gap) for (const token of unit.tokens) if (token[0] === 'b' || token[0] === '#') words.add(token);
+  }
+  return words;
+}
+/* 导入的汉化里哪一话是这一话。整本都在本机，可以拿正文比（哔哩轻小说那边每比一话都要取一次页面，只比得起目录上相邻的三话）：
+   用户手动配的照用；按话名配上的先看正文开头对不对得上，对得上就是它；
+   对不上、或者话名没配上的，在整本里挑开头用词最像的几话比正文，有一话明显对得上才换过去；都对不上就留着话名配的那一话，交给逐句对齐去判定 */
+function importedChapter(root, id, own, jaBlocks, request, candidates) {
+  const at = index => Number.isInteger(index) && own.chapters[index] ? { index, page: { title: own.chapters[index].title || '', blocks: own.chapters[index].blocks,
+    url: '', route: IMPORTED, complete: true, imagesHidden: false, id: String(index + 1) } } : null;
+  const named = request.zhChapter ? Number(request.zhChapter) - 1 : Number.isInteger(request.zhIndex) ? request.zhIndex : null;
+  if (readPairs(root)[pairKey(id)]?.chapters?.[String(request.chapter)] !== undefined) return at(named);
+  const scores = new Map();
+  const evidence = index => {
+    if (!scores.has(index)) scores.set(index, chapterEvidence(jaBlocks, own.chapters[index].blocks));
+    return scores.get(index);
+  };
+  if (at(named) && evidence(named) >= 2) return at(named);
+  const entry = importedBooks.get(translationFile(root, id));
+  entry.heads ||= own.chapters.map(chapter => headWords(chapter.blocks, 'zh'));
+  const words = headWords(jaBlocks, 'ja');
+  const alike = entry.heads.map((head, index) => {
+    let shared = 0;
+    for (const word of words) if (head.has(word)) shared++;
+    return { index, value: shared / Math.sqrt(Math.max(1, words.size) * Math.max(1, head.size)) };
+  }).filter(item => item.value > 0).sort((a, b) => b.value - a.value).slice(0, 3).map(item => item.index);
+  const ranked = [...new Set([...candidates.filter(index => at(index)), ...alike, ...(at(named) ? [named] : [])])]
+    .map(index => ({ index, score: evidence(index) })).sort((a, b) => b.score - a.score);
+  if (ranked[0]?.score >= 2 && ranked[0].score > (ranked[1]?.score || 0) * 1.25) return at(ranked[0].index);
+  return at(named);
+}
 const sessionCookie = root => {
   const saved = readJson(sessionFile(root), {})?.linovelib;
   return typeof saved?.cookie === 'string' ? saved.cookie : '';
@@ -99,6 +154,9 @@ function readPairs(root) { return readJson(pairsFile(root), {}) || {}; }
 
 /* 找中文版：手动配过的优先；否则按作者作品页打分，够把握才自动选 */
 async function counterpart(root, src, work) {
+  /* 用户导入了自己的汉化：就用它，不去哔哩轻小说找 */
+  const own = importedBook(root, work.id);
+  if (own) return { zh: importedToc(own), candidates: [], manual: true };
   const saved = readPairs(root)[pairKey(work.id)];
   if (saved?.zh === null) return { zh: null, candidates: [], manual: true };
   if (saved?.zh) return { zh: await src.linovelib.toc(saved.zh), candidates: [], manual: true };
@@ -120,7 +178,7 @@ async function work(root, request, options) {
   let ja;
   try { ja = await src.syosetu.toc(request.id); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
-  if (!settings.enabled.linovelib) return { ...result, zhDisabled: true };
+  if (!settings.enabled.linovelib && !importedBook(root, ja.id)) return { ...result, zhDisabled: true };
   /* 作品页先画目录，再找中文版：pair:false 只读目录 */
   if (request.pair === false) return { ...result, pairing: true };
   try {
@@ -176,14 +234,18 @@ function bookVerdict(root, id, zh) {
   const saved = readJson(verdictFile(root), {})?.[pairKey(id)];
   const judged = saved?.zh === String(zh) ? saved.chapters || {} : {};
   const votes = Object.values(judged);
-  return { perfect: votes.length ? votes.filter(Boolean).length * 2 >= votes.length : null, judged };
+  /* coverage：判定过的话各配上了多少（{ 话号: [原文配上的比例, 汉化配上的比例] }），给界面解释「为什么对不上」 */
+  return { perfect: votes.length ? votes.filter(Boolean).length * 2 >= votes.length : null, judged, coverage: saved?.zh === String(zh) ? saved.coverage || {} : {} };
 }
 function rememberVerdict(root, id, zh, chapterId, align) {
   if (!id || !zh || ['truncated', 'none', 'unfiltered'].includes(align.reason)) return;
   const all = readJson(verdictFile(root), {}) || {};
   const entry = all[pairKey(id)]?.zh === String(zh) ? all[pairKey(id)] : { zh: String(zh), chapters: {} };
-  if (entry.chapters[String(chapterId)] === align.perfect) return;
+  const share = [align.coverage.ja, align.coverage.zh];
+  entry.coverage ||= {};
+  if (entry.chapters[String(chapterId)] === align.perfect && String(entry.coverage[String(chapterId)]) === String(share)) return;
   entry.chapters[String(chapterId)] = align.perfect;
+  entry.coverage[String(chapterId)] = share;
   all[pairKey(id)] = entry;
   try { writeJson(verdictFile(root), all); } catch { /* 记不下来不影响阅读 */ }
 }
@@ -217,7 +279,11 @@ async function chapterOnce(root, request, options) {
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
   const result = { ja, zh: null };
   const candidates = Array.isArray(request.candidates) ? [...new Set(request.candidates.filter(Number.isInteger))].slice(0, 3) : [];
-  if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex) || candidates.length)) {
+  if (request.zh === IMPORTED) {
+    const own = importedBook(root, syosetu.ncodeOf(request.id));
+    const found = own ? importedChapter(root, syosetu.ncodeOf(request.id), own, ja.blocks, request, candidates) : null;
+    if (found) { result.zh = found.page; result.zhIndex = found.index; }
+  } else if (request.zh && (request.zhChapter || Number.isInteger(request.zhIndex) || candidates.length)) {
     const browser = [];
     try {
       if (candidates.length) {
@@ -260,7 +326,9 @@ async function chapterOnce(root, request, options) {
   try {
     result.align = await aligner.alignChapter(ja.blocks, zhBlocks, { glosses, unfiltered: Boolean(result.zh?.unfiltered), signal: options?.signal });
   } catch (error) { return { ...failure(error), side: 'align' }; }
-  if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
+  if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), request.zh === IMPORTED ? IMPORTED : linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
+  /* 只要判定（check）：到这儿就够了 */
+  if (request.verdict) return result;
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   if (runtime) {
     const paragraphs = result.align.rows.flatMap(row => row.ja ? [row.ja] : []);
@@ -273,6 +341,46 @@ async function chapterOnce(root, request, options) {
   if (result.plates?.length) result.align.rows.unshift(...result.plates.map(src => ({ t: 'img', src, side: 'zh', plate: true })));
   delete result.plates;
   return result;
+}
+
+/* 导入汉化：request { id, paths }。paths 是用户选的文件或文件夹；读出章节存在本机，这部作品从此用这份汉化。
+   换了汉化，原来手动配的话和按话记的判定都作废 */
+function forgetPairing(root, id) {
+  const pairs = readPairs(root);
+  if (pairs[pairKey(id)]?.chapters) {
+    delete pairs[pairKey(id)].chapters;
+    if (pairs[pairKey(id)].zh === undefined) delete pairs[pairKey(id)];
+    writeJson(pairsFile(root), pairs);
+  }
+  const verdicts = readJson(verdictFile(root), {}) || {};
+  if (verdicts[pairKey(id)]) { delete verdicts[pairKey(id)]; writeJson(verdictFile(root), verdicts); }
+}
+async function importTranslation(root, request) {
+  const id = syosetu.ncodeOf(request.id);
+  const paths = Array.isArray(request.paths) ? request.paths.map(String).filter(Boolean).slice(0, 200) : [];
+  if (!id || !paths.length) throw Error('WEBNOVEL_BAD_ID');
+  const book = await readTranslation(paths);
+  const summary = { title: book.title, chapters: book.chapters.length, files: book.files, skipped: book.skipped };
+  if (!book.chapters.length) return { imported: false, ...summary };
+  writeJson(translationFile(root, id), { v: 1, at: Date.now(), title: book.title, files: book.files,
+    chapters: book.chapters.map(({ title, blocks }) => ({ title, blocks })) });
+  forgetPairing(root, id);
+  return { imported: true, ...summary };
+}
+/* 只判定一话对不对得上，不排版：导入汉化以后「检查全部」一话一话地问。原文照常取（取过的有缓存），汉化在本机 */
+async function check(root, request, options) {
+  if (request.zh !== IMPORTED) throw Error('WEBNOVEL_BAD_ID');
+  const result = await chapter(root, { ...request, verdict: true }, options);
+  if (result.error) return result;
+  return result.zh ? { perfect: result.align.perfect, reason: result.align.reason, coverage: result.align.coverage, zhIndex: result.zhIndex }
+    : { perfect: null, reason: 'none', coverage: { ja: 0, zh: 0 }, zhIndex: null };
+}
+function removeTranslation(root, request) {
+  const id = syosetu.ncodeOf(request.id);
+  if (!id) throw Error('WEBNOVEL_BAD_ID');
+  fs.rmSync(translationFile(root, id), { force: true });
+  forgetPairing(root, id);
+  return { removed: true };
 }
 
 /* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天。
@@ -404,4 +512,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
+module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };

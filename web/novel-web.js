@@ -8,6 +8,7 @@ import { paragraphHTML } from './daily-view.js';
 import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
 import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.js';
+import { createImporter, importMessages, isImported } from './novel-web-import.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
@@ -180,7 +181,8 @@ function showWorkCovers(host, api, items) {
   slots.forEach(slot => watch.observe(slot));
 }
 
-export function pairedEdition(work, w) {
+export function pairedEdition(work, w, locale) {
+  if (isImported(work)) return [importMessages(locale).imported, work.zh.title].join(' · ');
   if (work?.zh) return [w.linovelib, work.zh.title].join(' · ');
   if (work?.zhDisabled) return w.zhOff;
   if (work?.zhError || work?.error) return w.zhError + explain(w, work.zhError || work);
@@ -351,6 +353,18 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       ${item.intro ? `<small>${esc(item.intro.slice(0, 120))}</small>` : ''}</span></button>${shelfButton(item.id)}</li>`).join('')}</ul>` : `<p class="nw-muted">${esc(w.empty)}</p>`;
 
   const browse = url => api('novel_web_open', { url }).catch(() => toast(w.errors.WEBNOVEL_INTERNAL));
+  /* 导入汉化（novel-web-import.js）：配对卡上的入口、每话对不对得上的标记、检查全部 */
+  const importer = createImporter({ api, invoke, locale, esc, toast, alive: () => alive, work: () => work, host: () => host,
+    note: index => tocNote(index), onChanged: () => refreshWork() });
+  /* 配对变了（导入 / 移除汉化）：重新取作品，人留在原来的页面上 */
+  async function refreshWork() {
+    const id = work.ja.id;
+    const full = await api('novel_web_work', { id }).catch(() => null);
+    if (!alive || !full || full.error || work?.ja.id !== id) return;
+    work = full;
+    if (view === 'read' && reading && book) openChapter(reading.index, { at: { ord: book.state().anchor, offset: book.state().offset } });
+    else if (view === 'work') paintWork();
+  }
   /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */
   const verified = failure => Boolean(invoke && isLinovelibChallenge(failure)) && solveLinovelibChallenge({ api, invoke, esc, w, failure });
 
@@ -459,11 +473,12 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
      手动贴链接收进「手动配对」；「只读日文」是次要选项 */
   function pairPanel() {
     if (work.pairing) return `<section class="nw-pair" aria-busy="true"><p class="nw-busy" role="status"><span class="nw-spinner" aria-hidden="true"></span>${esc(w.findingZh)}</p></section>`;
-    if (work.zhDisabled) return `<section class="nw-pair"><p class="nw-muted">${esc(w.zhOff)}</p></section>`;
+    if (isImported(work)) return importer.panel();
+    if (work.zhDisabled) return `<section class="nw-pair"><p class="nw-muted">${esc(w.zhOff)}</p>${importer.entry()}</section>`;
     if (work.zh) {
       return `<section class="nw-pair" data-paired><span class="nw-chip" data-tone="gold">${esc(w.zhFound)}</span>
         <div class="nw-pair-title"><b>${esc(work.zh.title)}</b><small>${esc([work.zh.author, w.episodes(work.zh.chapters.filter(entry => !entry.extra).length)].filter(Boolean).join(' · '))}</small></div>
-        <button type="button" class="nv-glass-cta nv-glass-quiet" data-nw-change>${esc(w.change)}</button></section>`;
+        <button type="button" class="nv-glass-cta nv-glass-quiet" data-nw-change>${esc(w.change)}</button>${importer.entry()}</section>`;
     }
     const candidates = (work.candidates || []).filter(item => item.match.score > 0.25 && item.match.title >= 0.3)
       .sort((a, b) => b.match.score - a.match.score);
@@ -479,8 +494,17 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
           <button class="nv-glass-cta nv-glass-quiet">${esc(w.confirm)}</button>
           ${work.searchUrl ? `<button type="button" class="nw-link" data-nw-browser>${esc(w.browser)} ↗</button>` : ''}</form>
       </details>
+      ${importer.entry()}
       <div class="nw-pair-foot">${work.manual ? `<button type="button" class="nw-link" data-nw-auto>${esc(w.auto)}</button>` : `<button type="button" class="nw-link" data-nw-jaonly>${esc(w.jaOnly)}</button>`}</div>
     </section>`;
+  }
+
+  /* 目录里一话右边那一格：配上的汉化话名、「不确定」，以及这一话逐句对上了没有（读过或检查过才有） */
+  function tocNote(index) {
+    const match = work.chapters?.[index];
+    const zh = match && match.zh !== null && work.zh ? work.zh.chapters[match.zh] : null;
+    if (!work.zh) return '';
+    return (zh ? `<span>${esc(zh.title)}</span>${match.sure ? '' : `<span class="nw-chip">${esc(w.unsure)}</span>`}` : `<span class="nw-none">—</span>`) + importer.mark(index);
   }
 
   function paintWork() {
@@ -490,10 +514,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const rows = work.ja.chapters.map((chapter, index) => {
       const head = chapter.volume && chapter.volume !== volume ? `<li class="nw-vol">${esc(chapter.volume)}</li>` : '';
       volume = chapter.volume;
-      const match = work.chapters?.[index];
-      const zh = match && match.zh !== null && work.zh ? work.zh.chapters[match.zh] : null;
-      const note = !work.zh ? '' : zh ? `<span>${esc(zh.title)}</span>${match.sure ? '' : `<span class="nw-chip">${esc(w.unsure)}</span>`}` : `<span class="nw-none">—</span>`;
-      return `${head}<li><button type="button" data-nw-read="${index}"><span class="nw-toc-ja">${esc(chapter.title)}</span><span class="nw-toc-zh">${note}</span></button></li>`;
+      return `${head}<li><button type="button" data-nw-read="${index}"><span class="nw-toc-ja">${esc(chapter.title)}</span><span class="nw-toc-zh">${tocNote(index)}</span></button></li>`;
     }).join('');
     const episodes = work.ja.chapters.length;
     host.innerHTML = `<div class="nw-page nw-work">
@@ -539,8 +560,10 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       book.loading(true);
       book.chrome();
     } else reading.loading = true;
+    /* 导入的汉化整本在本机：话名没配上的话也问，服务按正文在整本里找（用户说过「这一话没有汉化」的除外） */
+    const wholeBook = isImported(work) && !(match?.manual && match.zh === null);
     const load = () => api('novel_web_chapter', {
-      reader, id: work.ja.id, chapter: chapter.id, zh: zhChapter || match?.candidates?.length ? work.zh?.id : undefined,
+      reader, id: work.ja.id, chapter: chapter.id, zh: zhChapter || match?.candidates?.length || wholeBook ? work.zh?.id : undefined,
       candidates: match?.candidates,
       zhChapter: zhChapter?.id || undefined, zhIndex: zhChapter && !zhChapter.id ? match.zh : undefined,
     }).catch(() => ({ error: 'WEBNOVEL_INTERNAL' }));
@@ -567,6 +590,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       return;
     }
     if (match?.candidates && !result.zhError) match.zh = result.zhIndex ?? null;
+    else if (wholeBook && match && !match.manual && Number.isInteger(result.zhIndex)) match.zh = result.zhIndex;
+    /* 这一话逐句对上了没有：记到作品上，回到目录能看见 */
+    if (work.zh && !result.zhError) importer.judge(index, { perfect: result.zh ? result.align.perfect : null, reason: result.zh ? result.align.reason : 'none', coverage: result.align.coverage });
     reading.parts.push({ index, result });
     reading.index = index;
     const html = chapterHtml(index, result);
@@ -662,7 +688,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       chapterIndex: () => reading.index,
       zhIndex: () => work.chapters?.[reading.index]?.zh ?? null,
       zhTitle: () => zhTitleOf(reading.index),
-      pairedEdition: () => pairedEdition(work, w),
+      pairedEdition: () => pairedEdition(work, w, locale),
+      /* 目录抽屉里的「导入汉化」 */
+      importer: { file: importer.m.readerFile, folder: importer.m.readerFolder, pick: kind => importer.pick(kind) },
       volumePictures: () => reading?.parts.flatMap(part => part.result.volumePictures) || [],
       shelved: () => shelved.has(work.ja.id),
       /* 本话译文来自哪：正文里不标（出戏），放在目录和阅读设置里 */
@@ -671,7 +699,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
         if (!part || prefs.lang === 'ja') return [];
         const ids = new Set();
         for (const row of part.result.align.rows) for (const line of zhLines(row)) if (!line.pending && line.text) ids.add(line.id);
-        return DEFAULTS.translators.filter(id => ids.has(id)).map(id => w.from[id]);
+        return DEFAULTS.translators.filter(id => ids.has(id)).map(id => id === 'linovelib' && isImported(work) ? importer.m.imported : w.from[id]);
       },
       stats: () => {
         const part = reading.parts.find(entry => entry.index === reading.index)?.result;
@@ -872,6 +900,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     }
     else if (target.dataset.nwRead) openChapter(Number(target.dataset.nwRead));
     else if (target.dataset.nwPick) savePair({ zh: target.dataset.nwPick });
+    else if (importer.click(target)) return;
     else if (target.matches('[data-nw-change]')) { work = { ...work, zh: null, manual: true }; paintWork(); }
     else if (target.matches('[data-nw-jaonly]')) savePair({ zh: null });
     else if (target.matches('[data-nw-auto]')) savePair({ zh: '' });
@@ -890,7 +919,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     setSource() { results = null; leaveWork = null; ++request; ++workRequest; home(); },
     destroy() {
       if (book) stopReading();
-      alive = false; ++request; ++workRequest; endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false);
+      alive = false; ++request; ++workRequest; importer.stop(); endObserver?.disconnect(); book?.destroy(); book = null; removeEventListener('keydown', onKey); lookupHost.capsule(false);
       for (const local of pictures.values()) local.then(url => url && URL.revokeObjectURL(url));
       pictures.clear();
     },
