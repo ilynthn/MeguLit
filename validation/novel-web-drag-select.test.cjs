@@ -169,6 +169,24 @@ test('网文阅读页和日报：正文能拖选，松开查短语；单击仍�
     return ev('navigator.clipboard.readText()');
   };
 
+  /* 选区底色量一条线：横排取选区第一行字框下面紧贴的一行像素（在选区高亮里、不压字）；paper 是同一行选区右边 30 px 处的纸色。
+     注音词和旁边的字各自的选区框会叠一点，半透明的底色在那里叠出深色竖缝；spread 是这条线上最亮和最暗的差。
+     竖排字框旁边那一列只有一部分在高亮里，量不准，只量横排（底色的写法和排版方向无关） */
+  const seam = async () => {
+    const box = await ev(`(() => { const sel = getSelection(), r = sel.rangeCount && sel.getRangeAt(0); if (!r) return null;
+      const v = getComputedStyle(target()).writingMode.startsWith('vertical'), rects = [...r.getClientRects()].filter(x => x.width > 0 && x.height > 0);
+      const first = rects[0], line = rects.filter(x => v ? Math.abs(x.right - first.right) < 12 : Math.abs(x.top - first.top) < 12);
+      const u = { left: Math.min(...line.map(x => x.left)), right: Math.max(...line.map(x => x.right)), top: Math.min(...line.map(x => x.top)), bottom: Math.max(...line.map(x => x.bottom)) };
+      return v ? null : { x: Math.ceil(u.left) + 3, y: Math.ceil(u.bottom) + 1, width: Math.floor(u.right - u.left) + 33, height: 1 }; })()`);
+    if (!box) return null;
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
+    const lum = await ev(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data, out = []; for (let i = 0; i < d.length; i += 4) out.push(Math.round(.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2])); return out; })()`);
+    const band = lum.slice(0, -36), paper = lum.at(-1);
+    return { spread: Math.max(...band) - Math.min(...band), min: Math.min(...band), max: Math.max(...band), paper };
+  };
+
   /* 拖过 first..last 这几个正文字（含注音的词），检查选区、点读框和复制 */
   const checkJapanese = async (label, selector, first, last) => {
     const text = await ev(`mark(${JSON.stringify(selector)}, 'ruby', ${last})`);
@@ -178,6 +196,9 @@ test('网文阅读页和日报：正文能拖选，松开查短语；单击仍�
     const before = await ev('typeof position === "function" ? position() : 0');
     const dragging = await drag(await glyph(first, 'start'), await glyph(last, 'end'));
     if (shots) fs.writeFileSync(path.join(shots, `drag-${label.replace('/', '-')}.png`), Buffer.from((await browser.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    const band = await seam();
+    if (band) assert.ok(Math.abs(band.paper - band.max) > 10, `${label}：量的这一行在选区高亮里：${JSON.stringify(band)}`);
+    if (band) assert.ok(band.spread <= 8, `${label}：选区底色连成一片，注音词和旁边的字交界处没有深色竖缝：${JSON.stringify(band)}`);
     assert.equal(dragging.replace(/\s/g, ''), want, `${label}：按着拖动时页上就有选区，选中的是拖过的正文（不含注音）`);
     const lookups = await ev('lookups');
     assert.deepEqual(lookups.map(item => [item.kind, item.picked]), [['range', want]], `${label}：松开以选中的短语开点读框，不是单击查词：${JSON.stringify(lookups)}`);
