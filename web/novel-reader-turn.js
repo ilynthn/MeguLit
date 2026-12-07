@@ -104,6 +104,8 @@ export function createReaderCurl({ root, stage, signal, view, snapshot, move, st
       outPage: lay ? null : snapshot(target, region(moving), false),
       inPage: lay ? snapshot(target, region(moving), false) : null,
       back: spread ? snapshot(target, region(other), false) : null,
+      /* 纸的正面：掀起来翻走时是书页上现在这一页，盖回来时是盖回来的那一页 */
+      through: snapshot(lay ? target : origin, region(moving), !lay),
     };
     leaf.session = openPageCurl({
       slot, w: box.width, h: box.height, hinge: spread ? other : 'left', single: !spread, lay, ...pages,
@@ -132,10 +134,20 @@ export function createReaderCurl({ root, stage, signal, view, snapshot, move, st
       outPage: leaf.lay ? old.moving : null,
       inPage: leaf.lay ? null : old.moving,
       back: leaf.spread ? snapshot(leaf.target, region(leaf.other), true) : null,
+      /* 纸的正面从纸背透出来：掀起来翻走时是旧页（另复制一份），盖回来时是书页上已经换上的那一页 */
+      through: leaf.lay ? snapshot(leaf.target, region(leaf.moving), true) : copyOf(old.moving),
     };
   }
 
   /* 书页上现在这一页（第 page 页）的快照：翻页之前、书页上还是它的时候拍，注音层也一起 */
+  /* 快照再复制一份（canvas 插图照着画一遍） */
+  function copyOf(node) {
+    const copy = node.cloneNode(true);
+    const canvases = node.querySelectorAll('canvas');
+    if (canvases.length) copy.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d')?.drawImage(canvases[i], 0, 0));
+    return copy;
+  }
+
   function capture(delta, page = view().page) {
     const { spread } = view();
     const { moving, other } = sides(delta, spread);

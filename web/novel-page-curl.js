@@ -39,8 +39,8 @@ export function curlFold({ w, h, grabY, x, y }) {
   if (lift < 0.05) return { x: w, y: gy, grabY: gy, flat: true, fx: w, fy: gy, nx: 1, ny: 0, angle: 0, advance: 0, lift: 0, roll: 0 };
   const nx = dx / lift, ny = dy / lift;
   const fx = (w + px) / 2, fy = (gy + py) / 2;
-  /* 卷边的粗细：刚掀起和快落下时都细 */
-  const roll = Math.max(0, Math.min(clamp(w * 0.08, 12, 44), lift * 0.2, fx * 0.5));
+  /* 卷边（圆柱）的半径：掀得越开越粗，大卷起时到页宽的 12%；刚掀起和快落下时都细 */
+  const roll = Math.max(0, Math.min(clamp(w * 0.12, 16, 72), lift * 0.22, fx * 0.5));
   return { x: px, y: py, grabY: gy, flat: false, fx, fy, nx, ny, angle: Math.atan2(ny, nx) * 180 / Math.PI, advance, lift, roll };
 }
 
@@ -92,9 +92,10 @@ function ensureStyle() {
      outPage：折线外面那一侧。掀起来翻走时是底下露出来的新页；盖回来时是还没被盖住的旧页。
      inPage：装订边到折线那一侧。掀起来翻走时是还没折过去的旧页；盖回来时是盖回来的那一页。
      书页上原来那一页正好就是该显示的那一页时，对应的那一侧不给（null），直接透出原来的书页。
-   back：纸背上的那一页。三者都可以用 setPages 换（undefined 不动，null 拿掉）。
+   back：纸背上的那一页（没有就是一张白纸）；through：这张纸正面的那一页，从纸背透出来一点（镜像、很淡）。
+   都可以用 setPages 换（undefined 不动，null 拿掉）。
    onDone(committed) 在动画停下时调一次：翻过去了（true）还是回到原样（false）。 */
-export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, inPage = null, back, onDone }) {
+export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, inPage = null, back, through = null, onDone }) {
   ensureStyle();
   const root = div('page-curl');
   root.dataset.hinge = hinge;
@@ -113,13 +114,14 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
   underHold.append(under);
   out.append(underHold);
   const frontHold = div('page-curl-hold');
-  const flapHold = div('page-curl-hold'), drop = div('page-curl-drop'), paper = div('page-curl-paper'), tint = div('page-curl-tint'), gloss = div('page-curl-gloss');
-  paper.append(tint, gloss);
+  /* 纸背：纸（带纸纹）→ 背面那一页 → 透过来的正面（镜像）→ 卷边的圆柱明暗 → 整个纸背压暗一点（背着光，卷边也在里面） */
+  const flapHold = div('page-curl-hold'), drop = div('page-curl-drop'), paper = div('page-curl-paper'), seen = div('page-curl-through'), tint = div('page-curl-tint'), gloss = div('page-curl-gloss');
+  paper.append(seen, gloss, tint);
   flapHold.append(drop, paper);
   inside.append(frontHold, flapHold);
   frame.append(out, inside);
   root.append(frame);
-  let shown = { outPage: null, inPage: null, back: null };
+  let shown = { outPage: null, inPage: null, back: null, through: null };
   function setPages(next) {
     const put = (key, place) => {
       if (next[key] === undefined || next[key] === shown[key]) return;
@@ -130,8 +132,9 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
     put('outPage', node => under.prepend(node));
     put('inPage', node => frontHold.append(node));
     put('back', node => paper.prepend(node));
+    put('through', node => seen.append(node));
   }
-  setPages({ outPage, inPage, back });
+  setPages({ outPage, inPage, back, through });
   slot.append(root);
 
   /* 没动过的位置（rest）和翻过去以后的位置（goal）：P 的 x */
@@ -142,6 +145,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
   let mode = 'idle', raf = 0, last = 0, done = false, fold = null;
   let samples = [];
   let released = null;
+  let shade = null;
   let auto = null;
   const toward = lay ? 1 : -1;
   const norm = x => hinge === 'left' ? x : w - x;
@@ -158,13 +162,17 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
     underHold.style.transform = undo;
     frontHold.style.transform = undo;
     flapHold.style.transform = `${undo} matrix(${matrix})`;
-    const bend = clamp(fold.roll / 12, 0, 1);
-    cast.style.transform = `${place} scaleX(${(fold.roll * 3.2 / 100).toFixed(4)})`;
-    cast.style.opacity = bend.toFixed(3);
-    gloss.style.transform = `translate(${(w - fx).toFixed(2)}px,${fy.toFixed(2)}px) rotate(${(Math.PI - theta).toFixed(5)}rad) scaleX(${(fold.roll * 2.6 / 100).toFixed(4)})`;
+    /* 明暗都跟着卷边的半径（roll）和掀起的幅度（lift）走：
+       卷边上的圆柱明暗宽度和半径成正比；底下那页上的投影掀得越开越宽、越深；纸背整体压暗是固定的（在 CSS 里） */
+    const bend = clamp(fold.roll / 10, 0, 1), opened = clamp(fold.lift / (w * 0.9), 0, 1);
+    const castWidth = 6 + fold.roll * 1.4 + fold.lift * 0.16, castOpacity = bend * (0.45 + 0.55 * opened);
+    const glossWidth = fold.roll * 2.4;
+    cast.style.transform = `${place} scaleX(${(castWidth / 100).toFixed(4)})`;
+    cast.style.opacity = castOpacity.toFixed(3);
+    gloss.style.transform = `translate(${(w - fx).toFixed(2)}px,${fy.toFixed(2)}px) rotate(${(Math.PI - theta).toFixed(5)}rad) scaleX(${(glossWidth / 100).toFixed(4)})`;
     gloss.style.opacity = bend.toFixed(3);
-    drop.style.opacity = (clamp(fold.lift / 60, 0, 1) * clamp(fold.fx / 60, 0, 1)).toFixed(3);
-    tint.style.opacity = clamp(fold.fx / (w * 0.6), 0, 1).toFixed(3);
+    drop.style.opacity = (clamp(fold.lift / 60, 0, 1) * clamp(fold.fx / 60, 0, 1) * (0.6 + 0.4 * opened)).toFixed(3);
+    shade = { roll: fold.roll, castWidth, castOpacity, glossWidth };
   }
 
   function finish() {
@@ -308,6 +316,7 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, outPage = null, i
         mode, lay, hinge, advance: advanceNow(), angle: fold.angle, roll: fold.roll, flat: fold.flat,
         /* 弹簧停了（悬停、按住不动时一帧一帧的循环已经歇了） */
         still: raf === 0,
+        shade,
         released,
         fold: { x: real(fold.fx), y: fold.fy }, grab: { x: real(w), y: fold.grabY }, point: { x: real(fold.x), y: fold.y },
       };

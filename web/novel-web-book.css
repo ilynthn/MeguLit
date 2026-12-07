@@ -169,7 +169,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 html:not(#nwb1):not(#nwb2):not(#nwb3):not(#nwb4):not(#nwb5):not(#nwb6):not(#nwb7):not(#nwb8):not(#nwb9) body .nwb .nwb-edge:is(:focus, :focus-visible, :hover, :active) { outline: none !important; box-shadow: none !important; }
 
 /* ---------- 卷页：几何和样式在 web/novel-page-curl.js / novel-page-curl.css，这里只给纸色和暗色下的高光 ---------- */
-.nwb { --page-curl-paper: var(--paper); }
+.nwb { --page-curl-paper: var(--paper); --page-curl-grain: var(--nwb-noise); --page-curl-grain-alpha: var(--nwb-texture); }
 .nwb[data-dark="on"] { --page-curl-hi: .16; }
 /* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击 */
 .nwb-sheet[data-turning] > .nwb-slot > .nwb-page { pointer-events: none; }

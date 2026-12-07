@@ -869,10 +869,12 @@ export function createBookReader(ctx) {
     const leaf = { delta, target, slot, box: slot.getBoundingClientRect(), committed: false, peek: false, session: null };
     slot.style.zIndex = '3';
     const lay = !two && delta < 0;
+    /* 卷起来的这张纸正面是哪一页（掀起来翻走时是书页上现在这一页，盖回来时是盖回来的那一页）：从纸背透出来一点 */
+    const front = make(lay ? newSides.center : sidesOf(cursor)[moving], moving);
     /* 书页上原来那一页一直在：掀起来翻走时新页在折线外面，盖回来时新页在装订边到折线之间 */
     leaf.session = openPageCurl({
       slot, w: leaf.box.width, h: leaf.box.height, hinge: two ? other : backSide, single: !two, lay,
-      outPage: lay ? null : cover, inPage: lay ? cover : null, back,
+      outPage: lay ? null : cover, inPage: lay ? cover : null, back, through: front,
       onDone(committed) {
         if (curl === leaf) curl = null;
         edgeDrive?.drop(leaf);

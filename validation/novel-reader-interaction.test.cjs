@@ -192,7 +192,7 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   for(const mode of ['slide','fade','curl']){
     assert.equal(await browser.evaluate('(async()=>{await mount("'+mode+'");return !!window.reader})()'),true);
     const steps=await browser.evaluate('(()=>{const a=turnState();wheel(100);const b=turnState();wheel(100);const c=turnState();key("ArrowRight",true);return [a,b,c,turnState()]})()');
-    assert(await browser.evaluate('document.querySelectorAll(".nr-curl-deck [data-off]").length < 15'),
+    assert(await browser.evaluate('Math.max(0, ...[...document.querySelectorAll(".nr-curl-deck .nr-curl-page")].map(page => page.querySelectorAll("[data-off]").length)) < 15'),
       mode+' animated only the visible page instead of the chapter');
     assert(steps[1].x<0,mode+' accepted the first input immediately');
     assert.equal(steps[2].x,steps[1].x*2,mode+' accepted the second input immediately');

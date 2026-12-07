@@ -14,7 +14,39 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const zlib = require('node:zlib');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
+
+/* 截图的 PNG 解成像素（8 位 RGB / RGBA、不隔行），用来量纸背压暗了多少 */
+function decodePng(buffer) {
+  let at = 8, width = 0, height = 0, channels = 0;
+  const parts = [];
+  while (at < buffer.length) {
+    const length = buffer.readUInt32BE(at), type = buffer.toString('ascii', at + 4, at + 8), data = buffer.subarray(at + 8, at + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      if (data[8] !== 8 || ![2, 6].includes(data[9]) || data[12]) throw Error('PNG 格式不认识');
+      channels = data[9] === 6 ? 4 : 3;
+    } else if (type === 'IDAT') parts.push(data);
+    else if (type === 'IEND') break;
+    at += 12 + length;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(parts)), stride = width * channels, out = Buffer.alloc(height * stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], line = y * (stride + 1) + 1;
+    for (let x = 0; x < stride; x++) {
+      const left = x >= channels ? out[y * stride + x - channels] : 0, up = y ? out[(y - 1) * stride + x] : 0, corner = y && x >= channels ? out[(y - 1) * stride + x - channels] : 0;
+      let value = raw[line + x];
+      if (filter === 1) value += left;
+      else if (filter === 2) value += up;
+      else if (filter === 3) value += (left + up) >> 1;
+      else if (filter === 4) { const p = left + up - corner, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - corner); value += pa <= pb && pa <= pc ? left : pb <= pc ? up : corner; }
+      out[y * stride + x] = value & 255;
+    }
+  }
+  return { width, height, channels, data: out };
+}
+const luma = (image, i) => 0.2126 * image.data[i] + 0.7152 * image.data[i + 1] + 0.0722 * image.data[i + 2];
 
 const web = path.join(__dirname, '..', 'web');
 const load = () => import(pathToFileURL(path.join(web, 'novel-page-curl.js')).href);
@@ -427,6 +459,49 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await settled('按一下');
     assert.equal((await ev('book.state()')).cursor, 6);
 
+    /* ---------- 纸背的质感：比正面暗一点、透出镜像的正面、卷边和投影随卷起的程度变 ---------- */
+    await ev('book.jumpTo(2)');
+    const frontText = await ev(`document.querySelector('.nwb-slot[data-side="right"] > .nwb-page .nwb-body').textContent`);
+    await mouse('mouseMoved', right.right - 6, right.bottom - 4);
+    await mouse('mousePressed', right.right - 6, right.bottom - 4);
+    const shades = [];
+    for (const [x, y, name] of [[right.right - 110, right.bottom - 60, '小卷'], [right.right - 330, right.bottom - 200, '半卷'], [right.left - 260, right.bottom - 260, '大卷']]) {
+      await glide(x, y, 8);
+      await still();
+      shades.push({ name, ...(await ev('curl()')).shade });
+      if (name === '半卷') {
+        /* 透出来的是这张纸正面那一页（书页上现在的右页），左右反过来、很淡 */
+        const seen = await ev(`(() => { const el = document.querySelector('.page-curl-paper > .page-curl-through'); const style = getComputedStyle(el); return { text: el.querySelector('.nwb-body')?.textContent, transform: style.transform, opacity: Number(style.opacity) }; })()`);
+        assert.equal(seen.text, frontText, '纸背透出来的是这张纸正面的那一页');
+        assert.equal(seen.transform, 'matrix(-1, 0, 0, 1, 0, 0)', '透出来的字是左右反的');
+        assert.ok(seen.opacity > 0.03 && seen.opacity < 0.12, `透出来的字很淡（${seen.opacity}）`);
+        /* 纸背比正面暗 4–6%：同一帧截两张，一张拿掉压暗那一层，比较纸背上的亮度 */
+        const clip = { x: right.left - 40, y: right.top, width: right.width + 40, height: right.height, scale: 1 };
+        const capture = async () => decodePng(Buffer.from((await browser.send('Page.captureScreenshot', { format: 'png', clip })).data, 'base64'));
+        const shaded = await capture();
+        await ev(`document.querySelectorAll('.page-curl-tint').forEach(el => { el.style.visibility = 'hidden'; }); new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+        const plain = await capture();
+        await ev(`document.querySelectorAll('.page-curl-tint').forEach(el => { el.style.visibility = ''; }); 1`);
+        const ratios = [];
+        for (let i = 0; i < shaded.data.length; i += shaded.channels) {
+          const a = luma(shaded, i), b = luma(plain, i);
+          if (b > 150 && Math.abs(a - b) >= 2) ratios.push(a / b);
+        }
+        const mean = ratios.reduce((sum, value) => sum + value, 0) / Math.max(1, ratios.length);
+        assert.ok(ratios.length > 2000, `纸背上量到了足够多的点（${ratios.length}）`);
+        assert.ok(mean >= 0.94 && mean <= 0.96, `纸背比正面暗 4–6%（亮度比 ${mean.toFixed(4)}）`);
+        t.diagnostic(`纸背压暗后的亮度比：${mean.toFixed(4)}（${ratios.length} 个点）`);
+        await shot('paper-half');
+      }
+    }
+    for (let i = 1; i < shades.length; i++) {
+      assert.ok(shades[i].castWidth > shades[i - 1].castWidth && shades[i].castOpacity >= shades[i - 1].castOpacity, `底页上的投影掀得越开越宽、越深：${JSON.stringify(shades)}`);
+    }
+    assert.ok(shades[1].glossWidth > shades[0].glossWidth, `卷边的圆柱明暗跟着卷曲半径变宽：${JSON.stringify(shades)}`);
+    await mouse('mouseReleased', at.x, at.y, 300);
+    await mouse('mouseMoved', 700, 300);
+    await settled('纸背质感');
+
     /* ---------- 拖到一半被翻页键 / 滚轮 / 重排收掉：之后松手不再多翻一页 ---------- */
     const interrupted = async (what, interrupt, expected) => {
       await ev('book.jumpTo(2)');
@@ -506,6 +581,7 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     assert.equal(spent.LayoutCount - before.LayoutCount, 0, '拖着卷页的时候没有重新排版');
     const cost = name => ((spent[name] - before[name]) * 1000 / Math.max(1, dragFrames?.frames || 1)).toFixed(2);
     const mainThread = '拖动卷页时主线程：排版 0 次，每帧脚本 ' + cost('ScriptDuration') + ' ms、样式计算 ' + cost('RecalcStyleDuration') + ' ms';
+    assert.ok(Number(cost('ScriptDuration')) + Number(cost('RecalcStyleDuration')) < 4, '每帧主线程花在卷页上的时间 < 4ms：' + mainThread);
     t.diagnostic(mainThread);
     await browser.send('Performance.disable');
     await mouse('mouseReleased', at.x, at.y, 200);

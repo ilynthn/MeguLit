@@ -103,7 +103,7 @@ window.visibleParagraph = () => {
 };
 window.glyphOf = (p, i = 0) => { const range = document.createRange(); const node = p.querySelector('rt') ? p.firstChild : [...p.childNodes].find(n => n.nodeType === 3) || p.firstChild.firstChild || p.firstChild; range.setStart(node, i); range.setEnd(node, i + 1); return rect(range); };
 window.paragraphGlyph = key => { const p = [...body().querySelectorAll('p')].find(item => item.dataset.i === key); const range = document.createRange(); const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); const node = walker.nextNode(); range.setStart(node, 0); range.setEnd(node, 1); return rect(range); };
-window.snapshotGlyph = key => { const p = [...root().querySelectorAll('.nr-curl-deck p')].find(item => item.dataset.i === key); if (!p) return null; const range = document.createRange(); const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); const node = walker.nextNode(); range.setStart(node, 0); range.setEnd(node, 1); return rect(range); };
+window.snapshotGlyph = key => { const p = [...root().querySelectorAll('.nr-curl-deck p')].find(item => item.dataset.i === key && !item.closest('.page-curl-through')); if (!p) return null; const range = document.createRange(); const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); const node = walker.nextNode(); range.setStart(node, 0); range.setEnd(node, 1); return rect(range); };
 window.rubyLabels = scope => [...root().querySelectorAll(scope)].map(span => ({ text: span.textContent, ...rect(span) }));
 window.zones = () => {
   const r = root();
@@ -212,14 +212,20 @@ if (require.main === module) test('本地书阅读器：卷页跟手、松手翻
     assert.ok(copied, '卷起来的纸上是旧页');
     near(copied.left, glyph.left, 0.5, '旧页的字在原来的位置（x）');
     near(copied.top, glyph.top, 0.5, '旧页的字在原来的位置（y）');
-    const copiedReadings = await ev(`rubyLabels('.nr-curl-deck .nr-curl-ruby span')`);
+    const copiedReadings = await ev(`rubyLabels('.nr-curl-deck .nr-curl-ruby span:not(.page-curl-through *)')`);
     assert.equal(copiedReadings.length, readings.length, '旧页上的注音一起在');
     copiedReadings.forEach((label, i) => {
       assert.equal(label.text, readings[i].text);
       near(label.left, readings[i].left, 0.5, '注音在原来的位置（x）');
       near(label.top, readings[i].top, 0.5, '注音在原来的位置（y）');
     });
-    assert.ok(await ev(`root().querySelectorAll('.nr-curl-deck [data-off]').length`) < 15, '只复制这一页上的段落，不复制整章');
+    /* 纸背上隐约透出这张纸正面（旧页）的字：左右反过来、很淡 */
+    const seen = await ev(`(() => { const el = root().querySelector('.page-curl-paper > .page-curl-through'); return el && { has: Boolean(el.querySelector('p[data-i="${key}"]')), transform: getComputedStyle(el).transform, opacity: Number(getComputedStyle(el).opacity) }; })()`);
+    assert.ok(seen && seen.has, '纸背透出来的是旧页');
+    assert.equal(seen.transform, 'matrix(-1, 0, 0, 1, 0, 0)', '透出来的字是左右反的');
+    assert.ok(seen.opacity > 0.03 && seen.opacity < 0.12, `透出来的字很淡（${seen.opacity}）`);
+    /* 每一份快照（纸上的旧页、透过纸背的那一份）都只有这一页上的段落 */
+    assert.ok(await ev(`Math.max(...[...root().querySelectorAll('.nr-curl-deck .nr-curl-page')].map(page => page.querySelectorAll('[data-off]').length))`) < 15, '只复制这一页上的段落，不复制整章');
 
     /* ---------- 拖：抓住的点跟着指针，折线过中点 ---------- */
     const local = (x, y) => ({ x: x - stage.left, y: y - stage.top });
@@ -363,7 +369,7 @@ if (require.main === module) test('本地书阅读器：卷页跟手、松手翻
     curl = await ev('curl()');
     assert.equal(curl.hinge, 'left', '右页的装订边在书脊');
     near(curl.point.x, wide.width / 2 - 500, 1, '摊开两页：抓住的点在指针下');
-    const deck = await ev(`({ left: [...root().querySelectorAll('.nr-curl-slot[data-side="left"] > .nr-curl-page p')].map(p => p.dataset.i), back: [...root().querySelectorAll('.page-curl-paper p')].map(p => p.dataset.i) })`);
+    const deck = await ev(`({ left: [...root().querySelectorAll('.nr-curl-slot[data-side="left"] > .nr-curl-page p')].map(p => p.dataset.i), back: [...root().querySelectorAll('.page-curl-paper p:not(.page-curl-through *)')].map(p => p.dataset.i) })`);
     assert.ok(oldLeft.length && oldLeft.every(i => deck.left.includes(i)), '左页在纸盖过来之前还是旧的左页');
     assert.ok(deck.back.length && deck.back.every(i => Number(i) > Math.max(...oldLeft.map(Number))), '纸背是新的左页');
     await shot('spread-drag');
