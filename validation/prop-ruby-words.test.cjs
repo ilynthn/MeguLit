@@ -61,27 +61,33 @@ test('#1548: the game\'s own ruby replaces guessed readings without overlapping 
 });
 
 /* ---- word status underlines (web/reader/word-status.js, run in a fake page) ---- */
-const SOURCE=fs.readFileSync(path.join(__dirname,'..','web','reader','word-status.js'),'utf8');
-async function paint(text,tokens,rows,prefs){
+/* word-status.js is an ES module that imports underline-style.js (#1990): the two are joined for vm, as reader-word-status.test.cjs
+   does; underlineStyle() is also the expected style of a line (widths under one device pixel fade instead of thinning) */
+const READER=path.join(__dirname,'..','web','reader'),STYLE=path.join(READER,'underline-style.js');
+const STYLE_SOURCE=fs.existsSync(STYLE)?fs.readFileSync(STYLE,'utf8').replace(/^export /gm,''):'';
+const SOURCE=STYLE_SOURCE+fs.readFileSync(path.join(READER,'word-status.js'),'utf8').replace(/^import .+;\r?\n/gm,'');
+const expectedStyle=STYLE_SOURCE?vm.runInNewContext(STYLE_SOURCE+';underlineStyle'):
+ (width,color)=>({textDecoration:width===0?'none':'underline',textDecorationColor:color,textDecorationThickness:width+'px'});
+async function paint(text,tokens,rows,prefs,dpr=1){
  const chars=[...text].map(c=>{const style={removeProperty(k){delete style[k.replace(/-([a-z])/g,(m,x)=>x.toUpperCase())];}};return {textContent:c,dataset:{},style};});
  const host={isConnected:true,querySelectorAll:()=>chars};let timer=null;
- const window={__megulitNativePreferences:prefs,__megulitChinese:{localTokenize:async()=>tokens},__megulitInvoke:async cmd=>cmd==='word_states'?rows:prefs};
+ const window={__megulitNativePreferences:prefs,devicePixelRatio:dpr,__megulitChinese:{localTokenize:async()=>tokens},__megulitInvoke:async cmd=>cmd==='word_states'?rows:prefs};
  vm.runInNewContext(SOURCE,{window,document:{querySelectorAll:()=>[host],documentElement:{}},MutationObserver:class{observe(){}},addEventListener(){},setTimeout(fn){timer=fn;}});
  timer();for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
  return chars;}
 const COLORS={1:'#aa0000',2:'#00aa00',3:'#0000aa',4:'#aaaa00',5:'#00aaaa'};
 test('#658: a word with a status is underlined on exactly its characters in its level\'s colour, nothing else is touched', async () => {
- await checkAsync('word status',gen.tuple(gen.string(['kana','kanji'],{min:2,max:20}),gen.array(gen.tuple(gen.int(1,4),gen.int(0,5)),{min:1,max:6}),gen.int(0,5),gen.bool()),async([text,cuts,width,enabled])=>{
+ await checkAsync('word status',gen.tuple(gen.string(['kana','kanji'],{min:2,max:20}),gen.array(gen.tuple(gen.int(1,4),gen.int(0,5)),{min:1,max:6}),gen.oneOf([0,0.3,0.5,1,2,3.5,5]),gen.bool(),gen.oneOf([1,1.25,1.5,2])),async([text,cuts,width,enabled,dpr])=>{
   const n=[...text].length;const tokens=[];let at=0;
   for(const [len,status] of cuts){if(at>=n)break;const end=Math.min(n,at+len);const surface=[...text].slice(at,end).join('');tokens.push({surface,base_form:surface,start:at,end,status});at=end;}
   /* one row per spelling (the precondition: see the counterexample below) */
   const rows=[];const seen=new Set();for(const t of tokens)if(t.status&&!seen.has(t.surface)){seen.add(t.surface);rows.push({spelling:t.surface,status:t.status});}
   const statusOf=new Map(rows.map(r=>[r.spelling,r.status]));
-  const chars=await paint(text,tokens,rows,{word_highlight_enabled:enabled,underline_mined_words:true,status_underline_width:width,word_level_colors:COLORS});
+  const chars=await paint(text,tokens,rows,{word_highlight_enabled:enabled,underline_mined_words:true,status_underline_width:width,word_level_colors:COLORS},dpr);
   const want=new Array(n).fill(undefined);if(enabled)for(const t of tokens){const s=statusOf.get(t.surface);if(s!==undefined)for(let k=t.start;k<t.end;k++)want[k]=s;}
   chars.forEach((c,k)=>{
    assert.equal(c.dataset.wordStatus,want[k]===undefined?undefined:String(want[k]),`character ${k}`);
-   if(want[k]!==undefined){assert.equal(c.style.textDecoration,width===0?'none':'underline');assert.equal(c.style.textDecorationColor,COLORS[want[k]]);assert.equal(c.style.textDecorationThickness,width+'px');}
+   if(want[k]!==undefined){const style=expectedStyle(width,COLORS[want[k]],dpr);for(const key of ['textDecoration','textDecorationColor','textDecorationThickness'])assert.equal(c.style[key],style[key],`${key} at width ${width}, dpr ${dpr}`);}
    else assert.equal(c.style.textDecoration,undefined);});
  },{seed:658,runs:150});
 });
