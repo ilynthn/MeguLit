@@ -360,3 +360,29 @@ placement that the CMVS change addresses.
 - Test: `validation/page-elsewhere.test.cjs` (node + headless Edge DOM), `validation/saya-garble.test.cjs` updated to the
   bilingual fallback. Headless before/after on the user's screenshot: before = translation alone, after = both. Not verified in the game: this copy needs the
   DVD (only an unknown no-DVD patch exe in the folder, not run); verify with the reporter's log / next live check.
+
+## Backlog channel: rows of the game's backlog page the engine left undrawn (2026-12-08)
+
+The game's backlog (回想) lists earlier lines in the game's own text. An engine layer that can leave those rows undrawn
+(SiglusEngine: `draw.sourceHide` bit 8, the `role=system` runs of the backlog page) hands them to the reader through the
+channel the names and options already use, as kind `b`. Other engines use this channel for their backlog; none writes a
+second one.
+
+- **Engine layer → kernel**: `HookNative.glyphExtra({type:'hookGlyphExtra', state:'placed', id, kind:'b', text, rects, canvas})`,
+  one message per row of the page. `text` is the row's original text, `rects` one box `[x, y, w, h]` per character in the
+  engine's canvas pixels, `canvas` the canvas size `[w, h]` (`OverlayPlacement.fromCanvas` maps it into the client area,
+  scaled evenly and centred). `id` is a number that stays the same while the row stays on the page; a row that moved
+  (scroll) is sent again under the same id with its new boxes. `{state:'gone', id}` takes a row back (scrolled off, the
+  backlog closed, the hide switched off).
+- **Only rows the engine really left undrawn** are sent. A row the game drew itself is never drawn a second time; with the
+  hide off the engine layer sends `gone` for every row it placed.
+- **Kernel**: `state.hookGlyphExtras[id] = {id, kind:'b', text, rects, canvas}`, at most 80 rows (the oldest go first); names
+  and options keep their own limit of 16. `OverlayPlacement.extras()` sends them with the names and options in
+  `textPlaceExtra {items:[{id, kind, text, rects}], client}`; a row with a box outside the client is left out.
+- **Reader** (`web/reader/modules/text-place.js drawExtras`): each row is drawn at its boxes in the line's own font and
+  colour, class `megulit-place-backlog`, click-through like the names and options (the wheel and the clicks that scroll
+  and close the backlog reach the game). Readings, look-ups and translations of backlog rows are not part of this first
+  version; MeguLit's own log (Alt+T 对话记录) has them.
+- **SiglusEngine** (`core/siglus-draw.cjs`): a backlog entry is a text area of its own; every row is a `role=system` run
+  with `hid=1`, placed by the entry's screen origin (`origin id=`), sent again when the origin changes (scroll) and taken
+  back at the entry's `clear`.
