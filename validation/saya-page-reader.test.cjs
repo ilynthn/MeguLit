@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const web = path.resolve(__dirname, '../web');
 let chromium;
-try { ({chromium} = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({chromium} = require('./helpers/playwright.cjs')); } catch {}
 
 test('legacy Saya OCR keeps one translation inside the moved 800x600 game client', {skip:!chromium}, async () => {
  const browser = await chromium.launch({channel:'msedge', headless:true});

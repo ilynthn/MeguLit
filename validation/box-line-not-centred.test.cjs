@@ -7,7 +7,7 @@
    line with its first three boxes drawn. Neither of the last two may be centred. Headless Edge (MEGULIT_PLAYWRIGHT). */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP box line not centred (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP box line not centred (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const tokens = t => [...t].map(c => '<span class="char-token">' + c + '</span>').join('');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>

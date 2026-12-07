@@ -234,10 +234,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          # Caches npm's download cache, keyed on these lock files; npm ci still installs from the lock files.
+          cache: npm
+          cache-dependency-path: |
+            relay/package-lock.json
+            tools/playwright/package-lock.json
 
       - name: Install relay test dependencies
         working-directory: relay
         run: npm ci --ignore-scripts --include=dev
+
+      # About 60 test files drive the reader and the main window in headless Edge through playwright-core
+      # (validation/helpers/playwright.cjs). Without it they skipped their browser part on every CI run; under CI the
+      # helper now fails the file instead. The browser is the runner's own Microsoft Edge (channel 'msedge'): no
+      # playwright browser download. CI and development only; nothing here goes into the release package.
+      - name: playwright-core for the browser tests
+        working-directory: tools/playwright
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'npm ci in tools/playwright failed' }
+          $pw = (Resolve-Path node_modules/playwright-core).Path
+          "MEGULIT_PLAYWRIGHT=$pw" >> $env:GITHUB_ENV
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path -LiteralPath $edge)) { throw "Microsoft Edge not found at $edge" }
+          Write-Host "playwright-core $((Get-Content node_modules/playwright-core/package.json -Raw | ConvertFrom-Json).version), Edge $((Get-Item -LiteralPath $edge).VersionInfo.ProductVersion)"
 
       - uses: actions/download-artifact@v4
         with:

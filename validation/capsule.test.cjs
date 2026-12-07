@@ -61,7 +61,7 @@ test('the capsule is registered last and its hit box is part of the overlay regi
  assert.doesNotMatch(js,/transition:all|transition: all/);
 });
 
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const page=(name,fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const p=await browser.newPage({viewport:{width:1280,height:720}});

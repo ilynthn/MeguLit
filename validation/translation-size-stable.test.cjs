@@ -5,7 +5,7 @@
    lengths through text-place.js in headless Edge (skipped without playwright-core: MEGULIT_PLAYWRIGHT=<path>). */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP translation-size (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP translation-size (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--megulit-gal-cn-size:24px}
 .sentence-window{position:fixed;left:100px;bottom:20px;width:800px;height:150px}.megulit-cn-row{display:block}</style></head><body>

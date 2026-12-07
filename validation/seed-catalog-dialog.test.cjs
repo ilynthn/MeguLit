@@ -4,7 +4,7 @@
    the global NSFW setting, search, the R18 filter, closing. Skipped without playwright-core, like dialog-hidden-button.test.cjs. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 let chromium;
-try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const WEB=path.join(__dirname,'..','web');
 const games=[
  {slug:'a',engine:'kirikiri',status:'verified',vndb:'v1',title:'Alpha',alttitle:'アルファ',developers:[{id:'p1',name:'Studio A',original:'スタジオA'}],cover:'safe'},

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('the first position edit after calibration moves only the edited axis', { skip: !chromium }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

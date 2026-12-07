@@ -7,7 +7,7 @@
    outline, no plate. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP text-place work area (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP text-place work area (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const gal = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'gal.js'), 'utf8');
 const rubyStyles = gal.match(/style\.textContent = `([\s\S]*?)`;/)[1];

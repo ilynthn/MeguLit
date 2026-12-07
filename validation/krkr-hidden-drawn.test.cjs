@@ -7,7 +7,7 @@
    own boxes) after a short wait; a line the reader draws is never doubled; a new page clears them. Headless Edge. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP krkr hidden drawn (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP krkr hidden drawn (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
 .sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">

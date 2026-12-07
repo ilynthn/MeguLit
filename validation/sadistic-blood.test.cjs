@@ -85,7 +85,7 @@ test('append retains only repaired characters on this page and a new LPRINT clea
 });
 
 let chromium;
-try { ({chromium}=require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({chromium}=require('./helpers/playwright.cjs')); } catch {}
 test('reader places transparent lookup tokens on native ink and paints missing cells', {skip:!chromium}, async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   try {

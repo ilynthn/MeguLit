@@ -12,7 +12,7 @@ test('services: a patch store goes to the reader as a fill at once', () => {
   assert.ok(emitted.some(e => e?.method === 'deliverBackfill' && e.args[0] === JP && e.args[1] === ZH), JSON.stringify(emitted));
   assert.equal(r.embedCached(JP), ZH);
 });
-let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('reader: the line on screen is filled from the store (request lost / empty answer / written another way); a translated line stays', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

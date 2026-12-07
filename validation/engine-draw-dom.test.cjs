@@ -7,7 +7,7 @@
    their text and their clicks. */
 const assert=require('node:assert'),path=require('node:path');
 let chromium;
-try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{console.log('SKIP engine-draw dom (no playwright-core)');process.exit(0);}
+try{({chromium}=require('./helpers/playwright.cjs'));}catch{console.log('SKIP engine-draw dom (no playwright-core)');process.exit(0);}
 const {PAGE_SCRIPT}=require(path.join(__dirname,'..','core','text-paths-web.cjs'));
 const TP=require(path.join(__dirname,'..','core','text-paths.cjs')),W=require(path.join(__dirname,'..','core','text-paths-web.cjs'));
 const chars=[...'今日は晴れ'].map(c=>`<span class="char" style="color:rgb(250,250,250)">${c}</span>`).join('');

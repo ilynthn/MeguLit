@@ -40,7 +40,7 @@ test('the capsule tooltips go through the shared tip component, in three languag
  assert.doesNotMatch(js,/(^|[^:])\/\/(?!\S*\.)/m,'no // line comments');
 });
 
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const BASE='http://megulit.test/web/reader/index.html';
 function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#22252e}#game{position:fixed;left:${game.x}px;top:${game.y}px;width:${game.w}px;height:${game.h}px;background:#3a5a8a}
 .sentence-window{position:fixed;left:${game.x+60}px;width:${game.w-120}px;top:${game.y+game.h-170}px;height:140px}.sentence-text{font:26px sans-serif;color:#fff;padding:20px}

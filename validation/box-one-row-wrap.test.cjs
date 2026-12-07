@@ -10,7 +10,7 @@
    Headless Edge through playwright-core; skipped when it is not installed (MEGULIT_PLAYWRIGHT). */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), test = require('node:test');
 let chromium = null;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP box one-row wrap (no playwright-core)'); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP box one-row wrap (no playwright-core)'); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const tokens = t => [...t].map(c => '<span class="char-token">' + c + '</span>').join('');
 /* the reader box: border-box with side padding like gal.js; o.oneLine: the one-line Japanese option (gal.js makes the row nowrap) */

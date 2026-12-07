@@ -10,7 +10,7 @@ module.exports = async ({ assert, root, profile, Profiles }) => {
   for (const rows of [false, true]) await run({ assert, root, rows, profile: rows ? JSON.parse(JSON.stringify({ ...profile, page: { ...profile.page, engineRows: true } })) : profile, Profiles });
 };
 async function run({ assert, root, rows, profile }) {
-  let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { return; }
+  let chromium; try { ({ chromium } = require('../../../helpers/playwright.cjs')); } catch { return; }
   const { OverlayPlacement } = require(path.join(root, 'core', 'overlay-placement.cjs')), tp = require(path.join(root, 'core', 'text-paths.cjs'));
   const sent = [], p = new OverlayPlacement({ send: m => sent.push(m) }); p.profile = profile; p.wanted = () => true;
   p.configure({ hookProfile: 'embed', hookHide: true }, { bound: true, clientWidth: 1280, clientHeight: 720 }); sent.length = 0;

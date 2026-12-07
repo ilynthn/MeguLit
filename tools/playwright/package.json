@@ -1,0 +1,9 @@
+{
+  "name": "megulit-test-playwright",
+  "private": true,
+  "description": "playwright-core for the headless Edge tests in validation/ (CI and development only; not part of the release package). See validation/helpers/playwright.cjs.",
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

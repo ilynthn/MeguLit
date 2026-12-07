@@ -7,7 +7,7 @@
    follows each time. Headless Edge (MEGULIT_PLAYWRIGHT). */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP range fill programmatic (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP range fill programmatic (no playwright-core)'); process.exit(0); }
 const web = path.join(__dirname, '..', 'web');
 const page = `<!doctype html><html><head><meta charset="utf-8"></head><body><main></main>
 <script type="module">import './range-fill.js';window.ready=1;</script></body></html>`;

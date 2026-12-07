@@ -6,7 +6,7 @@
    below, and the Japanese third row sat on AUTO/SKIP. Headless Edge; skipped without playwright-core. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP two-row room below (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP two-row room below (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const text = '欲を言えばもう少し広さが欲しいところだが同じ渋谷でも去年住んでいた家賃のワンルームと比べれば雲泥の差だった';
 const tokens = [...text].map(c => `<span class="char-token">${c}</span>`).join('');

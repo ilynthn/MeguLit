@@ -20,6 +20,9 @@ runtime/*
 models/
 *.gguf
 
+# playwright-core for the browser tests (tools/playwright, npm ci)
+tools/playwright/node_modules/
+
 # User data, logs, caches
 data/
 logs/

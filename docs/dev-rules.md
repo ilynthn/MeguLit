@@ -37,6 +37,7 @@
 - 修改默认值、字段或数据结构时，须同时运行改动文件相关的既有测试，不得只运行新增测试。
 - 测试须使用自己的临时目录（`fs.mkdtempSync`，结束时清理），并以 `MEGULIT_WORK`、`MEGULIT_ROOT` 隔离，不得接触真实安装。
 - 浏览器测试须使用独立的无头 Edge 配置目录，结束时关闭自行启动的进程。
+- 用 Playwright 的浏览器测试一律经 `validation/helpers/playwright.cjs` 加载 playwright-core（版本钉在 `tools/playwright/package-lock.json`；本地在该目录运行 `npm ci --ignore-scripts`，或设 `MEGULIT_PLAYWRIGHT`）。本地找不到时可跳过浏览器部分；CI 上找不到直接失败，不得静默跳过。
 - 测试不得在用户桌面上启动游戏、主程序或安装器。需要窗口的测试须经 `tools/run-isolated.cjs` 在隔离桌面中运行（`Build.ps1` 已默认如此）。
 - 偶发失败须单独重跑并与 `main` 上的同一测试对比。在 PR 上稳定失败而在 `main` 上通过的，视为本次改动引入，不得以偶发为由放过。
 

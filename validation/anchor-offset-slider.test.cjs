@@ -15,7 +15,7 @@ assert.match(sync, /galAnchorOffsetReset\?\.\(\);send\(\{type:'hookReselect'/, '
 assert.match(sync, /positionButton\.onclick=\(\)=>resync\('position'\)/, '仅校准位置 starts a position-only calibration');
 assert.match(sync, /rememberItem\(part\);if\(part==='position'\)b\.galAnchorOffsetReset\?\.\(\)/, 'position calibration keeps its undo state and resets the offset');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('ok anchor offset slider (source only, no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('ok anchor offset slider (source only, no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const text = '徒歩で移動できる範囲は大自然ばかりという、山間にある田舎';
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:1100px;height:150px}

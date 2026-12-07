@@ -6,7 +6,7 @@
    text place, the translation grows down (smaller by at most 15 %), the block never moves up for it. */
 const fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({ chromium } = require('../../../helpers/playwright.cjs')); } catch {}
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', '..', '..', '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:1100px}
 .sentence-text{font-size:29px;line-height:44px}.megulit-cn-row{display:block;font-size:28px;line-height:38px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
