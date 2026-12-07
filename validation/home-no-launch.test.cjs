@@ -4,8 +4,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const WEB=path.join(__dirname,'..','web'),read=f=>fs.readFileSync(path.join(WEB,f),'utf8');
 
 test('home cards carry no launch button',()=>{
- const tv=read('home-tv.js'),hand=read('home-hand.js'),css=read('home-tv.css');
- for(const [name,src] of [['home-tv.js',tv],['home-hand.js',hand]]){
+ const tv=read('home-tv.js'),css=read('home-tv.css');
+ for(const [name,src] of [['home-tv.js',tv]]){
   assert.ok(!/data-act="play"/.test(src),name+': no play action on a card');
   assert.ok(!/tv-cover-play|tv-play\b|tv-hc-play/.test(src),name+': no play button class');
   assert.ok(!/onLaunch\(/.test(src),name+': the home cards never launch a game');

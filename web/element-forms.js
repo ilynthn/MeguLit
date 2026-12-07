@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-11-12 (user: fuse each glyph with its element; fire gets a finely made pentagram circle; thunder, wind, water,
    earth and light need their own formation and their own burst, as good as ice and dark). Two parts, drawn into the
-   element-fx canvas every frame:
+   rite-stage canvas every frame:
    - FORMS: the element's formation behind the glyph. fire: three concentric rings, a rune ring, 72 ticks and a
      pentagram, drawn ring by ring when cast, turning; flames then jet from the five points to the centre. thunder:
      a hexagon of six conductor nodes with arcs jumping between them, all firing inward when cast. wind: three tapered
