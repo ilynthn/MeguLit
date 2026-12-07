@@ -73,13 +73,15 @@ ToMe_DRAWRUN engine=siglus run=N role=line|name|choice|system id=<布局>:<字�
 
 `srcHide` 是 0–15 的十进制数，出现两次、不是数字、超范围都当 0。钩子装上后每 250 ms 读一次；文件没有了（MeguLit 退出、暂停隐藏、读模式）就不再换字。已经排进文字区的字不会变回来，下一次排版（下一句、翻页）恢复。
 
+开关在引擎层：`core/profiles/engines/siglus.cjs` 设 `draw.sourceHide: 3`（正文 + 名字），所有 Siglus 游戏都带这个键；原生一侧只有签名对上的版本才装钩子，对不上的版本照旧只有写回。某部游戏要关掉，在它的 Seed 里设 `draw.sourceHide: 0`。选项（4）和回想页（8）等阅读层能在原位画出来以后再开。
+
 内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
 
 ## 已验证的游戏
 
 | 游戏 | 版本 | Seed | `draw.sourceHide` | 实机 |
 |---|---|---|---|---|
-| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 3（正文 + 名字） | 2026-12-08 桥接直连：正文、名字窗、选项、回想四种角色逐个隐藏通过；完整 app 待补 |
+| CLANNAD Steam 版 | 1.1.134.0 | `The Seed/siglus/clannad` | 3（引擎层：正文 + 名字） | 2026-12-08 桥接直连：正文、名字窗、选项、回想四种角色逐个隐藏通过；完整 app 待补 |
 
 ## 回归
 

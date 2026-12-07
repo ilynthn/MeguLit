@@ -320,7 +320,9 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const engines=fs.readdirSync(P.ENGINE_DIR).filter(f=>f.endsWith('.cjs')).map(f=>require(path.join(P.ENGINE_DIR,f)).engine);
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
- for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,engine==='utage'?utage:expected,engine);
+ /* SiglusEngine (2026-12-08): the dialogue and the name are left undrawn at the engine's glyph function (draw.sourceHide 3), nothing else */
+ const declared={utage,siglus:{...expected,sourceHide:3}};
+ for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
  const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,true);assert.equal(on.draw.kemcoSprites,false);
