@@ -38,9 +38,10 @@ function dialogue(db,_root,includeBooks=false){
    FROM novel_reading_dialogue d JOIN novel_reading_sessions s ON s.id=d.session_id
    LEFT JOIN novels n ON n.id=s.novel_id
    ORDER BY d.read_at DESC,d.id DESC LIMIT 1000`).all():[];
+ const lookups=translationLookups(db);
  return [...games,...books].sort((a,b)=>b.read_at-a.read_at||b.id-a.id).slice(0,1000).map(row=>{
   if(row.kind==='book')return bookReadingMode(row);
-  const translation=dialogueEntry(db,row),{original:ignored,...item}=row;
+  const translation=dialogueEntry(db,row,lookups),{original:ignored,...item}=row;
   return {...item,translation};
  });
 }
@@ -50,11 +51,12 @@ class HistoryTranslations{
  async run(id){const {openStore}=require('./store.cjs');let db=openStore(this.root),row,game;try{row=db.prepare('SELECT * FROM reading_events WHERE id=?').get(id);if(!row)throw Error('HISTORY_NOT_FOUND');const cached=dialogueEntry(db,row);if(cached)return {id,text:cached,cached:true};if(row.game_id)game=db.prepare('SELECT id,executable FROM games WHERE id=?').get(row.game_id);}finally{db.close();}
  const translated=await this.translate(row.text,game);if(typeof translated!=='string'||!translated.trim())throw Error('EMPTY_TRANSLATION');db=openStore(this.root);try{const current=db.prepare('SELECT * FROM reading_events WHERE id=?').get(id);if(!current||current.text!==row.text||current.game_id!==row.game_id)throw Error('HISTORY_NOT_FOUND');let original={};try{original=JSON.parse(current.original||'{}')||{};}catch{}const cached=dialogueEntry(db,current);if(cached)return {id,text:cached,cached:true};db.prepare('UPDATE reading_events SET original=? WHERE id=?').run(JSON.stringify({...original,translation:translated}),id);return {id,text:translated,cached:false};}finally{db.close();}}
 }
-function dialogueEntry(db,row){
+/* the two look-ups of dialogueEntry, prepared once for a whole page of lines */
+const translationLookups=db=>['saved_sentences','examples'].map(table=>db.prepare(`SELECT translation FROM ${table} WHERE text=? AND ${localGame} AND translation IS NOT NULL AND translation!=''`));
+function dialogueEntry(db,row,lookups=translationLookups(db)){
  let original;try{original=JSON.parse(row.original||'{}');}catch{}
  for(const text of [original?.translation,original?.translatedText])if(typeof text==='string'&&text.trim())return text;
- for(const table of ['saved_sentences','examples']){
-  const matches=db.prepare(`SELECT translation FROM ${table} WHERE text=? AND ${localGame} AND translation IS NOT NULL AND translation!=''`);
+ for(const matches of lookups){
   for(const {translation} of matches.iterate(row.text,row.game_id))if(typeof translation==='string'&&translation.trim())return translation;
  }
  return '';
