@@ -6,7 +6,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const FLAG='wait-marker-off-v1',KEYS=['hideWaitMarker','relocateWaitMarker'];
 function off(prefs){if(!prefs||typeof prefs!=='object')return false;let changed=false;for(const key of KEYS)if(prefs[key]!==false){prefs[key]=false;changed=true;}return changed;}
-function rewrite(file,edit){let doc;try{doc=JSON.parse(fs.readFileSync(file,'utf8'));}catch{return false;}if(!doc||typeof doc!=='object'||Array.isArray(doc)||!edit(doc))return false;const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(doc,null,2));fs.renameSync(tmp,file);return true;}
+function rewrite(file,edit){let doc;try{doc=require('../core/json-file.cjs').parse(fs.readFileSync(file,'utf8'));}catch{return false;}if(!doc||typeof doc!=='object'||Array.isArray(doc)||!edit(doc))return false;const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(doc,null,2));fs.renameSync(tmp,file);return true;}
 function migrateFiles(folder){
  const result={global:false,profiles:0};
  result.global=rewrite(path.join(folder,'gal-preferences.json'),off);
