@@ -172,6 +172,7 @@ html:not(#nwb1):not(#nwb2):not(#nwb3):not(#nwb4):not(#nwb5):not(#nwb6):not(#nwb7
    .nwb-curl-frame 的原点在折线上、x 轴朝翻口；两个 .nwb-curl-half 是折线两侧的裁剪框：
    out 一侧露出底下的新页和落在上面的影子，in 一侧是折过来的纸背。里面的 .nwb-curl-hold 用反变换把书页摆回原位。
    每一帧只改 transform 和 opacity。 */
+.nwb-sheet[data-turning] > .nwb-slot > .nwb-page { pointer-events: none; }
 .nwb-curl { position: absolute; left: 0; top: 0; width: var(--nwb-page-w); height: var(--nwb-page-h); z-index: 2; pointer-events: none; --nwb-curl-hi: .5; }
 .nwb[data-dark="on"] .nwb-curl { --nwb-curl-hi: .16; }
 /* 单页：纸背翻过装订边就看不见了 */

@@ -312,8 +312,15 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseReleased', right.left - 120, right.bottom - 120, 200);
     assert.equal((await ev('curl()')).mode, 'turn', '过线松手：翻过去');
     assert.equal((await ev('book.state()')).cursor, 4, '页码马上跟上');
+    /* 纸还在落的时候点左页：底下还是翻过去的旧页，不拿它点读 */
+    const stale = await ev(`(() => { const p = document.querySelector('.nwb-slot[data-side="left"] > .nwb-page .nw-ja'); const range = document.createRange(); range.setStart(p.firstChild, 2); range.setEnd(p.firstChild, 3); const r = range.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await mouse('mouseMoved', stale.x, stale.y);
+    await mouse('mousePressed', stale.x, stale.y);
+    await mouse('mouseReleased', stale.x, stale.y);
+    if (await ev('book.state().turning')) assert.equal(await ev('lookups.length'), 0, '纸落定之前点不到旧页上的句子');
     await mouse('mouseMoved', 700, 300);
     await settled('翻过去');
+    await ev('lookups.length = 0');
     assert.equal(await ev('layers()'), 0, '翻完收掉');
     assert.deepEqual(await ev('shown()'), [4, 5]);
     const after = await ev(`(() => { const p = document.querySelector('.nwb-slot[data-side="right"] > .nwb-page .nw-ja'); const r = p.getBoundingClientRect(); return { key: p.closest('.nw-row').dataset.key, left: r.left, top: r.top }; })()`);

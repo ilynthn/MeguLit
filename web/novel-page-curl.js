@@ -165,13 +165,15 @@ export function openPageCurl({ slot, w, h, hinge, single, lay, cover, back, onDo
       paint();
       if (t >= 1) { finish(); return; }
     } else {
-      const omega = mode === 'drag' ? 60 : mode === 'peek' ? 16 : mode === 'turn' ? 15 : 17;
+      const omega = mode === 'drag' ? 60 : mode === 'peek' ? 16 : mode === 'turn' ? 18 : 20;
       approach(state, 'x', target.x, dt, omega);
       approach(state, 'y', target.y, dt, omega);
       approach(state, 'g', target.g, dt, mode === 'drag' ? 28 : 18);
       paint();
-      const still = Math.hypot(state.x - target.x, state.y - target.y) < 0.6 && Math.abs(state.g - target.g) < 0.6 && Math.hypot(state.vx, state.vy) < 30;
-      if (still && (mode === 'turn' || mode === 'back')) { finish(); return; }
+      const away = Math.hypot(state.x - target.x, state.y - target.y), speed = Math.hypot(state.vx, state.vy);
+      /* 弹簧的尾巴很长：离落点只剩几像素、几乎不动了就算到了，不让书页多等半秒才能点 */
+      if ((mode === 'turn' || mode === 'back') && away < 4 && speed < 160) { finish(); return; }
+      const still = away < 0.6 && Math.abs(state.g - target.g) < 0.6 && speed < 30;
       /* 悬停着不动、按住不动：停下这一帧一帧的循环，指针再动时接着走 */
       if (still) return;
     }

@@ -870,6 +870,7 @@ export function createBookReader(ctx) {
         if (curl === leaf) curl = null;
         if (drag?.leaf === leaf) { drag.listening.abort(); drag = null; }
         slot.style.zIndex = '';
+        delete sheetEl.dataset.turning;
         if (!committed || !slot.isConnected) return;
         slot.replaceChildren(cover);
         if (two) sheetEl.querySelector(`.nwb-slot[data-side="${other}"]`).replaceChildren(back);
@@ -884,6 +885,8 @@ export function createBookReader(ctx) {
   function commitCurl(leaf) {
     leaf.committed = true;
     leaf.peek = false;
+    /* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击（不然点到的是已经翻过去的旧句子） */
+    leaf.slot.parentElement.dataset.turning = '';
     cursor = leaf.target;
     reportPosition();
     paintChrome();
