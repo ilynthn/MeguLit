@@ -469,6 +469,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await new Promise(resolve => setTimeout(resolve, 200));
     assert.ok(await ev('lookups.length > 0'), '点正文开点读');
     assert.equal(await ev(`lookupContext.title`), '窓辺の図書館', '点读带上书名作出处');
+    assert.equal(await ev(`book().state().drawer`), '', '点正文不开抽屉');
+    /* 之前开着的阅读设置被这一下收起：收起动画 220ms，放完才藏起 */
+    await new Promise(resolve => setTimeout(resolve, 300));
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true, '点正文不开抽屉');
 
     /* 快捷键与抽屉 */
@@ -478,7 +481,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await new Promise(resolve => setTimeout(resolve, 400));
     await shot('08-toc');
     await ev(`press('Escape')`);
-    /* 收起有一段 150ms 的动画，放完才藏起来 */
+    /* 收起有一段 220ms 的动画，放完才藏起来 */
     await new Promise(resolve => setTimeout(resolve, 400));
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
     await ev(`press('m')`);
