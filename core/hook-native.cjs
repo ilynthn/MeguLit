@@ -219,7 +219,7 @@ class HookNative{
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
-   }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
+   }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();this.syncLayerRoles();}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -1893,7 +1893,17 @@ class HookNative{
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
- engineDrawProfile(){return this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;}
+ engineDrawProfile(){return this.layerRoleProfile(this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile);}
+ /* draw.layerRoles as the hook gets it (Artemis, native/megulithook/Artemis.cpp): "auto" becomes the layers the engine layer reads out of
+    this game's scripts (none when it reads nothing), and name / choice entries go out only while the reader is hiding the game's text:
+    the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
+ layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
+ layerRoleProfile(profile){const roles=profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return profile;
+  const folder=this.profileInput?.folder,reader=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.layerRoles;
+  if(roles.includes('auto')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
+  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>hiding||/=probe$/.test(r));
+  return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
+ syncLayerRoles(){const roles=this.profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a})});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  engineDrawLine(rec){if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;/* both read the same control file (%TEMP%\MeguLit\draw\<pid>.txt) */const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid).line(rec);}
  /* engine-draw: every parsed ToMe_CHARS record, timestamped, in logs/engine-draw.log (its own file: hook-events.log rotates at 1 MB and

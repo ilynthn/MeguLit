@@ -6,21 +6,20 @@ namespace
   /* MeguLit 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」): the speaker's name plate and the choice buttons are text layers of
      their own; the dialogue stream's write-back never reaches them. The layout hooks below (Artemis2, EmbedArtemis) know
      which layer a text is laid out in from the engine's own tags (ArtemisTags.h Places). For a layer this game's diff gives
-     a role (draw.layerRoles -> control file "#layer <ids>=<role>") the engine is handed blanks while the dialogue line is
-     hidden, and the layer's text, place and size are said as ToMe_ARTEMIS_TEXT so the reader draws it there
-     (core/artemis-layer-text.cjs). The host still receives the original text of every stream. No role lines, a build whose
-     tag table is compiled another way, or a layer whose place is not known: nothing here changes what the engine draws. */
+     a role (draw.layerRoles -> control file "#layer <ids>=<role>") the engine is handed blanks, and the layer's text, place
+     and size are said as ToMe_ARTEMIS_TEXT so the reader draws it there (core/artemis-layer-text.cjs). The kernel writes
+     name and choice lines only while the reader is hiding the game's text (core/hook-native.cjs engineDrawProfile), so the
+     lines themselves are the switch: a name is blank from the first line after a load, before any dialogue stream was
+     switched on, and a choice the player reaches by skipping is blank too. The host still receives the original text of
+     every stream. No role lines, a build whose tag table is compiled another way, or a layer whose place cannot be known:
+     nothing here changes what the engine draws. */
   ArtemisTags::Places Places;
   ArtemisTags::Roles LayerRoles;
   SRWLOCK LayerRolesLock = SRWLOCK_INIT;
   volatile LONG PlacesOn = 0;
-  ThreadParam BodyStream{};
-  bool HaveBody = false;
   char BlankRing[64][256];
   unsigned BlankNext = 0;
   void SayLine(const char *line) { Msg::Log("%s", line); }
-  // The dialogue stream the host switched on is the one whose line is being hidden.
-  bool HideRequested() { return HaveBody && check_embed_able(BodyStream); }
   void LayoutText(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split, bool byLayer)
   {
     auto text = (const char *)context->stack[1];
@@ -34,20 +33,15 @@ namespace
     AcquireSRWLockShared(&LayerRolesLock);
     char role = Places.Role(LayerRoles);
     ReleaseSRWLockShared(&LayerRolesLock);
-    if (!role || role == 'p')
+    if (!role)
+      return;
+    if (role == 'p')
     {
-      ThreadParam stream{GetCurrentProcessId(), hp->address, 0, *split};
-      if (check_embed_able(stream))
-      {
-        BodyStream = stream;
-        HaveBody = true;
-      }
-      if (role)
-        Places.Piece(role, text, false, SayLine); // a probed layer: said, never blanked
+      Places.Piece(role, text, false, SayLine); // a probed layer: said, never blanked
       return;
     }
     char *blank = BlankRing[BlankNext % 64];
-    bool hidden = HideRequested() && ArtemisTags::Places::Blank(text, blank, sizeof(BlankRing[0]));
+    bool hidden = ArtemisTags::Places::Blank(text, blank, sizeof(BlankRing[0]));
     if (hidden)
     {
       BlankNext++;

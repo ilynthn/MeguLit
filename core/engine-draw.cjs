@@ -15,7 +15,8 @@ const MAX=64;
 
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
-/* draw.layerRoles entries (Artemis, native/megulithook/ArtemisTags.h Roles): "<layer ids>=<role>" */
+/* draw.layerRoles entries the hook understands (Artemis, native/megulithook/ArtemisTags.h Roles): "<layer ids>=<role>"; the entry
+   "auto" is resolved before it gets here (core/hook-native.cjs layerRoleProfile) */
 const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe)$/;
 function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
