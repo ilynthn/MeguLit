@@ -265,6 +265,17 @@ int main() {
   Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
   Check(plateA.renderer.alpha == 0.f, "the owner's name field is enough: the plate needs no text set of its own");
 
+  // 11b. the framework names its plate: a label of the same panel that is merely called like a name is not taken with the line
+  utage();
+  Text label; Make(label, L"NameLabel", &bodyAT);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(label, menu, false); WriteText(lineA, dialogue, true); WriteText(label, menu, false); Il2cppUiHide::Frame();
+  Check(label.renderer.alpha == 1.f && plateA.renderer.alpha == 0.f, "with the owner's own name field, only that plate is hidden");
+  // 11c. an owner whose name field is empty (a game that draws its plate itself) falls back to the object-name rule
+  utage();
+  windowA.slots[2] = nullptr; Make(label, L"SpeakerName", &bodyAT);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(label, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(label.renderer.alpha == 0.f, "an owner without a name field of its own: a plate named like one in the line's window is hidden");
+
   // 12. no framework: the object-name rule and the shared window, as the uGUI hide always did
   Reset(); on.push_back(dialogue);
   Make(line, L"Text", &windowT); MakeTmp(name, L"NameText", &windowT); Make(button, L"Label", &otherT);
