@@ -32,6 +32,7 @@ MeguLit 是 Windows 上用日文原版视觉小说学日语的工具：注入游
 ## 测试与合并
 
 - 每个缺陷修复都须附带回归测试：在 PR 的 base 提交上因同一缺陷失败，在最终提交上通过，断言用户可见的行为，并在 PR 正文记录失败和通过的结果。完整要求和无法自动化时的替代验证见 [docs/dev-rules.md](docs/dev-rules.md)。
+- 开 PR 前必须运行 `node tools/pre-pr-check.cjs` 并全部通过：它跑 CI 上常因漏改失败的守卫测试（windowsHide、配置项中文标签、鸣谢与 THIRD-PARTY、书架命名），检查新文件的 SPDX 头和 HANDOFF.md 新增行的位置，并运行改动相关的测试；失败时照提示修。
 - 本地只运行与改动相关的测试（`.\Build.ps1 -TestsChanged` 或 `node --test validation/<文件>.test.cjs`），全量由 CI 执行。测试不得读写真实用户目录，不得在用户桌面上启动游戏、主程序或安装器。
 - 仓库未设置必需检查。合并前须确认全部检查已完成且通过，不得使用自动合并。
 
