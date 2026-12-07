@@ -57,17 +57,35 @@ test('binding a game and showing its first line loads no system font family in t
     The line also comes only once binding is complete (the page has had activeGame and the hook's latest state is not 'disabled'), as
     on a player's PC, where the reader is up before the game says anything. Under load a line fed while binding was still under way
     was a few times never drawn even after 20 s; the reader was traced to pass it to the page, and the cause was not found. */
- const seen=String(()=>{window.__replayTypes=new Set();const pass=window.__replayEvent;window.__replayEvent=m=>{if(m?.type)window.__replayTypes.add(m.type);
-  if(m?.type==='hook'&&typeof m.replacementState==='string')window.__replayHookState=m.replacementState;return pass(m);};});
+ /* the page also keeps a short log of what it received (time, type, the line it carried) for the report below when the line is not drawn */
+ const seen=String(()=>{window.__replayTypes=new Set();window.__replayLog=[];const t0=performance.now(),pass=window.__replayEvent;window.__replayEvent=m=>{if(m?.type)window.__replayTypes.add(m.type);
+  if(m?.type==='hook'&&typeof m.replacementState==='string')window.__replayHookState=m.replacementState;
+  window.__replayLog.push([Math.round(performance.now()-t0),m?.type||'(untyped)',typeof m?.hookSource==='string'?m.hookSource.slice(0,20):m?.hookSource===null?null:undefined,m?.replacementState]);
+  if(window.__replayLog.length>120)window.__replayLog.shift();return pass(m);};});
+ /* the marked sample carries that log and the hook state */
+ const report=`()=>{const probe=window.__replayProbe;window.__replayProbe=()=>({...probe(),received:window.__replayLog,hookState:window.__replayHookState});}`;
  const bound=`async()=>{for(const end=Date.now()+20000;Date.now()<end&&!(window.__replayTypes.has('activeGame')&&window.__replayHookState&&window.__replayHookState!=='disabled');)
   await new Promise(r=>setTimeout(r,25));}`;
  const drawn=`async()=>{const text=${JSON.stringify(text)};for(const end=Date.now()+20000;Date.now()<end;){const s=window.__replayProbe?.();
   if(s&&s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text)))return;await new Promise(r=>setTimeout(r,50));}}`;
  const steps=[...attachSteps(game,0),{page:bound,pageTimeoutMs:25000},{t:400,hb:{type:'hookSource',text,sourceName:'hook',sourceCode:'',hookActive:true}},
-  {page:drawn,pageTimeoutMs:25000},{mark:'first line drawn',settle:0},{t:1600}];
- const out=await replay({game,steps,before:[seen],models:false,sampleEvery:90,fontLoads:true},{work});
+  {page:drawn,pageTimeoutMs:25000},{page:report},{mark:'first line drawn',settle:0},{t:1600}];
+ /* keep: the replay's logs stay in work (removed by t.after) so a failure can quote them */
+ const out=await replay({game,steps,before:[seen],models:false,sampleEvery:90,fontLoads:true},{work,keep:true});
  assert.deepEqual(out.errors,[]);
- assert.ok(out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text))),'the bound reader drew the first line');
+ const drewLine=out.samples.some(s=>s.hookSource===text&&(s.glyphs||[]).some(g=>g.text&&text.includes(g.text)));
+ /* not drawn (cause still unknown, see above): say what the page received, the hook state, what the reader showed and its last log lines */
+ const diagnosis=()=>{
+  const mark=out.samples.find(s=>s.mark==='first line drawn')||{},found={};
+  const walk=dir=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())walk(f);else (found[e.name]??=[]).push(f);}};
+  try{walk(work);}catch{}
+  const tail=name=>(found[name]||[]).map(f=>fs.readFileSync(f,'utf8').trim().split(/\r?\n/).slice(-15).join('\n')).join('\n');
+  return 'page received (ms, type, line, hook state):\n'+(mark.received||[]).map(r=>r.map(v=>v===undefined?'-':JSON.stringify(v)).join(' ')).join('\n')+
+   '\n'+JSON.stringify({hookState:mark.hookState,shown:{hookSource:mark.hookSource,glyphs:(mark.glyphs||[]).length},
+    sentToPage:out.events?.slice(-40).map(e=>e.type+'@'+Math.round(e.at)),line:out.sourceEpisodes})+
+   '\nhook-events.log:\n'+tail('hook-events.log')+'\nreader-host.log:\n'+tail('reader-host.log');
+ };
+ assert.ok(drewLine,drewLine?'':'the bound reader drew the first line\n'+diagnosis());
  assert.equal(out.fontLoads,0,'font families loaded after the reader reported ready');
 });
 test('a bundled face first used during the replay is not sent over the debugger transport while the timeline runs', async t => {
