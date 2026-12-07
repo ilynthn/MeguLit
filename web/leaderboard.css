@@ -231,12 +231,6 @@
 .profile-objection-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;color:var(--g-t1,var(--text));background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px 10px;resize:vertical}
 .profile-appealed{font-size:12px;color:var(--g-gold,var(--accent))}
 @media (prefers-reduced-motion:reduce){.profile-objection,.profile-objection:active{transform:none}}
-.profile-favorites{align-items:flex-start}
-.profile-favorite-list{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:60%}
-.profile-favorite{display:inline-flex;align-items:center;gap:4px;padding-right:4px}
-.profile-favorite button{all:unset;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;cursor:pointer;font-size:13px;color:var(--g-t3,var(--muted))}
-.profile-favorite button:hover{background:rgba(255,255,255,.1)}
-.profile-favorite-list select{max-width:220px}
 
 /* E402 fixed rows: the top row (tab switch + 我的名次) and the sub row (metric / category / caption) look and sit the
    same on every tab and while loading, so nothing above the cards moves. The body fades in. */

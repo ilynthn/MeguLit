@@ -30,7 +30,6 @@ test('translation guide: short folded card after the settings, animated, icons, 
 });
 test('dictionary search row: input and both buttons share one height',()=>{
  const css=read('moji.css');assert.match(css,/\.lookup-form>input,\.lookup-form>button\{[^}]*height:46px!important/);
- assert.match(css,/\.moji-detail \.word-spelling\{font-size:44px/);assert.match(css,/\.moji-detail \.moji-note\{[^}]*border-radius:14px/);
 });
 test('read words: Known marks the word mastered and drops it',async()=>{
  const r=await load('reading-insights.js');assert.equal(r.KNOWN_STATUS,3);

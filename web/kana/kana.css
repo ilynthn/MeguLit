@@ -802,7 +802,6 @@ td.none{color:var(--t3)}
 .kana-root .note:empty{display:none}
 
 /* 开发中提示：小号灰色胶囊，跟在页眉小标题后面 */
-.kn-beta{display:inline-flex;align-items:center;height:17px;padding:0 7px;margin-left:10px;border:1px solid var(--rule-strong);border-radius:999px;color:var(--t3);font:500 10px/1 var(--sans);letter-spacing:.08em;text-transform:none;vertical-align:2px;cursor:default}
 .found-empty{color:var(--paper-3);font-size:13px;margin-top:8px}
 
 /* 发音音量：标题行右侧常驻细尺（书页刻度） */
@@ -852,11 +851,7 @@ td.none{color:var(--t3)}
  .kana-root .page{padding-top:0!important;padding-bottom:16px!important;row-gap:28px}
  .kana-root .lede{margin-top:6px}
  .kana-root .folio{margin-top:16px}
- .kana-root .folio-body{padding:18px 26px 16px}
- .kana-root .folio-kana{font-size:62px}
- .kana-root .folio-row{margin-top:12px}
- .kana-root .toc-head{margin-top:22px}
- .kana-root .chapter{padding:11px 8px}
+     .kana-root .chapter{padding:11px 8px}
  .kana-root .chips{margin-top:5px}
  .kana-root .side{margin-top:6px}
  .kana-root .mastery{max-width:196px;gap:3px;margin-top:10px}
@@ -908,15 +903,12 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-hud{display:flex;align-items:center;gap:24px;padding:12px 18px;background:var(--mg-black);border-top:1px solid var(--mg-red)}
 .mg-hud-stats{display:flex;gap:28px;flex:1;justify-content:center;font:10px/1 var(--mg-mono);letter-spacing:.2em;color:var(--mg-dim)}
 .mg-hud-stats b{font:600 15px/1 var(--mg-mono);color:#fff;margin-right:8px;letter-spacing:.04em}
-.mg-beta{border:1px dashed var(--mg-line);padding:4px 8px;letter-spacing:.3em}
 /* stage */
 .mg-stage{position:relative;display:grid;grid-template-columns:minmax(260px,38%) 1fr;min-height:320px;background:#000;overflow:hidden;background-image:linear-gradient(transparent calc(100% - 1px),rgba(255,255,255,.05) 0),linear-gradient(90deg,transparent calc(100% - 1px),rgba(255,255,255,.05) 0);background-size:100% 32px,32px 100%}
 .mg-stage-kana{position:relative;display:grid;place-items:center;border-right:1px dashed var(--mg-line)}
 .mg-stage-kana b{position:relative;font:400 210px/1 "MJP Serif","Yu Mincho",serif;color:var(--mg-red)}
 .mg-ghost{position:absolute;inset:0;display:grid;place-items:center;font:400 420px/1 "MJP Serif",serif;color:#fff;opacity:.08;pointer-events:none;overflow:hidden}
 .mg-stage-copy{display:flex;flex-direction:column;justify-content:center;gap:12px;padding:40px 46px}
-.mg-kicker{font:500 11px/1 var(--mg-mono);letter-spacing:.5em;color:var(--mg-dim)}
-.mg-kicker::before{content:'▮ ';color:var(--mg-red)}
 .mg-stage h1{font:500 52px/1.1 var(--serif);letter-spacing:.02em;margin:0;min-height:1.1em}
 .mg-sub{color:rgba(255,255,255,.72);font-size:14px;line-height:1.8;max-width:48ch}
 .mg-row{display:flex;align-items:center;gap:22px;margin-top:10px;flex-wrap:wrap}
@@ -926,9 +918,7 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-barcode{display:grid;grid-template-columns:repeat(46,1fr);gap:2px;width:260px;height:22px}
 .mg-barcode i{background:rgba(255,255,255,.14);transform-origin:bottom}.mg-barcode i.m2{background:#fff}.mg-barcode i.m3{background:var(--mg-red)}
 .mg-row .mg-num{font-size:22px;font-weight:600}.mg-row .mg-num em{font-style:normal;font-size:12px;color:var(--mg-dim)}
-.mg-corner{position:absolute;width:18px;height:18px;border:1px solid rgba(255,255,255,.5)}.mg-corner.tl{left:14px;top:14px;border-right:0;border-bottom:0}.mg-corner.br{right:14px;bottom:14px;border-left:0;border-top:0}
 /* lesson rail */
-.mg-rail{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:2px}
 .mg-lesson{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 4px 12px;background:var(--mg-black);color:#fff;cursor:pointer;transition:transform .45s var(--ease-x),background .2s}
 .mg-lesson em{font:500 9px/1 var(--mg-mono);letter-spacing:.2em;font-style:normal;color:var(--mg-dim)}
 .mg-lesson b{font:400 30px/1 "MJP Serif",serif}
@@ -980,11 +970,9 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-sample{font:400 26px/1.2 "MJP Serif",serif;letter-spacing:.06em;color:rgba(255,255,255,.9)}
 .mg-game b{font:600 18px/1.2 var(--serif)}
 .mg-game small{font-size:12px;color:var(--mg-dim);line-height:1.6}
-.mg-go{position:absolute;right:18px;bottom:16px;font:10px/1 var(--mg-mono);letter-spacing:.3em;color:var(--mg-red);opacity:0;transform:translateX(-10px);transition:opacity .2s,transform .35s var(--ease-x)}
 .mg-game::before{content:'';position:absolute;inset:0;background:var(--mg-red);transform:scaleY(0);transform-origin:bottom;transition:transform .45s var(--ease-x);z-index:0}
 .mg-game>*{position:relative;z-index:1}
-.mg-game:hover{transform:translateY(-4px)}.mg-game:hover .mg-go{opacity:1;transform:none;color:#fff}
-.mg-game:hover::before{transform:scaleY(.04)}
+.mg-game:hover{transform:translateY(-4px)}.mg-game:hover::before{transform:scaleY(.04)}
 .mg-link{justify-self:start;color:var(--mg-dim);font:11px var(--mg-mono);letter-spacing:.15em;cursor:pointer}
 .mg-link:hover{color:#fff}
 /* tiles */
@@ -996,8 +984,8 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-tile:hover{border-top-color:var(--mg-red);transform:translateY(-3px)}
 .mg-tile.hot{background:var(--mg-red)}.mg-tile.hot em,.mg-tile.hot small{color:#fff}
 .v-index.mg button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-@media(max-width:980px){.mg-stage{grid-template-columns:1fr}.mg-stage-kana{border-right:0;min-height:200px}.mg-board{grid-template-columns:1fr}.mg-rail{grid-template-columns:repeat(6,minmax(0,1fr))}.mg-games{grid-template-columns:1fr}.mg-hud-stats{display:none}}
-@media(prefers-reduced-motion:reduce){.mg-cta,.mg-lesson,.mg-lesson::after,.mg-game,.mg-game::before,.mg-go,.mg-tile,.v-index.mg .mastery button{transition:none}}
+@media(max-width:980px){.mg-stage{grid-template-columns:1fr}.mg-stage-kana{border-right:0;min-height:200px}.mg-board{grid-template-columns:1fr}.mg-games{grid-template-columns:1fr}.mg-hud-stats{display:none}}
+@media(prefers-reduced-motion:reduce){.mg-cta,.mg-lesson,.mg-lesson::after,.mg-game,.mg-game::before,.mg-tile,.v-index.mg .mastery button{transition:none}}
 .v-index.mg [hidden]{display:none!important}
 
 /* 2026-11-11 megu-edit for every page inside 五十音 (lesson, chart, games, play, results, records, kanji): the theme
@@ -1063,7 +1051,7 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .mg-page{max-width:1680px;padding-left:clamp(16px,3vw,44px);padding-right:clamp(16px,3vw,44px)}
 .mg-board{grid-template-columns:minmax(0,1fr) clamp(260px,24vw,380px)}
 .mg-stage-kana b{font-size:clamp(140px,15vw,240px)}
-@media(max-width:1100px){.mg-board{grid-template-columns:1fr}.mg-rail{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:1100px){.mg-board{grid-template-columns:1fr}}
 /* 2026-11-11 one screen at full size: the stage, lesson rail and the whole kana board fit; cells follow the height */
 @media(min-width:1200px){
  .mg-page{gap:10px;padding-top:18px}
@@ -1071,7 +1059,7 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
  .mg-stage{min-height:0;grid-template-columns:minmax(220px,30%) 1fr}
  .mg-stage-kana b{font-size:clamp(110px,10vw,170px)}.mg-ghost{font-size:300px}
  .mg-stage-copy{padding:22px 34px;gap:8px}.mg-stage h1{font-size:40px}.mg-cta{height:42px}
- .mg-rail .mg-lesson{padding:8px 4px 8px;gap:3px}.mg-lesson b{font-size:24px}
+ .mg-lesson b{font-size:24px}
  .mg-board-grid{padding:14px 18px}.mg-board-grid header{margin-bottom:10px}
  .v-index.mg .mastery{max-width:calc((100vh - 420px) / 5 * 11 + 40px)}
  .v-index.mg .mastery button{font-size:clamp(16px,2.2vh,24px)}
@@ -1100,7 +1088,6 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .v-index.mg .mg-diffs button{border-radius:2px}
 .v-index.mg .mg-board{align-items:start}
 .v-index.mg .mg-board>*,.v-index.mg .mg-board-side>:first-child{margin-top:0!important}
-.v-index.mg .mg-rail{gap:4px}
 .v-index.mg .mg-lesson{min-height:86px;justify-content:flex-start}
 .v-index.mg .mg-lesson small{line-height:1.35;text-wrap:balance}
 
@@ -1121,7 +1108,7 @@ button.m0,button.m1,button.m2,button.m3{border:0;padding:0;font:inherit;cursor:p
 .v-index.mg :is(.mg-tag,.mg-kicker,.mg-legend,.mg-hud-stats,.mg-lesson small,.mg-diffs button,.mg-num em){font-family:var(--sans)!important;text-transform:none!important;letter-spacing:.02em!important}
 .kn-voice-label{font-family:var(--sans)!important;letter-spacing:.02em!important}
 .v-index.mg .mg-tag{font-size:13px!important;font-weight:600;color:var(--t1)!important;gap:0}
-.v-index.mg .mg-tag i,.v-index.mg .mg-kicker::before,.v-index.mg .mg-corner{display:none!important}
+.v-index.mg .mg-tag i{display:none!important}
 .v-index.mg .mg-hud-stats{font-size:12px!important;color:var(--t2)!important;gap:32px}
 .v-index.mg .mg-hud-stats b{font-family:var(--mg-mono);font-variant-numeric:tabular-nums}
 .v-index.mg .mg-hud-note{font-size:12px;color:var(--t3);white-space:nowrap}

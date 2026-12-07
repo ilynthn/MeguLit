@@ -140,7 +140,7 @@ button[aria-busy=true] { cursor: progress; }
 .settings-section-title { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 17px; }
 .settings-content .panel-title { font-size: 15px; font-weight: 600; margin-bottom: 20px; }
 .settings-search { min-height: 44px; }
-.settings-page-tabs, .translation-types { border: 1px solid color-mix(in srgb, var(--text) 5%, transparent); padding: 4px; gap: 3px; border-radius: 12px; }
+.settings-page-tabs { border: 1px solid color-mix(in srgb, var(--text) 5%, transparent); padding: 4px; gap: 3px; border-radius: 12px; }
 :is(.settings-page-tabs, .translation-types) button { border-radius: 8px; padding: 8px 13px; font-size: 12px; line-height: 1.5; color: var(--muted); transition: color .14s, background .14s; }
 :is(.settings-page-tabs, .translation-types) button:hover { color: var(--text); background: var(--control-highlight); }
 :is(.settings-page-tabs, .translation-types) :is(button[aria-selected=true], button.active) {

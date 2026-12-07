@@ -141,7 +141,6 @@
 .cw-btn:active{transform:scale(.96)}
 .cw-btn:disabled{opacity:.55;cursor:default}
 .cw-btn:focus-visible{outline:2px solid var(--g-gold,#edb56e);outline-offset:3px}
-.cw-eject{color:var(--g-gold,#edb56e)}
 .cw-hint{position:absolute;left:0;right:0;bottom:84px;margin:0;text-align:center;font:400 13px/1 var(--g-serif,serif);letter-spacing:.06em;color:rgba(255,244,232,.86);opacity:0;pointer-events:none}
 
 @media (prefers-reduced-motion:reduce){

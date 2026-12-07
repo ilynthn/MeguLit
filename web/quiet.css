@@ -9,7 +9,6 @@
 
 /* eyebrows */
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body :is(.gm-tag,.ri-tag,.about-eyebrow,.dev-notice-top){display:none!important}
-html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .about-tag{text-transform:none!important;letter-spacing:.02em!important;font:italic 400 15px/1.5 var(--t-serif)!important;color:color-mix(in srgb,var(--g-t1,#f1e0d2) 72%,transparent)!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .game-dialog-kicker{font-family:inherit!important;letter-spacing:.02em!important;text-transform:none!important;font-size:13px!important;color:color-mix(in srgb,var(--g-t1,#f1e0d2) 60%,transparent)!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body :is(.u-status,.word-reading,.word-jlpt,.tool-card em,.settings-content em){font-family:inherit!important;letter-spacing:.02em!important}
 html:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .word-jlpt{border:0!important;background:none!important;padding:0!important;color:color-mix(in srgb,var(--g-t1,#f1e0d2) 45%,transparent)!important}

@@ -154,15 +154,8 @@
 .gm-formula{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .gm-block{padding:6px 12px;font-size:15px;font-family:var(--gm-serif-ja)}
 .gm-block:nth-child(n+3){border-color:var(--gm-gold);}
-.gm-plus,.gm-arrow{font-style:normal;color:var(--gm-t2)}
-.gm-formula-ex{border:0;background:none;padding:4px 8px;border-radius:8px;font:20px/1.4 var(--gm-serif-ja);color:var(--text);cursor:pointer}
-.gm-formula-ex:hover{background:color-mix(in srgb,var(--gm-gold) 12%,transparent)}
-.gm-formula-ex::after{content:' ▶';font-size:11px;color:var(--gm-t2)}
+.gm-plus{font-style:normal;color:var(--gm-t2)}
 
-.gm-split{padding:12px 16px;border-radius:12px;background:var(--gm-raise-2);transition:padding .45s}
-.gm-split-line>span,.gm-split-hl{display:inline-block;transition:transform .45s cubic-bezier(.2,.8,.2,1),margin .45s cubic-bezier(.2,.8,.2,1)}
-.gm-split-hl{position:relative}
-.gm-split-hl small{position:absolute;left:50%;top:100%;transform:translate(-50%,2px);font-size:11px;line-height:1.4;white-space:nowrap;color:var(--gm-gold);opacity:0;transition:opacity .3s .15s}
 
 
 
@@ -193,7 +186,7 @@
 .lv-note{flex:1;margin:0;font-size:12px;color:var(--g-gold,#edb56e)}
 .lv-dialog footer button{min-height:38px;padding:0 18px}
 @media(max-width:700px){.lv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gm-hero-side{padding-left:0;}.gm-steps span{display:none}}
-@media(prefers-reduced-motion:reduce){.gm-lead-line .gm-hl,.lv-backdrop,.lv-dialog,.lv-opt{animation:none}.gm-split-line>span,.gm-split-hl,.gm-step-dot b,.gm-split{transition:none}}
+@media(prefers-reduced-motion:reduce){.gm-lead-line .gm-hl,.lv-backdrop,.lv-dialog,.lv-opt{animation:none}.gm-step-dot b{transition:none}}
 /* 2026-11-11 map as a playground: a real line in coloured blocks, one colour per part of Japanese */
 .gm-page{--n-order:#9aa3b5;--n-particles:#e8a25c;--n-classes:#8fb7d9;--n-conjugation:#e0647e;--n-auxiliary:#c38fe0;--n-politeness:#7fc6a4;--n-aspect:#e6cf6a;--n-viewpoint:#f08fb8;--n-clauses:#6fc3c9}
 :root[data-theme=light] .gm-page{--n-order:#5e6676;--n-particles:#b4651f;--n-classes:#3d6f99;--n-conjugation:#ad1539;--n-auxiliary:#7a45a0;--n-politeness:#2f7d58;--n-aspect:#8a6d00;--n-viewpoint:#b03a72;--n-clauses:#1f7d84}
@@ -391,9 +384,8 @@
 .gm-lesson .gm-lead-line .gm-ja{font-size:26px}
 .gm-lesson .gm-formulas li{border-radius:0;background:none;border-bottom:1px dashed var(--mg-line);padding:16px 0}
 .gm-lesson .gm-block{font-size:17px;padding:8px 14px}
-.gm-lesson .gm-formula-ex{font-size:24px;border-radius:0}
 .gm-lesson .gm-uses li{border-left:3px solid var(--mg-red);padding-left:16px}
-.gm-lesson .gm-examples .gm-ex,.gm-lesson .gm-split,.gm-lesson .gm-widget{border-radius:0}
+.gm-lesson .gm-examples .gm-ex,.gm-lesson .gm-widget{border-radius:0}
 .gm-lesson .gm-widget{background:none;border:1px dashed var(--mg-line)}
 .gm-lesson .gm-q{font-size:30px}
 .gm-lesson .gm-choice{font-size:22px;min-width:72px;min-height:52px;background:none;border:1px solid rgba(255,255,255,.35);transition:transform .35s var(--ease-x),background .15s}

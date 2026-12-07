@@ -11,81 +11,20 @@
 .moji-qr-side{display:flex;flex-direction:column;gap:12px;min-width:0}
 .moji-qr-hint{margin:0;line-height:1.7;color:var(--g-t1,var(--text))}
 .moji-qr-actions{display:flex;gap:12px;align-items:center}
-.moji-tags{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 8px}
 .moji-tag{font-size:11px;line-height:1;padding:4px 7px;border:1px solid var(--g-rule-strong,#fff3);border-radius:3px;color:var(--g-gold,var(--gold-accent,#edb56e))}
-.moji-entry{cursor:pointer;transition:background .18s var(--g-ease,ease)}
-.moji-entry:hover,.moji-entry:focus-visible{background:var(--surface-hover)}
-.moji-detail{padding:4px 2px 20px;animation:moji-in .22s var(--g-ease,ease)}
-.moji-detail header{border-bottom:1px solid var(--g-rule,#ffffff14);}
-.moji-back{margin-bottom:6px}
-.moji-meanings{margin:0;}
-.moji-meanings>li::marker{font-family:var(--g-serif,serif)}
-.moji-meaning{font-size:14px;line-height:1.7;color:var(--g-t1,var(--text))}
-.moji-meaning-ja{font-size:13px;line-height:1.7;color:var(--g-t2,var(--muted));font-family:var(--g-serif-ja,serif)}
-.moji-examples{list-style:none;margin:8px 0 0;padding:0 0 0 12px;border-left:1px solid var(--g-rule-strong,#fff3);display:grid;gap:8px}
-.moji-examples span{display:block;font-family:var(--g-serif-ja,serif);font-size:14px;line-height:1.7}
-.moji-examples small{display:block;color:var(--g-t3,var(--muted));font-size:12px;line-height:1.6}
 @keyframes moji-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.moji-detail{animation:none}.moji-qr,.moji-entry{transition:none}}
+@media (prefers-reduced-motion:reduce){.moji-qr{transition:none}}
 
 /* MOJi detail: pronunciation + notes */
-.moji-head-row{display:flex;align-items:center;gap:10px}
-.moji-play{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid rgba(214,170,110,.35);background:rgba(255,255,255,.04);color:#e8c48a;cursor:pointer;transition:background-color .15s,transform .1s}
-.moji-play:hover{background:rgba(214,170,110,.14)}
-.moji-play:active{transform:scale(.94)}
-.moji-play:disabled{opacity:.5;cursor:progress}
-.moji-play:focus-visible{outline:2px solid #e8c48a;outline-offset:2px}
-.moji-notes{margin-top:22px;padding-top:14px;border-top:1px solid rgba(214,170,110,.18)}
-.moji-notes h3{font-size:13px;font-weight:600;margin:0 0 10px;opacity:.8}
-.moji-note{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.moji-note-title{font-weight:600;margin-bottom:4px}
-.moji-note-body{white-space:pre-wrap;line-height:1.7}
-.moji-note-meta{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:13px;color:#e8c48a}
-.moji-note-replies{margin-top:6px;padding-left:10px;border-left:2px solid rgba(214,170,110,.25);font-size:13px;opacity:.8;display:grid;gap:3px}
-.moji-note-replies span{color:#e8c48a}
-.moji-note.mine{border-left:2px solid #e8c48a;padding-left:10px}
 /* E240 例句收进次级菜单 */
-.moji-ex{margin-top:6px}
-.moji-ex>summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;list-style:none;padding:3px 12px 3px 10px;border-radius:999px;font-size:12px;letter-spacing:.06em;color:rgba(242,232,218,.8);background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:color .2s,box-shadow .2s}
-.moji-ex>summary::-webkit-details-marker{display:none}
-.moji-ex>summary::before{content:"";width:5px;height:5px;border:solid #c8303c;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s}
-.moji-ex[open]>summary::before{transform:rotate(45deg)}
-.moji-ex>summary b{font-weight:500;color:var(--gold-accent,#edb56e)}
-.moji-ex>summary:hover{color:var(--gold-hi,#ffd7a0);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold-hi,#ffd7a0) 35%,transparent)}
 
 /* E426 Dictionary readability: one row of equal-height controls, larger result cards and a roomy entry page */
 .lookup-form{display:flex;align-items:stretch;gap:10px}
 .lookup-form>input,.lookup-form>button{box-sizing:border-box;height:46px!important;min-height:46px!important;margin:0!important}
 .lookup-form>input{flex:1;min-width:0;font-size:15px!important;padding:0 16px!important}
 .lookup-form>button{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0 20px!important;font-size:14px!important;line-height:1;border-radius:12px!important;white-space:nowrap}
-.main .dict-entry .word-spelling{font-size:28px!important;line-height:1.25}
-.main .dict-entry .word-reading{font-size:15px!important;margin:6px 0 10px}
-.main .dict-entry .word-def{font-size:15px!important;line-height:1.8}
 .dict-senses{margin:6px 0 0;padding:0;list-style:none;counter-reset:sense;display:grid;gap:8px}
 .dict-senses>li{counter-increment:sense;display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;align-items:baseline;font-size:15.5px;line-height:1.75;color:var(--g-t1,var(--text))}
 .dict-senses>li::before{content:counter(sense);grid-row:span 2;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:12px;font-weight:650;color:var(--g-gold,var(--gold-accent,#edb56e));border:1px solid color-mix(in srgb,var(--g-gold,#edb56e) 45%,transparent)}
 .dict-sense-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
 .dict-sep{color:var(--g-t3,var(--muted));margin:0 2px}
-.moji-detail header{padding:14px 0 20px;margin-bottom:18px}
-.moji-detail .word-spelling{font-size:44px!important;line-height:1.15;font-weight:700;font-family:var(--g-serif-ja,serif)}
-.moji-detail .word-reading{font-size:18px!important;margin:10px 0 12px!important;letter-spacing:.04em}
-.moji-detail .moji-tags{margin:0}
-.moji-detail .moji-tag{font-size:13px;padding:5px 9px;border-radius:6px}
-.moji-detail .moji-play{width:40px;height:40px}
-.moji-detail .moji-meanings{gap:14px!important}
-.moji-detail .moji-meanings>li{padding:18px 22px!important;border-radius:14px!important}
-.moji-detail .moji-meaning{font-size:18px;line-height:1.7;font-weight:550}
-.moji-detail .moji-meaning-ja{font-size:16px;line-height:1.8;margin-top:6px;padding-left:12px;border-left:2px solid color-mix(in srgb,var(--g-gold,#edb56e) 40%,transparent)}
-.moji-detail .moji-ex{margin-top:12px}
-.moji-detail .moji-ex>summary{font-size:13px;padding:5px 14px 5px 12px}
-.moji-detail .moji-examples{gap:12px;margin-top:12px}
-.moji-detail .moji-examples span{font-size:16.5px}
-.moji-detail .moji-examples small{font-size:14px;margin-top:2px}
-.moji-detail .moji-notes{margin-top:30px;padding-top:20px}
-.moji-detail .moji-notes h3{font-size:17px;opacity:1;margin-bottom:14px}
-.moji-detail .moji-note{padding:16px 20px;margin-bottom:12px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.03);font-size:15px}
-.moji-detail .moji-note.mine{border-left:3px solid #e8c48a;padding-left:20px}
-.moji-detail .moji-note-title{font-size:16px}
-.moji-detail .moji-note-body{line-height:1.8}
-.moji-detail .moji-note-meta{font-size:14px;margin-bottom:8px}
-.moji-detail .moji-note-replies{font-size:14px;margin-top:10px;gap:6px}

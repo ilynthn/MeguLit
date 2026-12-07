@@ -148,10 +148,6 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .profile-pag
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .profile-page .profile-perks li{background:rgba(60,30,30,.05)!important;box-shadow:inset 0 0 0 1px var(--t-line)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .profile-page-intro :is(input,button.secondary){background:#fff!important;box-shadow:inset 0 0 0 1px var(--t-line-2)!important;border-color:var(--t-line-2)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .profile-page .text-button{color:var(--t-red)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .about-page{color:var(--t-text)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .about-page :is(dd,.about-link,h1,h2,h3,strong,b,.about-support>p,figcaption,.about-tagline,p){color:var(--t-text)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .about-page :is(dt,.about-update-state,.about-eyebrow,small,.about-sub,em){color:var(--t-text-2)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .about-page :is(button.about-update,.about-link){color:var(--t-text)!important;background:rgba(255,255,255,.7)!important;box-shadow:inset 0 0 0 1px var(--t-line-2)!important;border-color:var(--t-line-2)!important}
 
 /* light theme, every page: the grey / gold ink tokens are dark enough for small text on the light paper, and the surfaces that were drawn dark
    (dialogs, the news card, stat tiles, page tabs) take the light panel; light ink that was written for dark glass reads the text token */
@@ -166,8 +162,6 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main[data-p
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main>.tabs>button{color:var(--t-text-2)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .game-caption .mq{color:var(--t-text)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(.main .text-button,#reader-notice button){color:var(--t-red)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .tv-hot-news .tv-hot-meta{background:rgba(255,252,249,.92)!important}
-html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .tv-hot-news .tv-hot-meta small{color:var(--t-text-2)!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .hero-placeholder .ph-title{color:#fff4ea!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body .main .game-caption{opacity:1!important}
 html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y) body :is(dialog.game-dialog,.lv-dialog) :is(b,small,label,button.secondary,button.text-button){color:var(--t-text)!important}

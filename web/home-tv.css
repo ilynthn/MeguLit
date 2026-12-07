@@ -25,8 +25,6 @@
 .tv-foil{background:linear-gradient(115deg,transparent 20%,hsl(var(--hue) 90% 70% / .55) 38%,hsl(calc(var(--hue) + 90deg) 90% 70% / .5) 50%,hsl(calc(var(--hue) + 180deg) 90% 70% / .45) 62%,transparent 80%);background-size:220% 220%;background-position:var(--px) var(--py);mix-blend-mode:color-dodge}
 .tv-card:not([data-busy]):hover .tv-glare{opacity:1}.tv-card:not([data-busy]):hover .tv-foil{opacity:.55}
 .tv-marks i{position:absolute;width:22px;height:22px;border:1px solid color-mix(in srgb,var(--g-t1) 40%,transparent);z-index:4;pointer-events:none}.tv-marks i:nth-child(1){left:2.4vw;top:2.4vh;border-right:0;border-bottom:0}.tv-marks i:nth-child(2){right:2.4vw;top:2.4vh;border-left:0;border-bottom:0}.tv-marks i:nth-child(3){left:2.4vw;bottom:2.4vh;border-right:0;border-top:0}.tv-marks i:nth-child(4){right:2.4vw;bottom:2.4vh;border-left:0;border-top:0}
-.tv-scene{position:absolute;right:4vw;bottom:calc(15vh + 100px);z-index:6;font-family:var(--tv-mono);font-size:11px;letter-spacing:.35em;color:var(--g-t2)}.tv-scene b{color:var(--g-gold);font-weight:400}
-.tv-index{position:absolute;left:4%;bottom:4%;font-family:var(--g-serif);font-size:34vmin;line-height:.8;color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--g-t1) 12%,transparent);user-select:none}
 .tv-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,rgb(0 0 0/var(--glass-s,0)) 3px 4px);opacity:.35;z-index:1}
 .tv-heat-card{position:relative;width:max-content;max-width:100%}
 .tv-heat-card .tv-face{padding:16px 16px 14px;background:color-mix(in srgb,var(--bg) 55%,transparent);outline:1px solid color-mix(in srgb,var(--g-t1) 10%,transparent)}
@@ -64,7 +62,7 @@
 .tv-btn:active{transform:scale(.96)}
 .tv-rail{position:absolute;right:4vw;bottom:15vh;z-index:7;display:flex;gap:10px;align-items:flex-end}
 .tv-chip{position:relative;width:46px;height:62px;overflow:hidden;padding:0!important;opacity:.5;outline:1px solid color-mix(in srgb,var(--g-t1) 20%,transparent);background:var(--surface)!important;transition:width .45s cubic-bezier(.2,.8,.2,1),opacity .3s,transform .3s}
-.tv-chip img,.tv-item .cv img{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none;object-fit:cover}
+.tv-chip img{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none;object-fit:cover}
 .tv-chip:hover{opacity:.9;transform:translateY(-6px)}
 .tv-chip.on{width:62px;height:82px;opacity:1;outline-color:var(--g-gold)}
 .tv-chip .pin{position:absolute;top:-7px;right:-7px;width:12px;height:12px;border-radius:50%;background:var(--g-gold);box-shadow:0 0 0 2px var(--bg)}
@@ -72,9 +70,6 @@
 .tv-chip.on .bar{animation:tv-prog var(--dur) linear forwards}
 .tv-home:hover .tv-chip.on .bar{animation-play-state:paused}
 @keyframes tv-prog{to{width:100%}}
-.tv-edit{width:46px;height:62px;border:1px dashed color-mix(in srgb,var(--g-t1) 32%,transparent)!important;color:var(--g-t2)!important;font-size:20px!important}
-.tv-edit:hover{border-color:var(--g-gold)!important;color:var(--g-gold)!important}
-.tv-close{position:absolute;right:5vw;top:20px;font-family:var(--tv-mono);font-size:11px!important;letter-spacing:.3em;color:var(--g-t2)!important}
 :root[data-theme=light] .tv-h1{margin:.1em 0 0;font-family:var(--g-serif-ja);font-weight:400;font-size:120px;line-height:1.12;letter-spacing:-.01em;text-shadow:0 4px 30px #0008;max-height:3.5em}
 @media (prefers-reduced-motion:reduce){.tv-home *{transition:none!important;animation:none!important}}
 
@@ -202,9 +197,6 @@
 .tv-hot-news:hover{border-color:var(--g-gold)!important}
 .tv-hot-img{display:block;aspect-ratio:16/9;background-size:cover;background-position:center;transition:transform .5s cubic-bezier(.2,.8,.2,1),filter .3s}
 .tv-hot-news:hover .tv-hot-img{transform:scale(1.03)}
-.tv-hot-meta{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 11px;background:linear-gradient(180deg,transparent,rgba(8,6,8,.88) 55%);display:grid;gap:4px}
-.tv-hot-meta small{font:500 10.5px/1 var(--u-mono,monospace);letter-spacing:.18em;color:var(--g-gold)}
-.tv-hot-meta b{font:600 13.5px/1.5 var(--g-serif-ja,serif);color:var(--g-t1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tv-daily-pic{position:relative;overflow:hidden}
 .is-sensitive.tv-daily-pic,.is-sensitive .tv-hot-img{filter:blur(14px) saturate(.6) brightness(.7)}
 .tv-daily-pic.is-sensitive{background-clip:padding-box}
@@ -213,7 +205,6 @@
 
 /* 2026-11-12 the top news cover when the left column is short: a lower picture */
 .tv-hot-news.is-compact .tv-hot-img{aspect-ratio:auto;height:92px}
-.tv-hot-news.is-compact .tv-hot-meta{padding-top:18px}
 
 .tv-art-name{position:absolute;inset:auto 8% 12% 8%;font:400 clamp(22px,2.4vw,40px)/1.35 var(--g-serif-ja,serif);color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);letter-spacing:.04em;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
 
@@ -221,9 +212,7 @@
 /* 2026-11-13 (user) depth: far layers carry a fixed blur (never animated), near ones stay sharp; the instant class paints cached blocks without entrances */
 .tv-home.tv-instant *{transition:none!important;animation:none!important}
 .tv-plane[data-z="-200"]{filter:blur(1.6px)}.tv-plane[data-z="-80"]{filter:blur(.7px)}
-.tv-scene,.tv-index{display:none!important}
 /* 2026-11-13 (user) hand of cards along the bottom-right arc */
-.tv-hand{position:absolute;left:40vw;right:0;bottom:0;height:31vh;z-index:7;pointer-events:none}
 .tv-hc{position:absolute;left:0;top:0;width:var(--cw,88px);aspect-ratio:3/4;margin:0;padding:0!important;border:0!important;border-radius:8px!important;background:transparent!important;pointer-events:auto;cursor:pointer;transform-origin:50% 62%;outline:none}
 /* (user: the returning cover flickered) a hand card is shown or hidden in the same frame the flying copy leaves or arrives, never faded */
 .tv-hc-face{position:absolute;inset:0;border-radius:inherit;background-size:cover!important;background-position:center!important;box-shadow:0 16px 28px -14px rgba(0,0,0,.75),0 0 0 1px color-mix(in srgb,var(--g-t1) 16%,transparent)}
@@ -231,19 +220,15 @@
 .tv-hc:hover::after,.tv-hc:focus-visible::after{opacity:1}
 .tv-hc.pinned::before{content:"";position:absolute;top:-5px;right:-5px;z-index:1;width:9px;height:9px;border-radius:50%;background:var(--g-gold);box-shadow:0 0 0 2px var(--bg)}
 .tv-hc.is-out,.tv-hc.is-wait{opacity:0;pointer-events:none}
-.tv-ghosts{position:absolute;inset:0;pointer-events:none}
 .tv-ghost{position:absolute;left:0;top:0;z-index:8;transform-style:preserve-3d;will-change:transform}
 .tv-ghost.is-trail{will-change:transform,opacity}
 .tv-ghost-face,.tv-ghost-back{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-size:cover!important;background-position:center!important;box-shadow:0 40px 80px -30px #000}
 .tv-ghost-back{transform:rotateY(180deg);display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#3a2418,#140c0a 70%)!important;border:1px solid color-mix(in srgb,var(--g-gold) 45%,transparent)}
 .tv-ghost-back img{width:42%;opacity:.85}
-.tv-home.tv-fly .tv-cover{opacity:0;transition:none}
-.tv-home.empty .tv-hand{display:none}
 @media (prefers-reduced-motion:reduce){.tv-hc{transition:opacity .2s!important}}
 /* 2026-11-13 the field card's soft shadow sits on the table and slides against the pointer (fixed blur, moved with translate only) */
 .tv-cshadow{position:absolute;left:8%;right:2%;top:10%;bottom:-6%;border-radius:14px;background:radial-gradient(closest-side,rgba(0,0,0,.72),rgba(0,0,0,.36) 60%,transparent);transform:translateZ(-40px) scale(1.18);pointer-events:none}
 :root[data-theme="light"] .tv-cshadow{background:radial-gradient(closest-side,rgba(60,40,30,.3),transparent)}
-.tv-home.tv-fly .tv-cshadow{opacity:0}
 
 /* 2026-11-13 (user: "左侧热力图卡片下面有第四张尺寸更大的第一头条", "左下角不要字") no background picture and no text bottom-left: the game name
    steps back while there are games, the left column may run down to the bottom bar (fitLeft keeps it above), and the day's top story is a
@@ -252,7 +237,6 @@
 .tv-hot-news{margin-top:10px}
 .tv-hot-news .tv-hot-img{aspect-ratio:16/9}
 /* (user: "把卡牌往下放 不是要一定显示完的") the hand sits lower and may run off the bottom edge */
-.tv-hand{bottom:-9vh}
 /* activity card without any reading yet: this week as hairline squares (today in gold) and one honest line, no grey year grid */
 .tv-heat-none[hidden],.tv-heat-card.is-empty .tv-heat,.tv-heat-card.is-empty .tv-heatsum{display:none}
 .tv-heat-empty{display:grid;gap:12px;width:297px;max-width:100%;padding:2px 0 6px}
@@ -348,15 +332,6 @@
 @media (prefers-reduced-motion:reduce){.tv-title .tv-h1,.tv-title .tv-meta,.tv-title.in .tv-h1,.tv-title.in .tv-meta{transition:none;transform:none}}
 
 /* 2026-11-14 layout options for the owner to pick from (class lay-a / lay-b / lay-c on .tv-home; the plane box is 112% of the page, so left/top are converted) */
-.tv-home.lay-a .tv-cover,.tv-home.lay-a .tv-pile{left:calc(50% - 22vmin);top:18.5%;width:44vmin}
-.tv-home.lay-a .tv-script{left:calc(50% + 22vmin + 44px);top:20%;height:44%}
-.tv-home.lay-a .tv-figs{top:15vh}
-.tv-home.lay-b .tv-cover,.tv-home.lay-b .tv-pile{left:37.5%;top:14%;width:38vmin}
-.tv-home.lay-b .tv-script{left:calc(37.5% + 38vmin + 44px);top:18%;height:40%}
-.tv-home.lay-b .tv-figs{grid-auto-flow:column;gap:3.4vw;top:7vh;align-items:end}.tv-home.lay-b .tv-more{display:none}
-.tv-home.lay-c .tv-cover,.tv-home.lay-c .tv-pile{left:calc(75% - 19vmin);top:17%;width:38vmin}
-.tv-home.lay-c .tv-script{left:43%;top:26%;height:40%}
-.tv-home.lay-c .tv-figs{grid-auto-flow:column;gap:3.4vw;top:7vh;right:auto;left:44vw;align-items:end}.tv-home.lay-c .tv-more{display:none}
 
 /* 2026-11-15 (user: 标题往下放，主页下面的线也往下放，手牌的卡放大，最左下角只要随机一句话，标题最多三行且完整) */
 .tv-dialog{bottom:2vh;height:6vh;min-height:44px}
