@@ -51,12 +51,12 @@ test('binding a game and showing its first line loads no system font family in t
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'cardinal-font-warmup-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
  const game={pid:42453,exe:path.join(work,'fixture.exe'),title:'Fixture'},text='「おはよう」と彼女は言った。';
- /* CI (#2037, busy runner): 'the bound reader drew the first line' was false. The line is fed at 400 ms on the timeline, but binding
-    (services/reader.cjs) applies the game's profile by switching the hook off ('reader-profile') and on again, and reports activeGame;
-    on a busy machine that finished after 400 ms (seen: activeGame at 586 ms), and a line the hook gets while it is switched off is not
-    shown. As on a player's PC, where the reader is up before the game says anything, the line now comes once the page has had
-    activeGame and the hook's latest state is no longer 'disabled'; the timeline then waits until the reader's own probe shows the line
-    drawn (20 s at most) and takes a sample there, instead of ending at a fixed 1.6 s. */
+ /* CI (#2037, busy runner): 'the bound reader drew the first line' was false. The timeline ended at a fixed 1.6 s; a reader page that
+    is slow (blocked for 1.8 s in a local reproduction) draws the line after that, and no sample showed it. The timeline now waits until
+    the reader's own probe shows the line drawn (20 s at most) and takes a sample there.
+    The line also comes only once binding is complete (the page has had activeGame and the hook's latest state is not 'disabled'), as
+    on a player's PC, where the reader is up before the game says anything. Under load a line fed while binding was still under way
+    was a few times never drawn even after 20 s; the reader was traced to pass it to the page, and the cause was not found. */
  const seen=String(()=>{window.__replayTypes=new Set();const pass=window.__replayEvent;window.__replayEvent=m=>{if(m?.type)window.__replayTypes.add(m.type);
   if(m?.type==='hook'&&typeof m.replacementState==='string')window.__replayHookState=m.replacementState;return pass(m);};});
  const bound=`async()=>{for(const end=Date.now()+20000;Date.now()<end&&!(window.__replayTypes.has('activeGame')&&window.__replayHookState&&window.__replayHookState!=='disabled');)
