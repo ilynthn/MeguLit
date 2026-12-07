@@ -50,7 +50,7 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   assert.ok(fullWidth,'menu finished opening');
   await cdp.evaluate(`document.querySelector('.megulit-cn-dialog[open] [data-menu-key=misc]').click()`);
   let built=false;for(let i=0;i<40&&!built;i++){await sleep(100);built=await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.megulit-look')&&!!document.querySelector('.megulit-cn-dialog[open] .mg-cap-set')&&!!document.querySelector('.megulit-cn-dialog[open] .megulit-reset-zone')`);}
-  assert.ok(built,'外观 page built');
+  assert.ok(built,'外观 page built '+await cdp.evaluate(`JSON.stringify([!!document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]>.megulit-look'),!!document.querySelector('.megulit-cn-dialog[open] .mg-cap-set'),!!document.querySelector('.megulit-cn-dialog[open] .megulit-reset-zone'),document.querySelector('[data-menu-category=misc]')?.firstElementChild?.className])`));
 
   // Structure: one group per panel, with a title; the everyday sliders on the group, the others under 更多; capsule and reset still there.
   const shape=await cdp.evaluate(`(()=>{const misc=document.querySelector('.megulit-cn-dialog[open] [data-menu-category=misc]');
@@ -128,10 +128,11 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   // Preview: the tile of the panel follows its corner radius and opacity as they change.
   for(const p of PANELS){
    const tile=await cdp.evaluate(`(async()=>{const set=(k,v)=>{const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=${p}][data-num-key='+k+']');n.value=String(v);n.dispatchEvent(new Event('change',{bubbles:true}));};
-    /* the card is the panel's live thumbnail (web/panel-look.js): its corners are the radius at the card's scale */
-    const t=document.querySelector('.megulit-cn-dialog[open] [data-look-tile=${p}]'),read=()=>[parseFloat(getComputedStyle(t.querySelector('.pl-panel')).borderTopLeftRadius),getComputedStyle(t.querySelector('.pl-layer')).opacity];
-    const wait=()=>new Promise(r=>setTimeout(r,350));set('radius',3);set('alpha',30);await wait();const a=read();set('radius',25);set('alpha',90);await wait();const b=read();return [Math.round(b[0]/a[0]*3),a[1],b[1]];})()`);
-   assert.deepEqual(tile,[25,'0.3','0.9'],`${p}: preview card repaints`);
+    /* the card is the real panel (web/reader/panel-preview.html, drawn over the cards): its corners and opacity are the values */
+    const d=()=>document.querySelector('.megulit-cn-dialog[open] .megulit-look-real[data-ready]')?.contentDocument,sel={menu:'.megulit-cn-dialog[open]',log:'.megulit-backlog[data-open]',card:'body>.megulit-selection-card'}['${p}'];
+    const read=()=>[parseFloat(getComputedStyle(d().querySelector(sel)).borderTopLeftRadius),getComputedStyle(d().documentElement).getPropertyValue('--megulit-${p}-alpha').trim()];
+    const wait=async want=>{for(let i=0;i<100;i++){if(d()?.querySelector(sel)&&String(read())===want)return;await new Promise(r=>setTimeout(r,50));}};set('radius',3);set('alpha',30);await wait('3,0.3');if(!d()?.querySelector(sel))return ['missing',!!d(),document.querySelectorAll('.megulit-look-real').length,d()&&[...d().body.children].map(n=>n.className).join('|')];const a=read();set('radius',25);set('alpha',90);await wait('25,0.9');const b=read();return [b[0],a[1],b[1]];})()`);
+   assert.deepEqual(tile,[25,'0.3','0.9'],`${p}: the real panel in its card follows the values`);
   }
 
   // Background chips: one click picks the panel's background, saved and applied, and only that chip is selected.
