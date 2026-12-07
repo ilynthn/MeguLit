@@ -8,7 +8,8 @@ const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
 const linovelib = require('./linovelib.cjs');
 const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
-const { alignChapter, chapterEvidence, units } = require('./align.cjs');
+/* 逐句对齐在工作线程里算（align-worker.cjs），服务进程不被一话的对齐卡住 */
+const aligner = require('./align-worker.cjs');
 const { glossary } = require('./gloss.cjs');
 const { simplify } = require('../forms.cjs');
 
@@ -205,7 +206,7 @@ async function chapter(root, request, options) {
           if (!chapters[index] || chapters[index].extra) continue;
           try {
             const page = await zhChapter(root, src, request.zh, chapters[index].id, { chapters, index });
-            ranked.push({ page, index, score: chapterEvidence(ja.blocks, page.blocks) });
+            ranked.push({ page, index, score: await aligner.chapterEvidence(ja.blocks, page.blocks, { signal: options?.signal }) });
           } catch (error) { failed = error; }
         }
         if (!ranked.length && failed) throw failed;
@@ -233,8 +234,10 @@ async function chapter(root, request, options) {
   const runtime = options?.runtime;
   const zhBlocks = result.zh?.blocks || [];
   const glosses = runtime && zhBlocks.length
-    ? await glossary(runtime, units(ja.blocks, 'ja').flatMap(unit => unit.pieces.map(piece => piece.text))) : new Map();
-  result.align = alignChapter(ja.blocks, zhBlocks, { ...(glosses.size ? { glossOf: text => glosses.get(text) } : {}), unfiltered: Boolean(result.zh?.unfiltered) });
+    ? await glossary(runtime, await aligner.pieces(ja.blocks, { signal: options?.signal })) : new Map();
+  try {
+    result.align = await aligner.alignChapter(ja.blocks, zhBlocks, { glosses, unfiltered: Boolean(result.zh?.unfiltered), signal: options?.signal });
+  } catch (error) { return { ...failure(error), side: 'align' }; }
   if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   if (runtime) {
