@@ -22,6 +22,13 @@
 //   ToMe_DRAWRUN engine=siglus origin id=<text area> ox= oy=
 // and every later run of that area carries ox= oy= too (screen x = x0 + ox). rgb= is the colour number through the
 // engine's own colour table (#COLOR_TABLE, 0xFFRRGGBB entries), when the build has the lookup.
+// The name window has a frame of its own (name::frame): its origin is reported the same way, under the name window's
+// glyph vector. A choice item (mwnd.sel / selmsg) is laid out into a temporary and copied into the item, so its runs
+// cannot be matched by address; the item's own frame gives, once it has held for 3 frames and changed,
+//   ToMe_DRAWRUN engine=siglus sel id=<item> n=<glyphs> box=<left>,<top>,<right>,<bottom> ox= oy=
+// (box = the item's click rect, ox oy = where its glyphs' x0 y0 sit, all screen pixels), and
+//   ToMe_DRAWRUN engine=siglus sel gone id=<item>
+// when the item has had no frame for 400 ms (the choice was taken). Items come in the order of their runs.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles of this
 // game's diff in The Seed) or srcHide=<mask> (draw.sourceHide); a watcher thread checks it every 2 s, every 250 ms once
 // the hooks are in. The hooks call the game's own functions in every case; observing only reads the engine's memory
@@ -40,7 +47,7 @@
 #include "MinHook.h"
 #include "SiglusDrawSig.h"
 namespace SiglusDraw {
-static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr;
+static void *OrigPush = nullptr, *OrigClear = nullptr, *OrigFrame = nullptr, *OrigNameFrame = nullptr, *OrigSelFrame = nullptr;
 static SiglusDrawSig::Result Sig;
 static volatile LONG Armed = 0, Installed = 0, Observing = 0, HideMask = 0;
 static bool Permitted=false,Blocked=false;
@@ -62,10 +69,14 @@ static uintptr_t Drawn[32]; static int NDrawn = 0;
 // screen origin per text area (keyed by its glyph vector, like the run ids)
 struct Origin { uintptr_t vec; long ox, oy, cx, cy; int same; bool known, told; };
 static Origin Origins[32]; static int NOrigins = 0;
+// choice items on screen (keyed by the item object): the click rect and glyph origin last told, and when a frame last came
+struct SelItem { uintptr_t item; long box[4], ox, oy, cur[6]; int same, n; bool told; DWORD seen; };
+static SelItem Sels[16]; static int NSels = 0;
 static void ResetPending(){
  RunVec=0;RunRole=RunSrc=-1;RunColor=0;RunRgb=-1;RunNo=0;RunHid=false;
  RunG.clear();RunRuby.clear();LastTick=0;InRuby=false;
  NDrawn=NOrigins=0;memset(Drawn,0,sizeof Drawn);memset(Origins,0,sizeof Origins);
+ NSels=0;memset(Sels,0,sizeof Sels);
 }
 static void RevokeLocked(){Epoch++;Permitted=false;InterlockedExchange(&Observing,0);ResetPending();}
 static Origin *OriginOf(uintptr_t vec, bool make) {
@@ -213,6 +224,57 @@ static void OnFrameUnsafe(uintptr_t msg, const unsigned char *esp) {
     Msg::Log("ToMe_DRAWRUN engine=siglus origin id=%x ox=%ld oy=%ld", (unsigned)vec, ox, oy);
   }
 }
+// one settled origin per text area: 3 frames at the same place and not the one told before
+static void OriginAt(uintptr_t vec, long ox, long oy) {
+  Origin *o = OriginOf(vec, true);
+  if (ox == o->cx && oy == o->cy) o->same++; else { o->cx = ox; o->cy = oy; o->same = 1; }
+  if (o->same == 3 && (!o->told || o->ox != ox || o->oy != oy)) {
+    o->ox = ox; o->oy = oy; o->known = true; o->told = true;
+    Msg::Log("ToMe_DRAWRUN engine=siglus origin id=%x ox=%ld oy=%ld", (unsigned)vec, ox, oy);
+  }
+}
+// at name::frame: ecx = the name window, [esp+4] = param, [esp+10h] / [esp+14h] = x / y
+static void OnNameFrameUnsafe(uintptr_t name, const unsigned char *esp) {
+  LONG epoch=Epoch;long ox, oy;
+  __try {
+    const unsigned char *param = *(const unsigned char *const *)(esp + 4);
+    ox = (long)*(const float *)(param + 0x14) + *(const long *)(esp + 0x10);
+    oy = (long)*(const float *)(param + 0x18) + *(const long *)(esp + 0x14);
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+  if(!Observing||epoch!=Epoch)return;
+  OriginAt(name + (uintptr_t)Sig.nameVec, ox, oy);
+}
+// at selitem::frame: ecx = the item, [esp+4] = param, [esp+14h] / [esp+18h] = x / y. Only a shown item (state 1 / 2) counts.
+static void OnSelFrameUnsafe(uintptr_t item, const unsigned char *esp) {
+  LONG epoch=Epoch;long v[6]; int n = 0;
+  __try {
+    const unsigned char *it = (const unsigned char *)item; int state = *(const int *)it; if (state != 1 && state != 2) return;
+    const unsigned char *param = *(const unsigned char *const *)(esp + 4);
+    long px = (long)*(const float *)(param + 0x14) + *(const long *)(esp + 0x14), py = (long)*(const float *)(param + 0x18) + *(const long *)(esp + 0x18);
+    v[0] = *(const long *)(it + 0x2c) + px; v[1] = *(const long *)(it + 0x30) + py; v[2] = *(const long *)(it + 0x34) + px; v[3] = *(const long *)(it + 0x38) + py;
+    v[4] = *(const long *)(it + 4) + px; v[5] = *(const long *)(it + 8) + py;
+    const unsigned char *b = *(const unsigned char *const *)(it + 0x80), *e = *(const unsigned char *const *)(it + 0x84);
+    n = b && e >= b ? (int)((e - b) / 0x3b4) : 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+  if(!Observing||epoch!=Epoch)return;
+  SelItem *s = nullptr; for (int i = 0; i < NSels; i++) if (Sels[i].item == item) s = &Sels[i];
+  if (!s) { if (NSels == 16) return; s = &Sels[NSels++]; memset(s, 0, sizeof *s); s->item = item; }
+  s->seen = GetTickCount(); s->n = n;
+  if (!memcmp(s->cur, v, sizeof v)) s->same++; else { memcpy(s->cur, v, sizeof v); s->same = 1; }
+  if (s->same == 3 && (!s->told || memcmp(s->box, v, sizeof s->box) || s->ox != v[4] || s->oy != v[5])) {
+    memcpy(s->box, v, sizeof s->box); s->ox = v[4]; s->oy = v[5]; s->told = true;
+    Msg::Log("ToMe_DRAWRUN engine=siglus sel id=%x n=%d box=%ld,%ld,%ld,%ld ox=%ld oy=%ld", (unsigned)item, n, v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+}
+// a choice item without a frame for 400 ms is off the screen
+static void SelIdle() {
+  DWORD now = GetTickCount();
+  for (int i = 0; i < NSels;) {
+    if (now - Sels[i].seen <= 400) { i++; continue; }
+    if (Sels[i].told) Msg::Log("ToMe_DRAWRUN engine=siglus sel gone id=%x", (unsigned)Sels[i].item);
+    Sels[i] = Sels[--NSels];
+  }
+}
 static int ObservationException(DWORD code){return code==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER;}
 static void PushSafe(DWORD ret,const unsigned char *moji,uintptr_t vec,const unsigned char *ebp){__try{OnPushUnsafe(ret,moji,vec,ebp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void ClearSafe(uintptr_t msg){__try{OnClearUnsafe(msg);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
@@ -262,6 +324,14 @@ static void __cdecl OnClear(uintptr_t msg){
 static void __cdecl OnFrame(uintptr_t msg,const unsigned char *esp){
  EnterCriticalSection(&Lock);try{if(Observing)FrameSafe(msg,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
+static void NameFrameSafe(uintptr_t name,const unsigned char *esp){__try{OnNameFrameUnsafe(name,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
+static void SelFrameSafe(uintptr_t item,const unsigned char *esp){__try{OnSelFrameUnsafe(item,esp);}__except(ObservationException(GetExceptionCode())){ResetPending();}}
+static void __cdecl OnNameFrame(uintptr_t name,const unsigned char *esp){
+ EnterCriticalSection(&Lock);try{if(Observing)NameFrameSafe(name,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+}
+static void __cdecl OnSelFrame(uintptr_t item,const unsigned char *esp){
+ EnterCriticalSection(&Lock);try{if(Observing)SelFrameSafe(item,esp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+}
 static void Handle(int src,int add,uintptr_t vec,const Moji &m){
  EnterCriticalSection(&Lock);try{if(Observing)HandleUnsafe(src,add,vec,m);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
 }
@@ -287,6 +357,52 @@ static __declspec(naked) void FrameGate() {
     popad
     popfd
     jmp dword ptr [OrigFrame]
+  }
+}
+static __declspec(naked) void NameFrameGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr ObserverMxcsr
+    cld
+    lea eax,[ebx+36]
+    push eax
+    push dword ptr [ebx+24]
+    call OnNameFrame
+    add esp,8
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [OrigNameFrame]
+  }
+}
+static __declspec(naked) void SelFrameGate() {
+  __asm {
+    pushfd
+    pushad
+    mov ebx,esp
+    sub esp,527
+    and esp,0xfffffff0
+    fxsave [esp]
+    fninit
+    ldmxcsr ObserverMxcsr
+    cld
+    lea eax,[ebx+36]
+    push eax
+    push dword ptr [ebx+24]
+    call OnSelFrame
+    add esp,8
+    fxrstor [esp]
+    mov esp,ebx
+    popad
+    popfd
+    jmp dword ptr [OrigSelFrame]
   }
 }
 static __declspec(naked) void PushGate() {
@@ -374,7 +490,7 @@ static bool FindInImage(uintptr_t base) {
   return true;
 }
 // a run nobody continued for 150 ms is complete (Siglus lays out a whole print at once)
-static void IdleSafe(){__try{if(!RunG.empty()&&GetTickCount()-LastTick>150)Flush();}__except(ObservationException(GetExceptionCode())){ResetPending();}}
+static void IdleSafe(){__try{if(!RunG.empty()&&GetTickCount()-LastTick>150)Flush();SelIdle();}__except(ObservationException(GetExceptionCode())){ResetPending();}}
 static void FlushIdle(){EnterCriticalSection(&Lock);try{if(Observing)IdleSafe();}catch(...){ResetPending();}LeaveCriticalSection(&Lock);}
 static bool Install() {
   if(Installed)return true;if(Blocked)return false;
@@ -386,8 +502,10 @@ static bool Install() {
     Blocked=true;Msg::Log("ToMe_DRAWRUN engine=siglus off: hook failed at push %x clear %x",Sig.push,Sig.clear);return false;
   }
   bool frame=Sig.frame&&MH_CreateHook((void *)(uintptr_t)Sig.frame,(void *)FrameGate,&OrigFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.frame)==MH_OK;
+  bool nameFrame=Sig.nameFrame&&MH_CreateHook((void *)(uintptr_t)Sig.nameFrame,(void *)NameFrameGate,&OrigNameFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.nameFrame)==MH_OK;
+  bool selFrame=Sig.selFrame&&MH_CreateHook((void *)(uintptr_t)Sig.selFrame,(void *)SelFrameGate,&OrigSelFrame)==MH_OK&&MH_EnableHook((void *)(uintptr_t)Sig.selFrame)==MH_OK;
   InterlockedExchange(&Installed,1);
-  Msg::Log("ToMe_DRAWRUN engine=siglus on: push %x add_msg %x clear %x frame %x colors %x vec=%x sites=%d adds=%d",Sig.push,Sig.addMsg,Sig.clear,frame?Sig.frame:0,Sig.colors,Sig.vec,Sig.nSites,Sig.nAdds);
+  Msg::Log("ToMe_DRAWRUN engine=siglus on: push %x add_msg %x clear %x frame %x colors %x vec=%x sites=%d adds=%d name %x sel %x",Sig.push,Sig.addMsg,Sig.clear,frame?Sig.frame:0,Sig.colors,Sig.vec,Sig.nSites,Sig.nAdds,nameFrame?Sig.nameFrame:0,selFrame?Sig.selFrame:0);
   return true;
 }
 static bool RolesFromControl(const unsigned char *bytes,size_t length){
