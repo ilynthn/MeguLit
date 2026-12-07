@@ -38,6 +38,7 @@ function speakerName(raw){const n=String(raw||'').replace(/[\x00-\x1f]/g,'').rep
    a quote with a line break, ideographic space or colon in between, and – for names already seen – 名前「…」 and a bare
    名前 line. Returns {name,text}; text is '' when the string was only a name. */
 /* side-stream text waits this long for the dialogue line of the same moment before it may be art text */const AUX_ART_DELAY_MS=120;/* a name-like side-stream text this soon after a quoted line without a speaker is that line's name (noteAuxName) */const AUX_NAME_LATE_MS=400;/* a side-stream line from further back than this many lines, with no line for this long after it, is a screen of past lines (pastScreenAux) */const PAST_LINE_AGE=30,PAST_SCREEN_MS=800;
+/* a line of this many characters (no white space) is a sentence for the glued-LOG rule below; 「うん」 / 「はい」 are not */const GLUED_SENTENCE=6;
 /* OCR read lines (2026-11-19): a read group waits this long for the rest of the screen's groups; this many groups at once is a menu or settings page; a hook line this recent is current; the same text again within this long is the same screen */
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
@@ -1128,8 +1129,9 @@ class HookNative{
    /* 2026-12-08 (live 千恋＊万花, KiriKiri Z + TextRender, 1.4.37: opening the game's backlog showed 「え？　あ、そうでしたね」「そろそろ着きますけど、どこで
       止めますか？」飛び起きた俺は…「お客さんってば」 as ONE new line over the backlog). The backlog decodes its visible entries again in one burst and the
       bridge hands the burst over as a single text: five earlier lines glued together, so no key above matched an earlier line. A text made of
-      nothing but two or more earlier lines, arriving while the story has not moved on for 2 s (the same evidence as above), is the LOG. */
-   if(!L.seen.has(key)&&key.length>=12&&(L.active||now-(progressWas||0)>=2000)&&HookNative.gluedLines(key,L.seen)){
+      nothing but lines read lately (the last 40, as above), at least two of them real sentences, arriving while the story has not moved on
+      for 2 s (the same evidence as above), is the LOG. Short lines alone (「うん」「はい」) never make one: a new line built of them is read. */
+   if(!L.seen.has(key)&&key.length>=12&&(L.active||now-(progressWas||0)>=2000)&&HookNative.gluedLines(key,recent)){
     L.progressAt=progressWas; /* a replay is no progress of the story */
     if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
     clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
@@ -1761,10 +1763,11 @@ class HookNative{
   const now=this.now(),late=!!this.nameLate&&now-this.nameLate.at<AUX_NAME_LATE_MS,A=(this.auxNames||[]).filter(x=>now-x.at<2000);A.push({text:n,at:now,late});if(A.length>24)A.shift();this.auxNames=A;
   if(late&&!this.nameLateTimer){this.nameLateTimer=setTimeout(()=>{this.nameLateTimer=null;this.resolveLateName();},60);this.nameLateTimer.unref?.();}}
  static pickAuxName(A){const count=new Map();for(const x of A)count.set(x.text,(count.get(x.text)||0)+1);let best=null;for(const x of A)if(!best||count.get(x.text)>=count.get(best.text))best=x;return best;}
- /* the text is exactly two or more of the lines read before, one after the other (their keys: no white space); the longest chain of lines wins */
- static gluedLines(key,seen){const n=key.length,parts=new Int32Array(n+1).fill(-1);parts[0]=0;
-  for(let p=0;p<n;p++){if(parts[p]<0)continue;for(const line of seen.keys()){const l=line.length;if(l<2||p+l>n||!key.startsWith(line,p))continue;if(parts[p]+1>parts[p+l])parts[p+l]=parts[p]+1;}}
-  return parts[n]>=2;}
+ /* the text is exactly some of these lines, one after the other (their keys: no white space), and at least two of them are sentences of
+    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares */
+ static gluedLines(key,lines){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
+  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE?1:0);if(v>long[p+l])long[p+l]=v;}}
+  return long[n]>=2;}
  /* 2026-11-29 (群友: 人名也会被隐藏; owner: 分引擎) an engine that declares where its speaker name comes from (profile hide.nameChannel) keeps the
     game's own name plate out of the hide; for every other engine, while the game's text is hidden (not read mode, not the game drawing
     the translation itself), the reader shows the speaker it knows just above its own line */

@@ -34,6 +34,17 @@ test('the backlog\'s entries arriving glued in one text are the native LOG, not 
  f.line('「わざわざイヌツキの土地に祭りを見に来るなんて、不心得者が増えたもんだよ、まったく……」');
  assert.equal(f.read().at(-1),'「わざわざイヌツキの土地に祭りを見に来るなんて、不心得者が増えたもんだよ、まったく……」');assert.equal(f.read().length,BACKLOG.length+1);
 });
+test('a new line built of earlier short lines is read as usual; lines read long ago do not count',t=>{
+ const f=fixture(t);for(const s of ['「うん」','「はい」','「お客さんってば」']){f.line(s);f.tick(2500);}
+ /* two interjections said again in one line (not in the order of a page drawn again): a sentence of the story, however short its parts */
+ f.line('「はい」「うん」');assert.deepEqual(f.log(),[]);assert.equal(f.read().at(-1),'「はい」「うん」');f.tick(2500);
+ /* one real sentence and a short one: still not the LOG (two sentences are needed) */
+ f.line('「うん」「お客さんってば」');assert.deepEqual(f.log(),[]);assert.equal(f.read().at(-1),'「うん」「お客さんってば」');f.tick(2500);
+ /* 40 lines later the old sentences are out of the recent list: glued together they are a line again */
+ const old=['「あっ、はい。なんですか？」','飛び起きた俺は、前に座っている運転手に返事をする。'];for(const s of old){f.line(s);f.tick(2500);}
+ for(let i=0;i<41;i++){f.line('これは'+i+'番目の新しい台詞です。');f.tick(2500);}
+ const n=f.read().length;f.line(old.reverse().join(''));assert.deepEqual(f.log(),[]);assert.equal(f.read().length,n+1);
+});
 test('a text with anything new in it, or arriving while the story moves on, is not the LOG',t=>{
  const f=fixture(t);for(const s of BACKLOG.slice(0,3)){f.line(s);f.tick(2500);}
  /* a page that grew by a sentence: earlier lines and a new one */
