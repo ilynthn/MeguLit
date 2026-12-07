@@ -29,7 +29,7 @@ LunaHook 的表是按作品写死地址的，表里没有的作品就没有钩�
 | OZMAFIA!! -vivace- 的自研引擎 | 主程序里没有上面任何一种引擎的字样；脚本解释器按 3 个字符的指令码分派（`0x80059DF0` 起的大 switch） | LunaHook 表里的 `80058544` 在画字调用前：x1 是 Shift-JIS 字符串，后面跟画面坐标和缩放 | 整串直读，Shift-JIS 原地换等长空白 | 无 | 未实机，只此一部 |
 | 其他引擎（KiriKiri Z 移植、Siglus 移植、PROTOTYPE / ENTERGRAM 等移植框架、MAGES 的 Switch 移植） | 还认不出：没有样本 | 只有 LunaHook 表里按作品写的地址 | 表里是直读整串的行可写回 | 无 | 表里有的作品未实机，表里没有的作品没有钩子 |
 
-样本情况（2026-12-08）：下载工在允许的来源名单里查过，MAGES.（CHAOS;CHILD、この世の果てで恋を唄う少女YU-NO）、PROTOTYPE（CLANNAD、Summer Pockets）、ENTERGRAM（千恋＊万花、9-nine-）、KiriKiri Z 移植（ATRI -My Dear Moments-、9-nine-）、Siglus 移植（Summer Pockets REFLECTION BLUE、クドわふたー Converted Edition）这几类的 Switch 版都只有 eShop 的购买版，名单上的站点没有可下的 XCI / NSP；名单里只有乙女向的站点收了 Switch 游戏。所以这几行只能等有样本再做。本机现有的 Switch 样本：ときめきメモリアル Girl's Side 4th Heart（Unity）、OZMAFIA!! -vivace-（自研引擎）、ピオフィオーレの晩鐘 -Ricordo-（オトメイト引擎）。
+样本情况（2026-12-08）：下载工在允许的来源名单里查过，MAGES.（CHAOS;CHILD、この世の果てで恋を唄う少女YU-NO）、PROTOTYPE（CLANNAD、Summer Pockets）、ENTERGRAM（千恋＊万花、9-nine-）、KiriKiri Z 移植（ATRI -My Dear Moments-、9-nine-）、Siglus 移植（Summer Pockets REFLECTION BLUE、クドわふたー Converted Edition）这几类的 Switch 版都只有 eShop 的购买版，名单上的站点没有可下的 XCI / NSP；名单里只有乙女向的站点收了 Switch 游戏。所以这几行只能等有样本再做。本机现有的 Switch 样本：ときめきメモリアル Girl's Side 4th Heart（Unity）、OZMAFIA!! -vivace-（自研引擎）、ピオフィオーレの晩鐘 -Ricordo-（オトメイト引擎）、Blackish House sideA→ -Retour-（Unity，LunaHook 表里是直读 `System.String` 字符区 x0+0x14 的 UTF-16 行，可写回；它要 `master_key_13`，本机模拟器的密钥只到 `master_key_12`，解不开主程序，也还跑不起来）。
 
 ## 读法分类
 
