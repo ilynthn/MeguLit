@@ -68,7 +68,7 @@ const patchFile=dir=>{let names;try{names=fs.readdirSync(dir);}catch{return '';}
 
 const catsystem2={
  id:'catsystem2',hint:'scene.int（汉化：cnscene.int）',
- scenes(dir,root=appRoot){
+ scenes(dir,{root=appRoot}={}){
   if (!sceneFile(dir)) return [];
   const key=JSON.stringify([dir,...catsystem2.semanticSources(dir,root).map(file=>[file,stat(file)])]);
   if (!memo.has(key)) {

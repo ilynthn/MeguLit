@@ -4,6 +4,7 @@
    ('' = narration), the script index stores it and the provider gives it with a resolved line. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
 const cs2=require('../services/original-engines/catsystem2.cjs'),original=require('../services/original-text.cjs');
+const {probeGame}=require('../services/adapter-probe-core.cjs');
 const {encodeSjis}=require('../services/original-engines/kit.cjs');
 const strings=items=>Buffer.concat(items.map(([c,b])=>Buffer.concat([Buffer.from([1,c]),b,Buffer.from([0])])));
 const scene=items=>{const body=Buffer.concat([Buffer.alloc(16),strings(items)]),z=zlib.deflateSync(body),head=Buffer.alloc(16);
@@ -37,4 +38,14 @@ test('CatSystem2: the script index keeps the speakers and the provider gives the
  assert.equal(p.resolve(LINES[0])?.speaker,'九条');
  assert.equal(p.resolve(LINES[2])?.speaker,'アヤメ');
  assert.equal(p.resolve(LINES[1])?.speaker,undefined,'narration has no speaker');
+});
+
+test('CatSystem2: the adapter probe reads the same Japanese lines as the original text reader',t=>{
+ const {dir,exe}=game(t);
+ const probe=probeGame({dir,executable:exe,title:'CatSystem2 fixture'});
+ const {error,scenes,japaneseLines}=probe.engines.find(engine=>engine.id==='catsystem2');
+ assert.deepEqual({error,scenes,japaneseLines},{error:'',scenes:1,japaneseLines:LINES.length});
+ assert.equal(probe.step,'ok');
+ assert.equal(probe.detected,'catsystem2');
+ assert.deepEqual(original.ADAPTERS.catsystem2.read(dir).lines,LINES);
 });
