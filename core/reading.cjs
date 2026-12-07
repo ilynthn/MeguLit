@@ -7,12 +7,12 @@ const hasKanji=s=>/[\p{Script=Han}々〆]/u.test(s||'');
 const SINGLE_KANJI=/^[\p{Script=Hiragana}\p{Script=Katakana}ー]*(\p{Script=Han})[\p{Script=Hiragana}\p{Script=Katakana}ー]*$/u;
 /* Readings consumers may show: settled by the dictionary, read from a number and its counter or a VNDB character name, not the tokenizer's guess. */
 const settled=t=>t?.readingSource==='dictionary'||t?.readingSource==='number'||t?.readingSource==='name'||t?.readingSource==='context'||t?.readingSource==='game';function pronunciation(s){return kana(s).replace(/([おこそとのほもよろごぞどぼぽょ])(?:う|お)/g,'$1ー').replace(/([うくすつぬふむゆるぐずづぶぷゅ])う/g,'$1ー').replace(/([いきしちにひみりぎじぢびぴ])い/g,'$1ー').replace(/[びぴ]/g,'ひ').replace(/[ぶぷ]/g,'ふ');}
-function createReadingResolver(file=require('node:path').join(require('./paths.cjs').resources,'jmdict.json')){
-  let index;
-  function load(){
-    if(index)return;index=new Map();
-    /* the entries are parsed once for this index and core/learning-native.cjs's lookup index (core/jmdict-file.cjs) */
-    try{for(const entry of require('./jmdict-file.cjs').entries(file)){
+/* The reading index of a list of JMdict entries: spelling -> its kana readings (headed: those of entries the spelling heads;
+   attested: for a single-kanji spelling, the readings not restricted away from it). Built here from jmdict.json, or ahead of
+   time into the dictionary index (core/jmdict-index.cjs) with this same function. */
+function readingIndex(entries){
+  const index=new Map();
+  for(const entry of entries){
       if(!Array.isArray(entry.spellings)||!Array.isArray(entry.readings))continue;
       for(const [k,spelling] of entry.spellings.entries()){if(typeof spelling!=='string'||!hasKanji(spelling))continue;const list=index.get(spelling)||[];if(!list.headed)list.headed=new Set();
         // Entries headed by this spelling are its own readings; entries listing it only as a variant (下る for 降る) are secondary.
@@ -22,7 +22,19 @@ function createReadingResolver(file=require('node:path').join(require('./paths.c
           if(attested&&!entry.re_nokanji?.[i]&&(!restricted?.length||restricted.includes(spelling)))attested.add(v);}
         if(list.length)index.set(spelling,list);
       }
-    }}catch{}
+  }
+  return index;
+}
+function createReadingResolver(file){
+  /* the default dictionary may come from the prebuilt index (core/jmdict-index.cjs): no parse of jmdict.json */
+  const own=file===undefined;file??=require('node:path').join(require('./paths.cjs').resources,'jmdict.json');
+  let index;
+  function load(){
+    if(index)return;
+    if(own){const built=require('./jmdict-index.cjs').open();if(built){index=built.readings;return;}}
+    index=new Map();
+    /* the entries are parsed once for this index and core/learning-native.cjs's lookup index (core/jmdict-file.cjs) */
+    try{index=readingIndex(require('./jmdict-file.cjs').entries(file));}catch{}
   }
   function choose(surface,expected,strict=false){
     const list=index.get(surface);if(!list?.length)return '';
@@ -94,4 +106,4 @@ function createReadingResolver(file=require('node:path').join(require('./paths.c
 }
 let shared;
 function defaultReadingResolver(){return shared??=createReadingResolver();}
-module.exports={createReadingResolver,defaultReadingResolver,pronunciation,settled,SINGLE_KANJI};
+module.exports={createReadingResolver,defaultReadingResolver,readingIndex,pronunciation,settled,SINGLE_KANJI};

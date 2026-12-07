@@ -75,6 +75,9 @@ function furigana(text){
  fs.writeFileSync(path.join(out,'jmdict.json'),JSON.stringify(zh));
  fs.writeFileSync(path.join(out,'jmdict.english.json'),JSON.stringify(en));
  const fmap=furigana(fs.readFileSync(fu,'utf8'));fs.writeFileSync(path.join(out,'jmdict-furigana.json'),JSON.stringify(fmap));
+/* the dictionary index of these two files (core/jmdict-index.cjs): a runtime pack that carries it beside them starts reading
+   without parsing them; a runtime without it builds the same file in the cache on the first start */
+{const J=require('../core/jmdict-index.cjs'),file=path.join(out,J.SHIPPED);fs.rmSync(file,{force:true});J.build(J.sourceFiles(out),file);}
  const info={jmdict:created,entries:entries.length,chineseFromPrevious:zh.filter(e=>!e.definitions_lang).length,englishOnly:zh.filter(e=>e.definitions_lang).length,furigana:Object.keys(fmap).length,sources:SOURCES};
  fs.writeFileSync(path.join(out,'jmdict.version.json'),JSON.stringify(info,null,1));console.log(JSON.stringify(info));
 })().catch(e=>{console.error(e.message);process.exit(1);});
