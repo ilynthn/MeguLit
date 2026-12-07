@@ -59,7 +59,8 @@ const api = async (action, args) => {
     return window.failCheck === args.chapter ? { error: 'WEBNOVEL_UNREACHABLE' } : structuredClone(verdicts[args.chapter]);
   }
   if (action === 'novel_web_chapter') {
-    const verdict = verdicts[args.chapter];
+    /* window.partial：这一话的汉化只导了一部分（汉化都对得上，原文大半没有译文） */
+    const verdict = window.partial === args.chapter ? { perfect: false, reason: 'edition', coverage: { ja: .4, zh: .98 }, zhIndex: verdicts[args.chapter].zhIndex } : verdicts[args.chapter];
     const found = args.zh && verdict.perfect !== null;
     return { ja: { url: 'https://example.invalid/ja' }, zh: found ? { complete: true, url: '', route: 'import' } : null, zhIndex: found ? verdict.zhIndex : undefined, volumePictures: [],
       align: { rows: rows(args.chapter), perfect: found ? verdict.perfect : false, reason: found ? verdict.reason : 'none', coverage: verdict.coverage, stats: { ja: 6, zh: 6, ok: 6, missing: 0, extra: 0, joined: 0, truncated: 0 } } };
@@ -202,6 +203,16 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     assert.deepEqual((await calls('novel_web_import')).at(-1), { id: 'n0000aa', paths: ['D:/下载/雨天的旧书店.txt'] });
     await ev("until(() => calls.filter(([name]) => name === 'novel_web_chapter').length === 2 && !nv._state().reading.loading)");
     assert.equal(await ev("nv._state().view"), 'read', '在阅读页导入完还留在阅读页');
+
+    /* 读过的一话回到目录就有标记（不用点检查）；汉化都对得上、只是原文大半没译文的，说的是「这一话没导全」 */
+    await ev("mount(); 1");
+    await ev("until(() => panel().hasAttribute('data-imported'))");
+    await ev("window.partial = '1'; document.querySelector('.nw-toc [data-nw-read=\"0\"]').click(); until(() => nv._state().reading?.parts.length && !nv._state().reading.loading)");
+    await ev("document.querySelector('[data-nwb-back]').click(); until(() => document.querySelector('.nw-toc [data-fit]'))");
+    assert.equal(await ev("document.querySelector('.nw-toc [data-nw-read=\"0\"] [data-fit=no]').title"),
+      '汉化只有这一话的一部分：原文只有 40% 找到了对应的译文，汉化本身都对得上。多半是这一话没有导全。读这一话时不用这份汉化。');
+    assert.equal(await ev("text('[data-nw-import-status]')"), '检查了 1 话：0 话逐句对上，1 话对不上');
+    await ev('window.partial = null; 1');
 
     /* 移除：只告诉服务删它自己存的那份，回到原来的配对 */
     await ev("mount(); 1");

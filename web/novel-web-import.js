@@ -24,6 +24,7 @@ const messages = {
     checkFailed: '检查中断了：原文没取到。',
     good: '逐句对上了', bad: '对不上',
     why: (ja, zh) => `这一话的汉化和原文差得太多：原文只有 ${ja}% 找到了对应的译文，汉化只有 ${zh}% 用得上。多半不是同一个版本，或者有大段增删。读这一话时不用这份汉化。`,
+    part: ja => `汉化只有这一话的一部分：原文只有 ${ja}% 找到了对应的译文，汉化本身都对得上。多半是这一话没有导全。读这一话时不用这份汉化。`,
   },
   ja: {
     entry: '翻訳を取り込む',
@@ -44,6 +45,7 @@ const messages = {
     checkFailed: '確認を中断しました：原文を取得できませんでした。',
     good: '文ごとに対応', bad: '対応しません',
     why: (ja, zh) => `この話は翻訳と原文の違いが大きすぎます：原文の ${ja}% にしか訳文が見つからず、翻訳の ${zh}% しか使えません。版が違うか、大きな加筆・削除があるようです。この話ではこの翻訳を使いません。`,
+    part: ja => `翻訳はこの話の一部しかありません：原文の ${ja}% にしか訳文が見つかりませんが、翻訳そのものは対応しています。この話の取り込みが足りないようです。この話ではこの翻訳を使いません。`,
   },
   en: {
     entry: 'Import a translation',
@@ -64,6 +66,7 @@ const messages = {
     checkFailed: 'The check stopped: the original could not be fetched.',
     good: 'Lines up sentence by sentence', bad: 'Does not line up',
     why: (ja, zh) => `This episode differs too much from the original: only ${ja}% of the original found a matching translation and only ${zh}% of the translation is usable. It is probably another edition, or has large additions or cuts. This translation is not used for this episode.`,
+    part: ja => `The translation covers only part of this episode: only ${ja}% of the original found a matching translation, while the translation itself lines up. The episode was probably not imported in full. This translation is not used for this episode.`,
   },
 };
 export const importMessages = locale => messages[locale] || messages.zh;
@@ -144,7 +147,9 @@ export function createImporter(ctx) {
     if (verdict === true) return `<span class="nw-fit" data-fit="yes" title="${esc(m.good)}" aria-label="${esc(m.good)}">✓</span>`;
     if (verdict !== false) return '';
     const share = work.coverage?.[chapter.id] || [0, 0];
-    return `<span class="nw-chip" data-tone="warn" data-fit="no" title="${esc(m.why(percent(share[0]), percent(share[1])))}">${esc(m.bad)}</span>`;
+    /* 汉化本身都对得上、只是原文大半没有译文：是这一话没导全，不是版本不同 */
+    const reason = share[1] >= 0.9 && share[0] < 0.8 ? m.part(percent(share[0])) : m.why(percent(share[0]), percent(share[1]));
+    return `<span class="nw-chip" data-tone="warn" data-fit="no" title="${esc(reason)}">${esc(m.bad)}</span>`;
   }
 
   /* 检查一话一话地出结果：只改配对卡上的进度和那一话的标记，不重画整页（页面不跳，封面不闪） */
