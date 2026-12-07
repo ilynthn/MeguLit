@@ -5,22 +5,19 @@
      with its line texture, the home glow) that follows every control at once;
    - 背景图片: the switch and the three actions as one row of glass capsules;
    - 首页光效 and its speed, moved here from 常规与外观 (still the preferences glow / glowSpeed);
-   - 背景效果: blur, dimming, saturation, and 背景细线纹理, the horizontal lines of the home page glass (its stripe value, the
-     page-veils "条纹", which only 页面玻璃 → 自定义 or 按页面单独调整 used to reach).
+   - 背景效果: blur, dimming, saturation, and 所有页面的背景细线, the horizontal lines on the glass of every page (the
+     glassLines preference; 2026-12-08 it was the home page's own stripe, and 社区 / 历史 kept the lines of the global look).
    The schema rows (blur / dim / saturate) stay in the background form, so its autosave and the search work as before; the
    controls added here have no name and save through their own preference calls. */
-import {veilOf,veilOwnPages} from './page-veils.js';
+import {veilOf,glassLines} from './page-veils.js';
 const WORDS={
- zh:{lead:'管首页背后的图片、压暗、模糊和光效，改了立刻在左边的预览和首页生效',satHelp:'背景图的颜色浓淡，100 是原图，0 是黑白',speedHelp:'光在首页流动的快慢，越大越快',preview:'主页预览',image:'背景图片',effects:'背景效果',glow:'首页光效',glowHelp:'取上次游玩封面的颜色，从顶部栏向下蔓延',speed:'光效速度',lines:'背景细线纹理',linesHelp:'主页玻璃上的横向细线，0 是没有',greeting:'晚上好'},
- en:{lead:'The picture behind the home page, its dimming, blur and the home glow. Changes show at once in the preview on the left and on the home page',satHelp:'How colourful the picture is; 100 is as it is, 0 is black and white',speedHelp:'How fast the glow moves on the home page; higher is faster',preview:'Home preview',image:'Background image',effects:'Background effects',glow:'Home glow',glowHelp:'Colours from the last-played cover, spreading down from the top bar',speed:'Glow speed',lines:'Fine line texture',linesHelp:'Horizontal lines on the home glass; 0 is none',greeting:'Good evening'},
- ja:{lead:'ホームの背景画像、暗さ・ぼかし・ホームの光。変更は左のプレビューとホームにすぐ反映されます',satHelp:'背景画像の色の濃さ。100 で元のまま、0 で白黒',speedHelp:'ホームで光が流れる速さ。大きいほど速い',preview:'ホームのプレビュー',image:'背景画像',effects:'背景の効果',glow:'ホームの光',glowHelp:'前回のゲームの表紙の色がトップバーから広がります',speed:'光の速さ',lines:'背景の細い線',linesHelp:'ホームのガラスに入る横の細線。0 で線なし',greeting:'こんばんは'}};
+ zh:{lead:'管首页背后的图片、压暗、模糊和光效，改了立刻在左边的预览和首页生效',satHelp:'背景图的颜色浓淡，100 是原图，0 是黑白',speedHelp:'光在首页流动的快慢，越大越快',preview:'主页预览',image:'背景图片',effects:'背景效果',glow:'首页光效',glowHelp:'取上次游玩封面的颜色，从顶部栏向下蔓延',speed:'光效速度',lines:'所有页面的背景细线',linesHelp:'首页、社区、历史等所有页面共用这一个值，0 是没有',greeting:'晚上好'},
+ en:{lead:'The picture behind the home page, its dimming, blur and the home glow. Changes show at once in the preview on the left and on the home page',satHelp:'How colourful the picture is; 100 is as it is, 0 is black and white',speedHelp:'How fast the glow moves on the home page; higher is faster',preview:'Home preview',image:'Background image',effects:'Background effects',glow:'Home glow',glowHelp:'Colours from the last-played cover, spreading down from the top bar',speed:'Glow speed',lines:'Background lines on every page',linesHelp:'One value for every page: home, community, history…; 0 is none',greeting:'Good evening'},
+ ja:{lead:'ホームの背景画像、暗さ・ぼかし・ホームの光。変更は左のプレビューとホームにすぐ反映されます',satHelp:'背景画像の色の濃さ。100 で元のまま、0 で白黒',speedHelp:'ホームで光が流れる速さ。大きいほど速い',preview:'ホームのプレビュー',image:'背景画像',effects:'背景の効果',glow:'ホームの光',glowHelp:'前回のゲームの表紙の色がトップバーから広がります',speed:'光の速さ',lines:'全ページの背景の細い線',linesHelp:'ホーム・コミュニティ・履歴など全ページ共通。0 で線なし',greeting:'こんばんは'}};
 export const homeBackgroundWords=locale=>WORDS[locale]||WORDS.zh;
 const num=(v,f)=>Number.isFinite(Number(v))?Number(v):f;
-/* what the 背景细线纹理 slider writes: the home page's own values (it keeps the opacity and blur it had, and stops following
-   the global 页面玻璃), so the lines change on the home page only, as the label and the preview say */
-export function homeLinesPatch(prefs,s){
- return {pageVeils:{home:{...veilOf(prefs,'home'),s}},pageVeilOwn:[...new Set([...veilOwnPages(prefs),'home'])]};
-}
+/* what the 所有页面的背景细线 slider writes: the one stripe value every page draws; the page glass settings stay as they were */
+export function homeLinesPatch(prefs,s){return {glassLines:s};}
 const cell=(cls,key,label,help,control)=>`<label class="settings-row sc-cell ${cls}" data-search-key="${key}" title="${help}"><span class="setting-description"><span class="settings-label">${label}</span><small class="settings-help">${help}</small></span>${control}</label>`;
 const slider=(min,max,step,value,label)=>`<span class="setting-slider"><input type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}"><input type="number" min="${min}" max="${max}" step="${step}" value="${value}" aria-label="${label}"></span>`;
 export function mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed,onSaved}){
@@ -63,7 +60,7 @@ export function mountHomeBackground({content,form,controls,toggle,api,locale,toa
  pair(speed,speedNum,(v,ms)=>{document.documentElement.style.setProperty('--glow-speed',v);paint();save({glowSpeed:v},ms);},350);
  pair(lines,linesNum,(v,ms)=>{paint();save(homeLinesPatch(prefs,v/100),ms);},350);
  api('preferences').then(p=>{if(!page.isConnected)return;prefs=p||{};glowBox.checked=prefs.glow!==false;speed.value=String(num(prefs.glowSpeed,1));speedNum.value=String(Number(Number(speed.value).toFixed(2)));
-  const s=Math.round((veilOf(prefs,'home')?.s||0)*100);lines.value=String(s);linesNum.value=String(s);paint();}).catch(()=>toast(failed));
+  const s=Math.round(glassLines(prefs)*100);lines.value=String(s);linesNum.value=String(s);paint();}).catch(()=>toast(failed));
  /* the picture arrives after the page is drawn (and changes with 选择图片 / 恢复默认背景) */
  const backdrop=document.querySelector('.app-backdrop');if(backdrop){const watch=new MutationObserver(()=>{if(!page.isConnected){watch.disconnect();return;}paint();});watch.observe(backdrop,{attributes:true,attributeFilter:['style']});}
  paint();

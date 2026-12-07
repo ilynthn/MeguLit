@@ -294,6 +294,16 @@ function cleanVeilOwn(p){
   const stored=p.pageVeils&&typeof p.pageVeils==='object'?p.pageVeils:{};
   return Object.entries(PAGE_VEILS).filter(([k,d])=>{if(!stored[k]||typeof stored[k]!=='object')return false;const v=cleanVeil(stored[k],d);return v.a!==d.a||v.s!==d.s||v.b!==d.b;}).map(([k])=>k);
 }
+/* 2026-12-08 the fine horizontal lines on the page glass are one setting for every page (glassLines, 0-1), set in 主页背景 →
+   所有页面的背景细线; the glass presets and per-page values no longer carry their own stripe. Preferences from before this take
+   the home page's own stripe when home was set on its own (where #1962's slider wrote it), else what the global look gave
+   (浓郁 .12, 自定义 its own value, 标准 / 清透 none). */
+function cleanGlassLines(p,own){
+  if(Number.isFinite(p.glassLines))return Math.max(0,Math.min(1,p.glassLines));
+  if(own.includes('home'))return cleanVeil(p.pageVeils&&p.pageVeils.home,PAGE_VEILS.home).s;
+  const preset=VEIL_PRESETS.includes(p.pageVeilPreset)?p.pageVeilPreset:'standard';
+  return preset==='custom'?cleanVeil(p.pageVeilCustom,VEIL_CUSTOM).s:preset==='rich'?.12:0;
+}
 function normalizeHomeFontScale(value) {
   if (!Number.isFinite(value)) return 1;
   const clamped = Math.max(0.85, Math.min(1.3, value));
@@ -304,7 +314,7 @@ function normalizeHomeFontScale(value) {
 function publicPreferences(root) {
   const p=readJSON(path.join(root,'data','preferences.json'));
   const veil=(v,d,max)=>Number.isFinite(v)?Math.max(0,Math.min(max,v)):d;
-  return { homeShowcase:cleanHomeShowcase(p.homeShowcase), pageVeils:Object.fromEntries(Object.entries(PAGE_VEILS).map(([k,d])=>{const v=p.pageVeils&&typeof p.pageVeils==='object'&&p.pageVeils[k]||{};return [k,{a:veil(v.a,d.a,1),s:veil(v.s,d.s,1),b:veil(v.b,d.b,40)}];})), pageVeilPreset:VEIL_PRESETS.includes(p.pageVeilPreset)?p.pageVeilPreset:'standard', pageVeilCustom:cleanVeil(p.pageVeilCustom,VEIL_CUSTOM), pageVeilOwn:cleanVeilOwn(p), language:['zh','ja','en'].includes(p.language)?p.language:'zh', accent:/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'#ad1539',closeToTray:p.closeToTray!==false,closeAsk:p.closeAsk!==false,glow:p.glow!==false,homeFontScale:normalizeHomeFontScale(p.homeFontScale),glowSpeed:Number.isFinite(p.glowSpeed)?Math.max(.25,Math.min(3,p.glowSpeed)):1,goldColor:/^#[0-9a-f]{6}$/i.test(p.goldColor)?p.goldColor:'',barColor:/^#[0-9a-f]{6}$/i.test(p.barColor)?p.barColor:'#1a1110',glassColor:/^#[0-9a-f]{6}$/i.test(p.glassColor)?p.glassColor:'',username:typeof p.username==='string'?p.username.slice(0,80):'',themeMode:['dark','black','light'].includes(p.themeMode)?p.themeMode:'dark',fontFamily:typeof p.fontFamily==='string'?p.fontFamily.slice(0,120):'',homeBackground:typeof p.homeBackground==='string'&&(p.homeBackground||p.defaultBackground110)?p.homeBackground:'background.jpg',backgroundDim:Math.max(0,Math.min(1,Number(p.backgroundDim ?? .78))),defaultBackground110:p.defaultBackground110===true,accentPresets:cleanAccentPresets(p.accentPresets) };
+  return { homeShowcase:cleanHomeShowcase(p.homeShowcase), pageVeils:Object.fromEntries(Object.entries(PAGE_VEILS).map(([k,d])=>{const v=p.pageVeils&&typeof p.pageVeils==='object'&&p.pageVeils[k]||{};return [k,{a:veil(v.a,d.a,1),s:veil(v.s,d.s,1),b:veil(v.b,d.b,40)}];})), pageVeilPreset:VEIL_PRESETS.includes(p.pageVeilPreset)?p.pageVeilPreset:'standard', pageVeilCustom:cleanVeil(p.pageVeilCustom,VEIL_CUSTOM), pageVeilOwn:cleanVeilOwn(p), glassLines:cleanGlassLines(p,cleanVeilOwn(p)), language:['zh','ja','en'].includes(p.language)?p.language:'zh', accent:/^#[0-9a-f]{6}$/i.test(p.accent)?p.accent:'#ad1539',closeToTray:p.closeToTray!==false,closeAsk:p.closeAsk!==false,glow:p.glow!==false,homeFontScale:normalizeHomeFontScale(p.homeFontScale),glowSpeed:Number.isFinite(p.glowSpeed)?Math.max(.25,Math.min(3,p.glowSpeed)):1,goldColor:/^#[0-9a-f]{6}$/i.test(p.goldColor)?p.goldColor:'',barColor:/^#[0-9a-f]{6}$/i.test(p.barColor)?p.barColor:'#1a1110',glassColor:/^#[0-9a-f]{6}$/i.test(p.glassColor)?p.glassColor:'',username:typeof p.username==='string'?p.username.slice(0,80):'',themeMode:['dark','black','light'].includes(p.themeMode)?p.themeMode:'dark',fontFamily:typeof p.fontFamily==='string'?p.fontFamily.slice(0,120):'',homeBackground:typeof p.homeBackground==='string'&&(p.homeBackground||p.defaultBackground110)?p.homeBackground:'background.jpg',backgroundDim:Math.max(0,Math.min(1,Number(p.backgroundDim ?? .78))),defaultBackground110:p.defaultBackground110===true,accentPresets:cleanAccentPresets(p.accentPresets) };
 }
 // User-saved accent colours, newest first; the oldest drops off past eight.
 function cleanAccentPresets(list){return [...new Set((Array.isArray(list)?list:[]).filter(v=>/^#[0-9a-f]{6}$/i.test(v)).map(v=>v.toLowerCase()))].slice(0,8);

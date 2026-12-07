@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Pages drawn with the striped glass layer over the user's own wallpaper. One global look (a preset or the user's own
-   values) covers every page; a page can leave it and keep its own opacity, stripe strength and blur. Settings →
+   values) covers every page; a page can leave it and keep its own opacity and blur. The stripes (--glass-s) are one value
+   for every page, glassLines, set in 主页背景 → 所有页面的背景细线 (2026-12-08, owner: 「社区、历史这边还是有黑线」). Settings →
    Appearance and home draws both. A new page in the same style only needs a row here and in services/store.cjs PAGE_VEILS. */
 export const PAGE_VEILS=[
  {key:'home',route:'home',a:.35,s:0,b:14,label:{zh:'首页',en:'Home',ja:'ホーム'}},
@@ -9,10 +10,10 @@ export const PAGE_VEILS=[
  {key:'history',route:'history',a:.3,s:0,b:10,label:{zh:'历史',en:'History',ja:'履歴'}}
 ];
 /* 标准 is each page's own default above; the others give every page the same values */
-export const VEIL_PRESETS={clear:{a:.15,s:0,b:6},standard:null,rich:{a:.5,s:.12,b:18}};
+export const VEIL_PRESETS={clear:{a:.15,s:0,b:6},standard:null,rich:{a:.5,s:0,b:18}};
 export const VEIL_PRESET_IDS=['clear','standard','rich','custom'];
 export const VEIL_CUSTOM_DEFAULT={a:.3,s:0,b:10};
-const PARTS=[['a',1],['s',1],['b',40]];
+const PARTS=[['a',1],['b',40]];
 /* 2026-11-11 every other page (library, learning, daily, tools, settings, about) stands on the same glass at its default strength */
 const PAGE_DEFAULT={a:.3,s:0,b:10};
 export const stageFor=route=>PAGE_VEILS.find(p=>p.route===route)?.key||'page';
@@ -23,18 +24,21 @@ export const veilOwnPages=prefs=>Array.isArray(prefs?.pageVeilOwn)?prefs.pageVei
 /* what the global look gives one page (or the other pages, key 'page'); null leaves the stylesheet default */
 export function globalVeil(prefs,key){const preset=veilPreset(prefs),d=PAGE_VEILS.find(p=>p.key===key);
  if(preset==='custom')return triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT);if(VEIL_PRESETS[preset])return {...VEIL_PRESETS[preset]};return d?{a:d.a,s:d.s,b:d.b}:null;}
-export function veilOf(prefs,key){const d=PAGE_VEILS.find(p=>p.key===key);if(d&&veilOwnPages(prefs).includes(key))return triple((prefs?.pageVeils||{})[key],d);return globalVeil(prefs,key);}
-export function applyVeil(prefs,key=document.documentElement.dataset.stage){const v=veilOf(prefs,key),r=document.documentElement.style;if(!v){for(const k of ['--glass-a','--glass-s','--glass-b'])r.removeProperty(k);return;}r.setProperty('--glass-a',v.a);r.setProperty('--glass-s',v.s);r.setProperty('--glass-b',v.b+'px');}
+/* the stripe strength every page draws (services/store.cjs migrates the old per-page and preset stripes into it) */
+export const glassLines=prefs=>{const v=Number(prefs?.glassLines);return Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;};
+function ownOrGlobal(prefs,key){const d=PAGE_VEILS.find(p=>p.key===key);if(d&&veilOwnPages(prefs).includes(key))return triple((prefs?.pageVeils||{})[key],d);return globalVeil(prefs,key);}
+export function veilOf(prefs,key){const v=ownOrGlobal(prefs,key);return v?{...v,s:glassLines(prefs)}:null;}
+export function applyVeil(prefs,key=document.documentElement.dataset.stage){const v=veilOf(prefs,key),r=document.documentElement.style;r.setProperty('--glass-s',glassLines(prefs));if(!v){for(const k of ['--glass-a','--glass-b'])r.removeProperty(k);return;}r.setProperty('--glass-a',v.a);r.setProperty('--glass-b',v.b+'px');}
 
 const WORDS={
- zh:{title:'页面玻璃',help:'压在页面背景上的半透明玻璃：不透明度、扫描条纹、玻璃后面的模糊。所有页面默认跟随这里',clear:'清透',standard:'标准',rich:'浓郁',custom:'自定义',
-  clearHint:'背景更透',standardHint:'各页默认',richHint:'更沉、带条纹',customHint:'自己调',a:'不透明度',s:'条纹',b:'模糊',perPage:'按页面单独调整',perPageHint:'某一页想和别的页不一样时再开',
+ zh:{title:'页面玻璃',help:'压在页面背景上的半透明玻璃：不透明度和玻璃后面的模糊。所有页面默认跟随这里；背景横细线在「主页背景 → 所有页面的背景细线」统一调',clear:'清透',standard:'标准',rich:'浓郁',custom:'自定义',
+  clearHint:'背景更透',standardHint:'各页默认',richHint:'更沉、更糊',customHint:'自己调',a:'不透明度',s:'条纹',b:'模糊',perPage:'按页面单独调整',perPageHint:'某一页想和别的页不一样时再开',
   own:n=>`${n} 个页面单独调整`,follow:'跟随全局',followHint:'关掉后这一页用下面自己的数值',sample:'あ'},
- en:{title:'Page glass',help:'The translucent glass over each page’s background: opacity, scan lines and the blur behind it. Every page follows this unless set on its own',clear:'Clear',standard:'Standard',rich:'Rich',custom:'Custom',
-  clearHint:'More background',standardHint:'Each page’s default',richHint:'Deeper, with lines',customHint:'Your own',a:'Opacity',s:'Lines',b:'Blur',perPage:'Adjust pages separately',perPageHint:'Only when one page should look different',
+ en:{title:'Page glass',help:'The translucent glass over each page’s background: opacity and the blur behind it. Every page follows this unless set on its own; the fine horizontal lines are one setting for all pages, in Home background → Background lines on every page',clear:'Clear',standard:'Standard',rich:'Rich',custom:'Custom',
+  clearHint:'More background',standardHint:'Each page’s default',richHint:'Deeper, more blur',customHint:'Your own',a:'Opacity',s:'Lines',b:'Blur',perPage:'Adjust pages separately',perPageHint:'Only when one page should look different',
   own:n=>n===1?'1 page set on its own':`${n} pages set on their own`,follow:'Follow global',followHint:'Off: this page uses its own values below',sample:'あ'},
- ja:{title:'ページのガラス',help:'各ページの背景に重ねる半透明のガラス：濃さ、走査線、奥のぼかし。どのページも基本はここに従います',clear:'クリア',standard:'標準',rich:'濃いめ',custom:'カスタム',
-  clearHint:'背景を透かす',standardHint:'各ページの既定',richHint:'深め・走査線あり',customHint:'自分で調整',a:'濃さ',s:'走査線',b:'ぼかし',perPage:'ページごとに調整',perPageHint:'特定のページだけ変えたいときに',
+ ja:{title:'ページのガラス',help:'各ページの背景に重ねる半透明のガラス：濃さと奥のぼかし。どのページも基本はここに従います。背景の細い横線は「ホーム背景 → 全ページの背景の細い線」でまとめて調整します',clear:'クリア',standard:'標準',rich:'濃いめ',custom:'カスタム',
+  clearHint:'背景を透かす',standardHint:'各ページの既定',richHint:'深め・ぼかし強め',customHint:'自分で調整',a:'濃さ',s:'走査線',b:'ぼかし',perPage:'ページごとに調整',perPageHint:'特定のページだけ変えたいときに',
   own:n=>`${n} ページを個別に調整中`,follow:'全体に従う',followHint:'オフにするとこのページは下の値を使います',sample:'あ'}};
 export const veilWords=locale=>WORDS[locale]||WORDS.zh;
 const fmt=(part,v)=>part==='b'?`${Math.round(v)} px`:`${Math.round(v*100)}%`;
@@ -55,8 +59,8 @@ export function bindPillSlider(el){const part=el.dataset.part,[range,pill,field]
   commit(part==='b'?raw:(raw>1||/%/.test(pill.value)?raw/100:raw),'change');});}
 const previewHTML=(v,label,hint,id,active)=>`<button type="button" class="veil-preset${active?' active':''}" data-veil-preset="${id}" aria-pressed="${active}"><span class="veil-sample" style="--va:${v.a};--vs:${v.s};--vb:${v.b}px"><i></i><b>${WORDS.zh.sample}</b></span><span class="veil-preset-name">${label}</span><small>${hint}</small></button>`;
 export function veilSettingsHTML(prefs,locale){
- const t=veilWords(locale),preset=veilPreset(prefs),own=veilOwnPages(prefs),custom=triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT),home=PAGE_VEILS[0];
- const cards=VEIL_PRESET_IDS.map(id=>{const v=id==='custom'?custom:id==='standard'?home:VEIL_PRESETS[id];return previewHTML(v,t[id],t[id+'Hint'],id,id===preset);}).join('');
+ const t=veilWords(locale),lines=glassLines(prefs),preset=veilPreset(prefs),own=veilOwnPages(prefs),custom=triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT),home=PAGE_VEILS[0];
+ const cards=VEIL_PRESET_IDS.map(id=>{const v=id==='custom'?custom:id==='standard'?home:VEIL_PRESETS[id];return previewHTML({...v,s:lines},t[id],t[id+'Hint'],id,id===preset);}).join('');
  const globalRows=PARTS.map(([part])=>`<label class="veil-field"><span>${t[part]}</span>${pillSliderHTML({name:`pageVeilCustom_${part}`,part,value:custom[part],label:`${t.custom} · ${t[part]}`})}</label>`).join('');
  const tabs=PAGE_VEILS.map((p,i)=>`<button type="button" role="tab" data-veil-page="${p.key}" aria-selected="${i===0}" class="${own.includes(p.key)?'is-own':''}">${p.label[locale]||p.label.zh}</button>`).join('');
  const pages=PAGE_VEILS.map((p,i)=>{const mine=own.includes(p.key),v=veilOf(prefs,p.key),name=p.label[locale]||p.label.zh;
@@ -74,13 +78,13 @@ export function veilPrefsFromForm(form,prefs){const read=name=>{const el=form.el
  const pageVeilCustom=triple({a:read('pageVeilCustom_a'),s:read('pageVeilCustom_s'),b:read('pageVeilCustom_b')},triple(prefs?.pageVeilCustom,VEIL_CUSTOM_DEFAULT));
  const pageVeilOwn=PAGE_VEILS.filter(p=>{const el=form.elements[`veilFollow_${p.key}`];return el?!el.checked:veilOwnPages(prefs).includes(p.key);}).map(p=>p.key);
  const pageVeils={};for(const p of PAGE_VEILS){const cur=triple((prefs?.pageVeils||{})[p.key],p),v={};for(const [part] of PARTS){const r=read(`veil_${p.key}_${part}`);v[part]=Number.isFinite(r)?r:cur[part];}pageVeils[p.key]=v;}
- return {pageVeilPreset,pageVeilCustom,pageVeilOwn,pageVeils};}
+ return {pageVeilPreset,pageVeilCustom,pageVeilOwn,pageVeils,glassLines:glassLines(prefs)};}
 /* wires the block: preset cards, the custom row, page tabs and each page's follow switch. onPreview(key) shows one page's
    glass behind the settings while it is being adjusted. */
 export function bindVeilSettings(form,prefs,locale,onPreview=()=>{}){const root=form.querySelector('[data-veil-settings]');if(!root)return;const t=veilWords(locale);
  root.querySelectorAll('[data-pill-slider]').forEach(bindPillSlider);
  const presetField=form.elements.pageVeilPreset,custom=root.querySelector('[data-veil-custom]');
- const paintCustom=()=>{const v=veilPrefsFromForm(form,prefs).pageVeilCustom,s=root.querySelector('[data-veil-preset=custom] .veil-sample');s.style.setProperty('--va',v.a);s.style.setProperty('--vs',v.s);s.style.setProperty('--vb',v.b+'px');};
+ const paintCustom=()=>{const v=veilPrefsFromForm(form,prefs).pageVeilCustom,s=root.querySelector('[data-veil-preset=custom] .veil-sample');s.style.setProperty('--va',v.a);s.style.setProperty('--vs',glassLines(prefs));s.style.setProperty('--vb',v.b+'px');};
  const followers=()=>{const now=veilPrefsFromForm(form,prefs);for(const p of PAGE_VEILS){if(now.pageVeilOwn.includes(p.key))continue;const g=globalVeil(now,p.key);
   root.querySelectorAll(`[data-veil-page-panel="${p.key}"] [data-pill-slider]`).forEach(el=>setPillSlider(el,g[el.dataset.part]));}};
  root.querySelectorAll('[data-veil-preset]').forEach(button=>button.addEventListener('click',()=>{presetField.value=button.dataset.veilPreset;
