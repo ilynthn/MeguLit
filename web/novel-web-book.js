@@ -36,6 +36,8 @@ export function cleanBookPrefs(prefs, saved = {}) {
   if (!known(prefs.theme)) prefs.theme = PAPER_TO_THEME[prefs.paper] || 'cloud-dancer';
   delete prefs.paper;
   const layout = prefs.layout && typeof prefs.layout === 'object' ? prefs.layout : {};
+  /* 普通文档的「自动」每屏页数只给新用户：已经有阅读设置、但还没存过每屏页数的老用户迁成单页，版面和以前一样 */
+  const existing = Object.keys(saved || {}).length > 0;
   prefs.layout = {};
   for (const view of VIEWS) {
     const from = layout[view] && typeof layout[view] === 'object' ? layout[view] : {};
@@ -44,7 +46,7 @@ export function cleanBookPrefs(prefs, saved = {}) {
       const n = Number(from[key]);
       prefs.layout[view][key] = from[key] != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : LAYOUT_DEFAULTS[view][key];
     }
-    if (PAGE_COLUMNS[view]) prefs.layout[view].cols = PAGE_COLUMNS[view].includes(Number(from.cols)) ? Number(from.cols) : 0;
+    if (PAGE_COLUMNS[view]) prefs.layout[view].cols = from.cols == null ? (view === 'doc' && existing ? 1 : 0) : PAGE_COLUMNS[view].includes(Number(from.cols)) ? Number(from.cols) : 0;
     if (view === 'doc') prefs.layout[view].step = from.step === 'page' ? 'page' : 'screen';
   }
   const fonts = prefs.fonts && typeof prefs.fonts === 'object' ? prefs.fonts : {};

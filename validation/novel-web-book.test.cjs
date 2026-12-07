@@ -740,13 +740,29 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     if (errorText) throw Error(errorText);
     for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+
+    /* 老用户：已经有阅读设置、还没存过每屏页数（升级前的存档）→ 普通文档迁成单页，版面不变；书本照旧自动 */
+    await ev(`localStorage.clear(); localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', theme: 'cloud-dancer', layout: { doc: { size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }, book: { size: 18 } } }))`);
+    let state = await ev('mount(0)');
+    assert.equal(await ev('nv._state().prefs.layout.doc.cols'), 1, '老用户升级后普通文档是单页');
+    assert.equal(await ev('nv._state().prefs.layout.book.cols'), 0, '老用户的真实书本还是自动');
+    assert.equal(state.cols, 1, '老用户 1920 宽打开普通文档还是一页');
+    assert.equal((await ev(SCREEN)).length, 1);
+    /* 老用户自己选过「自动」（存了 cols: 0）就按自动 */
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', layout: { doc: { cols: 0 } } }))`);
+    state = await ev('mount(0)');
+    assert.equal(await ev('nv._state().prefs.layout.doc.cols'), 0, '存过「自动」的不被迁成单页');
+    assert.ok(state.cols >= 2, '存过「自动」的 1920 宽并排多页');
+
+    /* 新用户：没有阅读设置 → 普通文档默认「自动」 */
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
+    assert.equal(await ev('nv._state().prefs.layout.doc.cols'), 0, '新用户普通文档默认「自动」');
     await ev(`pick('view','doc')`);
     assert.equal(await ev('prefs().layout.doc.cols'), 0, '普通文档默认「自动」');
 
     /* 自动：宽屏并排多页，每页一行至少 28 个字；窄一点就少放几页 */
-    let state = await ev('settle()');
+    state = await ev('settle()');
     const wideAuto = state.cols;
     assert.ok(wideAuto >= 2, `1920 宽时自动并排多页（${wideAuto}）`);
     assert.ok((await ev(SCREEN)).every(page => page.chars >= 28), '自动并排时每页一行至少 28 个字');
