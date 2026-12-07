@@ -85,7 +85,7 @@ test('on a local model the profile is kept and the previous lines make room for 
  for(let i=0;i<60;i++)await f.service.translate(long(i),f.o);
  const last=sent(f.bodies.at(-1));
  assert.ok(last.profile?.characters?.some(c=>c.name==='春希'),'profile kept');
- const previous=last.previous.reduce((n,h)=>n+budget.lineTokens(h),0),notes=budget.tokens(JSON.stringify({characters:last.profile.characters,terms:last.profile.terms}));
+ const previous=last.previous.reduce((n,h)=>n+budget.lineChars(h),0),notes=budget.tokens(JSON.stringify({characters:last.profile.characters,terms:last.profile.terms}));
  assert.ok(previous+notes<=budget.LOCAL_TOKENS+20,'previous '+previous+' + profile '+notes+' within '+budget.LOCAL_TOKENS);
 });
 
@@ -106,10 +106,10 @@ test('settings: memoryTokens is stored within 0 to 3000, the estimate counts it 
  assert.equal(cleanPreferences({memoryTokens:99999}).memoryTokens,3000);assert.equal(cleanPreferences({memoryTokens:-5}).memoryTokens,0);
  const m=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8')).toString('base64'));
  assert.equal(m.PRESETS.saver.memoryTokens,0);assert.ok(m.PRESETS.long.memoryTokens>0);
- const withProfile=m.estimate({contextLines:40,contextTokens:3000,memoryTokens:600}),without=m.estimate({contextLines:40,contextTokens:3000,memoryTokens:0});
- assert.equal(withProfile.input-without.input,m.MEMORY);
+ const withProfile=m.estimate({contextLines:40,contextChars:3000,memoryTokens:600}),without=m.estimate({contextLines:40,contextChars:3000,memoryTokens:0});
+ assert.ok(withProfile.memory>0);assert.equal(withProfile.chars-without.chars,withProfile.memory);
  assert.equal(m.estimate({...m.PRESETS.saver}).ratio,1,'the saver preset is the baseline');
- for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,memoryTokens:600},locale),/游戏档案|game profile|ゲームプロファイル/);
+ for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextChars:3000,memoryTokens:600},locale),/游戏档案|game profile|ゲームプロファイル/);
  const schema=require('../services/settings-schema.cjs');const field=(schema.fields||schema.FIELDS||[]).find?.(x=>x.key==='memoryTokens');
 
 });
@@ -170,8 +170,8 @@ test('a user who chose to save is not made to pay for the profile: 8 lines or fe
 
 test('the estimate adds the profile only for engines that get it',async()=>{
  const m=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8')).toString('base64'));
- assert.equal(m.estimate({contextLines:40,contextTokens:3000,memoryTokens:600,profile:false}).memory,0);
- assert.doesNotMatch(m.estimateText({contextLines:40,contextTokens:3000,memoryTokens:600,profile:false},'zh'),/游戏档案/,'DeepL is not told it carries the profile');
+ assert.equal(m.estimate({contextLines:40,contextChars:3000,memoryTokens:600,profile:false}).memory,0);
+ assert.doesNotMatch(m.estimateText({contextLines:40,contextChars:3000,memoryTokens:600,profile:false},'zh'),/游戏档案/,'DeepL is not told it carries the profile');
  const field=require('../services/settings-schema.cjs').fields.find(x=>x.key==='memoryTokens');assert.equal(field.min,0);assert.equal(field.max,3000);
  const meta=require('../services/settings.cjs');assert.ok(meta,'settings loads');
 });

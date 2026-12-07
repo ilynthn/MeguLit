@@ -9,7 +9,7 @@ const fs=require('node:fs'),path=require('node:path');
 const AHEAD=6,KEY_REFRESH=10*60*1000;
 function translator(reader){
  let t=reader.scriptPrefetch;
- if(!t){t=reader.scriptPrefetch={service:require('../core/providers.cjs').createTranslationService(),keysAt:0,running:false};}
+ if(!t){t=reader.scriptPrefetch={service:require('../core/providers.cjs').createTranslationService(undefined,'',{onUsage:(key,row)=>require('../core/usage-meter.cjs').open(reader.folder).record(key,row)}),keysAt:0,running:false};}
  if(Date.now()-t.keysAt>KEY_REFRESH){t.keysAt=Date.now();
   try{if(fs.existsSync(path.join(reader.folder,'secrets.dpapi'))){const {SecretStore}=require('../core/secrets.cjs');
    for(const [base,key] of new SecretStore(reader.folder,undefined,path.join(reader.root,'native','KeyVault.exe')).entries())t.service.setKey(base,key);}}catch{}}

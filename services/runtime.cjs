@@ -244,7 +244,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'tokenize':{const text=String(request.text||'');if(!text||text.length>4000)throw Error('INVALID_READER_TEXT');return this.learning().tokenize(text);}
    case 'translate_preview':{
     const text=String(request.text||'').trim();if(!text||text.length>1000)throw Error('INVALID_PREVIEW_TEXT');
-    const {createTranslationService,resolveOptions}=require('../core/providers.cjs');this.translator??=createTranslationService();
+    const {createTranslationService,resolveOptions}=require('../core/providers.cjs');this.translator??=createTranslationService(undefined,'',{onUsage:(key,row)=>require('../core/usage-meter.cjs').open(this.folder).record(key,row)});
     const preferences=require('../core/preferences.cjs').cleanPreferences(readJSON(path.join(this.folder,'preferences.json'))),options=resolveOptions(preferences);
     if(options.provider!=='google'&&!require('../core/engines.cjs').ENGINES[options.provider]?.keyless){const {SecretStore}=require('../core/secrets.cjs');for(const[base,key]of new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe')).entries())this.translator.setKey(base,key);}
     /* 2026-12-07 the 试译 of the translation page says what went wrong: the engine's Chinese messages become codes the page can name (the service passes codes only) */

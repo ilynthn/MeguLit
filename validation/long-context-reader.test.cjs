@@ -66,7 +66,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
   <select name="provider"><option value="deepseek" selected>DeepSeek</option><option value="google">Google</option><option value="ollama">Ollama</option></select><input name="baseUrl" value="https://api.deepseek.com">
   <input type="checkbox" name="contextEnabled" checked>
   ${row('contextLines',`<span class="setting-slider"><input type="range" name="contextLines" min="${f('contextLines').min}" max="${f('contextLines').max}" step="1" value="8"></span>`)}
-  ${row('contextTokens',`<input type="number" name="contextTokens" min="${f('contextTokens').min}" max="${f('contextTokens').max}" step="${f('contextTokens').step}" value="2200">`)}
+  ${row('contextChars',`<input type="number" name="contextChars" min="${f('contextChars').min}" max="${f('contextChars').max}" step="${f('contextChars').step}" value="2200">`)}
   ${row('contextPrice',`<input type="number" name="contextPrice" min="0" step="0.01" value="2">`)}
  </form><script type="module">
   import {mountContextEstimate} from '/translation-settings.js';
@@ -87,7 +87,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
    row.querySelector('.settings-label').click();row.querySelector('.settings-help').click();out.afterRowClick=range.value;
    out.cloud=note();
    const events=[];form.addEventListener('change',e=>events.push(e.target.name));
-   document.querySelector('[data-preset=long]').click();out.long=[range.value,form.elements.namedItem('contextTokens').value];out.events=events.join(',');
+   document.querySelector('[data-preset=long]').click();out.long=[range.value,form.elements.namedItem('contextChars').value];out.events=events.join(',');
    document.querySelector('[data-preset=saver]').click();out.saver=range.value;
    const p=form.elements.namedItem('provider');p.value='google';p.dispatchEvent(new Event('change',{bubbles:true}));out.google=note();
    p.value='ollama';p.dispatchEvent(new Event('change',{bubbles:true}));out.ollama=note();

@@ -61,7 +61,7 @@ test('the long settings pages fit far shorter and every setting is still found',
  /* a pick from the search shows the row: a switch tile, a slider cell on another tab, a row folded under 高级 / 英文单独样式,
     a slider whose switch is off (逐字显示 is off by default), a segmented choice */
  const label=key=>fields.find(f=>f.key===key).label.zh;
- const picks=['hideWaitMarker','panels.card.glassDim','contextTokens','aivisUrl','englishSize','typewriterSpeed','lookup_mode'];
+ const picks=['hideWaitMarker','panels.card.glassDim','contextChars','aivisUrl','englishSize','typewriterSpeed','lookup_mode'];
  const shown=await browser.evaluate(`(async()=>{const out={};for(const [key,label] of ${JSON.stringify(picks.map(k=>[k,label(k)]))}){__quiet();
    const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));
    [...document.querySelectorAll('.settings-search-results [data-result]')].find(b=>b.querySelector('span').textContent===label).click();
@@ -69,7 +69,7 @@ test('the long settings pages fit far shorter and every setting is still found',
    out[key]={visible:!!row?.checkVisibility(),kind:row?['sc-tile','sc-cell','sc-row'].find(c=>row.classList.contains(c))||'':'',folded:!!row?.closest('details.sc-more')};}
   return out;})()`);
  assert.deepEqual(shown,{hideWaitMarker:{visible:true,kind:'sc-tile',folded:false},'panels.card.glassDim':{visible:true,kind:'sc-cell',folded:false},
-  contextTokens:{visible:true,kind:'sc-cell',folded:true},aivisUrl:{visible:true,kind:'sc-row',folded:true},englishSize:{visible:true,kind:'sc-row',folded:true},
+  contextChars:{visible:true,kind:'sc-cell',folded:true},aivisUrl:{visible:true,kind:'sc-row',folded:true},englishSize:{visible:true,kind:'sc-row',folded:true},
   typewriterSpeed:{visible:true,kind:'sc-cell',folded:false},lookup_mode:{visible:true,kind:'sc-row',folded:false}});
 
  /* the segmented 查词触发方式 saves the same value the select did; 未掌握单词 sliders follow their switch */
@@ -92,8 +92,8 @@ test('with 上下文翻译 off, only its own sliders hide; 游戏档案 and the 
  const {service,browser}=await openSettings(t);
  const off=await browser.evaluate(`(async()=>{await __open('translation');const form=document.querySelector('.settings-content form.settings-compact'),row=k=>form.elements.namedItem(k).closest('.settings-row');
   const box=form.elements.namedItem('contextEnabled');box.checked=false;box.dispatchEvent(new Event('change',{bubbles:true}));form.querySelectorAll('details.sc-more').forEach(d=>d.open=true);
-  return Object.fromEntries(['contextLines','contextTokens','memoryTokens','memoryComplete','contextPrice'].map(k=>[k,row(k).checkVisibility()]));})()`);
- assert.deepEqual(off,{contextLines:false,contextTokens:false,memoryTokens:true,memoryComplete:true,contextPrice:true});
+  return Object.fromEntries(['contextLines','contextChars','memoryTokens','memoryComplete','contextPrice'].map(k=>[k,row(k).checkVisibility()]));})()`);
+ assert.deepEqual(off,{contextLines:false,contextChars:false,memoryTokens:true,memoryComplete:true,contextPrice:true});
  let saved;for(let i=0;i<100;i++){saved=(await service.call({action:'settings_get',profile:''})).values.translation;if(saved.contextEnabled===false)break;await new Promise(r=>setTimeout(r,100));}
  assert.equal(saved.contextEnabled,false);
  /* the page is drawn again from the saved values: the 游戏档案 rows still come up from the search */

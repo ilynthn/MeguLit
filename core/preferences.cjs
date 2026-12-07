@@ -18,12 +18,15 @@ function cleanPreferences(value = {}) {
   if (['auto','4096','8192','16384'].includes(String(value.localContext))) result.localContext=String(value.localContext);
   if (['machine','follow','local'].includes(value.reviewEngine)) result.reviewEngine=value.reviewEngine;
   if (['sudachi','unidic'].includes(value.readingEngine)) result.readingEngine=value.readingEngine;
-  /* 2026-11-29 long context (core/context-budget.cjs): up to 80 lines within a token budget; contextPrice is what the user pays per
+  /* 2026-11-29 long context (core/context-budget.cjs): up to 80 lines within a character budget; contextPrice is what the user pays per
      million input tokens, only for the estimate on the settings page; contextNotice: the reader still has to say once that the
      context grew from 4 to 40 lines */
   const budget = require('./context-budget.cjs');
   if (Number.isFinite(value.contextLines)) result.contextLines = Math.max(budget.LINES.min,Math.min(budget.LINES.max,Math.round(value.contextLines)));
-  if (Number.isFinite(value.contextTokens)) result.contextTokens = Math.max(budget.TOKENS.min,Math.min(budget.TOKENS.max,Math.round(value.contextTokens)));
+  /* 2026-12-08 the previous lines are bounded in characters (contextChars); a contextTokens saved before then counted one per kana or
+     kanji, so it is read as that many characters until the settings page saves contextChars. The old key stays in the file. */
+  const chars = Number.isFinite(value.contextChars) ? value.contextChars : value.contextTokens;
+  if (Number.isFinite(chars)) result.contextChars = Math.max(budget.CHARS.min,Math.min(budget.CHARS.max,Math.round(chars)));
   /* the game profile excerpt each request carries (core/game-memory.cjs excerpt); 0 sends none */
   if (Number.isFinite(value.memoryTokens)) result.memoryTokens = Math.max(0,Math.min(require('./game-memory.cjs').EXCERPT.maxTokens,Math.round(value.memoryTokens)));
   if (Number.isFinite(value.contextPrice) && value.contextPrice >= 0) result.contextPrice = Math.round(Math.min(1000,value.contextPrice)*100)/100;

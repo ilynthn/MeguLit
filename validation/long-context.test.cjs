@@ -63,15 +63,15 @@ test('the saver preset (8 lines) and a short limit still carry context; context 
 test('the token budget cuts long lines from the oldest, ten at a time',()=>{
  const budget=require('../core/context-budget.cjs');
  const long=Array.from({length:60},(_,i)=>({position:i,source:'あ'.repeat(120)+i,translation:'中'.repeat(100)}));
- const kept=budget.pick(long,{contextLines:40,contextTokens:3000});
- const cost=kept.reduce((n,h)=>n+budget.lineTokens(h),0);
+ const kept=budget.pick(long,{contextLines:40,contextChars:3000});
+ const cost=kept.reduce((n,h)=>n+budget.lineChars(h),0);
  assert.ok(cost<=3000,'within the budget: '+cost);
  assert.ok(kept.length>=5&&kept.length<40,'cut: '+kept.length);
  assert.equal(kept[0].position%10,0,'still opens on a block boundary');
  assert.equal(kept.at(-1).position,59,'the latest line stays');
  /* short lines fit: the line count decides */
  const short=Array.from({length:60},(_,i)=>({position:i,source:'はい'+i}));
- assert.equal(budget.pick(short,{contextLines:40,contextTokens:3000}).length,40);
+ assert.equal(budget.pick(short,{contextLines:40,contextChars:3000}).length,40);
  assert.equal(budget.tokens('日本語abcd'),4,'one token per kanji or kana, one per four other characters');
 });
 
@@ -79,7 +79,7 @@ test('settings: up to 80 lines are kept, out-of-range values are clamped, the ne
  assert.equal(cleanPreferences({contextLines:40}).contextLines,40);
  assert.equal(cleanPreferences({contextLines:200}).contextLines,80);
  assert.equal(cleanPreferences({contextLines:0}).contextLines,1);
- assert.equal(cleanPreferences({contextTokens:50}).contextTokens,500);
+ assert.equal(cleanPreferences({contextChars:50}).contextChars,500);
  assert.equal(cleanPreferences({contextPrice:2.345}).contextPrice,2.35);
  assert.equal(cleanPreferences({contextPrice:-1}).contextPrice,undefined);
  const {Settings}=require('../services/settings.cjs');
@@ -103,23 +103,23 @@ test('migration: only the old default 4 becomes 40 (with a one-time notice); a c
  assert.equal(cleanPreferences(read(at('n',{contextNotice:true}))).contextNotice,true,'the notice flag reaches the reader');
 });
 
-test('the settings estimate: tokens per line, the ratio to the saver preset, the cost once a price is entered, close to what is sent',async()=>{
+test('the settings estimate: characters per line, the ratio to the saver preset, a token range marked as an estimate, close to what is sent',async()=>{
  const m=await import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'../web/translation-settings.js')).toString('base64'));
- const e=m.estimate({contextLines:40,contextTokens:3000});
+ const e=m.estimate({contextLines:40,contextChars:3000});
  assert.ok(e.ratio>3&&e.ratio<5,'ratio '+e.ratio);
- assert.equal(m.estimate({contextLines:8,contextTokens:3000,memoryTokens:0}).ratio,1,'the saver preset: 8 lines, no game profile');
+ assert.equal(m.estimate({contextLines:8,contextChars:3000,memoryTokens:0}).ratio,1,'the saver preset: 8 lines, no game profile');
  assert.equal(e.price,null);
- assert.match(m.estimateText({contextLines:40,contextTokens:3000},'zh'),/输入 token.*倍.*填上价格/);
- assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2},'zh'),/约 5\.\d\d/);
- assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2},'en'),/input tokens per line/);
- assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2},'ja'),/トークン/);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000},'zh'),/输入 token.*倍.*填上价格/);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'zh'),/估算.*约 \d+\.\d\d–\d+\.\d\d/,'no measured line yet: a range, marked as an estimate');
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'en'),/input tokens per line/);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2},'ja'),/トークン/);
  /* against a real request of typical lines (25 characters, a translation of about the same length) */
  const budget=require('../core/context-budget.cjs');
  const typical=i=>line(i)+'あいうえおかきくけこ';
  const service=createTranslationService(async(url,request)=>{bodies.push(request.body);return {ok:true,json:async()=>({choices:[{message:{content:'中'.repeat(24)+bodies.length}}]})};},'k'),bodies=[];
  for(let i=0;i<60;i++)await service.translate(typical(i),{provider:'gpt',contextLines:40});
- const messages=JSON.parse(bodies.at(-1)).messages,real=messages.reduce((n,x)=>n+budget.tokens(x.content),0);
- const guess=m.estimate({contextLines:Math.max(...bodies.slice(-10).map(b=>sent(b).previous.length)),contextTokens:3000,memoryTokens:0}).input;
+ const messages=JSON.parse(bodies.at(-1)).messages,real=messages.reduce((n,x)=>n+budget.chars(x.content),0);
+ const guess=m.estimate({contextLines:Math.max(...bodies.slice(-10).map(b=>sent(b).previous.length)),contextChars:3000,memoryTokens:0}).chars;
  assert.ok(Math.abs(real-guess)/real<0.3,'estimate '+guess+' vs sent '+real);
 });
 
@@ -128,21 +128,21 @@ test('a model on this computer (4k window) gets at most about 1500 tokens of con
  const long=i=>line(i)+'あいうえおかきくけこさしすせそたちつてとなにぬねの'.repeat(2);
  const run=async options=>{const f=fixture(options);for(let i=0;i<60;i++)await f.service.translate(long(i),f.o);return sent(f.bodies.at(-1)).previous;};
  for(const provider of ['ollama','sakura','lmstudio','llamacpp']){
-  const prev=await run({provider,model:'test-model',contextLines:40,contextTokens:3000});
+  const prev=await run({provider,model:'test-model',contextLines:40,contextChars:3000});
   if(provider==='sakura'){assert.equal(prev.length,0,'Sakura takes no context (its own prompt format, a later PR)');continue;}
-  const cost=prev.reduce((n,h)=>n+budget.lineTokens(h),0);
+  const cost=prev.reduce((n,h)=>n+budget.lineChars(h),0);
   assert.ok(prev.length>0&&cost<=budget.LOCAL_TOKENS,provider+': '+prev.length+' lines, '+cost+' tokens');
  }
  /* a self-run server picked as "GPT / custom" on 127.0.0.1 is local too */
- const custom=await run({provider:'gpt',baseUrl:'http://127.0.0.1:5000/v1',contextLines:40,contextTokens:3000});
- assert.ok(custom.reduce((n,h)=>n+budget.lineTokens(h),0)<=budget.LOCAL_TOKENS);
- const cloud=await run({provider:'gpt',contextLines:40,contextTokens:3000});
- assert.ok(cloud.reduce((n,h)=>n+budget.lineTokens(h),0)>budget.LOCAL_TOKENS,'the cloud budget is not cut');
+ const custom=await run({provider:'gpt',baseUrl:'http://127.0.0.1:5000/v1',contextLines:40,contextChars:3000});
+ assert.ok(custom.reduce((n,h)=>n+budget.lineChars(h),0)<=budget.LOCAL_TOKENS);
+ const cloud=await run({provider:'gpt',contextLines:40,contextChars:3000});
+ assert.ok(cloud.reduce((n,h)=>n+budget.lineChars(h),0)>budget.LOCAL_TOKENS,'the cloud budget is not cut');
  const m=await import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'../web/translation-settings.js')).toString('base64'));
  /* the page is given the cap and the engine kinds by the service (services/settings.cjs get) */
- for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextTokens:3000,contextPrice:2,local:true,localTokens:budget.LOCAL_TOKENS},locale),/不计费|no charge|料金はかかりません/);
- assert.ok(m.estimate({contextLines:40,contextTokens:3000,local:true,localTokens:budget.LOCAL_TOKENS}).input<m.estimate({contextLines:40,contextTokens:3000}).input);
- assert.match(m.estimateText({contextLines:40,contextTokens:3000,context:false},'zh'),/不参考前文/,'an engine without context is told so, not given a cost');
+ for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextChars:3000,contextPrice:2,local:true,localTokens:budget.LOCAL_TOKENS},locale),/不计费|no charge|料金はかかりません/);
+ assert.ok(m.estimate({contextLines:40,contextChars:3000,local:true,localTokens:budget.LOCAL_TOKENS}).chars<m.estimate({contextLines:40,contextChars:3000}).chars);
+ assert.match(m.estimateText({contextLines:40,contextChars:3000,context:false},'zh'),/不参考前文/,'an engine without context is told so, not given a cost');
 });
 
 test('review fixes: window ends at the line being translated, single-line drops, clamps, BOM, no stored count, reset keeps the migration mark',async()=>{
@@ -153,13 +153,13 @@ test('review fixes: window ends at the line being translated, single-line drops,
  assert.equal(budget.pick(lines.slice(0,29),{contextLines:20})[0].position,10,'without next: the last candidate plus one');
  /* one block heavier than the budget: single lines go, oldest first; one line alone over it: nothing */
  const heavy=Array.from({length:10},(_,i)=>({position:20+i,source:'あ'.repeat(200)}));
- const kept=budget.pick(heavy,{contextLines:20,contextTokens:500});
+ const kept=budget.pick(heavy,{contextLines:20,contextChars:500});
  assert.ok(kept.length>=1&&kept.length<10&&kept.at(-1).position===29,'kept '+kept.length);
- assert.deepEqual(budget.pick([{position:5,source:'あ'.repeat(900)}],{contextLines:20,contextTokens:500}),[]);
+ assert.deepEqual(budget.pick([{position:5,source:'あ'.repeat(900)}],{contextLines:20,contextChars:500}),[]);
  assert.equal(budget.pick(lines,{contextLines:0}).length,1,'0 lines is the minimum, 1');
  assert.equal(cleanPreferences({contextPrice:5000}).contextPrice,1000,'a price over the cap is kept at the cap, not dropped');
  const {fields}=require('../services/settings-schema.cjs');
- assert.equal(fields.find(f=>f.key==='contextTokens').step,1,'any whole budget is valid in the form (the page saves only a valid form)');
+ assert.equal(fields.find(f=>f.key==='contextChars').step,1,'any whole budget is valid in the form (the page saves only a valid form)');
  const dir=path.join(tmp,'review');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'preferences.json');
  fs.writeFileSync(file,'﻿'+JSON.stringify({contextLines:4}));
  assert.equal(budget.migrate(dir),true,'a file with a BOM is read');assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).contextLines,40);
