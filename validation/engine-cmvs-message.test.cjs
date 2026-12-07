@@ -182,5 +182,8 @@ test('the hook side: off unless the control file asks, the two text functions ke
  assert.match(engine,/hp\.text_fun = CmvsMessage::Text;/);assert.match(engine,/CmvsMessage::Arm\(TextFunction\[0\], TextFunction\[1\]\);/);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(CMVS\.cpp CmvsMessage\.h CmvsMessageSig\.h /);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-cmvs.cmd'),'utf8'),/cmvsmessage\.cpp/);
+ /* off: the two EmbedCMVS hooks read exactly what upstream's USING_STRING read did (selftest/cmvsmessage-off.cpp runs CmvsMessage::Text against it) */
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-cmvs.cmd'),'utf8'),/cmvsmessage-off\.cpp[\s\S]*off32\.exe" \|\| exit \/b 1/);
+ assert.match(hook,/static void Text\(hook_context \*context, HookParam \*hp, TextBuffer \*buffer, uintptr_t \*split\)\s+\{\s+auto text = \(const char \*\)context->stack\[1\];\s+if \(!text\)\s+return;\s+buffer->from\(text\);/,'the text is read before anything else, as upstream reads arg1');
  const bridge=fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8');assert.match(bridge,/StartsWith\("ToMe_ENGINE_TEXT engine=",StringComparison\.Ordinal\)&&s\.IndexOf\(" ev=",StringComparison\.Ordinal\)>0\)return s\.Length<=400\?new\{type="hookEngineText",line=s\}:null;/);
 });
