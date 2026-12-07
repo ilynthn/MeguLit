@@ -94,7 +94,8 @@ function typewriter(box,v){
 }
 /* 游戏内面板: the same live thumbnail as the Alt+T 外观 cards (web/panel-look.js) */
 /* 游戏内面板: the preview is the reader's own panel (web/reader/panel-preview.html loads the same modules as the game's reader), shown
-   on a 1120×630 game screen and scaled into the box; it cannot be clicked. The form's values, saved or not, are handed to it as the
+   on a 1120×630 game screen; the box shows the open panel and a margin of the screen around it, scaled to fit (2026-12-08 review:
+   the whole screen at 42% of the window left its text at ~5 px). It cannot be clicked. The form's values, saved or not, are handed to it as the
    stored 'megulit-menu-background' object the reader reads in game. */
 const FRAME={w:1120,h:630};
 const rawHomeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim(),m=/^url\(\s*(['"]?)([\s\S]*?)\1\s*\)$/.exec(v);
@@ -114,9 +115,21 @@ function realPanels(box,{api,locale}){
   const done=()=>{if(check()){removeEventListener('megulit-panel-preview',done);}};addEventListener('megulit-panel-preview',done);frame.addEventListener('load',()=>setTimeout(done,0));});
  let want=null,busy=false;
  const run=async()=>{if(busy)return;busy=true;try{while(want){const {s,kind,part}=want;want=null;const p=await ready;if(!p||!frame.isConnected)return;const c=await context;
-  await p.apply({scene:{home:rawHomeImage(),game:c.game},panels:panelDraft(s,c.stored),language:locale,appearance:c.appearance});if(p.kind!==kind)await p.show(kind);p.mark(part);}}
+  await p.apply({scene:{home:rawHomeImage(),game:c.game},panels:panelDraft(s,c.stored),language:locale,appearance:c.appearance});if(p.kind!==kind)await p.show(kind);p.mark(part);await fit();}}
   finally{busy=false;}};
- return {render:(s,kind,part)=>{want={s,kind,part};run();},frame};
+ /* cropped to the open panel plus a margin, scaled to the box width and about two thirds of the window's height, never so small that
+    the panel's body text reads under 11 px (the box grows instead); a crop wider than the game screen widens the screen, so the box has no empty sides */
+ const frames=()=>new Promise(resolve=>{const w=frame.contentWindow;if(!w)return resolve();w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve));});
+ let fitting=0;
+ const fit=async()=>{const p=await ready;if(!p||!frame.isConnected)return;const run=++fitting,screen=stage.querySelector('.sp-real-screen');
+  for(let pass=0;pass<3;pass++){const b=p.bounds?.();if(!b||run!==fitting)return;
+   const m=24,pw=b.w+2*m,ph=Math.min(FRAME.h,b.h+2*m),availW=stage.clientWidth||1,chrome=box.offsetHeight-stage.offsetHeight,availH=Math.max(240,Math.round(innerHeight*.66)-chrome);
+   const z=Math.min(availW/pw,1,Math.max(Math.min(availH/ph,1),11/b.font)),viewW=availW/z,width=Math.max(FRAME.w,Math.ceil(viewW));
+   if(Math.round(parseFloat(screen.style.width))!==width){screen.style.width=width+'px';await frames();continue;}
+   const left=Math.max(0,Math.min(width-viewW,b.x+b.w/2-viewW/2)),top=Math.max(0,Math.min(FRAME.h-ph,b.y-m));
+   screen.style.left='0px';screen.style.transform=`translate(${(-left*z).toFixed(1)}px,${(-top*z).toFixed(1)}px) scale(${z.toFixed(4)})`;
+   stage.style.height=Math.round(ph*z)+'px';box.dataset.zoom=z.toFixed(3);return;}};
+ return {render:(s,kind,part)=>{want={s,kind,part};run();},fit,frame};
 }
 
 /* 2026-12-07 (owner: 「好多东西都是盲操」): the setting under the pointer (or being dragged) is marked on the preview. Text: the
@@ -172,14 +185,8 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
  const fit=()=>{const stage=box.querySelector('.sp-stage'),scene=stage?.querySelector('.sp-scene');if(!scene)return;scene.style.transform='';stage.style.height='';
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
- /* the real panels: a whole game screen as wide as the box (never enlarged), so the panel's own text stays readable (2026-12-08
-    acceptance: capped at 42% of the window height it was ~546 px wide at 1360×860 and the text ~5 px). The box is not pinned
-    (unify.css), so its height is free. A box wider than the screen gets a wider game screen at 1:1 instead of empty sides. */
- const fitReal=()=>{const stage=box.querySelector('.sp-stage'),screen=stage?.querySelector('.sp-real-screen');if(!screen)return;
-  const z=Math.max(.2,Math.min(1,stage.clientWidth/FRAME.w)),w=Math.max(FRAME.w,Math.floor(stage.clientWidth/z));screen.style.transform='scale('+z.toFixed(4)+')';
-  if(screen.style.width!==w+'px')screen.style.width=w+'px';stage.style.height=Math.round(FRAME.h*z)+'px';};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
-  v,readerLayout);else{real.render(v,activeKind(),box.dataset.part||'');fitReal();}if(section==='text'){fit();textGuides(box,t);}});};
+  v,readerLayout);else{real.render(v,activeKind(),box.dataset.part||'');real.fit();}if(section==='text'){fit();textGuides(box,t);}});};
  /* the setting under the pointer, focused or being changed is the one marked; the chip names it */
  const chip=document.createElement('span');chip.className='sp-focus';chip.hidden=true;box.querySelector('.sp-head').append(chip);
  const keyOf=target=>{const row=target?.closest?.('.settings-row');return row&&form.contains(row)?row.querySelector('[name]')?.name||'':'';};

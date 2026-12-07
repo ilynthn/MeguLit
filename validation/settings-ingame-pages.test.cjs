@@ -133,10 +133,14 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   /* an unsaved slider reaches the real menu */
   const r=__form().elements.namedItem('panels.menu.radius');r.value='37';r.dispatchEvent(new Event('input',{bubbles:true}));
   await __wait(()=>getComputedStyle(doc().querySelector('.megulit-cn-dialog[open]')).borderTopLeftRadius==='37px','the radius in the menu');
+  /* review on #1999: the panel fills the box and its body text stays readable (at least 11 px once scaled) */
+  const fill=()=>{const st=p.querySelector('.sp-stage'),sc=st.querySelector('.sp-real-screen');return {text:Number(p.dataset.zoom)*p.querySelector('iframe').contentWindow.__megulitPanelPreview.bounds().font,
+   covered:sc.getBoundingClientRect().width>=st.getBoundingClientRect().width-1};};
+  out.fill={menu:fill()};
   out.surface=doc().documentElement.dataset.megulitMenuSurface;out.tabs=doc().querySelectorAll('.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key]').length;
   /* the other two tabs show the real log and lookup card */
   for(const [page,sel] of [['log','.megulit-backlog[data-open] .megulit-log-item'],['card','body>.megulit-selection-card .megulit-word-heading']]){document.querySelector('.settings-content [data-page='+page+']').click();
-   await __wait(()=>doc().querySelector(sel),'the real '+page);out[page]=doc().querySelectorAll(sel).length;
+   await __wait(()=>doc().querySelector(sel),'the real '+page);await __sleep(800);out[page]=doc().querySelectorAll(sel).length;out.fill[page]=fill();
    if(page==='log')out.logMotion=getComputedStyle(doc().querySelector('.megulit-backlog[data-open] .megulit-log-list')).animationDuration;}
   out.leak=localStorage.getItem('megulit-backlog-session');return out;})()`);
  assert.equal(shown.label,'背景样式');
@@ -151,7 +155,8 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  assert.equal(shown.inside,'glass','the real menu marks its glass layer');
  assert.equal(shown.drawn,false,'no drawn thumbnail');
  assert.equal(shown.surface,'glass');assert.ok(shown.tabs>=8,'the real category bar: '+shown.tabs);
- assert.equal(shown.log,4,'the real dialogue log with its lines');assert.equal(shown.card,1,'the real lookup card');
+ assert.equal(shown.log,4,'the real dialogue log with its lines');
+ for(const [kind,f] of Object.entries(shown.fill)){assert.ok(f.text>=10.95,kind+': body text '+f.text.toFixed(2)+' px in the preview');assert.ok(f.covered,kind+': no empty sides');}assert.equal(shown.card,1,'the real lookup card');
  assert.equal(shown.leak,null,'the lines of the preview stay in the preview');
  assert.ok(parseFloat(shown.logMotion)>0,'the real dialogue log opens with its own animation, as in game: '+shown.logMotion);
  assert.equal((await saved()).panels['surfaces.menu'],'glass');

@@ -67,7 +67,7 @@ test('the preview page and the game reader draw the same Alt+T menu, dialogue lo
     window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};if(cmd!=='service')return null;
      if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return state;if(r.action==='reader_bootstrap')return {engines:[],native:{}};
      if(r.action==='reader_message'){const m=r.message||{};
-      if(m.type==='v4'){const v=m.action==='backgroundGet'?{image:m.args&&m.args.slot==='game'?'':'${base}/assets/default-background-dark.webp'}:m.action==='word'?{surface:WORD.surface,reading:WORD.morphology.reading,pitch:[0],pitchSource:'UniDic'}:{};return {replies:[{method:'v4Deliver',args:[m.id,v,'']}]};}
+      if(m.type==='v4'){const v=m.action==='backgroundGet'?(m.args&&m.args.slot==='game'?{image:''}:{image:'${base}/assets/default-background-dark.webp',builtIn:true}):m.action==='word'?{surface:WORD.surface,reading:WORD.morphology.reading,pitch:[0],pitchSource:'UniDic'}:{};return {replies:[{method:'v4Deliver',args:[m.id,v,'']}]};}
       if(m.type==='learningRequest')return {replies:[{method:'learningDeliver',args:[m.id,WORD]}]};
       if(m.type==='lookupTranslate')return {replies:[{method:'lookupDeliver',args:[m.id,{text:'',provider:''}]}]};return {replies:[]};}
      return {};}};})();` });

@@ -32,11 +32,12 @@ const LINE='黒より黒く、闇より暗き漆黒に、我が深紅の混淆�
 const WORD={surface:'漆黒',start:11,end:13,morphology:{base:'漆黒',reading:'しっこく',wordClass:'名詞'},
  entries:[{spellings:['漆黒'],readings:['しっこく'],pos:['名詞','形容動詞'],definitions:['漆黑；乌黑发亮的黑色','（比喻）极深的黑暗']}]};
 
-let scene={home:'',game:'',builtIn:false};
+let scene={home:'',game:''};
 let language='zh',appearancePrefs={themeMode:'dark'};
 
 function v4(message){
- if(message.action==='backgroundGet')return message.args?.slot==='game'?{image:scene.game||''}:scene.builtIn?{image:scene.home||'',builtIn:true}:{image:scene.home||''};
+ /* the home picture goes to the panels only (builtIn): the game screen behind them is this page's own scene layer, not the reader's backdrop */
+ if(message.action==='backgroundGet')return message.args?.slot==='game'?{image:scene.game||''}:{image:scene.home||'',builtIn:true};
  /* 点读框底部那行读音和音调（v4.js 的 word） */
  if(message.action==='word')return {surface:WORD.surface,reading:WORD.morphology.reading,pitch:[0],pitchSource:'UniDic'};
  return {};
@@ -145,6 +146,13 @@ async function apply(o={}){
 }
 /* 设置页里指着哪条滑条：标出它改的那一层（image 背景图 / glass 毛玻璃 / panel 面板本身），和 #1968 的示意图同一套标法 */
 function mark(part){if(['image','glass','panel'].includes(part))document.body.dataset.part=part;else delete document.body.dataset.part;}
-window.__megulitPanelPreview={show,apply,mark,get kind(){return shown.kind;},get ready(){return ready;},error};
+/* 打开着的那个面板在这一页里的位置，和它正文的字号（设置页按它缩放，缩完不小于 11px） */
+const BODY_TEXT={menu:'.megulit-menu-content label',log:'.megulit-log-tr',card:'.megulit-selection-body'};
+function bounds(){const p=document.querySelector('.megulit-cn-dialog[open]:not([data-leaving]),.megulit-backlog[data-open],body>.megulit-selection-card');if(!p)return null;
+ const r=p.getBoundingClientRect(),text=[...p.querySelectorAll(BODY_TEXT[shown.kind]||'*')].find(n=>n.getClientRects().length);
+ /* the opening animation scales the panel around its centre: the unscaled box around the same centre */
+ const w=p.offsetWidth||r.width,h=p.offsetHeight||r.height;
+ return {x:(r.left+r.right)/2-w/2,y:(r.top+r.bottom)/2-h/2,w,h,font:parseFloat(getComputedStyle(text||p).fontSize)||14};}
+window.__megulitPanelPreview={show,apply,mark,bounds,get kind(){return shown.kind;},get ready(){return ready;},error};
 document.documentElement.classList.add('megulit-ready');
 window.parent?.dispatchEvent(new window.parent.CustomEvent('megulit-panel-preview',{detail:{ready,error}}));
