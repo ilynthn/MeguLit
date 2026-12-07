@@ -169,7 +169,7 @@ test('replay: a row without the game\'s canvas is not placed; a damaged line is 
  await r.say(NAME);assert.equal(r.drawn().length,1);
  Rows.reset(r.h);for(let i=0;i<3;i++)await new Promise(s=>setImmediate(s));
  assert.deepEqual(r.drawn(),[],'reset: the next game does not start under this name');
- assert.deepEqual(Rows.parse(NAME),{engine:'cmvs',ev:'text',role:'name',id:1,x:258,y:578,size:28,canvas:[1280,720],hidden:true,text:'咲'});
+ assert.deepEqual(Rows.parse(NAME),{engine:'cmvs',ev:'text',role:'name',id:'1',x:258,y:578,size:28,canvas:[1280,720],hidden:true,text:'咲'});
 });
 
 test('the hook side: off unless the control file asks, the two text functions keep upstream\'s text, and the build lists the files',()=>{

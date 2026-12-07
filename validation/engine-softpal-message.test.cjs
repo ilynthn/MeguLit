@@ -112,7 +112,7 @@ test('replay: a row without a canvas is not placed for Softpal; a damaged line i
  await r.say(T+'ev=text role=name id=1 x=96 y=518 size=26 hidden=1 text=憂緒',T+'ev=text role=name id=1 x=96 y=518 size=26 canvas=12x7 hidden=1 text=憂緒',T+'ev=text role=name id=1 x=96 y=518 size=26 canvas=1280x720 hidden=1 text=',
   'ToMe_ENGINE_TEXT engine=softpal message found handler=27e90 name=26173 line=26030','ToMe_ENGINE_TEXT engine=softpal on');
  assert.deepEqual(r.drawn(),[]);
- assert.deepEqual(Rows.parse(NAME),{engine:'softpal',ev:'text',role:'name',id:1,x:96,y:518,size:26,canvas:[1280,720],hidden:true,text:'憂緒'});
+ assert.deepEqual(Rows.parse(NAME),{engine:'softpal',ev:'text',role:'name',id:'1',x:96,y:518,size:26,canvas:[1280,720],hidden:true,text:'憂緒'});
 });
 
 test('the hook side: off unless the control file asks, only the recognised calls, the engine\'s own name buffer is not written',()=>{
