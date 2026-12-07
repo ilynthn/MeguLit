@@ -287,6 +287,14 @@ module.exports={
      so the reader draws it there (core/engine-text-rows.cjs). Only where the build's script function table is recognised.
      false = the kernel: only the dialogue stream is written back, the name is drawn by the game */
   softpalMessage:false,
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; CMVS, native/megulithook/CmvsMessage.h) the script command that draws the
+     speaker's name row into the message window (0x2154) is handed blanks while the dialogue line is hidden, and the row is said
+     with its place so the reader draws the name there (core/engine-text-rows.cjs). Only where the build's command table is
+     recognised. false = the kernel: only the dialogue stream is written back, the name is drawn by the game */
+  cmvsMessage:false,
+  /* with cmvsMessage: the script text object (0-11) this game's choice routine draws its option labels on; those rows are handed
+     blanks the same way and go to the reader's choice layer. null = none: the labels are drawn by the game */
+  cmvsChoiceText:null,
   fvpInput:false,
   minoriInput:false,
   spikechunsoftInput:false,

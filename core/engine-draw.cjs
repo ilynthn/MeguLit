@@ -16,6 +16,8 @@ const MAX=64;
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
+/* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
+function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
 function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {
  clear:Profiles.get(profile,'page.reportClear',false)===true,
@@ -23,6 +25,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  roles:Profiles.get(profile,'draw.roles',false)===true,
  ...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),
  ...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),
+ ...cmvsMessage(profile),
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
@@ -59,6 +62,7 @@ function krkrControlText(cfg,entries){
  const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)
   +(cfg.advhdInput===true?' advhdInput=1':'')
   +(cfg.cmvsInput===true?' cmvsInput=1':'')
+  +(cfg.cmvsMessage===true?' cmvsMessage=1'+(Number.isInteger(cfg.cmvsChoiceText)?' cmvsChoiceText='+cfg.cmvsChoiceText:''):'')
   +(cfg.fvpInput===true?' fvpInput=1':'')
   +(cfg.minoriInput===true?' minoriInput=1':'')
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
@@ -104,6 +108,7 @@ class EngineDraw{
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
+  ||this.cfg.cmvsMessage===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true

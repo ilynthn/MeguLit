@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// CMVS (Purple software), x86: the speaker's name row and the choice labels are handed to the engine as blanks while the
+// dialogue line is hidden, and said to the host with their place so the reader draws them there.
+//
+// 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」). The dialogue stream's write-back blanks the
+// line and nothing else: the name row is another script command into the same message window (0x2154), a choice label is a
+// row on a script text object (0x210b). Both reach the same two text functions as the line. CmvsMessageSig.h tells them
+// apart by the command whose handler makes the call, so nothing here depends on one build's addresses.
+//
+// Off unless this process's control file (core/engine-draw.cjs) says `#cfg ... cmvsMessage=1` (profile draw.cmvsMessage);
+// `cmvsChoiceText=<n>` (draw.cmvsChoiceText) names the script text object the game's choice routine draws its labels on.
+// Off, or a build whose command table is not recognised: the hooks send their text as upstream does and change nothing.
+//
+// Said through Msg::Log (CP932), read by core/engine-text-rows.cjs:
+//   ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= canvas=<w>x<h> hidden=0|1 text=<row without the engine's codes>
+//   ToMe_ENGINE_TEXT engine=cmvs ev=gone id=<n>
+// x / y are pixels of the game's own canvas (the text object's place on it plus its pen), size is the character height. The
+// canvas is cmvs.cfg [WINDOW_RESOLVING] BASE=<w>,<h> beside the program; a game without it is left alone.
+#pragma once
+#ifndef _WIN64
+#include <windows.h>
+#include <cstdio>
+#include <cstring>
+#include "CmvsMessageSig.h"
+uintptr_t queryrelativeret(HookParam &hp, uintptr_t retaddr);
+bool check_embed_able(const ThreadParam &tp);
+namespace CmvsMessage
+{
+  static CmvsMessageSig::Map Roles;
+  static uintptr_t Image = 0;
+  static volatile LONG Ready = 0, On = 0, ChoiceObject = -1;
+  static long CanvasW = 0, CanvasH = 0;
+  // a text object (the one a message window writes on, or a script's own): its place on the canvas, character size and pen
+  enum { PlaceX = 0x04, PlaceY = 0x08, CharSize = 0x1c, PenX = 0x98, PenY = 0x9c, NameId = 1, ChoiceId = 100, MaxChoices = 12 };
+  static ThreadParam BodyStream{};
+  static uintptr_t BodyObject = 0;
+  static bool HaveBody = false, NameShown = false, NameSinceBody = false;
+  static int Choices = 0;
+  static char BlankRing[32][512];
+  static unsigned BlankNext = 0;
+  static bool Peek(uintptr_t p, void *out, size_t n)
+  {
+    __try
+    {
+      memcpy(out, (const void *)p, n);
+      return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+      return false;
+    }
+  }
+  // The dialogue stream the host switched on is the one whose line is being hidden.
+  static bool HideRequested() { return HaveBody && check_embed_able(BodyStream); }
+  // A row as the reader shows it: the engine's codes and ruby readings left out, at most 200 bytes.
+  static void Plain(const char *text, char *out, size_t room)
+  {
+    size_t n = 0;
+    bool reading = false;
+    for (size_t i = 0; text[i] && n + 3 < room;)
+    {
+      unsigned char c = (unsigned char)text[i];
+      if (c == '\\' && text[i + 1])
+      {
+        i += text[i + 1] == 'w' && text[i + 2] ? 3 : 2;
+        continue;
+      }
+      if (c == '{') { i++; continue; }
+      if (c == '/' && !reading && strchr(text + i, '}')) { reading = true; i++; continue; }
+      if (c == '}') { reading = false; i++; continue; }
+      bool lead = (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc);
+      if (lead && !text[i + 1])
+        break;
+      if (!reading && c >= 0x20)
+      {
+        out[n++] = (char)c;
+        if (lead)
+          out[n++] = text[i + 1];
+      }
+      i += lead ? 2 : 1;
+    }
+    out[n] = 0;
+  }
+  static void SayGone(int id) { Msg::Log("ToMe_ENGINE_TEXT engine=cmvs ev=gone id=%d", id); }
+  static void SayRow(const char *role, int id, uintptr_t object, const char *text, bool hidden)
+  {
+    long place[2] = {0, 0}, pen[2] = {0, 0}, size = 0;
+    char plain[204];
+    Plain(text, plain, sizeof(plain));
+    if (!*plain || !Peek(object + PlaceX, place, sizeof(place)) || !Peek(object + PenX, pen, sizeof(pen)) || !Peek(object + CharSize, &size, sizeof(size)) || size <= 0 || size > 400)
+      return;
+    long x = place[0] + pen[0], y = place[1] + pen[1];
+    if (x < -8192 || x > 8192 || y < -8192 || y > 8192)
+      return;
+    Msg::Log(932, "ToMe_ENGINE_TEXT engine=cmvs ev=text role=%s id=%d x=%ld y=%ld size=%ld canvas=%ldx%ld hidden=%d text=%s", role, id, x, y, size, CanvasW, CanvasH, hidden ? 1 : 0, plain);
+  }
+  static bool Hand(hook_context *context, const char *text)
+  {
+    char *blank = BlankRing[BlankNext % 32];
+    if (!CmvsMessageSig::Blank(text, blank, sizeof(BlankRing[0])))
+      return false;
+    BlankNext++;
+    context->stack[1] = (uintptr_t)blank;
+    return true;
+  }
+  static void DropChoices()
+  {
+    for (int i = 0; i < Choices; i++)
+      SayGone(ChoiceId + i);
+    Choices = 0;
+  }
+  static uintptr_t Register(hook_context *context, int r)
+  {
+    switch (r)
+    {
+    case 0: return context->eax;
+    case 1: return context->ecx;
+    case 2: return context->edx;
+    case 3: return context->ebx;
+    case 5: return context->ebp;
+    case 6: return context->esi;
+    case 7: return context->edi;
+    }
+    return ~(uintptr_t)0;
+  }
+  // text_fun of the two text functions (the typed draw and the draw at once): ecx = text object, arg1 = CP932 string
+  static void Text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+  {
+    auto text = (const char *)context->stack[1];
+    if (!text)
+      return;
+    buffer->from(text);
+    if (!InterlockedCompareExchange(&Ready, 0, 0) || !InterlockedCompareExchange(&On, 0, 0) || !*text)
+      return;
+    auto site = CmvsMessageSig::Find(Roles, (std::uint32_t)(context->retaddr - Image));
+    if (!site || site->role == CmvsMessageSig::None)
+      return;
+    uintptr_t object = context->ecx;
+    if (site->role == CmvsMessageSig::Body)
+    {
+      *split = Engine::ScenarioRole;
+      ThreadParam stream{GetCurrentProcessId(), hp->address, queryrelativeret(*hp, context->retaddr), *split};
+      if (check_embed_able(stream))
+      {
+        BodyStream = stream;
+        BodyObject = object;
+        HaveBody = true;
+      }
+      // the story went on: the labels of a choice are gone, and a line without a name row has no speaker
+      DropChoices();
+      if (NameShown && !NameSinceBody)
+      {
+        SayGone(NameId);
+        NameShown = false;
+      }
+      NameSinceBody = false;
+      return;
+    }
+    if (site->role == CmvsMessageSig::Name)
+    {
+      *split = Engine::NameRole;
+      bool hidden = object == BodyObject && HideRequested() && Hand(context, text);
+      SayRow("name", NameId, object, text, hidden);
+      NameShown = true;
+      NameSinceBody = true;
+      return;
+    }
+    *split = Engine::OtherRole;
+    if (site->role != CmvsMessageSig::Object || site->index < 0)
+      return;
+    LONG wanted = InterlockedCompareExchange(&ChoiceObject, 0, 0);
+    if (wanted < 0 || Register(context, site->index) != (uintptr_t)wanted || Choices >= MaxChoices)
+      return;
+    bool hidden = HideRequested() && Hand(context, text);
+    SayRow("choice", ChoiceId + Choices, object, text, hidden);
+    Choices++;
+  }
+  // The first complete line of the control file: `#cfg ... cmvsMessage=1 [cmvsChoiceText=<n>]`, UTF-16LE with an optional BOM.
+  static void ReadControl()
+  {
+    bool on = false;
+    long choice = -1;
+    wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
+    DWORD n = GetTempPathW(MAX_PATH, tmp);
+    if (n && n < MAX_PATH)
+    {
+      swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
+      HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+      if (h != INVALID_HANDLE_VALUE)
+      {
+        unsigned char bytes[2048];
+        DWORD got = 0;
+        if (ReadFile(h, bytes, sizeof(bytes), &got, nullptr))
+        {
+          char line[512];
+          size_t used = 0;
+          bool complete = false;
+          for (DWORD p = (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) ? 2 : 0; p + 1 < got; p += 2)
+          {
+            unsigned c = bytes[p] | bytes[p + 1] << 8;
+            if (c == '\n' || c == '\r') { complete = true; break; }
+            if (c < 0x20 || c > 0x7e || used + 1 >= sizeof(line)) { used = 0; break; }
+            line[used++] = (char)c;
+          }
+          line[used] = 0;
+          if (complete && !strncmp(line, "#cfg ", 5))
+          {
+            int flags = 0, texts = 0;
+            for (char *token = strtok(line + 5, " "); token; token = strtok(nullptr, " "))
+            {
+              if (!strcmp(token, "cmvsMessage=1")) flags++;
+              else if (!strncmp(token, "cmvsMessage=", 12)) flags += 2;
+              else if (!strncmp(token, "cmvsChoiceText=", 15))
+              {
+                texts++;
+                const char *v = token + 15;
+                if (v[0] >= '0' && v[0] <= '9' && (!v[1] || (v[1] >= '0' && v[1] <= '9' && !v[2]))) choice = atol(v);
+              }
+            }
+            on = flags == 1;
+            if (texts != 1 || choice > 11) choice = -1;
+          }
+        }
+        CloseHandle(h);
+      }
+    }
+    InterlockedExchange(&ChoiceObject, on ? choice : -1);
+    if (InterlockedExchange(&On, on ? 1 : 0) != (on ? 1 : 0))
+      Msg::Log("ToMe_ENGINE_TEXT engine=cmvs %s choiceText=%ld", on ? "on" : "off", on ? choice : -1L);
+  }
+  static DWORD WINAPI Watch(void *)
+  {
+    for (;;)
+    {
+      ReadControl();
+      Sleep(1000);
+    }
+  }
+  // cmvs.cfg beside the program: [WINDOW_RESOLVING] BASE=<w>,<h>, the size every script coordinate is written in
+  static bool ReadCanvas()
+  {
+    wchar_t file[MAX_PATH + 16], value[64] = L"";
+    DWORD n = GetModuleFileNameW(nullptr, file, MAX_PATH);
+    if (!n || n >= MAX_PATH)
+      return false;
+    wchar_t *slash = wcsrchr(file, L'\\');
+    if (!slash)
+      return false;
+    wcscpy_s(slash + 1, 16, L"cmvs.cfg");
+    GetPrivateProfileStringW(L"WINDOW_RESOLVING", L"BASE", L"", value, 64, file);
+    long w = 0, h = 0;
+    if (swscanf_s(value, L"%ld,%ld", &w, &h) != 2 || w < 320 || w > 8192 || h < 240 || h > 8192)
+      return false;
+    CanvasW = w;
+    CanvasH = h;
+    return true;
+  }
+  // typed / immediate: the two text functions the engine's hooks sit on
+  static void Arm(uintptr_t typed, uintptr_t immediate)
+  {
+    if (!typed || !immediate || InterlockedCompareExchange(&Ready, 0, 0))
+      return;
+    Image = processStartAddress;
+    auto dos = (const IMAGE_DOS_HEADER *)Image;
+    auto nt = (const IMAGE_NT_HEADERS32 *)(Image + dos->e_lfanew);
+    auto section = IMAGE_FIRST_SECTION(nt);
+    std::uint32_t lo = 0, hi = 0;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections && !hi; i++)
+      if (section[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)
+      {
+        lo = section[i].VirtualAddress;
+        hi = lo + section[i].Misc.VirtualSize;
+      }
+    bool ok = hi && CmvsMessageSig::Build((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(typed - Image), (std::uint32_t)(immediate - Image), &Roles);
+    int body = 0, name = 0, object = 0;
+    for (int i = 0; i < Roles.sites && i < CmvsMessageSig::MaxSites; i++)
+    {
+      body += Roles.site[i].role == CmvsMessageSig::Body;
+      name += Roles.site[i].role == CmvsMessageSig::Name;
+      object += Roles.site[i].role == CmvsMessageSig::Object && Roles.site[i].index >= 0;
+    }
+    bool canvas = ok && ReadCanvas();
+    Msg::Log("ToMe_ENGINE_TEXT engine=cmvs commands %s table=%x count=%u body=%d name=%d object=%d canvas=%ldx%ld", ok ? "found" : "not found", Roles.table, Roles.count, body, name, object, CanvasW, CanvasH);
+    if (!ok || !canvas)
+      return;
+    InterlockedExchange(&Ready, 1);
+    if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
+      CloseHandle(watch);
+  }
+}
+#else
+namespace CmvsMessage
+{
+  static void Arm(uintptr_t, uintptr_t) {}
+}
+#endif

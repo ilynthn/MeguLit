@@ -107,6 +107,8 @@ const settingNames = {
  'draw.advhdInput':'采集 AdvHD 原始文字',
  'draw.cmvsInput':'采集 CMVS 原始文字',
  'draw.softpalMessage':'Softpal 名字行由阅读层显示',
+ 'draw.cmvsMessage':'CMVS 名字行由阅读层显示',
+ 'draw.cmvsChoiceText':'CMVS 选项所在的文本对象',
  'draw.fvpInput':'采集 FVP 原始文字',
  'draw.minoriInput':'采集 minori 原始文字',
  'draw.spikechunsoftInput':'采集 Spike Chunsoft 原始文字',
