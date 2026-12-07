@@ -141,6 +141,12 @@ window.untilStill = () => until(() => { const c = window.book.state().curl; retu
 window.untilTurned = () => until(() => !window.book.state().turning, '翻页动画收完');
 /* 卷页一路上每一帧的折线角度，直到纸收掉 */
 window.angles = () => new Promise(resolve => { const out = []; const step = () => { const c = window.book.state().curl; if (!c) { resolve(out); return; } out.push(c.angle); nextFrame(step); }; step(); });
+/* 把字体加载扣住：重排（layoutPages）会停在等字体那一步，确定地构造「重排进行中」 */
+const fontsProto = Object.getPrototypeOf(document.fonts), fontsReady = Object.getOwnPropertyDescriptor(fontsProto, 'ready');
+let fontsHeld = null;
+Object.defineProperty(fontsProto, 'ready', { configurable: true, get() { return fontsHeld?.promise || fontsReady.get.call(this); } });
+window.holdFonts = () => { let release; fontsHeld = { promise: new Promise(resolve => { release = resolve; }) }; fontsHeld.release = release; };
+window.releaseFonts = () => { const held = fontsHeld; fontsHeld = null; held?.release(); };
 /* 把页面上的动画帧扣住：纸停在扣住那一刻的样子，确定地构造「纸还在落」这种状态；放开以后接着走 */
 let held = null;
 window.requestAnimationFrame = callback => held ? (held.push(callback), -1) : nextFrame(callback);
@@ -430,6 +436,37 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await interrupted('拖到一半按 →', `book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }))`, 4);
     await interrupted('拖到一半滚轮往后', `document.querySelector('[data-nwb-stage]').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }))`, 4);
     await interrupted('拖到一半重排', 'book.relayout()', 2);
+
+    /* ---------- 重排进行中卷页翻过去（翻页键、拖过去）：排完停在翻到的那一页，不被拉回重排开始时的位置（#2013） ---------- */
+    /* 字号变了，页码和每页从哪一块开始都会变：「停在翻到的那一页」= 排完显示的那一对页里有翻到的那一块 */
+    const showing = ord => ev(`(() => { const s = book.state(), starts = book.pageStarts(), step = s.spread ? 2 : 1, next = starts[s.cursor + step]; return starts[s.cursor] <= ${ord} && (next == null || next >= ${ord}); })()`);
+    await ev('book.jumpTo(2)');
+    const startAnchor = await ev('book.state().anchor');
+    const keyed = await ev(`(async () => {
+      holdFonts(); prefs.layout.book.size += 1;
+      const pending = book.relayout();
+      book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      const moved = book.state().anchor;
+      releaseFonts(); await pending;
+      return { moved, anchor: book.state().anchor, cursor: book.state().cursor, starts: book.pageStarts().slice(0, 12) };
+    })()`);
+    assert.notEqual(keyed.moved, startAnchor, '翻页键卷过去了一页');
+    assert.equal(await showing(keyed.moved), true, '重排进行中按 → 卷过去：排完停在翻到的那一页 ' + JSON.stringify(keyed));
+    await settled('重排中按 →');
+    await ev('book.jumpTo(2)');
+    await mouse('mouseMoved', right.right - 6, right.bottom - 4);
+    await mouse('mousePressed', right.right - 6, right.bottom - 4);
+    await glide(right.left - 120, right.bottom - 120, 14, 60);
+    await still();
+    await ev('holdFonts(); prefs.layout.book.size -= 1; window.pendingLayout = book.relayout(); 1');
+    await mouse('mouseReleased', right.left - 120, right.bottom - 120, 200);
+    const dragged = await ev('({ mode: curl()?.mode, moved: book.state().anchor, start: ' + startAnchor + ' })');
+    assert.equal(dragged.mode, 'turn', '重排进行中拖过去：翻过去');
+    assert.notEqual(dragged.moved, dragged.start);
+    await ev('releaseFonts(); pendingLayout');
+    assert.equal(await showing(dragged.moved), true, '重排进行中拖过去：排完停在拖到的那一页 ' + JSON.stringify({ ...dragged, now: await ev('book.state().anchor') }));
+    await mouse('mouseMoved', 700, 300);
+    await settled('重排中拖过去');
 
     /* ---------- 卷着的时候换到瀑布流：纸先落定，turning 不挂着 ---------- */
     await ev('book.jumpTo(2)');

@@ -892,6 +892,9 @@ export function createBookReader(ctx) {
     /* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击（不然点到的是已经翻过去的旧句子） */
     leaf.slot.parentElement.dataset.turning = '';
     cursor = leaf.target;
+    /* 翻页计数（layoutPages 靠它判断重排期间翻没翻过页）：卷页翻过去（翻页键、点页边、拖过去）都在这里算，
+       不然重排期间翻过去的那一页，排完会被当成没翻过、拉回重排开始时的位置 */
+    moves++;
     reportPosition();
     paintChrome();
   }
