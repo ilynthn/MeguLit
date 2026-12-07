@@ -13,7 +13,7 @@ const tool=require('../tools/emu-readcode-table.cjs');
 test('通用写回的自测进 CI，构建带上两份头文件', () => {
  const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
  assert.ok(ci.includes('native/megulithook/selftest/run-guesttext.cmd'),'the guest-string replay runs on CI');
- assert.match(read('native/megulithook/build-x64.cmd'),/for %%F in \(YuzuGuestText\.h GuestText\.h GuestTextHook\.h\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/);
+ assert.match(read('native/megulithook/build-x64.cmd'),/for %%F in \(YuzuGuestText\.h GuestText\.h GuestTextHook\.h[^)]*\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/);
 });
 
 test('只有整串直读的钩子和读 System.String 对象的两种读法可写回，而且要认得出标题', () => {
@@ -128,4 +128,23 @@ test('yuzu 上不在表里的 Unity 作品：从 IL2CPP 运行时记录里找文
  assert.match(engine,/if \(!pages\[i\]\.VirtualAttributes\.Valid\)\s*continue;/,'only guest pages already in memory are read');
  assert.match(read('native/megulithook/build-x64.cmd'),/copy \/y "%~dp0GuestIl2cpp\.h" "[^"]*\\emulators\\GuestIl2cpp\.h"/);
  assert.match(read('docs/engine-emulator-embed.md'),/MEGULIT_GUEST_ENGINE=1/);
+});
+test('PPSSPP：认得出光盘号的直读钩子可写回，32 位和 64 位构建都带上', () => {
+ const engine=read('native/megulithook/PpssppEngine.cpp');
+ assert.match(engine,/if \(game_info\.DISC_ID\.size\(\) && GuestDirect\(op\.type, op\.hookfunc != nullptr\)\)\s*GuestArm\(hpinternal\);/);
+ assert.match(engine,/return PPSSPP::emu_arg\(context\)\[hp->offset\] \+ hp->padding;/,'the string is where the default reader reads it');
+ assert.equal((engine.match(/EMBED_ABLE|embed_fun =/g)||[]).length,1,'the engine file itself never sets the flag (the one mention is its header comment)');
+ for(const script of ['native/megulithook/build-x64.cmd','native/megulithook/build-x86.cmd']){
+  const build=read(script);
+  assert.match(build,/copy \/y "%~dp0PpssppEngine\.cpp" "[^"]*\\emulators\\ppsspp\.cpp"/,script);
+  assert.match(build,/for %%F in \(YuzuGuestText\.h GuestText\.h GuestTextHook\.h[^)]*\) do copy \/y "%~dp0%%F" "[^"]*\\emulators\\%%F"/,script);
+ }
+ /* MeguLit going away gives PPSSPP's blanked strings their text back too (32-bit and 64-bit) */
+ assert.match(engine,/void MeguLitPpssppBeforeDetach\(\)\s*\{\s*ppsspp::GuestBeforeDetach\(\);\s*\}/);
+ assert.match(read('native/megulithook/main.cc'),/MeguLitYuzuBeforeDetach\(\);[\s\S]{0,400}?#endif\r?\n\s*MeguLitPpssppBeforeDetach\(\);/);
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/c\.EndsWith\(":JIT:PPSSPP",StringComparison\.Ordinal\)/,'a PPSSPP stream is answered with its blanked line at once, like a yuzu one');
+ const table=read('docs/engine-emulator-readcodes.md');
+ assert.match(table,/^## PPSSPP（PSP）$/m);
+ assert.match(table,/\| CLANNAD \| ULJM05338<br>ULJM05339 \| `880F240` UTF-16 a0 写回 \|/);
 });

@@ -189,6 +189,7 @@ void MeguLitUiHideBeforeDetach();
 #ifdef _WIN64
 void MeguLitYuzuBeforeDetach();
 #endif
+void MeguLitPpssppBeforeDetach(); /* PpssppEngine.cpp (32-bit and 64-bit) */
 DWORD WINAPI Pipe(LPVOID)
 {
 	MeguLitCrash::Arm(); /* MeguLitCrashWitness.h: a crash in the game leaves its place and a dump (not from DllMain) */
@@ -217,6 +218,7 @@ DWORD WINAPI Pipe(LPVOID)
 #ifdef _WIN64
 		MeguLitYuzuBeforeDetach(); /* YuzuGuestText.h (YuzuEngine.cpp): guest strings blanked by the yuzu hook get their text back */
 #endif
+		MeguLitPpssppBeforeDetach();
 	}
 
 	if (dont_detach)

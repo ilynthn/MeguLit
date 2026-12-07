@@ -439,3 +439,350 @@
 | 幻想牢獄のカレイドスコープ２ | 0100451020714000 | 1.0.0 `800C4C1C` UTF-8 x0 写回 | 未实机 |
 | 戦場の円舞曲 | 01002080191CE000 | 1.0.0 `80040010` Shift-JIS x0 写回 | 未实机 |
 | 夏目友人帳 ～葉月の記～ | 0100DC1021662000 | 1.0.0 `8187D0CC` UTF-16 x0+0X14 写回<br>1.0.1 `8188DA38` UTF-16 x0+0X14 写回 | 未实机 |
+
+## PPSSPP（PSP）
+
+340 部作品、415 条钩子；其中 304 部作品的 376 条钩子可写回。
+
+| 作品 | 光盘号 | 钩子：客户机地址 · 编码 · 参数 · 写回 | 状态 |
+|---|---|---|---|
+| マリッジロワイヤル | ULJS00273 | `8808764` UTF-16 a0 只读（自带读法 ULJS00273mes） | 只读 |
+| ソラユメportable | ULJS00203 | `8828924` Shift-JIS a1 写回 | 未实机 |
+| Ｌの季節 ダブルポケット | ULJM05555 | `887B6E8` Shift-JIS a0 写回 | 未实机 |
+| あかね色に染まる坂ぽ～たぶる | ULJM05589 | `8832594` Shift-JIS a0 只读（逐字） | 只读 |
+| AKB1/149 恋愛総選挙 | NPJH50654<br>NPJH50655 | `89DB26C` UTF-8 a15 只读（自带读法 NPJH50654） | 只读 |
+| 桜花センゴク Portable | NPJH50627 | `881441C` Shift-JIS a1 写回 | 未实机 |
+| 学園ヘタリア Portable | ULJM05839<br>ULJM05840 | `88113B0` Shift-JIS a0 只读（自带读法 ULJM05840） | 只读 |
+| 恋愛0キロメートル Portable | NPJH50715 | `881F154` Shift-JIS a1 写回 | 未实机 |
+| 文明開華 葵座異聞録 再演 | NPJH50560 | `886A55C` Shift-JIS a0 写回<br>`886A600` Shift-JIS a12 写回（name） | 未实机 |
+| サイファーPORTABLE | ULJM05491 | `880FF80` Shift-JIS a3 写回（不可以快进） | 未实机 |
+| 花と乙女に祝福を　～春風の贈り物～　portable | ULJM05962 | `8814B08` Shift-JIS a0 写回 | 未实机 |
+| Starry☆Sky ～in Spring～ Portable | ULJM05683 | `88649A0` Shift-JIS a0 写回 | 未实机 |
+| Starry☆Sky～in Summer～Portable | ULJM05740 | `88653D4` Shift-JIS a0 写回 | 未实机 |
+| Starry☆Sky～in Autumn～Portable | ULJM05809 | `8835E10` Shift-JIS a13 只读（逐字） | 只读 |
+| Starry☆Sky～in Winter～Portable | ULJM05861 | `8835DD0` Shift-JIS a13 只读（逐字） | 只读 |
+| しろくまベルスターズ♪ ハッピー・ホリデーズ！ | ULJM06111 | `88547A8` Shift-JIS a1 写回 | 未实机 |
+| 恋花デイズ | ULJM06286 | `883EA4C` Shift-JIS a0 写回 | 未实机 |
+| 雨格子の館 PORTABLE 一柳和、最初の受難 | ULJS00216 | `8861058` Shift-JIS a4 写回<br>`8861044` Shift-JIS a4 写回 | 未实机 |
+| 奈落の城 PORTABLE 一柳和、2度目の受難 | ULJS00230 | `8869404` Shift-JIS a4 写回 | 未实机 |
+| 氷の墓標　一柳和、３度目の受難 | NPJH50186 | `8826668` Shift-JIS a0 写回 | 未实机 |
+| 黄昏のシンセミア portable | ULJM06192 | `8852D04` UTF-16 a2 写回 | 未实机 |
+| 俺の彼女のウラオモテ ～Pure Sweet Heart～ | NPJH50836 | `8821550` Shift-JIS a13 写回<br>`88208F8` Shift-JIS a0 写回 | 未实机 |
+| 越えざるは紅い花　大河は未来を紡ぐ | NPJH50867 | `8871340` Shift-JIS a5 写回（需要自行将自定义人名占位符替换成自定义人名） | 未实机 |
+| 下天の華 | ULJM06234 | `8915BB0` Shift-JIS a0 只读（自带读法 ULJM05428） | 只读 |
+| 下天の華 夢灯り | NPJH50864 | `8841B70` Shift-JIS a0 只读（自带读法 ULJM05428） | 只读 |
+| 忍び、恋うつつ | ULJM06353 | `88A3E28` Shift-JIS a3 写回<br>`8890858` Shift-JIS a0 写回 | 未实机 |
+| 蘭島物語 レアランドストーリー 少女の約定 | ULJM05387 | `880E840` UTF-16 a1 写回<br>`881542C` UTF-16 a1 写回 | 未实机 |
+| Solomon's Ring ～風の章～  //ULJM06202 | ULJM06202<br>ULJM06203<br>ULJM06204 | `88052C0` Shift-JIS a2 写回 | 未实机 |
+| Solomon's Ring ～火の章～ | ULJM06200 | `88061B0` Shift-JIS a2 写回 | 未实机 |
+| 神なる君と | ULJM05975 | `88F6660` Shift-JIS a3 写回<br>`88F6648` Shift-JIS a0 写回 | 未实机 |
+| DEARDROPS DISTORTION | ULJM05819 | `8814110` Shift-JIS a4 只读（逐字） | 只读 |
+| 流行り神ＰＯＲＴＡＢＬＥ | ULJS00035 | `88081CC` Shift-JIS a7 只读（自带读法 ULJS00035）（1&3会有少量字符缺失） | 只读 |
+| 流行り神２ＰＯＲＴＡＢＬＥ | ULJS00149 | `883EAD0` Shift-JIS a0 只读（自带读法 ULJS00149） | 只读 |
+| 流行り神３ | ULJS00204 | `885CB50` Shift-JIS a3 只读（自带读法 ULJS00204） | 只读 |
+| 死神と少女 | ULJS00403 | `883BF34` Shift-JIS a1 写回 | 未实机 |
+| アマガミ | ULJS00339 | `0886775C` Shift-JIS a0 只读（自带读法 ULJS00339）（String.length()） | 只读 |
+| 世界でいちばんNG（だめ）な恋 | ULJM05878 | `8814ADC` Shift-JIS a0 写回（name + dialouge）<br>`8850B2C` Shift-JIS a0 写回（onscreen toast） | 未实机 |
+| Dunamis15 | ULJM06119 | `0891D72C` UTF-8 a0 写回 | 未实机 |
+| 金色のコルダ | ULJM05054 | `886162C` Shift-JIS a1 只读（自带读法 ULJM05428）（dialogue: 0x886162c (x1), 0x889d5fc-0x889d520(a2) fullLine）<br>`8899E90` Shift-JIS a0+0x3c 写回（name 0x88da57c, 0x8899ca4 (x0, oneTime), 0x8899e90） | 未实机 |
+| 金色のコルダ2 f | ULJM05428 | `89B59DC` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ２ f アンコール | ULJM05508 | `89D9FB0` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ３ | ULJM05624 | `896C3B8` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ３ フルボイス Special | NPJH50821 | `8A731B0` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ３ AnotherSky feat.神南 | NPJH50845 | `883C940` Shift-JIS a0 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ３ AnotherSky feat.至誠館 | NPJH50846 | `8A99BD8` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| 金色のコルダ３ AnotherSky feat.天音学園 | NPJH50847 | `8AAB770` Shift-JIS a1 只读（自带读法 ULJM05428） | 只读 |
+| Sol Trigger | NPJH50619 | `8952CFC` UTF-8 a0 写回（dialog）<br>`884AAD4` UTF-8 a0 写回（description）<br>`882E1B0` UTF-8 a0 写回（system）<br>`88BB108` UTF-8 a2 写回（battle tutorial）<br>`89526A0` UTF-8 a0 写回（battle info）<br>`88BCEF8` UTF-8 a1 写回（battle talk） | 未实机 |
+| Fate/EXTRA CCC | NPJH50505 | `8958490` Shift-JIS a0 写回 | 未实机 |
+| Fate/EXTRA | ULUS10576 | `882F980` Shift-JIS a0 写回 | 未实机 |
+| Fate/EXTRA | NPJH50247 | `88B87F0` Shift-JIS a6 写回 | 未实机 |
+| 神々の悪戯 | NPJH50809 | `88663FC` Shift-JIS a0 只读（自带读法 NPJH50809）（缺少自定义人名） | 只读 |
+| 神々の悪戯 InFinite | NPJH50909 | `088630F8` Shift-JIS a0 只读（自带读法 QNPJH50909）（text, choice (debounce trailing 400ms), TODO: better hook）<br>`0887813C` Shift-JIS a3+4 写回（Question YN） | 未实机 |
+| アンジェリーク ルトゥール | NPJH50908 | `88A4970` UTF-16 a1 写回 | 未实机 |
+| 月華繚乱ROMANCE | ULJM05943 | `88EEBA4` Shift-JIS a0 写回（a0 - monologue text）<br>`8875E0C` Shift-JIS a1+6 写回（a1 - dialogue text） | 未实机 |
+| My Merry May with be | ULJM05603 | `886F014` Shift-JIS a3 写回 | 未实机 |
+| コープスパーティー -THE ANTHOLOGY- サチコの恋愛遊戯♥Hysteric Birthday 2U | ULJM06114 | `88517C8` Shift-JIS a1 写回 | 未实机 |
+| 向日葵の教会と長い夏休み | ULJM06321 | `881C444` Shift-JIS a0 写回（name+text,sjit,FULL_STRING to split name and text） | 未实机 |
+| ましろ色シンフォニー *mutsu-no-hana | ULJM05889 | `8868AB8` Shift-JIS a0 写回 | 未实机 |
+| シャイニング・ブレイド | NPJH50530 | `8AA3B70` Shift-JIS a12 写回（text only）<br>`884DB44` Shift-JIS a1 写回（text+name） | 未实机 |
+| ティアーズ・トゥ・ティアラ 外伝 アヴァロンの謎 ＰＯＲＴＡＢＬＥ | NPJH50243 | `890A4BC` UTF-16 a1 写回 | 未实机 |
+| 薔薇ノ木ニ薔薇ノ花咲ク | ULJM05802 | `881E560` Shift-JIS a1 写回 | 未实机 |
+| D.C. Girl's Symphony Pocket ～ダ・カーポ～ ガールズシンフォニーポケット | ULJM05690 | `883C77C` Shift-JIS a0 写回 | 未实机 |
+| D.C.III Plus ～ダ・カーポIII～プラス | ULJM06239 | `881301C` Shift-JIS a1 写回 | 未实机 |
+| Ever17 -the out of infinity- Premium Edition | ULJM05437 | `881AD64` Shift-JIS a13 写回 | 未实机 |
+| Never7 -the end of infinity- | ULJM05433 | `88196F0` Shift-JIS a14 写回 | 未实机 |
+| 24時の鐘とシンデレラ～Halloween Wedding～ | ULJM06168 | `8838304` Shift-JIS a0 写回 | 未实机 |
+| １２時の鐘とシンデレラ～Halloween Wedding～ | ULJM06023 | `882A650` Shift-JIS a1 写回 | 未实机 |
+| 0時の鐘とシンデレラ～Halloween Wedding～ | ULJM06272 | `8855CA0` Shift-JIS a1 写回 | 未实机 |
+| セブンスドラゴン２０２０ | NPJH50459 | `88847A0` UTF-8 a1 写回 | 未实机 |
+| セブンスドラゴン２０２０-Ⅱ | NPJH50716 | `8889CCC` UTF-8 a1 写回（会有两三条后续文本都被一次性提取到。） | 未实机 |
+| マイナスエイト | ULJM06341 | `88DC218` Shift-JIS a0 写回 | 未实机 |
+| ときめきメモリアル4 | NPJH50127 | `899A510` Shift-JIS a2 写回<br>`88719DC` Shift-JIS a1 写回 | 未实机 |
+| ときめきメモリアル Girl's Side Premium 3 | ULJM05976 | `88F09F4` UTF-16 a0 写回 | 未实机 |
+| オメルタ～沈黙の掟～ THE LEGACY | ULJM06393 | `88861C8` Shift-JIS a3 写回<br>`8885FD8` Shift-JIS a0 写回<br>`88AC3A8` Shift-JIS a1 写回 | 未实机 |
+| S・Y・K ～新説西遊記～ ポータブル | ULJM05697 | `88DD918` Shift-JIS a0 写回 | 未实机 |
+| S.Y.K ～蓮咲伝～ Portable | ULJM05867 | `88FB080` Shift-JIS a0 写回（TEXT）<br>`88FB0B8` Shift-JIS a0 写回（NAME） | 未实机 |
+| L.G.S～新説 封神演義～ | ULJM06131 | `888A358` Shift-JIS a0 写回（NAME+TEXT）<br>`88AF9AC` Shift-JIS a1 写回（PROLOG+NAME+TEXT） | 未实机 |
+| 源狼 GENROH | ULJM06145 | `888E494` Shift-JIS a0 写回（TEXT）<br>`890D51C` Shift-JIS a0 写回（交易物语） | 未实机 |
+| 十鬼の絆 関ヶ原奇譚 | ULJM06129 | `891AAAC` Shift-JIS a0 写回（text）<br>`886E094` Shift-JIS a0 写回（name+text） | 未实机 |
+| 十鬼の絆 花結綴り | ULJM06301 | `886E354` Shift-JIS a0 写回（name+text）<br>`88F878C` Shift-JIS a0 写回 | 未实机 |
+| ティンクル☆くるせいだーす STARLIT BRAVE!! | ULJS00315 | `88A94BC` Shift-JIS a4 写回（text） | 未实机 |
+| ティンクル☆くるせいだーす GoGo! | ULJS00316 | `8822F24` Shift-JIS a14 写回（text） | 未实机 |
+| 明治東亰恋伽 | NPJH50808 | `886CA94` Shift-JIS a0 写回（text） | 未实机 |
+| 明治東亰恋伽 トワヰライト・キス | NPJH50900 | `884DE44` Shift-JIS a0 写回（text） | 未实机 |
+| 青春はじめました！ | ULJM06302<br>ULJM06303<br>ULJM06307 | `880A744` Shift-JIS a0 写回<br>`8804094` Shift-JIS a1 写回 | 未实机 |
+| アーメン・ノワール ポータブル | ULJM06064 | `883B6A8` Shift-JIS a0 写回 | 未实机 |
+| デス・コネクション　ポータブル | ULJM05823 | `8855594` Shift-JIS a0 写回 | 未实机 |
+| しらつゆの怪 | ULJM06289 | `888A26C` Shift-JIS a0 写回<br>`8919E30` Shift-JIS a0 写回<br>`8962EA0` Shift-JIS a1 写回 | 未实机 |
+| ジョーカーの国のアリス～Wonderful Wonder World～ | ULJM05973 | `880F8F0` Shift-JIS a0 写回 | 未实机 |
+| ダイヤの国のアリス～Wonderful Wonder World～ | ULJM06216 | `8857E3C` Shift-JIS a0 写回 | 未实机 |
+| ダイヤの国のアリス～ Wonderful Mirror World ～ | ULJM06295 | `8855AE4` Shift-JIS a1 写回 | 未实机 |
+| ハートの国のアリス～Wonderful Twin World～ | NPJH50872 | `8881CAC` Shift-JIS a1 写回 | 未实机 |
+| おもちゃ箱の国のアリス～Wonderful Wonder World～ | ULJM05995 | `8884A0C` UTF-16 a5 写回<br>`88831BC` UTF-16 a12 写回 | 未实机 |
+| 新装版 ハートの国のアリス～Wonderful Wonder World～ | ULJM06332 | `886B610` Shift-JIS a1 写回 | 未实机 |
+| 新装版クローバーの国のアリス～Wonderful Wonder World～ | NPJH50894 | `8875E50` Shift-JIS a1 写回 | 未实机 |
+| Glass Heart Princess | ULJM06196 | `885FA30` Shift-JIS a0 写回<br>`8921A74` Shift-JIS a0 写回 | 未实机 |
+| Glass Heart Princess:PLATINUM | ULJM06309 | `885D4F0` Shift-JIS a0 写回<br>`8921BF8` Shift-JIS a0 写回 | 未实机 |
+| ウィル・オ・ウィスプ ポータブル | ULJM05447 | `885DD04` Shift-JIS a0 写回 | 未实机 |
+| 華鬼 ～恋い初める刻 永久の印～ | ULJM05847 | `8829F14` Shift-JIS a4 写回<br>`886D270` Shift-JIS a0 写回 | 未实机 |
+| 華鬼 ～夢のつづき～ | ULJM06048 | `885B7BC` Shift-JIS a0 写回（name+text）<br>`8912534` Shift-JIS a0 写回 | 未实机 |
+| サモンナイト３ | NPJH50380 | `89DCF90` Shift-JIS a6 写回 | 未实机 |
+| サモンナイト４ | NPJH50410 | `89E7760` Shift-JIS a6 写回 | 未实机 |
+| サモンナイト５ | NPJH50696 | `88C44CC` UTF-8 a1 写回 | 未实机 |
+| STEINS;GATE | ULJM05887 | `8870320` Shift-JIS a3 写回 | 未实机 |
+| Steins;Gate 比翼恋理のだーりん | ULJM06040 | `8856968` Shift-JIS a4 写回<br>`889AD70` Shift-JIS a1 写回 | 未实机 |
+| 鋼鉄のガールフレンド特別編ポータブル | ULJM05456 | `882AAA4` Shift-JIS a1 写回 | 未实机 |
+| 鋼鉄のガールフレンド2ndポータブル | ULJM05477 | `8807FAC` Shift-JIS a1 写回 | 未实机 |
+| アイドルマスターSP パーフェクトサン | ULJS00167 | `8951A7C` Shift-JIS a1 写回 | 未实机 |
+| アイドルマスターSP ワンダリングスター | ULJS00168 | `8955E54` Shift-JIS a0 写回 | 未实机 |
+| アイドルマスターSP ミッシングムーン | ULJS00169 | `8951AE0` Shift-JIS a1 写回 | 未实机 |
+| カヌチ 二つの翼 | ULJM05796<br>ULJM05797 | `88158A0` Shift-JIS a0 写回 | 未实机 |
+| うたわれるもの PORTABLE | ULJM05458 | `881CC54` Shift-JIS a0 写回 | 未实机 |
+| とある科学の超電磁砲 | ULJS00354 | `88363A8` Shift-JIS a1 写回 | 未实机 |
+| とある魔術の禁書目録 | ULJS00329 | `882BB24` Shift-JIS a0 写回 | 未实机 |
+| とある魔術と科学の群奏活劇 | NPJH50700 | `882A0C4` Shift-JIS a1 写回 | 未实机 |
+| 幻想水滸伝　紡がれし百年の時 | NPJH50535 | `893FF00` Shift-JIS a0 写回 | 未实机 |
+| アンチェインブレイズ レクス | ULJM05756 | `88FD624` UTF-8 a4 写回 | 未实机 |
+| 密室のサクリファイス | NPJH50224 | `88057D4` Shift-JIS a13 写回 | 未实机 |
+| 密室のサクリファイス　～イトカ：ある閉鎖施設からの脱出～ | NPJH00065 | `8861A08` Shift-JIS a1 写回 | 未实机 |
+| ココロコネクト ヨチランダム | NPJH50682 | `8837BB8` Shift-JIS a1 写回 | 未实机 |
+| 俺の妹がこんなに可愛いわけがない ポータブル が続くわけがない Ｄｉｓｃ１ | NPJH50568 | `88608B8` UTF-16 a2 写回 | 未实机 |
+| 俺の妹がこんなに可愛いわけがない ポータブル が続くわけがない Ｄｉｓｃ２ | NPJH50569 | `8860724` UTF-16 a2 写回 | 未实机 |
+| AIR | ULJM05282 | `880C774` UTF-16 a0 写回 | 未实机 |
+| 蝶の毒 華の鎖～大正艶恋異聞～ | ULJM06343 | `883451C` Shift-JIS a0 写回 | 未实机 |
+| Black Robinia | NPJH50394 | `8850800` Shift-JIS a0 写回 | 未实机 |
+| ワンド　オブ　フォーチュン　ポータブル | ULJM05689 | `88878A0` Shift-JIS a0 写回 | 未实机 |
+| Remember11 -the age of infinity- | ULJM05444 | `881BECC` Shift-JIS a0 写回 | 未实机 |
+| のーふぇいと！ ～only the power of will～ | ULJM05610 | `889A888` Shift-JIS a0 写回 | 未实机 |
+| 薄桜鬼 随想録 ポータブル | ULJM05726 | `8874288` Shift-JIS a4 写回 | 未实机 |
+| 薄桜鬼 黎明録 ポータブル | ULJM05917 | `88AA0FC` Shift-JIS a0 写回<br>`88ABC14` Shift-JIS a0 写回 | 未实机 |
+| 薄桜鬼 遊戯録 | ULJM05663 | `8850720` Shift-JIS a0 写回<br>`884AB78` Shift-JIS a0 写回 | 未实机 |
+| 薄桜鬼 遊戯録弐　祭囃子と隊士達 | ULJM06165 | `883E84C` Shift-JIS a1 写回 | 未实机 |
+| 裏語 薄桜鬼 | ULJM06281 | `885DECC` Shift-JIS a0 写回 | 未实机 |
+| 裏語 薄桜鬼～暁の調べ～ | ULJM06373 | `88BDFB0` Shift-JIS a1 写回 | 未实机 |
+| メモリーズオフ ゆびきりの記憶 ふたりの風流庵 | ULJM05874 | `8863D5C` Shift-JIS a3 写回 | 未实机 |
+| メモリーズオフ ゆびきりの記憶 | ULJM05875 | `88A50B0` Shift-JIS a1 写回 | 未实机 |
+| Memories Off ～それから～ | ULJM05350 | `89435F8` Shift-JIS a0 写回 | 未实机 |
+| ユア・メモリーズオフ | ULJM05435 | `88EF260` Shift-JIS a1 写回 | 未实机 |
+| CLANNAD | ULJM05338<br>ULJM05339 | `880F240` UTF-16 a0 写回 | 未实机 |
+| ＣＬＡＮＮＡＤ　光見守る坂道で　上巻 | NPJH50266 | `8850950` Shift-JIS a12 写回 | 未实机 |
+| ＣＬＡＮＮＡＤ　光見守る坂道で　下巻 | NPJH50273 | `8853844` Shift-JIS a12 写回 | 未实机 |
+| 東京鬼祓師　鴉乃杜學園奇譚 | NPJH50215 | `89F25C8` Shift-JIS a1 写回 | 未实机 |
+| 雅恋 ～MIYAKO～ | ULJM05770 | `8812514` Shift-JIS a1 写回 | 未实机 |
+| 雅恋 ～MIYAKO～ あわゆきのうたげ | ULJM06070 | `8811368` UTF-8 a1 写回 | 未实机 |
+| ナルキッソス～もしも明日があるなら～Portable | ULJM05674 | `8857B28` Shift-JIS a1 写回 | 未实机 |
+| 未来日記　－１３人目の日記所有者－ | ULJM05565 | `884C30C` Shift-JIS a0 写回（切换场景时会有很多辣鸡文本） | 未实机 |
+| 未来日記　１３人目の日記所有者　ＲＥ：ＷＲＩＴＥ | ULJM06052 | `8816BFC` Shift-JIS a0 写回（只能在下一句时提取到上一句） | 未实机 |
+| CHAOS;HEAD らぶChu☆Chu! | ULJM05821 | `88B5AD8` Shift-JIS a14 写回 | 未实机 |
+| 涼宮ハルヒの追想 | ULJS00371 | `881AAD8` UTF-16 a1 写回 | 未实机 |
+| 涼宮ハルヒの約束 | ULJS00123<br>ULJS00124 | `882C6B4` Shift-JIS a6 写回 | 未实机 |
+| code_18 | ULJM05936 | `884B8B8` Shift-JIS a0 写回 | 未实机 |
+| 華ヤカ哉、我ガ一族 | ULJM05691 | `885138C` Shift-JIS a1 写回 | 未实机 |
+| 華ヤカ哉、我ガ一族 キネマモザイク | ULJM05998 | `8816CE0` Shift-JIS a1 写回 | 未实机 |
+| 華ヤカ哉、我ガ一族 黄昏ポウラスタ | ULJM06263 | `889DD34` Shift-JIS a3 写回 | 未实机 |
+| マザーグースの秘密の館～Nursery Rhymes for you～ | ULJM05892 | `8815B34` Shift-JIS a1 写回 | 未实机 |
+| マザーグースの秘密の館～BLUE LABEL～ | ULJM05950 | `8831BB4` Shift-JIS a1 写回 | 未实机 |
+| 百鬼夜行～怪談ロマンス～ | ULJM06184 | `884A634` Shift-JIS a1 写回 | 未实机 |
+| 逢魔時～怪談ロマンス～ | ULJM06039 | `8833C64` Shift-JIS a1 写回 | 未实机 |
+| 百物語～怪談ロマンス～ | ULJM06323 | `8843458` Shift-JIS a1 写回 | 未实机 |
+| 黄昏時～怪談ロマンス～ | ULJM06235 | `8841A98` Shift-JIS a8 写回 | 未实机 |
+| アブナイ★恋の捜査室 | ULJM06050 | `8842F84` Shift-JIS a1 写回 | 未实机 |
+| ネオ アンジェリークSpecial | ULJM05374 | `8867018` Shift-JIS a1 写回 | 未实机 |
+| 遙かなる時空の中で～八葉抄～ | ULJM06252 | `88C1290` Shift-JIS a2 写回（必须按一下按钮，才能显示） | 未实机 |
+| 遙かなる時空の中で２ | ULJM05019 | `88C0410` Shift-JIS a2 写回 | 未实机 |
+| 遙かなる時空の中で３ with 十六夜記 愛蔵版 | ULJM05441 | `89024C8` Shift-JIS a0 只读（自带读法 ULJM05441） | 只读 |
+| 遙かなる時空の中で３ 運命の迷宮 愛蔵版 | ULJM05547 | `89081F4` Shift-JIS a0 只读（自带读法 ULJM05441） | 只读 |
+| 遙かなる時空の中で４ 愛蔵版 | ULJM05810 | `8955CE0` Shift-JIS a0 只读（自带读法 ULJM05810） | 只读 |
+| 遙かなる時空の中で５ | ULJM05843 | `8A13278` Shift-JIS a0 只读（自带读法 ULJM05428） | 只读 |
+| 遙かなる時空の中で５ 風花記 | ULJM06025 | `8B0449C` Shift-JIS a1 写回 | 未实机 |
+| 遙かなる時空の中で６ | NPJH50901 | `89FD41C` Shift-JIS a15 写回 | 未实机 |
+| SNOW BOUND LAND | ULJM06328 | `88D6180` Shift-JIS a0 写回（t）<br>`888AD68` Shift-JIS a0 写回（n+t） | 未实机 |
+| Confidential Money ～300日で3000万ドル稼ぐ方法～ | ULJM06143 | `881BD00` UTF-16 a1 只读（自带读法 ULJM06143）<br>`882555C` UTF-16 a2 只读（自带读法 ULJM06143_1） | 只读 |
+| アルカナ・ファミリア フェスタ・レガーロ | ULJM06187 | `881A318` Shift-JIS a0 写回 | 未实机 |
+| アルカナ・ファミリア －La storia della Arcana Famiglia－ | ULJM05956 | `8817914` Shift-JIS a0 写回 | 未实机 |
+| アルカナ・ファミリア 幽霊船の魔術師 | ULJM06032 | `881A214` Shift-JIS a0 写回 | 未实机 |
+| アルカナ・ファミリア ２ | ULJM06291 | `887493C` Shift-JIS a0 写回 | 未实机 |
+| 里見八犬伝　八珠之記 | NPJH50858 | `887FF84` Shift-JIS a1 写回 | 未实机 |
+| 里見八犬伝～村雨丸之記～ | NPJH50899 | `88750C0` Shift-JIS a1 写回 | 未实机 |
+| 里見八犬伝～浜路姫之記～ | NPJH50885 | `886C750` Shift-JIS a1 写回 | 未实机 |
+| 大正鬼譚～言ノ葉櫻～ | NPJH50886 | `88851E8` Shift-JIS a1 写回 | 未实机 |
+| 大正鬼譚 | NPJH50833 | `88487A4` Shift-JIS a1 写回 | 未实机 |
+| 大正メビウスライン PORTABLE | NPJH50863 | `887EA6C` Shift-JIS a1 写回 | 未实机 |
+| 魔法使いとご主人様～New Ground～ | ULJM05951 | `8844208` Shift-JIS a0 写回 | 未实机 |
+| 魔女王 | NPJH50879 | `88644D4` Shift-JIS a1 写回 | 未实机 |
+| 白華の檻～緋色の欠片４～ | ULJM06167 | `88FE8C0` Shift-JIS a0 写回<br>`88FE8D8` Shift-JIS a1 写回 | 未实机 |
+| 白華の檻 ～緋色の欠片４～ 四季の詩 | ULJM06314 | `8851EA0` Shift-JIS a0 写回<br>`89082AC` Shift-JIS a0 写回 | 未实机 |
+| 蒼黒の楔 緋色の欠片３ ポータブル | NPJH50609 | `888ACD4` Shift-JIS a0 写回<br>`8885390` Shift-JIS a4 写回 | 未实机 |
+| 蒼黒の楔 緋色の欠片3 明日への扉 | ULJM06072 | `894C93C` Shift-JIS a1 写回 | 未实机 |
+| 真・翡翠の雫 緋色の欠片２ ポータブル | ULJM05725 | `887CEAC` Shift-JIS a0 写回<br>`8876794` Shift-JIS a0 写回 | 未实机 |
+| 緋色の欠片ポータブル | ULJM05399 | `88665E4` Shift-JIS a0 写回<br>`8858770` Shift-JIS a4 写回 | 未实机 |
+| ヒイロノカケラ 新玉依姫伝承 ポータブル | ULJM05741 | `883FA7C` Shift-JIS a4 写回<br>`8813130` Shift-JIS a12 写回 | 未实机 |
+| ヒイロノカケラ-Piece of Future- | ULJM05913 | `88FAF08` Shift-JIS a0 写回<br>`88FAF20` Shift-JIS a1 写回 | 未实机 |
+| アラビアンズ・ロスト | ULJM06104 | `884E020` Shift-JIS a15 写回（这个只是补充部分sceFontGetCharInfo提取不到的。仍需要sceFontGetCharInfo） | 未实机 |
+| アラビアンズ・ダウト | NPJH50834 | `8846CF4` Shift-JIS a1 写回 | 未实机 |
+| いざ、出陣！恋戦 第二幕 ～甲斐編～ | ULJM06346 | `8945C20` UTF-16 a1 写回 | 未实机 |
+| いざ、出陣！恋戦 第二幕 ～甲斐編～ | ULJM06347 | `8804950` UTF-16 a1 写回 | 未实机 |
+| AMNESIA | ULJM05931 | `88DABC4` Shift-JIS a0 写回<br>`88C9D44` Shift-JIS a1 写回 | 未实机 |
+| AMNESIA LATER | ULJM06044 | `8880448` Shift-JIS a1 写回<br>`88F44B4` Shift-JIS a1 写回 | 未实机 |
+| AMNESIA CROWD | ULJM06266 | `8912D30` Shift-JIS a0 写回<br>`890088C` Shift-JIS a1 写回 | 未实机 |
+| 宵夜森ノ姫 | ULJM06394 | `884C7C8` Shift-JIS a1 只读（自带读法 ULJS00124_1） | 只读 |
+| CLOCK ZERO ～終焉の一秒～ Portable | ULJM05945 | `886F114` Shift-JIS a3 写回 | 未实机 |
+| BLACK WOLVES SAGA -Last Hope- | ULJM06220 | `883131C` Shift-JIS a1 写回<br>`8831324` Shift-JIS a1 写回 | 未实机 |
+| クロノスタシア | ULJM06359 | `8812600` Shift-JIS a1 写回 | 未实机 |
+| フォトカノ | ULJS00378 | `88F2030` Shift-JIS a1 写回 | 未实机 |
+| マーメイド・ゴシック | NPJH50892 | `888557C` Shift-JIS a1 写回 | 未实机 |
+| your diary+ | NPJH50831 | `884D740` Shift-JIS a1 写回<br>`8829364` Shift-JIS a1 写回 | 未实机 |
+| シャイニング・ハーツ | NPJH50342 | `895A470` UTF-16 a1 写回 | 未实机 |
+| スクールランブル ～姉さん事件です！～ | ULJS00019 | `882C1C0` Shift-JIS a1 写回 | 未实机 |
+| 水平線まで何マイル？ - ORIGINAL FLIGHT - | NPJH50711 | `8922D2C` Shift-JIS a3 写回 | 未实机 |
+| ガーネット・クレイドル ポータブル ～鍵の姫巫女～ | ULJM05858 | `88970F4` Shift-JIS a0 写回<br>`8873EB4` Shift-JIS a3 写回 | 未实机 |
+| さかあがりハリケーン Portable | ULJM05891 | `880AF50` Shift-JIS a0 写回 | 未实机 |
+| 快盗天使ツインエンジェル～時とセカイの迷宮～ | ULJM05908 | `880838C` Shift-JIS a1 写回 | 未实机 |
+| テガミバチ　こころ紡ぐ者へ | ULJM05587 | `883172C` UTF-16 a1 写回<br>`88316F8` UTF-16 a1 写回 | 未实机 |
+| 闇からのいざない TENEBRAE I | ULJM06147 | `88143A0` UTF-16 a2 写回 | 未实机 |
+| ＧＡ 芸術科アートデザインクラス Slapstick WONDERLAND | ULJM05672 | `8858E44` Shift-JIS a0 写回 | 未实机 |
+| この部室は帰宅しない部が占拠しました。ぽーたぶる　学園ドッグ・イヤー編 | ULJM06110 | `88F91DC` Shift-JIS a2 写回 | 未实机 |
+| 夏空のモノローグ portable | ULJM06261 | `88756D0` Shift-JIS a3 写回 | 未实机 |
+| 月影の鎖　～狂爛モラトリアム～ | ULJS00599 | `882CAE8` Shift-JIS a4 写回 | 未实机 |
+| 月影の鎖　～錯乱パラノイア～ | ULJS00579 | `882C010` Shift-JIS a4 写回 | 未实机 |
+| リアルロデ PORTABLE | ULJM05657 | `886A92C` Shift-JIS a0 写回 | 未实机 |
+| Princess Evangile | ULJM06036 | `88506D0` UTF-16 a2 写回 | 未实机 |
+| Princess Arthur | ULJM06258 | `8841D10` Shift-JIS a14 写回（name+text,显示完后）<br>`88A844C` Shift-JIS a1 写回（text） | 未实机 |
+| アルコバレーノ！ポータブル | ULJM05609 | `88AFECC` Shift-JIS a4 写回 | 未实机 |
+| 十三支演義 ～偃月三国伝～ | ULJM06090 | `891BC1C` Shift-JIS a0 写回 | 未实机 |
+| 十三支演義 偃月三国伝2 | ULJM06367 | `88CF2A4` Shift-JIS a0 写回 | 未实机 |
+| さくらさくら-HARU URARA- | ULJM05758 | `8817C98` Shift-JIS a1 写回 | 未实机 |
+| どきどきすいこでん | ULJS00380 | `88A8FC8` Shift-JIS a1 写回 | 未实机 |
+| Jewelic Nightmare | ULJM06326 | `888BF24` Shift-JIS a0 写回 | 未实机 |
+| 怪盗アプリコット ポータブル | ULJM05276 | `8823474` Shift-JIS a1 写回<br>`8823DF0` Shift-JIS a1 写回 | 未实机 |
+| EtudePrologue ポータブル | ULJM05252 | `881D160` Shift-JIS a0 写回<br>`8822894` Shift-JIS a0 写回<br>`881CA64` Shift-JIS a6 写回 | 未实机 |
+| for Symphony ポータブル | ULJM05258 | `8821B50` Shift-JIS a1 写回<br>`881C354` Shift-JIS a0 写回<br>`881BC74` Shift-JIS a1 写回 | 未实机 |
+| Kanon | ULJM05203 | `880B6E8` UTF-16 a0 写回 | 未实机 |
+| Ｌｉｔｔｌｅ　Ａｉｄ　ポータブル | ULJM05249 | `8822B6C` Shift-JIS a1 写回<br>`8823314` Shift-JIS a1 写回 | 未实机 |
+| とびたて！超時空トラぶる花札大作戦 | NPJH00122 | `8842E48` Shift-JIS a2 写回 | 未实机 |
+| ふしぎ遊戯 玄武開伝 外伝 鏡の巫女 | ULJM05175 | `884FC48` Shift-JIS a0 写回<br>`889B8D4` Shift-JIS a0 写回 | 未实机 |
+| サクラ大戦１＆２ | ULJM05109 | `8A7F814` Shift-JIS a6 写回（其一。不支持其二） | 未实机 |
+| 白銀のカルと蒼空の女王 | ULJM05954 | `8859358` Shift-JIS a3 写回<br>`884F338` Shift-JIS a0 写回 | 未实机 |
+| カレイドイヴ | ULJM06397 | `8837E98` Shift-JIS a3 写回 | 未实机 |
+| 天神乱漫 Happy Go Lucky !! | ULJM05634 | `885C730` Shift-JIS a14 写回 | 未实机 |
+| 学園K -Wonderful School Days- | ULJM06378 | `887F838` Shift-JIS a1 写回 | 未实机 |
+| 学☆王 -THE ROYAL SEVEN STARS- +METEOR | NPJH50754 | `880E458` Shift-JIS a0 写回 | 未实机 |
+| 黒雪姫～スノウ・マジック～ | NPJH50888 | `8886480` Shift-JIS a1 写回 | 未实机 |
+| 黒雪姫～スノウ・ブラック～ | NPJH50866 | `887FBF0` Shift-JIS a1 写回 | 未实机 |
+| ロミオVSジュリエット | ULJM06318 | `887B4A4` Shift-JIS a1 写回 | 未实机 |
+| ロミオ＆ジュリエット | NPJH50862 | `88696AC` Shift-JIS a1 写回 | 未实机 |
+| うたの☆プリンスさまっ♪ | NPJH50269 | `8854F28` Shift-JIS a0 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪Repeat | NPJH50446 | `8853A34` Shift-JIS a0 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪All Star | NPJH50734 | `88789BC` Shift-JIS a2 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪All Star After Secret | NPJH50902 | `885DF08` Shift-JIS a0 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪-Amazing Aria- | NPJH50381 | `88545C4` Shift-JIS a0 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪Debut | NPJH50500 | `8851D20` Shift-JIS a0 只读（逐字） | 只读 |
+| うたの☆プリンスさまっ♪-Sweet Serenade- | NPJH50393 | `8854694` Shift-JIS a0 只读（逐字） | 只读 |
+| スカーレッドライダーゼクス | ULJM06006 | `8863104` Shift-JIS a1 写回 | 未实机 |
+| スカーレッドライダーゼクス　スターダストラバーズ | ULJM06007 | `8862D80` Shift-JIS a1 写回 | 未实机 |
+| エルクローネのアトリエ ～Dear for Otomate～ | ULJM06046 | `8893418` Shift-JIS a0 写回 | 未实机 |
+| 放課後colorful＊step～うんどうぶ！～ | ULJM06344 | `882BDAC` Shift-JIS a1 写回 | 未实机 |
+| 放課後colorful＊step～ぶんかぶ！～ | ULJM06363 | `8817AD0` Shift-JIS a1 写回 | 未实机 |
+| お菓子な島のピーターパン～Sweet Never Land～ | ULJM05949 | `8883EE0` UTF-16 a0 只读（逐字） | 只读 |
+| NORN9 ノルン＋ノネット | ULJM06276 | `88AF7DC` Shift-JIS a0 写回<br>`8852B38` Shift-JIS a0 写回 | 未实机 |
+| 官能昔話 ポータブル | ULJM06015 | `88764EC` Shift-JIS a12 写回<br>`88764D4` Shift-JIS a12 写回 | 未实机 |
+| Wand of Fortune2 | ULJM05834 | `890EC60` Shift-JIS a3 写回 | 未实机 |
+| ワンド オブ フォーチュン2 FD ～君に捧げるエピローグ～ | ULJM06194 | `888B11C` Shift-JIS a0 写回 | 未实机 |
+| ワンド オブ フォーチュン ～未来へのプロローグ～ ポータブル | ULJM05783 | `887F2C0` Shift-JIS a0 写回<br>`88D4844` Shift-JIS a0 写回 | 未实机 |
+| グリム・ザ・バウンティハンター | ULJM06116 | `88385E0` Shift-JIS a1 写回 | 未实机 |
+| デザート・キングダム ポータブル | ULJM06249 | `88274D0` Shift-JIS a1 写回<br>`88730AC` Shift-JIS a1 写回 | 未实机 |
+| 猛獣使いと王子様 Portable | ULJM05895 | `88FFEF0` Shift-JIS a0 写回<br>`8879C38` Shift-JIS a0 写回 | 未实机 |
+| 猛獣使いと王子様　～Snow Bride～　Portable | ULJM06030 | `88220A8` Shift-JIS a1 写回 | 未实机 |
+| 恋戦隊LOVE＆PEACE　THE Ｐ.Ｓ.Ｐ. | ULJM06073 | `8819D18` Shift-JIS a1 写回 | 未实机 |
+| 智代アフター ～It's a Wonderful Life～CS Edition | ULJM05411 | `880ED98` UTF-16 a0 写回 | 未实机 |
+| Enkeltbillet | ULJM06375 | `8922460` Shift-JIS a1 写回 | 未实机 |
+| 乙女的恋革命★ラブレボ!!　100kgからはじまる→恋物語 | ULJM06237 | `887FC28` UTF-16 a7 写回 | 未实机 |
+| 11eyes CrossOver | ULJM05574 | `89A7C2C` Shift-JIS a0 写回 | 未实机 |
+| 1/2summer+ | NPJH50737 | `88225D4` Shift-JIS a1 写回 | 未实机 |
+| TIGER & BUNNY ～HERO'S DAY～ | NPJH50753 | `88434E0` Shift-JIS a13 写回 | 未实机 |
+| スーパーダンガンロンパ２　さよなら絶望学園 | NPJH50631 | `88D1A24` UTF-16 a0 写回 | 未实机 |
+| ダンガンロンパ　希望の学園と絶望の高校生　PSP® the Best | NPJH50515 | `88540B0` UTF-16 a0 写回 | 未实机 |
+| 12Riven　-the Ψcliminal of integral- | ULJM05445 | `8942AD4` Shift-JIS a0 写回 | 未实机 |
+| リトルウィッチ パルフェ　黒猫魔法店物語 | ULJM06019 | `8840D18` Shift-JIS a0 写回 | 未实机 |
+| ＢＬＡＣＫ ＣＯＤＥ　ブラック・コード | NPJH50877 | `88733E4` Shift-JIS a1 写回 | 未实机 |
+| 紫影のソナーニルRefrain | ULJS00600 | `88126C4` UTF-8 a1 写回 | 未实机 |
+| スズノネセブン！ Portable | NPJH50796 | `883002C` Shift-JIS a1 写回（有人名，但要显示完才输出）<br>`8849710` Shift-JIS a3 写回 | 未实机 |
+| シークレット オブ エヴァンゲリオン ポータブル | ULJM05251 | `883F774` Shift-JIS a13 写回 | 未实机 |
+| 学園ヘヴン BOY'S LOVE SCRAMBLE! | ULJM05562<br>ULJM05563 | `8811044` UTF-16 a0 写回 | 未实机 |
+| 学園ヘヴン　おかわりっ！ | ULJM05729 | `8813880` UTF-16 a0 写回 | 未实机 |
+| 咎狗の血 T B P | ULJM05795 | `8836918` Shift-JIS a13 写回 | 未实机 |
+| いっしょにごはん。PORTABLE | ULJM06231 | `883E550` Shift-JIS a0 写回 | 未实机 |
+| 鬼ごっこ！Portable | NPJH50714 | `881D500` UTF-16 a3 写回 | 未实机 |
+| そらのおとしもの　－ドキドキサマーバケーション－ | ULJM05639 | `88196C0` Shift-JIS a2 写回 | 未实机 |
+| 俺の妹めいかぁEX | ULJS00357 | `88CFDA0` Shift-JIS a0 写回 | 未实机 |
+| VitaminX Detective B6 | ULJS00471 | `892BC1C` Shift-JIS a12 写回 | 未实机 |
+| VitaminX Evolution Plus | ULJS00325 | `884A210` Shift-JIS a1 写回<br>`884A698` Shift-JIS a1 写回 | 未实机 |
+| VitaminXtoZ | ULJS00347 | `88A5278` Shift-JIS a1 写回 | 未实机 |
+| VitaminR | ULJS00592 | `885C180` Shift-JIS a0 写回 | 未实机 |
+| VitaminZ Graduation | ULJS00561 | `88E4490` Shift-JIS a1 写回<br>`88C04C4` Shift-JIS a1 写回 | 未实机 |
+| VitaminZ Revolution | ULJS00278 | `88A9330` Shift-JIS a1 写回<br>`88A674C` Shift-JIS a1 写回 | 未实机 |
+| あの日見た花の名前を僕達はまだ知らない。 | ULJM06115 | `8821DBC` Shift-JIS a1 写回<br>`8821F58` Shift-JIS a1 写回 | 未实机 |
+| 青の祓魔師 幻刻の迷宮 | NPJH50489 | `88282D8` Shift-JIS a2 写回 | 未实机 |
+| 断罪のマリア　～ラ･カンパネラ～ | ULJM06078 | `8884610` Shift-JIS a3 写回（缺少自定义人名，sceFontGetCharInfo有人名但有别的乱七八糟的东西） | 未实机 |
+| 夜明け前より瑠璃色な PORTABLE | ULJM05625 | `8864438` Shift-JIS a0 写回 | 未实机 |
+| To LOVEる-とらぶる-　ドキドキ！臨海学校編 | ULJS00154 | `8863424` Shift-JIS a0 写回 | 未实机 |
+| うみねこのなく頃に Portable 1 | ULJM05968 | `884B138` Shift-JIS a0 写回 | 未实机 |
+| うみねこのなく頃に Portable 2 | ULJM05969 | `885DF94` Shift-JIS a0 写回 | 未实机 |
+| 死神稼業～怪談ロマンス～ | ULJM06259 | `8842490` Shift-JIS a1 写回 | 未实机 |
+| Stellar☆Theater Portable | ULJM06224 | `88817F4` Shift-JIS a0 写回 | 未实机 |
+| 英国探偵ミステリア | ULJS00563 | `887AE48` Shift-JIS a3 写回 | 未实机 |
+| 変態王子と笑わない猫。 | ULJM06305 | `8964190` UTF-16 a2 写回 | 未实机 |
+| Are you Alice? | ULJM05848 | `897B7F4` Shift-JIS a0 写回 | 未实机 |
+| 加奈～いもうと～ | ULJM05768 | `8849070` Shift-JIS a1 写回 | 未实机 |
+| さくら荘のペットな彼女 | NPJH50745 | `8855888` UTF-8 a1 写回 | 未实机 |
+| DIABOLIK LOVERS MORE,BLOOD | ULJM06311 | `8837004` Shift-JIS a3 写回<br>`883AB80` Shift-JIS a1 写回 | 未实机 |
+| DIABOLIK LOVERS | ULJM06163 | `8837608` Shift-JIS a0 写回 | 未实机 |
+| 僕は友達が少ない　ぽーたぶる | ULJS00459 | `8816FD4` UTF-16 a2 写回 | 未实机 |
+| あさき、ゆめみし | ULJM05870 | `881F514` Shift-JIS a0 写回 | 未实机 |
+| BEYOND THE FUTURE - FIX THE TIME ARROWS - | ULJM05988 | `8909E64` UTF-8 a14 写回 | 未实机 |
+| デュラララ!! 3way standoff | ULJS00318 | `8858BA4` Shift-JIS a2 写回 | 未实机 |
+| Ｒ－１５ ぽーたぶる | ULJM05960 | `8820570` Shift-JIS a13 写回 | 未实机 |
+| キサラギGOLD★STAR - NONSTOP GO GO!! - | ULJM06296 | `897AFB0` Shift-JIS a0 写回 | 未实机 |
+| スクール・ウォーズ | ULJM06191 | `883EE30` Shift-JIS a1 写回 | 未实机 |
+| スクール・ウォーズ～卒業戦線～ | ULJM06283 | `885E3A0` Shift-JIS a1 写回 | 未实机 |
+| BROTHERS CONFLICT  Brilliant Blue | ULJM06316 | `88E7100` Shift-JIS a0 写回<br>`89781F4` Shift-JIS a0 写回 | 未实机 |
+| BROTHERS CONFLICT Passion Pink | ULJM06066 | `88D85C8` UTF-16 a0 写回 | 未实机 |
+| 暁の護衛 トリニティ | ULJM06174<br>ULJM06175 | `8920768` UTF-16 a0 写回 | 未实机 |
+| 三国恋戦記 | ULJM06123<br>ULJM06124 | `8896A0C` Shift-JIS a0 写回 | 未实机 |
+| グリザイアの果実 -LE FRUIT DE LA GRISAIA- | ULJM06232<br>ULJM06233 | `8840324` Shift-JIS a4 写回 | 未实机 |
+| Dies irae ～Amantes amentes～ | ULJM06107<br>ULJM06108 | `88E08D0` Shift-JIS a3 写回 | 未实机 |
+| 花帰葬 | ULJM05701 | `88139F4` UTF-16 a0 写回 | 未实机 |
+| 死神所業～怪談ロマンス～ | ULJM06334 | `8857390` Shift-JIS a1 写回 | 未实机 |
+| 二世の契り | ULJM05703 | `888D34C` Shift-JIS a3 写回 | 未实机 |
+| 二世の契り　想い出の先へ | ULJM05915 | `88744A8` Shift-JIS a3 写回 | 未实机 |
+| 君が主で執事が俺で～お仕え日記～ぽーたぶる | ULJM06183 | `882135C` Shift-JIS a1 写回 | 未实机 |
+| 探偵オペラ ミルキィホームズ | ULJS00343 | `88AF23C` UTF-8 a15 写回 | 未实机 |
+| 探偵オペラ　ミルキィホームズ　２ | ULJS00520 | `88B3848` UTF-8 a15 写回 | 未实机 |
+| TOKYOヤマノテBOYS Portable DARK CHERRY DISC | ULJM06173 | `8856FC8` Shift-JIS a0 写回<br>`887666C` Shift-JIS a0 写回 | 未实机 |
+| TOKYOヤマノテBOYS Portable HONEY MILK DISC | ULJM06171 | `8856C80` Shift-JIS a0 写回<br>`88761A4` Shift-JIS a0 写回 | 未实机 |
+| TOKYOヤマノテBOYS Portable SUPER MINT DISC | ULJM06172 | `8856FC0` Shift-JIS a0 写回<br>`8876508` Shift-JIS a0 写回 | 未实机 |
+| アンジェリーク 魔恋の六騎士 | ULJM05986 | `889CBC8` Shift-JIS a1 写回 | 未实机 |
+| MISSINGPARTS the TANTEI stories Complete | NPJH50689 | `883F9F4` Shift-JIS a1 只读（自带读法 TNPJH50689） | 只读 |
+| Canvas3 ～七色の奇跡～ | ULJM05659 | `886000C` Shift-JIS a0 写回 | 未实机 |
+| どこでもいっしょ | UCJS10002 | `8819C88` Shift-JIS a1 写回 | 未实机 |
+| テイルズ オブ ファンタジア なりきりダンジョンX | ULJS00293 | `88F45D0` Shift-JIS a5 写回 | 未实机 |
