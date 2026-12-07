@@ -77,12 +77,13 @@ bridge treats them as a skip burst. What each kind of hide does with the line th
 | Write-back, asked once per line (layer 1: LunaHook embed, engine message streams such as YU-RIS `EmbedYURISMessage`, source hides that answer per line, emulator guest write-back) | answered unchanged (E320: writing into the script's own string while skipping crashed 魔法使いの夜 and サイコロジック) | **shows the original** under the reader's line until the next line: the engine drew the unchanged answer into its text layer and never asks for that line again |
 | Same, stream listed in `hide.skipHidden` | answered hidden at once, never waiting on an embedded translation | hidden; the reader draws it when the burst settles (`core/hook-native.cjs` skip burst) |
 | Engine invisible drawing (layer 2: KiriKiri / Ren'Py hide event) | stays on (the event does not follow the skip key) | hidden |
-| Glyph / GPU layers (layers 3 and 4) | stand down at the first press (`SetSkipHeld`: the game shows its own fast-forward) | armed again by the next line only: a line drawn while they were down stays the game's |
+| Glyph / GPU layers (layers 3 and 4) | stand down at the first press (`SetSkipHeld`: the game shows its own fast-forward) | armed again by the next line only: a line drawn while they were down stays the game's. **未修 (not fixed)**; owner: the skip-rehide session (#2079), queued after the YU-RIS name plate and the backlog channel |
 
 `hide.skipHidden` (RegExp list on the stream name, default `[]` = E422 as before) is only for streams whose hide answer never
 writes into the game's own string: an engine layer that blanks at its rasterizer or leaves the draw out (YU-RIS message stream:
 `core/profiles/engines/yuris.cjs`). A LunaHook register stream that rewrites the script's copy (EmbedYURIS6) must stay out of it.
-Another engine opts its stream in from its engine layer once its hide is of that kind. Replay: `validation/skip-rehide.test.cjs`.
+Another engine opts its stream in from its engine layer once its hide is of that kind. Replay: `validation/skip-rehide.test.cjs`. Siglus / RealLive source-hide streams (#2025 / #2075): whether they need `hide.skipHidden` at all (their hide may not
+wait on a per-line answer) is decided by the Siglus session in those PRs; until then they are not listed.
 
 ## Layer 4: fake GPU (`MeguLitGpu32.dll`, `MeguLitGpu64.dll`)
 
