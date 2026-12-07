@@ -23,7 +23,7 @@ const go=target=>settle(click(`[data-route="${target}"]`),`!!document.querySelec
 
 async function open(label,{games=2000}={}){
  const root=F.makeRoot(label);process.env.MEGULIT_ROOT=root;
- const store=req('services/store.cjs'),db=store.openStore(root);F.seedLibrary(db,{games});db.close();
+ const store=req('services/store.cjs'),db=store.openStore(root);F.seedLibrary(db,{games,exeRoot:path.join(root,'games')});db.close();
  const {startService,startWeb,startEdge}=req('validation/library-views-perf.cjs');const {openAppPage}=req('validation/helpers/edge-page-ready.cjs');
  const service=startService(root);const web=await startWeb(service);const edge=await startEdge(path.join(root,'edge'));
  await edge.send('Page.addScriptToEvaluateOnNewDocument',{source:PENDING});

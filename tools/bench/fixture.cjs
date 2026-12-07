@@ -38,12 +38,14 @@ function kana(r,n=4){let w='';for(let i=0;i<n;i++)w+=KANA[Math.floor(r()*KANA.le
 function line(r,n=30){let s='「';while(s.length<n)s+=r()<0.4?word(r,1+Math.floor(r()*2)):kana(r,1+Math.floor(r()*3));return s+'。」';}
 
 /* games, reading sessions and events, vocabulary with examples and lookups: a long-time player's library */
-function seedLibrary(db,{games=2000,sessions=4000,events=20000,words=5000,lookups=8000,now=Math.floor(Date.now()/1000)}={}){
+/* exeRoot: each game's program is a real (tiny) file under it, as on a player's disk; without it the paths do not exist */
+function seedLibrary(db,{games=2000,sessions=4000,events=20000,words=5000,lookups=8000,now=Math.floor(Date.now()/1000),exeRoot=''}={}){
  const r=rng();
+ const exe=i=>{if(!exeRoot)return 'C:\\Games\\Bench'+i+'\\game'+i+'.exe';const dir=path.join(exeRoot,'Bench'+i);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'game'+i+'.exe');fs.writeFileSync(file,'MZ'+i);return file;};
  db.exec('BEGIN');
  try{
   const g=db.prepare('INSERT INTO games(id,title,executable,cover,source,status,last_launched_at,original) VALUES(?,?,?,?,?,?,?,?)');
-  for(let i=1;i<=games;i++)g.run('game-'+i,'作品 '+word(r,3)+' '+i,'C:\\Games\\Bench'+i+'\\game'+i+'.exe','','library','active',i%3?now-i*600:null,JSON.stringify({library:{engine:i%2?'KiriKiri':'Siglus',localeMode:'off'}}));
+  for(let i=1;i<=games;i++)g.run('game-'+i,'作品 '+word(r,3)+' '+i,exe(i),'','library','active',i%3?now-i*600:null,JSON.stringify({library:{engine:i%2?'KiriKiri':'Siglus',localeMode:'off'}}));
   const s=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences) VALUES(?,?,?,?,?,?)');
   for(let i=0;i<sessions;i++){const start=now-Math.floor(r()*365*86400);s.run('game-'+(1+Math.floor(r()*games)),start,start+1800,1200,3000,120);}
   const e=db.prepare('INSERT INTO reading_events(session_id,game_id,text,read_at,active_seconds) VALUES(?,?,?,?,?)');

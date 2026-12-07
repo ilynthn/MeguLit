@@ -11,7 +11,7 @@ const req=rel=>require(path.join(repo,rel));
 /* a temp install seeded with a big library; the store is closed again so the case opens it as the service does */
 function library(label,options){
  const root=F.makeRoot(label);process.env.MEGULIT_ROOT=root;
- const store=req('services/store.cjs'),db=store.openStore(root);F.seedLibrary(db,options);db.close();
+ const store=req('services/store.cjs'),db=store.openStore(root);F.seedLibrary(db,{exeRoot:path.join(root,'games'),...options});db.close();
  return {root};
 }
 function dispatchCase(name,title,request,{rounds=10,seed}={}){
