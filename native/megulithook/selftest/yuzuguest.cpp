@@ -13,7 +13,7 @@
 #include <cstring>
 #include <regex>
 #include <string>
-#include "../YuzuGuestText.h"
+#include "../GuestText.h" // includes YuzuGuestText.h
 
 static int failures = 0;
 static void Check(bool ok, const char *what)
@@ -43,8 +43,29 @@ static void Put(GuestString &g, const std::wstring &s)
   g.length = (int32_t)s.size();
   wmemcpy(g.chars, s.data(), s.size());
 }
-static MeguLitYuzu::Ledger ledger;
+static MeguLitGuest::Session session;
 static std::wstring Text(const GuestString &g) { return std::wstring(g.chars, (size_t)g.length); }
+const uint32_t Hook = 0x817e7da8; // the 1.0.0 setter; the glue uses the hook address as its stream
+// YuzuEngine.cpp ListedSpan: the characters of the System.String, when its length is a line
+static bool Span(GuestString &g, MeguLitGuest::Span &s)
+{
+  if (g.length <= 0 || (size_t)g.length > MeguLitYuzu::MaxChars)
+    return false;
+  s.p = (uintptr_t)g.chars, s.n = (size_t)g.length * sizeof(wchar_t), s.codec = MeguLitGuest::Utf16;
+  return true;
+}
+// YuzuEngine.cpp ListedRead: what the hook reads for this call (a string blanked earlier is put back first). Empty: not followed.
+static std::wstring Read(GuestString &g)
+{
+  MeguLitGuest::Span s;
+  MeguLitGuest::Bytes text;
+  if (!Span(g, s) || !session.Read(GetCurrentThreadId(), Hook, Hook, s, text))
+  {
+    session.Forget(GetCurrentThreadId());
+    return L"";
+  }
+  return MeguLitGuest::Wide(text.data(), text.size(), MeguLitGuest::Utf16);
+}
 
 // LunaHook yuzu_1.cpp F0100982015606000: re::sub(s, L"\\n+|(\\\\n)+", L" ")
 static std::wstring Filter100(const std::wstring &s) { return std::regex_replace(s, std::wregex(L"\\n+|(\\\\n)+"), L" "); }
@@ -57,11 +78,20 @@ static std::wstring Hide(const std::wstring &s, bool marks = false)
       c = c <= 0x7f ? (marks ? 0xFF65 : L' ') : (marks ? 0x30FB : 0x3000);
   return r;
 }
-// What the hook does with the bridge's answer: the hook sent filter(guest), the answer comes back for that line
-static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &), const std::wstring &reply)
+// One call of the setter, as the glue runs it: ListedRead, the table's filter then Session::Sent (ListedFilter), and the
+// bridge's answer to the line that went out (ListedEmbed). Returns the guest bytes changed.
+template <class Filter>
+static size_t Call(GuestString &g, Filter filter, const std::wstring &reply)
 {
-  return MeguLitYuzu::Embed(ledger, (uintptr_t)&g, filter, reply.data(), reply.size());
+  std::wstring read = Read(g);
+  if (read.empty())
+    return 0;
+  std::wstring line = filter(read);
+  if (!session.Sent(GetCurrentThreadId(), Hook, line))
+    return 0;
+  return session.Answer(GetCurrentThreadId(), Hook, reply);
 }
+static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &), const std::wstring &reply) { return Call(g, filter, reply); }
 
 int main()
 {
@@ -82,12 +112,14 @@ int main()
   std::wstring sent = Filter100(Text(g));
   Check(sent == L"ヤッベー…… これマジでカッコイイじゃん！" && sent.size() == 21, "the hook sends the user's 21-character line");
   size_t n = Answer(g, Filter100, Hide(sent));
-  Check(n == 20 && Text(g) == L"\x3000\x3000\x3000\x3000\x3000\x3000\n\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000",
+  Check(n > 0 && Text(g) == L"\x3000\x3000\x3000\x3000\x3000\x3000\n\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000\x3000",
         "hide: every glyph of the guest string is blank, its line break kept");
   Check(g.length == 21 && g.klass == 0x1111 && g.next == 0xA5A5A5A5A5A5A5A5ull, "hide: length, header and the next object untouched");
-  // the game hands the same (now blank) string again: the hook sends blanks, the bridge passes them through, nothing changes
+  // the game hands the same string to the setter again (a load, a replay): the hook reads the real line, the answer blanks it again
   const std::wstring blanked = Text(g);
-  Check(Answer(g, Filter100, Filter100(blanked)) == 0 && Text(g) == blanked, "a blank line read again is left alone");
+  Check(Read(g) == line1 && Text(g) == line1, "read again: the original is back before the hook reads it (the reader gets the line)");
+  Check(session.Sent(GetCurrentThreadId(), Hook, Filter100(line1)) && session.Answer(GetCurrentThreadId(), Hook, Hide(sent)) > 0 && Text(g) == blanked,
+        "read again with hide on: blanked again before the game draws it");
 
   // an escaped "\n" (two characters in the string) collapses to one space in the line; the escape stays in the guest
   Put(g, L"（あ……\\n男子がはばチャの新刊見てるみたい）");
@@ -107,8 +139,8 @@ int main()
   auto bars = [](const std::wstring &s) { return std::regex_replace(s, std::wregex(L"\x2225"), L"!!"); };
   Put(g, L"えっ\x2225 そうなの");
   sent = bars(Text(g));
-  MeguLitYuzu::Embed(ledger, (uintptr_t)&g, bars, Hide(sent).data(), sent.size());
-  Check(Text(g) == L"\x3000\x3000\x3000 \x3000\x3000\x3000\x3000", "a glyph the filter rewrote is blanked too");
+  Call(g, bars, Hide(sent));
+  Check(Text(g) ==L"\x3000\x3000\x3000 \x3000\x3000\x3000\x3000", "a glyph the filter rewrote is blanked too");
 
   // never written: a translation (other length), a same-length answer that is not a blanking, an unchanged answer
   Put(g, line1);
@@ -125,32 +157,37 @@ int main()
   Check(Answer(g, Filter100, Hide(sent)) == 0, "length 0: nothing written");
   g.length = 0x7fffffff;
   Check(Answer(g, Filter100, Hide(sent)) == 0, "a runaway length: nothing written");
-  Check(MeguLitYuzu::Embed(ledger, (uintptr_t)0, Filter100, Hide(sent).data(), sent.size()) == 0, "no string: nothing written");
 
-  // ---- the Ledger: the string may be the game's own copy of the script line, read again later ----
-  ledger.RestoreAll();
+  // ---- the string may be the game's own copy of the script line, read again later (GuestText.h Session, same glue) ----
+  session.RestoreAll();
   GuestString a, b;
   const std::wstring line2 = L"だよな～。\nやっぱモデルが着ると違うよな。";
   Put(a, line1);
   Answer(a, Filter100, Hide(Filter100(line1)));
-  Check(Text(a) != line1 && ledger.Count() == 1, "hide: the blanked line is kept with its original");
-  // a load / replay hands the same string to the setter again: the hook reads the real line, then the answer blanks it again
-  Check(ledger.Take((uintptr_t)&a) && Text(a) == line1, "read again: the original is back before the hook reads it (the reader gets the line)");
-  Answer(a, Filter100, Hide(Filter100(Text(a))));
-  Check(Text(a) == Hide(L"ヤッベー……") + L"\n" + Hide(L"これマジでカッコイイじゃん！"), "read again with hide on: blanked again");
-  // the next line: the previous one gets its text back (the game's backlog shows it), only the line on screen stays blank
+  Check(Text(a) == Hide(L"ヤッベー……") + L"\n" + Hide(L"これマジでカッコイイじゃん！"), "hide: the line on screen is blank");
+  // the next line of the stream: the previous one gets its text back (the game's backlog shows it), only the line on screen is blank
   Put(b, line2);
   Answer(b, Filter100, Hide(Filter100(line2)));
-  Check(Text(a) == line1 && Text(b) != line2 && ledger.Count() == 1, "next line: the previous line has its text back, the new one is blank");
-  // hide switched off (or MeguLit going away): the line on screen gets its text back
-  Check(ledger.RestoreAll() == 1 && Text(b) == line2 && ledger.Count() == 0, "hide off: every blanked line has its text back");
+  Check(Text(a) == line1 && Text(b) != line2, "next line: the previous line has its text back, the new one is blank");
+  // hide switched off (the bridge switches the stream off): the line on screen gets its text back
+  Check(session.Restore(Hook) == 1 && Text(b) == line2, "hide off: the blanked line has its text back");
+  // MeguLit going away: every line gets its text back
+  Put(a, line1);
+  Answer(a, Filter100, Hide(Filter100(line1)));
+  Check(session.RestoreAll() == 1 && Text(a) == line1, "MeguLit going away: every blanked line has its text back");
   // a string the game rewrote after it was blanked (the object was reused for another line) is left as the game wrote it
   Put(a, line1);
   Answer(a, Filter100, Hide(Filter100(line1)));
   Put(a, line2);
-  Check(ledger.RestoreAll() == 0 && Text(a) == line2, "a string the game rewrote is not overwritten with an old line");
+  Check(session.RestoreAll() == 0 && Text(a) == line2, "a string the game rewrote is not overwritten with an old line");
+  // the hook's filter drops a line (a repeat): no answer comes, the string put back for the read is blanked again at once
   Put(a, line1);
-  Check(!ledger.Take((uintptr_t)&a) && Text(a) == line1, "a string never blanked is read as it is");
+  Answer(a, Filter100, Hide(Filter100(line1)));
+  const std::wstring blank1 = Text(a);
+  Check(Read(a) == line1, "a repeat is read as the real line");
+  session.Dropped(GetCurrentThreadId(), Hook);
+  Check(Text(a) == blank1, "the filter dropped it: blank again, the game never draws the original");
+  session.RestoreAll();
 
   // ---- the running title when the hook comes in after the boot (the boot log call already happened) ----
   const std::string boot1 = "[   1.204] Frontend <Info> main.cpp:BootGame:2133: Booting game: 01002BE0118AE000 | OZMAFIA!! -vivace- (64-bit) | 1.0.0\n";

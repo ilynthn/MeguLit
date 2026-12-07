@@ -13,19 +13,25 @@ test('64 位钩子构建用改过的 yuzu 引擎文件，自测进 CI', () => {
  const build=read('native/megulithook/build-x64.cmd');
  assert.match(build,/copy \/y "%~dp0YuzuEngine\.cpp" "[^"]*\\emulators\\yuzu\.cpp"/);
  assert.match(build,/copy \/y "%~dp0YuzuGuestText\.h" "[^"]*\\emulators\\YuzuGuestText\.h"/);
+ assert.match(build,/copy \/y "%~dp0GuestText\.h" "[^"]*\\emulators\\GuestText\.h"/);
  const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
  assert.ok(ci.includes('native/megulithook/selftest/run-yuzuguest.cmd'),'the guest-string replay runs on CI');
+ assert.ok(ci.includes('native/megulithook/selftest/run-guesttext.cmd'),'the write-back state (GuestText.h Session) self-test runs on CI');
 });
 
 test('只有表里的台词钩子可写回，别的 yuzu 钩子照旧只读', () => {
  const engine=read('native/megulithook/YuzuEngine.cpp');
- assert.match(engine,/#include "YuzuGuestText\.h"/);
- const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && MeguLitYuzu::Writable\(CurrentTitle\(\), em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = GuestEmbed;\s*KeepReader\(em_address, op\.hookfunc\);\s*hpinternal\.text_fun = GuestRead;\s*\}/);
+ assert.match(engine,/#include "GuestText\.h"/);
+ assert.match(read('native/megulithook/GuestText.h'),/#include "YuzuGuestText\.h"/);
+ const arm=engine.match(/if \(\(op\.type & CODEC_UTF16\) && op\.hookfunc && MeguLitYuzu::Writable\(CurrentTitle\(\), em_address\)\)\s*\{\s*hpinternal\.type \|= EMBED_ABLE;\s*hpinternal\.embed_fun = ListedEmbed;\s*KeepListed\(em_address, op\.hookfunc, op\.filterfun\);\s*hpinternal\.text_fun = ListedRead;\s*hpinternal\.filter_fun = ListedFilter;\s*\}/);
  assert.ok(arm,'EMBED_ABLE, the embed function and the reader that gives a blanked line back only behind the table');
  /* a hook that came in after the boot: the title from the emulator's own log, the boot log call still wins */
  assert.match(engine,/if \(game_info\.id\)\s*return game_info\.id;[\s\S]*?MeguLitYuzu::TitleFromEmulatorLog\(exe, appData, created\)/);
- assert.match(engine,/void GuestRead\([^)]*\)\s*\{[\s\S]*?Kept\.Take\(YUZU::emu_arg\(context\)\[guest->arg\] \+ guest->shift\);\s*read\(context, hp, buffer, split\);/,'a blanked line read again gets its text back before the hook reads it');
- assert.match(engine,/else if \(HaveStream && !check_embed_able\(Stream\)\)\s*GiveBack\("hide switched off"\);/,'hide off gives every line back');
+ assert.match(engine,/void ListedRead\([^)]*\)\s*\{[\s\S]*?if \(ListedSpan\(context, hp, s\) && Guest\.Read\(thread, hp->emu_addr, hp->emu_addr, s, text\)\)/,'a blanked line read again gets its text back before the hook reads it (GuestText.h Session, one owner)');
+ assert.match(engine,/Guest\.Dropped\(GetCurrentThreadId\(\), hp->emu_addr\);[\s\S]*?if \(!Guest\.Sent\(/,'a line the filter drops is blanked again, the line that went out is kept for the answer');
+ assert.match(engine,/if \(!check_embed_able\(s\.second\)\)\s*off\.push_back\(s\.first\);[\s\S]*?n \+= Guest\.Restore\(key\);/,'hide off gives the stream its lines back');
+ assert.match(engine,/if \(Detaching\)[\s\S]*?Guest\.RestoreAll\(\)/,'MeguLit going away gives every line back');
+ assert.doesNotMatch(read('native/megulithook/YuzuGuestText.h'),/class Ledger/,'one owner of the address -> original map: GuestText.h');
  assert.match(read('native/megulithook/main.cc'),/MeguLitUiHideBeforeDetach\(\);[^\n]*\r?\n#ifdef _WIN64\r?\n\s*MeguLitYuzuBeforeDetach\(\);/,'MeguLit going away gives every line back before the hooks come off');
  assert.equal((engine.match(/\|= EMBED_ABLE|embed_fun =/g)||[]).length,2,'no other place makes a yuzu hook writable');
  const table=read('native/megulithook/YuzuGuestText.h').match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)[1];

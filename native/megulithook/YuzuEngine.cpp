@@ -6,7 +6,7 @@
 #include "yuzu.h"
 #include "yuzu_1.h"
 #include "JIT_Keeper.hpp"
-#include "YuzuGuestText.h"
+#include "GuestText.h" /* includes YuzuGuestText.h */
 bool check_embed_able(const ThreadParam &tp);
 extern ThreadParam MeguLitEmbedTp; /* texthook.cc: the stream of the embed function being called */
 
@@ -297,87 +297,138 @@ namespace
         return fromLog;
     }
 
-    MeguLitYuzu::Ledger Kept;
-    ThreadParam Stream{};                        // the stream the bridge switched on when a line was blanked
-    volatile LONG HaveStream = 0, Detaching = 0;
-    HANDLE Restored = nullptr;                   // set when the watch thread gave every line back for a detach
-    void GiveBack(const char *why)
-    {
-        if (size_t n = Kept.RestoreAll())
-            Msg::Log("MeguLit_YUZU original text given back to %u line(s): %s", (unsigned)n, why);
-        InterlockedExchange(&HaveStream, 0);
-    }
-    /* hide switched off (the bridge switches the stream off) or MeguLit going away: every blanked line gets its text back */
+    /* MeguLit (GuestText.h): the write-back state of this emulator, one owner (MeguLitGuest::Session) for every emulator file. The
+       listed setters (YuzuGuestText.h Writable) read through ListedRead, keep the line they sent in ListedFilter (after the table's
+       own filter) and take the bridge's blanked answer in ListedEmbed. A line blanked earlier and read again (a load, a replay, the
+       backlog redrawn through the setter) is put back before the hook reads it, so the reader receives the real line; the bridge's
+       answer blanks it again while hide is on. Writing the next line of a stream gives the line before its text back, so only the
+       line on screen is blank. */
+    MeguLitGuest::Session Guest;
+    std::mutex StreamLock;
+    std::unordered_map<uint64_t, ThreadParam> Streams; // stream that holds a blanked line -> the bridge's stream
+    volatile LONG Watching = 0, Detaching = 0;
+    HANDLE Restored = nullptr; // set when the watch thread gave every line back for a detach
+    /* hide switched off (the bridge switches the stream off) or MeguLit going away: blanked lines get their text back */
     DWORD WINAPI Watch(void *)
     {
         for (;;)
         {
             if (Detaching)
             {
-                GiveBack("MeguLit went away");
+                {
+                    std::lock_guard<std::mutex> g(StreamLock);
+                    Streams.clear();
+                }
+                if (size_t n = Guest.RestoreAll())
+                    Msg::Log("MeguLit_YUZU original text given back to %u string(s): MeguLit went away", (unsigned)n);
                 SetEvent(Restored);
                 InterlockedExchange(&Detaching, 0);
             }
-            else if (HaveStream && !check_embed_able(Stream))
-                GiveBack("hide switched off");
+            else
+            {
+                std::vector<uint64_t> off;
+                {
+                    std::lock_guard<std::mutex> g(StreamLock);
+                    for (auto &s : Streams)
+                        if (!check_embed_able(s.second))
+                            off.push_back(s.first);
+                    for (auto key : off)
+                        Streams.erase(key);
+                }
+                size_t n = 0;
+                for (auto key : off)
+                    n += Guest.Restore(key);
+                if (n)
+                    Msg::Log("MeguLit_YUZU original text given back to %u string(s): hide switched off", (unsigned)n);
+            }
             Sleep(250);
         }
     }
 
-    /* the listed streams read through this: a line blanked earlier and read again (a load, a replay, the backlog redrawn through
-       the setter) gets its text back first, so the reader receives the real line; the bridge's answer blanks it again while hide is on */
-    /* the hook's own reader per listed address; fixed slots, written once by the block registration thread before the hook exists
-       and read by the emulated CPU threads */
-    struct GuestReader
+    /* the hook's own reader and filter per listed address; fixed slots, written once by the block registration thread before the
+       hook exists and read by the emulated CPU threads */
+    struct Listed
     {
         volatile uint32_t em;
         decltype(HookParam::text_fun) read;
-    } GuestReaders[8];
-    void KeepReader(uint32_t em, decltype(HookParam::text_fun) read)
+        decltype(HookParam::filter_fun) filter;
+    } ListedRows[8];
+    void KeepListed(uint32_t em, decltype(HookParam::text_fun) read, decltype(HookParam::filter_fun) filter)
     {
-        for (auto &r : GuestReaders)
+        for (auto &r : ListedRows)
             if (r.em == em || !r.em)
             {
-                r.read = read;
+                r.read = read, r.filter = filter;
                 MemoryBarrier();
                 r.em = em;
                 return;
             }
     }
-    void GuestRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    const Listed *ListedRow(uint32_t em)
     {
-        decltype(HookParam::text_fun) read = nullptr;
-        for (auto &r : GuestReaders)
-            if (r.em == hp->emu_addr)
-                read = r.read;
-        if (!read)
-            return;
-        if (auto guest = MeguLitYuzu::Writable(CurrentTitle(), hp->emu_addr))
-            Kept.Take(YUZU::emu_arg(context)[guest->arg] + guest->shift);
-        read(context, hp, buffer, split);
+        for (auto &r : ListedRows)
+            if (r.em == em)
+                return &r;
+        return nullptr;
     }
-
-    /* MeguLit: the answer to a line of a listed stream goes into the guest string itself (only a blanked or marked answer) */
-    void GuestEmbed(hook_context *context, TextBuffer buffer, HookParam *hp)
+    /* the System.String of this call: UTF-16 characters at +0x14, their count at +0x10 */
+    bool ListedSpan(hook_context *context, HookParam *hp, MeguLitGuest::Span &s)
     {
         auto guest = MeguLitYuzu::Writable(CurrentTitle(), hp->emu_addr);
-        if (!guest || !(hp->type & CODEC_UTF16))
-            return;
+        if (!guest)
+            return false;
         auto str = YUZU::emu_arg(context)[guest->arg] + guest->shift;
-        auto filter = [hp](const std::wstring &s)
+        if (MeguLitGuest::Extent(str, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt)
+            return false;
+        int32_t len = *(int32_t *)(str + MeguLitYuzu::LengthAt);
+        if (len <= 0 || (size_t)len > MeguLitYuzu::MaxChars)
+            return false;
+        s.p = str + MeguLitYuzu::CharsAt, s.n = (size_t)len * sizeof(wchar_t), s.codec = MeguLitGuest::Utf16;
+        return true;
+    }
+    void ListedRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    {
+        MeguLitGuest::Span s;
+        MeguLitGuest::Bytes text;
+        DWORD thread = GetCurrentThreadId();
+        if (ListedSpan(context, hp, s) && Guest.Read(thread, hp->emu_addr, hp->emu_addr, s, text))
         {
-            if (!hp->filter_fun)
-                return s;
-            std::vector<BYTE> data(TEXT_BUFFER_SIZE);
-            TextBuffer line{data.data(), 0};
-            line.from(s);
-            hp->filter_fun(&line, hp);
-            return std::wstring((wchar_t *)data.data(), line.size / sizeof(wchar_t));
-        };
-        if (!MeguLitYuzu::Embed(Kept, str, filter, (const wchar_t *)buffer.data, buffer.size / sizeof(wchar_t)))
+            buffer->from(text.data(), text.size());
             return;
-        Stream = MeguLitEmbedTp; /* texthook.cc sets it to the stream right before calling an embed function */
-        if (!InterlockedExchange(&HaveStream, 1) && !Restored)
+        }
+        Guest.Forget(thread);
+        if (auto row = ListedRow(hp->emu_addr))
+            if (row->read)
+                row->read(context, hp, buffer, split);
+    }
+    void ListedFilter(TextBuffer *buffer, HookParam *hp)
+    {
+        auto row = ListedRow(hp->emu_addr);
+        if (row && row->filter)
+        {
+            row->filter(buffer, hp);
+            if (buffer->size <= 0)
+            {
+                Guest.Dropped(GetCurrentThreadId(), hp->emu_addr);
+                return;
+            }
+        }
+        if (!Guest.Sent(GetCurrentThreadId(), hp->emu_addr, MeguLitGuest::Wide(buffer->data, buffer->size, MeguLitGuest::Utf16)))
+            buffer->size = 0;
+    }
+    /* MeguLit: the answer to a line of a listed stream goes into the guest string itself (only a blanked or marked answer) */
+    void ListedEmbed(hook_context *context, TextBuffer buffer, HookParam *hp)
+    {
+        const uint64_t none = ~0ull;
+        uint64_t held = none;
+        Guest.Answer(GetCurrentThreadId(), hp->emu_addr, MeguLitGuest::Wide(buffer.data, buffer.size, MeguLitGuest::Utf16), &held);
+        if (held == none)
+            return;
+        {
+            std::lock_guard<std::mutex> g(StreamLock);
+            Streams[held] = MeguLitEmbedTp; /* texthook.cc sets it to the stream right before calling an embed function */
+        }
+        if (!InterlockedExchange(&Watching, 1))
         {
             Restored = CreateEventW(nullptr, TRUE, FALSE, nullptr);
             if (HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
@@ -409,9 +460,10 @@ namespace
         if ((op.type & CODEC_UTF16) && op.hookfunc && MeguLitYuzu::Writable(CurrentTitle(), em_address))
         {
             hpinternal.type |= EMBED_ABLE;
-            hpinternal.embed_fun = GuestEmbed;
-            KeepReader(em_address, op.hookfunc);
-            hpinternal.text_fun = GuestRead;
+            hpinternal.embed_fun = ListedEmbed;
+            KeepListed(em_address, op.hookfunc, op.filterfun);
+            hpinternal.text_fun = ListedRead;
+            hpinternal.filter_fun = ListedFilter;
         }
 
         std::string ids;
