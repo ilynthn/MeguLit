@@ -243,3 +243,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 隐含前提审计反例：同写法不同读音的生词（辛い つらい / からい）下划线颜色按写法+读音确定，不再取决于数据库返回顺序（「单词状态着色」3） | — | t3/fix-word-status-reading | 12-08 | 在做 |
 | 魚魚棟 · Claude | Wine 工作流（wine-hide / wine-smoke）缓存 apt 下载的 .deb，Ubuntu 镜像慢时 wine job 不再拖过 15 分钟超时；main 上也跑一次存缓存 | — | t3/wine-apt-cache | 12-08 | 等 CI #2066 |
 | 魚魚棟 · Claude | 快进松开后停下的那一句原文和阅读层叠在一起（女装山脈（女装山脉））：快进期间写回 / 源头隐藏流照样答空白、不等答复，新键默认关、按引擎层开 | — | t3/skip-rehide | 12-08 | 草稿 #2079，等实机（依赖 #2027 的消息流） |
+| 魚魚棟 · Claude | 回想共用通道（所有引擎唯一一条）：从 #2025 拆出 ToMe_ENGINE_LOG 开/关和回想行 kind b，加通用行上报 ToMe_ENGINE_TEXT role=log，和内核 LOG 判定分工，回想内容画回设计 | — | t3/backlog-channel | 12-08 | 在做 |
