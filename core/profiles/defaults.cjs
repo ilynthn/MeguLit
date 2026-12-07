@@ -303,7 +303,7 @@ module.exports={
      way); or one entry "<layer ids>=<role>" per layer: ids as the game's scripts name them ([chgmsg id=…]; * = one segment of an
      id, ** alone = every layer), role name | choice | probe. While the reader hides the game's text the engine lays out blanks in
      a name or choice layer and the reader draws that text at the layer's own place (native/megulithook/ArtemisTags.h,
-     core/artemis-layer-text.cjs); probe only reports what a layer holds, to find a game's layers when it is adapted. [] = the
+     core/engine-text-rows.cjs); probe only reports what a layer holds, to find a game's layers when it is adapted. [] = the
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
  },

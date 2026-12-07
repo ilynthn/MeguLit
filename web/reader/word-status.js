@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {underlineStyle} from './underline-style.js';
 const api=(command,args={})=>window.__megulitInvoke(command,args);let prefs=window.__megulitNativePreferences||{},revision=0,queued=false;
 const painted=new WeakMap();
 function schedule(){if(queued)return;queued=true;setTimeout(()=>{queued=false;paint();},120);}
@@ -13,9 +14,7 @@ async function paint(){const b=window.__megulitChinese;if(!b?.localTokenize)retu
   const width=Number.isFinite(configured)?Math.max(0,Math.min(5,configured)):1;
   for(const token of tokens){const status=states.get(token.base_form||token.normalized||token.surface);if(status===undefined||!prefs.word_highlight_enabled||!prefs.underline_mined_words)continue;const color=prefs.word_level_colors?.[status];
    for(const char of chars.slice(token.start,token.end)){
-    char.dataset.wordStatus=String(status);char.style.textDecoration=width===0?'none':'underline';
-    if(/^#[a-f0-9]{6}$/i.test(color))char.style.textDecorationColor=color;
-    char.style.textDecorationThickness=width+'px';
+    char.dataset.wordStatus=String(status);Object.assign(char.style,underlineStyle(width,/^#[a-f0-9]{6}$/i.test(color)?color:'',window.devicePixelRatio));
    }}
  }catch{if(painted.get(host)===entry)painted.delete(host);}
 }}

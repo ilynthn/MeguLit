@@ -3,7 +3,8 @@
 /* 2026-12-08 (owner: 「我不希望看到任何游戏原文在对话框，只希望看到我们 MeguLit 的」). Artemis: the speaker's name plate and the
    choice buttons are text layers of their own; the dialogue stream's write-back never reached them, so with the line hidden
    the game still drew the name and every option. Now the hook hands the engine blanks for the layers a game's diff gives a
-   role (draw.layerRoles) and says where each stands; this replay follows what it says through the real HookNative reader
+   role (draw.layerRoles) and says where each stands; this replay follows what it says through the real HookNative reader,
+   the engine-independent row module (core/engine-text-rows.cjs, with the Artemis canvas reader the engine profile registers)
    and the real placement to what the reader is told to draw.
 
    The lines are the hook's own wire (native/megulithook/ArtemisTags.h; its side is checked by selftest/artemistags.cpp). */
@@ -12,7 +13,7 @@ const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events')
 const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
 const Profiles=require('../core/profiles/index.cjs'),D=require('../core/profiles/domains.cjs'),ED=require('../core/engine-draw.cjs');
 
-const T='ToMe_ARTEMIS_TEXT ';
+const T='ToMe_ENGINE_TEXT engine=artemis ';
 const NAME=T+'ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=ロベルト';
 const tmp=p=>fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),p));
 /* a game folder whose system.ini says the canvas, as an Artemis game's does */
@@ -25,10 +26,10 @@ async function rig(t,{client=[1280,720],folder=game(t)}={}){
  const h=new HookNative({native,hook,logs},e=>{if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},()=>child,()=>100000);
  clearInterval(h.timer);t.after(()=>clearInterval(h.timer));
  h.start({pid:process.pid,hwnd:'1',name:'game.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.trace=()=>{};
- h.profile=Profiles.profileFor({engine:'artemis'});h.profileInput={folder};
+ h.setProfile(Profiles.profileFor({engine:'artemis'}),{folder});
  placement=new OverlayPlacement({send:m=>sent.push(m)});
  placement.configure({},{bound:true,clientWidth:client[0],clientHeight:client[1]});
- const say=async(...lines)=>{for(const line of lines)out.write(JSON.stringify({type:'hookArtemisText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
+ const say=async(...lines)=>{for(const line of lines)out.write(JSON.stringify({type:'hookEngineText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
  const drawn=()=>sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[];
  const choices=()=>sent.filter(m=>m.type==='placeChoiceBoxes').at(-1)?.items||[];
  return {h,say,drawn,choices,sent};
@@ -96,7 +97,7 @@ test('the menu switches the window off and on; a removed window and a reset take
  await r.say(T+'ev=show id=900.3 value=1');assert.equal(r.drawn().length,1,'back with the window');
  await r.say(T+'ev=gone id=900.3');assert.deepEqual(r.drawn(),[]);
  await r.say(NAME);assert.equal(r.drawn().length,1);
- require('../core/artemis-layer-text.cjs').reset(r.h);assert.deepEqual(r.drawn(),[],'the engine\'s boot script started over, or another game is bound');
+ require('../core/engine-text-rows.cjs').reset(r.h);assert.deepEqual(r.drawn(),[],'the engine\'s boot script started over, or another game is bound');
 });
 
 test('a client of another shape: the canvas is centred between its bars',async t=>{

@@ -27,7 +27,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 | 引擎版本（链接日期 / 特征） | 排版函数钩子 | 正文 | 名字 | 选项 | 清页 / 窗口消失 | 已验证游戏 | 状态 |
 |---|---|---|---|---|---|---|---|
-| x86，2019-11（`EmbedArtemis` 签名：`sub esp,3C` 开头，每次调用一整段） | `EmbedArtemis`，可写回 | HookBridge 按 IET 页面索引判断是不是正文片段，是就写回等宽空白 | 钩子按 `[chgmsg]` 的层认出名字层，引擎拿到等宽空白，阅读层画在名字层的位置（`draw.layerRoles`） | 同名字，按选项层 | `[lydel]`、`[lyprop visible=0]`、启动例程上报 `ToMe_ARTEMIS_LAYER`；名字和选项另报 `ToMe_ARTEMIS_TEXT ev=gone / show` | ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-），exe SHA-256 `7a33f61c…28fd51` | 正文、名字已实机；选项见「实机记录」 |
+| x86，2019-11（`EmbedArtemis` 签名：`sub esp,3C` 开头，每次调用一整段） | `EmbedArtemis`，可写回 | HookBridge 按 IET 页面索引判断是不是正文片段，是就写回等宽空白 | 钩子按 `[chgmsg]` 的层认出名字层，引擎拿到等宽空白，阅读层画在名字层的位置（`draw.layerRoles`） | 同名字，按选项层 | `[lydel]`、`[lyprop visible=0]`、启动例程上报 `ToMe_ARTEMIS_LAYER`；名字和选项另报 `ToMe_ENGINE_TEXT engine=artemis ev=gone / show` | ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-），exe SHA-256 `7a33f61c…28fd51` | 正文、名字已实机；选项见「实机记录」 |
 | x86，2020-06（`Artemis2` 签名：`push -1` 的 SEH 开头，每次调用一个字或一个注音底字） | `Artemis2`，可写回，按层对象分流 | 选中的正文层逐片段写回空白（`source.embedGlyphPieces`） | 同上一行（层号要用 `probe` 找，标准 Lua 框架的宏还没有接进 `auto`） | 同上一行 | 同上一行 | ハミダシクリエイティブ（常轨脱离Creative），exe SHA-256 `541452b1…6fbfac7` | 正文已实机；名字、选项未实机 |
 | x86，旧版（`Artemis1`：`add esp,0xc; movzx eax,al`） | `Artemis1`，只读 | 只读，隐藏走字形层 | 无 | 无 | 无 | 无本机样本 | 未做 |
 | x86，GDI 版（`Artemis4A` / `Artemis4W`：`GetGlyphOutline` 调用点） | 只读 | 只读，隐藏走 GDI 字形层 | 字形层的名字规则 | 字形层的选项规则 | 无 | 无本机样本 | 未做 |
@@ -47,8 +47,8 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 1. 游戏差分打开：`draw.layerRoles: ["auto"]`。`auto` 由 Artemis 引擎层从这部游戏自己的脚本读出名字层和选项层（`core/artemis-layer-roles.cjs`）；读不出来就什么都不做。也可以直接写层号：`"<层号>=name"`、`"<层号>=choice"`，`*` 代表层号的一段，`**` 单独写代表所有层。内核默认是空表，没有角色的层一个字节都不动。
 2. 内核把角色写进这个游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 的 `#layer <层号>=<角色>` 行），钩子每秒读一次。名字和选项的行只在阅读层正在隐藏游戏原文时写出去（「隐藏游戏原文」关着、阅读层收起、读模式时不写），所以这几行本身就是开关：读档后的第一句、快进停在选项上，都在第一帧就是空白。
 3. 排版函数被调用时，钩子看当前 `[chgmsg]` 的层有没有角色、位置能不能知道。有角色时把传给引擎的字符串换成等宽空白（全角字符换全角空格，ASCII 换空格），按钮的点击区域不变。宿主照常收到原文，选项识别不受影响。脚本常常先排名字、再摆名字窗口：位置还没到的文字先留空，等层被摆好再上报。
-4. 钩子上报这一层的文字、画布坐标、字高、引擎是否拿到了空白：`ToMe_ARTEMIS_TEXT ev=text role= id= x= y= size= hidden= text=`。层被隐藏或显示报 `ev=show`，层被删除或位置不再可知报 `ev=gone`。
-5. `core/artemis-layer-text.cjs` 把 `hidden=1` 且层在显示的文字按画布比例换算成游戏客户区的逐字框，走字形层的名字和选项已经在用的通道（`hookGlyphExtra` → `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` 和选项叠层）。画布大小读游戏自己的 `system.ini`（`[WINDOWS] WIDTH / HEIGHT`）。`hidden=0`（隐藏关了、快进中）的文字游戏自己画了，阅读层不再画一遍。
+4. 钩子上报这一层的文字、画布坐标、字高、引擎是否拿到了空白：`ToMe_ENGINE_TEXT engine=artemis ev=text role= id= x= y= size= hidden= text=`。层被隐藏或显示报 `ev=show`，层被删除或位置不再可知报 `ev=gone`。
+5. 不分引擎的 `core/engine-text-rows.cjs` 把 `hidden=1` 且层在显示的文字按画布比例换算成游戏客户区的逐字框，走字形层的名字和选项已经在用的通道（`hookGlyphExtra` → `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` 和选项叠层）。画布大小由 Artemis 引擎层读游戏自己的 `system.ini`（`[WINDOWS] WIDTH / HEIGHT`，`core/artemis-canvas.cjs`），注册给这个模块。`hidden=0`（隐藏关了、快进中）的文字游戏自己画了，阅读层不再画一遍。
 
 不跟随的情况：层带缩放（`xscale` / `yscale` / `zoom` 不是 100）或旋转时，位置算不出来，这一层不留空白、不上报，游戏照原样画。
 

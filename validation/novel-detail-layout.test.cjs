@@ -141,6 +141,19 @@ test('书籍详情页：主按钮、本机路径和三档窗口宽度', { skip: 
     assert(Math.abs(layout.sideLeft - layout.sideRight) <= 2, `${at} 资料区左右留白相等（左 ${layout.sideLeft}px，右 ${layout.sideRight}px）`);
   }
 
+  // 2026-12-08（店主：这里不该也用胶囊吗）页面上的其余控件和「开始阅读 / 移出书架」同一套胶囊，分类下拉展开的是毛玻璃菜单。
+  const controls = await browser.evaluate(`[...document.querySelectorAll('.nv-detail :is(.nv-category-edit .select-trigger, [data-synopsis-toggle], [data-nv-source], [data-nv-copy-path], .nv-reception-more > summary)')]
+    .map(element => { const style = getComputedStyle(element), height = element.getBoundingClientRect().height;
+      return { name: element.textContent.trim() || element.className, pill: height > 0 && parseFloat(style.borderRadius) >= height / 2, glass: style.backgroundImage.includes('gradient') }; })`);
+  assert(controls.length >= 6, `找到 ${controls.length} 个控件`);
+  for (const control of controls) {
+    assert.equal(control.pill, true, `「${control.name}」是胶囊`);
+    assert.equal(control.glass, true, `「${control.name}」是毛玻璃底`);
+  }
+  await browser.evaluate('document.querySelector(".nv-category-edit .select-trigger").click()');
+  assert.equal(await browser.evaluate('Boolean(document.querySelector(".select-popup.select-popup-glass"))'), true, '分类下拉展开的是毛玻璃菜单');
+  await browser.evaluate('document.querySelector(".nv-category-edit .select-trigger").click()');
+
   assert.equal(await browser.evaluate('document.querySelector(".nv-file-path").title'), localPath, '完整路径可在悬停时看到');
   await browser.evaluate('document.querySelector("[data-nv-copy-path]").click()');
   await waitForReader(browser, 'copied.length === 1');

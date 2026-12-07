@@ -93,9 +93,9 @@ static bool Layer(Filter& filter,const char* tag,uintptr_t object,char* line,siz
 // size. Which layer is the name and which are choices is this game's data (profile draw.layerRoles -> control file lines
 // "#layer <ids>=<role>", Roles below); every other layer is left exactly as it was. For a layer with a role the hook hands
 // the engine blanks while the dialogue line is hidden (Artemis.cpp) and says what the layer holds:
-//   ToMe_ARTEMIS_TEXT ev=text role=name|choice|probe id=<layer> x= y= size= hidden=0|1 text=<UTF-8>
-//   ToMe_ARTEMIS_TEXT ev=show id=<layer> value=0|1      a layer on its path was switched off or on
-//   ToMe_ARTEMIS_TEXT ev=gone id=<layer>                the layer was removed, or another text is about to be laid out in it
+//   ToMe_ENGINE_TEXT engine=artemis ev=text role=name|choice|probe id=<layer> x= y= size= hidden=0|1 text=<UTF-8>
+//   ToMe_ENGINE_TEXT engine=artemis ev=show id=<layer> value=0|1      a layer on its path was switched off or on
+//   ToMe_ENGINE_TEXT engine=artemis ev=gone id=<layer>                the layer was removed, or another text is about to be laid out in it
 // Scale, rotation and anchors are not followed: a layer on the path that carries xscale / yscale / zoom other than 100 or
 // rotate other than 0 has no known place, and a text without a known place is never blanked (the game draws it as before).
 // The role "probe" only says what a layer holds and never blanks it: that is how a game's name and choice layers are found
@@ -150,7 +150,7 @@ struct Places {
  static bool Under(const char* id,const char* root){size_t n=strlen(root);return n&&!strncmp(id,root,n)&&(id[n]=='.'||!id[n]);}
  Text* TextOf(const char* id){for(unsigned i=0;i<textCount;i++)if(!strcmp(texts[i].id,id))return &texts[i];return nullptr;}
  void Gone(Text* text,Say say){
-  char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=gone id=%s",text->id);bool said=text->said;
+  char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=gone id=%s",text->id);bool said=text->said;
   *text=texts[--textCount];if(said)say(line);
  }
  // The canvas place of a layer's text, its character height and whether every layer on its path is switched on.
@@ -167,7 +167,7 @@ struct Places {
   return placed?0:1;
  }
  void SayText(const Text& text,Say say){
-  char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
+  char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
   say(line);
  }
  // A layer moved or was switched: every text under it is said again where that changed what was said.
@@ -178,7 +178,7 @@ struct Places {
    if(known==2){Gone(&text,say);continue;}
    if(known==1){i++;continue;}
    if(!text.said||x!=text.x||y!=text.y||height!=text.height){text.x=x;text.y=y;text.height=height;text.said=true;SayText(text,say);}
-   if(shown!=text.shown){text.shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text.id,shown?1:0);say(line);}
+   if(shown!=text.shown){text.shown=shown;char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=show id=%s value=%d",text.id,shown?1:0);say(line);}
    i++;
   }
  }
@@ -260,7 +260,7 @@ struct Places {
   if(known==1){text->said=false;return;} // said by Moved once a layer on its path is placed
   text->x=x;text->y=y;text->height=height;text->said=true;
   SayText(*text,say);
-  if(shown!=text->shown){text->shown=shown;char line[64];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ARTEMIS_TEXT ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
+  if(shown!=text->shown){text->shown=shown;char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
  }
  // The blanks the engine lays out in place of a piece: one ideographic space per character wider than ASCII, one space per
  // ASCII character, so the layer keeps its width (a button its size, a centred name its place). False when it does not fit.

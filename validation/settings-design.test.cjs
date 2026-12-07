@@ -43,7 +43,7 @@ test('the side nav is grouped by intent and every page says what it changes and 
  const nav=await browser.evaluate(`(()=>[...document.querySelectorAll('.settings-nav .settings-category')].map(c=>({group:c.querySelector('summary').textContent.trim(),
   pages:[...c.querySelectorAll('.settings-category-items>[data-section]')].map(b=>[b.dataset.section,b.textContent.trim()])})))()`);
  assert.deepEqual(nav,navigation.map(c=>({group:c.label.zh,pages:c.ids.map(id=>[id,PAGES[id].name.zh])})));
- assert.deepEqual(nav.map(c=>c.group),['看起来','游戏里','翻译与查词','学习','书架与游戏库','账号与数据']);
+ assert.deepEqual(nav.map(c=>c.group),['外观','游戏中','翻译与查词','学习','书架与游戏库','账号与数据']);
  const ids=navigation.flatMap(c=>c.ids).filter(id=>id!=='personal');
  const heads=await browser.evaluate(`(async()=>{const out={};for(const id of ${JSON.stringify(ids)}){await __open(id);const h=document.querySelector('.settings-content [data-page-head="'+id+'"]');
   out[id]={title:h.querySelector('.sc-page-title').textContent,lede:h.querySelector('.sc-page-lede>span').textContent,where:[...h.querySelectorAll('.sc-where')].map(w=>w.textContent),
@@ -95,4 +95,33 @@ test('unified pages have no square 1px-frame buttons, and the page head keeps it
  const zoomed=await sizes();
  assert.deepEqual(zoomed,normal);
  assert.ok(parseFloat(normal.title)>parseFloat(normal.label)&&parseFloat(normal.label)>parseFloat(normal.help),JSON.stringify(normal));
+});
+
+/* 2026-12-08 (owner: 「搜索框真该优化了，丑的不行」「这个看起来和游戏里太糟了…完全不知道在干啥」): the search is a rounded glass pill of
+   reasonable width, not a full-width square field; Ctrl+F and / focus it, it lights red on focus, a Ctrl F hint shows while it is empty
+   and a clear button once there is a query, Esc and the clear button empty it, and ↓ / Enter reach the hits. */
+test('the settings search is a glass pill with a shortcut, a red focus and a clear button',{skip:!hasEdge,timeout:180000},async t=>{
+ const {browser}=await openSettings(t);
+ const seen=await browser.evaluate(`(async()=>{const bar=document.querySelector('.settings-content>.settings-search-bar'),field=bar.querySelector('.ssb-field'),s=bar.querySelector('input.settings-search');
+  const key=bar.querySelector('.ssb-key'),clear=bar.querySelector('.ssb-clear'),content=document.querySelector('.settings-content');
+  const look=()=>{const st=getComputedStyle(field),r=field.getBoundingClientRect();return {radius:parseFloat(st.borderTopLeftRadius)>=r.height/2-1,width:Math.round(r.width),
+   inputFrame:getComputedStyle(s).borderTopWidth,shadow:st.boxShadow};};
+  const rest=look();document.body.focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));await __sleep(250);
+  const ctrlF=document.activeElement===s,focus=look();s.blur();document.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true,cancelable:true}));const slash=document.activeElement===s;
+  const hintEmpty=key.checkVisibility()&&!clear.checkVisibility();s.value='字体';s.dispatchEvent(new Event('input'));const hits=document.querySelectorAll('.settings-search-results [data-result]').length;
+  const typed={hint:key.checkVisibility(),clear:clear.checkVisibility()};s.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+  const down=document.activeElement?.matches('.settings-search-results [data-result]');clear.click();const cleared={value:s.value,results:document.querySelector('.settings-search-results').hidden,searching:content.classList.contains('searching'),focused:document.activeElement===s};
+  s.value='字体';s.dispatchEvent(new Event('input'));s.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));const esc=s.value;
+  return {rest,ctrlF,focusShadow:focus.shadow,focusRed:focus.shadow!==rest.shadow&&(focus.shadow.match(/(rgba?|color)[(][^)]*[)]/g)||[]).some(c=>{const n=c.replace(/srgb|[^0-9. ]/g,' ').trim().split(/ +/).map(Number),k=c.startsWith('color')?255:1,[r,g,b]=n.map(x=>x*k);return r>120&&r>g*2&&r>b*2;}),slash,hintEmpty,hits,typed,down,cleared,esc,
+   label:clear.getAttribute('aria-label'),contentWidth:Math.round(content.getBoundingClientRect().width)};})()`);
+ assert.ok(seen.rest.radius,'the search is a pill');
+ assert.equal(seen.rest.inputFrame,'0px','the input inside the pill draws no frame of its own');
+ assert.ok(seen.rest.width<=560&&seen.rest.width<seen.contentWidth-100,`the pill is ${seen.rest.width} px in a ${seen.contentWidth} px page`);
+ assert.ok(seen.ctrlF,'Ctrl+F focuses the search');assert.ok(seen.slash,'/ focuses the search');
+ assert.ok(seen.focusRed,'focus lights the pill red: '+seen.focusShadow);
+ assert.ok(seen.hintEmpty,'an empty search shows the Ctrl F hint and no clear button');
+ assert.ok(seen.hits>0);assert.deepEqual(seen.typed,{hint:false,clear:true});
+ assert.ok(seen.down,'↓ moves to the first hit');
+ assert.deepEqual(seen.cleared,{value:'',results:true,searching:false,focused:true});
+ assert.equal(seen.esc,'','Esc empties the search');assert.equal(seen.label,'清除搜索');
 });

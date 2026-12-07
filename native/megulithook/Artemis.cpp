@@ -7,7 +7,7 @@ namespace
      their own; the dialogue stream's write-back never reaches them. The layout hooks below (Artemis2, EmbedArtemis) know
      which layer a text is laid out in from the engine's own tags (ArtemisTags.h Places). For a layer this game's diff gives
      a role (draw.layerRoles -> control file "#layer <ids>=<role>") the engine is handed blanks, and the layer's text, place
-     and size are said as ToMe_ARTEMIS_TEXT so the reader draws it there (core/artemis-layer-text.cjs). The kernel writes
+     and size are said as ToMe_ENGINE_TEXT engine=artemis so the reader draws it there (core/engine-text-rows.cjs). The kernel writes
      name and choice lines only while the reader is hiding the game's text (core/hook-native.cjs engineDrawProfile), so the
      lines themselves are the switch: a name is blank from the first line after a load, before any dialogue stream was
      switched on, and a choice the player reaches by skipping is blank too. The host still receives the original text of
@@ -609,7 +609,7 @@ namespace
     LayerRoles = roles;
     ReleaseSRWLockExclusive(&LayerRolesLock);
     if (changed)
-      Msg::Log("ToMe_ARTEMIS_TEXT roles %u", roles.count);
+      Msg::Log("ToMe_ENGINE_TEXT engine=artemis roles %u", roles.count);
   }
   DWORD WINAPI WatchLayerRoles(void *)
   {
@@ -682,7 +682,7 @@ namespace
       places &= TagHook(tween, [](hook_context *context, HookParam *, TextBuffer *, uintptr_t *)
                         { if (PlacesOn) Places.Tween(context->stack[1], SayLine); }, "ArtemisTagLytween");
     }
-    Msg::Log("ToMe_ARTEMIS_TEXT hooks %s endmsg=%x font=%x fontinit=%x lytween=%x", places ? "installed" : "incomplete", endmsg, font, fontinit, tween);
+    Msg::Log("ToMe_ENGINE_TEXT engine=artemis hooks %s endmsg=%x font=%x fontinit=%x lytween=%x", places ? "installed" : "incomplete", endmsg, font, fontinit, tween);
     if (places)
     {
       InterlockedExchange(&PlacesOn, 1);

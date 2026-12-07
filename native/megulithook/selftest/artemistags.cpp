@@ -118,24 +118,24 @@ int main()
     places.Move((uintptr_t)&t, Say);
     Check(places.Role(roles) == 'n' && SaidOnly(nullptr), "the name layer has a place and a role; moving a layer without text says nothing");
     places.Piece('n', "\xe3\x83\x9e", true, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e"), "a piece is said with the layer's place on the canvas: parents' offsets and the font's own");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e"), "a piece is said with the layer's place on the canvas: parents' offsets and the font's own");
     places.Piece('n', "\xe3\x83\xab\xe3\x82\xb3", true, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the next piece of the same layer joins the text");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=name id=900.3 x=152 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the next piece of the same layer joins the text");
     t.attrs = {{"id", "900"}, {"left", "280"}};
     places.Move((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=392 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the window moves to another speaker: the name is said at its new place");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=name id=900.3 x=392 y=516 size=26 hidden=1 text=\xe3\x83\x9e\xe3\x83\xab\xe3\x82\xb3"), "the window moves to another speaker: the name is said at its new place");
     t.attrs = {{"id", "900"}, {"visible", "0"}};
     places.Move((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=show id=900.3 value=0"), "the menu switches the window off: the name is not on screen");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=show id=900.3 value=0"), "the menu switches the window off: the name is not on screen");
     places.Move((uintptr_t)&t, Say);
     Check(SaidOnly(nullptr), "and that is not said twice");
     t.attrs = {{"id", "900"}, {"visible", "1"}};
     places.Move((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=show id=900.3 value=1"), "the menu closes: it is back");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=show id=900.3 value=1"), "the menu closes: it is back");
     t.attrs = {{"id", "900.3"}, {"layered", "1"}, {"stack", "0"}};
     places.Change((uintptr_t)&t);
     places.Piece('n', "\xe3\x83\xad", false, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=name id=900.3 x=392 y=516 size=26 hidden=0 text=\xe3\x83\xad"), "text laid out after the layer was chosen again starts over; hidden=0 when the engine got the original");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=name id=900.3 x=392 y=516 size=26 hidden=0 text=\xe3\x83\xad"), "text laid out after the layer was chosen again starts over; hidden=0 when the engine got the original");
     places.Piece('n', "a\x01", true, Say);
     Check(SaidOnly(nullptr), "a piece with a control code joins nothing");
 
@@ -148,7 +148,7 @@ int main()
     Check(SaidOnly(nullptr), "its text waits for the place");
     t.attrs = {{"id", "sel.1"}, {"left", "300"}, {"top", "200"}};
     places.Move((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=choice id=sel.1.2 x=300 y=200 size=24 hidden=1 text=A"), "and is said once its parent is placed");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=choice id=sel.1.2 x=300 y=200 size=24 hidden=1 text=A"), "and is said once its parent is placed");
     t.attrs = {{"id", "sel.9.2"}, {"layered", "1"}};
     places.Change((uintptr_t)&t);
     t.attrs = {{"size", "24"}};
@@ -162,7 +162,7 @@ int main()
     Check(places.Role(roles) == 'n', "[/chgmsg] returns to the layer before");
     t.attrs = {{"id", "sel.1"}, {"xscale", "120"}};
     places.Move((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=sel.1.2"), "a scaled layer has no known place: its text is taken back");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=sel.1.2"), "a scaled layer has no known place: its text is taken back");
     t.attrs = {{"id", "sel.1.2"}, {"layered", "1"}};
     places.Change((uintptr_t)&t);
     Check(!places.Role(roles), "and nothing more is blanked in it");
@@ -173,13 +173,13 @@ int main()
     Said.clear();
     t.attrs = {{"id", "sel.1"}, {"param", "top"}, {"from", "200"}, {"to", "260"}, {"time", "200"}};
     places.Tween((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=text role=choice id=sel.1.2 x=300 y=260 size=24 hidden=1 text=A"), "a button slides: it is said where the tween ends");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=text role=choice id=sel.1.2 x=300 y=260 size=24 hidden=1 text=A"), "a button slides: it is said where the tween ends");
     t.attrs = {{"id", "sel.1"}, {"param", "alpha"}, {"from", "0"}, {"to", "255"}};
     places.Tween((uintptr_t)&t, Say);
     Check(SaidOnly(nullptr), "a fade moves nothing");
     t.attrs = {{"id", "sel.1"}, {"param", "yscale"}, {"from", "100"}, {"to", "0"}};
     places.Tween((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=sel.1.2"), "a tween that ends scaled leaves no known place");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=sel.1.2"), "a tween that ends scaled leaves no known place");
     t.attrs = {{"id", "sel.1"}, {"param", "yscale"}, {"from", "0"}, {"to", "100"}};
     places.Tween((uintptr_t)&t, Say);
     t.attrs = {{"id", "sel.1.2"}, {"layered", "1"}};
@@ -189,7 +189,7 @@ int main()
     places.Return();
     t.attrs = {{"id", "900"}};
     places.Delete((uintptr_t)&t, Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=900.3") && !places.Role(roles), "the window is removed: its name is gone and its layer has no place");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=900.3") && !places.Role(roles), "the window is removed: its name is gone and its layer has no place");
     t.attrs = {{"id", "900.3"}, {"layered", "1"}, {"stack", "0"}};
     places.Change((uintptr_t)&t);
     t.attrs = {{"size", "26"}};
@@ -201,7 +201,7 @@ int main()
     places.FontInit();
     Check(!places.Role(roles), "[fontinit] forgets the character height");
     places.Boot(Say);
-    Check(SaidOnly("ToMe_ARTEMIS_TEXT ev=gone id=900.3") && !places.Role(roles) && !places.count && !places.textCount, "a reset: every text is gone and nothing is remembered");
+    Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=900.3") && !places.Role(roles) && !places.count && !places.textCount, "a reset: every text is gone and nothing is remembered");
     for (int i = 0; i < 20; i++)
       places.Return();
     for (int i = 0; i < 40; i++)
