@@ -72,7 +72,10 @@ function gameFile(exe,{name,titleId},{env=process.env}={}){
  for(const d of dirs)listGames(d.path,d.deep,candidates);
  const want=normalize(name),files=[...new Set(candidates)].filter(f=>GAME_FILE.test(f)&&fs.existsSync(f));
  if(titleId){const hit=files.find(f=>titleIdOf(f)===titleId);if(hit)return hit;}
- return (want&&files.find(f=>normalize(path.win32.basename(f).replace(GAME_FILE,'')).includes(want)))||'';
+ /* by name only a file whose own title ID (if it shows one) is this game's, or with no ID known a base game's (…000): an update
+    (…800) or DLC package never stands in for the game */
+ const own=f=>{const id=titleIdOf(f);return !id||(titleId?id===titleId:/000$/.test(id));};
+ return (want&&files.find(f=>normalize(path.win32.basename(f).replace(GAME_FILE,'')).includes(want)&&own(f)))||'';
 }
 /* what the emulator runs, from its window title: {emulator,name,titleId,file,key}; null when no game is loaded */
 function identify(exe,caption,options={}){

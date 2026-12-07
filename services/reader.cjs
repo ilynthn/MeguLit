@@ -972,7 +972,8 @@ class Reader{
   const alive=()=>this.active()&&this.gamePid===pid&&this.gameBirth===birth;
   this.emulatorWatch=E.watch({exe,pid,alive,onGame:identity=>{let entry=null;if(identity){const db=openStore(this.root);try{entry=E.ensureEntry(db,exe,identity);}finally{db.close();}}
    if(entry?.added){this.runtime.metadata?.().enqueue([entry.row.id]);this.emit('reader-event',{type:'libraryChanged'});}
-   this.stats.reset();this.bindLibraryGame(exe,pid);
+   /* another game: none of the last one's lines, translation context or work notes carry over (as on a process change) */
+   this.stats.reset();this.translation?.clearContext();this.pendingLines=null;this.bindLibraryGame(exe,pid);
    try{logSink.append(path.join(this.root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:this.gameId,stage:'emulator-game',emulator:E.emulatorOf(exe),titleId:identity?.titleId||'',file:!!identity?.file,added:!!entry?.added})+'\n');}catch{}}});}
  stop(){
   try{require('./game-memory-job.cjs').cancel(this);}catch{}

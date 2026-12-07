@@ -93,7 +93,7 @@ test('the caption watch follows game changes, keeps a launched game through the 
 });
 
 /* Bridge.launch with its real flow; only OS and game side effects are replaced (as validation/helpers/rgss-launch-replay.cjs) */
-async function launchFrom(t,row){
+async function launchFrom(t,row,{running=false}={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'emulator-launch-'));fs.mkdirSync(path.join(root,'logs'));
  const saved=process.env.MEGULIT_ROOT;process.env.MEGULIT_ROOT=root;
  t.after(()=>{if(saved===undefined)delete process.env.MEGULIT_ROOT;else process.env.MEGULIT_ROOT=saved;fs.rmSync(root,{recursive:true,force:true});E.setCurrent(row.executable,null);});
@@ -101,7 +101,7 @@ async function launchFrom(t,row){
  const modules={
   './relay-gate.cjs':{install(){}},'./import-source.cjs':{backfill(){},targetOf:()=>''},'./background-games.cjs':{foreground:async()=>{},unmute:async()=>{}},'../core/steam-owned.cjs':{launchAppid:()=>null,installPrograms:()=>[]},'./game-language.cjs':{originalExecutable:()=>({blocked:false})},'../core/drm-wrap.cjs':{plan:()=>null},'./locale-launch.cjs':{requiresAdministrator:()=>false,josouOriginal:()=>false},'./shared-adaptation.cjs':{importFor(){}},'./japanese-restore-options.cjs':{forExecutable:()=>({})},'../core/japanese-restore.cjs':{repairNameColumns:()=>({}),repairShared:()=>({}),_internal:{yurisPlan:()=>null}},'./japanese-auto-run.cjs':{beforeLaunch(){}},'../core/directplay.cjs':{prepare:()=>({copied:[],declined:[],missing:[]})},'../core/windows-features.cjs':{prepareDotnet:()=>[],watch:()=>({stop(){},found:[]})},'../core/japanese-auto.cjs':{launchResult(){}},
   './adapt-components.cjs':{start:()=>null,bindAlias(){}},'../core/glyph-dots.cjs':{wanted:()=>false,earlyStart:()=>null},'../core/text-paths-launch.cjs':{prepare:async()=>null,steamDirect:()=>null,fontDot:()=>null},
-  './game-process.cjs':{gameProcess:async()=>'absent',gameProcesses:async()=>started.length?[{pid:process.pid,visible:true}]:[]},
+  './game-process.cjs':{gameProcess:async()=>running?'running':'absent',gameProcesses:async()=>running||started.length?[{pid:process.pid,visible:true}]:[]},
   './game-readiness.cjs':{startProcess:async(exe,args,cwd)=>{started.push({exe,args,cwd});return {pid:process.pid,exit:null};},waitForVisibleGame:async(query,options)=>{waits.push(options);return (await query())[0];}}
  };
  new Function('require','module','exports','__dirname','__filename',fs.readFileSync(file,'utf8'))(name=>name in modules?modules[name]:req(name),mod,mod.exports,path.dirname(file),file);
@@ -136,16 +136,40 @@ test('the reader puts a game yuzu loads into the library and reads it under that
  const root=path.join(f.dir,'megulit');fs.mkdirSync(path.join(root,'logs'),{recursive:true});
  const realWatch=E.watch;let watched;E.watch=options=>{watched=options;return ()=>{};};
  t.after(()=>{E.watch=realWatch;E.setCurrent(f.exe,null);});
- const enqueued=[],events=[],bound=[];let resets=0;
- const reader={root,gamePid:7,gameBirth:'b',active:()=>true,stats:{reset:()=>{resets++;}},runtime:{metadata:()=>({enqueue:ids=>enqueued.push(...ids)})},emit:(type,event)=>events.push(event.type),
+ const enqueued=[],events=[],bound=[];let resets=0,cleared=0;
+ const reader={root,gamePid:7,gameBirth:'b',active:()=>true,stats:{reset:()=>{resets++;}},translation:{clearContext:()=>{cleared++;}},runtime:{metadata:()=>({enqueue:ids=>enqueued.push(...ids)})},emit:(type,event)=>events.push(event.type),
   bindLibraryGame(exe){const db=openStore(root);try{bound.push(activeGameForProgram(db,exe)?.title||null);}finally{db.close();}}};
  Reader.prototype.followEmulator.call(reader,f.exe,7,'b');
  assert.equal(watched.exe,f.exe);assert.equal(watched.alive(),true);reader.gamePid=8;assert.equal(watched.alive(),false,'another process: the watch ends');reader.gamePid=7;
  const identity=E.identify(f.exe,'yuzu 1734 | サクラノ詩 | 1.0.0',{env:f.env});E.setCurrent(f.exe,identity);await watched.onGame(identity);
  const db=openStore(root);let rows;try{rows=db.prepare("SELECT id,title FROM games WHERE removed_at IS NULL").all();}finally{db.close();}
  assert.deepEqual(rows.map(r=>r.title),['サクラノ詩']);assert.deepEqual(enqueued,[rows[0].id]);assert.deepEqual(events,['libraryChanged']);
- assert.deepEqual(bound,['サクラノ詩']);assert.equal(resets,1);
+ assert.deepEqual(bound,['サクラノ詩']);assert.equal(resets,1);assert.equal(cleared,1,'another game: the last game\'s translation context is dropped');
  await watched.onGame(identity);assert.deepEqual(enqueued,[rows[0].id],'the same game is not added twice');
  /* a program that is no emulator is never watched */
  watched=null;Reader.prototype.followEmulator.call(reader,path.join(f.dir,'game.exe'),7,'b');assert.equal(watched,null);
+});
+
+test('by name an update or another game\'s package never stands in for a game whose own file is gone',t=>{
+ const f=fixture(t),sakura=path.join(path.dirname(f.update),'sakura.nsp');fs.renameSync(f.game,sakura);
+ /* no ID known: the base package (…000) by name, never the update (…800) listed first in recent files */
+ assert.equal(E.gameFile(f.exe,{name:'sakura',titleId:''},{env:f.env}),sakura);
+ fs.rmSync(sakura);
+ assert.equal(E.gameFile(f.exe,{name:'sakura',titleId:TID},{env:f.env}),'','the ID is known and only its update is left');
+ assert.equal(E.gameFile(f.exe,{name:'sakura',titleId:''},{env:f.env}),'','no ID known and only an update is left');
+});
+
+test('an open yuzu that is not running the chosen game is not just brought to the front',async t=>{
+ const f=fixture(t),game={kind:'yuzu',key:'nx:'+TID,name:'サクラノ詩',titleId:TID,file:f.game};
+ const row={id:'game-sakura',title:'サクラノ詩',executable:f.exe,original:JSON.stringify({library:{source:'emulator',exe:f.exe,emulator:game}})};
+ E.setCurrent(f.exe,{emulator:'yuzu',name:'千恋＊万花',titleId:'',file:'',key:'nx:千恋万花'});
+ const other=await launchFrom(t,row,{running:true});
+ assert.equal(other.error?.message,'EMULATOR_RUNNING_OTHER');assert.deepEqual(other.started,[]);
+ E.setCurrent(f.exe,null);
+ assert.equal((await launchFrom(t,row,{running:true})).error?.message,'EMULATOR_RUNNING_OTHER','yuzu idle on its game list');
+ E.setCurrent(f.exe,{...game,emulator:'yuzu'});
+ const same=await launchFrom(t,row,{running:true});
+ assert.equal(same.error,undefined,same.error?.stack);assert.equal(same.result.action,'running');assert.deepEqual(same.started,[]);
+ const {launchReason}=await import('../web/launch-feedback.js');
+ for(const [l,re] of [['zh',/在 yuzu 里打开这部游戏/],['en',/Start this game in yuzu/],['ja',/yuzu でこのゲームを起動/]])assert.match(launchReason('EMULATOR_RUNNING_OTHER',l),re);
 });
