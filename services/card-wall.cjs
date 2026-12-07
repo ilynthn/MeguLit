@@ -15,6 +15,7 @@
    accepts a source id the unlocked list gives right now. With the R18 filter on, 'save' CGs follow the local rating
    model like the detail card and 'seen'/'memory' pictures (never rated) are left out. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
+const Claim=require('../core/lock-claim.cjs');
 /* the face is drawn at up to ~3x on the inspect stage and the whole CG is toured at that size: keep both sharp there */
 const DEFAULT_TOPLOADERS=50,MAX_TOPLOADERS=500,FACE_W=750,FACE_H=1000,THUMB=480,FULL=2048,VIEW=1600;
 const sha=v=>crypto.createHash('sha1').update(String(v)).digest('hex');
@@ -24,12 +25,16 @@ const exeKey=exe=>sha(path.resolve(String(exe)).toLowerCase()).slice(0,16);
 
 /* ---- storage: one writer at a time across processes (lock file), every write via tmp + rename ---- */
 const sleep=ms=>{try{Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);}catch{}};
+/* A lock left by a writer that died is removed after 30 s. Two waiters that both see it stale remove that one lock instance once, under
+   its claim (core/lock-claim.cjs), never the lock the first of them made right after; the holder's own release is the same, so a holder
+   that was overtaken does not remove its successor's lock. */
+const LOCK_STALE_MS=30000,lockStale=s=>Date.now()-s.mtimeMs>LOCK_STALE_MS;
 function withLock(root,fn){
- const dir=dirOf(root);fs.mkdirSync(dir,{recursive:true});const lock=path.join(dir,'.lock');let fd=null;
- for(let i=0;i<200&&fd===null;i++){try{fd=fs.openSync(lock,'wx');}catch(e){if(e.code!=='EEXIST')throw e;
-  try{if(Date.now()-fs.statSync(lock).mtimeMs>30000)fs.rmSync(lock,{force:true});}catch{}sleep(25);}}
- if(fd===null)throw Error('CARDS_BUSY');
- try{return fn();}finally{try{fs.closeSync(fd);}catch{}try{fs.rmSync(lock,{force:true});}catch{}}}
+ const dir=dirOf(root);fs.mkdirSync(dir,{recursive:true});const lock=path.join(dir,'.lock');let mine=null;
+ for(let i=0;i<200&&!mine;i++){try{Claim.createExclusive(lock,process.pid+' '+crypto.randomBytes(8).toString('hex'));mine=Claim.snapshot(lock);if(!mine)throw Error('CARDS_LOCK_LOST');}catch(e){if(e.code!=='EEXIST')throw e;
+  const s=Claim.snapshot(lock);if(s&&lockStale(s)&&Claim.removeIf(lock,s.id,lockStale))continue;sleep(25);}}
+ if(!mine)throw Error('CARDS_BUSY');
+ try{return fn();}finally{for(let i=0;i<40;i++){try{const now=Claim.snapshot(lock);if(!now||now.id!==mine.id||Claim.removeIf(lock,mine.id))break;}catch{break;}sleep(25);}}}
 function atomicWrite(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.'+process.pid+'.'+Date.now().toString(36)+'.tmp';
  try{fs.writeFileSync(tmp,data);fs.renameSync(tmp,file);}
  catch(error){try{fs.rmSync(tmp,{force:true});}catch{}throw error;}}
@@ -298,5 +303,5 @@ function handle(db,root,r){
   case 'cards_set_finish':return setFinish(root,String(r.cardId||''),r.finish);
  }
  throw Error('UNKNOWN_ACTION');}
-module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
+module.exports={memoriesThumb,memoriesQueue,memoriesImage,handle,state,games,unlocked,image,create,sources,noteSeen,readState,playingGame,_withLock:withLock,_setRunner:f=>{runner=f;},_setSpawnWarm:f=>{spawnWarm=f;},warm,warmRun,noteGame,DEFAULT_TOPLOADERS};
 if(require.main===module&&process.argv[2]==='--warm'){setTimeout(()=>process.exit(0),30*60000).unref();try{const j=JSON.parse(fs.readFileSync(process.argv[3],'utf8'));require('./game-cg.cjs').setRecipes(j.exe,j.recipes||[]);warmRun(j.root,j.exe,j.items||j.names||[]).catch(()=>{}).finally(()=>{try{fs.rmSync(warmFile(j.root,j.exe),{force:true});fs.rmSync(process.argv[3],{force:true});}catch{}process.exit(0);});}catch{}}

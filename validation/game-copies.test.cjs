@@ -7,7 +7,7 @@
    copies, and the original folder is not changed; the old single lock keeps its format and rules. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
-const C=require('../tools/game-copies.cjs');
+const C=require('../tools/game-copies.cjs'),Race=require('./helpers/lock-race.cjs');
 const TOOL=path.join(__dirname,'..','tools','game-copies.cjs');
 const tmp=()=>fs.mkdtempSync(path.join(process.env.MEGULIT_TMP||os.tmpdir(),'game-copies-'));
 const put=(f,data)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,data);};
@@ -50,11 +50,52 @@ test('a lock file that is still being written is not a dead lock',async t=>{cons
  const old=Date.now()-60e3;fs.utimesSync(file,old/1000,old/1000);
  assert.equal(C.tryAcquire(g,{owner:'late',dir:locks}).ok,true,'an unreadable lock nobody is writing any more is taken over');});
 
-test('parallel takers of a dead lock: exactly one wins',async t=>{const d=tmp(),locks=path.join(d,'locks');t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
- const g=path.join(d,'g');fs.mkdirSync(g);fs.mkdirSync(locks);fs.writeFileSync(C.lockFile(g,locks),JSON.stringify({owner:'crashed',pid:deadPid(),host:os.hostname()}));
- const code=`const C=require(${JSON.stringify(TOOL)});const r=C.tryAcquire(${JSON.stringify(g)},{owner:'p'+process.pid,dir:${JSON.stringify(locks)}});process.stdout.write(r.ok?'won':'lost');setTimeout(()=>{},800);`;
- const outs=await Promise.all(Array.from({length:6},()=>new Promise(res=>{const c=spawn(process.execPath,['-e',code]);let s='';c.stdout.on('data',b=>s+=b);c.on('exit',()=>res(s));})));
- assert.equal(outs.filter(s=>s==='won').length,1,outs.join(','));});
+/* 2026-12-08: on main this failed 1 run in 6 (won,lost,won,lost,lost,lost). Each taker exited 800 ms after answering, and on a loaded
+   runner a taker that started later found the winner already gone: taking over a dead winner's lock is correct. The winners now stay
+   alive for the whole round, and the rounds run many times with randomly interleaved steps. */
+test('parallel takers of a dead lock, many rounds (MEGULIT_STRESS=1: 1000) with interleaved steps: exactly one live winner every round',async t=>{const d=tmp(),locks=path.join(d,'locks');
+ const g=path.join(d,'g');fs.mkdirSync(g);fs.mkdirSync(locks);const file=C.lockFile(g,locks);
+ const w=Race.workers(6,`a=>{const r=require(${JSON.stringify(TOOL)}).tryAcquire(a.g,{owner:'w'+a.worker,dir:a.locks});return r.ok;}`);
+ t.after(()=>{w.close();fs.rmSync(d,{recursive:true,force:true});});
+ const rounds=Race.rounds(120,1000);let dead=Race.deadPid();const bad=[];
+ for(let i=0;i<rounds;i++){if(Race.running(dead))dead=Race.deadPid();
+  fs.rmSync(file,{force:true});fs.writeFileSync(file,JSON.stringify({owner:'crashed',pid:dead,host:os.hostname()}));
+  const outs=await w.round({g,locks}),won=outs.flatMap((ok,k)=>ok===true?['w'+k]:[]);
+  const holder=JSON.parse(fs.readFileSync(file,'utf8')).owner;
+  if(won.length!==1||holder!==won[0]||outs.some(o=>typeof o!=='boolean'))bad.push(i+': '+JSON.stringify(outs)+' file='+holder);}
+ assert.deepEqual(bad,[],'rounds without exactly one winner that holds the file, or a taker that failed');});
+
+/* Simulates the steps of other takers running while one taker is stopped in the middle of its takeover (fs calls on the locks folder run
+   another taker first), and that stop lasting longer than any timeout (everything in the locks folder made an hour old). */
+function interleave(locks,{seed,takers,g},rnd=mulberry(seed)){const names=['statSync','readFileSync','writeFileSync','linkSync','unlinkSync','mkdirSync','rmdirSync','rmSync'];
+ const real=Object.fromEntries(names.map(n=>[n,fs[n]])),pending=[...takers],won=[];let depth=0;
+ const age=()=>{const old=(Date.now()-3600e3)/1000;for(const n of fs.readdirSync(locks))try{fs.utimesSync(path.join(locks,n),old,old);}catch{}};
+ const take=o=>{depth++;try{if(C.tryAcquire(g,{owner:o,dir:locks}).ok)won.push(o);}finally{depth--;}};
+ for(const n of names)fs[n]=function(p,...rest){if(depth&&depth<5&&String(p).startsWith(locks)){if(rnd()<0.2)age();if(pending.length&&rnd()<0.3)take(pending.shift());}return real[n].call(this,p,...rest);};
+ try{while(pending.length)take(pending.shift());}finally{Object.assign(fs,real);}
+ return won;}
+function mulberry(a){return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+
+test('a taker stopped inside its takeover for longer than any timeout never removes the lock the next taker made',async t=>{const d=tmp(),locks=path.join(d,'locks');t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
+ /* before: taker A held the reclaim mutex and had read the dead lock; after 30 s the mutex counted as left behind, B took it, removed the
+    dead lock and made its own; then A went on, unlinked B's lock and made its own: both held the folder */
+ const g=path.join(d,'g');fs.mkdirSync(g);fs.mkdirSync(locks);const file=C.lockFile(g,locks);
+ fs.writeFileSync(file,JSON.stringify({owner:'crashed',pid:Race.deadPid(),host:os.hostname()}));
+ const unlink=fs.unlinkSync;let b=null,stopped=false;
+ fs.unlinkSync=function(p,...rest){if(p===file&&!stopped){stopped=true;const old=(Date.now()-3600e3)/1000;for(const n of fs.readdirSync(locks))fs.utimesSync(path.join(locks,n),old,old);b=C.tryAcquire(g,{owner:'B',dir:locks});}return unlink.call(this,p,...rest);};
+ let a;try{a=C.tryAcquire(g,{owner:'A',dir:locks});}finally{fs.unlinkSync=unlink;}
+ assert.ok(b,'B ran while A was stopped');
+ assert.deepEqual([a.ok,b.ok].filter(Boolean).length,1,'exactly one of A and B holds it (A '+a.ok+', B '+b.ok+')');
+ assert.equal(C.status({dir:locks})[0].owner,a.ok?'A':'B','and the lock file names that one');
+ assert.equal(C.tryAcquire(g,{owner:'C',dir:locks}).ok,false,'a live holder keeps it');});
+
+test('random interleavings of four takers, each stopped at random steps past every timeout: exactly one winner',async t=>{const d=tmp();t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
+ const bad=[],dead=Race.deadPid();
+ for(let seed=1,seeds=Race.rounds(60,400);seed<=seeds;seed++){const locks=path.join(d,'l'+seed),g=path.join(d,'g');fs.mkdirSync(g,{recursive:true});fs.mkdirSync(locks);
+  fs.writeFileSync(C.lockFile(g,locks),JSON.stringify({owner:'crashed',pid:dead,host:os.hostname()}));
+  const won=interleave(locks,{seed,takers:['t1','t2','t3','t4'],g});const holder=C.status({dir:locks})[0]?.owner;
+  if(won.length!==1||holder!==won[0])bad.push(seed+': won '+won.join('+')+', file '+holder);}
+ assert.deepEqual(bad,[],'seeds without exactly one winner that holds the file');});
 
 test('cli run: two copies run at the same time, a second owner of one copy waits until it is free',async t=>{const d=tmp(),locks=path.join(d,'locks');t.after(()=>fs.rmSync(d,{recursive:true,force:true}));
  const a=path.join(d,'a'),b=path.join(d,'b');fs.mkdirSync(a);fs.mkdirSync(b);const env={...process.env,MEGULIT_GAME_LOCKS:locks};

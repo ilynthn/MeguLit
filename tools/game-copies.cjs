@@ -9,8 +9,8 @@
    as the visible desktop's mouse and keyboard.
 
    Lock file: <locks dir>/<folder name>-<hash of the folder path>.lock, one JSON line {owner,pid,started,target,host}.
-   It is created with O_EXCL, so two takers never both win. A lock whose pid is dead (on this host) is taken over; a live
-   owner's lock is never overwritten or removed by anyone else. Locks dir: MEGULIT_GAME_LOCKS, default
+   It is created whole and exclusively, so two takers never both win. A lock whose pid is dead (on this host) is taken over, by one
+   taker only (core/lock-claim.cjs); a live owner's lock is never overwritten or removed by anyone else. Locks dir: MEGULIT_GAME_LOCKS, default
    <os.tmpdir()>/megulit-game-locks (one per Windows user, shared by every agent of that user).
 
    Copy: prepareCopy(<game folder>, {owner}) makes <copies root>/<name>-<owner>. Large resource archives and media are
@@ -32,13 +32,14 @@
      release <folder> | --slot <name> --owner <me>
      status                                                               every lock, its owner and whether its pid lives */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const Claim=require('../core/lock-claim.cjs');
 
 const GB=2**30,MIN_FREE=15*GB,LINK_MIN=1<<20,DAT_LINK_MIN=32<<20;
 const locksDir=(env=process.env)=>env.MEGULIT_GAME_LOCKS||path.join(os.tmpdir(),'megulit-game-locks');
 const copiesRoot=(env=process.env)=>env.MEGULIT_COPIES_ROOT||env.MEGULIT_ADAPTER_GAMES||'';
 const safeName=s=>String(s).replace(/[<>:"/\\|?*\x00-\x1f\s]+/g,'_').replace(/[._]+$/,'').slice(0,60)||'game';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const alive=pid=>{pid=Number(pid);if(!Number.isInteger(pid)||pid<=0)return false;try{process.kill(pid,0);return true;}catch(e){return e.code==='EPERM';}};
+const alive=Claim.alive;
 
 /* ---- locks ---------------------------------------------------------------------------------------------------------------- */
 function realDir(p){try{return fs.realpathSync.native(p);}catch{return path.resolve(p);}}
@@ -47,35 +48,41 @@ function lockTarget(target){const s=String(target||'');if(!s)throw Error('lock t
  const dir=realDir(s);const key=(process.platform==='win32'?dir.toLowerCase():dir).replace(/[\\/]+$/,'');
  return {key,name:safeName(path.basename(dir)),label:dir};}
 function lockFile(target,dir=locksDir()){const t=lockTarget(target);return path.join(dir,t.name+'-'+crypto.createHash('sha1').update(t.key).digest('hex').slice(0,12)+'.lock');}
-function readLock(file){let raw;try{raw=fs.readFileSync(file,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}
- try{return JSON.parse(raw);}catch{return {owner:'?',pid:0,raw:raw.trim()};}}
+function parseLock(raw){try{return JSON.parse(raw);}catch{return {owner:'?',pid:0,raw:raw.trim()};}}
+function readLock(file){const s=Claim.snapshot(file);return s?parseLock(s.raw):null;}
 const heldBy=(h,owner,pid)=>h&&h.owner===owner&&Number(h.pid)===Number(pid);
-/* A lock file is created empty and then written (flag 'wx' cannot do both at once), so a taker can read it half written: that reads as
-   {raw:''} with pid 0 and looked dead, and the taker unlinked the lock the winner had just made (CI: two of six takers won). A file that
-   does not parse is only taken over once it is old enough that nobody can still be writing it. */
-const UNREADABLE_MS=5000;
-const isDead=(h,file)=>{if(!h)return false;
- if('raw' in h){try{return Date.now()-fs.statSync(file).mtimeMs>UNREADABLE_MS;}catch{return false;}}
+/* New locks are created whole (core/lock-claim.cjs createExclusive). A file that does not parse was written by an older copy of this
+   tool (created empty, then written) or is broken: it is only taken over once it is old enough that nobody can still be writing it. */
+const isDead=s=>{if(!s)return false;const h=parseLock(s.raw);
+ if('raw' in h)return Date.now()-s.mtimeMs>Claim.UNREADABLE_MS;
  return (h.host||os.hostname())===os.hostname()&&!alive(h.pid);};
 
-/* Taking over a dead lock: the check and the unlink run under a mutex folder (mkdir is atomic), so a second taker cannot
-   remove a lock the first one has just created. A mutex left behind by a crashed taker is ignored after 30 s. */
-function reclaimDead(file){const mutex=file+'.reclaim';
- try{fs.mkdirSync(mutex);}catch(e){if(e.code!=='EEXIST')throw e;try{if(Date.now()-fs.statSync(mutex).mtimeMs>30000)fs.rmSync(mutex,{recursive:true,force:true});}catch{}return false;}
- try{const h=readLock(file);if(!h)return true;if(!isDead(h,file))return false;fs.unlinkSync(file);return true;}
- catch(e){if(e.code==='ENOENT')return true;throw e;}finally{try{fs.rmdirSync(mutex);}catch{}}}
+/* Taking over a dead lock: removed only under the claim on that lock instance (core/lock-claim.cjs), so two takers that both saw it
+   dead remove it once, and a lock made after it is never removed by a taker that still has the old reading. A dead instance stays
+   dead (its pid is gone; an unparsable file only gets older), so the check made before the claim still holds inside it.
+   Older copies of this tool remove dead locks under the mkdir mutex <lock>.reclaim; it is taken here too so the two never interleave
+   (drop it once no older copy runs). Returns 'removed', 'gone' (someone else already did) or 'busy'. */
+const takeMutex=mutex=>{for(let i=0;i<2;i++){try{Claim.retryPending(()=>fs.mkdirSync(mutex));return true;}catch(e){if(e.code!=='EEXIST')throw e;}
+ try{if(Date.now()-fs.statSync(mutex).mtimeMs>30000)fs.rmSync(mutex,{recursive:true,force:true});else return false;}catch{}}return false;};
+function removeDead(file,seen){let out='busy';
+ Claim.withClaim(file,seen.id,()=>{const now=Claim.snapshot(file);if(!now||now.id!==seen.id){out='gone';return;}
+  const mutex=file+'.reclaim';
+  if(!takeMutex(mutex))return;
+  try{if(Claim.snapshot(file)?.id!==seen.id){out='gone';return;}fs.unlinkSync(file);out='removed';}
+  catch(e){if(e.code!=='ENOENT')throw e;out='gone';}finally{try{fs.rmdirSync(mutex);}catch{}}});
+ return out;}
 
 /* One try. {ok:true, release, file, reclaimed} or {ok:false, holder, file}. The same owner and pid taking it again is fine. */
 function tryAcquire(target,{owner,pid=process.pid,dir=locksDir()}={}){if(!owner)throw Error('owner missing');
  const file=lockFile(target,dir),t=lockTarget(target);fs.mkdirSync(dir,{recursive:true});
  const body=JSON.stringify({owner,pid:Number(pid),started:new Date().toISOString(),target:t.label,host:os.hostname()})+'\n';let reclaimed=null;
- for(let i=0;i<3;i++){
-  try{fs.writeFileSync(file,body,{flag:'wx'});return {ok:true,file,reclaimed,release:()=>release(target,{owner,pid,dir})};}
+ for(let i=0;i<5;i++){
+  try{Claim.createExclusive(file,body);return {ok:true,file,reclaimed,release:()=>release(target,{owner,pid,dir})};}
   catch(e){if(e.code!=='EEXIST')throw e;}
-  const h=readLock(file);if(!h)continue;
+  const s=Claim.snapshot(file);if(!s)continue;const h=parseLock(s.raw);
   if(heldBy(h,owner,pid))return {ok:true,file,reclaimed,again:true,release:()=>false};/* the outer holder releases it */
-  if(!isDead(h,file))return {ok:false,file,holder:h};
-  if(reclaimDead(file))reclaimed=h;}
+  if(!isDead(s))return {ok:false,file,holder:h};
+  const r=removeDead(file,s);if(r==='busy')return {ok:false,file,holder:h};if(r==='removed')reclaimed=h;}
  const h=readLock(file);return {ok:false,file,holder:h};}
 
 async function acquire(target,{owner,pid=process.pid,dir=locksDir(),waitMs=0,pollMs=5000,log=()=>{}}={}){const t0=Date.now();let said=false;
@@ -85,9 +92,11 @@ async function acquire(target,{owner,pid=process.pid,dir=locksDir(),waitMs=0,pol
   if(!said){log('# waiting for '+lockTarget(target).label+': '+describe(r.holder));said=true;}
   await sleep(Math.min(pollMs,Math.max(1,waitMs-(Date.now()-t0))));}}
 
-/* Removes the lock only when this owner (and pid, when given) holds it. */
-function release(target,{owner,pid=null,dir=locksDir()}={}){const file=lockFile(target,dir),h=readLock(file);
- if(!h||h.owner!==owner||(pid!=null&&Number(h.pid)!==Number(pid)))return false;try{fs.unlinkSync(file);return true;}catch{return false;}}
+/* Removes the lock only when this owner (and pid, when given) holds it. Under the same claim as a takeover, so a release by owner name
+   (the CLI, after the owner process died) and a taker never both act on one lock. */
+function release(target,{owner,pid=null,dir=locksDir()}={}){const file=lockFile(target,dir),s=Claim.snapshot(file),h=s&&parseLock(s.raw);
+ if(!h||h.owner!==owner||(pid!=null&&Number(h.pid)!==Number(pid)))return false;
+ try{return Claim.removeIf(file,s.id);}catch{return false;}}
 
 const describe=h=>!h?'(gone)':h.raw?h.raw:'owner='+h.owner+' pid='+h.pid+' started='+h.started;
 function status({dir=locksDir()}={}){let names=[];try{names=fs.readdirSync(dir).filter(n=>n.endsWith('.lock'));}catch{}
@@ -97,13 +106,15 @@ function status({dir=locksDir()}={}){let names=[];try{names=fs.readdirSync(dir).
    Same format and rules as before: "owner=… game=… refreshed=…", refreshed every minute, taken over after 20 minutes without a
    refresh (3 hours for a holder that never wrote refreshed=). With {dir} it takes that folder's own lock instead. */
 const STALE_MS=20*60000,STALE_ONCE_MS=180*60000;
+const stale=s=>Date.now()-s.mtimeMs>(/refreshed=/.test(s.raw)?STALE_MS:STALE_ONCE_MS);
 async function gameLock(owner,game,{waitMs=3600000,file,dir:gameDir,locks,pollMs=15000,log=()=>{}}={}){
  if(gameDir)return acquire(gameDir,{owner,waitMs,pollMs,log,dir:locks||locksDir()});
  if(!file)throw Error('gameLock: file or dir needed');
  const line=()=>'owner='+owner+' game='+game+' refreshed='+new Date().toISOString();const t0=Date.now();let said=false;
  for(;;){try{fs.writeFileSync(file,line(),{flag:'wx'});break;}catch(e){if(e.code!=='EEXIST')throw e;}
-  let age=0,held='';try{age=Date.now()-fs.statSync(file).mtimeMs;held=String(fs.readFileSync(file,'utf8'));}catch{continue;}
-  if(age>(/refreshed=/.test(held)?STALE_MS:STALE_ONCE_MS)){try{fs.unlinkSync(file);}catch{}continue;}
+  const s=Claim.snapshot(file);if(!s)continue;const held=s.raw;
+  /* two waiters that both see it stale remove it once (the claim on that instance), never the lock the first one made after it */
+  if(stale(s)&&(Claim.removeIf(file,s.id,stale)||!Claim.snapshot(file)))continue;
   if(Date.now()-t0>=waitMs)return null;if(!said){log('# waiting for the game lock: '+held.trim());said=true;}await sleep(pollMs);}
  const mine=line().split(' refreshed=')[0];const timer=setInterval(()=>{try{if(String(fs.readFileSync(file,'utf8')).startsWith(mine))fs.writeFileSync(file,line());}catch{}},60000);timer.unref?.();
  return ()=>{clearInterval(timer);try{if(String(fs.readFileSync(file,'utf8')).startsWith(mine))fs.unlinkSync(file);}catch{}};}
