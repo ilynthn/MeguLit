@@ -6,6 +6,7 @@
 import {modules} from './module-list.js';
 import {stateKey,withOldNames} from './storage-names.js';
 import {installLearningNotice} from './learning-notice.js';
+import {installHostTransport} from './host-transport.js';
 const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),api=(action,params={})=>native('service',{request:{action,...params}});
 /* 设置面板里 Anki 路径旁的「浏览…」（modules/v4.js）：和游戏宿主一样接原生的选文件 */
 window.__megulitPickExecutable=()=>native('pick_executable');
@@ -39,11 +40,15 @@ const invoke=(command,args={})=>{
  if(command==='plugin:clipboard-manager|read_text')return Promise.resolve('');
  if(command==='plugin:clipboard-manager|write_text')return navigator.clipboard.writeText(args.text||'');
  if(command==='plugin:dialog|open')return native('pick_image');
- /* 窗口命令在阅读层里指的是覆盖层窗口，这里没有 */
- if(command.startsWith('plugin:window|')||['window_action','reader_connect'].includes(command))return Promise.resolve(null);
+ if(windowCommand(command))return Promise.resolve(null);
  if(command.startsWith('plugin:event|')||['service','pick_image','pick_executable'].includes(command))return native(command,args);
  return api('reader_invoke',{scope:'library',command,args});
 };
+/* 窗口命令在阅读层里指的是覆盖层窗口，这里没有：这层 iframe 在主窗口里，同样的命令会落到主窗口身上（最小化、隐藏、移出任务栏）。
+   只拦在 invoke 上不够，后加载的 native-transport.js 会把 __megulitNativeInvoke 换回原始的 invoke，interface-mode-host.js 也直接调
+   __TAURI_INTERNALS__.invoke；所以和游戏阅读层（bootstrap.js）一样拦在 IPC 传输边界上，这页里谁发都出不去 */
+function windowCommand(command){return command.startsWith('plugin:window|')||['window_action','reader_connect'].includes(command);}
+installHostTransport(invoke,window,windowCommand);
 window.__megulitInvoke=invoke;window.__megulitNativeInvoke=invoke;window.__megulitOverlayRoute=()=>{};
 function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';if(p.fontFamily)document.documentElement.style.fontFamily='"'+String(p.fontFamily).replace(/["\\;{}]/g,'')+'",sans-serif';}
 api('hotkeys_get').then(state=>window.MeguHotkeys?.set(state?.bindings,state?.taken)).catch(()=>{});
