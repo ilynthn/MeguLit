@@ -866,6 +866,10 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
       assert.ok(Math.abs(x - open.x) <= 2 && Math.abs(y - open.y) <= 2, `展开的原点对准 Aa 按钮（${s.origin} / ${open.x},${open.y}）`);
     }
     assert.ok(open.list[0].drawer < 0.5 && open.list.at(-1).drawer > 0.99, '从透明渐显到实');
+    /* 半透明的面板只能是缩在按钮附近的小块（面积 ≤ 15%），不能在白书页上叠出一大块灰白板（店主 2026-12-08） */
+    const area = s => s.transform === 'none' ? 1 : (([a, b, c, d]) => Math.abs(a * d - b * c))(/matrix\(([^)]+)\)/.exec(s.transform)[1].split(',').map(Number));
+    const translucentLarge = list => list.filter(s => !s.hidden && s.drawer > 0.01 && s.drawer < 0.95 && area(s) > 0.15);
+    assert.deepEqual(translucentLarge(open.list).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '展开时半透明的帧都缩在按钮附近');
 
     /* Aa → ✦：不先关再开；旧内容（幽灵层）和新内容不会同时都看得清 */
     const swap = strip(await ev(`run(() => { ${tool('megulit')} }, 360)`));
@@ -912,13 +916,17 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     assert.equal(flip.at(-1).panel, null, '退回一级');
 
     /* 开关途中再点：立刻反向收回，不先开完 */
-    await ev(`book().closeDrawer()`);
-    await wait(400);
+    /* 收起：先缩到按钮附近，最后一小段才淡出 */
+    const shut = strip(await ev(`run(() => book().closeDrawer(), 420)`));
+    assert.ok(shut.some(s => !s.hidden && s.drawer > 0.01 && s.drawer < 0.95) || shut.filter(s => !s.hidden).length < 3, '收起时有淡出的帧');
+    assert.deepEqual(translucentLarge(shut).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '收起时半透明的帧都缩在按钮附近，不叠出灰白板');
+    assert.equal(shut.at(-1).hidden, true, '收起后藏起');
     const toggle = strip(await ev(`run(() => { ${tool('megulit')}; setTimeout(() => { ${tool('megulit')} }, 80); }, 420)`));
     /* 展开到多大（缩放）：一路没到 1 就开始缩回，说明第二下立刻掉头了 */
     const scale = s => s.hidden ? 0 : s.transform === 'none' ? 1 : Number(/matrix\(([-\d.e]+)/.exec(s.transform)?.[1] ?? 1);
     const peak = Math.max(...toggle.map(scale));
     assert.ok(peak < 0.998, '没有先开到底再收：最大缩放 ' + peak.toFixed(3));
+    assert.deepEqual(translucentLarge(toggle).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '中途掉头时半透明的帧也都缩在按钮附近');
     assert.equal(toggle.at(-1).hidden, true, '收回后藏起');
     assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'false', '按钮的按下态跟着收回');
 

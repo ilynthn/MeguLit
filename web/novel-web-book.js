@@ -897,13 +897,16 @@ export function createBookReader(ctx) {
       if (swing.show !== show) { swing.show = show; for (const anim of swing.anims) anim.reverse(); }
       return;
     }
-    /* 暗玻璃半透明地叠在白书页上会变成一块灰白（店主 2026-12-08 录屏里「学习」退出时那一块）：透明度只在靠近按钮的那一小段里变，
-       其余时间是实的、在缩放，看起来是缩回按钮里 */
+    /* 暗玻璃半透明地叠在白书页上会变成一块灰白板（店主 2026-12-08 录屏里「学习」退出时那一块；面板还有八九成大就开始透明也一样）：
+       面板始终是实的，只在缩到按钮附近（scale .3，面积约 9%）以后的最后 40ms 里淡入淡出。
+       收起：180ms 加速缩到 .3，再 40ms 淡出；展开反过来：40ms 在按钮处淡入，再 200ms 减速展开。
+       分段曲线写在关键帧上，整段时间线是线性的，中途掉头（reverse）时各段照样对得上 */
     const kind = drawer.dataset.kind, still = calm();
+    const tiny = { transform: 'scale(.3)' }, gone = { opacity: 0, transform: 'scale(.26)' };
     const frames = still ? (show ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }])
-      : show ? [{ opacity: 0, transform: 'translateY(-6px) scale(.94)' }, { opacity: 1, offset: .3 }, { opacity: 1, transform: 'none' }]
-        : [{ opacity: 1, transform: 'none' }, { opacity: 1, offset: .55 }, { opacity: 0, transform: 'translateY(-6px) scale(.94)' }];
-    const timing = { duration: show ? 200 : 150, easing: show ? EASE_OUT : EASE_IN, fill: 'both' };
+      : show ? [{ ...gone, easing: 'linear' }, { ...tiny, opacity: 1, offset: 40 / 240, easing: EASE_OUT }, { opacity: 1, transform: 'none' }]
+        : [{ opacity: 1, transform: 'none', easing: EASE_IN }, { ...tiny, opacity: 1, offset: 180 / 220, easing: 'linear' }, gone];
+    const timing = still ? { duration: show ? 200 : 150, easing: show ? EASE_OUT : EASE_IN, fill: 'both' } : { duration: show ? 240 : 220, easing: 'linear', fill: 'both' };
     const box = boxOf(drawer);
     const anims = [drawer.animate(frames.map(frame => ({ ...frame, transformOrigin: originIn(box, kind) })), timing)];
     if (mg.shown && mgStage) {
