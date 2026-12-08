@@ -223,7 +223,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | CI 失败修根因：GalNative.stop() 不等日志写完（wa2-movie-track 清目录 ENOTEMPTY） | — | t3/stop-flush-logs | 12-08 | 等 CI #2089 |
 | 魚魚棟 · Claude | CI 失败修根因：Cardinal 启动 Edge 固定 5 s 等页面目标（CARDINAL_BROWSER_TARGET）、Page.enable 超时（altt-box-width-live） | — | t3/cardinal-launch-ready | 12-08 | 等 CI #2092 |
 | 魚魚棟 · Claude | CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） | — | t3/cardinal-timing-first-line | 12-08 | 等 CI #2097 |
-| 魚魚棟 · Claude | CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） | — | t3/sentences-focus-landed | 12-08 | 等 CI #2107 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |
 | 魚魚棟 · Claude | 模拟器上的游戏完美内嵌：在 #1988 的客户机字符串写回上扩展到 yuzu 系各分支（suyu / sudachi / citron / Eden）的按标题读码表，再到 PPSSPP、Vita3K、PCSX2；隐藏原文时对话框里只剩 MeguLit 文字（只动模拟器钩子文件，不碰 KiriKiri / Unity / YU-RIS / BGI / Siglus / RealLive / Artemis / CatSystem2 / AdvHD） | — | t3/emulator-embed-text-hide | 12-08 | 草稿 #2056 #2057 #2058 #2059 #2060，等实机 |
