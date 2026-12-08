@@ -21,6 +21,8 @@ TyranoScript 在 NW.js（V4 及以前）或 Electron（V5）里用 DOM 排字。
 
 ## 开关
 
+- 名字只跟用户开关「设置 → 游戏中 → 读取与显示 → 名字牌也换成 MeguLit 的字」（内核 `core/name-plate.cjs`，网页路线收到 `cfg.names`）：关着时名字照游戏原样画、旁边注释；选项只跟 `draw.webUiHide`。
+
 - `draw.roles`（Tyrano 引擎层默认关，`core/profiles/engines/tyrano.cjs`）+ `draw.webUiHide`（默认关）。都关 = 原行为。
 
 ## 没做的

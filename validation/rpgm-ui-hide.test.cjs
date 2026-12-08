@@ -54,7 +54,7 @@ function rig({tkm=false}={}){
 const nameRects=[[18,402,28,28],[46,402,28,28],[74,402,28,28]],row=(n,i)=>Array.from({length:n},(_,k)=>[524+28*k,322+36*i,28,28]);
 
 test('hidden original: the name box and the choices draw no glyphs; the reader draws them in place, the choice overlay gets their boxes',()=>{
- const r=rig();r.api.config({roles:true,uiHide:true});r.api.hide(true);r.say('こんにちは');r.open();
+ const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);r.say('こんにちは');r.open();
  assert.equal(r.shows('msg'),'','the line itself stays hidden as before');
  assert.equal(r.shows('name'),'','no glyph of the name on the game canvas');
  assert.equal(r.shows('choice'),'','no glyph of an option on the game canvas');
@@ -67,7 +67,7 @@ test('hidden original: the name box and the choices draw no glyphs; the reader d
 test('showing the original again: the withheld glyphs come back as the game drew them, the reader takes its copies back',()=>{
  const base=rig();base.api.config({roles:true});base.open();const expected={name:base.shows('name'),choice:base.shows('choice')};
  assert.deepEqual(expected,{name:'ハルカ',choice:'はいいいえ'});
- const r=rig();r.api.config({roles:true,uiHide:true});r.api.hide(true);r.open();assert.equal(r.extras().length,3);
+ const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);r.open();assert.equal(r.extras().length,3);
  r.api.hide(false);r.tick();
  assert.deepEqual({name:r.shows('name'),choice:r.shows('choice')},expected);
  assert.deepEqual(r.extras(),[],'nothing drawn over the game\'s own text');
@@ -75,7 +75,7 @@ test('showing the original again: the withheld glyphs come back as the game drew
 });
 
 test('hiding while the choices are already on screen redraws them hidden',()=>{
- const r=rig();r.api.config({roles:true,uiHide:true});r.open();
+ const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.open();
  assert.equal(r.shows('choice'),'はいいいえ');assert.deepEqual(r.extras(),[]);
  r.api.hide(true);r.tick();
  assert.equal(r.shows('choice'),'');assert.equal(r.shows('name'),'');
@@ -83,13 +83,13 @@ test('hiding while the choices are already on screen redraws them hidden',()=>{
 });
 
 test('choice list with item windows of its own (TKM_ChoiceList): each option is hidden and placed in screen order',()=>{
- const r=rig({tkm:true});r.api.config({roles:true,uiHide:true});r.api.hide(true);r.open();
+ const r=rig({tkm:true});r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);r.open();
  assert.equal(r.shows('item0')+r.shows('item1'),'');
  assert.deepEqual(r.extras().filter(i=>i.kind==='o').map(i=>[i.text,i.rects[0]]),[['はい',[548,346,28,28]],['いいえ',[548,382,28,28]]]);
 });
 
 test('the choices closing take the reader\'s copies away',()=>{
- const r=rig();r.api.config({roles:true,uiHide:true});r.api.hide(true);r.open();
+ const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);r.open();
  r.choice.openness=0;r.tick();
  assert.deepEqual(r.extras().map(i=>i.text),['ハルカ']);
 });
@@ -100,4 +100,15 @@ test('default (no draw.webUiHide): names and choices stay the game\'s and are an
  assert.deepEqual(r.extras(),[]);
  assert.ok(r.ui.some(m=>m.role==='name'&&m.text==='ハルカ'));
  const P=require('../core/profiles/index.cjs');assert.equal(P.profileFor({engine:'rpgmaker'}).draw.webUiHide,false);
+});
+
+test('名字牌也换成 MeguLit 的字 off (no cfg.names): the name box keeps the game\'s own name, the choices are still hidden and placed',()=>{
+ const r=rig();r.api.config({roles:true,uiHide:true});r.api.hide(true);r.say('こんにちは');r.open();
+ assert.equal(r.shows('name'),'ハルカ','the game draws its name as before');
+ assert.equal(r.shows('choice'),'','the options stay hidden');
+ assert.deepEqual(r.extras().map(i=>[i.kind,i.text]),[['o','はい'],['o','いいえ']],'the reader draws no name over the game\'s');
+ assert.ok(r.ui.some(m=>m.role==='name'&&m.text==='ハルカ'),'the visible name is annotated beside as before');
+ /* the switch turned on later: the name is drawn again, hidden; off again: it comes back */
+ r.api.config({roles:true,uiHide:true,names:true});r.tick();assert.equal(r.shows('name'),'');assert.deepEqual(r.extras().map(i=>i.text).sort(),['いいえ','はい','ハルカ']);
+ r.api.config({roles:true,uiHide:true});r.tick();assert.equal(r.shows('name'),'ハルカ');assert.deepEqual(r.extras().map(i=>i.text),['はい','いいえ']);
 });

@@ -32,6 +32,8 @@ RPG Maker MV / MZ 是 NW.js 里的一块画布，所有字都经 `Bitmap.prototy
 
 ## 开关
 
+- 名字只跟用户开关「设置 → 游戏中 → 读取与显示 → 名字牌也换成 MeguLit 的字」（内核 `core/name-plate.cjs`，网页路线收到 `cfg.names`）：关着时名字照游戏原样画、旁边注释；选项只跟 `draw.webUiHide`。
+
 - `draw.roles`：RPG Maker 页面脚本装包装的前提（引擎层默认关，`core/profiles/engines/rpgmaker.cjs`）
 - `draw.webUiHide`（新，默认关）：名字、选项随正文隐藏并由阅读层原位画
 - 两个都关 = 原行为。

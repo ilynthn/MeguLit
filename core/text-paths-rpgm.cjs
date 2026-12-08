@@ -155,7 +155,8 @@ const RPGM_SCRIPT=String.raw`(function(){
     a ledger of what it drew on its contents: each drawText call is one run with its glyph boxes. While the original is hidden
     the run's glyphs are withheld exactly like the message's (fillText / strokeText) and kept for replay; the window's frame,
     cursor and click handling stay the game's. The ledger reports the items with one box per character and hidden=1. */
- function uiHiding(){return S.hide&&S.cfg.roles&&S.cfg.uiHide;}
+ /* names only with the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs: cfg.names); choices with draw.webUiHide alone */
+ function uiHiding(role){return S.hide&&S.cfg.roles&&S.cfg.uiHide&&(role!=='name'||S.cfg.names);}
  function uiRoot(w){for(var x=w,d=0;x&&d<5;x=x.parent,d++){if(is(x,'Window_NameBox'))return {role:'name',root:x};if(is(x,'Window_ChoiceList'))return {role:'choice',root:x};}return null;}
  function glyphsOf(b,text,x,y,mw,lh,align){var fs=b.fontSize,cs=chars(text),tw=b.measureTextWidth(text),width=mw||0xffffffff,k=tw>width?width/tw:1,drawn=tw*k,x0=x,prev=0,prefix='',gy=y+((lh||fs)-fs)/2,out=[];
   if(align==='center')x0=x+(width-drawn)/2;else if(align==='right')x0=x+width-drawn;
@@ -170,7 +171,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   /* only what lands on the bitmap: MV's textWidthEx measures by drawing below the contents */
   var gs=[];try{gs=glyphsOf(b,String(args[0]===undefined?'':args[0]),args[1],args[2],args[3],args[4],args[5]).filter(function(g){var r=g.r;return r[0]+r[2]>0&&r[1]+r[3]>0&&!(r[0]>=b.width)&&!(r[1]>=b.height);});}catch(e){}
   if(!gs.length)return OD.apply(b,args);
-  var run={bmp:b,glyphs:gs,q:null,shown:true},out=uiHiding()?withheld(b,args):null,r;
+  var u=uiRoot(w),run={bmp:b,glyphs:gs,q:null,shown:true},out=uiHiding(u&&u.role)?withheld(b,args):null,r;
   if(out&&out.q){run.q=out.q;run.shown=false;r=out.r;}else r=out?out.r:OD.apply(b,args);
   b.__mgOwner=w;var runs=w.__mgRuns||(w.__mgRuns=[]);if(runs.length<400)runs.push(run);
   if(S.uiWins.indexOf(w)<0){S.uiWins.push(w);while(S.uiWins.length>32)S.uiWins.shift();}
@@ -179,7 +180,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   return r;}
  function boxOf(gs){var x=Math.min.apply(Math,gs.map(function(g){return g.r[0];})),y=Math.min.apply(Math,gs.map(function(g){return g.r[1];}));return [x,y,Math.max.apply(Math,gs.map(function(g){return g.r[0]+g.r[2];}))-x,Math.max.apply(Math,gs.map(function(g){return g.r[1]+g.r[3];}))-y];}
  function cut(b,x,y,ww,h){var w=b.__mgOwner;if(!w||!w.__mgRuns)return;w.__mgRuns=w.__mgRuns.filter(function(run){if(run.bmp!==b)return false;if(x===undefined)return false;var r=boxOf(run.glyphs);return r[0]>=x+ww||r[0]+r[2]<=x||r[1]>=y+h||r[1]+r[3]<=y;});}
- function uiRestore(){S.uiWins.forEach(function(w){(w.__mgRuns||[]).forEach(function(run){if(run.q&&run.bmp===w.contents){var q=run.q;run.q=null;run.shown=true;try{replay(run.bmp,q);}catch(e){}}});});}
+ function uiRestore(){S.uiWins.forEach(function(w){var u=uiRoot(w);if(u&&uiHiding(u.role))return;(w.__mgRuns||[]).forEach(function(run){if(run.q&&run.bmp===w.contents){var q=run.q;run.q=null;run.shown=true;try{replay(run.bmp,q);}catch(e){}}});});}
  function liveRuns(w){return (w.__mgRuns||[]).filter(function(run){return run.bmp===w.contents;});}
  /* one item: the glyphs of some runs ([[window, runs], ...]) in drawing order; a new row where the glyphs step down */
  function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0;
@@ -190,7 +191,7 @@ const RPGM_SCRIPT=String.raw`(function(){
  function uiSubs(w){return (w.children||[]).filter(function(c){return window.Window_Base&&c instanceof Window_Base&&c!==w&&c.visible!==false&&c.openness!==0&&c.contentsOpacity!==0&&liveRuns(c).length;});}
  function uiItems(w){var u=uiRoot(w);if(!u||u.root!==w)return null;
   var subs=uiSubs(w),own=w.contentsOpacity===0?[]:liveRuns(w),all=own.slice();subs.forEach(function(c){all=all.concat(liveRuns(c));});
-  if(!all.length||!(uiHiding()||all.some(function(run){return !run.shown;})))return null;
+  if(!all.length||!(uiHiding(u.role)||all.some(function(run){return !run.shown;})))return null;
   var items=[];
   if(u.role==='name'){var it=uiItem([[w,own]].concat(subs.map(function(c){return [c,liveRuns(c)];})),winBox(w));if(it.rects.length)items.push(it);return {role:'name',items:items};}
   var sel=typeof w.index==='function'?w.index():-1,n=typeof w.maxItems==='function'?Math.min(w.maxItems()||0,40):0;
@@ -200,7 +201,7 @@ const RPGM_SCRIPT=String.raw`(function(){
   subs.map(function(c){return {c:c,box:winBox(c)};}).sort(function(p,q){return p.box[1]-q.box[1]||p.box[0]-q.box[0];}).forEach(function(o){var cx=o.box[0]+o.box[2]/2,cy=o.box[1]+o.box[3]/2;items.push(uiItem([[o.c,liveRuns(o.c)]],o.box,!!cur&&cx>=cur[0]&&cx<cur[0]+cur[2]&&cy>=cur[1]&&cy<cur[1]+cur[3]));});
   return {role:'choice',items:items.filter(function(it){return it.rects.length;})};}
  /* the user hid the original while a name or the choices were already drawn by the game: they draw themselves again, hidden */
- function uiRedraw(){if(!uiHiding()||!window.SceneManager)return;var list=[];collect(SceneManager._scene,0,list);list.forEach(function(w){observe(function(){var u=uiRoot(w);if(!u||u.root!==w||typeof w.refresh!=='function')return;var runs=liveRuns(w);(w.children||[]).forEach(function(c){runs=runs.concat(liveRuns(c));});if(runs.some(function(run){return run.shown;}))w.refresh();});});}
+ function uiRedraw(){if(!uiHiding('choice')||!window.SceneManager)return;var list=[];collect(SceneManager._scene,0,list);list.forEach(function(w){observe(function(){var u=uiRoot(w);if(!u||u.root!==w||typeof w.refresh!=='function'||!uiHiding(u.role))return;var runs=liveRuns(w);(w.children||[]).forEach(function(c){runs=runs.concat(liveRuns(c));});if(runs.some(function(run){return run.shown;}))w.refresh();});});}
  /* ---- every other window: roles ---- */
  function roleOf(w){
   if(is(w,'Window_NameBox'))return 'name';if(is(w,'Window_ChoiceList'))return 'choice';if(is(w,'Window_Help'))return 'system';
@@ -227,8 +228,8 @@ const RPGM_SCRIPT=String.raw`(function(){
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true};if(!next.roles||next.embed)restore(S.cur);if(!next.roles||!next.uiHide)uiRestore();var redraw=next.roles&&next.uiHide&&!(S.cfg.roles&&S.cfg.uiHide);observe(function(){if(!next.embed)releaseEmbed();if(!next.roles)clearUi();if(!next.roles&&!next.embed){clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}}});S.cfg=next;if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
-  hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  config:function(c){c=c||{};var next={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true,names:c.names===true};if(!next.roles||next.embed)restore(S.cur);var redraw=next.roles&&next.uiHide&&!(S.cfg.roles&&S.cfg.uiHide&&(S.cfg.names||!next.names));observe(function(){if(!next.embed)releaseEmbed();if(!next.roles)clearUi();if(!next.roles&&!next.embed){clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}}});S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
+  hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
   embed:function(k,e){k=String(k||'');if(!k||k.length>4000)return;var n=chars(k).length,end=0,spans=[];
    (Array.isArray(e&&e.ruby)?e.ruby:[]).slice(0,64).forEach(function(s){if(!Array.isArray(s)||!Number.isInteger(s[0])||!Number.isInteger(s[1])||s[0]<end||s[1]<=s[0]||s[1]>n||typeof s[2]!=='string'||!s[2]||chars(s[2]).length>160||/[\x00-\x1f\x7f]/.test(s[2]))return;spans.push([s[0],s[1],s[2]]);end=s[1];});
    if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:spans,zh:String(e&&e.zh||'').slice(0,4000).replace(/[\x00-\x09\x0b-\x1e\x7f]/g,'')};while(S.order.length>MAXE)delete S.emb[S.order.shift()];},
