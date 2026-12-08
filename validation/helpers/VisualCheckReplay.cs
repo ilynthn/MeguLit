@@ -34,7 +34,7 @@ class VisualCheckReplay {
   int first=Phase("catalog-fields",delegate{
    Send("menuLocate","slot","title","text",title);
    Send("menuLocate","slot","description","text",description);
-   Until(()=>MenuShows(title,description),6000);
+   Until(()=>MenuShows(title,description),20000);
   });
   bool located=MenuShows(title,description);
   int redraw=Phase("catalog-redraw",delegate{
@@ -47,7 +47,7 @@ class VisualCheckReplay {
   bool cleared=MenuShows();
   int reopen=Phase("catalog-reopen",delegate{
    Send("menuLocate","slot","title","text",title);
-   Until(()=>MenuShows(title),3000);
+   Until(()=>MenuShows(title),20000);
   });
   Console.WriteLine("OBSERVED catalog located={0} stable={1} cleared={2} reopened={3}",located,stayed,cleared,MenuShows(title));
   bool reopened=MenuShows(title);
@@ -59,7 +59,7 @@ class VisualCheckReplay {
   Send("visualActivity","paused",false);
   int resumed=Phase("catalog-resume",delegate{
    Send("menuLocate","slot","detail","text",description);
-   Until(()=>MenuShows(title,description),3000);
+   Until(()=>MenuShows(title,description),20000);
   });
   return first==2&&located&&redraw==0&&stayed&&cleared&&reopen==1&&reopened&&skip==0&&resumed==1&&MenuShows(title,description);
  }
@@ -96,6 +96,12 @@ class VisualCheckReplay {
  static void ObserveFor(Form form,GameSceneProbe scene,MethodInfo observe,int ms){
   var t=Stopwatch.StartNew();
   while(t.ElapsedMilliseconds<ms){Observation(form,scene,observe);Pump(40);}
+ }
+ // Observe until the probe reports what the window now shows. A fixed window measured a busy machine's late
+ // capture as "not restored".
+ static void ObserveUntil(Form form,GameSceneProbe scene,MethodInfo observe,Func<bool> done,int ms){
+  var t=Stopwatch.StartNew();
+  while(!done()&&t.ElapsedMilliseconds<ms){Observation(form,scene,observe);Pump(40);}
  }
 
  static int cancelNextBlt;
@@ -391,10 +397,10 @@ class VisualCheckReplay {
     int beforeReplacement=shots;
     cancelNextBlt=1;
     Send("hookVerify","source",lines[0],"stage","hidden","sequence",4);
-    Until(()=>shots>beforeReplacement,4000);
+    Until(()=>shots>beforeReplacement,20000);
     // Replace the pending sentence in this epoch, before its cancelled capture can retry.
     Send("hookVerify","source",lines[1],"stage","hidden","sequence",5);
-    Until(()=>confirmed[5]>0,4500);
+    Until(()=>confirmed[5]>0,20000);
     int attempts=shots-beforeReplacement;
     Console.WriteLine("OBSERVED superseded attempts="+attempts+" oldValid="+confirmed[4]+" currentValid="+confirmed[5]);
     if(!autoResumed||attempts!=2||confirmed[4]!=0||confirmed[5]!=1)return 1;
@@ -406,12 +412,14 @@ class VisualCheckReplay {
       // The original is hidden. The frame still shows the dialogue box.
       line="";form.Refresh();Send("visualPage","settled",true);
       Send("hookVerify","source",lines[i-1],"stage","hidden","sequence",i);
-      if(i==1)Until(()=>firstFrame.WaitOne(0),10000);
-      else Until(()=>confirmed[i]>0,4500);
+      // Count the shots once this line is really confirmed. Under load Windows OCR can take several seconds (seen: 8 s),
+      // and a 4.5 s cap counted a line that was later verified once as 0 shots.
+      if(i==1)Until(()=>firstFrame.WaitOne(0),20000);
+      else Until(()=>confirmed[i]>0,20000);
       perLine[i-1]=shots-before;
       if(i==2)releaseFirst.Set();
      }
-     Until(()=>confirmed[1]>0 && confirmed[2]>0 && confirmed[3]>0,3000);
+     Until(()=>confirmed[1]>0 && confirmed[2]>0 && confirmed[3]>0,20000);
      Console.WriteLine("OBSERVED shots="+String.Join(",",perLine)+" confirmations="+String.Join(",",new[]{confirmed[1],confirmed[2],confirmed[3]}));
     });
     line=lines[2];form.Refresh();
@@ -437,9 +445,9 @@ class VisualCheckReplay {
      var recovering=typeof(GalWindowBridge).GetField("Recovering",flags);
      lock(scene){scene.Input();if(recovering!=null)recovering.SetValue(null,true);}
      Console.WriteLine("OBSERVED baseline="+(last.GetValue(scene)!=null));
-     box=false;form.Refresh();ObserveFor(form,scene,observe,5100);
+     box=false;form.Refresh();ObserveUntil(form,scene,observe,()=>hidden||scene.Reason.StartsWith("text window hidden"),20000);
      hidden=hidden||scene.Reason.StartsWith("text window hidden");
-     box=true;form.Refresh();ObserveFor(form,scene,observe,4600);
+     box=true;form.Refresh();ObserveUntil(form,scene,observe,()=>restored||scene.Reason=="text window back",20000);
      restored=restored||scene.Reason=="text window back";
     });
     choices=true;form.Refresh();
@@ -448,7 +456,7 @@ class VisualCheckReplay {
      Send("visualPage","settled",true);
      Send("choiceLocate","options",options);Pump(1900);
      Send("choiceLocate","options",options);Pump(1900);
-     var wait=Stopwatch.StartNew();while(!gotChoices&&wait.ElapsedMilliseconds<3500)Pump(50);
+     var wait=Stopwatch.StartNew();while(!gotChoices&&wait.ElapsedMilliseconds<20000)Pump(50);
     });
     bool catalog=CatalogFields();
     Phase("style",delegate{

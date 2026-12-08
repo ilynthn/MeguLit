@@ -86,6 +86,7 @@ test('unsigned release refuses changed and untracked package inputs before build
   put('web/reader/modules/local-font.js', '// No optional local font asset was found');
   assert.match(run('package'), /Package has no setup\/setup-vc-runtime.ps1/);
   const archive = fs.readdirSync(dir, { recursive: true }).find(name => path.basename(name) === 'MeguLit-v2.0.0-win-x64.zip');
-  assert.equal(execFileSync('tar.exe', ['-xOf', path.join(dir, archive), 'MeguLit/setup/site-updates.json'],
+  /* Windows 自带的 tar（bsdtar）。Git Bash 里 PATH 上先是 GNU tar，它把 C:\ 开头的路径当成远程主机「C」（tar: Cannot connect to C: resolve failed） */
+  assert.equal(execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xOf', path.join(dir, archive), 'MeguLit/setup/site-updates.json'],
     { encoding: 'utf8', windowsHide: true }), history);
 });
