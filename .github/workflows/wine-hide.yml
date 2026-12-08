@@ -10,6 +10,18 @@ on:
       - 'native/megulithook/MeguLitDrawSkip.h'
       - 'native/megulithook/MeguLitEmbedWait.h'
       - 'native/megulithook/selftest/**'
+  # main keeps the apt cache below where every pull request can read it (a pull request's own cache is visible to it only)
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wine-hide.yml'
+      - 'tools/wine-smoke/build-hide.cmd'
+      - 'native/fontprobe/**'
+      - 'native/megulithook/MeguLit*Hide.h'
+      - 'native/megulithook/MeguLitDrawSkip.h'
+      - 'native/megulithook/MeguLitEmbedWait.h'
+      - 'native/megulithook/selftest/**'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -50,11 +62,42 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: hide-${{ matrix.arch }}
-      - name: Prepare disposable Wine display and Japanese fonts
+      # The packages below are 332 MB from the Ubuntu mirror. On 2026-12-08 the mirror served them so slowly that the download alone
+      # ran past the job's 15 minutes three times (libwine, 105 MB, took 9). The .deb files are kept in the Actions cache, so a run
+      # downloads only what changed since; apt still checks every package against the mirror's current index.
+      # The key names the exact package files this run installs (apt's current index), so an Ubuntu update makes a new key and
+      # the new files are saved; restore-keys still brings the previous set, and only what changed is downloaded.
+      - name: List the packages to install
+        id: apt
+        env:
+          PACKAGES: wine wine64 wine32:i386 fonts-ipafont-gothic xvfb xauth libgl1-mesa-dri libgl1-mesa-dri:i386
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends wine wine64 wine32:i386 fonts-ipafont-gothic xvfb xauth libgl1-mesa-dri libgl1-mesa-dri:i386
+          sudo apt-get install -qq --print-uris --no-install-recommends $PACKAGES | awk '{print $2}' | sort > "$RUNNER_TEMP/apt-files.txt"
+          echo "key=wine-hide-apt-ubuntu-24.04-$(sha256sum < "$RUNNER_TEMP/apt-files.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: restore
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt.outputs.key }}
+          restore-keys: wine-hide-apt-ubuntu-24.04-
+      - name: Prepare disposable Wine display and Japanese fonts
+        env:
+          PACKAGES: wine wine64 wine32:i386 fonts-ipafont-gothic xvfb xauth libgl1-mesa-dri libgl1-mesa-dri:i386
+        run: |
+          mkdir -p "$RUNNER_TEMP/apt-archives"
+          sudo find "$RUNNER_TEMP/apt-archives" -name '*.deb' -exec cp -t /var/cache/apt/archives/ {} +
+          time sudo apt-get install -y --no-install-recommends $PACKAGES
+          # keep exactly this run's package files (older versions restored from a previous key are dropped)
+          rm -rf "$RUNNER_TEMP/apt-archives" && mkdir -p "$RUNNER_TEMP/apt-archives"
+          while read -r name; do cp "/var/cache/apt/archives/$name" "$RUNNER_TEMP/apt-archives/" 2>/dev/null || true; done < "$RUNNER_TEMP/apt-files.txt"
+          echo "kept $(ls "$RUNNER_TEMP/apt-archives" | wc -l) of $(wc -l < "$RUNNER_TEMP/apt-files.txt") package files"
+      - uses: actions/cache/save@v4
+        if: steps.restore.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ steps.apt.outputs.key }}
       - name: Run production hide paths in the fixture
         env:
           WINEPREFIX: ${{ runner.temp }}/prefix
