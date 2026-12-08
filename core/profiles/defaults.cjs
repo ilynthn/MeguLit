@@ -300,6 +300,12 @@ module.exports={
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the
      game's own. false = the kernel: names and choices stay the game's, annotated beside */
   webUiHide:false,
+  /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
+     and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the
+     message from MeguLit's answer, so the answer may have any length and the dialogue box, the name split off the message and the
+     backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
+     EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
+  yurisMessage:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */

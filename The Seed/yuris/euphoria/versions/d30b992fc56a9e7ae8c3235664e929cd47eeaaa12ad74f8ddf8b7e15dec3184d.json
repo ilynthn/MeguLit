@@ -7,7 +7,8 @@
  "settings": {
   "draw": {
    "embed": false,
-   "embedTranslation": true
+   "embedTranslation": true,
+   "yurisMessage": true
   }
  },
  "exe": "euphoria.exe",
@@ -19,5 +20,5 @@
   "head": "1098a21e1c84ad7981ed6d02c3897714e422b6f0934325919ebae80f7143eca0",
   "pe": "1.0.0.0@4e0a1dea"
  },
- "rev": 1
+ "rev": 2
 }

@@ -241,8 +241,11 @@ class HookNative{
  /* 2026-11-13 (adapt/krkr-bgi, live euphoria, EmbedYURIS6): every written-back translation made the engine stop with
     「テキスト内部エラーです。テキストサイズ情報を正しく格納できませんでした」 — longer (32->38 bytes), shorter (20->14, 「フォントサイズが不正です」)
     and even the same size padded with spaces (20->20). Blanking the line in place (hide) is safe. So on a YU-RIS embed stream the game
-    only hides the line and MeguLit draws the translation. */
- fixedSizeEmbed(){return (this.state?.hookThreads||[]).some(t=>t.selected&&/^EmbedYURIS/i.test(String(t.name||'')));}
+    only hides the line and MeguLit draws the translation.
+    2026-12-08: that is the register stream (EmbedYURIS6: the script's copy is rewritten after the size information was made). The
+    message stream (EmbedYURISMessage, draw.yurisMessage) has the engine's WORD code rebuild the message, size information included,
+    so its answer may be the translation at any length. */
+ fixedSizeEmbed(){return (this.state?.hookThreads||[]).some(t=>t.selected&&/^EmbedYURIS\d*$/i.test(String(t.name||'')));}
  embedReply(id,trans,o={}){if(!this.process||!Number.isSafeInteger(id))return;const hide=o?.hide===true||!!trans&&this.fixedSizeEmbed();this.send({type:'embedReply',id,trans:hide?'':String(trans||'').slice(0,4000),...(hide?{hide:true}:{})});if(!this.embedModeSent)return;/* #1128: a line the game keeps as it was (no answer in time, unreadable) is said too, so the overlay translates that line and only that one */if(!(hide||trans)){this.notify({embedLine:{source:String(o?.source||''),text:'',drawn:false}});return;}
   if(hide&&!this.glyphNoted){this.glyphNoted=true;this.trace?.('embed fallback: the game font has no glyphs for the translation; the game hides the line and MeguLit draws it');}
   this.notify({embedTranslating:!hide,embedLine:{source:String(o?.source||''),text:hide?'':String(o?.text||trans||''),drawn:!hide}});}
@@ -1929,7 +1932,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.hideNames===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.hideNames===true||cfg.yurisMessage===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */

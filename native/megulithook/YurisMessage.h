@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// YU-RIS message write-back at the script instruction that ends a message (docs/engine-yuris-embed.md).
+// A YSTB scene builds a message with WORD (raw text) and `_` (a variable's value) instructions and ends it with RETURNCODE;
+// only then the script's text routine reads the message, measures it, draws it and keeps it for the backlog. At the entry
+// of the engine's RETURNCODE handler the whole message is in the message context: its bytes, one size code per character
+// and the per-character attribute arrays. This hook reads the message there (one text per message, the same text the
+// YU-RIS6 stream carries) and, when the host answers, lets the engine's own WORD code build the replacement: the context
+// is emptied back to its leading non-character entries and the tail of the WORD handler runs once on the answer, so bytes,
+// size codes and attributes agree for any length. Nothing after that point ever sees the original: the dialogue box, the
+// name the script splits off the message, and the backlog all get what MeguLit wrote.
+// The register rewrite of E345 (EmbedYURIS6) changes only a copy the script reads later, which is why a longer or shorter
+// answer broke the size information there (「テキスト内部エラーです。テキストサイズ情報を正しく格納できませんでした」).
+// An answer made only of blanks is the hide, and the hide does not touch the message: the runs of this message are blanked
+// where the engine rasterizes them (the glyph loop of YurisDraw.h; YurisMessageHide.h says which runs), so the dialogue box
+// and the name plate are empty from their first frame while the backlog and the save file keep the original. Only where
+// that glyph loop was not found the blank answer is written into the message like any other answer.
+// Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says yurisMessage=1
+// (draw.yurisMessage of this build's diff); a watcher thread checks it every 2 s. Switched off again, the hook stays in
+// place and passes every message through untouched. Builds whose two handlers are not found exactly once are left alone.
+#pragma once
+#include <windows.h>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include "YurisMessageSig.h"
+#include "YurisMessageHide.h"
+namespace YurisMessage {
+static YurisMessageSig::Hit Sig;
+static uintptr_t ReturnAt = 0;
+static void *Append = nullptr; // WORD's prologue + a jump to its tail: appends [lenGlobal] bytes at resource + [offGlobal]
+static volatile LONG Armed = 0, Hooked = 0, On = 0;
+static UINT Codepage = 0;
+static void (*Clean)(TextBuffer *, HookParam *) = nullptr;
+static char Answer[0x2000];
+// the hide at the rasterizer: the message whose runs are drawn blank, and the glyph loop hook that does it (YurisDraw.h)
+static volatile LONG Hiding = 0;
+static volatile LONG *DrawInstalled = nullptr, *DrawWanted = nullptr;
+static SRWLOCK HideLock = SRWLOCK_INIT;
+static std::string HideShown; static std::vector<std::string> HideReadings; static bool HideMarks = false;
+static YurisMessageHide::Runs HideRuns;
+
+// The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
+static bool Owns() { return On != 0 && Hooked != 0; }
+
+struct Context { char *text, *sizes; int *length, *count; };
+static bool Read(Context *c) {
+  char *ctx = *(char **)(uintptr_t)Sig.ctxGlobal;
+  if (!ctx) return false;
+  c->text = *(char **)(ctx + Sig.textOff); c->sizes = *(char **)(ctx + Sig.sizesOff);
+  c->length = (int *)(ctx + Sig.lenOff); c->count = (int *)(ctx + Sig.countOff);
+  return c->text && c->sizes && *c->length > 0 && *c->length < 0x1ffe && *c->count > 0 && *c->count < 0x1ffe;
+}
+static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
+  Context c;
+  if (!On || !Read(&c)) return;
+  InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
+  buffer->from(c.text, *c.length);
+}
+static size_t RunLength(const unsigned char *ch) {
+  size_t n = 0;
+  __try { n = strnlen((const char *)ch, 1024); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
+  return n;
+}
+static std::string RunAt(const unsigned char *ch) {
+  size_t n = RunLength(ch);
+  return n < 1024 ? std::string((const char *)ch, n) : std::string();
+}
+// Called by the glyph loop hook for every character the engine is about to rasterize: what to draw instead, or null
+static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
+  if (!Hiding) { HideRuns.Reset(); return nullptr; }
+  bool utf8 = Codepage == CP_UTF8;
+  AcquireSRWLockShared(&HideLock);
+  bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt), marks = HideMarks;
+  ReleaseSRWLockShared(&HideLock);
+  return hidden ? YurisMessageHide::Instead(ch, utf8, marks) : nullptr;
+}
+// Byte count of the longest prefix that fits in `limit` without splitting a character.
+static size_t Fit(const char *text, size_t size, size_t limit) {
+  if (size <= limit) return size;
+  size_t at = 0;
+  while (at < size) {
+    unsigned char ch = text[at];
+    size_t step = Codepage == CP_UTF8 ? (ch >= 0xf0 ? 4 : ch >= 0xe0 ? 3 : ch >= 0xc0 ? 2 : 1) : YurisMessageSig::CharBytes(ch);
+    if (at + step > limit) break;
+    at += step;
+  }
+  return at;
+}
+static int CallAppend() {
+  int result = -1;
+  __try { result = ((int(__cdecl *)())Append)(); } __except (EXCEPTION_EXECUTE_HANDLER) { result = -2; }
+  return result;
+}
+static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
+  Context c;
+  if (!On || !Append || !buffer.size || !Read(&c)) return;
+  bool marks = false;
+  if (DrawInstalled && *DrawInstalled && YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks)) {
+    // the hide: the message stays as the script wrote it, its runs are blanked at the rasterizer
+    std::vector<std::string> readings; std::string shown = YurisMessageHide::Shown(std::string(c.text, *c.length), Codepage == CP_UTF8, &readings);
+    AcquireSRWLockExclusive(&HideLock);
+    HideShown.swap(shown); HideReadings.swap(readings); HideMarks = marks; HideRuns.Reset();
+    ReleaseSRWLockExclusive(&HideLock);
+    InterlockedExchange(&Hiding, 1);
+    static LONG hides = 0;
+    LONG k = InterlockedIncrement(&hides);
+    if (k <= 4 || k % 200 == 0) Msg::Log("YURIS_MESSAGE hide #%ld bytes=%d marks=%d (runs blanked at the rasterizer, message kept)", k, *c.length, (int)marks);
+    return;
+  }
+  // 0x1ffe is the engine's own bound on a message; an answer is far below it
+  size_t n = Fit((const char *)buffer.data, buffer.size, 0x1000);
+  if (!n) return;
+  memcpy(Answer, buffer.data, n); Answer[n] = 0;
+  // entries before the first character are attribute changes that apply to the whole message: they stay
+  int keep = 0, was = *c.count, bytes = *c.length;
+  while (keep < was && c.sizes[keep] != '1' && c.sizes[keep] != '2') keep++;
+  std::uint32_t *lenGlobal = (std::uint32_t *)(uintptr_t)Sig.lenGlobal, *offGlobal = (std::uint32_t *)(uintptr_t)Sig.offGlobal;
+  char *resource = *(char **)(*(char **)(uintptr_t)Sig.scriptGlobal + Sig.resOff);
+  std::uint32_t savedLen = *lenGlobal, savedOff = *offGlobal;
+  /* the script reads the text and the size codes up to a terminator, and RETURNCODE puts its E where WORD left the terminator
+     without writing another: what the old message left behind its terminators is cleared, or after a shorter answer the
+     script reads the old codes past the E and draws characters that have no size (女装山脈: フォントサイズが不正です) */
+  memset(c.sizes + keep, 0, (size_t)(was - keep) + 1); memset(c.text, 0, (size_t)bytes + 1);
+  *c.length = 0; *c.count = keep;
+  *lenGlobal = (std::uint32_t)n; *offGlobal = (std::uint32_t)((uintptr_t)Answer - (uintptr_t)resource);
+  int result = CallAppend();
+  *lenGlobal = savedLen; *offGlobal = savedOff;
+  static LONG count = 0;
+  LONG k = InterlockedIncrement(&count);
+  if (result != 0 || k <= 4 || k % 200 == 0)
+    Msg::Log("YURIS_MESSAGE #%ld bytes=%d->%u chars=%d->%d kept=%d result=%d", k, bytes, (unsigned)n, was, *c.count, keep, result);
+}
+// ---- the options of a choice, read where the script hands them over (GOSUB #="ES.SEL.SET" PSTR1=… PSTR2=…) ----
+// Read only: one text with an option per line on the stream YURISChoice (role 3: other), at the moment the script sets the
+// choice and before anything is drawn. Hiding the option texts waits for the shared name / option channel of the reader.
+static YurisCallSig::Hit Call; static uintptr_t CallAt = 0; static volatile LONG CallHooked = 0;
+static size_t ChoiceUnsafe(char *out, size_t cap) {
+  const unsigned char *types = (const unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
+  // a value index is a byte; the value table ends where the type table begins when they are neighbours
+  size_t limit = Call.typeTable > Call.valueTable && (Call.typeTable - Call.valueTable) / 4 < 256 ? (Call.typeTable - Call.valueTable) / 4 : 256;
+  unsigned label = types[0];
+  if (!label || label >= limit || !values[label] || _stricmp(values[label], "es.sel.set")) return 0;
+  size_t n = 0;
+  for (int k = 1; k <= Call.params; k++) {
+    unsigned at = types[2 * Call.params + k];
+    if (!at || at >= limit || !values[at] || !values[at][0]) continue;
+    size_t len = strnlen(values[at], 512);
+    if (n + len + 2 > cap) break;
+    if (n) out[n++] = '\n';
+    memcpy(out + n, values[at], len); n += len;
+  }
+  return n;
+}
+static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *split) {
+  if (!On) return;
+  static char options[0x1800]; size_t n = 0;
+  __try { n = ChoiceUnsafe(options, sizeof options); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
+  if (!n) return;
+  *split = 3;
+  buffer->from(options, n);
+}
+// The callable copy of WORD's append: the prologue bytes, then a jump to the tail (the argument evaluation in between is skipped).
+static void *MakeAppend(uintptr_t wordEntry, uintptr_t wordTail, int prologue) {
+  auto thunk = (unsigned char *)VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+  if (!thunk) return nullptr;
+  memcpy(thunk, (void *)wordEntry, prologue);
+  thunk[prologue] = 0xe9;
+  std::int32_t rel = (std::int32_t)(wordTail - ((uintptr_t)thunk + prologue + 5));
+  memcpy(thunk + prologue + 1, &rel, 4);
+  DWORD old; VirtualProtect(thunk, 64, PAGE_EXECUTE_READ, &old);
+  FlushInstructionCache(GetCurrentProcess(), thunk, 64);
+  return thunk;
+}
+static bool FindInImage(uintptr_t base) {
+  auto dos = (IMAGE_DOS_HEADER *)base; auto nt = (IMAGE_NT_HEADERS *)(base + dos->e_lfanew); auto sec = IMAGE_FIRST_SECTION(nt);
+  for (int i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
+    if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || sec->Misc.VirtualSize < 0x1000) continue;
+    uintptr_t va = base + sec->VirtualAddress; int words = 0, returns = 0;
+    if (YurisMessageSig::Find((const unsigned char *)va, sec->Misc.VirtualSize, (std::uint32_t)va, &Sig, &words, &returns)) {
+      ReturnAt = va + Sig.returnEntry;
+      Append = MakeAppend(va + Sig.wordEntry, va + Sig.wordTail, Sig.prologue);
+      int calls = 0;
+      if (YurisCallSig::Find((const unsigned char *)va, sec->Misc.VirtualSize, (std::uint32_t)va, &Call, &calls)) CallAt = va + Call.after;
+      else Msg::Log("YURIS_MESSAGE choices off: %d handlers read the argument tables (want 2)", calls);
+      return Append != nullptr;
+    }
+    Msg::Log("YURIS_MESSAGE off: %d WORD and %d RETURNCODE handlers (want 1 and 1)", words, returns);
+  }
+  return false;
+}
+// The real transport is UTF-16LE; only its complete first ASCII `#cfg` line can switch the hook on.
+static bool ParseControl(const unsigned char *raw, size_t bytes) {
+  if (bytes < 2) return false;
+  size_t at = 0;
+  if (raw[0] == 0xff && raw[1] == 0xfe) at = 2; else if (raw[1]) return false;
+  std::string line; bool complete = false;
+  for (; at + 2 <= bytes; at += 2) {
+    unsigned ch = raw[at], high = raw[at + 1];
+    if (high) return false;
+    if (ch == '\n') { complete = true; break; }
+    if (ch == '\r') { complete = at + 4 <= bytes && raw[at + 2] == '\n' && !raw[at + 3]; break; }
+    if (ch < 0x20 || ch > 0x7e) return false;
+    line += (char)ch;
+  }
+  if (!complete || line.compare(0, 5, "#cfg ")) return false;
+  int keys = 0; bool on = false;
+  for (size_t begin = 5; begin < line.size();) {
+    while (begin < line.size() && line[begin] == ' ') begin++;
+    size_t end = line.find(' ', begin); if (end == std::string::npos) end = line.size();
+    std::string token = line.substr(begin, end - begin);
+    if (!token.compare(0, 13, "yurisMessage=")) { keys++; on = token == "yurisMessage=1"; }
+    begin = end;
+  }
+  return keys == 1 && on;
+}
+static bool Asked() {
+  wchar_t tmp[MAX_PATH]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
+  wchar_t path[MAX_PATH + 64]; swprintf_s(path, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
+  HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  unsigned char raw[1024]; DWORD got = 0; bool ok = ReadFile(h, raw, sizeof raw, &got, nullptr) != FALSE; CloseHandle(h);
+  return ok && ParseControl(raw, got);
+}
+static bool Install() {
+  if (Hooked) return true;
+  static bool failed = false;
+  if (failed) return false;
+  HookParam hp;
+  hp.address = ReturnAt;
+  hp.type = USING_STRING | NO_CONTEXT | EMBED_ABLE;
+  if (Codepage != CP_UTF8) hp.type |= EMBED_DYNA_SJIS;
+  hp.codepage = Codepage;
+  hp.embed_hook_font = F_TextOutA; // every YU-RIS glyph is drawn with TextOutA (the builds import no other text call)
+  hp.text_fun = Text;
+  hp.filter_fun = Clean;
+  hp.embed_fun = Embed;
+  if (!NewHook(hp, "EmbedYURISMessage")) { failed = true; Msg::Log("YURIS_MESSAGE off: hook failed at %p", (void *)ReturnAt); return false; }
+  InterlockedExchange(&Hooked, 1);
+  Msg::Log("YURIS_MESSAGE on: RETURNCODE %p WORD op=%u tail=+%x ctx=%x text=+%x len=+%x sizes=+%x count=+%x", (void *)ReturnAt, (unsigned)Sig.op,
+           (unsigned)(Sig.wordTail - Sig.wordEntry), (unsigned)Sig.ctxGlobal, Sig.textOff, Sig.lenOff, Sig.sizesOff, Sig.countOff);
+  if (CallAt && !CallHooked) {
+    HookParam choice;
+    choice.address = CallAt;
+    choice.type = USING_STRING | USING_SPLIT | NO_CONTEXT;
+    choice.codepage = Codepage;
+    choice.text_fun = ChoiceText;
+    if (NewHook(choice, "YURISChoice")) {
+      InterlockedExchange(&CallHooked, 1);
+      Msg::Log("YURIS_MESSAGE choices on: GOSUB op=%u at %p types=%x values=%x params=%d", (unsigned)Call.op, (void *)CallAt, (unsigned)Call.typeTable, (unsigned)Call.valueTable, Call.params);
+    }
+  }
+  return true;
+}
+static DWORD WINAPI Watch(void *) {
+  for (;;) {
+    bool asked = Asked();
+    if (asked && DrawWanted) InterlockedExchange(DrawWanted, 1); // the glyph loop hook goes in with it, for the hide
+    InterlockedExchange(&On, asked && Install() ? 1 : 0);
+    if (!asked) InterlockedExchange(&Hiding, 0);
+    Sleep(2000);
+  }
+}
+// called from Yuris::attach_function; never fails the engine
+static void Arm(uintptr_t imageBase, UINT codepage, void (*clean)(TextBuffer *, HookParam *), volatile LONG *drawInstalled, volatile LONG *drawWanted) {
+  if (InterlockedExchange(&Armed, 1)) return;
+  Codepage = codepage; Clean = clean; DrawInstalled = drawInstalled; DrawWanted = drawWanted;
+  bool found = false;
+  __try { found = FindInImage(imageBase); } __except (EXCEPTION_EXECUTE_HANDLER) { found = false; }
+  if (!found) return;
+  HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr); if (t) CloseHandle(t);
+}
+}

@@ -48,6 +48,10 @@ rem engine-draw YU-RIS signature (YurisDrawSig.h) on bytes of the four known bui
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurisdraw.cpp /Fe:"%TEMP%\megulit-gdihide32\yurisdraw.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\yurisdraw.exe"
  if errorlevel 1 exit /b 1
+rem YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h): the signature on bytes of five builds, and the write-back run on each build's real WORD handler
+cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 yurismessage.cpp /Fe:"%TEMP%\megulit-gdihide32\yurismessage.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
+"%TEMP%\megulit-gdihide32\yurismessage.exe"
+ if errorlevel 1 exit /b 1
 rem engine-draw GDI draw sites (DrawSitesSig.h) on bytes around every known site of the owner's exes
 cmd /c "call "%MEGULIT_VS%" -arch=x86 -host_arch=x64 -no_logo >nul && cl /nologo /O2 /EHsc /std:c++17 /utf-8 drawsites.cpp /Fe:"%TEMP%\megulit-gdihide32\drawsites.exe" /Fo"%TEMP%\megulit-gdihide32\\" >nul" || exit /b 1
 "%TEMP%\megulit-gdihide32\drawsites.exe"

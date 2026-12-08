@@ -113,6 +113,7 @@ const settingNames = {
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
+ 'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.embedAll':'游戏内只显示 MeguLit 文字（名字、选项、回想一并替换）',

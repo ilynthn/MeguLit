@@ -31,6 +31,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
+ ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  embed:Profiles.get(profile,'draw.embed',false)===true,
  zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
@@ -62,6 +63,7 @@ function krkrControlText(cfg,entries){
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
+  +(cfg.yurisMessage===true?' yurisMessage=1':'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
@@ -103,6 +105,7 @@ class EngineDraw{
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true
   ||this.cfg.hideNames===true
+  ||this.cfg.yurisMessage===true
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */

@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* YU-RIS message write-back (YurisMessageSig.h, YurisMessage.h) on the bytes of the five builds seen (YU-RIS 0.450, 0.474 twice,
+   0.500, 0.555; selftest/yurismessage-snippets.h, the same bytes as validation/fixtures/engine-sigs/yuris-message.json).
+   1. The signature: one WORD and one RETURNCODE handler in each build, every field as the JavaScript matcher found it.
+   2. The write-back, 32-bit only: each build's real WORD handler bytes run in this process, its globals pointed at a message
+      context laid out the way that build lays it out. The "script" appends a name and a line the way the engine does; then
+      the production Text / Embed code reads the message and has the engine's own code rebuild it from a longer answer, from
+      a blank one, and not at all while the hook is switched off. Text bytes, size codes and counts must agree every time,
+      and the argument globals must be as the engine left them.
+   Exit code = failures. */
+#include <windows.h>
+#include <cstdio>
+#include <cstdarg>
+#include <cstring>
+#include <string>
+#include <vector>
+static int Failures = 0;
+static void Check(bool ok, const std::string &what) { printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str()); if (!ok) Failures++; }
+static std::vector<std::string> Logs;
+namespace Msg { static void Log(const char *f, ...) { char b[600]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); Logs.push_back(b); } }
+// the parts of the hook runtime YurisMessage.h uses
+struct hook_context {};
+struct HookParam;
+struct TextBuffer {
+  unsigned char *data; size_t size;
+  void from(const char *text, size_t n) { memcpy(data, text, n); size = n; }
+};
+struct HookParam {
+  uintptr_t address = 0; unsigned type = 0; UINT codepage = 0; unsigned long long embed_hook_font = 0;
+  void (*text_fun)(hook_context *, HookParam *, TextBuffer *, uintptr_t *) = nullptr;
+  void (*filter_fun)(TextBuffer *, HookParam *) = nullptr;
+  void (*embed_fun)(hook_context *, TextBuffer, HookParam *) = nullptr;
+};
+enum { USING_STRING = 1, NO_CONTEXT = 2, EMBED_ABLE = 4, EMBED_DYNA_SJIS = 8, F_TextOutA = 16, USING_SPLIT = 32 };
+static HookParam Inserted; static std::string InsertedName;
+static bool NewHook(HookParam hp, const char *name) { Inserted = hp; InsertedName = name; return true; }
+#include "../YurisMessage.h"
+#include "yurismessage-snippets.h"
+
+static std::vector<unsigned char> Bytes(const char *hex) {
+  std::vector<unsigned char> v; for (size_t i = 0; hex[i] && hex[i + 1]; i += 2) { unsigned b; sscanf(hex + i, "%2x", &b); v.push_back((unsigned char)b); }
+  return v;
+}
+// the segments at their own addresses, zero between them
+struct Image { std::vector<unsigned char> code; unsigned va; };
+static Image Build(const YurisMessageSnippet &s) {
+  unsigned lo = 0xffffffff, hi = 0;
+  for (const auto &g : s.segments) { if (!g.hex) continue; auto b = Bytes(g.hex); if (g.va < lo) lo = g.va; if (g.va + b.size() > hi) hi = g.va + (unsigned)b.size(); }
+  Image im; im.va = lo - 0x40; im.code.assign(hi + 0x40 - im.va, 0);
+  for (const auto &g : s.segments) { if (!g.hex) continue; auto b = Bytes(g.hex); memcpy(im.code.data() + (g.va - im.va), b.data(), b.size()); }
+  return im;
+}
+static void Signature(const YurisMessageSnippet &s, const Image &im, YurisMessageSig::Hit *h) {
+  std::string n = s.name; int words = 0, returns = 0;
+  bool found = YurisMessageSig::Find(im.code.data(), im.code.size(), im.va, h, &words, &returns);
+  Check(found && words == 1 && returns == 1, n + ": one WORD and one RETURNCODE handler");
+  if (!found) return;
+  Check(im.va + h->wordEntry == s.wordEntry && im.va + h->wordTail == s.wordTail && im.va + h->returnEntry == s.returnEntry, n + ": the handlers' addresses");
+  Check(h->op == s.op && h->prologue == s.prologue, n + ": WORD's instruction number and prologue");
+  Check(h->lenGlobal == s.lenGlobal && h->ctxGlobal == s.ctxGlobal && h->scriptGlobal == s.scriptGlobal && h->offGlobal == s.offGlobal && h->resOff == s.resOff, n + ": the argument and context globals");
+  Check(h->textOff == s.textOff && h->lenOff == s.lenOff && h->sizesOff == s.sizesOff && h->countOff == s.countOff, n + ": the message context fields");
+  // not a handler of the table: no match
+  auto c = im.code; unsigned char want[4]; unsigned entry = s.wordEntry; memcpy(want, &entry, 4);
+  for (size_t i = 0; i + 10 <= c.size(); i++) if (c[i] == 0xc7 && c[i + 1] == 0x05 && !memcmp(c.data() + i + 6, want, 4)) memset(c.data() + i, 0x90, 10);
+  YurisMessageSig::Hit other{};
+  Check(!YurisMessageSig::Find(c.data(), c.size(), im.va, &other), n + ": WORD without its table store is not taken");
+  // another bound than the engine's 0x1ffe: not this code
+  auto d = im.code; for (size_t i = 0; i + 6 <= d.size(); i++) if (d[i] == 0x81 && d[i + 1] == 0xf9 && d[i + 2] == 0xfe && d[i + 3] == 0x1f) d[i + 2] = 0xff;
+  Check(!YurisMessageSig::Find(d.data(), d.size(), im.va, &other), n + ": another length bound is not taken");
+  // the call instruction and its argument tables
+  YurisCallSig::Hit call{}; int readers = 0;
+  bool got = YurisCallSig::Find(im.code.data(), im.code.size(), im.va, &call, &readers);
+  Check(got && readers == 2, n + ": GOSUB and RETURN read the argument tables, GOSUB is taken");
+  if (got) {
+    Check(im.va + call.entry == s.callEntry && im.va + call.after == s.callAfter && call.op == s.callOp, n + ": the call handler, the point after its arguments are evaluated");
+    Check(call.typeTable == s.typeTable && call.valueTable == s.valueTable && call.params == s.params, n + ": the parameter type table, the string value table, parameters per kind");
+  }
+  // without RETURN's table store only one handler reads the tables: which one is the call is not known, nothing is taken
+  auto e = im.code; int stores = 0;
+  for (size_t i = 0; i + 10 <= e.size(); i++) if (e[i] == 0xc7 && e[i + 1] == 0x05) { unsigned v; memcpy(&v, e.data() + i + 6, 4); if (v >= im.va && v < im.va + e.size() && v != s.callEntry && v != s.wordEntry && v != s.returnEntry) { memset(e.data() + i, 0x90, 10); stores++; } }
+  YurisCallSig::Hit none{};
+  Check(stores == 1 && !YurisCallSig::Find(e.data(), e.size(), im.va, &none), n + ": one reader alone is not taken");
+}
+
+#ifdef _M_IX86
+// what the build's code reads: the argument globals, the scene, the message context
+static std::uint32_t GLen, GOff; static char *GScript, *GCtx; static void *GMemcpy;
+static unsigned char Lead[256];
+static char Resource[0x400], ScriptBlock[0x10000], CtxBlock[0x200], Scratch[40][0x4000];
+static void Patch(unsigned char *code, size_t n, std::uint32_t from, std::uint32_t to) {
+  for (size_t i = 0; i + 4 <= n; i++) { std::uint32_t v; memcpy(&v, code + i, 4); if (v == from) { memcpy(code + i, &to, 4); i += 3; } }
+}
+// the engine executes one WORD: its argument is `text` in the scene's argument data
+static int EngineWord(const char *text) {
+  size_t n = strlen(text); memcpy(Resource + 0x40, text, n);
+  GLen = (std::uint32_t)n; GOff = 0x40;
+  return ((int(__cdecl *)())YurisMessage::Append)();
+}
+static std::string SizesOf(const std::string &text) { std::string r; for (size_t i = 0; i < text.size();) { int k = YurisMessageSig::CharBytes((unsigned char)text[i]); r += k == 2 ? '2' : '1'; i += k; } return r; }
+static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &found) {
+  std::string n = s.name;
+  // the whole WORD handler, executable, its absolute addresses pointed at this process
+  std::vector<unsigned char> body;
+  for (const auto &g : s.segments) if (g.hex && g.va + 0x10 == s.wordEntry) body = Bytes(g.hex);
+  if (body.size() < 0x190) { Check(false, n + ": WORD handler bytes"); return; }
+  auto code = (unsigned char *)VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+  memcpy(code, body.data() + 0x10, body.size() - 0x10); size_t size = body.size() - 0x10;
+  Patch(code, size, s.lenGlobal, (std::uint32_t)(uintptr_t)&GLen); Patch(code, size, s.offGlobal, (std::uint32_t)(uintptr_t)&GOff);
+  Patch(code, size, s.scriptGlobal, (std::uint32_t)(uintptr_t)&GScript); Patch(code, size, s.ctxGlobal, (std::uint32_t)(uintptr_t)&GCtx);
+  size_t tail = s.wordTail - s.wordEntry, call = 0, table = 0;
+  for (size_t i = tail; i + 6 < size && !call; i++) if (code[i] == 0xff && code[i + 1] == 0x15) call = i;
+  for (size_t i = call; i + 7 < size && !table; i++) if (code[i] == 0x0f && code[i + 1] == 0xb6 && (code[i + 2] & 0xc0) == 0x80) table = i;
+  if (!call || !table) { Check(false, n + ": the copy call and the lead byte table"); return; }
+  std::uint32_t memcpyAt = (std::uint32_t)(uintptr_t)&GMemcpy, leadAt = (std::uint32_t)(uintptr_t)Lead;
+  memcpy(code + call + 2, &memcpyAt, 4); memcpy(code + table + 3, &leadAt, 4);
+  GMemcpy = (void *)(void *(__cdecl *)(void *, const void *, size_t))memcpy;
+  for (int c = 0; c < 256; c++) Lead[c] = YurisMessageSig::CharBytes((unsigned char)c) == 2;
+  // the scene and the message context of this build: every pointer field between the text and the length is an array
+  memset(ScriptBlock, 0, sizeof ScriptBlock); memset(CtxBlock, 0, sizeof CtxBlock); memset(Scratch, 0, sizeof Scratch);
+  GScript = ScriptBlock; char *resource = Resource; memcpy(ScriptBlock + s.resOff, &resource, 4);
+  GCtx = CtxBlock; int slot = 0;
+  for (int off = s.textOff; off < s.lenOff; off += 4) { char *p = Scratch[slot++]; memcpy(CtxBlock + off, &p, 4); }
+  std::uint32_t one = 1; memcpy(CtxBlock + 4, &one, 4);
+  char *text = *(char **)(CtxBlock + s.textOff), *sizes = *(char **)(CtxBlock + s.sizesOff);
+  int *length = (int *)(CtxBlock + s.lenOff), *count = (int *)(CtxBlock + s.countOff);
+  // the hook's view of this build, with the globals where this process keeps them
+  YurisMessage::Sig = found;
+  YurisMessage::Sig.lenGlobal = (std::uint32_t)(uintptr_t)&GLen; YurisMessage::Sig.offGlobal = (std::uint32_t)(uintptr_t)&GOff;
+  YurisMessage::Sig.scriptGlobal = (std::uint32_t)(uintptr_t)&GScript; YurisMessage::Sig.ctxGlobal = (std::uint32_t)(uintptr_t)&GCtx;
+  YurisMessage::Append = YurisMessage::MakeAppend((uintptr_t)code, (uintptr_t)code + tail, s.prologue);
+  YurisMessage::Codepage = 932;
+  // an attribute change before the first character, then a name and a line, the way OZMAFIA!! builds a message
+  const std::string name = "\x83\x74\x81\x5b\x83\x4a", line = "\x81\x75\x82\xa8\x82\xcd\x82\xe6\x82\xa4\x81\x76"; // フーカ / 「おはよう」
+  sizes[0] = 'c'; *count = 1;
+  Check(EngineWord(name.c_str()) == 0 && EngineWord(line.c_str()) == 0, n + ": the engine's WORD code runs from the copy");
+  Check(std::string(text, *length) == name + line && *length == (int)(name.size() + line.size()), n + ": the message bytes");
+  Check(std::string(sizes, *count) == "c" + SizesOf(name + line) && sizes[*count] == 0, n + ": one size code per character after the kept entry");
+  // switched off: read nothing, write nothing
+  unsigned char out[0x2000]; TextBuffer read{out, 0};
+  YurisMessage::On = 0; YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  std::string answer = "ABC\x93\xfa\x96\x7b\x8c\xea\x82\xcc\x92\xb7\x82\xa2\x96\xf3\x95\xb6\x81\x42 xyz 0123456789"; // longer than the message
+  TextBuffer reply{(unsigned char *)answer.data(), answer.size()};
+  YurisMessage::Embed(nullptr, reply, nullptr);
+  Check(read.size == 0 && std::string(text, *length) == name + line, n + ": switched off, the message passes untouched");
+  // switched on: the whole message is read, and the engine rebuilds it from the answer
+  YurisMessage::On = 1; YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  Check(std::string((char *)out, read.size) == name + line, n + ": the hook reads the whole message");
+  GLen = 0x1234; GOff = 0x5678;
+  YurisMessage::Embed(nullptr, reply, nullptr);
+  Check(std::string(text, *length) == answer && text[*length] == 0, n + ": a longer answer becomes the message");
+  Check(std::string(sizes, *count) == "c" + SizesOf(answer) && sizes[*count] == 0, n + ": its size codes are rebuilt, the leading entry kept");
+  Check(GLen == 0x1234 && GOff == 0x5678, n + ": the argument globals are as the engine left them");
+  /* a shorter text answer, then RETURNCODE: it puts its E where the terminator was and writes none after it, and the script
+     reads the codes and the text up to a terminator (女装山脈 0.450, 沙沙沙…… for ザッザッザ……: "22222E2" made ERIS draw a sixth
+     character that has no size, フォントサイズが不正です) */
+  std::string shorter = "\x8d\xbb\x8d\xbb\x81\x63"; TextBuffer brief{(unsigned char *)shorter.data(), shorter.size()}; // 沙沙…
+  YurisMessage::Embed(nullptr, brief, nullptr);
+  sizes[(*count)++] = 'E';
+  Check(std::string(text) == shorter && std::string(sizes) == "c" + SizesOf(shorter) + "E", n + ": after a shorter answer the script reads its own codes up to RETURNCODE's E, nothing of the longer message before it");
+  // a blank answer (the hide), shorter than the message
+  std::string blank = "\x81\x40\x81\x40"; TextBuffer hide{(unsigned char *)blank.data(), blank.size()};
+  YurisMessage::Embed(nullptr, hide, nullptr);
+  Check(std::string(text, *length) == blank && std::string(sizes, *count) == "c22", n + ": a blank answer hides the line with matching size codes");
+  // the engine goes on with RETURNCODE's E after the answer
+  sizes[(*count)++] = 'E';
+  Check(std::string(sizes, *count) == "c22E", n + ": RETURNCODE's code follows the rebuilt message");
+  // with the glyph loop hook in place the hide leaves the message alone and blanks its runs at the rasterizer
+  static volatile LONG drawInstalled = 1; YurisMessage::DrawInstalled = &drawInstalled;
+  *length = 0; *count = 0; text[0] = 0; sizes[0] = 0;
+  const std::string ruby = "\x81\xe1\x8a\xbf\x8e\x9a\x81\x5e\x82\xa9\x82\xf1\x82\xb6\x81\xe2"; // ≪漢字／かんじ≫
+  EngineWord(name.c_str()); EngineWord((line + ruby).c_str());
+  const std::string message(text, *length), codes(sizes, *count);
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  YurisMessage::Embed(nullptr, hide, nullptr);
+  Check(std::string(text, *length) == message && std::string(sizes, *count) == codes, n + ": the hide keeps the message (backlog and saves read the original)");
+  Check(YurisMessage::Hiding == 1, n + ": the hide is on for this message");
+  auto drawn = [](const std::string &run) { std::string out; for (size_t i = 0; i < run.size();) { const unsigned char *ch = (const unsigned char *)run.data() + i, *instead = YurisMessage::Glyph(ch); size_t k = YurisMessageSig::CharBytes(ch[0]); out.append((const char *)(instead ? instead : ch), k); i += k; } return out; };
+  Check(drawn(name) == "\x81\x40\x81\x40\x81\x40", n + ": the name plate's run is drawn blank");
+  Check(drawn(line) == std::string("\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40"), n + ": a line of the body is drawn blank");
+  Check(drawn("\x8a\xbf\x8e\x9a") == "\x81\x40\x81\x40" && drawn("\x82\xa9\x82\xf1\x82\xb6") == "\x81\x40\x81\x40\x81\x40", n + ": a ruby base and its reading are drawn blank");
+  const std::string ui = "\x83\x5a\x81\x5b\x83\x75"; // セーブ
+  Check(drawn(ui) == ui && drawn("A") == "A", n + ": text that is not part of the message is drawn as it is");
+  // a mark answer: a dot per character instead of a blank
+  std::string dots = "\x81\x45\x81\x45"; TextBuffer dot{(unsigned char *)dots.data(), dots.size()};
+  YurisMessage::Embed(nullptr, dot, nullptr);
+  Check(drawn(name) == "\x81\x45\x81\x45\x81\x45", n + ": a mark answer draws a mark per character");
+  // the next message: nothing is hidden until the host answers for it
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  Check(YurisMessage::Hiding == 0 && drawn(name) == name, n + ": the next message starts unhidden");
+  // a text answer rebuilds the message even with the glyph loop hook in place
+  YurisMessage::Embed(nullptr, reply, nullptr);
+  Check(std::string(text, *length) == answer && YurisMessage::Hiding == 0, n + ": a text answer is still written into the message");
+  YurisMessage::DrawInstalled = nullptr;
+  VirtualFree(code, 0, MEM_RELEASE);
+}
+#endif
+
+int main() {
+  for (const auto &s : YurisMessageSnippets) {
+    Image im = Build(s); YurisMessageSig::Hit h{};
+    Signature(s, im, &h);
+#ifdef _M_IX86
+    Replay(s, h);
+#endif
+  }
+  // the options of a choice, read from the evaluated arguments of GOSUB #="ES.SEL.SET" PSTR1=… PSTR2=… (the layout of 0.450:
+  // ten parameters per kind; the label is id 0, the strings are ids 21..30). The tables are 32-bit addresses in the engine.
+#ifdef _M_IX86
+  {
+    static unsigned char types[64]; static const char *values[32];
+    const char *first = "\x94\xdb\x92\xe8\x82\xb7\x82\xe9", *second = "\x81\x63\x81\x63\x81\x63"; // 否定する / ………
+    values[3] = "ES.SEL.SET"; values[4] = first; values[5] = second; values[6] = "";
+    types[0] = 3; types[21] = 4; types[22] = 5; types[23] = 6; types[1] = 9; // an integer parameter too: not text
+    YurisMessage::Call.typeTable = (std::uint32_t)(uintptr_t)types; YurisMessage::Call.valueTable = (std::uint32_t)(uintptr_t)values; YurisMessage::Call.params = 10;
+    unsigned char out[0x2000]; TextBuffer read{out, 0}; uintptr_t role = 0;
+    YurisMessage::On = 1; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(std::string((char *)out, read.size) == std::string(first) + "\n" + second && role == 3, "choice: the options of ES.SEL.SET, one a line, as the other role");
+    read.size = 0; values[3] = "es.SND"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(read.size == 0, "choice: another routine's strings are not options");
+    values[3] = "es.sel.set"; YurisMessage::On = 0; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(read.size == 0, "choice: switched off, nothing is read");
+    YurisMessage::On = 1; types[21] = 200; types[22] = 0; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(read.size == 0, "choice: a value index outside the table is not followed");
+    types[0] = 0; types[21] = 4; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(read.size == 0, "choice: no label, no options");
+  }
+#endif
+  // what the script draws of a raw message, and which runs belong to it
+  {
+    using namespace YurisMessageHide; std::vector<std::string> readings;
+    const std::string raw = "\x8d\x73\x90\x6c\x81\x75\x81\xe1\x8a\xbf\x8e\x9a\x81\x5e\x82\xa9\x82\xf1\x82\xb6\x81\xe2\xef\xf0\x82\xa0\x81\x76"; // 行人「≪漢字／かんじ≫<code>あ」
+    const std::string shown = Shown(raw, false, &readings);
+    Check(shown == "\x8d\x73\x90\x6c\x81\x75\x8a\xbf\x8e\x9a\x82\xa0\x81\x76", "shown: ruby markup reduced to its base, control codes dropped");
+    Check(readings.size() == 1 && readings[0] == "\x82\xa9\x82\xf1\x82\xb6", "shown: the reading is kept apart");
+    Check(Shown("\x81\xe1\x82\xa0", false, nullptr) == "\x81\xe1\x82\xa0", "shown: an unfinished markup stays as text");
+    Check(Belongs("\x8d\x73\x90\x6c", shown, readings, false) && Belongs("\x82\xa0\x81\x76", shown, readings, false) && Belongs(readings[0], shown, readings, false), "belongs: the name, a later piece, the reading");
+    Check(!Belongs("\x82\xa0\x82\xa0", shown, readings, false) && !Belongs("a", shown, readings, false) && !Belongs("", shown, readings, false), "belongs: other text, one half-width character, nothing");
+    // a second byte of one character followed by a first byte of the next is not a character of the message
+    Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
+    bool marks = true;
+    Check(OnlyBlank(" \x81\x40", 3, false, &marks) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr) && !OnlyBlank("", 0, false, nullptr), "the hide answer: blanks, or blanks and marks");
+    const unsigned char wide[] = {0x82, 0xa0, 0}, space[] = {0x81, 0x40, 0}, half[] = {'a', 0};
+    Check(Instead(wide, false, false)[1] == 0x40 && Instead(wide, false, true)[1] == 0x45 && Instead(half, false, false)[0] == ' ' && !Instead(space, false, false), "instead: a blank or a mark of the same width, a blank stays");
+  }
+  // the control file: only a complete first "#cfg" line with exactly yurisMessage=1 switches the hook on
+  auto control = [](const std::wstring &text, bool bom) { std::string raw; if (bom) raw += "\xff\xfe"; raw.append((const char *)text.data(), text.size() * 2); return YurisMessage::ParseControl((const unsigned char *)raw.data(), raw.size()); };
+  Check(control(L"#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n", true), "control: yurisMessage=1 switches it on");
+  Check(control(L"#cfg yurisMessage=1\n", false), "control: without a byte order mark");
+  Check(!control(L"#cfg roles=1 embed=0 zh=1\r\n", true), "control: roles alone does not");
+  Check(!control(L"#cfg yurisMessage=0\r\n", true) && !control(L"#cfg yurisMessage=10\r\n", true), "control: only the exact token");
+  Check(!control(L"#cfg yurisMessage=1 yurisMessage=1\r\n", true), "control: a repeated key is refused");
+  Check(!control(L"#cfg yurisMessage=1", true), "control: an unfinished line is refused");
+  Check(!control(L"text\r\n#cfg yurisMessage=1\r\n", true), "control: only the first line counts");
+  printf("yuris message: %d failure(s)\n", Failures);
+  return Failures;
+}
