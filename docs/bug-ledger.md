@@ -13,11 +13,11 @@
 
 | 项 | 数 |
 |---|---|
-| main 上的提交（不含合并） | 4124 |
-| 台账条目 | 1002 |
-| 有属性测试 | 29 |
-| 只有例子测试 | 690 |
-| 没有回归测试 | 283 |
+| main 上的提交（不含合并） | 4225 |
+| 台账条目 | 1009 |
+| 有属性测试 | 30 |
+| 只有例子测试 | 695 |
+| 没有回归测试 | 284 |
 
 ### 修复最多的模块
 
@@ -27,7 +27,7 @@
 | `core/hook-native` | 69 |
 | `web/reader` | 40 |
 | `native/HookBridge` | 39 |
-| `native/megulithook` | 31 |
+| `native/megulithook` | 32 |
 | `web/app` | 24 |
 | `core/gal-native` | 23 |
 | `relay/src` | 23 |
@@ -37,15 +37,15 @@
 | `web/kana` | 13 |
 | `core/hook-control` | 12 |
 | `web/grimoire` | 12 |
+| `native/MeguLitRenpy` | 11 |
 | `core/game-style` | 11 |
 | `web/home-tv` | 11 |
 | `services/adapter-probe-core` | 11 |
 | `native/GameCapture` | 11 |
 | `web/grimoire-controls` | 11 |
-| `native/MeguLitRenpy` | 10 |
+| `desktop/src` | 9 |
 | `services/reader` | 9 |
 | `native/GpuHideLayer` | 9 |
-| `desktop/src` | 8 |
 | `core/overlay-placement` | 8 |
 | `The Seed/kirikiri` | 7 |
 
@@ -53,6 +53,12 @@
 
 | 编号 | 日期 | 现象 | 根因模块 | 修复提交 | 回归测试 |
 |---|---|---|---|---|---|
+| #2037 | 2026-12-08 | 设置：新装时文字设置每存一次注音下移 3px、译文间距减 8px（读预设时带上间距标记） | services/settings | 33465138f | 属性 prop-settings.test.cjs |
+| #2034 | 2026-12-08 | 网文中日对照重做：哔哩轻小说页面里藏着的重复段落不再混进汉化，逐句对上，正文里不再有「可能不对应」「原文无对应」 | desktop/src/linovelib_verify, services/novel/webnovel/align +6 | 55c460880 | 例子 novel-align-gold.test.cjs, novel-align.test.cjs 等 6 个 |
+| #2005 | 2026-12-08 | 测试：bug 台账、属性测试框架，hook 去重与翻译上下文预算的属性测试 | tools/bug-ledger, tools/drop-tomoyo | 8e04d894e | 例子 bug-ledger.test.cjs, prop-context-budget.test.cjs 等 3 个 |
+| #2090 | 2026-12-08 | Ren'Py：注入后存档崩溃（PicklingError）——不再改写 store.menu，包装函数按模块名可 pickle，剧本选项改从选项屏幕识别 | native/MeguLitRenpy, native/renpytext/selftest/host +1 | e0b1ff22a | 例子 renpy-save-pickle.test.cjs |
+| #2091 | 2026-12-08 | 设置搜索框测试：聚焦红光按 canvas 读出的颜色判断，CI 上 Edge 输出 oklab() 时不再误判 | — | 1baaf64b1 | 例子 settings-design.test.cjs |
+| #2017 | 2026-12-08 | 沙耶の唄（沙耶之歌）移植：script.pak / script.npk 损坏时报 PAK_DATA / NPK_DATA，导入页三语说明，不再显示 zlib、OpenSSL 原文 | core/nitroplus-npk, web/app | 90631d533 | 例子 npk-pak-damaged.test.cjs |
 | #2012 | 2026-12-08 | hook 去重：句内三连重复不再被当成整句副本删字，逐字双发按字符（含 BMP 外汉字）去重 | core/repeat-normalizer | 841f2f76b | 例子 repeat-normalizer-evidence.test.cjs |
 | #2003 | 2026-12-08 | tools：删掉 17 个早期迁移和一次性补丁脚本（依赖的 migration/ 快照和旧源码树都已不存在，再运行即报错或空转） | tools/apply-e194-fixes, tools/apply-e195 +15 | f8165f133 | 无 |
 | #1993 | 2026-12-07 | Fix CatSystem2 probe scene discovery | engine/tests/catsystem2-runtime, services/original-engines/catsystem2 | 904a897f9 | 例子 catsystem2-who.test.cjs |
@@ -62,7 +68,7 @@
 | #1946 | 2026-12-06 | 修复 WebView2 缓存权限受限时备用目录也打不开首页 | desktop/src/webview_recovery | da1848f46 | 例子 webview-startup-failure.test.cjs |
 | #1921 | 2026-12-06 | 修复 NScripter 读取《海猫鸣泣之时》EP1 时整本场景为空 | engine/src/nscripter, engine/tests/nscripter_program | 0b7666805 | 无 |
 | #1890 | 2026-12-06 | 修复 WebView2 目录持续占用后首页打不开和托盘激活失效 | desktop/Cargo, desktop/src/main +5 | 5202aab1e | 例子 webview-startup-failure.test.cjs |
-| #1909 | 2026-12-06 | 同一本书同一个词的重复查词去重窗口保证满 2 秒，学习统计测试固定时钟 | services/unknown-words | 6e97f69d2 | 例子 novel-learning.test.cjs |
+| #1909 | 2026-12-06 | 同一本书同一个词的重复查词去重窗口保证满 2 秒，学习统计测试固定时钟 | services/unknown-words | 6e97f69d2 | 例子 novel-learning.test.cjs, lookup-dedupe-clock.test.cjs |
 | #1892 | 2026-12-06 | 哔哩轻小说请求不带 zh-CN 的 Accept-Language，修正已配对作品显示「中文版没读到」 | services/novel/webnovel/fetch, services/novel/webnovel/linovelib | 342d2d556 | 例子 novel-web-sources.test.cjs |
 | #1902 | 2026-12-06 | 修复 GPU 字框在高 DPI 客户区的显示和点读位置 | core/compositor-host, core/text-paths | 38a2238ed | 例子 gpu-dialogue-dpi.test.cjs |
 | #1884 | 2026-12-06 | 修复ライムライト・レモネードジャム（聚光灯下的青柠恋曲）练习室音效吞掉后续台词 | The Seed/kirikiri/limelight-lemonade-jam | 9e46b3b3a | 例子 limelight-inline-commands-replay.test.cjs |
@@ -948,6 +954,7 @@
 | E262 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：(user: EmbedKrkrZ showed 「あんたこそ誰よ」 four times): engines that draw one line several times (s… | native/HookSourceFrames, web/e255-polish | 代码注释 | 无 |
 | E267 | v1.0.0 前 | (user: ATRI came up in Traditional Chinese): multilingual scripts hand the draw hook every language of a line | native/HookSourceFrames | 代码注释 | 无 |
 | E201 | v1.0.0 前 | original ruby with the source text). | native/megulithook/MeguLitSg | 代码注释 | 无 |
+| E000 | v1.0.0 前 | Shift-JIS string at x1, LunaHook filter F0100509013040000 drops 「^」) | native/megulithook/selftest/guesttext | 代码注释 | 无 |
 | E563 | v1.0.0 前 | 批次号，4 个文件的注释提到；首处：hook for the probe pipeline: the last local probe (step, reader, lines, pairing) and the ad… | services/adaptation-overview, services/adapter-actions +2 | 代码注释 | 例子 adaptation-overview-zero-latency.test.cjs, adapter-pipeline.test.cjs |
 | E562 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：adapter feed: adapter packs arrive between app releases. | services/adapter-feed, services/server | 代码注释 | 无 |
 | E561 | v1.0.0 前 | 批次号，6 个文件的注释提到；首处：public keys that may sign adapter packs (docs/ADAPTER-PACKS.md). Private keys never go in t… | services/adapter-pack-keys, services/adapter-packs +4 | 代码注释 | 例子 adapter-packs.test.cjs |
