@@ -36,7 +36,7 @@ struct HookParam { int offset = 2; };
 struct hook_context {
   uintptr_t retaddr, value;
   uintptr_t rbx{}, rbp{}, rsi{}, rdi{}, r12{}, r13{}, r14{}, r15{};
-  uintptr_t argof(int, HookParam *) { return value; }
+  uintptr_t argof(int, const HookParam *) { return value; }
   uintptr_t argof_thiscall() { return 0; }
 };
 struct TextBuffer {
@@ -58,7 +58,7 @@ namespace Il2cppDraw {
     return true;
   }
 }
-namespace Il2cppUiHide { void Saw(void *) {} }
+namespace Il2cppUiHide { static volatile long NameOn = 0; void Saw(void *, bool = true) {} }
 namespace UtageRead { void Observe(void *, const wchar_t *, size_t) {} }
 #include "utage-setter.inc"
 
