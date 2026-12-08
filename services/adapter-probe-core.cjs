@@ -113,7 +113,12 @@ function classify({engines,inventory:inv,unsupported,preparing,title,garbroNeed=
  /* S5 a reader whose lines hold no dialogue at all (no kana, no Han, no Latin prose: file lists, commands) has read no text;
     judging its language said not-japanese for an encrypted KiriKiri game whose dump was 254 command lines (otomeki #324) */
  const readers=engines.filter(e=>e.lines>0&&!(e.dialogueLines===0&&!e.japaneseLines&&!e.chineseLines)).sort((a,b)=>b.lines-a.lines);
- const read=readers.find(e=>!GENERIC.has(e.id)&&e.japaneseLines>=DEDICATED_JP)||readers[0];
+ let read=readers.find(e=>!GENERIC.has(e.id)&&e.japaneseLines>=DEDICATED_JP)||readers[0];
+ // Tyrano validates its engine files before reading loose .ks, which the KiriKiri reader also parses.
+ if(read?.id==='kirikiri'&&!read.routed){
+  const tyrano=readers.find(e=>e.id==='tyrano'&&e.japaneseLines>0&&e.japaneseLines>=read.japaneseLines);
+  if(tyrano&&judgeLanguage({...tyrano,title})===judgeLanguage({...read,title}))read=tyrano;
+ }
  if(read){const lang=judgeLanguage({...read,title});if(lang==='chinese-build'||lang==='decode-suspect'||lang==='not-japanese')return {step:lang,detail:read.id,detected:read.id};return {step:'ok',detail:read.id,detected:read.id};}
  if(preparing==='budget')return {step:'preparing',detail:'cx-budget-deferred',detected:null};
  if(unsupported?.code==='SCRIPT_NOT_JAPANESE')return {step:'not-japanese',detail:unsupported.engine,detected:unsupported.engine};

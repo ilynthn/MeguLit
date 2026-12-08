@@ -151,6 +151,34 @@ test('TyranoScript: loose, app.asar, package.nw and exe-appended NW.js builds re
  assert.deepEqual(a.map(s=>s.lines.length),b.map(s=>s.lines.length));assert.equal(b[0].lines[3],'天空很蓝。');assert.deepEqual(a[0].anchors,b[0].anchors);
 });
 
+test('TyranoScript: the probe uses its reader for loose .ks files with a Tyrano marker',t=>{
+ const {probeGame,countLines}=require('../services/adapter-probe-core.cjs');
+ const {ADAPTERS}=require('../services/original-text.cjs');
+ const scripts=Object.fromEntries(Object.entries(require('../engine/tests/tyrano-iroha.json')).map(([name,{rows}])=>{
+  const lines=[];
+  for(const [number,text] of rows)lines[number-1]=text;
+  return ['data/scenario/'+name,lines.join('\n')];
+ }));
+ const dir=tmp(t),executable=path.join(dir,'Game.exe');
+ F.writeTree(dir,{...scripts,'Game.exe':'MZ'});
+ assert.equal(probeGame({dir,executable}).detected,'kirikiri');
+
+ F.writeTree(dir,{'tyrano/tyrano.base.js':'//'});
+ const original=ADAPTERS.tyrano.read(dir),probe=probeGame({dir,executable});
+ assert.equal(original.structure.functions,4);
+ assert.equal(countLines(original.lines).japanese,7);
+ assert.deepEqual([probe.step,probe.detected,probe.sizes.length,probe.lines,probe.japaneseLines],
+  ['ok','tyrano',original.structure.functions,original.lines.length,7]);
+ const xp3=require('../services/original-engines/xp3.cjs');
+ const emptyArchive=Buffer.alloc(28);
+ xp3.MAGIC.copy(emptyArchive);
+ emptyArchive.writeBigUInt64LE(19n,11);
+ F.writeTree(dir,{'data.xp3':emptyArchive});
+ const ambiguous=probeGame({dir,executable});
+ assert.equal(ambiguous.engines.find(e=>e.id==='kirikiri').routed,true);
+ assert.equal(ambiguous.detected,'kirikiri');
+});
+
 test('TyranoScript: a large bilingual ASAR routes to the Japanese scripts',t=>{
  const root=tmp(t),dir=path.join(root,'game'),executable=path.join(dir,'Game.exe');
  const files={};

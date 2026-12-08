@@ -26,6 +26,25 @@ test('a timed-out worker reports the stage it was in and what it read',()=>{
  const ok=probe.partialResult({stage:'engine:garbro',engines:[{id:'kirikiri-cx',scenes:40,lines:5000,japaneseLines:4800,dialogueLines:4900,chineseLines:0}],inventory:{files:1,bytes:1,ext:{},archives:[]}});
  assert.strictEqual(ok.step,'ok');assert.strictEqual(ok.detected,'kirikiri-cx');assert.strictEqual(ok.timedOut,'engine:garbro');
  assert.strictEqual(probe.partialResult(null).step,'timeout');});
+test('probe routing preserves the selected reader outside the loose Tyrano and KiriKiri overlap',()=>{
+ const classify=(first,second)=>core.classify({engines:[first,second]}).detected;
+ const pack={id:'adapter-pack',scenes:6,lines:48,japaneseLines:36};
+ const tyrano={id:'tyrano',scenes:1,lines:36,japaneseLines:36,routed:true};
+ assert.strictEqual(classify(pack,tyrano),'adapter-pack');
+
+ const kirikiri={...pack,id:'kirikiri'};
+ const renpy={...tyrano,id:'renpy'};
+ assert.strictEqual(classify(kirikiri,renpy),'kirikiri');
+ assert.strictEqual(classify(kirikiri,{...tyrano,japaneseLines:35}),'kirikiri');
+ assert.strictEqual(classify({...kirikiri,japaneseLines:0},{...tyrano,japaneseLines:0}),'kirikiri');
+ const chinese={...kirikiri,lines:120,japaneseLines:0,dialogueLines:120,chineseLines:120};
+ const english={...tyrano,lines:11,japaneseLines:0,dialogueLines:11,chineseLines:0};
+ assert.strictEqual(classify(chinese,english),'kirikiri');
+
+ const dialogue={...kirikiri,lines:121,japaneseLines:30,dialogueLines:60,chineseLines:30};
+ const withSpeakers={...tyrano,lines:120,japaneseLines:30,dialogueLines:120,chineseLines:90};
+ assert.deepStrictEqual(core.classify({engines:[dialogue,withSpeakers]}),{step:'ok',detail:'kirikiri',detected:'kirikiri'});
+});
 test('a reader with lines but no dialogue at all has read no text (otomeki #324: encrypted xp3, dump of 254 command lines)',()=>{
  const inv={files:9,bytes:9,ext:{},archives:[{name:'data.xp3',magic:'5850330d0a200a1a',format:'xp3'}],markers:[]};
  const c=core.classify({engines:[{id:'kirikiri-dump',scenes:1,parsed:1,lines:254,japaneseLines:0,dialogueLines:0,chineseLines:0,error:''}],inventory:inv,unsupported:null,preparing:'capture',title:'otomeki'});
