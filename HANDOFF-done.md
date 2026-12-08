@@ -2,7 +2,6 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
-
 - 12-08 · 魚魚棟 · Claude · 测试偶发失败修根因（第三批）：backlog-missing-translation、altt-drag-glass（Fata）、altt-look-layout、altt-panel-contrast、altt-resize 高负载下失败 · — · #2084
 - 12-08 · 魚魚棟 · Claude · 书架小说阅读器「普通文档」加每屏页数（自动 / 单页 / 双页 / 三页 / 四页）和一次翻一屏 / 一页，「真实书本」加自动 / 单页 / 双页；竖排页序、缩放不丢位置 · — · #2000
 - 12-08 · 魚魚棟 · Claude · 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） · — · #2016
