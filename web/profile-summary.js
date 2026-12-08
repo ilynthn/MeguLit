@@ -110,6 +110,7 @@ const settingNames = {
  'draw.spikechunsoftInput':'采集 Spike Chunsoft 原始文字',
  'draw.kemcoSprites':'采集 KEMCO 文字精灵',
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
+ 'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.engineTable':'引擎绘制参数',

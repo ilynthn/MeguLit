@@ -83,7 +83,7 @@ LR"MGLT((function(){
        role=name; without roles it is left out as before */
     var il=-1;try {if(typeof L.inLink!='undefined') il=+L.inLink;} catch(e) {}
     var choice=il>=0 || this.choicePage(L);if(choice && !this.cfg.roles) return;
-    if(!choice && L.height<sh*0.2) {if(!this.cfg.roles) return;role='name';}
+    if(!choice && L.height<sh*0.2) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}
     var size=+L.fontSize;
     if(!(size>0)) {size=+L.font.height;if(size<0) size=-size;} /* no Math here: in a function bound to the state dictionary a bare global name reads as void */
     if(!(size>0)) return;
@@ -102,7 +102,9 @@ LR"MGLT((function(){
     if(this.cfg.roles) {if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}if(this.choicePage(L)) {this.linkCh(rec,L,'R'+int(cy),ch,cx,cy,size,sw,sh);return;}}
     if(rec.n==0) {
      if(role=='line') this.fontReport(L);
-     rec.role=role;rec.ra=[];rec.rb=[];rec.args=void;
+     /* the name plate over this sentence is complete: reported now, not at the click wait */
+     if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
+     rec.role=role;rec.ra=[];rec.rb=[];rec.args=void;rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
      rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;rec.ct='';
      rec.color=-1;rec.paint=''; /* a missing colour belongs to this sentence, never the previous draw */
@@ -117,11 +119,11 @@ LR"MGLT((function(){
      if(rec.n>0 && cy!=rec.ly) rec.text+='\n';rec.text+=ch;
      var cw=size;try {cw=+this.drawFont(L).getTextWidth(ch);} catch(e) {cw=size;}if(!(cw>0)) cw=size;
      /* blanks get no box (the record's text has none); a character counts as hidden when it was drawn while hiding was on */
-     if(ch!=' ' && ch!='　' && ch!="\t") {if(role=='line' && typeof nativeRuby=='String' && nativeRuby!='' && rec.rb.count<64) rec.rb.add([rec.cn,1,nativeRuby]);rec.rs+=(rec.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);rec.cn++;rec.ct+=ch;rec.ra.add([cx,cy,cw,size]);if(role=='line' && this.hideMsg()) rec.hc++;} else rec.ct+='';
+     if(ch!=' ' && ch!='　' && ch!="\t") {if(role=='line' && typeof nativeRuby=='String' && nativeRuby!='' && rec.rb.count<64) rec.rb.add([rec.cn,1,nativeRuby]);rec.rs+=(rec.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);rec.cn++;rec.ct+=ch;rec.ra.add([cx,cy,cw,size]);if(role=='line' && this.hideMsg()) rec.hc++;if(role=='name' && this.nameHide()) rec.nh++;} else rec.ct+='';
      if(this.embArgs!==void) rec.args=this.embArgs;
     }
     rec.ly=cy;
-    rec.n++;
+    rec.n++;rec.nq=0;
     {var pt=this.paintOf(L);if(rec.settled && this.drawLo!=this.drawOp) rec.settled=0;if(pt!='') rec.paint=rec.settled?this.settle(pt):pt;}
     if(typeof L.chColor=='Integer') rec.color=L.chColor&0xffffff;
     if(cx<rec.x0) rec.x0=cx;
@@ -133,14 +135,33 @@ LR"MGLT((function(){
     if(!(rec.cn>0)) return;
     /* the glyphs stay as drawn: a sentence is hidden when every one of its characters went through the opacity-0 draw */
     var h=(rec.role!='name' && rec.hc>=rec.cn)?1:0;this.charsSent++;
+    if(rec.role=='name' && rec.nh>=rec.cn) h=1; /* draw.hideNames: every glyph of the plate went through the opacity-0 draw */
     var t='',row='',c;
     for(var j=0;j<rec.text.length;j++) {c=rec.text.charAt(j);if(c=="\n") {if(row!='') t+=(t!=''?"\n":'')+row;row='';} else if(c!=' ' && c!='　' && c!="\t") row+=c;}
     if(row!='') t+=(t!=''?"\n":'')+row;
     rec.head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;rec.tt=t;
-    var prefix=rec.head+(rec.role=='name'?' role=name':'');rec.rubyField=this.rubyWire(rec.rb);
+    var prefix=rec.head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');rec.rubyField=this.rubyWire(rec.rb);
     if((prefix+rec.rubyField+' text='+t).length>=28000) rec.rubyField='';
     this.report(prefix+rec.rubyField+' text='+t);
-    if(rec.role!='name') rec.sentLine=rec.line;
+    if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
+   } incontextof st;
+   /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
+      the dialogue and reported hidden=1 with its colour, so the reader draws the name at its place. The reader's name must leave with the
+      game's: an empty name snapshot when the plate is cleared or its layer is no longer shown, the record again when it is back */
+   st.nameHide=function(){return (this.cfg.hideName && this.hideMsg())?1:0;} incontextof st;
+   st.nameGone=function(rec){
+    if(!rec.nameSent || rec.nameOff) return;rec.nameOff=1;var scr=this.screen();
+    this.report('ToMe_CHARS engine=krkr line='+(++this.line)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=name box=0,0,0,0 text=');
+   } incontextof st;
+   st.nameQuiet=function(){if(!this.cfg.hideName) return;for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.n>0 && r.role=='name' && ++r.nq>=2) this.flush(r);}} incontextof st;
+   st.nameTick=function(){
+    if(!this.cfg.hideName) return;
+    for(var i=0;i<this.recs.count;i++) {
+     var r=this.recs[i];if(!r.nameSent || !isvalid r.target) continue;
+     var v=this.shown(r.target);
+     if(!v) this.nameGone(r);
+     else if(r.nameOff) {r.nameOff=0;this.report('ToMe_CHARS engine=krkr line='+(++this.line)+r.nameTail);}
+    }
    } incontextof st;
    /* 2026-11-21 (owner's recording, ファタモルガーナの館 1.4.22 v3, 02:57Z: after every click the line just read came back for about
       0.7 s in white without ruby, and now and then the game's own text took over): the game clears its message layer at the click
@@ -155,6 +176,8 @@ LR"MGLT((function(){
    } incontextof st;
 )MGLT", LR"MGLT(
    st.flush=function(rec,clearing){
+    /* a name plate is no sentence: its record only (no end line, no fade follow-up, the sentence's opacity tracking left alone) */
+    if(rec.n>0 && rec.role=='name') {try {this.chars(rec);} catch(e) {this.charsErr=e.message;}rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.nh=0;rec.ct='';rec.settled=0;return;}
     /* kept for st.fade: a game that fades characters in is still raising their opacity after the click wait began */
     if(rec.n>0) {try {this.lastEnd=%['line'=>rec.line,'same'=>rec.same,'nvl'=>rec.nvl,'y0'=>rec.y0,'y1'=>rec.y1,'size'=>rec.size,'sw'=>rec.sw,'sh'=>rec.sh,'n'=>rec.n,'color'=>rec.color,'paint'=>rec.paint,'text'=>rec.text,'x0'=>rec.x0,'x1'=>rec.x1,'op'=>this.drawOp,'lo'=>this.drawLo,'q'=>0,'done'=>(this.drawOp>=255 || rec.settled)?1:0];} catch(e) {this.lastEnd=void;}}
     if(rec.n>0) {this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
@@ -212,7 +235,7 @@ LR"MGLT((function(){
      /* 2026-11-21 (1.4.22 owner test, ファタモルガーナの館: the option box empty but for its lines, krkr link=0 hidden=all): the
         options are plain message text on a choice page (no [link]), drawn as the game asks like link text */
      if(this.choicePage(P)) return 'choice';
-     if(!this.cfg.roles) return '';
+     if(!this.cfg.roles && !this.cfg.hideName) return '';
      var sh=this.screen()[1];return (sh>0 && P.height<sh*0.2)?'name':'';} catch(e) {return '';}
    } incontextof st;
    if(typeof global.__megulitDraw!='Object') global.__megulitDraw=function(args*){
@@ -231,6 +254,8 @@ LR"MGLT((function(){
           stay), the choice overlay adds ruby and translation next to it. engine-draw: one rule with the role report (st.uiDraw):
           link text always, name plates with draw.roles */
        var ui=st.uiDraw(self);if(ui=='link') st.link++;else if(ui=='choice') st.choiceDraws++;
+       /* draw.hideNames: a name plate goes the dialogue's way (never while the game embeds: then it draws everything itself) */
+       if(ui=='name' && st.nameHide()) ui='';
        if(st.hideMsg() && ui=='') {
         var a=[];a.assign(args);
         while(a.count<7) a.add(a.count==4?255:(a.count==5?true:0));
@@ -273,7 +298,7 @@ LR"MGLT((function(){
     try {if(typeof L.lineLayer=='Object') this.wrapDraw(L.lineLayer);} catch(e) {}
     for(var i=0;i<this.recs.count;i++) if(this.recs[i].target===L) return;
     if(typeof L.processCh!='Object') return;
-    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0];
+    var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0];
     rec.ch=function(ch){
      /* engine-draw: the Chinese drawn under the last sentence goes when the next sentence of the same page starts */
      try {var bk=this.st.embBk;if(bk!==void && bk.L===this.target) this.st.embRestore();} catch(e) {}
@@ -290,7 +315,7 @@ LR"MGLT((function(){
      return result;
     } incontextof rec;
     rec.clr=function(){
-     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;this.st.linkClear(this);var bk=this.st.embBk;if(bk!==void && bk.L===this.target) {if(bk.tr) this.st.embRestore(); else this.st.embDrop();}} catch(e) {}
+     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);var bk=this.st.embBk;if(bk!==void && bk.L===this.target) {if(bk.tr) this.st.embRestore(); else this.st.embDrop();}} catch(e) {}
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
@@ -541,6 +566,7 @@ LR"MGLT((function(){
      if(t.indexOf('#cfg')==0) {this.ctlOff();return;}
      if(t.charAt(0)=='#') {
       if(t=='#clearline') c.clear=1;
+      else if(t=='#hidename') c.hideName=1;
       else if(t.indexOf('#choiceframe ')==0) {try {if(typeof c.choiceFrames!='Object') c.choiceFrames=[];if(c.choiceFrames.count<20) c.choiceFrames.add(new global.RegExp(t.substring(13)));} catch(e) {}}
       continue;
      }
@@ -776,9 +802,10 @@ LR"MGLT((function(){
    } incontextof st;
 )MGLT", LR"MGLT(
    st.vis=function(){
-    try {if(this.cfg.roles && this.ctlTick%5==2) {this.nameScan();this.trLinkScan();}} catch(e) {}
+    try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
     try {this.embTry();} catch(e) {}
+    try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
     try {this.trHide();} catch(e) {}

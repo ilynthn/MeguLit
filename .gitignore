@@ -44,6 +44,9 @@ validation/fixtures/*
 # engine-draw signature fixtures: a few hundred bytes of code around each matched call + the exe SHA-256 (no script text)
 !validation/fixtures/engine-sigs/
 !validation/fixtures/engine-sigs/**
+# KiriKiri draw.hideNames: the script's records with the key off, recorded from main (no game text, no script)
+!validation/fixtures/krkr-hide-names/
+!validation/fixtures/krkr-hide-names/*.json
 # Weblio page markup with placeholder text for services/weblio-dictionary.cjs (#1110)
 !validation/fixtures/weblio/
 !validation/fixtures/weblio/*.html
