@@ -101,7 +101,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 & body :is(.detail-tabs,.settings-page-tabs,.dl-cats,.history-tabs){border-bottom:1px solid var(--mgc-line)!important}
 
 /* ---------- segmented: one group in a hairline frame, selected is solid crimson ---------- */
-& body :is(.stg-rs,.tv-mode,.translation-types,.dl-filters,.gm-levels,.sp-read,.stg-tabs):not(.titlebar *){
+& body :is(.stg-rs,.tv-mode,.dl-filters,.gm-levels,.sp-read,.stg-tabs):not(.titlebar *){
  display:inline-flex!important;gap:0!important;padding:0!important;border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background:transparent!important;box-shadow:none!important;
  &>button{min-height:30px;padding:0 14px!important;margin:0!important;border:0!important;border-left:1px solid var(--mgc-line)!important;border-radius:0!important;background:transparent!important;
   color:var(--mgc-ink-2)!important;font:500 13px/1 var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none!important;box-shadow:none!important;transition:background-color var(--mgc-t),color var(--mgc-t)!important}
