@@ -18,7 +18,7 @@
 | Ren'Py / 8.4 标准 say/menu 的原生脚本修复 | 静态完成、待实机 | 本机自写日文 8.4 样本的名字、正文、选项分开，实际引擎记录可回放；生产脚本控制/还原及相关 22 项测试通过；无 seed 开启 | 仅标准屏幕白盒样本，不代表 Flowers 或任意商业作品；实际 Reader 显示、物理点读和选项译文待核实；混合 RPYC canonical 提取未满足本轮一级，不携带 |
 | Majiro / 姫子固定输入签名、权限与消息记录 | 静态完成、待实机 | 本机固定 exe 签名唯一；50 个 MJO 全量严格遍历的 12773 条 message 与未分类 literal 分开；默认 off、权限撤销和原生门回放通过 | 运行时正文/名字/选项、真实画布和 hide/lookup/translation/clear 待核实；literal 不猜作名字或选项 |
 
-KiriKiri 分两条跟踪：普通 KAG3 `processCh` 的角色与内嵌实现已在 main，相关回归本轮 34/34，但完整本机一级证据尚未在本轮签收；柚子社等 `TextRender` 路线的角色、内嵌、清页另需核实，不随 KAG3 一起标完成
+KiriKiri 分两条跟踪，分版本读码表和证据见 [engine-kirikiri-embed.md](engine-kirikiri-embed.md)（2026-12-08）：普通 KAG3 `processCh` 路线的一级证据已在 ファタモルガーナの館 上核过（静态 + 回放 190 项，未实机）；柚子社等 `TextRender` 路线在 千恋＊万花 上有实机基线（正文过，名字牌和回想不过）和名字牌的运行时反射，名字牌隐藏（`draw.hideNames`）只有回放，不随 KAG3 一起标完成
 
 实机步骤维护在本机 `H:/MeguLit-Work/night-1423/live-check-queue.md`，每次一级推送的完整 SHA 记入夜间进度
 

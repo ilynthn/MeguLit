@@ -21,7 +21,7 @@ MeguLit 对一款游戏的支持分三层：
 
 | 引擎 | 日文 Win | 公司 | 公司 2016+ | 检测 | 读取 | Hook | 备注 |
 |---|---:|---:|---:|---|---|---|---|
-| KiriKiri / KAG | 7285 | 3158 | 1606 | ✅ | ✅ xp3（明文 / 按作品 cx 过滤 / 运行中读出）、散 .ks、多语言 xp3 | ◎ MeguLitKrkr 桥 + ✅ | Yuzusoft 等强加密 xp3 走运行中读出 |
+| KiriKiri / KAG | 7285 | 3158 | 1606 | ✅ | ✅ xp3（明文 / 按作品 cx 过滤 / 运行中读出）、散 .ks、多语言 xp3 | ◎ MeguLitKrkr 桥 + ✅ | Yuzusoft 等强加密 xp3 走运行中读出；内嵌分路线读码表见 [engine-kirikiri-embed.md](engine-kirikiri-embed.md)（正文：KAG3 与 TextRender 实机隐藏；名字牌 `draw.hideNames` 回放、未实机；回想、选项未接管） |
 | Unity（Utage / Naninovel / 各厂自研） | 1412 | 810 | 785 | ✅ | ✅ naninovel / unity-text / higurashi / capcom-msg / vgprompter（按框架） | ⚪ Mono/IL2CPP | 通用 Unity 剧本无统一格式，按框架逐个做 |
 | YU-RIS | 852 | 480 | 318 | ✅ | ✅ ypf / YSTB | ✅ |  |
 | System-NNN | 390 | 371 | 111 | 🆕（spt\ + nya\/init\） | 🆕 systemnnn.cjs：spt dword 异或、PRINT/SELECT 按命令顺序（引擎源码公开） | ⚪ | 乙女社 Mio 用 |
