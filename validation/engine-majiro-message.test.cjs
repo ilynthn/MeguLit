@@ -62,20 +62,23 @@ test('what the engine is handed: a blank of the same width for every character, 
  for(const same of ['\x81\x40',' ','','\x82'])assert.equal(M.blank(sj(same)),null,JSON.stringify(same));
 });
 
-test('the diff key: off in the kernel, on for the Majiro engine layer, one more token on the control file\'s first line',()=>{
+/* not yet seen working in a full MeguLit: off everywhere until a game's diff (or the owner, testing) switches it on */
+const onFor=p=>({...p,draw:{...p.draw,majiroMessage:true}});
+test('the diff key: off in the kernel and the Majiro engine layer; switched on, one more token on the control file\'s first line',()=>{
  const base=Profiles.profileFor({});
  assert.equal(base.draw.majiroMessage,false);
  assert.deepEqual(D.clean({draw:{majiroMessage:true}}),{value:{draw:{majiroMessage:true}},rejected:[]});assert.deepEqual(D.clean({draw:{majiroMessage:1}}).rejected,['draw.majiroMessage']);
  assert.equal('majiroMessage' in ED.settings(base),false,'off: the settings as before');
  assert.doesNotMatch(ED.krkrControlText(ED.settings(base),new Map()),/majiro/);
  const majiro=Profiles.profileFor({engine:'majiro',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
- assert.equal(majiro.draw.majiroMessage,true,'every Majiro game: the hook itself acts only on a build it recognises');
- assert.match(ED.krkrControlText(ED.settings(majiro),new Map()),/^#cfg roles=0 embed=0 zh=1 majiroMessage=1\r\n/,'nothing else is granted');
+ assert.equal(majiro.draw.majiroMessage,false,'the engine layer leaves it off');
+ assert.equal('majiroMessage' in ED.settings(majiro),false);
+ assert.match(ED.krkrControlText(ED.settings(onFor(majiro)),new Map()),/^#cfg roles=0 embed=0 zh=1 majiroMessage=1\r\n/,'nothing else is granted');
  for(const engine of ['cmvs','softpal','kirikiri','unknown'])assert.equal(Profiles.profileFor({engine}).draw.majiroMessage,false,engine);
 });
 
 test('replay: a Majiro game\'s profile reaches the hook\'s control file as soon as the game is bound, and leaves it with the game',()=>{
- const majiro=Profiles.profileFor({engine:'majiro',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'}),writes=[];
+ const majiro=onFor(Profiles.profileFor({engine:'majiro',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'})),writes=[];
  const h=Object.create(HookNative.prototype);Object.assign(h,{profile:Profiles.profileFor({}),state:{gameProcessId:4282},trace(){},notify(){},emit(){}});
  const saved=ED.KrkrTransport.prototype.write,savedStop=ED.KrkrTransport.prototype.stop;ED.KrkrTransport.prototype.write=function(c){writes.push(ED.krkrControlText(c,new Map()));};ED.KrkrTransport.prototype.stop=function(){writes.push('stop');};
  try{
@@ -91,7 +94,10 @@ test('the hook side: off unless the control file asks, only the recognised call,
  assert.match(hook,/if \(!HideRequested\(\)\)\s+return;/,'only while the host hides');
  assert.match(hook,/if \(!piece \|\| \(\(std::uint32_t\)\(context->retaddr - Image\) != Message\.ret && !PartOfMessage\(piece\)\)\)\s+return;/,'the draw proc makes, or a piece of the message proc took (2026-12-08 live: STARLESS draws its rows through a text syscall)');
  assert.match(hook,/hp\.address = Image \+ Message\.proc;[\s\S]*hp\.text_fun = Remember;/,'a quiet hook at the entry of proc keeps the message');
- assert.match(hook,/if \(!ok\)\s+return;\s+HookParam hp;[\s\S]*if \(!NewHook\(hp, "MajiroProc"\)\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build, or one whose proc cannot be hooked, never arms');
+ assert.match(hook,/if \(!ok\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build never arms');
+ /* off: Piece changes nothing the engine reads and logs nothing (selftest/majiromessage-off.cpp) */
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-majiro.cmd'),'utf8'),/majiromessage-off\.cpp[\s\S]*off32\.exe" \|\| exit \/b 1/);
+ assert.match(hook,/if \(on && !InterlockedCompareExchange\(&ProcHooked, 1, 0\)\)\s+\{\s+HookParam hp;\s+hp\.address = Image \+ Message\.proc;[\s\S]*?if \(!NewHook\(hp, "MajiroProc"\)\)\s+on = false/,'the quiet hook at proc goes in only once the switch is on; if it cannot, the switch stays off');
  assert.match(hook,/on = flags == 1;/,'exactly one majiroMessage=1 token');
  assert.match(hook,/Msg::Log\("MeguLit_GDIHIDE hit fn=majiromessage size=0 n=1"\);/,'the bridge is told the hide happened, as the GDI layer tells it');
  assert.match(engine,/buffer->from\(\(LPCSTR\)arg3\);[\s\S]*?if \(!hp->user_value\)\s+MajiroMessage::Piece\(context\);/,'the piece goes to the host before the engine is handed a blank; the old engine only');

@@ -37,7 +37,7 @@
 
 ## 开关
 
-- `draw.majiroMessage`（内核默认 `false`）。Majiro 引擎层（`core/profiles/engines/majiro.cjs`）打开：钩子只在认出上面那张操作码表和那一次调用的版本上动手，别的版本和原来一样。
+- `draw.majiroMessage`（内核和 Majiro 引擎层都默认 `false`）。还没在完整 MeguLit 下实机通过，所以不在引擎层打开；要试的游戏在它自己的差分里加 `"draw":{"majiroMessage":true}`。钩子只在认出操作码表的版本上动手；`proc` 入口那个不发文字的钩子在开关第一次打开时才装，关着时除上游的钩子外什么都不挂（`selftest/majiromessage-off.cpp`）。
 - 内核把它写进游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … majiroMessage=1`），钩子每秒读一次。
 - 只有宿主正在隐藏这部游戏的台词（选中了它的一条流）、玩家没有在按键快进时才留白。每秒最多报一次 `MeguLit_GDIHIDE hit fn=majiromessage`，HookBridge 用它确认隐藏已经生效（和 GDI 层同一个约定）。
 

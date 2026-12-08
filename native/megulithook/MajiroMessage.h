@@ -26,7 +26,7 @@ namespace MajiroMessage
 {
   static MajiroMessageSig::Map Message;
   static uintptr_t Image = 0;
-  static volatile LONG Ready = 0, On = 0;
+  static volatile LONG Ready = 0, On = 0, ProcHooked = 0;
   static char BlankRing[16][512];
   static unsigned BlankNext = 0;
   static ULONGLONG SaidAt = 0;
@@ -146,6 +146,16 @@ namespace MajiroMessage
         CloseHandle(h);
       }
     }
+    // the quiet hook at proc's entry goes in the first time the switch is on: with the switch off nothing beyond upstream is hooked
+    if (on && !InterlockedCompareExchange(&ProcHooked, 1, 0))
+    {
+      HookParam hp;
+      hp.address = Image + Message.proc;
+      hp.type = USING_STRING | NO_CONTEXT;
+      hp.text_fun = Remember;
+      if (!NewHook(hp, "MajiroProc"))
+        on = false, InterlockedExchange(&ProcHooked, 0);
+    }
     if (InterlockedExchange(&On, on ? 1 : 0) != (on ? 1 : 0))
       Msg::Log("ToMe_MAJIRO_MESSAGE %s", on ? "on" : "off");
   }
@@ -176,12 +186,6 @@ namespace MajiroMessage
     bool ok = hi && MajiroMessageSig::Build((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi, (std::uint32_t)(draw - Image), &Message);
     Msg::Log("ToMe_MAJIRO_MESSAGE proc %s table=%x proc=%x text=%x draw=%x site=%x slot=%x", ok ? "found" : "not found", Message.table, Message.proc, Message.text, (unsigned)(draw - Image), Message.site, Message.slot);
     if (!ok)
-      return;
-    HookParam hp;
-    hp.address = Image + Message.proc;
-    hp.type = USING_STRING | NO_CONTEXT;
-    hp.text_fun = Remember;
-    if (!NewHook(hp, "MajiroProc"))
       return;
     InterlockedExchange(&Ready, 1);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
