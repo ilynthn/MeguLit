@@ -20,6 +20,7 @@
 - [cursor-affordance.md](cursor-affordance.md) 页面光标样式。改光标时读。
 - [cold-audio-state.md](cold-audio-state.md) 冷启动时音频状态恢复。游戏音量被改动时读。
 - [perf-cpu-plan.md](perf-cpu-plan.md) CPU 发热原因与降耗方案。调性能时读。
+- [perf-baseline.md](perf-baseline.md) 热路径基准（tools/bench）、基线数据与瓶颈清单。提速或改热路径时读。
 
 ## hook 与引擎
 
