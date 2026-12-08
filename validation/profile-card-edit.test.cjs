@@ -31,7 +31,7 @@ test('profile card: edited in place (no edit mode, no duplicate fields), an empt
     if(action==='leaderboard_profile_save'){saves.push(JSON.parse(JSON.stringify(args)));if(args.bio==='BAD')throw Error('LEADERBOARD_BIO_BLOCKED');profile={...profile,bio:args.bio,favorites:args.favorites,public:args.public};return profile;}
     if(action==='leaderboard_avatar_status')return {state:'ok',status:'none'};
     if(action==='leaderboard_banner_status')return {state:'ok',image:''};
-    if(action==='leaderboard_view')return {state:'ok',local:{stats:{all:{characters:79135,seconds:52260,words:214,streak:12}}}};
+    if(action==='profile_local')return {configured:true,joined:true,name:'Reader',shareGames:true,stats:{characters:79135,seconds:52260,words:214,streak:12},games:[],avatar:{status:'',image:''},banner:''};
     if(action==='leaderboard_library')return ['Alpha','Beta','Gamma'];
     if(action==='profile_covers')return {covers:{}};
     return null;};
@@ -134,7 +134,7 @@ test('profile card: changes made while a save is still on the way are kept',{ski
     if(action==='leaderboard_profile_save'){saves.push(JSON.parse(JSON.stringify(args)));await new Promise(r=>gates.push(r));profile={...profile,bio:args.bio,favorites:args.favorites,public:args.public};return profile;}
     if(action==='leaderboard_avatar_status')return {state:'ok',status:'none'};
     if(action==='leaderboard_banner_status')return {state:'ok',image:''};
-    if(action==='leaderboard_view')return {state:'ok',local:{stats:{all:{characters:79135,seconds:52260,words:214,streak:12}}}};
+    if(action==='profile_local')return {configured:true,joined:true,name:'Reader',shareGames:true,stats:{characters:79135,seconds:52260,words:214,streak:12},games:[],avatar:{status:'',image:''},banner:''};
     if(action==='leaderboard_library')return ['Alpha','Beta','Gamma','Delta'];
     if(action==='profile_covers')return {covers:{}};
     return null;};

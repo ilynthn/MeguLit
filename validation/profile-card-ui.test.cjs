@@ -33,7 +33,7 @@ test('profile card: banner upload and removal, another reader shows only public 
     if(action==='leaderboard_banner_status')return {state:'ok',banner:null,image:''};
     if(action==='leaderboard_banner_set'){window.bannerUpload=args.data;return {state:'ok',status:'approved',image:args.data};}
     if(action==='leaderboard_banner_remove')return {state:'ok'};
-    if(action==='leaderboard_view')return {state:'ok',local:{stats:{all:{characters:12345,seconds:7260,words:12,streak:3}}}};
+    if(action==='profile_local')return {configured:true,joined:true,name:'Reader',shareGames:true,stats:{characters:12345,seconds:7260,words:12,streak:3},games:[],avatar:{status:'',image:''},banner:''};
     if(action==='profile_covers')return {covers:{}};
     if(action==='leaderboard_library')return [];
     return null;};

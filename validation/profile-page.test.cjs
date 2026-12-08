@@ -26,6 +26,8 @@ function relay(){
   account_status:()=>({configured:true,loggedIn:true,email:'reader@example.com'}),
   account_me:()=>({email:'reader@example.com',username:'',hasPassword:false}),
   leaderboard_profile:()=>({configured:true,joined:true,name:'魚魚棟',shareGames:true}),
+  /* the card's first frame: what this PC has (the same numbers as leaderboard_view's local part below) */
+  profile_local:()=>({configured:true,joined:true,name:'魚魚棟',shareGames:true,account:true,stats,currentStreak:8,games:[{title:'Alpha',characters:52000,seconds:16000,last:now-7200},{title:'Beta',characters:21000,seconds:6000,last:now-86400*3}],avatar:{status:'',image:''},banner:''}),
   leaderboard_profile_get:()=>({...profile}),
   leaderboard_profile_save:r=>Object.assign(profile,{bio:r.bio,favorites:r.favorites,public:r.public}),
   leaderboard_avatar_status:()=>({state:'ok',status:'none'}),

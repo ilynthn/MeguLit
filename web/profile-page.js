@@ -38,12 +38,21 @@ const HERO={zh:{useCrop:'使用此裁剪',bio:'签名',bioAdd:'点这里写一�
   rename:'Rename',checking:'Picture being checked',rejected:'Picture not approved; try another',joining:'Setting a picture also joins the leaderboard',saved:'Saved',
   offline:'Cannot reach the online service',xp:'XP',
   bannerJoining:'Setting a banner also joins the leaderboard',bannerApproved:'Banner updated',bannerRejected:'This banner was not approved; try another',bannerRemoved:'Banner removed'}};
-async function heroData(api,store){
- const [board,prof,view,pic,cls,banner]=await Promise.all([api('leaderboard_profile',{}).catch(()=>null),store.load(),api('leaderboard_view',
-  {period:'all',metric:'seconds'}).catch(()=>null),api('leaderboard_avatar_status').catch(()=>null),api('reader_class_get').catch(()=>null),api('leaderboard_banner_status').catch(()=>null)]);
- return {board,school:SCHOOLS[cls?.element]?cls.element:'',pic:pic?.state==='ok'?pic:null,banner:banner?.state==='ok'?safePicture(banner.image):'',name:board?.name||'',bio:prof?.state==='ok'?prof.bio:'',favorites:prof?.state==='ok'?(prof.favorites||[]):[],
-  stats:view?.local?.stats?.all||null,streak:view?.local?.currentStreak,games:Array.isArray(view?.local?.games)?view.local.games:[]};
+/* 2026-12-08 (店主: 打开主页太慢了; 1.4.37 drew the card 2.5–3 s after the click): the card waited for every request at
+   once, the slowest being leaderboard_view, which fetches the whole remote leaderboard (and its pictures) only for this
+   PC's own numbers. Now the card is drawn from what this PC has (bridge profile_local: the leaderboard fields, the
+   reading numbers, the picture and banner as last seen; the level; the library), and the relay's parts (signature and
+   games, picture review state, banner) are each brought in as they come, none waiting for another. The signature and
+   the games are kept on this PC too, so they are on the first frame from the second visit on. What the relay changes
+   fades in (FADE_MS); what it confirms stays as it is. */
+async function localHero(api){
+ const [mine,cls,library]=await Promise.all([api('profile_local',{}).catch(()=>null),api('reader_class_get').catch(()=>null),api('leaderboard_library',{}).catch(()=>[])]);
+ const image=safePicture(mine?.avatar?.image),kept=mine?.profile;
+ return {board:mine,school:SCHOOLS[cls?.element]?cls.element:'',pic:image||mine?.avatar?.status==='rejected'?{status:image?'approved':mine.avatar.status,image}:null,banner:safePicture(mine?.banner),
+  name:mine?.name||'',kept:!!kept,bio:kept?.bio||'',favorites:Array.isArray(kept?.favorites)?kept.favorites:[],stats:mine?.stats||null,streak:mine?.currentStreak,games:Array.isArray(mine?.games)?mine.games:[],library:Array.isArray(library)?library:[]};
 }
+const FADE_MS=180;
+const fadeIn=(el,from=0)=>{if(!el||matchMedia('(prefers-reduced-motion:reduce)').matches)return null;return el.animate([{opacity:from},{opacity:1}],{duration:FADE_MS,easing:'ease-out'});};
 
 /* the level, ranks and 转职 live in reader-class.js */
 export {readerLevel};
@@ -94,23 +103,32 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
     picture (remove sits in its corner), the picture or the name to change them, the signature to type a new one
     (Enter or leaving the box saves, Esc puts it back); the games end with a + slot and show × on hover. Every change
     is saved at once and shows on the card at once. Beside the card only 预览, 共享与隐私 and 账号. */
- const store=createProfileStore(api);let hero=null,flushBio=async()=>true;
+ /* the card and the switches beside it ask for the profile at the same moment: one request answers both */
+ const store=createProfileStore(api);{const load=store.load;let loading=null;store.load=()=>loading||=load().finally(()=>{loading=null;});}
+ let hero=null,flushBio=async()=>true;
  const paintEditor=async()=>{
   swap(`<div class="pp-grid"><section class="profile-hero pp-main" data-hero aria-live="polite"></section><aside class="pp-side"><div class="pp-view"><span class="pp-view-label" id="pp-view-label">${t.view}</span><div class="pp-view-switch" role="radiogroup" aria-labelledby="pp-view-label"><button type="button" role="radio" data-pp-view="self" aria-checked="true">${t.self}</button><button type="button" role="radio" data-pp-view="visitor" aria-checked="false">${t.visitor}</button></div></div><div data-editor class="profile-page-editor"></div></aside></div>`);
   page.dataset.visitor='';
   body.querySelectorAll('[data-pp-view]').forEach(b=>b.onclick=()=>{const visitor=b.dataset.ppView==='visitor';if(visitor)flushBio().catch(()=>{});page.dataset.visitor=visitor?'1':'';
    body.querySelectorAll('[data-pp-view]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));});
-  hero=null;paintHero(body.querySelector('[data-hero]')).catch(()=>{});
+  hero=null;const drawn=paintHero(body.querySelector('[data-hero]')).catch(()=>{});
   const side=body.querySelector('[data-editor]');
-  await mountProfileSettings({content:side,api,locale,esc,toast,store,openSection:section=>openSettings(section),onSignedOut:()=>paint(),
+  /* the page is drawn once the card is: the switches beside it fill in on their own (their public switch waits on the relay) */
+  mountProfileSettings({content:side,api,locale,esc,toast,store,openSection:section=>openSettings(section),onSignedOut:()=>paint(),
    /* joining or leaving the leaderboard below changes what the card may edit */
-   onProfileChanged:p=>{if(!hero?.el.isConnected||p?.state!=='ok'||hero.el.querySelector('[name=profileBio]'))return;hero.d.bio=p.bio||'';hero.d.favorites=p.favorites||[];renderHero(hero.el,hero.d);}});
-  if(side.isConnected)bindSeeing(side);
+   onProfileChanged:p=>{if(!hero?.el.isConnected||p?.state!=='ok')return;hero.d.bio=p.bio||'';hero.d.favorites=p.favorites||[];hero.parts.profile();}})
+   .then(()=>{if(side.isConnected)bindSeeing(side);}).catch(()=>{});
+  await drawn;
  };
 
  async function paintHero(el){
-  const [data,library]=await Promise.all([heroData(api,store),api('leaderboard_library',{}).catch(()=>[])]);
-  if(el.isConnected){hero={el,d:{...data,library:Array.isArray(library)?library:[]}};renderHero(el,hero.d);}
+  const relay=[store.load(),api('leaderboard_avatar_status').catch(()=>null),api('leaderboard_banner_status').catch(()=>null)];
+  const d=await localHero(api);if(!el.isConnected)return;
+  const mine={el,d,parts:renderHero(el,d)};hero=mine;
+  const here=()=>hero===mine&&el.isConnected;
+  relay[0].then(p=>{if(!here())return;if(p?.state==='ok'){d.bio=p.bio||'';d.favorites=p.favorites||[];}mine.parts.profile();});
+  relay[1].then(pic=>{if(here()&&pic?.state==='ok'){d.pic=pic;mine.parts.avatar();}});
+  relay[2].then(banner=>{if(here()&&banner?.state==='ok'){d.banner=safePicture(banner.image);mine.parts.banner();}});
  }
  /* covers are asked once per title; re-drawing the games after a change does not ask again */
  const coverCache=new Map();
@@ -119,13 +137,19 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
   return {covers:Object.fromEntries((args.titles||[]).map(t=>[t,coverCache.get(t)||'']))};};
  const PEN='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 11.5V13h1.5l6.8-6.8-1.5-1.5L3 11.5zm9.7-6.2a.6.6 0 000-.9l-1-1a.6.6 0 00-.9 0l-.8.8 1.9 1.9.8-.8z"/></svg>';
 
+ /* until the relay answers, the signature and the games show as last kept on this PC (or keep their place, empty),
+    drawn as they will be but not editable yet: a change then would be saved over values not yet known */
+ const loadingProfile=()=>store.get()===null;
+ const SLOT='<span class="pcard-cover-slot" aria-hidden="true">＋</span>';
  function favoritesFor(d,h){
+  if(loadingProfile())return favoritesHTML(d.favorites,{locale,esc,edit:{remove:'',add:SLOT}}).replace(/<button type="button" class="pcard-cover-remove"[^>]*>×<\/button>/g,'').replace('data-pcard-favorites','data-pcard-favorites aria-busy="true"');
   if(profileLockText(store.get(),locale))return favoritesHTML(d.favorites,{locale,esc});
   const left=(d.library||[]).filter(title=>!d.favorites.some(f=>f.title===title));
   const add=d.favorites.length<5?`<span class="pcard-cover-slot" aria-hidden="true">＋</span><select data-add-favorite aria-label="${esc(h.addFavorite)}"${left.length?'':' disabled'}><option value="" hidden selected>${esc(h.addFavorite)}</option>${left.map(title=>`<option value="${esc(title)}">${esc(title)}</option>`).join('')}</select>`:'';
   return favoritesHTML(d.favorites,{locale,esc,edit:{remove:h.removeFavorite,add}});
  }
- const bioHTML=(d,h)=>{const lock=profileLockText(store.get(),locale);
+ const bioHTML=(d,h)=>{if(loadingProfile())return d.kept?`<button type="button" class="pcard-bio pcard-bio-button${d.bio?'':' is-empty'}" aria-busy="true" aria-disabled="true"><span>${d.bio?esc(d.bio):h.bioAdd}</span>${PEN}</button>`:'<p class="pcard-bio is-empty" aria-busy="true">&nbsp;</p>';
+  const lock=profileLockText(store.get(),locale);
   return lock?`<p class="pcard-bio is-empty">${d.bio?esc(d.bio):esc(lock)}</p>`
    :`<button type="button" class="pcard-bio pcard-bio-button${d.bio?'':' is-empty'}" data-bio-edit title="${esc(h.bioEdit)}"><span>${d.bio?esc(d.bio):h.bioAdd}</span>${PEN}</button>`;};
 
@@ -143,7 +167,7 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
 <div class="pcard-about" data-pcard-about>${bioHTML(d,h)}<p class="leaderboard-error pcard-error" data-card-error hidden></p></div>
 <div class="pcard-body">${figuresHTML(d.stats,locale)}${favoritesFor(d,h)}${readingHTML(d)}</div>
 <p class="pp-note" data-note="card">${esc(t.hiddenCard)}</p><p class="pp-note" data-note="games">${esc(t.hiddenGames)}</p></article><p class="pp-note pp-note-board" data-note="board">${esc(t.hiddenBoard)}</p>`;
-  bindHero(el,d,h);fillCovers(el,coverApi);
+  const parts=bindHero(el,d,h);fillCovers(el,coverApi);return parts;
  }
 
  /* 2026-11-12 (user): the header is where the picture and the name change. Choosing a picture or a banner joins the
@@ -182,7 +206,17 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
   /* 1.4.32 the banner: pick, crop 3:1 (avatar-crop.js), upload; or remove. Like the picture it needs the leaderboard. */
   const cw=cardWords(locale);let bannerBusy=false;
   const bindBanner=()=>{hero.querySelector('[data-banner-pick]')?.addEventListener('click',pickBanner);hero.querySelector('[data-banner-remove]')?.addEventListener('click',dropBanner);};
-  const paintBanner=()=>{const old=hero.querySelector('[data-pcard-banner]');if(!old)return;old.outerHTML=bannerHTML(d.banner,{locale,editable:true});bindBanner();};
+  /* late (the relay's banner after the one kept on this PC): the same picture stays untouched; a new one is decoded first,
+     then fades in over the old one, which goes once it is covered */
+  const paintBanner=(late=false)=>{const old=hero.querySelector('[data-pcard-banner]');if(!old)return;const before=old.querySelector(':scope>img')?.getAttribute('src')||'';
+   if(late&&before===(d.banner||''))return;
+   old.outerHTML=bannerHTML(d.banner,{locale,editable:true});bindBanner();if(!late)return;
+   const now=hero.querySelector('[data-pcard-banner]'),img=now.querySelector(':scope>img');let prev=null;
+   if(before){prev=document.createElement('img');prev.src=before;prev.alt='';prev.setAttribute('aria-hidden','true');prev.dataset.bannerPrev='';now.prepend(prev);}
+   if(!img){const out=prev&&!matchMedia('(prefers-reduced-motion:reduce)').matches?prev.animate([{opacity:1},{opacity:0}],{duration:FADE_MS,easing:'ease-out'}):null;
+    if(out)out.onfinish=()=>prev.remove();else prev?.remove();return;}
+   img.style.opacity='0';
+   img.decode().catch(()=>{}).then(()=>{img.style.opacity='';const run=fadeIn(img);if(run)run.onfinish=()=>prev?.remove();else prev?.remove();});};
   const bannerWorking=on=>{bannerBusy=on;const el=hero.querySelector('[data-pcard-banner]');el?.classList.toggle('is-busy',on);el?.setAttribute('aria-busy',on?'true':'false');if(on)el?.setAttribute('data-busy-label',cw.bannerBusy);};
   async function pickBanner(){
    if(bannerBusy)return;bannerBusy=true;const w=avatarCropWords(locale);
@@ -226,12 +260,11 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
    input.onblur=()=>finish(true);
   };
   flushBio=async()=>true;
-  if(profileLockText(store.get(),locale))return;
 
   /* the signature: a click turns it into a box. Enter or leaving the box saves, Esc puts the old one back; a refusal
      (E400) keeps the text in the box with the reason. */
   const about=hero.querySelector('[data-pcard-about]');
-  const bindBio=()=>{about.querySelector('[data-bio-edit]').onclick=editBio;};
+  const bindBio=()=>{const shown=about.querySelector('[data-bio-edit]');if(shown)shown.onclick=editBio;};
   function editBio(){
    const shown=about.querySelector('[data-bio-edit]'),field=document.createElement('label');field.className='pcard-bio-edit';
    field.innerHTML=`<input type="text" name="profileBio" maxlength="60" placeholder="${esc(h.bioPh)}" aria-label="${esc(h.bio)}" autocomplete="off"><small>${h.bioHint}</small>`;
@@ -263,8 +296,18 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
      games taken off before the first save returned brought the first one back). Once the last save is back the card
      shows what the server keeps. */
   let favoritesSaving=0;
-  const paintFavorites=()=>{const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;section.outerHTML=favoritesFor(d,h);bindFavorites();fillCovers(hero.querySelector('[data-pcard-favorites]'),coverApi);};
-  const saveFavorites=async next=>{error.hidden=true;d.favorites=next;paintFavorites();favoritesSaving++;let saved=false;
+  /* drawn again with the covers already shown carried over (no stand-in flashing back); late, a game the card did not
+     have yet fades in, and so does the + slot that was held still */
+  const paintFavorites=(late=false)=>{const section=hero.querySelector('[data-pcard-favorites]');if(!section)return;
+   const shown=new Map([...section.querySelectorAll('[data-cover-title]')].map(li=>[li.dataset.coverTitle,{cover:li.querySelector('.pcard-cover'),backdrop:li.style.getPropertyValue('--cover')}]));
+   const held=section.getAttribute('aria-busy')==='true';
+   section.outerHTML=favoritesFor(d,h);bindFavorites();const now=hero.querySelector('[data-pcard-favorites]');
+   for(const li of now.querySelectorAll('[data-cover-title]')){const old=shown.get(li.dataset.coverTitle);
+    if(old?.cover?.classList.contains('has-image')){li.querySelector('.pcard-cover').replaceWith(old.cover);if(old.backdrop)li.style.setProperty('--cover',old.backdrop);}
+    if(late&&!old)fadeIn(li);}
+   if(late&&held&&now.getAttribute('aria-busy')!=='true')fadeIn(now.querySelector('.pcard-cover-add'),.4);
+   fillCovers(now,coverApi);};
+  const saveFavorites=async next=>{if(loadingProfile())return;error.hidden=true;d.favorites=next;paintFavorites();favoritesSaving++;let saved=false;
    try{const r=await store.save({favorites:next});saved=r?.state==='ok';if(!saved)fail(profileLockText(r,locale)||profileErrorText(r?.error||'',locale));}
    catch(e){fail(profileErrorText(e,locale));}
    if(--favoritesSaving)return;
@@ -277,6 +320,17 @@ export async function mountProfilePage(main,{api,locale,esc,toast,person=null,im
     /* loaded on use: select-control.js listens on window as it loads, which the node-side imports of this file lack */
     import('./select-control.js').then(m=>{if(section.isConnected)m.enhanceSelects(section);}).catch(()=>{});}
   }
+  /* the parts the relay answers later, drawn again in place: the signature and the games once the profile is back (or
+     the switches beside change it; an open signature box or a games save on the way is left alone), the picture and
+     the banner unless one is being changed */
+  /* the card and the switches beside it hear of the same answer: drawn once (a second drawing would cut the fade short) */
+  const profileKey=()=>JSON.stringify([loadingProfile(),profileLockText(store.get(),locale),d.bio,d.favorites.map(f=>f.title)]);let painted=profileKey();
+  const paintProfile=()=>{if(!hero.isConnected||about.querySelector('[name=profileBio]')||favoritesSaving)return;
+   const key=profileKey();if(key===painted)return;painted=key;
+   const old=about.querySelector('.pcard-bio'),was=old.textContent.trim();
+   old.outerHTML=bioHTML(d,h);bindBio();const now=about.querySelector('.pcard-bio');if(now.textContent.trim()!==was)fadeIn(now);
+   paintFavorites(true);};
+  return {profile:paintProfile,avatar:()=>{if(!choosingAvatar)paintAvatar();},banner:()=>{if(!bannerBusy)paintBanner(true);}};
  }
  async function paint(){
   let state;try{state=await api('account_status',{autoSync:false});}catch{state=null;}

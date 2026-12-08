@@ -321,7 +321,7 @@ async function leave(root,options={}){
  const c=config(root,options.env,options);let remote='skipped';
  if(c.installId&&c.configured){const res=await call(c.base+'/api/leaderboard?id='+encodeURIComponent(c.installId),{method:'DELETE'},options.fetch||fetch,identity(root,options));remote=res.state==='ok'?'deleted':res.error;}
  else if(!c.configured)remote='not-configured';
- const s=relay.readJSON(stateFile(root));delete s.installId;delete s.consentAt;delete s.lastSubmitAt;delete s.lastSubmitHash;delete s.avatar;atomic(stateFile(root),s);
+ const s=relay.readJSON(stateFile(root));delete s.installId;delete s.consentAt;delete s.lastSubmitAt;delete s.lastSubmitHash;delete s.avatar;delete s.banner;delete s.profile;atomic(stateFile(root),s);
  saveOnline(root,{leaderboardEnabled:false});
  return {state:'left',remote};
 }
@@ -356,7 +356,9 @@ async function avatarStatus(root,options={}){
  const status=['approved','rejected','pending','hidden','none'].includes(res.data.status)?res.data.status:'none';
  const avatar=AVATAR_ID.test(String(res.data.avatar||''))?res.data.avatar:null;
  const issueUrl=/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+$/.test(String(res.data.issueUrl||''))?res.data.issueUrl:'';
- return {state:'ok',status,reason:String(res.data.reason||'').slice(0,40),avatar,appealed:res.data.appealed===true,issueUrl,image:avatar?(await avatarImages(root,[avatar],options))[avatar]||'':''};
+ const image=avatar?(await avatarImages(root,[avatar],options))[avatar]||'':'';
+ remember(root,'avatar',{status,reason:String(res.data.reason||'').slice(0,40),id:status==='approved'&&image?avatar:''});
+ return {state:'ok',status,reason:String(res.data.reason||'').slice(0,40),avatar,appealed:res.data.appealed===true,issueUrl,image};
 }
 /* E379 the owner thinks a rejection is wrong: the relay opens a GitHub issue for a human review (one per picture). */
 async function appealAvatar(root,options={}){
@@ -394,13 +396,15 @@ async function setBanner(root,data,options={}){
  if(!id)return {state:'ok',status:'rejected',reason:String(res.data.reason||'').slice(0,40)};
  const folder=path.join(root,'data','cache','banners');
  try{fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,id+'.webp'),bytes);trimCache(folder,BANNER_CACHE);}catch{}
+ remember(root,'banner',id);
  return {state:'ok',status:'approved',image:'data:image/webp;base64,'+bytes.toString('base64')};
 }
-async function removeBanner(root,options={}){const res=await bannerCall(root,'DELETE',options);return res.state==='ok'?{state:'ok'}:res;}
+async function removeBanner(root,options={}){const res=await bannerCall(root,'DELETE',options);if(res.state==='ok')remember(root,'banner',undefined);return res.state==='ok'?{state:'ok'}:res;}
 async function bannerStatus(root,options={}){
  const res=await bannerCall(root,'GET',options);if(res.state!=='ok')return res;
  const id=AVATAR_ID.test(String(res.data.banner||''))?res.data.banner:null;
- return {state:'ok',banner:id,image:id?(await bannerImages(root,[id],options))[id]||'':''};
+ const image=id?(await bannerImages(root,[id],options))[id]||'':'';remember(root,'banner',image?id:undefined);
+ return {state:'ok',banner:id,image};
 }
 
 /* Avatar pictures as data URLs (the page's CSP allows no remote images). Ids are immutable, so they are cached on
@@ -440,9 +444,32 @@ async function hotWords(root,{week='',category='word'}={},options={}){
 /* 2026-11-14 the 个人主页 pill: your name and picture from this PC only (no relay round trip), so the top bar shows them
    at once instead of waiting for view()'s submit + board + avatar requests. */
 function chip(root){
- const s=relay.readJSON(stateFile(root)),avatar=AVATAR_ID.test(String(s.avatar?.id||''))?s.avatar.id:null,avatars={};
- if(avatar)try{avatars[avatar]='data:image/webp;base64,'+fs.readFileSync(path.join(root,'data','cache','avatars',avatar+'.webp')).toString('base64');}catch{}
+ const s=relay.readJSON(stateFile(root)),avatar=AVATAR_ID.test(String(s.avatar?.id||''))?s.avatar.id:null,avatars={},image=cachedPicture(root,'avatars',avatar);
+ if(image)avatars[avatar]=image;
  return {name:online(root).name,self:{avatar},avatars};
+}
+/* your own picture or banner as last seen, from the disk cache ('' when not there) */
+function cachedPicture(root,kind,id){
+ if(!AVATAR_ID.test(String(id||'')))return '';
+ try{return 'data:image/webp;base64,'+fs.readFileSync(path.join(root,'data','cache',kind,id+'.webp')).toString('base64');}catch{return '';}
+}
+/* 2026-12-08 (店主: 打开主页太慢了) the relay's answer about your picture and banner is kept, so the next 个人主页 shows
+   them from this PC at once; written only when it changed */
+function remember(root,key,value){
+ const s=relay.readJSON(stateFile(root));if(JSON.stringify(s[key])===JSON.stringify(value))return;
+ if(value===undefined)delete s[key];else s[key]=value;try{atomic(stateFile(root),s);}catch{}
+}
+/* 个人主页's first frame (2026-12-08, 店主: 打开主页太慢了 — the card waited for the whole remote leaderboard to read
+   this PC's own numbers): everything your card shows that this PC already has, with no relay call. The leaderboard
+   fields, this PC's reading numbers (collectStats, the same local part leaderboard_view brings), and the picture,
+   banner, signature and favourite games as last seen (the last two only for the account signed in now). The page
+   brings in the relay's answers as they come. */
+function profileLocal(root,db,options={}){
+ const c=config(root,options.env,options),local=collectStats(db,options.now||new Date(),root),s=relay.readJSON(stateFile(root)),who=identity(root,options);
+ const kept=who?.accountId&&s.profile?.account===publicHash('account:'+who.accountId)?{bio:str(s.profile.bio,60),favorites:cleanFavorites(s.profile.favorites)}:null;
+ return {configured:c.configured,joined:c.joined,enabled:c.enabled,name:c.name,shareGames:c.shareGames,account:c.account,
+  stats:local.stats.all,currentStreak:local.currentStreak,games:local.games,profile:kept,
+  avatar:{status:typeof s.avatar?.status==='string'?s.avatar.status:'',image:cachedPicture(root,'avatars',s.avatar?.id)},banner:cachedPicture(root,'banners',s.banner)};
 }
 
 /* ---- 2026-11-28 parts of speech from the reader's tokenizer (SudachiDict Full, core/learning-native.cjs) -------------- */
@@ -533,7 +560,10 @@ async function socialCall(root,method,route,body,options={},needLogin=true){
 /* your own profile as the relay has it ({joined,pid,public,hidden,bio,favorites}) */
 async function profileGet(root,options={}){
  const res=await socialCall(root,'GET','/api/profile',undefined,options);if(res.state!=='ok')return res;const d=res.data;
- return {state:'ok',joined:d.joined===true,pid:PID.test(String(d.pid||''))?d.pid:null,public:d.public===true,hidden:d.hidden===true,appealed:d.appealed===true,bio:str(d.bio,60),favorites:cleanFavorites(d.favorites)};
+ const profile={state:'ok',joined:d.joined===true,pid:PID.test(String(d.pid||''))?d.pid:null,public:d.public===true,hidden:d.hidden===true,appealed:d.appealed===true,bio:str(d.bio,60),favorites:cleanFavorites(d.favorites)};
+ /* kept with the account it belongs to, so the next 个人主页 draws the signature and the games from this PC at once */
+ const who=identity(root,options);if(who?.accountId)remember(root,'profile',{account:publicHash('account:'+who.accountId),bio:profile.bio,favorites:profile.favorites});
+ return profile;
 }
 async function profileSave(root,{bio,favorites,public:open}={},options={}){
  const checked=cleanBio(bio);if(!checked.ok)throw Error('LEADERBOARD_'+checked.error);
@@ -654,4 +684,4 @@ async function applyOnce(root,db,{locale='zh'}={},options={},pending){
 function sharingNoticeSeen(root){if(sharingMark(root))saveSharingMark(root,{notice:'seen'});return {state:'ok'};}
 
 /* forum pictures (forum.cjs) send raw WebP bytes */
-module.exports={featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
+module.exports={profileLocal,featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
