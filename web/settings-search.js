@@ -11,7 +11,7 @@ const syllables={bie:'别',a:'阿',an:'按暗安',ba:'把',bao:'保包',bei:'背
  ren:'认人任',ri:'日',rong:'容',ru:'入如',ruo:'若',se:'色',sao:'扫',shai:'筛',shan:'删',shang:'上商',she:'设射社',shen:'深',sheng:'声生剩',shi:'时式示史试使实始释识',shou:'收首手',shu:'数输书属鼠',shua:'刷',shuang:'双',
  shui:'水',shun:'顺',si:'四',song:'送',sou:'搜',su:'速素',sui:'随',suo:'缩索锁所',ta:'他它',zhun:'准',mi:'密',tai:'态台',tan:'探',te:'特',ti:'体提题',tian:'天添',tiao:'条跳',ting:'停',tong:'同通统',
  tou:'透头',tu:'图',tui:'推退',tuo:'托拖',wai:'外',wan:'玩完弯',wei:'位为未围',wen:'文问',wo:'我',wu:'无五务',xi:'习细系',xia:'下',xian:'显线限现',xiang:'向项像相',xiao:'小效消',xie:'写斜',xin:'新信',
- xing:'型性形',xiu:'修',xu:'续需序',xuan:'选悬',xue:'学',ya:'压',yan:'颜验延',yang:'样',yao:'要',ye:'页',yi:'译一已移引义依',yin:'音阴隐',ying:'应影英',yong:'用永',you:'游有优右由',yu:'语与域余预于',yuan:'原源圆元',
+ xing:'型性形',xiu:'修',xu:'续需序',xuan:'选悬',xue:'学',ya:'压',yan:'颜验延',yang:'样',yao:'要',ye:'页也',yi:'译一已移引义依',yin:'音阴隐',ying:'应影英',yong:'用永',you:'游有优右由',yu:'语与域余预于',yuan:'原源圆元',
  yue:'阅月乐',yun:'运云',zai:'载再在',zan:'暂',ze:'则',zeng:'增',zhan:'展占',zhang:'账掌',zhao:'照找',zhe:'这折者',zhen:'帧真',zheng:'整正',zhi:'置值制知至支直指止质',zhong:'中重种',zhou:'周',zhu:'注主逐助',
  zhuan:'转专',zhuang:'状装',zi:'字自子',zong:'纵总',zu:'组',zuo:'左作最',bi:'闭',cang:'藏',chuang:'窗'};
 const pinyinMap=new Map(Object.entries(syllables).flatMap(([syllable,characters])=>[...characters].map(character=>[character,syllable])));

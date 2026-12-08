@@ -194,7 +194,7 @@ class HookNative{
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
   require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);
  }
- configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;this.preferences=preferences;this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
+ configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;const namesWas=this.namePlateHideWanted();this.preferences=preferences;if(namesWas!==this.namePlateHideWanted())queueMicrotask(()=>{try{this.drawSync();}catch{}});/* the name plate switch reaches the control file at once */this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
   this.target=Number.isSafeInteger(pid)&&pid>0&&/^\d{1,19}$/.test(hwnd)?{pid,hwnd,name:String(state.processName||''),started:String(state.gameStarted||'')}:null;
   if(previous?.pid!==this.target?.pid||previous?.started!==this.target?.started){
@@ -1920,7 +1920,10 @@ class HookNative{
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
- engineDrawProfile(){return this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;}
+ engineDrawProfile(){const p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;return require('./name-plate.cjs').profile(p,this.namePlateHideWanted());}
+ /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
+    An engine path that reads a name key outside engineDrawProfile() asks this first */
+ namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}
  ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a})});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  /* A:shown only tells the bridge (hidden=1) that a line showing MeguLit's text keeps the game's original out of sight */
  engineDrawAsk(rec){if(rec.engine!=='renpy'||rec.id==='A:shown')return;const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid).ask(rec.text,{role:rec.id.slice(2),engine:rec.engine});}

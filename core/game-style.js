@@ -17,7 +17,7 @@
     translationSize: 30, rubyScale: .55, rubyOffsetX:0, rubyOffsetY:3, rubyRowOffsets:'',rubyRowOffsetsX:'', lineHeight: null, lineHeightMode:'offset', translationLineHeight:0, japaneseSpacing:0, japaneseSpacingPx:0,chineseSpacingPx:0, gap: -2, translationWidth: 75,
     paddingX: 20, paddingY: 10, textColor: '#fffaf2', colorSource: '', readTextColor: '', speechTextColor: '', narrationTextColor: '', textGradient:false, textGradientTop:'#fffaf2', textGradientBottom:'#a8c8ff', readTextGradient:false, readTextGradientTop:'#b0e2ff', readTextGradientBottom:'#639bd1', textGradientStart:0, readTextGradientStart:0, shadow: 'outline', autoScale: true,
     bindEnabled: false, interfaceMode:'normal', gameProcess: '', x: 4, y: 70, width: 92, height: 27, anchorDX: 0, anchorDY: 0,
-    autoGameStyle:true, livePosition:false, hookProfile:'read', embedTranslation:false, hookAutoStart:true, hookHide:true, hookFast:true, mask: false, maskMode: 'hook',
+    autoGameStyle:true, livePosition:false, hookProfile:'read', embedTranslation:false, hookAutoStart:true, hookHide:true, hookHideNames:false, hookFast:true, mask: false, maskMode: 'hook',
     scanAuto: true, scanX: 2, scanY: 60, scanWidth: 96, scanHeight: 38, blurRadius: 13, maskPadding: 6, fastMask:true,
     maskVersion:26, maskStyle:'blend', japaneseBold:false, chineseBold:false, translationBlur:false,
     hideWaitMarker:false,relocateWaitMarker:false,waitCoverStyle:'frame',
@@ -59,7 +59,7 @@ if(typeof value.rubyRowOffsetsX==='string')result.rubyRowOffsetsX=value.rubyRowO
     /* Text architecture ②: 'compositor' = MeguLit draws the game's text in a captured frame, 'overlay' = reader window */
     if(['overlay','compositor'].includes(value.textRenderer))result.textRenderer=value.textRenderer;
     result.embedTranslation=value.embedTranslation===true;result.hookAutoStart=value.hookAutoStart!==false;result.hookFast=value.hookFast!==false;
-    result.hookHide=value.hookHide!==false;
+    result.hookHide=value.hookHide!==false;result.hookHideNames=value.hookHideNames===true;/* 2026-12-08 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): off unless set */
     result.interfaceMode=value.interfaceMode==='translation'?'translation':'normal';
     result.japaneseBold = value.japaneseBold === true;
     result.chineseBold = value.chineseBold === true;

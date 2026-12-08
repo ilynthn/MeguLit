@@ -332,7 +332,7 @@
   c.display,String(n.textContent||'').slice(0,8)];}),under:document.elementsFromPoint(e.clientX,e.clientY).slice(0,4).map(n=>String(n.className?.baseVal??n.className??n.tagName).slice(0,
   40))}));}catch{}}
  function lookupTarget(e){
-  if(inOwn(e.target)||e.target?.closest?.('button,a,input,select,textarea,.megulit-art-item,.megulit-choice'))return null;
+  if(inOwn(e.target)||e.target?.closest?.('button,a,input,select,textarea,.megulit-art-item,.megulit-choice,.megulit-place-name'))return null;/* a drawn name looks itself up (text-place.js nameLookup) */
   const token=tokenAt(e);
   return token?.closest('.megulit-art-row')?null:token;
  }
