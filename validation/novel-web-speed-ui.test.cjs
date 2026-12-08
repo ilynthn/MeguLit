@@ -161,12 +161,35 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
      （量排版高度 offsetHeight：书页翻页动画里有缩放，屏幕上的大小不算） */
   const heights = () => ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key]')].map(row => row.dataset.key + ':' + row.offsetHeight)`);
   await ev('nv._book().ready().then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+  /* 高度对不上时写清楚是哪一段、哪一行、用的是哪些字体（CI 机器上的字体和本机不同） */
+  await browser.send('DOM.enable');
+  await browser.send('CSS.enable');
+  const detail = async () => {
+    const lines = await ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key]')].slice(0, 3).map(row => {
+      const range = document.createRange(); range.selectNodeContents(row.querySelector('.nw-ja'));
+      const box = row.getBoundingClientRect(), extent = new Map();
+      for (const r of range.getClientRects()) { const top = Math.round(r.top - box.top); extent.set(top, Math.max(extent.get(top) || 0, Math.round(r.height))); }
+      return row.dataset.key + ' h=' + row.offsetHeight + ' lines=' + [...extent].map(([top, h]) => top + '+' + h).join(',');
+    }).join(' | ') + ' | fonts=' + [...document.fonts].map(face => face.family + ':' + face.status).join(',') + ' | family=' + getComputedStyle(document.querySelector('.nwb-book .nw-ja')).fontFamily`);
+    const { root } = await browser.send('DOM.getDocument', { depth: 0 });
+    const used = [];
+    for (const key of ['1:0', '1:1']) {
+      const { nodeId } = await browser.send('DOM.querySelector', { nodeId: root.nodeId, selector: `.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key="${key}"] .nw-ja` });
+      const { fonts } = nodeId ? await browser.send('CSS.getPlatformFontsForNode', { nodeId }) : { fonts: [] };
+      used.push(key + ':' + fonts.map(font => font.familyName + '×' + font.glyphCount).join('/'));
+    }
+    return lines + ' | used=' + used.join(' ');
+  };
   const plainHeights = await heights();
+  const plainDetail = await detail();
+  t.diagnostic('补注音前的排版：' + plainDetail);
   await ev('releaseTokens(); 1');
   for (let i = 0; i < 100 && !(await ev(`document.querySelectorAll('.nwb .nw-ja .rd-t').length > 0`)); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(await ev(`document.querySelectorAll('.nwb .nw-ja .rd-t').length > 0`), '注音、点读的词后补上了');
   await ev('nv._book().ready().then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
-  assert.deepEqual(await heights(), plainHeights, '补上注音前后，书页上各段高度一样（不跳）');
+  assert.deepEqual(await heights(), plainHeights, `补上注音前后，书页上各段高度一样（不跳）
+补之前：${plainDetail}
+补之后：${await detail()}`);
   assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓');
 
   /* 中文版还在路上：提示一直不出现（店主截图里盖在书页中间的那个） */
