@@ -15,6 +15,7 @@
 |---|---|---|---|---|
 | hook 文本去重 | 7 | 0 | 2 | 0 |
 | 翻译上下文预算 | 6 | 1 | 0 | 1 |
+| 封包读取 | 5 | 0 | 1 | 1 |
 
 ## hook 文本去重
 
@@ -46,3 +47,16 @@
 | 6 | 翻译句不进自己的前文 | 证明 | `#1128 #1455: through the service, the context is earlier shown lines only…`（真实 `createTranslationService`，假模型记录请求） |
 | 7 | `migrate()` 只跑一次、不改用户自己选的值和其他键，第二次不重写文件 | 证明 | `migrate() runs once, keeps the user's own values…` |
 | 8 | 并发写同一个 `preferences.json` | 未证明 | `migrate()` 读改写之间没有锁，靠 tmp+rename 保证文件完整；只在 `services/runtime.cjs` 构造时同步调用一次，同进程里没有别的写者。两个 MeguLit 实例同时启动时是否会丢写，依赖单实例机制，未测 |
+
+## 封包读取
+
+用户自己选的文件进来的读取器：`core/zip-extract.cjs`（日文原版导入、EPUB、热更新、词典、远程游戏）、`core/nitroplus-npk.cjs`（NPK2/NPK3、沙耶の唄（沙耶之歌）2003 版 script.pak）、`core/nitroplus-npa.cjs`（N2System 的 NPA）、`services/original-engines/lzma.cjs`（Unity 资源包）。台账：E327、#995、E580、E700。测试：`validation/prop-pack-readers.test.cjs`，用测试里的参考写入器生成包，再做三种损坏：截断、改字节、尾部加垃圾。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 合法的包读回来逐字节相同（zip 存储/deflate、UTF-8 名；NPK2；不加密的 NPA，压缩与否） | 证明 | `E327: a zip reads back…`、`#995 E580: an NPK2 reads back…`、`NPA: an unencrypted archive reads back…` |
+| 2 | 截断或损坏的 zip 不崩溃，只抛 `IMPORT_*`（界面有三语文案），读出的成员不超过上限；有上限和无上限两种调用都测 | 证明 | `E327: … a damaged one throws only IMPORT_* codes` |
+| 3 | 损坏的 NPK2 索引只抛 `NPK_NOT_NPK2` / `NPK_HEADER` / `NPK_KEY`；损坏的 NPA 索引只抛 `NPA_*` | 证明 | `#995 E580: …`、`NPA: …` |
+| 4 | 损坏的数据段报读取器自己的错误码 | **反例**（修复：PR #2017） | 沙耶の唄（沙耶之歌）2003 版 `script.pak` 截断后，`readPak` / `read()` 抛 zlib 的 `unexpected end of file`、`incorrect data check` 或 `RangeError`；NPK2 数据段改一个字节，`npkData` 抛 OpenSSL 的 `bad decrypt`。这些消息不在 `web/app.js` 的错误表里，导入页把原文当提示显示。修复 PR #2017（回归测试 `validation/npk-pak-damaged.test.cjs`）：在 `core/nitroplus-npk.cjs` 把这几处包成 `PAK_DATA` / `NPK_DATA`，并在 `web/app.js` 三种语言的错误表里加文案 |
+| 5 | LZMA 遇到随机字节在限定时间内返回或抛 `LZMA_*`，输出不超过给定大小 | 证明 | `E700: LZMA on random bytes…` |
+| 6 | 加密的 NPA（按作品的密钥表） | 未证明 | 参考写入器只写不加密的包；加密分支（`keyTable`、`entryKey`）只有 `validation/` 里的真实样本例子测试 |
