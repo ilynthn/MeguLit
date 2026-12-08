@@ -24,6 +24,8 @@ const GUARDS=[
   fix:'THIRD-PARTY.md 新增条目后，web/credits.json 要加对应鸣谢（中英日三语标题和备注），不鸣谢的在 credits.json 写明原因；见失败信息里的条目名。'},
  {file:'validation/bookshelf-name.test.cjs',name:'书架 / Bookshelf / 本棚',
   fix:'书籍页统一叫「书架 / Bookshelf / 本棚」，界面文字和注释都不要写「文库」（站名「轻小说文库」「青空文库」除外）。'},
+ {file:'validation/bridge-actions-complete.test.cjs',name:'every service action a page asks for',
+  fix:'页面新调用的服务动作要在 services/bridge.cjs 的 case 列表（或失败信息里点名的分发文件）放行，否则桌面端报 UNKNOWN_ACTION；单元测试直接调服务测不出来。失败信息列出了动作名和调用它的页面行号。'},
 ];
 const SPDX_EXT=/\.(c?js|mjs|cs|rs|ps1)$/i;
 const SPDX_SKIP=/^(validation\/fixtures|setup\/unity-text|node_modules)\/|\/(vendor|third_party|node_modules)\//;
