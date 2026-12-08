@@ -9,6 +9,8 @@ function inventory(folder,prefix='',out={}){for(const item of fs.readdirSync(fol
 async function exportBackup(root,destination){
  if(typeof destination!=='string'||!path.isAbsolute(destination)||!/\.(?:megulitbak|tomebak)$/i.test(destination))throw Error('INVALID_BACKUP_PATH');const temporary=stage(root,'backup-export-');
  try{const data=path.join(temporary,'data');fs.mkdirSync(data);const db=openStore(root);try{await backup(db,path.join(data,'megulit.sqlite'));}finally{db.close();}
+  /* the copy is a single self-contained file in rollback-journal mode (the live database is WAL): any version restores it */
+  {const copy=new DatabaseSync(path.join(data,'megulit.sqlite'));try{copy.exec('PRAGMA journal_mode=DELETE');}finally{copy.close();}}
   for(const name of ['config','assets','sentence-scenes','saved-voice','user-dictionaries','game-memory','preferences.json','ui-state.json']){const source=path.join(root,'data',name);if(fs.existsSync(source))fs.cpSync(source,path.join(data,name),{recursive:true,dereference:false});}
   const files=inventory(data,'data/'),payload=Buffer.from(JSON.stringify({schema:1,createdAt:new Date().toISOString(),files})),output=Buffer.concat([MAGIC,zlib.gzipSync(payload,{level:1})]);
   const file=destination+'.'+crypto.randomUUID()+'.tmp';
@@ -45,6 +47,9 @@ function applyBackup(root,id){
  const folder=previewFolder(root,id);if(!fs.existsSync(path.join(folder,'preview.json'))||!fs.existsSync(path.join(folder,'data','megulit.sqlite')))throw Error('INVALID_BACKUP_ID');
  const data=path.join(root,'data'),checkpoint=path.join(root,'migration','checkpoints','before-import-'+Date.now()+'-'+crypto.randomUUID());
  const previous=path.join(checkpoint,'data');fs.mkdirSync(checkpoint,{recursive:true});
+ /* the database being replaced writes its WAL back into megulit.sqlite first, so the rollback copy is complete on its own
+    (its -wal/-shm move along with the folder) */
+ {const live=path.join(data,'megulit.sqlite');if(fs.existsSync(live))try{const db=new DatabaseSync(live);try{db.exec('PRAGMA busy_timeout=3000; PRAGMA wal_checkpoint(TRUNCATE);');}finally{db.close();}}catch(error){console.warn('backup restore checkpoint',error.message);}}
  try{fs.renameSync(data,previous);fs.renameSync(path.join(folder,'data'),data);}
  catch(error){
   if(fs.existsSync(previous))fs.renameSync(previous,data);
