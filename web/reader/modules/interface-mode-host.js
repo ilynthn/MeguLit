@@ -114,7 +114,9 @@
   @keyframes megulit-unfold-content { from { opacity:0; } 35% { opacity:0; } to { opacity:1; } }
   html.megulit-mode-out-translation :is(.sentence-window,.megulit-native-mask) { transform-origin:50% 100%; animation:megulit-box-out .18s cubic-bezier(.5,0,.75,0) both; }
   @keyframes megulit-box-out { to { opacity:0; scale:1 .9; } }
-  html.megulit-mode-in-translation .sentence-window { transform-origin:50% 100%; animation:megulit-box-in .3s cubic-bezier(.16,1,.3,1) both; }
+  /* A window on the game's own text (.megulit-anchor-window) appears in place: text-place measures it to put each character on
+     the game's glyph box, and under this scale the first line landed up to a few px off the game's text and stayed there. */
+  html.megulit-mode-in-translation .sentence-window:not(.megulit-anchor-window) { transform-origin:50% 100%; animation:megulit-box-in .3s cubic-bezier(.16,1,.3,1) both; }
   @keyframes megulit-box-in { from { opacity:0; scale:1 .82; translate:0 6px; } to { opacity:1; scale:1 1; translate:0 0; } }
   @media (prefers-reduced-motion: reduce) { html[class*=megulit-mode-] body, html[class*=megulit-mode-] .sentence-window { animation:none!important; } }`;
   (document.head||document.documentElement).appendChild(style);paint();
