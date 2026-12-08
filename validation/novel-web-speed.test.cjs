@@ -49,6 +49,9 @@ test('读过的书：作品页马上给上一次的目录和中文版配对，�
   const log = [];
   const full = await webnovel.work(root, { id: 'n4830bu' }, options(log, clock));
   assert.equal(full.zh?.id, '73', '先完整读一次：配上了中文版');
+  assert.equal(full.perfect, null, '还没读过哪一话：这本汉化能不能用还没判定');
+  /* 存下作品页以后又读了一话，判定这本汉化能完整对上（cache/novel-web-align.json，webnovel.chapter 记的） */
+  fs.writeFileSync(path.join(root, 'cache', 'novel-web-align.json'), JSON.stringify({ 'syosetu:n4830bu': { zh: '73', chapters: { 1: true } } }));
   clock.now += 24 * HOUR;
   const offline = [];
   /* 第二天打开：抓取层的目录缓存已过期，网络卡住不回 */
@@ -61,6 +64,8 @@ test('读过的书：作品页马上给上一次的目录和中文版配对，�
   assert.equal(quick.refresh, true, '告诉阅读页后台再刷新一次');
   assert.equal(quick.zh.id, '73', '上一次的中文版配对一起给');
   assert.deepEqual(quick.chapters, full.chapters, '章节对应也是上一次的');
+  assert.equal(quick.perfect, true, '「这本汉化能不能用」按现在读过的话算，不用存作品页时的旧结论');
+  assert.deepEqual(quick.judged, { 1: true });
   assert.equal(quick.ja.chapters.length, full.ja.chapters.length);
 });
 
@@ -105,6 +110,7 @@ test('只要原文（only: ja）：不碰哔哩轻小说，原文照样分词', 
   assert.equal(result.only, 'ja');
   assert.equal(result.zh, null);
   assert.ok(result.align.rows.some(row => row.ja?.tokens?.length), '原文带分词');
+  assert.equal(fs.existsSync(path.join(root, 'cache', 'novel-web-align.json')), false, '只有原文、没比过汉化：不给这本汉化记票');
 });
 
 test('段落对齐：一话几百段不再要几秒（每段的折叠结果只算一次）', () => {
