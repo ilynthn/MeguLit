@@ -80,6 +80,9 @@ class LocalLearning{
   if(this.closed)throw Error('本地辞书已关闭');
   while(this.installing)await this.installing.catch(()=>{});
   if(this.closed)throw Error('本地辞书已关闭');
+  /* 2026-12-08 (perf): a running worker has the dictionary open (mapped: Windows cannot delete it), so the files are asked about
+     only when there is none to start; a novel chapter called this check once per paragraph */
+  if(this.worker)return this.starting;
   if(!this.installed()){await this.install();return this.ready();}
   if(this.worker)return this.starting;
   /* 2026-12-08 (perf): the dictionary indexes are built while the worker's Python starts (about a second), not after it */
@@ -108,11 +111,37 @@ class LocalLearning{
   const log=text=>{try{fs.appendFileSync(path.join(require('./layout.cjs').logs,'reading-worker.log'),'\n===== '+new Date().toISOString()+'\n'+text+'\n');}catch{}};
   this.starting=new Promise((resolve,reject)=>{
    const fail=error=>{if(this.worker===child)this.worker=null;const last=stderr.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).at(-1)||(error?.message||'');if(stderr||error)log((error?.message||'exit')+'\n'+stderr);
-    for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(this.workerError(Error(last)));}this.pending.clear();if(!ready)reject(Error(last||'worker exited'));};
+    for(const [id,p] of this.pending){if(p.child&&p.child!==child)continue;clearTimeout(p.timer);this.pending.delete(id);p.reject(this.workerError(Error(last)));}if(!ready)reject(Error(last||'worker exited'));};
    child.on('error',fail);child.on('exit',code=>fail(code?Error('exit code '+code):null));
-   createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){ready=true;this.runtimeInfo=m;this.onStatus({learningMessage:'实际运行：'+m.dictionary+' '+m.dictionaryVersion+' / SudachiPy '+m.engineVersion+' ＋本机 JMdict'});resolve();return;}const p=this.pending.get(m.id);if(!p)return;clearTimeout(p.timer);this.pending.delete(m.id);m.error?p.reject(Error(m.error)):p.resolve(m.tokens);});
+   createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){ready=true;this.runtimeInfo=m;this.onStatus({learningMessage:'实际运行：'+m.dictionary+' '+m.dictionaryVersion+' / SudachiPy '+m.engineVersion+' ＋本机 JMdict'});resolve();return;}this.answer(m);});
   });
   this.starting.catch(()=>{});return this.starting;
+ }
+ /* a worker's reply to raw() */
+ answer(m){const p=this.pending.get(m.id);if(!p)return;clearTimeout(p.timer);this.pending.delete(m.id);if(p.child)this.settled(p.child);m.error?p.reject(Error(m.error)):p.resolve(m.tokens);}
+ /* 2026-12-08 (perf, docs/perf-baseline.md): helper tokenizer processes for bulk work. A novel chapter sends eight paragraphs at
+    once (services/novel/annotate.cjs); when four or more wait on the worker a helper starts (at most two, a quarter of the CPU
+    cores, and only with 1.5 GB of memory free: each SudachiDict Full process takes about 170 MB) and shares the queue; a helper
+    idle for a minute ends. The reader's one line at a time never starts one. A helper that ends hands its requests back to the
+    worker. Every process gives the same tokens for the same text. */
+ poolLimit(){const os=require('node:os');return os.freemem()<1.5*1024**3?0:Math.min(2,Math.floor((os.availableParallelism?.()||os.cpus().length)/4));}
+ route(){
+  this.helpers??=[];this.inFlight??=new Map();const busy=c=>this.inFlight.get(c)||0;
+  if(busy(this.worker)>=4&&this.helpers.length<this.poolLimit())this.startHelper();
+  let best=this.worker;for(const h of this.helpers)if(h.ready&&busy(h.child)<busy(best))best=h.child;return best;
+ }
+ sent(child){this.inFlight??=new Map();this.inFlight.set(child,(this.inFlight.get(child)||0)+1);const h=this.helpers?.find(x=>x.child===child);if(h)clearTimeout(h.idle);}
+ settled(child){const n=Math.max(0,(this.inFlight?.get(child)||1)-1);this.inFlight?.set(child,n);const h=this.helpers?.find(x=>x.child===child);
+  if(h&&!n){clearTimeout(h.idle);h.idle=setTimeout(()=>{try{h.child.stdin.end();}catch{}},60000);h.idle.unref?.();}}
+ /* one more reading-worker.py (a helper); tests give a stand-in */
+ spawnTokenizer(){return spawn(this.python(),[path.join(__dirname,'reading-worker.py')],{windowsHide:true,cwd:__dirname,env:{...process.env,MEGULIT_READING_RUNTIME:this.runtimeFolder()},stdio:['pipe','pipe','ignore']});}
+ startHelper(){
+  const child=this.spawnTokenizer();
+  const h={child,ready:false,idle:null};this.helpers.push(h);child.stdin.on('error',()=>{});
+  const end=()=>{if(!this.helpers.includes(h))return;this.helpers=this.helpers.filter(x=>x!==h);clearTimeout(h.idle);this.inFlight.delete(child);
+   for(const [id,p] of this.pending)if(p.child===child){if(this.worker&&!this.closed){p.child=this.worker;this.sent(this.worker);this.worker.stdin.write(JSON.stringify({id,text:p.text})+'\n');}else{clearTimeout(p.timer);this.pending.delete(id);p.reject(Error('本地辞书已关闭'));}}};
+  child.on('error',end);child.on('exit',end);
+  createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}if(m.type==='ready'){h.ready=!this.closed;return;}this.answer(m);});
  }
  /* 2026-11-21 (user group: 「黒
 ずんでいた」, 「見つ
@@ -154,7 +183,7 @@ class LocalLearning{
   const corrected=this.withRuby(contextual(text,this.readings.settle(contextReadings(this.dictionaryWords(numberTokens(own))))));this.cache.set(keyOf(game),corrected);if(this.cache.size>200)this.cache.delete(this.cache.keys().next().value);return corrected;
  }
  /* SudachiDict tokens for a text as the worker gives them. */
- raw(text){return new Promise((resolve,reject)=>{const id=++this.serial,timer=setTimeout(()=>{this.pending.delete(id);reject(Error('本地分词等待超时，请检查 Full 组件状态'));},45000);this.pending.set(id,{resolve,reject,timer});this.worker.stdin.write(JSON.stringify({id,text})+'\n');});}
+ raw(text){return new Promise((resolve,reject)=>{const id=++this.serial,child=this.route(),timer=setTimeout(()=>{const p=this.pending.get(id);this.pending.delete(id);if(p?.child)this.settled(p.child);reject(Error('本地分词等待超时，请检查 Full 组件状态'));},45000);this.pending.set(id,{resolve,reject,timer,text,child});this.sent(child);child.stdin.write(JSON.stringify({id,text})+'\n');});}
  /* A noun-like suffix with no word before it, or a prefix with none after it, is the word itself (user, 2026-11-23):
     SudachiDict read そのうち上の二人 with 上 as the suffix ジョウ (理論上), いとしき人 with 人 as ニン (三人) and ばか者 with 者
     as シャ. A kana word, a mark or the line edge is no word to attach to, so the kanji takes the reading SudachiDict gives
@@ -205,14 +234,27 @@ class LocalLearning{
     game corpus: see validation/dictionary-phrases.test.cjs. */
  dictionaryWords(tokens){
   if(!Array.isArray(tokens)||tokens.length<2)return tokens;this.load();const out=[];
+  /* 2026-12-08 (perf, docs/perf-baseline.md): the three checks that skip most runs are answered from per-token tables instead of
+     slicing and joining every run (up to eleven per token, a novel chapter's largest JavaScript cost): reach[i] is the last
+     token a run from i may end on (no blank, mark, game or name reading, no gap), han/chars count kanji tokens and code points
+     before each token, lead[i] says only marks or blanks come before token i. The runs that pass are the same ones as before. */
+  const n=tokens.length,ok=tokens.map(t=>!(!t.surface?.trim()||t.pos==='補助記号'||t.readingSource==='game'||t.readingSource==='name'));
+  const reach=new Array(n),han=new Array(n+1).fill(0),chars=new Array(n+1).fill(0),lead=new Array(n+1).fill(true);
+  for(let m=n-1;m>=0;m--)reach[m]=!ok[m]?m-1:m+1<n&&ok[m+1]&&tokens[m].end===tokens[m+1].start?reach[m+1]:m;
+  for(let m=0;m<n;m++){const t=tokens[m],text=String(t.surface);han[m+1]=han[m]+(/[\p{Script=Han}々]/u.test(text)?1:0);chars[m+1]=chars[m]+[...text].length;lead[m+1]=lead[m]&&(t.pos==='補助記号'||!t.surface?.trim());}
   for(let i=0;i<tokens.length;i++){let best=null,stop=i;
-   for(let j=Math.min(tokens.length,i+12)-1;j>i&&!best;j--){const part=tokens.slice(i,j+1);
-    if(part.some((t,k)=>!t.surface?.trim()||t.pos==='補助記号'||t.readingSource==='game'||t.readingSource==='name'||(k&&part[k-1].end!==t.start)))continue;
-    const surface=part.map(t=>t.surface).join('');if(!/[\p{Script=Han}々]/u.test(surface)||[...surface].length>24)continue;
+   for(let j=Math.min(tokens.length,i+12)-1;j>i&&!best;j--){
+    if(j>reach[i]||han[j+1]===han[i]||chars[j+1]-chars[i]>24)continue;
+    const part=tokens.slice(i,j+1),surface=part.map(t=>t.surface).join('');
+    /* idiomReading finds a reading only under one of these spellings (the run, the run without a final っ, the run ending in its
+       verb's or adjective's dictionary form); when JMdict lists none of them the run is skipped here, before its reading and
+       options are worked out (most runs of a line) */
+    {const last=part.at(-1),g=last.grammar?.[0];
+     if(!this.index.has(surface)&&!(/[っッ]$/u.test(surface)&&this.index.has(surface.slice(0,-1)))&&!((g==='動詞'||g==='形容詞')&&last.base_form&&last.base_form!==last.surface&&this.index.has(part.slice(0,-1).map(t=>t.surface).join('')+last.base_form)))continue;}
     const before=tokens[i-1];if(part[0].grammar?.[0]==='接尾辞'&&before?.end===part[0].start&&(['名詞','接頭辞','接尾辞'].includes(before.grammar?.[0])||/[\p{Script=Han}々]$/u.test(before.surface||'')))continue;
     const particle=t=>['助詞','助動詞'].includes(t.grammar?.[0]||t.pos),words=part.filter(t=>!particle(t)&&!/^[っッー～]+$/u.test(t.surface)).length;if(!words)continue;
     const said=kana(part.map(t=>t.reading||'').join(''));
-    const [reading,base]=this.idiomReading(part,surface,said,{single:words<2,particles:part.some(particle),verbForm:part.find((t,k)=>['動詞','形容詞'].includes(t.grammar?.[0])&&t.base_form!==t.surface&&part.slice(k+1).every(particle))?.grammar||null,endsAux:part.some(t=>t.grammar?.[0]==='助動詞'&&['ず','ぬ'].includes(t.surface)),noun:part.at(-1).grammar?.[0]==='動詞'&&part.at(-1).base_form!=='する'&&/^連用形-一般/.test(part.at(-1).grammar?.[5]||''),standalone:tokens.slice(0,i).every(t=>t.pos==='補助記号'||!t.surface?.trim())&&(!tokens[j+1]||/^[。！？!?」』]/u.test(tokens[j+1].surface||''))});
+    const [reading,base]=this.idiomReading(part,surface,said,{single:words<2,particles:part.some(particle),verbForm:part.find((t,k)=>['動詞','形容詞'].includes(t.grammar?.[0])&&t.base_form!==t.surface&&part.slice(k+1).every(particle))?.grammar||null,endsAux:part.some(t=>t.grammar?.[0]==='助動詞'&&['ず','ぬ'].includes(t.surface)),noun:part.at(-1).grammar?.[0]==='動詞'&&part.at(-1).base_form!=='する'&&/^連用形-一般/.test(part.at(-1).grammar?.[5]||''),standalone:lead[i]&&(!tokens[j+1]||/^[。！？!?」』]/u.test(tokens[j+1].surface||''))});
     if(!reading||said===reading)continue;
     best={...tokens[i],surface,base_form:base,normalized:base,end:tokens[j].end,reading,reading_source:'JMdict 词语读音',readingSource:'dictionary',pitch:[],lexeme:null,reading_ambiguous:false,subtokens:part};stop=j;}
    out.push(best||tokens[i]);i=stop;}
@@ -454,7 +496,7 @@ class LocalLearning{
   }
   return group?make(group):null;
  }
- stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();}
+ stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();for(const h of this.helpers||[]){clearTimeout(h.idle);try{h.child.stdin.end();}catch{}}this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();}
 }
 /* {reading, parts} for a token from the JmdictFurigana map, or null (see withRuby) */
 function rubyParts(map,t){
