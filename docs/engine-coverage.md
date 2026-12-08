@@ -50,7 +50,7 @@ MeguLit 对一款游戏的支持分三层：
 | ExHIBIT | 104 | 98 | 56 | 🆕（.rld，含 rld\ 子目录） | 🆕 exhibit.cjs：rld 自描述指令（0x1C 台词 / 0x15 选项），明文或已知种子（rld-seeds.json） | ⚪ | 2016 后仍有 56 个公司发行；未知种子报告“需要种子” |
 | Bruns | 165 | 88 | 6 | 🆕 | ✅ scene/*.bso | ⚪ | 原来有读取器但库里是未知引擎 |
 | SaiSys | 80 | 80 | 0 | ❌ | ❌ 需实物（E666） | ⚪ |  |
-| TyranoScript | 4052 | 75 | 74 | 🆕 扩展（app.asar 读索引、package.nw） | 🆕 tyrano.cjs：散文件 / app.asar / package.nw / exe 尾部 zip | ✅（V8：nwjs/electron） | 原来被 kirikiri 读取器当 KAG 读，#名字 当正文 |
+| TyranoScript | 4052 | 75 | 74 | 🆕 扩展（app.asar 读索引、package.nw） | 🆕 tyrano.cjs：散文件 / app.asar / package.nw / exe 尾部 zip | ✅（V8：nwjs/electron；网页路线正文隐藏，`draw.webUiHide` 名字/选项也隐藏、阅读层原位画，见 engine-tyrano-embed.md） | 原来被 kirikiri 读取器当 KAG 读，#名字 当正文 |
 | Yuka | 66 | 66 | 2 | 🆕 | 🆕 yuka.cjs：.ykc + .yks 元素表遍历（StrOut / NameOut 的字符串常量）；选项无公开资料 | ⚪ |  |
 | MAGES. | 60 | 60 | 51 | ✅ | ✅ script.mpk SC3（日版） | ◎ MAGES 内嵌 + ✅ |  |
 | DxLib | 62 | 58 | 21 | ✅ | 🆕 dxlib（archive-scan.cjs）：未加密 .dxa + 通用扫描（E651）；剧本各作品自写 | ✅ |  |
