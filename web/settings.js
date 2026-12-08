@@ -42,7 +42,7 @@ function pageLabel(label,page){if(!page||!label||!label.startsWith(page))return 
 /* a search hit or an old link lands on its row or block: scrolled into view and lit for a moment */
 function flash(element){if(!element)return;element.classList.remove('sc-flash');void element.offsetWidth;element.classList.add('sc-flash');element.addEventListener('animationend',()=>element.classList.remove('sc-flash'),{once:true});}
 function showBlock(content,block){const target=content.querySelector(`[data-block="${block}"]`);if(!target)return;requestAnimationFrame(()=>{target.scrollIntoView({block:'start'});flash(target);});}
-export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,openProfile=()=>{},section,setSection,profile,setProfile}){
+export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile=()=>{},section,setSection,profile,setProfile}){
  await leaveSettings();stopSettings();const renderId=++settingsRender;
  const labels={zh:{general:'常规与外观',global:'全局默认',profile:'按游戏设置',apiKey:'API 密钥',keyHint:'留空保留已有密钥，密钥仅由当前 Windows 账户加密保存',saveKey:'保存密钥',keySaved:'密钥已加密保存',invalid:'设置值无效，请检查后重试',
   selectProfile:'选择已保存的游戏配置',saved:'设置已保存',savedHint:'游戏内设置将由独立阅读服务读取',emptyProfiles:'绑定并保存游戏设置后，可在这里选择',models:'离线模型',modelHint:'保留已下载的模型文件；只在使用对应引擎时运行',refreshVoices:'刷新声音列表',
@@ -85,9 +85,9 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   animation=items.animate([{height:height+'px',opacity},{height:(expand?fullHeight:0)+'px',opacity:expand?1:0}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?0:190,
   easing:'cubic-bezier(.2,.8,.2,1)'});animation.onfinish=()=>{category.open=expand;delete category.dataset.expanded;};};});
  main.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{setSection(button.dataset.section);renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,isCurrent,onSaved,openProfile,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
+  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:button.dataset.section,setSection,profile,setProfile}).catch(()=>toast(text.serviceFailed));});
  const search=mountSettingsSearch({content,data:withMovedFields(data),text,locale,esc,pageOf:sectionOf,pathOf:pagePath,helpOf:fieldHelp,navigate:async item=>{setSection(item.scope);await renderSettings({main,api,invoke,text,locale,esc,
-  toast,heading,basicSettings,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
+  toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section:item.scope,setSection,profile,setProfile});const area=main.querySelector('.settings-content');const field=area.querySelector('form')?.elements.namedItem(item.key)||area.querySelector(`[data-search-key="${CSS.escape(item.key)}"] input`);
   if(field){const row=field.closest('.settings-row'),page=row?.closest('[data-page-panel]');row?.classList.remove('sc-off');row?.closest('.sc-off')?.classList.remove('sc-off');row?.closest('details')?.setAttribute('open','');if(page)area.querySelector(`[data-page="${page.dataset.pagePanel}"]`)?.click();
   if(item.scope==='dictionary'&&item.key.startsWith('lookupProfiles.')){const provider=area.querySelector('[name=lookupProvider]');provider.value=item.key.split('.')[1];
   provider.dispatchEvent(new Event('change',{bubbles:true}));}/* a connection field the chosen engine does not use: show the API engines instead of a hidden row */(row?.dataset.unavailable==='true'?area.querySelector('[data-engine-group=api]'):row)?.scrollIntoView({
@@ -163,7 +163,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   toggle.onchange=async()=>{toggle.disabled=true;try{await api('save_preferences',{values:{homeBackground:toggle.checked}});await onSaved({scope:'background-toggle'});
    }catch{toggle.checked=!toggle.checked;toast(text.serviceFailed);}finally{toggle.disabled=false;}};
   controls.querySelector('[data-crop]').onclick=()=>dispatchEvent(new Event('megulit-open-home-crop'));controls.querySelector('[data-choose]').onclick=()=>dispatchEvent(new Event('megulit-pick-home-picture'));
-  mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved});
+  mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved,homeContext});
  }
  if(section==='library'){
   /* 2026-12-07 the rest of the page: 我的网盘 / NAS (moved here from 我的书库与网盘) and 已隐藏游戏 as entry rows under 更多 */
@@ -217,7 +217,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  if(section==='panels')mountPanelSurfaces({form,locale});
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
-  api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent,onSaved,openProfile,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
+  api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
   });
  /* on a merged page only the scope whose values changed is written; the start is what the form shows, read the way autosave reads it */
  const shownValue=element=>element.type==='checkbox'?element.checked:element.type==='number'||element.type==='range'?settingNumber(element):element.type==='color'&&element.dataset.empty==='true'?'':element.value;

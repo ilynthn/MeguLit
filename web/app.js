@@ -379,14 +379,17 @@ function card(game,library=false){
 }
 
 let stopShelf=()=>{},homeSignature='';
-function home(){
-  const main=document.querySelector('#main'),hour=new Date().getHours();
+/* what renderHomeTV draws the home page from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
+function homeContext(){const hour=new Date().getHours();
   const greeting=(hour>=5&&hour<12?text.morning:hour>=12&&hour<18?text.afternoon:text.evening).split(/[，,、]/)[0]+(model.preferences.username?`${locale==='en'?', ':locale==='ja'?'、':'，'}${model.preferences.username}`:'');
-  const signature=homeTVSignature(model)+locale+greeting;
+  return {model,api,locale,esc,icon,number,duration,relativeTime,greeting,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
+   onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))};}
+function home(){
+  const main=document.querySelector('#main'),ctx=homeContext();
+  const signature=homeTVSignature(model)+locale+ctx.greeting;
   if(main.querySelector('.tv-home')&&signature===homeSignature)return;
   homeSignature=signature;stopShelf();stopShelf=()=>{};
-  renderHomeTV(main,{model,api,locale,esc,icon,number,duration,relativeTime,greeting,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
-   onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error)))});
+  renderHomeTV(main,ctx);
   if(startupDialogsReady&&!updateIsBlocking())maybeFirstRun({gamesCount:model.games.length,api,invoke,locale,esc,toast,onDone:()=>renderRoute()});
 }
 const homeView=()=>route==='home'?pageToken:null;
@@ -1327,7 +1330,7 @@ function restoreSettingsScroll(section){const target=settingsScroll.get(section)
  return;}if(++tries<60)requestAnimationFrame(step);};requestAnimationFrame(step);}
 async function settings(token){
   stopDetailPage=stopSettings;
-  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
+  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
    const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;model=next;setAppearance();if(reload)applyBackground(image);}});
