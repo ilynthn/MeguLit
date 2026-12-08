@@ -127,7 +127,12 @@ test('the second visit draws the kept signature, games and banner on the first f
   await window.__megulitTest.navigate('home');document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close();}catch{}d.remove();});
   await new Promise(r=>setTimeout(r,2000));
   const q=s=>document.querySelector('#main .profile-page:not(.is-other) '+s),op=el=>Number(getComputedStyle(el).opacity);
-  const out={first:null,bioGone:0,bioDim:0,alphaGone:0,coverLost:0,bannerBare:0,betaFade:false,bannerFade:false};let alphaCover=false;
+  const out={first:null,bioGone:0,bioDim:0,alphaGone:0,coverLost:0,bannerBare:0};let alphaCover=false;
+  /* CI 2026-12-08: a fade is 180 ms; on a busy runner the frames read here can be further apart than that, so a fade looked
+     for by its opacity on some frame between 0 and 1 was missed though it ran. Every fade the page starts is kept here and
+     asked afterwards whether it ran to its end on the element the card shows, from below full opacity to full. */
+  const runs=[],animate=Element.prototype.animate;Element.prototype.animate=function(...a){const run=animate.apply(this,a);runs.push({el:this,run});return run;};
+  const fadedIn=el=>!!el&&runs.some(({el:on,run})=>{const k=run.effect.getKeyframes();return on===el&&run.playState==='finished'&&Number(k[0]?.opacity)<1&&Number(k.at(-1)?.opacity)===1;});
   const start=performance.now();document.querySelector('[data-top-me]').click();
   while(performance.now()-start<${SLOW.leaderboard_profile_get}+1300){
    const card=q('.pcard .pcard-fig-main');
@@ -138,11 +143,12 @@ test('the second visit draws the kept signature, games and banner on the first f
     if(!bio||bio.textContent!=='一日一爆裂')out.bioGone++;else if(op(bio)<1)out.bioDim++;
     /* the game kept on this PC stays, and its cover, once shown, never falls back to the stand-in */
     if(!alpha)out.alphaGone++;else{const has=!!alpha.querySelector('.pcard-cover.has-image');if(alphaCover&&!has)out.coverLost++;alphaCover||=has;}
-    if(beta&&op(beta)>0&&op(beta)<1)out.betaFade=true;
     /* some banner picture is fully shown on every frame: the old one stays under the new one until it is covered */
-    if(!imgs.some(i=>op(i)>=0.999&&i.complete&&i.naturalWidth))out.bannerBare++;
-    const fresh=imgs.find(i=>i.getAttribute('src')===${JSON.stringify(PNG_B)});if(fresh&&op(fresh)>0&&op(fresh)<1)out.bannerFade=true;}
+    if(!imgs.some(i=>op(i)>=0.999&&i.complete&&i.naturalWidth))out.bannerBare++;}
    await new Promise(r=>requestAnimationFrame(r));}
+  Element.prototype.animate=animate;
+  out.betaFade=fadedIn(q('.pcard [data-cover-title="Beta"]'));
+  out.bannerFade=fadedIn([...q('.pcard .pcard-banner').querySelectorAll('img')].find(i=>i.getAttribute('src')===${JSON.stringify(PNG_B)}));
   out.last={bio:!!q('.pcard [data-bio-edit]'),games:[...document.querySelectorAll('#main .pcard [data-cover-title]')].map(li=>li.dataset.coverTitle),banner:[...q('.pcard .pcard-banner').querySelectorAll('img')].map(i=>i.getAttribute('src')===${JSON.stringify(PNG_B)}?'B':'?')};
   return out;})()`);
  console.log('second visit, frame by frame:',JSON.stringify(seen));
