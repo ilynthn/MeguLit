@@ -51,7 +51,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | CI 装 playwright-core 1.49.1 用 runner 自带 Edge，让 60 个界面/阅读器 Playwright 测试真正运行；CI 上找不到 playwright 报错不再静默 SKIP | — | t3/ci-playwright | 12-08 | 在做 |
+| 魚魚棟 · Claude | CI 装 playwright-core 1.49.1 用 runner 自带 Edge，让 60 个界面/阅读器 Playwright 测试真正运行；CI 上找不到 playwright 报错不再静默 SKIP | — | t3/ci-playwright | 12-08 | 等 CI #2078 |
 | 魚魚棟 · Claude | 守卫测试：页面调用的服务动作必须都在 services/bridge.cjs 放行并有实现（#2064 漏三个动作只在桌面端报 UNKNOWN_ACTION），接入 pre-pr-check，查当前 open PR | — | t3/bridge-actions-guard | 12-08 | 在做 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 引擎内嵌统筹：docs/engine-coverage.md 新增「内嵌状态总览」，逐引擎、逐版本记对话框里有没有原文、谁在做、PR；早上按各引擎会话实际结果更新 | — | t3/engine-embed-overview | 12-08 | 草稿 #2019 |
