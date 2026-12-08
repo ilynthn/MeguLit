@@ -76,6 +76,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 
 /* 文档：平的纸，没有书脊 */
 .nwb[data-view="doc"] .nwb-page { border-radius: 10px; box-shadow: 0 22px 50px -20px rgba(0, 0, 0, .7), 0 0 0 1px rgba(0, 0, 0, .12); background-image: none; }
+/* 普通文档多页并排：页与页之间留一道缝；最后一屏不满时空出来的位置不画纸 */
+.nwb[data-view="doc"] .nwb-sheet { gap: var(--nwb-gap, 28px); }
+.nwb[data-view="doc"] .nwb-page-blank { visibility: hidden; }
 
 /* 插图整页 */
 .nwb-plate { display: grid; place-items: center; }
@@ -105,6 +108,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-error { margin: 0; margin-block-end: 1em; font-size: .78em; line-height: 1.7; color: var(--ink); text-indent: 0; white-space: pre-line; }
 .nwb .nw-img { margin-block: .6em; text-align: center; }
 .nwb .nw-img img { display: block; margin: 0 auto; max-width: 100%; max-height: calc(var(--nwb-page-h) - var(--nwb-margin) * 2); width: auto; height: auto; border-radius: 3px; cursor: zoom-in; }
+/* 竖排分页：插图块的宽度由内容撑开，百分比的 max-width 不起作用；按一页版心的宽度（减去图上下的留白）限住，几页并排的窄页上也不出版心 */
+.nwb[data-writing="v"]:not([data-view="flow"]) .nw-img img { max-width: calc(var(--nwb-page-w) - var(--nwb-margin) * 2 - 1.2em - 2px); }
 .nwb .nw-img summary { cursor: pointer; color: var(--ink-2); font-size: .8em; }
 .nwb .rd-t { cursor: pointer; }
 .nwb ruby rt { font-size: .5em; letter-spacing: 0; color: var(--ruby); }
