@@ -282,6 +282,11 @@ module.exports={
   /* Version-pinned diagnostic raw input only; does not grant roles, hide or embedding. */
   advhdInput:false,
   cmvsInput:false,
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; Softpal ADV, native/megulithook/PalMessage.h) the call of the host text
+     routine that draws the speaker's name is handed blanks while the dialogue line is hidden, and the name is said with its place
+     so the reader draws it there (core/engine-text-rows.cjs). Only where the build's script function table is recognised.
+     false = the kernel: only the dialogue stream is written back, the name is drawn by the game */
+  softpalMessage:false,
   fvpInput:false,
   minoriInput:false,
   spikechunsoftInput:false,

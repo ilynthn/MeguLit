@@ -103,6 +103,7 @@ const DOMAINS={
  'draw.catalogFacingPages':{bool:true,layer:'game'},
  'draw.advhdInput':{bool:true,layer:'version'},
  'draw.cmvsInput':{bool:true,layer:'version'},
+ 'draw.softpalMessage':{bool:true},
  'draw.fvpInput':{bool:true,layer:'version'},
  'draw.minoriInput':{bool:true,layer:'version'},
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
