@@ -4,10 +4,13 @@
    per line (2026-12-08: every engine PR touching a draw key conflicted on the whole line). Pure formatting: for every on/off
    combination of the draw keys the engines know (13 switches, 8192 profiles), each with and without roles / frames / a table,
    the settings object (its JSON, key order included: setProfile compares JSON), the control file and active are byte for byte
-   what they were. DIGEST was recorded from the file before the change (main a560945f0) with MEGULIT_GOLDEN_WRITE=1. */
+   what they were. DIGEST was recorded from the file before the change (main a560945f0) with MEGULIT_GOLDEN_WRITE=1.
+   Re-recorded when '#hidename' moved after the #role lines (#2113, validation/engine-draw-control-order.test.cjs): only the control
+   files with draw.hideNames on and #choiceframe / #role lines changed; every settings() object stayed the same.
+   Before the move: b3758062e7c0379055efc03c27a68562f1d49582bc0bc4b41e184a248646a5da */
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const ED=require('../core/engine-draw.cjs');
-const DIGEST='b3758062e7c0379055efc03c27a68562f1d49582bc0bc4b41e184a248646a5da';
+const DIGEST='7526229507741ec3e40c5c87903c770d608f0046dd754ebe8f8c61aab6bc733f';
 const SWITCHES=[['draw','roles'],['draw','embed'],['draw','embedTranslation'],['page','reportClear'],['draw','advhdInput'],['draw','cmvsInput'],['draw','fvpInput'],
  ['draw','minoriInput'],['draw','spikechunsoftInput'],['draw','unityUiHide'],['draw','hideNames'],['draw','namePlates'],['draw','embedAll']];
 const EXTRAS=[{},{draw:{viaRoles:['3d412,31e49=name','40000=choice','bad']},choice:{pageFrames:['^sel','x\ny',3]}},{draw:{engineTable:{engine:'mages',a:'1',b:[2,3],'bad key':1}}}];
