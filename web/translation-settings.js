@@ -249,11 +249,15 @@ function drawView(view,e,{locale,esc,max,enabled,engine}){
    游戏档案 slider like the previous lines above. The cuts come from the service (game_memory_preview: core/game-memory.cjs preview,
    the same function a request goes through), asked for once the page is up; this page only picks the step for the slider and draws it. */
 /* the sample, asked for once per learner language and shared by the preview and the estimate; get returns it when it is here, and
-   calls then when it arrives (English requests carry no Chinese renderings, so English learners get their own) */
+   calls then when it arrives (English requests carry no Chinese renderings, so English learners get their own). Asked once: an
+   answer without a sample (an older service, an error) is kept as none, and nothing is redrawn for it. Asking again from the
+   redraw it triggers looped without end and held the page (macOS settings screenshots on #1987, a fake api that answers {}). */
 export function memorySamples(load){
  const got=new Map(),waiting=new Set();
- return {get(lang,then){const key=lang==='en'?'en':'zh',sample=got.get(key);if(sample)return sample;if(then)waiting.add(then);
-  if(!got.has(key)){got.set(key,null);Promise.resolve(load(key)).then(v=>{if(v?.steps?.length)got.set(key,v);else got.delete(key);const calls=[...waiting];waiting.clear();for(const f of calls)f();},()=>got.delete(key));}
+ const settle=(key,value)=>{got.set(key,value);const calls=value?[...waiting]:[];waiting.clear();for(const f of calls)f();};
+ /* got: the sample, null while it is asked for, false when there is none */
+ return {get(lang,then){const key=lang==='en'?'en':'zh',have=got.get(key);if(have)return have;if(have===false)return null;if(then)waiting.add(then);
+  if(!got.has(key)){got.set(key,null);Promise.resolve().then(()=>load(key)).then(v=>settle(key,v?.steps?.length?v:false),()=>settle(key,false));}
   return null;}};
 }
 export function memoryStep(preview,budget){let found=null;for(const step of preview?.steps||[])if(step.from<=budget)found=step;return found;}

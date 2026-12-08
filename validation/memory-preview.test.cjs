@@ -92,3 +92,18 @@ test('the steps found by halving are what every budget sends; the preview has it
  const source=fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8'),draw=source.slice(source.indexOf('function drawMemory'),source.indexOf('export function mountMemoryPreview'));
  assert.doesNotMatch(draw,/\bcv-/);
 });
+
+/* CI on #1987: the macOS settings screenshots give the page a fake api that answers {} to anything it does not know. The sample was
+   asked for again from the redraw its empty answer triggered, without end, and the page never came back (CDP_TIMEOUT). */
+test('an answer without a sample is asked once and draws nothing; a sample is asked once and redraws the waiting views',async()=>{
+ const {memorySamples}=await page(),tick=()=>new Promise(r=>setTimeout(r,20));
+ /* the fake answers a sample from the 50th time on, so a page that keeps asking stops and fails here instead of hanging the run */
+ let asked=0,drawn=0;const empty=memorySamples(()=>{asked++;return asked>50?memory.preview('zh'):{};});
+ const show=()=>{drawn++;empty.get('zh',show);};show();await tick();
+ assert.equal(asked,1,'asked once');assert.equal(drawn,1,'not redrawn for an empty answer');assert.equal(empty.get('zh',show),null);
+ let failed=0;const broken=memorySamples(()=>{failed++;throw Error('UNKNOWN_ACTION');});broken.get('zh',()=>{});await tick();broken.get('zh',()=>{});await tick();
+ assert.equal(failed,1,'a failed request is not repeated');
+ asked=0;let a=0,b=0;const real=memorySamples(lang=>{asked++;return memory.preview(lang);});
+ real.get('zh',()=>a++);real.get('zh',()=>b++);await tick();
+ assert.equal(asked,1);assert.deepEqual([a,b],[1,1],'both views waiting are redrawn');assert.ok(real.get('zh').steps.length);
+});
