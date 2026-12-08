@@ -88,7 +88,12 @@ function xp3Scenes(file,test){let t;try{t=xp3.list(file);}catch{return [];}if(!t
  const flagged=t.files.filter(e=>e.encrypted&&test(e.name)),open=flagged.length>0&&plain(flagged[0]);
  // E449 a cx archive of a title GARbro knows is decrypted with that title's filter (cx-filter.cjs).
  const cx=flagged.length&&!open?require('./cx-filter.cjs').forArchive(file):null;
- return t.files.filter(e=>(!e.encrypted||open||cx)&&test(e.name)).map(e=>({name:path.basename(e.name.replace(/\\/g,'/')),read:()=>e.encrypted?xp3.read(file,e,open?null:cx):readUnflagged(xp3.read(file,e),e.hash)}));}
+ const kept=t.files.filter(e=>(!e.encrypted||open||cx)&&test(e.name)),decrypt=e=>e.encrypted?(open?null:cx):undefined;
+ /* 2026-12-08 (perf): the scenes of an archive are read together, in one open of it (xp3.readMany), when the first one is asked
+    for; a scene asked in a later task, or after that read failed, is read on its own as before */
+ let batch=null;const raw=(e,i)=>{if(!batch){try{batch=xp3.readMany(file,kept.map(x=>[x,decrypt(x)]));setImmediate(()=>{batch=null;});}catch{return xp3.read(file,e,decrypt(e));}}
+  const r=batch[i];if(r.error)throw r.error;return r.data;};
+ return kept.map((e,i)=>({name:path.basename(e.name.replace(/\\/g,'/')),read:()=>e.encrypted?raw(e,i):readUnflagged(raw(e,i),e.hash)}));}
 /* Unflagged XP3 scripts can use the low byte of their original Adler-32 as a mask. */
 function readUnflagged(data,hash){
  if(hash===undefined)return unscramble(data);

@@ -41,7 +41,17 @@ function yuzNames(fd,index){const c=chunks(index,0,index.length).find(c=>/^(?:se
 // decrypt: a cx filter (cx-filter.cjs) applied to an encrypted entry's whole unpacked data.
 function read(file,entry,decrypt){
  const fd=fs.openSync(file,'r');
- try{const parts=entry.segments.map(s=>{const b=Buffer.alloc(s.packed);fs.readSync(fd,b,0,s.packed,s.offset);return s.zlib?zlib.inflateSync(b):b;});const out=Buffer.concat(parts);if(decrypt&&entry.encrypted)decrypt(entry.hash>>>0,0,out,0,out.length,entry);return out;}finally{fs.closeSync(fd);}
+ try{return readOpen(fd,entry,decrypt);}finally{fs.closeSync(fd);}
+}
+function readOpen(fd,entry,decrypt){const parts=entry.segments.map(s=>{const b=Buffer.alloc(s.packed);fs.readSync(fd,b,0,s.packed,s.offset);return s.zlib?zlib.inflateSync(b):b;});const out=Buffer.concat(parts);if(decrypt&&entry.encrypted)decrypt(entry.hash>>>0,0,out,0,out.length,entry);return out;}
+/* 2026-12-08 (perf, docs/perf-baseline.md): several entries in one open of the archive, in file order (reading the scripts of
+   an archive one open each spent a quarter of the time in open/close on Windows). jobs: [[entry, decrypt]]; each result is
+   {data} or the {error} read() would have thrown. One open is one snapshot: an archive replaced afterwards is not mixed in. */
+function readMany(file,jobs){
+ const fd=fs.openSync(file,'r'),out=new Array(jobs.length);
+ try{const order=jobs.map((_,i)=>i).sort((a,b)=>(jobs[a][0].segments[0]?.offset??0)-(jobs[b][0].segments[0]?.offset??0));
+  for(const i of order){const [entry,decrypt]=jobs[i];try{out[i]={data:readOpen(fd,entry,decrypt)};}catch(error){out[i]={error};}}
+  return out;}finally{fs.closeSync(fd);}
 }
 // Text of a script file: UTF-16LE with BOM, UTF-8 with BOM, or Shift-JIS / GBK guessed by the caller.
 function decodeText(buf){
@@ -59,4 +69,4 @@ function hxChunk(file){let fd;try{fd=fs.openSync(file,'r');const index=readIndex
 function rawEntries(file,{filter=()=>true,max=16<<20,limit=4000}={}){const t=list(file);if(!t)return null;const out=[];
  for(const e of t.files){if(out.length>=limit)break;if(!filter(e.name)||e.size>max||!e.segments.length)continue;try{out.push({name:e.name,data:read(file,e),encrypted:!!e.encrypted});}catch{}}
  return out;}
-module.exports={list,read,decodeText,MAGIC,indexTags,hxChunk,rawEntries};
+module.exports={list,read,readMany,decodeText,MAGIC,indexTags,hxChunk,rawEntries};
