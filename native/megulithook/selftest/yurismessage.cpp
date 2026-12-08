@@ -327,6 +327,56 @@ int main() {
     YurisMessage::On = 0;
 #endif
   }
+  // the backlog page (YurisBacklog.h): the two labels come in the yuris table line of the control file
+  {
+    using namespace YurisBacklog;
+    auto table = [](const std::wstring &text) { std::string raw = "\xff\xfe"; raw.append((const char *)text.data(), text.size() * 2); return FromControl((const unsigned char *)raw.data(), raw.size()); };
+    Config c = table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END\r\n");
+    Check(c.on && !strcmp(c.open, "ES.LOG.INIT") && !strcmp(c.close, "ES.LOG.END"), "backlog: the two labels of the table line");
+    Check(table(L"#cfg yurisMessage=1\r\n#table yuris nameCg=1 logOpen=ES.LOG.INIT nameFile=29 logClose=ES.LOG.END\r\n").on, "backlog: other fields of the line are left to their features");
+    Check(!table(L"#cfg yurisMessage=1\r\n").on && !table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT\r\n").on, "backlog: no line, or one label only, is off");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.INIT\r\n").on && !table(L"#cfg yurisMessage=1\r\n#table yuris logOpen=a+b logClose=c\r\n").on, "backlog: the same label twice, or other characters, are refused");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table bgi logOpen=ES.LOG.INIT logClose=ES.LOG.END\r\n").on, "backlog: another engine's table is not read");
+    Check(At(c, "es.log.init") == Open && At(c, "ES.LOG.END") == Close && At(c, "ES.LOG.LOOP") == None && At(c, "ES.SEL.SET") == None && At(Config(), "ES.LOG.INIT") == None, "backlog: the page's labels, not other routines, nothing without the table");
+    Check(!strcmp(Line(Open), "ToMe_ENGINE_LOG engine=yuris ev=open") && !strcmp(Line(Close), "ToMe_ENGINE_LOG engine=yuris ev=close"), "backlog: the lines of the backlog channel");
+#ifdef _M_IX86
+    // through the GOSUB hook, the way the mode manager calls the labels: page up, a glyph of the hidden current line, page down
+    static unsigned char types[64]; static const char *values[32];
+    YurisMessage::Call.typeTable = (std::uint32_t)(uintptr_t)types; YurisMessage::Call.valueTable = (std::uint32_t)(uintptr_t)values; YurisMessage::Call.params = 10;
+    unsigned char out[0x2000]; TextBuffer read{out, 0}; uintptr_t role = 0;
+    const std::string current = "\x82\xb1\x82\xb1\x82\xcd"; // ここは: the current line, hidden at the rasterizer
+    YurisMessage::On = 1; YurisMessage::HideShown = current; YurisMessage::HideReadings.clear(); YurisMessage::HideMarks = false; YurisMessage::HideRuns.Reset(); YurisMessage::Hiding = 1;
+    Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "backlog: the current line is blanked in the dialogue box");
+    YurisMessage::Log = c; Logs.clear();
+    values[3] = "ES.LOG.INIT"; types[0] = 3; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=open" && YurisMessage::LogOpen == 1 && read.size == 0, "backlog: the page coming up is said, and it is no choice");
+    YurisMessage::HideRuns.Reset();
+    Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) == nullptr, "backlog: with the page up the current line's row keeps the game's text");
+    values[3] = "ES.LOG.LOOP"; Logs.clear(); YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(Logs.empty() && YurisMessage::LogOpen == 1, "backlog: the page's other routines say nothing");
+    values[3] = "ES.LOG.END"; YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+    Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_LOG engine=yuris ev=close" && YurisMessage::LogOpen == 0, "backlog: the page going away is said");
+    YurisMessage::HideRuns.Reset();
+    Check(YurisMessage::Glyph((const unsigned char *)current.c_str()) != nullptr, "backlog: after the page the hide is back");
+    /* the equivalence with base: no logOpen / logClose in the table, every GOSUB (the page's labels, a choice, other routines)
+       is read exactly as before (the choice the same text, no line said, nothing switched) */
+    {
+      const char *first = "\x94\xdb\x92\xe8\x82\xb7\x82\xe9"; values[4] = first; types[21] = 4;
+      bool same = true;
+      for (const wchar_t *file : {L"#cfg yurisMessage=1\r\n", L"#cfg yurisMessage=1\r\n#table yuris nameCg=1\r\n", L"#cfg yurisMessage=1\r\n#table yuris logOpen=ES.LOG.INIT\r\n"}) {
+        YurisMessage::Log = table(file); same = same && !YurisMessage::Log.on;
+        for (const char *label : {"ES.LOG.INIT", "ES.LOG.END", "ES.SEL.SET", "es.SND"}) {
+          values[3] = label; Logs.clear(); read.size = 0; YurisMessage::LogOpen = 0;
+          YurisMessage::ChoiceText(nullptr, nullptr, &read, &role);
+          bool choice = !_stricmp(label, "ES.SEL.SET");
+          same = same && Logs.empty() && YurisMessage::LogOpen == 0 && (choice ? std::string((char *)out, read.size) == first : read.size == 0);
+        }
+      }
+      Check(same, "backlog: without the two labels every GOSUB is read as on base, nothing is said");
+    }
+    YurisMessage::On = 0; YurisMessage::Hiding = 0; YurisMessage::Log = Config();
+#endif
+  }
   printf("yuris message: %d failure(s)\n", Failures);
   return Failures;
 }

@@ -25,6 +25,7 @@
 #include "YurisMessageSig.h"
 #include "YurisMessageHide.h"
 #include "YurisNamePlate.h"
+#include "YurisBacklog.h"
 namespace YurisMessage {
 static YurisMessageSig::Hit Sig;
 static uintptr_t ReturnAt = 0;
@@ -42,6 +43,8 @@ static std::string HideShown; static std::vector<std::string> HideReadings; stat
 static YurisNamePlate::Config Plate; static uintptr_t HandlerTable = 0, CodeVa = 0, CodeEnd = 0, CgAt = 0; static volatile LONG CgHooked = 0;
 static volatile LONG Covered = 0, Placed = 0; static std::string CoverName; // the line is hidden or written back; the name it starts with
 static YurisMessageHide::Runs HideRuns;
+// the game's backlog page (YurisBacklog.h): this build's two labels, and whether the page is up
+static YurisBacklog::Config Log; static volatile LONG LogOpen = 0;
 
 // The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
 static bool Owns() { return On != 0 && Hooked != 0; }
@@ -73,6 +76,7 @@ static std::string RunAt(const unsigned char *ch) {
 // Called by the glyph loop hook for every character the engine is about to rasterize: what to draw instead, or null
 static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
   if (!Hiding) { HideRuns.Reset(); return nullptr; }
+  if (LogOpen) return nullptr; // the backlog page keeps the game's text, the current line's row too
   bool utf8 = Codepage == CP_UTF8;
   AcquireSRWLockShared(&HideLock);
   bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt), marks = HideMarks;
@@ -158,8 +162,20 @@ static size_t ChoiceUnsafe(char *out, size_t cap) {
   }
   return n;
 }
+// the backlog page: the GOSUB's label, evaluated, against this build's two labels
+static void LogUnsafe() {
+  const unsigned char *types = (const unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
+  size_t limit = Call.typeTable > Call.valueTable && (Call.typeTable - Call.valueTable) / 4 < 256 ? (Call.typeTable - Call.valueTable) / 4 : 256;
+  unsigned label = types[0];
+  if (!label || label >= limit || !values[label]) return;
+  YurisBacklog::Event e = YurisBacklog::At(Log, values[label]);
+  if (e == YurisBacklog::None) return;
+  InterlockedExchange(&LogOpen, e == YurisBacklog::Open ? 1 : 0);
+  Msg::Log("%s", YurisBacklog::Line(e));
+}
 static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *split) {
   if (!On) return;
+  if (Log.on) { __try { LogUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
   static char options[0x1800]; size_t n = 0;
   __try { n = ChoiceUnsafe(options, sizeof options); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
   if (!n) return;
@@ -260,6 +276,8 @@ static bool Asked() {
   if (!ok || !ParseControl(raw, got)) return false;
   YurisNamePlate::Config next = ParseTable(raw, got);
   if (memcmp(&next, &Plate, sizeof next)) Plate = next; // the script thread reads it: written only when it changes
+  YurisBacklog::Config log = YurisBacklog::FromControl(raw, got);
+  if (memcmp(&log, &Log, sizeof log)) Log = log; // the script thread reads it: written only when it changes
   return true;
 }
 static bool Install() {
@@ -314,7 +332,7 @@ static DWORD WINAPI Watch(void *) {
     if (asked && DrawWanted) InterlockedExchange(DrawWanted, 1); // the glyph loop hook goes in with it, for the hide
     InterlockedExchange(&On, asked && Install() ? 1 : 0);
     if (On) InstallPlate();
-    if (!asked) InterlockedExchange(&Hiding, 0);
+    if (!asked) { InterlockedExchange(&Hiding, 0); InterlockedExchange(&LogOpen, 0); }
     Sleep(2000);
   }
 }
