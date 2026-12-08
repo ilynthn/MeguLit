@@ -544,6 +544,33 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await settled('从右往左');
     assert.deepEqual(await ev('shown()'), [5, 4], '右页在前');
 
+    /* ---------- 宽窗口里用户选了「单页」（#2000 的每屏页数）：一次翻一页，按单页卷 ---------- */
+    state = await ev(`mount({ layout: { book: { cols: 1 } } })`);
+    assert.deepEqual([state.cols, state.spread], [1, false], '选了单页：一屏一页');
+    await ev('book.jumpTo(3)');
+    const chosen = await ev(`slot('center')`);
+    assert.deepEqual(await ev(`[...document.querySelectorAll('.nwb-book .nwb-slot')].map(slot => slot.dataset.side)`), ['center']);
+    const keyedOne = await ev(`book.key(new KeyboardEvent('keydown', { key: 'ArrowRight' })), { cursor: book.state().cursor, curl: curl(), single: Boolean(document.querySelector('.nwb-book [data-single][data-hinge]')) }`);
+    assert.equal(keyedOne.cursor, 4, '选了单页：按 → 翻一页');
+    assert.ok(keyedOne.curl && keyedOne.curl.hinge === 'left' && !keyedOne.curl.lay && keyedOne.single, '选了单页：按单页卷（装订边在左、纸背翻过装订边就看不见）');
+    await settled('选了单页按 →');
+    assert.deepEqual(await ev('shown()'), [4]);
+    /* 底栏浮出来会压到下面的页角（#2036 里让开），这里从页边靠下的地方抓 */
+    await mouse('mouseMoved', chosen.right - 6, chosen.bottom - 130);
+    await mouse('mousePressed', chosen.right - 6, chosen.bottom - 130);
+    await glide(chosen.left + 60, chosen.bottom - 160, 12, 40);
+    await still();
+    curl = await ev('curl()');
+    near(curl.point.x, 60, 1, '选了单页：抓住的点在指针下');
+    await mouse('mouseReleased', chosen.left + 60, chosen.bottom - 160, 200);
+    assert.equal((await ev('book.state()')).cursor, 5, '选了单页：拖过去翻一页');
+    await mouse('mouseMoved', 700, 300);
+    await settled('选了单页拖过去');
+    await ev(`book.key(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))`);
+    assert.equal(await ev('curl()?.lay'), true, '选了单页：往前翻是前一页从装订边盖回来');
+    await settled('选了单页往前');
+    assert.deepEqual(await ev('shown()'), [4]);
+
     /* ---------- 窄窗口单页：往后翻这一页卷走；往前翻前一页从装订边盖回来，折线跟着指针 ---------- */
     await size(760, 900);
     state = await ev('mount()');
