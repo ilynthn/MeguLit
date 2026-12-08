@@ -68,15 +68,18 @@ const PAGE_SCRIPT=String.raw`(function(){
     their clicks stay the game's. The reader draws the text in place from the reported character boxes. */
  var UI_HIDE='.chara_name_area,.glink_button';
  function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide&&!S.cfg.embed;}
- function uiStyle(){var h=document.documentElement;if(!uiHiding()){if(h&&h.hasAttribute&&h.hasAttribute('data-megulit-uihide'))h.removeAttribute('data-megulit-uihide');return;}ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html[data-megulit-uihide] '+q+',html[data-megulit-uihide] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
-  if(h)h.setAttribute('data-megulit-uihide','');}
+ /* the name area only with the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs: cfg.names); the glink choices with draw.webUiHide alone */
+ function uiNames(){return uiHiding()&&S.cfg.names===true;}
+ function uiAttr(q){return q==='.chara_name_area'?'data-megulit-uinames':'data-megulit-uihide';}
+ function uiStyle(){var h=document.documentElement;if(h&&h.hasAttribute&&!uiNames()&&h.hasAttribute('data-megulit-uinames'))h.removeAttribute('data-megulit-uinames');if(!uiHiding()){if(h&&h.hasAttribute&&h.hasAttribute('data-megulit-uihide'))h.removeAttribute('data-megulit-uihide');return;}ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html['+uiAttr(q)+'] '+q+',html['+uiAttr(q)+'] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
+  if(h){h.setAttribute('data-megulit-uihide','');if(uiNames())h.setAttribute('data-megulit-uinames','');}}
  function mixed(el){return tyrano(el)&&(!!el.querySelector(UI_TEXT)||nameAreas().some(function(a){return a&&el.contains(a);}));}
- function apply(){uiStyle();var can=S.on&&!S.cfg.embed&&S.el&&(!mixed(S.el)||uiHiding())&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
+ function apply(){uiStyle();var can=S.on&&!S.cfg.embed&&S.el&&(!mixed(S.el)||uiHiding()&&(uiNames()||!nameAreas().concat(Array.from(S.el.querySelectorAll('.chara_name_area'))).some(function(a){return a&&S.el.contains(a);})))&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
   if(can){ensureStyle();S.el.setAttribute('data-megulit-hide','');}}
  function transparent(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return c==='transparent';var p=m[1].split(/[ ,\/]+/).filter(Boolean);return p.length>=4&&+p[3]===0;}
  function fits(m){if(!m||!m.rects.length||m.text.length>4000||m.rects.length>4000)return false;var cs=Array.from(m.text.replace(/\n/g,''));return cs.length===m.rects.length&&cs.every(function(c){var cp=c.codePointAt(0);return cp<0xd800||cp>0xdfff;});}
  function measure(el,body){
-  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&!S.cfg.embed&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(UI_HIDE),prevTop=null,w=walker(el,body);
+  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&!S.cfg.embed&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(uiNames()?UI_HIDE:'.glink_button'),prevTop=null,w=walker(el,body);
   for(var n;(n=w.nextNode());){var p=n.parentElement,cs=getComputedStyle(p);if(!painted(p))continue;
    if(hidden&&!(transparent(cs.color)&&transparent(cs.webkitTextFillColor||cs.color)||transparent(cs.webkitTextFillColor)))hidden=false;
    var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1,ch=d.substr(i,len);
@@ -146,7 +149,7 @@ const PAGE_SCRIPT=String.raw`(function(){
  }catch(e){}}
  setInterval(function(){uiScan();if(S.on)later();},300);
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){restoreEmbed();clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true};if(S.cfg.roles&&!cfg.roles)clearUi();if(S.cfg.embed!==cfg.embed||S.cfg.zh!==cfg.zh){restoreEmbed();clearBody();}S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true,names:c.names===true};if(S.cfg.roles&&!cfg.roles)clearUi();if(S.cfg.embed!==cfg.embed||S.cfg.zh!==cfg.zh){restoreEmbed();clearBody();}S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);S.emb={};S.order=[];S.asked={};},
   embed:function(k,e){k=String(k||'');if(!k)return;if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:Array.isArray(e&&e.ruby)?e.ruby:[],zh:String(e&&e.zh||'')};while(S.order.length>64)delete S.emb[S.order.shift()];if(S.cfg.embed){clearTimeout(S.embTimer);S.embTimer=setTimeout(embTry,0);}}};
  function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);later();}
@@ -230,7 +233,7 @@ class WebTextPath{
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
  sync(c){if(this.stopped)return Promise.resolve();return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(this.on?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (this.on?'true':'false')+');');}
  /* engine-draw (core/engine-draw.cjs): roles / embed switches and one sentence's replacement for the RPG Maker reader */
- async drawConfig(cfg){const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,...(cfg?.webUiHide===true?{uiHide:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
+ async drawConfig(cfg){const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,...(cfg?.webUiHide===true?{uiHide:true}:{}),...(cfg?.webUiHide===true&&cfg?.names===true?{names:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async drawEmbed(key,o={}){if(this.stopped)return;const e={ruby:Array.isArray(o.ruby)?o.ruby:[],zh:String(o.zh||'')},js='window.__megulitRpgm&&window.__megulitRpgm.embed('+JSON.stringify(String(key||''))+','+JSON.stringify(e)+');window.__megulitText&&window.__megulitText.embed&&window.__megulitText.embed('+JSON.stringify(String(key||''))+','+JSON.stringify(e)+')';for(const p of this.pages.values())await this.evaluate(p,js);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}

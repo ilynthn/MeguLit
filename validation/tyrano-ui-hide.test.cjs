@@ -41,7 +41,7 @@ async function rig(cfg){
 const clear='rgba(0, 0, 0, 0)';
 
 domTest('hidden original: the name area and the choices show no text from their first frame; the reader draws them in place',async()=>{
- const r=await rig({roles:true,uiHide:true});
+ const r=await rig({roles:true,uiHide:true,names:true});
  try{
   await r.say();const first=await r.choose();
   assert.deepEqual(first,[[clear,clear],[clear,clear]],'a choice is transparent in the task that inserts it');
@@ -55,7 +55,7 @@ domTest('hidden original: the name area and the choices show no text from their 
 });
 
 domTest('the choices removed after a click take the reader\'s copies away; showing the original gives the game its colours back',async()=>{
- const r=await rig({roles:true,uiHide:true});
+ const r=await rig({roles:true,uiHide:true,names:true});
  try{
   await r.say();await r.choose();await r.settle();assert.equal(r.extras().length,3);
   await r.page.evaluate(()=>document.querySelectorAll('.glink_button').forEach(b=>b.remove()));await r.settle();
@@ -75,5 +75,19 @@ domTest('default (no draw.webUiHide): names and choices keep the game\'s text an
   assert.equal(await r.colour('.chara_name_area'),'rgb(255, 255, 255)');
   await r.settle();assert.deepEqual(r.extras(),[]);
   assert.ok(r.ui.some(m=>m.role==='choice'&&m.text==='行く'),'choice annotated beside');
+ }finally{await r.close();}
+});
+
+domTest('名字牌也换成 MeguLit 的字 off (no cfg.names): the name area keeps the game\'s text, the choices are still hidden and placed',async()=>{
+ const r=await rig({roles:true,uiHide:true});
+ try{
+  await r.say();const first=await r.choose();
+  assert.deepEqual(first,[[clear,clear],[clear,clear]],'the choices are transparent from their first frame');
+  assert.equal(await r.colour('.chara_name_area'),'rgb(255, 255, 255)','the game shows its own name');
+  await r.settle();
+  assert.deepEqual(r.extras().map(e=>[e.kind,e.text]),[['o','行く'],['o','残る']],'the reader draws no name over the game\'s');
+  assert.ok(r.ui.some(m=>m.role==='name'&&m.text==='あかね'),'the visible name is annotated beside as before');
+  await r.page.evaluate(()=>__megulitText.config({roles:true,uiHide:true,names:true}));await r.settle();
+  assert.equal(await r.colour('.chara_name_area'),clear,'switched on: the name hides');assert.deepEqual(r.extras().map(e=>e.text).sort(),['あかね','残る','行く'].sort());
  }finally{await r.close();}
 });
