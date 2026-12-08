@@ -1,0 +1,612 @@
+/* MeguLit 2026-12-08: LunaHook's emulators/yuzu.cpp (GPL-3.0, pinned tree f72381db plus upstream f040e9ec7, the signature and
+   boot-log layout of a newer Eden build) with one addition, the guest-string write-back (GuestText.h, GuestTextHook.h,
+   YuzuGuestText.h). A hook that reads one whole string straight from guest memory, and a hook whose reader reads an IL2CPP
+   System.String object (LunaHook's ReadUnityString, and the reader of the setters YuzuGuestText.h lists), are made EMBED_ABLE
+   once the running title is known: the bridge's blanked answer is laid over that guest string, so hide mode hides text the game
+   draws inside the emulated machine, on yuzu and on every fork this file attaches to (suyu, sudachi, sumi, citron, Eden). A hook
+   with any other reader function of its own, a per-character hook and every hook of an unidentified title are created exactly
+   as before. build-x64.cmd copies this file over emulators/yuzu.cpp. */
+#include "yuzu.h"
+#include "yuzu_1.h"
+#include "JIT_Keeper.hpp"
+#include "YuzuGuestText.h"
+#include "GuestText.h"
+bool check_embed_able(const ThreadParam &tp);
+extern ThreadParam MeguLitEmbedTp; /* texthook.cc: the stream of the embed function being called */
+
+namespace
+{
+    auto idxDescriptor = 2;
+    auto idxEntrypoint = 3;
+
+    uintptr_t getRegisterBlock()
+    {
+        // Dynarmic::Backend::X64::EmitX64::RegisterBlock
+        auto RegisterBlockSig1 = "E8 ?? ?? ?? ?? 4? 8B ?? 4? 8B ?? 4? 8B ?? E8 ?? ?? ?? ?? 4? 89?? 4? 8B???? ???????? 4? 89?? ?? 4? 8B?? 4? 89";
+        auto RegisterBlock = find_pattern(RegisterBlockSig1, processStartAddress, processStopAddress);
+        if (RegisterBlock)
+        {
+            auto beginSubSig1 = "CC 40 5? 5? 5?";
+            auto subs = find_pattern(beginSubSig1, RegisterBlock - 0x400, RegisterBlock);
+            if (subs)
+                return subs + 1;
+        }
+
+        auto PatchSig1 = "4????? 4????? 4????? FF?? ?? 4????? ?? 4????? 75 ?? 4????? ?? 4????? ?? 4?";
+        auto Patch = find_pattern(PatchSig1, processStartAddress, processStopAddress);
+        if (Patch)
+        {
+            BYTE sig3[] = {0x48, 0x83, 0xec, XX, 0x48};
+            auto subs = reverseFindBytes(sig3, sizeof(sig3), Patch - 0x80, Patch, 0, true);
+            if (subs)
+            {
+                idxDescriptor = 1;
+                idxEntrypoint = 2;
+                return subs;
+            }
+        }
+
+        // citron-neo 2026-04-17
+        BYTE sig3[] = {
+            0xff, 0x50, 0x10,
+            0x48, 0x8B, XX, XX, XX,
+            0x48, 0x83, 0xfa, 0x0f,
+            0x76, XX,
+            0x48, 0x8b, XX, XX, XX,
+            0x48, 0xff, 0xc2,
+            0x48, 0x81, 0xfa, 0x00, 0x10, 0x00, 0x00,
+            0x72, XX,
+            0x48, 0x8b, 0x48, 0xf8,
+            0x48, 0x2b, 0xc1,
+            0x48, 0x83, 0xe8, 0x08,
+            0x48, 0x83, 0xf8, 0x1f,
+            0x77, XX,
+            0x48, 0x83, 0xc2, 0x27,
+            0xeb, XX,
+            0xb9, 0x05, 0x00, 0x00, 0x00,
+            0xcd, 0x29 // int 29, 约等于invoke_watson
+        };
+        RegisterBlock = MemDbg::findBytes(sig3, sizeof(sig3), processStartAddress, processStopAddress);
+        if (RegisterBlock)
+        {
+            auto addr = MemDbg::findEnclosingAlignedFunction(RegisterBlock, 0x40);
+            if (addr)
+                return addr;
+        }
+
+        BYTE sig4[] = {
+            // Eden-Windows-v0.0.4-rc3-amd64-msvc-standard
+            0xff, 0x50, 0x10,
+            0x48, 0x8B, XX, XX, XX,
+            0x48, 0x83, 0xfa, 0x0f,
+            0x76, XX,
+            0x48, 0x8b, XX, XX, XX,
+            0x48, 0xff, 0xc2,
+            0x48, 0x8b, 0xc1,
+            0x48, 0x81, 0xfa, 0x00, 0x10, 0x00, 0x00,
+            0x72, XX,
+            0x48, 0x8b, 0x49, 0xf8,
+            0x48, 0x83, 0xc2, 0x27,
+            0x48, 0x2b, 0xc1,
+            0x48, 0x83, 0xe8, 0x08,
+            0x48, 0x83, 0xf8, 0x1f,
+            0x76, XX,
+            0X45, 0x33, 0xc9,
+            0x48, XX4, XX4,
+            0x45, 0x33, 0xc0,
+            0x33, 0xd2,
+            0x33, 0xc9,
+            0xff, 0x15 //_invoke_watson
+        };
+
+        BYTE sig5[] = {
+            // Eden-Windows-v0.2.0-amd64-msvc-standard
+            0xff, 0x50, 0x10,
+            0x48, 0x8B, XX, XX, XX,
+            0x48, 0x83, 0xf8, 0x10,
+            0x72, XX,
+            0x48, 0x8b, XX, XX, XX,
+            0x48, 0x8d, 0x50, 0x01,
+            0x48, 0x81, 0xfa, 0x00, 0x10, 0x00, 0x00,
+            0x72, XX,
+            0x4c, 0x8b, 0x41, 0xf8,
+            0x48, 0x83, 0xc1, 0xf8,
+            0x4c, 0x29, 0xc1,
+            0x48, 0x83, 0xf9, 0x20,
+            0x73, XX,
+            0X48, 0x83, 0xc0, 0x28,
+            0x48, 0x89, 0xc2,
+            0x4c, 0x89, 0xc1,
+            0xe8, XX4};
+
+        BYTE sig6[] = {
+            // Eden-Windows-ef22d01ad2-amd64-msvc-standard
+            0xff, 0x50, 0x10,
+            0x48, 0x8B, XX, XX, XX,
+            0x48, 0x83, 0xf8, 0x10,
+            0x72, XX,
+            0x48, 0x8b, XX, XX, XX,
+            0x48, 0x8d, 0x50, 0x01,
+            0x48, 0x81, 0xfa, 0x00, 0x10, 0x00, 0x00,
+            0x72, XX,
+            0x4c, 0x8b, 0x41, 0xf8,
+            0x48, 0x83, 0xc1, 0xf8,
+            0x4c, 0x29, 0xc1,
+            0x48, 0x83, 0xf9, 0x20,
+            0x0f, 0x83, XX4,
+            0X48, 0x83, 0xc0, 0x28,
+            0x48, 0x89, 0xc2,
+            0x4c, 0x89, 0xc1,
+            0xe8, XX4};
+        RegisterBlock = MemDbg::findBytes(sig4, sizeof(sig4), processStartAddress, processStopAddress);
+        if (!RegisterBlock)
+            RegisterBlock = MemDbg::findBytes(sig5, sizeof(sig5), processStartAddress, processStopAddress);
+        if (!RegisterBlock)
+            RegisterBlock = MemDbg::findBytes(sig6, sizeof(sig6), processStartAddress, processStopAddress);
+        if (RegisterBlock)
+        {
+            auto addr = MemDbg::findEnclosingAlignedFunction(RegisterBlock, 0x40);
+            if (addr)
+                return addr;
+            BYTE ff[] = {0x40, 0x53, 0x55, 0x56, 0x57}; // Eden-Windows-v0.0.4-amd64-msvc-standard
+            addr = reverseFindBytes(ff, sizeof(ff), RegisterBlock - 0x40, RegisterBlock, 0, true);
+            if (addr)
+                return addr;
+        }
+        return 0;
+    }
+
+    std::unordered_map<DWORD, emfuncinfo> emfunctionhooks;
+
+    struct GameInfo
+    {
+        std::string name{""};
+        uint64_t id{0};
+        std::string version{""};
+        uint32_t eden_startup_addr_offset = 0;
+    } game_info;
+    bool checkiscurrentgame(const emfuncinfo &em)
+    {
+        if ((game_info.version.size()) && game_info.name.size() && (game_info.id != 0))
+        {
+            // 判断是有效的info
+            auto checkversion = (em._version == 0) || (std::string(em._version) == (game_info.version));
+            bool checkid;
+
+            auto visitf = [&](auto &&_ids)
+            {
+                using T = std::decay_t<decltype(_ids)>;
+                if constexpr (std::is_same_v<T, uint64_t>)
+                {
+                    checkid = _ids == game_info.id;
+                }
+                else if constexpr (std::is_same_v<T, std::vector<uint64_t>>)
+                {
+                    checkid = std::any_of(_ids.begin(), _ids.end(), [=](uint64_t _id)
+                                          { return _id == game_info.id; });
+                }
+            };
+            std::visit(visitf, em._id);
+
+            return checkid && checkversion;
+        }
+        else
+        {
+            // 加载游戏后在hook，没有办法获取id。
+            // 标题里没有id，只有version，没啥必要判断了，直接true得了。
+            return true;
+        }
+    }
+}
+namespace
+{
+    std::string ull2hex(uint64_t u)
+    {
+        std::stringstream num;
+        num << std::uppercase
+            << std::hex
+            << std::setw(16)
+            << std::setfill('0')
+            << u;
+        return num.str();
+    }
+}
+namespace
+{
+    bool LOG_INFO()
+    {
+        // 其中，部分版本的target是放在string_view里的，部分版本的target是个裸char*指针。
+        static const char target[] = "Booting game: {:016X} | {} | {}";
+        auto addr = MemDbg::findBytes(target, sizeof(target), processStartAddress, processStopAddress);
+        if (!addr)
+            return false;
+        auto laddr = MemDbg::find_leaorpush_addr(addr, processStartAddress, processStopAddress);
+        if (!laddr)
+            return false;
+        /*
+.text:0000000140B117B2 48 8D 05 67 EB 51 00                          lea     rax, aBootingGame016 ; "Booting game: {:016X} | {} | {}"
+.text:0000000140B117B9 48 89 44 24 28                                mov     qword ptr [rsp+420h+var_3F8], rax
+.text:0000000140B117BE 48 8D 05 DB EA 51 00                          lea     rax, aBootgame  ; "BootGame"
+.text:0000000140B117C5 48 89 44 24 20                                mov     [rsp+420h+Reserved], rax
+.text:0000000140B117CA 41 B9 5B 08 00 00                             mov     r9d, 85Bh
+.text:0000000140B117D0 4D 8B C2                                      mov     r8, r10
+.text:0000000140B117D3 B2 02                                         mov     dl, 2
+.text:0000000140B117D5 B1 52                                         mov     cl, 52h ; 'R'
+.text:0000000140B117D5                               ;   } // starts at 140B11600
+.text:0000000140B117D7                               ;   try {
+.text:0000000140B117D7 E8 44 55 73 FF                                call    sub_140246D20
+        */
+        BYTE sig[] = {
+            0xb2, XX,
+            0xb1, XX,
+            0xe8, XX4};
+        BYTE sig2[] = {
+            0xb1, XX,
+            0xb2, XX,
+            0x41, 0xB9, XX4,
+            0xe8, XX4};
+        BYTE sig3[] = {
+            0xb2, 0x02,
+            0x48, 0x89, XX, XX, XX,
+            0x4c, 0x89, XX, XX, XX,
+            0x48, XX4, XX4,
+            0xe8, XX4};
+        auto addr1 = MemDbg::findBytes(sig, sizeof(sig), laddr, laddr + 0x100);
+        auto addr2 = MemDbg::findBytes(sig2, sizeof(sig2), laddr, laddr + 0x100);
+        auto addr3 = MemDbg::findBytes(sig3, sizeof(sig3), laddr, laddr + 0x100);
+        addr = (addr1 && addr2) ? max(addr1, addr2) : (addr1 ? addr1 : addr2);
+        addr = addr ? addr : addr3;
+        if (!addr)
+            return false;
+        int ver = addr == addr2 ? 1 : (addr == addr1 ? 0 : 2);
+        HookParam hp;
+        if (ver == 0)
+        {
+            hp.address = addr + 9 + *(int *)(addr + 5);
+            hp.user_value = *(char *)(addr + 1) | ((*(char *)(addr + 3)) << 8);
+        }
+        else if (ver == 1)
+        {
+            hp.address = addr + 2 + 2 + 6 + 5 + *(int *)(addr + 2 + 2 + 6 + 1);
+            hp.user_value = *(char *)(addr + 3) | ((*(char *)(addr + 1)) << 8);
+        }
+        else if (ver == 2)
+        {
+            hp.address = addr + 2 + 5 + 5 + 9 + 5 + *(int *)(addr + 2 + 5 + 5 + 9 + 1);
+        }
+        hp.text_fun = [](hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+        {
+            if (hp->user_value && (((uint8_t)context->argof(2) | ((uint8_t)context->argof(1) << 8)) != hp->user_value))
+                return;
+            auto loadinfo = (char *)context->argof(5);
+            if (strcmp("BootGame", loadinfo))
+                return;
+            loadinfo = (char *)context->argof(6);
+            if (!((strcmp(target, loadinfo) == 0) ||
+                  ((!IsBadReadPtr(*(char **)loadinfo, sizeof(target))) &&
+                   (strcmp(target, *(char **)loadinfo) == 0))))
+                return;
+            auto param = (uint64_t *)context->argof(7);
+
+            auto args = (uint64_t *)param[1];
+            uint64_t title_id;
+            std::string title_name, title_version;
+
+            const auto uidrange = 0x0100000000000000ull;
+            if (args[0] > uidrange && !IsBadReadPtr((LPVOID)args[2], args[3]) && !IsBadReadPtr((LPVOID)args[4], args[5]))
+            {
+                title_id = args[0];
+                title_name = std::string((const char *)args[2], args[3]);
+                title_version = std::string((const char *)args[4], args[5]);
+            }
+            else if (args[3] > uidrange && !IsBadReadPtr((LPVOID)args[4], args[5]) && !IsBadReadPtr((LPVOID)args[6], args[7]))
+            {
+                // Eden-Windows-ef22d01ad2-amd64-msvc-standard
+                title_id = args[3];
+                title_name = std::string((const char *)args[4], (size_t)args[5]);
+                title_version = std::string((const char *)args[6], (size_t)args[7]);
+            }
+
+            title_name = title_name.substr(0, title_name.size() - sizeof("(64-bit)")); // const auto instruction_set_suffix = is_64bit ? tr("(64-bit)") : tr("(32-bit)");
+            game_info = GameInfo{title_name, title_id, title_version};
+            if (game_info.id)
+            {
+                Msg::EmuGameInfo(ull2hex(game_info.id).c_str(), game_info.name.c_str(), game_info.version.c_str());
+            }
+            jitaddrclear();
+        };
+        return NewHook(hp, "LOG_INFO");
+    }
+}
+namespace
+{
+    /* MeguLit (YuzuGuestText.h): the running title. The boot log call (LOG_INFO below) gives it when the hook was in before the
+       game booted; a hook that came in later reads it from the emulator's own log, once that log was written by this process. */
+    /* The emulator writes its log file late (live 2026-12-08, Eden 0.2.1: the boot line reached eden_log.txt more than a minute
+       after the boot), so an unknown title is asked again, at most every 2 seconds: the emulated CPU thread that asks never waits
+       on a log read per line. */
+    uint64_t CurrentTitle()
+    {
+        static uint64_t fromLog = 0;
+        static volatile ULONGLONG askedAt = 0;
+        if (game_info.id)
+            return game_info.id;
+        if (fromLog)
+            return fromLog;
+        ULONGLONG now = GetTickCount64();
+        if (askedAt && now - askedAt < 2000)
+            return 0;
+        askedAt = now;
+        FILETIME created{}, exited{}, kernel{}, user{};
+        GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+        wchar_t exe[MAX_PATH * 2] = {}, appData[MAX_PATH * 2] = {};
+        GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
+        GetEnvironmentVariableW(L"APPDATA", appData, ARRAYSIZE(appData));
+        if ((fromLog = MeguLitYuzu::TitleFromEmulatorLog(exe, appData, created)))
+            Msg::Log("MeguLit_YUZU title %016llX from the emulator log (hook came in after the boot)", fromLog);
+        return fromLog;
+    }
+
+#include "GuestTextHook.h"
+    /* MeguLit: two of LunaHook's reader functions (file-local in yuzu_1.cpp) read the IL2CPP System.String at an argument:
+       ReadUnityString, which most Unity rows use, and T0100B0100E26C000, the reader of the setters YuzuGuestText.h lists (the
+       same object, 0xA further on when the row's padding is 2). The first is found as the reader most UTF-16 rows share, the
+       second through a listed row; each is proven on a made-up string before a hook relies on it. A row with any other reader
+       stays read-only. */
+    decltype(HookParam::text_fun) unityReader = nullptr, listedReader = nullptr;
+    bool ReadsObject(decltype(HookParam::text_fun) reader, hook_context *context, HookParam *hp, TextBuffer *buffer)
+    {
+        uintptr_t split = 0;
+        __try
+        {
+            reader(context, hp, buffer, &split);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+    bool ProvesObject(decltype(HookParam::text_fun) reader)
+    {
+        struct
+        {
+            uint64_t klass, monitor;
+            int32_t length;
+            wchar_t chars[4];
+        } str = {1, 0, 3, {0x3042, 0x3044, 0x3046, 0}};
+        uintptr_t args[32] = {};
+        args[1] = (uintptr_t)&str;
+        hook_context context;
+        memset(&context, 0, sizeof(context));
+        context.r15 = (uintptr_t)args; // r13 (the guest memory base) stays 0: the argument is a host address here
+        HookParam hp;
+        hp.offset = 1;
+        hp.type = CODEC_UTF16 | USING_STRING;
+        std::vector<BYTE> data(TEXT_BUFFER_SIZE);
+        TextBuffer buffer{data.data(), 0};
+        return ReadsObject(reader, &context, &hp, &buffer) && buffer.size == 3 * sizeof(wchar_t) && !memcmp(data.data(), str.chars, buffer.size);
+    }
+    void FindObjectReaders()
+    {
+        std::unordered_map<uintptr_t, int> uses;
+        decltype(HookParam::text_fun) best = nullptr;
+        int most = 0;
+        for (auto &row : emfunctionhooks)
+            if (row.second.hookfunc && (row.second.type & CODEC_UTF16) && !row.second.padding)
+                if (int n = ++uses[(uintptr_t)row.second.hookfunc]; n > most)
+                    most = n, best = row.second.hookfunc;
+        if (best && ProvesObject(best))
+            unityReader = best;
+        for (auto &row : emfunctionhooks)
+        {
+            auto title = std::get_if<uint64_t>(&row.second._id);
+            if (!title || !row.second.hookfunc || !(row.second.type & CODEC_UTF16) || !MeguLitYuzu::Writable(*title, row.first))
+                continue;
+            if (ProvesObject(row.second.hookfunc))
+                listedReader = row.second.hookfunc;
+            break;
+        }
+    }
+    /* a table row whose reader reads a System.String object */
+    bool ObjectRow(uint32_t em_address)
+    {
+        auto row = emfunctionhooks.find(em_address);
+        if (row == emfunctionhooks.end() || !row->second.hookfunc || !(row->second.type & CODEC_UTF16))
+            return false;
+        return row->second.hookfunc == unityReader || row->second.hookfunc == listedReader;
+    }
+    /* MeguLit: where a write-back hook's string is. An object row holds an IL2CPP System.String (length at +0x10, UTF-16 at
+       +0x14); every other write-back hook reads a zero-terminated string at its argument, as LunaHook's default reader does. */
+    uintptr_t GuestPointer(hook_context *context, HookParam *hp)
+    {
+        return YUZU::emu_arg(context, hp->emu_addr)[hp->offset] + hp->padding;
+    }
+    bool RowOfRunningTitle(const emfuncinfo &op);
+    bool GuestLocate(hook_context *context, HookParam *hp, MeguLitGuest::Span &s)
+    {
+        /* asked per call, not when the hook is made: a hook made before the title was known (late attach, the log written late)
+           starts writing once it is, and a row of another game never writes */
+        auto row = emfunctionhooks.find(hp->emu_addr);
+        if (row == emfunctionhooks.end() || !RowOfRunningTitle(row->second))
+            return false;
+        if (!ObjectRow(hp->emu_addr))
+            return MeguLitGuest::Terminated(GuestPointer(context, hp), GuestCodec(hp->type), s);
+        auto str = YUZU::emu_arg(context)[hp->offset];
+        if (hp->padding == 2 && emfunctionhooks.find(hp->emu_addr)->second.hookfunc == listedReader)
+            str += 0xA;
+        if (MeguLitGuest::Extent(str, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt)
+            return false;
+        int32_t len = *(int32_t *)(str + MeguLitYuzu::LengthAt);
+        if (len <= 0 || (size_t)len > MeguLitYuzu::MaxChars)
+            return false;
+        s.p = str + MeguLitYuzu::CharsAt, s.n = (size_t)len * sizeof(wchar_t), s.codec = MeguLitGuest::Utf16;
+        return true;
+    }
+    /* MeguLit: the speaker's name. LunaHook's note on the 1.0.0 setter YuzuGuestText.h lists is "name (x1) + dialogue (x2)": the
+       same call draws the name, and no hook reads it, so it is hidden with the line. It must be a System.String like the line (the
+       same class pointer) and short. */
+    bool GuestBeside(hook_context *context, HookParam *hp, const MeguLitGuest::Span &line, MeguLitGuest::Span &beside)
+    {
+        if (CurrentTitle() != 0x0100B0100E26C000ull || hp->emu_addr != 0x817e7da8)
+            return false;
+        auto name = YUZU::emu_arg(context)[1], text = line.p - MeguLitYuzu::CharsAt;
+        if (MeguLitGuest::Extent(name, MeguLitYuzu::CharsAt) < MeguLitYuzu::CharsAt || *(uint64_t *)name != *(uint64_t *)text)
+            return false;
+        int32_t len = *(int32_t *)(name + MeguLitYuzu::LengthAt);
+        if (len <= 0 || len > 64)
+            return false;
+        beside.p = name + MeguLitYuzu::CharsAt, beside.n = (size_t)len * sizeof(wchar_t), beside.codec = MeguLitGuest::Utf16;
+        return true;
+    }
+    /* a table row of the running title (CurrentTitle above: the boot call, or the emulator's log for a hook that came in later) */
+    bool RowOfRunningTitle(const emfuncinfo &op)
+    {
+        uint64_t title = CurrentTitle();
+        if (!title)
+            return false;
+        if (auto one = std::get_if<uint64_t>(&op._id))
+            return *one == title;
+        auto &several = std::get<std::vector<uint64_t>>(op._id);
+        return std::find(several.begin(), several.end(), title) != several.end();
+    }
+    void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
+    {
+        auto found = emfunctionhooks.find(em_address);
+        if (found == emfunctionhooks.end())
+            return;
+        auto op = found->second;
+        if (!(checkiscurrentgame(op)))
+            return;
+
+        HookParam hpinternal;
+        hpinternal.address = entrypoint;
+        hpinternal.emu_addr = em_address; // 用于生成hcode
+        hpinternal.type = NO_CONTEXT | BREAK_POINT | op.type;
+        if (!(op.type & USING_CHAR))
+            hpinternal.type |= USING_STRING;
+        hpinternal.codepage = 932;
+        hpinternal.text_fun = op.hookfunc;
+        hpinternal.filter_fun = op.filterfun;
+        hpinternal.offset = op.offset;
+        hpinternal.padding = op.padding;
+        hpinternal.jittype = JITTYPE::YUZU;
+        /* MeguLit: a row whose reading the write-back understands is made writable; whether it writes is asked per call
+           (GuestLocate: only while the running title is one of the row's) */
+        if (ObjectRow(em_address) || GuestDirect(op.type, op.hookfunc != nullptr))
+            GuestArm(hpinternal);
+
+        std::string ids;
+        auto visitf = [&](auto &&_ids)
+        {
+            using T = std::decay_t<decltype(_ids)>;
+            if constexpr (std::is_same_v<T, uint64_t>)
+            {
+                ids = ull2hex(_ids);
+            }
+            else if constexpr (std::is_same_v<T, std::vector<uint64_t>>)
+            {
+                if (std::any_of(_ids.begin(), _ids.end(), [=](uint64_t _id)
+                                { return _id == game_info.id; }))
+                {
+                    ids = ull2hex(game_info.id);
+                }
+                else
+                {
+                    ids = ull2hex(_ids[0]);
+                }
+            }
+        };
+        std::visit(visitf, op._id);
+
+        NewHook(hpinternal, ids.c_str());
+    }
+}
+struct NSGameInfoC
+{
+    GameInfo info;
+    bool load()
+    {
+        game_info = std::move(info);
+        if (game_info.id)
+        {
+            Msg::EmuGameInfo(ull2hex(game_info.id).c_str(), game_info.name.c_str(), game_info.version.c_str());
+        }
+        return true;
+    }
+    void save()
+    {
+        info = std::move(game_info);
+    }
+};
+// template <typename T1, typename T2>
+// void vectorpairAsmap(const std::array<T1> &, std::unordered_map<T2> &)
+// {
+// }
+
+bool yuzu::attach_function1()
+{
+    auto RegisterBlock = getRegisterBlock();
+    if (!RegisterBlock)
+        return false;
+    yuzu_load_functions(emfunctionhooks);
+    FindObjectReaders(); /* MeguLit */
+    JIT_Keeper<NSGameInfoC>::CreateStatic(NS_CheckEmAddrHOOKable);
+    if (!LOG_INFO())
+        return false;
+    HookParam hp;
+    hp.address = RegisterBlock;
+    hp.user_value = (decltype(hp.user_value))this;
+    hp.text_fun = [](hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    {
+        auto descriptor = context->argof(idxDescriptor + 1); // r8
+        auto entrypoint = context->argof(idxEntrypoint + 1); // r9
+        if (!entrypoint)
+            return;
+        auto em_address = *(uint64_t *)descriptor;
+        auto type = (yuzu *)hp->user_value;
+        if (type->iscitron_neo)
+        {
+            // citron neo的蜜汁修改。example: ひめひび -Princess Days-
+            // 旧版citron没有这个问题。但为了省事，就这样了吧。
+            if (em_address < 0x80000000 && em_address > 0x700000)
+                em_address -= 0x500000;
+        }
+        else if (type->isedenv0_0_4_rc2_above)
+        {
+            if (em_address & 0xfff != 0)
+            {
+                // 非初始化启动。
+                hp->text_fun = nullptr;
+                return;
+            }
+            if (game_info.eden_startup_addr_offset == 0)
+            {
+                if (em_address >= 0x80000000)
+                {
+                    game_info.eden_startup_addr_offset = em_address - 0x80000000;
+                }
+                else if (em_address >= 0x200000)
+                {
+                    game_info.eden_startup_addr_offset = em_address - 0x200000;
+                }
+            }
+            em_address = em_address - game_info.eden_startup_addr_offset;
+        }
+        jitaddraddr(em_address, entrypoint, JITTYPE::YUZU);
+        NS_CheckEmAddrHOOKable(em_address, entrypoint);
+        delayinsertNewHook(em_address);
+    };
+    return NewHook(hp, "RegisterBlock");
+}
+/* main.cc, before the hooks are removed when the host goes away: the watch thread gives every blanked line its text back */
+void MeguLitYuzuBeforeDetach()
+{
+    GuestBeforeDetach();
+}
+bool yuzu::attach_function()
+{
+    if (!attach_function1())
+        Msg::EmuWarning(TR[EMUVERSIONUNSUPPORT]);
+    return true;
+}

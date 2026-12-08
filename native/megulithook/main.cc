@@ -186,6 +186,9 @@ static bool SafeToUnload()
 	return false;
 }
 void MeguLitUiHideBeforeDetach();
+#ifdef _WIN64
+void MeguLitYuzuBeforeDetach();
+#endif
 DWORD WINAPI Pipe(LPVOID)
 {
 	MeguLitCrash::Arm(); /* MeguLitCrashWitness.h: a crash in the game leaves its place and a dump (not from DllMain) */
@@ -211,6 +214,9 @@ DWORD WINAPI Pipe(LPVOID)
 		while (running)
 			ParseCommand(hostPipe, running);
 		MeguLitUiHideBeforeDetach(); /* Il2cppUiHide.h (UnityEngine.cpp): renderers hidden at alpha 0 get their alpha back first */
+#ifdef _WIN64
+		MeguLitYuzuBeforeDetach(); /* YuzuGuestText.h (YuzuEngine.cpp): guest strings blanked by the yuzu hook get their text back */
+#endif
 	}
 
 	if (dont_detach)
