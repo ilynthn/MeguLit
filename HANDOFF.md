@@ -45,7 +45,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | アイキス3 sexy | v32132 | 豪華版 DVD（r84077）+ Ver.1.03 | NeXAS | 进行中（skeleton，待测试员实测：选项修了未见中文选项上屏） | 魚魚棟 · Claude | nexas/ai-kiss-3-sexy（MeguLit-Adapter） PR #1304 |
 | OZMAFIA!! | v7833 | OZMAFIA!!（r15697） + 汉化外挂整包 | YU-RIS | 进行中 | 魚魚棟 · Claude | yuris/ozmafia（MeguLit-Adapter） PR #1312 |
 | ライムライト・レモネードジャム（聚光灯下的青柠恋曲） | v56650 | FANZA 1.10（日文；原版 limelight_lj.exe 与改过的 limelight_lj_Crack.exe 两个构建） | KiriKiri Z (kirikiri-cx + TextRender) | verified | 魚魚棟 · Claude | kirikiri/limelight-lemonade-jam PR #1868（已合并，Claude 实机自测四条通过；第一个选项在读档停在选项时验证，用「すべて」快进直达选项时未触发） |
-| 魚魚棟 · Claude | 书架点读层的窗口命令拦在 IPC 传输边界，后加载模块不能再最小化/隐藏主窗口 | — | t3/library-reader-window-invoke-guard | 12-08 | 等 CI #2033 |
 
 ## 进行中
 
@@ -57,7 +56,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 引擎内嵌统筹：docs/engine-coverage.md 新增「内嵌状态总览」，逐引擎、逐版本记对话框里有没有原文、谁在做、PR；早上按各引擎会话实际结果更新 | — | t3/engine-embed-overview | 12-08 | 草稿 #2019 |
 | 魚魚棟 · Claude | 网页类引擎完美内嵌：TyranoScript（kag 消息标签处写回，名字/选项/backlog 不露原文）和 RPG Maker MV/MZ（Window_Message / ChoiceList / NameBox 处写回），分版本读码表 docs/engine-tyrano-embed.md、docs/engine-rpgmaker-embed.md；core/text-paths-web.cjs、core/text-paths-rpgm.cjs，新行为走 draw.* 键、默认关、seed 打开 | — | t3/web-engine-tyrano-rpgmaker-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | Unity 引擎内嵌（Mono / IL2CPP；Utage、Naninovel、Fungus、KEMCO 及各厂自研）：按框架细分读码表，在文字 setter 与框架消息组件处让对话框的正文、名字、选项、回想不露原文；读码表 docs/engine-unity-embed.md | — | t3/unity-dialogue-text-embed | 12-08 | 名字框 #2023 草稿，等实机；选项在 t3/unity-choice-embed |
-| 魚魚棟 · Claude | KiriKiri / KAG 引擎完美内嵌：分版本读码表（docs/engine-kirikiri-embed.md），KAG3 processCh 路线一级证据与实机签收，KiriKiri Z TextRender（柚子社）名字/正文/选项/回想不露原文（native/krkrtext/script.inc，新行为走 draw.* 键、默认关、seed 打开） | — | t3/kirikiri-kag-engine-embed | 12-08 | #2030（KAG3 名字层 + 读码表）、#2035（回想粘句）等 CI；#2055 草稿（TextRender 名字牌，实机排队） |
 | 魚魚棟 · Claude | SiglusEngine / RealLive / AVG32 完美内嵌：对话框正文、名字、选项、回想只显示 MeguLit 文字，按 exe 版本细分读码表（docs/engine-siglus-embed.md、engine-reallive-embed.md、engine-avg32-embed.md）；样本 CLANNAD、Summer Pockets、銀色、遥か、智代アフター、鬼畜眼鏡、Air、さよならを教えて | — | t3/siglus-reallive-avg32-embed、t3/siglus-embed、t3/reallive-embed、t3/avg32-embed | 12-08 | Siglus 草稿 PR #2025（叠 #2072，名字/选项走引擎文字行，回想通道 kind b）；RealLive 草稿 PR #2075（叠 #2025）；AVG32 分支 t3/avg32-embed 等实机标注；三者都等完整 MeguLit 实机 |
 | 魚魚棟 · Claude | Artemis / CatSystem2 / AdvHD（WillPlus）完美内嵌：对话框的正文、名字、选项、回想只显示 MeguLit 文字，按引擎版本细分读码表（docs/engine-artemis-embed.md、engine-catsystem2-embed.md、engine-advhd-embed.md）；Artemis 在逐层排版调用上按层分名字 / 选项 / 回想写回（native/megulithook/Artemis.cpp），CatSystem2 泛化 CS2Draw，AdvHD 接缓存之前的输入点；接手协调 #1924 | — | t3/engine-embed-artemis-cs2-advhd | 12-08 | 草稿 PR #2018（Artemis 名字/选项层，名字已实机）、#2041（CatSystem2 2023 版逐字合成钩子，未实机）；AdvHD 静态中 |
 | 魚魚棟 · Claude | 小说无汉化时用用户配置的翻译 API 翻译（一本书一种来源，不混排机翻）；书本档案（人物/术语/文体/提示词）自动生成、可编辑，复用游戏档案存储 | — | t3/73354762 | 12-08 | 等 CI #2008 |
@@ -220,7 +218,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架网文「读取目录」「读取本话」太慢：目录/正文本地缓存先显示、分页并行、找中文版并行、预取前后话 | — | t3/novel-web-speed | 12-08 | 等 CI #2006 |
 | 魚魚棟 · Claude | 设置·游戏内面板的实时预览改成游戏里真实的 Alt+T 菜单、对话记录、点读窗口（阅读层模块原样渲染，不再画示意图） | — | t3/7f02f964 | 12-08 | 等合并 #1999 |
 | 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 等 CI #2020 |
-| 魚魚棟 · Claude | 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） | — | t3/web-novel-drag-select | 12-08 | 等 CI #2004 |
 | 魚魚棟 · Claude | 测试偶发失败修根因：novel-reader-interaction 关 Edge 算进超时、credits-roll 按墙钟等帧、网文 ✦ 保存按钮和侧栏面板量在动画半路（daily 页面打不开未查明，只加了报错） | — | t3/reader-interaction-flake | 12-08 | 等 CI #2038 |
 | 魚魚棟 · Claude | 测试偶发失败修根因（第二批）：release-input-guard Git Bash 下 tar、visual-check-budget 固定时长等 OCR（synopsis-moegirl / checkbox-square / profile-card-ui 未复现，game-copies 交 #2052） | — | t3/flake-batch-2 | 12-08 | 等 CI #2067 |
 | 魚魚棟 · Claude | CI 失败修根因：GalNative.stop() 不等日志写完（wa2-movie-track 清目录 ENOTEMPTY） | — | t3/stop-flush-logs | 12-08 | 等 CI #2089 |
@@ -229,7 +226,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） | — | t3/sentences-focus-landed | 12-08 | 等 CI #2107 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |
-| 魚魚棟 · Claude | 测试与正确性：bug 台账（docs/bug-ledger.md）、按模块根因的属性测试（validation/prop-*.test.cjs）、隐含前提审计（docs/assumptions-audit.md）；分模块小批 PR，被其他会话改的模块只加测试/记反例 | — | t3/property-tests-bug-ledger | 12-08 | 等 CI #2005 #2012 #2015 #2017 #2026 #2028 #2029（#2015/#2026/#2028 依次叠在 #2005 上） |
 | 魚魚棟 · Claude | 模拟器上的游戏完美内嵌：在 #1988 的客户机字符串写回上扩展到 yuzu 系各分支（suyu / sudachi / citron / Eden）的按标题读码表，再到 PPSSPP、Vita3K、PCSX2；隐藏原文时对话框里只剩 MeguLit 文字（只动模拟器钩子文件，不碰 KiriKiri / Unity / YU-RIS / BGI / Siglus / RealLive / Artemis / CatSystem2 / AdvHD） | — | t3/emulator-embed-text-hide | 12-08 | 草稿 #2056 #2057 #2058 #2059 #2060，等实机 |
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：CMVS（Purple software）、Majiro、Softpal ADV 在引擎把剧本文本交给消息窗口的点写回 MeguLit 文字（正文、名字、选项、回想分开处理，新钩子默认不挂）；读码表 docs/engine-cmvs-embed.md、docs/engine-majiro-embed.md、docs/engine-softpal-embed.md | — | t3/engine-gap-cmvs-majiro-softpal | 12-08 | 在做 |

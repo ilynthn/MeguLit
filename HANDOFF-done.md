@@ -2,6 +2,10 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-08 · 魚魚棟 · Claude · KiriKiri / KAG 引擎完美内嵌：分版本读码表（docs/engine-kirikiri-embed.md），KAG3 processCh 路线一级证据与实机签收，KiriKiri Z TextRender（柚子社）名字/正文/选项/回想不露原文（native/krkrtext/script.inc，新行为走 draw.* 键、默认关、seed 打开） · — · #2055
+- 12-08 · 魚魚棟 · Claude · 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） · — · #2004
+- 12-08 · 魚魚棟 · Claude · 测试与正确性：bug 台账（docs/bug-ledger.md）、按模块根因的属性测试（validation/prop-*.test.cjs）、隐含前提审计（docs/assumptions-audit.md）；分模块小批 PR，被其他会话改的模块只加测试/记反例 · — · #2005
+- 12-08 · 魚魚棟 · Claude · 书架点读层的窗口命令拦在 IPC 传输边界，后加载模块不能再最小化/隐藏主窗口 · — · #2033
 - 12-08 · 魚魚棟 · Claude · 测试偶发失败修根因（第三批）：backlog-missing-translation、altt-drag-glass（Fata）、altt-look-layout、altt-panel-contrast、altt-resize 高负载下失败 · — · #2084
 - 12-08 · 魚魚棟 · Claude · 书架小说阅读器「普通文档」加每屏页数（自动 / 单页 / 双页 / 三页 / 四页）和一次翻一屏 / 一页，「真实书本」加自动 / 单页 / 双页；竖排页序、缩放不丢位置 · — · #2000
 - 12-08 · 魚魚棟 · Claude · 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） · — · #2016
