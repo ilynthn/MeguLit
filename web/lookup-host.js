@@ -251,11 +251,17 @@ function mark(domRange) {
 export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }) {
   let pressed = null;
   const context = (block, sentence) => ({ ...contextOf(block), sentence });
-  root.addEventListener('pointerdown', event => { pressed = event.button === 0 ? { x: event.clientX, y: event.clientY } : null; }, { signal });
+  /* 几像素以内的拖动算单击：手抖带出的一两个字的选区不查，交给 click 点读这个词 */
+  const nudged = (origin, event) => origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) <= 4;
+  root.addEventListener('pointerdown', event => {
+    pressed = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+    /* 上一次的选区还在（点读框开着）：从它里面按下时浏览器会把选中的字当成拖放来拖走，先清掉，这一下就是重新拖选 */
+    if (pressed && event.pointerType === 'mouse' && !event.target.closest('input,textarea,select,[contenteditable]')) getSelection()?.removeAllRanges();
+  }, { signal });
   root.addEventListener('click', event => {
     const origin = pressed; pressed = null;
     if (event.button !== 0 || event.target.closest('button,a,input,select,textarea,summary')) return;
-    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) return;
+    if (origin && !nudged(origin, event)) return;
     const selection = getSelection();
     if (selection && !selection.isCollapsed) return;
     const block = blockOf(event.target);
@@ -274,6 +280,7 @@ export function bindTextLookup({ root, blockOf, contextOf = () => ({}), signal }
     if (event.button !== 0) return;
     const selection = getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+    if (nudged(pressed, event)) { selection.removeAllRanges(); return; }
     const picked = selection.getRangeAt(0);
     const block = blockOf(picked.startContainer.nodeType === 3 ? picked.startContainer.parentElement : picked.startContainer);
     if (!block || !block.contains(picked.endContainer)) return;
