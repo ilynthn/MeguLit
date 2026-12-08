@@ -124,7 +124,9 @@ test('the hook side: off unless the control file asks, only the recognised calls
  assert.match(hook,/s->stack\[2\] = \(uintptr_t\)blank;/,'the routine is given a pointer to a blank copy');
  assert.doesNotMatch(hook,/strcpy_s\(\(char \*\)text|memcpy\(\(void \*\)text/,'the engine\'s buffer is never written');
  assert.match(hook,/if \(!ok\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build never arms');
- assert.match(hook,/on = flags == 1;/,'exactly one softpalMessage=1 token');
+ assert.match(hook,/on = flags == 1 && names;/,'exactly one softpalMessage=1 token, and the user\'s 名字牌也换成 MeguLit 的字 (the control file\'s line #names)');
+ assert.match(hook,/!strcmp\(other, "#names"\)/);
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/palmessage-off.cpp'),'utf8'),/no #names: the engine draws its own name, nothing said/);
  assert.match(engine,/buffer->from\(Pending\.bytes \+ Pending\.slice\.prefix, \(int\)Pending\.slice\.body\);[\s\S]*?PalMessage::Row\(s\);/,'the text goes to the host before the routine is handed a blank');
  assert.match(engine,/bool hooked = NewHook\(hp, "Pal"\);\s+if \(hooked\)\s+PalMessage::Arm\(addr\);/);
  assert.match(engine,/PalMessage::Placed\(px \+ g\.x, py \+ g\.y, g\.size \? g\.size : largest\);/,'the place is the text sprite\'s own transaction');

@@ -56,6 +56,29 @@ int main() {
   Check(c.stack[2] != (uintptr_t)buffer && !strcmp((const char *)c.stack[2], "\x81\x40\x81\x40"), "on, hiding: the routine gets a blank copy");
   Check(!strcmp(buffer, "\x97\x4a\x8f\x8f"), "on, hiding: the engine's own name buffer is unchanged");
  }
+ // the control file decides On: softpalMessage=1 and the user's 名字牌 switch (a `#names` line among the # lines after #cfg)
+ {
+  wchar_t tmp[MAX_PATH], dir[MAX_PATH + 32], file[MAX_PATH + 64]; GetTempPathW(MAX_PATH, tmp);
+  swprintf_s(dir, L"%sMeguLit", tmp); CreateDirectoryW(dir, nullptr); swprintf_s(dir, L"%sMeguLit\\draw", tmp); CreateDirectoryW(dir, nullptr);
+  swprintf_s(file, L"%s\\%lu.txt", dir, GetCurrentProcessId());
+  auto control = [&](const wchar_t *text) {
+   HANDLE h = CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD n;
+   WriteFile(h, "\xff\xfe", 2, &n, nullptr); WriteFile(h, text, (DWORD)(wcslen(text) * 2), &n, nullptr); CloseHandle(h);
+   PalMessage::ReadControl(); return InterlockedCompareExchange(&PalMessage::On, 0, 0) != 0;
+  };
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=1\r\nあ\t\t\r\n"), "softpalMessage=1 without #names: off");
+  // off by the control file: the name row's bytes reach the engine unchanged and nothing is said
+  {
+   char buffer[] = "\x97\x4a\x8f\x8f"; hook_context c{}; c.stack[0] = processStartAddress + 0x26173; c.stack[2] = (uintptr_t)buffer; int logged = Logged;
+   PalMessage::Row(&c); PalMessage::Placed(96, 518, 26);
+   Check(c.stack[2] == (uintptr_t)buffer && !strcmp(buffer, "\x97\x4a\x8f\x8f") && Logged == logged, "no #names: the engine draws its own name, nothing said");
+  }
+  Check(control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=1\r\n#clearline\r\n#names\r\nあ\t\t\r\n"), "softpalMessage=1 and #names: on");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=1\r\nあ\t\t\r\n#names\r\n"), "#names after the entries is not a # line of the header");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=0\r\n#names\r\n"), "#names with softpalMessage=0: off");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 softpalMessage=1\r\n#namesx\r\n"), "a line that only starts with #names is not it");
+  DeleteFileW(file);
+ }
  printf("Softpal message off-equivalence: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

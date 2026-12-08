@@ -42,6 +42,7 @@ draw path reads (the control file `%TEMP%\MeguLit\draw\<pid>.txt`, the web / RPG
 | SiglusEngine / RealLive (#2025, #2075) | `draw.sourceHide` | clears bit 2 | nothing more: `srcHide=<n>` comes from the stripped profile |
 | YU-RIS (#2081) | `draw.engineTable.nameCg` | removes the field | nothing more: the `#table` line comes from the stripped profile |
 | CMVS (#2077) | `draw.cmvsMessage` | unchanged (the key also arms the choice rows) | `CmvsMessage.h` blanks the 0x2154 name row and reports `role=name` only while the control file has the line `#names`; choices keep `cmvsChoiceText` |
+| Softpal (#2102) | `draw.softpalMessage` | unchanged (the key is the name row only) | `PalMessage.h` acts only while the control file also has the line `#names`; without it the engine draws its own name and nothing is said |
 | RPG Maker / TyranoScript (#2032, #2048) | `draw.webUiHide` | unchanged (the key also hides the choices) | `core/web-ui-text.cjs` hides the name box / name area only while `drawConfig` has `names: true` |
 | Any engine on `ToMe_ENGINE_TEXT role=name` (#2072) | (the hook's own) | — | the hook hands the engine blanks for a name row, and says `hidden=1`, only while the control file has the line `#names`; otherwise it reports the row `hidden=0` (drawn by the game, never twice) or not at all |
 

@@ -11,7 +11,8 @@
 // lays out next, in design pixels; the design size is Pal.dll's own (GetMinWindowSize is a quarter of it).
 //
 // Off unless this process's control file (core/engine-draw.cjs) says `#cfg ... softpalMessage=1` (profile
-// draw.softpalMessage). Said through Msg::Log (CP932), read by core/engine-text-rows.cjs:
+// draw.softpalMessage) and the control file also has the line `#names` (the user's 名字牌也换成 MeguLit 的字,
+// core/name-plate.cjs); without it the engine draws its own name as before and nothing is said. Said through Msg::Log (CP932), read by core/engine-text-rows.cjs:
 //   ToMe_ENGINE_TEXT engine=softpal ev=text role=name id=1 x= y= size= canvas=<w>x<h> hidden=0|1 text=<the name>
 //   ToMe_ENGINE_TEXT engine=softpal ev=gone id=1
 #pragma once
@@ -116,14 +117,15 @@ namespace PalMessage
       HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
       if (h != INVALID_HANDLE_VALUE)
       {
-        unsigned char bytes[2048];
+        static unsigned char bytes[8192];
         DWORD got = 0;
         if (ReadFile(h, bytes, sizeof(bytes), &got, nullptr))
         {
           char line[512];
           size_t used = 0;
-          bool complete = false;
-          for (DWORD p = (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) ? 2 : 0; p + 1 < got; p += 2)
+          bool complete = false, names = false;
+          DWORD p = (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) ? 2 : 0;
+          for (; p + 1 < got; p += 2)
           {
             unsigned c = bytes[p] | bytes[p + 1] << 8;
             if (c == '\n' || c == '\r') { complete = true; break; }
@@ -131,6 +133,35 @@ namespace PalMessage
             line[used++] = (char)c;
           }
           line[used] = 0;
+          // the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line `#names` among the # lines after #cfg; the
+          // entries (lines not starting with '#') end them
+          if (complete)
+          {
+            char other[64];
+            size_t length = 0;
+            bool readable = true;
+            for (; p + 1 < got; p += 2)
+            {
+              unsigned c = bytes[p] | bytes[p + 1] << 8;
+              if (c == '\n' || c == '\r')
+              {
+                other[length] = 0;
+                if (readable && length && other[0] != '#')
+                  break;
+                if (readable && !strcmp(other, "#names"))
+                  names = true;
+                length = 0;
+                readable = true;
+                continue;
+              }
+              if (!length && c != '#')
+                break;
+              if (c < 0x20 || c > 0x7e || length + 1 >= sizeof(other))
+                readable = false;
+              else
+                other[length++] = (char)c;
+            }
+          }
           if (complete && !strncmp(line, "#cfg ", 5))
           {
             int flags = 0;
@@ -139,7 +170,8 @@ namespace PalMessage
               if (!strcmp(token, "softpalMessage=1")) flags++;
               else if (!strncmp(token, "softpalMessage=", 15)) flags += 2;
             }
-            on = flags == 1;
+            // the name row is all this does: without #names the engine draws its own name and nothing is said
+            on = flags == 1 && names;
           }
         }
         CloseHandle(h);
