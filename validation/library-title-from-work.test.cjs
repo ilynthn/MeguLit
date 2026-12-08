@@ -7,6 +7,9 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-title-'));process.env.MEGULIT_ROOT=root;
+/* adding a game also asks the relay for a shared adaptation (services/torch-receive.cjs) in the background: no relay here, the test
+   is about the title (without this it reached cn-api.megulit.com and failed with MEGULIT_LIVE_RELAY_IN_TEST unless the shell had set it) */
+process.env.MEGULIT_RELAY_BASE='off';
 /* a seed of our own (never the repository's): a work matched by its program's SHA-256, listed as "Cafe Stella" first */
 const seedDir=path.join(root,'seed'),seedExe=path.join(root,'games','CafeStella-copy','game.exe');
 fs.mkdirSync(path.dirname(seedExe),{recursive:true});fs.writeFileSync(seedExe,'MZ cafe stella test build');
