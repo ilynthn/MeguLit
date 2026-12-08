@@ -9,7 +9,9 @@ test('disc support downloads only the pinned original Sysprogs installer in all 
  assert.deepEqual(p.files,['WinCDEmu-4.1.exe']);assert.match(p.license,/LGPL-3.0/);
  assert.equal(p.size,1576544);assert.equal(p.sha256,'C47763631D20120057766F2F71F781BF958E22712DA4AC933B21DB0D615DC93C');
  for(const china of [false,true])assert.deepEqual(packSources('disc-mount',p,{china,mirrors:m.mirrors}),[official]);
- assert.ok(packSources('base',m.packs.base,{china:false,mirrors:m.mirrors}).some(u=>u.includes('/files/runtime-v1.0.0/')));
+ /* the base pack, unlike disc support, also comes from the mirrors (under the release tag its GitHub address names) */
+ const baseTag=m.packs.base.urls[0].match(/\/releases\/download\/([^/]+)\//)[1];
+ assert.ok(packSources('base',m.packs.base,{china:false,mirrors:m.mirrors}).some(u=>u.includes('/files/'+baseTag+'/')));
 });
 test('full excludes disc support and old markers cannot substitute for the pinned installer',async()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-disc-pack-'));
