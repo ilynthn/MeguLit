@@ -36,13 +36,17 @@ const clean=t=>String(t||'').replace(/\t/g,' ').replace(/\r?\n/g,'\u001f');
 /* ---- KiriKiri transport: %TEMP%\MeguLit\draw\<pid>.txt, UTF-16LE with BOM (both KiriKiri 2 and Z read it) ---- */
 function krkrControlPath(pid,tmp=os.tmpdir()){return path.join(tmp,'MeguLit','draw',(Number(pid)|0)+'.txt');}
 function krkrControlText(cfg,entries){
- const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)+(cfg.advhdInput===true?' advhdInput=1':'')+(cfg.cmvsInput===true?' cmvsInput=1':'')+(cfg.fvpInput===true?' fvpInput=1':'')+(cfg.minoriInput===true?' minoriInput=1':'')+(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')+(cfg.unityUiHide===true?' unityUiHide=1':'')+(cfg.embedAll===true?' embedAll=1':'')+(cfg.names===true?' names=1':'')];
+ const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)+(cfg.advhdInput===true?' advhdInput=1':'')+(cfg.cmvsInput===true?' cmvsInput=1':'')+(cfg.fvpInput===true?' fvpInput=1':'')+(cfg.minoriInput===true?' minoriInput=1':'')+(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')+(cfg.unityUiHide===true?' unityUiHide=1':'')+(cfg.embedAll===true?' embedAll=1':'')];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
  /* draw.hideNames: a '#' line, so an engine reader that does not know it skips it (the #cfg tokens are checked strictly) */
  if(cfg.hideNames===true)lines.push('#hidename');
  for(const f of cfg.choiceFrames||[])lines.push('#choiceframe '+f);
  for(const r of cfg.viaRoles||[])lines.push('#role '+r);
+ /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
+    readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
+    # lines at the first one they do not know */
+ if(cfg.names===true)lines.push('#names');
  for(const [k,e] of entries)if(k&&!/[\t\r\n]/.test(k))lines.push(k+'\t'+rubyField(e.ruby)+'\t'+(cfg.zh?clean(e.zh):''));
  return lines.join('\r\n')+'\r\n';
 }

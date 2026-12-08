@@ -9,9 +9,11 @@
    %TEMP%\MeguLit\draw\<pid>.txt, the web / RPG Maker drawConfig) the profile this module returns.
      - off: each name key below is turned to its "names stay the game's" value; the profile is otherwise the same object
        content, so a game without name keys gets exactly the control file it got before this switch existed
-     - on: the profile as written, plus draw.namePlates = true, which the control file carries as ' names=1' on its #cfg line
+     - on: the profile as written, plus draw.namePlates = true, which the control file carries as a line
+       '#names' of its own (after every other # line; never a #cfg field: script.inc and the native readers refuse the whole
+       file on an unknown #cfg field)
    A key that mixes the name with other text (a layer list "auto", CMVS's message command, the web UI hide) cannot be split here:
-   its engine layer hides the name part only while '#cfg ... names=1' (cfg.names for web paths) is there. Every engine that
+   its engine layer hides the name part only while the control file has the line '#names' (cfg.names for web paths). Every engine that
    reports ToMe_ENGINE_TEXT role=name hidden=1 does the same. docs/hide-layers.md "Name plates" lists who reads what. */
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 /* draw.<key> -> its value with the name part off (undefined = leave the key as it is) */

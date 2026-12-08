@@ -3,7 +3,8 @@
 /* 2026-12-08 (owner): 设置 → 游戏中 → 读取与显示「名字牌也换成 MeguLit 的字」(hookHideNames, off by default) is the one way any
    engine hides the game's own name plate. Off: whatever an engine layer or Seed says, the control file and the web draw config
    carry no name hide, and a game without name keys gets byte for byte the control file it got before the switch. On: the keys
-   act as written and the control file says names=1. core/name-plate.cjs, HookNative.engineDrawProfile(). */
+   act as written and the control file has a line '#names' of its own (never a #cfg field: script.inc and the native
+   readers refuse the whole file on an unknown #cfg field). core/name-plate.cjs, HookNative.engineDrawProfile(). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {HookNative}=require('../core/hook-native.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
@@ -21,7 +22,7 @@ test('开关关（默认）：各引擎的名字隐藏键一律不下发，其�
  assert.deepEqual(d.layerRoles,['sel*=choice','auto'],'Artemis: the name layer is the game\'s again');
  assert.deepEqual(d.engineTable,{engine:'yuris',glyph:'4a0'},'YU-RIS: no name CG');
  assert.equal(d.roles,true);assert.equal(d.embed,true);
- assert.ok(!control(kernel(p,false).engineDrawProfile()).includes('names=1'));
+ assert.ok(!control(kernel(p,false).engineDrawProfile()).includes('names'));
  assert.equal(p.draw.hideNames,true,'the profile itself is never changed');
  assert.equal(kernel(p,undefined).engineDrawProfile().draw.hideNames,false,'never set = off');
 });
@@ -34,12 +35,12 @@ test('开关关：没有名字键的游戏，交给引擎的 profile 和控制�
  assert.equal(control(kernel({draw:{roles:true,embed:true}},false).engineDrawProfile()),'#cfg roles=1 embed=1 zh=1\r\n');
 });
 
-test('开关开：名字键照写的生效，控制文件带 names=1，web 引擎的 drawConfig 带 names',()=>{
+test('开关开：名字键照写的生效，控制文件多一行 #names，web 引擎的 drawConfig 带 names',()=>{
  const p=named(),out=kernel(p,true).engineDrawProfile();
  for(const k of ['hideNames','unityNameHide','sourceHide','layerRoles','engineTable'])assert.deepEqual(out.draw[k],p.draw[k],k);
  assert.equal(ED.settings(out).names,true);
- assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=1 zh=1 names=1');
- assert.equal(control(kernel({draw:{roles:true}},true).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1 names=1\r\n');
+ assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=1 zh=1','the #cfg line is the one without the switch');
+ assert.equal(control(kernel({draw:{roles:true}},true).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1\r\n#names\r\n');
 });
 
 test('profile 层自己写 draw.namePlates 不算数：只认用户开关',()=>{
@@ -68,4 +69,27 @@ test('设置项：读取与显示里，三语、全局、默认关，搜索和�
  for(const file of ['../core/game-style.js','../web/reader/modules/game-style.js']){const {clean}=require(file);
   assert.equal(clean({}).hookHideNames,false);assert.equal(clean({hookHideNames:true}).hookHideNames,true);assert.equal(clean({hookHideNames:'1'}).hookHideNames,false);
  }
+});
+
+/* 2026-12-08 review of #2106: ' names=1' on the #cfg line made script.inc (and every native reader) refuse the whole control
+   file, so turning the switch on switched the hide off in every KiriKiri game. With the switch on, each reader must read the
+   same control as with it off; only a reader that asks for #names sees it. */
+const {controlReplay}=require('./helpers/krkr-control-replay.cjs');
+function busy(){const p={choice:{pageFrames:['^select']},page:{reportClear:true},draw:{roles:true,embed:true,embedTranslation:true,viaRoles:['3d40d,31e44=name'],engineTable:{engine:'mages',drawGlyph:'0x30'},hideNames:true}};return p;}
+const entries=[['今日は晴れ',{ruby:[[0,2,'きょう']],zh:'今天是晴天'}],['朋也',{ruby:[],zh:'朋也'}]];
+const text=on=>ED.krkrControlText(ED.settings(kernel(busy(),on).engineDrawProfile()),entries);
+/* the header lines a native reader takes after its #cfg line: BGI (BgiDraw.h ReadControl) and MAGES (MagesDraw.h) read
+   #role / #table / #clearline / #choiceframe and stop at the first other line */
+const header=t=>{const out=[];for(const l of t.split('\r\n').slice(1)){if(l==='#clearline'||/^#(role|table|choiceframe) /.test(l))out.push(l);else break;}return out;};
+test('开关开时的控制文件，经 script.inc 和各原生读取方，结果与开关关时相同',()=>{
+ const off=text(false),on=text(true);
+ const plain=v=>JSON.parse(JSON.stringify(v,(k,x)=>x instanceof RegExp?String(x):x));
+ const a=controlReplay(),b=controlReplay();a.read(off);b.read(on);
+ assert.equal(a.state.cfg.roles,1,'the fixture is a control file script.inc takes');
+ assert.deepEqual(plain(b.state.cfg),plain(a.state.cfg),'script.inc: same cfg (roles, embed, zh, clear, choice frames)');
+ assert.deepEqual(plain(b.state.embMap),plain(a.state.embMap),'script.inc: same replacement table');
+ assert.equal(on.split('\r\n')[0],off.split('\r\n')[0],'native readers parse only the first #cfg line strictly: it is the same line');
+ assert.deepEqual(header(on),header(off),'BGI / MAGES header lines (#role, #table, #clearline, #choiceframe) are the same');
+ assert.ok(on.includes('\r\n#names\r\n'));assert.ok(!off.includes('#names'));
+ assert.deepEqual(on.split('\r\n').filter(l=>l!=='#names'),off.split('\r\n'),'nothing else differs');
 });
