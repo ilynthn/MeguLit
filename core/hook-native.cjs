@@ -399,9 +399,19 @@ class HookNative{
  setGlyphExtras(o={}){const m={type:'glyphExtras',names:o.names===true};if(Array.isArray(o.choices))m.choices=o.choices.map(String).filter(t=>t.trim()).slice(0,12);this.send(m);if(Array.isArray(o.choices)&&!m.choices.length&&this.state.hookGlyphExtras){const keep={};for(const[k,v]of Object.entries(this.state.hookGlyphExtras))if(v.kind!=='o')keep[k]=v;this.state={...this.state,hookGlyphExtras:keep};}}
  glyphExtra(m){if(!m||!Number.isSafeInteger(m.id))return;const all={...(this.state.hookGlyphExtras||{})};
   if(m.state==='line'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[]};const ids=Object.keys(all).map(Number).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
+  /* 2026-12-08 an engine that knows where a name or an option stands on its own canvas (the first: Artemis text layers): the text comes
+     with one box per character in canvas pixels and the canvas size, OverlayPlacement.extras scales them into the client; 'gone' takes
+     the text back. The table and its consumers are the ones the font layer's names and options already use. */
+  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const ids=Object.keys(all).map(Number).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
+  else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
-  this.state={...this.state,hookGlyphExtras:all};this.emit(m);}
+  this.state={...this.state,hookGlyphExtras:all};this.emit(m);
+  /* 2026-12-08 (ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）, live: the options were blanked and placed, but the game closes its text window
+     for a choice, so "no text window" hid the whole reader with them). Options an engine placed on its own canvas are choices on
+     screen: the reader stays shown while they are (services/reader.cjs, the same as hookChoices) */
+  const placedChoices=Object.values(all).some(v=>v.kind==='o'&&Array.isArray(v.rects));
+  if(placedChoices!==(this.state.hookPlacedChoices===true))this.notify({hookPlacedChoices:placedChoices});}
  setGlyphMode(mode){this.send({type:'glyphMode',mode:'blank'});/* 2026-11-21 dot glyphs retired: always blank */}
  /* Colour evidence for engines whose dialogue is hidden as blank glyphs or skipped GPU draws (nothing of the game's text is on
     screen): the colour of the draw itself. GDI / GDI+ / Direct2D report the DC text colour or brush per line (src text|gdip|d2d|run,
