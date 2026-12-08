@@ -2,6 +2,7 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-08 · 魚魚棟 · Claude · CI 失败修根因：GalNative.stop() 不等日志写完（wa2-movie-track 清目录 ENOTEMPTY） · — · #2089
 - 12-08 · 魚魚棟 · Claude · CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） · — · #2097
 - 12-08 · 魚魚棟 · Claude · yuzu 上 ときめきメモリアル Girl's Side 4th Heart（心跳回忆 女生版4）隐藏原文无效：yuzu 引擎台词钩子改为可写回，在客户机 IL2CPP 字符串里原地换等长空白（只动 hook 写回，不碰游戏库条目） · — · #1988
 - 12-08 · 魚魚棟 · Claude · CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） · — · #2107
