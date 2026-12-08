@@ -8,7 +8,7 @@ test('every settings guide has zh, en and ja text, allowed links and known actio
  assert.deepEqual(g.guideSections().sort(),['anki','dictionary','online','speech','translation']);
  const source=fs.readFileSync(path.join(web,'settings-guides.js'),'utf8'),bridge=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
  for(const section of g.guideSections())for(const locale of ['zh','en','ja']){const text=g.guideText(section,locale);assert.ok(text.length>40,section+' '+locale);}
- const links=[...source.matchAll(/^\s+([a-z]+): 'https:\/\/([^/']+)/gm)];assert.ok(links.length>=6);
+ const links=[...source.matchAll(/^\s+([a-z]+): 'https:\/\/([^/']+)/gm)];assert.ok(links.length>=3);
  for(const [,,host] of links)assert.ok(bridge.includes(`'${host}'`),'open_source allows '+host);
  const used=new Set([...source.matchAll(/\{(link|act):([a-zA-Z]+)\}/g)].map(m=>m[1]+':'+m[2]));
  for(const id of used){const [kind,name]=id.split(':');const table=kind==='link'?'LINK_LABEL':'ACTIONS';const start=source.indexOf('const '+table+' = {'),end=source.indexOf('};',start);assert.ok(start>0&&source.slice(start,end).includes('  '+name+': T('),id);}

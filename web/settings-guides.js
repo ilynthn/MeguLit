@@ -3,23 +3,17 @@
    or a local model are, or that the voice engine has to be downloaded; the help must sit in Settings, not appear only
    when something fails). One folding card per page, open until the reader folds it; buttons do the step for them. */
 
+import { keyEngines, keyGuide, keyGroups, keyGroupTitle, keyName, keySteps, keyFacts, keyHeading, keyButtonLabel, openKeyPage } from './translation-keys.js';
+
 const T = (zh, en, ja) => ({ zh, en, ja });
 
 /* Steps are plain text; a link marker (link + colon + id in braces) becomes a button that opens that page, an act marker a button that runs an action. */
 const LINKS = {
-  deepseek: 'https://platform.deepseek.com/api_keys',
-  siliconflow: 'https://cloud.siliconflow.cn/account/ak',
-  bailian: 'https://bailian.console.aliyun.com/',
-  gemini: 'https://aistudio.google.com/apikey',
   anki: 'https://apps.ankiweb.net/',
   ankiconnect: 'https://ankiweb.net/shared/info/2055492159',
   site: 'https://megulit.com',
 };
 const LINK_LABEL = {
-  deepseek: T('打开 DeepSeek 开放平台', 'Open the DeepSeek platform', 'DeepSeek を開く'),
-  siliconflow: T('打开硅基流动', 'Open SiliconFlow', 'SiliconFlow を開く'),
-  bailian: T('打开阿里云百炼', 'Open Alibaba Bailian', 'Alibaba Bailian を開く'),
-  gemini: T('打开 Google AI Studio', 'Open Google AI Studio', 'Google AI Studio を開く'),
   anki: T('下载 Anki', 'Download Anki', 'Anki をダウンロード'),
   ankiconnect: T('AnkiConnect 插件页', 'AnkiConnect add-on page', 'AnkiConnect のページ'),
   site: T('打开官网', 'Open megulit.com', '公式サイトを開く'),
@@ -33,7 +27,7 @@ const ACTIONS = {
 const GUIDES = {
   translation: {
     title: T('翻译怎么选？', 'Which translation?', '翻訳の選び方'),
-    summary: T('3 种方式 · 零延迟汉化 · 5 步接入 DeepSeek', '3 options · zero-latency · DeepSeek in 5 steps', '3 つの方式・ゼロ遅延・DeepSeek 5 ステップ'),
+    summary: T('3 种方式 · 零延迟汉化 · 各家密钥怎么申请', '3 options · zero-latency · getting a key from each service', '3 つの方式・ゼロ遅延・各社のキーの取り方'),
     blocks: [
       {
         icon: '⚡',
@@ -49,7 +43,7 @@ const GUIDES = {
         head: T('其余句子：三选一', 'Everything else: pick one', 'それ以外は 3 つから選ぶ'),
         steps: [
           T('🌐 免费机翻：不用设置，质量一般', '🌐 Free MT: no setup, fair quality', '🌐 無料翻訳：設定不要、品質そこそこ'),
-          T('✨ API 翻译：质量最好，要 API Key，按字数付少量钱', '✨ API: best quality, needs an API key, a little per character', '✨ API 翻訳：最高品質、API キーと少額の料金'),
+          T('✨ API 翻译：大模型最自然，机翻快而便宜；要 API Key，按用量付费', '✨ API: language models read most naturally, machine translation is fast and cheap; needs an API key, pay as you go', '✨ API 翻訳：大規模言語モデルが最も自然、機械翻訳は速くて安い。API キーが必要な従量課金'),
           T('💻 本地模型：免费离线，要 6 GB 以上显存', '💻 Local model: free and offline, needs 6 GB+ VRAM', '💻 ローカル：無料・オフライン、VRAM 6 GB 以上'),
         ],
       },
@@ -58,28 +52,8 @@ const GUIDES = {
         head: T('API Key 是什么？', 'What is an API key?', 'API キーとは？'),
         steps: [
           T('AI 平台给你的一串密码，用多少扣多少余额', 'A password-like string from the AI platform; usage is taken from your balance', 'AI サービスの合言葉。使った分だけ残高から引かれます'),
-          T('读完一部游戏通常只要几块钱，新用户常送免费额度', 'A whole game usually costs very little; new users often get free credit', '1 本読んでもわずかな金額。新規は無料枠も'),
+          T('各家叫法不同：API Key、Authentication Key、SecretId……选好引擎，「API 密钥」旁就写着该填什么', 'Names differ: API key, Authentication Key, SecretId… once you pick an engine, the API key row says what to paste', '呼び名は各社で違います（API Key、Authentication Key、SecretId…）。エンジンを選ぶと「API キー」の横に何を貼るかが出ます'),
           T('Key 加密存在本机，别发给别人', 'Stored encrypted on this PC; never share it', 'この PC に暗号化保存。人に渡さないで'),
-        ],
-      },
-      {
-        icon: '🚀',
-        head: T('推荐：DeepSeek 5 步', 'Recommended: DeepSeek in 5 steps', 'おすすめ：DeepSeek 5 ステップ'),
-        steps: [
-          T('注册登录 {link:deepseek}', 'Sign up {link:deepseek}', '登録 {link:deepseek}'),
-          T('「充值」先充 10 元', 'Top up a small amount', '少額をチャージ'),
-          T('「API keys」→ 创建，复制 Key（只显示一次）', 'API keys → Create, copy the key (shown once)', '「API keys」→ 作成してコピー（一度だけ表示）'),
-          T('本页选「API 翻译」→「DeepSeek」，粘贴 Key，保存', 'Here: API translation → DeepSeek, paste, save', 'ここで「API 翻訳」→「DeepSeek」、貼り付けて保存'),
-          T('开游戏试试。401 Key 错，402 余额不足，429 稍等再试', 'Try a game. 401 wrong key, 402 top up, 429 wait', '試す。401 キー誤り、402 残高不足、429 少し待つ'),
-        ],
-      },
-      {
-        icon: '🗂',
-        head: T('其他平台', 'Other platforms', 'その他'),
-        steps: [
-          T('硅基流动：新用户送额度 {link:siliconflow}', 'SiliconFlow: free credit {link:siliconflow}', 'SiliconFlow：無料枠 {link:siliconflow}'),
-          T('通义千问（阿里云百炼） {link:bailian}', 'Qwen (Alibaba Bailian) {link:bailian}', 'Qwen（Alibaba Bailian） {link:bailian}'),
-          T('海外：Google Gemini 有免费额度 {link:gemini}', 'Outside China: Google Gemini free tier {link:gemini}', '海外：Google Gemini 無料枠 {link:gemini}'),
         ],
       },
       {
@@ -89,6 +63,22 @@ const GUIDES = {
           T('选「本地模型」→「下载并安装」服务（约 37 MB）', 'Pick Local model → Download and install (about 37 MB)', '「ローカルモデル」→「インストール」（約 37 MB）'),
           T('下载模型：6–8 GB 显存选 4B，12 GB 以上选 14B', 'Get a model: 4B for 6–8 GB VRAM, 14B for 12 GB+', 'モデル取得：6–8 GB は 4B、12 GB 以上は 14B'),
           T('点「使用此模型」，之后自动启动', 'Click Use this model; it starts by itself', '「このモデルを使う」で完了、自動起動'),
+        ],
+      },
+      {
+        icon: '🗂',
+        picker: true,
+        head: T('选一家：国内还是海外', 'Pick a service: in China or overseas', 'サービスを選ぶ：中国本土か海外か'),
+        steps: [
+          T('点名字看它的申请步骤；也会跟着上面选的引擎走', 'Click a name to see its steps; it also follows the engine chosen above', '名前を押すと手順を表示。上で選んだエンジンにも合わせます'),
+        ],
+      },
+      {
+        icon: '🚀',
+        engine: true,
+        head: T('接入所选的服务', 'Set up the chosen service', '選んだサービスを設定'),
+        steps: [
+          T('注册 → 创建密钥 → 粘贴到上面「API 密钥」→ 试译', 'Sign up → create a key → paste it into API key above → Translate', '登録 → キー作成 → 上の「API キー」に貼る → 試し訳'),
         ],
       },
     ],
@@ -182,7 +172,21 @@ export function guideActionMarkup(id, { installed = {}, locale = 'zh', esc = s =
   if (installed[id]) return `<span class="guide-chip guide-ready" data-guide-ready="${esc(id)}">${esc(pick(READY))}</span>`;
   return `<button type="button" class="guide-chip guide-act" data-guide-act="${esc(id)}">${esc(pick(ACTIONS[id] || T(id, id, id)))}</button>`;
 }
-export function mountGuide({ content, section, locale = 'zh', esc, api, toast, actions = {}, installed = {} }) {
+/* 2026-12-08 the translation tutorial walks through one service at a time: the picker lists every engine that needs a key
+   (web/translation-keys.js, which also feeds the 「API 密钥」 row) and the steps block shows the one picked, or the engine chosen
+   on the page. Which engine is shown starts as the page's engine when it needs a key, else the first of the list. */
+export function guideEngine(provider) { return keyGuide(provider) ? provider : keyEngines()[0]; }
+export function engineBlockMarkup(id, { locale = 'zh', esc = s => String(s) } = {}) {
+  if (!keyGuide(id)) return '';
+  const facts = keyFacts(id, locale).map(f => `<span class="guide-fact" data-fact="${esc(f.kind)}">${esc(f.text)}</span>`).join('');
+  /* the key button ends the title row, never the middle of a step (it split 「… verification [Get a key]」 in English) */
+  return `<div class="guide-engine-head"><h3>${esc(keyHeading(id, locale))}</h3><button type="button" class="secondary guide-key-get" data-key-page="${esc(id)}">${esc(keyButtonLabel(locale))} ↗</button></div><p class="guide-facts">${facts}</p><ol>${keySteps(id, locale).map(s => `<li>${esc(s)}</li>`).join('')}</ol>`;
+}
+function pickerMarkup(block, { locale, esc }) {
+  const pick = v => v[locale] || v.zh;
+  return `<h3>${esc(pick(block.head))}</h3><div class="guide-pick-groups">${keyGroups().map(([group, ids]) => `<div class="guide-pick-group"><span class="guide-pick-title">${esc(keyGroupTitle(group, locale))}</span><div class="guide-picks">${ids.map(id => `<button type="button" class="guide-pick" data-guide-engine="${esc(id)}" aria-pressed="false">${esc(keyName(id, locale))}</button>`).join('')}</div></div>`).join('')}</div><p class="guide-note">${esc(pick(block.steps[0]))}</p>`;
+}
+export function mountGuide({ content, section, locale = 'zh', esc, api, toast, actions = {}, installed = {}, provider = null }) {
   const g = GUIDES[section]; if (!g || !content) return () => {};
   const pick = v => v[locale] || v.zh;
   const step = text => esc(pick(text)).replace(/\{(link|act):([a-zA-Z]+)\}/g, (_, kind, id) => kind === 'link'
@@ -196,7 +200,7 @@ export function mountGuide({ content, section, locale = 'zh', esc, api, toast, a
   const open = !!opened()[section];
   card.classList.toggle('open', open);
   card.innerHTML = `<button type="button" class="guide-head" aria-expanded="${open}"><span class="guide-badge">${esc(pick(T('教程', 'Guide', 'ガイド')))}</span><span class="guide-title"><b>${esc(pick(g.title))}</b>${g.summary ? `<small>${esc(pick(g.summary))}</small>` : ''}</span><span class="guide-caret" aria-hidden="true">▾</span></button>`
-    + `<div class="guide-body"><div class="guide-inner">${g.blocks.map((b, i) => `<div class="guide-block"><div class="guide-icon" aria-hidden="true">${esc(b.icon || String(i + 1))}</div><div class="guide-main"><h3>${esc(pick(b.head))}</h3><ol>${b.steps.map(s => `<li>${term(step(s))}</li>`).join('')}</ol></div></div>`).join('')}</div></div>`;
+    + `<div class="guide-body"><div class="guide-inner">${g.blocks.map((b, i) => `<div class="guide-block${b.picker ? ' guide-picker' : b.engine ? ' guide-engine' : ''}"><div class="guide-icon" aria-hidden="true">${esc(b.icon || String(i + 1))}</div><div class="guide-main"${b.engine ? ' data-guide-engine-block' : ''}>${b.picker ? pickerMarkup(b, { locale, esc }) : b.engine ? '' : `<h3>${esc(pick(b.head))}</h3><ol>${b.steps.map(s => `<li>${term(step(s))}</li>`).join('')}</ol>`}</div></div>`).join('')}</div></div>`;
   const head = card.querySelector('.guide-head');
   head.addEventListener('click', () => { const next = !card.classList.contains('open'); card.classList.toggle('open', next); head.setAttribute('aria-expanded', String(next)); remember(section, next); });
   card.querySelectorAll('[data-guide-link]').forEach(button => button.addEventListener('click', () => {
@@ -208,6 +212,21 @@ export function mountGuide({ content, section, locale = 'zh', esc, api, toast, a
     button.disabled = true;
     try { await run(button); } finally { button.disabled = false; }
   }));
+  const engineBlock = card.querySelector('[data-guide-engine-block]');
+  let stop = () => {};
+  if (engineBlock) {
+    const show = id => {
+      engineBlock.dataset.engine = id; engineBlock.innerHTML = engineBlockMarkup(id, { locale, esc });
+      card.querySelectorAll('[data-guide-engine]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.guideEngine === id)));
+    };
+    card.addEventListener('click', event => {
+      const choice = event.target.closest('[data-guide-engine]'); if (choice) show(choice.dataset.guideEngine);
+      const page = event.target.closest('[data-key-page]'); if (page) openKeyPage(page.dataset.keyPage, { api, toast });
+    });
+    const follow = () => { if (keyGuide(provider.value)) show(provider.value); };
+    show(guideEngine(provider?.value));
+    if (provider) { provider.addEventListener('change', follow); stop = () => provider.removeEventListener('change', follow); }
+  }
   content.append(card);
-  return () => card.remove();
+  return () => { stop(); card.remove(); };
 }
