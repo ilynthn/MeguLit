@@ -21,7 +21,7 @@ SiglusEngine 的对话框文字怎么读、怎么让游戏不画原文，按引�
 | name | 名字窗（`mwnd.namae`）；写在消息里的名字 | push 调用点 name；或 print + `add_msg` 返回地址 = namemsg | 2 | 阅读层画在名字窗原位（名字窗的屏幕原点来自 `name::frame`）；这一版没有 `name::frame` 签名时退回阅读层名牌（`hookSpeakerPlate`） |
 | choice | `mwnd.sel` / `selmsg` 的项 | push 调用点 msgsel | 4 | 阅读层画在选项项原位（位置来自选项项自己的 frame）；没有这个签名的版本不隐藏选项 |
 | choice | `global.selbtn` 的项 | push 调用点 selbtn | 不隐藏 | 游戏自己画（还没有它的屏幕位置） |
-| system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8（引擎层不开，内核也不下发） | 游戏自己画。回想共用通道由另一个会话做（2026-12-08 统筹改派），出来之前回想页在源头不藏，否则回想是空的 |
+| system | 回想页（每条先名字后正文） | print + `add_msg` 返回地址 = backlog | 8 | 走回想共用通道（#2083，[hide-layers.md](hide-layers.md)「Backlog channel」）：阅读层逐行画在回想页原位（kind `b`），滚动时跟着移动；有行放着就报回想页打开（`ToMe_ENGINE_LOG engine=siglus ev=open`），阅读层的句子窗收起，条目全清掉报关闭。只在阅读层画得出来时才下发 |
 
 名字、选项走各引擎共用的通道，不另造：`core/siglus-draw.cjs` 把留空的名字和选项变成引擎文字行（`ToMe_ENGINE_TEXT engine=siglus ev=text role=name|choice id=name|sel.<选项项> x= y= size= canvas=<宽>x<高> hidden=1 text=`，名字窗离开画面时 `ev=show value=0`、回来时 `value=1`，收回时 `ev=gone`），交给 `core/engine-text-rows.cjs`。画布 = Gameexe `#SCREEN_SIZE`。之后是 `hookGlyphExtra`（`placed` / `gone`）→ `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` / 选项叠层。引擎文字行每个字按字号算一个框（半角半宽），和引擎实际的字距（`gw=`，名字 35px / 字号 36）差 1px 一字。只有画得出来才隐藏：选项的位只在阅读层在游戏原位画字、并且读到了 `#SCREEN_SIZE` 时才写进控制文件（`HookNative.sourceHideWanted`），否则留给游戏自己画；回想页的位（8）一律不下发，版本差分要了也不下发。隐藏了名字或选项时原生一侧自动上报记录，不需要 `draw.roles`。
 
@@ -89,7 +89,7 @@ ToMe_DRAWRUN engine=siglus sel gone id=<选项项>               选项项 400 m
 
 `srcHide` 是 0–15 的十进制数，出现两次、不是数字、超范围都当 0。钩子装上后每 250 ms 读一次；文件没有了（MeguLit 退出、暂停隐藏、读模式）就不再换字。已经排进文字区的字不会变回来，下一次排版（下一句、翻页）恢复。
 
-开关默认关（2026-12-08 转正合并：完整 MeguLit 实机没全过之前引擎层不打开）：`core/profiles/engines/siglus.cjs` 不设这个键，所有 Siglus 游戏和以前一样。要打开，在这部游戏的版本差分（`The Seed/siglus/<游戏>/versions/<exe 的 SHA-256>.json`）`settings.draw` 里加 `"sourceHide": 7`（正文、名字、选项；回想页 8 等回想共用通道），重启游戏生效。原生一侧只有签名对上的版本才装钩子，对不上的版本照旧只有写回。
+开关默认关（2026-12-08 转正合并：完整 MeguLit 实机没全过之前引擎层不打开）：`core/profiles/engines/siglus.cjs` 不设这个键，所有 Siglus 游戏和以前一样。要打开，在这部游戏的版本差分（`The Seed/siglus/<游戏>/versions/<exe 的 SHA-256>.json`）`settings.draw` 里加 `"sourceHide": 7`（正文、名字、选项），连回想页一起是 15（回想行经回想共用通道画，#2083），重启游戏生效。原生一侧只有签名对上的版本才装钩子，对不上的版本照旧只有写回。
 
 内核只在正在隐藏原文时写 `srcHide`（`core/hook-native.cjs engineDrawProfile`）：「隐藏游戏原文」关着、校准要看原文、游戏没绑定时控制文件里没有这个键。
 
