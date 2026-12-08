@@ -23,9 +23,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | profile-page-fast 第二次打开测试偶发「the game the relay adds fades in」：淡入改查页面跑完的动画，不靠逐帧采样 | — | t3/profile-fade-flaky | 12-08 | 等 CI #2110 |
-| 魚魚棟 · Claude | 书架小说阅读器三种模式「整体大小」：真实书本缩放、普通文档页宽、瀑布流栏宽，按模式保存，Ctrl+滚轮 / Ctrl+= / Ctrl+- 调整，保持首句 | — | t3/reader-size-settings | 12-08 | 等 CI #2014 |
-| 魚魚棟 · Claude | 设置「游戏档案：统一人名和称呼」：「用翻译模型完善游戏档案」默认打开；token 上限滑块加实时预览（示例档案里哪些角色和术语随每句发送、哪些被截掉，每句多带约多少 token） | — | t3/memory-profile-preview | 12-08 | 等合并 #1987 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
 | Codex | 排查ライムライト・レモネードジャム（聚光灯下的青柠恋曲）校准后字幕消失及正文停在音效字幕 | — | t3/limelight-text-calibration | 12-06 | 等合并 #1884 |
 | 魚魚棟 · Claude | 网页书源点「登录或验证」「在浏览器打开」报无法连接：MeguLit 以管理员运行时 Edge 启动即退出；后台会话 UA 与验证窗口不一致；连不上时说明具体原因 | — | t3/website-source-elevated-browser | 12-07 | 等合并 #1959 |
@@ -59,7 +56,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | SiglusEngine / RealLive / AVG32 完美内嵌：对话框正文、名字、选项、回想只显示 MeguLit 文字，按 exe 版本细分读码表（docs/engine-siglus-embed.md、engine-reallive-embed.md、engine-avg32-embed.md）；样本 CLANNAD、Summer Pockets、銀色、遥か、智代アフター、鬼畜眼鏡、Air、さよならを教えて | — | t3/siglus-reallive-avg32-embed、t3/siglus-embed、t3/reallive-embed、t3/avg32-embed | 12-08 | Siglus 草稿 PR #2025（叠 #2072，名字/选项走引擎文字行，回想通道 kind b）；RealLive 草稿 PR #2075（叠 #2025）；AVG32 分支 t3/avg32-embed 等实机标注；三者都等完整 MeguLit 实机 |
 | 魚魚棟 · Claude | Artemis / CatSystem2 / AdvHD（WillPlus）完美内嵌：对话框的正文、名字、选项、回想只显示 MeguLit 文字，按引擎版本细分读码表（docs/engine-artemis-embed.md、engine-catsystem2-embed.md、engine-advhd-embed.md）；Artemis 在逐层排版调用上按层分名字 / 选项 / 回想写回（native/megulithook/Artemis.cpp），CatSystem2 泛化 CS2Draw，AdvHD 接缓存之前的输入点；接手协调 #1924 | — | t3/engine-embed-artemis-cs2-advhd | 12-08 | 草稿 PR #2018（Artemis 名字/选项层，名字已实机）、#2041（CatSystem2 2023 版逐字合成钩子，未实机）；AdvHD 静态中 |
 | 魚魚棟 · Claude | 小说无汉化时用用户配置的翻译 API 翻译（一本书一种来源，不混排机翻）；书本档案（人物/术语/文体/提示词）自动生成、可编辑，复用游戏档案存储 | — | t3/73354762 | 12-08 | 等 CI #2008 |
-| 魚魚棟 · Claude | 网文中日对照重做：哔哩轻小说页面里藏起来的重复段落不再混进正文，对照按句逐一对上（专名、数字、引号做锚点），版本增删收进句末标记，给出「这一话汉化能否完整对上」的判定；评测脚本和金标准 | — | t3/novel-align-perfect | 12-08 | 等 CI #2034 |
 | 魚魚棟 · Claude | 网文对照导入用户自己的汉化：TXT（GBK / UTF-8 / UTF-16）、EPUB、DOCX、HTML / MHTML、Markdown、ZIP 和文件夹，认章节、按话配（话名加正文）、逐句对齐，对不上的话标出原因；汉化只存本机 | — | t3/novel-translation-import | 12-08 | 等 CI #2064 |
 | 魚魚棟 · Claude | 网文对照的逐句对齐放进工作线程：服务进程不被一话的对齐卡住，结果和同步一致，可取消、有时限 | — | t3/novel-align-worker | 12-08 | 等 CI #2073 |
 | 魚魚棟 · Claude | 整体性能基准与热路径提速：tools/bench 可复跑基准（启动、各页打开、设置搜索、阅读层一句台词、点读、小说分页注音、词典/单词状态/库扫描/封包/Anki 服务端），基线写 docs/perf-baseline.md，按瓶颈逐个 PR | — | t3/perf-benchmark-hotpaths | 12-08 | 等 CI #2022 #2044 #2046 #2047 #2054 #2061 #2070 #2074 #2080 #2093 |
@@ -219,7 +215,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 等 CI #2020 |
 | 魚魚棟 · Claude | 测试偶发失败修根因：novel-reader-interaction 关 Edge 算进超时、credits-roll 按墙钟等帧、网文 ✦ 保存按钮和侧栏面板量在动画半路（daily 页面打不开未查明，只加了报错） | — | t3/reader-interaction-flake | 12-08 | 等 CI #2038 |
 | 魚魚棟 · Claude | 测试偶发失败修根因（第二批）：release-input-guard Git Bash 下 tar、visual-check-budget 固定时长等 OCR（synopsis-moegirl / checkbox-square / profile-card-ui 未复现，game-copies 交 #2052） | — | t3/flake-batch-2 | 12-08 | 等 CI #2067 |
-| 魚魚棟 · Claude | CI 失败修根因：Cardinal 启动 Edge 固定 5 s 等页面目标（CARDINAL_BROWSER_TARGET）、Page.enable 超时（altt-box-width-live） | — | t3/cardinal-launch-ready | 12-08 | 等 CI #2092 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |
 | 魚魚棟 · Claude | 模拟器上的游戏完美内嵌：在 #1988 的客户机字符串写回上扩展到 yuzu 系各分支（suyu / sudachi / citron / Eden）的按标题读码表，再到 PPSSPP、Vita3K、PCSX2；隐藏原文时对话框里只剩 MeguLit 文字（只动模拟器钩子文件，不碰 KiriKiri / Unity / YU-RIS / BGI / Siglus / RealLive / Artemis / CatSystem2 / AdvHD） | — | t3/emulator-embed-text-hide | 12-08 | 草稿 #2056 #2057 #2058 #2059 #2060，等实机 |
@@ -234,6 +229,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 回想共用通道（所有引擎唯一一条）：从 #2025 拆出 ToMe_ENGINE_LOG 开/关和回想行 kind b，加通用行上报 ToMe_ENGINE_TEXT role=log，和内核 LOG 判定分工，回想内容画回设计 | — | t3/backlog-channel | 12-08 | 草稿 #2083（叠 #2072），等发送方接上后实机 |
 | 魚魚棟 · Claude | 卷页纸背质感：纸背比正面暗、带纸纹，折线旁圆柱明暗随卷曲半径变，底页投影随掀起加深，纸背隐约透出镜像的正面文字（叠在 #2036 上） | — | t3/page-curl-paper | 12-08 | 等 CI #2094（叠在 #2036 上） |
 | 魚魚棟 · Claude | 名字牌隐藏总开关：设置 → 读取与显示「名字牌也换成 MeguLit 的字」（默认关）是所有引擎隐藏名字牌的唯一入口，内核 core/name-plate.cjs 统一把关；阅读层画的名字可点读 | — | t3/name-plate-switch | 12-08 | 等 CI #2106（叠在 #2072 上） |
-| 魚魚棟 · Claude | follow-position-hotkey 偶发差 1px 修根因：切到翻译模式的入场缩放（megulit-box-in）不再作用于贴在游戏原文上的窗口，首句不再在缩放中被量歪 | — | t3/anchor-entrance-scale | 12-08 | 等 CI #2108 |
-| 魚魚棟 · Claude | novel-web-book 测试等测试页真正加载完（pageDone），修慢机器上 window.mount is not a function 偶发 | — | t3/novel-web-book-page-ready | 12-08 | 等 CI #2109 |
 | 魚魚棟 · Claude | profile-avatar-dialog.test 偶发 Failed to fetch dynamically imported module：查根因；测试服务器和 Edge 驱动把模块请求失败（URL、状态码、网络错误）写进报错 | — | t3/avatar-dialog-fetch-flake | 12-08 | 等 CI #2111 |

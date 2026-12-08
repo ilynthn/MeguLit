@@ -2,6 +2,13 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-08 · 魚魚棟 · Claude · 设置「游戏档案：统一人名和称呼」：「用翻译模型完善游戏档案」默认打开；token 上限滑块加实时预览（示例档案里哪些角色和术语随每句发送、哪些被截掉，每句多带约多少 token） · — · #1987
+- 12-08 · 魚魚棟 · Claude · 书架小说阅读器三种模式「整体大小」：真实书本缩放、普通文档页宽、瀑布流栏宽，按模式保存，Ctrl+滚轮 / Ctrl+= / Ctrl+- 调整，保持首句 · — · #2014
+- 12-08 · 魚魚棟 · Claude · 网文中日对照重做：哔哩轻小说页面里藏起来的重复段落不再混进正文，对照按句逐一对上（专名、数字、引号做锚点），版本增删收进句末标记，给出「这一话汉化能否完整对上」的判定；评测脚本和金标准 · — · #2034
+- 12-08 · 魚魚棟 · Claude · follow-position-hotkey 偶发差 1px 修根因：切到翻译模式的入场缩放（megulit-box-in）不再作用于贴在游戏原文上的窗口，首句不再在缩放中被量歪 · — · #2108
+- 12-08 · 魚魚棟 · Claude · CI 失败修根因：Cardinal 启动 Edge 固定 5 s 等页面目标（CARDINAL_BROWSER_TARGET）、Page.enable 超时（altt-box-width-live） · — · #2092
+- 12-08 · 魚魚棟 · Claude · profile-page-fast 第二次打开测试偶发「the game the relay adds fades in」：淡入改查页面跑完的动画，不靠逐帧采样 · — · #2110
+- 12-08 · 魚魚棟 · Claude · novel-web-book 测试等测试页真正加载完（pageDone），修慢机器上 window.mount is not a function 偶发 · — · #2109
 - 12-08 · 魚魚棟 · Claude · 守卫测试：页面调用的服务动作必须都在 services/bridge.cjs 放行并有实现（#2064 漏三个动作只在桌面端报 UNKNOWN_ACTION），接入 pre-pr-check，查当前 open PR · — · #2086
 - 12-08 · 魚魚棟 · Claude · CI 失败修根因：GalNative.stop() 不等日志写完（wa2-movie-track 清目录 ENOTEMPTY） · — · #2089
 - 12-08 · 魚魚棟 · Claude · CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） · — · #2097
