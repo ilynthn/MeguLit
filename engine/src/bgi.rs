@@ -34,11 +34,28 @@ fn displayed(raw: &str) -> Line {
 
 // The release's local voice routine forwards its string to service 0x1a8.
 // A neighboring string passed to a different subroutine is an unrelated asset.
+// The routine loads its string parameter and plays it: `2 <offset> 8 2 0 0 0x1a8`. The trial of 穢翼のユースティア takes
+// one parameter (frame 8, the string at 4); the retail release's routine opens with `0x10 0 <frame> 0x20 0x11`, checks the
+// voice switches first and loads its last parameter (frame 0x20, the string at 0x1c) some sixty words in.
 fn voice_wrapper(code: &[u8], target: usize) -> bool {
-    (0..24).any(|i| word(code,target+i*4)==Some(0x1a8)
-        && i>=6 && word(code,target+(i-6)*4)==Some(2)
-        && word(code,target+(i-5)*4)==Some(4) && word(code,target+(i-4)*4)==Some(8)
-        && word(code,target+(i-3)*4)==Some(2) && word(code,target+(i-2)*4)==Some(0) && word(code,target+(i-1)*4)==Some(0))
+    let at = |i: usize| word(code,target+i*4);
+    let frame = (at(0)==Some(0x10) && at(1)==Some(0) && at(3)==Some(0x20) && at(4)==Some(0x11)).then(|| at(2)).flatten();
+    for i in 6..96 {
+        match at(i) {
+            None => return false,
+            // the routine's return: nothing of it lies beyond
+            Some(0x1b) if at(i-1)==Some(0x11) => return false,
+            Some(0x1a8) => {
+                let string = at(i-5);
+                let own = string==Some(4) || frame.is_some_and(|f| f>=8 && string==Some(f-4));
+                if own && at(i-6)==Some(2) && at(i-4)==Some(8) && at(i-3)==Some(2) && at(i-2)==Some(0) && at(i-1)==Some(0) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
@@ -131,5 +148,51 @@ mod tests {
         let line=displayed("<R\tとうきょう>東京</R>駅");
         assert_eq!(line.text,"東京駅");
         assert_eq!(line.ruby,[["東京","とうきょう"]]);
+    }
+
+    fn words(list: &[u32]) -> Vec<u8> { list.iter().flat_map(|w| w.to_le_bytes()).collect() }
+
+    // The voice routine of the retail 穢翼のユースティア (word for word, its debug-line markers left out): the voice
+    // switches are checked before the last parameter (frame 0x20, the string at 0x1c) goes to service 0x1a8.
+    const RETAIL_VOICE: [u32; 47] = [0x10,0,0x20,0x20,0x11, 2,0x1c,0xa,2,1,0xfff0,0x1e, 2,8,2,0x18,9,2, 0,2,0,3,2,0x1c,8,2,2,8,8,2,0x99,
+        2,4,2,8,8,2,0xa8,9,2, 0,0x80,2,0x1c,8,2,0];
+    // The same call in the trial: one parameter (frame 8, the string at 4).
+    const TRIAL_VOICE: [u32; 20] = [0x10,0,8,0x20,0x11, 2,4,0xa,2,1,0xfff0,0x1e, 0,0x80,2,4,8,2,0,0];
+
+    #[test]
+    fn the_voice_routine_is_known_in_the_trial_and_in_the_retail_release() {
+        let tail=[0u32,0x1a8, 1,0xfff0,0x18, 0x1f,0x10,0,0x20,0x21,0x11,0x1b];
+        let retail=words(&[&RETAIL_VOICE[..],&tail[..]].concat());
+        assert!(voice_wrapper(&retail,0),"retail: the last parameter of a 0x20 frame");
+        let trial=words(&[&TRIAL_VOICE[..],&[0x1a8,0x1f,0x1f][..]].concat());
+        assert!(voice_wrapper(&trial,0),"trial: the only parameter");
+        // another routine: it plays a string that is not its own parameter (0x14 of a 0x20 frame)
+        let mut other=RETAIL_VOICE.to_vec(); other[43]=0x14;
+        assert!(!voice_wrapper(&words(&[&other[..],&tail[..]].concat()),0));
+        // the service call lies beyond this routine's return: it belongs to the next one
+        let returned=words(&[&[0x10,0,0x20,0x20,0x11,0x1f,0x10,0,0x20,0x21,0x11,0x1b][..],&RETAIL_VOICE[..],&tail[..]].concat());
+        assert!(!voice_wrapper(&returned,0));
+    }
+
+    #[test]
+    fn a_retail_line_keeps_the_voice_played_before_it() {
+        // code: [voice routine] then: push voice name, call the routine, push speaker, push text, service 0x140
+        let magic=b"BurikoCompiledScriptVer1.00";
+        let mut input=vec![0;32];
+        input[..magic.len()].copy_from_slice(magic);
+        input[28..32].copy_from_slice(&4u32.to_le_bytes());
+        let routine=[&RETAIL_VOICE[..],&[0u32,0x1a8, 0x1f,0x10,0,0x20,0x21,0x11,0x1b][..]].concat();
+        let site=routine.len()*4;
+        let pool=site+11*4;
+        let voice=b"aiy010000710\0"; let name=SHIFT_JIS.encode("少女").0.into_owned(); let text=SHIFT_JIS.encode("「んん～、よく寝ました」").0.into_owned();
+        let (v,n,t)=(pool,pool+voice.len(),pool+voice.len()+name.len()+1);
+        let mut code=words(&routine);
+        code.extend(words(&[3,v as u32,1,0,0x1a, 3,n as u32,3,t as u32,0x140, 0x1f]));
+        code.extend(voice); code.extend(&name); code.push(0); code.extend(&text); code.push(0);
+        input.extend(code);
+        let script=scene("aiy00060",&input).unwrap();
+        assert_eq!(script.lines.len(),1);
+        assert_eq!(script.lines[0].speaker.as_deref(),Some("少女"));
+        assert_eq!(script.lines[0].voice.as_deref(),Some("aiy010000710"));
     }
 }
