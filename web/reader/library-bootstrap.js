@@ -10,11 +10,16 @@ const internal=window.__TAURI_INTERNALS__,native=internal.invoke.bind(internal),
 /* 设置面板里 Anki 路径旁的「浏览…」（modules/v4.js）：和游戏宿主一样接原生的选文件 */
 window.__megulitPickExecutable=()=>native('pick_executable');
 const status=document.querySelector('#reader-status');let uiState={},context={},capsule={shown:false,docked:false,right:0,bottom:0};let area={};
-const listeners={closed:new Set(),menu:new Set()};
-/* 设置面板嵌在阅读页侧栏里时：停在哪一页、摆在哪里（窗口坐标）。面板每次打开都是新建的，收起就不再嵌着 */
+const listeners={closed:new Set(),menu:new Set(),back:new Set()};
+/* 设置面板嵌在阅读页侧栏里时：停在哪一页、摆在哪里（窗口坐标）、是不是先藏着（parked）。
+   侧栏一打开就把面板在空位里搭好、藏着（四页一起搭好，换页只是切页签），点进二级时直接推进来，不再现搭（店主 2026-12-08：
+   进二级先空一下内容才弹出来）。收起侧栏才真的关掉面板 */
 let docked=null;
+const dockedDialog=()=>docked&&document.querySelector('.megulit-cn-dialog.megulit-menu-docked[open]:not([data-leaving])');
+/* 阅读页自己在管的面板（嵌在侧栏里）不算「浮着的设置面板」：Esc、胶囊、点读框的开关都不碰它 */
+const floatingMenu=()=>document.querySelector('.megulit-cn-dialog[open]:not(.megulit-menu-docked)');
 function dockPlace(){const d=document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');if(!d||!docked)return;const r=docked.rect,set=(n,k,v)=>n.style.setProperty(k,v,'important');
- d.classList.add('megulit-menu-docked');
+ d.classList.add('megulit-menu-docked');d.toggleAttribute('data-dock-parked',docked.parked===true);
  for(const[k,v]of[['left',r.left+'px'],['top',r.top+'px'],['right','auto'],['bottom','auto'],['margin','0'],['width',r.width+'px'],['max-width',r.width+'px'],['max-height',r.height+'px']])set(d,k,v);
  const form=d.querySelector('form');if(form)set(form,'height',r.height+'px');window.__megulitHitRegionsRefresh?.(true);}
 /* 阅读页上可点的控件在哪里（主窗口的 lookup-host.js 给，窗口坐标）：胶囊不压在它们上面 */
@@ -95,17 +100,23 @@ try{
   range:request=>{b.lookupRange(request);hostActions(request.actions);},
   close:()=>b.closeLocalSelection?.(),
   isOpen:()=>!!document.querySelector('.megulit-selection-card'),
-  menuOpen:()=>!!document.querySelector('.megulit-cn-dialog[open]'),
-  closeMenu:()=>{if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();},
+  menuOpen:()=>!!floatingMenu(),
+  closeMenu:()=>{if(floatingMenu())b.toggleGalMenu?.();},
   /* 阅读菜单里的「点读设置」（书页上没有胶囊时的入口）：打开设置面板的那一页；已经停在那一页就收起，和胶囊上的按钮一样 */
   openMenu:key=>{const d=document.querySelector('.megulit-cn-dialog[open]');if(d){if(d.dataset.menuTab===key){b.toggleGalMenu?.();return;}d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]')?.click();return;}
    try{localStorage.setItem(window.__megulitReaderHost.menu.key,key);}catch{}b.toggleGalMenu?.();},
   /* 嵌进阅读页侧栏（网文阅读页的 ✦，店主 2026-12-06「书架就直接做进去成二级菜单」）：还是这一个面板、这一份设置和保存，
      停在 key 那一页，摆进 rect（窗口坐标）；标题栏、左边页签、拖动和缩放边不画，底色透明，透出侧栏自己的毛玻璃（library-host.css） */
-  dock:(key,rect)=>{docked={key,rect};const d=document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
-   if(d){if(d.dataset.menuTab!==key)d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]')?.click();dockPlace();return;}
-   try{localStorage.setItem(window.__megulitReaderHost.menu.key,key);}catch{}b.openSettings?.();},
-  undock:()=>{const d=docked&&document.querySelector('.megulit-cn-dialog.megulit-menu-docked[open]:not([data-leaving])');docked=null;d?.dispatchEvent(new Event('cancel',{cancelable:true}));},
+  dock:(key,rect,options={})=>{docked={key,rect,parked:options.parked===true};const d=document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
+   if(d){if(d.dataset.menuTab!==key)d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]')?.click();dockPlace();}
+   else{try{localStorage.setItem(window.__megulitReaderHost.menu.key,key);}catch{}b.openSettings?.();}
+   /* 面板搭好、停在这一页以后才算好（新建时 show() 在下一个微任务里，开着时切页签是同步的） */
+   return new Promise(resolve=>{let n=0;const look=()=>{const ready=dockedDialog();if(ready&&ready.dataset.menuTab===key||!docked||++n>90){resolve(!!ready);return;}requestAnimationFrame(look);};look();});},
+  /* 藏起 / 露出嵌着的面板（还开着，只是看不见、点不到） */
+  dockShow:shown=>{if(!docked)return;docked.parked=!shown;dockedDialog()?.toggleAttribute('data-dock-parked',!shown);},
+  /* 侧栏推入推出二级页、开关侧栏时，面板跟着同一段动画走：动的是面板里的 form（面板本身的位置、缩放和透明度被嵌入规则钉住） */
+  dockAnimate:(keyframes,options)=>dockedDialog()?.querySelector(':scope>form')?.animate(keyframes,options)||null,
+  undock:()=>{const d=dockedDialog();docked=null;if(!d)return;d.setAttribute('data-dock-parked','');d.dispatchEvent(new Event('cancel',{cancelable:true}));},
   /* 阅读页刚打开：让服务把语音引擎备好，第一次查词朗读不用等冷启动。挂胶囊的阅读页跟着胶囊做，不挂胶囊的（网文对照阅读）自己调 warm */
   warm:()=>{api('reader_message',{scope:'library',message:{type:'readingOpened'}}).catch(()=>{});},
   capsule:(shown,inset={})=>{if(shown===true&&!capsule.shown)window.__megulitLibraryHost.warm();capsule={shown:shown===true,docked:inset.dock===true,right:Math.max(0,Number(inset.right)||0),bottom:Math.max(0,Number(inset.bottom)||0)};window.__megulitCapsule?.refresh();},
@@ -113,12 +124,18 @@ try{
   controls:fn=>{pageControls=typeof fn==='function'?fn:()=>[];window.__megulitCapsule?.avoid();},avoid:()=>window.__megulitCapsule?.avoid(),
   onClosed:fn=>{listeners.closed.add(fn);return()=>listeners.closed.delete(fn);},
   /* 设置面板收起时通知一次 */
-  onMenuClosed:fn=>{listeners.menu.add(fn);return()=>listeners.menu.delete(fn);}
+  onMenuClosed:fn=>{listeners.menu.add(fn);return()=>listeners.menu.delete(fn);},
+  /* 嵌着的面板里按了 Esc：交给侧栏退回一级（有动画），面板不自己收起 */
+  onDockBack:fn=>{listeners.back.add(fn);return()=>listeners.back.delete(fn);}
  };
  /* 设置面板开关：只看 open 属性，不写任何东西 */
  let menuWasOpen=false;new MutationObserver(()=>{const open=!!document.querySelector('.megulit-cn-dialog[open]');if(open)dockPlace();if(menuWasOpen&&!open){docked=null;for(const fn of listeners.menu)try{fn();}catch{}}menuWasOpen=open;}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  /* 点过卡片或面板以后键盘焦点在这一层里：阅读页的翻页键（方向键、PageUp / PageDown、Home / End、空格）没人处理时转给阅读页，
     不让它们在这里失效。正在输入框、下拉框、滑块里时不转。 */
+ /* 嵌在侧栏里的面板露着时按 Esc：退回侧栏一级（侧栏推回去），不让面板自己收起。点读框、取色板、下拉列表先处理自己的 Esc
+    （它们挡掉了这次按键就不算） */
+ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.cancelBubble||e.defaultPrevented||!listeners.back.size)return;const d=dockedDialog();if(!d||d.hasAttribute('data-dock-parked'))return;
+  e.preventDefault();e.stopImmediatePropagation();for(const fn of listeners.back)try{fn();}catch{}},true);
  const READING_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ']);
  addEventListener('keydown',e=>{if(e.defaultPrevented||!READING_KEYS.has(e.key)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,textarea,select,[contenteditable],[role=slider],[role=tab],.megulit-cn-dialog'))return;
   e.preventDefault();const page=window.parent;window.frameElement?.blur();page.focus();page.dispatchEvent(new page.KeyboardEvent('keydown',{key:e.key,code:e.code,shiftKey:e.shiftKey,bubbles:true,cancelable:true}));});

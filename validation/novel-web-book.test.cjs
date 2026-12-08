@@ -471,6 +471,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await new Promise(resolve => setTimeout(resolve, 200));
     assert.ok(await ev('lookups.length > 0'), '点正文开点读');
     assert.equal(await ev(`lookupContext.title`), '窓辺の図書館', '点读带上书名作出处');
+    assert.equal(await ev(`book().state().drawer`), '', '点正文不开抽屉');
+    /* 之前开着的阅读设置被这一下收起：收起动画 220ms，放完才藏起 */
+    await new Promise(resolve => setTimeout(resolve, 300));
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true, '点正文不开抽屉');
 
     /* 快捷键与抽屉 */
@@ -480,6 +483,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await new Promise(resolve => setTimeout(resolve, 400));
     await shot('08-toc');
     await ev(`press('Escape')`);
+    /* 收起有一段 220ms 的动画，放完才藏起来 */
+    await new Promise(resolve => setTimeout(resolve, 400));
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
     await ev(`press('m')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'megulit', 'M 在侧栏里打开点读与翻译设置');
@@ -723,8 +728,8 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 62, width: 1440, height: 898, scale: 1 } });
     fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
   };
-  /* 点读层里的设置面板现在的样子（窗口坐标） */
-  const PANEL = `(() => { const doc = document.querySelector('iframe.mg-lookup-host')?.contentDocument; const d = doc?.querySelector('.megulit-cn-dialog[open]:not([data-leaving])');
+  /* 点读层里的设置面板现在的样子（窗口坐标）。侧栏一级时面板在二级页的空位里搭好藏着（data-dock-parked），不算露出来 */
+  const PANEL = `(() => { const doc = document.querySelector('iframe.mg-lookup-host')?.contentDocument; const d = doc?.querySelector('.megulit-cn-dialog[open]:not([data-leaving]):not([data-dock-parked])');
     if (!d) return null; const r = d.getBoundingClientRect(), seen = n => !!n && n.getClientRects().length > 0;
     return { tab: d.dataset.menuTab, left: r.left, top: r.top, right: r.right, bottom: r.bottom, header: seen(d.querySelector('.megulit-menu-header')), tabs: seen(d.querySelector('.megulit-menu-tabs')),
       provider: d.querySelector('select[name=provider]')?.value, save: seen(d.querySelector('button[type=submit]')) }; })()`;
@@ -788,7 +793,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     /* 返回一级：面板收起；再进翻译，显示的是刚保存的引擎 */
     await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
     await wait(500);
-    assert.equal(await ev(PANEL), null, '返回一级后面板收起');
+    assert.equal(await ev(PANEL), null, '返回一级后面板藏起');
     assert.equal(await ev(`document.querySelectorAll('[data-nwb-drawer] [data-nwb-mg-tab]').length`), 4, '回到四个入口');
     await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
     await until(`(${PANEL})?.provider === 'deepl'`, '再进翻译，引擎不是刚保存的');
@@ -818,6 +823,134 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await wait(500);
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), true);
     assert.equal(await ev(PANEL), null, '收起侧栏，面板不留在书页上');
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+});
+
+/* 2026-12-08 店主录屏：「这个菜单的过渡非常不自然」。侧栏开关从按钮方向展开；Aa → ✦ 换种类时新旧内容不同时看得清；
+   点读与翻译设置的二级页左右推，一级列表和二级面板不叠字（原来返回时旧面板原样盖在一级上 320ms）；面板提前搭好、
+   第二次进同一个面板不重建；动画中途再点立刻掉头；减少动态效果时只淡入淡出。逐帧（requestAnimationFrame）取样检查。 */
+test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二级页推入推出不叠字、可打断、减少动态时只淡入淡出', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-motion-'));
+  let browser;
+  const ev = expression => browser.evaluate(expression);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const until = async (expression, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(expression)) return; await wait(30); } assert.fail(what); };
+  /* 在页面里装一个逐帧取样器：sample() 返回这一帧要记的东西，run(action, ms) 做完动作后连取 ms 毫秒 */
+  const SAMPLER = String.raw`(() => {
+    const drawer = document.querySelector('[data-nwb-drawer]'), doc = () => document.querySelector('iframe.mg-lookup-host')?.contentDocument;
+    const opacity = el => { let o = 1; for (let n = el; n && n.nodeType === 1; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+    window.sample = () => {
+      const ghost = drawer.querySelector('.nwb-drawer-ghost'), live = [...drawer.children].filter(n => n !== ghost);
+      const d = doc()?.querySelector('.megulit-cn-dialog.megulit-menu-docked[open]:not([data-leaving])'), form = d?.querySelector(':scope>form');
+      const list = drawer.querySelector('[data-nwb-mg-page="1"]');
+      const shown = d && !d.hasAttribute('data-dock-parked') && getComputedStyle(d).visibility !== 'hidden';
+      return { hidden: drawer.hidden, drawer: drawer.hidden ? 0 : opacity(drawer), transform: getComputedStyle(drawer).transform, origin: getComputedStyle(drawer).transformOrigin,
+        ghost: ghost ? opacity(ghost) * opacity(drawer) : 0, live: live.length ? Math.max(...live.map(opacity)) * opacity(drawer) : 0,
+        list: list && getComputedStyle(list).visibility !== 'hidden' ? { right: list.getBoundingClientRect().right, opacity: opacity(list) } : null,
+        panel: shown && form ? { left: form.getBoundingClientRect().left, opacity: opacity(form), words: (form.innerText || '').trim().length } : null, dialog: d || null };
+    };
+    /* t 从动作后的第一帧算起（第一次打开某种侧栏要先搭内容，第一帧可能晚到） */
+    window.run = (action, ms) => new Promise(resolve => { const out = []; let t0 = 0; action(); const tick = now => { t0 ||= now; out.push({ t: now - t0, ...sample() }); if (now - t0 < ms) requestAnimationFrame(tick); else resolve(out); }; requestAnimationFrame(tick); });
+    return 1; })()`;
+  const strip = list => list.map(({ dialog, ...rest }) => rest);
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
+    if (errorText) throw Error(errorText);
+    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await ev(`localStorage.clear()`);
+    await ev('mount(0)');
+    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
+    await ev(SAMPLER);
+    const tool = name => `root().querySelector('[data-nwb-tool="${name}"]').click()`;
+
+    /* 打开 Aa：从 Aa 按钮那一点展开（transform-origin 落在按钮中心），渐显 */
+    const open = await ev(`run(() => { ${tool('settings')} }, 260).then(list => { const b = root().querySelector('[data-nwb-tool="settings"]').getBoundingClientRect(), d = document.querySelector('[data-nwb-drawer]');
+      /* 侧栏的布局位置（不算动画里的缩放） */
+      const box = { left: root().getBoundingClientRect().left + d.offsetLeft, top: root().getBoundingClientRect().top + d.offsetTop };
+      return { list: list.map(({ dialog, ...rest }) => rest), x: b.left + b.width / 2 - box.left, y: b.top + b.height / 2 - box.top }; })`);
+    const moving = open.list.filter(s => s.transform !== 'none');
+    assert.ok(moving.length >= 1 && moving.some(s => s.drawer < 0.5), '打开侧栏有一段展开动画：' + JSON.stringify(open.list.slice(0, 4)));
+    for (const s of moving) {
+      const [x, y] = s.origin.split(' ').map(parseFloat);
+      assert.ok(Math.abs(x - open.x) <= 2 && Math.abs(y - open.y) <= 2, `展开的原点对准 Aa 按钮（${s.origin} / ${open.x},${open.y}）`);
+    }
+    assert.ok(open.list[0].drawer < 0.5 && open.list.at(-1).drawer > 0.99, '从透明渐显到实');
+    /* 半透明的面板只能是缩在按钮附近的小块（面积 ≤ 15%），不能在白书页上叠出一大块灰白板（店主 2026-12-08） */
+    const area = s => s.transform === 'none' ? 1 : (([a, b, c, d]) => Math.abs(a * d - b * c))(/matrix\(([^)]+)\)/.exec(s.transform)[1].split(',').map(Number));
+    const translucentLarge = list => list.filter(s => !s.hidden && s.drawer > 0.01 && s.drawer < 0.95 && area(s) > 0.15);
+    assert.deepEqual(translucentLarge(open.list).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '展开时半透明的帧都缩在按钮附近');
+
+    /* Aa → ✦：不先关再开；旧内容（幽灵层）和新内容不会同时都看得清 */
+    const swap = strip(await ev(`run(() => { ${tool('megulit')} }, 360)`));
+    assert.ok(swap.some(s => s.ghost > 0.3), '旧内容在幽灵层里淡出：' + JSON.stringify(swap.slice(0, 3)));
+    for (const s of swap) {
+      assert.ok(!s.hidden && s.drawer > 0.99, '换种类时侧栏本身一直在，不先关再开');
+      assert.ok(Math.min(s.ghost, s.live) < 0.5, `新旧两层不同时看得清（旧 ${s.ghost.toFixed(2)} / 新 ${s.live.toFixed(2)}，${Math.round(s.t)}ms）`);
+    }
+    assert.equal(swap.at(-1).ghost, 0, '换完只剩新内容：' + JSON.stringify(swap.map(s => [Math.round(s.t), s.ghost.toFixed(2), s.live.toFixed(2)])));
+
+    /* 侧栏停稳后面板在二级页的空位里搭好、藏着：点「翻译」那一帧起面板就有内容，从右边推进来；一级列表往左推出，两边不重叠 */
+    await until(`!!document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog.megulit-menu-docked[data-dock-parked]')`, '侧栏打开后没有提前搭好面板');
+    await ev(`window.first = sample().dialog`);
+    const push = strip(await ev(`run(() => document.querySelector('[data-nwb-mg-tab="translate"]').click(), 480)`));
+    const pushing = push.filter(s => s.panel);
+    assert.ok(pushing.length && pushing[0].t < 40, '点下去的下一帧面板就出现了（不等现搭）：' + JSON.stringify(push.slice(0, 3)));
+    assert.ok(pushing.every(s => s.panel.words > 10), '推进来的面板从第一帧起就有内容，不是空白');
+    assert.ok(pushing[0].panel.left > 1100, '面板从右边进来：' + pushing[0].panel.left);
+    /* 两个文档各自取样会有亚像素的误差，留 2px；两边都有 18px 内边距，字碰不到 */
+    for (const s of push) if (s.list && s.panel && s.list.opacity > 0.02) assert.ok(s.list.right <= s.panel.left + 2, `一级列表和二级面板不重叠（列表右沿 ${s.list.right} / 面板左沿 ${s.panel.left}，${Math.round(s.t)}ms）`);
+    assert.equal(push.at(-1).list, null, '推完一级列表藏起');
+    assert.ok(await ev(`sample().dialog === window.first`), '进去的就是提前搭好的那个面板');
+
+    /* 返回：面板往右推出、列表从左回来，不叠字；推完面板藏起（还开着，留着下次用） */
+    const pop = strip(await ev(`run(() => document.querySelector('[data-nwb-mg-back]').click(), 480)`));
+    for (const s of pop) if (s.list && s.panel && s.list.opacity > 0.02 && s.panel.opacity > 0.02) assert.ok(s.list.right <= s.panel.left + 2, `返回时不叠字（${s.list.right} / ${s.panel.left}，${Math.round(s.t)}ms）`);
+    assert.ok(pop.filter(s => s.t < 60).some(s => s.list && s.list.right > 0), '返回立刻开始推，不先愣着');
+    assert.equal(pop.at(-1).panel, null, '回到一级后面板藏起');
+    assert.ok(pop.at(-1).list, '回到一级列表');
+    /* 第二次进：还是同一个面板，零等待 */
+    const again = strip(await ev(`run(() => document.querySelector('[data-nwb-mg-tab="learn"]').click(), 120)`));
+    assert.ok(again.find(s => s.panel)?.t < 40 && again.find(s => s.panel).panel.words > 10, '第二次进二级也是马上有内容');
+    assert.ok(await ev(`sample().dialog === window.first`), '第二次进不重建面板');
+
+    /* 推到一半点返回：立刻掉头，不排队（面板往右退，没先推到底） */
+    await wait(500);
+    await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
+    await wait(500);
+    const flip = strip(await ev(`run(() => { document.querySelector('[data-nwb-mg-tab="voice"]').click(); setTimeout(() => document.querySelector('[data-nwb-mg-back]').click(), 110); }, 500)`));
+    const lefts = flip.filter(s => s.panel).map(s => s.panel.left);
+    const turn = lefts.indexOf(Math.min(...lefts));
+    assert.ok(turn > 0 && turn < lefts.length - 1 && Math.min(...lefts) > 1000, '推到一半就掉头往右退：' + lefts.map(Math.round).join(','));
+    assert.ok(lefts.slice(turn).every((x, i, a) => i === 0 || x >= a[i - 1] - 1), '掉头以后一路往右，不再往左');
+    assert.equal(flip.at(-1).panel, null, '退回一级');
+
+    /* 开关途中再点：立刻反向收回，不先开完 */
+    /* 收起：先缩到按钮附近，最后一小段才淡出 */
+    const shut = strip(await ev(`run(() => book().closeDrawer(), 420)`));
+    assert.ok(shut.some(s => !s.hidden && s.drawer > 0.01 && s.drawer < 0.95) || shut.filter(s => !s.hidden).length < 3, '收起时有淡出的帧');
+    assert.deepEqual(translucentLarge(shut).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '收起时半透明的帧都缩在按钮附近，不叠出灰白板');
+    assert.equal(shut.at(-1).hidden, true, '收起后藏起');
+    const toggle = strip(await ev(`run(() => { ${tool('megulit')}; setTimeout(() => { ${tool('megulit')} }, 80); }, 420)`));
+    /* 展开到多大（缩放）：一路没到 1 就开始缩回，说明第二下立刻掉头了 */
+    const scale = s => s.hidden ? 0 : s.transform === 'none' ? 1 : Number(/matrix\(([-\d.e]+)/.exec(s.transform)?.[1] ?? 1);
+    const peak = Math.max(...toggle.map(scale));
+    assert.ok(peak < 0.998, '没有先开到底再收：最大缩放 ' + peak.toFixed(3));
+    assert.deepEqual(translucentLarge(toggle).map(s => [Math.round(s.t), s.drawer.toFixed(2), area(s).toFixed(2)]), [], '中途掉头时半透明的帧也都缩在按钮附近');
+    assert.equal(toggle.at(-1).hidden, true, '收回后藏起');
+    assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'false', '按钮的按下态跟着收回');
+
+    /* 减少动态效果：只淡入淡出，没有缩放、平移 */
+    await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const calm = strip(await ev(`run(() => { ${tool('toc')} }, 260)`));
+    assert.ok(calm.some(s => s.drawer > 0.05 && s.drawer < 0.95), '减少动态时还是淡入');
+    assert.ok(calm.every(s => s.transform === 'none'), '减少动态时不缩放不平移');
   } finally {
     await browser?.stop();
     await new Promise(resolve => server.close(resolve));

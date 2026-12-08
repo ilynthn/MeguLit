@@ -14,7 +14,7 @@ let frame = null, ready = null, host = null;
 let capsule = { shown: false, inset: {} };
 /* 阅读器被停放（在书里直接点顶栏去了别的页面，回来接着读）时它要的胶囊状态 */
 let parked = null;
-const closed = new Set(), menuClosed = new Set();
+const closed = new Set(), menuClosed = new Set(), dockBack = new Set();
 /* 每次 dock / undock 换一个号：mount() 等完以后号变了，说明这次嵌入已经作废 */
 let docking = 0;
 
@@ -111,6 +111,7 @@ function mount() {
       frame.style.colorScheme = frame.contentDocument.documentElement.style.colorScheme || 'normal';
       host.onClosed(() => { clearHighlight(); refocus(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
       host.onMenuClosed?.(() => { refocus(); for (const fn of menuClosed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+      host.onDockBack?.(backFromDock);
       host.capsule(capsule.shown, capsule.inset);
       host.controls?.(pageControls);
       resolve(host);
@@ -296,6 +297,12 @@ export function useLookupHost(other) {
   other?.controls?.(pageControls);
   other?.onClosed?.(() => { clearHighlight(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
   other?.onMenuClosed?.(() => { for (const fn of menuClosed) { try { fn(); } catch { /* 页面已经关了 */ } } });
+  other?.onDockBack?.(backFromDock);
+}
+/* 嵌着的面板里按了 Esc：焦点还给阅读页，由侧栏退回一级 */
+function backFromDock() {
+  refocus();
+  for (const fn of dockBack) { try { fn(); } catch { /* 页面已经关了 */ } }
 }
 
 function showCapsule(shown, inset = {}) {
@@ -317,12 +324,19 @@ export const lookupHost = {
   async settings(tab) { (await mount()).openMenu?.(tab); },
   /* 把设置面板的某一页嵌进阅读页自己的侧栏（rect 是侧栏里留给它的那一块，窗口坐标）：还是同一个面板、同一份设置和保存，
      只是不画标题栏和左边页签、不浮在书页上，换页和返回由侧栏管。侧栏挪动或变大小时再调一次。 */
-  async dock(tab, rect) {
+  async dock(tab, rect, options = {}) {
     const ticket = ++docking, h = await mount();
     /* 点读层还在起来的时候侧栏就关了、换了或退出了阅读页（undock 换了号）：这次不再摆 */
-    if (ticket === docking) h.dock?.(tab, plainRect(rect));
+    if (ticket !== docking) return false;
+    return (await h.dock?.(tab, plainRect(rect), { parked: options.parked === true })) ?? false;
   },
   undock() { docking++; host?.undock?.(); },
+  /* 侧栏一级时面板藏着（parked），推入二级时露出；藏着时还开着，四页都搭好了，下次进来不用等 */
+  dockShow(shown) { host?.dockShow?.(shown); },
+  /* 侧栏推入推出、开关时让嵌着的面板跟着同一段动画（Web Animations 的关键帧和时间）；面板没嵌着时是 null */
+  dockAnimate(keyframes, options) { return host?.dockAnimate?.(keyframes, options) || null; },
+  /* 嵌着的面板里按了 Esc */
+  onDockBack(fn) { dockBack.add(fn); return () => dockBack.delete(fn); },
   /* 设置面板收起时通知（嵌在侧栏里时，面板自己按 Esc 收起，侧栏回到一级菜单） */
   onMenuClosed(fn) { menuClosed.add(fn); return () => menuClosed.delete(fn); },
   /* 阅读器停放 / 回来：停放期间胶囊、点读框、设置面板都收起，不留在别的页面上（v1.4.29：在书里点顶栏去日报，

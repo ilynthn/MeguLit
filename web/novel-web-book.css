@@ -231,8 +231,11 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-chapter-label { font-size: 12px; color: var(--mgc-ink-3, #8f8178); white-space: nowrap; }
 
 /* 抽屉 */
-@keyframes nwb-in { from { opacity: 0; transform: translateX(14px); } }
-.nwb-drawer { position: absolute; top: 56px; right: 12px; bottom: 12px; z-index: 7; width: min(384px, calc(100% - 24px)); display: flex; flex-direction: column; overflow: hidden; animation: nwb-in .26s var(--mgc-ease, ease); }
+/* 开关、换种类、二级页的推入推出都由 novel-web-book.js 用 Web Animations 做（可中途掉头）；这里只放停稳时的样子。
+   will-change 常驻：毛玻璃（backdrop-filter）的合成层不在动画开始、结束时重建，不闪 */
+.nwb-drawer { position: absolute; top: 56px; right: 12px; bottom: 12px; z-index: 7; width: min(384px, calc(100% - 24px)); display: flex; flex-direction: column; overflow: hidden; will-change: transform, opacity; }
+/* 换一种侧栏时，旧内容在这一层里淡出（宽度是旧的，贴右边） */
+.nwb-drawer-ghost { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; pointer-events: none; }
 .nwb-drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 10px 8px 18px; }
 .nwb-drawer-head b { font: 600 15px/1.3 var(--mgc-serif, serif); letter-spacing: .06em; }
 .nwb-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 0 18px 18px; scrollbar-width: thin; scrollbar-color: rgba(240, 229, 218, .2) transparent; }
@@ -257,7 +260,14 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-mg-entry:hover > svg { color: var(--mgc-ink, #f0e5da); }
 .nwb-mg-back { margin-left: -12px; padding-left: 6px; }
 .nwb-mg-back b { font: 600 15px/1.3 var(--mgc-serif, serif); letter-spacing: .06em; }
-.nwb-mg-slot { flex: 1; min-height: 0; }
+/* 一级列表和二级页并排叠在同一块里，推的时候各走各的；停稳时不在的那一页藏起来（键盘也到不了） */
+.nwb-mg-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.nwb-mg-page { position: absolute; inset: 0; }
+.nwb-mg-titles { display: grid; align-items: center; min-width: 0; min-height: 32px; }
+.nwb-mg-titles > * { grid-area: 1 / 1; justify-self: start; }
+.nwb-drawer[data-mg-level="1"]:not([data-mg-moving]) :is([data-nwb-mg-page="2"], .nwb-mg-back),
+.nwb-drawer[data-mg-level="2"]:not([data-mg-moving]) :is([data-nwb-mg-page="1"], .nwb-mg-title) { visibility: hidden; }
+.nwb-mg-entry[aria-busy="true"] { cursor: progress; }
 /* 设置面板的分段选择在 384px 里挤：这一种侧栏宽一点（面板浮着时内容区约 420px） */
 .nwb-drawer[data-kind="megulit"] { width: min(440px, calc(100% - 24px)); }
 .nwb-note { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: var(--mgc-ink-3, #8f8178); }
@@ -338,7 +348,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge { transition: none; }
-  .nwb-drawer, .nwb-hint { animation: none; }
+  .nwb-hint { animation: none; }
 }
 .nwb-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(240, 229, 218, .07); }
 .nwb-open .nwb-btn { border-color: rgba(240, 229, 218, .12); font-size: 12px; }

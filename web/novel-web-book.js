@@ -821,29 +821,165 @@ export function createBookReader(ctx) {
     if (event.target.closest('[data-nwb-bottom]')) reveal('bottom', true);
   });
 
-  /* ---------- 抽屉：目录 / 阅读设置 ---------- */
+  /* ---------- 抽屉：目录 / 阅读设置 / 点读与翻译设置 ----------
+     动效（店主 2026-12-08「这个菜单的过渡非常不自然」）：
+     · 开关：从按下的那颗按钮的方向展开、收回（transform-origin 对准按钮），进 200ms 减速、出 150ms 加速；Esc、点外面、再点按钮走同一段收回；
+     · 换一种（Aa → ✦）：不先关再开。旧内容先淡出、新内容随后淡入，两层不会同时看得清；两种宽度不同时，左边沿平滑挪过去（clip-path，不重排）；
+     · 点读与翻译设置的二级页：像 iOS 设置那样整页左右推（进从右、回从左），新旧两页一左一右，只在推的过程中同时出现、不叠字；
+       二级页是点读层的设置面板，侧栏一打开就在空位里搭好藏着，点进去直接推进来（第二次进也不等）；
+     · 动画中途再点：立刻掉头，不排队。只动 transform / opacity。系统开了「减少动态效果」时只淡入淡出。 */
+  const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)', EASE_IN = 'cubic-bezier(.4, 0, 1, 1)', EASE_PUSH = 'cubic-bezier(.32, .72, 0, 1)';
+  const calm = () => reduced.matches;
+  /* 一组动画都放完是 true；中途被取消是 false */
+  const settled = anims => Promise.all(anims.map(anim => anim.finished)).then(() => true, () => false);
+  /* 一组动画钉在同一个起点：下一帧。书页和点读层的 iframe 各有自己的时间线，
+     各自等下一帧才起步时会差一帧，推的时候那一帧面板和列表叠在一起。已经掉过头（playbackRate 为负）的不动 */
+  function together(anims) {
+    /* 同一帧里每个文档的 requestAnimationFrame 拿到的是同一个出帧时刻（各按自己的时间线），直接用它当起点 */
+    for (const anim of anims) {
+      const view = anim.effect?.target?.ownerDocument?.defaultView;
+      view?.requestAnimationFrame(frame => { if (anim.playbackRate > 0 && anim.playState === 'running') anim.startTime = frame; });
+    }
+    return anims;
+  }
+  /* 元素在窗口里的位置，按布局算（不算正在进行的缩放、平移） */
+  function boxOf(el) {
+    const base = root.getBoundingClientRect();
+    let left = base.left + root.clientLeft, top = base.top + root.clientTop;
+    for (let node = el; node !== root; node = node.offsetParent) {
+      if (!node?.offsetParent) return el.getBoundingClientRect();
+      left += node.offsetLeft; top += node.offsetTop;
+      if (node.offsetParent !== root) { left += node.offsetParent.clientLeft; top += node.offsetParent.clientTop; }
+    }
+    return { left, top, width: el.offsetWidth, height: el.offsetHeight, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+  }
+  /* 那颗按钮的中心落在某个框的哪里：动画从那一点展开、收回 */
+  function originIn(box, kind) {
+    const r = root.querySelector(`[data-nwb-tool="${kind}"]`)?.getBoundingClientRect();
+    return r?.width ? `${Math.round(r.left + r.width / 2 - box.left)}px ${Math.round(r.top + r.height / 2 - box.top)}px` : '100% 0';
+  }
+  const pressTools = () => { for (const button of root.querySelectorAll('[data-nwb-tool]')) button.setAttribute('aria-pressed', String(button.dataset.nwbTool === drawerKind)); };
+
   function openDrawer(kind, toggle = true) {
     if (drawerKind === kind) { if (toggle) closeDrawer(); return; }
+    /* 正在显示（或正在收起）的是哪一种 */
+    const showing = drawer.hidden ? '' : drawer.dataset.kind || '';
     drawerKind = kind;
-    drawer.dataset.kind = kind;
     dismissHint();
-    drawer.hidden = false;
-    leaveMegulit();
     drawer.setAttribute('aria-label', kind === 'toc' ? t.toc : kind === 'megulit' ? t.megulit : t.settings);
-    for (const button of root.querySelectorAll('[data-nwb-tool]')) button.setAttribute('aria-pressed', String(button.dataset.nwbTool === kind));
-    if (kind === 'toc') paintToc('chapters');
-    else if (kind === 'megulit') paintMegulit();
-    else paintSettings();
+    pressTools();
     reveal('top', true);
+    if (!showing) {
+      drawer.hidden = false;
+      paintKind(kind);
+      swingDrawer(true);
+      return;
+    }
+    if (swing && !swing.show) swingDrawer(true);
+    if (showing !== kind) crossfade(kind);
   }
   function closeDrawer() {
     if (!drawerKind) return;
     drawerKind = '';
-    leaveMegulit();
-    drawer.hidden = true;
-    drawer.replaceChildren();
-    for (const button of root.querySelectorAll('[data-nwb-tool]')) button.setAttribute('aria-pressed', 'false');
+    pressTools();
+    swingDrawer(false);
     root.focus({ preventScroll: true });
+  }
+  function paintKind(kind) {
+    drawer.dataset.kind = kind;
+    if (kind === 'toc') paintToc('chapters');
+    else if (kind === 'megulit') paintMegulit();
+    else paintSettings();
+  }
+  function clearDrawer() {
+    finishBlend();
+    leaveMegulit();
+    drawer.replaceChildren();
+    delete drawer.dataset.kind;
+    delete drawer.dataset.mgLevel;
+    delete drawer.dataset.mgMoving;
+  }
+
+  /* 开关：整个侧栏（连同嵌在二级页里的设置面板）从按钮那一点缩放、淡入淡出 */
+  let swing = null;
+  function swingDrawer(show) {
+    if (swing) {
+      if (swing.show !== show) { swing.show = show; for (const anim of swing.anims) anim.reverse(); }
+      return;
+    }
+    /* 暗玻璃半透明地叠在白书页上会变成一块灰白板（店主 2026-12-08 录屏里「学习」退出时那一块；面板还有八九成大就开始透明也一样）：
+       面板始终是实的，只在缩到按钮附近（scale .3，面积约 9%）以后的最后 40ms 里淡入淡出。
+       收起：180ms 加速缩到 .3，再 40ms 淡出；展开反过来：40ms 在按钮处淡入，再 200ms 减速展开。
+       分段曲线写在关键帧上，整段时间线是线性的，中途掉头（reverse）时各段照样对得上 */
+    const kind = drawer.dataset.kind, still = calm();
+    const tiny = { transform: 'scale(.3)' }, gone = { opacity: 0, transform: 'scale(.26)' };
+    const frames = still ? (show ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }])
+      : show ? [{ ...gone, easing: 'linear' }, { ...tiny, opacity: 1, offset: 40 / 240, easing: EASE_OUT }, { opacity: 1, transform: 'none' }]
+        : [{ opacity: 1, transform: 'none', easing: EASE_IN }, { ...tiny, opacity: 1, offset: 180 / 220, easing: 'linear' }, gone];
+    const timing = still ? { duration: show ? 200 : 150, easing: show ? EASE_OUT : EASE_IN, fill: 'both' } : { duration: show ? 240 : 220, easing: 'linear', fill: 'both' };
+    const box = boxOf(drawer);
+    const anims = [drawer.animate(frames.map(frame => ({ ...frame, transformOrigin: originIn(box, kind) })), timing)];
+    if (mg.shown && mgStage) {
+      const slot = boxOf(mgStage), panel = lookupHost.dockAnimate(frames.map(frame => ({ ...frame, transformOrigin: originIn(slot, kind) })), timing);
+      if (panel) anims.push(panel);
+    }
+    together(anims);
+    const run = swing = { show, anims };
+    settled(anims).then(() => {
+      if (swing !== run) return;
+      swing = null;
+      if (!run.show) { drawer.hidden = true; clearDrawer(); }
+      for (const anim of anims) anim.cancel();
+      if (run.show) prepareMegulit();
+    });
+  }
+
+  /* 换一种：旧内容挪进一层幽灵里淡出，新内容随后淡入；宽度不同时侧栏保持较宽的那个宽度，用 clip-path 把左边沿挪过去，结束时再还原 */
+  let blend = null;
+  function crossfade(kind) {
+    let from = 1, before = drawer.offsetWidth;
+    if (blend) {
+      from = Number(getComputedStyle(blend.incoming[0] || drawer).opacity) || 0;
+      const inset = /inset\(\s*[-\d.]+px\s+[-\d.]+px\s+[-\d.]+px\s+([-\d.]+)px/.exec(getComputedStyle(drawer).clipPath || '');
+      before = drawer.offsetWidth - (inset ? Number(inset[1]) : 0);
+      finishBlend();
+    }
+    const leaving = drawer.dataset.kind === 'megulit', border = drawer.clientLeft;
+    const ghost = document.createElement('div');
+    ghost.className = 'nwb-drawer-ghost';
+    ghost.inert = true;
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.append(...drawer.children);
+    const anims = [];
+    if (leaving) {
+      if (mg.shown) { const panel = lookupHost.dockAnimate([{ opacity: from }, { opacity: 0 }], { duration: 110, easing: 'linear', fill: 'forwards' }); if (panel) anims.push(panel); }
+      stopSlide();
+      mg.shown = false;
+    }
+    paintKind(kind);
+    const after = drawer.offsetWidth, incoming = [...drawer.children];
+    ghost.style.width = before - 2 * border + 'px';
+    drawer.append(ghost);
+    anims.push(ghost.animate([{ opacity: from }, { opacity: 0 }], { duration: 110, easing: 'linear', fill: 'forwards' }));
+    const enter = calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }];
+    for (const node of incoming) anims.push(node.animate(enter, { duration: 180, delay: 80, easing: EASE_OUT, fill: 'backwards' }));
+    if (before !== after && !calm()) {
+      const wide = Math.max(before, after);
+      Object.assign(drawer.style, { boxSizing: 'border-box', width: wide + 'px', paddingLeft: wide - after + 'px' });
+      anims.push(drawer.animate([{ clipPath: `inset(0 0 0 ${wide - before}px round 12px)` }, { clipPath: `inset(0 0 0 ${wide - after}px round 12px)` }], { duration: 220, easing: EASE_OUT }));
+    }
+    together(anims);
+    const run = blend = { ghost, incoming, anims, leaving };
+    settled(anims).then(() => { if (blend === run) { finishBlend(); if (!swing) prepareMegulit(); } });
+  }
+  function finishBlend() {
+    const run = blend;
+    if (!run) return;
+    blend = null;
+    run.ghost.remove();
+    for (const anim of run.anims) anim.cancel();
+    for (const key of ['box-sizing', 'width', 'padding-left']) drawer.style.removeProperty(key);
+    if (run.leaving) leaveMegulit();
   }
   /* 提示看过（点了「知道了」或自己打开过抽屉）就不再出 */
   function dismissHint() {
@@ -856,40 +992,125 @@ export function createBookReader(ctx) {
 
   /* ---------- 抽屉：点读与翻译设置（二级菜单） ----------
      店主 2026-12-06：✦ 不再在书页上弹游戏里那个悬浮面板，「书架就直接做进去成二级菜单」。一级列出四页，点进去是那一页；
-     那一页还是点读层的同一个设置面板（lookup-host.js 的 dock 把它摆进下面这块空位），同一份设置、同一个保存 */
+     那一页还是点读层的同一个设置面板（lookup-host.js 的 dock 把它摆进二级页的空位），同一份设置、同一个保存。
+     一级和二级是并排的两页（.nwb-mg-stage 里），二级页的内容在点读层那张透明 iframe 里，推的时候由 dockAnimate 带着同步动 */
   const MG_TABS = ['translate', 'learn', 'voice', 'misc'];
-  let mgTab = '', mgSlot = null;
-  const mgResize = new ResizeObserver(() => dockMegulit());
-  function paintMegulit(tab = '') {
-    leaveMegulit();
-    if (!tab) {
-      drawer.innerHTML = drawerHead(t.megulit) + `<div class="nwb-drawer-body"><nav class="nwb-mg-list" aria-label="${esc(t.megulit)}">${MG_TABS.map(key =>
-        `<button type="button" class="nwb-mg-entry" data-nwb-mg-tab="${key}">${ICONS['mg_' + key]}<span><b>${esc(t.mgTabs[key][0])}</b><small>${esc(t.mgTabs[key][1])}</small></span>${ICONS.next}</button>`).join('')}</nav></div>`;
-      return;
-    }
-    mgTab = tab;
-    drawer.innerHTML = `<div class="nwb-drawer-head"><button type="button" class="nwb-btn nwb-mg-back" data-nwb-mg-back aria-label="${esc(t.mgBack)}" title="${esc(t.mgBack)}">${ICONS.back}<b>${esc(t.mgTabs[tab][0])}</b></button>`
-      + `<button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div><div class="nwb-mg-slot" data-nwb-mg-slot></div>`;
-    mgSlot = drawer.querySelector('[data-nwb-mg-slot]');
-    mgResize.observe(mgSlot);
-    dockMegulit();
+  /* level：停在哪一级；shown：设置面板露着（二级或正在推）；docked：面板嵌着（藏着也算）；slide：正在推的那组动画 */
+  const mg = { level: 1, tab: 'translate', shown: false, docked: false, slide: null, ready: null };
+  let mgStage = null;
+  const mgResize = new ResizeObserver(() => { if (mg.docked) dockMegulit(); });
+  function paintMegulit() {
+    stopSlide();
+    mg.level = 1;
+    mg.shown = false;
+    drawer.dataset.mgLevel = '1';
+    delete drawer.dataset.mgMoving;
+    drawer.innerHTML = `<div class="nwb-drawer-head nwb-mg-head"><div class="nwb-mg-titles"><b class="nwb-mg-title">${esc(t.megulit)}</b>`
+      + `<button type="button" class="nwb-btn nwb-mg-back" data-nwb-mg-back aria-label="${esc(t.mgBack)}" title="${esc(t.mgBack)}">${ICONS.back}<b data-nwb-mg-name>${esc(t.mgTabs[mg.tab][0])}</b></button></div>`
+      + `<button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div>`
+      + `<div class="nwb-mg-stage" data-nwb-mg-stage><div class="nwb-mg-page nwb-drawer-body" data-nwb-mg-page="1"><nav class="nwb-mg-list" aria-label="${esc(t.megulit)}">${MG_TABS.map(key =>
+        `<button type="button" class="nwb-mg-entry" data-nwb-mg-tab="${key}">${ICONS['mg_' + key]}<span><b>${esc(t.mgTabs[key][0])}</b><small>${esc(t.mgTabs[key][1])}</small></span>${ICONS.next}</button>`).join('')}</nav></div>`
+      + `<div class="nwb-mg-page nwb-mg-slot" data-nwb-mg-page="2" data-nwb-mg-slot></div></div>`;
+    mgStage = drawer.querySelector('[data-nwb-mg-stage]');
+    mgResize.observe(mgStage);
+  }
+  /* 侧栏展开、换过来停稳以后，把设置面板在二级页的空位里搭好藏着（搭面板是一段同步的活，放在动画之后做，不卡展开） */
+  function prepareMegulit() {
+    if (drawerKind === 'megulit' && drawer.dataset.kind === 'megulit' && !mg.docked) dockMegulit();
   }
   function dockMegulit() {
-    if (!mgTab || !mgSlot?.isConnected) return;
-    lookupHost.dock(mgTab, mgSlot.getBoundingClientRect()).catch(error => { console.error('lookup host', error); ctx.toast?.(String(error?.message || error)); });
+    if (drawerKind !== 'megulit' || drawer.dataset.kind !== 'megulit' || !mgStage?.isConnected) return mg.ready;
+    mg.docked = true;
+    const ready = mg.ready = lookupHost.dock(mg.tab, boxOf(mgStage), { parked: !mg.shown });
+    ready.catch(error => { if (mg.ready === ready) { console.error('lookup host', error); ctx.toast?.(String(error?.message || error)); } });
+    return ready;
+  }
+  async function enterMegulit(tab) {
+    if (mg.slide) {
+      /* 正在往回推时又点了一项：掉头推回去（换成点的那一页） */
+      if (mg.level === 1) { setMgTab(tab); dockMegulit(); slideMegulit(2); }
+      return;
+    }
+    if (mg.level === 2) return;
+    setMgTab(tab);
+    const entry = drawer.querySelector(`[data-nwb-mg-tab="${tab}"]`);
+    entry?.setAttribute('aria-busy', 'true');
+    dockMegulit();
+    /* 等面板搭好、切到这一页（通常侧栏展开时已经搭好，这里不等） */
+    for (let ready; ready !== mg.ready;) { ready = mg.ready; try { await ready; } catch { break; } }
+    entry?.removeAttribute('aria-busy');
+    if (drawerKind !== 'megulit' || mg.tab !== tab || mg.level !== 1 || mg.slide || !entry?.isConnected) return;
+    slideMegulit(2);
+  }
+  function setMgTab(tab) {
+    mg.tab = tab;
+    const name = drawer.querySelector('[data-nwb-mg-name]');
+    if (name) name.textContent = t.mgTabs[tab][0];
+  }
+  /* 推到第 to 级。一级列表往左推出、二级页（点读层里的面板）从右推入，回来时反过来；标题和返回键跟着同一段时间换 */
+  function slideMegulit(to) {
+    if (mg.slide) {
+      if (mg.level !== to) { mg.level = to; drawer.dataset.mgLevel = String(to); for (const anim of mg.slide.anims) anim.reverse(); }
+      return;
+    }
+    if (mg.level === to || !mgStage) return;
+    const width = mgStage.clientWidth, list = drawer.querySelector('[data-nwb-mg-page="1"]');
+    const title = drawer.querySelector('.nwb-mg-title'), back = drawer.querySelector('[data-nwb-mg-back]');
+    mg.level = to;
+    mg.shown = true;
+    lookupHost.dockShow(true);
+    drawer.dataset.mgLevel = String(to);
+    drawer.dataset.mgMoving = '';
+    const still = calm();
+    const timing = { duration: still ? 180 : 360, easing: still ? 'linear' : EASE_PUSH, fill: 'both' };
+    /* 关键帧都按「一级 → 二级」写，回一级时倒过来用（不用 direction: reverse：那会把减速曲线也倒成加速，回去时先愣一下） */
+    const way = frames => to === 2 ? frames : frames.slice().reverse().map(frame => 'offset' in frame ? { ...frame, offset: 1 - frame.offset } : frame);
+    /* 减少动态效果：先淡出这一页、再淡入那一页，两页不同时出现 */
+    const out = [{ opacity: 1 }, { opacity: 0, offset: .5 }, { opacity: 0 }], into = [{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }];
+    const anims = [
+      list.animate(way(still ? out : [{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-width}px)`, opacity: .5 }]), timing),
+      title.animate(way(still ? out : [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-32px)', opacity: 0 }]), timing),
+      back.animate(way(still ? into : [{ transform: 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }]), timing),
+    ];
+    /* 面板从空位的右边沿推进来；clip-path 跟着平移反向裁，露出的部分始终在空位里，不会探出侧栏 */
+    const panel = lookupHost.dockAnimate(way(still ? into : [{ transform: `translateX(${width}px)`, clipPath: `inset(0 ${width}px 0 0)` }, { transform: 'translateX(0)', clipPath: 'inset(0 0 0 0)' }]), timing);
+    if (panel) anims.push(panel);
+    together(anims);
+    const run = mg.slide = { anims };
+    settled(anims).then(() => {
+      if (mg.slide !== run) return;
+      mg.slide = null;
+      delete drawer.dataset.mgMoving;
+      if (mg.level === 1) { mg.shown = false; lookupHost.dockShow(false); }
+      for (const anim of anims) anim.cancel();
+      if (mg.level === 1 && drawer.contains(document.activeElement)) drawer.querySelector(`[data-nwb-mg-tab="${mg.tab}"]`)?.focus({ preventScroll: true });
+    });
+  }
+  function stopSlide() {
+    const run = mg.slide;
+    if (!run) return;
+    mg.slide = null;
+    for (const anim of run.anims) anim.cancel();
   }
   function leaveMegulit() {
-    if (!mgTab) return;
-    mgTab = '';
-    mgSlot = null;
+    stopSlide();
+    mg.level = 1;
+    mg.shown = false;
+    mgStage = null;
     mgResize.disconnect();
+    if (!mg.docked) return;
+    mg.docked = false;
     lookupHost.undock();
   }
-  /* 面板自己收起了（在里面按了 Esc）：回到一级菜单 */
-  const offMenuClosed = lookupHost.onMenuClosed(() => { if (mgTab && drawerKind === 'megulit') paintMegulit(); });
-  on(window, 'resize', () => dockMegulit());
-  /* 侧栏打开时有一段滑入动画（transform，ResizeObserver 看不到）：动画中途量的位置差 14px，停稳后再摆一次 */
-  on(drawer, 'animationend', () => dockMegulit());
+  /* 面板自己收起了（比如保存后被关掉）：二级页没有内容了，推回一级；下次进来重新搭 */
+  const offMenuClosed = lookupHost.onMenuClosed(() => {
+    if (!mg.docked) return;
+    mg.docked = false;
+    if (mg.level === 2 && drawer.dataset.kind === 'megulit') slideMegulit(1);
+  });
+  /* 二级页里按了 Esc：推回一级 */
+  const offDockBack = lookupHost.onDockBack(() => { if (drawer.dataset.kind === 'megulit' && mg.level === 2) slideMegulit(1); });
+  on(window, 'resize', () => { if (mg.docked) dockMegulit(); });
 
   let tocTab = 'chapters';
   function paintToc(tab = tocTab) {
@@ -1089,8 +1310,8 @@ export function createBookReader(ctx) {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.matches('[data-nwb-close]')) closeDrawer();
-    else if (target.dataset.nwbMgTab) paintMegulit(target.dataset.nwbMgTab);
-    else if (target.matches('[data-nwb-mg-back]')) { paintMegulit(); drawer.querySelector('[data-nwb-mg-tab]')?.focus({ preventScroll: true }); }
+    else if (target.dataset.nwbMgTab) enterMegulit(target.dataset.nwbMgTab);
+    else if (target.matches('[data-nwb-mg-back]')) slideMegulit(1);
     else if (target.dataset.nwbTab) paintToc(target.dataset.nwbTab);
     else if (target.dataset.nwbGo != null) { closeDrawer(); ctx.onChapter(Number(target.dataset.nwbGo)); }
     else if (target.dataset.nwbPair != null) { closeDrawer(); ctx.onPair(target.dataset.nwbPair); }
@@ -1220,7 +1441,7 @@ export function createBookReader(ctx) {
     if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
     else root.requestFullscreen?.().catch(() => {});
   }
-  on(document, 'fullscreenchange', () => { paintChrome(); relayoutSoon(); dockMegulit(); });
+  on(document, 'fullscreenchange', () => { paintChrome(); relayoutSoon(); if (mg.docked) dockMegulit(); });
 
   /* ---------- 点击、滚轮 ---------- */
   on(root, 'click', event => {
@@ -1286,6 +1507,8 @@ export function createBookReader(ctx) {
   function key(event) {
     if (event.key === 'Escape') {
       if (!$('[data-nwb-zoom]').hidden) { unzoom(); return true; }
+      /* 点读与翻译设置停在二级：先退回一级（和面板里按 Esc 一样），再按才收起 */
+      if (drawerKind === 'megulit' && drawer.dataset.kind === 'megulit' && mg.level === 2) { slideMegulit(1); return true; }
       if (drawerKind) { closeDrawer(); return true; }
       return false;
     }
@@ -1365,8 +1588,9 @@ export function createBookReader(ctx) {
     destroy() {
       alive = false;
       finishTurn();
-      leaveMegulit();
+      clearDrawer();
       offMenuClosed();
+      offDockBack();
       listeners.abort();
       resize.disconnect();
       clearTimeout(relayoutTimer);
