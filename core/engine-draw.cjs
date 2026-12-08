@@ -15,6 +15,10 @@ const MAX=64;
 
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
+/* draw.layerRoles entries the hook understands (Artemis, native/megulithook/ArtemisTags.h Roles): "<layer ids>=<role>"; the entry
+   "auto" is resolved before it gets here (core/hook-native.cjs layerRoleProfile) */
+const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe)$/;
+function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
 /* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
 function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
@@ -37,6 +41,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
+ ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  embed:Profiles.get(profile,'draw.embed',false)===true,
@@ -90,6 +95,7 @@ function krkrControlText(cfg,entries){
  /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
+ for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
  if(cfg.names===true)lines.push('#names');
  for(const [k,e] of entries)if(k&&!/[\t\r\n]/.test(k))lines.push(k+'\t'+rubyField(e.ruby)+'\t'+(cfg.zh?clean(e.zh):''));
  return lines.join('\r\n')+'\r\n';
@@ -131,6 +137,7 @@ class EngineDraw{
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true
   ||this.cfg.backlogSignal===true
+  ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */

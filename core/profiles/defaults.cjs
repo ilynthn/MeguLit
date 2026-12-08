@@ -357,6 +357,14 @@ module.exports={
   /* native engines whose message / name / choice sprites share one layout (BGI): which call chain is which role, one entry
      "<rva>,<rva>,...=<role>" per chain (the via= of the engine's DRAWRUN rows, a prefix is enough); [] = the kernel: no role */
   viaRoles:[],
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; Artemis) text layers beside the dialogue line that have a role. "auto" = the
+     layers the engine layer reads out of this game's own scripts (core/artemis-layer-roles.cjs; none when they are built another
+     way); or one entry "<layer ids>=<role>" per layer: ids as the game's scripts name them ([chgmsg id=…]; * = one segment of an
+     id, ** alone = every layer), role name | choice | probe. While the reader hides the game's text the engine lays out blanks in
+     a name or choice layer and the reader draws that text at the layer's own place (native/megulithook/ArtemisTags.h,
+     core/engine-text-rows.cjs); probe only reports what a layer holds, to find a game's layers when it is adapted. [] = the
+     kernel: only the dialogue stream is written back, names and choices are drawn by the game */
+  layerRoles:[],
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

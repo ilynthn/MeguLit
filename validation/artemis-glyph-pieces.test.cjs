@@ -22,7 +22,7 @@ test('every other engine keeps the kernel default: short pieces follow the label
 
 test('the hook engine makes Artemis2 writable, HookBridge reads the list and checks the replies in --self-test',()=>{
  const art=fs.readFileSync(path.join(__dirname,'..','native','megulithook','Artemis.cpp'),'utf8');
- assert.match(art,/hp\.type = USING_STRING \| NO_CONTEXT \| USING_SPLIT \| EMBED_ABLE \| EMBED_AFTER_NEW;\s*hp\.split = regoffset\(ecx\);\s*hp\.filter_fun = Utf8TypeChecker;\s*return NewHook\(hp, "Artemis2"\);/,'writable, one stream per text layer object');
+ assert.match(art,/hp\.type = USING_STRING \| NO_CONTEXT \| USING_SPLIT \| EMBED_ABLE \| EMBED_AFTER_NEW;\s*hp\.split = regoffset\(ecx\);\s*hp\.text_fun = [^;]*\{ LayoutText\(context, hp, buffer, split, true\); \};\s*hp\.filter_fun = Utf8TypeChecker;\s*return NewHook\(hp, "Artemis2"\);/,'writable, one stream per text layer object (the text function keeps the split by layer)');
  assert.match(fs.readFileSync(path.join(__dirname,'..','native','megulithook','build-x86.cmd'),'utf8'),/for %%F in \(Artemis\.cpp /,'the x86 build copies the changed engine file');
  const cs=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');
  assert.match(cs,/ProfileGlyphPieces=d!=null&&d\.TryGetValue\("embedGlyphPieces",out av\)\?AutoSelectSkipFrom\(av\)/);
