@@ -39,7 +39,8 @@ test('开关开：名字键照写的生效，控制文件多一行 #names，web 
  const p=named(),out=kernel(p,true).engineDrawProfile();
  for(const k of ['hideNames','unityNameHide','sourceHide','layerRoles','engineTable'])assert.deepEqual(out.draw[k],p.draw[k],k);
  assert.equal(ED.settings(out).names,true);
- assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=1 zh=1','the #cfg line is the one without the switch');
+ /* Unity's name key is a #cfg field of its own (#2023): it reaches the line as written; the switch itself is never a #cfg field */
+ assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=1 zh=1 unityNameHide=1','the #cfg line is the one without the switch');
  assert.equal(control(kernel({draw:{roles:true}},true).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1\r\n#names\r\n');
 });
 
