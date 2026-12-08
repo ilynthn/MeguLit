@@ -24,7 +24,7 @@ const ALLOWED=[
   /^services\/ui-state-keys\.cjs$/,/^validation\/ui-state-migration\.test\.cjs$/,
   /^tools\/drop-tomoyo\.cjs$/,/^validation\/legacy-project-name\.test\.cjs$/,
   /^core\/library\.cjs$/,
-  /^preserved\/app\/about\.js$/,/^web\/reader\/modules\/about\.js$/,/^notes\.md$/,/^HANDOFF(?:-done)?\.md$/,/^validation\/credits-roll\.test\.cjs$/,/^validation\/reader-storage-names\.test\.cjs$/,/^web\/reader\/storage-names\.js$/,
+  /^preserved\/app\/about\.js$/,/^web\/reader\/modules\/about\.js$/,/^notes\.md$/,/^HANDOFF(?:-done)?\.md$/,/^docs\/bug-ledger\.md$/,/^validation\/credits-roll\.test\.cjs$/,/^validation\/reader-storage-names\.test\.cjs$/,/^web\/reader\/storage-names\.js$/,
   /* the Anki names in these files are the old ones on purpose: cards already in the user's Anki carry them */
   /^preserved\/app\/(?:anki|v4-config)\.cjs$/,/^validation\/(?:anki-[a-z-]+|saved-line-voice)\.test\.cjs$/,
 ];
