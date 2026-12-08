@@ -11,7 +11,8 @@ function recordLookupInStore(db,root,{surface,gameId=null,bookId,bookTitle,opera
  if(bookId&&!operationId){
   const {bookIdOf}=require('./learning-books.cjs');
   /* 同一本书同一个词 2 秒内只记一次。occurred_at 按整秒向下取整，用 >= 才保证窗口至少有整整 2 秒（用 > 时 1.5 秒也会漏记成两次） */
-  if(db.prepare(`SELECT 1 FROM lookup_events WHERE occurred_at>=? AND surface=? AND ${bookIdOf('')}=? LIMIT 1`).get(at-2,surface,bookId))return;
+  /* 窗口是 [现在-2 秒, 现在]：时钟被往回调过（手动改时间、NTP 大幅校正）时，时间戳在「未来」的旧记录不算近期，否则这本书这个词的查词会一直被吞掉，直到时钟追上旧记录 */
+  if(db.prepare(`SELECT 1 FROM lookup_events WHERE occurred_at>=? AND occurred_at<=? AND surface=? AND ${bookIdOf('')}=? LIMIT 1`).get(at-2,at,surface,bookId))return;
  }
  const prefs=preferences(root);
  db.prepare('INSERT OR IGNORE INTO lookup_events(game_id,surface,occurred_at,operation_id,original) VALUES(?,?,?,?,?)').run(gameId,surface,at,operationId||null,
