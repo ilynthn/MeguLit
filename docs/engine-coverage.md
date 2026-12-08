@@ -59,7 +59,7 @@ MeguLit 对一款游戏的支持分三层：
 | Musica (PAZ) | 54 | 53 | 25 | 🆕 | ✅ scr.dat / *.paz（paz.cjs） | ✅ | 原来有读取器但库里是未知引擎 |
 | Seraph | 63 | 53 | 0 | 🆕（ArchPac.dat） | 🟡 seraph.cjs：ScnPac.dat 偏移表 + 自有 LZ / zlib 按规格做实，剧本语法无公开资料 → 通用文本扫描（行近似，按位置配对） | ⚪ | 需实物确认剧本语法 |
 | SystemC | 53 | 52 | 33 | ❌ | ❌ 需实物（E666） | ⚪ | 2016 后 33；无公开格式 |
-| RPG Maker | 752 | 46 | 44 | ✅ | ✅ MV/MZ JSON；🆕 XP/VX/VX Ace：RGSSAD + Ruby Marshal，与 MV 共用消息遍历（E574） | ⚪ MV/MZ；✅ VX/XP |  |
+| RPG Maker | 752 | 46 | 44 | ✅ | ✅ MV/MZ JSON；🆕 XP/VX/VX Ace：RGSSAD + Ruby Marshal，与 MV 共用消息遍历（E574） | ⚪ MV/MZ（网页路线：正文隐藏；`draw.webUiHide` 名字/选项也隐藏、阅读层原位画，见 engine-rpgmaker-embed.md）；✅ VX/XP |  |
 | CMVS (Purple) | 44 | 44 | 26 | 🆕 | 🆕 cmvs.cjs：CPZ5 / CPZ6 索引四层解密（7 种 MD5 变体自动试，cmvs-schemes.json）+ PS2A 字节旋转 / 2KB LZSS + push 字符串；CPZ7 只检测并提示需实物 | ✅ |  |
 | Lucifen | 48 | 44 | 4 | 🆕 | 🆕 lucifen.cjs：SCRIPT.LPK（两套已知方案，lucifen-schemes.json；trie 索引、LZSS、条目加密）+ SOB0 / SOB2 重定位表取台词与选项 | ⚪ |  |
 | Tmr-Hiro ADV | 40 | 39 | 29 | 🆕（.pac 索引自洽即认） | 🆕 tmrhiro.cjs：.pac（v1/v2）+ srp 指令流（半字节互换、“姓名,正文”、选项） | ⚪ | .pac 无魔数；TextScript（无扩展名）无可靠识别特征未做 |

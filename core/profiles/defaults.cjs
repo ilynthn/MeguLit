@@ -295,6 +295,11 @@ module.exports={
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
   hideNames:false,
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; web engines) while the original is hidden, the web engine layers hide the
+     speaker's name and the choices too (TyranoScript's name area and glink buttons, RPG Maker MV/MZ's name box and choice
+     list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the
+     game's own. false = the kernel: names and choices stay the game's, annotated beside */
+  webUiHide:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */

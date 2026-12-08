@@ -39,7 +39,7 @@
   - Siglus：[engine-siglus-verification.md](engine-siglus-verification.md)（来源见 [third-party-siglus-verification.md](third-party-siglus-verification.md)）
   - BGI：[engine-bgi-embed.md](engine-bgi-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）；[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
   - Ren'Py：[engine-renpy-embed.md](engine-renpy-embed.md)（内嵌读码表）、[re-renpy-live.md](re-renpy-live.md)、[re-renpy-bounded-pickle.md](re-renpy-bounded-pickle.md)、[re-renpy-compiled-groups.md](re-renpy-compiled-groups.md)、[re-renpy-compiled-root.md](re-renpy-compiled-root.md)、[re-renpy-explicit-track.md](re-renpy-explicit-track.md)、[re-renpy-node-state.md](re-renpy-node-state.md)、[re-renpy-rpc2.md](re-renpy-rpc2.md)
-  - RPG Maker：[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
+  - RPG Maker：[engine-rpgmaker-embed.md](engine-rpgmaker-embed.md)（MV/MZ 内嵌读码表）、[engine-rgss.md](engine-rgss.md)、[rpgmv-container-private-chain-20261122.md](rpgmv-container-private-chain-20261122.md)、[rpgmv-creatures-singleexe.md](rpgmv-creatures-singleexe.md)（[来源](third-party-rpgmv-container-20261122.md)）
   - Tyrano：[engine-tyrano/result.md](engine-tyrano/result.md)、[engine-tyrano/sweetdolls-hidden-20261122.md](engine-tyrano/sweetdolls-hidden-20261122.md)
   - Unity：[engine-unity-il2cpp-play.md](engine-unity-il2cpp-play.md)、[re-unity-kemco.md](re-unity-kemco.md)
   - 模拟器（yuzu 系、PPSSPP、Vita3K、PCSX2）：[engine-emulator-embed.md](engine-emulator-embed.md)，逐作品读码表 [engine-emulator-readcodes.md](engine-emulator-readcodes.md)（工具生成，100KB，按标题 ID 查）

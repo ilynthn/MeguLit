@@ -20,7 +20,7 @@
 const RPGM_SCRIPT=String.raw`(function(){
  if(window.__megulitRpgm)return;
  var HOLD=1200,MAXE=64;
- var S={cfg:{roles:false,embed:false,zh:true},hide:false,emb:Object.create(null),order:[],asked:Object.create(null),asks:[],line:0,ui:0,cur:null,msg:null,wins:{},seq:0,inRuby:false,patched:false,errors:0};
+ var S={owner:null,uiWins:[],soon:0,cfg:{roles:false,embed:false,zh:true,uiHide:false},hide:false,emb:Object.create(null),order:[],asked:Object.create(null),asks:[],line:0,ui:0,cur:null,msg:null,wins:{},seq:0,inRuby:false,patched:false,errors:0};
  function send(o){o.engine='rpgm';try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function observe(f){try{f();}catch(e){if(S.errors++<3)send({status:'rpgm observation failed'});}}
  function active(){return S.cfg.roles||S.cfg.embed;}
@@ -120,9 +120,9 @@ const RPGM_SCRIPT=String.raw`(function(){
   if(!required.every(function(f){return typeof f==='function';}))return false;
   S.patched=true;var WM=Window_Message.prototype,WB=Window_Base.prototype;
   OD=Bitmap.prototype.drawText;
-  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;}return r;};
-  var oCR=Bitmap.prototype.clearRect;if(oCR)Bitmap.prototype.clearRect=function(){if(S.cur&&S.cur.bmp===this)restore(S.cur);return oCR.apply(this,arguments);};
-  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var r=drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&!S.inRuby&&c.w&&self===c.w.contents){
+  var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;}if(this.__mgOwner)cut(this);return r;};
+  var oCR=Bitmap.prototype.clearRect;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this)restore(S.cur);if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
+  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&!S.inRuby&&c.w&&self===c.w.contents){
    if(!c.zh&&!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
    else if(c.zh&&S.cfg.embed&&c.zhExpected&&text){
     /* A fitting layout is a plan. Acknowledge the translation after its last bitmap draw returns. */
@@ -130,6 +130,8 @@ const RPGM_SCRIPT=String.raw`(function(){
     else c.zhExpected='';
    }
   }}catch(e){visible(c,'RPGM_HIDE_TRACK_FAILED');}return r;};
+  /* which window is drawing: names and choices keep a ledger of their runs (uiDraw) */
+  ['drawTextEx','drawText'].forEach(function(name){var o=WB[name];if(typeof o==='function')WB[name]=function(){var prev=S.owner;S.owner=this;try{return o.apply(this,arguments);}finally{S.owner=prev;}};});
   var oSM=WM.startMessage;WM.startMessage=function(){if(!active())return oSM.apply(this,arguments);var self=this;observe(function(){releaseEmbed();clearLine();S.cur=null;self._mgFs=0;self._mgZh=0;self._mgHold=0;});var r=oSM.apply(this,arguments);
    observe(function(){S.msg=self;newCur(self);self._mgBase=self.contents&&self.contents.fontSize;var ts=self._textState,k=plain(ts&&ts.text);S.cur.k=k;
     if(S.cfg.embed&&k){if(S.emb[k])applyEmbed(self);else{ask(k);self._mgHold=performance.now()+HOLD;}}});
@@ -147,6 +149,58 @@ const RPGM_SCRIPT=String.raw`(function(){
   send({status:'rpgm ok '+(isMZ()?'MZ':'MV')});
   return true;
  }
+ /* ---- names and choices hidden with the line (draw.webUiHide, core/web-ui-text.cjs) ----
+    The window that is drawing is known from Window_Base.drawTextEx / drawText (S.owner); a name box (MZ Window_NameBox, and
+    the MV plugins' class of the same name) or a choice list (Window_ChoiceList and the item windows plugins add to it) keeps
+    a ledger of what it drew on its contents: each drawText call is one run with its glyph boxes. While the original is hidden
+    the run's glyphs are withheld exactly like the message's (fillText / strokeText) and kept for replay; the window's frame,
+    cursor and click handling stay the game's. The ledger reports the items with one box per character and hidden=1. */
+ function uiHiding(){return S.hide&&S.cfg.roles&&S.cfg.uiHide;}
+ function uiRoot(w){for(var x=w,d=0;x&&d<5;x=x.parent,d++){if(is(x,'Window_NameBox'))return {role:'name',root:x};if(is(x,'Window_ChoiceList'))return {role:'choice',root:x};}return null;}
+ function glyphsOf(b,text,x,y,mw,lh,align){var fs=b.fontSize,cs=chars(text),tw=b.measureTextWidth(text),width=mw||0xffffffff,k=tw>width?width/tw:1,drawn=tw*k,x0=x,prev=0,prefix='',gy=y+((lh||fs)-fs)/2,out=[];
+  if(align==='center')x0=x+(width-drawn)/2;else if(align==='right')x0=x+width-drawn;
+  for(var i=0;i<cs.length&&out.length<400;i++){prefix+=cs[i];var end=b.measureTextWidth(prefix)*k,cw=end-prev;if(!/[\s　]/.test(cs[i])&&cw>0)out.push({ch:cs[i],r:[x0+prev,gy,cw,fs]});prev=end;}return out;}
+ function replay(b,q){var p=paint(b),ctx=b._context||b.context,alpha=ctx&&ctx.globalAlpha;try{setPaint(b,q.paint);if(ctx&&typeof q.alpha==='number')ctx.globalAlpha=q.alpha;OD.apply(b,q.args);}finally{setPaint(b,p);if(ctx&&typeof alpha==='number')ctx.globalAlpha=alpha;}}
+ /* draws without its glyphs; null when the context cannot be swapped (then the game draws it, and it is not hidden) */
+ function withheld(b,args){var ctx=b._context||b.context;if(!ctx||typeof ctx.fillText!=='function'||typeof ctx.strokeText!=='function')return null;
+  var fill=ctx.fillText,stroke=ctx.strokeText,hits=0,q={args:Array.prototype.slice.call(args),paint:paint(b),alpha:ctx.globalAlpha};function none(){hits++;}
+  try{ctx.fillText=none;ctx.strokeText=none;if(ctx.fillText!==none||ctx.strokeText!==none)throw Error('RPGM_HIDE_CONTEXT_READONLY');}catch(e){ctx.fillText=fill;ctx.strokeText=stroke;return null;}
+  var r;try{r=OD.apply(b,args);}finally{ctx.fillText=fill;ctx.strokeText=stroke;}return {r:r,q:hits?q:null};}
+ function uiDraw(b,args,w){
+  /* only what lands on the bitmap: MV's textWidthEx measures by drawing below the contents */
+  var gs=[];try{gs=glyphsOf(b,String(args[0]===undefined?'':args[0]),args[1],args[2],args[3],args[4],args[5]).filter(function(g){var r=g.r;return r[0]+r[2]>0&&r[1]+r[3]>0&&!(r[0]>=b.width)&&!(r[1]>=b.height);});}catch(e){}
+  if(!gs.length)return OD.apply(b,args);
+  var run={bmp:b,glyphs:gs,q:null,shown:true},out=uiHiding()?withheld(b,args):null,r;
+  if(out&&out.q){run.q=out.q;run.shown=false;r=out.r;}else r=out?out.r:OD.apply(b,args);
+  b.__mgOwner=w;var runs=w.__mgRuns||(w.__mgRuns=[]);if(runs.length<400)runs.push(run);
+  if(S.uiWins.indexOf(w)<0){S.uiWins.push(w);while(S.uiWins.length>32)S.uiWins.shift();}
+  /* report as soon as the window was rendered once at its new place (a moved window's transform is updated by the render) */
+  if(!S.soon&&typeof requestAnimationFrame==='function')S.soon=requestAnimationFrame(function(){requestAnimationFrame(function(){S.soon=0;observe(scan);});});
+  return r;}
+ function boxOf(gs){var x=Math.min.apply(Math,gs.map(function(g){return g.r[0];})),y=Math.min.apply(Math,gs.map(function(g){return g.r[1];}));return [x,y,Math.max.apply(Math,gs.map(function(g){return g.r[0]+g.r[2];}))-x,Math.max.apply(Math,gs.map(function(g){return g.r[1]+g.r[3];}))-y];}
+ function cut(b,x,y,ww,h){var w=b.__mgOwner;if(!w||!w.__mgRuns)return;w.__mgRuns=w.__mgRuns.filter(function(run){if(run.bmp!==b)return false;if(x===undefined)return false;var r=boxOf(run.glyphs);return r[0]>=x+ww||r[0]+r[2]<=x||r[1]>=y+h||r[1]+r[3]<=y;});}
+ function uiRestore(){S.uiWins.forEach(function(w){(w.__mgRuns||[]).forEach(function(run){if(run.q&&run.bmp===w.contents){var q=run.q;run.q=null;run.shown=true;try{replay(run.bmp,q);}catch(e){}}});});}
+ function liveRuns(w){return (w.__mgRuns||[]).filter(function(run){return run.bmp===w.contents;});}
+ /* one item: the glyphs of some runs ([[window, runs], ...]) in drawing order; a new row where the glyphs step down */
+ function uiItem(parts,box,sel){var text='',rects=[],lastY=null,hidden=false,n=0;
+  parts.forEach(function(part){part[1].forEach(function(run){n++;hidden=n===1?!run.shown&&!!run.q:hidden&&!run.shown&&!!run.q;
+   run.glyphs.forEach(function(g){if(lastY!==null&&Math.abs(g.r[1]-lastY)>g.r[3]/2)text+='\n';lastY=g.r[1];text+=g.ch;rects.push(rectOut(part[0],g.r[0],g.r[1],g.r[2],g.r[3]));});});});
+  return {text:text,rects:rects,box:box||(rects.length?boxOf(rects.map(function(r){return {r:r};})):[0,0,0,0]),sel:sel===true,hidden:hidden};}
+ /* item windows a plugin adds to the choice list (TKM_ChoiceList draws each option in one, the list's own contents transparent) */
+ function uiSubs(w){return (w.children||[]).filter(function(c){return window.Window_Base&&c instanceof Window_Base&&c!==w&&c.visible!==false&&c.openness!==0&&c.contentsOpacity!==0&&liveRuns(c).length;});}
+ function uiItems(w){var u=uiRoot(w);if(!u||u.root!==w)return null;
+  var subs=uiSubs(w),own=w.contentsOpacity===0?[]:liveRuns(w),all=own.slice();subs.forEach(function(c){all=all.concat(liveRuns(c));});
+  if(!all.length||!(uiHiding()||all.some(function(run){return !run.shown;})))return null;
+  var items=[];
+  if(u.role==='name'){var it=uiItem([[w,own]].concat(subs.map(function(c){return [c,liveRuns(c)];})),winBox(w));if(it.rects.length)items.push(it);return {role:'name',items:items};}
+  var sel=typeof w.index==='function'?w.index():-1,n=typeof w.maxItems==='function'?Math.min(w.maxItems()||0,40):0;
+  if(own.length&&typeof w.itemRect==='function')for(var i=0;i<n;i++){var r=w.itemRect(i);if(!r)continue;var mine=own.filter(function(run){var b=boxOf(run.glyphs),cy=b[1]+b[3]/2;return cy>=r.y&&cy<r.y+r.height;});if(mine.length)items.push(uiItem([[w,mine]],rectOut(w,r.x,r.y,r.width,r.height),sel===i));}
+  /* item windows in screen order; the cursor's option is the one inside the list's rect of its index */
+  var cur=null;try{if(sel>=0&&typeof w.itemRect==='function'){var q=w.itemRect(sel);cur=rectOut(w,q.x,q.y,q.width,q.height);}}catch(e){}
+  subs.map(function(c){return {c:c,box:winBox(c)};}).sort(function(p,q){return p.box[1]-q.box[1]||p.box[0]-q.box[0];}).forEach(function(o){var cx=o.box[0]+o.box[2]/2,cy=o.box[1]+o.box[3]/2;items.push(uiItem([[o.c,liveRuns(o.c)]],o.box,!!cur&&cx>=cur[0]&&cx<cur[0]+cur[2]&&cy>=cur[1]&&cy<cur[1]+cur[3]));});
+  return {role:'choice',items:items.filter(function(it){return it.rects.length;})};}
+ /* the user hid the original while a name or the choices were already drawn by the game: they draw themselves again, hidden */
+ function uiRedraw(){if(!uiHiding()||!window.SceneManager)return;var list=[];collect(SceneManager._scene,0,list);list.forEach(function(w){observe(function(){var u=uiRoot(w);if(!u||u.root!==w||typeof w.refresh!=='function')return;var runs=liveRuns(w);(w.children||[]).forEach(function(c){runs=runs.concat(liveRuns(c));});if(runs.some(function(run){return run.shown;}))w.refresh();});});}
  /* ---- every other window: roles ---- */
  function roleOf(w){
   if(is(w,'Window_NameBox'))return 'name';if(is(w,'Window_ChoiceList'))return 'choice';if(is(w,'Window_Help'))return 'system';
@@ -162,19 +216,19 @@ const RPGM_SCRIPT=String.raw`(function(){
   var n=Math.min(w.maxItems()||0,40),ch=w.contents?w.contents.height:1e9,sel=typeof w.index==='function'?w.index():-1;
   for(var i=0;i<n;i++){var t=itemText(w,i);if(!t)continue;var f=w.itemLineRect||w.itemRectForText||w.itemRect,r=f.call(w,i);if(!r||r.y+r.height<0||r.y>ch)continue;items.push({text:t,box:rectOut(w,r.x,r.y,r.width,r.height),sel:sel===i});}
   return {role:role,items:items};}
- function collect(node,d,out){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return;var ch=node.children||[];for(var i=0;i<ch.length;i++){var c=ch[i];if(window.Window_Base&&c instanceof Window_Base){if(c!==S.msg&&c.visible&&rendered(c)&&c.alpha!==0&&c.contentsOpacity!==0&&(typeof c.isOpen!=='function'||c.isOpen()))out.push(c);}else collect(c,d+1,out);}}
+ function collect(node,d,out){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return;var ch=node.children||[];for(var i=0;i<ch.length;i++){var c=ch[i];if(window.Window_Base&&c instanceof Window_Base){if(c!==S.msg&&c.visible&&rendered(c)&&c.alpha!==0&&(c.contentsOpacity!==0||uiSubs(c).length)&&(typeof c.isOpen!=='function'||c.isOpen()))out.push(c);}else collect(c,d+1,out);}}
  function clearUi(){var s=scr();for(var k in S.wins){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}}
- function scanWindow(w,seen,s){var snap=itemsOf(w);if(!snap.items.length)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
-  var sig=JSON.stringify([snap.role,s,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
-  snap.items.forEach(function(it,j){send({ui:true,line:line,hidden:false,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:[],text:it.text,sel:it.sel===true});});}
+ function scanWindow(w,seen,s){var snap=uiItems(w)||itemsOf(w);if(!snap.items.length)return;var id=w.__mgId||(w.__mgId=++S.seq);seen[id]=1;
+  var sig=JSON.stringify([snap.role,s,snap.items.map(function(it){return [it.text,it.box.map(Math.round),it.sel,it.hidden===true,(it.rects||[]).map(function(r){return r.map(Math.round);})];})]);if(S.wins[id]&&S.wins[id].sig===sig)return;S.wins[id]={sig:sig,role:snap.role};var line=++S.ui;
+  snap.items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden===true,sw:s[0],sh:s[1],role:snap.role,id:'W'+id+':'+j,box:it.box,rects:it.rects||[],text:it.text,sel:it.sel===true});});}
  function scan(){
   if(!S.cfg.roles||!window.SceneManager)return;var list=[],seen={},s=scr();collect(SceneManager._scene,0,list);
   list.forEach(function(w){observe(function(){scanWindow(w,seen,s);});});
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false};if(!next.roles||next.embed)restore(S.cur);observe(function(){if(!next.embed)releaseEmbed();if(!next.roles)clearUi();if(!next.roles&&!next.embed){clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}}});S.cfg=next;if(active())startInstaller();return S.cfg;},
-  hide:function(on){on=on===true;if(!on)restore(S.cur);S.hide=on;if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
+  config:function(c){c=c||{};var next={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true};if(!next.roles||next.embed)restore(S.cur);if(!next.roles||!next.uiHide)uiRestore();var redraw=next.roles&&next.uiHide&&!(S.cfg.roles&&S.cfg.uiHide);observe(function(){if(!next.embed)releaseEmbed();if(!next.roles)clearUi();if(!next.roles&&!next.embed){clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}}});S.cfg=next;if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
+  hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
   embed:function(k,e){k=String(k||'');if(!k||k.length>4000)return;var n=chars(k).length,end=0,spans=[];
    (Array.isArray(e&&e.ruby)?e.ruby:[]).slice(0,64).forEach(function(s){if(!Array.isArray(s)||!Number.isInteger(s[0])||!Number.isInteger(s[1])||s[0]<end||s[1]<=s[0]||s[1]>n||typeof s[2]!=='string'||!s[2]||chars(s[2]).length>160||/[\x00-\x1f\x7f]/.test(s[2]))return;spans.push([s[0],s[1],s[2]]);end=s[1];});
    if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:spans,zh:String(e&&e.zh||'').slice(0,4000).replace(/[\x00-\x09\x0b-\x1e\x7f]/g,'')};while(S.order.length>MAXE)delete S.emb[S.order.shift()];},
