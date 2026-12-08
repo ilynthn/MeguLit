@@ -76,6 +76,51 @@ int main() {
   Check(c.stack[1] == (uintptr_t)text, "on, line not hidden: the engine draws its own name");
   Check(split == Engine::NameRole, "on: the name row is a stream of its own (read-only in HookBridge)");
  }
+ // armed, on and hiding the line, the user's 名字牌 switch off (no #names line): the engine draws its own name, nothing is said
+ Selected = true;
+ // a text object the engine writes on: place 0,0, pen 0,0, character size 24 (CmvsMessage.h PlaceX..CharSize)
+ static long object[64] = {}; object[0x1c / 4] = 24; const uintptr_t window = (uintptr_t)object;
+ {
+  const char *line = "\x82\xa0"; hook_context b{}; b.ecx = window; b.stack[0] = body; b.stack[1] = (uintptr_t)line;
+  static BYTE data[TEXT_BUFFER_SIZE + 8]; TextBuffer tb{data, 0}; HookParam hp{0x44acb0}; uintptr_t split = 0;
+  CmvsMessage::Text(&b, &hp, &tb, &split);
+ }
+ auto nameCall = [&](const char *text, hook_context *c, int *said) {
+  *c = hook_context{}; c->ecx = window; c->stack[0] = name; c->stack[1] = (uintptr_t)text;
+  static BYTE data[TEXT_BUFFER_SIZE + 8]; TextBuffer b{data, 0}; HookParam hp{0x44acb0}; uintptr_t split = 0; int logged = Logged;
+  CmvsMessage::Text(c, &hp, &b, &split); *said = Logged - logged;
+ };
+ {
+  char buffer[] = "\\wc\x8d\xe7\\ws"; hook_context c; int said;
+  nameCall(buffer, &c, &said);
+  Check(c.stack[1] == (uintptr_t)buffer && !strcmp(buffer, "\\wc\x8d\xe7\\ws"), "no #names: the name row's bytes reach the engine unchanged");
+  Check(said == 0, "no #names: no name row is said to the reader");
+ }
+ InterlockedExchange(&CmvsMessage::Names, 1);
+ {
+  char buffer[] = "\\wc\x8d\xe7\\ws"; hook_context c; int said;
+  nameCall(buffer, &c, &said);
+  Check(c.stack[1] != (uintptr_t)buffer && !strcmp((const char *)c.stack[1], "\\wc\x81\x40\\ws"), "#names: the engine is handed a blank name row");
+  Check(!strcmp(buffer, "\\wc\x8d\xe7\\ws"), "#names: the engine's own buffer is not written");
+  Check(said == 1, "#names: the name row is said to the reader (role=name hidden=1)");
+ }
+ // the control file decides Names: a `#names` line among the # lines after #cfg, and only with cmvsMessage=1
+ {
+  wchar_t tmp[MAX_PATH], dir[MAX_PATH + 32], file[MAX_PATH + 64]; GetTempPathW(MAX_PATH, tmp);
+  swprintf_s(dir, L"%sMeguLit", tmp); CreateDirectoryW(dir, nullptr); swprintf_s(dir, L"%sMeguLit\\draw", tmp); CreateDirectoryW(dir, nullptr);
+  swprintf_s(file, L"%s\\%lu.txt", dir, GetCurrentProcessId());
+  auto control = [&](const wchar_t *text) {
+   HANDLE h = CreateFileW(file, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr); DWORD n;
+   WriteFile(h, "\xff\xfe", 2, &n, nullptr); WriteFile(h, text, (DWORD)(wcslen(text) * 2), &n, nullptr); CloseHandle(h);
+   CmvsMessage::ReadControl(); return InterlockedCompareExchange(&CmvsMessage::Names, 0, 0) != 0;
+  };
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 cmvsMessage=1 cmvsChoiceText=1\r\n\x8a\xbf\t\t\r\n"), "control file without #names: Names off");
+  Check(control(L"#cfg roles=0 embed=1 zh=1 cmvsMessage=1 cmvsChoiceText=1\r\n#clearline\r\n#names\r\n\u3042\t\t\r\n"), "#names after the other # lines: Names on");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 cmvsMessage=1\r\n\u3042\t\t\r\n#names\r\n"), "#names after the entries is not a # line of the header");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 cmvsMessage=0\r\n#names\r\n"), "#names with cmvsMessage=0: Names off");
+  Check(!control(L"#cfg roles=0 embed=1 zh=1 cmvsMessage=1\r\n#namesx\r\n"), "a line that only starts with #names is not it");
+  DeleteFileW(file);
+ }
  printf("CMVS message off-equivalence: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

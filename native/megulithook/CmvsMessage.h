@@ -9,6 +9,8 @@
 //
 // Off unless this process's control file (core/engine-draw.cjs) says `#cfg ... cmvsMessage=1` (profile draw.cmvsMessage);
 // `cmvsChoiceText=<n>` (draw.cmvsChoiceText) names the script text object the game's choice routine draws its labels on.
+// The name row is blanked and said only while the control file also has the line `#names` (the user's 名字牌也换成 MeguLit 的字,
+// core/name-plate.cjs); without it the engine draws its own name as before and the choice labels are handled alone.
 // Off, or a build whose command table is not recognised: the hooks send their text as upstream does and change nothing.
 //
 // Said through Msg::Log (CP932), read by core/engine-text-rows.cjs:
@@ -28,7 +30,7 @@ namespace CmvsMessage
 {
   static CmvsMessageSig::Map Roles;
   static uintptr_t Image = 0;
-  static volatile LONG Ready = 0, On = 0, ChoiceObject = -1;
+  static volatile LONG Ready = 0, On = 0, Names = 0, ChoiceObject = -1;
   static long CanvasW = 0, CanvasH = 0;
   // a text object (the one a message window writes on, or a script's own): its place on the canvas, character size and pen
   enum { PlaceX = 0x04, PlaceY = 0x08, CharSize = 0x1c, PenX = 0x98, PenY = 0x9c, NameId = 1, ChoiceId = 100, MaxChoices = 12 };
@@ -159,6 +161,14 @@ namespace CmvsMessage
     if (site->role == CmvsMessageSig::Name)
     {
       *split = Engine::NameRole;
+      // the name plate is the game's unless the user's switch is on (the line #names): left to the engine as it is, not said
+      if (!InterlockedCompareExchange(&Names, 0, 0))
+      {
+        if (NameShown)
+          SayGone(NameId);
+        NameShown = NameSinceBody = false;
+        return;
+      }
       bool hidden = object == BodyObject && HideRequested() && Hand(context, text);
       SayRow("name", NameId, object, text, hidden);
       NameShown = true;
@@ -178,7 +188,7 @@ namespace CmvsMessage
   // The first complete line of the control file: `#cfg ... cmvsMessage=1 [cmvsChoiceText=<n>]`, UTF-16LE with an optional BOM.
   static void ReadControl()
   {
-    bool on = false;
+    bool on = false, names = false;
     long choice = -1;
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
@@ -188,14 +198,15 @@ namespace CmvsMessage
       HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
       if (h != INVALID_HANDLE_VALUE)
       {
-        unsigned char bytes[2048];
+        static unsigned char bytes[8192];
         DWORD got = 0;
         if (ReadFile(h, bytes, sizeof(bytes), &got, nullptr))
         {
           char line[512];
           size_t used = 0;
           bool complete = false;
-          for (DWORD p = (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) ? 2 : 0; p + 1 < got; p += 2)
+          DWORD p = (got >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe) ? 2 : 0;
+          for (; p + 1 < got; p += 2)
           {
             unsigned c = bytes[p] | bytes[p + 1] << 8;
             if (c == '\n' || c == '\r') { complete = true; break; }
@@ -203,6 +214,35 @@ namespace CmvsMessage
             line[used++] = (char)c;
           }
           line[used] = 0;
+          // the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line `#names` among the # lines after #cfg; the
+          // entries (lines not starting with '#') end them
+          if (complete)
+          {
+            char other[64];
+            size_t length = 0;
+            bool readable = true;
+            for (; p + 1 < got; p += 2)
+            {
+              unsigned c = bytes[p] | bytes[p + 1] << 8;
+              if (c == '\n' || c == '\r')
+              {
+                other[length] = 0;
+                if (readable && length && other[0] != '#')
+                  break;
+                if (readable && !strcmp(other, "#names"))
+                  names = true;
+                length = 0;
+                readable = true;
+                continue;
+              }
+              if (!length && c != '#')
+                break;
+              if (c < 0x20 || c > 0x7e || length + 1 >= sizeof(other))
+                readable = false;
+              else
+                other[length++] = (char)c;
+            }
+          }
           if (complete && !strncmp(line, "#cfg ", 5))
           {
             int flags = 0, texts = 0;
@@ -225,6 +265,8 @@ namespace CmvsMessage
       }
     }
     InterlockedExchange(&ChoiceObject, on ? choice : -1);
+    if (InterlockedExchange(&Names, on && names ? 1 : 0) != (on && names ? 1 : 0))
+      Msg::Log("ToMe_ENGINE_TEXT engine=cmvs names %s", on && names ? "on" : "off");
     if (InterlockedExchange(&On, on ? 1 : 0) != (on ? 1 : 0))
       Msg::Log("ToMe_ENGINE_TEXT engine=cmvs %s choiceText=%ld", on ? "on" : "off", on ? choice : -1L);
   }

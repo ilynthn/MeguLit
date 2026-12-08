@@ -179,6 +179,11 @@ test('the hook side: off unless the control file asks, the two text functions ke
  assert.match(hook,/bool hidden = object == BodyObject && HideRequested\(\) && Hand\(context, text\);/,'a name row is blanked only in the window whose line is being hidden');
  assert.match(hook,/if \(!ok \|\| !canvas\)\s+return;\s+InterlockedExchange\(&Ready, 1\);/,'an unrecognised build, or a game whose canvas is not known, never arms');
  assert.match(hook,/on = flags == 1;/,'exactly one cmvsMessage=1 token');
+ /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): the name row is blanked and said only while the control file has
+    the line #names; without it the engine draws its own name (selftest/cmvsmessage-off.cpp runs both) */
+ assert.match(hook,/\*split = Engine::NameRole;\s+\/\/[^\n]*\n\s+if \(!InterlockedCompareExchange\(&Names, 0, 0\)\)\s+\{[^}]*return;\s+\}\s+bool hidden/,'no #names: the name row is the engine\'s');
+ assert.match(hook,/!strcmp\(other, "#names"\)/);
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/cmvsmessage-off.cpp'),'utf8'),/no #names: the name row's bytes reach the engine unchanged/);
  assert.match(engine,/hp\.text_fun = CmvsMessage::Text;/);assert.match(engine,/CmvsMessage::Arm\(TextFunction\[0\], TextFunction\[1\]\);/);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(CMVS\.cpp CmvsMessage\.h CmvsMessageSig\.h\) do copy /);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-cmvs.cmd'),'utf8'),/cmvsmessage\.cpp/);

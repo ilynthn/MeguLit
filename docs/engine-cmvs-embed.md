@@ -48,7 +48,7 @@ CMVS 的 ADV 层是剧本字节码。显示一句话是剧本里的一个函数�
 
 1. 游戏差分打开 `draw.cmvsMessage: true`；选项另外写 `draw.cmvsChoiceText: <这部游戏的选项例程用的文本对象编号>`。内核默认 `false` / `null`：钩子把文字照上游的方式发给宿主，别的什么都不做。
 2. 内核把它写进这个游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … cmvsMessage=1 cmvsChoiceText=1`），钩子每秒读一次。
-3. 文字函数被调用时，钩子按返回地址查角色。名字：只有当它画在「正文流正被隐藏的那个文本对象」上时，才把交给引擎的字符串换成等宽空白（全角字符换全角空格，半角换空格，控制码原样保留），所以排版、居中、等待都不变。选项：对象编号等于差分里那个编号、且正文流正被隐藏时同样处理。宿主照常收到原文。
+3. 文字函数被调用时，钩子按返回地址查角色。名字只听用户开关「名字牌也换成 MeguLit 的字」（`core/name-plate.cjs`）：控制文件里没有 `#names` 这一行时，名字行原样交给游戏画，也不上报，正文和选项照常处理；有这一行时，只有当它画在「正文流正被隐藏的那个文本对象」上时，才把交给引擎的字符串换成等宽空白（全角字符换全角空格，半角换空格，控制码原样保留），所以排版、居中、等待都不变。选项：对象编号等于差分里那个编号、且正文流正被隐藏时同样处理。宿主照常收到原文。
 4. 钩子上报 `ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= canvas=<宽>x<高> hidden=0|1 text=<去掉控制码和读音的文字>`，以及 `ev=gone id=<n>`。
 5. `core/engine-text-rows.cjs` 把 `hidden=1` 的行按画布坐标换成逐字框，走字形层的名字和选项已经在用的通道（`hookGlyphExtra` 的 `placed` → `OverlayPlacement.extras` → 阅读层 `textPlaceExtra` 和选项叠层）。`hidden=0`（隐藏关了、快进中）的行游戏自己画了，阅读层不再画一遍。这个模块不分引擎，Softpal 等别的引擎的钩子用同一种上报行。
 
