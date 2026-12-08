@@ -65,7 +65,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 网文中日对照重做：哔哩轻小说页面里藏起来的重复段落不再混进正文，对照按句逐一对上（专名、数字、引号做锚点），版本增删收进句末标记，给出「这一话汉化能否完整对上」的判定；评测脚本和金标准 | — | t3/novel-align-perfect | 12-08 | 等 CI #2034 |
 | 魚魚棟 · Claude | 网文对照导入用户自己的汉化：TXT（GBK / UTF-8 / UTF-16）、EPUB、DOCX、HTML / MHTML、Markdown、ZIP 和文件夹，认章节、按话配（话名加正文）、逐句对齐，对不上的话标出原因；汉化只存本机 | — | t3/novel-translation-import | 12-08 | 等 CI #2064 |
 | 魚魚棟 · Claude | 网文对照的逐句对齐放进工作线程：服务进程不被一话的对齐卡住，结果和同步一致，可取消、有时限 | — | t3/novel-align-worker | 12-08 | 等 CI #2073 |
-| 魚魚棟 · Claude | 设置 → 主页背景预览改成真实首页（复用首页模板与样式，滑块实时作用），去掉预览中间的横向黑带；顺带盘点其他设置页的示意预览 | — | t3/home-bg-real-preview | 12-08 | 等 CI #2001 |
 | 魚魚棟 · Claude | 整体性能基准与热路径提速：tools/bench 可复跑基准（启动、各页打开、设置搜索、阅读层一句台词、点读、小说分页注音、词典/单词状态/库扫描/封包/Anki 服务端），基线写 docs/perf-baseline.md，按瓶颈逐个 PR | — | t3/perf-benchmark-hotpaths | 12-08 | 等 CI #2022 #2044 #2046 #2047 #2054 #2061 #2070 #2074 #2080 #2093 |
 | 魚魚棟 · Claude | 个人主页打开太慢：资料卡等全量排行榜等远端请求才出来，改为本机资料先画、远端到了再补 | — | t3/profile-page-fast | 12-08 | CI 全绿 待合 #1995 |
 | 魚魚棟 · Claude | 设置 → 复习页讲清复习是什么（Anki 复习 / 本地复习），去掉没生效的控件；全年龄例句、卡背过滤 R18 移到「界面与常规 → 内容过滤」 | — | t3/review-settings-explain | 12-08 | 等合并 #1997（CI 全绿） |
@@ -219,7 +218,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 设置·翻译：每个要密钥的引擎写清凭据叫什么、去哪申请（连接设置加说明和「获取密钥」按钮），「翻译怎么选？」教程跟随所选引擎，不再只写 DeepSeek | — | t3/translation-key-guides | 12-08 | 等 CI #1992 |
 | 魚魚棟 · Claude | Alt+T 外观页顶上三张卡改成真实面板的缩小渲染（复用 #1999 的 panel-preview，一个渲染源），删掉 panel-look.js 的手绘 thumb() | — | t3/real-panel-preview-thumbs | 12-08 | 等 CI #2068（叠在 #1999 上） |
 
-| 魚魚棟 · Claude | 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） | — | t3/reader-panel-motion | 12-08 | 等 CI #2016 |
 | 魚魚棟 · Claude | 书架网文「读取目录」「读取本话」太慢：目录/正文本地缓存先显示、分页并行、找中文版并行、预取前后话 | — | t3/novel-web-speed | 12-08 | 等 CI #2006 |
 | 魚魚棟 · Claude | 设置·游戏内面板的实时预览改成游戏里真实的 Alt+T 菜单、对话记录、点读窗口（阅读层模块原样渲染，不再画示意图） | — | t3/7f02f964 | 12-08 | 等合并 #1999 |
 | 魚魚棟 · Claude | 书架网文书本视图翻页重做：跟手的纸张卷曲（折线跟指针、任意速度、松手按位置和速度翻完或回弹），点击/键盘/滚轮同一动画；页边热区去掉越界描边，悬停改页角掀起 | — | t3/novel-page-curl | 12-08 | 等 CI #2020 |
@@ -230,7 +228,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | CI 失败修根因：GalNative.stop() 不等日志写完（wa2-movie-track 清目录 ENOTEMPTY） | — | t3/stop-flush-logs | 12-08 | 等 CI #2089 |
 | 魚魚棟 · Claude | CI 失败修根因：Cardinal 启动 Edge 固定 5 s 等页面目标（CARDINAL_BROWSER_TARGET）、Page.enable 超时（altt-box-width-live） | — | t3/cardinal-launch-ready | 12-08 | 等 CI #2092 |
 | 魚魚棟 · Claude | CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） | — | t3/cardinal-timing-first-line | 12-08 | 等 CI #2097 |
-| 魚魚棟 · Claude | library-title-from-work 依赖 shell 的 MEGULIT_RELAY_BASE（后台查共享适配连 cn-api）：测试自己关 relay | — | t3/title-from-work-relay | 12-08 | 等 CI #2098 |
 | 魚魚棟 · Claude | CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） | — | t3/sentences-focus-landed | 12-08 | 等 CI #2107 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |

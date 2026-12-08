@@ -2,6 +2,9 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-08 · 魚魚棟 · Claude · 书架网文阅读器右上工具栏面板过渡重做：从按钮方向展开、面板间交叉淡化+高度过渡、点读与翻译二级页左右推入推出且内容预渲染、可打断、无闪白黑屏（web/novel-web-book.*、web/reader/library-bootstrap.js、library-host.css、web/lookup-host.js） · — · #2016
+- 12-08 · 魚魚棟 · Claude · 设置 → 主页背景预览改成真实首页（复用首页模板与样式，滑块实时作用），去掉预览中间的横向黑带；顺带盘点其他设置页的示意预览 · — · #2001
+- 12-08 · 魚魚棟 · Claude · library-title-from-work 依赖 shell 的 MEGULIT_RELAY_BASE（后台查共享适配连 cn-api）：测试自己关 relay · — · #2098
 - 12-08 · 魚魚棟 · Claude · 设置搜索框测试「聚焦变红」在 CI 上误判（Edge 输出 oklab()），改为 canvas 读色 · — · #2091
 - 12-08 · 魚魚棟 · Claude · Wine 工作流（wine-hide / wine-smoke）缓存 apt 下载的 .deb，Ubuntu 镜像慢时 wine job 不再拖过 15 分钟超时；main 上也跑一次存缓存 · — · #2066
 - 12-08 · 魚魚棟 · Claude · 锁接管竞态：tools/game-copies.cjs 接管死锁改为按锁实例认领（claim 链，不靠 30 秒/5 秒超时），同类的 card-wall、embedded-japanese、旧全机游戏锁一并修；并发压力与随机交错测试 · — · #2052
