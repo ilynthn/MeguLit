@@ -37,7 +37,7 @@
 
 ## 开关
 
-- `draw.softpalMessage`（内核默认 `false`）。Softpal 引擎层（`core/profiles/engines/softpal.cjs`）打开：钩子只在认出上面那张函数表和两次调用的版本上动手，别的版本和原来一样。
+- `draw.softpalMessage`（内核和 Softpal 引擎层都默认 `false`）。还没在完整 MeguLit 下实机过，所以不在引擎层打开；要试的游戏在它自己的差分里加 `"draw":{"softpalMessage":true}`。钩子只在认出函数表的版本上动手；关着时什么都不改（`selftest/palmessage-off.cpp`）。名字牌隐藏以后会统一读设置里的「名字牌也换成 MeguLit 的字」总开关。
 - 内核把它写进游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … softpalMessage=1`），钩子每秒读一次。
 - 只有正文流正被宿主隐藏时名字才留白。带引擎标记的名字（`<…>`、`%X`、`\n`）不动。
 - 钩子上报 `ToMe_ENGINE_TEXT engine=softpal ev=text role=name id=1 x= y= size= canvas=<宽>x<高> hidden=0|1 text=<名字>`，下一句正文之前没有画名字就报 `ev=gone id=1`。`core/engine-text-rows.cjs` 把 `hidden=1` 的行交给阅读层画在原位（和 CMVS 同一个模块，走字形层名字已经在用的通道）。

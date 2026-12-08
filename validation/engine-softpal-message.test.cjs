@@ -56,15 +56,17 @@ test('other engines\' programs have no Softpal name and line calls',()=>{
  console.log('# unrelated engine binaries inspected: '+inspected);
 });
 
-test('the diff key: off in the kernel, on for the Softpal engine layer, one more token on the control file\'s first line',()=>{
+test('the diff key: off in the kernel and the Softpal engine layer; switched on, one more token on the control file\'s first line',()=>{
  const base=Profiles.profileFor({});
  assert.equal(base.draw.softpalMessage,false);
  assert.deepEqual(D.clean({draw:{softpalMessage:true}}),{value:{draw:{softpalMessage:true}},rejected:[]});assert.deepEqual(D.clean({draw:{softpalMessage:'yes'}}).rejected,['draw.softpalMessage']);
  assert.equal('softpalMessage' in ED.settings(base),false,'off: the settings as before');
  assert.doesNotMatch(ED.krkrControlText(ED.settings(base),new Map()),/softpal/);
  const softpal=Profiles.profileFor({engine:'softpal',exe:'X:/games/somewhere/game.exe',title:'ある作品',folder:'X:/games/somewhere'});
- assert.equal(softpal.draw.softpalMessage,true,'every Softpal game: the hook itself acts only on a build it recognises');
- assert.match(ED.krkrControlText(ED.settings(softpal),new Map()),/^#cfg roles=0 embed=0 zh=1 softpalMessage=1\r\n/,'nothing else is granted');
+ /* not yet seen working in a full MeguLit: off everywhere until a game's diff (or the owner, testing) switches it on */
+ assert.equal(softpal.draw.softpalMessage,false,'the engine layer leaves it off');
+ assert.equal('softpalMessage' in ED.settings(softpal),false);
+ assert.match(ED.krkrControlText(ED.settings({...softpal,draw:{...softpal.draw,softpalMessage:true}}),new Map()),/^#cfg roles=0 embed=0 zh=1 softpalMessage=1\r\n/,'nothing else is granted');
  for(const engine of ['cmvs','majiro','kirikiri','unknown'])assert.equal(Profiles.profileFor({engine}).draw.softpalMessage,false,engine);
 });
 
@@ -128,4 +130,6 @@ test('the hook side: off unless the control file asks, only the recognised calls
  assert.match(engine,/PalMessage::Placed\(px \+ g\.x, py \+ g\.y, g\.size \? g\.size : largest\);/,'the place is the text sprite\'s own transaction');
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(PalMessage\.h PalMessageSig\.h\)/);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run.cmd'),'utf8'),/run-palmessage\.cmd/);
+ /* off: Row and Placed change nothing the engine reads and say nothing (selftest/palmessage-off.cpp) */
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-palmessage.cmd'),'utf8'),/palmessage-off\.cpp[\s\S]*off32\.exe" \|\| exit \/b 1/);
 });
