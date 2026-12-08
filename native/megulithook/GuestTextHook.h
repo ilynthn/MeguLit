@@ -54,21 +54,12 @@ uint64_t GuestStream(HookParam *hp, uintptr_t split)
 {
     return ((uint64_t)hp->emu_addr << 32) ^ (uint64_t)split;
 }
-void GuestRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+// A call of a stream the bridge has not switched to write-back (core/profiles source.emulatorGuestWrite off, hide off, another
+// stream selected): the row's own reader and filter only, exactly what the hook did before it was armed. Set by GuestRead for the
+// GuestFilter of the same call (same thread).
+thread_local bool guestPlain = false;
+void GuestPlainRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
 {
-    MeguLitGuest::Span s;
-    MeguLitGuest::Bytes text;
-    DWORD thread = GetCurrentThreadId();
-    if (GuestLocate(context, hp, s) && guestText.Read(thread, hp->emu_addr, GuestStream(hp, *split), s, text))
-    {
-        MeguLitGuest::Span beside;
-        MeguLitGuest::Bytes name;
-        if (GuestBeside(context, hp, s, beside) && guestText.Beside(thread, hp->emu_addr, beside, &name))
-            GuestSendName(hp, name);
-        buffer->from(text.data(), text.size());
-        return;
-    }
-    guestText.Forget(thread);
     auto row = emfunctionhooks.find(hp->emu_addr);
     if (row != emfunctionhooks.end() && row->second.hookfunc)
     {
@@ -79,9 +70,40 @@ void GuestRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr
     if (p)
         buffer->from(p, MeguLitGuest::Length((const uint8_t *)p, GuestCodec(hp->type), TEXT_BUFFER_SIZE));
 }
+void GuestRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+{
+    MeguLitGuest::Span s;
+    MeguLitGuest::Bytes text;
+    DWORD thread = GetCurrentThreadId();
+    // the stream is the one LunaHook makes for this call (emulator hooks have no context): {pid, address, 0, split}
+    guestPlain = !check_embed_able(ThreadParam{GetCurrentProcessId(), hp->address, 0, *split});
+    if (guestPlain)
+    {
+        guestText.Forget(thread);
+        GuestPlainRead(context, hp, buffer, split);
+        return;
+    }
+    if (GuestLocate(context, hp, s) && guestText.Read(thread, hp->emu_addr, GuestStream(hp, *split), s, text))
+    {
+        MeguLitGuest::Span beside;
+        MeguLitGuest::Bytes name;
+        if (GuestBeside(context, hp, s, beside) && guestText.Beside(thread, hp->emu_addr, beside, &name))
+            GuestSendName(hp, name);
+        buffer->from(text.data(), text.size());
+        return;
+    }
+    guestText.Forget(thread);
+    GuestPlainRead(context, hp, buffer, split);
+}
 void GuestFilter(TextBuffer *buffer, HookParam *hp)
 {
     auto row = emfunctionhooks.find(hp->emu_addr);
+    if (guestPlain)
+    {
+        if (row != emfunctionhooks.end() && row->second.filterfun)
+            row->second.filterfun(buffer, hp);
+        return;
+    }
     if (row != emfunctionhooks.end() && row->second.filterfun)
     {
         row->second.filterfun(buffer, hp);

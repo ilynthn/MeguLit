@@ -160,6 +160,9 @@ static bool Printer(string code){return (code??"").Contains(":Naninovel.UI:Revea
    guest cannot hold a longer string and its font cannot be assumed to draw a translation, so such a stream is only ever blanked, in
    embedded-translation mode too, and MeguLit draws the translation */
 static bool GuestText(string code){return (code??"").EndsWith(":JIT:YUZU",StringComparison.Ordinal);}
+/* the console emulators' streams (a PC Unity game's IL2CPP hooks are :JIT:UNITY and stay as they are) */
+static bool EmulatorStream(string code){code=code??"";foreach(var em in new[]{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"})if(code.EndsWith(em,StringComparison.Ordinal))return true;return false;}
+static volatile bool ProfileEmulatorGuestWrite;
 static bool AnswersLater(string code){return TranslateMode&&!Printer(code)&&!UnitySetter(code)&&!GuestText(code);}
 /// <summary>HookBridge --self-test: in embedded-translation mode a yuzu guest stream is answered with its blanked line at once, a PC stream still waits for its translation.</summary>
 static bool GuestTextSelfTest(){bool was=TranslateMode;try{TranslateMode=true;return !AnswersLater("EXBQXN2@817E7DA8:JIT:YUZU")&&AnswersLater("HW8@61210:a.exe")&&AnswersLater("HQN-8@0:Game.exe");}finally{TranslateMode=was;}}static readonly Dictionary<long,PendingEmbed> PendingEmbeds=new Dictionary<long,PendingEmbed>();
@@ -1066,6 +1069,9 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static void CreateStream(string code,string name,ThreadParam tp,bool embed,bool announced){if(tp.processId!=Pid||NaninovelUiCode(code)||SadisticPageRedraw(name,tp))return;
   /* the hook now reports the stream the bridge announced from the Seed's story call site (AnnounceNaninovelStory): it is already there */
   if(!announced){bool known=false;lock(Gate){Candidate c;if(Candidates.TryGetValue(tp.Key(),out c)&&c.announced){c.announced=false;known=true;}}if(known){Diagnostic("thread "+name+" "+code+" embed="+embed+": announced before its first line");return;}}
+  /* 2026-12-08 an emulator stream (:JIT:<emulator>) writes into the game's own string only when the profile turns it on (core/profiles
+     source.emulatorGuestWrite, off by default): off, it stays read-only and the hook reads and filters exactly as before (GuestTextHook.h) */
+  if(embed&&EmulatorStream(code)&&!ProfileEmulatorGuestWrite){embed=false;Diagnostic("emulator stream "+name+" "+code+" read-only: source.emulatorGuestWrite is off");}
   int role=EmbedTextPolicy.Role(embed,tp.ctx2);if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";if(embed||!(code??"").Contains("@mscorlib:System:String:"))Diagnostic("thread "+name+" "+code+" embed="+embed);lock(Gate){Candidates[tp.Key()]=new Candidate{tp=tp,name=name,code=code,embed=embed,created=true,role=role,announced=announced};
   Candidate previous;
   if(NaninovelStorySite!=0&&tp.ctx==NaninovelStorySite&&Candidates.TryGetValue(Selected,out previous)&&NaninovelPrinterPair(Candidates[tp.Key()],previous))Select(tp.Key(),false);
@@ -2141,6 +2147,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
  using(var v=NameSpanMap.CreateViewAccessor(0,12)){v.Write(8,ProfileNameBrackets==""?'\0':ProfileNameBrackets[0]);v.Write(10,ProfileNameBrackets==""?'\0':ProfileNameBrackets[1]);v.Write(4,1u);v.Write(0,0x424E474Du);}}catch(Exception e){Diagnostic("name span map "+e.Message);}}
  static bool GpuDrawProbe=true;
  static void ApplyProfile(Dictionary<string,object> d){object av;
+  ProfileEmulatorGuestWrite=d!=null&&d.TryGetValue("emulatorGuestWrite",out av)&&true.Equals(av);
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";
   string originalPath=ietPath!=""&&d.TryGetValue("artemisOriginalIndex",out av)?Convert.ToString(av):"";

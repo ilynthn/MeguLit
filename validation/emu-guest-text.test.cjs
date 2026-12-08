@@ -94,3 +94,23 @@ test('文档里的读码表列出每个模拟器，并和状态说明对得上',
  const coverage=read('docs/engine-coverage.md');
  assert.match(coverage,/engine-emulator-embed\.md/,'the coverage table points at the emulator page');
 });
+
+test('模拟器写回挂在 source.emulatorGuestWrite 上，默认关：关着时模拟器流只读，钩子按原来的读法和过滤走', () => {
+ const {HookNative}=require('../core/hook-native.cjs'),P=require('../core/profiles/index.cjs'),D=require('../core/profiles/domains.cjs');
+ assert.equal(require('../core/profiles/defaults.cjs').source.emulatorGuestWrite,false,'off by default');
+ const off=P.profileFor({engine:'unknown',exe:'eden.exe'});
+ assert.equal(HookNative.prototype.bridgeProfile.call({profile:off}).emulatorGuestWrite,undefined,'off: the bridge is not told anything');
+ const on={...off,source:{...off.source,emulatorGuestWrite:true}};
+ assert.equal(HookNative.prototype.bridgeProfile.call({profile:on}).emulatorGuestWrite,true);
+ assert.deepEqual(D.clean({source:{emulatorGuestWrite:true}}).rejected||[],[],'a layer may turn it on');
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/static bool EmulatorStream\(string code\)\{code=code\?\?"";foreach\(var em in new\[\]\{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"\}\)if\(code\.EndsWith\(em,StringComparison\.Ordinal\)\)return true;return false;\}/,'the console emulators only: a PC Unity game (:JIT:UNITY) is untouched');
+ assert.match(bridge,/if\(embed&&EmulatorStream\(code\)&&!ProfileEmulatorGuestWrite\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/ProfileEmulatorGuestWrite=d!=null&&d\.TryGetValue\("emulatorGuestWrite",out av\)&&true\.Equals\(av\);/);
+ const glue=read('native/megulithook/GuestTextHook.h');
+ /* a stream the bridge has not switched on reads and filters exactly as the row did before it was armed: no guest memory written,
+    no original put back, no name stream, no line dropped */
+ assert.match(glue,/guestPlain = !check_embed_able\(ThreadParam\{GetCurrentProcessId\(\), hp->address, 0, \*split\}\);\s*if \(guestPlain\)\s*\{\s*guestText\.Forget\(thread\);\s*GuestPlainRead\(context, hp, buffer, split\);\s*return;\s*\}/);
+ assert.match(glue,/if \(guestPlain\)\s*\{\s*if \(row != emfunctionhooks\.end\(\) && row->second\.filterfun\)\s*row->second\.filterfun\(buffer, hp\);\s*return;\s*\}/);
+ assert.match(glue,/void GuestPlainRead\([^)]*\)\s*\{\s*auto row = emfunctionhooks\.find\(hp->emu_addr\);\s*if \(row != emfunctionhooks\.end\(\) && row->second\.hookfunc\)\s*\{\s*row->second\.hookfunc\(context, hp, buffer, split\);\s*return;\s*\}/,'the row\'s own reader, as LunaHook calls it');
+});

@@ -44,6 +44,10 @@ module.exports={
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
   artemisIetPages:false,
+  /* 2026-12-08 emulators (yuzu family, PPSSPP, Vita3K, PCSX2): in hide mode the hook writes the blanked line into the game's own string
+     in the emulated machine (native/megulithook/GuestText.h). Not yet seen in the full MeguLit on a real game, so off: an emulator
+     stream is read-only, exactly as before. true = the bridge lets the emulator streams it selects write back. */
+  emulatorGuestWrite:false,
   /* 2026-12-06 (ピオフィオーレの晩鐘 -Ricordo-, IET: the last line stayed over the title after a soft reset, under the full-screen menu
      and over the logos) the id of the top-level layer the game's own scripts keep the text window in (this game: POSZ_MAIN_WIN = 900).
      The hook reports what the script tags did to a layer (native/megulithook/ArtemisTags.h); with the id declared, the reader's line

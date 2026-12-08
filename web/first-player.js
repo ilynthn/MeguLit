@@ -67,6 +67,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='page.ocrNotice.anchors')key=locale==='ja'?'起動時の注意事項の OCR 照合語句':'Opening notice OCR anchors';
    if(key==='page.ocrNotice.text')key=locale==='ja'?'起動時の注意事項の校正済み本文':'Opening notice verified text';
    if(key==='source.artemisIetPages'){key=locale==='ja'?'Artemis IET 台本のページと選択肢を読む':'Read dialogue pages and choices from Artemis IET scripts';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
+   if(key==='source.emulatorGuestWrite'){key=locale==='ja'?'エミュレーターのゲーム：原文をゲームのメモリ上で空白に置き換える（実験）':'Emulator games: blank the original text in the game\'s memory (experimental)';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
    if(key==='source.artemisDialogLayer')key=locale==='ja'?'Artemis の会話ウィンドウのレイヤー番号（ウィンドウがない間はセリフを隠す）':'Artemis dialogue window layer number (the line hides while the window is away)';
    if(key==='source.utageMarkup'){key=locale==='ja'?'宴のテキストタグを宴の規則で読む（ダッシュ・表示制御）':'Read Utage text tags as Utage does (dashes, display control)';if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');}
    if(key==='source.speakerColors'||key==='source.formLabels'||key==='source.scriptNameLines'||key==='source.scriptWholeBox'){

@@ -22,6 +22,7 @@ const settingNames = {
  'source.scriptWholeBox':'按剧本整框读取多行台词',
  'source.utageMarkup':'按宴的规则读文字标签（破折号、显示控制）',
  'source.artemisIetPages':'按 Artemis IET 剧本读取整页台词和选项',
+ 'source.emulatorGuestWrite':'模拟器游戏：把原文在游戏内存里换成空白（实验）',
  'source.artemisQuoteSpans':'Artemis 跨片段引号台词合并',
  'source.artemisDialogLayer':'Artemis 对话框所在图层编号（对话框不在时收起台词）',
  'source.autoSelectSkip':'不自动选为台词的文本流',
