@@ -268,8 +268,11 @@ static void Yuris6Clean(TextBuffer *buffer, HookParam *hp)
     StringFilter(buffer, TEXTANDLEN("\x81\x98"));
   }
 }
+#include "YurisMessage.h" /* the message at the RETURNCODE instruction, written back through the engine's own WORD code (opt-in, docs/engine-yuris-embed.md) */
 static void Yuris6Filter(TextBuffer* buffer, HookParam* hp)
 {
+  if (YurisMessage::Owns())
+    return buffer->clear(); // the message stream already carries (and replaced) this text
   static std::string last;
   if(last==buffer->viewA())return buffer->clear();
   last=buffer->viewA();
@@ -381,6 +384,8 @@ namespace Yuris6Embed
   }
   static void Text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
+    if (YurisMessage::Owns())
+      return; // the message stream already carries (and replaced) this text: this copy of it is not a line of its own
     const char *src = nullptr;
     size_t n = 0;
     auto dest = Destination(context, hp, &src, &n);
@@ -552,6 +557,7 @@ namespace Yuris6Embed
       Msg::Log("YURIS6_EMBED #%ld bytes=%u->%u cap=%u", k, (unsigned)n, (unsigned)text.size(), (unsigned)(capacity ? capacity : n));
   }
 }
+static bool exact474 = false;
 bool Yuris::InsertYuris6Hook()
 {
 
@@ -601,6 +607,7 @@ bool Yuris::InsertYuris6Hook()
      whole file hash), as runtime/hook did; every other YU-RIS6 game goes on to E345 below */
   if (EuphoriaHD474Draw::Install(addr))
   {
+    exact474 = true;
     hp.type |= EMBED_ABLE | FULL_STRING;
     hp.filter_fun = [](TextBuffer *b, HookParam *h) { Yuris6Clean(b, h); if (b->size) EuphoriaHD474Draw::ObserveSource(b->strA()); b->from(std::string(1, (char)0x1e) + b->strA() + std::string(1, (char)0x1f)); };
     hp.embed_fun = EuphoriaHD474Draw::Embed;
@@ -787,5 +794,11 @@ bool Yuris::attach_function()
   ok = yuris7() || ok;
   ok = yuris8() || ok;
   if (ok) YurisDraw::Arm(processStartAddress);
+  /* the exact euphoria HD 0.474 adapter keeps its own draw hide: its stream never rewrites a string */
+  if (ok && !exact474)
+  {
+    YurisDraw::HideHook = YurisMessage::Glyph;
+    YurisMessage::Arm(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted);
+  }
   return ok;
 }

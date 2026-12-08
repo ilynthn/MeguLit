@@ -21,6 +21,10 @@ static void *Original = nullptr;
 static uintptr_t CallAt = 0;
 static int XSlot = 0, YSlot = 0;
 static volatile LONG Armed = 0, Installed = 0, Observing = 0;
+// The hide at the rasterizer (YurisMessage.h, draw.yurisMessage): asked for apart from the roles observation, it puts the same hook
+// in; for every character about to be rasterized HideHook says what to draw instead (a blank of the same width), or null.
+static volatile LONG HideWanted = 0;
+static const unsigned char *(__cdecl *HideHook)(const unsigned char *) = nullptr;
 static bool Permitted = false, Blocked = false;
 static LONG Epoch = 0;
 static CRITICAL_SECTION Lock;
@@ -61,8 +65,15 @@ static void OnGlyphUnsafe(const unsigned char *ch,const unsigned char *callerEsp
 static void OnGlyphSafe(const unsigned char *ch,const unsigned char *callerEsp){
  __try{OnGlyphUnsafe(ch,callerEsp);}__except(GetExceptionCode()==0xe06d7363?EXCEPTION_CONTINUE_SEARCH:EXCEPTION_EXECUTE_HANDLER){ResetPending();}
 }
-static void __cdecl OnGlyph(const unsigned char *ch,const unsigned char *callerEsp){
+static const unsigned char *HideSafe(const unsigned char *ch){
+ const unsigned char *instead=nullptr;
+ __try{instead=HideHook(ch);}__except(EXCEPTION_EXECUTE_HANDLER){instead=nullptr;}
+ return instead;
+}
+// returns the character the blitter is to draw instead of `ch`, or null to draw `ch`
+static const unsigned char *__cdecl OnGlyph(const unsigned char *ch,const unsigned char *callerEsp){
  EnterCriticalSection(&Lock);try{if(Observing)OnGlyphSafe(ch,callerEsp);}catch(...){ResetPending();}LeaveCriticalSection(&Lock);
+ return HideWanted&&HideHook?HideSafe(ch):nullptr;
 }
 static const DWORD ObserverMxcsr=0x1f80;
 static __declspec(naked) void Gate() {
@@ -81,6 +92,10 @@ static __declspec(naked) void Gate() {
     push dword ptr [ebx+28]     // original EAX is the current character pointer
     call OnGlyph
     add esp,8
+    test eax,eax                // the hide: the blitter gets another character (a blank of the same width) in EAX
+    jz draw
+    mov [ebx+28],eax
+  draw:
     fxrstor [esp]
     mov esp,ebx
     popad
@@ -113,7 +128,9 @@ static bool Install() {
   return true;
 }
 // The real transport is UTF-16LE. Only its complete first ASCII cfg line can grant roles.
-static bool ParseControl(const unsigned char *raw,size_t bytes){
+// the complete first "#cfg" line with exactly one token <key>=1 (key "roles": draw.roles; key "yurisMessage": the hide of the
+// message stream, YurisMessage.h)
+static bool ParseKey(const unsigned char *raw,size_t bytes,const std::string &key){
  if(bytes<2)return false;size_t at=0;if(raw[0]==0xff&&raw[1]==0xfe)at=2;else if(raw[1])return false;
  std::string line;bool complete=false;
  for(;at+2<=bytes;at+=2){
@@ -127,19 +144,24 @@ static bool ParseControl(const unsigned char *raw,size_t bytes){
   while(begin<line.size()&&line[begin]==' ')begin++;
   size_t end=line.find(' ',begin);if(end==std::string::npos)end=line.size();
   std::string token=line.substr(begin,end-begin);
-  if(!token.compare(0,6,"roles=")){keys++;on=token=="roles=1";}else if(token=="roles")return false;
+  if(!token.compare(0,key.size()+1,key+"=")){keys++;on=token==key+"=1";}else if(token==key)return false;
   begin=end;
  }
  return keys==1&&on;
 }
-static bool LoadControl(){
+static bool ParseControl(const unsigned char *raw,size_t bytes){return ParseKey(raw,bytes,"roles");} // roles=1
+static bool LoadKey(const std::string &key){
  wchar_t tmp[MAX_PATH];DWORD n=GetTempPathW(MAX_PATH,tmp);if(!n||n>=MAX_PATH)return false;
  wchar_t path[MAX_PATH+64];swprintf_s(path,L"%sMeguLit\\draw\\%lu.txt",tmp,GetCurrentProcessId());
  HANDLE h=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
  if(h==INVALID_HANDLE_VALUE)return false;
  unsigned char raw[1024];DWORD got=0;bool ok=ReadFile(h,raw,sizeof raw,&got,nullptr)!=FALSE;CloseHandle(h);
- return ok&&ParseControl(raw,got);
+ return ok&&ParseKey(raw,got,key);
 }
+// the glyph loop hook for the message stream's hide only: the control file itself must say yurisMessage=1 (draw.yurisMessage of
+// this build's diff); YurisMessage.h's request (HideWanted) alone never installs it
+static bool HideAsked(){bool asked=false;try{asked=LoadKey("yurisMessage");}catch(...){asked=false;}if(!asked)InterlockedExchange(&HideWanted,0);return asked;}
+static bool LoadControl(){return LoadKey("roles");}
 static bool RolesAsked(){
  // Serialize reads with revocation, so a delayed old read cannot re-grant a newer denied epoch.
  EnterCriticalSection(&Lock);bool allowed=false;
@@ -151,7 +173,7 @@ static void RefreshControl(){
  if(RolesAsked()&&Install()){EnterCriticalSection(&Lock);if(Permitted)InterlockedExchange(&Observing,1);LeaveCriticalSection(&Lock);}
 }
 static DWORD WINAPI Watch(void *stop){
- for(;;){RefreshControl();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(2000);}
+ for(;;){RefreshControl();if(HideWanted&&HideAsked())Install();if(stop){if(WaitForSingleObject((HANDLE)stop,2000)==WAIT_OBJECT_0)return 0;}else Sleep(2000);}
 }
 // called from Yuris::attach_function; never fails the engine
 static void Arm(uintptr_t imageBase) {
