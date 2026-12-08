@@ -332,26 +332,58 @@ def _megulit_renpy_main():
             self.Text, self.Render, self.identity = tt.Text, rr.Render, getattr(rr, 'IDENTITY', None)
             self.ch = ch
             if not getattr(rr.render_screen, '_megulit', False):
-                rr.render_screen = self.wrap_screen(rr.render_screen)
+                rr.render_screen = self.same_as(self.wrap_screen(rr.render_screen), rr.render_screen)
             if hasattr(tt.Text, 'render') and not getattr(tt.Text.render, '_megulit', False):
                 tt.Text.render = self.wrap_text_render(tt.Text.render)
-            old = ch.display_say
-            if not getattr(old, '_megulit', False):
-                ch.display_say = self.wrap_say(old)
-            ex = m.get('renpy.exports')
-            if ex is not None and hasattr(ex, 'display_say') and not getattr(ex.display_say, '_megulit', False):
-                ex.display_say = ch.display_say if ex.display_say is old else self.wrap_say(ex.display_say)
-            r = m.get('renpy')
-            if r is not None and hasattr(r, 'display_say') and not getattr(r.display_say, '_megulit', False):
-                r.display_say = ch.display_say if r.display_say is old else self.wrap_say(r.display_say)
-            for owner in (ex, r):
-                if owner is not None and hasattr(owner, 'display_menu') and not getattr(owner.display_menu, '_megulit', False):
-                    owner.display_menu = self.wrap_menu(owner.display_menu)
-            # Script menu statements call store.menu, which is an alias made before our late injection.
-            store = m.get('store')
-            if store is not None and callable(getattr(store, 'menu', None)) and not getattr(store.menu, '_megulit', False):
-                store.menu = self.wrap_menu(store.menu)
+            # One wrapper per original function, shared by every module that holds it, so a save that refers to the function
+            # (pickled by module and name) finds this very object. The game's store is never written: a store variable
+            # changed after start is saved, and Ren'Py could not save at all with a wrapper in it (live 2026-12-08, 7.3.5:
+            # PicklingError on store.menu). Script menus that call store.menu are found from the choice screen instead.
+            ex, r = m.get('renpy.exports'), m.get('renpy')
+            for name, wrap in (('display_say', self.wrap_say), ('display_menu', self.wrap_menu)):
+                made = {}
+                for owner in (ch, ex, r):
+                    orig = getattr(owner, name, None) if owner is not None else None
+                    if orig is None or getattr(orig, '_megulit', False):
+                        continue
+                    if id(orig) not in made:
+                        made[id(orig)] = (orig, self.same_as(wrap(orig), orig))
+                    setattr(owner, name, made[id(orig)][1])
             self.set_status('ok')
+
+        def same_as(self, wrapper, orig):
+            # pickle finds a function by its module and name: the wrapper takes the original's
+            for attr in ('__module__', '__name__', '__qualname__'):
+                try:
+                    if hasattr(orig, attr):
+                        setattr(wrapper, attr, getattr(orig, attr))
+                except Exception:
+                    pass
+            return wrapper
+
+        def menu_frame(self):
+            # a menu shown by the script (store.menu, bound before MeguLit came) is found from its choice screen
+            m = self.menu
+            screens = sys.modules.get('renpy.display.screen')
+            get_screen = getattr(screens, 'get_screen', None)
+            screen = get_screen(m['screen'] if m else 'choice') if get_screen else None
+            items = getattr(screen, 'scope', {}).get('items') if screen is not None else None
+            if not items:
+                if m is not None and m.get('auto'):
+                    if m.get('sent'):
+                        self.ui_empty('choice', 'C:')
+                    self.menu = None
+                return
+            if m is not None:
+                return
+            caps = []
+            for it in items:
+                label = it[0] if isinstance(it, (list, tuple)) and it else getattr(it, 'caption', None)
+                action = it[1] if isinstance(it, (list, tuple)) and len(it) > 1 else getattr(it, 'action', None)
+                if isinstance(label, text_types) and label and action is not None:
+                    caps.append(label)
+            if caps:
+                self.menu = {'caps': caps, 'screen': 'choice', 'frames': 0, 'sent': None, 'auto': True}
 
         def wrap_menu(self, orig):
             core = self
@@ -430,6 +462,7 @@ def _megulit_renpy_main():
                         c['hid'] = hid
                         core.send(core.chars_text(c))
                 try:
+                    core.menu_frame()
                     core.draw_choices(rv)
                     core.draw_roles(rv)
                     core.draw_embed(c)

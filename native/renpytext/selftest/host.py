@@ -293,6 +293,7 @@ def replay_menu(script, ctl, fixture):
         window.blit(Render(Text(caption, 26, item.get('rows', [caption]))), (item['x'], item['y']))
     state['tree'] = root
     assert store.menu([(item['caption'], i) for i, item in enumerate(menu)]) == 0
+    renpy.display.render.render_screen(state['tree'], 1280, 720)  # the game goes on drawing after the choice
     sys.stdout.buffer.write(json.dumps(out).encode('utf-8'))
     return 0
 
