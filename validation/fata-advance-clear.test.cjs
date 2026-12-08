@@ -163,11 +163,16 @@ test('replay 02:57Z: no line comes back after a click, the reader keeps drawing 
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
 .sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
 <div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main><script>window.__megulitChinese={};</script></body></html>`;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  /* 2026-12-08 (CI and a loaded machine: "line 24 is drawn by the reader on the game's place" failed about one run in two with four copies in
+     parallel): the page's own timers (the orphan wait, the anchor's animation frames) were raced against wall-clock sleeps, so a slow browser
+     looked like a reader that never anchored and a fast one hid the gaps. The page now runs on Playwright's virtual clock: every wait below is
+     exactly that much page time, however busy the machine. */
+  let page; const sleep = ms => page.clock.runFor(ms);
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     const run = async (withFix, clearFirst = false) => {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      await page.clock.install({ time: 0 });
       await page.setContent(html); await page.addScriptTag({ content: code });
       await page.evaluate(() => { const b = window.__megulitChinese; b.galLayoutInfo = () => ({ clientX: 200, clientY: 100, clientWidth: 804, clientHeight: 604, workBottom: 1000 }); b.textPlaceAnchor(true); b.textPlaceMode({ on: true, game: '1' }); });
       const { feed } = placementRig(), forward = msgs => page.evaluate(ms => { for (const m of ms) window.__megulitChinese.textPlace(m); }, msgs);
