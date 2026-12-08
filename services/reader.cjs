@@ -16,7 +16,10 @@ class Reader{
  constructor(runtime){this.runtime=runtime;this.root=runtime.root;this.folder=runtime.folder;this.latest=0;this.pageScope='';this.lookup=0;this.gameId=null;this.stats=new(require('./reading-statistics.cjs').ReadingStatistics)(this.root);}
  active(){return !this.closed&&!(this.runtime.libraryOnly?this.runtime.libraryOnly():this.root?require('../core/library-mode.cjs').libraryOnly(this.root):false);}
  // The dialogue can stay hidden in the WebView while Windows still paints its independent controls.
- syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true});}
+ /* 2026-12-08 (Siglus live, #2085: the backlog page came up empty) while an engine says its backlog page is up (core/engine-log.cjs) the reading
+    layer stays on screen: only the sentence window goes (body class megulit-dialog-text-hidden), the rows MeguLit draws in place on the page
+    (kind b) and the names and options stay. No backlog signal: as before */
+ syncDialogSurface(){this.gal?.send({type:'dialogVisibility',visible:this.namedPageVisible===true||this.immersion?.visible!==false||this.gal?.hooks?.state?.hookGaveUp===true||this.gal?.hooks?.engineLog?.open===true});}
  emit(event,data){if(this.active())this.runtime.emit(event,data);}
  prefs(){return cleanPreferences(readJSON(path.join(this.folder,'preferences.json')));}
  clearGameVisuals(){
