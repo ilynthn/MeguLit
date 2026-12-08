@@ -68,8 +68,8 @@ const PAGE_SCRIPT=String.raw`(function(){
     their clicks stay the game's. The reader draws the text in place from the reported character boxes. */
  var UI_HIDE='.chara_name_area,.glink_button';
  function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide&&!S.cfg.embed;}
- function uiStyle(){ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html[data-megulit-uihide] '+q+',html[data-megulit-uihide] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
-  var h=document.documentElement;if(!h)return;if(uiHiding())h.setAttribute('data-megulit-uihide','');else h.removeAttribute('data-megulit-uihide');}
+ function uiStyle(){var h=document.documentElement;if(!uiHiding()){if(h&&h.hasAttribute&&h.hasAttribute('data-megulit-uihide'))h.removeAttribute('data-megulit-uihide');return;}ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html[data-megulit-uihide] '+q+',html[data-megulit-uihide] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
+  if(h)h.setAttribute('data-megulit-uihide','');}
  function mixed(el){return tyrano(el)&&(!!el.querySelector(UI_TEXT)||nameAreas().some(function(a){return a&&el.contains(a);}));}
  function apply(){uiStyle();var can=S.on&&!S.cfg.embed&&S.el&&(!mixed(S.el)||uiHiding())&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
   if(can){ensureStyle();S.el.setAttribute('data-megulit-hide','');}}
