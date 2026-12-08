@@ -4,7 +4,9 @@
    - 内嵌与 Hook and 沉浸模式 are one page, 读取与显示; each setting is still found and saved to its own scope, and an old link
      or remembered section for 沉浸模式 opens it;
    - 阅读框位置 draws both areas on a picture of the game screen: a slider moves its box, dragging a box moves the sliders;
-   - 游戏内面板 lists only the sliders of the chosen background style, and the preview marks the layer a slider changes;
+   - 游戏内面板 lists only the sliders of the chosen background style; its preview is the game's own Alt+T menu, dialogue log and
+     lookup card (web/reader/panel-preview.html, owner 2026-12-08: 「这都是假的啊 我要真实的」), follows the unsaved values and marks
+     the layer a slider changes;
    - 文字与注音 marks on the preview what the slider under the pointer changes (line boxes, the gap, the padding);
    - 读取与显示 shows the effect of 隐藏游戏原文 on a small game screen;
    - 热键 rows use the same name and help sizes as every other settings row, at every 界面尺寸, and say which modifiers are held. */
@@ -34,6 +36,11 @@ async function openSettings(t,section='general'){
   window.__open=async id=>{__quiet();(await __wait(()=>document.querySelector('.settings-nav [data-section="'+id+'"]'),'the '+id+' button')).click();
    await __wait(()=>document.querySelector('.settings-nav [data-section="'+id+'"].active')&&(id==='hotkeys'?document.querySelector('.megu-hotkeys-row'):document.querySelector('.settings-content form [data-page-panel]')),id);await __sleep(300);__quiet();};
   window.__form=()=>document.querySelector('#advanced-settings-form');
+  /* pointer events reach the page on animation frames, after the CDP call that sent them has returned: under load the box was read
+     before the last pointermove moved it, and the next press missed the corner (1 in 6 runs on main, 2026-12-08). Wait until the box
+     is no longer being dragged and stands still for two frames. */
+  window.__settle=async sel=>{let last='',same=0;for(let i=0;i<120;i++){await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=document.querySelector(sel),r=b.getBoundingClientRect(),
+   k=[r.left,r.top,r.width,r.height].map(Math.round).join();if(k===last&&!b.dataset.dragging){if(++same>=2)return;}else same=0;last=k;}throw Error(sel+' did not settle');};
   window.__hover=key=>{const row=__form().elements.namedItem(key).closest('.settings-row');row.dispatchEvent(new PointerEvent('pointerover',{bubbles:true}));};
   await window.__megulitTest.navigate('settings');await __wait(()=>document.querySelector('.settings-nav [data-section]'),'the settings');return 1;})()`);
  const saved=async()=>(await service.call({action:'settings_get'})).values;
@@ -98,11 +105,12 @@ test('阅读框位置: the boxes on the game screen and the sliders are one valu
  assert.equal(moved,'50%');
 
  /* box → sliders: drag the text area right and down by a tenth of the screen, then its bottom-right corner */
- const box=await browser.evaluate(`(()=>{const s=document.querySelector('.pos-screen');s.scrollIntoView({block:'center'});const a=s.getBoundingClientRect(),b=document.querySelector('.pos-rect[data-area=reader]').getBoundingClientRect(),h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();
+ const box=await browser.evaluate(`(async()=>{const s=document.querySelector('.pos-screen');s.scrollIntoView({block:'center'});await __settle('.pos-rect[data-area=reader]');const a=s.getBoundingClientRect(),b=document.querySelector('.pos-rect[data-area=reader]').getBoundingClientRect(),h=document.querySelector('.pos-rect[data-area=reader] [data-handle=se]').getBoundingClientRect();
   const f=__form().elements;return {w:a.width,h:a.height,x:b.left+b.width/2,y:b.top+12,hx:h.left+h.width/2,hy:h.top+h.height/2,start:{x:+f.x.value,y:+f.y.value,width:+f.width.value,height:+f.height.value}};})()`);
  const drag=async(x,y,dx,dy)=>{await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
   for(let i=1;i<=5;i++)await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+dx*i/5,y:y+dy*i/5,button:'left',buttons:1});
-  await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+dx,y:y+dy,button:'left',buttons:0,clickCount:1});};
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+dx,y:y+dy,button:'left',buttons:0,clickCount:1});
+  await browser.evaluate(`__settle('.pos-rect[data-area=reader]')`);};
  await drag(box.x,box.y,box.w*.1,-box.h*.1);
  const afterMove=await browser.evaluate(`(()=>{const f=__form().elements;return {x:+f.x.value,y:+f.y.value,width:+f.width.value,shown:document.querySelector('[data-slider-number=x]').value};})()`);
  assert.ok(Math.abs(afterMove.x-(box.start.x+10))<1.5,`x follows the drag: ${JSON.stringify(afterMove)} from ${JSON.stringify(box.start)}`);
@@ -125,8 +133,22 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
   for(const v of ['glass','both','plain','image']){seg.querySelector('[data-value='+v+']').click();await __sleep(100);out[v]=groups();}
   seg.querySelector('[data-value=glass]').click();await __sleep(1500);
   __hover('panels.menu.glassBlur');await __sleep(50);const p=document.querySelector('.sp-preview');out.part=p.dataset.part;out.chip=p.querySelector('.sp-focus').textContent;
-  __hover('panels.menu.radius');await __sleep(50);out.part2=p.dataset.part;
-  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;out.cap=p.querySelector('.sp-cap')?.textContent||'';out.parts=[...p.querySelectorAll('.pl-scene [data-part]')].map(n=>n.dataset.part);return out;})()`);
+  const doc=()=>p.querySelector('iframe')?.contentDocument;await __wait(()=>doc()?.querySelector('.megulit-cn-dialog[open]')&&doc().body.dataset.part==='glass','the real menu marked');out.inside=doc().body.dataset.part;
+  __hover('panels.menu.radius');await __sleep(50);out.part2=p.dataset.part;await __wait(()=>doc().body.dataset.part==='panel','the panel marked');
+  out.notes=[...panel().querySelectorAll('.sc-group-note')].filter(n=>n.checkVisibility()).length;out.cap=p.querySelector('.sp-cap')?.textContent||'';out.drawn=!!p.querySelector('.pl-scene,.pl-panel');
+  /* an unsaved slider reaches the real menu */
+  const r=__form().elements.namedItem('panels.menu.radius');r.value='37';r.dispatchEvent(new Event('input',{bubbles:true}));
+  await __wait(()=>getComputedStyle(doc().querySelector('.megulit-cn-dialog[open]')).borderTopLeftRadius==='37px','the radius in the menu');
+  /* review on #1999: the panel fills the box and its body text stays readable (at least 11 px once scaled) */
+  const fill=()=>{const st=p.querySelector('.sp-stage'),sc=st.querySelector('.sp-real-screen');return {text:Number(p.dataset.zoom)*p.querySelector('iframe').contentWindow.__megulitPanelPreview.bounds().font,
+   covered:sc.getBoundingClientRect().width>=st.getBoundingClientRect().width-1};};
+  out.fill={menu:fill()};
+  out.surface=doc().documentElement.dataset.megulitMenuSurface;out.tabs=doc().querySelectorAll('.megulit-cn-dialog[open] .megulit-menu-tabs [data-menu-key]').length;
+  /* the other two tabs show the real log and lookup card */
+  for(const [page,sel] of [['log','.megulit-backlog[data-open] .megulit-log-item'],['card','body>.megulit-selection-card .megulit-word-heading']]){document.querySelector('.settings-content [data-page='+page+']').click();
+   await __wait(()=>doc().querySelector(sel),'the real '+page);await __sleep(800);out[page]=doc().querySelectorAll(sel).length;out.fill[page]=fill();
+   if(page==='log')out.logMotion=getComputedStyle(doc().querySelector('.megulit-backlog[data-open] .megulit-log-list')).animationDuration;}
+  out.leak=localStorage.getItem('megulit-backlog-session');return out;})()`);
  assert.equal(shown.label,'背景样式');
  assert.deepEqual(shown.image,['surface','image','panel']);
  assert.deepEqual(shown.glass,['surface','glass','panel'],'毛玻璃 hides the picture sliders');
@@ -134,10 +156,28 @@ test('游戏内面板 lists only the sliders of the chosen style and marks the l
  assert.deepEqual(shown.plain,['surface','panel']);
  assert.equal(shown.part,'glass');assert.match(shown.chip,/毛玻璃模糊/);assert.equal(shown.part2,'panel');
  assert.equal(shown.notes,2,'each shown group says what it changes');
- /* the caption line of the preview says how to use it; the thumbnail's layers are marked for highlighting */
+ /* the caption line of the preview says how to use it; the layer is marked on the game's own menu */
  assert.equal(shown.cap,'先选上面的面板，指着哪条滑条，预览就标出它改的那一层');
- assert.deepEqual(shown.parts,['panel','glass'],'毛玻璃: the panel and its glass layer are marked');
+ assert.equal(shown.inside,'glass','the real menu marks its glass layer');
+ assert.equal(shown.drawn,false,'no drawn thumbnail');
+ assert.equal(shown.surface,'glass');assert.ok(shown.tabs>=8,'the real category bar: '+shown.tabs);
+ assert.equal(shown.log,4,'the real dialogue log with its lines');
+ for(const [kind,f] of Object.entries(shown.fill)){assert.ok(f.text>=10.95,kind+': body text '+f.text.toFixed(2)+' px in the preview');assert.ok(f.covered,kind+': no empty sides');}assert.equal(shown.card,1,'the real lookup card');
+ assert.equal(shown.leak,null,'the lines of the preview stay in the preview');
+ assert.ok(parseFloat(shown.logMotion)>0,'the real dialogue log opens with its own animation, as in game: '+shown.logMotion);
  assert.equal((await saved()).panels['surfaces.menu'],'glass');
+ /* 2026-12-08 acceptance: the preview was capped at 42% of the window height, so at 1360×860 the game screen was ~546 px wide in a
+    927 px box and the panel's text ~5 px. The game screen now fills the box's width (1:1 at most), at every window size; the panels
+    keep their own transitions; the box is the rounded glass card of the other Settings cards. */
+ const size=async(w,h)=>{await browser.send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  return browser.evaluate(`(async()=>{document.querySelector('.settings-content [data-page=menu]').click();await __sleep(800);const p=document.querySelector('.sp-preview'),stage=p.querySelector('.sp-stage'),screen=stage.querySelector('.sp-real-screen');
+   const doc=p.querySelector('iframe').contentDocument;await __wait(()=>doc.querySelector('.megulit-cn-dialog[open]'),'the menu');const s=stage.getBoundingClientRect(),r=screen.getBoundingClientRect(),m=doc.querySelector('.megulit-cn-dialog[open]');
+   return {fill:r.width/s.width,scale:r.width/screen.offsetWidth,menu:m.getBoundingClientRect().width*r.width/screen.offsetWidth/s.width,radius:parseFloat(getComputedStyle(p).borderTopLeftRadius)};})()`);};
+ for(const [w,h] of [[1360,860],[1280,720],[1920,1080]]){const fit=await size(w,h);
+  assert.ok(fit.fill>.98,`${w}×${h}: the game screen fills the box's width: ${JSON.stringify(fit)}`);
+  assert.ok(fit.scale>.75,`${w}×${h}: the panels are drawn at ≥75% of their size, so their text reads: ${JSON.stringify(fit)}`);
+  assert.ok(fit.menu>=.4,`${w}×${h}: the Alt+T menu takes ≥40% of the box's width: ${JSON.stringify(fit)}`);
+  assert.ok(fit.radius>=12,'the rounded card frame: '+fit.radius);}
 });
 
 test('文字与注音: the most used settings come first and the preview marks what a slider changes',{skip:!hasEdge,timeout:300000},async t=>{

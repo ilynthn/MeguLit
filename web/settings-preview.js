@@ -3,7 +3,9 @@ import {settingNumber} from './settings-autosave.js';
 /* Live previews in Settings (v1.1.5, user: "I change it and cannot see what it becomes").
    - 游戏中 → 文字与注音: a mock galgame dialogue box drawn with the reader's own style helpers (MeguLitGameStyle), so
      sizes, fonts, outline, gradient, furigana and spacing look as they will in game, scaled to the preview width.
-   - 游戏中 → 游戏内面板: the Alt+T menu, dialogue log or lookup card (whichever tab is open) over a game scene.
+   - 游戏中 → 游戏内面板: the real Alt+T menu, dialogue log or lookup card (whichever tab is open) over a game scene. Not a drawing:
+     the reader's own modules draw them in web/reader/panel-preview.html, given the values of this form (owner, 2026-12-08:
+     「这都是假的啊 我要真实的」).
    Both follow every input at once; nothing is saved by the preview itself. */
 /* Lines for the preview; the first is the default. More lines will come from the user. */
 const LINES=[{"ja": [["「", ""], ["黒", "くろ"], ["より", ""], ["黒", "くろ"], ["く、", ""], ["闇", "やみ"], ["より", ""], ["暗", "くら"], ["き", ""], ["漆黒", "しっこく"], ["に、", ""], ["我",
@@ -91,10 +93,43 @@ function typewriter(box,v){
  box.__tw=setTimeout(tick,step);
 }
 /* 游戏内面板: the same live thumbnail as the Alt+T 外观 cards (web/panel-look.js) */
-function panelPreview(box,s,kind){
- const P=window.MeguPanelLook;if(!P)return;const p=n=>s[`panels.${kind}.${n}`],v={surface:s[`surfaces.${kind}`]||'image'};
- for(const g of P.GROUPS)for(const k of g.keys)v[k]=p(k);
- box.querySelector('.sp-stage').innerHTML=P.thumb(kind,v,{scene:homeImage(),picture:homeImage()});
+/* 游戏内面板: the preview is the reader's own panel (web/reader/panel-preview.html loads the same modules as the game's reader), shown
+   on a 1120×630 game screen; the box shows the open panel and a margin of the screen around it, scaled to fit (2026-12-08 review:
+   the whole screen at 42% of the window left its text at ~5 px). It cannot be clicked. The form's values, saved or not, are handed to it as the
+   stored 'megulit-menu-background' object the reader reads in game. */
+const FRAME={w:1120,h:630};
+const rawHomeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim(),m=/^url\(\s*(['"]?)([\s\S]*?)\1\s*\)$/.exec(v);
+ const src=m&&m[2]?m[2]:`assets/default-background-${document.documentElement.dataset.theme==='light'?'light':'dark'}.webp`;try{return new URL(src,document.baseURI).href;}catch{return src;}};
+function panelDraft(s,stored){const out={...stored,panels:{...(stored?.panels||{})},surfaces:{...(stored?.surfaces||{})}};
+ for(const p of ['menu','log','card']){out.panels[p]={...out.panels[p]};for(const g of window.MeguPanelLook?.GROUPS||[])for(const k of g.keys){const v=Number(s[`panels.${p}.${k}`]);if(Number.isFinite(v))out.panels[p][k]=v;}
+  if(s[`surfaces.${p}`])out.surfaces[p]=s[`surfaces.${p}`];}
+ return out;}
+function realPanels(box,{api,locale}){
+ const stage=box.querySelector('.sp-stage');stage.classList.add('sp-real');
+ stage.innerHTML=`<div class="sp-scene sp-real-screen" style="width:${FRAME.w}px;height:${FRAME.h}px"><iframe src="reader/panel-preview.html" tabindex="-1" aria-hidden="true" inert title=""></iframe></div>`;
+ const frame=stage.querySelector('iframe'),call=(action,params)=>typeof api==='function'?api(action,params).catch(()=>null):Promise.resolve(null);
+ /* what the reader reads besides this form: the stored panel object (its own picture switch), the in-game picture, the theme */
+ const context=Promise.all([call('ui_state'),call('asset_get',{slot:'panels'}),call('preferences')]).then(([ui,game,prefs])=>{let stored={};try{stored=JSON.parse(ui?.['megulit-menu-background']||'{}')||{};}catch{}
+  return {stored,game:typeof game==='string'?game:'',appearance:{themeMode:prefs?.themeMode||document.documentElement.dataset.theme||'dark',...(prefs?.accent?{accent:prefs.accent}:{})}};});
+ const ready=new Promise(resolve=>{const check=()=>{const p=frame.contentWindow?.__megulitPanelPreview;if(p){resolve(p.ready?p:null);return true;}return false;};
+  const done=()=>{if(check()){removeEventListener('megulit-panel-preview',done);}};addEventListener('megulit-panel-preview',done);frame.addEventListener('load',()=>setTimeout(done,0));});
+ let want=null,busy=false;
+ const run=async()=>{if(busy)return;busy=true;try{while(want){const {s,kind,part}=want;want=null;const p=await ready;if(!p||!frame.isConnected)return;const c=await context;
+  await p.apply({scene:{home:rawHomeImage(),game:c.game},panels:panelDraft(s,c.stored),language:locale,appearance:c.appearance});if(p.kind!==kind)await p.show(kind);p.mark(part);await fit();}}
+  finally{busy=false;}};
+ /* cropped to the open panel plus a margin, scaled to the box width and about two thirds of the window's height, never so small that
+    the panel's body text reads under 11 px (the box grows instead); a crop wider than the game screen widens the screen, so the box has no empty sides */
+ const frames=()=>new Promise(resolve=>{const w=frame.contentWindow;if(!w)return resolve();w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve));});
+ let fitting=0;
+ const fit=async()=>{const p=await ready;if(!p||!frame.isConnected)return;const run=++fitting,screen=stage.querySelector('.sp-real-screen');
+  for(let pass=0;pass<3;pass++){const b=p.bounds?.();if(!b||run!==fitting)return;
+   const m=24,pw=b.w+2*m,ph=Math.min(FRAME.h,b.h+2*m),availW=stage.clientWidth||1,chrome=box.offsetHeight-stage.offsetHeight,availH=Math.max(240,Math.round(innerHeight*.66)-chrome);
+   const z=Math.min(availW/pw,1,Math.max(Math.min(availH/ph,1),11/b.font)),viewW=availW/z,width=Math.max(FRAME.w,Math.ceil(viewW));
+   if(Math.round(parseFloat(screen.style.width))!==width){screen.style.width=width+'px';await frames();continue;}
+   const left=Math.max(0,Math.min(width-viewW,b.x+b.w/2-viewW/2)),top=Math.max(0,Math.min(FRAME.h-ph,b.y-m));
+   screen.style.left='0px';screen.style.transform=`translate(${(-left*z).toFixed(1)}px,${(-top*z).toFixed(1)}px) scale(${z.toFixed(4)})`;
+   stage.style.height=Math.round(ph*z)+'px';box.dataset.zoom=z.toFixed(3);return;}};
+ return {render:(s,kind,part)=>{want={s,kind,part};run();},fit,frame};
 }
 
 /* 2026-12-07 (owner: 「好多东西都是盲操」): the setting under the pointer (or being dragged) is marked on the preview. Text: the
@@ -129,7 +164,7 @@ function textGuides(box,t){
 /* 游戏内面板: which layer of the panel a slider changes */
 const panelPart=key=>/^panels\./.test(key)?window.MeguPanelLook?.groupOf(key)||'':'';
 
-export function mountSettingsPreview({content,section,values,locale,readerLayout}){
+export function mountSettingsPreview({content,section,values,locale,readerLayout,api}){
  if(!['text','panels'].includes(section)||!values)return;
  const form=content.querySelector('#advanced-settings-form');if(!form)return;
  const t=T[locale]||T.zh,box=document.createElement('section');box.className='sp-preview';box.setAttribute('aria-label',t.title);
@@ -139,6 +174,7 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
  box.querySelector('.sp-next')?.addEventListener('click',()=>{lineIndex=(lineIndex+1+Math.floor(Math.random()*(LINES.length-1)))%LINES.length;draw();});
  (form.querySelector('.settings-page-tabs')||form.querySelector('.settings-section-title'))?.after(box);
  const activeKind=()=>form.querySelector('.settings-page-tabs [aria-selected="true"]')?.dataset.page||'menu';
+ const real=section==='panels'?realPanels(box,{api,locale}):null;
  /* 2026-11-14 (user): the preview stays in view. It is sticky just under the sticky search bar while the options scroll
     beneath it, and kept compact: the scene is scaled down as a whole, like a thumbnail (never clipped or re-wrapped) so the whole box fits in ~30% of the window.
     One layout read per animation frame; the pin offset is measured only on mount and resize. */
@@ -150,12 +186,12 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
   const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
-  v,readerLayout);else panelPreview(box,v,activeKind());fit();if(section==='text')textGuides(box,t);});};
+  v,readerLayout);else{real.render(v,activeKind(),box.dataset.part||'');real.fit();}if(section==='text'){fit();textGuides(box,t);}});};
  /* the setting under the pointer, focused or being changed is the one marked; the chip names it */
  const chip=document.createElement('span');chip.className='sp-focus';chip.hidden=true;box.querySelector('.sp-head').append(chip);
  const keyOf=target=>{const row=target?.closest?.('.settings-row');return row&&form.contains(row)?row.querySelector('[name]')?.name||'':'';};
  const mark=key=>{if((box.dataset.focus||'')===key)return;if(key)box.dataset.focus=key;else delete box.dataset.focus;
-  const part=section==='panels'?panelPart(key):'';if(part)box.dataset.part=part;else delete box.dataset.part;
+  const part=section==='panels'?panelPart(key):'';if(part)box.dataset.part=part;else delete box.dataset.part;if(real)draw();
   const label=key&&form.elements.namedItem(key)?.closest('.settings-row')?.querySelector('.settings-label')?.textContent.trim();
   chip.textContent=label?t.editing+label:'';chip.hidden=!label||section==='panels'&&!part;if(section==='text')textGuides(box,t);};
  form.addEventListener('pointerover',event=>{if(!event.buttons)mark(keyOf(event.target));});

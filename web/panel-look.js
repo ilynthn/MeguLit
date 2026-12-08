@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The in-game panels' look, shared by Settings → 游戏内面板 (web/settings-ingame.js, web/settings-preview.js) and the Alt+T menu's
+/* The in-game panels' look, shared by Settings → 游戏内面板 (web/settings-ingame.js, web/settings-compact.js) and the Alt+T menu's
    外观 page (web/reader/modules/background.js), so both explain and show it the same way (owner, 2026-12-07: 「设置页和 Alt+T 外观页
    共用同一份结构，别各写一套」):
    - USES: which slider groups a background style uses (背景图 → picture + panel, 毛玻璃 → glass + panel, both → all, 纯色 → panel);
    - GROUPS: the three groups, their keys and one line each on what they change;
-   - thumb(): a small live picture of a panel (Alt+T menu rows, dialogue log lines, a lookup card) drawn the way the panel is drawn:
+   - thumb(): the Alt+T 外观 page's small cards, one per panel (the Settings preview shows the real panels instead,
+     web/reader/panel-preview.html): a small live picture of a panel (Alt+T menu rows, dialogue log lines, a lookup card) drawn the way the panel is drawn:
      the background layer (picture and/or glass over the panel colour) at the panel's opacity, its corners and its border.
      Sizes are in container units, so the same markup fills a 150 px card or a wide preview. */
 (function(root){
