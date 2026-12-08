@@ -167,6 +167,18 @@ window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-pla
 window.done = true;
 `;
 
+/* 2026-12-08 (CI, #2040: 「EVAL: TypeError: window.mount is not a function」 on a busy runner). Each test waited at most 5 s
+   (200 × 25 ms) for the page script above to finish and then went on as if it had: a page still loading its modules failed
+   on the first call into it. The tests wait for window.done itself now; a page that never gets there fails here, saying
+   so, instead of at some later call. */
+async function pageDone(ev, ms = 60000) {
+  const end = Date.now() + ms;
+  while (!(await ev('window.done === true'))) {
+    if (Date.now() > end) throw Error('novel-web-book test page did not finish loading in ' + ms + ' ms (document ' + await ev('document.readyState') + ')');
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
 /* 点读层（reader/library.html）的后端替身：设置保存（configure）记在主窗口的 window.configured 里，并回「保存成功」 */
 const HOST_STUB = `<script>window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{const r=args&&args.request||{};
  if(cmd!=='service')return null;if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
@@ -209,7 +221,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await motion('no-preference');
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    await pageDone(ev);
     await ev(`localStorage.clear()`);
 
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
@@ -765,7 +777,7 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await pageDone(ev);
 
     /* 老用户：已经有阅读设置、还没存过每屏页数（升级前的存档）→ 普通文档迁成单页，版面不变；书本照旧自动 */
     await ev(`localStorage.clear(); localStorage.setItem('megulit-novel-web', JSON.stringify({ view: 'doc', theme: 'cloud-dancer', layout: { doc: { size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56 }, book: { size: 18 } } }))`);
@@ -1177,7 +1189,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
     if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await pageDone(ev);
     await ev(`localStorage.clear()`);
     /* 点读层还没起来就进了翻译又马上关掉侧栏：等它起来以后不能再把面板摆出来（Codex 评审 #1942） */
     await ev(`(async () => { const host = document.getElementById('host'); const opened = window.mount(0); for (let i = 0; i < 400 && !window.nv?._book(); i++) await new Promise(r => setTimeout(r, 5));
@@ -1300,7 +1312,7 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
     const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?realhost` });
     if (errorText) throw Error(errorText);
-    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await pageDone(ev);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
     await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
