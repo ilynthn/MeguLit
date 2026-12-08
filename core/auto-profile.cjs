@@ -20,7 +20,7 @@
      - a position source the recording has no sample of is unmeasured and cannot be chosen.
    The stored file (data/config/auto-profiles/<key>.json, schema in docs/auto-profile.md) is newest-wins: a new calibration or a
    gate trip replaces it; 重新校准 deletes it. */
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),tick=require('./request-cache.cjs');
 const {SelfCheck,DEFAULTS,reasonText,effectFrame,windowEvidence}=require('./self-check.cjs');
 const SCHEMA=1;
 /* only keys and values core/profiles/domains.cjs allows: a stored or uploaded diff is data the kernel already understands */
@@ -34,12 +34,17 @@ const KEY=/^[0-9a-f]{64}$/;
 const keyFor=({hash}={})=>KEY.test(String(hash||'').toLowerCase())?String(hash).toLowerCase():'';
 /* the hash of a program file, remembered by path + size + mtime (data/config/exe-hashes.json), so a game start needs no read */
 const hashFile=root=>path.join(root,'data','config','exe-hashes.json');
-function statKey(executable){try{const s=fs.statSync(executable);return s.isFile()?path.resolve(executable).toLowerCase()+'|'+s.size+'|'+Math.floor(s.mtimeMs):'';}catch{return '';}}
+function statKey(executable){try{const s=tick.stat(executable);return s?.isFile()?path.resolve(executable).toLowerCase()+'|'+s.size+'|'+Math.floor(s.mtimeMs):'';}catch{return '';}}
 function readHashes(root){try{const v=JSON.parse(fs.readFileSync(hashFile(root),'utf8'));return v&&typeof v==='object'?v:{};}catch{return {};}}
-function exeKeySync(root,executable){const k=statKey(executable);const h=k&&readHashes(root)[k];return h?keyFor({hash:h}):'';}
+/* 2026-12-08 (perf): exeKeySync runs for every library game on every home request; the file is parsed again only when its
+   size or time changed (exeKey's own write drops the parsed copy) */
+let known=null;
+function knownHashes(root){const file=hashFile(root);const st=tick.stat(file);if(!st)return {};const stamp=st.size+'|'+st.mtimeMs;
+ if(known?.file===file&&known.stamp===stamp)return known.value;const value=readHashes(root);known={file,stamp,value};return value;}
+function exeKeySync(root,executable){const k=statKey(executable);const h=k&&knownHashes(root)[k];return h?keyFor({hash:h}):'';}
 async function exeKey(root,executable){const known=exeKeySync(root,executable);if(known)return known;const k=statKey(executable);if(!k)return '';
  const hash=await new Promise((resolve)=>{const h=crypto.createHash('sha256');fs.createReadStream(executable).on('data',d=>h.update(d)).on('error',()=>resolve('')).on('end',()=>resolve(h.digest('hex')));});if(!hash)return '';
- try{const all=readHashes(root);all[k]=hash;const keys=Object.keys(all);for(const old of keys.slice(0,Math.max(0,keys.length-500)))delete all[old];fs.mkdirSync(path.dirname(hashFile(root)),{recursive:true});const tmp=hashFile(root)+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(all));fs.renameSync(tmp,hashFile(root));}catch{}
+ try{const all=readHashes(root);all[k]=hash;const keys=Object.keys(all);for(const old of keys.slice(0,Math.max(0,keys.length-500)))delete all[old];fs.mkdirSync(path.dirname(hashFile(root)),{recursive:true});const tmp=hashFile(root)+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(all));fs.renameSync(tmp,hashFile(root));known=null;tick.forget('stat',hashFile(root));}catch{}
  return keyFor({hash});}
 function recordName(key,script){return key+(/^[a-f0-9]{64}$/.test(script)?'.'+script:'')+'.json';}
 function load(root,key,script){if(!key)return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),recordName(key,script)),'utf8').replace(/^﻿/,''));return v&&v.schema===SCHEMA?v:null;}catch{return null;}}

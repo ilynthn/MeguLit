@@ -20,10 +20,19 @@ Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
 
-function engineId(name){const raw=String(name||'').toLowerCase().trim();if(!raw)return '';const head=raw.split(/\s*[/(]\s*/)[0];
- for(const s of [raw,head])for(const v of [s.replace(/[^a-z0-9]/g,''),s.replace(/[^a-z0-9-]/g,'')])if(v in ALIASES)return ALIASES[v];
+/* 2026-12-08 (perf, docs/perf-baseline.md): findGame scores every seed for every game of the library (store.games: 2000
+   games x 120 seeds per home request), so the pure string work it repeats is remembered: an engine name the alias table
+   resolves, a folded title. Names the alias table does not know still ask loadEngine every time (an adapter component can
+   add an engine later). */
+const memoLimit=20000;
+function remember(map,key,make){let v=map.get(key);if(v===undefined){v=make(key);if(map.size>=memoLimit)map.clear();map.set(key,v);}return v;}
+const aliasMemo=new Map(),foldMemo=new Map();
+function aliasOf(raw){return remember(aliasMemo,raw,()=>{const head=raw.split(/\s*[/(]\s*/)[0];
+ for(const s of [raw,head])for(const v of [s.replace(/[^a-z0-9]/g,''),s.replace(/[^a-z0-9-]/g,'')])if(v in ALIASES)return ALIASES[v];return null;});}
+function engineId(name){const raw=String(name||'').toLowerCase().trim();if(!raw)return '';const alias=aliasOf(raw);if(alias)return alias;const head=raw.split(/\s*[/(]\s*/)[0];
  const id=head.replace(/[^a-z0-9]/g,'');return /^[a-z0-9]{2,40}$/.test(id)?(loadEngine(id)?.parent||id):'';}
-const fold=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s　・*＊\-_:：!！?？~〜「」『』【】()（）\[\]'"`.,、。]/g,'');
+const foldText=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s　・*＊\-_:：!！?？~〜「」『』【】()（）\[\]'"`.,、。]/g,'');
+const fold=s=>typeof s==='string'?remember(foldMemo,s,foldText):foldText(s);
 const exeName=p=>path.win32.basename(String(p||'')).toLowerCase();
 
 const cache={engines:new Map(),games:null};
@@ -67,7 +76,10 @@ function matchScore(g,input){const m=g.match||{};let score=0;const why=[];
  if(t&&!(m.notTitles||[]).some(x=>fold(x)&&t.includes(fold(x)))&&(exact||(m.titles||[]).some(x=>x instanceof RegExp?x.test(String(input.title).normalize('NFKC')):(fold(x)&&t.includes(fold(x)))))){score+=exact?3:2;why.push(exact?'title':'title~');}
  if(score&&eng&&own&&eng===own){score+=1;why.push('engine');}
  return {score,why};}
-function findGame(input){let best=null;for(const g of games()){const r=matchScore(g,input);if(r.score>=3&&(!best||r.score>best.score))best={game:g,...r};}return best;}
+function findGame(input){let best=null;input=withTitlePrint(input);for(const g of games()){const r=matchScore(g,input);if(r.score>=3&&(!best||r.score>best.score))best={game:g,...r};}return best;}
+/* the title print matchScore would hash again for every seed that has one: hashed once per search */
+function withTitlePrint(input){if(!input?.title||input.prints?.title||!games().some(g=>g.match?.prints?.title))return input;
+ let title;try{title=require('../game-print.cjs').titleHash(input.title);}catch{return input;}return title?{...input,prints:{...(input.prints||{}),title}}:input;}
 function autoKey(input){const exe=exeName(input.exe),t=fold(input.title);if(!exe&&!t)return 'none';return 'auto-'+crypto.createHash('sha1').update(exe+'|'+t).digest('hex').slice(0,10);}
 
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)&&!(v instanceof RegExp);

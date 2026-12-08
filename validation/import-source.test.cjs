@@ -63,6 +63,19 @@ test('backfill requires a known work and a folder source',t=>{
 test('launch and home use the link; both imports record it',()=>{
  const bridge=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');
  assert.match(bridge,/sources\.targetOf\(db,[\s\S]{0,140}return launch\(db,target,runtime,windowsLaunch,\{redirected:true\}\)/);
- assert.match(bridge,/case 'home': try\{require\('\.\/import-source\.cjs'\)\.backfill\(db\);\}catch\{\}/);
  assert.equal((fs.readFileSync(path.join(__dirname,'..','services','japanese-actions.cjs'),'utf8').match(/import-source\.cjs'\)\.link\(db,id,/g)||[]).length,2);
+});
+/* the home request itself (services/bridge.cjs case 'home') backfills: was a match on the source text of that line */
+test('a home request links an import made before links were recorded, and the hidden folder game leaves the list',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-src-home-')),previous=process.env.MEGULIT_ROOT;process.env.MEGULIT_ROOT=root;process.env.MEGULIT_RELAY_BASE??='off';
+ t.after(()=>{if(previous===undefined)delete process.env.MEGULIT_ROOT;else process.env.MEGULIT_ROOT=previous;fs.rmSync(root,{recursive:true,force:true,maxRetries:5});});
+ const steam=path.join(root,'steam','Saya'),old=path.join(root,'GAL','saya2003');for(const d of [steam,old])fs.mkdirSync(d,{recursive:true});
+ fs.mkdirSync(path.join(steam,'.megulit-japanese-import'));fs.writeFileSync(path.join(steam,'.megulit-japanese-import','manifest.json'),'{}');
+ fs.writeFileSync(path.join(steam,'Saya_Steam.exe'),'');fs.writeFileSync(path.join(old,'saya.exe'),'');
+ const store=require('../services/store.cjs'),db=store.openStore(root),add=db.prepare('INSERT INTO games(id,title,executable,original) VALUES(?,?,?,?)');
+ add.run('steam','Saya Steam',path.join(steam,'Saya_Steam.exe'),JSON.stringify({library:{source:'steam',vndbId:'v97'}}));
+ add.run('old','Saya 2003',path.join(old,'saya.exe'),JSON.stringify({library:{source:'folder',vndbId:'v97'}}));db.close();
+ const model=await require('../services/bridge.cjs').dispatch({action:'home'},null);
+ const check=store.openStore(root);try{const row=check.prepare("SELECT * FROM games WHERE id='old'").get();assert.ok(row.hidden_at,'the folder game is hidden');assert.equal(src.targetOf(check,row),'steam','and starts the imported game');}finally{check.close();}
+ assert.deepEqual(model.games.map(g=>g.id),['steam'],'the home list no longer shows it');
 });
