@@ -28,6 +28,7 @@ import {messages,locales} from './i18n.js';
 import {icon} from './icons.js';
 import {enhanceSelects} from './select-control.js';
 import {renderAnkiReview} from './anki-review.js';
+import {reviewCardHTML,definitions} from './review-card.js';
 import {createHomeMotion} from './home-motion.js';
 import {renderGamePage} from './game-detail.js';
 import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,toolsHTML,dockPageTools,pageEnter,subpageEnter,
@@ -127,6 +128,8 @@ async function editHomeBackground(path=null){
 }
 
 addEventListener('megulit-open-home-crop',()=>editHomeBackground());
+/* 设置 → 复习 opens 学习 → 复习 (web/settings-previews.js) */
+addEventListener('megulit-open-route',event=>{const {route,tab}=event.detail||{};if(route==='learning')navigate('learning',tab==='review'?'review':'');});
 addEventListener('megulit-pick-home-picture',async()=>{try{const path=await invoke('pick_image');if(path)editHomeBackground(path);}catch(error){toast(errorMessage(error));
  }});
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1113,11 +1116,6 @@ function bootEntrance(){const html=document.documentElement;if(!tabsMotion()){ht
 function bindTabs(page){{const group=page==='statistics'?'learning':page,bar=document.querySelector('#main>.tabs');if(bar&&tabsGroup!==group)dropTabs(bar);tabsGroup=group;
  }document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>page==='learning'&&button.dataset.tab==='statistics'?navigate('statistics'):navigate(page==='statistics'?'learning':page,
  button.dataset.tab)));alignSubtabs(); /* align as soon as the bar exists, not after the page finishes loading (复习 jumped right once Anki answered) */}
-function definitions(value){
-  try{const d=JSON.parse(value);if(Array.isArray(d))return d.map(x=>typeof x==='string'?x:typeof x==='object'?x.gloss||x.definition||x.meaning||Object.values(x).filter(v=>typeof v==='string').join(' · '):'').filter(Boolean).join('\n');
-   if(d&&typeof d==='object')return Object.values(d).flat().filter(v=>typeof v==='string').join('\n');}
-  catch{}return String(value||'');
-}
 let studyWordsState={},studyWordsUnmount=()=>{};
 async function learning(token){
   /* 2026-11-11 假名游戏 is no longer its own tab: old links open 五十音 at its practice block */
@@ -1315,7 +1313,7 @@ async function localReview(token,target,isCurrent=()=>token===pageToken&&target.
   if(!words.length){target.innerHTML=empty(text.emptyWords,'learning');return;}
   let index=0,revealed=false,busy=false;
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
-    target.innerHTML=`<section class="panel review-card"><div class="muted">${index+1} / ${words.length}</div><h2>${esc(word.spelling)}</h2>${revealed?`<div class="word-reading">${esc(word.reading)}</div><div class="word-def">${esc(definitions(word.definitions))}</div>`:`<p class="muted">${text.reviewSub}</p>`}<div class="review-controls"><button class="primary" id="review-next">${revealed?text.next:text.showAnswer}</button></div></section>`;
+    target.innerHTML=reviewCardHTML({spelling:word.spelling,reading:word.reading,definition:definitions(word.definitions),index,total:words.length,revealed,labels:text,esc});
     const nextButton=target.querySelector('#review-next');
     nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;try{await api('record_review',{id:word.id});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
      draw();});

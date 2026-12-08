@@ -18,7 +18,9 @@ const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/A
 const SCOPES=['study','reader','anki','library','online'];
 /* not on any page by design: 阅读历史保留天数 was retired (unify.css), the AI profile rows show only for their provider, 话者样式 ID is
    picked through 语音角色 */
-const HIDDEN=new Set(['history_span','aivisSpeaker']);
+const HIDDEN=new Set(['history_span','aivisSpeaker',
+ /* 2026-12-08 settings nothing reads (web/settings-layout.js RETIRED), and the two filters now on 界面与常规 (settings-review-explained.test.cjs) */
+ 'word_review_count','sentence_review_count','word_sentence_count','only_review_translated','default_dictionary_sort','safe_examples','safe_cg']);
 
 async function openSettings(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-settings-apply-'));process.env.MEGULIT_WORK=root;
@@ -49,7 +51,7 @@ test('复习, 阅读历史, Anki and 游戏库 are grouped, much shorter, and ev
  const limits={study:40,reader:40,anki:120,library:340};
  for(const [id,limit] of Object.entries(limits))assert.ok(pages[id].scroll<=limit,`${id} scrolls ${pages[id].scroll} px, expected at most ${limit}: ${JSON.stringify(pages)}`);
  assert.deepEqual(Object.fromEntries(Object.entries(pages).map(([id,p])=>[id,[p.groups,p.stage]])),{
-  study:[['每轮复习','过滤'],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存到哪','卡片带什么'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
+  study:[[],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存到哪','卡片带什么'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
  /* every setting of these pages comes up in the search and, picked, is shown on its page */
  const list=fields.filter(f=>SCOPES.includes(f.scope)&&!HIDDEN.has(f.key)&&!/^leaderboard/.test(f.key)).map(f=>[f.key,f.label.zh]);
  const missing=await browser.evaluate(`(async()=>{const out=[];for(const [key,label] of ${JSON.stringify(list)}){__quiet();const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));
@@ -62,12 +64,10 @@ test('复习, 阅读历史, Anki and 游戏库 are grouped, much shorter, and ev
 
 test('switch tiles and segmented choices save the same keys and values',{skip:!hasEdge,timeout:180000},async t=>{
  const {service,browser}=await openSettings(t);
- const study=await browser.evaluate(`(async()=>{await __open('study');const c=document.querySelector('.settings-content');const seg=c.querySelector('.sc-seg[aria-label="词汇排序"]');
-  const buttons=[...seg.querySelectorAll('button')].map(b=>b.textContent);seg.querySelector('[data-value=spelling]').click();
-  /* the switch itself: a row's text does not toggle it (E255) */c.querySelector('form').elements.namedItem('only_review_translated').click();return buttons;})()`);
- assert.deepEqual(study,['收录时间','词形','掌握程度']);
- const values=await saved(service,'study',v=>v.default_dictionary_sort==='spelling'&&v.only_review_translated===true);
- assert.equal(values.default_dictionary_sort,'spelling');assert.equal(values.only_review_translated,true);
+ const reader=await browser.evaluate(`(async()=>{await __open('reader');
+  /* the switch itself: a row's text does not toggle it (E255) */document.querySelector('.settings-content form').elements.namedItem('sentence_window_inverted').click();return 1;})()`);
+ assert.equal(reader,1);
+ assert.equal((await saved(service,'reader',v=>v.sentence_window_inverted===true)).sentence_window_inverted,true);
  await browser.evaluate(`(async()=>{await __open('library');document.querySelector('.settings-content form').elements.namedItem('autoSeries').click();return 1;})()`);
  assert.equal((await saved(service,'library',v=>v.autoSeries===false)).autoSeries,false);
 });
@@ -78,15 +78,14 @@ test('the stages follow the controls at once and light what a setting changes',{
   await __open('lookup');__set('word_highlight_enabled',true);__set('underline_mined_words',true);__set('word_level_colors.1','#112233');__set('status_underline_width','3');
   const w=stage().querySelector('.pv-w[data-level="1"]'),ws=getComputedStyle(w);out.lookup=[ws.textDecorationLine,ws.textDecorationColor,ws.textDecorationThickness];
   __set('underline_mined_words',false);out.lookupOff=getComputedStyle(w).textDecorationLine;
-  await __open('study');__set('word_review_count','40');__set('word_sentence_count','2');out.study=[stage().querySelector('[data-n=words]').textContent,stage().querySelectorAll('.pv-examples li').length];
-  const row=document.querySelector('.settings-content form').elements.namedItem('word_review_count').closest('.settings-row');row.dispatchEvent(new PointerEvent('pointerenter'));
+  await __open('library');const row=document.querySelector('.settings-content form').elements.namedItem('autoSeries').closest('.settings-row');row.dispatchEvent(new PointerEvent('pointerenter'));
   out.hot=[...stage().querySelectorAll('.is-hot')].map(e=>e.dataset.part);row.dispatchEvent(new PointerEvent('pointerleave'));out.cold=stage().querySelectorAll('.is-hot').length;
   await __open('reader');__set('history_font_size','24');__set('sentence_window_inverted',true);const log=stage().querySelector('.pv-log');out.reader=[getComputedStyle(log).fontSize,log.classList.contains('is-inverted')];
   await __open('anki');__set('ankiAudio',false);__set('ankiDeck','日语');out.anki=[stage().querySelector('.pv-audio').classList.contains('is-off'),stage().querySelector('.pv-deck-name').textContent.includes('日语')];
   await __open('library');__set('autoSeries',false);out.library=stage().querySelector('.pv-series-note').textContent;
   await __open('dictionary');out.dictionary=stage().querySelector('[data-src=def]').textContent;
   return out;})()`);
- assert.deepEqual(got,{lookup:['underline','rgb(17, 34, 51)','3px'],lookupOff:'none',study:['40',2],hot:['words'],cold:0,reader:['24px',true],anki:[true,true],library:'4 部分开显示',dictionary:'释义 · MOJi 辞書'});
+ assert.deepEqual(got,{lookup:['underline','rgb(17, 34, 51)','3px'],lookupOff:'none',hot:['series'],cold:0,reader:['24px',true],anki:[true,true],library:'4 部分开显示',dictionary:'释义 · MOJi 辞書'});
 });
 
 /* 2026-12-08 owner: 「下划线到 1 以下还是不行，就是厚度没变化了」. Chromium draws text-decoration-thickness at no less than one device
