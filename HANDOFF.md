@@ -238,3 +238,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 卷页纸背质感：纸背比正面暗、带纸纹，折线旁圆柱明暗随卷曲半径变，底页投影随掀起加深，纸背隐约透出镜像的正面文字（叠在 #2036 上） | — | t3/page-curl-paper | 12-08 | 等 CI #2094（叠在 #2036 上） |
 | 魚魚棟 · Claude | 名字牌隐藏总开关：设置 → 读取与显示「名字牌也换成 MeguLit 的字」（默认关）是所有引擎隐藏名字牌的唯一入口，内核 core/name-plate.cjs 统一把关；阅读层画的名字可点读 | — | t3/name-plate-switch | 12-08 | 等 CI #2106（叠在 #2072 上） |
 | 魚魚棟 · Claude | follow-position-hotkey 偶发差 1px 修根因：切到翻译模式的入场缩放（megulit-box-in）不再作用于贴在游戏原文上的窗口，首句不再在缩放中被量歪 | — | t3/anchor-entrance-scale | 12-08 | 等 CI #2108 |
+| 魚魚棟 · Claude | novel-web-book 测试等测试页真正加载完（pageDone），修慢机器上 window.mount is not a function 偶发 | — | t3/novel-web-book-page-ready | 12-08 | 等 CI #2109 |
