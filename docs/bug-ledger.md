@@ -13,17 +13,17 @@
 
 | 项 | 数 |
 |---|---|
-| main 上的提交（不含合并） | 4058 |
-| 台账条目 | 987 |
-| 有属性测试 | 10 |
-| 只有例子测试 | 695 |
+| main 上的提交（不含合并） | 4069 |
+| 台账条目 | 994 |
+| 有属性测试 | 20 |
+| 只有例子测试 | 692 |
 | 没有回归测试 | 282 |
 
 ### 修复最多的模块
 
 | 模块 | 修复数 |
 |---|---|
-| `services/original-engines` | 115 |
+| `services/original-engines` | 116 |
 | `core/hook-native` | 69 |
 | `web/reader` | 39 |
 | `native/HookBridge` | 39 |
@@ -37,6 +37,7 @@
 | `web/kana` | 13 |
 | `core/hook-control` | 12 |
 | `web/grimoire` | 12 |
+| `core/game-style` | 11 |
 | `web/home-tv` | 11 |
 | `services/adapter-probe-core` | 11 |
 | `native/GameCapture` | 11 |
@@ -46,13 +47,13 @@
 | `native/GpuHideLayer` | 9 |
 | `desktop/src` | 8 |
 | `core/overlay-placement` | 8 |
-| `core/game-style` | 8 |
 | `The Seed/kirikiri` | 7 |
 
 ## 条目
 
 | 编号 | 日期 | 现象 | 根因模块 | 修复提交 | 回归测试 |
 |---|---|---|---|---|---|
+| #1985 | 2026-12-08 | 设置去掉「Hook 模式」下拉，旧存的 read/off 一次性迁移为内嵌 | services/hook-profile-migration, services/settings-schema +3 | e72405155 | 属性 prop-settings.test.cjs |
 | #1949 | 2026-12-06 | 修复解压版锁目录后浏览器数据目录对 WebView2 账户不可写 | desktop/Cargo, desktop/src/browser_access +3 | cab22e32a | 例子 elevation.test.cjs, webview-startup-failure.test.cjs |
 | #1946 | 2026-12-06 | 修复 WebView2 缓存权限受限时备用目录也打不开首页 | desktop/src/webview_recovery | da1848f46 | 例子 webview-startup-failure.test.cjs |
 | #1921 | 2026-12-06 | 修复 NScripter 读取《海猫鸣泣之时》EP1 时整本场景为空 | engine/src/nscripter, engine/tests/nscripter_program | 0b7666805 | 无 |
@@ -82,6 +83,7 @@
 | #1697 | 2026-12-03 | 给语法例句回归明确的匹配预算 | — | bbaed3f47 | 例子 grammar.test.cjs |
 | #1678 | 2026-12-03 | 修正魔法少女ノ魔女裁判（魔法少女的魔女审判）图鉴的标题断行、注音和段距 | The Seed/unity/magical-girl-witch-trials, core/profiles/defaults +10 | c17afc002 | 例子 engine-draw-rpgm.test.cjs, naninovel-catalog-layout.test.cjs 等 4 个 |
 | #1682 | 2026-12-03 | 修复文库 PDF 和点读无头测试的偶发超时与翻页取样错误 | — | 7fe845391 | 例子 novel-pdf-cover.test.cjs, novel-reader-interaction.test.cjs |
+| #1672 | 2026-12-03 | 阅读层日文默认字体改为自带的 Noto Sans JP，译文默认字体 Noto Sans SC 随包自带 | core/game-style, services/japanese-font-migration +7 | fbaeb943a | 属性 prop-settings.test.cjs |
 | #1637 | 2026-12-01 | 测试页面服务器关闭时一并断开浏览器预连接，修复阅读层开场告示测试卡死到超时 | — | d21081d37 | 例子 page-server-close.test.cjs |
 | #1636 | 2026-12-01 | 修复魔法少女ノ魔女裁判（魔法少女的魔女审判）启动后无响应 | native/megulithook/NaninovelCatalogGeometry, native/megulithook/NaninovelChoiceGeometry +2 | f6c61ccd6 | 例子 naninovel-il2cpp-attach.test.cjs |
 | #1621 | 2026-12-01 | 识别已退出的无头浏览器，避免将延迟通知误报为超时 | services/cardinal/cdp | 1c9c4f993 | 例子 cardinal-cdp.test.cjs |
@@ -134,6 +136,7 @@
 | #1379 | 2026-11-28 | 修 main：停浏览器测试——启动器已退出时仍等 Edge 写出调试端口 3 秒（#1364 误判为 EDGE_NO_PORT） | — | 86bc1ecc1 | 无 |
 | #1377 | 2026-11-27 | 补齐 GPU 隐藏层的邻近名牌回归测试 | native/gpuhide/selftest/scope | e93c03e1f | 无 |
 | #1373 | 2026-11-28 | 补齐 GPU 隐藏层的邻近名牌回归测试 | native/gpuhide/selftest/scope | 9a00ea883 | 无 |
+| #1353 | 2026-11-28 | 注音字体默认 Noto Sans JP，优先用 MeguLit 自带的字体文件 | core/game-style, services/font-follow-migration +8 | ca722d06d | 属性 prop-settings.test.cjs |
 | #1370 | 2026-11-28 | 修 main：适配器目录只放代码、致谢名单补 Craft Anything、QQ 群卡片字体栈 | tools/megulit-adapter-notes/nexas, web/credits +1 | 7fddff88c | 无 |
 | #1358 | 2026-11-28 | 零延迟：汉化包识别通用修复（游戏目录里的汉化、汉化启动程序、借码位的外挂汉化） | services/align-sample, services/original-engines/yuris +5 | 700cc014e | 例子 patch-same-folder.test.cjs |
 | #1355 | 2026-11-28 | 合并测试版本地编译：外壳和 C++ 部件用本机 cargo / MSVC 从集成树编，编不出来才用 PR 自己的 CI 产物 | tools/megulit-adapter/test-build-all, tools/megulit-adapter/test-build-local | fb04db2a5 | 例子 megulit-adapter-auto.test.cjs |
@@ -299,7 +302,7 @@
 | b63edac9e | 2026-11-23 | 修复学习面板拖动和滚轮交互 | core/glyph-dots, core/locale-emulator +8 | b63edac9e | 例子 altt-drag-glass.test.cjs, glyph-dots-launch.test.cjs 等 4 个 |
 | 43ada0ad4 | 2026-11-23 | Fix local translations for Fata Morgana prologue captions | services/original-engines/krkr-lang, services/original-engines/scenes | 43ada0ad4 | 例子 woh-embed.test.cjs |
 | 15b1c26ea | 2026-11-23 | Respect fixed Reader containing blocks when checking glyph visibility | web/reader/modules/cardinal-pair | 15b1c26ea | 例子 cardinal-display-dom.test.cjs |
-| 637a9c7ca | 2026-11-22 | fix(text): let old saves of the global size follow Settings | core/game-profile, core/game-style-sync +2 | 637a9c7ca | 例子 issue-800-size.test.cjs |
+| 637a9c7ca | 2026-11-22 | fix(text): let old saves of the global size follow Settings | core/game-profile, core/game-style-sync +2 | 637a9c7ca | 属性 prop-settings.test.cjs |
 | 8047d3293 | 2026-11-22 | fix(settings): show a work's page sizes from the launch base | services/settings | 8047d3293 | 例子 issue-800-size.test.cjs |
 | 2788d0ada | 2026-11-22 | fix(text): keep sizes an old release saved by hand | core/game-profile, web/reader/modules/game-profile | 2788d0ada | 例子 issue-800-size.test.cjs |
 | 6bfbc674b | 2026-11-22 | fix(settings): read an old entry as one before releasing a running size | services/settings | 6bfbc674b | 例子 issue-800-size.test.cjs |
@@ -713,6 +716,7 @@
 | 3dd4b5d60 | 2026-11-13 | 字体探针：忽略 Segoe UI 等系统界面字体（实测ファタ/WA2 启动窗口误报） | core/engine-font, services/reader | 3dd4b5d60 | 例子 font-probe.test.cjs |
 | 3bb9258cb | 2026-11-13 | 开场双语实测修正：同一日文行在多张表里时按所有副本续接顺序、图片自有译法只在共享词时取下一行；简体特有字判外文；外文组一读即显示；艺术字样式内联 !important 防游戏样式覆盖、按游戏画面居中、同色柔光 | native/PageLocator, services/original-text +2 | 3bb9258cb | 例子 opening-art.test.cjs |
 | 0978b935a | 2026-11-13 | 汉化版向导推荐网站：每站一行，加复制和打开按钮（行内文字无法拖选）；免责声明从单个网站说明里提出来，在列表下方统一显示一次；网站数据文件不改 | web/cn-version-guide, web/detail | 0978b935a | 例子 cn-guide-sites.test.cjs |
+| f9832f058 | 2026-11-13 | 游戏字体自动导入：MeguLitFont 探针读游戏真正画字的字体与内存私有字体，游戏原字体优先（一次性迁移+恢复选项） | Release, core/engine-font +14 | f9832f058 | 属性 prop-settings.test.cjs |
 | 65b742367 | 2026-11-13 | 全站外观统一：新增 theme.css 共享变量与面板/标签/进度规则，清理重复补丁 CSS；公告弹窗按钮整理；设置页铺满与导航细滚动条；蓝宝书导入改次级按钮 | web/grammar, web/judge-r2 +2 | 65b742367 | 无 |
 | e16638486 | 2026-11-13 | 修复：整句重绘帧不再进阅读器，繁中轨粘在日文句后会被切掉，开机标签流不再吃掉第一句，窗口标题文字任何流都不显示 | core/hook-native, core/language-tracks +1 | e16638486 | 例子 e500-text-noise-grammar.test.cjs, foreign-source.test.cjs |
 | d64796d66 | 2026-11-13 | 语法页易读性：下一课卡去重复副标题、按钮紧跟说明，侧栏改为本级进度+进度条，学完时给「接着学下一级」按钮；总览卡标题置顶；阶段卡只用红色标下一站、日文全对比度；顶部两条与小字放大提亮；蓝宝书横幅移到下一课卡下方（新增 … | web/grammar-focus, web/grammar +1 | d64796d66 | 无 |
@@ -784,6 +788,7 @@
 | d055e3b10 | 2026-11-12 | Round 11 pages (judge r10): every settings page stays inside the search bar's 960px column, the per-game sele… | web/account-ui, web/anki-review +6 | d055e3b10 | 无 |
 | abcf45255 | 2026-11-12 | 转职 (judge fx7): fire's arms are tapered crescents with hot cores; the idle disc lies at about 0.58 under the … | web/reader-class, web/rite-stage +1 | abcf45255 | 无 |
 | 960d69d73 | 2026-11-12 | Dictionary field: no fixed places, the glyphs stay where they are pushed; the pointer pushes them by its spee… | web/dict-idle | 960d69d73 | 无 |
+| E451 | 2026-11-12 | E451 逆転裁判123 (Unity PWAAT): encrypted GS<n>/scenario .mdt read with the game's own command table and page com… | services/original-engines/pwaat, services/original-engines/scenes | 4aea1dc72 | 属性 prop-settings.test.cjs |
 | 5fa3961bb | 2026-11-12 | Dictionary: the column is its own stacking context above the field, so the flying box is never hidden; no pun… | web/dict-idle, web/dict-impact +1 | 5fa3961bb | 无 |
 | 2074b1b68 | 2026-11-12 | One right answer heals every pit at once, rippling out from the answer within 300 ms; inputs keep the dark th… | web/dict-impact, web/practice-fx +1 | 2074b1b68 | 无 |
 | 49a94a486 | 2026-11-12 | Dictionary field as one canvas: about 70 glyphs in three depths, placed without overlap and clear of the sear… | web/burst-fx, web/dict-idle +2 | 49a94a486 | 无 |
@@ -795,7 +800,7 @@
 | f28959518 | 2026-11-12 | Effects after the judge: dictionary hit with a gold flash, flattened ring and decaying shake, results drop in… | web/burst-fx, web/dict-impact +4 | f28959518 | 无 |
 | aa6d0d1ea | 2026-11-12 | Fix the falling chips: the flake outline read a third Array.from argument that does not exist, so no chip was… | web/burst-fx | aa6d0d1ea | 无 |
 | 0d91a7033 | 2026-11-12 | Tools page as a titled ruled list instead of two oversized boxes; the primary button loses its cut corner so … | web/grimoire, web/unify | 0d91a7033 | 无 |
-| E451 | 2026-11-12 | Anki: a dialog hidden with Anki is shown again when MeguLit shows Anki, so the window is never left blocked a… | core/anki-process | 09596278f | 例子 anki-process.test.cjs, pwaat.test.cjs |
+| E451 | 2026-11-12 | Anki: a dialog hidden with Anki is shown again when MeguLit shows Anki, so the window is never left blocked a… | core/anki-process | 09596278f | 属性 prop-settings.test.cjs |
 | E450 | 2026-11-12 | E450 Naninovel bilingual pairing by source line: each localization document's entries are read by document li… | services/original-engines/naninovel-voice, services/original-engines/naninovel | 8e3661182 | 例子 game-voice.test.cjs |
 | 3a41c6d4b | 2026-11-12 | Impact effects: the dictionary's cracks are a quarter as strong, a dent knocked out with chips falling; in pr… | web/burst-fx, web/dict-impact +4 | 3a41c6d4b | 无 |
 | E450 | 2026-11-12 | E450 Voice cold-run tests: names handed to the capture DLL, once per gap, never for engines without a hook, n… | — | b6734acaa | 例子 game-voice.test.cjs |
@@ -804,7 +809,7 @@
 | 3eaebfb1c | 2026-11-11 | UI unify 2: learning statistics (one quiet range switch, wine heat, gold diamonds), read words hud and status… | web/unify | 3eaebfb1c | 无 |
 | E453 | 2026-11-11 | E453 Issue 121: the old follow-the-original switch is removed from the settings page, its help text and the A… | services/settings-schema, web/reader/modules/gal +2 | 75187b374 | 例子 issues-120-121.test.cjs |
 | E452 | 2026-11-11 | E452 Issues 120-121: the OCR page locator no longer reads the screen while MeguLit has replaced the original … | core/hook-native | a9e641956 | 例子 issues-120-121.test.cjs, chinese-only-script.test.cjs 等 3 个 |
-| E451 | 2026-11-11 | E451 Issue 119: Japanese text size changes take effect: home settings rebuild the live reader from the global… | core/game-profile, core/game-style +7 | ff4f199ae | 例子 issue-119.test.cjs, anki-process.test.cjs 等 3 个 |
+| E451 | 2026-11-11 | E451 Issue 119: Japanese text size changes take effect: home settings rebuild the live reader from the global… | core/game-profile, core/game-style +7 | ff4f199ae | 属性 prop-settings.test.cjs |
 | E450 | 2026-11-11 | E450 Issues 115-116: lookup card picture taken before the card shows (+ Anki no longer flashes the card), car… | native/HookBridge, services/account +5 | 91ee5ee40 | 例子 issues-115-116.test.cjs, game-voice.test.cjs |
 | E449 | 2026-11-11 | E449 Issues 112-114: speech start/synthesis deadlines with clear errors (kana stops retrying and says why); b… | core/immersion, core/speech-deadline +6 | d09eeab2c | 例子 e210.test.cjs, issues-112-114.test.cjs 等 4 个 |
 | 5deb86963 | 2026-11-11 | Detail holo card survives the metadata refresh (only the image is swapped, the card stays); page fade-out onl… | web/app, web/game-detail +1 | 5deb86963 | 无 |
@@ -817,6 +822,7 @@
 | 0ff76b00c | 2026-11-11 | Notice: plainer, smaller second headline; site hero box a little smaller with its name tag inside so it is ne… | site/public/assets/css/site, site/public/assets/js/i18n +3 | 0ff76b00c | 无 |
 | a0cedfe35 | 2026-11-11 | Notice: tonight's updates and fixes | site/public/assets/updates | a0cedfe35 | 无 |
 | E453 | 2026-11-11 | E453 修语法首屏紧凑布局的错位 | web/grammar | 0e58c6b1d | 无 |
+| E451 | 2026-11-11 | E451 除首页外的页面加 megu-edit 竖向滚动条 | web/index, web/scrollbar | 0ba30aea3 | 属性 prop-settings.test.cjs |
 | 070372955 | 2026-11-11 | Home: greeting and heatmap card share one column so they never overlap; daily pick width follows the grid; pi… | web/home-tv, web/preview/home-tv-mine | 070372955 | 无 |
 | E427 | 2026-11-11 | E427 Lookup card: picking another homograph in the styled dropdown no longer closes the card; the list on <bo… | web/reader/modules/selection | f121ed910 | 例子 e427-homograph-switch.test.cjs |
 | 9f3188234 | 2026-11-11 | Home: 25 draw animations picked at random (7 from a pile that only appears for those), never the same twice i… | web/home-tv | 9f3188234 | 无 |
@@ -827,6 +833,7 @@
 | E426 | 2026-11-11 | E426 Wall no longer half-drawn after simple -> infinite switch; a stale MeguLit host no longer blocks reopeni… | desktop/src/single_instance, services/server +2 | 57a6eae4d | 例子 library-wall-relayout.test.cjs, e426-readability.test.cjs 等 4 个 |
 | E425 | 2026-11-11 | E425 Update notice: fixed size, every update kept, the list scrolls with a slim accent scrollbar (app and sit… | services/bridge, site/public/assets/css/site +3 | 4944060b9 | 无 |
 | E424 | 2026-11-11 | E424 Start-up notice never grows past the window: the dialog scrolls and the update list has its own scroll, … | web/settings-grimoire | 8d16209a5 | 无 |
+| 44e826749 | 2026-11-11 | Reset all settings with backup and undo; wait marker switches default off | core/game-style, services/bridge +8 | 44e826749 | 属性 prop-settings.test.cjs |
 | E416 | 2026-11-11 | E416 safety: per-line alignment only where the hook cannot hide the game text, colour sampling back to its ea… | core/choice-capture, native/GameStyleProbe +2 | 76ac7e568 | 例子 e416-bgi-dialogue.test.cjs |
 | E416 | 2026-11-11 | E416 BGI spoken lines: the 【name】 stream and typewriter fragments of the current line are no longer taken for… | core/choice-capture | b7b3b1f02 | 例子 e416-bgi-dialogue.test.cjs |
 | E415 | 2026-11-11 | E415 blurred translation: keep translationBlur through the service-side cleaner; with blur on the game no lon… | core/game-style, core/hook-control +1 | fd43057b8 | 例子 e415-blur-embed.test.cjs, daily.test.cjs |

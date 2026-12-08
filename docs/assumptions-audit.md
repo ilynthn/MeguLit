@@ -16,6 +16,7 @@
 | hook 文本去重 | 7 | 0 | 2 | 0 |
 | 翻译上下文预算 | 6 | 1 | 0 | 1 |
 | 封包读取 | 5 | 0 | 1 | 1 |
+| 设置存储与迁移 | 3 | 1 | 2（待修） | 1 |
 
 ## hook 文本去重
 
@@ -60,3 +61,17 @@
 | 4 | 损坏的数据段报读取器自己的错误码 | **反例**（修复：PR #2017） | 沙耶の唄（沙耶之歌）2003 版 `script.pak` 截断后，`readPak` / `read()` 抛 zlib 的 `unexpected end of file`、`incorrect data check` 或 `RangeError`；NPK2 数据段改一个字节，`npkData` 抛 OpenSSL 的 `bad decrypt`。这些消息不在 `web/app.js` 的错误表里，导入页把原文当提示显示。修复 PR #2017（回归测试 `validation/npk-pak-damaged.test.cjs`）：在 `core/nitroplus-npk.cjs` 把这几处包成 `PAK_DATA` / `NPK_DATA`，并在 `web/app.js` 三种语言的错误表里加文案 |
 | 5 | LZMA 遇到随机字节在限定时间内返回或抛 `LZMA_*`，输出不超过给定大小 | 证明 | `E700: LZMA on random bytes…` |
 | 6 | 加密的 NPA（按作品的密钥表） | 未证明 | 参考写入器只写不加密的包；加密分支（`keyTable`、`entryKey`）只有 `validation/` 里的真实样本例子测试 |
+
+## 设置存储与迁移
+
+`services/settings.cjs`（设置页的 `save` / `read`）、`services/store.cjs` 的 `readJSON`，以及启动时跑一次的迁移：`services/font-follow-migration.cjs`、`hook-profile-migration.cjs`、`japanese-font-migration.cjs`、`ruby-font-migration.cjs`、`wait-marker-migration.cjs`。台账：E451、637a9c7ca、#1985、f9832f058、#1672、#1353、44e826749。测试：`validation/prop-settings.test.cjs`。设置页正被其他会话改，本节只加测试和记录反例，不改业务代码。
+
+| # | 前提 | 结论 | 依据 |
+|---|---|---|---|
+| 1 | 任一分组、任一字段，设置页保存的值读回来就是保存的值（数字按字段范围夹住、按步长取整）；把读回的整张表单再存一次，什么都不变 | 证明（前提：已有 `gal-preferences.json`，即玩过一次游戏） | `E451 637a9c7ca: a value saved for any field reads back as saved…`（临时 `MEGULIT_ROOT`，路径带空格和日文） |
+| 2 | 每个一次性迁移跑第二次什么都不改（不重写文件），不改它不负责的键（全局设置、文字预设、每部作品的 Alt+T 设置和历史），读不了的文件（不是 JSON、数组、`null`）原样不动 | 证明 | `… runs once, keeps every key it does not own, leaves an unreadable file alone`（五个迁移各一项）。等待符迁移会给 `prefs` 不是对象的作品补上它负责的两个键，这是设计行为 |
+| 3 | 迁移只跑一次 | 调用方保证 | 每个迁移在 `meta` 表记一个 FLAG，`services/store.cjs` `openStore` 依次调用；文件被锁时 `font-follow` 一族的 `rewrite` 抛错，FLAG 不记，下次启动重试。`wait-marker-migration.cjs` 自带的 `rewrite` 吞掉所有读错误，锁住时也会记 FLAG（这次迁移就丢了；v1.4.1 的迁移，影响面已过） |
+| 4 | `save` 接受的值读回来都在（校验与清洗一致） | 调用方保证 | 两处 `save` 比读时的清洗宽：颜色接受 `#rgb` 到 `#rrggbbaa`，`core/game-style.js` 的 `clean` 只留 `#rrggbb`（其他读回来是默认色）；Azure 的 `region` 接受任意文字，`core/preferences.cjs` 只留 `[a-z0-9-]`（其他读回来是空）。设置页的取色器只产生 `#rrggbb`；region 输入框没有限制，输错时保存提示成功但读回为空（体验问题，未单列反例） |
+| 5 | 新装（还没有 `gal-preferences.json`）时，文字设置存几次都不变 | **反例**（待修） | 存 `{rubyOffsetY:5, gap:4, japaneseSize:40}`，读回 `8 / -4`；照读回的再存，变成 `11 / -12`、`14 / -20`……每存一次，注音下移 3 px、译文间距少 8 px。根因：`Settings.read('text')` 合并预设时带上 `layoutVersion:22`，会话文件为空，所以合并结果没有 `spacingDefaults:1`，`gameStyle.clean` 把预设里用户自己输的值当成旧存档，又做了一次「注音 +3、间距 -8」的一次性搬移。测试：`fresh install: saving the text settings twice…`（skip，去掉 skip 即失败） |
+| 6 | 设置文件是不带 BOM 的 UTF-8 | **反例**（待修） | `services/store.cjs` 的 `readJSON` 和迁移的 `rewrite` 都直接 `JSON.parse`。文件开头有 BOM（PowerShell 5.1 的 `Set-Content -Encoding utf8`、部分编辑器的「UTF-8 with BOM」）时读成 `{}`：设置全回默认，下一次保存把文件里其余的值都覆盖掉；迁移把它当成「没有文件」，FLAG 照记。测试：`a settings file saved with a UTF-8 BOM…`（skip）。修法：读之前去掉开头的 `﻿`（`core/context-budget.cjs` 的 `migrate` 已经这么做） |
+| 7 | 两个进程同时写同一个设置文件 | 未证明 | 所有写入都是 tmp+rename（tmp 名带 pid），文件不会写坏；但读改写之间没锁，两个写者会丢一方的改动。是否只有一个写者（单实例）未测 |
