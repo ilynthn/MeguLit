@@ -89,8 +89,11 @@ async function connect(child,profile){
  const portFile=path.join(profile,'DevToolsActivePort');let port='';/* Edge that is still starting is waited for (up to 60 s on a runner); a launcher that exited may still have started Edge (it hands over and exits, and layout-browser-stop.test.cjs pins that), so after the exit the file gets 3 s more and then the wait ends (MEGULIT_EDGE pointing at node never writes it) */
  let exitedAt=0;for(let i=0;i<(SLOW_RUNNER?600:150)&&!port;i++){if(child.exitCode!=null||child.signalCode!=null){exitedAt||=Date.now();if(Date.now()-exitedAt>3000)break;}try{port=(fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0]||'').trim();}catch{}if(!/^\d+$/.test(port)){port='';await sleep(100);}}
  if(!port)throw Error('EDGE_NO_PORT');
- let target;for(let i=0;i<50&&!target;i++){target=(await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(()=>[])).find(t=>t.type==='page');if(!target)await sleep(100);}
- if(!target)throw Error('EDGE_NO_PAGE');
+  /* EDGE_NO_PAGE has happened with 30+ browser tests running together, also with this wait raised to 15 s; the cause is not known yet:
+    say what the DevTools list held last (or why it could not be read) and whether Edge was still running */
+ let target,seen='';for(let i=0;i<50&&!target;i++){const list=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).catch(e=>{seen=String(e?.cause?.code||e?.message||e);return [];});
+  if(list.length)seen=JSON.stringify(list.map(t=>[t.type,t.url]));target=list.find(t=>t.type==='page');if(!target)await sleep(100);}
+ if(!target)throw Error('EDGE_NO_PAGE port='+port+' exited='+(child.exitCode??child.signalCode??'no')+' last='+seen.slice(0,300));
  const events=new (require('node:events').EventEmitter)();
  const ws=new WebSocket(target.webSocketDebuggerUrl);let next=1;const waits=new Map();
  await new Promise((r,j)=>{const t=setTimeout(()=>j(Error('CDP_CONNECT_TIMEOUT')),10000);ws.onopen=()=>{clearTimeout(t);r();};ws.onerror=e=>{clearTimeout(t);j(e);};});

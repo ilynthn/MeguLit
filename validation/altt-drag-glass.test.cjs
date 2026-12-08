@@ -63,6 +63,9 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
   await mouse('mouseMoved',x-30,y-35,1);await mouse('mouseReleased',x-30,y-35,0);
   // Let the drag preview and the guide repaint run before comparing the released geometry.
   await nextFrame(cdp);
+  // Region reports are rate-limited (interaction.js): on a slow machine the report for the released guide comes some frames later.
+  await waitFor(cdp,`(()=>{const r=document.querySelector('.megulit-subtitle-drag-guide')?.getBoundingClientRect();if(!r)return false;
+   return (__sent.findLast(m=>m.type==='galHitRegions')?.regions||[]).some(g=>g.menu&&g.x<=r.left&&g.y<=r.top&&g.x+g.width>=r.right&&g.y+g.height>=r.bottom);})()`);
   const after=await get();assert.ok(Math.abs(after.guide[0]-before.guide[0]+30)<2&&Math.abs(after.guide[1]-before.guide[1]+35)<2,JSON.stringify({before,after}));
   assert.ok(Math.abs(after.guide[2]-before.guide[2])<=1,'dragging translates the whole box at its current width');
   assert.equal(after.region,true,`native region covers all four sides after release ${JSON.stringify(after)}`);
@@ -70,23 +73,25 @@ test('Fata keeps the latest sentence in the dialogue box during calibration drag
   assert.equal(await cdp.evaluate('!!document.querySelector(".megulit-subtitle-drag-guide")'),false);
   await cdp.evaluate(`(()=>{const b=__megulitChinese;b.restoreGalSettings({anchorDX:0,anchorDY:0});
    b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:90,readerY:480,readerWidth:1152,readerHeight:192});})()`);
-  await sleep(100);
+  await sleep(100);await nextFrame(cdp);
   const fullscreen=await cdp.evaluate(`(()=>{const r=document.querySelector('.megulit-dialogue-band').getBoundingClientRect();return [r.left,r.right,r.bottom];})()`);
   assert.ok(Math.abs(fullscreen[0]-244)<2 && Math.abs(fullscreen[1]-1048)<2 && fullscreen[2]<=720,JSON.stringify(fullscreen));
   const next='わたくしは幸せでございました。';
   await cdp.evaluate(`(()=>{const b=__megulitChinese,s=document.querySelector('.megulit-dialogue-band .sentence-text');
    b.textPlace({gone:true,text:s.textContent});b.textPlacePage({engineRows:true,armed:true,awake:false,lines:[],client:[800,600]});
    s.dataset.sequence='2';s.replaceChildren(...[...${JSON.stringify(next)}].map(c=>{const n=document.createElement('span');n.className='char-token';n.textContent=c;return n;}));})()`);
-  await sleep(90);
+  await sleep(90);await nextFrame(cdp);
   const current=await cdp.evaluate("(()=>{const w=document.querySelector('.megulit-dialogue-band'),s=w.querySelector('.sentence-text');return [s.textContent,getComputedStyle(s).visibility,w.querySelectorAll('.sentence-text').length];})()");
   assert.deepEqual(current,[next,'visible',1],'a delayed page-clear and old native boxes cannot hide a new recorded sentence');
   await cdp.evaluate(`(()=>{const b=__megulitChinese;b.textPlaceMode({on:false});
    b.galLayout({clientX:80,clientY:80,clientWidth:800,clientHeight:600,readerX:120,readerY:540,readerWidth:700,readerHeight:130});})()`);
-  await sleep(90);
+  /* galLayout places the box at once, but game-fit re-places it in a scheduled animation frame. On a busy machine that frame came after the 90 ms
+     sleep and wrote the layout position over the box set below (guide [120,540,820,680]); wait for the frames to run */
+  await sleep(90);await nextFrame(cdp);
   await cdp.evaluate(`(()=>{const w=document.querySelector('.megulit-hook-reader');
    for(const [key,v] of Object.entries({left:'60px',top:'635px',height:'140px',width:'940px'}))w.style.setProperty(key,v,'important');
    document.querySelector('[data-gal-drag]').click();})()`);
-  await sleep(100);
+  await sleep(100);await nextFrame(cdp);
   const generic=await cdp.evaluate(`(()=>{const g=document.querySelector('.megulit-subtitle-drag-guide'),r=g.getBoundingClientRect();
    const registered=__sent.findLast(m=>m.type==='galHitRegions')?.regions.some(h=>h.menu&&h.x===r.left&&h.y===r.top&&h.width===r.width&&h.height===r.height);
    return [r.left,r.top,r.right,r.bottom,registered,getComputedStyle(g).borderBottomStyle];})()`);
