@@ -1231,7 +1231,9 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     assert.equal(panel.save, true, '保存按钮还在');
     assert.match(await ev(`document.querySelector('[data-nwb-mg-back]').textContent`), /翻译/, '顶部是返回，写着这一页的名字');
     /* 保存设置是全局主按钮那颗毛玻璃胶囊，不是游戏面板里的实色红块（店主统一规则，#1893） */
-    const SAVE = `(() => { const b = document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog[open] button[type=submit]'), cs = getComputedStyle(b);
+    /* 面板摆进侧栏时按钮从游戏面板的实色红过渡到毛玻璃：等过渡走完再量（机器忙时会量到半路的红色） */
+    const SAVE = `(async () => { const b = document.querySelector('iframe.mg-lookup-host').contentDocument.querySelector('.megulit-cn-dialog[open] button[type=submit]');
+      getComputedStyle(b).backgroundColor; await Promise.all(b.getAnimations().map(a => a.finished.catch(() => {}))); const cs = getComputedStyle(b);
       return { radius: parseFloat(cs.borderTopLeftRadius), height: b.getBoundingClientRect().height, image: cs.backgroundImage, color: cs.backgroundColor, ink: cs.color }; })()`;
     const save = await ev(SAVE);
     assert.ok(save.radius >= save.height / 2 - 1, '保存按钮是圆角胶囊：' + JSON.stringify(save));
@@ -1268,7 +1270,10 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
     await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
     await until(`(${PANEL})?.tab === 'translate'`, '暗色主题下翻译页没有出现在侧栏里');
-    await wait(400);
+    /* 侧栏滑入动画播完，阅读页才把面板重新摆进空位（animationend → lookupHost.dock，跨 iframe 异步）：等动画播完、再等面板摆好。
+       之前固定等 400 ms，机器忙时量到还在滑的位置（left 1001 / 987） */
+    await ev(`Promise.all(document.querySelector('[data-nwb-drawer]').getAnimations().map(a => a.finished.catch(() => {}))).then(() => true)`);
+    await until(`(() => { const p = ${PANEL}, s = ${SLOT}; return !!p && !!s && ['left', 'right'].every(k => Math.abs(p[k] - s[k]) <= 1); })()`, '侧栏停稳后面板没有摆进空位');
     /* 打开侧栏后马上进翻译（侧栏还在滑入）：停稳以后面板也摆在空位里，不错开 */
     const darkPanel = await ev(PANEL), darkSlot = await ev(SLOT);
     for (const side of ['left', 'right']) assert.ok(Math.abs(darkPanel[side] - darkSlot[side]) <= 1, `侧栏滑入时进的翻译，停稳后面板对齐（${side} ${darkPanel[side]} / ${darkSlot[side]}）`);

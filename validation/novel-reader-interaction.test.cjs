@@ -95,7 +95,15 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
  const phase = label => t.diagnostic(label + ' at ' + Math.round(performance.now() - started) + ' ms');
  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-reader-regression-'));
  let browser;
- try{
+ /* 关 Edge 放在 after 里，不算进这个用例的 60 s：并发跑时 Browser.close 后 Edge 进程常常 3 s 内退不完，测试替它结束整组进程后，
+    Windows 回收这些进程实测还要 1～26 s（共 3～44 s）。之前在 finally 里等，用例本身已经跑完通过，却被关浏览器拖过 60 s 记成超时 */
+ t.after(async () => {
+  phase('Stopping text fixture');
+  await browser?.stop();
+  await new Promise(resolve=>server.close(resolve));
+  fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+ });
+ {
   await listenWeb(server);
   browser=await startEdge(path.join(temp, 'edge'));
   await browser.send('Emulation.setDeviceMetricsOverride',{width:940,height:760,deviceScaleFactor:1,mobile:false});
@@ -1335,10 +1343,5 @@ test('文库点读、选句、Escape 和三种翻页模式', { skip: !edgeInstal
   assert.equal(original.passages[0].translation, '');
   assert.equal(bilingual.passages[0].text, '夕凪図書館に着いた。');
   assert.equal(bilingual.passages[0].translation, '到了夕凪图书馆。');
- }finally{
-  phase('Stopping text fixture');
-  await browser?.stop();
-  await new Promise(resolve=>server.close(resolve));
-  fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:150});
  }
 });
