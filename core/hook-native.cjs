@@ -1944,7 +1944,7 @@ class HookNative{
  /* E578 hide probe (live beta38, ダストマニア: a stream that cannot write back left the reader in read mode, so the host never switched it on and the
     generic GDI / glyph hide never ran): while hiding is wanted the selected read-only stream is switched on in the game anyway; the hook
     reports a hidden draw and only then the stream becomes hide-only (hookThreads embeddable+hideOnly) and the normal hide path takes over. */
- probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});}
+ probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});this.syncSourceHide();}
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
  attachTextPath(p){require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
@@ -1966,7 +1966,11 @@ class HookNative{
     when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas), else the player would see
     nothing where the options are. The dialogue (1) and the name (2) need neither: the reader's own line and plate show them. The backlog page (8) never:
     MeguLit has no backlog drawn in place yet (the shared backlog channel is another session's, 2026-12-08), an undrawn backlog would be empty */
- sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0)||this.enabled!==true)return 0;
+ /* draw.sourceHideProbe (RealLive): the engine's text stream cannot write back, so the reader stays out until the stream is hide-only, and it only
+    becomes hide-only once the engine layer left a line undrawn. While the hide probe runs (probeHide: 隐藏游戏原文 on, the selected stream read-only)
+    the dialogue and the name are asked for, so that first hidden line can happen */
+ sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
+  if(this.enabled!==true){if(this.probing!==true||Profiles.get(p,'draw.sourceHideProbe',false)!==true||this.preflight)return 0;mask&=3;}
   mask&=7;if(mask&4&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
  /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
  syncSourceHide(){if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}

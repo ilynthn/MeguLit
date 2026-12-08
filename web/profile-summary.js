@@ -125,6 +125,7 @@ const settingNames = {
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.embedAll':'游戏内只显示 MeguLit 文字（名字、选项、回想一并替换）',
  'draw.sourceHide':'引擎画字处按角色隐藏原文',
+ 'draw.sourceHideProbe':'只读文本流由引擎画字处隐藏并回报',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
  lang:'原文语言设置',

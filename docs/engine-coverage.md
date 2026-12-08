@@ -31,7 +31,7 @@ MeguLit 对一款游戏的支持分三层：
 | CatSystem2 | 264 | 236 | 108 | ✅ | ✅ scene.int（含 cnscene.int） | ✅ |  |
 | SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ 写回；◎ 画字处按角色源头隐藏，正文、名字、选项由阅读层画（`draw.sourceHide`，回想页留给游戏，1.1.102.1 / 1.1.134.0 / 1.1.137.0，CLANNAD 完整实机） | 读码表 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | codeX RScript（Liar-soft） | 211 | 211 | 91 | 🆕（"LB" .xfl 归档） | 🆕 liar.cjs：scr.xfl（可嵌套）+ .gsc 字符串表 | ⚪ | 就是 Liar-soft 引擎（Liar、raiL、Studio Ubai、SUKARADOG） |
-| RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ |  |
+| RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ 只读；◎ 画字例程处按调用方源头隐藏正文和名字（1.3.5.4 / 1.4.8.8，[读码表](engine-reallive-embed.md)） |  |
 | Majiro | 265 | 205 | 21 | ✅ 扩展（任何名字的 MajiroArc） | 🆕 majiro.cjs：MajiroArcV1–V3 + .mjo 字节码精确遍历 | ✅ |  |
 | Malie | 205 | 204 | 82 | ✅（已知密钥能开 data*.dat） | ✅ malie.cjs：LIB/LIBU/LIBP 原生，43 个作品密钥（Camellia/CFI）+ 适配包 malie-scheme，EXEC 消息表逐行 | ✅ | Karin（乙女）用（E578） |
 | NeXAS (Giga) | 199 | 197 | 147 | ✅ 扩展（script.pac 且非 Softpal） | ✅ nexas.cjs：PAC（Huffman 索引、LZSS/Huffman/zlib/zstd）+ .bin 串表逐行 | ✅ | 未经实物（E577） |
