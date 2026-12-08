@@ -743,30 +743,33 @@ LR"MGLT((function(){
      for(var i=0;i<names.count;i++) {
       var n=names[i];if(typeof L[n]!='Object') continue;
       var old=L[n],o=%['L'=>L,'old'=>old];
-      o.fn=function(args*){try {var a=args.count>0?args[0]:void;var s=(typeof a=='String')?a:((typeof a=='Object' && a!==void && a!==null && typeof a.text=='String')?a.text:'');if(typeof a=='String' || (typeof a=='Object' && a!==void && a!==null && typeof a.text=='String')) this.L.__mgName=s;} catch(e) {}return (this.old incontextof this.L)(args*);} incontextof o;
+      o.fn=function(args*){try {var a=args.count>0?args[0]:void;var s=(typeof a=='String')?a:((typeof a=='Object' && a!==void && a!==null && typeof a.text=='String')?a.text:'');if(typeof a=='String' || (typeof a=='Object' && a!==void && a!==null && typeof a.text=='String')) this.L.__mgName=s;} catch(e) {}var r=(this.old incontextof this.L)(args*);try {var st=global.__megulitKrkrState;if(typeof st=='Object' && st!==void && st.cfg.hideName) st.nameTake(this.L);} catch(e) {}return r;} incontextof o;
       L[n]=o.fn;
      }
     } catch(e) {}
    } incontextof st;
    st.nameScan=function(){
-    var out='',ix=0,scr=this.screen(),ms=this.kag.fore.messages;
+    var out='',ix=0,scr=this.screen(),ms=this.kag.fore.messages,hid=0,col='';
     for(var i=0;i<ms.count && i<8;i++) {
      var L=ms[i];if(!isvalid L || typeof L.textLayer!='Object') continue;this.nameWrap(L);
      var nl=void;try {nl=L.nameLayer;} catch(e) {nl=void;}
      var t=''+L.__mgName;if(t=='' || nl===void || nl===null || !isvalid nl || !nl.visible || !this.shown(L)) continue;
-     var a=this.abs(nl);out='box='+int(a[0])+','+int(a[1])+','+int(nl.width)+','+int(nl.height)+' text='+t;ix=i;break;
+     var a=this.nameAbs(nl,L),m=void;try {if(typeof L.__mgNm=='Object' && L.__mgNm!==void) m=L.__mgNm;} catch(e) {m=void;}
+     if(m!==void) {hid=1;if(m[4]>=0) col=' color='+this.hex(m[4],6);out='box='+int(a[0]+m[0])+','+int(a[1]+m[1])+','+int(m[2]-m[0])+','+int(m[3]-m[1])+' text='+this.nameText(nl,t,m[2]-m[0]);}
+     else out='box='+int(a[0])+','+int(a[1])+','+int(nl.width)+','+int(nl.height)+' text='+t;
+     ix=i;break;
     }
-    if(out==this.nameKey) return;this.nameKey=out;
-    var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=name';
+    var key=(hid?'1'+col:'')+out;if(key==this.nameKey) return;this.nameKey=key;
+    var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden='+hid+' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects='+col+' role=name';
     this.report(head+(out==''?' id=N: box=0,0,0,0 text=':' id=N:'+ix+' '+out));
    } incontextof st;
    /* Retire only TextRender-owned UI groups on permission loss. KAG's L groups and buttons have their own producers. */
    st.trRolesOff=function(){
     if(typeof this.cfg!='Object' || this.cfg.roles) return;
-    var prev=this.trLinkGroups,named=typeof this.nameKey=='String' && this.nameKey!='';
+    var prev=this.trLinkGroups,named=typeof this.nameKey=='String' && this.nameKey!='' && !this.cfg.hideName;
     if(!named && (typeof prev!='Object' || prev===void || prev.count==0)) return;
     var scr=this.screen(),head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects=';
-    this.nameKey='';this.trLinkKey='';this.trLinkGroups=[];
+    if(named) this.nameKey='';this.trLinkKey='';this.trLinkGroups=[];
     if(named) this.report(head+' role=name id=N: box=0,0,0,0 text=');
     if(typeof prev=='Object' && prev!==void) for(var i=0;i<prev.count;i++) this.report(head+' role=choice id=K'+prev[i]+': box=0,0,0,0 text=');
    } incontextof st;
@@ -801,11 +804,98 @@ LR"MGLT((function(){
     for(var i=0;i<items.count;i++) this.report(head+items[i]);
    } incontextof st;
 )MGLT", LR"MGLT(
+   /* ---- draw.hideNames on the TextRender route (live 千恋＊万花 2026-12-08: the plate is MessageLayer.nameLayer, a RelativeLayer of its own
+      (MyCustomNameLayer, 792x53 at 450,13 beside a message layer at 0,817, no children); at opacity 0 the name was gone and nothing else).
+      The name's pixels are taken off the plate the moment the game has drawn them: copied into a layer of ours, the plate cleared, and put
+      back when MeguLit stops asking. The plate's opacity, visibility and place are never touched, so the game's fades and moves run as
+      always; the record carries the ink's box, its colour and hidden=1, and the reader draws the name there ---- */
+   st.nmAny=0;
+   st.nameAbs=function(nl,L){
+    try {if(nl.parent===L) return this.abs(nl);
+     /* a RelativeLayer: left / top are relative to its owner message layer, whatever its parent is */
+     var o=L;try {if(typeof nl.owner=='Object' && nl.owner!==void && nl.owner!==null && isvalid nl.owner) o=nl.owner;} catch(e) {o=L;}
+     var a=this.abs(o);return [a[0]+(+nl.left),a[1]+(+nl.top)];} catch(e) {return this.abs(nl);}
+   } incontextof st;
+   /* what is drawn on a plate: [x0,y0,x1,y1,rrggbb or -1] of its pixels (every sx-th column of every sy-th row), void when it is empty;
+      quick = stop at the first pixel found */
+   st.nameInk=function(B,sx,sy,quick){
+    var w=+B.imageWidth,h=+B.imageHeight;if(!(w>0) || !(h>0) || w>4096 || h>1024) return void;
+    var x0=w,y0=h,x1=-1,y1=-1,cnt=%[],rep=%[],best='',bn=0;
+    for(var y=0;y<h;y+=sy) for(var x=0;x<w;x+=sx) {
+     /* a layer's alpha is its mask (getMaskPixel); getMainPixel gives the colour alone (official KiriKiri Z 1.4.0r2: a pixel filled with
+        0xff112233 reads back 0x112233) */
+     if(+B.getMaskPixel(x,y)<0x60) continue;
+     if(quick) return [x,y,x+1,y+1,-1];
+     if(x<x0) x0=x;if(x>x1) x1=x;if(y<y0) y0=y;if(y>y1) y1=y;
+     var rgb=B.getMainPixel(x,y)&0xffffff;if(((rgb>>16)&255)+((rgb>>8)&255)+(rgb&255)<144) continue; /* an outline or a shadow is not the text's colour */
+     var k=''+(((rgb>>19)&31)<<10 | ((rgb>>11)&31)<<5 | ((rgb>>3)&31)),c=cnt[k];if(c===void) {c=0;rep[k]=rgb;}c++;cnt[k]=c;if(c>bn) {bn=c;best=''+rep[k];}
+    }
+    if(x1<0) return void;
+    /* the ink reaches at most one step less than a whole step past the outermost samples */
+    return [x0>=sx?x0-sx+1:0,y0>=sy?y0-sy+1:0,x1+sx<w?x1+sx:w,y1+sy<h?y1+sy:h,best!=''?+best:-1];
+   } incontextof st;
+   /* the string on the plate: what the game handed over, the plate's own currentName, or the name in the plate's brackets (千恋＊万花 draws
+      【 将臣 】 for 将臣): the candidate the plate's font measures closest to the ink. A bracket's ink fills only its inner half, so half an
+      em comes off the measure at each bracketed end (real font on KiriKiri Z: 【 将臣 】 measures 195, its ink is 161 wide) */
+   st.nameText=function(nl,s,inkW){
+    var c=[],best=''+s,bd=1e9;
+    try {if(typeof nl.currentName=='String' && nl.currentName!='') c.add(''+nl.currentName);} catch(e) {}
+    c.add(''+s);c.add('【'+s+'】');c.add('【 '+s+' 】');
+    var em=0;try {em=+nl.font.height;if(em<0) em=-em;} catch(e) {em=0;}
+    for(var i=0;i<c.count;i++) {var tw=0,t=c[i];try {tw=+nl.font.getTextWidth(t);} catch(e) {tw=0;}if(!(tw>0)) continue;
+     if('「『（【［〈《'.indexOf(t.charAt(0))>=0) tw-=em/2;if('」』）】］〉》'.indexOf(t.charAt(t.length-1))>=0) tw-=em/2;
+     var d=tw>inkW?tw-inkW:inkW-tw;if(d<bd) {bd=d;best=t;}}
+    return best;
+   } incontextof st;
+   st.nameTake=function(L){
+    try {
+     var nl=void;try {nl=L.nameLayer;} catch(e) {nl=void;}
+     if(nl===void || nl===null || !isvalid nl) return;
+     if(!this.cfg.hideName || !this.nameHide()) {this.nameGive(L);return;}
+     var ink=this.nameInk(nl,3,2,false);
+     if(ink===void) return; /* nothing drawn since the plate was emptied (by us, or by the game for a line without a speaker) */
+     var w=int(+nl.imageWidth),h=int(+nl.imageHeight),b=void;
+     try {if(typeof L.__mgNmB=='Object' && L.__mgNmB!==void && isvalid L.__mgNmB) b=L.__mgNmB;} catch(e) {b=void;}
+     if(b===void) {b=new global.Layer(this.kag,this.kag.primaryLayer);b.visible=false;L.__mgNmB=b;}
+     b.setImageSize(w,h);b.copyRect(0,0,nl,0,0,w,h);
+     nl.fillRect(0,0,w,h,0);
+     L.__mgNm=[ink[0],ink[1],ink[2],ink[3],ink[4],w,h];this.nmAny=1;
+     this.nameScan();
+    } catch(e) {this.charsErr='name '+e.message;}
+   } incontextof st;
+   /* MeguLit stopped asking: the name goes back on the plate we emptied, when the game has not drawn on it since */
+   st.nameGive=function(L){
+    try {
+     if(typeof L.__mgNm!='Object' || L.__mgNm===void) return;
+     var m=L.__mgNm,nl=L.nameLayer,b=void;L.__mgNm=void;
+     if(typeof L.__mgNmB=='Object' && L.__mgNmB!==void && L.__mgNmB!==null) b=L.__mgNmB;
+     if(nl===void || nl===null || b===void || !isvalid nl || !isvalid b) return;
+     if(int(+nl.imageWidth)==m[5] && int(+nl.imageHeight)==m[6] && this.nameInk(nl,12,6,true)===void) nl.copyRect(0,0,b,0,0,m[5],m[6]);
+    } catch(e) {}
+   } incontextof st;
+   /* every tick while the key is on (and once more after it went off): both pages' plates, so a name the game draws by another way than
+      processName, or on the back page before a transition, is taken too */
+   st.nameWatch=function(){
+    var pages=[this.kag.fore,this.kag.back],hide=this.cfg.hideName && this.nameHide();
+    for(var p=0;p<pages.count;p++) {
+     var ms=void;try {ms=pages[p].messages;} catch(e) {ms=void;}if(typeof ms!='Object' || ms===void || ms===null) continue;
+     for(var i=0;i<ms.count && i<8;i++) {
+      var L=ms[i];if(!isvalid L || typeof L.textLayer!='Object') continue;this.nameWrap(L);
+      if(!hide) {this.nameGive(L);continue;}
+      var nl=void;try {nl=L.nameLayer;} catch(e) {nl=void;}
+      if(nl!==void && nl!==null && isvalid nl && this.nameInk(nl,12,6,true)!==void) this.nameTake(L);
+     }
+    }
+    if(!hide) this.nmAny=0;
+    this.nameScan();
+   } incontextof st;
+)MGLT", LR"MGLT(
    st.vis=function(){
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
     try {this.embTry();} catch(e) {}
     try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
+    try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}
     try {if(this.cfg.roles && this.ctlTick%10==3) this.btnScan();} catch(e) {}
     try {this.trHide();} catch(e) {}

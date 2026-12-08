@@ -122,6 +122,7 @@ test('kernel: a hidden UI item becomes an art-text item the reader draws itself,
  settle();assert.deepEqual(later.map(m=>[m.type,m.visible]),[['artText',false]]);
 });
 
+
 /* With draw.hideNames off the script must do exactly what it did before the key existed. The same KAG3 session (a name and a sentence,
    the 100 ms tick, the click wait, cleared layers, the window hidden and back, a narration line) is played with draw.roles off and on; every
    record the script sends and every glyph draw (with its opacity) is compared with fixtures/krkr-hide-names/key-off.json, recorded from
@@ -143,4 +144,74 @@ test('KAG3: with draw.hideNames off every record and every glyph draw is the one
  const want=JSON.parse(fs.readFileSync(fx,'utf8'));
  assert.ok(want.roles0.reports.length>0&&want.roles1.reports.some(r=>/ role=name /.test(r)),'the fixture holds a real session');
  assert.deepEqual(got.roles0,want.roles0);assert.deepEqual(got.roles1,want.roles1);
+});
+
+/* ---- KiriKiri Z + TextRender (Yuzusoft). Live 千恋＊万花（千恋万花）2026-12-08, TJS reflection in the running game: the name plate is
+   MessageLayer.nameLayer, class MyCustomNameLayer > … > NameLayer > RelativeLayer, 792x53 at 450,13 (relative to its owner message layer at
+   0,817; its parent is not that layer), no children; the game draws 【 将臣 】 for the name 将臣. The stand-in below has the same shape at
+   1280x720: a plate with real pixels, owned by the message layer, a child of the base layer. ---- */
+class Plate{constructor(){this.font={height:26,face:'スキップ',getTextWidth(s){return [...String(s)].length*this.height;}};this.children=[];this.visible=true;this.left=0;this.top=0;this.width=0;this.height=0;this.iw=0;this.ih=0;this.px=new Map();}
+ get imageWidth(){return this.iw;}get imageHeight(){return this.ih;}
+ setImageSize(w,h){this.iw=w;this.ih=h;this.px=new Map();}
+ /* as the engine: the colour without its alpha, the alpha from the mask */
+ getMainPixel(x,y){return (this.px.get(y*65536+x)||0)&0xffffff;}
+ getMaskPixel(x,y){return (this.px.get(y*65536+x)||0)>>>24;}
+ fillRect(x,y,w,h,c){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){if(c)this.px.set(j*65536+i,c>>>0);else this.px.delete(j*65536+i);}}
+ copyRect(dx,dy,src,sx,sy,w,h){this.fillRect(dx,dy,w,h,0);for(const [k,v] of src.px){const y=k>>>16,x=k&65535;if(x>=sx&&x<sx+w&&y>=sy&&y<sy+h)this.px.set((y-sy+dy)*65536+(x-sx+dx),v);}}
+ /* the game draws a name from x=12: the fill in its colour inside a one-pixel dark outline; a bracket's ink is only its inner half, so a
+    bracketed name's ink starts half an em in and ends half an em early */
+ paintName(text){this.fillRect(0,0,this.iw,this.ih,0);const n=[...text].length;if(!n)return;const br=/^【.*】$/.test(text)?13:0,x=12+br,w=n*26-2*br;this.fillRect(x-1,3,w+2,28,0xff301828);this.fillRect(x,4,w,26,0xffeedefe);}
+ get ink(){return this.px.size;}}
+Plate.drawText=()=>{};
+function yuzu({ctl}){
+ const h=harness({ctl});const S=h.sandbox;let hide=true;S.Layer=Plate;S.__megulitKrkrHide=()=>hide?1:0;S.__megulitKrkrState=h.st;
+ for(const part of [slice('st.hex=function','   st.paintOf=function'),slice('st.hideOn=function','   /* engine-draw roles: a name plate or [link] text is never hidden'),slice('st.nameHide=function','   st.nameGone=function')])vm.runInContext(js(part),S);
+ const L=h.L;L.textLayer={opacity:255};h.st.shown=x=>x.offScreen?0:1;
+ const nl=new Plate();Object.assign(nl,{name:'表メッセージレイヤ0:名前',left:300,top:9,width:528,height:36,parent:h.base,owner:L});nl.setImageSize(528,36);L.nameLayer=nl;
+ /* the game's MessageLayer.processName: hands the name to its plate, which draws it in brackets, two-letter names padded */
+ let calls=0;L.processName=function(name){calls++;nl.paintName(name?(name.length===2?'【 '+name+' 】':'【'+name+'】'):'');return name;};
+ h.st.ctl();
+ return {h,st:h.st,L,nl,calls:()=>calls,hide:v=>{hide=v;},tick:()=>{if(h.st.cfg.hideName||h.st.nmAny)h.st.nameWatch();},records:()=>h.reports.filter(r=>r.startsWith('ToMe_CHARS ')).map(TP.parseChars)};
+}
+const near=(a,b,d=3)=>a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=d);
+
+test('TextRender: the name is taken off the plate in the very call that drew it, reported hidden with the ink\'s box, colour and the drawn string',()=>{
+ const y=yuzu({ctl:'#cfg roles=0 embed=0 zh=1\r\n#hidename\r\n'});y.tick();assert.equal(y.records().length,0,'no name yet');
+ assert.equal(y.L.processName('将臣'),'将臣');assert.equal(y.calls(),1,'the game\'s own method ran');
+ assert.equal(y.nl.ink,0,'nothing of the game\'s name is left on the plate when processName returns');
+ const r=y.records().at(-1);assert.deepEqual([r.role,r.id,r.hidden,r.text,r.color],['name','N:0',true,'【 将臣 】','#eedefe']);
+ /* the plate at owner (40,500) + (300,9); six letters of 26 px less the brackets' outer halves, with their outline: the ink at (24..156, 3..31) */
+ assert.ok(near(r.box,[40+300+24,500+9+3,132,28]),JSON.stringify(r.box));
+ assert.deepEqual([y.nl.visible,y.nl.left,y.nl.top,y.nl.opacity],[true,300,9,undefined],'visibility, place and opacity of the plate are the game\'s');
+ y.tick();y.tick();assert.equal(y.records().length,1,'unchanged: one record');
+ /* the next speaker */
+ y.L.processName('ムラサメ');const m=y.records().at(-1);assert.deepEqual([m.hidden,m.text],[true,'【ムラサメ】']);assert.equal(y.nl.ink,0);
+ /* a line without a speaker: the game empties the plate; the reader's name goes */
+ y.L.processName('');y.tick();const e=y.records().at(-1);assert.deepEqual([e.role,e.text,e.box],['name','',[0,0,0,0]]);
+});
+
+test('TextRender: MeguLit stops asking and the game\'s own name is back on the plate, pixel for pixel; asked again it is taken again',()=>{
+ const y=yuzu({ctl:'#cfg roles=0 embed=0 zh=1\r\n#hidename\r\n'});y.tick();
+ const before=(()=>{const p=new Plate();p.setImageSize(528,36);p.paintName('【 将臣 】');return [...p.px].sort((a,b)=>a[0]-b[0]);})();
+ y.L.processName('将臣');assert.equal(y.nl.ink,0);
+ y.hide(false);y.tick();assert.deepEqual([...y.nl.px].sort((a,b)=>a[0]-b[0]),before,'every pixel as the game drew it');
+ const r=y.records().at(-1);assert.deepEqual([r.hidden,r.text,r.box,r.color],[false,'将臣',[340,509,528,36],undefined],'reported as the game\'s own: the plate, nothing to draw');
+ y.hide(true);y.tick();assert.equal(y.nl.ink,0);assert.equal(y.records().at(-1).hidden,true);
+ /* the key leaves the control file while a name is hidden: put back once, then the watch stops */
+ fs.writeFileSync(y.h.ctlFile,Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('#cfg roles=0 embed=0 zh=1\r\n','utf16le')]));y.st.ctl();
+ y.tick();assert.equal(y.nl.ink,before.length);assert.equal(y.st.nmAny,0);
+});
+
+test('TextRender: a name drawn another way (the back page before a transition) is taken by the next tick; the window hidden retires it',()=>{
+ const y=yuzu({ctl:'#cfg roles=0 embed=0 zh=1\r\n#hidename\r\n'});y.tick();
+ y.L.__mgName='芳乃';y.nl.paintName('【 芳乃 】');assert.ok(y.nl.ink>0);
+ y.tick();assert.equal(y.nl.ink,0);assert.deepEqual([y.records().at(-1).hidden,y.records().at(-1).text],[true,'【 芳乃 】']);
+ y.L.offScreen=true;y.tick();assert.deepEqual(y.records().at(-1).box,[0,0,0,0]);
+ y.L.offScreen=false;y.tick();assert.equal(y.records().at(-1).text,'【 芳乃 】');
+});
+
+test('TextRender: without the key the plate is never touched; with roles its box follows the owner (a RelativeLayer plate)',()=>{
+ const y=yuzu({ctl:'#cfg roles=1 embed=0 zh=1\r\n'});y.st.nameScan();
+ y.L.processName('将臣');const ink=y.nl.ink;assert.ok(ink>0);y.tick();y.st.nameScan();assert.equal(y.nl.ink,ink);
+ const r=y.records().at(-1);assert.deepEqual([r.role,r.hidden,r.text,r.box],['name',false,'将臣',[340,509,528,36]]);
 });
