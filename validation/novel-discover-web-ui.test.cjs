@@ -179,10 +179,13 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await until('Boolean(document.querySelector(".nw-pair[aria-busy=true]"))');
   await run('document.querySelector(".nw-toc [data-nw-read=\\"0\\"]").click(); return true;');
   await until('Boolean(document.querySelector(".nwb .nw-ja"))');
-  assert.deepEqual(await calls('novel_web_chapter'), [{ id: 'n9669bk', chapter: '1' }], '先只读日文');
+  /* 每一话的请求都带这个阅读页的号（reader：换话、离开时服务停掉前一话没算完的对齐），比请求内容时不算它 */
+  const asked = async () => (await calls('novel_web_chapter')).map(({ reader, ...rest }) => (assert.match(reader, /^nw-[a-z0-9]+$/), rest));
+  assert.deepEqual(await asked(), [{ id: 'n9669bk', chapter: '1' }], '先只读日文');
   await run('release("zh"); return true;');
   await until('calls.filter(call => call[0] === "novel_web_chapter").length === 2 && Boolean(document.querySelector(".nwb .nw-zh"))');
-  assert.deepEqual((await calls('novel_web_chapter'))[1], { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话带上中文重读');
+  assert.equal(new Set((await calls('novel_web_chapter')).map(call => call.reader)).size, 1, '同一个阅读页用同一个号');
+  assert.deepEqual((await asked())[1], { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话带上中文重读');
   assert.match(await run('return document.querySelector(".nwb .nw-zh").textContent;'), /正文。/);
   await run('document.querySelector("[data-nwb-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');
