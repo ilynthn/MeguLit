@@ -42,7 +42,7 @@ async function bound(t) {
   child.stdin.resume();
   child.stdin.on('finish', () => { child.exitCode = 0; child.emit('exit', 0); child.emit('close', 0); });
   const gal = new GalNative({ native: root, hook: root, config: root, logs: root }, 0, m => messages.push(m));
-  t.after(async () => { await gal.stop(); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await gal.stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }); });
   for (const file of ['HookBridge.exe', 'LunaHost64.dll', 'LunaHook32.dll', 'LunaHook64.dll']) fs.writeFileSync(path.join(root, file), '');
   const hook = gal.hooks;
   gal.setGameProfile(profileFor(WA2));

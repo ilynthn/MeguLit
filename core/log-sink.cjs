@@ -8,7 +8,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const MAX_QUEUED=5000;
 const sinks=new Map();
-function sink(file){let s=sinks.get(file);if(!s){s={queue:[],busy:false,dropped:0,rotate:0};sinks.set(file,s);}return s;}
+function sink(file){let s=sinks.get(file);if(!s){s={queue:[],busy:false,dropped:0,rotate:0,waiters:[]};sinks.set(file,s);}return s;}
 function lines(text){let n=0;for(let i=0;i<text.length;i++)if(text.charCodeAt(i)===10)n++;return n||1;}
 function pump(file,s,io){
  if(s.busy||!s.queue.length)return;s.busy=true;
@@ -17,7 +17,7 @@ function pump(file,s,io){
  const sent=s.dropped;
  const write=()=>io.appendFile(file,text,error=>{
   if(error)s.dropped+=lines(text)-(sent?1:0);else s.dropped-=sent;
-  s.busy=false;if(s.queue.length)setImmediate(()=>pump(file,s,io));
+  s.busy=false;if(s.queue.length)setImmediate(()=>pump(file,s,io));else for(const done of s.waiters.splice(0))done();
  });
  if(s.rotate>0)io.stat(file,(error,info)=>{if(!error&&info.size>=s.rotate)io.rename(file,file+(s.rotateSuffix||'.previous'),()=>write());else write();});
  else write();
@@ -30,4 +30,11 @@ function append(file,text,options={},io=fs){
  s.queue.push(text);pump(file,s,io);
 }
 function pending(file){const s=sinks.get(file);return s?{queued:s.queue.length,busy:s.busy,dropped:s.dropped}:null;}
-module.exports={append,pending,MAX_QUEUED,_reset(){sinks.clear();}};
+/** Resolves once every line already queued for a file inside dir (every file without dir) is written or dropped. Logging itself
+    never waits; this is for whoever is about to stop, or to remove the folder (GalNative.stop: the hook's last lines were still being
+    appended when a caller removed the logs folder, ENOTEMPTY). */
+function settled(dir){
+ const inside=file=>{if(!dir)return true;const rel=path.relative(dir,file);return !!rel&&!rel.startsWith('..')&&!path.isAbsolute(rel);};
+ return Promise.all([...sinks].filter(([file,s])=>inside(file)&&(s.busy||s.queue.length)).map(([,s])=>new Promise(done=>s.waiters.push(done)))).then(()=>{});
+}
+module.exports={append,pending,settled,MAX_QUEUED,_reset(){sinks.clear();}};
