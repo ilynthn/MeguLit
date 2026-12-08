@@ -16,6 +16,7 @@
 | MAGES / 五个固定 x86 Steam 版本的诊断权限与签名边界 | 静态完成、待实机 | 五份完整 exe 的静态匹配与 x86/x64 扫描器一致；边界、权限及真实 MinHook 回放通过；roles 默认关闭；仅覆盖现有版本表 | 私有副本启动报 Steam `3:0000065432`，待合法可运行入口；不是 MAGES64 或实际隐藏完成 |
 | BGI / 素晴日 HD 诊断权限与页面回放 | 静态完成、待实机 | 本机 BGI.exe 的 link/free 签名各唯一命中；18 项 Node 回放、控制及真实 MinHook 门回放通过；默认不挂；不导入旧版无条件 sprite hook | 隐藏桌面 D3D 创建设备失败；ユースティア磁盘签名未命中，未宣称该版本完成 |
 | Ren'Py / 8.4 标准 say/menu 的原生脚本修复 | 静态完成、待实机 | 本机自写日文 8.4 样本的名字、正文、选项分开，实际引擎记录可回放；生产脚本控制/还原及相关 22 项测试通过；无 seed 开启 | 仅标准屏幕白盒样本，不代表 Flowers 或任意商业作品；实际 Reader 显示、物理点读和选项译文待核实；混合 RPYC canonical 提取未满足本轮一级，不携带 |
+| Ren'Py / 6.99–8.4 全内嵌（`draw.embedAll`） | 回放完成、待实机 | 名字、正文、选项、回想在 `Text.render` 排版前写回 MeguLit 文字，替换到前不可见；真实脚本在假宿主里断言全程没有一帧原文可见、撤销后还原；Python 2.7 编译通过 | 默认关；实机记录见 [engine-renpy-embed.md](engine-renpy-embed.md) |
 | Majiro / 姫子固定输入签名、权限与消息记录 | 静态完成、待实机 | 本机固定 exe 签名唯一；50 个 MJO 全量严格遍历的 12773 条 message 与未分类 literal 分开；默认 off、权限撤销和原生门回放通过 | 运行时正文/名字/选项、真实画布和 hide/lookup/translation/clear 待核实；literal 不猜作名字或选项 |
 
 KiriKiri 分两条跟踪，分版本读码表和证据见 [engine-kirikiri-embed.md](engine-kirikiri-embed.md)（2026-12-08）：普通 KAG3 `processCh` 路线的一级证据已在 ファタモルガーナの館 上核过（静态 + 回放 190 项，未实机）；柚子社等 `TextRender` 路线在 千恋＊万花 上有实机基线（正文过，名字牌和回想不过）和名字牌的运行时反射，名字牌隐藏（`draw.hideNames`）只有回放，不随 KAG3 一起标完成

@@ -111,6 +111,7 @@ const DOMAINS={
  'draw.hideNames':{bool:true},
  'draw.embed':{bool:true,layer:'version'},
  'draw.embedTranslation':{bool:true,layer:'version'},
+ 'draw.embedAll':{bool:true},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
  'draw.viaRoles':{regexList:{max:16,chars:64},layer:'version'},
  'lang':{langMap:true},

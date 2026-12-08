@@ -114,6 +114,7 @@ const settingNames = {
  'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
+ 'draw.embedAll':'游戏内只显示 MeguLit 文字（名字、选项、回想一并替换）',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
  lang:'原文语言设置',

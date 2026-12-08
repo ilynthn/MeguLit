@@ -433,7 +433,8 @@ class Reader{
     if(this.immersion)this.syncDialogSurface();
    }
   }
-  const hooks=this.gal?.hooks,engineName=message.source==='engine'&&message.role==='name';
+  /* a name, or a UI item the game drew as MeguLit's text (engine-draw emb, Ren'Py embedAll): a look-up copy only, no translation beside it */
+  const hooks=this.gal?.hooks,engineName=message.source==='engine'&&(message.role==='name'||message.embedded===true);
   if(message.visible===true&&!engineName&&require('../core/text-sanity.cjs').garbledSource(message.text,{controls:false})){
    this.artTurns?.delete(message.id); // Discard any pending translation for the same slot.
    hooks?.trace?.('art text unreadable '+message.id);
@@ -485,11 +486,17 @@ class Reader{
  async drawEmbed(m){const generation=this.visualGeneration||0,owner=this.gal,current=()=>!this.closed&&this.gal===owner&&(this.visualGeneration||0)===generation;const cacheLanguage=this.targetLanguage();const text=String(m?.text||'');// The dialogue painter can ask for the fallback line already published to the reader.
   const shown=owner?.hooks?.state;
   const currentBody=shown?.hookSourceKind==='unknown'&&shown.hookSource===text;
-  if(!text||text.length>600||notJapanese(text)||owner?.hooks?.semanticTranslation?.(text,true,currentBody)===false)return;let ruby=[],zh='';
-  try{const x=await require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text,ruby:this.gal?.hooks?.sourceRuby?.get(text)||[]}]);const it=x?.items?.[0];if(it?.text===text&&Array.isArray(it.spans))ruby=it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]);}catch{}
+  /* embedAll (draw.embedAll, Ren'Py): the engine keeps the text invisible until this answer, so it always gets one: the ruby at once,
+     then the Chinese when it comes; a name gets its ruby only, a text that is no Japanese line is answered as it is */
+  const early=m?.early===true,japanese=!!text&&text.length<=600&&!notJapanese(text);
+  let translate=false;try{translate=japanese&&m?.role!=='name'&&owner?.hooks?.semanticTranslation?.(text,true,currentBody)!==false;}catch{}
+  if(!text||!early&&!translate)return;let ruby=[],zh='';
+  if(japanese)try{const x=await require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text,ruby:this.gal?.hooks?.sourceRuby?.get(text)||[]}]);const it=x?.items?.[0];if(it?.text===text&&Array.isArray(it.spans))ruby=it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]);}catch{}
+  if(early&&current())owner?.hooks?.drawEmbedReply?.(m.key,{ruby,zh:''});
+  if(!translate)return;
   try{zh=this.localTranslation(text,cacheLanguage);if(!zh){const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage),{current:()=>current()&&Date.now()<until});zh=result.text||'';if(zh)this.embedCached(text,zh,{language:cacheLanguage,source:result.source,provider:result.provider});}}catch{}
   if(zh&&(/[\ufffd\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(zh)||require('../core/text-sanity.cjs').garbledSource(zh)))zh='';
-  if(current())owner?.hooks?.drawEmbedReply?.(m.key,{ruby,zh});}
+  if(current()&&(!early||zh))owner?.hooks?.drawEmbedReply?.(m.key,{ruby,zh});}
  async embedTranslate(id,text){const generation=this.visualGeneration||0,owner=this.gal,current=()=>!this.closed&&this.gal===owner&&(this.visualGeneration||0)===generation;const cacheLanguage=this.targetLanguage();
   let trans='';
   if(owner?.hooks?.semanticTranslation?.(text,true,true)===false){owner.hooks.embedReply(id,'',{source:text,text:''});return;}

@@ -26,6 +26,6 @@ test('Ren\'Py: name and menu captions as UI items, the say Text redrawn by Ren\'
 test('Ren\'Py: without a control file nothing changes (the old scenario still passes), braces and brackets are escaped',()=>{
  const s=fs.readFileSync(path.join(root,'native/MeguLitRenpy.py'),'utf8');
  assert.ok(s.includes("return t.replace(u'{', u'{{').replace(u'[', u'[[')"));
- assert.ok(s.includes("if self.cfg.get('embed'):\n                return False")||s.includes("if self.cfg.get('embed'):\r\n                return False"),'no hiding while embedding');
+ assert.ok(/if self\.cfg\.get\('embed'\) and not self\.cfg\.get\('embedAll'\):\r?\n\s+return False/.test(s),'no hiding while embedding (embedAll hides only what has no replacement yet)');
  const hn=fs.readFileSync(path.join(root,'core/hook-native.cjs'),'utf8');assert.ok(hn.includes("if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;"),'Ren\'Py lines ask for their replacement too');
 });
