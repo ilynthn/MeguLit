@@ -219,6 +219,13 @@ async function dispatch(request, ctx) {
       return require('./discover-import.cjs').addWish(request, ctx);
     case 'novel_web_pair':
       return webnovel.pair(root, request);
+    /* 导入 / 移除用户自己的汉化（只存本机） */
+    case 'novel_web_import':
+      return webnovel.importTranslation(root, request);
+    case 'novel_web_import_remove':
+      return webnovel.removeTranslation(root, request);
+    case 'novel_web_check':
+      return webnovel.check(root, request, { runtime });
     case 'novel_web_chapter':
       return webnovel.chapter(root, request, { runtime });
     /* 阅读页关掉了：它还没算完的对齐不要了（webnovel/index.cjs chapter 的 reader） */

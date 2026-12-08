@@ -22,6 +22,14 @@ if (!isMainThread && workerData?.novelAlign === true) {
     evidence: ({ ja, zh }) => chapterEvidence(ja, zh),
     /* 日文切成句子以后每一行的文字：查辞书线索要用（切句本身也要算一阵，所以也放在这边） */
     pieces: ({ ja }) => units(ja, 'ja').flatMap(unit => unit.pieces.map(piece => piece.text)),
+    /* 每一话开头用了哪些词（折成简体的汉字二字组、数字）：导入的整本汉化里粗筛「哪几话像这一话」用（webnovel/index.cjs importedChapter） */
+    words: ({ chapters, lang, head }) => chapters.map(blocks => {
+      const words = new Set();
+      for (const unit of units(blocks.filter(block => block.t === 'p').slice(0, head), lang)) {
+        if (!unit.gap) for (const token of unit.tokens) if (token[0] === 'b' || token[0] === '#') words.add(token);
+      }
+      return [...words];
+    }),
   };
   parentPort.on('message', job => {
     try {
@@ -119,6 +127,7 @@ const alignChapter = (ja, zh, { glosses, unfiltered, ...wait } = {}) =>
   run('align', { ja, zh, glosses: glosses?.size ? [...glosses] : null, unfiltered: Boolean(unfiltered) }, wait);
 const chapterEvidence = (ja, zh, wait) => run('evidence', { ja, zh }, wait);
 const pieces = (ja, wait) => run('pieces', { ja }, wait);
+const headWords = (chapters, lang, head, wait) => run('words', { chapters, lang, head }, wait);
 /* 服务退出、测试收尾：停掉线程，没算完的都算取消 */
 function shutdown() {
   clearTimeout(idle);
@@ -129,4 +138,4 @@ function shutdown() {
 /* 测试看的：排着几个、有没有在算、一共开始算过几个、开过几个线程 */
 const state = () => ({ queued: queue.length, running: Boolean(current), started: counts.started, threads: counts.threads, alive: Boolean(thread) });
 
-module.exports = { alignChapter, chapterEvidence, pieces, shutdown, state, TIMEOUT };
+module.exports = { alignChapter, chapterEvidence, pieces, headWords, shutdown, state, TIMEOUT };

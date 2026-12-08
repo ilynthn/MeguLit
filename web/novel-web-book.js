@@ -1309,7 +1309,9 @@ export function createBookReader(ctx) {
         }).join('');
       };
       paint('');
-      if (tab === 'chapters') body.insertAdjacentHTML('beforeend', `<div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-open="ja">${esc(w.openJa)}</button>${work.zh ? `<button type="button" class="nwb-btn" data-nwb-open="zh">${esc(w.openZh)}</button>` : ''}</div>`);
+      if (tab === 'chapters') body.insertAdjacentHTML('beforeend', `<div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-open="ja">${esc(w.openJa)}</button>${work.zh && work.zh.source !== 'import' ? `<button type="button" class="nwb-btn" data-nwb-open="zh">${esc(w.openZh)}</button>` : ''}</div>`);
+      /* 用自己手头的汉化（novel-web-import.js）：文件或文件夹 */
+      if (ctx.importer) body.insertAdjacentHTML('beforeend', `<div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-import="file">${esc(ctx.importer.file)}</button><button type="button" class="nwb-btn" data-nwb-import="folder">${esc(ctx.importer.folder)}</button></div>`);
       body.querySelector('[data-nwb-find]').oninput = event => paint(event.target.value.trim().toLowerCase());
       requestAnimationFrame(() => ol.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }));
     } else {
@@ -1505,6 +1507,7 @@ export function createBookReader(ctx) {
     else if (target.dataset.nwbTab) paintToc(target.dataset.nwbTab);
     else if (target.dataset.nwbGo != null) { closeDrawer(); ctx.onChapter(Number(target.dataset.nwbGo)); }
     else if (target.dataset.nwbPair != null) { closeDrawer(); ctx.onPair(target.dataset.nwbPair); }
+    else if (target.dataset.nwbImport) { closeDrawer(); ctx.importer?.pick(target.dataset.nwbImport); }
     else if (target.dataset.nwbPicture != null) {
       if (target.dataset.nwbPicture === '') zoom(target.querySelector('img').src);
       else { closeDrawer(); goToOrd(Number(target.dataset.nwbPicture)); }
