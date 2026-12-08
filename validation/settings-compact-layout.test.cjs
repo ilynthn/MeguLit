@@ -155,3 +155,13 @@ test('个人主页 has no empty title bar; 账号 shows the nickname apart from 
  assert.ok(out.bodyGap<32,`the card starts at the top of the 个人主页 page, not under a title bar (gap ${out.bodyGap} px)`);
  assert.equal(out.dialogs,0);assert.equal(out.heading,'个人主页','the title stays for screen readers');
 });
+
+/* 2026-12-08 (owner on #1987: the 用翻译模型完善游戏档案 switch was on but its title was grey, like a disabled one): a switch inside a
+   高级 fold looks like one in 常用. The Seed catalog's own .sc-more (web/seed-catalog.css) used to reach the folds, which share the name. */
+test('a switch inside a 高级 fold has the same title as one outside it',{skip:!hasEdge,timeout:300000},async t=>{
+ const {browser}=await openSettings(t);
+ const seen=await browser.evaluate(`(async()=>{await __open('translation');const look=k=>{const label=document.querySelector('[name='+k+']').closest('.settings-row').querySelector('.settings-label'),s=getComputedStyle(label);return {color:s.color,weight:s.fontWeight,size:s.fontSize,family:s.fontFamily};};
+  const fold=document.querySelector('[name=memoryComplete]').closest('details');fold.open=true;await __sleep(150);return {inside:look('memoryComplete'),outside:look('enabled'),fold:getComputedStyle(fold).color,top:getComputedStyle(fold.closest('.settings-page')).color};})()`);
+ assert.deepEqual(seen.inside,seen.outside);
+ assert.equal(seen.fold,seen.top,'the fold does not turn its contents grey');
+});

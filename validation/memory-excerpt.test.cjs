@@ -106,10 +106,12 @@ test('settings: memoryTokens is stored within 0 to 3000, the estimate counts it 
  assert.equal(cleanPreferences({memoryTokens:99999}).memoryTokens,3000);assert.equal(cleanPreferences({memoryTokens:-5}).memoryTokens,0);
  const m=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8')).toString('base64'));
  assert.equal(m.PRESETS.saver.memoryTokens,0);assert.ok(m.PRESETS.long.memoryTokens>0);
- const withProfile=m.estimate({contextLines:40,contextChars:3000,memoryTokens:600}),without=m.estimate({contextLines:40,contextChars:3000,memoryTokens:0});
- assert.ok(withProfile.memory>0);assert.equal(withProfile.chars-without.chars,withProfile.memory);
+ /* the profile part, before one is measured, is what forRequest sends of the 游戏档案 sample at the budget (#1987) */
+ const profileChars=m.memoryStep(memory.preview('zh'),600).chars;
+ const withProfile=m.estimate({contextLines:40,contextChars:3000,memoryTokens:600,profileChars}),without=m.estimate({contextLines:40,contextChars:3000,memoryTokens:0,profileChars});
+ assert.ok(withProfile.memory>0);assert.equal(withProfile.chars-without.chars,withProfile.memory);assert.equal(withProfile.memory,profileChars);
  assert.equal(m.estimate({...m.PRESETS.saver}).ratio,1,'the saver preset is the baseline');
- for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextChars:3000,memoryTokens:600},locale),/游戏档案|game profile|ゲームプロファイル/);
+ for(const locale of ['zh','en','ja'])assert.match(m.estimateText({contextLines:40,contextChars:3000,memoryTokens:600,profileChars},locale),/游戏档案|game profile|ゲームプロファイル/);
  const schema=require('../services/settings-schema.cjs');const field=(schema.fields||schema.FIELDS||[]).find?.(x=>x.key==='memoryTokens');
 
 });
