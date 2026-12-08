@@ -450,6 +450,18 @@ export function createBookReader(ctx) {
      remaps：同一话换了正文（注音、中文版后补）时，调用方给的「旧正文块序号 → 新正文块序号」，一步一步记着，
      排完时期间翻到的位置（按旧正文）沿着它们换算到新正文；换话（没给换算）时清空，位置按调用方给的 at */
   let moves = 0, pagesSource = null, shownSource = null, anchorSource = null, remaps = [];
+  /* swapFade：同一话换了正文（注音、中文版后补），下一次画出来时旧的那一版淡出、新的在下面，不一帧硬换 */
+  let swapFade = false;
+  const SWAP_MS = 180;
+  function crossFade(old) {
+    if (!old || reduced.matches) return;
+    old.classList.add('nwb-sheet-leaving');
+    old.setAttribute('aria-hidden', 'true');
+    old.inert = true;
+    bookEl.append(old);
+    const animation = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SWAP_MS, easing: 'ease-out' });
+    animation.onfinish = animation.oncancel = () => old.remove();
+  }
   function convert(place, from) {
     if (from === source) return place;
     const start = remaps.findIndex(step => step.from === from);
@@ -650,7 +662,10 @@ export function createBookReader(ctx) {
       spread = false;
       bookEl.replaceChildren();
       const blocks = blocksOf(source);
+      const fadeIn = swapFade && flowInner.childElementCount && !reduced.matches;
+      swapFade = false;
       flowInner.replaceChildren(...blocks);
+      if (fadeIn) flowInner.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: SWAP_MS, easing: 'ease-out' });
       shownSource = source;
       remaps = [];
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
@@ -702,7 +717,10 @@ export function createBookReader(ctx) {
     const place = typeof at === 'number' ? { ord: at, offset: 0 } : at && typeof at === 'object' ? { ord: at.ord, offset: at.offset || 0 } : null;
     if (place) target = pageOfPlace(place.ord, place.offset);
     cursor = screenAt(target);
+    const outgoing = swapFade ? bookEl.querySelector(':scope > .nwb-sheet:not(.nwb-sheet-leaving)') : null;
+    swapFade = false;
     paintPages(place);
+    crossFade(outgoing);
     paintChrome();
     const now = drawer.querySelector('[data-nwb-cols-now]');
     if (now) now.textContent = t.colsNow(cols);
@@ -1809,6 +1827,7 @@ export function createBookReader(ctx) {
       status.hidden = true;
       if (at === 'keep' || remap) remaps.push({ from: previous, to: html, fn: remap || ((ord, offset) => ({ ord, offset })) });
       else remaps = [];
+      swapFade = Boolean(remap);
       if (at === 'keep') at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || { ord: anchor, offset: anchorOffset };
       /* 先记成当前位置：排版还没完时紧接着又换正文，从这里接着换算 */
       if (typeof at === 'number') { anchor = at; anchorOffset = 0; anchorSource = html; }

@@ -55,7 +55,7 @@ window.holdFonts = n => { const face = new FontFace('Slow' + n, 'url(/slow-font?
 window.releaseFonts = () => fetch('/release-font').then(() => 1);
 window.press = key => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); return 1; };
 /* 书页上现在这几页里的原文段落 */
-window.visibleTexts = () => [...document.querySelectorAll('.nwb-book .nw-row[data-key]')].map(row => {
+window.visibleTexts = () => [...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nw-row[data-key]')].map(row => {
   const [part, i] = row.dataset.key.split(':').map(Number);
   return window.nv._state().reading.parts.find(entry => entry.index === part)?.result.align.rows[i]?.ja?.text || '';
 }).filter(Boolean);
@@ -107,6 +107,22 @@ window.shownAt = async (limit = 3000) => {
   return -1;
 };
 window.statusShown = () => { const status = document.querySelector('[data-nwb-status]'); return Boolean(status && !status.hidden); };
+/* 逐帧记录书页：每一帧有几张纸、正在淡出的那张多不透明、留下的那张上有没有正文 */
+window.recordSheets = () => {
+  window.sheetFrames = [];
+  const started = performance.now();
+  const tick = () => {
+    const sheets = [...document.querySelectorAll('.nwb-book > .nwb-sheet')];
+    const leaving = sheets.find(sheet => sheet.classList.contains('nwb-sheet-leaving'));
+    const staying = sheets.find(sheet => !sheet.classList.contains('nwb-sheet-leaving'));
+    window.sheetFrames.push({ t: Math.round(performance.now() - started), sheets: sheets.length,
+      leaving: leaving ? Number(getComputedStyle(leaving).opacity) : null, rows: staying ? staying.querySelectorAll('.nw-row').length : 0,
+      zh: staying ? staying.querySelectorAll('.nw-zh').length : 0 });
+    if (performance.now() - started < 1200) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return 1;
+};
 window.chapterCalls = () => window.calls.filter(([action]) => action === 'novel_web_chapter').map(([, args]) => args);
 window.done = true;
 `;
@@ -159,13 +175,13 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
   assert.ok(calls.some(call => call.chapter === '3' && call.zh === '77'), '预取了下一话的中文版');
   /* 分词回来：原地换上（可点读的词），提示不出现；汉字先留好了注音的行高，补上注音各段不变高、不重新分页
      （量排版高度 offsetHeight：书页翻页动画里有缩放，屏幕上的大小不算） */
-  const heights = () => ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key]')].map(row => row.dataset.key + ':' + row.offsetHeight)`);
+  const heights = () => ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].map(row => row.dataset.key + ':' + row.offsetHeight)`);
   await ev('nv._book().ready().then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
   /* 高度对不上时写清楚是哪一段、哪一行、用的是哪些字体（CI 机器上的字体和本机不同） */
   await browser.send('DOM.enable');
   await browser.send('CSS.enable');
   const detail = async () => {
-    const lines = await ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key]')].slice(0, 3).map(row => {
+    const lines = await ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].slice(0, 3).map(row => {
       const range = document.createRange(); range.selectNodeContents(row.querySelector('.nw-ja'));
       const box = row.getBoundingClientRect(), extent = new Map();
       for (const r of range.getClientRects()) { const top = Math.round(r.top - box.top); extent.set(top, Math.max(extent.get(top) || 0, Math.round(r.height))); }
@@ -174,7 +190,7 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
     const { root } = await browser.send('DOM.getDocument', { depth: 0 });
     const used = [];
     for (const key of ['1:0', '1:1']) {
-      const { nodeId } = await browser.send('DOM.querySelector', { nodeId: root.nodeId, selector: `.nwb-book > .nwb-sheet .nwb-page .nw-row[data-key="${key}"] .nw-ja` });
+      const { nodeId } = await browser.send('DOM.querySelector', { nodeId: root.nodeId, selector: `.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key="${key}"] .nw-ja` });
       const { fonts } = nodeId ? await browser.send('CSS.getPlatformFontsForNode', { nodeId }) : { fonts: [] };
       used.push(key + ':' + fonts.map(font => font.familyName + '×' + font.glyphCount).join('/'));
     }
@@ -198,11 +214,25 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
     await new Promise(resolve => setTimeout(resolve, 30));
   }
   assert.equal(await ev(`document.querySelectorAll('.nwb .nw-zh').length`), 0);
-  /* 中文版回来：原地补上，提示也不出现 */
-  await ev('releaseZh(); 1');
+  /* 中文版回来：原地补上，提示也不出现；换上时旧的一版叠在上面约 180 ms 淡出，不一帧硬换（逐帧看） */
+  await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await ev('recordSheets(); releaseZh(); 1');
   for (let i = 0; i < 100 && !(await ev(`document.querySelectorAll('.nwb .nw-zh').length > 0`)); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(await ev(`document.querySelector('.nwb .nw-zh')?.textContent.includes('第2话第')`), '中文版补上了');
   assert.equal(await ev('statusShown()'), false, '补中文版时不再打开提示');
+  await new Promise(resolve => setTimeout(resolve, 1300));
+  const frames = await ev('window.sheetFrames');
+  const fading = frames.filter(frame => frame.leaving !== null);
+  t.diagnostic(`补中文淡入：${fading.length} 帧，${fading.length ? fading.at(-1).t - fading[0].t : 0} ms，不透明度 ${fading.map(frame => frame.leaving.toFixed(2)).join(' ')}`);
+  assert.ok(fading.length >= 3, '换上中文时有好几帧是旧的一版在淡出');
+  assert.ok(fading.some(frame => frame.leaving > 0.2 && frame.leaving < 0.8), '淡出中间有半透明的帧');
+  assert.ok(fading.every((frame, i) => !i || frame.leaving <= fading[i - 1].leaving + 0.01), '一路变淡，不回弹');
+  const span = fading.at(-1).t - fading[0].t;
+  assert.ok(span >= 100 && span <= 400, `淡出持续约 180 ms（${span} ms）`);
+  assert.ok(frames.every(frame => frame.rows > 0), '每一帧书页上都有正文，没有空白帧');
+  assert.ok(fading.every(frame => frame.zh > 0), '淡出时下面已经是带中文的新一版');
+  assert.equal(frames.at(-1).sheets, 1, '淡完旧的一版拿掉');
+  await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 
   /* 翻到下一话：预取过，直接显示，不再发请求 */
   const before = (await ev('chapterCalls()')).length;

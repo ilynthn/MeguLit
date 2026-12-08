@@ -18,6 +18,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-stage { position: absolute; inset: 0; display: grid; place-items: center; padding: 52px 24px 44px; box-sizing: border-box; }
 .nwb-book { display: grid; place-items: center; }
 .nwb-sheet { position: relative; display: flex; }
+/* 同一话换正文时旧的那一版叠在新的上面淡出（novel-web-book.js crossFade）：两张占同一格 */
+.nwb-book > .nwb-sheet { grid-area: 1 / 1; }
+.nwb-sheet-leaving { z-index: 1; pointer-events: none; }
 .nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); perspective: 3400px; transform-style: preserve-3d; }
 .nwb-slot[data-side="left"] { perspective-origin: 100% 50%; }
 .nwb-slot[data-side="right"] { perspective-origin: 0 50%; }
