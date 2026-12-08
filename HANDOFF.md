@@ -231,6 +231,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | CI 失败修根因：Cardinal 启动 Edge 固定 5 s 等页面目标（CARDINAL_BROWSER_TARGET）、Page.enable 超时（altt-box-width-live） | — | t3/cardinal-launch-ready | 12-08 | 等 CI #2092 |
 | 魚魚棟 · Claude | CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） | — | t3/cardinal-timing-first-line | 12-08 | 等 CI #2097 |
 | 魚魚棟 · Claude | library-title-from-work 依赖 shell 的 MEGULIT_RELAY_BASE（后台查共享适配连 cn-api）：测试自己关 relay | — | t3/title-from-work-relay | 12-08 | 等 CI #2098 |
+| 魚魚棟 · Claude | CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） | — | t3/sentences-focus-landed | 12-08 | 等 CI #2107 |
 | 魚魚棟 · Claude | 书架网文阅读器「阅读设置」(Aa) 面板重组：一级只留主题/字号/模式方向，排版、全部主题进二级页；「对照」移到 ✦ 下「译文」页，一书一种译文来源；分段控件滑动过渡；中文/中日显示主副强调修正 | — | t3/8e469a09 | 12-08 | 等 CI #2011 |
 | 魚魚棟 · Claude | 清理死代码：可达性分析找未引用文件/导出、退役开关、重复实现、永不生效的 CSS，按目录小批 PR，不碰今晚其他会话在改的文件 | — | t3/dead-code-cleanup-1、t3/dead-code-web-modules、t3/dead-code-core-services、t3/dead-code-css | 12-08 | 等 CI #2003 #2010 #2009 #2024 #2040 #2050 #2053（#2040 等 #2010、#2024 合后 rebase） |
 | 魚魚棟 · Claude | 测试与正确性：bug 台账（docs/bug-ledger.md）、按模块根因的属性测试（validation/prop-*.test.cjs）、隐含前提审计（docs/assumptions-audit.md）；分模块小批 PR，被其他会话改的模块只加测试/记反例 | — | t3/property-tests-bug-ledger | 12-08 | 等 CI #2005 #2012 #2015 #2017 #2026 #2028 #2029（#2015/#2026/#2028 依次叠在 #2005 上） |
