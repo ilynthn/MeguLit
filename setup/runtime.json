@@ -2,11 +2,11 @@
     "version":  "1.0.0",
     "packs":  {
                   "base":  {
-                               "size":  112188374,
-                               "unpacked":  340484266,
-                               "sha256":  "DE25B4B093B7121D7DEDA7249DABEA6A486D08C61297481A0315BEAC44D243A4",
+                               "size":  159640398,
+                               "unpacked":  540909738,
+                               "sha256":  "411F1975FDA4DD841612F345697B98EB39E2201973DCAEAE203C52B2EBEF0ED3",
                                "urls":  [
-                                            "https://github.com/ilynthn/MeguLit/releases/download/runtime-v1.0.0/MeguLit-runtime-base-v1.0.0.zip"
+                                            "https://github.com/ilynthn/MeguLit/releases/download/runtime-v1.0.1/MeguLit-runtime-base-v1.0.1.zip"
                                         ]
                            },
                   "reading":  {
