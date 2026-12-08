@@ -23,7 +23,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | profile-page-fast 第二次打开测试偶发「the game the relay adds fades in」：淡入改查页面跑完的动画，不靠逐帧采样 | — | t3/profile-fade-flaky | 12-08 | 在做 |
+| 魚魚棟 · Claude | profile-page-fast 第二次打开测试偶发「the game the relay adds fades in」：淡入改查页面跑完的动画，不靠逐帧采样 | — | t3/profile-fade-flaky | 12-08 | 等 CI #2110 |
 | 魚魚棟 · Claude | 书架小说阅读器三种模式「整体大小」：真实书本缩放、普通文档页宽、瀑布流栏宽，按模式保存，Ctrl+滚轮 / Ctrl+= / Ctrl+- 调整，保持首句 | — | t3/reader-size-settings | 12-08 | 等 CI #2014 |
 | 魚魚棟 · Claude | 设置「游戏档案：统一人名和称呼」：「用翻译模型完善游戏档案」默认打开；token 上限滑块加实时预览（示例档案里哪些角色和术语随每句发送、哪些被截掉，每句多带约多少 token） | — | t3/memory-profile-preview | 12-08 | 等合并 #1987 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
