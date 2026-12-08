@@ -122,8 +122,10 @@ def install_fakes():
         def get_layout(self):
             return self._layout
 
-        def set_text(self, text):
+        def set_text(self, text, scope=None, substitute=False, update=True):
             # engine-draw: Ren'Py lays the new text out again; here a row per paragraph, ruby readings and tags left out
+            if isinstance(text, list):
+                text = text[0]
             self.text_parameter, self.text = text, [text]
             visible = text if self.start is None else text[self.start:self.end]
             plain = re.sub(r'\{rt\}.*?\{/rt\}', '', visible)
@@ -265,6 +267,109 @@ def scenario_draw(fakes, ctl):
     renpy.exports.display_menu([('\u306f\u3044', 1), ('\u3044\u3044\u3048', 2), ('\u898b\u51fa\u3057', None)])
 
 
+def scenario_full(fakes, ctl, out):
+    # embedAll (draw.embedAll): MeguLit hides the game's text and the game shows only MeguLit's. The host plays the kernel:
+    # it answers the script's A:<kind> asks by writing the control file, as core/engine-draw.cjs does.
+    renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = fakes
+    core = sys._megulit_renpy
+    table = []
+
+    def control(rows):
+        body = u'#cfg roles=1 embed=1 zh=1 embedAll=1\r\n' + u''.join(u'%s\t%s\t%s\r\n' % r for r in rows)
+        with open(ctl, 'wb') as f:
+            f.write(body.encode('utf-16'))
+        core.ctl_at = 0
+    sys._megulit_renpy_ctl = ctl
+    sys._megulit_renpy_zh_font = 'zh.ttf'
+    control([])
+    sys._megulit_renpy_hide = lambda: True
+    shown = []  # every Text drawn: (its text, visible)
+    wrapped = Text.render
+
+    def watch(d, *a, **k):
+        rv = wrapped(d, *a, **k)
+        invisible = getattr(rv, 'alpha', 1.0) == 0.0 or (getattr(rv, 'uniforms', None) or {}).get('u_renpy_alpha', 1.0) == 0.0
+        shown.append((d.text_parameter, not invisible))
+        return rv
+    Text.render = watch
+
+    def screen(*texts):
+        root = Render()
+        window = root.blit(Render(), (100, 50))
+        for t, pos in texts:
+            window.blit(Render(t), pos)
+        return root
+
+    def frames(n=2):
+        for _ in range(n):
+            core.ctl_at = 0
+            renpy.display.render.render_screen(state['tree'], 1280, 720)
+
+    def asks():
+        return [l.split(' id=')[1] for l in out if ' role=system id=A:' in l and ' id=A:shown ' not in l]
+    # 1 a spoken line: nothing of it (or of the name) is visible before MeguLit's text comes
+    name = Text('\u6625\u9999', 20, ['\u6625\u9999'])
+    what = Text('\u4eca\u65e5\u306f\u6674\u308c', 24, ['\u4eca\u65e5\u306f\u6674\u308c'])
+    state['who'] = name
+    state['tree'] = screen((name, (60, 440)), (what, (60, 500)))
+    renpy.character.display_say('\u6625\u9999', '\u4eca\u65e5\u306f\u6674\u308c', say_show)
+    frames()
+    state['asked_1'] = asks()
+    # 2 the ruby comes first (the reader's first answer), then the Chinese
+    control([(u'\u4eca\u65e5\u306f\u6674\u308c', u'0:2:\u304d\u3087\u3046', u''), (u'\u6625\u9999', u'0:2:\u306f\u308b\u304b', u'')])
+    frames()
+    state['what_1'] = what.text_parameter
+    state['name_1'] = name.text_parameter
+    control([(u'\u4eca\u65e5\u306f\u6674\u308c', u'0:2:\u304d\u3087\u3046', u'\u4eca\u5929\u6674\u6717'), (u'\u6625\u9999', u'0:2:\u306f\u308b\u304b', u'')])
+    frames()
+    state['what_2'] = what.text_parameter
+    # rollback (or a load) runs the say statement again with new Text objects: MeguLit's text from their first frame
+    mark = len(shown)
+    name_again = Text('春香', 20, ['春香'])
+    what_again = Text('今日は晴れ', 24, ['今日は晴れ'])
+    state['who'] = name_again
+    state['tree'] = screen((name_again, (60, 440)), (what_again, (60, 500)))
+    renpy.character.display_say('春香', '今日は晴れ', say_show)
+    state['rollback'] = shown[mark:mark + 2]
+    state['asked_rollback'] = len(asks())
+    # 3 a menu: one caption has its text already, the other waits invisible and is asked for
+    control([(u'\u306f\u3044', u'', u'\u662f'), (u'\u4eca\u65e5\u306f\u6674\u308c', u'0:2:\u304d\u3087\u3046', u'\u4eca\u5929\u6674\u6717')])
+    a, b = Text('\u306f\u3044', 24, ['\u306f\u3044']), Text('\u3044\u3044\u3048', 24, ['\u3044\u3044\u3048'])
+    state['tree'] = screen((a, (400, 200)), (b, (400, 280)))
+    renpy.exports.display_menu([('\u306f\u3044', 1), ('\u3044\u3044\u3048', 2), ('\u898b\u51fa\u3057', None)])
+    state['caps'] = [a.text_parameter, b.text_parameter]
+    # 4 the history screen: a line said before this run (a loaded save) is hidden and asked for; one said now shows MeguLit's
+    store._history_list = [types.SimpleNamespace(who=None, what='\u6614\u306e\u53f0\u8a5e'), types.SimpleNamespace(who='\u6625\u9999', what='\u4eca\u65e5\u306f\u6674\u308c')]
+    old, again = Text('\u6614\u306e\u53f0\u8a5e', 22, ['\u6614\u306e\u53f0\u8a5e']), Text('\u4eca\u65e5\u306f\u6674\u308c', 22, ['\u4eca\u65e5\u306f\u6674\u308c'])
+    log_name = Text('\u6625\u9999', 18, ['\u6625\u9999'])
+    state['who'] = None
+    state['tree'] = screen((old, (100, 100)), (log_name, (100, 160)), (again, (100, 200)))
+    frames()
+    state['log'] = [old.text_parameter, again.text_parameter, log_name.text_parameter]
+    state['asked_2'] = asks()
+    # 5 MeguLit stops hiding (Alt+H, or it went away): every Text has its own text back and is drawn
+    state['restore_at'] = len(shown)
+    sys._megulit_renpy_hide = lambda: False
+    frames()
+    state['restored'] = [what.text_parameter, name.text_parameter, again.text_parameter, old.text_parameter]
+    state['tail'] = shown[-3:]
+    Text.render = wrapped
+    state['shown'] = shown
+
+
+def run_sink_full(script, ctl):
+    fakes = install_fakes()
+    out = []
+    sys._megulit_renpy_sink = out.append
+    src = open(script, 'rb').read().decode('utf-8')
+    exec(compile(src, script, 'exec'), {'__name__': '__main__'})
+    scenario_full(fakes, ctl, out)
+    st = fakes[7]
+    keep = ('rollback', 'asked_rollback', 'restore_at', 'asked_1', 'what_1', 'name_1', 'what_2', 'caps', 'log', 'asked_2', 'restored', 'tail', 'shown')
+    sys.stdout.buffer.write(json.dumps({'out': out, 'host': dict((k, st.get(k)) for k in keep)}).encode('utf-8'))
+    return 0
+
+
 def run_sink_draw(script, ctl):
     fakes = install_fakes()
     out = []
@@ -369,6 +474,8 @@ if __name__ == '__main__':
         sys.exit(run_sink(sys.argv[2]))
     if len(sys.argv) == 4 and sys.argv[1] == '--sink-draw':
         sys.exit(run_sink_draw(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) == 4 and sys.argv[1] == '--sink-full':
+        sys.exit(run_sink_full(sys.argv[2], sys.argv[3]))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':

@@ -295,6 +295,12 @@ module.exports={
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */
   embedTranslation:true,
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文，只显示 MeguLit 的」; Ren'Py, native/MeguLitRenpy.py) with embed on and the game's
+     text hidden, the game shows only MeguLit's text: the speaker's name (ruby), the menu captions and the history screen are
+     written back too, a Text waits invisible until its replacement comes (the engine asks for it: role=system id=A:<kind>),
+     and the reader answers in two steps (ruby at once, the Chinese when it comes). false = the kernel: only the dialogue line
+     is written back, names, captions and history are the game's own */
+  embedAll:false,
   /* the version layer's address table for an engine DLL that finds its draw functions by signature (MAGES: {engine:'mages',
      drawDialogue, drawGlyph, commit, clear, pages, stride, ...} module offsets); the DLL hooks only when the signature agrees.
      It also tells the kernel how to read the records (charset, canvas). null = the signature alone */

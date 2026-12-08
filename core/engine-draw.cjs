@@ -16,7 +16,7 @@ const MAX=64;
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
-function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
+function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {clear:Profiles.get(profile,'page.reportClear',false)===true,choiceFrames:Array.isArray(frames)?frames.filter(f=>typeof f==='string'&&f&&!/[\r\n]/.test(f)).slice(0,20):[],roles:Profiles.get(profile,'draw.roles',false)===true,...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),embed:Profiles.get(profile,'draw.embed',false)===true,zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null)))};}
 const withTable=t=>t?{table:t}:{};
 /* draw.engineTable (the version layer: this exe's addresses for an engine DLL that finds its functions by signature and
    checks them against the table, e.g. MAGES) -> one control-file line "#table <engine> key=value ..."; '' = none */
@@ -36,7 +36,7 @@ const clean=t=>String(t||'').replace(/\t/g,' ').replace(/\r?\n/g,'\u001f');
 /* ---- KiriKiri transport: %TEMP%\MeguLit\draw\<pid>.txt, UTF-16LE with BOM (both KiriKiri 2 and Z read it) ---- */
 function krkrControlPath(pid,tmp=os.tmpdir()){return path.join(tmp,'MeguLit','draw',(Number(pid)|0)+'.txt');}
 function krkrControlText(cfg,entries){
- const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)+(cfg.advhdInput===true?' advhdInput=1':'')+(cfg.cmvsInput===true?' cmvsInput=1':'')+(cfg.fvpInput===true?' fvpInput=1':'')+(cfg.minoriInput===true?' minoriInput=1':'')+(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')+(cfg.unityUiHide===true?' unityUiHide=1':'')];
+ const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)+(cfg.advhdInput===true?' advhdInput=1':'')+(cfg.cmvsInput===true?' cmvsInput=1':'')+(cfg.fvpInput===true?' fvpInput=1':'')+(cfg.minoriInput===true?' minoriInput=1':'')+(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')+(cfg.unityUiHide===true?' unityUiHide=1':'')+(cfg.embedAll===true?' embedAll=1':'')];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
  /* draw.hideNames: a '#' line, so an engine reader that does not know it skips it (the #cfg tokens are checked strictly) */
@@ -70,8 +70,15 @@ class EngineDraw{
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */
  line(rec){if(this.closed||!this.cfg.embed||!rec||rec.emb)return false;const k=keyOf(rec.text);if(!k||this.entries.has(k)||this.asked.has(k))return false;
   this.asked.add(k);if(this.asked.size>4*MAX)this.asked.delete(this.asked.values().next().value);this.onAsk({key:k,text:k,engine:rec.engine});return true;}
+ /* embedAll (draw.embedAll): the engine asks for a text it is about to show (role=system id=A:<kind>, kind line | name | choice | log)
+    and keeps it invisible until the answer comes. The engine asks for a text once (again only after MeguLit stopped and started
+    hiding, when an answer may have been dropped); one already in the table goes out once more */
+ ask(text,{role='line',engine=''}={}){if(this.closed||!this.cfg.embed||this.cfg.embedAll!==true)return false;const k=keyOf(text);if(!k)return false;
+  if(this.entries.has(k)){this.put(k,this.entries.get(k));return false;}
+  this.asked.add(k);if(this.asked.size>4*MAX)this.asked.delete(this.asked.values().next().value);this.onAsk({key:k,text:k,engine,role,early:true});return true;}
  put(key,{ruby=[],zh=''}={}){if(this.closed)return;const k=keyOf(key);if(!k)return;this.entries.delete(k);this.entries.set(k,{ruby,zh:String(zh||'')});
-  while(this.entries.size>MAX)this.entries.delete(this.entries.keys().next().value);if(this.cfg.embed)this.transport.write(this.cfg,this.entries);}
+  /* embedAll: a sentence that leaves the table may be asked for again (the engine keeps its own copy; a lost one would wait forever) */
+  while(this.entries.size>MAX){const old=this.entries.keys().next().value;this.entries.delete(old);if(this.cfg.embedAll===true)this.asked.delete(old);}if(this.cfg.embed)this.transport.write(this.cfg,this.entries);}
  stop(){this.closed=true;try{return this.transport.stop({terminal:true});}finally{this.entries.clear();this.asked.clear();}}
 }
 
@@ -103,9 +110,10 @@ class UiTracker{
    /* hidden=1 on a UI item: the engine layer took the game's own text off the screen (draw.hideNames), so the reader draws that row
       itself (art-text originalHidden), in the colour the engine reports */
    const hidden=rec.hidden===true,shown=hidden&&/^#[0-9a-f]{6}$/i.test(rec.color||'')?rows.map(r=>({...r,color:rec.color})):rows;
-   const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
+   const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
-    ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{})});
+    ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),
+    /* emb: the game drew MeguLit's text there (Ren'Py embedAll), the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});
   return out;
  }
 }
