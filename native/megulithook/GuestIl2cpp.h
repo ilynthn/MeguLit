@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+// MeguLit 2026-12-08 (yuzu: any Unity game, not only the titles in LunaHook's table). A Unity game on the Switch is IL2CPP: every
+// text on screen goes through a handful of managed setters (TMPro.TMP_Text.set_text / SetText, UnityEngine.UI.Text.set_text),
+// whose argument is the System.String the component draws. Their addresses differ per game and per version, but the IL2CPP
+// runtime keeps a MethodInfo for each method of every class it has initialised, and the layout of that record is the same in
+// every game of one IL2CPP generation:
+//
+//   MethodInfo   methodPointer, [virtualMethodPointer from metadata v29 on], invoker, name, klass, ...
+//   Il2CppClass  image, gc_desc, name, namespaze, ...
+//
+// `name` points at the method's name in the metadata string table, which holds each name once. So: find the names in guest
+// memory, find the pointers to them, read the class behind each and keep the ones that are text setters. No address is written
+// down per game, and nothing is called in the guest.
+// Pure logic over a list of readable memory runs: selftest/guestil2cpp.cpp drives this exact code on a made-up image.
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace MeguLitGuestIl2cpp
+{
+  struct Run
+  {
+    uint64_t gva; // guest address of the first byte
+    const uint8_t *host;
+    size_t size;
+  };
+  struct Memory
+  {
+    std::vector<Run> runs; // sorted by gva, not overlapping
+    const uint8_t *At(uint64_t gva, size_t n) const
+    {
+      auto it = std::upper_bound(runs.begin(), runs.end(), gva, [](uint64_t v, const Run &r)
+                                 { return v < r.gva; });
+      if (it == runs.begin())
+        return nullptr;
+      --it;
+      return gva - it->gva <= it->size && n <= it->size - (gva - it->gva) ? it->host + (gva - it->gva) : nullptr;
+    }
+    bool Pointer(uint64_t gva, uint64_t &out) const
+    {
+      auto p = At(gva, 8);
+      if (!p)
+        return false;
+      memcpy(&out, p, 8);
+      return true;
+    }
+    // a short zero-terminated ASCII name
+    bool Name(uint64_t gva, std::string &out, size_t max = 48) const
+    {
+      out.clear();
+      for (size_t i = 0; i <= max; i++)
+      {
+        auto p = At(gva + i, 1);
+        if (!p)
+          return false;
+        if (!*p)
+          return !out.empty();
+        if (*p < 0x20 || *p > 0x7e)
+          return false;
+        out.push_back((char)*p);
+      }
+      return false;
+    }
+  };
+
+  // A managed text setter: `method` is the guest address of its code, the string is its first argument after `this`.
+  struct Setter
+  {
+    uint64_t method;
+    std::string space, klass, name;
+    bool operator==(const Setter &o) const { return method == o.method; }
+  };
+  inline bool TextClass(const std::string &space, const std::string &klass)
+  {
+    if (space == "TMPro")
+      return klass == "TMP_Text" || klass == "TextMeshProUGUI" || klass == "TextMeshPro";
+    if (space == "UnityEngine.UI")
+      return klass == "Text";
+    return space == "UnityEngine" && klass == "TextMesh";
+  }
+
+  // Guest addresses of a name that stands alone in a string table ("\0name\0").
+  inline void Names(const Memory &m, const char *name, std::vector<uint64_t> &out)
+  {
+    size_t len = strlen(name) + 1; // with its terminator
+    for (auto &r : m.runs)
+    {
+      if (r.size < len + 1)
+        continue;
+      const uint8_t *p = r.host + 1, *last = r.host + r.size - len; // the last place the name still fits
+      while (p <= last && (p = (const uint8_t *)memchr(p, name[0], (size_t)(last - p) + 1)) != nullptr)
+      {
+        if (!p[-1] && !memcmp(p, name, len))
+          out.push_back(r.gva + (uint64_t)(p - r.host));
+        p++;
+      }
+    }
+  }
+
+  // The MethodInfo records of the text setters. Code lies in [codeLo, codeHi): a record whose method pointer is elsewhere is not
+  // a record.
+  inline std::vector<Setter> TextSetters(const Memory &m, uint64_t codeLo, uint64_t codeHi)
+  {
+    std::vector<Setter> found;
+    std::vector<uint64_t> names;
+    Names(m, "set_text", names);
+    Names(m, "SetText", names);
+    if (names.empty())
+      return found;
+    std::sort(names.begin(), names.end());
+    uint64_t lo = names.front(), hi = names.back();
+    for (auto &r : m.runs)
+    {
+      size_t skip = (size_t)((8 - (r.gva & 7)) & 7);
+      for (size_t at = skip; at + 8 <= r.size; at += 8)
+      {
+        uint64_t v;
+        memcpy(&v, r.host + at, 8);
+        if (v < lo || v > hi || !std::binary_search(names.begin(), names.end(), v))
+          continue;
+        uint64_t field = r.gva + at; // MethodInfo::name
+        for (uint64_t before : {(uint64_t)0x10, (uint64_t)0x18})
+        {
+          uint64_t method, klass, className, spaceName;
+          if (!m.Pointer(field - before, method) || method < codeLo || method >= codeHi || (method & 3))
+            continue;
+          if (!m.Pointer(field + 8, klass) || !m.Pointer(klass + 0x10, className) || !m.Pointer(klass + 0x18, spaceName))
+            continue;
+          Setter s;
+          s.method = method;
+          if (!m.Name(className, s.klass) || !m.Name(spaceName, s.space) || !m.Name(v, s.name) || !TextClass(s.space, s.klass))
+            continue;
+          if (std::find(found.begin(), found.end(), s) == found.end())
+            found.push_back(s);
+          break;
+        }
+      }
+    }
+    return found;
+  }
+
+  // The class of a managed object is System.String (an object starts with its Il2CppClass pointer).
+  inline bool IsString(const Memory &m, uint64_t object)
+  {
+    uint64_t klass, className, spaceName;
+    std::string name, space;
+    return m.Pointer(object, klass) && m.Pointer(klass + 0x10, className) && m.Pointer(klass + 0x18, spaceName) && m.Name(className, name) &&
+           m.Name(spaceName, space) && name == "String" && space == "System";
+  }
+}
