@@ -38,6 +38,7 @@ function speakerName(raw){const n=String(raw||'').replace(/[\x00-\x1f]/g,'').rep
    a quote with a line break, ideographic space or colon in between, and – for names already seen – 名前「…」 and a bare
    名前 line. Returns {name,text}; text is '' when the string was only a name. */
 /* side-stream text waits this long for the dialogue line of the same moment before it may be art text */const AUX_ART_DELAY_MS=120;/* a name-like side-stream text this soon after a quoted line without a speaker is that line's name (noteAuxName) */const AUX_NAME_LATE_MS=400;/* a side-stream line from further back than this many lines, with no line for this long after it, is a screen of past lines (pastScreenAux) */const PAST_LINE_AGE=30,PAST_SCREEN_MS=800;
+/* a line of this many characters (no white space) is a sentence for the glued-LOG rule below; 「うん」 / 「はい」 are not */const GLUED_SENTENCE=6;
 /* OCR read lines (2026-11-19): a read group waits this long for the rest of the screen's groups; this many groups at once is a menu or settings page; a hook line this recent is current; the same text again within this long is the same screen */
 const HOOK_RETRY_MAX=6,HOOK_ATTACH_GRACE_MS=45000,OCR_LINE_SETTLE_MS=500,OCR_LINE_MAX_BLOCKS=4,OCR_LINE_QUIET_MS=5000,OCR_LINE_REPEAT_MS=60000,OCR_LINE_STALE_MS=60000,OCR_LINE_HOLD_MS=6000,OCR_LINE_EMPTY_MS=1500;
 const OCR_NOTICE=Symbol('confirmed OCR notice');
@@ -1122,7 +1123,7 @@ class HookNative{
   // earlier, several within a second. Two or more earlier lines (other than the current one) inside one second mark the
   // LOG: those lines are neither read nor recorded and the reader hides; it returns after 1.5 s without replays or at
   // the first new line. A single repeated line (a script repeating itself) is read as usual.
-  {const L=this.nativeLog||(this.nativeLog={seen:new Map(),hits:[],active:false,timer:null}),now=this.now(),key=text.replace(/\s+/g,'');
+  {const L=this.nativeLog||(this.nativeLog={seen:new Map(),hits:[],active:false,timer:null}),now=this.now(),key=text.replace(/\s+/g,''),progressWas=L.progressAt;
    /* 2026-11-19 (ISLAND with its own hook: a page relayout sends the page's earlier lines again, 「わお…」 after 「いやっほう…」, a
       whole NVL page after its newest line; 96 false LOGs paused reading and 14 of 20 lines were never shown, also in v1.4.16) the
       LOG is told by evidence, not by any repeat: earlier lines read lately (the last 40) arriving while the story has not moved
@@ -1139,6 +1140,19 @@ class HookNative{
    const stash=L.stash||(L.stash=[]);
    const end=(keep)=>{if(!L.active)return;L.active=false;clearTimeout(L.timer);L.timer=null;if(!keep)stash.length=0;else L.stashAt=this.now();this.trace('native log closed');this.notify({hookNativeLog:false});};
    if(stash.length&&!L.active&&now-(L.stashAt||0)>10000)stash.length=0;
+   /* 2026-12-08 (live 千恋＊万花, KiriKiri Z + TextRender, 1.4.37: opening the game's backlog showed 「え？　あ、そうでしたね」「そろそろ着きますけど、どこで
+      止めますか？」飛び起きた俺は…「お客さんってば」 as ONE new line over the backlog). The backlog decodes its visible entries again in one burst and the
+      bridge hands the burst over as a single text: five earlier lines glued together, so no key above matched an earlier line. A text made of
+      nothing but lines read lately (the last 40, as above), at least two of them real sentences, arriving while the story has not moved on
+      for 2 s (the same evidence as above), is the LOG. Short lines alone (「うん」「はい」) never make one: a new line built of them is read. */
+   /* the 2 s without progress keeps a page the game draws again right after its newest line from being taken for the LOG; such a page always
+      holds the line read last (or is a part of it). A text of earlier sentences outside it is no page drawn again (live 千恋＊万花 22:43:25Z: a line not in the story
+      came 0.4 s before the backlog's entries) */
+   const lastRead=recent.length?recent[recent.length-1]:'',quiet=L.active||now-(progressWas||0)>=2000||!!lastRead&&!key.includes(lastRead)&&!lastRead.includes(key);
+   if(!L.seen.has(key)&&key.length>=12&&quiet&&HookNative.gluedLines(key,recent)){
+    L.progressAt=progressWas; /* a replay is no progress of the story */
+    if(!L.active){L.active=true;L.held=null;this.trace('native log detected (earlier lines glued in one text); reading paused');this.notify({hookNativeLog:true});}
+    clearTimeout(L.timer);L.timer=setTimeout(()=>end(true),1500);L.timer.unref?.();return;}
    if(stash.length&&L.bypass!==key){const i=recent.lastIndexOf(stash[stash.length-1].key),j=recent.lastIndexOf(L.lastKey);
     /* lines from well before the last line read (not a LOG, which ends at it) followed by the line after them: the story started again */
     if(i>=0&&j>=0&&i<j-1&&recent[i+1]===key){const lines=stash.splice(0);this.trace('native log was a story restart; '+lines.length+' line(s) read');if(L.active)end(true);this.stashFlush=true;try{for(const x of lines){L.bypass=x.key;L.lastKey=x.key;this.source(x.m,x.name);}}finally{this.stashFlush=false;}L.lastKey=lines.length?lines[lines.length-1].key:L.lastKey;return this.source(m,name);}}
@@ -1767,6 +1781,11 @@ class HookNative{
   const now=this.now(),late=!!this.nameLate&&now-this.nameLate.at<AUX_NAME_LATE_MS,A=(this.auxNames||[]).filter(x=>now-x.at<2000);A.push({text:n,at:now,late});if(A.length>24)A.shift();this.auxNames=A;
   if(late&&!this.nameLateTimer){this.nameLateTimer=setTimeout(()=>{this.nameLateTimer=null;this.resolveLateName();},60);this.nameLateTimer.unref?.();}}
  static pickAuxName(A){const count=new Map();for(const x of A)count.set(x.text,(count.get(x.text)||0)+1);let best=null;for(const x of A)if(!best||count.get(x.text)>=count.get(best.text))best=x;return best;}
+ /* the text is exactly some of these lines, one after the other (their keys: no white space), and at least two of them are sentences of
+    GLUED_SENTENCE characters or more. `lines` is the short list of lines read lately, so the walk is a few string compares */
+ static gluedLines(key,lines){const n=key.length,own=[...new Set(lines)].filter(l=>typeof l==='string'&&l.length>=2&&l.length<=n),long=new Int32Array(n+1).fill(-1);long[0]=0;
+  for(let p=0;p<n;p++){if(long[p]<0)continue;for(const line of own){const l=line.length;if(p+l>n||!key.startsWith(line,p))continue;const v=long[p]+(l>=GLUED_SENTENCE?1:0);if(v>long[p+l])long[p+l]=v;}}
+  return long[n]>=2;}
  /* 2026-11-29 (群友: 人名也会被隐藏; owner: 分引擎) an engine that declares where its speaker name comes from (profile hide.nameChannel) keeps the
     game's own name plate out of the hide; for every other engine, while the game's text is hidden (not read mode, not the game drawing
     the translation itself), the reader shows the speaker it knows just above its own line */
