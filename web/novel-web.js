@@ -840,7 +840,10 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   }
 
   function onKey(event) {
-    if (!alive || view !== 'read' || !book || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (!alive || view !== 'read' || !book || event.isComposing) return;
+    /* Ctrl + = / − / 0：阅读页的整体大小（不让整个页面跟着缩放） */
+    if (event.ctrlKey && book.sizeKey(event)) { event.preventDefault(); return; }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (book.key(event)) { event.preventDefault(); return; }
     if (/^(?:INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !['radio', 'checkbox', 'range'].includes(document.activeElement.type)) return;
     if (/^[12]$/.test(event.key)) {

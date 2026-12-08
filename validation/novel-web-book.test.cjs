@@ -901,6 +901,234 @@ test('网文阅读页的每屏页数：普通文档一到四页、自动、竖�
   }
 });
 
+/* 店主 2026-12-08：「书架这边的书三种显示形态都应该可以让用户自己设置大小，不是字体大小，是整个书或者文档或者瀑布的大小」。
+   三种模式各有一个「整体大小」：真实书本是整本书等比缩放（页边、书口跟着缩，字号不变），普通文档是页宽，瀑布流是栏宽；
+   默认「适应窗口」= 原来的样子；按模式各存一套，「这个模式全部恢复默认」也恢复它；拖动时以当前首句为锚；
+   普通文档「自动」页数按设定的页宽算，固定页数放不下时页宽自动收并提示；Ctrl + = / − / 0 和 Ctrl + 滚轮调整。 */
+test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流栏宽，按模式存，缩放不丢位置', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-size-'));
+  let browser;
+  const ev = expression => browser.evaluate(expression);
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const shot = async name => {
+    if (!shots) return;
+    fs.mkdirSync(shots, { recursive: true });
+    const { data } = await browser.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  /* 拖「整体大小」滑块；点「适应窗口」 */
+  const resize = async value => {
+    await ev(`(() => { if (!document.querySelector('[data-nwb-drawer][data-kind="settings"]:not([hidden])')) book().openDrawer('settings');
+      const input = document.querySelector('[data-nwb-size] input'); input.value = '${value}'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await wait(200);
+    return ev('settle()');
+  };
+  const fit = async () => { await ev(`document.querySelector('[data-nwb-size-mode] [data-value="fit"]').click()`); await wait(200); return ev('settle()'); };
+  const ctrl = async (key, code = '') => { const prevented = await ev(`!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`); await wait(200); await ev('settle()'); return prevented; };
+  const PAGES = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => { const r = page.getBoundingClientRect(), body = page.querySelector('.nwb-body');
+    return { page: Number(page.dataset.page ?? -1), w: Math.round(r.width), h: Math.round(r.height), inset: body ? Math.round(body.getBoundingClientRect().left - r.left) : 0 }; })`;
+  /* 锚点那一句所在的页在屏上 */
+  const anchorShown = async ({ anchor, offset }) => {
+    const shown = (await ev(PAGES)).map(page => page.page);
+    const page = await ev(`(() => { const starts = book().pageStarts(), offsets = book().pageOffsets(); let found = 0; starts.forEach((start, i) => { if (start < ${anchor} || (start === ${anchor} && offsets[i] <= ${offset})) found = i; }); return found; })()`);
+    return shown.includes(page);
+  };
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+    if (errorText) throw Error(errorText);
+    for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await wait(25);
+    await ev(`localStorage.clear()`);
+    await ev('mount(0)');
+
+    /* ---------- 普通文档：页宽 ---------- */
+    let state = await ev(`pick('view','doc')`);
+    assert.deepEqual(['book', 'doc', 'flow'].map(view => 0), await ev(`['book', 'doc', 'flow'].map(view => prefs().layout[view].scale)`), '三种模式默认都是「适应窗口」');
+    assert.equal(await ev(`document.querySelector('[data-nwb-size-mode] [aria-pressed="true"]').dataset.value`), 'fit', '设置里默认选着「适应窗口」');
+    const fitDoc = await ev(PAGES);
+    await ev("document.querySelector('[data-nwb-size-row]').scrollIntoView({ block: 'start' })");
+    await shot('size-settings');
+    await ev('book().closeDrawer()');
+    await shot('size-doc-default');
+    /* 自动页数按页宽算：1920 宽（可用 1872，页缝 28）400 → 4 页，600 → 3 页，900 → 2 页，1400 → 1 页 */
+    for (const [width, n] of [[400, 4], [600, 3], [900, 2], [1400, 1]]) {
+      state = await resize(width);
+      const shown = await ev(PAGES);
+      assert.equal(state.cols, n, `页宽 ${width}：自动并排 ${n} 页`);
+      assert.ok(shown.every(page => page.w === width), `页宽 ${width}：每页都是 ${width} 宽（${shown.map(page => page.w)}）`);
+      assert.equal(await ev('overflowing()'), 0, `页宽 ${width}：不溢出`);
+      assert.equal(await ev('prefs().layout.doc.scale'), width, `页宽 ${width} 存进普通文档的版式`);
+      if (width === 400 || width === 1400) { await ev('book().closeDrawer()'); await shot(`size-doc-${width === 400 ? 'small' : 'large'}`); }
+    }
+    /* 固定三页而页宽 900 放不下：页宽收到放得下，设置里提示 */
+    await ev(`book().openDrawer('settings')`);
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="3"]').click()`);
+    await wait(200);
+    state = await resize(900);
+    assert.equal(state.cols, 3, '固定三页');
+    const squeezed = await ev(PAGES);
+    assert.ok(squeezed.every(page => page.w < 900 && page.w > 500), `放不下时页宽自动收（${squeezed.map(page => page.w)}）`);
+    assert.ok(squeezed.at(-1).w * 3 + 56 <= 1920 - 48, '三页都在窗口里');
+    assert.match(await ev(`document.querySelector('[data-nwb-size-now]').textContent`), /窗口放不下/, '设置里提示放不下、已收小');
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="0"]').click()`);
+    await wait(200);
+
+    /* 拖大小以当前首句为锚：来回改几次还在同一句，那一句一直在屏上 */
+    state = await resize(600);
+    await ev(`book().jumpTo(Math.floor(book().state().pages / 2))`);
+    const anchor = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    for (const width of [400, 1000, 700, 1600, 520, 600]) {
+      state = await resize(width);
+      assert.deepEqual({ anchor: state.anchor, offset: state.offset }, anchor, `页宽改到 ${width} 后还是那一句`);
+      assert.ok(await anchorShown(anchor), `页宽改到 ${width} 后那一句所在的页在屏上`);
+    }
+
+    /* 快捷键：Ctrl + = / Ctrl + − 一下 40px，Ctrl + 0 回到适应窗口；都拦下了不让整个页面缩放 */
+    assert.equal(await ctrl('='), true, 'Ctrl + = 被阅读页接住');
+    assert.equal(await ev('prefs().layout.doc.scale'), 640, 'Ctrl + = 页宽加一档');
+    assert.equal(await ctrl('-'), true);
+    assert.equal(await ctrl('-'), true);
+    assert.equal(await ev('prefs().layout.doc.scale'), 560, 'Ctrl + − 页宽减一档');
+    /* Ctrl + 滚轮 */
+    const center = await ev(`(() => { const r = document.querySelector('.nwb-book').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await browser.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: center.x, y: center.y, deltaX: 0, deltaY: -120, modifiers: 2 });
+    await wait(250);
+    await ev('settle()');
+    assert.equal(await ev('prefs().layout.doc.scale'), 600, 'Ctrl + 滚轮往上：页宽加一档');
+    assert.equal(await ev('book().state().cursor'), (await ev('book().state()')).cursor, 'Ctrl + 滚轮不翻页');
+    assert.deepEqual(await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())'), anchor, 'Ctrl + 滚轮后还是那一句');
+    assert.equal(await ctrl('0'), true);
+    assert.equal(await ev('prefs().layout.doc.scale'), 0, 'Ctrl + 0 回到适应窗口');
+    assert.deepEqual((await ev(PAGES)).map(page => page.w), fitDoc.map(page => page.w), '适应窗口和原来一样');
+
+    /* 页面高度：默认适应窗口高度；选了比例，页高 = 页宽 × 比例，高过窗口就等比收窄；改比例也以首句为锚 */
+    assert.equal(await ev('prefs().layout.doc.ratio'), 'fit', '页面高度默认适应窗口');
+    const ratio = async value => { await ev(`book().openDrawer('settings')`); await ev(`document.querySelector('[data-nwb-ratio] [data-value="${value}"]').click()`); await wait(200); return ev('settle()'); };
+    const innerH = await ev('innerHeight');
+    state = await resize(600);
+    await ev(`book().jumpTo(Math.floor(book().state().pages / 2))`);
+    const ratioAnchor = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    for (const [value, r] of [['iso', Math.SQRT2], ['3:4', 4 / 3], ['16:9', 9 / 16]]) {
+      state = await ratio(value);
+      const shown = await ev(PAGES);
+      assert.ok(shown.every(page => page.w === 600 && Math.abs(page.h - 600 * r) <= 1), `页宽 600、${value}：页高 ${Math.round(600 * r)}（${shown.map(page => page.w + '×' + page.h)}）`);
+      assert.equal(await ev('overflowing()'), 0, `${value} 不溢出`);
+      assert.deepEqual({ anchor: state.anchor, offset: state.offset }, ratioAnchor, `改成 ${value} 后还是那一句`);
+      assert.ok(await anchorShown(ratioAnchor), `改成 ${value} 后那一句在屏上`);
+      assert.equal(await ev('prefs().layout.doc.ratio'), value, `${value} 存进普通文档的版式`);
+      if (value === '16:9') { await ev('book().closeDrawer()'); await shot('size-doc-16x9'); }
+    }
+    /* A4 + 页宽 900：1080 高的窗口放不下 900 × 1273，等比收窄，提示已收小 */
+    await ratio('iso');
+    state = await resize(900);
+    let tall = await ev(PAGES);
+    assert.ok(tall.every(page => page.w < 900 && page.h <= innerH && Math.abs(page.h - page.w * Math.SQRT2) <= 2), `A4 页宽 900 放不下：等比收到 ${tall.map(page => page.w + '×' + page.h)}`);
+    assert.equal((await ev('book().size()')).clamped, true, 'A4 页宽 900 记成已收小');
+    assert.match(await ev(`document.querySelector('[data-nwb-size-now]').textContent`), /窗口放不下.*\d+ × \d+ px/, '设置里写着收小后的宽 × 高');
+    await ev('book().closeDrawer()');
+    await shot('size-doc-a4');
+    /* 适应窗口宽度 + A4：页宽不超过「窗口高 / √2」 */
+    await ctrl('0');
+    tall = await ev(PAGES);
+    assert.ok(tall.every(page => page.h <= innerH && Math.abs(page.h - page.w * Math.SQRT2) <= 2), `适应窗口宽度 + A4 也按比例（${tall.map(page => page.w + '×' + page.h)}）`);
+    await ratio('fit');
+    assert.deepEqual((await ev(PAGES)).map(page => page.w), fitDoc.map(page => page.w), '页面高度回到适应窗口后和原来一样');
+    /* 全部恢复默认也恢复页面高度 */
+    await ratio('16:9');
+    await ev(`document.querySelector('[data-nwb-reset-all]').click()`);
+    await wait(200);
+    await ev('settle()');
+    assert.deepEqual([await ev('prefs().layout.doc.ratio'), await ev('prefs().layout.doc.scale')], ['fit', 0], '普通文档全部恢复默认：页宽和页面高度都回到适应窗口');
+
+    /* ---------- 真实书本：整本书等比缩放 ---------- */
+    state = await ev(`pick('view','book')`);
+    assert.equal(await ev('prefs().layout.book.scale'), 0, '书本还是适应窗口，不受普通文档影响');
+    const fitBook = await ev(PAGES);
+    await ev('book().closeDrawer()');
+    await shot('size-book-default');
+    state = await resize(60);
+    let spreadPages = await ev(PAGES);
+    assert.ok(spreadPages.every(page => page.h === 432 && page.w === Math.round(432 * 0.7)), `60%：页高 432、宽高比 0.7（${JSON.stringify(spreadPages)}）`);
+    assert.ok(spreadPages.every(page => Math.abs(page.inset - 44 * 0.6) <= 1), `60%：页边跟着缩到 ${44 * 0.6}（${spreadPages.map(page => page.inset)}）`);
+    assert.equal(state.spread, true, '60%：宽窗口还是双页摊开');
+    assert.equal(await ev('overflowing()'), 0, '60% 不溢出');
+    await ev('book().closeDrawer()');
+    await shot('size-book-small');
+    state = await resize(200);
+    spreadPages = await ev(PAGES);
+    assert.ok(spreadPages.every(page => page.h <= 1080 && page.h > fitBook[0].h), `200%：收到窗口放得下（${spreadPages.map(page => page.h)}）`);
+    assert.equal((await ev('book().size()')).clamped, true, '200% 放不下，记成已收小');
+    assert.match(await ev(`document.querySelector('[data-nwb-size-now]').textContent`), /窗口放不下/);
+    await ev('book().closeDrawer()');
+    await shot('size-book-large');
+    state = await resize(80);
+    const bookAnchor = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    await ev(`book().jumpTo(Math.floor(book().state().pages / 2))`);
+    const bookMid = await ev('(({ anchor, offset }) => ({ anchor, offset }))(book().state())');
+    assert.notDeepEqual(bookMid, bookAnchor);
+    for (const pct of [55, 120, 70, 80]) {
+      state = await resize(pct);
+      assert.deepEqual({ anchor: state.anchor, offset: state.offset }, bookMid, `书本改到 ${pct}% 后还是那一句`);
+      assert.ok(await anchorShown(bookMid), `书本改到 ${pct}% 后那一句在屏上`);
+    }
+    /* 「这个模式全部恢复默认」也恢复大小 */
+    await ev(`document.querySelector('[data-nwb-reset-all]').click()`);
+    await wait(200);
+    await ev('settle()');
+    assert.equal(await ev('prefs().layout.book.scale'), 0, '书本全部恢复默认：大小回到适应窗口');
+    assert.deepEqual((await ev(PAGES)).map(page => [page.w, page.h]), fitBook.map(page => [page.w, page.h]), '恢复默认后和原来一样大');
+
+    /* ---------- 瀑布流：栏宽 ---------- */
+    state = await ev(`pick('view','flow')`);
+    const column = () => ev(`Math.round(document.querySelector('.nwb-flow-inner').getBoundingClientRect().width)`);
+    assert.equal(await column(), 900, '瀑布流默认栏宽和原来一样');
+    await ev('book().closeDrawer()');
+    await shot('size-flow-default');
+    await ev(`(() => { const flow = document.querySelector('.nwb-flow'), block = document.querySelector('.nwb-flow-inner [data-ord="40"]'); flow.scrollTop += block.getBoundingClientRect().top - flow.getBoundingClientRect().top - 24; })()`);
+    await wait(200);
+    const flowAnchor = (await ev('book().state()')).anchor;
+    assert.ok(flowAnchor >= 38 && flowAnchor <= 40, `瀑布流滚到第 40 段附近（${flowAnchor}）`);
+    const blockTop = ord => ev(`Math.round(document.querySelector('.nwb-flow-inner [data-ord="${ord}"]').getBoundingClientRect().top - document.querySelector('.nwb-flow').getBoundingClientRect().top)`);
+    for (const width of [480, 1600, 700, 1200, 480]) {
+      await resize(width);
+      assert.equal(await column(), width, `栏宽 ${width}`);
+      assert.equal((await ev('book().state()')).anchor, flowAnchor, `栏宽改到 ${width} 后还是那一句`);
+      const top = await blockTop(flowAnchor);
+      assert.ok(top >= -4 && top < 200, `栏宽改到 ${width} 后那一句在屏幕上方（${top}）`);
+      if (width === 480 || width === 1600) { await ev('book().closeDrawer()'); await shot(`size-flow-${width === 480 ? 'small' : 'large'}`); }
+    }
+    assert.equal(await ev('prefs().layout.flow.scale'), 480, '栏宽存进瀑布流的版式');
+    await resize(1800);
+    assert.equal(await column(), 1800, '栏宽 1800');
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await wait(400);
+    assert.ok(await column() <= 1280, '窗口比栏窄时栏收到窗口');
+    assert.equal((await ev('book().size()')).clamped, true, '记成已收小');
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    await wait(400);
+    await ev(`book().openDrawer('settings')`);
+    await fit();
+    assert.equal(await column(), 900, '适应窗口回到原来的栏宽');
+
+    /* 各存各的：普通文档恢复默认过（Ctrl + 0），书本恢复默认过，瀑布流适应窗口；再给普通文档设一个，换模式不串 */
+    await ev(`pick('view','doc')`);
+    await resize(520);
+    await ev(`pick('view','book')`);
+    assert.equal(await ev('prefs().layout.book.scale'), 0);
+    assert.equal(await ev('prefs().layout.doc.scale'), 520, '普通文档的页宽单独存');
+    await ev(`pick('view','doc')`);
+    assert.ok((await ev(PAGES)).every(page => page.w === 520), '切回普通文档用它自己的页宽');
+    t.diagnostic(`fit doc=${fitDoc.map(page => page.w)} book=${fitBook.map(page => page.h)}`);
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+});
+
 /* 店主 2026-12-06（1.4.34 实测）：书架阅读页右上的 ✦ 在书页上弹出游戏里那个「MeguLit」悬浮面板，盖住书页、和右侧的阅读设置叠在一起，
    「点这个就没必要弹出个悬浮窗了啊 书架就直接做进去成二级菜单」。现在 ✦ 在右侧侧栏里打开：一级是 翻译 / 学习 / 语音 / 外观，
    点进去是那一页，还是点读层同一个设置面板、同一个保存。这里跑真的点读层（library.html + 阅读层模块），后端换成替身。 */

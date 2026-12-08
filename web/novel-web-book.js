@@ -11,10 +11,22 @@ import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, e
 
 export const VIEWS = ['book', 'flow', 'doc'];
 export const LAYOUT_DEFAULTS = Object.freeze({
-  book: Object.freeze({ size: 18, track: 0.04, lh: 1.8, para: 0.3, margin: 44, cols: 0 }),
-  flow: Object.freeze({ size: 19, track: 0.02, lh: 1.9, para: 0.9, margin: 48 }),
-  doc: Object.freeze({ size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56, cols: 0, step: 'screen' }),
+  book: Object.freeze({ size: 18, track: 0.04, lh: 1.8, para: 0.3, margin: 44, cols: 0, scale: 0 }),
+  flow: Object.freeze({ size: 19, track: 0.02, lh: 1.9, para: 0.9, margin: 48, scale: 0 }),
+  doc: Object.freeze({ size: 18, track: 0.02, lh: 1.85, para: 0.6, margin: 56, cols: 0, step: 'screen', scale: 0, ratio: 'fit' }),
 });
+/* 整体大小（scale，0 = 适应窗口），和版式一起按模式存：书本是百分比（100% = 页高 720px，宽高等比，页边和书脊跟着缩，字号不变），
+   普通文档是每页的宽度、瀑布流是正文那一栏的宽度（竖排是栏高），单位 px。[最小, 最大, 步长, 快捷键一下走多少] */
+export const SIZE_RANGE = Object.freeze({ book: Object.freeze([50, 200, 5, 10]), doc: Object.freeze([280, 1600, 20, 40]), flow: Object.freeze([360, 1800, 20, 40]) });
+const BOOK_BASE_H = 720;
+/* 普通文档的页面比例（高 / 宽）：fit = 高度适应窗口；A4 和文库本（A6）同是 1:√2；3:4 像平板竖放；16:9 横向。比例定了页高 = 页宽 × 比例，高过窗口就等比收窄 */
+export const PAGE_RATIOS = Object.freeze({ fit: 0, iso: Math.SQRT2, '3:4': 4 / 3, '16:9': 9 / 16 });
+export function cleanScale(view, value) {
+  const n = Number(value);
+  if (!n || !Number.isFinite(n) || !SIZE_RANGE[view]) return 0;
+  const [min, max, step] = SIZE_RANGE[view];
+  return Math.min(max, Math.max(min, Math.round(n / step) * step));
+}
 /* 每屏页数（0 = 自动），和版式一起按模式存：书本最多摊开两页，普通文档最多并排四页 */
 export const PAGE_COLUMNS = Object.freeze({ book: Object.freeze([0, 1, 2]), doc: Object.freeze([0, 1, 2, 3, 4]) });
 const DOC_GAP = 28, DOC_MAX_W = 900, DOC_MIN_W = 280;
@@ -48,6 +60,8 @@ export function cleanBookPrefs(prefs, saved = {}) {
     }
     if (PAGE_COLUMNS[view]) prefs.layout[view].cols = from.cols == null ? (view === 'doc' && existing ? 1 : 0) : PAGE_COLUMNS[view].includes(Number(from.cols)) ? Number(from.cols) : 0;
     if (view === 'doc') prefs.layout[view].step = from.step === 'page' ? 'page' : 'screen';
+    prefs.layout[view].scale = cleanScale(view, from.scale);
+    if (view === 'doc') prefs.layout[view].ratio = Object.hasOwn(PAGE_RATIOS, from.ratio) ? from.ratio : 'fit';
   }
   const fonts = prefs.fonts && typeof prefs.fonts === 'object' ? prefs.fonts : {};
   const font = value => typeof value === 'string' && value && value.length < 120 ? value : 'auto';
@@ -69,6 +83,10 @@ const text = {
     cols: '每屏页数', colsLabels: ['自动', '单页', '双页', '三页', '四页'], colsNow: n => `现在 ${n} 页`,
     colsNote: '自动：窗口放得下几页就并排几页，每页一行的字数保持在读着舒服的范围。', colsNoteBook: '自动：窗口够宽就双页摊开，窄了单页。',
     step: '翻页', steps: { screen: '一次翻一屏', page: '一次翻一页' },
+    sizeTitle: { book: '书本大小', doc: '页面宽度', flow: '栏宽', flowV: '栏高' }, sizeModes: { fit: '适应窗口', custom: '自定义' }, sizeLabel: '大小',
+    sizeNote: { book: '整本书等比缩放，书脊和页边跟着变，字号不变。', doc: '每页多宽、多高；每屏页数选「自动」时按这个宽度算能并排几页。', flow: '正文这一栏多宽。', flowV: '正文这一栏多高。' },
+    ratio: '页面高度', ratios: { fit: '适应窗口', iso: 'A4 / 文库本', '3:4': '3:4', '16:9': '16:9 横向' },
+    sizeKeys: 'Ctrl + 滚轮或 Ctrl + = / Ctrl + − 调整，Ctrl + 0 回到适应窗口。', sizeNow: v => `现在 ${v}`, sizeShrunk: v => `窗口放不下，已缩到 ${v}`,
     reset: '恢复默认', resetAll: '这个模式全部恢复默认',
     fonts: '字体', fontJa: '日文正文', fontZh: '译文', auto: '自动', bundled: 'MeguLit 自带', imported: '导入的字体', system: '本机字体',
     findFont: '找字体', importFont: '导入字体文件', importFailed: '这个文件不是能用的字体', importedOne: name => `已导入「${name}」`, noFont: '没有找到',
@@ -80,7 +98,7 @@ const text = {
     themeFull: n => `自己的主题最多 ${n} 套，先删掉几套再新建或导入。`,
     contrastOf: (label, n, ok) => `${label}对比度 ${n}:1${ok ? '' : '（偏低，长时间读会累）'}`, mine: '自定义', copyOf: name => `${name} 副本`,
     bilingual: '对照', keys: '快捷键',
-    keyList: [['← →', '翻页（跟着翻页方向）'], ['PageUp / PageDown / 空格', '上一页 / 下一页'], ['滚轮', '翻页（瀑布流里是滚动）'], ['T', '目录'], ['S', '阅读设置'], ['M', '点读与翻译设置'], ['F', '全屏'], ['Esc', '关掉抽屉'], ['1 / 2', '切换译文来源']],
+    keyList: [['← →', '翻页（跟着翻页方向）'], ['PageUp / PageDown / 空格', '上一页 / 下一页'], ['滚轮', '翻页（瀑布流里是滚动）'], ['T', '目录'], ['S', '阅读设置'], ['M', '点读与翻译设置'], ['F', '全屏'], ['Ctrl + 滚轮 / Ctrl + = / Ctrl + −', '调整当前模式的整体大小'], ['Ctrl + 0', '整体大小适应窗口'], ['Esc', '关掉抽屉'], ['1 / 2', '切换译文来源']],
     tabs: { chapters: '章节', pictures: '插图', pair: '汉化对应' }, findChapter: '搜章节名', noPictures: '这一话没有插图',
     pairNote: '本话对应哔哩轻小说的哪一章，点一下改。', noZh: '不对应汉化', close: '关闭',
     hint: '目录和阅读设置在右上角。鼠标移到顶边或底边会浮出章节和进度，← → 翻页；点正文是点读。', gotIt: '知道了',
@@ -100,6 +118,10 @@ const text = {
     cols: 'Pages per screen', colsLabels: ['Auto', 'One', 'Two', 'Three', 'Four'], colsNow: n => `showing ${n}`,
     colsNote: 'Auto: as many pages side by side as the window holds, keeping each line a comfortable length.', colsNoteBook: 'Auto: an open spread when the window is wide enough, one page when it is narrow.',
     step: 'Turn by', steps: { screen: 'Whole screen', page: 'One page' },
+    sizeTitle: { book: 'Book size', doc: 'Page width', flow: 'Column width', flowV: 'Column height' }, sizeModes: { fit: 'Fit window', custom: 'Custom' }, sizeLabel: 'Size',
+    sizeNote: { book: 'Scales the whole book evenly; spine and margins follow, font size stays.', doc: 'How wide and tall each page is. With Auto pages per screen, the width decides how many pages fit side by side.', flow: 'How wide the text column is.', flowV: 'How tall the text column is.' },
+    ratio: 'Page height', ratios: { fit: 'Fit window', iso: 'A4 / bunko', '3:4': '3:4', '16:9': '16:9 landscape' },
+    sizeKeys: 'Ctrl + wheel or Ctrl + = / Ctrl + − to adjust, Ctrl + 0 to fit the window.', sizeNow: v => `now ${v}`, sizeShrunk: v => `Too big for the window; shrunk to ${v}`,
     reset: 'Reset', resetAll: 'Reset this mode',
     fonts: 'Fonts', fontJa: 'Japanese text', fontZh: 'Translation', auto: 'Auto', bundled: 'Bundled with MeguLit', imported: 'Imported', system: 'Installed fonts',
     findFont: 'Find a font', importFont: 'Import a font file', importFailed: 'That file is not a usable font', importedOne: name => `Imported ${name}`, noFont: 'No match',
@@ -111,7 +133,7 @@ const text = {
     themeFull: n => `You can keep up to ${n} custom themes. Delete some before creating or importing more.`,
     contrastOf: (label, n, ok) => `${label} contrast ${n}:1${ok ? '' : ' (low; tiring over long reads)'}`, mine: 'Custom', copyOf: name => `${name} copy`,
     bilingual: 'Bilingual', keys: 'Shortcuts',
-    keyList: [['← →', 'Turn the page (follows page order)'], ['PageUp / PageDown / Space', 'Previous / next page'], ['Wheel', 'Turn the page (scrolls in Scroll mode)'], ['T', 'Contents'], ['S', 'Reading settings'], ['M', 'Lookup & translation'], ['F', 'Full screen'], ['Esc', 'Close the drawer'], ['1 / 2', 'Switch translation source']],
+    keyList: [['← →', 'Turn the page (follows page order)'], ['PageUp / PageDown / Space', 'Previous / next page'], ['Wheel', 'Turn the page (scrolls in Scroll mode)'], ['T', 'Contents'], ['S', 'Reading settings'], ['M', 'Lookup & translation'], ['F', 'Full screen'], ['Ctrl + wheel / Ctrl + = / Ctrl + −', 'Resize the book, page or column'], ['Ctrl + 0', 'Fit the size to the window'], ['Esc', 'Close the drawer'], ['1 / 2', 'Switch translation source']],
     tabs: { chapters: 'Episodes', pictures: 'Pictures', pair: 'Chinese match' }, findChapter: 'Search episodes', noPictures: 'No pictures in this episode',
     pairNote: 'Which linovelib chapter matches this episode. Click to change.', noZh: 'No Chinese chapter', close: 'Close',
     hint: 'Contents and settings are at the top right. Move the mouse to the top or bottom edge for episodes and progress; ← → turn pages; clicking the text looks words up.', gotIt: 'Got it',
@@ -131,6 +153,10 @@ const text = {
     cols: '1 画面のページ数', colsLabels: ['自動', '1 ページ', '2 ページ', '3 ページ', '4 ページ'], colsNow: n => `いまは ${n} ページ`,
     colsNote: '自動：ウィンドウの幅に収まるだけ並べ、1 行の長さは読みやすい範囲に保ちます。', colsNoteBook: '自動：幅が足りれば見開き、狭ければ 1 ページ。',
     step: 'めくる単位', steps: { screen: '1 画面ずつ', page: '1 ページずつ' },
+    sizeTitle: { book: '本の大きさ', doc: 'ページの幅', flow: '段の幅', flowV: '段の高さ' }, sizeModes: { fit: 'ウィンドウに合わせる', custom: 'カスタム' }, sizeLabel: '大きさ',
+    sizeNote: { book: '本全体を縦横比のまま拡大縮小します。背と余白も一緒に変わり、文字サイズはそのままです。', doc: '1 ページの幅と高さです。1 画面のページ数が「自動」のときは、この幅で並ぶ数になります。', flow: '本文の段の幅です。', flowV: '本文の段の高さです。' },
+    ratio: 'ページの高さ', ratios: { fit: 'ウィンドウ', iso: 'A4・文庫本', '3:4': '3:4', '16:9': '16:9 横長' },
+    sizeKeys: 'Ctrl + ホイール、Ctrl + = / Ctrl + − で調整、Ctrl + 0 でウィンドウに合わせます。', sizeNow: v => `いまは ${v}`, sizeShrunk: v => `ウィンドウに収まらないため ${v} に縮めました`,
     reset: '初期値に戻す', resetAll: 'このモードをすべて初期値に',
     fonts: 'フォント', fontJa: '日本語本文', fontZh: '訳文', auto: '自動', bundled: 'MeguLit 同梱', imported: '読み込んだフォント', system: 'インストール済み',
     findFont: 'フォントを探す', importFont: 'フォントファイルを読み込む', importFailed: 'このファイルは使えるフォントではありません', importedOne: name => `「${name}」を読み込みました`, noFont: '見つかりません',
@@ -142,7 +168,7 @@ const text = {
     themeFull: n => `マイテーマは ${n} 個までです。いくつか削除してから作成・読み込みしてください。`,
     contrastOf: (label, n, ok) => `${label}のコントラスト ${n}:1${ok ? '' : '（低め。長時間だと疲れます）'}`, mine: 'カスタム', copyOf: name => `${name} のコピー`,
     bilingual: '対訳', keys: 'ショートカット',
-    keyList: [['← →', 'ページをめくる（めくる向きに従う）'], ['PageUp / PageDown / Space', '前 / 次のページ'], ['ホイール', 'ページをめくる（スクロールでは移動）'], ['T', '目次'], ['S', '表示設定'], ['M', '辞書と翻訳の設定'], ['F', '全画面'], ['Esc', '引き出しを閉じる'], ['1 / 2', '訳文の出典を切り替え']],
+    keyList: [['← →', 'ページをめくる（めくる向きに従う）'], ['PageUp / PageDown / Space', '前 / 次のページ'], ['ホイール', 'ページをめくる（スクロールでは移動）'], ['T', '目次'], ['S', '表示設定'], ['M', '辞書と翻訳の設定'], ['F', '全画面'], ['Ctrl + ホイール / Ctrl + = / Ctrl + −', '本・ページ・段の大きさを調整'], ['Ctrl + 0', '大きさをウィンドウに合わせる'], ['Esc', '引き出しを閉じる'], ['1 / 2', '訳文の出典を切り替え']],
     tabs: { chapters: '話一覧', pictures: '挿絵', pair: '中国語版の対応' }, findChapter: '話を検索', noPictures: 'この話に挿絵はありません',
     pairNote: 'この話に対応する哔哩軽小説の章です。クリックで変更。', noZh: '中国語版なし', close: '閉じる',
     hint: '目次と表示設定は右上にあります。マウスを上端・下端に寄せると話数と進み具合が出ます。← → でめくり、本文をクリックすると辞書。', gotIt: 'わかった',
@@ -421,6 +447,8 @@ export function createBookReader(ctx) {
   let pages = [], cursor = 0, cols = 1, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
   /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方） */
   let moves = 0, pagesSource = null;
+  /* 上一次排版的页面尺寸（clamped = 自定义的大小窗口放不下、收小了）；书本自定义大小的缩放系数 */
+  let lastBox = null, bookK = 1;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
@@ -455,7 +483,10 @@ export function createBookReader(ctx) {
     set('--nwb-track', L.track + 'em');
     set('--nwb-lh', String(L.lh));
     set('--nwb-para', L.para + 'em');
-    set('--nwb-margin', L.margin + 'px');
+    /* 书本自定义大小时页边跟着书一起缩放（bookK = 页高 / 720），适应窗口时照旧 */
+    set('--nwb-margin', (prefs.view === 'book' && L.scale ? Math.round(L.margin * bookK * 10) / 10 : L.margin) + 'px');
+    if (prefs.view === 'flow' && L.scale) set('--nwb-flow-w', L.scale + 'px');
+    else root.style.removeProperty('--nwb-flow-w');
     set('--nwb-font-ja', fontStack(prefs.fonts.ja, 'ja', system));
     set('--nwb-font-zh', fontStack(prefs.fonts.zh, 'zh', system));
   }
@@ -466,9 +497,22 @@ export function createBookReader(ctx) {
     const W = stage.clientWidth, H = stage.clientHeight;
     const L = layout(), want = L.cols || 0;
     if (prefs.view === 'doc') {
-      const h = Math.max(320, H - 84), room = W - 48;
+      const maxH = Math.max(320, H - 84), room = W - 48, ratio = PAGE_RATIOS[L.ratio] || 0;
       const raw = n => (room - (n - 1) * DOC_GAP) / n;
-      const widthOf = n => Math.max(DOC_MIN_W, Math.min(DOC_MAX_W, Math.floor(raw(n))));
+      /* 定了比例：页宽最多到「窗口高 / 比例」，页高跟着页宽 */
+      const capW = ratio ? Math.floor(maxH / ratio) : Infinity;
+      const heightOf = width => ratio ? Math.min(maxH, Math.round(width * ratio)) : maxH;
+      /* 自定义页宽：「自动」= 这个宽度并排得下几页就几页；选了几页而放不下时页宽收到放得下为止 */
+      if (L.scale) {
+        const goal = Math.min(L.scale, capW);
+        const fits = n => n === 1 || raw(n) >= Math.min(goal, DOC_MIN_W);
+        let n = want;
+        if (!n) { n = 1; for (let k = 4; k > 1; k--) if (raw(k) >= goal) { n = k; break; } }
+        while (n > 1 && !fits(n)) n--;
+        const width = Math.max(Math.min(DOC_MIN_W, room), Math.min(goal, Math.floor(raw(n))));
+        return { cols: n, w: width, h: heightOf(width), clamped: width < L.scale };
+      }
+      const widthOf = n => Math.max(DOC_MIN_W, Math.min(DOC_MAX_W, capW, Math.floor(raw(n))));
       const fits = n => n === 1 || raw(n) >= DOC_MIN_W;
       const comfortable = n => {
         const inner = widthOf(n) - L.margin * 2;
@@ -477,7 +521,16 @@ export function createBookReader(ctx) {
       let n = want;
       if (!n) { n = 1; for (let k = 4; k > 1; k--) if (fits(k) && comfortable(k)) { n = k; break; } }
       while (n > 1 && !fits(n)) n--;
-      return { cols: n, w: widthOf(n), h };
+      return { cols: n, w: widthOf(n), h: heightOf(widthOf(n)) };
+    }
+    if (L.scale) {
+      /* 自定义大小：宽高等比（0.7），比窗口大就等比收小；自动 = 两页摊得开就双页 */
+      const wantH = Math.round(BOOK_BASE_H * L.scale / 100);
+      let h = Math.min(wantH, Math.max(240, H - 48)), pw = Math.round(h * 0.7);
+      const two = want === 1 ? false : want === 2 ? W - 96 >= 2 * 200 : W - 96 >= 2 * pw;
+      const room = two ? Math.floor((W - 96) / 2) : W - 120;
+      if (pw > room) { pw = Math.max(200, room); h = Math.round(pw / 0.7); }
+      return { cols: two ? 2 : 1, w: pw, h, k: h / BOOK_BASE_H, clamped: h < wantH };
     }
     let h = Math.max(320, H - 96);
     let pw = Math.round(h * 0.7);
@@ -489,6 +542,65 @@ export function createBookReader(ctx) {
     pw = Math.max(260, pw);
     return { cols: two ? 2 : 1, w: pw, h };
   }
+  /* ---------- 整体大小 ---------- */
+  /* 现在实际有多大：书本是百分比，普通文档是页宽，瀑布流是正文那一栏（竖排量高） */
+  function sizeNow() {
+    if (prefs.view === 'flow') { const rect = flowInner.getBoundingClientRect(); return Math.round(prefs.writing === 'v' ? rect.height : rect.width); }
+    if (lastBox?.view !== prefs.view) return prefs.view === 'book' ? 100 : DOC_MAX_W;
+    return prefs.view === 'book' ? Math.round(lastBox.h / BOOK_BASE_H * 100) : lastBox.w;
+  }
+  const sizeText = value => prefs.view === 'book' ? value + '%' : value + ' px';
+  const sizeKind = () => prefs.view === 'flow' && prefs.writing === 'v' ? 'flowV' : prefs.view;
+  function sizeClamped() {
+    const scale = layout().scale;
+    if (!scale) return false;
+    return prefs.view === 'flow' ? sizeNow() < scale - 1 : Boolean(lastBox?.view === prefs.view && lastBox.clamped);
+  }
+  /* 设置里那一行就地更新（拖滑块时不重画抽屉） */
+  function paintSizeNow() {
+    const row = drawer.querySelector('[data-nwb-size-row]');
+    if (!row) return;
+    const scale = layout().scale, now = sizeNow();
+    for (const button of row.querySelectorAll('[data-nwb-size-mode] button')) button.setAttribute('aria-pressed', String((button.dataset.value === 'fit') === !scale));
+    const input = row.querySelector('input');
+    if (document.activeElement !== input || !scale) input.value = String(scale || now);
+    row.querySelector('output').value = sizeText(scale || now);
+    row.querySelector('[data-nwb-size-fit]').disabled = !scale;
+    const shown = prefs.view === 'doc' && lastBox?.view === 'doc' ? `${lastBox.w} × ${lastBox.h} px` : sizeText(now);
+    row.querySelector('[data-nwb-size-now]').textContent = sizeClamped() ? t.sizeShrunk(shown) : t.sizeNow(shown);
+  }
+  /* 改大小：以当前首句为锚。分页的模式重新分页（锚点就是原来那一句）；瀑布流只改栏宽，再滚回那一句 */
+  let sizeHold = null, sizeHoldTimer = 0, sizeToast = false;
+  function setSize(value, { fromKey = false } = {}) {
+    const next = cleanScale(prefs.view, value);
+    if (fromKey) sizeToast = true;
+    if (next === layout().scale) { paintSizeNow(); sizeToast = false; return; }
+    layout().scale = next;
+    ctx.save();
+    if (prefs.view === 'flow') {
+      sizeHold ??= anchor;
+      clearTimeout(sizeHoldTimer);
+      sizeHoldTimer = setTimeout(() => { sizeHold = null; }, 700);
+      applyLook();
+      scrollToOrd(sizeHold);
+      anchor = sizeHold;
+      anchorOffset = 0;
+      ctx.onPosition?.(anchor, 0);
+      paintSizeNow();
+      if (sizeToast && sizeClamped()) ctx.toast?.(t.sizeShrunk(sizeText(sizeNow())));
+      sizeToast = false;
+      return;
+    }
+    paintSizeNow();
+    relayoutSoon();
+  }
+  /* 快捷键和 Ctrl + 滚轮：从现在的实际大小起，一下走一档；已经被窗口收小了就不再往大加 */
+  function stepSize(direction) {
+    const inc = SIZE_RANGE[prefs.view][3];
+    if (direction > 0 && sizeClamped()) { ctx.toast?.(t.sizeShrunk(sizeText(sizeNow()))); return; }
+    setSize((layout().scale || sizeNow()) + direction * inc, { fromKey: true });
+  }
+
   /* 翻一下走几页：书本跨页一次两页；普通文档默认一次一屏，可改成一次一页 */
   const stepOf = () => prefs.view === 'doc' && cols > 1 && layout().step === 'page' ? 1 : cols;
   /* 含第 index 页的那一屏从第几页开始 */
@@ -529,13 +641,15 @@ export function createBookReader(ctx) {
       const blocks = blocksOf(source);
       flowInner.replaceChildren(...blocks);
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
-      requestAnimationFrame(() => { if (ticket === layoutTicket) { scrollToOrd(at); reportPosition(); } });
+      requestAnimationFrame(() => { if (ticket === layoutTicket) { scrollToOrd(at); reportPosition(); paintSizeNow(); } });
       paintChrome();
       ctx.onLaidOut?.();
       return;
     }
     flowInner.replaceChildren();
     const box = pageBox();
+    lastBox = { ...box, view: prefs.view };
+    if (prefs.view === 'book' && layout().scale && Math.abs((box.k || 1) - bookK) > 0.001) { bookK = box.k || 1; applyLook(); }
     cols = box.cols;
     spread = prefs.view === 'book' && cols === 2;
     root.style.setProperty('--nwb-page-w', box.w + 'px');
@@ -577,6 +691,9 @@ export function createBookReader(ctx) {
     paintChrome();
     const now = drawer.querySelector('[data-nwb-cols-now]');
     if (now) now.textContent = t.colsNow(cols);
+    paintSizeNow();
+    if (sizeToast && sizeClamped()) ctx.toast?.(t.sizeShrunk(sizeText(sizeNow())));
+    sizeToast = false;
     ctx.onLaidOut?.();
   }
 
@@ -625,8 +742,10 @@ export function createBookReader(ctx) {
     const total = Math.max(1, pages.length - 1);
     const done = Math.min(1, cursor / total);
     const readSide = prefs.turn === 'rtl' ? 'right' : 'left';
-    el.style.setProperty('--nwb-depth-' + readSide, (2 + done * 9).toFixed(1) + 'px');
-    el.style.setProperty('--nwb-depth-' + (readSide === 'left' ? 'right' : 'left'), (2 + (1 - done) * 9).toFixed(1) + 'px');
+    /* 书口的厚度跟着书本大小缩放 */
+    const k = prefs.view === 'book' && layout().scale ? bookK : 1;
+    el.style.setProperty('--nwb-depth-' + readSide, ((2 + done * 9) * k).toFixed(1) + 'px');
+    el.style.setProperty('--nwb-depth-' + (readSide === 'left' ? 'right' : 'left'), ((2 + (1 - done) * 9) * k).toFixed(1) + 'px');
     for (const side of spread ? ['left', 'right'] : Object.keys(sides)) {
       const slot = document.createElement('div');
       slot.className = 'nwb-slot';
@@ -1292,13 +1411,23 @@ export function createBookReader(ctx) {
         <p class="nwb-note">${esc(prefs.view === 'book' ? t.colsNoteBook : t.colsNote)} <span data-nwb-cols-now>${esc(t.colsNow(cols))}</span></p>
         ${prefs.view === 'doc' ? `<h4>${esc(t.step)}</h4>${small('data-nwb-step', ['screen', 'page'], t.steps, L.step)}` : ''}</div>`;
     };
+    /* 整体大小：适应窗口 / 自定义 + 滑块，按模式存 */
+    const sizeRow = () => {
+      const [min, max, step] = SIZE_RANGE[prefs.view], kind = sizeKind(), now = L.scale || sizeNow();
+      return `<div class="nwb-size" data-nwb-size-row><h4>${esc(t.sizeTitle[kind])}</h4>
+        <div class="nwb-seg nwb-seg-small" role="group" data-nwb-size-mode>${['fit', 'custom'].map(mode => `<button type="button" data-value="${mode}" aria-pressed="${(mode === 'fit') === !L.scale}">${esc(t.sizeModes[mode])}</button>`).join('')}</div>
+        <div class="nwb-field" data-nwb-size><span>${esc(t.sizeLabel)}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${now}" aria-label="${esc(t.sizeTitle[kind])}"><output>${esc(sizeText(now))}</output>
+          <button type="button" class="nwb-icon nwb-mini" data-nwb-size-fit aria-label="${esc(t.sizeModes.fit)}" title="${esc(t.sizeModes.fit)}" ${L.scale ? '' : 'disabled'}>${ICONS.reset}</button></div>
+        ${prefs.view === 'doc' ? `<h4>${esc(t.ratio)}</h4><div class="nwb-seg nwb-seg-small" role="group" data-nwb-ratio>${Object.keys(PAGE_RATIOS).map(value => `<button type="button" data-value="${value}" aria-pressed="${L.ratio === value}">${esc(t.ratios[value])}</button>`).join('')}</div>` : ''}
+        <p class="nwb-note">${esc(t.sizeNote[kind])} ${esc(t.sizeKeys)} <span data-nwb-size-now></span></p></div>`;
+    };
     const bp = w.prefs;
     const radio = (name, values) => `<div class="nwb-seg nwb-seg-small" role="group" data-nwb-bi="${name}">${values.map(value => `<button type="button" data-value="${value}" aria-pressed="${prefs[name] === value}">${esc(bp[value])}</button>`).join('')}</div>`;
     const check = name => `<label class="nwb-check"><input type="checkbox" data-nwb-bi-check="${name}" ${prefs[name] ? 'checked' : ''}><span>${esc(bp[name])}</span></label>`;
     drawer.innerHTML = drawerHead(t.settings) + `<div class="nwb-drawer-body">
       <section><h3>${esc(t.view)}</h3>${seg('view', VIEWS, t.views, t.viewNotes)}</section>
       <section><h3>${esc(t.writing)}</h3>${seg('writing', ['h', 'v'], t.writings)}<h3>${esc(t.turn)}</h3>${seg('turn', ['rtl', 'ltr'], t.turns)}</section>
-      <section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
+      <section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${sizeRow()}${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
         <button type="button" class="nwb-btn nwb-wide" data-nwb-reset-all>${ICONS.reset}<span>${esc(t.resetAll)}</span></button></section>
       <section><h3>${esc(t.fonts)}</h3>${fontRow('ja')}${fontRow('zh')}<div class="nwb-font-pick" data-nwb-font-pick hidden></div>
         <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>
@@ -1385,6 +1514,13 @@ export function createBookReader(ctx) {
       prefs[name] = target.dataset.value;
       /* 竖排默认从右往左翻，横排默认从左往右翻 */
       if (name === 'writing') prefs.turn = prefs.writing === 'v' ? 'rtl' : 'ltr';
+      changed('look');
+    } else if (target.closest('[data-nwb-size-mode]') && target.dataset.value) {
+      setSize(target.dataset.value === 'fit' ? 0 : layout().scale || sizeNow());
+    } else if (target.matches('[data-nwb-size-fit]')) {
+      setSize(0);
+    } else if (target.closest('[data-nwb-ratio]') && target.dataset.value) {
+      layout().ratio = target.dataset.value;
       changed('look');
     } else if (target.closest('[data-nwb-cols]') && target.dataset.value != null) {
       layout().cols = Number(target.dataset.value);
@@ -1474,6 +1610,7 @@ export function createBookReader(ctx) {
       themeEdited(theme);
       return;
     }
+    if (event.target.closest('[data-nwb-size]')) { setSize(event.target.valueAsNumber); return; }
     const row = event.target.closest('[data-nwb-field]');
     if (!row) return;
     const key = row.dataset.nwbField;
@@ -1537,7 +1674,23 @@ export function createBookReader(ctx) {
   on($('[data-nwb-scrub]'), 'input', event => jumpTo(event.target.valueAsNumber));
 
   let wheelSum = 0, wheelAt = 0;
+  /* Ctrl + 滚轮（触控板捏合也是这个）：调整当前模式的整体大小，不让整个页面跟着浏览器缩放。
+     桌面版里 WebView2 自己的缩放热键本来就关着（Tauri 2 窗口配置 zoomHotkeysEnabled 默认 false，wry 据此 SetIsZoomControlEnabled /
+     SetIsPinchZoomEnabled(false)，desktop 没有打开它）；这里仍然 preventDefault，在浏览器里打开测试页、或以后有人打开缩放热键时也不会整页缩放 */
+  let zoomSum = 0, zoomAt = 0;
+  on(root, 'wheel', event => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const now = performance.now();
+    if (now - zoomAt > 400) zoomSum = 0;
+    zoomSum += event.deltaY;
+    if (Math.abs(zoomSum) < 40 || now - zoomAt < 90) return;
+    zoomAt = now;
+    stepSize(zoomSum < 0 ? 1 : -1);
+    zoomSum = 0;
+  }, { passive: false });
   on(stage, 'wheel', event => {
+    if (event.ctrlKey) return;
     if (prefs.view === 'flow') {
       /* 竖排的长卷横着滚：滚轮往下 = 往左读 */
       if (prefs.writing === 'v' && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) { event.preventDefault(); flow.scrollLeft -= event.deltaY; }
@@ -1557,7 +1710,7 @@ export function createBookReader(ctx) {
   on(flow, 'scroll', () => {
     if (flowTicking) return;
     flowTicking = true;
-    requestAnimationFrame(() => { flowTicking = false; if (prefs.view === 'flow') { reportPosition(); $('[data-nwb-folio]').textContent = t.percent(flowPercent()); } });
+    requestAnimationFrame(() => { flowTicking = false; if (prefs.view === 'flow') { if (sizeHold == null) reportPosition(); $('[data-nwb-folio]').textContent = t.percent(flowPercent()); } });
   }, { passive: true });
 
   let resizeTimer = 0;
@@ -1570,6 +1723,15 @@ export function createBookReader(ctx) {
     blockOf: node => node?.closest?.('.nwb-leaf, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
     contextOf: block => ctx.contextOf(block),
   });
+
+  /* Ctrl + = / Ctrl + + / Ctrl + −：调整整体大小；Ctrl + 0：适应窗口 */
+  function sizeKey(event) {
+    if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey && event.key !== '+') return false;
+    if (event.key === '=' || event.key === '+' || event.code === 'NumpadAdd') { stepSize(1); return true; }
+    if (event.key === '-' || event.code === 'NumpadSubtract') { stepSize(-1); return true; }
+    if (event.key === '0' || event.code === 'Numpad0') { sizeToast = false; setSize(0); return true; }
+    return false;
+  }
 
   function key(event) {
     if (event.key === 'Escape') {
@@ -1647,6 +1809,8 @@ export function createBookReader(ctx) {
     closeDrawer,
     relayout: () => relayout({ ord: anchor, offset: anchorOffset }),
     ready: () => ready,
+    sizeKey,
+    size: () => ({ scale: layout().scale, now: sizeNow(), clamped: sizeClamped() }),
     state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),

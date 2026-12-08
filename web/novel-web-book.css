@@ -107,7 +107,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-muted { margin: 0; margin-block-end: 1em; font-size: .7em; color: var(--ink-2); text-indent: 0; }
 .nwb .nw-error { margin: 0; margin-block-end: 1em; font-size: .78em; line-height: 1.7; color: var(--ink); text-indent: 0; white-space: pre-line; }
 .nwb .nw-img { margin-block: .6em; text-align: center; }
-.nwb .nw-img img { display: block; margin: 0 auto; max-width: 100%; max-height: calc(var(--nwb-page-h) - var(--nwb-margin) * 2); width: auto; height: auto; border-radius: 3px; cursor: zoom-in; }
+/* 插图连上下 .6em 的边距都要放进版心：页面调矮（16:9、调小）时横图也不溢出 */
+.nwb .nw-img img { display: block; margin: 0 auto; max-width: 100%; max-height: calc(var(--nwb-page-h) - var(--nwb-margin) * 2 - 1.2em - 2px); width: auto; height: auto; border-radius: 3px; cursor: zoom-in; }
 /* 竖排分页：插图块的宽度由内容撑开，百分比的 max-width 不起作用；按一页版心的宽度（减去图上下的留白）限住，几页并排的窄页上也不出版心 */
 .nwb[data-writing="v"]:not([data-view="flow"]) .nw-img img { max-width: calc(var(--nwb-page-w) - var(--nwb-margin) * 2 - 1.2em - 2px); }
 .nwb .nw-img summary { cursor: pointer; color: var(--ink-2); font-size: .8em; }
@@ -138,11 +139,11 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   background-image: linear-gradient(color-mix(in srgb, var(--paper) calc((1 - var(--nwb-texture)) * 100%), transparent), color-mix(in srgb, var(--paper) calc((1 - var(--nwb-texture)) * 100%), transparent)), var(--nwb-noise);
 }
 .nwb-flow-inner {
-  box-sizing: border-box; max-width: 900px; margin: 0 auto; padding: 72px var(--nwb-margin) 140px;
+  box-sizing: border-box; max-width: var(--nwb-flow-w, 900px); margin: 0 auto; padding: 72px var(--nwb-margin) 140px;
   font-family: var(--nwb-font-ja); font-size: var(--nwb-size); line-height: var(--nwb-lh); letter-spacing: var(--nwb-track); text-align: justify; line-break: strict;
 }
 .nwb[data-writing="v"] .nwb-flow { writing-mode: vertical-rl; }
-.nwb[data-writing="v"] .nwb-flow-inner { max-width: none; max-inline-size: none; inline-size: 100%; margin: 0; padding-block: 120px 140px; padding-inline: var(--nwb-margin); }
+.nwb[data-writing="v"] .nwb-flow-inner { max-width: none; max-inline-size: var(--nwb-flow-w, none); inline-size: 100%; margin: 0; margin-inline: auto; padding-block: 120px 140px; padding-inline: var(--nwb-margin); }
 .nwb[data-view="flow"] .nw-img img { max-height: none; }
 .nwb[data-writing="v"][data-view="flow"] .nw-img img { max-width: none; max-height: calc(100vh - 220px); }
 
