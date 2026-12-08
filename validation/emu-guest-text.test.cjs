@@ -148,3 +148,35 @@ test('PPSSPP：认得出光盘号的直读钩子可写回，32 位和 64 位构�
  assert.match(table,/^## PPSSPP（PSP）$/m);
  assert.match(table,/\| CLANNAD \| ULJM05338<br>ULJM05339 \| `880F240` UTF-16 a0 写回 \|/);
 });
+test('Vita3K、PCSX2：直读整串的钩子可写回，轮询固定地址的不动', () => {
+ const vita=read('native/megulithook/Vita3kEngine.cpp'),ps2=read('native/megulithook/Pcsx2Engine.cpp');
+ assert.match(vita,/hpinternal\.jittype = JITTYPE::VITA3K;\s*if \(GuestDirect\(op\.type, op\.hookfunc != nullptr\)\) \/\* MeguLit \*\/\s*GuestArm\(hpinternal\);/);
+ assert.match(vita,/return VITA3K::emu_arg\(context\)\[hp->offset\] \+ hp->padding;/);
+ assert.match(ps2,/hpinternal\.jittype = JITTYPE::PCSX2;\s*if \(GuestDirect\(op\.type, op\.hookfunc != nullptr\)\)[^\n]*\s*GuestArm\(hpinternal\);/);
+ assert.match(ps2,/return PCSX2Types::argsof\(hp->offset\) \+ hp->padding;/);
+ assert.equal((ps2.match(/GuestArm\(/g)||[]).length,1,'the polled-address path (DIRECT_READ) never arms');
+ const build=read('native/megulithook/build-x64.cmd');
+ assert.match(build,/copy \/y "%~dp0Vita3kEngine\.cpp" "[^"]*\\emulators\\vita3k\.cpp"/);
+ assert.match(build,/copy \/y "%~dp0Pcsx2Engine\.cpp" "[^"]*\\emulators\\PCSX2\.cpp"/);
+ /* MeguLit going away gives their blanked strings their text back */
+ assert.match(read('native/megulithook/main.cc'),/MeguLitYuzuBeforeDetach\(\);[^\n]*\r?\n\s*MeguLitVita3kBeforeDetach\(\);\r?\n\s*MeguLitPcsx2BeforeDetach\(\);/);
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/c\.EndsWith\(":JIT:VITA3K",StringComparison\.Ordinal\)\|\|c\.EndsWith\(":JIT:PCSX2",StringComparison\.Ordinal\)/);
+ const table=read('docs/engine-emulator-readcodes.md');
+ assert.match(table,/^## Vita3K（PS Vita）$/m);assert.match(table,/^## PCSX2（PS2）$/m);
+ assert.match(table,/只读（轮询固定地址）/);
+});
+test('yuzu 系没有已知签名的构建：按 Dynarmic 起名函数的格式串在运行时找块注册函数', () => {
+ const engine=read('native/megulithook/YuzuEngine.cpp');
+ assert.match(engine,/for \(auto format : \{"a64_\{:016X\}_fpcr", "a32_\{\}\{:08X\}"\}\)/,'the naming function is found by its format string, the same in every build');
+ assert.match(engine,/auto caller = FunctionAround\(context->retaddr, &size\);\s*if \(!caller \|\| size > 0x400\)[^\n]*\s*return;/,'the caller of the naming function is the block registration; a large caller means it was inlined and is left alone');
+ assert.match(engine,/return RegisterBlock \? HookRegisterBlock\(RegisterBlock, this\) : FindRegisterBlockAtRunTime\(this\);/,'a known signature still wins');
+ assert.match(engine,/if \(!LOG_INFO\(\) && RegisterBlock\)\s*return false;/,'without a signature the title may come from the emulator log instead of the boot call');
+ /* Eden: a hook that came in after the game booted cannot know the code offset; it says so and hooks nothing instead of guessing */
+ assert.match(engine,/game_info\.eden_start = \(em_address & 0xfff\) \? -1 : 1;\s*if \(game_info\.eden_start < 0\)\s*Msg::Log\("MeguLit_YUZU late:/);
+ assert.match(engine,/if \(game_info\.eden_start < 0\)\s*return;/);
+ assert.match(read('docs/engine-emulator-embed.md'),/没有已知签名的构建/);
+ /* which title the emulator hook recognised (the boot log call) goes into the diagnostics: without it a run where no text hook
+    went in cannot tell "title not recognised" from "the text function has not run yet" */
+ assert.match(read('native/HookBridge.cs'),/GameEvent game=\(i,t,v\)=>\{Diagnostic\("game "\+i\+" \| "\+t\+" \| "\+v\);\}/);
+});

@@ -188,6 +188,8 @@ static bool SafeToUnload()
 void MeguLitUiHideBeforeDetach();
 #ifdef _WIN64
 void MeguLitYuzuBeforeDetach();
+void MeguLitVita3kBeforeDetach(); /* Vita3kEngine.cpp */
+void MeguLitPcsx2BeforeDetach();  /* Pcsx2Engine.cpp */
 #endif
 void MeguLitPpssppBeforeDetach(); /* PpssppEngine.cpp (32-bit and 64-bit) */
 DWORD WINAPI Pipe(LPVOID)
@@ -217,6 +219,8 @@ DWORD WINAPI Pipe(LPVOID)
 		MeguLitUiHideBeforeDetach(); /* Il2cppUiHide.h (UnityEngine.cpp): renderers hidden at alpha 0 get their alpha back first */
 #ifdef _WIN64
 		MeguLitYuzuBeforeDetach(); /* YuzuGuestText.h (YuzuEngine.cpp): guest strings blanked by the yuzu hook get their text back */
+		MeguLitVita3kBeforeDetach();
+		MeguLitPcsx2BeforeDetach();
 #endif
 		MeguLitPpssppBeforeDetach();
 	}

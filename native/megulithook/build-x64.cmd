@@ -49,6 +49,9 @@ rem yuzu: the IL2CPP text setters of a Unity title the table does not list (expe
 copy /y "%~dp0GuestIl2cpp.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\GuestIl2cpp.h" >nul || exit /b 1
 rem PPSSPP: LunaHook's emulators/ppsspp.cpp with the same guest-string write-back
 copy /y "%~dp0PpssppEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\ppsspp.cpp" >nul || exit /b 1
+rem Vita3K, PCSX2 (64-bit only): LunaHook's emulators/vita3k.cpp and PCSX2.cpp with the same guest-string write-back
+copy /y "%~dp0Vita3kEngine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\vita3k.cpp" >nul || exit /b 1
+copy /y "%~dp0Pcsx2Engine.cpp" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\emulators\PCSX2.cpp" >nul || exit /b 1
 cmake -S "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook" -B "%MEGULIT_HOOK_TREE%\build-x64-vs" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_HOST=OFF -DBUILD_HOOK=ON -DWIN10ABOVE=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DFETCHCONTENT_SOURCE_DIR_MINHOOK="%~dp0..\shared\minhook" -DFETCHCONTENT_FULLY_DISCONNECTED=ON || exit /b 1
 if not defined CMAKE_BUILD_PARALLEL_LEVEL set "CMAKE_BUILD_PARALLEL_LEVEL=8"
 cmake --build "%MEGULIT_HOOK_TREE%\build-x64-vs" --target LunaHook
