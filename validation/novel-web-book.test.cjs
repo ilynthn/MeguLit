@@ -742,6 +742,14 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('prefs().theme ?? nv._state().prefs.theme'), 'material-dark', '旧的夜间纸色迁到 Material 暗面');
     assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
     await shot('11-book-dark');
+    /* 每一话的请求带同一个阅读页号（服务按它停掉前一话没算完的对齐）；回到目录时告诉服务这个阅读页不要了 */
+    const readers = await ev(`calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader)`);
+    assert.ok(readers.length && readers.every(reader => /^nw-[a-z0-9]+$/.test(reader)), '每一话的请求都带阅读页号');
+    await ev(`calls.length = 0; mount(1)`);
+    const current = await ev(`[...new Set(calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader))]`);
+    assert.equal(current.length, 1, '这个阅读页的请求用的是同一个号');
+    await ev(`calls.length = 0; document.querySelector('[data-nwb-back]').click(); new Promise(resolve => setTimeout(resolve, 50))`);
+    assert.deepEqual(await ev(`calls.filter(([a]) => a === 'novel_web_cancel').map(([, args]) => args)`), [{ reader: current[0] }]);
     t.diagnostic(`pages ${state.pages}`);
   } finally {
     await browser?.stop();

@@ -8,7 +8,8 @@ const { createFetcher, RELAY, MIRRORS } = require('./fetch.cjs');
 const syosetu = require('./syosetu.cjs');
 const linovelib = require('./linovelib.cjs');
 const { coreTitle, rankWorks, matchChapters } = require('./match.cjs');
-const { alignChapter, chapterEvidence, units } = require('./align.cjs');
+/* 逐句对齐在工作线程里算（align-worker.cjs），服务进程不被一话的对齐卡住 */
+const aligner = require('./align-worker.cjs');
 const { glossary } = require('./gloss.cjs');
 const { simplify } = require('../forms.cjs');
 
@@ -187,8 +188,30 @@ function rememberVerdict(root, id, zh, chapterId, align) {
   try { writeJson(verdictFile(root), all); } catch { /* 记不下来不影响阅读 */ }
 }
 
-/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex? } */
-async function chapter(root, request, options) {
+/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex?, reader? }。
+   reader 是阅读页这一个实例的号：同一个阅读页又要了一话（翻到下一话、换了话），前一话还没算完的对齐就不要了——
+   排着队的拿掉，正在算的停掉（align-worker.cjs）；阅读页关掉时发 novel_web_cancel。对齐的 30 秒时限只是最后的保护 */
+const reading = new Map();
+const READER = /^[\w-]{1,64}$/;
+async function chapter(root, request, options = {}) {
+  const reader = typeof request.reader === 'string' && READER.test(request.reader) ? request.reader : '';
+  if (!reader) return chapterOnce(root, request, options);
+  reading.get(reader)?.abort();
+  const controller = new AbortController();
+  reading.set(reader, controller);
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+  try { return await chapterOnce(root, request, { ...options, signal }); }
+  finally { if (reading.get(reader) === controller) reading.delete(reader); }
+}
+/* 阅读页关掉了：它还没算完的那一话不要了。request { reader } */
+function cancel(request) {
+  const reader = typeof request.reader === 'string' && READER.test(request.reader) ? request.reader : '';
+  const controller = reader ? reading.get(reader) : null;
+  controller?.abort();
+  if (controller) reading.delete(reader);
+  return { cancelled: Boolean(controller) };
+}
+async function chapterOnce(root, request, options) {
   const src = sources(root, options);
   let ja;
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
@@ -205,7 +228,7 @@ async function chapter(root, request, options) {
           if (!chapters[index] || chapters[index].extra) continue;
           try {
             const page = await zhChapter(root, src, request.zh, chapters[index].id, { chapters, index });
-            ranked.push({ page, index, score: chapterEvidence(ja.blocks, page.blocks) });
+            ranked.push({ page, index, score: await aligner.chapterEvidence(ja.blocks, page.blocks, { signal: options?.signal }) });
           } catch (error) { failed = error; }
         }
         if (!ranked.length && failed) throw failed;
@@ -233,8 +256,10 @@ async function chapter(root, request, options) {
   const runtime = options?.runtime;
   const zhBlocks = result.zh?.blocks || [];
   const glosses = runtime && zhBlocks.length
-    ? await glossary(runtime, units(ja.blocks, 'ja').flatMap(unit => unit.pieces.map(piece => piece.text))) : new Map();
-  result.align = alignChapter(ja.blocks, zhBlocks, { ...(glosses.size ? { glossOf: text => glosses.get(text) } : {}), unfiltered: Boolean(result.zh?.unfiltered) });
+    ? await glossary(runtime, await aligner.pieces(ja.blocks, { signal: options?.signal })) : new Map();
+  try {
+    result.align = await aligner.alignChapter(ja.blocks, zhBlocks, { glosses, unfiltered: Boolean(result.zh?.unfiltered), signal: options?.signal });
+  } catch (error) { return { ...failure(error), side: 'align' }; }
   if (result.zh && request.zh) rememberVerdict(root, syosetu.ncodeOf(request.id), linovelib.bookIdOf(request.zh), request.chapter ?? '', result.align);
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
   if (runtime) {
@@ -379,4 +404,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { shelfEntry, config, work, pair, chapter, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
+module.exports = { shelfEntry, config, work, pair, chapter, cancel, image, savePages, test, search, open, readSettings, sources, OPENABLE, IMAGE_HOSTS };
