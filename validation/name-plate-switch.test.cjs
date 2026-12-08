@@ -75,7 +75,7 @@ test('设置项：读取与显示里，三语、全局、默认关，搜索和�
    file, so turning the switch on switched the hide off in every KiriKiri game. With the switch on, each reader must read the
    same control as with it off; only a reader that asks for #names sees it. */
 const {controlReplay}=require('./helpers/krkr-control-replay.cjs');
-function busy(){const p={choice:{pageFrames:['^select']},page:{reportClear:true},draw:{roles:true,embed:true,embedTranslation:true,viaRoles:['3d40d,31e44=name'],engineTable:{engine:'mages',drawGlyph:'0x30'},hideNames:true}};return p;}
+function busy(){const p={choice:{pageFrames:['^select']},page:{reportClear:true},draw:{roles:true,embed:true,embedTranslation:true,viaRoles:['3d40d,31e44=name'],engineTable:{engine:'mages',drawGlyph:'0x30'}}};return p;}
 const entries=[['今日は晴れ',{ruby:[[0,2,'きょう']],zh:'今天是晴天'}],['朋也',{ruby:[],zh:'朋也'}]];
 const text=on=>ED.krkrControlText(ED.settings(kernel(busy(),on).engineDrawProfile()),entries);
 /* the header lines a native reader takes after its #cfg line: BGI (BgiDraw.h ReadControl) and MAGES (MagesDraw.h) read
@@ -92,4 +92,12 @@ test('开关开时的控制文件，经 script.inc 和各原生读取方，结�
  assert.deepEqual(header(on),header(off),'BGI / MAGES header lines (#role, #table, #clearline, #choiceframe) are the same');
  assert.ok(on.includes('\r\n#names\r\n'));assert.ok(!off.includes('#names'));
  assert.deepEqual(on.split('\r\n').filter(l=>l!=='#names'),off.split('\r\n'),'nothing else differs');
+});
+
+test('KiriKiri 的 draw.hideNames（main 已有）：只有开关开时 script.inc 才隐藏名字',()=>{
+ const p={draw:{roles:true,embed:true,hideNames:true}},read=on=>{const r=controlReplay();r.read(ED.krkrControlText(ED.settings(kernel(p,on).engineDrawProfile()),[]));return r.state.cfg;};
+ const off=read(false),on=read(true);
+ assert.equal(off.roles,1);assert.equal(on.roles,1);
+ assert.ok(!off.hideName,'switch off: the game keeps its name plate');
+ assert.equal(on.hideName,1,'switch on: KiriKiri hides the name plate and MeguLit draws it');
 });
