@@ -2,6 +2,8 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-08 · 魚魚棟 · Claude · CI 失败修根因：cardinal-timing 首句在绑定重开 Hook 前送达被丢（固定 400 ms / 1.6 s 时间线） · — · #2097
+- 12-08 · 魚魚棟 · Claude · yuzu 上 ときめきメモリアル Girl's Side 4th Heart（心跳回忆 女生版4）隐藏原文无效：yuzu 引擎台词钩子改为可写回，在客户机 IL2CPP 字符串里原地换等长空白（只动 hook 写回，不碰游戏库条目） · — · #1988
 - 12-08 · 魚魚棟 · Claude · CI 失败修根因：sentences-focus-reset-query 飞向书页 landed:false（书页模块点击时才首次 import，慢于落位等待 2.5 s） · — · #2107
 - 12-08 · 魚魚棟 · Claude · KiriKiri / KAG 引擎完美内嵌：分版本读码表（docs/engine-kirikiri-embed.md），KAG3 processCh 路线一级证据与实机签收，KiriKiri Z TextRender（柚子社）名字/正文/选项/回想不露原文（native/krkrtext/script.inc，新行为走 draw.* 键、默认关、seed 打开） · — · #2055
 - 12-08 · 魚魚棟 · Claude · 书架网文阅读页（真实书本/瀑布流/普通文档）拖选不了只能点读：正文恢复可选（主界面 body 全局 user-select:none），拖选出选区后查短语、小幅拖动算单击、复制不带注音；日报同一条路径一并修（web/novel-web-book.css、web/daily.css、web/lookup-host.js 的 bindTextLookup） · — · #2004
