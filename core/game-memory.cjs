@@ -202,4 +202,30 @@ function forRequest(memory,text,context,memoryTokens,{lang='zh'}={}){
  return {about,notes,tokens:notes?budget.tokens(sent):0,chars:notes?budget.chars(sent):0};
 }
 
-module.exports={state,SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears,forRequest};
+/* 2026-12-08 (owner: 「设计很好但是不知道设置多少是什么效果」): a made-up profile of four characters and six terms, and a line with
+   three previous lines, for the settings page to show what a token budget sends (tokens: what the budget counts; chars: the characters sent, the
+   measure of the cost estimate). steps: each budget from which what is sent
+   changes, from 0 to EXCERPT.maxTokens; the page shows the last step at or below the slider. What is sent only grows with the
+   budget (excerpt drops in a fixed order until it fits), so each change is found by halving instead of trying every budget. */
+const SAMPLE={
+ context:['綾乃さん、星見祭には来るんですか？','ええ、天文部の皆さんとご一緒するわ。','旧校舎の屋上なら流星群もよく見えるっすよ！'],
+ line:'ひより、真琴先輩の望遠鏡はもう直ったの？',
+ memory:{characters:[
+  {name:'ひより',zh:'日和',gender:'f',firstPerson:['あたし'],calls:{'真琴':'真琴先輩','綾乃':'綾乃さん'},tics:['〜っす'],style:'元气，句尾常带「っす」'},
+  {name:'真琴',reading:'まこと',zh:'真琴',gender:'m',firstPerson:['僕'],calls:{'ひより':'ひより','綾乃':'綾乃さん'},style:'冷静，话少'},
+  {name:'綾乃',reading:'あやの',zh:'绫乃',gender:'f',firstPerson:['わたくし'],calls:{'真琴':'真琴さん'},style:'大小姐口吻，礼貌'},
+  {name:'千尋',reading:'ちひろ',zh:'千寻',gender:'f',firstPerson:['私'],style:'温和'}],
+ terms:[{ja:'星見祭',reading:'ほしみさい',zh:'观星祭'},{ja:'天文部',reading:'てんもんぶ',zh:'天文社'},{ja:'旧校舎',reading:'きゅうこうしゃ',zh:'旧校舍'},
+  {ja:'流星群',reading:'りゅうせいぐん',zh:'流星雨'},{ja:'望遠鏡',reading:'ぼうえんきょう',zh:'望远镜'},{ja:'生徒会',reading:'せいとかい',zh:'学生会'}]}};
+const previews={};
+function preview(lang='zh'){
+ const key=lang==='en'?'en':'zh';if(previews[key])return previews[key];
+ const at=budget=>({from:budget,...forRequest(SAMPLE.memory,SAMPLE.line,SAMPLE.context,budget,{lang:key})}),same=(a,b)=>JSON.stringify(a.notes)===JSON.stringify(b.notes);
+ const steps=[at(0)],top=at(EXCERPT.maxTokens);
+ while(!same(steps.at(-1),top)){let low=steps.at(-1).from,high=EXCERPT.maxTokens;
+  while(high-low>1){const mid=(low+high)>>1;if(same(at(mid),steps.at(-1)))low=mid;else high=mid;}steps.push(at(high));}
+ const clean=steps.map(({from,notes,tokens,chars})=>({from,notes,tokens,chars}));
+ return previews[key]={...SAMPLE,steps:clean};
+}
+
+module.exports={state,SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears,forRequest,preview};

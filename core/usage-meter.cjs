@@ -15,8 +15,9 @@ const KEEP=50;
 const FILE='translation-usage.json';
 /* what the page assumes before any request was measured: a 25-character line and a translation of about the same length, the
    instructions, the line and the JSON around them, and the range of tokens per character the hosted models give for this mix of
-   Japanese, Chinese and JSON (DeepSeek, Qwen and Gemini toward the low end, OpenAI in the middle, Claude toward the high end) */
-const TYPICAL={line:50,entry:81,fixed:200,current:25,profile:200};
+   Japanese, Chinese and JSON (DeepSeek, Qwen and Gemini toward the low end, OpenAI in the middle, Claude toward the high end).
+   No typical game profile: until one is measured, the page takes what core/game-memory.cjs forRequest sends of its sample. */
+const TYPICAL={line:50,entry:81,fixed:200,current:25};
 const RANGE=[0.6,1.5];
 
 /* the engine and model a sample belongs to; machine translation has no model worth telling apart */

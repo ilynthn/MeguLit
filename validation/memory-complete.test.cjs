@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-11-29 the game profile completed by the user's own language model (core/game-memory-complete.cjs), off by default: the
+/* 2026-11-29 the game profile completed by the user's own language model (core/game-memory-complete.cjs), on by default since 2026-12-08: the
    Chinese name, gender and way of talking of the main characters, renderings for frequent terms. One request per game, script
    version and engine; what the model writes stays through rebuilds and under the user's own edits. The model is a fake. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
@@ -70,7 +70,7 @@ test('the job: only when turned on and with a chat model; once per script versio
  reader.workKey='other';prefs={memoryComplete:true,provider:'deepseek',model:'m3'};assert.equal(await job.complete(reader,{key:'g',exe,gameId:null},{log}),null,'another game bound meanwhile');
 });
 
-test('the request to the model; off by default in the settings',async()=>{
+test('the request to the model; on by default in the settings',async()=>{
  const {createTranslationService}=require('../core/providers.cjs');const bodies=[];
  const s=createTranslationService(async(url,request)=>{bodies.push({url,body:JSON.parse(request.body)});return {ok:true,json:async()=>({choices:[{message:{content:'{"characters":[]}'}}],usage:{prompt_tokens:10}})};},'k');
  s.setKey('https://api.deepseek.com','k');
@@ -80,7 +80,7 @@ test('the request to the model; off by default in the settings',async()=>{
  await assert.rejects(s.chat([],{provider:'sakura'}),/CHAT_ENGINE_UNSUPPORTED/);
  const field=require('../services/settings-schema.cjs').fields.find(f=>f.key==='memoryComplete');assert.equal(field.type,'boolean');
  assert.equal(require('../core/preferences.cjs').cleanPreferences({memoryComplete:true}).memoryComplete,true);
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','settings.cjs'),'utf8'),/memoryComplete:false/,'off by default');
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','settings.cjs'),'utf8'),/memoryComplete:true/,'on by default');
 });
 
 test('a failed or unusable answer is written down: tried twice per script version and engine, then not before a day; one run at a time',async()=>{

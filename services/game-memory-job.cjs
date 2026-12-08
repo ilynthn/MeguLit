@@ -51,8 +51,8 @@ function run(job,{log=()=>{}}={}){
  });
 }
 
-/* 2026-11-29 the profile completed by the user's own language model (core/game-memory-complete.cjs), when the user turned it on
-   (用翻译模型完善游戏档案, off by default), sends the profile with each line (memoryTokens above 0) and translates with a hosted chat
+/* 2026-11-29 the profile completed by the user's own language model (core/game-memory-complete.cjs), unless the user turned it off
+   (用翻译模型完善游戏档案, on by default since 2026-12-08: a saved false stays off), sends the profile with each line (memoryTokens above 0) and translates with a hosted chat
    model: once per script version and engine. A model on this computer is left out for now: the request (up to about 14 000 tokens)
    does not fit the window MeguLit's own server runs with, and it would hold a one-slot server away from the game's lines.
    Every attempt is written down: an answer that could not be used is not paid for again on every launch (two tries per script
@@ -71,7 +71,7 @@ async function complete(reader,target,options={}){
  const p=completeOnce(reader,target,options).finally(()=>inFlight.delete(key));inFlight.set(key,p);return p;
 }
 async function completeOnce(reader,{key,exe,gameId},{log=()=>{},prepareWith=prepareInWorker,now=()=>Date.now()}={}){
- const prefs=reader.prefs?.()||{};if(prefs.memoryComplete!==true)return null;
+ const prefs=reader.prefs?.()||{};if(prefs.memoryComplete===false)return null;
  if(prefs.memoryTokens!==undefined&&!(Number(prefs.memoryTokens)>0))return null;
  const providers=require('../core/providers.cjs');let options;try{options=providers.resolveOptions(prefs);}catch{return null;}
  if(!providers.sendsMemory(options.provider)||providers.localEngine(options.provider,options.baseUrl)||reader.workKey!==key)return null;

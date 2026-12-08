@@ -105,7 +105,9 @@ test('usageOf reads the three forms of usage and nothing else',()=>{
 test('the estimate splits a line into previous lines, instructions and profile; the previous lines are the strip\'s number, within the limit',async()=>{
  const m=await page(),meter=require('../core/usage-meter.cjs');
  const measured={...meter.forSettings(path.join(tmp,'none')),engines:{'deepseek|deepseek-chat':{n:50,measured:50,ratio:0.63,line:43,entry:74,fixed:201,profile:180,chars:2600}}};
- for(const [values,meterData] of [[{contextLines:40,contextChars:3000,contextPrice:2},undefined],[{contextLines:40,contextChars:1200,memoryTokens:0},undefined],[{contextLines:40,contextChars:3000,contextPrice:2,key:'deepseek|deepseek-chat'},measured]]){
+ /* before any profile was measured, the page counts what forRequest sends of the 游戏档案 sample at the budget (#1987) */
+ const profileChars=m.memoryStep(require('../core/game-memory.cjs').preview('zh'),600).chars;
+ for(const [values,meterData] of [[{contextLines:40,contextChars:3000,contextPrice:2,profileChars},undefined],[{contextLines:40,contextChars:1200,memoryTokens:0},undefined],[{contextLines:40,contextChars:3000,contextPrice:2,key:'deepseek|deepseek-chat'},measured]]){
   const e=m.estimate(values,meterData),lines=m.estimateLines(values,'zh',meterData);
   assert.equal(lines.length,2,'two lines: '+JSON.stringify(lines));
   const total=/^每句约 ([\d,]+) 字 · 约 [\d,–]+ token/.exec(lines[0]);assert.ok(total,lines[0]);
@@ -119,11 +121,13 @@ test('the estimate splits a line into previous lines, instructions and profile; 
   assert.equal(n(parts[4])>0,values.memoryTokens!==0,'the profile part is there only when a profile is sent');
  }
  /* the numbers line, then the line that says what they rest on, in all three languages */
- for(const locale of ['zh','en','ja']){const [numbers,note]=m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2},locale);
-  assert.match(numbers,/3,600/);assert.doesNotMatch(numbers,/2,000/);assert.match(note,/2,000.*(估算|Estimate|見積もり)/);}
- /* money: two significant figures (4.37–10.92 before) */
- const cost=/每千句约 ([\d.]+)–([\d.]+)$/.exec(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2},'zh')[0]);
- assert.deepEqual([cost[1],cost[2]],['4.4','11']);
+ for(const locale of ['zh','en','ja']){const [numbers,note]=m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2,profileChars},locale);
+  assert.match(numbers,/4,110/);assert.doesNotMatch(numbers,/2,000/);assert.match(note,/2,000.*(估算|Estimate|見積もり)/);}
+ /* money: two significant figures (4.37–10.92 before; 4.4–11 with the fixed 200-character profile guess before #1987) */
+ const cost=/每千句约 ([\d.]+)–([\d.]+)$/.exec(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2,profileChars},'zh')[0]);
+ assert.deepEqual([cost[1],cost[2]],['5','12']);
+ const lowCost=/每千句约 ([\d.]+)–([\d.]+)$/.exec(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2,memoryTokens:0},'zh')[0]);
+ assert.deepEqual([lowCost[1],lowCost[2]],['4.1','10'],'two significant figures');
  assert.match(m.estimateLines({contextLines:40,contextChars:3000,contextPrice:2,key:'deepseek|deepseek-chat'},'zh',measured)[0],/每千句约 4\.2$/);
 });
 

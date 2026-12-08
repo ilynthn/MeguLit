@@ -647,6 +647,9 @@ async function dispatch(request,runtime=null) {
         return game?{...pending,title:game.title}:null;
       }
       case 'settings_get':return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''));
+      /* 2026-12-08 the sample under the 游戏档案 token slider (core/game-memory.cjs preview): asked for after the settings page is up,
+         so its first build (a few hundred ms on a busy start) never holds the page */
+      case 'game_memory_preview':return require('../core/game-memory.cjs').preview(request.lang==='en'?'en':'zh');
       case 'settings_save':{/* 1.4.32 the online switches are a sharing choice: it lands after a default still being applied (leaderboard.cjs sharingChoice) */if(request.scope==='online')await require('./leaderboard.cjs').sharingChoice(root);const libraryOnlyBefore=request.scope==='library'?runtime?.libraryOnly?.():undefined;const leaving=request.scope==='online'&&request.values?.leaderboardEnabled===false&&require('./leaderboard.cjs').config(root).enabled;const settings=new(require('./settings.cjs').Settings)(root),/* issue 800: the page sends every field; the running work drops its sizes only when the global ones changed */sizesBefore=request.scope==='text'&&!request.profile?settings.read('text'):undefined;const result=settings.save({scope:request.scope,values:request.values,appendFolders:request.appendFolders===true,profile:String(request.profile||'')});await runtime?.settingsSaved({...request,sizesBefore,libraryOnlyBefore});if(leaving)await require('./leaderboard.cjs').leave(root).catch(()=>{});return leaving?new(require('./settings.cjs').Settings)(root).get(String(request.profile||'')):result;}
       /* E415 每日 page: Galgame news and hot words from the relay (services/daily.cjs) */
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */

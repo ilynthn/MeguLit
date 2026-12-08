@@ -160,7 +160,8 @@ html:not(#u):not(#v):not(#w) body .seed-catalog .sc-toggle:focus-visible{outline
 .sc-group[data-open] .sc-peek{opacity:0;visibility:hidden}
 html:not(#u):not(#v):not(#w) body .seed-catalog .sc-thumb{width:28px;aspect-ratio:3/4;border-radius:2px;overflow:hidden;transform:none;transition:none;box-shadow:0 0 0 1px var(--g-rule,rgba(237,181,110,.11)),0 4px 10px -4px rgba(0,0,0,.8)}
 .sc-thumb::after{content:none}
-.sc-more{min-width:26px;font:600 11px/1 var(--t-mono,monospace);letter-spacing:.02em;color:var(--g-t3,#8a746b);font-variant-numeric:tabular-nums}
+/* scoped: settings-compact.js names its 高级 folds .sc-more too, and this grey mono text was inherited by every switch in them */
+.seed-catalog .sc-more{min-width:26px;font:600 11px/1 var(--t-mono,monospace);letter-spacing:.02em;color:var(--g-t3,#8a746b);font-variant-numeric:tabular-nums}
 .sc-chev{flex:none;width:7px;height:7px;margin:0 6px 3px 4px;border:solid var(--g-t2,#c3ab9c);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .sc-group[data-open] .sc-chev{transform:translateY(-2px) rotate(45deg);border-color:var(--g-gold,#edb56e)}
 html:not(#u):not(#v):not(#w) body .seed-catalog .sc-dev{flex:none;height:26px!important;min-height:0!important;margin:0!important;padding:0 10px!important;border:1px solid var(--g-rule-strong,rgba(237,181,110,.24))!important;border-radius:13px!important;background:none!important;box-shadow:none!important;

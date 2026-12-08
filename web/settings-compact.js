@@ -34,7 +34,7 @@ const SPEC={
   {title:T('常用','Everyday','よく使う'),parts:[['tiles',['enabled','scriptTranslation','contextEnabled','learnerLanguage'],4]]},
   {heading:ADVANCED},
   {fold:T('参考前文：每句带多少前文','Context: how many previous lines go with each line','文脈：1 文ごとに送る前の文'),parts:[['cells',['contextLines','contextChars'],2],['extra',['.context-view','.context-presets']]]},
-  {fold:T('游戏档案：统一人名和称呼','Game profile: consistent names and forms of address','ゲームプロファイル：名前と呼び方をそろえる'),parts:[['cells',['memoryTokens'],2],['tiles',['memoryComplete'],2]]},
+  {fold:T('游戏档案：统一人名和称呼','Game profile: consistent names and forms of address','ゲームプロファイル：名前と呼び方をそろえる'),parts:[['cells',['memoryTokens'],2],['extra',['.memory-view']],['tiles',['memoryComplete'],2]]},
   {fold:T('费用估算：每句花多少','Cost: what each line costs','費用：1 文あたりの見積もり'),parts:[['cells',['contextPrice'],2],['extra',['.context-estimate']]]},
   {fold:T('本地模型：服务的窗口大小','Local model: the server’s window','ローカルモデル：サーバーの窓'),parts:[['rows',['localContext']]],dep:['provider',managedLocal]},
   {fold:T('作品页社区评价用什么翻','How community reviews on game pages are translated','作品ページのコミュニティレビューの翻訳'),parts:[['rows',['reviewEngine']]]}],

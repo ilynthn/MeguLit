@@ -9,13 +9,14 @@ export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
    any was measured, a range over the hosted models, marked as an estimate. Machine translation is billed by the characters of the
    line. meter: {typical, range, engines} of core/usage-meter.cjs forSettings; key: the engine and model (usage-meter keyOf). */
 export const PRESETS={long:{contextLines:40,contextChars:3000,memoryTokens:600},saver:{contextLines:8,contextChars:3000,memoryTokens:0}};
-const EMPTY={typical:{line:50,entry:81,fixed:200,current:25,profile:200},range:[0.6,1.5],engines:{}};
+const EMPTY={typical:{line:50,entry:81,fixed:200,current:25},range:[0.6,1.5],engines:{}};
 /* local: a model on this computer (core/providers.cjs localEngine): no bill, and its previous lines stay within localTokens
    (core/context-budget.cjs LOCAL_TOKENS, a 4k window; as many characters as tokens). context: whether the engine is sent previous
    lines at all (sendsContext); profile: whether it is sent the game profile (sendsMemory); billing: 'tokens' or 'chars' (billing) */
 /* what a line sends, in three parts: the previous lines (their source and translation, what the character budget counts and the
    strip above shows), the instructions and format (the system prompt, the line itself, the JSON around the entries), the game
-   profile (core/game-memory.cjs forRequest, measured through core/usage-meter.cjs; a typical excerpt before any was measured) */
+   profile (core/game-memory.cjs forRequest, measured through core/usage-meter.cjs; before any was measured, what forRequest sends of
+   the sample profile at this budget, profileChars: the same number the 游戏档案 preview shows) */
 function sendChars(values,meter){
  const {contextLines,contextChars,memoryTokens=600,contextEnabled=true,local=false,context=true,profile=true,localTokens=1500}=values;
  const t=meter.typical,m=meter.engines?.[values.key]||null;
@@ -25,7 +26,7 @@ function sendChars(values,meter){
  const reserve=withProfile&&local?Math.min(Number(memoryTokens),localTokens/2):0;
  const room=local?Math.max(500,Math.min(budget,localTokens-reserve)):budget;
  const line=m?.line??t.line,entry=m?.entry??t.entry,sent=lines?Math.min(lines,Math.floor(room/line)):0;
- const parts={context:sent*line,format:(m?.fixed??t.fixed)+sent*(entry-line),profile:withProfile?Math.min(m?.profile??t.profile,Number(memoryTokens)*2):0};
+ const parts={context:sent*line,format:(m?.fixed??t.fixed)+sent*(entry-line),profile:withProfile?m?.profile??(Number(values.profileChars)||0):0};
  return {chars:parts.context+parts.format+parts.profile,parts,lines,sent,line,memory:parts.profile,measured:m};
 }
 export function estimate(values,meter=EMPTY){
@@ -198,12 +199,14 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  let advice=null,gone=false;
  import('./model-advice.js').then(({mountModelAdvice})=>{if(gone||!panel.isConnected)return;advice=adviceHost.__advice=mountModelAdvice(adviceHost,{api,locale,esc,toast,
   hooks:{getStatus:()=>status,refreshStatus:refresh,source:()=>panel.querySelector('[name=download-source]:checked')?.value||'hf',useModel}});}).catch(()=>{});
- mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500,meter:data.contextMeter});
+ const samples=memorySamples(lang=>api('game_memory_preview',{lang}));
+ mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500,meter:data.contextMeter,samples});
+ mountMemoryPreview({form,row:row('memoryTokens'),locale,esc,samples,providers:data.providers||{}});
  refresh();return()=>{clearTimeout(timer);gone=true;advice?.destroy();};
 }
 /* 2026-11-29 long context: the cost of one line under the context row, updated as the fields change, and two presets. Placed after
    the row, not inside it: a settings row is a <label>, and a button inside would become the control every click on the row acts on. */
-export function mountContextEstimate({form,row,locale,esc,providers={},localTokens=1500,meter=EMPTY}){
+export function mountContextEstimate({form,row,locale,esc,providers={},localTokens=1500,meter=EMPTY,samples=null}){
  if(!row)return null;
  const box=document.createElement('div');box.className='context-estimate-box';
  box.innerHTML=`<div class="context-presets"><button type="button" class="secondary" data-preset="long">${esc(({zh:'长上下文（40 句）',en:'Long context (40 lines)',ja:'長い文脈（40 文）'})[locale])}</button><button type="button" class="secondary" data-preset="saver">${esc(({zh:'省钱（8 句，不带档案）',en:'Saver (8 lines, no profile)',ja:'節約（8 文・プロファイルなし）'})[locale])}</button></div><p class="settings-help context-estimate" aria-live="polite"></p>`;
@@ -218,6 +221,7 @@ export function mountContextEstimate({form,row,locale,esc,providers={},localToke
   const billing=meta.billing==='chars'?'chars':'tokens',model=(value('model')?.value||meta.model||'').trim();
   const values={contextLines:Number(value('contextLines')?.value),contextChars:Number(value('contextChars')?.value),memoryTokens:value('memoryTokens')?Number(value('memoryTokens').value):600,contextPrice:Number(value('contextPrice')?.value)||0,
    contextEnabled:value('contextEnabled')?.checked!==false,context:meta.context!==false,profile:meta.memory!==false,local:meta.local===true||onThisComputer(value('baseUrl')?.value),localTokens,billing,key:provider+'|'+(billing==='chars'?'':model)};
+  const sample=samples?.get(value('learnerLanguage')?.value,show);if(sample)values.profileChars=memoryStep(sample,values.memoryTokens)?.chars||0;
   note.replaceChildren(...estimateLines(values,locale,meter||EMPTY).map((text,i)=>Object.assign(document.createElement('span'),{className:i?'ce-note':'ce-numbers',textContent:text})));drawView(view,estimate(values,meter||EMPTY),{locale,esc,max:Number(value('contextLines')?.max)||80,enabled:values.contextEnabled,engine:values.context});};
  for(const button of box.querySelectorAll('[data-preset]'))button.onclick=()=>{for(const [name,v] of Object.entries(PRESETS[button.dataset.preset])){const input=value(name);if(!input)continue;input.value=String(v);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}show();};
  form.addEventListener('input',show);form.addEventListener('change',show);show();
@@ -240,4 +244,72 @@ function drawView(view,e,{locale,esc,max,enabled,engine}){
  const tick=i=>{const back=ticks-i;return `<i data-state="${back<=sent?'sent':back<=asked?'cut':'off'}"></i>`;};
  const label=({zh:['发送','不发送','当前'],en:['Sent','Not sent','Now'],ja:['送る','送らない','今の文']})[locale]||['Sent','Not sent','Now'];
  view.innerHTML=`<div class="cv-strip" aria-hidden="true">${Array.from({length:ticks},(_,i)=>tick(i)).join('')}<i data-state="now"></i></div><ol class="cv-lines">${DIALOGUE.map((line,i)=>{const back=DIALOGUE.length-i,on=back<=sent;return `<li data-state="${on?'sent':'off'}"><span class="cv-tag">${esc(on?label[0]:label[1])}</span><span lang="ja">${esc(line)}</span></li>`;}).join('')}<li data-state="now"><span class="cv-tag">${esc(label[2])}</span><span lang="ja">${esc(CURRENT_LINE)}</span></li></ol><p class="cv-caption">${esc(contextCaption(e,{locale,enabled,engine}))}</p>`;
+}
+/* 2026-12-08 (owner: 「设计很好但是不知道设置多少是什么效果」): what the game profile budget sends, drawn on a sample profile under the
+   游戏档案 slider like the previous lines above. The cuts come from the service (game_memory_preview: core/game-memory.cjs preview,
+   the same function a request goes through), asked for once the page is up; this page only picks the step for the slider and draws it. */
+/* the sample, asked for once per learner language and shared by the preview and the estimate; get returns it when it is here, and
+   calls then when it arrives (English requests carry no Chinese renderings, so English learners get their own). Asked once: an
+   answer without a sample (an older service, an error) is kept as none, and nothing is redrawn for it. Asking again from the
+   redraw it triggers looped without end and held the page (macOS settings screenshots on #1987, a fake api that answers {}). */
+export function memorySamples(load){
+ const got=new Map(),waiting=new Set();
+ const settle=(key,value)=>{got.set(key,value);const calls=value?[...waiting]:[];waiting.clear();for(const f of calls)f();};
+ /* got: the sample, null while it is asked for, false when there is none */
+ return {get(lang,then){const key=lang==='en'?'en':'zh',have=got.get(key);if(have)return have;if(have===false)return null;if(then)waiting.add(then);
+  if(!got.has(key)){got.set(key,null);Promise.resolve().then(()=>load(key)).then(v=>settle(key,v?.steps?.length?v:false),()=>settle(key,false));}
+  return null;}};
+}
+export function memoryStep(preview,budget){let found=null;for(const step of preview?.steps||[])if(step.from<=budget)found=step;return found;}
+const TRIMMED=['calls','tics','style'];
+/* every entry of the sample: sent whole, sent without some notes (part), cut by the budget, or absent (not in the line or the
+   previous lines, so never sent) */
+export function memoryEntries(preview,step){
+ const full=preview?.steps?.at(-1)?.notes||{},now=step?.notes||{},out=[];
+ for(const kind of ['characters','terms']){const id=kind==='characters'?'name':'ja',all=full[kind]||[],shown=new Set(all.map(e=>e[id]));
+  for(const entry of all){const sent=(now[kind]||[]).find(e=>e[id]===entry[id]);
+   const dropped=sent?TRIMMED.filter(k=>k in entry&&!(k in sent)):[];out.push({kind,entry,state:!sent?'cut':dropped.length?'part':'sent',dropped});}
+  for(const entry of preview?.memory?.[kind]||[])if(!shown.has(entry[id]))out.push({kind,entry,state:'absent',dropped:[]});}
+ return out;
+}
+const MEMORY_WORDS={zh:{tag:{sent:'发送',part:'精简',cut:'截掉',absent:'未出现',off:'不发送'},f:'女',m:'男',firstPerson:'自称',calls:'称呼',tics:'口癖',style:'说话方式'},
+ en:{tag:{sent:'Sent',part:'Trimmed',cut:'Cut',absent:'Absent',off:'Not sent'},f:'female',m:'male',firstPerson:'self',calls:'calls',tics:'tics',style:'style'},
+ ja:{tag:{sent:'送る',part:'一部',cut:'削る',absent:'出てこない',off:'送らない'},f:'女性',m:'男性',firstPerson:'一人称',calls:'呼び方',tics:'口癖',style:'話し方'}};
+export function memoryCaption(preview,budget,{locale,engine=true}){
+ const n=v=>Math.round(v).toLocaleString(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en-US');
+ if(!engine)return ({zh:'这个引擎不带游戏档案',en:'This engine is not sent the game profile',ja:'このエンジンにはゲームプロファイルを送りません'})[locale]||'';
+ if(!(budget>0))return ({zh:'不带档案：翻译请求里没有人物和术语',en:'No profile: requests carry no characters or terms',ja:'プロファイルなし：リクエストに人物も用語も含めません'})[locale]||'';
+ const step=memoryStep(preview,budget);
+ if(!step?.notes)return ({zh:'上限太小，一个角色都放不下：实际不带档案',en:'Too small for even one character: no profile is sent',ja:'上限が小さく人物ひとりも入りません：プロファイルは送りません'})[locale]||'';
+ const rows=memoryEntries(preview,step),count=s=>rows.filter(r=>r.state===s).length,people=(step.notes.characters||[]).length,terms=(step.notes.terms||[]).length,part=count('part'),cut=count('cut');
+ /* in characters, rounded as the estimate's 游戏档案 part (the same forRequest count) */
+ const size=n(rough(step.chars));
+ if(locale==='en')return `Each line carries about ${size} more characters: ${n(people)} people`+(terms?` and ${n(terms)} terms`:'')+(part?`; ${n(part)} without their speaking notes`:'')+(cut?`; ${n(cut)} cut by the budget`:'');
+ if(locale==='ja')return `1 文ごとに約 ${size} 文字多く送ります：人物 ${n(people)} 人`+(terms?`・用語 ${n(terms)} 個`:'')+(part?`。${n(part)} 人は話し方などを省略`:'')+(cut?`。${n(cut)} 件は上限を超えるため削ります`:'');
+ return `每句多带约 ${size} 字：${n(people)} 个角色`+(terms?`、${n(terms)} 个术语`:'')+(part?`；${n(part)} 个角色省掉了称呼或说话方式`:'')+(cut?`；${n(cut)} 条超出上限，被截掉`:'');
+}
+function memoryFields(row,words,esc){
+ const e=row.entry,part=(key,text)=>`<span${row.dropped.includes(key)?' class="mv-dropped"':''}>${esc(text)}</span>`,out=[];
+ if(e.zh)out.push(`<span>→ ${esc(e.zh)}</span>`);
+ if(row.kind==='terms')return out.join('');
+ if(e.gender)out.push(`<span>${esc(words[e.gender]||e.gender)}</span>`);
+ if(e.firstPerson?.length)out.push(part('firstPerson',`${words.firstPerson} ${e.firstPerson[0]}`));
+ if(e.calls&&Object.keys(e.calls).length)out.push(part('calls',`${words.calls} ${Object.values(e.calls).join('・')}`));
+ if(e.tics?.length)out.push(part('tics',`${words.tics} ${e.tics.join('・')}`));
+ if(e.style)out.push(part('style',`${words.style} ${e.style}`));
+ return out.join('');
+}
+function drawMemory(view,preview,budget,{locale,esc,engine}){
+ const words=MEMORY_WORDS[locale]||MEMORY_WORDS.en,step=engine&&budget>0?memoryStep(preview,budget):null,rows=memoryEntries(preview,step).map(r=>!engine||!(budget>0)?{...r,state:r.state==='absent'?'absent':'off',dropped:[]}:r);
+ const sample=({zh:'示例：翻译这句（前文 3 句）',en:'Sample: translating this line (3 previous lines)',ja:'例：この文を訳すとき（前の文 3 つ）'})[locale]||'';
+ view.innerHTML=`<p class="mv-sample">${esc(sample)} <span lang="ja">${esc(preview?.line||'')}</span></p><div class="mv-strip" aria-hidden="true">${rows.map(r=>`<i data-state="${['absent','off'].includes(r.state)?'off':r.state}"></i>`).join('')}</div><ol class="mv-lines">${rows.map(r=>`<li data-state="${r.state}" data-kind="${r.kind}"><span class="mv-tag">${esc(words.tag[r.state])}</span><span lang="ja" class="mv-name">${esc(r.kind==='characters'?r.entry.name:r.entry.ja)}</span><span class="mv-fields">${memoryFields(r,words,esc)}</span></li>`).join('')}</ol><p class="mv-caption">${esc(memoryCaption(preview,budget,{locale,engine}))}</p>`;
+}
+export function mountMemoryPreview({form,row,locale,esc,samples,providers={}}){
+ if(!row||!samples)return null;
+ const box=document.createElement('div');box.className='context-estimate-box';const view=document.createElement('div');view.className='memory-view';view.hidden=true;box.append(view);row.after(box);
+ const value=name=>form.elements.namedItem(name);
+ const show=()=>{const preview=samples.get(value('learnerLanguage')?.value,show);if(!preview)return;
+  const meta=providers[value('provider')?.value||'']||{};view.hidden=false;drawMemory(view,preview,Number(value('memoryTokens')?.value)||0,{locale,esc,engine:meta.memory!==false});};
+ form.addEventListener('input',show);form.addEventListener('change',show);show();
+ return {box,show};
 }
