@@ -218,6 +218,10 @@ test('focusSentence clears previous search query so focused sentence is visible 
       const flight = await cdp.evaluate(`(async () => {
         const kind = ${JSON.stringify(kind)}, mount = document.getElementById('mount');
         const opened = [];
+        /* The flight gives the destination 2.5 s to appear (web/sentences-page.js flyTo), then skips the landing. In the app the book
+           page's modules are already loaded; here the first import of novel-page.js happened at the click and on a busy CI runner took
+           longer than that (landed:false). Load it before the click, as in the app. */
+        if (kind === 'book') await import('/novel-page.js');
         async function enter(type,id,tab) {
           opened.push([type,id,tab]);
           if(type === 'book'){
@@ -255,7 +259,8 @@ test('focusSentence clears previous search query so focused sentence is visible 
           }
           observer.observe(mount, {subtree:true, attributeFilter:['class'], attributeOldValue:true});
           observer.observe(document.body, {childList:true});
-          const deadline = setTimeout(finish, 3500);
+          /* the result is read when the ghost is removed; this is only a ceiling (the flight runs on timers that slip on a busy machine) */
+          const deadline = setTimeout(finish, 15000);
           tile?.click();
           tile?.click();
           ghost = document.querySelector('.sp-ghost');
