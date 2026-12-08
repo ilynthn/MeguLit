@@ -84,6 +84,8 @@ field('embedding','textRenderer','文字显示','Text drawing','文字の描画'
 for(const[key,zh,en,ja]of [['hookAutoStart','绑定后自动启动 Hook','Start Hook after binding','紐付け後に Hook を開始'],['hookHide','隐藏游戏原文','Hide game source','ゲームの原文を隠す'],['hookFast',
  '快速 Hook','Fast Hook','高速 Hook'],['autoGameStyle','自动同步游戏样式','Match game style automatically','ゲームの文字設定を自動取得'],['hideWaitMarker','隐藏点击等待图标','Hide wait marker',
  'クリック待ちアイコンを隠す'],['relocateWaitMarker','重定位点击等待图标','Reposition wait marker','クリック待ちアイコンを移動']])bool('embedding',key,zh,en,ja);
+/* 2026-12-08 (owner) the one switch for every engine's name plate hide (core/name-plate.cjs); app-wide, off by default */
+field('embedding','hookHideNames','名字牌也换成 MeguLit 的字','Draw name plates with MeguLit too','名前欄も MeguLit の文字にする','boolean',{globalOnly:true});
 bool('immersion','immersion','沉浸模式','Immersion mode','没入モード');choice('immersion','dialogDetection','对话框检测','Dialogue detection','会話枠の検出',[option('marker','点击等待图标',
  'Wait marker','クリック待ちアイコン'),option('hook','Hook 信号','Hook signals','Hook 信号'),option('visual','画面检测','Visual detection','画面検出')]);
 for(const[key,zh,en,ja,min,max]of [['x','文字框横向位置','Reader horizontal position','字幕の横位置',0,95],['y','文字框纵向位置','Reader vertical position','字幕の縦位置',0,95],['width',

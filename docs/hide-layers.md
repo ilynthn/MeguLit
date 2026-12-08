@@ -13,6 +13,43 @@ game side confirmed a hidden draw (a "hit").
 | 3 | Windows glyph layer: GDI / GDI+ / Direct2D glyphs and strings (E578, E667) | `native/megulithook/MeguLitGdiHide.h`, `native/fontprobe` | `MeguLit_GDIHIDE hit`, `ToMe_GLYPHHIDE hit` |
 | 4 | "Fake GPU": glyph quads of Direct3D 9 / 11 and OpenGL draws and glyph blits of GDI software renderers | `native/gpuhide` (MeguLitGpu32/64.dll), `native/GpuHideLayer.cs` | `ToMe_GPUHIDE hit` |
 
+## Name plates: one user switch (2026-12-08, owner)
+
+Settings → In game → Capture and display → **名字牌也换成 MeguLit 的字** (Draw name plates with MeguLit too / 名前欄も MeguLit の文字にする;
+gal preference `hookHideNames`, app-wide, **off by default**) is the only way any engine hides the game's own name plate and
+has the reader draw the name. Off: every engine keeps drawing its own name plate, whatever its engine layer or Seed says.
+On: the engine's name keys act as written, and the reader draws the name in place like the line: hover, click to look up
+(the same card as a line, `selection.js b.lookupAt`). No engine adds an entry of its own.
+
+The kernel decides it in one place, `core/name-plate.cjs`, through `HookNative.engineDrawProfile()`, which every engine
+draw path reads (the control file `%TEMP%\MeguLit\draw\<pid>.txt`, the web / RPG Maker `drawConfig`):
+
+- **Off**: each name key is turned to its "the game draws the name" value (table below). A game without name keys gets the
+  same profile object and byte for byte the control file it got before this switch.
+- **On**: the profile as written, plus `draw.namePlates = true`, which reaches the hook as a line `#names` of its own in the
+  control file (after `#table` / `#clearline` / `#choiceframe` / `#role`, before the sentences: BGI and MAGES stop reading
+  `#` lines at the first one they do not know) and as `cfg.names === true` in a web path's `drawConfig`. Never a `#cfg`
+  field: `native/krkrtext/script.inc` and the native readers refuse the whole control file on an unknown `#cfg` field, which
+  would switch every hide off (#2106 review). With the switch on, every reader that does not ask for `#names` reads the
+  same control as with it off. A profile layer's own `draw.namePlates` never counts.
+- An engine path that reads a name key anywhere else than `engineDrawProfile()` asks `HookNative.namePlateHideWanted()`.
+
+| Engine (PR) | Key | Off: the kernel does | Where the engine reads the switch after its PR is merged |
+|-------------|-----|----------------------|----------------------------------------------------------|
+| KiriKiri / KAG, TextRender (#2030, #2055) | `draw.hideNames` | `false` | nothing more: `#hidename` is written only from the stripped profile |
+| Unity (#2023) | `draw.unityNameHide` | `false` | nothing more: `unityNameHide=1` comes from the stripped profile |
+| Artemis (#2018) | `draw.layerRoles` | drops `"<ids>=name"` entries | `"auto"` cannot be split by the kernel: the Lua / `ArtemisTags.h` side gives a layer it found as a name layer the name role only while the control file has the line `#names` |
+| SiglusEngine / RealLive (#2025, #2075) | `draw.sourceHide` | clears bit 2 | nothing more: `srcHide=<n>` comes from the stripped profile |
+| YU-RIS (#2081) | `draw.engineTable.nameCg` | removes the field | nothing more: the `#table` line comes from the stripped profile |
+| CMVS (#2077) | `draw.cmvsMessage` | unchanged (the key also arms the choice rows) | `CmvsMessage.h` blanks the 0x2154 name row and reports `role=name` only while the control file has the line `#names`; choices keep `cmvsChoiceText` |
+| RPG Maker / TyranoScript (#2032, #2048) | `draw.webUiHide` | unchanged (the key also hides the choices) | `core/web-ui-text.cjs` hides the name box / name area only while `drawConfig` has `names: true` |
+| Any engine on `ToMe_ENGINE_TEXT role=name` (#2072) | (the hook's own) | — | the hook hands the engine blanks for a name row, and says `hidden=1`, only while the control file has the line `#names`; otherwise it reports the row `hidden=0` (drawn by the game, never twice) or not at all |
+
+Engine PRs that were not on main when this was written follow the right-hand column when they rebase. A key whose shape
+differs from the table changes its rule in `core/name-plate.cjs RULES` (one place), not in the engine.
+Tests: `validation/name-plate-switch.test.cjs` (keys off / on, the byte-equal control file, the settings entry),
+`validation/name-plate-lookup-dom.test.cjs` (headless Edge: a drawn name is hovered and looked up).
+
 ## Rules for every layer (2026-11-15, 沙耶の唄 report)
 
 - **Never write garbage into a game.** Every string HookBridge hands back to an engine (blank, mark, veil or translation)
