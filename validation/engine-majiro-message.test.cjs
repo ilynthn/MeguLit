@@ -102,6 +102,6 @@ test('the hook side: off unless the control file asks, only the recognised call,
  assert.match(hook,/Msg::Log\("MeguLit_GDIHIDE hit fn=majiromessage size=0 n=1"\);/,'the bridge is told the hide happened, as the GDI layer tells it');
  assert.match(engine,/buffer->from\(\(LPCSTR\)arg3\);[\s\S]*?if \(!hp->user_value\)\s+MajiroMessage::Piece\(context\);/,'the piece goes to the host before the engine is handed a blank; the old engine only');
  assert.match(engine,/bool hooked = NewHook\(hp, "Majiro"\);\s+if \(hooked\)\s+MajiroMessage::Arm\(addr\);/);
- assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/Majiro\.cpp MajiroMessage\.h MajiroMessageSig\.h /);
+ assert.match(fs.readFileSync(path.join(root,'native/megulithook/build-x86.cmd'),'utf8'),/for %%F in \(Majiro\.cpp MajiroMessage\.h MajiroMessageSig\.h\) do copy /);
  assert.match(fs.readFileSync(path.join(root,'native/megulithook/selftest/run-majiro.cmd'),'utf8'),/majiromessage\.cpp/);
 });
