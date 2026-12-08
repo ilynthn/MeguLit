@@ -175,6 +175,10 @@ async function restorePage(c){
 }
 
 /* One game: attaches to every page target, keeps hide / wanted in sync, turns reports into ToMe_CHARS lines. */
+/* 2026-12-08 (旧夜今宵譚 -Trace tag-, RPG Maker MZ 1.10 on NW.js: the only page was chrome-extension://njgcanhfjdabfmnlmpmdedalocpafnhl/index.html and
+    it is the game itself; excluding every extension page left the path unattached, eligible:0). An NW.js app runs as an extension
+    whose id is 32 letters a-p: its HTML document is the game. DevTools, chrome: pages and other extension URLs stay out. */
+const appPage=url=>!/^(devtools|chrome):/i.test(url)&&(!/^chrome-extension:/i.test(url)||/^chrome-extension:\/\/[a-p]{32}\/[^?#]*\.html?(?:[?#]|$)/i.test(url));
 class WebTextPath{
  constructor({port,onChars=()=>{},onSource=()=>{},onStatus=()=>{},onAsk=()=>{},canary=null,now=()=>Date.now()}){Object.assign(this,{port,onChars,onSource,onStatus,onAsk,canary,now});this.drawCfg=null;this.pages=new Map();this.on=false;this.wanted='';this.stopped=false;this.armed=false;}
  async attach({timeout=60000}={}){const until=this.now()+timeout;
@@ -187,7 +191,7 @@ class WebTextPath{
      if(invalid||details.phase==='no-endpoint'){details.phase=invalid?'invalid-endpoint':'no-endpoint';details.reason=e.code||e.message;}
     }list=null;}
    if(list){
-    const pages=list.filter(t=>t?.type==='page'),eligible=pages.filter(t=>t.webSocketDebuggerUrl&&!/^(devtools|chrome|chrome-extension):/i.test(t.url||''));
+    const pages=list.filter(t=>t?.type==='page'),eligible=pages.filter(t=>t.webSocketDebuggerUrl&&appPage(t.url||''));
     Object.assign(details,{targets:list.length,pages:pages.length,extensionPages:pages.filter(t=>/^chrome-extension:/i.test(t.url||'')).length,eligible:eligible.length});
     if(details.phase!=='initialization'){details.phase='no-page';delete details.reason;}
     for(const t of eligible){

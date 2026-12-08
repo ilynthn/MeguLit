@@ -72,18 +72,27 @@ async function discoveryServer(t,respond){
  t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
  return server.address().port;
 }
-test('Luise NW SDK entry in the saved session is counted as an excluded page before any socket opens',async t=>{
+test('an NW.js app page (chrome-extension://<app id>/index.html) is the game: it is attached, not excluded',async t=>{
  const f=socketFixture(t);
- let clock=0;
  const port=await discoveryServer(t,(req,res)=>{
   assert.equal(req.url,'/json/list');
-  clock=250;
   res.end(JSON.stringify([{id:'game',type:'page',url:'chrome-extension://njgcanhfjdabfmnlmpmdedalocpafnhl/index.html',webSocketDebuggerUrl:'ws://fixture'}]));
  });
+ const p=new WebTextPath({port});t.after(()=>p.stop().catch(()=>{}));
+ await p.attach({timeout:2000});
+ assert.equal(p.discovery.eligible,1,JSON.stringify(p.discovery));assert.equal(p.discovery.extensionPages,1);
+ assert.equal(f.sockets.length,1,'a socket is opened to the game page');
+});
+test('devtools, chrome: and non-document extension pages stay excluded',async t=>{
+ const f=socketFixture(t);let clock=0;
+ const port=await discoveryServer(t,(req,res)=>{clock=250;res.end(JSON.stringify([
+  {id:'a',type:'page',url:'devtools://devtools/bundled/inspector.html',webSocketDebuggerUrl:'ws://a'},
+  {id:'b',type:'page',url:'chrome://newtab/',webSocketDebuggerUrl:'ws://b'},
+  {id:'c',type:'page',url:'chrome-extension://njgcanhfjdabfmnlmpmdedalocpafnhl/',webSocketDebuggerUrl:'ws://c'},
+  {id:'d',type:'page',url:'chrome-extension://not-an-app-id/index.html',webSocketDebuggerUrl:'ws://d'}]));});
  const p=new WebTextPath({port,now:()=>clock});
  assert.equal(await p.attach({timeout:250}),false);
- assert.deepEqual(p.discovery,{phase:'no-page',attempts:1,targets:1,pages:1,extensionPages:1,eligible:0});
- assert.equal(f.sockets.length,0);
+ assert.equal(p.discovery.eligible,0);assert.equal(f.sockets.length,0);
 });
 test('an HTTP error and a connection without a response leave distinct discovery evidence',async t=>{
  const invalid=new WebTextPath({port:await discoveryServer(t,(req,res)=>{res.writeHead(403);res.end('[]');})});
