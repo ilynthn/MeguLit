@@ -103,7 +103,8 @@ MeguLit 对一款游戏的支持分三层：
 | minori (PAZ) | — | — | — | ✅ | ✅ scr.paz | ✅ |  |
 | Spike Chunsoft WAD | — | — | — | ✅ | ✅ .lin | ⚪ |  |
 | 模拟器上的主机游戏：yuzu 系（yuzu / suyu / sudachi / sumi / citron / Eden） | — | — | — | — | — | ✅ LunaHook 按标题 ID 的 JIT 钩子 + ◎ 客户机字符串写回（隐藏原文） | 读码表和现状见 [engine-emulator-embed.md](engine-emulator-embed.md)；未实机 |
-| 模拟器上的主机游戏：PPSSPP / Vita3K / PCSX2 | — | — | — | — | — | ✅ LunaHook 按光盘号 / 标题 ID 的 JIT 钩子 | 只读，写回尚未接入；Ryujinx 不支持 |
+| 模拟器上的主机游戏：PPSSPP | — | — | — | — | — | ✅ LunaHook 按光盘号的 JIT 钩子 + ◎ 客户机字符串写回（隐藏原文） | 读码表和现状见 [engine-emulator-embed.md](engine-emulator-embed.md)；未实机 |
+| 模拟器上的主机游戏：Vita3K / PCSX2 | — | — | — | — | — | ✅ LunaHook 按光盘号 / 标题 ID 的 JIT 钩子 | 只读，写回尚未接入；Ryujinx 不支持 |
 
 排序：按「公司」列从高到低（商业作品的近似规模）。同人为主的引擎（Tyrano、LiveMaker、NScripter、Ren'Py）看「日文 Win」列
 

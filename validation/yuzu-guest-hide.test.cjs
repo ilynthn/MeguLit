@@ -44,7 +44,7 @@ test('表里的台词 setter 是可写回的 IL2CPP 字符串对象；重读还�
 
 test('嵌入翻译模式下 yuzu 流直接回空白版，不等译文', () => {
  const bridge=read('native/HookBridge.cs');
- assert.match(bridge,/static bool GuestText\(string code\)\{return \(code\?\?""\)\.EndsWith\(":JIT:YUZU",StringComparison\.Ordinal\);\}/);
+ assert.match(bridge,/static bool GuestText\(string code\)\{string c=code\?\?"";return c\.EndsWith\(":JIT:YUZU",StringComparison\.Ordinal\)/);
  assert.match(bridge,/static bool AnswersLater\(string code\)\{return TranslateMode&&!Printer\(code\)&&!UnitySetter\(code\)&&!GuestText\(code\);\}/);
  assert.match(bridge,/if\(!GuestTextSelfTest\(\)\)\{Console\.Error\.WriteLine\(/,'part of HookBridge --self-test');
 });
