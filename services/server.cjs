@@ -29,6 +29,9 @@ try{require('./script-prewarm.cjs').start(root,{onDone:()=>{/* E545 scripts read
 /* E562 adapter packs between releases (feed sync in a worker thread, 3 min after start, then every 6 h); E560 a library
    probe the app was closed in the middle of goes on later */
 try{require('./adapter-feed.cjs').start(root);}catch{}
+/* 2026-12-08 (perf) the dictionary index (core/jmdict-index.cjs) for the installed dictionary, built in a worker thread a while
+   after start when it is missing (a new install or a new dictionary); until it is there, lookups read jmdict.json as before */
+setTimeout(()=>{if(!closing)try{require('../core/jmdict-index.cjs').ensure();}catch{}},20000).unref();
 try{require('./adapter-probe.cjs').resumeLater(root,()=>require('./store.cjs').openStore(root));}catch{}
 /* 2026-11-14 games that do not read well: probed and their desensitized structure uploaded quietly, one probe per game
    on the relay (probe-auto.cjs; Settings library.probeUpload) */

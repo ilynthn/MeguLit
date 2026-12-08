@@ -302,15 +302,17 @@ class LocalLearning{
  }
  load(){
   if(this.index)return;
+  /* the prebuilt dictionary index (core/jmdict-index.cjs) answers key by key: nothing to parse */
+  const built=require('./jmdict-index.cjs').open();if(built){Object.assign(this,{index:built.keys,byId:built.entries,builtEnglish:built.english});return;}
   /* 2026-12-08 (perf): jmdict.json is parsed once for this index and the reading index (core/jmdict-file.cjs); the English
      senses (76 MB) are read only when an English learner first needs them (englishEntries) */
-  const root=require('./paths.cjs').resources,index=new Map(),byId=new Map();
-  for(const entry of require('./jmdict-file.cjs').entries(path.join(root,'jmdict.json'))){byId.set(entry.id,entry);for(const key of [...entry.spellings,...entry.readings]){const ids=index.get(key)||[];ids.push(entry.id);index.set(key,ids);}}
+  const root=require('./paths.cjs').resources,index=new Map(),byId=new Map(),{lookupKeys}=require('./jmdict-index.cjs');
+  for(const entry of require('./jmdict-file.cjs').entries(path.join(root,'jmdict.json'))){byId.set(entry.id,entry);for(const key of lookupKeys(entry)){const ids=index.get(key)||[];ids.push(entry.id);index.set(key,ids);}}
   Object.assign(this,{index,byId});
  }
  /* English senses for the English learner mode */
  englishEntries(){
-  if(this.english)return this.english;const english=new Map(),backup=path.join(require('./paths.cjs').resources,'jmdict.english.json');
+  if(this.english)return this.english;if(this.builtEnglish)return this.english=this.builtEnglish;const english=new Map(),backup=path.join(require('./paths.cjs').resources,'jmdict.english.json');
   if(fs.existsSync(backup))for(const entry of JSON.parse(fs.readFileSync(backup,'utf8')))english.set(entry.id,entry);
   return this.english=english;
  }
@@ -452,7 +454,7 @@ class LocalLearning{
   }
   return group?make(group):null;
  }
- stop(){this.closed=true;this.worker?.stdin.end();this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();}
+ stop(){this.closed=true;try{require('./jmdict-index.cjs').close();}catch{}this.worker?.stdin.end();this.installer?.kill();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('本地辞书已关闭'));}this.pending.clear();}
 }
 /* {reading, parts} for a token from the JmdictFurigana map, or null (see withRuby) */
 function rubyParts(map,t){
