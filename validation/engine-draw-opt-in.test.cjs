@@ -42,6 +42,16 @@ for(const file of RUNTIMES){
   for(const m of src.matchAll(/\bInstall\s*\(\s*\)/g)){
    if(install.some(f=>f.start===m.index))continue;
    const lineStart=src.lastIndexOf('\n',m.index)+1,lineEnd=src.indexOf('\n',m.index),line=raw.slice(lineStart,lineEnd);
+   /* YU-RIS: the glyph loop hook also goes in for the message stream's hide (draw.yurisMessage), behind its own control-file
+      check: HideAsked() reads the complete token yurisMessage=1 of the #cfg line, exactly one such key, nothing else */
+   if(file==='YurisDraw.h'&&/HideAsked\s*\(\s*\)/.test(line)){
+    const ha=fns.find(f=>f.name==='HideAsked'),pk=fns.find(f=>f.name==='ParseKey'),lk=fns.find(f=>f.name==='LoadKey');assert.ok(ha&&pk&&lk,'HideAsked / ParseKey / LoadKey');
+    assert.match(raw.slice(ha.start,ha.end),/LoadKey\s*\(\s*"yurisMessage"\s*\)/,'HideAsked() reads yurisMessage from the control file');
+    assert.match(src.slice(lk.start,lk.end),/\bParseKey\s*\(/,'LoadKey() parses with ParseKey()');
+    const pkBody=raw.slice(pk.start,pk.end);
+    assert.match(pkBody,/token\s*==\s*key\s*\+\s*"=1"/,'the complete token');assert.match(pkBody,/return\s+keys\s*==\s*1\s*&&\s*on\s*;/,'exactly one enabled key');
+    continue;
+   }
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());
    /* ReadControl() as the guard (BGI): it must return the roles=1 flag of the #cfg line */
    if(/ReadControl\s*\(\s*\)\s*&&/.test(line)){const rc=fns.find(f=>f.name==='ReadControl');assert.ok(rc,file+': ReadControl()');const body=raw.slice(rc.start,rc.end);

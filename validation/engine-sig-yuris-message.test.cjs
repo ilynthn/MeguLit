@@ -131,5 +131,6 @@ test('the hide leaves the message to the backlog: a blank answer is drawn blank 
  /* the gate hands the blitter the replacement character in EAX and stays out of the way without one */
  assert.match(draw,/test eax,eax[^\r\n]*\s+jz draw\s+mov \[ebx\+28\],eax/);
  assert.match(draw,/return HideWanted&&HideHook\?HideSafe\(ch\):nullptr;/);
- assert.match(draw,/if\(HideWanted\)Install\(\);/,'asked for apart from the roles observation');
+ assert.match(draw,/if\(HideWanted&&HideAsked\(\)\)Install\(\);/,'asked for apart from the roles observation, and only when the control file itself says yurisMessage=1');
+ assert.match(draw,/HideAsked\(\)\{[^\n]*LoadKey\("yurisMessage"\)/,'the hide switch is read from the control file');
 });

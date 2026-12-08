@@ -36,5 +36,10 @@ int wmain(int argc,wchar_t **argv){
  Control(L"\xfeff#cfg roles=1\r\n");Check(YurisDraw::RolesAsked(),"reader recovers after malformed input");HANDLE locked=CreateFileW(ControlFile().c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);Check(locked!=INVALID_HANDLE_VALUE&&!YurisDraw::RolesAsked(),"unreadable control rejects prior permission");if(locked!=INVALID_HANDLE_VALUE)CloseHandle(locked);
  Check(YurisDraw::RolesAsked(),"reader recovers when file becomes readable");
  wchar_t oldTmp[32768]={},missing[32768];DWORD n=GetEnvironmentVariableW(L"TMP",oldTmp,32768);swprintf_s(missing,L"H:\\MeguLit-Work\\tmp\\yuris-missing-%lu\\",GetCurrentProcessId());SetEnvironmentVariableW(L"TMP",missing);Check(!YurisDraw::RolesAsked(),"missing control path rejects prior permission");SetEnvironmentVariableW(L"TMP",n?oldTmp:nullptr);
+ /* the message stream's hide (draw.yurisMessage): its own token on the same complete first line, never roles=1 */
+ Control(L"\xfeff#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n");Check(YurisDraw::HideAsked(),"yurisMessage=1 asks for the glyph loop hook of the hide");
+ Control(L"\xfeff#cfg roles=1 embed=0 zh=1\r\n");Check(!YurisDraw::HideAsked(),"roles=1 alone does not ask for the hide");
+ const wchar_t *badHide[]={L"#cfg yurisMessage=0\r\n",L"#cfg yurisMessage=10\r\n",L"#cfg yurisMessage=1 yurisMessage=1\r\n",L"#cfg yurisMessage=1",L"body\r\n#cfg yurisMessage=1\r\n"};
+ for(auto s:badHide){YurisDraw::HideWanted=1;Control(s);Check(!YurisDraw::HideAsked()&&!YurisDraw::HideWanted,"the hide: wrong/duplicate/truncated/body token is refused and the request dropped");}
  printf("YU-RIS production control: %d checks, %d failures\n",Checks,Failures);return Failures;
 }
