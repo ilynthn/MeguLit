@@ -67,10 +67,11 @@ function krkrControlText(cfg,entries){
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
- /* draw.hideNames: a '#' line, so an engine reader that does not know it skips it (the #cfg tokens are checked strictly) */
- if(cfg.hideNames===true)lines.push('#hidename');
  for(const f of cfg.choiceFrames||[])lines.push('#choiceframe '+f);
  for(const r of cfg.viaRoles||[])lines.push('#role '+r);
+ /* draw.hideNames: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so a line
+    of KiriKiri's alone goes after their #role lines (validation/engine-draw-control-order.test.cjs) */
+ if(cfg.hideNames===true)lines.push('#hidename');
  /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
