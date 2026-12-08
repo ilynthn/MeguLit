@@ -35,6 +35,11 @@ test('after a drag the follow key puts the line back on the game text and keeps 
     }};
   });
   await openAppPage(page, 'reader', 'http://127.0.0.1:' + web.address().port + '/reader/index.html');
+  /* 2026-12-08 (CI, only on a busy runner: back on the game's text at y 570, the first placement at 571). The line was put on the
+     game's glyph boxes inside the 0.3 s entrance of switching to translation (megulit-box-in scales the box), measured scaled,
+     and stayed off by that much. The page's animations play at a quarter speed so every run places the line inside it. */
+  await page.c.send('Animation.enable');
+  await page.c.send('Animation.setPlaybackRate', {playbackRate: 0.25});
   const text = '違います。俺はロベルトです。';
   await page.evaluate(text => {
     const b = window.__megulitChinese;
@@ -59,6 +64,7 @@ test('after a drag the follow key puts the line back on the game text and keeps 
   await page.evaluate(([text, n]) => { const b = window.__megulitChinese; b.textPlaceMode({on: true}); b.textPlaceAnchor(true);
     const rects = []; for (let i = 0; i < n; i++) rects.push([280 + i * 30, 520, 30, 30]); b.textPlace({text, client: [1280, 720], rects}); }, [text, n]);
   const home = await first();
+  assert.deepEqual(home, [380, 570], 'the first character sits on the game\'s first glyph box');
   assert.equal(await page.evaluate(() => window.__megulitChinese.textPlaceAnchorActive()), true);
   // The user's drag: an offset from the game's place (client %), kept with the game.
   await page.evaluate(() => window.__megulitChinese.applyGalPreferences({anchorDX: -12, anchorDY: -30}, {persist: false}));
