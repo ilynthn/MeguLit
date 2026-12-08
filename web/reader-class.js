@@ -65,7 +65,7 @@ export const classWords=locale=>W[lang(locale)];
 
 /* the rite (user: more detailed). Choosing: the stage shows the chosen element's own scene, quietly; the elements are rows of glyph,
    name with its type tag, its temperament and what it is good for. Casting (user: no shared magic circle — each element its
-   own animation and particles, element-fx.js): the element's scene gathers strength, bursts in its own way, then the
+   own animation and particles, rite-stage.js): the element's scene gathers strength, bursts in its own way, then the
    new rank is revealed character by character and the experience that waited counts up. A 完成 button ends it. Reduced motion skips straight to the reveal. */
 const motion=()=>!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 function countUp(el,to,ms,fmt){if(!ms){el.textContent=fmt(to);return;}const t0=performance.now();const step=now=>{const k=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-k,3);el.textContent=fmt(Math.round(to*e));if(k<1&&el.isConnected)requestAnimationFrame(step);};requestAnimationFrame(step);}

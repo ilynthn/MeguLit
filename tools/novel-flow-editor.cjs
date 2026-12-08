@@ -13,7 +13,7 @@ const previewFiles = new Set([
   'theme.css', 'novel.css', 'novel-page.js', 'novel-categories.js', 'novel-filter.js', 'novel-i18n.js', 'novel-reader.js', 'novel-reader-controls.js',
   'novel-reader-glass.js', 'gsap-loader.js', 'vendor/gsap.min.js', 'vendor/liquid-glass-web/refraction.js',
   'novel-reader-turn.js', 'novel-reader-image-worker.js', 'novel-reader-selection.js', 'novel-shelf.js', 'novel-flow-liquid.js', 'novel-online.js',
-  'synopsis-view.js', 'game-reception.js', 'capsule-spring.js', 'app.css', 'detail.css', 'home-layout.css', 'e255-polish.css', 'reception.css'
+  'synopsis-view.js', 'game-reception.js', 'app.css', 'detail.css', 'home-layout.css', 'e255-polish.css', 'reception.css'
 ]);
 const editorFile = path.join(__dirname, 'novel-flow-editor.html');
 
