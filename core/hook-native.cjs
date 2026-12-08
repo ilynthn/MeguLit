@@ -425,7 +425,7 @@ class HookNative{
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
   const named=this.namePlaced();this.state={...this.state,hookGlyphExtras:all};this.emit(m);
-  /* a name placed in the game's own name window, or taken back: the reader's plate follows */if(named!==this.namePlaced()&&(Profiles.get(this.profile,'draw.sourceHide',0)&2)!==0)this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});
+  /* a name placed in the game's own name window, or taken back: the reader's plate follows */if(named!==this.namePlaced()&&this.sourceHidesName())this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});
   /* 2026-12-08 (ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）, live: the options were blanked and placed, but the game closes its text window
      for a choice, so "no text window" hid the whole reader with them). Options an engine placed on its own canvas are choices on
      screen: the reader stays shown while they are (services/reader.cjs, the same as hookChoices) */
@@ -1821,8 +1821,11 @@ class HookNative{
     the translation itself), the reader shows the speaker it knows just above its own line */
  /* 2026-12-08 draw.sourceHide with the name bit (2): the engine layer leaves the game's own name undrawn too (SiglusEngine: the name window and a
     name inside the message), so the reader's plate is the only name on screen, also on the write-back route that otherwise keeps the game's plate */
- speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&(this.route!=='embed'||(Profiles.get(this.profile,'draw.sourceHide',0)&2)!==0&&!this.namePlaced())&&!HookNative.keepsName(this.profile)&&/* draw.hideNames: the engine layer reports the hidden name plate and the reader draws the name at the game's own place (art-text), so no second name above the line */Profiles.get(this.profile,'draw.hideNames',false)!==true;}
+ speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&(this.route!=='embed'||this.sourceHidesName()&&!this.namePlaced())&&!HookNative.keepsName(this.profile)&&/* draw.hideNames: the engine layer reports the hidden name plate and the reader draws the name at the game's own place (art-text), so no second name above the line */Profiles.get(this.profile,'draw.hideNames',false)!==true;}
  /* the engine layer said where the game's own name stands and the reader draws it there (glyphExtra 'placed', kind n): the plate above the line would be a second name */
+ /* the engine layer really leaves the game's name undrawn: the name bit of draw.sourceHide as it reaches the engine, i.e. only while the user's
+    名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs clears the bit otherwise and the game draws its own name: no second name from the reader) */
+ sourceHidesName(){return (Profiles.get(this.profile,'draw.sourceHide',0)&2)!==0&&this.namePlateHideWanted()===true;}
  namePlaced(){return Object.values(this.state?.hookGlyphExtras||{}).some(v=>v&&v.kind==='n'&&Array.isArray(v.rects));}
  /* the hide layers keep this engine's name plate: only a declaration they act on (today 'inline' with its brackets; the other channels are
     declared ahead of the hide paths that will read them, and until then the reader still shows the speaker, so no name is lost) */

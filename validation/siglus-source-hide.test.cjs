@@ -118,12 +118,18 @@ test('完整链路：只有 MeguLit 正在隐藏原文时控制文件才带 srcH
 });
 
 test('名字也由引擎层隐藏时（位 2），写回路线上也由 MeguLit 的名牌显示说话人；没开键照旧留给游戏自己的名字窗',t=>{
- const {hook}=hookIn(t,other()),plate=(profile,route,enabled=true)=>{hook.profile=profile;hook.enabled=enabled;hook.route=route;return hook.speakerPlate('朋也');};
+ const {hook}=hookIn(t,other(),{names:true}),plate=(profile,route,enabled=true)=>{hook.profile=profile;hook.enabled=enabled;hook.route=route;return hook.speakerPlate('朋也');};
  assert.equal(plate(other(),'embed'),false,'默认：写回路线保留游戏名字窗，不画名牌');
  assert.equal(plate(siglus({draw:{sourceHide:1}}),'embed'),false,'只隐藏正文：名字窗还是游戏的');
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),true,'名字也隐藏：名牌接替');
  assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed',false),false,'隐藏没开：不画名牌');
  assert.equal(plate(other(),'custom'),true,'非写回路线的原有行为不变');
+ /* 「名字牌也换成 MeguLit 的字」关着（默认）：内核把名字位清掉、游戏自己画名字，阅读层不再画名牌，不会两个名字（统筹 #2025 合并前复核） */
+ hook.preferences={...hook.preferences,hookHideNames:false};
+ assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),false,'开关关：游戏画名字，阅读层不叠名牌');
+ assert.equal(plate(other(),'custom'),true,'开关关时非写回路线也不变');
+ hook.preferences={...hook.preferences,hookHideNames:true};
+ assert.equal(plate(siglus({draw:{sourceHide:3}}),'embed'),true,'开关开：按原逻辑由名牌接替');
 });
 
 test('没开键的游戏：隐藏开关怎么变都不写控制文件',async t=>{
