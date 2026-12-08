@@ -29,8 +29,8 @@ test('a local server with a 16k window: once it is read, requests carry more pre
  const bodies=[];let props=0;
  const service=createTranslationService(async(url,request)=>{if(/\/props$/.test(url)){props++;return reply({default_generation_settings:{n_ctx:16384}});}
   bodies.push(JSON.parse(request.body));return reply({choices:[{message:{content:'译文'+bodies.length}}]});},'k');
- const o={provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1',model:'m',contextEnabled:true,contextLines:80,contextTokens:16000};
- const tokensOf=b=>{try{return JSON.parse(b.messages.at(-1).content).previous.reduce((n,h)=>n+budget.lineTokens(h),0);}catch{return 0;}};
+ const o={provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1',model:'m',contextEnabled:true,contextLines:80,contextChars:16000};
+ const tokensOf=b=>{try{return JSON.parse(b.messages.at(-1).content).previous.reduce((n,h)=>n+budget.lineChars(h),0);}catch{return 0;}};
  for(let i=0;i<40;i++)await service.translate(line(i),o);
  const first=tokensOf(bodies[39]);
  await new Promise(r=>setTimeout(r,20));
@@ -41,7 +41,7 @@ test('a local server with a 16k window: once it is read, requests carry more pre
  assert.equal(props,1,'read once, not per line');
  /* the user's own budget still caps it */
  const capped=[];const s2=createTranslationService(async(url,request)=>{if(/\/props$/.test(url))return reply({default_generation_settings:{n_ctx:16384}});capped.push(JSON.parse(request.body));return reply({choices:[{message:{content:'译'}}]});},'k');
- for(let i=0;i<5;i++)await s2.translate(line(i),{...o,contextTokens:1000});await new Promise(r=>setTimeout(r,20));for(let i=5;i<80;i++)await s2.translate(line(i),{...o,contextTokens:1000});
+ for(let i=0;i<5;i++)await s2.translate(line(i),{...o,contextChars:1000});await new Promise(r=>setTimeout(r,20));for(let i=5;i<80;i++)await s2.translate(line(i),{...o,contextChars:1000});
  assert.ok(tokensOf(capped.at(-1))<=1000,'the token budget set by the user is never exceeded');
 });
 
@@ -56,7 +56,7 @@ test('a server that restarts with a smaller window: the refused line makes it re
  const service=createTranslationService(async(url,request)=>{if(/\/props$/.test(url))return reply({default_generation_settings:{n_ctx:n}});
   const b=JSON.parse(request.body),size=b.messages.reduce((t,m)=>t+budget.tokens(m.content),0);
   if(size>n){refused++;return {ok:false,status:400,json:async()=>({error:'too long'})};}bodies.push(b);return reply({choices:[{message:{content:'译文'+bodies.length}}]});},'k');
- const o={provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1',model:'m',contextEnabled:true,contextLines:80,contextTokens:16000};
+ const o={provider:'llamacpp',baseUrl:'http://127.0.0.1:8080/v1',model:'m',contextEnabled:true,contextLines:80,contextChars:16000};
  const settle=()=>new Promise(r=>setTimeout(r,20));
  const long=i=>line(i)+line(i+1000)+line(i+2000);/* about 100 kana: 80 of them are far past 4k */
  for(let i=0;i<5;i++)await service.translate(long(i),o);await settle();

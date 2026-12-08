@@ -282,7 +282,8 @@ class Reader{
   if(clean)values[key]=clean;else delete values[key];
   atomic(file,values);this.setWorkPrompt(key);this.translation?.clearContext();
  }
- translator(){if(!this.translation){this.translation=require('../core/providers.cjs').createTranslationService();}return this.translation;}
+ /* 2026-12-08 the tokens each answered line really cost, kept on this computer for the estimate of the settings page (core/usage-meter.cjs) */
+ translator(){if(!this.translation){this.translation=require('../core/providers.cjs').createTranslationService(undefined,'',{onUsage:(key,row)=>require('../core/usage-meter.cjs').open(this.folder).record(key,row)});}return this.translation;}
  loadKeys(){const {SecretStore}=require('../core/secrets.cjs');if(fs.existsSync(path.join(this.folder,'secrets.dpapi')))for(const[base,key]of new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe')).entries())this.translator().setKey(base,key);}
  /* v1.1.4 (user: show the real progress from 0% to 100%): while the llama.cpp runtime downloads, the overlay line of
     the waiting sentence is updated every half second, then shows the model starting, then the translation. */

@@ -26,7 +26,7 @@ test('script prefetch: up to the set count of earlier script lines, and the line
  const provider=ot.provider(data,exe);assert.ok(provider?.upcoming);
  const bodies=[];
  const service=createTranslationService(async(url,request)=>{bodies.push(JSON.parse(request.body));return {ok:true,json:async()=>({choices:[{message:{content:'译文'+bodies.length}}]})};},'k');
- const reader={gal:{hooks:{originalText:provider}},prefs:()=>({provider:'gpt',contextLines:40,contextTokens:3000}),displayLanguage:()=>'',localReady:async()=>{},embedCached:()=>{},folder:data,root:data,
+ const reader={gal:{hooks:{originalText:provider}},prefs:()=>({provider:'gpt',contextLines:40,contextChars:3000}),displayLanguage:()=>'',localReady:async()=>{},embedCached:()=>{},folder:data,root:data,
   scriptPrefetch:{service,keysAt:Date.now(),running:false}};
  provider.resolve(line(50));/* the reading position */
  const done=await require('../services/script-prefetch.cjs').ahead(reader);

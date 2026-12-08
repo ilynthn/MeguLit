@@ -75,7 +75,7 @@ test('old stored engines of each kind map to their card',{skip:!hasEdge,timeout:
 });
 
 test('试译, the context view, the learner language, and the moved setting',{skip:!hasEdge,timeout:300000},async t=>{
- const {browser,prefsNow}=await open(t,{provider:'deepseek',contextLines:8,contextTokens:3000});
+ const {browser,prefsNow}=await open(t,{provider:'deepseek',contextLines:8,contextChars:3000});
  const page=await browser.evaluate(`(async()=>{await __open('translation');const c=document.querySelector('.settings-content'),form=c.querySelector('form');
   /* no key saved: 试译 says the key is the problem */
   c.querySelector('.tr-test-button').click();await __wait(()=>c.querySelector('.tr-test-state').dataset.state!=='testing'&&c.querySelector('.tr-test-state').dataset.state!=='idle','the try');
@@ -97,7 +97,7 @@ test('试译, the context view, the learner language, and the moved setting',{sk
  assert.equal(page.moved,false,'后台准备加密剧本 is no longer on the 翻译 page');
  /* the other translation settings keep their keys and values (the form saves them as before) */
  await until(()=>prefsNow().learnerLanguage==='en'&&prefsNow().contextLines===2,'the translation form to save');
- const saved=prefsNow();assert.equal(saved.provider,'deepseek');assert.equal(saved.contextEnabled,true);assert.equal(saved.contextTokens,3000);
+ const saved=prefsNow();assert.equal(saved.provider,'deepseek');assert.equal(saved.contextEnabled,true);assert.equal(saved.contextChars,3000);
  assert.notEqual(saved.scriptColdRun,false,'the moved setting keeps its default while the translation form saves');
 
  /* 后台准备加密剧本: found by the search, shown on 内嵌与 Hook, saved as translation.scriptColdRun */

@@ -66,7 +66,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
   <select name="provider"><option value="deepseek" selected>DeepSeek</option><option value="google">Google</option><option value="ollama">Ollama</option></select><input name="baseUrl" value="https://api.deepseek.com">
   <input type="checkbox" name="contextEnabled" checked>
   ${row('contextLines',`<span class="setting-slider"><input type="range" name="contextLines" min="${f('contextLines').min}" max="${f('contextLines').max}" step="1" value="8"></span>`)}
-  ${row('contextTokens',`<input type="number" name="contextTokens" min="${f('contextTokens').min}" max="${f('contextTokens').max}" step="${f('contextTokens').step}" value="2200">`)}
+  ${row('contextChars',`<input type="number" name="contextChars" min="${f('contextChars').min}" max="${f('contextChars').max}" step="${f('contextChars').step}" value="2200">`)}
   ${row('contextPrice',`<input type="number" name="contextPrice" min="0" step="0.01" value="2">`)}
  </form><script type="module">
   import {mountContextEstimate} from '/translation-settings.js';
@@ -87,7 +87,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
    row.querySelector('.settings-label').click();row.querySelector('.settings-help').click();out.afterRowClick=range.value;
    out.cloud=note();
    const events=[];form.addEventListener('change',e=>events.push(e.target.name));
-   document.querySelector('[data-preset=long]').click();out.long=[range.value,form.elements.namedItem('contextTokens').value];out.events=events.join(',');
+   document.querySelector('[data-preset=long]').click();out.long=[range.value,form.elements.namedItem('contextChars').value];out.events=events.join(',');
    document.querySelector('[data-preset=saver]').click();out.saver=range.value;
    const p=form.elements.namedItem('provider');p.value='google';p.dispatchEvent(new Event('change',{bubbles:true}));out.google=note();
    p.value='ollama';p.dispatchEvent(new Event('change',{bubbles:true}));out.ollama=note();
@@ -97,7 +97,7 @@ test('settings page: the presets sit outside the row, a click on the row text ch
   assert.equal(v.inside,false,'the preset buttons are not inside the row label');
   assert.equal(v.valid,true,'a budget of 2200 is a valid form value (autosave needs a valid form)');
   assert.equal(v.afterRowClick,'8','clicking the row text did not apply a preset');
-  assert.match(v.cloud,/输入 token.*约 \d/);
+  assert.match(v.cloud,/^每句约 [\d,]+ 字 · 约 [\d,–]+ token.*其中前文 [\d,]+ 字 \+ 指令与格式 [\d,]+ 字/);
   assert.deepEqual(v.long,['40','3000']);assert.match(v.events,/contextLines/);assert.equal(v.saver,'8');
   assert.match(v.google,/不参考前文/);assert.match(v.ollama,/不计费/);assert.match(v.custom,/不计费/,'a custom address on this computer is local');
  }finally{await cdp?.stop();server?.close();for(let i=0;i<5;i++){try{fs.rmSync(temp,{recursive:true,force:true});break;}catch{await new Promise(r=>setTimeout(r,30));}}}

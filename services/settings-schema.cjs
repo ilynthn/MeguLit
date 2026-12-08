@@ -33,7 +33,7 @@ choice('translation','localContext','本地模型窗口','Local model window','�
 choice('translation','learnerLanguage','学习者语言','Learner language','学習者の言語',[option('zh','中文','Chinese','中国語'),option('en','英语','English','英語')]);
 bool('translation','contextEnabled','上下文翻译','Context translation','文脈を使って翻訳');bool('translation','scriptColdRun','后台准备加密剧本','Prepare encrypted scripts in the background',
  '暗号化シナリオをバックグラウンドで準備');bool('translation','scriptTranslation','零延迟翻译（汉化脚本）','Zero-latency translation (translation script)','ゼロ遅延翻訳（翻訳スクリプト）');num('translation',
- 'contextLines','上下文句数','Context lines','文脈の文数',1,80);num('translation','contextTokens','上下文 token 上限','Context token budget','文脈のトークン上限',500,16000,1);num('translation','memoryTokens','游戏档案 token 上限（0 为不带）','Game profile token budget (0 sends none)','ゲームプロファイルのトークン上限（0 で送らない）',0,3000,1);
+ 'contextLines','上下文句数','Context lines','文脈の文数',1,80);num('translation','contextChars','上下文字数上限','Context character budget','文脈の文字数上限',500,16000,1);num('translation','memoryTokens','游戏档案 token 上限（0 为不带）','Game profile token budget (0 sends none)','ゲームプロファイルのトークン上限（0 で送らない）',0,3000,1);
 /* 2026-11-29 the game profile completed by the user's own language model (core/game-memory-complete.cjs): off by default, it costs tokens */
 bool('translation','memoryComplete','用翻译模型完善游戏档案（另花 token）','Complete the game profile with the translation model (extra tokens)','翻訳モデルでゲームプロファイルを補完（追加のトークン）');
 field('translation','contextPrice','每百万输入 token 价格（选填，用于估算花费）','Price per million input tokens (optional, for the estimate)','入力 100 万トークンあたりの料金（任意・見積もり用）','number',{min:0,step:0.01});bool('translation','enabled','显示译文','Show translation','翻訳を表示');

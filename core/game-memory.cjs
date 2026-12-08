@@ -189,4 +189,17 @@ function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
  return out.characters||out.terms?out:null;
 }
 
-module.exports={state,SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears};
+/* 2026-12-08 what one translation request carries from the profile (core/providers.cjs): the line that explains the fields,
+   then the excerpt within what is left of memoryTokens. tokens: what the two add to the request, counted as core/context-budget.cjs
+   counts the profile budget; chars: their characters as sent, for the settings estimate (core/usage-meter.cjs). Everything that
+   asks what the profile costs goes through this one function. */
+const ABOUT={en:'Characters and terms of this game: keep names consistent; aliases name the same character. firstPerson is their self-reference, calls how they address others, and style and tics how they speak.',
+ zh:'本作品的人物和术语：名称和 aliases（别名）有 zh 时统一按 zh 译；firstPerson 是自称，calls 是对别人的称呼，style 和 tics 是说话方式。'};
+function forRequest(memory,text,context,memoryTokens,{lang='zh'}={}){
+ const budget=require('./context-budget.cjs'),about=ABOUT[lang==='en'?'en':'zh'];
+ const notes=excerpt(memory,text,context,(Number(memoryTokens)||0)-budget.tokens(about)-8,{lang});
+ const sent=notes?JSON.stringify({about,...notes}):'';
+ return {about,notes,tokens:notes?budget.tokens(sent):0,chars:notes?budget.chars(sent):0};
+}
+
+module.exports={state,SCHEMA,LIMITS,CHARACTER_FIELDS,TERM_FIELDS,EXCERPT,folder,file,empty,clean,load,save,merge,view,edit,excerpt,appears,forRequest};
