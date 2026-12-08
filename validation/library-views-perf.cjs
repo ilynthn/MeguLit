@@ -69,7 +69,7 @@ async function startWeb(service){await service?.warm?.();const server=http.creat
   let rel=decodeURIComponent(new URL(req.url,'http://x').pathname);if(rel==='/__site-updates.json'){res.writeHead(200,{'content-type':'application/json'});return res.end(fs.readFileSync(path.join(ROOT,'site','public','assets','updates.json')));}if(rel==='/')rel='/index.html';const file=path.join(WEB,path.normalize(rel));
   if(!file.startsWith(WEB)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
   let data=fs.readFileSync(file);if(rel==='/index.html')data=Buffer.from(String(data).replace(/<script type="module"/,TRANSPORT+'<script type="module"'));
-  res.writeHead(200,{'content-type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);}catch{res.writeHead(500);res.end();}});
+  res.writeHead(200,{'content-type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);}catch(error){console.error('startWeb 500',req.url,error);res.writeHead(500);res.end();}});
  return listenWeb(server);}
 
 /* ---------- headless Edge over CDP ---------- */
@@ -105,9 +105,15 @@ async function connect(child,profile){
  const fail=err=>{for(const w of waits.values())w[1](err);waits.clear();};ws.onclose=()=>fail(Error('CDP_CLOSED'));
  const send=(method,params={},ms=CDP_MS)=>new Promise((res,rej)=>{const id=next++,t=setTimeout(()=>{if(waits.delete(id))rej(Error('CDP_TIMEOUT '+method));},ms);
   waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);}]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
- const evaluate=async(expression)=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text));return r.result.value;};
+ /* 2026-12-08 (CI shard 3 of #2072, profile-avatar-dialog.test.cjs): import() reported only "Failed to fetch dynamically
+    imported module: .../profile-page.js". Chromium gives that same text for a 404, a 500, a reset connection, a cut-off body
+    or a wrong MIME type on any module in the graph, so the failure could not be traced. The page logs which resource failed
+    before the import rejects, on the same session as the evaluate reply, so a failed evaluate names it. */
+ const pageErrors=[];events.on('Log.entryAdded',({entry})=>{if(entry.level==='error'&&!/\/favicon\.ico$/.test(entry.url||''))pageErrors.push((entry.url?entry.url+' ':'')+entry.text);});
+ const evaluate=async(expression)=>{const from=pageErrors.length;const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  if(r.exceptionDetails){const logged=pageErrors.slice(from);throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text)+(logged.length?' | page errors: '+logged.join(' ; '):''));}return r.result.value;};
  const stop=stopLayoutBrowser(ws,child);
- try{await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
+ try{await send('Page.enable');await send('Runtime.enable');await send('Log.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
  const api={send,evaluate,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
 
 
