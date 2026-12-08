@@ -17,7 +17,9 @@ function migrate(db){
  /* 2026-12-08 (perf): a line's translation, a sentence's saved state and the history page look sentences up by their text
     (history-view.cjs dialogueEntry: once per shown line, two tables). Without these indexes each look-up read the whole table;
     1000 history lines took about a second. */
- db.exec('CREATE INDEX IF NOT EXISTS saved_sentences_by_text ON saved_sentences(text);CREATE INDEX IF NOT EXISTS examples_by_text ON examples(text);');
+ /* examples by text and game: the look-up compares both, and with examples_by_game (store.games' learned-word count,
+    visible-learning.cjs) beside it a text-only index lost to it and history scanned the game's examples again */
+ db.exec('CREATE INDEX IF NOT EXISTS saved_sentences_by_text ON saved_sentences(text);DROP INDEX IF EXISTS examples_by_text;CREATE INDEX IF NOT EXISTS examples_by_text_game ON examples(text,game_id);');
  const marker=db.prepare("SELECT 1 FROM meta WHERE key='novel-sentence-sources-v1'");
  const needsSource=()=>!db.prepare('PRAGMA table_info(saved_sentences)').all().some(c=>c.name==='source');
  if(marker.get()&&!needsSource())return;
