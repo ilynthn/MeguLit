@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS dictionary_forms (form TEXT NOT NULL, entry_id INTEGE
 CREATE TABLE IF NOT EXISTS review_events (id INTEGER PRIMARY KEY, word_id INTEGER NOT NULL, reviewed_at INTEGER NOT NULL);
 `;
 const jsonify = value => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? item.toString() : item instanceof Uint8Array ? { base64: Buffer.from(item).toString('base64') } : item);
-const readJSON = (filename, fallback = {}) => { try { return JSON.parse(fs.readFileSync(filename, 'utf8')); } catch { return fallback; } };
+const readJSON = (filename, fallback = {}) => require('../core/json-file.cjs').read(filename, fallback);
 const safeBasename = filename => path.win32.basename(String(filename || ''));
 const gameId = id => id == null ? null : 'game-' + id;
 

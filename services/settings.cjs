@@ -15,10 +15,11 @@ const nativeScopes=new Set(['lookup','study','reader']);
 const nativeDefaults=require('./native-defaults.cjs');
 const getPath=(obj,key)=>key.split('.').reduce((value,k)=>value?.[k],obj);
 function setPath(obj,key,value){const parts=key.split('.');let parent=obj;for(const part of parts.slice(0,-1)){if(!parent[part]||typeof parent[part]!=='object')parent[part]={};parent=parent[part];}parent[parts.at(-1)]=value;}
-function atomic(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);}
+/* a file that is there but unreadable (truncated, not JSON) read as {}: it is moved aside, not replaced by the defaults */
+function atomic(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});require('../core/json-file.cjs').keepUnreadable(file);const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);}
 function libraryForSave(file){
  let text;try{text=fs.readFileSync(file,'utf8');}catch(error){if(error.code==='ENOENT')return {};throw error;}
- const value=JSON.parse(text);
+ const value=require('../core/json-file.cjs').parse(text);
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('SETTINGS_INVALID_VALUE');
  return value;
 }
