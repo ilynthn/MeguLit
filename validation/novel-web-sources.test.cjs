@@ -174,14 +174,23 @@ test('alignment on the recorded chapter: real pairs found, rewritten paragraphs 
   assert.equal(pairOf('本須　麗乃').state, 'ok');
   assert.match(pairOf('それから、図書館の古い本').zh[0], /^丽乃喜欢图书馆/);
   assert.match(pairOf('もちろん、新しい紙とインク').zh[0], /^当然，她也对新纸和墨水/);
-  assert.equal(pairOf('様々な知識').state, 'ok');
+  /* 「様々な知識が一冊に…」这一句的汉化在它所在的那一组下面（译文放在一组的最后一行） */
+  const group = rows.slice(rows.indexOf(pairOf('様々な知識'))).find(row => row.zh?.length);
+  assert.ok(group.zh.some(line => line.startsWith('每次看完汇总了各种知识的书')), group.zh.join(' / ').slice(0, 80));
   /* 书籍版改写过的段落不硬配：「三度のご飯」没有中文对应 */
   assert.equal(pairOf('三度のご飯').state, 'missing');
   assert.deepEqual(pairOf('三度のご飯').zh, []);
   assert.ok(rows.some(row => row.reason === 'truncated'), 'paragraphs after the cut are marked as not sent by Linovelib');
-  const zhUsed = rows.flatMap(row => row.zh || []);
-  const zhSource = result.zh.blocks.filter(block => block.t === 'p').map(block => block.text);
-  assert.equal(zhUsed.join(''), zhSource.join(''), 'all Chinese text shows up exactly once in source order');
+  assert.deepEqual([result.align.perfect, result.align.reason], [false, 'truncated'], '汉化没取全的一话不算能完整对上');
+  assert.ok(rows.every(row => row.t !== 'p' || row.ja), '没有只有汉化、没有原文的行');
+  assert.ok(!rows.some(row => ['weak', 'extra', 'merged'].includes(row.state)), '没有「可能不对应」「原文无对应」这两档');
+  /* 每一句汉化最多出现一次；配上的在行里，书籍版多出来的记在 extra 里，一句不丢 */
+  const shown = rows.flatMap(row => row.zh || []);
+  const spare = rows.flatMap(row => [...(row.extraBefore || []), ...(row.extra || [])]);
+  assert.equal(new Set([...shown, ...spare]).size, shown.length + spare.length, '没有重复');
+  const zhSource = result.zh.blocks.filter(block => block.t === 'p').map(block => block.text).join('');
+  assert.equal([...shown, ...spare].join('').length, zhSource.length, 'nothing lost');
+  for (const line of [...shown, ...spare]) assert.ok(zhSource.includes(line), line.slice(0, 20));
   const ja = rows.filter(row => row.ja).map(row => row.ja.text);
   assert.equal(ja.join(''), result.ja.blocks.filter(block => block.t === 'p').map(block => block.text).join(''), 'all Japanese text and source order kept');
   assert.equal(rows.filter(row => row.t === 'br').length, result.ja.blocks.filter(block => block.t === 'br').length);
@@ -282,14 +291,17 @@ test('alignment: a faithful 1:1 translation stays 1:1, and unrelated text is nev
   const ja = ['「おはよう」と彼女は言った。', '魔法の国へ行く。', '旅人は空を飛んで城門の前に降りた。', '「ようこそ、魔女様」'].map(text => ({ t: 'p', text }));
   const zh = ['「早安」她说。', '前往魔法之国。', '旅人飞过天空，降落在城门前。', '「欢迎，魔女大人」'].map(text => ({ t: 'p', text }));
   const good = alignChapter(ja, zh);
-  assert.deepEqual(good.rows.map(row => row.zh[0]), zh.map(block => block.text));
-  assert.ok(good.rows.every(row => ['ok', 'weak'].includes(row.state)), good.rows.map(row => row.state + row.conf).join());
-  assert.ok(good.rows.filter(row => row.state === 'ok').length >= 3, 'lines that share kanji are sure');
+  assert.deepEqual(good.rows.map(row => row.zh.join('')), zh.map(block => block.text));
+  assert.ok(good.rows.every(row => row.state === 'ok'), good.rows.map(row => row.state).join());
+  assert.equal(good.perfect, true);
   const bad = alignChapter(ja, ['今天的天气很好，我们一起去公园散步吧，顺便买点水果回来。'].map(text => ({ t: 'p', text })));
-  assert.ok(!bad.rows.some(row => row.state === 'ok'));
-  assert.ok(bad.rows.some(row => row.state === 'extra'), 'the unmatched Chinese paragraph is still shown, on its own');
+  assert.ok(bad.rows.every(row => row.state === 'missing' && !row.zh.length), 'unrelated Chinese is never shown under a Japanese line');
+  assert.ok(bad.rows.every(row => row.ja), 'and never on a line of its own');
+  assert.deepEqual([bad.perfect, bad.reason], [false, 'edition']);
+  assert.equal(bad.rows.flatMap(row => [...(row.extraBefore || []), ...(row.extra || [])]).join(''), '今天的天气很好，我们一起去公园散步吧，顺便买点水果回来。', 'it is kept aside, not lost');
   const empty = alignChapter(ja, []);
   assert.ok(empty.rows.every(row => row.state === 'missing'));
+  assert.deepEqual([empty.perfect, empty.reason], [false, 'none']);
 });
 
 /* 店主 11-28：「注音和点读拖动之类的查询依旧用我们读新闻的接口就可以了」 */
@@ -480,7 +492,6 @@ test('the Chinese source is called 哔哩轻小说 everywhere the reader sees it
   assert.equal(zh.linovelib, '哔哩轻小说（linovelib.com）');
   assert.equal(zh.from.linovelib, '哔哩汉化');
   assert.equal(zh.prefs.linovelib, '哔哩汉化');
-  assert.equal(zh.mark.truncated, '哔哩未提供这一段');
   assert.equal(webMessages('ja').linovelib, '哔哩軽小説（linovelib.com）');
   const credits = fs.readFileSync(path.join(ROOT, 'web', 'credits.json'), 'utf8');
   for (const [name, text] of [['zh', JSON.stringify(zh)], ['ja', JSON.stringify(webMessages('ja'))], ['en', JSON.stringify(webMessages('en'))], ['credits', credits]]) {

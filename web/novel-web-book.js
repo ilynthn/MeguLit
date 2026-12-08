@@ -371,7 +371,7 @@ export function paginate({ blocks, body, vertical, plates, spread, turn }) {
 
 /* 竖排：一到三位的半角数字、「!?」纵中横 */
 function uprightDigits(root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest('rt,rp,.nw-from,.nw-mark') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: node => node.parentElement?.closest('rt,rp,.nw-from,.nw-mt') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const found = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) if (/(?<![0-9A-Za-z])(?:[0-9]{1,3}|[!?！？]{2})(?![0-9A-Za-z])/.test(node.data)) found.push(node);
   for (const node of found) {
@@ -1436,7 +1436,7 @@ export function createBookReader(ctx) {
         <h4>${esc(bp.lang)}</h4>${radio('lang', ['ja', 'zh', 'jazh', 'zhja'])}
         <h4>${esc(bp.mode)}</h4>${radio('mode', ['priority', 'parallel'])}
         <h4>${esc(bp.translators)}</h4><div class="nwb-checks">${['linovelib', 'megulit'].map((id, i) => `<label class="nwb-check"><input type="checkbox" data-nwb-tr="${id}" ${prefs.translators.includes(id) ? 'checked' : ''}><span>${i + 1} · ${esc(bp[id])}</span></label>`).join('')}</div>
-        <div class="nwb-checks">${['indent', 'showSource', 'fill'].map(check).join('')}</div></section>
+        <div class="nwb-checks">${['indent', 'mtLight', 'fill'].map(check).join('')}</div></section>
       <section><button type="button" class="nwb-btn nwb-wide" data-nwb-megulit>${ICONS.megulit}<span>${esc(t.megulit)}<small>${esc(t.megulitHelp)}</small></span></button></section>
       <section><h3>${esc(t.keys)}</h3><dl class="nwb-keys">${t.keyList.map(([key, what]) => `<dt><kbd>${esc(key)}</kbd></dt><dd>${esc(what)}</dd>`).join('')}</dl></section>
     </div>`;

@@ -256,12 +256,33 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`book().jumpTo(${pageOfFill})`);
     const opacity = await ev(`['linovelib', 'megulit'].map(id => Number(getComputedStyle(document.querySelector('.nwb-book .nw-zh[data-from="' + id + '"]')).opacity))`);
     assert.ok(opacity[1] < opacity[0] && opacity[1] > 0.6, '补译的句子只是稍淡一点 ' + opacity);
-    assert.equal(await ev(`[...document.querySelectorAll('.nwb-book .nw-mark')].filter(mark => mark.closest('.nw-row').querySelector('.nw-zh[data-from="megulit"]')).length`), 0, '已经补译的段落不再标「无对应汉化」');
+    /* 2026-12-08 店主：「可能不对应」永远不再显示；机翻句下面那条虚线下划线去掉；「原文无对应」这类小字不要出现在正文里；
+       机器翻译只用一个特别小的状态灯提示，默认关 */
+    assert.equal(await ev(`document.querySelectorAll('.nwb .nw-mark, .nwb .nw-mt').length`), 0, '正文里没有对齐标记，机器翻译的状态灯默认不出现');
+    assert.ok(!/可能不对应|原文无对应|无对应汉化|与上一段合并|哔哩未提供/.test(await ev('book().pagesText().join("")')), '正文里没有「对没对上」的字');
+    assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => getComputedStyle(p).textDecorationLine !== 'none').length`), 0, '译文下面没有下划线');
+    assert.deepEqual(await ev(`[...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } }).filter(rule => /nw-(?:row|zh|mark)/.test(rule.selectorText || '') && /dotted|data-state="weak"/.test(rule.cssText)).map(rule => rule.cssText)`), [], '样式表里没有「可能不对应」的虚线下划线');
     await ev(`press('t')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '目录里写本话译文来源');
     await ev(`press('Escape'); book().openDrawer('settings')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '阅读设置的「对照」里也写');
     assert.match(await ev(`document.querySelector('[data-nwb-edition]').textContent`), /哔哩轻小说.*窗边的图书馆/);
+    /* 阅读设置里打开「机器翻译的句子末尾亮一个小点」：只有机器翻译的句子末尾多一个不超过 6px 的点，悬停才有「机器翻译」四个字 */
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').checked`), false, '状态灯的开关默认关');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').closest('label').textContent`), '机器翻译的句子末尾亮一个小点');
+    await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').click()`);
+    for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"] .nw-mt')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    await ev(`book().jumpTo(${pageOfFill})`);
+    const light = await ev(`(() => { const dot = document.querySelector('.nwb-book .nw-zh[data-from="megulit"] .nw-mt'), box = dot.getBoundingClientRect(), style = getComputedStyle(dot);
+      return { width: box.width, height: box.height, text: dot.textContent, title: dot.title, opacity: Number(style.opacity), human: document.querySelectorAll('.nwb .nw-zh[data-from="linovelib"] .nw-mt').length }; })()`);
+    assert.ok(light.width > 0 && light.width <= 6 && light.height > 0 && light.height <= 6, '状态灯不超过 6px ' + JSON.stringify(light));
+    assert.deepEqual([light.text, light.title, light.human], ['', '机器翻译', 0], '灯上不写字，悬停提示「机器翻译」；人工汉化的句子没有灯');
+    assert.ok(light.opacity <= 0.4, '状态灯颜色很淡 ' + light.opacity);
+    assert.ok(!(await ev('book().pagesText().join("")')).includes('机器翻译'), '正文里不出现「机器翻译」这几个字');
+    assert.equal(await ev(`prefs().mtLight`), true, '开关记在阅读偏好里');
+    await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').click()`);
+    for (let i = 0; i < 100 && await ev(`!!document.querySelector('.nwb .nw-mt')`); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(await ev(`document.querySelectorAll('.nwb .nw-mt').length`), 0, '关掉开关后状态灯不再出现');
     await ev(`press('Escape')`);
     await ev(`pick('view','flow')`);
     await noLabels('瀑布流');

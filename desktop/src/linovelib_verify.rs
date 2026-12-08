@@ -39,7 +39,12 @@ const INSPECT: &str = r#"(() => {
 
 /// 取一页章节的正文（2026-12-06 店主：「后台用内置的内嵌浏览器 然后抓取」）：站点对非浏览器请求只给前几段，
 /// 插图块也不给；在这个隐藏窗口里像浏览器一样打开，等正文铺满再把正文块和页码栏交回书源服务解析（同一个解析器）。
-/// 正文还在「加载失败」占位、或者还在变长，就算还在加载
+/// 正文还在「加载失败」占位、或者还在变长，就算还在加载。
+/// 只交回页面上实际显示的段落（2026-12-08 店主：「原文匹配有问题啊」）：站点在正文里混了不显示的重复段落
+/// （每页二十来段，位置随机，藏它们的样式规则由脚本插进样式表，HTML 上分不出来），读者在网页上看不到；早先把整块
+/// HTML 原样交回去，对照阅读里就多出重复、错位的汉化。这里按浏览器算出来的样式（不显示、透明、缩成零）和排版后的大小
+/// 去掉没显示的文字段落，并给交回去的页面打上 data-shown 记号（书源服务只收带记号的页面）。
+/// 隐藏窗口里要是一段都量不出大小（没排版），就只按样式判断
 const READ_PAGE: &str = r#"(() => {
   try {
     if (location.protocol !== 'https:' || !/(^|\.)linovelib\.com$/.test(location.hostname) || window.__megulitStale || document.readyState !== 'complete') return { state: 'loading' };
@@ -47,11 +52,24 @@ const READ_PAGE: &str = r#"(() => {
     if (!box) return { state: 'loading' };
     const text = box.innerText || '';
     if (/內容加載失敗|内容加载失败/.test(text)) return { state: 'loading', length: text.length };
+    const written = element => !element.querySelector('img') && element.textContent.trim() !== '';
+    const paragraphs = [...box.querySelectorAll('p')];
+    const sized = element => { const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; };
+    const laidOut = paragraphs.some(element => written(element) && sized(element));
+    const shown = element => {
+      const style = getComputedStyle(element);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+      if (/^matrix\(0, 0, 0, 0,/.test(style.transform) || parseFloat(style.fontSize) === 0) return false;
+      return !laidOut || sized(element);
+    };
+    const visible = paragraphs.map(element => !written(element) || shown(element));
+    const copy = box.cloneNode(true);
+    [...copy.querySelectorAll('p')].forEach((element, index) => { if (!visible[index]) element.remove(); });
     const title = (document.querySelector('#mlfy_main_text h1') || {}).textContent || '';
     const pager = document.querySelector('.mlfy_page');
     const escape = value => value.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
     return { state: 'page', length: text.length, url: location.href,
-      html: '<div id="mlfy_main_text"><h1>' + escape(title) + '</h1>' + box.outerHTML + '</div>' + (pager ? pager.outerHTML : '') };
+      html: '<div id="mlfy_main_text" data-shown="1"><h1>' + escape(title) + '</h1>' + copy.outerHTML + '</div>' + (pager ? pager.outerHTML : '') };
   } catch (error) { return { state: 'error', message: String(error).slice(0, 120) }; }
 })()"#;
 
@@ -291,6 +309,8 @@ mod tests {
         assert!(READ_PAGE.contains("window.__megulitStale"));
         assert!(READ_PAGE.contains("內容加載失敗|内容加载失败"));
         assert!(READ_PAGE.contains("#TextContent") && READ_PAGE.contains(".mlfy_page"));
+        // 只交回显示出来的段落，并打上书源服务认的记号
+        assert!(READ_PAGE.contains("getBoundingClientRect") && READ_PAGE.contains(r#"data-shown="1""#));
     }
 
     #[test]
