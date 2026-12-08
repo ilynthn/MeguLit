@@ -251,6 +251,82 @@ int main() {
   Check(!control(L"#cfg yurisMessage=1 yurisMessage=1\r\n", true), "control: a repeated key is refused");
   Check(!control(L"#cfg yurisMessage=1", true), "control: an unfinished line is refused");
   Check(!control(L"text\r\n#cfg yurisMessage=1\r\n", true), "control: only the first line counts");
+  // the name plate picture (YurisNamePlate.h): the version's data comes as the engine table line of the control file
+  {
+    using namespace YurisNamePlate;
+    auto table = [](const std::wstring &text) { std::string raw = "\xff\xfe"; raw.append((const char *)text.data(), text.size() * 2); return YurisMessage::ParseTable((const unsigned char *)raw.data(), raw.size()); };
+    Config c = table(L"#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n#table yuris nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600\r\n");
+    Check(c.on && c.op == 1 && !strcmp(c.layer, "_NAMETMP") && c.file == 29 && c.x == 168 && c.y == 403 && c.size == 24 && c.w == 800 && c.h == 600, "name plate: the table line of the control file");
+    Check(!table(L"#cfg yurisMessage=1\r\n").on, "name plate: no table line, no name plate");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table yuris nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=168,403 canvas=800,600\r\n").on, "name plate: a missing field turns it off");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table yuris nameCg=1 nameLayer=a\\b nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600\r\n").on, "name plate: a layer name with other characters is refused");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table yuris nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=900,403 nameSize=24 canvas=800,600\r\n").on, "name plate: a place outside the canvas is refused");
+    Check(!table(L"#cfg yurisMessage=1\r\n#table bgi nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600\r\n").on, "name plate: another engine's table is not read");
+    // the speaker the line starts with, as ERIS cuts it off at its marks
+    const std::string line = "\x8d\x73\x90\x6c\x81\x75\x82\xb1\x82\xb1\x81\x76"; // 行人「ここ」
+    Check(NameOf(line, false) == "\x8d\x73\x90\x6c" && NameOf("\x81\x75\x82\xb1\x81\x76", false).empty() && NameOf("\x82\xb1\x82\xb1", false).empty(), "name plate: the name before 「, none for a line that opens with it or has none");
+    Check(NameOf("\xe8\xa1\x8c\xe4\xba\xba\xe3\x80\x8c\xe2\x80\xa6", true) == "\xe8\xa1\x8c\xe4\xba\xba", "name plate: the name of a UTF-8 message");
+    Check(FileName("cgsys\\name\\\x8d\x73\x90\x6c.png") == "\x8d\x73\x90\x6c" && FileName("x") == "x", "name plate: a file's own name");
+    const std::string utf8 = Utf8("\x8d\x73\x90\x6c", 932);
+    Check(utf8 == "\xe8\xa1\x8c\xe4\xba\xba", "name plate: Shift-JIS to UTF-8");
+    Check(Row(c, utf8) == "ToMe_ENGINE_TEXT engine=yuris ev=text role=name id=name x=144 y=391 size=24 canvas=800x600 hidden=1 text=\xe8\xa1\x8c\xe4\xba\xba", "name plate: the row centred on its place, two full-width characters");
+    Check(Row(c, "Ab").find(" x=156 ") != std::string::npos && Row(c, "").empty(), "name plate: half-width characters are half a size; no name, no row");
+    // at CG, the arguments evaluated: the picture of the name plate layer is taken out
+    unsigned char types[64] = {0}; const char *values[16] = {0};
+    values[2] = "_NAMETMP"; values[3] = "cgsys\\name\\\x8d\x73\x90\x6c"; types[0] = 2; types[29] = 3; types[1] = 5;
+    std::string file;
+    Check(Take(c, types, values, 16, &file) && types[29] == 0 && types[1] == 5 && file == values[3], "name plate: the picture of the name plate layer is not loaded");
+    types[29] = 3; values[2] = "TX.GAIJI1";
+    Check(!Take(c, types, values, 16, &file) && types[29] == 3, "name plate: another layer keeps its picture");
+    values[2] = "_NAMETMP"; types[29] = 0;
+    Check(!Take(c, types, values, 16, &file), "name plate: a layer made without a file is left alone");
+    types[29] = 40;
+    Check(!Take(c, types, values, 16, &file) && types[29] == 40, "name plate: a value index outside the table is not followed");
+    // where the arguments are evaluated: CG goes on with je (0.450 / 0.474 / 0.500, the same bytes), GOSUB fails with jne
+    const unsigned char cg[] = {0x57,0x56,0x55,0x53,0x83,0xec,0x70,0xb8,0x01,0,0,0,0xe8,0x04,0xfb,0xff,0xff,0x0f,0xbe,0xc0,0x85,0xc0,0x74,0x0d,0xb8,0xff,0xff,0xff,0xff,0x83,0xc4,0x70,0x5b,0x5d,0x5e,0x5f,0xc3,0x33,0xdb,0x88};
+    const unsigned char gosub[] = {0x57,0x56,0x55,0x53,0x83,0xec,0x0c,0xb8,0x1d,0,0,0,0xe8,0xe4,0x03,0,0,0x0f,0xbe,0xc0,0x85,0xc0,0x0f,0x85,0xcb,0x02,0,0,0xa1,0x94,0x25,0x7d,0,0x0f,0xbe,0x90,0x4d,0x02,0,0};
+    Check(AfterEval(cg, sizeof cg, 1) == 0x25 && AfterEval(gosub, sizeof gosub, 0x1d) == 0x1c, "name plate: after the argument evaluation of CG and of GOSUB (女装山脈 0.450)");
+    Check(AfterEval(cg, sizeof cg, 2) == -1, "name plate: another instruction number is not this handler");
+#ifdef _M_IX86
+    // through the hook: a covered line with a name, its CG, then the next line
+    YurisMessage::Plate = c; YurisMessage::On = 1; YurisMessage::Covered = 1; YurisMessage::CoverName = "\x8d\x73\x90\x6c";
+    YurisMessage::Call.typeTable = (std::uint32_t)(uintptr_t)types; YurisMessage::Call.valueTable = (std::uint32_t)(uintptr_t)values;
+    types[29] = 3; Logs.clear();
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 0 && Logs.size() == 1 && Logs[0] == Row(c, utf8) && YurisMessage::Placed == 1, "name plate: the hook takes the picture out and hands the name to the reader");
+    types[29] = 3; Logs.clear(); YurisMessage::Covered = 0;
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 3 && Logs.empty(), "name plate: a line that is not covered (passed through) keeps the game's plate");
+    YurisMessage::Covered = 1; YurisMessage::Plate = Config();
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 3 && Logs.empty(), "name plate: without the version's table nothing is touched");
+    /* the equivalence with base: a control file whose table has no nameCg (another yuris table, or none) leaves every CG
+       exactly as the engine evaluated it, over a run of CG calls (the plate layer with a file, other layers, no file), on a
+       covered line and on a passed one, and no row is said */
+    {
+      const wchar_t *const files[] = {L"#cfg yurisMessage=1\r\n",
+        L"#cfg yurisMessage=1\r\n#table yuris nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600\r\n",
+        L"#cfg yurisMessage=1\r\n#table yuris other=1\r\n"};
+      const char *const layers[] = {"_NAMETMP", "TX.GAIJI1", "_NAMETMP", "BG"};
+      const unsigned char files29[] = {3, 3, 0, 3};
+      bool same = true; YurisMessage::Placed = 0;
+      for (const wchar_t *file : files) {
+        YurisMessage::Plate = table(file);
+        same = same && !YurisMessage::Plate.on;
+        for (int covered = 0; covered < 2; covered++)
+          for (int k = 0; k < 4; k++) {
+            unsigned char before[64] = {0}; before[0] = 2; before[1] = 5; before[29] = files29[k]; before[31] = 7;
+            memcpy(types, before, sizeof before); values[2] = layers[k]; YurisMessage::Covered = covered; Logs.clear();
+            YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+            same = same && !memcmp(types, before, sizeof before) && Logs.empty() && YurisMessage::Placed == 0;
+          }
+      }
+      Check(same, "name plate: no nameCg in the table, every CG call is left exactly as on base and nothing is said");
+    }
+    YurisMessage::Placed = 0;
+    YurisMessage::On = 0;
+#endif
+  }
   printf("yuris message: %d failure(s)\n", Failures);
   return Failures;
 }

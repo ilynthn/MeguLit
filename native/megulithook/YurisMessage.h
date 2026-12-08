@@ -24,6 +24,7 @@
 #include <string>
 #include "YurisMessageSig.h"
 #include "YurisMessageHide.h"
+#include "YurisNamePlate.h"
 namespace YurisMessage {
 static YurisMessageSig::Hit Sig;
 static uintptr_t ReturnAt = 0;
@@ -37,6 +38,9 @@ static volatile LONG Hiding = 0;
 static volatile LONG *DrawInstalled = nullptr, *DrawWanted = nullptr;
 static SRWLOCK HideLock = SRWLOCK_INIT;
 static std::string HideShown; static std::vector<std::string> HideReadings; static bool HideMarks = false;
+// a name plate that is a picture (YurisNamePlate.h): this build's data, the hook at its CG instruction, and the current line's state
+static YurisNamePlate::Config Plate; static uintptr_t HandlerTable = 0, CodeVa = 0, CodeEnd = 0, CgAt = 0; static volatile LONG CgHooked = 0;
+static volatile LONG Covered = 0, Placed = 0; static std::string CoverName; // the line is hidden or written back; the name it starts with
 static YurisMessageHide::Runs HideRuns;
 
 // The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
@@ -54,6 +58,7 @@ static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
   Context c;
   if (!On || !Read(&c)) return;
   InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
+  InterlockedExchange(&Covered, 0); if (InterlockedExchange(&Placed, 0)) Msg::Log("%s", YurisNamePlate::Gone);
   buffer->from(c.text, *c.length);
 }
 static size_t RunLength(const unsigned char *ch) {
@@ -102,6 +107,7 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
     HideShown.swap(shown); HideReadings.swap(readings); HideMarks = marks; HideRuns.Reset();
     ReleaseSRWLockExclusive(&HideLock);
     InterlockedExchange(&Hiding, 1);
+    CoverName = YurisNamePlate::NameOf(std::string(c.text, *c.length), Codepage == CP_UTF8); InterlockedExchange(&Covered, 1);
     static LONG hides = 0;
     LONG k = InterlockedIncrement(&hides);
     if (k <= 4 || k % 200 == 0) Msg::Log("YURIS_MESSAGE hide #%ld bytes=%d marks=%d (runs blanked at the rasterizer, message kept)", k, *c.length, (int)marks);
@@ -125,6 +131,7 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
   *lenGlobal = (std::uint32_t)n; *offGlobal = (std::uint32_t)((uintptr_t)Answer - (uintptr_t)resource);
   int result = CallAppend();
   *lenGlobal = savedLen; *offGlobal = savedOff;
+  if (result == 0) { CoverName = YurisNamePlate::NameOf(std::string(Answer, n), Codepage == CP_UTF8); InterlockedExchange(&Covered, 1); }
   static LONG count = 0;
   LONG k = InterlockedIncrement(&count);
   if (result != 0 || k <= 4 || k % 200 == 0)
@@ -159,6 +166,22 @@ static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_
   *split = 3;
   buffer->from(options, n);
 }
+// ---- the name plate picture (YurisNamePlate.h): at CG, its arguments evaluated, while the current line is covered ----
+static void CgUnsafe() {
+  unsigned char *types = (unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
+  size_t limit = Call.typeTable > Call.valueTable && (Call.typeTable - Call.valueTable) / 4 < 256 ? (Call.typeTable - Call.valueTable) / 4 : 256;
+  std::string file;
+  if (!YurisNamePlate::Take(Plate, types, values, limit, &file)) return;
+  std::string name = CoverName.empty() ? YurisNamePlate::FileName(file.c_str()) : CoverName;
+  std::string row = YurisNamePlate::Row(Plate, YurisNamePlate::Utf8(name, Codepage));
+  if (row.empty()) return;
+  InterlockedExchange(&Placed, 1);
+  Msg::Log("%s", row.c_str());
+}
+static void CgText(hook_context *, HookParam *, TextBuffer *, uintptr_t *) {
+  if (!On || !Plate.on || !Covered || !Call.typeTable) return;
+  __try { CgUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 // The callable copy of WORD's append: the prologue bytes, then a jump to the tail (the argument evaluation in between is skipped).
 static void *MakeAppend(uintptr_t wordEntry, uintptr_t wordTail, int prologue) {
   auto thunk = (unsigned char *)VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -177,7 +200,11 @@ static bool FindInImage(uintptr_t base) {
     if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || sec->Misc.VirtualSize < 0x1000) continue;
     uintptr_t va = base + sec->VirtualAddress; int words = 0, returns = 0;
     if (YurisMessageSig::Find((const unsigned char *)va, sec->Misc.VirtualSize, (std::uint32_t)va, &Sig, &words, &returns)) {
-      ReturnAt = va + Sig.returnEntry;
+      ReturnAt = va + Sig.returnEntry; CodeVa = va; CodeEnd = va + sec->Misc.VirtualSize;
+      // the handler table: where the engine stores WORD's handler (mov dword [table + 4 * op], handler)
+      for (uintptr_t p = va; p + 10 <= CodeEnd && !HandlerTable; p++)
+        if (*(unsigned char *)p == 0xc7 && *(unsigned char *)(p + 1) == 0x05 && *(std::uint32_t *)(p + 6) == (std::uint32_t)(va + Sig.wordEntry))
+          HandlerTable = *(std::uint32_t *)(p + 2) - 4 * Sig.op;
       Append = MakeAppend(va + Sig.wordEntry, va + Sig.wordTail, Sig.prologue);
       int calls = 0;
       if (YurisCallSig::Find((const unsigned char *)va, sec->Misc.VirtualSize, (std::uint32_t)va, &Call, &calls)) CallAt = va + Call.after;
@@ -213,13 +240,27 @@ static bool ParseControl(const unsigned char *raw, size_t bytes) {
   }
   return keys == 1 && on;
 }
+// the version's name plate data: the line "#table yuris ..." anywhere after the first (UTF-16LE, ASCII only)
+static YurisNamePlate::Config ParseTable(const unsigned char *raw, size_t bytes) {
+  YurisNamePlate::Config c; std::string line; size_t at = bytes >= 2 && raw[0] == 0xff && raw[1] == 0xfe ? 2 : 0;
+  for (; at + 2 <= bytes; at += 2) {
+    unsigned ch = raw[at], high = raw[at + 1];
+    if (high || ch == '\n' || ch == '\r') { if (!high && YurisNamePlate::Parse(line, &c)) return c; line.clear(); continue; }
+    if (ch < 0x20 || ch > 0x7e) { line.clear(); continue; }
+    line += (char)ch;
+  }
+  return c;
+}
 static bool Asked() {
   wchar_t tmp[MAX_PATH]; DWORD n = GetTempPathW(MAX_PATH, tmp); if (!n || n >= MAX_PATH) return false;
   wchar_t path[MAX_PATH + 64]; swprintf_s(path, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
   HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
-  unsigned char raw[1024]; DWORD got = 0; bool ok = ReadFile(h, raw, sizeof raw, &got, nullptr) != FALSE; CloseHandle(h);
-  return ok && ParseControl(raw, got);
+  unsigned char raw[2048]; DWORD got = 0; bool ok = ReadFile(h, raw, sizeof raw, &got, nullptr) != FALSE; CloseHandle(h);
+  if (!ok || !ParseControl(raw, got)) return false;
+  YurisNamePlate::Config next = ParseTable(raw, got);
+  if (memcmp(&next, &Plate, sizeof next)) Plate = next; // the script thread reads it: written only when it changes
+  return true;
 }
 static bool Install() {
   if (Hooked) return true;
@@ -251,11 +292,28 @@ static bool Install() {
   }
   return true;
 }
+static void InstallPlate() {
+  static bool failed = false;
+  if (CgHooked || failed || !Plate.on || !HandlerTable || !Call.typeTable) return;
+  uintptr_t handler = 0;
+  __try { handler = *(std::uint32_t *)(HandlerTable + 4 * Plate.op); } __except (EXCEPTION_EXECUTE_HANDLER) { handler = 0; }
+  int after = handler >= CodeVa && handler + 0x40 <= CodeEnd ? YurisNamePlate::AfterEval((const unsigned char *)handler, 0x40, Plate.op) : -1;
+  if (after < 0) { failed = true; Msg::Log("YURIS_MESSAGE name plate off: instruction %u has no handler with its argument evaluation (%p)", Plate.op, (void *)handler); return; }
+  HookParam hp;
+  hp.address = handler + after;
+  hp.type = USING_STRING | NO_CONTEXT;
+  hp.codepage = Codepage;
+  hp.text_fun = CgText;
+  if (!NewHook(hp, "YURISNamePlate")) { failed = true; Msg::Log("YURIS_MESSAGE name plate off: hook failed at %p", (void *)hp.address); return; }
+  InterlockedExchange(&CgHooked, 1);
+  Msg::Log("YURIS_MESSAGE name plate on: CG op=%u at %p layer=%s file=%u at %d,%d size=%d canvas=%dx%d", Plate.op, (void *)hp.address, Plate.layer, Plate.file, Plate.x, Plate.y, Plate.size, Plate.w, Plate.h);
+}
 static DWORD WINAPI Watch(void *) {
   for (;;) {
     bool asked = Asked();
     if (asked && DrawWanted) InterlockedExchange(DrawWanted, 1); // the glyph loop hook goes in with it, for the hide
     InterlockedExchange(&On, asked && Install() ? 1 : 0);
+    if (On) InstallPlate();
     if (!asked) InterlockedExchange(&Hiding, 0);
     Sleep(2000);
   }
