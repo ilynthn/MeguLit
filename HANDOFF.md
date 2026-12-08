@@ -247,4 +247,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 回想共用通道（所有引擎唯一一条）：从 #2025 拆出 ToMe_ENGINE_LOG 开/关和回想行 kind b，加通用行上报 ToMe_ENGINE_TEXT role=log，和内核 LOG 判定分工，回想内容画回设计 | — | t3/backlog-channel | 12-08 | 草稿 #2083（叠 #2072），等发送方接上后实机 |
 | 魚魚棟 · Claude | 卷页纸背质感：纸背比正面暗、带纸纹，折线旁圆柱明暗随卷曲半径变，底页投影随掀起加深，纸背隐约透出镜像的正面文字（叠在 #2036 上） | — | t3/page-curl-paper | 12-08 | 等 CI #2094（叠在 #2036 上） |
 | 魚魚棟 · Claude | 名字牌隐藏总开关：设置 → 读取与显示「名字牌也换成 MeguLit 的字」（默认关）是所有引擎隐藏名字牌的唯一入口，内核 core/name-plate.cjs 统一把关；阅读层画的名字可点读 | — | t3/name-plate-switch | 12-08 | 等 CI #2106（叠在 #2072 上） |
-| 魚魚棟 · Claude | follow-position-hotkey 偶发差 1px 修根因：切到翻译模式的入场缩放（megulit-box-in）不再作用于贴在游戏原文上的窗口，首句不再在缩放中被量歪 | — | t3/anchor-entrance-scale | 12-08 | PR 待开 |
+| 魚魚棟 · Claude | follow-position-hotkey 偶发差 1px 修根因：切到翻译模式的入场缩放（megulit-box-in）不再作用于贴在游戏原文上的窗口，首句不再在缩放中被量歪 | — | t3/anchor-entrance-scale | 12-08 | 等 CI #2108 |
