@@ -39,7 +39,9 @@ class Settings{
     const preset=scope==='text'?require('../core/text-defaults.cjs').read(this.folder):{};
     // Preset sizes are current-format values: keep the legacy "older than layout 22" size floor away from them.
     const session=readJSON(this.file('gal-preferences.json')),modern=Object.hasOwn(preset,'japaneseSize')||Object.hasOwn(preset,'translationSize');
-    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...preset,...(modern?{layoutVersion:22}:{})});/* the session file alone takes the one-time spacing move (core/game-style.js), never the preset typed here */
+    /* the session file alone takes the one-time spacing move (core/game-style.js), never the preset typed here (core/text-defaults.cjs
+       moves an old preset itself): the mark goes on the merge, or with no session file every save of this page moved the spacing again */
+    const global=gameStyle.clean({...(Object.keys(session||{}).length?gameStyle.clean(session):{}),...preset,...(modern?{layoutVersion:22}:{}),spacingDefaults:1});
     const entry=profile?readJSON(this.file('game-style-profiles.json')).entries?.[profile]:null;
     if(!entry?.prefs)return global;
     /* a work starts from the built-in sizes and the preset (GameStyleSync.base), never the last session: its page shows those, so a
