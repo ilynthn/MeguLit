@@ -192,7 +192,7 @@ class HookNative{
      is shown again so the next game does not start under it */
   const P=this.pastScreen;this.pastScreen=null;clearTimeout(P?.timer);clearTimeout(this.artRecheck);this.artRecheck=null;this.artDates=0;
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
-  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);
+  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);require('./engine-log.cjs').reset(this);
  }
  configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;this.preferences=preferences;this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
@@ -333,6 +333,8 @@ class HookNative{
    /* 2026-12-06 Artemis: what the game's script tags did to a layer; the declared text window's state becomes hookDialog (core/artemis-dialog-layer.cjs) */
    /* an engine hook's own text rows beside the dialogue line (name row, choice labels), their place and whether the engine was handed blanks (core/engine-text-rows.cjs) */
    if(m.type==='hookEngineText'){require('./engine-text-rows.cjs').receive(this,String(m.line||''));return;}
+   /* the game's backlog page opened / closed (docs/hide-layers.md "Backlog channel"): the reader's line goes away under it and comes back */
+   if(m.type==='hookEngineLog'){require('./engine-log.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
@@ -409,7 +411,9 @@ class HookNative{
   /* 2026-12-08 an engine that knows where a name or an option stands on its own canvas (the first: Artemis text layers): the text comes
      with one box per character in canvas pixels and the canvas size, OverlayPlacement.extras scales them into the client; 'gone' takes
      the text back. The table and its consumers are the ones the font layer's names and options already use. */
-  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const ids=Object.keys(all).map(Number).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
+  /* kind b (2026-12-08, docs/hide-layers.md "Backlog channel"): a row of the game's backlog page the engine left undrawn; up to 80 rows, kept apart from the names and options */
+  else if(m.state==='placed'&&m.kind==='b'&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){all[m.id]={id:m.id,kind:'b',text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const rows=Object.values(all).filter(v=>v.kind==='b').map(v=>v.id).sort((a,b)=>a-b);while(rows.length>80)delete all[rows.shift()];}
+  else if(m.state==='placed'&&(m.kind==='n'||m.kind==='o')&&typeof m.text==='string'&&Array.isArray(m.rects)&&Array.isArray(m.canvas)){if(m.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n')delete all[k];all[m.id]={id:m.id,kind:m.kind,text:m.text.slice(0,200),dots:[],rects:m.rects.slice(0,200),canvas:m.canvas.slice(0,2)};const ids=Object.values(all).filter(v=>v.kind!=='b').map(v=>v.id).sort((a,b)=>a-b);while(ids.length>16)delete all[ids.shift()];}
   else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
