@@ -420,7 +420,7 @@ over the page.
   id's `close` does not close it. A new game process (or the engine starting over) closes a backlog said open.
 - **Reader**: `services/reader.cjs` → `Immersion.engine` → `dialogVisible:false` → body class `megulit-dialog-text-hidden`:
   the sentence window, the selection card and the look-up tooltip go; the placed names, options and backlog rows
-  (`#megulit-place-extras`) stay.
+  (`#megulit-place-extras`) stay. The reading layer window itself stays on screen while the page is said open (`services/reader.cjs syncDialogSurface`; #2085 live: the native layer hid the whole window and the rows went with it); test `validation/backlog-keep-surface.test.cjs`.
 - **Lines that reach the kernel while the page is open** (`HookNative.source`, the native LOG detector, 2026-12-08 #2096):
   千恋＊万花（千恋万花）, KiriKiri live: the engine's text draw also carries the backlog page's rows, and the reader read the old
   line and brought its sentence window back over the page. With the page said open and no `close` pending, a live line that
