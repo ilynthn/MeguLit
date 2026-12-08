@@ -314,6 +314,10 @@ module.exports={
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
   hideNames:false,
+  /* 2026-12-08 the backlog channel (docs/hide-layers.md「Backlog channel」): the engine layer says when the game's own backlog page is up
+     (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
+     false = the kernel: no signal, the text LOG guess alone */
+  backlogSignal:false,
   /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; web engines) while the original is hidden, the web engine layers hide the
      speaker's name and the choices too (TyranoScript's name area and glink buttons, RPG Maker MV/MZ's name box and choice
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the

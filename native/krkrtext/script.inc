@@ -567,6 +567,7 @@ LR"MGLT((function(){
      if(t.charAt(0)=='#') {
       if(t=='#clearline') c.clear=1;
       else if(t=='#hidename') c.hideName=1;
+      else if(t=='#backlog') c.backlog=1;
       else if(t.indexOf('#choiceframe ')==0) {try {if(typeof c.choiceFrames!='Object') c.choiceFrames=[];if(c.choiceFrames.count<20) c.choiceFrames.add(new global.RegExp(t.substring(13)));} catch(e) {}}
       continue;
      }
@@ -890,7 +891,17 @@ LR"MGLT((function(){
     this.nameScan();
    } incontextof st;
 )MGLT", LR"MGLT(
+   /* draw.backlogSignal (the backlog channel, docs/hide-layers.md): KAG's own flag for its message history page (MainWindow.historyShowing,
+      KAG3 and the Yuzusoft KAG alike, read in ファタモルガーナの館's MainWindow.tjs and live in 千恋＊万花) is followed every tick; a change is
+      said once as ToMe_ENGINE_LOG engine=krkr ev=open|close. The key going off while the page is up says close */
+   st.logOpen=0;
+   st.logTick=function(){
+    var on=0;if(this.cfg.backlog) {try {if(typeof this.kag.historyShowing!='undefined' && this.kag.historyShowing) on=1;} catch(e) {on=0;}}
+    if(on==this.logOpen) return;this.logOpen=on;
+    this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));
+   } incontextof st;
    st.vis=function(){
+    try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
     try {this.embTry();} catch(e) {}
