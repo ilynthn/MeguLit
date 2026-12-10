@@ -5,7 +5,7 @@
    换字号、换窗口、换字体都重新分页，用「这一页第一块的序号」找回原来的位置。
    控件按桌面阅读软件的习惯放：右上角常驻一组低调的图标（目录、阅读设置、点读与翻译设置、全屏），
    鼠标移到顶边 / 底边才浮出完整的顶栏 / 底栏，正文上的点击只留给点读和选句。 */
-import { BUNDLED, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
+import { BUNDLED, loadUsedFonts, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
 import { bindTextLookup, lookupHost } from './lookup-host.js';
 import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
 
@@ -702,6 +702,9 @@ export function createBookReader(ctx) {
         }
       });
     }
+    /* 正文、译文实际要用的网页字体先载完再分页（只在前面的系统字体都没装时才会用到它） */
+    try { await loadUsedFonts([getComputedStyle(measure).fontFamily, getComputedStyle(root).getPropertyValue('--nwb-font-zh')]); } catch { /* 载不到就按回退字体排 */ }
+    if (ticket !== layoutTicket) return;
     try { await document.fonts.ready; } catch { /* 没有字体接口就直接排 */ }
     if (ticket !== layoutTicket) return;
     measure.replaceChildren();

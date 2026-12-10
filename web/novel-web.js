@@ -362,7 +362,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const full = await api('novel_web_work', { id }).catch(() => null);
     if (!alive || !full || full.error || work?.ja.id !== id) return;
     work = full;
-    if (view === 'read' && reading && book) openChapter(reading.index, { at: { ord: book.state().anchor, offset: book.state().offset } });
+    /* 汉化换了，请求一样、内容不一样：取过的都不算数。正在读的话原地重补中文（停在原处、淡入），不重新打开 */
+    fetched.clear();
+    if (view === 'read' && reading && book) { for (const part of reading.parts) { part.zh = part.want = null; fillZh(part); } book.chrome(); }
     else if (view === 'work') paintWork();
   }
   /* 哔哩轻小说回了验证页：弹验证码小窗，用户填完返回 true，调用方重试一次 */

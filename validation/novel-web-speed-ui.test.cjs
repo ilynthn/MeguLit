@@ -129,9 +129,13 @@ window.done = true;
 
 /* 拖住的字体请求：/release-font 时一起回 404（字体加载失败，document.fonts.ready 照常结束） */
 const heldFonts = [];
+/* 内置网页字体晚到：/slow-fonts?on=1 以后 /fonts/ 下的字体文件 400 ms 后才回 */
+let slowFonts = false;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/slow-font') { heldFonts.push(res); return; }
+  if (url.pathname === '/slow-fonts') { slowFonts = url.searchParams.get('on') === '1'; res.writeHead(204).end(); return; }
+  if (url.pathname.startsWith('/fonts/') && slowFonts && !req.late) { req.late = true; setTimeout(() => server.emit('request', req, res), 400); return; }
   if (url.pathname === '/release-font') { for (const held of heldFonts.splice(0)) held.writeHead(404).end(); res.writeHead(204).end(); return; }
   if (url.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html); return; }
   if (url.pathname === '/test.mjs') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(js); return; }
@@ -159,6 +163,25 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
   const ev = expression => browser.evaluate(expression);
   for (let i = 0; i < 200 && !(await ev('window.done === true')); i++) await new Promise(resolve => setTimeout(resolve, 25));
   await ev('localStorage.clear(); 1');
+  await browser.send('DOM.enable');
+  await browser.send('CSS.enable');
+  /* Chrome 实际用来画这一段的字体（CDP） */
+  const usedFonts = async selector => {
+    const { root } = await browser.send('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await browser.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+    return nodeId ? (await browser.send('CSS.getPlatformFontsForNode', { nodeId })).fonts.map(font => font.familyName) : [];
+  };
+
+  /* 本机没有前面的字体、落到内置网页字体（MeguLit Serif）时，字体到了才分页：第一次排出来就是最终的字形，不先按回退字体排、字体到了再一换
+     （CI 机器没有 Yu Mincho：原来先按 Yu Gothic 排，后来换成 Noto Serif JP，补注音时第一段高度变了）。这一段放在最前面，网页字体还没载过 */
+  await ev(`fetch('/slow-fonts?on=1').then(() => { document.head.insertAdjacentHTML('beforeend', '<style id="web-font-only">.nwb{--nwb-font-ja:"NoSuchFont","MeguLit Serif","MS Gothic" !important}</style>'); return 1; })`);
+  await ev('open(1)');
+  const fontShown = await ev('shownAt(3000)');
+  assert.ok(fontShown >= 0, '原文出来了');
+  const firstFonts = await usedFonts('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key] .nw-ja');
+  t.diagnostic(`网页字体晚到 400 ms：原文 ${fontShown} ms 出来，用的字体 ${firstFonts.join(' / ')}`);
+  assert.ok(firstFonts.length && firstFonts.every(name => /Noto Serif JP/.test(name)), `第一次排出来就用内置字体（${firstFonts.join(' / ')}），不是回退字体`);
+  await ev(`fetch('/slow-fonts?on=0').then(() => { document.getElementById('web-font-only').remove(); return 1; })`);
 
   /* 书架上读到第二话的书：作品页刷新、带中文版的这一话都还没回来 */
   await ev('open(1)');
@@ -178,8 +201,6 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
   const heights = () => ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].map(row => row.dataset.key + ':' + row.offsetHeight)`);
   await ev('nv._book().ready().then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
   /* 高度对不上时写清楚是哪一段、哪一行、用的是哪些字体（CI 机器上的字体和本机不同） */
-  await browser.send('DOM.enable');
-  await browser.send('CSS.enable');
   const detail = async () => {
     const lines = await ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].slice(0, 3).map(row => {
       const range = document.createRange(); range.selectNodeContents(row.querySelector('.nw-ja'));

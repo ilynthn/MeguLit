@@ -750,11 +750,15 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('prefs().theme ?? nv._state().prefs.theme'), 'material-dark', '旧的夜间纸色迁到 Material 暗面');
     assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
     await shot('11-book-dark');
-    /* 每一话的请求带同一个阅读页号（服务按它停掉前一话没算完的对齐）；回到目录时告诉服务这个阅读页不要了 */
-    const readers = await ev(`calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader)`);
-    assert.ok(readers.length && readers.every(reader => /^nw-[a-z0-9]+$/.test(reader)), '每一话的请求都带阅读页号');
+    /* 正在读的这一话带中文版的请求带同一个阅读页号（服务按它停掉前一话没算完的对齐）；只要原文的、预取的请求不带（免得互相停掉）；
+       回到目录时告诉服务这个阅读页不要了 */
+    const asked = () => ev(`calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args)`);
+    const first = await asked();
+    assert.ok(first.some(args => args.reader), '有带阅读页号的请求');
+    assert.ok(first.filter(args => args.reader).every(args => /^nw-[a-z0-9]+$/.test(args.reader) && args.zh && !args.only), '带号的只有带中文版的请求');
+    assert.ok(first.filter(args => args.only).every(args => !args.reader), '只要原文的请求不带号');
     await ev(`calls.length = 0; mount(1)`);
-    const current = await ev(`[...new Set(calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader))]`);
+    const current = [...new Set((await asked()).filter(args => args.reader).map(args => args.reader))];
     assert.equal(current.length, 1, '这个阅读页的请求用的是同一个号');
     await ev(`calls.length = 0; document.querySelector('[data-nwb-back]').click(); new Promise(resolve => setTimeout(resolve, 50))`);
     assert.deepEqual(await ev(`calls.filter(([a]) => a === 'novel_web_cancel').map(([, args]) => args)`), [{ reader: current[0] }]);

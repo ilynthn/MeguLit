@@ -61,8 +61,10 @@ const api = async (action, args) => {
   if (action === 'novel_web_chapter') {
     /* window.partial：这一话的汉化只导了一部分（汉化都对得上，原文大半没有译文） */
     const verdict = window.partial === args.chapter ? { perfect: false, reason: 'edition', coverage: { ja: .4, zh: .98 }, zhIndex: verdicts[args.chapter].zhIndex } : verdicts[args.chapter];
-    const found = args.zh && verdict.perfect !== null;
-    return { ja: { url: 'https://example.invalid/ja' }, zh: found ? { complete: true, url: '', route: 'import' } : null, zhIndex: found ? verdict.zhIndex : undefined, volumePictures: [],
+    const found = args.zh && !args.only && verdict.perfect !== null;
+    /* only: 'ja'（tokens: false）：和服务一样只给原文，阅读页先画原文、再补分词和汉化 */
+    return { ...(args.only ? { only: args.only, ...(args.tokens === false ? { plain: true } : {}) } : {}),
+      ja: { url: 'https://example.invalid/ja' }, zh: found ? { complete: true, url: '', route: 'import' } : null, zhIndex: found ? verdict.zhIndex : undefined, volumePictures: [],
       align: { rows: rows(args.chapter), perfect: found ? verdict.perfect : false, reason: found ? verdict.reason : 'none', coverage: verdict.coverage, stats: { ja: 6, zh: 6, ok: 6, missing: 0, extra: 0, joined: 0, truncated: 0 } } };
   }
   return {};
@@ -197,8 +199,9 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     /* 进阅读页读一话：话名没配上的第三话也带着 zh 去问（服务按正文找）；目录抽屉里有导入入口；读过的话回到目录有标记 */
     await ev("mount(); 1");
     await ev("until(() => panel().hasAttribute('data-imported'))");
-    await ev("calls.length = 0; document.querySelector('.nw-toc [data-nw-read=\"3\"]').click(); until(() => nv._state().reading?.parts.length && !nv._state().reading.loading)");
-    const { reader: readerId, ...asked } = (await calls('novel_web_chapter'))[0];
+    await ev("calls.length = 0; document.querySelector('.nw-toc [data-nw-read=\"3\"]').click(); until(() => nv._state().reading?.parts.length && !nv._state().reading.loading && calls.some(([name, args]) => name === 'novel_web_chapter' && args.zh))");
+    /* 原文先出（只要原文），带汉化的那一次请求带阅读页的号 */
+    const { reader: readerId, ...asked } = (await calls('novel_web_chapter')).find(call => call.zh);
     assert.deepEqual(asked, { id: 'n0000aa', chapter: '4', zh: 'import' });
     assert.match(readerId, /^nw-[a-z0-9]+$/);
     await ev("nv._book().openDrawer('toc'); until(() => document.querySelector('[data-nwb-import]'))");
@@ -207,7 +210,8 @@ test('网文对照的「导入汉化」：入口、导入结果、检查全部�
     await shot('import-3-reader');
     await ev("window.pickFile = 'D:/下载/雨天的旧书店.txt'; document.querySelector('[data-nwb-import=file]').click(); until(() => calls.some(([name]) => name === 'novel_web_import'))");
     assert.deepEqual((await calls('novel_web_import')).at(-1), { id: 'n0000aa', paths: ['D:/下载/雨天的旧书店.txt'] });
-    await ev("until(() => calls.filter(([name]) => name === 'novel_web_chapter').length === 2 && !nv._state().reading.loading)");
+    /* 导入完这一话重新带着汉化问一次 */
+    await ev("until(() => calls.findLastIndex(([name, args]) => name === 'novel_web_chapter' && args.zh) > calls.findIndex(([name]) => name === 'novel_web_import') && !nv._state().reading.loading)");
     assert.equal(await ev("nv._state().view"), 'read', '在阅读页导入完还留在阅读页');
 
     /* 读过的一话回到目录就有标记（不用点检查）；汉化都对得上、只是原文大半没译文的，说的是「这一话没导全」 */

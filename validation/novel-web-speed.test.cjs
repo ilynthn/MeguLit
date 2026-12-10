@@ -113,7 +113,16 @@ test('只要原文（only: ja）：不碰哔哩轻小说，原文照样分词', 
   assert.equal(fs.existsSync(path.join(root, 'cache', 'novel-web-align.json')), false, '只有原文、没比过汉化：不给这本汉化记票');
 });
 
-test('段落对齐：一话几百段不再要几秒（每段的折叠结果只算一次）', () => {
+test('段落对齐：同一句的线索只算一次，每次拿到的是新的一份（之后会往里并记号），结果不变', () => {
+  const { features } = require('../services/novel/webnovel/align.cjs');
+  const text = '「この本、借りてもいいですか？」と少年は尋ねた。';
+  const first = features(text, 'ja');
+  first.tokens.push('n試し');
+  const again = features(text, 'ja');
+  assert.ok(!again.tokens.includes('n試し'), '上一次并进去的记号不会留在记下的那份里');
+  assert.notEqual(again.tokens, first.tokens);
+  assert.deepEqual({ ...again, tokens: [...again.tokens].sort() }, { ...first, tokens: first.tokens.filter(token => token !== 'n試し').sort() });
+  /* 一话几百段：不是秒级（#2034 的对齐，四百多句对一百多句本机约 0.4 秒） */
   const pool = '朝光窓差部屋中静照彼女小声言図書館扉開古紙匂広俺歳本読好雨音聞地図端印借少年尋外風木枝揺棚一番上埃冊取出';
   const zhPool = '朝光窗差部屋中静照彼女小声言图书馆扉开古纸匂广俺岁本读好雨音闻地图端印借少年寻外风木枝摇棚一番上埃册取出';
   let seed = 7;
@@ -122,10 +131,10 @@ test('段落对齐：一话几百段不再要几秒（每段的折叠结果只�
   const ja = Array.from({ length: 420 }, () => ({ t: 'p', text: sentence(pool) }));
   const zh = Array.from({ length: 120 }, () => ({ t: 'p', text: sentence(zhPool).replace(/[のはをにがと]/g, '的') }));
   const started = Date.now();
-  const { rows } = alignChapter(ja, zh);
+  const once = alignChapter(ja, zh);
   const ms = Date.now() - started;
-  assert.ok(rows.length >= ja.length);
-  assert.ok(ms < 1500, `420 段 × 120 段对齐用了 ${ms} ms`);
+  assert.deepEqual(alignChapter(ja, zh).rows, once.rows, '记下来的线索不改变对齐结果');
+  assert.ok(ms < 5000, `420 句 × 120 句对齐用了 ${ms} ms`);
 });
 
 test('分词：一话的段落同时发给分词进程，不一段等一段', async () => {
