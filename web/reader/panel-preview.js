@@ -161,7 +161,9 @@ async function cells(list){
  /* fitted once their opening is over: the menu clears its inline transform when its unfold ends (menu-layout.js); the cards' page is
     shown only after this, so the unfold is not seen here */
  const settled=el=>!el||!el.dataset.surfacePending&&!el.classList.contains('megulit-menu-enter')&&!el.getAnimations().length;
- if(missing.length){await frames(2);for(let i=0;i<60&&!list.every(c=>settled(panelOf(c.kind)));i++)await frames(1);}
+ /* no frame cap: the menu ends its own opening (interaction.js waits at most 700 ms for the surface, menu-layout.js clears the unfold
+    450 ms on), and fitting before that end was undone by it */
+ if(missing.length){await frames(2);while(!list.every(c=>settled(panelOf(c.kind))))await frames(1);}
  sceneLayer.replaceChildren(...list.map(c=>{const i=document.createElement('i');i.style.cssText=`left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:${c.r||0}px;background-image:${cssUrl(scene.home)}`;return i;}));
  fit();if(glassOn)window.__megulitGlassReport?.();return true;
 }

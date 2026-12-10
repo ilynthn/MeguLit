@@ -8,7 +8,9 @@
      dialogue log and lookup card drawn by web/reader/panel-preview.html, one page for all three; they follow the sliders, pick the
      panel the sliders below change, and cannot be clicked through to the panels or the game;
    - the sliders shown are those of the chosen background style, each group with one line on what it changes, no 更多;
-   - switching the four styles, dragging sliders and closing the menu leaves nothing drawn outside the panel. */
+   - switching the four styles, dragging sliders and closing the menu leaves nothing drawn outside the panel;
+   - the cards' page is made once per overlay session, after the menu has finished opening (2026-12-10 review: every menu paid about
+     1.5 s of page work the first time it showed 外观); a closed menu keeps it hidden and the next one shows the same page again. */
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -225,10 +227,39 @@ test('外观: switching styles, dragging sliders and closing the menu leaves not
   await waitFor(cdp,`!document.querySelector('${menu}')`);await sleep(800);
   const left=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog,.megulit-menu-bg,.megulit-look,.megulit-look-real')].filter(n=>n.checkVisibility()).map(n=>n.className)`);
   assert.deepEqual(left,[],'no panel layer is still drawn');
-  assert.equal(await cdp.evaluate(`document.querySelectorAll('.megulit-look-real').length`),0,'the cards\' page is gone with the menu');
+  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>!!f.closest('[hidden]'))`),[true],'the cards\' page is kept, hidden, for the next menu');
   const now=await frame();
   assert.ok(blank.equals(now)||(await cdp.evaluate(`(async(a,b)=>{const load=s=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src='data:image/png;base64,'+s;});const [x,y]=await Promise.all([load(a),load(b)]);
    const px=i=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data;};const p=px(x),q=px(y);let diff=0;for(let k=0;k<p.length;k+=4)if(Math.abs(p[k]-q[k])+Math.abs(p[k+1]-q[k+1])+Math.abs(p[k+2]-q[k+2])>24)diff++;return diff;})(${JSON.stringify(blank.toString('base64'))},${JSON.stringify(now.toString('base64'))})`))===0,
    'after closing, the screen is what it was before the menu opened');
+ });
+});
+
+test('外观: the cards\' page is made once, after the menu has opened, and the next menu shows the same page',{skip:!hasEdge,timeout:180000},async()=>{
+ await withReader(async(cdp,load)=>{
+  await load({home:picture(1366,768,[40,60,110],[220,170,140],true),panels:{menu:{alpha:80}}});
+  /* the menu opens straight on 外观, so the cards are on screen while it unfolds; note the menu's state each time the page is put in */
+  await cdp.evaluate(`(()=>{localStorage.setItem('megulit-menu-tab','misc');window.__lookPut=[];let made=0;
+   new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.classList?.contains('megulit-look-real')){const d=n.closest('dialog');n.__made??=++made;
+    window.__lookPut.push({frame:n.__made,pending:!!d?.dataset.surfacePending,enter:!!d?.classList.contains('megulit-menu-enter'),folded:d?.style.opacity==='0',animations:d?d.getAnimations().length:-1});}}).observe(document.body,{childList:true,subtree:true});
+   window.__megulitChinese.toggleGalMenu();})()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-category=misc]>.megulit-look')`);
+  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`,30000);
+  const first=await cdp.evaluate(`window.__lookPut`);
+  assert.deepEqual(first,[{frame:1,pending:false,enter:false,folded:false,animations:0}],'made once, after the menu finished opening: '+JSON.stringify(first));
+  await cdp.evaluate(`document.querySelector('${menu} .megulit-look-real').contentWindow.__kept=true`);
+
+  /* closed: kept, hidden, the same document */
+  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
+  await waitFor(cdp,`!document.querySelector('.megulit-cn-dialog')`);
+  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.checkVisibility(),f.contentWindow?.__kept===true])`),[[false,true]],'hidden while the menu is closed, not reloaded');
+
+  /* the next menu on 外观: the same page, shown at once, still following the sliders */
+  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`);
+  const again=await cdp.evaluate(`(()=>{const f=[...document.querySelectorAll('.megulit-look-real')];return {count:f.length,kept:f[0]?.contentWindow?.__kept===true,frames:[...new Set(window.__lookPut.map(p=>p.frame))]};})()`);
+  assert.deepEqual(again,{count:1,kept:true,frames:[1]},'the second menu shows the same page, not a new one');
+  await cdp.evaluate(`(()=>{const i=document.querySelector('${menu} input[data-game-panel=menu][data-game-key=alpha]');i.value='40';i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await waitFor(cdp,`(${REAL})?.alpha==='0.4'`,8000);
  });
 });

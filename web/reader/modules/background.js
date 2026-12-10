@@ -506,35 +506,60 @@
  }
  /* 2026-12-08 (owner: 「这都是假的 我要真实的」): the cards show the real panels, small. One page, web/reader/panel-preview.html (the
     same page as the Settings preview, loading this reader's own modules), draws all three at once, each fitted into its card; it lies
-    over the three cards and cannot be clicked or focused, so the cards under it stay the buttons and nothing reaches the game. It is
-    made the first time the 外观 page comes on screen and goes with the menu when it closes: an Alt+T menu that never opens 外观 loads
-    nothing more, and coming back to 外观 from another tab costs nothing (loading it is about 1.3 s of work on the page's thread). The panels are drawn on a 1120×700 game screen per card, then the page is scaled down to the
-    cards as a whole. Every change of a slider here is handed to it at once (one at a time; the latest wins). */
+    over the three cards and cannot be clicked or focused, so the cards under it stay the buttons and nothing reaches the game. The
+    panels are drawn on a 1120×700 game screen per card, then the page is scaled down to the cards as a whole. Every change of a slider
+    here is handed to it at once (one at a time; the latest wins).
+    2026-12-10 (review: every menu paid about 1.5 s of page work, one task about 240 ms, the first time it showed 外观): the page is
+    made once for the whole overlay session. It starts the first time 外观 comes on screen, after the menu has finished opening and
+    the page is idle, so it never shares the opening with the menu; the cards show their plain fill until it fades in. When the menu
+    closes the page is parked, hidden (moveBefore keeps an iframe's document; a hidden iframe draws nothing), and the next 外观 moves
+    it back. An Alt+T menu that never opens 外观 loads nothing more. */
  const LOOK_SCREEN=700,THEME_VARS=['--theme-primary','--theme-background','--theme-surface','--theme-border','--theme-text','--theme-textSecondary'];
+ let lookPage=null;
  function lookReal(grid){
   if(!grid||document.body.classList.contains('megulit-panel-preview'))return;
-  if(grid.__real){grid.__real.update();return;}
-  let frame=null,want=false,busy=false;
+  if(grid.__real){grid.__real();return;}
+  const sized=new ResizeObserver(()=>{if(lookPage?.grid===grid)lookPage.update();});sized.observe(grid);
+  /* on screen, the grid is in its menu (a menu opening on 外观 builds the page before it is put in the dialog) */
+  const seen=new IntersectionObserver(entries=>{if(!entries.at(-1)?.isIntersecting)return;seen.disconnect();const dialog=grid.closest('dialog');
+   /* parked as the menu closes (its open attribute goes in the same task as close(); the close event can come after the fold-away removed it) */
+   const closed=new MutationObserver(()=>{if(dialog.open)return;closed.disconnect();sized.disconnect();if(lookPage?.grid===grid)lookPage.park();});
+   if(dialog)closed.observe(dialog,{attributes:true,attributeFilter:['open']});(lookPage||=lookPageMake()).enter(grid,dialog);});seen.observe(grid);
+  grid.__real=()=>{if(lookPage?.grid===grid)lookPage.update();};
+ }
+ function lookPageMake(){
+  let frame=null,want=false,busy=false,shelf=null;
   /* the page, once it has loaded the modules. Moving the 外观 page in the menu reloads it, so this is asked again each time */
   const page=()=>new Promise(resolve=>{const now=()=>{const p=frame?.contentWindow?.__megulitPanelPreview;return p?.ready?p:null;};
    const done=()=>{if(frame?.isConnected&&!now())return;removeEventListener('megulit-panel-preview',done);resolve(now());};addEventListener('megulit-panel-preview',done);done();});
-  const mount=()=>{frame=document.createElement('iframe');frame.className='megulit-look-real';frame.src='panel-preview.html';frame.tabIndex=-1;frame.title='';frame.setAttribute('aria-hidden','true');frame.setAttribute('inert','');
-   frame.addEventListener('load',()=>{delete frame?.dataset.ready;update();});grid.append(frame);};
+  const mount=grid=>{frame=document.createElement('iframe');frame.className='megulit-look-real';frame.src='panel-preview.html';frame.tabIndex=-1;frame.title='';frame.setAttribute('aria-hidden','true');frame.setAttribute('inert','');
+   frame.addEventListener('load',()=>{delete frame?.dataset.ready;self.update();});grid.append(frame);};
+  /* the menu has finished opening (menu-layout.js: surfacePending, then megulit-menu-enter with its unfold), two frames on, then idle */
+  const afterOpening=(dialog,go)=>{const settled=()=>!dialog?.isConnected||!dialog.dataset.surfacePending&&!dialog.classList.contains('megulit-menu-enter')&&!dialog.getAnimations().length;
+   const wait=n=>requestAnimationFrame(()=>!settled()?wait(0):n<2?wait(n+1):requestIdleCallback(go,{timeout:1000}));wait(0);};
   /* the three cards' boxes, in the grid's own pixels (the menu may be scaled as a whole), and the scale that makes a card LOOK_SCREEN tall */
-  const layout=()=>{const thumbs=[...grid.querySelectorAll('[data-look-tile] .megulit-look-thumb')];if(thumbs.length!==3||!thumbs[0].offsetHeight)return null;
+  const layout=grid=>{const thumbs=[...grid.querySelectorAll('[data-look-tile] .megulit-look-thumb')];if(thumbs.length!==3||!thumbs[0].offsetHeight)return null;
    const z=thumbs[0].offsetHeight/LOOK_SCREEN,x0=Math.min(...thumbs.map(t=>t.offsetLeft)),y0=thumbs[0].offsetTop,x1=Math.max(...thumbs.map(t=>t.offsetLeft+t.offsetWidth));
    return {z,left:x0,top:y0,w:(x1-x0)/z,h:LOOK_SCREEN,cells:thumbs.map(t=>({kind:t.parentElement.dataset.lookTile,x:(t.offsetLeft-x0)/z,y:0,w:t.offsetWidth/z,h:LOOK_SCREEN,r:(parseFloat(getComputedStyle(t).borderTopLeftRadius)||0)/z}))};};
-  const run=async()=>{if(busy)return;busy=true;try{while(want&&frame?.isConnected){want=false;const own=frame,view=await page(),L=layout();if(!view||own!==frame||!L)continue;
+  const placed=()=>!!frame&&!!self.grid&&frame.parentElement===self.grid;
+  const run=async()=>{if(busy)return;busy=true;try{while(want&&placed()){want=false;const own=frame,view=await page(),L=placed()&&layout(self.grid);if(!view||own!==frame||!L)continue;
    const size=[Math.round(L.w)+'px',Math.round(L.h)+'px',`translate(${L.left}px,${L.top}px) scale(${L.z.toFixed(5)})`];
    if(own.style.width!==size[0])own.style.width=size[0];if(own.style.height!==size[1])own.style.height=size[1];if(own.style.transform!==size[2])own.style.transform=size[2];
    /* the page's colour scheme is the frame's own: when they differ the browser paints the frame opaque */
    const css=getComputedStyle(document.documentElement);
-   await view.apply({scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}});
-   await view.cells(L.cells);if(own===frame&&own.contentWindow?.__megulitPanelPreview===view)own.dataset.ready='';}}finally{busy=false;}};
-  const update=()=>{want=true;run();};
-  const seen=new IntersectionObserver(entries=>{if(entries.at(-1)?.isIntersecting&&!frame){seen.disconnect();mount();}});seen.observe(grid);
-  new ResizeObserver(()=>{if(frame)update();}).observe(grid);
-  grid.__real={update:()=>{if(frame)update();}};
+   /* moving the 外观 page reloads the frame: what was asked of the page it had never answers, so stop waiting when it goes (its load asks again) */
+   const win=own.contentWindow,gone=new Promise(r=>win.addEventListener('pagehide',r,{once:true})),hold=p=>Promise.race([p,gone]);
+   await hold(view.apply({scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
+   await hold(view.cells(L.cells));if(own===frame&&own.contentWindow?.__megulitPanelPreview===view)own.dataset.ready='';}}finally{busy=false;}};
+  const self={grid:null,
+   update(){if(!placed())return;want=true;run();},
+   enter(grid,dialog){self.grid=grid;
+    if(frame?.isConnected){grid.moveBefore(frame,null);self.update();return;}
+    frame=null;afterOpening(dialog,()=>{if(self.grid===grid&&grid.isConnected&&!frame)mount(grid);});},
+   park(){self.grid=null;want=false;if(!frame?.isConnected)return;
+    if(!shelf){shelf=document.createElement('div');shelf.className='megulit-look-shelf';shelf.hidden=true;document.body.append(shelf);}
+    shelf.moveBefore(frame,null);}};
+  return self;
  }
  /* 2026-11-28 (user: 选项下面的译文颜色啊位置 大小 字体啥的也要能修改才对啊 包括选项的注音 有的时候位置不对也应该可以修改啊; then
     这他妈不该放在翻译或者字体里面吗): the option overlay's translation (choice-overlay.js) is set in its own group 选项译文 on the 翻译 page,
