@@ -25,6 +25,8 @@ const {RuntimeSample}=require('./runtime-sample.cjs');
 
 let live=null;
 function version(root){try{return require('./hook-verdict.cjs').appVersion(root);}catch{return '';}}
+/* this copy's engine for the relay's game documents (services/auto-profile-feed.cjs layer): the library's name, else the profile's id */
+function copyEngine(s){const e=String(s.input?.engine||'');return e||(s.profile?.engine&&s.profile.engine!=='unknown'?String(s.profile.engine):'');}
 function engineOf(s){const h=s.reader.gal?.hooks;return String(h?.pageMode?.engine||s.profile?.engine||'');}
 function cardinal(reader,why){setImmediate(()=>{try{require('./cardinal.cjs').kick(reader,why);}catch{}});}
 function hookTrace(reader,line){try{reader.gal?.hooks?.trace?.(line);}catch{}}
@@ -100,7 +102,7 @@ function bindKey(s,key){const {reader}=s;s.key=key;const script=require('./origi
  const admission=auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}});
  if(!admission.eligible){s.stored=null;s.calibrationPending=admission.missing;hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;
- s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
+ s.shared=s.skipFeed?null:feed.layer(feed.cached(reader.root,key),key,{exe:s.exe,script,engine:copyEngine(s)});if(s.shared&&feed.rejected(reader.root,key,s.shared))s.shared=null;
  if(s.reviewCandidate){
   const candidate=s.reviewCandidate;
   if(candidate.key!==key)throw Error('LIVE_REVIEW_EXE');
@@ -115,7 +117,7 @@ function bindKey(s,key){const {reader}=s;s.key=key;const script=require('./origi
  /* the relay's copy is refreshed in the background (hot update: a new diff applies at once) */
  /* the relay is asked with every fingerprint (core/game-print.cjs): exe, head, pe, main archive, Steam, VNDB, title, engine */
  if(!s.skipFeed)new Promise(res=>setImmediate(()=>{try{s.prints=require('../core/game-print.cjs').prints(s.exe,{exe:key,script,title:s.input?.title||'',steamAppId:s.input?.steamAppId||'',vndb:s.input?.vndb||'',engine:s.input?.engine||s.profile?.engine||''});}catch{s.prints={exe:key,script};}res(s.prints);}))
-  .then(prints=>feed.refresh(reader.root,key,{prints,exe:s.exe})).then(v=>{if(live!==s)return;const l=feed.layer(v,key,{exe:s.exe,script});if(l?.torchBound||l?.ordinaryHash||s.shared?.ordinaryHash&&!l){stageSeed(reader.root,key);return;}if(!l||s.shared?.torchBound||feed.cached(reader.root,key)?.torchQuarantined||feed.rejected(reader.root,key,l)||JSON.stringify(l)===JSON.stringify(s.shared))return;s.shared=l;const before=s.from;settle(s);
+  .then(prints=>feed.refresh(reader.root,key,{prints,exe:s.exe})).then(v=>{if(live!==s)return;const l=feed.layer(v,key,{exe:s.exe,script,engine:copyEngine(s)});if(l?.torchBound||l?.ordinaryHash||s.shared?.ordinaryHash&&!l){stageSeed(reader.root,key);return;}if(!l||s.shared?.torchBound||feed.cached(reader.root,key)?.torchQuarantined||feed.rejected(reader.root,key,l)||JSON.stringify(l)===JSON.stringify(s.shared))return;s.shared=l;const before=s.from;settle(s);
   if(s.from!==before||s.from==='official'||s.from==='shared'){hookTrace(reader,'selfCheck fetched key='+key+' '+l.source+' match='+l.match+' mode='+l.mode+' layer='+(s.from||'none'));applyLayer(s);}}).catch(()=>{});
  /* a window that closed before the key was known */
  if(s.pending){const r=s.pending;s.pending=null;windowDone(s,r);}}
@@ -186,7 +188,7 @@ function seedBoundary(reader,message){
  s.seedSequence=message.hookSequence;
  if(!s.seedPending)return;
  const answer=feed.cached(reader.root,s.key);
- const shared=feed.layer(answer,s.key,{exe:s.exe});
+ const shared=feed.layer(answer,s.key,{exe:s.exe,engine:copyEngine(s)});
  const previousOrdinary=s.shared?.ordinaryHash;
  if(!answer?.torchQuarantined&&!shared?.torchBound&&!shared?.ordinaryHash&&!previousOrdinary)return;
  if(shared&&feed.rejected(reader.root,s.key,shared))return;

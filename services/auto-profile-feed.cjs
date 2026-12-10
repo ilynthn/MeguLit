@@ -70,7 +70,11 @@ function forExe(value,key,exe,{pinned=false}={}){
  const answer=pinned?binding.answer:cached(binding.root,key);
  return answer?.torchRelease?layer(answer,key,{exe,torchTrust:binding.torchTrust}):null;
 }
-function layer(answer,key,{torchTrust,exe,script}={}){if(!answer||answer.schema!=='megulit.game-diff-feed'||answer.key!==key)return null;
+/* engine: this copy's engine (the library's name or the profile's id). 2026-12-10 发行版混用: a game document the relay found by the
+   work alone (VNDB id, title) and made on another engine is another release's (CLANNAD: the 2004 release is RealLive, the Steam
+   release SiglusEngine); it is left out, as core/profiles matchScore leaves out a built-in seed. Found by archive, script, Steam app
+   id or exe it is this release's whatever the engine label says. */
+function layer(answer,key,{torchTrust,exe,script,engine}={}){if(!answer||answer.schema!=='megulit.game-diff-feed'||answer.key!==key)return null;
  if(ordinary.signed(answer.gameLayer?.diff)||[answer.diff,answer.versionLayer?.diff].some(d=>ordinary.signed(d)&&
     (d.key!==key||!ordinaryAllowed(cachedRoots.get(answer),key,d)||answer.version===2&&(answer.versionLayer?.match!=='exe'||answer.versionLayer.key!==key))))return null;
  // An observation-bearing profile needs the checked release's local script binding.
@@ -81,6 +85,7 @@ function layer(answer,key,{torchTrust,exe,script}={}){if(!answer||answer.schema!
   if(V&&V.diff&&VERSION_MATCH.includes(V.match)&&V.diff.layer!=='game'&&(V.match!=='exe'||V.diff.key===key)&&docOk(V.diff)){v=V.diff;vm=V.match;}
   if(G&&G.diff&&GAME_MATCH.includes(G.match)&&G.diff.layer==='game'&&docOk(G.diff)){const {split}=require('../core/profiles/domains.cjs');if(!Object.keys(split(G.diff.settings).version).length){g=G.diff;gm=G.match;}}}
  if(!v&&!g&&answer.diff){const d=answer.diff;if(d.layer==='game'){if(docOk(d)){g=d;gm='title';}}else if(d.key===key&&docOk(d)){v=d;vm='exe';}}
+ if(g&&engine&&g.engine&&(gm==='vndb'||gm==='title')){const P=require('../core/profiles/index.cjs'),own=P.engineId(g.engine);if(own&&P.engineId(engine)&&!P.sameEngine(engine,own)){g=null;gm='';}}
  if(ordinary.signed(v)){
   const root=cachedRoots.get(answer);
   const local=script??(root&&exe?require('./original-text.cjs').contributionScript(root,exe):'');

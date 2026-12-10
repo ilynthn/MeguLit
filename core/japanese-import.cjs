@@ -54,6 +54,9 @@ function plan(dir,exe,source){
  if(from.toLowerCase()===dir.toLowerCase())throw Error('IMPORT_SOURCE_SAME_FOLDER');
  const sourceNames=names(from),scripts=sourceNames.filter(n=>adapter.script.test(n));
  if(!scripts.some(n=>adapter.needs.test(n)))throw Error('IMPORT_SOURCE_NO_SCRIPT');
+ /* 2026-12-10 发行版混用 (as #2132 for the other switches): a Japanese release whose program needs a licence the player's own program
+    does not (Steam DRM, DMM, DLsite) is never copied into the player's folder; the game would only start where that release is owned */
+ if(require('./game-program-files.cjs').addsLicence(source,path.join(dir,path.basename(String(exe||'')))))throw Error('IMPORT_SOURCE_NEEDS_LICENCE');
  const files=[];
  for(const name of scripts){
   const src=path.join(from,name),target=path.join(dir,name),size=fs.statSync(src).size;
