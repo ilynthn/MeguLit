@@ -47,16 +47,21 @@ function messages(prep,{lang='zh'}={}){
  return [{role:'system',content:system},{role:'user',content:JSON.stringify({instruction,game:prep.title,characters:prep.characters.map(({id,...c})=>({id,...c})),terms:prep.terms})}];
 }
 
-/* the reply: JSON, possibly inside a code fence or with words around it; only the ids asked about, bounded */
-function parse(text,prep){
- /* a reasoning model's thinking first (Qwen3: <think>…</think>, or never closed), then the JSON: in a fence, or the last balanced
-    {…} that parses (words around it may hold braces of their own) */
+/* a model's JSON answer, possibly inside a code fence or with words around it. A reasoning model's thinking first (Qwen3:
+   <think>…</think>, or never closed), then the JSON: in a fence, or the first balanced {…} that parses and that accept() takes
+   (words around it may hold braces of their own). The book profile (core/book-memory.cjs) reads its answer with this too. */
+function replyJson(text,accept=x=>Array.isArray(x.characters)||Array.isArray(x.terms)){
  let s=String(text||'').replace(/<think>[\s\S]*?(<\/think>|$)/gi,'').trim();const fence=/```(?:json)?\s*([\s\S]*?)```/i.exec(s);if(fence)s=fence[1];
- let v=null;const starts=[];for(let i=0;i<s.length;i++)if(s[i]==='{')starts.push(i);
+ const starts=[];for(let i=0;i<s.length;i++)if(s[i]==='{')starts.push(i);
  for(const a of starts){let depth=0,inStr=false,esc=false,end=-1;
   for(let i=a;i<s.length;i++){const c=s[i];if(inStr){if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')inStr=false;continue;}
    if(c==='"')inStr=true;else if(c==='{')depth++;else if(c==='}'&&--depth===0){end=i;break;}}
-  if(end<0)continue;try{const x=JSON.parse(s.slice(a,end+1));if(x&&typeof x==='object'&&(Array.isArray(x.characters)||Array.isArray(x.terms))){v=x;break;}}catch{}}
+  if(end<0)continue;try{const x=JSON.parse(s.slice(a,end+1));if(x&&typeof x==='object'&&accept(x))return x;}catch{}}
+ return null;
+}
+/* the reply: only the ids asked about, bounded */
+function parse(text,prep){
+ const v=replyJson(text);
  if(!v)return null;
  const ids={characters:new Set(prep.characters.map(c=>c.id)),terms:new Set(prep.terms.map(t=>t.id))},named=new Set(prep.characters.filter(c=>c.named).map(c=>c.id));
  const str=(x,n)=>typeof x==='string'?x.replace(/[\r\n]+/g,' ').trim().slice(0,n):'';
@@ -82,4 +87,4 @@ function estimate(prep){
  return {input:messages(prep).reduce((n,m)=>n+tokens(m.content),0),output:prep.characters.length*40+prep.terms.length*10};
 }
 
-module.exports={prepare,messages,parse,apply,estimate,LIMITS};
+module.exports={prepare,messages,parse,replyJson,apply,estimate,LIMITS};

@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 2026-12-08 小说的译文来源：一本书（网文按一话）只用一种来源，不混排。店主：「不要再这种了（机翻和对不上的哔哩汉化混在一起）……
+   那种确实没有汉化的，就用用户设置的 API」。书架阅读器（web/novel-reader.js）和网文对照阅读（web/novel-web.js）都按这里选。
+
+   自动（用户没指定）时，日文书：
+   1. 有能完美对齐的人工汉化 → 汉化（edition）
+   2. 否则用户配了翻译 API → API 翻译（api，服务端 services/novel/book-translate.cjs，大模型优先，带书本档案）；只翻正在看的
+      和预取的段落，几段合成一次请求，不是一打开就整话逐段请求
+   3. 没配 API：有对不齐的汉化就只显示汉化（缺的段落空着，不拿机翻补），并提示去配置 API；连汉化也没有 → none，只显示提示
+   英文书和其他语言的书（付费 API 只给日文书自动用）：照旧，有汉化用汉化，否则免费机翻（google）。
+   免费机翻（google）和本地模型（model）在日文书上只在用户在阅读设置里亲自选了时用，界面上标「机翻」。
+
+   「能完美对齐」= 每句日文都有确定的对应；汉化版多出来的段落（增删段）不插进正文，不算对不齐。判定归对齐那边（另一个会话在做）：
+   它在对齐结果里给 perfect（true / false）时以它为准；没给时按现有可用性判断：书架书有中文版就算；网文这一话配上了中文、
+   哔哩给了整话、没有「无对应汉化」的日文段落（missing 为 0）才算。 */
+
+export const SOURCES = ['edition', 'api', 'google', 'model'];
+
+/* alignment: { perfect?, available, complete?, stats?: { missing, extra } } */
+export function humanAligned(alignment = {}) {
+  if (typeof alignment.perfect === 'boolean') return alignment.perfect;
+  if (!alignment.available) return false;
+  if (alignment.complete === false) return false;
+  return !(alignment.stats?.missing > 0);
+}
+
+/* choice: 'auto' 或用户选的来源；human: humanAligned(...)；humanAvailable: 有汉化（哪怕对不齐）；api: 配了翻译 API；
+   japanese: 书是日文（不是日文的书自动时不送付费 API）。
+   返回 { source: 'edition'|'api'|'google'|'model'|'none', notice: ''|'configure' } */
+export function chooseSource({ choice = 'auto', human = false, humanAvailable = human, api = false, japanese = true } = {}) {
+  if (SOURCES.includes(choice)) return { source: choice, notice: choice === 'api' && !api ? 'configure' : '' };
+  if (human) return { source: 'edition', notice: '' };
+  if (!japanese) return { source: 'google', notice: '' };
+  if (api) return { source: 'api', notice: '' };
+  return { source: humanAvailable ? 'edition' : 'none', notice: 'configure' };
+}
+
+/* 阅读器里和来源有关的文字（三语）。trGoogle 盖掉阅读器原来的「谷歌翻译」：免费机翻要标明是机翻 */
+export const sourceText = {
+  zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。',
+    partialEdition: '汉化和原文对不齐的地方空着；配置翻译 API 后，没有完整汉化的书会整本改用你的 API 翻译。', configure: '去配置翻译 API', dismiss: '知道了',
+    translationFailed: '翻译 API 这次没有返回译文：', retry: '这段没取到译文 · 点一下重试', prefetch: '预读下一章时顺带翻译', bookMemory: '书本档案', machineMark: '机翻' },
+  en: { trGoogle: 'Machine (Google)', trApi: 'API translation', trAuto: 'Auto', noTranslation: 'This book has no human translation and no translation API is set up, so no translation is shown.',
+    partialEdition: 'Paragraphs the human translation does not match stay empty. Once a translation API is set up, books without a complete translation are translated with it.', configure: 'Set up a translation API', dismiss: 'Got it',
+    translationFailed: 'The translation API returned nothing this time: ', retry: 'No translation this time · tap to retry', prefetch: 'Translate the next chapter while preloading it', bookMemory: 'Book profile', machineMark: 'Machine' },
+  ja: { trGoogle: '機械翻訳（Google）', trApi: 'API 翻訳', trAuto: '自動', noTranslation: 'この本には翻訳版がなく、翻訳 API も未設定のため訳文を表示しません。',
+    partialEdition: '翻訳版と原文が合わない段落は空欄です。翻訳 API を設定すると、完全な翻訳版のない本はその API で翻訳します。', configure: '翻訳 API を設定する', dismiss: '閉じる',
+    translationFailed: '翻訳 API から訳文が返りませんでした：', retry: '訳文を取得できませんでした · タップで再試行', prefetch: '次の章を先読みするときに翻訳もする', bookMemory: '本のプロフィール', machineMark: '機械翻訳' },
+};
