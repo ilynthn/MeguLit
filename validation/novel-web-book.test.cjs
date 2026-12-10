@@ -84,9 +84,12 @@ const api = async (action, args) => {
       else browser = [{ zh: '77', chapter: '102', url: 'https://www.linovelib.com/novel/77/102.html', viaProxy: false }];
     }
     const n = rows.filter(row => row.t === 'p').length;
+    const missing = rows.filter(row => row.state === 'missing' && /\p{L}/u.test(row.ja?.text || '')).length;
+    /* 和对齐器（services/novel/webnovel/align.cjs）一样给出这一话的判定：perfect / reason */
+    const reason = browser ? 'truncated' : missing ? 'edition' : '';
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: !browser, url: 'https://example.invalid/zh' }, ...(browser ? { browser } : {}),
       volumePictures: args.chapter === '2' ? ['https://img3.readpai.com/test/plate.png'] : [],
-      align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: rows.filter(row => row.state === 'missing' && /\p{L}/u.test(row.ja?.text || '')).length, extra: 0, merged: 0, truncated: 0 } } };
+      align: { rows, perfect: !reason, reason, stats: { ja: n, zh: n, ok: n - missing, missing, extra: 0, joined: 0, truncated: 0 } } };
   }
   if (action === 'novel_web_zh_pages') { window.savedPages = args; return { saved: true }; }
   if (action === 'novel_web_image') {
