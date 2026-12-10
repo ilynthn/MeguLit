@@ -71,17 +71,21 @@ static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
   ReleaseSRWLockShared(&HideLock);
   return hidden ? YurisMessageHide::Instead(ch, utf8, marks) : nullptr;
 }
-// Byte count of the longest prefix that fits in `limit` without splitting a character.
-static size_t Fit(const char *text, size_t size, size_t limit) {
+// A hide with the same byte widths fits the original text and size table in full.
+// For a differently shaped reply keep WORD's existing limit, stopping on a character boundary.
+static size_t Fit(const char *text, size_t size, const Context &c) {
+  const size_t limit = 0x1000;
   if (size <= limit) return size;
-  size_t at = 0;
+  size_t at = 0, prefix = 0;
+  bool sameShape = size == (size_t)*c.length;
   while (at < size) {
-    unsigned char ch = text[at];
-    size_t step = Codepage == CP_UTF8 ? (ch >= 0xf0 ? 4 : ch >= 0xe0 ? 3 : ch >= 0xc0 ? 2 : 1) : YurisMessageSig::CharBytes(ch);
-    if (at + step > limit) break;
+    size_t step = YurisMessageHide::Step((unsigned char)text[at], Codepage == CP_UTF8);
+    if (sameShape && step != YurisMessageHide::Step((unsigned char)c.text[at], Codepage == CP_UTF8)) sameShape = false;
+    if (at + step <= limit) prefix = at + step;
+    else if (!sameShape) break;
     at += step;
   }
-  return at;
+  return sameShape && at == size ? size : prefix;
 }
 static int CallAppend() {
   int result = -1;
@@ -92,7 +96,7 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
   Context c;
   if (!On || !Append || !buffer.size || !Read(&c)) return;
   bool marks = false;
-  if (!YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks)) return;
+  if (!YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks, std::string_view(c.text, *c.length))) return;
   if (DrawInstalled && *DrawInstalled) {
     // the hide: the message stays as the script wrote it, its runs are blanked at the rasterizer
     std::vector<std::string> readings; std::string shown = YurisMessageHide::Shown(std::string(c.text, *c.length), Codepage == CP_UTF8, &readings);
@@ -107,8 +111,7 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
     return;
   }
   // Without the rasterizer, WORD may rebuild only blank text. Diagnostic marks require the rasterizer.
-  // 0x1ffe is the engine's own bound on a message; an answer is far below it
-  size_t n = marks ? 1 : Fit((const char *)buffer.data, buffer.size, 0x1000);
+  size_t n = marks ? 1 : Fit((const char *)buffer.data, buffer.size, c);
   if (!n) return;
   if (marks) Answer[0] = ' ';
   else memcpy(Answer, buffer.data, n);

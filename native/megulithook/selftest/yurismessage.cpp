@@ -159,8 +159,35 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   std::string mark = "\x81\x45"; TextBuffer marked{(unsigned char *)mark.data(), mark.size()};
   YurisMessage::Embed(nullptr, marked, nullptr);
   Check(std::string(text, *length) == " ", n + ": without the rasterizer even a diagnostic mark writes only a space");
+  // Ask WORD to hide a multiline message with the layout and YU-RIS control bytes left in it.
+  const std::string layout = "\r\n\t\x02\xef\xf0\x81\x98";
+  const std::string multiline = "A" + layout + "\x82\xa0", hidden = " " + layout + "\x81\x40";
+  *length = 0; *count = 1; sizes[0] = 'c'; sizes[1] = 0;
+  EngineWord(multiline.c_str());
+  auto respond = [](const std::string &value) {
+    TextBuffer answer{(unsigned char *)value.data(), value.size()};
+    YurisMessage::Embed(nullptr, answer, nullptr);
+  };
+  respond(" " + layout + "\x82\xa2");
+  Check(std::string(text, *length) == multiline && std::string(sizes, *count) == "c" + SizesOf(multiline), n + ": visible text after layout is refused");
+  respond(" " + layout + "\x03");
+  Check(std::string(text, *length) == multiline, n + ": an added control is refused");
+  respond(hidden);
+  Check(*length == (int)multiline.size() && std::string(text, *length) == hidden && std::string(sizes, *count) == "c" + SizesOf(multiline), n + ": WORD keeps the length, layout and character widths of a multiline hide");
+  *length = *count = 0; text[0] = sizes[0] = 0;
+  const std::string row(255, 'A');
+  for (int i = 0; i < 17; i++) EngineWord((row + "\n").c_str());
+  std::string longHide(text, *length);
+  for (char &ch : longHide) if (ch == 'A') ch = ' ';
+  respond(longHide);
+  Check(longHide.size() == 17 * 256 && std::string(text, *length) == longHide && *count == *length, n + ": a same-length multiline hide beyond 4 KiB keeps every row");
   // with the glyph loop hook in place the hide leaves the message alone and blanks its runs at the rasterizer
   static volatile LONG drawInstalled = 1; YurisMessage::DrawInstalled = &drawInstalled;
+  *length = *count = 0; text[0] = sizes[0] = 0;
+  EngineWord(multiline.c_str());
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  respond(hidden);
+  Check(YurisMessage::Hiding && std::string(text, *length) == multiline, n + ": a multiline hide at the rasterizer preserves the backlog");
   *length = 0; *count = 0; text[0] = 0; sizes[0] = 0;
   const std::string ruby = "\x81\xe1\x8a\xbf\x8e\x9a\x81\x5e\x82\xa9\x82\xf1\x82\xb6\x81\xe2"; // ≪漢字／かんじ≫
   EngineWord(name.c_str()); EngineWord((line + ruby).c_str());
@@ -233,7 +260,10 @@ int main() {
     // a second byte of one character followed by a first byte of the next is not a character of the message
     Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
     bool marks = true;
-    Check(OnlyBlank(" \x81\x40", 3, false, &marks) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr) && !OnlyBlank("", 0, false, nullptr), "the hide answer: blanks, or blanks and marks");
+    Check(OnlyBlank(" \x81\x40", 3, false, &marks, {}) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks, {}) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr, {}) && !OnlyBlank("", 0, false, nullptr, {}), "the hide answer: blanks, or blanks and marks");
+    const std::string utf8Layout = u8"\r\n\t　\u00A0\u2028\uE001", utf8Source = u8"日\r\n\t　\u00A0\u2028\uE001本";
+    Check(OnlyBlank(utf8Layout.data(), utf8Layout.size(), true, &marks, utf8Source) && !marks, "UTF-8 hide accepts layout spaces and the original private-use code");
+    Check(!OnlyBlank("\xEE\x80\x82", 3, true, nullptr, utf8Source) && !OnlyBlank(u8"　字", 6, true, nullptr, utf8Source) && !OnlyBlank(" \0 ", 3, false, nullptr, {}), "visible text, a new private-use code and an embedded terminator are refused");
     const unsigned char wide[] = {0x82, 0xa0, 0}, space[] = {0x81, 0x40, 0}, half[] = {'a', 0};
     Check(Instead(wide, false, false)[1] == 0x40 && Instead(wide, false, true)[1] == 0x45 && Instead(half, false, false)[0] == ' ' && !Instead(space, false, false), "instead: a blank or a mark of the same width, a blank stays");
   }

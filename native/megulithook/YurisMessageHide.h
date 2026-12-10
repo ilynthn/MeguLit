@@ -8,11 +8,15 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 namespace YurisMessageHide {
 inline size_t Step(unsigned char c, bool utf8) {
   if (utf8) return c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
   return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc) ? 2 : 1;
+}
+inline bool ScriptControl(unsigned char c, unsigned char d) {
+  return (c == 0xEF && d >= 0xF0 && d <= 0xF5) || (c == 0x81 && d == 0x98);
 }
 struct Marks { const char *open1, *close1, *open2, *close2, *mid; size_t n; };
 inline Marks MarksOf(bool utf8) {
@@ -38,7 +42,7 @@ inline std::string Shown(const std::string &raw, bool utf8, std::vector<std::str
     unsigned char c = raw[at], d = at + 1 < raw.size() ? (unsigned char)raw[at + 1] : 0;
     size_t step = Step(c, utf8); if (at + step > raw.size()) step = raw.size() - at;
     if (c < 0x20) { at += step; continue; }
-    if (!utf8 && ((c == 0xEF && d >= 0xF0 && d <= 0xF5) || (c == 0x81 && d == 0x98))) { at += 2; continue; }
+    if (!utf8 && ScriptControl(c, d)) { at += 2; continue; }
     const char *close = nullptr;
     if (at + m.n <= raw.size() && !std::memcmp(raw.data() + at, m.open1, m.n)) close = m.close1;
     else if (at + m.n <= raw.size() && !std::memcmp(raw.data() + at, m.open2, m.n)) close = m.close2;
@@ -55,7 +59,7 @@ inline std::string Shown(const std::string &raw, bool utf8, std::vector<std::str
   return out;
 }
 // `run` at a character boundary of `text`; npos = not there
-inline size_t Find(const std::string &text, const std::string &run, bool utf8) {
+inline size_t Find(std::string_view text, std::string_view run, bool utf8) {
   if (run.empty() || run.size() > text.size()) return std::string::npos;
   for (size_t at = 0; at + run.size() <= text.size(); at += Step((unsigned char)text[at], utf8))
     if (!std::memcmp(text.data() + at, run.data(), run.size())) return at;
@@ -69,18 +73,39 @@ inline bool Belongs(const std::string &run, const std::string &shown, const std:
   for (const auto &r : readings) if (r == run) return true;
   return false;
 }
-// The host's answer is the hide: only blanks (space, 　), or only blanks and marks (･ ・: the game draws a dot per character)
-inline bool OnlyBlank(const char *t, size_t n, bool utf8, bool *marks) {
+// Blanking preserves whitespace. In UTF-8 the host can also return Unicode layout spaces.
+inline size_t SpaceBytes(unsigned char c, unsigned char d, unsigned char e, bool utf8) {
+  if (c == ' ' || (c >= '\t' && c <= '\r')) return 1;
+  if (!utf8) return c == 0x81 && d == 0x40 ? 2 : 0;
+  if (c == 0xC2 && (d == 0x85 || d == 0xA0)) return 2;
+  if ((c == 0xE1 && d == 0x9A && e == 0x80) || (c == 0xE3 && d == 0x80 && e == 0x80) ||
+      (c == 0xE2 && d == 0x80 && ((e >= 0x80 && e <= 0x8A) || e == 0xA8 || e == 0xA9 || e == 0xAF)) ||
+      (c == 0xE2 && d == 0x81 && e == 0x9F)) return 3;
+  return 0;
+}
+// Nonprinting controls and private-use characters can come back unchanged from the host's hide policy.
+// Match each in the original in order, on a character boundary. NUL terminates a WORD string.
+inline bool OnlyBlank(const char *t, size_t n, bool utf8, bool *marks, std::string_view original) {
   bool dots = false;
   for (size_t i = 0; i < n;) {
     unsigned char c = t[i], d = i + 1 < n ? (unsigned char)t[i + 1] : 0, e = i + 2 < n ? (unsigned char)t[i + 2] : 0;
-    if (c == ' ') i++;
-    else if (!utf8 && c == 0x81 && d == 0x40) i += 2;
+    size_t space = SpaceBytes(c, d, e, utf8);
+    if (space) i += space;
     else if (!utf8 && c == 0xA5) { dots = true; i++; }
     else if (!utf8 && c == 0x81 && d == 0x45) { dots = true; i += 2; }
-    else if (utf8 && c == 0xE3 && d == 0x80 && e == 0x80) i += 3;
     else if (utf8 && ((c == 0xE3 && d == 0x83 && e == 0xBB) || (c == 0xEF && d == 0xBD && e == 0xA5))) { dots = true; i += 3; }
-    else return false;
+    else {
+      bool privateUse = utf8 ? c >= 0xEE && c <= 0xEF && d >= 0x80 && d <= (c == 0xEE ? 0xBF : 0xA3) && e >= 0x80 && e <= 0xBF
+                             : c >= 0xF0 && c <= 0xF9 && d >= 0x40 && d <= 0xFC && d != 0x7F;
+      bool control = (c > 0 && c < 0x20) || c == 0x7F ||
+                     (utf8 ? c == 0xC2 && d >= 0x80 && d <= 0x9F : ScriptControl(c, d));
+      if (!control && !privateUse) return false;
+      size_t width = Step(c, utf8);
+      size_t at = Find(original, std::string_view(t + i, width), utf8);
+      if (at == std::string_view::npos) return false;
+      original.remove_prefix(at + width);
+      i += width;
+    }
   }
   if (marks) *marks = dots;
   return n > 0;
