@@ -249,14 +249,17 @@ test('外观: the cards\' page is made once, after the menu has opened, and the 
   assert.deepEqual(first,[{frame:1,pending:false,enter:false,folded:false,animations:0}],'made once, after the menu finished opening: '+JSON.stringify(first));
   await cdp.evaluate(`document.querySelector('${menu} .megulit-look-real').contentWindow.__kept=true`);
 
-  /* closed: kept, hidden, the same document */
-  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
+  /* closed: kept, hidden, the same document. The fold-away ends at once, as on a fast runner (its animationend comes in a later task) */
+  await cdp.evaluate(`(()=>{window.__megulitChinese.toggleGalMenu();const d=document.querySelector('.megulit-cn-dialog[data-leaving]');setTimeout(()=>d?.dispatchEvent(new AnimationEvent('animationend')));})()`);
   await waitFor(cdp,`!document.querySelector('.megulit-cn-dialog')`);
   assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.checkVisibility(),f.contentWindow?.__kept===true])`),[[false,true]],'hidden while the menu is closed, not reloaded');
 
   /* the next menu on 外观: the same page, shown at once, still following the sliders. Its visibility observer never reports here
-     (CI 2026-12-10: on a busy runner its first report came too late and the cards stayed on their plain fill) */
-  await cdp.evaluate(`(()=>{window.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}takeRecords(){return [];}};window.__megulitChinese.toggleGalMenu();})()`);
+     (CI 2026-12-10: on a busy runner its first report came too late and the cards stayed on their plain fill). Opened with
+     openSettings, what toggleGalMenu calls when no menu is open: toggleGalMenu ignores a second press within 180 ms (gal.js), and
+     the menu closed above can be gone sooner than that (CI 2026-12-10: the reopen was dropped and no menu opened) */
+  await cdp.evaluate(`(()=>{window.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}takeRecords(){return [];}};window.__megulitChinese.openSettings();})()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-category=misc]>.megulit-look .megulit-look-preview')`);
   await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`).catch(async error=>{
    error.message+=' '+await cdp.evaluate(`JSON.stringify({grid:document.querySelector('${menu} .megulit-look-preview')?.checkVisibility()??null,frames:[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.parentElement?.className,f.hasAttribute('data-ready')])})`);throw error;});
   const again=await cdp.evaluate(`(()=>{const f=[...document.querySelectorAll('.megulit-look-real')];return {count:f.length,kept:f[0]?.contentWindow?.__kept===true,frames:[...new Set(window.__lookPut.map(p=>p.frame))]};})()`);
