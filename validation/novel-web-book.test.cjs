@@ -52,8 +52,8 @@ const rowsFor = chapter => {
     if (chapter === 0 && i === 30) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/missing.png', side: 'zh' }); continue; }
     if (chapter === 0 && i === 40) { rows.push({ t: 'img', src: 'https://img3.readpai.com/test/spread.png', side: 'zh' }); continue; }
     if (i % 11 === 7) { rows.push({ t: 'br' }); continue; }
-    /* 第 12 段没有汉化：MeguLit 补译 */
-    if (i === 12) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
+    /* 第一、二话第 12 段没有汉化：这两话对不齐，整话改用 API 翻译（不和哔哩汉化混排）；第三、四话整话对得上，只用哔哩汉化 */
+    if (i === 12 && chapter < 2) { rows.push({ t: 'p', ja: { text: JA[2] }, zh: [], state: 'missing', conf: 0 }); continue; }
     if (i === 16) { rows.push({ t: 'p', ja: { text: '——・・——・・・' }, zh: [], state: 'missing', conf: 0 }); continue; }
     const k = (i + chapter * 3) % JA.length;
     /* 第一话第 50 段特别长：跨好几页，用来测恢复位置时分得清是哪一片 */
@@ -86,7 +86,7 @@ const api = async (action, args) => {
     const n = rows.filter(row => row.t === 'p').length;
     return { ja: { url: 'https://example.invalid/ja' }, zh: { complete: !browser, url: 'https://example.invalid/zh' }, ...(browser ? { browser } : {}),
       volumePictures: args.chapter === '2' ? ['https://img3.readpai.com/test/plate.png'] : [],
-      align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: 0, extra: 0, merged: 0, truncated: 0 } } };
+      align: { rows, stats: { ja: n, zh: n, ok: n, weak: 0, missing: rows.filter(row => row.state === 'missing' && /\p{L}/u.test(row.ja?.text || '')).length, extra: 0, merged: 0, truncated: 0 } } };
   }
   if (action === 'novel_web_zh_pages') { window.savedPages = args; return { saved: true }; }
   if (action === 'novel_web_image') {
@@ -99,10 +99,16 @@ const api = async (action, args) => {
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return { mime: 'image/png', data: btoa(binary), cached: false };
   }
-  if (action === 'daily_translate') {
+  /* 用户配置的翻译 API（services/novel/book-translate.cjs 的替身）：按原文回中文，第 3 句回一句和哔哩汉化不同的译法 */
+  if (action === 'novel_translate') {
+    window.lastTranslateAt = performance.now();
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
-    return args.texts.map(text => text === '別の版で補う一文。' ? '新配对的句子。' : '推开门后，旧纸的气味淡淡散开。');
+    return { texts: args.items.map(({ text }) => {
+      if (text === '別の版で補う一文。') return '新配对的句子。';
+      const k = JA.findIndex(ja => text.startsWith(ja));
+      return k < 0 ? '' : (k === 2 ? '推开门后，旧纸的气味淡淡散开。' : ZH[k]).repeat(Math.round(text.length / JA[k].length));
+    }) };
   }
   return {};
 };
@@ -158,6 +164,18 @@ window.slide = async (field, value) => {
   input.value = String(value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await sleep(160);
+  return window.settle();
+};
+/* API 译文按阅读位置懒翻：逐页翻一遍，等不再有新请求，整话译文就齐了（比较全文的检查用） */
+window.translateAll = async () => {
+  for (let round = 0; round < 6; round++) {
+    const before = window.calls.filter(([a]) => a === 'novel_translate').length;
+    const { pages } = book().state();
+    for (let i = 0; i < pages; i += 2) { book().jumpTo(i); await sleep(160); }
+    await sleep(300);
+    if (window.calls.filter(([a]) => a === 'novel_translate').length === before) break;
+  }
+  book().jumpTo(0);
   return window.settle();
 };
 window.text = () => book().pagesText().join('').replace(/\[img(?::[ab])?\]/g, '').replace(/\s+/g, '');
@@ -231,18 +249,41 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev("document.querySelector('[data-nwb-bi=lang]').scrollIntoView({block:'center'}); new Promise(resolve => setTimeout(resolve, 180))");
     await shot('translation-settings');
     await ev("press('Escape')");
-    assert.equal(await ev("calls.filter(([a]) => a === 'daily_translate').flatMap(([,p]) => p.texts).includes('——・・——・・・')"), false, '分隔符只在原文出现，不送补译');
+    assert.equal(await ev("calls.filter(([a]) => a === 'novel_translate').flatMap(([,p]) => p.items.map(item => item.text)).includes('——・・——・・・')"), false, '分隔符只在原文出现，不送翻译');
+    assert.equal(await ev("calls.filter(([a]) => a === 'daily_translate').length"), 0, '不再走免费机翻补缺');
+    const sent = await ev("calls.find(([a]) => a === 'novel_translate')[1]");
+    assert.deepEqual(sent.book, { source: 'syosetu', work: 'n9999zz' }, '按书存档案和缓存');
+    assert.equal(sent.chapter, '1');assert.equal(sent.title, '窓辺の図書館');assert.equal(sent.source, 'ja');
+    /* 只翻正在看的和往后预取的段，几段合成一次请求：不是一打开就整话逐段请求 */
+    const asked = await ev("calls.filter(([a]) => a === 'novel_translate').map(([, p]) => p.items.length)");
+    assert.ok(asked.length <= 2 && asked.every(n => n <= 12) && asked.reduce((a, b) => a + b, 0) <= 24, '打开时只请求当前位置往后的一窗：' + asked);
     /* 逐个跨页找补译那一行（它和日文可能被分在两页） */
     await ev(`window.fillLines = () => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')) found.push({ text: p.textContent, busy: p.classList.contains('nwb-pending') }); } book().jumpTo(0); return found; }; 1`);
     const pending = await ev('fillLines()');
-    assert.deepEqual(pending, [{ text: '', busy: true }], '补译中只有一条不带字的占位');
+    assert.ok(pending.length > 1 && pending.every(line => line.text === '' && line.busy), '这一话对不齐：整话用 API 翻译，译文没回来时每段只有不带字的占位');
+    assert.equal(await ev(`(() => { let n = 0; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); n += document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length; } book().jumpTo(0); return n; })()`), 0, '不和哔哩汉化混排');
     assert.ok(!(await ev('book().pagesText().join("")')).includes('正在翻译'), '正文里没有「正在翻译」字样');
     await ev('releaseTranslate()');
     await new Promise(resolve => setTimeout(resolve, 300));
     await ev('settle()');
-    assert.deepEqual(await ev('fillLines()'), [], '补译失败时不显示这一行');
+    /* API 失败：不存空串，没取到的段给「点一下重试」的小提示（不弹窗打断），点了重新请求 */
+    const failedLines = await ev('fillLines()');
+    assert.ok(failedLines.some(line => line.text.includes('点一下重试')) && failedLines.every(line => line.busy || line.text.includes('点一下重试')), '失败的段只有重试提示，没有空串或别的来源：' + JSON.stringify(failedLines.slice(0, 3)));
+    await ev('window.failTranslate = false; window.holdTranslate = null; 1');
+    const askedBefore = await ev("calls.filter(([a]) => a === 'novel_translate').length");
+    await ev(`(() => { const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); const b = document.querySelector('.nwb-book [data-nw-retry]'); if (b) { b.click(); return 1; } } return 0; })()`);
+    for (let i = 0; i < 100 && (await ev("calls.filter(([a]) => a === 'novel_translate').length")) === askedBefore; i++) await new Promise(resolve => setTimeout(resolve, 30));
+    assert.ok(await ev("calls.filter(([a]) => a === 'novel_translate').length") > askedBefore, '点重试重新请求');
     assert.ok((await ev('book().pagesText().join("")')).includes('図書館の扉を開けると'), '日文原文照常在');
     await ev(`window.holdTranslate = null; window.failTranslate = false; 1`);
+
+    /* 并排：有哔哩汉化的段只列汉化，绝不送 API；没有汉化的段才用 API */
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ mode: 'parallel' })); window.calls.length = 0; 1`);
+    await ev('mount(0)');
+    for (let i = 0; i < 100 && !(await ev("calls.some(([a]) => a === 'novel_translate')")); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    const sentRows = await ev(`(() => { const rows = nv._state().reading.parts[0].result.align.rows; return calls.filter(([a]) => a === 'novel_translate').flatMap(([, p]) => p.items.map(item => (rows[item.i].zh || []).length)); })()`);
+    assert.ok(sentRows.length > 0 && sentRows.every(n => n === 0), '并排时只把没有汉化的段送 API：' + sentRows);
+    await ev(`localStorage.removeItem('megulit-novel-web'); 1`);
 
     /* 默认：真实书本、横排、从左往右、宽窗双页 */
     let state = await ev('mount(0)');
@@ -258,16 +299,16 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 译文前不带来源标签（出戏），悬停也不出；来源只在目录 / 阅读设置里，补译的句子只稍淡 */
     for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-zh[data-from="megulit"]') || book().pagesText().join('').includes('推开门后，旧纸的气味淡淡散开。')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
     const noLabels = async where => {
-      assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(哔哩汉化|MeguLit 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
+      assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => p.querySelector('.nw-from') || /^(哔哩汉化|MeguLit 翻译|API 翻译)/.test(p.textContent)).length`), 0, where + '：译文前没有来源标签');
       assert.ok(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].length > 0 && [...document.querySelectorAll('.nwb .nw-zh, .nwb .nw-zh *')].every(p => !p.title)`), where + '：悬停译文也不出来源');
     };
     await noLabels('书本');
     assert.ok(!(await ev('book().pagesText().join("")')).includes('哔哩汉化'), '分页后的正文里没有来源字样');
     const pageOfFill = await ev(`book().pagesText().findIndex(text => text.includes('推开门后，旧纸的气味淡淡散开。'))`);
-    assert.ok(pageOfFill >= 0, '没有汉化的段落用 MeguLit 补译了');
+    assert.ok(pageOfFill >= 0, '对不齐的一话用 API 整话翻译了');
     await ev(`book().jumpTo(${pageOfFill})`);
-    const opacity = await ev(`['linovelib', 'megulit'].map(id => Number(getComputedStyle(document.querySelector('.nwb-book .nw-zh[data-from="' + id + '"]')).opacity))`);
-    assert.ok(opacity[1] < opacity[0] && opacity[1] > 0.6, '补译的句子只是稍淡一点 ' + opacity);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length`), 0, '同一页上没有混进哔哩汉化');
+    assert.ok(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]').length`) > 0);
     /* 2026-12-08 店主：「可能不对应」永远不再显示；机翻句下面那条虚线下划线去掉；「原文无对应」这类小字不要出现在正文里；
        机器翻译只用一个特别小的状态灯提示，默认关 */
     assert.equal(await ev(`document.querySelectorAll('.nwb .nw-mark, .nwb .nw-mt').length`), 0, '正文里没有对齐标记，机器翻译的状态灯默认不出现');
@@ -275,9 +316,9 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-zh')].filter(p => getComputedStyle(p).textDecorationLine !== 'none').length`), 0, '译文下面没有下划线');
     assert.deepEqual(await ev(`[...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } }).filter(rule => /nw-(?:row|zh|mark)/.test(rule.selectorText || '') && /dotted|data-state="weak"/.test(rule.cssText)).map(rule => rule.cssText)`), [], '样式表里没有「可能不对应」的虚线下划线');
     await ev(`press('t')`);
-    assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '目录里写本话译文来源');
+    assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：API 翻译', '目录里写本话译文来源：只有一种');
     await ev(`press('Escape'); book().openDrawer('settings')`);
-    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：混合（哔哩汉化 + MeguLit 翻译）', '阅读设置的「对照」里也写');
+    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：API 翻译', '阅读设置的「对照」里也写');
     assert.match(await ev(`document.querySelector('[data-nwb-edition]').textContent`), /哔哩轻小说.*窗边的图书馆/);
     /* 阅读设置里打开「机器翻译的句子末尾亮一个小点」：只有机器翻译的句子末尾多一个不超过 6px 的点，悬停才有「机器翻译」四个字 */
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').checked`), false, '状态灯的开关默认关');
@@ -304,6 +345,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`book().jumpTo(0)`);
 
     /* 分页：每一页都不溢出，所有文字按顺序都在 */
+    await ev('translateAll()');
     const bookText = await ev('text()');
     for (let i = 0; i < state.pages; i += 2) {
       await ev(`book().jumpTo(${i})`);
@@ -487,18 +529,23 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await shot('07-doc');
     /* 长段落跨了好几页：记住的是中间那一片，重新打开回到那一片，不落到最后一片 */
     await ev('mount(0)');
-    /* 等 MeguLit 补译回来再量：补译那一行会让后面的分页整体挪动 */
-    for (let i = 0; i < 100 && !(await ev(`book().pagesText().join('').includes('推开门后')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
-    await ev('settle()');
+    /* 整话译文齐了再量：译文回来会让后面的分页整体挪动 */
+    await ev('translateAll()');
     const docStarts = await ev('book().pageStarts()');
     const middle = docStarts.findIndex((start, i) => start === docStarts[i + 1]);
     assert.ok(middle > 0, '样文里有一段跨了三页以上（两页都从这段开始）');
     await ev(`book().jumpTo(${middle})`);
     const remembered = await ev('book().state()');
     assert.ok(remembered.offset > 0, '记下了这一片在段落里的字偏移');
-    state = await ev('mount(0)');
-    assert.equal(state.cursor, middle, '回到同一片（第 ' + (middle + 1) + ' 页），不是这段的最后一片');
-    assert.equal(state.offset, remembered.offset);
+    await ev('mount(0)');
+    /* 重开时译文是异步回来的（服务端有缓存，这里是替身）：回来后重排仍停在记住的那一片 */
+    for (let i = 0; i < 200 && !(await ev(`book().pagesText().join('').includes('推开门后') && performance.now() - window.lastTranslateAt > 400`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+    state = await ev('settle()');
+    /* 重开后前面的段译文还没回来（按阅读位置懒翻），页码会不同；落到的仍是记住的那一块的同一片 */
+    assert.equal(state.anchor, remembered.anchor, '回到同一段，不是这段的最后一片（第 ' + (middle + 1) + ' 页那一片）');
+    assert.ok(state.offset <= remembered.offset, '这一片从记住的位置之前开始：' + state.offset + ' / ' + remembered.offset);
+    const nextSlice = await ev(`(() => { book().jumpTo(book().state().cursor + 1); const s = book().state(); return { anchor: s.anchor, offset: s.offset }; })()`);
+    assert.ok(nextSlice.anchor !== remembered.anchor || nextSlice.offset > remembered.offset, '记住的位置就在这一片里，不是后面一片');
     await ev(`pick('view','book')`);
 
     /* 点正文是点读，不是呼出控件 */
@@ -638,7 +685,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`window.contrastNow = () => { const rgb = s => s.match(/[0-9.]+/g).slice(0, 3).map(Number); const lum = c => { const [r, g, b] = c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
       const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
       const page = document.querySelector('.nwb-book .nwb-page[data-page]'), bg = getComputedStyle(page).backgroundColor;
-      return { bg, ink: ratio(bg, getComputedStyle(page.querySelector('.nw-ja')).color), tr: ratio(bg, getComputedStyle(page.querySelector('.nw-zh[data-from="linovelib"]')).color) }; }; 1`);
+      return { bg, ink: ratio(bg, getComputedStyle(page.querySelector('.nw-ja')).color), tr: ratio(bg, getComputedStyle(page.querySelector('.nw-zh')).color) }; }; 1`);
     for (const id of ids) {
       await ev(`document.querySelector('[data-nwb-theme="${id}"]').click()`);
       await wait(60);

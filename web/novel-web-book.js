@@ -1435,6 +1435,7 @@ export function createBookReader(ctx) {
         <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>
       ${themeSection()}
       <section><h3>${esc(t.bilingual)}</h3><p class="nwb-note" data-nwb-edition>${esc(ctx.pairedEdition())}</p>${sourceNote(ctx.sources())}
+        ${ctx.bookMemory ? `<button type="button" class="nwb-btn nwb-wide" data-nw-book-memory><span>${esc(ctx.bookMemory())}</span></button>` : ''}
         <h4>${esc(bp.lang)}</h4>${radio('lang', ['ja', 'zh', 'jazh', 'zhja'])}
         <h4>${esc(bp.mode)}</h4>${radio('mode', ['priority', 'parallel'])}
         <h4>${esc(bp.translators)}</h4><div class="nwb-checks">${['linovelib', 'megulit'].map((id, i) => `<label class="nwb-check"><input type="checkbox" data-nwb-tr="${id}" ${prefs.translators.includes(id) ? 'checked' : ''}><span>${i + 1} · ${esc(bp[id])}</span></label>`).join('')}</div>

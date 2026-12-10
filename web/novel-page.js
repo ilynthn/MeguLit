@@ -4,6 +4,7 @@
 import { bookStorageError, bookStorageMessages, editionOptions, novelMessages } from './novel-i18n.js';
 import { bindNovelOnline, novelOnlineLabels } from './novel-online.js';
 import { openReader } from './novel-reader.js';
+import { bindBookArchiveButton } from './book-archive.js';
 import { createPdfCover, openPdfReader } from './novel-pdf-reader.js';
 import { bindPdfSavedPages, pdfSavedMessages } from './novel-pdf-favorites.js';
 import { discoverMessages, novelImportError, paintDiscovery, paintDiscoveryDetail } from './novel-discover.js';
@@ -1149,6 +1150,7 @@ export async function mountNovel(main, ctx) {
       shelf = null;
     });
     bindBookCategory(detailView, { book, api, locale, toast, onChange: () => { shelf = null; } });
+    bindBookArchiveButton(detailView.querySelector('.nv-detail-actions'), { api, book, locale, esc, toast, openSettings: openSettings && (() => openSettings('translation')) });
     enhanceSelects(detailView.querySelector('.nv-category-edit'));
     cardify(detailView.querySelector('.nv-detail-cover'));
     bindNovelOnline(detailView, { book, api, esc, locale, isCurrent: aliveNow, onCover: cover => {
@@ -1489,7 +1491,7 @@ export async function mountNovel(main, ctx) {
       const holder = document.createElement('div');
       body.replaceChildren(holder);
       const hub = bodyEl.querySelector('.nv-hub');
-      webView = mountWebNovel(holder, { api, invoke, locale, esc, toast, source: hubSource, plainCover,
+      webView = mountWebNovel(holder, { api, invoke, locale, esc, toast, source: hubSource, plainCover, openSettings: openSettings && (section => openSettings(section)),
         onView: shown => {
           /* 作品页和对照阅读占满页面：来源栏和工具栏先收起 */
           hub.toggleAttribute('data-hub-focus', shown !== 'home');
@@ -1893,7 +1895,7 @@ export async function mountNovel(main, ctx) {
         lookup: word => { try { window.__megulitOpenLookup?.(word); } catch { /* 没挂上就算了 */ } },
         id: target.id, title: target.title, cover: target.cover, format: target.format,
         chapterIdx: target.chapterIdx, charOffset: target.charOffset, startPage: target.startPage, detail: target.detail,
-        beginExit, beforeExit, onExit: done, onOpeningPage
+        beginExit, beforeExit, onExit: done, onOpeningPage, openSettings
       });
       if (!pdf) openBook();
       const handle = await opening;
