@@ -83,6 +83,36 @@ int main()
       Window bw[2] = {{build.windows[0].va, a.data(), n}, w[1]};
       Check(!Find(bw, 2, slots, 1, &f, &why), "a truncated image is refused");
     }
+
+    // ---- the choice routines: cell (by its grid conversion) and select (calls cell, returns with ret 10h) ----
+    auto cellBytes = Bytes(build.windows[2].hex), selectBytes = Bytes(build.windows[3].hex);
+    Window cw[4] = {w[0], w[1], {build.windows[2].va, cellBytes.data(), cellBytes.size()}, {build.windows[3].va, selectBytes.data(), selectBytes.size()}};
+    Choice c;
+    ok = FindChoice(cw, 4, &c, &why);
+    Check(ok && c.cell - build.base == build.cell && c.select - build.base == build.select && c.selectEnd - build.base == build.selectEnd, "cell and select routines");
+    Check(ok && c.pitchX - build.base == build.pitchX && c.originX - build.base == build.originX && c.pitchY - build.base == build.pitchY && c.originY - build.base == build.originY && c.screenH - build.base == build.screenH, "the grid's globals");
+    Check(Find(cw, 4, slots, 1, &f, &why) && f.show - build.base == build.show, "the text routine is found the same with the choice windows there");
+    Check(!FindChoice(cw, 2, &c, &why), "no grid conversion, no cell routine");
+    Check(!FindChoice(cw, 3, &c, &why), "no caller of cell that returns with ret 10h, no select");
+    {
+      auto bad = selectBytes; // the routine's own return made ret 8: another routine
+      const size_t at = build.selectEnd + build.base - 3 - build.windows[3].va;
+      const bool ret = bad[at] == 0xc2 && bad[at + 1] == 0x10;
+      bad[at + 1] = 0x08;
+      Window bw[4] = {cw[0], cw[1], cw[2], {build.windows[3].va, bad.data(), bad.size()}};
+      Check(ret && !FindChoice(bw, 4, &c, &why), "a caller that returns with ret 8 is not select");
+    }
+    {
+      auto bad = cellBytes; // x * pitch without the origin added: not the grid conversion
+      bool changed = false;
+      for (size_t i = 0; i + 16 <= bad.size(); i++) if (bad[i] == 0x0f && bad[i + 1] == 0xaf && bad[i + 2] == 0x05 && bad[i + 7] == 0x03 && bad[i + 8] == 0x05) { bad[i + 7] = 0x2b; changed = true; break; }
+      Window bw[4] = {cw[0], cw[1], {build.windows[2].va, bad.data(), bad.size()}, cw[3]};
+      Check(changed && !FindChoice(bw, 4, &c, &why), "another conversion is not the grid");
+    }
+    {
+      Window bw[5] = {cw[0], cw[1], cw[2], cw[3], cw[2]};
+      Check(!FindChoice(bw, 5, &c, &why), "two cell routines are refused");
+    }
   }
 
   // ---- a text piece (Shift-JIS bytes written as escapes) ----
@@ -98,6 +128,10 @@ int main()
   Check(chars == 8 && readings == 3 && commands == 9, "tokens: 8 characters, 3 reading characters, 9 commands");
   Check(toks[0].n == 7 && toks[5].at == 15 && toks[5].n == 1 && toks[6].n == 5, "#rrggbb is 7 bytes, @ one, !w300 five");
   Check(Blank((const uint8_t *)"\x81\x40 \x81\x40\n", 6) && !Blank((const uint8_t *)"\x81\x40\x82\xa0", 4) && Blank(nullptr, 0), "blank replies");
+
+  // ---- an option's place: a cell of the window's grid, or pixels when the routine was given a negative coordinate ----
+  { const Box b = OptionBox(2, 9, 10, 26, 8, 26, 16); Check(b.x == 60 && b.y == 250 && b.w == 130 && b.h == 26, "cell 2,9 of a 26 px grid at 8,16; five characters"); }
+  { const Box b = OptionBox(-100, -40, 4, 26, 8, 26, 16); Check(b.x == 100 && b.y == 40 && b.w == 52 && b.h == 26, "negative coordinates are pixels"); }
 
   // ---- the control file ----
   bool on; Pin pin; Found f; f.show = 0x400000 + 0x26340; f.glyph = 0x400000 + 0x26ab5; f.ruby = 0x400000 + 0x1db00; f.rubyGlyph = 0x400000 + 0x1defe;
