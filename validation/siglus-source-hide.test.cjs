@@ -27,11 +27,11 @@ function hookIn(t,profile,{names=false}={}){
 test('内核默认不要求源头隐藏：键是 0，设置和控制文件与原来逐字节相同',()=>{
  for(const profile of [Profiles.profileFor({}),other(),Profiles.profileFor({engine:'yuris',exe:'Neutral.exe'}),siglus({draw:{sourceHide:0}})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
-  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
   assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
  }
- assert.equal(ED.krkrControlText({roles:true,embed:false,zh:true},new Map()),'#cfg roles=1 embed=0 zh=1\r\n');
+ assert.equal(ED.krkrControlText({roles:true}),'#cfg roles=1 embed=0 zh=1\r\n');
 });
 
 test('键的值域：0–15 的整数，版本层；别的值整层不用',()=>{
@@ -48,7 +48,7 @@ test('Siglus 引擎层默认不开：键是 0，所有 Siglus 游戏的设置和
  for(const profile of [siglus(),Profiles.profileFor({engine:'SiglusEngine',exe:'SiglusEngine_Steam.exe'}),
   Profiles.profileFor({engine:'siglus',exe:'SiglusEngine_Steam.exe',exeSha256:'116a1b6ab5902bb6dc49e25086b1ef6f07d941dbb090b497fb7a158e997dea2d'})]){
   assert.equal(Profiles.get(profile,'draw.sourceHide',null),0);
-  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);
  }
  assert.doesNotMatch(read('core/profiles/engines/siglus.cjs'),/sourceHide:/);

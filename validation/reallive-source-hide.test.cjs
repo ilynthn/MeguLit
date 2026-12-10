@@ -47,7 +47,7 @@ const ON={draw:{sourceHide:3,sourceHideProbe:true}};
 test('引擎层默认不开：RealLive 的键都是默认值，所有引擎的 draw 设置与 base 相同',()=>{
  for(const p of [reallive(),Profiles.profileFor({}),Profiles.profileFor({engine:'siglus',exe:'SiglusEngine.exe'}),Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(p,'draw.sourceHide',null),0);assert.equal(Profiles.get(p,'draw.sourceHideProbe',null),false);
-  assert.deepEqual(ED.settings(p),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  assert.deepEqual(ED.settings(p),{clear:false,choiceFrames:[],roles:false});
  }
  assert.doesNotMatch(read('core/profiles/engines/reallive.cjs'),/sourceHide(?:Probe)?:/);
 });
