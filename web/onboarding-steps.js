@@ -155,7 +155,10 @@
  function clean(value){
   let o=value;if(typeof o==='string'){try{o=JSON.parse(o);}catch{o=null;}}if(!o||typeof o!=='object'||Array.isArray(o))o={};
   const shown=Number.isFinite(Number(o.shown))?Math.min(LIMIT,Math.max(0,Math.floor(Number(o.shown)))):0;
-  return {shown,stopped:o.stopped===true,last:typeof o.last==='string'?o.last.slice(0,120):'',replay:o.replay===true,seen:o.seen===true};
+  const progress=o.progress;
+  const saved=progress&&STEPS.some(s=>s.id===progress.step)
+   ?{progress:{step:progress.step,done:STEPS.filter(s=>Array.isArray(progress.done)&&progress.done.includes(s.id)).map(s=>s.id)}}:{};
+  return {...saved,shown,stopped:o.stopped===true,last:typeof o.last==='string'?o.last.slice(0,120):'',replay:o.replay===true,seen:o.seen===true};
  }
  /* A launch counts once however many status updates carry it (identity = game process id + start time, game-style-sync.cjs).
     The first LIMIT launches show the tour; skipping or finishing it stops it at once; a replay asked for from the menu or the main window
@@ -165,10 +168,11 @@
   if(!id||id===state.last)return {state,show:false};
   const next={...state,last:id.slice(0,120)};
   if(state.replay)return {state:{...next,replay:false},show:true,counted:false};
+  if(!state.stopped&&state.progress)return {state:next,show:true};
   if(state.stopped||state.shown>=LIMIT)return {state:next,show:false};
   return {state:{...next,shown:state.shown+1},show:true,counted:true};
  }
- const stop=value=>({...clean(value),stopped:true,replay:false,seen:true});
+ const stop=value=>clean({...clean(value),progress:null,stopped:true,replay:false,seen:true});
  /* the red dot on the 教程 buttons goes once the tour has been on screen */
  const seen=value=>({...clean(value),seen:true});
  const replay=value=>({...clean(value),replay:true});

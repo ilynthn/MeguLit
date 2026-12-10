@@ -201,6 +201,11 @@
   const [sx,sy]=spot(SB-sh-gap)||spot(S.top+gap)||[mid-sw/2,SB-sh-gap];
   skip.style.left=Math.round(sx)+'px';skip.style.top=Math.round(sy)+'px';
  }
+ function saveProgress(){
+  if(!cur.auto)return;
+  const state=read(),step=O.STEPS[cur.index].id,done=[...cur.doneSteps];
+  if(cur.index||done.length||state.progress)write({...state,progress:{step,done}});
+ }
  /* has the user done what this step asks? */
  function check(){
   if(!cur)return;const s=O.STEPS[cur.index];if(!s.act||cur.done)return;
@@ -218,7 +223,7 @@
    usable=t&&!t.el.matches(':disabled')&&!t.el.querySelector('input:disabled')&&(!['lookup','select'].includes(s.act)||!!t.el.textContent.trim());
    cur.missing=usable?0:(cur.missing||0)+1;if(cur.missing>12){cur.done=true;paint();return;}}
   if(!done)return;
-  cur.done=true;cur.doneSteps.add(cur.index);if(s.act==='open')cur.opened=true;cur.settle=0;
+  cur.done=true;cur.doneSteps.add(s.id);saveProgress();if(s.act==='open')cur.opened=true;cur.settle=0;
   if(s.after||!['open','hotkey','tab','sub'].includes(s.act)){paint();return;}
   setTimeout(()=>{if(cur&&O.STEPS[cur.index]===s)go(cur.index+1);},reduce?.matches?0:260);
  }
@@ -227,8 +232,8 @@
   if(!cur||i<0||i>=O.STEPS.length)return;leave();const s=O.STEPS[i];cur.index=i;cur.done=false;cur.closed=false;cur.byKey=0;cur.did=false;cur.dragged=false;cur.missing=0;cur.settle=0;cur.was=null;
   setMenu(s);window.__megulitCapsule?.hold?.(s.capsule||'');
   /* a step already done (back to it) waits for 下一步 instead of asking again */
-  if(cur.doneSteps.has(i)||s.act==='open'&&dialog()||s.act==='tab'&&menuTab()===s.actTab||s.act==='sub'&&menuTab()===s.tab&&shown(s.actPane))cur.done=true;
-  paint();
+  if(cur.doneSteps.has(s.id)||s.act==='open'&&dialog()||s.act==='tab'&&menuTab()===s.actTab||s.act==='sub'&&menuTab()===s.tab&&shown(s.actPane))cur.done=true;
+  saveProgress();paint();
   clearInterval(cur.follow);let n=0;cur.follow=setInterval(()=>{place();if(++n>12)clearInterval(cur.follow);},60);
  }
  /* the lit control was used: a click on the lit button, a slider moved or a switch flipped in the lit row, a drag across the lit line */
@@ -242,10 +247,10 @@
  window.__megulitTourHotkey=()=>{if(cur)cur.byKey++;};
  addEventListener('keydown',e=>{if(!cur||e.repeat)return;const want=O.hotkey('menu').toLowerCase().split('+'),key=want.pop(),mods={alt:e.altKey,ctrl:e.ctrlKey,shift:e.shiftKey};
   if(want.every(m=>mods[m])&&String(e.code).toLowerCase()==='key'+key)cur.byKey++;},true);
- function start({auto=false}={}){
+ function start({auto=false,progress}={}){
   if(document.body.classList.contains('megulit-style-probing'))return false;
   if(cur)end({keepMenu:true});
-  cur={index:0,auto,opened:false,done:false,byKey:0,settle:0,was:null,doneSteps:new Set(),root:build(),tick:setInterval(()=>{
+  cur={index:0,auto,opened:false,done:false,byKey:0,settle:0,was:null,doneSteps:new Set(progress?.done),root:build(),tick:setInterval(()=>{
    /* a calibration capture reads the screen: the tour is not drawn while it runs */
    const probing=document.body.classList.contains('megulit-style-probing');if(probing!==!!cur.hidden){cur.hidden=probing;cur.root.style.display=probing?'none':'';window.__megulitHitRegionsRefresh?.(true);}
    if(probing)return;
@@ -254,7 +259,7 @@
    check();place();},120)};
   if(!reduce?.matches){cur.root.animate?.([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});}
   if(!read().seen)write(O.seen(read()));
-  go(0);window.__megulitHitRegionsRefresh?.(true);return true;
+  go(progress?O.STEPS.findIndex(s=>s.id===progress.step):0);window.__megulitHitRegionsRefresh?.(true);return true;
  }
  function end({keepMenu=false}={}){
   if(!cur)return;leave();const c=cur;cur=null;clearInterval(c.tick);clearInterval(c.follow);c.root.remove();window.__megulitCapsule?.hold?.('');
@@ -266,7 +271,11 @@
  let live=false;
  window.addEventListener('megulit-game-launch',e=>{
   live=true;const r=O.launch(read(),e.detail?.identity);if(r.state.last!==read().last||r.show)write(r.state);
-  if(r.show)setTimeout(()=>whenClear(()=>start({auto:r.counted!==false})),900);
+  if(r.show)setTimeout(()=>whenClear(()=>{
+   const state=read(),auto=r.counted!==false;
+   if(state.last!==r.state.last||auto&&(state.stopped||cur))return;
+   start({auto,progress:auto?state.progress:null});
+  }),900);
  });
  /* 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay): now when a game is on, else at the next launch */
  bridge().onboardingReplay=()=>{if(live&&start())return;write(O.replay(read()));};
@@ -281,5 +290,5 @@
  window.addEventListener('megulit-hotkeys-changed',()=>{if(cur)paint();});
  window.addEventListener('resize',()=>place());
  /* show: a step as it looks once its act is done or before (tools/onboarding-shots.cjs) */
- window.__megulitTour={start,end,show:(i,done)=>{if(!cur)return;go(i);if(done){cur.done=true;cur.doneSteps.add(i);cur.settle=0;paint();}},state:()=>cur?{index:cur.index,step:O.STEPS[cur.index].id,auto:cur.auto,done:cur.done}:null};
+ window.__megulitTour={start,end,show:(i,done)=>{if(!cur)return;go(i);if(done){cur.done=true;cur.doneSteps.add(O.STEPS[i].id);cur.settle=0;paint();}},state:()=>cur?{index:cur.index,step:O.STEPS[cur.index].id,auto:cur.auto,done:cur.done}:null};
 })();
