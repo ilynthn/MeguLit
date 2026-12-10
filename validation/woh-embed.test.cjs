@@ -125,21 +125,18 @@ test('E350: hovering the control bar (tooltips run together) never reaches the p
  assert.deepEqual(g.reselectStream(true),{selected:'a',name:undefined});
 });
 
-test('E352 wiring: writeback keeps indent and engine codes',()=>{
- const policy=read('native/EmbedTextPolicy.cs'),bridge=read('native/HookBridge.cs');
- assert.match(policy,/public static string Writeback\(string original, string translation\)/);
- assert.match(policy,/Writeback\("　彼女がはじめて命に<rふ>触<\/r>れた。", "她第一次触碰到生命。"\) == "　她第一次触碰到生命。"/);
- assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?\"\"\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
- assert.equal(require('../core/source-ruby.cjs').extractSourceRuby('　彼女がはじめて命に<rふ>触</r>れた。').text,'　彼女がはじめて命に触れた。');
+const blankReply=require('./helpers/blank-reply.cjs');
+test('E352: hiding blanks the glyphs and keeps the paragraph indent, ruby and wait codes',()=>{
+ const source='　彼女がはじめて命に<rふ>触</r>れた。';
+ const expected='　'.repeat('　彼女がはじめて命に'.length)+'<r　>　</r>　　　';
+ assert.deepEqual(blankReply('ENHQ-4C@130160',source),{immediate:1,replies:[expected]});
+ assert.deepEqual(blankReply('ENHQ-4C@130160','「またね」<wait>'),{immediate:1,replies:['　　　　　<wait>']});
+ assert.equal(require('../core/source-ruby.cjs').extractSourceRuby(source).text,'　彼女がはじめて命に触れた。');
 });
 
-// E358 (user report on 1.2.8, WoH prologue: the Chinese the game drew had a blank for every third character). The game
-// draws from its own bitmap font, which in Japanese holds only the characters of the Japanese script.
-test('E358 wiring: the bridge hides a line it was told to',()=>{
- const bridge=read('native/HookBridge.cs');
- assert.match(bridge,/string reply=hide\?\(p\.hidden\?\?""\):EmbedTextPolicy\.Writeback\(p\.text,trans\);/);
- assert.match(bridge,/new PendingEmbed\{tp=tp,text=text,hidden=replacement,code=candidate\.code,selected=Selected,leaveGen=LeaveGen,askedState=askedState\}/,'a pending line remembers the selection it was asked for (#696: an answer after a stream switch is dropped, a reselection of the same stream keeps it) and the state it was asked under (its answer is remembered only if nothing changed)');
- assert.match(bridge,/d\.TryGetValue\("hide",out hv\)&&Convert\.ToBoolean\(hv\)/);
+test('E358: the old translate mode and late reply leave only the synchronous hide answer',()=>{
+ const line='「おはようございます」';
+ assert.deepEqual(blankReply('ENHQ-4C@130160',line),{immediate:1,replies:['　'.repeat(line.length)]});
 });
 
 test('E358 real data: WoH\'s Japanese font cannot draw the reported line; every line it can draw has all its glyphs',t=>{

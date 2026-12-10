@@ -72,9 +72,10 @@ test('confirming the name releases replacement and consecutive TMP dialogue whil
  const compiler = path.join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
  const replay = path.join(dir,'form.exe');
  const plugin = fs.readFileSync(path.join(__dirname,'../native/unitytext/MeguLitUnityText.cs'),'utf8');
- const roleScan = plugin.slice(plugin.indexOf(' void RoleScan('),plugin.indexOf(' void SetText('));
+ const roleScan = plugin.match(/^ void RoleScan\([^\n]*\{[\s\S]*?^ \}/m);
+ assert.ok(roleScan,'the replay compiles the production RoleScan method');
  const roleSource = path.join(dir,'RoleScan.cs');
- fs.writeFileSync(roleSource,'using System.Collections.Generic; using System.Text; using UnityEngine; internal sealed partial class UnityTextCore {\n'+roleScan+'\n}');
+ fs.writeFileSync(roleSource,'using System.Collections.Generic; using System.Text; using UnityEngine; internal sealed partial class UnityTextCore {\n'+roleScan[0]+'\n}');
  execFileSync(compiler, ['/nologo','/out:'+replay,roleSource,path.join(__dirname,'helpers/UtageFormReplay.cs'),
   path.join(__dirname,'../native/unitytext/MeguLitUnityText.Form.cs')], {windowsHide:true});
  const packets = execFileSync(replay,[screen.root,...screen.nodes],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/);

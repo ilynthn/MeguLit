@@ -8,7 +8,14 @@
    read-code table in docs/ is the one the tool prints for the same rule. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const blankReply=require('./helpers/blank-reply.cjs');
 const tool=require('../tools/emu-readcode-table.cjs');
+
+function checkGuestReply(code){
+ const line='「おはようございます」';
+ assert.deepEqual(blankReply(code,line,true),{immediate:1,replies:['　'.repeat(line.length)]},code);
+ assert.deepEqual(blankReply(code,line,false),{immediate:0,replies:[]},code+' read-only');
+}
 
 test('通用写回的自测进 CI，构建带上两份头文件', () => {
  const ci=JSON.parse(read('native/native-builds.json')).filter(b=>b.ci).flatMap(b=>b.selftests);
@@ -142,8 +149,7 @@ test('PPSSPP：认得出光盘号的直读钩子可写回，32 位和 64 位构�
  /* MeguLit going away gives PPSSPP's blanked strings their text back too (32-bit and 64-bit) */
  assert.match(engine,/void MeguLitPpssppBeforeDetach\(\)\s*\{\s*ppsspp::GuestBeforeDetach\(\);\s*\}/);
  assert.match(read('native/megulithook/main.cc'),/MeguLitYuzuBeforeDetach\(\);[\s\S]{0,400}?#endif\r?\n\s*MeguLitPpssppBeforeDetach\(\);/);
- const bridge=read('native/HookBridge.cs');
- assert.match(bridge,/c\.EndsWith\(":JIT:PPSSPP",StringComparison\.Ordinal\)/,'a PPSSPP stream is answered with its blanked line at once, like a yuzu one');
+ checkGuestReply('EXBQXN0@880F240:JIT:PPSSPP');
  const table=read('docs/engine-emulator-readcodes.md');
  assert.match(table,/^## PPSSPP（PSP）$/m);
  assert.match(table,/\| CLANNAD \| ULJM05338<br>ULJM05339 \| `880F240` UTF-16 a0 写回 \|/);
@@ -160,8 +166,8 @@ test('Vita3K、PCSX2：直读整串的钩子可写回，轮询固定地址的不
  assert.match(build,/copy \/y "%~dp0Pcsx2Engine\.cpp" "[^"]*\\emulators\\PCSX2\.cpp"/);
  /* MeguLit going away gives their blanked strings their text back */
  assert.match(read('native/megulithook/main.cc'),/MeguLitYuzuBeforeDetach\(\);[^\n]*\r?\n\s*MeguLitVita3kBeforeDetach\(\);\r?\n\s*MeguLitPcsx2BeforeDetach\(\);/);
- const bridge=read('native/HookBridge.cs');
- assert.match(bridge,/c\.EndsWith\(":JIT:VITA3K",StringComparison\.Ordinal\)\|\|c\.EndsWith\(":JIT:PCSX2",StringComparison\.Ordinal\)/);
+ checkGuestReply('EXBSN1@8003EFBA:JIT:VITA3K');
+ checkGuestReply('EXBSN0@2A7F28:JIT:PCSX2');
  const table=read('docs/engine-emulator-readcodes.md');
  assert.match(table,/^## Vita3K（PS Vita）$/m);assert.match(table,/^## PCSX2（PS2）$/m);
  assert.match(table,/只读（轮询固定地址）/);

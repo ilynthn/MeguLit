@@ -82,13 +82,15 @@ test('KAG3: draw.roles alone keeps the game\'s own name and reports it at the cl
  const n=r.records().length;r.name.clear();assert.equal(r.records().length,n);
 });
 
-test('KAG3: MeguLit not asking (reader off) or the game embedding: the name is the game\'s again, reported not hidden',()=>{
+test('KAG3: the reader releases the name when off and hides it even with the old embed flag when on',()=>{
  const s=stage({ctl:'#cfg roles=0 embed=0 zh=1\r\n#hidename\r\n'});s.hide(false);
  s.say(s.name,'将臣');s.say(s.msg,'「');
  assert.deepEqual(s.drawn.map(d=>d.op),[255,255,255]);
  const r=s.records()[0];assert.deepEqual([r.role,r.hidden,r.text],['name',false,'将臣']);assert.equal(r.color,undefined);
  const e=stage({ctl:'#cfg roles=0 embed=1 zh=1\r\n#hidename\r\n'});e.say(e.name,'将臣');
- assert.deepEqual(e.drawn.map(d=>d.op),[255,255],'draw.embed: the game draws everything itself');
+ assert.deepEqual(e.drawn.map(d=>d.op),[0,0]);
+ e.st.nameQuiet();e.st.nameQuiet();
+ assert.deepEqual(e.records().map(r=>[r.role,r.hidden,r.text]),[['name',true,'将臣']]);
 });
 
 test('KAG3: the reader\'s name leaves with the game\'s: cleared plate, hidden window, and comes back with it',()=>{
