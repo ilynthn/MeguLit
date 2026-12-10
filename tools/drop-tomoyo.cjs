@@ -29,8 +29,9 @@ const ALLOWED=[
   /^preserved\/app\/(?:anki|v4-config)\.cjs$/,/^validation\/(?:anki-[a-z-]+|saved-line-voice)\.test\.cjs$/,
 ];
 const LEGACY_LINE=/@legacy-tomoyo/;
-/* names that belong to the project the credits thank, or to its files; they are kept wherever they appear */
-const EXTERNAL=/tomoyo\.exe|com\.daishi\.tomoyo|46daishi\/tomoyo|tomoyo_full\.png|tomoyo on GitHub|GitHub 上的 tomoyo|GitHub の tomoyo/g;
+/* names that belong to the project the credits thank, or to its files; they are kept wherever they appear. The game 智代アフター
+   (Tomoyo After) keeps its name too, as an id or a symbol (tomoyo-after, Reallive_tomoyo_after): it is a game, not the old code name */
+const EXTERNAL=/tomoyo\.exe|com\.daishi\.tomoyo|46daishi\/tomoyo|tomoyo_full\.png|tomoyo on GitHub|GitHub 上的 tomoyo|GitHub の tomoyo|[Tt]omoyo[-_ ][Aa]fter/g;
 /* the Anki names (tomoyo_megumin, tomoyo_g_…, tomoyo::…) are renamed by hand: the old ones stay recognised */
 const ANKI=/tomoyo_|tomoyo::/;
 

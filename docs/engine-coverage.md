@@ -22,16 +22,16 @@ MeguLit 对一款游戏的支持分三层：
 | 引擎 | 日文 Win | 公司 | 公司 2016+ | 检测 | 读取 | Hook | 备注 |
 |---|---:|---:|---:|---|---|---|---|
 | KiriKiri / KAG | 7285 | 3158 | 1606 | ✅ | ✅ xp3（明文 / 按作品 cx 过滤 / 运行中读出）、散 .ks、多语言 xp3 | ◎ MeguLitKrkr 桥 + ✅ | Yuzusoft 等强加密 xp3 走运行中读出；内嵌分路线读码表见 [engine-kirikiri-embed.md](engine-kirikiri-embed.md)（正文：KAG3 与 TextRender 实机隐藏；名字牌 `draw.hideNames` 回放、未实机；回想、选项未接管） |
-| Unity（Utage / Naninovel / 各厂自研） | 1412 | 810 | 785 | ✅ | ✅ naninovel / unity-text / higurashi / capcom-msg / vgprompter（按框架） | ⚪ Mono/IL2CPP | 通用 Unity 剧本无统一格式，按框架逐个做 |
+| Unity（Utage / Naninovel / 各厂自研） | 1412 | 810 | 785 | ✅ | ✅ naninovel / unity-text / higurashi / capcom-msg / vgprompter（按框架） | ◎ 文字 setter 写回（Mono / IL2CPP），名字框按框架读码表隐藏（Utage、Naninovel、Fungus）；选项、回想只标注 | 通用 Unity 剧本无统一格式，按框架逐个做；逐框架、逐版本的入口见 [engine-unity-embed.md](engine-unity-embed.md) |
 | YU-RIS | 852 | 480 | 318 | ✅ | ✅ ypf / YSTB | ✅ + ◎ 消息写回（`draw.yurisMessage`，默认不挂：0.450 实机，0.474 / 0.500 / 0.555 签名和回放） | 逐版本读码表见 [engine-yuris-embed.md](engine-yuris-embed.md) |
 | System-NNN | 390 | 371 | 111 | 🆕（spt\ + nya\/init\） | 🆕 systemnnn.cjs：spt dword 异或、PRINT/SELECT 按命令顺序（引擎源码公开） | ⚪ | 乙女社 Mio 用 |
 | Artemis | 495 | 347 | 330 | ✅ | ✅ pfs pf6/pf8、.ast、多语言 | ✅ |  |
 | BGI / Ethornell | 337 | 329 | 195 | ✅ | ✅ 按剧本指令（台词、说话人、语音、注音、选项；`engine/src/bgi.rs`），旧适配层 bgi.cjs 兜底 | ✅ 1.6xx 整句写回（EmbedBGI）；2011 旧版只有逐字隐藏 | 逐版本读码表见 [engine-bgi-embed.md](engine-bgi-embed.md) |
 | ShiinaRio | 333 | 301 | 42 | ✅（WARC 魔数） | ✅ shiinario.cjs：WARC 1.1 原生，1.2–1.7 原生解密（shiinario-crypt.cjs，GARbro 127 作密钥，对拍逐字节一致，E602），TXT 逐行；打不开的仍经 GARbro | ✅ | 新作密钥走适配包 params:warc-scheme |
 | CatSystem2 | 264 | 236 | 108 | ✅ | ✅ scene.int（含 cnscene.int） | ✅ |  |
-| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ |  |
+| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ 写回；◎ 画字处按角色源头隐藏，正文、名字、选项、回想由阅读层画在原位（`draw.sourceHide`，1.1.102.1 / 1.1.134.0 / 1.1.137.0，CLANNAD 完整实机） | 读码表 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | codeX RScript（Liar-soft） | 211 | 211 | 91 | 🆕（"LB" .xfl 归档） | 🆕 liar.cjs：scr.xfl（可嵌套）+ .gsc 字符串表 | ⚪ | 就是 Liar-soft 引擎（Liar、raiL、Studio Ubai、SUKARADOG） |
-| RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ |  |
+| RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ 只读；◎ 画字例程处按调用方源头隐藏正文和名字（1.3.5.4 / 1.4.8.8，[读码表](engine-reallive-embed.md)） |  |
 | Majiro | 265 | 205 | 21 | ✅ 扩展（任何名字的 MajiroArc） | 🆕 majiro.cjs：MajiroArcV1–V3 + .mjo 字节码精确遍历 | ✅ |  |
 | Malie | 205 | 204 | 82 | ✅（已知密钥能开 data*.dat） | ✅ malie.cjs：LIB/LIBU/LIBP 原生，43 个作品密钥（Camellia/CFI）+ 适配包 malie-scheme，EXEC 消息表逐行 | ✅ | Karin（乙女）用（E578） |
 | NeXAS (Giga) | 199 | 197 | 147 | ✅ 扩展（script.pac 且非 Softpal） | ✅ nexas.cjs：PAC（Huffman 索引、LZSS/Huffman/zlib/zstd）+ .bin 串表逐行 | ✅ | 未经实物（E577） |

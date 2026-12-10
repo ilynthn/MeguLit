@@ -22,6 +22,10 @@ struct Result {
   int penAdd = -1, penX = -1, rubyStr = -1, rubyX = -1, rubyY = -1;
   // optional: msg::frame (screen origin = (int)param->X + arg at [ebp+frameArgX], same for y) and the colour table
   std::uint32_t frame = 0, colorFn = 0, colors = 0; int frameX = -1, frameY = -1, frameArgX = -1, frameArgY = -1;
+  // optional: the name window's frame (its glyph vector at nameVec; screen origin = (int)param->X + its 4th argument, y the 5th)
+  // and a choice item's frame (mwnd.sel / selmsg: the item's rect at +0x2c..+0x38 and its glyph origin at +4 / +8, both
+  // plus (int)param->X / Y plus its 5th / 6th argument)
+  std::uint32_t nameFrame = 0, selFrame = 0; int nameVec = -1;
   int nSites = 0; std::uint32_t site[MaxSites] = {}; int siteRole[MaxSites] = {};
   int nAdds = 0; std::uint32_t add[MaxSites] = {}; int addRole[MaxSites] = {};
   int count(int role) const { int n = 0; for (int i = 0; i < nSites; i++) n += siteRole[i] == role; return n; }
@@ -62,6 +66,10 @@ static const char RUBYSTR[] = "83 bf ?? ?? 00 00 08 8d 87 ?? ?? 00 00";
 static const char RUBYPOS[] = "8b b7 ?? ?? 00 00 8b 9f ?? ?? 00 00 8b 8f ?? ?? 00 00";
 static const char FRAME[] = "f3 0f 2c 7e ?? 03 93 ?? ?? 00 00 f3 0f 2c 76 ?? 8b 4a 1c 03 7a 18 03 7d ?? 89 4d ?? 8b 4a ?? 89 4d ?? 89 7d ?? 03 72 1c 8b 52 ?? 03 75 ??";
 static const char FRAMEPRO[] = "cc 55 8b ec 83 ec";
+// name::frame(param, a, b, x, y): ret 14h; walks the name window's glyph vector and hands each moji's frame x / y
+static const char NAMEFRAME[] = "55 8b ec 83 ec 18 53 8b d9 b8 ?? ?? ?? ?? 56 33 c9 57 8b b3 ?? ?? 00 00 2b b3 ?? ?? 00 00 f7 ee";
+// selitem::frame(param, a, b, c, x, y): ret 18h; state 1 / 2 only, then rect = item rect + (int)param->X / Y + x / y
+static const char SELFRAME[] = "55 8b ec 83 ec 34 a1 ?? ?? ?? ?? 33 c5 89 45 fc 8b d1 53 8b 5d 08 56 8b 02 89 55 f8 89 5d e0 57 83 f8 01 74 09 83 f8 02 0f 85 ?? ?? ?? ?? 8b 4b 08 a1 ?? ?? ?? ?? 8b 7a 30 8b 72 2c 8b 52 34 89 4d f0 8b 4b 0c 03 88 ?? ?? ?? ?? f3 0f 2c 43 14 89 4d f4 8b 4d f8 8b 49 38 f3 0f 2c 5b 18";
 static const char COLORS[] = "55 8b ec 51 a1 ?? ?? ?? ?? 8b 4d 0c 8b 10 8b 40 04 2b c2 c1 f8 02 48 85 c9 79";
 // the bytes right before a call, in this order (the first that fits wins)
 static const char *const PushTail[] = {
@@ -73,8 +81,9 @@ static const int PushTailRole[] = {P_RUBY, P_NAME, P_MSGSEL, P_SELBTN};
 static const char *const AddTail[] = {
   "ff 75 0c ff 75 08",                // line
   "6a 00 ff 75 08 89 86 ?? ?? 00 00",  // namemsg
-  "6a 00 51 8d 4e ??"};               // backlog
-static const int AddTailRole[] = {A_LINE, A_NAMEMSG, A_BACKLOG};
+  "6a 00 51 8d 4e ??",                // backlog
+  "8d 45 ?? 8b ce 50 8d 45 ?? 50"};   // line, 1.1.102.1 (lea eax,[ebp-x]; mov ecx,esi; push eax; lea eax,[ebp+x]; push eax)
+static const int AddTailRole[] = {A_LINE, A_NAMEMSG, A_BACKLOG, A_LINE};
 static const int Want[P_COUNT] = {1, 2, 1, 1, 1, 0};
 
 inline const Seg *At(const Seg *s, int ns, std::uint32_t va) { for (int i = 0; i < ns; i++) if (va >= s[i].va && va < s[i].va + s[i].n) return &s[i]; return nullptr; }
@@ -130,7 +139,7 @@ inline Result Find(const Seg *s, int ns) {
   if (r.penAdd < 0) { r.why = "pen offset not found"; return r; }
   // who calls add_msg
   CallsTo(s, ns, r.addMsg, [&](const Seg &g, size_t off) {
-    int role = A_OTHER; for (int t = 0; t < 3; t++) if (Tail(g, off, AddTail[t])) { role = AddTailRole[t]; break; }
+    int role = A_OTHER; for (int t = 0; t < 4; t++) if (Tail(g, off, AddTail[t])) { role = AddTailRole[t]; break; }
     if (r.nAdds < MaxSites) { r.add[r.nAdds] = g.va + (std::uint32_t)off; r.addRole[r.nAdds++] = role; }
   });
   bool line = false; for (int i = 0; i < r.nAdds; i++) line |= r.addRole[i] == A_LINE;
@@ -149,6 +158,18 @@ inline Result Find(const Seg *s, int ns) {
   int nl = 0;
   for (int k = 0; k < ns; k++) for (size_t i = 0; i < s[k].n; i++) if (s[k].b[i] == 0x55 && Match(s[k].b + i, s[k].n - i, COLORS)) { if (!nl) { r.colorFn = s[k].va + (std::uint32_t)i; r.colors = (std::uint32_t)I32(s[k].b + i + 5); } nl++; }
   if (nl != 1) { r.colorFn = 0; r.colors = 0; }
+  // optional: the name window's and a choice item's frame (each unique, else left out). The name frame must walk the very
+  // vector the name push fills (lea ecx,[edi+d] before that push).
+  int nameSiteVec = -1;
+  for (int i = 0; i < r.nSites; i++) if (r.siteRole[i] == P_NAME) { const Seg *ps = At(s, ns, r.site[i]); size_t po = r.site[i] - ps->va; if (po >= 13) nameSiteVec = U16(ps->b + po - 11); }
+  int nn = 0, nsel = 0;
+  for (int k = 0; k < ns; k++) for (size_t i = 0; i < s[k].n; i++) {
+    if (s[k].b[i] != 0x55) continue;
+    if (Match(s[k].b + i, s[k].n - i, NAMEFRAME) && U16(s[k].b + i + 26) == nameSiteVec && U16(s[k].b + i + 20) == nameSiteVec + 4) { if (!nn) r.nameFrame = s[k].va + (std::uint32_t)i; nn++; }
+    else if (Match(s[k].b + i, s[k].n - i, SELFRAME)) { if (!nsel) r.selFrame = s[k].va + (std::uint32_t)i; nsel++; }
+  }
+  if (nn != 1) r.nameFrame = 0; else r.nameVec = nameSiteVec;
+  if (nsel != 1) r.selFrame = 0;
   r.ok = true; r.why = "";
   return r;
 }

@@ -8,7 +8,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {HookNative}=require('../core/hook-native.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-const kernel=(profile,hookHideNames)=>Object.assign(Object.create(HookNative.prototype),{profile,preferences:{hookHideNames}});
+/* enabled: MeguLit is hiding the game's text (draw.sourceHide only reaches the engine then, #2025 HookNative.sourceHideWanted) */
+const kernel=(profile,hookHideNames)=>Object.assign(Object.create(HookNative.prototype),{profile,preferences:{hookHideNames},enabled:true});
 const control=p=>ED.krkrControlText(ED.settings(p),[]);
 /* every name hide an engine layer or Seed can ask for (KiriKiri #2030/#2055, Unity #2023, Artemis #2018, Siglus/RealLive
    #2025/#2075, YU-RIS #2081), next to keys that are not about names */
@@ -18,7 +19,9 @@ function named(){const p=Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe
 test('开关关（默认）：各引擎的名字隐藏键一律不下发，其他键原样',()=>{
  const p=named(),d=kernel(p,false).engineDrawProfile().draw;
  assert.equal(d.hideNames,false);assert.equal(d.unityNameHide,false);
- assert.equal(d.sourceHide,5,'Siglus: line (1) and choice (4) stay hidden, the name bit (2) is off');
+ /* Siglus: the line bit (1) stays, the name bit (2) is off; the choice bit (4) needs MeguLit to draw the options in place (a Siglus game whose canvas
+    was read, the reader drawing in the game), which this bare kernel is not (#2025) */
+ assert.equal(d.sourceHide,1,'Siglus: the line stays hidden, the name bit (2) is off');
  assert.deepEqual(d.layerRoles,['sel*=choice','auto'],'Artemis: the name layer is the game\'s again');
  assert.deepEqual(d.engineTable,{engine:'yuris',glyph:'4a0'},'YU-RIS: no name CG');
  assert.equal(d.roles,true);
@@ -37,9 +40,11 @@ test('开关关：没有名字键的游戏，交给引擎的 profile 和控制�
 
 test('开关开：名字键照写的生效，控制文件多一行 #names，web 引擎的 drawConfig 带 names',()=>{
  const p=named(),out=kernel(p,true).engineDrawProfile();
- for(const k of ['hideNames','unityNameHide','sourceHide','layerRoles','engineTable'])assert.deepEqual(out.draw[k],p.draw[k],k);
+ for(const k of ['hideNames','unityNameHide','layerRoles','engineTable'])assert.deepEqual(out.draw[k],p.draw[k],k);
+ assert.equal(out.draw.sourceHide,3,'Siglus: line and name (the choice bit needs in-place options, see above)');
  assert.equal(ED.settings(out).names,true);
- assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=0 zh=1','the #cfg line is the one without the switch');
+ /* Unity's name key is a #cfg field of its own (#2023): it reaches the line as written; the switch itself is never a #cfg field */
+ assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=0 zh=1 unityNameHide=1 srcHide=3','the #cfg line carries no names field (unityNameHide #2023, srcHide #2025 are their engines\' own keys)');
  assert.equal(control(kernel({draw:{roles:true}},true).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1\r\n#names\r\n');
 });
 

@@ -126,6 +126,8 @@ class HookNative{
  setProfile(profile,input){if(!profile||typeof profile!=='object')return;const before=JSON.stringify(this.bridgeProfile());if(input!==undefined)this.profileInput=input&&typeof input==='object'?input:null;this.profile=require('./owner-tests.cjs').apply(profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:profile.engine});this.sadisticPage=require('./sadistic-blood-layout.cjs').load(this.profileInput?.exe,this.profile.exeSha256);this.drawSync();this.trace(Profiles.traceLine(this.profile));
   // Script measurements belong to the current session. A new game replaces this evidence even when it has no metrics.
   const folder=this.profileInput?.folder, reader=folder && Profiles.loadEngine(Profiles.engineId(profile.engine))?.dialogueMetrics;
+  /* an engine whose hook places text rows in canvas pixels without saying the canvas reads it from the game's files (core/engine-text-rows.cjs) */
+  {const id=Profiles.engineId(profile.engine),canvas=id&&Profiles.loadEngine(id)?.canvas;if(typeof canvas==='function')require('./engine-text-rows.cjs').canvasReader(id,canvas);}
   if(this.dialogueMetricFolder!==folder || this.dialogueMetricReader!==reader){
    this.dialogueMetricFolder=folder;this.dialogueMetricReader=reader;
    this.dialogueMetrics=reader ? reader(folder) : null;
@@ -190,7 +192,7 @@ class HookNative{
      is shown again so the next game does not start under it */
   const P=this.pastScreen;this.pastScreen=null;clearTimeout(P?.timer);clearTimeout(this.artRecheck);this.artRecheck=null;this.artDates=0;
   if(P?.hidden)this.emit({type:'hookDialog',engine:'pastlines',visible:true});
-  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);require('./engine-log.cjs').reset(this);
+  require('./artemis-dialog-layer.cjs').reset(this);require('./engine-text-rows.cjs').reset(this);require('./engine-log.cjs').reset(this);require('./siglus-draw.cjs').reset(this);
  }
  configure(preferences,state,{restartGiveWay=false}={}){if(this.disposed)return;const namesWas=this.namePlateHideWanted();this.preferences=preferences;if(namesWas!==this.namePlateHideWanted())queueMicrotask(()=>{try{this.drawSync();}catch{}});/* the name plate switch reaches the control file at once */this.windowState=state;this.capGiveWay(restartGiveWay);const pid=Number(state.gameProcessId),hwnd=String(state.gameHwnd||'');this.wanted=(preferences.hookAutoStart||['hook','local'].includes(preferences.maskMode))&&preferences.bindEnabled===true&&preferences.hookProfile!=='off';if(this.nativeRuby&&(this.nativeRuby.pid!==pid||this.nativeRuby.started!==String(state.gameStarted||'')))this.clearNativeRuby();
   const previous=this.target;
@@ -222,7 +224,7 @@ class HookNative{
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
-   }this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal});this.engineDraw?.setHiding?.(this.hidingWanted);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();}
+   }this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal});this.engineDraw?.setHiding?.(this.hidingWanted);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -310,6 +312,7 @@ class HookNative{
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
    if(m.type==='hookChars'){this.charRects(m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}
+   /* engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): the runs the engine left undrawn (draw.sourceHide) become placed names, options and backlog rows (core/siglus-draw.cjs) */if(m.type==='hookEngineDraw'&&m.engine==='siglus'){require('./siglus-draw.cjs').receive(this,String(m.line||''));return;}
    if(m.type==='hookGpuPage'){const page=require('./overlay-placement.cjs').parsePage(m.line);/* #299/#307/#311 (Strawberry Nauts, FSN REMASTERED, ライムライト・レモネードジャム): a page the layer never located (gh=0, nothing awake, no places: the game draws its text another way) says nothing about the text window; taking it for 'window gone' hid the reader's line 0.1 s after each line came, so the box and the game's text were both gone */if(page&&!page.awake&&!(page.glyphHeight>0)&&!page.lines.some(l=>l.rects.length)){if(!this.unseenPageNoted){this.unseenPageNoted=true;this.trace?.('gpu page not located (gh=0): window state ignored');}return;}if(page){this.emit(page);/* the page on screen is the engine's own word on whether its text is shown (a wait marker leaving must not hide the reader's page; no page = text window gone, title) */if(page.armed&&(page.lines.some(l=>l.rects.length)||!page.awake)){/* only the reader's layer follows it: engineDialog stays untouched, or the first line of a page, handed over while the old page fades out, was taken for art text (2026-11-15: every page lost its first line) */this.emit({type:'hookDialog',visible:page.awake,engine:'gpupage'});}}return;}
    if(m.type==='hookTextPos'&&m.engine==='pal_sprite_v1'){this.palPosition(m);return;}
    /* 2026-11-12 the engine's own text window state (KiriKiri ToMe_DIALOG): a line arriving while it is hidden is art text */
@@ -402,7 +405,8 @@ class HookNative{
   else if(m.state==='gone'){if(!all[m.id])return;delete all[m.id];}
   else if(m.state==='dots'&&Array.isArray(m.dots)&&all[m.id]){const t={...all[m.id],dots:[...all[m.id].dots]};for(const d of m.dots.slice(0,256))if(d&&Number.isInteger(d.i)&&d.i>=0&&typeof d.ch==='string'&&d.k===t.kind&&!t.dots.some(o=>o.i===d.i))t.dots.push({i:d.i,ch:d.ch.slice(0,2),h:d.h|0,b:d.b|0,a:d.a|0,x:d.x|0,y:d.y|0,s:d.s|0,k:d.k,path:String(m.path||'').slice(0,8),...(d.at&&typeof d.at.space==='string'&&/^(c|g|[mt]\d{1,5}x\d{1,5})$/.test(d.at.space)?{at:{x:d.at.x|0,y:d.at.y|0,space:d.at.space}}:{})});all[m.id]=t;}
   else return;
-  this.state={...this.state,hookGlyphExtras:all};this.emit(m);
+  const named=this.namePlaced();this.state={...this.state,hookGlyphExtras:all};this.emit(m);
+  /* a name placed in the game's own name window, or taken back: the reader's plate follows */if(named!==this.namePlaced()&&this.sourceHidesName())this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});
   /* 2026-12-08 (ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）, live: the options were blanked and placed, but the game closes its text window
      for a choice, so "no text window" hid the whole reader with them). Options an engine placed on its own canvas are choices on
      screen: the reader stays shown while they are (services/reader.cjs, the same as hookChoices) */
@@ -1800,7 +1804,14 @@ class HookNative{
  /* 2026-11-29 (群友: 人名也会被隐藏; owner: 分引擎) an engine that declares where its speaker name comes from (profile hide.nameChannel) keeps the
     game's own name plate out of the hide; for every other engine, while the game's text is hidden (not read mode, not the game drawing
     the translation itself), the reader shows the speaker it knows just above its own line */
- speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&this.route!=='embed'&&!HookNative.keepsName(this.profile)&&/* draw.hideNames, draw.embedAll (Ren'Py): the engine layer reports the hidden name plate and the reader draws the name at the game's own place (art-text), so no second name above the line */Profiles.get(this.profile,'draw.hideNames',false)!==true&&Profiles.get(this.profile,'draw.embedAll',false)!==true;}
+ /* 2026-12-08 draw.sourceHide with the name bit (2): the engine layer leaves the game's own name undrawn too (SiglusEngine: the name window and a
+    name inside the message), so the reader's plate is the only name on screen, also on the write-back route that otherwise keeps the game's plate */
+ speakerPlate(name){return !!String(name||'').trim()&&this.enabled===true&&(this.route!=='embed'||this.sourceHidesName()&&!this.namePlaced())&&!HookNative.keepsName(this.profile)&&/* draw.hideNames, draw.embedAll (Ren'Py): the engine layer reports the hidden name plate and the reader draws the name at the game's own place (art-text), so no second name above the line */Profiles.get(this.profile,'draw.hideNames',false)!==true&&Profiles.get(this.profile,'draw.embedAll',false)!==true;}
+ /* the engine layer said where the game's own name stands and the reader draws it there (glyphExtra 'placed', kind n): the plate above the line would be a second name */
+ /* the engine layer really leaves the game's name undrawn: the name bit of draw.sourceHide as it reaches the engine, i.e. only while the user's
+    名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs clears the bit otherwise and the game draws its own name: no second name from the reader) */
+ sourceHidesName(){return (Profiles.get(this.profile,'draw.sourceHide',0)&2)!==0&&this.namePlateHideWanted()===true;}
+ namePlaced(){return Object.values(this.state?.hookGlyphExtras||{}).some(v=>v&&v.kind==='n'&&Array.isArray(v.rects));}
  /* the hide layers keep this engine's name plate: only a declaration they act on (today 'inline' with its brackets; the other channels are
     declared ahead of the hide paths that will read them, and until then the reader still shows the speaker, so no name is lost) */
  static keepsName(profile){const h=profile?.hide;return h?.nameChannel==='inline'&&typeof h.nameBrackets==='string'&&h.nameBrackets.length===2;}
@@ -1918,22 +1929,52 @@ class HookNative{
  /* E578 hide probe (live beta38, ダストマニア: a stream that cannot write back left the reader in read mode, so the host never switched it on and the
     generic GDI / glyph hide never ran): while hiding is wanted the selected read-only stream is switched on in the game anyway; the hook
     reports a hidden draw and only then the stream becomes hide-only (hookThreads embeddable+hideOnly) and the normal hide path takes over. */
- probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});}
+ probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});this.syncSourceHide();}
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
  attachTextPath(p){require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
- drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
+ drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
- engineDrawProfile(){const p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;return require('./name-plate.cjs').profile(p,this.namePlateHideWanted());}
+ /* draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function) follows the hide itself: only while MeguLit hides the game's
+    text (this.enabled: bound, 隐藏游戏原文 on, no calibration baseline) does the control file ask for it; read mode and a paused hide get the game's own glyphs */
+ engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
+  const want=Profiles.get(p,'draw.sourceHide',0);
+  if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
+   /* the game draws its own names, options and backlog again: MeguLit's copies go */if(!(mask&14))require('./siglus-draw.cjs').reset(this);}
+  return require('./name-plate.cjs').profile(p,this.namePlateHideWanted());}
+ /* the roles the engine layer may leave undrawn right now: none while the hide is off (read mode, a calibration baseline, not bound); a choice (4) or a
+    backlog row (8) only when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas: the
+    backlog rows through the shared backlog channel, docs/hide-layers.md), else the player would see nothing where the options or the backlog are. The
+    dialogue (1) and the name (2) need neither: the reader's own line and plate show them */
+ /* draw.sourceHideProbe (RealLive): the engine's text stream cannot write back, so the reader stays out until the stream is hide-only, and it only
+    becomes hide-only once the engine layer left a line undrawn. While the hide probe runs (probeHide: 隐藏游戏原文 on, the selected stream read-only)
+    the dialogue and the name are asked for, so that first hidden line can happen */
+ sourceHideWanted(p=this.profile){let mask=Profiles.get(p,'draw.sourceHide',0);if(!(mask>0))return 0;
+  if(this.enabled!==true){if(this.probing!==true||Profiles.get(p,'draw.sourceHideProbe',false)!==true||this.preflight)return 0;mask&=3;}
+  if(mask&12&&!(this.ownTextFn?.()===true&&p?.engine==='siglus'&&require('./siglus-draw.cjs').canPlace(this)))mask&=3;return mask;}
+ /* the hide switched, or what can be placed changed, since the control file was written (configure, a game start that set enabled after its first drawSync) */
+ syncSourceHide(){if(this.disposed||!(Profiles.get(this.profile,'draw.sourceHide',0)>0)||this.sourceHideWanted()===this.sourceHideSent)return;this.drawSync();}
+ /* draw.layerRoles as the hook gets it (Artemis, native/megulithook/Artemis.cpp): "auto" becomes the layers the engine layer reads out of
+    this game's scripts (none when it reads nothing), and name / choice entries go out only while the reader is hiding the game's text:
+    the hook blanks whatever layer it is given a role for, so the lines are the switch. probe entries blank nothing and always go out. */
+ /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
+ hookDrawProfile(){return this.layerRoleProfile(this.engineDrawProfile());}
+ layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
+ layerRoleProfile(profile){const roles=profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return profile;
+  const folder=this.profileInput?.folder,reader=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.layerRoles;
+  if(roles.includes('auto')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
+  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>hiding||/=probe$/.test(r));
+  return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
+ syncLayerRoles(){const roles=this.profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
     An engine path that reads a name key outside engineDrawProfile() asks this first */
  namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}
- ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),hiding:this.hidingWanted===true});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
+ ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.hookDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),hiding:this.hidingWanted===true});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  /* KiriKiri and Ren'Py read the same control file (%TEMP%\MeguLit\draw\<pid>.txt): a profile that turns draw.* on reaches a process
     bound before the profile came with its next line */
  engineDrawLine(rec){if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid);}

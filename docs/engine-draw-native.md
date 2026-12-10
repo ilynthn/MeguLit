@@ -123,6 +123,7 @@ watcher 安装后继续每两秒刷新；撤权、控制文件缺失或读取失
     4. 做法【推测，未验证】：不改调用方的字符串，在钩子里按段调原函数——日文段直接调原 add_msg；带注音的底字前后包「开始 / 结束注音」（用引擎的 assign 写读音，不自己写字符串内存）；中文段前调一次换行、把 msg+0xf0 临时改小、调原 add_msg、再改回。所有段都传同一个溢出指针
   - 风险【推测】：现有 LunaHook Siglus 写回在更早的 VM 字符串上替换，两条路同时开会换两次，接入时要二选一；中文加进同一块文字区会更早溢出换页（这正是想要的行为，但要店主看一次长句）；把读音写进 msg+0x14c 必须用引擎的 assign（读音超过 7 个字会分配堆内存）
 - 没做：按钮 / 系统菜单（Siglus 的系统菜单多是图片按钮，不走 moji，【推测】）；竖排注音（现在只按 x 配底字）
+- 2026-12-08 实机（CLANNAD 1.1.134.0）：LunaHook 的 Siglus 钩子就挂在 add_msg 里（括号判断处有一条内联钩子），等它插完再扫描镜像，签名每次都报 `off: no bracket check`，所以上面的钩子此前在真实进程里从没装上过。现在 `Siglus::attach_function` 第一句先 `SiglusDraw::Prepare` 扫描，再插 LunaHook 的钩子。屏幕原点的推测成立（正文区 `ox=252 oy=788`，和截图一致）。源头隐藏、逐版本读码表见 [engine-siglus-embed.md](engine-siglus-embed.md)
 
 #### 店主测试清单（SiglusEngine：CLANNAD、Summer Pockets）
 

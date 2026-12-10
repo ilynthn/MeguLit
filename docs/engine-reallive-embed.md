@@ -1,0 +1,72 @@
+# RealLive 内嵌读码表
+
+RealLive 的对话框文字怎么读、怎么让游戏不画原文，按引擎版本逐版登记。改 RealLive 的钩子、给一部 RealLive 游戏开 Seed 之前读这一篇。逆向只读本机的原版 exe（静态，capstone 反汇编），夹具只存匹配要用的代码窗口（`validation/fixtures/engine-sigs/reallive-draw.json`）。
+
+## 两条通道
+
+| 通道 | 位置 | 做什么 | 开关 |
+|---|---|---|---|
+| 文本流 | LunaHook 的 "RealLive" 钩子，挂在画字例程第一条指令（第一次 `GetGlyphOutlineA` 时由 `ebp` 找到；`native/megulithook/Reallive.cpp`，参数和上游一样） | 读每个字（大端 Shift-JIS），按调用方（上下文 = 返回地址）和入口处的 `esp`（split）分流；**只读，不能写回** | 总开 |
+| 画字 | 同一个画字例程 +0x30（`push ebx`；`native/megulithook/RealliveDraw.h`、`RealliveDrawSig.h`，按结构找，不写死地址） | 每个字的调用方（= 哪个文字区）、字、笔位、目标面；按角色把字换成全角空格 | `draw.sourceHide` / `draw.roles`，默认关 |
+
+文本流不能写回，所以以前 RealLive 只能读：通用 GDI / 字形隐藏探测也藏不住（引擎把字形缓存在自己手里，2026-12-08 智代アフター实机日志 `hide probe off RealLive`），正文和名字一直是游戏原文。
+
+## 画字例程
+
+`drawChar(dst, 0, w, h, ch, x, y, …)`，cdecl，无帧指针。先看字体设置有没有变（变了刷新），再在引擎自己的字形缓存里找这个字，找不到才 `GetGlyphOutlineA` 栅格化，最后贴进 `dst`。`ch` 是大端 Shift-JIS 数（`0x82a0`），`x` / `y` 是 `dst` 里的笔位。
+
+```
+sub esp,10h; push A; push B; call changed?; add esp,8; test eax,eax; jz +17h; call refresh; push A; push B;
+call copy; add esp,8; push ebx; push ebp; push esi; lea eax,[esp+18h]; push edi; mov edi,[esp+34h]
+```
+
+钩子在 +0x30（`push ebx`）：那里 `esp` 比入口低 0x10，调用方返回地址 `[esp+10h]`，`dst` `[esp+14h]`，`ch` / `x` / `y` 在 `[esp+24h]` / `+28h` / `+2Ch`。LunaHook 的钩子已经在第一条指令读过这个字，所以把 `[esp+24h]` 换成 `0x8140` 只影响画出来的字，读到的文本还是原文。
+
+## 调用方 = 文字区
+
+每个 `call drawChar` 是一种排版（两个版本都是 11 个）。调用方在调用前从拥有者对象取目标面和尺寸，按这个认：
+
+| 种类 | 怎么认 | 是什么 | 角色 | `srcHide` 位 |
+|---|---|---|---|---|
+| type | 调用前 40 字节取消息窗的面 `[obj+14h]`、尺寸 `[obj+368h]` / `[obj+36Ch]`；前 72 字节取笔位 `[win+90h]` / `[win+94h]` | 逐字打字（正在显示的这一句） | line | 1 |
+| page | 同一个面；字从记录 `{word x, word y, word ch}` 里读（`mov r16,[reg+4]`） | 整页重画：消息窗里显示的回想页、关回想 / 关菜单 / 读档后恢复的那一页 | 无 | 不隐藏 |
+| string | 同一个面，其余的那一个（一个循环画一串，调色板颜色） | 往消息窗里画的一串（还没见到实机内容） | 无 | 不隐藏 |
+| name | 名字窗的面 `[obj+1Ch]`、`[obj+20h]` / `[obj+24h]`，离 type 比离 page 近 | 名字窗的实时名字（双字节、单字节各一个） | name | 2 |
+| pgname | 同一个面，离 page 比离 type 近（和整页重画在同一个函数里） | 整页重画时的名字：回想页条目的名字、恢复页的名字 | 无 | 不隐藏 |
+| 其他 | 全局表、普通字串 | 不是对话框（两个版本各 4 个） | 无 | 不隐藏 |
+
+page 和 pgname 不隐藏：它们也画回想页（2026-12-08 实机），而 MeguLit 还没有在 RealLive 回想页原位画字（回想通道 kind `b` 没接），留空了回想就是空的（#2075 审查）。代价：关回想 / 菜单、读档后恢复的那一页到下一句之前是游戏原文。两类分不开以前就这样。string 没有角色：它画的东西（可能是消息窗里列出的选项）还不知道。版本差分的 `draw.viaRoles`（`#role <调用点 rva>=<角色>`）可以给任何调用方指定角色，覆盖按结构认的结果。
+
+## 源头隐藏和回报
+
+- 控制文件 `#cfg … srcHide=<位>`：1 正文、2 名字（4 选项、8 系统在 RealLive 上还没有调用方对应）。角色在位里的字换成 `0x8140`；空白、控制码、不是这 11 个调用方的返回地址都不动。
+- **文本流不改**：`Reallive.cpp` 只多两行（引入 `RealliveDraw.h`、attach 时先读镜像），"RealLive" 钩子的参数、分流和上游逐条相同，开不开键都一样。
+- 正文第一字隐藏时写 `MeguLit_SRCHIDE hit engine=reallive stream=<例程>:<返回地址 - 模块基址>:<钩子处 esp + 0Ch> n=<个数>`，这就是上游给这个字的文本流键（上游的 split 比入口处 esp 小 4：2026-12-08 实机第一次按入口 esp 报成 `19fd84`，上游流是 `19fd80`，桥接对不上，流一直只读；改后对上，流变成隐藏专用）（例如实机选中的台词流 `415b00:9a595:19fd80`，`9a595` 是打字调用点 `9a590` 的返回地址）；换了一条流立刻再报，同一条流最多一秒一次。HookBridge（`SourceHideHit`）把它点名的那条流变成隐藏专用（`embed` + `hideOnly`，不写回），通用 GDI / 字形探测对它停手；流还没出现时先记下，出现时补上。名字流、回想流（role 2 / 3）、能写回的流不受影响。阅读层接手画这一句。
+- 开关默认关（2026-12-08 转正合并：完整 MeguLit 实机没全过之前引擎层不打开，所有 RealLive 游戏和以前一样）。要打开，在这部游戏的版本差分（`The Seed/reallive/<游戏>/versions/<exe 的 SHA-256>.json`）`settings.draw` 里加 `"sourceHide": 3, "sourceHideProbe": true`，重启游戏生效。文本流本来只读，阅读层要等流变成隐藏专用才开始隐藏；可流要等第一句真被留空才变。所以「隐藏游戏原文」开着、选中的流还只读时（hook-control 打开隐藏探测），`HookNative.sourceHideWanted` 就下发正文和名字两位；探测停（隐藏关掉）就撤；校准要看原文时不下发。别的引擎（`sourceHideProbe` 默认 false）照旧只在阅读层隐藏时下发。
+- 名字隐藏后由阅读层的名牌显示说话人（`HookNative.speakerPlate`，位 2）；说话人来自剧本（`services/original-engines/reallive.cjs` 的 `speaker`，例如 `SEEN0628` 的 `【朋也】「やっと、ひとりで回らせてもらえるようになったよ」`）。名字窗的屏幕位置还没有，名字不画在名字窗原位。
+- 记录（`roles=1` 时）：`ToMe_DRAWRUN engine=reallive run=N site=<rva> role=<角色|-> kind=<type|page|string|name|pgname|-> dst= n= x0= y0= x1= y1= [hid=1] text=`。装上时一行 `on: draw <rva> hook <rva> sites=<rva>:<t|p|s|n|g>,…`；签名对不上时 `off: <原因>`，钩子不装，一切照旧。
+
+## 读码表（按 exe 版本）
+
+| 版本 | 作品（样本） | 画字例程 | type | page | string | name | pgname | 其他 |
+|---|---|---|---|---|---|---|---|---|
+| 1.3.5.4 | 智代アフター ～It's a Wonderful Life～（智代After） | `0x415b00`，钩 `0x415b30` | `9a590` | `c2972` | `999ff` | `993b3`、`9946b` | `c2bf1`、`c2c27` | `1cea1`、`1ceed`、`cf8f8`、`cfc51` |
+| 1.4.8.8 | 鬼畜眼鏡（鬼畜眼镜） | `0x410000`，钩 `0x410030` | `116570` | `818f7` | `1159a5` | `11534a`、`11541a` | `81ce1`、`81d17` | `264a1`、`264ed`、`8da2d`、`8ddb0` |
+
+（调用点是 rva。）
+
+实机（1.3.5.4，2026-12-08，HookBridge 直连，不是完整 MeguLit）：`9a590` 是逐字打字；`c2972` 画回想页，也画关回想后恢复的那一页；`993b3` 是实时名字，`c2c27` 是回想页条目和恢复页的名字。`#role` 标注、`srcHide=3` 时消息窗和名字窗都是空的，记录全是 `hid=1`、原文完整（那一轮 `c2972` / `c2c27` 也藏了，回想页是空的，所以现在不藏这两类）。按结构认出的结果和实机标注一致。1.4.8.8 只有静态。
+
+## 测试
+
+- `node --test validation/reallive-source-hide.test.cjs`：两个版本的签名、调用方种类和角色（只有 type、name 有角色）、差一点的不认、原生头文件和夹具同步、引擎层的键、探测期间下发 / 撤掉 `srcHide`、回报的流键和上游一致、`Reallive.cpp` 的钩子参数和上游一样。
+- `native\megulithook\selftest\run-reallive.cmd`（x86，无游戏）：同一份窗口上的 C++ 签名、隐藏闸门（每个掩码；`srcHide=3` 时整页重画和它的名字不变；`#role` 覆盖）、回报（流键、一次、换流再报）、控制文件。
+- 新版本先跑 `node tools/engine-sigs/reallive-draw.cjs <exe>`；对得上再 `node tools/engine-sigs/reallive-draw-fixture.cjs add <名字> <exe>` 和 `… header`。
+
+## 没做 / 未验证
+
+- 完整 MeguLit 下的实机（阅读层画正文、名牌、`SRCHIDE` 回报后流变成隐藏专用、快进、读档、回想）：未验证。
+- 每句的台词流是不是同一条（`esp` 不变）：实机那一轮打字流的键一直是 `415b00:9a595:19fd80`；换流时回报会再点名新流，没实测。
+- 回想页、恢复页：不藏（见上）。回想通道接上、或能把回想页和恢复页分开以后再藏。
+- 选项：RealLive 的选项窗还没认出来，不隐藏。
+- rlBabel 版本（`InsertRlBabelHook`）不走这条路。
