@@ -32,6 +32,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
+ ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
@@ -78,6 +79,9 @@ function krkrControlText(cfg,entries){
  /* draw.hideNames: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so a line
     of KiriKiri's alone goes after their #role lines (validation/engine-draw-control-order.test.cjs) */
  if(cfg.hideNames===true)lines.push('#hidename');
+ /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
+    goes after their #role lines */
+ if(cfg.backlogSignal===true)lines.push('#backlog');
  /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
@@ -115,6 +119,7 @@ class EngineDraw{
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true
+  ||this.cfg.backlogSignal===true
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */

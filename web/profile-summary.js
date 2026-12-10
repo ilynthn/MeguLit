@@ -116,6 +116,7 @@ const settingNames = {
  'draw.kemcoSprites':'采集 KEMCO 文字精灵',
  'draw.unityUiHide':'Unity 正文改为渲染层隐藏',
  'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
+ 'draw.backlogSignal':'引擎上报回想页开关',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
  'draw.embed':'游戏内嵌原文与注音',
