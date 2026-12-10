@@ -8,6 +8,7 @@
 // is written; apply() moves the replaced files into the backup folder; restore() puts every one back.
 const fs=require('node:fs'),fsp=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {languageHint,launcherLanguage,isLauncher,localLaunchers,preferJapaneseLauncher}=require('./launcher-language.cjs');
+const programFiles=require('./game-program-files.cjs');
 
 const BACKUP_DIR='.megulit-japanese-import',STAGING_DIR='.megulit-japanese-staging',ADAPTER='original-files';
 const npa=()=>require('./japanese-import-npa.cjs');
@@ -136,6 +137,9 @@ async function plan(gameDir,source,executable,{archiveOnly=false}={}){
   if(target){if(!(await same(from,path.join(gameDir,target))))replace.push({file:target,from,size:stat(from).size});}
   else{const size=stat(from)?.size||0;addedBytes+=size;add.push({file:rel,from,size});}}
  for(const rel of ours)if(!them.has(rel.toLowerCase())&&OVERRIDE(path.basename(rel)))remove.push({file:rel,size:stat(path.join(gameDir,rel))?.size||0});
+ /* 2026-12-10 恶性 (Fate/stay night REMASTERED): a release whose program or DLL needs Steam (or another licence) the
+    player's copy does not need is never laid over the player's programs; it is set up as its own copy, as for another build (E338) */
+ if([...replace,...add].some(r=>programFiles.addsLicence(r.from,path.join(gameDir,r.file))))return {separate:separatePlan(gameDir,source,info)};
  if(addedBytes>MAX_ADDED)throw Error('IMPORT_TOO_LARGE');
  const launchers=theirs.filter(r=>!r.includes(path.sep)&&isLauncher(r)).sort((a,b)=>(stat(path.join(root,b))?.size||0)-(stat(path.join(root,a))?.size||0));
  const installed=[...new Set([...launchers,...ours.filter(r=>!r.includes(path.sep)&&isLauncher(r))])];

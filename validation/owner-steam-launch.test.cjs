@@ -16,7 +16,7 @@ function harness(t,{running=false,waitError=false,confirmError=false,policy=true
   '../core/steam-owned.cjs':{launchAppid:()=> '1173010',partOf:()=>null,installPrograms:()=>[path.join(root,'Sibling.exe')]},
   '../core/owner-tests.cjs':{launchPolicy:()=>policy?'private-steam':null,resolve:async()=>token,revoke:()=>record('revoked')},
   '../core/profiles/index.cjs':require('../core/profiles/index.cjs'),
-  './game-language.cjs':{originalExecutable:()=>({blocked:false})},'./locale-launch.cjs':{requiresAdministrator:()=>false},
+  './patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable:()=>({blocked:false})},'./locale-launch.cjs':{requiresAdministrator:()=>false},
   './shared-adaptation.cjs':{importFor(){}},'./steam-companion.cjs':{launchArgs:()=>null},
   '../core/owner-steam-direct.cjs':{async prepare(args){assert.equal(args.token,token);args.signal.addEventListener('abort',()=>{stopped=true;},{once:true});await prepareHook?.(args);if(args.signal.aborted)throw Error('OWNER_STEAM_CANCELLED');record('prepared');return prepared;}},
   '../core/glyph-dots.cjs':{earlyStart:()=>null,wanted:()=>true},'../core/locale-emulator.cjs':{x86:()=>false},

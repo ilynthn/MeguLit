@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const programFiles=require('../core/game-program-files.cjs');
 const SUFFIX='.megulit-zh', MODIFIED='.megulit-ja-modified';
 const samePath=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
 const excluded=/^(?:saves?|savedata|savegames?|profiles?|userdata|manual|bgm|wav|koe|mov|movie|voice|license)(?:$|[._ -])|(?:\.sav|\.save|\.dat\.save|\.megulit-.+)$/i;
@@ -84,6 +85,9 @@ function analyze(gameDir,patchedExe='',engine=''){
    // DLLs loaded by the translated host can stay beside a separate original. Common DLLs
    // are swapped only when the backup provides their original bytes.
    const picked=files.filter(f=>!/\.exe(?:\.manifest)?$/i.test(f)||f===exe||f.toLowerCase()===exe.toLowerCase()+'.manifest');
+   /* 2026-12-10 恶性 (Fate/stay night REMASTERED): a backup holding the Steam program and steam_api64.dll the translation
+      replaced is not swapped in; the game would then only start through Steam (core/game-program-files.cjs) */
+   if(picked.some(f=>programFiles.addsLicence(path.join(backup,f),resolveIn(gameDir,f)))){incomplete='PATCH_ORIGINAL_NEEDS_LICENCE';continue;}
    const kind=patchDlls.length?(picked.some(f=>!/\.exe$/i.test(f)&&(!regular(resolveIn(gameDir,f))||hash(resolveIn(gameDir,f))!==hash(path.join(backup,f))))?'mixed':'host-dll'):'file-backup';
    candidates.push({backup,files:picked,exe,critical,kind,patchDlls,score:mirrored*4+Number(named)*2+rank(exe)});
   }
@@ -214,4 +218,10 @@ function toTranslated(root,id,gameDir){
  s.active='switching-zh';save(root,id,s);
  restore(root,id,gameDir,s);return status(root,id,gameDir,s.patchedExe);
 }
-module.exports={detect,status,toJapanese,toTranslated,resolveIn,gameDirectory,diagnostic,SUFFIX};
+/* 2026-12-10 恶性 (Fate/stay night REMASTERED): a switch an earlier version made that put a program file needing Steam (or
+   another licence) over the player's own. Such a switch is no longer made; the launch puts the player's files back first. */
+function replacedProgram(root,id){
+ let state;try{state=readState(root)[id];}catch{return false;}
+ return !!state&&state.active!=='zh'&&(state.files||[]).some(f=>f.hadPatched&&programFiles.isProgram(f.rel)&&regular(f.target+SUFFIX)&&programFiles.addsLicence(f.target,f.target+SUFFIX));
+}
+module.exports={detect,status,toJapanese,toTranslated,replacedProgram,resolveIn,gameDirectory,diagnostic,SUFFIX};

@@ -28,7 +28,7 @@ function bridge({fail='',match=false}={}){
   './library.cjs':{signature:()=>({size:1}),matchGame:()=>match?existing:null},
   '../core/library-title.cjs':require(path.join(sourceRoot,'core/library-title.cjs')),
   './series.cjs':{autoGroup(){events.push('series');}},
-  './game-language.cjs':{originalExecutable(){events.push('mutation');if(fail==='mutation')throw Error('DB_MUTATION_FAILED');return {saved:true};}}
+  './patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable(){events.push('mutation');if(fail==='mutation')throw Error('DB_MUTATION_FAILED');return {saved:true};}}
  }).dispatch;
  return {dispatch,events,queued};
 }

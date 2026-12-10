@@ -27,7 +27,7 @@ function harness(t,options={}){
   '../core/owner-tests.cjs':options.resolveHook?{...O,resolve:async(...args)=>{const token=await O.resolve(...args);await options.resolveHook();return token;}}:O,
   '../core/profiles/index.cjs':P,'../core/library-mode.cjs':{libraryOnly:()=>false},'./import-source.cjs':{backfill(){},targetOf:()=>null},
   './embedded-japanese-jobs.cjs':{reserveLaunch:()=>({release:()=>record('lease-release')})},'./background-games.cjs':{foreground:async()=>{},unmute:async()=>{await options.unmuteHook?.();}},
-  '../core/steam-owned.cjs':{launchAppid:()=>''},'./game-language.cjs':{originalExecutable:()=>({blocked:false})},'./shared-adaptation.cjs':{importFor(){}},
+  '../core/steam-owned.cjs':{launchAppid:()=>''},'./patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable:()=>({blocked:false})},'./shared-adaptation.cjs':{importFor(){}},
   './locale-launch.cjs':{requiresAdministrator:x=>!!options.elevated&&x===f.launcher},'../core/locale-emulator.cjs':{x86:()=>false},
   './game-process.cjs':{gameProcess:async()=>options.running?'focused':'absent',gameProcesses:async(root,exe)=>{assert.equal(root,f.root);assert.equal(exe,f.exe);record('query',exe);return [{pid:42,started:'actual-child-fixture'}];}},
   './game-readiness.cjs':{startProcess:async(file,args,cwd)=>{record('start',file,[...args],cwd);return {pid:41,exit:null};},waitForVisibleGame:async(query,settings={})=>{record('wait',settings.timeout);await query();await options.waitHook?.();return options.unverified?{pid:null,unverified:true}:{pid:42};}},
