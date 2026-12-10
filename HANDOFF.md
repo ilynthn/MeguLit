@@ -233,3 +233,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 卷页纸背质感：纸背比正面暗、带纸纹，折线旁圆柱明暗随卷曲半径变，底页投影随掀起加深，纸背隐约透出镜像的正面文字（叠在 #2036 上） | — | t3/page-curl-paper | 12-08 | 等 CI #2094（叠在 #2036 上） |
 | 魚魚棟 · Claude | 名字牌隐藏总开关：设置 → 读取与显示「名字牌也换成 MeguLit 的字」（默认关）是所有引擎隐藏名字牌的唯一入口，内核 core/name-plate.cjs 统一把关；阅读层画的名字可点读 | — | t3/name-plate-switch | 12-08 | 等 CI #2106（叠在 #2072 上） |
 | 魚魚棟 · Claude | profile-avatar-dialog.test 偶发 Failed to fetch dynamically imported module：查根因；测试服务器和 Edge 驱动把模块请求失败（URL、状态码、网络错误）写进报错 | — | t3/avatar-dialog-fetch-flake | 12-08 | 等 CI #2111 |
+| 魚魚棟 · Claude | Wine 读取夹具工作流按 runtime.json 下载 base 包（#2104 后写死 v1.0.0 导致 sha256 校验必挂） | — | t3/wine-smoke-runtime-tag | 12-10 | 等 CI #2127 |
