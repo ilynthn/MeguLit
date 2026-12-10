@@ -98,7 +98,7 @@ test('owner 06:05:27: glyph fragments and an unarmed observer do not take over t
 
 test('native character rows have one reader view and place its Chinese below the current Japanese', async t => {
   let chromium;
-  try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); }
+  try { ({ chromium } = require('./helpers/playwright.cjs')); }
   catch { t.skip('no playwright-core'); return; }
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -158,7 +158,7 @@ test('placement: the real line 25, then the clear: the placement lets it go; the
 /* the real sequence on the reader page (headless Edge): MeguLit draws each line on the game's place; at each click the reader's
    line goes (as the recording shows) and the game clears its layer; nothing may come back before the next line */
 test('replay 02:57Z: no line comes back after a click, the reader keeps drawing every line (before: it did come back)', async t => {
-  let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { t.skip('no playwright-core'); return; }
+  let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { t.skip('no playwright-core'); return; }
   const code = fs.readFileSync(path.join(root, 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:100px;bottom:20px;width:700px;height:150px}
 .sentence-text{font-size:22px}.megulit-cn-row{display:block;font-size:20px}</style></head><body><main><div class="sentence-window megulit-hook-reader">
@@ -210,7 +210,7 @@ test('replay 02:57Z: no line comes back after a click, the reader keeps drawing 
 
 test('18:34 native clear and wrapped line keep the translation off the fallback box on every paint', async t => {
   let chromium;
-  try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); }
+  try { ({ chromium } = require('./helpers/playwright.cjs')); }
   catch { t.skip('no playwright-core'); return; }
   const [first, clear, wrapped] = require('./fixtures/games/fata-morgana/translation-page-turn.json');
   const { p, feed } = placementRig();

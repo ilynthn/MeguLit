@@ -118,7 +118,7 @@ test('confirming the name releases replacement and consecutive TMP dialogue whil
 });
 
 let chromium;
-try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'playwright-core'));}catch{}
+try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 test('all six labels paint horizontal ruby above and centered 70% Chinese below their own ink',{skip:!chromium},async t=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  t.after(()=>browser.close());

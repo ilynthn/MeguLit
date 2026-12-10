@@ -9,7 +9,7 @@ test('hook-reader fills a page row by its text and keeps it', () => {
   assert.match(s, /b\.pageTranslationFill=\(text,tr\)=>\{const k=pageKey\(text\)/);
   assert.match(s, /\.megulit-page-lines \.megulit-page-tr\{display:block;min-height:/, 'the row keeps its room before it fills');
 });
-let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('page lines without a translation are asked by text and filled; the Japanese does not move', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

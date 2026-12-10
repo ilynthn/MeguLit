@@ -9,7 +9,7 @@
    then the next line anchored: its translation is whole and at the user's size. */
 const fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({ chromium } = require('../../../helpers/playwright.cjs')); } catch {}
 const mod = f => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'web', 'reader', 'modules', f), 'utf8');
 /* the reader's own place (no anchor) is low: its translation ends past the game client's bottom (102 + 863 = 965) */
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--megulit-gal-cn-size:28px}.sentence-window{position:fixed;left:100px;top:930px;width:1100px}

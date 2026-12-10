@@ -14,7 +14,7 @@ test('service: a guard request is answered from the cache or the fallback chain 
   assert.ok(emitted.some(e => e.args?.[0] === '「うん、元気元気～」' && e.args[1] === '“嗯，好得很～”' && e.args[2] === 'guard'), JSON.stringify(emitted));
   assert.ok(emitted.some(e => e.args?.[0] === '「？？？　例のイベントって？」' && e.args[1].startsWith('机翻:')));
 });
-let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('reader: every line has a translation within 3 s (request lost, answer late, no answer at all -> faint placeholder)', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

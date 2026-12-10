@@ -5,7 +5,7 @@
    must stay hidden, and show again when the attribute goes. Real browser (headless Edge), skipped without playwright-core. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP dialog hidden button (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP dialog hidden button (no playwright-core)'); process.exit(0); }
 const css = ['app.css', 'game-dialog.css', 'launch-plate.css'].map(f => fs.readFileSync(path.join(__dirname, '..', 'web', f), 'utf8')).join('\n');
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

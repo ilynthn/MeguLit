@@ -34,7 +34,7 @@ test('the capsule button is labelled as tucking, in three languages, and only th
  assert.match(js,/hide:'收起'/);assert.match(js,/hide:'Tuck'/);assert.match(js,/hide:'しまう'/);
 });
 
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const BASE='http://megulit.test/web/reader/index.html';
 function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#3a5a8a}.sentence-window{position:fixed;left:80px;right:80px;bottom:36px;height:150px}
 .sentence-text{font:28px sans-serif;color:#fff;padding:24px}.megulit-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:500px;background:#222}</style></head>

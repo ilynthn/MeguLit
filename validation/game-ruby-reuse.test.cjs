@@ -32,7 +32,7 @@ const { GameRuby } = require('../core/game-ruby.cjs');
 const { LocalLearning } = require('../core/learning-native.cjs');
 const { annotations, withGameRuby } = require('../web/reader/modules/furigana.js');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'playwright-core')); } catch {}
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 
 // Replay the installed SudachiDict Full 20261015 surface/reading pairs.
 const rows = [

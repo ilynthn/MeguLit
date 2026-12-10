@@ -15,7 +15,7 @@ test('choice finder: r30 candidates (dialogue pieces and an effect frame) are no
   assert.equal(HookNative.interleaved('り困ますり困わま、すり困わますり、困わますり、わます、わ'), true);
   assert.equal(HookNative.interleaved('まだ頭がはっきりされてないのかしら。'), false);
 });
-let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('options drawn hidden one after the other are all drawn from their placement', { skip: !chromium && 'no playwright-core' }, async () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

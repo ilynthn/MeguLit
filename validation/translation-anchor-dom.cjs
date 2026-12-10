@@ -3,7 +3,7 @@
 // Explicit, short browser QA. No app, game, server, native host or screenshot capture.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), os = require('node:os');
 if (process.env.MEGULIT_ANCHOR_DOM !== '1') throw new Error('Set MEGULIT_ANCHOR_DOM=1 only when browser QA is scheduled');
-const { chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core');
+const { chromium } = require('./helpers/playwright.cjs');
 const root = process.env.MEGULIT_ANCHOR_TARGET || path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'web/reader', name), 'utf8');
 const gal = read('modules/gal.js'), start = gal.indexOf('  const style = document.createElement(');

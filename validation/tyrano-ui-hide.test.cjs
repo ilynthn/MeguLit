@@ -5,7 +5,7 @@
    reader draws their text in place. Independently authored DOM (the class names TyranoScript gives these elements), the real
    page script, and its reports through the real WebTextPath -> HookNative.charRects -> OverlayPlacement chain. */
 const test=require('node:test'),assert=require('node:assert/strict');
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const domTest=(name,fn)=>test(name,{skip:!chromium&&'playwright-core unavailable'},fn);
 const W=require('../core/text-paths-web.cjs'),{HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
 let browser;

@@ -7,7 +7,7 @@ const test = require('node:test');
 
 let chromium;
 try {
-  ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core'));
+  ({ chromium } = require('./helpers/playwright.cjs'));
 } catch {}
 
 const html = `<!doctype html><meta charset="utf-8">

@@ -24,7 +24,7 @@ const { OverlayPlacement } = require('../core/overlay-placement.cjs');
 const gal = fs.readFileSync(path.join(__dirname, '..', 'core', 'gal-native.cjs'), 'utf8');
 assert.ok(/placement\?\.page\(message,\{replaced:this\.hooks\?\.originalReplaced\?\.\(\)===true\}\)/.test(gal), 'gal-native passes whether the original is replaced');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('PASS page elsewhere (node; DOM skipped: no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('PASS page elsewhere (node; DOM skipped: no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{background:rgb(60,80,100)}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="char-token">紙</span><span class="char-token">か</span><span class="char-token">ら</span></div><div class="megulit-cn-row">从信纸</div></div></main>

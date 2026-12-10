@@ -6,7 +6,7 @@
    regions as the overlay does. Every line's first character must be inside a reported region. Headless Edge. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP (no playwright-core)'); process.exit(0); }
 const dir = path.join(__dirname, '..', 'web', 'reader', 'modules');
 const placeCode = fs.readFileSync(path.join(dir, 'text-place.js'), 'utf8'), hitCode = fs.readFileSync(path.join(dir, 'interaction.js'), 'utf8');
 const P = 30, H = 34; let y = 40;

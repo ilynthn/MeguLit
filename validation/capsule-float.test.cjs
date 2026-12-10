@@ -40,19 +40,19 @@ test('the capsule tooltips go through the shared tip component, in three languag
  assert.doesNotMatch(js,/(^|[^:])\/\/(?!\S*\.)/m,'no // line comments');
 });
 
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const BASE='http://megulit.test/web/reader/index.html';
-function harness(){return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#22252e}#game{position:fixed;left:${game.x}px;top:${game.y}px;width:${game.w}px;height:${game.h}px;background:#3a5a8a}
+function harness(css=''){return `<!doctype html><html><head><meta charset="utf-8"><style>${css}body{margin:0;background:#22252e}#game{position:fixed;left:${game.x}px;top:${game.y}px;width:${game.w}px;height:${game.h}px;background:#3a5a8a}
 .sentence-window{position:fixed;left:${game.x+60}px;width:${game.w-120}px;top:${game.y+game.h-170}px;height:140px}.sentence-text{font:26px sans-serif;color:#fff;padding:20px}
 .megulit-cn-dialog{position:fixed;inset:0;margin:auto;width:600px;height:460px;background:#222}</style></head>
 <body class="megulit-ui-translation megulit-gal-bound"><div id="game"></div><div class="sentence-window"><div class="sentence-text"><span class="char-token">今日は、いい天気ですね。</span></div></div>
 <script>window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};
 window.__megulitChinese={galLayoutInfo:()=>({clientX:${game.x},clientY:${game.y},clientWidth:${game.w},clientHeight:${game.h}}),toggleBacklog(){},toggleGalMenu(){let d=document.querySelector('.megulit-cn-dialog');
  if(d){d.remove();return;}d=document.createElement('dialog');d.className='megulit-cn-dialog';d.dataset.menuTab='misc';d.innerHTML='<section data-menu-category="misc"></section>';document.body.append(d);d.show();}};</script></body></html>`;}
-const page=(name,fn,saved)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
+const page=(name,fn,saved,css)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const ctx=await browser.newContext({viewport:{width:1280,height:720}});const p=await ctx.newPage();
-  await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness()});
+  await p.route('http://megulit.test/**',route=>{const u=new URL(route.request().url());if(u.pathname==='/web/reader/index.html')return route.fulfill({contentType:'text/html',body:harness(css)});
    const f=path.join(root,decodeURIComponent(u.pathname));return fs.existsSync(f)?route.fulfill({path:f}):route.fulfill({status:404,body:''});});
   await p.goto(BASE,{waitUntil:'load'});
   const boot=async()=>{for(const m of ['interaction','tip','capsule'])await p.addScriptTag({content:read('web/reader/modules/'+m+'.js')});
@@ -80,6 +80,15 @@ page('dragging A off the game floats it there, remembers the spot after a reload
  r=await rect(p);assert.equal(await p.evaluate(()=>window.__megulitCapsule.state().out),false);
  assert.ok(!outsideGame(r)&&r.y-game.y>=10&&r.y-game.y<=20,'back on the game it docks to the top again: '+JSON.stringify(r));
 });
+
+/* PR #2078 CI: the runner's font made the island 480.27 px wide; the pull-in kept room for offsetWidth (480) and the island
+   ended 0.27 px past the screen edge. An island of a fractional width is kept fully on the screen. */
+page('an island of a fractional width dropped at the right edge is pulled in far enough to open fully on the screen',async p=>{
+ const r=await rect(p);await drag(p,{x:r.x+r.w/2,y:r.y+r.h/2},{x:1270,y:60});
+ const isl=await p.evaluate(()=>document.querySelector('#mg-cap .mg-cap-s').getBoundingClientRect().toJSON());
+ assert.notEqual(isl.width%1,0,'the island is laid out at a fractional width: '+JSON.stringify(isl));
+ assert.ok(isl.left>=10&&isl.right<=1270,'pulled in far enough for the island to open on screen: '+JSON.stringify(isl));
+},undefined,'#mg-cap .mg-cap-s{min-width:500.4px}');
 
 page('the game moving does not move a floating capsule; a floating one never tucks for the dialogue',async p=>{
  await drag(p,await rect(p).then(r=>({x:r.x+r.w/2,y:r.y+r.h/2})),{x:1180,y:300});

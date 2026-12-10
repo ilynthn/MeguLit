@@ -8,7 +8,7 @@
    text area the game drew; a one-row line stays one row; no line runs past the game's client on the right. */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), test = require('node:test');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'island-page.js'), 'utf8');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:"Yu Gothic","MS Gothic",sans-serif}</style></head>
 <body class="megulit-ui-translation megulit-gal-bound"><main><div class="sentence-window"><div class="sentence-text"></div></div></main>

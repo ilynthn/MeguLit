@@ -6,7 +6,7 @@
    way over a full drag -30 -> 40 -> -30 (1 px steps), moves with the slider and is always whole on the screen. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP translation gap slider (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP translation gap slider (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(process.env.MEGULIT_TEXT_PLACE || path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const text = '【運転手】「お客さんってば」';
 const tokens = [...text].map(c => `<span class="char-token">${c}</span>`).join('');

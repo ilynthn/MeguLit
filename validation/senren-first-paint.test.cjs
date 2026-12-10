@@ -8,7 +8,7 @@ const path = require('node:path');
 const key = 'fd37d708774f8f45fa32375ec067f58c04038e17fc1c4e5180e9eed9092434d3';
 const profile = require('../core/profiles/index.cjs').profileFor({exeSha256:key});
 let chromium;
-try { ({chromium} = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({chromium} = require('./helpers/playwright.cjs')); } catch {}
 
 test('Senren ADV keeps the first clickable glyph on its game row across a turn and late translation', {skip:!chromium, timeout:60000}, async () => {
   const browser = await chromium.launch({channel:'msedge', headless:true});

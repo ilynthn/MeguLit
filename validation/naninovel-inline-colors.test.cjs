@@ -22,7 +22,7 @@ function lines(t, texts, code = printer) {
 
 test('Naninovel dialogue replay paints only the keyword in the original reader glyphs', async t => {
   let chromium;
-  try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'playwright-core')); }
+  try { ({ chromium } = require('./helpers/playwright.cjs')); }
   catch { t.skip('headless Edge replay requires playwright-core'); return; }
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   t.after(() => browser.close());

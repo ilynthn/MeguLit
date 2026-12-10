@@ -88,7 +88,7 @@ test('Chinese summary has a label for every profile domain and every string enum
 });
 
 async function receiptPage(t){
- let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{return t.skip('no playwright-core');}
+ let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('no playwright-core');}
  const browser=await chromium.launch({channel:'msedge',headless:true});t.after(()=>browser.close());
  const page=await browser.newPage();
  await page.route('http://megulit.test/**',route=>{

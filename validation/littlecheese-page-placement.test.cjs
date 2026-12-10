@@ -8,7 +8,7 @@ const test = require('node:test');
 
 let chromium;
 try {
-  ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core'));
+  ({ chromium } = require('./helpers/playwright.cjs'));
 } catch {}
 
 test('retained GDI rows leave room for the current translation inside the client', { skip: !chromium }, async () => {

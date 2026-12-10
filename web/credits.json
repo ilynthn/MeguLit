@@ -198,6 +198,7 @@
  "exempt": [
   {"match": "New project code uses the existing project's GPL", "why": "MeguLit's own licence, not a third party"},
   {"match": "Existing custom startup helper and character artwork", "why": "The owner's own artwork and helper"},
-  {"match": "E573 engine kit", "why": "MeguLit's own code, no third-party code"}
+  {"match": "E573 engine kit", "why": "MeguLit's own code, no third-party code"},
+  {"match": "[playwright-core 1.49.1]", "why": "Test tool for CI and development only; not in the app or the release package"}
  ]
 }

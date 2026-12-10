@@ -125,7 +125,7 @@ test('the front end never writes a translation into a game; an unreadable line m
 
 test('reader DOM: a game-drawn line goes back to the reader window, bilingual, without a plate; a placed line shows everything', async t => {
   let chromium;
-  try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { t.skip('no playwright-core'); return; }
+  try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { t.skip('no playwright-core'); return; }
   const code = read('web/reader/modules/text-place.js');
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{background:rgb(60,80,100);position:fixed;left:100px;top:280px;width:800px;height:150px}.megulit-cn-row{display:block}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="megulit-ruby-base" data-megulit-reading="にく"><span class="char-token">肉</span></span><span class="char-token">塊</span><span class="char-token">が</span></div><div class="megulit-cn-row">肉块</div></div></main>

@@ -3,7 +3,7 @@
    Japanese is shown, so a translation that comes 500 ms later never moves the Japanese (the block stands on its bottom edge here, as the
    reader's own place does). Also: read() notes why it does not ask (translateSkip). Headless Edge. */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-let chromium; try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+let chromium; try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 test('a translation arriving 500 ms late never moves the Japanese; skips are noted', { skip: !chromium && 'no playwright-core' }, async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {

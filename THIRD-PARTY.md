@@ -30,6 +30,7 @@ This is an inventory, not a claim that the complete project's license audit is f
 - New project code uses the existing project's GPL-3.0-or-later declaration. See LICENSE
 - Tauri, Wry, WebView2 bindings, native menu/tray/dialog libraries, Serde and transitive dependencies: exact versions in `desktop/Cargo.lock`; retain their individual package notices when producing a distribution
 - Node.js: bundled runtime with its original `runtime/NODE-LICENSE.txt`
+- [playwright-core 1.49.1](https://github.com/microsoft/playwright) (Microsoft, Apache-2.0), from npm, pinned in `tools/playwright/package-lock.json`: drives the runner's own Microsoft Edge in the headless browser tests (`validation/helpers/playwright.cjs`). CI and development only; not copied into the repository or the release package
 - Microsoft WebView2 loader: generic x64 dependency artifact; the Evergreen WebView2 runtime is installed separately
 - Microsoft.Web.WebView2 1.0.2849.39 (Microsoft, BSD 3-Clause, from the official NuGet package): `setup/webview2/Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.WinForms.dll` (net462 wrappers) and `x64/WebView2Loader.dll`, `x86/WebView2Loader.dll`, with the package's `LICENSE.txt` next to them. The setup window's new interface (setup\setup-web.ps1) loads them; the Evergreen WebView2 runtime is installed separately and, when it is missing, the old setup window is used
 - three.js r168 (MIT) and GSAP 3.13.0 (GreenSock standard license): `setup/ui-web/vendor/`, bundled so the new setup interface runs offline

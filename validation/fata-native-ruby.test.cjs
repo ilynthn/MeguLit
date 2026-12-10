@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const rows = require('./fixtures/games/fata-morgana/ruby-native-rows.json');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch {}
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch {}
 
 const readings = [
   { 大変: 'たいへん', 困: 'こま' },

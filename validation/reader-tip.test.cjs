@@ -59,7 +59,7 @@ test('the tip is a reader module and a painted overlay region',()=>{
  const js=read('web/reader/modules/tip.js');assert.doesNotMatch(js,/(^|[^:])\/\/(?!\S*\.)/m,'no // line comments');assert.doesNotMatch(js,/transition:\s*all/);
 });
 
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const page=(name,fn)=>test(name,{skip:!chromium&&'no playwright-core'},async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{const p=await browser.newPage({viewport:{width:1280,height:720}});

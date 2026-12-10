@@ -2,7 +2,7 @@
 'use strict';
 /* Independently authored DOM contracts, not a Tyrano runtime or game fixture. */
 const test=require('node:test'),assert=require('node:assert/strict');
-let chromium;try{({chromium}=require(process.env.MEGULIT_PLAYWRIGHT||'H:/MeguLit-Work/pw/node_modules/playwright-core'));}catch{}
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
 const domTest=(name,fn)=>test(name,{skip:!chromium&&'playwright-core unavailable'},fn);
 const W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs'),ED=require('../core/engine-draw.cjs');
 let browser;

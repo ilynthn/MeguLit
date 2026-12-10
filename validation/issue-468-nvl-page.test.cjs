@@ -5,7 +5,7 @@
    (armed page): the page's translation is the user's size, not 60 % of the Japanese. Headless Edge; skipped without playwright-core. */
 const assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
 let chromium;
-try { ({ chromium } = require(process.env.MEGULIT_PLAYWRIGHT || 'H:/MeguLit-Work/pw/node_modules/playwright-core')); } catch { console.log('SKIP (no playwright-core)'); process.exit(0); }
+try { ({ chromium } = require('./helpers/playwright.cjs')); } catch { console.log('SKIP (no playwright-core)'); process.exit(0); }
 const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'reader', 'modules', 'text-place.js'), 'utf8');
 const P = 30, H = 34; let y = 40;
 const lay = t => { const r = []; let x = 60; for (const c of t) { if (x + P > 60 + P * 36) { x = 60; y += H * 1.6; } r.push([x, y, P, H]); x += P; } y += H * 1.6; return r; };
