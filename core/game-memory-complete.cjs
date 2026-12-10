@@ -25,7 +25,8 @@ function prepare(view,index){
  const characters=(view.characters||[]).filter(c=>c.name&&(c.lines||0)>0).sort((a,b)=>(b.lines||0)-(a.lines||0)).slice(0,LIMITS.characters).map(c=>{
   /* lines that say something: a long line without a single kanji is mostly a cry or a moan and tells nothing about how they talk */
   const at=[c.name,...(c.aliases||[])].flatMap(n=>byLabel.get(n)||[]).filter(i=>lines[i].length<=20||/[一-鿿]/.test(lines[i])).sort((a,b)=>a-b);
-  return {id:c.id,name:c.name,...(c.reading&&c.reading!==c.name?{reading:c.reading}:{}),...(c.gender?{gender:c.gender}:{}),...(c.firstPerson?.length?{firstPerson:c.firstPerson}:{}),samples:spread(at,LIMITS.samples).map(i=>clip(lines[i]))};
+  /* 2026-12-10 a character that already has a Chinese name (Bangumi's, or the user's) is not asked for one: named:true */
+  return {id:c.id,name:c.name,...(c.zh?{named:true}:{}),...(c.reading&&c.reading!==c.name?{reading:c.reading}:{}),...(c.gender?{gender:c.gender}:{}),...(c.firstPerson?.length?{firstPerson:c.firstPerson}:{}),samples:spread(at,LIMITS.samples).map(i=>clip(lines[i]))};
  }).filter(c=>c.samples.length);
  const terms=(view.terms||[]).filter(t=>t.ja&&!t.zh&&t.kind!=='reading').sort((a,b)=>(b.count||0)-(a.count||0)).slice(0,LIMITS.terms).map(t=>{
   const at=[];for(let i=0;i<lines.length&&at.length<20;i++)if(lines[i].includes(t.ja))at.push(i);
@@ -41,8 +42,8 @@ function messages(prep,{lang='zh'}={}){
   ?'You help a translator of a Japanese visual novel keep names and voices consistent. From the sample lines given, answer only with JSON, no other text.'
   :'你在帮日语视觉小说的译者统一人名和角色语气。根据给出的台词样本，只输出 JSON，不要任何其他文字。';
  const instruction=en
-  ?'For each character: zh = how the name is usually written in Chinese (keep kanji names as they are unless a Chinese form is clearly better; give katakana and hiragana names a Chinese transliteration), gender = "f", "m" or "" if unclear, style = at most 25 English words on how they talk (politeness, tone, habits). For each term: zh = a Chinese rendering. Use only the ids given. Shape: {"characters":[{"id":"","zh":"","gender":"","style":""}],"terms":[{"id":"","zh":""}]}'
-  :'对每个角色：zh＝人名的中文写法（汉字名一般保持原样，除非有明显更好的中文写法；片假名、平假名名字给出中文音译），gender＝"f"、"m"，看不出就写 ""，style＝不超过 30 个字，概括说话方式（敬语、语气、习惯）。对每个术语：zh＝中文译法。只用给出的 id。格式：{"characters":[{"id":"","zh":"","gender":"","style":""}],"terms":[{"id":"","zh":""}]}';
+  ?'For each character not marked named: zh = how the name is usually written in Chinese (keep kanji names as they are unless a Chinese form is clearly better; give katakana and hiragana names a Chinese transliteration), for a character marked named leave zh out; gender = "f", "m" or "" if unclear, style = at most 25 English words on how they talk (politeness, tone, habits). For each term: zh = a Chinese rendering. Use only the ids given. Shape: {"characters":[{"id":"","zh":"","gender":"","style":""}],"terms":[{"id":"","zh":""}]}'
+  :'对每个没有标 named 的角色：zh＝人名的中文写法（汉字名一般保持原样，除非有明显更好的中文写法；片假名、平假名名字给出中文音译）；标了 named 的角色不写 zh；gender＝"f"、"m"，看不出就写 ""，style＝不超过 30 个字，概括说话方式（敬语、语气、习惯）。对每个术语：zh＝中文译法。只用给出的 id。格式：{"characters":[{"id":"","zh":"","gender":"","style":""}],"terms":[{"id":"","zh":""}]}';
  return [{role:'system',content:system},{role:'user',content:JSON.stringify({instruction,game:prep.title,characters:prep.characters.map(({id,...c})=>({id,...c})),terms:prep.terms})}];
 }
 
@@ -57,9 +58,9 @@ function parse(text,prep){
    if(c==='"')inStr=true;else if(c==='{')depth++;else if(c==='}'&&--depth===0){end=i;break;}}
   if(end<0)continue;try{const x=JSON.parse(s.slice(a,end+1));if(x&&typeof x==='object'&&(Array.isArray(x.characters)||Array.isArray(x.terms))){v=x;break;}}catch{}}
  if(!v)return null;
- const ids={characters:new Set(prep.characters.map(c=>c.id)),terms:new Set(prep.terms.map(t=>t.id))};
+ const ids={characters:new Set(prep.characters.map(c=>c.id)),terms:new Set(prep.terms.map(t=>t.id))},named=new Set(prep.characters.filter(c=>c.named).map(c=>c.id));
  const str=(x,n)=>typeof x==='string'?x.replace(/[\r\n]+/g,' ').trim().slice(0,n):'';
- const characters=(Array.isArray(v.characters)?v.characters:[]).filter(c=>ids.characters.has(c?.id)).map(c=>({id:c.id,zh:str(c.zh,30),gender:['f','m'].includes(c.gender)?c.gender:'',style:str(c.style,120)}));
+ const characters=(Array.isArray(v.characters)?v.characters:[]).filter(c=>ids.characters.has(c?.id)).map(c=>({id:c.id,zh:named.has(c.id)?'':str(c.zh,30),gender:['f','m'].includes(c.gender)?c.gender:'',style:str(c.style,120)}));
  const terms=(Array.isArray(v.terms)?v.terms:[]).filter(t=>ids.terms.has(t?.id)).map(t=>({id:t.id,zh:str(t.zh,40)})).filter(t=>t.zh);
  return characters.length||terms.length?{characters,terms}:null;
 }
@@ -67,7 +68,7 @@ function parse(text,prep){
 /* into the stored profile (read again right before writing): each entry's `model` fields; `by` names the engine and model */
 function apply(root,key,result,{by='',stamp=null,now=Date.now()}={}){
  const stored=memory.load(root,key);
- for(const c of result.characters||[]){const e=stored.characters.find(x=>x.id===c.id);if(e)e.model={...(c.zh?{zh:c.zh}:{}),...(c.gender&&!e.gender?{gender:c.gender}:{}),...(c.style?{style:c.style}:{}),by,at:now};}
+ for(const c of result.characters||[]){const e=stored.characters.find(x=>x.id===c.id);if(e)e.model={...(c.zh?{zh:c.zh}:e.model?.zh?{zh:e.model.zh}:{}),...(c.gender&&!e.gender?{gender:c.gender}:{}),...(c.style?{style:c.style}:{}),by,at:now};}
  for(const t of result.terms||[]){const e=stored.terms.find(x=>x.id===t.id);if(e)e.model={zh:t.zh,by,at:now};}
  stored.sources={...stored.sources,model:{by,at:now,...(stamp?{stamp}:{})}};stored.updatedAt=now;
  return memory.save(root,key,stored);

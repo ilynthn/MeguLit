@@ -18,14 +18,17 @@ function computeNow({root,key,exe,gameId,vndbId='',titles=[],title={}}){
  const memory=require('../core/game-memory.cjs'),ot=require('./original-text.cjs');
  const indexFile=exe?ot.scriptIndexFile(root,exe,gameId):null;
  const vn=require('../core/name-reading.cjs').cachedCharacters(path.join(root,'cache','vndb-names'),vndbId,titles);
+ /* 2026-12-10 the Chinese names Bangumi gives the characters, fetched at binding (schedule below) */
+ const bangumi=require('../core/bangumi.cjs'),cast=bangumi.cachedCast(path.join(root,'cache','bangumi-names'),bangumi.castKey(vn.id||vndbId,titles))?.characters||[];
  let stamp='';try{if(indexFile){const st=fs.statSync(indexFile);stamp=[path.basename(indexFile),st.size,Math.floor(st.mtimeMs)].join('|');}}catch{}
  /* the VNDB part changes with any edit there (aliases and sex added to an old cache keep the count), so it is a hash */
- const want={builder:BUILDER,index:stamp,vndb:vn.id+':'+crypto.createHash('sha1').update(JSON.stringify(vn.characters)).digest('hex').slice(0,16)};
+ const want={builder:BUILDER,index:stamp,vndb:vn.id+':'+crypto.createHash('sha1').update(JSON.stringify(vn.characters)).digest('hex').slice(0,16),
+  ...(cast.length?{bangumi:crypto.createHash('sha1').update(JSON.stringify(cast)).digest('hex').slice(0,16)}:{})};
  const before=memory.load(root,key),had=before.sources?.build||{};
- if(before.updatedAt&&had.builder===want.builder&&had.index===want.index&&had.vndb===want.vndb)return {same:true};
+ if(before.updatedAt&&had.builder===want.builder&&had.index===want.index&&had.vndb===want.vndb&&(had.bangumi||'')===(want.bangumi||''))return {same:true};
  let index=null;if(indexFile)try{index=ot.readIndex(indexFile);if(!Array.isArray(index.lines))index=null;}catch{index=null;}
  if(!index&&!vn.characters.length)return {nothing:true};
- const auto=require('../core/game-memory-build.cjs').build({lines:index?.lines||[],who:index?.who,sizes:index?.sizes,ruby:index?.ruby,vndbCharacters:vn.characters,title,engine:index?.engine||'',vndb:vn.id});
+ const auto=require('../core/game-memory-build.cjs').build({lines:index?.lines||[],who:index?.who,sizes:index?.sizes,ruby:index?.ruby,vndbCharacters:vn.characters,bangumiCharacters:cast,title,engine:index?.engine||'',vndb:vn.id});
  return {auto,want,vndb:{id:vn.id,characters:vn.characters.length}};
 }
 function commitNow({root,key,now=Date.now()},computed){
@@ -99,13 +102,19 @@ function prepareNow({root,key,exe,gameId}){
 function prepareInWorker(job){return run({...job,mode:'prepare'});}
 
 function cancel(reader){if(reader?.gameMemoryTimer){clearTimeout(reader.gameMemoryTimer);reader.gameMemoryTimer=null;}}
+/* 2026-12-10 the characters' Chinese names from Bangumi (core/bangumi.cjs workCast), fetched or taken from the cache before the build */
+async function castNow({root,vndbId,titles}){
+ const bangumi=require('../core/bangumi.cjs'),vn=require('../core/name-reading.cjs').cachedCharacters(path.join(root,'cache','vndb-names'),vndbId,titles);
+ await bangumi.workCast(titles,{folder:path.join(root,'cache','bangumi-names'),key:bangumi.castKey(vn.id||vndbId,titles)});
+}
 /* called when a game is bound (services/reader.cjs): one build per binding, dropped when the game changes or the reader stops first */
-function schedule(reader,{key,exe,game},{delay=DELAY,build=run,completeWith=complete}={}){
+function schedule(reader,{key,exe,game},{delay=DELAY,build=run,completeWith=complete,castWith=castNow}={}){
  cancel(reader);if(!key||!reader?.root)return;
  const {vndbId,titles}=require('../core/name-reading.cjs').gameVndb(game);
  const log=line=>{try{reader.runtime?.log?.(line);}catch{}};
  reader.gameMemoryTimer=setTimeout(()=>{reader.gameMemoryTimer=null;if(reader.workKey!==key)return;
-  build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}).then(async value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}
+  Promise.resolve().then(()=>castWith({root:reader.root,vndbId,titles})).catch(error=>log('game memory: Bangumi names: '+error.message))
+  .then(()=>reader.workKey===key?build({root:reader.root,key,exe,gameId:game?.id||null,vndbId,titles,title:{ja:String(game?.title||'')}},{log}):null).then(async value=>{if(value&&reader.workKey===key)try{reader.emit?.('reader-event',{type:'gameMemory',key,characters:value.characters.length,terms:value.terms.length});}catch{}
    /* the per-game prompt written from it, or offered (core/game-prompt.cjs) */
    try{reader.applyGamePrompt?.(key);}catch(error){log('game prompt: '+error.message);}
    /* then the user's model, when turned on (the per-game prompt, when written from the profile, follows it) */
@@ -118,4 +127,4 @@ if(!isMainThread&&workerData&&parentPort){
  try{parentPort.postMessage({ok:true,value:workerData.mode==='prepare'?prepareNow(workerData):computeNow(workerData)});}catch(error){parentPort.postMessage({ok:false,error:String(error?.message||error)});}
 }
 
-module.exports={schedule,cancel,run,runNow,computeNow,commitNow,complete,prepareNow,BUILDER,DELAY};
+module.exports={schedule,cancel,run,runNow,computeNow,commitNow,complete,prepareNow,castNow,BUILDER,DELAY};

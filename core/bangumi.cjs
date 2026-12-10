@@ -80,4 +80,40 @@ async function company(list,options={}){
  }catch(error){if(options.raise)throw error;}
  return null;
 }
-module.exports={work,company,pick,language,clean,fold,UA,SOURCE,_reset(){queue=Promise.resolve();lastAt=0;}};
+/* 2026-12-10 (owner: 游戏档案少花 token) the work's characters as Bangumi lists them, for the game profile's Chinese names
+   (core/game-memory-build.cjs): [{name, nameCn, aliases}] from the legacy subject answer (its `crt`; the v0 character list has no
+   Chinese name). Bangumi shows an R18 work's characters to no one without a user token (v0, legacy, p1 and the web page all answer
+   404), so for most galgames this is empty and the profile stays as it was. Only the subject id is sent. */
+const ALIAS_KEYS=/^(?:jp|kana|nick|日文名|别名|昵称|简体中文名)$/;
+async function cast(id,options={}){
+ if(!/^\d+$/.test(String(id||'')))return [];
+ const r=await ask(API+'/subject/'+id+'?responseGroup=large',options);
+ const aliases=info=>{const a=info?.alias,out=[];
+  if(Array.isArray(a))for(const x of a){if(typeof x==='string')out.push(x);else if(x&&ALIAS_KEYS.test(String(x.key||'jp')))out.push(String(x.value||''));}
+  else if(a&&typeof a==='object')for(const [k,v] of Object.entries(a))if(ALIAS_KEYS.test(k))out.push(String(v||''));
+  return [...new Set(out.map(s=>decode(s).trim()).filter(s=>s&&/[^\x00-\x7f]/.test(s)))].slice(0,8);};
+ return (Array.isArray(r?.crt)?r.crt:[]).map(c=>({name:decode(c?.name).trim().slice(0,60),nameCn:decode(c?.name_cn||c?.info?.name_cn).trim().slice(0,60),aliases:aliases(c?.info)}))
+  .filter(c=>c.name&&c.nameCn).slice(0,120);
+}
+/* Kept in cache/bangumi-names/<key>.json with the rules of the VNDB names (core/name-reading.cjs gameNames): a cast found is used for
+   a week, "no entry" or "no cast" for a day, and the old answer stays when Bangumi cannot be reached. key: the VNDB id, else a hash
+   of the titles. */
+const WEEK=7*24*3600e3,DAY=24*3600e3;
+function castKey(vndbId,titles){
+ const digits=/^v?(\d+)$/i.exec(String(vndbId||''))?.[1];if(digits)return 'v'+digits;
+ const t=names(titles);return t.length?'t-'+require('node:crypto').createHash('sha1').update(t.join('\n')).digest('hex').slice(0,16):'';
+}
+function cachedCast(folder,key){
+ if(!folder||!key)return null;
+ try{const v=JSON.parse(require('node:fs').readFileSync(require('node:path').join(folder,key+'.json'),'utf8'));return v&&Array.isArray(v.characters)?v:null;}catch{return null;}
+}
+async function workCast(titles,{folder,key,now=Date.now(),...options}={}){
+ if(!folder||!key)return [];
+ const fs=require('node:fs'),path=require('node:path'),file=path.join(folder,key+'.json'),old=cachedCast(folder,key);
+ if(old&&Number.isFinite(old.at)&&old.at<=now&&now-old.at<(old.characters.length?WEEK:DAY))return old.characters;
+ let subject,characters;
+ try{subject=await work(titles,{...options,raise:true});characters=subject?await cast(subject.id,options):[];}catch{return old?.characters||[];}
+ fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(file+'.tmp',JSON.stringify({at:now,subject:subject?subject.id:null,characters}));fs.renameSync(file+'.tmp',file);
+ return characters;
+}
+module.exports={work,company,cast,workCast,cachedCast,castKey,pick,language,clean,fold,UA,SOURCE,_reset(){queue=Promise.resolve();lastAt=0;}};
