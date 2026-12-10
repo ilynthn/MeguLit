@@ -172,10 +172,10 @@ function pfsRead(file,entry,key){const b=kit.readAt(file,entry.offset,entry.size
 const AST=n=>/\.ast$/i.test(n);
 /* S5 Artemis keeps its scenario as Lua .ast, compiled .asb, or the plain-text form scenario/*.txt (恋生恋逝恋相随's pf8: 20 scenario\sNN.txt, no .ast) */
 const ARTEMIS_SCRIPT=(n,f)=>/\.(ast|asb)$/i.test(n)||/\.(txt|iet)$/i.test(n)&&/(^|[\\/])scenario[\\/]/i.test(String(f||n));
-function artemisScene(name,read){
- return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()))}:{name,read};
+function artemisScene(name,read,windowModel){
+ return /\.iet$/i.test(name)?{name,read,parse:()=>parseIet(decode(read()),windowModel?.())}:{name,read};
 }
-function pfsScenes(file){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key)));}
+function pfsScenes(file,windowModel){let t;try{t=pfsList(file);}catch{return [];}if(!t)return [];return t.files.filter(e=>ARTEMIS_SCRIPT(e.name)).map(e=>artemisScene(path.basename(e.name.replace(/\\/g,'/')),()=>pfsRead(file,e,t.key),windowModel));}
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
@@ -193,12 +193,18 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
   if(cmd){const sel=cmd[1]==='sel_text'&&/\btext\s*=\s*("(?:\\"|[^"])*"|'(?:\\'|[^'])*'|[^\]"' ]*)/.exec(cmd[2]);if(sel){flush();lines.push(sel[1].replace(/^["']|["']$/g,''));}continue;}
   if(l.trim()){msg.push(l.trim().replace(/\[[^\]]*\]/g,''));continue;}flush();}
  flush();return {lines:lines.filter(t=>t.trim()),anchors};}
-function parseIet(text){
- const lines=[],anchors=[],roles=[],who=[],glossary={};
- let speaker='',page=[],words=[];
+/* window: the game's core/artemis-window.cjs model (optional). 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「对话框都换位置了还在原地」):
+   the message window stands where the game's macros put it for the speaking character's place on stage. The places are replayed
+   here (chara_app_pf / chara_app_pf_tc / ezchara_move_pf set them, speaker_change_pf takes the speaker's) and each spoken page gets
+   that window's text area (#1918 Line.layout). A place not seen in this scene (set in an earlier one) and narration: no layout */
+function parseIet(text,window=null){
+ const lines=[],anchors=[],roles=[],who=[],glossary={},layouts=[];
+ let speaker='',page=[],words=[],at=null;const places=new Map(),W=window?require('../../core/artemis-window.cjs'):null;
+ const attr=(line,key)=>(line.match(new RegExp('\\b'+key+'="([^"]*)"'))||[])[1]||'';
  function flush(){
   if(!page.length)return;const text=page.join('\n'),shown=words.filter(w=>text.includes(w));
   if(shown.length){glossary[lines.length]=shown;words=words.filter(w=>!shown.includes(w));}
+  if(W)layouts[lines.length]=speaker&&at?W.layoutAt(window,at):null;
   lines.push(text);roles.push('b');who.push(speaker);page=[];
  }
  for(const raw of text.split(/\r?\n/)){
@@ -208,19 +214,22 @@ function parseIet(text){
   // A glossary word ([dictionary_on_pf txt="教国"]) is drawn as a separate piece of the row of the next page that shows it.
   if(/^dictionary_on/.test(cmd||'')){const word=/\btxt="([^"]+)"/.exec(line)?.[1];if(word)words.push(word);continue;}
   if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
+  if(W&&(cmd==='chara_app_pf'||cmd==='chara_app_pf_tc'||cmd==='ezchara_move_pf')){const place=W.placeOf(attr(line,'place')),id=attr(line,'chrdef');
+   if(place){if(id)places.set(id,place);if(cmd!=='ezchara_move_pf')at=window.app[place];}continue;}
   if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
-   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';continue;
+   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';
+   if(W){const place=places.get(attr(line,'chrdef'));if(place)at=window.speaker[place];}continue;
   }
   const choice=cmd==='menutxt_set'||cmd==='menutxt_set_flag';
   if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2')continue;
   const value=/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
   if(!value)continue;
   const body=value.replace(/\\(["\\])/g,'$1');
-  if(choice){flush();lines.push(body);roles.push('c');who.push('');}
+  if(choice){flush();if(W)layouts.push(null);lines.push(body);roles.push('c');who.push('');}
   else page.push(body);
  }
  flush();
- return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{})};
+ return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{}),...(layouts.some(Boolean)?{layouts}:{})};
 }
 function parseArtemis(buf,name=''){if(buf.length>=9&&buf.toString('latin1',0,5)==='ASB\0\0')return parseAsb(buf);const text=decode(buf);
  if(/\.iet$/i.test(name)||(!name&&/^[ \t]*\[(?:maintxt_print2?|menutxt_set(?:_flag)?)\s/m.test(text)))return parseIet(text);
@@ -308,12 +317,15 @@ const artemis={
   };
  },
  id:'artemis',hint:'*.ast（或 .pfs）',
- scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();for(const a of pfs)for(const s of pfsScenes(path.join(dir,a)))out.set(s.name.toLowerCase(),s);
-  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file)));
+ scenes(dir){const out=new Map(),pfs=fs.readdirSync(dir).filter(isPfs).sort();
+  let window;
+  const windowModel=()=>window===undefined?(window=require('../../core/artemis-window.cjs').forGame(dir)):window;
+  for(const a of pfs)for(const s of pfsScenes(path.join(dir,a),windowModel))out.set(s.name.toLowerCase(),s);
+  for(const file of artemisLoose(dir,pfs))out.set(path.basename(file).toLowerCase(),artemisScene(path.basename(file),()=>fs.readFileSync(file),windowModel));
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:dir=>fs.readdirSync(dir).filter(isPfs).flatMap(a=>pfsScenes(path.join(dir,a))),
  archiveEntries:pfsScenes,archiveName:isPfs,
- sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs)];},
+ sources(dir){const pfs=fs.readdirSync(dir).filter(isPfs);return [...pfs.map(f=>path.join(dir,f)),...artemisLoose(dir,pfs),...require('../../core/artemis-window.cjs').looseSources(dir)];},
  parse:parseArtemis,test:AST,
  // E352: a multilingual release carries its own Chinese; other games fall back to the usual patch overlay.
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
@@ -1037,4 +1049,4 @@ function preparing(dir){
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
 function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;let code='';try{code=e.unsupported(dir);}catch{}if(code)return {engine:e.id,code,detail:e.REASONS?.[code]||''};}return null;}
-module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
+module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
