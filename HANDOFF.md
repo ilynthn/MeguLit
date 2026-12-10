@@ -48,6 +48,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 个人主页 / 资料卡测试（profile-card-edit 等 3 个文件）关浏览器移到 t.after，不再算进用例 60 s；BrowserJob 记录各 Edge 进程退出耗时 | — | t3/profile-card-edit-timeout | 12-11 | 等 CI #2137 |
 | 魚魚棟 · Claude | 排查发行版混用（seed / relay 游戏层 / Steam 启动 / 汉化版向导 / NPA 导入） | — | t3/edition-mixing-audit | 12-10 | 等 CI #2136 |
 | 魚魚棟 · Claude | CI 装 playwright-core 1.49.1 用 runner 自带 Edge，让 60 个界面/阅读器 Playwright 测试真正运行；CI 上找不到 playwright 报错不再静默 SKIP | — | t3/ci-playwright | 12-08 | 等 CI #2078 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
