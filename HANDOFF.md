@@ -48,6 +48,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 排查发行版混用（seed / relay 游戏层 / Steam 启动 / 汉化版向导 / NPA 导入） | — | t3/edition-mixing-audit | 12-10 | 等 CI #2136 |
 | 魚魚棟 · Claude | 恶性：Fate/stay night REMASTERED（命运之夜 重制版）汉化版切日文时 patch-swap 把备份里的 Steam 原版 exe/dll 换进游戏目录，游戏改走 Steam、存档找不回；不再换入需要 Steam/授权的原版程序，已换的启动时换回 | — | t3/protect-game-files-save-data | 12-10 | 等 CI #2132 |
 | 魚魚棟 · Claude | GARbro 解包缓存超 2GB 上限（实测 5.8GB）：库探测子进程答完就被结束，解包后排队的淘汰没跑完；子进程等淘汰完成再回答 | — | t3/garbro-cache-eviction-fix | 12-10 | 等 CI #2123 |
 | 魚魚棟 · Claude | 游戏档案少花 token：A 绑定 Bangumi 条目时取角色中文名并入档案空位（有中文名的角色完善时不再让模型译名）；B 在线共享档案（relay 下发、离线 Ed25519 签名、受共享适配开关管上传人物/术语，有共享档案就不调模型） | — | t3/game-memory-bangumi-online、t3/game-memory-shared | 12-10 | 等 CI #2124、#2125（叠在 #2124 上） |
