@@ -61,6 +61,9 @@ internal static class RunOnTestDesktop {
     [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+    [DllImport("kernel32.dll")] static extern void GetSystemTimeAsFileTime(out long now);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int kind, IntPtr info, int size, out int needed);
 
     static Win32Exception Error(string operation) {
         int code=Marshal.GetLastWin32Error();
@@ -94,6 +97,42 @@ internal static class RunOnTestDesktop {
         return state.ActiveProcesses;
     }
 
+    // The --type of an Edge process (renderer, gpu-process, utility ...); "browser" for the main one.
+    static string ProcessType(IntPtr process) {
+        IntPtr info = IntPtr.Zero;
+        try {
+            int needed;
+            NtQueryInformationProcess(process, 60, IntPtr.Zero, 0, out needed); // ProcessCommandLineInformation
+            if (needed <= 0) return "?";
+            info = Marshal.AllocHGlobal(needed);
+            if (NtQueryInformationProcess(process, 60, info, needed, out needed) != 0) return "?";
+            string line = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, IntPtr.Size), Marshal.ReadInt16(info) / 2);
+            int at = line.IndexOf("--type=");
+            if (at < 0) return "browser";
+            int end = line.IndexOf(' ', at);
+            return line.Substring(at + 7, (end < 0 ? line.Length : end) - at - 7);
+        } catch (Exception) {
+            return "?";
+        } finally {
+            if (info != IntPtr.Zero) Marshal.FreeHGlobal(info);
+        }
+    }
+
+    // CI 2026-12-10: on a busy runner the members of a terminated job took up to a
+    // minute to exit. Each stop writes, per process, how long after the terminate it
+    // exited, so the test log shows which processes were slow. Only written, never acted on.
+    static void ReportExits(IntPtr[] members, uint[] pids, string[] types, long terminatedAt) {
+        var report = new StringBuilder("BrowserJob: terminated, exit after ms (pid type ms):");
+        for (int i = 0; i < members.Length; i++) {
+            if (members[i] == IntPtr.Zero) continue;
+            long creation, exit, kernel, user;
+            string ms = GetProcessTimes(members[i], out creation, out exit, out kernel, out user)
+                ? ((exit - terminatedAt) / 10000).ToString() : "?";
+            report.Append(' ').Append(pids[i]).Append(' ').Append(types[i]).Append(' ').Append(ms).Append(';');
+        }
+        Console.Error.WriteLine(report.ToString());
+    }
+
     static void TerminateBrowserTree(IntPtr job) {
         // TerminateJobObject can clear the PID list while msedge still holds its
         // profile database. Block new children and retain waitable handles first.
@@ -105,9 +144,11 @@ internal static class RunOnTestDesktop {
         if (!QueryInformationJobObject(job, 3, ids, ids.Length, IntPtr.Zero))
             throw Error("List browser job members");
         var members = new IntPtr[BitConverter.ToInt32(ids, 4)];
+        var pids = new uint[members.Length];
+        var types = new string[members.Length];
         try {
             for (int i = 0; i < members.Length; i++) {
-                uint pid = BitConverter.ToUInt32(ids, 8 + i * IntPtr.Size);
+                uint pid = pids[i] = BitConverter.ToUInt32(ids, 8 + i * IntPtr.Size);
                 members[i] = OpenProcess(0x101000, false, pid); // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
                 if (members[i] == IntPtr.Zero) {
                     if (Marshal.GetLastWin32Error() == 87) continue; // PID exited since the snapshot.
@@ -118,12 +159,17 @@ internal static class RunOnTestDesktop {
                 if (!member) { // The PID was reused outside this job.
                     CloseHandle(members[i]);
                     members[i] = IntPtr.Zero;
+                    continue;
                 }
+                types[i] = ProcessType(members[i]);
             }
+            long terminatedAt;
+            GetSystemTimeAsFileTime(out terminatedAt);
             if (!TerminateJobObject(job, 2)) throw Error("Terminate browser job");
             foreach (IntPtr member in members)
                 if (member != IntPtr.Zero && WaitForSingleObject(member, uint.MaxValue) != 0)
                     throw Error("Wait for browser process exit");
+            ReportExits(members, pids, types, terminatedAt);
         } finally {
             foreach (IntPtr member in members) if (member != IntPtr.Zero) CloseHandle(member);
         }
