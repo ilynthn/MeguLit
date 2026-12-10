@@ -73,12 +73,20 @@ async function complete(reader,target,options={}){
  const key=target?.key;if(!key)return null;if(inFlight.has(key))return inFlight.get(key);
  const p=completeOnce(reader,target,options).finally(()=>inFlight.delete(key));inFlight.set(key,p);return p;
 }
-async function completeOnce(reader,{key,exe,gameId},{log=()=>{},prepareWith=prepareInWorker,now=()=>Date.now()}={}){
- const prefs=reader.prefs?.()||{};if(prefs.memoryComplete===false)return null;
+async function completeOnce(reader,{key,exe,gameId},{log=()=>{},prepareWith=prepareInWorker,now=()=>Date.now(),shared=require('./game-memory-share.cjs')}={}){
+ const prefs=reader.prefs?.()||{};
  if(prefs.memoryTokens!==undefined&&!(Number(prefs.memoryTokens)>0))return null;
+ /* 2026-12-10 a game someone's model already completed, reviewed and signed by us (services/game-memory-share.cjs): its profile
+    comes from there and no model is asked. Applied once per document revision. */
+ const memory=require('../core/game-memory.cjs');let skey='';
+ try{skey=await shared.shareKey(reader.root,{vndb:memory.load(reader.root,key).vndb,exe});}catch{}
+ if(skey&&reader.workKey===key){let doc=null;try{doc=await shared.lookup(reader.root,skey);}catch(error){log('game memory: shared profile: '+error.message);}
+  if(doc){const had=memory.load(reader.root,key).sources?.shared;if(had?.key===doc.key&&had.rev===doc.rev)return null;
+   const n=shared.apply(reader.root,key,doc,{now:now()});log('game memory: shared profile '+doc.key+' rev '+doc.rev+' applied to '+n+' entries, no model asked');return memory.load(reader.root,key);}}
+ if(prefs.memoryComplete===false)return null;
  const providers=require('../core/providers.cjs');let options;try{options=providers.resolveOptions(prefs);}catch{return null;}
  if(!providers.sendsMemory(options.provider)||providers.localEngine(options.provider,options.baseUrl)||reader.workKey!==key)return null;
- const memory=require('../core/game-memory.cjs'),done=require('../core/game-memory-complete.cjs');
+ const done=require('../core/game-memory-complete.cjs');
  const stored=memory.load(reader.root,key),by=options.provider+':'+(options.model||''),stamp=[stored.sources?.build?.index||'',stored.sources?.build?.vndb||''].join('|');
  const tried=attempts(stored,by,stamp);
  if(tried&&(tried.ok||(tried.tries>=TRIES&&now()-tried.at<RETRY_MS)))return null;
@@ -90,6 +98,8 @@ async function completeOnce(reader,{key,exe,gameId},{log=()=>{},prepareWith=prep
  const result=done.parse(reply.text,prep);
  if(!result){noteTry(reader.root,key,{by,stamp,ok:false,why:'unusable answer',now:now()});log('game memory: completion by '+by+' gave no usable answer');return null;}
  done.apply(reader.root,key,result,{by,stamp});noteTry(reader.root,key,{by,stamp,ok:true,now:now()});
+ /* what the model filled in goes to the review queue for everyone else, when 共享适配 is on (submit checks it) */
+ if(skey)Promise.resolve().then(()=>shared.submit(reader.root,skey,memory.view(memory.load(reader.root,key)))).then(r=>log('game memory: shared to the review queue: '+(r?.sent?'sent':r?.reason||'no'))).catch(()=>{});
  log('game memory: completed by '+by+' in '+(now()-started)+' ms'+(reply.usage?' tokens in '+(reply.usage.prompt_tokens??'?')+' out '+(reply.usage.completion_tokens??'?'):''));
  return memory.load(reader.root,key);
 }
