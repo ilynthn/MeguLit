@@ -15,9 +15,13 @@ const {stat}=require('./file-key.cjs');
 const memo=(map,key,make)=>{if(map.has(key))return map.get(key);const v=make();map.set(key,v);if(map.size>64)map.delete(map.keys().next().value);return v;};
 
 // ---- YPF --------------------------------------------------------------------------------------------------------
-// The length byte is NOT-ed and then swapped through this table.
+// The length byte is NOT-ed and then swapped through a table of pairs.
 const SWAP=[0x03,0x48,0x06,0x35,0x0C,0x10,0x11,0x19,0x1C,0x1E,0x09,0x0B,0x0D,0x13,0x15,0x1B,0x20,0x23,0x26,0x29,0x2C,0x2F,0x2E,0x32];
-const swapLen=new Map();for(let i=0;i<SWAP.length;i+=2){swapLen.set(SWAP[i],SWAP[i+1]);swapLen.set(SWAP[i+1],SWAP[i]);}
+/* Archive version 0x1F4 (YU-RIS 0.5xx: Monochrome Empire 体験版) pairs three lengths differently: 3 with 10, 17 with 24, 46 with 20.
+   Read off its own archives (755 entries of nine archives: every length that makes an entry and the one after it parse). */
+const SWAP_500=[0x03,0x0A,0x06,0x35,0x0C,0x10,0x11,0x18,0x1C,0x1E,0x09,0x0B,0x0D,0x13,0x15,0x1B,0x20,0x23,0x26,0x29,0x2C,0x2F,0x2E,0x14];
+const pairsOf=t=>{const m=new Map();for(let i=0;i<t.length;i+=2){m.set(t[i],t[i+1]);m.set(t[i+1],t[i]);}return m;};
+const swapLen=pairsOf(SWAP),swapLen500=pairsOf(SWAP_500);
 const sjis=kit.SJIS;
 // The whole directory shares one name mask. A numbered scene has a known stem and extension.
 function scriptNameMask(raw){
@@ -33,8 +37,12 @@ function hasSceneHeader(read,offset,packed,compressed){
   return data.toString('latin1',0,4)==='YSTB';
  }catch{return false;}
 }
-function ypfIndex(buf,size,wide,swap,read){const count=buf.readUInt32LE(8),files=[];let p=32,nameMask;
- for(let i=0;i<count;i++){if(p+5>buf.length)return null;let len=buf[p+4]^0xff;if(swap)len=swapLen.get(len)??len;p+=5;
+/* swap: the length pairs (true = the older table), or none. hint: the name mask a scene archive beside this one proved; it is only
+   used when no numbered scene of this archive tells the mask (0.5xx keeps its plain-text scenario, its voices and its pictures in
+   archives without a scene: one release, one mask). A mask is never guessed from a name alone. */
+function ypfIndex(buf,size,wide,swap,read,hint){const count=buf.readUInt32LE(8),files=[];let p=32,nameMask;
+ if(swap===true)swap=swapLen;
+ for(let i=0;i<count;i++){if(p+5>buf.length)return null;let len=buf[p+4]^0xff;if(swap)len=swap.get(len)??len;p+=5;
   if(!len||p+len+(wide?22:18)>buf.length)return null;const name=buf.subarray(p,p+len);p+=len;
   const compressed=buf[p+1],unpacked=buf.readUInt32LE(p+2),packed=buf.readUInt32LE(p+6),offset=wide?Number(buf.readBigUInt64LE(p+10)):buf.readUInt32LE(p+10);p+=wide?22:18;
   if(offset+packed>size)return null;
@@ -43,6 +51,8 @@ function ypfIndex(buf,size,wide,swap,read){const count=buf.readUInt32LE(8),files
    if(mask===0xff||(mask!==undefined&&hasSceneHeader(read,offset,packed,compressed)))nameMask=mask;
   }
   files.push({name,compressed,unpacked,packed,offset});}
+ files.mask=nameMask;/* what a numbered scene proved, for the archives beside this one */
+ if(nameMask===undefined)nameMask=hint;
  for(const entry of files){
   const raw=entry.name.map(c=>c^(nameMask??0xff));
   // Shift-JIS patch names can contain undefined codes. Only control bytes rule out this layout.
@@ -50,13 +60,22 @@ function ypfIndex(buf,size,wide,swap,read){const count=buf.readUInt32LE(8),files
   entry.name=sjis.decode(raw);
  }
  return files;}
-const ypfMemo=new Map();
+const ypfMemo=new Map(),ypfOpen=new Set();
+/* the mask proved by the release's scene archive in the same folder (ysbin.ypf, update*.ypf) */
+function siblingMask(file){const dir=path.dirname(file);let names=[];try{names=fs.readdirSync(dir);}catch{}
+ for(const n of names.filter(n=>/^(?:ysbin|update\d*)\.ypf$/i.test(n)).sort()){const other=path.join(dir,n);
+  if(path.resolve(other).toLowerCase()===path.resolve(file).toLowerCase()||ypfOpen.has(other))continue;
+  const mask=ypfList(other)?.mask;if(mask!==undefined)return mask;}
+}
 function ypfList(file){return memo(ypfMemo,file+'|'+stat(file),()=>{let fd;
  try{fd=fs.openSync(file,'r');const size=fs.fstatSync(fd).size,head=Buffer.alloc(32);fs.readSync(fd,head,0,32,0);if(head.toString('latin1',0,4)!=='YPF\0')return null;
   const indexSize=head.readUInt32LE(12),buf=Buffer.alloc(Math.min(size,32+indexSize));fs.readSync(fd,buf,0,buf.length,0);
   const read=(offset,length)=>{const b=Buffer.alloc(length);return b.subarray(0,fs.readSync(fd,b,0,length,offset));};
-  for(const wide of [false,true])for(const swap of [true,false]){const files=ypfIndex(buf,size,wide,swap,read);if(files)return files;}
-  return null;
+  const tables=head.readUInt32LE(4)>=0x1f4?[swapLen500,swapLen,null]:[swapLen,null];
+  const list=hint=>{for(const wide of [false,true])for(const swap of tables){const files=ypfIndex(buf,size,wide,swap,read,hint);if(files)return files;}return null;};
+  const own=list();if(own)return own;
+  ypfOpen.add(file);let hint;try{hint=siblingMask(file);}finally{ypfOpen.delete(file);}
+  return hint===undefined||hint===0xff?null:list(hint);
  }catch{return null;}finally{if(fd!==undefined)fs.closeSync(fd);}});}
 function ypfRead(file,e){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b):b;}
 const YST=n=>/^yst\d+\.ybn$/i.test(n);
@@ -108,7 +127,29 @@ function words(buf){const insts=ystb(buf);if(!insts)return {raw:[],anchors:[],vo
   const strs=[];for(const arg of x.args){const s=arg.data.toString('latin1'),re=/"([\x20-\x21\x23-\x7e]*)"/g;let m;while((m=re.exec(s)))if(m[1]){anchors.push(m[1]);strs.push(m[1]);}}
   if(strs.length>1&&/snd|voice|^vo$|koe/i.test(strs[0])&&VOICE_NAME.test(strs[1]))pending=strs[1];}
  return {raw,anchors,voices};}
-const parse=buf=>{const w=words(buf),v=require('./voice-ref.cjs').keep(w.voices);return v?{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors,voices:v}:{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors};};
+/* ---- the scenario kept as plain text (YU-RIS 0.5xx, Monochrome Empire 体験版) ----
+   pac\scenario.ypf holds scenario\*.txt, which the ERIS scripts read line by line at run time; no scene of ysbin carries the story
+   (one WORD in the whole archive). `//` is a comment, `#name` a label, a line that starts with a backslash a macro: \BG(…), \BGM(…),
+   \VO(clip) before the line it voices, \SEL(option, option) with \SEL.GO(label, label) before it. Every other line is one line of
+   text: 名前「…」 or narration, \R inside it breaks the line on screen, \TXSG(n) stands for a string the player entered (such a line
+   differs from player to player and is left out). */
+const TEXT_SCENE=/^scenario\\[^\\]+\.txt$/i;
+const scenarioOf=dir=>[path.join(dir,'pac','scenario.ypf'),path.join(dir,'scenario.ypf')].find(f=>fs.existsSync(f))||null;
+function textScenes(file){const files=file&&ypfList(file);if(!files)return [];
+ return files.filter(e=>TEXT_SCENE.test(e.name)).map(e=>({name:e.name.replace(/^.*\\/,''),read:()=>ypfRead(file,e)})).sort((a,b)=>a.name.localeCompare(b.name));}
+function textScript(buf){const lines=[],anchors=[],voices=[];let pending=null;
+ for(const row of sjis.decode(buf).split(/\r?\n/)){const s=row.trim();
+  if(!s||s.startsWith('//')||s[0]==='#'||s[0]==='*')continue;
+  const macro=/^\\([A-Za-z][A-Za-z0-9_.]*)(?:\(([^)]*)\))?\s*$/.exec(s);
+  if(macro){if(macro[1]==='VO')pending=(macro[2]||'').trim()||null;else if(macro[2])for(const a of macro[2].split(','))if(/^[\x21-\x7e]*[A-Za-z][\x21-\x7e]*$/.test(a.trim()))anchors.push(a.trim());continue;}
+  if(s[0]==='\\'&&!/^\\(?:R|TXSG)(?![A-Za-z])/.test(s))continue;/* a macro with something after it: never text */
+  if(/\\TXSG\(/.test(s)){pending=null;continue;}
+  lines.push(s.replace(/\\R(?![A-Za-z])/g,''));voices.push(pending);pending=null;}
+ return {lines,anchors,voices};}
+const isYstb=buf=>Buffer.isBuffer(buf)&&buf.length>=4&&buf.toString('latin1',0,4)==='YSTB';
+const parse=buf=>{
+ if(!isYstb(buf)){const t=textScript(buf),tv=require('./voice-ref.cjs').keep(t.voices);return tv?{lines:t.lines,anchors:t.anchors,voices:tv}:{lines:t.lines,anchors:t.anchors};}
+ const w=words(buf),v=require('./voice-ref.cjs').keep(w.voices);return v?{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors,voices:v}:{lines:w.raw.map(b=>sjis.decode(b)),anchors:w.anchors};};
 
 // ---- rioLoader code table + font --------------------------------------------------------------------------------
 // UPX (NRV2E, the method rioLoader builds use) unpacking of the program image.
@@ -325,9 +366,10 @@ function selectScenes(files,word){
 }
 const yuris={
  id:'yuris',hint:'update1.ypf（或 pac\\ysbin.ypf）',
- scenes:dir=>selectScenes(yuris.sources(dir)),
+ /* the compiled scenes that carry text, and the plain-text scenario of a 0.5xx release beside them */
+ scenes:dir=>[...selectScenes(yuris.sources(dir)),...textScenes(scenarioOf(dir))],
  archives:dir=>updates(dir).reverse().flatMap(ypfScenes),
- sources:dir=>{const base=ysbinOf(dir);return base?[base,...updates(dir)]:[];},
+ sources:dir=>{const base=ysbinOf(dir),text=scenarioOf(dir);return base?[base,...updates(dir),...(text?[text]:[])]:[];},
  parse,test:()=>false,
  // The patch: update*.ypf in the patch folders (the latest update first), decoded with the loader's table when there is one.
  // A patched scene counts when it has as many text lines and the same anchors as the running one.
