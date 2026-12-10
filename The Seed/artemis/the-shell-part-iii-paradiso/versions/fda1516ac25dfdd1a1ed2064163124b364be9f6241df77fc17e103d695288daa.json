@@ -4,12 +4,7 @@
  "key": "fda1516ac25dfdd1a1ed2064163124b364be9f6241df77fc17e103d695288daa",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "TheShell3.exe",
  "engine": "artemis",
  "app": "diff-maker/5",

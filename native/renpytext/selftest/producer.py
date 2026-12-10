@@ -71,16 +71,4 @@ limits = {
     '80 base accepted':bool(core.ruby_wire([(0,80,'あ')],80)),
 }
 
-# Native readings survive whitespace removal during opt-in embedding; injected readings are not relabelled as game data.
-text=Text('embed source',24,['dummy'])
-text._layout=types.SimpleNamespace(lines=[], paragraph_glyphs=[])
-core.say('embed source',say_show)
-c=core.cur
-c.update(d=text,text=' 漢 字',native_text=' 漢 字',native_ruby=[(1,3,'かんじ')])
-core.cfg={'roles':0,'embed':1,'zh':0}
-core.emb={'漢字': ([(0,2,'べつ')], '')}
-core.draw_embed(c)
-embed={'native':c.get('embedded_native_ruby'), 'text':text.text_parameter}
-assert core.report(text,c,0,0,None)
-embed['wire']=out[-1]
-sys.stdout.write(json.dumps({'scope':'inert producer, no game', 'cases':cases,'limits':limits,'embed':embed}, ensure_ascii=True))
+sys.stdout.write(json.dumps({'scope':'inert producer, no game', 'cases':cases,'limits':limits}, ensure_ascii=True))

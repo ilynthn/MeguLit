@@ -51,12 +51,6 @@ test('host: probe on selection, hide-only only after the DLL reports a hidden st
  assert.ok(b.includes('if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));'));
  assert.ok(b.includes('c.embed=false;if(c.gdiProbe){c.gdiProbe=false;c.hideOnly=false;}'),'an unsafe report turns the GDI hide off too');
  assert.ok(b.includes('if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;'),'E417 old BGI unchanged');});
-test('front end: once the GDI report makes the stream hide-only, MeguLit draws the line itself (hide mode)',()=>{
- const {HookNative}=require('../core/hook-native.cjs');const h=Object.create(HookNative.prototype);const sent=[];
- Object.assign(h,{process:{},enabled:true,state:{hookThreads:[{id:'bruns',name:'Bruns',selected:true,embeddable:false}]},preferences:{embedTranslation:true},flowPage:false,send:m=>sent.push(m.mode),trace(){},notify(){}});
- h.syncEmbedMode();assert.deepEqual(sent,['translate'],'before the report: unchanged');
- h.state.hookThreads=[{id:'bruns',name:'Bruns',selected:true,embeddable:true,hideOnly:true}];sent.length=0;h.syncEmbedMode();
- assert.deepEqual(sent,['hide'],'hide-only after the GDI report, even with game-drawn translation preferred');});
 test('ダストマニア replay (push_back stream, scene bruns0100): every line is shown once, in order',()=>{
  const r=replay(path.join(__dirname,'helpers','bruns-replay','dustmania-push-back.jsonl'),{name:'gameplay'});
  const shown=[],seen=new Set();for(const e of r.events){if(!e.hookSequence||seen.has(e.hookSequence))continue;seen.add(e.hookSequence);shown.push(e.hookSource);}
@@ -93,11 +87,10 @@ test('hook-native sends the probe once per state and forgets it with the process
  Object.assign(n,{process:{},send:m=>sent.push(m),trace(){}});
  n.probeHide(true);n.probeHide(true);n.probeHide(false);assert.deepEqual(sent,[{type:'probe',on:true},{type:'probe',on:false}]);
  const pairs=[{base:'test'}],latest=[{base:'new'}];
- Object.assign(n,{process:null,probing:true,embedModeSent:true,notify(){},islandSources:new Map(),
+ Object.assign(n,{process:null,probing:true,notify(){},islandSources:new Map(),
   nativeRuby:{keys:['owned','replaced'],pairs},sourceRuby:new Map([['owned',pairs],['replaced',latest]])});
  n.stop(false);
  assert.equal(n.probing,false);
- assert.equal(n.embedModeSent,undefined);
  assert.equal(n.nativeRuby,null);
  assert.deepEqual([...n.sourceRuby],[['replaced',latest]],'only ruby owned by the stopped session is dropped');
  n.process={};n.probeHide(true);assert.deepEqual(sent.at(-1),{type:'probe',on:true},'the new process receives its own probe');});

@@ -7,10 +7,6 @@
  "settings": {
   "source": {
    "siglusDbsNameColumn": 50
-  },
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
   }
  },
  "exe": "SiglusEngine_Steam.exe",

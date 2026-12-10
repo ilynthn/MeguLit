@@ -24,11 +24,6 @@ test('frontend clear removes every current art node immediately and allows a fre
  const bridge={},ctx=vm.createContext({document:doc,window:{__megulitChinese:bridge},setTimeout(){},requestAnimationFrame(){},Map});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/art-text.js'),'utf8'),ctx);bridge.artText({clear:true});assert.equal(cleared,1);bridge.artText({clear:true});assert.equal(cleared,2);
 });
-test('a late native embed result is not written into another game using the same bridge',async()=>{
- let finish;const writes=[],owner={hooks:{embedReply:(...a)=>writes.push(a)}};
- const r={gal:owner,targetLanguage:()=> 'zh',embedCached:()=>'',baseOptions:()=>({}),chainTranslate:()=>new Promise(resolve=>{finish=resolve;}),emit(){}};
- Object.setPrototypeOf(r,Reader.prototype);const work=Reader.prototype.embedTranslate.call(r,1,'これは中性の台詞です。');assert.equal(typeof finish,'function');reset(r);finish({text:'旧游戏译文'});await work;assert.deepEqual(writes,[]);
-});
 test('a late translation guard for a closed process cannot paint the same text in a reopened game',async()=>{
  const events=[],cached=[];
  let finish,stillCurrent;

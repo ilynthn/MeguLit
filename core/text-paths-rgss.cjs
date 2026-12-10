@@ -95,7 +95,7 @@ class RgssTextPath{
  }
  retire(rec){if(!rec)return;const key=rec.line+'|'+rec.text;if(this.sources.delete(key))this.onClear({line:rec.line,text:rec.text,pid:this.pid,birth:this.birth,generation:this.generation});}
  clear(){for(const rec of this.body.values()){this.retire(rec);this.onChars(TP.formatChars({...rec,text:'',rects:[],hidden:false}));}for(const rec of this.ui.values())this.onChars(TP.formatChars({...rec,text:'',rects:[],box:[0,0,0,0],id:rec.id.split(':')[0]+':',hidden:false}));this.body.clear();this.ui.clear();this.sources.clear();}
- hide(){} want(){} drawEmbed(){} exited(){}
+ hide(){} want(){} exited(){}
  watch(pid,{alive=p=>{try{process.kill(p,0);return true;}catch(e){return e.code==='EPERM';}},every=1000}={}){clearInterval(this.exitTimer);if(!Number.isSafeInteger(pid)||pid<=0)return;this.exitTimer=setInterval(()=>{if(!alive(pid))this.stop();},every);this.exitTimer.unref();}
  stop(){if(this.stopped)return;this.stopped=true;this.clear();clearInterval(this.timer);clearInterval(this.exitTimer);for(const s of this.sockets)s.destroy();this.sockets.clear();this.server?.close();}
 }

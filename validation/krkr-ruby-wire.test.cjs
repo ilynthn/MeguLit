@@ -70,7 +70,7 @@ test('KAG wrapper snapshots one-shot currentRuby before original processCh consu
 });
 
 test('KAG strict actual control reader accepts real writer and fails closed on nonexact/late/duplicate headers',()=>{
- const valid=ED.krkrControlText({roles:true,embed:true,zh:false,advhdInput:true},new Map());let h=harness({ctl:valid});h.st.ctl();assert.deepEqual(J(h.st.cfg),{roles:1,embed:1,zh:0});
+ const valid=ED.krkrControlText({roles:true,embed:true,zh:false,advhdInput:true});let h=harness({ctl:valid});h.st.ctl();assert.deepEqual(J(h.st.cfg),{roles:1,embed:0,zh:1},'the real writer never grants embed');
  for(const ctl of ['#cfgx roles=1','#cfg roles=11','x\n#cfg roles=1','#cfg roles=0 roles=1','#cfg embed=1 embed=1','#cfg roles=true','#cfg roles=1 extra=1','#cfg roles=1\n#cfg roles=0','#cfg roles=1\n#cfgx embed=1','#cfg roles=1 ']){h=harness({ctl:ctl+'\n'});h.st.ctl();assert.deepEqual(J(h.st.cfg),{roles:0,embed:0,zh:1},ctl);}
  h=harness({ctl:'#cfg embed=1\n'});h.st.ctl();h.st.embPend={old:true};fs.writeFileSync(h.ctlFile,'#cfg embed=0\n');h.st.ctl();assert.equal(h.st.embPend,undefined);fs.writeFileSync(h.ctlFile,'#cfg embed=1\n');h.st.ctl();assert.equal(h.st.embPend,undefined,'off-on cannot revive an old pending replacement');
  h.st.embPend={old:true};fs.unlinkSync(h.ctlFile);h.st.ctl();assert.equal(h.st.cfg.embed,0);assert.equal(h.st.embPend,undefined);

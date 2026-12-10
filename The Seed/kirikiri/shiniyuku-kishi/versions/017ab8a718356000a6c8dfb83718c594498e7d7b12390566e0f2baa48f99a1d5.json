@@ -4,12 +4,7 @@
  "key": "017ab8a718356000a6c8dfb83718c594498e7d7b12390566e0f2baa48f99a1d5",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "bug05nknk.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

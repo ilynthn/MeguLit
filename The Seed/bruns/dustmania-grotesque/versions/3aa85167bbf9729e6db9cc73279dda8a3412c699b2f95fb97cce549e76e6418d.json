@@ -4,12 +4,7 @@
  "key": "3aa85167bbf9729e6db9cc73279dda8a3412c699b2f95fb97cce549e76e6418d",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "gameplay.exe",
  "engine": "bruns",
  "app": "diff-maker/5",

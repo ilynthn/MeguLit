@@ -2,6 +2,8 @@
 
 YU-RIS 各版本从哪里读正文、名字、选项、回想，在哪里写回，怎么隐藏。改 `native/megulithook/Yuris.cpp`、`YurisMessage.h`、YU-RIS 的 seed 之前读。画字上报（DRAWRUN）见 [engine-draw-native.md](engine-draw-native.md)「样板：YU-RIS」，剧本读取见 `services/original-engines/yuris.cjs` 和 `engine/src/yuris.rs`。
 
+> 2026-12-10（店主：游戏永远不画 MeguLit 的字）：「写回译文」那条分支停用。内核不再向 HookBridge 要译文模式、也不再回答译文（`core/hook-native.cjs` 的 `embedReply` / `fixedSizeEmbed`、`services/reader.cjs` 的 `embedTranslate` 已删），消息流收到的回答只会是空白，下面「回答是文字（译文）」的一段只剩原生代码里，收不到。
+
 ## 引擎怎么显示一句话
 
 YU-RIS 的剧本编译成 YSTB（`ysbin\yst?????.ybn`），每条指令一个字节的指令号，指令号的含义由同一份封包里的 YSCM（`ysbin\ysc.ybn`）给出，各版本不同。引擎启动时把每个指令号对应的处理函数填进一张表（`mov dword [表+4*指令号], 处理函数`），载入场景时再把每条指令的处理函数预先取好。和显示文字有关的指令：

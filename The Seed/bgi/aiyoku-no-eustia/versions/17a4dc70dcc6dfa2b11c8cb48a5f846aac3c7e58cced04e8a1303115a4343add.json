@@ -4,12 +4,7 @@
  "key": "17a4dc70dcc6dfa2b11c8cb48a5f846aac3c7e58cced04e8a1303115a4343add",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "BGI.exe",
  "engine": "bgi",
  "app": "diff-maker/5",

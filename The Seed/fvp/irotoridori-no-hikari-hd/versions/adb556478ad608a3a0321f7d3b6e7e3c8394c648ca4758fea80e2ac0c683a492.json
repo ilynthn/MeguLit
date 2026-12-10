@@ -4,12 +4,7 @@
  "key": "adb556478ad608a3a0321f7d3b6e7e3c8394c648ca4758fea80e2ac0c683a492",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "irohika_HD.exe",
  "engine": "fvp",
  "app": "diff-maker/5",

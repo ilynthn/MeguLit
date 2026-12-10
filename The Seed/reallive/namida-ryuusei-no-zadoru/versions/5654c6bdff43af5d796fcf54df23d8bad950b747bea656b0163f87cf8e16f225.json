@@ -4,12 +4,7 @@
  "key": "5654c6bdff43af5d796fcf54df23d8bad950b747bea656b0163f87cf8e16f225",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "AVG3216D.EXE",
  "engine": "reallive",
  "app": "diff-maker/5",

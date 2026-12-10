@@ -111,8 +111,7 @@ test('H: Chinese language slots in the embed call are not translated',async()=>{
  const {notJapanese,Reader}=require('../services/reader.cjs');
  for(const t of ['"我吗？\n这个嘛……算他的情妇吧？"','"我嗎？\n這個嘛……算他的情婦吧？"','只是个非法入室的陌生人'])assert.ok(notJapanese(t),t);
  for(const t of ['「あ・い・じ・ん！！？」','東京大学','完了','目的地','会議室','「……」','人間'])assert.ok(!notJapanese(t),t);
- const replies=[];const r=Object.create(Reader.prototype);r.gal={hooks:{embedReply:(id,trans)=>replies.push([id,trans])}};r.embedCached=()=>{throw new Error('no lookup for a Chinese slot');};
- await r.embedTranslate(7,'"我吗？这个嘛……算他的情妇吧？"');assert.deepEqual(replies,[[7,'']]);
+ assert.equal(Reader.prototype.embedTranslate,undefined,'no translation is written back into a language slot (the game never draws MeguLit text)');
 });
 /* I (live test 2026-11-13, PureStation): the slot after the Japanese is the release's own order (ja/zh-Hans/zh-Hant
    there, ja/en/zh-Hans/zh-Hant in ATRI); the game showed Traditional Chinese where its own UI is Simplified. */

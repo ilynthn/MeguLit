@@ -32,13 +32,13 @@ test('minori permission is independent, version-only, false by default and absen
  assert.match('{"settings":{"draw":{"minoriInput":true}}}',flag);assert.match('{"version":{"draw":{"minoriInput":true}}}',flag);
  for(const d of ['core/profiles/games','core/profiles/engines','The Seed'])walk(path.join(root,d));
  const profile=structuredClone(P.profileFor({}));profile.draw.minoriInput=true;const writes=[];const e=new ED.EngineDraw({profile,transport:{write:c=>writes.push(c),stop(){}},onAsk:()=>assert.fail('no reader requests')});
- assert.equal(e.active,true);assert.equal(writes.at(-1).roles,false);assert.equal(writes.at(-1).embed,false);assert.match(ED.krkrControlText(writes.at(-1),new Map()),/^#cfg roles=0 embed=0 zh=1 minoriInput=1\r\n/);
- assert.equal(e.line({text:'sample',role:'line'}),false);e.put('sample',{zh:'sample'});assert.equal(writes.length,1);assert.doesNotMatch(read('native/megulithook/MinoriInput.h'),/ToMe_CHARS|ToMe_DRAWRUN/);
+ assert.equal(e.active,true);assert.equal(writes.at(-1).roles,false);assert.equal(writes.at(-1).embed,undefined);assert.match(ED.krkrControlText(writes.at(-1),new Map()),/^#cfg roles=0 embed=0 zh=1 minoriInput=1\r\n/);
+ assert.equal(e.line,undefined);assert.equal(e.put,undefined);assert.equal(writes.length,1);assert.doesNotMatch(read('native/megulithook/MinoriInput.h'),/ToMe_CHARS|ToMe_DRAWRUN/);
 });
 test('minori thin transport wiring never enables hide/embed or replacement and is in native freshness inputs',()=>{
  const {HookNative}=require('../core/hook-native.cjs'),P=require('../core/profiles/index.cjs'),ED=require('../core/engine-draw.cjs');const h=Object.create(HookNative.prototype),writes=[];Object.assign(h,{emit:()=>assert.fail('no source delivery'),trace(){},notify(){},state:{gameProcessId:4322},profile:P.profileFor({})});
  const old=ED.KrkrTransport.prototype.write;ED.KrkrTransport.prototype.write=function(c){writes.push(c);};
- try{h.drawSync();assert.equal(h.engineDraw,undefined);const p=structuredClone(h.profile);p.draw.minoriInput=true;h.setProfile(p);assert.equal(writes.at(-1).minoriInput,true);assert.equal(writes.at(-1).roles,false);assert.equal(writes.at(-1).embed,false);assert.equal(h.state.replacementState,undefined);assert.equal(h.enabled,undefined);}finally{ED.KrkrTransport.prototype.write=old;h.engineDraw?.stop();}
+ try{h.drawSync();assert.equal(h.engineDraw,undefined);const p=structuredClone(h.profile);p.draw.minoriInput=true;h.setProfile(p);assert.equal(writes.at(-1).minoriInput,true);assert.equal(writes.at(-1).roles,false);assert.equal(writes.at(-1).embed,undefined);assert.equal(h.state.replacementState,undefined);assert.equal(h.enabled,undefined);}finally{ED.KrkrTransport.prototype.write=old;h.engineDraw?.stop();}
  for(const a of ['x86','x64'])assert.match(read('native/megulithook/build-'+a+'.cmd'),/MinoriInput\.h MinoriInputSig\.h/);
  assert.match(read('native/megulithook/enginecontrol.cpp'),/MinoriInput::Arm\(\)/);assert.match(read('native/megulithook/selftest/run.cmd'),/run-minori\.cmd/);
  const n=JSON.parse(read('native/native-builds.json')).find(x=>x.name==='megulithook');assert.ok(n.sources.includes('native/megulithook'));assert.equal(n.ci,false,'ordinary CI does not compile Hook DLL');

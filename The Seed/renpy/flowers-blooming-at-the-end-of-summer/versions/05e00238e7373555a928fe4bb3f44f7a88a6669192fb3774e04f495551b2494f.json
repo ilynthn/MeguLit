@@ -4,12 +4,7 @@
  "key": "05e00238e7373555a928fe4bb3f44f7a88a6669192fb3774e04f495551b2494f",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "flowersblooming.exe",
  "engine": "renpy",
  "app": "diff-maker/5",

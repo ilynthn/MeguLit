@@ -117,7 +117,7 @@ function makeShadow({exe,shadowRoot,pack,port,form=false,sourceScope=null,steamA
    WHEEL 0|1|2 (native/unitytext/WheelHold.cs),
    and for engine-draw (docs/engine-draw-protocol.md): DRAW roles= embed= zh=, EMB <sentence> TAB <ruby> TAB <Chinese>; in: ToMe_UNITY ask <sentence>. */
 class UnityTextPath{
- constructor({onChars=()=>{},onStatus=()=>{},onAsk=()=>{},onSource=()=>{},onClear=()=>{},onForm=()=>{},form=null,sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onAsk,onSource,onClear,onForm,form,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.embeds=new Map();this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
+ constructor({onChars=()=>{},onStatus=()=>{},onSource=()=>{},onClear=()=>{},onForm=()=>{},form=null,sourceOnly=false,canary=null}={}){Object.assign(this,{onChars,onStatus,onSource,onClear,onForm,form,sourceOnly,canary});this.sock=null;this.on=false;this.wanted='';this.armed=false;this.drawCfg=null;this.kemco=new(require('./unity-kemco-source.cjs').UnityKemcoSource)({onSource:m=>this.onSource(m)});if(sourceOnly)this.il2cpp=new(require('./unity-il2cpp-source.cjs').UnityIl2CppSource)({onSource:m=>this.onSource(m),onClear:m=>this.onClear(m),canUse:o=>this.canSource?.(o)===true});}
  listen(){return new Promise((resolve,reject)=>{this.server=net.createServer(s=>this.accept(s));this.server.on('error',reject);this.server.listen(0,'127.0.0.1',()=>resolve(this.server.address().port));});}
  negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}}
  accept(s){if(this.stopped||this.sourceOnly&&this.sock){s.destroy();return;}if(this.sock)this.sock.destroy();this.sock=s;this.negotiateKemco();s.setEncoding('utf8');s.setNoDelay(true);let buf='';
@@ -149,7 +149,6 @@ class UnityTextPath{
     this.onPosition?.({...base,line,sw,sh,x0,y0,x1,y1,size});
    return;
   }
-  if(l.startsWith('ToMe_UNITY ask ')){const k=l.slice(15).trim();if(k)this.onAsk({key:k,text:k,engine:'unity'});return;}
   const r=parseChars(l);if(!r||r.engine!=='unity')return;
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
@@ -162,15 +161,13 @@ class UnityTextPath{
    this.sentWheel=wheel;
    return;
   }
-  const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls+[...this.embeds.values()].join(''));}
- drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed='+(c.embed?1:0)+' zh='+(c.zh?1:0)+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
- /* engine-draw: the switches, and one sentence's replacement (kept for a reconnect, newest 64) */
- drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,embed:cfg?.embed===true,zh:cfg?.zh!==false,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
+  const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls);}
+ drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed=0 zh=1'+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
+ /* engine-draw: the switches (the plugin never draws MeguLit's text: embed=0 on the wire) */
+ drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
  blockSource(message,owner){return this.kemco.block(message,owner);}
  blockIl2CppSource(message,owner){return this.il2cpp?this.il2cpp.block(message,owner):true;}
  stopIl2CppSource(){return this.il2cpp?this.stop():null;}
- drawEmbed(key,o={}){if(this.stopped||this.il2cpp)return;const {krkrControlText}=require('./engine-draw.cjs');const body=krkrControlText({roles:false,embed:true,zh:true},new Map([[String(key||''),{ruby:o.ruby||[],zh:o.zh||''}]])).split('\r\n')[1]||'';if(!body)return;
-  const l='EMB '+body+'\n';this.embeds.delete(key);this.embeds.set(key,l);while(this.embeds.size>64)this.embeds.delete(this.embeds.keys().next().value);if(this.sock)this.sock.write(l);}
  hide(on){if(this.stopped)return;this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('unity')){this.on=false;this.onStatus('unity invisible drawing off for this game (crash canary)');}this.push();}
  want(text){if(this.stopped)return;this.wanted=String(text||'');this.push();}
  /* 0: the game reads the wheel; 1: every wheel is MeguLit's (the pointer is on a reader panel); 2: only an upward wheel is.
@@ -194,7 +191,7 @@ class UnityTextPath{
  exited(code){if(code!==0&&!this.stopped&&!this.pluginResponded)this.onStartupFailure?.();if(this.canary&&this.armed)this.canary.exited('unity',code);}
  stop(){
   if(this.stopping)return this.stopping;let resolve,reject;this.stopping=new Promise((ok,no)=>{resolve=ok;reject=no;});const pending=this.stopping;pending.catch(()=>{if(this.stopping===pending)this.stopping=null;});
-  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false,embed:false,zh:false};this.embeds.clear();
+  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false};
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};

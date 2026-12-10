@@ -97,7 +97,6 @@ function applyStatus(part, capabilityStatus) {
   mode='read';
   settings.hide={...settings.hide,drawsHidden:false,textEffectsRead:true};
  }
- if (inactive('replace') || inactive('read')) settings.draw={...settings.draw,embed:false,embedTranslation:false};
  return {...part,settings,mode};
 }
 module.exports={verdict,status,applyStatus,valid,merge,scriptFile,normalizeBox,clientBox,forSession};

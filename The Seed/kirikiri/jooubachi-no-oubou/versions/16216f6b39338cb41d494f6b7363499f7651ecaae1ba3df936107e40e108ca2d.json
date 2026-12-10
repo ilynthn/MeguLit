@@ -4,12 +4,7 @@
  "key": "16216f6b39338cb41d494f6b7363499f7651ecaae1ba3df936107e40e108ca2d",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "女王蜂の王房 めのう編.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

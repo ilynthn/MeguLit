@@ -4,12 +4,7 @@
  "key": "1c9b98c9d1ef4eb9f07fb8083192dc7b6ca40ccc71534074f46bbb6860ae432a",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "ATRI-MyDearMoments-.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

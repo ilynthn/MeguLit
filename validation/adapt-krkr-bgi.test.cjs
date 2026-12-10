@@ -43,11 +43,3 @@ test('engine draw fallback stays quiet while the hook stream delivers the line',
  try{const r=replay(f,{name:'game.exe'});assert.deepEqual(lines(r),['「おはよう」']);assert.ok(!r.traces.some(x=>/from the engine draw/.test(x)));}finally{fs.unlinkSync(f);}
 });
 
-test('YU-RIS embed stream: a translation is never written back; the game hides the line and MeguLit draws it',()=>{
- const sent=[];const h=new HookNative({native:__dirname,hook:__dirname},()=>{},()=>({}),()=>0);h.process={};h.send=m=>sent.push(m);h.embedModeSent=true;h.notify=()=>{};
- h.state.hookThreads=[{id:'a',name:'EmbedYURIS6',selected:true}];h.embedReply(1,'什么都没有的房间',{source:'何もない部屋だ。'});
- assert.deepEqual(sent.pop(),{type:'embedReply',id:1,trans:'',hide:true});
- h.state.hookThreads=[{id:'b',name:'EmbedKrkrZ',selected:true}];h.embedReply(2,'什么都没有的房间',{source:'何もない部屋だ。'});
- assert.deepEqual(sent.pop(),{type:'embedReply',id:2,trans:'什么都没有的房间'});
- h.state.hookThreads=[{id:'a',name:'EmbedYURIS6',selected:true}];h.embedReply(3,'',{source:'x'});assert.deepEqual(sent.pop(),{type:'embedReply',id:3,trans:''},'a timeout passthrough stays a passthrough');
-});

@@ -23,7 +23,8 @@ test('the block loads in Lua 5.1 and the plan wiring is there',{skip:!LUA&&'no L
  const src=fs.readFileSync(path.join(root,'core/artemis-language.cjs'),'utf8');
  assert.ok(src.includes('function plan(gameDir,options={})')&&src.includes('hasTrack(gameDir,set.files,sub)?sub:null'),'no Chinese track or no boot.lua: the Japanese fix alone');
  const jr=fs.readFileSync(path.join(root,'core/japanese-restore.cjs'),'utf8'),br=fs.readFileSync(path.join(root,'services/japanese-actions.cjs'),'utf8');
- assert.ok(jr.includes('artemis().apply(gameDir,{bilingual:options.bilingual})')&&br.includes("lsOptions.bilingual='cn'"),'the game diff (draw.embed) asks for it through 汉化版换回日文');
+ /* 2026-12-10 (owner: the game never draws MeguLit's text): draw.embed is retired, 汉化版换回日文 no longer asks for the Chinese track */
+ assert.ok(jr.includes('artemis().apply(gameDir,{bilingual:options.bilingual})')&&!br.includes("lsOptions.bilingual='cn'"),'the restore option is still there; nothing in the app turns it on');
  assert.ok(!A._internal.drawBlock('tw',0.75).includes('@SUB@')&&A._internal.drawBlock('tw',0.75).includes('local MEGULIT_SUB   = "tw"'));
 });
 

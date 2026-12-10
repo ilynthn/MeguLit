@@ -4,12 +4,7 @@
  "key": "2141fbb5f5fdc10ee9b6bc6fba5dd571b6b64343da71255e456f09082c2f60e0",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "TheShell2.exe",
  "engine": "artemis",
  "app": "diff-maker/5",

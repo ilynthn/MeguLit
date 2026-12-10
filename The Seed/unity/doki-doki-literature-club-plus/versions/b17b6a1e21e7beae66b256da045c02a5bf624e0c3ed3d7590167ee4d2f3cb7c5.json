@@ -4,12 +4,7 @@
  "key": "b17b6a1e21e7beae66b256da045c02a5bf624e0c3ed3d7590167ee4d2f3cb7c5",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Doki Doki Literature Club Plus.exe",
  "engine": "unity",
  "app": "diff-maker/5",

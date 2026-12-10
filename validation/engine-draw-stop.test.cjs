@@ -43,14 +43,14 @@ test('already absent control succeeds without a fallback write',()=>{
 });
 test('inactive sync is reversible, while terminal stop blocks late profile, reply and scheduled writes',async()=>{
  const f=fixture();try{
-  const d=new ED.EngineDraw({profile:on,transport:f.tr});clearTimeout(f.tr.timer);f.tr.flush(d.cfg,d.entries);
+  const d=new ED.EngineDraw({profile:on,transport:f.tr});clearTimeout(f.tr.timer);f.tr.flush(d.cfg);
   d.setProfile(off);assert.equal(fs.existsSync(f.tr.file),false);assert.equal(d.closed,undefined);
-  d.setProfile(on);f.tr.flush(d.cfg,d.entries);assert.match(fs.readFileSync(f.tr.file).toString('utf16le'),/roles=1/);
+  d.setProfile(on);f.tr.flush(d.cfg);assert.match(fs.readFileSync(f.tr.file).toString('utf16le'),/roles=1/);
   injected(f.tr.file,{unlinkSync(){throw denied();},writeFileSync(){throw denied();}},()=>assert.throws(()=>d.stop(),stopped));
-  const before=fs.readFileSync(f.tr.file);const h=hook(d);h.drawEmbedReply('迟到',{zh:'late'});
-  d.setProfile(on);d.put('迟到',{zh:'late'});assert.equal(d.line({text:'迟到'}),false);d.sync();
-  f.tr.write(ED.settings(on),new Map());f.tr.flush(ED.settings(on),new Map());await tick();
-  assert.deepEqual(fs.readFileSync(f.tr.file),before);assert.equal(d.entries.size,0);assert.equal(d.active,false);
+  const before=fs.readFileSync(f.tr.file);
+  d.setProfile(on);d.sync();
+  f.tr.write(ED.settings(on));f.tr.flush(ED.settings(on));await tick();
+  assert.deepEqual(fs.readFileSync(f.tr.file),before);assert.equal(d.active,false);
   d.stop();assert.equal(fs.existsSync(f.tr.file),false);
  }finally{f.clean();}
 });
