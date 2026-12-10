@@ -126,6 +126,12 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   /* 2026-11-12 a folder used as another game's Japanese original starts that game (services/import-source.cjs) */
   if(!require('../core/library-mode.cjs').libraryOnly(root)){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
    const trace=(stage,extra={})=>{try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+  /* 2026-12-10 恶性 (Fate/stay night REMASTERED): an earlier switch to Japanese replaced the player's program or DLL (it then
+     needed Steam). Those files go back before this start, and the game starts the program it had (services/patch-swap.cjs). */
+  if(require('./patch-swap.cjs').replacedProgram(root,id)){
+   try{require('./game-language.cjs').select(db,id,'zh',undefined,root);if(require('./patch-swap.cjs').replacedProgram(root,id))throw Error('PATCH_RECOVERY_REQUIRED');}catch(error){trace('patch-program-restore-failed',{error:String(error?.message||error).slice(0,160)});throw error;}
+   trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken});
+  }
   let componentGame, unityChild;
   let stage='launch-preflight',featureWatch=null,drmPlan=null;if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
