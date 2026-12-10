@@ -243,7 +243,9 @@ function indexDisplay(scenes){
 }
 for(const id of Object.keys(scenes.ENGINES))ADAPTERS[id]={folder:true,scene:true,locate:dir=>scenes.readable(id,dir)?{engine:id,target:dir}:null,
  read:dir=>{const parsed=scenes.read(id,dir),list=parsed.map(identityScene),lines=list.flatMap(x=>x.lines),ruby=list.some(x=>x.ruby)?list.flatMap(x=>x.ruby||x.lines.map(()=>null)):undefined,who=whoOf(list),colors=colorsOf(list);const roles=list.some(scene=>scene.roles||scene.scope==='interface')?list.map(scene=>scene.roles||(scene.scope==='interface'?'i':'?').repeat(scene.lines.length)).join(''):undefined;
-  return {engine:id,version:0,codepage:'text',lines,ruby,...indexedColorSpans(list),...indexedGlossary(list),...(who?{who}:{}),...(colors?{colors}:{}),roles,sizes:list.map(x=>x.lines.length),structure:{messages:lines.length,functions:list.length,functionHash:crypto.createHash('sha256').update(list.map(x=>x.name+':'+x.lines.length).join('\n')).digest('hex').slice(0,16)},...(hasDisplayProjection(id)?{display:indexDisplay(parsed)}:{})};},
+  const layouts=list.some(scene=>scene.layouts?.some(Boolean)&&scene.layouts.length===scene.lines.length)
+   ?list.flatMap(scene=>scene.layouts?.length===scene.lines.length?scene.layouts:scene.lines.map(()=>null)):undefined;
+  return {engine:id,version:0,codepage:'text',lines,ruby,layouts,...indexedColorSpans(list),...indexedGlossary(list),...(who?{who}:{}),...(colors?{colors}:{}),roles,sizes:list.map(x=>x.lines.length),structure:{messages:lines.length,functions:list.length,functionHash:crypto.createHash('sha256').update(list.map(x=>x.name+':'+x.lines.length).join('\n')).digest('hex').slice(0,16)},...(hasDisplayProjection(id)?{display:indexDisplay(parsed)}:{})};},
  fingerprint:dir=>scenes.fingerprint(id,dir)};
 const runningDirOf=runtime=>ADAPTERS[runtime.engine||'system4']?.folder?runtime.file:path.dirname(runtime.file);
 // Switching to or from 1055.exe can change the reader without changing files in the folder.
@@ -287,7 +289,7 @@ function scanRunning(root,id,executable,opts={}){
  const ain=readScript(loc),japanese=ain.lines.filter(t=>prose(t)&&japaneseLine(t)).length,nonEmpty=ain.lines.filter(prose).length,zhOnly=chineseOnly(ain.lines);
  // An English (or other) original read by a scene engine is neither the Japanese game nor a Chinese build: nothing to do.
  if(ADAPTERS[loc.engine].scene&&!zhOnly){const chinese=ain.lines.filter(t=>prose(t)&&!japaneseLine(t)&&/[一-鿿]{2}/.test(t)).length,latin=ain.lines.filter(latinDialogue).length;if(!nonEmpty||(japanese<nonEmpty*.5||latin>=Math.max(100,japanese*2,chinese*2))&&chinese<nonEmpty*.3)return writeState(root,id,{status:'unsupported',error:'SCRIPT_NOT_JAPANESE',runtime:null,gameDir:dir});}
- const index=writeIndex(root,id,'runtime-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'runtime',engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash},structure:ain.structure,lines:ain.lines,...(ain.roles?{roles:ain.roles}:{}),...(ain.ruby?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{}),...(ain.glossary?{glossary:ain.glossary}:{}),...(ain.sizes?{sizes:ain.sizes}:{}),...(ain.display?{display:ain.display}:{})});
+ const index=writeIndex(root,id,'runtime-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'runtime',layouts:ain.layouts,engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash},structure:ain.structure,lines:ain.lines,...(ain.roles?{roles:ain.roles}:{}),...(ain.ruby?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{}),...(ain.glossary?{glossary:ain.glossary}:{}),...(ain.sizes?{sizes:ain.sizes}:{}),...(ain.display?{display:ain.display}:{})});
  const original=current?.original;const runtime={file,engine:loc.engine,sha256:hash,reader:READER,index,codepage:ain.codepage,version:ain.version,structure:ain.structure,lines:nonEmpty,japaneseLines:japanese};
  if(isSiaExecutable(executable))runtime.siaExecutable=true;
  // A changed game build invalidates the earlier alignment; the original index itself stays.
@@ -370,7 +372,7 @@ function importInto(root,id,state,dir,exeBase,auto){
   if(pc.verdict.lines){ain={...ain,lines:pc.verdict.lines,ruby:pc.verdict.ruby?.some(Boolean)?pc.verdict.ruby:undefined,structure:runtime.structure,sizes:runtime.sizes};alignment=align(runtime,ain);}
   alignment={...alignment,reliable:alignment.reliable&&pc.verdict.ok,pairing:pc.report};
   if(isFile&&!alignment.reliable)return state;
-  const index=writeIndex(root,id,'original-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'original',engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash,dir:origDir},structure:ain.structure,lines:ain.lines,...(Array.isArray(ain.ruby)?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{})});
+  const index=writeIndex(root,id,'original-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'original',layouts:pc.verdict.lines?undefined:ain.layouts,engine:ain.engine,version:ain.version,codepage:ain.codepage,source:{file,sha256:hash,dir:origDir},structure:ain.structure,lines:ain.lines,...(Array.isArray(ain.ruby)?{ruby:ain.ruby}:{}),...(whoFits(ain)?{who:ain.who}:{}),...(colorsFit(ain)?{colors:ain.colors}:{}),...(ain.colorSpans?{colorSpans:ain.colorSpans}:{})});
   const exe=isFile?null:fs.readdirSync(origDir).find(f=>/\.exe$/i.test(f)&&path.parse(f).name.toLowerCase()===String(exeBase).toLowerCase());
   if(alignment.reliable)rememberPairs(root,id,engineId,ain.lines,runtime.lines,runtime.roles);
   return writeState(root,id,{original:{dir:origDir,file,sha256:hash,index,codepage:ain.codepage,lines:ain.lines.length,executable:exe?path.join(origDir,exe):'',...(auto?{auto:true,backup:true}:{})},alignment,status:alignment.reliable?'ready':'unreliable',mode:readState(root)[id]?.mode||(alignment.reliable?'original':'off'),error:''});
@@ -717,7 +719,7 @@ const READER=(()=>{try{const h=require('node:crypto').createHash('sha256');const
  return h.digest('hex').slice(0,12);}catch{return '';}})();
 function projectedIndexStale(state){
  // A legacy index has no display field yet. The reader declares whether it needs one.
- if(state?.runtime?.engine==='naninovel')return state.runtime.reader!==READER;
+ if(['naninovel','artemis'].includes(state?.runtime?.engine))return state.runtime.reader!==READER;
  if(!hasDisplayProjection(state?.runtime?.engine))return false;
  const own=state.original;
  const runtime=state.runtime;
@@ -1063,7 +1065,7 @@ function adoptOriginal(root,id,state,dir){
  const normalize=displayNormalizer(runtime);
  const display=displayLines&&runtime.display?.map((row,i)=>
   lines[row.identityIndex]===identity[row.identityIndex]?displayLines[i]:normalize(lines[row.identityIndex]||''));
- const index=writeIndex(root,id,'original-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'original',engine:runtime.engine,version:0,codepage:'text',source:{file:dir,sha256:hash,dir},structure:runtime.structure,lines,...(display?{displayLines:display}:{})});
+ const index=writeIndex(root,id,'original-'+hash.slice(0,16)+'.json',{schema:SCHEMA,role:'original',layouts:runtime.layouts,engine:runtime.engine,version:0,codepage:'text',source:{file:dir,sha256:hash,dir},structure:runtime.structure,lines,...(display?{displayLines:display}:{})});
  if(alignment.reliable)rememberPairs(root,id,runtime.engine,lines,runtime.lines,runtime.roles);
  return writeState(root,id,{original:{dir,file:dir,sha256:hash,index,codepage:'text',lines:lines.length,executable:'',auto:true,...(hasDisplayProjection(state.runtime.engine)?{reader:READER}:{})},alignment,status:alignment.reliable?'ready':'unreliable',mode:state.mode||(alignment.reliable?'original':'off'),error:''});
 }
@@ -1232,6 +1234,13 @@ function staticProvider(root,executable,opts={}){
   if(!state.runtime?.index||projectedIndexStale(state))return null;
  }
   const rtIndex=readIndex(state.runtime.index),prepare=displayNormalizer(rtIndex);
+  // Geometry belongs to the script running on screen, even when Japanese comes from another edition.
+  const layouts=displayMetadata(rtIndex,rtIndex.layouts,null);
+  function withLayout(match,matcher){
+   if(!layouts||!['exact','high'].includes(match.status)||matcher.maybe||match.indices?.length!==1)return match;
+   const layout=layouts[match.indices[0]];
+   return layout?{...match,layout}:match;
+  }
   function identityAliases(index,display){
    return prepare===unchanged?null:rtIndex.display.map((row,i)=>index.lines[row.identityIndex]??display[i]);
   }
@@ -1258,7 +1267,7 @@ function staticProvider(root,executable,opts={}){
     artemisOriginalIndex:state.original.index,
     artemisChoices:packet=>panels(packet,m.last)
    }:{};
-   return {kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(m.match(text)),who),colors)};}
+   return {kind:'original',...artemis,...sourceColorLookup(og),resolveJapanese:choice(ja,m.rt,undefined,undefined,aliases),resolveChoice:choice(ja,m.rt,roles,og.roles,aliases),hasLocalPairs:()=>ja.some((line,i)=>japaneseLine(line)&&localTranslation(m.rt[i])),position:()=>m.last,save:()=>m.save(),load:v=>m.load(v),resolve:text=>withColor(withSpeaker(withRuby(withLayout(m.match(text),m)),who),colors)};}
   const patched=state.patchStatus==='ready'&&state.patch?.index&&patchCurrent(state);
   if(!patched&&state.status!=='native-japanese')return null;
   // The Japanese game, with an imported patch or with none: the line stays Japanese; the patch's line at the same place is
@@ -1309,13 +1318,13 @@ function staticProvider(root,executable,opts={}){
    let lookup;
    api.sayaPageLine=(text,mode)=>(lookup??=require('../core/saya-page-ocr.cjs').scriptLookup(rt))(text,mode);
   }
-  function resolveLine(text){const r=m.match(text);if(r.japanese===undefined)return r;
+  function resolveLine(text){const r=withLayout(m.match(text),m);if(r.japanese===undefined)return r;
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps
        each script line on its own, so a capture of two lines in one box finds them; a patched line keeps its wording) */
     if(r.indices.some(untranslated)){let machine=false;const parts=r.indices.map(i=>{if(!untranslated(i))return m.og[i];const f=fillLines.lookup(rt[i]);if(f&&f.zh)return f.zh;const t=fill.get(rt[i]);if(t)machine=true;return t||null;});
      if(parts.every(p=>p!=null))return machine?{...r,translation:parts.join(''),japanese:undefined,machine:true}:{...r,translation:parts.join(''),japanese:undefined,filled:true,source:'filled'};
-     const t=fill.get(r.indices.map(i=>rt[i]).join(''));return t?{...r,translation:t,japanese:undefined,machine:true}:{status:'none',method:'untranslated',indices:r.indices};}
+     const t=fill.get(r.indices.map(i=>rt[i]).join(''));return t?{...r,translation:t,japanese:undefined,machine:true}:{status:'none',method:'untranslated',indices:r.indices,...(r.layout?{layout:r.layout}:{})};}
     return {...r,translation:r.japanese,japanese:undefined,source:'local-script'};}
   return {...api,
    // The next lines after the reading position that still need a translation, each with the lines before it as context.
