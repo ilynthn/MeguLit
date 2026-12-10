@@ -224,7 +224,7 @@ class HookNative{
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
-   }if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
+   }this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal});this.engineDraw?.setHiding?.(this.hidingWanted);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncEmbedMode();this.syncGlyphMode();}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -338,6 +338,9 @@ class HookNative{
    if(m.type==='hookEngineText'){require('./engine-text-rows.cjs').receive(this,String(m.line||''));return;}
    /* the game's backlog page opened / closed (docs/hide-layers.md "Backlog channel"): the reader's line goes away under it and comes back */
    if(m.type==='hookEngineLog'){require('./engine-log.cjs').receive(this,String(m.line||''));return;}
+   /* NScripter: where the text routine starts drawing the next piece (canvas pixels with the canvas size): the reader places that line
+      there without calibration, as for any engine that reports its own canvas (web/reader/modules/text-position.js <engine>_adv_v1) */
+   if(m.type==='hookNscripterPos'){const p=HookNative.nscripterPos(m.line);if(p)this.emit({type:'hookTextPos',engine:'nscripter_adv_v1',line:p.line,token:p.line,phase:'begin',x0:p.x0,y0:p.y0,x1:p.x1,y1:p.y1,size:p.size,sw:p.sw,sh:p.sh,count:p.n,at:this.now()});return;}
    if(m.type==='hookArtemisLayer'){require('./artemis-dialog-layer.cjs').receive(this,m);return;}
    if(m.type==='hookArtScene'){this.emit(m);return;}
    if(m.type==='hookDialog'&&typeof m.visible==='boolean')this.dialogState(m.visible);
@@ -859,6 +862,13 @@ class HookNative{
   for(const v of out.slice())add(v.replace(/^[「『]/,'').replace(/[」』]$/,''));return out;}
  /* 2026-11-21 (ファタモルガーナの館 22:52:53: the only option 「……おはよう………………」 was taken for an effect frame by its ellipses, choice filtered 3 -> 1):
     only content characters count, punctuation and symbols repeat in any line */
+ /* "ToMe_NSCRIPTER_POS line= x0= y0= x1= y1= size= n= canvas=WxH" (native/megulithook/NScripterText.h) -> numbers, or null when anything is off */
+ /* nscripterHide (NScripter source no-draw) follows the user's own switch only: 隐藏游戏原文 on, not read mode, no calibration measuring
+    the original, and the reader bound and replacing. Allowing embedded translation is no reason to hide (core review 2026-12-08:
+    with 隐藏游戏原文 off, allowEmbed still made `enabled` true and the game's text stayed undrawn) */
+ static nscripterHiding({enabled,hookHide,hookProfile,showOriginal}={}){return enabled===true&&hookHide!==false&&hookProfile!=='read'&&showOriginal!==true;}
+ static nscripterPos(line){const m=/^ToMe_NSCRIPTER_POS line=(\d{1,9}) x0=(\d{1,4}) y0=(\d{1,4}) x1=(\d{1,4}) y1=(\d{1,4}) size=(\d{1,3}) n=(\d{1,5}) canvas=(\d{3,4})x(\d{3,4})$/.exec(String(line||''));if(!m)return null;
+  const [l,x0,y0,x1,y1,size,n,sw,sh]=m.slice(1).map(Number);return l>0&&x0<=x1&&y0<y1&&x1<=sw&&y0<sh&&size>0&&size<=256?{line:l,x0,y0,x1,y1,size,n,sw,sh}:null;}
  static interleaved(t,content=true){const a=[...(content?HookNative.content(t):HookNative.flat(t))];if(a.length<8)return false;if(new Set(a).size/a.length<.55)return true;const m=new Map();for(let i=0;i+1<a.length;i++){const g=a[i]+a[i+1];m.set(g,(m.get(g)||0)+1);if(m.get(g)>=3)return true;}return false;}
  choiceFilter(options){if(!Array.isArray(options))return options;const said=[this.lastSource,...(this.recentSources||[])].map(x=>HookNative.flat(x)).filter(Boolean);const drop=Profiles.choiceFilters(this.profile);const fx=Profiles.get(this.profile,'choice.dropEffectFrames',false)===true;const kept=options.filter(o=>{const f=HookNative.flat(o);if(!f)return false;if(drop.some(r=>r.test(String(o))))return false;/* 9b3ff9b1's effect-frame and dialogue-piece checks only where the game diff asks for them (choice.dropEffectFrames): in the kernel they kept ATRI's glued options from OCR */if(!fx)return true;if(HookNative.interleaved(f,Profiles.get(this.profile,'choice.contentInterleave',false)===true))return false;return !said.some(x=>x!==f&&x.includes(f));});if(kept.length!==options.length)this.trace('choice options filtered '+options.length+' -> '+kept.length);/* 2026-11-21 (ATRI choice replay red since 9b3ff9b1): options() hands over one candidate on purpose when the frame came twice in one string (「AB AB」, OCR cuts it at the rows); the filter keeps that single candidate */return kept.length>=2||options.length===1&&kept.length===1?kept:null;}
  /* choice.scriptOptionsAfterLine (core/profiles/defaults.cjs): the options of the script's choice group after the current line, read
@@ -1932,7 +1942,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.engineDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,embed:!this.textPath.legacyDialogue&&cfg.embed,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.embed||cfg.clear||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one replacement table per game process, handed to the engine's transport (KiriKiri: control file) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
@@ -1940,7 +1950,7 @@ class HookNative{
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
     An engine path that reads a name key outside engineDrawProfile() asks this first */
  namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}
- ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a})});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
+ ensureEngineDraw(pid){const ED=require('./engine-draw.cjs'),profile=this.engineDrawProfile();if(!this.engineDraw||this.engineDraw.pid!==pid){this.engineDraw?.stop();this.engineDraw=new ED.EngineDraw({profile,transport:new ED.KrkrTransport(pid),onAsk:a=>this.emit({type:'hookDrawEmbed',...a}),hiding:this.hidingWanted===true});this.engineDraw.pid=pid;}else this.engineDraw.setProfile(profile);return this.engineDraw;}
  /* A:shown only tells the bridge (hidden=1) that a line showing MeguLit's text keeps the game's original out of sight */
  engineDrawAsk(rec){if(rec.engine!=='renpy'||rec.id==='A:shown')return;const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid).ask(rec.text,{role:rec.id.slice(2),engine:rec.engine});}
  engineDrawLine(rec){if(rec.engine!=='krkr'&&rec.engine!=='renpy')return;/* both read the same control file (%TEMP%\MeguLit\draw\<pid>.txt) */const pid=this.gamePid();if(!pid)return;this.ensureEngineDraw(pid).line(rec);}

@@ -334,6 +334,12 @@ module.exports={
      backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
      EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
   yurisMessage:false,
+  /* 2026-12-08 (NScripter, the original nscr.exe builds: うみねこのなく頃に（海猫鸣泣之时）, ほたるゆき -SnowSky Edition-): the dialogue is
+     read where the interpreter shows one piece of a text line, and a line MeguLit hides is not drawn at that source: the
+     routine's glyph draws get a TextOutA that draws nothing, while the piece, its click waits and the log stay the game's own
+     (native/megulithook/NScripterText.h, control file '#cfg ... nscripterText=1'; the routine is found by its structure, a
+     build without it is left alone). false = the kernel: the generic text hooks and the Windows glyph hide as before */
+  nscripterText:false,
   /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
   embed:false,
   /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */
