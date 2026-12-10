@@ -4,12 +4,7 @@
  "key": "0adf662a06220364c0407460e7b9e26a129b5203cb26b6f726be012ba2c99d54",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "bug02_yakata.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

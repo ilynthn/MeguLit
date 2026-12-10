@@ -48,6 +48,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 恶性：Fate/stay night REMASTERED（命运之夜 重制版）汉化版切日文时 patch-swap 把备份里的 Steam 原版 exe/dll 换进游戏目录，游戏改走 Steam、存档找不回；不再换入需要 Steam/授权的原版程序，已换的启动时换回 | — | t3/protect-game-files-save-data | 12-10 | 等 CI #2132 |
 | 魚魚棟 · Claude | GARbro 解包缓存超 2GB 上限（实测 5.8GB）：库探测子进程答完就被结束，解包后排队的淘汰没跑完；子进程等淘汰完成再回答 | — | t3/garbro-cache-eviction-fix | 12-10 | 等 CI #2123 |
 | 魚魚棟 · Claude | 游戏档案少花 token：A 绑定 Bangumi 条目时取角色中文名并入档案空位（有中文名的角色完善时不再让模型译名）；B 在线共享档案（relay 下发、离线 Ed25519 签名、受共享适配开关管上传人物/术语，有共享档案就不调模型） | — | t3/game-memory-bangumi-online、t3/game-memory-shared | 12-10 | 等 CI #2124、#2125（叠在 #2124 上） |
 | 魚魚棟 · Claude | 内嵌收口「游戏不画 MeguLit 的字」：Ren'Py draw.embedAll 改为进程内把对白/名字/选项/回想设空、阅读层原位画；删 draw.embed、draw.embedTranslation、偏好 embedTranslation、YU-RIS 写回译文分支（写回只留写空） | — | t3/embed-no-game-drawn-text、t3/embed-cleanup-dead-direction | 12-10 | PR #2126（Ren'Py）、#2128（清理，叠 #2126），未实机，等 CI |

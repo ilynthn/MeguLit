@@ -25,6 +25,7 @@
      selbtn  push eax; mov [ebp-x],edi; mov [ebp-x],ebx; mov [ebp-x],edx; call push   a global.selbtn item
    add_msg itself is called by
      line    push [ebp+c]; push [ebp+8]; call add_msg                            mwnd.print
+             (1.1.102.1, 銀色、遥か: lea eax,[ebp-x]; mov ecx,esi; push eax; lea eax,[ebp+x]; push eax; call add_msg)
      namemsg push 0; push [ebp+8]; mov [esi+d],eax; call add_msg                 a name drawn inside the message (【名前】)
      backlog push 0; push ecx; lea ecx,[esi+d]; call add_msg   (x2)              the backlog page (name, then text)
    and the push hook reads add_msg's return address ([ebp+4]: push is called with add_msg's frame) to tell them apart.
@@ -58,7 +59,7 @@ const PUSH_TAILS={
  selbtn:/\x50\x89\xbd[\s\S]{2}\xff\xff\x89\x9d[\s\S]{2}\xff\xff\x89\x95[\s\S]{2}\xff\xff$/,
 };
 const ADD_TAILS={
- line:/\xff\x75\x0c\xff\x75\x08$/,
+ line:/(?:\xff\x75\x0c\xff\x75\x08|\x8d\x45[\s\S]\x8b\xce\x50\x8d\x45[\s\S]\x50)$/,
  namemsg:/\x6a\x00\xff\x75\x08\x89\x86[\s\S]{2}\x00\x00$/,
  backlog:/\x6a\x00\x51\x8d\x4e[\s\S]$/,
 };

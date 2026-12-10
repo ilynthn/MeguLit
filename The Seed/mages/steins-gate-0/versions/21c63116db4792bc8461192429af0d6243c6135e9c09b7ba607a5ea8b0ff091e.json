@@ -6,8 +6,6 @@
  "source": "official",
  "settings": {
   "draw": {
-   "embed": false,
-   "embedTranslation": true,
    "engineTable": {
     "engine": "mages",
     "drawDialogue": [

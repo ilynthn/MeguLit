@@ -25,7 +25,7 @@ test('星空列车的控制文件要求 DLL 以 CanvasRenderer 透明度隐藏�
 test('没有这个键的游戏：控制文件与原来逐字节相同，Unity 正文照旧写回', () => {
  for(const profile of [Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(profile,'draw.unityUiHide',false),false);
-  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
   assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
  }
@@ -34,16 +34,16 @@ test('没有这个键的游戏：控制文件与原来逐字节相同，Unity �
  assert.match(unity,/if \(Il2cppUiHide::Enabled\(\)\)\s*\{\s*Il2cppUiHide::Hide\([^;]*;\s*return;\s*\}\s*unity_ui_string_embed_fun\(context->argof\(hp->offset, hp\), buffer\);/,'off: the same write-back as the CSHARP_STRING path');
  assert.match(read('native/megulithook/texthook.cc'),/unity_ui_string_embed_fun\(context->argof\(hp\.offset, hp\), buff\);/);
  const hide=read('native/megulithook/Il2cppUiHide.h');
- assert.match(hide,/find\(" unityUiHide=1 "\)/);assert.match(hide,/InterlockedExchange\(&On, asked && frame \? 1 : 0\)/,'nothing hides or hooks a frame until the control file asks');
+ assert.match(hide,/find\(" unityUiHide=1 "\)/);assert.match(hide,/InterlockedExchange\(&On, \(asked & 1\) && frame \? 1 : 0\)/,'nothing hides or hooks a frame until the control file asks');
 });
 
 test('隐藏只改 CanvasRenderer 透明度、记住原值并在关掉、断开、卸下时还原；两个架构都编进去', () => {
  const hide=read('native/megulithook/Il2cppUiHide.h');
  assert.doesNotMatch(hide,/"set_text"|unity_ui_string_embed_fun|_string_new/,'never writes the text');
  assert.match(hide,/"get_canvasRenderer"/);assert.match(hide,/"UnityEngine\.CanvasRenderer::GetAlpha\(\)"/);assert.match(hide,/"UnityEngine\.CanvasRenderer::SetAlpha\(System\.Single\)"/);assert.match(hide,/Find\(renderer, "get_cull", 0\)\) && \(SetMethod = Find\(renderer, "set_cull", 1\)/,'a build that stripped the alpha calls is culled instead');
- assert.match(hide,/Hidden h\{component, renderer, A\.gc_new\(component, false\), saved, name\}/);
+ assert.match(hide,/Hidden h\{component, renderer, Keep\(component\), saved, name, line, 0\}/);
  assert.match(hide,/SetAlpha\(h\.renderer, h\.saved\)/);
- assert.match(hide,/if \(Detaching \|\| !Enabled\(\) \|\| !HaveStream \|\| !check_embed_able\(Stream\)\) \{ RestoreAll\(\);/);
+ assert.match(hide,/if \(Detaching \|\| !Names\(\) \|\| !HaveStream \|\| !check_embed_able\(Stream\)\) \{ RestoreAll\(\);/);
  assert.match(read('native/megulithook/main.cc'),/ParseCommand\(hostPipe, running\);\s*MeguLitUiHideBeforeDetach\(\);/);
  assert.match(read('native/megulithook/texthook.cc'),/MeguLitEmbedTp = tp;[^\n]*\n\s*hp\.embed_fun\(context, buff, &hp\);/);
  for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/Il2cppDraw\.h Il2cppDrawRoles\.h Il2cppUiHide\.h/);

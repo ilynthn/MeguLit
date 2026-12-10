@@ -4,12 +4,7 @@
  "key": "f4bc41434796377965d04afa34150b89bfc04213ece1dd894bb975a5a6da62ea",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "GK12.exe",
  "engine": "unity",
  "app": "diff-maker/5",

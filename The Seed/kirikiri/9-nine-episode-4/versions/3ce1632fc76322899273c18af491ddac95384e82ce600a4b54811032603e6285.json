@@ -4,12 +4,7 @@
  "key": "3ce1632fc76322899273c18af491ddac95384e82ce600a4b54811032603e6285",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "nine_yukiiro.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

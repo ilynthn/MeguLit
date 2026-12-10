@@ -8,7 +8,9 @@
    - localStorage 换成只活在这一页的一份：模块写的「上次停在哪一页」、面板外观的草稿都不会落进真正的存储；
    - 面板背后的「游戏画面」是设置页给的图。毛玻璃和游戏里一样：面板报出位置（galGlass），宿主交回面板背后那块画面
      （glassFrame，游戏里由桥截屏），模糊、变暗、饱和度由面板自己的样式按设置画。
-   设置页把表单里还没保存的值交给 apply()，show() 打开要看的那一个面板。 */
+   设置页把表单里还没保存的值交给 apply()，show() 打开要看的那一个面板。
+   Alt+T 外观页（modules/background.js）顶上的三张卡也是这一页：cells() 把三个面板同时打开，各自缩放进一张卡的那一格。
+   一页画三张卡，不开三个预览（店主 2026-12-08：「这都是假的 我要真实的」）。 */
 import {modules} from './module-list.js';
 import {installGameUiScan} from './game-ui.js';
 
@@ -89,17 +91,26 @@ window.__megulitOverlayRoute=()=>{};window.__megulitPickExecutable=async()=>'';
    按 center/cover 画到同样大小的画布上，整页交回去 */
 const sceneLayer=document.querySelector('.mg-preview-scene');
 let frameShot=null,frameKey='';
+/* cells(): the three cards' boxes, and the scale each panel is drawn at */
+let cellList=null;const fitted={};
+/* 三张卡时每个面板都缩放过：面板按没缩放的大小去取背后那块画面，所以每一格画的是放大 1/缩放 倍的那张图，透过毛玻璃看到的和格里的画面对得上。
+   画布最宽 1600 像素（毛玻璃本来就是模糊的），交回去的 w/h 仍是整页的大小 */
 async function sceneFrame(){
- const scale=devicePixelRatio||1,w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale),key=scene.home+'|'+w+'x'+h;if(frameKey===key&&frameShot)return frameShot;
+ const scale=devicePixelRatio||1,W=Math.round(innerWidth*scale),H=Math.round(innerHeight*scale),k=Math.min(1,1600/W),w=Math.round(W*k),h=Math.round(H*k);
+ const boxes=cellList?cellList.map(c=>{const z=1/(fitted[c.kind]||1),cx=c.x+c.w/2,cy=c.y+c.h/2;return [cx-c.w*z/2,cy-c.h*z/2,c.w*z,c.h*z];}):[[0,0,innerWidth,innerHeight]];
+ const key=scene.home+'|'+w+'x'+h+'|'+JSON.stringify(boxes);if(frameKey===key&&frameShot)return frameShot;
  frameKey=key;frameShot=null;const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');ctx.fillStyle='#140c0c';ctx.fillRect(0,0,w,h);
- if(scene.home)try{const img=new Image();img.src=scene.home;await img.decode();const k=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*k,dh=img.naturalHeight*k;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}catch{}
+ if(scene.home)try{const img=new Image();img.src=scene.home;await img.decode();for(const [x,y,bw,bh] of boxes){const f=scale*k,c=Math.max(bw*f/img.naturalWidth,bh*f/img.naturalHeight),dw=img.naturalWidth*c,dh=img.naturalHeight*c;
+  ctx.drawImage(img,x*f+(bw*f-dw)/2,y*f+(bh*f-dh)/2,dw,dh);}}catch{}
  if(frameKey!==key)return sceneFrame();
- return frameShot={image:canvas.toDataURL('image/jpeg',.85).split(',')[1],x:0,y:0,w,h};
+ return frameShot={image:canvas.toDataURL('image/jpeg',.85).split(',')[1],x:0,y:0,w:W,h:H};
 }
 let glassOn=false;
 async function glass(rects){const b=window.__megulitChinese;glassOn=Array.isArray(rects)&&rects.length>0;if(!b?.glassFrame)return;if(!glassOn){b.glassFrame({clear:true});return;}b.glassFrame(await sceneFrame());}
 const cssUrl=src=>src?`url("${String(src).replace(/"/g,'%22')}")`:'';
-function appearance(p){const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';}
+/* p.vars: the host's own --theme-* values (the Alt+T menu hands over its own), otherwise worked out from the theme mode */
+function appearance(p){if(p.vars){for(const[key,value]of Object.entries(p.vars))if(value)document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=p.colorScheme||'normal';return;}
+ const light=p.themeMode==='light',values={'--theme-primary':p.accent||'#ad1539','--theme-background':light?'#f5f5f7':p.themeMode==='black'?'#08090c':'#14161b','--theme-surface':light?'#ffffff':'#24272e','--theme-border':light?'#d5d6de':'#393e49','--theme-text':light?'#252832':'#f3f3f5','--theme-textSecondary':light?'#626878':'#adb1bc'};for(const[key,value]of Object.entries(values))document.documentElement.style.setProperty(key,value);document.documentElement.style.colorScheme=light?'light':'dark';}
 
 /* ---- 模块 ---- */
 storage.setItem('megulit-backlog-session',JSON.stringify(LOG));
@@ -127,21 +138,52 @@ const frames=n=>new Promise(resolve=>{const step=()=>n--<=0?resolve():requestAni
 function closeAll(){const b=window.__megulitChinese;if(!b)return;
  if(document.querySelector('.megulit-cn-dialog[open]'))b.toggleGalMenu?.();
  b.closeBacklog?.();b.closeLocalSelection?.();document.querySelector('body>.megulit-selection-card')?.remove();}
-/* 打开 kind 那一个面板（menu / log / card），别的收起 */
-async function show(kind){
- const b=window.__megulitChinese;if(!b||!ready)return false;shown.kind=kind;closeAll();await frames(2);
+const panelOf=kind=>document.querySelector(kind==='menu'?'.megulit-cn-dialog[open]':kind==='log'?'.megulit-backlog[data-open]':'body>.megulit-selection-card');
+function open(kind){const b=window.__megulitChinese;
  if(kind==='menu'){storage.setItem('megulit-menu-tab','translate');b.toggleGalMenu?.();}
  else if(kind==='log')b.openBacklog?.();
- else if(kind==='card'){const w=innerWidth,h=innerHeight,rect={left:w*.42,top:h*.70,right:w*.42+64,bottom:h*.70+36,width:64,height:36};b.lookupAt?.({text:LINE,position:WORD.start,rects:[rect]});}
+ else if(kind==='card'){const w=innerWidth,h=innerHeight,rect={left:w*.42,top:h*.70,right:w*.42+64,bottom:h*.70+36,width:64,height:36};return b.lookupAt?.({text:LINE,position:WORD.start,rects:[rect]});}
+}
+/* 打开 kind 那一个面板（menu / log / card），别的收起 */
+async function show(kind){
+ const b=window.__megulitChinese;if(!b||!ready)return false;shown.kind=kind;cells(null);closeAll();await frames(2);open(kind);
  await frames(3);return true;
 }
+/* 三张卡：list 是每张卡在这一页里的那一格（{kind,x,y,w,h,r}，CSS 像素）。三个面板同时打开（游戏里也能同时开着），每个按自己的大小
+   等比缩放、居中到自己那一格（用 transform；面板自己的开合动画和拖动用的是 scale / translate 两个属性，互不相碰），裁到格子的圆角里；
+   格里垫「游戏画面」。
+   null 收起这种排法 */
+async function cells(list){
+ const b=window.__megulitChinese;if(!b||!ready)return false;
+ if(!list){if(cellList){cellList=null;delete document.body.dataset.layout;sceneLayer.replaceChildren();for(const kind of ['menu','log','card']){const el=panelOf(kind);for(const k of ['transform','clip-path'])el?.style.removeProperty(k);}}return true;}
+ cellList=list;document.body.dataset.layout='cells';shown.kind='';
+ const missing=list.filter(c=>!panelOf(c.kind));for(const c of missing)await open(c.kind);
+ /* fitted once their opening is over: the menu clears its inline transform when its unfold ends (menu-layout.js); the cards' page is
+    shown only after this, so the unfold is not seen here */
+ const settled=el=>!el||!el.dataset.surfacePending&&!el.classList.contains('megulit-menu-enter')&&!el.getAnimations().length;
+ /* no frame cap: the menu ends its own opening (interaction.js waits at most 700 ms for the surface, menu-layout.js clears the unfold
+    450 ms on), and fitting before that end was undone by it */
+ if(missing.length){await frames(2);while(!list.every(c=>settled(panelOf(c.kind))))await frames(1);}
+ sceneLayer.replaceChildren(...list.map(c=>{const i=document.createElement('i');i.style.cssText=`left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;border-radius:${c.r||0}px;background-image:${cssUrl(scene.home)}`;return i;}));
+ fit();if(glassOn)window.__megulitGlassReport?.();return true;
+}
+function fit(){
+ for(const c of cellList||[]){const el=panelOf(c.kind);if(!el)continue;for(const k of ['transform','clip-path'])el.style.removeProperty(k);
+  const s=Math.min(2,c.w*.86/el.offsetWidth,c.h*.86/el.offsetHeight);fitted[c.kind]=s;el.style.setProperty('transform',`scale(${s.toFixed(4)})`,'important');
+  const r=el.getBoundingClientRect(),dx=Math.round(c.x+c.w/2-(r.left+r.right)/2),dy=Math.round(c.y+c.h/2-(r.top+r.bottom)/2);el.style.setProperty('transform',`translate(${dx}px,${dy}px) scale(${s.toFixed(4)})`,'important');
+  /* 面板的阴影不出格：裁到格子（面板自己的坐标里，按缩放换算） */
+  const left=(r.left+dx-c.x)/s,top=(r.top+dy-c.y)/s,right=(c.x+c.w-r.right-dx)/s,bottom=(c.y+c.h-r.bottom-dy)/s;
+  el.style.setProperty('clip-path',`inset(${-top}px ${-right}px ${-bottom}px ${-left}px round ${(c.r||0)/s}px)`,'important');}
+}
+addEventListener('resize',()=>{if(cellList)requestAnimationFrame(fit);});
 /* 设置页交来的：面板外观（存储里 megulit-menu-background 那一份，含没保存的改动）、背景图、语言、主题 */
 async function apply(o={}){
- const before=scene.home;if(o.scene)scene={...scene,...o.scene};sceneLayer.style.backgroundImage=cssUrl(scene.home);if(glassOn&&scene.home!==before)glass([1]);
+ const before=scene.home;if(o.scene)scene={...scene,...o.scene};sceneLayer.style.backgroundImage=cssUrl(scene.home);for(const cell of sceneLayer.children)cell.style.backgroundImage=cssUrl(scene.home);if(glassOn&&scene.home!==before)glass([1]);
  if(o.appearance){appearancePrefs={...appearancePrefs,...o.appearance};appearance(appearancePrefs);}
  if(o.language&&o.language!==language){language=o.language;storage.setItem('megulit-ui-language',language);window.__megulitI18n?.set?.(language);}
  if(o.panels)storage.setItem('megulit-menu-background',JSON.stringify(o.panels));
  await window.__megulitChinese?.hostRefreshAppearance?.().catch(()=>{});
+ if(cellList){await frames(1);fit();}
  window.__megulitGlassReport?.();
 }
 /* 设置页里指着哪条滑条：标出它改的那一层（image 背景图 / glass 毛玻璃 / panel 面板本身），和 #1968 的示意图同一套标法 */
@@ -153,6 +195,6 @@ function bounds(){const p=document.querySelector('.megulit-cn-dialog[open]:not([
  /* the opening animation scales the panel around its centre: the unscaled box around the same centre */
  const w=p.offsetWidth||r.width,h=p.offsetHeight||r.height;
  return {x:(r.left+r.right)/2-w/2,y:(r.top+r.bottom)/2-h/2,w,h,font:parseFloat(getComputedStyle(text||p).fontSize)||14};}
-window.__megulitPanelPreview={show,apply,mark,bounds,get kind(){return shown.kind;},get ready(){return ready;},error};
+window.__megulitPanelPreview={show,cells,apply,mark,bounds,get kind(){return shown.kind;},get ready(){return ready;},error};
 document.documentElement.classList.add('megulit-ready');
 window.parent?.dispatchEvent(new window.parent.CustomEvent('megulit-panel-preview',{detail:{ready,error}}));

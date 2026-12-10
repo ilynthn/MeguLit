@@ -17,28 +17,28 @@ test.after(()=>feed._trust(null));
 
 test('every key is labelled with its layer; version keys are the exe-only ones; split keeps the shape',()=>{
  for(const [k,d] of Object.entries(Domains.DOMAINS))assert.ok(['version','game'].includes(d.layer),k);
- assert.equal(Domains.layerOf('draw.embed'),'version');assert.equal(Domains.layerOf('hide.engineTrial.clickMs'),'version');assert.equal(Domains.layerOf('calibrate.textBox'),'game');
+ assert.equal(Domains.layerOf('draw.fvpInput'),'version');assert.equal(Domains.layerOf('hide.engineTrial.clickMs'),'version');assert.equal(Domains.layerOf('calibrate.textBox'),'game');
  assert.deepEqual(Domains.split({page:{holdMs:9},hide:{engineTrial:{enabled:false},preflight:true}}),{version:{hide:{engineTrial:{enabled:false}}},game:{page:{holdMs:9},hide:{preflight:true}}});
 });
 
 test('a game-layer document holds only game keys; a version document may leave the mode to the game layer',()=>{
- const g=GameDiff.build({key:GAME,layer:'game',source:'official',mode:'hide',settings:{page:{holdMs:1},draw:{embed:true}}});
- assert.deepEqual(g.settings,{page:{holdMs:1}});assert.equal(GameDiff.validate(g).ok,true);assert.equal(GameDiff.validate({...g,settings:{draw:{embed:true}}}).error,'LAYER_KEYS');
- const v=GameDiff.build({key:EXE,source:'official',settings:{draw:{embed:true}}});assert.equal(v.mode,undefined);assert.equal(GameDiff.validate(v).ok,true);
+ const g=GameDiff.build({key:GAME,layer:'game',source:'official',mode:'hide',settings:{page:{holdMs:1},draw:{fvpInput:true}}});
+ assert.deepEqual(g.settings,{page:{holdMs:1}});assert.equal(GameDiff.validate(g).ok,true);assert.equal(GameDiff.validate({...g,settings:{draw:{fvpInput:true}}}).error,'LAYER_KEYS');
+ const v=GameDiff.build({key:EXE,source:'official',settings:{draw:{fvpInput:true}}});assert.equal(v.mode,undefined);assert.equal(GameDiff.validate(v).ok,true);
  assert.equal(GameDiff.validate({...g,mode:undefined}).error,'MODE');
 });
 
 test('the query carries every print and the revisions held, never a path',()=>{
  const q=feed.query(EXE,{head:OTHER,pe:'1.0.0.0@5f3a1b2c',steam:'1144400',title:GAME,engine:'kirikiri',bogus:'C:/Users/x'},null);
  assert.equal(q,'?exe='+EXE+'&head='+OTHER+'&pe=1.0.0.0%405f3a1b2c&steam=1144400&title='+GAME+'&engine=kirikiri');
- const old=feedOf({match:'exe',key:EXE,diff:doc({key:EXE,rev:4,settings:{draw:{embed:true}}})},{match:'steam',key:GAME,diff:doc({key:GAME,layer:'game',rev:7,settings:{page:{holdMs:7}}})});
+ const old=feedOf({match:'exe',key:EXE,diff:doc({key:EXE,rev:4,settings:{draw:{fvpInput:true}}})},{match:'steam',key:GAME,diff:doc({key:GAME,layer:'game',rev:7,settings:{page:{holdMs:7}}})});
  assert.match(feed.query(EXE,{},old),/&have=4&haveGame=7$/);
 });
 
 test('relay answer: exe-level matches use both layers, a game match only the game layer; v1 is an exact exe answer',()=>{
- const ver=doc({key:OTHER,settings:{draw:{embed:true}}}),gam=doc({key:GAME,layer:'game',settings:{page:{holdMs:7}}});
+ const ver=doc({key:OTHER,settings:{draw:{fvpInput:true}}}),gam=doc({key:GAME,layer:'game',settings:{page:{holdMs:7}}});
  const head=feed.layer(feedOf({match:'head',key:OTHER,diff:ver},{match:'pack',key:GAME,diff:gam}),EXE);
- assert.deepEqual([head.match,head.exact,head.version.settings,head.game.settings,head.settings],['head',false,{draw:{embed:true}},{page:{holdMs:7}},{page:{holdMs:7},draw:{embed:true}}]);
+ assert.deepEqual([head.match,head.exact,head.version.settings,head.game.settings,head.settings],['head',false,{draw:{fvpInput:true}},{page:{holdMs:7}},{page:{holdMs:7},draw:{fvpInput:true}}]);
  const game=feed.layer(feedOf(null,{match:'steam',key:GAME,diff:gam}),EXE);assert.deepEqual([game.match,game.exact,game.version],['game:steam',false,null]);
  assert.equal(feed.layer(feedOf({match:'steam',key:OTHER,diff:ver},null),EXE),null,'a version document never comes by a game print');
  assert.equal(feed.layer(feedOf({match:'exe',key:OTHER,diff:ver},null),EXE),null,'matched by exe it must be this exe');
@@ -49,9 +49,9 @@ test('relay answer: exe-level matches use both layers, a game match only the gam
 
 test('layers: shared-game <- shared <- auto <- official-game <- official <- stepdown; the trace names the match',()=>{
  const {inputOf}=require('../services/self-check-live.cjs');
- const sh=feed.layer(feedOf({match:'head',key:OTHER,diff:doc({key:OTHER,source:'auto',settings:{draw:{embed:true},page:{holdMs:4}}})},{match:'pack',key:GAME,diff:doc({key:GAME,layer:'game',settings:{page:{holdMs:7}}})}),EXE);
+ const sh=feed.layer(feedOf({match:'head',key:OTHER,diff:doc({key:OTHER,source:'auto',settings:{draw:{fvpInput:true},page:{holdMs:4}}})},{match:'pack',key:GAME,diff:doc({key:GAME,layer:'game',settings:{page:{holdMs:7}}})}),EXE);
  const input=inputOf({key:EXE,input:{exe:'D:/g/a.exe'},stored:{source:'calibration',settings:{page:{holdMs:2}}},shared:sh});
- const p=Profiles.profileFor(input);assert.equal(p.layers,'core+shared+auto+official-game');assert.equal(p.page.holdMs,7);assert.equal(p.draw.embed,true);
+ const p=Profiles.profileFor(input);assert.equal(p.layers,'core+shared+auto+official-game');assert.equal(p.page.holdMs,7);assert.equal(p.draw.fvpInput,true);
  assert.match(Profiles.traceLine(p),/^profile auto-[0-9a-f]{10} match=head exe=abababab /);
  assert.match(Profiles.traceLine(Profiles.profileFor({engine:'kirikiri'})),/ match=engine /);
  assert.match(Profiles.traceLine(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe'})),/^profile senren-banka match=game:name /);

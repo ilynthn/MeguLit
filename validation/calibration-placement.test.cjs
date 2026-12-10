@@ -74,12 +74,15 @@ for(const [label,opt] of [
  assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'},{type:'enable'}]);
 });
 
-test('cover off keeps explicitly enabled in-game translation',()=>{
+/* 2026-12-10 (owner: the game never draws MeguLit's text): a work saved with the old 译文由游戏自己显示 switch on no longer keeps the
+   bridge writing translations into the game when the cover goes off; the game shows its own line */
+test('cover off with the old embedTranslation switch: write-back pauses, the bridge is never told to translate',()=>{
  const r=rig(),{preferences,state}=r.control.host;
+ r.hook.configure({...preferences,embedTranslation:true,translationBlur:false},state);
+ assert.deepEqual(r.switches(),[],'cover on: the line stays hidden (written back blank), MeguLit draws it');assert.equal(r.hook.enabled,true);
  r.hook.configure({...preferences,embedTranslation:true,translationBlur:false},{...state,coverEnabled:false});
- assert.deepEqual(r.switches(),[]);
- assert.equal(r.hook.route,'embed');
- assert.deepEqual(r.sent.filter(m=>m.type==='embedMode'),[{type:'embedMode',mode:'translate'}]);
+ assert.deepEqual(r.switches(),[{type:'disable',reason:'cover-disabled'}]);
+ assert.deepEqual(r.sent.filter(m=>m.type==='embedMode'),[]);
 });
 
 test('cover off stops and blocks the GDI hide probe',()=>{

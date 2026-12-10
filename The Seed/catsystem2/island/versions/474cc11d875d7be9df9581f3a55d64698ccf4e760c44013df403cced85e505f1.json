@@ -4,12 +4,7 @@
  "key": "474cc11d875d7be9df9581f3a55d64698ccf4e760c44013df403cced85e505f1",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "ISLAND.exe",
  "engine": "catsystem2",
  "app": "diff-maker/5",

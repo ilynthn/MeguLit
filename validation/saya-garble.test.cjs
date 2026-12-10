@@ -115,9 +115,10 @@ test('stream choice: an unreadable line never selects a stream, two in a row on 
   assert.equal(garbledSource('縲弱ロ繧ｧ繝阪ぉ縲∽ｻ雁ｺｦ繝弱☆・f・ｾ・ｾf蜉斐ゑｽｩI謦･D骭仙ｹｴ繝上√ラ繝・き貂呻ｽｨt繝ｼ縺ｨ繝｢驕翫', { controls: false }), true);
 });
 
-test('the front end never sends a garbled translation to be written into a game', () => {
-  const r = read('services/reader.cjs');
-  assert.match(r, /if\(trans&&\(\/\[\\ufffd\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\]\/\.test\(trans\)\|\|require\('\.\.\/core\/text-sanity\.cjs'\)\.garbledSource\(trans\)\)\)\{[^\n]*trans='';\}\r?\n  let hide=false;/);
+/* 2026-12-10 (owner: the game never draws MeguLit's text): no translation is written into a game any more, so the guard on written-back
+   translations went with services/reader.cjs embedTranslate; an unreadable line still marks the reader */
+test('the front end never writes a translation into a game; an unreadable line marks the reader', () => {
+  assert.equal(require('../services/reader.cjs').Reader.prototype.embedTranslate, undefined);
   assert.match(read('web/reader/bootstrap.js'), /hookLineUnreadable==='boolean'\|\|message\.type==='gameClosed'\)\{document\.body\.classList\.toggle\('megulit-line-unreadable',message\.hookLineUnreadable===true\)/);
   assert.match(read('web/reader/host-surface.css'), /body\.megulit-line-unreadable #reader-host,/);
 });

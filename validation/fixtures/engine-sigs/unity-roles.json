@@ -1,0 +1,351 @@
+{
+ "note": "Class layouts of the framework owner and wrapper classes in the local samples: field and method names with argument counts only (Il2CppDumper dump.cs for IL2CPP, Mono.Cecil metadata for Mono). No game text.",
+ "games": {
+  "hoshizora-tetsudou-to-shiro-no-tabi": {
+   "title": "星空鉄道とシロの旅",
+   "framework": "utage",
+   "runtime": "il2cpp-x86",
+   "unity": "2020.3.12",
+   "classes": {
+    "Utage.AdvUguiMessageWindow": {
+     "base": "MonoBehaviour",
+     "fields": [
+      "engine",
+      "readColorMode",
+      "readColor",
+      "defaultTextColor",
+      "defaultNameTextColor",
+      "text",
+      "nameText",
+      "rootChildren",
+      "translateMessageWindowRoot",
+      "iconWaitInput",
+      "iconBrPage",
+      "isLinkPositionIconBrPage"
+     ],
+     "methods": [
+      "get_Engine/0",
+      "get_Text/0",
+      "get_IsCurrent/0",
+      "set_IsCurrent/1",
+      "OnInit/1",
+      "Clear/0",
+      "OnReset/0",
+      "OnChangeCurrent/1",
+      "OnChangeActive/1",
+      "OnTextChanged/1",
+      "Awake/0",
+      "LateUpdate/0",
+      "UpdateCurrent/0",
+      "LinkIcon/0",
+      "LinkIconSub/2",
+      "OnTapCloseWindow/0",
+      "OnTapBackLog/0",
+      "StartCheckCaracterCount/0",
+      "TryCheckCaracterCount/3",
+      "EndCheckCaracterCount/1",
+      ".ctor/0",
+      "Utage.IAdvMessageWindow.get_gameObject/0",
+      "Utage.IAdvMessageWindowCaracterCountChecker.get_gameObject/0"
+     ]
+    }
+   }
+  },
+  "seifuku-kanojo-3": {
+   "title": "制服カノジョ3",
+   "framework": "utage",
+   "runtime": "mono-x64",
+   "unity": "6000.0.59f2",
+   "classes": {
+    "Utage.AdvUguiMessageWindow": {
+     "base": "MonoBehaviour",
+     "fields": [
+      "engine",
+      "readColorMode",
+      "readColor",
+      "defaultTextColor",
+      "defaultNameTextColor",
+      "text",
+      "textPro",
+      "nameText",
+      "nameTextPro",
+      "characterNameRoot",
+      "rootChildren",
+      "translateMessageWindowRoot",
+      "iconWaitInput",
+      "iconBrPage",
+      "isLinkPositionIconBrPage",
+      "<IsCurrent>k__BackingField",
+      "onPreChangeText",
+      "onPostChangeText"
+     ],
+     "methods": [
+      "get_Engine/0",
+      "get_Text/0",
+      "get_IsCurrent/0",
+      "set_IsCurrent/1",
+      "get_OnPreChangeText/0",
+      "get_OnPostChangeText/0",
+      "OnInit/1",
+      "Clear/0",
+      "OnReset/0",
+      "OnChangeCurrent/1",
+      "OnChangeActive/1",
+      "OnTextChanged/1",
+      "Awake/0",
+      "LateUpdate/0",
+      "UpdateCurrent/0",
+      "LinkIcon/0",
+      "LinkIconSub/2",
+      "OnTapCloseWindow/0",
+      "OnTapBackLog/0",
+      "StartCheckCaracterCount/0",
+      "TryCheckCaracterCount/3",
+      "EndCheckCaracterCount/1",
+      ".ctor/0",
+      "Utage.IAdvMessageWindow.get_gameObject/0",
+      "Utage.IAdvMessageWindowCaracterCountChecker.get_gameObject/0"
+     ]
+    },
+    "Utage.AdvUguiMessageWindowTMP": {
+     "base": "Utage.AdvUguiMessageWindow",
+     "fields": [],
+     "methods": [
+      "get_TextPro/0",
+      "get_NameTextPro/0",
+      ".ctor/0"
+     ]
+    },
+    "Utage.TextMeshProNovelText": {
+     "base": "MonoBehaviour",
+     "fields": [
+      "rubyPrefab",
+      "remakeLargeRuby",
+      "debugLogError",
+      "checkOverFlow",
+      "textMeshPro",
+      "<TextData>k__BackingField",
+      "<RubyInfoList>k__BackingField",
+      "<RubyObjectList>k__BackingField",
+      "<HasChanged>k__BackingField",
+      "<Updated>k__BackingField"
+     ],
+     "methods": [
+      "get_RubyPrefab/0",
+      "set_RubyPrefab/1",
+      "get_RemakeLargeRuby/0",
+      "get_DebugLogError/0",
+      "get_CheckOverFlow/0",
+      "get_TextMeshPro/0",
+      "get_MaxVisibleCharacters/0",
+      "set_MaxVisibleCharacters/1",
+      "get_Color/0",
+      "set_Color/1",
+      "get_CurrentEndPosition/0",
+      "get_TextData/0",
+      "set_TextData/1",
+      "get_RubyInfoList/0",
+      "get_RubyObjectList/0",
+      "get_HasChanged/0",
+      "set_HasChanged/1",
+      "get_Updated/0",
+      "set_Updated/1",
+      "SetNovelTextData/2",
+      "SetText/1",
+      "GetText/0",
+      "SetTextDirect/1",
+      "Clear/0",
+      "Update/0",
+      "LateUpdate/0",
+      "UpdateIfChanged/0",
+      "ForceUpdate/1",
+      "CheckTextParse/0",
+      "CheckRemakeRuby/0",
+      "ForceUpdateSub/2",
+      "ForceUpdateSubInEditor/0",
+      "ForceUpdateText/2",
+      "MakeTextMeshProString/1",
+      "MakeTextMeshProString/3",
+      "MakeRubyTextObjects/0",
+      "UpdateVisibleIndex/0",
+      "AddRubyTextObject/2",
+      "GetPivotOffset/0",
+      "TryCheckCharacterCount/3",
+      ".ctor/0"
+     ]
+    }
+   }
+  },
+  "magical-girl-witch-trials": {
+   "title": "魔法少女ノ魔女裁判",
+   "framework": "naninovel",
+   "runtime": "il2cpp-x64",
+   "unity": "6000.0.48",
+   "classes": {
+    "Naninovel.UI.RevealableTextPrinterPanel": {
+     "base": "Naninovel.UI.UITextPrinterPanel",
+     "fields": [
+      "revealableText",
+      "authorNamePanel",
+      "authorAvatarImage",
+      "inputIndicator",
+      "positionIndicatorOverText",
+      "autoLineBreaks",
+      "appearances",
+      "charsSfx",
+      "charsCommands",
+      "onAuthorChanged",
+      "onRevealStarted",
+      "onRevealFinished",
+      "builder",
+      "revealer",
+      "defaultMessageColor",
+      "defaultNameColor",
+      "audioManager",
+      "scriptPlayer",
+      "continueInput"
+     ],
+     "methods": [
+      "get_RevealableText/0",
+      "get_RevealProgress/0",
+      "set_RevealProgress/1",
+      "get_Appearance/0",
+      "set_Appearance/1",
+      "get_Author/0",
+      "set_Author/1",
+      "get_AuthorMeta/0",
+      "set_AuthorMeta/1",
+      "get_InputIndicator/0",
+      "get_AuthorNamePanel/0",
+      "get_AuthorAvatarImage/0",
+      "get_PositionIndicatorOverText/0",
+      "get_Appearances/0",
+      "get_CharsSfx/0",
+      "get_CharsCommands/0",
+      "get_AutoLineBreaks/0",
+      "Initialize/0",
+      "SetMessages/1",
+      "AddMessage/1",
+      "AppendText/1",
+      "RevealMessages/2",
+      "WaitForContinueRevealConfirmation/1",
+      "SetWaitForInputIndicatorVisible/1",
+      "SetFontSize/1",
+      "SetFont/1",
+      "HandleLocalizationChanged/1",
+      "Awake/0",
+      "OnEnable/0",
+      "OnDisable/0",
+      "OnDestroy/0",
+      "HandleVisibilityChanged/1",
+      "SetMessageAuthor/1",
+      "PlaceInputIndicatorOverText/0",
+      "GetActiveAppearance/0",
+      "SetActiveAppearance/1",
+      "SetRevealProgress/1",
+      "SetAuthorNameText/1",
+      "HandleAvatarChanged/1",
+      "HandleCharRevealed/2",
+      "PlayAuthorSound/0",
+      "PlayRevealSfxForChar/1",
+      "ExecuteCommandForChar/2",
+      "FormatMessage/2",
+      ".ctor/0"
+     ]
+    },
+    "Naninovel.UI.UITextPrinterPanel": {
+     "base": "CustomUI",
+     "fields": [
+      "content",
+      "continueInputTriggers",
+      "defaultTemplates",
+      "onTintChanged",
+      "continueInput",
+      "scriptPlayer",
+      "tintColor"
+     ],
+     "methods": [
+      "get_Content/0",
+      "get_TintColor/0",
+      "set_TintColor/1",
+      "get_ContinueInputTriggers/0",
+      "get_DefaultTemplates/0",
+      "get_CharacterManager/0",
+      "set_CharacterManager/1",
+      "get_Messages/0",
+      "get_Templates/0",
+      "Initialize/0",
+      "Naninovel.UI.IManagedUI.ChangeVisibility/3",
+      "SetTemplates/1",
+      "Awake/0",
+      "OnDestroy/0",
+      "SetTintColor/1",
+      "FormatMessage/1",
+      ".ctor/0"
+     ]
+    },
+    "GigaCreation.NaninovelExtender.Ui.RevealableTextPrinterPanelModified": {
+     "base": "Naninovel.UI.RevealableTextPrinterPanel",
+     "fields": [
+      "_skipModeIndicatorCanvasGroup",
+      "_fontMaterialChanger",
+      "_naniScriptPlayer",
+      "_activeAppearance"
+     ],
+     "methods": [
+      "get_NaniScriptPlayer/0",
+      "Awake/0",
+      "OnEnable/0",
+      "OnDisable/0",
+      "SetWaitForInputIndicatorVisible/1",
+      "SetFont/1",
+      "GetActiveAppearance/0",
+      "SetActiveAppearance/1",
+      "HandleAutoModeChanged/1",
+      "HandleSkipModeChanged/1",
+      ".ctor/0"
+     ]
+    },
+    "WitchTrials.Views.WitchTrialsTextPrinterPanel": {
+     "base": "GigaCreation.NaninovelExtender.Ui.RevealableTextPrinterPanelModified",
+     "fields": [
+      "_authorTextSettings",
+      "_changeScaleByAppearances",
+      "_authorPlateCanvasGroup",
+      "_authorTextBuilder",
+      "_changeScaleTargets"
+     ],
+     "methods": [
+      "get_AuthorNamePanel/0",
+      "get_AuthorPlateCanvasGroup/0",
+      "Initialize/0",
+      "SetMessageAuthor/1",
+      "SetActiveAppearance/1",
+      ".ctor/0"
+     ]
+    },
+    "Naninovel.UI.AuthorNamePanel": {
+     "base": "MonoBehaviour",
+     "fields": [],
+     "methods": [
+      ".ctor/0"
+     ]
+    },
+    "Naninovel.UI.AuthorNameTMProPanel": {
+     "base": "Naninovel.UI.AuthorNamePanel",
+     "fields": [
+      "textCompCache"
+     ],
+     "methods": [
+      "get_Text/0",
+      "set_Text/1",
+      "get_TextColor/0",
+      "set_TextColor/1",
+      "get_TextComp/0",
+      ".ctor/0"
+     ]
+    }
+   }
+  }
+ }
+}

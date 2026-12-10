@@ -59,7 +59,7 @@ class Check {
 });
 test('new observer is a strict opt-in and old control bytes remain unchanged',()=>{
  const {UnityTextPath}=require('../core/text-paths-unity.cjs'),p=new UnityTextPath(),writes=[];p.sock={write:s=>writes.push(s)};
- p.drawConfig({roles:true,embed:false,zh:false});assert.equal(writes.pop(),'DRAW roles=1 embed=0 zh=0\n');
+ p.drawConfig({roles:true,embed:false,zh:false});assert.equal(writes.pop(),'DRAW roles=1 embed=0 zh=1\n');
  p.drawConfig({roles:false,embed:false,kemcoSprites:'true'});assert.equal(writes.pop(),'DRAW roles=0 embed=0 zh=1\n');
  p.drawConfig({kemcoSprites:true});assert.match(writes.pop(),/^KEMCO [a-f0-9]{32}\n$/);assert.equal(writes.pop(),'DRAW roles=0 embed=0 zh=1 kemcoSprites=1\n');
  p.drawConfig({});assert.equal(writes.pop(),'DRAW roles=0 embed=0 zh=1\n');

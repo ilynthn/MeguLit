@@ -4,10 +4,8 @@
    共用同一份结构，别各写一套」):
    - USES: which slider groups a background style uses (背景图 → picture + panel, 毛玻璃 → glass + panel, both → all, 纯色 → panel);
    - GROUPS: the three groups, their keys and one line each on what they change;
-   - thumb(): the Alt+T 外观 page's small cards, one per panel (the Settings preview shows the real panels instead,
-     web/reader/panel-preview.html): a small live picture of a panel (Alt+T menu rows, dialogue log lines, a lookup card) drawn the way the panel is drawn:
-     the background layer (picture and/or glass over the panel colour) at the panel's opacity, its corners and its border.
-     Sizes are in container units, so the same markup fills a 150 px card or a wide preview. */
+   - WORDS: the 外观 page's two lines.
+   Both show the real panels, not drawings: web/reader/panel-preview.html draws them for the Settings preview and the 外观 page's cards. */
 (function(root){
  'use strict';
  const T=(zh,en,ja)=>({zh,en,ja});
@@ -24,26 +22,5 @@
   style:T('背景样式','Background style','背景のスタイル')};
  const groupOf=key=>GROUPS.find(g=>g.keys.includes(String(key).split('.').pop()))?.id||'';
  const word=(w,lang)=>w[L(lang)]||w.zh;
- const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'})[c]);
- const num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
- /* spans only: hosts size small and b with their own heavy rules */
- const BODY={
-  menu:()=>`<div class="pl-title">MeguLit</div>${[1,1,0,1].map(on=>`<div class="pl-row"><span class="pl-line"></span><span class="pl-switch${on?' on':''}"></span></div>`).join('')}`,
-  log:()=>[['めぐみん','「我が名はめぐみん！」','「吾名惠惠！」'],['','風が冷たい夜だった。','那是个寒风凛冽的夜晚。'],['カズマ','「またか……」','「又来了……」']].map(([n,j,z])=>`<div class="pl-log"><span class="pl-name">${esc(n||'·')}</span><span class="pl-src">${esc(j)}</span><span class="pl-tr">${esc(z)}</span></div>`).join(''),
-  card:()=>`<div class="pl-word">漆黒<span class="pl-reading">しっこく</span></div><div class="pl-def">名詞 · 漆黑；乌黑发亮的黑色</div><div class="pl-def dim">漆黒の闇に包まれる</div>`
- };
- /* v: {surface, blur, dim, saturate, alpha, radius, border, glassBlur, glassDim, glassSaturate} in the stored units.
-    o.scene: CSS image behind the panel (what glass blurs); o.picture: CSS image of the panel's picture; o.filtered: the picture
-    already carries blur/dim/saturation (the Alt+T menu renders it so), otherwise they are applied here. */
- function thumb(kind,v,o={}){
-  const surface=USES[v.surface]?v.surface:'image',image=surface==='image'||surface==='both',glass=surface==='glass'||surface==='both';
-  const alpha=Math.max(0,Math.min(100,num(v.alpha,62)))/100,border=Math.max(0,Math.min(100,num(v.border,8)))/100,radius=Math.max(0,num(v.radius,18));
-  const effects=(b,d,s)=>`blur(calc(${num(b,0)} * var(--pl-px))) brightness(${1-num(d,0)/100}) saturate(${num(s,100)}%)`;
-  /* the images go into style="…": a quote inside url("…") would end the attribute */
-  const quote=v=>String(v).replace(/"/g,'&quot;'),scene=o.scene?`background-image:${quote(o.scene)}`:'';
-  return `<div class="pl-frame"><div class="pl-scene" data-panel="${kind}" data-surface="${surface}" style="${scene}"><div class="pl-panel pl-${kind}" data-part="panel" style="border-radius:calc(${radius} * var(--pl-px));border-color:rgba(255,255,255,${border.toFixed(3)})">`+
-   `<div class="pl-layer" style="opacity:${alpha.toFixed(3)}">${glass?`<i class="pl-glass" data-part="glass" style="${scene};filter:${effects(v.glassBlur,v.glassDim,v.glassSaturate)}"></i>`:''}${image&&o.picture?`<i class="pl-pic" data-part="image" style="background-image:${quote(o.picture)};${o.filtered?'':`filter:${effects(v.blur,v.dim,v.saturate)}`}${glass?';opacity:.55':''}"></i>`:''}</div>`+
-   `<div class="pl-body">${BODY[kind]()}</div></div></div></div>`;
- }
- root.MeguPanelLook={PANELS,STYLES,USES,GROUPS,WORDS,groupOf,thumb,word,lang:L};
+ root.MeguPanelLook={PANELS,STYLES,USES,GROUPS,WORDS,groupOf,word,lang:L};
 })(typeof globalThis!=='undefined'?globalThis:this);

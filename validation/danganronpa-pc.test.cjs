@@ -20,7 +20,7 @@ test('default profile and every public Danganronpa seed keep new input off',()=>
 test('version input token alone keeps its control transport alive without role or embed claims',()=>{
  const profile=P.apply(P.profileFor({engine:'spikechunsoft'}),{draw:{spikechunsoftInput:true}},'version'),cfg=ED.settings(profile),writes=[];
  const engine=new ED.EngineDraw({profile,transport:{write(c,e){writes.push(ED.krkrControlText(c,e));},stop(){writes.push('STOP');}}});
- assert.equal(engine.active,true);assert.match(writes[0],/^#cfg roles=0 embed=0 zh=1 spikechunsoftInput=1\r\n/);assert.equal(cfg.roles,false);assert.equal(cfg.embed,false);
+ assert.equal(engine.active,true);assert.match(writes[0],/^#cfg roles=0 embed=0 zh=1 spikechunsoftInput=1\r\n/);assert.equal(cfg.roles,false);assert.equal(cfg.embed,undefined);
  engine.setProfile(P.profileFor({engine:'spikechunsoft'}));assert.equal(writes.at(-1),'STOP');
 });
 test('real byte excerpts pin the exact PC source call and distinct opcode handlers',()=>{

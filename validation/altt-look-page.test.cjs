@@ -4,9 +4,13 @@
    在这我也不知道到底在展示什么」「更多……非常乱不知道在干啥」). The real reader page in headless Edge with a stub Tauri transport:
    - the panel picture is rendered at the resolution a panel can show (not 640 px stretched), equal to the home picture at blur 0,
      and the highlight squeeze for readability no longer draws flat bands;
-   - the three cards at the top are live thumbnails of the panels and pick the panel the sliders below change;
+   - the three cards at the top show the real panels, small (2026-12-08, owner: 「这都是假的 我要真实的」): the reader's own Alt+T menu,
+     dialogue log and lookup card drawn by web/reader/panel-preview.html, one page for all three; they follow the sliders, pick the
+     panel the sliders below change, and cannot be clicked through to the panels or the game;
    - the sliders shown are those of the chosen background style, each group with one line on what it changes, no 更多;
-   - switching the four styles, dragging sliders and closing the menu leaves nothing drawn outside the panel. */
+   - switching the four styles, dragging sliders and closing the menu leaves nothing drawn outside the panel;
+   - the cards' page is made once per overlay session, after the menu has finished opening (2026-12-10 review: every menu paid about
+     1.5 s of page work the first time it showed 外观); a closed menu keeps it hidden and the next one shows the same page again. */
 const {openAppPage}=require('./helpers/edge-page-ready.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -136,45 +140,74 @@ test('the panel picture keeps the home picture\'s detail and draws smooth highli
 
 const shot=async(cdp,name)=>{if(!process.env.MEGULIT_SHOTS)return;const r=await cdp.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.MEGULIT_SHOTS,name+'.png'),Buffer.from(r.data,'base64'));};
 
-test('外观: the cards are live thumbnails that pick the panel; only the chosen style\'s sliders show',{skip:!hasEdge,timeout:180000},async()=>{
+/* the open panel of each kind inside the cards' page, and where the player sees it: the page is scaled into the cards */
+const REAL=`(()=>{const f=document.querySelector('${menu} .megulit-look-real');const d=f?.contentDocument;if(!d)return null;const fr=f.getBoundingClientRect(),z=fr.width/f.offsetWidth;
+ const sel={menu:'.megulit-cn-dialog[open]',log:'.megulit-backlog[data-open]',card:'body>.megulit-selection-card'},out={ready:f.hasAttribute('data-ready'),inert:f.inert,events:getComputedStyle(f).pointerEvents,focus:f.tabIndex};
+ for(const [k,s] of Object.entries(sel)){const p=d.querySelector(s);if(!p){out[k]=null;continue;}const r=p.getBoundingClientRect(),t=document.querySelector('${menu} [data-look-tile='+k+'] .megulit-look-thumb').getBoundingClientRect(),cs=getComputedStyle(p);
+  out[k]={x:fr.left+r.left*z,y:fr.top+r.top*z,w:r.width*z,h:r.height*z,thumb:{x:t.left,y:t.top,w:t.width,h:t.height},radius:cs.borderTopLeftRadius,border:cs.borderTopColor,
+   items:p.querySelectorAll('.megulit-log-item').length,tabs:p.querySelectorAll('.megulit-menu-tabs [data-menu-key]').length,word:p.querySelector('.megulit-word-heading')?.textContent.trim()||''};}
+ out.surface={menu:d.documentElement.dataset.megulitMenuSurface,log:d.documentElement.dataset.megulitLogSurface,card:d.documentElement.dataset.megulitCardSurface};
+ out.alpha=getComputedStyle(d.documentElement).getPropertyValue('--megulit-menu-alpha').trim();
+ out.drawn=document.querySelectorAll('${menu} .megulit-look-preview [class*="pl-"]').length;return out;})()`;
+
+test('外观: the cards are the real panels, small; they follow the sliders and pick the panel; only the chosen style\'s sliders show',{skip:!hasEdge,timeout:180000},async()=>{
  await withReader(async(cdp,load)=>{
   await load({home:picture(1366,768,[40,60,110],[220,170,140],true),panels:{menu:{alpha:80,radius:18,border:8}}});
   await openLook(cdp);
   const look=`document.querySelector('${menu} .megulit-look')`;
-  await shot(cdp,'look-menu');
   const state=`(()=>{const box=${look},vis=n=>!!n&&n.checkVisibility();const group=[...box.querySelectorAll('.megulit-look-group')].filter(vis);
-   return {tiles:[...box.querySelectorAll('[data-look-tile]')].map(t=>t.dataset.lookTile+':'+t.getAttribute('aria-selected')+':'+!!t.querySelector('.pl-panel .pl-body')),
+   return {tiles:[...box.querySelectorAll('[data-look-tile]')].map(t=>t.dataset.lookTile+':'+t.getAttribute('aria-selected')),
     groups:group.map(g=>g.dataset.lookGroup),subs:group.flatMap(g=>[...g.querySelectorAll('[data-look-sub]')].filter(vis).map(s=>s.dataset.lookSub)),
     sliders:group.flatMap(g=>[...g.querySelectorAll('input[type=range]')].filter(vis).map(i=>i.dataset.gamePanel+'.'+i.dataset.gameKey)),
     notes:group.flatMap(g=>[...g.querySelectorAll('[data-look-sub]>small')].filter(vis).map(n=>n.textContent)),
     more:box.querySelectorAll('details.megulit-look-more').length,pick:box.querySelector('.megulit-look-pick')?.textContent||''};})()`;
   const first=await cdp.evaluate(state);
-  assert.deepEqual(first.tiles,['menu:true:true','log:false:true','card:false:true'],'three live cards, Alt+T 菜单 chosen');
+  assert.deepEqual(first.tiles,['menu:true','log:false','card:false'],'three cards, Alt+T 菜单 chosen');
   assert.deepEqual(first.groups,['menu']);assert.deepEqual(first.subs,['image','panel'],'背景图 shows the picture and panel sliders');
   assert.deepEqual(first.sliders,['menu.blur','menu.dim','menu.saturate','menu.alpha','menu.radius','menu.border']);
   assert.equal(first.notes.length,2);assert.match(first.notes[0],/面板底下垫的那张图/);
   assert.equal(first.more,0,'no 更多');assert.equal(first.pick,'点选要调的面板，改动即时显示在卡片上');
 
-  /* a slider changes its card at once */
-  const card=`(p=>{const t=document.querySelector('${menu} [data-look-tile='+p+']');return {opacity:getComputedStyle(t.querySelector('.pl-layer')).opacity,radius:getComputedStyle(t.querySelector('.pl-panel')).borderTopLeftRadius,border:getComputedStyle(t.querySelector('.pl-panel')).borderTopColor,surface:t.querySelector('.pl-scene').dataset.surface,glass:!!t.querySelector('.pl-glass'),pic:!!t.querySelector('.pl-pic')};})`;
-  const before=await cdp.evaluate(`${card}('menu')`);
-  await cdp.evaluate(`(()=>{const set=(k,v)=>{const i=document.querySelector('${menu} input[data-game-panel=menu][data-game-key='+k+']');i.value=String(v);i.dispatchEvent(new Event('input',{bubbles:true}));};set('alpha',40);set('radius',4);set('border',40);})()`);
-  await sleep(200);
-  const after=await cdp.evaluate(`${card}('menu')`);
-  assert.equal(before.opacity,'0.8');assert.equal(after.opacity,'0.4','面板不透明度 shows on the card');
-  assert.notEqual(after.radius,before.radius,'圆角 shows on the card');assert.notEqual(after.border,before.border,'边框亮度 shows on the card');
+  /* the cards are the reader's own panels: the real menu with its category bar, the real dialogue log with its lines, the real
+     lookup card with its word; no drawn thumbnail */
+  await waitFor(cdp,`(${REAL})?.ready&&!!(${REAL}).card`,30000);await sleep(400);
+  const real=await cdp.evaluate(REAL);
+  assert.equal(real.drawn,0,'no hand-drawn thumbnail (pl-*) in the cards');
+  assert.ok(real.menu.tabs>=8,'the real Alt+T menu with its category bar: '+real.menu.tabs);
+  assert.equal(real.log.items,4,'the real dialogue log with its lines');assert.match(real.card.word,/^漆黒/,'the real lookup card');
+  /* each panel is drawn whole inside its own card, at a readable share of it */
+  for(const k of ['menu','log','card']){const {x,y,w,h,thumb:t}=real[k];
+   assert.ok(x>=t.x-1&&y>=t.y-1&&x+w<=t.x+t.w+1&&y+h<=t.y+t.h+1,`${k}: inside its card: ${JSON.stringify(real[k])}`);
+   assert.ok(w>=t.w*.6||h>=t.h*.6,`${k}: fills its card: ${JSON.stringify(real[k])}`);}
+  /* the cards' page cannot be clicked or focused: a click on a card is the card's */
+  assert.deepEqual([real.inert,real.events,real.focus],[true,'none',-1]);
+  const hit=await cdp.evaluate(`(()=>{const t=document.querySelector('${menu} [data-look-tile=log] .megulit-look-thumb').getBoundingClientRect();return document.elementFromPoint(t.left+t.width/2,t.top+t.height/2)?.closest('[data-look-tile]')?.dataset.lookTile||'';})()`);
+  assert.equal(hit,'log','the pointer over a card is on the card, not on the page drawn over it');
+  await shot(cdp,'look-menu');
 
-  /* a card picks the panel; its style picks its sliders */
+  /* a slider changes the real panel at once */
+  await cdp.evaluate(`(()=>{const set=(k,v)=>{const i=document.querySelector('${menu} input[data-game-panel=menu][data-game-key='+k+']');i.value=String(v);i.dispatchEvent(new Event('input',{bubbles:true}));};set('alpha',40);set('radius',4);set('border',40);})()`);
+  await waitFor(cdp,`(${REAL}).menu.radius==='4px'`,8000);
+  const after=await cdp.evaluate(REAL);
+  assert.equal(after.alpha,'0.4','面板不透明度 reaches the real menu');assert.notEqual(after.menu.border,real.menu.border,'边框亮度 reaches the real menu');
+
+  /* a card picks the panel; its style picks its sliders and reaches the real panel */
   await cdp.evaluate(`document.querySelector('${menu} [data-look-tile=log]').click()`);await sleep(150);
   const log=await cdp.evaluate(state);
   assert.deepEqual(log.tiles.map(t=>t.split(':')[1]),['false','true','false']);assert.deepEqual(log.groups,['log']);
+  /* the chosen card shows it is chosen: its own rounded frame turns red (the menu's generic button rule must not paint the cards) */
+  const frames=await cdp.evaluate(`[...document.querySelectorAll('${menu} [data-look-tile]')].map(t=>{const s=getComputedStyle(t);return {tile:t.dataset.lookTile,radius:s.borderTopLeftRadius,border:s.borderTopColor,shadow:s.boxShadow};})`);
+  const chosen=frames.find(f=>f.tile==='log'),other=frames.find(f=>f.tile==='menu');
+  assert.equal(chosen.radius,'12px','the cards keep their own 12px rounded frame: '+JSON.stringify(frames));
+  assert.notEqual(chosen.border,other.border,'the chosen card frame differs from the others: '+JSON.stringify(frames));
+  assert.match(chosen.shadow,/rgb\(/,'the chosen card is ringed: '+JSON.stringify(chosen));
   assert.ok(log.sliders.every(s=>s.startsWith('log.')),'the sliders below are the log\'s: '+log.sliders);
   const pick=async v=>{await cdp.evaluate(`document.querySelector('${menu} .megulit-look-group[data-look-group=log] [data-surface-pick=${v}]').click()`);await sleep(150);return cdp.evaluate(state);};
   assert.deepEqual((await pick('glass')).subs,['glass','panel'],'毛玻璃 hides the picture sliders');
-  assert.deepEqual(await cdp.evaluate(`${card}('log')`).then(c=>[c.surface,c.glass,c.pic]),['glass',true,false],'the card shows glass, no picture');
+  await waitFor(cdp,`(${REAL}).surface.log==='glass'`,8000);
   assert.deepEqual((await pick('both')).subs,['image','glass','panel']);
   assert.deepEqual((await pick('plain')).subs,['panel']);
-  await pick('glass');await shot(cdp,'look-log-glass');
+  await pick('glass');await sleep(600);await shot(cdp,'look-log-glass');
   assert.equal(await cdp.evaluate(`JSON.parse(localStorage.getItem('megulit-menu-background')).surfaces.log`),'glass');
  });
 });
@@ -192,11 +225,46 @@ test('外观: switching styles, dragging sliders and closing the menu leaves not
   }
   await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
   await waitFor(cdp,`!document.querySelector('${menu}')`);await sleep(800);
-  const left=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog,.megulit-menu-bg,.megulit-look,.pl-frame')].filter(n=>n.checkVisibility()).map(n=>n.className)`);
+  const left=await cdp.evaluate(`[...document.querySelectorAll('.megulit-cn-dialog,.megulit-menu-bg,.megulit-look,.megulit-look-real')].filter(n=>n.checkVisibility()).map(n=>n.className)`);
   assert.deepEqual(left,[],'no panel layer is still drawn');
+  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>!!f.closest('[hidden]'))`),[true],'the cards\' page is kept, hidden, for the next menu');
   const now=await frame();
   assert.ok(blank.equals(now)||(await cdp.evaluate(`(async(a,b)=>{const load=s=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src='data:image/png;base64,'+s;});const [x,y]=await Promise.all([load(a),load(b)]);
    const px=i=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height).data;};const p=px(x),q=px(y);let diff=0;for(let k=0;k<p.length;k+=4)if(Math.abs(p[k]-q[k])+Math.abs(p[k+1]-q[k+1])+Math.abs(p[k+2]-q[k+2])>24)diff++;return diff;})(${JSON.stringify(blank.toString('base64'))},${JSON.stringify(now.toString('base64'))})`))===0,
    'after closing, the screen is what it was before the menu opened');
+ });
+});
+
+test('外观: the cards\' page is made once, after the menu has opened, and the next menu shows the same page',{skip:!hasEdge,timeout:180000},async()=>{
+ await withReader(async(cdp,load)=>{
+  await load({home:picture(1366,768,[40,60,110],[220,170,140],true),panels:{menu:{alpha:80}}});
+  /* the menu opens straight on 外观, so the cards are on screen while it unfolds; note the menu's state each time the page is put in */
+  await cdp.evaluate(`(()=>{localStorage.setItem('megulit-menu-tab','misc');window.__lookPut=[];let made=0;
+   new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.classList?.contains('megulit-look-real')){const d=n.closest('dialog');n.__made??=++made;
+    window.__lookPut.push({frame:n.__made,pending:!!d?.dataset.surfacePending,enter:!!d?.classList.contains('megulit-menu-enter'),folded:d?.style.opacity==='0',animations:d?d.getAnimations().length:-1});}}).observe(document.body,{childList:true,subtree:true});
+   window.__megulitChinese.toggleGalMenu();})()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-category=misc]>.megulit-look')`);
+  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`,30000);
+  const first=await cdp.evaluate(`window.__lookPut`);
+  assert.deepEqual(first,[{frame:1,pending:false,enter:false,folded:false,animations:0}],'made once, after the menu finished opening: '+JSON.stringify(first));
+  await cdp.evaluate(`document.querySelector('${menu} .megulit-look-real').contentWindow.__kept=true`);
+
+  /* closed: kept, hidden, the same document. The fold-away ends at once, as on a fast runner (its animationend comes in a later task) */
+  await cdp.evaluate(`(()=>{window.__megulitChinese.toggleGalMenu();const d=document.querySelector('.megulit-cn-dialog[data-leaving]');setTimeout(()=>d?.dispatchEvent(new AnimationEvent('animationend')));})()`);
+  await waitFor(cdp,`!document.querySelector('.megulit-cn-dialog')`);
+  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.checkVisibility(),f.contentWindow?.__kept===true])`),[[false,true]],'hidden while the menu is closed, not reloaded');
+
+  /* the next menu on 外观: the same page, shown at once, still following the sliders. Its visibility observer never reports here
+     (CI 2026-12-10: on a busy runner its first report came too late and the cards stayed on their plain fill). Opened with
+     openSettings, what toggleGalMenu calls when no menu is open: toggleGalMenu ignores a second press within 180 ms (gal.js), and
+     the menu closed above can be gone sooner than that (CI 2026-12-10: the reopen was dropped and no menu opened) */
+  await cdp.evaluate(`(()=>{window.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}takeRecords(){return [];}};window.__megulitChinese.openSettings();})()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} [data-menu-category=misc]>.megulit-look .megulit-look-preview')`);
+  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`).catch(async error=>{
+   error.message+=' '+await cdp.evaluate(`JSON.stringify({grid:document.querySelector('${menu} .megulit-look-preview')?.checkVisibility()??null,frames:[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.parentElement?.className,f.hasAttribute('data-ready')])})`);throw error;});
+  const again=await cdp.evaluate(`(()=>{const f=[...document.querySelectorAll('.megulit-look-real')];return {count:f.length,kept:f[0]?.contentWindow?.__kept===true,frames:[...new Set(window.__lookPut.map(p=>p.frame))]};})()`);
+  assert.deepEqual(again,{count:1,kept:true,frames:[1]},'the second menu shows the same page, not a new one');
+  await cdp.evaluate(`(()=>{const i=document.querySelector('${menu} input[data-game-panel=menu][data-game-key=alpha]');i.value='40';i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await waitFor(cdp,`(${REAL})?.alpha==='0.4'`,8000);
  });
 });

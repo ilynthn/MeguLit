@@ -127,15 +127,6 @@ test('the control file is written for a game whose diff turns draw.yurisMessage 
  finally{ED.KrkrTransport.prototype.write=old;h.engineDraw?.stop();}
 });
 
-test('the message stream takes the translation at any length; the register stream still only hides',()=>{
- const {HookNative}=require('../core/hook-native.cjs');
- const sent=[];const h=new HookNative({native:__dirname,hook:__dirname},()=>{},()=>({}),()=>0);h.process={};h.send=m=>sent.push(m);h.embedModeSent=true;h.notify=()=>{};
- h.state.hookThreads=[{id:'m',name:'EmbedYURISMessage',selected:true}];h.embedReply(1,'什么都没有的房间，连一扇窗户也没有。',{source:'何もない部屋だ。'});
- assert.deepEqual(sent.pop(),{type:'embedReply',id:1,trans:'什么都没有的房间，连一扇窗户也没有。'});
- h.state.hookThreads=[{id:'r',name:'EmbedYURIS6',selected:true}];h.embedReply(2,'什么都没有的房间',{source:'何もない部屋だ。'});
- assert.deepEqual(sent.pop(),{type:'embedReply',id:2,trans:'',hide:true});
-});
-
 test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams while it owns the text',()=>{
  const src=read('native/megulithook/Yuris.cpp'),hook=read('native/megulithook/YurisMessage.h');
  assert.match(src,/YurisMessage::Arm\(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted\)/);

@@ -92,7 +92,6 @@ function typewriter(box,v){
   cs.forEach(c=>c.style.visibility='hidden');tick();},1600);};
  box.__tw=setTimeout(tick,step);
 }
-/* 游戏内面板: the same live thumbnail as the Alt+T 外观 cards (web/panel-look.js) */
 /* 游戏内面板: the preview is the reader's own panel (web/reader/panel-preview.html loads the same modules as the game's reader), shown
    on a 1120×630 game screen; the box shows the open panel and a margin of the screen around it, scaled to fit (2026-12-08 review:
    the whole screen at 42% of the window left its text at ~5 px). It cannot be clicked. The form's values, saved or not, are handed to it as the

@@ -75,7 +75,7 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 |---|---|---|---|
 | `draw.roles` | false | 名字 / 选项 / 按钮按角色上报，游戏照画，阅读层只在旁边补注音和译文 | `#cfg roles=1` |
 | `draw.hideNames` | false | 名字随正文隐藏，上报 `role=name hidden=1`，阅读层在原位置画可点读的名字；同时关掉阅读层自己的说话人名牌。A 路线：名字层的字以不透明度 0 画；B 路线：名字的像素从名字牌上取走、停止隐藏时放回。两条都只有回放，没有实机 | `#hidename` |
-| `draw.embed` / `draw.embedTranslation` | false / true | 游戏自己画原文，句末附绘注音（和译文） | `#cfg embed=1 zh=1` |
+| `draw.embed` / `draw.embedTranslation` | 停用（2026-12-10） | 游戏不画 MeguLit 的字；控制文件一律 `embed=0`，`script.inc` 的补画分支收不到开关 | `#cfg embed=0 zh=1` |
 | `page.reportClear` | false | 被清掉的句子补一条空记录 | `#clearline` |
 | `choice.pageFrames` | [] | 这些框图上的字是选项页，不隐藏 | `#choiceframe <正则>` |
 | `hide.engineTrial.*` | null | HookBridge 的引擎侧隐藏试验（版本层） | 不走控制文件 |
@@ -104,7 +104,7 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 - 回想：`HistoryLayer.tjs` 自己 `drawText`，不经过消息层，游戏照画原文（缺口）
 - 回放：KAG3 / ファタ 相关 26 个测试文件 190 项全过；`MEGULIT_GAMES=fata-morgana` 的 `games-regression.test.cjs` 里 `game fata-morgana` 通过（这一项在 CI 上有偶发失败的历史，#1934 处理过，这次本机跑了一遍没有复现，没有继续查）
 - `node --check`：受版本控制的 2659 个 JS / CJS / MJS（不含 `preserved/`）全部通过
-- 默认不挂：`draw.roles`、`draw.hideNames`、`draw.embed` 没有任何 seed 打开，`engine-draw-opt-in.test.cjs` 通过
+- 默认不挂：`draw.roles`、`draw.hideNames` 没有任何 seed 打开（`draw.embed` 已停用），`engine-draw-opt-in.test.cjs` 通过
 
 ## 真引擎自检（不开游戏）
 

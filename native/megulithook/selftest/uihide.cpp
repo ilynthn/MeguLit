@@ -7,6 +7,9 @@
 // The header is driven only the way the engine file (UnityEngine.cpp) drives it, so the same file builds against the header of a
 // commit from before the fix (copy that Il2cppUiHide.h next to this folder's parent, or set the include path): there the first
 // check after the stream is switched on fails, the line is still drawn.
+// 2026-12-08 draw.unityNameHide (cases 9 on): the game's name plate while the dialogue line is hidden by write-back. Against a
+// header from before it, build with /DUIHIDE_BEFORE_NAMES (the entries the engine file calls did not exist and it made no such
+// calls): the name plate cases fail there, the plate is still drawn.
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
@@ -31,10 +34,22 @@ namespace Il2cppUiHide { inline void Sent(...) {} }
 #ifndef UIHIDE_HEADER
 #define UIHIDE_HEADER "../Il2cppUiHide.h"
 #endif
+#include "../UnityRoles.h"
 #include UIHIDE_HEADER
+#ifdef UIHIDE_BEFORE_NAMES
+namespace Il2cppUiHide {
+  static volatile LONG NameOn = 0;
+  static void Saw(void *component, bool) { Saw(component); }
+  inline void Written(...) {}
+  inline void Met(...) {}
+}
+#endif
 
-// ---- a stand-in il2cpp world: components (a Text with a renderer and a transform), transforms with a parent and a named object
-struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; };
+// ---- a stand-in il2cpp world: components (a Text with a renderer and a transform), transforms with a parent and a named object.
+// klass / slots: what UnityRoles.h reads (the object's class with its named reference fields, the fields' values);
+// tmp / textAlpha: a TextMeshPro text has an alpha of its own (TMP_Text.alpha) besides its renderer
+struct Klass { const char *ns, *name; Klass *parent; const char *fields[4]; };
+struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; Klass *klass; void *slots[4]; bool tmp; float textAlpha; bool stripped; float colour[4]; };
 enum { Component = 1, Renderer, Transform, GameObject };
 static float boxed;
 static void *ClassOf(void *o) { return o; }
@@ -42,6 +57,9 @@ static void *Parent(void *) { return nullptr; }
 static void *Method(void *obj, const char *name, int) { // the name is the method; unknown names do not exist
   static const char *known[] = {"get_canvasRenderer", "GetAlpha", "SetAlpha", "get_transform", "get_parent", "get_gameObject", "get_name", "SetVerticesDirty"};
   for (auto k : known) if (!strcmp(k, name)) return (void *)k;
+  static const char *text[] = {"get_alpha", "set_alpha"}, *colour[] = {"get_color", "set_color"};
+  if (((Obj *)obj)->tmp && !((Obj *)obj)->stripped) for (auto k : text) if (!strcmp(k, name)) return (void *)k;
+  if (((Obj *)obj)->tmp) for (auto k : colour) if (!strcmp(k, name)) return (void *)k;
   return nullptr;
 }
 static void *Invoke(const void *method, void *obj, void **args, void **exc) {
@@ -49,6 +67,10 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc) {
   if (!strcmp(m, "get_canvasRenderer")) return o->renderer;
   if (!strcmp(m, "GetAlpha")) { boxed = o->alpha; return &boxed; }
   if (!strcmp(m, "SetAlpha")) { o->alpha = *(float *)args[0]; return nullptr; }
+  if (!strcmp(m, "get_alpha")) { boxed = o->textAlpha; return &boxed; }
+  if (!strcmp(m, "set_alpha")) { o->textAlpha = *(float *)args[0]; return nullptr; }
+  if (!strcmp(m, "get_color")) return o->colour;
+  if (!strcmp(m, "set_color")) { memcpy(o->colour, args[0], sizeof o->colour); return nullptr; }
   if (!strcmp(m, "get_transform")) return o->transform;
   if (!strcmp(m, "get_parent")) return o->parent;
   if (!strcmp(m, "get_gameObject")) return o->gameObject;
@@ -56,9 +78,33 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc) {
   return nullptr;
 }
 static void *Unbox(void *b) { return b; }
-static uint32_t GcNew(void *, bool) { return 1; }
-static void GcFree(uint32_t) {}
+#ifdef UIHIDE_BEFORE_NAMES
+typedef uint32_t Handle; // a header from before draw.unityNameHide kept the GC handle at 32 bits
+#else
+typedef uintptr_t Handle;
+#endif
+static Handle GcNew(void *, bool) { return 1; }
+static void GcFree(Handle) {}
 static void *Icall(const char *) { return nullptr; }
+// the runtime as UnityRoles.h reads it: a field is its 1-based slot, a weak handle its 1-based entry (cleared = the object is gone)
+static std::vector<void *> handles;
+static void *MetaClass(void *o) { return ((Obj *)o)->klass; }
+static void *MetaParent(void *k) { return ((Klass *)k)->parent; }
+static void *MetaField(void *k, const char *name) {
+  for (auto c = (Klass *)k; c; c = c->parent) for (int i = 0; i < 4; i++) if (c->fields[i] && !strcmp(c->fields[i], name)) return (void *)(intptr_t)(i + 1);
+  return nullptr;
+}
+static int MetaOffset(void *f) { return (int)(offsetof(Obj, slots) + ((intptr_t)f - 1) * sizeof(void *)); }
+static const char *MetaName(void *k) { return ((Klass *)k)->name; }
+static const char *MetaSpace(void *k) { return ((Klass *)k)->ns; }
+static uintptr_t dirtyHigh = 0; // a 32-bit export that leaves the upper half of rax set (Mono, 2026-12-08 live)
+static uintptr_t MetaWeak(void *o, int) { handles.push_back(o); return handles.size() | dirtyHigh; }
+static void *MetaTarget(uintptr_t h) { return h && h <= handles.size() ? handles[h - 1] : nullptr; }
+static void MetaRelease(uintptr_t h) { if (h && h <= handles.size()) handles[h - 1] = nullptr; }
+static Klass TextClass{"UnityEngine.UI", "Text"}, TmpBase{"TMPro", "TMP_Text"}, TmpClass{"TMPro", "TextMeshProUGUI", &TmpBase};
+static Klass UtageWindow{"Utage", "AdvUguiMessageWindow", nullptr, {"text", "textPro", "nameText", "nameTextPro"}};
+static Klass GameWindow{"Game", "MyMessageWindow", &UtageWindow}; // a game's own subclass keeps the framework's fields
+static Klass UtageNovelText{"Utage", "TextMeshProNovelText", nullptr, {"textMeshPro"}};
 
 struct Text { Obj component, renderer, transform, object; };
 static void Make(Text &t, const wchar_t *name, Obj *window) {
@@ -67,7 +113,9 @@ static void Make(Text &t, const wchar_t *name, Obj *window) {
   t.component.renderer = &t.renderer; t.component.transform = &t.transform; t.renderer.alpha = 1.f;
   t.transform.parent = window; t.transform.gameObject = &t.object;
   t.object.name.length = (int)wcslen(name); wcscpy_s(t.object.name.chars, name);
+  t.component.klass = &TextClass;
 }
+static void MakeTmp(Text &t, const wchar_t *name, Obj *window) { Make(t, name, window); t.component.klass = &TmpClass; t.component.tmp = true; t.component.textAlpha = 1.f; }
 static int failures = 0;
 static void Check(bool ok, const char *name) { printf("%s %s\n", ok ? "PASS" : "FAIL", name); if (!ok) failures++; }
 
@@ -79,7 +127,15 @@ static void SetText(Text &t, const ThreadParam &tp, bool bridgeHides) {
   Il2cppUiHide::Sent(&t.component, tp);
   if (check_embed_able(tp) && bridgeHides) Il2cppUiHide::Hide(&t.component, tp);
 }
-static void Reset() { Il2cppUiHide::RestoreAll(); Il2cppUiHide::Seen.clear(); on.clear(); lateLogs = 0; }
+static void Reset() { Il2cppUiHide::RestoreAll(); Il2cppUiHide::Seen.clear(); on.clear(); lateLogs = 0; UnityRoles::Forget(); handles.clear(); }
+// one text set of a game whose dialogue is hidden by write-back, as UnityEngine.cpp runs it: the text hook sees the component and
+// whether the text has something to see (observed_text -> Saw); with the stream switched on and the bridge answering with a
+// replacement, the embed function writes it back and tells the name hide (tmpembed / uguiembed / csharpembed -> Written)
+static void WriteText(Text &t, const ThreadParam &tp, bool bridgeWrites, bool shows = true) {
+  Il2cppUiHide::Saw(&t.component, shows);
+  Il2cppUiHide::Sent(&t.component, tp);
+  if (check_embed_able(tp) && bridgeWrites) Il2cppUiHide::Written(&t.component, tp);
+}
 
 int main() {
   Il2cppUiHide::A = {ClassOf, Method, Parent, Invoke, Unbox, GcNew, GcFree, Icall};
@@ -153,6 +209,130 @@ int main() {
   // hooks inserted again (a new bridge): a line set from then on is hidden as in case 1
   Reset(); Make(line, L"Text", &windowT); SetText(line, dialogue, false); on.push_back(dialogue); Il2cppUiHide::Frame();
   Check(line.renderer.alpha == 0.f, "after a detach, a line set in the new session is hidden once its stream is on");
+  Reset();
+
+  // ---- draw.unityNameHide: the dialogue is hidden by write-back (unityUiHide off), the game's name plate with it
+  UnityRoles::M = {MetaClass, MetaParent, MetaField, MetaOffset, MetaName, MetaSpace, MetaWeak, MetaTarget, MetaRelease};
+  InterlockedExchange(&Il2cppUiHide::On, 0);
+  InterlockedExchange(&Il2cppUiHide::NameOn, 1);
+  // Two message windows of a framework. Their objects carry no telling names and the plates sit in panels of their own, so only
+  // the framework's fields say which text is whose name plate.
+  Obj panelAT{Transform}, panelAO{GameObject}, panelBT{Transform}, panelBO{GameObject}, bodyAT{Transform}, bodyAO{GameObject}, bodyBT{Transform}, bodyBO{GameObject};
+  panelAT.gameObject = &panelAO; panelBT.gameObject = &panelBO; bodyAT.gameObject = &bodyAO; bodyBT.gameObject = &bodyBO;
+  for (Obj *o : {&panelAO, &panelBO, &bodyAO, &bodyBO}) { o->name.length = 5; wcscpy_s(o->name.chars, L"Panel"); }
+  Obj windowA{}, windowB{}, wrapper{};
+  Text lineA, plateA, lineB, plateB, tmpPlate;
+  auto utage = [&] {
+    Reset();
+    Make(lineA, L"Body", &bodyAT); Make(plateA, L"Label", &panelAT); Make(lineB, L"Body", &bodyBT); Make(plateB, L"Label", &panelBT);
+    windowA = Obj{}; windowA.klass = &GameWindow; windowA.slots[0] = &lineA.component; windowA.slots[2] = &plateA.component;
+    windowB = Obj{}; windowB.klass = &UtageWindow; windowB.slots[0] = &lineB.component; windowB.slots[2] = &plateB.component;
+    on.push_back(dialogue);
+  };
+  const int UtageRow = 0;
+
+  // 9. Utage's order (AdvUguiMessageWindow.OnTextChanged sets the name, then the text): the name plate goes with its written line
+  utage();
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true);
+  Il2cppUiHide::Met(&windowB, UtageRow); WriteText(plateB, menu, false);
+  Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "written back: the name plate the framework's field names is hidden with its line");
+  Check(lineA.renderer.alpha == 1.f, "written back: the line's own renderer is not touched (its text is the bridge's)");
+  Check(plateB.renderer.alpha == 1.f && lineB.renderer.alpha == 1.f, "another message window's name plate stays");
+  // the next line of the same speaker: the game sets the bridge's replacement again from inside its setter (nothing to see)
+  WriteText(lineA, dialogue, false, false); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "the replacement set again by the game's own setter is no new line: the name stays hidden");
+  // a new speaker: the name is set first, while the previous line still counts as hidden
+  WriteText(plateA, menu, false);
+  Check(plateA.renderer.alpha == 0.f, "a name set for the next line is hidden at once, before a frame is drawn");
+  // a line the bridge leaves as the game drew it (a skip burst): its name plate is the game's again
+  WriteText(lineA, dialogue, false); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f, "a line left as the game drew it gets its name plate back");
+  WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "the next written line hides the name plate again");
+  // the hide is switched off
+  on.clear(); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f, "switched off: the name plate is drawn again");
+  WriteText(plateA, menu, false); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f, "switched off: a name set afterwards is not hidden for a line of before");
+
+  // 10. a TextMeshPro plate behind Utage's wrapper (nameTextPro -> TextMeshProNovelText.textMeshPro): hidden by its own alpha
+  utage();
+  MakeTmp(tmpPlate, L"Label", &panelAT);
+  wrapper = Obj{}; wrapper.klass = &UtageNovelText; wrapper.slots[0] = &tmpPlate.component;
+  windowA.slots[2] = nullptr; windowA.slots[3] = &wrapper;
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(tmpPlate, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.textAlpha == 0.f, "a TextMeshPro name plate is hidden through its own alpha");
+  Check(tmpPlate.renderer.alpha == 1.f, "its CanvasRenderer (one mesh of several) is left alone");
+  tmpPlate.component.textAlpha = 0.8f; Il2cppUiHide::Frame(); // the game sets the speaker's colour for the next line
+  Check(tmpPlate.component.textAlpha == 0.f, "a colour the game sets on the hidden plate does not show it");
+  on.clear(); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.textAlpha == 0.8f, "switched off: the plate gets the game's latest alpha back");
+
+  // 10b. a build that stripped TMP_Text.alpha: the plate is hidden through the alpha of its colour, the colour itself is kept
+  utage();
+  MakeTmp(tmpPlate, L"Label", &panelAT); tmpPlate.component.stripped = true;
+  const float pink[4] = {1.f, .5f, .7f, 1.f}; memcpy(tmpPlate.component.colour, pink, sizeof pink);
+  wrapper = Obj{}; wrapper.klass = &UtageNovelText; wrapper.slots[0] = &tmpPlate.component;
+  windowA.slots[2] = nullptr; windowA.slots[3] = &wrapper;
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.colour[3] == 0.f && tmpPlate.component.colour[1] == .5f, "without TMP_Text.alpha the plate is hidden through its colour's alpha");
+  Check(tmpPlate.renderer.alpha == 1.f, "and still not through the single CanvasRenderer");
+  on.clear(); Il2cppUiHide::Frame();
+  Check(tmpPlate.component.colour[3] == 1.f && tmpPlate.component.colour[2] == .7f, "switched off: the colour has its alpha back");
+
+  // 11. a plate the framework holds but whose text was never set through a hooked setter is still found through the field
+  utage();
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "the owner's name field is enough: the plate needs no text set of its own");
+
+  // 11b. the framework names its plate: a label of the same panel that is merely called like a name is not taken with the line
+  utage();
+  Text label; Make(label, L"NameLabel", &bodyAT);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(label, menu, false); WriteText(lineA, dialogue, true); WriteText(label, menu, false); Il2cppUiHide::Frame();
+  Check(label.renderer.alpha == 1.f && plateA.renderer.alpha == 0.f, "with the owner's own name field, only that plate is hidden");
+  // 11c. an owner whose name field is empty (a game that draws its plate itself) falls back to the object-name rule
+  utage();
+  windowA.slots[2] = nullptr; Make(label, L"SpeakerName", &bodyAT);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(label, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(label.renderer.alpha == 0.f, "an owner without a name field of its own: a plate named like one in the line's window is hidden");
+
+  // 12. no framework: the object-name rule and the shared window, as the uGUI hide always did
+  Reset(); on.push_back(dialogue);
+  Make(line, L"Text", &windowT); MakeTmp(name, L"NameText", &windowT); Make(button, L"Label", &otherT);
+  WriteText(name, menu, false); WriteText(button, menu, false); WriteText(line, dialogue, true); Il2cppUiHide::Frame();
+  Check(name.component.textAlpha == 0.f, "without a framework row, a plate named like one in the line's window is hidden");
+  Check(button.renderer.alpha == 1.f && line.renderer.alpha == 1.f, "a label of another window and the line itself stay");
+
+  // 13. a framework owner the game destroyed is forgotten: its fields are never read again
+  utage();
+  Il2cppUiHide::Met(&windowA, UtageRow);
+  for (auto &h : handles) if (h == &windowA) h = nullptr;
+  WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f, "after its owner is gone, a plate with no telling name is nobody's name plate");
+
+  // 14. the kernel default (draw.unityNameHide not set): the write-back path hides nothing and records nothing
+  utage(); InterlockedExchange(&Il2cppUiHide::NameOn, 0);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f && Il2cppUiHide::Seen.empty(), "without draw.unityNameHide the name plate stays and nothing is watched");
+  InterlockedExchange(&Il2cppUiHide::NameOn, 1);
+
+  // 14b. Mono's 32-bit handles: the upper half of the returned register is not part of the handle
+#ifndef UIHIDE_BEFORE_NAMES
+  utage(); UnityRoles::M.narrow = true; dirtyHigh = (uintptr_t)0x281 << 32;
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true);
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "a 32-bit handle with garbage above it still finds its owner the next time");
+  UnityRoles::M.narrow = false; dirtyHigh = 0;
+#endif
+
+  // 15. the bridge dies while a name plate is hidden: the detach gives it back and later frames leave it
+  utage();
+  Il2cppUiHide::Met(&windowA, UtageRow); WriteText(plateA, menu, false); WriteText(lineA, dialogue, true); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 0.f, "before the detach the name plate is hidden");
+  detach();
+  Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
+  Check(plateA.renderer.alpha == 1.f, "the detach gives the name plate back and frames after it do not hide it again");
   Reset();
   return failures;
 }

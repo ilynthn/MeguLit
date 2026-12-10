@@ -58,7 +58,7 @@ test('checkpoints: unknown work and release are asked; a pass asks for the dialo
 test('version layer: a patched exe finds its build by prints only when the game asks (source.versionMatch prints); the default stays exe-only',()=>{
  const S=require('../core/profiles/seed.cjs'),D=require('../core/profiles/defaults.cjs'),Dom=require('../core/profiles/domains.cjs');
  assert.equal(D.source.versionMatch,'exe');assert.deepEqual(Dom.clean({source:{versionMatch:'prints'}}).rejected,[]);assert.deepEqual(Dom.clean({source:{versionMatch:'any'}}).rejected,['source.versionMatch']);
- const sha='a'.repeat(64),data='b'.repeat(64),versions=new Map([[sha,{key:sha,settings:{draw:{embed:true}}}]]);
+ const sha='a'.repeat(64),data='b'.repeat(64),versions=new Map([[sha,{key:sha,settings:{draw:{fvpInput:true}}}]]);
  const s={versions,byPrint:new Map([['g|data|'+data,sha]])};
  assert.equal(S.versionFor({exeSha256:sha},s).match,'exe');
  assert.equal(S.versionFor({exeSha256:'c'.repeat(64),gameKey:'g',prints:{data}},s),null,'no fallback unless asked');
@@ -66,7 +66,7 @@ test('version layer: a patched exe finds its build by prints only when the game 
  assert.equal(S.versionFor({exeSha256:'c'.repeat(64),gameKey:'other',prints:{data},fallback:true},s),null,'only the matched game\'s builds');});
 test('version layer: game.json ext.versionPrints is indexed for the versions the game lists only',()=>{
  const d=tmp(),sha='d'.repeat(64),slug='test-game',dir=path.join(d,'kirikiri',slug);fs.mkdirSync(path.join(dir,'versions'),{recursive:true});
- const ver={schema:'megulit.game-diff',version:1,key:sha,layer:'version',source:'official',settings:{draw:{embed:false}},exe:'g.exe',engine:'kirikiri'};
+ const ver={schema:'megulit.game-diff',version:1,key:sha,layer:'version',source:'official',settings:{draw:{fvpInput:false}},exe:'g.exe',engine:'kirikiri'};
  const game={schema:'megulit.game-diff',version:1,key:'e'.repeat(64),layer:'game',source:'official',mode:'hide',settings:{source:{versionMatch:'prints'}},engine:'kirikiri',prints:{title:'f'.repeat(64)},status:'skeleton',slug,builds:[sha],ext:{versionPrints:{[sha]:{data:'1'.repeat(64),pe:'1.0.0.0@5f3a1b2c'},['9'.repeat(64)]:{data:'2'.repeat(64)}}}};
  fs.writeFileSync(path.join(dir,'versions',sha+'.json'),JSON.stringify(ver));fs.writeFileSync(path.join(dir,'game.json'),JSON.stringify(game));
  const s=S0().load(d);assert.deepEqual(s.errors,[]);assert.equal(s.byPrint.get(slug+'|data|'+'1'.repeat(64)),sha);assert.equal(s.byPrint.get(slug+'|pe|1.0.0.0@5f3a1b2c'),sha);assert.equal(s.byPrint.size,2);});
@@ -99,14 +99,14 @@ test('profileFor: a no-DVD exe of a seeded build gets its version layer low (see
  const exe=path.join(game,'fixture.exe');fs.writeFileSync(exe,Buffer.concat([Buffer.from('MZ'),Buffer.alloc(70000,1)]));
  const GP=require('../core/game-print.cjs'),head=GP.headTail(exe,64<<10);
  const write=(versionMatch)=>{const dir=path.join(seedDir,'kirikiri',slug);fs.rmSync(seedDir,{recursive:true,force:true});fs.mkdirSync(path.join(dir,'versions'),{recursive:true});
-  fs.writeFileSync(path.join(dir,'versions',sha+'.json'),JSON.stringify({schema:'megulit.game-diff',version:1,key:sha,layer:'version',source:'official',settings:{draw:{embed:true}},exe:'fixture.exe',engine:'kirikiri'}));
+  fs.writeFileSync(path.join(dir,'versions',sha+'.json'),JSON.stringify({schema:'megulit.game-diff',version:1,key:sha,layer:'version',source:'official',settings:{draw:{fvpInput:true}},exe:'fixture.exe',engine:'kirikiri'}));
   fs.writeFileSync(path.join(dir,'game.json'),JSON.stringify({schema:'megulit.game-diff',version:1,key:'e'.repeat(64),layer:'game',source:'official',mode:'hide',settings:{source:{versionMatch}},engine:'kirikiri',prints:{title:GP.titleHash('Adapter Fixture')},status:'verified',slug,builds:[sha],match:{titles:['Adapter Fixture']},ext:{versionPrints:{[sha]:{head}}}}));};
  const P=require('../core/profiles/index.cjs'),old=process.env.MEGULIT_SEED_DIR;process.env.MEGULIT_SEED_DIR=seedDir;
  try{const input={engine:'kirikiri',exe,folder:game,title:'Adapter Fixture',exeSha256:'c'.repeat(64)};
   write('prints');P.reload();let p=P.profileFor(input);
-  assert.equal(p.gameKey,slug);assert.equal(p.versionMatch,'head');assert.match(p.layers,/seed-version~head/);assert.equal(p.draw.embed,true,'the build\'s version keys reach the patched exe');
+  assert.equal(p.gameKey,slug);assert.equal(p.versionMatch,'head');assert.match(p.layers,/seed-version~head/);assert.equal(p.draw.fvpInput,true,'the build\'s version keys reach the patched exe');
   write('exe');P.reload();p=P.profileFor(input);
-  assert.equal(p.versionMatch,'');assert.doesNotMatch(p.layers,/seed-version/);assert.equal(p.draw.embed,false,'default: the exe hash only, as before');
+  assert.equal(p.versionMatch,'');assert.doesNotMatch(p.layers,/seed-version/);assert.equal(p.draw.fvpInput,false,'default: the exe hash only, as before');
   write('prints');P.reload();p=P.profileFor({...input,exeSha256:sha});
   assert.equal(p.versionMatch,'exe');assert.match(p.layers,/\+seed(\+|$)/);assert.doesNotMatch(p.layers,/seed-version~/);}
  finally{if(old===undefined)delete process.env.MEGULIT_SEED_DIR;else process.env.MEGULIT_SEED_DIR=old;P.reload();}});

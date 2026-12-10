@@ -8,11 +8,21 @@
 // The value each renderer had is kept and given back when the bridge switches the stream off, the host goes away, or the hook
 // is detached. Main thread: the set_text hook (UnityEngine.cpp) and one hook on UnityEngine.UI.CanvasUpdateRegistry.PerformUpdate,
 // which Unity runs once per frame. Only exported il2cpp_* functions and the game's own internal calls are called (cdecl).
+//
+// 2026-12-08 draw.unityNameHide ("#cfg ... unityNameHide=1"): the name plate alone, for the games whose dialogue is hidden by
+// having its text written back (TextMeshPro and uGUI, Mono and IL2CPP). The reader draws its own speaker plate above its line
+// while the game's text is hidden (core HookNative.speakerPlate), so the game's plate under it showed the original name twice
+// over. While the bridge has the dialogue line written back (Written, from the embed functions of UnityEngine.cpp), the name
+// plate of the same message window draws nothing; it comes back when the stream is switched off, when the game draws a line the
+// bridge left alone, and on detach. Which component is the name plate: the framework's own field (UnityRoles.h), else the
+// object-name rule below. A TextMeshPro plate is hidden through its own alpha (TMP_Text.alpha), which reaches the sub-meshes a
+// fallback font adds; a uGUI plate through its CanvasRenderer as before. Mono games get the same calls from the mono_* exports.
 #include <windows.h>
 #include <cstring>
 #include <cwchar>
 #include <string>
 #include <vector>
+#include "UnityRoles.h"
 
 bool check_embed_able(const ThreadParam &tp);
 
@@ -22,21 +32,29 @@ namespace Il2cppUiHide
   typedef void *(*method_t)(void *, const char *, int);
   typedef void *(*invoke_t)(const void *, void *, void **, void **);
   typedef void *(*unbox_t)(void *);
-  typedef uint32_t (*gc_new_t)(void *, bool);
-  typedef void (*gc_free_t)(uint32_t);
+  // a GC handle is 32 bits in Mono and in older IL2CPP, pointer-sized in newer IL2CPP: kept at pointer width (the low half is
+  // all there is where the runtime returns 32 bits)
+  typedef uintptr_t (*gc_new_t)(void *, bool);
+  typedef void (*gc_free_t)(uintptr_t);
   typedef void *(*parent_t)(void *);
   typedef void *(*icall_t)(const char *);
   struct Api { class_of_t class_of; method_t method; parent_t parent; invoke_t invoke; unbox_t unbox; gc_new_t gc_new; gc_free_t gc_free; icall_t icall; };
   static Api A{};
-  static volatile LONG Armed = 0, On = 0, Detaching = 0;
+  static bool GcNarrow = false; // Mono: 32-bit handles, the upper half of the returned register is not part of it
+  static uintptr_t Keep(void *obj) { uintptr_t h = A.gc_new(obj, false); return GcNarrow ? (uint32_t)h : h; }
+  static volatile LONG Armed = 0, On = 0, NameOn = 0, Detaching = 0;
   static HANDLE Restored = nullptr;
   static bool (*InstallFrame)() = nullptr; // UnityEngine.cpp: the per-frame hook, made the first time this game asks for the hide
+  static void (*InstallOwners)() = nullptr; // UnityEngine.cpp: the framework owner hooks (UnityRoles.h), made the first time this game asks for the name hide
 
   /* tp, known: the stream this component's last text went out on (Sent). late: that text was set while the stream was not switched on,
      so the bridge was never asked about it. hidden: the bridge had it hidden (Hide). order: newest text has the highest.
-     epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late. */
-  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; };
-  struct Hidden { void *component; void *renderer; uint32_t handle; float saved; bool name; };
+     epoch: the hook session the text was set in (Epoch); a detach ends the session, and what was set before it is never hidden late.
+     owner: the framework component that holds this text in a field (UnityRoles.h), nullptr when no framework row knows it. */
+  struct Plate { void *component; bool name; ThreadParam tp; bool known; bool late; bool hidden; unsigned order; LONG epoch; void *owner; };
+  /* line: the dialogue component a name plate was hidden with. way: 0 the CanvasRenderer (alpha or cull), 1 the TextMeshPro alpha,
+     2 the alpha of the TextMeshPro colour (a build that stripped TMP_Text.alpha). */
+  struct Hidden { void *component; void *renderer; uintptr_t handle; float saved; bool name; void *line; int way; };
   static std::vector<Plate> Seen;      // components whose text was set, newest last (main thread only)
   static std::vector<Hidden> Shown;    // renderers drawn at alpha 0 (main thread only)
   static ThreadParam Stream{};         // the stream the bridge switched on when the dialogue was hidden
@@ -87,9 +105,9 @@ namespace Il2cppUiHide
   {
     if (How != Unknown) return;
     if ((GetMethod = Find(renderer, "GetAlpha", 0)) && (SetMethod = Find(renderer, "SetAlpha", 1))) How = AlphaMethods;
-    else if ((GetCall = A.icall("UnityEngine.CanvasRenderer::GetAlpha()")) && (SetCall = A.icall("UnityEngine.CanvasRenderer::SetAlpha(System.Single)"))) How = AlphaCalls;
+    else if (A.icall && (GetCall = A.icall("UnityEngine.CanvasRenderer::GetAlpha()")) && (SetCall = A.icall("UnityEngine.CanvasRenderer::SetAlpha(System.Single)"))) How = AlphaCalls;
     else if ((GetMethod = Find(renderer, "get_cull", 0)) && (SetMethod = Find(renderer, "set_cull", 1))) How = CullMethods;
-    else if ((GetCall = A.icall("UnityEngine.CanvasRenderer::get_cull()")) && (SetCall = A.icall("UnityEngine.CanvasRenderer::set_cull(System.Boolean)"))) How = CullCalls;
+    else if (A.icall && (GetCall = A.icall("UnityEngine.CanvasRenderer::get_cull()")) && (SetCall = A.icall("UnityEngine.CanvasRenderer::set_cull(System.Boolean)"))) How = CullCalls;
     else How = NoWay;
     HiddenValue = How == CullMethods || How == CullCalls ? 1.f : 0.f;
     Msg::Log("ToMe_UIHIDE way %s", WayName());
@@ -169,97 +187,318 @@ namespace Il2cppUiHide
     for (void *x : a) for (void *y : b) if (x == y) return true;
     return false;
   }
+  // What the framework says of this component (UnityRoles.h) comes first; a text no framework row holds keeps the object-name rule
+  static bool IsName(void *component, void *&owner)
+  {
+    auto found = UnityRoles::RoleOf(component);
+    owner = found.owner;
+    if (found.role == UnityRoles::Name) return true;
+    if (found.role == UnityRoles::Line) return false;
+    return NamePlate(component);
+  }
+  // A name plate belongs to a dialogue line when one framework owner holds both. A line whose owner names its own plate takes
+  // no other text with it (a label merely called like a name stays); without that, the plate is one that shares the line's window.
+  static bool Belongs(const Plate &line, const Plate &plate)
+  {
+    if (line.owner && plate.owner) return line.owner == plate.owner;
+    if (line.owner && !UnityRoles::NamesOf(line.owner).empty()) return false;
+    return SameWindow(line.component, plate.component);
+  }
+  // TextMeshPro: TMP_Text.alpha. A CanvasRenderer is one mesh only, and a name in a fallback font is drawn by sub-meshes.
+  static bool TmpAlpha(void *component, float &out)
+  {
+    void *method = Find(component, "get_alpha", 0);
+    if (!method) return false;
+    void *exc = nullptr, *boxed = A.invoke(method, component, nullptr, &exc);
+    if (exc || !boxed) { Why = "managed exception"; return false; }
+    out = *(float *)A.unbox(boxed);
+    return true;
+  }
+  static bool SetTmpAlpha(void *component, float v)
+  {
+    void *method = Find(component, "set_alpha", 1);
+    if (!method) return false;
+    void *args[1] = {&v};
+    void *exc = nullptr;
+    A.invoke(method, component, args, &exc);
+    return exc == nullptr;
+  }
+  // A build strips what the game never calls, TMP_Text.alpha included; Graphic.color stays (TextMeshPro overrides it and every
+  // tint goes through it). Only for a TextMeshPro text: a uGUI text is one mesh and keeps the CanvasRenderer way.
+  struct Rgba { float r, g, b, a; };
+  static bool IsTmp(void *component)
+  {
+    auto &M = UnityRoles::M;
+    if (!M.class_of || !M.parent || !M.class_name) return false;
+    for (void *k = M.class_of(component); k; k = M.parent(k))
+    {
+      const char *name = M.class_name(k);
+      if (name && !strcmp(name, "TMP_Text")) return true;
+    }
+    return false;
+  }
+  static bool TmpColor(void *component, Rgba &out)
+  {
+    void *method = Find(component, "get_color", 0);
+    if (!method) return false;
+    void *exc = nullptr, *boxed = A.invoke(method, component, nullptr, &exc);
+    if (exc || !boxed) { Why = "managed exception"; return false; }
+    out = *(Rgba *)A.unbox(boxed);
+    return true;
+  }
+  static bool SetTmpColor(void *component, Rgba v)
+  {
+    void *method = Find(component, "set_color", 1);
+    if (!method) return false;
+    void *args[1] = {&v};
+    void *exc = nullptr;
+    A.invoke(method, component, args, &exc);
+    return exc == nullptr;
+  }
+  // the alpha a hidden text has now, by its way (1 or 2)
+  static bool TextAlpha(const Hidden &h, float &out)
+  {
+    if (h.way == 1) return TmpAlpha(h.component, out);
+    Rgba c{};
+    if (!TmpColor(h.component, c)) return false;
+    out = c.a;
+    return true;
+  }
+  static bool SetTextAlpha(const Hidden &h, float v)
+  {
+    if (h.way == 1) return SetTmpAlpha(h.component, v);
+    Rgba c{};
+    if (!TmpColor(h.component, c)) return false;
+    c.a = v;
+    return SetTmpColor(h.component, c);
+  }
   static bool IsShown(void *component) { for (auto &h : Shown) if (h.component == component) return true; return false; }
-  static void HideOne(void *component, bool name)
+  static void HideOne(void *component, bool name, void *line = nullptr)
   {
     if (IsShown(component)) return;
-    void *renderer = Call(component, "get_canvasRenderer");
     float saved = 1.f;
+    if (name)
+    {
+      Rgba colour{};
+      const int way = TmpAlpha(component, saved) ? 1 : IsTmp(component) && TmpColor(component, colour) ? 2 : 0;
+      if (way)
+      {
+        if (way == 2) saved = colour.a;
+        Hidden h{component, nullptr, Keep(component), saved, name, line, way};
+        if (!SetTextAlpha(h, 0.f)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip name: text alpha refused (%s)", Why); return; }
+        Shown.push_back(h);
+        Msg::Log("ToMe_UIHIDE hide name by text %s, kept %.2f", way == 1 ? "alpha" : "colour", saved);
+        return;
+      }
+    }
+    void *renderer = Call(component, "get_canvasRenderer");
     if (!renderer) { Msg::Log("ToMe_UIHIDE skip %s: no canvas renderer (%s)", name ? "name" : "line", Why); return; }
     if (!Alpha(renderer, saved)) { Msg::Log("ToMe_UIHIDE skip %s: no alpha (%s)", name ? "name" : "line", Why); return; }
-    Hidden h{component, renderer, A.gc_new(component, false), saved, name};
+    Hidden h{component, renderer, Keep(component), saved, name, line, 0};
     if (!SetAlpha(renderer, HiddenValue)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip %s: refused (%s)", name ? "name" : "line", Why); return; }
     Shown.push_back(h);
     Msg::Log("ToMe_UIHIDE hide %s by %s, kept %.2f", name ? "name" : "line", WayName(), saved);
   }
+  // A renderer that was culled draws again only once its mesh is built again: the component is marked dirty (no text change)
+  static void Give(const Hidden &h)
+  {
+    __try
+    {
+      if (h.way) SetTextAlpha(h, h.saved);
+      else if (SetAlpha(h.renderer, h.saved) && HiddenValue != 0.f) Call(h.component, "SetVerticesDirty");
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
   static void RestoreAll()
   {
     if (!Shown.empty()) Msg::Log("ToMe_UIHIDE restore %u", (unsigned)Shown.size());
-    // A renderer that was culled draws again only once its mesh is built again: the component is marked dirty (no text change)
-    for (auto &h : Shown) { __try { if (SetAlpha(h.renderer, h.saved) && HiddenValue != 0.f) Call(h.component, "SetVerticesDirty"); } __except (EXCEPTION_EXECUTE_HANDLER) {} A.gc_free(h.handle); }
+    for (auto &h : Shown) { Give(h); A.gc_free(h.handle); }
     Shown.clear();
     HaveStream = false;
+    // written back: once the stream is off the game draws every line itself, and no earlier line counts as hidden any more
+    // (the renderer hide keeps the mark: Late hides that line again when the stream comes back)
+    if (!On) for (auto &p : Seen) p.hidden = false;
   }
 
-  static bool Asked()
+  // What the control file's first line asks for: bit 0 unityUiHide=1, bit 1 unityNameHide=1
+  static int Asked()
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
-    if (!n || n >= MAX_PATH) return false;
+    if (!n || n >= MAX_PATH) return 0;
     swprintf_s(file, L"%sMeguLit\\draw\\%lu.txt", tmp, GetCurrentProcessId());
     HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    if (h == INVALID_HANDLE_VALUE) return 0;
     unsigned char b[1024] = {};
     DWORD got = 0;
     bool ok = ReadFile(h, b, sizeof b, &got, nullptr) != FALSE;
     CloseHandle(h);
-    if (!ok) return false;
+    if (!ok) return 0;
     std::string line;  // the first line, UTF-16LE with BOM as core/engine-draw.cjs writes it
     for (DWORD p = (got >= 2 && b[0] == 0xff && b[1] == 0xfe) ? 2 : 0; p + 1 < got; p += 2)
     {
       if (b[p + 1] || b[p] == '\r' || b[p] == '\n') break;
       line += (char)b[p];
     }
-    if (line.compare(0, 5, "#cfg ")) return false;
-    return (" " + line + " ").find(" unityUiHide=1 ") != std::string::npos;
+    if (line.compare(0, 5, "#cfg ")) return 0;
+    line = " " + line + " ";
+    return (line.find(" unityUiHide=1 ") != std::string::npos ? 1 : 0) | (line.find(" unityNameHide=1 ") != std::string::npos ? 2 : 0);
   }
   static DWORD WINAPI Watch(void *)
   {
-    bool frame = false;
+    bool frame = false, owners = false;
     for (;;)
     {
-      bool asked = Asked();
+      int asked = Asked();
       if (asked && !frame)
       {
         frame = InstallFrame && InstallFrame();
         Msg::Log(frame ? "ToMe_UIHIDE on canvas" : "ToMe_UIHIDE off: no canvas update method");
         if (!frame) return 0;
       }
-      InterlockedExchange(&On, asked && frame ? 1 : 0);
+      if ((asked & 2) && frame && !owners)
+      {
+        owners = true;
+        if (InstallOwners) InstallOwners();
+      }
+      InterlockedExchange(&On, (asked & 1) && frame ? 1 : 0);
+      InterlockedExchange(&NameOn, (asked & 2) && frame ? 1 : 0);
       Sleep(1000);
     }
   }
 
+  // The framework rows (UnityRoles.h) read the same runtime; a build without one of these exports keeps the object-name rule only
+  static void ArmRoles(HMODULE runtime, const char *prefix)
+  {
+    auto &M = UnityRoles::M;
+    std::string p = prefix;
+    if (!Get(runtime, (p + "object_get_class").c_str(), M.class_of) || !Get(runtime, (p + "class_get_parent").c_str(), M.parent) ||
+        !Get(runtime, (p + "class_get_field_from_name").c_str(), M.field) || !Get(runtime, (p + "field_get_offset").c_str(), M.offset) ||
+        !Get(runtime, (p + "class_get_name").c_str(), M.class_name) || !Get(runtime, (p + "class_get_namespace").c_str(), M.class_namespace) ||
+        !Get(runtime, (p + "gchandle_new_weakref").c_str(), M.weak) || !Get(runtime, (p + "gchandle_get_target").c_str(), M.target) ||
+        !Get(runtime, (p + "gchandle_free").c_str(), M.release))
+      M = UnityRoles::Meta{};
+    M.narrow = p == "mono_";
+  }
+  static void Start(bool (*installFrame)(), void (*installOwners)())
+  {
+    InstallFrame = installFrame;
+    InstallOwners = installOwners;
+    Restored = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+    HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+  }
   // UnityEngine.cpp, when GameAssembly.dll is there; never fails the engine
-  static void Arm(HMODULE gameAssembly, bool (*installFrame)())
+  static void Arm(HMODULE gameAssembly, bool (*installFrame)(), void (*installOwners)() = nullptr)
   {
     if (InterlockedExchange(&Armed, 1)) return;
-    InstallFrame = installFrame;
     if (!Get(gameAssembly, "il2cpp_object_get_class", A.class_of) || !Get(gameAssembly, "il2cpp_class_get_method_from_name", A.method) || !Get(gameAssembly, "il2cpp_class_get_parent", A.parent) ||
         !Get(gameAssembly, "il2cpp_runtime_invoke", A.invoke) || !Get(gameAssembly, "il2cpp_object_unbox", A.unbox) ||
         !Get(gameAssembly, "il2cpp_gchandle_new", A.gc_new) || !Get(gameAssembly, "il2cpp_gchandle_free", A.gc_free) ||
         !Get(gameAssembly, "il2cpp_resolve_icall", A.icall))
       return;
-    Restored = CreateEventW(nullptr, TRUE, TRUE, nullptr);
-    HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);
-    if (t) CloseHandle(t);
+    ArmRoles(gameAssembly, "il2cpp_");
+    Start(installFrame, installOwners);
+  }
+  // UnityEngine.cpp, for a Mono game (mono.dll / mono-2.0-bdwgc.dll): the same calls through the mono_* exports. Mono has no
+  // internal-call lookup by name and strips no managed method, so the methods are always there.
+  static void ArmMono(HMODULE mono, bool (*installFrame)(), void (*installOwners)() = nullptr)
+  {
+    if (InterlockedExchange(&Armed, 1)) return;
+    A.icall = nullptr;
+    GcNarrow = true;
+    if (!Get(mono, "mono_object_get_class", A.class_of) || !Get(mono, "mono_class_get_method_from_name", A.method) || !Get(mono, "mono_class_get_parent", A.parent) ||
+        !Get(mono, "mono_runtime_invoke", A.invoke) || !Get(mono, "mono_object_unbox", A.unbox) ||
+        !Get(mono, "mono_gchandle_new", A.gc_new) || !Get(mono, "mono_gchandle_free", A.gc_free))
+    {
+      A.invoke = nullptr;
+      return;
+    }
+    ArmRoles(mono, "mono_");
+    Start(installFrame, installOwners);
   }
   static bool Enabled() { return A.invoke && On; }
-
-  // set_text of a uGUI Text (main thread): remember the component, and let a new name plate of the hidden window join it
-  static void Saw(void *component)
+  // the name plates are watched for either hide: the renderer hide of the line takes them with it, the name hide alone as well
+  static bool Names() { return A.invoke && (On || NameOn); }
+  // which runtime call of UnityRoles::Met raised, logged once (2026-12-08 live: 制服カノジョ3, Mono, raised on every owner)
+  static void MetWhy(void *owner, int row)
   {
-    if (!Enabled() || !component) return;
+    static bool told = false;
+    if (told) return;
+    told = true;
+    auto &M = UnityRoles::M;
+    void *klass = nullptr, *field = nullptr;
+    const char *name = "?";
+    int offset = -1;
+    uintptr_t handle = 0;
+    int step = 0;
+    __try
+    {
+      step = 1; klass = M.class_of(owner);
+      step = 2; name = M.class_name(klass);
+      step = 3; field = M.field(klass, UnityRoles::Owners[row].fields[0].name);
+      step = 4; offset = field ? M.offset(field) : -2;
+      step = 5; handle = M.weak(owner, 0); if (M.narrow) handle = (uint32_t)handle;
+      step = 6; M.target(handle);
+      step = 7; M.release(handle);
+      step = 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Msg::Log("ToMe_UIHIDE owner %d: exception, owner %p class %p %s field %p offset %d handle %llx, raised at step %d", row, owner, klass, name ? name : "-", field, offset, (unsigned long long)handle, step);
+  }
+  // UnityEngine.cpp, the entry of a framework owner's site method (main thread): UnityRoles.h keeps the owner
+  static void Met(void *owner, int row)
+  {
+    if (!Names()) return;
+    __try
+    {
+      const size_t before = UnityRoles::Known.size();
+      UnityRoles::Met(owner, row);
+      /* 2026-12-08 live (制服カノジョ3): what the framework row found is logged once per owner, so a plate that stays drawn can be
+         told apart from an owner whose fields were not found */
+      if (UnityRoles::Known.size() != before)
+      {
+        const auto &k = UnityRoles::Known.back();
+        Msg::Log("ToMe_UIHIDE owner %s.%s fields %d %d %d %d", UnityRoles::Owners[k.row].ns, UnityRoles::Owners[k.row].klass, k.offsets[0], k.offsets[1], k.offsets[2], k.offsets[3]);
+      }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { MetWhy(owner, row); }
+  }
+
+  // set_text of a uGUI Text or a TextMeshPro text (main thread): remember the component, and let a new name plate of the hidden
+  // window join it. shows: the text set has something to see. A write-back game sets the bridge's own replacement again from
+  // inside its setter (a blank or veiled text): that is no new line of the game, and the line stays counted as hidden.
+  static void Saw(void *component, bool shows = true)
+  {
+    if (!Names() || !component) return;
     __try
     {
       LastSeen = component;
-      for (auto &p : Seen) if (p.component == component) { p.order = ++Order; p.late = false; p.hidden = false; p.epoch = Epoch; goto known; }
+      void *owner = nullptr;
+      for (auto &p : Seen) if (p.component == component)
+      {
+        p.order = ++Order; p.late = false; p.epoch = Epoch;
+        if (On || shows) p.hidden = false;
+        auto found = UnityRoles::RoleOf(component); // the owner may have been met after this component's first text
+        if (found.role != UnityRoles::None) { p.name = found.role == UnityRoles::Name; p.owner = found.owner; }
+        goto known;
+      }
       if (Seen.size() >= 256) Seen.erase(Seen.begin());
-      Seen.push_back({component, NamePlate(component), ThreadParam{}, false, false, false, ++Order, Epoch});
+      {
+        bool name = IsName(component, owner);
+        Seen.push_back({component, name, ThreadParam{}, false, false, false, ++Order, Epoch, owner});
+      }
     known:
       for (auto &p : Seen)
-        if (p.component == component && p.name && !Shown.empty())
-          for (auto &h : Shown) if (!h.name && SameWindow(h.component, component)) { HideOne(component, true); break; }
+      {
+        if (p.component != component || !p.name) continue;
+        if (!Shown.empty())
+          for (auto &h : Shown) if (!h.name && SameWindow(h.component, component)) { HideOne(component, true, h.component); break; }
+        // written back: no renderer of a line is hidden, the line the bridge had written back is the one counted as hidden
+        if (!On)
+          for (auto &line : Seen) if (!line.name && line.hidden && line.epoch == Epoch && Belongs(line, p)) { HideOne(component, true, line.component); break; }
+        break;
+      }
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
@@ -291,9 +530,52 @@ namespace Il2cppUiHide
       for (auto &p : Seen) if (p.component == component) p.hidden = true;
       ResetEvent(Restored);
       HideOne(component, false);
-      for (auto &p : Seen) if (p.name && p.component != component && SameWindow(component, p.component)) HideOne(p.component, true);
+      for (auto &p : Seen) if (p.name && p.component != component && SameWindow(component, p.component)) HideOne(p.component, true, component);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
+  }
+  // draw.unityNameHide: the bridge had this line's text written back (the embed functions of UnityEngine.cpp call this after the
+  // write, main thread). The line itself is the bridge's; the name plate of its window draws nothing from now on.
+  static void WrittenLine(void *component, const ThreadParam &tp)
+  {
+    Plate *line = nullptr;
+    for (auto &p : Seen) if (p.component == component) line = &p;
+    if (!line)
+    {
+      // a framework's own setter (Naninovel RevealableText.SetTextValue) is no TextMeshPro / uGUI setter: its component was not seen
+      void *owner = nullptr;
+      bool name = IsName(component, owner);
+      if (Seen.size() >= 256) Seen.erase(Seen.begin());
+      Seen.push_back({component, name, tp, true, false, false, ++Order, Epoch, owner});
+      line = &Seen.back();
+    }
+    if (line->name)
+    {
+      // a name plate picked as the stream is not a line that takes name plates with it (logged once: the live check reads it)
+      static bool told = false;
+      if (!told) { told = true; Msg::Log("ToMe_UIHIDE written text counted as a name plate (owner %p)", line->owner); }
+      return;
+    }
+    if (!HaveStream) Msg::Log("ToMe_UIHIDE stream on (names)");
+    Stream = tp; HaveStream = true;
+    line->hidden = true; line->epoch = Epoch;
+    if (Restored) ResetEvent(Restored);
+    for (void *plate : UnityRoles::NamesOf(line->owner)) HideOne(plate, true, component);
+    const Plate copy = *line; // HideOne never touches Seen, the copy only keeps the loop below free of a pointer into it
+    for (auto &p : Seen) if (p.name && p.component != component && Belongs(copy, p)) HideOne(p.component, true, component);
+  }
+  static void Written(void *component, const ThreadParam &tp)
+  {
+    if (On || !NameOn || !A.invoke || !component || Detaching) return;
+    __try { WrittenLine(component, tp); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { Msg::Log("ToMe_UIHIDE written: exception"); }
+  }
+  // written back: the game set a new text on the line of this name plate and the bridge left it as the game drew it
+  static bool LineLeft(const Hidden &h)
+  {
+    if (On || !h.name || !h.line) return false;
+    for (auto &p : Seen) if (p.component == h.line) return !p.hidden;
+    return false;
   }
   /* Nothing is hidden and a stream is on: the newest dialogue text of that stream that is on screen without the bridge having been
      asked (set before the stream was switched on), or that the bridge had hidden before the hide was paused, is hidden now. A
@@ -318,12 +600,15 @@ namespace Il2cppUiHide
     if (Shown.empty() && !HaveStream) { if (Restored) SetEvent(Restored); return; }
     __try
     {
-      if (Detaching || !Enabled() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); SetEvent(Restored); return; }
+      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); SetEvent(Restored); return; }
       for (size_t i = 0; i < Shown.size();)
       {
         float now = 0.f;
-        if (!Alpha(Shown[i].renderer, now)) { A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
-        if (now != HiddenValue) { Shown[i].saved = now; SetAlpha(Shown[i].renderer, HiddenValue); } // the game set a value of its own (a fade)
+        const bool text = Shown[i].way != 0;
+        if (!(text ? TextAlpha(Shown[i], now) : Alpha(Shown[i].renderer, now))) { A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
+        if (LineLeft(Shown[i])) { Msg::Log("ToMe_UIHIDE name back: its line was left as the game drew it"); Give(Shown[i]); A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); continue; }
+        const float hidden = text ? 0.f : HiddenValue;
+        if (now != hidden) { Shown[i].saved = now; if (text) SetTextAlpha(Shown[i], 0.f); else SetAlpha(Shown[i].renderer, HiddenValue); } // the game set a value of its own (a fade)
         i++;
       }
     }

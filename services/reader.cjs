@@ -56,10 +56,8 @@ class Reader{
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){this.emit('reader-pointer-input',message);return;}
-  if(message.type==='hookEmbedRequest'){this.embedTranslate(message.id,message.text);return;}
   /* engine-draw (docs/engine-draw-protocol.md): UI items drawn by the engine get the art-text treatment (copy + translation beside, clicks reach the game); a dialogue line asks for its in-game replacement */
   if(message.type==='hookDrawUi'){const t=this.drawUi||(this.drawUi=new (require('../core/engine-draw.cjs').UiTracker)()),generation=this.visualGeneration||0;for(const m of t.feed(message,gone=>{if(this.closed||generation!==(this.visualGeneration||0)||this.drawUi!==t)return;for(const g of gone)this.artText(g);}))this.artText(m);return;}
-  if(message.type==='hookDrawEmbed'){this.drawEmbed(message);return;}
   if(message.type==='artText'){this.artText(message);return;}
   /* A Chinese-patched game read in Japanese: the patch's line is the translation, cached before the page asks. */
   if(message.type==='hookPatchTranslation'){if(this.zeroLatencyEnabled?.(this.targetLanguage?.())&&(message.machine||message.filled||message.japanese===message.chinese))return;if(typeof message.japanese==='string'&&typeof message.chinese==='string'&&message.chinese.length<=4000){
@@ -301,9 +299,6 @@ class Reader{
   push('LOCAL_RUNTIME_DOWNLOADING:100');push('LOCAL_STARTING');
   return llm.ensure(options);
  }
- // Translation written back into the game (embedTranslation): the hook bridge holds the line until this answers (about
- // 3.7 s); an empty answer lets the original line through. Lines are cached so the reader page, which asks for the
- // same line a moment later, and repeated lines (backlog, redraws) do not call the translation service again.
  // The imported script source (Chinese patch or Japanese original) for the running game, if one lines up.
  /* Learning: the human translation zero-latency holds for a Japanese line, then the overlay's machine translation. */
  humanLine(text,value){this.humanLines??=new Map();const key=String(text||'').replace(/\s+/g,'');if(!key)return undefined;if(value===undefined){if(this.humanLines.has(key))return this.humanLines.get(key);
@@ -485,36 +480,6 @@ class Reader{
  async artRows(list,officialRows=[]){const cacheLanguage=this.targetLanguage();let options;const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;
   return Promise.all(list.map(async (row,i)=>{try{if(officialRows[i])return officialRows[i];
    let t=this.zeroLatencyEnabled(cacheLanguage)?(this.localChoice(row,cacheLanguage)?.text||this.embedCached(row,undefined,{language:cacheLanguage,verified:true})):this.embedCached(row,undefined,{language:cacheLanguage})||'';if(!t){options??=this.baseOptions(cacheLanguage);const result=await this.chainTranslate(row,options,{current:()=>Date.now()<until});t=result.text;this.embedCached(row,t,{language:cacheLanguage,source:result.source,provider:result.provider});}return t&&!artNoTranslation(row,t)?t:'';}catch{return '';}}));}
- /* engine-draw: ruby (game ruby, then dictionary-settled readings) and translation (script, then the fallback chain) for one dialogue line the engine will draw itself */
- async drawEmbed(m){const generation=this.visualGeneration||0,owner=this.gal,current=()=>!this.closed&&this.gal===owner&&(this.visualGeneration||0)===generation;const cacheLanguage=this.targetLanguage();const text=String(m?.text||'');// The dialogue painter can ask for the fallback line already published to the reader.
-  const shown=owner?.hooks?.state;
-  const currentBody=shown?.hookSourceKind==='unknown'&&shown.hookSource===text;
-  let translate=false;try{translate=!!text&&text.length<=600&&!notJapanese(text)&&owner?.hooks?.semanticTranslation?.(text,true,currentBody)!==false;}catch{}
-  if(!translate)return;let ruby=[],zh='';
-  try{const x=await require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text,ruby:this.gal?.hooks?.sourceRuby?.get(text)||[]}]);const it=x?.items?.[0];if(it?.text===text&&Array.isArray(it.spans))ruby=it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]);}catch{}
-  try{zh=this.localTranslation(text,cacheLanguage);if(!zh){const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+4000;const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage),{current:()=>current()&&Date.now()<until});zh=result.text||'';if(zh)this.embedCached(text,zh,{language:cacheLanguage,source:result.source,provider:result.provider});}}catch{}
-  if(zh&&(/[\ufffd\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(zh)||require('../core/text-sanity.cjs').garbledSource(zh)))zh='';
-  if(current())owner?.hooks?.drawEmbedReply?.(m.key,{ruby,zh});}
- async embedTranslate(id,text){const generation=this.visualGeneration||0,owner=this.gal,current=()=>!this.closed&&this.gal===owner&&(this.visualGeneration||0)===generation;const cacheLanguage=this.targetLanguage();
-  let trans='';
-  if(owner?.hooks?.semanticTranslation?.(text,true,true)===false){owner.hooks.embedReply(id,'',{source:text,text:''});return;}
-  /* E352: the engine's string still carries its ruby markup (HuneX <rふ>触</r>, ISLAND \x1d pairs): translate the text the player reads. */
-  try{const plain=require('../core/source-ruby.cjs').extractSourceRuby(text).text;if(plain.trim())text=plain;}catch{}
-  /* Multi-language releases pass every language slot of a line through the same call (ATRI: the Simplified and
-     Traditional Chinese of each line after the Japanese, live test 2026-11-13); those stay as the game has them. */
-  /* 2026-11-14 (ダストマニア・グロテスク): Japanese read with the wrong code page is translated as the Japanese it was; unreadable text gets no translation, the game keeps its own line */
-  {const sanity=require('../core/text-sanity.cjs');const fixed=sanity.repairMojibake(text);if(fixed)text=fixed.text;else if(sanity.garbledSource(text,{controls:false})){this.gal?.hooks?.embedReply(id,'',{source:text,text:''});return;}}
-  if(notJapanese(text)){this.gal?.hooks?.embedReply(id,'',{source:text,text:''});return;}
-  try{
-   trans=this.localTranslation(text,cacheLanguage);
-   if(!trans){const until=this.zeroLatencyEnabled(cacheLanguage)?Infinity:Date.now()+3500;try{const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage),{current:()=>current()&&Date.now()<until});trans=result.text;this.embedCached(text,trans,{language:cacheLanguage,source:result.source,provider:result.provider});}catch{}}
-  }catch(error){try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'embedTranslateFailed',error:String(error?.message||error).slice(0,200)})+'\n');}catch{}}
-  /* E358: never let the game draw a translation with holes: a line its font cannot draw is hidden in the game and MeguLit draws it. */
-  /* 2026-11-15 never write garbage into a game: a translation with replacement characters, control codes or mojibake goes back empty (the game keeps its line); HookBridge checks the code page (EmbedTextPolicy.GuardWrite) */
-  if(trans&&(/[\ufffd\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(trans)||require('../core/text-sanity.cjs').garbledSource(trans))){try{logSink.append(path.join(this.root,'logs','reader-host.log'),JSON.stringify({at:new Date().toISOString(),type:'embedTranslateRefused',chars:trans.length})+'\n');}catch{}trans='';}
-  let hide=false;if(trans){try{hide=this.gal?.hooks?.originalText?.drawable?.(trans)===false;}catch{}}
-  if(current())owner?.hooks?.embedReply(id,hide?'':trans,{hide,source:text,text:trans});
- }
  zeroLatencyEnabled(language){
   if(language==='en')return false;
   try{return this.prefs().scriptTranslation!==false;}catch{return false;}

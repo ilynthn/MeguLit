@@ -315,6 +315,12 @@ module.exports={
      instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
      the write-back as before */
   unityUiHide:false,
+  /* 2026-12-08 (Unity, every framework): the name plate of the message window whose dialogue line the bridge has written back
+     draws nothing (TextMeshPro: its own alpha; uGUI: its CanvasRenderer) and gets its value back when the hide is switched off or
+     the game draws a line the bridge left alone (native/megulithook/Il2cppUiHide.h Written, control file '#cfg ... unityNameHide=1';
+     which component is the name plate: native/megulithook/UnityRoles.h). Only while the user's 名字牌也换成 MeguLit 的字 is on
+     (core/name-plate.cjs turns it off otherwise). false = the kernel: the game's name plate stays as the game draws it */
+  unityNameHide:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
@@ -340,15 +346,25 @@ module.exports={
      (native/megulithook/NScripterText.h, control file '#cfg ... nscripterText=1'; the routine is found by its structure, a
      build without it is left alone). false = the kernel: the generic text hooks and the Windows glyph hide as before */
   nscripterText:false,
-  /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
-  embed:false,
-  /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */
-  embedTranslation:true,
+  /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
+     (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the
      game's text is hidden, the speaker's name, the menu captions and the history screen are hidden too (drawn at alpha 0, their
      text untouched) and reported with a box per character, so the reader draws them in place. false = only the dialogue line
      is hidden; names, captions and history are the game's own */
   embedAll:false,
+  /* 2026-12-08 (owner: 对话框里不要任何游戏原文; SiglusEngine first, docs/engine-siglus-embed.md) the roles whose original the engine
+     layer leaves undrawn at the engine's own glyph function while MeguLit hides the game's text, a bit each: 1 line, 2 name,
+     4 choice, 8 system (the backlog page). The layout the engine did stays the original's (pen positions, wrapping, its own
+     strings and backlog); only the glyphs are pushed blank, so no write-back reply can come late. 0 = the kernel: nothing is
+     left out there (control file '#cfg ... srcHide=<n>', native/megulithook/SiglusDraw.h) */
+  sourceHide:0,
+  /* 2026-12-08 (RealLive, docs/engine-reallive-embed.md) the engine layer says when it left the dialogue undrawn
+     ('MeguLit_SRCHIDE hit', native/megulithook/RealliveDraw.h) and HookBridge makes that stream hide-only. Such an engine's
+     dialogue stream is read-only until then, so its sourceHide mask is also sent while the hide probe runs (隐藏游戏原文 on,
+     the selected stream cannot write back yet): the first line left undrawn is the proof. false = the kernel: the mask is
+     sent only once the reader hides (a stream that writes back, SiglusEngine) */
+  sourceHideProbe:false,
   /* the version layer's address table for an engine DLL that finds its draw functions by signature (MAGES: {engine:'mages',
      drawDialogue, drawGlyph, commit, clear, pages, stride, ...} module offsets); the DLL hooks only when the signature agrees.
      It also tells the kernel how to read the records (charset, canvas). null = the signature alone */
@@ -356,6 +372,14 @@ module.exports={
   /* native engines whose message / name / choice sprites share one layout (BGI): which call chain is which role, one entry
      "<rva>,<rva>,...=<role>" per chain (the via= of the engine's DRAWRUN rows, a prefix is enough); [] = the kernel: no role */
   viaRoles:[],
+  /* 2026-12-08 (owner: 「对话框里不要出现任何游戏原文」; Artemis) text layers beside the dialogue line that have a role. "auto" = the
+     layers the engine layer reads out of this game's own scripts (core/artemis-layer-roles.cjs; none when they are built another
+     way); or one entry "<layer ids>=<role>" per layer: ids as the game's scripts name them ([chgmsg id=…]; * = one segment of an
+     id, ** alone = every layer), role name | choice | probe. While the reader hides the game's text the engine lays out blanks in
+     a name or choice layer and the reader draws that text at the layer's own place (native/megulithook/ArtemisTags.h,
+     core/engine-text-rows.cjs); probe only reports what a layer holds, to find a game's layers when it is adapted. [] = the
+     kernel: only the dialogue stream is written back, names and choices are drawn by the game */
+  layerRoles:[],
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

@@ -6,9 +6,7 @@
  "source": "official",
  "settings": {
   "draw": {
-   "roles": true,
-   "embed": false,
-   "embedTranslation": true
+   "roles": true
   }
  },
  "exe": "fata_jp.exe",

@@ -4,12 +4,7 @@
  "key": "90d4614fa0c2f23ed263fe79ca6e03394e9c25c092ac4187bb3ed9e63d292d8c",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "saikoro.exe",
  "engine": "yuris",
  "app": "diff-maker/5",

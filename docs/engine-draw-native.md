@@ -123,6 +123,7 @@ watcher 安装后继续每两秒刷新；撤权、控制文件缺失或读取失
     4. 做法【推测，未验证】：不改调用方的字符串，在钩子里按段调原函数——日文段直接调原 add_msg；带注音的底字前后包「开始 / 结束注音」（用引擎的 assign 写读音，不自己写字符串内存）；中文段前调一次换行、把 msg+0xf0 临时改小、调原 add_msg、再改回。所有段都传同一个溢出指针
   - 风险【推测】：现有 LunaHook Siglus 写回在更早的 VM 字符串上替换，两条路同时开会换两次，接入时要二选一；中文加进同一块文字区会更早溢出换页（这正是想要的行为，但要店主看一次长句）；把读音写进 msg+0x14c 必须用引擎的 assign（读音超过 7 个字会分配堆内存）
 - 没做：按钮 / 系统菜单（Siglus 的系统菜单多是图片按钮，不走 moji，【推测】）；竖排注音（现在只按 x 配底字）
+- 2026-12-08 实机（CLANNAD 1.1.134.0）：LunaHook 的 Siglus 钩子就挂在 add_msg 里（括号判断处有一条内联钩子），等它插完再扫描镜像，签名每次都报 `off: no bracket check`，所以上面的钩子此前在真实进程里从没装上过。现在 `Siglus::attach_function` 第一句先 `SiglusDraw::Prepare` 扫描，再插 LunaHook 的钩子。屏幕原点的推测成立（正文区 `ox=252 oy=788`，和截图一致）。源头隐藏、逐版本读码表见 [engine-siglus-embed.md](engine-siglus-embed.md)
 
 #### 店主测试清单（SiglusEngine：CLANNAD、Summer Pockets）
 
@@ -248,7 +249,7 @@ OnPush 的快照读取与 Handle、Clear、Frame、FlushIdle 都受观察权限�
   2. `mw_textloop` 不看传进来的语言（这一版副语言那一遍会又画日文）：副语言那一遍 `getTextBlockFloat` 取 `p[cn]`
   3. 游戏的字体表里没有 `sub01`，开机 `setMWFont` 就会 `sub01 は登録されていないfont設定です` 然后空指针停住：缺 `subNN` 时用 `advNN` 的中文那一份（cn = font06 Noto Serif SC），字号 80%，不带注音
   - 每个包装都回落到游戏自己的函数；不写游戏存档、设置
-- 触发：这部游戏的差分 `draw.embed: true`（且 `draw.embedTranslation` 不为 false）时，「汉化版换回日文」（`jp_restore_apply` → `core/japanese-restore.cjs` → `artemis-language.apply(dir,{bilingual:'cn'})`）生成的补丁档带上这段；这一版没有中文轨或没有 boot.lua 就只做原来的日文修正。撤销同 E591（删掉那个补丁档）
+- 触发（2026-12-10 停用：`draw.embed` 已撤，`services/japanese-actions.cjs` 不再要双语补丁）：原来是这部游戏的差分 `draw.embed: true`（且 `draw.embedTranslation` 不为 false）时，「汉化版换回日文」（`jp_restore_apply` → `core/japanese-restore.cjs` → `artemis-language.apply(dir,{bilingual:'cn'})`）生成的补丁档带上这段；这一版没有中文轨或没有 boot.lua 就只做原来的日文修正。撤销同 E591（删掉那个补丁档）
 - 测试 `validation/engine-draw-artemis.test.cjs`：用店主同意下载、总指挥编好的 Lua 5.1.5（`H:\MeguLit-Work\deps\lua\bin\lua51.exe`），把 THE SHELL Part I 自己的 msg/message.lua、msg/lang.lua、msg/ui.lua、image/boot.lua 和字体表（只读，从游戏的 pfs 里读，MeguLit 自己的补丁档跳过，不写游戏目录）加上 E591 修改和这段，在替身引擎里跑：
   - 开机路径：`get_fontdata("sub01")` 得到 Noto Serif SC 30px、无注音；`adv01` 不变（思源宋体 38px、注音 14）；`set_textfont("sub01", …adv_sub, "adv")` 跑通并给 adv_sub 层设上中文字体
   - 游戏真实的一句（0001_00006，带「櫻羽 / おうば」注音）：adv 层画日文 + 注音标签，adv_sub 层画中文，adv_sub 的 top = 主文本高度

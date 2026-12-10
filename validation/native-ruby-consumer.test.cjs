@@ -3,16 +3,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),Module=require('node:module');
 const {runRenpySelfTest}=require('./helpers/renpy-selftest.cjs');
 const TP=require('../core/text-paths.cjs'),ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs'),{HookNative}=require('../core/hook-native.cjs'),{Reader}=require('../services/reader.cjs'),{exampleRuby}=require('../services/example-ruby.cjs');
+/* the reader's ruby for a line (services/example-ruby.cjs): the game's own readings the hook kept (sourceRuby) first, then the dictionary */
 function consumer(){
- const hook=Object.create(HookNative.prototype),reader=Object.create(Reader.prototype),tasks=[],writes=[];
- const p=Profiles.profileFor({}),profile={...p,draw:{...p.draw,embed:true}};
- Object.assign(hook,{target:{pid:171,started:'100'},state:{},profile,now:()=>1,drawLog:()=>{},emit(m){if(m.type==='hookDrawEmbed')tasks.push(reader.drawEmbed(m));}});
- hook.engineDraw=new ED.EngineDraw({profile,transport:{write:(cfg,entries)=>writes.push([...entries]),stop:()=>{}},onAsk:a=>hook.emit({type:'hookDrawEmbed',...a})});hook.engineDraw.pid=171;
- Object.assign(reader,{gal:{hooks:hook},targetLanguage:()=> 'zh',embedCached:()=> '译文',runtime:{learning:()=>({installed:()=>true,tokenize:async text=>[...text].map((surface,start)=>({surface,start,reading:'じつ',readingSource:'dictionary'})),readings:{resolve:x=>x}})}});
- return {hook,reader,writes,async feed(wire){hook.charRects(wire);await Promise.all(tasks.splice(0));}};
+ const hook=Object.create(HookNative.prototype),p=Profiles.profileFor({});
+ Object.assign(hook,{target:{pid:171,started:'100'},state:{},profile:p,now:()=>1,drawLog:()=>{},emit(){}});
+ const learning={installed:()=>true,tokenize:async text=>[...text].map((surface,start)=>({surface,start,reading:'じつ',readingSource:'dictionary'})),readings:{resolve:x=>x}};
+ return {hook,feed(wire){hook.charRects(wire);},async ruby(text){const x=await exampleRuby(null,learning,[{text,ruby:hook.sourceRuby?.get(text)||[]}]);return x.items[0].spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]);}};
 }
 
-test('actual KAG track/serializer through parser, HookNative, EngineDraw and Reader keeps native occurrences ahead of dictionary',async()=>{
+test('actual KAG track/serializer through parser, HookNative and the reader\'s ruby keeps native occurrences ahead of dictionary',async()=>{
  const file=path.join(__dirname,'krkr-ruby-wire.test.cjs'),rig=new Module(file,module);rig.filename=file;rig.paths=Module._nodeModulePaths(path.dirname(file));
  const realRequire=rig.require.bind(rig);rig.require=id=>id==='node:test'?(()=>{}):realRequire(id);
  rig._compile(fs.readFileSync(file,'utf8')+'\nmodule.exports={trackRig};',file);
@@ -21,18 +20,17 @@ test('actual KAG track/serializer through parser, HookNative, EngineDraw and Rea
  h.st.chars(rec);
  /* ReportFunction's newline encoding is represented here; the native DLL is not executed by this test. */
  const wire=h.reports.at(-1).replace(/\n/g,'\x1f').replace(/\r/g,' '),parsed=TP.parseChars(wire);assert.ok(parsed);assert.equal(parsed.text.replace(/\s/g,''),'日日本');
- const c=consumer();await c.feed(wire);const result=c.hook.engineDraw.entries.get('日日本');
- assert.deepEqual(result.ruby,[[0,1,'ひ'],[1,2,'にち'],[2,3,'ほん']]);assert.equal(result.zh,'译文');assert.ok(c.writes.length>=2);
+ const c=consumer();c.feed(wire);
+ assert.deepEqual(await c.ruby('日日本'),[[0,1,'ひ'],[1,2,'にち'],[2,3,'ほん']]);
  assert.equal(c.hook.sourceRuby.get(parsed.text),c.hook.sourceRuby.get('日日本'),'exact and compact keys retain the same occurrence positions');
 });
 
 test('actual RenPy glyph producer records all parse and feed native ruby to actual Reader',async()=>{
  const out=runRenpySelfTest('producer.py');
  for(const item of out.cases)assert.ok(TP.parseChars(item.wire),item.name);
- const repeated=out.cases.find(x=>x.name==='repeated base'),c=consumer();await c.feed(repeated.wire);
- const result=c.hook.engineDraw.entries.get('漢字漢字');assert.deepEqual(result.ruby.filter(r=>r[2]==='べつ'),[[2,4,'べつ']]);
- assert.ok(result.ruby.filter(r=>r[0]>=2).every(r=>r[2]!=='じつ'),'dictionary cannot replace the explicit second occurrence');
- assert.ok(TP.parseChars(out.embed.wire),'embedded native spans retain the shared grammar');
+ const repeated=out.cases.find(x=>x.name==='repeated base'),c=consumer();c.feed(repeated.wire);
+ const ruby=await c.ruby('漢字漢字');assert.deepEqual(ruby.filter(r=>r[2]==='べつ'),[[2,4,'べつ']]);
+ assert.ok(ruby.filter(r=>r[0]>=2).every(r=>r[2]!=='じつ'),'dictionary cannot replace the explicit second occurrence');
 });
 
 test('given ruby limits copy whole codepoints at base80/read160 without changing ordinary readings',async()=>{
@@ -44,7 +42,7 @@ test('given ruby limits copy whole codepoints at base80/read160 without changing
  const ordinary=await shown({text:'今日も今日も。',ruby:[['今日','きょう']]});assert.deepEqual(ordinary.spans.map(s=>[s.start,s.end,s.reading]),[[0,2,'きょう'],[3,5,'きょう']]);
 });
 
-test('actual Reader drawEmbed retains a supplementary native reading through EngineDraw reply',async()=>{
+test('the reader\'s ruby retains a supplementary native reading',async()=>{
  const reading='あ'.repeat(79)+'𠮷',c=consumer(),wire=TP.formatChars({engine:'krkr',line:99,hidden:false,sw:1280,sh:720,rects:[[0,0,28,28]],text:'日',ruby:[[0,1,reading]]});
- await c.feed(wire);assert.deepEqual(c.hook.engineDraw.entries.get('日').ruby,[[0,1,reading]]);
+ c.feed(wire);assert.deepEqual(await c.ruby('日'),[[0,1,reading]]);
 });

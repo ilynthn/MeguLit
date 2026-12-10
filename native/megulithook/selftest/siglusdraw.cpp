@@ -1,5 +1,5 @@
-/* engine-draw SiglusEngine signature (SiglusDrawSig.h) on the fixture windows of CLANNAD (1.1.134.0) and Summer Pockets
-   (1.1.137.0) (selftest/siglusdraw-snippets.h, taken from the owner's exes): add_msg, the glyph push, msg::clear, every
+/* engine-draw SiglusEngine signature (SiglusDrawSig.h) on the fixture windows of CLANNAD (1.1.134.0), Summer Pockets
+   (1.1.137.0) and 銀色、遥か (1.1.102.1) (selftest/siglusdraw-snippets.h, taken from the owner's exes): add_msg, the glyph push, msg::clear, every
    push call site with its role (print / ruby x2 / name / msgsel / selbtn), every add_msg call site (line / namemsg /
    backlog x2) and the msg field offsets must be what tools/engine-sigs/siglus-draw.cjs found on the whole file. Near
    misses (the bracket check broken, a ruby call site changed, clear's head changed) match nothing. Exit code = failures. */

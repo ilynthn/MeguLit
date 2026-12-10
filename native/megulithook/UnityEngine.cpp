@@ -64,6 +64,24 @@ namespace
     }
   }
 
+  /* The object an instance method runs on is its first argument in both runtimes: rcx on x64, the first stack argument on x86
+     (IL2CPP's generated C functions and Mono's JIT both pass it there; ecx only happens to hold it at some call sites). */
+  static void *SelfOf(hook_context *context, const HookParam *hp) { return (void *)context->argof(1, hp); }
+  /* Whether a text the game sets has something to see: not empty, not blanks and tags only, and not the bridge's own veil
+     (EmbedTextPolicy.UnityVeil wraps the line in a fully transparent colour). Il2cppUiHide::Saw counts only such a text as a new
+     line: a write-back game sets the bridge's replacement again from inside its own setter. */
+  static bool ShowsText(std::wstring_view text)
+  {
+    if (text.find(L"<color=#01010100>") != std::wstring_view::npos) return false;
+    bool tag = false;
+    for (wchar_t c : text)
+    {
+      if (c == L'<') tag = true;
+      else if (c == L'>') tag = false;
+      else if (!tag && c != L' ' && c != L'\t' && c != L'\r' && c != L'\n' && c != L'\u3000' && c != L'\u00a0') return true;
+    }
+    return false;
+  }
   template <int ugui>
   void observed_text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
@@ -75,9 +93,11 @@ namespace
     Il2cppDraw::Regs regs{};
 #endif
     Il2cppDraw::Observe(context->retaddr, (uintptr_t)&context->retaddr, regs, (const void *)context->argof_thiscall(), (const void *)value, ugui ? "ugui" : "tmp");
-    if (ugui)
-      Il2cppUiHide::Saw((void *)context->argof_thiscall());
-    if (auto sw = commonsolvemonostring(value))
+    auto sw = commonsolvemonostring(value);
+    /* the uGUI hide watches uGUI texts as before; the name hide (draw.unityNameHide) watches TextMeshPro texts as well */
+    if (ugui || Il2cppUiHide::NameOn)
+      Il2cppUiHide::Saw(SelfOf(context, hp), sw && ShowsText(*sw));
+    if (sw)
     {
       if (ugui) UtageRead::Observe((void *)context->argof_thiscall(), sw->data(), sw->size());
       buffer->from(sw.value());
@@ -98,10 +118,11 @@ namespace
   {
     if (Il2cppUiHide::Enabled())
     {
-      Il2cppUiHide::Hide((void *)context->argof_thiscall(), MeguLitEmbedTp);
+      Il2cppUiHide::Hide(SelfOf(context, hp), MeguLitEmbedTp);
       return;
     }
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
+    Il2cppUiHide::Written(SelfOf(context, hp), MeguLitEmbedTp);
   }
   /* once per frame (UnityEngine.UI.CanvasUpdateRegistry.PerformUpdate): no text, only the hide state */
   void uguiframe(hook_context *, HookParam *, TextBuffer *, uintptr_t *)
@@ -112,6 +133,45 @@ namespace
   {
     unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
     g_monoil2cpp->apply_font((void *)context->argof_thiscall());
+    Il2cppUiHide::Written(SelfOf(context, hp), MeguLitEmbedTp);
+  }
+  /* A framework's own text setter (Naninovel RevealableText.SetTextValue, the 07th TextController, …) has no embed function of
+     its own: the C# string is written back exactly as texthook.cc does it for a CSHARP_STRING hook, and the name hide is told. */
+  void csharpembed(hook_context *context, TextBuffer buffer, HookParam *hp)
+  {
+    unity_ui_string_embed_fun(context->argof(hp->offset, hp), buffer);
+    Il2cppUiHide::Written(SelfOf(context, hp), MeguLitEmbedTp);
+  }
+  /* draw.unityNameHide: the entry of a framework owner's site method (UnityRoles.h); the owner is its first argument */
+  void owner_met(hook_context *context, HookParam *hp, TextBuffer *, uintptr_t *)
+  {
+    Il2cppUiHide::Met(SelfOf(context, hp), (int)hp->user_value);
+  }
+  void install_owner_hooks()
+  {
+    int made = 0;
+    for (int row = 0; row < UnityRoles::OwnerCount; row++)
+    {
+      const auto &owner = UnityRoles::Owners[row];
+      for (const auto &site : owner.sites)
+      {
+        if (!site.method) break;
+        void *address = nullptr;
+        for (auto assembly : owner.assemblies)
+          if (assembly && (address = g_monoil2cpp->get_method_pointer(assembly, owner.ns, owner.klass, site.method, site.argc, true))) break;
+        if (!address) address = g_monoil2cpp->get_method_pointer(owner.assemblies[0], owner.ns, owner.klass, site.method, site.argc, false);
+        if (!address) continue;
+        HookParam hp;
+        hp.address = (uintptr_t)address;
+        hp.user_value = row;
+        hp.text_fun = owner_met;
+        hp.type = USING_STRING | CODEC_UTF16 | NO_CONTEXT;
+        char name[128];
+        sprintf_s(name, "MeguLitOwner:%s.%s", owner.klass, site.method);
+        if (NewHook(hp, name)) made++;
+      }
+    }
+    Msg::Log("ToMe_UIHIDE framework owners: %d site hooks", made);
   }
 
 #ifdef _WIN64
@@ -161,6 +221,8 @@ namespace
           hp.type |= CSHARP_STRING;
         if (Embed)
           hp.type |= EMBED_ABLE;
+        if (Embed && !hp.embed_fun && (hp.type & CSHARP_STRING))
+          hp.embed_fun = csharpembed;
       }
       else
       {
@@ -471,10 +533,15 @@ namespace
         UtageRead::Bind(module);
         Il2cppDraw::Arm(module); /* engine-draw: only a watcher until the game's diff turns draw.roles on */
       }
-      if (il2cpp)
-        Il2cppUiHide::Arm(module, []()
-                          { functioninfo frame{"UnityEngine.UI", "UnityEngine.UI", "CanvasUpdateRegistry", "PerformUpdate", 0, 1, uguiframe, false, false};
-                            return frame.createhook(true); });
+      {
+        auto frameHook = []()
+        { functioninfo frame{"UnityEngine.UI", "UnityEngine.UI", "CanvasUpdateRegistry", "PerformUpdate", 0, 1, uguiframe, false, false};
+          return frame.createhook(true); };
+        if (il2cpp)
+          Il2cppUiHide::Arm(module, frameHook, install_owner_hooks);
+        else
+          Il2cppUiHide::ArmMono(module, frameHook, install_owner_hooks);
+      }
       const bool higurashi = !il2cpp && hook_higurashi(module);
       bool succ = higurashi;
       using infos = std::tuple<functioninfo *, size_t, bool>;
@@ -506,7 +573,7 @@ namespace
 void ObserveNaninovelDrop(hook_context *context, const HookParam &hp, const ThreadParam &tp, const TextBuffer &buffer)
 {
   /* the stream this set_text went out on, for the uGUI hide (Il2cppUiHide.h Sent; only the component Saw just took is recorded) */
-  Il2cppUiHide::Sent((void *)context->argof_thiscall(), tp);
+  Il2cppUiHide::Sent((void *)context->argof(1, hp), tp);
   if (!Il2cppDraw::DropPrinter.load(std::memory_order_relaxed) ||
       Il2cppDraw::DropSamples.load(std::memory_order_relaxed) >= Il2cppDraw::DropSessionLimit ||
       !(hp.type & CODEC_UTF16))

@@ -159,10 +159,10 @@
    const grp=(first,nodes)=>{const nn=nodes.filter(Boolean);if(!first||!nn.length)return;const g=mk('div','megulit-ac-group');first.before(g);g.append(...nn);};
    const bold=general.querySelector(':scope>.megulit-cn-grid'),pair=tw?.parentElement?.classList.contains('megulit-ac-pair')?tw.parentElement:tw,hintA=pair?.nextElementSibling?.tagName==='SMALL'?pair.nextElementSibling:null;
    const disp=byName(general,'galDisplay'),au=byName(general,'galAutoScale');
-   /* rarely used rows leave the top: blur goes to the top of the translation page, embed-by-game + Alt+H note to a display-mode tab */
-   const blurL=byName(general,'galTranslationBlur')?.closest('label'),embL=byName(general,'galEmbedTranslation')?.closest('label');
+   /* rarely used rows leave the top: blur goes to the top of the translation page, the Alt+H note to a display-mode tab */
+   const blurL=byName(general,'galTranslationBlur')?.closest('label');
    const hots=[...general.querySelectorAll(':scope>small.megulit-hotkey-hint')];
-   if(embL){const m=mk('div','megulit-ac-mode');m.append(embL,...hots);general.after(m);}
+   if(hots.length){const m=mk('div','megulit-ac-mode');m.append(...hots);general.after(m);}
    grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp,byName(general,'galTranslationInline')?.closest('label'),au&&au.closest('label')||au]);}
   const det=n=>text.querySelector(':scope>details[data-text-'+n+']'),jp=det('japanese'),cn=det('chinese'),en=det('megulit-english')||text.querySelector(':scope>details[data-megulit-english]'),ruby=det('ruby'),pal=det('colours'),spc=det('spacing'),gf=det('game-font'),mt=det('menu-text');
   const modeBox=text.querySelector('.megulit-ac-mode');{const anchor=ruby||pal||gf;if(modeBox&&anchor&&modeBox.nextElementSibling!==anchor)anchor.before(modeBox);}const modeBox2=modeBox,blurLb=byName(text,'galTranslationBlur')?.closest('label');{const tr=dialog.querySelector('[data-menu-category=translate]');if(tr&&blurLb&&tr.firstElementChild!==blurLb)tr.prepend(blurLb);}/* bold switches live in their own language tab, not on top of the page */{const into=(name,box)=>{const l=byName(text,name)?.closest('label');if(!l||!box||box.contains(l))return;const sum=box.querySelector(':scope>summary');const holder=sum?.nextElementSibling&&sum.nextElementSibling.tagName!=='LABEL'?sum.nextElementSibling:box;holder===box&&sum?sum.after(l):holder.prepend(l);};into('galJapaneseBold',jp);into('galChineseBold',cn);const bg=text.querySelector('.megulit-text-general .megulit-cn-grid');if(bg&&!bg.querySelector('input')){const g=bg.closest('.megulit-ac-group');(g||bg).remove();}}

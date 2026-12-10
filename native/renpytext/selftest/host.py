@@ -242,6 +242,8 @@ def scenario(fakes):
 
 
 def scenario_draw(fakes, ctl):
+    # a control file as kernels before 2026-12-10 wrote it for draw.roles + draw.embed, with the line's replacement: the
+    # script must leave every Text as it is and keep the line hidden (validation/engine-draw-renpy.test.cjs)
     renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = fakes
     with open(ctl, 'wb') as f:
         f.write(u'#cfg roles=1 embed=1 zh=1\r\n\u4eca\u65e5\u306f\u6674\u308c\t0:2:\u304d\u3087\u3046\t\u4eca\u5929\u6674\u6717\r\n'.encode('utf-16'))

@@ -4,12 +4,7 @@
  "key": "9a502090106c713c6a7ee1b9ca2cfb57eb3c6ef375c9d2006ae89dbe356ffb77",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "LeyLine.exe",
  "engine": "softpal",
  "app": "diff-maker/5",

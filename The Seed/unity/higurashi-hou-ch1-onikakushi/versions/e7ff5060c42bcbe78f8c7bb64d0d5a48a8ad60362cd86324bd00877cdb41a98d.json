@@ -4,12 +4,7 @@
  "key": "e7ff5060c42bcbe78f8c7bb64d0d5a48a8ad60362cd86324bd00877cdb41a98d",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "HigurashiEp01.exe",
  "engine": "unity",
  "app": "diff-maker/5",

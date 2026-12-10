@@ -4,7 +4,7 @@
    rpg_core.js / rpg_windows.js it touches (Bitmap, Window_Base, Window_Message's text loop, command windows, a scene). No
    game, no browser. */
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,cmvsMessage:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,nscripterText:false,hideNames:false,backlogSignal:false,webUiHide:false,embed:false,embedTranslation:true,embedAll:false,softpalMessage:false,yurisMessage:false,engineTable:null,viaRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
+const defaultDraw={roles:false,advhdInput:false,cmvsInput:false,majiroMessage:false,cmvsMessage:false,cmvsChoiceText:null,softpalMessage:false,fvpInput:false,minoriInput:false,spikechunsoftInput:false,kemcoSprites:false,unityUiHide:false,unityNameHide:false,nscripterText:false,hideNames:false,backlogSignal:false,webUiHide:false,embedAll:false,softpalMessage:false,yurisMessage:false,sourceHide:0,sourceHideProbe:false,engineTable:null,viaRoles:[],layerRoles:[],artRows:[],artPages:[],catalogFacingPages:false};
 const {RPGM_SCRIPT}=require('../core/text-paths-rpgm.cjs'),W=require('../core/text-paths-web.cjs'),TP=require('../core/text-paths.cjs');
 
 const STANDIN=String.raw`
@@ -139,27 +139,6 @@ Window_Message.prototype.updateMessage=function(){
  }
  this.startPause();this._textState=null;return true;
 };`;
-for(const engine of ['MV','MZ'])test(engine+' delivers the complete cached Reader translation to the bitmap before acknowledging it',async()=>{
- const {Reader}=require('../services/reader.cjs'),{HookNative}=require('../core/hook-native.cjs');
- const r=rig(engine==='MZ'?bufferedMZ:''),path=new W.WebTextPath({port:1}),receipts=[];
- const cache=new Map([['体力が戻った','HP恢复了'],['もう一度','再来一次']]);
- const reader=Object.assign(Object.create(Reader.prototype),{runtime:{libraryOnly:()=>false,learning:()=>null},targetLanguage:()=>'zh',embedCached:key=>cache.get(key)});
- const hook={attachTextPath(p){this.textPath=p;},emit:m=>reader.event(m),drawEmbedReply:HookNative.prototype.drawEmbedReply,charRects(line){
-  const rec=TP.parseChars(line);receipts.push({text:rec.text,emb:rec.emb,draws:Array.from(r.ctx.draws,d=>d.t).join('')});
- }};
- reader.gal={hooks:hook};require('../core/text-paths-launch.cjs').attach({path:'web',session:path},hook);
- path.pages.set('game',{send:async(method,params)=>({result:{value:r.run(params.expression)}})});
- r.ctx.__megulitReport=payload=>path.report(payload);
- for(const [text,zh] of cache){
-  r.ctx.draws.length=0;receipts.length=0;
-  await path.drawConfig({roles:true,embed:true,zh:true});r.boot({roles:true,embed:true,zh:true});
-  r.say(text);await new Promise(resolve=>setImmediate(resolve));r.ctx.msg.updateMessage();
-  const ack=receipts.filter(row=>row.emb===2);
-  assert.deepEqual(ack,[{text,emb:2,draws:text+zh}]);
-  assert.ok(receipts.some(row=>!row.emb&&row.draws===text));
- }
-});
-
 test('a translation interrupted after layout never claims an embedded translation',()=>{
  const r=rig();r.boot({embed:true});r.api.embed('本文',{zh:'可以看见'});
  r.ctx.$gameMessage._t='本文';r.ctx.msg.startMessage();
@@ -168,9 +147,9 @@ test('a translation interrupted after layout never claims an embedded translatio
  assert.ok(recs(r).length);assert.ok(recs(r).every(line=>line.emb!==2));
 });
 
-test('web path wiring: the RPG Maker reader rides along, asks go to onAsk, config and replacements go to the page',async()=>{
- const asks=[],lines=[],p=new W.WebTextPath({port:1,onAsk:a=>asks.push(a),onChars:l=>lines.push(l)});
- p.report(JSON.stringify({ask:'今日は',text:'今日は',engine:'rpgm'}));assert.deepEqual(asks,[{key:'今日は',text:'今日は',engine:'rpgm'}]);
+test('web path wiring: the RPG Maker reader rides along; an old draw.embed never reaches the page and an ask is not answered',async()=>{
+ const lines=[],p=new W.WebTextPath({port:1,onChars:l=>lines.push(l)});
+ p.report(JSON.stringify({ask:'今日は',text:'今日は',engine:'rpgm'}));assert.deepEqual(lines,[],'an ask from the page is not a line and gets no answer');
  p.report(JSON.stringify({engine:'rpgm',ui:true,line:3,hidden:false,sw:816,sh:624,role:'choice',id:'W1:0',box:[1,2,3,4],rects:[],text:'はい',sel:true}));
  assert.equal(lines[0],'ToMe_CHARS engine=rpgm line=3 hidden=0 sw=816 sh=624 vx=0 vy=0 vw=816 vh=624 n=0 rects= role=choice id=W1:0 box=1,2,3,4 sel=1 text=はい');
  const evals=[];p.pages.set('a',{});p.evaluate=(c,js)=>{evals.push(js);return Promise.resolve();};
@@ -179,8 +158,8 @@ test('web path wiring: the RPG Maker reader rides along, asks go to onAsk, confi
  await p.drawConfig({...cfg,catalogFacingPages:false});
  const received=[],page={__megulitRpgm:{config(value){received.push({...value});},hide(){}}};
  for(const js of evals)vm.runInNewContext(js,{window:page});
- assert.deepEqual(received,[cfg],'only engine draw permissions reach the game page, once across reader layout changes');
- await p.drawEmbed('今日は',{ruby:[[0,2,'きょう']],zh:'今天'});assert.ok(evals.at(-1).includes('__megulitRpgm.embed("今日は",{"ruby":[[0,2,"きょう"]],"zh":"今天"})'));
+ assert.deepEqual(received,[{roles:true}],'only roles reach the game page (embed / zh are never sent), once across reader layout changes');
+ assert.equal(p.drawEmbed,undefined);
  const prof=require('../core/profiles/index.cjs');assert.deepEqual(prof.profileFor({engine:'RPG Maker MV/MZ'}).draw,defaultDraw,'RPG Maker canvas detection does not grant wrapper or embed permission');
  assert.deepEqual(prof.profileFor({engine:'KiriKiri'}).draw,defaultDraw);
 });
@@ -320,10 +299,11 @@ test('engine profiles enable only their declared draw permissions, including Uta
  const engines=fs.readdirSync(P.ENGINE_DIR).filter(f=>f.endsWith('.cjs')).map(f=>require(path.join(P.ENGINE_DIR,f)).engine);
  assert.ok(engines.includes('rpgmaker'));
  const utage={...expected,roles:true};
- for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,engine==='utage'?utage:expected,engine);
+ const declared={utage};
+ for(const engine of engines)assert.deepEqual(P.profileFor({engine}).draw,declared[engine]||expected,engine);
  assert.deepEqual(P.profileFor({engine:'Unity (Utage)'}).draw,utage,'Utage enables role reporting only');
  for(const engine of ['Unity','Unity (Naninovel)'])assert.deepEqual(P.profileFor({engine}).draw,expected,engine+' must not inherit Utage role reporting');
- const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,true);assert.equal(on.draw.kemcoSprites,false);
+ const on=P.profileFor({engine:'rpgmaker',official:{draw:{roles:true,embed:true}}});assert.equal(on.draw.roles,true);assert.equal(on.draw.embed,undefined,'an old draw.embed is dropped');assert.equal(on.draw.kemcoSprites,false);
  assert.deepEqual(P.profileFor({engine:'rpgmaker'}).draw,expected,'an opted-in profile does not change the engine default');
  const bad=P.profileFor({engine:'rpgmaker',official:{draw:{roles:'true',embed:1}}});assert.deepEqual(bad.draw,expected,'invalid permission values cannot enable observation or embedding');
 });
