@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-11 游戏详情 → 引擎开关 (1.4.38 notes: 「这些都默认关闭，在游戏设置里打开」, there was no switch to open): the detail page shows the
+   switches of the game's engine only, a switch is stored as this exe's user layer and the running profile takes it; an engine
+   without switches shows nothing. */
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
+const {launch}=require('../services/cardinal/cdp.cjs');
+
+function library(){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
+ const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
+ const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
+  siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
+  bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
+ return {root,games};
+}
+
+test('a switch is stored for this exe only and the running profile takes it',async t=>{
+ const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ assert.deepEqual(await options.read(root,games.kirikiri),{engine:'kirikiri',options:[{id:'name',on:false,name:true},{id:'log',on:false,name:false}]});
+ assert.deepEqual(await options.read(root,games.bgi),{engine:'bgi',options:[]});
+ await assert.rejects(options.save(root,games.bgi,{name:true}),/ENGINE_OPTIONS_UNSUPPORTED/);
+
+ const saved=await options.save(root,games.kirikiri,{name:true});
+ assert.deepEqual(saved.options.map(o=>[o.id,o.on]),[['name',true],['log',false]]);
+ const key=await auto.exeKey(root,games.kirikiri.executable);
+ assert.deepEqual(options.load(root,key),{schema:1,engine:'kirikiri',settings:{draw:{hideNames:true}}});
+ const p=Profiles.profileFor({engine:'KiriKiri',exe:games.kirikiri.executable,exeSha256:key,user:options.layer(root,key)});
+ assert.equal(p.draw.hideNames,true);
+ assert.ok(p.layers.split('+').includes('user'));
+ assert.ok(p.application.personal.includes('draw.hideNames'));
+ /* the other engine games and the engine layer are untouched */
+ assert.equal(Profiles.profileFor({engine:'KiriKiri',exe:games.kirikiri.executable}).draw.hideNames,false);
+ assert.equal(options.layer(root,await auto.exeKey(root,games.siglus.executable)),null);
+
+ /* a game session of this exe runs with it: the reader's profile is profileFor(live.inputOf(session)) (services/reader.cjs; relay and samples stubbed) */
+ {const Module=require('node:module'),full=require.resolve('../services/self-check-live.cjs'),m=new Module(full,module);m.filename=full;m.paths=Module._nodeModulePaths(path.dirname(full));const real=m.require.bind(m);
+  const overrides={'./auto-profile-feed.cjs':{forExe:()=>null,cached:()=>null,layer:()=>null,rejected:()=>false},'./runtime-sample.cjs':{enabled:()=>false,RuntimeSample:class{}},'./hook-verdict.cjs':{appVersion:()=>'test'}};
+  m.require=id=>Object.hasOwn(overrides,id)?overrides[id]:real(id);m._compile(fs.readFileSync(full,'utf8'),full);const live=m.exports;
+  const reader={root,gal:{hooks:{trace:()=>{}},textEffects:()=>null},logVisibility:()=>null},exe=games.kirikiri.executable;
+  const s=live.start(reader,exe,Profiles.profileFor({engine:'KiriKiri',exe}),{exe,engine:'KiriKiri'},{key,skipFeed:true});
+  try{assert.deepEqual(live.inputOf(s).user,{draw:{hideNames:true}});assert.equal(Profiles.profileFor(live.inputOf(s)).draw.hideNames,true);}finally{live.stop();}}
+
+ /* SiglusEngine: one switch per bit of draw.sourceHide */
+ await options.save(root,games.siglus,{text:true,choice:true});
+ const sk=await auto.exeKey(root,games.siglus.executable);
+ assert.equal(options.load(root,sk).settings.draw.sourceHide,5);
+ await options.save(root,games.siglus,{text:false});
+ assert.equal(options.load(root,sk).settings.draw.sourceHide,4);
+});
+
+test('the detail page shows the engine switches and keeps them after reopening; other engines show none',async t=>{
+ const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const web=path.resolve(__dirname,'../web'),origin='http://megulit-engine-options.test';
+ const css=[...fs.readFileSync(path.join(web,'index.html'),'utf8').matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(m=>`<link rel="stylesheet" href="${m[1]}">`).join('');
+ const browser=await launch({viewport:{width:1280,height:900}}),{page}=browser;
+ const shots=process.env.MEGULIT_ENGINE_OPTIONS_SCREENSHOTS;
+ const shot=async name=>{if(shots)fs.writeFileSync(path.join(shots,name),Buffer.from((await page.c.send('Page.captureScreenshot',{format:'png'})).data,'base64'));};
+ try{
+  await page.exposeFunction('engineOptions',(action,request)=>{const game=games[request.id];
+   return action==='game_engine_options'?options.read(root,game):options.save(root,game,request.values);});
+  page.route(url=>{
+   if(!url.startsWith(origin+'/'))return 'abort';
+   const file=new URL(url).pathname.slice(1);
+   if(!file)return {body:css+'<main class="main" data-kids="dtv-bg"></main>',headers:{'content-type':'text/html; charset=utf-8'}};
+   const ext=path.extname(file),type=ext==='.js'?'text/javascript':ext==='.css'?'text/css':'';
+   if(!type)return 'abort';
+   try{return {body:fs.readFileSync(path.join(web,file)),headers:{'content-type':type+'; charset=utf-8'}};}
+   catch{return {status:404};}
+  });
+  await page.goto(origin+'/');
+  await page.evaluate(async()=>{
+   const {renderGamePage}=await import('/game-detail.js');
+   const empty=()=>{};
+   const other={first_player:{state:'off'},cn_version_guide:null,game_reviews_summary:{platforms:[]}};
+   window.mount=async(id,engine,locale)=>{
+    window.dispose?.();
+    const api=async(action,request)=>{
+     if(action==='game_detail')return {game:{id,title:engine+' game',engine,available:true,readingSeconds:0,learnedWords:0,characters:0},info:{},counts:{sessions:0},sessions:[],reception:{reviews:[]},synopsis:{text:'',source:''}};
+     if(action==='game_enrich')return new Promise(()=>{});
+     if(action.startsWith('game_engine_options'))return window.engineOptions(action,request);
+     return other[action]??null;
+    };
+    window.dispose=await renderGamePage({main:document.querySelector('main'),locale,id,api,esc:String,icon:()=>'',cover:()=>'',number:String,datetime:String,relativeTime:()=>'',isCurrent:()=>true,
+     onBack:empty,onRemove:empty,onEdit:empty,onLaunch:empty,toast:empty});
+   };
+   window.state=()=>[...document.querySelectorAll('[data-engine-option]')].map(input=>[input.dataset.engineOption,input.checked]);
+  });
+  const ready=()=>page.waitForFunction(()=>document.querySelector('.detail-aside .detail-technical'));
+  const scroll=()=>page.evaluate(()=>(document.querySelector('.detail-engine-options')||document.querySelector('.detail-aside')).scrollIntoView({block:'center'}));
+
+  await page.evaluate(()=>window.mount('kirikiri','KiriKiri','zh'));await ready();
+  await page.waitForFunction(()=>document.querySelector('[data-engine-option]'),undefined,{timeout:5000}).catch(()=>{});
+  await scroll();await shot('engine-options-before.png');
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false],['log',false]]);
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.detail-engine-options .settings-label')].map(n=>n.textContent)),['名字牌','回想']);
+  assert.equal(await page.evaluate(()=>!!document.querySelector('[data-engine-option-names]')),true);
+
+  await page.evaluate(()=>document.querySelector('[data-engine-option="name"]').click());
+  await page.waitForFunction(()=>window.state()[0][1]===true&&!document.querySelector('[data-engine-option="name"]').disabled);
+  await scroll();await shot('engine-options-after.png');
+  assert.equal(options.load(root,await auto.exeKey(root,games.kirikiri.executable)).settings.draw.hideNames,true);
+
+  /* reopened (another tab and back, then the page again): the switch is still on */
+  await page.evaluate(()=>window.mount('kirikiri','KiriKiri','en'));await ready();
+  await page.waitForFunction(()=>document.querySelector('[data-engine-option]'));
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['log',false]]);
+  assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
+
+  /* an engine without switches: no block */
+  await page.evaluate(()=>window.mount('bgi','BGI','ja'));await ready();
+  await new Promise(resolve=>setTimeout(resolve,300));
+  assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options')),null);
+ }finally{await browser.close();}
+});
