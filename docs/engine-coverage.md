@@ -44,7 +44,7 @@ MeguLit 对一款游戏的支持分三层：
 | Marble | 140 | 124 | 0 | 🆕 | 🆕 marble.cjs：mbl 两种索引 + 口令自动推断 + NUL 串语法（E584） | ⚪ |  |
 | Ikura GDL | 124 | 123 | 2 | 🆕 | 🆕 ikura.cjs：无扩展名 SM2MPX10 / DRS 归档 + ISF 指令流（PM 0xFF 文本，按版本变换）；带 SECRETFILTER 的作品报告“需要密钥” | ⚪ | 公开资料；SECRETFILTER 作品要每作品密钥 |
 | AdvHD / WillPlus | 124 | 123 | 103 | ✅ | ✅ Rio.arc .wsc | ✅ |  |
-| Ren'Py | 945 | 120 | 108 | ✅ | ✅ .rpy；🆕 无源码时读 .rpyc / .rpa，编译版 tl 按 translate id 配对 | ◎ MeguLitRenpy 桥（`draw.embedAll` 全内嵌：名字/正文/选项/回想写回，待实机，[读码表](engine-renpy-embed.md)）+ ✅ | 商业/Steam 版多只带 rpyc+rpa，原来读不到 |
+| Ren'Py | 945 | 120 | 108 | ✅ | ✅ .rpy；🆕 无源码时读 .rpyc / .rpa，编译版 tl 按 translate id 配对 | ◎ MeguLitRenpy 桥（`draw.embedAll` 全内嵌：名字/正文/选项/回想在游戏里不可见、阅读层原位画，待实机，[读码表](engine-renpy-embed.md)）+ ✅ | 商业/Steam 版多只带 rpyc+rpa，原来读不到 |
 | Softpal ADV | 119 | 119 | 82 | 🆕 修正（PAL.dll 在 dll\ 下原来认不出） | 🆕 softpal.cjs：data.pac + SCRIPT.SRC/TEXT.DAT（实机文件验证 33102 行） | ✅ |  |
 | AVG32 | 111 | 110 | 0 | ✅（归为 RealLive） | ✅ TXT/SEEN.TXT | ✅ |  |
 | ExHIBIT | 104 | 98 | 56 | 🆕（.rld，含 rld\ 子目录） | 🆕 exhibit.cjs：rld 自描述指令（0x1C 台词 / 0x15 选项），明文或已知种子（rld-seeds.json） | ⚪ | 2016 后仍有 56 个公司发行；未知种子报告“需要种子” |

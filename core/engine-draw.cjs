@@ -131,20 +131,14 @@ class EngineDraw{
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true
   ||this.cfg.backlogSignal===true
+  ||this.cfg.embedAll===true
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */
  line(rec){if(this.closed||!this.cfg.embed||!rec||rec.emb)return false;const k=keyOf(rec.text);if(!k||this.entries.has(k)||this.asked.has(k))return false;
   this.asked.add(k);if(this.asked.size>4*MAX)this.asked.delete(this.asked.values().next().value);this.onAsk({key:k,text:k,engine:rec.engine});return true;}
- /* embedAll (draw.embedAll): the engine asks for a text it is about to show (role=system id=A:<kind>, kind line | name | choice | log)
-    and keeps it invisible until the answer comes. The engine asks for a text once (again only after MeguLit stopped and started
-    hiding, when an answer may have been dropped); one already in the table goes out once more */
- ask(text,{role='line',engine=''}={}){if(this.closed||!this.cfg.embed||this.cfg.embedAll!==true)return false;const k=keyOf(text);if(!k)return false;
-  if(this.entries.has(k)){this.put(k,this.entries.get(k));return false;}
-  this.asked.add(k);if(this.asked.size>4*MAX)this.asked.delete(this.asked.values().next().value);this.onAsk({key:k,text:k,engine,role,early:true});return true;}
  put(key,{ruby=[],zh=''}={}){if(this.closed)return;const k=keyOf(key);if(!k)return;this.entries.delete(k);this.entries.set(k,{ruby,zh:String(zh||'')});
-  /* embedAll: a sentence that leaves the table may be asked for again (the engine keeps its own copy; a lost one would wait forever) */
-  while(this.entries.size>MAX){const old=this.entries.keys().next().value;this.entries.delete(old);if(this.cfg.embedAll===true)this.asked.delete(old);}if(this.cfg.embed)this.transport.write(this.cfg,this.entries);}
+  while(this.entries.size>MAX)this.entries.delete(this.entries.keys().next().value);if(this.cfg.embed)this.transport.write(this.cfg,this.entries);}
  stop(){this.closed=true;try{return this.transport.stop({terminal:true});}finally{this.entries.clear();this.asked.clear();}}
 }
 
@@ -179,7 +173,7 @@ class UiTracker{
    const sig=JSON.stringify([rec.text,shown,rec.localizationKey,hidden,rec.emb||0]);if(this.items.get(key)===sig)return out;this.items.set(key,sig);
    out.push({type:'artText',id:key,visible:true,source:'engine',role,text:String(rec.text||'').replace(/\n/g,''),rows:shown,sw:rec.sw,sh:rec.sh,...(hidden?{originalHidden:true}:{}),
     ...(rec.localizationKey&&{localizationKey:rec.localizationKey}),...(typeof rec.sel==='boolean'?{selected:rec.sel}:{}),
-    /* emb: the game drew MeguLit's text there (Ren'Py embedAll), the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});
+    /* emb: the game drew MeguLit's text there, the reader keeps only its look-up copy */...(rec.emb?{embedded:true}:{})});
   return out;
  }
 }

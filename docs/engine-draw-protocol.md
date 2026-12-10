@@ -58,7 +58,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 - `draw.roles`（false）：引擎差分按角色上报；关着时名字 / 选项照旧（不报或混进台词）
 - `draw.embed`（false）：台词内嵌替换
 - `draw.embedTranslation`（true）：内嵌时中文也让游戏画（false = 只画注音，中文给阅读层）
-- `draw.embedAll`（false）：游戏里只出现 MeguLit 的文字：名字、选项、回想也写回，没拿到替换的文字先不可见、由引擎发 `role=system id=A:<kind>`（kind = line / name / choice / log，`box=0,0,0,0`）请求，内核不把它当 UI 项；阅读层先回注音、译文到了再回一次。现在只有 Ren'Py 读它
+- `draw.embedAll`（false）：隐藏原文时名字、选项、回想也不让游戏画（不可见、不改文字），按逐字框报 `hidden=1`，阅读层原位画；回想页开关走 `ToMe_ENGINE_LOG`。游戏永远不画 MeguLit 的字（店主 2026-12-10）。不需要 `draw.embed`。现在只有 Ren'Py 读它
 - `draw.viaRoles`（[]，版本层）：消息 / 名字 / 选项共用一个排版函数的原生引擎（BGI）按调用链给角色，一条 `"<rva>,<rva>=<role>"`（DRAWRUN 的 via 前缀）；内核写成控制文件的 `#role <via>=<role>` 行，其他引擎的读法跳过 `#` 开头的行
 
 ## 各引擎现状（本分支）
@@ -68,7 +68,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | KiriKiri（KAG processCh 路线） | `native/krkrtext/script.inc` | name（<20% 屏高的层）、choice（`inLink`，id `L<层>:<link>`）、button（`ButtonLayer.caption`，id `B<n>`） | 点击等待时 MessageLayer 自己的 drawText 画注音 + 中文，`emb=1/2` | 关（引擎差分 kirikiri 未开，给某部游戏开就在它的游戏差分里设 `draw`） |
 | KiriKiri Z（TextRender 插件，柚子社） | `script.inc` trDone / nameScan / trLinkScan（成员名取自 千恋＊万花 的 MessageLayer / TextRender 字节码字符串表） | name（`nameLayer` 框 + `processNameText` / `processName` 收到的名字，id `N:<层>`）、choice（KAG `links[i].x/y/w/h` 热区里的字，id `K<层>:<link>`） | 新句出现时在消息层本身（文字层下面）画注音 + 中文，先整层备份，下一句换行时还原；同页新增句只要新的那句 | 关 |
 | TyranoScript（及其他 DOM 引擎） | `core/text-paths-web.cjs` PAGE_SCRIPT | name（`.chara_name_area`）、choice（`.glink_button`）、button（`.tyrano_button_text`），id `D<role>:<n>`，box-only | 句子静止 300 ms 后要替换；注音 = 把游戏自己的逐字 span 整个放进 `<ruby>`，中文 = 消息元素里的 `.megulit-zh` 块（80%，溢出 70%，再溢出不画）；下一句游戏清空元素，加的东西一起走；内嵌时不加隐藏规则 | 关 |
-| Ren'Py | `native/MeguLitRenpy.py`（同一个控制文件） | name（display_say 的 who 对应的 Text）、choice（display_menu 的选项文字对应的 Text，标题行不算），id `N:0` / `C:<n>`，菜单返回时空快照 | 句子的替换到了就 `Text.set_text`：注音写成 `{rb}{/rb}{rt}{/rt}`（显示要看游戏的 ruby_style），中文作为第二段 `{size=-N}`，再 `restart_interaction` 让 Ren'Py 自己排版重画；`{` `[` 转义；记录只报日文、emb=1/2；内嵌时不隐藏；`draw.embedAll`：名字（只注音）、选项、回想也在 `Text.render` 排版前写回，没替换的 Text 不可见并发 `role=system id=A:<kind>` 请求，记录一律 `emb=2`（[engine-renpy-embed.md](engine-renpy-embed.md)） | 关 |
+| Ren'Py | `native/MeguLitRenpy.py`（同一个控制文件） | name（display_say 的 who 对应的 Text）、choice（display_menu 的选项文字对应的 Text，标题行不算），id `N:0` / `C:<n>`，菜单返回时空快照 | 句子的替换到了就 `Text.set_text`：注音写成 `{rb}{/rb}{rt}{/rt}`（显示要看游戏的 ruby_style），中文作为第二段 `{size=-N}`，再 `restart_interaction` 让 Ren'Py 自己排版重画；`{` `[` 转义；记录只报日文、emb=1/2；内嵌时不隐藏；`draw.embedAll`：正文、名字、选项、回想的 Text 在 `Text.render` 时画成不可见，正文照常报 `hidden=1`，名字 `N:0`、选项 `C:<n>`、回想行 `role=system id=H:<n>` 都带逐字框和 `hidden=1`，阅读层原位画（[engine-renpy-embed.md](engine-renpy-embed.md)） | 关 |
 | RPG Maker MV/MZ | `core/text-paths-rpgm.cjs`（随 web 路线注入页面；只认MV/MZ标准API） | name（标准MZ Window_NameBox，MV插件未覆盖）、choice（Window_ChoiceList）、menu/button（commandName或_data[i].name文字项）、system（Window_Help），id `W<窗口>:<项>` | 消息最多等1.2 s；生成注音使用85%主字/45%读音，中文追加80%/70%行，放不下不画；实际画出注音才emb=1、中文才emb=2，无内容应用不报emb；不读取游戏已有ruby；分页/终止/撤权发原行号空记录，UI整组清除 | 关；除画进游戏画面/web路线外，还需显式draw.roles或draw.embed；默认不安装包装器，关闭放行待翻译消息、移除尚未绘制的追加内容，已绘制像素随游戏下一次清页消失；仅VM回放、缺真实正文 |
 
 ## 和离线差分（diff-maker）的约定
