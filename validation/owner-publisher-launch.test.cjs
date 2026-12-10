@@ -21,7 +21,7 @@ test('stop, root mismatch and same EXE bytes in another directory cannot authori
 test('publisher authority preserves live stepdown and canary shutdown gates',async t=>{const f=fixture(t),g=await grant(f),gate=path.join(f.root,'data/config/auto-profiles',f.entry.sha256+'.json');fs.mkdirSync(path.dirname(gate),{recursive:true});fs.writeFileSync(gate,'{"source":"gate"}');assert.equal(O.publisherLaunch(g,f.options),null);fs.writeFileSync(gate,'{"source":"auto"}');assert.ok(O.publisherLaunch(g,f.options));const canary=new(require('../core/text-paths.cjs').Canary)(f.root,f.exe);fs.mkdirSync(path.dirname(canary.file),{recursive:true});fs.writeFileSync(canary.file,'{"off":{"circus":true}}');assert.equal(O.publisherLaunch(g,f.options),null);});
 function harness(t,options={}){
  const f=fixture(t),calls=[],record=(...args)=>calls.push(args),game={id:'game',title:'neutral',executable:f.exe,original:JSON.stringify({library:{engine:'circus',localeMode:'off',launchVia:path.join(f.game,'Forged.exe')}})};
- const modules={
+ const modules={'./emulator-games.cjs':require('../services/emulator-games.cjs'),
   './japanese-restore-options.cjs':require('../services/japanese-restore-options.cjs'),
   '../core/japanese-restore.cjs':require('../core/japanese-restore.cjs'),
   '../core/owner-tests.cjs':options.resolveHook?{...O,resolve:async(...args)=>{const token=await O.resolve(...args);await options.resolveHook();return token;}}:O,
