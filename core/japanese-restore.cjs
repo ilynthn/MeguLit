@@ -190,6 +190,10 @@ function detect(gameDir,options={}){
  const yuris=yurisPlan(gameDir);if(yuris&&yuris.updates.length)return {state:'restorable',adapter:'yuris-update',files:yuris.updates.length,cells:0,pending:yuris.updates.length,manifest:null};
  const siglus=siglusPlan(gameDir,options);
  let chinese;
+ if(!manifest&&!siglus?.japaneseTables&&!siglus?.changes.length&&require('../services/original-engines/siglus-pck.cjs').onlyChinesePacks(gameDir)){
+  const steam=langSwitch()._internal.steamApp(gameDir);
+  if(steam)return {state:'steam-language-pack',current:steam.current,steamJapanese:options.steamJapanese};
+ }
  if(siglus){
   try{chinese=chineseStory(gameDir,manifest);}catch{chinese={conflict:true};}
   if(chinese&&(chinese.conflict||!chinese.body))return {state:manifest?'applied':'resources',adapter:'siglus-dbs',chinese,files:manifest?.files?.length||0,cells:0,pending:0};

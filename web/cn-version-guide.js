@@ -11,7 +11,7 @@ const W={
   'lang-folder':x=>'游戏带日文资源文件夹 '+x.rel+(x.multi?'，还有其他语言的文件夹，是多语言版：'+SET.zh:'：先在游戏设置里找语言选项；找不到就点下面「本机的日文原版资源」里的修复'),
   'lang-archive':x=>'游戏带日文数据文件 '+x.rel+'：'+SET.zh,
   'config-tool':x=>'游戏带设置程序 '+x.rel+'：打开它看看有没有「语言 / Language」选项，选日本語',
-  steam:(x,o)=>o.steamJapanese===true?'Steam 商店页写着这部作品支持日语：在 Steam 库里右键这部作品 → 属性 → 语言，选「日本語」，等 Steam 更新完再启动'+(x.current?'（现在是 '+x.current+'）':''):o.steamJapanese===false?'Steam 商店页没有列出日语，Steam 里切换不了':'这是 Steam 版：在 Steam 库里右键这部作品 → 属性 → 语言，看看有没有「日本語」',
+  steam:(x,o)=>o.steamJapanese===true?'Steam 商店页写着这部作品支持日语：在 Steam 库里右键这部作品 → 属性 → 语言，选「日本語」，等 Steam 更新完再启动'+(x.current?'（现在是 '+x.current+'）':''):o.steamJapanese===false?'Steam 商店页没有列出日语，Steam 里切换不了':'这是 Steam 版：在 Steam 库里右键这部作品 → 属性 → 语言，如果有「日本語」，选中后等 Steam 下载完再启动',
   multi:t=>'VNDB 记录这部作品有同时带日文和中文的官方版本（'+t+'）：'+SET.zh+'；Steam 版也可以在 属性 → 语言 里换',
   swapT:x=>'游戏文件夹里留着汉化前的日文原文件'+(x.rel?'（'+x.rel+'）':'')+'。点「切换到日文版」，日文文件会换回来，汉化文件留作备份，随时能切回',
   restoreT:x=>'游戏本身还带着日文数据（'+x.files+' 个文件）。点「恢复日文」，先备份再换回日文，可以随时还原',
@@ -32,7 +32,7 @@ const W={
   'lang-folder':x=>'The game has a Japanese folder '+x.rel+(x.multi?' next to other languages, so it is multilingual: '+SET.en:': look for a language option in the game settings first; if there is none, use the fix under Japanese originals on this PC'),
   'lang-archive':x=>'The game has Japanese data '+x.rel+': '+SET.en,
   'config-tool':x=>'The game has a settings program '+x.rel+': open it and look for a Language option',
-  steam:(x,o)=>o.steamJapanese===true?'The Steam store lists Japanese: in your Steam library, right-click the game → Properties → Language, choose Japanese and let Steam update'+(x.current?' (now '+x.current+')':''):o.steamJapanese===false?'The Steam store does not list Japanese, so Steam cannot switch it':'Steam build: right-click the game in your Steam library → Properties → Language and look for Japanese',
+  steam:(x,o)=>o.steamJapanese===true?'The Steam store lists Japanese: in your Steam library, right-click the game → Properties → Language, choose Japanese and let Steam update'+(x.current?' (now '+x.current+')':''):o.steamJapanese===false?'The Steam store does not list Japanese, so Steam cannot switch it':'Steam build: right-click the game in your Steam library → Properties → Language and select Japanese if available and wait for the download before starting the game',
   multi:t=>'VNDB lists an official release with both Japanese and Chinese ('+t+'): '+SET.en+'; on Steam, Properties → Language also works',
   swapT:x=>'The original Japanese files are kept in the game folder'+(x.rel?' ('+x.rel+')':'')+'. Switch to Japanese puts them back and keeps the patch as a backup; you can switch back any time',
   restoreT:x=>'The game still ships its Japanese data ('+x.files+' files). Restore Japanese backs up first and can be undone',
@@ -53,7 +53,7 @@ const W={
   'lang-folder':x=>'日本語のフォルダ '+x.rel+' があります'+(x.multi?'。他の言語もある多言語版です：'+SET.ja:'。まずゲームの設定で言語を探し、なければ 「この PC にある日本語版の資源」の修正を使ってください'),
   'lang-archive':x=>'日本語データ '+x.rel+' があります：'+SET.ja,
   'config-tool':x=>'設定プログラム '+x.rel+' があります。「言語 / Language」の項目がないか確認してください',
-  steam:(x,o)=>o.steamJapanese===true?'Steam ストアに日本語対応とあります：Steam ライブラリで右クリック → プロパティ → 言語 で「日本語」を選び、更新を待ってください'+(x.current?'（現在 '+x.current+'）':''):o.steamJapanese===false?'Steam ストアに日本語の記載はなく、Steam では切り替えられません':'Steam 版です：ライブラリで右クリック → プロパティ → 言語 に「日本語」がないか確認してください',
+  steam:(x,o)=>o.steamJapanese===true?'Steam ストアに日本語対応とあります：Steam ライブラリで右クリック → プロパティ → 言語 で「日本語」を選び、更新を待ってください'+(x.current?'（現在 '+x.current+'）':''):o.steamJapanese===false?'Steam ストアに日本語の記載はなく、Steam では切り替えられません':'Steam 版です：ライブラリで右クリック → プロパティ → 言語 で「日本語」が選べる場合は選択し、ダウンロード完了後に起動してください',
   multi:t=>'VNDB に日本語と中国語の両方を含む公式版があります（'+t+'）：'+SET.ja+'。Steam 版はプロパティ → 言語 でも変えられます',
   swapT:x=>'ゲームフォルダにパッチ前の日本語ファイルが残っています'+(x.rel?'（'+x.rel+'）':'')+'。「日本語版に切り替え」で戻し、パッチはバックアップとして残ります',
   restoreT:x=>'ゲームに日本語データが残っています（'+x.files+' ファイル）。「日本語に戻す」はバックアップしてから戻し、元に戻せます',
@@ -68,9 +68,12 @@ const W={
   patch:p=>'この作品の日本語化パッチが出回っています：「'+p.title+'」'+(p.fromEnglish?'。多くは英語版向けです。中国語版が英語版（Steam 版など）ベースなら、英語版に戻してこのパッチを当て、「ツール → 翻訳版を日本語に戻す → 日本語版から取り込む」で選んでください':''),
   sitesLead:'この PC にもネットにもすぐ使える日本語の資源がありません。次の場所でこの作品の日本語版を探し、インストールしたら「日本語版と復元」で実行ファイルを選んでください：',sitesEmpty:'この PC にもネットにもすぐ使える日本語の資源がありません。いつものゲームサイトで日本語タイトルを探し、インストールしたら「日本語版と復元」で実行ファイルを選んでください'}};
 const FIX_LABEL={swap:'swap',restore:'restore',exe:'exe',reveal:'reveal'};
+export function steamLanguageHint(locale, current, steamJapanese){
+ return (W[locale]||W.zh).steam({current},{steamJapanese});
+}
 export function guideItems(g,locale){
  const w=W[locale]||W.zh,o=g.online||{},switchItems=[],restoreItems=[],onlineItems=[];
- for(const x of g.switch||[]){if(x.kind==='steam'){switchItems.push({text:w.steam(x,o),strong:o.steamJapanese===true,muted:o.steamJapanese===false});continue;}if(w[x.kind])switchItems.push({text:w[x.kind](x),strong:x.kind!=='config-tool',fix:'reveal',path:x.path});}
+ for(const x of g.switch||[]){if(x.kind==='steam'){switchItems.push({text:steamLanguageHint(locale,x.current,o.steamJapanese),strong:o.steamJapanese===true,muted:o.steamJapanese===false});continue;}if(w[x.kind])switchItems.push({text:w[x.kind](x),strong:x.kind!=='config-tool',fix:'reveal',path:x.path});}
  for(const t of o.multi||[])switchItems.unshift({text:w.multi(t),strong:true});
  for(const x of g.restore||[]){
   if(x.kind==='swap')restoreItems.push({text:w.swapT(x),strong:true,fix:'swap'});

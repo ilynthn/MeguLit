@@ -710,6 +710,7 @@ const lsWords={zh:{eng:{kirikiri:'KiriKiri',unity:'Unity'},
  firstRun:()=>'日本語は入っていますが、設定ファイルがまだありません。一度ゲームをタイトル画面まで起動して終了してから切り替えてください',applied:n=>n.engine?'ゲームの言語を日本語に切り替えました':'日本語に戻してあります',open:'Steam のゲームページを開く',done:n=>n.mode==='steam'?'Steam の言語を日本語にしました。次に Steam を起動したとき有効になります':'日本語に切り替えました。次にゲームを起動したとき有効になります'}};
 const lsEng=(n,l)=>(lsWords[l]||lsWords.zh).eng[n.engine]||n.engine||'';
 const lsVal=n=>{const c=(n.changes||[])[0];return c?String(c.key)+' = '+String(c.from):'';};
+import {steamLanguageHint} from './cn-version-guide.js';
 function japaneseRestore(only){
  const w={zh:{title:'汉化版换回日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
   undo:'还原',close:'关闭',working:'处理中…',
@@ -742,6 +743,7 @@ function japaneseRestore(only){
    IMPORT_SOURCE_NO_SCRIPT:'シナリオファイル（nss.npa）がありません。完全な日本語版を選んでください',IMPORT_EXE_CONFLICT:'同じ名前の別の実行ファイルがあるため取り込みませんでした',IMPORT_SOURCE_NEEDS_LICENCE:'選んだ日本語版の実行ファイルは Steam（または他の認証）がないと起動できず、今のゲームには不要なものです。コピーすると起動できなくなるため取り込まず、ゲームフォルダーは変更していません。単体で起動できる日本語版を選んでください',IMPORT_FILE_TOO_LARGE:'ファイルが大きすぎるため取り込みませんでした',
    GAME_RUNNING:'ゲームが起動中です。先に閉じてください',NOTHING_TO_RESTORE:'戻す内容がありません',NOT_APPLIED:'まだ戻していません'}}};
  const t=w[locale]||w.zh;
+ t.st['steam-language-pack']=r=>steamLanguageHint(locale,r.current,r.steamJapanese);
  const d=modal(`<header class="jr-head">${only?'':`<span class="jr-eyebrow">${({zh:'工具',en:'Tool',ja:'ツール'})[locale]||'工具'}</span>`}<h2 id="jr-title">${only?originalLabel(locale):t.title}</h2>${only?`<p class="jr-game">${esc(only.title||'')}</p>`:`<p class="settings-help">${t.sub}</p>`}</header><p class="tool-key-note">${only?(({zh:'Steam 上只显示中文 / 英文的游戏，要先在这里恢复日文',en:'Steam games that only show Chinese or English need this first',ja:'Steam 版で中国語・英語しか出ないゲームは先にここで戻してください'})[locale]||''):(({zh:'在 Steam 买的、只显示中文 / 英文的游戏（比如 Key 社的 Summer Pockets），一定要先运行这个工具，否则 MeguLit 读到的是中文或英文，用不了',en:'Games bought on Steam that only show Chinese or English (such as Key’s Summer Pockets) must go through this tool first, otherwise MeguLit only gets the translated text',ja:'Steam 版で中国語・英語しか表示されないゲーム（Key の Summer Pockets など）は、先にこのツールを実行してください。実行しないと翻訳文しか取得できません'})[locale]||'')}</p><div data-jr-body><p class="muted">${t.check}</p></div><div class="dialog-actions"><button type="button" class="secondary jr-close" data-jr-close>${t.close}</button><button type="button" class="secondary" data-jr-undo hidden>${t.undo}</button><button type="button" class="primary" data-jr-import hidden>${t.import}</button><button type="button" class="secondary" data-jr-steam hidden>${(lsWords[locale]||lsWords.zh).open}</button><button type="button" class="primary" data-jr-apply hidden>${t.apply}</button></div>`);
  d.setAttribute('aria-labelledby','jr-title');
  d.classList.add('jr-dialog'); /* E271 (user: the window behind the tool card needs the same care) */

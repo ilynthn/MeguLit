@@ -147,6 +147,33 @@ function withDir(fn) {
  try { return fn(d); } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
 
+for (const pack of ['SceneZH.pck', 'Scene.chs.pck']) {
+ test('Steam Japanese restore guidance for a Chinese-only ' + pack, () => withDir(root => {
+  const jr = require('../core/japanese-restore.cjs');
+  const dbs = require('./helpers/siglus-dbs-table.cjs');
+  const apps = path.join(root, 'steamapps'), dir = path.join(apps, 'common', 'Example');
+  fs.mkdirSync(dir, {recursive:true});
+  const dat = buildCompiledDat(Array.from({length:120}, (_,i) => ({kind:'text',text:'今天的天气很好，我们一起出去散步吧！' + i})));
+  const bytes = buildScenePck({scenes:[{name:'opening',blob:kit.xor(siglusPack(dat), EASY_ANGOU)}], exeAngouMod:0});
+  fs.writeFileSync(path.join(dir, pack), bytes);
+  const exe = path.join(dir, 'Example.exe');
+  fs.writeFileSync(exe, 'MZ');
+  assert.equal(require('../services/original-text.cjs').scanRunning(root, 'example', exe).status, 'chinese-only');
+  assert.notEqual(jr.detect(dir).state, 'steam-language-pack');
+  fs.writeFileSync(path.join(apps, 'appmanifest_123.acf'), '"installdir" "Example" "UserConfig" { "language" "schinese" }');
+  const result = jr.detect(dir, {steamJapanese:true});
+  assert.equal(result.state, 'steam-language-pack');
+  assert.equal(result.current, 'schinese');
+  assert.equal(result.steamJapanese, true);
+  fs.writeFileSync(path.join(dir, 'SceneJP.pck'), bytes);
+  assert.notEqual(jr.detect(dir).state, 'steam-language-pack');
+  fs.unlinkSync(path.join(dir, 'SceneJP.pck'));
+  fs.mkdirSync(path.join(dir, 'dat'));
+  fs.writeFileSync(path.join(dir, 'dat', 'text01.dbs'), dbs([['こんにちは、いい天気ですね。'],['散歩に行きませんか。']]));
+  assert.notEqual(jr.detect(dir).state, 'steam-language-pack');
+ }));
+}
+
 test('siglus-pck reads unkeyed compiled scenes (exe_angou_mod=0) in order with speakers', () => withDir(dir => {
  const dat = buildCompiledDat([
   { kind: 'cmd', text: 'bgm001' },
