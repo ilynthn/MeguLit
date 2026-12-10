@@ -38,7 +38,7 @@ function launchArgs(port){return ['--remote-debugging-port='+port,'--remote-debu
 const PAGE_SCRIPT=String.raw`(function(){
  if(window.__megulitText)return;
  var KNOWN=['.message_inner','.tyrano_base .message_inner','#tyrano_base .message_inner','[data-content="dialog"]','text-box [data-content="text"]','#textBoxMain','[class*="TextBox_main"]','[class*="textbox_main"]','#story p:last-of-type','.story p:last-of-type','#dialogue','.dialogue-text','.textbox .text','#message','.message-text'];
- var S={on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,embed:false,zh:true,uiHide:false},emb:{},order:[],asked:{},embDone:-1,embLevel:0,embFlat:'',embNodes:[],embTimer:0,ui:0,uiKey:{}};
+ var S={on:false,wanted:'',el:null,line:0,last:'',live:false,first:null,timer:0,style:null,canvas:false,cfg:{roles:false,uiHide:false},ui:0,uiKey:{}};
  function send(o){try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function norm(s){return String(s||'').replace(/[\s　]+/g,'');}
  function kag(){var k=window.TYRANO&&window.TYRANO.kag;return k&&k.stat&&typeof k.getMessageInnerLayer==='function'?k:null;}
@@ -67,19 +67,19 @@ const PAGE_SCRIPT=String.raw`(function(){
     transparent too, from the moment they exist (one rule on a flag of <html>, no scan in between); the buttons, their pictures and
     their clicks stay the game's. The reader draws the text in place from the reported character boxes. */
  var UI_HIDE='.chara_name_area,.glink_button';
- function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide&&!S.cfg.embed;}
+ function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide;}
  /* the name area only with the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs: cfg.names); the glink choices with draw.webUiHide alone */
  function uiNames(){return uiHiding()&&S.cfg.names===true;}
  function uiAttr(q){return q==='.chara_name_area'?'data-megulit-uinames':'data-megulit-uihide';}
  function uiStyle(){var h=document.documentElement;if(h&&h.hasAttribute&&!uiNames()&&h.hasAttribute('data-megulit-uinames'))h.removeAttribute('data-megulit-uinames');if(!uiHiding()){if(h&&h.hasAttribute&&h.hasAttribute('data-megulit-uihide'))h.removeAttribute('data-megulit-uihide');return;}ensureStyle();if(S.style.textContent.indexOf('data-megulit-uihide')<0)S.style.textContent+=UI_HIDE.split(',').map(function(q){return 'html['+uiAttr(q)+'] '+q+',html['+uiAttr(q)+'] '+q+' *';}).join(',')+'{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important}';
   if(h){h.setAttribute('data-megulit-uihide','');if(uiNames())h.setAttribute('data-megulit-uinames','');}}
  function mixed(el){return tyrano(el)&&(!!el.querySelector(UI_TEXT)||nameAreas().some(function(a){return a&&el.contains(a);}));}
- function apply(){uiStyle();var can=S.on&&!S.cfg.embed&&S.el&&(!mixed(S.el)||uiHiding()&&(uiNames()||!nameAreas().concat(Array.from(S.el.querySelectorAll('.chara_name_area'))).some(function(a){return a&&S.el.contains(a);})))&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
+ function apply(){uiStyle();var can=S.on&&S.el&&(!mixed(S.el)||uiHiding()&&(uiNames()||!nameAreas().concat(Array.from(S.el.querySelectorAll('.chara_name_area'))).some(function(a){return a&&S.el.contains(a);})))&&textOf(S.el).length<=4000,old=document.querySelectorAll('[data-megulit-hide]');for(var i=0;i<old.length;i++)if(old[i]!==S.el||!can)old[i].removeAttribute('data-megulit-hide');
   if(can){ensureStyle();S.el.setAttribute('data-megulit-hide','');}}
  function transparent(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return c==='transparent';var p=m[1].split(/[ ,\/]+/).filter(Boolean);return p.length>=4&&+p[3]===0;}
  function fits(m){if(!m||!m.rects.length||m.text.length>4000||m.rects.length>4000)return false;var cs=Array.from(m.text.replace(/\n/g,''));return cs.length===m.rects.length&&cs.every(function(c){var cp=c.codePointAt(0);return cp<0xd800||cp>0xdfff;});}
  function measure(el,body){
-  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&!S.cfg.embed&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(uiNames()?UI_HIDE:'.glink_button'),prevTop=null,w=walker(el,body);
+  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(uiNames()?UI_HIDE:'.glink_button'),prevTop=null,w=walker(el,body);
   for(var n;(n=w.nextNode());){var p=n.parentElement,cs=getComputedStyle(p);if(!painted(p))continue;
    if(hidden&&!(transparent(cs.color)&&transparent(cs.webkitTextFillColor||cs.color)||transparent(cs.webkitTextFillColor)))hidden=false;
    var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1,ch=d.substr(i,len);
@@ -94,48 +94,19 @@ const PAGE_SCRIPT=String.raw`(function(){
    var w=walker(el,true),n;while((n=w.nextNode()))if(/\S/.test(n.data)&&painted(n.parentElement))break;
    if(n){var cs=getComputedStyle(n.parentElement);c=hex(cs.webkitTextFillColor)||hex(cs.color);}}catch(e){}
   try{if(on)el.setAttribute('data-megulit-hide','');}catch(e){}return c;}
- function clearBody(){clearTimeout(S.embTimer);S.embTimer=0;if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;S.embDone=-1;S.embLevel=0;}
- function restoreEmbed(){for(var i=S.embNodes.length-1;i>=0;i--){var n=S.embNodes[i];if(!n.parentNode)continue;if(n.className==='megulit-zh')n.remove();else{var rt=n.querySelector('rt');if(rt)rt.remove();while(n.firstChild)n.parentNode.insertBefore(n.firstChild,n);n.remove();}}S.embNodes=[];S.embFlat='';S.embDone=-1;S.embLevel=0;}
+ function clearBody(){if(S.live)send({line:S.line,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),rects:[],text:''});S.live=false;S.last='';S.key='';S.first=null;}
  function scan(){S.timer=0;try{
-  var el=pick();if(el!==S.el){restoreEmbed();clearBody();S.el=el;}apply();
+  var el=pick();if(el!==S.el){clearBody();S.el=el;}apply();
   if(!el){if(!S.canvas&&document.querySelector('canvas')&&!document.querySelector(KNOWN.join(','))){S.canvas=true;send({status:'canvas'});}return;}
-  var first=firstOf(el);if(S.live&&first!==S.first){restoreEmbed();clearBody();}S.first=firstOf(el);
-  if(S.embFlat&&S.embFlat!==norm(textOf(el))){restoreEmbed();S.first=firstOf(el);}
-  var m=measure(el,true);if(!fits(m)){el.removeAttribute('data-megulit-hide');restoreEmbed();clearBody();return;}var flat=norm(m.text);
+  var first=firstOf(el);if(S.live&&first!==S.first){clearBody();}S.first=firstOf(el);
+  var m=measure(el,true);if(!fits(m)){el.removeAttribute('data-megulit-hide');clearBody();return;}var flat=norm(m.text);
   if(S.last&&flat.length<S.last.length){clearBody();S.first=firstOf(el);}
   if(!(S.last&&(flat.indexOf(S.last)===0||S.last.indexOf(flat)===0)))S.line++;
-  var emb=S.embDone===S.line?S.embLevel:0;
-  if(S.on&&S.cfg.embed&&S.embDone!==S.line&&!S.embTimer)S.embTimer=setTimeout(embTry,300);
-  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+emb+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
+  var key=S.line+'|'+m.text+'|'+m.hidden+'|'+m.color+'|'+m.rects.map(function(q){return q.map(Math.round).join(',');}).join(';');
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
-  send({line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color,emb:emb});
+  send({line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color});
  }catch(e){send({status:'error '+(e&&e.message)});}}
  function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding())uiScan();},40);}
- /* The engine's is_adding_text and visible glyphs gate Tyrano embedding; a quiet DOM alone is not typewriter completion.
-    Only owned ruby/Chinese additions are removed on withdrawal, preserving native ruby and game nodes/events. */
- function embTry(){S.embTimer=0;try{
-  if(!S.on||!S.cfg.embed||!S.el||pick()!==S.el||S.embDone===S.line||mixed(S.el))return;
-  var engine=kag();if(engine&&engine.stat.is_adding_text)return;
-  var k=norm(textOf(S.el)),m=measure(S.el,true);if(!k||!m||norm(m.text)!==k)return;var e=S.emb[k];
-  if(!e){if(!S.asked[k]){S.asked[k]=1;send({ask:k,text:k,engine:'web'});}return;}
-  var level=embApply(S.el,k,e);S.embDone=S.line;S.embLevel=level;S.embFlat=k;S.first=firstOf(S.el);S.key='';later();
- }catch(err){restoreEmbed();S.first=S.el?firstOf(S.el):null;send({status:'emb error '+(err&&err.message)});}}
- function charMap(el){var map=[],w=walker(el,true);
-  for(var n;(n=w.nextNode());){var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1;if(!/[\s\u3000]/.test(d.substr(i,len)))map.push([n,i,len]);i+=len;}}return map;}
- /* the element that holds nothing but this one character (a typewriter's per-character span): moved whole, never split */
- function own(el,c){if(c[1]!==0||c[2]!==c[0].data.length)return null;var n=c[0],top=null,ch=n.parentElement.closest('.char');if(tyrano(el)&&ch&&el.contains(ch)&&norm(textOf(ch))===norm(n.data))return ch;while(n.parentElement&&n.parentElement!==el&&n.parentElement.textContent===c[0].data){n=n.parentElement;top=n;}return top;}
- function overflow(el){for(var p=el,i=0;p&&i<4;p=p.parentElement,i++){if(p.clientHeight>0&&p.scrollHeight>p.clientHeight+2)return true;}return false;}
- function embApply(el,k,e){
-  var lvl=0,spans=(e.ruby||[]).filter(function(s){return Array.isArray(s)&&Number.isInteger(s[0])&&Number.isInteger(s[1])&&s[0]>=0&&s[1]>s[0]&&typeof s[2]==='string'&&s[2]&&s[2].length<=320;}).sort(function(a,b){return b[0]-a[0];}),bound=Infinity;
-  var map=charMap(el);if(map.length!==Array.from(k).length)return 0;
-  for(var i=0;i<spans.length;i++){var s=spans[i];if(s[1]>map.length||s[1]>bound)continue;var native=false;for(var j=s[0];j<s[1];j++)if(map[j][0].parentElement.closest('ruby')){native=true;break;}if(native)continue;bound=s[0];
-   var a=map[s[0]],b=map[s[1]-1],r=document.createRange(),ea=own(el,a),eb=own(el,b);if(ea)r.setStartBefore(ea);else r.setStart(a[0],a[1]);if(eb)r.setEndAfter(eb);else r.setEnd(b[0],b[1]+b[2]);
-   var ru=document.createElement('ruby');ru.className='megulit-ruby';S.embNodes.push(ru);ru.appendChild(r.extractContents());var rt=document.createElement('rt');rt.textContent=String(s[2]);ru.appendChild(rt);r.insertNode(ru);}
-  if(S.embNodes.length&&overflow(el)){restoreEmbed();return 0;}
-  lvl=1;
-  if(S.cfg.zh&&e.zh){var z=document.createElement('div');z.className='megulit-zh';S.embNodes.push(z);z.textContent=String(e.zh).replace(/\x1f/g,'\n');z.style.cssText='display:block;white-space:pre-wrap;font-size:0.8em;line-height:1.35;margin-top:0.15em;';el.appendChild(z);
-   if(overflow(el))z.style.fontSize='0.7em';if(overflow(el))z.remove();else lvl=2;}
-  return lvl;}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
  var ROLE_SEL=[['name','.chara_name_area'],['choice','.glink_button,[data-event-tag="glink"],[data-event-tag="link"]'],['button','.tyrano_button_text']];
  function clearUi(){ROLE_SEL.forEach(function(rs){if(S.uiKey[rs[0]]&&S.uiKey[rs[0]]!=='[]')send({ui:true,line:++S.ui,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});});S.uiKey={};}
@@ -148,10 +119,9 @@ const PAGE_SCRIPT=String.raw`(function(){
    items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});
  }catch(e){}}
  setInterval(function(){uiScan();if(S.on)later();},300);
- window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){restoreEmbed();clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true,names:c.names===true};if(S.cfg.roles&&!cfg.roles)clearUi();if(S.cfg.embed!==cfg.embed||S.cfg.zh!==cfg.zh){restoreEmbed();clearBody();}S.cfg=cfg;apply();S.key='';later();return S.cfg;},
-  stop:function(){this.config({});this.hide(false);S.emb={};S.order=[];S.asked={};},
-  embed:function(k,e){k=String(k||'');if(!k)return;if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:Array.isArray(e&&e.ruby)?e.ruby:[],zh:String(e&&e.zh||'')};while(S.order.length>64)delete S.emb[S.order.shift()];if(S.cfg.embed){clearTimeout(S.embTimer);S.embTimer=setTimeout(embTry,0);}}};
+ window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true};if(S.cfg.roles&&!cfg.roles)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  stop:function(){this.config({});this.hide(false);}};
  function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);later();}
  if(document.documentElement)observe();else document.addEventListener('DOMContentLoaded',observe);
  send({status:'ok'});
@@ -232,7 +202,7 @@ class WebTextPath{
    }throw error;}}
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
  sync(c){if(this.stopped)return Promise.resolve();return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(this.on?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (this.on?'true':'false')+');');}
- /* engine-draw (core/engine-draw.cjs): roles / embed switches and one sentence's replacement for the RPG Maker reader */
+ /* Role permissions for the page scripts. */
  async drawConfig(cfg){const c={roles:cfg?.roles===true,...(cfg?.webUiHide===true?{uiHide:true}:{}),...(cfg?.webUiHide===true&&cfg?.names===true?{names:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}
@@ -240,7 +210,7 @@ class WebTextPath{
  report(payload,connection){if(this.stopped)return;let o;try{o=JSON.parse(payload);}catch{return;}if(o.status){this.onStatus(o.status);return;}
   if(!Array.isArray(o.rects))return;
   if(o.hidden&&this.canary){if(!this.armed){this.canary.arm('web');this.armed=true;}else this.canary.alive('web');}
-  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel,emb:o.emb});this.onChars(wire);if(connection&&o.engine==='rpgm'){const rec=require('./text-paths.cjs').parseChars(wire),source=rec&&connection.rpgmSource?.feed(rec);if(source)this.onSource(source);}}
+  const wire=formatChars({engine:o.engine==='rpgm'?'rpgm':'web',line:o.line,hidden:o.hidden,sw:o.sw,sh:o.sh,viewport:[0,0,o.sw,o.sh],rects:o.rects,text:o.text,color:o.color,role:o.role,id:o.id,box:o.box,sel:o.sel});this.onChars(wire);if(connection&&o.engine==='rpgm'){const rec=require('./text-paths.cjs').parseChars(wire),source=rec&&connection.rpgmSource?.feed(rec);if(source)this.onSource(source);}}
  exited(code){if(this.canary&&this.armed)this.canary.exited('web',code);}
  stop(){
   if(this.stopping)return this.stopping;

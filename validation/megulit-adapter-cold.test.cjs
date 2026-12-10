@@ -140,7 +140,7 @@ test('ocrItems: a name entry keeps the default name — 「決定」 one button 
  assert.equal(R.ocrItems([{text:'よ ろ し い で す か',x:1,y:1,w:9,h:9},{text:'は い',x:5,y:50,w:20,h:10}])[0].text,'決定');});
 
 test('krkr-model: st.ctl runs with the script\'s st.ctlOff (Cardinal KiriKiri replays)',()=>{const {KrkrModel}=require('../tools/reader-replay/krkr-model.cjs');
- const m=new KrkrModel({pid:4294967290,tmp:tmp()});assert.equal(typeof m.st.ctlOff,'function');assert.deepEqual(m.tick(),{roles:0,embed:0,zh:1},'no control file: off');});
+ const m=new KrkrModel({pid:4294967290,tmp:tmp()});assert.equal(typeof m.st.ctlOff,'function');assert.deepEqual(m.tick(),{roles:0},'no control file: off');});
 
 test('budget: the whole game in --budget-min (default 10); --seed-out',()=>{
  const o=A.parseArgs(['node','x','d']);assert.equal(o.budgetMin,10);assert.equal(o.seedOut,'');

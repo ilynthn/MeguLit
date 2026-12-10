@@ -154,26 +154,6 @@ internal static class EmbedTextPolicy {
     }
     static string Blank(string text) { if (Marking) return Glyph.Replace(text, m => m.Value[0] <= 0x7f || (m.Value[0] >= 0xFF61 && m.Value[0] <= 0xFF9F) ? "\uFF65" : "\u30FB"); return Glyph.Replace(text, m => m.Value[0] <= 0x7f ? " " : "　"); }
 
-    // E352 (user: "perfect original-style embed, solved for every game"): the game draws the translation itself, so it
-    // lands in the game's own layout, font and effects. The written-back string keeps what the engine needs from the
-    // original line: its paragraph indent (WoH starts a new row only for an indented line) and the engine constructs
-    // it ends with (wait codes, control characters, tags); and the translation loses anything an engine could read as a
-    // command (control characters, tags, %A/$x/@x/^ prefixes). Ruby is dropped: the translation has no ruby of its own.
-    static readonly Regex Trailing = new Regex("(?:" + Construct.ToString() + ")+$");
-    public static string Writeback(string original, string translation) {
-        if (String.IsNullOrWhiteSpace(translation) || Label(original)) return "";
-        string t = translation.Replace("\r\n", "\n").Replace('\r', '\n');
-        t = Regex.Replace(t, @"[\x00-\x08\x0b\x0c\x0e-\x1f]", "");
-        t = t.Replace("<", "〈").Replace(">", "〉");
-        t = Regex.Replace(t, @"[%％*＊$＄@＠\^](?=[A-Za-zＡ-Ｚａ-ｚ])", "");
-        t = t.Trim();
-        if (t.Length == 0) return "";
-        string o = original ?? "";
-        string lead = Regex.Match(o, @"^[\u3000 ]+").Value;
-        string tail = Trailing.Match(Ruby.Replace(o, "")).Value;
-        return lead + t + tail;
-    }
-
     /* 2026-11-15 (user: 沙耶の唄 showed 「『ネェネェ、今度ノす娃t擬。ｸl擬D雑年ハ…』」 and asked that garbage never reaches a game):
        every string MeguLit hands back to a game passes this gate. A string the engine reads in a multi-byte code page
        (hook types A/B/S, LunaHook "HS932#..." or the bridge's code page) must survive that code page both ways, else the
@@ -280,7 +260,7 @@ internal static class EmbedTextPolicy {
             Hide(mixed) == "" && Hide("そう、雪だ。♪【＄名前＿渚】％Ａ") == "　　　　　　　【＄名前＿渚】％Ａ" &&
             Hide("％Ａ《渚の名前》％Ｂ《秋生の名前》％Ｃ《＊Ｂから渚への呼称》プロローグ") == "" &&
             Hide("＊Ａ崎岡岡崎") == "" && Hide("全品50％OFFだって！").Length == "全品50％OFFだって！".Length &&
-            StripPaths(@"E:\GAL\[031226][Nitro+] ﾉｳﾒｮ､ﾎ・\data.pakE:\GAL\[031226][Nitro+] ﾉｳﾒｮ､ﾎ・\image.pak") == "" && StripPaths("E:¥GAL¥a b¥script.pak") == "" && StripPaths(@"「ここは：C:\Windows\a.txt」") == "「ここは：」" && StripPaths("「時刻は10:30だ」") == "「時刻は10:30だ」" && Hide("grp.pak") == "" && Hide("注意書き") == "" && Hide("タイトル画面") == "" && Writeback("注意書き", "注意") == "" && Hide("grp,bg001") == "" && Hide(@"data\grp\背景.tga") == "" &&
+            StripPaths(@"E:\GAL\[031226][Nitro+] ﾉｳﾒｮ､ﾎ・\data.pakE:\GAL\[031226][Nitro+] ﾉｳﾒｮ､ﾎ・\image.pak") == "" && StripPaths("E:¥GAL¥a b¥script.pak") == "" && StripPaths(@"「ここは：C:\Windows\a.txt」") == "「ここは：」" && StripPaths("「時刻は10:30だ」") == "「時刻は10:30だ」" && Hide("grp.pak") == "" && Hide("注意書き") == "" && Hide("タイトル画面") == "" && Hide("grp,bg001") == "" && Hide(@"data\grp\背景.tga") == "" &&
             Hide("トーンカーブ.dat") == "" && Hide("「またね」<wait>") == "　　　　　<wait>" &&
             Hide("名前%Q") == "" && Hide("「またね」\u0001") == "　　　　　\u0001" &&
             Hide("「やっと来たね」\r\nそうですね……") == "　　　　　　　　\r\n　　　　　　　" &&
@@ -291,9 +271,6 @@ internal static class EmbedTextPolicy {
             Hide("「えっ？？？」").Length == "「えっ？？？」".Length &&
             Hide("　彼女がはじめて命に<rふ>触</r>れた、<rしず>厳</r>かな朝の出来事だ。") == "　　　　　　　　　　<r　>　</r>　　　<r　　>　</r>　　　　　　　　　" &&
             Hide("　車の窓は<rしも>霜</r>だらけで、\n　走りだせない。") == "　　　　　<r　　>　</r>　　　　　\n　　　　　　　　" &&
-            Writeback("　彼女がはじめて命に<rふ>触</r>れた。", "她第一次触碰到生命。") == "　她第一次触碰到生命。" &&
-            Writeback("「またね」<wait>", "「再见」") == "「再见」<wait>" && Writeback("「またね」\u0001", "「再见」") == "「再见」\u0001" &&
-            Writeback("あ。", "<b>%A$x译文\u0002") == "〈b〉A x译文".Replace(" ", "") && Writeback("あ。", "  ") == "" &&
             Hide("<rふ>触</r>【＄名前】") == "" &&
             /* #1248 TextMeshPro tags beyond the old list are layout: the line is blanked, every tag kept */
             Hide("<gradient=\"Fire\">「熱い」</gradient><rotate=10>あ</rotate><font-weight=700>い</font-weight>") == "<gradient=\"Fire\">　　　　</gradient><rotate=10>　</rotate><font-weight=700>　</font-weight>" &&

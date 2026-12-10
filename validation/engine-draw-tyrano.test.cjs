@@ -88,35 +88,7 @@ domTest('configured name area and graphic glink use explicit engine ownership, n
 
 domTest('an inline engine link is never hidden, embedded, or merged into body',async()=>{
  const r=await rig('<div class="message_inner">説明<span data-event-tag="link" onclick="window.clicked=1">選択</span></div>');
- try{await r.enable({roles:true});await r.wait(()=>reports.some(x=>x.role==='choice'));assert.equal((await r.body()).text,'説明');assert.equal((await r.body()).hidden,false);assert.equal(await r.run(()=>document.querySelector('[data-megulit-hide]')),null);await r.enable({roles:true,embed:true});await r.run(()=>__megulitText.embed('説明',{ruby:[[0,2,'せつめい']],zh:'说明'}));await r.page.waitForTimeout(400);assert.equal(await r.run(()=>document.querySelector('.megulit-ruby,.megulit-zh')),null);await r.page.click('[data-event-tag=link]');assert.equal(await r.run(()=>clicked),1);}finally{await r.close();}
-});
-
-domTest('embedding waits for the engine typewriter, preserves native ruby and removes only owned additions on withdrawal',async()=>{
- const r=await rig('<div id="active" class="message_inner"><ruby id="original"><rb>今日</rb><rt>ゲームよみ</rt></ruby><span id="keep" onclick="window.kept=1">晴</span></div>',{engine:true});
- try{await r.run(()=>{window.keep=document.querySelector('#keep');window.nativeRuby=document.querySelector('#original');TYRANO.kag.stat.is_adding_text=true;});await r.enable({embed:true});await r.run(()=>__megulitText.embed('今日晴',{ruby:[[0,2,'辞書よみ'],[2,3,'はれ']],zh:'今天晴朗'}));await r.page.waitForTimeout(450);assert.equal(await r.run(()=>document.querySelector('.megulit-zh')),null);
- await r.run(()=>TYRANO.kag.stat.is_adding_text=false);await r.wait(()=>reports.some(x=>x.emb===2));assert.equal(await r.run(()=>document.querySelector('#original rt').textContent),'ゲームよみ');assert.equal(await r.run(()=>document.querySelectorAll('ruby ruby').length),0);assert.equal((await r.body()).text,'今日晴');assert.equal((await r.body()).emb,2);
- await r.run(()=>__megulitText.config({embed:false}));assert.equal(await r.run(()=>document.querySelector('.megulit-ruby,.megulit-zh')),null);assert.equal(await r.run(()=>document.querySelector('#keep')===window.keep&&document.querySelector('#original')===nativeRuby),true);await r.page.click('#keep');assert.equal(await r.run(()=>kept),1);
- }finally{await r.close();}
-});
-
-domTest('disable and transport stop restore embedding and clear UI while keeping a page reusable',async()=>{
- const r=await rig('<div class="chara_name_area">名前</div><div class="message_inner"><span>晴</span></div>');
- try{await r.enable({roles:true,embed:true});await r.run(()=>__megulitText.embed('晴',{ruby:[[0,1,'はれ']],zh:'晴天'}));await r.wait(()=>!!document.querySelector('.megulit-zh'));await r.wait(()=>reports.some(x=>x.ui));await r.run(()=>__megulitText.hide(false));assert.equal(await r.run(()=>document.querySelector('.megulit-ruby,.megulit-zh,[data-megulit-hide]')),null);assert.equal(await r.run(()=>reports.some(x=>x.ui&&x.text==='')),true);
- await r.enable({embed:true});await r.wait(()=>!!document.querySelector('.megulit-zh'));await r.run(()=>__megulitText.stop());assert.equal(await r.run(()=>document.querySelector('.megulit-zh')),null);
- }finally{await r.close();}
- const p=new W.WebTextPath({port:1}),evals=[],removed=[];let closed=0,release;const pending=new Promise(resolve=>{release=resolve;});p.pages.set('x',{scriptIds:['owned-script'],async send(method,args){if(method==='Runtime.evaluate'){evals.push(args.expression);await pending;return {};}if(method==='Page.removeScriptToEvaluateOnNewDocument')removed.push(args.identifier);},close(){closed++;}});const stopped=p.stop();assert.equal(p.stop(),stopped);await new Promise(resolve=>setImmediate(resolve));assert.match(evals[0],/__megulitText\.stop/);assert.equal(closed,0,'transport remains owned until restoration acknowledges');release();await stopped;assert.deepEqual(removed,['owned-script']);assert.equal(closed,1);assert.equal(p.pages.size,0);
-});
-
-domTest('a stale replacement cannot embed into the new page; zh=false rebuilds ruby without Chinese',async()=>{
- const r=await rig('<div class="message_inner"><span>古</span></div>');
- try{await r.enable({embed:true});await r.wait(()=>reports.some(x=>x.ask==='古'));await r.run(()=>{document.querySelector('.message_inner').innerHTML='<span>新</span>';__megulitText.scan();__megulitText.embed('古',{ruby:[],zh:'旧译文'});});await r.page.waitForTimeout(400);assert.equal(await r.run(()=>document.querySelector('.megulit-zh')),null);
- await r.run(()=>__megulitText.embed('新',{ruby:[[0,1,'しん']],zh:'新译文'}));await r.wait(()=>reports.some(x=>x.emb===2&&x.text==='新'));await r.run(()=>__megulitText.config({embed:true,zh:false}));await r.wait(()=>reports.some(x=>x.emb===1&&x.text==='新'));assert.equal(await r.run(()=>document.querySelector('.megulit-zh')),null);assert.equal(await r.run(()=>document.querySelector('.megulit-ruby rt').textContent),'しん');
- }finally{await r.close();}
-});
-
-domTest('generic DOM text keeps its own styles and node click handlers through embedding withdrawal',async()=>{
- const r=await rig('<div id="dialogue" style="font:28px monospace;min-height:60px"><span id="generic" onclick="window.clicked=1">本文</span></div>');
- try{await r.run(()=>{document.querySelector('.tyrano_base').className='generic-engine';window.original=document.querySelector('#generic');});await r.enable({embed:true});await r.run(()=>__megulitText.embed('本文',{ruby:[[0,2,'ほんぶん']],zh:'正文'}));await r.wait(()=>reports.some(x=>x.emb===2));await r.run(()=>__megulitText.hide(false));assert.equal(await r.run(()=>document.querySelector('#generic')===original),true);await r.page.click('#generic');assert.equal(await r.run(()=>clicked),1);assert.equal(await r.run(()=>document.querySelector('.megulit-zh,.megulit-ruby')),null);}finally{await r.close();}
+ try{await r.enable({roles:true});await r.wait(()=>reports.some(x=>x.role==='choice'));assert.equal((await r.body()).text,'説明');assert.equal((await r.body()).hidden,false);assert.equal(await r.run(()=>document.querySelector('[data-megulit-hide]')),null);await r.enable({roles:true,embed:true});await r.run(()=>__megulitText.embed?.('説明',{ruby:[[0,2,'せつめい']],zh:'说明'}));await r.page.waitForTimeout(400);assert.equal(await r.run(()=>document.querySelector('.megulit-ruby,.megulit-zh')),null);await r.page.click('[data-event-tag=link]');assert.equal(await r.run(()=>clicked),1);}finally{await r.close();}
 });
 
 domTest('visible engine menu retires body/name snapshots and closing it restores the current message',async()=>{

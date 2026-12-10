@@ -3,25 +3,24 @@
 // validation/skip-rehide.test.cjs: one line read at normal pace, the skip key held for a run of lines, the line the game stops on
 // asked while the key is still down, the key let go, then the next line at normal pace. Every line is the selected stream asking
 // once, as a stream that draws the answer into the game's text layer and never asks again for that line.
-// args: <stream name> <hide|translate> <skipped lines>; stdin: the bridge profile (core HookNative.bridgeProfile).
-// stdout: [{text, reply, requested}] in order; reply null = not answered (waits for the reader), requested = an embedRequest went out.
+// args: <stream name> <skipped lines>; stdin: the bridge profile (core HookNative.bridgeProfile).
+// stdout: [{text, reply}] in order.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
 static class SkipRehideReplay {
- public static void Main(string[] args) { HookBridge.ReplaySkip(args[0], args[1], Int32.Parse(args[2])); }
+ public static void Main(string[] args) { HookBridge.ReplaySkip(args[0], Int32.Parse(args[1])); }
 }
 
 public static partial class HookBridge {
- public static void ReplaySkip(string streamName, string mode, int skipped) {
+ public static void ReplaySkip(string streamName, int skipped) {
   Console.InputEncoding = Console.OutputEncoding = new System.Text.UTF8Encoding(false);
   OutTarget = new StringWriter();
   Pid = 42;
   Connected = Enabled = MemorySaved = true;
   ReplacementEnabled = true;
-  TranslateMode = mode == "translate";
   HookTarget.SetSourceLanguage("ja");
   SessionFileFor = "session.json";
   UnsafeFileFor = "unsafe.json";
@@ -55,13 +54,6 @@ public static partial class HookBridge {
   ask("「次の台詞。普通に読んだ」");
 
   DrainOutput();
-  var requested = new HashSet<string>();
-  foreach (string row in OutTarget.ToString().Split('\n')) {
-   if (String.IsNullOrWhiteSpace(row)) continue;
-   var message = Json.Deserialize<Dictionary<string,object>>(row);
-   if (Equals(message["type"], "embedRequest")) requested.Add(Convert.ToString(message["text"]));
-  }
-  foreach (var r in rows) r["requested"] = requested.Contains((string)r["text"]);
   Console.WriteLine(Json.Serialize(rows));
  }
 }

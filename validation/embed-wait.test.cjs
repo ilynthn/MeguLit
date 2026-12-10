@@ -47,7 +47,7 @@ test('bridge: hide waits at most 100 ms, no fixed sleep before the answer, gener
  assert.match(onAnswer,/SyncEmbedGeneration\(\);[\s\S]*?if\(AnswerFromMemo\(tp,text\)\)return;[\s\S]*?string askedState=AnswerState\(\);/,'after syncing the generation, a cached redraw returns before starting a fresh answer');
  assert.match(b,/static string AnswerState\(\)\{try\{return EmbedStateKey\(\)\+"\|"\+LeaveGen\+"\|"\+Interlocked\.Read\(ref EmbedGen\);\}/,'the memo is bound to the state, LeaveGen and the generation');
  assert.match(b,/Heartbeat\(\);SyncEmbedGeneration\(\);Thread\.Sleep\(40\);/);
- for(const k of ['Selected','ReplacementEnabled','TranslateMode','MarksMode','GlyphAll','SkipHeld','EngineDialogHidden','HookTarget.ChineseText','c.hideOnly'])assert.ok(b.includes('static string EmbedStateKey(){')&&b.slice(b.indexOf('static string EmbedStateKey(){')).split('\n')[0].includes(k),k);
+ for(const k of ['Selected','ReplacementEnabled','MarksMode','GlyphAll','SkipHeld','EngineDialogHidden','HookTarget.ChineseText','c.hideOnly'])assert.ok(b.includes('static string EmbedStateKey(){')&&b.slice(b.indexOf('static string EmbedStateKey(){')).split('\n')[0].includes(k),k);
  assert.match(b,/static void Diagnostic\(string value\)\{DiagQueue\.Enqueue\(/);});
 
 test('the hook reports how long the game thread waited for answers (histogram in the hook diagnostics every 30 s)',()=>{
