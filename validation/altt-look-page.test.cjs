@@ -254,9 +254,11 @@ test('外观: the cards\' page is made once, after the menu has opened, and the 
   await waitFor(cdp,`!document.querySelector('.megulit-cn-dialog')`);
   assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.checkVisibility(),f.contentWindow?.__kept===true])`),[[false,true]],'hidden while the menu is closed, not reloaded');
 
-  /* the next menu on 外观: the same page, shown at once, still following the sliders */
-  await cdp.evaluate(`window.__megulitChinese.toggleGalMenu()`);
-  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`);
+  /* the next menu on 外观: the same page, shown at once, still following the sliders. Its visibility observer never reports here
+     (CI 2026-12-10: on a busy runner its first report came too late and the cards stayed on their plain fill) */
+  await cdp.evaluate(`(()=>{window.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}takeRecords(){return [];}};window.__megulitChinese.toggleGalMenu();})()`);
+  await waitFor(cdp,`!!document.querySelector('${menu} .megulit-look-real[data-ready]')`).catch(async error=>{
+   error.message+=' '+await cdp.evaluate(`JSON.stringify({grid:document.querySelector('${menu} .megulit-look-preview')?.checkVisibility()??null,frames:[...document.querySelectorAll('.megulit-look-real')].map(f=>[f.parentElement?.className,f.hasAttribute('data-ready')])})`);throw error;});
   const again=await cdp.evaluate(`(()=>{const f=[...document.querySelectorAll('.megulit-look-real')];return {count:f.length,kept:f[0]?.contentWindow?.__kept===true,frames:[...new Set(window.__lookPut.map(p=>p.frame))]};})()`);
   assert.deepEqual(again,{count:1,kept:true,frames:[1]},'the second menu shows the same page, not a new one');
   await cdp.evaluate(`(()=>{const i=document.querySelector('${menu} input[data-game-panel=menu][data-game-key=alpha]');i.value='40';i.dispatchEvent(new Event('input',{bubbles:true}));})()`);

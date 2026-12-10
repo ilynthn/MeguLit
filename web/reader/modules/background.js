@@ -520,11 +520,19 @@
   if(!grid||document.body.classList.contains('megulit-panel-preview'))return;
   if(grid.__real){grid.__real();return;}
   const sized=new ResizeObserver(()=>{if(lookPage?.grid===grid)lookPage.update();});sized.observe(grid);
-  /* on screen, the grid is in its menu (a menu opening on 外观 builds the page before it is put in the dialog) */
-  const seen=new IntersectionObserver(entries=>{if(!entries.at(-1)?.isIntersecting)return;seen.disconnect();const dialog=grid.closest('dialog');
+  /* on screen, the grid is in its menu (a menu opening on 外观 builds the page before it is put in the dialog). A page kept from an
+     earlier menu moves in as soon as the grid is shown, without waiting for the observer's first report (on a busy machine that came
+     seconds late and the cards stayed empty) */
+  let entered=false;
+  const enter=()=>{if(entered)return;entered=true;seen.disconnect();const dialog=grid.closest('dialog');
    /* parked as the menu closes (its open attribute goes in the same task as close(); the close event can come after the fold-away removed it) */
    const closed=new MutationObserver(()=>{if(dialog.open)return;closed.disconnect();sized.disconnect();if(lookPage?.grid===grid)lookPage.park();});
-   if(dialog)closed.observe(dialog,{attributes:true,attributeFilter:['open']});(lookPage||=lookPageMake()).enter(grid,dialog);});seen.observe(grid);
+   if(dialog)closed.observe(dialog,{attributes:true,attributeFilter:['open']});(lookPage||=lookPageMake()).enter(grid,dialog);};
+  const seen=new IntersectionObserver(entries=>{if(entries.at(-1)?.isIntersecting)enter();});seen.observe(grid);
+  /* the grid is built before its menu is shown and its page shows during the unfold: look each frame until the menu has finished
+     opening (menu-layout.js: surfacePending, then megulit-menu-enter; about 1.2 s at most), after that the observer covers tab changes */
+  if(lookPage?.kept){const look=n=>{if(entered||!grid.isConnected&&n>0)return;const d=grid.closest('dialog');if(d?.open&&grid.checkVisibility()){enter();return;}
+   if(n>10&&d?.open&&!d.dataset.surfacePending&&!d.classList.contains('megulit-menu-enter')||n>600)return;requestAnimationFrame(()=>look(n+1));};look(0);}
   grid.__real=()=>{if(lookPage?.grid===grid)lookPage.update();};
  }
  function lookPageMake(){
@@ -535,7 +543,9 @@
   const mount=grid=>{frame=document.createElement('iframe');frame.className='megulit-look-real';frame.src='panel-preview.html';frame.tabIndex=-1;frame.title='';frame.setAttribute('aria-hidden','true');frame.setAttribute('inert','');
    frame.addEventListener('load',()=>{delete frame?.dataset.ready;self.update();});grid.append(frame);};
   /* the menu has finished opening (menu-layout.js: surfacePending, then megulit-menu-enter with its unfold), two frames on, then idle */
-  const afterOpening=(dialog,go)=>{const settled=()=>!dialog?.isConnected||!dialog.dataset.surfacePending&&!dialog.classList.contains('megulit-menu-enter')&&!dialog.getAnimations().length;
+  /* bounded: the menu ends its own opening within about 1.2 s (interaction.js 700 ms, menu-layout.js 450 ms); past 1.5 s it starts
+     anyway, and an idle period that does not come is waited for 1 s at most */
+  const afterOpening=(dialog,go)=>{const t0=performance.now(),settled=()=>performance.now()-t0>1500||!dialog?.isConnected||!dialog.dataset.surfacePending&&!dialog.classList.contains('megulit-menu-enter')&&!dialog.getAnimations().length;
    const wait=n=>requestAnimationFrame(()=>!settled()?wait(0):n<2?wait(n+1):requestIdleCallback(go,{timeout:1000}));wait(0);};
   /* the three cards' boxes, in the grid's own pixels (the menu may be scaled as a whole), and the scale that makes a card LOOK_SCREEN tall */
   const layout=grid=>{const thumbs=[...grid.querySelectorAll('[data-look-tile] .megulit-look-thumb')];if(thumbs.length!==3||!thumbs[0].offsetHeight)return null;
@@ -551,12 +561,14 @@
    const win=own.contentWindow,gone=new Promise(r=>win.addEventListener('pagehide',r,{once:true})),hold=p=>Promise.race([p,gone]);
    await hold(view.apply({scene:{home:imageHome(),game:gameImage},panels:gcfg,language:lookLang(),appearance:{vars:Object.fromEntries(THEME_VARS.map(k=>[k,css.getPropertyValue(k).trim()])),colorScheme:getComputedStyle(own).colorScheme}}));
    await hold(view.cells(L.cells));if(own===frame&&own.contentWindow?.__megulitPanelPreview===view)own.dataset.ready='';}}finally{busy=false;}};
-  const self={grid:null,
+  /* moveBefore keeps the frame's document; without it (Chromium before 133) a move reloads it, so the page goes with the menu as before */
+  const keep=typeof Element.prototype.moveBefore==='function';
+  const self={grid:null,get kept(){return keep&&!!frame?.isConnected&&!self.grid;},
    update(){if(!placed())return;want=true;run();},
    enter(grid,dialog){self.grid=grid;
     if(frame?.isConnected){grid.moveBefore(frame,null);self.update();return;}
     frame=null;afterOpening(dialog,()=>{if(self.grid===grid&&grid.isConnected&&!frame)mount(grid);});},
-   park(){self.grid=null;want=false;if(!frame?.isConnected)return;
+   park(){self.grid=null;want=false;if(!frame?.isConnected)return;if(!keep){frame=null;return;}
     if(!shelf){shelf=document.createElement('div');shelf.className='megulit-look-shelf';shelf.hidden=true;document.body.append(shelf);}
     shelf.moveBefore(frame,null);}};
   return self;
