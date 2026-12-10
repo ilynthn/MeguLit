@@ -10,7 +10,8 @@ const { japaneseSearchSpelling } = require('../forms.cjs');
 
 const ORIGIN = 'https://ncode.syosetu.com';
 const API = 'https://api.syosetu.com/novelapi/api/';
-const SITE = { id: 'syosetu', routes: ['proxy', 'direct', 'relay', 'mirror'], gap: 1200 };
+/* lanes：目录翻页、读当前话和预取前后话可以两条同时在路上，每条仍隔 1.2 秒 */
+const SITE = { id: 'syosetu', routes: ['proxy', 'direct', 'relay', 'mirror'], gap: 1200, lanes: 2 };
 const TTL = { search: 10 * 60e3, toc: 60 * 60e3, chapter: 30 * 24 * 60 * 60e3 };
 const MAX_TOC_PAGES = 30;
 
@@ -110,16 +111,22 @@ function create(fetcher) {
       params.set('word', japanese);
       return find();
     },
-    async toc(id) {
+    /* pages：只读前几页（作品页先画第一页的 100 话，其余后补，返回 partial）；
+       known：上次读到的整份目录。第一页和上次一样时，前面已经读满的页不再取，只取最后一页往后（新话只会追加在后面） */
+    async toc(id, { pages: limit = MAX_TOC_PAGES, known = [] } = {}) {
       const ncode = ncodeOf(id);
       if (!ncode) throw Error('WEBNOVEL_BAD_ID');
       const first = parseToc((await get(`${ORIGIN}/${ncode}/`, TTL.toc)).body, ncode);
-      const pages = Math.min(first.last, MAX_TOC_PAGES);
-      for (let page = 2; page <= pages; page++) {
-        first.chapters.push(...parseToc((await get(`${ORIGIN}/${ncode}/?p=${page}`, TTL.toc)).body, ncode).chapters);
-      }
-      return { source: 'syosetu', id: ncode, title: first.title, author: first.author, chapters: first.chapters,
-        truncatedToc: first.last > MAX_TOC_PAGES, url: `${ORIGIN}/${ncode}/` };
+      const all = Math.min(first.last, MAX_TOC_PAGES);
+      const pages = Math.min(all, Math.max(1, limit));
+      const per = first.chapters.length;
+      const same = per && known.length >= per && first.chapters.every((chapter, i) => known[i]?.id === chapter.id && known[i]?.title === chapter.title);
+      const full = same ? Math.min(Math.floor(known.length / per), pages) : 1;
+      const rest = [];
+      for (let page = full + 1; page <= pages; page++) rest.push(get(`${ORIGIN}/${ncode}/?p=${page}`, TTL.toc).then(({ body }) => parseToc(body, ncode).chapters));
+      const chapters = [...(same ? known.slice(0, full * per) : first.chapters), ...(await Promise.all(rest)).flat()];
+      return { source: 'syosetu', id: ncode, title: first.title, author: first.author, chapters,
+        truncatedToc: first.last > MAX_TOC_PAGES, ...(pages < all ? { partial: true } : {}), url: `${ORIGIN}/${ncode}/` };
     },
     async chapter(id, chapterId) {
       const ncode = ncodeOf(id);

@@ -18,9 +18,10 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-stage { position: absolute; inset: 0; display: grid; place-items: center; padding: 52px 24px 44px; box-sizing: border-box; }
 .nwb-book { display: grid; place-items: center; }
 .nwb-sheet { position: relative; display: flex; }
-.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); perspective: 3400px; transform-style: preserve-3d; }
-.nwb-slot[data-side="left"] { perspective-origin: 100% 50%; }
-.nwb-slot[data-side="right"] { perspective-origin: 0 50%; }
+/* 同一话换正文时旧的那一版叠在新的上面淡出（novel-web-book.js crossFade）：两张占同一格 */
+.nwb-book > .nwb-sheet { grid-area: 1 / 1; }
+.nwb-sheet-leaving { z-index: 1; pointer-events: none; }
+.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); }
 
 /* ---------- 一页纸 ---------- */
 .nwb-page {
@@ -94,6 +95,12 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-row p { margin: 0; }
 .nwb .nw-ja { color: var(--ink); font-family: var(--nwb-font-ja); }
 .nwb .nw-zh { color: var(--ink-2); font-family: var(--nwb-font-zh); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; letter-spacing: .02em; }
+/* 语言显示（✦ → 译文）：排在前面的语言是正文——正文字号、正文颜色、正文行距；跟在后面的小一号、颜色淡一点。
+   2026-12-08 店主：选「中文」时中文还是小号灰色译文样，选「中日」时日文还是大号——主次要跟着选的走，字号跟着「排版」里的字号 */
+.nwb[data-lang="zh"] .nw-zh, .nwb[data-lang="zhja"] .nw-zh { color: var(--ink); font-size: 1em; line-height: var(--nwb-lh); letter-spacing: var(--nwb-track); margin-block-start: 0; }
+.nwb[data-lang="zhja"] .nw-ja { color: var(--ink-2); font-size: .84em; line-height: calc(var(--nwb-lh) * .96); margin-block-start: .25em; }
+/* 主次选「并列」：两种语言一样大、一样深 */
+.nwb[data-weight="even"]:is([data-lang="jazh"], [data-lang="zhja"]) :is(.nw-ja, .nw-zh) { color: var(--ink); font-size: 1em; line-height: var(--nwb-lh); }
 .nwb[data-indent="on"] .nw-row p { text-indent: 1em; }
 .nwb[data-indent="on"] .nw-row p[data-cont] { text-indent: 0; }
 /* 段落被切到下一页：本页这半截的最后一行照常靠起始边，不两端撑开 */
@@ -102,7 +109,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-from { display: none; }
 /* MeguLit 补译的句子：不加文字，只稍淡一点；来源写在目录和阅读设置里 */
 .nwb .nw-zh[data-from="megulit"] { opacity: .78; }
-/* 机器翻译的状态灯：句末一个 4px 的小点，颜色很淡；默认不出现，阅读设置里开了才有，悬停显示「机器翻译」 */
+/* 机器翻译的状态灯：句末一个 4px 的小点，颜色很淡；默认不出现，✦ → 译文里开了才有，悬停显示「机器翻译」 */
 .nwb .nw-mt { display: inline-block; inline-size: 4px; block-size: 4px; border-radius: 50%; background: currentColor; opacity: .3; margin-inline-start: .5em; vertical-align: middle; text-indent: 0; }
 .nwb .nw-muted { margin: 0; margin-block-end: 1em; font-size: .7em; color: var(--ink-2); text-indent: 0; }
 .nwb .nw-error { margin: 0; margin-block-end: 1em; font-size: .78em; line-height: 1.7; color: var(--ink); text-indent: 0; white-space: pre-line; }
@@ -114,6 +121,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-img summary { cursor: pointer; color: var(--ink-2); font-size: .8em; }
 .nwb .rd-t { cursor: pointer; }
 .nwb ruby rt { font-size: .5em; letter-spacing: 0; color: var(--ruby); }
+/* 注音还没回来时占位的注音（web/novel-web.js plainJaHtml）：只占行高，不显示、不能选 */
+.nwb ruby rt[data-hold] { visibility: hidden; user-select: none; }
 .nwb ::highlight(mg-lookup) { background: color-mix(in srgb, var(--accent) 34%, transparent); }
 /* 不透明的底色（主题色预先混进纸色）：注音词和旁边的字各自的选区框会叠一点，半透明时叠出深色竖缝，不透明时连成一片 */
 .nwb ::selection { background: color-mix(in srgb, var(--accent) 30%, var(--paper)); }
@@ -147,32 +156,34 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb[data-view="flow"] .nw-img img { max-height: none; }
 .nwb[data-writing="v"][data-view="flow"] .nw-img img { max-width: none; max-height: calc(100vh - 220px); }
 
-/* ---------- 翻页热区：只在页边，不压正文 ---------- */
+/* ---------- 翻页热区：从窗口边到书页外侧的留白，不压正文 ----------
+   热区本身不画任何东西：书本视图里悬停是页角掀起（卷页预览），没有页角可掀时才出一个圆形箭头。
+   键盘焦点用统一的金色焦点环，画在热区落在书页留白里的那一条上，不出书页。 */
 .nwb-edge {
-  position: absolute; top: 52px; bottom: 44px; z-index: 3; width: var(--nwb-edge, 56px); padding: 0; border: 0; background: transparent;
-  display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .2s ease;
+  position: absolute; top: var(--nwb-edge-top, 52px); height: var(--nwb-edge-h, calc(100% - 96px)); z-index: 3; width: var(--nwb-edge, 56px);
+  padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer;
+  outline: none !important; touch-action: none; -webkit-user-select: none; user-select: none;
 }
 .nwb-edge[data-nwb-edge="left"] { left: 0; }
 .nwb-edge[data-nwb-edge="right"] { right: 0; }
-.nwb-edge:hover { opacity: 1; }
 .nwb-edge span {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da);
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da); opacity: 0; transition: opacity .2s ease;
   background: rgba(30, 22, 25, .55); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(240, 229, 218, .14), 0 8px 20px -8px rgba(0, 0, 0, .6);
 }
+.nwb-edge[data-chip]:hover span { opacity: 1; }
+.nwb-edge::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: max(10px, calc(var(--nwb-edge-in, 24px) - 4px)); border-radius: 6px; pointer-events: none; }
+.nwb-edge[data-nwb-edge="left"]::after { right: 2px; }
+.nwb-edge[data-nwb-edge="right"]::after { left: 2px; }
+.nwb-edge:focus-visible::after { outline: var(--mgc-focus, 2px solid var(--mgc-gold, #d6a434)); outline-offset: -2px; }
+/* 全站的键盘焦点规则（controls-b.css，8 个 :not(#id) 加 !important）会把金框和光晕画在整个按钮上；热区这个按钮从窗口边一直到书页里，
+   框就盖住了书页一条边。这里用更高的优先级关掉热区自己的框，焦点只画在上面那一条上。 */
+html:not(#nwb1):not(#nwb2):not(#nwb3):not(#nwb4):not(#nwb5):not(#nwb6):not(#nwb7):not(#nwb8):not(#nwb9) body .nwb .nwb-edge:is(:focus, :focus-visible, :hover, :active) { outline: none !important; box-shadow: none !important; }
 
-/* ---------- 卷页 ---------- */
-.nwb-leaf { position: absolute; inset: 0; z-index: 2; transform-style: preserve-3d; will-change: transform; }
-.nwb-leaf[data-hinge="left"] { transform-origin: 0 50%; }
-.nwb-leaf[data-hinge="right"] { transform-origin: 100% 50%; }
-.nwb-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 22px -6px rgba(0, 0, 0, .35); }
-.nwb-face-back { transform: rotateY(180deg); }
-.nwb-face > .nwb-page { position: absolute; inset: 0; }
-.nwb-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.nwb-leaf[data-hinge="left"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="right"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(270deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="left"] .nwb-face-back .nwb-shade { background: linear-gradient(90deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-leaf[data-hinge="right"] .nwb-face-back .nwb-shade { background: linear-gradient(270deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-cast { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .12) 60%, rgba(0, 0, 0, .3)); }
+/* ---------- 卷页：几何和样式在 web/novel-page-curl.js / novel-page-curl.css，这里只给纸色和暗色下的高光 ---------- */
+.nwb { --page-curl-paper: var(--paper); --page-curl-grain: var(--nwb-noise); --page-curl-grain-alpha: var(--nwb-texture); }
+.nwb[data-dark="on"] { --page-curl-hi: .16; }
+/* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击 */
+.nwb-sheet[data-turning] > .nwb-slot > .nwb-page { pointer-events: none; }
 
 /* ---------- 毛玻璃控件 ---------- */
 .nwb-glass {
@@ -229,7 +240,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 
 /* 底栏：上一话 / 本话进度 / 下一话 */
 .nwb-bottom {
-  position: absolute; left: 50%; bottom: 10px; z-index: 6; width: min(780px, calc(100% - 24px)); box-sizing: border-box;
+  /* 左右不盖到页边热区上（--nwb-edge 是热区的宽度）：底栏浮出来的时候四个页角也抓得到 */
+  position: absolute; left: 50%; bottom: 10px; z-index: 6; width: min(780px, calc(100% - 24px), max(300px, calc(100% - 2 * var(--nwb-edge, 56px) - 8px))); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 5px;
   opacity: 0; visibility: hidden; transform: translate(-50%, 6px);
   transition: opacity .22s ease, transform .26s var(--mgc-ease, ease), visibility 0s linear .26s;
@@ -281,18 +293,27 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 /* 设置面板的分段选择在 384px 里挤：这一种侧栏宽一点（面板浮着时内容区约 420px） */
 .nwb-drawer[data-kind="megulit"] { width: min(440px, calc(100% - 24px)); }
 .nwb-note { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: var(--mgc-ink-3, #8f8178); }
-.nwb-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, .26); }
-.nwb-seg button {
-  display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 34px; padding: 6px; border: 0; border-radius: 8px;
+.nwb-seg { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, .26); }
+.nwb-seg > button {
+  position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 5px 6px; border: 0; border-radius: 8px;
   background: transparent; color: var(--mgc-ink-2, #b8a69a); font: 500 12.5px/1.25 var(--mgc-ui, sans-serif); text-align: center; cursor: pointer;
-  transition: background .18s ease, color .18s ease, box-shadow .18s ease;
+  transition: color .2s ease;
 }
-.nwb-seg button small { font-size: 10.5px; font-weight: 400; line-height: 1.4; color: var(--mgc-ink-3, #8f8178); }
-.nwb-seg button:hover { color: var(--mgc-ink, #f0e5da); }
-.nwb-seg button[aria-pressed="true"] {
-  color: var(--mgc-ink, #f0e5da); background: linear-gradient(180deg, rgba(240, 229, 218, .14), rgba(240, 229, 218, .06));
+.nwb-seg > button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nwb-seg > button svg { width: 16px; height: 16px; }
+.nwb-seg > button:hover:not(:disabled) { color: var(--mgc-ink, #f0e5da); }
+.nwb-seg > button[aria-pressed="true"] { color: var(--mgc-ink, #f0e5da); }
+.nwb-seg > button:disabled { opacity: .38; cursor: default; }
+/* 选中的底块：单独一块，换选项时滑过去（novel-seg.js 摆位置），中途再点从当前位置转向 */
+.nwb-seg-thumb {
+  position: absolute; left: 0; top: 0; z-index: 0; width: 0; height: 0; border-radius: 8px; opacity: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(240, 229, 218, .14), rgba(240, 229, 218, .06));
   box-shadow: inset 0 0 0 1px rgba(217, 69, 80, .42), 0 0 14px -6px rgba(200, 50, 60, .65);
+  transition: transform .2s cubic-bezier(.3, .7, .2, 1), width .2s cubic-bezier(.3, .7, .2, 1), height .2s ease, opacity .15s ease;
 }
+.nwb-seg-thumb[data-still] { transition: none; }
+.nwb-seg:has(> button[aria-pressed="true"]:disabled) .nwb-seg-thumb { opacity: .4 !important; }
+.nwb-seg-note { margin: 7px 2px 0; }
 .nwb-tabs { margin: 0 18px 10px; }
 .nwb-field { display: grid; grid-template-columns: 66px minmax(0, 1fr) 56px 26px; gap: 8px; align-items: center; min-height: 34px; font-size: 12.5px; color: var(--mgc-ink-2, #b8a69a); }
 .nwb-field input { width: 100%; accent-color: var(--mgc-red, #c8323c); }
@@ -357,8 +378,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   .nwb-top-main { max-width: calc(100% - 170px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge { transition: none; }
+  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge span { transition: none; }
   .nwb-hint { animation: none; }
+  .nwb-seg-thumb, .nwb-seg > button, .nwb-swatch, .nwb-stepper button, .nwb-link, .nwb input.switch[type="checkbox"], .nwb input.switch[type="checkbox"]::before { transition: none; }
 }
 .nwb-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(240, 229, 218, .07); }
 .nwb-open .nwb-btn { border-color: rgba(240, 229, 218, .12); font-size: 12px; }
@@ -380,7 +402,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 @media (prefers-reduced-motion: reduce) { .nwb .nwb-pending::before { animation: none; } }
 
 /* 阅读主题：每张卡是一小页纸的实时预览，下面是名字和出处 */
-.nwb-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.nwb-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .nwb-theme {
   display: grid; gap: 6px; padding: 6px 6px 8px; border-radius: 11px; border: 1px solid rgba(240, 229, 218, .1);
   background: rgba(0, 0, 0, .18); color: var(--mgc-ink, #f0e5da); text-align: left; cursor: pointer; min-width: 0;
@@ -389,7 +411,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-theme:hover { border-color: rgba(217, 69, 80, .38); }
 .nwb-theme[aria-pressed="true"] { border-color: rgba(217, 69, 80, .6); background: rgba(240, 229, 218, .06); box-shadow: 0 0 16px -6px rgba(200, 50, 60, .7); }
 .nwb-theme-page {
-  position: relative; display: grid; gap: 2px; padding: 12px 10px 9px; border-radius: 7px; overflow: hidden;
+  position: relative; display: grid; gap: 2px; padding: 10px 9px 9px; border-radius: 7px; overflow: hidden;
   background: var(--t-paper); color: var(--t-ink); box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .18);
 }
 .nwb-theme-ja { font: 500 13px/1.75 var(--nwb-font-ja, serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -397,7 +419,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-theme-zh { font: 11px/1.5 var(--nwb-font-zh, serif); color: var(--t-tr); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nwb-theme-page i { position: absolute; left: 10px; bottom: 5px; width: 22px; height: 2px; border-radius: 2px; background: var(--t-accent); }
 .nwb-theme b { padding: 0 3px; font: 600 12.5px/1.3 var(--mgc-ui, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nwb-theme small { padding: 0 3px; font-size: 10.5px; line-height: 1.45; color: var(--mgc-ink-3, #8f8178); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nwb-theme small { padding: 0 3px; font-size: 10.5px; line-height: 1.45; color: var(--mgc-ink-3, #8f8178); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nwb-theme-mine { display: grid; gap: 4px; min-width: 0; }
 .nwb-theme-actions { display: flex; gap: 2px; }
 .nwb-theme-actions .nwb-btn { min-height: 26px; padding: 0 7px; font-size: 11.5px; }
@@ -415,3 +437,70 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-contrast [data-ok="false"] { color: #ff9aa0; }
 .nwb-theme-full { color: #ff9aa0; margin-top: 10px; }
 .nwb-theme-import { display: grid; gap: 8px; justify-items: end; }
+
+/* ---------- 阅读设置一级（Aa）：一屏放下，常调的几样 ---------- */
+.nwb-aa section { padding: 10px 0; }
+.nwb-aa-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nwb-aa-line h3 { margin: 0; }
+section.nwb-aa-line h3 { cursor: help; }
+.nwb-aa-value { font-size: 12px; color: var(--mgc-ink-2, #b8a69a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 主题色块：纸色底、正文色字，悬停写名字和出处 */
+.nwb-swatches { display: flex; gap: 5px; margin-top: 10px; padding: 3px 2px 6px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgba(240, 229, 218, .2) transparent; }
+.nwb-swatch {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 0; background: var(--t-paper); color: var(--t-ink); font: 600 13px/1 var(--nwb-font-ja, serif);
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .3), 0 3px 8px rgba(0, 0, 0, .3);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.nwb-swatch[data-gap] { margin-left: 8px; }
+.nwb-swatch:hover { transform: translateY(-1px); }
+.nwb-swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .3), 0 0 0 2px #1d1517, 0 0 0 3.5px var(--mgc-red, #c8323c), 0 0 14px -2px rgba(200, 50, 60, .7); }
+/* 字号：A− 数值 A+ */
+.nwb-stepper { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, .26); }
+.nwb-stepper button {
+  display: grid; place-items: center; width: 52px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent;
+  color: var(--mgc-ink, #f0e5da); font-family: var(--mgc-serif, serif); cursor: pointer; transition: background .2s ease;
+}
+.nwb-stepper button:hover:not(:disabled) { background: rgba(240, 229, 218, .1); }
+.nwb-stepper button:disabled { opacity: .3; cursor: default; }
+.nwb-a-small { font-size: 12px; }
+.nwb-a-large { font-size: 19px; }
+.nwb-stepper output { min-width: 46px; text-align: center; font: 500 12px/1 var(--mgc-ui, sans-serif); font-variant-numeric: tabular-nums; color: var(--mgc-ink-2, #b8a69a); }
+.nwb-aa-pair { display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; margin-top: 12px; }
+.nwb-aa-pair h3 { margin-bottom: 7px; }
+.nwb-aa .nwb-aa-more { display: grid; gap: 2px; padding: 8px 0; }
+.nwb-aa-more .nwb-mg-entry { padding-block: 9px; }
+.nwb-aa-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(240, 229, 218, .07); }
+/* 文字链接：小号、无边框，悬停变亮 */
+.nwb-link {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 6px; margin-left: -6px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--mgc-ink-2, #b8a69a); font: 500 12px/1.3 var(--mgc-ui, sans-serif); text-align: left; cursor: pointer; transition: color .2s ease, background .2s ease;
+}
+.nwb-link svg { width: 14px; height: 14px; }
+.nwb-link:hover { color: var(--mgc-ink, #f0e5da); background: rgba(240, 229, 218, .06); }
+.nwb-aa-foot .nwb-link:last-child { margin-left: 0; margin-right: -6px; }
+
+/* 开关：和设置页同一种（controls-b.css 的 input.switch 在主程序里会盖过这里；这里是同样子的底） */
+.nwb-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; padding: 8px 0 2px; cursor: pointer; }
+.nwb-toggle span { display: grid; gap: 2px; min-width: 0; }
+.nwb-toggle b { font: 500 12.5px/1.35 var(--mgc-ui, sans-serif); color: var(--mgc-ink, #f0e5da); }
+.nwb-toggle small { font-size: 11.5px; line-height: 1.5; color: var(--mgc-ink-3, #8f8178); }
+.nwb input.switch[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 42px; height: 22px; margin: 0; border-radius: 11px; cursor: pointer;
+  background: rgba(240, 229, 218, .14); border: 1px solid rgba(240, 229, 218, .3); transition: background-color .2s ease, border-color .2s ease;
+}
+.nwb input.switch[type="checkbox"]::before {
+  content: ""; position: absolute; top: 4px; left: 5px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--mgc-ink-2, #b8a69a);
+  transition: transform .2s ease, background-color .2s ease;
+}
+.nwb input.switch[type="checkbox"]:checked { background: var(--mgc-red, #c8323c); border-color: var(--mgc-red, #c8323c); }
+.nwb input.switch[type="checkbox"]:checked::before { transform: translateX(19px) rotate(45deg); background: #fff; }
+
+/* ✦ → 译文 */
+.nwb-source-detail { margin: 8px 2px 4px; font-size: 12px; line-height: 1.6; color: var(--mgc-ink-2, #b8a69a); }
+.nwb-bi-page .nwb-note { margin-top: 6px; }
+.nwb-bi-page .nwb-link { margin-top: 2px; }
+.nwb-bi-page .nwb-link svg:last-child { width: 12px; height: 12px; opacity: .7; }
+/* 排版里的小分段（页面大小、比例、每屏页数、翻页步长）：同一种滑块，矮一点 */
+.nwb-seg-small > button { min-height: 28px; padding: 4px 6px; font-size: 12px; }
+.nwb-bi-links { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; }

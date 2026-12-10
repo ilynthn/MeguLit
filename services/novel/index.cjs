@@ -33,6 +33,8 @@ function pdfBattery() {
   });
 }
 
+const bookContext = ({ db, root, runtime }) => ({ db, root, folder: runtime?.folder || require('node:path').join(root, 'data', 'config') });
+
 async function dispatch(request, ctx) {
   const { db, root, runtime } = ctx;
 
@@ -141,6 +143,17 @@ async function dispatch(request, ctx) {
     }
     case 'novel_bilingual':
       return bilingual.chapter(db, root, String(request.id || ''), request.index);
+    /* 无汉化的书用用户自己配置的翻译 API 翻译，书本档案随每段发送（services/novel/book-translate.cjs） */
+    case 'novel_translation_status':
+      return require('./book-translate.cjs').status(bookContext(ctx), request);
+    case 'novel_translate':
+      return require('./book-translate.cjs').translate(bookContext(ctx), request, { log: line => { try { runtime?.log?.(line); } catch {} } });
+    case 'novel_book_memory':
+      return require('./book-translate.cjs').profile(bookContext(ctx), request);
+    case 'novel_book_memory_edit':
+      return require('./book-translate.cjs').edit(bookContext(ctx), request);
+    case 'novel_book_memory_generate':
+      return require('./book-translate.cjs').regenerate(bookContext(ctx), request);
     case 'novel_find':
       return library.findInBook(db, root, String(request.id || ''), request);
     case 'novel_online_search':
@@ -204,7 +217,8 @@ async function dispatch(request, ctx) {
     }
     case 'novel_web_work': {
       const result = await webnovel.work(root, request, ctx.web);
-      if (result.ja) result.shelfId = library.syncRemote(db, 'syosetu', result.ja);
+      /* 只取了目录第一页（partial）或上一次存的结果（cached）时不改书架上的章节表 */
+      if (result.ja) result.shelfId = result.partial || result.ja.partial || result.cached ? library.remoteBook(db, 'syosetu', result.ja.id) : library.syncRemote(db, 'syosetu', result.ja);
       return result;
     }
     case 'novel_web_shelf': {

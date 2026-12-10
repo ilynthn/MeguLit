@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 卷页（web/novel-page-curl.js），网文书本视图和本地书阅读器共用。
+   .page-curl 是一页纸那么大的一块，放在那一页的位置上；.page-curl-frame 的原点在折线上、x 轴朝翻口；
+   两个 .page-curl-half 是折线两侧的裁剪框：out 一侧是折线外面（新页、或还没被盖住的旧页，和落在上面的影子），
+   in 一侧是装订边到折线（还没折过去的那部分纸，和折过来的纸背）。里面的 .page-curl-hold 用反变换把书页摆回原位。
+   每一帧只改 transform 和 opacity。
+   阅读器给的变量：--page-curl-paper 纸背的颜色；--page-curl-hi 卷边高光的强度（暗色纸调低）；
+   --page-curl-grain / --page-curl-grain-alpha 纸纹图案和浓淡（不给就用这里的细纹）。 */
+.page-curl { position: absolute; left: 0; top: 0; width: var(--page-curl-w); height: var(--page-curl-h); z-index: 2; pointer-events: none; }
+/* 单页：纸背翻过装订边就看不见了 */
+.page-curl[data-single][data-hinge="left"] { clip-path: inset(-600px -600px -600px 0); }
+.page-curl[data-single][data-hinge="right"] { clip-path: inset(-600px 0 -600px -600px); }
+.page-curl-frame { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+/* --page-curl-r：从折线上的原点出发，纸（连同翻过去的那一面和影子）够得着的最远距离，裁剪框只开这么大 */
+.page-curl-half { position: absolute; top: calc(-1 * var(--page-curl-r)); width: var(--page-curl-r); height: calc(2 * var(--page-curl-r)); overflow: hidden; }
+/* 折线外面那一侧往折线里面多伸 1px，折线上不露出底下的细缝 */
+.page-curl-half[data-half="out"] { left: -1px; }
+.page-curl-half[data-half="in"] { left: calc(-1 * var(--page-curl-r)); }
+.page-curl-hold { position: absolute; top: var(--page-curl-r); width: var(--page-curl-w); height: var(--page-curl-h); transform-origin: 0 0; will-change: transform; }
+.page-curl-half[data-half="out"] > .page-curl-hold { left: 1px; }
+.page-curl-half[data-half="in"] > .page-curl-hold { left: var(--page-curl-r); }
+.page-curl-under, .page-curl-paper { position: absolute; inset: 0; overflow: hidden; }
+.page-curl-paper { background-color: var(--page-curl-paper, #f4ecdb); }
+/* 纸纹：白纸的纸背也是纸，不是一块平涂的颜色 */
+.page-curl-paper::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--page-curl-grain-alpha, .55);
+  background-image: var(--page-curl-grain, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .32 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"));
+}
+/* 透过来的正面：纸背上隐约看得到正面的字，左右反过来、很淡；只留字和图，正面那一页的底色、纸纹、书脊阴影都不要 */
+.page-curl-through { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transform: scaleX(-1); opacity: var(--page-curl-through, .075); }
+.page-curl-through *, .page-curl-through *::before, .page-curl-through *::after { background: none !important; box-shadow: none !important; }
+.page-curl-drop { position: absolute; inset: 0; box-shadow: 0 0 34px 2px rgba(0, 0, 0, .42), 0 0 7px rgba(0, 0, 0, .3); will-change: opacity; }
+/* 纸背比正面暗一点（约 5%）：背着光 */
+.page-curl-tint { position: absolute; inset: 0; background: rgba(24, 16, 8, var(--page-curl-dim, .055)); }
+.page-curl-cast, .page-curl-gloss { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform, opacity; }
+.page-curl-cast::before, .page-curl-gloss::before { content: ""; position: absolute; left: 0; top: calc(-1 * var(--page-curl-r)); width: 100px; height: calc(2 * var(--page-curl-r)); }
+/* 卷起的纸投在底下那页上的影子：贴着折线最深 */
+.page-curl-cast::before { background: linear-gradient(90deg, rgba(0, 0, 0, .56), rgba(0, 0, 0, .3) 18%, rgba(0, 0, 0, .12) 50%, rgba(0, 0, 0, .04) 78%, transparent); }
+/* 卷边是一段圆柱（宽度跟着卷曲半径，见 novel-page-curl.js）：贴着折线是背光的暗面，往里转到朝光的一面是高光，
+   再往里是圆柱下半的一道浅影，然后回到平的纸背；圆柱上的字随着弯过去被压扁看不清，用一层纸色从折线往里慢慢退掉 */
+.page-curl-gloss::before {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .34), rgba(0, 0, 0, .16) 7%, rgba(0, 0, 0, .03) 16%, rgba(255, 255, 255, var(--page-curl-hi, .5)) 33%, rgba(255, 255, 255, calc(var(--page-curl-hi, .5) * .35)) 48%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, .09) 74%, rgba(0, 0, 0, .03) 88%, transparent),
+    linear-gradient(90deg, color-mix(in srgb, var(--page-curl-paper, #f4ecdb) 96%, transparent), color-mix(in srgb, var(--page-curl-paper, #f4ecdb) 82%, transparent) 22%, color-mix(in srgb, var(--page-curl-paper, #f4ecdb) 32%, transparent) 42%, transparent 62%);
+}

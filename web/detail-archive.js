@@ -89,9 +89,16 @@ function ensureStyle() {
 
 const POLL_MS = 5000;
 
-export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, pollMs = POLL_MS }) {
+/* labels: 书本档案（web/book-archive.js）换掉标题和「正在从剧本生成」之类只属于游戏的说法，其余照用。
+   errors 按条合并：只换几条错误文案时，其余错误码照样有文字（整个盖掉会让保存失败弹出 undefined） */
+export function archiveText(locale = 'zh', labels = {}) {
+  const base = copy[locale] || copy.zh;
+  return { ...base, ...labels, errors: { ...base.errors, ...labels.errors } };
+}
+
+export function mountArchive(target, { api, gameId, locale = 'zh', esc, toast, pollMs = POLL_MS, labels = {} }) {
   ensureStyle();
-  const t = copy[locale] || copy.zh;
+  const t = archiveText(locale, labels);
   let alive = true, state = null, kind = 'characters', showDeleted = false, editing = null, timer = 0, busy = false, polls = 0;
   const fields = () => kind === 'characters' ? CHARACTER_FIELDS : TERM_FIELDS;
   const list = () => kind === 'characters' ? state.characters : state.terms;

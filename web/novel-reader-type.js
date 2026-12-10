@@ -49,6 +49,29 @@ export function hasFont(family) {
   } catch { return false; }
 }
 
+/* 一串 font-family 里真正会用上的网页字体（MeguLit 自带、导入的）：排在它前面的字体本机都没装时才轮到它。
+   分页前先把它载完：不然先按回退字体排好，字体到了字形一换，各段高度就变了、版面跳一下
+   （CI 机器没有 Yu Mincho：先按 Yu Gothic 排，再换成 MeguLit Serif，第一段高了几像素）。
+   前面的系统字体装着时不载（Chrome 的 document.fonts.load 会把列出来的网页字体都载上，6 MB 白载） */
+const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|emoji|math)$/i;
+const installed = new Map();
+export async function loadUsedFonts(families) {
+  const faces = [...(document.fonts || [])];
+  const jobs = [];
+  for (const list of families) {
+    for (const raw of String(list || '').match(/"[^"]*"|'[^']*'|[^,]+/g) || []) {
+      const family = raw.trim().replace(/^["']|["']$/g, '');
+      if (!family) continue;
+      const own = faces.filter(face => face.family.replace(/^["']|["']$/g, '') === family);
+      if (own.length) { jobs.push(...own.filter(face => face.status !== 'loaded').map(face => face.load().catch(() => null))); break; }
+      if (GENERIC.test(family)) break;
+      if (!installed.has(family)) installed.set(family, hasFont(family));
+      if (installed.get(family)) break;
+    }
+  }
+  await Promise.all(jobs);
+}
+
 let systemList;
 export async function systemFonts() {
   if (systemList) return systemList;

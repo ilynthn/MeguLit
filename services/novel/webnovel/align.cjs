@@ -13,6 +13,7 @@
    线索和文字分开，是为了金标准夹具可以只存线索（validation/fixtures/novel-align），不存正文。
    参数都用金标准校准过（tools/novel-align-eval.cjs），改参数前后各跑一遍。 */
 const { simplify } = require('../forms.cjs');
+const { memo } = require('./match.cjs');
 
 /* ---------- 切句 ---------- */
 const OPEN = '「『“‘';
@@ -169,8 +170,17 @@ const size = text => Math.max(1, (text.match(KANA_OR_HAN) || []).length + (text.
 const solidToken = token => 'ub#ahgn'.includes(token[0]);
 const bonusToken = token => token[0] === 'g' || token[0] === 'f';
 
+/* 同一句在一次阅读里要对齐好几回（只要原文的请求、带中文版的请求、预取下一话、候选章各比一次）：
+   一句的线索按「语言 + 原文」记下来只算一次（match.cjs 的 memo，到上限整个清掉）。
+   tokens 之后会被并进辞书和专名的记号（lexicon、prepare），每次给一份新的 */
+const featuresOnce = memo(key => featuresOf(key.slice(3), key.slice(0, 2)));
+const features = (text, lang) => {
+  const saved = featuresOnce(lang + '\u0000' + text);
+  return { ...saved, tokens: [...saved.tokens] };
+};
+
 /* 一句的线索：tokens 是不透明的记号（两边相等才算对上），夹具里除了第一个字母都换成哈希 */
-function features(text, lang) {
+function featuresOf(text, lang) {
   const plain = String(text).normalize('NFKC');
   const folded = simplify(plain);
   const tokens = new Set();

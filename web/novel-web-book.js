@@ -5,8 +5,10 @@
    换字号、换窗口、换字体都重新分页，用「这一页第一块的序号」找回原来的位置。
    控件按桌面阅读软件的习惯放：右上角常驻一组低调的图标（目录、阅读设置、点读与翻译设置、全屏），
    鼠标移到顶边 / 底边才浮出完整的顶栏 / 底栏，正文上的点击只留给点读和选句。 */
-import { BUNDLED, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
+import { BUNDLED, loadUsedFonts, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
 import { bindTextLookup, lookupHost } from './lookup-host.js';
+import { bindPageCurlEdges, openPageCurl } from './novel-page-curl.js';
+import { placeSeg, placeSegs, pressSeg, segHtml } from './novel-seg.js';
 import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
 
 export const VIEWS = ['book', 'flow', 'doc'];
@@ -72,7 +74,7 @@ export function cleanBookPrefs(prefs, saved = {}) {
 const text = {
   zh: {
     toc: '目录', settings: '阅读设置', megulit: '点读与翻译设置', megulitHelp: '翻译、学习、语音、外观',
-    mgTabs: { translate: ['翻译', '翻译引擎、API Key、结合前文'], learn: ['学习', '释义语言、分词注音、Anki 制卡'], voice: ['语音', '朗读的声音、音量语速、自动朗读'], misc: ['外观', '点读框和面板的样子、快捷胶囊'] }, mgBack: '返回点读与翻译设置',
+    mgTabs: { translate: ['翻译', '翻译引擎、API Key、结合前文'], bilingual: ['译文', '这本书用哪种译文，日文中文怎么排'], learn: ['学习', '释义语言、分词注音、Anki 制卡'], voice: ['语音', '朗读的声音、音量语速、自动朗读'], misc: ['外观', '点读框和面板的样子、快捷胶囊'] }, mgBack: '返回点读与翻译设置',
     fullscreen: '全屏', exitFullscreen: '退出全屏', prevChapter: '上一话', nextChapter: '下一话', prevPage: '上一页', nextPage: '下一页',
     chapterOf: (a, b) => `第 ${a} 话 · 共 ${b} 话`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: '在这一话里跳页',
     view: '阅读模式', views: { book: '真实书本', flow: '瀑布流', doc: '普通文档' },
@@ -98,16 +100,26 @@ const text = {
     themeFull: n => `自己的主题最多 ${n} 套，先删掉几套再新建或导入。`,
     contrastOf: (label, n, ok) => `${label}对比度 ${n}:1${ok ? '' : '（偏低，长时间读会累）'}`, mine: '自定义', copyOf: name => `${name} 副本`,
     bilingual: '对照', keys: '快捷键',
-    keyList: [['← →', '翻页（跟着翻页方向）'], ['PageUp / PageDown / 空格', '上一页 / 下一页'], ['滚轮', '翻页（瀑布流里是滚动）'], ['T', '目录'], ['S', '阅读设置'], ['M', '点读与翻译设置'], ['F', '全屏'], ['Ctrl + 滚轮 / Ctrl + = / Ctrl + −', '调整当前模式的整体大小'], ['Ctrl + 0', '整体大小适应窗口'], ['Esc', '关掉抽屉'], ['1 / 2', '切换译文来源']],
+    keyList: [['← →', '翻页（跟着翻页方向）'], ['PageUp / PageDown / 空格', '上一页 / 下一页'], ['滚轮', '翻页（瀑布流里是滚动）'], ['T', '目录'], ['S', '阅读设置'], ['M', '点读与翻译设置'], ['F', '全屏'], ['Ctrl + 滚轮 / Ctrl + = / Ctrl + −', '调整当前模式的整体大小'], ['Ctrl + 0', '整体大小适应窗口'], ['Esc', '关掉抽屉'], ['1 / 2', '本书译文：哔哩汉化 / API 翻译']],
     tabs: { chapters: '章节', pictures: '插图', pair: '汉化对应' }, findChapter: '搜章节名', noPictures: '这一话没有插图',
     pairNote: '本话对应哔哩轻小说的哪一章，点一下改。', noZh: '不对应汉化', close: '关闭',
     hint: '目录和阅读设置在右上角。鼠标移到顶边或底边会浮出章节和进度，← → 翻页；点正文是点读。', gotIt: '知道了',
-    sourceOf: list => `本话译文：${list.length > 1 ? '混合（' + list.join(' + ') + '）' : list[0]}`,
+    sourceOf: list => `本话译文：${list[0]}`,
+    setBack: '返回阅读设置', smaller: '字小一点', larger: '字大一点', sizeOf: name => `「${name}」的字号，每种模式各存一套`,
+    layoutPage: '排版与字体', layoutHelp: '页面大小、每屏页数、字间距、行距、段间距、页边距、缩进、字体',
+    themeAll: '全部主题', themeAllHelp: n => `亮色 5 套、暗色 5 套${n ? `、我的 ${n} 套` : ''}，可以新建和导入`,
+    bilingualMoved: '译文与对照在 ✦ → 译文', indentNote: '日文段首统一空一格，不管原文怎么空',
+    bookSource: '本书译文', sourceNames: { linovelib: '哔哩汉化', megulit: 'API 翻译' }, chapterNow: name => `这一话：${name}`, jaOnly: '只显示日文',
+    sourceRule: '一本书只用一种译文，一话里从不把机翻和汉化混排。', noZhYet: '这本书还没有配上哔哩轻小说的中文版，只能用 API 翻译。',
+    fallback: '汉化对不齐的话，这一话整话改用 API 翻译', fallbackNote: '关掉就是「仅汉化」：对不齐的那一话只显示日文，不调任何翻译接口。',
+    engineOf: name => `引擎：${name}`, engineUser: '你在「翻译」里配置的 API', noApi: '还没有配置翻译 API', engineSettings: '换翻译引擎',
+    show: '显示', langNotes: { ja: '只看日文', zh: '只看中文，用正文的字号和颜色', jazh: '日文为主，中文小一号跟在后面', zhja: '中文为主，日文小一号跟在后面' },
+    weight: '主次', weightNotes: { priority: '排在前面的语言为主，另一种小一号、颜色淡一点', parallel: '两种语言一样大、一样深' }, weightOne: '只显示一种语言时用不到',
     loading: '正在读取本话…', layingOut: '正在排版…', zoom: '查看大图', openSource: '在网页上打开',
   },
   en: {
     toc: 'Contents', settings: 'Reading settings', megulit: 'Lookup & translation', megulitHelp: 'Translation, learning, voice, appearance',
-    mgTabs: { translate: ['Translation', 'Engine, API key, earlier lines as context'], learn: ['Learning', 'Gloss language, tokenizer and furigana, Anki cards'], voice: ['Voice', 'Read-aloud voice, volume and speed, auto read'], misc: ['Appearance', 'Lookup card and panel look, quick capsule'] }, mgBack: 'Back to lookup & translation',
+    mgTabs: { translate: ['Translation', 'Engine, API key, earlier lines as context'], bilingual: ['Translation text', 'Which translation this book uses, how Japanese and Chinese are arranged'], learn: ['Learning', 'Gloss language, tokenizer and furigana, Anki cards'], voice: ['Voice', 'Read-aloud voice, volume and speed, auto read'], misc: ['Appearance', 'Lookup card and panel look, quick capsule'] }, mgBack: 'Back to lookup & translation',
     fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', prevChapter: 'Previous', nextChapter: 'Next', prevPage: 'Previous page', nextPage: 'Next page',
     chapterOf: (a, b) => `Episode ${a} of ${b}`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: 'Jump within this episode',
     view: 'Reading mode', views: { book: 'Book', flow: 'Scroll', doc: 'Pages' },
@@ -133,16 +145,26 @@ const text = {
     themeFull: n => `You can keep up to ${n} custom themes. Delete some before creating or importing more.`,
     contrastOf: (label, n, ok) => `${label} contrast ${n}:1${ok ? '' : ' (low; tiring over long reads)'}`, mine: 'Custom', copyOf: name => `${name} copy`,
     bilingual: 'Bilingual', keys: 'Shortcuts',
-    keyList: [['← →', 'Turn the page (follows page order)'], ['PageUp / PageDown / Space', 'Previous / next page'], ['Wheel', 'Turn the page (scrolls in Scroll mode)'], ['T', 'Contents'], ['S', 'Reading settings'], ['M', 'Lookup & translation'], ['F', 'Full screen'], ['Ctrl + wheel / Ctrl + = / Ctrl + −', 'Resize the book, page or column'], ['Ctrl + 0', 'Fit the size to the window'], ['Esc', 'Close the drawer'], ['1 / 2', 'Switch translation source']],
+    keyList: [['← →', 'Turn the page (follows page order)'], ['PageUp / PageDown / Space', 'Previous / next page'], ['Wheel', 'Turn the page (scrolls in Scroll mode)'], ['T', 'Contents'], ['S', 'Reading settings'], ['M', 'Lookup & translation'], ['F', 'Full screen'], ['Ctrl + wheel / Ctrl + = / Ctrl + −', 'Resize the book, page or column'], ['Ctrl + 0', 'Fit the size to the window'], ['Esc', 'Close the drawer'], ['1 / 2', 'This book: Linovelib / API translation']],
     tabs: { chapters: 'Episodes', pictures: 'Pictures', pair: 'Chinese match' }, findChapter: 'Search episodes', noPictures: 'No pictures in this episode',
     pairNote: 'Which linovelib chapter matches this episode. Click to change.', noZh: 'No Chinese chapter', close: 'Close',
     hint: 'Contents and settings are at the top right. Move the mouse to the top or bottom edge for episodes and progress; ← → turn pages; clicking the text looks words up.', gotIt: 'Got it',
-    sourceOf: list => `Translation in this episode: ${list.length > 1 ? 'mixed (' + list.join(' + ') + ')' : list[0]}`,
+    sourceOf: list => `Translation in this episode: ${list[0]}`,
+    setBack: 'Back to reading settings', smaller: 'Smaller text', larger: 'Larger text', sizeOf: name => `Font size for ${name}; each mode keeps its own`,
+    layoutPage: 'Layout & fonts', layoutHelp: 'Page size, pages per screen, spacing, line height, paragraph gap, margins, indentation, fonts',
+    themeAll: 'All themes', themeAllHelp: n => `5 light, 5 dark${n ? `, ${n} of yours` : ''}; create or import your own`,
+    bilingualMoved: 'Translation display is under ✦ → Translation text', indentNote: 'Indent every Japanese paragraph by one space, whatever the source does',
+    bookSource: 'Translation for this book', sourceNames: { linovelib: 'Linovelib', megulit: 'API translation' }, chapterNow: name => `This episode: ${name}`, jaOnly: 'Japanese only',
+    sourceRule: 'A book uses one translation source; an episode never mixes machine and human translation.', noZhYet: 'No Linovelib Chinese edition is paired with this book yet, so only API translation is available.',
+    fallback: 'When Linovelib does not line up, translate that whole episode with the API', fallbackNote: 'Off means Linovelib only: an episode that does not line up shows Japanese only and no translation service is called.',
+    engineOf: name => `Engine: ${name}`, engineUser: 'the API set up under Translation', noApi: 'No translation API set up yet', engineSettings: 'Change translation engine',
+    show: 'Display', langNotes: { ja: 'Japanese only', zh: 'Chinese only, at body size and colour', jazh: 'Japanese leads, Chinese follows a size smaller', zhja: 'Chinese leads, Japanese follows a size smaller' },
+    weight: 'Emphasis', weightNotes: { priority: 'The language shown first leads; the other is a size smaller and lighter', parallel: 'Both languages at the same size and colour' }, weightOne: 'Only matters when both languages are shown',
     loading: 'Loading this episode…', layingOut: 'Laying out pages…', zoom: 'View full size', openSource: 'Open on the web',
   },
   ja: {
     toc: '目次', settings: '表示設定', megulit: '辞書と翻訳の設定', megulitHelp: '翻訳・学習・音声・外観',
-    mgTabs: { translate: ['翻訳', '翻訳エンジン・API キー・前文の参照'], learn: ['学習', '解説の言語・形態素解析とふりがな・Anki'], voice: ['音声', '読み上げの声・音量と速さ・自動読み上げ'], misc: ['外観', '辞書カードとパネルの見た目・カプセル'] }, mgBack: '辞書と翻訳の設定に戻る',
+    mgTabs: { translate: ['翻訳', '翻訳エンジン・API キー・前文の参照'], bilingual: ['訳文', 'この作品の訳文の種類、日本語と中国語の並べ方'], learn: ['学習', '解説の言語・形態素解析とふりがな・Anki'], voice: ['音声', '読み上げの声・音量と速さ・自動読み上げ'], misc: ['外観', '辞書カードとパネルの見た目・カプセル'] }, mgBack: '辞書と翻訳の設定に戻る',
     fullscreen: '全画面', exitFullscreen: '全画面を終了', prevChapter: '前の話', nextChapter: '次の話', prevPage: '前のページ', nextPage: '次のページ',
     chapterOf: (a, b) => `第 ${a} 話 · 全 ${b} 話`, pageOf: (a, b) => `${a} / ${b}`, percent: n => `${n}%`, scrub: 'この話の中でページを移動',
     view: '表示モード', views: { book: '本', flow: 'スクロール', doc: 'ページ' },
@@ -168,11 +190,21 @@ const text = {
     themeFull: n => `マイテーマは ${n} 個までです。いくつか削除してから作成・読み込みしてください。`,
     contrastOf: (label, n, ok) => `${label}のコントラスト ${n}:1${ok ? '' : '（低め。長時間だと疲れます）'}`, mine: 'カスタム', copyOf: name => `${name} のコピー`,
     bilingual: '対訳', keys: 'ショートカット',
-    keyList: [['← →', 'ページをめくる（めくる向きに従う）'], ['PageUp / PageDown / Space', '前 / 次のページ'], ['ホイール', 'ページをめくる（スクロールでは移動）'], ['T', '目次'], ['S', '表示設定'], ['M', '辞書と翻訳の設定'], ['F', '全画面'], ['Ctrl + ホイール / Ctrl + = / Ctrl + −', '本・ページ・段の大きさを調整'], ['Ctrl + 0', '大きさをウィンドウに合わせる'], ['Esc', '引き出しを閉じる'], ['1 / 2', '訳文の出典を切り替え']],
+    keyList: [['← →', 'ページをめくる（めくる向きに従う）'], ['PageUp / PageDown / Space', '前 / 次のページ'], ['ホイール', 'ページをめくる（スクロールでは移動）'], ['T', '目次'], ['S', '表示設定'], ['M', '辞書と翻訳の設定'], ['F', '全画面'], ['Ctrl + ホイール / Ctrl + = / Ctrl + −', '本・ページ・段の大きさを調整'], ['Ctrl + 0', '大きさをウィンドウに合わせる'], ['Esc', '引き出しを閉じる'], ['1 / 2', 'この作品の訳文：哔哩訳 / API 翻訳']],
     tabs: { chapters: '話一覧', pictures: '挿絵', pair: '中国語版の対応' }, findChapter: '話を検索', noPictures: 'この話に挿絵はありません',
     pairNote: 'この話に対応する哔哩軽小説の章です。クリックで変更。', noZh: '中国語版なし', close: '閉じる',
     hint: '目次と表示設定は右上にあります。マウスを上端・下端に寄せると話数と進み具合が出ます。← → でめくり、本文をクリックすると辞書。', gotIt: 'わかった',
-    sourceOf: list => `この話の訳文：${list.length > 1 ? '混在（' + list.join(' + ') + '）' : list[0]}`,
+    sourceOf: list => `この話の訳文：${list[0]}`,
+    setBack: '表示設定に戻る', smaller: '文字を小さく', larger: '文字を大きく', sizeOf: name => `「${name}」の文字サイズ（モードごとに保存）`,
+    layoutPage: '組版とフォント', layoutHelp: 'ページの大きさ・1 画面のページ数・字間・行間・段落の間・余白・字下げ・フォント',
+    themeAll: 'すべてのテーマ', themeAllHelp: n => `ライト 5・ダーク 5${n ? `・マイテーマ ${n}` : ''}。作成と読み込みも`,
+    bilingualMoved: '訳文と対訳の表示は ✦ → 訳文', indentNote: '原文の字下げにかかわらず、日本語の段落の頭を一字下げる',
+    bookSource: 'この作品の訳文', sourceNames: { linovelib: '哔哩訳', megulit: 'API 翻訳' }, chapterNow: name => `この話：${name}`, jaOnly: '日本語のみ',
+    sourceRule: '一つの作品には一種類の訳文だけを使い、一話の中で機械翻訳と哔哩訳を混ぜません。', noZhYet: 'この作品はまだ哔哩軽小説の中国語版と対応付けられていないため、API 翻訳のみ使えます。',
+    fallback: '哔哩訳がそろわない話は、その話全体を API で翻訳する', fallbackNote: 'オフにすると「哔哩訳のみ」：そろわない話は日本語だけを表示し、翻訳サービスは呼びません。',
+    engineOf: name => `エンジン：${name}`, engineUser: '「翻訳」で設定した API', noApi: '翻訳 API がまだ設定されていません', engineSettings: '翻訳エンジンを変える',
+    show: '表示', langNotes: { ja: '日本語だけ', zh: '中国語だけ（本文の大きさと色で）', jazh: '日本語が主、中国語は一回り小さく後に', zhja: '中国語が主、日本語は一回り小さく後に' },
+    weight: '主従', weightNotes: { priority: '先に出る言語が主、もう一方は一回り小さく淡く', parallel: '両方とも同じ大きさ・同じ濃さ' }, weightOne: '片方の言語だけのときは使いません',
     loading: 'この話を読み込んでいます…', layingOut: '組版しています…', zoom: '拡大して見る', openSource: 'Web で開く',
   },
 };
@@ -187,6 +219,14 @@ const ICONS = {
   mg_learn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8 7h8M8 11h5"/></svg>',
   mg_voice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
   mg_misc: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+  /* 阅读设置：三种读法、排版、主题、快捷键；✦ → 译文 */
+  view_book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5c3-1.2 6-1 9 1 3-2 6-2.2 9-1V19c-3-1.2-6-1-9 1-3-2-6-2.2-9-1Z"/><path d="M12 6.5V20"/></svg>',
+  view_flow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M17 3v18"/><path d="M10 7h4M10 11h4M10 15h2.5"/></svg>',
+  view_doc: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg>',
+  layout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h8M4 18h11"/><path d="M19 5v14M17 7l2-2 2 2M17 17l2 2 2-2"/></svg>',
+  palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.6-.9-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><path d="M7.5 11h.01M10 7h.01M15 7.5h.01"/></svg>',
+  keys: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7.5 14h9"/></svg>',
+  mg_bilingual: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10M4 9h7M4 13h5"/><path d="m11 21 4.5-9 4.5 9M12.6 17.8h5.8"/></svg>',
   full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
   prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
@@ -445,11 +485,36 @@ export function createBookReader(ctx) {
   const measure = $('[data-nwb-measure]'), drawer = $('[data-nwb-drawer]'), status = $('[data-nwb-status]');
   let system = [];
   let pages = [], cursor = 0, cols = 1, spread = false, source = null, anchor = 0, anchorOffset = 0, turning = null, ready = Promise.resolve();
-  /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方） */
-  let moves = 0, pagesSource = null;
+  /* moves：翻页 / 跳页的次数；pagesSource：现在这套 pages 是按哪份正文排的（重排期间翻了页，排完要停在翻到的地方）。
+     shownSource：屏幕上（书页或长卷）是按哪份正文画的；anchorSource：anchor 这个块序号是哪份正文里的。
+     remaps：同一话换了正文（注音、中文版后补）时，调用方给的「旧正文块序号 → 新正文块序号」，一步一步记着，
+     排完时期间翻到的位置（按旧正文）沿着它们换算到新正文；换话（没给换算）时清空，位置按调用方给的 at */
+  let moves = 0, pagesSource = null, shownSource = null, anchorSource = null, remaps = [];
+  /* swapFade：同一话换了正文（注音、中文版后补），下一次画出来时旧的那一版淡出、新的在下面，不一帧硬换 */
+  let swapFade = false;
+  const SWAP_MS = 180;
+  function crossFade(old) {
+    if (!old || reduced.matches) return;
+    old.classList.add('nwb-sheet-leaving');
+    old.setAttribute('aria-hidden', 'true');
+    old.inert = true;
+    bookEl.append(old);
+    const animation = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SWAP_MS, easing: 'ease-out' });
+    animation.onfinish = animation.oncancel = () => old.remove();
+  }
+  function convert(place, from) {
+    if (from === source) return place;
+    const start = remaps.findIndex(step => step.from === from);
+    if (start < 0) return null;
+    let at = place;
+    for (const step of remaps.slice(start)) if (!(at = step.fn(at.ord, at.offset || 0))) return null;
+    return at;
+  }
   /* 上一次排版的页面尺寸（clamped = 自定义的大小窗口放不下、收小了）；书本自定义大小的缩放系数 */
   let lastBox = null, bookK = 1;
-  let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
+  /* 卷着的那张纸（悬停掀起的页角、拖着的、正在自动翻完的都是它）和按住它的指针 */
+  let curl = null, edgeDrive = null, lastTurnAt = 0;
+  let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false, fadeNext = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
     root.style.setProperty('--paper', theme.paper);
@@ -477,6 +542,9 @@ export function createBookReader(ctx) {
     root.dataset.texture = theme.texture > 0.05 ? 'on' : 'off';
     paintTheme(theme);
     root.dataset.indent = prefs.indent ? 'on' : 'off';
+    /* 语言显示：排在前面的那种是正文（字号、颜色），后面的小一号；并列时一样大 */
+    root.dataset.lang = prefs.lang;
+    root.dataset.weight = prefs.mode === 'parallel' ? 'even' : 'lead';
     const L = layout();
     const set = (name, value) => root.style.setProperty(name, value);
     set('--nwb-size', L.size + 'px');
@@ -561,7 +629,7 @@ export function createBookReader(ctx) {
     const row = drawer.querySelector('[data-nwb-size-row]');
     if (!row) return;
     const scale = layout().scale, now = sizeNow();
-    for (const button of row.querySelectorAll('[data-nwb-size-mode] button')) button.setAttribute('aria-pressed', String((button.dataset.value === 'fit') === !scale));
+    pressSeg(row.querySelector('[data-nwb-size-mode]'), scale ? 'custom' : 'fit');
     const input = row.querySelector('input');
     if (document.activeElement !== input || !scale) input.value = String(scale || now);
     row.querySelector('output').value = sizeText(scale || now);
@@ -629,17 +697,24 @@ export function createBookReader(ctx) {
     const ticket = ++layoutTicket;
     /* 同一份正文重排（窗口尺寸、字号、字体）要等插图尺寸和字体，期间读者可能已经翻了页：排完按翻到的位置定页。
        换了正文（换话）时旧 pages 上的位置不算数，仍按 at */
-    const movesAtStart = moves, sameText = pagesSource === source;
+    const movesAtStart = moves;
     applyLook();
     if (!source) return;
     if (prefs.view === 'flow') {
+      /* 换到瀑布流时还卷着的纸先落定，不然它的 turning 一直挂着 */
+      finishTurn();
       pages = [];
       pagesSource = null;
       cols = 1;
       spread = false;
       bookEl.replaceChildren();
       const blocks = blocksOf(source);
+      const fadeIn = swapFade && flowInner.childElementCount && !reduced.matches;
+      swapFade = false;
       flowInner.replaceChildren(...blocks);
+      if (fadeIn) flowInner.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: SWAP_MS, easing: 'ease-out' });
+      shownSource = source;
+      remaps = [];
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       requestAnimationFrame(() => { if (ticket === layoutTicket) { scrollToOrd(at); reportPosition(); paintSizeNow(); } });
       paintChrome();
@@ -674,12 +749,17 @@ export function createBookReader(ctx) {
         }
       });
     }
+    /* 正文、译文实际要用的网页字体先载完再分页（只在前面的系统字体都没装时才会用到它） */
+    try { await loadUsedFonts([getComputedStyle(measure).fontFamily, getComputedStyle(root).getPropertyValue('--nwb-font-zh')]); } catch { /* 载不到就按回退字体排 */ }
+    if (ticket !== layoutTicket) return;
     try { await document.fonts.ready; } catch { /* 没有字体接口就直接排 */ }
     if (ticket !== layoutTicket) return;
     measure.replaceChildren();
-    if (sameText && moves !== movesAtStart) at = { ord: anchor, offset: anchorOffset };
+    /* 排的这段时间里翻过页：按翻到的地方定页（同一份正文原样用；换了正文的沿 remaps 换算；换了话的不算数） */
+    if (moves !== movesAtStart) at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || at;
     pages = paginate({ blocks, body: measure, vertical: prefs.writing === 'v', plates, spread, turn: prefs.turn });
-    pagesSource = source;
+    pagesSource = shownSource = source;
+    remaps = [];
     measure.replaceChildren();
     if (!pages.length) pages = [{ frag: document.createDocumentFragment(), start: 0 }];
     let target = at === 'end' ? pages.length - 1 : 0;
@@ -687,7 +767,10 @@ export function createBookReader(ctx) {
     const place = typeof at === 'number' ? { ord: at, offset: 0 } : at && typeof at === 'object' ? { ord: at.ord, offset: at.offset || 0 } : null;
     if (place) target = pageOfPlace(place.ord, place.offset);
     cursor = screenAt(target);
+    const outgoing = swapFade ? bookEl.querySelector(':scope > .nwb-sheet:not(.nwb-sheet-leaving)') : null;
+    swapFade = false;
     paintPages(place);
+    crossFade(outgoing);
     paintChrome();
     const now = drawer.querySelector('[data-nwb-cols-now]');
     if (now) now.textContent = t.colsNow(cols);
@@ -736,9 +819,8 @@ export function createBookReader(ctx) {
     return Object.fromEntries(list.map((index, i) => ['p' + i, index]));
   };
 
-  function sheet(sides) {
-    const el = document.createElement('div');
-    el.className = 'nwb-sheet';
+  /* 书口的厚度：读过的一侧随进度变厚 */
+  function paintDepth(el) {
     const total = Math.max(1, pages.length - 1);
     const done = Math.min(1, cursor / total);
     const readSide = prefs.turn === 'rtl' ? 'right' : 'left';
@@ -746,6 +828,12 @@ export function createBookReader(ctx) {
     const k = prefs.view === 'book' && layout().scale ? bookK : 1;
     el.style.setProperty('--nwb-depth-' + readSide, ((2 + done * 9) * k).toFixed(1) + 'px');
     el.style.setProperty('--nwb-depth-' + (readSide === 'left' ? 'right' : 'left'), ((2 + (1 - done) * 9) * k).toFixed(1) + 'px');
+  }
+
+  function sheet(sides) {
+    const el = document.createElement('div');
+    el.className = 'nwb-sheet';
+    paintDepth(el);
     for (const side of spread ? ['left', 'right'] : Object.keys(sides)) {
       const slot = document.createElement('div');
       slot.className = 'nwb-slot';
@@ -765,15 +853,24 @@ export function createBookReader(ctx) {
     reportPosition(place);
   }
 
+  /* 翻页热区：从窗口边到书页外侧的留白里（留白的七成，碰不到正文），上下和书页一样高 */
   function placeEdges() {
     const sheetEl = bookEl.firstElementChild;
-    const width = sheetEl ? sheetEl.getBoundingClientRect().width : 0;
-    const gap = Math.max(0, (stage.clientWidth - width) / 2);
-    root.style.setProperty('--nwb-edge', Math.max(44, Math.round(gap + layout().margin * 0.7)) + 'px');
+    if (!sheetEl) return;
+    const box = sheetEl.getBoundingClientRect(), frame = root.getBoundingClientRect();
+    /* 页边距按实际画出来的算（书本缩放时 --nwb-margin 跟着缩），不按设置里没缩放的值，不然缩小时热区会伸进正文 */
+    const margin = parseFloat(root.style.getPropertyValue('--nwb-margin')) || layout().margin;
+    const inside = Math.round(margin * 0.7);
+    const set = (name, value) => root.style.setProperty(name, Math.round(value) + 'px');
+    set('--nwb-edge', Math.max(0, box.left - frame.left) + inside);
+    set('--nwb-edge-in', inside);
+    set('--nwb-edge-top', box.top - frame.top);
+    set('--nwb-edge-h', box.height);
   }
 
   /* ---------- 翻页 ---------- */
   function finishTurn() {
+    curl?.session.finish();
     if (!turning) return;
     const done = turning;
     turning = null;
@@ -781,17 +878,30 @@ export function createBookReader(ctx) {
     done.cleanup();
   }
 
+  const canCurl = () => prefs.view === 'book' && !reduced.matches && pages.length > 0;
+  /* 往前 / 往后翻一下到哪一屏（翻页步进见 stepOf / screenAt）；到了这一话的头尾就是 null */
+  const screenAfter = delta => {
+    if (delta > 0 ? cursor + cols >= pages.length : cursor <= 0) return null;
+    return screenAt(Math.max(0, cursor + delta * stepOf()));
+  };
+
   function turn(delta) {
     if (prefs.view === 'flow' || !pages.length) return false;
+    const now = performance.now();
+    const fast = now - lastTurnAt < 450;
+    lastTurnAt = now;
     finishTurn();
-    const from = cursor;
-    if (delta > 0 && from + cols >= pages.length) { ctx.onEdge(1); return true; }
-    if (delta < 0 && from <= 0) { ctx.onEdge(-1); return true; }
-    const target = screenAt(Math.max(0, from + delta * stepOf()));
+    const target = screenAfter(delta);
+    if (target == null) { ctx.onEdge(delta > 0 ? 1 : -1); return true; }
+    if (canCurl()) {
+      const leaf = openCurl(delta);
+      commitCurl(leaf);
+      leaf.session.auto({ fast });
+      return true;
+    }
     cursor = target;
     moves++;
     if (reduced.matches) fade();
-    else if (prefs.view === 'book') flip(from, target, delta);
     else slide(delta);
     reportPosition();
     paintChrome();
@@ -815,76 +925,61 @@ export function createBookReader(ctx) {
     animation.onfinish = () => { if (turning?.animations[0] === animation) turning = null; };
   }
 
-  /* 卷页：动的那一页是一张两面的纸，正面是旧页、背面是新的对页，绕书脊转半圈；底下先换好新页。
-     光影（翻起的一面变暗、落下的一面亮回来、底下那页上的投影）只动 opacity，转动只动 transform。 */
-  function flip(from, target, delta) {
-    const oldSides = sidesOf(from), newSides = sidesOf(target);
+  /* 卷页（几何和画法在 novel-page-curl.js）：摊开两页时，翻走的那一页绕书脊卷过去，纸背是新的对页；
+     单页时往后翻是这一页卷走、往前翻是前一页从装订边盖回来，纸背是白纸。
+     书页上原来的那一页不动、不改样式（选中的字、点读的高亮都还在），新页和纸背是另外摆上去的；
+     翻过去了才把它们换进书页，没翻过去就只是把摆上去的东西拿掉。 */
+  function openCurl(delta) {
+    const target = screenAfter(delta);
+    if (target == null) return null;
+    const sheetEl = bookEl.firstElementChild;
+    const newSides = sidesOf(target);
     const forwardSide = prefs.turn === 'rtl' ? 'left' : 'right';
-    let moving, under;
-    if (spread) {
-      moving = delta > 0 ? forwardSide : (forwardSide === 'left' ? 'right' : 'left');
-      const other = moving === 'left' ? 'right' : 'left';
-      under = { [moving]: newSides[moving], [other]: oldSides[other] };
-    } else {
-      moving = 'center';
-      under = { center: delta > 0 ? newSides.center : oldSides.center };
-    }
-    const base = sheet(under);
-    bookEl.replaceChildren(base);
-    const slot = base.querySelector(`[data-side="${moving}"]`);
-    const leaf = document.createElement('div');
-    leaf.className = 'nwb-leaf';
-    const turnsLeft = spread ? moving === 'right' : forwardSide === 'right';
-    leaf.dataset.hinge = turnsLeft ? 'left' : 'right';
-    const face = (node, back) => {
-      const el = document.createElement('div');
-      el.className = 'nwb-face' + (back ? ' nwb-face-back' : '');
-      const shade = document.createElement('div');
-      shade.className = 'nwb-shade';
-      el.append(node, shade);
-      return el;
-    };
+    const backSide = forwardSide === 'left' ? 'right' : 'left';
+    const two = spread;
+    const moving = two ? (delta > 0 ? forwardSide : backSide) : 'center';
     const other = moving === 'left' ? 'right' : 'left';
-    let front, back;
-    if (spread) { front = pageNode(oldSides[moving]); back = pageNode(newSides[other]); }
-    else if (delta > 0) { front = pageNode(oldSides.center); back = pageNode(-1); }
-    else { front = pageNode(newSides.center); back = pageNode(-1); }
-    front.dataset.side = moving;
-    back.dataset.side = spread ? other : moving;
-    const frontFace = face(front, false), backFace = face(back, true);
-    leaf.append(frontFace, backFace);
-    const cast = document.createElement('div');
-    cast.className = 'nwb-cast';
+    const slot = sheetEl.querySelector(`.nwb-slot[data-side="${moving}"]`);
+    const make = (index, side) => { const page = pageNode(index); page.dataset.side = side; return page; };
+    const cover = make(newSides[moving], moving);
+    const back = two ? make(newSides[other], other) : make(-1, moving);
+    /* 书页在屏幕上的位置开卷时量一次：卷着的时候书不动（一重排就收卷），指针每动一下不必再量 */
+    const leaf = { delta, target, slot, box: slot.getBoundingClientRect(), committed: false, peek: false, session: null };
     slot.style.zIndex = '3';
-    slot.append(leaf, cast);
-    const sign = turnsLeft ? -1 : 1;
-    const comingBack = !spread && delta < 0;
-    const angles = comingBack ? [180 * sign, 0] : [0, 180 * sign];
-    const timing = { duration: 640, easing: 'cubic-bezier(.36,.04,.2,1)', fill: 'both' };
-    const lift = comingBack ? [1, 0] : [0, 1];
-    const animations = [
-      leaf.animate([
-        { transform: `rotateY(${angles[0]}deg)` },
-        { transform: `rotateY(${(angles[0] + angles[1]) / 2}deg)`, offset: 0.5 },
-        { transform: `rotateY(${angles[1]}deg)` },
-      ], timing),
-      frontFace.querySelector('.nwb-shade').animate([{ opacity: lift[0] * 0.38 }, { opacity: 0.38, offset: 0.5 }, { opacity: lift[1] * 0.38 }], timing),
-      backFace.querySelector('.nwb-shade').animate([{ opacity: 0.32 }, { opacity: 0.32, offset: 0.5 }, { opacity: 0 }], timing),
-      cast.animate([{ opacity: 0 }, { opacity: 0.55, offset: 0.35 }, { opacity: 0 }], timing),
-    ];
-    if (spread) {
-      const otherCast = document.createElement('div');
-      otherCast.className = 'nwb-cast';
-      otherCast.dataset.far = '';
-      base.querySelector(`[data-side="${other}"]`).append(otherCast);
-      animations.push(otherCast.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.4, offset: 0.78 }, { opacity: 0 }], timing));
-    }
-    const done = {
-      animations,
-      cleanup: () => { bookEl.replaceChildren(sheet(sidesOf(cursor))); placeEdges(); },
-    };
-    turning = done;
-    animations[0].onfinish = () => { if (turning === done) { turning = null; done.cleanup(); } };
+    const lay = !two && delta < 0;
+    /* 卷起来的这张纸正面是哪一页（掀起来翻走时是书页上现在这一页，盖回来时是盖回来的那一页）：从纸背透出来一点 */
+    const front = make(lay ? newSides.center : sidesOf(cursor)[moving], moving);
+    /* 书页上原来那一页一直在：掀起来翻走时新页在折线外面，盖回来时新页在装订边到折线之间 */
+    leaf.session = openPageCurl({
+      slot, w: leaf.box.width, h: leaf.box.height, hinge: two ? other : backSide, single: !two, lay,
+      outPage: lay ? null : cover, inPage: lay ? cover : null, back, through: front,
+      onDone(committed) {
+        if (curl === leaf) curl = null;
+        edgeDrive?.drop(leaf);
+        slot.style.zIndex = '';
+        delete sheetEl.dataset.turning;
+        if (!committed || !slot.isConnected) return;
+        slot.replaceChildren(cover);
+        if (two) sheetEl.querySelector(`.nwb-slot[data-side="${other}"]`).replaceChildren(back);
+        paintDepth(sheetEl);
+      },
+    });
+    curl = leaf;
+    return leaf;
+  }
+
+  /* 这一页算翻过去了：页码、进度马上跟上，纸接着自己落下去 */
+  function commitCurl(leaf) {
+    leaf.committed = true;
+    leaf.peek = false;
+    /* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击（不然点到的是已经翻过去的旧句子） */
+    leaf.slot.parentElement.dataset.turning = '';
+    cursor = leaf.target;
+    /* 翻页计数（layoutPages 靠它判断重排期间翻没翻过页）：卷页翻过去（翻页键、点页边、拖过去）都在这里算，
+       不然重排期间翻过去的那一页，排完会被当成没翻过、拉回重排开始时的位置 */
+    moves++;
+    reportPosition();
+    paintChrome();
   }
 
   function jumpTo(index) {
@@ -910,6 +1005,7 @@ export function createBookReader(ctx) {
     if (prefs.view === 'flow') { anchor = firstVisibleOrd(); anchorOffset = 0; }
     else if (place) { anchor = place.ord; anchorOffset = place.offset; }
     else { anchor = pages[cursor]?.start ?? 0; anchorOffset = pages[cursor]?.offset || 0; }
+    anchorSource = shownSource;
     ctx.onPosition?.(anchor, anchorOffset);
   }
   function firstVisibleOrd() {
@@ -956,6 +1052,8 @@ export function createBookReader(ctx) {
       const last = Math.min(pages.length, cursor + cols);
       folio.textContent = t.pageOf(last > cursor + 1 ? `${cursor + 1}–${last}` : cursor + 1, pages.length);
     }
+    /* 页边的圆形箭头只在没有页角可掀的时候出现（文档视图、少动画、这一话的头尾） */
+    for (const edge of root.querySelectorAll('[data-nwb-edge]')) edge.toggleAttribute('data-chip', !(canCurl() && screenAfter(sideDelta(edge.dataset.nwbEdge)) != null));
     const shelf = $('[data-nwb-shelf]');
     if (ctx.shelved()) shelf.replaceChildren();
     else if (!shelf.firstChild) shelf.innerHTML = `<button type="button" class="nwb-btn" data-nwb-shelf-add>${esc(w.addShelf)}</button>`;
@@ -981,6 +1079,8 @@ export function createBookReader(ctx) {
   };
   on(root, 'pointermove', event => {
     if (event.target.closest('[data-nwb-drawer]')) return;
+    /* 指针在页边热区上（要掀页角、在拖）：顶栏底栏让开，窄窗口里它们会压到页角 */
+    if (event.target.closest('[data-nwb-edge]') || edgeDrive?.dragging) { reveal('top', false); reveal('bottom', false); return; }
     const box = root.getBoundingClientRect();
     const y = event.clientY - box.top;
     reveal('top', y < 64 || Boolean(event.target.closest('[data-nwb-top]')));
@@ -1060,11 +1160,17 @@ export function createBookReader(ctx) {
     drawer.dataset.kind = kind;
     if (kind === 'toc') paintToc('chapters');
     else if (kind === 'megulit') paintMegulit();
-    else paintSettings();
+    else { stopSub(); sub.level = 1; sub.page = 'layout'; paintSettings(); }
+  }
+  function stopSub() {
+    const run = sub.slide;
+    sub.slide = null;
+    for (const anim of run?.anims || []) anim.cancel();
   }
   function clearDrawer() {
     finishBlend();
     leaveMegulit();
+    stopSub();
     drawer.replaceChildren();
     delete drawer.dataset.kind;
     delete drawer.dataset.mgLevel;
@@ -1165,9 +1271,12 @@ export function createBookReader(ctx) {
      店主 2026-12-06：✦ 不再在书页上弹游戏里那个悬浮面板，「书架就直接做进去成二级菜单」。一级列出四页，点进去是那一页；
      那一页还是点读层的同一个设置面板（lookup-host.js 的 dock 把它摆进二级页的空位），同一份设置、同一个保存。
      一级和二级是并排的两页（.nwb-mg-stage 里），二级页的内容在点读层那张透明 iframe 里，推的时候由 dockAnimate 带着同步动 */
-  const MG_TABS = ['translate', 'learn', 'voice', 'misc'];
-  /* level：停在哪一级；shown：设置面板露着（二级或正在推）；docked：面板嵌着（藏着也算）；slide：正在推的那组动画 */
-  const mg = { level: 1, tab: 'translate', shown: false, docked: false, slide: null, ready: null };
+  /* 「译文」页（本书译文、日中怎么排）是阅读器自己的，不在点读层面板里：二级页里另有一页 [data-nwb-mg-native] 画它，推的方式一样 */
+  const MG_TABS = ['translate', 'bilingual', 'learn', 'voice', 'misc'];
+  const NATIVE_TABS = ['bilingual'];
+  /* level：停在哪一级；tab：点读层面板的那一页；native：二级是阅读器自己的哪一页（'' = 点读层面板）；
+     shown：点读层面板露着（二级或正在推）；docked：面板嵌着（藏着也算）；slide：正在推的那组动画 */
+  const mg = { level: 1, tab: 'translate', native: '', shown: false, docked: false, slide: null, ready: null };
   let mgStage = null;
   const mgResize = new ResizeObserver(() => { if (mg.docked) dockMegulit(); });
   function paintMegulit() {
@@ -1181,7 +1290,9 @@ export function createBookReader(ctx) {
       + `<button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div>`
       + `<div class="nwb-mg-stage" data-nwb-mg-stage><div class="nwb-mg-page nwb-drawer-body" data-nwb-mg-page="1"><nav class="nwb-mg-list" aria-label="${esc(t.megulit)}">${MG_TABS.map(key =>
         `<button type="button" class="nwb-mg-entry" data-nwb-mg-tab="${key}">${ICONS['mg_' + key]}<span><b>${esc(t.mgTabs[key][0])}</b><small>${esc(t.mgTabs[key][1])}</small></span>${ICONS.next}</button>`).join('')}</nav></div>`
-      + `<div class="nwb-mg-page nwb-mg-slot" data-nwb-mg-page="2" data-nwb-mg-slot></div></div>`;
+      + `<div class="nwb-mg-page nwb-mg-slot" data-nwb-mg-page="2" data-nwb-mg-slot></div>`
+      + `<div class="nwb-mg-page nwb-drawer-body nwb-bi-page" data-nwb-mg-page="2" data-nwb-mg-native hidden></div></div>`;
+    mg.native = '';
     mgStage = drawer.querySelector('[data-nwb-mg-stage]');
     mgResize.observe(mgStage);
   }
@@ -1197,6 +1308,8 @@ export function createBookReader(ctx) {
     return ready;
   }
   async function enterMegulit(tab) {
+    if (NATIVE_TABS.includes(tab)) { enterNative(tab); return; }
+    if (mg.native && mg.level === 1) closeNative();
     if (mg.slide) {
       /* 正在往回推时又点了一项：掉头推回去（换成点的那一页） */
       if (mg.level === 1) { setMgTab(tab); dockMegulit(); slideMegulit(2); }
@@ -1218,6 +1331,25 @@ export function createBookReader(ctx) {
     const name = drawer.querySelector('[data-nwb-mg-name]');
     if (name) name.textContent = t.mgTabs[tab][0];
   }
+  /* 二级是阅读器自己画的页（译文）：画好推进来；instant 时直接停在二级（从 Aa 底部的链接过来） */
+  function enterNative(tab, instant = false) {
+    const page = drawer.querySelector('[data-nwb-mg-native]');
+    if (!page || mg.slide && mg.level === 2) return;
+    mg.native = tab;
+    page.hidden = false;
+    page.innerHTML = bilingualPage();
+    placeSegs(page, true);
+    const name = drawer.querySelector('[data-nwb-mg-name]');
+    if (name) name.textContent = t.mgTabs[tab][0];
+    if (instant) { stopSlide(); mg.level = 2; drawer.dataset.mgLevel = '2'; focusFirst(page); return; }
+    slideMegulit(2);
+  }
+  function closeNative() {
+    mg.native = '';
+    const page = drawer.querySelector('[data-nwb-mg-native]');
+    if (page) { page.hidden = true; page.replaceChildren(); }
+  }
+  const focusFirst = page => page?.querySelector('button:not(:disabled), input, [tabindex="0"]')?.focus({ preventScroll: true });
   /* 推到第 to 级。一级列表往左推出、二级页（点读层里的面板）从右推入，回来时反过来；标题和返回键跟着同一段时间换 */
   function slideMegulit(to) {
     if (mg.slide) {
@@ -1228,8 +1360,9 @@ export function createBookReader(ctx) {
     const width = mgStage.clientWidth, list = drawer.querySelector('[data-nwb-mg-page="1"]');
     const title = drawer.querySelector('.nwb-mg-title'), back = drawer.querySelector('[data-nwb-mg-back]');
     mg.level = to;
-    mg.shown = true;
-    lookupHost.dockShow(true);
+    const native = mg.native ? drawer.querySelector('[data-nwb-mg-native]') : null;
+    mg.shown = !native;
+    if (!native) lookupHost.dockShow(true);
     drawer.dataset.mgLevel = String(to);
     drawer.dataset.mgMoving = '';
     const still = calm();
@@ -1244,7 +1377,8 @@ export function createBookReader(ctx) {
       back.animate(way(still ? into : [{ transform: 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }]), timing),
     ];
     /* 面板从空位的右边沿推进来；clip-path 跟着平移反向裁，露出的部分始终在空位里，不会探出侧栏 */
-    const panel = lookupHost.dockAnimate(way(still ? into : [{ transform: `translateX(${width}px)`, clipPath: `inset(0 ${width}px 0 0)` }, { transform: 'translateX(0)', clipPath: 'inset(0 0 0 0)' }]), timing);
+    const panel = native ? native.animate(way(still ? into : [{ transform: `translateX(${width}px)` }, { transform: 'translateX(0)' }]), timing)
+      : lookupHost.dockAnimate(way(still ? into : [{ transform: `translateX(${width}px)`, clipPath: `inset(0 ${width}px 0 0)` }, { transform: 'translateX(0)', clipPath: 'inset(0 0 0 0)' }]), timing);
     if (panel) anims.push(panel);
     together(anims);
     const run = mg.slide = { anims };
@@ -1254,7 +1388,8 @@ export function createBookReader(ctx) {
       delete drawer.dataset.mgMoving;
       if (mg.level === 1) { mg.shown = false; lookupHost.dockShow(false); }
       for (const anim of anims) anim.cancel();
-      if (mg.level === 1 && drawer.contains(document.activeElement)) drawer.querySelector(`[data-nwb-mg-tab="${mg.tab}"]`)?.focus({ preventScroll: true });
+      if (mg.level === 1 && drawer.contains(document.activeElement)) drawer.querySelector(`[data-nwb-mg-tab="${mg.native || mg.tab}"]`)?.focus({ preventScroll: true });
+      if (mg.level === 2 && native) focusFirst(native);
     });
   }
   function stopSlide() {
@@ -1288,7 +1423,13 @@ export function createBookReader(ctx) {
     tocTab = tab;
     const work = ctx.work();
     const tabs = ['chapters', 'pictures', ...(work.zh ? ['pair'] : [])];
-    drawer.innerHTML = drawerHead(t.toc) + `<div class="nwb-seg nwb-tabs" role="tablist">${tabs.map(key => `<button type="button" role="tab" data-nwb-tab="${key}" aria-pressed="${key === tab}">${esc(t.tabs[key])}</button>`).join('')}</div><div class="nwb-drawer-body" data-nwb-drawer-body></div>`;
+    /* 换页签只换下面的内容，页签条留着（滑块滑过去） */
+    const bar = drawer.querySelector('[data-nwb-tabs]');
+    if (bar && drawer.dataset.kind === 'toc' && bar.children.length === tabs.length + 1) pressSeg(bar, tab);
+    else {
+      drawer.innerHTML = drawerHead(t.toc) + segHtml({ esc, cls: 'nwb-tabs', attrs: 'data-nwb-tabs', value: tab, label: t.toc, items: tabs.map(key => ({ value: key, label: t.tabs[key], attrs: `data-nwb-tab="${key}"` })) }) + '<div class="nwb-drawer-body" data-nwb-drawer-body></div>';
+      placeSegs(drawer, true);
+    }
     const body = drawer.querySelector('[data-nwb-drawer-body]');
     if (tab === 'chapters' || tab === 'pair') {
       const list = tab === 'chapters' ? work.ja.chapters.map((chapter, i) => ({ i, title: chapter.title, volume: chapter.volume }))
@@ -1342,8 +1483,9 @@ export function createBookReader(ctx) {
   const themeVars = theme => THEME_KEYS.map(key => `--t-${key}:${theme[key]}`).join(';');
   function themeCard(theme) {
     const custom = theme.id.startsWith('c:');
-    const card = `<button type="button" class="nwb-theme" data-nwb-theme="${esc(theme.id)}" aria-pressed="${prefs.theme === theme.id}" style="${themeVars(theme)}">
-      <span class="nwb-theme-page"><span class="nwb-theme-ja" lang="ja"><ruby>図書館<rt>としょかん</rt></ruby>の<ruby>扉<rt>とびら</rt></ruby>を開ける</span><span class="nwb-theme-zh" lang="zh-CN">推开图书馆的门</span><i></i></span>
+    /* 三列小卡：出处只留一行，全文在悬停提示里 */
+    const card = `<button type="button" class="nwb-theme" data-nwb-theme="${esc(theme.id)}" aria-pressed="${prefs.theme === theme.id}" title="${esc(themeTitle(theme))}" style="${themeVars(theme)}">
+      <span class="nwb-theme-page"><span class="nwb-theme-ja" lang="ja"><ruby>扉<rt>とびら</rt></ruby>を<ruby>開<rt>あ</rt></ruby>ける</span><span class="nwb-theme-zh" lang="zh-CN">推开门</span><i></i></span>
       <b>${esc(themeName(theme, ctx.locale))}</b><small>${esc(custom ? t.mine : theme.source[ctx.locale] || theme.source.zh)}</small></button>`;
     if (!custom) return card;
     return `<div class="nwb-theme-mine">${card}<div class="nwb-theme-actions"><button type="button" class="nwb-btn" data-nwb-theme-edit="${esc(theme.id)}">${esc(t.themeEdit)}</button><button type="button" class="nwb-btn" data-nwb-theme-export="${esc(theme.id)}">${esc(t.themeExport)}</button><button type="button" class="nwb-btn" data-nwb-theme-delete="${esc(theme.id)}">${esc(t.themeDelete)}</button></div></div>`;
@@ -1359,17 +1501,6 @@ export function createBookReader(ctx) {
       ${['texture', 'shade'].map(key => `<label class="nwb-theme-field nwb-theme-wide"><span>${esc(t[key])}</span><input type="range" min="0" max="1" step="0.05" value="${theme[key]}" data-nwb-theme-range="${key}"></label>`).join('')}
       <p class="nwb-contrast" data-nwb-contrast>${contrastLine(theme)}</p>
       <button type="button" class="nwb-btn nwb-primary" data-nwb-theme-done>${esc(t.themeDone)}</button></div>`;
-  }
-  function themeSection() {
-    const group = (title, list) => list.length ? `<h4>${esc(title)}</h4><div class="nwb-themes">${list.map(themeCard).join('')}</div>` : '';
-    const editing = prefs.themes.find(theme => theme.id === editingTheme);
-    return `<section data-nwb-theme-section><h3>${esc(t.theme)}</h3><p class="nwb-note">${esc(t.themeNote)}</p>
-      ${group(t.themeGroups.light, THEMES.filter(theme => !theme.dark))}${group(t.themeGroups.dark, THEMES.filter(theme => theme.dark))}${group(t.themeGroups.mine, prefs.themes)}
-      ${themeFull ? `<p class="nwb-note nwb-theme-full" data-nwb-theme-full role="status">${esc(t.themeFull(MAX_THEMES))}</p>` : ''}
-      ${editing ? themeEditor(editing) : ''}
-      ${exported ? `<textarea class="nwb-theme-text" readonly data-nwb-theme-out>${esc(exported)}</textarea>` : ''}
-      <div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-theme-new>${esc(t.themeNew)}</button><button type="button" class="nwb-btn" data-nwb-theme-import>${esc(t.themeImport)}</button></div>
-      ${importing ? `<div class="nwb-theme-import"><textarea class="nwb-theme-text" placeholder="${esc(t.themeImportHint)}" data-nwb-theme-in></textarea><p class="nwb-note" data-nwb-theme-error hidden>${esc(t.themeImportBad)}</p><button type="button" class="nwb-btn nwb-primary" data-nwb-theme-import-go>${esc(t.themeImportGo)}</button></div>` : ''}</section>`;
   }
   /* 编辑颜色时不重画抽屉（取色器开着），只更新预览、卡片和对比度 */
   function themeEdited(theme) {
@@ -1392,9 +1523,41 @@ export function createBookReader(ctx) {
     note.hidden = !sources.length;
     note.textContent = sources.length ? t.sourceOf(sources) : '';
   }
-  function paintSettings() {
-    const seg = (name, values, labels, notes) => `<div class="nwb-seg" role="group" data-nwb-set="${name}">${values.map(value =>
-      `<button type="button" data-value="${value}" aria-pressed="${prefs[name] === value}">${esc(labels[value])}${notes ? `<small>${esc(notes[value])}</small>` : ''}</button>`).join('')}</div>`;
+  /* ---------- 抽屉：阅读设置（Aa） ----------
+     2026-12-08 店主：「这一个菜单塞的东西太多了」。照 Apple Books / Kindle 的 Aa：一级只留读着常调、改了马上看得见的——
+     主题色块、字号 A− / A+、阅读模式、文字和翻页方向；不常动的进二级页：排版与字体（页面大小、每屏页数、版式、缩进、字体）、
+     全部主题（亮 / 暗网格、新建导入）、快捷键。对照（本书译文、日中怎么排）不是「书长什么样」，挪到 ✦ 点读与翻译设置的「译文」页。
+     一级、二级是并排的两页，推的方式和 ✦ 的二级菜单一样（同一组 data-mg-level 规则、同一条曲线）。
+     一级页上的切换（主题、字号、模式、方向）原地改，不重画，分段控件的滑块才滑得起来。 */
+  const SET_PAGES = ['layout', 'themes', 'keys'];
+  const sub = { level: 1, page: 'layout', slide: null };
+  const entryRow = (attr, icon, title, help) => `<button type="button" class="nwb-mg-entry" ${attr}>${icon}<span><b>${esc(title)}</b><small>${esc(help)}</small></span>${ICONS.next}</button>`;
+  const themeTitle = theme => `${themeName(theme, ctx.locale)} · ${theme.id.startsWith('c:') ? t.mine : theme.source[ctx.locale] || theme.source.zh}`;
+  const seg = (name, values, labels, extra = {}) => segHtml({ esc, attrs: `data-nwb-set="${name}"`, value: prefs[name], label: extra.label,
+    items: values.map(value => ({ value, label: labels[value], icon: extra.icons?.[value] })) });
+  /* 小分段（页面大小、比例、每屏页数、翻页步长）：值都按字符串比 */
+  const smallSeg = (attr, values, labels, current, label) => segHtml({ esc, cls: 'nwb-seg-small', attrs: attr, value: String(current), label,
+    items: values.map(value => ({ value: String(value), label: labels[value] })) });
+  const switchRow = (attr, checked, title, note) => `<label class="nwb-toggle"><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><input type="checkbox" class="switch" role="switch" ${attr} ${checked ? 'checked' : ''}></label>`;
+
+  function rootPage() {
+    const L = layout();
+    const [min, max] = LAYOUT_RANGE.size;
+    const dark = THEMES.findIndex(theme => theme.dark);
+    const swatch = (theme, i) => `<button type="button" class="nwb-swatch" data-nwb-theme="${esc(theme.id)}" aria-pressed="${prefs.theme === theme.id}" title="${esc(themeTitle(theme))}" aria-label="${esc(themeName(theme, ctx.locale))}" style="${themeVars(theme)}"${i === dark ? ' data-gap' : ''}><span lang="ja">あ</span></button>`;
+    return `<section><div class="nwb-aa-line"><h3>${esc(t.theme)}</h3><span class="nwb-aa-value" data-nwb-theme-now>${esc(themeName(currentTheme(), ctx.locale))}</span></div>
+        <div class="nwb-swatches" role="group" aria-label="${esc(t.theme)}">${[...THEMES, ...prefs.themes].map(swatch).join('')}</div></section>
+      <section class="nwb-aa-line"><h3 title="${esc(t.sizeOf(t.views[prefs.view]))}">${esc(t.fields.size)}</h3>
+        <div class="nwb-stepper" role="group" aria-label="${esc(t.fields.size)}"><button type="button" data-nwb-font-step="-1" aria-label="${esc(t.smaller)}" title="${esc(t.smaller)}" ${L.size <= min ? 'disabled' : ''}><span class="nwb-a-small">A</span></button>
+          <output data-nwb-font-out>${L.size}px</output><button type="button" data-nwb-font-step="1" aria-label="${esc(t.larger)}" title="${esc(t.larger)}" ${L.size >= max ? 'disabled' : ''}><span class="nwb-a-large">A</span></button></div></section>
+      <section><h3>${esc(t.view)}</h3>${seg('view', VIEWS, t.views, { label: t.view, icons: { book: ICONS.view_book, flow: ICONS.view_flow, doc: ICONS.view_doc } })}
+        <p class="nwb-note nwb-seg-note" data-nwb-view-note>${esc(t.viewNotes[prefs.view])}</p>
+        <div class="nwb-aa-pair"><div><h3>${esc(t.writing)}</h3>${seg('writing', ['h', 'v'], t.writings, { label: t.writing })}</div><div><h3>${esc(t.turn)}</h3>${seg('turn', ['rtl', 'ltr'], t.turns, { label: t.turn })}</div></div></section>
+      <section class="nwb-aa-more">${entryRow('data-nwb-page="layout"', ICONS.layout, t.layoutPage, t.layoutHelp)}${entryRow('data-nwb-page="themes"', ICONS.palette, t.themeAll, t.themeAllHelp(prefs.themes.length))}</section>
+      <div class="nwb-aa-foot"><button type="button" class="nwb-link" data-nwb-goto-bilingual>${ICONS.megulit}<span>${esc(t.bilingualMoved)}</span></button><button type="button" class="nwb-link" data-nwb-page="keys">${ICONS.keys}<span>${esc(t.keys)}</span></button></div>`;
+  }
+
+  function layoutPage() {
     const L = layout();
     const field = key => {
       const [min, max, step] = LAYOUT_RANGE[key];
@@ -1408,40 +1571,172 @@ export function createBookReader(ctx) {
     const colsRow = () => {
       const list = PAGE_COLUMNS[prefs.view];
       if (!list) return '';
-      const small = (attr, values, labels, current) => `<div class="nwb-seg nwb-seg-small" role="group" ${attr}>${values.map(value => `<button type="button" data-value="${value}" aria-pressed="${current === value}">${esc(labels[value])}</button>`).join('')}</div>`;
-      return `<div class="nwb-cols" data-nwb-cols-row><h4>${esc(t.cols)}</h4>${small('data-nwb-cols', list, t.colsLabels, L.cols)}
+      return `<div class="nwb-cols" data-nwb-cols-row><h4>${esc(t.cols)}</h4>${smallSeg('data-nwb-cols', list, t.colsLabels, L.cols, t.cols)}
         <p class="nwb-note">${esc(prefs.view === 'book' ? t.colsNoteBook : t.colsNote)} <span data-nwb-cols-now>${esc(t.colsNow(cols))}</span></p>
-        ${prefs.view === 'doc' ? `<h4>${esc(t.step)}</h4>${small('data-nwb-step', ['screen', 'page'], t.steps, L.step)}` : ''}</div>`;
+        ${prefs.view === 'doc' ? `<h4>${esc(t.step)}</h4>${smallSeg('data-nwb-step', ['screen', 'page'], t.steps, L.step, t.step)}` : ''}</div>`;
     };
     /* 整体大小：适应窗口 / 自定义 + 滑块，按模式存 */
     const sizeRow = () => {
       const [min, max, step] = SIZE_RANGE[prefs.view], kind = sizeKind(), now = L.scale || sizeNow();
       return `<div class="nwb-size" data-nwb-size-row><h4>${esc(t.sizeTitle[kind])}</h4>
-        <div class="nwb-seg nwb-seg-small" role="group" data-nwb-size-mode>${['fit', 'custom'].map(mode => `<button type="button" data-value="${mode}" aria-pressed="${(mode === 'fit') === !L.scale}">${esc(t.sizeModes[mode])}</button>`).join('')}</div>
+        ${smallSeg('data-nwb-size-mode', ['fit', 'custom'], t.sizeModes, L.scale ? 'custom' : 'fit', t.sizeTitle[kind])}
         <div class="nwb-field" data-nwb-size><span>${esc(t.sizeLabel)}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${now}" aria-label="${esc(t.sizeTitle[kind])}"><output>${esc(sizeText(now))}</output>
           <button type="button" class="nwb-icon nwb-mini" data-nwb-size-fit aria-label="${esc(t.sizeModes.fit)}" title="${esc(t.sizeModes.fit)}" ${L.scale ? '' : 'disabled'}>${ICONS.reset}</button></div>
-        ${prefs.view === 'doc' ? `<h4>${esc(t.ratio)}</h4><div class="nwb-seg nwb-seg-small" role="group" data-nwb-ratio>${Object.keys(PAGE_RATIOS).map(value => `<button type="button" data-value="${value}" aria-pressed="${L.ratio === value}">${esc(t.ratios[value])}</button>`).join('')}</div>` : ''}
+        ${prefs.view === 'doc' ? `<h4>${esc(t.ratio)}</h4>${smallSeg('data-nwb-ratio', Object.keys(PAGE_RATIOS), t.ratios, L.ratio, t.ratio)}` : ''}
         <p class="nwb-note">${esc(t.sizeNote[kind])} ${esc(t.sizeKeys)} <span data-nwb-size-now></span></p></div>`;
     };
-    const bp = w.prefs;
-    const radio = (name, values) => `<div class="nwb-seg nwb-seg-small" role="group" data-nwb-bi="${name}">${values.map(value => `<button type="button" data-value="${value}" aria-pressed="${prefs[name] === value}">${esc(bp[value])}</button>`).join('')}</div>`;
-    const check = name => `<label class="nwb-check"><input type="checkbox" data-nwb-bi-check="${name}" ${prefs[name] ? 'checked' : ''}><span>${esc(bp[name])}</span></label>`;
-    drawer.innerHTML = drawerHead(t.settings) + `<div class="nwb-drawer-body">
-      <section><h3>${esc(t.view)}</h3>${seg('view', VIEWS, t.views, t.viewNotes)}</section>
-      <section><h3>${esc(t.writing)}</h3>${seg('writing', ['h', 'v'], t.writings)}<h3>${esc(t.turn)}</h3>${seg('turn', ['rtl', 'ltr'], t.turns)}</section>
-      <section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${sizeRow()}${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
+    return `<section><h3>${esc(t.layoutOf(t.views[prefs.view]))}</h3><p class="nwb-note">${esc(t.layoutNote)}</p>${sizeRow()}${colsRow()}${Object.keys(LAYOUT_RANGE).map(field).join('')}
+        ${switchRow('data-nwb-bi-check="indent"', prefs.indent, w.prefs.indent, t.indentNote)}
         <button type="button" class="nwb-btn nwb-wide" data-nwb-reset-all>${ICONS.reset}<span>${esc(t.resetAll)}</span></button></section>
       <section><h3>${esc(t.fonts)}</h3>${fontRow('ja')}${fontRow('zh')}<div class="nwb-font-pick" data-nwb-font-pick hidden></div>
-        <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>
-      ${themeSection()}
-      <section><h3>${esc(t.bilingual)}</h3><p class="nwb-note" data-nwb-edition>${esc(ctx.pairedEdition())}</p>${sourceNote(ctx.sources())}
-        <h4>${esc(bp.lang)}</h4>${radio('lang', ['ja', 'zh', 'jazh', 'zhja'])}
-        <h4>${esc(bp.mode)}</h4>${radio('mode', ['priority', 'parallel'])}
-        <h4>${esc(bp.translators)}</h4><div class="nwb-checks">${['linovelib', 'megulit'].map((id, i) => `<label class="nwb-check"><input type="checkbox" data-nwb-tr="${id}" ${prefs.translators.includes(id) ? 'checked' : ''}><span>${i + 1} · ${esc(bp[id])}</span></label>`).join('')}</div>
-        <div class="nwb-checks">${['indent', 'mtLight', 'fill'].map(check).join('')}</div></section>
-      <section><button type="button" class="nwb-btn nwb-wide" data-nwb-megulit>${ICONS.megulit}<span>${esc(t.megulit)}<small>${esc(t.megulitHelp)}</small></span></button></section>
-      <section><h3>${esc(t.keys)}</h3><dl class="nwb-keys">${t.keyList.map(([key, what]) => `<dt><kbd>${esc(key)}</kbd></dt><dd>${esc(what)}</dd>`).join('')}</dl></section>
-    </div>`;
+        <label class="nwb-btn nwb-wide nwb-file"><input type="file" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*" data-nwb-font-file><span>${esc(t.importFont)}</span></label></section>`;
+  }
+
+  function themesPage() {
+    const group = (title, list) => list.length ? `<h4>${esc(title)}</h4><div class="nwb-themes">${list.map(themeCard).join('')}</div>` : '';
+    const editing = prefs.themes.find(theme => theme.id === editingTheme);
+    return `<section data-nwb-theme-section><p class="nwb-note">${esc(t.themeNote)}</p>
+      ${group(t.themeGroups.light, THEMES.filter(theme => !theme.dark))}${group(t.themeGroups.dark, THEMES.filter(theme => theme.dark))}${group(t.themeGroups.mine, prefs.themes)}
+      ${themeFull ? `<p class="nwb-note nwb-theme-full" data-nwb-theme-full role="status">${esc(t.themeFull(MAX_THEMES))}</p>` : ''}
+      ${editing ? themeEditor(editing) : ''}
+      ${exported ? `<textarea class="nwb-theme-text" readonly data-nwb-theme-out>${esc(exported)}</textarea>` : ''}
+      <div class="nwb-open"><button type="button" class="nwb-btn" data-nwb-theme-new>${esc(t.themeNew)}</button><button type="button" class="nwb-btn" data-nwb-theme-import>${esc(t.themeImport)}</button></div>
+      ${importing ? `<div class="nwb-theme-import"><textarea class="nwb-theme-text" placeholder="${esc(t.themeImportHint)}" data-nwb-theme-in></textarea><p class="nwb-note" data-nwb-theme-error hidden>${esc(t.themeImportBad)}</p><button type="button" class="nwb-btn nwb-primary" data-nwb-theme-import-go>${esc(t.themeImportGo)}</button></div>` : ''}</section>`;
+  }
+
+  const keysPage = () => `<dl class="nwb-keys">${t.keyList.map(([key, what]) => `<dt><kbd>${esc(key)}</kbd></dt><dd>${esc(what)}</dd>`).join('')}</dl>`;
+  const subPage = page => page === 'themes' ? themesPage() : page === 'keys' ? keysPage() : layoutPage();
+  const subTitle = page => page === 'themes' ? t.themeAll : page === 'keys' ? t.keys : t.layoutPage;
+
+  function paintSettings() {
+    drawer.dataset.mgLevel = String(sub.level);
+    delete drawer.dataset.mgMoving;
+    drawer.innerHTML = `<div class="nwb-drawer-head nwb-mg-head"><div class="nwb-mg-titles"><b class="nwb-mg-title">${esc(t.settings)}</b>`
+      + `<button type="button" class="nwb-btn nwb-mg-back" data-nwb-sub-back aria-label="${esc(t.setBack)}" title="${esc(t.setBack)}">${ICONS.back}<b data-nwb-sub-name>${esc(subTitle(sub.page))}</b></button></div>`
+      + `<button type="button" class="nwb-icon" data-nwb-close aria-label="${esc(t.close)}">${ICONS.close}</button></div>`
+      + `<div class="nwb-mg-stage" data-nwb-set-stage><div class="nwb-mg-page nwb-drawer-body nwb-aa" data-nwb-mg-page="1" data-nwb-set-root>${rootPage()}</div>`
+      + `<div class="nwb-mg-page nwb-drawer-body" data-nwb-mg-page="2" data-nwb-set-sub data-page="${sub.page}">${subPage(sub.page)}</div></div>`;
+    placeSegs(drawer, true);
+    paintSizeNow();
+  }
+  /* 二级页的内容结构变了（主题编辑、导入、恢复默认）：只重画那一页，滚动位置留着 */
+  function repaintSub() {
+    const page = drawer.querySelector('[data-nwb-set-sub]');
+    if (!page) return;
+    const scroll = page.scrollTop, pickLang = page.querySelector('[data-nwb-font-pick]:not([hidden])')?.dataset.lang;
+    page.innerHTML = subPage(sub.page);
+    page.scrollTop = scroll;
+    placeSegs(page, true);
+    paintSizeNow();
+    if (pickLang) paintFontPick(pickLang);
+  }
+  function openSub(page) {
+    if (!SET_PAGES.includes(page) || drawer.dataset.kind !== 'settings') return;
+    if (sub.slide && sub.level === 2) return;
+    sub.page = page;
+    const holder = drawer.querySelector('[data-nwb-set-sub]');
+    holder.dataset.page = page;
+    holder.innerHTML = subPage(page);
+    holder.scrollTop = 0;
+    drawer.querySelector('[data-nwb-sub-name]').textContent = subTitle(page);
+    placeSegs(holder, true);
+    paintSizeNow();
+    slideSettings(2);
+  }
+  /* 推到第 to 级：和 slideMegulit 同一套（一级往左推出、二级从右推入，标题和返回键同一段时间换；减少动态效果时先淡出再淡入） */
+  function slideSettings(to) {
+    if (sub.slide) {
+      if (sub.level !== to) { sub.level = to; drawer.dataset.mgLevel = String(to); for (const anim of sub.slide.anims) anim.reverse(); }
+      return;
+    }
+    const stage = drawer.querySelector('[data-nwb-set-stage]');
+    if (sub.level === to || !stage) return;
+    const width = stage.clientWidth, list = stage.querySelector('[data-nwb-mg-page="1"]'), page = stage.querySelector('[data-nwb-mg-page="2"]');
+    const title = drawer.querySelector('.nwb-mg-title'), back = drawer.querySelector('[data-nwb-sub-back]');
+    sub.level = to;
+    drawer.dataset.mgLevel = String(to);
+    drawer.dataset.mgMoving = '';
+    const still = calm();
+    const timing = { duration: still ? 180 : 360, easing: still ? 'linear' : EASE_PUSH, fill: 'both' };
+    const way = frames => to === 2 ? frames : frames.slice().reverse().map(frame => 'offset' in frame ? { ...frame, offset: 1 - frame.offset } : frame);
+    const out = [{ opacity: 1 }, { opacity: 0, offset: .5 }, { opacity: 0 }], into = [{ opacity: 0 }, { opacity: 0, offset: .5 }, { opacity: 1 }];
+    const anims = together([
+      list.animate(way(still ? out : [{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${-width}px)`, opacity: .5 }]), timing),
+      title.animate(way(still ? out : [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-32px)', opacity: 0 }]), timing),
+      back.animate(way(still ? into : [{ transform: 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }]), timing),
+      page.animate(way(still ? into : [{ transform: `translateX(${width}px)` }, { transform: 'translateX(0)' }]), timing),
+    ]);
+    const run = sub.slide = { anims };
+    settled(anims).then(() => {
+      if (sub.slide !== run) return;
+      sub.slide = null;
+      delete drawer.dataset.mgMoving;
+      for (const anim of anims) anim.cancel();
+      if (!drawer.contains(document.activeElement) && document.activeElement !== document.body) return;
+      if (sub.level === 1) drawer.querySelector(`[data-nwb-page="${sub.page}"]`)?.focus({ preventScroll: true });
+      else focusFirst(page);
+    });
+  }
+
+  /* ✦ → 译文：这本书用哪种译文（一本书一种），这一话实际用的，汉化对不齐时怎么办，日中怎么排 */
+  const engineName = engine => engine?.provider ? [engine.provider, engine.model].filter(Boolean).join(' · ') : t.engineUser;
+  function sourceDetail(source) {
+    const chapter = source.chapter === 'linovelib' || source.chapter === 'megulit' ? (source.name && source.chapter === 'linovelib' ? source.name : t.sourceNames[source.chapter])
+      : source.chapter === 'none' && prefs.lang !== 'ja' ? t.jaOnly : '';
+    const parts = [chapter ? t.chapterNow(chapter) : ''];
+    if (source.id === 'megulit' || source.chapter === 'megulit' || (source.fallback && source.chapter !== 'linovelib')) parts.push(source.configured ? t.engineOf(engineName(source.engine)) : t.noApi);
+    if (!source.zh) parts.push(t.noZhYet);
+    else if (source.id === 'linovelib' && source.chapter === 'linovelib') parts.push(ctx.pairedEdition());
+    return parts.filter(Boolean).join(' · ');
+  }
+  function bilingualPage() {
+    const source = ctx.source();
+    const bp = w.prefs;
+    const one = prefs.lang === 'ja' || prefs.lang === 'zh';
+    const bi = (name, values, labels) => segHtml({ esc, attrs: `data-nwb-bi="${name}"`, value: prefs[name], label: name === 'lang' ? bp.lang : t.weight, items: values.map(value => ({ value, label: labels[value], disabled: name === 'mode' && one })) });
+    return `<section><h3>${esc(t.bookSource)}</h3>
+        ${segHtml({ esc, attrs: 'data-nwb-src', value: source.id, label: t.bookSource, items: ['linovelib', 'megulit'].map(id => ({ value: id, label: (id === 'linovelib' && source.name) || t.sourceNames[id], disabled: id === 'linovelib' && !source.zh, title: id === 'linovelib' && !source.zh ? t.noZhYet : '' })) })}
+        <p class="nwb-source-detail" data-nwb-source-detail>${esc(sourceDetail(source))}</p>
+        <div data-nwb-fallback-row ${source.id === 'linovelib' ? '' : 'hidden'}>${switchRow('data-nwb-fallback', source.fallback, t.fallback, t.fallbackNote)}</div>
+        <p class="nwb-note">${esc(t.sourceRule)}</p>
+        <div class="nwb-bi-links"><button type="button" class="nwb-link" data-nwb-mg-tab="translate">${ICONS.mg_translate}<span>${esc(t.engineSettings)}</span></button>
+          ${ctx.bookMemory ? `<button type="button" class="nwb-link" data-nw-book-memory>${ICONS.mg_learn}<span>${esc(ctx.bookMemory())}</span></button>` : ''}</div></section>
+      <section><h3>${esc(t.show)}</h3>
+        <h4>${esc(bp.lang)}</h4>${bi('lang', ['ja', 'zh', 'jazh', 'zhja'], bp)}<p class="nwb-note nwb-seg-note" data-nwb-lang-note>${esc(t.langNotes[prefs.lang])}</p>
+        <h4>${esc(t.weight)}</h4>${bi('mode', ['priority', 'parallel'], bp)}<p class="nwb-note nwb-seg-note" data-nwb-mode-note>${esc(one ? t.weightOne : t.weightNotes[prefs.mode])}</p>
+        ${switchRow('data-nwb-bi-check="mtLight"', prefs.mtLight, bp.mtLight, '')}</section>`;
+  }
+
+  /* 原地更新抽屉里跟设置有关的部分（不重画：焦点、滚动、正在滑的滑块都留着） */
+  function syncDrawer() {
+    for (const group of drawer.querySelectorAll('[data-nwb-set]')) pressSeg(group, prefs[group.dataset.nwbSet]);
+    for (const group of drawer.querySelectorAll('[data-nwb-bi]')) pressSeg(group, prefs[group.dataset.nwbBi]);
+    for (const card of drawer.querySelectorAll('[data-nwb-theme]')) card.setAttribute('aria-pressed', String(card.dataset.nwbTheme === prefs.theme));
+    const set = (selector, value) => { const node = drawer.querySelector(selector); if (node) node.textContent = value; };
+    set('[data-nwb-theme-now]', themeName(currentTheme(), ctx.locale));
+    set('[data-nwb-view-note]', t.viewNotes[prefs.view]);
+    const out = drawer.querySelector('[data-nwb-font-out]');
+    if (out) {
+      const [min, max] = LAYOUT_RANGE.size;
+      out.value = layout().size + 'px';
+      drawer.querySelector('[data-nwb-font-step="-1"]').disabled = layout().size <= min;
+      drawer.querySelector('[data-nwb-font-step="1"]').disabled = layout().size >= max;
+      const head = out.closest('.nwb-aa-line')?.querySelector('h3');
+      if (head) head.title = t.sizeOf(t.views[prefs.view]);
+    }
+    const one = prefs.lang === 'ja' || prefs.lang === 'zh';
+    set('[data-nwb-lang-note]', t.langNotes[prefs.lang]);
+    set('[data-nwb-mode-note]', one ? t.weightOne : t.weightNotes[prefs.mode]);
+    for (const button of drawer.querySelectorAll('[data-nwb-bi="mode"] > button')) button.disabled = one;
+    const src = drawer.querySelector('[data-nwb-src]');
+    if (src) {
+      const source = ctx.source();
+      pressSeg(src, source.id);
+      set('[data-nwb-source-detail]', sourceDetail(source));
+      drawer.querySelector('[data-nwb-fallback-row]').hidden = source.id !== 'linovelib';
+      const toggle = drawer.querySelector('[data-nwb-fallback]');
+      if (toggle) toggle.checked = source.fallback;
+    }
   }
   function fontName(id) {
     if (!id || id === 'auto') return t.auto;
@@ -1478,6 +1773,12 @@ export function createBookReader(ctx) {
     }
   }
 
+  function softIn() {
+    if (reduced.matches || !alive) return;
+    flowInner.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 240, easing: EASE_OUT });
+  }
+  on(window, 'resize', () => { if (drawerKind) placeSegs(drawer, true); });
+
   /* 改了版式：变量先生效，分页攒一下再排（拖滑条时不每一格都重排） */
   let relayoutTimer = 0;
   function relayoutSoon() {
@@ -1485,16 +1786,21 @@ export function createBookReader(ctx) {
     clearTimeout(relayoutTimer);
     relayoutTimer = setTimeout(() => relayout({ ord: anchor, offset: anchorOffset }), 90);
   }
-  function changed(kind) {
+  /* repaint = false：只是选了另一个值（分段、主题、字号），原地更新；true：结构变了（主题编辑、字体列表、重置）才重画那一页 */
+  function changed(kind, repaint = true) {
     ctx.save();
-    if (kind === 'content') ctx.onBilingual();
+    if (kind === 'content') { fadeNext = true; applyLook(); ctx.onBilingual(); }
     else if (kind !== 'panel') relayoutSoon();
-    if (drawerKind === 'settings') {
-      const scroll = drawer.querySelector('.nwb-drawer-body')?.scrollTop || 0;
-      const pickLang = drawer.querySelector('[data-nwb-font-pick]:not([hidden])')?.dataset.lang;
-      paintSettings();
-      drawer.querySelector('.nwb-drawer-body').scrollTop = scroll;
-      if (pickLang) paintFontPick(pickLang);
+    if (!repaint) { syncDrawer(); return; }
+    if (drawerKind === 'settings' && drawer.dataset.kind === 'settings') {
+      if (sub.level === 2) repaintSub();
+      else {
+        const page = drawer.querySelector('[data-nwb-set-root]');
+        const scroll = page?.scrollTop || 0;
+        paintSettings();
+        const again = drawer.querySelector('[data-nwb-set-root]');
+        if (again) again.scrollTop = scroll;
+      }
     }
   }
 
@@ -1502,9 +1808,25 @@ export function createBookReader(ctx) {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.matches('[data-nwb-close]')) closeDrawer();
-    else if (target.dataset.nwbMgTab) enterMegulit(target.dataset.nwbMgTab);
-    else if (target.matches('[data-nwb-mg-back]')) slideMegulit(1);
-    else if (target.dataset.nwbTab) paintToc(target.dataset.nwbTab);
+    else if (target.dataset.nwbMgTab) {
+      /* 译文页里的「换翻译引擎」：先回一级再进翻译 */
+      if (mg.level === 2 && mg.native) { slideMegulit(1); closeNative(); mg.level = 1; drawer.dataset.mgLevel = '1'; stopSlide(); }
+      enterMegulit(target.dataset.nwbMgTab);
+    } else if (target.matches('[data-nwb-mg-back]')) slideMegulit(1);
+    else if (target.matches('[data-nwb-sub-back]')) slideSettings(1);
+    else if (target.dataset.nwbPage) openSub(target.dataset.nwbPage);
+    else if (target.matches('[data-nwb-goto-bilingual]')) {
+      openDrawer('megulit', false);
+      enterNative('bilingual', true);
+    } else if (target.dataset.nwbTab) paintToc(target.dataset.nwbTab);
+    else if (target.closest('[data-nwb-src]') && target.dataset.value) ctx.setSource?.(target.dataset.value);
+    else if (target.dataset.nwbFontStep) {
+      const [min, max] = LAYOUT_RANGE.size;
+      const size = Math.min(max, Math.max(min, layout().size + Number(target.dataset.nwbFontStep)));
+      if (size === layout().size) return;
+      layout().size = size;
+      changed('look', false);
+    }
     else if (target.dataset.nwbGo != null) { closeDrawer(); ctx.onChapter(Number(target.dataset.nwbGo)); }
     else if (target.dataset.nwbPair != null) { closeDrawer(); ctx.onPair(target.dataset.nwbPair); }
     else if (target.dataset.nwbImport) { closeDrawer(); ctx.importer?.pick(target.dataset.nwbImport); }
@@ -1517,23 +1839,30 @@ export function createBookReader(ctx) {
       prefs[name] = target.dataset.value;
       /* 竖排默认从右往左翻，横排默认从左往右翻 */
       if (name === 'writing') prefs.turn = prefs.writing === 'v' ? 'rtl' : 'ltr';
-      changed('look');
+      /* 换模式：二级页（排版）的内容按模式不同，回一级时重画；一级原地改 */
+      changed('look', false);
+      if (name === 'view' && sub.level === 1) { const holder = drawer.querySelector('[data-nwb-set-sub]'); if (holder) holder.innerHTML = subPage(sub.page); }
     } else if (target.closest('[data-nwb-size-mode]') && target.dataset.value) {
       setSize(target.dataset.value === 'fit' ? 0 : layout().scale || sizeNow());
     } else if (target.matches('[data-nwb-size-fit]')) {
       setSize(0);
     } else if (target.closest('[data-nwb-ratio]') && target.dataset.value) {
       layout().ratio = target.dataset.value;
-      changed('look');
+      pressSeg(target.closest('[data-nwb-ratio]'), target.dataset.value);
+      changed('look', false);
     } else if (target.closest('[data-nwb-cols]') && target.dataset.value != null) {
       layout().cols = Number(target.dataset.value);
-      changed('look');
+      pressSeg(target.closest('[data-nwb-cols]'), target.dataset.value);
+      changed('look', false);
     } else if (target.closest('[data-nwb-step]') && target.dataset.value) {
       layout().step = target.dataset.value;
-      changed('look');
+      pressSeg(target.closest('[data-nwb-step]'), target.dataset.value);
+      changed('look', false);
     } else if (target.closest('[data-nwb-bi]') && target.dataset.value) {
-      prefs[target.closest('[data-nwb-bi]').dataset.nwbBi] = target.dataset.value;
-      changed('content');
+      const name = target.closest('[data-nwb-bi]').dataset.nwbBi;
+      if (prefs[name] === target.dataset.value) return;
+      prefs[name] = target.dataset.value;
+      changed('content', false);
     } else if (target.dataset.nwbReset) {
       layout()[target.dataset.nwbReset] = LAYOUT_DEFAULTS[prefs.view][target.dataset.nwbReset];
       changed('look');
@@ -1546,8 +1875,9 @@ export function createBookReader(ctx) {
       prefs.fonts[lang] = target.dataset.nwbFontId;
       changed('look');
     } else if (target.dataset.nwbTheme) {
+      if (prefs.theme === target.dataset.nwbTheme) return;
       prefs.theme = target.dataset.nwbTheme;
-      changed('look');
+      changed('look', false);
     } else if (target.matches('[data-nwb-theme-new]')) {
       themeFull = prefs.themes.length >= MAX_THEMES;
       if (themeFull) { changed('panel'); return; }
@@ -1625,13 +1955,10 @@ export function createBookReader(ctx) {
   });
   on(drawer, 'change', async event => {
     const input = event.target;
-    if (input.dataset.nwbTr) {
-      const id = input.dataset.nwbTr;
-      prefs.translators = ['linovelib', 'megulit'].filter(entry => entry === id ? input.checked : prefs.translators.includes(entry));
-      changed('content');
-    } else if (input.dataset.nwbBiCheck) {
+    if (input.matches('[data-nwb-fallback]')) ctx.setFallback?.(input.checked);
+    else if (input.dataset.nwbBiCheck) {
       prefs[input.dataset.nwbBiCheck] = input.checked;
-      changed('content');
+      changed('content', false);
     } else if (input.matches('[data-nwb-font-file]') && input.files?.[0]) {
       try {
         const family = await importFont(input.files[0]);
@@ -1671,6 +1998,23 @@ export function createBookReader(ctx) {
   });
   const sideDelta = side => (side === 'left') === (prefs.turn === 'rtl') ? 1 : -1;
   on($('[data-nwb-zoom]'), 'click', event => { if (!event.target.closest('img')) unzoom(); });
+
+  /* 页边热区上的指针（悬停掀页角、按住拖、松手、点一下）在 novel-page-curl.js 里统一处理。
+     到了这一话的头尾没有下一页可卷，照旧交给 click 换话。 */
+  const clickTurn = leaf => {
+    const now = performance.now();
+    const fast = now - lastTurnAt < 450;
+    lastTurnAt = now;
+    commitCurl(leaf);
+    leaf.session.auto({ fast });
+  };
+  edgeDrive = bindPageCurlEdges({
+    edges: root.querySelectorAll('[data-nwb-edge]'), signal: listeners.signal,
+    enabled: canCurl, deltaOf: edge => sideDelta(edge.dataset.nwbEdge),
+    current: () => curl, open: openCurl, finish: finishTurn,
+    press: () => { reveal('top', false); reveal('bottom', false); },
+    click: clickTurn, turned: commitCurl,
+  });
   function zoom(src) { const box = $('[data-nwb-zoom]'); box.querySelector('img').src = src; box.hidden = false; }
   function unzoom() { $('[data-nwb-zoom]').hidden = true; }
 
@@ -1723,7 +2067,7 @@ export function createBookReader(ctx) {
   /* 点读、拖选：同一张点读框，只认正文里的日文句子 */
   bindTextLookup({
     root, signal: listeners.signal,
-    blockOf: node => node?.closest?.('.nwb-leaf, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
+    blockOf: node => node?.closest?.('.page-curl, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
     contextOf: block => ctx.contextOf(block),
   });
 
@@ -1784,14 +2128,37 @@ export function createBookReader(ctx) {
     root,
     flow,
     loading(on) { status.textContent = t.loading; status.hidden = !on; },
-    /* at: 'start' | 'end' | 序号（块的 data-ord） | 'keep' */
-    setContent(html, at = 'start') {
+    /* at: 'start' | 'end' | 序号（块的 data-ord） | { ord, offset } | 'keep'（同一话换了正文，停在同一处）。
+       remap(ord, offset) → { ord, offset } | null：同一话换正文时旧块序号怎么对到新正文；'keep' 不给时块序号不变（补译） */
+    setContent(html, at = 'start', remap = null) {
+      const previous = source;
       source = html;
       refreshSources();
       status.hidden = true;
-      return relayout(at === 'keep' ? { ord: anchor, offset: anchorOffset } : at);
+      if (at === 'keep' || remap) remaps.push({ from: previous, to: html, fn: remap || ((ord, offset) => ({ ord, offset })) });
+      else remaps = [];
+      swapFade = Boolean(remap);
+      if (at === 'keep') at = convert({ ord: anchor, offset: anchorOffset }, anchorSource) || { ord: anchor, offset: anchorOffset };
+      /* 先记成当前位置：排版还没完时紧接着又换正文，从这里接着换算 */
+      if (typeof at === 'number') { anchor = at; anchorOffset = 0; anchorSource = html; }
+      else if (at && typeof at === 'object') { anchor = at.ord; anchorOffset = at.offset || 0; anchorSource = html; }
+      else if (at === 'start') { anchor = 0; anchorOffset = 0; anchorSource = html; }
+      /* 换了语言显示 / 主次：书页上旧的一版淡出、新的在下面；瀑布流淡入 */
+      const relang = fadeNext;
+      fadeNext = false;
+      if (relang) swapFade = true;
+      const done = relayout(at);
+      if (relang && prefs.view === 'flow') Promise.resolve(done).then(softIn);
+      return done;
+    },
+    /* 本书译文换了（数字键或别处）、这一话的来源定下来了：开着的抽屉跟着改 */
+    refreshPanel() {
+      refreshSources();
+      if (drawerKind) syncDrawer();
     },
     appendContent(html) {
+      /* 接在后面：前面各块的序号不变 */
+      remaps.push({ from: source, to: (source || '') + html, fn: (ord, offset) => ({ ord, offset }) });
       source = (source || '') + html;
       refreshSources();
       if (prefs.view !== 'flow') return relayout({ ord: anchor, offset: anchorOffset });
@@ -1799,6 +2166,7 @@ export function createBookReader(ctx) {
       for (const sentinel of flowInner.querySelectorAll(':scope > .nwb-sentinel')) sentinel.remove();
       const have = flowInner.querySelectorAll(':scope > [data-ord]').length;
       flowInner.append(...blocks.slice(have));
+      shownSource = source;
       for (const img of flowInner.querySelectorAll('.nw-img img')) img.dataset.zoom = '';
       paintChrome();
       return Promise.resolve();
@@ -1814,7 +2182,8 @@ export function createBookReader(ctx) {
     ready: () => ready,
     sizeKey,
     size: () => ({ scale: layout().scale, now: sizeNow(), clamped: sizeClamped() }),
-    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning) }),
+    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning || curl), moves,
+      curl: curl ? { delta: curl.delta, committed: curl.committed, peek: curl.peek, ...curl.session.state() } : null }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),
     pageStarts: () => pages.map(page => page.start),
