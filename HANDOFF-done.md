@@ -2,6 +2,9 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-10 · 魚魚棟 · Claude · 个人主页 / 资料卡测试（profile-card-edit 等 3 个文件）关浏览器移到 t.after，不再算进用例 60 s；BrowserJob 记录各 Edge 进程退出耗时 · — · #2137
+- 12-10 · 魚魚棟 · Claude · 排查发行版混用（seed / relay 游戏层 / Steam 启动 / 汉化版向导 / NPA 导入） · — · #2136
+- 12-10 · 魚魚棟 · Claude · CI 装 playwright-core 1.49.1 用 runner 自带 Edge，让 60 个界面/阅读器 Playwright 测试真正运行；CI 上找不到 playwright 报错不再静默 SKIP · — · #2078
 - 12-10 · 魚魚棟 · Claude · 恶性：Fate/stay night REMASTERED（命运之夜 重制版）汉化版切日文时 patch-swap 把备份里的 Steam 原版 exe/dll 换进游戏目录，游戏改走 Steam、存档找不回；不再换入需要 Steam/授权的原版程序，已换的启动时换回 · — · #2132
 - 12-10 · 魚魚棟 · Claude · GARbro 解包缓存超 2GB 上限（实测 5.8GB）：库探测子进程答完就被结束，解包后排队的淘汰没跑完；子进程等淘汰完成再回答 · — · #2123
 - 12-10 · 魚魚棟 · Claude · 游戏档案少花 token：A 绑定 Bangumi 条目时取角色中文名并入档案空位（有中文名的角色完善时不再让模型译名）；B 在线共享档案（relay 下发、离线 Ed25519 签名、受共享适配开关管上传人物/术语，有共享档案就不调模型） · — · #2124、#2125
