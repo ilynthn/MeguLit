@@ -1,0 +1,14 @@
+{
+  "characters": [
+    {"id":"hero","name":"朱音","aliases":["赤ねえ"],"reading":"あかね","user":{"zh":"茜"}},
+    {"id":"friend","name":"ハル","zh":"小春"}
+  ],
+  "cases": [
+    {"text":"朱音さん、こっち！","form":"朱音"},
+    {"text":"「こんにちは」","speaker":"あかね","form":"あかね"},
+    {"text":"「こんにちは」","speaker":"赤ねえ","form":"赤ねえ"},
+    {"text":"今日はアカネに会ったよ","form":"アカネ"},
+    {"text":"あかねちゃん、来て！","form":"あかね"},
+    {"text":"赤ネエ、おはよう","form":"赤ネエ"}
+  ]
+}

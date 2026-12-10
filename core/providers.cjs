@@ -181,7 +181,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     /* a local window is in tokens: the previous lines get at most as many characters (core/context-budget.cjs LOCAL_TOKENS) */
     const contextChars = local ? Math.max(budget.CHARS.min, Math.min(budget.budgetOf(options), localTokens - reserve)) : budget.budgetOf(options);
     let context = budget.pick(candidates,{...options,contextChars},next);
-    const profile = withMemory ? memory.forRequest(options.gameMemory, text, context.map(h=>h.source), local ? reserve : memoryTokens, {lang}) : null;
+    const profile = withMemory ? memory.forRequest(options.gameMemory, text, context.map(h=>h.source), local ? reserve : memoryTokens, {lang,speaker:options.speaker}) : null;
     const about = profile?.about || '', notes = profile?.notes || null;
     context = context.map(h=>({source:h.source,...(h.translation?{translation:h.translation}:{})}));
     const usageKey = meter.keyOf(options.provider, (options.model || ENGINES[options.provider]?.model || (options.provider === 'gpt' ? 'gpt-4.1-mini' : '')).trim(), billing(options.provider));
@@ -205,7 +205,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     if (sakura) {
       /* the model runs on this computer, so the glossary costs nothing: it does not follow memoryTokens (the saver preset, or the
          one-time move that turned the profile off for users who had context translation off) */
-      if (options.gameMemory) sakura.glossary = sakuraGlossary(memory.excerpt(options.gameMemory, text, earlier.slice(-10).map(h=>h.source), memory.EXCERPT.tokens, { lang:'zh' }));
+      if (options.gameMemory) sakura.glossary = sakuraGlossary(memory.excerpt(options.gameMemory, text, earlier.slice(-10).map(h=>h.source), memory.EXCERPT.tokens, { lang:'zh',speaker:options.speaker }));
       /* the lines just before this one (not translations from far back when the recent ones have none: lines shown from a fan
          translation or the script cache are never translated here) */
       if (sakura.family === 'galtransl' && options.contextEnabled !== false && !options.detached) sakura.history = before.slice(-10).filter(h=>h.translation&&!sameSentence(h.source,text)).map(h=>String(h.translation).replace(/\r?\n/g,' '));
