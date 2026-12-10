@@ -323,7 +323,9 @@
   }
   /* the open shape is the surface itself; rest and idle are rectangles inside it */
   function measure(){
-   const s=cur.style,w=surface.offsetWidth,h=surface.offsetHeight;if(!w||!h)return null;const g={w,h,full:{x:0,y:0,w,h,r:s==='a'?22:s==='b'?24:16}};
+   /* offsetWidth rounds a 480.27 px island down to 480 and the on-screen pull-in then left it 0.27 px past the edge (CI fonts):
+      the surface is never transformed, so its box is the laid-out size; rounded up, the room kept for it always holds it */
+   const box=surface.getBoundingClientRect(),s=cur.style,w=Math.ceil(box.width),h=Math.ceil(box.height);if(!w||!h)return null;const g={w,h,full:{x:0,y:0,w,h,r:s==='a'?22:s==='b'?24:16}};
    if(s==='a'){const b=surface.querySelector('.mg-cap-brand');g.rest={x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight,r:b.offsetHeight/2};
     /* on a host the island sits at the bottom of a page of text, where a thin line would not be found: idle keeps the pill and only fades it */
     g.idle=host?g.rest:{x:Math.round((w-40)/2),y:2,w:40,h:5,r:2.5};g.anchor=g.rest;g.hitIdle=g.rest;}

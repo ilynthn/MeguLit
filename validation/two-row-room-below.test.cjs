@@ -12,7 +12,7 @@ const text = '欲を言えばもう少し広さが欲しいところだが同じ
 const tokens = [...text].map(c => `<span class="char-token">${c}</span>`).join('');
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 .sentence-window{position:fixed;left:100px;bottom:20px;width:1100px;height:150px}
-.sentence-text{font-size:40px}.megulit-cn-row{display:block;font-size:30px;width:1000px}</style></head><body>
+.sentence-text{font-size:40px}.megulit-cn-row{display:block;font-family:'Microsoft YaHei','Noto Sans SC',sans-serif;font-size:30px;line-height:1.6;width:1000px}</style></head><body>
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text">${tokens}</div><div class="megulit-cn-row">要说的话还想再宽敞一点，但和去年住的破旧单间相比简直天壤之别。</div></div></main>
 <script>window.__megulitChinese={};</script></body></html>`;
 (async () => {

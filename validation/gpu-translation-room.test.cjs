@@ -74,7 +74,11 @@ test('a GPU-placed translation stays inside the game client without moving the J
     await setLine('もう一度、話してくれませんか。', 370);
     await translate('我没有抛弃你。'.repeat(65));
     const scroll = await layout();
-    const hits = await page.evaluate(({ row, jp }) => {
+    const hits = await page.evaluate(async ({ row, jp }) => {
+      /* interaction.js holds a report back by three times the cost of the last one (2026-11-26 オルフレール); on a slow runner the last
+         galHitRegions packet can predate this translation. Ask for the report of the layout as it is now (what the bridge does after
+         a bind) and read that one: it runs in a microtask, before this await resumes. */
+      window.__megulitHitRegionsRefresh(true); await null;
       const x = row.left + 20, inside = row.top + 20, outside = jp.bottom + 60;
       const { regions } = window.packets.findLast(p => p.type === 'galHitRegions');
       const occupied = y => regions.some(r => !r.pass && x * devicePixelRatio >= r.x && x * devicePixelRatio < r.x + r.width &&
