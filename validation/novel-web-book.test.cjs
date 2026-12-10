@@ -264,8 +264,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.deepEqual(sent.book, { source: 'syosetu', work: 'n9999zz' }, '按书存档案和缓存');
     assert.equal(sent.chapter, '1');assert.equal(sent.title, '窓辺の図書館');assert.equal(sent.source, 'ja');
     /* 只翻正在看的和往后预取的段，几段合成一次请求：不是一打开就整话逐段请求 */
-    const asked = await ev("calls.filter(([a]) => a === 'novel_translate').map(([, p]) => p.items.length)");
-    assert.ok(asked.length <= 2 && asked.every(n => n <= 12) && asked.reduce((a, b) => a + b, 0) <= 24, '打开时只请求当前位置往后的一窗：' + asked);
+    const apiAsks = await ev("calls.filter(([a]) => a === 'novel_translate').map(([, p]) => p.items.length)");
+    assert.ok(apiAsks.length <= 2 && apiAsks.every(n => n <= 12) && apiAsks.reduce((a, b) => a + b, 0) <= 24, '打开时只请求当前位置往后的一窗：' + apiAsks);
     /* 逐个跨页找补译那一行（它和日文可能被分在两页） */
     await ev(`window.fillLines = () => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from="megulit"]')) found.push({ text: p.textContent, busy: p.classList.contains('nwb-pending') }); } book().jumpTo(0); return found; }; 1`);
     const pending = await ev('fillLines()');
