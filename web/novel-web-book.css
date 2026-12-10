@@ -18,6 +18,9 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb-stage { position: absolute; inset: 0; display: grid; place-items: center; padding: 52px 24px 44px; box-sizing: border-box; }
 .nwb-book { display: grid; place-items: center; }
 .nwb-sheet { position: relative; display: flex; }
+/* 同一话换正文时旧的那一版叠在新的上面淡出（novel-web-book.js crossFade）：两张占同一格 */
+.nwb-book > .nwb-sheet { grid-area: 1 / 1; }
+.nwb-sheet-leaving { z-index: 1; pointer-events: none; }
 .nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); perspective: 3400px; transform-style: preserve-3d; }
 .nwb-slot[data-side="left"] { perspective-origin: 100% 50%; }
 .nwb-slot[data-side="right"] { perspective-origin: 0 50%; }
@@ -114,6 +117,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb .nw-img summary { cursor: pointer; color: var(--ink-2); font-size: .8em; }
 .nwb .rd-t { cursor: pointer; }
 .nwb ruby rt { font-size: .5em; letter-spacing: 0; color: var(--ruby); }
+/* 注音还没回来时占位的注音（web/novel-web.js plainJaHtml）：只占行高，不显示、不能选 */
+.nwb ruby rt[data-hold] { visibility: hidden; user-select: none; }
 .nwb ::highlight(mg-lookup) { background: color-mix(in srgb, var(--accent) 34%, transparent); }
 /* 不透明的底色（主题色预先混进纸色）：注音词和旁边的字各自的选区框会叠一点，半透明时叠出深色竖缝，不透明时连成一片 */
 .nwb ::selection { background: color-mix(in srgb, var(--accent) 30%, var(--paper)); }

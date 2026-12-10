@@ -59,8 +59,9 @@ const api = async (action, params = {}) => {
   if (action === 'novel_discover' || action === 'novel_search') return { provider: 'bangumi', catalog: true, books: [] };
   if (action === 'novel_web_search') return { items: works.map(item => ({ ...item, shelfId: '' })) };
   if (action === 'novel_web_shelf') return { bookId: 'novel-00000000000000b1' };
-  if (action === 'novel_web_chapter') return { ja: { title: 'プロローグ', url: '' }, zh: params.zh ? { complete: true, url: '' } : null,
-    align: { stats: { ok: 1, weak: 0, missing: 0, extra: 0 }, rows: [{ t: 'p', state: 'ok', ja: { text: '本文。' }, zh: params.zh ? ['正文。'] : [] }] } };
+  if (action === 'novel_web_chapter') { const zh = Boolean(params.zh && !params.only);
+    return { ja: { title: 'プロローグ', url: '' }, zh: zh ? { complete: true, url: '' } : null, ...(params.only ? { only: params.only } : {}),
+      align: { stats: { ok: 1, weak: 0, missing: 0, extra: 0 }, rows: [{ t: 'p', state: 'ok', ja: { text: '本文。' }, zh: zh ? ['正文。'] : [] }] } }; }
   if (action === 'novel_web_config' && params.operation === 'session') { window.challenge = false; return { saved: true }; }
   if (action === 'novel_web_work' && params.pair !== false && window.challenge) { const item = work(params.id);
     return { ja: { source: 'syosetu', id: item.id, title: item.title, author: item.author, chapters, url: '' }, zh: null, candidates: [], chapters: [], manual: false, shelfId: '',
@@ -179,13 +180,18 @@ test('成为小说家吧作品：等待页有书名和两步进度、能取消�
   await until('Boolean(document.querySelector(".nw-pair[aria-busy=true]"))');
   await run('document.querySelector(".nw-toc [data-nw-read=\\"0\\"]").click(); return true;');
   await until('Boolean(document.querySelector(".nwb .nw-ja"))');
-  /* 每一话的请求都带这个阅读页的号（reader：换话、离开时服务停掉前一话没算完的对齐），比请求内容时不算它 */
-  const asked = async () => (await calls('novel_web_chapter')).map(({ reader, ...rest }) => (assert.match(reader, /^nw-[a-z0-9]+$/), rest));
-  assert.deepEqual(await asked(), [{ id: 'n9669bk', chapter: '1' }], '先只读日文');
+  /* 先只读日文（分词、中文版都后补）；带中文版的那一话请求带这个阅读页的号（reader：换话、离开时服务停掉前一话没算完的对齐），
+     只要原文的请求不对齐汉化、不带号；比请求内容时不算号 */
+  const asked = async () => (await calls('novel_web_chapter')).filter(call => call.chapter === '1').map(({ reader, ...rest }) => rest);
+  assert.deepEqual((await asked())[0], { id: 'n9669bk', chapter: '1', only: 'ja', tokens: false }, '先只读日文（分词也后补）');
+  assert.ok(!(await asked()).some(call => call.zh), '中文版还没配上：不读中文');
+  assert.ok((await calls('novel_web_chapter')).filter(call => call.only).every(call => !call.reader), '只要原文的请求不带号');
   await run('release("zh"); return true;');
-  await until('calls.filter(call => call[0] === "novel_web_chapter").length === 2 && Boolean(document.querySelector(".nwb .nw-zh"))');
-  assert.equal(new Set((await calls('novel_web_chapter')).map(call => call.reader)).size, 1, '同一个阅读页用同一个号');
-  assert.deepEqual((await asked())[1], { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话带上中文重读');
+  await until('calls.some(call => call[0] === "novel_web_chapter" && call[1].chapter === "1" && call[1].zh) && Boolean(document.querySelector(".nwb .nw-zh"))');
+  const withZh = (await calls('novel_web_chapter')).filter(call => call.chapter === '1' && call.zh);
+  assert.match(withZh[0].reader, /^nw-[a-z0-9]+$/, '带中文版的请求带阅读页的号');
+  assert.equal(new Set((await calls('novel_web_chapter')).filter(call => call.reader).map(call => call.reader)).size, 1, '同一个阅读页用同一个号');
+  assert.deepEqual((await asked()).find(call => call.zh), { id: 'n9669bk', chapter: '1', zh: '2013', zhChapter: '72034' }, '中文版配上后这一话在后台带上中文');
   assert.match(await run('return document.querySelector(".nwb .nw-zh").textContent;'), /正文。/);
   await run('document.querySelector("[data-nwb-back]").click(); return true;');
   await until('Boolean(document.querySelector(".nw-pair[data-paired]"))');

@@ -204,7 +204,8 @@ async function dispatch(request, ctx) {
     }
     case 'novel_web_work': {
       const result = await webnovel.work(root, request, ctx.web);
-      if (result.ja) result.shelfId = library.syncRemote(db, 'syosetu', result.ja);
+      /* 只取了目录第一页（partial）或上一次存的结果（cached）时不改书架上的章节表 */
+      if (result.ja) result.shelfId = result.partial || result.ja.partial || result.cached ? library.remoteBook(db, 'syosetu', result.ja.id) : library.syncRemote(db, 'syosetu', result.ja);
       return result;
     }
     case 'novel_web_shelf': {

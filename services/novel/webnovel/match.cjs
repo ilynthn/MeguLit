@@ -14,14 +14,30 @@ const WORDS = [
   [/第([0-9０-９]+)[話话]/g, '第$1话'], [/の/g, '的']
 ];
 
-const fold = value => {
-  let out = String(value || '').normalize('NFKC');
+/* 章节配对和段落对齐要对同一批章名、段落打几万次分（286 话 × 600 章、300 段 × 100 段）：
+   每段文字的折叠结果只算一次，记在这里（到上限整个清掉）。原来每格重算，一话对齐要 3～5 秒 */
+const memo = (fn, limit = 20000) => {
+  const saved = new Map();
+  return value => {
+    const text = String(value || '');
+    let out = saved.get(text);
+    if (out === undefined) {
+      if (saved.size >= limit) saved.clear();
+      out = fn(text);
+      saved.set(text, out);
+    }
+    return out;
+  };
+};
+const fold = memo(value => {
+  let out = value.normalize('NFKC');
   for (const [pattern, replacement] of WORDS) out = out.replace(pattern, replacement);
   return simplify(out);
-};
+});
 /* 比较用的键：简体化、去空白和标点、小写 */
-const key = value => fold(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const han = value => new Set([...fold(value)].filter(char => /\p{Script=Han}/u.test(char)));
+const key = memo(value => fold(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));
+/* 返回的集合是共用的，调用方只读 */
+const han = memo(value => new Set([...fold(value)].filter(char => /\p{Script=Han}/u.test(char))));
 
 const SPIN_OFF = /fanbook|番外|外传|外傳|外伝|蛇足[篇編编]|後日談|后日谈|短篇|短编|短編|画集|画册|漫画|漫畫|設定|设定|特典|官方|公式|アンソロジー|anthology|ss集/i;
 /* 副标题（～…～、―…―、括号）不算核心书名 */
@@ -144,4 +160,4 @@ function matchChapters(jaChapters, zhChapters) {
   return out;
 }
 
-module.exports = { fold, key, han, workScore, rankWorks, matchChapters, textScore, coreTitle };
+module.exports = { memo, fold, key, han, workScore, rankWorks, matchChapters, textScore, coreTitle };

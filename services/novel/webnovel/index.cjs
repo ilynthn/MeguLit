@@ -170,21 +170,51 @@ async function counterpart(root, src, work) {
   return { zh: best ? await src.linovelib.toc(best.id) : null, candidates: ranked.slice(0, 8), manual: false };
 }
 
+/* 作品页（目录 + 中文版配对）的上一次结果：cache/novel-web-work/，读过的书点开就画，后台再刷新。
+   手动配对、改章节对应（pair）时删掉，下次重新算 */
+const workFile = (root, id) => path.join(root, 'cache', 'novel-web-work', `syosetu-${id}.json`);
+function savedWork(root, id) {
+  const saved = id ? readJson(workFile(root, id), null) : null;
+  return saved?.ja?.id === id && Array.isArray(saved.ja.chapters) ? saved : null;
+}
+
+/* request.pair === false：马上能给的那份——读过的书给上一次的结果（refresh: true，调用方接着发完整请求刷新）；
+   没读过的只取目录第一页（partial，其余几页和中文版在完整请求里并行取）。
+   完整请求：目录（只补新页）和找中文版同时进行，算完存一份 */
+const working = new Map();
 async function work(root, request, options) {
-  const src = sources(root, options);
   const settings = readSettings(root);
   if (!settings.enabled.syosetu) return { error: 'WEBNOVEL_SOURCE_DISABLED', source: 'syosetu' };
-  let ja;
-  try { ja = await src.syosetu.toc(request.id); } catch (error) { return { ...failure(error), side: 'ja' }; }
-  const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
-  if (!settings.enabled.linovelib && !importedBook(root, ja.id)) return { ...result, zhDisabled: true };
-  /* 作品页先画目录，再找中文版：pair:false 只读目录 */
-  if (request.pair === false) return { ...result, pairing: true };
-  try {
-    Object.assign(result, await counterpart(root, src, ja));
-  } catch (error) {
-    result.zhError = failure(error);
+  const id = syosetu.ncodeOf(request.id);
+  const saved = savedWork(root, id);
+  /* 哔哩轻小说关着、也没导入自己的汉化（#2064）：只读日文 */
+  const zhOn = settings.enabled.linovelib || Boolean(importedBook(root, id));
+  const zhOff = zhOn ? {} : { zhDisabled: true, zh: null, chapters: [], candidates: [] };
+  if (request.pair === false) {
+    /* 这本汉化能不能用（bookVerdict）按读过的话算，存下来之后又读过的话也要算进去：每次现算 */
+    if (saved) return { ...saved, ...(saved.zh ? bookVerdict(root, id, saved.zh.id) : {}), ...zhOff, cached: true, refresh: true };
+    const src = sources(root, options);
+    let ja;
+    try { ja = await src.syosetu.toc(request.id, { pages: 1 }); } catch (error) { return { ...failure(error), side: 'ja' }; }
+    const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
+    return zhOn ? { ...result, pairing: true } : { ...result, ...zhOff, refresh: Boolean(ja.partial) };
   }
+  const key = root + '|' + id;
+  if (!working.has(key)) working.set(key, freshWork(root, request, options, saved, settings).finally(() => working.delete(key)));
+  return working.get(key);
+}
+
+async function freshWork(root, request, options, saved, settings) {
+  const src = sources(root, options);
+  /* 找中文版只要书名和作者：目录第一页（上一次的结果、或刚取过的缓存）一到就开始，不等后面几页 */
+  let head;
+  try { head = saved?.ja || await src.syosetu.toc(request.id, { pages: 1 }); } catch (error) { return { ...failure(error), side: 'ja' }; }
+  const pairing = settings.enabled.linovelib || importedBook(root, head.id) ? counterpart(root, src, head).catch(error => ({ zhError: failure(error) })) : null;
+  let ja;
+  try { ja = await src.syosetu.toc(request.id, { known: saved?.ja.chapters }); } catch (error) { return { ...failure(error), side: 'ja' }; }
+  const result = { ja, zh: null, candidates: [], chapters: [], manual: false };
+  if (!pairing) return { ...result, zhDisabled: true };
+  Object.assign(result, await pairing);
   result.searchUrl = src.linovelib.searchUrl(simplify(coreTitle(result.zh?.title || ja.title)));
   if (result.zh) {
     Object.assign(result, bookVerdict(root, ja.id, result.zh.id));
@@ -201,6 +231,8 @@ async function work(root, request, options) {
       return entry;
     });
   }
+  /* 中文版这次没找成（网络、验证码）不存：下次打开仍显示上一次的配对 */
+  if (!result.zhError) writeJson(workFile(root, ja.id), result);
   return result;
 }
 
@@ -224,6 +256,7 @@ function pair(root, request) {
   if (entry.zh === undefined && !Object.keys(entry.chapters || {}).length) delete pairs[pairKey(id)];
   else pairs[pairKey(id)] = entry;
   writeJson(pairsFile(root), pairs);
+  fs.rmSync(workFile(root, id), { force: true });
   return { saved: true };
 }
 
@@ -249,7 +282,9 @@ function rememberVerdict(root, id, zh, chapterId, align) {
   try { writeJson(verdictFile(root), all); } catch { /* 记不下来不影响阅读 */ }
 }
 
-/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex?, reader? }。
+/* 一话对照：request { id, chapter, zh?, zhChapter?, zhIndex?, reader?, only?, tokens? }。
+   only: 'ja' 只给原文：阅读页先画原文，中文版（哔哩轻小说同站 3 秒一页，一话常要四五页）再用完整请求后补；
+   tokens: false 不分词（plain: true）：一话四五百段分词要 3～4 秒，先出带作者注音的原文，分好词的再换上。
    reader 是阅读页这一个实例的号：同一个阅读页又要了一话（翻到下一话、换了话），前一话还没算完的对齐就不要了——
    排着队的拿掉，正在算的停掉（align-worker.cjs）；阅读页关掉时发 novel_web_cancel。对齐的 30 秒时限只是最后的保护 */
 const reading = new Map();
@@ -276,9 +311,10 @@ async function chapterOnce(root, request, options) {
   const src = sources(root, options);
   let ja;
   try { ja = await src.syosetu.chapter(request.id, request.chapter); } catch (error) { return { ...failure(error), side: 'ja' }; }
-  const result = { ja, zh: null };
+  const result = { ja, zh: null, ...(request.only === 'ja' ? { only: 'ja' } : {}), ...(request.tokens === false ? { plain: true } : {}) };
   const candidates = Array.isArray(request.candidates) ? [...new Set(request.candidates.filter(Number.isInteger))].slice(0, 3) : [];
-  if (request.zh === IMPORTED) {
+  if (request.only === 'ja') { /* 只要原文：不碰汉化 */ }
+  else if (request.zh === IMPORTED) {
     const own = importedBook(root, syosetu.ncodeOf(request.id));
     let found = null;
     try { found = own ? await importedChapter(root, syosetu.ncodeOf(request.id), own, ja.blocks, request, candidates, options?.signal) : null; }
@@ -331,12 +367,10 @@ async function chapterOnce(root, request, options) {
   /* 只要判定（check）：到这儿就够了 */
   if (request.verdict) return result;
   /* 日文段落的分词和注音走日报同一套（services/daily.cjs paragraphTokens），点读卡片也复用日报的 */
-  if (runtime) {
+  if (runtime && request.tokens !== false) {
     const paragraphs = result.align.rows.flatMap(row => row.ja ? [row.ja] : []);
-    try {
-      const tokenized = await require('../../daily.cjs').paragraphTokens(runtime, paragraphs.map(block => block.text));
-      paragraphs.forEach((block, index) => { if (tokenized[index]?.tokens?.length) block.tokens = tokenized[index].tokens; });
-    } catch { /* 没有分词也能读 */ }
+    const tokenized = await tokensOf(runtime, paragraphs.map(block => block.text));
+    paragraphs.forEach((block, index) => { if (tokenized[index]?.length) block.tokens = tokenized[index]; });
   }
   /* 这一卷的彩页（「插图」章）放在卷首第一话的最前面，像文库本开头的彩页 */
   if (result.plates?.length) result.align.rows.unshift(...result.plates.map(src => ({ t: 'img', src, side: 'zh', plate: true })));
@@ -355,6 +389,8 @@ function forgetPairing(root, id) {
   }
   const verdicts = readJson(verdictFile(root), {}) || {};
   if (verdicts[pairKey(id)]) { delete verdicts[pairKey(id)]; writeJson(verdictFile(root), verdicts); }
+  /* 作品页存的那一份配的是原来的汉化 */
+  fs.rmSync(workFile(root, id), { force: true });
 }
 async function importTranslation(root, request) {
   const id = syosetu.ncodeOf(request.id);
@@ -382,6 +418,25 @@ function removeTranslation(root, request) {
   fs.rmSync(translationFile(root, id), { force: true });
   forgetPairing(root, id);
   return { removed: true };
+}
+
+/* 分好的词按段记在内存里（最多约十几话）：同一话的原文请求和带中文版的请求、预取和打开，同一段只分一次。
+   没分出来（没装词典）的不记，装好后下次就有 */
+const TOKEN_LIMIT = 6000;
+const tokenMemo = new Map();
+async function tokensOf(runtime, texts) {
+  const todo = [...new Set(texts.filter(text => !tokenMemo.has(text)))];
+  if (todo.length) {
+    const job = require('../../daily.cjs').paragraphTokens(runtime, todo).catch(() => []);
+    todo.forEach((text, i) => {
+      const tokens = job.then(out => out[i]?.tokens?.length ? out[i].tokens : null);
+      tokenMemo.set(text, tokens);
+      tokens.then(value => { if (!value && tokenMemo.get(text) === tokens) tokenMemo.delete(text); });
+    });
+  }
+  const wanted = texts.map(text => tokenMemo.get(text) || null);
+  for (const old of [...tokenMemo.keys()].slice(0, Math.max(0, tokenMemo.size - TOKEN_LIMIT))) tokenMemo.delete(old);
+  return Promise.all(wanted);
 }
 
 /* 隐藏 WebView 取回的整章：按章存在 cache 里，30 天。

@@ -72,8 +72,14 @@ const api = async (action, args) => {
   window.calls.push([action, args]);
   if (action === 'novel_web_work') return structuredClone(work);
   if (action === 'novel_web_chapter') {
-    if (window.holdChapter) await window.holdChapter;
+    if (window.holdChapter && (!window.holdOnly || args.chapter === window.holdOnly)) await window.holdChapter;
     const rows = rowsFor(Number(args.chapter) - 1);
+    /* only:'ja'：和服务端一样只给原文（没有汉化、没有汉化里的插图），中文版由阅读页再发完整请求后补 */
+    if (args.only === 'ja') {
+      const ja = rows.filter(row => row.t !== 'img').map(row => row.ja ? { ...row, zh: [], state: 'missing', conf: 0 } : row);
+      return { only: 'ja', ja: { url: 'https://example.invalid/ja' }, zh: null, volumePictures: [],
+        align: { rows: ja, stats: { ja: ja.length, zh: 0, ok: 0, weak: 0, missing: ja.length, extra: 0, merged: 0, truncated: 0 } } };
+    }
     if (args.chapter === '2' && args.zhChapter === '103') rows.find(row => row.state === 'missing').ja.text = '別の版で補う一文。';
     /* 第二话：一张时有时无的图（第一次取失败） */
     if (args.chapter === '2') rows.splice(3, 0, { t: 'img', src: 'https://img3.readpai.com/test/flaky.png', side: 'zh' });
@@ -126,7 +132,7 @@ window.mount = async (chapter = 0) => {
 window.settle = async () => {
   for (let i = 0; i < 400; i++) {
     const book = window.nv?._book(), state = window.nv?._state();
-    if (book && state.reading?.parts.length && !state.reading.loading && !document.querySelector('[data-nwb-status]:not([hidden])')) {
+    if (book && state.reading?.parts.length && !state.reading.loading && !state.filling && !document.querySelector('[data-nwb-status]:not([hidden])')) {
       await book.ready();
       await frames();
       return book.state();
@@ -345,7 +351,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(pagesText[half + 1], '[img:b]', '横图的右半在右页');
     await ev(`book().jumpTo(${half})`);
     await shot('03-book-spread-picture');
-    assert.deepEqual(await ev(`[...new Set(calls.filter(([action]) => action === 'novel_web_image').map(([, args]) => args.url.split('/').pop()))].sort()`), ['missing.png', 'plate.png', 'spread.png'], '插图都经 novel_web_image 取');
+    assert.deepEqual(await ev(`[...new Set(calls.filter(([action]) => action === 'novel_web_image').map(([, args]) => args.url.split('/').pop()))].sort()`), ['flaky.png', 'missing.png', 'plate.png', 'spread.png'], '插图都经 novel_web_image 取（flaky.png 是预取的下一话的）');
     assert.equal((await ev('book().pagesText()')).filter(text => text.startsWith('[img')).length, 3, '取不到的那张不占页（竖图一页、横图两页）');
     assert.ok(await ev(`[...document.querySelectorAll('.nwb-book .nwb-plate img')].every(img => img.src.startsWith('blob:') && img.naturalWidth > 0)`), '书页上的图是取回来的本地图，画得出来');
 
@@ -461,7 +467,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`(f => { f.scrollTop = f.scrollHeight; })(document.querySelector('.nwb-flow'))`);
     for (let i = 0; i < 100 && (await ev('nv._state().reading.parts.length')) < 2; i++) await new Promise(resolve => setTimeout(resolve, 30));
     await ev('settle()');
-    assert.equal(await chapterCalls(2) - beforeTwo, 1, '下一话只请求一次');
+    assert.equal(await chapterCalls(2) - beforeTwo, 0, '下一话读当前话时已经预取过，接上时不再请求');
     assert.deepEqual(await ev(`[...document.querySelectorAll('.nwb-flow .nwb-chapter-head h2')].map(h => h.textContent)`), ['プロローグ', '第一話　春の窓'], '接上的下一话从章首开始，第一块没被吞掉');
     assert.ok(await ev(`document.querySelectorAll('.nwb-sentinel').length`) <= 1);
     await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pictures"]').click()`);
@@ -483,7 +489,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev('settle()');
     assert.equal((await ev('book().state()')).spread, false, '文档模式单页');
     /* 文档模式：插图跟着正文按宽度放在原位置，不单独占页 */
-    assert.deepEqual(await ev(`(() => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i++) { book().jumpTo(i); for (const img of document.querySelectorAll('.nwb-book .nw-img img')) found.push(img.src.startsWith('blob:') && img.getBoundingClientRect().width <= img.closest('.nwb-body').getBoundingClientRect().width + 1); } book().jumpTo(0); return found; })()`), [true, true], '文档模式两张插图都在，宽度不超出版心');
+    assert.deepEqual(await ev(`(() => { const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i++) { book().jumpTo(i); for (const img of document.querySelectorAll('.nwb-book .nw-img img')) found.push(img.src.startsWith('blob:') && img.getBoundingClientRect().width <= img.closest('.nwb-body').getBoundingClientRect().width + 1); } book().jumpTo(0); return found; })()`), [true, true, true], '文档模式插图都在（第一话两张、接上的第二话一张：预取时没取到的那张接上时重新取到了），宽度不超出版心');
     await shot('07-doc');
     /* 长段落跨了好几页：记住的是中间那一片，重新打开回到那一片，不落到最后一片 */
     await ev('mount(0)');
@@ -534,15 +540,17 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.deepEqual(await ev(`calls.filter(([action]) => action === 'novel_web_open').at(-1)`), ['novel_web_open', { url: 'https://example.invalid/ja' }], '目录里的原文链接能打开');
     await ev(`press('Escape')`);
 
-    /* 读到一话的尽头往后翻进下一话（下一话还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
-    state = await ev('book().state()');
-    const twoBefore = await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter !== '1').length`);
-    await ev(`window.holdChapter = new Promise(resolve => { window.releaseChapter = resolve; }); book().jumpTo(${state.pages - 1}); press('ArrowRight')`);
+    /* 读到一话的尽头往后翻进下一话（下一话的预取还没回来时再按一次不重复请求、不跳两话），往前翻回上一话的最后一页 */
+    await ev(`window.holdOnly = '2'; window.holdChapter = new Promise(resolve => { window.releaseChapter = resolve; }); 1`);
+    state = await ev('mount(0)');
+    const twoBefore = await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter === '2').length`);
+    assert.equal(twoBefore >= 1, true, '读第一话时已经在预取第二话');
+    await ev(`book().jumpTo(${state.pages - 1}); press('ArrowRight')`);
     await new Promise(resolve => setTimeout(resolve, 50));
     await ev(`press('ArrowRight'); press('PageDown')`);
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.equal(await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter !== '1').length`) - twoBefore, 1, '下一话还在加载时再翻页不重复请求');
-    await ev(`window.holdChapter = null; window.releaseChapter()`);
+    assert.equal(await ev(`calls.filter(([action, args]) => action === 'novel_web_chapter' && args.chapter === '2').length`) - twoBefore, 1, '下一话的预取还在路上：只补发一次原文请求，再翻页不重复请求');
+    await ev(`window.holdChapter = null; window.holdOnly = null; window.releaseChapter()`);
     state = await ev('settle()');
     assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), '第一話　春の窓', '翻进下一话');
     assert.equal(state.cursor, 0);
@@ -551,15 +559,15 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev(`document.querySelector('[data-nw-title]').textContent`), 'プロローグ', '翻回上一话');
     assert.ok(state.cursor >= state.pages - 2, '回到上一话的最后一页');
 
-    /* 插图一时取不到：不记住失败，重新打开这一话再取，图就出来了 */
-    await ev('mount(0)');
+    /* 插图一时取不到：不记住失败，打开这一话时再取，图就出来了（第一次是读上一话时预取下一话取的） */
     await ev('window.flakyCalls = 0; 1');
+    await ev('mount(0)');
+    for (let i = 0; i < 100 && (await ev('window.flakyCalls || 0')) < 1; i++) await new Promise(resolve => setTimeout(resolve, 30));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(await ev('window.flakyCalls'), 1, '读第一话时预取了第二话的插图，这次没取到');
     const openChapter = async index => { await ev(`(() => { const b = nv._book(); b.openDrawer('toc'); document.querySelector('[data-nwb-go="${index}"]').click(); return 1; })()`); return ev('settle()'); };
     await openChapter(1);
-    assert.equal(await ev('window.flakyCalls'), 1);
-    assert.equal(await ev(`[...document.querySelectorAll('.nwb .nw-img img')].length + nv._book().pagesText().filter(text => text.startsWith('[img')).length`), 0, '第一次取失败：不显示');
-    await openChapter(1);
-    assert.equal(await ev('window.flakyCalls'), 2, '失败的图没被记住，再打开这一话重新取');
+    assert.equal(await ev('window.flakyCalls'), 2, '预取时失败的图没被记住，打开这一话重新取');
     assert.equal(await ev(`nv._book().pagesText().filter(text => text.startsWith('[img')).length`), 1, '第二次取到：插图整页出现');
     await ev(`book().openDrawer('toc'); document.querySelector('[data-nwb-tab="pictures"]').click()`);
     assert.equal(await ev("document.querySelectorAll('[data-nwb-picture]').length"), 2, '插图页签同时列出本章插图和本卷彩页');
@@ -742,11 +750,15 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal(await ev('prefs().theme ?? nv._state().prefs.theme'), 'material-dark', '旧的夜间纸色迁到 Material 暗面');
     assert.equal(await ev('nv._state().prefs.theme'), 'material-dark');
     await shot('11-book-dark');
-    /* 每一话的请求带同一个阅读页号（服务按它停掉前一话没算完的对齐）；回到目录时告诉服务这个阅读页不要了 */
-    const readers = await ev(`calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader)`);
-    assert.ok(readers.length && readers.every(reader => /^nw-[a-z0-9]+$/.test(reader)), '每一话的请求都带阅读页号');
+    /* 正在读的这一话带中文版的请求带同一个阅读页号（服务按它停掉前一话没算完的对齐）；只要原文的、预取的请求不带（免得互相停掉）；
+       回到目录时告诉服务这个阅读页不要了 */
+    const asked = () => ev(`calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args)`);
+    const first = await asked();
+    assert.ok(first.some(args => args.reader), '有带阅读页号的请求');
+    assert.ok(first.filter(args => args.reader).every(args => /^nw-[a-z0-9]+$/.test(args.reader) && args.zh && !args.only), '带号的只有带中文版的请求');
+    assert.ok(first.filter(args => args.only).every(args => !args.reader), '只要原文的请求不带号');
     await ev(`calls.length = 0; mount(1)`);
-    const current = await ev(`[...new Set(calls.filter(([a]) => a === 'novel_web_chapter').map(([, args]) => args.reader))]`);
+    const current = [...new Set((await asked()).filter(args => args.reader).map(args => args.reader))];
     assert.equal(current.length, 1, '这个阅读页的请求用的是同一个号');
     await ev(`calls.length = 0; document.querySelector('[data-nwb-back]').click(); new Promise(resolve => setTimeout(resolve, 50))`);
     assert.deepEqual(await ev(`calls.filter(([a]) => a === 'novel_web_cancel').map(([, args]) => args)`), [{ reader: current[0] }]);
