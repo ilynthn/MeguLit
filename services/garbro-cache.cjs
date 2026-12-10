@@ -160,4 +160,7 @@ function schedule(root){
  })();
  return job.done;
 }
-module.exports={rootOf,ownedDirectory,touch,schedule,retire,leaseStage,detachHost,dropEmptyParent};
+// Eviction runs after an unpack returns. A process that exits right after unpacking (the probe worker is killed once it
+// answers) waits here first, or the cache keeps growing past LIMIT.
+function settled(){return Promise.all([...pending.values()].map(job=>job.done));}
+module.exports={rootOf,ownedDirectory,touch,schedule,settled,retire,leaseStage,detachHost,dropEmptyParent};
