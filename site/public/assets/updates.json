@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-10",
+  "text": "1.4.38：更多引擎的名字牌、选项、回想也由 MeguLit 在原位置画（默认关，按游戏打开）；网文中日对照重做并可导入自己的汉化，漫画逐页对照；游戏档案默认完善并可共享；修复民间汉化版「切换到日文」后只能从 Steam 启动、Ren'Py 存档报错、全屏白边；首页和查词更快。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.38: more engines let MeguLit draw name plates, choices and backlog in place (off by default, per game); web-novel pairing rebuilt with your own translations importable, manga compared page by page; game profiles completed by default and shareable; fixes fan translations that only launched through Steam after \"Switch to Japanese\", Ren'Py save errors and the fullscreen strip; faster home and lookups. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.38：名前欄・選択肢・バックログも MeguLit が元の位置に描けるエンジンを追加（既定オフ、ゲームごとに有効化）；Web 小説の日中対照を作り直し自分の翻訳も取り込み可能、漫画はページ単位で対照；ゲーム資料を既定で補完・共有可能に；有志翻訳版で「日本語に切り替え」後 Steam からしか起動できない問題、Ren'Py のセーブエラー、全画面の白帯を修正；ホームと辞書検索を高速化。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+ },
+ {
   "date": "2026-12-07",
   "text": "1.4.37：设置整体重新设计，按用途分组、每页说明管什么，看不出效果的设置都有即时预览；翻译页改成引擎卡片并能试译；个人主页改成独立页面；卡面墙随窗口自适应；Alt+T 外观背景不再「油画感」；修复背景变暗调不亮、网页书源连不上、素晴らしき日々 ～不連続存在～（素晴之日）片头没有译文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.37: settings redesigned, grouped by purpose with live previews for settings you couldn't see; translation engine cards with a test-translate; the profile is its own page; the card wall fits the window; the Alt+T background no longer looks like an oil painting; fixes for the home background not brightening, website book sources failing to open, and Subarashiki Hibi's opening having no translation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
