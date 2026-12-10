@@ -52,6 +52,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 |---|---|---|---|---|---|
 | Codex | relay 游戏层按作品和引擎隔离 | — | t3/relay-engine-layer-isolation | 12-11 | 等 CI #2145 |
 | Codex | 新手引导切换游戏进程后续接当前步骤 | — | t3/persist-tour-progress | 12-11 | 等 CI #2144 |
+| 魚魚棟 · Claude | 高缩放下新手引导点不动：卡片放不下时盖住要点的胶囊；按键中继换算改用页面自己的 devicePixelRatio；reader-pointer.log 记中继收到时间和事件循环延迟 | — | t3/onboarding-video-step-stall | 12-11 | 在做 |
 | 魚魚棟 · Codex | Siglus Steam 仅安装中文剧本时的日语下载指引 | — | t3/siglus-language-package-detection | 12-11 | 等评审 #2143 |
 | Codex | 游戏档案固定译名随正文、名字牌和假名别名进入模型请求 | — | t3/bangumi-character-name-consistency | 12-11 | 等 CI #2140 |
 | Codex | 排查 Alt+T 再次编辑作品翻译提示词的回归 | — | t3/translation-prompt-edit-regression | 12-11 | 暂停：等输入或保存失败的复现步骤 |
