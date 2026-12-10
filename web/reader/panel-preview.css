@@ -9,3 +9,6 @@ html:not(#pp1):not(#pp2):not(#pp3):not(#pp4):not(#pp5):not(#pp6):not(#pp7):not(#
 html:not(#pp1):not(#pp2):not(#pp3):not(#pp4):not(#pp5):not(#pp6):not(#pp7):not(#pp8):not(#pp9):not(#pp10):not(#pp11):not(#pp12) body.megulit-panel-preview:is([data-part=image],[data-part=glass]) :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card)>:not(.megulit-menu-bg){opacity:.15!important}
 html:not(#pp1):not(#pp2):not(#pp3):not(#pp4):not(#pp5):not(#pp6):not(#pp7):not(#pp8):not(#pp9):not(#pp10):not(#pp11):not(#pp12) body.megulit-panel-preview[data-part=panel] .mg-preview-scene{filter:brightness(.55)!important}
 html:not(#pp1):not(#pp2):not(#pp3):not(#pp4):not(#pp5):not(#pp6):not(#pp7):not(#pp8):not(#pp9):not(#pp10):not(#pp11):not(#pp12) body.megulit-panel-preview[data-part=panel] :is(.megulit-cn-dialog[open],.megulit-backlog[data-open],body>.megulit-selection-card){box-shadow:0 0 0 2px #edb56e,0 0 30px -6px #edb56e!important}
+/* Alt+T 外观页的三张卡（cells()）：只有三格各自垫一张「游戏画面」，格子外透明，露出卡片 */
+body.megulit-panel-preview[data-layout=cells] .mg-preview-scene{background:none!important}
+body.megulit-panel-preview[data-layout=cells] .mg-preview-scene>i{position:absolute;overflow:hidden;background:#140c0c center/cover no-repeat}
