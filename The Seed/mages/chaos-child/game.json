@@ -9,7 +9,8 @@
   "placement": {
    "lineOffsetY": 0,
    "drawWhileBlanking": false,
-   "translationGrowsDown": false
+   "translationGrowsDown": false,
+   "translationButtonRows": 2
   },
   "page": {
    "pairByDrawn": false,
@@ -64,5 +65,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2
+ "rev": 3
 }

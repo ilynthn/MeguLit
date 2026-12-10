@@ -117,6 +117,10 @@ module.exports={
   /* rows (of the line's glyph height) kept free above the client's bottom for the game's own buttons when a placed line's
      translation is fitted (text-place.js); 0 = a game with nothing under its text box uses the whole height */
   bottomReserveLines:1.3,
+  /* rows (of the game's glyph height) above the client's bottom that the game's own buttons take under a box line: a translation
+     that reaches into them while the monitor has room below goes below the window (text-place.js). The kernel's 1.5 is 千恋＊万花's
+     strip (its box keeps a free third row); a game whose buttons start higher sets its own (CHAOS;CHILD: AUTO/SKIP 2 rows up) */
+  translationButtonRows:1.5,
   /* a hidden line the reader cannot pair is drawn from its placement (text-place.js orphan path; drawn in the reader's colour, never a
      line the engine-placed path drew); false = never drawn there (ファタモルガーナの館: its options are drawn by the game, #choiceframe) */
   orphanDraw:true,
