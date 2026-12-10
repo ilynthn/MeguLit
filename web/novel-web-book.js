@@ -7,6 +7,7 @@
    鼠标移到顶边 / 底边才浮出完整的顶栏 / 底栏，正文上的点击只留给点读和选句。 */
 import { BUNDLED, loadUsedFonts, systemFonts, stackOf, typeStyle } from './novel-reader-type.js';
 import { bindTextLookup, lookupHost } from './lookup-host.js';
+import { bindPageCurlEdges, openPageCurl } from './novel-page-curl.js';
 import { MAX_THEMES, THEMES, THEME_KEYS, PAPER_TO_THEME, cleanTheme, contrast, exportTheme, importTheme, themeName } from './novel-web-themes.js';
 
 export const VIEWS = ['book', 'flow', 'doc'];
@@ -472,6 +473,8 @@ export function createBookReader(ctx) {
   }
   /* 上一次排版的页面尺寸（clamped = 自定义的大小窗口放不下、收小了）；书本自定义大小的缩放系数 */
   let lastBox = null, bookK = 1;
+  /* 卷着的那张纸（悬停掀起的页角、拖着的、正在自动翻完的都是它）和按住它的指针 */
+  let curl = null, edgeDrive = null, lastTurnAt = 0;
   let drawerKind = '', layoutTicket = 0, alive = true, editingTheme = '', importing = false, exported = '', themeFull = false;
   const currentTheme = () => prefs.themes.find(theme => theme.id === prefs.theme) || THEMES.find(theme => theme.id === prefs.theme) || THEMES[0];
   function paintTheme(theme) {
@@ -656,6 +659,8 @@ export function createBookReader(ctx) {
     applyLook();
     if (!source) return;
     if (prefs.view === 'flow') {
+      /* 换到瀑布流时还卷着的纸先落定，不然它的 turning 一直挂着 */
+      finishTurn();
       pages = [];
       pagesSource = null;
       cols = 1;
@@ -772,9 +777,8 @@ export function createBookReader(ctx) {
     return Object.fromEntries(list.map((index, i) => ['p' + i, index]));
   };
 
-  function sheet(sides) {
-    const el = document.createElement('div');
-    el.className = 'nwb-sheet';
+  /* 书口的厚度：读过的一侧随进度变厚 */
+  function paintDepth(el) {
     const total = Math.max(1, pages.length - 1);
     const done = Math.min(1, cursor / total);
     const readSide = prefs.turn === 'rtl' ? 'right' : 'left';
@@ -782,6 +786,12 @@ export function createBookReader(ctx) {
     const k = prefs.view === 'book' && layout().scale ? bookK : 1;
     el.style.setProperty('--nwb-depth-' + readSide, ((2 + done * 9) * k).toFixed(1) + 'px');
     el.style.setProperty('--nwb-depth-' + (readSide === 'left' ? 'right' : 'left'), ((2 + (1 - done) * 9) * k).toFixed(1) + 'px');
+  }
+
+  function sheet(sides) {
+    const el = document.createElement('div');
+    el.className = 'nwb-sheet';
+    paintDepth(el);
     for (const side of spread ? ['left', 'right'] : Object.keys(sides)) {
       const slot = document.createElement('div');
       slot.className = 'nwb-slot';
@@ -801,15 +811,24 @@ export function createBookReader(ctx) {
     reportPosition(place);
   }
 
+  /* 翻页热区：从窗口边到书页外侧的留白里（留白的七成，碰不到正文），上下和书页一样高 */
   function placeEdges() {
     const sheetEl = bookEl.firstElementChild;
-    const width = sheetEl ? sheetEl.getBoundingClientRect().width : 0;
-    const gap = Math.max(0, (stage.clientWidth - width) / 2);
-    root.style.setProperty('--nwb-edge', Math.max(44, Math.round(gap + layout().margin * 0.7)) + 'px');
+    if (!sheetEl) return;
+    const box = sheetEl.getBoundingClientRect(), frame = root.getBoundingClientRect();
+    /* 页边距按实际画出来的算（书本缩放时 --nwb-margin 跟着缩），不按设置里没缩放的值，不然缩小时热区会伸进正文 */
+    const margin = parseFloat(root.style.getPropertyValue('--nwb-margin')) || layout().margin;
+    const inside = Math.round(margin * 0.7);
+    const set = (name, value) => root.style.setProperty(name, Math.round(value) + 'px');
+    set('--nwb-edge', Math.max(0, box.left - frame.left) + inside);
+    set('--nwb-edge-in', inside);
+    set('--nwb-edge-top', box.top - frame.top);
+    set('--nwb-edge-h', box.height);
   }
 
   /* ---------- 翻页 ---------- */
   function finishTurn() {
+    curl?.session.finish();
     if (!turning) return;
     const done = turning;
     turning = null;
@@ -817,17 +836,30 @@ export function createBookReader(ctx) {
     done.cleanup();
   }
 
+  const canCurl = () => prefs.view === 'book' && !reduced.matches && pages.length > 0;
+  /* 往前 / 往后翻一下到哪一屏（翻页步进见 stepOf / screenAt）；到了这一话的头尾就是 null */
+  const screenAfter = delta => {
+    if (delta > 0 ? cursor + cols >= pages.length : cursor <= 0) return null;
+    return screenAt(Math.max(0, cursor + delta * stepOf()));
+  };
+
   function turn(delta) {
     if (prefs.view === 'flow' || !pages.length) return false;
+    const now = performance.now();
+    const fast = now - lastTurnAt < 450;
+    lastTurnAt = now;
     finishTurn();
-    const from = cursor;
-    if (delta > 0 && from + cols >= pages.length) { ctx.onEdge(1); return true; }
-    if (delta < 0 && from <= 0) { ctx.onEdge(-1); return true; }
-    const target = screenAt(Math.max(0, from + delta * stepOf()));
+    const target = screenAfter(delta);
+    if (target == null) { ctx.onEdge(delta > 0 ? 1 : -1); return true; }
+    if (canCurl()) {
+      const leaf = openCurl(delta);
+      commitCurl(leaf);
+      leaf.session.auto({ fast });
+      return true;
+    }
     cursor = target;
     moves++;
     if (reduced.matches) fade();
-    else if (prefs.view === 'book') flip(from, target, delta);
     else slide(delta);
     reportPosition();
     paintChrome();
@@ -851,76 +883,61 @@ export function createBookReader(ctx) {
     animation.onfinish = () => { if (turning?.animations[0] === animation) turning = null; };
   }
 
-  /* 卷页：动的那一页是一张两面的纸，正面是旧页、背面是新的对页，绕书脊转半圈；底下先换好新页。
-     光影（翻起的一面变暗、落下的一面亮回来、底下那页上的投影）只动 opacity，转动只动 transform。 */
-  function flip(from, target, delta) {
-    const oldSides = sidesOf(from), newSides = sidesOf(target);
+  /* 卷页（几何和画法在 novel-page-curl.js）：摊开两页时，翻走的那一页绕书脊卷过去，纸背是新的对页；
+     单页时往后翻是这一页卷走、往前翻是前一页从装订边盖回来，纸背是白纸。
+     书页上原来的那一页不动、不改样式（选中的字、点读的高亮都还在），新页和纸背是另外摆上去的；
+     翻过去了才把它们换进书页，没翻过去就只是把摆上去的东西拿掉。 */
+  function openCurl(delta) {
+    const target = screenAfter(delta);
+    if (target == null) return null;
+    const sheetEl = bookEl.firstElementChild;
+    const newSides = sidesOf(target);
     const forwardSide = prefs.turn === 'rtl' ? 'left' : 'right';
-    let moving, under;
-    if (spread) {
-      moving = delta > 0 ? forwardSide : (forwardSide === 'left' ? 'right' : 'left');
-      const other = moving === 'left' ? 'right' : 'left';
-      under = { [moving]: newSides[moving], [other]: oldSides[other] };
-    } else {
-      moving = 'center';
-      under = { center: delta > 0 ? newSides.center : oldSides.center };
-    }
-    const base = sheet(under);
-    bookEl.replaceChildren(base);
-    const slot = base.querySelector(`[data-side="${moving}"]`);
-    const leaf = document.createElement('div');
-    leaf.className = 'nwb-leaf';
-    const turnsLeft = spread ? moving === 'right' : forwardSide === 'right';
-    leaf.dataset.hinge = turnsLeft ? 'left' : 'right';
-    const face = (node, back) => {
-      const el = document.createElement('div');
-      el.className = 'nwb-face' + (back ? ' nwb-face-back' : '');
-      const shade = document.createElement('div');
-      shade.className = 'nwb-shade';
-      el.append(node, shade);
-      return el;
-    };
+    const backSide = forwardSide === 'left' ? 'right' : 'left';
+    const two = spread;
+    const moving = two ? (delta > 0 ? forwardSide : backSide) : 'center';
     const other = moving === 'left' ? 'right' : 'left';
-    let front, back;
-    if (spread) { front = pageNode(oldSides[moving]); back = pageNode(newSides[other]); }
-    else if (delta > 0) { front = pageNode(oldSides.center); back = pageNode(-1); }
-    else { front = pageNode(newSides.center); back = pageNode(-1); }
-    front.dataset.side = moving;
-    back.dataset.side = spread ? other : moving;
-    const frontFace = face(front, false), backFace = face(back, true);
-    leaf.append(frontFace, backFace);
-    const cast = document.createElement('div');
-    cast.className = 'nwb-cast';
+    const slot = sheetEl.querySelector(`.nwb-slot[data-side="${moving}"]`);
+    const make = (index, side) => { const page = pageNode(index); page.dataset.side = side; return page; };
+    const cover = make(newSides[moving], moving);
+    const back = two ? make(newSides[other], other) : make(-1, moving);
+    /* 书页在屏幕上的位置开卷时量一次：卷着的时候书不动（一重排就收卷），指针每动一下不必再量 */
+    const leaf = { delta, target, slot, box: slot.getBoundingClientRect(), committed: false, peek: false, session: null };
     slot.style.zIndex = '3';
-    slot.append(leaf, cast);
-    const sign = turnsLeft ? -1 : 1;
-    const comingBack = !spread && delta < 0;
-    const angles = comingBack ? [180 * sign, 0] : [0, 180 * sign];
-    const timing = { duration: 640, easing: 'cubic-bezier(.36,.04,.2,1)', fill: 'both' };
-    const lift = comingBack ? [1, 0] : [0, 1];
-    const animations = [
-      leaf.animate([
-        { transform: `rotateY(${angles[0]}deg)` },
-        { transform: `rotateY(${(angles[0] + angles[1]) / 2}deg)`, offset: 0.5 },
-        { transform: `rotateY(${angles[1]}deg)` },
-      ], timing),
-      frontFace.querySelector('.nwb-shade').animate([{ opacity: lift[0] * 0.38 }, { opacity: 0.38, offset: 0.5 }, { opacity: lift[1] * 0.38 }], timing),
-      backFace.querySelector('.nwb-shade').animate([{ opacity: 0.32 }, { opacity: 0.32, offset: 0.5 }, { opacity: 0 }], timing),
-      cast.animate([{ opacity: 0 }, { opacity: 0.55, offset: 0.35 }, { opacity: 0 }], timing),
-    ];
-    if (spread) {
-      const otherCast = document.createElement('div');
-      otherCast.className = 'nwb-cast';
-      otherCast.dataset.far = '';
-      base.querySelector(`[data-side="${other}"]`).append(otherCast);
-      animations.push(otherCast.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 0.4, offset: 0.78 }, { opacity: 0 }], timing));
-    }
-    const done = {
-      animations,
-      cleanup: () => { bookEl.replaceChildren(sheet(sidesOf(cursor))); placeEdges(); },
-    };
-    turning = done;
-    animations[0].onfinish = () => { if (turning === done) { turning = null; done.cleanup(); } };
+    const lay = !two && delta < 0;
+    /* 卷起来的这张纸正面是哪一页（掀起来翻走时是书页上现在这一页，盖回来时是盖回来的那一页）：从纸背透出来一点 */
+    const front = make(lay ? newSides.center : sidesOf(cursor)[moving], moving);
+    /* 书页上原来那一页一直在：掀起来翻走时新页在折线外面，盖回来时新页在装订边到折线之间 */
+    leaf.session = openPageCurl({
+      slot, w: leaf.box.width, h: leaf.box.height, hinge: two ? other : backSide, single: !two, lay,
+      outPage: lay ? null : cover, inPage: lay ? cover : null, back, through: front,
+      onDone(committed) {
+        if (curl === leaf) curl = null;
+        edgeDrive?.drop(leaf);
+        slot.style.zIndex = '';
+        delete sheetEl.dataset.turning;
+        if (!committed || !slot.isConnected) return;
+        slot.replaceChildren(cover);
+        if (two) sheetEl.querySelector(`.nwb-slot[data-side="${other}"]`).replaceChildren(back);
+        paintDepth(sheetEl);
+      },
+    });
+    curl = leaf;
+    return leaf;
+  }
+
+  /* 这一页算翻过去了：页码、进度马上跟上，纸接着自己落下去 */
+  function commitCurl(leaf) {
+    leaf.committed = true;
+    leaf.peek = false;
+    /* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击（不然点到的是已经翻过去的旧句子） */
+    leaf.slot.parentElement.dataset.turning = '';
+    cursor = leaf.target;
+    /* 翻页计数（layoutPages 靠它判断重排期间翻没翻过页）：卷页翻过去（翻页键、点页边、拖过去）都在这里算，
+       不然重排期间翻过去的那一页，排完会被当成没翻过、拉回重排开始时的位置 */
+    moves++;
+    reportPosition();
+    paintChrome();
   }
 
   function jumpTo(index) {
@@ -993,6 +1010,8 @@ export function createBookReader(ctx) {
       const last = Math.min(pages.length, cursor + cols);
       folio.textContent = t.pageOf(last > cursor + 1 ? `${cursor + 1}–${last}` : cursor + 1, pages.length);
     }
+    /* 页边的圆形箭头只在没有页角可掀的时候出现（文档视图、少动画、这一话的头尾） */
+    for (const edge of root.querySelectorAll('[data-nwb-edge]')) edge.toggleAttribute('data-chip', !(canCurl() && screenAfter(sideDelta(edge.dataset.nwbEdge)) != null));
     const shelf = $('[data-nwb-shelf]');
     if (ctx.shelved()) shelf.replaceChildren();
     else if (!shelf.firstChild) shelf.innerHTML = `<button type="button" class="nwb-btn" data-nwb-shelf-add>${esc(w.addShelf)}</button>`;
@@ -1018,6 +1037,8 @@ export function createBookReader(ctx) {
   };
   on(root, 'pointermove', event => {
     if (event.target.closest('[data-nwb-drawer]')) return;
+    /* 指针在页边热区上（要掀页角、在拖）：顶栏底栏让开，窄窗口里它们会压到页角 */
+    if (event.target.closest('[data-nwb-edge]') || edgeDrive?.dragging) { reveal('top', false); reveal('bottom', false); return; }
     const box = root.getBoundingClientRect();
     const y = event.clientY - box.top;
     reveal('top', y < 64 || Boolean(event.target.closest('[data-nwb-top]')));
@@ -1709,6 +1730,23 @@ export function createBookReader(ctx) {
   });
   const sideDelta = side => (side === 'left') === (prefs.turn === 'rtl') ? 1 : -1;
   on($('[data-nwb-zoom]'), 'click', event => { if (!event.target.closest('img')) unzoom(); });
+
+  /* 页边热区上的指针（悬停掀页角、按住拖、松手、点一下）在 novel-page-curl.js 里统一处理。
+     到了这一话的头尾没有下一页可卷，照旧交给 click 换话。 */
+  const clickTurn = leaf => {
+    const now = performance.now();
+    const fast = now - lastTurnAt < 450;
+    lastTurnAt = now;
+    commitCurl(leaf);
+    leaf.session.auto({ fast });
+  };
+  edgeDrive = bindPageCurlEdges({
+    edges: root.querySelectorAll('[data-nwb-edge]'), signal: listeners.signal,
+    enabled: canCurl, deltaOf: edge => sideDelta(edge.dataset.nwbEdge),
+    current: () => curl, open: openCurl, finish: finishTurn,
+    press: () => { reveal('top', false); reveal('bottom', false); },
+    click: clickTurn, turned: commitCurl,
+  });
   function zoom(src) { const box = $('[data-nwb-zoom]'); box.querySelector('img').src = src; box.hidden = false; }
   function unzoom() { $('[data-nwb-zoom]').hidden = true; }
 
@@ -1761,7 +1799,7 @@ export function createBookReader(ctx) {
   /* 点读、拖选：同一张点读框，只认正文里的日文句子 */
   bindTextLookup({
     root, signal: listeners.signal,
-    blockOf: node => node?.closest?.('.nwb-leaf, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
+    blockOf: node => node?.closest?.('.page-curl, .nwb-measure, [data-nwb-drawer]') ? null : node?.closest?.('.nw-ja') || null,
     contextOf: block => ctx.contextOf(block),
   });
 
@@ -1865,7 +1903,8 @@ export function createBookReader(ctx) {
     ready: () => ready,
     sizeKey,
     size: () => ({ scale: layout().scale, now: sizeNow(), clamped: sizeClamped() }),
-    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning), moves }),
+    state: () => ({ view: prefs.view, cursor, pages: pages.length, cols, spread, anchor, offset: anchorOffset, drawer: drawerKind, turning: Boolean(turning || curl), moves,
+      curl: curl ? { delta: curl.delta, committed: curl.committed, peek: curl.peek, ...curl.session.state() } : null }),
     /* 测试用：每一页的文字（插图页是 [img:a] 这样的记号），和每页第一块的序号 */
     pagesText: () => pages.map(page => page.blank ? '' : page.plate ? `[img${page.half ? ':' + page.half : ''}]` : page.frag.textContent),
     pageStarts: () => pages.map(page => page.start),

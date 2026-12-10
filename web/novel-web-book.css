@@ -21,9 +21,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 /* 同一话换正文时旧的那一版叠在新的上面淡出（novel-web-book.js crossFade）：两张占同一格 */
 .nwb-book > .nwb-sheet { grid-area: 1 / 1; }
 .nwb-sheet-leaving { z-index: 1; pointer-events: none; }
-.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); perspective: 3400px; transform-style: preserve-3d; }
-.nwb-slot[data-side="left"] { perspective-origin: 100% 50%; }
-.nwb-slot[data-side="right"] { perspective-origin: 0 50%; }
+.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); }
 
 /* ---------- 一页纸 ---------- */
 .nwb-page {
@@ -152,32 +150,34 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 .nwb[data-view="flow"] .nw-img img { max-height: none; }
 .nwb[data-writing="v"][data-view="flow"] .nw-img img { max-width: none; max-height: calc(100vh - 220px); }
 
-/* ---------- 翻页热区：只在页边，不压正文 ---------- */
+/* ---------- 翻页热区：从窗口边到书页外侧的留白，不压正文 ----------
+   热区本身不画任何东西：书本视图里悬停是页角掀起（卷页预览），没有页角可掀时才出一个圆形箭头。
+   键盘焦点用统一的金色焦点环，画在热区落在书页留白里的那一条上，不出书页。 */
 .nwb-edge {
-  position: absolute; top: 52px; bottom: 44px; z-index: 3; width: var(--nwb-edge, 56px); padding: 0; border: 0; background: transparent;
-  display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .2s ease;
+  position: absolute; top: var(--nwb-edge-top, 52px); height: var(--nwb-edge-h, calc(100% - 96px)); z-index: 3; width: var(--nwb-edge, 56px);
+  padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer;
+  outline: none !important; touch-action: none; -webkit-user-select: none; user-select: none;
 }
 .nwb-edge[data-nwb-edge="left"] { left: 0; }
 .nwb-edge[data-nwb-edge="right"] { right: 0; }
-.nwb-edge:hover { opacity: 1; }
 .nwb-edge span {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da);
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--mgc-ink, #f0e5da); opacity: 0; transition: opacity .2s ease;
   background: rgba(30, 22, 25, .55); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(240, 229, 218, .14), 0 8px 20px -8px rgba(0, 0, 0, .6);
 }
+.nwb-edge[data-chip]:hover span { opacity: 1; }
+.nwb-edge::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: max(10px, calc(var(--nwb-edge-in, 24px) - 4px)); border-radius: 6px; pointer-events: none; }
+.nwb-edge[data-nwb-edge="left"]::after { right: 2px; }
+.nwb-edge[data-nwb-edge="right"]::after { left: 2px; }
+.nwb-edge:focus-visible::after { outline: var(--mgc-focus, 2px solid var(--mgc-gold, #d6a434)); outline-offset: -2px; }
+/* 全站的键盘焦点规则（controls-b.css，8 个 :not(#id) 加 !important）会把金框和光晕画在整个按钮上；热区这个按钮从窗口边一直到书页里，
+   框就盖住了书页一条边。这里用更高的优先级关掉热区自己的框，焦点只画在上面那一条上。 */
+html:not(#nwb1):not(#nwb2):not(#nwb3):not(#nwb4):not(#nwb5):not(#nwb6):not(#nwb7):not(#nwb8):not(#nwb9) body .nwb .nwb-edge:is(:focus, :focus-visible, :hover, :active) { outline: none !important; box-shadow: none !important; }
 
-/* ---------- 卷页 ---------- */
-.nwb-leaf { position: absolute; inset: 0; z-index: 2; transform-style: preserve-3d; will-change: transform; }
-.nwb-leaf[data-hinge="left"] { transform-origin: 0 50%; }
-.nwb-leaf[data-hinge="right"] { transform-origin: 100% 50%; }
-.nwb-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 22px -6px rgba(0, 0, 0, .35); }
-.nwb-face-back { transform: rotateY(180deg); }
-.nwb-face > .nwb-page { position: absolute; inset: 0; }
-.nwb-shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.nwb-leaf[data-hinge="left"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="right"] .nwb-face:not(.nwb-face-back) .nwb-shade { background: linear-gradient(270deg, rgba(0, 0, 0, .06), rgba(0, 0, 0, .34) 68%, rgba(255, 250, 240, .22) 96%); }
-.nwb-leaf[data-hinge="left"] .nwb-face-back .nwb-shade { background: linear-gradient(90deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-leaf[data-hinge="right"] .nwb-face-back .nwb-shade { background: linear-gradient(270deg, rgba(255, 250, 240, .18), transparent 40%, rgba(0, 0, 0, .36)); }
-.nwb-cast { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .12) 60%, rgba(0, 0, 0, .3)); }
+/* ---------- 卷页：几何和样式在 web/novel-page-curl.js / novel-page-curl.css，这里只给纸色和暗色下的高光 ---------- */
+.nwb { --page-curl-paper: var(--paper); --page-curl-grain: var(--nwb-noise); --page-curl-grain-alpha: var(--nwb-texture); }
+.nwb[data-dark="on"] { --page-curl-hi: .16; }
+/* 纸还在落：底下书页上还是旧的那两页，落定之前不接点击 */
+.nwb-sheet[data-turning] > .nwb-slot > .nwb-page { pointer-events: none; }
 
 /* ---------- 毛玻璃控件 ---------- */
 .nwb-glass {
@@ -234,7 +234,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 
 /* 底栏：上一话 / 本话进度 / 下一话 */
 .nwb-bottom {
-  position: absolute; left: 50%; bottom: 10px; z-index: 6; width: min(780px, calc(100% - 24px)); box-sizing: border-box;
+  /* 左右不盖到页边热区上（--nwb-edge 是热区的宽度）：底栏浮出来的时候四个页角也抓得到 */
+  position: absolute; left: 50%; bottom: 10px; z-index: 6; width: min(780px, calc(100% - 24px), max(300px, calc(100% - 2 * var(--nwb-edge, 56px) - 8px))); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; padding: 5px;
   opacity: 0; visibility: hidden; transform: translate(-50%, 6px);
   transition: opacity .22s ease, transform .26s var(--mgc-ease, ease), visibility 0s linear .26s;
@@ -362,7 +363,7 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
   .nwb-top-main { max-width: calc(100% - 170px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge { transition: none; }
+  .nwb-top-main, .nwb-bottom, .nwb-tools, .nwb-edge span { transition: none; }
   .nwb-hint { animation: none; }
 }
 .nwb-open { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(240, 229, 218, .07); }
