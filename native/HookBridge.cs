@@ -954,8 +954,9 @@ static volatile bool SkipHeld;static int BurstRun;const int BurstSkipLines=8;sta
    /* (user 2026-11-12: サイコロジック closed with a text-size error while skipping; "never let this reach other games") the skip
       guard is no longer typemoon-only: while any game skips, its lines go back unchanged and nothing is written. */
    if(EngineDialogHidden&&replacement.Length>0){replacement="";Diagnostic(candidate.name+" art text (text window hidden) goes back unchanged");}
-   bool skipHidden=burst&&replacement.Length>0&&SkipKeepsHidden(candidate.name);/* hide.skipHidden: this stream's hide never writes the game's string, so a skip keeps it (the stopped line is hidden already) */
-   if(burst&&replacement.Length>0&&!skipHidden){replacement="";if(!SkipNoted){SkipNoted=true;Diagnostic(candidate.name+" skip burst: lines go back unchanged until the game stops skipping");}}else if(skipHidden){if(!SkipNoted){SkipNoted=true;Diagnostic(candidate.name+" skip burst: lines stay hidden (hide.skipHidden), answered at once");}}else if(!burst)SkipNoted=false;
+   /* the one exception to E463 below: a stream listed in hide.skipHidden (its hide never writes the game's string) keeps its hide through a skip, so the line the game stops on is hidden already; [] (every game without the key) = this line does nothing */
+   bool skipHidden=burst&&replacement.Length>0&&SkipKeepsHidden(candidate.name);if(skipHidden){burst=false;if(!SkipHiddenNoted){SkipHiddenNoted=true;Diagnostic(candidate.name+" skip burst: lines stay hidden (hide.skipHidden), answered at once");}}else if(!burst)SkipHiddenNoted=false;
+   if(burst&&replacement.Length>0){replacement="";if(!SkipNoted){SkipNoted=true;Diagnostic(candidate.name+" skip burst: lines go back unchanged until the game stops skipping");}}else if(!burst)SkipNoted=false;
    if(!printer&&replacement.Length>0&&IsSharedResourceStream(candidate.name)&&!IsCurrentDialogue(text))replacement="";
    if(replacement.Length>0&&EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2){replacement="";Diagnostic(candidate.name+" unreadable line goes back unchanged chars="+text.Length);}
    if(AnswersLater(candidate.code)&&!skipHidden&&replacement.Length>0&&replacement!=text){
@@ -2065,6 +2066,7 @@ static bool StripCodesSelfTest(){var saved=ProfileStripCodes;try{ProfileStripCod
     embedded translation, so the stopped line is hidden already and the reader draws it when the burst settles.
     [] = the kernel: burst lines go back unchanged (E320 / サイコロジック: a skip written back into the script's own string crashed) */
  static volatile System.Text.RegularExpressions.Regex[] ProfileSkipHidden=new System.Text.RegularExpressions.Regex[0];
+ static bool SkipHiddenNoted;
  static bool SkipKeepsHidden(string name){foreach(var r in ProfileSkipHidden)if(r.IsMatch(name??""))return true;return false;}
  const int GlyphPieceMax=12;
  static bool GlyphPieceStream(string name){foreach(var r in ProfileGlyphPieces)if(r.IsMatch(name??""))return true;return false;}
