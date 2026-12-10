@@ -2,6 +2,8 @@
 
 从 HANDOFF.md 挪过来的，最新的在最上面。每行：日期 · 谁 · 做什么 · issue · PR。细节点 PR 看。开工前先在这里搜一下要做的事
 
+- 12-11 · Claude · TyranoScript 与 RPG Maker MV/MZ 页面内嵌 · 已合入，12-11 由内嵌收口接手残留 · #2032、#2048
+- 12-11 · Claude · CMVS、Majiro、Softpal ADV 引擎内嵌 · 已合入，12-11 由内嵌收口接手残留 · #2129
 - 12-10 · 魚魚棟 · Claude · 个人主页 / 资料卡测试（profile-card-edit 等 3 个文件）关浏览器移到 t.after，不再算进用例 60 s；BrowserJob 记录各 Edge 进程退出耗时 · — · #2137
 - 12-10 · 魚魚棟 · Claude · 排查发行版混用（seed / relay 游戏层 / Steam 启动 / 汉化版向导 / NPA 导入） · — · #2136
 - 12-10 · 魚魚棟 · Claude · CI 装 playwright-core 1.49.1 用 runner 自带 Edge，让 60 个界面/阅读器 Playwright 测试真正运行；CI 上找不到 playwright 报错不再静默 SKIP · — · #2078
