@@ -120,6 +120,7 @@ const settingNames = {
  'draw.backlogSignal':'引擎上报回想页开关',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
+ 'draw.nscripterText':'NScripter 正文在引擎显示处读取、隐藏时不画',
  'draw.embed':'游戏内嵌原文与注音',
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.embedAll':'游戏内只显示 MeguLit 文字（名字、选项、回想一并替换）',

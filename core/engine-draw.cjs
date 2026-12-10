@@ -31,6 +31,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
+ ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
@@ -70,6 +71,8 @@ function krkrControlText(cfg,entries){
   +(cfg.minoriInput===true?' minoriInput=1':'')
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
+  +(cfg.nscripterText===true?' nscripterText=1':'')
+  +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
@@ -108,8 +111,12 @@ class KrkrTransport{
 
 /* One game process. `transport` = {write(cfg, entries), stop()} */
 class EngineDraw{
- constructor({profile,transport,onAsk=()=>{}}){this.cfg=settings(profile);this.transport=transport;this.onAsk=onAsk;this.entries=new Map();this.asked=new Set();this.sync();}
- setProfile(profile){if(this.closed)return;const c=settings(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
+ constructor({profile,transport,onAsk=()=>{},hiding=false}){this.hiding=hiding===true;this.cfg=this.make(profile);this.transport=transport;this.onAsk=onAsk;this.entries=new Map();this.asked=new Set();this.sync();}
+ /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
+    line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
+ make(profile){this.profile=profile;const c=settings(profile);if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
+ setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
+ setHiding(on){if(this.closed||this.hiding===(on===true))return;this.hiding=on===true;this.setProfile(this.profile);}
  get active(){return !this.closed&&(this.cfg.roles||this.cfg.embed||this.cfg.clear
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
@@ -119,6 +126,7 @@ class EngineDraw{
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true
+  ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true

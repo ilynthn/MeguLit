@@ -2498,6 +2498,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     var dialog=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_DIALOG engine=(\w+) visible=([01])$");
     if(dialog.Success)return new{type="hookDialog",engine=dialog.Groups[1].Value,visible=dialog.Groups[2].Value=="1"};
     // Artemis: what the game's own tags did to a layer (native/megulithook/ArtemisTags.h). Which layer is the text window is the profile's to say (core/artemis-dialog-layer.cjs).
+    // NScripter: where the text routine starts drawing a piece, canvas pixels (native/megulithook/NScripterText.h); read by core/hook-native.cjs.
+    if((s??"").StartsWith("ToMe_NSCRIPTER_POS ",StringComparison.Ordinal))return s.Length<=200?new{type="hookNscripterPos",line=s}:null;
     var layer=System.Text.RegularExpressions.Regex.Match(s??"",@"^ToMe_ARTEMIS_LAYER ev=(?:(visible) id=([0-9A-Za-z._-]{1,23}) value=([01])|(del|msg) id=([0-9A-Za-z._-]{1,23})|(boot))$");
     if(layer.Success)return layer.Groups[1].Success?(object)new{type="hookArtemisLayer",ev="visible",id=layer.Groups[2].Value,visible=layer.Groups[3].Value=="1"}:layer.Groups[4].Success?(object)new{type="hookArtemisLayer",ev=layer.Groups[4].Value,id=layer.Groups[5].Value}:new{type="hookArtemisLayer",ev="boot"};
     // An engine hook's own text rows beside the dialogue line (name row, choice labels) with their place on the game's canvas; read by core/engine-text-rows.cjs.
@@ -2548,6 +2550,9 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   {var log=EngineInfo("ToMe_ENGINE_LOG engine=yuris ev=open");if(log==null||Convert.ToString(Json.Deserialize<Dictionary<string,object>>(Json.Serialize(log))["type"])!="hookEngineLog"||EngineInfo("ToMe_ENGINE_LOG engine=yuris ev=close")==null||EngineInfo("ToMe_ENGINE_LOG engine=yuris ev=opened")!=null||EngineInfo("ToMe_ENGINE_LOG engine=Yuris ev=close")!=null||EngineInfo("ToMe_ENGINE_LOG engine=yuris ev=open x")!=null)return false;}
   if(Convert.ToString(engineRow["type"])!="hookEngineText"||Convert.ToString(engineRow["line"])!="ToMe_ENGINE_TEXT engine=demo ev=text role=name id=1 x=228 y=578 size=24 canvas=1280x720 hidden=1 text=咲"||
      EngineInfo("ToMe_ENGINE_TEXT engine=demo commands found")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo on")!=null||EngineInfo("ToMe_ENGINE_TEXT engine=demo ev=text "+new string('a',400))!=null)return false;
+  var penLine="ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480";
+  var pen=Json.Deserialize<Dictionary<string,object>>(Json.Serialize(EngineInfo(penLine)));
+  if(Convert.ToString(pen["type"])!="hookNscripterPos"||Convert.ToString(pen["line"])!=penLine||EngineInfo("ToMe_NSCRIPTER pen: col=1 row=2")!=null||EngineInfo("ToMe_NSCRIPTER_POS "+new string('1',200))!=null)return false;
   return Convert.ToString(layout["engine"])=="cs2_screen_v2"&&Convert.ToString(layout["color"])=="#b0e2ff"&&Convert.ToBoolean(layout["replacementRequested"])&&Convert.ToInt64(layout["y1"])==190&&Convert.ToString(p["type"])=="hookTextPos"&&Convert.ToInt64(p["token"])==4294967295L&&Convert.ToInt64(p["x1"])==306&&Convert.ToString(page["type"])=="hookPage"&&Convert.ToBoolean(page["same"])&&!Convert.ToBoolean(hide["visible"])&&Convert.ToBoolean(show["visible"])&&EngineInfo("ToMe_TEXTPOS_DUMP engine=cs2 line=1 record=1234")==null;
  }
  static Exception InjectorFailure(string stderr){

@@ -39,6 +39,7 @@
   - Softpal：[engine-softpal-embed.md](engine-softpal-embed.md) **[权威]** 内嵌读码表：按脚本函数表认名字和正文两次调用，名字留白后由阅读层画在原位
   - CMVS：[engine-cmvs-embed.md](engine-cmvs-embed.md) **[权威]** 内嵌读码表：按脚本指令号认正文、名字行、选项，名字行和选项怎么隐藏
   - Majiro：[engine-majiro-embed.md](engine-majiro-embed.md) **[权威]** 内嵌读码表：旧 Majiro 在 proc 操作码的逐字绘制处留白（字形缓存之前）
+  - NScripter：[engine-nscripter-embed.md](engine-nscripter-embed.md) 逐构建读码表（正文显示例程、选项、回想在哪）
   - Siglus：[engine-siglus-verification.md](engine-siglus-verification.md)（来源见 [third-party-siglus-verification.md](third-party-siglus-verification.md)）
   - BGI：[engine-bgi-embed.md](engine-bgi-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）；[re-bgi-validation-20261122.md](re-bgi-validation-20261122.md)（[来源](third-party-bgi-validation-20261122.md)）
   - YU-RIS：[engine-yuris-embed.md](engine-yuris-embed.md) **[权威]** 各版本的读码表（正文、名字、选项、回想的读取点和写回点）和消息写回

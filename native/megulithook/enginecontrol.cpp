@@ -81,6 +81,7 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "AdvhdDraw.h" /* version-pinned diagnostic only, independent advhdInput opt-in */
 #include "CmvsDraw.h" /* both pinned full-input draw entries, diagnostics only */
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
+#include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
 bool checkengine()
 {
     DrawSites::Arm();
@@ -89,6 +90,7 @@ bool checkengine()
     CmvsDraw::Arm();
     FvpDraw::Arm();
     MinoriInput::Arm();
+    NScripterText::Arm();
 
     auto engines = check_engines();
     std::vector<const char *> infomations = {

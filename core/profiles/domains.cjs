@@ -117,6 +117,7 @@ const DOMAINS={
  'draw.backlogSignal':{bool:true},
  'draw.webUiHide':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
+ 'draw.nscripterText':{bool:true},
  'draw.embed':{bool:true,layer:'version'},
  'draw.embedTranslation':{bool:true,layer:'version'},
  'draw.embedAll':{bool:true},
