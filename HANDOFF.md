@@ -50,7 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Codex | Siglus Steam 仅安装中文剧本时的日语下载指引 | — | t3/siglus-language-package-detection | 12-11 | 在做 |
+| 魚魚棟 · Codex | Siglus Steam 仅安装中文剧本时的日语下载指引 | — | t3/siglus-language-package-detection | 12-11 | 等评审 #2143 |
 | Codex | 游戏档案固定译名随正文、名字牌和假名别名进入模型请求 | — | t3/bangumi-character-name-consistency | 12-11 | 等 CI #2140 |
 | Codex | 排查 Alt+T 再次编辑作品翻译提示词的回归 | — | t3/translation-prompt-edit-regression | 12-11 | 暂停：等输入或保存失败的复现步骤 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
