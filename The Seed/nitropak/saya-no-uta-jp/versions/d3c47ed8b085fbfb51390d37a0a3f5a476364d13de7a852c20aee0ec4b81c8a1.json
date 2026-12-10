@@ -4,12 +4,7 @@
  "key": "d3c47ed8b085fbfb51390d37a0a3f5a476364d13de7a852c20aee0ec4b81c8a1",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "saya.exe",
  "engine": "nitropak",
  "app": "diff-maker/5",

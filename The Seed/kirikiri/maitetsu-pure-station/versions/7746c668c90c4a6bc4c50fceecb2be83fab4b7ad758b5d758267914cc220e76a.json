@@ -4,12 +4,7 @@
  "key": "7746c668c90c4a6bc4c50fceecb2be83fab4b7ad758b5d758267914cc220e76a",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "PureStation.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

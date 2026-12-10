@@ -24,70 +24,39 @@ def control(data):
         with open(sys.argv[2], 'wb') as stream: stream.write(data)
     core.ctl_at = 0
     core.ctl()
-def permission(data, roles, embed):
+def permission(data, roles, full):
     control(data)
     assert core.cfg['roles'] == roles, repr(core.cfg)
-    assert core.cfg['embed'] == embed, repr(core.cfg)
+    assert core.cfg['embedAll'] == full, repr(core.cfg)
 for codec in ['utf-8', 'utf-8-sig', 'utf-16', 'utf-16le']:
-    check('complete real transport '+codec, lambda codec=codec: permission('#cfg roles=1 embed=1 zh=1\r\n'.encode(codec),1,1))
+    check('complete real transport '+codec, lambda codec=codec: permission('#cfg roles=1 embed=0 zh=1 embedAll=1\r\n'.encode(codec),1,1))
 bad = [
     ('roles numeric prefix', b'#cfg roles=10 embed=0 zh=1\n'),
-    ('embed numeric prefix', b'#cfg roles=0 embed=10 zh=1\n'),
+    ('embedAll numeric prefix', b'#cfg roles=0 embed=0 zh=1 embedAll=10\n'),
     ('duplicate roles', b'#cfg roles=0 roles=1 embed=0\n'),
-    ('duplicate embed', b'#cfg roles=0 embed=0 embed=1\n'),
-    ('duplicate identical flag', b'#cfg roles=1 roles=1 embed=1\n'),
-    ('cfg inside body', b'body\n#cfg roles=1 embed=1\n'),
-    ('cfg prefix', b'#cfgx roles=1 embed=1\n'),
-    ('incomplete header', b'#cfg roles=1 embed=1'),
-    ('nonascii header', '#cfg roles=1 embed=1 \u0100\n'.encode('utf-16')),
-    ('NUL header', b'#cfg roles=1\x00 embed=1\n'),
-    ('invalid utf8', b'#cfg roles=1 embed=1\xff\n'),
-    ('second cfg cannot grant', b'#cfg roles=0 embed=0\n#cfg roles=1 embed=1\n'),
+    ('duplicate embedAll', b'#cfg roles=0 embedAll=0 embedAll=1\n'),
+    ('duplicate identical flag', b'#cfg roles=1 roles=1 embedAll=1\n'),
+    ('cfg inside body', b'body\n#cfg roles=1 embedAll=1\n'),
+    ('cfg prefix', b'#cfgx roles=1 embedAll=1\n'),
+    ('incomplete header', b'#cfg roles=1 embedAll=1'),
+    ('nonascii header', '#cfg roles=1 embedAll=1 Ā\n'.encode('utf-16')),
+    ('NUL header', b'#cfg roles=1\x00 embedAll=1\n'),
+    ('invalid utf8', b'#cfg roles=1 embedAll=1\xff\n'),
+    ('second cfg cannot grant', b'#cfg roles=0 embedAll=0\n#cfg roles=1 embedAll=1\n'),
     ('missing/read failure', None),
 ]
 for name,data in bad:
     check(name,lambda data=data: permission(data,0,0))
-def embed_line(text):
+def old_embed_file():
+    # a control file as kernels before 2026-12-10 wrote it for draw.embed, with a replacement: the game never draws it
+    text=Text('neutral literal',24,['neutral literal'])
     state['tree'] = Render(text)
-    original = text.text_parameter
-    key = original.replace(' ','')
-    control(('#cfg roles=0 embed=1 zh=1\n'+key+'\t\tneutral target\n').encode('utf-16'))
-    renpy.character.display_say(None,original,say_show)
-    assert core.cur['emb'] == 2
-    assert text.text_parameter != original
-    return original
-def revoke():
-    text=Text('neutral literal',24,['neutral literal'])
-    original=embed_line(text)
-    assert text.start is None and text.end is None
-    assert len(core.rows(text)) == 2 and len(core.rows(text)[1][1]) == len('neutral target')
-    control(b'#cfg roles=0 embed=0 zh=0\n')
-    assert text.text_parameter == original
-    assert text.start == 0 and text.end == len(original)
-    assert core.cur['emb'] == 0 and core.cur['jp_n'] == 0
-    control(b'#cfg roles=0 embed=1 zh=1\n')
+    control(('#cfg roles=0 embed=1 zh=1\nneutralliteral\t0:2:abc\tneutral target\n').encode('utf-16'))
+    renpy.character.display_say(None,'neutral literal',say_show)
     renpy.display.render.render_screen(state['tree'],1280,720)
-    assert text.text_parameter == original
-check('embed revoke restores and regrant cannot revive table',revoke)
-def newer():
-    text=Text('neutral literal',24,['neutral literal'])
-    embed_line(text)
-    text.set_text('engine newer')
-    control(b'#cfg roles=0 embed=0 zh=0\n')
-    assert text.text_parameter == 'engine newer'
-check('revoke preserves newer engine text',newer)
-def retry_restore():
-    text=Text('retry literal',24,['retry literal'])
-    original=embed_line(text)
-    setter=text.set_text
-    def failure(value): raise RuntimeError('controlled')
-    text.set_text=failure
-    control(b'#cfg roles=0 embed=0 zh=0\n')
-    assert core.embedded and not core.cfg['embed']
-    text.set_text=setter
-    control(b'#cfg roles=0 embed=0 zh=0\n')
-    assert text.text_parameter == original and not core.embedded
-check('failed restoration retains ownership and retries',retry_restore)
+    assert text.text_parameter == 'neutral literal' and not getattr(text, 'set_calls', None)
+    assert 'embed' not in core.cfg and ' emb=' not in ''.join(out)
+check('an old embed=1 control file with a replacement never changes a Text',old_embed_file)
 def name_identity():
     name=Text('PeerName',20,['PeerName'])
     decoy=Text('PeerName',20,['PeerName'])

@@ -121,8 +121,6 @@ const settingNames = {
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
  'draw.nscripterText':'NScripter 正文在引擎显示处读取、隐藏时不画',
- 'draw.embed':'游戏内嵌原文与注音',
- 'draw.embedTranslation':'游戏内嵌译文',
  'draw.embedAll':'名字、选项、回想也不显示游戏原文（阅读层原位画）',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',

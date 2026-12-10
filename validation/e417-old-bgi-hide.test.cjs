@@ -27,13 +27,3 @@ test('regression: other streams never match the old-BGI rule',()=>{
  assert.equal(rule('BGI','HAC:-14@25900:BGI.exe','BGI'),true);
  for(const [name,code,proc] of [['EmbedBGI','EXHSXN8:20@3c1d0:BGI.exe','BGI'],['BGI5','HAB8:-8@1234:BGI.exe','BGI'],['EmbedKrkrZ','EHQ@0:krkr.exe','SenrenBanka'],['EmbedSiglus','EHWN@0:SiglusEngine.exe','SiglusEngine'],['BGI','HAC:-14@25900:BGI.exe','SabbatOfTheWitch']])
   assert.equal(rule(name,code,proc),false,name+' '+code);});
-test('front end: a hide-only stream never asks the game to draw the translation',()=>{
- const n=read('core/hook-native.cjs'),c=read('core/hook-control.cjs');
- assert.match(n,/const hideOnly=\(this\.state\?\.hookThreads\|\|\[\]\)\.some\(t=>t\.selected&&t\.hideOnly===true\);const want=!!\(this\.process&&this\.enabled&&!hideOnly&&/);
- assert.match(n,/\.\.\.\(t\.hideOnly===true\?\{hideOnly:true\}:\{\}\)(,\.\.\.\(Number\(t\.drawSkipped\)>0\?\{drawSkipped:[^}]*\}:\{\}\))?\}\)\)\}\);this\.syncEmbedMode\(\);/);
- assert.match(c,/!\(h\.hooks\?\.state\?\.hookThreads\|\|\[\]\)\.some\(t=>t\.selected&&t\.hideOnly===true\)/);});
-test('regression: without hideOnly the embed-mode decision is the same as before',()=>{
- const {HookNative}=require('../core/hook-native.cjs');const h=Object.create(HookNative.prototype);const sent=[];
- Object.assign(h,{process:{},enabled:true,state:{hookThreads:[{id:'a',selected:true,embeddable:true}]},preferences:{embedTranslation:true},flowPage:false,send:m=>sent.push(m.mode),trace(){},notify(){}});
- h.syncEmbedMode();assert.deepEqual(sent,['translate']);
- h.embedModeSent=undefined;h.state.hookThreads[0].hideOnly=true;sent.length=0;h.syncEmbedMode();assert.deepEqual(sent,['hide']);});

@@ -4,12 +4,7 @@
  "key": "659b2a04667f8f10cb6c7bb812f70ef98cb3550c53427015a71cf0b6f3846282",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "丑小鸭与文字祸.exe",
  "engine": "nitroplus",
  "app": "diff-maker/5",

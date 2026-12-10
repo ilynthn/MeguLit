@@ -4,12 +4,7 @@
  "key": "c7375fbb24e54a960d784530809e1a3f8c5f0463104b6fad60c50d4d3916a16c",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Tsukiniyorisou.exe",
  "engine": "unity",
  "app": "diff-maker/5",

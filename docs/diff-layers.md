@@ -109,7 +109,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 
 `core/profiles/domains.cjs` 给每个键标了 `layer`（`layerOf` / `split`）：
 
-- **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.embed`、`draw.embedTranslation`、`hide.engineTrial.*`；以后的钩子地址、特征码偏移类键都标成版本层
+- **版本层**（`layer:'version'`）：只对某个 exe 有效：原生钩子相关、exe 专属开关。现在是 `draw.*Input` 这类 exe 专属开关、`hide.engineTrial.*`（`draw.embed`、`draw.embedTranslation` 2026-12-10 停用）；以后的钩子地址、特征码偏移类键都标成版本层
 - Naninovel 复用版本层的 `draw.engineTable`；`engine: "naninovel"` 时，`assembly`、`namespace`、`uiBody` 声明只读正文入口。每项 `uiBody` 指定接收一个字符串的实例方法，格式为 `Class.Method`。这些正文使用阅读器的翻译和注音。
 - 同一张表的 `paragraphSites` 声明多段菜单正文的 TMP 调用返回位置。`paragraphLoads` 用于没有独立返回地址的尾调用，声明第二个参数已装入正文字符串的位置，仅在 `assemblySha256` 匹配 GameAssembly.dll 时启用。`fullScreenMenus` 列出该作品命名空间内遮住正文的全屏 UI 类
 - 游戏层的 `draw.catalogFacingPages` 默认为 `false`。双页图鉴可启用它，使标题和译段留在原文所在页，并在段尾滚出视口时继续显示已配对的官中

@@ -15,8 +15,6 @@ function fixture(t,{enabled=true,target='zh',installed=true}={}){
  const hooks=Object.create(HookNative.prototype);
  hooks.originalText={kind:'patch',resolve:()=>state.hit,resolveChoice:()=>state.hit};
  hooks.scriptAllowed=()=>enabled;
- hooks.embedReply=(_,text)=>events.push({embed:text});
- hooks.drawEmbedReply=(_,value)=>events.push(value);
  reader.gal={hooks};
  reader.localReady=async()=>{};
  reader.translator=()=>({hasKey:base=>base.includes('deepseek'),async translate(text,options){
@@ -40,8 +38,6 @@ test('reader entries return verified script without invoking any translator',asy
  assert.deepEqual(await r.artRows([sentence]),[chinese]);
  await r.artText({id:4,text:sentence,visible:true,source:'engine'});
  assert.equal(events.at(-1).translation,chinese);
- await r.embedTranslate(5,sentence);assert.equal(events.at(-1).embed,chinese);
- await r.drawEmbed({key:'draw',text:sentence});assert.equal(events.at(-1).zh,chinese);
  await r.message({type:'translateGuard',text:sentence});assert.equal(events.at(-1).args[1],chinese);
  const job=r.translationRetries(),timers=[];
  job.timers={set:f=>{timers.push(f);},clear(){}};

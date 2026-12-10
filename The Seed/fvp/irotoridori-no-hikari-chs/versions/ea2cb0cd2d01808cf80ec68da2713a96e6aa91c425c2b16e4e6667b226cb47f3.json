@@ -4,12 +4,7 @@
  "key": "ea2cb0cd2d01808cf80ec68da2713a96e6aa91c425c2b16e4e6667b226cb47f3",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "五彩斑斓的曙光.exe",
  "engine": "fvp",
  "app": "diff-maker/5",

@@ -20,7 +20,5 @@ test('RenPy producer binds native ruby by glyph identity, preserves codepoint of
   assert.deepEqual(ruby,spans,item.name);
  }
  assert.ok(Object.values(got.limits).every(Boolean),JSON.stringify(got.limits));
- assert.deepEqual(got.embed.native,[[0,2,'かんじ']]);assert.ok(got.embed.text.includes('{rt}べつ{/rt}'));
- assert.match(got.embed.wire,/ emb=1 ruby=0:2:304b30933058 text=漢字$/,'native reading follows emb and precedes text; injected reading stays separate');
  assert.ok(!got.cases.at(-1).wire.includes(' ruby='),'plain records keep their original field grammar');
 });

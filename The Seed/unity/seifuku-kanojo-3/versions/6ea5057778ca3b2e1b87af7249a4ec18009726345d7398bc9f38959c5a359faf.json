@@ -11,8 +11,6 @@
    ]
   },
   "draw": {
-   "embed": false,
-   "embedTranslation": true
   },
   "placement": {
    "speakerArea": { "x": 374, "y": 800, "w": 1342, "h": 64, "client": [1920, 1080] }

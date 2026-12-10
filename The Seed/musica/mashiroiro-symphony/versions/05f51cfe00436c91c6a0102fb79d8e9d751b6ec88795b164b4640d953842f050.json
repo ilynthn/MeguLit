@@ -4,12 +4,7 @@
  "key": "05f51cfe00436c91c6a0102fb79d8e9d751b6ec88795b164b4640d953842f050",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "mashiroiro.exe",
  "engine": "musica",
  "app": "diff-maker/5",

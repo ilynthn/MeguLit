@@ -42,7 +42,7 @@ Files are nonempty, relative to the executable's directory, remain inside it and
 At least one is required; an alias of the executable itself is rejected
 The preparation owner must verify that the selected files actually identify the work; a SHA alone cannot establish their meaning
 
-Only `roles`, `embed`, `embedTranslation`, `advhdInput`, `cmvsInput`, `fvpInput`, `minoriInput`, and `kemcoSprites` draw keys are accepted, with strict boolean values
+Only `roles`, `embed`, `embedTranslation`, `advhdInput`, `cmvsInput`, `fvpInput`, `minoriInput`, and `kemcoSprites` draw keys are accepted (`embed` and `embedTranslation` are read and dropped since 2026-12-10: the game never draws MeguLit's text), with strict boolean values
 An `*Input` flag belongs only to its corresponding engine and requires `diagnostic-input`
 `kemcoSprites` belongs only to Unity
 Capabilities are exactly `roles`, `embed`, `diagnostic-input`, `lua-input`; `lua-input` belongs only to Artemis

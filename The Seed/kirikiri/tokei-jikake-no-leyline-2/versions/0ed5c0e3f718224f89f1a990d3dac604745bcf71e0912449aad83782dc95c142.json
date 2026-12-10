@@ -4,12 +4,7 @@
  "key": "0ed5c0e3f718224f89f1a990d3dac604745bcf71e0912449aad83782dc95c142",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Ley-line4.exe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

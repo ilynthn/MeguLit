@@ -7,6 +7,6 @@ test('actual RenPy script controls, restoration, widget identity and preinjectio
  const dir=fs.mkdtempSync(path.join(parent,'megulit-renpy-control-'));
  try{
   const got=runRenpySelfTest('control.py',[path.join(dir,'ctl.txt')],128*1024);
-  assert.equal(got.checks,24);assert.ok(got.results.every(x=>x.pass));
+  assert.equal(got.checks,22);assert.ok(got.results.every(x=>x.pass));
  }finally{if(path.dirname(dir)!==parent)throw new Error('test directory escaped');fs.rmSync(dir,{recursive:true,force:true});}
 });

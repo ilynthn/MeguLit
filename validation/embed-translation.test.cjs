@@ -4,44 +4,16 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {HookNative}=require('../core/hook-native.cjs');
 
+/* 2026-12-10 (owner: the game never draws MeguLit's text): the 译文由游戏自己显示 switch is gone. A work saved with it on is read and the
+   value dropped; the line is still hidden while MeguLit draws (cover on), and the bridge is never told to translate. */
+test('an old saved embedTranslation is read and dropped; nothing is left that writes a translation into the game',()=>{
+ for(const file of ['../core/game-style.js','../web/reader/modules/game-style.js']){const s=require(file);assert.equal(s.clean({embedTranslation:true}).embedTranslation,undefined);}
+ for(const file of ['../core/game-profile.js','../web/reader/modules/game-profile.js'])assert.ok(!require(file).embedKeys.includes('embedTranslation'));
+ const {h}=hook();assert.equal(h.embedReply,undefined);assert.equal(h.syncEmbedMode,undefined);
+ const {Reader}=require('../services/reader.cjs');assert.equal(Reader.prototype.embedTranslate,undefined);assert.equal(Reader.prototype.drawEmbed,undefined);
+});
+
 function hook(){const events=[],sent=[];const h=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},m=>events.push(m),()=>{},()=>0);h.trace=()=>{};h.send=m=>sent.push(m);return {h,events,sent};}
-
-test('the switch is a per-work preference that defaults to off',()=>{
- for(const file of ['../core/game-style.js','../web/reader/modules/game-style.js']){const s=require(file);assert.equal(s.clean({}).embedTranslation,false);assert.equal(s.clean({embedTranslation:true}).embedTranslation,true);}
- for(const file of ['../core/game-profile.js','../web/reader/modules/game-profile.js'])assert.ok(require(file).embedKeys.includes('embedTranslation'));
-});
-
-test('the bridge is told to translate only while replacement is active and the switch is on',()=>{
- const {h,sent}=hook();h.process={};h.enabled=true;h.preferences={embedTranslation:true};
- h.syncEmbedMode();h.syncEmbedMode();
- assert.deepEqual(sent,[{type:'embedMode',mode:'translate'}],'sent once');
- h.enabled=false;h.syncEmbedMode();assert.deepEqual(sent.at(-1),{type:'embedMode',mode:'hide'});
- h.process=null;h.syncEmbedMode();assert.equal(h.embedModeSent,undefined,'a new bridge process gets the mode again');
-});
-
-test('a request reaches the reader, the reply goes back, and only a real translation hides MeguLit\'s own line',()=>{
- const {h,events,sent}=hook();h.process={};h.enabled=true;h.preferences={embedTranslation:true};h.syncEmbedMode();
- h.embedReply(7,'');assert.deepEqual(sent.at(-1),{type:'embedReply',id:7,trans:''});
- assert.ok(!events.some(e=>e.embedTranslating===true),'a timeout/empty answer does not hide the line');
- h.embedReply(8,'你好');assert.deepEqual(sent.at(-1),{type:'embedReply',id:8,trans:'你好'});
- assert.ok(events.some(e=>e.embedTranslating===true));
-});
-
-test('the reader translates a held line once and shares it with the page',async t=>{
- const {Reader}=require('../services/reader.cjs'),r=Object.create(Reader.prototype),replies=[];let calls=0;
- const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'embed-held-'));
- t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- Object.assign(r,{root,runtime:{libraryOnly:()=>false},workPrompt:'',prefs:()=>({provider:'google'}),loadKeys(){},localReady:async()=>{},translator:()=>({hasKey:()=>false,translate:async t=>{calls++;return '译:'+t;}}),gal:{hooks:{embedReply:(id,t)=>replies.push([id,t])}}});
- await r.embedTranslate(1,'「おはよう」');await r.embedTranslate(2,'「おはよう」');
- assert.equal(calls,1,'second time from the cache');assert.deepEqual(replies.map(x=>x[0]),[1,2]);assert.ok(replies.every(x=>x[1].includes('おはよう')));
- const returned={};
- assert.equal(await r.translate({id:4,text:'「おはよう」'},returned),replies[0][1]);
- assert.equal(calls,1);assert.equal(returned.cached,true);assert.equal(returned.source,'mt');
- Object.assign(r,{translator:()=>({translate:async()=>{throw Error('offline');}})});await r.embedTranslate(3,'別の行');
- assert.deepEqual(replies.at(-1),[3,''],'a failure answers empty so the game shows the original');
- const src=fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8');
- assert.match(src,/if\(message\.type==='hookEmbedRequest'\)\{this\.embedTranslate\(message\.id,message\.text\);return;\}/);
-});
 
 test('the native bridge holds the line, answers with the translation, and lets the original through on timeout',()=>{
  const cs=fs.readFileSync(path.join(__dirname,'..','native','HookBridge.cs'),'utf8');

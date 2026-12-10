@@ -4,12 +4,7 @@
  "key": "503073a67a2cc0056b7d11d400fb9736c65eec46ec6877478e6ff1ccb6526438",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Dangan3Win.exe",
  "engine": "spikechunsoft",
  "app": "diff-maker/5",

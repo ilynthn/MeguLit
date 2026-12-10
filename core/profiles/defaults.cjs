@@ -340,10 +340,8 @@ module.exports={
      (native/megulithook/NScripterText.h, control file '#cfg ... nscripterText=1'; the routine is found by its structure, a
      build without it is left alone). false = the kernel: the generic text hooks and the Windows glyph hide as before */
   nscripterText:false,
-  /* the game draws MeguLit's replacement of a dialogue line itself (Japanese + ruby [+ Chinese]); false = hide + overlay */
-  embed:false,
-  /* with embed on, the Chinese is drawn by the game too (false = ruby only, the reader draws the Chinese) */
-  embedTranslation:true,
+  /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
+     (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the
      game's text is hidden, the speaker's name, the menu captions and the history screen are hidden too (drawn at alpha 0, their
      text untouched) and reported with a box per character, so the reader draws them in place. false = only the dialogue line

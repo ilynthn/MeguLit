@@ -4,12 +4,7 @@
  "key": "7b0f4be87c1296e62b7425d2ee3470e337e51921c4e28adba67d4a3cfed50fc3",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "eden_en.exe",
  "engine": "minori",
  "app": "diff-maker/5",

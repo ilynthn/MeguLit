@@ -58,7 +58,7 @@ test('HookBridge: pushes only for a selected stream that cannot write back, with
  assert.ok(b.includes('GlyphSave(new Dictionary<string,object>{{"cached",true}'),'glyph cache remembered for the game');
  assert.ok(b.includes('"glyph-hide",Path.GetFileName(GlyphFile)'),'per game, next to the stream memory');});
 
-test('front end: glyph hide status reaches the reader state; a hide-only stream makes MeguLit draw the line',()=>{
+test('front end: glyph hide status reaches the reader state',()=>{
  const {HookNative}=require('../core/hook-native.cjs');const h=Object.create(HookNative.prototype);const traces=[],sent=[];
  Object.assign(h,{state:{},trace:s=>traces.push(s),notify(v){this.state={...this.state,...v};}});
  h.glyphHide({type:'hookGlyphHide',state:'key',face:'MS Gothic',size:28});
@@ -67,8 +67,7 @@ test('front end: glyph hide status reaches the reader state; a hide-only stream 
  h.glyphHide({type:'hookGlyphHide',state:'cached'});assert.equal(h.state.hookGlyphHide,'cached');
  h.glyphHide({type:'hookGlyphHide',state:'bogus'});assert.equal(h.state.hookGlyphHide,'cached','unknown states ignored');
  assert.ok(traces.some(t=>t==='glyph hide hit ggo 28px'));
- Object.assign(h,{process:{},enabled:true,state:{hookThreads:[{id:'s',name:'AnyEngine',selected:true,embeddable:true,hideOnly:true}]},preferences:{embedTranslation:true},flowPage:false,send:m=>sent.push(m.mode)});
- h.syncEmbedMode();assert.deepEqual(sent,['hide'],'hide-only: MeguLit draws Japanese/translation in place');});
+ });
 
 /* The DLLs are not tracked (*.dll ignored) and Release.ps1 packages whatever sits in native/: beta37/38 shipped a DLL from before
    the glyph hide, so the stream stayed read-only. Build.ps1 -Check (run by Release.ps1) fails here unless both packaged DLLs

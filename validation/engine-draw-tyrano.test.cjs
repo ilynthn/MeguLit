@@ -23,7 +23,7 @@ async function rig(body,{engine=false,dpr=1}={}){
 const rec=o=>{let parsed;new W.WebTextPath({port:1,onChars:l=>{parsed=TP.parseChars(l);}}).report(JSON.stringify(o));return parsed;};
 
 domTest('Tyrano profile, roles and embed stay off by default',async()=>{
- const P=require('../core/profiles/index.cjs').profileFor({engine:'tyrano'});assert.equal(P.draw.roles,false);assert.equal(P.draw.embed,false);
+ const P=require('../core/profiles/index.cjs').profileFor({engine:'tyrano'});assert.equal(P.draw.roles,false);assert.equal(P.draw.embed,undefined);
  const r=await rig('<div class="chara_name_area">名前</div><div class="glink_button">選ぶ</div><div class="message_inner">本文</div>');
  try{await r.wait(()=>reports.some(x=>x.rects));assert.equal(await r.run(()=>document.querySelector('[data-megulit-hide],.megulit-ruby,.megulit-zh')),null);assert.equal(await r.run(()=>reports.some(x=>x.ui||x.ask)),false);}finally{await r.close();}
 });

@@ -4,12 +4,7 @@
  "key": "6392bbb3714b0e92523b655c631eb6bdda5669fffe44e04a28955d45812fbefa",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "SummerClover.exe",
  "engine": "unity",
  "app": "diff-maker/5",
