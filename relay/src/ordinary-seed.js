@@ -87,7 +87,7 @@ export async function processJob(env,id,now=new Date()) {
         .bind(result.hash,result.hash,...block.args,doc.key,doc.key,doc.rev,result.receipt,result.hash,id,lease),
       db.prepare(`INSERT INTO game_diffs(layer,game_key,source,body,rev,updated_at)
         SELECT 'version',?,'auto',?,?,? FROM ordinary_seed_jobs WHERE id=? AND lease=? AND state='published'
-        ON CONFLICT(layer,game_key,source) DO UPDATE SET body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at,withdrawn_at=NULL`)
+        ON CONFLICT(layer,game_key,source,engine) DO UPDATE SET body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at,withdrawn_at=NULL`)
         .bind(doc.key,body,doc.rev,time,id,lease),
       db.prepare('UPDATE ordinary_seed_jobs SET lease=NULL WHERE id=? AND lease=?').bind(id,lease)
     ]);
