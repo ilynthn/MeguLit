@@ -1017,7 +1017,7 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
   const fit = async () => { await ev(`document.querySelector('[data-nwb-size-mode] [data-value="fit"]').click()`); await wait(200); return ev('settle()'); };
   const ctrl = async (key, code = '') => { const prevented = await ev(`!window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${code}', ctrlKey: true, bubbles: true, cancelable: true }))`); await wait(200); await ev('settle()'); return prevented; };
   const PAGES = `[...document.querySelectorAll('.nwb-book > .nwb-sheet .nwb-slot > .nwb-page')].map(page => { const r = page.getBoundingClientRect(), body = page.querySelector('.nwb-body');
-    return { page: Number(page.dataset.page ?? -1), w: Math.round(r.width), h: Math.round(r.height), inset: body ? Math.round(body.getBoundingClientRect().left - r.left) : 0 }; })`;
+    return { page: Number(page.dataset.page ?? -1), w: Math.round(r.width), h: Math.round(r.height), body: Boolean(body), inset: body ? Math.round(body.getBoundingClientRect().left - r.left) : 0 }; })`;
   /* 锚点那一句所在的页在屏上 */
   const anchorShown = async ({ anchor, offset }) => {
     const shown = (await ev(PAGES)).map(page => page.page);
@@ -1143,7 +1143,9 @@ test('网文阅读页的整体大小：书本缩放、文档页宽、瀑布流�
     state = await resize(60);
     let spreadPages = await ev(PAGES);
     assert.ok(spreadPages.every(page => page.h === 432 && page.w === Math.round(432 * 0.7)), `60%：页高 432、宽高比 0.7（${JSON.stringify(spreadPages)}）`);
-    assert.ok(spreadPages.every(page => Math.abs(page.inset - 44 * 0.6) <= 1), `60%：页边跟着缩到 ${44 * 0.6}（${spreadPages.map(page => page.inset)}）`);
+    /* 整页插图没有正文区，不量页边（这一话走 API 翻译时分页和只用汉化时不同，这一摊可能正好有一张整页插图） */
+    const textPages = spreadPages.filter(page => page.body);
+    assert.ok(textPages.length && textPages.every(page => Math.abs(page.inset - 44 * 0.6) <= 1), `60%：页边跟着缩到 ${44 * 0.6}（${spreadPages.map(page => page.inset)}）`);
     assert.equal(state.spread, true, '60%：宽窗口还是双页摊开');
     assert.equal(await ev('overflowing()'), 0, '60% 不溢出');
     await ev('book().closeDrawer()');
