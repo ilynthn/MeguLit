@@ -89,8 +89,21 @@ function inferSpeakers(lines){
  return best.map(s=>s&&counts.get(s)>=3?s:'');
 }
 
+/* 2026-12-10 the Chinese name Bangumi gives a character (core/bangumi.cjs workCast), matched by the full name or an alias, without
+   spaces, punctuation and width (高嶺 昂晴 = 高嶺昂晴); a form two Bangumi characters share decides nothing. It fills the automatic
+   zh, which the model's and the user's own zh still win over (core/game-memory.cjs view). */
+function chineseNames(characters,cast){
+ if(!Array.isArray(cast)||!cast.length)return;
+ const {fold}=require('./bangumi.cjs'),byForm=new Map();
+ for(const b of cast){if(!b?.name||!b?.nameCn)continue;for(const k of new Set([b.name,...(Array.isArray(b.aliases)?b.aliases:[])].map(fold)))if(k.length>=2){const set=byForm.get(k)||new Set();set.add(b);byForm.set(k,set);}}
+ for(const c of characters){
+  const hits=new Set();for(const k of new Set([c.name,...c.aliases].map(fold))){const set=byForm.get(k);if(set?.size===1)hits.add([...set][0]);}
+  if(hits.size===1){c.zh=String([...hits][0].nameCn).slice(0,60);c.from={...c.from,zh:'bangumi'};}
+ }
+}
+
 const MAX_CHARACTERS=250,MAX_TERMS=400;
-function build({lines=[],who=null,sizes=null,ruby=null,vndbCharacters=[],title={},engine='',vndb=''}={}){
+function build({lines=[],who=null,sizes=null,ruby=null,vndbCharacters=[],bangumiCharacters=[],title={},engine='',vndb=''}={}){
  lines=lines.map(s=>typeof s==='string'?s:'');
  const given=Array.isArray(who)&&who.length===lines.length&&who.some(Boolean)?who:null,inferred=given?null:inferSpeakers(lines);
  const at=locator(sizes,lines.length),speakers=(given||inferred)?.map(speakerLabel)||null;
@@ -181,8 +194,9 @@ function build({lines=[],who=null,sizes=null,ruby=null,vndbCharacters=[],title={
   .map(c=>({id:c.id,name:c.name,reading:c.reading||'',aliases:[...new Set([...c.aliases,...(c.labels||[]).filter(l=>l!==c.name)])].slice(0,12),zh:'',gender:c.gender,
    firstPerson:c.firstPerson||[],calls:c.calls||{},tics:c.tics||[],style:'',lines:c.lines,firstSeen:c.firstSeen,from:c.from,
    ...(c.id.startsWith('vndb:')?{formerIds:[...new Set([c.name,...c.parts,...(c.labels||[]),...c.aliases])].map(n=>'name:'+n)}:{})}));
+ chineseNames(charList,bangumiCharacters);
  return {title:{ja:String(title.ja||''),zh:String(title.zh||'')},vndb:/^v\d+$/.test(vndb)?vndb:'',engine:String(engine||''),characters:charList,terms:termList,
   sources:{script:{lines:lines.length,scenes:Array.isArray(sizes)?sizes.length:0,speakers:given?'script':inferred?'text':''}}};
 }
 
-module.exports={build,inferSpeakers,speakerLabel,firstPersons,tics,endings,PRONOUNS,MAX_CHARACTERS,MAX_TERMS};
+module.exports={build,chineseNames,inferSpeakers,speakerLabel,firstPersons,tics,endings,PRONOUNS,MAX_CHARACTERS,MAX_TERMS};

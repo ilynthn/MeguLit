@@ -1,0 +1,134 @@
+{
+ "id": 200763,
+ "type": 4,
+ "name": "Summer Pockets",
+ "name_cn": "夏日口袋",
+ "crt": [
+  {
+   "id": 71521,
+   "name": "鷹原羽依里",
+   "name_cn": "鹰原羽依里",
+   "role_name": "主角",
+   "info": {
+    "name_cn": "鹰原羽依里",
+    "alias": [
+     {
+      "key": "romaji",
+      "value": "Takahara Hairi",
+      "text": "romaji: Takahara Hairi"
+     }
+    ],
+    "gender": "男"
+   }
+  },
+  {
+   "id": 59846,
+   "name": "鳴瀬しろは",
+   "name_cn": "鸣濑白羽",
+   "role_name": "主角",
+   "info": {
+    "name_cn": "鸣濑白羽",
+    "alias": [
+     "鷹原 しろは",
+     {
+      "key": "jp",
+      "value": "鳴瀬 しろは",
+      "text": "jp: 鳴瀬 しろは"
+     },
+     {
+      "key": "kana",
+      "value": "なるせ しろは",
+      "text": "kana: なるせ しろは"
+     },
+     {
+      "key": "romaji",
+      "value": "Naruse Shiroha",
+      "text": "romaji: Naruse Shiroha"
+     }
+    ],
+    "gender": "女"
+   }
+  },
+  {
+   "id": 59847,
+   "name": "空門蒼",
+   "name_cn": "空门苍",
+   "role_name": "主角",
+   "info": {
+    "name_cn": "空门苍",
+    "alias": [
+     {
+      "key": "jp",
+      "value": "空門 蒼",
+      "text": "jp: 空門 蒼"
+     },
+     {
+      "key": "kana",
+      "value": "そらかど あお",
+      "text": "kana: そらかど あお"
+     },
+     {
+      "key": "romaji",
+      "value": "Sorakado Ao",
+      "text": "romaji: Sorakado Ao"
+     }
+    ],
+    "gender": "女"
+   }
+  },
+  {
+   "id": 59848,
+   "name": "久島鴎",
+   "name_cn": "久岛鸥",
+   "role_name": "主角",
+   "info": {
+    "name_cn": "久岛鸥",
+    "alias": [
+     {
+      "key": "jp",
+      "value": "久島 鴎",
+      "text": "jp: 久島 鴎"
+     },
+     {
+      "key": "kana",
+      "value": "くしま かもめ",
+      "text": "kana: くしま かもめ"
+     },
+     {
+      "key": "romaji",
+      "value": "Kushima Kamome",
+      "text": "romaji: Kushima Kamome"
+     }
+    ],
+    "gender": "女"
+   }
+  },
+  {
+   "id": 59849,
+   "name": "紬ヴェンダース",
+   "name_cn": "䌷文德斯",
+   "role_name": "主角",
+   "info": {
+    "name_cn": "䌷文德斯",
+    "alias": [
+     {
+      "key": "jp",
+      "value": "紬 ヴェンダース",
+      "text": "jp: 紬 ヴェンダース"
+     },
+     {
+      "key": "kana",
+      "value": "つむぎ ヴェンダース",
+      "text": "kana: つむぎ ヴェンダース"
+     },
+     {
+      "key": "romaji",
+      "value": "Tsumugi Wenders",
+      "text": "romaji: Tsumugi Wenders"
+     }
+    ],
+    "gender": "女"
+   }
+  }
+ ]
+}
