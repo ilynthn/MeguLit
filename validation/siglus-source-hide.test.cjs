@@ -69,9 +69,9 @@ const on=siglus({draw:{sourceHide:7}});
  /* 阅读层在原位画：正文、名字、选项 */
  hook.ownTextFn=()=>true;hook.syncSourceHide();await wait(120);
  assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=7\r\n#names\r\n');
- /* 版本差分就算要了回想页（8），回想通道出来之前也不下发：回想页空着没人画 */
+ /* 版本差分要了回想页（8）：阅读层画得出来时下发（回想行经回想共用通道画，#2083 / #2115） */
  hook.profile=siglus({draw:{sourceHide:15}});hook.syncSourceHide();await wait(120);
- assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=7\r\n#names\r\n');hook.profile=on;
+ assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=15\r\n#names\r\n');hook.profile=on;
  /* 读不到 Gameexe #SCREEN_SIZE：选项、回想放不了位置，留给游戏自己画 */
  canvas(null);hook.syncSourceHide();await wait(120);
  assert.equal(text(),'#cfg roles=0 embed=0 zh=1 srcHide=3\r\n#names\r\n');

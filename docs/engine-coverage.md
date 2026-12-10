@@ -29,7 +29,7 @@ MeguLit 对一款游戏的支持分三层：
 | BGI / Ethornell | 337 | 329 | 195 | ✅ | ✅ 按剧本指令（台词、说话人、语音、注音、选项；`engine/src/bgi.rs`），旧适配层 bgi.cjs 兜底 | ✅ 1.6xx 整句写回（EmbedBGI）；2011 旧版只有逐字隐藏 | 逐版本读码表见 [engine-bgi-embed.md](engine-bgi-embed.md) |
 | ShiinaRio | 333 | 301 | 42 | ✅（WARC 魔数） | ✅ shiinario.cjs：WARC 1.1 原生，1.2–1.7 原生解密（shiinario-crypt.cjs，GARbro 127 作密钥，对拍逐字节一致，E602），TXT 逐行；打不开的仍经 GARbro | ✅ | 新作密钥走适配包 params:warc-scheme |
 | CatSystem2 | 264 | 236 | 108 | ✅ | ✅ scene.int（含 cnscene.int） | ✅ |  |
-| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ 写回；◎ 画字处按角色源头隐藏，正文、名字、选项由阅读层画（`draw.sourceHide`，回想页留给游戏，1.1.102.1 / 1.1.134.0 / 1.1.137.0，CLANNAD 完整实机） | 读码表 [engine-siglus-embed.md](engine-siglus-embed.md) |
+| SiglusEngine | 223 | 222 | 154 | ✅ | ✅ Steam .dbs 多语言表、Scene.pck 内附源码 | ✅ 写回；◎ 画字处按角色源头隐藏，正文、名字、选项、回想由阅读层画在原位（`draw.sourceHide`，1.1.102.1 / 1.1.134.0 / 1.1.137.0，CLANNAD 完整实机） | 读码表 [engine-siglus-embed.md](engine-siglus-embed.md) |
 | codeX RScript（Liar-soft） | 211 | 211 | 91 | 🆕（"LB" .xfl 归档） | 🆕 liar.cjs：scr.xfl（可嵌套）+ .gsc 字符串表 | ⚪ | 就是 Liar-soft 引擎（Liar、raiL、Studio Ubai、SUKARADOG） |
 | RealLive | 220 | 207 | 21 | ✅ | ✅ Seen.txt | ✅ 只读；◎ 画字例程处按调用方源头隐藏正文和名字（1.3.5.4 / 1.4.8.8，[读码表](engine-reallive-embed.md)） |  |
 | Majiro | 265 | 205 | 21 | ✅ 扩展（任何名字的 MajiroArc） | 🆕 majiro.cjs：MajiroArcV1–V3 + .mjo 字节码精确遍历 | ✅ |  |
