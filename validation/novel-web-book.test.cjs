@@ -113,6 +113,7 @@ const api = async (action, args) => {
     window.lastTranslateAt = performance.now();
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
+    if (window.apiMissing) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
     return { texts: args.items.map(({ text }) => {
       if (text === '別の版で補う一文。') return '新配对的句子。';
       const k = JA.findIndex(ja => text.startsWith(ja));
@@ -134,7 +135,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 window.mount = async (chapter = 0) => {
   window.nv?.destroy();
   document.getElementById('host').replaceChildren();
-  window.nv = mountWebNovel(document.getElementById('host'), { api, invoke, locale: 'zh', esc, toast: () => {}, source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
+  window.nv = mountWebNovel(document.getElementById('host'), { api, invoke, locale: 'zh', esc, toast: message => (window.toasts = window.toasts || []).push(message), source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
   await window.nv.openWork('n9999zz', { chapter });
   return window.settle();
 };
@@ -167,8 +168,16 @@ window.pick = async (set, value) => {
   await sleep(160);
   return window.settle();
 };
-window.slide = async (field, value) => {
+/* 阅读设置的二级页：'layout' 排版与字体，'themes' 全部主题，'keys' 快捷键（内容画在二级页里，一级时也在 DOM 里）；'' 回一级 */
+window.setPage = page => {
   if (!document.querySelector('[data-nwb-drawer][data-kind="settings"]:not([hidden])')) book().openDrawer('settings');
+  const drawer = document.querySelector('[data-nwb-drawer]');
+  if (!page) { if (drawer.dataset.mgLevel === '2') drawer.querySelector('[data-nwb-sub-back]').click(); return; }
+  if (drawer.querySelector('[data-nwb-set-sub]').dataset.page === page) return;
+  drawer.querySelector('[data-nwb-page="' + page + '"]').click();
+};
+window.slide = async (field, value) => {
+  setPage('layout');
   const input = document.querySelector('[data-nwb-field="' + field + '"] input');
   input.value = String(value);
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -254,8 +263,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 补译还没回来：译文位置只有极淡的占位，不写「正在翻译」、不放日文原文；补译失败：这一行不显示 */
     await ev(`window.holdTranslate = new Promise(resolve => { window.releaseTranslate = resolve; }); window.failTranslate = true; 1`);
     await ev('mount(0)');
-    await ev("book().openDrawer('settings')");
-    await ev("document.querySelector('[data-nwb-bi=lang]').scrollIntoView({block:'center'}); new Promise(resolve => setTimeout(resolve, 180))");
+    await ev("book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab=\"bilingual\"]').click(); new Promise(resolve => setTimeout(resolve, 450))");
     await shot('translation-settings');
     await ev("press('Escape')");
     assert.equal(await ev("calls.filter(([a]) => a === 'novel_translate').flatMap(([,p]) => p.items.map(item => item.text)).includes('——・・——・・・')"), false, '分隔符只在原文出现，不送翻译');
@@ -286,12 +294,13 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.ok((await ev('book().pagesText().join("")')).includes('図書館の扉を開けると'), '日文原文照常在');
     await ev(`window.holdTranslate = null; window.failTranslate = false; 1`);
 
-    /* 并排：有哔哩汉化的段只列汉化，绝不送 API；没有汉化的段才用 API */
+    /* 「并列」只是两种语言一样大，不是混排：对不齐的这一话照样整话送 API（有哔哩汉化的段也送），正文里没有哔哩汉化 */
     await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ mode: 'parallel' })); window.calls.length = 0; 1`);
     await ev('mount(0)');
     for (let i = 0; i < 100 && !(await ev("calls.some(([a]) => a === 'novel_translate')")); i++) await new Promise(resolve => setTimeout(resolve, 30));
     const sentRows = await ev(`(() => { const rows = nv._state().reading.parts[0].result.align.rows; return calls.filter(([a]) => a === 'novel_translate').flatMap(([, p]) => p.items.map(item => (rows[item.i].zh || []).length)); })()`);
-    assert.ok(sentRows.length > 0 && sentRows.every(n => n === 0), '并排时只把没有汉化的段送 API：' + sentRows);
+    assert.ok(sentRows.some(n => n > 0), '并列时也整话用 API，不把哔哩汉化和机翻混排：' + sentRows);
+    assert.equal(await ev(`document.querySelectorAll('.nwb-book .nw-zh[data-from="linovelib"]').length`), 0, '并列时这一话没有哔哩汉化');
     await ev(`localStorage.removeItem('megulit-novel-web'); 1`);
 
     /* 默认：真实书本、横排、从左往右、宽窗双页 */
@@ -326,9 +335,10 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.deepEqual(await ev(`[...document.styleSheets].flatMap(sheet => { try { return [...sheet.cssRules]; } catch { return []; } }).filter(rule => /nw-(?:row|zh|mark)/.test(rule.selectorText || '') && /dotted|data-state="weak"/.test(rule.cssText)).map(rule => rule.cssText)`), [], '样式表里没有「可能不对应」的虚线下划线');
     await ev(`press('t')`);
     assert.equal(await ev(`document.querySelector('[data-nwb-sources]').textContent`), '本话译文：API 翻译', '目录里写本话译文来源：只有一种');
-    await ev(`press('Escape'); book().openDrawer('settings')`);
-    assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-sources]').textContent`), '本话译文：API 翻译', '阅读设置的「对照」里也写');
-    assert.match(await ev(`document.querySelector('[data-nwb-edition]').textContent`), /哔哩轻小说.*窗边的图书馆/);
+    /* ✦ → 译文：本书选的是哔哩汉化，这一话对不齐所以整话 API */
+    await ev(`press('Escape'); book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'linovelib', '本书译文：哔哩汉化');
+    assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /这一话：API 翻译/, '写出这一话实际用的是 API 翻译');
     /* 阅读设置里打开「机器翻译的句子末尾亮一个小点」：只有机器翻译的句子末尾多一个不超过 6px 的点，悬停才有「机器翻译」四个字 */
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').checked`), false, '状态灯的开关默认关');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer] [data-nwb-bi-check="mtLight"]').closest('label').textContent`), '机器翻译的句子末尾亮一个小点');
@@ -464,7 +474,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await size(1440, 960);
     await new Promise(resolve => setTimeout(resolve, 400));
     await ev('settle()');
-    await ev(`book().openDrawer('settings'); document.querySelector('[data-nwb-font-open="ja"]').click()`);
+    await ev(`setPage('layout'); document.querySelector('[data-nwb-font-open="ja"]').click()`);
     await new Promise(resolve => setTimeout(resolve, 300));
     await ev(`document.querySelector('[data-nwb-font-id="meg-sans"]').click()`);
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -690,8 +700,8 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 阅读主题：10 套内置，点了就换；真实页面上正文对比度 ≥ 7、译文 ≥ 4.5 */
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     await ev(`book().jumpTo(0); book().openDrawer('settings')`);
-    assert.equal(await ev(`document.querySelectorAll('[data-nwb-theme]').length`), 10, '5 亮 5 暗');
-    const ids = await ev(`[...document.querySelectorAll('[data-nwb-theme]')].map(card => card.dataset.nwbTheme)`);
+    assert.equal(await ev(`document.querySelectorAll('[data-nwb-set-root] [data-nwb-theme]').length`), 10, 'Aa 一级的色块：5 亮 5 暗');
+    const ids = await ev(`[...document.querySelectorAll('[data-nwb-set-root] [data-nwb-theme]')].map(card => card.dataset.nwbTheme)`);
     await ev(`window.contrastNow = () => { const rgb = s => s.match(/[0-9.]+/g).slice(0, 3).map(Number); const lum = c => { const [r, g, b] = c.map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
       const ratio = (a, b) => { const x = lum(rgb(a)), y = lum(rgb(b)); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
       const page = document.querySelector('.nwb-book .nwb-page[data-page]'), bg = getComputedStyle(page).backgroundColor;
@@ -709,7 +719,10 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     assert.equal((await ev('contrastNow()')).bg, 'rgb(39, 34, 31)', '墨与藍：纸是墨色 #27221F');
     assert.equal(await ev(`root().dataset.dark`), 'on');
     assert.equal(await ev('prefs().theme'), 'sumi-ai', '选的主题存下来');
-    assert.match(await ev(`document.querySelector('[data-nwb-theme="cloud-dancer"] small').textContent`), /PANTONE 11-4201/, '卡片小字写出处');
+    assert.match(await ev(`document.querySelector('[data-nwb-set-root] [data-nwb-theme="cloud-dancer"]').title`), /PANTONE 11-4201/, '一级的色块悬停写出处');
+    await ev(`setPage('themes')`);
+    assert.equal(await ev(`document.querySelector('[data-nwb-set-sub] [data-nwb-theme="sumi-ai"]').getAttribute('aria-pressed')`), 'true', '全部主题里标着正在用的');
+    assert.match(await ev(`document.querySelector('[data-nwb-set-sub] [data-nwb-theme="cloud-dancer"] small').textContent`), /PANTONE 11-4201/, '全部主题的卡片小字写出处');
     await ev(`document.querySelector('[data-nwb-theme-section]').scrollIntoView()`);
     await shot('10-themes');
 
@@ -757,7 +770,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
 
     /* 瀑布流里改纸纹强度也生效 */
     await ev(`pick('view','flow')`);
-    await ev(`book().openDrawer('settings')`);
+    await ev(`setPage('themes')`);
     if (!(await ev(`!!document.querySelector('[data-nwb-theme-range="texture"]')`))) await ev(`document.querySelector('[data-nwb-theme-edit]').click()`);
     await wait(150);
     const grain = value => ev(`(input => { input.value = '${value}'; input.dispatchEvent(new Event('input', { bubbles: true })); return getComputedStyle(document.querySelector('.nwb-flow')).backgroundImage; })(document.querySelector('[data-nwb-theme-range="texture"]'))`);
@@ -772,7 +785,7 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     /* 自定义主题满 40 套：新建、导入前就拦下并说明，不先收下再丢 */
     await ev(`(() => { const prefs = JSON.parse(localStorage.getItem('megulit-novel-web')); prefs.themes = Array.from({ length: 40 }, (_, i) => ({ id: 'c:t' + i, name: 'T' + i, paper: '#F0EEE9', ink: '#22201C', tr: '#57524A', ruby: '#6B655B', accent: '#BB2649', texture: 0.5, shade: 1 })); prefs.theme = 'c:t3'; localStorage.setItem('megulit-novel-web', JSON.stringify(prefs)); return 1; })()`);
     await ev('mount(0)');
-    await ev(`book().openDrawer('settings')`);
+    await ev(`setPage('themes')`);
     assert.equal(await ev('nv._state().prefs.themes.length'), 40);
     await ev(`document.querySelector('[data-nwb-theme-new]').click()`);
     await wait(150);
@@ -1277,8 +1290,8 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     assert.equal(await ev(PANEL), null, '点 ✦ 不在书页上弹悬浮面板');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').hidden`), false, '右侧侧栏打开');
     assert.equal(await ev(`document.querySelector('[data-nwb-drawer]').dataset.kind`), 'megulit');
-    assert.deepEqual(await ev(`[...document.querySelectorAll('[data-nwb-drawer] [data-nwb-mg-tab]')].map(b => b.dataset.nwbMgTab + ':' + b.querySelector('b').textContent)`),
-      ['translate:翻译', 'learn:学习', 'voice:语音', 'misc:外观'], '侧栏一级列出四个入口');
+    assert.deepEqual(await ev(`[...document.querySelectorAll('[data-nwb-drawer] .nwb-mg-list [data-nwb-mg-tab]')].map(b => b.dataset.nwbMgTab + ':' + b.querySelector('b').textContent)`),
+      ['translate:翻译', 'bilingual:译文', 'learn:学习', 'voice:语音', 'misc:外观'], '侧栏一级列出五个入口（译文是阅读器自己的一页）');
     assert.equal(await ev(`root().querySelector('[data-nwb-tool="megulit"]').getAttribute('aria-pressed')`), 'true');
     await shot('mg-1-list');
 
@@ -1316,7 +1329,7 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await ev(`document.querySelector('[data-nwb-mg-back]').click()`);
     await wait(500);
     assert.equal(await ev(PANEL), null, '返回一级后面板藏起');
-    assert.equal(await ev(`document.querySelectorAll('[data-nwb-drawer] [data-nwb-mg-tab]').length`), 4, '回到四个入口');
+    assert.equal(await ev(`document.querySelectorAll('[data-nwb-drawer] .nwb-mg-list [data-nwb-mg-tab]').length`), 5, '回到五个入口');
     await ev(`document.querySelector('[data-nwb-mg-tab="translate"]').click()`);
     await until(`(${PANEL})?.provider === 'deepl'`, '再进翻译，引擎不是刚保存的');
 
@@ -1481,4 +1494,252 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
   }
+});
+
+/* 同一套页面起一个 Edge：给下面几条短测试用 */
+async function withReader(name, run, { width = 1440, height = 960 } = {}) {
+  const temp = fs.mkdtempSync(path.join(process.env.MEGULIT_WORK || os.tmpdir(), 'novel-web-book-' + name + '-'));
+  let browser;
+  try {
+    await listenWeb(server);
+    browser = await startEdge(path.join(temp, 'edge'));
+    await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    const { errorText } = await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+    if (errorText) throw Error(errorText);
+    const ev = expression => browser.evaluate(expression);
+    await pageDone(ev);
+    await ev('localStorage.clear()');
+    await run({ browser, ev, wait: ms => new Promise(resolve => setTimeout(resolve, ms)) });
+  } finally {
+    await browser?.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  }
+}
+const shotOf = (browser, ev) => async (name, clip) => {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  const { data } = await browser.send('Page.captureScreenshot', { format: 'png', clip: clip || { x: 0, y: 62, width: await ev('innerWidth'), height: await ev('innerHeight - 62'), scale: 1 } });
+  fs.writeFileSync(path.join(shots, name + '.png'), Buffer.from(data, 'base64'));
+};
+
+/* 2026-12-08 店主录屏：选「中文」只显示中文时，中文还是小号灰色的译文样子；选「中日」时日文还是大号、中文还是小号。
+   应该是：排在前面的语言是正文（「排版」里的字号、正文颜色），后面的小一号、颜色淡一点。用第三话（哔哩汉化完美对齐）看。 */
+test('语言显示：只看中文时中文是正文字号和颜色；中日是中文为主、日文为副；日中反过来', { skip: !edgeInstalled && 'Edge not installed', timeout: 120000 }, async () => {
+  await withReader('lang', async ({ browser, ev }) => {
+    const shot = shotOf(browser, ev);
+    const look = `(() => { const css = sel => { const p = document.querySelector('.nwb-book ' + sel); if (!p) return null; const s = getComputedStyle(p); return { size: parseFloat(s.fontSize), color: s.color }; };
+      const body = parseFloat(getComputedStyle(document.querySelector('.nwb-book .nwb-body')).fontSize);
+      const ink = getComputedStyle(document.querySelector('.nwb')).getPropertyValue('--ink').trim();
+      const probe = document.createElement('i'); probe.style.color = ink; document.body.append(probe); const inkColor = getComputedStyle(probe).color; probe.remove();
+      return { body, ink: inkColor, ja: css('.nw-ja'), zh: css('.nw-zh[data-from]') }; })()`;
+    for (const [lang, check] of [
+      ['zh', l => { assert.equal(l.ja, null, '只看中文：没有日文'); assert.equal(l.zh.size, l.body, '中文是正文字号'); assert.equal(l.zh.color, l.ink, '中文是正文颜色'); }],
+      ['zhja', l => { assert.equal(l.zh.size, l.body, '中日：中文是正文字号'); assert.equal(l.zh.color, l.ink, '中日：中文是正文颜色'); assert.ok(l.ja.size < l.body, `中日：日文小一号（${l.ja.size} < ${l.body}）`); assert.notEqual(l.ja.color, l.ink, '中日：日文淡一点'); }],
+      ['jazh', l => { assert.equal(l.ja.size, l.body, '日中：日文是正文字号'); assert.equal(l.ja.color, l.ink); assert.ok(l.zh.size < l.body, '日中：中文小一号'); assert.notEqual(l.zh.color, l.ink); }],
+      ['ja', l => { assert.equal(l.zh, null, '只看日文：没有中文'); assert.equal(l.ja.size, l.body); }],
+    ]) {
+      await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ lang: '${lang}', layout: { book: { size: 22 } } })); 1`);
+      await ev('mount(2)');
+      for (let i = 0; i < 100 && lang !== 'ja' && !(await ev(`!!document.querySelector('.nwb-book .nw-zh[data-from]')`)); i++) await new Promise(resolve => setTimeout(resolve, 30));
+      await shot('lang-' + lang, { x: 150, y: 110, width: 1140, height: 520, scale: 1 });
+      const l = await ev(look);
+      assert.equal(l.body, 22, '正文字号跟着「排版」里的字号');
+      check(l);
+    }
+  });
+});
+
+/* 店主 12-08 / 维护者定：在「译文」页按书选来源（哔哩汉化 / API 翻译，数字键 1 / 2）；选了哔哩汉化时某一话对不齐就整话改走用户 API
+   （一话里不混排、也不留只有日文的空缺）；选了 API 时整本走 API。旧设置里本来就不要机翻的迁成「仅汉化」：对不齐的那一话只显示日文、
+   不调任何翻译接口。夹具：第一、二话有一段没有汉化（对不齐），第三、四话整话对得上。 */
+test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 API、选 API 整本 API、仅汉化不调翻译', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+  await withReader('source', async ({ ev, wait }) => {
+    const lines = `(async () => { await new Promise(r => setTimeout(r, 30)); const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from]')) found.push(p.dataset.from); } book().jumpTo(0); return found; })()`;
+    const asked = chapter => ev(`calls.filter(([a, p]) => a === 'novel_translate' && p.chapter === '${chapter}').length`);
+    const waitApi = async () => { for (let i = 0; i < 150 && !(await ev(`book().pagesText().join('').includes('推开门后')`)); i++) await wait(30); return ev('settle()'); };
+    /* 1. 对得上的一话：只用哔哩汉化，不调 API */
+    await ev('calls.length = 0; 1');
+    await ev('mount(2)');
+    await wait(400);
+    let found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), '对齐的一话只有哔哩汉化：' + [...new Set(found)]);
+    assert.equal(await asked('3'), 0, '对齐的一话不调翻译 API');
+    /* 2. 对不齐的一话：整话 API，没有一句哔哩汉化，也没有只有日文的空缺段 */
+    await ev('mount(0)');
+    await waitApi();
+    found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'megulit'), '对不齐的一话整话 API：' + [...new Set(found)]);
+    /* 3. 这本书选 API 翻译（数字键 2）：对得上的那一话也走 API；按 1 换回哔哩汉化 */
+    await ev('mount(2)');
+    await ev(`press('2')`);
+    await waitApi();
+    assert.equal(await ev('prefs().bookSource.n9999zz'), 'megulit', '这本书的选择存下来');
+    found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'megulit'), '选了 API：对齐的一话也整话 API：' + [...new Set(found)]);
+    await ev(`press('1')`);
+    await wait(300);
+    await ev('settle()');
+    assert.equal(await ev('prefs().bookSource.n9999zz'), 'linovelib');
+    assert.ok((await ev(lines)).every(id => id === 'linovelib'), '换回哔哩汉化');
+    /* ✦ → 译文 页上切换来源、关掉「对不齐整话用 API」 */
+    await ev('mount(0)');
+    await waitApi();
+    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
+    await wait(450);
+    assert.equal(await ev(`document.querySelector('[data-nwb-src] [aria-pressed="true"]').dataset.value`), 'linovelib');
+    assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /这一话：API 翻译.*引擎/);
+    assert.equal(await ev(`document.querySelector('[data-nwb-fallback]').checked`), true, '默认：对不齐的话整话改用 API');
+    assert.equal(await ev(`document.querySelectorAll('.nwb-drawer input[type="checkbox"]:not(.switch)').length`), 0, '译文页没有红色方勾选框');
+    await ev(`(input => { input.click(); })(document.querySelector('[data-nwb-fallback]'))`);
+    await wait(300);
+    await ev('settle()');
+    assert.equal(await ev('prefs().apiFallback'), false, '关掉存下来');
+    assert.deepEqual(await ev(lines), [], '仅汉化：对不齐的这一话只显示日文');
+    assert.match(await ev(`document.querySelector('[data-nwb-source-detail]').textContent`), /只显示日文/);
+    await ev(`press('Escape')`);
+    /* 4. 仅汉化（从旧设置迁来）：对不齐的一话不调任何翻译接口，对得上的照常用汉化 */
+    await ev(`localStorage.setItem('megulit-novel-web', JSON.stringify({ translators: ['linovelib'], fill: true })); calls.length = 0; 1`);
+    await ev('mount(0)');
+    await wait(600);
+    assert.equal(await ev(`calls.filter(([a]) => a === 'novel_translate' || a === 'daily_translate').length`), 0, '仅汉化：不调任何翻译接口');
+    assert.deepEqual(await ev(lines), [], '仅汉化：对不齐的一话只有日文');
+    await ev('mount(2)');
+    await wait(400);
+    assert.ok((await ev(lines)).every(id => id === 'linovelib') && (await ev(lines)).length > 10, '仅汉化：对得上的一话照常用汉化');
+    /* 5. 没配翻译 API：按 #2008 提示去配置，不偷偷退回别的翻译 */
+    await ev(`localStorage.clear(); window.apiMissing = true; calls.length = 0; 1`);
+    await ev('mount(0)');
+    for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('.nwb .nw-api-notice')`)); i++) await wait(30);
+    assert.ok(await ev(`!!document.querySelector('.nwb .nw-api-notice')`), '没配 API：提示去配置');
+    assert.equal(await ev(`calls.filter(([a]) => a === 'daily_translate').length`), 0, '不退回免费机翻');
+    await ev('window.apiMissing = false; 1');
+  });
+});
+
+test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还找得到；分段控件的底块滑过去；旧设置按一书一源迁移', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
+  await withReader('aa', async ({ browser, ev, wait }) => {
+    const shot = shotOf(browser, ev);
+    await ev('mount(2)');
+    /* 一级：笔记本常见的窗口高度下都不用滚 */
+    for (const [width, height] of [[1440, 960], [1366, 768], [1280, 720]]) {
+      await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await wait(200);
+      await ev(`book().closeDrawer(); 1`);
+      await wait(320);
+      await ev(`book().openDrawer('settings'); 1`);
+      await wait(320);
+      const box = await ev(`(() => { const d = document.querySelector('[data-nwb-drawer]'), b = d.querySelector('[data-nwb-set-root]'); const r = d.getBoundingClientRect(); return { scroll: b.scrollHeight, client: b.clientHeight, bottom: r.bottom, vh: innerHeight }; })()`);
+      assert.ok(box.scroll <= box.client + 1, `${width}×${height}：Aa 一级不用滚（内容 ${box.scroll}，可见 ${box.client}）`);
+      assert.ok(box.bottom <= box.vh, `${width}×${height}：面板在视口里`);
+    }
+    await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+    await wait(200);
+    await ev(`book().closeDrawer(); 1`);
+    await wait(320);
+    await ev(`book().openDrawer('settings'); 1`);
+    await wait(320);
+    await shot('aa-root');
+    assert.equal(await ev(`document.querySelectorAll('[data-nwb-set-root] .nwb-theme small').length`), 0, '一级不放主题的长段出处说明');
+    assert.equal(await ev(`document.querySelectorAll('.nwb-drawer [data-nwb-bi], .nwb-drawer [data-nwb-src], .nwb-drawer [data-nwb-bi-check="mtLight"]').length`), 0, '对照已经不在 Aa 里');
+
+    /* 原来一个长面板里的每一项都还找得到（一级、排版与字体、全部主题、快捷键、✦ → 译文） */
+    const found = await ev(`(async () => {
+      const seen = new Set(), wait = ms => new Promise(r => setTimeout(r, ms)), drawer = () => document.querySelector('[data-nwb-drawer]');
+      const visible = el => { for (let n = el; n && n !== document; n = n.parentElement) if (getComputedStyle(n).visibility === 'hidden' || n.hidden) return false; return true; };
+      const take = () => { for (const [name, sel] of Object.entries({
+        theme: '[data-nwb-theme]', size: '[data-nwb-font-step="1"], [data-nwb-field="size"]', view: '[data-nwb-set="view"]', writing: '[data-nwb-set="writing"]', turn: '[data-nwb-set="turn"]',
+        pageSize: '[data-nwb-size-mode]', cols: '[data-nwb-cols]', track: '[data-nwb-field="track"]', lh: '[data-nwb-field="lh"]', para: '[data-nwb-field="para"]', margin: '[data-nwb-field="margin"]',
+        resetAll: '[data-nwb-reset-all]', indent: '[data-nwb-bi-check="indent"]', fontJa: '[data-nwb-font-open="ja"]', fontZh: '[data-nwb-font-open="zh"]', importFont: '[data-nwb-font-file]',
+        themeNew: '[data-nwb-theme-new]', themeImport: '[data-nwb-theme-import]', keys: '.nwb-keys', lang: '[data-nwb-bi="lang"]', mode: '[data-nwb-bi="mode"]', source: '[data-nwb-src]',
+        fallback: '[data-nwb-fallback]', mtLight: '[data-nwb-bi-check="mtLight"]' })) if ([...drawer().querySelectorAll(sel)].some(visible)) seen.add(name); };
+      take();
+      for (const page of ['layout', 'themes', 'keys']) { drawer().querySelector('[data-nwb-page="' + page + '"]').click(); await wait(420); take(); drawer().querySelector('[data-nwb-sub-back]').click(); await wait(420); }
+      drawer().querySelector('[data-nwb-goto-bilingual]').click(); await wait(300); take();
+      return [...seen].sort(); })()`);
+    assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'track', 'turn', 'view', 'writing'],
+      '主题、字号、模式、方向、页面大小、每屏页数、四项版式、恢复默认、缩进、两种字体、导入字体、新建 / 导入主题、快捷键、语言、主次、本书译文、对不齐时整话 API、机翻状态灯都在，而且看得见');
+    assert.equal(await ev(`document.activeElement?.closest('[data-nwb-mg-native]') ? 1 : 0`), 1, '从 Aa 底部的链接过来，焦点落在译文页的第一个控件上');
+    await shot('bilingual-page');
+
+    /* 分段控件：点了以后底块滑过去（把过渡停在一半看，在半路），按钮还是原来那几个节点，抽屉没重画 */
+    await ev(`book().closeDrawer(); 1`);
+    await wait(320);
+    await ev(`book().openDrawer('settings'); 1`);
+    await wait(320);
+    const glide = await ev(`(async () => {
+      const seg = document.querySelector('[data-nwb-set="view"]'), thumb = seg.querySelector('.nwb-seg-thumb'), button = seg.querySelector('[data-value="doc"]');
+      const x = () => new DOMMatrix(getComputedStyle(thumb).transform).m41;
+      const from = x(), target = button.offsetLeft; button.click();
+      getComputedStyle(thumb).transform;
+      const slide = thumb.getAnimations().find(a => a.transitionProperty === 'transform');
+      let mid = NaN;
+      if (slide) { slide.pause(); slide.currentTime = 100; mid = x(); slide.play(); await slide.finished.catch(() => {}); }
+      await new Promise(r => setTimeout(r, 50)); const end = x();
+      return { from, mid, end, target, same: button.isConnected && seg.isConnected, duration: getComputedStyle(thumb).transitionDuration }; })()`);
+    assert.ok(glide.mid > glide.from + 2 && glide.mid < glide.target - 2, `底块在半路（${glide.from} → ${glide.mid} → ${glide.target}）`);
+    assert.equal(Math.round(glide.end), Math.round(glide.target), '停在新选项上');
+    assert.ok(glide.same, '切换不重画分段控件');
+    assert.match(glide.duration, /^0\.2s/, '约 200ms');
+    assert.equal(await ev('prefs().view'), 'doc');
+    /* 排版里的「每屏页数」「翻页」「页面大小」也是同一种分段：有滑块，点了滑过去 */
+    assert.equal(await ev(`['data-nwb-cols', 'data-nwb-step', 'data-nwb-size-mode'].every(attr => { const seg = document.querySelector('[' + attr + ']'); return seg?.classList.contains('nwb-seg') && !!seg.querySelector(':scope > .nwb-seg-thumb'); })`), true, '每屏页数、翻页、页面大小都有选中滑块');
+    await ev(`document.querySelector('[data-nwb-page="layout"]').click(); 1`);
+    await wait(420);
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="2"]').click(); 1`);
+    await wait(300);
+    assert.equal(await ev('prefs().layout.doc.cols'), 2);
+    assert.equal(await ev(`(() => { const seg = document.querySelector('[data-nwb-cols]'), thumb = seg.querySelector('.nwb-seg-thumb'), on = seg.querySelector('[aria-pressed="true"]'); return Math.round(new DOMMatrix(getComputedStyle(thumb).transform).m41) === on.offsetLeft && getComputedStyle(thumb).opacity === '1'; })()`), true, '每屏页数的滑块停在选中的那一项');
+    await shot('aa-layout');
+    await ev(`document.querySelector('[data-nwb-cols] [data-value="0"]').click(); document.querySelector('[data-nwb-sub-back]').click(); 1`);
+    await wait(420);
+    await ev(`document.querySelector('[data-nwb-font-step="1"]').click(); 1`);
+    assert.equal(await ev('prefs().layout.doc.size'), 19, 'A+ 加大当前模式的字号');
+    assert.equal(await ev(`document.querySelector('[data-nwb-font-out]').value`), '19px');
+    await ev(`document.querySelector('[data-nwb-set-root] [data-nwb-theme="sumi-ai"]').click(); 1`);
+    assert.equal(await ev('prefs().theme'), 'sumi-ai', '点色块即换主题');
+    await ev(`document.querySelector('[data-nwb-set="view"] [data-value="book"]').click(); 1`);
+    await wait(400);
+    await ev(`document.querySelector('[data-nwb-page="themes"]').click(); 1`);
+    await wait(420);
+    await shot('aa-themes');
+
+    /* 语言换成中日：读到的那一段还在眼前；只显示一种语言时「主次」灰掉 */
+    await ev(`book().closeDrawer(); 1`);
+    await wait(320);
+    await ev(`book().jumpTo(6); 1`);
+    const before = await ev('settle()');
+    await ev(`book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="bilingual"]').click(); 1`);
+    await wait(450);
+    await ev(`document.querySelector('[data-nwb-bi="lang"] [data-value="zhja"]').click(); 1`);
+    await wait(400);
+    const after = await ev('settle()');
+    const page = await ev(`pageOf(${before.anchor})`);
+    assert.ok(page === after.cursor || (after.spread && page === after.cursor + 1), `换语言显示后原来那一段还在眼前（第 ${page} 页，现在翻在 ${after.cursor}）`);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-nwb-bi="mode"] button')].every(b => !b.disabled)`), true);
+    await ev(`document.querySelector('[data-nwb-bi="lang"] [data-value="zh"]').click(); 1`);
+    assert.equal(await ev(`[...document.querySelectorAll('[data-nwb-bi="mode"] button')].every(b => b.disabled)`), true, '只显示一种语言时「主次」用不到，灰掉');
+
+    /* 旧设置迁移：含机翻的混排 → auto（对不齐的话整话 API），第一次打开说明一次；只用 MeguLit 翻译 → API；
+       本来就不要机翻的（只勾哔哩汉化、一个都没勾、fill 关了）→ 仅汉化：auto + 对不齐时不调 API */
+    for (const [old, source, fallback, told] of [
+      [{ translators: ['linovelib', 'megulit'], fill: true, showSource: true, mode: 'priority' }, 'auto', true, true],
+      [{ translators: ['megulit', 'linovelib'], fill: true, mode: 'priority' }, 'megulit', true, true],
+      [{ translators: ['megulit'], fill: true }, 'megulit', true, false],
+      [{ translators: ['linovelib'], fill: true }, 'auto', false, false],
+      [{ translators: [], fill: true }, 'auto', false, false],
+      [{ translators: ['linovelib', 'megulit'], fill: false }, 'auto', false, false],
+      [{ fill: false }, 'auto', false, false],
+    ]) {
+      await ev(`book()?.closeDrawer(); window.toasts = []; localStorage.setItem('megulit-novel-web', ${JSON.stringify(JSON.stringify(old))}); 1`);
+      await ev('mount(2)');
+      const prefs = await ev('prefs()');
+      assert.deepEqual([prefs.source, prefs.apiFallback], [source, fallback], JSON.stringify(old) + ' → ' + source + (fallback ? '' : '（仅汉化）'));
+      assert.ok(!('translators' in prefs) && !('fill' in prefs) && !('showSource' in prefs), '旧的混排选项不再存');
+      assert.equal((await ev('window.toasts')).some(text => /一本书一种来源/.test(text)), told, told ? '原来是混排的，说明一次改成了什么' : '原来就是一种来源的不打扰');
+      await ev('mount(2)');
+      assert.equal((await ev('window.toasts')).filter(text => /一本书一种来源/.test(text)).length, told ? 1 : 0, '只说一次');
+    }
+  });
 });
