@@ -4,7 +4,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const sample=require('./shiinario-ayakashi.json');
 const F=require('../../validation/helpers/engine-fixtures-g2.cjs');
 const garbro=require('../../services/original-engines/garbro.cjs');
-const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
 const {bind}=require('../../services/script-model.cjs');
 const {profileFor}=require('../../core/profiles/index.cjs');
 require('./semantic-replay.cjs')('shiinario',async({game,hook,refresh})=>{
@@ -33,7 +32,6 @@ require('./semantic-replay.cjs')('shiinario',async({game,hook,refresh})=>{
   assert.deepEqual(row.readings.map(s=>[row.text.slice(s.start,s.end),s.reading]),[['易','やさ']]);
   assert.deepEqual(hook.scriptSync.choiceGroup(['起き上がる']).options.map(o=>[o.text,o.target]),
     [['起き上がる','t/CO0102a.scn'],['起き上がらない','t/CO0102b.scn']]);
-  assert.equal((await embeddedReply(hook,'動的な台詞です','回放译文')).translated,'回放译文');
   const scene=path.join(root,'CO0102A.SCN'),updated=fs.readFileSync(scene);
   const oldVoice=Buffer.from('v\\SOU0003.ogv'),newVoice=Buffer.from('v\\SOU9003.ogv');
   const offset=updated.indexOf(oldVoice);

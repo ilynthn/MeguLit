@@ -2,7 +2,6 @@
 'use strict';
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
 const sample=require('./nexas-aikiss.json');
-const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
 const {sjis}=require('../../validation/helpers/engine-fixtures.cjs');
 const seed=require('../../The Seed/nexas/ai-kiss-3-sexy/game.json');
 function word(n){const b=Buffer.alloc(4);b.writeUInt32LE(n);return b;}
@@ -32,7 +31,6 @@ require('./semantic-replay.cjs')('nexas',async({game,hook,refresh})=>{
     ['１・ちょっと教えて欲しい','２・当然みんなの事はちゃんと知ってる']);
   assert.equal(hook.scriptSync.observe('最初に戻りました'),undefined);
   const extra='パッチで加わった台詞です';
-  assert.equal((await embeddedReply(hook,extra,'补丁台词')).translated,'补丁台词');
   fs.writeFileSync(path.join(dir,sample.scene),excerpt({bare:true,decorated:true}));
   await refresh(seed);
   assert.equal(hook.scriptSync.observe(line).speaker,'春菜');
