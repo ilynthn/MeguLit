@@ -11,7 +11,7 @@
      per game after a live check). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),hook=path.join(root,'native','megulithook');
-const RUNTIMES=['DrawSites.h','YurisDraw.h','SiglusDraw.h','MagesDraw.h','CS2Draw.h','BgiDraw.h','MajiroDraw.h'];
+const RUNTIMES=['DrawSites.h','YurisDraw.h','SiglusDraw.h','MagesDraw.h','CS2Draw.h','BgiDraw.h','MajiroDraw.h','RealliveDraw.h'];
 const SEEDS_ON=[]; /* seed folders (engine/game) allowed to turn draw.roles or draw.embed on */
 /* seed folders allowed to set draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function), each after a live check */
 const SEEDS_SOURCE_HIDE=[];
@@ -61,6 +61,13 @@ for(const file of RUNTIMES){
     assert.match(raw,/ControlHide\s*=\s*ok\s*\?\s*HideFromControl\s*\(\s*bytes\s*,\s*got\s*\)\s*:\s*0\s*;/,'the hide mask is the decoded srcHide of the file just read');
     assert.equal([...src.matchAll(/\bControlHide\s*=(?!=)/g)].length,3,'ControlHide is set only by LoadControl (declaration, cleared at entry, decoded)');
     assert.equal([...src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*hide\s*\)/g)].length,1,'HideMask takes the control value in one place');
+    for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
+    continue;}
+   /* RealliveDraw.h (2026-12-08): the same two grants, both from one ParseControl() of the #cfg line just read */
+   if(file==='RealliveDraw.h'&&/\(\s*roles\s*\|\|\s*hide\s*\)\s*&&\s*Install\s*\(\s*\)/.test(line)){
+    assert.match(raw,/bool\s+ok\s*=\s*LoadControl\s*\(\s*c\s*\)\s*;\s*bool\s+roles\s*=\s*ok\s*&&\s*c\.roles\s*;\s*LONG\s+hide\s*=\s*ok\s*\?\s*c\.hide\s*:\s*0\s*;/,'roles and hide both come from the control file just read');
+    assert.match(raw,/c\.roles\s*=\s*size\s*==\s*7\s*&&\s*t\[6\]\s*==\s*'1'/,'roles is the complete token roles=1');
+    assert.match(raw,/if\s*\(\s*m\s*>\s*15\s*\)\s*return\s+false\s*;\s*c\.hide\s*=\s*m\s*;/,'srcHide is 0..15, else the line is refused');
     for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
     continue;}
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());

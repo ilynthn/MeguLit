@@ -361,6 +361,12 @@ module.exports={
      strings and backlog); only the glyphs are pushed blank, so no write-back reply can come late. 0 = the kernel: nothing is
      left out there (control file '#cfg ... srcHide=<n>', native/megulithook/SiglusDraw.h) */
   sourceHide:0,
+  /* 2026-12-08 (RealLive, docs/engine-reallive-embed.md) the engine layer says when it left the dialogue undrawn
+     ('MeguLit_SRCHIDE hit', native/megulithook/RealliveDraw.h) and HookBridge makes that stream hide-only. Such an engine's
+     dialogue stream is read-only until then, so its sourceHide mask is also sent while the hide probe runs (隐藏游戏原文 on,
+     the selected stream cannot write back yet): the first line left undrawn is the proof. false = the kernel: the mask is
+     sent only once the reader hides (a stream that writes back, SiglusEngine) */
+  sourceHideProbe:false,
   /* the version layer's address table for an engine DLL that finds its draw functions by signature (MAGES: {engine:'mages',
      drawDialogue, drawGlyph, commit, clear, pages, stride, ...} module offsets); the DLL hooks only when the signature agrees.
      It also tells the kernel how to read the records (charset, canvas). null = the signature alone */

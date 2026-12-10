@@ -126,6 +126,7 @@ const settingNames = {
  'draw.embedTranslation':'游戏内嵌译文',
  'draw.embedAll':'名字、选项、回想也不显示游戏原文（阅读层原位画）',
  'draw.sourceHide':'引擎画字处按角色隐藏原文',
+ 'draw.sourceHideProbe':'只读文本流由引擎画字处隐藏并回报',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
  lang:'原文语言设置',
