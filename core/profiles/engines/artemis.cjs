@@ -7,6 +7,10 @@
 module.exports={
  engine:'artemis',
  dialogueMetrics:dir=>require('../../artemis-dialogue-metrics.cjs')(dir),
+ /* 2026-12-08 the name and choice layers as the game's own scripts build them (the entry "auto" of draw.layerRoles); null = not read */
+ layerRoles:dir=>require('../../artemis-layer-roles.cjs')(dir),
+ /* 2026-12-08 the game's canvas, for the name and choice rows the hook places in canvas pixels (core/engine-text-rows.cjs) */
+ canvas:dir=>require('../../artemis-canvas.cjs')(dir),
  settings:{
   source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
   /* 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「译文怎么飞上面去了」): the Artemis message box sits at the bottom with the
