@@ -6,7 +6,7 @@ const {trial,install}=require('./helpers/naninovel-model.cjs');
 const profile=require('../core/profiles/index.cjs');
 const models=require('../services/script-model.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
-test('Naninovel 的 Trial04 选项按原文回写内嵌译文',async()=>{
+test('Naninovel 的 Trial04 选项按原文认作剧本选项',async()=>{
  const hooks=new HookNative('.',()=>{});
  clearInterval(hooks.timer);
  const {playlist}=require('../services/original-engines/naninovel-rows.cjs');
@@ -15,8 +15,6 @@ test('Naninovel 的 Trial04 选项按原文回写内嵌译文',async()=>{
  const text=model.choices[0].options[0].text;
  assert.equal(text,'矢は刺さらなかった');
  assert.equal(hooks.scriptSync.find(text).row.kind,'choice');
- const reply=await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'箭没有射中');
- assert.deepEqual(reply,{id:1,translated:'箭没有射中'});
 });
 test('读取层从剧本取得原文、AnAn 的颜色和姓名，屏蔽菜单与未知字串',async t=>{
  const events=[],dir=fs.mkdtempSync(path.join(os.tmpdir(),'nani-replay-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

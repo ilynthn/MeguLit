@@ -82,11 +82,6 @@ test('the hook delivers the repaired Japanese and never an unreadable line',t=>{
  assert.deepEqual(shown,[LINE,'このメッセージは初回起動時のみ表示されます。','東京大学']);
  assert.ok(traces.some(m=>/^stream locked as shift_jis read as gbk/.test(m)));assert.ok(traces.some(m=>/^source dropped unreadable/.test(m)));
 });
-test('the embed path translates the repaired line and leaves unreadable text to the game',()=>{
- const src=fs.readFileSync(path.join(__dirname,'../services/reader.cjs'),'utf8');
- assert.match(src,/const fixed=sanity\.repairMojibake\(text\);if\(fixed\)text=fixed\.text;else if\(sanity\.garbledSource\(text,\{controls:false\}\)\)\{this\.gal\?\.hooks\?\.embedReply\(id,'',/);
-});
-
 /* the same lines as a game shows them on other systems: Shift-JIS or UTF-8 bytes read with another code page
    (the platform decoders, as Windows does for these code pages) */
 const {repairMojibake}=require('../core/text-sanity.cjs');

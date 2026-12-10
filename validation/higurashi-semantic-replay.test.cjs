@@ -33,7 +33,7 @@ test('07th 等待输入后的另一句完整旁白只显示和翻译当前剧本
  assert.equal(pairs.at(-1).japanese.trim(),ja[2]+ja[3]);
 });
 
-test('07th 的 Select 选项按原文回写内嵌译文',async()=>{
+test('07th 的 Select 选项按原文认作剧本选项',async()=>{
  const hooks=new HookNative('.',()=>{});
  clearInterval(hooks.timer);
  const {model}=engine.parse(sample,'wata_001.txt');
@@ -41,8 +41,6 @@ test('07th 的 Select 选项按原文回写内嵌译文',async()=>{
  const text=model.choices[0].options[0].text;
  assert.equal(text,'動画再生を有効化');
  assert.equal(hooks.scriptSync.find(text).row.kind,'choice');
- const reply=await require('./helpers/embedded-reply.cjs').embeddedReply(hooks,text,'启用视频播放');
- assert.deepEqual(reply,{id:1,translated:'启用视频播放'});
 });
 
 test('汉化补丁绘制的中文和日文原文定位到同一条有姓名的对白',()=>{

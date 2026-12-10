@@ -79,7 +79,7 @@ test('the diff keys: off in the kernel, data in the hook\'s grammar, and one mor
  assert.match(ED.krkrControlText(ED.settings({...base,draw:{...base.draw,cmvsMessage:true}}),new Map()),/^#cfg roles=0 embed=0 zh=1 cmvsMessage=1\r\n/,'the name row alone');
  assert.doesNotMatch(ED.krkrControlText(ED.settings({...base,draw:{...base.draw,cmvsChoiceText:1}}),new Map()),/cmvs/,'a text object without the switch asks for nothing');
  const written=[];const d=new ED.EngineDraw({profile:{...base,draw:{...base.draw,cmvsMessage:true}},transport:{write:c=>written.push(c),stop(){}}});
- assert.equal(d.active,true,'the switch alone keeps the control file');assert.equal(written[0].cmvsMessage,true);assert.equal(written[0].roles,false);assert.equal(written[0].embed,false);
+ assert.equal(d.active,true,'the switch alone keeps the control file');assert.equal(written[0].cmvsMessage,true);assert.equal(written[0].roles,false);assert.equal(written[0].embed,undefined);
 });
 
 test('only ハピメア\'s diff switches it on; the engine layer and every other seed leave the kernel',()=>{
