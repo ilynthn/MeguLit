@@ -96,7 +96,10 @@ jobs:
           cd "$RUNNER_TEMP/lab"
           mkdir -p ${{ matrix.bits }}
           ${{ matrix.triplet }}-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror "$GITHUB_WORKSPACE/tools/wine-smoke/Fixture.c" -o ${{ matrix.bits }}/WineReaderFixture.exe -lgdi32 -lws2_32
-          gh release download runtime-v1.0.0 -R "$GITHUB_REPOSITORY" -p '*runtime-base*.zip' -O runtime.zip
+          # the base pack runtime.json names (its release tag and file), so the download always matches the sha256 checked below
+          base_url=$(jq -r '.packs.base.urls[0]' "$GITHUB_WORKSPACE/setup/runtime.json")
+          base_tag=$(basename "$(dirname "$base_url")")
+          gh release download "$base_tag" -R "$GITHUB_REPOSITORY" -p "$(basename "$base_url")" -O runtime.zip
           echo "$(jq -r .packs.base.sha256 "$GITHUB_WORKSPACE/setup/runtime.json")  runtime.zip" | sha256sum -c -
           unzip -q runtime.zip 'runtime/megulithook/*'
           curl --fail --retry 2 -LsS https://github.com/wine-mono/wine-mono/releases/download/wine-mono-9.0.0/wine-mono-9.0.0-x86.msi -o mono.msi
