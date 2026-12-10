@@ -23,9 +23,11 @@ function steamOf(exe){
  let dir=path.dirname(file);for(let i=0;i<3;i++){const at=path.join(dir,'steam_appid.txt');try{if(tick.stat(at)){const id=fs.readFileSync(at,'utf8').trim();if(/^\d+$/.test(id))return {appid:id,installed:false,steamapps:''};}}catch{}const up=path.dirname(dir);if(up===dir)break;dir=up;}
  return null;
 }
-/* The app id a launch should go through Steam with: the record's own (source steam) or Steam's install manifest. */
+/* The app id a launch should go through Steam with: the record's own (source steam) or Steam's install manifest.
+   2026-12-10 发行版混用: the record's own only while its program is in a Steam library folder. A program placed elsewhere (导入日文原版
+   set a DL / retail release up as its own copy, E338) is another release: steam:// would start Steam's install instead. */
 function launchAppid(exe,profile={}){
- if(profile.source==='steam'&&/^\d+$/.test(String(profile.appid||'')))return String(profile.appid);
+ if(profile.source==='steam'&&/^\d+$/.test(String(profile.appid||''))&&installRoot(exe))return String(profile.appid);
  const s=steamOf(exe);return s?.installed?s.appid:'';
 }
 /* A Steam game's own start window (launcher / config tool beside the program on record) that Steam may run first. */

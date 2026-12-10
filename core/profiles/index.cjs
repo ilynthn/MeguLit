@@ -16,6 +16,9 @@ const ENGINE_DIR=path.join(__dirname,'engines'),GAME_DIR=path.join(__dirname,'ga
 const KEY=/^[a-z0-9][a-z0-9-]{1,62}$/;
 /* names the engine detectors use (services/original-engines/registry.cjs names, hook page engines, probe ids) -> engine file id */
 const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuris','yu-ris':'yuris','kirikiri':'kirikiri','kirikiriz':'kirikiri','krkr':'kirikiri','krkrz':'kirikiri','krkr2':'kirikiri','tvpx':'kirikiri','siglus':'siglus','siglusengine':'siglus','reallive':'reallive','catsystem2':'catsystem2','cs2':'catsystem2','artemis':'artemis','malie':'malie','advhd':'advhd','willplus':'advhd','kogado':'kogado','majiro':'majiro','qlie':'qlie','softpal':'softpal','nexas':'nexas','system3x':'system3','system3':'system3','system4':'system4','shiinario':'shiinario','entis':'entis','cotopha':'entis','nscripter':'nscripter','livemaker':'livemaker','stuffscript':'stuffscript','unity':'unity','renpy':'renpy','tyrano':'tyrano','tyranoscript':'tyrano','tyranobuilder':'tyrano','rpgmaker':'rpgmaker','rpgmakermvmz':'rpgmaker','rpgmakermv':'rpgmaker','rpgmakermz':'rpgmaker','rpgmv':'rpgmaker','rpgmz':'rpgmaker','mages':'mages','wolf':'wolf','avg32':'avg32','unknown':'','rpgm':'rpgmaker','rmmv':'rpgmaker','rmmz':'rpgmaker'};
+/* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
+   The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
+ALIASES.nitropak='nitroplus';
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -59,24 +62,48 @@ function reload(){for(const dir of [ENGINE_DIR,GAME_DIR])for(const f of readDir(
 /* how strongly a running copy looks like game g: steam 3, all fingerprint files 3, a distinctive exe 3, a generic exe 1,
    a title 3 (2 when the title only contains it), the same known engine +1. An engine both sides know that differs
    rules the game out; a title listed in notTitles (fan disc, sequel) never counts. Accepted at 3 or more. */
+/* 2026-12-10 发行版混用: the library labels a scenario framework inside an engine "<engine> (<framework>)" (Unity (Aokana)) and a
+   seed may be filed under the framework ('aokana'): the same engine. Engine ids only, never program names. */
+function sameEngine(label,own){if(engineId(label)===own)return true;const q=/\(([^)]+)\)\s*$/.exec(String(label||''));return !!q&&q[1].toLowerCase().replace(/[^a-z0-9]/g,'')===own;}
 function matchScore(g,input){const m=g.match||{};let score=0;const why=[];
- const eng=engineId(input.engine),own=engineId(g.engine);if(eng&&own&&eng!==own)return {score:0,why:['engine '+eng+'!='+own]};
+ const eng=engineId(input.engine),own=engineId(g.engine),same=!!eng&&!!own&&sameEngine(input.engine,own);
  /* the program's SHA-256 is the version itself: a listed hash names the game whatever the file is called */
  if(Array.isArray(m.exeSha256)&&input.exeSha256&&m.exeSha256.map(x=>String(x).toLowerCase()).includes(String(input.exeSha256).toLowerCase())){score+=10;why.push('sha256');}
- if(m.steamAppId&&String(input.steamAppId||'')===String(m.steamAppId)){score+=3;why.push('steam');}
  /* the game prints of a seed (core/game-print.cjs) against the running game's: an archive or script print names the game */
- {const mp=m.prints||{},ip={...(input.prints||{})};if(!ip.title&&input.title&&mp.title)try{ip.title=require('../game-print.cjs').titleHash(input.title);}catch{}
+ const mp=m.prints||{},ip={...(input.prints||{})};
+ for(const k of ['pack','script'])if(mp[k]&&ip[k]&&mp[k]===ip[k]){score+=10;why.push(k);}
+ /* 2026-12-10 发行版混用: an engine both sides know that differs rules the game out (CLANNAD: the 2004 release is RealLive, the Steam
+    release SiglusEngine), unless this build's exe hash or archive / script print is the seed's own: those name the release
+    whatever the engine label says */
+ if(eng&&own&&!same&&!score)return {score:0,why:['engine '+eng+'!='+own]};
+ if(m.steamAppId&&String(input.steamAppId||'')===String(m.steamAppId)){score+=3;why.push('steam');}
+ {if(!ip.title&&input.title&&mp.title)try{ip.title=require('../game-print.cjs').titleHash(input.title);}catch{}
   if(!ip.vndb&&input.vndb)ip.vndb=String(input.vndb).toLowerCase();
-  for(const [k,w] of [['pack',10],['script',10],['vndb',3],['title',3]])if(mp[k]&&ip[k]&&mp[k]===ip[k]){score+=w;why.push(k);}}
+  for(const [k,w] of [['vndb',3],['title',3]])if(mp[k]&&ip[k]&&mp[k]===ip[k]){score+=w;why.push(k);}}
+ /* 2026-12-10 发行版混用: a title is one sign however many places name it (the seed's title print and its match.titles): counted
+    twice, a title alone outweighed the program name of another release of the same work (沙耶の唄: Saya_Steam.exe) */
+ const titled=why.includes('title');
  if(Array.isArray(m.files)&&m.files.length&&input.folder){const ok=m.files.every(f=>{try{return fs.existsSync(path.join(input.folder,f));}catch{return false;}});if(ok){score+=3;why.push('files');}}
  else if(Array.isArray(m.files)&&m.files.length&&Array.isArray(input.files)){const have=new Set(input.files.map(f=>String(f).toLowerCase().replace(/\\/g,'/')));if(m.files.every(f=>have.has(String(f).toLowerCase())))
   {score+=3;why.push('files');}}
  const exe=exeName(input.exe);if(exe&&(m.exe||[]).some(x=>String(x).toLowerCase()===exe)){const w=GENERIC_EXE.has(exe)?1:3;score+=w;why.push(w>1?'exe':'exe(generic)');}
  const t=fold(input.title),exact=(m.titles||[]).some(x=>!(x instanceof RegExp)&&fold(x)&&fold(x)===t);
- if(t&&!(m.notTitles||[]).some(x=>fold(x)&&t.includes(fold(x)))&&(exact||(m.titles||[]).some(x=>x instanceof RegExp?x.test(String(input.title).normalize('NFKC')):(fold(x)&&t.includes(fold(x)))))){score+=exact?3:2;why.push(exact?'title':'title~');}
- if(score&&eng&&own&&eng===own){score+=1;why.push('engine');}
+ if(t&&!titled&&!(m.notTitles||[]).some(x=>fold(x)&&t.includes(fold(x)))&&(exact||(m.titles||[]).some(x=>x instanceof RegExp?x.test(String(input.title).normalize('NFKC')):(fold(x)&&t.includes(fold(x)))))){score+=exact?3:2;why.push(exact?'title':'title~');}
+ if(score&&same){score+=1;why.push('engine');}
  return {score,why};}
-function findGame(input){let best=null;input=withTitlePrint(input);for(const g of games()){const r=matchScore(g,input);if(r.score>=3&&(!best||r.score>best.score))best={game:g,...r};}return best;}
+function findGame(input){input=withTitlePrint(input);let hits=candidates(input);
+ /* 2026-12-10 发行版混用: seeds of several releases of one work share title and VNDB id; when more than one game is in the running
+    and one of them records its archive print, this copy's own biggest archive (read once per program file state) decides */
+ if(hits.length>1&&!input.prints?.pack&&hits.some(h=>h.game.match?.prints?.pack)){const pack=copyPack(input);if(pack){input={...input,prints:{...(input.prints||{}),pack}};hits=candidates(input);}}
+ /* on equal scores, a seed that records a Steam app id is the Steam release: a copy that shows none goes to the other release */
+ const steamOnly=h=>!!h.game.match?.steamAppId&&!input.steamAppId;
+ let best=null;for(const h of hits)if(!best||h.score>best.score||h.score===best.score&&steamOnly(best)&&!steamOnly(h))best=h;return best;}
+function candidates(input){const out=[];for(const g of games()){const r=matchScore(g,input);if(r.score>=3)out.push({game:g,...r});}return out;}
+const packMemo=new Map();
+function copyPack(input){const exe=String(input.exe||'');if(!exe||!path.isAbsolute(exe))return '';let st;try{st=fs.statSync(exe);}catch{return '';}
+ const dir=String(input.folder||path.dirname(exe)),k=exe.toLowerCase()+'|'+dir.toLowerCase()+'|'+st.size+'|'+st.mtimeMs;if(packMemo.has(k))return packMemo.get(k);
+ let print='';try{const GP=require('../game-print.cjs'),pack=GP.mainPack(dir);if(pack)print=GP.headTail(pack,1<<20);}catch{}
+ if(packMemo.size>=memoLimit)packMemo.clear();packMemo.set(k,print);return print;}
 /* the title print matchScore would hash again for every seed that has one: hashed once per search */
 function withTitlePrint(input){if(!input?.title||input.prints?.title||!games().some(g=>g.match?.prints?.title))return input;
  let title;try{title=require('../game-print.cjs').titleHash(input.title);}catch{return input;}return title?{...input,prints:{...(input.prints||{}),title}}:input;}
@@ -178,4 +205,4 @@ function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDi
  for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};

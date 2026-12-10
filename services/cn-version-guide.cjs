@@ -243,7 +243,9 @@ function guide(db,root,id,options={}){
  const net=online(root,{vndbId,appid},options);
  const {job,...netPublic}=net;
  const result={chinese:true,signals,gameDir:dir,executable:exe,appid,vndbId,
-  switch:scanSwitch(dir,{exe,appid}),restore:restore.found,patchActive:restore.patchActive,online:netPublic,sites:sites(root,options)};
+  /* 2026-12-10 发行版混用: the record's appid can be the work's Steam page (game enrichment takes it from VNDB for any copy); Steam's
+     language steps are for the copy Steam installed only, by Steam's own install record */
+  switch:scanSwitch(dir,{exe,appid:safe(()=>require('../core/library.cjs').steamAppidFor(exe),'')}),restore:restore.found,patchActive:restore.patchActive,online:netPublic,sites:sites(root,options)};
  result.nothing=!result.switch.some(x=>x.kind!=='steam'||net.steamJapanese)&&!result.restore.length&&!(net.jaPatches||[]).length&&!(net.multi||[]).length;
  if(options.wait)return job?job.then(()=>guide(db,root,id,{...options,wait:false})):result;
  return result;

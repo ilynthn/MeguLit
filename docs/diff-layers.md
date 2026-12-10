@@ -103,6 +103,12 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 
 仓库游戏差分的 `match` 也按这条链：`exeSha256` 算 ①，程序名、`steamAppId` / `files`、标题、同引擎算 ③（引擎冲突直接排除，`notTitles` 排除 FD/续作，≥3 才算命中）
 
+发行版（2026-12-10，`validation/edition-mixing.test.cjs`）：同一作品的 Steam 版、零售 / DL 版、民间汉化版是不同发行版，程序、封包、引擎、DRM 都可能不同
+- 引擎冲突只在没有本发行版证据时排除：seed 列出的 exe 哈希、封包或剧本指纹相同，就是这个发行版，引擎名写法不同也算（`Nitroplus (NPA)` 和 `nitropak`、`Unity (Aokana)` 和 `aokana`）
+- 标题只算一次（标题指纹和 `match.titles` 是同一个信号）
+- 同分的几份 seed：有一份记了封包指纹时，读这份副本最大的封包来分；还分不出时，副本没有 Steam appid 就不给记了 Steam appid 的 seed
+- relay 下发的游戏层只靠 VNDB / 标题找到、又是另一个引擎做的，不用（`auto-profile-feed.cjs layer` 的 `engine`）
+
 日志：`profile <gameKey> match=exe|head|pe|game:<pack|script|steam|vndb|title|name…>|engine|none exe=<哈希前8位> layers=… engine=…`；还没算出哈希时 `exe=-`
 
 ## 版本层和游戏层
