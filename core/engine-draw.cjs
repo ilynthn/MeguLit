@@ -25,6 +25,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  roles:Profiles.get(profile,'draw.roles',false)===true,
  ...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),
  ...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),
+ ...(Profiles.get(profile,'draw.majiroMessage',false)===true?{majiroMessage:true}:{}),
  ...cmvsMessage(profile),
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
@@ -63,6 +64,7 @@ function krkrControlText(cfg,entries){
  const lines=['#cfg roles='+(cfg.roles?1:0)+' embed='+(cfg.embed?1:0)+' zh='+(cfg.zh?1:0)
   +(cfg.advhdInput===true?' advhdInput=1':'')
   +(cfg.cmvsInput===true?' cmvsInput=1':'')
+  +(cfg.majiroMessage===true?' majiroMessage=1':'')
   +(cfg.cmvsMessage===true?' cmvsMessage=1'+(Number.isInteger(cfg.cmvsChoiceText)?' cmvsChoiceText='+cfg.cmvsChoiceText:''):'')
   +(cfg.fvpInput===true?' fvpInput=1':'')
   +(cfg.minoriInput===true?' minoriInput=1':'')
@@ -112,6 +114,7 @@ class EngineDraw{
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
+  ||this.cfg.majiroMessage===true
   ||this.cfg.cmvsMessage===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
