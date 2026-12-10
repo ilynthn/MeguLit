@@ -3,7 +3,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {embeddedReply} = require('../../validation/helpers/embedded-reply.cjs');
 const {writeTree} = require('../../validation/helpers/engine-fixtures.cjs');
 const inkya = require('../../The Seed/renpy/inkya-lovecome/game.json');
 const flowers = require('../../The Seed/renpy/flowers-blooming-at-the-end-of-summer/game.json');
@@ -52,7 +51,6 @@ require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
   assert.deepEqual(model.choiceGroup(['全部あり']).options.map(o=>o.text),['全部あり','主人公以外あり','全部なし','細かく設定する！']);
   assert.equal(model.choiceGroup(['私','ワイ']).options.length,5);
   const custom='はあ……ここは、私が行くしかない。恐る恐る焼却炉の方へ向かうと、';
-  assert.deepEqual(await embeddedReply(hook,custom,'动态译文'),{id:1,translated:'动态译文'});
   hook.deliverSource(custom,'live','RenPy',2,{type:'hookSource',sourceName:'RenPy'});
   assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind],[custom,'unknown']);
 

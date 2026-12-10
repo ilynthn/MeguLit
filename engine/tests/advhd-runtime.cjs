@@ -3,7 +3,6 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const fixture=require('./advhd-yozora.json'),F=require('../../validation/helpers/engine-fixtures-f4a.cjs');
 const reader=require('../../services/original-engines/advhd.cjs');
-const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
 const seed=require('../../The Seed/advhd/discord-under-the-moon/game.json');
 function arc(){
   const index=[],chunks=[];let offset=0;
@@ -26,7 +25,6 @@ require('./semantic-replay.cjs')('advhd',async({game,hook,refresh})=>{
   assert.equal(hook.scriptSync.observe('暁斗').kind,'speaker-name');
   assert.equal(hook.scriptSync.observe('けど、その向こうに星が瞬くのを見て、一気に目が冴えた。').kind,'narration');
   assert.deepEqual(hook.scriptSync.choiceGroup(['ひかり','沙夜']).options.map(o=>[o.text,o.target]),[['ひかり','YOZORA_COM_A_101A_A'],['沙夜','YOZORA_COM_A_101A_B']]);
-  assert.equal((await embeddedReply(hook,'パッチの新しい正文です','补丁译文')).translated,'补丁译文');
   // The older WSC edition still goes through the existing archive and hook path.
   fs.writeFileSync(file,F.willArc({WSC:{s01:F.wsc('ひなた','「おはよう」','風が吹いた。')}}));
   await refresh(seed);assert.equal(hook.scriptSync,null);

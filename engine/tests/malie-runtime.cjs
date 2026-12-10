@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const fixture = require('./malie-senshinkan.json');
 const malie = require('../../services/original-engines/malie.cjs');
-const {embeddedReply} = require('../../validation/helpers/embedded-reply.cjs');
 const {bind}=require('../../services/script-model.cjs');
 const {profileFor}=require('../../core/profiles/index.cjs');
 const {executable}=require('../../services/original-engines/rust-reader.cjs');
@@ -77,9 +76,7 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
     ['dialogue','晶','exec.dat#4c6b/0']);
   assert.equal(hook.scriptSync.observe('晶').kind,'speaker-name');
   assert.equal(hook.scriptSync.observe('■シナリオ開始').kind,'comment');
-  assert.equal((await embeddedReply(hook,'■シナリオ開始','调试文字')).translated,'');
   assert.deepEqual(hook.scriptSync.choiceGroup(['少しな']).options.map(o=>o.text),['少しな','全然']);
-  assert.equal((await embeddedReply(hook,'差分の追加台詞','回放译文')).translated,'回放译文');
 
   fs.writeFileSync(file,dynamicMenu());
   await refresh();

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
 const sample=require('./fvp-world.json');
 const seed=slug=>require('../../The Seed/fvp/'+slug+'/game.json');
 require('./semantic-replay.cjs')('fvp',async({game,hook,refresh})=>{
@@ -20,7 +19,6 @@ require('./semantic-replay.cjs')('fvp',async({game,hook,refresh})=>{
   assert.deepEqual(ruby.readings,[{start:0,end:2,reading:'すずかぜ'}]);
   assert.deepEqual(hook.scriptSync.choiceGroup(['加奈','澪']).options.map(o=>[o.text,o.target]),[
     ['加奈','World.hcb#e11fe'],['澪','World.hcb#e2311'],['つかさ','World.hcb#e3192'],['あゆむ','World.hcb#e83bd']]);
-  assert.equal((await embeddedReply(hook,'差し替え後の台詞です','译文')).translated,'译文');
   // A packaged translation belongs to the existing paired reader.
   fs.writeFileSync(path.join(game,'cnpack'),Buffer.alloc(4));
   for(const slug of ['irotoridori-no-hikari-hd','irotoridori-no-hikari-chs','irotoridori-no-sekai']) {

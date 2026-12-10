@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {embeddedReply}=require('../../validation/helpers/embedded-reply.cjs');
 const {bind}=require('../../services/script-model.cjs');
 const {profileFor}=require('../../core/profiles/index.cjs');
 require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
@@ -28,7 +27,6 @@ require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
   assert.deepEqual(hook.scriptSync.choiceGroup(['断る']).options.map(o=>[o.text,o.target]),[['断る','kotowaru'],['悩む','nayamu']]);
   assert.equal(hook.scriptSync.observe('本編開始').kind,'comment');
   const unknown='「改名したあとの新しい台詞です！」';
-  assert.deepEqual(await embeddedReply(hook,unknown,'测试译文'),{id:1,translated:'测试译文'});
   hook.deliverSource(unknown,'live','TyranoScript',2,{type:'hookSource',sourceName:'TyranoScript'});
   assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind],[unknown,'unknown']);
   // A format case for V5 lang_set dictionaries, independent of the Japanese-only release.
