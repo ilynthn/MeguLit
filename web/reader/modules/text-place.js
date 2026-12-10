@@ -273,7 +273,11 @@
          the window): the two glyph rows kept clear under the last text row are for MeguLit's Japanese (CHAOS;CHILD's AUTO/SKIP); the game's own
          buttons take about one and a half of the game's own glyph rows (千恋＊万花 31 px glyphs: its box keeps a free third row; CHAOS;CHILD 40 px:
          AUTO/SKIP start 80 px above the bottom, its box has no third row), so the translation stays under its Japanese while it ends there */
-      const cnLimit = cy0 + chc - (anchor.size > 0 ? anchor.size : glyph) * 1.5;
+      /* 2026-12-11: how far up the buttons reach is the game's (placement.translationButtonRows, kernel 1.5). CHAOS;CHILD's AUTO/SKIP
+         reach 2 rows up: with 1.5 a one-row translation of 25 px or less (40 px tall) ended a quarter glyph past the limit at most and
+         stayed on the buttons, one of 26 px went below the window */
+      const rowsSet = Number(window.MeguLitProfile?.get?.('placement.translationButtonRows', 1.5)), buttonRows = Number.isFinite(rowsSet) && rowsSet >= 0 ? rowsSet : 1.5;
+      const cnLimit = cy0 + chc - (anchor.size > 0 ? anchor.size : glyph) * buttonRows;
       const rr = rowRect(), over = rr.bottom - cnLimit, key = String(anchorLine || '');
       let below = cnBelow.key === key && cnBelow.below;
       if (rr.top >= cy0 + chc) below = false; /* already under the window: nothing to move */

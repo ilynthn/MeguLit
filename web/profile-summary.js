@@ -40,7 +40,7 @@ const settingNames = {
  'placement.speakerArea':'游戏姓名框参考位置',
  'placement.lineOffsetY':'原文行垂直偏移（像素）',
  'placement.drawWhileBlanking':'隐藏过程中由阅读器绘制原文',
- 'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数',
+ 'placement.translationGrowsDown':'译文只向下展开','placement.bottomReserveLines':'底部按钮区预留行数','placement.translationButtonRows':'译文让开的底部按钮行数',
  'placement.orphanDraw':'重绘未配对的隐藏行',
  'placement.translationAbove':'译文放不下时可移到日文上方',
  'placement.translationPastBox':'译文换行宽度可越过阅读框，延伸到游戏窗口右边',
