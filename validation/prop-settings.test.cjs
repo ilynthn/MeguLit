@@ -97,8 +97,8 @@ for(const [name,mod,done] of MIGRATIONS){
  });
 }
 
-/* ---- counterexamples, skipped until the fix ---- */
-test('fresh install: saving the text settings twice does not move the furigana and the line gap', {skip:'反例待修（审计「设置存储与迁移」5）：没有 gal-preferences.json 时，文字预设每存一次，rubyOffsetY +3、gap -8'}, () => {
+/* ---- counterexamples: fixed ones run, the others stay skipped until their fix ---- */
+test('#2037 fresh install: saving the text settings twice does not move the furigana and the line gap', () => {
  withRoot(root=>{const s=new Settings(root);let v={rubyOffsetY:5,gap:4,japaneseSize:40};
   for(let i=0;i<3;i++){s.save({scope:'text',values:v});const b=s.read('text');assert.deepEqual({rubyOffsetY:b.rubyOffsetY,gap:b.gap},{rubyOffsetY:5,gap:4},`save ${i+1}`);v={rubyOffsetY:b.rubyOffsetY,gap:b.gap,japaneseSize:b.japaneseSize};}});
 });

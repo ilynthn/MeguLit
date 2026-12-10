@@ -13,11 +13,11 @@
 
 | 项 | 数 |
 |---|---|
-| main 上的提交（不含合并） | 4069 |
-| 台账条目 | 994 |
-| 有属性测试 | 20 |
-| 只有例子测试 | 692 |
-| 没有回归测试 | 282 |
+| main 上的提交（不含合并） | 4225 |
+| 台账条目 | 1009 |
+| 有属性测试 | 30 |
+| 只有例子测试 | 695 |
+| 没有回归测试 | 284 |
 
 ### 修复最多的模块
 
@@ -25,9 +25,9 @@
 |---|---|
 | `services/original-engines` | 116 |
 | `core/hook-native` | 69 |
-| `web/reader` | 39 |
+| `web/reader` | 40 |
 | `native/HookBridge` | 39 |
-| `native/megulithook` | 31 |
+| `native/megulithook` | 32 |
 | `web/app` | 24 |
 | `core/gal-native` | 23 |
 | `relay/src` | 23 |
@@ -37,15 +37,15 @@
 | `web/kana` | 13 |
 | `core/hook-control` | 12 |
 | `web/grimoire` | 12 |
+| `native/MeguLitRenpy` | 11 |
 | `core/game-style` | 11 |
 | `web/home-tv` | 11 |
 | `services/adapter-probe-core` | 11 |
 | `native/GameCapture` | 11 |
 | `web/grimoire-controls` | 11 |
-| `native/MeguLitRenpy` | 10 |
+| `desktop/src` | 9 |
 | `services/reader` | 9 |
 | `native/GpuHideLayer` | 9 |
-| `desktop/src` | 8 |
 | `core/overlay-placement` | 8 |
 | `The Seed/kirikiri` | 7 |
 
@@ -53,12 +53,22 @@
 
 | 编号 | 日期 | 现象 | 根因模块 | 修复提交 | 回归测试 |
 |---|---|---|---|---|---|
+| #2037 | 2026-12-08 | 设置：新装时文字设置每存一次注音下移 3px、译文间距减 8px（读预设时带上间距标记） | services/settings | 33465138f | 属性 prop-settings.test.cjs |
+| #2034 | 2026-12-08 | 网文中日对照重做：哔哩轻小说页面里藏着的重复段落不再混进汉化，逐句对上，正文里不再有「可能不对应」「原文无对应」 | desktop/src/linovelib_verify, services/novel/webnovel/align +6 | 55c460880 | 例子 novel-align-gold.test.cjs, novel-align.test.cjs 等 6 个 |
+| #2005 | 2026-12-08 | 测试：bug 台账、属性测试框架，hook 去重与翻译上下文预算的属性测试 | tools/bug-ledger, tools/drop-tomoyo | 8e04d894e | 例子 bug-ledger.test.cjs, prop-context-budget.test.cjs 等 3 个 |
+| #2090 | 2026-12-08 | Ren'Py：注入后存档崩溃（PicklingError）——不再改写 store.menu，包装函数按模块名可 pickle，剧本选项改从选项屏幕识别 | native/MeguLitRenpy, native/renpytext/selftest/host +1 | e0b1ff22a | 例子 renpy-save-pickle.test.cjs |
+| #2091 | 2026-12-08 | 设置搜索框测试：聚焦红光按 canvas 读出的颜色判断，CI 上 Edge 输出 oklab() 时不再误判 | — | 1baaf64b1 | 例子 settings-design.test.cjs |
+| #2017 | 2026-12-08 | 沙耶の唄（沙耶之歌）移植：script.pak / script.npk 损坏时报 PAK_DATA / NPK_DATA，导入页三语说明，不再显示 zlib、OpenSSL 原文 | core/nitroplus-npk, web/app | 90631d533 | 例子 npk-pak-damaged.test.cjs |
+| #2012 | 2026-12-08 | hook 去重：句内三连重复不再被当成整句副本删字，逐字双发按字符（含 BMP 外汉字）去重 | core/repeat-normalizer | 841f2f76b | 例子 repeat-normalizer-evidence.test.cjs |
+| #2003 | 2026-12-08 | tools：删掉 17 个早期迁移和一次性补丁脚本（依赖的 migration/ 快照和旧源码树都已不存在，再运行即报错或空转） | tools/apply-e194-fixes, tools/apply-e195 +15 | f8165f133 | 无 |
+| #1993 | 2026-12-07 | Fix CatSystem2 probe scene discovery | engine/tests/catsystem2-runtime, services/original-engines/catsystem2 | 904a897f9 | 例子 catsystem2-who.test.cjs |
+| #1990 | 2026-12-08 | 标记下划线宽度调到 1 以下时粗细不再和 1 一样 | Build, web/reader/underline-style +2 | 237ab8bde | 属性 prop-ruby-words.test.cjs |
 | #1985 | 2026-12-08 | 设置去掉「Hook 模式」下拉，旧存的 read/off 一次性迁移为内嵌 | services/hook-profile-migration, services/settings-schema +3 | e72405155 | 属性 prop-settings.test.cjs |
 | #1949 | 2026-12-06 | 修复解压版锁目录后浏览器数据目录对 WebView2 账户不可写 | desktop/Cargo, desktop/src/browser_access +3 | cab22e32a | 例子 elevation.test.cjs, webview-startup-failure.test.cjs |
 | #1946 | 2026-12-06 | 修复 WebView2 缓存权限受限时备用目录也打不开首页 | desktop/src/webview_recovery | da1848f46 | 例子 webview-startup-failure.test.cjs |
 | #1921 | 2026-12-06 | 修复 NScripter 读取《海猫鸣泣之时》EP1 时整本场景为空 | engine/src/nscripter, engine/tests/nscripter_program | 0b7666805 | 无 |
 | #1890 | 2026-12-06 | 修复 WebView2 目录持续占用后首页打不开和托盘激活失效 | desktop/Cargo, desktop/src/main +5 | 5202aab1e | 例子 webview-startup-failure.test.cjs |
-| #1909 | 2026-12-06 | 同一本书同一个词的重复查词去重窗口保证满 2 秒，学习统计测试固定时钟 | services/unknown-words | 6e97f69d2 | 例子 novel-learning.test.cjs |
+| #1909 | 2026-12-06 | 同一本书同一个词的重复查词去重窗口保证满 2 秒，学习统计测试固定时钟 | services/unknown-words | 6e97f69d2 | 例子 novel-learning.test.cjs, lookup-dedupe-clock.test.cjs |
 | #1892 | 2026-12-06 | 哔哩轻小说请求不带 zh-CN 的 Accept-Language，修正已配对作品显示「中文版没读到」 | services/novel/webnovel/fetch, services/novel/webnovel/linovelib | 342d2d556 | 例子 novel-web-sources.test.cjs |
 | #1902 | 2026-12-06 | 修复 GPU 字框在高 DPI 客户区的显示和点读位置 | core/compositor-host, core/text-paths | 38a2238ed | 例子 gpu-dialogue-dpi.test.cjs |
 | #1884 | 2026-12-06 | 修复ライムライト・レモネードジャム（聚光灯下的青柠恋曲）练习室音效吞掉后续台词 | The Seed/kirikiri/limelight-lemonade-jam | 9e46b3b3a | 例子 limelight-inline-commands-replay.test.cjs |
@@ -105,7 +115,7 @@
 | #1554 | 2026-11-30 | 修复文库目录回退测试依赖真实 Bangumi 连接 | — | b14585bb6 | 例子 novel-source-routes.test.cjs |
 | #1520 | 2026-11-30 | 修复 WHITE ALBUM2（白色相簿2）推进台词后上一句残留 | The Seed/leaf/white-album-2 | ebd8fbdf2 | 例子 wa2-adv-page.test.cjs, wa2-first-line-hide.test.cjs |
 | #1524 | 2026-11-30 | 修复魔法少女ノ魔女裁判（魔法少女的魔女审判）审判与图鉴正文读取 | The Seed/unity/magical-girl-witch-trials, core/gal-native +4 | 591d06e64 | 例子 naninovel-dropped-streams.test.cjs, naninovel-ui-source.test.cjs |
-| #1548 | 2026-11-30 | 修复剧本特殊注音覆盖单字读音 | core/game-reading, core/game-ruby +3 | 9e5bc19a1 | 例子 game-ruby-reuse.test.cjs |
+| #1548 | 2026-11-30 | 修复剧本特殊注音覆盖单字读音 | core/game-reading, core/game-ruby +3 | 9e5bc19a1 | 属性 prop-ruby-words.test.cjs |
 | #1545 | 2026-11-30 | 修复 Ren’Py 单句对话先显示未展开正文再刷新 | core/hook-native, core/renpy-adv-source | f68e13b56 | 例子 renpy-adv-source.test.cjs |
 | #1541 | 2026-11-30 | 修复 Ren’Py 菜单选项缺少译文 | native/MeguLitRenpy, native/renpytext/selftest/control +1 | 64d42ade4 | 例子 renpy-choice-replay.test.cjs |
 | #1544 | 2026-11-30 | 修复跟踪正文时手动校准不测量当前句 | core/game-style-sync, core/hook-control +4 | 864bf22d9 | 例子 anchor-chain.test.cjs, anchor-offset-slider.test.cjs 等 4 个 |
@@ -118,6 +128,7 @@
 | #1515 | 2026-11-30 | 修复传火碑贴图加载并移除简化名单 | web/assets/torch/manifest, web/torch-bake +1 | e3e43c3d5 | 例子 torch-leave-loading.test.cjs, torch-startup.test.cjs |
 | #1508 | 2026-11-30 | 修复日志定位提示并停止反馈后的自动适配检查 | core/explorer, services/bridge +1 | bfa8a1b42 | 例子 feedback-reveal-probe.test.cjs |
 | #1507 | 2026-11-30 | 修复日报文章标题无法点读查词 | services/daily, web/daily-view | c2a09bb57 | 例子 daily-title-lookup.test.cjs, daily.test.cjs |
+| #1505 | 2026-11-30 | 文库：书封切分、中日版本识别与阅读器交互（接手 #1492，补分卷配对、跨段译文、EPUB 注音和横版封面） | services/novel/annotate, services/novel/bilingual +10 | 9c9366d1d | 属性 prop-ruby-words.test.cjs |
 | #1488 | 2026-11-29 | 剧本行颜色：KiriKiri [font color] 和 Artemis {"font", color} 整行同色时传到阅读层（游戏没画色时用），顺带修 tomoyo 改名打断的两个测试 | core/hook-native, services/original-engines/scenes +2 | 79c2170ff | 例子 cs2-position-canvas.test.cjs, page-text-declared.test.cjs 等 3 个 |
 | #1468 | 2026-11-29 | 修 main：e700-fpd 测试按 #1466 的新约定检查 who（【士郎】不再是一行，是后面那句台词的说话人） | — | 18d16b85d | 例子 e700-fpd.test.cjs |
 | #1460 | 2026-11-29 | UI 测试先热身服务再开页面（修 热键、我的主页 chip 偶发失败） | — | 09a5ceffc | 例子 mychip-layout.test.cjs, reader-notice-layout.test.cjs |
@@ -150,9 +161,10 @@
 | #1295 | 2026-11-27 | fix: euphoria HDリマスター（乐园 高清版）开头选项没有翻译，附带标题菜单和快进整段（#1143） | The Seed/yuris/euphoria, core/choice-capture +6 | 47a1d8867 | 例子 yuris-euphoria-hd-choice.test.cjs |
 | #1268 | 2026-11-27 | 中文紧随日文保留日文换行（#1104）、Alt+H 再开当前句立刻回来（#1132）、写回译文按句判断（#1128） | core/hook-native, web/reader/modules/gal +1 | ec6a104fc | 属性 prop-context-budget.test.cjs, prop-line-once.test.cjs |
 | #1298 | 2026-11-27 | 更新：启动更新程序慢时不再误报 UPDATE_LAUNCH_FAILED | services/update | c648cb6fc | 例子 update-launch.test.cjs, update.test.cjs |
-| #1289 | 2026-11-27 | 按 RRFZ 的评审修 #1175 #1177 #1176 #1192 #1198 遗留问题（17 条） | core/choice-capture, core/compositor-host +11 | eb6402d23 | 例子 backlog-fill-detached.test.cjs, backlog-hotkey.test.cjs 等 17 个 |
+| #1289 | 2026-11-27 | 按 RRFZ 的评审修 #1175 #1177 #1176 #1192 #1198 遗留问题（17 条） | core/choice-capture, core/compositor-host +11 | eb6402d23 | 属性 prop-ruby-words.test.cjs |
+| #1290 | 2026-11-27 | 读音：词典驱动的通用短语读音 + JMdict 升级（何時の間にか 等） | core/context-reading, core/definitions +5 | f9145cfc9 | 属性 prop-ruby-words.test.cjs |
 | #1284 | 2026-11-27 | 译文混进韩文的兜底（#1116）、魔法使之夜日文不显示（#1141） | core/hook-native, core/providers +2 | 3945c12ae | 例子 e415-blur-embed.test.cjs, translation-foreign-script.test.cjs 等 3 个 |
-| #1287 | 2026-11-26 | fix(reading): fix month-count 1日 reading and longest-first gameTokens matching (#1192) | core/counter-reading, core/game-reading | a73d0a92c | 例子 counter-reading.test.cjs, game-reading.test.cjs 等 4 个 |
+| #1287 | 2026-11-26 | fix(reading): fix month-count 1日 reading and longest-first gameTokens matching (#1192) | core/counter-reading, core/game-reading | a73d0a92c | 属性 prop-ruby-words.test.cjs |
 | #1283 | 2026-11-26 | fix(daily): strip <rt> and <rp> ruby readings during news article extraction | services/news-article | e4363a6fd | 例子 news-article-strip-ruby.test.cjs |
 | #1281 | 2026-11-26 | fix(kana): honor intro script selection and lock seq input during slot transition | web/kana/views/play | 61f5f8bfd | 例子 kana-play-intro-script-and-seq-lock.test.cjs |
 | #1276 | 2026-11-26 | fix(speech): clear cached speakers when engine reports no installed voices | core/services | 31e5c0224 | 例子 speakers-cache-clear.test.cjs |
@@ -189,6 +201,7 @@
 | #1216 | 2026-11-26 | fix(furigana): skip grammar map piece numbers and role labels during ruby hydration | web/grammar | 1d95a8ebe | 例子 grammar-map-ruby.test.cjs, learning-level.test.cjs |
 | #1202 | 2026-11-26 | fix(ui): stop previous MOJi dictionary audio on replay or new search | web/app | 6a2595792 | 例子 moji-audio-playback.test.cjs |
 | #1198 | 2026-11-26 | 绘制判定：旁路同句不再误判成选项、KiriKiri 让位后重新隐藏、译文末字不单独换行、未读破折号颜色 | core/choice-capture | b698bf52f | 例子 e980-dialogue-hide-scope.test.cjs, krkr-double-draw.test.cjs 等 3 个 |
+| #1192 | 2026-11-26 | 读音注音：多音字语境消歧、人名读音优先级、三处读音统一、音调切换、异表记下拉 | core/compositor-host, core/context-reading +12 | f4276f94d | 属性 prop-ruby-words.test.cjs |
 | #1233 | 2026-11-26 | Fix startup race in dict-saved-homophone-match test | — | 612333b2b | 例子 dict-saved-homophone-match.test.cjs |
 | #1212 | 2026-11-26 | fix(anki): allow review autoplay on non-MeguLit cards without channel tags | web/anki-card | df59cf92f | 例子 anki-review-autoplay.test.cjs |
 | #1223 | 2026-11-26 | fix(kana): filter kana drill only= pools per mode with safe fallback | web/kana/views/play | 7b024d3c1 | 例子 kana-play-only-pool.test.cjs |
@@ -292,7 +305,7 @@
 | #930 | 2026-11-23 | 修复 Malie EXEC 头部遍历丢掉长度字段偏移 | services/original-engines/malie | ed1dd4420 | 例子 e577-engine-readers-g2.test.cjs |
 | #929 | 2026-11-23 | 修复 Escude ESCR1_00 半角假名映射表错位 | services/original-engines/escude | d7053b752 | 例子 e640-engines-f4a.test.cjs |
 | #916 | 2026-11-23 | 修复 CI 上两个因超时偶发失败的测试 | — | 37201c0bf | 例子 altt-drag-glass.test.cjs, cold-launch-audio.test.cjs |
-| #917 | 2026-11-23 | 修复注音和喇叭读音不一致，以及数字、人名和分词读错 | core/counter-reading, core/example-ruby +9 | bc7b06cf0 | 例子 counter-reading.test.cjs, name-reading.test.cjs 等 6 个 |
+| #917 | 2026-11-23 | 修复注音和喇叭读音不一致，以及数字、人名和分词读错 | core/counter-reading, core/example-ruby +9 | bc7b06cf0 | 属性 prop-ruby-words.test.cjs |
 | #915 | 2026-11-23 | fix(renpy): fall back to Japanese tl layer when base scripts have no kana | services/adapter-probe-core, services/original-engines/scenes | f1c6d6707 | 例子 renpy-tl-japanese.test.cjs |
 | #913 | 2026-11-23 | fix(probe): count Cyrillic and Hangul multi-word lines as dialogue prose | services/adapter-probe-core | 50ca0cdd6 | 例子 adapter-probe-language.test.cjs |
 | #912 | 2026-11-23 | 修复两个会挂死或偶发失败的测试 | — | 2fae03fa1 | 例子 altt-drag-glass.test.cjs, story-analysis.test.cjs |
@@ -443,6 +456,7 @@
 | #650 | 2026-11-21 | 修复桐桐引擎漏读校验值低字节非零的明文剧本 | services/original-engines/scenes | fc429d544 | 例子 kirikiri-hash-xor.test.cjs |
 | b410f6105 | 2026-11-21 | engine-draw opt-in pinned: every engine-draw runtime (GDI draw sites, YU-RIS, SiglusEngine, MAGES, CatSystem2… | — | b410f6105 | 例子 engine-draw-opt-in.test.cjs |
 | #662 | 2026-11-21 | 修复 Unity 将图片和界面资源误判为剧本 | services/original-engines/kit, services/original-engines/unity-assets +1 | 9ab1262d0 | 例子 unity-assets-perf.test.cjs, unity-i2.test.cjs |
+| #658 | 2026-11-21 | Reapply reader word status to replaced character nodes | web/reader/word-status | 1c0cb4bae | 属性 prop-ruby-words.test.cjs |
 | #653 | 2026-11-21 | 修复 Anki 首次读取较大音频时跳过播放 | core/anki-media-cache, services/anki-review | 06c903090 | 例子 anki-media.test.cjs |
 | #651 | 2026-11-21 | 修复词典关联词遗漏已收藏的同音词 | services/bridge, services/dict-related +1 | ed37c5b7f | 例子 dict-related.test.cjs |
 | 6b5487b92 | 2026-11-21 | 首位玩家提示框：反馈提示前加一行常见问题小标签（闪退也算排第一并高亮） | web/detail, web/first-player | 6b5487b92 | 无 |
@@ -940,6 +954,7 @@
 | E262 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：(user: EmbedKrkrZ showed 「あんたこそ誰よ」 four times): engines that draw one line several times (s… | native/HookSourceFrames, web/e255-polish | 代码注释 | 无 |
 | E267 | v1.0.0 前 | (user: ATRI came up in Traditional Chinese): multilingual scripts hand the draw hook every language of a line | native/HookSourceFrames | 代码注释 | 无 |
 | E201 | v1.0.0 前 | original ruby with the source text). | native/megulithook/MeguLitSg | 代码注释 | 无 |
+| E000 | v1.0.0 前 | Shift-JIS string at x1, LunaHook filter F0100509013040000 drops 「^」) | native/megulithook/selftest/guesttext | 代码注释 | 无 |
 | E563 | v1.0.0 前 | 批次号，4 个文件的注释提到；首处：hook for the probe pipeline: the last local probe (step, reader, lines, pairing) and the ad… | services/adaptation-overview, services/adapter-actions +2 | 代码注释 | 例子 adaptation-overview-zero-latency.test.cjs, adapter-pipeline.test.cjs |
 | E562 | v1.0.0 前 | 批次号，2 个文件的注释提到；首处：adapter feed: adapter packs arrive between app releases. | services/adapter-feed, services/server | 代码注释 | 无 |
 | E561 | v1.0.0 前 | 批次号，6 个文件的注释提到；首处：public keys that may sign adapter packs (docs/ADAPTER-PACKS.md). Private keys never go in t… | services/adapter-pack-keys, services/adapter-packs +4 | 代码注释 | 例子 adapter-packs.test.cjs |
