@@ -1,5 +1,85 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;using System.Collections.Generic;
+using System.Drawing;
+
+// The caller serializes frames, window observations and heartbeat under Gate.
+// Keep a possible cross-page repaint until a separate callback supplies the
+// actual new page. Never infer the page by splitting dialogue at punctuation.
+internal sealed class GdiRedrawFrames {
+ const long MoveWindowMs = 10000, ConfirmationMs = 1500;
+ Point? origin;
+ string previous, pending;
+ Action<string> sendPending;
+ long moveUntil, confirmUntil;
+
+ static int RunEnd(string text, string page, int at) {
+  if (String.IsNullOrEmpty(page)) return at;
+  while (at + page.Length <= text.Length && String.CompareOrdinal(text, at, page, 0, page.Length) == 0)
+   at += page.Length;
+  return at;
+ }
+
+ public bool RepeatsPreviousPage(string text) {
+  return text.Length > 0 && RunEnd(text, previous, 0) == text.Length;
+ }
+
+ public void Flush() {
+  if (pending != null) FinishPending(false);
+ }
+
+ public void FlushExpired(long now) {
+  if (now >= confirmUntil) Flush();
+ }
+
+ void FinishPending(bool confirmed) {
+  if (!confirmed) {
+   previous = pending;
+   sendPending(pending);
+  }
+  pending = null;
+  sendPending = null;
+ }
+
+ // A whole number of copies of each independently observed frame must exhaust
+ // the packet. Try each boundary in case the new page itself starts with the old.
+ static bool Reconstructs(string packet, string before, string after) {
+  if (after.Length == 0 || before == after) return false;
+  for (int at = 0; at + before.Length < packet.Length &&
+       String.CompareOrdinal(packet, at, before, 0, before.Length) == 0;) {
+   at += before.Length;
+   int rest = packet.Length - at;
+   if (at < 2 * before.Length || rest < 2 * after.Length || rest % after.Length != 0) continue;
+   if (RunEnd(packet, after, at) == packet.Length) return true;
+  }
+  return false;
+ }
+
+ public void Frame(Point? position, long now, string text, Action<string> send) {
+  FlushExpired(now);
+  if (pending != null)
+   FinishPending(position.HasValue && position == origin && Reconstructs(pending, previous, text));
+  if (!position.HasValue) moveUntil = 0;
+  else if (origin.HasValue && origin != position) moveUntil = now + MoveWindowMs;
+  origin = position;
+
+  if (now < moveUntil && !String.IsNullOrEmpty(previous)) {
+   int end = RunEnd(text, previous, 0);
+   // A frame made entirely of the previous line may be an intentional new
+   // page ("はい。" followed by "はい。はい。"). Always deliver it as written.
+   if (end >= 2 * previous.Length && end < text.Length) {
+    pending = text;
+    sendPending = send;
+    confirmUntil = now + ConfirmationMs;
+    moveUntil = 0;
+    return;
+   }
+  }
+  if (text != previous) moveUntil = 0;
+  previous = text;
+  send(text);
+ }
+}
+
 // The draw adapters frame complete script strings before LunaHost buffers them. Content is never deduplicated.
 public sealed class HookSourceFrames{
  readonly Dictionary<string,string> Pending=new Dictionary<string,string>();
