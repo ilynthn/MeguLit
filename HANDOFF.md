@@ -23,6 +23,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 游戏 | VNDB | 发行版 | 引擎 | 状态 | 谁 | PR / seed |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 游戏详情加「游戏设置 · 原位显示」：按引擎开关名字牌/选项/回想（1.4.38 说明里说的入口），写进这个 exe 的用户层 | — | t3/engine-game-settings-toggles | 12-11 | draft #2141 |
 | 魚魚棟 · Claude | 两行句译文字号 ≤25px 时留在 CHAOS;CHILD（混沌之子）AUTO/SKIP 按钮上：译文让开的按钮区高度改为配置键，CHAOS;CHILD 设 2 行 | — | t3/translation-row-height-boundary | 12-11 | 等合并 #2138 |
 | 魚魚棟 · Claude | 个人主页改成独立页面（去抽屉和顶部留空），共享与隐私开关即时预览别人看到的样子，社区页「我的主页 / 编辑个人主页」改毛玻璃胶囊 | — | t3/profile-page | 12-07 | PR #1964 |
 | Codex | 排查ライムライト・レモネードジャム（聚光灯下的青柠恋曲）校准后字幕消失及正文停在音效字幕 | — | t3/limelight-text-calibration | 12-06 | 等合并 #1884 |
@@ -49,9 +50,8 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 清理游戏绘制 MeguLit 文字的原生及页面残留，写回只留隐藏原文 | — | t3/remove-game-text-rendering | 12-11 | 在做 |
-| Codex | 游戏档案固定译名随正文、名字牌和假名别名进入模型请求 | — | t3/bangumi-character-name-consistency | 12-11 | 在做 |
-| Codex | 排查 Alt+T 再次编辑作品翻译提示词的回归 | — | t3/translation-prompt-edit-regression | 12-11 | 在做 |
+| Codex | 游戏档案固定译名随正文、名字牌和假名别名进入模型请求 | — | t3/bangumi-character-name-consistency | 12-11 | 等 CI #2140 |
+| Codex | 排查 Alt+T 再次编辑作品翻译提示词的回归 | — | t3/translation-prompt-edit-regression | 12-11 | 暂停：等输入或保存失败的复现步骤 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 设置页按「常规与外观」重排：特效、翻译、辞典、查词、语音、文字与注音、内嵌、沉浸、位置、游戏内面板；个人主页去掉空标题栏；账号区分昵称与登录 ID | — | t3/compact-settings-panels | 12-06 | 在做 |
 | 魚魚棟 · Claude | 卡面墙只留挂卡墙：删掉简洁列表和胶囊切换开关，列数和卡套大小随窗口宽度适配 | — | t3/919d66b8 | 12-07 | 在做 |
@@ -80,6 +80,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | YU-RIS 引擎层：正文 N 倍逐字重复去重、正文线程选择 | — | engine-yuris | 11-26 | 暂停（已提交） |
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | 设置去掉「Hook 模式」下拉（读取原文/内嵌/euphoria 0.474/关闭），只留内嵌；旧存的 read/off 一次性迁移为 embed | — | t3/hide-hook-mode-setting | 12-08 | 在做 |
+| Codex | 清理游戏绘制 MeguLit 文字的原生及页面残留，写回只留隐藏原文 | — | t3/remove-game-text-rendering | 12-11 | 等审 #2142 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
