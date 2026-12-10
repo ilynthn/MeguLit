@@ -355,6 +355,12 @@ module.exports={
      text untouched) and reported with a box per character, so the reader draws them in place. false = only the dialogue line
      is hidden; names, captions and history are the game's own */
   embedAll:false,
+  /* 2026-12-08 (owner: 对话框里不要任何游戏原文; SiglusEngine first, docs/engine-siglus-embed.md) the roles whose original the engine
+     layer leaves undrawn at the engine's own glyph function while MeguLit hides the game's text, a bit each: 1 line, 2 name,
+     4 choice, 8 system (the backlog page). The layout the engine did stays the original's (pen positions, wrapping, its own
+     strings and backlog); only the glyphs are pushed blank, so no write-back reply can come late. 0 = the kernel: nothing is
+     left out there (control file '#cfg ... srcHide=<n>', native/megulithook/SiglusDraw.h) */
+  sourceHide:0,
   /* the version layer's address table for an engine DLL that finds its draw functions by signature (MAGES: {engine:'mages',
      drawDialogue, drawGlyph, commit, clear, pages, stride, ...} module offsets); the DLL hooks only when the signature agrees.
      It also tells the kernel how to read the records (charset, canvas). null = the signature alone */

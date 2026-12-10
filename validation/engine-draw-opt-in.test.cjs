@@ -13,6 +13,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'..'),hook=path.join(root,'native','megulithook');
 const RUNTIMES=['DrawSites.h','YurisDraw.h','SiglusDraw.h','MagesDraw.h','CS2Draw.h','BgiDraw.h','MajiroDraw.h'];
 const SEEDS_ON=[]; /* seed folders (engine/game) allowed to turn draw.roles or draw.embed on */
+/* seed folders allowed to set draw.sourceHide (the engine leaves a role's glyphs undrawn at its own glyph function), each after a live check */
+const SEEDS_SOURCE_HIDE=[];
 
 const strip=s=>s.replace(/\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g,' ')).replace(/\/\/[^\n]*/g,m=>' '.repeat(m.length)).replace(/"(?:[^"\\\n]|\\.)*"/g,m=>'"'+' '.repeat(m.length-2)+'"');
 /* function bodies: name -> [start, end] of the outermost brace block after `name(...) {` */
@@ -52,6 +54,15 @@ for(const file of RUNTIMES){
     assert.match(pkBody,/token\s*==\s*key\s*\+\s*"=1"/,'the complete token');assert.match(pkBody,/return\s+keys\s*==\s*1\s*&&\s*on\s*;/,'exactly one enabled key');
     continue;
    }
+   /* SiglusDraw.h (2026-12-08): the control file's srcHide=<mask> (draw.sourceHide) is a grant of its own beside roles=1; both are read from
+      the same first #cfg line in one LoadControl(), and the hide mask is only ever what HideFromControl() decoded there */
+   const sourceHide=file==='SiglusDraw.h'&&/\(\s*roles\s*\|\|\s*hide\s*\)\s*&&\s*Install\s*\(\s*\)/.test(line);
+   if(sourceHide){assert.match(raw,/bool\s+roles\s*=\s*RolesAsked\s*\(\s*\)\s*;\s*LONG\s+hide\s*=\s*ControlHide\s*;/,'roles and hide both come from the control file');
+    assert.match(raw,/ControlHide\s*=\s*ok\s*\?\s*HideFromControl\s*\(\s*bytes\s*,\s*got\s*\)\s*:\s*0\s*;/,'the hide mask is the decoded srcHide of the file just read');
+    assert.equal([...src.matchAll(/\bControlHide\s*=(?!=)/g)].length,3,'ControlHide is set only by LoadControl (declaration, cleared at entry, decoded)');
+    assert.equal([...src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*hide\s*\)/g)].length,1,'HideMask takes the control value in one place');
+    for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
+    continue;}
    assert.ok(/RolesAsked\s*\(\s*\)|ReadControl\s*\(\s*\)\s*&&|&&\s*roles\b|\broles\s*\)/.test(line),file+': Install() called without the roles=1 check: '+line.trim());
    /* ReadControl() as the guard (BGI): it must return the roles=1 flag of the #cfg line */
    if(/ReadControl\s*\(\s*\)\s*&&/.test(line)){const rc=fns.find(f=>f.name==='ReadControl');assert.ok(rc,file+': ReadControl()');const body=raw.slice(rc.start,rc.end);
@@ -92,9 +103,20 @@ test('kernel: the default profile asks for nothing; no control file without a se
  const P=require('../core/profiles/index.cjs'),E=require('../core/engine-draw.cjs');
  const p=P.profileFor({});assert.equal(P.get(p,'draw.roles',null),false);assert.equal(P.get(p,'draw.embed',null),false);assert.equal(P.get(p,'draw.kemcoSprites',null),false);
  const s=E.settings(p);assert.equal(s.roles,false);assert.equal(s.embed,false);
+ assert.equal(P.get(p,'draw.sourceHide',null),0);assert.equal('sourceHide' in s,false);assert.doesNotMatch(E.krkrControlText(s,new Map()),/srcHide/);
  assert.match(E.krkrControlText(s,new Map()),/^#cfg roles=0 embed=0/);
  const calls=[];const ed=new E.EngineDraw({profile:p,transport:{write:(...a)=>calls.push(['write',...a]),stop:()=>calls.push(['stop'])}});
  assert.equal(ed.active,false);assert.ok(!calls.some(c=>c[0]==='write'),'no control file is written');
+});
+
+test('seeds: draw.sourceHide is set only by the listed games (game or version layer)',()=>{
+ const dir=path.join(root,'The Seed'),on=new Set();
+ for(const eng of fs.readdirSync(dir,{withFileTypes:true}).filter(d=>d.isDirectory()))
+  for(const g of fs.readdirSync(path.join(dir,eng.name),{withFileTypes:true}).filter(d=>d.isDirectory())){
+   const files=[path.join(dir,eng.name,g.name,'game.json')],v=path.join(dir,eng.name,g.name,'versions');
+   if(fs.existsSync(v))for(const f of fs.readdirSync(v))if(f.endsWith('.json'))files.push(path.join(v,f));
+   for(const f of files){if(!fs.existsSync(f))continue;const n=JSON.parse(fs.readFileSync(f,'utf8')).settings?.draw?.sourceHide;if(n!==undefined&&n!==0)on.add(eng.name+'/'+g.name);}}
+ assert.deepEqual([...on].sort(),[...SEEDS_SOURCE_HIDE].sort());
 });
 
 test('seeds: draw.roles / draw.embed stay off except the listed games',()=>{

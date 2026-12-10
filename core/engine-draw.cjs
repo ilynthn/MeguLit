@@ -42,9 +42,12 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  embed:Profiles.get(profile,'draw.embed',false)===true,
  zh:Profiles.get(profile,'draw.embedTranslation',true)!==false,
+ ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
 };}
 const withTable=t=>t?{table:t}:{};
+/* draw.sourceHide (a bit per role: 1 line, 2 name, 4 choice, 8 system) -> the control file's srcHide=<n>; 0 / anything else = none, the settings as before */
+const sourceHide=v=>Number.isInteger(v)&&v>0&&v<=15?{sourceHide:v}:{};
 /* draw.engineTable (the version layer: this exe's addresses for an engine DLL that finds its functions by signature and
    checks them against the table, e.g. MAGES) -> one control-file line "#table <engine> key=value ..."; '' = none */
 function tableLine(t){if(!t||typeof t!=='object'||Array.isArray(t)||!/^[a-z0-9]{1,16}$/.test(String(t.engine||'')))return '';
@@ -78,6 +81,7 @@ function krkrControlText(cfg,entries){
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
+  +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
  ];
  if(cfg.table)lines.push(cfg.table);
  if(cfg.clear)lines.push('#clearline');
@@ -135,6 +139,7 @@ class EngineDraw{
   ||this.cfg.yurisMessage===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true
+  ||this.cfg.sourceHide>0
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg,this.entries);else this.transport.stop();}
  /* a dialogue record (role=line) without emb: ask the reader for its replacement once */

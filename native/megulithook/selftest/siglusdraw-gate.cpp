@@ -345,11 +345,11 @@ int main() {
   Check(!l1.empty(), "line: 今日は漢字だ is one run");
   Check(l1.find("role=line id=print:") != std::string::npos && l1.find(" n=6 x0=8 y0=0 x1=200 y1=32 size=32 color=-1 rgb=ffffff ox=100 oy=520") != std::string::npos, "line: role, id, box, size, colour, RGB through the table, screen origin");
   Check(l1.find(" ruby=3:2:" + U8(L"かんじ") + " ") != std::string::npos, "line: ruby かんじ over characters 3..4 (漢字), reading glyphs not in the text");
-  Check(Has((std::string("role=line id=print:") ).c_str()) && Has((std::string("y0=40 x1=104 y1=72 size=32 color=-1 rgb=ffffff ox=100 oy=520 text=") + U8(L"次の行")).c_str()), "line: the next line is its own run");
-  Check(Has((std::string("role=name id=name:") ).c_str()) && Has((std::string("size=28 color=-1 rgb=ffffff text=") + U8(L"春原")).c_str()), "name window: role=name");
+  Check(Has((std::string("role=line id=print:") ).c_str()) && Has((std::string("y0=40 x1=104 y1=72 size=32 color=-1 rgb=ffffff ox=100 oy=520 gw=32x2 text=") + U8(L"次の行")).c_str()), "line: the next line is its own run");
+  Check(Has((std::string("role=name id=name:") ).c_str()) && Has((std::string("size=28 color=-1 rgb=ffffff gw=28x1 text=") + U8(L"春原")).c_str()), "name window: role=name");
   std::string nm = Find((std::string("text=") + U8(L"【春原】")).c_str());
   Check(nm.find("role=name id=print:") != std::string::npos, "a name inside the message: role=name");
-  Check(Find((std::string("text=") + U8(L"赤色")).c_str()).find(" color=1 rgb=ff6464 text=") != std::string::npos, "colour no. 1 through the table: ff6464, no origin for an area that has none");
+  Check(Find((std::string("text=") + U8(L"赤色")).c_str()).find(" color=1 rgb=ff6464 gw=28x1 text=") != std::string::npos, "colour no. 1 through the table: ff6464, no origin for an area that has none");
   std::string ch = Find((std::string("text=") + U8(L"はい")).c_str());
   Check(ch.find("role=choice id=msgsel:") != std::string::npos, "choice item: role=choice");
   /* clear: the page's text area says so once, one that never drew says nothing */
@@ -392,7 +392,7 @@ int main() {
   Check(Frames==framesBefore+1&&LockReleased()&&EmptyState(),"Frame logger exception cannot skip original frame or strand lock");
   Text(LineCall,MsgA,L"旧",8,0);Sleep(170);ThrowLog=true;SiglusDraw::FlushIdle();ThrowLog=false;
   Check(LockReleased()&&EmptyState(),"idle-flush logger exception releases lock and discards partial state");
-  SiglusDraw::OnPush(S.site[0]+5,(const unsigned char *)1,(uintptr_t)Vec(MsgA),(const unsigned char *)1);Check(LockReleased()&&EmptyState(),"bad push snapshot pointer clears state safely");
+  SiglusDraw::OnPush(S.site[0]+5,(unsigned char *)1,(uintptr_t)Vec(MsgA),(const unsigned char *)1);Check(LockReleased()&&EmptyState(),"bad push snapshot pointer clears state safely");
   SiglusDraw::OnFrame((uintptr_t)MsgA,(const unsigned char *)1);Check(LockReleased()&&EmptyState(),"bad frame pointer clears state safely");
   // Every continuation checks its permission epoch after external conversion/logger calls.
   Logs.clear();Text(LineCall,MsgA,L"旧",8,0);LogTap=&RevokeResume;Text(NamePush,MsgName,L"新",0,0);Check(SiglusDraw::Observing&&EmptyState(),"off-on during Push boundary flush cannot rebuild old/new pending text from the interrupted call");
