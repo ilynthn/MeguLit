@@ -28,6 +28,13 @@ function parseHeader(buf,totalSize=buf.length){
  if(h.scnDataIdxOfs+h.scnDataCnt*8>totalSize||h.scnNameIdxOfs+h.scnNameCnt*8>totalSize||h.scnDataOfs>totalSize)return null;
  return h;
 }
+function onlyChinesePacks(dir){
+ const packs=kit.files(dir,{name:/^scene.*\.pck$/i});
+ return packs.length>0&&packs.every(file=>{
+  if(!/^scene[._-]?(?:zh|cn|chs|schinese)\.pck$/i.test(path.basename(file)))return false;
+  try{return !!parseHeader(kit.readAt(file,0,PACK_HDR_SIZE),kit.size(file));}catch{return false;}
+ });
+}
 function isSiglusDat(buf){
  if(!buf||buf.length<SCN_HDR_SIZE)return false;
  const v=i=>buf.readUInt32LE(i*4),hs=v(0);
@@ -192,4 +199,4 @@ function semanticScenes(dir,root){
   return ['parse','siglus',input,output];
  });
 }
-module.exports={engine,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,semanticSources,semanticScenes,_internal:{EASY_ANGOU_CODE}};
+module.exports={engine,onlyChinesePacks,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,semanticSources,semanticScenes,_internal:{EASY_ANGOU_CODE}};
