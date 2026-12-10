@@ -245,7 +245,7 @@ public static class BridgeHotkeys {
     }
     /* the hook runs while some action is on a keyboard key, and while the page has the caret in a field (typing) */
     static bool NoHotkeysNow;
-    public static void UpdateKeyHook(bool noHotkeys){NoHotkeysNow=noHotkeys;bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
     public static void SetTyping(bool on){if(on==Typing)return;Typing=on;UpdateKeyHook(NoHotkeysNow);}
     static void StartKeyHook(){
         var ready=new ManualResetEvent(false);
