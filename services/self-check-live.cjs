@@ -27,6 +27,7 @@ let live=null;
 function version(root){try{return require('./hook-verdict.cjs').appVersion(root);}catch{return '';}}
 /* this copy's engine for the relay's game documents (services/auto-profile-feed.cjs layer): the library's name, else the profile's id */
 function copyEngine(s){const e=String(s.input?.engine||'');return e||(s.profile?.engine&&s.profile.engine!=='unknown'?String(s.profile.engine):'');}
+function feedEngine(s){const name=copyEngine(s)||engineOf(s);return name&&name!=='unknown'?require('../core/profiles/index.cjs').engineId(name):'';}
 function engineOf(s){const h=s.reader.gal?.hooks;return String(h?.pageMode?.engine||s.profile?.engine||'');}
 function cardinal(reader,why){setImmediate(()=>{try{require('./cardinal.cjs').kick(reader,why);}catch{}});}
 function hookTrace(reader,line){try{reader.gal?.hooks?.trace?.(line);}catch{}}
@@ -118,7 +119,7 @@ function bindKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-opti
  hookTrace(reader,'selfCheck key='+key+' layer='+(s.from||'none')+(c?' mode='+c.mode:'')+(s.calibrated?'':' calibrating (first '+s.check.t.window+' lines)'));
  /* the relay's copy is refreshed in the background (hot update: a new diff applies at once) */
  /* the relay is asked with every fingerprint (core/game-print.cjs): exe, head, pe, main archive, Steam, VNDB, title, engine */
- if(!s.skipFeed)new Promise(res=>setImmediate(()=>{try{s.prints=require('../core/game-print.cjs').prints(s.exe,{exe:key,script,title:s.input?.title||'',steamAppId:s.input?.steamAppId||'',vndb:s.input?.vndb||'',engine:s.input?.engine||s.profile?.engine||''});}catch{s.prints={exe:key,script};}res(s.prints);}))
+ if(!s.skipFeed)new Promise(res=>setImmediate(()=>{try{s.prints=require('../core/game-print.cjs').prints(s.exe,{exe:key,script,title:s.input?.title||'',steamAppId:s.input?.steamAppId||'',vndb:s.input?.vndb||'',engine:feedEngine(s)});}catch{s.prints={exe:key,script,engine:feedEngine(s)};}res(s.prints);}))
   .then(prints=>feed.refresh(reader.root,key,{prints,exe:s.exe})).then(v=>{if(live!==s)return;const l=feed.layer(v,key,{exe:s.exe,script,engine:copyEngine(s)});if(l?.torchBound||l?.ordinaryHash||s.shared?.ordinaryHash&&!l){stageSeed(reader.root,key);return;}if(!l||s.shared?.torchBound||feed.cached(reader.root,key)?.torchQuarantined||feed.rejected(reader.root,key,l)||JSON.stringify(l)===JSON.stringify(s.shared))return;s.shared=l;const before=s.from;settle(s);
   if(s.from!==before||s.from==='official'||s.from==='shared'){hookTrace(reader,'selfCheck fetched key='+key+' '+l.source+' match='+l.match+' mode='+l.mode+' layer='+(s.from||'none'));applyLayer(s);}}).catch(()=>{});
  /* a window that closed before the key was known */
@@ -132,7 +133,7 @@ function windowDone(s,r){if(live!==s)return;const {reader}=s;
   let prints=null;try{prints=require('../core/game-print.cjs').prints(s.exe,{exe:s.key,title:s.input?.title||'',steamAppId:s.input?.steamAppId||'',engine:engineOf(s)});}catch{}
   /* the window's verdict decides whether its pictures may leave this PC (runtime-sample.cjs shotPolicy) */
   try{s.sample.save(reader.root,s.key,prints,{pass:r.pass,metrics:r.metrics,thresholds:s.check.t});}catch{}}
- const engine=engineOf(s);
+ const engine=feedEngine(s);
  /* 2026-11-21 (owner: 非精确命中的下发差分只是候选) a diff the relay found by the binary or the game identity, not this exe: its
     first window decides. Over a threshold: this PC stops using it (remembered until the relay hands out another), falls back to its
     own calibration of this window or read mode, and reports it, so the repair queue gets this exe's version layer */

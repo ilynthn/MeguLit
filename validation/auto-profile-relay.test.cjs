@@ -206,3 +206,32 @@ test('relay: a shared candidate that failed its first window queues the build as
  assert.equal((await maint('POST','/api/game-profile/signed',{diff:tool.signDoc(gameDiff.build({key:g,layer:'game',prints:{title:T},rev:1,source:'official',mode:'hide',settings:{}}),OURS,'p1')})).status,201);
  q=(await (await maint('GET','/api/game-profile/queue')).json()).queue.find(x=>x.key===X);assert.ok(q,'still open: the build needs its own version layer');
  await send('70.0.0.2',{reason:'有台词没有画到阅读层（漏句）'});q=(await (await maint('GET','/api/game-profile/queue')).json()).queue.find(x=>x.key===X);assert.equal(q.kind,'broken');});
+test('relay isolates game consensus and signed feeds by engine while serving legacy requests',async()=>{
+ const vndb='v987654',base='https://relay.test/api/game-profile';
+ const engines=['siglus','reallive'];
+ async function send(index,reporter){
+  const key=crypto.createHash('sha256').update(engines[index]).digest('hex');
+  const profile=ap.diagnostic(rec(key,'hide',HIDE,0,{engine:engines[index]})).profile;
+  const r=await user(reporter)(base+'/report',{method:'POST',body:JSON.stringify({version:1,profile,prints:{vndb}})});
+  assert.equal(r.status,201);return (await r.json()).game;
+ }
+ const gid=await send(0,'11.5.0.1');assert.equal(await send(1,'11.5.0.2'),gid);
+ const picks=async()=>(await (await maint('GET','/api/game-profile/picks')).json()).picks.filter(p=>p.layer==='game'&&p.key===gid);
+ assert.equal((await picks()).length,0,'one report per engine cannot establish consensus');
+ await send(0,'11.5.0.3');await send(1,'11.5.0.4');
+ assert.deepEqual((await picks()).map(p=>p.engine).sort(),[...engines].sort());
+ for(const pick of await picks())assert.equal((await maint('POST','/api/game-profile/signed',{diff:tool.signDoc(pick,OURS,'p1')})).status,201);
+ const lookup=engine=>user('11.5.0.5')(base+'?vndb='+vndb+(engine?'&engine='+engine:''));
+ for(const engine of engines)assert.equal((await (await lookup(engine)).json()).gameLayer.diff.engine,engine);
+ assert.equal((await lookup('krkr')).status,404);
+ assert.equal((await lookup('')).status,200);
+ for(const engine of engines){
+  const diff=tool.signDoc(gameDiff.build({key:gid,layer:'game',prints:{vndb},engine,rev:20,source:'official',mode:'hide',settings:{}}),OURS,'p1');
+  assert.equal((await maint('POST','/api/game-profile/signed',{diff})).status,201);
+ }
+ for(const engine of engines){
+  const response=await user('11.5.0.5')(base+'?vndb='+vndb+'&engine='+engine+'&haveGame=20');
+  assert.equal(response.status,200,'equal revisions across engines cannot identify the cached document');
+  const {diff}=(await response.json()).gameLayer;assert.equal(diff.source,'official');assert.equal(diff.engine,engine);
+ }
+});

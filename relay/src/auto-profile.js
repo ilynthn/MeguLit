@@ -102,32 +102,33 @@ async function find(env,layer,prints){const kinds=layer==='version'?VERSION_KIND
   if(!prints[k])continue;
   const key=layer==='version'&&k==='exe'?prints.exe:await printKey(env,k,prints[k],layer);
   if(!key)continue;
-  const d=await best(env,layer,key);
+  const d=await best(env,layer,key,layer==='game'?prints.engine:'');
   if(!d||d.source==='auto'&&d.prints?.script&&d.prints.script!==prints.script)continue;
   if(ordinary.signed(d)&&(layer!=='version'||k!=='exe'||key!==prints.exe||(d.prints?.script||'')!==(prints.script||'')))continue;
   return {match:k,key,diff:d};
  }
  return null;}
-async function best(env,layer,key){const rows=(await env.DB.prepare('SELECT source,body FROM game_diffs WHERE layer=? AND game_key=? AND withdrawn_at IS NULL').bind(layer,key).all()).results||[];
- const row=rows.find(r=>r.source==='official')||rows.find(r=>r.source==='auto');if(!row)return null;let document;try{document=JSON.parse(row.body);}catch{return null;}
+async function best(env,layer,key,engine=''){const row=await env.DB.prepare(
+  "SELECT body FROM game_diffs WHERE layer=? AND game_key=? AND withdrawn_at IS NULL AND (?='' OR engine IN ('',?)) ORDER BY (source='official') DESC,(?<>'' AND engine=?) DESC,rev DESC,updated_at DESC,engine LIMIT 1"
+ ).bind(layer,key,engine,engine,engine,engine).first();if(!row)return null;let document;try{document=JSON.parse(row.body);}catch{return null;}
  if(ordinary.signed(document)&&await ordinaryBlocked(env.DB,await protocol.hash(document)))return null;
  return await blockedProfile(env.DB,document)?null:document;}
 async function ordinaryBlocked(db,hash){return !!await db.prepare("SELECT 1 FROM torch_release_revocations WHERE profile_hash=? UNION ALL SELECT 1 FROM seed_malware_current WHERE profile_hash=? AND state='infected' UNION ALL SELECT 1 FROM ordinary_seed_jobs j JOIN seed_lifecycle_block b ON b.id=coalesce(j.seed_id,j.id) WHERE j.profile_hash=? LIMIT 1").bind(hash,hash,hash).first();}
 
 /* ---- picks ---------------------------------------------------------------------------------------------------------- */
-async function settle(env,layer,key,now){const since=sec(now)-PROFILE_LIMITS.keepDays*86400;
- const rows=(await env.DB.prepare('SELECT settings_hash,settings,mode,cost,engine,exe,prints,updated_at FROM auto_profile_reports p WHERE '+(layer==='version'?'game_key':'gid')+"=? AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM seed_admin_items a WHERE a.kind='report' AND a.game_key=p.game_key AND a.settings_hash=p.settings_hash AND a.state='deleted') ORDER BY updated_at DESC LIMIT 500").bind(key,since).all()).results||[];
+async function settle(env,layer,key,now,engine=''){const since=sec(now)-PROFILE_LIMITS.keepDays*86400;
+ const rows=(await env.DB.prepare('SELECT settings_hash,settings,mode,cost,engine,exe,prints,updated_at FROM auto_profile_reports p WHERE '+(layer==='version'?'game_key':'gid')+"=? AND (?='version' OR engine=?) AND updated_at>=? AND NOT EXISTS(SELECT 1 FROM seed_admin_items a WHERE a.kind='report' AND a.game_key=p.game_key AND a.settings_hash=p.settings_hash AND a.state='deleted') ORDER BY updated_at DESC LIMIT 500").bind(key,layer,engine,since).all()).results||[];
  const p=pick(rows);
- if(!p){await env.DB.prepare('DELETE FROM auto_profile_picks WHERE layer=? AND game_key=?').bind(layer,key).run();return null;}
+ if(!p){await env.DB.prepare('DELETE FROM auto_profile_picks WHERE layer=? AND game_key=? AND engine=?').bind(layer,key,engine).run();return null;}
  const prints=pick2(p.prints,layer==='version'?[...VERSION_KINDS,'script']:GAME_KINDS);
  const draft=build({key,layer,prints,source:'auto',mode:p.mode,settings:p.settings,exe:layer==='version'?p.exe:'',engine:p.engine,issuedAt:now.toISOString(),agree:p.agree,reporters:p.reporters,cost:p.cost});
- const stamp=await sha256(essence(draft));const old=await env.DB.prepare('SELECT stamp,rev FROM auto_profile_picks WHERE layer=? AND game_key=?').bind(layer,key).first();
+ const stamp=await sha256(essence(draft));const old=await env.DB.prepare('SELECT stamp,rev FROM auto_profile_picks WHERE layer=? AND game_key=? AND engine=?').bind(layer,key,engine).first();
  if(old?.stamp===stamp)return p;
  /* one rev line per layer and key across both sources: the app asks with the rev it has (have / haveGame), so a new document,
     auto or official, always carries a higher number than anything handed out before */
  const signedRev=(await env.DB.prepare('SELECT MAX(rev) AS rev FROM game_diffs WHERE layer=? AND game_key=?').bind(layer,key).first())?.rev||0;
  const rev=Math.max(old?.rev||0,signedRev)+1;const doc={...draft,rev};
- await env.DB.prepare('INSERT INTO auto_profile_picks(layer,game_key,stamp,body,rev,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(layer,game_key) DO UPDATE SET stamp=excluded.stamp,body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at').bind(layer,key,stamp,JSON.stringify(doc),rev,sec(now)).run();
+ await env.DB.prepare('INSERT INTO auto_profile_picks(layer,game_key,stamp,body,rev,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(layer,game_key,engine) DO UPDATE SET stamp=excluded.stamp,body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at').bind(layer,key,stamp,JSON.stringify(doc),rev,sec(now)).run();
  return p;}
 
 /* ---- public --------------------------------------------------------------------------------------------------------- */
@@ -163,7 +164,7 @@ async function report(request,env,ip,now,{json,fail,ctx}){
     client's reason starts 「同游戏新版本」): this build needs its own version layer; 'broken' = the self-check stepped it down */
  if(r.source==='gate'){const kind=r.reason.startsWith('同游戏新版本')?'newVersion':'broken';await env.DB.prepare("INSERT INTO auto_profile_queue(game_key,gid,prints,exe,engine,reasons,note,kind,reporters,app,first_at,last_at) VALUES(?,?,?,?,?,?,?,?,1,?,?,?) ON CONFLICT(game_key) DO UPDATE SET gid=excluded.gid,prints=excluded.prints,exe=excluded.exe,engine=excluded.engine,reasons=excluded.reasons,note=excluded.note,kind=excluded.kind,reporters=auto_profile_queue.reporters+1,app=excluded.app,last_at=excluded.last_at,closed_at=NULL")
   .bind(r.key,gid,JSON.stringify(r.prints),r.exe,r.engine,JSON.stringify(r.over),r.reason,kind,r.app,t,t).run();}
- await settle(env,'version',r.key,now);if(gid)await settle(env,'game',gid,now);
+ await settle(env,'version',r.key,now);if(gid)await settle(env,'game',gid,now,r.engine);
  let job=null;
  const enhanced=r.source!=='gate'&&(!candidate||r.engine&&variant)?await enqueueEnhanced(env.DB,item,r,raw.torchNo,now):null;
  if(candidate){job=await enqueue(env.DB,candidate,now,item);if(job.state==='pending'&&env.ORDINARY_SCAN_URL&&ctx?.waitUntil)ctx.waitUntil(processJob(env,job.id,now));}
@@ -173,8 +174,8 @@ async function report(request,env,ip,now,{json,fail,ctx}){
  const shown=owner&&creditOut(await carvingFor(env.DB,raw.torchNo));
  const credit=shown?{...shown,engraved:true}:{torchNo:raw.torchNo,name:cr.name??null,at:raw.at,engraved:false};
  return json({ok:true,seed:await seedStatus(env.DB,item),...(job?{ordinary:job}:{}),...(enhanced?{enhanced}:{}),queued:r.source==='gate',game:gid||null,torchNo:credit.torchNo,name:credit.name,at:credit.at,credit},201);}
-async function lookup(env,url,exeFromPath,{json,fail}){const q=Object.fromEntries(['exe','head','pe','pack','script','steam','vndb','title'].map(k=>[k,url.searchParams.get(k)||'']));if(exeFromPath)q.exe=exeFromPath;
- const prints=gamePrint.check(q);if(!Object.keys(prints).length)return fail('NO_PRINTS',400);
+async function lookup(env,url,exeFromPath,{json,fail}){const q=Object.fromEntries(['exe','head','pe','pack','script','steam','vndb','title','engine'].map(k=>[k,url.searchParams.get(k)||'']));if(exeFromPath)q.exe=exeFromPath;
+ const prints=gamePrint.check(q);if(!gamePrint.LEVELS.some(k=>prints[k]))return fail('NO_PRINTS',400);
  const previous=url.searchParams.get('ordinary');
  if(prints.exe&&KEY.test(previous||'')){
   const old=await env.DB.prepare("SELECT revision,state FROM ordinary_seed_jobs WHERE game_key=? AND profile_hash=?").bind(prints.exe,previous).first();
@@ -184,7 +185,12 @@ async function lookup(env,url,exeFromPath,{json,fail}){const q=Object.fromEntrie
  const version=await find(env,'version',prints),game=await find(env,'game',prints);
  if(!version&&!game)return fail('NOT_FOUND',404,{'cache-control':'public, max-age=900'});
  const have=url.searchParams.get('have'),haveGame=url.searchParams.get('haveGame');
- if((have!==null||haveGame!==null)&&String(version?.diff?.rev??'')===String(have??'')&&String(game?.diff?.rev??'')===String(haveGame??''))return new Response(null,{status:304,headers:{'cache-control':'public, max-age=3600'}});
+ if((have!==null||haveGame!==null)&&String(version?.diff?.rev??'')===String(have??'')&&String(game?.diff?.rev??'')===String(haveGame??'')){
+  // Older clients identify cached layers by revision alone.
+  const ambiguous=game&&await env.DB.prepare("SELECT 1 FROM game_diffs WHERE layer='game' AND game_key=? AND rev=? AND engine<>? LIMIT 1")
+   .bind(game.key,game.diff.rev,(game.diff.engine||'').trim().toLowerCase()).first();
+  if(!ambiguous)return new Response(null,{status:304,headers:{'cache-control':'public, max-age=3600'}});
+ }
  const hashOf=async(d,script)=>(await sha256(d.mode+'|'+canonical(d.settings)+(script?'|'+script:''))).slice(0,32);
  if(version)version.credit=await creditOfDiff(env,'version',version.key,version.diff,hashOf);if(game)game.credit=await creditOfDiff(env,'game',game.key,game.diff,hashOf);
  if(version&&ordinary.signed(version.diff))version.seedId=(await env.DB.prepare('SELECT coalesce(seed_id,id) AS id FROM ordinary_seed_jobs WHERE profile_hash=?').bind(await protocol.hash(version.diff)).first())?.id;
@@ -208,22 +214,24 @@ async function picksGet(env,url,{json}){
 async function signedPost(request,env,now,{json,fail,readJSON}){const body=await readJSON(request,PROFILE_LIMITS.signed);if(body.error)return fail(body.error,400);const d=body.value?.diff;
  const v=validate(d);if(!v.ok)return fail('INVALID_DIFF_'+v.error);if(!SIGNED(d.signature))return fail('UNSIGNED');if(ordinary.signed(d))return fail('ORDINARY_QUEUE_REQUIRED',409);const t=sec(now),layer=d.layer||'version';
  if(await blockedProfile(env.DB,d))return fail('SEED_DELETED',410);
- const previous=await env.DB.prepare('SELECT body FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND withdrawn_at IS NULL').bind(layer,d.key,d.source).first();let known=null;try{if(previous&&canonical(JSON.parse(previous.body))===canonical(d))known=previous.body;}catch{}let malware=null;if(!known){try{malware=await cleanForProfile(env.DB,d);}catch(e){return fail(e.code||'TORCH_MALWARE_UNAVAILABLE',e.status||503);}}
- if(d.source==='auto'){const p=await env.DB.prepare('SELECT stamp FROM auto_profile_picks WHERE layer=? AND game_key=?').bind(layer,d.key).first();
+ const engine=layer==='game'?(d.engine||'').trim().toLowerCase():'';
+ const previous=await env.DB.prepare('SELECT body FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND engine=? AND withdrawn_at IS NULL').bind(layer,d.key,d.source,engine).first();let known=null;try{if(previous&&canonical(JSON.parse(previous.body))===canonical(d))known=previous.body;}catch{}let malware=null;if(!known){try{malware=await cleanForProfile(env.DB,d);}catch(e){return fail(e.code||'TORCH_MALWARE_UNAVAILABLE',e.status||503);}}
+ if(d.source==='auto'){const p=await env.DB.prepare('SELECT stamp FROM auto_profile_picks WHERE layer=? AND game_key=? AND engine=?').bind(layer,d.key,engine).first();
   if(!p||p.stamp!==await sha256(essence(d)))return fail('NOT_THE_CURRENT_PICK',409);
 }
  else{/* 2026-11-21 rev only grows (docs/diff-layers.md: the app takes a relay diff over its built-in The Seed only with a higher
     rev): an official document needs a rev above the one stored, so an old signed copy can never roll a game back */
-  const top=Math.max((await env.DB.prepare('SELECT MAX(rev) AS rev FROM game_diffs WHERE layer=? AND game_key=?').bind(layer,d.key).first())?.rev|0,(await env.DB.prepare('SELECT rev FROM auto_profile_picks WHERE layer=? AND game_key=?').bind(layer,d.key).first())?.rev|0);
+  const top=Math.max((await env.DB.prepare('SELECT MAX(rev) AS rev FROM game_diffs WHERE layer=? AND game_key=? AND engine=?').bind(layer,d.key,engine).first())?.rev|0,(await env.DB.prepare('SELECT MAX(rev) AS rev FROM auto_profile_picks WHERE layer=? AND game_key=? AND engine=?').bind(layer,d.key,engine).first())?.rev|0);
   if(!Number.isSafeInteger(d.rev)||d.rev<1)return fail('REV_REQUIRED');if(d.rev<=top)return json({ok:false,error:'REV_NOT_NEWER',min:top+1},409);
   /* an official diff defines its game / build: its prints point here */const pr=gamePrint.check(d.prints||{});
   if(layer==='version')await register(env,'version',d.key,pr,['head','pe'],t);else await register(env,'game',d.key,pr,GAME_KINDS,t);}
- const tombstone=await profileBlock(d),guard=malware?{sql:'EXISTS(SELECT 1 FROM seed_malware_current m JOIN seed_admin_items i ON i.id=m.item_id WHERE m.artifact_key=? AND m.state=? AND m.revision=? AND m.identity_hash=? AND m.profile_hash=? AND m.item_id=? AND i.state<>? AND i.body=?)',args:[malware.artifactKey,'clean',malware.revision,malware.identityHash,malware.profileHash,malware.itemId,'deleted',malware.sourceBody]}:{sql:'EXISTS(SELECT 1 FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND body=? AND withdrawn_at IS NULL)',args:[layer,d.key,d.source,known]};await env.DB.prepare('INSERT INTO game_diffs(layer,game_key,source,body,rev,updated_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM seed_admin_items WHERE '+tombstone.sql+') AND '+guard.sql+' ON CONFLICT(layer,game_key,source) DO UPDATE SET body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at,withdrawn_at=NULL').bind(layer,d.key,d.source,JSON.stringify(d),d.rev|0,t,...tombstone.args,...guard.args).run();if(await blockedProfile(env.DB,d))return fail('SEED_DELETED',410);const stored=await env.DB.prepare('SELECT body FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND withdrawn_at IS NULL').bind(layer,d.key,d.source).first();if(!stored||canonical(JSON.parse(stored.body))!==canonical(d))return fail('TORCH_MALWARE_CHANGED',409);if(d.source==='auto')await env.DB.prepare('UPDATE auto_profile_picks SET signed_stamp=stamp WHERE layer=? AND game_key=?').bind(layer,d.key).run();
+ const tombstone=await profileBlock(d),guard=malware?{sql:'EXISTS(SELECT 1 FROM seed_malware_current m JOIN seed_admin_items i ON i.id=m.item_id WHERE m.artifact_key=? AND m.state=? AND m.revision=? AND m.identity_hash=? AND m.profile_hash=? AND m.item_id=? AND i.state<>? AND i.body=?)',args:[malware.artifactKey,'clean',malware.revision,malware.identityHash,malware.profileHash,malware.itemId,'deleted',malware.sourceBody]}:{sql:'EXISTS(SELECT 1 FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND body=? AND withdrawn_at IS NULL)',args:[layer,d.key,d.source,known]};await env.DB.prepare('INSERT INTO game_diffs(layer,game_key,source,body,rev,updated_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM seed_admin_items WHERE '+tombstone.sql+') AND '+guard.sql+' ON CONFLICT(layer,game_key,source,engine) DO UPDATE SET body=excluded.body,rev=excluded.rev,updated_at=excluded.updated_at,withdrawn_at=NULL').bind(layer,d.key,d.source,JSON.stringify(d),d.rev|0,t,...tombstone.args,...guard.args).run();if(await blockedProfile(env.DB,d))return fail('SEED_DELETED',410);const stored=await env.DB.prepare('SELECT body FROM game_diffs WHERE layer=? AND game_key=? AND source=? AND engine=? AND withdrawn_at IS NULL').bind(layer,d.key,d.source,engine).first();if(!stored||canonical(JSON.parse(stored.body))!==canonical(d))return fail('TORCH_MALWARE_CHANGED',409);if(d.source==='auto')await env.DB.prepare('UPDATE auto_profile_picks SET signed_stamp=stamp WHERE layer=? AND game_key=? AND engine=? AND stamp=?').bind(layer,d.key,engine,await sha256(essence(d))).run();
  if(d.source==='official'){if(layer==='version')await env.DB.prepare('UPDATE auto_profile_queue SET closed_at=? WHERE game_key=? AND closed_at IS NULL').bind(t,d.key).run();
-  else await env.DB.prepare("UPDATE auto_profile_queue SET closed_at=? WHERE gid=? AND kind<>'newVersion' AND closed_at IS NULL").bind(t,d.key).run();/* a build that needs its own version layer stays open */}
+  else await env.DB.prepare("UPDATE auto_profile_queue SET closed_at=? WHERE gid=? AND (?='' OR engine=?) AND kind<>'newVersion' AND closed_at IS NULL").bind(t,d.key,engine,engine).run();/* a build that needs its own version layer stays open */}
  return json({ok:true,key:d.key,layer,source:d.source},201);}
 async function withdraw(request,env,now,{json,fail,readJSON}){const body=await readJSON(request,4096);const v=body.value||{},key=String(v.key||''),source=v.source==='auto'?'auto':'official',layer=v.layer==='game'?'game':'version';if(!KEY.test(key))return fail('INVALID_KEY');
- const update=env.DB.prepare('UPDATE game_diffs SET withdrawn_at=? WHERE layer=? AND game_key=? AND source=?').bind(sec(now),layer,key,source);
+ const engine=layer==='game'&&typeof v.engine==='string'?v.engine.trim().toLowerCase():null;
+ const update=env.DB.prepare('UPDATE game_diffs SET withdrawn_at=? WHERE layer=? AND game_key=? AND source=? AND (? IS NULL OR engine=?)').bind(sec(now),layer,key,source,engine,engine);
  if(source==='auto'&&layer==='version'){
   const [job]=await env.DB.batch([env.DB.prepare("UPDATE ordinary_seed_jobs SET state='blocked' WHERE game_key=? AND state='published' AND revision=(SELECT rev FROM game_diffs WHERE layer='version' AND game_key=? AND source='auto')").bind(key,key),update]);
   if(job.meta.changes)await wakeClients(env);
