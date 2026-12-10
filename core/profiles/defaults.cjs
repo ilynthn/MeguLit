@@ -244,6 +244,12 @@ module.exports={
      splits a speaker by, core/hook-native.cjs splitSpeaker); the GDI hide of the hook DLL leaves that name to the game's plate
      (native/megulithook/MeguLitGdiHide.h Brackets / Split, via HookBridge). null = none */
   nameBrackets:null,
+  /* 2026-12-08 (女装山脈（女装山脉）, YU-RIS message stream: after Ctrl was let go, the line the game stopped on stayed in the game's own
+     text under MeguLit's until the next line) streams (RegExp on the stream name) whose hide answer never writes into the game's own
+     string (the engine blanks at its rasterizer or leaves the draw out): while the game skips, their lines are still answered hidden,
+     at once and never waiting on an embedded translation, so the line the game stops on is hidden already (native/HookBridge.cs
+     SkipKeepsHidden). [] = the kernel (E422 / E320): a skip burst's lines go back unchanged and the game draws them */
+  skipHidden:[],
  },
  /* self-check thresholds of the auto-profile layer (feat/auto-profile): a window of lines whose hide/drop/repeat/pairing
     rates decide a fallback */

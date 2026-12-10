@@ -53,6 +53,9 @@ test('hiding rules: HuneX ruby lines are blanked with their tags, skip bursts go
  assert.match(policy,/if \(Ruby\.IsMatch\(value\)\) return HideRuby\(value\);\r?\n(?:\s+\/\/[^\n]*\n)*\s+if \(\(Resource\.IsMatch\(visible\) && !Prose\.IsMatch\(visible\)\) \|\| Container\(visible\)\) return "";/,'ruby is handled before the path check that "</r>" tripped');
  assert.match(policy,/Hide\("　彼女がはじめて命に<rふ>触<\/r>れた、<rしず>厳<\/r>かな朝の出来事だ。"\) == "　+<r　>　<\/r>　+<r　　>　<\/r>　+"/,'self-test covers a two-ruby line');
  assert.match(bridge,/if\(burst&&replacement\.Length>0\)\{replacement="";/,'every engine goes back unchanged while skipping (E463)');
+ /* the one listed exception (hide.skipHidden, validation/skip-rehide.test.cjs): only a stream the profile names keeps its hide; nothing else clears burst */
+ assert.equal((bridge.match(/burst=false/g)||[]).length,1,'one exception to E463');
+ assert.match(bridge,/bool skipHidden=burst&&replacement\.Length>0&&SkipKeepsHidden\(candidate\.name\);if\(skipHidden\)\{burst=false;/,'the exception is hide.skipHidden only');
  assert.match(bridge,/text!=LastEmbedText/,'a redraw of the same line is still hidden');
  assert.match(bridge,/\{"policy",EmbedTextPolicy\.Version\}/);
  assert.match(bridge,/Convert\.ToInt32\(p\)>=EmbedTextPolicy\.Version/);

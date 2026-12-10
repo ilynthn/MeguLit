@@ -83,6 +83,7 @@ const settingNames = {
  'hide.glyphAfterLine':'整句画完后成批画的字（选项、名牌）不再顺带隐藏',
  'hide.nameChannel':'说话人名字的来源（隐藏层据此保留游戏名牌）',
  'hide.nameBrackets':'台词行首包住名字的括号',
+ 'hide.skipHidden':'快进时仍隐藏原文的文本流（停下那句不露原文）',
  'hide.gpuBodyRecheck':'出字完成后复核 GPU 台词坐标',
  'selfCheck.window':'自检取样行数',
  'selfCheck.minLines':'自检最少行数',
