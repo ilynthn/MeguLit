@@ -1,45 +1,63 @@
-新增和优化
+## 修复
+- Fate/stay night REMASTERED（命运之夜 重制版）等民间汉化版：「切换到日文」不再把需要 Steam 的原版程序换进汉化目录；已经被换掉的，下次从 MeguLit 启动会先自动还原原来的文件
+- Ren'Py 游戏注入后存档报错（PicklingError）修好了
+- 设置文件带 BOM 时不再读成空白；新装时文字设置每存一次注音下移、译文间距变小的问题修好了
+- 主窗口全屏不再留下一条白边；标记下划线宽度调到 1 以下时粗细会跟着变
+- 快进松开后停下的那一句不再露出原文
+- GARbro 解包缓存不再越涨越大，2 GB 上限真正生效
 
-- 设置整体重新设计：左侧按用途分成「看起来 / 游戏里 / 翻译与查词 / 学习 / 书架与游戏库 / 账号与数据」六组，每页顶上一句话说明管什么、在哪里生效；搜索结果显示所在位置，点进去会闪一下那一项；旧位置会自动跳到新位置
-- 改了看不出效果的设置都加了即时预览：界面配色和字体的小预览窗、主页背景实时预览、每个特效点一下就演示、翻译「试译」、文字与注音拖滑条时标出它改的地方、阅读框位置可以直接在画面上拖、查词高亮颜色、Anki 卡片正反面、语音改语速音量自动试听等
-- 翻译页改成引擎卡片（免费 / 自带密钥 / 本地模型），连接设置只显示需要填的，试译顺便测试连接
-- 「内嵌与 Hook」和「沉浸模式」合成「读取与显示」；「位置与 OCR」改为「阅读框位置」；游戏内面板先选面板再选背景样式，只显示用得到的滑条
-- Alt+T 外观：背景图不再有「油画感」，顶部三张卡改成面板实时缩略图并用来选择要调的面板
-- 个人主页改成独立页面，共享与隐私开关能即时看到别人看到的样子
-- 卡面墙只保留挂墙样式，随窗口宽度自适应
-- 开屏公告「当前版本不再提示」和弹窗按钮统一成毛玻璃样式，按钮悬停发光不再被弹窗边缘截断
-- 发现页成为小说家吧的结果补上封面
+## 读游戏和隐藏原文
+- 更多引擎能把名字牌、选项、回想也交给 MeguLit 在原位置画：KiriKiri（含柚子社系）、YU-RIS、CMVS、Softpal、Majiro、NScripter、RealLive、SiglusEngine、Artemis、Unity、RPG Maker MV/MZ、TyranoScript（这些都默认关闭，在游戏设置里打开）
+- 设置 → 读取与显示 新增「名字牌也换成 MeguLit 的字」总开关，打开后名字也能点
+- yuzu 模拟器上的 NS 游戏可以各自进游戏库、从库里直接启动；ときめきメモリアル Girl's Side 4th Heart（心跳回忆 女生版4）可以隐藏原文
+- 新版 NW.js 游戏（RPG Maker MZ 等）以前连不上页面，现在能读了；穢翼のユースティア（秽翼的尤斯蒂娅）零售版、Monochrome Empire 体験版、CatSystem2 2023 年的作品读得出台词了
 
-修复
+## 翻译与游戏档案
+- 「用翻译模型完善游戏档案」默认打开，上限按字数算并带实时预览；全年龄作品会从 Bangumi 自动填角色中文名；完善过的档案可以共享，别人用不再花 token
+- 参考前文改按字数截断，费用预估用服务商返回的实际用量
+- 各翻译引擎的密钥写清了叫什么、去哪申请
 
-- 主页「背景变暗」拉到 0 时背景终于能变亮
-- 网页书源（用户自己添加的站点）以管理员身份运行时打不开、提示「无法连接书源」；连不上时会说明具体原因
-- 素晴らしき日々 ～不連続存在～（素晴之日）片头独白重新有阅读层、点读和译文
-- 开机自动提权的计划任务改按 Windows 账户编号注册，中文用户名也能成功，失败时不再反复锁住安装目录
-- Alt+T 拖滑条时数值不再显示在上一行；热键页字号跟随界面尺寸
+## 书架和阅读器
+- 网文中日对照重做：逐句对上，不再混进页面里藏着的重复段落；可以导入自己手上的汉化（TXT / EPUB / DOCX / 网页另存）
+- 小说没有汉化时可以用自己配置的翻译 API 翻；书本视图翻页改成跟手卷页
+- 普通文档每屏一到四页可选，三种视图都能调整体大小；正文可以拖选查短语
+- 漫画：日文原版和汉化版逐页匹配，按住或点按随时切换对照
 
-本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复
+## 界面与速度
+- 设置里的预览都换成真实界面（游戏内面板、主页背景、Alt+T 外观）；背景细线改成一个全局设置；滑块进度条跟着数值走
+- 2000 部游戏时首页从 3 秒降到 0.5 秒；词典首查和第一句更快；数据库读写更快
+
+本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复 (´･ω･`)
 
 ---
 
-New and improved
+## Fixes
+- Fate/stay night REMASTERED and other fan-translated releases: "Switch to Japanese" no longer copies a Steam-only original program into the translated folder; folders already affected are restored automatically the next time the game starts from MeguLit
+- Ren'Py games no longer fail to save (PicklingError) after MeguLit attaches
+- Settings files with a BOM are read correctly; text settings no longer drift each time they are saved on a fresh install
+- Fullscreen no longer leaves a white strip; underline widths below 1 now change the thickness
+- The line you stop on after releasing fast-forward no longer shows the original text
+- The GARbro unpack cache now stays within its 2 GB limit
 
-- Settings redesigned: the sidebar is grouped by purpose (Look / In game / Translation & lookup / Study / Shelf & library / Account & data), every page says what it changes and where, search shows where each result lives and flashes it, and old locations redirect
-- Settings whose effect you can't see now preview live: a mini window for colours and fonts, a live home background preview, a demo for every effect, a test-translate button, guides on the text preview, draggable reading-box areas, highlight colours, Anki card front and back, and voice speed and volume playing a sample
-- Translation is now engine cards (free / your own key / local model), with only the fields each needs and a test-translate that also checks the connection
-- 内嵌与 Hook and 沉浸模式 merged into 读取与显示; 位置与 OCR is now 阅读框位置; the in-game panel page picks a panel, then a background style, and shows only the sliders it uses
-- Alt+T appearance: the panel background no longer looks like an oil painting, and the three cards are live panel thumbnails that select which panel you adjust
-- The profile is its own page, and each sharing switch previews what others will see
-- The card wall keeps only the hanging layout and fits the window width
-- The start notice's "don't show again" and dialog buttons use the glass style, and the hover glow is no longer clipped
-- Shousetsuka ni Narou results in Discover get covers
+## Reading games and hiding the original
+- More engines can hand name plates, choices and backlog to MeguLit to draw in place: KiriKiri (incl. Yuzusoft titles), YU-RIS, CMVS, Softpal, Majiro, NScripter, RealLive, SiglusEngine, Artemis, Unity, RPG Maker MV/MZ, TyranoScript (all off by default, turn on per game)
+- New master switch under Settings → Reading & display to draw name plates with MeguLit too; names become clickable
+- Switch games on yuzu each get their own library entry and launch straight from it; Tokimeki Memorial Girl's Side 4th Heart can hide its original text
+- Newer NW.js games (RPG Maker MZ and others) now connect; the retail Aiyoku no Eustia, the Monochrome Empire trial and 2023 CatSystem2 titles now read their lines
 
-Fixes
+## Translation and game profiles
+- "Complete the game profile with the translation model" is on by default, with a character budget and live preview; all-ages titles fill in Chinese character names from Bangumi; completed profiles can be shared so others spend no tokens
+- Previous-lines context is capped by characters, and cost estimates use the provider's reported usage
+- Each translation engine's key is explained, with where to get it
 
-- The home background now actually brightens when 背景变暗 is set to 0
-- Website book sources you add failed to open when MeguLit runs as administrator; connection failures now say why
-- Subarashiki Hibi ~Furenzoku Sonzai~: the opening monologue has the reading layer, lookup and translation again
-- The auto-elevation task registers by Windows account ID, works with Chinese account names, and no longer re-locks the install folder after a failure
-- Alt+T slider values no longer show on the row above; the hotkey page follows the UI size
+## Bookshelf and reader
+- Web-novel Japanese/Chinese pairing rebuilt: lines match one to one without hidden duplicate paragraphs; import your own translation (TXT / EPUB / DOCX / saved web pages)
+- Novels without a translation can use your own translation API; book view turns pages with a paper curl that follows the pointer
+- Documents show one to four pages per screen and all three views can be resized; drag-select text to look up phrases
+- Manga: Japanese and translated editions matched page by page, hold or tap to compare
 
-Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it
+## Interface and speed
+- Previews in Settings now show the real interface (in-game panels, home background, Alt+T look); background lines are one global setting; slider fills follow their values
+- Home loads in 0.5 s instead of 3 s with 2000 games; first dictionary lookup and first line are faster; database reads and writes are faster
+
+Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it (´･ω･`)
