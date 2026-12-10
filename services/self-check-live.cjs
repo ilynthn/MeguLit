@@ -37,7 +37,7 @@ function readMode(reader,reason){try{const g=reader.gal;if(g&&!g.textEffectsHold
    gate step-down, always last so a game that broke here can always fall back). choose() still names the deciding one (reason,
    read mode, whether to calibrate). */
 function admittedStored(s){return auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}}).eligible?s.stored:null;}
-function profileInput(s,sh){const out={...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedTrialRevision'])delete out[k];
+function profileInput(s,sh){const out={...(s.input||{})};for(const k of ['sharedGame','shared','auto','officialGame','official','officialGameRev','officialRev','sharedGameRev','sharedRev','stepDown','match','prints','verifiedLocal','verifiedTrialRevision','user'])delete out[k];
  if(/^[0-9a-f]{64}$/.test(String(s.key||'')))out.exeSha256=s.key;
  /* the relay's two layers, each official or agreed (services/auto-profile-feed.cjs layer) */
  if(sh){if(sh.torchBound && sh.capabilityStatus)out.verifiedTrialRevision=sh.version?.rev;const put=(p,field)=>{if(!p||!p.settings)return;const f=(p.source==='official'?'official':'shared')+field;out[f]=p.settings;
@@ -61,6 +61,8 @@ function inputOf(s){const st=admittedStored(s),sh=feed.forExe(s.shared,s.key,s.i
  else if(st?.settings&&verifiedLocal(s))out.verifiedLocal=st.settings;
  else if(st?.settings&&!seedOk)out.auto=st.settings;
  if(s.confirmedPresentation)out.confirmedPresentation=s.confirmedPresentation;
+ /* the engine switches the player turned on for this exe (游戏详情 → 游戏设置 · 原位显示), read when the exe key was bound */
+ if(s.user)out.user=s.user;
  if(s.confirmedPresentation)out.auto={...out.auto,page:{...out.auto?.page,presentation:s.confirmedPresentation}};
  return out;}
 function applyLayer(s){try{const p=require('../core/owner-tests.cjs').apply(Profiles.profileFor(inputOf(s)),s.reader.gal?.hooks?.ownerTestGrant,{exe:s.exe,engine:s.profile?.engine});s.profile=p;/* Cardinal's tape keeps the lines this game's rules replay */require('../core/cardinal/tape.cjs').keep(p.cardinal?.lines);s.reader.gal?.setGameProfile?.(p,s.input);}catch{}}
@@ -98,7 +100,7 @@ function start(reader,exe,profile=null,input=null,options={}){stop();profile=pro
  if(known)bindKey(s,known);
  else auto.exeKey(reader.root,exe).then(k=>{if(live!==s||!k)return;bindKey(s,k);applyLayer(s);}).catch(()=>{});
  return s;}
-function bindKey(s,key){const {reader}=s;s.key=key;const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
+function bindKey(s,key){const {reader}=s;s.key=key;s.user=require('./engine-options.cjs').layer(reader.root,key);const script=require('./original-text.cjs').contributionScript(reader.root,s.exe,reader.gameId);s.script=script;s.prints={exe:key,script};s.confirmedPresentation=require('./presentation.cjs').read(reader.root,key,script);s.stored=auto.load(reader.root,key,script);
  const admission=auto.calibrationAdmission(s.stored,{thresholds:s.profile?.selfCheck||{}});
  if(!admission.eligible){s.stored=null;s.calibrationPending=admission.missing;hookTrace(reader,'selfCheck calibration pending key='+key+' missing='+admission.missing.join(','));reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'calibrationPending',key,reason:'观测不足，等待重新校准',missing:admission.missing});}
  s.calibrated=!!s.stored;if(s.stored)s.check.recording=null;

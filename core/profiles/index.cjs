@@ -130,7 +130,8 @@ function apply(profile,layer,name){const meta={application:profile.application,v
      core <- engine <- game (repo) <- shared-game / shared (relay, the players' agreed diff: game layer, then this exe's
      version layer) <- auto (this PC's calibration)
      <- official-game (relay, our signed diff for every version of the game) <- official (relay, our signed diff of this exe
-     version) <- stepdown (this PC's gate step-down: always last, so a
+     version) <- user (the engine switches the player turned on for this exe in its detail page, services/engine-options.cjs)
+     <- stepdown (this PC's gate step-down: always last, so a
      game that broke here can always fall back)
    Layers from outside the repo are data: input.sharedGame / shared / auto / officialGame / official / stepDown are settings objects
    (services/self-check-live.cjs inputOf picks them; the signed documents are checked by services/auto-profile-feed.cjs).
@@ -143,7 +144,7 @@ function copyPrints(input){const exe=String(input.exe||'');if(!exe||!path.isAbso
  const pack=GP.mainPack(dir);if(pack)try{out.pack=GP.headTail(pack,1<<20);}catch{}
  try{out.data=GP.dataPrint(dir,require('../../services/original-engines/registry.cjs').readersFor(dir));}catch{}
  printMemo.set(k,out);return out;}
-const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['stepDown','stepdown']];
+const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
   let s=clone(DEFAULTS);const layers=['core'],rejected=[];if(eng){s=merge(s,clone(eng.settings||{}));layers.push('engine');}
@@ -184,7 +185,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(['adv','nvl','mixed'].includes(input.confirmedPresentation)){s.page.presentation=input.confirmedPresentation;owners.set('page.presentation','personal');}
  if(process.env.MEGULIT_DIAG_GPU_DRAW==='0')s.diagnostics.gpuDrawProbe=false;
  const keysFor=layer=>[...owners].filter(([,owner])=>owner===layer).map(([key])=>key);
- const application={values:Object.fromEntries([...owners.keys()].map(key=>[key,get(s,key,null)])),layers:[...revisions].map(([layer,revision])=>({layer,revision:revision||null,keys:keysFor(layer)})),personal:[...keysFor('personal'),...keysFor('auto'),...keysFor('verified-local'),...keysFor('stepdown')]};
+ const application={values:Object.fromEntries([...owners.keys()].map(key=>[key,get(s,key,null)])),layers:[...revisions].map(([layer,revision])=>({layer,revision:revision||null,keys:keysFor(layer)})),personal:[...keysFor('personal'),...keysFor('user'),...keysFor('auto'),...keysFor('verified-local'),...keysFor('stepdown')]};
  const exe=/^[0-9a-f]{64}$/.test(String(input.exeSha256||''))?String(input.exeSha256):'';
  /* how the game was recognised, most exact first (docs/diff-layers.md): input.match is the relay's ('exe' | 'bin' | 'game:<basis>');
     else the repo game file's ('exe' when it lists this exe hash, game:<why> otherwise); else 'engine' or 'none' */

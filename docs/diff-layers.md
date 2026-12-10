@@ -36,7 +36,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 - 配对数据按语言对分：`megulit.lines` 带 `source` / `target`（BCP 47），一部游戏可以有多份（ja→zh-Hans、en→zh-Hans、en→ja）
 - 学习模式（jp-learning / en-learning）是客户端维度，不进 seed；seed 只描述游戏和它的语言
 
-**层顺序**（全部叠加，后面盖前面）：内核 ← 引擎差分 ← 仓库游戏文件 / skeleton seed ← 共享自动·游戏层 ← 共享自动·版本层 ← 本机校准 ← 官方·游戏层（内置 seed 或下发，rev 更高的下发覆盖内置）← 官方·版本层（同上）← 本机退档
+**层顺序**（全部叠加，后面盖前面）：内核 ← 引擎差分 ← 仓库游戏文件 / skeleton seed ← 共享自动·游戏层 ← 共享自动·版本层 ← 本机校准 ← 官方·游戏层（内置 seed 或下发，rev 更高的下发覆盖内置）← 官方·版本层（同上）← 用户开关（游戏详情页「游戏设置 · 原位显示」）← 本机退档
 
 **认游戏**：①`exe` → ②`head`/`pe` → ③`pack`/`script`/`steam`/`vndb`/`title`（加上 seed `builds`、`match` 名字）→ ④`engine`。版本层只在 ①② 用（① 时 key 必须是这个 exe），游戏层任一级都用；② ③ 命中的下发差分是候选，第一个自检窗口不过线就拒用并上报。trace：`profile <gameKey> match=exe|head|pe|game:<依据>|engine|none exe=<前8位> layers=… engine=…`
 
@@ -64,6 +64,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 | 本机校准 | `data/config/auto-profiles/<key>.json`（`core/auto-profile.cjs`） | `auto` |
 | 官方·游戏层 | 内置 `The Seed/<engine>/<gameId>/game.json`（`seed-game`），或 relay 下发、我们签名、rev 更高的（`official-game`） | `seed-game` / `official-game` |
 | 官方·版本层 | 内置 `The Seed/…/versions/<exe>.json`（`seed`），或 relay 下发、rev 更高的（`official`） | `seed` / `official` |
+| 用户开关 | 游戏详情页「游戏设置 · 原位显示」按当前引擎列出的开关，按 exe 存 `data/config/user-layers/<exe SHA-256>.json`（`services/engine-options.cjs`，只用 defaults.cjs 已有的键） | `user` |
 | 本机退档 | 自检闸门在这台电脑上看到这个 exe 坏了（只记诊断 + 提示，不切读模式） | `stepdown` |
 
 引擎识别结果（如 `Unity (Utage)`）或作品 Seed 的 `ext.framework` 可指定同目录下声明 `parent` 的框架差分。它位于父引擎和作品之间，记录为 `engine-<框架>`。

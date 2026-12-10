@@ -638,6 +638,9 @@ async function dispatch(request,runtime=null) {
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
         return await reader.v4('anki',{dictionary:true,text:word,start:0,end:[...word].length,sentence:String(request.sentence||'').slice(0,1000),translation:String(request.translation||'').slice(0,1000),...require('./learning-books.cjs').source(db,request.bookId)});}
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
+      /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
+      case 'game_engine_options':case 'game_engine_options_save':{const game=require('./store.cjs').games(db,root).find(g=>g.id===String(request.id));if(!game)throw Error('GAME_NOT_FOUND');
+        const options=require('./engine-options.cjs');return request.action==='game_engine_options'?options.read(root,game):options.save(root,game,request.values);}
       case 'game_detail':await require('./background-games.cjs').foreground();return require('./game-detail.cjs').detail(db,root,String(request.id),request.locale);
       case 'home_lines':return require('./home-lines.cjs').list(db,root,String(request.id),{query:request.query,limit:request.limit});
       case 'home_lines_save':return {chosen:require('./home-lines.cjs').save(root,String(request.id),request.lines)};
