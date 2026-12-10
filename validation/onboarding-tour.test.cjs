@@ -68,6 +68,22 @@ test('the tour shows at the first five game launches, once per launch, and not a
  });
 });
 
+test('a replacement game process resumes the current tutorial card',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
+ await withReader(async({cdp,launch,tour})=>{
+  await launch('launcher|1');
+  assert.equal((await tour())?.step,'capsule');
+  await cdp.evaluate("window.__megulitChinese.toggleGalMenu()");
+  await sleep(1000);
+  assert.equal((await tour())?.step,'hotkey');
+  await launch('game|2');
+  assert.equal((await tour())?.step,'hotkey','the replacement process resumes at Alt+T');
+  await cdp.evaluate("document.querySelector('.mg-tour-skip').click()");
+  await sleep(600);
+  await launch('game|3');
+  assert.equal(await tour(),null);
+ });
+});
+
 test('before any dialogue (title screen) the click-a-word and drag steps do not trap the tour',{skip:!hasEdge&&'Edge not installed',timeout:120000},async()=>{
  await withReader(async({cdp,launch,tour})=>{
   /* the two line steps come first here, and the line is empty as on a title screen */
