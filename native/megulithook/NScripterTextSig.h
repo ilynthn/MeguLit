@@ -156,6 +156,101 @@ namespace NScripterTextSig
     return true;
   }
 
+  // ---- the choice routines ----
+  // cell(this, text, int *x, int *y, colour) draws a string at a cell of the text window: a coordinate below zero is pixels,
+  // otherwise `x * pitchX + originX`. That conversion, for x then y, is the signature (the same bytes in every build but the
+  // five globals): it gives the routine (the SEH prologue before it) and where the window's grid is kept.
+  // select(this, count, x, y, char **texts) is the one routine that calls cell at least three times and whose own return is
+  // `ret 10h`; it has no exception frame, so it starts `sub esp,imm32` on a 16-byte boundary.
+  struct Choice
+  {
+    uint32_t cell = 0, select = 0, selectEnd = 0;                              // routines
+    uint32_t pitchX = 0, originX = 0, pitchY = 0, originY = 0, screenH = 0;    // addresses of the grid's globals (int each)
+  };
+  constexpr size_t CellBack = 0x400, SelectBack = 0x1000, SelectTail = 0x400, GridSize = 68;
+  inline bool Grid(const uint8_t *b, size_t size, size_t i, Choice *c)
+  {
+    // -1 any byte, -2..-6 a global's address (4 bytes)
+    static const int p[] = {0x8b, 0x02, 0x3b, 0xc7, 0x7d, 0x04, 0xf7, 0xd8, 0xeb, 0x0d, 0x0f, 0xaf, 0x05, -2, 0x03, 0x05, -3, 0x89, 0x44, 0x24, -1, 0x8b, 0x84, 0x24, -1, -1, -1, -1,
+                            0x8b, 0x28, 0x3b, 0xef, 0x7d, 0x04, 0xf7, 0xdd, 0xeb, 0x0d, 0x0f, 0xaf, 0x2d, -4, 0x03, 0x2d, -5, 0x39, 0x3d, -1, -1, -1, -1, 0xa1, -6};
+    if (i + GridSize > size) return false;
+    size_t k = i;
+    for (int v : p)
+    {
+      if (v >= 0) { if (b[k] != v) return false; k++; }
+      else if (v == -1) k++;
+      else { const uint32_t a = U32(b + k); (v == -2 ? c->pitchX : v == -3 ? c->originX : v == -4 ? c->pitchY : v == -5 ? c->originY : c->screenH) = a; k += 4; }
+    }
+    return true;
+  }
+  inline size_t SehStart(const uint8_t *b, size_t size, size_t from, size_t back)
+  {
+    for (size_t k = from; k + back > from; k--) { if (Seh(b, size, k) && k + SehSize + 2 <= size && b[k + SehSize] == 0x81 && b[k + SehSize + 1] == 0xec) return k; if (!k) break; }
+    return size;
+  }
+  inline bool FindChoice(const Window *w, int windows, Choice *out, const char **why)
+  {
+    Choice found; int grids = 0;
+    for (int s = 0; s < windows; s++)
+      for (size_t i = 0; i + GridSize <= w[s].size; i++)
+      {
+        if (w[s].bytes[i] != 0x8b || w[s].bytes[i + 1] != 0x02) continue;
+        Choice g;
+        if (!Grid(w[s].bytes, w[s].size, i, &g)) continue;
+        const size_t start = SehStart(w[s].bytes, w[s].size, i, CellBack);
+        if (start == w[s].size) continue;
+        g.cell = w[s].va + (uint32_t)start; found = g; grids++;
+      }
+    if (grids != 1) { if (why) *why = grids ? "more than one cell routine" : "no cell routine"; return false; }
+    // callers of cell, grouped by the routine they are in
+    struct Caller { uint32_t start; int calls; int window; size_t last; } callers[32]; int n = 0;
+    for (int s = 0; s < windows; s++)
+    {
+      const uint8_t *b = w[s].bytes; const size_t size = w[s].size;
+      for (size_t k = 0; k + 5 <= size; k++)
+      {
+        if (b[k] != 0xe8 || w[s].va + (uint32_t)k + 5 + U32(b + k + 1) != found.cell) continue;
+        size_t start = SehStart(b, size, k, SelectBack);
+        size_t plain = size;
+        for (size_t q = k - ((w[s].va + k) & 15); q + SelectBack > k; q -= 16) { if (q + 6 <= size && b[q] == 0x81 && b[q + 1] == 0xec && b[q + 4] == 0 && b[q + 5] == 0) { plain = q; break; } if (q < 16) break; }
+        if (start == size || (plain != size && plain > start)) start = plain;
+        if (start == size) continue;
+        const uint32_t va = w[s].va + (uint32_t)start;
+        int at = -1; for (int i = 0; i < n; i++) if (callers[i].start == va && callers[i].window == s) at = i;
+        if (at < 0) { if (n == 32) continue; at = n++; callers[at] = Caller{va, 0, s, k}; }
+        callers[at].calls++; callers[at].last = k;
+      }
+    }
+    int selects = 0;
+    for (int i = 0; i < n; i++)
+    {
+      if (callers[i].calls < 3) continue;
+      const uint8_t *b = w[callers[i].window].bytes; const size_t size = w[callers[i].window].size;
+      size_t end = 0;
+      for (size_t q = callers[i].last; q + 4 <= size && q < callers[i].last + SelectTail; q++)
+      {
+        if (b[q] == 0xc2 && b[q + 2] == 0x00 && b[q + 3] == 0xcc) { if (b[q + 1] == 0x10) end = q + 3; break; } // the routine's own return: the first one followed by padding
+        if (b[q] == 0xc3 && b[q + 1] == 0xcc) break;
+      }
+      if (!end) continue;
+      found.select = callers[i].start; found.selectEnd = w[callers[i].window].va + (uint32_t)end; selects++;
+    }
+    if (selects != 1) { if (why) *why = selects ? "more than one select routine" : "no select routine"; return false; }
+    *out = found;
+    return true;
+  }
+  // one option on the game's canvas: the cell (or pixel, when negative) the routine was given, and its length in bytes
+  struct Box { int x, y, w, h; };
+  inline Box OptionBox(int cx, int cy, size_t bytes, int pitchX, int originX, int pitchY, int originY)
+  {
+    Box r;
+    r.x = cx < 0 ? -cx : cx * pitchX + originX;
+    r.y = cy < 0 ? -cy : cy * pitchY + originY;
+    r.w = (int)(bytes / 2) * pitchX;
+    r.h = pitchY;
+    return r;
+  }
+
   // ---- one piece of a text line ----
   enum Kind : uint8_t { Command = 0, Char = 1, Reading = 2 }; // Reading: a character of a ruby reading (between / and ) )
   struct Tok { uint16_t at, n; Kind kind; };

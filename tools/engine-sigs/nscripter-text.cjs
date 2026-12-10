@@ -59,6 +59,32 @@ function find(image){
  if(hits.length!==1)return {ok:false,reason:hits.length?hits.length+' text routines':(why[0]||'no text switch')};
  return {ok:true,...hits[0]};
 }
+/* ---- the choice routines ----
+   cell(this, text, int *x, int *y, colour) draws a string at a cell of the text window: a coordinate below zero is pixels,
+   otherwise `x * pitchX + originX`. That conversion, for x then y, is the signature (the same bytes in every build but the
+   five globals): it gives the routine (the SEH prologue before it) and where the window's grid is kept. select(this, count,
+   x, y, char **texts) is the one routine that calls cell at least three times and returns with `ret 10h`. */
+const GRID=[0x8b,0x02,0x3b,0xc7,0x7d,0x04,0xf7,0xd8,0xeb,0x0d,0x0f,0xaf,0x05,'pitchX',0x03,0x05,'originX',0x89,0x44,0x24,null,0x8b,0x84,0x24,null,null,null,null,
+ 0x8b,0x28,0x3b,0xef,0x7d,0x04,0xf7,0xdd,0xeb,0x0d,0x0f,0xaf,0x2d,'pitchY',0x03,0x2d,'originY',0x39,0x3d,null,null,null,null,0xa1,'screenH'];
+const GRID_SIZE=GRID.reduce((n,v)=>n+(typeof v==='string'?4:1),0),CELL_BACK=0x400,SELECT_BACK=0x1000,SELECT_TAIL=0x400;
+function grid(b,i){const out={};let k=i;for(const v of GRID){if(typeof v==='string'){out[v]=b.readUInt32LE(k);k+=4;}else{if(v!==null&&b[k]!==v)return null;k++;}}return out;}
+const prologue=(b,from,back)=>{for(let k=from;k>=0&&k>from-back;k--)if(seh(b,k)&&b[k+SEH.length]===0x81&&b[k+SEH.length+1]===0xec)return k;return -1;};
+function findChoice(image){
+ const grids=[];
+ for(const c of image.code){const b=c.bytes;for(let i=0;i+GRID_SIZE<=b.length;i++){if(b[i]!==0x8b||b[i+1]!==0x02)continue;const g=grid(b,i);if(!g)continue;const start=prologue(b,i,CELL_BACK);if(start<0)continue;grids.push({cell:c.va+start,gridAt:c.va+i,...g});}}
+ if(grids.length!==1)return {ok:false,reason:grids.length?grids.length+' cell routines':'no cell routine'};
+ const g=grids[0],callers=new Map();
+ /* a caller without an exception frame starts `sub esp,imm32` (a frame under 64 KB) on a 16-byte boundary */
+ const plain=(b,va,from,back)=>{for(let k=from-((va+from)&15);k>=0&&k>from-back;k-=16)if(b[k]===0x81&&b[k+1]===0xec&&b[k+4]===0&&b[k+5]===0)return k;return -1;};
+ for(const c of image.code){const b=c.bytes;for(let k=0;k+5<=b.length;k++){if(b[k]!==0xe8||((c.va+k+5+b.readInt32LE(k+1))>>>0)!==g.cell)continue;const a=prologue(b,k,SELECT_BACK),p=plain(b,c.va,k,SELECT_BACK),start=Math.max(a,p);if(start<0)continue;const e=callers.get(c.va+start)||{start,calls:[],b,va:c.va};e.calls.push(k);callers.set(c.va+start,e);}}
+ const selects=[];
+ for(const [va,e] of callers){if(e.calls.length<3)continue;const last=e.calls[e.calls.length-1];/* the routine's own return: the first one followed by padding */
+  let end=-1;for(let q=last;q+4<=Math.min(e.b.length,last+SELECT_TAIL);q++){if(e.b[q]===0xc2&&e.b[q+2]===0x00&&e.b[q+3]===0xcc){if(e.b[q+1]===0x10)end=q+3;break;}if(e.b[q]===0xc3&&e.b[q+1]===0xcc)break;}
+  if(end>0)selects.push({select:va,selectEnd:e.va+end,calls:e.calls.length});}
+ if(selects.length!==1)return {ok:false,reason:selects.length?selects.length+' select routines':'no select routine'};
+ return {ok:true,...g,...selects[0]};
+}
+const rvaChoice=(image,f)=>({cell:f.cell-image.base,select:f.select-image.base,selectEnd:f.selectEnd-image.base,pitchX:f.pitchX-image.base,originX:f.originX-image.base,pitchY:f.pitchY-image.base,originY:f.originY-image.base,screenH:f.screenH-image.base});
 /* ---- where the routine starts drawing a piece (horizontal text) ----
    x = column * pitchX + originX, y = row * pitchY + originY, all globals; the branch is taken when the vertical-text flag is 0.
    Before it the routine reads the canvas width (the height is the int after it) and loads originY; before CreateFontA it
@@ -77,7 +103,7 @@ function penOf(b,start,end){
 }
 const PEN_KEYS=['tate','col','row','pitchX','originX','pitchY','originY','canvasW','fontH'];
 const rva=(image,f)=>({show:f.show-image.base,end:f.end-image.base,glyph:f.glyph.at-image.base,glyphReg:f.glyph.reg,ruby:f.ruby.va-image.base,rubyGlyph:f.ruby.glyph-image.base,...(f.pen?{pen:Object.fromEntries(PEN_KEYS.map(k=>[k,f.pen[k]-image.base]))}:{})});
-function scanFile(file){const image=imageOf(fs.readFileSync(file)),f=find(image);return f.ok?{ok:true,base:image.base,...rva(image,f)}:f;}
+function scanFile(file){const image=imageOf(fs.readFileSync(file)),f=find(image);if(!f.ok)return f;const c=findChoice(image);return {ok:true,base:image.base,...rva(image,f),choice:c.ok?rvaChoice(image,c):{ok:false,reason:c.reason}};}
 
 /* ---- one piece of a text line -> what the player reads, and the piece again with other characters ----
    tokens: {t:'c',at,n:2} a two-byte character; {t:'x',at,n} a command kept byte for byte. `ruby` marks characters of a
@@ -100,5 +126,5 @@ function tokens(piece){
 /* the text of the piece: its characters without commands and without ruby readings (Shift-JIS bytes) */
 function textOf(piece){return Buffer.concat(tokens(piece).filter(t=>t.t==='c'&&!t.reading).map(t=>piece.subarray(t.at,t.at+t.n)));}
 
-module.exports={CONTROLS,TABLE,RUBY_SPAN,PEN_KEYS,find,imageOf,windowsImage,scanFile,rva,tokens,textOf};
+module.exports={CONTROLS,TABLE,RUBY_SPAN,PEN_KEYS,GRID_SIZE,SELECT_TAIL,findChoice,rvaChoice,find,imageOf,windowsImage,scanFile,rva,tokens,textOf};
 if(require.main===module)for(const f of process.argv.slice(2))console.log(JSON.stringify({file:f,...scanFile(f)}));

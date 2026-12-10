@@ -16,6 +16,12 @@
 //    rewritten, so no build's code page and no length can break its click waits or page breaks.
 //  - the ruby routine, when the text routine calls it for a hidden piece: its one TextOutA draws nothing either. The
 //    lookback calls the same routine from elsewhere and is never touched.
+//  - the choices of select / selgosub / selnum, when the build's choice routines are found too: while the reader hides the
+//    game's text (nscripterHide=1), the choice routine draws blanks of the same length (its hit areas are counted in
+//    characters, so they stay) and each option is reported with its place on the game's canvas as a row of the engine-neutral
+//    channel, "ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<menu>.<index> x= y= size= canvas=WxH hidden= text=",
+//    and "ev=gone" for each when the routine returns (core/engine-text-rows.cjs draws them). An option the game drew itself is
+//    reported hidden=0 and never drawn a second time.
 // Switched off again (key gone, control file gone), the hooks stay and pass everything through.
 #pragma once
 #include "NScripterTextSig.h"
@@ -30,6 +36,18 @@ namespace NScripterText
   inline volatile LONG Started = 0, On = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0;
   inline long NotDrawn = 0;
   inline DWORD Said = 0;
+  inline NScripterTextSig::Choice C;
+  inline bool HasChoice = false;
+  constexpr int MaxOptions = 16, MaxOption = 120; // bytes of one option; a longer menu is left to the game
+  struct Menu
+  {
+    bool open, hide; int n, placed; long id;
+    const char *texts[MaxOptions]; char blank[MaxOptions][MaxOption + 2]; bool told[MaxOptions], shown[MaxOptions];
+  };
+  inline Menu M = {};
+  inline uintptr_t SelectReturn = 0;
+  inline long MenuSeq = 0;
+  inline const char *ChoiceWhy = "";
 
   inline BOOL WINAPI NoTextOut(HDC, int, int, LPCSTR, int) { return TRUE; }
 
@@ -126,6 +144,88 @@ namespace NScripterText
     if (InterlockedCompareExchange(&RubyHidden, 0, 0)) s->stack[4] = 0;
   }
 
+  inline std::string Utf8(const char *text, int bytes)
+  {
+    const int n = MultiByteToWideChar(932, 0, text, bytes, nullptr, 0);
+    if (n <= 0) return {};
+    std::wstring w(n, L'\0');
+    MultiByteToWideChar(932, 0, text, bytes, &w[0], n);
+    const int m = WideCharToMultiByte(CP_UTF8, 0, w.data(), n, nullptr, 0, nullptr, nullptr);
+    std::string out(m, '\0');
+    if (m) WideCharToMultiByte(CP_UTF8, 0, w.data(), n, &out[0], m, nullptr, nullptr);
+    return out;
+  }
+  static void SelectLeave();
+  // entry of select(this, count, x, y, texts): [esp] return address, [esp+4] count, [esp+16] the options
+  inline void SelectEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    M.open = false;
+    if (!InterlockedCompareExchange(&On, 0, 0)) return;
+    const int n = (int)s->stack[1];
+    auto texts = (const char **)s->stack[4];
+    if (n < 1 || n > MaxOptions || !texts) return;
+    Menu m = {};
+    for (int i = 0; i < n; i++)
+    {
+      const size_t len = texts[i] ? strnlen(texts[i], MaxOption + 1) : 0;
+      if (!len || len > MaxOption || (len & 1)) return; // an option is two-byte characters; anything else is left to the game
+      m.texts[i] = texts[i];
+      for (size_t k = 0; k < len; k += 2) { m.blank[i][k] = (char)0x81; m.blank[i][k + 1] = (char)0x40; }
+      m.blank[i][len] = 0;
+    }
+    m.open = true;
+    m.hide = InterlockedCompareExchange(&SourceHide, 0, 0) != 0;
+    m.n = n;
+    m.id = ++MenuSeq;
+    M = m;
+    SelectReturn = s->stack[0];
+    s->stack[0] = (uintptr_t)&SelectLeave;
+  }
+  // entry of cell(this, text, int *x, int *y, colour), called by select for an option (first draw and every highlight)
+  inline void CellEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    if (!M.open) return;
+    const uintptr_t from = s->stack[0];
+    if (from < C.select || from >= C.selectEnd) return;
+    const char *text = (const char *)s->stack[1];
+    int i = 0;
+    while (i < M.n && M.texts[i] != text) i++;
+    if (i == M.n) return;
+    if (!M.told[i])
+    {
+      M.told[i] = true;
+      const int w = *(const int *)(uintptr_t)(C.screenH - 4), h = *(const int *)(uintptr_t)C.screenH;
+      const auto b = NScripterTextSig::OptionBox(*(const int *)s->stack[2], *(const int *)s->stack[3], strlen(text), *(const int *)(uintptr_t)C.pitchX, *(const int *)(uintptr_t)C.originX, *(const int *)(uintptr_t)C.pitchY, *(const int *)(uintptr_t)C.originY);
+      // a canvas or a box that makes no sense: this menu is left to the game from here on
+      if (w < 320 || w > 8192 || h < 240 || h > 8192 || b.w <= 0 || b.h <= 0 || b.x < 0 || b.y < 0 || b.x > w || b.y > h) { M.hide = false; M.open = M.placed > 0; if (!M.open) return; }
+      else
+      {
+        M.placed++;
+        M.shown[i] = true;
+        // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
+        Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (int)(strlen(text) / 2), w, h, M.hide ? 1 : 0, Utf8(text, (int)strlen(text)).c_str());
+      }
+    }
+    if (M.hide) s->stack[1] = (uintptr_t)M.blank[i];
+  }
+  // select returned (through SelectLeave): the options are gone
+  inline void __cdecl SelectLeft()
+  {
+    if (M.open) for (int i = 0; i < M.n; i++) if (M.shown[i]) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
+    M.open = false;
+  }
+  static __declspec(naked) void SelectLeave()
+  {
+    __asm {
+      pushfd
+      pushad
+      call SelectLeft
+      popad
+      popfd
+      jmp dword ptr [SelectReturn]
+    }
+  }
+
   inline bool ReadControl(bool *on, NScripterTextSig::Pin *pin, bool *hide)
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
@@ -158,7 +258,19 @@ namespace NScripterText
     rubyGlyph.address = F.rubyGlyph;
     rubyGlyph.text_fun = RubyGlyph;
     // the draw hooks first: the stream never answers for a piece whose draws could not be left out
-    return NewHook(glyph, "NScripterGlyph") && NewHook(ruby, "NScripterRuby") && NewHook(rubyGlyph, "NScripterRubyGlyph") && NewHook(show, "NScripter");
+    if (!(NewHook(glyph, "NScripterGlyph") && NewHook(ruby, "NScripterRuby") && NewHook(rubyGlyph, "NScripterRubyGlyph") && NewHook(show, "NScripter"))) return false;
+    if (HasChoice)
+    {
+      HookParam cell = glyph, select = glyph;
+      cell.address = C.cell;
+      cell.text_fun = CellEnter;
+      select.address = C.select;
+      select.text_fun = SelectEnter;
+      // the cell hook first: a menu is only opened when its options can be blanked and placed
+      HasChoice = NewHook(cell, "NScripterCell") && NewHook(select, "NScripterSelect");
+      if (!HasChoice) Msg::Log("ToMe_NSCRIPTER choices off: hooks not installed");
+    }
+    return true;
   }
   inline DWORD WINAPI Watch(void *)
   {
@@ -214,7 +326,11 @@ namespace NScripterText
               slots[nslots++] = Base + imp->FirstThunk + i * 4;
         }
       if (!nslots) { *why = "no TextOutA import"; return false; }
-      return NScripterTextSig::Find(windows, count, slots, nslots, &F, why);
+      if (!NScripterTextSig::Find(windows, count, slots, nslots, &F, why)) return false;
+      const char *choice = nullptr;
+      HasChoice = NScripterTextSig::FindChoice(windows, count, &C, &choice);
+      ChoiceWhy = HasChoice ? "" : choice ? choice : "";
+      return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -235,6 +351,8 @@ namespace NScripterText
       return;
     }
     Msg::Log("ToMe_NSCRIPTER found: show=%x glyph=%x reg=%d ruby=%x rubyGlyph=%x", F.show - Base, F.glyph - Base, F.glyphReg, F.ruby - Base, F.rubyGlyph - Base);
+    if (HasChoice) Msg::Log("ToMe_NSCRIPTER choices found: cell=%x select=%x-%x", C.cell - Base, C.select - Base, C.selectEnd - Base);
+    else Msg::Log("ToMe_NSCRIPTER choices off: %s", ChoiceWhy);
     if (F.pen.tate) Msg::Log("ToMe_NSCRIPTER pen: col=%x row=%x pitch=%x,%x origin=%x,%x canvas=%x font=%x vertical=%x", F.pen.col - Base, F.pen.row - Base, F.pen.pitchX - Base, F.pen.pitchY - Base, F.pen.originX - Base, F.pen.originY - Base, F.pen.canvasW - Base, F.pen.fontH - Base, F.pen.tate - Base);
     else Msg::Log("ToMe_NSCRIPTER pen: not found (lines are read and hidden without their place)");
     HANDLE t = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);

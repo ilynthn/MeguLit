@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 2026-12-08 NScripter (the original nscr.exe builds): with the dialogue left undrawn at its source, the options of select /
+   selgosub / selnum were still drawn in the game's text, in the same text window. The hook now has the choice routine draw
+   blanks of the same length while the reader hides the game's text, and says where each option stands as a row of the
+   engine-neutral channel (ToMe_ENGINE_TEXT, core/engine-text-rows.cjs). This test pins
+   - the routines: cell (by its grid conversion) and select, found by structure in both builds, near misses refused;
+   - the rows the hook writes, followed through the real HookNative reader and the real placement to what the reader draws;
+   - the native side: blanks only while the reader hides, only the choice routine's own calls, two-byte options only. */
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
+const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+const T=require('../tools/engine-sigs/nscripter-text.cjs');
+const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const fixture=JSON.parse(read('validation/fixtures/engine-sigs/nscripter-text.json')).files;
+const tmp=p=>fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),p));
+
+async function rig(t,{client=[1280,960]}={}){
+ const out=new PassThrough(),child=Object.assign(new EventEmitter(),{stdout:out,stdin:{write:()=>true,on(){}},kill(){}});
+ const native=tmp('n-'),hook=tmp('h-'),logs=tmp('l-'),folder=tmp('ns-game-');t.after(()=>{for(const d of [native,hook,logs,folder])fs.rmSync(d,{recursive:true,force:true});});
+ fs.writeFileSync(path.join(native,'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
+ const sent=[];let placement;
+ const h=new HookNative({native,hook,logs},e=>{if(e.type==='hookGlyphExtra')placement.extras(h.state.hookGlyphExtras);},()=>child,()=>100000);
+ clearInterval(h.timer);t.after(()=>clearInterval(h.timer));
+ h.start({pid:process.pid,hwnd:'1',name:'game.exe',started:'1234567890123'});h.process=child;h.send=()=>{};h.trace=()=>{};
+ h.profileInput={folder};
+ placement=new OverlayPlacement({send:m=>sent.push(m)});
+ placement.configure({},{bound:true,clientWidth:client[0],clientHeight:client[1]});
+ const say=async(...lines)=>{for(const line of lines)out.write(JSON.stringify({type:'hookEngineText',line})+'\n');for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
+ const drawn=()=>sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[];
+ return {h,say,drawn,sent};
+}
+/* the rows exactly as NScripterText.h CellEnter / SelectLeft write them */
+const row=(menu,i,hidden,x,y,size,text)=>'ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s'+menu+'.'+i+' x='+x+' y='+y+' size='+size+' canvas=640x480 hidden='+hidden+' text='+text;
+const gone=(menu,i)=>'ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s'+menu+'.'+i;
+const round=r=>r.map(v=>Math.round(v));
+
+test('隐藏着的选项：阅读层在原位画（游戏画布 640x480 放大两倍），选完就收走', async t=>{
+ const {say,drawn}=await rig(t);
+ await say(row(1,0,1,34,264,26,'はい、森へ行きます'),row(1,1,1,34,290,26,'いいえ、ここに残ります'));
+ const now=drawn();
+ assert.deepEqual(now.map(x=>[x.kind,x.text]),[['o','はい、森へ行きます'],['o','いいえ、ここに残ります']]);
+ assert.equal(now[0].rects.length,9);assert.deepEqual(round(now[0].rects[0]),[68,528,52,52]);assert.deepEqual(round(now[0].rects[8]),[484,528,52,52]);
+ assert.deepEqual(round(now[1].rects[0]).slice(0,2),[68,580]);
+ await say(gone(1,0),gone(1,1));
+ assert.deepEqual(drawn(),[]);
+});
+
+test('游戏自己画的选项（没在隐藏）：一个都不画第二遍', async t=>{
+ const {say,drawn,sent}=await rig(t);
+ await say(row(2,0,0,34,264,26,'はい'),row(2,1,0,34,290,26,'いいえ'),gone(2,0),gone(2,1));
+ assert.deepEqual(drawn(),[]);assert.equal(sent.some(m=>m.type==='textPlaceExtra'&&m.items.length),false);
+});
+
+test('签名：两个构建的选项例程各找到一处，格子换算的全局量和夹具一致；JS 与原生同一套', ()=>{
+ for(const f of fixture){const img=T.windowsImage(f.base,f.slots,f.windows),r=T.findChoice(img);
+  assert.equal(r.ok,true,f.name+': '+r.reason);assert.deepEqual(T.rvaChoice(img,r),f.choice,f.name);
+  assert.ok(r.calls>=3&&r.selectEnd>r.select);
+  const cut=fn=>{const w=f.windows.map(x=>({va:x.va,hex:x.hex}));fn(w);return T.findChoice(T.windowsImage(f.base,f.slots,w));};
+  assert.match(cut(w=>{w.splice(2,1);}).reason,/no cell routine/);
+  assert.match(cut(w=>{w.splice(3,1);}).reason,/no select routine/);
+  assert.match(cut(w=>{const b=Buffer.from(w[3].hex,'hex'),at=r.selectEnd-3-w[3].va;assert.equal(b[at],0xc2);b[at+1]=0x08;w[3].hex=b.toString('hex');}).reason,/no select routine/,'a routine that returns with ret 8 is not select');
+  /* the cell grid and the pen of the text routine are the same window grid */
+  for(const k of ['pitchX','originX','pitchY','originY'])assert.equal(f.choice[k],f.expect.pen[k],f.name+' '+k);
+ }
+ assert.notDeepEqual(fixture[0].choice,fixture[1].choice);
+ const h=read('native/megulithook/NScripterTextSig.h');
+ assert.match(h,new RegExp('GridSize = '+T.GRID_SIZE+';'));assert.match(h,new RegExp('SelectTail = 0x'+T.SELECT_TAIL.toString(16)+','));
+ const snippets=read('native/megulithook/selftest/nscriptertext-snippets.h');
+ for(const f of fixture)assert.ok(snippets.includes('0x'+f.choice.cell.toString(16)+', 0x'+f.choice.select.toString(16)+', 0x'+f.choice.selectEnd.toString(16)),f.name);
+});
+
+test('原生：只在阅读层隐藏时留空，留空的是等长全角空白；行用不分引擎的 ToMe_ENGINE_TEXT', ()=>{
+ const src=read('native/megulithook/NScripterText.h'),bridge=read('native/HookBridge.cs');
+ assert.match(src,/m\.hide = InterlockedCompareExchange\(&SourceHide, 0, 0\) != 0;/);
+ assert.match(src,/m\.blank\[i\]\[k\] = \(char\)0x81; m\.blank\[i\]\[k \+ 1\] = \(char\)0x40;/);
+ assert.match(src,/if \(!len \|\| len > MaxOption \|\| \(len & 1\)\) return;/,'an option that is not two-byte characters is left to the game');
+ assert.match(src,/if \(from < C\.select \|\| from >= C\.selectEnd\) return;/,'only the choice routine\'s own calls of cell');
+ assert.match(src,/if \(M\.hide\) s->stack\[1\] = \(uintptr_t\)M\.blank\[i\];/);
+ assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld\.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s"/);
+ assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld\.%d"/);
+ assert.match(src,/HasChoice = NewHook\(cell, "NScripterCell"\) && NewHook\(select, "NScripterSelect"\);/);
+ const install=src.slice(src.indexOf('inline bool Install()'),src.indexOf('inline DWORD WINAPI Watch'));
+ assert.equal([...src.matchAll(/\bNewHook\s*\(/g)].length,[...install.matchAll(/\bNewHook\s*\(/g)].length,'NewHook only in Install()');
+ assert.doesNotMatch(src+bridge,/ToMe_NSCRIPTER_SELECT/,'no engine-specific line of its own');
+ assert.match(bridge,/StartsWith\("ToMe_ENGINE_TEXT engine=",StringComparison\.Ordinal\)/);
+});

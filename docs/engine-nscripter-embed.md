@@ -44,11 +44,12 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | 笔位全局量：列 / 行 / 横距 / 纵距 / 横原点 / 纵原点 | 0x1c34b8 / 0x1dbc80 / 0xadde8 / 0x16838c / 0xed5bc / 0xf2a44 | 0x199910 / 0x199a34 / 0x88228 / 0x13e7d4 / 0xc79fc / 0xc8e88 |
 | 画面宽（高在其后 4 字节）/ 字高 / 竖排开关 | 0x6a348 / 0x167e58 / 0x3a99fc | 0x70560 / 0x13e2a0 / 0x363870 |
 | 格子画字 cell | 0x22610 | 0x25af0 |
-| 选项界面 select | 0x28740 | 0x2be10 |
+| 选项界面 select | 0x28740–0x29295 | 0x2be10–0x2c965 |
 | 回想界面 | 0x1f9f0 | 0x22e40 |
 | 系统调用（右键菜单、存读档、回想入口） | 0x2a410 | 0x2def0 |
 | 点击等待 | 0x15c30 | 0x19780 |
 | 文字精灵（`lsp ":s/…"`，csel 的选项） | 0xf540 | 0xf150 |
+| 格子换算的全局量：横距 / 横原点 / 纵距 / 纵原点 / 画面高（宽在它前 4 字节） | 0xadde8 / 0xed5bc / 0x16838c / 0xf2a44 / 0x6a34c | 0x88228 / 0xc79fc / 0x13e7d4 / 0xc8e88 / 0x70564 |
 | 文本行指令集 | `@ \ ! # & ( ) / < > _ {` 和空白 | 同左 |
 
 两个构建的地址、寄存器、分类表的类号都不同，结构一样。月姬 v1.4 / v1.6（Tsukihime.exe，2000 年的构建）本轮没有重新读，现有的只有 `DrawSites` 的 mode 1 字形点（[engine-draw-native.md](engine-draw-native.md)），正文显示例程是不是同一结构**未验证**
@@ -59,7 +60,7 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 |---|---|---|---|---|
 | 正文 | show 入口，`[esp+4]` 是这一段。流名 `NScripter`，角色 = 正文，文本 = 去掉文本行指令和注音读音后的字。位置：同一入口按引擎自己的算法读笔位（`列 × 横距 + 横原点`，`行 × 纵距 + 纵原点`，游戏画布像素）、画面宽高和字高，文字发出去之前先报 `ToMe_NSCRIPTER_POS`，内核转成 `nscripter_adv_v1` 画布位置，阅读层不用校准就把这一句放在游戏原本要画的地方。竖排（开关不为 0）不报 | 阅读层在隐藏时（内核在控制文件第一行写 `nscripterHide=1`，跟着用户的隐藏开关走，0.25 秒内生效），从第一段起每一段都不画，不等桥选流、也不等桥的答复：这一段原样交给引擎，只把 show 里装着 TextOutA 的寄存器换成一个什么都不画的函数，注音例程从 show 进来时把它那次 TextOutA 的长度改成 0。等待、换页、文字速度、回想日志都照引擎自己的走。桥回空白时同样不画。桥回别的（原样放行：快进、标签、用户要看原文；或译文）都交给游戏照原样画：这一段从不改写，所以任何代码页、任何长度都不会弄坏它的等待和换页。嵌入译文不由这里写 | 引擎自己清页；每一段进 show 时先恢复成「画」，再按隐藏开关和答复决定 | 见下节 |
 | 名字 | 引擎没有名字框，名字写在正文里（如「【戦人】」或对话的引号前） | 随正文 | — | 不单独处理 |
-| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+8]` / `[esp+12]` 起始格子、`[esp+16]` 各项字符串的指针数组 | 未做。计划：把各项换成等长全角空白（命中区按字数算，保持不变），由阅读层经 `hookGlyphExtra`（kind `o`）在原位画；等 #2018 的画布坐标入口合并后接 | 例程返回 | **已定位，未接** |
+| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。含单字节字符的选项、超过 16 项或 120 字节的菜单不动 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
 | 回想 | 回想界面例程从日志取页 | 不在源头隐藏：回想没有共用的阅读层通道之前，源头隐藏只会让玩家什么也看不到。正文隐藏不改日志，所以回想里是原文 | — | **未做**（等共用通道） |
 
@@ -76,7 +77,12 @@ ToMe_NSCRIPTER off: <原因>                                                    
 ToMe_NSCRIPTER pen: col=1c34b8 row=1dbc80 …                                      笔位全局量也找到了（否则 pen: not found，只读和隐藏、没有位置）
 ToMe_NSCRIPTER_POS line=3 x0=26 y0=50 x1=390 y1=76 size=24 n=14 canvas=640x480  下一段从哪里开始画
 ToMe_NSCRIPTER hidden pieces: about N characters not drawn                       隐藏在生效
+ToMe_NSCRIPTER choices found: cell=22610 select=28740-29295                      选项例程也找到了（否则 choices off: <原因>，只做正文）
+ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s1.0 x=60 y=220 size=26 canvas=640x480 hidden=1 text=…   一项选项和它在画布上的位置
+ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s1.0                                 选项界面返回（每一项一行）
 ```
+
+选项例程的找法：cell 里「格子 → 像素」那段换算（先 x 后 y，除了五个全局量的地址，两个构建字节相同）定位 cell 和窗口格子的全局量；select 是调用 cell 至少三次、自己以 `ret 10h` 返回的那一个（它没有异常帧，起点取 16 字节对齐的 `sub esp,imm32`）。
 
 ## 验证
 
