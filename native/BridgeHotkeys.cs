@@ -173,12 +173,80 @@ public static class BridgeHotkeys {
                 int d=KeyDecision((uint)w.ToInt64(),info.vkCode,ModsNow(),KeyState,KeyLive,InFront(),Paused,out slot);
                 if(d==2)Fired.Enqueue(slot);
                 if(d!=0)return (IntPtr)1;
+                if(TypeIntoReader((uint)w.ToInt64(),info.vkCode,info.scanCode))return (IntPtr)1;
             }
         }catch{}
         return CallNextHookEx(KeyHook,code,w,l);
     }
-    /* the hook runs while some action is on a keyboard key */
-    public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    /* ---- typing into MeguLit while the game keeps the keyboard ----
+       2026-12-11 (QQ, 1.4.38: Alt+T 的「自定义翻译提示词（本作品）」又改不了了). Over a full-screen game the reading layer never takes the
+       foreground (GalWindowBridge.OverlayMayActivate, P0 2026-11-13: ファタモルガーナの館 and other games that change the display
+       mode minimise themselves the moment they lose it). A click put the caret in the prompt box, but every key went on to the game:
+       nothing could be typed or pasted into the box, nor into any other field of the layer (API key, model, address). While the page
+       has the caret in one of its fields and the bound game is in front (Typing, set by the bridge each tick), the hook takes the
+       keys instead and they are typed into the page (Typed, emitted by the bridge, then Input.dispatchKeyEvent in desktop/src/
+       reader_pointer.rs), the way clicks on the layer reach it. Alt and Win (Alt+Tab, Alt+T, the Start menu) stay with the system and
+       MeguLit's hotkeys. A key whose press was typed into the page also gives its release to the page. */
+    public static volatile bool Typing;
+    public static readonly ConcurrentQueue<object> Typed=new ConcurrentQueue<object>();
+    static readonly bool[] TypedDown=new bool[256];
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+    [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")] static extern short GetKeyState(int key);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int ToUnicodeEx(uint vk,uint scan,byte[] state,System.Text.StringBuilder text,int size,uint flags,IntPtr layout);
+    /* the keys a page field gets while typing: not Alt, Win, the Apps key, Print Screen, the browser / media / volume keys */
+    internal static bool TypedKey(uint vk,bool altOrWin){return !altOrWin&&vk>=0x08&&vk<=0xFE&&vk!=0x12&&vk!=0xA4&&vk!=0xA5&&vk!=0x5B&&vk!=0x5C&&vk!=0x5D&&vk!=0x2C&&!(vk>=0xA6&&vk<=0xB7);}
+    static bool HeldHere(int vk,int left,int right){return TypedDown[left]||TypedDown[right]||TypedDown[vk]||GetAsyncKeyState(vk)<0;}
+    static bool TypeIntoReader(uint message,uint vk,uint scan){
+        if(vk>255)return false;
+        bool down=message==0x100||message==0x104,up=message==0x101||message==0x105;
+        if(up){if(!TypedDown[vk])return false;TypedDown[vk]=false;Typed.Enqueue(KeyEvent(false,vk,"",TypedModifiers(),false));return true;}
+        if(!down||!Typing||!TypedKey(vk,GetAsyncKeyState(0x12)<0||GetAsyncKeyState(0x5B)<0||GetAsyncKeyState(0x5C)<0))return false;
+        bool repeat=TypedDown[vk];TypedDown[vk]=true;int mods=TypedModifiers();
+        Typed.Enqueue(KeyEvent(true,vk,(mods&2)!=0?"":KeyText(vk,scan,(mods&8)!=0),mods,repeat));return true;
+    }
+    /* the modifiers as the page sees them (CDP: Ctrl 2, Shift 8): the hook takes their presses too, so the system key state misses them */
+    static int TypedModifiers(){return (HeldHere(0x11,0xA2,0xA3)?2:0)|(HeldHere(0x10,0xA0,0xA1)?8:0);}
+    /* the text the key types with the keyboard layout of the window in front (the game's), Shift and Caps Lock; none for control keys */
+    static string KeyText(uint vk,uint scan,bool shift){
+        uint pid;IntPtr layout=GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(),out pid));
+        var state=new byte[256];if(shift)state[0x10]=state[0xA0]=0x80;if((GetKeyState(0x14)&1)!=0)state[0x14]=1;
+        var text=new System.Text.StringBuilder(8);int n=ToUnicodeEx(vk,scan,state,text,8,4,layout);
+        if(n<=0)return "";string s=text.ToString(0,Math.Min(n,text.Length));
+        if(s=="\r")return s;foreach(char c in s)if(c<0x20||c==0x7F)return "";return s;
+    }
+    /* one Input.dispatchKeyEvent: typed text (keyDown with text), a key without text (rawKeyDown), its release (keyUp); Ctrl+A/C/V/X/Z/Y
+       carry their editing command, as a keyboard shortcut in the page would run it */
+    internal static object KeyEvent(bool down,uint vk,string text,int modifiers,bool repeat){
+        var p=new Dictionary<string,object>{{"type",down?(text.Length>0?"keyDown":"rawKeyDown"):"keyUp"},{"modifiers",modifiers},{"windowsVirtualKeyCode",(int)vk},{"nativeVirtualKeyCode",(int)vk},{"key",KeyName(vk,text,(modifiers&8)!=0)},{"code",CodeName(vk)}};
+        if(text.Length>0){p["text"]=text;p["unmodifiedText"]=text;}
+        if(repeat)p["autoRepeat"]=true;
+        if(down&&modifiers==2){string command=vk==0x41?"selectAll":vk==0x43?"copy":vk==0x56?"paste":vk==0x58?"cut":vk==0x5A?"undo":vk==0x59?"redo":null;if(command!=null)p["commands"]=new[]{command};}
+        return new Dictionary<string,object>{{"type","readerPointer"},{"kind","key"},{"key",p}};
+    }
+    static string KeyName(uint vk,string text,bool shift){
+        switch(vk){case 0x08:return "Backspace";case 0x09:return "Tab";case 0x0D:return "Enter";case 0x1B:return "Escape";case 0x20:return " ";case 0x21:return "PageUp";case 0x22:return "PageDown";
+            case 0x23:return "End";case 0x24:return "Home";case 0x25:return "ArrowLeft";case 0x26:return "ArrowUp";case 0x27:return "ArrowRight";case 0x28:return "ArrowDown";case 0x2D:return "Insert";case 0x2E:return "Delete";
+            case 0x10:case 0xA0:case 0xA1:return "Shift";case 0x11:case 0xA2:case 0xA3:return "Control";case 0x14:return "CapsLock";}
+        if(text.Length>0)return text;
+        if(vk>=0x41&&vk<=0x5A)return ((char)(shift?vk:vk+32)).ToString();
+        if(vk>=0x30&&vk<=0x39)return ((char)vk).ToString();
+        if(vk>=0x70&&vk<=0x87)return "F"+(vk-0x6F);
+        return "Unidentified";
+    }
+    static string CodeName(uint vk){
+        if(vk>=0x41&&vk<=0x5A)return "Key"+(char)vk;
+        if(vk>=0x30&&vk<=0x39)return "Digit"+(char)vk;
+        switch(vk){case 0x08:return "Backspace";case 0x09:return "Tab";case 0x0D:return "Enter";case 0x1B:return "Escape";case 0x20:return "Space";case 0x21:return "PageUp";case 0x22:return "PageDown";
+            case 0x23:return "End";case 0x24:return "Home";case 0x25:return "ArrowLeft";case 0x26:return "ArrowUp";case 0x27:return "ArrowRight";case 0x28:return "ArrowDown";case 0x2D:return "Insert";case 0x2E:return "Delete";
+            case 0xA0:return "ShiftLeft";case 0xA1:return "ShiftRight";case 0xA2:return "ControlLeft";case 0xA3:return "ControlRight";case 0x14:return "CapsLock";}
+        return "";
+    }
+    /* the hook runs while some action is on a keyboard key, and while the page has the caret in a field (typing) */
+    static bool NoHotkeysNow;
+    public static void UpdateKeyHook(bool noHotkeys){NoHotkeysNow=noHotkeys;bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
+    public static void SetTyping(bool on){if(on==Typing)return;Typing=on;UpdateKeyHook(NoHotkeysNow);}
     static void StartKeyHook(){
         var ready=new ManualResetEvent(false);
         var thread=new Thread(delegate(){
@@ -190,7 +258,7 @@ public static class BridgeHotkeys {
         });
         thread.IsBackground=true;thread.Name="MeguLit keyboard keys";KeyThread=thread;thread.Start();ready.WaitOne(2000);
     }
-    static void StopKeyHook(){if(KeyThread==null)return;if(KeyThreadId!=0)PostThreadMessage(KeyThreadId,0x12,UIntPtr.Zero,IntPtr.Zero);KeyThread=null;KeyThreadId=0;for(int i=0;i<KeyState.Length;i++)KeyState[i]=0;}
+    static void StopKeyHook(){if(KeyThread==null)return;if(KeyThreadId!=0)PostThreadMessage(KeyThreadId,0x12,UIntPtr.Zero,IntPtr.Zero);KeyThread=null;KeyThreadId=0;for(int i=0;i<KeyState.Length;i++){KeyState[i]=0;TypedDown[i]=false;}}
     /* --mode-self-test: what is a key, which slot a button belongs to, configure/off */
     internal static bool SelfTest(){
         if(!KeyValid(1,0x54)||!KeyValid(6,0x71)||!KeyValid(8,0x4C)||KeyValid(4,0x4C)||KeyValid(0,0x4C)||KeyValid(16,0x4C)||KeyValid(1,0x12))return false;
