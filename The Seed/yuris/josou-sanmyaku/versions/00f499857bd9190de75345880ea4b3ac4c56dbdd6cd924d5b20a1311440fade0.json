@@ -4,12 +4,7 @@
  "key": "00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "女装山脈.exe",
  "engine": "yuris",
  "app": "diff-maker/5",

@@ -37,9 +37,10 @@ test('plugin wiring: never hidden while embedding, record cut to the Japanese wi
  assert.ok(src.includes('if (asked.Add(key)) Send("ToMe_UNITY ask " + key);'),'one ask per sentence');
 });
 
-test('node side: DRAW / EMB lines out (kept for a reconnect), asks in',()=>{
- const U=require('../core/text-paths-unity.cjs'),out=[],asks=[];const u=new U.UnityTextPath({onAsk:a=>asks.push(a)});u.sock={write:s=>out.push(s)};
- u.drawConfig({roles:true,embed:true});u.drawConfig({roles:true,embed:true});u.drawEmbed('今日は晴れ',{ruby:[[0,2,'きょう']],zh:'今天\n晴朗'});u.line('ToMe_UNITY ask 今日は晴れ');
- assert.deepEqual(out,['DRAW roles=1 embed=1 zh=1\n','EMB 今日は晴れ\t0:2:きょう\t今天\u001f晴朗\n']);assert.deepEqual(asks,[{key:'今日は晴れ',text:'今日は晴れ',engine:'unity'}]);
- out.length=0;u.push();assert.ok(out[0].includes('DRAW roles=1')&&out[0].includes('EMB 今日は晴れ'),'a reconnect gets the switches and the table again');
+test('node side: DRAW line out (kept for a reconnect); the plugin is never asked to draw MeguLit text (embed=0, no EMB)',()=>{
+ const U=require('../core/text-paths-unity.cjs'),out=[];const u=new U.UnityTextPath({});u.sock={write:s=>out.push(s)};
+ u.drawConfig({roles:true,embed:true});u.drawConfig({roles:true,embed:true});u.line('ToMe_UNITY ask 今日は晴れ');
+ assert.deepEqual(out,['DRAW roles=1 embed=0 zh=1\n'],'an old embed switch is ignored, an ask from an old plugin is not answered');
+ assert.equal(u.drawEmbed,undefined);
+ out.length=0;u.push();assert.ok(out[0].includes('DRAW roles=1 embed=0')&&!out[0].includes('EMB '),'a reconnect gets the switches again');
 });

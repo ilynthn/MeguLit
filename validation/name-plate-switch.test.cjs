@@ -24,7 +24,7 @@ test('开关关（默认）：各引擎的名字隐藏键一律不下发，其�
  assert.equal(d.sourceHide,1,'Siglus: the line stays hidden, the name bit (2) is off');
  assert.deepEqual(d.layerRoles,['sel*=choice','auto'],'Artemis: the name layer is the game\'s again');
  assert.deepEqual(d.engineTable,{engine:'yuris',glyph:'4a0'},'YU-RIS: no name CG');
- assert.equal(d.roles,true);assert.equal(d.embed,true);
+ assert.equal(d.roles,true);
  assert.ok(!control(kernel(p,false).engineDrawProfile()).includes('names'));
  assert.equal(p.draw.hideNames,true,'the profile itself is never changed');
  assert.equal(kernel(p,undefined).engineDrawProfile().draw.hideNames,false,'never set = off');
@@ -35,7 +35,7 @@ test('开关关：没有名字键的游戏，交给引擎的 profile 和控制�
   const withDraw={...p,draw:{...p.draw,roles:true,embed:true}};
   for(const q of [p,withDraw]){const out=kernel(q,false).engineDrawProfile();assert.equal(out,q);assert.equal(control(out),control(q));}
  }
- assert.equal(control(kernel({draw:{roles:true,embed:true}},false).engineDrawProfile()),'#cfg roles=1 embed=1 zh=1\r\n');
+ assert.equal(control(kernel({draw:{roles:true,embed:true}},false).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1\r\n','an old draw.embed never asks the game to draw');
 });
 
 test('开关开：名字键照写的生效，控制文件多一行 #names，web 引擎的 drawConfig 带 names',()=>{
@@ -44,7 +44,7 @@ test('开关开：名字键照写的生效，控制文件多一行 #names，web 
  assert.equal(out.draw.sourceHide,3,'Siglus: line and name (the choice bit needs in-place options, see above)');
  assert.equal(ED.settings(out).names,true);
  /* Unity's name key is a #cfg field of its own (#2023): it reaches the line as written; the switch itself is never a #cfg field */
- assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=1 zh=1 unityNameHide=1 srcHide=3','the #cfg line carries no names field (unityNameHide #2023, srcHide #2025 are their engines\' own keys)');
+ assert.equal(control(out).split('\r\n')[0],'#cfg roles=1 embed=0 zh=1 unityNameHide=1 srcHide=3','the #cfg line carries no names field (unityNameHide #2023, srcHide #2025 are their engines\' own keys)');
  assert.equal(control(kernel({draw:{roles:true}},true).engineDrawProfile()),'#cfg roles=1 embed=0 zh=1\r\n#names\r\n');
 });
 

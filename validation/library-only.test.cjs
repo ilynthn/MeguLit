@@ -51,15 +51,15 @@ test('Unity stopped sessions reject late drawing and intent updates until delaye
  const socket=()=>Object.assign(new EventEmitter(),{destroyed:false,writes:[],write(text){this.writes.push(text);},end(text){this.writes.push(text);},destroy(){}});
  const old=new UnityTextPath(),s=socket();old.sock=s;let closedServer=false;
  old.server={listening:true,close(callback){closedServer=true;callback();}};
- old.drawConfig({roles:true,embed:true});old.drawEmbed('合成台詞',{zh:'synthetic'});old.hide(true);old.want('before');
- assert(s.writes.some(line=>line.startsWith('EMB ')));assert(s.writes.some(line=>line.startsWith('DRAW roles=1')));
+ old.drawConfig({roles:true,embed:true});old.hide(true);old.want('before');
+ assert(!s.writes.some(line=>line.startsWith('EMB ')));assert(s.writes.some(line=>line.startsWith('DRAW roles=1 embed=0')));
  let done=false;const stop=old.stop().then(()=>{done=true;});t.after(()=>s.emit('close'));
  const writesAtStop=s.writes.length;assert.match(s.writes.at(-1),/HIDE 0\nDRAW roles=0 embed=0 zh=0/);
- old.drawConfig({roles:true,embed:true});old.drawEmbed('遅い合成台詞',{zh:'late'});old.hide(true);old.want('late');old.push();
- assert.deepEqual(s.writes.slice(writesAtStop),[]);assert.equal(old.on,false);assert.deepEqual(old.drawCfg,{roles:false,embed:false,zh:false});assert.equal(old.embeds.size,0);assert.equal(old.wanted,'before');
+ old.drawConfig({roles:true,embed:true});old.hide(true);old.want('late');old.push();
+ assert.deepEqual(s.writes.slice(writesAtStop),[]);assert.equal(old.on,false);assert.deepEqual(old.drawCfg,{roles:false});assert.equal(old.wanted,'before');
  await tick();assert.equal(done,false);assert.equal(closedServer,false);s.emit('close');await stop;assert.equal(closedServer,true);
- const fresh=new UnityTextPath(),next=socket();fresh.sock=next;fresh.drawConfig({roles:true,embed:true});fresh.drawEmbed('新しい合成台詞',{zh:'new'});fresh.hide(true);fresh.want('new');
- assert(next.writes.some(line=>line.startsWith('DRAW roles=1 embed=1')));assert(next.writes.some(line=>line.startsWith('EMB ')));assert.equal(fresh.on,true);assert.equal(fresh.wanted,'new');
+ const fresh=new UnityTextPath(),next=socket();fresh.sock=next;fresh.drawConfig({roles:true,embed:true});fresh.hide(true);fresh.want('new');
+ assert(next.writes.some(line=>line.startsWith('DRAW roles=1 embed=0')));assert(!next.writes.some(line=>line.startsWith('EMB ')));assert.equal(fresh.on,true);assert.equal(fresh.wanted,'new');
  const freshStop=fresh.stop();next.emit('close');await freshStop;
 });
 

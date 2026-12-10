@@ -4,12 +4,7 @@
  "key": "7092242e66d534a691c005034756b324be78babf81cd4b352c318460a8de027d",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Saya_Steam.exe",
  "engine": "nitroplus",
  "app": "diff-maker/5",

@@ -864,49 +864,12 @@
    const tip=document.createElement('div'); tip.className='megulit-bind-hint'; tip.dataset.noI18n=''; tip.dataset.ok=String(message.ok===true); tip.setAttribute('role','status'); tip.textContent=text;
    tip.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
    document.body.append(tip); setTimeout(()=>{tip.style.opacity='0';setTimeout(()=>tip.remove(),350);},message.ok===true?2600:4500); };
-  /* #1128 (QQ essence 2026-11-24, 死に逝く君 汉化硬盘版: one sentence with two translations on screen). With translation written back
-     (embedTranslation, or E352 auto embed from a patch table) the game draws its own translation of a line and the overlay must
-     not draw a second one. One page-wide switch did that (body.megulit-embed-translation, on with each written-back line, off with
-     each line the game's font could not draw or when the embed mode went off): a line the game had already drawn translated
-     then got MeguLit's translation as well. The decision is per line now: core says for each line whether the game drew its
-     translation (embedLine.drawn); a window whose current line the game translated hides its own translation, a line the game
-     left as it was (no answer in time, unreadable, font without the glyphs) shows MeguLit's. A line with no answer yet follows
-     the page-wide switch as before. */
-  const embedLines=new Map(),embedKey=s=>String(s||'').replace(/<r[^<>]*>|<\/r>/g,'').replace(/[^\p{L}\p{N}]/gu,'');let embedOn=false,embedFrame=0;
-  const embedFor=text=>{const k=embedKey(text);if(!k)return undefined;if(embedLines.has(k))return embedLines.get(k);
-    /* the window's line may lack the name the game wrote back with it (or carry one it did not): a long enough end match is the same line */
-    if(k.length>=4)for(const [s,v] of embedLines)if(s.length>=4&&(s.endsWith(k)||k.endsWith(s)))return v;return undefined;};
-  const embedSync=()=>{embedFrame=0;for(const w of document.querySelectorAll('.sentence-window')){const s=w.querySelector('.sentence-text:not(.megulit-old-line)'),v=s?embedFor(s.textContent):undefined;
-    w.classList.toggle('megulit-game-translated',v===true||v===undefined&&embedOn);}};
-  function embedTranslated(message){
-    if(!document.getElementById('megulit-embed-translation-style')){const st=document.createElement('style');st.id='megulit-embed-translation-style';
-     st.textContent='.sentence-window.megulit-game-translated .megulit-cn-output{display:none!important}';document.head.append(st);}
-    if(message.embedLine&&typeof message.embedLine.source==='string'){const k=embedKey(message.embedLine.source);if(k){embedLines.delete(k);embedLines.set(k,message.embedLine.drawn===true);if(embedLines.size>400)embedLines.delete(embedLines.keys().next().value);}}
-    if(typeof message.embedTranslating==='boolean'&&message.embedTranslating!==embedOn){embedOn=message.embedTranslating;document.body.classList.toggle('megulit-embed-translation',embedOn);
-     /* the mode went off: lines from now on are the game's own text; the line on screen keeps what the game drew for it.
-        A per-line hide reply (embedLine with drawn:false) also says embedTranslating:false but the mode stays: the other lines'
-        results are kept (Codex #1268: A drawn, B hidden, C drawn left B without its result and hid its overlay) */
-     if(!embedOn&&!message.embedLine){const cur=document.querySelector('.sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line)')||document.querySelector('.sentence-window .sentence-text:not(.megulit-old-line)'),keep=cur?embedFor(cur.textContent):undefined,k=cur?embedKey(cur.textContent):'';
-      embedLines.clear();if(k&&keep!==undefined)embedLines.set(k,keep);}}
-    embedSync();if(!embedFrame){embedFrame=requestAnimationFrame(embedSync);setTimeout(embedSync,160);}
-  }
-  bridge.embedTranslatedSync=embedSync;
-  /* Codex #1268: the reader may paint a new line well after the status that decided it (cs2 / krkr / renpy / ocr wait up to 1.2 s
-     for the page report), so the per-line decision is taken again whenever a sentence window's content changes */
-  if(typeof MutationObserver==='function'){let embedWatch=0;new MutationObserver(records=>{if(embedWatch||!(embedOn||embedLines.size))return;
-   if(!records.some(r=>(r.target.nodeType===1?r.target:r.target.parentElement)?.closest?.('.sentence-window')))return;
-   embedWatch=requestAnimationFrame(()=>{embedWatch=0;embedSync();});}).observe(document.documentElement,{subtree:true,childList:true,characterData:true});}
-  /* Codex #1268: the game session ended: its lines' results and the page switch belong to it, not to the next game */
-  const embedReset=()=>{embedLines.clear();embedOn=false;document.body.classList.remove('megulit-embed-translation');
-   for(const w of document.querySelectorAll('.sentence-window.megulit-game-translated'))w.classList.remove('megulit-game-translated');};
-  bridge.embedTranslatedReset=embedReset;
   bridge.galStatus = message => {
     if (typeof message.hookSourcePreview === 'boolean') bridge.setHookSourcePreview?.(message.hookSourcePreview);
     if ('hookSource' in message || message.type==='gameClosed') {
       const page=!!message.hookSource && ['saya-page-ocr','saya-script-read'].includes(message.hookSourceEngine);
       document.body.classList.toggle('megulit-saya-page',page);
       if(page)placeLayers();
-      if(message.type==='gameClosed'||message.hookSource===null)embedReset();
     }
     bridge.cardinalPair?.source(message);
     if(message?.type==='modeRequest'){if(window.__megulitMode?.requestToggle)window.__megulitMode.requestToggle();else send({type:'galToggleMode'});return;}
@@ -928,7 +891,6 @@
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';
      document.head.append(st);}}
-    if(message.embedLine||typeof message.embedTranslating==='boolean'||typeof message.hookSource==='string')embedTranslated(message);
     if(message.hookMessage)bridge.hookMessage=message.hookMessage;if(message.waitMarkerMessage){bridge.waitMarkerMessage=message.waitMarkerMessage;if(dialogFields?.waitMarkerState)dialogFields.waitMarkerState.textContent=message.waitMarkerMessage;
      }
     if(message.hookThreads)bridge.hookThreads=message.hookThreads;
@@ -997,7 +959,6 @@
       <div class="megulit-position-sync"><button type="button" data-gal-position-sync>同步位置</button><small data-position-state></small></div>
       <div class="megulit-game-style-sync"><label class="megulit-auto-style-switch"><input type="checkbox" name="galAutoGameStyle">自动同步游戏原文样式</label><button type="button" data-game-style-sync>从游戏同步</button><small data-game-style-state></small></div>
       <label>原文替换方式<select name="galMaskMode"><option value="hook">Hook 引擎与原文替换内嵌</option></select></label>
-      <label class="megulit-auto-style-switch" data-embed-translation><input type="checkbox" name="galEmbedTranslation">译文由游戏自己显示（写回游戏文本框）</label>
       <small class="megulit-hotkey-hint">开启后游戏文本框直接显示译文，位置和字体都由游戏自己处理；Alt+H 只开关 MeguLit 自己的显示，不影响游戏写回的译文</small>
       <small class="megulit-hotkey-hint" data-mask-hotkey><kbd>Alt+H</kbd> 随时一键关闭 / 恢复内嵌（连同全部 MeguLit 覆盖），用来对比游戏原文；开着「译文由游戏自己显示」时，游戏里的译文不受 Alt+H 影响，只由这个开关控制</small>
       <div data-gal-hook-options><label>对话文本流<select name="galHookThread"><option value="">先绑定游戏并推进一句</option></select></label><button type="button" data-gal-hook-select>使用这条对话流</button><div class="megulit-hook-state" role="status"></div><small>选择前请核对内容是完整对话。仅读取的流可以显示台词，不能清空游戏原文；可清空的流仅在覆盖模式启用替换。Alt+H 隐藏覆盖会关闭替换，台词读取继续。</small></div>
@@ -1151,7 +1112,7 @@
      rubyOutline:'galRubyOutline', rubyOutlineColor:'galRubyOutlineColor', rubyOutlineWidth:'galRubyOutlineWidth', chineseOutlineWidth:'galChineseOutlineWidth',
      style:'galStyle', display:'galDisplay', translationInline:'galTranslationInline', japaneseOneLine:'galJapaneseOneLine', translationAutoShrink:'galTranslationAutoShrink', translationSize:'galChineseSize', textColor:'galTextColor', shadow:'galShadow', autoScale:'galAutoScale',
      translationLineHeight:'galTranslationLineHeight', japaneseSpacingPx:'galJapaneseSpacingPx', chineseSpacingPx:'galChineseSpacingPx', rubyScale:'galRubyScale',
-     rubyOffsetX:'galRubyOffsetX',rubyOffsetY:'galRubyOffsetY',rubyRowOffsets:'galRubyRowOffsets',rubyRowOffsetsX:'galRubyRowOffsetsX',embedTranslation:'galEmbedTranslation',
+     rubyOffsetX:'galRubyOffsetX',rubyOffsetY:'galRubyOffsetY',rubyRowOffsets:'galRubyRowOffsets',rubyRowOffsetsX:'galRubyRowOffsetsX',
      gap:'galGap', translationWidth:'galTranslationWidth', paddingX:'galPaddingX', paddingY:'galPaddingY', autoGameStyle:'galAutoGameStyle',
      maskMode:'galMaskMode', scanX:'galScanX', scanY:'galScanY', scanWidth:'galScanWidth', scanHeight:'galScanHeight', blurRadius:'galBlurRadius', maskPadding:'galMaskPadding',
      fastMask:'galFastMask', maskStyle:'galMaskStyle', japaneseBold:'galJapaneseBold', chineseBold:'galChineseBold', translationBlur:'galTranslationBlur' };

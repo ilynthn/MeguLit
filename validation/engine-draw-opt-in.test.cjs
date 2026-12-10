@@ -108,10 +108,10 @@ test('native: every engine-draw runtime is armed from the hook build (copied by 
 
 test('kernel: the default profile asks for nothing; no control file without a seed that turns draw on',()=>{
  const P=require('../core/profiles/index.cjs'),E=require('../core/engine-draw.cjs');
- const p=P.profileFor({});assert.equal(P.get(p,'draw.roles',null),false);assert.equal(P.get(p,'draw.embed',null),false);assert.equal(P.get(p,'draw.kemcoSprites',null),false);
- const s=E.settings(p);assert.equal(s.roles,false);assert.equal(s.embed,false);
- assert.equal(P.get(p,'draw.sourceHide',null),0);assert.equal('sourceHide' in s,false);assert.doesNotMatch(E.krkrControlText(s,new Map()),/srcHide/);
- assert.match(E.krkrControlText(s,new Map()),/^#cfg roles=0 embed=0/);
+ const p=P.profileFor({});assert.equal(P.get(p,'draw.roles',null),false);assert.equal(P.get(p,'draw.embed',null),null,'draw.embed is gone');assert.equal(P.get(p,'draw.kemcoSprites',null),false);
+ const s=E.settings(p);assert.equal(s.roles,false);assert.equal(s.embed,undefined);
+ assert.equal(P.get(p,'draw.sourceHide',null),0);assert.equal('sourceHide' in s,false);assert.doesNotMatch(E.krkrControlText(s),/srcHide/);
+ assert.match(E.krkrControlText(s),/^#cfg roles=0 embed=0/);
  const calls=[];const ed=new E.EngineDraw({profile:p,transport:{write:(...a)=>calls.push(['write',...a]),stop:()=>calls.push(['stop'])}});
  assert.equal(ed.active,false);assert.ok(!calls.some(c=>c[0]==='write'),'no control file is written');
 });

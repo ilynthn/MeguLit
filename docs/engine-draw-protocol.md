@@ -31,9 +31,11 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 | `choice` `button` `menu` | **永远不替换、不隐藏** | 在 box 旁边补注音和中文，点击区域原样留给游戏（阅读层不接鼠标） |
 | `system` | 不替换 | 同上，只补注音和中文；对话框外的说明、帮助窗 |
 
-内核 `core/hook-native.cjs`：`role` 不是 `line` 的记录不进 HiddenGate、不当台词，发 `hookDrawUi` 事件；`services/reader.cjs` 经 `core/engine-draw.cjs` UiTracker 转成 art-text 项（`web/reader/modules/art-text.js`：每行一个隐形可查词的副本 + 旁边的译文，不接鼠标）。`line` 记录照旧发 `hookCharRects`；`emb` 经 overlay-placement 的 `textPlace {visible, embedded}` 到阅读层，`emb=2` 时阅读层连中文行也不画（`megulit-game-embedded`）。`draw.embed` 开着时，没带 `emb` 的台词由内核发 `hookDrawEmbed` 向阅读层要注音（`example-ruby`：游戏 ruby → 词典）和译文（剧本 → 兜底链），回 `drawEmbedReply` 写进引擎的替换表
+内核 `core/hook-native.cjs`：`role` 不是 `line` 的记录不进 HiddenGate、不当台词，发 `hookDrawUi` 事件；`services/reader.cjs` 经 `core/engine-draw.cjs` UiTracker 转成 art-text 项（`web/reader/modules/art-text.js`：每行一个隐形可查词的副本 + 旁边的译文，不接鼠标）。`line` 记录照旧发 `hookCharRects`；`emb` 经 overlay-placement 的 `textPlace {visible, embedded}` 到阅读层，`emb=2` 时阅读层连中文行也不画（`megulit-game-embedded`）。游戏永远不画 MeguLit 的字（店主 2026-12-10）：内核不再向阅读层要替换、也不再给引擎替换表，`emb` 只是协议里留着的字段
 
-## 替换数据（MeguLit → 引擎）
+## 替换数据（MeguLit → 引擎，2026-12-10 起停用）
+
+内嵌 = 游戏里不出现原文 + 阅读层原位画；写回只写空。下面是停用前的格式，各引擎里读它的分支（KiriKiri `script.inc`、`core/text-paths-web.cjs` / `text-paths-rpgm.cjs` 的页面脚本、Unity 插件）已经收不到 `embed=1`，留待各自清理。控制文件头仍写 `embed=0 zh=1`，原生读法都要这两个字段。
 
 一条替换 = 原句（去空白的日文）→ 要画的东西：
 
@@ -56,8 +58,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 ## Profile 键（`core/profiles/defaults.cjs`，默认 = 旧行为）
 
 - `draw.roles`（false）：引擎差分按角色上报；关着时名字 / 选项照旧（不报或混进台词）
-- `draw.embed`（false）：台词内嵌替换
-- `draw.embedTranslation`（true）：内嵌时中文也让游戏画（false = 只画注音，中文给阅读层）
+- `draw.embed`、`draw.embedTranslation`：2026-12-10 停用。旧差分里带着的读到就丢（`core/profiles/domains.cjs` `RETIRED`，不连累同层别的键）
 - `draw.embedAll`（false）：隐藏原文时名字、选项、回想也不让游戏画（不可见、不改文字），按逐字框报 `hidden=1`，阅读层原位画；回想页开关走 `ToMe_ENGINE_LOG`。游戏永远不画 MeguLit 的字（店主 2026-12-10）。不需要 `draw.embed`。现在只有 Ren'Py 读它
 - `draw.viaRoles`（[]，版本层）：消息 / 名字 / 选项共用一个排版函数的原生引擎（BGI）按调用链给角色，一条 `"<rva>,<rva>=<role>"`（DRAWRUN 的 via 前缀）；内核写成控制文件的 `#role <via>=<role>` 行，其他引擎的读法跳过 `#` 开头的行
 

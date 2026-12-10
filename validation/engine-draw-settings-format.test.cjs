@@ -10,10 +10,13 @@
    Before the move: b3758062e7c0379055efc03c27a68562f1d49582bc0bc4b41e184a248646a5da
    Re-recorded 2026-12-10 when draw.embedAll alone made the process active (Ren'Py hides names, captions and history without
    draw.embed: validation/renpy-embed-all.test.cjs): only `active` changed, for the profiles with embedAll and nothing else on.
-   Before: 7526229507741ec3e40c5c87903c770d608f0046dd754ebe8f8c61aab6bc733f */
+   Before: 7526229507741ec3e40c5c87903c770d608f0046dd754ebe8f8c61aab6bc733f
+   Re-recorded 2026-12-10 when draw.embed / draw.embedTranslation were retired (the game never draws MeguLit's text): settings()
+   has no embed / zh, the #cfg line always says embed=0 zh=1 and has no table, so those two switches no longer change anything
+   (validation/engine-draw.test.cjs checks the bytes). Before: dd29b6d55049baee0b71820236d437218abd4598973ce689ee9f5a8d99032306 */
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const ED=require('../core/engine-draw.cjs');
-const DIGEST='dd29b6d55049baee0b71820236d437218abd4598973ce689ee9f5a8d99032306';
+const DIGEST='f4044cd1266b9ece8c0037df5fde12e89517f53b7c2426ee376a17d96694d154';
 const SWITCHES=[['draw','roles'],['draw','embed'],['draw','embedTranslation'],['page','reportClear'],['draw','advhdInput'],['draw','cmvsInput'],['draw','fvpInput'],
  ['draw','minoriInput'],['draw','spikechunsoftInput'],['draw','unityUiHide'],['draw','hideNames'],['draw','namePlates'],['draw','embedAll']];
 const EXTRAS=[{},{draw:{viaRoles:['3d412,31e49=name','40000=choice','bad']},choice:{pageFrames:['^sel','x\ny',3]}},{draw:{engineTable:{engine:'mages',a:'1',b:[2,3],'bad key':1}}}];

@@ -182,7 +182,7 @@ test('第一段也不画：读者在隐藏时控制文件带 nscripterHide=1，�
  /* the kernel hands its hiding decision to the control file at every configure, and to a new game process at once */
  const hn=read('core/hook-native.cjs');
  assert.match(hn,/this\.hidingWanted=HookNative\.nscripterHiding\([^)]*\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
- assert.match(hn,/new ED\.EngineDraw\(\{profile,transport:new ED\.KrkrTransport\(pid\),onAsk:a=>this\.emit\(\{type:'hookDrawEmbed',\.\.\.a\}\),hiding:this\.hidingWanted===true\}\)/);
+ assert.match(hn,/new ED\.EngineDraw\(\{profile,transport:new ED\.KrkrTransport\(pid\),hiding:this\.hidingWanted===true\}\)/);
  /* the routine: hidden at entry when asked, before any answer of the bridge; a translation written back is drawn */
  const rt=read('native/megulithook/NScripterText.h');
  assert.match(rt,/if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\) \{ InterlockedExchange\(&Hidden, 1\);/);

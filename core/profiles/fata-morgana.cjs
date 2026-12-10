@@ -18,7 +18,7 @@ function supersedesGate(input,record){
     canonical({settings:record.settings,gate:record.gate})!==legacyResult)return false;
 
  const draw=require('./seed.cjs').versionOf(FATA_EXE)?.settings.draw;
- if(draw?.roles!==true||draw.embed!==false)return false;
+ if(draw?.roles!==true)return false;
  const profile=Profiles.profileFor(input);
  return profile.gameKey==='fata-morgana'&&profile.engine==='kirikiri'&&profile.seedStatus==='owner-ok'&&
   profile.layers.endsWith('+seed-game+seed')&&profile.hide.textEffectsRead===false&&

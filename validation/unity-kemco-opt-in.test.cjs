@@ -21,7 +21,7 @@ test('Kemco observer defaults off and the existing Unity control bytes stay unch
 test('truthy strings cannot enable the Kemco observer',()=>{
  const profile=Profiles.profileFor({}),configs=[];
  const hook=Object.assign(Object.create(HookNative.prototype),{profile:{...profile,draw:{...profile.draw,kemcoSprites:'true'}},state:{gameProcessId:0},textPath:{drawConfig:cfg=>configs.push(cfg)}});
- hook.drawSync();assert.equal(configs[0].kemcoSprites,false);assert.equal(configs[0].roles,false);assert.equal(configs[0].embed,false);
+ hook.drawSync();assert.equal(configs[0].kemcoSprites,false);assert.equal(configs[0].roles,false);assert.equal(configs[0].embed,undefined);
 });
 
 test('Kemco permission survives strict domain cleaning only as a version-scoped boolean',()=>{

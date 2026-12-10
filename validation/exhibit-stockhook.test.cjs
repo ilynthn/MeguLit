@@ -56,7 +56,7 @@ test('ordinary output reaches the existing hookSource interface without an RLD r
 });
 test('default draw permissions remain off for this sample',()=>{
  const P=require('../core/profiles/index.cjs'),E=require('../core/engine-draw.cjs'),profile=P.profileFor({engine:'exhibit'}),writes=[];
- assert.equal(P.get(profile,'draw.roles',null),false);assert.equal(P.get(profile,'draw.embed',null),false);assert.equal(P.get(profile,'draw.advhdInput',null),false);
+ assert.equal(P.get(profile,'draw.roles',null),false);assert.equal(P.get(profile,'draw.embed',null),null);assert.equal(P.get(profile,'draw.advhdInput',null),false);
  const draw=new E.EngineDraw({profile,transport:{write:x=>writes.push(x),stop(){}}});assert.equal(draw.active,false);assert.deepEqual(writes,[]);
 });
 const sample=process.env.MEGULIT_EXHIBIT_SAMPLE;

@@ -4,12 +4,7 @@
  "key": "d96baf539a32a13b0016e371becf9ceae1d494556729363f5c9c65f2a3f21aab",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "PLUS+DISC.eXe",
  "engine": "kirikiri",
  "app": "diff-maker/5",

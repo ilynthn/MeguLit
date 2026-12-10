@@ -4,12 +4,7 @@
  "key": "c4d35f7a1925d661676708693464ca366d861d8a4166bbe4a820863db96b1c65",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "海沙风云.exe",
  "engine": "unity",
  "app": "diff-maker/5",

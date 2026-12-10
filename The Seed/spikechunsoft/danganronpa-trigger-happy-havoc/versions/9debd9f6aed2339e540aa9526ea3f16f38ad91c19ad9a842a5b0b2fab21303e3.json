@@ -4,12 +4,7 @@
  "key": "9debd9f6aed2339e540aa9526ea3f16f38ad91c19ad9a842a5b0b2fab21303e3",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "DR1_us.exe",
  "engine": "spikechunsoft",
  "app": "diff-maker/5",

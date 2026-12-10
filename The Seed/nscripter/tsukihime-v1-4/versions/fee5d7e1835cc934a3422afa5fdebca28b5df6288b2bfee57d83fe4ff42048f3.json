@@ -4,12 +4,7 @@
  "key": "fee5d7e1835cc934a3422afa5fdebca28b5df6288b2bfee57d83fe4ff42048f3",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "Tsukihime.exe",
  "engine": "nscripter",
  "app": "diff-maker/5",

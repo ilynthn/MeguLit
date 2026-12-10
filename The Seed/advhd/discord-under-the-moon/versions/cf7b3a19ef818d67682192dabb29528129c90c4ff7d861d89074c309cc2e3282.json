@@ -4,12 +4,7 @@
  "key": "cf7b3a19ef818d67682192dabb29528129c90c4ff7d861d89074c309cc2e3282",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "utmoon.exe",
  "engine": "advhd",
  "app": "diff-maker/5",

@@ -25,7 +25,7 @@ test('星空列车的控制文件要求 DLL 以 CanvasRenderer 透明度隐藏�
 test('没有这个键的游戏：控制文件与原来逐字节相同，Unity 正文照旧写回', () => {
  for(const profile of [Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),Profiles.profileFor({engine:'kirikiri',exe:'Neutral.exe'})]){
   assert.equal(Profiles.get(profile,'draw.unityUiHide',false),false);
-  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false,embed:false,zh:true});
+  assert.deepEqual(ED.settings(profile),{clear:false,choiceFrames:[],roles:false});
   const t=recorder(),draw=new ED.EngineDraw({profile,transport:t});
   assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
  }

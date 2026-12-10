@@ -174,7 +174,7 @@ class ArtemisSession{
   message[AUTH]=mark;authorities.set(mark,{session:this,generation:this.generation,owner,at:performance.now()});
   return this.onSource(message)===true;
  }
- hide(){} want(){} drawConfig(){} drawEmbed(){}
+ hide(){} want(){} drawConfig(){}
  exited(code){this.canary?.exited('artemis',code);return this.stop();}
  stop(){
   if(this.stopping)return this.stopping;

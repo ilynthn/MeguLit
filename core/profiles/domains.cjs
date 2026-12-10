@@ -120,8 +120,6 @@ const DOMAINS={
  'draw.webUiHide':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},
- 'draw.embed':{bool:true,layer:'version'},
- 'draw.embedTranslation':{bool:true,layer:'version'},
  'draw.embedAll':{bool:true},
  'draw.sourceHide':{number:[0,15],int:true,layer:'version'},
  'draw.sourceHideProbe':{bool:true,layer:'version'},
@@ -221,8 +219,11 @@ function okValue(d,v){
  return false;}
 /* settings (a nested layer) -> {value, rejected}: only domain keys with in-domain values survive (any depth: hide.engineTrial.*) */
 const groups=new Set(Object.keys(DOMAINS).flatMap(k=>{const p=k.split('.'),out=[];for(let i=1;i<p.length;i++)out.push(p.slice(0,i).join('.'));return out;}));
+/* keys a diff written before may still carry, read and dropped without a word: a rejected key would drop its whole layer.
+   draw.embed / draw.embedTranslation: the game drew MeguLit's ruby and Chinese; it never draws MeguLit's text (owner 2026-12-10) */
+const RETIRED=new Set(['draw.embed','draw.embedTranslation']);
 function clean(settings){const value={},rejected=[];if(!plain(settings))return {value,rejected:settings==null?[]:['(not an object)']};
- const walk=(obj,at,out)=>{for(const [k,v] of Object.entries(obj)){const p=at?at+'.'+k:k,d=DOMAINS[p];
+ const walk=(obj,at,out)=>{for(const [k,v] of Object.entries(obj)){const p=at?at+'.'+k:k,d=DOMAINS[p];if(RETIRED.has(p))continue;
   if(d){if(okValue(d,v))out[k]=d.langMap?langMap(v):Array.isArray(v)?v.slice():plain(v)?JSON.parse(JSON.stringify(v)):v;else rejected.push(p);continue;}
   if(groups.has(p)&&plain(v)){const inner={};walk(v,p,inner);if(Object.keys(inner).length)out[k]=inner;continue;}
   if(plain(v)&&Object.keys(v).length){for(const c of Object.keys(v))rejected.push(p+'.'+c);continue;}rejected.push(p);}};
@@ -241,4 +242,4 @@ const layerOf=key=>DOMAINS[key]?.layer==='version'?'version':'game',tierOf=layer
 function split(settings){const out={version:{},game:{}};const walk=(obj,at,dst)=>{for(const [k,v] of Object.entries(obj||{})){const p=at?at+'.'+k:k;
   if(DOMAINS[p]){let o=dst[layerOf(p)];const path=p.split('.');for(const seg of path.slice(0,-1))o=o[seg]||(o[seg]={});o[path.at(-1)]=v;continue;}
   if(plain(v))walk(v,p,dst);}};walk(settings,'',out);return out;}
-module.exports={langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,clean,okValue,safeRegex,leaves};
+module.exports={langMap,LANG_TAG,layerOf,tierOf,split,DOMAINS,RETIRED,clean,okValue,safeRegex,leaves};

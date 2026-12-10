@@ -27,10 +27,10 @@ test('every file of The Seed passes: format, keys and values, prints, folder nam
 test('check() refuses what a seed must not carry',()=>{
  const g={...GameDiff.build({key:'ab'.repeat(32),layer:'game',source:'official',mode:'hide',engine:'kirikiri',issuedAt:'',settings:{page:{holdMs:1}}}),status:'skeleton',slug:'some-game',builds:[]};
  assert.deepEqual(Seed.check(g,{engine:'kirikiri',slug:'some-game'}).errors,[]);
- for(const [bad,why] of [[{settings:{draw:{embed:true}}},'LAYER_KEYS'],[{settings:{page:{holdMs:-1}}},'out of its domain'],[{prints:{exe:'a'.repeat(64)}},'exe prints'],[{exe:'C:\\Users\\me\\game.exe'},'path'],
+ for(const [bad,why] of [[{settings:{draw:{fvpInput:true}}},'LAYER_KEYS'],[{settings:{page:{holdMs:-1}}},'out of its domain'],[{prints:{exe:'a'.repeat(64)}},'exe prints'],[{exe:'C:\\Users\\me\\game.exe'},'path'],
   [{status:'great'},'status'],[{status:'read'},'mode read'],[{slug:'other-game'},'folder'],[{signature:{alg:'ed25519',keyId:'k',value:'x'}},'not signed'],[{sourceLangs:['japanese!']},'sourceLangs'],[{match:{exe:['a/b.exe']}},'match']])
   assert.ok(Seed.check({...g,...bad},{engine:'kirikiri',slug:'some-game'}).errors.some(e=>e.includes(why)),why+' '+JSON.stringify(Seed.check({...g,...bad},{engine:'kirikiri',slug:'some-game'}).errors));
- const v={...GameDiff.build({key:'cd'.repeat(32),source:'official',engine:'kirikiri',issuedAt:'',settings:{draw:{embed:true}}})};
+ const v={...GameDiff.build({key:'cd'.repeat(32),source:'official',engine:'kirikiri',issuedAt:'',settings:{draw:{fvpInput:true}}})};
  assert.deepEqual(Seed.check(v,{engine:'kirikiri',file:'cd'.repeat(32)+'.json'}).errors,[]);assert.ok(Seed.check(v,{file:'other.json'}).errors.length);
  assert.ok(Seed.check({...v,status:'verified'}).errors.some(e=>e.includes('belongs to game.json')));
 });

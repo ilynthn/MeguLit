@@ -4,12 +4,7 @@
  "key": "3a2ec3af6a16a4f36d72faf9e7cb14e2bcc883fbf22fb31da5d69434cc53727e",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "cmvs32.exe",
  "engine": "cmvs",
  "app": "diff-maker/5",

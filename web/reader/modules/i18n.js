@@ -119,7 +119,6 @@
   '没在扫描区找到原文，尚未自动启动隐藏；检查下方扫描范围或推进下一句':['The original text was not found in the scan area, so hiding has not started. Check the scan area below or advance one line','検出範囲に原文が見つからず、非表示はまだ開始していません。下の検出範囲を確認するか、一文進めてください'],
   '捕捉成功，游戏原文可见（当前仅读取）':['Captured. The game’s original text is visible (reading only)','取得しました。ゲームの原文は表示されています（読み取りのみ）'],
   '捕捉成功，画面未匹配到本句原文':['Captured, but this line’s original text was not matched on screen','取得しましたが、画面上でこの台詞の原文を照合できませんでした'],
-  '译文由游戏自己显示':['The game shows the translation itself','訳文はゲーム自身が表示しています'],
   /* the rest of the 内嵌 panel that had Chinese only (hook-panel.js) */
   '推进一句查看此流的内容':['Advance one line to see what this stream carries','一文進めると、このストリームの内容が表示されます'],
   'Hook 引擎启动与效果检查':['Hook engine start and result check','フックエンジンの起動と結果の確認'],

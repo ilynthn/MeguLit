@@ -19,13 +19,11 @@
 # hidden=1 is sent only after a frame really rendered the sentence that way; when the event is reset the next frame
 # draws the text again. Nothing in the game's store, saves or files changes.
 # engine-draw (docs/engine-draw-protocol.md, 2026-11-21): MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt (UTF-16LE,
-# `#cfg roles= embed= zh=` then `<sentence without blanks> TAB <start:len:reading|...> TAB <Chinese>`; no file = as before):
+# first line `#cfg roles= embed= zh= [embedAll=]`, only roles and embedAll are read; no file = as before). The game never
+# draws MeguLit's text (owner 2026-12-10): no Text ever gets other text. Lines go to \\.\pipe\MeguLitRenpy-<pid> from a
+# writer thread; nothing in the game's store or saves is touched, and every wrapper falls back to the game's own function.
 #   roles: the speaker's name Text (role=name) is reported with its box when enabled. Standard menu captions
 #   (role=choice) are read by the existing menu wrapper, without asking for optional draw roles.
-#   embed: once the sentence's replacement is there its say Text gets new text through Text.set_text (ruby as {rb}{rt}
-#   tags, the Chinese as a smaller second paragraph) and Ren'Py lays it out and draws it itself; the record carries emb=1|2
-#   and the Japanese only. Nothing is hidden while embedding. Lines go to \\.\pipe\MeguLitRenpy-<pid> from a writer thread;
-# nothing in the game's store or saves is touched, and every wrapper falls back to the game's own function.
 #   embedAll (owner 2026-12-10: the game never draws MeguLit's text; docs/engine-renpy-embed.md): while MeguLit hides the
 #   game's text, every Text that shows a dialogue line (the say window, NVL, the history screen), the speaker's name or a menu
 #   caption is drawn at alpha 0 from its first frame (Text.render), and the reader draws it at that place: the line as its
@@ -71,10 +69,8 @@ def _megulit_renpy_main():
             self.hide_event = None
             self.hide_tried = 0.0
             self.page, self.want, self.hidden = [], False, []
-            self.embedded = []
-            self.restart_pending = False
             self.name_visible = False
-            self.cfg, self.emb, self.ctl_raw, self.ctl_at, self.ui, self.menu = {'roles': 0, 'embed': 0, 'zh': 1, 'embedAll': 0}, {}, None, 0.0, 0, None
+            self.cfg, self.ctl_raw, self.ctl_at, self.ui, self.menu = {'roles': 0, 'embedAll': 0}, None, 0.0, 0, None
             # embedAll state: the keys of lines / names said or kept in the history, the Texts rendered lately (redrawn when
             # the mode comes on), whether the history screen is up and the history rows last reported
             self.full, self.said, self.names, self.log_keys, self.log_sig = False, set(), set(), set(), None
@@ -147,11 +143,9 @@ def _megulit_renpy_main():
             if len(data) > 1024 * 1024:
                 data = b''
             if data == self.ctl_raw:
-                if not self.cfg.get('embed') and self.embedded:
-                    self.restore_embed()
                 return
             self.ctl_raw = data
-            cfg, emb = {'roles': 0, 'embed': 0, 'zh': 1, 'embedAll': 0}, {}
+            cfg = {'roles': 0, 'embedAll': 0}
             try:
                 if data[:2] == b'\xff\xfe':
                     text = data[2:].decode('utf-16le')
@@ -176,63 +170,15 @@ def _megulit_renpy_main():
                     if key in cfg:
                         cfg[key] = int(match.group(2))
             except Exception:
-                text = u''
-                cfg = {'roles': 0, 'embed': 0, 'zh': 1, 'embedAll': 0}
-            for ln in text.split(u'\n')[1:-1]:
-                ln = ln.rstrip(u'\r')
-                parts = ln.split(u'\t')
-                if len(parts) < 2 or not parts[0] or ln.startswith(u'#'):
-                    continue
-                spans = []
-                for one in parts[1].split(u'|'):
-                    bits = one.split(u':', 2)
-                    try:
-                        if len(bits) == 3 and bits[2]:
-                            spans.append((int(bits[0]), int(bits[1]), bits[2]))
-                    except Exception:
-                        pass
-                emb[parts[0]] = (spans, (parts[2] if len(parts) > 2 else u'').replace(u'\x1f', u'\n'))
-            restored = self.restore_embed()
-            if not restored:
-                cfg['embed'] = 0
+                cfg = {'roles': 0, 'embedAll': 0}
             if self.cfg.get('roles') and not cfg.get('roles'):
                 self.ui_empty('name', 'N:')
                 self.name_visible = False
             if self.cur is not None:
                 self.cur['who_sent'] = False
-            self.cfg, self.emb = cfg, emb
-
-        def restore_embed(self):
-            pending, restored = [], False
-            for d, original, replacement, c, bounds in self.embedded:
-                try:
-                    # Do not overwrite a newer value that the engine set independently.
-                    if self.text_of(d) == replacement:
-                        d.set_text(original)
-                        if self.text_of(d) != original:
-                            raise RuntimeError('Text refused original restoration')
-                        for attr, value in bounds.items():
-                            setattr(d, attr, value)
-                        self.redraw(d)
-                        restored = True
-                    c['wanted'].discard(replacement)
-                    c['flat'], c['emb'], c['jp_n'], c['emb_tried'], c['done'] = None, 0, 0, False, False
-                except Exception:
-                    pending.append((d, original, replacement, c, bounds))
-            self.embedded = pending
-            if restored:
-                # Redraw requested from inside render_screen may otherwise remain behind a cached screen Render.
-                # Let the interaction rebuild it before reporting the restored original's layout.
-                if self.cur is not None:
-                    self.cur['settle_frames'] = 2
-                self.restart_pending = True
-            if pending:
-                self.set_status('error embed restore pending')
-            return not pending
+            self.cfg = cfg
 
         def hide_wanted(self):
-            if self.cfg.get('embed') and not self.cfg.get('embedAll'):
-                return False
             if not self.connected:
                 return False
             test = getattr(sys, '_megulit_renpy_hide', None)
@@ -301,7 +247,7 @@ def _megulit_renpy_main():
             return 'ToMe_CHARS engine=renpy line=%d hidden=%d sw=%d sh=%d vx=%s vy=%s vw=%s vh=%s n=%d rects=%s%s text=%s' % (
                 c['line'], 1 if c['hid'] else 0, c['sw'], c['sh'], v[0], v[1], v[2], v[3], len(c['rects']),
                 ';'.join(','.join(self.num(n) for n in r) for r in c['rects']),
-                ((' emb=%d' % c['emb']) if c.get('emb') else '') + c.get('ruby', ''), c['text'])
+                c.get('ruby', ''), c['text'])
 
         def ruby_wire(self, spans, count):
             if not spans or len(spans) > 64:
@@ -468,10 +414,7 @@ def _megulit_renpy_main():
                 c = core.cur
                 if c is not None and not c['done']:
                     try:
-                        if c.get('settle_frames', 0):
-                            c['settle_frames'] -= 1
-                        else:
-                            core.locate(rv, c)
+                        core.locate(rv, c)
                     except Exception as e:
                         c['done'] = True
                         core.set_status('error locate %s' % (e,))
@@ -489,14 +432,8 @@ def _megulit_renpy_main():
                     core.draw_choices(rv)
                     core.draw_roles(rv)
                     core.draw_log(rv)
-                    core.draw_embed(c)
                 except Exception as e:
                     core.set_status('error draw %s' % (e,))
-                if core.restart_pending:
-                    core.restart_pending = False
-                    ex = sys.modules.get('renpy.exports')
-                    if ex is not None and hasattr(ex, 'restart_interaction'):
-                        ex.restart_interaction()
                 return rv
             render_screen._megulit = True
             return render_screen
@@ -543,7 +480,7 @@ def _megulit_renpy_main():
                 pass
             c = {'line': self.line, 'same': same, 'nvl': nvl, 'wanted': wanted, 'flat': None, 'frames': 0, 'done': False,
                  'd': None, 'rects': None, 'hid': False, 'text': '', 'view': None, 'sw': 0, 'sh': 0, 'who': None, 'who_sent': False,
-                 'emb': 0, 'jp_n': 0, 'emb_tried': False}
+                 }
             self.cur = c
             # what is hidden: the sentences of the page on screen (an NVL page keeps its earlier ones), else this one
             self.page = (self.page + [c])[-32:] if nvl and same else [c]
@@ -699,27 +636,11 @@ def _megulit_renpy_main():
                     out.append((top_y, chars, xs, unscale(0, ln.height)[1], ws))
             return (out, self.native_ruby(d, layout, positions, shown)) if with_ruby else out
 
-        def cut(self, rows, left, pattern=None):
-            # the rows of a replacement up to its Japanese: the first `left` characters that are not blank
-            out = []
-            for row in rows:
-                if left <= 0:
-                    break
-                keep = [i for i, ch in enumerate(row[1]) if not (pattern or blank).match(ch)][:left]
-                n = (keep[-1] + 1) if keep else 0
-                out.append((row[0], row[1][:n], row[2][:n], row[3], row[4][:n]))
-                left -= len(keep)
-            return [r for r in out if r[1]]
-
         def report(self, d, c, x, y, rev, rows=None):
             drawn = rows if rows is not None else self.rows(d, with_ruby=True)
             if not drawn or not drawn[0]:
                 return False
             rows, ruby = drawn
-            if c.get('jp_n'):
-                rows = self.cut(rows, c['jp_n'])
-                if not rows:
-                    return False
             pts, rects = [], []
             for top_y, chars, xs, h, ws in rows:
                 for gx, gw in zip(xs, ws):
@@ -737,10 +658,6 @@ def _megulit_renpy_main():
             sw, sh = getattr(config, 'screen_width', 0) or 0, getattr(config, 'screen_height', 0) or 0
             text = '\n'.join(''.join(r[1]) for r in rows)
             n = sum(len(r[1]) for r in rows)
-            if c.get('emb'):
-                ruby = c.get('embedded_native_ruby', [])
-            else:
-                c['native_ruby'], c['native_text'] = ruby, text
             c['ruby'] = self.ruby_wire(ruby, n)
             xs0 = [p[0] for p in pts]
             first_y, last_y = pts[0][1], pts[-1][1]
@@ -1066,73 +983,6 @@ def _megulit_renpy_main():
             self.ui += 1
             for i, got in enumerate(rows):
                 self.ui_send_rows('system', 'H:%d' % i, got, self.ui)
-
-        # ---- engine-draw: embed ----------------------------------------------------------------------------------------
-        def esc(self, t):
-            return t.replace(u'{', u'{{').replace(u'[', u'[[')
-
-        def draw_embed(self, c):
-            if not self.cfg.get('embed') or self.cfg.get('embedAll') or c is None or c['d'] is None or c['emb_tried'] or not c['text']:
-                return
-            key = blank.sub('', c['text'].replace('\x1f', ''))
-            e = self.emb.get(key)
-            if e is None:
-                return
-            c['emb_tried'] = True
-            d, chars = c['d'], list(key)
-            if not hasattr(d, 'set_text'):
-                return
-            starts = dict((s[0], s) for s in e[0] if 0 <= s[0] and s[1] > 0 and s[0] + s[1] <= len(chars))
-            out, i = [], 0
-            while i < len(chars):
-                s = starts.get(i)
-                if s is not None:
-                    out.append(u'{rb}%s{/rb}{rt}%s{/rt}' % (self.esc(u''.join(chars[i:i + s[1]])), self.esc(s[2])))
-                    i += s[1]
-                else:
-                    out.append(self.esc(chars[i]))
-                    i += 1
-            text, lvl = u''.join(out), 1
-            if self.cfg.get('zh', 1) and e[1]:
-                size = getattr(getattr(d, 'style', None), 'size', None)
-                size = size if isinstance(size, (int, float)) and size > 0 else 24
-                text += u'\n{size=-%d}%s{/size}' % (max(2, int(size * 0.2)), self.esc(e[1]))
-                lvl = 2
-            original = self.text_of(d)
-            if original is None:
-                return
-            if len(self.embedded) >= 64 and not self.restore_embed():
-                return
-            # Ren'Py slices raw input using the old say segment's start/end before parsing tags.
-            # Those old indices would cut new ruby tags and the added translation mid-tag.
-            bounds = dict((attr, getattr(d, attr)) for attr in ('start', 'end') if hasattr(d, attr))
-            try:
-                for attr in bounds:
-                    setattr(d, attr, None)
-                d.set_text(text)
-                if self.text_of(d) != text:
-                    for attr, value in bounds.items():
-                        setattr(d, attr, value)
-                    return
-            except Exception:
-                for attr, value in bounds.items():
-                    setattr(d, attr, value)
-                raise
-            self.embedded.append((d, original, text, c, bounds))
-            # Replacing removes whitespace. Keep only the game's original readings, mapped to the new base indices.
-            prefix = [0]
-            for ch in c.get('native_text', '').replace('\n', ''):
-                prefix.append(prefix[-1] + (0 if blank.match(ch) else 1))
-            c['embedded_native_ruby'] = [(prefix[s], prefix[s + n] - prefix[s], reading)
-                                         for s, n, reading in c.get('native_ruby', []) if s + n < len(prefix) and prefix[s + n] > prefix[s]]
-            c['wanted'].add(text)
-            c['flat'], c['emb'], c['jp_n'], c['done'] = None, lvl, len(chars), False
-            ex = sys.modules.get('renpy.exports')
-            try:
-                if ex is not None and hasattr(ex, 'restart_interaction'):
-                    ex.restart_interaction()
-            except Exception:
-                pass
 
     core = Core()
     sys._megulit_renpy = core

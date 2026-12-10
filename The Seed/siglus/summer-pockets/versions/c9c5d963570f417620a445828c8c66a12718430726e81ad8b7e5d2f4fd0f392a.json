@@ -4,12 +4,7 @@
  "key": "c9c5d963570f417620a445828c8c66a12718430726e81ad8b7e5d2f4fd0f392a",
  "layer": "version",
  "source": "official",
- "settings": {
-  "draw": {
-   "embed": false,
-   "embedTranslation": true
-  }
- },
+ "settings": {},
  "exe": "SiglusEngine_Steam.exe",
  "engine": "siglus",
  "app": "diff-maker/5",
