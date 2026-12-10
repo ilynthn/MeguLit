@@ -87,19 +87,29 @@ for (let i = 0; i < 150; i++) rows.push('<div class="nw-row" data-state="ok" dat
 const html = '<section data-part="0"><header class="nwb-chapter-head"><h2 lang="ja">第一話　春の窓</h2></header>' + rows.join('') + '</section>';
 const work = { ja: { id: 'n1', title: '窓辺の図書館', chapters: [{ id: '1', title: '第一話　春の窓' }, { id: '2', title: '第二話' }] }, chapters: [] };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/* 阅读页的 ResizeObserver 什么时候回调过（它回调后 140ms 重排一次）、每次排完版是什么时候 */
+const NativeResizeObserver = window.ResizeObserver;
+window.ResizeObserver = class extends NativeResizeObserver {
+  constructor(callback) { super((...args) => { window.resizedAt = performance.now(); callback(...args); }); }
+};
 window.mount = async (look = {}) => {
   window.book?.destroy();
   localStorage.setItem('megulit-novel-web-hint', '1');
   const prefs = window.prefs = cleanBookPrefs({ indent: true, translators: [], ...look });
   window.book = createBookReader({ locale: 'zh', esc, prefs, w: webMessages('zh'), toast() {}, save() {}, work: () => work, chapterIndex: () => 0, zhIndex: () => null, zhTitle: () => '',
     pairedEdition: () => null, volumePictures: () => [], shelved: () => true, sources: () => [], stats: () => '', onBack() {}, onChapter() {}, onEdge: delta => window.edges.push(delta),
-    onPair() {}, onBilingual() {}, onShelf() {}, onOpen() {}, contextOf: () => ({}) });
+    onPair() {}, onBilingual() {}, onShelf() {}, onOpen() {}, contextOf: () => ({}), onLaidOut: () => { window.laidOutAt = performance.now(); } });
+  window.resizedAt = window.laidOutAt = -Infinity;
   /* 样式表是阅读页自己挂的：等它到了、刚套上样式时的过渡走完了再排版 */
   const sheet = document.querySelector('link[data-novel-web-book]');
-  if (!sheet.sheet) { await new Promise(resolve => sheet.addEventListener('load', resolve, { once: true })); await new Promise(resolve => setTimeout(resolve, 300)); }
+  if (!sheet.sheet) {
+    await new Promise(resolve => sheet.addEventListener('load', resolve, { once: true }));
+    await Promise.all(document.getAnimations().map(motion => motion.finished.catch(() => {})));
+  }
   await window.book.setContent(html, 'start');
-  /* 阅读页打开后会按窗口大小再排一次版（140ms 后），等它排完再开始动鼠标 */
-  await new Promise(resolve => setTimeout(resolve, 220));
+  /* 阅读页打开后，书页的 ResizeObserver 一定会回调一次，回调后 140ms 再排一次版：等这一次排完再开始动鼠标。
+     不按固定毫秒等，忙的机器上它会晚到，晚到时会把书页整个换掉（悬停、拖到一半的纸都会被收掉） */
+  await window.until(() => window.resizedAt > -Infinity && window.laidOutAt > window.resizedAt + 140, '打开后按窗口大小的那次重排', 8000);
   await window.book.ready();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return window.book.state();
@@ -543,6 +553,32 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await mouse('mouseMoved', 700, 300);
     await settled('从右往左');
     assert.deepEqual(await ev('shown()'), [5, 4], '右页在前');
+
+    /* ---------- 书本缩小（#2014 的整体大小）：页边跟着缩，热区按缩过的页边算，还是碰不到正文；卷页照样跟手 ---------- */
+    for (const scale of [50, 60]) {
+      state = await ev(`mount({ layout: { book: { scale: ${scale} } } })`);
+      await ev('book.jumpTo(2)');
+      const scaled = await ev('zones()');
+      const margin = await ev(`parseFloat(document.querySelector('.nwb').style.getPropertyValue('--nwb-margin'))`);
+      assert.ok(margin < 44, `书本 ${scale}%：页边跟着缩（${margin}px）`);
+      for (const edge of scaled.edges) {
+        near(edge.box.top, scaled.sheet.top, 1, `书本 ${scale}%：${edge.side} 热区上沿和书页齐`);
+        near(edge.box.bottom, scaled.sheet.bottom, 1, `书本 ${scale}%：${edge.side} 热区下沿和书页齐`);
+        assert.ok(edge.side === 'left' ? edge.box.right < scaled.textLeft - 1 && edge.box.right > scaled.sheet.left : edge.box.left > scaled.textRight + 1 && edge.box.left < scaled.sheet.right,
+          `书本 ${scale}%：${edge.side} 热区伸进书页留白，碰不到正文`);
+      }
+      const small = await ev(`slot('right')`);
+      await mouse('mouseMoved', small.right - 4, small.bottom - 4);
+      await mouse('mousePressed', small.right - 4, small.bottom - 4);
+      await glide(small.right - small.width * 0.5, small.bottom - small.height * 0.25, 8);
+      await still();
+      curl = await ev('curl()');
+      near(curl.point.x, small.width * 0.5, 1, `书本 ${scale}%：抓住的点在指针下（x）`);
+      near(curl.point.y, small.height * 0.75, 1, `书本 ${scale}%：抓住的点在指针下（y）`);
+      await mouse('mouseReleased', at.x, at.y, 300);
+      await mouse('mouseMoved', 700, 300);
+      await settled(`书本 ${scale}%`);
+    }
 
     /* ---------- 宽窗口里用户选了「单页」（#2000 的每屏页数）：一次翻一页，按单页卷 ---------- */
     state = await ev(`mount({ layout: { book: { cols: 1 } } })`);
