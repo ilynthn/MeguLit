@@ -113,6 +113,7 @@ const DOMAINS={
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
+ 'draw.unityNameHide':{bool:true},
  'draw.hideNames':{bool:true},
  'draw.backlogSignal':{bool:true},
  'draw.webUiHide':{bool:true},

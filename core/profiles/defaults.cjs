@@ -315,6 +315,12 @@ module.exports={
      instead of having its text written back, and gets its own value back when switched off (native/megulithook/Il2cppUiHide.h, control file '#cfg ... unityUiHide=1'); false = the kernel:
      the write-back as before */
   unityUiHide:false,
+  /* 2026-12-08 (Unity, every framework): the name plate of the message window whose dialogue line the bridge has written back
+     draws nothing (TextMeshPro: its own alpha; uGUI: its CanvasRenderer) and gets its value back when the hide is switched off or
+     the game draws a line the bridge left alone (native/megulithook/Il2cppUiHide.h Written, control file '#cfg ... unityNameHide=1';
+     which component is the name plate: native/megulithook/UnityRoles.h). Only while the user's 名字牌也换成 MeguLit 的字 is on
+     (core/name-plate.cjs turns it off otherwise). false = the kernel: the game's name plate stays as the game draws it */
+  unityNameHide:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
