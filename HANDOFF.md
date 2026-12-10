@@ -49,6 +49,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 排查 Alt+T 再次编辑作品翻译提示词的回归 | — | t3/translation-prompt-edit-regression | 12-11 | 在做 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 网页类引擎完美内嵌：TyranoScript（kag 消息标签处写回，名字/选项/backlog 不露原文）和 RPG Maker MV/MZ（Window_Message / ChoiceList / NameBox 处写回），分版本读码表 docs/engine-tyrano-embed.md、docs/engine-rpgmaker-embed.md；core/text-paths-web.cjs、core/text-paths-rpgm.cjs，新行为走 draw.* 键、默认关、seed 打开 | — | t3/web-engine-tyrano-rpgmaker-embed | 12-08 | 在做 |
 | 魚魚棟 · Claude | 设置页按「常规与外观」重排：特效、翻译、辞典、查词、语音、文字与注音、内嵌、沉浸、位置、游戏内面板；个人主页去掉空标题栏；账号区分昵称与登录 ID | — | t3/compact-settings-panels | 12-06 | 在做 |
