@@ -274,10 +274,15 @@ test('Unity control socket: plugin records in, HIDE / WANT out; canary blocks hi
 
 test('launch: off unless switched on; web gets switches, Unity a shadow program; the reader feeds hide and want',async()=>{
  const L=require('../core/text-paths-launch.cjs'),base=tmp();
- const web=path.join(base,'web');fs.mkdirSync(web);for(const f of ['Game.exe','icudtl.dat','nw.dll'])fs.writeFileSync(path.join(web,f),'');
+ /* a Steam record's program sits where Steam installs it, <library>\steamapps\common\<installdir> */
+ const web=path.join(base,'steamapps','common','Web VN');fs.mkdirSync(web,{recursive:true});for(const f of ['Game.exe','icudtl.dat','nw.dll'])fs.writeFileSync(path.join(web,f),'');
  assert.equal(await L.prepare({root:base,exe:path.join(web,'Game.exe'),enabled:false}),null);
  const p=await L.prepare({root:base,exe:path.join(web,'Game.exe'),enabled:true,profile:{source:'steam',appid:'42'}});
  assert.equal(p.path,'web');assert.match(p.args[0],/^--remote-debugging-port=\d+$/);assert.equal(p.env.SteamAppId,'42');
+ /* 2026-12-10 发行版混用: the same record's program placed outside Steam (导入日文原版 set up another release as its own copy) is not Steam's */
+ const placed=path.join(base,'Web VN (Japanese)');fs.mkdirSync(placed);for(const f of ['Game.exe','icudtl.dat','nw.dll'])fs.writeFileSync(path.join(placed,f),'');
+ const q=await L.prepare({root:base,exe:path.join(placed,'Game.exe'),enabled:true,profile:{source:'steam',appid:'42'}});
+ assert.equal(q.path,'web');assert.equal(q.env.SteamAppId,undefined);q.session?.stop?.();
  const hook={charRects(){},trace(){},attachTextPath(s){this.textPath=s;}};L.attach(p,hook);assert.equal(hook.textPath,p.session);
  assert.ok(require('../core/hook-native.cjs').HookNative.prototype.attachTextPath,'hook reader takes a text path');
  assert.match(read('core/hook-native.cjs'),/this\.textPath\?\.want\([^\n]*\btext\)/);
