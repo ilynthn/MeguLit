@@ -8,6 +8,7 @@
    Every entry has automatic fields, rewritten by each build, and `user`: the fields the user changed, which always win and which
    a build never touches. An entry the user deleted stays as {user:{deleted:true}}, so a build does not bring it back. */
 const fs=require('node:fs'),path=require('node:path');
+const {kana}=require('./furigana.js');
 const SCHEMA=1,KEY=/^[A-Za-z0-9_.-]{1,120}$/;
 const LIMITS={characters:300,terms:600,synopsis:400};
 const CHARACTER_FIELDS=['name','reading','aliases','zh','gender','firstPerson','calls','tics','style','lines','firstSeen','from'];
@@ -148,12 +149,53 @@ function appears(line,form){
  for(let at=line.indexOf(form);at>=0;at=line.indexOf(form,at+1))if(standsAlone(line,form,at))return true;
  return false;
 }
+
+function mentionsName(line,form){
+ if(!line.includes(form))return false;
+ if(!/^[ァ-ヺー]+$/.test(form))return appears(line,form);
+ // In 「今日はアカネに会った」 the change of script delimits the name on both sides.
+ for(let i=line.indexOf(form);i>=0;i=line.indexOf(form,i+1)){
+  if(!/[ァ-ヺー]/.test(line[i-1]||'')&&!/[ァ-ヺー]/.test(line[i+form.length]||''))return true;
+ }
+ return false;
+}
+
+/* Keep the spelling the game actually uses so the same excerpt can also be sent as a src->zh glossary.
+   An explicitly listed spelling takes precedence over another character's inferred reading. */
+function characterHits(characters,lines,speaker){
+ const forms=new Map(),all=[...lines,speaker].join('\n');
+ function add(person,form,priority){
+  if(!form||!all.includes(form))return;
+  const prior=forms.get(form);
+  if(!prior||priority>prior.priority)forms.set(form,{person,priority});
+  else if(priority===prior.priority&&prior.person!==person)prior.person=null;
+ }
+ for(const person of characters){
+  const written=[person.name,...(person.aliases||[])];
+  for(const name of written)add(person,name,2);
+  for(const name of [...written,person.reading].filter(Boolean)){
+   const hira=kana(name.replace(/\s/g,''));
+   const priority=written.includes(name)?1:0;
+   add(person,hira,priority);
+   add(person,hira.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)),priority);
+  }
+ }
+ const hits=new Map();
+ for(const [form,{person}] of forms){
+  if(!person)continue;
+  const at=speaker===form?lines.length:lines.findLastIndex(line=>mentionsName(line,form));
+  if(at<0)continue;
+  const hit=hits.get(person)||{person,at,aliases:[]};
+  hit.at=Math.max(hit.at,at);if(form!==person.name)hit.aliases.push(form);hits.set(person,hit);
+ }
+ return characters.filter(c=>hits.has(c)).map(c=>hits.get(c)).sort((a,b)=>b.at-a.at).slice(0,EXCERPT.characters);
+}
 /* 2026-11-29 what one translation request carries from the profile: the characters and terms that appear in the line being
    translated or in the previous lines sent with it, not the whole table. Those in the line itself come first, then the most
    recently mentioned; at most EXCERPT.characters and EXCERPT.terms, within `tokens` (counted as core/context-budget.cjs counts).
    memory: view() of a profile; text: the line; context: the previous lines' sources, oldest first; lang 'en' leaves out the
    Chinese renderings. Returns null when nothing matches, so a request for a line without names stays exactly as before. */
-function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
+function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh',speaker=''}={}){
  const budget=Math.max(0,Math.min(EXCERPT.maxTokens,Math.round(Number(tokens))||0));
  if(!memory||!budget||typeof text!=='string')return null;
  const lines=[...(Array.isArray(context)?context:[]).map(String),text],all=lines.join('\n');
@@ -162,16 +204,15 @@ function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
  const latest=forms=>{const present=forms.filter(f=>f&&f.length&&all.includes(f));if(!present.length)return -1;
   for(let i=lines.length-1;i>=0;i--)if(present.some(f=>appears(lines[i],f)))return i;return -1;};
  const rank=(entries,forms)=>entries.map((e,order)=>({e,at:latest(forms(e)),order})).filter(x=>x.at>=0).sort((a,b)=>b.at-a.at||a.order-b.order).map(x=>x.e);
- /* the name and its aliases; the reading is sent with the name but is not a form to look for (a kana reading is often a word) */
- const people=rank(memory.characters||[],c=>[c.name,...(c.aliases||[])]).slice(0,EXCERPT.characters);
- const names=new Set(people.map(c=>c.name));
+ const people=characterHits(memory.characters||[],lines,typeof speaker==='string'?speaker.trim():'');
+ const names=new Set(people.map(({person})=>person.name));
  const zh=lang!=='en';
  const glossary=memory.terms||[];
- const characters=people.map(c=>{
+ const characters=people.map(({person:c,aliases})=>{
   const out={name:c.name};if(c.reading&&c.reading!==c.name)out.reading=c.reading;if(c.gender)out.gender=c.gender;
   const rendering=zh&&(c.zh||glossary.find(t=>t.ja===c.name&&t.zh)?.zh);
   if(rendering)out.zh=rendering;
-  const aliases=(c.aliases||[]).filter(a=>a!==c.name&&latest([a])>=0);if(aliases.length)out.aliases=aliases;
+  if(aliases.length)out.aliases=aliases;
   if(c.firstPerson?.length)out.firstPerson=c.firstPerson.slice(0,2);
   /* how they address the others in this excerpt first, then anyone */
   const calls=Object.entries(c.calls||{}).sort(([a],[b])=>names.has(b)-names.has(a)).slice(0,EXCERPT.calls);if(calls.length)out.calls=Object.fromEntries(calls);
@@ -195,9 +236,9 @@ function excerpt(memory,text,context=[],tokens=EXCERPT.tokens,{lang='zh'}={}){
    asks what the profile costs goes through this one function. */
 const ABOUT={en:'Characters and terms of this game: keep names consistent; aliases name the same character. firstPerson is their self-reference, calls how they address others, and style and tics how they speak.',
  zh:'本作品的人物和术语：名称和 aliases（别名）有 zh 时统一按 zh 译；firstPerson 是自称，calls 是对别人的称呼，style 和 tics 是说话方式。'};
-function forRequest(memory,text,context,memoryTokens,{lang='zh'}={}){
+function forRequest(memory,text,context,memoryTokens,{lang='zh',speaker=''}={}){
  const budget=require('./context-budget.cjs'),about=ABOUT[lang==='en'?'en':'zh'];
- const notes=excerpt(memory,text,context,(Number(memoryTokens)||0)-budget.tokens(about)-8,{lang});
+ const notes=excerpt(memory,text,context,(Number(memoryTokens)||0)-budget.tokens(about)-8,{lang,speaker});
  const sent=notes?JSON.stringify({about,...notes}):'';
  return {about,notes,tokens:notes?budget.tokens(sent):0,chars:notes?budget.chars(sent):0};
 }

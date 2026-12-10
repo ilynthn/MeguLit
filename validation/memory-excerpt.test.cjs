@@ -26,6 +26,66 @@ function fixture(options={}){
 const user=body=>JSON.parse(body).messages.at(-1).content;
 const sent=body=>{try{return JSON.parse(user(body));}catch{return {current:user(body)};}};
 
+const nameForms=require('./fixtures/game-memory/name-forms.json');
+for(const model of ['gpt','Sakura','GalTransl']){
+ test(model+' sends the fixed name for the speaker plate, aliases and kana spellings',async t=>{
+  const gameMemory=memory.view(memory.clean(nameForms,'cast'));
+  for(const row of nameForms.cases)await t.test(row.form+' / '+row.text,async()=>{
+   const f=fixture({provider:model==='gpt'?'gpt':'sakura',model,gameMemory,contextEnabled:false,speaker:row.speaker});
+   await f.service.translate(row.text,f.o);
+   if(model==='gpt'){
+    const request=sent(f.bodies[0]),person=request.profile?.characters?.[0];
+    assert.equal(request.current,row.text);
+    assert.equal(person?.zh,'茜');
+    assert.ok([person.name,...(person.aliases||[])].includes(row.form));
+   }else{
+    assert.ok(user(f.bodies[0]).includes(row.form+'->茜 #角色名'));
+    assert.ok(user(f.bodies[0]).endsWith(row.text));
+   }
+  });
+ });
+}
+
+test('an ambiguous reading supplies no glossary entry; a listed spelling takes priority',()=>{
+ const people=[...nameForms.characters,{id:'second',name:'明音',reading:'あかね',zh:'明音'}];
+ const cast=characters=>memory.view(memory.clean({characters},'cast'));
+ assert.equal(memory.excerpt(cast(people),'「アカネちゃん」'),null);
+ assert.equal(memory.excerpt(cast(people),'「こんにちは」',[],600,{speaker:'あかね'}),null);
+ const exact=cast([...people,{id:'third',name:'アカネ',zh:'小茜'}]);
+ assert.deepEqual(memory.excerpt(exact,'「アカネちゃん」').characters,[{name:'アカネ',zh:'小茜'}]);
+ assert.equal(memory.excerpt(exact,'「アカネルという商品」'),null);
+});
+
+let chromium;try{({chromium}=require('./helpers/playwright.cjs'));}catch{}
+test('reader sends the displayed speaker with the dialogue and clears it for narration',{skip:!chromium},async t=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.route('http://reader.test/**',route=>route.fulfill({contentType:'text/html',body:'<main><div class="sentence-window"><div class="sentence-text"></div></div></main>'}));
+ await page.goto('http://reader.test/');
+ await page.evaluate(()=>{
+  window.sent=[];
+  window.__megulitTranslateRequest=raw=>window.sent.push(JSON.parse(raw));
+ });
+ const modulePath=name=>path.join(__dirname,'../web/reader/modules',name+'.js');
+ await page.addScriptTag({path:modulePath('inject')});
+ await page.evaluate(()=>{window.__megulitChinese.galStatus=()=>{};});
+ await page.addScriptTag({path:modulePath('hook-reader')});
+ const {Reader}=require('../services/reader.cjs'),reader=Object.create(Reader.prototype);
+ const gameMemory=memory.view(memory.clean(nameForms,'cast')),f=fixture();
+ Object.assign(reader,{runtime:{},prefs:()=>({provider:'gpt',contextEnabled:false}),displayLanguage:()=>'zh',
+  translator:()=>f.service,gameMemoryView:()=>gameMemory,loadKeys(){},zeroLatencyEnabled:()=>false});
+ for(const [i,plate] of ['アカネ',''].entries()){
+  const text=['「おはよう」','夜が明けた。'][i];
+  await page.evaluate(({text,plate,i})=>window.__megulitChinese.galStatus({hookActive:true,hookSource:text,hookSequence:i+1,hookSpeaker:plate}),{text,plate,i});
+  const handle=await page.waitForFunction(text=>window.sent.find(r=>r.id&&r.text===text),text);
+  await reader.translate(await handle.jsonValue());
+  const request=sent(f.bodies.at(-1));
+  assert.equal(request.current,text);
+  assert.equal(request.profile?.characters[0].zh,plate?'茜':undefined);
+ }
+});
+
 test('only the characters and terms of this line and its previous lines are sent, those of the line itself first',async()=>{
  const f=fixture();
  await f.service.translate('「春希、軽音楽同好会に来て」',f.o);

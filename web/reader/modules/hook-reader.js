@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 (function installHookReader(){
  'use strict';if(!document.documentElement||!window.__megulitChinese?.galStatus){document.addEventListener('DOMContentLoaded',installHookReader,{once:true});return;}const b=window.__megulitChinese;if(b.hookReader)return;b.hookReader=true;if(!b.islandPage)window.MeguLitIslandPage?.install(window);let root,text='',active=false,recovering=false,sequence=0;
- const pageColors=new Map();
+ const pageMetadata=new Map();
  const emptyColors=[];
  let colorSpans=emptyColors,colorOffset=0;
  function paintColors(nodes,spans=colorSpans,at=colorOffset){
@@ -42,7 +42,7 @@
  const join=(list,old,next)=>!old||onPage(list,old)||onPage([next],old)?list.filter(x=>!onPage([next],x)):list.concat(old).filter(x=>!onPage([next],x));
  const token=value=>{value=value.replace(/[ \u3000\r\n]/g,'');let h=2166136261;for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return h>>>0;};
  const decide=same=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);page=same&&p.previous?join(p.page,p.previous,text):[];paint();window.__megulitTextPosition?.refresh?.();};
- const resetPage=()=>{pageColors.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
+ const resetPage=()=>{pageMetadata.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
  b.hookPage=m=>{/* #468 the engine's page text shows the page was turned before the current line */if(m&&m.reset===true){b.hookPageReset();return;}if(b.islandPage?.page(m))return;if(!m||typeof m.same!=='boolean')return;
   if(Number.isSafeInteger(m.line)){if(m.line<=lastPageLine)return;lastPageLine=m.line;}
   pageEngineAt=Date.now();
@@ -63,17 +63,19 @@
     sends each stage as a new line, sequence + 1). A new line whose text starts with the line on screen (spaces aside) is that line
     growing when the line on screen is an open quotation (a 「『 not closed yet; a ？ inside it does not end it), the box was not cleared in between and
     the speaker is the same: the shown characters stay on their nodes and places and only the new ones are typed. */
- let continued=null,boxCleared=false,speaker='';const flat=v=>String(v||'').replace(/[\s　]+/g,'');
+ let continued=null,boxCleared=false,speaker='',lineSpeaker='';const flat=v=>String(v||'').replace(/[\s　]+/g,'');
  const openLine=v=>{const t=String(v||'').replace(/\s+$/,'');if(!t)return false;return Math.max(t.lastIndexOf('「'),t.lastIndexOf('『'))>Math.max(t.lastIndexOf('」'),t.lastIndexOf('』'));};
  const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,RELEASE_MS=3000,GONE=/^(?:window|scene|engine)$/;
  const previous=b.galStatus;b.galStatus=m=>{if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
-  if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
+  if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
+  if(m.hookSpeakerLate===sequence&&m.hookSpeaker)lineSpeaker=m.hookSpeaker;
   if(m.hookColorSequence===sequence&&Array.isArray(m.hookSourceColors))colorSpans=m.hookSourceColors;
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
   if(typeof m.hookSource==='string'){const next=once(b.splitDialogue(m.hookSource).text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
-   if(old&&old!==text&&colorSpans.length)pageColors.set(old,{spans:colorSpans,offset:colorOffset});
+   for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
+   if(old&&old!==text&&(colorSpans.length||lineSpeaker))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,speaker:lineSpeaker});
    if(text===next&&('hookSourceColors' in m||sequence!==oldSequence||text!==old)){
     colorOffset=m.hookSource.lastIndexOf(text);
     colorSpans=colorOffset>=0&&Array.isArray(m.hookSourceColors)?m.hookSourceColors:emptyColors;
@@ -81,7 +83,7 @@
    {const who=String(m.hookSpeaker||b.splitDialogue(m.hookSource).name),before=flat(old),after=flat(text);
     const appended=Number(m.hookSourceContinues)>0&&before&&after.length>before.length&&after.startsWith(before);
     if(sequence===oldSequence){}else if(!boxCleared&&!(who&&speaker&&who!==speaker)&&(appended||grows(old,text)))continued=sequence;else continued=null;
-    if(who)speaker=who;boxCleared=false;}
+    lineSpeaker=who;if(who)speaker=who;boxCleared=false;}
    if(b.textPlaceEngineRowsActive?.()){if(pending)clearTimeout(pending.timer);pending=null;page=[];}
    else if(sequence!==oldSequence&&continued!==sequence){if(pending)decide(false);const key=/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(next):null,report=key!==null?reports.get(key):early&&Date.now()-early.at<300?early:null;early=null;
     if(report&&Date.now()-report.at<5000){if(key!==null)reports.delete(key);page=report.same&&old?join(page,old,next):[];}
@@ -90,9 +92,10 @@
  // Current native coordinates describe the current line. Earlier page lines occupy space above it in the DOM.
  b.pagePositionReady=()=>!pending;
  b.hookPageLines=()=>page.slice();
+ b.hookLineSpeaker=line=>flat(line)===flat(text)?lineSpeaker:page.includes(line)?pageMetadata.get(line)?.speaker:undefined;
  b.currentPageToken=()=>/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(text):null;
  b.pageHistoryHeight=()=>{const host=root?.querySelector('.megulit-page-lines');return host?.getBoundingClientRect?.().height||0;};
- function pageLines(sentence){for(const key of pageColors.keys())if(!page.includes(key))pageColors.delete(key);let host=sentence.querySelector(':scope>.megulit-page-lines');if(!page.length){host?.remove();return;}if(!host){host=document.createElement('div');host.className='megulit-page-lines';host.__megulitKey='';}if(sentence.firstChild!==host)sentence.prepend(host);const key=page.join('\u0001');if(host.__megulitKey===key)return;host.__megulitKey=key;/* 2026-11-21 (owner, STEINS;GATE: 「所有上去的文字没办法点读和拖动来查」): one megulit-page-char per character, so a click or a drag on an earlier line of the page finds it (selection.js); not char-token, which the sentence's own passes count */host.replaceChildren(...page.map(line=>{const d=document.createElement('div');for(const c of [...line]){const s=document.createElement('span');s.className='megulit-page-char';s.textContent=c;d.append(s);}const ink=pageColors.get(line);if(ink)paintColors(d.children,ink.spans,ink.offset);/* 2026-11-21 (owner, STEINS;GATE): each earlier line keeps its own translation under it until the page turns. The row's height is reserved at once (one translation row, the user's size) and the text only shows in it when it is known, so a late translation never moves the Japanese */const tr=document.createElement('div');tr.className='megulit-page-tr';tr.dataset.noI18n='';tr.__megulitKey=pageKey(line);tr.textContent=pageTr.get(tr.__megulitKey)||'';d.append(tr);return d;}));/* the same room as the current translation row (inject.js translationReserveFor), measured once the rows are in the page */for(const tr of host.querySelectorAll('.megulit-page-tr')){const h=window.__megulitChinese?.translationReserveFor?.([...(tr.parentElement?.querySelectorAll('.megulit-page-char')||[])].map(c=>c.textContent).join(''),tr);if(h>0)tr.style.minHeight=h+'px';}}
+ function pageLines(sentence){let host=sentence.querySelector(':scope>.megulit-page-lines');if(!page.length){host?.remove();return;}if(!host){host=document.createElement('div');host.className='megulit-page-lines';host.__megulitKey='';}if(sentence.firstChild!==host)sentence.prepend(host);const key=page.join('\u0001');if(host.__megulitKey===key)return;host.__megulitKey=key;/* 2026-11-21 (owner, STEINS;GATE: 「所有上去的文字没办法点读和拖动来查」): one megulit-page-char per character, so a click or a drag on an earlier line of the page finds it (selection.js); not char-token, which the sentence's own passes count */host.replaceChildren(...page.map(line=>{const d=document.createElement('div');for(const c of [...line]){const s=document.createElement('span');s.className='megulit-page-char';s.textContent=c;d.append(s);}const ink=pageMetadata.get(line);if(ink)paintColors(d.children,ink.spans,ink.offset);/* 2026-11-21 (owner, STEINS;GATE): each earlier line keeps its own translation under it until the page turns. The row's height is reserved at once (one translation row, the user's size) and the text only shows in it when it is known, so a late translation never moves the Japanese */const tr=document.createElement('div');tr.className='megulit-page-tr';tr.dataset.noI18n='';tr.__megulitKey=pageKey(line);tr.textContent=pageTr.get(tr.__megulitKey)||'';d.append(tr);return d;}));/* the same room as the current translation row (inject.js translationReserveFor), measured once the rows are in the page */for(const tr of host.querySelectorAll('.megulit-page-tr')){const h=window.__megulitChinese?.translationReserveFor?.([...(tr.parentElement?.querySelectorAll('.megulit-page-char')||[])].map(c=>c.textContent).join(''),tr);if(h>0)tr.style.minHeight=h+'px';}}
  const pageTr=new Map(),pageKey=t=>String(t||'').replace(/\s+/g,'');
  /* the current sentence's translation, once ready, is remembered by its text; an earlier line shows it when it reaches the page */
  /* 2026-11-21 translation guard on the page: an earlier line without its translation is filled by its text (inject.js guard / backfill); the row keeps its reserved room, the Japanese does not move */

@@ -4,11 +4,19 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Reader}=require('../services/reader.cjs'),{createTranslationService}=require('../core/providers.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-test('the log asks its missing lines detached',()=>{
+test('the log asks its missing lines detached with each saved speaker',()=>{
  const log=read('web/reader/modules/backlog.js');
- const ask=/function askMissing\(\)\{[^]*?\}\/\*/.exec(log);
+ const ask=/function askMissing\(\)[^]*?(?=\s*function scheduleAsk)/.exec(log);
  assert.ok(ask,'askMissing found');
- assert.match(ask[0],/send\(\{type:'translateGuard',text:t,detached:true\}\)/);
+ const run=new Function('entries','split','send',
+  'let askTimer;const cfg={showTr:true},b={},asked=new Set(),norm=t=>t;'+ask[0]+';askMissing();');
+ const sent=[];
+ run([{src:'また明日',name:'アカネ'},{src:'「待って」'},{src:'今の台詞'}],
+  src=>({text:src,name:src==='「待って」'?'ハル':''}),message=>sent.push(message));
+ assert.deepEqual(sent,[
+  {type:'translateGuard',text:'「待って」',speaker:'ハル',detached:true},
+  {type:'translateGuard',text:'また明日',speaker:'アカネ',detached:true}
+ ]);
 });
 const guard=async(message)=>{
  const r=Object.create(Reader.prototype),seen=[];

@@ -155,7 +155,7 @@
     bridge.growingId = growing ? id : 0; if (!growing) bridge.growRetries = 0;
     if (!growing) { reserve(text); setText(bridge.quietTranslation ? '' : '翻译中…'); output.dataset.state = 'pending'; }
     try {
-      window.__megulitTranslateRequest(JSON.stringify({ id, text, options: bridge.options?.() || {} }));
+      window.__megulitTranslateRequest(JSON.stringify({ id, text, speaker: bridge.hookLineSpeaker?.(text), options: bridge.options?.() || {} }));
     } catch {
       setText('翻译组件未连接，请通过中文启动器重新打开 MeguLit', true);
     }
@@ -216,7 +216,7 @@
     for (const [ms, last] of [[600, false], [1500, false], [3000, true]]) guardTimers.push(setTimeout(() => {
       if (sourcePreview || guardText !== text || !sameLine(bridge.sourceText, text) || hasTranslation()) return;
       guardNote(last ? 'still-missing' : 'retry', text);
-      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text, visibleSerial: bridge.serial })); } catch {}
+      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text, speaker: bridge.hookLineSpeaker?.(text), visibleSerial: bridge.serial })); } catch {}
       if (last && output?.isConnected && (!output.textContent.trim() || output.textContent === '翻译中…')) { output.textContent = '翻译中…'; output.style.opacity = '.45'; output.dataset.state = 'pending'; }
     }, ms));
   }
@@ -231,7 +231,7 @@
       let s = pageSeen.get(jp); if (!s) { s = { at: now, step: 0 }; pageSeen.set(jp, s); if (pageSeen.size > 200) pageSeen.delete(pageSeen.keys().next().value); }
       const due = [600, 1500, 3000][s.step]; if (due == null || now - s.at < due) continue; s.step++;
       guardNote(s.step === 3 ? 'still-missing page' : 'retry page', jp);
-      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text: jp })); } catch {}
+      try { window.__megulitTranslateRequest(JSON.stringify({ type: 'translateGuard', text: jp, speaker: bridge.hookLineSpeaker?.(jp) })); } catch {}
     }
   }
   /* 2026-11-21: a page line was first seen at the next 300 ms scan, so its 600 ms check came at 0.9 to 1.2 s; the scan is every 100 ms and also runs when a line is shown */
@@ -261,7 +261,7 @@
       if ((bridge.growRetries = (bridge.growRetries || 0) + 1) <= 2) setTimeout(() => {
         if (bridge.serial !== id || bridge.current !== source || !enabled || !translationVisible) return;
         const again = ++bridge.serial; bridge.growingId = again;
-        try { window.__megulitTranslateRequest(JSON.stringify({ id: again, text: source, options: bridge.options?.() || {} })); } catch {}
+        try { window.__megulitTranslateRequest(JSON.stringify({ id: again, text: source, speaker: bridge.hookLineSpeaker?.(source), options: bridge.options?.() || {} })); } catch {}
       }, 1500);
       return;
     }

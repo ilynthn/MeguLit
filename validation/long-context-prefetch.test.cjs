@@ -23,15 +23,22 @@ function setup(count,name){
 test('script prefetch: up to the set count of earlier script lines, and the lines of one stretch open with the same context',async()=>{
  const {data,exe}=setup(80,'long');
  assert.equal(ot.scanRunning(data,'1',exe).status,'native-japanese');
+ // The script index stores a nameplate separately from its dialogue at the same position.
+ const file=ot.scriptIndexFile(data,exe,'1'),index=ot.readIndex(file);
+ index.who=index.lines.map(text=>text===line(51)?'アカネ':'');
+ fs.writeFileSync(file,JSON.stringify(index));
  const provider=ot.provider(data,exe);assert.ok(provider?.upcoming);
  const bodies=[];
  const service=createTranslationService(async(url,request)=>{bodies.push(JSON.parse(request.body));return {ok:true,json:async()=>({choices:[{message:{content:'译文'+bodies.length}}]})};},'k');
  const reader={gal:{hooks:{originalText:provider}},prefs:()=>({provider:'gpt',contextLines:40,contextChars:3000}),displayLanguage:()=>'',localReady:async()=>{},embedCached:()=>{},folder:data,root:data,
+  gameMemoryView:()=>({characters:[{name:'朱音',reading:'あかね',zh:'茜'}]}),
   scriptPrefetch:{service,keysAt:Date.now(),running:false}};
  provider.resolve(line(50));/* the reading position */
  const done=await require('../services/script-prefetch.cjs').ahead(reader);
  assert.ok(done>=4,'lines translated ahead: '+done);
  const sent=bodies.map(b=>JSON.parse(b.messages.at(-1).content));
+ assert.equal(sent[0].profile?.characters?.[0].zh,'茜','the script speaker reaches the prefetch request');
+ assert.ok(sent.slice(1).every(s=>!s.profile),'the following lines have no nameplate');
  sent.forEach((s,k)=>{
   assert.equal(s.current,line(51+k));
   assert.ok(s.previous.length>=31&&s.previous.length<=40,'line '+(51+k)+' carries '+s.previous.length+' script lines');

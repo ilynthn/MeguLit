@@ -1332,7 +1332,7 @@ function staticProvider(root,executable,opts={}){
       contextAt), so the translator's window opens on the same script lines for every line of a stretch */
    upcoming(count=8,lines=4){if(m.last<0)return [];const out=[];const want=Math.max(1,Math.min(80,Math.round(Number(lines))||4));
     for(let i=m.last+1;i<rt.length&&i<=m.last+200&&out.length<count;i++){const t=rt[i];if(!t||!prose(t)||!japaneseLine(t)||!untranslated(i)||fill.has(t))continue;
-     const context=[],contextAt=[];for(let k=i-1;k>=0&&k>=i-3*want-8&&context.length<want;k--)if(rt[k]&&prose(rt[k])){context.unshift(rt[k]);contextAt.unshift(k);}out.push({text:t,at:i,context,contextAt});}
+     const context=[],contextAt=[];for(let k=i-1;k>=0&&k>=i-3*want-8&&context.length<want;k--)if(rt[k]&&prose(rt[k])){context.unshift(rt[k]);contextAt.unshift(k);}out.push({text:t,at:i,context,contextAt,speaker:who?.[i]});}
     return out;}};
  }catch{return null;}
 }
