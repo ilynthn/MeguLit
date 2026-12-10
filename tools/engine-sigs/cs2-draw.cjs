@@ -50,15 +50,18 @@ function colour(code,from,r){
  }
  return -1;
 }
-/* no branch lands inside the 7 bytes the hook replaces (byte scan of every rel8 / rel32 jump shape 0x800 around it;
-   conservative: a stray byte pair can only reject, never accept) */
+/* no branch lands inside the 7 bytes the hook replaces. They are two whole instructions, mov eax,[rec+X] (3 bytes) and
+   add eax,[esp+bx] (4 bytes), so the only place a real branch can land is the boundary between them, at + 3 (byte scan of every
+   rel8 / rel32 jump shape 0x800 around it; a stray byte pair can only reject, never accept). 2026-12-08 アマカノ2+ (cs2.exe of
+   2023): the scan used to count a landing on any of the 6 bytes, and the displacement byte 0x70 of a `mov [esp+0x70],eax` 0x79
+   bytes on, read as `jo`, pointed at + 6, inside the add; both of that build's message-window composers were refused for it. */
 function landsInside(code,at){
  for(let i=Math.max(0,at-0x800);i<Math.min(code.length-6,at+0x800);i++){
   let t=null;const b=code[i];
   if(b===0xeb||(b>=0x70&&b<=0x7f))t=i+2+code.readInt8(i+1);
   else if(b===0xe9)t=i+5+code.readInt32LE(i+1);
   else if(b===0x0f&&code[i+1]>=0x80&&code[i+1]<=0x8f)t=i+6+code.readInt32LE(i+2);
-  if(t!==null&&t>at&&t<at+7&&!(i>=at&&i<at+7))return true;
+  if(t===at+3&&!(i>=at&&i<at+7))return true;
  }
  return false;
 }
@@ -80,6 +83,20 @@ function find(code,va){
  }
  return out.sort((a,b)=>a.hook-b.hook);
 }
+/* which composers a build is read through (native/megulithook/CS2DrawSig.h Assign, the same rule): 1 to 4 origin composers
+   (the message windows; a build with *UTF8 string classes has one per string-class family) and at most one direct one, all
+   reading the same record layout. {ok, origin:[hit…], direct:hit|null, why} */
+const ORIGIN_MAX=4;
+function pick(hits){
+ const origin=hits.filter(h=>h.shape==='origin'),direct=hits.filter(h=>h.shape==='direct');
+ const same=hits.every(h=>['x','y','char','size','colour'].every(k=>h[k]===hits[0][k]));
+ const ok=origin.length>=1&&origin.length<=ORIGIN_MAX&&direct.length<=1&&same;
+ return {ok,origin:ok?origin:[],direct:ok?direct[0]||null:null,why:ok?'':origin.length+' origin / '+direct.length+' direct composers'+(same?'':', record layouts differ')};
+}
+/* a run's code units are UTF-16 when one of them cannot be a Shift-JIS character, or when every unit could be either and the
+   run's owner is an *UTF8 class (CS2DrawSig.h WideRun) */
+function allShiftJis(codes){return codes.every(c=>{if(c<=0xff)return true;const lead=c>>8,trail=c&0xff;return (lead>=0x81&&lead<=0x9f||lead>=0xe0&&lead<=0xfc)&&trail>=0x40&&trail!==0x7f&&trail<=0xfc;});}
+const wideRun=(codes,wideClass)=>!allShiftJis(codes)||wideClass===true;
 const TEXT=/\xe8[\s\S]{4}\xbe[\s\S]{4}\x8b\xc8\x2b\xf0/g;
 const RASTER=/\x66\x83[\xf8-\xff]\x20\x0f\x84[\s\S]{4}[\xb8-\xbf]\x40\x81\x00\x00\x66\x3b/g;
 function anchors(code,va){
@@ -100,5 +117,5 @@ function textOf(buf){
 function classes(buf){const s=buf.toString('latin1'),o=new Set(),re=/\.\?AV([A-Za-z0-9_]{3,60})@@\0/g;let m;while((m=re.exec(s)))o.add(m[1]);return [...o].sort();}
 function scanFile(file){const buf=require('node:fs').readFileSync(file),t=textOf(buf);return {base:t.base,hits:find(t.code,t.va),anchors:anchors(t.code,t.va),classes:classes(buf)};}
 
-module.exports={find,anchors,textOf,classes,scanFile,landsInside};
+module.exports={find,pick,allShiftJis,wideRun,anchors,textOf,classes,scanFile,landsInside};
 if(require.main===module)for(const f of process.argv.slice(2)){try{const r=scanFile(f),h=(v)=>'0x'+v.toString(16);console.log(JSON.stringify({file:f,base:h(r.base),hits:r.hits.map(x=>({...x,hook:h(x.hook),x:h(x.x),y:h(x.y),char:h(x.char),size:h(x.size),colour:x.colour<0?-1:h(x.colour),bx:h(x.bx),ox:x.ox<0?-1:h(x.ox)})),text:r.anchors.text.map(h),raster:r.anchors.raster.map(h),textClasses:r.classes.filter(c=>/String|MesList|Button|Font/.test(c))}));}catch(e){console.log(JSON.stringify({file:f,error:e.message}));}}

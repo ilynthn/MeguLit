@@ -275,7 +275,7 @@ OnPush 的快照读取与 Handle、Clear、Frame、FlushIdle 都受观察权限�
 - 换页 / 清屏：同一个主人从（不晚于）它这页第一条记录重新排、而且文字变了 → `page`（启发式；窗口隐藏没有通用点，ISLAND 仍由精确适配器的 ToMe_DIALOG 报）
 - 注音：比这段最大字号小 30% 以上的字是假名注音，只计数 `rb=`，不进文字和框（游戏的注音读法随剧本文字已经拿到：ToMeIslandDraw RubyPairs / LunaHook EmbedCS2）
 - 运行时：`native/megulithook/CS2Draw.h`。`CatSystem::attach_function`（所有 CS2）和 `ToMeIslandDraw::Install`（ISLAND 精确适配器）末尾各 `CS2Draw::Arm` 一次（只装一次）；默认不挂，控制文件 `roles=1` 才装 MinHook，只读，不改游戏的画字。一段一条：
-  `ToMe_DRAWRUN engine=cs2 run= shape=origin|direct role= cls= owner= rec= n= rb= x0 y0 x1 y1 size= color=rrggbb text=`；`ToMe_DRAWRUN engine=cs2 page owner= cls=`；同一段重画只记一次。origin 形正好一处、direct 形最多一处才挂，否则 `off: N origin / M direct composers`
+  `ToMe_DRAWRUN engine=cs2 run= shape=origin|direct role= cls= owner= rec= n= rb= x0 y0 x1 y1 size= color=rrggbb text=`；`ToMe_DRAWRUN engine=cs2 page owner= cls=`；同一段重画只记一次。origin 形 1 到 4 处、direct 形最多一处、记录布局一致才挂（2023 年带 `*UTF8` 文字类的版本有两处 origin，见 [engine-catsystem2-embed.md](engine-catsystem2-embed.md)），否则 `off: N origin / M direct composers`
 - 坐标是字串表面像素（记录 x/y + 原点；x1/y1 = 最后一个字的笔位 + 字号），不是屏幕；表面在屏幕上的位置（ISLAND：主人 +0x44c/+0x450）每部游戏由探针 / diff-maker 配进版本层差分
 - 没做：一段的最后一个字要等下一段开始才记（和 YU-RIS 一样）；UTF-8 新版 CS2（LunaHook `CatSystem2new`，2019 年后的 cs2.exe）记录里的字码可能是 UTF-16，没有实物没法确认（猜测）；ISLAND 精确适配器（隐藏、换页、语音行）不动，泛化的这一层只上报
 

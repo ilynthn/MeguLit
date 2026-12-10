@@ -37,7 +37,9 @@ inline int Colour(const unsigned char *b, long from, int r) {
   }
   return -1;
 }
-// a branch (rel8 / rel32 shapes, byte scan 0x800 around) landing inside the 7 bytes the hook replaces: never hook there
+// a branch (rel8 / rel32 shapes, byte scan 0x800 around) landing inside the 7 bytes the hook replaces: never hook there.
+// The 7 bytes are two whole instructions (mov eax,[rec+X]: 3, add eax,[esp+bx]: 4), so the one place a real branch can
+// land is at + 3; a byte pair that points anywhere else in them is no instruction (アマカノ2+: a displacement byte 0x70 read as jo).
 inline bool LandsInside(const unsigned char *b, size_t n, size_t at) {
   size_t from = at > 0x800 ? at - 0x800 : 0, to = at + 0x800 < n - 6 ? at + 0x800 : n - 6;
   for (size_t i = from; i < to; i++) {
@@ -46,7 +48,7 @@ inline bool LandsInside(const unsigned char *b, size_t n, size_t at) {
     else if (c == 0xe9) t = (long long)i + 5 + I32(b + i + 1);
     else if (c == 0x0f && b[i + 1] >= 0x80 && b[i + 1] <= 0x8f) t = (long long)i + 6 + I32(b + i + 2);
     else continue;
-    if (t > (long long)at && t < (long long)at + 7 && !(i >= at && i < at + 7)) return true;
+    if (t == (long long)at + 3 && !(i >= at && i < at + 7)) return true;
   }
   return false;
 }
@@ -73,4 +75,34 @@ inline int Find(const unsigned char *b, size_t n, Hit *out, int cap) {
   }
   return count;
 }
+// ---- which composers a build is read through (CS2Draw.h hooks them; tools/engine-sigs/cs2-draw.cjs pick() is the same rule) ----
+// Slots 0..3: origin composers (the message windows; a build with *UTF8 string classes has one per encoding), slot 4: the
+// direct one. A build is read when it has 1 to 4 origin composers and at most one direct one, all with the same record layout.
+enum { OriginMax = 4, DirectSlot = 4, Slots = 5 };
+inline bool SameRecord(const Hit &a, const Hit &b) { return a.x == b.x && a.y == b.y && a.chr == b.chr && a.size == b.size && a.colour == b.colour; }
+// hits[0..n) of `counted` found -> slot[s] = index into hits, or -1; false (every slot -1) when the build cannot be read
+inline bool Assign(const Hit *hits, int n, int counted, int *slot, int &origin, int &direct, bool &same) {
+  origin = direct = 0; same = true;
+  for (int s = 0; s < Slots; s++) slot[s] = -1;
+  for (int k = 0; k < n; k++) {
+    if (k && !SameRecord(hits[0], hits[k])) same = false;
+    if (hits[k].shape == Origin) { if (origin < OriginMax) slot[origin] = k; origin++; }
+    else { if (!direct) slot[DirectSlot] = k; direct++; }
+  }
+  if (counted > n || origin < 1 || origin > OriginMax || direct > 1 || !same) { for (int s = 0; s < Slots; s++) slot[s] = -1; return false; }
+  return true;
+}
+// ---- a run's code units: Shift-JIS characters or UTF-16 code units ----
+// every unit above 0xff is a Shift-JIS double-byte character (lead 81-9F / E0-FC, trail 40-7E / 80-FC). Kana and the CJK
+// punctuation as UTF-16 (30xx, FFxx) never are, so a run with one of them is UTF-16.
+inline bool AllShiftJis(const unsigned short *codes, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    unsigned c = codes[i]; if (c <= 0xff) continue;
+    unsigned lead = c >> 8, trail = c & 0xff;
+    if (!((lead >= 0x81 && lead <= 0x9f) || (lead >= 0xe0 && lead <= 0xfc)) || trail < 0x40 || trail == 0x7f || trail > 0xfc) return false;
+  }
+  return true;
+}
+// a run is UTF-16 when a unit cannot be Shift-JIS, or when every unit could be either and its owner is an *UTF8 class
+inline bool WideRun(const unsigned short *codes, size_t n, bool wideClass) { return !AllShiftJis(codes, n) || wideClass; }
 }
