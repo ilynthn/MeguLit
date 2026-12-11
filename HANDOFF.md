@@ -50,7 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| Codex | 修复 BGI 撤权自测和网文侧栏测试偶发失败 | — | t3/fix-test-race-flakes | 12-11 | 在做 |
+| Codex | 修复 BGI 撤权自测和网文侧栏测试偶发失败 | — | t3/fix-test-race-flakes | 12-11 | 等 CI #2150 |
 | Codex | relay 游戏层按作品和引擎隔离 | — | t3/relay-engine-layer-isolation | 12-11 | 等 CI #2145 |
 | Codex | 新手引导切换游戏进程后续接当前步骤 | — | t3/persist-tour-progress | 12-11 | 等 CI #2144 |
 | 魚魚棟 · Claude | 高缩放下新手引导点不动：卡片放不下时盖住要点的胶囊；按键中继换算改用页面自己的 devicePixelRatio；reader-pointer.log 记中继收到时间和事件循环延迟 | — | t3/onboarding-video-step-stall | 12-11 | 等 CI #2147 |
