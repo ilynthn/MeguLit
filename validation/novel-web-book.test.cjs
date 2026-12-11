@@ -132,11 +132,14 @@ const invoke = async (command, args) => {
   return { state: 'closed' };
 };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-window.mount = async (chapter = 0) => {
+window.openReader = async (chapter = 0) => {
   window.nv?.destroy();
   document.getElementById('host').replaceChildren();
   window.nv = mountWebNovel(document.getElementById('host'), { api, invoke, locale: 'zh', esc, toast: message => (window.toasts = window.toasts || []).push(message), source: 'syosetu', plainCover: (book, escape, className) => '<span class="' + className + '"></span>' });
   await window.nv.openWork('n9999zz', { chapter });
+};
+window.mount = async chapter => {
+  await window.openReader(chapter);
   return window.settle();
 };
 window.settle = async () => {
@@ -1276,12 +1279,20 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
     await pageDone(ev);
     await ev(`localStorage.clear()`);
     /* 点读层还没起来就进了翻译又马上关掉侧栏：等它起来以后不能再把面板摆出来（Codex 评审 #1942） */
-    await ev(`(async () => { const host = document.getElementById('host'); const opened = window.mount(0); for (let i = 0; i < 400 && !window.nv?._book(); i++) await new Promise(r => setTimeout(r, 5));
-      book().openDrawer('megulit'); document.querySelector('[data-nwb-mg-tab="translate"]').click(); book().closeDrawer(); window.earlyReady = !!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__; await opened; return 1; })()`);
+    await ev(`(async () => {
+      window.holdChapter = new Promise(resolve => { window.releaseChapter = resolve; });
+      await window.openReader(0);
+      book().openDrawer('megulit');
+      document.querySelector('[data-nwb-mg-tab="translate"]').click();
+      book().closeDrawer();
+      window.earlyReady = !!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__;
+      return 1;
+    })()`);
     assert.equal(await ev('earlyReady'), false, '这一段要在点读层起来之前做完');
     await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
     await wait(900);
     assert.equal(await ev(PANEL), null, '侧栏已经关了：点读层起来以后不再摆出面板');
+    await ev('window.releaseChapter(); window.holdChapter = null; 1');
     /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
     await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
 
