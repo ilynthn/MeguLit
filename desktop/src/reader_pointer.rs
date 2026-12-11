@@ -35,15 +35,23 @@ pub fn dispatch(app: &AppHandle, event: &Value) {
         packet["deltaX"] = json!(event["deltaX"].as_i64().unwrap_or_default());
         packet["deltaY"] = json!(event["deltaY"].as_i64().unwrap_or_default());
     }
+    // The service turns the press into the page's CSS px with the page's own devicePixelRatio (services/reader-pointer-relay.cjs),
+    // the ratio the page's hit regions are built with. The window scale factor times the zoom is only the fallback before the page
+    // has said its ratio: it differs from the page's when Windows and WebView2 disagree on the layer's monitor (mixed DPI).
+    let css = event["cssX"].as_f64().zip(event["cssY"].as_f64()).filter(|(a, b)| a.is_finite() && b.is_finite());
     let root = app.state::<crate::DesktopState>().root.clone();
     let _ = window.with_webview(move |webview| unsafe {
         let controller = webview.controller();
         let result = (|| {
             let view = controller.CoreWebView2()?;
-            let mut zoom = 1.0;
-            controller.ZoomFactor(&mut zoom)?;
-            let x = x as f64 / (scale * zoom);
-            let y = y as f64 / (scale * zoom);
+            let (x, y) = match css {
+                Some(point) => point,
+                None => {
+                    let mut zoom = 1.0;
+                    controller.ZoomFactor(&mut zoom)?;
+                    (x as f64 / (scale * zoom), y as f64 / (scale * zoom))
+                }
+            };
             let method = if let Some(id) = wheel_id {
                 packet = json!({"expression": format!("window.__megulitResolveWheel?.({id},{x},{y})")});
                 "Runtime.evaluate"
