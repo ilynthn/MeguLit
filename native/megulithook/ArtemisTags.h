@@ -256,6 +256,8 @@ struct Places {
   int x,y,height;bool shown;return Origin(message,x,y,height,shown)!=2?role:0;
  }
  bool CanAppend(const char* piece){
+  int x,y,height;bool shown;
+  if(Origin(message,x,y,height,shown)!=0)return false;
   const Text* row=TextOf(message);
   size_t used=row&&!row->fresh?row->size:0;
   if(!piece||!*piece||used+strlen(piece)>=sizeof(Text::text))return false;

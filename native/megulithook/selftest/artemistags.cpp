@@ -230,6 +230,7 @@ int main()
     places.Change((uintptr_t)&t);
     t.attrs = {{"size", "28"}};
     places.Font((uintptr_t)&t);
+    Check(!places.CanAppend("A"), "the game keeps history text until its layer has a position");
     t.attrs = {{"id", "2501.0.1.0.1.1.2"}, {"left", "50"}, {"top", "53"}};
     places.Move((uintptr_t)&t, Say);
     Check(places.Role(roles) == 'b' && places.CanAppend("A"), "backlog content can be reported before blanking");
