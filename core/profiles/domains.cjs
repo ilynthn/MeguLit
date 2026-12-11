@@ -116,6 +116,7 @@ const DOMAINS={
  'draw.unityUiHide':{bool:true},
  'draw.unityNameHide':{bool:true},
  'draw.unityChoiceHide':{bool:true},
+ 'draw.unityBacklog':{bool:true},
  'draw.hideNames':{bool:true},
  'draw.backlogSignal':{bool:true},
  'draw.tyranoBacklog':{bool:true},

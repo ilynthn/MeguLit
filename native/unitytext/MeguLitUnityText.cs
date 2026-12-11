@@ -95,11 +95,12 @@ internal sealed partial class UnityTextCore {
  // nameText field, Naninovel's author name, or an object named name / speaker / author), a choice (Utage AdvUguiSelection,
  // Naninovel ChoiceHandlerButton, any *Choice* / *Selection* component above it), a button (UnityEngine.UI.Button / Toggle
  // or any *Button component above it). Never changed, never hidden: the game keeps drawing them and taking their clicks.
- volatile bool drawRoles;
+ volatile bool drawRoles, drawBacklog;
  int ui;
  readonly Dictionary<string, string> roleSig = new Dictionary<string, string>();
 
  void DrawCommand(string line) {
+  drawBacklog = line.Contains(" unityBacklog=1");
   drawRoles = line.Contains("roles=1"); KemcoControl(KemcoFlag(line),KemcoFlag(line,"roles"));
  }
 
@@ -223,6 +224,10 @@ internal sealed partial class UnityTextCore {
   }
   var list = new List<Component>();
   foreach (var t in new[] { tmpType, uguiText }) if (t != null) foreach (var o in UnityEngine.Object.FindObjectsOfType(t)) { var c = o as Component; if (Shown(c) && Seen(c)) list.Add(c); }
+  if (drawBacklog) {
+   FindBacklog();
+   list.RemoveAll(c => backlogLabels.Contains(c));
+  } else backlogLabels.Clear();
   if (legacyDialogueType != null) { RoleScan(list); return; }
   string want = Norm(wanted);
   Component best = null; float bestAt = -1; int bestLen = 0;
@@ -236,6 +241,95 @@ internal sealed partial class UnityTextCore {
   }
   if (best != current) { ClearPublished(); Restore(); current = best; }
   if (drawRoles) try { RoleScan(list); } catch (Exception e) { logWarning("roles " + e.Message); }
+ }
+
+ // Utage's history panel owns explicit references to the labels it fills. Only those labels may be replaced.
+ readonly List<Component> backlogLabels = new List<Component>();
+ readonly Dictionary<CanvasRenderer,float> backlogAlpha = new Dictionary<CanvasRenderer,float>();
+ Type backlogType, backlogManagerType;
+ bool backlogTypesRead;
+ string backlogSnapshot = "";
+
+ void FindBacklog() {
+  backlogLabels.Clear();
+  if (!backlogTypesRead) {
+   backlogTypesRead = true;
+   foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) {
+    backlogType = backlogType ?? a.GetType("Utage.AdvUguiBacklog",false);
+    backlogManagerType = backlogManagerType ?? a.GetType("Utage.AdvUguiBacklogManager",false);
+   }
+  }
+  CollectLogLabels(backlogType,new[] {"text","textMeshProLogText","characterName","textMeshProCharacterName"});
+  CollectLogLabels(backlogManagerType,new[] {"fullScreenLogText"});
+ }
+ void CollectLogLabels(Type type,string[] fields) {
+  if (type == null) return;
+  const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+  foreach (var owner in UnityEngine.Object.FindObjectsOfType(type)) {
+   foreach (string name in fields) {
+    var field = type.GetField(name,flags);
+    var label = field == null ? null : field.GetValue(owner) as Component;
+    if (label != null && label.GetType().FullName == "Utage.TextMeshProNovelText") {
+     var inner = label.GetType().GetField("textMeshPro",flags);
+     label = inner == null ? null : inner.GetValue(label) as Component;
+    }
+    if (label != null && (tmpType != null && tmpType.IsInstanceOfType(label) || uguiText != null && uguiText.IsInstanceOfType(label))
+        && !backlogLabels.Contains(label)) backlogLabels.Add(label);
+   }
+  }
+ }
+ string BacklogRow(Component label, HashSet<CanvasRenderer> keep) {
+  if (!Shown(label) || !Seen(label)) return null;
+  float left=0, top=0, right=Screen.width, bottom=Screen.height;
+  for (Transform t=label.transform; t!=null; t=t.parent) {
+   if (t.GetComponent("Mask") != null) return null; // a stencil need not be rectangular
+   var mask=t.GetComponent("RectMask2D") as Behaviour;
+   if (mask==null || !mask.enabled) continue;
+   var clip=ScreenBox(mask); if (clip==null) return null;
+   left=Math.Max(left,clip[0]); top=Math.Max(top,clip[1]);
+   right=Math.Min(right,clip[0]+clip[2]); bottom=Math.Min(bottom,clip[1]+clip[3]);
+  }
+  var renderers=label.GetComponentsInChildren<CanvasRenderer>(true);
+  if(renderers.Length!=1 || renderers[0].gameObject!=label.gameObject) return null;
+  var renderer=renderers[0];
+  if(renderer.GetAlpha()<=0 && !backlogAlpha.ContainsKey(renderer)) return null;
+  float em;
+  var glyphs=GlyphBoxes(label,out em);
+  if(glyphs.Count==0 || glyphs.Count>200) return null;
+  var rects=new StringBuilder(); var text=new StringBuilder();
+  foreach(var glyph in glyphs) {
+   var r=glyph.Value;
+   if(char.IsControl(glyph.Key)||char.IsSurrogate(glyph.Key)||r[0]<left||r[1]<top||r[0]+r[2]>right||r[1]+r[3]>bottom) return null;
+   if(rects.Length>0) rects.Append(';');
+   rects.Append(F(r[0])).Append(',').Append(F(r[1])).Append(',').Append(F(r[2])).Append(',').Append(F(r[3]));
+   text.Append(glyph.Key);
+  }
+  if(text.ToString()!=Norm(TextOf(label))) return null;
+  float alpha=renderer.GetAlpha();
+  if(alpha>0) { backlogAlpha[renderer]=alpha; renderer.SetAlpha(0); }
+  if(renderer.GetAlpha()!=0) return null;
+  keep.Add(renderer);
+  return "n="+glyphs.Count+" rects="+rects+" role=log id=Ulog:"+label.GetInstanceID()+" text="+text;
+ }
+ void BacklogFrame(bool active) {
+  if(!active && backlogAlpha.Count==0 && backlogSnapshot.Length==0) return;
+  var keep=new HashSet<CanvasRenderer>(); var rows=new List<string>();
+  if(active) foreach(var label in backlogLabels) {
+   if(rows.Count>=40) break;
+   try { string row=BacklogRow(label,keep); if(row!=null) rows.Add(row); }
+   catch (Exception e) { logWarning("backlog row " + e.Message); }
+  }
+  foreach(var r in new List<CanvasRenderer>(backlogAlpha.Keys)) if(!keep.Contains(r)) {
+   if(r!=null && r.GetAlpha()==0) r.SetAlpha(backlogAlpha[r]);
+   backlogAlpha.Remove(r);
+  }
+  string viewport=" sw="+Screen.width+" sh="+Screen.height+" vx=0 vy=0 vw="+Screen.width+" vh="+Screen.height+" ";
+  string snapshot=rows.Count==0?"":viewport+string.Join("\n",rows.ToArray());
+  if(snapshot==backlogSnapshot) return;
+  backlogSnapshot=snapshot;
+  string head="ToMe_CHARS engine=unity line="+(++ui);
+  if(rows.Count==0) Send(head+" hidden=0"+viewport+"n=0 rects= role=log id=Ulog: box=0,0,0,0 text=");
+  else foreach(string row in rows) Send(head+" hidden=1"+viewport+row);
  }
 
  // ---- hide / restore --------------------------------------------------------------------------------------------
@@ -299,6 +393,7 @@ internal sealed partial class UnityTextCore {
  internal void LateUpdate() {
   if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 0.5f; try { Scan(); } catch (Exception e) { logWarning("scan " + e.Message); } }
   bool want = hideAsked && connected;
+  BacklogFrame(want && drawBacklog);
   HideLegacyDialogue(want);
   if (current == null || !Shown(current)) { ClearPublished(); Restore(); current = null; return; }
   if (want && !hidingCurrent) hidingCurrent = true;
@@ -420,7 +515,7 @@ internal sealed partial class UnityTextCore {
  static string Keep(string s, bool blanks) { var b = new StringBuilder(); foreach (char c in s) if (c != (char)10 && c != (char)13 && (blanks || !char.IsWhiteSpace(c))) b.Append(c); return b.ToString(); }
  static string F(float v) { return Math.Round(v, 1).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
- internal void OnDestroy() { stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
+ internal void OnDestroy() { BacklogFrame(false); stopping = true; kemcoPages.Reset(Screen.width,Screen.height,Send); ClearPublished(); Restore(); HideLegacyDialogue(false); }
 
  // Exact original Raging Loop assembly only; this observer never writes renderers, text, roles or input
  volatile bool kemcoAsked, kemcoRoles;

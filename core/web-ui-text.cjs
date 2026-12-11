@@ -43,14 +43,21 @@ function drop(h,S,group){
 
 /* true when the record was taken (a hidden name / choice): the caller does not annotate it */
 function receive(h,rec){
- if(!rec||!ROLES[rec.role]||rec.role==='log'&&rec.engine!=='web'||(rec.engine!=='web'&&rec.engine!=='rpgm'))return false;
+ if(!rec||!ROLES[rec.role])return false;
+ const log=rec.role==='log';
+ if(!(log?['web','unity']:['web','rpgm']).includes(rec.engine))return false;
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
  if(!g||g.line!==line){if(g)drop(h,S,group);g={line,ids:new Set()};S.groups.set(group,g);}
- if(rec.hidden!==true){drop(h,S,group);return false;}
+ if(rec.hidden!==true){
+  drop(h,S,group);
+  if(log)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=close');
+  return log;
+ }
  const id=idOf(S,group+'|'+String(rec.id||'')),e=entry(rec,id);
  if(!e){if(g.ids.delete(id))apply(h,all=>{delete all[id];});return true;}
  g.ids.add(id);
+ if(log)require('./engine-log.cjs').receive(h,'ToMe_ENGINE_LOG engine='+rec.engine+' ev=open');
  apply(h,all=>{if(e.kind==='n')for(const[k,v]of Object.entries(all))if(v.kind==='n'&&Number(k)!==id)delete all[k];all[id]=e;});
  return true;
 }

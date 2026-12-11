@@ -12,6 +12,20 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const ED=require('../core/engine-draw.cjs'),Profiles=require('../core/profiles/index.cjs');
 const {choice}=require('../core/naninovel-ui-source.cjs'),T=require('../tools/engine-sigs/unity-roles.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+test('Utage backlog rows follow their wrapped glyphs and disappear when the game restores the row',()=>{
+ const {UnityTextPath}=require('../core/text-paths-unity.cjs'),{HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const sent=[],control=[],p=new OverlayPlacement({send:m=>sent.push(m)});p.on=true;p.client=[800,600];
+ const h=Object.assign(Object.create(HookNative.prototype),{state:{},drawLog(){},emit(m){if(m.type==='hookGlyphExtra')p.extras(this.state.hookGlyphExtras);}});
+ const u=new UnityTextPath({onChars:l=>h.charRects(l)});u.sock={write:s=>control.push(s)};
+ u.drawConfig({unityBacklog:true});
+ const prefix='ToMe_CHARS engine=unity line=1 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 ';
+ u.line(prefix+'n=2 rects=12,50,21,22;12,76,20,22 role=log id=Ulog:1 text=回想');
+ const row=sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items[0];
+ assert.deepEqual([row?.kind,row?.text,row?.rects],['b','回想',[[12,50,21,22],[12,76,20,22]]]);
+ assert.ok(control.some(s=>s.includes('unityBacklog=1')));
+ u.clearBacklog();
+ assert.deepEqual(sent.filter(m=>m.type==='textPlaceExtra').at(-1).items,[]);
+});
 const unity=settings=>Profiles.apply(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),settings,'test');
 function hooksFor(profile){
  const events=[],asked=[];
