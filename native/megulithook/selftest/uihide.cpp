@@ -411,12 +411,20 @@ int main() {
   Il2cppUiHide::Met(&selection, SelectionRow);
   Il2cppUiHide::ChoiceSet(&option.component, L"はい", 2);
   Il2cppUiHide::Frame();
-  Check(option.renderer.alpha == 1.f, "no line was hidden yet: the option stays the game's");
+  Check(option.renderer.alpha == 0.f, "hide mode also covers choices before the first dialogue");
   WriteText(line, dialogue, true); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 0.f, "with the dialogue hidden, the option's label draws nothing");
   Check(said(L"ToMe_NANICHOICE box"), "and its place is still told, for the reader to draw it there");
-  on.clear(); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  on.clear(); Il2cppUiHide::ChoiceHide = 0; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 1.f, "switched off: the label is drawn again");
+  // 19. a label Naninovel's own reader tells: hidden the same way, never told a second time
+  choice();
+  Make(line, L"Text", &windowT);
+  WriteText(line, dialogue, true);
+  Il2cppUiHide::ChoiceHide = 1; Il2cppUiHide::ChoiceLabel(&option.component, &selection, L"A"); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 0.f && said(L"ToMe_NANICHOICE covered"), "a label another reader places is hidden with the dialogue and not told again");
+  option.component.active = false; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f && said(L"ToMe_NANICHOICE uncovered") && Il2cppUiHide::Choices.empty(), "it is given back when the game switches it off");
   InterlockedExchange(&Il2cppUiHide::ChoiceHide, 0);
   InterlockedExchange(&Il2cppUiHide::ChoiceBoxes, 0);
   choice();

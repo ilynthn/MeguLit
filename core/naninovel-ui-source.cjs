@@ -23,12 +23,12 @@ function placeOptions(hooks,visible){
  const on=require('./profiles/index.cjs').get(hooks.profile,'draw.unityChoiceHide',false)===true;
  const S=hooks.unityPlacedOptions;
  if(!on&&!S)return;
- const state=S||(hooks.unityPlacedOptions={ids:new Map(),next:1,placed:new Map()}),now=new Map();
+ const state=S||(hooks.unityPlacedOptions={ids:new WeakMap(),next:930000000,placed:new Map()}),now=new Map();
  if(on)for(const b of visible){
   const glyphs=b.box?.glyphs;
-  if(!glyphs?.length||glyphs.length!==[...b.text].length)continue;
-  let id=state.ids.get(b.text);
-  if(!id){id=state.next++;state.ids.set(b.text,id);if(state.ids.size>64)state.ids.delete(state.ids.keys().next().value);}
+  if(!b.covered||!glyphs?.length||glyphs.length!==[...b.text].length)continue;
+  let id=state.ids.get(b);
+  if(!id){id=state.next++;state.ids.set(b,id);}
   const rects=glyphs.map(([l,t,r,bottom])=>[l,t,r-l,bottom-t]),key=JSON.stringify([b.text,rects,b.box.sw,b.box.sh]);
   now.set(id,key);
   if(state.placed.get(id)!==key)hooks.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:'o',text:b.text,rects,canvas:[b.box.sw,b.box.sh]});
@@ -41,7 +41,7 @@ function placeOptions(hooks,visible){
 // same buttons; removing a button (or clearing its panel) retires its ID.
 function choice(hooks,panels,m){
  if(hooks.windowState?.bound!==true||hooks.wanted===false||hooks.streamProbe||
-    !/^[0-9a-f]{1,16}$/i.test(m.panel)||!['add','remove','clear','hide','show','box','lost'].includes(m.event))return;
+    !/^[0-9a-f]{1,16}$/i.test(m.panel)||!['add','remove','clear','hide','show','box','lost','covered','uncovered'].includes(m.event))return;
  let panel=panels.get(m.panel);
  if(!panel){
   if(!['add','hide'].includes(m.event)||panels.size>=32)return;
@@ -61,15 +61,17 @@ function choice(hooks,panels,m){
   if(button.parts.length!==m.count)return;
   button.box={sw:m.sw,sh:m.sh,button:m.button,size:m.size,glyphs:button.parts.filter((_,i)=>button.glyphIndices.has(i))};
   delete button.parts;
+ }else if(m.event==='covered'||m.event==='uncovered'){
+  const button=panel.buttons.get(m.id);if(!button)return;button.covered=m.event==='covered';
  }else if(m.event==='lost'){
   const button=panel.buttons.get(m.id);
   if(!button)return;
-  delete button.box;delete button.parts;
+  delete button.box;delete button.parts;delete button.covered;
  }else if(m.event==='remove')panel.buttons.delete(m.id);
  else if(m.event==='clear')panel.buttons.clear();
  else {
   panel.visible=m.event==='show';
-  if(!panel.visible)for(const button of panel.buttons.values()){delete button.box;delete button.parts;}
+  if(!panel.visible)for(const button of panel.buttons.values()){delete button.box;delete button.parts;delete button.covered;}
  }
  if(panel.visible&&!panel.buttons.size)panels.delete(m.panel);
  const buttons=[];

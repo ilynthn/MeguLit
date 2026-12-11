@@ -25,7 +25,8 @@
   },
   "draw": {
    "roles": false,
-   "catalogFacingPages": true
+   "catalogFacingPages": true,
+   "unityChoiceHide": true
   },
   "safeMode": {
    "effectJudge": false
@@ -64,6 +65,6 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2,
+ "rev": 3,
  "ext": { "framework": "naninovel" }
 }

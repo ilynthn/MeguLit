@@ -82,6 +82,8 @@ struct Panel {
   std::map<std::wstring,Button> buttons;
 };
 static std::map<void*,Panel> panels; // All panel events and canvas callbacks run on the Unity UI thread.
+// UnityEngine.cpp: told each label whose place was reported (draw.unityChoiceHide draws it at alpha 0, Il2cppUiHide.h ChoiceLabel)
+static void (*LabelPlaced)(void *label,void *panel,const std::wstring &id)=nullptr;
 static bool enabled;
 static void Added(void *self,const std::wstring &id,const std::wstring &text){
   if(!enabled)return;
@@ -248,9 +250,9 @@ static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
       void *label=entry.label?meta.target(entry.label):nullptr;
       if(button&&label){
         auto layout=Placement(button,label);
-        if(!discover&&!resized&&layout==entry.layout)continue;
+        if(!discover&&!resized&&layout==entry.layout){if(layout.active&&!entry.signature.empty()&&LabelPlaced)LabelPlaced(label,self,item.first);continue;}
         entry.layout=layout;
-        if(layout.active&&Report(self,item.first,entry,button,label,sw,sh))continue;
+        if(layout.active&&Report(self,item.first,entry,button,label,sw,sh)){if(LabelPlaced)LabelPlaced(label,self,item.first);continue;}
       }
       if(!entry.signature.empty()){
         entry.signature.clear();

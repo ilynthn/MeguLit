@@ -6,6 +6,7 @@
  "source": "official",
  "mode": "hide",
  "settings": {
+  "draw": {"unityChoiceHide": true},
   "source": {"formLabels": true},
   "lang": {
    "ja": {
@@ -40,7 +41,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 3,
+ "rev": 4,
  "ext": {
   "framework": "utage",
   "adapter": {

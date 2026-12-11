@@ -274,9 +274,9 @@ namespace Il2cppUiHide
     return SetTmpColor(h.component, c);
   }
   static bool IsShown(void *component) { for (auto &h : Shown) if (h.component == component) return true; return false; }
-  static void HideOne(void *component, bool name, void *line = nullptr)
+  static void HideOne(void *component, bool name, void *line = nullptr, std::vector<Hidden> &hidden = Shown)
   {
-    if (IsShown(component)) return;
+    for (const auto &h : hidden) if (h.component == component) return;
     float saved = 1.f;
     if (name)
     {
@@ -287,7 +287,7 @@ namespace Il2cppUiHide
         if (way == 2) saved = colour.a;
         Hidden h{component, nullptr, Keep(component), saved, name, line, way};
         if (!SetTextAlpha(h, 0.f)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip name: text alpha refused (%s)", Why); return; }
-        Shown.push_back(h);
+        hidden.push_back(h);
         Msg::Log("ToMe_UIHIDE hide name by text %s, kept %.2f", way == 1 ? "alpha" : "colour", saved);
         return;
       }
@@ -297,7 +297,7 @@ namespace Il2cppUiHide
     if (!Alpha(renderer, saved)) { Msg::Log("ToMe_UIHIDE skip %s: no alpha (%s)", name ? "name" : "line", Why); return; }
     Hidden h{component, renderer, Keep(component), saved, name, line, 0};
     if (!SetAlpha(renderer, HiddenValue)) { A.gc_free(h.handle); Msg::Log("ToMe_UIHIDE skip %s: refused (%s)", name ? "name" : "line", Why); return; }
-    Shown.push_back(h);
+    hidden.push_back(h);
     Msg::Log("ToMe_UIHIDE hide %s by %s, kept %.2f", name ? "name" : "line", WayName(), saved);
   }
   // A renderer that was culled draws again only once its mesh is built again: the component is marked dirty (no text change)
@@ -471,7 +471,9 @@ namespace Il2cppUiHide
   }
 
   // ---- choice labels (UnityChoiceText.h): the labels a framework row names as options, told on Naninovel's choice wire -------
-  struct Choice { void *component; uintptr_t handle; std::wstring text, signature; };
+  // quiet: a label another reader already tells with its place (Naninovel's choices, NaninovelChoices.h): only hidden here
+  struct Choice { void *component; uintptr_t handle; std::wstring text, signature; bool quiet; void *panel = nullptr; std::wstring id; bool covered = false; ULONGLONG measured = 0; };
+  static std::vector<Hidden> Covered;
   static std::vector<Choice> Choices;  // main thread
   static void *ScreenClass = nullptr;  // UnityEngine.Screen (UnityEngine.cpp looks it up when the owner hooks are made)
   static ULONGLONG ChoiceNext = 0;
@@ -496,18 +498,36 @@ namespace Il2cppUiHide
     w = *(int *)A.unbox(bw); h = *(int *)A.unbox(bh);
     return w > 0 && h > 0;
   }
-  static void GiveBack(void *component)
+  static void Cover(Choice &c, bool on)
   {
-    for (size_t i = 0; i < Shown.size(); i++)
-      if (Shown[i].component == component) { Give(Shown[i]); A.gc_free(Shown[i].handle); Shown.erase(Shown.begin() + i); return; }
+    if (on) HideOne(c.component, true, nullptr, Covered);
+    auto it = std::find_if(Covered.begin(), Covered.end(), [&](const Hidden &h){ return h.component == c.component; });
+    if (it != Covered.end() && !on) { Give(*it); A.gc_free(it->handle); Covered.erase(it); }
+    bool covered = on && it != Covered.end();
+    if (covered) {
+      float value;
+      const float wanted = it->way ? 0.f : HiddenValue;
+      if (!(it->way ? TextAlpha(*it, value) : Alpha(it->renderer, value))) covered = false;
+      else if (value != wanted) {
+        it->saved = value;
+        covered = it->way ? SetTextAlpha(*it, wanted) : SetAlpha(it->renderer, wanted);
+      }
+    }
+    if (c.covered == covered) return;
+    c.covered = covered;
+    if (c.quiet) Msg::Log(L"ToMe_NANICHOICE %ls\t%p\t%ls", covered ? L"covered" : L"uncovered", c.panel, c.id.c_str());
+    else Msg::Log(L"ToMe_NANICHOICE %ls\t%X\t%p", covered ? L"covered" : L"uncovered", ChoicePanel, c.component);
   }
   static void ChoiceDrop(size_t i)
   {
-    Msg::Log(L"ToMe_NANICHOICE remove\t%X\t%p", ChoicePanel, Choices[i].component);
-    GiveBack(Choices[i].component);
+    const bool quiet = Choices[i].quiet;
+    if (!quiet) Msg::Log(L"ToMe_NANICHOICE remove\t%X\t%p", ChoicePanel, Choices[i].component);
+    Cover(Choices[i], false);
     A.gc_free(Choices[i].handle);
     Choices.erase(Choices.begin() + i);
-    if (Choices.empty()) Msg::Log(L"ToMe_NANICHOICE clear\t%X", ChoicePanel);
+    if (quiet) return;
+    for (auto &c : Choices) if (!c.quiet) return;
+    Msg::Log(L"ToMe_NANICHOICE clear\t%X", ChoicePanel);
   }
   static std::wstring Numbers(const UnityChoiceText::Box &b)
   {
@@ -569,10 +589,27 @@ namespace Il2cppUiHide
       Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
       return;
     }
-    if (!shows) return;
+    if (!shows || length > 320) return;
     if (Choices.size() >= 12) ChoiceDrop(0);
-    Choices.push_back({component, Keep(component), s, L""});
+    Choices.push_back({component, Keep(component), s, L"", false});
     Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
+  }
+  static void ChoiceLabelKeep(void *component, void *panel, const std::wstring &id)
+  {
+    for (size_t i = 0; i < Choices.size(); i++) {
+      auto &c = Choices[i];
+      if (c.component != component) continue;
+      if (c.quiet && c.panel == panel && c.id == id) { c.measured = GetTickCount64(); return; }
+      ChoiceDrop(i); break;
+    }
+    if (Choices.size() >= 12) ChoiceDrop(0);
+    Choices.push_back({component, Keep(component), L"", L"", true, panel, id, false, GetTickCount64()});
+  }
+  static void ChoiceLabel(void *component, void *panel, const std::wstring &id)
+  {
+    if (!A.invoke || !component || !ChoiceHide) return;
+    __try { ChoiceLabelKeep(component, panel, id); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
   }
   // UnityEngine.cpp, after a text setter saw its string (main thread)
   static void ChoiceSet(void *component, const wchar_t *text, size_t length)
@@ -585,23 +622,28 @@ namespace Il2cppUiHide
   {
     int sw = 0, sh = 0;
     const bool sized = ScreenSize(sw, sh);
-    const bool hide = ChoiceHide && HaveStream && !Detaching && check_embed_able(Stream);
+    const bool hide = ChoiceHide && !Detaching;
     for (size_t i = 0; i < Choices.size();)
     {
       bool active = false;
       if (!Read(Choices[i].component, "get_isActiveAndEnabled", active) || !active) { ChoiceDrop(i); continue; }
       auto &c = Choices[i++];
-      if (hide) HideOne(c.component, true);
-      else if (IsShown(c.component)) GiveBack(c.component);
+      if (c.quiet) {
+        if (GetTickCount64() - c.measured > 250) { ChoiceDrop(--i); continue; }
+        Cover(c, hide);
+        continue;
+      }
       std::wstring layout;
       std::vector<std::wstring> glyphs;
       if (!sized || !ChoiceMeasure(c, sw, sh, layout, glyphs))
       {
+        Cover(c, false);
         if (!c.signature.empty()) { c.signature.clear(); Msg::Log(L"ToMe_NANICHOICE lost\t%X\t%p", ChoicePanel, c.component); }
         continue;
       }
       std::wstring signature = layout;
       for (auto &g : glyphs) signature += L";" + g;
+      Cover(c, hide);
       if (signature == c.signature) continue;
       // LunaHost's wide log holds 499 characters: the boxes go out in chunks, the reader takes the layout with the last one
       const int count = (int)glyphs.size();

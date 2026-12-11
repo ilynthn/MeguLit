@@ -26,7 +26,7 @@ const ENGINES={
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
  reallive:[['text',bit(1,true)],['name',bit(2,true)]],
  artemis:[['nameChoice',layers]],
- unity:[['name',flag('unityNameHide')]],
+ unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')]],
  rpgmaker:[['nameChoice',webUi]],
  tyrano:[['nameChoice',webUi]],
  renpy:[['all',flag('embedAll')]]

@@ -35,7 +35,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
- ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:Profiles.get(profile,'draw.unityChoiceBoxes',false)===true?{unityChoiceBoxes:true}:{}),
+ ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
@@ -118,7 +118,8 @@ class EngineDraw{
  constructor({profile,transport,hiding=false}){this.hiding=hiding===true;this.cfg=this.make(profile);this.transport=transport;this.sync();}
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
- make(profile){this.profile=profile;const c=settings(profile);if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
+ make(profile){this.profile=profile;const c=settings(profile);if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
+  if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
  setHiding(on){if(this.closed||this.hiding===(on===true))return;this.hiding=on===true;this.setProfile(this.profile);}
  get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear

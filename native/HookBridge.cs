@@ -2452,7 +2452,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
        return new{type="hookNaninovelChoice",panel=fields[1],@event=action,id=fields[2],sw,sh,size,offset,count,button,glyphs};
       }
       case "add": if(fields.Length!=4||fields[2].Length==0||fields[3].Length==0)return null;break;
-      case "lost": case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
+      case "covered": case "uncovered": case "lost": case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
       case "clear": case "hide": case "show": if(fields.Length!=2)return null;break;
       default: return null;
      }

@@ -325,7 +325,6 @@ module.exports={
      which component is the name plate: native/megulithook/UnityRoles.h). Only while the user's 名字牌也换成 MeguLit 的字 is on
      (core/name-plate.cjs turns it off otherwise). false = the kernel: the game's name plate stays as the game draws it */
   unityNameHide:false,
-  unityChoiceBoxes:false,
   unityChoiceHide:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
