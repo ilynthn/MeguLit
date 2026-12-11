@@ -845,9 +845,18 @@
      Whether one of the page's fields has the caret is told to the bridge; while the game keeps the keyboard it types the keys into the page
      (native/BridgeHotkeys.cs TypeIntoReader). A press on the game itself ends that (typingEnded): the field lets go of the caret. */
   { const field=el=>!!el?.matches?.('textarea:not([readonly]),input:not([readonly]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]):not([type=image]),[contenteditable]:not([contenteditable=false])')&&!el.disabled;
-    let typing=false;const tell=()=>{const now=field(document.activeElement);if(now!==typing){typing=now;send({type:'galTyping',active:now});}};
+    /* the field with the caret is watched: hidden (its tab, the layer) or removed, it lets go of the caret. A panel that closes (Alt+T again,
+       Esc, ×) ends the typing in it: a caret left behind must never keep the game's Enter, Space and arrows (review #2146). The bridge ends
+       it on its own side as well (menu closed, layer hidden, the game pressed) and says so (typingEnded). */
+    let typing=false,watched=null;
+    const shown=el=>el.isConnected&&el.checkVisibility();
+    const watch=new ResizeObserver(()=>{if(watched&&!shown(watched))end();});
+    const follow=el=>{if(el===watched)return;watch.disconnect();watched=el;if(el)watch.observe(el);};
+    const tell=()=>{const el=document.activeElement,now=field(el)&&shown(el);follow(now?el:null);if(now!==typing){typing=now;send({type:'galTyping',active:now});}};
+    const end=()=>{const el=document.activeElement;follow(null);if(field(el))el.blur();if(typing){typing=false;send({type:'galTyping',active:false});}};
     document.addEventListener('focusin',tell,true);document.addEventListener('focusout',()=>setTimeout(tell),true);
-    bridge.typingEnded=()=>{typing=false;if(field(document.activeElement))document.activeElement.blur();}; }
+    document.addEventListener('close',e=>{if(typing&&(e.target?.contains?.(document.activeElement)||e.target?.matches?.('.megulit-cn-dialog')))end();},true);
+    bridge.typingEnded=()=>{typing=false;follow(null);if(field(document.activeElement))document.activeElement.blur();}; }
   // Live position tracking (text-position.js): moves the text box for the current line without saving each move.
   bridge.galLayoutInfo = () => layoutInfo ? { ...layoutInfo } : null;
   /* 2026-12-06 (QQ: 「我好像没有找到修改位置，然后可以搞个快捷键恢复跟随原位置」) the 回到原文位置 key (hotkeys 'follow', held while the bound

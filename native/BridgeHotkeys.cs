@@ -247,6 +247,16 @@ public static class BridgeHotkeys {
     static bool NoHotkeysNow;
     public static void UpdateKeyHook(bool noHotkeys){bool want=!noHotkeys&&(Keys[0]|Keys[1]|Keys[2]|Keys[3]|Keys[4])!=0||Typing;NoHotkeysNow=noHotkeys;if(want&&KeyThread==null)StartKeyHook();else if(!want&&KeyThread!=null)StopKeyHook();}
     public static void SetTyping(bool on){if(on==Typing)return;Typing=on;UpdateKeyHook(NoHotkeysNow);}
+    /* the page's word on its caret (GalWindowBridge {type:'typing'}) and what ends it on the bridge's side, each the owner of its own
+       state: the page ends it when its field is hidden or its panel closes; the bridge when the menu (or log) is closed, the reading layer
+       is hidden or the game itself is pressed. Codex review #2146: a caret left in a closed panel must never keep the game's Enter,
+       Space and arrows. An ending on the bridge's side returns true once, and the bridge tells the page (typingEnded). */
+    static volatile bool PageCaret;
+    public static bool PageTypingOn{get{return PageCaret;}}
+    public static void PageTyping(bool on){PageCaret=on;if(!on)SetTyping(false);}
+    public static bool EndTyping(){bool was=PageCaret;PageCaret=false;SetTyping(false);return was;}
+    /* each tick: the keys go to the page while it has the caret, the bound game is in front and the reading layer is shown */
+    public static bool TypingTick(bool gameInFront,bool shown){bool ended=!shown&&EndTyping();SetTyping(PageCaret&&gameInFront&&shown);return ended;}
     static void StartKeyHook(){
         var ready=new ManualResetEvent(false);
         var thread=new Thread(delegate(){

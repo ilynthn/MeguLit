@@ -7,7 +7,11 @@
              (SetTyping), and real key presses are injected: a, b, Shift+c, Ctrl+A, End, Backspace, Shift+d. Only where no one is at
              the keyboard (the test decides). Exit 0: the game got no key and keys came out for the page; 1: otherwise; 3: inconclusive
              (not on the input desktop, the window could not be brought in front).
-     events  the same sequence as the hook would put it out for the page (KeyEvent), without pressing anything. */
+     events  the same sequence as the hook would put it out for the page (KeyEvent), without pressing anything.
+     close <commands>  review #2146: the page has the caret (PageTyping) and a is pressed; then the bridge commands the page and the
+             service sent when Alt+T closed the panel ([{type:'typing',active},{type:'menu',open}], routed as GalWindowBridge.Command
+             does) are applied, a bridge tick runs, and b, c are pressed. Prints {typedBefore,gameKeysAfter,typedAfter}; exit 0 when a went
+             to the page and b, c to the game. */
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -35,6 +39,38 @@ static class TypingRelay {
     static string Name(IntPtr desk){var b=new System.Text.StringBuilder(256);int n;return GetUserObjectInformation(desk,2,b,512,out n)?b.ToString():"";}
     static void Pump(int ms){var end=DateTime.UtcNow.AddMilliseconds(ms);do{Application.DoEvents();Thread.Sleep(5);}while(DateTime.UtcNow<end);}
     static object Params(object packet){var d=packet as Dictionary<string,object>;return d!=null&&d.ContainsKey("key")?d["key"]:packet;}
+    static Form game;static int gameKeys;
+    /* a window of its own as the game, in front; false when it could not be brought there */
+    static bool GameInFront(){
+        game=new Form{Text="MeguLit typing relay game",KeyPreview=true,Width=320,Height=200,StartPosition=FormStartPosition.Manual,Left=0,Top=0,ShowInTaskbar=false};
+        game.KeyDown+=delegate{gameKeys++;};game.KeyPress+=delegate{gameKeys++;};
+        game.Show();Pump(200);
+        uint pid,front=GetWindowThreadProcessId(GetForegroundWindow(),out pid),me=GetCurrentThreadId();bool attached=front!=0&&front!=me&&AttachThreadInput(me,front,true);
+        try{BringWindowToTop(game.Handle);SetForegroundWindow(game.Handle);}finally{if(attached)AttachThreadInput(me,front,false);}
+        Pump(300);return GetForegroundWindow()==game.Handle;
+    }
+    static int Drain(Type t){FieldInfo f=t.GetField("Typed",BindingFlags.Public|BindingFlags.Static);if(f==null)return 0;var q=(System.Collections.Concurrent.ConcurrentQueue<object>)f.GetValue(null);int n=0;object p;while(q.TryDequeue(out p))n++;return n;}
+    static void Press(byte vk){keybd_event(vk,0,0,UIntPtr.Zero);Pump(40);keybd_event(vk,0,2,UIntPtr.Zero);Pump(80);}
+    static int Close(Type t,JavaScriptSerializer json,string commandsJson){
+        MethodInfo pageTyping=t.GetMethod("PageTyping",BindingFlags.Public|BindingFlags.Static),endTyping=t.GetMethod("EndTyping",BindingFlags.Public|BindingFlags.Static),tick=t.GetMethod("TypingTick",BindingFlags.Public|BindingFlags.Static);
+        if(pageTyping==null||endTyping==null||tick==null){Console.WriteLine("{\"typedBefore\":0,\"gameKeysAfter\":0,\"typedAfter\":0,\"missing\":\"BridgeHotkeys.PageTyping/EndTyping/TypingTick\"}");return 1;}
+        if(!GameInFront()){game.Close();Console.WriteLine("{\"inconclusive\":\"the game window could not be brought in front\"}");return 3;}
+        BridgeHotkeys.InFront=delegate{return true;};
+        t.GetMethod("UpdateKeyHook",BindingFlags.Public|BindingFlags.Static).Invoke(null,new object[]{false});
+        int before,after,typedAfter;
+        try{
+            pageTyping.Invoke(null,new object[]{true});tick.Invoke(null,new object[]{true,true});Pump(100);
+            Press(0x41);Pump(100);before=Drain(t);gameKeys=0;
+            foreach(object item in (System.Collections.IEnumerable)json.DeserializeObject(commandsJson)){var c=(Dictionary<string,object>)item;string type=(string)c["type"];
+                /* as GalWindowBridge.Command routes them */
+                if(type=="typing")pageTyping.Invoke(null,new object[]{(bool)c["active"]});else if(type=="menu"&&!(bool)c["open"])endTyping.Invoke(null,null);}
+            tick.Invoke(null,new object[]{true,true});Pump(100);
+            if(GetForegroundWindow()!=game.Handle){Console.WriteLine("{\"inconclusive\":\"another window came in front\"}");return 3;}
+            Press(0x42);Press(0x43);Pump(150);after=gameKeys;typedAfter=Drain(t);
+        }finally{pageTyping.Invoke(null,new object[]{false});BridgeHotkeys.ReleaseAll();game.Close();}
+        Console.WriteLine(json.Serialize(new Dictionary<string,object>{{"typedBefore",before},{"gameKeysAfter",after},{"typedAfter",typedAfter}}));
+        return before>0&&after>0&&typedAfter==0?0:1;
+    }
     static int Main(string[] args){
         var json=new JavaScriptSerializer();var t=typeof(BridgeHotkeys);
         if(args.Length>0&&args[0]=="events"){
@@ -51,6 +87,7 @@ static class TypingRelay {
         IntPtr input=OpenInputDesktop(0,false,0x0001);
         string inputName=input==IntPtr.Zero?"":Name(input),own=Name(GetThreadDesktop(GetCurrentThreadId()));if(input!=IntPtr.Zero)CloseDesktop(input);
         if(inputName==""||inputName!=own){Console.WriteLine("{\"inconclusive\":\"not on the input desktop ("+own+")\"}");return 3;}
+        if(args.Length>1&&args[0]=="close")return Close(t,json,args[1]);
         int gameKeys=0;
         var game=new Form{Text="MeguLit typing relay game",KeyPreview=true,Width=320,Height=200,StartPosition=FormStartPosition.Manual,Left=0,Top=0,ShowInTaskbar=false};
         game.KeyDown+=delegate{gameKeys++;};game.KeyPress+=delegate{gameKeys++;};

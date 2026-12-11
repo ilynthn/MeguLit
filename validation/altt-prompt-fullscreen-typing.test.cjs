@@ -21,13 +21,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* a, b, Shift+c, Ctrl+A, End, Backspace, Shift+d (the clipboard is left alone: a copy in headless Edge ends the browser) */
 const TYPED='abD';
 
-function relay(t,mode){
+function relay(t,mode,...extra){
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-typing-relay-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
  const exe=path.join(work,'TypingRelay.exe'),source=process.env.MEGULIT_HOTKEYS_SOURCE||path.join(root,'native','BridgeHotkeys.cs');
  const build=spawnSync(csc,['/nologo','/r:System.Web.Extensions.dll','/r:System.Windows.Forms.dll','/out:'+exe,path.join(__dirname,'helpers','TypingRelay.cs'),source],{encoding:'utf8',windowsHide:true});
  assert.equal(build.status,0,'compiled: '+String(build.stdout||build.error||'').slice(-600));
- const r=spawnSync(exe,[mode],{encoding:'utf8',timeout:60000,windowsHide:true});
+ const r=spawnSync(exe,[mode,...extra],{encoding:'utf8',timeout:60000,windowsHide:true});
+ if(r.stderr)console.error(String(r.stderr).slice(-800));
  const out=String(r.stdout||'').trim();
  return {status:r.status,out,result:JSON.parse(out.split(/\r?\n/).pop()||'{}')};
 }
@@ -90,7 +91,24 @@ async function typeIntoPromptBox(t,keys){
  await edge.evaluate(box+'.focus()');await sleep(100);await flush();bridge.length=0;
  await edge.evaluate('window.__megulitChinese.typingEnded()');await sleep(100);await flush();
  const released={caret:await edge.evaluate('document.activeElement?.name||""'),told:bridge.filter(m=>m.type==='typing').map(m=>m.active)};
- return {caret,told,value,reopened,request:reader.requestOptions().translationPrompt,released};
+ /* review #2146: the caret in the box, then another tab of the panel hides the box without a blur: the page ends the typing itself */
+ const click=async()=>{const p=await edge.evaluate(`(()=>{const r=${box}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  for(const type of ['mousePressed','mouseReleased'])await edge.send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});await sleep(200);await flush();};
+ await click();bridge.length=0;
+ await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=calibrate]').click()");await sleep(500);await flush();
+ const hidden={hidden:await edge.evaluate('!'+box+'.checkVisibility()'),told:bridge.filter(m=>m.type==='typing').map(m=>m.active)};
+ await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()");
+ await visible('.megulit-cn-dialog[open] [name=galTranslationPrompt]');await edge.evaluate(box+'.scrollIntoView({block:"center"})');await sleep(300);
+ /* review #2146: the caret in the box, then Alt+T closes the panel (the bridge takes Alt+T and the page toggles the menu): what the
+    bridge hears from the page and the service on the way */
+ const again=await edge.evaluate(`(()=>{const r=${box}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+ for(const type of ['mousePressed','mouseReleased'])await edge.send('Input.dispatchMouseEvent',{type,x:again.x,y:again.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+ await sleep(200);await flush();bridge.length=0;
+ await edge.evaluate('window.__megulitChinese.toggleGalMenu()');
+ await edge.evaluate("new Promise(resolve=>{const check=()=>document.querySelector('.megulit-cn-dialog[open]')?requestAnimationFrame(check):resolve();check();})");
+ await sleep(800);await flush(true);
+ const closed={caret:await edge.evaluate('document.activeElement?.name||""'),commands:bridge.filter(m=>m.type==='typing'||m.type==='menu')};
+ return {caret,told,value,reopened,request:reader.requestOptions().translationPrompt,released,hidden,closed};
 }
 
 function check(result){
@@ -101,6 +119,11 @@ function check(result){
  assert.equal(result.request,TYPED,'translation requests carry it');
  assert.equal(result.released.caret,'','a press on the game takes the caret out of the box');
  assert.deepEqual(result.released.told,[],'the bridge ended the typing itself: nothing is sent back');
+ assert.equal(result.hidden.hidden,true,'another tab of the panel hides the prompt box');
+ assert.deepEqual(result.hidden.told,[false],'the hidden box ends the typing: the bridge hears it');
+ assert.equal(result.closed.caret,'','Alt+T closing the panel takes the caret out of the box');
+ assert(result.closed.commands.some(m=>m.type==='typing'&&m.active===false),'the page tells the bridge the typing ended: '+JSON.stringify(result.closed.commands));
+ assert(result.closed.commands.some(m=>m.type==='menu'&&m.open===false),'the bridge hears the menu closed: '+JSON.stringify(result.closed.commands));
 }
 
 test('the keys the bridge types for the page fill the Alt+T prompt box, are saved and come back',{skip:noTools},async t=>{
@@ -116,4 +139,22 @@ test('real key presses over a full-screen game in front never reach the game and
  assert.equal(r.result.gameKeys,0,'no key reached the game: '+r.out);
  assert(r.result.typed.length>0,'the keys came out for the page: '+r.out);
  check(await typeIntoPromptBox(t,r.result.typed));
+});
+
+/* review #2146: after Alt+T closed the panel with the caret in the prompt box, the game gets its keys again (Enter, Space and arrows push the
+   story on). What the bridge heard on the way (from the test above's page) is replayed into the hook: all of it, and the menu's closing alone
+   (the bridge's own side, should the page's word never come). */
+test('closing the Alt+T panel with the caret in the prompt box gives the keys back to the game',{skip:noTools||(!allowed&&'injects real key presses: only on the CI runner or with MEGULIT_ALLOW_KEY_INJECTION=1')},async t=>{
+ const events=relay(t,'events');
+ assert.equal(events.status,0,'the hook puts out keys for the page: '+events.out);
+ const {closed}=await typeIntoPromptBox(t,events.result.typed);
+ for(const commands of [closed.commands,closed.commands.filter(m=>m.type==='menu')]){
+  const r=relay(t,'close',JSON.stringify(commands));
+  if(r.status===3){t.skip('inconclusive: '+r.out);return;}
+  t.diagnostic(r.out);
+  assert(r.result.typedBefore>0,'while the panel is open the keys go to the page: '+r.out);
+  assert(r.result.gameKeysAfter>0,'after it closed the game gets the keys: '+r.out);
+  assert.equal(r.result.typedAfter,0,'and none goes to the page any more: '+r.out);
+  assert.equal(r.status,0,r.out);
+ }
 });
