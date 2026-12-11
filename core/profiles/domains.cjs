@@ -115,6 +115,8 @@ const DOMAINS={
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
  'draw.unityNameHide':{bool:true},
+ 'draw.unityChoiceBoxes':{bool:true},
+ 'draw.unityChoiceHide':{bool:true},
  'draw.hideNames':{bool:true},
  'draw.backlogSignal':{bool:true},
  'draw.webUiHide':{bool:true},

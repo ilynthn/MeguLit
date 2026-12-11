@@ -35,6 +35,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
  ...(Profiles.get(profile,'draw.unityUiHide',false)===true?{unityUiHide:true}:{}),
+ ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:Profiles.get(profile,'draw.unityChoiceBoxes',false)===true?{unityChoiceBoxes:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
  ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
@@ -71,6 +72,7 @@ function krkrControlText(cfg){
   +(cfg.minoriInput===true?' minoriInput=1':'')
   +(cfg.spikechunsoftInput===true?' spikechunsoftInput=1':'')
   +(cfg.unityUiHide===true?' unityUiHide=1':'')
+  +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
   +(cfg.nscripterText===true?' nscripterText=1':'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
@@ -128,6 +130,7 @@ class EngineDraw{
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true
+  ||this.cfg.unityChoiceHide===true||this.cfg.unityChoiceBoxes===true
   ||this.cfg.unityNameHide===true
   ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true

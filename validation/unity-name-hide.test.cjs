@@ -46,7 +46,7 @@ test('差分可以设这个键：值域登记为布尔，别的值整层不用',
 
 test('框架读码表：JavaScript 表与 DLL 里的表逐项相同', () => {
  const h=read('native/megulithook/UnityRoles.h');
- const roleName={Line:'line',Name:'name'};
+ const roleName={Line:'line',Name:'name',Choice:'choice'};
  const list=body=>[...body.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
  const owners=[...h.matchAll(/\{"(\w+)", \{([^}]*)\}, "([\w.]+)", "(\w+)",\s*\{((?:\{"\w+", \w+\}(?:, )?)+)\},\s*\{((?:\{"\w+", \d+\}(?:, )?)+)\}\}/g)].map(m=>[
   m[1],list(m[2]),m[3],m[4],
