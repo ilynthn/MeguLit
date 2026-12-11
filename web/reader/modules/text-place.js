@@ -83,7 +83,7 @@
     '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */
-    '#megulit-place-extras .megulit-place-name span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras .megulit-place-name span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
+    '#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
     'body.megulit-placed .megulit-place-window .megulit-cn-row{position:absolute!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;pointer-events:auto}',
     inline + '{display:block!important}',
     inline + ' :is(.sentence-text:not(.megulit-old-line),.megulit-cn-row,.megulit-cn-output):not([hidden]){display:inline!important;position:static!important;width:auto!important;padding:0!important;margin:0!important;text-indent:0!important;white-space:normal!important;overflow-wrap:anywhere!important;line-break:strict}',
@@ -539,7 +539,7 @@
   function drawn(l) { document.body.classList.remove('megulit-place-garbled'); const t = l ? [...String(l.text || '')].filter(c => !blank(c)).join('') : ''; waits.delete(t); if (t) { readerDrawn.add(t); if (readerDrawn.size > 40) readerDrawn.delete(readerDrawn.values().next().value); } if (orphanWait?.text === t) orphanWait = null; if (orphans.some(o => o.text === t)) { orphans = orphans.filter(o => o.text !== t); extraKey = ''; } }
   /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字, 「和正文一样」可点读) a name MeguLit draws opens the same look-up card as a line
      (selection.js b.lookupAt), anchored on the characters of the word that was found; hover marks the character like a line's */
-  function nameLookup(group, text) {
+  function extraLookup(group, text) {
     const spans = [...group.children], at = i => spans.find(s => s.dataset.megulitChar === String(i));
     for (const span of spans) {
       span.addEventListener('mouseenter', () => span.classList.add('hovered'));
@@ -565,7 +565,7 @@
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         if (cs) for (const p of ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']) span.style.setProperty(p, cs.getPropertyValue(p));
         span.dataset.megulitChar = String(i); group.append(span); });
-      if (item.kind === 'n') nameLookup(group, chars.join(''));
+      if (item.kind === 'n' || item.kind === 'b') extraLookup(group, chars.join(''));
       layer.append(group);
     }
     window.__megulitHitRegionsRefresh?.(true);
