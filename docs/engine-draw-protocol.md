@@ -12,7 +12,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 
 | 字段 | 值 | 含义 |
 |---|---|---|
-| `role` | `line` `name` `choice` `button` `menu` `system` | 这段字在游戏里是什么。缺省 `line` |
+| `role` | `line` `name` `choice` `button` `menu` `system` `log` | 缺省为正文。Utage Mono、Naninovel IL2CPP 和 TyranoScript V4 以 `log` 上报回想中已隐藏的文字及其逐字框，空快照撤去上一组 |
 | `id` | `[A-Za-z0-9:._-]{1,32}` | UI 项在屏上的稳定标识（同一个按钮反复上报用同一个 id），台词不需要 |
 | `box` | `x,y,w,h` | 这一项的整块区域（按钮的点击区、选项的整行），游戏屏幕像素。UI 项可以只有 box、没有逐字 rects（`n=0 rects=`） |
 | `sel` | `0` `1` | 光标当前在这一项上 |
@@ -68,7 +68,7 @@ ToMe_CHARS engine=<e> line=N hidden=0|1 sw=W sh=H vx= vy= vw= vh= n=K rects=x,y,
 |---|---|---|---|---|
 | KiriKiri（KAG processCh 路线） | `native/krkrtext/script.inc` | name（<20% 屏高的层）、choice（`inLink`，id `L<层>:<link>`）、button（`ButtonLayer.caption`，id `B<n>`） | 点击等待时 MessageLayer 自己的 drawText 画注音 + 中文，`emb=1/2` | 关（引擎差分 kirikiri 未开，给某部游戏开就在它的游戏差分里设 `draw`） |
 | KiriKiri Z（TextRender 插件，柚子社） | `script.inc` trDone / nameScan / trLinkScan（成员名取自 千恋＊万花 的 MessageLayer / TextRender 字节码字符串表） | name（`nameLayer` 框 + `processNameText` / `processName` 收到的名字，id `N:<层>`）、choice（KAG `links[i].x/y/w/h` 热区里的字，id `K<层>:<link>`） | 新句出现时在消息层本身（文字层下面）画注音 + 中文，先整层备份，下一句换行时还原；同页新增句只要新的那句 | 关 |
-| TyranoScript（及其他 DOM 引擎） | `core/text-paths-web.cjs` PAGE_SCRIPT | name（`.chara_name_area`）、choice（`.glink_button`）、button（`.tyrano_button_text`），id `D<role>:<n>`，box-only | 句子静止 300 ms 后要替换；注音 = 把游戏自己的逐字 span 整个放进 `<ruby>`，中文 = 消息元素里的 `.megulit-zh` 块（80%，溢出 70%，再溢出不画）；下一句游戏清空元素，加的东西一起走；内嵌时不加隐藏规则 | 关 |
+| TyranoScript | `core/text-paths-web.cjs` 的页面脚本 | 名字、链接选项、按钮及 V4 回想页内可见行 | 隐藏后的选项和回想行携带逐字 DOM 坐标，阅读层在原位置显示；关掉隐藏恢复文字 | 内核默认关，Tyrano 引擎层启用 V4 回想 |
 | Ren'Py | `native/MeguLitRenpy.py`（同一个控制文件） | name（display_say 的 who 对应的 Text）、choice（display_menu 的选项文字对应的 Text，标题行不算），id `N:0` / `C:<n>`，菜单返回时空快照 | 句子的替换到了就 `Text.set_text`：注音写成 `{rb}{/rb}{rt}{/rt}`（显示要看游戏的 ruby_style），中文作为第二段 `{size=-N}`，再 `restart_interaction` 让 Ren'Py 自己排版重画；`{` `[` 转义；记录只报日文、emb=1/2；内嵌时不隐藏；`draw.embedAll`：正文、名字、选项、回想的 Text 在 `Text.render` 时画成不可见，正文照常报 `hidden=1`，名字 `N:0`、选项 `C:<n>`、回想行 `role=system id=H:<n>` 都带逐字框和 `hidden=1`，阅读层原位画（[engine-renpy-embed.md](engine-renpy-embed.md)） | 关 |
 | RPG Maker MV/MZ | `core/text-paths-rpgm.cjs`（随 web 路线注入页面；只认MV/MZ标准API） | name（标准MZ Window_NameBox，MV插件未覆盖）、choice（Window_ChoiceList）、menu/button（commandName或_data[i].name文字项）、system（Window_Help），id `W<窗口>:<项>` | 消息最多等1.2 s；生成注音使用85%主字/45%读音，中文追加80%/70%行，放不下不画；实际画出注音才emb=1、中文才emb=2，无内容应用不报emb；不读取游戏已有ruby；分页/终止/撤权发原行号空记录，UI整组清除 | 关；除画进游戏画面/web路线外，还需显式draw.roles或draw.embed；默认不安装包装器，关闭放行待翻译消息、移除尚未绘制的追加内容，已绘制像素随游戏下一次清页消失；仅VM回放、缺真实正文 |
 
