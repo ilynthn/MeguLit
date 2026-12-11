@@ -123,7 +123,7 @@ struct Roles {
   const char* ids=line+7;const char* eq=strchr(ids,'=');size_t n=eq?(size_t)(eq-ids):0;
   if(!n||n>23)return false;
   for(size_t i=0;i<n;i++){char c=ids[i];if(!(c>='0'&&c<='9'||c>='a'&&c<='z'||c>='A'&&c<='Z'||c=='.'||c=='_'||c=='-'||c=='*'))return false;}
-  char role=!strcmp(eq+1,"name")?'n':!strcmp(eq+1,"choice")?'o':!strcmp(eq+1,"probe")?'p':0;if(!role)return false;
+  char role=!strcmp(eq+1,"name")?'n':!strcmp(eq+1,"choice")?'o':!strcmp(eq+1,"log")?'b':!strcmp(eq+1,"probe")?'p':0;if(!role)return false;
   memcpy(rules[count].ids,ids,n);rules[count].ids[n]=0;rules[count++].role=role;return true;
  }
  char Of(const char* id)const{for(unsigned i=0;i<count;i++)if(Match(rules[i].ids,id))return rules[i].role=='n'&&!names?0:rules[i].role;return 0;}
@@ -154,9 +154,15 @@ struct Places {
  static constexpr const char* Warps[4]={"xscale","yscale","zoom","rotate"};
  static bool Under(const char* id,const char* root){size_t n=strlen(root);return n&&!strncmp(id,root,n)&&(id[n]=='.'||!id[n]);}
  Text* TextOf(const char* id){for(unsigned i=0;i<textCount;i++)if(!strcmp(texts[i].id,id))return &texts[i];return nullptr;}
+ bool logOpen=false;
+ void SyncLog(Say say){
+  bool open=false;
+  for(unsigned i=0;i<textCount;i++)if(texts[i].role=='b'&&texts[i].said&&texts[i].shown&&texts[i].hidden){open=true;break;}
+  if(open!=logOpen){logOpen=open;say(open?"ToMe_ENGINE_LOG engine=artemis ev=open":"ToMe_ENGINE_LOG engine=artemis ev=close");}
+ }
  void Gone(Text* text,Say say){
   char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=gone id=%s",text->id);bool said=text->said;
-  *text=texts[--textCount];if(said)say(line);
+  *text=texts[--textCount];if(said)say(line);SyncLog(say);
  }
  // The canvas place of a layer's text, its character height and whether every layer on its path is switched on.
  // 0 = known; 1 = not placed yet (the scripts print a name before they place its window); 2 = cannot be known (no
@@ -172,7 +178,7 @@ struct Places {
   return placed?0:1;
  }
  void SayText(const Text& text,Say say){
-  char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
+  char line[320];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=text role=%s id=%s x=%d y=%d size=%d hidden=%d text=%s",text.role=='n'?"name":text.role=='o'?"choice":text.role=='b'?"log":"probe",text.id,text.x,text.y,text.height,text.hidden?1:0,text.text);
   say(line);
  }
  // A layer moved or was switched: every text under it is said again where that changed what was said.
@@ -186,6 +192,7 @@ struct Places {
    if(shown!=text.shown){text.shown=shown;char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=show id=%s value=%d",text.id,shown?1:0);say(line);}
    i++;
   }
+  SyncLog(say);
  }
  // [lyprop]
  void Move(uintptr_t tag,Say say){
@@ -248,6 +255,13 @@ struct Places {
   char role=roles.Of(message);if(!role)return 0;
   int x,y,height;bool shown;return Origin(message,x,y,height,shown)!=2?role:0;
  }
+ bool CanAppend(const char* piece){
+  const Text* row=TextOf(message);
+  size_t used=row&&!row->fresh?row->size:0;
+  if(!piece||!*piece||used+strlen(piece)>=sizeof(Text::text))return false;
+  for(const char* p=piece;*p;p++)if((unsigned char)*p<0x20)return false;
+  return row||textCount<16;
+ }
  // One piece (a glyph, a ruby base or a whole line of UTF-8) laid out in the current layer, which has the role given.
  void Piece(char role,const char* piece,bool hidden,Say say){
   int x=0,y=0,height=0;bool shown=true;if(!piece||!*piece)return;
@@ -266,6 +280,7 @@ struct Places {
   text->x=x;text->y=y;text->height=height;text->said=true;
   SayText(*text,say);
   if(shown!=text->shown){text->shown=shown;char line[96];_snprintf_s(line,sizeof(line),_TRUNCATE,"ToMe_ENGINE_TEXT engine=artemis ev=show id=%s value=%d",text->id,shown?1:0);say(line);}
+  SyncLog(say);
  }
  // The blanks the engine lays out in place of a piece: one ideographic space per character wider than ASCII, one space per
  // ASCII character, so the layer keeps its width (a button its size, a centred name its place). False when it does not fit.

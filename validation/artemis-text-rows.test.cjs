@@ -36,6 +36,20 @@ async function rig(t,{client=[1280,720],folder=game(t)}={}){
 }
 const round=r=>r.map(v=>Math.round(v));
 
+test('Ricordo backlog rows are enabled independently from dialogue names and choices',async t=>{
+ const r=await rig(t),profile=Profiles.profileFor({engine:'artemis',exeSha256:'7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51'});
+ const rows=profile.draw.layerRoles.filter(row=>row.endsWith('=log'));
+ assert.deepEqual(rows,['2501.0.*.0.1.1.1=log','2501.0.*.0.1.1.2=log']);
+ r.h.enabled=true;
+ const wire=p=>ED.krkrControlText(ED.settings(r.h.layerRoleProfile(p)));
+ for(const row of rows)assert.ok(wire(profile).includes('#layer '+row+'\r\n'));
+ const off=Profiles.apply(profile,{draw:{artemisBacklog:false}},'user');
+ assert.ok(!wire(off).includes('=log'));
+ await r.say(T+'ev=text role=log id=2501.0.1.0.1.1.2 x=50 y=53 size=26 hidden=1 text=あの日');
+ assert.deepEqual(r.drawn().map(i=>[i.kind,i.text,round(i.rects[0])]),[['b','あの日',[50,53,26,26]]]);
+ await r.say(T+'ev=gone id=2501.0.1.0.1.1.2');assert.deepEqual(r.drawn(),[]);
+});
+
 test('the diff key: layer roles are data in the engine side\'s grammar, and reach the hook as control-file lines',()=>{
  assert.deepEqual(Profiles.profileFor({}).draw.layerRoles,[],'the kernel: no layer has a role');
  assert.deepEqual(D.clean({draw:{layerRoles:['900.3=name','sel.*.2=choice','**=probe']}}),{value:{draw:{layerRoles:['900.3=name','sel.*.2=choice','**=probe']}},rejected:[]});

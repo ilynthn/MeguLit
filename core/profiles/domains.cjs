@@ -7,7 +7,7 @@
    the app (services/auto-profile-feed.cjs). validation/profile-domains.test.cjs fails when a key of defaults.cjs has no domain.
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
-const LAYER_ROLE=/^(?:auto|[0-9A-Za-z._*-]{1,23}=(?:name|choice|probe))$/;
+const LAYER_ROLE=/^(?:auto|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
@@ -126,6 +126,7 @@ const DOMAINS={
  'draw.sourceHideProbe':{bool:true,layer:'version'},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
  'draw.viaRoles':{regexList:{max:16,chars:64},layer:'version'},
+ 'draw.artemisBacklog':{bool:true},
  'draw.layerRoles':{layerRoles:true,layer:'game'},
  'lang':{langMap:true},
  'library.partLabels':{partLabels:true,nullable:true},
