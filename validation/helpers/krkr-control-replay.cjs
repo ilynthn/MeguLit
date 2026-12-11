@@ -8,8 +8,7 @@ function controlReplay(){
  assert.ok(start>=0&&end>start,'complete script.inc control reader found');
  const js=script.slice(start,end)
   .replace(/ incontextof st;/g,';')
-  .replaceAll("%['roles'=>0,'embed'=>0,'zh'=>1]",'{roles:0,embed:0,zh:1}')
-  .replaceAll('%[]','Object.create(null)')
+  .replaceAll("%['roles'=>0]",'{roles:0}')
   .replace('[].load(p)','load(p)')
   .replace("typeof p!='String'","typeof p!=='string'")
   .replace("typeof c.choiceFrames!='Object'","!Array.isArray(c.choiceFrames)")
@@ -17,7 +16,7 @@ function controlReplay(){
   .replace(/#t==0xfeff/g,'t.charCodeAt(0)==0xfeff')
   .replace(/\.add\(/g,'.push(')
   .replace(/\bvoid\b/g,'undefined');
- const state={ctlRaw:'',embRestore(){}};
+ const state={ctlRaw:''};
  let lines=[];
  new Function('st','global','load',js)(state,{__megulitKrkrCtlPath:'fixture',RegExp},()=>lines);
  return {state,read(text){lines=text.split(/\r?\n/);state.ctl();return state.cfg;}};

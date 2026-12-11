@@ -82,7 +82,7 @@ test('patches only once the game booted (plugins loaded), then reports each mess
 
 test('MV Chrome 41 without Array.from still reports Japanese without modifying global built-ins',()=>{
  const r=rig();r.run('Array.from=undefined');r.boot();r.say('今日は晴れ');const line=recs(r).at(-1);assert.equal(line.text,'今日は晴れ');assert.equal(line.rects.length,5);
- r.api.embed('𠮷野',{ruby:[[0,1,'よし']],zh:'吉野'});assert.equal(r.api.state().emb,1,'supplementary characters remain one ruby index');assert.equal(r.run('typeof Array.from'),'undefined');
+ assert.equal(r.run('typeof Array.from'),'undefined');
 });
 test('MV Pixi 2 containers draw their children with renderable=false; dialogue stays until actual visibility changes',()=>{
  const r=rig();r.run("var PIXI={VERSION:'v2.2.9',DisplayObjectContainer:function(){}};Object.setPrototypeOf(Window_Base.prototype,PIXI.DisplayObjectContainer.prototype);Object.setPrototypeOf(layer,PIXI.DisplayObjectContainer.prototype);layer.renderable=false;msg.renderable=false;");r.boot();r.run('Object.setPrototypeOf(SceneManager._scene,PIXI.DisplayObjectContainer.prototype);SceneManager._scene.renderable=false;');r.say('今日は晴れ');const choice=new r.ctx.Window_ChoiceList(['はい','いいえ']);choice.renderable=false;r.ctx.layer.children.push(choice);r.ctx.timers.at(-1)();let lines=recs(r);assert.equal(lines.filter(x=>!x.role).at(-1).text,'今日は晴れ');assert.equal(lines.filter(x=>x.role==='choice'&&x.text).length,2);
@@ -103,49 +103,18 @@ test('roles: choice list, title command and name box are reported as UI snapshot
  r.say('台詞');assert.equal(recs(r).filter(x=>!x.role).length,1,'the message window itself is no UI item');
 });
 
-test('embed: the message waits for its replacement, then draws ruby above the base and the Chinese rows under it (emb=2)',()=>{
- const r=rig();r.boot();r.api.config({roles:false,embed:true});
- r.ctx.$gameMessage._t='今日は晴れ';r.ctx.msg.startMessage();
- assert.deepEqual(JSON.parse(JSON.stringify(r.ctx.reports.filter(o=>o.ask).map(o=>o.ask))),['今日は晴れ'],'asked once');
- assert.equal(r.ctx.msg.updateMessage(),true,'held: nothing drawn yet');assert.equal(r.ctx.draws.length,0);
- r.api.embed('今日は晴れ',{ruby:[[0,2,'きょう']],zh:'今天晴朗'});
- r.ctx.msg.updateMessage();
- const d=r.ctx.draws,ruby=d.find(x=>x.t==='きょう'),zh=d.filter(x=>'今天晴朗'.includes(x.t)&&x.t.length===1&&x.fs===Math.round(28*0.8));
- assert.ok(ruby,'ruby drawn');assert.equal(ruby.fs,Math.round(24*0.45),'45 % of the 85 % main size');assert.equal(ruby.al,'center');
- assert.equal(d.find(x=>x.t==='今').fs,24,'main size 85 %');
- assert.equal(zh.length,4);assert.equal(zh[0].fs,Math.round(28*0.8));assert.ok(zh[0].y>d.find(x=>x.t==='今').y,'Chinese under the Japanese');
- const line=recs(r).at(-1);assert.deepEqual([line.text,line.emb,line.rects.length],['今日は晴れ',2,5],'the line is the Japanese only, emb=2');
-});
-
-test('embed: timeout or no applied ruby/Chinese keeps the original message and reader fallback, without emb',()=>{
- const r=rig();r.boot();r.api.config({embed:true});
- r.ctx.$gameMessage._t='遅い';r.ctx.msg.startMessage();r.ctx.now=1300;r.ctx.msg.updateMessage();
- assert.equal(r.ctx.draws.length,2);assert.equal(recs(r).at(-1).emb,undefined);
- r.api.embed('一\n二\n三\n四'.replace(/\n/g,''),{ruby:[],zh:'很长'});
- r.ctx.$gameMessage._t='一\n二\n三\n四';r.ctx.msg.startMessage();r.ctx.msg.updateMessage();
- assert.equal(recs(r).at(-1).emb,undefined,'four rows leave no room and no ruby was applied');assert.ok(!r.ctx.draws.some(x=>x.t==='很'));
-});
-
-const bufferedMZ=String.raw`
-Utils.RPGMAKER_NAME='MZ';
-Window_Message.prototype.updateMessage=function(){
- var ts=this._textState;if(!ts)return false;
- while(ts.index<ts.text.length){
-  var run=/^[^\n\x1b]+/.exec(ts.text.slice(ts.index));
-  if(run){this.contents.drawText(run[0],0,ts.y,600,ts.height);ts.index+=run[0].length;continue;}
-  if(ts.text[ts.index++]==='\n'){ts.y+=ts.height;continue;}
-  var code=/^[A-Z]+/i.exec(ts.text.slice(ts.index))[0];ts.index+=code.length;
-  this.processEscapeCharacter(code.toUpperCase(),ts);
+test('legacy embed settings and payload never paint ruby or Chinese in the game',()=>{
+ for(const embed of [false,true]){
+  const r=rig();r.boot({roles:true,embed,zh:true});
+  r.api.embed?.('本文',{ruby:[[0,2,'ほんぶん']],zh:'译文'});
+  r.say('本文');
+  assert.deepEqual(Array.from(r.ctx.draws,d=>d.t),['本','文']);
+  assert.equal(recs(r).at(-1).text,'本文');
  }
- this.startPause();this._textState=null;return true;
-};`;
-test('a translation interrupted after layout never claims an embedded translation',()=>{
- const r=rig();r.boot({embed:true});r.api.embed('本文',{zh:'可以看见'});
- r.ctx.$gameMessage._t='本文';r.ctx.msg.startMessage();
- r.ctx.msg._textState.text=r.ctx.msg._textState.text.slice(0,-1);
- r.ctx.msg.updateMessage();assert.ok(r.ctx.draws.some(d=>d.t==='看'));
- assert.ok(recs(r).length);assert.ok(recs(r).every(line=>line.emb!==2));
 });
+
+
+
 
 test('web path wiring: the RPG Maker reader rides along; an old draw.embed never reaches the page and an ask is not answered',async()=>{
  const lines=[],p=new W.WebTextPath({port:1,onChars:l=>lines.push(l)});
@@ -234,22 +203,6 @@ test('twelve message pages keep independent text/rects and clear the exact prece
  assert.equal(clear.every(x=>x.hidden===false&&x.rects.length===0),true);
 });
 
-test('ruby positions continue from the preceding Japanese page rather than restarting at character zero',()=>{
- const r=rig();r.boot({embed:true});r.api.embed('春夏秋冬',{ruby:[[2,4,'あきふゆ']]});r.ctx.$gameMessage._t='春夏秋冬';r.ctx.msg.startMessage();
- const w=r.ctx.msg;w.contents.drawText('春夏',0,0,48,32);w.startPause();w.newPage(w._textState);w.contents.drawText('秋冬',0,0,48,32);w.startPause();
- assert.equal(r.ctx.draws.filter(x=>x.t==='あきふゆ').length,1);
- assert.deepEqual(recs(r).filter(x=>x.text).map(x=>x.text),['春夏','秋冬']);
-});
-
-test('revoking embed immediately releases the hold and removes pending Chinese/ruby changes before native drawing',()=>{
- const r=rig();r.boot({embed:true});r.ctx.$gameMessage._t='待つ';r.ctx.msg.startMessage();assert.equal(r.ctx.msg.updateMessage(),true);assert.equal(r.ctx.draws.length,0);
- r.api.config({});assert.equal(r.ctx.msg._mgHold,0);r.ctx.msg.updateMessage();assert.equal(r.ctx.draws.length,2);assert.equal(recs(r).length,0);
- const q=rig();q.boot({embed:true});q.api.embed('今日',{ruby:[[0,2,'きょう']],zh:'今天'});q.ctx.$gameMessage._t='今日';q.ctx.msg.startMessage();
- assert.ok(q.ctx.msg._textState.text.includes('MGZ'));assert.equal(q.ctx.msg.contents.fontSize,24);
- q.api.config({roles:true});assert.equal(q.ctx.msg._textState.text,'今日');assert.equal(q.ctx.msg.contents.fontSize,28);assert.equal(q.ctx.msg._textState.y,0);
- q.ctx.msg.updateMessage();assert.deepEqual(Array.from(q.ctx.draws,x=>x.t),['今','日']);assert.equal(recs(q).at(-1).emb,undefined,'revoked replacement must not claim embedded');
-});
-
 test('roles revoke, hidden parents, scene replacement and shrinking choices clear only their own UI groups',()=>{
  const r=rig();r.boot();const ch=new r.ctx.Window_ChoiceList(['はい','いいえ']),name=new r.ctx.Window_NameBox('ミナ');r.ctx.layer.children.push(ch,name);
  const scan=()=>r.ctx.timers.at(-1)();scan();
@@ -273,16 +226,6 @@ test('a paused line follows transform changes and clears on visibility/scene los
  assert.equal(recs(q).length,0);assert.equal(q.ctx.draws.length,2);assert.ok(q.ctx.reports.some(x=>x.status==='rpgm observation failed'));
  const bad=new q.ctx.Window_ChoiceList(['壊れた']),good=new q.ctx.Window_NameBox('正常');bad._windowContentsSprite.worldTransform.tx=NaN;q.ctx.layer.children.push(bad,good);
  q.ctx.timers.at(-1)();assert.equal(recs(q).find(x=>x.role==='name').text,'正常','one malformed plugin window cannot block other windows');
-});
-
-test('replacement input is bounded, rejects invalid/overlapping ruby and cannot inject engine control codes',()=>{
- const r=rig();r.boot({embed:true});r.api.embed('今日',{ruby:[[0.5,1,'bad'],[0,3,'bad'],[0,1,'いま'],[0,2,'overlap'],[1,2,'ひ\x1bMGZ']],zh:'今天\x1bMGZ'});
- r.ctx.$gameMessage._t='今日';r.ctx.msg.startMessage();r.ctx.msg.updateMessage();
- assert.equal(r.ctx.draws.filter(x=>x.t==='いま').length,1);assert.ok(!r.ctx.draws.some(x=>x.t==='bad'||x.t==='overlap'||x.t.includes('\x1b')));
- for(let i=0;i<70;i++)r.api.embed('鍵'+i,{ruby:[],zh:''});assert.equal(r.api.state().emb,64);
- r.api.embed('字'.repeat(4001),{ruby:[],zh:'無効'});assert.equal(r.api.state().emb,64);
- const q=rig();q.boot({embed:true});q.api.embed('constructor',{ruby:[],zh:''});q.ctx.$gameMessage._t='constructor';q.ctx.msg.startMessage();q.ctx.msg.updateMessage();
- assert.equal(recs(q).at(-1).emb,undefined,'empty replacement does not claim internal ruby or translation');
 });
 
 test('large drawn pages remain valid protocol records, including newline and supplementary character budgets',()=>{

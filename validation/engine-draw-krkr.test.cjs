@@ -77,13 +77,10 @@ function harness({ctl=null}={}){
  return {st,L,kag,reports,draws,copies,ButtonLayer,Layer,base,ctx,ctlFile,sandbox};
 }
 
-test('engine-draw block: control file sets roles / embed / zh and the replacement table; no file = everything off',()=>{
- const none=harness();none.st.ctl();assert.deepEqual(J(none.st.cfg),{roles:0,embed:0,zh:1});
+test('legacy replacement rows are ignored while role reporting stays enabled',()=>{
+ const none=harness();none.st.ctl();assert.deepEqual(J(none.st.cfg),{roles:0});
  const h=harness({ctl:'#cfg roles=1 embed=1 zh=0\r\n今日は晴れ\t0:2:きょう|2:1:は\t今天晴朗\x1f第二行\r\n'});
- h.st.ctl();
- assert.deepEqual(J(h.st.cfg),{roles:1,embed:1,zh:0});
- assert.deepEqual(J(h.st.embMap['今日は晴れ']),['0:2:きょう|2:1:は','今天晴朗\x1f第二行']);
- assert.deepEqual(J(h.st.embSpans('0:2:きょう|2:1:は|bad|3:0:x|4:1:')),[[0,2,'きょう'],[2,1,'は'],[3,0,'x']],'malformed and empty readings dropped');
+ h.st.ctl();assert.deepEqual(J(h.st.cfg),{roles:1});assert.deepEqual(h.draws,[]);
 });
 
 test('roles: [link] text becomes one choice record per link, a clear sends an empty snapshot',()=>{
@@ -109,46 +106,13 @@ test('roles: text ButtonLayer captions on the front page are reported as buttons
  b.visible=false;h.st.btnScan();assert.deepEqual(TP.parseChars(h.reports[1]).box,[0,0,0,0],'gone: empty snapshot');
 });
 
-test('embed: ruby above its base on the message layer, Chinese under the sentence, record sent again with emb=2',()=>{
- const h=harness({ctl:'#cfg roles=1 embed=1\n今日は晴れ\t0:2:きょう\t今天晴朗\n'});h.st.ctl();
- /* the sentence as track() leaves it: abs rects (layer at 40,500, text row at y 520) */
- const ra=[...'今日は晴れ'].map((c,i)=>[60+28*i,520,28,28]);
- const rec={target:h.L,role:'line',cn:5,ra,ct:'今日は晴れ',size:28,nvl:0,args:undefined,head:'ToMe_CHARS engine=krkr line=9 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=5 rects='+ra.map(r=>r.join(',')).join(';'),tt:'今日は晴れ',y1:520,cleared:false,n:0};
- const q=h.st.embQueue(rec);assert.ok(q);h.st.embPend=q;h.st.embTry();
- const ruby=h.draws.find(d=>d.text==='きょう'),zh=h.draws.find(d=>d.text==='今天晴朗');
- assert.ok(ruby&&zh,JSON.stringify(h.draws));
- assert.equal(ruby.size,12,'ruby at 45 % of the sentence size');
- assert.equal(ruby.x,Math.trunc(60+(56-36)/2-40),'centred over 今日, layer-local');
- assert.equal(ruby.y,520-12-1-500,'just above the row');
- assert.equal(zh.on,'msg');assert.equal(zh.x,20);assert.equal(zh.y,520-500+28+6,'one line spacing under the sentence');assert.equal(zh.size,22,'80 % of the sentence size');
- assert.equal(h.L.font.height,28,'the layer font is put back');
- const back=TP.parseChars(h.reports.at(-1));assert.deepEqual([back.line,back.emb,back.text,back.hidden],[9,2,'今日は晴れ',false]);
- assert.ok(h.copies.some(c=>c.from==='msg'),'pixels under the Chinese saved');
- h.st.embRestore();assert.ok(h.copies.some(c=>c.to==='msg'),'and put back when the next sentence starts');
-});
-
-test('embed: no room under the sentence = ruby only (emb=1); no entry yet = waits, a late entry is still drawn; a cleared page gives up',()=>{
- const h=harness({ctl:'#cfg embed=1\nあ\t\t很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长\n'});h.st.ctl();
- const mk=(t)=>({target:h.L,role:'line',cn:1,ra:[[60,660,28,28]],ct:t,size:28,nvl:0,head:'ToMe_CHARS engine=krkr line=3 hidden=0 sw=1280 sh=720 vx=0 vy=0 vw=0 vh=0 n=1 rects=60,660,28,28',tt:t,y1:660,cleared:false,n:0});
- h.st.embPend=h.st.embQueue(mk('あ'));h.st.embTry();
- assert.equal(TP.parseChars(h.reports.at(-1)).emb,1,'the box has no room for the Chinese');
- const late=mk('い');h.st.embPend=h.st.embQueue(late);h.st.embTry();h.st.embTry();
- assert.ok(h.st.embPend,'still waiting for its entry');
- h.st.embMap['い']=['0:1:イ',''];h.st.embTry();assert.equal(TP.parseChars(h.reports.at(-1)).emb,1);assert.ok(h.draws.some(d=>d.text==='イ'));
- const gone=mk('う');h.st.embPend=h.st.embQueue(gone);gone.cleared=true;h.st.embMap['う']=['','中'];h.st.embTry();
- assert.equal(h.st.embPend,undefined);assert.ok(!h.draws.some(d=>d.text==='中'),'never drawn on a cleared page');
- const name={...mk('え'),role:'name'};assert.equal(h.st.embQueue(name),undefined,'name plates are never replaced');
- const off=harness({ctl:'#cfg roles=1\n'});off.st.ctl();assert.equal(off.st.embQueue(mk('あ')),undefined,'embed off');
-});
-
-test('script wiring: name plates only with roles, links routed before the sentence starts, processCh path never hidden while embedding',()=>{
+test('script wiring: name and choice routing preserves the dialogue hide switch',()=>{
  assert.ok(script.includes("if(!choice && L.height<sh*0.2) {if(!this.cfg.roles && !this.cfg.hideName) return;role='name';}"),'name plates only with draw.roles or draw.hideNames');
  assert.ok(script.includes("if(il>=0) {this.linkCh(rec,L,il,ch,cx,cy,size,sw,sh);return;}"));
  assert.ok(script.indexOf("this.linkCh(rec,L,il")<script.indexOf("if(rec.n==0) {\n     if(role=='line') this.fontReport(L);"));
- assert.ok(script.includes("st.hideMsg=function(){return !this.cfg.embed && this.hideOn();}"));
+ assert.ok(script.includes("st.hideMsg=function(){return this.hideOn();}"));
  assert.ok(script.includes("if(st.hideMsg() && ui=='') {"),'drawText wrapper');
  assert.ok(script.includes("if(rec.role=='name') return; /* engine-draw"),'no page records for name plates');
- assert.ok(script.includes("this.st.flush(this,true)"),'a clear never queues a replacement');
  const cpp=fs.readFileSync(path.join(root,'native/krkrtext/KrkrText.cpp'),'utf8');
  assert.ok(cpp.includes('L"__megulitKrkrCtlPath"')&&cpp.includes('L"MeguLit\\\\draw\\\\%lu.txt"'));
 });
@@ -169,24 +133,6 @@ function trRig(ctl){const h=harness({ctl});h.st.ctl();Object.assign(h.st,{shown:
  h.L.textLayer={opacity:255};h.L.defaultEdge=true;h.L.defaultEdgeColor=0x202020;return h;}
 const trAll=(t,x=60,y=560)=>[...t].map((c,i)=>[x+28*i,y,28,28,c]);
 
-test('TextRender embed: ruby and Chinese on the message layer under its text layer, whole layer saved, record emb=2, taken off with the next line',()=>{
- const h=trRig('#cfg embed=1\n今日は晴れ\t0:2:きょう\t今天晴朗\n'),all=trAll('今日は晴れ');
- h.st.embPend=h.st.embTrQueue(h.L,all,'今日は晴れ',0,'今日は晴れ',0);h.st.embTry();
- const ruby=h.draws.find(d=>d.text==='きょう'),zh=h.draws.find(d=>d.text==='今天晴朗');
- assert.ok(ruby&&zh,JSON.stringify(h.draws));assert.equal(ruby.color,0xf7f77b,'the colour sampled from the glyphs');
- assert.ok(h.copies.some(c=>c.from==='msg'&&c.w===1200&&c.h===200),'the whole layer saved (its image is not cleared with the text)');
- const r=TP.parseChars(h.reports.at(-1).replace('rects=x','rects=').replace('n=5','n=0'));
- assert.ok(h.reports.at(-1).startsWith('ToMe_CHARS engine=krkr line=100007 hidden=0 sw=1280')&&/ color=f7f77b emb=2 text=今日は晴れ$/.test(h.reports.at(-1)),h.reports.at(-1));
- h.st.embTrOff();assert.ok(h.copies.some(c=>c.to==='msg'),'put back for the next line');
- h.st.trLine=8;const q=h.st.embTrQueue(h.L,all,'今日は晴れ',0,'今日は晴れ',0);h.st.trLine=9;h.st.embPend=q;h.st.embTry();assert.equal(h.st.embPend,undefined,'a line that moved on is given up');
-});
-
-test('TextRender embed: a page that grew by a sentence asks for the new sentence only',()=>{
- const h=trRig('#cfg embed=1\n二文目\t\t第二句\n'),all=trAll('一文目二文目');
- const q=h.st.embTrQueue(h.L,all,'一文目二文目',3,'一文目二文目',0);assert.equal(q.k,'二文目');assert.equal(q.ra.length,3);assert.equal(q.x0,60+28*3);
- assert.equal(h.st.embTrQueue(h.L,all.slice(0,4),'一文目二文目',0,'',0),undefined,'boxes and text out of step: nothing');
-});
-
 test('TextRender roles: name plate from processNameText (the game method still runs), links from KAG hot spots with their characters',()=>{
  const h=trRig('#cfg roles=1\n');let called=0;
  const nl=new h.Layer();Object.assign(nl,{name:'name',left:20,top:-40,width:200,height:36,parent:h.L});h.L.nameLayer=nl;h.L.processNameText=function(n){called++;return 'ok:'+n;};
@@ -200,7 +146,7 @@ test('TextRender roles: name plate from processNameText (the game method still r
  h.st.trLinkScan();const ls=h.reports.slice(-2).map(TP.parseChars);
  assert.deepEqual(ls.map(x=>[x.role,x.id,x.text,x.box,x.sel]),[['choice','K0:0','はい',[60,560,56,28],true],['choice','K0:1','いいえ',[116,560,84,28],false]]);
  h.L.numLinks=0;h.st.trLinkScan();assert.equal(TP.parseChars(h.reports.at(-1)).text,'');
- assert.ok(script.includes("var T=L.textLayer,on=this.hideOn() && !(typeof this.cfg=='Object' && this.cfg.embed);"),'never hidden while the game draws the replacement');
+ assert.ok(script.includes("var T=L.textLayer,on=this.hideOn();"));
 });
 
 

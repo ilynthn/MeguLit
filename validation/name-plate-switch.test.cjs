@@ -91,8 +91,7 @@ test('开关开时的控制文件，经 script.inc 和各原生读取方，结�
  const plain=v=>JSON.parse(JSON.stringify(v,(k,x)=>x instanceof RegExp?String(x):x));
  const a=controlReplay(),b=controlReplay();a.read(off);b.read(on);
  assert.equal(a.state.cfg.roles,1,'the fixture is a control file script.inc takes');
- assert.deepEqual(plain(b.state.cfg),plain(a.state.cfg),'script.inc: same cfg (roles, embed, zh, clear, choice frames)');
- assert.deepEqual(plain(b.state.embMap),plain(a.state.embMap),'script.inc: same replacement table');
+ assert.deepEqual(plain(b.state.cfg),plain(a.state.cfg),'script.inc: same cfg (roles, clear, choice frames)');
  assert.equal(on.split('\r\n')[0],off.split('\r\n')[0],'native readers parse only the first #cfg line strictly: it is the same line');
  assert.deepEqual(header(on),header(off),'BGI / MAGES header lines (#role, #table, #clearline, #choiceframe) are the same');
  assert.ok(on.includes('\r\n#names\r\n'));assert.ok(!off.includes('#names'));

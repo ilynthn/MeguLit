@@ -4,8 +4,8 @@
    1. The signature: one WORD and one RETURNCODE handler in each build, every field as the JavaScript matcher found it.
    2. The write-back, 32-bit only: each build's real WORD handler bytes run in this process, its globals pointed at a message
       context laid out the way that build lays it out. The "script" appends a name and a line the way the engine does; then
-      the production Text / Embed code reads the message and has the engine's own code rebuild it from a longer answer, from
-      a blank one, and not at all while the hook is switched off. Text bytes, size codes and counts must agree every time,
+      the production Text / Embed code reads the message and checks that a legacy text reply leaves it intact.
+      Only a blank is written back when the rasterizer is unavailable. Text bytes, size codes and counts must agree every time,
       and the argument globals must be as the engine left them.
    Exit code = failures. */
 #include <windows.h>
@@ -142,21 +142,13 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   TextBuffer reply{(unsigned char *)answer.data(), answer.size()};
   YurisMessage::Embed(nullptr, reply, nullptr);
   Check(read.size == 0 && std::string(text, *length) == name + line, n + ": switched off, the message passes untouched");
-  // switched on: the whole message is read, and the engine rebuilds it from the answer
+  // Read the whole message. A legacy text reply must leave the original content and size codes intact.
   YurisMessage::On = 1; YurisMessage::Text(nullptr, nullptr, &read, nullptr);
   Check(std::string((char *)out, read.size) == name + line, n + ": the hook reads the whole message");
   GLen = 0x1234; GOff = 0x5678;
   YurisMessage::Embed(nullptr, reply, nullptr);
-  Check(std::string(text, *length) == answer && text[*length] == 0, n + ": a longer answer becomes the message");
-  Check(std::string(sizes, *count) == "c" + SizesOf(answer) && sizes[*count] == 0, n + ": its size codes are rebuilt, the leading entry kept");
+  Check(std::string(text, *length) == name + line && std::string(sizes, *count) == "c" + SizesOf(name + line), n + ": a text reply cannot rewrite the message");
   Check(GLen == 0x1234 && GOff == 0x5678, n + ": the argument globals are as the engine left them");
-  /* a shorter text answer, then RETURNCODE: it puts its E where the terminator was and writes none after it, and the script
-     reads the codes and the text up to a terminator (女装山脈 0.450, 沙沙沙…… for ザッザッザ……: "22222E2" made ERIS draw a sixth
-     character that has no size, フォントサイズが不正です) */
-  std::string shorter = "\x8d\xbb\x8d\xbb\x81\x63"; TextBuffer brief{(unsigned char *)shorter.data(), shorter.size()}; // 沙沙…
-  YurisMessage::Embed(nullptr, brief, nullptr);
-  sizes[(*count)++] = 'E';
-  Check(std::string(text) == shorter && std::string(sizes) == "c" + SizesOf(shorter) + "E", n + ": after a shorter answer the script reads its own codes up to RETURNCODE's E, nothing of the longer message before it");
   // a blank answer (the hide), shorter than the message
   std::string blank = "\x81\x40\x81\x40"; TextBuffer hide{(unsigned char *)blank.data(), blank.size()};
   YurisMessage::Embed(nullptr, hide, nullptr);
@@ -164,8 +156,38 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   // the engine goes on with RETURNCODE's E after the answer
   sizes[(*count)++] = 'E';
   Check(std::string(sizes, *count) == "c22E", n + ": RETURNCODE's code follows the rebuilt message");
+  std::string mark = "\x81\x45"; TextBuffer marked{(unsigned char *)mark.data(), mark.size()};
+  YurisMessage::Embed(nullptr, marked, nullptr);
+  Check(std::string(text, *length) == " ", n + ": without the rasterizer even a diagnostic mark writes only a space");
+  // Ask WORD to hide a multiline message with the layout and YU-RIS control bytes left in it.
+  const std::string layout = "\r\n\t\x02\xef\xf0\x81\x98";
+  const std::string multiline = "A" + layout + "\x82\xa0", hidden = " " + layout + "\x81\x40";
+  *length = 0; *count = 1; sizes[0] = 'c'; sizes[1] = 0;
+  EngineWord(multiline.c_str());
+  auto respond = [](const std::string &value) {
+    TextBuffer answer{(unsigned char *)value.data(), value.size()};
+    YurisMessage::Embed(nullptr, answer, nullptr);
+  };
+  respond(" " + layout + "\x82\xa2");
+  Check(std::string(text, *length) == multiline && std::string(sizes, *count) == "c" + SizesOf(multiline), n + ": visible text after layout is refused");
+  respond(" " + layout + "\x03");
+  Check(std::string(text, *length) == multiline, n + ": an added control is refused");
+  respond(hidden);
+  Check(*length == (int)multiline.size() && std::string(text, *length) == hidden && std::string(sizes, *count) == "c" + SizesOf(multiline), n + ": WORD keeps the length, layout and character widths of a multiline hide");
+  *length = *count = 0; text[0] = sizes[0] = 0;
+  const std::string row(255, 'A');
+  for (int i = 0; i < 17; i++) EngineWord((row + "\n").c_str());
+  std::string longHide(text, *length);
+  for (char &ch : longHide) if (ch == 'A') ch = ' ';
+  respond(longHide);
+  Check(longHide.size() == 17 * 256 && std::string(text, *length) == longHide && *count == *length, n + ": a same-length multiline hide beyond 4 KiB keeps every row");
   // with the glyph loop hook in place the hide leaves the message alone and blanks its runs at the rasterizer
   static volatile LONG drawInstalled = 1; YurisMessage::DrawInstalled = &drawInstalled;
+  *length = *count = 0; text[0] = sizes[0] = 0;
+  EngineWord(multiline.c_str());
+  YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+  respond(hidden);
+  Check(YurisMessage::Hiding && std::string(text, *length) == multiline, n + ": a multiline hide at the rasterizer preserves the backlog");
   *length = 0; *count = 0; text[0] = 0; sizes[0] = 0;
   const std::string ruby = "\x81\xe1\x8a\xbf\x8e\x9a\x81\x5e\x82\xa9\x82\xf1\x82\xb6\x81\xe2"; // ≪漢字／かんじ≫
   EngineWord(name.c_str()); EngineWord((line + ruby).c_str());
@@ -187,9 +209,9 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   // the next message: nothing is hidden until the host answers for it
   YurisMessage::Text(nullptr, nullptr, &read, nullptr);
   Check(YurisMessage::Hiding == 0 && drawn(name) == name, n + ": the next message starts unhidden");
-  // a text answer rebuilds the message even with the glyph loop hook in place
+  // The same legacy reply is ignored when the rasterizer is available.
   YurisMessage::Embed(nullptr, reply, nullptr);
-  Check(std::string(text, *length) == answer && YurisMessage::Hiding == 0, n + ": a text answer is still written into the message");
+  Check(std::string(text, *length) == message && YurisMessage::Hiding == 0, n + ": the legacy reply leaves the original intact");
   YurisMessage::DrawInstalled = nullptr;
   VirtualFree(code, 0, MEM_RELEASE);
 }
@@ -238,7 +260,10 @@ int main() {
     // a second byte of one character followed by a first byte of the next is not a character of the message
     Check(!Belongs("\x73\x90", shown, readings, false), "belongs: only on character boundaries");
     bool marks = true;
-    Check(OnlyBlank(" \x81\x40", 3, false, &marks) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr) && !OnlyBlank("", 0, false, nullptr), "the hide answer: blanks, or blanks and marks");
+    Check(OnlyBlank(" \x81\x40", 3, false, &marks, {}) && !marks && OnlyBlank("\x81\x45\xa5 ", 4, false, &marks, {}) && marks && !OnlyBlank("\x82\xa0", 2, false, nullptr, {}) && !OnlyBlank("", 0, false, nullptr, {}), "the hide answer: blanks, or blanks and marks");
+    const std::string utf8Layout = u8"\r\n\t　\u00A0\u2028\uE001", utf8Source = u8"日\r\n\t　\u00A0\u2028\uE001本";
+    Check(OnlyBlank(utf8Layout.data(), utf8Layout.size(), true, &marks, utf8Source) && !marks, "UTF-8 hide accepts layout spaces and the original private-use code");
+    Check(!OnlyBlank("\xEE\x80\x82", 3, true, nullptr, utf8Source) && !OnlyBlank(u8"　字", 6, true, nullptr, utf8Source) && !OnlyBlank(" \0 ", 3, false, nullptr, {}), "visible text, a new private-use code and an embedded terminator are refused");
     const unsigned char wide[] = {0x82, 0xa0, 0}, space[] = {0x81, 0x40, 0}, half[] = {'a', 0};
     Check(Instead(wide, false, false)[1] == 0x40 && Instead(wide, false, true)[1] == 0x45 && Instead(half, false, false)[0] == ' ' && !Instead(space, false, false), "instead: a blank or a mark of the same width, a blank stays");
   }

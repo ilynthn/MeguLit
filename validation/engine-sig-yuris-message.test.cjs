@@ -7,7 +7,7 @@
    2. near misses never match, and a build with two candidates is not taken;
    3. the exes on this PC (matched by SHA-256, read only): the same result on the whole code section. Skipped when not here;
    4. the kernel side: draw.yurisMessage is off by default, a version-layer key, reaches the control file as "yurisMessage=1",
-      and the message stream's answer may be the translation while the register stream still only hides. */
+      and the message stream accepts only hide replies. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const Y=require('../tools/engine-sigs/yuris-message.cjs'),{textOf}=require('../tools/engine-sigs/yuris-draw.cjs');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -137,14 +137,13 @@ test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams
  assert.match(read('native/megulithook/selftest/run.cmd'),/yurismessage\.cpp/);
 });
 
-test('the hide leaves the message to the backlog: a blank answer is drawn blank at the rasterizer, only a text answer is written back',()=>{
+test('the hide leaves the message to the backlog: the rasterizer hides glyphs, and WORD only rebuilds a blank answer',()=>{
  const src=read('native/megulithook/Yuris.cpp'),hook=read('native/megulithook/YurisMessage.h'),draw=read('native/megulithook/YurisDraw.h');
  assert.match(src,/YurisDraw::HideHook = YurisMessage::Glyph;/,'the glyph loop hook asks the message hook what to draw');
  /* the blank answer returns before anything is written into the message context */
  const embed=hook.slice(hook.indexOf('static void Embed('),hook.indexOf('static void *MakeAppend('));
- const hide=embed.indexOf('YurisMessageHide::OnlyBlank'),back=embed.indexOf('return;',hide),write=embed.indexOf('*c.length = 0;');
- assert.ok(hide>0&&back>hide&&write>back,'hide first, write-back after');
- assert.match(embed.slice(embed.lastIndexOf('\n',hide),back),/DrawInstalled && \*DrawInstalled && YurisMessageHide::OnlyBlank/,'only where the glyph loop hook is in place; elsewhere the blank is written like any answer');
+ assert.match(embed,/if \(!YurisMessageHide::OnlyBlank\([^\n]+\)\) return;\s+if \(DrawInstalled && \*DrawInstalled\) \{/,'reject text before choosing the hide path');
+ assert.match(embed,/InterlockedExchange\(&Hiding, 1\);[^}]+return;\s+\}[^}]+\*c\.length = 0;/,'the rasterizer keeps the message intact; only the fallback rebuilds WORD');
  assert.match(hook,/InterlockedExchange\(&Hiding, 0\); \/\/ a new message/,'the next message starts unhidden');
  /* the gate hands the blitter the replacement character in EAX and stays out of the way without one */
  assert.match(draw,/test eax,eax[^\r\n]*\s+jz draw\s+mov \[ebx\+28\],eax/);

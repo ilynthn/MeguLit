@@ -25,9 +25,9 @@ function bridge(t){
  return exe;
 }
 test.after(()=>{if(root)fs.rmSync(root,{recursive:true,force:true});});
-function replay(t,profile,stream,mode='hide'){
+function replay(t,profile,stream){
  const cwd=fs.mkdtempSync(path.join(root||process.env.MEGULIT_TEST_TMP||os.tmpdir(),'run-'));
- const run=spawnSync(bridge(t),[stream,mode,String(SKIPPED)],{cwd,input:JSON.stringify(HookNative.prototype.bridgeProfile.call({profile})),
+ const run=spawnSync(bridge(t),[stream,String(SKIPPED)],{cwd,input:JSON.stringify(HookNative.prototype.bridgeProfile.call({profile})),
   encoding:'utf8',windowsHide:true,timeout:30000,env:{...process.env,MEGULIT_ROOT:cwd,MEGULIT_WORK:cwd}});
  assert.ifError(run.error);
  assert.equal(run.status,0,run.stdout+run.stderr);
@@ -59,17 +59,6 @@ test('YU-RIS message stream: the line the game stops on after a fast-forward is 
  assert.equal(readerShows(t).at(-1),STOPPED,'the reader draws the stopped line');
 });
 
-test('YU-RIS message stream in embedded-translation mode: skip lines are hidden at once, never waiting on a translation',t=>{
- const rows=replay(t,profileFor({engine:'yuris'}),'EmbedYURISMessage','translate');
- const skip=rows.slice(2,SKIPPED+2);
- assert.equal(skip.at(-1).text,STOPPED);
- assert.deepEqual(shows(skip),Array(skip.length).fill('hidden'));
- assert.ok(skip.every(r=>!r.requested),'no translation asked for while skipping');
- assert.equal(shows([rows[0]])[0],'waiting','a line read at normal pace still waits for its translation');
- assert.equal(rows[0].requested,true);
- assert.equal(rows.at(-1).requested,true);
-});
-
 /* the base behaviour (E422): the first line after the key goes down is not quick yet and is hidden; every quick line of the burst,
    the stopped line too, goes back unchanged; the line after the release is hidden again */
 const BASE=['hidden','hidden',...Array(SKIPPED-1).fill('original'),'original','hidden'];
@@ -77,8 +66,6 @@ test('without hide.skipHidden every line is answered as on base',t=>{
  assert.deepEqual(shows(replay(t,profileFor({engine:'bgi'}),'EmbedYURISMessage')),BASE,'an engine layer without the key');
  assert.deepEqual(shows(replay(t,profileFor({engine:'yuris'}),'EmbedYURIS6')),BASE,'YU-RIS register stream (サイコロジック: a skip written back crashed)');
  assert.deepEqual(shows(replay(t,profileFor({engine:'yuris',official:{hide:{skipHidden:[]}}}),'EmbedYURISMessage')),BASE,'a game diff turning it off');
- const translate=shows(replay(t,profileFor({engine:'bgi'}),'EmbedYURISMessage','translate'));
- assert.deepEqual(translate,['waiting','waiting',...Array(SKIPPED-1).fill('original'),'original','waiting'],'embedded translation');
 });
 
 test('hide.skipHidden is a game-diff key with a bounded RegExp list',()=>{

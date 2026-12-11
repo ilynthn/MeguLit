@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* engine-draw, RPG Maker MV / MZ (docs/engine-draw-protocol.md, owner 2026-11-21: the game's own renderer draws MeguLit's
-   dialogue; buttons, menus and choices are recognised and annotated, never replaced, their click areas the game's).
-   Engine layer of the web text path (core/text-paths-web.cjs injects RPGM_SCRIPT next to its DOM page script). The game
-   draws everything on one canvas, so the reading happens in its own JavaScript (rpg_windows.js / rmmz_windows.js):
+/* Engine layer of the RPG Maker MV / MZ web text path.
+   The game draws everything on one canvas, so the reading happens in its own JavaScript (rpg_windows.js / rmmz_windows.js):
      - Window_Message: every glyph it draws goes through Bitmap.drawText on its contents; the sentence's characters and
-       their boxes are reported at the pause (engine=rpgm, role line). With draw.embed the message waits up to HOLD ms for
-       MeguLit's replacement of the sentence ({ruby, zh}, asked with {ask}); then the window draws the ruby above its base
-       characters (45 % size, at a 15 % smaller main size) and the Chinese as extra rows under the Japanese (80 % size, 70 %
-       when the box is short; left out when it would need a new page), and reports emb=1|2. No replacement in time: the
-       game's own message, emb absent, the reader adds the translation.
+       their boxes are reported at the pause (engine=rpgm, role line).
      - every other open window of the scene (draw.roles): Window_NameBox -> name, Window_ChoiceList -> choice, title /
        menu / options / save windows and other selectables -> menu, other command windows -> button, Window_Help ->
        system; each item's rect (itemLineRect / itemRectForText / itemRect) mapped to client pixels; one snapshot per
        window, an empty snapshot when it closes.
    Coordinates: the contents sprite's worldTransform (stage px) -> the canvas' CSS box -> device px (same space as the DOM
    path: sw = innerWidth * devicePixelRatio). Wrappers preserve the game's return values and exceptions; observation
-   errors are bounded diagnostics. Nothing is installed until an explicit draw.roles or draw.embed grant. */
+   errors are bounded diagnostics. Nothing is installed until an explicit draw.roles grant. */
 const RPGM_SCRIPT=String.raw`(function(){
  if(window.__megulitRpgm)return;
- var HOLD=1200,MAXE=64;
- var S={owner:null,uiWins:[],soon:0,cfg:{roles:false,embed:false,zh:true,uiHide:false},hide:false,emb:Object.create(null),order:[],asked:Object.create(null),asks:[],line:0,ui:0,cur:null,msg:null,wins:{},seq:0,inRuby:false,patched:false,errors:0};
+ var S={owner:null,uiWins:[],soon:0,cfg:{roles:false,uiHide:false},hide:false,line:0,ui:0,cur:null,msg:null,wins:{},seq:0,patched:false,errors:0};
  function send(o){o.engine='rpgm';try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function observe(f){try{f();}catch(e){if(S.errors++<3)send({status:'rpgm observation failed'});}}
- function active(){return S.cfg.roles||S.cfg.embed;}
- function plain(t){return String(t||'').replace(/\x1b[A-Za-z]+(\[[^\]]*\])?|\x1b[\$\.\|\^!><\{\}\\]/g,'').replace(/[\s　]/g,'');}
+ function active(){return S.cfg.roles;}
  function chars(t){var s=String(t||''),out=[];for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);if(c>=0xd800&&c<=0xdbff&&i+1<s.length){var d=s.charCodeAt(i+1);if(d>=0xdc00&&d<=0xdfff){out.push(s.substr(i,2));i++;continue;}}out.push(s.charAt(i));}return out;}
  function dpr(){return window.devicePixelRatio||1;}
  function isMZ(){return !!(window.Utils&&Utils.RPGMAKER_NAME==='MZ');}
@@ -45,7 +37,7 @@ const RPGM_SCRIPT=String.raw`(function(){
  function scr(){var d=dpr();return [innerWidth*d,innerHeight*d];}
  function is(w,n){var C=window[n];return typeof C==='function'&&w instanceof C;}
  /* ---- the message: what it draws ---- */
- function newCur(w,old){S.cur={w:w,bmp:w.contents,hidden:S.hide&&S.cfg.roles&&!S.cfg.embed,ink:[],inkBytes:0,rects:[],text:'',n:old?old.n:0,lastY:null,k:old?old.k:'',spans:old?old.spans:null,zh:old?old.zh:false,sent:false,emb:0,line:0,cleared:false,originalText:old?old.originalText:undefined};}
+ function newCur(w){S.cur={w:w,bmp:w.contents,hidden:S.hide&&S.cfg.roles,ink:[],inkBytes:0,rects:[],text:'',lastY:null,sent:false,line:0,cleared:false};}
  /* Only glyph operations are withheld. Face blits, icons, backgrounds and other windows keep drawing.
     Restoring replays the original drawText with its original Bitmap paint settings, without clearing the page. */
  var paintKeys=['fontFace','fontSize','fontBold','fontItalic','textColor','outlineColor','outlineWidth','paintOpacity'];
@@ -58,7 +50,7 @@ const RPGM_SCRIPT=String.raw`(function(){
  }
  function visible(c,reason){restore(c);if(reason)send({status:reason});}
  function drawOriginal(b,args){var c=S.cur;
-  if(!c||b!==c.bmp||b!==c.w.contents||!c.hidden||!S.hide||!S.cfg.roles||S.cfg.embed||S.inRuby||c.zh)return OD.apply(b,args);
+  if(!c||b!==c.bmp||b!==c.w.contents||!c.hidden||!S.hide||!S.cfg.roles)return OD.apply(b,args);
   if(c.sent){visible(c,'RPGM_HIDE_PAGE_REDRAW');return OD.apply(b,args);}
   var ctx=b._context||b.context,text=args[0],n=String(text===undefined?'':text).length;
   if(!ctx||typeof ctx.fillText!=='function'||typeof ctx.strokeText!=='function'||c.ink.length>=4000||c.inkBytes+n>16000||c.text.length+n>4000){visible(c,'RPGM_HIDE_UNSUPPORTED');return OD.apply(b,args);}
@@ -74,45 +66,17 @@ const RPGM_SCRIPT=String.raw`(function(){
   var c=S.cur,fs=bmp.fontSize,cs=chars(text),tw=bmp.measureTextWidth(text),width=mw||0xffffffff,k=tw>width?width/tw:1,drawn=tw*k,x0=x,prev=0,prefix='',gy=y+((lh||fs)-fs)/2;
   if(align==='center')x0=x+(width-drawn)/2;else if(align==='right')x0=x+width-drawn;
   for(var i=0;i<cs.length&&c.rects.length<4000;i++){var ch=cs[i];prefix+=ch;var end=bmp.measureTextWidth(prefix)*k,cw=end-prev;
-   if(!/[\s　]/.test(ch)&&cw>0){var newline=c.lastY!==null&&Math.abs(gy-c.lastY)>fs/2;if(c.text.length+ch.length+(newline?1:0)>4000)break;if(newline)c.text+='\n';c.lastY=gy;c.text+=ch;c.rects.push([x0+prev,gy,cw,fs]);if(c.spans)ruby(bmp,c,x0+prev,gy,fs);c.n++;}
+   if(!/[\s　]/.test(ch)&&cw>0){var newline=c.lastY!==null&&Math.abs(gy-c.lastY)>fs/2;if(c.text.length+ch.length+(newline?1:0)>4000)break;if(newline)c.text+='\n';c.lastY=gy;c.text+=ch;c.rects.push([x0+prev,gy,cw,fs]);}
    prev=end;}
  }
- function ruby(bmp,c,x,gy,fs){
-  for(var i=0;i<c.spans.length;i++){var s=c.spans[i];if(s[0]!==c.n)continue;
-   var base=chars(c.k).slice(s[0],s[0]+s[1]).join(''),bw=bmp.measureTextWidth(base),of=bmp.fontSize,ow=bmp.outlineWidth,rs=Math.max(8,Math.round(fs*0.45));
-   S.inRuby=true;try{bmp.fontSize=rs;if(typeof ow==='number')bmp.outlineWidth=Math.max(1,Math.round(ow*rs/fs));OD.call(bmp,s[2],x-Math.max(0,(rs*chars(s[2]).length-bw)/2),Math.max(0,gy-rs-1),Math.max(bw,rs*chars(s[2]).length),rs,'center');c.emb=Math.max(c.emb,1);}catch(e){}
-   bmp.fontSize=of;if(typeof ow==='number')bmp.outlineWidth=ow;S.inRuby=false;}
- }
- function publish(c){var hidden=c.hidden&&c.ink.length>0,s=scr(),rs=c.rects.map(function(r){return rectOut(c.w,r[0],r[1],r[2],r[3]);}),sig=JSON.stringify([hidden,c.emb,s,rs.map(function(r){return r.map(Math.round);})]);
-  if(c.sent&&!c.cleared&&c.sig===sig)return;if(!c.sent)c.line=++S.line;c.sent=true;c.cleared=false;c.sig=sig;send({line:c.line,hidden:hidden,sw:s[0],sh:s[1],rects:rs,text:c.text,emb:c.emb||0});}
+ function publish(c){var hidden=c.hidden&&c.ink.length>0,s=scr(),rs=c.rects.map(function(r){return rectOut(c.w,r[0],r[1],r[2],r[3]);}),sig=JSON.stringify([hidden,s,rs.map(function(r){return r.map(Math.round);})]);
+  if(c.sent&&!c.cleared&&c.sig===sig)return;if(!c.sent)c.line=++S.line;c.sent=true;c.cleared=false;c.sig=sig;send({line:c.line,hidden:hidden,sw:s[0],sh:s[1],rects:rs,text:c.text});}
  function flush(w){var c=S.cur;if(!active()||!c||c.sent||c.w!==w||!c.rects.length)return;publish(c);}
  function clearLine(){var c=S.cur;if(!c||!c.sent||c.cleared)return;var s=scr();send({line:c.line,hidden:false,sw:s[0],sh:s[1],rects:[],text:''});c.cleared=true;}
  function rendered(node){if(node.renderable!==false)return true;return !isMZ()&&window.PIXI&&/^v?2[.]/.test(String(PIXI.VERSION||''))&&typeof PIXI.DisplayObjectContainer==='function'&&node instanceof PIXI.DisplayObjectContainer;}
  function sceneContains(node,w,d){if(!node||d>8||node.visible===false||!rendered(node)||node.alpha===0)return false;if(node===w)return typeof w.isOpen!=='function'||w.isOpen();return (node.children||[]).some(function(c){return sceneContains(c,w,d+1);});}
  function syncLine(){var c=S.cur;if(!active()||!c||!c.sent)return;if(!sceneContains(SceneManager._scene,c.w,0)||c.w.contentsOpacity===0)clearLine();else publish(c);}
- function ask(k){if(k.length>4000||S.asked[k])return;S.asked[k]=1;S.asks.push(k);while(S.asks.length>MAXE*4)delete S.asked[S.asks.shift()];send({ask:k,text:k});}
- function rowH(w,fs){return Math.max(isMZ()&&w.lineHeight?w.lineHeight():0,fs+8);}
- function wrapZh(bmp,t,fs,width){var of=bmp.fontSize;bmp.fontSize=fs;var rows=[],row='';try{var cs=chars(String(t).replace(/\x1f/g,'\n'));for(var i=0;i<cs.length;i++){var ch=cs[i];if(ch==='\n'){rows.push(row);row='';continue;}
-   if(row&&bmp.measureTextWidth(row+ch)>width&&'，。、！？；：」』）】…'.indexOf(ch)<0){rows.push(row);row='';}row+=ch;}if(row)rows.push(row);}catch(e){}bmp.fontSize=of;return rows;}
- /* the replacement is there: ruby at a smaller main size, Chinese rows appended behind a marker the window ignores */
- function applyEmbed(w){
-  var c=S.cur,e=S.emb[c.k],ts=w._textState,cont=w.contents;if(!e||!ts||!cont)return;
-  var base=w._mgBase||cont.fontSize,spans=(e.ruby||[]).filter(function(s){return s&&s[0]>=0&&s[1]>s[0]&&s[2];}).map(function(s){return [s[0],s[1]-s[0],String(s[2])];});
-  var jpFs=spans.length?Math.round(base*0.85):base,rows=String(ts.text).split('\n').length,H=cont.height,off=spans.length?4:0;
-  if(rows*rowH(w,jpFs)+off>H)off=0;
-  var zh=null,zhFs=0,x0=ts.startX!==undefined?ts.startX:(ts.left||ts.x||0);
-  if(S.cfg.zh&&e.zh){var sizes=[Math.round(base*0.8),Math.round(base*0.7)];for(var i=0;i<sizes.length;i++){var zr=wrapZh(cont,e.zh,sizes[i],cont.width-x0-4);if(zr.length&&rows*rowH(w,jpFs)+off+zr.length*rowH(w,jpFs)<=H){zh=zr;zhFs=sizes[i];break;}}}
-  w._mgFs=jpFs;w._mgZh=zhFs;cont.fontSize=jpFs;ts.y=(ts.y||0)+off;if(typeof w.calcTextHeight==='function')try{ts.height=w.calcTextHeight(ts,false);}catch(er){}
-  c.originalText=ts.text;c.offset=off;
-  if(zh){ts.text+='\n\x1bMGZ[0]'+zh.join('\n');c.zhExpected=zh.join('');c.zhDrawn=0;}
-  c.spans=spans.length?spans:null;
- }
  var OD=null;
- function releaseEmbed(){
-  var w=S.msg,c=S.cur;if(!w)return;w._mgHold=0;
-  if(w._mgFs&&w.contents)w.contents.fontSize=w._mgBase;w._mgFs=0;w._mgZh=0;
-  if(c&&c.w===w){var ts=w._textState;if(ts&&c.originalText!==undefined){ts.text=c.originalText;ts.index=Math.min(ts.index,ts.text.length);if(!c.n)ts.y-=c.offset||0;if(w.calcTextHeight)ts.height=w.calcTextHeight(ts,false);}c.spans=null;if(!c.sent)c.emb=0;}
- }
  function patch(){
   if(S.patched)return true;
   if(!active()||!window.Utils||['MV','MZ'].indexOf(Utils.RPGMAKER_NAME)<0||!window.Window_Message||!window.Window_Base||!window.Bitmap||!window.SceneManager||!SceneManager._scene)return false;
@@ -122,29 +86,17 @@ const RPGM_SCRIPT=String.raw`(function(){
   OD=Bitmap.prototype.drawText;
   var oClear=Bitmap.prototype.clear;if(oClear)Bitmap.prototype.clear=function(){var r=oClear.apply(this,arguments),c=S.cur;if(c&&c.bmp===this){c.ink=[];c.inkBytes=0;c.hidden=false;}if(this.__mgOwner)cut(this);return r;};
   var oCR=Bitmap.prototype.clearRect;if(oCR)Bitmap.prototype.clearRect=function(x,y,w,h){if(S.cur&&S.cur.bmp===this)restore(S.cur);if(this.__mgOwner)cut(this,x,y,w,h);return oCR.apply(this,arguments);};
-  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&!S.inRuby&&c.w&&self===c.w.contents){
-   if(!c.zh&&!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
-   else if(c.zh&&S.cfg.embed&&c.zhExpected&&text){
-    /* A fitting layout is a plan. Acknowledge the translation after its last bitmap draw returns. */
-    var run=String(text);if(c.zhExpected.substr(c.zhDrawn,run.length)===run){c.zhDrawn+=run.length;if(c.zhDrawn===c.zhExpected.length){c.emb=2;c.zhExpected='';if(c.sent&&!c.cleared)publish(c);}}
-    else c.zhExpected='';
-   }
+  Bitmap.prototype.drawText=function(text,x,y,maxWidth,lineHeight,align){var o=S.owner,r=active()&&o&&o.contents===this&&uiRoot(o)?uiDraw(this,arguments,o):drawOriginal(this,arguments),self=this,c=S.cur;try{if(text!==undefined&&active()&&c&&c.w&&self===c.w.contents){
+   if(!c.sent)track(self,String(text),x,y,maxWidth,lineHeight,align);
   }}catch(e){visible(c,'RPGM_HIDE_TRACK_FAILED');}return r;};
   /* which window is drawing: names and choices keep a ledger of their runs (uiDraw) */
   ['drawTextEx','drawText'].forEach(function(name){var o=WB[name];if(typeof o==='function')WB[name]=function(){var prev=S.owner;S.owner=this;try{return o.apply(this,arguments);}finally{S.owner=prev;}};});
-  var oSM=WM.startMessage;WM.startMessage=function(){if(!active())return oSM.apply(this,arguments);var self=this;observe(function(){releaseEmbed();clearLine();S.cur=null;self._mgFs=0;self._mgZh=0;self._mgHold=0;});var r=oSM.apply(this,arguments);
-   observe(function(){S.msg=self;newCur(self);self._mgBase=self.contents&&self.contents.fontSize;var ts=self._textState,k=plain(ts&&ts.text);S.cur.k=k;
-    if(S.cfg.embed&&k){if(S.emb[k])applyEmbed(self);else{ask(k);self._mgHold=performance.now()+HOLD;}}});
+  var oSM=WM.startMessage;WM.startMessage=function(){if(!active())return oSM.apply(this,arguments);observe(function(){clearLine();S.cur=null;});var r=oSM.apply(this,arguments);
+   S.msg=this;newCur(this);
    return r;};
-  var oUM=WM.updateMessage;WM.updateMessage=function(){
-   if(!active())return oUM.apply(this,arguments);
-   if(S.cfg.embed&&this._mgHold){var c=S.cur;if(c&&c.w===this&&S.emb[c.k]){this._mgHold=0;var self=this;observe(function(){applyEmbed(self);});}else if(performance.now()<this._mgHold)return true;else this._mgHold=0;}
-   return oUM.apply(this,arguments);};
-  var oRF=WB.resetFontSettings;if(oRF)WB.resetFontSettings=function(){var r=oRF.apply(this,arguments),self=this;observe(function(){if(S.cfg.embed&&self._mgFs&&self.contents)self.contents.fontSize=self._mgFs;});return r;};
-  var oPE=WB.processEscapeCharacter;WB.processEscapeCharacter=function(code,textState){if(S.cfg.embed&&code==='MGZ'&&this._mgZh){var self=this;observe(function(){if(textState.text.substr(textState.index,3)==='[0]')textState.index+=3;if(self.contents)self.contents.fontSize=self._mgZh;if(S.cur&&S.cur.w===self){flush(self);S.cur.zh=true;}});return;}return oPE.apply(this,arguments);};
-  var oNP=WM.newPage;if(oNP)WM.newPage=function(){var r=oNP.apply(this,arguments),self=this;observe(function(){var c=S.cur;if(active()&&c&&c.w===self){flush(self);clearLine();newCur(self,c);}});return r;};
+  var oNP=WM.newPage;if(oNP)WM.newPage=function(){var r=oNP.apply(this,arguments),self=this;observe(function(){var c=S.cur;if(active()&&c&&c.w===self){flush(self);clearLine();newCur(self);}});return r;};
   var oSP=WM.startPause;WM.startPause=function(){var r=oSP.apply(this,arguments),self=this;observe(function(){flush(self);});return r;};
-  var oTM=WM.terminateMessage;WM.terminateMessage=function(){var self=this;observe(function(){flush(self);});var r=oTM.apply(this,arguments);observe(function(){if(S.cur&&S.cur.w===self){clearLine();releaseEmbed();S.cur=null;S.msg=null;}});return r;};
+  var oTM=WM.terminateMessage;WM.terminateMessage=function(){var self=this;observe(function(){flush(self);});var r=oTM.apply(this,arguments);observe(function(){if(S.cur&&S.cur.w===self){clearLine();S.cur=null;S.msg=null;}});return r;};
   setInterval(function(){observe(syncLine);observe(scan);},250);
   send({status:'rpgm ok '+(isMZ()?'MZ':'MV')});
   return true;
@@ -228,12 +180,11 @@ const RPGM_SCRIPT=String.raw`(function(){
   for(var k in S.wins)if(!seen[k]){send({ui:true,line:++S.ui,hidden:false,sw:s[0],sh:s[1],role:S.wins[k].role,id:'W'+k+':',box:[0,0,0,0],rects:[],text:''});delete S.wins[k];}
  }
  window.__megulitRpgm={
-  config:function(c){c=c||{};var next={roles:c.roles===true,embed:c.embed===true,zh:c.zh!==false,uiHide:c.uiHide===true,names:c.names===true};if(!next.roles||next.embed)restore(S.cur);var redraw=next.roles&&next.uiHide&&!(S.cfg.roles&&S.cfg.uiHide&&(S.cfg.names||!next.names));observe(function(){if(!next.embed)releaseEmbed();if(!next.roles)clearUi();if(!next.roles&&!next.embed){clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}}});S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
+  config:function(c){c=c||{};var next={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true};
+   if(!next.roles){restore(S.cur);observe(function(){clearUi();clearLine();S.cur=null;S.msg=null;if(t){clearInterval(t);t=0;}});}
+   var redraw=next.roles&&next.uiHide&&!(S.cfg.roles&&S.cfg.uiHide&&(S.cfg.names||!next.names));S.cfg=next;observe(uiRestore);if(active())startInstaller();if(redraw&&S.patched)observe(uiRedraw);return S.cfg;},
   hide:function(on){on=on===true;var was=S.hide;if(!on){restore(S.cur);S.hide=false;uiRestore();}S.hide=on;if(on&&!was&&S.patched)observe(uiRedraw);if(S.cur&&S.cur.sent)publish(S.cur);return {requested:on,hidden:!!(S.cur&&S.cur.hidden&&S.cur.ink.length)};},
-  embed:function(k,e){k=String(k||'');if(!k||k.length>4000)return;var n=chars(k).length,end=0,spans=[];
-   (Array.isArray(e&&e.ruby)?e.ruby:[]).slice(0,64).forEach(function(s){if(!Array.isArray(s)||!Number.isInteger(s[0])||!Number.isInteger(s[1])||s[0]<end||s[1]<=s[0]||s[1]>n||typeof s[2]!=='string'||!s[2]||chars(s[2]).length>160||/[\x00-\x1f\x7f]/.test(s[2]))return;spans.push([s[0],s[1],s[2]]);end=s[1];});
-   if(!S.emb[k])S.order.push(k);S.emb[k]={ruby:spans,zh:String(e&&e.zh||'').slice(0,4000).replace(/[\x00-\x09\x0b-\x1e\x7f]/g,'')};while(S.order.length>MAXE)delete S.emb[S.order.shift()];},
-  state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg,emb:S.order.length};}
+  state:function(){return {patched:S.patched,line:S.line,ui:S.ui,cfg:S.cfg};}
  };
  var tries=0,t=0;
  function startInstaller(){if(patch()||t)return;tries=0;t=setInterval(function(){if(patch()||++tries>600){clearInterval(t);t=0;}},200);}

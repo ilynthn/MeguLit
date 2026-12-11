@@ -104,13 +104,11 @@ test('immersion default on with a one-time switch',()=>{
  assert.strictEqual(cleanV4({immersion:false,immersionV:2}).immersion,false);
 });
 
-// E285 (CLANNAD write-back report): script first, Chinese font, English and "none" display.
-test('write-back uses the script and a Chinese font; display offers English and none',()=>{
+test('the reader uses the script translation and offers English and none',()=>{
  const read=f=>fs.readFileSync(path.join(root,f),'utf8');
  const {Reader}=require('../services/reader.cjs'),returned={};
  const value=Reader.prototype.localTranslation.call({gal:{hooks:{scriptTranslation(text,result){result.source='patch';return text==='本文'?'译文':'';}}},embedCached(){}},'本文','zh',returned);
  assert.equal(value,'译文');assert.equal(returned.source,'patch');
- assert.match(read('native/HookBridge.cs'),/TranslateMode\?TranslateFont\(\):""/);
  const style=require('../core/game-style.js');
  for(const d of ['bilingual-en','english','none'])assert.match(read('core/game-style.js'),new RegExp("'"+d+"'"));
  const {HookNative}=require('../core/hook-native.cjs'),hook=Object.create(HookNative.prototype);hook.trace=()=>{};

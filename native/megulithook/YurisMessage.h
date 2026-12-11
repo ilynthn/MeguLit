@@ -1,19 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // YU-RIS message write-back at the script instruction that ends a message (docs/engine-yuris-embed.md).
-// A YSTB scene builds a message with WORD (raw text) and `_` (a variable's value) instructions and ends it with RETURNCODE;
-// only then the script's text routine reads the message, measures it, draws it and keeps it for the backlog. At the entry
-// of the engine's RETURNCODE handler the whole message is in the message context: its bytes, one size code per character
-// and the per-character attribute arrays. This hook reads the message there (one text per message, the same text the
-// YU-RIS6 stream carries) and, when the host answers, lets the engine's own WORD code build the replacement: the context
-// is emptied back to its leading non-character entries and the tail of the WORD handler runs once on the answer, so bytes,
-// size codes and attributes agree for any length. Nothing after that point ever sees the original: the dialogue box, the
-// name the script splits off the message, and the backlog all get what MeguLit wrote.
-// The register rewrite of E345 (EmbedYURIS6) changes only a copy the script reads later, which is why a longer or shorter
-// answer broke the size information there (「テキスト内部エラーです。テキストサイズ情報を正しく格納できませんでした」).
-// An answer made only of blanks is the hide, and the hide does not touch the message: the runs of this message are blanked
-// where the engine rasterizes them (the glyph loop of YurisDraw.h; YurisMessageHide.h says which runs), so the dialogue box
-// and the name plate are empty from their first frame while the backlog and the save file keep the original. Only where
-// that glyph loop was not found the blank answer is written into the message like any other answer.
+// The original message stays available to the reader. A hide answer blanks its glyphs while the rasterizer
+// is available; otherwise WORD supplies spaces with the engine's matching size codes.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says yurisMessage=1
 // (draw.yurisMessage of this build's diff); a watcher thread checks it every 2 s. Switched off again, the hook stays in
 // place and passes every message through untouched. Builds whose two handlers are not found exactly once are left alone.
@@ -83,17 +71,21 @@ static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
   ReleaseSRWLockShared(&HideLock);
   return hidden ? YurisMessageHide::Instead(ch, utf8, marks) : nullptr;
 }
-// Byte count of the longest prefix that fits in `limit` without splitting a character.
-static size_t Fit(const char *text, size_t size, size_t limit) {
+// A hide with the same byte widths fits the original text and size table in full.
+// For a differently shaped reply keep WORD's existing limit, stopping on a character boundary.
+static size_t Fit(const char *text, size_t size, const Context &c) {
+  const size_t limit = 0x1000;
   if (size <= limit) return size;
-  size_t at = 0;
+  size_t at = 0, prefix = 0;
+  bool sameShape = size == (size_t)*c.length;
   while (at < size) {
-    unsigned char ch = text[at];
-    size_t step = Codepage == CP_UTF8 ? (ch >= 0xf0 ? 4 : ch >= 0xe0 ? 3 : ch >= 0xc0 ? 2 : 1) : YurisMessageSig::CharBytes(ch);
-    if (at + step > limit) break;
+    size_t step = YurisMessageHide::Step((unsigned char)text[at], Codepage == CP_UTF8);
+    if (sameShape && step != YurisMessageHide::Step((unsigned char)c.text[at], Codepage == CP_UTF8)) sameShape = false;
+    if (at + step <= limit) prefix = at + step;
+    else if (!sameShape) break;
     at += step;
   }
-  return at;
+  return sameShape && at == size ? size : prefix;
 }
 static int CallAppend() {
   int result = -1;
@@ -104,7 +96,8 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
   Context c;
   if (!On || !Append || !buffer.size || !Read(&c)) return;
   bool marks = false;
-  if (DrawInstalled && *DrawInstalled && YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks)) {
+  if (!YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks, std::string_view(c.text, *c.length))) return;
+  if (DrawInstalled && *DrawInstalled) {
     // the hide: the message stays as the script wrote it, its runs are blanked at the rasterizer
     std::vector<std::string> readings; std::string shown = YurisMessageHide::Shown(std::string(c.text, *c.length), Codepage == CP_UTF8, &readings);
     AcquireSRWLockExclusive(&HideLock);
@@ -117,10 +110,12 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
     if (k <= 4 || k % 200 == 0) Msg::Log("YURIS_MESSAGE hide #%ld bytes=%d marks=%d (runs blanked at the rasterizer, message kept)", k, *c.length, (int)marks);
     return;
   }
-  // 0x1ffe is the engine's own bound on a message; an answer is far below it
-  size_t n = Fit((const char *)buffer.data, buffer.size, 0x1000);
+  // Without the rasterizer, WORD may rebuild only blank text. Diagnostic marks require the rasterizer.
+  size_t n = marks ? 1 : Fit((const char *)buffer.data, buffer.size, c);
   if (!n) return;
-  memcpy(Answer, buffer.data, n); Answer[n] = 0;
+  if (marks) Answer[0] = ' ';
+  else memcpy(Answer, buffer.data, n);
+  Answer[n] = 0;
   // entries before the first character are attribute changes that apply to the whole message: they stay
   int keep = 0, was = *c.count, bytes = *c.length;
   while (keep < was && c.sizes[keep] != '1' && c.sizes[keep] != '2') keep++;

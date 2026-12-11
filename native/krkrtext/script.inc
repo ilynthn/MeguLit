@@ -104,9 +104,9 @@ LR"MGLT((function(){
      if(role=='line') this.fontReport(L);
      /* the name plate over this sentence is complete: reported now, not at the click wait */
      if(role=='line' && this.cfg.hideName) for(var ni=0;ni<this.recs.count;ni++) {var nr=this.recs[ni];if(nr!==rec && nr.n>0 && nr.role=='name') this.flush(nr);}
-     rec.role=role;rec.ra=[];rec.rb=[];rec.args=void;rec.nh=0;
+     rec.role=role;rec.rb=[];rec.nh=0;
      rec.line=++this.line;this.active=rec;rec.x0=cx;rec.y0=cy;rec.x1=cx;rec.y1=cy;rec.size=size;rec.text='';rec.sw=sw;rec.sh=sh;
-     rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;rec.ct='';
+     rec.nvl=L.height>=sh*0.45?1:0;rec.same=rec.cleared?0:1;rec.cleared=false;rec.rs='';rec.cn=0;rec.hc=0;
      rec.color=-1;rec.paint=''; /* a missing colour belongs to this sentence, never the previous draw */
      {var pt=this.paintOf(L);if(pt!='') rec.paint=pt;}
      if(typeof L.chColor=='Integer') rec.color=L.chColor&0xffffff; /* E550: begin carries the colour too (narration grey / speech white), before the line is shown */
@@ -119,8 +119,7 @@ LR"MGLT((function(){
      if(rec.n>0 && cy!=rec.ly) rec.text+='\n';rec.text+=ch;
      var cw=size;try {cw=+this.drawFont(L).getTextWidth(ch);} catch(e) {cw=size;}if(!(cw>0)) cw=size;
      /* blanks get no box (the record's text has none); a character counts as hidden when it was drawn while hiding was on */
-     if(ch!=' ' && ch!='　' && ch!="\t") {if(role=='line' && typeof nativeRuby=='String' && nativeRuby!='' && rec.rb.count<64) rec.rb.add([rec.cn,1,nativeRuby]);rec.rs+=(rec.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);rec.cn++;rec.ct+=ch;rec.ra.add([cx,cy,cw,size]);if(role=='line' && this.hideMsg()) rec.hc++;if(role=='name' && this.nameHide()) rec.nh++;} else rec.ct+='';
-     if(this.embArgs!==void) rec.args=this.embArgs;
+     if(ch!=' ' && ch!='　' && ch!="\t") {if(role=='line' && typeof nativeRuby=='String' && nativeRuby!='' && rec.rb.count<64) rec.rb.add([rec.cn,1,nativeRuby]);rec.rs+=(rec.cn>0?';':'')+int(cx)+','+int(cy)+','+int(cw)+','+int(size);rec.cn++;if(role=='line' && this.hideMsg()) rec.hc++;if(role=='name' && this.nameHide()) rec.nh++;}
     }
     rec.ly=cy;
     rec.n++;rec.nq=0;
@@ -139,10 +138,10 @@ LR"MGLT((function(){
     var t='',row='',c;
     for(var j=0;j<rec.text.length;j++) {c=rec.text.charAt(j);if(c=="\n") {if(row!='') t+=(t!=''?"\n":'')+row;row='';} else if(c!=' ' && c!='　' && c!="\t") row+=c;}
     if(row!='') t+=(t!=''?"\n":'')+row;
-    rec.head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;rec.tt=t;
-    var prefix=rec.head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');rec.rubyField=this.rubyWire(rec.rb);
-    if((prefix+rec.rubyField+' text='+t).length>=28000) rec.rubyField='';
-    this.report(prefix+rec.rubyField+' text='+t);
+    var head='ToMe_CHARS engine=krkr line='+rec.line+' hidden='+h+' sw='+int(rec.sw)+' sh='+int(rec.sh)+' vx=0 vy=0 vw=0 vh=0 n='+rec.cn+' rects='+rec.rs;
+    var prefix=head+(rec.role=='name'?((h && rec.color>=0)?' color='+this.hex(rec.color,6):'')+' role=name':'');var rubyField=this.rubyWire(rec.rb);
+    if((prefix+rubyField+' text='+t).length>=28000) rubyField='';
+    this.report(prefix+rubyField+' text='+t);
     if(rec.role!='name') rec.sentLine=rec.line; else if(this.cfg.hideName) {rec.nameSent=1;rec.nameOff=0;rec.nameTail=prefix.substring(prefix.indexOf(' hidden='))+' text='+t;}
    } incontextof st;
    /* draw.hideNames (owner 2026-12-08: nothing of the game's own text in the dialogue box): the name plate's text is drawn at opacity 0 like
@@ -177,13 +176,11 @@ LR"MGLT((function(){
 )MGLT", LR"MGLT(
    st.flush=function(rec,clearing){
     /* a name plate is no sentence: its record only (no end line, no fade follow-up, the sentence's opacity tracking left alone) */
-    if(rec.n>0 && rec.role=='name') {try {this.chars(rec);} catch(e) {this.charsErr=e.message;}rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.nh=0;rec.ct='';rec.settled=0;return;}
+    if(rec.n>0 && rec.role=='name') {try {this.chars(rec);} catch(e) {this.charsErr=e.message;}rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.nh=0;rec.settled=0;return;}
     /* kept for st.fade: a game that fades characters in is still raising their opacity after the click wait began */
     if(rec.n>0) {try {this.lastEnd=%['line'=>rec.line,'same'=>rec.same,'nvl'=>rec.nvl,'y0'=>rec.y0,'y1'=>rec.y1,'size'=>rec.size,'sw'=>rec.sw,'sh'=>rec.sh,'n'=>rec.n,'color'=>rec.color,'paint'=>rec.paint,'text'=>rec.text,'x0'=>rec.x0,'x1'=>rec.x1,'op'=>this.drawOp,'lo'=>this.drawLo,'q'=>0,'done'=>(this.drawOp>=255 || rec.settled)?1:0];} catch(e) {this.lastEnd=void;}}
     if(rec.n>0) {this.send('end',rec,rec.x0,rec.x1);try {this.chars(rec);} catch(e) {this.charsErr=e.message;}}
-    var q=void;if(rec.n>0 && !clearing) {try {q=this.embQueue(rec);} catch(e) {q=void;}}
-    rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.ct='';rec.settled=0;this.drawOp=0;this.drawLo=256;this.drawQuiet=0;
-    if(q!==void) {this.embPend=q;this.embTry();}
+    rec.n=0;rec.text='';rec.rs='';rec.cn=0;rec.hc=0;rec.settled=0;this.drawOp=0;this.drawLo=256;this.drawQuiet=0;
    } incontextof st;
    /* the finished sentence was drawn again with a higher opacity (fade-in still running): its end record is sent again with the
       opacity it has now, so the reader never keeps a sentence at the faint first step */
@@ -222,8 +219,7 @@ LR"MGLT((function(){
       wrapped once, its own method is kept on the layer (__mgOld), the wrapper is bound to that layer, and when it is called
       on anything else, or anything fails, the engine's native Layer.drawText draws with the game's own arguments. */
    st.hideOn=function(){try {return typeof global.__megulitKrkrHide=='Object' && global.__megulitKrkrHide()==1;} catch(e) {return false;}} incontextof st;
-   /* engine-draw: with draw.embed on the game draws its own (and MeguLit's) text on the processCh path, so it is never hidden there */
-   st.hideMsg=function(){return !this.cfg.embed && this.hideOn();} incontextof st;
+   st.hideMsg=function(){return this.hideOn();} incontextof st;
    /* engine-draw roles: a name plate or [link] text is never hidden (the reader only annotates it, the game keeps drawing it) */
 )MGLT", LR"MGLT(
    /* a choice page = a message layer showing a frame picture the game's diff names (choice.pageFrames, regular expressions on
@@ -247,14 +243,14 @@ LR"MGLT((function(){
      if(typeof st=='Object' && st!==void) {
       if(self.__mgKind=='msg') {
        st.calls++;
-       {var d=[];d.assign(args);st.drawArgs=d;st.embArgs=d;var o=d.count>4?+d[4]:255;if(o>st.drawOp) st.drawOp=o;if(o<st.drawLo) st.drawLo=o;st.drawQuiet=0;}
+       {var d=[];d.assign(args);st.drawArgs=d;var o=d.count>4?+d[4]:255;if(o>st.drawOp) st.drawOp=o;if(o<st.drawLo) st.drawLo=o;st.drawQuiet=0;}
        /* 2026-11-21 (ファタモルガーナの館 incr11 23:33:41Z: the option 「……おはよう………………」 was drawn at opacity 0 with the dialogue and
           nothing drew it back: link text has no click wait, so no sentence end, no box). Text drawn while the message layer is
           inside a link (KAG MessageLayer.inLink >= 0) is a choice button: the game draws it as it is (its text and its click area
           stay), the choice overlay adds ruby and translation next to it. engine-draw: one rule with the role report (st.uiDraw):
           link text always, name plates with draw.roles */
        var ui=st.uiDraw(self);if(ui=='link') st.link++;else if(ui=='choice') st.choiceDraws++;
-       /* draw.hideNames: a name plate goes the dialogue's way (never while the game embeds: then it draws everything itself) */
+       /* draw.hideNames: a name plate goes the dialogue's way */
        if(ui=='name' && st.nameHide()) ui='';
        if(st.hideMsg() && ui=='') {
         var a=[];a.assign(args);
@@ -301,7 +297,6 @@ LR"MGLT((function(){
     var rec=%['target'=>L,'st'=>this,'oldCh'=>L.processCh,'oldClear'=>void,'n'=>0,'text'=>'','line'=>0,'same'=>0,'cleared'=>true,'nvl'=>0,'x0'=>0,'y0'=>0,'x1'=>0,'y1'=>0,'size'=>0,'sw'=>0,'sh'=>0,'ly'=>0,'color'=>-1,'paint'=>'','role'=>'line','ra'=>[],'args'=>void,'lk'=>void,'lkDirty'=>0,'lkQuiet'=>0,'lkSw'=>0,'lkSh'=>0,'head'=>'','tt'=>'','sentLine'=>0,'nameSent'=>0,'nameOff'=>0,'nameTail'=>'','nq'=>0,'nh'=>0];
     rec.ch=function(ch){
      /* engine-draw: the Chinese drawn under the last sentence goes when the next sentence of the same page starts */
-     try {var bk=this.st.embBk;if(bk!==void && bk.L===this.target) this.st.embRestore();} catch(e) {}
      var L=this.target,lm=false,p0=0,oy=0,nativeRuby='';
      try {if(typeof L.currentRuby=='String') nativeRuby=''+L.currentRuby;} catch(e) {}
      try {
@@ -315,7 +310,7 @@ LR"MGLT((function(){
      return result;
     } incontextof rec;
     rec.clr=function(){
-     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);var bk=this.st.embBk;if(bk!==void && bk.L===this.target) {if(bk.tr) this.st.embRestore(); else this.st.embDrop();}} catch(e) {}
+     try {this.st.flush(this,true);this.st.clearSent(this);this.cleared=true;if(this.st.cfg.hideName) {this.st.nameGone(this);this.nameSent=0;}this.st.linkClear(this);} catch(e) {}
      if(typeof this.oldClear!='Object') return (global.MessageLayer.clear incontextof this)(...);
      return (this.oldClear incontextof this.target)(...);
     } incontextof rec;
@@ -380,7 +375,7 @@ LR"MGLT((function(){
      if(this.trRec!==void && (L===void || this.trOwner!==L || !this.shown(L))) {this.trNote(L===void?'away':(this.trOwner!==L?'switch':'unshown'));this.trClear(this.trOwner);return;}
      if(L===void || this.trOwner!==L || this.trRec===void) {this.trRestore();return;}
      if(this.trUi(L)) {this.trClear(L);return;}
-     var T=L.textLayer,on=this.hideOn() && !(typeof this.cfg=='Object' && this.cfg.embed);
+     var T=L.textLayer,on=this.hideOn();
      if(this.trUi(L)) on=false;
      if(this.trT!==void && this.trT!==T) this.trRestore();
      if(on) {if(this.trOp===void || this.trT!==T) {this.trT=T;this.trOp=T.opacity;}
@@ -403,7 +398,6 @@ LR"MGLT((function(){
     try {L.__mgTrAll=void;} catch(e) {}
     if(this.trOwner!==L) return;
     var line=this.trRec!==void?this.trRec[1]:0,scr=this.screen();this.trRestore();
-    if(typeof this.embTrOff=='Object') this.embTrOff();this.embPend=void;
     this.trRec=void;this.trText='';this.trKey='';this.trPts=void;this.trCol=void;this.trAll=void;this.trAllL=void;
     if(line>0) this.report('ToMe_CHARS engine=krkr line='+line+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= text=');
    } incontextof st;
@@ -432,7 +426,7 @@ LR"MGLT((function(){
      if(this.trOwner!==L) {if(this.trOwner!==void) this.trClear(this.trOwner);this.trRestore();this.trRec=void;this.trOwner=L;this.trText='';this.trKey='';}
      var flat=t.replace(/\n/g,'');
      var from=0;
-     if(!(this.trText!='' && (flat.indexOf(this.trText)==0 || this.trText.indexOf(flat)==0))) {this.trLine++;this.trCol=void;this.trTry=0;if(typeof this.embTrOff=='Object') this.embTrOff();}
+     if(!(this.trText!='' && (flat.indexOf(this.trText)==0 || this.trText.indexOf(flat)==0))) {this.trLine++;this.trCol=void;this.trTry=0;}
      /* a page that grew by a sentence: its colour is that sentence's own (a read line above a new one keeps its yellow) */
      else if(flat.length>this.trText.length+1 && flat.indexOf(this.trText)==0) {from=this.trText.length;this.trCol=void;this.trTry=0;}
      for(var i=from;i<all.count && pts.count<6;i++) pts.add(all[i]);
@@ -448,7 +442,6 @@ LR"MGLT((function(){
      this.trAll=all;this.trAllL=L;
      /* Keep link characters with their actual message-layer owner, not whichever layer rendered last. */
      L.__mgTrAll=all;
-     try {if(typeof this.cfg=='Object' && this.cfg.embed) {this.embPend=this.embTrQueue(L,all,flat,from,t,h);this.embTry();}} catch(e) {this.charsErr='trEmb '+e.message;}
      this.trHide();
     } catch(e) {try {if(L!==void && this.trOwner===L) this.trClear(L);} catch(ignored) {}this.charsErr='tr '+e.message;}
    } incontextof st;
@@ -514,14 +507,9 @@ LR"MGLT((function(){
    /* engine-draw (docs/engine-draw-protocol.md, owner 2026-11-21: the game's own renderer draws MeguLit's dialogue; buttons
       and choices are only reported, never replaced). MeguLit writes the control file global.__megulitKrkrCtlPath (set by
       KrkrText.cpp, UTF-16LE, read every 500 ms; no file = the behaviour before engine-draw):
-        #cfg roles=0|1 embed=0|1 zh=0|1
-        <sentence without blanks> TAB <start:len:reading|...> TAB <Chinese, U+001F = newline>
       roles: name plates (role=name), [link] text (role=choice, one record per link) and ButtonLayer captions (role=button)
-      are reported as ToMe_CHARS with role / id / box. embed: at the sentence's click wait its ruby is drawn above it and its
-      Chinese under it on the message layer itself, with the layer's font and the colour / edge / shadow arguments the
-      sentence was drawn with; the sentence's record is then sent again with emb=1 (ruby) or emb=2 (ruby and Chinese). The
-      Chinese is taken off again (the pixels under it put back) when the next sentence of the same page starts. */
-   st.cfg=%['roles'=>0,'embed'=>0,'zh'=>1];st.embMap=%[];st.ctlRaw='';st.ctlTick=0;st.uiLine=0;st.btnKey='';st.embPend=void;st.embBk=void;st.embArgs=void;st.nameKey='';st.trLinkKey='';st.trAll=void;st.trAllL=void;
+      are reported as ToMe_CHARS with role / id / box. Older headers and replacement rows can still be read. */
+   st.cfg=%['roles'=>0];st.ctlRaw='';st.ctlTick=0;st.uiLine=0;st.btnKey='';st.nameKey='';st.trLinkKey='';st.trAll=void;st.trAllL=void;
    /* ruby-v1, shared with TextRender: [[rect codepoint start,length,reading],...]. No pixel/hide authority. */
    st.rubyWire=function(spans){
     if(typeof spans!='Object' || spans===void || spans===null || spans.count==0 || spans.count>64) return '';
@@ -542,7 +530,7 @@ LR"MGLT((function(){
     return out!=''?' ruby='+out:'';
    } incontextof st;
 )MGLT", LR"MGLT(
-   st.ctlOff=function(){this.cfg=%['roles'=>0,'embed'=>0,'zh'=>1];this.embMap=%[];this.embPend=void;try {this.embRestore();} catch(e) {}} incontextof st;
+   st.ctlOff=function(){this.cfg=%['roles'=>0];} incontextof st;
    st.ctl=function(){
     var p=global.__megulitKrkrCtlPath;if(typeof p!='String' || p=='') {this.ctlOff();return;}
     var a;try {a=[].load(p);} catch(e) {this.ctlRaw='';this.ctlOff();return;}
@@ -551,12 +539,12 @@ LR"MGLT((function(){
     var t=''+a[0];if(t.length>0 && #t==0xfeff) t=t.substring(1);
     if(t!='#cfg' && t.substring(0,5)!='#cfg ') {this.ctlOff();return;}
     if(t.length>100) {this.ctlOff();return;}
-    var c=%['roles'=>0,'embed'=>0,'zh'=>1],m=%[],seen=0,tail=t.substring(4);
+    var c=%['roles'=>0],seen=0,tail=t.substring(4);
     while(tail!='') {
      if(tail.charAt(0)!=' ') {this.ctlOff();return;}tail=tail.substring(1);var cut=tail.indexOf(' '),one=cut<0?tail:tail.substring(0,cut);tail=cut<0?'':tail.substring(cut);
      var bit=0;if(one=='roles=0' || one=='roles=1') {bit=1;c.roles=one=='roles=1'?1:0;}
-     else if(one=='embed=0' || one=='embed=1') {bit=2;c.embed=one=='embed=1'?1:0;}
-     else if(one=='zh=0' || one=='zh=1') {bit=4;c.zh=one=='zh=1'?1:0;}
+     else if(one=='embed=0' || one=='embed=1') bit=2;
+     else if(one=='zh=0' || one=='zh=1') bit=4;
      else if(one=='advhdInput=0' || one=='advhdInput=1') bit=8;
      else {this.ctlOff();return;}
      if((seen&bit)!=0) {this.ctlOff();return;}seen=seen|bit;
@@ -571,12 +559,8 @@ LR"MGLT((function(){
       else if(t.indexOf('#choiceframe ')==0) {try {if(typeof c.choiceFrames!='Object') c.choiceFrames=[];if(c.choiceFrames.count<20) c.choiceFrames.add(new global.RegExp(t.substring(13)));} catch(e) {}}
       continue;
      }
-     var j=t.indexOf("\t");if(j<=0) continue;
-     var k=t.substring(0,j),r=t.substring(j+1),z='',j2=r.indexOf("\t");if(j2>=0) {z=r.substring(j2+1);r=r.substring(0,j2);}
-     m[k]=[r,z];
     }
-    if(!c.embed) {this.embPend=void;try {this.embRestore();} catch(e) {}}
-    this.cfg=c;this.embMap=m;
+    this.cfg=c;
    } incontextof st;
    /* ---- roles: [link] text ---- */
    st.linkCh=function(rec,L,id,ch,cx,cy,size,sw,sh){
@@ -626,115 +610,9 @@ LR"MGLT((function(){
     for(var i=0;i<out.count;i++) this.report(head+' id=B'+i+' '+out[i]);
    } incontextof st;
 )MGLT", LR"MGLT(
-   /* ---- embed: ruby and Chinese drawn by the message layer itself ---- */
-   st.embQueue=function(rec){
-    if(!this.cfg.embed || rec.role=='name' || !(rec.cn>0) || rec.ra.count!=rec.cn) return void;
-    var L=rec.target;if(L.vertical) return void;
-    var x0=rec.ra[0][0];for(var i=1;i<rec.ra.count;i++) if(rec.ra[i][0]<x0) x0=rec.ra[i][0];
-    return %['rec'=>rec,'L'=>L,'k'=>rec.ct,'ra'=>rec.ra,'size'=>rec.size,'nvl'=>rec.nvl,'args'=>rec.args,'head'=>rec.head,'t'=>rec.tt,'nativeRuby'=>rec.rb,'rubyField'=>(rec.rubyField!==void?rec.rubyField:this.rubyWire(rec.rb)),'x0'=>x0,'y1'=>rec.y1,'tries'=>0];
-   } incontextof st;
-   /* the replacement may come late (MeguLit looks it up when the sentence's record arrives): tried at the click wait and every
-      tick after it until the page moves on */
-   st.embTry=function(){
-    var p=this.embPend;if(p===void || p===null) return;if(!this.cfg.embed) {this.embPend=void;return;}
-    var r=p.rec;if(!isvalid p.L || (p.tr?(p.line!=this.trLine):(r.cleared || r.n>0)) || ++p.tries>40) {this.embPend=void;return;}
-    var e=this.embMap[p.k];if(e===void || e===null) return;
-    this.embPend=void;
-    var lvl=this.embDraw(p,e);
-    if(lvl>0) {var head=p.head+' emb='+lvl,field=p.rubyField!==void?p.rubyField:'';if((head+field+' text='+p.t).length>=28000) field='';this.report(head+field+' text='+p.t);}
-   } incontextof st;
-   st.embSpans=function(s){
-    var out=[],t=''+s;
-    while(t!='') {
-     var j=t.indexOf('|'),one=j>=0?t.substring(0,j):t;t=j>=0?t.substring(j+1):'';
-     var a=one.indexOf(':');if(a<=0) continue;var b=one.indexOf(':',a+1);if(b<=a) continue;
-     var rd=one.substring(b+1);if(rd=='') continue;
-     out.add([+one.substring(0,a),+one.substring(a+1,b-a-1),rd]);
-    }
-    return out;
-   } incontextof st;
-   /* greedy rows by the drawing font; a closing mark never starts a row */
-   st.embWrap=function(f,z,w){
-    var rows=[],row='',rw=0,t=''+z;
-    for(var i=0;i<t.length;i++) {
-     var c=t.charAt(i);
-     if(c=="\x1f" || c=="\n") {rows.add(row);row='';rw=0;continue;}
-     var cw=+f.getTextWidth(c);
-     if(row!='' && rw+cw>w && '，。、！？；：」』）】…'.indexOf(c)<0) {rows.add(row);row='';rw=0;}
-     row+=c;rw+=cw;
-    }
-    if(row!='') rows.add(row);
-    return rows;
-   } incontextof st;
-   st.embDraw=function(p,e){
-    var L=p.L,a=this.abs(L),f=L.font,oh=f.height,of=f.face,ob=f.bold,size=p.size,lvl=0,A=p.args;
-    var col=(A!==void && A.count>3)?(+A[3]):((p.col!==void)?+p.col:((typeof L.chColor=='Integer')?+L.chColor:0xffffff));
-    if(p.tr) this.embBackup(L,0,0,L.width,L.height,true);
-    var aa=(A!==void && A.count>5)?A[5]:true,sl=(A!==void && A.count>6)?+A[6]:0,sc=(A!==void && A.count>7)?+A[7]:0,sw=(A!==void && A.count>8)?+A[8]:0,ox=(A!==void && A.count>9)?+A[9]:0,oy=(A!==void && A.count>10)?+A[10]:0;
-    if(p.tr && A===void && p.edge!==void) {sl=255;sc=+p.edge;sw=1;}
-    var dt=global.Layer.drawText;
-    try {
-     var df=this.drawFont(L);f.face=df.face;f.bold=df.bold;
-     /* ruby: the layer's own ruby size when the game set one (KAG rubySize), centred over its base characters on their row */
-     var rs=(typeof L.rubySize=='Integer' && L.rubySize>0)?+L.rubySize:int(size*0.45);if(rs<8) rs=8;
-     var sp=this.embSpans(e[0]);f.height=rs;
-     for(var i=0;i<sp.count;i++) {
-      var s=sp[i],s0=int(s[0]),n=int(s[1]);if(s0<0 || n<1 || s0+n>p.ra.count) continue;
-      var native=false;if(p.nativeRuby!==void) for(var ri=0;ri<p.nativeRuby.count;ri++) {var nr=p.nativeRuby[ri];if(s0<nr[0]+nr[1] && nr[0]<s0+n) native=true;}if(native) continue;
-      var r0=p.ra[s0],m=1;while(m<n && p.ra[s0+m][1]==r0[1]) m++;
-      var r1=p.ra[s0+m-1],bw=r1[0]+r1[2]-r0[0],tw=+f.getTextWidth(s[2]);
-      (dt incontextof L)(int(r0[0]+(bw-tw)/2-a[0]),int(r0[1]-rs-1-a[1]),s[2],col,255,aa,sl,sc,sw,ox,oy);
-     }
-     lvl=1;
-     /* Chinese under the sentence, on a full-screen page left to the reader (other sentences follow right under it) */
-     if(this.cfg.zh && e[1]!='' && !p.nvl && this.embZh(p,L,a,f,e[1],[col,aa,sl,sc,sw,ox,oy])) lvl=2;
-    } catch(err) {this.charsErr='emb '+err.message;}
-    try {f.height=oh;f.face=of;f.bold=ob;} catch(err) {}
-    return lvl;
-   } incontextof st;
-   st.embZh=function(p,L,a,f,z,g){
-    var size=p.size,left=p.x0-a[0],mr=(typeof L.marginR=='Integer')?+L.marginR:0,mb=(typeof L.marginB=='Integer')?+L.marginB:0;
-    var w=L.width-mr-left;if(w<size*4) return false;
-    var gap=(typeof L.lineSpacing=='Integer')?+L.lineSpacing:int(size*0.3);if(gap<2) gap=2;
-    var top=p.y1-a[1]+size+gap,bottom=L.height-mb;
-    /* the game's size first; smaller only when the box has no room (never below 60 %) */
-    for(var cs=int(size*0.8);cs>=int(size*0.6) && cs>=10;cs-=2) {
-     f.height=cs;var rows=this.embWrap(f,z,w),pitch=cs+int(cs/4),h=rows.count*pitch;
-     if(rows.count==0 || top+h-int(cs/4)>bottom) continue;
-     if(!p.tr) this.embBackup(L,left,top,w,h);
-     for(var i=0;i<rows.count;i++) (global.Layer.drawText incontextof L)(int(left),int(top+i*pitch),rows[i],g[0],255,g[1],g[2],g[3],g[4],g[5],g[6]);
-     return true;
-    }
-    return false;
-   } incontextof st;
-   st.embBackup=function(L,x,y,w,h,tr){
-    this.embRestore();
-    try {
-     var b=new global.Layer(this.kag,this.kag.primaryLayer);b.visible=false;b.setImageSize(int(w),int(h));
-     b.copyRect(0,0,L,int(x),int(y),int(w),int(h));
-     this.embBk=%['L'=>L,'b'=>b,'x'=>int(x),'y'=>int(y),'w'=>int(w),'h'=>int(h),'tr'=>tr?1:0];
-    } catch(e) {this.embBk=void;}
-   } incontextof st;
-   st.embDrop=function(){var bk=this.embBk;this.embBk=void;try {if(bk!==void && isvalid bk.b) invalidate bk.b;} catch(e) {}} incontextof st;
-   st.embRestore=function(){
-    var bk=this.embBk;if(bk===void || bk===null) return;
-    try {if(isvalid bk.L && isvalid bk.b) bk.L.copyRect(bk.x,bk.y,bk.b,0,0,bk.w,bk.h);} catch(e) {}
-    this.embDrop();
-   } incontextof st;
 )MGLT", LR"MGLT(
    /* ---- engine-draw, KiriKiri Z TextRender (Yuzusoft; members read from 千恋＊万花's MessageLayer / TextRender bytecode: nameLayer,
       processNameText, links / numLinks / keyLink, defaultChColor / defaultEdge / defaultEdgeColor / defaultRubySize) ---- */
-   st.embTrOff=function(){var bk=this.embBk;if(bk!==void && bk.tr) this.embRestore();} incontextof st;
-   st.embTrQueue=function(L,all,flat,from,t,h){
-    if(L.vertical || all.count!=flat.length || from>=all.count) return void;
-    var ra=[],x0=1e9,y1=-1e9,size=0;
-    for(var i=from;i<all.count;i++) {var a=all[i];ra.add(a);if(a[0]<x0) x0=a[0];if(a[1]>y1) y1=a[1];if(a[3]>size) size=a[3];}
-    var col=void;try {if(this.trCol!==void) {col=0;var hx=''+this.trCol;for(var z=0;z<hx.length;z++) col=col*16+'0123456789abcdef'.indexOf(hx.charAt(z));}else if(typeof L.defaultChColor=='Integer') col=+L.defaultChColor;} catch(e) {}
-    var edge=void;try {if(L.defaultEdge && typeof L.defaultEdgeColor=='Integer') edge=+L.defaultEdgeColor;} catch(e) {}
-    var scr=this.screen();
-    return %['tr'=>1,'line'=>this.trLine,'L'=>L,'rec'=>void,'k'=>flat.substring(from),'ra'=>ra,'size'=>size,'nvl'=>(L.height>=scr[1]*0.45)?1:0,'args'=>void,'col'=>col,'edge'=>edge,
-     'head'=>'ToMe_CHARS engine=krkr line='+(100000+this.trLine)+' hidden='+h+this.trTailA+(this.trCol!==void?' color='+this.trCol:''),'t'=>t,'x0'=>x0,'y1'=>y1,'tries'=>0];
-   } incontextof st;
    /* name plate: the name the layer was given (processNameText / processName, wrapped on the instance, the game's own method
       always called) and the plate's box; one snapshot per change, an empty one when the plate goes */
    st.nameWrap=function(L){
@@ -904,7 +782,6 @@ LR"MGLT((function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
     try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
-    try {this.embTry();} catch(e) {}
     try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}
     try {for(var i=0;i<this.recs.count;i++) {var r=this.recs[i];if(r.lkDirty && ++r.lkQuiet>=2) this.sendLinks(r);}} catch(e) {}

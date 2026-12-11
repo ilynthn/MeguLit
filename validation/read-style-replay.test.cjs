@@ -179,8 +179,8 @@ const trScript=()=>{
 };
 test('the TextRender control flag gives a blanked Senren line to the clickable reader',()=>{
  const r=trScript()();r.st.on=true;
- r.st.cfg={embed:true};r.tick();assert.equal(r.T.opacity,255,'the old embed setting left the game layer visible');
- r.st.cfg.embed=false;r.tick();assert.equal(r.T.opacity,0);assert.match(r.sent.at(-1),/line=100001 hidden=1/);
+ r.st.cfg={embed:true};r.tick();assert.equal(r.T.opacity,0,'the old embed setting cannot reveal the game layer');
+ assert.match(r.sent.at(-1),/line=100001 hidden=1/);
 });
 test('preflight with the engine hide: the text layer is visible again whatever the game did to it while it was hidden',()=>{const rig=trScript();
  {const r=rig();r.st.on=true;r.tick();assert.equal(r.T.opacity,0);r.tick();r.st.on=false;r.tick();assert.equal(r.T.opacity,255,'plain case');assert.deepEqual(r.sent.map(l=>/hidden=(\d)/.exec(l)[1]),['1','0'],'the record follows the state');}

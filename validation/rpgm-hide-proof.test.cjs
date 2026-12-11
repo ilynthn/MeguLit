@@ -50,9 +50,9 @@ test('missing glyph interception and an over-budget buffered run remain visible 
  const no=rig('MV',false,true);no.api.hide(true);no.say('本文');assert.equal(no.body().hidden,false);
  assert.equal(no.c.ink.filter(v=>v[0]==='plugin-visible').length,2);assert.ok(no.c.reports.some(v=>v.status==='RPGM_HIDE_NO_GLYPH_PROOF'));
 });
-test('embed permission keeps original renderer active, without silently granting or switching embed',()=>{
- const r=rig();r.api.hide(true);r.api.config({roles:true,embed:true});r.say('本文');r.c.now=2000;r.c.msg.updateMessage();
- assert.equal(r.body().hidden,false);assert.ok(r.c.ink.length>0);assert.equal(r.api.state().cfg.embed,true);
+test('old embed permission leaves the original position blank for the reader',()=>{
+ const r=rig();r.api.hide(true);r.api.config({roles:true,embed:true});r.api.embed?.('本文',{zh:'译文'});r.say('本文');
+ assert.equal(r.body().hidden,true);assert.equal(r.body().text,'本文');assert.equal(r.c.ink.length,0);
 });
 function connection(r){let closed=false;return {send:async(method,p)=>{if(method!=='Runtime.evaluate')return {};try{return {result:{value:r.run(p.expression)}};}catch(e){return {exceptionDetails:{text:e.message}};}},close(){closed=true;},get closed(){return closed;}};}
 test('actual web sync delivers hide and stop restores the page before exact terminal clear',async()=>{

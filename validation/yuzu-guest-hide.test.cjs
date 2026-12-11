@@ -41,10 +41,3 @@ test('表里的台词 setter 是可写回的 IL2CPP 字符串对象；重读还�
  const rows=[...table.matchAll(/\{(0x[0-9A-Fa-f]+)ull, (0x[0-9A-Fa-f]+), (\d), (\d)\}/g)].map(m=>[m[1],m[2].toLowerCase(),+m[3],+m[4]]);
  assert.deepEqual(rows,[['0x0100B0100E26C000','0x817e7da8',2,0],['0x0100B0100E26C000','0x8154c5e0',2,0]],'GS4 dialogue setters only');
 });
-
-test('嵌入翻译模式下 yuzu 流直接回空白版，不等译文', () => {
- const bridge=read('native/HookBridge.cs');
- assert.match(bridge,/static bool GuestText\(string code\)\{string c=code\?\?"";return c\.EndsWith\(":JIT:YUZU",StringComparison\.Ordinal\)/);
- assert.match(bridge,/static bool AnswersLater\(string code\)\{return TranslateMode&&!Printer\(code\)&&!UnitySetter\(code\)&&!GuestText\(code\);\}/);
- assert.match(bridge,/if\(!GuestTextSelfTest\(\)\)\{Console\.Error\.WriteLine\(/,'part of HookBridge --self-test');
-});

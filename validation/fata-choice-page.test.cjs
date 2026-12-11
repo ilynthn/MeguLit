@@ -70,9 +70,9 @@ test('wiring: the key, the seed, the control file, the script',()=>{
  assert.equal(bounded.choiceFrames.length,20,'invalid regex consumes no slot and valid paths remain bounded');
  assert.ok(bounded.choiceFrames[19].test('frame19'));
  assert.ok(!bounded.choiceFrames.some(r=>r.test('frame20')));
- assert.deepEqual(replay.read('#cfg roles=1 roles=0\n#choiceframe ^stale$'),{roles:0,embed:0,zh:1},
+ assert.deepEqual(replay.read('#cfg roles=1 roles=0\n#choiceframe ^stale$'),{roles:0},
   'a duplicate header field clears the previous configuration');
- assert.deepEqual(replay.read('#cfg roles=1\n#cfg\n#choiceframe ^stale$'),{roles:0,embed:0,zh:1},
+ assert.deepEqual(replay.read('#cfg roles=1\n#cfg\n#choiceframe ^stale$'),{roles:0},
   'a repeated header cannot arm the channel');
  assert.ok(script.includes("var ui=st.uiDraw(self);if(ui=='link') st.link++;else if(ui=='choice') st.choiceDraws++;")&&script.includes("if(st.hideMsg() && ui=='') {"));
  assert.ok(!/historyWriteEnabled/.test(fn('st.choicePage=function(P)')),'no layout guess left');
