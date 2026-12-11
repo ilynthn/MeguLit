@@ -6,7 +6,7 @@
  "source": "official",
  "mode": "hide",
  "settings": {
-  "source": {"formLabels": true},
+  "source": {"formLabels": true, "scriptNameLines": true},
   "lang": {
    "ja": {
     "annotation": "ruby"
@@ -40,7 +40,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 3,
+ "rev": 4,
  "ext": {
   "framework": "utage",
   "adapter": {

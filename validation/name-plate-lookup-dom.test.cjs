@@ -32,6 +32,12 @@ const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>
     assert.deepStrictEqual(looked, [{ text: '朋也', position: 1, rects: [[80, 450], [108, 450]], point: { x: 122, y: 465 } }], 'a click looks the name up at the clicked character, anchored on the name');
     await page.mouse.click(616, 215);
     assert.strictEqual((await page.evaluate(() => window.__looked)).length, 1, 'a click on an option label opens no card');
+    await page.evaluate(() => window.__megulitChinese.textPlaceExtra({client:[1280,720],items:[
+      {id:3,kind:'b',text:'回想',rects:[[100,120,28,30],[128,120,28,30]]}
+    ]}));
+    await frame();
+    await page.mouse.click(140,135);
+    assert.deepStrictEqual(await page.evaluate(()=>window.__looked[1]),{text:'回想',position:1,rects:[[100,120],[128,120]],point:{x:140,y:135}},'the reader opens a lookup on the backlog character clicked');
     console.log('name plate look-up DOM ok');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

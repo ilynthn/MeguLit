@@ -33,7 +33,7 @@ namespace
     AcquireSRWLockShared(&LayerRolesLock);
     char role = Places.Role(LayerRoles);
     ReleaseSRWLockShared(&LayerRolesLock);
-    if (!role)
+    if (!role || (role == 'b' && !Places.CanAppend(text)))
       return;
     if (role == 'p')
     {

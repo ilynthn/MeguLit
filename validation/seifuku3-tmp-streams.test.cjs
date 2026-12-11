@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const {execFileSync} = require('node:child_process');
+const {execFileSync, spawnSync} = require('node:child_process');
 const {compileRoslyn, findRoslynCompiler} = require('./helpers/roslyn-compile.cjs');
 const {interpret} = require('../services/original-engines/utage-rows.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
@@ -64,7 +64,9 @@ function bridgeReplay(tmp) {
   fs.writeFileSync(path.join(tmp,'build.cmd'), '@echo off\r\ncall "%MEGULIT_VS%" -arch=x64 -host_arch=x64 -no_logo >nul || exit /b 1\r\ncl /nologo /std:c++17 /EHsc /utf-8 setter.cpp /Fe:setter.exe\r\n');
   const opts = {cwd:tmp, env:{...process.env, MEGULIT_VS:vs, MEGULIT_ROOT:tmp, MEGULIT_WORK:tmp},
     encoding:'utf8', timeout:120000};
-  execFileSync('cmd.exe',['/d','/c','.\\build.cmd'],{...opts, windowsHide:true});
+  const build = spawnSync('cmd.exe',['/d','/c','.\\build.cmd'],{...opts, windowsHide:true});
+  assert.ifError(build.error);
+  assert.equal(build.status,0,build.stdout+build.stderr);
   const ruby = execFileSync(path.join(tmp,'setter.exe'),[],{...opts, windowsHide:true}).replace(/\r/g,'');
   const bridge = path.join(tmp,'BridgeReplay.exe');
   const sources = ['HookBridge','CaptureSchedule','EmbedTextPolicy','HookSourceFrames','WaitRenderHook','HookTarget','HookSignature','TextPathCanary','GpuHideLayer'];

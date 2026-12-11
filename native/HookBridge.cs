@@ -2433,6 +2433,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
      }
      return null;
     }
+    if(s!=null&&s.Length<=490&&s.StartsWith("ToMe_CHARS engine=unity ",StringComparison.Ordinal)&&s.Contains(" role=log id=Nlog:"))return new{type="hookChars",line=s};
     const string choicePrefix="ToMe_NANICHOICE ";
     if(s!=null&&s.StartsWith(choicePrefix,StringComparison.Ordinal)){
      if(s.Length>500)return null;
@@ -2452,7 +2453,7 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
        return new{type="hookNaninovelChoice",panel=fields[1],@event=action,id=fields[2],sw,sh,size,offset,count,button,glyphs};
       }
       case "add": if(fields.Length!=4||fields[2].Length==0||fields[3].Length==0)return null;break;
-      case "lost": case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
+      case "covered": case "uncovered": case "lost": case "remove": if(fields.Length!=3||fields[2].Length==0)return null;break;
       case "clear": case "hide": case "show": if(fields.Length!=2)return null;break;
       default: return null;
      }
@@ -2490,6 +2491,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
   return rect;
  }
  static bool EngineInfoSelfTest(){
+  const string logRow="ToMe_CHARS engine=unity line=3 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声";
+  if(EngineInfo(logRow)==null||EngineInfo(logRow.Replace("Nlog:","Other:"))!=null)return false;
   const string ui="UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY",line="駅に着いた。";
   const uint token=994590436u;
   UtageReadInfo("ToMe_UTAGE_READ "+token+" 1 9750252");

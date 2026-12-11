@@ -37,7 +37,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 | 项 | 版本 | 现状 | 缺什么 |
 |---|---|---|---|
-| 回想（backlog） | 全部 | 未做。回想是独立界面，每一行是一个消息层；现在不在源头留空（留空以后玩家什么也看不到） | 等回想的共用叠层通道出来以后，把回想层按角色接进去 |
+| 回想（backlog） | x86 | `draw.artemisBacklog` 配合 `draw.layerRoles` 的 `=log` 规则，把回想层交给阅读层。父层移动、隐藏和删除同步更新行 | 默认关闭。手动开启后从游戏自己的 IET 脚本辨认回想名字和正文两层，未识别的布局保持游戏原文。已用ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）的脚本核对。字位按字号推算，游戏内滚动和自动折行未验证 |
 | x64 的名字和选项 | `Artemis64x` | 未做，未实机 | x64 标签表的注册形状和属性表布局（`ArtemisTags.h` 只认 32 位 MSVC 的布局），本机没有可运行的 x64 样本 |
 
 标签处理函数怎么找（x86）：引擎注册标签的代码是 `push offset "<标签名>" / lea ecx,[name] / call std::string(const char*) / … / mov edx, offset handler`，从标签名字面量的引用往后找第一个指向函数序言的 `mov edx, imm32`。两部本机样本的 `lyprop`、`lydel`、`chgmsg`、`/chgmsg`、`font`、`fontinit`、`lytween`、`reset` 字面量都在，注册形状都是 `lea ecx,[ebp-disp32]`。标签对象的属性是 `+0x1c` 处的 `std::map<std::string,std::string>`。任何一个处理函数找不到，名字和选项这一层整体不启用，游戏照原样画。
@@ -79,7 +79,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 ## 没做的
 
-- 回想（backlog）和 x64 的名字、选项：见上面单列的两行。
+- x64 的名字、选项与回想仍缺可运行的样本。
 - 标准 Lua 框架的 `auto`。
 - `Artemis1`、GDI 版：没有本机样本。
 - 名字层居中排版（层设了宽度和居中对齐）时，阅读层的名字从层的左上角起画，没有读对齐属性。

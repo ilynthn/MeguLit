@@ -48,6 +48,19 @@
       "Utage.IAdvMessageWindow.get_gameObject/0",
       "Utage.IAdvMessageWindowCaracterCountChecker.get_gameObject/0"
      ]
+    },
+    "Utage.AdvUguiSelection": {
+     "base": "MonoBehaviour",
+     "fields": [
+      "text",
+      "data"
+     ],
+     "methods": [
+      "get_Data/0",
+      "Init/2",
+      "OnInitSelected/1",
+      ".ctor/0"
+     ]
     }
    }
   },
@@ -171,6 +184,30 @@
       "AddRubyTextObject/2",
       "GetPivotOffset/0",
       "TryCheckCharacterCount/3",
+      ".ctor/0"
+     ]
+    },
+    "Utage.AdvUguiSelection": {
+     "base": "MonoBehaviour",
+     "fields": [
+      "text",
+      "textMeshPro",
+      "onInit",
+      "data"
+     ],
+     "methods": [
+      "get_OnInit/0",
+      "get_Data/0",
+      "Init/2",
+      "OnInitSelected/1",
+      ".ctor/0"
+     ]
+    },
+    "Utage.AdvUguiSelectionTMP": {
+     "base": "Utage.AdvUguiSelection",
+     "fields": [],
+     "methods": [
+      "get_TextMeshPro/0",
       ".ctor/0"
      ]
     }

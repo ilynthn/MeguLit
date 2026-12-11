@@ -18,7 +18,7 @@
 
 namespace UnityRoles
 {
-  enum Role : int { None = 0, Line = 1, Name = 2 };
+  enum Role : int { None = 0, Line = 1, Name = 2, Choice = 3 };
   struct FieldRule { const char *name; Role role; };
   struct SiteRule { const char *method; int argc; };
   // assemblies: where the class lives, most likely first (a hint only: the lookup also searches every loaded assembly)
@@ -33,6 +33,9 @@ namespace UnityRoles
     {"fungus", {"Assembly-CSharp", "Fungus", "Fungus.Runtime"}, "Fungus", "SayDialog",
      {{"storyText", Line}, {"nameText", Name}},
      {{"SetCharacterName", 2}, {"SetActive", 1}}},
+    {"utage", {"Utage", "Assembly-CSharp", nullptr}, "Utage", "AdvUguiSelection",
+     {{"text", Choice}, {"textMeshPro", Choice}},
+     {{"Init", 2}}},
   };
   static const int OwnerCount = sizeof(Owners) / sizeof(Owners[0]);
   // a field value that is not the text component itself but a component of this class holding it in `field`
@@ -119,7 +122,14 @@ namespace UnityRoles
     entry.handle = M.weak(owner, 0);
     if (M.narrow) entry.handle = (uint32_t)entry.handle;
     if (!entry.handle) return;
-    if (Known.size() >= 32) { M.release(Known[0].handle); Known.erase(Known.begin()); }
+    if (Known.size() >= 32)
+    {
+      // one option button each comes and goes; a message window is met again at its next text anyway
+      size_t drop = 0;
+      for (size_t i = 0; i < Known.size(); i++) if (Owners[Known[i].row].fields[0].role == Choice) { drop = i; break; }
+      M.release(Known[drop].handle);
+      Known.erase(Known.begin() + drop);
+    }
     Known.push_back(entry);
   }
   struct Found { Role role; void *owner; };

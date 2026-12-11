@@ -225,6 +225,22 @@ int main()
     Check(!places.Role(roles), "[fontinit] forgets the character height");
     places.Boot(Say);
     Check(SaidOnly("ToMe_ENGINE_TEXT engine=artemis ev=gone id=900.3") && !places.Role(roles) && !places.count && !places.textCount, "a reset: every text is gone and nothing is remembered");
+    Check(roles.Add("#layer 2501.0.*.0.1.1.2=log"), "configured backlog body accepted");
+    t.attrs = {{"id", "2501.0.1.0.1.1.2"}, {"layered", "1"}};
+    places.Change((uintptr_t)&t);
+    t.attrs = {{"size", "28"}};
+    places.Font((uintptr_t)&t);
+    Check(!places.CanAppend("A"), "the game keeps history text until its layer has a position");
+    t.attrs = {{"id", "2501.0.1.0.1.1.2"}, {"left", "50"}, {"top", "53"}};
+    places.Move((uintptr_t)&t, Say);
+    Check(places.Role(roles) == 'b' && places.CanAppend("A"), "backlog content can be reported before blanking");
+    Said.clear();
+    places.Piece('b', "A", true, Say);
+    Check(Said.size() == 2 && Said.back() == "ToMe_ENGINE_LOG engine=artemis ev=open", "visible history suppresses the current dialogue");
+    t.attrs = {{"id", "2501"}};
+    places.Delete((uintptr_t)&t, Say);
+    Check(Said.back() == "ToMe_ENGINE_LOG engine=artemis ev=close", "deleting the history window restores dialogue");
+    Said.clear();
     for (int i = 0; i < 20; i++)
       places.Return();
     for (int i = 0; i < 40; i++)

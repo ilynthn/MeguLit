@@ -184,7 +184,7 @@ CMVS 本机版本同样确认字形、度量与节点缓存会绕过旧点；双
 
 ## 两部 Unity 走 unitytext 还缺什么（静态，2026-11-21）
 
-unitytext（`native/unitytext/MeguLitUnityText.cs`，BepInEx 5 Mono 插件）看的是 TextMeshPro `TMP_Text` 和 uGUI `UnityEngine.UI.Text` 组件；隐藏 = 组件 alpha 0，内嵌 = 换组件的文字
+unitytext（`native/unitytext/MeguLitUnityText.cs`，BepInEx 5 Mono 插件）看的是 TextMeshPro `TMP_Text` 和 uGUI `UnityEngine.UI.Text` 组件；隐藏由文字组件或渲染器的透明度控制，阅读层在屏幕字框画字
 
 | 游戏 | Unity / 运行时 | 文字组件 | 缺什么 |
 |---|---|---|---|
@@ -192,3 +192,13 @@ unitytext（`native/unitytext/MeguLitUnityText.cs`，BepInEx 5 Mono 插件）看
 | デスマッチラブコメ！（KEMCO，Steam） | 2019.2.15f1，Mono | 没有 TextMeshPro；Assembly-CSharp 里是 `MESBOX_WINDOW`、`messageSprite`、`fontSprite`、`TextMesh`、`RUBY` / `rubyObject` / `CalculateRubysize`：对白很可能是引擎自己用字体精灵（或旧的 3D `TextMesh`）拼出来的，带自己的注音 | 1. 插件不认 `TextMesh`（旧 3D 文字）和精灵拼字，需要在 Build 里加 `UnityEngine.TextMesh` 一类，或者对精灵拼字的游戏走另一条（读 `MessageText` / `MessageBuffer` 的字符串 + 精灵的屏幕位置），哪一种要实机看对白挂的是什么组件；2. 目录里有「汉化补丁备份\DMLC汉化补丁.zip」：现在装的是中文补丁，要用备份恢复日文原版文件再测 |
 
 两部都不需要 IL2CPP，现有 Mono 插件能装；静态这一步没有可交的代码，缺的都要实机确认（组件类型、Naninovel 逐字显示和 alpha 的冲突）
+
+## 2026-12-11 选项与回想验证
+
+制服カノジョ3（制服女友3）与魔法少女ノ魔女裁判（魔法少女的魔女审判）按各自的组件定位选项与回想。组件字段、配置键和实机验证范围见 [Unity 表](engine-unity-embed.md)。
+
+TyranoScript 官方 v460 示例的回想页用 DOM Range 实测人物名和正文的逐字位置。以下是同一页面的局部截图，示例文字由测试写入临时回想列表。
+
+| 游戏绘制 | 开启原位显示 |
+|---|---|
+| ![原回想页](screenshots/tyrano-v4-log-game.png) | ![阅读层绘制的回想页](screenshots/tyrano-v4-log-reader.png) |

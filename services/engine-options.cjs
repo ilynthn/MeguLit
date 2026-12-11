@@ -14,7 +14,7 @@ const SCHEMA=1,KEY=/^[0-9a-f]{64}$/;
 const flag=key=>({read:d=>d[key]===true,write:(on)=>({[key]:on})});
 const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const mask=on?(Number(d.sourceHide)|0)|n:(Number(d.sourceHide)|0)&~n;
  return probe?{sourceHide:mask,sourceHideProbe:mask!==0}:{sourceHide:mask};}});
-const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:on=>({layerRoles:on?['auto']:[]})};
+const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
 const webUi={read:d=>d.webUiHide===true,write:on=>({roles:on,webUiHide:on})};
 const ENGINES={
  kirikiri:[['name',flag('hideNames')],['log',flag('backlogSignal')]],
@@ -25,10 +25,10 @@ const ENGINES={
  nscripter:[['text',flag('nscripterText')]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
  reallive:[['text',bit(1,true)],['name',bit(2,true)]],
- artemis:[['nameChoice',layers]],
- unity:[['name',flag('unityNameHide')]],
+ artemis:[['nameChoice',layers],['log',flag('artemisBacklog')]],
+ unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
  rpgmaker:[['nameChoice',webUi]],
- tyrano:[['nameChoice',webUi]],
+ tyrano:[['nameChoice',webUi],['log',flag('tyranoBacklog')]],
  renpy:[['all',flag('embedAll')]]
 };
 /* the name part of a switch acts only while 名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs) */

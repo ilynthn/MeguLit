@@ -1934,9 +1934,9 @@ class HookNative{
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
  attachTextPath(p){require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
- drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
+ drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.tyranoBacklog',false)===true?{tyranoBacklog:true}:{}),...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */
@@ -1965,12 +1965,17 @@ class HookNative{
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
  hookDrawProfile(){return this.layerRoleProfile(this.engineDrawProfile());}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
- layerRoleProfile(profile){const roles=profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return profile;
-  const folder=this.profileInput?.folder,reader=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.layerRoles;
+ layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
+  if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
+  const folder=this.profileInput?.folder,engine=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine)),reader=engine?.layerRoles;
   if(roles.includes('auto')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
-  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>hiding||/=probe$/.test(r));
+  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>(hiding||/=probe$/.test(r))&&(!r.endsWith('=log')||profile.draw.artemisBacklog===true));
+  if(backlog&&hiding&&engine?.backlogRoles&&!out.some(r=>r.endsWith('=log'))){
+   if(this.backlogRoleFolder!==folder){this.backlogRoleFolder=folder;this.backlogRolesRead=engine.backlogRoles(folder);}
+   if(out.length+this.backlogRolesRead.length<=16)out.push(...this.backlogRolesRead);
+  }
   return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
- syncLayerRoles(){const roles=this.profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
+ syncLayerRoles(){const d=this.profile?.draw;if(!d?.layerRoles?.length&&!d?.artemisBacklog)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
     An engine path that reads a name key outside engineDrawProfile() asks this first */
  namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}

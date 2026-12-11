@@ -122,7 +122,7 @@ class UnityTextPath{
  negotiateKemco(){try{this.kemco?.configure(!this.stopped&&this.drawCfg?.kemcoSprites===true,{force:true});}catch{try{this.onStatus('kemco source negotiation unavailable');}catch{}}}
  accept(s){if(this.stopped||this.sourceOnly&&this.sock){s.destroy();return;}if(this.sock)this.sock.destroy();this.sock=s;this.negotiateKemco();s.setEncoding('utf8');s.setNoDelay(true);let buf='';
   s.on('data',d=>{if(this.sock!==s)return;buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).replace(/\r$/,'');buf=buf.slice(i+1);this.line(line);}if(buf.length>200000)buf='';});
-  s.on('close',()=>{if(this.sock===s){this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
+  s.on('close',()=>{if(this.sock===s){this.clearBacklog();this.updateForm('off');this.sock=null;clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.legacyAlive=null;this.il2cpp?.disconnect();this.negotiateKemco();}});s.on('error',()=>{});if(this.il2cpp){this.sourceTimer=setInterval(()=>this.push(),250);this.sourceTimer.unref?.();}this.push(true);}
  updateForm(packet){
   if(!this.form)return;
   const visible=packet!=='off',items=visible?require('./utage-form.cjs').formItems(this.form,packet):[];
@@ -150,8 +150,13 @@ class UnityTextPath{
    return;
   }
   const r=parseChars(l);if(!r||r.engine!=='unity')return;
+  if(r.role==='log')this.backlogScreen=r.hidden?r:null;
   if(r.hidden&&this.canary){if(!this.armed){this.canary.arm('unity');this.armed=true;}else this.canary.alive('unity');}
   this.onChars(l);}
+ clearBacklog(){
+  const r=this.backlogScreen;if(!r)return;this.backlogScreen=null;
+  this.onChars(require('./text-paths.cjs').formatChars({...r,hidden:false,id:'Ulog:',box:[0,0,0,0],rects:[],text:''}));
+ }
  push(reset=false){if(this.stopped||!this.sock)return;if(this.form&&reset)this.sock.write('FORM '+[this.form.root,...this.form.nodes].join('\t')+'\n');
   if(this.il2cpp){
    const cmd=this.il2cpp.refresh();
@@ -162,9 +167,9 @@ class UnityTextPath{
    return;
   }
   const controls=this.drawCfg&&(!this.drawCfg.kemcoSprites||reset)?this.drawLine()+(this.kemco?.command()||''):'';this.sock.write('WANT '+this.wanted.replace(/\r?\n/g,'\x1f')+'\nHIDE '+(this.on?1:0)+'\n'+(reset?'WHEEL '+(this.wheel||0)+'\n':'')+controls);}
- drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed=0 zh=1'+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
+ drawLine(){const c=this.drawCfg;return 'DRAW roles='+(c.roles?1:0)+' embed=0 zh=1'+(c.unityBacklog?' unityBacklog=1':'')+(c.kemcoSprites?' kemcoSprites=1':'')+'\n';}
  /* engine-draw: the switches (the plugin never draws MeguLit's text: embed=0 on the wire) */
- drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
+ drawConfig(cfg){if(this.stopped)return;if(this.il2cpp){this.push();return;}const c={roles:cfg?.roles===true,...(cfg?.unityBacklog===true?{unityBacklog:true}:{}),kemcoSprites:cfg?.kemcoSprites===true};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;if(this.kemco)UnityTextPath.prototype.negotiateKemco.call(this);if(this.sock){this.sock.write(this.drawLine());const command=this.kemco?.command();if(command)this.sock.write(command);}}
  blockSource(message,owner){return this.kemco.block(message,owner);}
  blockIl2CppSource(message,owner){return this.il2cpp?this.il2cpp.block(message,owner):true;}
  stopIl2CppSource(){return this.il2cpp?this.stop():null;}
@@ -191,7 +196,7 @@ class UnityTextPath{
  exited(code){if(code!==0&&!this.stopped&&!this.pluginResponded)this.onStartupFailure?.();if(this.canary&&this.armed)this.canary.exited('unity',code);}
  stop(){
   if(this.stopping)return this.stopping;let resolve,reject;this.stopping=new Promise((ok,no)=>{resolve=ok;reject=no;});const pending=this.stopping;pending.catch(()=>{if(this.stopping===pending)this.stopping=null;});
-  clearTimeout(this.formStartupTimer);this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false};
+  clearTimeout(this.formStartupTimer);this.clearBacklog();this.updateForm('off');this.stopped=true;this.il2cpp?.stop();clearInterval(this.sourceTimer);clearTimeout(this.legacyAlive);this.sourceCleanup?.();this.kemco.configure(false);this.on=false;this.drawCfg={roles:false};
   const s=this.sock,server=this.server;let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);if(error)reject(error);else resolve();};
   const timer=setTimeout(()=>{s?.destroy();finish(Error('READER_STOP_INCOMPLETE'));},2000);
   const close=()=>{if(!server?.listening){finish();return;}server.close(error=>finish(error));};

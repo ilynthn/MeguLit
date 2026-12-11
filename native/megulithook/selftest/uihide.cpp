@@ -11,6 +11,7 @@
 // header from before it, build with /DUIHIDE_BEFORE_NAMES (the entries the engine file calls did not exist and it made no such
 // calls): the name plate cases fail there, the plate is still drawn.
 #include <windows.h>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -27,7 +28,11 @@ struct MonoString { void *klass, *monitor; int length; wchar_t chars[64]; };
 static std::vector<ThreadParam> on; // the streams the bridge switched on
 bool check_embed_able(const ThreadParam &tp) { for (auto &t : on) if (t == tp) return true; return false; }
 static int lateLogs = 0;
-namespace Msg { void Log(const char *f, ...) { if (strstr(f, "ToMe_UIHIDE late")) lateLogs++; } }
+static std::vector<std::wstring> wire; // the lines the hook says to the bridge on the choice wire (ToMe_NANICHOICE ...)
+namespace Msg {
+  void Log(const char *f, ...) { if (strstr(f, "ToMe_UIHIDE late")) lateLogs++; }
+  void Log(const wchar_t *f, ...) { wchar_t line[600]; va_list a; va_start(a, f); _vsnwprintf_s(line, _TRUNCATE, f, a); va_end(a); wire.push_back(line); }
+}
 // What the engine file tells the hide after a set_text went out: which stream it went out on. A header from before the fix has no
 // such entry and its engine file made no such call; this stand-in (any arguments, does nothing) is what is called then.
 namespace Il2cppUiHide { inline void Sent(...) {} }
@@ -49,13 +54,17 @@ namespace Il2cppUiHide {
 // klass / slots: what UnityRoles.h reads (the object's class with its named reference fields, the fields' values);
 // tmp / textAlpha: a TextMeshPro text has an alpha of its own (TMP_Text.alpha) besides its renderer
 struct Klass { const char *ns, *name; Klass *parent; const char *fields[4]; };
-struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; Klass *klass; void *slots[4]; bool tmp; float textAlpha; bool stripped; float colour[4]; };
+struct Obj { int kind; float alpha; Obj *renderer, *transform, *parent, *gameObject; MonoString name; Klass *klass; void *slots[4]; bool tmp; float textAlpha; bool stripped; float colour[4];
+  // a label's place (UnityChoiceText.h): its rectangle and transform, its canvas, font size (an int in uGUI, a float in TextMeshPro), alignment
+  float rect[4]; float matrix[16]; Obj *canvas; int renderMode; int fontPoints; float fontSize; int alignment; float preferredWidth; bool active; };
 enum { Component = 1, Renderer, Transform, GameObject };
 static float boxed;
 static void *ClassOf(void *o) { return o; }
 static void *Parent(void *) { return nullptr; }
 static void *Method(void *obj, const char *name, int) { // the name is the method; unknown names do not exist
-  static const char *known[] = {"get_canvasRenderer", "GetAlpha", "SetAlpha", "get_transform", "get_parent", "get_gameObject", "get_name", "SetVerticesDirty"};
+  static const char *known[] = {"get_canvasRenderer", "GetAlpha", "SetAlpha", "get_transform", "get_parent", "get_gameObject", "get_name", "SetVerticesDirty",
+                                "get_rectTransform", "get_rect", "get_localToWorldMatrix", "get_canvas", "get_rootCanvas", "get_renderMode", "get_fontSize",
+                                "get_alignment", "get_preferredWidth", "get_isActiveAndEnabled", "get_width", "get_height"};
   for (auto k : known) if (!strcmp(k, name)) return (void *)k;
   static const char *text[] = {"get_alpha", "set_alpha"}, *colour[] = {"get_color", "set_color"};
   if (((Obj *)obj)->tmp && !((Obj *)obj)->stripped) for (auto k : text) if (!strcmp(k, name)) return (void *)k;
@@ -64,6 +73,18 @@ static void *Method(void *obj, const char *name, int) { // the name is the metho
 }
 static void *Invoke(const void *method, void *obj, void **args, void **exc) {
   *exc = nullptr; auto o = (Obj *)obj; const char *m = (const char *)method;
+  static int screen[2] = {800, 600};
+  if (!strcmp(m, "get_width")) return &screen[0];
+  if (!strcmp(m, "get_height")) return &screen[1];
+  if (!strcmp(m, "get_rectTransform") || !strcmp(m, "get_rootCanvas")) return o;
+  if (!strcmp(m, "get_rect")) return o->rect;
+  if (!strcmp(m, "get_localToWorldMatrix")) return o->matrix;
+  if (!strcmp(m, "get_canvas")) return o->canvas;
+  if (!strcmp(m, "get_renderMode")) return &o->renderMode;
+  if (!strcmp(m, "get_fontSize")) return o->tmp ? (void *)&o->fontSize : (void *)&o->fontPoints;
+  if (!strcmp(m, "get_alignment")) return &o->alignment;
+  if (!strcmp(m, "get_preferredWidth")) return &o->preferredWidth;
+  if (!strcmp(m, "get_isActiveAndEnabled")) return &o->active;
   if (!strcmp(m, "get_canvasRenderer")) return o->renderer;
   if (!strcmp(m, "GetAlpha")) { boxed = o->alpha; return &boxed; }
   if (!strcmp(m, "SetAlpha")) { o->alpha = *(float *)args[0]; return nullptr; }
@@ -105,6 +126,7 @@ static Klass TextClass{"UnityEngine.UI", "Text"}, TmpBase{"TMPro", "TMP_Text"}, 
 static Klass UtageWindow{"Utage", "AdvUguiMessageWindow", nullptr, {"text", "textPro", "nameText", "nameTextPro"}};
 static Klass GameWindow{"Game", "MyMessageWindow", &UtageWindow}; // a game's own subclass keeps the framework's fields
 static Klass UtageNovelText{"Utage", "TextMeshProNovelText", nullptr, {"textMeshPro"}};
+static Klass UtageSelection{"Utage", "AdvUguiSelection", nullptr, {"text", "textMeshPro"}};
 
 struct Text { Obj component, renderer, transform, object; };
 static void Make(Text &t, const wchar_t *name, Obj *window) {
@@ -334,5 +356,91 @@ int main() {
   Il2cppUiHide::Frame(); Il2cppUiHide::Frame();
   Check(plateA.renderer.alpha == 1.f, "the detach gives the name plate back and frames after it do not hide it again");
   Reset();
+
+  // ---- the choice labels (UnityChoiceText.h): told on the choice wire with their place; hidden only when the diff asks
+  using UnityChoiceText::Estimate;
+  // 16. the estimate: two full-width characters centred in a 200 x 40 label at 20 units are two cells of one em around the middle
+  {
+    auto cells = Estimate(L"はい", {-100, -20, 200, 40}, 20, 0, 1, 1);
+    Check(cells.size() == 2 && cells[0].x0 == -20 && cells[0].x1 == 0 && cells[1].x1 == 20 && cells[0].y0 == -10 && cells[0].y1 == 10, "estimate: centred text, one em per full-width character");
+    cells = Estimate(L"<b>OK</b> 了", {0, 0, 100, 30}, 20, 0, 0, 0);
+    Check(cells.size() == 4 && cells[0].x0 == 0 && cells[0].x1 == 10 && cells[3].x0 == 30 && cells[3].x1 == 50 && cells[0].y1 == 30, "estimate: tags are no characters, half-width takes half an em, top left");
+    cells = Estimate(L"はい", {0, 0, 100, 30}, 20, 30, 2, 2);
+    Check(cells.size() == 2 && cells[0].x0 == 70 && cells[1].x1 == 100 && cells[0].y0 == 0, "estimate: the preferred width scales the cells, right and bottom aligned");
+    int h = -1, v = -1;
+    UnityChoiceText::Alignment(true, 0x202, h, v); bool ok = h == 1 && v == 1;
+    UnityChoiceText::Alignment(false, 5, h, v); ok = ok && h == 2 && v == 1;
+    Check(ok, "alignment: TextMeshPro's flags and uGUI's anchor give the same start / middle / end");
+  }
+  // 17. Utage's option: AdvUguiSelection.Init runs (the owner is met), then the label's text is set
+  const int SelectionRow = 3;
+  Obj canvas{}, selection{}, screenClass{};
+  Text option;
+  auto choice = [&] {
+    Reset(); wire.clear(); while (!Il2cppUiHide::Choices.empty()) Il2cppUiHide::ChoiceDrop(0); wire.clear();
+    Il2cppUiHide::ScreenClass = &screenClass; Il2cppUiHide::ChoiceNext = 0;
+    Make(option, L"Text", &otherT);
+    Obj &c = option.component;
+    const float rect[4] = {-100, -20, 200, 40}, identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 400, 300, 0, 1};
+    memcpy(c.rect, rect, sizeof rect); memcpy(c.matrix, identity, sizeof identity);
+    c.canvas = &canvas; c.fontPoints = 20; c.preferredWidth = 40; c.alignment = 4; c.active = true;
+    selection = Obj{}; selection.klass = &UtageSelection; selection.slots[0] = &c;
+    on.push_back(dialogue);
+  };
+  auto said = [&](const wchar_t *part) { for (auto &l : wire) if (l.find(part) != std::wstring::npos) return true; return false; };
+  wchar_t id[32]; swprintf_s(id, L"%p", (void *)&option.component);
+  InterlockedExchange(&Il2cppUiHide::ChoiceBoxes, 1);
+  choice();
+  Il2cppUiHide::Met(&selection, SelectionRow);
+  Il2cppUiHide::ChoiceSet(&option.component, L"はい", 2);
+  Check(wire.size() == 1 && wire[0] == std::wstring(L"ToMe_NANICHOICE add\t55\t") + id + L"\tはい", "an option's text is told once, on the panel of the game's options");
+  Il2cppUiHide::Frame();
+  Check(said((std::wstring(L"ToMe_NANICHOICE box\t55\t") + id + L"\t800\t600\t300,280,500,320\t20\t0\t2\t380,290,400,310;400,290,420,310").c_str()), "its place: the label's rectangle and one box per character on screen");
+  Check(option.renderer.alpha == 1.f, "reported only: the label is drawn by the game");
+  size_t lines = wire.size(); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(wire.size() == lines, "a label that did not move is not told again");
+  Il2cppUiHide::ChoiceSet(&button.component, L"設定", 2);
+  Check(wire.size() == lines, "a text no framework row names as an option is not told");
+  option.component.active = false; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(said((std::wstring(L"ToMe_NANICHOICE remove\t55\t") + id).c_str()) && said(L"ToMe_NANICHOICE clear\t55"), "a label the game switched off is taken back, and the panel with the last one");
+
+  // 18. draw.unityChoiceHide: the label draws nothing while the dialogue stream is switched on, and comes back with it
+  InterlockedExchange(&Il2cppUiHide::ChoiceHide, 1);
+  choice();
+  Make(line, L"Text", &windowT);
+  Il2cppUiHide::Met(&selection, SelectionRow);
+  Il2cppUiHide::ChoiceSet(&option.component, L"はい", 2);
+  Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 0.f, "hide mode also covers choices before the first dialogue");
+  WriteText(line, dialogue, true); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 0.f, "with the dialogue hidden, the option's label draws nothing");
+  Check(said(L"ToMe_NANICHOICE box"), "and its place is still told, for the reader to draw it there");
+  option.component.preferredWidth = 400; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f && said(L"ToMe_NANICHOICE lost"), "a wrapped option keeps the game's label when single-line boxes no longer fit");
+  on.clear(); Il2cppUiHide::ChoiceHide = 0; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f, "switched off: the label is drawn again");
+  // 19. a label Naninovel's own reader tells: hidden the same way, never told a second time
+  choice();
+  Make(line, L"Text", &windowT);
+  WriteText(line, dialogue, true);
+  Il2cppUiHide::ChoiceHide = 1; Il2cppUiHide::ChoiceLabel(&option.component, &selection, L"A", L"yes"); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 0.f && said(L"ToMe_NANICHOICE covered"), "a label another reader places is hidden with the dialogue and not told again");
+  option.component.active = false; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f && said(L"ToMe_NANICHOICE uncovered") && Il2cppUiHide::Choices.empty(), "it is given back when the game switches it off");
+  InterlockedExchange(&Il2cppUiHide::ChoiceHide, 0);
+  InterlockedExchange(&Il2cppUiHide::ChoiceBoxes, 0);
+  choice();
+  Il2cppUiHide::Met(&selection, SelectionRow);
+  Il2cppUiHide::ChoiceSet(&option.component, L"はい", 2); Il2cppUiHide::Frame();
+  Check(wire.empty() && option.renderer.alpha == 1.f, "the kernel default: nothing is told and nothing hidden");
+  Reset();
+  MakeTmp(tmpPlate, L"BacklogMessage", &panelAT);
+  Il2cppUiHide::BacklogHide = 1;
+  Check(Il2cppUiHide::CoverBacklog(&tmpPlate.component) && tmpPlate.component.textAlpha == 0.f, "the measured history label draws nothing");
+  Il2cppUiHide::ReleaseBacklog();
+  Check(tmpPlate.component.textAlpha == 1.f, "a history label outside the viewport is restored");
+  tmpPlate.component.textAlpha = 0.f;
+  Check(!Il2cppUiHide::CoverBacklog(&tmpPlate.component), "inactive history labels are not copied to the reader");
+  Il2cppUiHide::BacklogHide = 0;
   return failures;
 }

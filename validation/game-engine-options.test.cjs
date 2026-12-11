@@ -17,6 +17,25 @@ function library(){
  return {root,games};
 }
 
+test('untested in-place options start off for both Unity titles, Ricordo and Tyrano and can be enabled per game',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const cases=[
+  ['unity','制服カノジョ3','SEIFUKU3',['choice','log']],
+  ['unity','魔法少女ノ魔女裁判','manosaba',['choice','log']],
+  ['artemis','ピオフィオーレの晩鐘 -Ricordo-','Ricordo',['log']],
+  ['tyrano','V4 fixture','Tyrano',['log']],
+ ];
+ for(const [engine,title,name,ids] of cases){
+  const executable=path.join(root,name+'.exe');fs.writeFileSync(executable,name);
+  const game={engine,title,executable};
+  const read=async()=>Object.fromEntries((await options.read(root,game)).options.filter(o=>ids.includes(o.id)).map(o=>[o.id,o.on]));
+  const values=on=>Object.fromEntries(ids.map(id=>[id,on]));
+  assert.deepEqual(await read(),values(false),title+' before opting in');
+  await options.save(root,game,values(true));assert.deepEqual(await read(),values(true),title+' after opting in');
+  await options.save(root,game,values(false));assert.deepEqual(await read(),values(false),title+' after switching off');
+ }
+});
+
 test('a switch is stored for this exe only and the running profile takes it',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  assert.deepEqual(await options.read(root,games.kirikiri),{engine:'kirikiri',options:[{id:'name',on:false,name:true},{id:'log',on:false,name:false}]});

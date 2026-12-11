@@ -13,7 +13,7 @@ static void *Class(const char *assembly,const char *ns,const char *name) {
   return g_monoil2cpp->get_class_pointer(assembly,ns,name,true);
 }
 struct Classes {
-  void *button, *tmp=Class("Unity.TextMeshPro","TMPro","TMP_Text"),
+  void *button,*backlog, *tmp=Class("Unity.TextMeshPro","TMPro","TMP_Text"),
        *info=Class("Unity.TextMeshPro","TMPro","TMP_TextInfo"),
        *character=Class("Unity.TextMeshPro","TMPro","TMP_CharacterInfo"),
        *canvas=Class("UnityEngine.UIModule","UnityEngine","Canvas"),
@@ -24,7 +24,7 @@ struct Classes {
        *component=Class("UnityEngine.CoreModule","UnityEngine","Component"),
        *scroll=Class("UnityEngine.UI","UnityEngine.UI","ScrollRect"),
        *selectable=Class("UnityEngine.UI","UnityEngine.UI","Selectable");
-  explicit Classes(const char *assembly):button(Class(assembly,"Naninovel.UI","ChoiceHandlerButton")) {}
+  explicit Classes(const char *assembly):button(Class(assembly,"Naninovel.UI","ChoiceHandlerButton")), backlog(Class(assembly,"Naninovel.UI","BacklogMessageUI")) {}
 };
 static struct {
   const void *(*type)(void *);
@@ -69,6 +69,7 @@ struct Button {
   std::wstring text,signature;
   uintptr_t button=0,label=0;
   Layout layout{};
+  bool placeable=false;
   void forget(){
     if(button)meta.release(button);
     if(label)meta.release(label);
@@ -82,6 +83,8 @@ struct Panel {
   std::map<std::wstring,Button> buttons;
 };
 static std::map<void*,Panel> panels; // All panel events and canvas callbacks run on the Unity UI thread.
+// UnityEngine.cpp: told each label whose place was reported (draw.unityChoiceHide draws it at alpha 0, Il2cppUiHide.h ChoiceLabel)
+static void (*LabelPlaced)(void *label,void *panel,const std::wstring &id,const std::wstring &caption)=nullptr;
 static bool enabled;
 static void Added(void *self,const std::wstring &id,const std::wstring &text){
   if(!enabled)return;
@@ -177,9 +180,11 @@ static bool Report(void *panel,const std::wstring &id,Button &entry,void *button
   int size=em.b-em.t;
   if(size<=0)return false;
   bool hasInk=false;
+  entry.placeable=count<=200&&bounds.l>=0&&bounds.t>=0&&bounds.r<=sw&&bounds.b<=sh;
   for(int i=0;i<count;++i){
     char *ch=first+i*stride;
     Box b=GlyphBox(projection,textMatrix,ch);
+    if(b.r<=b.l||b.b<=b.t||b.l<0||b.t<0||b.r>sw||b.b>sh) entry.placeable=false;
     glyphs.push_back(Numbers(b));
     hasInk|=b.r>b.l&&b.b>b.t;
   }
@@ -210,6 +215,7 @@ static Layout Placement(void *button,void *label){
   return layout;
 }
 #include "NaninovelCatalogGeometry.h"
+#include "NaninovelBacklogGeometry.h"
 static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
   // Unity invokes this for every canvas render. Sample only transform values
   // on the existing cadence. A stationary panel never walks children or glyphs.
@@ -217,6 +223,7 @@ static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
   auto now=GetTickCount64();if(now<nextCheck)return;
   nextCheck=now+80;
   Catalog::Tick(now);
+  Backlog::Tick(now);
   if(panels.empty())return;
   int sw=Value<int>(Call(screenWidth,nullptr)),sh=Value<int>(Call(screenHeight,nullptr));
   if(sw<=0||sh<=0)return;
@@ -248,9 +255,9 @@ static void Render(hook_context *,HookParam *,TextBuffer *,uintptr_t *){
       void *label=entry.label?meta.target(entry.label):nullptr;
       if(button&&label){
         auto layout=Placement(button,label);
-        if(!discover&&!resized&&layout==entry.layout)continue;
+        if(!discover&&!resized&&layout==entry.layout){if(layout.active&&entry.placeable&&!entry.signature.empty()&&LabelPlaced)LabelPlaced(label,self,item.first,entry.text);continue;}
         entry.layout=layout;
-        if(layout.active&&Report(self,item.first,entry,button,label,sw,sh))continue;
+        if(layout.active&&Report(self,item.first,entry,button,label,sw,sh)){if(entry.placeable&&LabelPlaced)LabelPlaced(label,self,item.first,entry.text);continue;}
       }
       if(!entry.signature.empty()){
         entry.signature.clear();
@@ -288,6 +295,7 @@ static void Install(HMODULE module,const Classes &c){
   if(!children||!render||!stateGetter||!screenWidth||!screenHeight)return;
   buttonType=meta.typeObject(meta.type(c.button));textType=meta.typeObject(meta.type(c.tmp));
   Catalog::Install(module,c);
+  Backlog::Install(c.backlog,c);
   HookParam hp{};hp.address=*(uintptr_t*)render;hp.text_fun=Render;hp.type=USING_STRING|CODEC_UTF16|NO_CONTEXT;
   enabled=hp.address&&NewHook(hp,"Naninovel:ChoiceCanvasLayout");
 }

@@ -32,3 +32,8 @@ test('制服カノジョ3: the name box sent with the line is the speaker, never
 test('other engines keep the kernel default',()=>{
  assert.equal(P.profileFor({}).source.scriptNameLines,false);
  for(const e of ['unity','kirikiri','artemis','yuris'])assert.equal(P.profileFor({engine:e,exe:'D:/x/other.exe'}).source.scriptNameLines,false,e);});
+
+test('制服カノジョ3 keeps the speaker when the library still reports an old engine',()=>{
+ const old=profile('kirikiri');
+ assert.deepEqual(lines([ROWS[1].text+'\nゆい'],old),[[ROWS[1].text,'ゆい']]);
+});

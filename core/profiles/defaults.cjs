@@ -325,6 +325,8 @@ module.exports={
      which component is the name plate: native/megulithook/UnityRoles.h). Only while the user's 名字牌也换成 MeguLit 的字 is on
      (core/name-plate.cjs turns it off otherwise). false = the kernel: the game's name plate stays as the game draws it */
   unityNameHide:false,
+  unityChoiceHide:false,
+  unityBacklog:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
@@ -338,6 +340,7 @@ module.exports={
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the
      game's own. false = the kernel: names and choices stay the game's, annotated beside */
   webUiHide:false,
+  tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the
      message from MeguLit's answer, so the answer may have any length and the dialogue box, the name split off the message and the
@@ -384,6 +387,7 @@ module.exports={
      core/engine-text-rows.cjs); probe only reports what a layer holds, to find a game's layers when it is adapted. [] = the
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
+  artemisBacklog:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,
