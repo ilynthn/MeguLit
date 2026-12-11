@@ -564,6 +564,9 @@ namespace
       {
         if (il2cpp) NaninovelChoices::Install(module);
         NaninovelChoices::Geometry::LabelPlaced = Il2cppUiHide::ChoiceLabel;
+        NaninovelChoices::Geometry::Backlog::asked = Il2cppUiHide::BacklogOn;
+        NaninovelChoices::Geometry::Backlog::cover = Il2cppUiHide::CoverBacklog;
+        NaninovelChoices::Geometry::Backlog::retain = Il2cppUiHide::KeepBacklog;
         patch_fun = []()
         { g_monoil2cpp->ensure_tmp_font_loaded(); };
         runtime.release();

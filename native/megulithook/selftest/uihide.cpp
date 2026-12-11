@@ -423,7 +423,7 @@ int main() {
   choice();
   Make(line, L"Text", &windowT);
   WriteText(line, dialogue, true);
-  Il2cppUiHide::ChoiceHide = 1; Il2cppUiHide::ChoiceLabel(&option.component, &selection, L"A"); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Il2cppUiHide::ChoiceHide = 1; Il2cppUiHide::ChoiceLabel(&option.component, &selection, L"A", L"yes"); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 0.f && said(L"ToMe_NANICHOICE covered"), "a label another reader places is hidden with the dialogue and not told again");
   option.component.active = false; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 1.f && said(L"ToMe_NANICHOICE uncovered") && Il2cppUiHide::Choices.empty(), "it is given back when the game switches it off");
@@ -434,5 +434,13 @@ int main() {
   Il2cppUiHide::ChoiceSet(&option.component, L"はい", 2); Il2cppUiHide::Frame();
   Check(wire.empty() && option.renderer.alpha == 1.f, "the kernel default: nothing is told and nothing hidden");
   Reset();
+  MakeTmp(tmpPlate, L"BacklogMessage", &panelAT);
+  Il2cppUiHide::BacklogHide = 1;
+  Check(Il2cppUiHide::CoverBacklog(&tmpPlate.component) && tmpPlate.component.textAlpha == 0.f, "the measured history label draws nothing");
+  Il2cppUiHide::ReleaseBacklog();
+  Check(tmpPlate.component.textAlpha == 1.f, "a history label outside the viewport is restored");
+  tmpPlate.component.textAlpha = 0.f;
+  Check(!Il2cppUiHide::CoverBacklog(&tmpPlate.component), "inactive history labels are not copied to the reader");
+  Il2cppUiHide::BacklogHide = 0;
   return failures;
 }

@@ -66,12 +66,12 @@ function choice(hooks,panels,m){
  }else if(m.event==='lost'){
   const button=panel.buttons.get(m.id);
   if(!button)return;
-  delete button.box;delete button.parts;delete button.covered;
+  delete button.box;delete button.parts;
  }else if(m.event==='remove')panel.buttons.delete(m.id);
  else if(m.event==='clear')panel.buttons.clear();
  else {
   panel.visible=m.event==='show';
-  if(!panel.visible)for(const button of panel.buttons.values()){delete button.box;delete button.parts;delete button.covered;}
+  if(!panel.visible)for(const button of panel.buttons.values()){delete button.box;delete button.parts;}
  }
  if(panel.visible&&!panel.buttons.size)panels.delete(m.panel);
  const buttons=[];

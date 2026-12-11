@@ -65,19 +65,23 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 
 | 框架 | 选项文字的组件 | 选项怎么藏、谁来画 | 回想文字的组件 | 回想 |
 |---|---|---|---|---|
-| Utage | `AdvUguiSelection.text`（uGUI）/ `textMeshPro` → `TextMeshProNovelText.textMeshPro` | 组件透明度 0，按钮和点击区域不动；文字和逐字位置经已有的选项通道交给阅读层画在原位（`hookGlyphExtra` → `OverlayPlacement.extras`，kind 'o'） | `AdvUguiBacklog.text` / `textMeshProLogText`，名字 `characterName` / `textMeshProCharacterName`；全屏回想 `AdvUguiBacklogManager.fullScreenLogText` | 等共用的回想通道，在那之前不在源头隐藏 |
-| Naninovel | `ChoiceHandlerButton` 下的 TextMeshPro 标签（`NaninovelChoices.h` 已在读它的字形框） | 同上，位置用 TextMeshPro 的真实字形框 | `BacklogMessageUI` 下的消息文字和作者文字（由 `SetText` / `SetAuthor` 经事件设置） | 同上 |
-| Fungus | `MenuDialog.cachedButtons` 各按钮下的文字 | 未做，本机无样本 | `NarrativeLogMenu.narrativeLogView` 下的文字 | 同上 |
+| Utage | `AdvUguiSelection.text`（uGUI）/ `textMeshPro` → `TextMeshProNovelText.textMeshPro` | 组件透明度 0，按钮和点击区域不动；文字和逐字位置经已有的选项通道交给阅读层画在原位（`hookGlyphExtra` → `OverlayPlacement.extras`，kind 'o'） | `AdvUguiBacklog.text` / `textMeshProLogText`，名字 `characterName` / `textMeshProCharacterName`；全屏回想 `AdvUguiBacklogManager.fullScreenLogText` | Mono 插件按实际字形上报，见下文 |
+| Naninovel | `ChoiceHandlerButton` 下的 TextMeshPro 标签（`NaninovelChoices.h` 已在读它的字形框） | 同上，位置用 TextMeshPro 的真实字形框 | `BacklogMessageUI` 下的消息文字和作者文字（由 `SetText` / `SetAuthor` 经事件设置） | IL2CPP 从 ScrollRect 可见区内的 TMP 字形上报回想行 |
+| Fungus | `MenuDialog.cachedButtons` 各按钮下的文字 | 未做，本机无样本 | `NarrativeLogMenu.narrativeLogView` 下的文字 | 尚未接入 |
 
-选项这一步在后续 PR 里做（分支 `t3/unity-choice-embed`）：原位通道的逐字框入口由 Artemis 的 #2018 提供，等它合并后再开。在那之前选项维持现状：由阅读层在游戏的选项旁加注音和译文，游戏自己画选项文字。回想由游戏自己画（Naninovel 的回想面板打开时阅读层收起）。
+`draw.unityChoiceHide` 默认关闭。启用后，阅读层收到字框和组件隐藏确认才原位画选项。Utage 使用可完整放入标签的一行文字，按实际首选宽度分配字框。Naninovel 使用 TextMeshPro 排出的字框。点击区域由游戏按钮保有。
+
+Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取上表的正文和作者字段，比较实际字形与标签内容，检查屏幕和矩形裁剪区。全部可见且能完整定位的标签才会交给阅读层。离开可见区或关闭隐藏后恢复原透明度。魔法少女ノ魔女裁判（魔法少女的魔女审判）的 IL2CPP 回想正文通过预制体的 `onMessageChanged` 调用 `NaninovelTMProText.set_text`，作者另在 `_authorLabel` 中，滚动裁剪和停用时机仍未实机验证。
+
+制服カノジョ3（制服女友3）的 Seed 启用 `source.scriptNameLines`。即使游戏库保留旧引擎标记，已绑定的剧本也可将同一文本流末尾的人物名与正文分开。
 
 ## 逐版本表
 
 | 游戏 | 可执行文件 SHA-256 | Unity | 运行时 | 框架 | 正文隐藏 | 名字框 | 选项 | 回想 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
 | 星空鉄道とシロの旅（星空列车与白的旅行） | `515f47e4…c1c9` | 2020.3.12 | IL2CPP x86 | Utage 3，uGUI | `draw.unityUiHide`：CanvasRenderer cull | 随正文一起藏（同一模块） | 阅读层标注 | 未处理 | 正文与名字此前实机通过（`Il2cppUiHide.h` 里 12-01、12-03 的记录）；本次改动后待复测 |
-| 制服カノジョ3 | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 阅读层标注 | 未处理 | 待实机 |
-| 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | `NaninovelChoices` 屏幕框 + 阅读层标注 | 回想打开时阅读层收起 | 待实机 |
+| 制服カノジョ3（制服女友3） | `6ea50577…9faf` | 6000.0.59f2 | Mono x64 | Utage 4，TextMeshPro | 写回透明色，另有 Mono 插件的透明度隐藏 | `draw.unityNameHide`，读码表 `nameTextPro` | 已定位的单行标签原位显示 | Mono 文字组件逐字框 | 待实机 |
+| 魔法少女ノ魔女裁判（魔法少女的魔女审判） | `8bccd541…c5be` | 6000.0.48 | IL2CPP x64 | Naninovel（GIGA Creation 定制，`WitchTrialsTextPrinterPanel`） | 打印机钩子写回（`HideNaninovel`） | `draw.unityNameHide`；这部的名字牌由 `AuthorTextBuilder` 自己画，`authorNamePanel` 是否有值待实机 | 已定位且已隐藏的标签原位显示 | 阅读层按 TMP 行显示正文和作者 | 待实机 |
 | ひぐらしのなく頃に奉 各章（寒蝉鸣泣之时） | 见 `The Seed/unity/higurashi-hou-*` | 5.x | Mono | 07th `TextController`，独立 TextMeshPro（MeshRenderer） | `hide.textTarget:'unityTmp'`，MeshRenderer 关 | 游戏不画独立名字框 | 未读 | 未读 | 正文此前实机通过（HANDOFF-done #1525）；本次未改这条路径 |
 | レイジングループ（Raging Loop） | 原版 Assembly-CSharp `c4d74235…7314` | 2018.3.10 | Mono | KEMCO 自研 | 只读诊断（`draw.kemcoSprites`） | 未处理 | 未处理 | 未读 | 静态，未实机 |
 | 海沙风云 Far Away | `c4d35f7a…1c65` | 2019.4.29 | IL2CPP x64 | Fungus | 写回 | 读码表行按 Fungus 源码写成 | 未处理 | 未读 | 本机无样本，未实机 |
@@ -89,6 +93,8 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 |---|---|---|
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
 | `draw.unityNameHide` | false | 对话行被写回时，同一窗口的名字框不画 |
+| `draw.unityChoiceHide` | false | 已定位的 Utage / Naninovel 选项交给阅读层 |
+| `draw.unityBacklog` | false | Utage Mono、Naninovel IL2CPP 回想中完整可定位的标签交给阅读层 |
 | `draw.roles` | false；Utage 引擎层 true | 上报名字、选项、按钮的角色 |
 | `draw.engineTable` | null | 版本层：Naninovel 的命名空间、菜单调用点等 |
 | `hide.legacyUnityDialogue` | Unity 引擎层 true | 07th `TextController` 的旧版 TextMeshPro |

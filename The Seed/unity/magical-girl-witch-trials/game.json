@@ -26,7 +26,8 @@
   "draw": {
    "roles": false,
    "catalogFacingPages": true,
-   "unityChoiceHide": true
+   "unityChoiceHide": true,
+   "unityBacklog": true
   },
   "safeMode": {
    "effectJudge": false

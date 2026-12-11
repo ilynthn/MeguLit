@@ -27,6 +27,21 @@ test('Utage backlog rows follow their wrapped glyphs and disappear when the game
  assert.deepEqual(sent.filter(m=>m.type==='textPlaceExtra').at(-1).items,[]);
 });
 const unity=settings=>Profiles.apply(Profiles.profileFor({engine:'unity',exe:'Neutral.exe'}),settings,'test');
+test('Naninovel backlog uses the measured viewport while hiding is enabled and releases its rows on close',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const sent=[],control=[],placement=new OverlayPlacement({send:m=>sent.push(m)});
+ placement.on=true;placement.client=[800,600];
+ const h=Object.assign(Object.create(HookNative.prototype),{state:{},drawLog(){},emit(m){if(m.type==='hookGlyphExtra')placement.extras(this.state.hookGlyphExtras);}});
+ const draw=new ED.EngineDraw({profile:unity({draw:{unityBacklog:true}}),transport:{write(c){control.push(ED.krkrControlText(c));},stop(){}}});
+ draw.setHiding(true);
+ assert.match(control.at(-1)||'',/ unityBacklog=1/);
+ const prefix='ToMe_CHARS engine=unity line=3 hidden=';
+ h.charRects(prefix+'1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=1 rects=40,60,20,24 role=log id=Nlog:19_0 text=声');
+ assert.deepEqual(sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items.map(i=>[i.kind,i.text,i.rects]),[['b','声',[[40,60,20,24]]]]);
+ h.charRects(prefix+'0 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=0 rects= role=log id=Nlog: box=0,0,0,0 text=');
+ assert.deepEqual(sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items,[]);
+ draw.setHiding(false);assert.equal(draw.cfg.unityBacklog,undefined);
+});
 function hooksFor(profile){
  const events=[],asked=[];
  return {events,asked,windowState:{bound:true},wanted:true,state:{},profile,
