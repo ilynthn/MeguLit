@@ -118,6 +118,7 @@ const DOMAINS={
  'draw.unityChoiceHide':{bool:true},
  'draw.hideNames':{bool:true},
  'draw.backlogSignal':{bool:true},
+ 'draw.tyranoBacklog':{bool:true},
  'draw.webUiHide':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},

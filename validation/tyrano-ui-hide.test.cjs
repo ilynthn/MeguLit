@@ -40,6 +40,50 @@ async function rig(cfg){
 }
 const clear='rgba(0, 0, 0, 0)';
 
+domTest('V4 backlog draws the visible rows in place, moves with scrolling and restores the native menu',async()=>{
+ const r=await rig({log:true});
+ try{
+  await r.page.evaluate(()=>{
+   TYRANO.kag.version=460;
+   const menu=document.createElement('div');
+   menu.innerHTML='<div class="log_body" style="position:absolute;left:100px;top:80px;height:70px;overflow:auto;width:400px;font:20px/30px monospace"><b class="backlog_chara_name">あや</b>：<span class="backlog_text">最初の台詞</span><br><span class="backlog_text">次の台詞</span><br><span class="backlog_text">最後の台詞</span><br><br></div>';
+   menu.style.cssText='position:absolute;inset:0';document.body.append(menu);
+   TYRANO.kag.layer={getMenuLayer:()=>[menu]};
+  });
+  await r.settle();
+  assert.deepEqual(r.extras().map(e=>[e.kind,e.text]),[['b','あや'],['b','最初の台詞'],['b','次の台詞']]);
+  assert.equal(await r.colour('.backlog_text'),clear);
+  await r.page.evaluate(()=>document.querySelector('.log_body').scrollTop=45);await r.settle();
+  assert.ok(r.extras().some(e=>e.text==='最後の台詞'));
+  assert.ok(!r.extras().some(e=>e.text==='最初の台詞'));
+  await r.page.evaluate(()=>__megulitText.hide(false));await r.settle();
+  assert.deepEqual(r.extras(),[]);
+  assert.notEqual(await r.colour('.backlog_text'),clear);
+ }finally{await r.close();}
+});
+
+domTest('Tyrano V4 image-backed glink and inline link keep their click targets while the reader owns their labels',async()=>{
+ const r=await rig({roles:true,uiHide:true,names:true});
+ try{
+  await r.page.evaluate(()=>{
+   TYRANO.kag.version=460;
+   const base=document.querySelector('.tyrano_base'),line=document.querySelector('#active');
+   line.innerHTML='行き先：<span data-event-tag="link">駅前</span>';
+   const button=document.createElement('div');button.className='button_graphic';button.dataset.eventTag='glink';
+   button.textContent='帰宅';button.style.cssText='position:absolute;left:100px;top:50px;width:160px;height:32px;background:red';
+   button.onclick=()=>window.chosen=true;base.append(button);
+  });
+  await r.settle();
+  assert.deepEqual(r.extras().filter(e=>e.kind==='o').map(e=>e.text).sort(),['帰宅','駅前']);
+  assert.equal(await r.colour('.button_graphic'),clear);
+  await r.page.locator('.button_graphic').click();
+  assert.equal(await r.page.evaluate(()=>chosen),true);
+  await r.page.evaluate(()=>__megulitText.hide(false));await r.settle();
+  assert.notEqual(await r.colour('.button_graphic'),clear);
+  assert.deepEqual(r.extras(),[]);
+ }finally{await r.close();}
+});
+
 domTest('hidden original: the name area and the choices show no text from their first frame; the reader draws them in place',async()=>{
  const r=await rig({roles:true,uiHide:true,names:true});
  try{

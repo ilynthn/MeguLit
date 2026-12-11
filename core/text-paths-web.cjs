@@ -42,6 +42,7 @@ const PAGE_SCRIPT=String.raw`(function(){
  function send(o){try{window.__megulitReport(JSON.stringify(o));}catch(e){}}
  function norm(s){return String(s||'').replace(/[\s　]+/g,'');}
  function kag(){var k=window.TYRANO&&window.TYRANO.kag;return k&&k.stat&&typeof k.getMessageInnerLayer==='function'?k:null;}
+ function connected(el){return !!(el&&(typeof el.isConnected==='boolean'?el.isConnected:document.documentElement.contains(el)));}
  function tyrano(el){return !!(kag()||el&&el.closest('.tyrano_base,#tyrano_base'));}
  function painted(el){try{for(var p=el;p;p=p.parentElement){var cs=getComputedStyle(p);if(cs.visibility==='hidden'||cs.visibility==='collapse'||cs.display==='none'||+cs.opacity===0)return false;}return true;}catch(e){return false;}}
  function visible(el){try{var r=el.getBoundingClientRect();return r.width>=4&&r.height>=4&&painted(el);}catch(e){return false;}}
@@ -51,22 +52,23 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(tyrano(p)){if(p.closest('.stroke,.dummy')&&p.closest('.char'))return 2;if(body&&(p.closest(UI_TEXT)||names.some(function(a){return a&&a.contains(p);})))return 2;}return 1;}});}
  function textOf(el,body){var out='',w=walker(el,body!==false);for(var n;(n=w.nextNode());)out+=n.data;return out;}
  function firstOf(el){var w=walker(el,true),n;while((n=w.nextNode()))if(norm(n.data))return n;return null;}
- function menuOpen(){var k=kag();if(!k||!k.layer||typeof k.layer.getMenuLayer!=='function')return false;try{var j=k.layer.getMenuLayer(),m=j&&(typeof j.get==='function'?j.get(0):j[0]);return !!(m&&m.isConnected&&m.children.length&&visible(m));}catch(e){return true;}}
+ function menuOpen(){var k=kag();if(!k||!k.layer||typeof k.layer.getMenuLayer!=='function')return false;try{var j=k.layer.getMenuLayer(),m=j&&(typeof j.get==='function'?j.get(0):j[0]);return !!(connected(m)&&m.children.length&&visible(m));}catch(e){return true;}}
  function pick(){
-  var k=kag();if(k){if(menuOpen())return null;try{var own=k.getMessageInnerLayer(),el=own&&(typeof own.get==='function'?own.get(0):own[0]);return el&&el.isConnected&&visible(el)&&norm(textOf(el))?el:null;}catch(e){return null;}}
+  var k=kag();if(k){if(menuOpen())return null;try{var own=k.getMessageInnerLayer(),el=own&&(typeof own.get==='function'?own.get(0):own[0]);return connected(el)&&visible(el)&&norm(textOf(el))?el:null;}catch(e){return null;}}
   for(var i=0;i<KNOWN.length;i++){var list;try{list=document.querySelectorAll(KNOWN[i]);}catch(e){continue;}for(var j=list.length-1;j>=0;j--){var el=list[j];if(visible(el)&&norm(textOf(el)))return el;}}
   var want=norm(S.wanted);if(want.length<2)return null;
   var best=null,bestLen=1e9,all=document.body?document.body.getElementsByTagName('*'):[];
   for(var k=0;k<all.length&&k<20000;k++){var e=all[k];if(/^(SCRIPT|STYLE|RT|RP|HTML|BODY)$/.test(e.tagName))continue;var t=norm(e.textContent);if(t.length<want.length||t.length>=bestLen)continue;
    if(t.indexOf(want)>=0||want.indexOf(t)===0&&t.length>=Math.min(want.length,4)){var tt=norm(textOf(e));if((tt.indexOf(want)>=0||want.indexOf(tt)===0)&&visible(e)){best=e;bestLen=t.length;}}}
   return best;}
- function ensureStyle(){if(S.style&&S.style.isConnected)return;S.style=document.createElement('style');S.style.setAttribute('data-megulit','hide');
+ function ensureStyle(){if(connected(S.style))return;S.style=document.createElement('style');S.style.setAttribute('data-megulit','hide');
   S.style.textContent='[data-megulit-hide],[data-megulit-hide] *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke-color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important}';
   (document.head||document.documentElement).appendChild(S.style);}
  /* draw.webUiHide (core/web-ui-text.cjs): while the original is hidden, the engine's name areas and choice buttons draw their text
     transparent too, from the moment they exist (one rule on a flag of <html>, no scan in between); the buttons, their pictures and
     their clicks stay the game's. The reader draws the text in place from the reported character boxes. */
- var UI_HIDE='.chara_name_area,.glink_button';
+ var CHOICES='.glink_button,[data-event-tag="glink"],[data-event-tag="link"]';
+ var UI_HIDE='.chara_name_area,'+CHOICES;
  function uiHiding(){return S.on&&S.cfg.roles&&S.cfg.uiHide;}
  /* the name area only with the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs: cfg.names); the glink choices with draw.webUiHide alone */
  function uiNames(){return uiHiding()&&S.cfg.names===true;}
@@ -79,7 +81,7 @@ const PAGE_SCRIPT=String.raw`(function(){
  function transparent(c){var m=/rgba?\(([^)]*)\)/.exec(c||'');if(!m)return c==='transparent';var p=m[1].split(/[ ,\/]+/).filter(Boolean);return p.length>=4&&+p[3]===0;}
  function fits(m){if(!m||!m.rects.length||m.text.length>4000||m.rects.length>4000)return false;var cs=Array.from(m.text.replace(/\n/g,''));return cs.length===m.rects.length&&cs.every(function(c){var cp=c.codePointAt(0);return cp<0xd800||cp>0xdfff;});}
  function measure(el,body){
-  if(!el||!el.isConnected)return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&el.hasAttribute('data-megulit-hide'):uiHiding()&&!!el.closest(uiNames()?UI_HIDE:'.glink_button'),prevTop=null,w=walker(el,body);
+  if(!connected(el))return null;var dpr=window.devicePixelRatio||1,rects=[],text='',hidden=body?S.on&&el.hasAttribute('data-megulit-hide'):el.hasAttribute('data-megulit-logrow')||uiHiding()&&!!el.closest(uiNames()?UI_HIDE:CHOICES),prevTop=null,w=walker(el,body);
   for(var n;(n=w.nextNode());){var p=n.parentElement,cs=getComputedStyle(p);if(!painted(p))continue;
    if(hidden&&!(transparent(cs.color)&&transparent(cs.webkitTextFillColor||cs.color)||transparent(cs.webkitTextFillColor)))hidden=false;
    var d=n.data;for(var i=0;i<d.length;){var cp=d.codePointAt(i),len=cp>0xffff?2:1,ch=d.substr(i,len);
@@ -106,23 +108,47 @@ const PAGE_SCRIPT=String.raw`(function(){
   if(key===S.key)return;S.key=key;S.last=flat;S.live=true;
   send({line:S.line,hidden:m.hidden,sw:m.sw,sh:m.sh,rects:m.rects,text:m.text,color:m.color});
  }catch(e){send({status:'error '+(e&&e.message)});}}
- function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding())uiScan();},40);}
+ function later(){if(!S.timer)S.timer=setTimeout(function(){scan();if(uiHiding()||S.cfg.log)uiScan();},40);}
  /* Engine-owned UI stays visible and clickable; glyph rects keep wrapped rows out of the space between them. */
- var ROLE_SEL=[['name','.chara_name_area'],['choice','.glink_button,[data-event-tag="glink"],[data-event-tag="link"]'],['button','.tyrano_button_text']];
- function clearUi(){ROLE_SEL.forEach(function(rs){if(S.uiKey[rs[0]]&&S.uiKey[rs[0]]!=='[]')send({ui:true,line:++S.ui,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});});S.uiKey={};}
- function uiScan(){try{if(!S.on||!S.cfg.roles)return;if(menuOpen()){clearUi();return;}var dpr=window.devicePixelRatio||1,sw=innerWidth*dpr,sh=innerHeight*dpr;
-  ROLE_SEL.forEach(function(rs){var list=document.querySelectorAll(rs[1]),items=[];
-   list=Array.from(list);if(rs[0]==='name')nameAreas().forEach(function(a){if(list.indexOf(a)<0)list.push(a);});
-   for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;var m=measure(el,false);if(!fits(m))continue;var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true});}
+ var ROLE_SEL=[['name','.chara_name_area'],['choice',CHOICES],['button','.tyrano_button_text'],['log','.backlog_chara_name,.backlog_text']];
+ function clearUi(){restoreLog([]);ROLE_SEL.forEach(function(rs){if(S.uiKey[rs[0]]&&S.uiKey[rs[0]]!=='[]')send({ui:true,line:++S.ui,hidden:false,sw:innerWidth*(window.devicePixelRatio||1),sh:innerHeight*(window.devicePixelRatio||1),role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});});S.uiKey={};}
+ function restoreLog(keep){
+  (S.logRows||[]).forEach(function(el){if(keep.indexOf(el)<0)el.removeAttribute('data-megulit-logrow');});S.logRows=keep;
+ }
+ function logBody(){
+  var k=kag();if(!S.cfg.log||!k||!(k.version>=400&&k.version<500)||!menuOpen())return null;
+  var menu=k.layer.getMenuLayer(),root=typeof menu.get==='function'?menu.get(0):menu[0];
+  return root.querySelector('.log_body');
+ }
+ function logItem(el,body,keep){
+  var b=el.getBoundingClientRect(),clip=body.getBoundingClientRect();
+  if(!b.height||b.top<Math.max(0,clip.top)||b.bottom>Math.min(innerHeight,clip.bottom)||
+     b.left<Math.max(0,clip.left)||b.right>Math.min(innerWidth,clip.right)||!painted(el))return null;
+  ensureStyle();
+  if(S.style.textContent.indexOf('data-megulit-logrow')<0)S.style.textContent+='[data-megulit-logrow],[data-megulit-logrow] *{color:transparent!important;-webkit-text-fill-color:transparent!important;-webkit-text-stroke-color:transparent!important;text-shadow:none!important}';
+  el.setAttribute('data-megulit-logrow','');
+  var m=measure(el,false);
+  if(!fits(m)||m.rects.length>200||!m.hidden){el.removeAttribute('data-megulit-logrow');return null;}
+  keep.push(el);
+  return m;
+ }
+ function uiScan(){try{if(!S.on||(!S.cfg.roles&&!S.cfg.log))return;
+  var menu=menuOpen(),body=menu&&logBody(),keep=[],dpr=window.devicePixelRatio||1,sw=innerWidth*dpr,sh=innerHeight*dpr;
+  ROLE_SEL.forEach(function(rs){
+   var isLog=rs[0]==='log',list=isLog?(body?body.querySelectorAll(rs[1]):[]):(menu||!S.cfg.roles?[]:document.querySelectorAll(rs[1])),items=[];
+   list=Array.from(list);if(rs[0]==='name'&&!menu&&S.cfg.roles)nameAreas().forEach(function(a){if(list.indexOf(a)<0)list.push(a);});
+   for(var i=0;i<list.length&&items.length<40;i++){var el=list[i];if(!visible(el))continue;
+    var m=isLog?logItem(el,body,keep):measure(el,false);if(!fits(m))continue;
+    var r=el.getBoundingClientRect();items.push({t:m.text,rects:m.rects,box:[r.left*dpr,r.top*dpr,r.width*dpr,r.height*dpr],hidden:m.hidden===true});}
    var key=JSON.stringify(items.map(function(it){return [it.t,it.box.map(Math.round),it.rects.map(function(q){return q.map(Math.round);}),it.hidden];})),had=S.uiKey[rs[0]];if(had===key||had===undefined&&!items.length)return;S.uiKey[rs[0]]=key;var line=++S.ui;
    if(!items.length){send({ui:true,line:line,hidden:false,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':',box:[0,0,0,0],rects:[],text:''});return;}
-   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});
+   items.forEach(function(it,j){send({ui:true,line:line,hidden:it.hidden,sw:sw,sh:sh,role:rs[0],id:'D'+rs[0]+':'+j,box:it.box,rects:it.rects,text:it.t});});});restoreLog(keep);
  }catch(e){}}
  setInterval(function(){uiScan();if(S.on)later();},300);
  window.__megulitText={hide:function(on){on=!!on;if(S.on&&!on){clearBody();clearUi();}S.on=on;apply();S.key='';later();return S.on;},want:function(t){S.wanted=String(t||'');later();},scan:scan,
-  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true};if(S.cfg.roles&&!cfg.roles)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
+  config:function(c){c=c||{};var cfg={roles:c.roles===true,uiHide:c.uiHide===true,names:c.names===true,log:c.log===true};if(S.cfg.roles&&!cfg.roles||S.cfg.log&&!cfg.log)clearUi();S.cfg=cfg;apply();S.key='';later();return S.cfg;},
   stop:function(){this.config({});this.hide(false);}};
- function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);later();}
+ function observe(){try{new MutationObserver(later).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style']});}catch(e){}window.addEventListener('resize',later);window.addEventListener('scroll',function(){if(S.on&&S.cfg.log)uiScan();},true);later();}
  if(document.documentElement)observe();else document.addEventListener('DOMContentLoaded',observe);
  send({status:'ok'});
 })();`;
@@ -203,7 +229,7 @@ class WebTextPath{
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
  sync(c){if(this.stopped)return Promise.resolve();return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(this.on?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (this.on?'true':'false')+');');}
  /* Role permissions for the page scripts. */
- async drawConfig(cfg){const c={roles:cfg?.roles===true,...(cfg?.webUiHide===true?{uiHide:true}:{}),...(cfg?.webUiHide===true&&cfg?.names===true?{names:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
+ async drawConfig(cfg){const c={roles:cfg?.roles===true,...(cfg?.tyranoBacklog===true?{log:true}:{}),...(cfg?.webUiHide===true?{uiHide:true}:{}),...(cfg?.webUiHide===true&&cfg?.names===true?{names:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}
   for(const c of this.pages.values())await this.sync(c);}
  async want(text){this.wanted=String(text||'');for(const c of this.pages.values())await this.sync(c);}

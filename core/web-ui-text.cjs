@@ -14,7 +14,7 @@
    A group (role + the id's part before ':') is one snapshot, as for UiTracker: a record with another line number replaces
    the group's items, an empty one clears it. A record the game drew itself (hidden=0) takes the group's drawn items back and
    goes on to the annotation path as before. */
-const ROLES={name:'n',choice:'o'};
+const ROLES={name:'n',choice:'o',log:'b'};
 const BASE=910000000;
 
 function state(h){return h.webUiText??={groups:new Map(),ids:new Map(),next:1};}
@@ -29,7 +29,7 @@ function entry(rec,id){
  const space='m'+sw+'x'+sh,kind=ROLES[rec.role],dots=[];
  for(let i=0;i<chars.length;i++){const r=rects[i];if(!Array.isArray(r)||r.length<4||!r.every(Number.isFinite)||!(r[2]>0&&r[3]>0))return null;
   dots.push({i,ch:chars[i],h:Math.max(1,Math.round(r[3])),b:0,a:Math.max(1,Math.round(r[2])),x:0,y:0,s:0,k:kind,path:'web',at:{x:Math.round(r[0]),y:Math.round(r[1]),space}});}
- return {id,kind,text:chars.join(''),dots};
+ return kind==='b'?{id,kind,text:chars.join(''),rects,canvas:[sw,sh]}:{id,kind,text:chars.join(''),dots};
 }
 
 function apply(h,change){
@@ -43,7 +43,7 @@ function drop(h,S,group){
 
 /* true when the record was taken (a hidden name / choice): the caller does not annotate it */
 function receive(h,rec){
- if(!rec||!ROLES[rec.role]||(rec.engine!=='web'&&rec.engine!=='rpgm'))return false;
+ if(!rec||!ROLES[rec.role]||rec.role==='log'&&rec.engine!=='web'||(rec.engine!=='web'&&rec.engine!=='rpgm'))return false;
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
  if(!g||g.line!==line){if(g)drop(h,S,group);g={line,ids:new Set()};S.groups.set(group,g);}

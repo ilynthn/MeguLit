@@ -28,7 +28,7 @@ const ENGINES={
  artemis:[['nameChoice',layers],['log',flag('artemisBacklog')]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')]],
  rpgmaker:[['nameChoice',webUi]],
- tyrano:[['nameChoice',webUi]],
+ tyrano:[['nameChoice',webUi],['log',flag('tyranoBacklog')]],
  renpy:[['all',flag('embedAll')]]
 };
 /* the name part of a switch acts only while 名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs) */

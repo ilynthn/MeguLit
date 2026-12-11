@@ -120,6 +120,7 @@ const settingNames = {
  'draw.unityNameHide':'Unity 隐藏游戏自带的名字框',
  'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
  'draw.backlogSignal':'引擎上报回想页开关',
+ 'draw.tyranoBacklog':'TyranoScript V4 阅读层原位显示回想',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
  'draw.nscripterText':'NScripter 正文在引擎显示处读取、隐藏时不画',
