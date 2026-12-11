@@ -106,7 +106,17 @@ static __declspec(noinline) void __cdecl Free(void *head){GotHead=head;FreeCalls
 static volatile BgiDraw::FreeFn FreeCall=&Free;
 static bool Abi(){return GotArg==AdvanceArg&&GotEax==0x24682468&&AfterEax==Result&&GotEcx==0x11112222&&AfterEcx==GotEcx&&GotEdx==0x33334444&&AfterEdx==GotEdx&&GotEbx==(DWORD)Node&&AfterEbx==GotEbx&&GotEbp==(DWORD)FrameData&&AfterEbp==GotEbp&&GotEsi==0x73737373&&AfterEsi==GotEsi&&GotEdi==0x93939393&&AfterEdi==GotEdi&&(GotFlags&StatusMask)==StatusBits&&(AfterFlags&StatusMask)==StatusBits&&BeforeEsp==AfterEsp&&!memcmp(XmmPattern,AfterXmm,sizeof XmmPattern)&&AfterX87==1.0;}
 static std::wstring ControlFile(){wchar_t tmp[MAX_PATH],file[MAX_PATH+64];GetTempPathW(MAX_PATH,tmp);std::wstring dir=std::wstring(tmp)+L"MeguLit";CreateDirectoryW(dir.c_str(),nullptr);dir+=L"\\draw";CreateDirectoryW(dir.c_str(),nullptr);swprintf_s(file,L"%s\\%lu.txt",dir.c_str(),GetCurrentProcessId());return file;}
-static void Control(const wchar_t *s){HANDLE h=CreateFileW(ControlFile().c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,0,nullptr);DWORD written;WriteFile(h,s,(DWORD)(wcslen(s)*2),&written,nullptr);CloseHandle(h);}
+static void Control(const wchar_t *text){
+ const std::wstring path=ControlFile();
+ HANDLE file=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,0,nullptr);
+ DWORD size=(DWORD)(wcslen(text)*sizeof(wchar_t)),written=0;
+ bool complete=false;
+ if(file!=INVALID_HANDLE_VALUE){
+  complete=WriteFile(file,text,size,&written,nullptr)&&written==size;
+  complete=CloseHandle(file)&&complete;
+ }
+ Check(complete,"write complete control file");
+}
 static bool WaitObserving(LONG n){for(int i=0;i<400;i++){EnterCriticalSection(&BgiDraw::Lock);bool same=BgiDraw::Observing==n;LeaveCriticalSection(&BgiDraw::Lock);if(same)return true;Sleep(10);}return false;}
 static void Permit(){Control(L"\xfeff#cfg roles=1 embed=0 zh=1\r\n#role 1234=name\r\n");BgiDraw::RefreshControl();}
 static void RevokeInLog(){LogTap=nullptr;Control(L"\xfeff#cfg roles=0\r\n");BgiDraw::RefreshControl();}
@@ -142,7 +152,21 @@ int main(){
  Logs.clear();Layout();LogTap=&RevokeInLog;before=AdvanceCalls;Layout();LogTap=nullptr;Check(!BgiDraw::Observing&&!BgiDraw::Open&&!BgiDraw::RowChars&&!BgiDraw::RoleCount&&AdvanceCalls==before+1&&Abi(),"reentrant revoke during a flush cannot recreate pending text after off");Permit();Logs.clear();GlyphCode=0x82a4;Layout();FreeCall(Node);Check(Logs.size()==2&&Logs[0].find("text=\xe3\x81\x86")!=std::string::npos,"resume after in-flight revoke has only new text");
  Logs.clear();Layout();LogTap=&RevokeAndResumeInLog;Layout();LogTap=nullptr;Check(BgiDraw::Observing&&!BgiDraw::Open&&!BgiDraw::RowChars&&!BgiDraw::RoleCount&&Abi(),"off-on within one logger call invalidates the old permission epoch");Permit();
  DWORD regs[8]={};regs[4]=1;regs[2]=(DWORD)FrameData;BgiDraw::OnLink(regs,(const unsigned char *)1);Check(LockReleased()&&!BgiDraw::RowChars,"bad game observation clears partial state and releases lock");
- Logs.clear();Layout();HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);HANDLE watcher=CreateThread(nullptr,0,BgiDraw::Watch,stop,0,nullptr);Control(L"\xfeff#cfg roles=0\r\n");Check(watcher&&WaitObserving(0)&&!BgiDraw::RoleCount&&!BgiDraw::RowChars,"continuous product watcher notices off after installation");Layout();FreeCall(Node);Check(Logs.empty(),"watcher-revoked callbacks emit no later records");Control(L"\xfeff#cfg roles=1\r\n#role 1234=name\r\n");Check(WaitObserving(1),"same watcher resumes without rebuilding hooks");
+ Logs.clear();
+ Layout();
+ HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+ // Hold the same shared read handle as LoadControl across publication.
+ HANDLE reader=CreateFileW(ControlFile().c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
+ Check(reader!=INVALID_HANDLE_VALUE,"previous control is open for reading");
+ HANDLE watcher=CreateThread(nullptr,0,BgiDraw::Watch,stop,0,nullptr);
+ Control(L"\xfeff#cfg roles=0\r\n");
+ if(reader!=INVALID_HANDLE_VALUE)CloseHandle(reader);
+ Check(watcher&&WaitObserving(0)&&!BgiDraw::RoleCount&&!BgiDraw::RowChars,"continuous product watcher notices off after installation");
+ Layout();
+ FreeCall(Node);
+ Check(Logs.empty(),"watcher-revoked callbacks emit no later records");
+ Control(L"\xfeff#cfg roles=1\r\n#role 1234=name\r\n");
+ Check(WaitObserving(1),"same watcher resumes without rebuilding hooks");
  HANDLE locked=CreateFileW(ControlFile().c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);Check(locked!=INVALID_HANDLE_VALUE&&WaitObserving(0)&&!BgiDraw::RoleCount,"read failure revokes through real watcher");if(locked!=INVALID_HANDLE_VALUE)CloseHandle(locked);Check(WaitObserving(1),"watcher recovers after readable permission returns");
  SetEvent(stop);Check(WaitForSingleObject(watcher,4000)==WAIT_OBJECT_0,"test watcher stops before detour cleanup");CloseHandle(watcher);CloseHandle(stop);Control(L"\xfeff#cfg roles=0\r\n");BgiDraw::RefreshControl();MH_DisableHook((void *)BgiDraw::LinkAt);MH_DisableHook((void *)BgiDraw::FreeAt);MH_RemoveHook((void *)BgiDraw::LinkAt);MH_RemoveHook((void *)BgiDraw::FreeAt);MH_Uninitialize();
  printf("BGI actual call/free gate: %d checks, %d failures\n",Checks,Failures);return Failures;

@@ -21,6 +21,30 @@ function denied(){return Object.assign(Error('test-owned control permission deni
 function hook(draw){const h=Object.create(HookNative.prototype);Object.assign(h,{engineDraw:draw,state:{},serial:0,profile:on,islandSources:new Map(),pageReset(){},notify(){},trace(){},capGiveWay(){},now:()=>1});return h;}
 function stopped(error){return error.code==='READER_STOP_INCOMPLETE'&&error.message==='READER_STOP_INCOMPLETE';}
 
+test('a sharing violation during replacement keeps the new control pending until published',t=>{
+ const f=fixture();t.after(()=>f.clean());
+ t.mock.timers.enable({apis:['setTimeout']});
+ const pending=f.tr.file+'.'+process.pid+'.tmp';
+ const cfg={roles:false,advhdInput:true};
+ injected(pending,{renameSync(){throw Object.assign(Error('open reader'),{code:'EPERM'});}},()=>{
+  f.tr.flush(cfg);
+  assert.match(fs.readFileSync(f.tr.file).toString('utf16le'),/roles=1/);
+ });
+ t.mock.timers.tick(1000);
+ assert.match(fs.readFileSync(f.tr.file).toString('utf16le'),/roles=0 .*advhdInput=1/);
+});
+for(const next of ['original','stop'])test('pending control replacement is cancelled by '+next,t=>{
+ const f=fixture();t.after(()=>f.clean());
+ t.mock.timers.enable({apis:['setTimeout']});
+ injected(f.tr.file+'.'+process.pid+'.tmp',{renameSync(){throw denied();}},()=>{
+  f.tr.flush({roles:false,advhdInput:true});
+ });
+ if(next==='stop')f.tr.stop({terminal:true});
+ else f.tr.write(ED.settings(on));
+ t.mock.timers.tick(1000);
+ if(next==='stop')assert.equal(fs.existsSync(f.tr.file),false);
+ else assert.match(fs.readFileSync(f.tr.file).toString('utf16le'),/roles=1/);
+});
 test('locked control falls back to exact all-off bytes without stale table or entries',()=>{
  const f=fixture();try{
   injected(f.tr.file,{unlinkSync(){throw denied();}},()=>f.tr.stop());

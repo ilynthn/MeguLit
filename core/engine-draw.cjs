@@ -103,8 +103,31 @@ function krkrControlText(cfg){
 class KrkrTransport{
  constructor(pid,{tmp=os.tmpdir(),delay=40}={}){this.file=krkrControlPath(pid,tmp);this.delay=delay;this.timer=null;this.last='';}
  write(cfg){if(this.closed)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.flush(cfg),this.delay);this.timer.unref?.();}
- flush(cfg){if(this.closed)return;clearTimeout(this.timer);this.timer=null;const text=krkrControlText(cfg);if(text===this.last)return;this.last=text;
-  try{fs.mkdirSync(path.dirname(this.file),{recursive:true});const t=this.file+'.'+process.pid+'.tmp';fs.writeFileSync(t,Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(text,'utf16le')]));fs.renameSync(t,this.file);}catch{}}
+ flush(cfg){
+  if(this.closed)return;
+  clearTimeout(this.timer);this.timer=null;
+  const text=krkrControlText(cfg);
+  if(text===this.last)return;
+  const pending=this.file+'.'+process.pid+'.tmp';
+  try{
+   fs.mkdirSync(path.dirname(this.file),{recursive:true});
+   fs.writeFileSync(pending,Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(text,'utf16le')]));
+  }catch{return;}
+  const publish=delay=>{
+   this.timer=null;
+   try{
+    fs.renameSync(pending,this.file);
+    this.last=text;
+   }catch(error){
+    // Windows may refuse replacement while the native watcher has the old file open.
+    // write(), flush() and stop() cancel this timer when the desired state changes.
+    if(!['EPERM','EACCES','EBUSY'].includes(error.code))return;
+    this.timer=setTimeout(()=>publish(Math.min(delay*2,2000)),delay);
+    this.timer.unref?.();
+   }
+  };
+  publish(Math.max(1,this.delay));
+ }
  stop({terminal=false}={}){if(terminal)this.closed=true;clearTimeout(this.timer);this.timer=null;
   try{fs.unlinkSync(this.file);}catch(error){if(error.code!=='ENOENT'){
    // A locked file may still allow writing. This confirms the control bytes, not a native drain ACK.
