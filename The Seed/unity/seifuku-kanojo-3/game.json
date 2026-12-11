@@ -6,7 +6,6 @@
  "source": "official",
  "mode": "hide",
  "settings": {
-  "draw": {"unityChoiceHide": true, "unityBacklog": true},
   "source": {"formLabels": true, "scriptNameLines": true},
   "lang": {
    "ja": {

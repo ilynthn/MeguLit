@@ -53,3 +53,30 @@ module.exports=function layerRoles(dir){
  try{const files=scripts(dir,IET);return files?iet(files):null;}catch{return null;}
 };
 module.exports.iet=iet;
+
+/* The IET backlog builds its parent window, repeated row, name and body in separate
+   functions. Resolve only that layout when the player asks to replace the history. */
+module.exports.backlog=function backlog(dir){
+ const layout='system/mode_backlog.lua',numbers='system/adv_gptran.lua';
+ try{
+  const files=scripts(dir,[layout,numbers]);if(!files)return [];
+  const root=constant(lua(files.get(numbers)),'POSZ_BACKLOG');
+  const source=lua(files.get(layout));
+  const compact=fn=>body(source,fn).replace(/\s+/g,'');
+  if(root===null||!compact('Mode_BacklogStart').includes('root_id=(POSZ_BACKLOG+1)id=root_id..".0"Mode_BacklogWinProcAll(e,id)'))return [];
+  if(!compact('Mode_BacklogWinProcAll').includes('Mode_BacklogWinProc(e,root_id,i)'))return [];
+  const proc=compact('Mode_BacklogWinProc');
+  if(!proc.includes('localid=root_id.."."..i')||!proc.includes('Mode_BacklogWinCreate(e,id,y,i)'))return [];
+  if(!compact('Mode_BacklogWinCreate').includes('base_id=root_id..".0"id=base_id..".1"dest.w,dest.h=_Mode_BacklogWinCreate(e,id,'))return [];
+  const labels=compact('_Mode_BacklogWinCreate').split('id=root_id..').slice(1);
+  const prefix=(root+1)+'.0.*.0.1';
+  const roles=[];
+  for(const [field,font] of [['speaker','Speaker'],['text','Text']]){
+   const print='e:tag{"chgmsg",id=id,layered=1,stack=1}e:tag{"rp"}Mode_Backlog'+font+'FontInit(e)utility.print_tagged_text(e,{text='+field+'})';
+   const matches=labels.map(label=>/^"(\.\d+\.\d+)"(.*)$/.exec(label)).filter(m=>m&&m[2].startsWith(print));
+   if(matches.length!==1)return [];
+   roles.push(prefix+matches[0][1]+'=log');
+  }
+  return roles;
+ }catch{return [];}
+};

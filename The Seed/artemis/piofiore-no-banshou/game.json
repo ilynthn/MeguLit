@@ -6,7 +6,6 @@
  "source": "official",
  "mode": "hide",
  "settings": {
-  "draw": {"artemisBacklog": true, "layerRoles": ["2501.0.*.0.1.1.1=log", "2501.0.*.0.1.1.2=log"]},
   "lang": {
    "ja": {
     "annotation": "ruby",
@@ -46,7 +45,7 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 2,
+ "rev": 1,
  "ext": {
   "versionPrints": {
    "7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51": {

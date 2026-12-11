@@ -1965,12 +1965,17 @@ class HookNative{
  /* what the engine paths are handed: engineDrawProfile() (the user's name switch applied) with draw.layerRoles resolved below */
  hookDrawProfile(){return this.layerRoleProfile(this.engineDrawProfile());}
  layerRolesHiding(){return this.enabled===true&&this.preferences?.hookHide!==false;}
- layerRoleProfile(profile){const roles=profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return profile;
-  const folder=this.profileInput?.folder,reader=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine))?.layerRoles;
+ layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
+  if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
+  const folder=this.profileInput?.folder,engine=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine)),reader=engine?.layerRoles;
   if(roles.includes('auto')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
   const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>(hiding||/=probe$/.test(r))&&(!r.endsWith('=log')||profile.draw.artemisBacklog===true));
+  if(backlog&&hiding&&engine?.backlogRoles&&!out.some(r=>r.endsWith('=log'))){
+   if(this.backlogRoleFolder!==folder){this.backlogRoleFolder=folder;this.backlogRolesRead=engine.backlogRoles(folder);}
+   if(out.length+this.backlogRolesRead.length<=16)out.push(...this.backlogRolesRead);
+  }
   return out.length===roles.length&&out.every((r,i)=>r===roles[i])?profile:Profiles.apply(profile,{draw:{layerRoles:out}},'layer-roles');}
- syncLayerRoles(){const roles=this.profile?.draw?.layerRoles;if(!Array.isArray(roles)||!roles.length)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
+ syncLayerRoles(){const d=this.profile?.draw;if(!d?.layerRoles?.length&&!d?.artemisBacklog)return;const on=this.layerRolesHiding();if(on===this.layerRolesOn)return;this.layerRolesOn=on;this.drawSync();}
  /* 2026-12-08 (owner) 设置 → 读取与显示「名字牌也换成 MeguLit 的字」: the one switch for every engine's name plate hide (core/name-plate.cjs).
     An engine path that reads a name key outside engineDrawProfile() asks this first */
  namePlateHideWanted(){return require('./name-plate.cjs').wanted(this.preferences);}

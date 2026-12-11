@@ -37,7 +37,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 
 | 项 | 版本 | 现状 | 缺什么 |
 |---|---|---|---|
-| 回想（backlog） | x86 | `draw.artemisBacklog` 配合 `draw.layerRoles` 的 `=log` 规则，把回想层交给阅读层。父层移动、隐藏和删除同步更新行 | ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）的 Seed 登记了回想名字和正文两条规则。字位按字号推算，游戏内滚动和自动折行未验证 |
+| 回想（backlog） | x86 | `draw.artemisBacklog` 配合 `draw.layerRoles` 的 `=log` 规则，把回想层交给阅读层。父层移动、隐藏和删除同步更新行 | 默认关闭。手动开启后从游戏自己的 IET 脚本辨认回想名字和正文两层，未识别的布局保持游戏原文。已用ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）的脚本核对。字位按字号推算，游戏内滚动和自动折行未验证 |
 | x64 的名字和选项 | `Artemis64x` | 未做，未实机 | x64 标签表的注册形状和属性表布局（`ArtemisTags.h` 只认 32 位 MSVC 的布局），本机没有可运行的 x64 样本 |
 
 标签处理函数怎么找（x86）：引擎注册标签的代码是 `push offset "<标签名>" / lea ecx,[name] / call std::string(const char*) / … / mov edx, offset handler`，从标签名字面量的引用往后找第一个指向函数序言的 `mov edx, imm32`。两部本机样本的 `lyprop`、`lydel`、`chgmsg`、`/chgmsg`、`font`、`fontinit`、`lytween`、`reset` 字面量都在，注册形状都是 `lea ecx,[ebp-disp32]`。标签对象的属性是 `+0x1c` 处的 `std::map<std::string,std::string>`。任何一个处理函数找不到，名字和选项这一层整体不启用，游戏照原样画。

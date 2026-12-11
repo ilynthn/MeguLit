@@ -37,14 +37,44 @@ async function rig(t,{client=[1280,720],folder=game(t)}={}){
 const round=r=>r.map(v=>Math.round(v));
 
 test('Ricordo backlog rows are enabled independently from dialogue names and choices',async t=>{
- const r=await rig(t),profile=Profiles.profileFor({engine:'artemis',exeSha256:'7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51'});
- const rows=profile.draw.layerRoles.filter(row=>row.endsWith('=log'));
- assert.deepEqual(rows,['2501.0.*.0.1.1.1=log','2501.0.*.0.1.1.2=log']);
+ const folder=game(t),r=await rig(t,{folder}),profile=Profiles.profileFor({engine:'artemis',exeSha256:'7a33f61c0c102d4c1b934dd0867e5a61199032f29aa32cf8646e89d19c28fd51'});
  r.h.enabled=true;
  const wire=p=>ED.krkrControlText(ED.settings(r.h.layerRoleProfile(p)));
- for(const row of rows)assert.ok(wire(profile).includes('#layer '+row+'\r\n'));
- const off=Profiles.apply(profile,{draw:{artemisBacklog:false}},'user');
- assert.ok(!wire(off).includes('=log'));
+ assert.equal(profile.draw.artemisBacklog,false);
+ assert.ok(!wire(profile).includes('=log'));
+ const on=Profiles.apply(profile,{draw:{artemisBacklog:true}},'user');
+ fs.mkdirSync(path.join(folder,'system'));
+ fs.writeFileSync(path.join(folder,'system/adv_gptran.lua'),'POSZ_BACKLOG = 2500\n');
+ fs.writeFileSync(path.join(folder,'system/mode_backlog.lua'),`
+function Mode_BacklogStart(e)
+ root_id=(POSZ_BACKLOG+1)
+ id=root_id..".0"
+ Mode_BacklogWinProcAll(e,id)
+end
+function Mode_BacklogWinProcAll(e,root_id)
+ for i=1,3 do Mode_BacklogWinProc(e,root_id,i) end
+end
+function Mode_BacklogWinProc(e,root_id,i)
+ local id=root_id.."."..i
+ Mode_BacklogWinCreate(e,id,y,i)
+end
+function Mode_BacklogWinCreate(e,root_id,y,index)
+ base_id=root_id..".0"
+ id=base_id..".1"
+ dest.w,dest.h=_Mode_BacklogWinCreate(e,id,index)
+end
+function _Mode_BacklogWinCreate(e,root_id,index)
+ ${[['.1.1','Speaker','speaker'],['.1.2','Text','text']].map(([suffix,font,field])=>`id=root_id.."${suffix}"
+ e:tag{"chgmsg",id=id,layered=1,stack=1}
+ e:tag{"rp"}
+ Mode_Backlog${font}FontInit(e)
+ utility.print_tagged_text(e,{text=${field}})
+ e:tag{"/chgmsg"}`).join('\n')}
+end`);
+ assert.deepEqual(wire(on).split('\r\n').filter(s=>s.startsWith('#layer')),['#layer 2501.0.*.0.1.1.1=log','#layer 2501.0.*.0.1.1.2=log']);
+ r.h.enabled=false;assert.ok(!wire(on).includes('=log'));
+ r.h.enabled=true;assert.ok(!wire(profile).includes('=log'));
+ r.h.profileInput={folder:game(t)};assert.ok(!wire(on).includes('=log'),'a different layout keeps its original');
  await r.say(T+'ev=text role=log id=2501.0.1.0.1.1.2 x=50 y=53 size=26 hidden=1 text=あの日');
  assert.deepEqual(r.drawn().map(i=>[i.kind,i.text,round(i.rects[0])]),[['b','あの日',[50,53,26,26]]]);
  await r.say(T+'ev=gone id=2501.0.1.0.1.1.2');assert.deepEqual(r.drawn(),[]);

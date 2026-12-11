@@ -9,6 +9,7 @@ module.exports={
  dialogueMetrics:dir=>require('../../artemis-dialogue-metrics.cjs')(dir),
  /* 2026-12-08 the name and choice layers as the game's own scripts build them (the entry "auto" of draw.layerRoles); null = not read */
  layerRoles:dir=>require('../../artemis-layer-roles.cjs')(dir),
+ backlogRoles:dir=>require('../../artemis-layer-roles.cjs').backlog(dir),
  /* 2026-12-08 the game's canvas, for the name and choice rows the hook places in canvas pixels (core/engine-text-rows.cjs) */
  canvas:dir=>require('../../artemis-canvas.cjs')(dir),
  settings:{
