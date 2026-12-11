@@ -383,7 +383,7 @@ int main() {
     Obj &c = option.component;
     const float rect[4] = {-100, -20, 200, 40}, identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 400, 300, 0, 1};
     memcpy(c.rect, rect, sizeof rect); memcpy(c.matrix, identity, sizeof identity);
-    c.canvas = &canvas; c.fontPoints = 20; c.alignment = 4; c.active = true;
+    c.canvas = &canvas; c.fontPoints = 20; c.preferredWidth = 40; c.alignment = 4; c.active = true;
     selection = Obj{}; selection.klass = &UtageSelection; selection.slots[0] = &c;
     on.push_back(dialogue);
   };
@@ -415,6 +415,8 @@ int main() {
   WriteText(line, dialogue, true); Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 0.f, "with the dialogue hidden, the option's label draws nothing");
   Check(said(L"ToMe_NANICHOICE box"), "and its place is still told, for the reader to draw it there");
+  option.component.preferredWidth = 400; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
+  Check(option.renderer.alpha == 1.f && said(L"ToMe_NANICHOICE lost"), "a wrapped option keeps the game's label when single-line boxes no longer fit");
   on.clear(); Il2cppUiHide::ChoiceHide = 0; Il2cppUiHide::ChoiceNext = 0; Il2cppUiHide::Frame();
   Check(option.renderer.alpha == 1.f, "switched off: the label is drawn again");
   // 19. a label Naninovel's own reader tells: hidden the same way, never told a second time

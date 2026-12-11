@@ -500,6 +500,7 @@ namespace Il2cppUiHide
   }
   static void Cover(Choice &c, bool on)
   {
+    if (on && Restored) ResetEvent(Restored);
     if (on) HideOne(c.component, true, nullptr, Covered);
     auto it = std::find_if(Covered.begin(), Covered.end(), [&](const Hidden &h){ return h.component == c.component; });
     if (it != Covered.end() && !on) { Give(*it); A.gc_free(it->handle); Covered.erase(it); }
@@ -563,7 +564,8 @@ namespace Il2cppUiHide
     Alignment(tmp, alignment, horizontal, vertical);
     Box bounds{}, em{};
     if (!projection.box(matrix, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, bounds) || bounds.r <= bounds.l || bounds.b <= bounds.t) return false;
-    if (!projection.box(matrix, 0, 0, 0, font, em) || em.b <= em.t) return false;
+    if (!projection.box(matrix, 0, 0, 0, font, em) || em.b <= em.t || preferred <= 0 || preferred > rect.w) return false;
+    if (bounds.l < 0 || bounds.t < 0 || bounds.r > sw || bounds.b > sh) return false;
     for (const auto &cell : Estimate(c.text, rect, font, preferred, horizontal, vertical))
     {
       Box b{};
@@ -578,13 +580,17 @@ namespace Il2cppUiHide
   {
     if (UnityRoles::RoleOf(component).role != UnityRoles::Choice) return;
     std::wstring s(text, length > 320 ? 320 : length);
-    bool shows = false;
-    for (auto &ch : s) { if (ch < L' ') ch = L' '; if (ch != L' ' && ch != L'\u3000') shows = true; }
+    // These boxes describe a single unformatted row. A wrapped line or rich label needs actual glyph geometry.
+    bool shows = length <= 320 && s.find_first_not_of(L" \u3000") != std::wstring::npos
+      && s.find_first_of(L"<>\r\n\t") == std::wstring::npos && s.front() > L' ' && s.back() > L' '
+      && s.front() != L'\u3000' && s.back() != L'\u3000'
+      && std::none_of(s.begin(), s.end(), [](wchar_t ch){ return ch >= 0xd800 && ch <= 0xdfff; });
     for (size_t i = 0; i < Choices.size(); i++)
     {
       if (Choices[i].component != component) continue;
       if (!shows) { ChoiceDrop(i); return; }
       if (Choices[i].text == s) return;
+      Cover(Choices[i], false);
       Choices[i].text = s; Choices[i].signature.clear();
       Msg::Log(L"ToMe_NANICHOICE add\t%X\t%p\t%ls", ChoicePanel, component, s.c_str());
       return;
@@ -805,10 +811,10 @@ namespace Il2cppUiHide
   {
     ChoiceTick();
     if (!HaveStream && !Detaching && Enabled()) Late();
-    if (Shown.empty() && !HaveStream) { if (Restored) SetEvent(Restored); return; }
+    if (Shown.empty() && !HaveStream) { if (Restored && Covered.empty()) SetEvent(Restored); return; }
     __try
     {
-      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); SetEvent(Restored); return; }
+      if (Detaching || !Names() || !HaveStream || !check_embed_able(Stream)) { RestoreAll(); if (Covered.empty()) SetEvent(Restored); return; }
       for (size_t i = 0; i < Shown.size();)
       {
         float now = 0.f;
