@@ -98,9 +98,9 @@ class H {
  Component legacyDialogue, current, embComp;
  PropertyInfo legacyDialogueText = typeof(TextArea).GetProperty("text");
  MeshRenderer legacyHiddenRenderer;
- bool legacyRendererWasEnabled, hideAsked, connected = true, drawEmbed, hidingCurrent, drawRoles, published;
+ bool legacyRendererWasEnabled, hideAsked, connected = true, drawEmbed, hidingCurrent, drawRoles, drawBacklog, published;
  float nextScan;
- int line;
+ int line, ui;
  const string RenderedText = "\\\"哈哈哈！";
  string wanted = "「あっははは！", lastKey = "", lastText = "";
  readonly Dictionary<int, string> seen = new Dictionary<int, string>();
@@ -115,6 +115,9 @@ class H {
  void Send(string message) { output.Add(message); }
  void FindTypes() {} void EmbedTick() {} void RoleScan(List<Component> visible) {}
  bool ScanForm() { return false; } // The legacy dialogue scene has no name form.
+ ${source.slice(source.indexOf(' readonly List<Component> backlogLabels'),source.indexOf(' string BacklogRow('))}
+ string BacklogRow(Component label, HashSet<CanvasRenderer> keep) { throw new Exception("legacy scene has no backlog rows"); }
+ ${methodSource('void BacklogFrame(')}
  ${methodSource('static string Norm(')}
  ${methodSource('static int Cjk(')}
  ${methodSource('void Scan()')}
@@ -137,7 +140,7 @@ class H {
   GameObject.Body = body;
   UnityEngine.Object.Menu = menu;
   hideAsked = true; LateUpdate(); ExpectHidden(body, menu);
-  Time.unscaledTime = 1; drawRoles = true; LateUpdate(); ExpectHidden(body, menu);
+  Time.unscaledTime = 1; drawRoles = true; drawBacklog = true; LateUpdate(); ExpectHidden(body, menu);
   hideAsked = false; LateUpdate();
   if (!dialogue.enabled) throw new Exception("toggle did not restore dialogue");
   hideAsked = true; LateUpdate(); ExpectHidden(body, menu);

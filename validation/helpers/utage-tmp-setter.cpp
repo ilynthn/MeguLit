@@ -2,6 +2,7 @@
 // Compile the Unity adapter's installed TMP setter with the two managed callers
 // from the disc. The resulting text is delivered to HookBridge by the replay.
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <io.h>
@@ -58,7 +59,11 @@ namespace Il2cppDraw {
     return true;
   }
 }
-namespace Il2cppUiHide { static volatile long NameOn = 0; void Saw(void *, bool = true) {} }
+namespace Il2cppUiHide {
+  static volatile long NameOn = 0, ChoiceBoxes = 0;
+  void Saw(void *, bool = true) {}
+  void ChoiceSet(void *, const wchar_t *, size_t) { std::abort(); } // Choice capture is off for this dialogue replay.
+}
 namespace UtageRead { void Observe(void *, const wchar_t *, size_t) {} }
 #include "utage-setter.inc"
 
