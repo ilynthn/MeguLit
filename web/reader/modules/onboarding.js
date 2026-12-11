@@ -51,6 +51,7 @@
 .mg-tour-skip:active{transform:scale(.97)}
 .mg-tour-shot{margin:0 0 12px;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#140d0f;outline:1px solid rgba(255,225,205,.1);outline-offset:-1px}
 .mg-tour-shot img{display:block;width:100%;height:100%;object-fit:cover}
+.mg-tour-card[data-fit=compact] .mg-tour-shot{display:none}
 .mg-tour-title{margin:0 0 6px;font:600 18px/1.35 var(--mgc-serif,serif);letter-spacing:.02em;color:var(--mgc-ink,#f0e5da)}
 .mg-tour-body{margin:0;font-size:13.5px;line-height:1.7;color:var(--mgc-ink-2,#cbb9ad)}
 .mg-tour-body kbd,.mg-tour-wait kbd{font:600 12px/1 var(--mgc-ui,sans-serif);padding:2px 6px;border-radius:5px;border:1px solid rgba(255,225,205,.22);background:rgba(255,255,255,.06);color:var(--mgc-ink,#f0e5da)}
@@ -177,15 +178,26 @@
      #1649: the layer spans the whole desktop, which can hold areas no monitor shows, so the card and 跳过教程 stay on the work area
      of the game's monitor (gal.js gameScreen), not merely inside the layer */
   const S=bridge().gameScreen?.()||{left:0,top:0,width:W,height:H},SR=S.left+S.width,SB=S.top+S.height;
-  const card=root.querySelector('.mg-tour-card'),cw=card.offsetWidth,ch=card.offsetHeight,G=18,M=16;
+  /* 2026-12-11 (QQ, 新手引导卡在第一步, a 1080p screen at 175%: 1097x617 CSS px): no place beside the capsule held the whole card, so it
+     was centred on the screen, over the capsule the step asks to click. The card never covers the lit place: when it fits nowhere
+     beside it, its picture goes (data-fit=compact); when it still does not, it takes the roomiest side and scrolls inside (max-height). */
+  const card=root.querySelector('.mg-tour-card'),G=18,M=16;
+  delete card.dataset.fit;card.style.maxHeight='';card.style.overflowY='';
+  let cw=card.offsetWidth,ch=card.offsetHeight;
   const clampX=x=>Math.max(S.left+M,Math.min(x,SR-cw-M)),clampY=y=>Math.max(S.top+M,Math.min(y,SB-ch-M));
   let x=S.left+(S.width-cw)/2,y=S.top+(S.height-ch)/2;
-  if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2;
-   const options=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
-   const d=dialog()?.getBoundingClientRect();if(d&&d.width)options.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);
+  if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2,d=dialog()?.getBoundingClientRect();
+   const options=()=>{const o=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
+    if(d&&d.width)o.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);return o;};
    /* never over the lit place: beside the menu the card is centred on the lit place's height and used to cover the capsule */
    const off=o=>o[0]+cw<=r.x||o[0]>=r.x+r.w||o[1]+ch<=r.y||o[1]>=r.y+r.h;
-   const fit=options.find(o=>o[2]&&off(o))||options.find(o=>o[2]);if(fit){x=fit[0];y=fit[1];}}
+   let fit=options().find(o=>o[2]&&off(o));
+   if(!fit){card.dataset.fit='compact';cw=card.offsetWidth;ch=card.offsetHeight;fit=options().find(o=>o[2]&&off(o));}
+   if(!fit){const sides=[[clampX(cx-cw/2),()=>r.y+r.h+G,SB-M-(r.y+r.h+G)],[clampX(cx-cw/2),()=>S.top+M,r.y-G-(S.top+M)]];
+    if(r.x-G-cw>=S.left+M)sides.push([r.x-G-cw,()=>clampY(cy-ch/2),S.height-2*M]);if(SR-r.x-r.w-G-cw>=M)sides.push([r.x+r.w+G,()=>clampY(cy-ch/2),S.height-2*M]);
+    const best=sides.sort((a,b)=>b[2]-a[2])[0],room=Math.max(0,Math.floor(best[2]));
+    card.style.maxHeight=room+'px';card.style.overflowY='auto';ch=Math.min(ch,room);fit=[best[0],best[1]()];}
+   x=fit[0];y=fit[1];}
   x=clampX(x);y=clampY(y);
   card.style.left=Math.round(x)+'px';card.style.top=Math.round(y)+'px';
   /* 跳过教程 is on screen and uncovered at every step: centred across the game's monitor near its bottom, else near its top; when the lit

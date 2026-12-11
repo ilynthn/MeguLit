@@ -140,21 +140,33 @@ function unionExamples(a=[],b=[]){const seen=new Map();for(const e of [...a,...b
    line, no novel text, no path (the relay refuses any other field, relay/src/accounts.js SCHEMA). This PC never applies
    them back: the data on the cloud side is only for the website. */
 const memo=(ctx,key,make)=>{if(!ctx.memo)return make();if(!ctx.memo.has(key))ctx.memo.set(key,make());return ctx.memo.get(key);};
+function collectProgress(db,root,deviceId){
+ const out=new Map(),device=deviceId.replace(/-/g,'').slice(0,12),reading=require('./read-progress.cjs');
+ const seconds=db.prepare("SELECT COALESCE(SUM(active_seconds),0) n FROM reading_sessions WHERE game_id=? AND original NOT LIKE '%\"sync\"%'");
+ for(const g of db.prepare('SELECT id,title,last_launched_at FROM games WHERE removed_at IS NULL ORDER BY id').all()){
+  const title=cleanTitle(g.title);if(!title)continue;
+  const key=device+'|'+sha(title.toLowerCase(),12);if(out.has(key))continue;
+  let read=0,total=null;
+  try{const p=reading.progress(root,db,g.id);if(Number.isSafeInteger(p?.total)&&p.total>0){total=p.total;read=Math.max(0,Math.min(total,Number.isSafeInteger(p.read)?p.read:0));}}catch{}
+  out.set(key,{game:title,read,total,seconds:Math.max(0,Math.trunc(Number(seconds.get(g.id).n)||0)),...(Number(g.last_launched_at)>0?{lastPlayedAt:Math.trunc(Number(g.last_launched_at))*1000}:{})});
+ }
+ return out;
+}
+/* 2026-12-11 (QQ 2026-12-10, 新手引导点不动): reading every library game's script to count its lines (read-progress.cjs: a full decode
+   the first time, 0.4-4 s per game measured on a fast PC, and a fingerprint of the script files every time) ran on the service's
+   main thread, the thread that relays every press on MeguLit's layer over a game to the reader page (reader-pointer-relay.cjs).
+   An automatic sync (account-auto.cjs: 30 s after a game starts, then every few minutes while reading) held every MeguLit click
+   that long. The count runs in a worker; the sync waits for it without holding the thread. */
+function progressInWorker(root,deviceId,timeout=10*60000){return new Promise(resolve=>{
+ let worker;try{worker=new (require('node:worker_threads').Worker)(__filename,{workerData:{accountProgress:{root,deviceId}}});}catch{return resolve(null);}
+ let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);worker.terminate().catch(()=>{});};
+ const timer=setTimeout(()=>finish(null),timeout);timer.unref?.();
+ worker.once('message',entries=>finish(Array.isArray(entries)?new Map(entries):null));worker.once('error',()=>finish(null));worker.once('exit',()=>finish(null));});}
 const STUDY_DAYS=730;
 const kinds={
  progress:{
   /* per work in the library: lines read / total lines (services/read-progress.cjs, counts only), seconds read, last played */
-  collect(db,root,ctx){return memo(ctx,'progress',()=>{
-   const out=new Map(),device=ctx.deviceId().replace(/-/g,'').slice(0,12),reading=require('./read-progress.cjs');
-   const seconds=db.prepare("SELECT COALESCE(SUM(active_seconds),0) n FROM reading_sessions WHERE game_id=? AND original NOT LIKE '%\"sync\"%'");
-   for(const g of db.prepare('SELECT id,title,last_launched_at FROM games WHERE removed_at IS NULL ORDER BY id').all()){
-    const title=cleanTitle(g.title);if(!title)continue;
-    const key=device+'|'+sha(title.toLowerCase(),12);if(out.has(key))continue;
-    let read=0,total=null;
-    try{const p=reading.progress(root,db,g.id);if(Number.isSafeInteger(p?.total)&&p.total>0){total=p.total;read=Math.max(0,Math.min(total,Number.isSafeInteger(p.read)?p.read:0));}}catch{}
-    out.set(key,{game:title,read,total,seconds:Math.max(0,Math.trunc(Number(seconds.get(g.id).n)||0)),...(Number(g.last_launched_at)>0?{lastPlayedAt:Math.trunc(Number(g.last_launched_at))*1000}:{})});
-   }
-   return out;});},
+  collect(db,root,ctx){return memo(ctx,'progress',()=>collectProgress(db,root,ctx.deviceId()));},
   skip:()=>true,
   apply(){}
  },
@@ -485,6 +497,8 @@ class Account{
     const preference=kind===NOVEL_READING?'reading':kind;
     return chosen[preference]&&(!only||only.includes(preference));
    });
+   /* the reading progress is counted in a worker (progressInWorker), never on this thread */
+   if(active.includes('progress')){const counted=await progressInWorker(this.root,this.deviceId());if(counted)ctx.memo.set('progress',counted);else active.splice(active.indexOf('progress'),1);}
    /* scan every kind first, without network, so offline changes are all queued even when the relay is unreachable */
    for(const kind of active){
     const spec=kinds[kind];summary[kind]={pulled:0,pushed:0,changed:0};
@@ -571,4 +585,6 @@ async function torchRequest(root,url,init,fetcher){
  if(/^mgl_[A-Za-z0-9_-]{43}$/.test(rotated||'')&&account.token()===session)account.setToken(rotated);
  return response;
 }
-module.exports={accountFor,torchRequest,relinkGames,accountExtras,Account,handle,status,token,relayBase,normalizeBase,normalizeEmail,newerRecord,cleanSettings,looksLikePath,hashData,stable,kinds,scan,applyRemote,pendingRecords,ensureState,chunks,KINDS,DEFAULT_KINDS,RECORD_CAP};
+module.exports={accountFor,torchRequest,relinkGames,accountExtras,Account,handle,status,token,relayBase,normalizeBase,normalizeEmail,newerRecord,cleanSettings,looksLikePath,hashData,stable,kinds,scan,applyRemote,pendingRecords,ensureState,chunks,progressInWorker,KINDS,DEFAULT_KINDS,RECORD_CAP};
+{const wt=require('node:worker_threads');if(!wt.isMainThread&&wt.workerData?.accountProgress){const {root,deviceId}=wt.workerData.accountProgress;let entries=null;
+ try{const db=require('./store.cjs').openStore(root);try{entries=[...collectProgress(db,root,deviceId)];}finally{db.close();}}catch{}wt.parentPort.postMessage(entries);}}

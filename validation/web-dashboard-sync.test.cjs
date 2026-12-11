@@ -49,8 +49,14 @@ function seed(db){
 
 test('favourites, study counts and reading progress upload; a changed record uploads again; a removed one is deleted',async t=>{
  const r=relay(),clock={now:T0},A=desktop(t,r,clock);
- const real=readProgress.progress;readProgress.progress=()=>({total:200,read:50});t.after(()=>{readProgress.progress=real;});
- A.run(seed);await signIn(A,r);
+ /* the progress is counted in a worker (account.cjs progressInWorker) from what is on disk, as in the app: the script's 200 lines
+    (original-text.json runtime index) and the lines MeguLit has shown (game-read-lines.json, keyed by the exe's sha256) */
+ const exe=path.join(A.root,'game','SECRETGAME.exe');fs.mkdirSync(path.dirname(exe));fs.writeFileSync(exe,'MZ secret game');
+ const config=path.join(A.root,'data','config'),index=path.join(config,'script-index.json'),lines=Array.from({length:200},(_,i)=>'台詞その'+i+'。');
+ fs.mkdirSync(config,{recursive:true});fs.writeFileSync(index,JSON.stringify({engine:'test',lines}));
+ fs.writeFileSync(path.join(config,'original-text.json'),JSON.stringify({g1:{runtime:{index,sha256:'f'.repeat(64),engine:'test'}}}));
+ const seen=n=>fs.writeFileSync(path.join(config,'game-read-lines.json'),JSON.stringify({entries:{[require('node:crypto').createHash('sha256').update(fs.readFileSync(exe)).digest('hex')]:lines.slice(0,n).map(readProgress.lineHash)}}));
+ seen(50);A.run(db=>{seed(db);db.prepare('UPDATE games SET executable=? WHERE id=?').run(exe,'g1');});await signIn(A,r);
  const result=await A.a.sync();
  assert.equal(result.summary.progress.pushed,1);assert.ok(result.summary.study.pushed>=1);
  const prog=r.rows('progress');assert.equal(prog.length,1);
@@ -64,7 +70,7 @@ test('favourites, study counts and reading progress upload; a changed record upl
  clock.now+=1000;const again=await A.a.sync();
  assert.equal(again.summary.progress.pushed,0);assert.equal(again.summary.study.pushed,0);
  /* progress moves → the record uploads again; the work leaves the library → the record is deleted */
- readProgress.progress=()=>({total:200,read:80});clock.now+=1000;
+ seen(80);clock.now+=1000;
  assert.equal((await A.a.sync()).summary.progress.pushed,1);assert.equal(r.rows('progress')[0].data.read,80);
  A.run(db=>db.prepare('UPDATE games SET removed_at=? WHERE id=?').run(1,'g1'));clock.now+=1000;
  await A.a.sync();assert.equal(r.rows('progress')[0].deleted,true);

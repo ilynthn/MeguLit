@@ -30,6 +30,7 @@ internal sealed class ReaderPointerGate {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll")] static extern uint GetTickCount();
 
+    static readonly DateTime Epoch=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
     static bool Contains(GalWindowBridge.Rect rect,int x,int y){return x>=rect.Left&&x<rect.Right&&y>=rect.Top&&y<rect.Bottom;}
 
     internal sealed class LookupGrip {
@@ -291,7 +292,8 @@ internal sealed class ReaderPointerGate {
         var kind=gesture.DragLookup?(index>=0?"lookupDragStart":up>=0?"lookupDragEnd":"lookupDragMove"):
             (index>=0?"mousePressed":up>=0?"mouseReleased":"mouseMoved");
         int button=gesture.Button;
-        events.Add(new{type="readerPointer",kind,x=point.X,y=point.Y,button=moving?-1:button,buttons=up>=0?0:1<<button,modifiers=Modifiers()});
+        /* sent: when the gate took it, so reader-pointer.log can say how long a press waited before the service relayed it */
+        events.Add(new{type="readerPointer",kind,x=point.X,y=point.Y,button=moving?-1:button,buttons=up>=0?0:1<<button,modifiers=Modifiers(),sent=moving?0L:(long)(DateTime.UtcNow-Epoch).TotalMilliseconds});
         if(!moving)events.Add(new{type="hostFrame",pointer=index>=0?"down":"up",isolated=true,button,x=mouse.Position.X,y=mouse.Position.Y,foreground=GetForegroundWindow().ToInt64(),overlay=context.Overlay.ToInt64(),game=context.Game.ToInt64(),lookup=context.Lookup,lookupDrag=gesture.DragLookup});
         if(up>=0)gesture.End();
         // Mouse motion still updates the real cursor and hover. Only the relayed move carries a pressed button.

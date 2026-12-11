@@ -310,6 +310,60 @@ test('two monitors (#1649): the tour, 跳过教程 at every step, the menu it op
   await sleep(100);onScreen(SCREEN,'the first-run tip',(await rects()).tip);
  });
 });
+test('high display scaling (QQ 2026-12-10, 新手引导卡在第一步): at 1080p 175% and 1366x768 125% the card never covers the lit capsule, the capsule takes the click, 跳过教程 ends the tour',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+ /* the screen in physical pixels, its scale, the taskbar and the game's client area (physical); the page is the screen in CSS px */
+ for(const [label,W,H,dpr,taskbar,game] of [['1920x1080 at 175%',1920,1080,1.75,48,{x:320,y:180,w:1280,h:720}],['1366x768 at 125%',1366,768,1.25,40,{x:171,y:100,w:1024,h:576}]]){
+  await withReader(async({cdp,launch,tour})=>{
+   const {rects,onScreen,click,skipOk}=twoScreens(cdp),step=async()=>(await tour())?.step;
+   const SCREEN={left:0,top:0,right:W/dpr,bottom:(H-taskbar)/dpr};
+   const layout={clientX:game.x,clientY:game.y,clientWidth:game.w,clientHeight:game.h,magpie:false,readerX:game.x+100,readerY:game.y+game.h-160,readerWidth:game.w-200,readerHeight:120,
+    workBottom:H-taskbar,workX:0,workY:0,workWidth:W,workHeight:H-taskbar,surfaceWidth:W,surfaceHeight:H};
+   await cdp.send('Emulation.setDeviceMetricsOverride',{width:Math.round(W/dpr),height:Math.round(H/dpr),deviceScaleFactor:dpr,mobile:false});
+   await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify(layout)});`});
+   assert.equal(await cdp.evaluate('devicePixelRatio'),dpr);
+   assert.equal(await step(),'capsule',label+': the tour starts');
+   /* skipOk: the card does not cover the lit place, 跳过教程 is on the screen and takes the click */
+   const r=await skipOk(SCREEN,label);onScreen(SCREEN,label+': the card',r.card);onScreen(SCREEN,label+': the lit capsule',r.hole);
+   const x=(r.hole.left+r.hole.right)/2,y=(r.hole.top+r.hole.bottom)/2;
+   assert.equal(await cdp.evaluate(`!!document.elementFromPoint(${x},${y})?.closest('#mg-cap')`),true,label+': the capsule, not the card, is under the pointer at its middle');
+   await click(SCREEN,label+': the lit capsule',r.hole);assert.equal(await step(),'hotkey',label+': clicking the capsule moves the tour on');
+   await click(SCREEN,label+': 跳过教程',(await rects()).skip);assert.equal(await tour(),null,label+': 跳过教程 ends the tour');
+  });
+ }
+});
+test('a press relayed over the game lands where the page drew it: the page’s own devicePixelRatio turns it back into CSS px, also when the window scale says otherwise; reader-pointer.log says how long it waited',{skip:!hasEdge&&'Edge not installed',timeout:240000},async t=>{
+ /* the pointer gate keeps a press on MeguLit's layer from the game and relays it (native/ReaderPointerGate.cs -> services/reader.cjs ->
+    desktop/src/reader_pointer.rs -> DevTools, which takes CSS px). Here the page is at 175% while the desktop window says 100%
+    (Windows and WebView2 disagreeing on the layer's monitor): dividing by the window scale put the click far from 跳过教程 */
+ const {Reader}=require('../services/reader.cjs'),logSink=require('../core/log-sink.cjs');
+ const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-relay-'));fs.mkdirSync(path.join(root,'logs'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const emitted=[],service=Object.assign(Object.create(Reader.prototype),{root,active:()=>true,runtime:{emit:(event,data)=>emitted.push([event,data])}});
+ const W=1920,H=1080,dpr=1.75,windowScale=1;
+ await withReader(async({cdp,launch,tour})=>{
+  const {rects}=twoScreens(cdp);
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:Math.round(W/dpr),height:Math.round(H/dpr),deviceScaleFactor:dpr,mobile:false});
+  await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify({clientX:320,clientY:180,clientWidth:1280,clientHeight:720,magpie:false,readerX:420,readerY:740,readerWidth:1080,readerHeight:120,workBottom:1032,workX:0,workY:0,workWidth:W,workHeight:1032,surfaceWidth:W,surfaceHeight:H})});`});
+  assert.equal(await cdp.evaluate('devicePixelRatio'),dpr);
+  /* the hit regions the page reports, as the service receives them */
+  const regions=JSON.parse(await cdp.evaluate(`new Promise(done=>{const send=window.__megulitTranslateRequest;window.__megulitTranslateRequest=p=>{try{const m=JSON.parse(p);if(m.type==='galHitRegions'){window.__megulitTranslateRequest=send;done(p);}}catch{}return send?.(p);};window.__megulitHitRegionsRefresh(true);})`));
+  assert.equal(regions.dpr,dpr,'the page sends its devicePixelRatio with its hit regions');
+  await service.message(regions);
+  const skip=(await rects()).skip,physical={x:Math.round((skip.left+skip.right)/2*dpr),y:Math.round((skip.top+skip.bottom)/2*dpr)};
+  assert.ok(physical.x/windowScale>skip.right||physical.y/windowScale>skip.bottom,'the window scale alone would miss 跳过教程');
+  for(const kind of ['mousePressed','mouseReleased'])service.event({type:'readerPointer',kind,...physical,button:0,buttons:kind==='mousePressed'?1:0,modifiers:0,sent:Date.now()-40});
+  const relayed=emitted.filter(([event])=>event==='reader-pointer-input').map(([,data])=>data);
+  assert.equal(relayed.length,2);
+  for(const press of relayed){
+   assert.ok(press.cssX>skip.left&&press.cssX<skip.right&&press.cssY>skip.top&&press.cssY<skip.bottom,'the relayed point is on 跳过教程: '+JSON.stringify(press));
+   await cdp.send('Input.dispatchMouseEvent',{type:press.kind,x:press.cssX,y:press.cssY,button:'left',clickCount:1});}
+  await sleep(500);assert.equal(await tour(),null,'the relayed click on 跳过教程 ends the tour');
+ });
+ await logSink.settled(path.join(root,'logs'));
+ const lines=fs.readFileSync(path.join(root,'logs','reader-pointer.log'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+ assert.deepEqual(lines.map(l=>l.kind),['mousePressed','mouseReleased']);
+ for(const l of lines){assert.equal(l.type,'relay');assert.ok(l.waitMs>=40&&l.waitMs<5000,'waitMs: from the gate to the service');assert.ok(Number.isInteger(l.loopMaxMs),'loopMaxMs: the longest the service thread was held');assert.equal(l.ratio,dpr);
+  assert.deepEqual(Object.keys(l).sort(),['at','button','kind','loopMaxMs','ratio','type','waitMs'],'numbers only, no path or text');}
+});
 test('the maintainer’s run (2026-12-03): with the menu opened before the tour and a second display on the right, everything stays on the game’s screen and the tour goes on',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  /* reader-pointer.log of that run: the layer was 4308x1667 (a 1920x1080 screen and a 2388x1667 display to its right); a click on the
     capsule opened the Alt+T menu before the tour began, so the capsule step was already done and waited for 下一步 */

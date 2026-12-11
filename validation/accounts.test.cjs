@@ -352,3 +352,17 @@ test('account page sync preserves oversized sentences, other records and retry s
  assert.equal(count(),1);
  assert.match(r.env.DB.raw.prepare("SELECT data FROM sync_records WHERE kind='sentences'").get().data,/changed/);
 });
+
+test('reading progress is counted off the service thread: a sync never holds the thread that relays clicks on MeguLit over a game (QQ 2026-12-10, 新手引导点不动)',async t=>{
+ /* read-progress.cjs decodes a game's whole script to count its lines (0.4-4 s per game measured); here that read takes 1.5 s on this thread */
+ const r=relay(),clock={now:T0.getTime()},A=device(t,r,clock);
+ A.run(db=>db.prepare("INSERT INTO games(id,title,executable,last_launched_at) VALUES('game-1','ATRI','C:\\\\Games\\\\ATRI\\\\atri.exe',1)").run());
+ const rp=require('../services/read-progress.cjs'),original=rp.progress;let calls=0;
+ rp.progress=(...args)=>{calls++;const until=Date.now()+1500;while(Date.now()<until){}return original(...args);};t.after(()=>{rp.progress=original;});
+ await signIn(A,r);clock.now+=61000;
+ let last=Date.now(),gap=0;const beat=setInterval(()=>{const now=Date.now();gap=Math.max(gap,now-last);last=now;},20);
+ try{const result=await A.a.sync();assert.equal(result.summary.progress.pushed,1,'the progress of the one game is still uploaded');}finally{clearInterval(beat);}
+ assert.equal(calls,0,'no script is read on the service thread');
+ assert.ok(gap<700,'the service thread stays free during the sync (longest pause '+gap+' ms)');
+ assert.match(r.env.DB.raw.prepare("SELECT data FROM sync_records WHERE kind='progress'").get().data,/ATRI/);
+});

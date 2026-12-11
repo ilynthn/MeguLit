@@ -24,7 +24,7 @@ export function installHostRegions(send,env=window){
  function report(){queued=false;if(env.document.body?.classList.contains('megulit-ui-translation')){last='';return;}
   const panels=[...env.document.querySelectorAll('.megulit-cn-dialog[open],.megulit-cn-dialog[data-leaving],.megulit-backlog[data-open],.megulit-backlog[data-leaving]')],next=new Set(panels);
   for(const panel of watched)if(!next.has(panel))resize.unobserve(panel);for(const panel of next)if(!watched.has(panel))resize.observe(panel);watched=next;
-  const message=hostRegionMessage({type:'galHitRegions',menuOpen:panels.length>0,regions:[]},env),key=JSON.stringify(message);
+  const message=hostRegionMessage({type:'galHitRegions',menuOpen:panels.length>0,regions:[],dpr:Number(env.devicePixelRatio)||1},env),key=JSON.stringify(message);
   if(last!==key){last=key;send(message);}
  }
  new env.MutationObserver(schedule).observe(env.document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden','open','data-open','data-leaving']});
