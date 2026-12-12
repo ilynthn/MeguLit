@@ -66,8 +66,8 @@ const ENGINES=[
  /* E582 Entis GLS: .noa archives, or Cotopha images (.csx) left loose */
  {name:'Entis / Cotopha',hook:true,test:f=>f.has(/\.noa$/i)||f.magicAny(/\.csx$/i,'Entis\x1a')},
  {name:'NScripter',hook:true,test:f=>f.has(/^(arc\.nsa|nscript\.dat|00\.txt|0\.txt)$/i)},
- /* LiveMaker 2/3: game.dat (or an .ext beside the exe) is a "vff" archive */
- {name:'LiveMaker',hook:true,test:f=>f.has(/\.lsb$/i)||f.has(/^live\.dll$/i)||f.magicAny(/\.(dat|ext)$/i,'vff\0')},
+ /* LiveMaker VF archives may be appended to the executable. */
+ {name:'LiveMaker',hook:true,test:f=>f.has(/\.lsb$/i)||f.has(/^live\.dll$/i)||f.probe(/\.(dat|ext|exe)$/i,require('./livemaker-reader.cjs').isArchive)},
  /* E643 Propeller's .mpk (index offset first, XORed names) before MAGES, whose test takes any .mpk (MAGES archives start "MPK\0") */
  {name:'Stuff Script (Propeller)',hook:null,test:f=>f.probe(/\.mpk$/i,p=>{const l=require('./stuff.cjs').list(p);return !!l&&l.some(e=>/\.msc$/i.test(e.name));})||f.sub('msc',/\.msc$/i)},
  {name:'MAGES',hook:true,test:f=>f.has(/.mpk$/i)||f.sub('languagebarrier',/./)},
@@ -170,15 +170,15 @@ const ENGINES=[
  {name:'Media.Vision Game Library',hook:null,generic:true,test:f=>f.sub('gamedata',/^app_0\.dx11\.mvgl$/i)&&
     f.sub('gamedata',/^boot\.json$/i)&&f.sub('gamedata',/^app_0_sound\.dx11\.cpk$/i)&&program(f)},
  {name:'CRIware (CPK / AFS)',hook:null,generic:true,test:f=>f.magicAny(/\.cpk$/i,'CPK ')||f.magicAny(/\.afs$/i,'AFS\0')},
- {name:'Godot',hook:null,generic:true,test:f=>f.magicAny(/\.pck$/i,'GDPC')},
+ {name:'Godot',hook:null,generic:true,test:f=>f.magicAny(/\.pck$/i,'GDPC')||f.probe(/\.exe$/i,require('./godot-dialogic.cjs').region)},
  {name:'Unreal Engine',hook:null,generic:true,test:f=>f.has(/^engine$/i)&&f.names.some(n=>/\.exe$/i.test(n))&&f.sub('engine',/^(binaries|content)$/i)},
  /* E601 Capcom RE Engine (逆転裁判456 王泥喜セレクション): read by re-pak.cjs but had no fingerprint, so it showed as unknown */
  {name:'RE Engine (Capcom)',hook:null,generic:true,test:f=>f.has(/^re_chunk_000\.pak$/i)},
  {name:'Adobe AIR / Flash',hook:null,generic:true,test:f=>f.sub('META-INF',/^AIR$/i)||f.has(/\.swf$/i)&&f.names.some(n=>/\.exe$/i.test(n))},
  {name:'Seraph',hook:null,test:f=>f.has(/^(archpac|scnpac)\.dat$/i)},
  {name:'ISM',hook:null,test:f=>f.magicAny(/\.isa$/i,'ISM ARCHIVED')},
- /* E610 a game shipped inside an Enigma Virtual Box container (an 'EVB ' header in a .cpk/.dat/.bin/.pak): only the evbox scan reads it */
- {name:'Enigma Virtual Box',hook:null,generic:true,test:f=>f.magicAny(/.(cpk|dat|bin|pak)$/i,'EVB ')},
+ /* E610 a game shipped inside an Enigma Virtual Box container (an 'EVB\0' header in a .cpk/.dat/.bin/.pak): only the evbox scan reads it */
+ {name:'Enigma Virtual Box',hook:null,generic:true,test:f=>f.magicAny(/\.(cpk|dat|bin|pak|exe)$/i,'EVB\0')||f.magicAny(/\.(cpk|dat|bin|pak)$/i,'EVB ')},
  {name:'GLib2',hook:null,test:f=>f.has(/\.g2$/i)&&f.has(/\.stx$/i)},
  {name:'ExHIBIT',hook:null,test:f=>f.has(/\.rld$/i)||f.sub('dat',/\.rld$/i)||f.sub('rld',/\.rld$/i)},
  {name:'SakanaGL',hook:null,test:f=>f.has(/^sakanagl\.dll$/i)},
@@ -269,7 +269,11 @@ const ENGINES=[
  {name:'Will ARCG',hook:null,test:f=>f.inspect(require('./arcg.cjs').matches)},
 ];
 /* the readers of each engine */
-const READERS={"BGI / Ethornell":["bgi"],
+const READERS={
+ 'Unreal Engine':['ue-locres'],
+ 'A98SYS (Active Soft)':['a98sys'],'F&C (ADVWin32 / ADVWIN / AGSI)':['fc01'],'FW-EDITOR (Frontwing)':['fweditor'],
+ GSD:['gsd'],'AZ System':['azsys'],Valkyria:['valkyria'],
+ 'Light.vn':['lightvn'],Godot:['godot-dialogic'],"Adobe AIR / Flash":["air-was"],LiveMaker:["livemaker"],"BGI / Ethornell":["bgi"],
  "YU-RIS":["yuris"],
  "KiriKiri":["kirikiri-lang","kirikiri","kirikiri-cx","kirikiri-dump","kirikiri-ks"],
  "SiglusEngine":["siglus","siglus-pck"],
