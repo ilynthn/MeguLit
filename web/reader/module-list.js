@@ -2,7 +2,7 @@
 export const modules=["ui-state","native-transport","taskbar-sync","interface-mode-host","game-style","game-profile","typewriter","ruby-layout","furigana","inject",
  "cardinal-pair","settings","learning","learning-layout","gal","game-fonts-ui","menu-layout","altt-compact","lookup-layout","selection","island-source","island-page","line-once","hook-reader","text-place","choice-overlay","game-fit",
  "wait-marker","art-text","hook-panel","source-indicator","embed-layout","v4","voice-layout","interaction","backlog","box-preview","polish","i18n","about","background","settings-tabs","anki-sync",
- "difficulty","color-picker","ui-behavior","game-style-sync-ui","text-position","speaker-colors","local-font","save-sentence","settings-reset","tip","onboarding","reader-panels","controls-b","capsule"];
+ "difficulty","color-picker","ui-behavior","game-style-sync-ui","text-position","speaker-colors","local-font","save-sentence","settings-reset","tip","onboarding","xp-note","reader-panels","controls-b","capsule"];
 export const legacyStorageKeys=["megulit-about","megulit-ai-result","megulit-alternative","megulit-anki-button","megulit-anki-note","megulit-backlog-session","megulit-card-bar",
  "megulit-card-meta","megulit-chinese-enabled","megulit-chinese-settings","megulit-chunk","megulit-chunk-open","megulit-chunk-role","megulit-chunk-text","megulit-chunk-title",
  "megulit-chunk-toggle","megulit-chunks","megulit-cn-active","megulit-cn-dialog","megulit-cn-gpt","megulit-cn-grid","megulit-cn-output","megulit-cn-row","megulit-cn-status",

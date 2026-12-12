@@ -182,6 +182,8 @@ num('reader','history_line_height','对话记录行高','Dialogue history line s
  field('text','englishOutlineColor','英文描边颜色','English outline color','英語の縁取り色','color');}
 // New-game tip (E215): shown at each of a work's first five launches unless turned off here.
 bool('reader','new_game_tip','新作品开头提示','Tip when a new game starts','新しい作品の開始時の案内');
+// Unified level (services/xp.cjs): the reader's corner note when the level rises (web/reader/modules/xp-note.js).
+bool('reader','xp_level_note','游戏里的升级提示','Level-up note in games','ゲーム内のレベルアップ通知');
 // E377 online services: the leaderboard opt-in and the shared relay address (services/relay-config.cjs).
 bool('online','leaderboardEnabled','参加排行榜','Join the leaderboard','ランキングに参加');
 field('online','leaderboardName','排行榜昵称','Leaderboard nickname','ランキングのニックネーム');
