@@ -82,3 +82,18 @@ test('DDWu conflicting, unguarded, malformed or non-variable writes never pick a
   assert.deepEqual(row.refs.map(r=>r.defaultValue),[undefined,undefined]);
  }
 });
+
+test('DDWu only derives a default from a STRSET instruction, never from bytes inside a resource string',t=>{
+ // The last UTF-16 terminator also looks like the end of a write to _sg040.
+ const decoy=bytes(hex('030d35ff018001540d28ff80'),wide('星'),hex('ff00'));
+ const [model]=dd.semanticScenes?.(gameData(t,[initial(),initial({reset:true,extra:decoy})]))||[];
+ assert.equal(model?.records[0]?.speakerDefault,'冬');
+ assert.equal(model.records[0].refs[0].defaultValue,'森');
+});
+test('DDWu reset evidence cannot start inside an unknown instruction',t=>{
+ const fake=dd.decryptHxb(initial({reset:true}));
+ fake[16]=0x7f;
+ const [model]=dd.semanticScenes?.(gameData(t,[initial(),script(fake.subarray(16))]))||[];
+ assert.equal(model?.records[0]?.speakerRef,'_sg041');
+ assert.equal(model.records[0].speakerDefault,undefined);
+});

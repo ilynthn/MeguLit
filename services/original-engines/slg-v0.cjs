@@ -96,7 +96,7 @@ function parse(buf,name){
     p=end+1;
    }
    const text=count?decoder.decode(buf.subarray(start,p-1)).replace(/\0/g,'\n'):'';
-   if(!depth&&text.trim())after=add(model,pos,op===0x15?'narration':'dialogue','',{text}).index;
+   if(!depth&&text.trim())after=add(model,pos,op===0x15?'narration':'dialogue','',{text,messageSerial:number}).index;
   }else if(op===0x1a){
    const n=byte(),rows=[],ids=Array.from({length:n},word);
    for(let i=0;i<n;i++){

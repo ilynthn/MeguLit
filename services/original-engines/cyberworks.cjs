@@ -53,26 +53,62 @@ function append(line,part){
 const menus=new Map([[17,19],[21,23],[40,42],[91,93]]);
 function interpret(b,name,keyed){
  const out=scenario(name),decoder=new TextDecoder('shift_jis',{fatal:true});
+ const {model}=out.result();
  let page=null,actor='',voice=null,menu=null,lines=null;
+ // ThinkerBell A IF_COMPARE_SKIP scans forward for a matching numbered
+ // CODE_ELSE or CODE_ENDIF. An ID is a marker, not a byte address. Record
+ // offsets below point at the matching length-prefixed records.
+ let guard=null,depth=0,otherEntries=false;
+ const complete=[];
+ function control(op,data,start,literal){
+  const n=data.length;
+  // These script/choice jumps can enter a block from outside the IF.
+  // Their destination convention is not used to infer exclusivity.
+  if([1,11,21,91,105,106,139].includes(op))otherEntries=true;
+  if(op===8){
+   const token=i=>data[i]===0x41||data[i]===0x4e;
+   depth++;
+   guard=depth===1&&n===27&&token(7)&&token(17)&&literal(3)!=null&&
+    [0x3c,0x3e,0x3d,0x21].includes(literal(1))?
+    {at:start,id:literal(3),expression:data.toString('hex',7,22),left:[]}:null;
+  }else if(op===9){
+   if(guard&&!guard.right&&guard.left.length&&n===12&&literal(0)===guard.id){
+    guard.target=start;
+    guard.right=[];
+   }else guard=null;
+  }else if(op===10){
+   if(guard&&n===12&&literal(0)===guard.id&&guard.left.length&&(!guard.right||guard.right.length)){
+    complete.push({...guard,join:start});
+   }
+   guard=null;
+   if(depth)depth--;
+  }else if(guard){
+   const voiceOrSize=[43,46,78,109].includes(op)&&n===12&&literal(0)!=null;
+   const sync=[61,70,87].includes(op)&&n===7;
+   if(!voiceOrSize&&!sync)guard=null;
+  }
+ }
  function flush(control){
   if(!page)return;
   const {pos,...fields}=page;
   if(control)fields.controls=[{at:page.text.length,type:control}];
   if(lines!=null)fields.window={lines};
   out.message(pos,page.text,actor,voice,fields);
+  if(guard&&model?.records.at(-1)?.lineId===pos)(guard.right||guard.left).push(model.records.at(-1));
   page=null;actor='';voice=null;lines=null;
  }
  for(let pos=0;pos<b.length;){
   if(pos+4>b.length)return null;
   const start=pos,n=b.readUInt32LE(pos);
   pos+=4;
-  if(!n)continue;
+  if(!n){guard=null;continue;}
   if(pos+n>b.length)return null;
   const data=b.subarray(pos,pos+n);
   pos+=n;
   if(data[0]===0x53){
    const part=segment(data.subarray(1),decoder,keyed);
    if(!part)return null;
+   if(guard&&(part.control||n<5||data.readUInt32LE(1)!==n-5))guard=null;
    if(part.control)continue;
    if(menu){
     if(!menu.options.length)return null;
@@ -96,6 +132,7 @@ function interpret(b,name,keyed){
   }
   const triplet=n===22&&literal(0)!=null&&literal(1)!=null&&literal(2)!=null;
   flush(command===61&&n===7?'clear':command===50&&triplet?'wait':null);
+  if(!keyed)control(command,data,start,literal);
   if(!menu&&(command===43||command===46||command===109)){
    const id=n===12?literal(0):null;
    voice=id!=null&&id>=0?String(id):null;
@@ -129,7 +166,12 @@ function interpret(b,name,keyed){
   }
  }
  flush();
- return menu?null:out.result().model;
+ if(!otherEntries)for(const {at,expression,left,right,target,join} of complete){
+  const condition={at,code:8,expression,target:target??join,targetKind:'byte',join};
+  for(const row of left)row.condition={...condition,arm:'fallthrough'};
+  for(const row of right||[])row.condition={...condition,arm:'jump'};
+ }
+ return menu?null:model;
 }
 
 function semanticScenes(dir){
@@ -147,4 +189,4 @@ function semanticSources(dir){
  const files=engine.sources(dir);
  return [...new Set(files.flatMap(f=>[f,scan.cwTocOf(f)?.toc].filter(Boolean)))];
 }
-module.exports={semanticScenes,semanticSources};
+module.exports={semanticVersion:'cyberworks-branches-2',semanticScenes,semanticSources};

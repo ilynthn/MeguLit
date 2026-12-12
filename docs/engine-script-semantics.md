@@ -46,7 +46,7 @@
 |`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
-|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、54 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches，另有 64 个实物脚本对照|
+|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD 的 1C 姓名与正文、15 菜单及双书名号注音，0C 标题、71 界面，忽略 30，字段和 engine-s1-opcodes。未确认语音和目标|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
@@ -74,13 +74,13 @@
 |Nitroplus (NPK) `nitroplus-n4`|✓|△|✓|—|△|✓|✓|—|—|✓|△|—|—|△|—|—|—|—|—|NPS 的 VOICE NAME/SRC、替换与等待、R TEXT、box、k/clear/page，engine-s1-nitro、engine-s1-audit|
 |Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
 |N2System / Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|✓|✓|✓|✓|✓|?|✓|✓|△|△|—|?|NSS 的 PRE、NSB D8 第三参数、VOICE、RUBY、FONT、SPAN、BR、K、CreateWindow、CreateChoice 与 case，engine-s1-nitro、engine-s2-nitro-npa。控件路径无文案时只记分支|
-|SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko、G 和 Z。engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands，19 和选择值非配音与选项目标的证据|
+|SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko。3.0 至 4.1 按整份布局核对操作数，messageSerial 独立计数，engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands、engine-s2-slg-controls 合成。19 未证为配音，选择值未证为目标|
 |Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 注释排除，姓名缺失时类型未知，engine-s2-semantic、engine-s2-tanuki-name|
 |`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 复用 BCS 的 %text/%name 列，姓名列有歧义时只返正文，engine-s2-semantic、engine-s2-tanuki-name|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName、L/Tips、X/Jump 与 Select、%rbs/%dot/%co、Fungus JSON Say/Menu 和 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-native-commands、unity-fungus-events。仅证实单一本地目标|
 |SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C 与 SET 0A 默认值。IF/ELSEIF、GOTO/SIL_GOTO 仅绑定无额外入口的完整分支，选项目标未知。合成 MYA/MYU 见 engine-s2-bytecode、engine-s2-aoi-branches、engine-s2-aoi-controls|
-|Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 文名、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。engine-s2-bytecode、engine-s2-cyberworks，CASE 值非地址|
+|Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 名文、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。8、9、10 只关联同编号完整分支，CASE 值非地址。engine-s2-bytecode、engine-s2-cyberworks、engine-s2-cyberworks-controls 合成|
 |KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
 |AliceSoft System 3.x `alicesoft`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|SCO 逐指令读取 R 换行、A 等待、$ 标签与 ] 菜单、3.9 MSGI，目标需落在已验证的指令起点，engine-s1-alicesoft|
 |AliceSoft System 4 `system4`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|AIN v6/v11 的 CODE MSG 59 引用 MSG0/1，FUNC 分组，遇不明宽度停读，按程序同名 AIN 隔离，engine-s1-alicesoft|

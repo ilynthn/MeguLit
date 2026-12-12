@@ -80,10 +80,26 @@ const extended={
  0x73:'ZZZZZZ',0x7b:'Z',0x7d:'ZZ',0x7e:'ZZ',0x7f:'Z',0x80:'ZZZ',0x81:'Z4',0x82:'Z',0x83:'ZZ',0x84:'ZSZ'
 };
 
+// The 3.x and 4.x layouts agree on display opcodes, but disagree on
+// several intervening commands. Keep incompatible widths separate for
+// the whole file. R denotes a counted list of (u32, Z) pairs.
+const v30={
+ 0x01:'4',0x17:'ZSZS',0x21:'8',0x2e:'ZS1Z',0x33:'SZZ',0x3e:'ZZZ',0x4d:'',
+ 0x4f:'ZZ',0x50:'Z4',0x52:'8',0x53:'ZZ',0x54:'ZZZ',0x56:'S',0x69:''
+};
+const v31={...v30,0x17:'SZS',0x2e:'SZS'};
+const v40={
+ 0x01:'8',0x17:'ZS1Z',0x21:'8',0x2e:'ZS1Z',0x33:'SZZZZ',0x3e:'ZZ',0x48:'ZSZ',
+ 0x4d:'ZZZ',0x4f:'Z4',0x50:'8',0x52:'ZZ',0x53:'ZZZ',0x54:'Z',0x55:'4',0x56:'',0x69:'',
+ 0x85:'ZZ',0x8a:'Z',0x8b:'ZZ',0x8c:'ZZ',0x8d:'S4',0x8e:'Z',0x8f:'Z',0x90:'ZZ',
+ 0x91:'Z',0x92:'ZZZ',0x93:'ZZ',0x94:'ZZ'
+};
+const revisions={3:v30,3.1:v31,4:v40,4.1:{...v40,0x01:'4R',0x21:'ZZ'}};
+
 // SLG v1 commands carry a byte and a word of source metadata, v2+ two
 // words. The two leading message counters count (messages + choices) and
 // messages respectively. They must agree even without an index.
-function interpret(b,name,version,index){
+function interpret(b,name,version,index,equivalent){
  const modern=version>=3,header=version===1?4:5;
  const menu=modern?0x14:0x13,wait=modern?0x11:0x10;
  const out=scenario(name),decoder=new TextDecoder('shift_jis',{fatal:true});
@@ -127,6 +143,11 @@ function interpret(b,name,version,index){
    if(arg==='Z')value();
    else if(arg==='S')string();
    else if(arg==='G')skip(word()*4);
+   else if(arg==='R'){
+    const count=word();
+    if(count>(b.length-pos)/8)throw new RangeError();
+    for(let i=0;i<count;i++){skip(4);value();}
+   }
    else skip(Number(arg));
   }
  }
@@ -149,7 +170,8 @@ function interpret(b,name,version,index){
     for(const o of options)o.text=string();
     out.select(at,options.filter(o=>o.text.trim()));
    }else{
-    if(word()!==message++)return null;
+    const messageSerial=word();
+    if(messageSerial!==message++)return null;
     const speaker=string(),count=byte(),parts=[];
     if(!count)return null;
     for(let i=0;i<count;i++){
@@ -159,7 +181,9 @@ function interpret(b,name,version,index){
     const text=parts.join('\n').replace(/\\n/g,'\n').trim();
     const click=b[pos]===wait;
     if(click)skip(header);
-    out.message(at,text,speaker,clip,click?{controls:[{type:'wait',at:text.length}]}:{});
+    const fields={messageSerial};
+    if(click)fields.controls=[{type:'wait',at:text.length}];
+    out.message(at,text,speaker,clip,fields);
    }
   }else if(!modern&&op===0x1f){
    skip(header+4);
@@ -169,6 +193,12 @@ function interpret(b,name,version,index){
   }else if(shapes[op]!==undefined){
    skip(header);
    operands(shapes[op]); // includes SE/BGM and the unconfirmed modern 0x19
+  }else if(equivalent){
+   const shape=revisions[version][op];
+   for(const other of equivalent)if(revisions[other][op]!==shape)equivalent.delete(other);
+   if(shape===undefined)return null;
+   skip(header);
+   operands(shape);
   }else if(index&&index[number]>at){
    // Skip opaque operations only up to a known command boundary. This
    // also discards any previous voice across an uninterpreted gap.
@@ -186,12 +216,19 @@ function read(b,name,ix){
  const index=ix&&offsets(ix,data);
  if(ix&&!index)return null;
  let match=null;
- for(const version of [2,1,3]){
+ const pending=new Set(index?[2,1,3]:[2,1,3,3.1,4,4.1]);
+ for(const version of pending){
+  pending.delete(version);
+  // Revisions that consumed the exact same operands up to completion
+  // (or failure) need no second pass. Retry only different layouts.
+  const equivalent=version>=3&&!index?new Set(pending):null;
   let model;
-  try{model=interpret(data,name,version,index);}
+  try{model=interpret(data,name,version,index,equivalent);}
   catch(err){
    if(err instanceof RangeError||err.code==='ERR_ENCODING_INVALID_ENCODED_DATA')continue;
    throw err;
+  }finally{
+   if(equivalent)for(const other of equivalent)pending.delete(other);
   }
   if(!model)continue;
   if(match)return null; // More than one complete layout is ambiguous.
@@ -208,4 +245,4 @@ function semanticScenes(dir){
  }
  return scenes.concat(v0.extraScenes(dir));
 }
-module.exports={semanticScenes,semanticSources:dir=>[...companions(dir).sources,...v0.extraSources(dir)]};
+module.exports={semanticVersion:'slg-layouts-2',semanticScenes,semanticSources:dir=>[...companions(dir).sources,...v0.extraSources(dir)]};
