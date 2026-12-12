@@ -124,7 +124,8 @@ function loadDir(dir,opts={}){
   for(const n of names)if(/^(?:resources\.assets|sharedassets\d+\.assets|level\d+)$/i.test(n))players.push(path.join(d,n));
  }
  players.sort();
- const pSig=players.map(f=>f+'|'+stat(f)).join('\n');
+ const files=nodeFiles(dir);
+ const pSig=[...players,...files].map(f=>f+'|'+stat(f)).join('\n');
  const hit=memo.get(dir);
  if(hit&&hit.pSig===pSig&&(hit.bSig===null||hit.bSig===hit.bundles.map(f=>f+'|'+stat(f)).join('\n')))return hit.data;
 
@@ -161,8 +162,27 @@ function loadDir(dir,opts={}){
   for(let i=0;i<loc.keys.length;i++)if(!m.has(loc.keys[i]))m.set(loc.keys[i],loc.values[i]);
  }
  const picked=pickLocales(byLocale);
- const scenes=[],foreignRows=[];
- if(picked){
+ const scenes=[],foreignRows=[],models=[];
+ for(const file of files){
+  if(Date.now()>deadline){timedOut=true;break;}
+  if(fs.statSync(file).size>MAX_NODE)continue;
+  const source=fs.readFileSync(file,'utf8');
+  models.push(...require('./yarn-nodes.cjs').parseNodes(source,picked?.src.map,splitSpeaker));
+  used.push(file);
+ }
+ if(models.length){
+  for(const model of models){
+   const rows=model.records.filter(r=>r.kind!=='speaker-name');
+   const lines=rows.map(r=>r.text),speakers=rows.map(r=>r.speaker||'');
+   const zh=picked?.zh?rows.map(r=>cleanEntry(picked.zh.map.get(r.key)).text):[];
+   for(const row of rows)for(const other of picked?.others||[]){
+    const text=cleanEntry(other.map.get(row.key)).text;
+    if(text)foreignRows.push([text,row.text]);
+   }
+   const payload=Buffer.from(JSON.stringify({lines,speakers,zh}));
+   scenes.push({name:model.name,read:()=>payload});
+  }
+ }else if(picked){
   const lines=[],zh=[],speakers=[];
   for(const [key,raw] of picked.src.map){
    const e=cleanEntry(raw);if(!e.text)continue;
@@ -178,7 +198,7 @@ function loadDir(dir,opts={}){
    scenes.push({name:'yarn',read:()=>payload});
   }
  }
- const data={scenes,sources:used,foreignRows};
+ const data={scenes,sources:used,foreignRows,models};
  if(!timedOut){memo.set(dir,{pSig,bSig,bundles,data});if(memo.size>6)memo.delete(memo.keys().next().value);}
  return data;
 }
@@ -212,7 +232,14 @@ function foreign(dir){
  return out;
 }
 
+function nodeFiles(dir){
+ const files=[];
+ for(const data of dataDirs(dir).filter(hasYarnHint))
+  require('./kit.cjs').walk(path.join(data,'StreamingAssets'),5,n=>/\.yarn$/i.test(n),files);
+ return files.sort();
+}
 module.exports={
+ nodeFiles,semanticScenes:dir=>loadDir(dir).models||[],semanticSources:dir=>loadDir(dir).sources,
  id:'yarnspinner',
  hint:'<游戏>_Data（YarnSpinner Localization）',
  scenes:(dir,opts)=>loadDir(dir,opts).scenes,

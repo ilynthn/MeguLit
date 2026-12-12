@@ -190,7 +190,7 @@ function chineseScriptHint(dir) {
 }
 
 const higurashi={
- semanticVersion:'semantic-v4',
+ semanticVersion:'semantic-v5',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
  scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name)})),
  archives:()=>[],

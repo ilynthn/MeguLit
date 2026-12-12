@@ -154,3 +154,26 @@ test('ARCG stops reading a scene when its budget expires in the padding',t=>{
  t.mock.method(Date,'now',()=>++checks<=2?0:2);
  assert.deepEqual(engine.parse(body,{deadline:1}).lines,[]);
 });
+
+test('SCB binds one speaker and one VPK entry to a wrapped page and keeps choice-only scenes',t=>{
+ const {dir}=setup(t);
+ const field=s=>Buffer.concat([kit.encodeSjis(s),Buffer.from([0])]);
+ const voice=Buffer.alloc(20);voice.write('test');voice.writeUInt32LE(4,12);voice.writeUInt32LE(32,16);
+ const choice=(s,to)=>frame(0x24,Buffer.concat([Buffer.alloc(4),field(s),field(to),field('パネル')]));
+ const intro=scene(frame(0x23,voice),frame(0x25,Buffer.concat([field('先生'),field('立ち絵')])),
+  page('今日も','晴れだね。'),start(),frame(0x25,field('')),text('朝だった。'),frame(0x0a));
+ const menu=scene(frame(0x24,Buffer.from('5b8400b40000004600','hex')),choice('行く','@next'),
+  frame(0x2e,Buffer.from([4])),choice('待つ','@wait'));
+ fs.writeFileSync(path.join(dir,'game.scb'),scb([['intro',intro],['menu',menu]]));
+ fs.writeFileSync(path.join(dir,'game.vpk'),scb([['000042',Buffer.from('OggS')]]));
+ const [story,options]=engine.scenes(dir);
+ assert.deepEqual(story.parse().who,['先生','']);
+ assert.deepEqual(story.parse().voices,['000042',null]);
+ assert.deepEqual(options.parse().lines,[]);
+ const [a,b]=require('../services/original-engines/arcg.cjs').semanticScenes(dir);
+ assert.deepEqual(a.records.map(r=>r.text),['先生','今日も晴れだね。','朝だった。']);
+ assert.deepEqual(b.choices[0].options,[{text:'行く',target:'@next'},{text:'待つ',target:'@wait'}]);
+ assert.equal(b.choices[0].after,-1);
+ voice.writeUInt32LE(9,12);
+ assert.equal(engine.parse(scene(frame(0x23,voice),page('違う声です。'))).voices,undefined);
+});

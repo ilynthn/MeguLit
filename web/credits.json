@@ -202,6 +202,7 @@
   }
  ],
  "exempt": [
+  {"match": "Scenario reader validation samples", "why": "External test inputs only. Neither the sample scripts nor the engines ship with the application."},
   {"match": "New project code uses the existing project's GPL", "why": "MeguLit's own licence, not a third party"},
   {"match": "Existing custom startup helper and character artwork", "why": "The owner's own artwork and helper"},
   {"match": "E573 engine kit", "why": "MeguLit's own code, no third-party code"},

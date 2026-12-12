@@ -248,3 +248,39 @@ const real=roots.flatMap(r=>{try{return fs.readdirSync(r).map(n=>path.join(r,n))
 test('RPG Maker / WOLF games on this PC are read',{skip:!real.length&&'no RPG Maker or WOLF game on this PC'},()=>{
  for(const d of real){const id=scenes.detect(d);assert.ok(id==='rpgmaker'||id==='wolf'||wolf.unsupported(d),d);}
 });
+
+test('WOLF binds ruby to the marked occurrence and keeps choices inside their event',()=>{
+ const bytes=mps([event(1,'看板',[cmd(101,[],['  花\\c[1]と\\r[花,はな]です。']),cmd(102,[],['進む','戻る'])]),
+  event(2,'看板',[cmd(102,[],['はい','いいえ'])])]);
+ const {models,lines}=wolf.parse(bytes,{name:'story.mps'});
+ assert.deepEqual(models?.[0].records[0].readings,[{start:2,end:3,reading:'はな'}]);
+ assert.deepEqual(lines,['花と花です。','進む','戻る','はい','いいえ']);
+ assert.equal(models[0].choices[0].after,0);
+ assert.equal(models[1].choices[0].after,-1);
+});
+
+test('WOLF 3.739 decompresses map and common event blocks and follows 401 arms by depth',()=>{
+ function packed(prefix,body){
+  const sizes=Buffer.concat([i32(body.length),i32(body.length+2)]);
+  assert.ok(body.length>=15&&body.length<270);
+  return Buffer.concat([Buffer.from(prefix,'hex'),sizes,Buffer.from([240,body.length-15]),body]);
+ }
+ const command=(code,values,strings,depth=0)=>{
+  const value=cmd(code,values,strings);
+  value[5+4*values.length]=depth;
+  return Buffer.concat([value,Buffer.from([0])]);
+ };
+ const part=command(101,[],['始まり。']),menu=command(102,[2],['はい','いいえ']);
+ const nested=Buffer.concat([command(401,[2],[],1),command(499,[],[],1)]);
+ const first=command(401,[2],[]),second=command(401,[3],[]);
+ const map=packed('00000000000000000000574f4c464d00550000006700000069',
+  Buffer.concat([part,menu,first,nested,second,command(499,[],[])]));
+ const parsed=wolf.parse(map,{name:'map'});
+ assert.deepEqual(parsed.lines,['始まり。','はい','いいえ']);
+ const pos=part.length+menu.length;
+ assert.deepEqual(parsed.models?.[0].choices[0].options.map(o=>o.target),[pos,pos+first.length+nested.length]);
+ assert.deepEqual(wolf.parse(map.subarray(0,-1)).lines,[]);
+ const header=id=>Buffer.concat([Buffer.from([0x8e]),i32(id),Buffer.alloc(12)]);
+ const common=packed('005700004f4c5546430093',Buffer.concat([i32(2),header(0),part,Buffer.from([0x92]),header(1),part]));
+ assert.deepEqual(wolf.parse(common).anchors,['e0','e1']);
+});

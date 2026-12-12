@@ -39,9 +39,9 @@ function builder(name) {
     previous=/(?:\n|\\n)\s*$/.test(text)?null:{row,raw,otherRaw};
     page=false;after=row.index;
   }
-  function options(pos,labels) {
+  function options(pos,labels,targets=[]) {
     previous=null;
-    const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s));
+    const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s,{target:targets[i]}));
     addGroup(scene,after,rows);
   }
   function clearSpeaker(){speaker='';}
@@ -53,6 +53,30 @@ const token=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*|\d+|==|!
 function literal(s) {
   if(!/^"(?:\\.|[^"\\])*"$/.test(s))return null;
   return s.slice(1,-1).replace(/\\(["\\nr])/g,(_,ch)=>({n:'\n',r:'\r'}[ch]??ch));
+}
+
+// Only adjacent literal SelectResult tests can be attributed to this Select.
+// Nested calls and computed destinations depend on game state.
+function sectionTargets(tokens,i,count){
+ const targets=[];
+ const take=value=>tokens[i]?.[0]===value&&++i;
+ while(take('if')&&take('(')&&take('LoadValueFromLocalWork')&&take('(')&&
+       take('SelectResult')&&take(')')&&take('==')){
+  const index=Number(tokens[i++]?.[0]);
+  if(!Number.isInteger(index)||index<0||index>=count||!take(')')||!take('{'))break;
+  let target,depth=1;
+  for(;i<tokens.length&&depth;i++){
+   const cmd=tokens[i][0];
+   if(cmd==='{')depth++;
+   else if(cmd==='}')depth--;
+   else if(depth===1&&cmd==='CallSection'&&tokens[i+1]?.[0]==='('&&tokens[i+3]?.[0]===')'){
+    if(target!==undefined){target=null;continue;}
+    target=literal(tokens[i+2][0]);
+   }
+  }
+  if(!depth&&target)targets[index]=target;
+ }
+ return targets;
 }
 
 function parseText(source,name) {
@@ -94,7 +118,8 @@ function parseText(source,name) {
       else {b.clearSpeaker();b.instruction(pos,cmd);}
     }else if(cmd==='Select'){
       const count=Number(args[0]),items=arrays.get(args[1])||[];
-      if(count>0&&items.slice(0,count).filter(Boolean).length===count)b.options(pos,items.slice(0,count));
+      if(count>0&&items.slice(0,count).filter(Boolean).length===count)
+        b.options(pos,items.slice(0,count),sectionTargets(tokens,i+(at(i+1)===';'?2:1),count));
       arrays.delete(args[1]);
     }else{
       b.instruction(pos,cmd);

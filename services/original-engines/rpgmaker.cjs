@@ -32,15 +32,42 @@ function clean(text,actors=[]){
  t=t.replace(/\\[{}.|!><^$]/g,'');
  return t.replace(/\u0000/g,'\\').replace(/[ \t]+\n/g,'\n').trim();
 }
+// Each Show Choices owns 402 arms at the same indent up to its 404.
+// A branch addresses a command in this page, not a matching label.
+function branches(list){
+ const open=new Map(),targets=new Map();
+ list.forEach((cmd,i)=>{
+  if(!cmd)return;
+  const depth=cmd.indent??0;
+  if(cmd.code===102){
+   const arms=new Map();
+   targets.set(i,arms);open.set(depth,arms);
+  }else if(cmd.code===402)open.get(depth)?.set(cmd.parameters?.[0],cmd.sourceIndex??i);
+  else if(cmd.code===404)open.delete(depth);
+ });
+ return targets;
+}
 // Every message of one command list: [{kind, text, speaker}] in order. 401/405 rows after their header form one message.
-function messages(list,actors){const out=[];if(!Array.isArray(list))return out;
+function messages(list,actors,scene){const out=[];if(!Array.isArray(list))return out;
+ const targets=scene&&branches(list);
  for(let i=0;i<list.length;i++){const c=list[i];if(!c||typeof c!=='object')continue;const p=Array.isArray(c.parameters)?c.parameters:[];
+  const pos=c.sourceIndex??i;
   if(c.code===101||c.code===401&&(i===0||![101,401].includes(list[i-1]?.code))){
    const speaker=c.code===101&&typeof p[4]==='string'?clean(p[4],actors):'';const rows=[];let j=i+1;if(c.code===401)j=i;
    while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
-   i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'m',text,speaker});continue;}
-  if(c.code===105){const rows=[];let j=i+1;while(j<list.length&&list[j]?.code===405){rows.push(String(list[j].parameters?.[0]??''));j++;}i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'s',text});continue;}
-  if(c.code===102&&Array.isArray(p[0]))p[0].forEach(choice=>{const text=clean(choice,actors);out.push({kind:'c',text});});}
+   i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'m',text,speaker});
+   scene?.message(pos,text,speaker);continue;}
+  if(c.code===105){const rows=[];let j=i+1;while(j<list.length&&list[j]?.code===405){rows.push(String(list[j].parameters?.[0]??''));j++;}i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'s',text});
+   scene?.message(pos,text);continue;}
+  if(c.code===102&&Array.isArray(p[0])){
+   const options=p[0].map((choice,k)=>{
+    const text=clean(choice,actors);
+    out.push({kind:'c',text});
+    return {text,target:targets?.get(i)?.get(k)};
+   });
+   scene?.select(pos,options);
+  }
+ }
  return out;}
 // The command lists of one data file with their place: [{group, list}].
 function lists(name,doc){const out=[],n=name.toLowerCase();
@@ -50,12 +77,15 @@ function lists(name,doc){const out=[],n=name.toLowerCase();
  return out;}
 /* parse(buf): buf is either one data file wrapped by scenes() ({rpgmaker:1,name,actors,data}) or a bare data file
    (named by its own shape). lines: message texts; keys: group:kind#ordinal; groups: message count per group. */
-function parse(buf){
+function parse(buf,{models}={}){
  let doc=readJson(buf),name='',actors=[];
  if(doc&&doc.rpgmaker===1){name=doc.name;actors=doc.actors||[];doc=doc.data;}
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
- for(const {group,list} of lists(name,doc)){const seen={};const msgs=messages(list,actors);if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
+ for(const {group,list} of lists(name,doc)){
+  const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group);
+  const seen={};const msgs=messages(list,actors,scene);if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
+  if(scene)models.push(scene.result().model);
   for(const m of msgs){seen[m.kind]=(seen[m.kind]||0)+1;lines.push(m.text);keys.push(group+':'+m.kind+'#'+seen[m.kind]);speakers.push(m.speaker||'');}}
  return {lines,anchors,keys,speakers,groups};}
 const wrap=(name,file,actors)=>()=>Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(fs.readFileSync(file))}));
@@ -88,4 +118,12 @@ const rpgmaker={
   return any?list:null;},
  dataDir,clean,messages,
 };
-module.exports=rpgmaker;
+function eventModels(files){
+ const models=[];
+ for(const file of files){
+  try{parse(file.read(),{models});}catch{/* A damaged map cannot invalidate other maps. */}
+ }
+ return models;
+}
+module.exports=Object.assign(rpgmaker,{eventModels,semanticSources:rpgmaker.sources,
+ semanticScenes:dir=>eventModels(rpgmaker.scenes(dir))});

@@ -58,13 +58,13 @@ function unesc(s,i,out){const d=s[i+1];if(d==='u'){if(s[i+2]==='{'){const e=s.in
 const JS_RE_KW=new Set('return case throw delete void typeof in instanceof new of await yield do else default'.split(' '));
 const JS_PAREN_KW=new Set(['if','while','for','with']);
 /* JavaScript string literals in order (comments and regex literals skipped; template literals taken whole) */
-function jsStrings(t){const out=[],n=t.length,pStack=[];
+function jsStrings(t,tokens){const out=[],n=t.length,pStack=[];
  let i=0,allowRe=true,kwParen=false,afterDot=false,noSlashUntil=0,noBracketFrom=0,noBracketTo=0;
  while(i<n){const c=t[i];
   if(/\s/.test(c)){i++;continue;}
   if(c==='/'&&t[i+1]==='/'){i=t.indexOf('\n',i);if(i<0)break;continue;}
   if(c==='/'&&t[i+1]==='*'){i=t.indexOf('*/',i+2);if(i<0)break;i+=2;continue;}
-  if(c==='"'||c==="'"||c==='`'){const o={s:''};let j=i+1;while(j<n&&t[j]!==c){if(t[j]==='\\'){j=unesc(t,j,o);}else if(t[j]==='\n'&&c!=='`')break;else o.s+=t[j++];}out.push(o.s);allowRe=t[j]==='\n';kwParen=false;afterDot=false;i=j+1;continue;}
+  if(c==='"'||c==="'"||c==='`'){const o={s:''};let j=i+1;while(j<n&&t[j]!==c){if(t[j]==='\\'){j=unesc(t,j,o);}else if(t[j]==='\n'&&c!=='`')break;else o.s+=t[j++];}out.push(o.s);tokens?.push({text:o.s});allowRe=t[j]==='\n';kwParen=false;afterDot=false;i=j+1;continue;}
   if(c==='/'&&allowRe&&i>=noSlashUntil&&t[i-1]!=='<'){
    let j=i+1,inClass=false,closed=false,aborted=false,classStart=-1;
    while(j<n){const d=t[j];
@@ -79,8 +79,9 @@ function jsStrings(t){const out=[],n=t.length,pStack=[];
   if((c==='+'&&t[i+1]==='+')||(c==='-'&&t[i+1]==='-')){kwParen=false;afterDot=false;i+=2;continue;}
   if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||c==='_'||c==='$'||c.charCodeAt(0)>=0x80){
    let j=i+1;while(j<n){const k=t.charCodeAt(j);if((k>=65&&k<=90)||(k>=97&&k<=122)||(k>=48&&k<=57)||k===95||k===36||(k>=0x80&&!/\s/.test(t[j])))j++;else break;}
-   const w=t.slice(i,j);allowRe=!afterDot&&JS_RE_KW.has(w);kwParen=!afterDot&&JS_PAREN_KW.has(w);afterDot=false;i=j;continue;}
+   const w=t.slice(i,j);tokens?.push(w);allowRe=!afterDot&&JS_RE_KW.has(w);kwParen=!afterDot&&JS_PAREN_KW.has(w);afterDot=false;i=j;continue;}
   if(c>='0'&&c<='9'){let j=i+1;while(j<n&&t[j]>='0'&&t[j]<='9')j++;allowRe=false;kwParen=false;afterDot=false;i=j;continue;}
+  tokens?.push(c);
   if(c==='('){pStack.push(kwParen);allowRe=true;kwParen=false;afterDot=false;i++;continue;}
   if(c===')'){allowRe=pStack.length?pStack.pop():false;kwParen=false;afterDot=false;i++;continue;}
   if(c===']'){allowRe=false;kwParen=false;afterDot=false;i++;continue;}
@@ -119,17 +120,44 @@ function twine(t){const lines=[],anchors=[];const passages=[];
 const WG_CMD=new Set('changebg changefigure bgm playeffect playvideo unlockcg unlockbgm label jumplabel callscene changescene setvar end pixiinit pixiperform setanimation settransform miniavatar getuserinput settextbox settempanimation applystyle wait filmmode showvars setcomplexanimation settransition setfilter'.split(' '));
 function wgColon(s){for(let i=0;i<s.length;i++){if(s[i]==='\\'){i++;continue;}if(s[i]===':')return i;}return -1;}
 const wgUnesc=s=>s.replace(/\\:/g,':');
-function webgal(t){const lines=[],anchors=[],speakers=[];
- for(let raw of t.split(/\r?\n/)){raw=raw.trim();if(!raw||raw[0]===';')continue;raw=raw.replace(/;\s*$/,'');
-  const cut=/\s-[A-Za-z0-9_]+(?:[=.]\S*)?(?=\s|$)/.exec(raw);let body=cut?raw.slice(0,cut.index):raw;
-  const colon=wgColon(body);const cmd=colon>=0?body.slice(0,colon).trim():'';
-  if(WG_CMD.has(cmd.toLowerCase())){anchors.push(raw);continue;}
-  if(cmd.toLowerCase()==='intro'){for(const x of body.slice(colon+1).split('|').map(s=>clean(wgUnesc(s))))if(keep(x)){lines.push(x);speakers.push('');}continue;}
-  if(cmd.toLowerCase()==='choose'){for(const o of body.slice(colon+1).split('|')){const k=o.lastIndexOf(':'),x=clean(wgUnesc(k>=0?o.slice(0,k):o));if(keep(x)){lines.push(x);speakers.push('');}}continue;}
-  const text=clean(wgUnesc(colon>=0?body.slice(colon+1):body));if(!keep(text))continue;
-  if(colon>=0&&cmd&&keep(cmd)&&!keep(text.slice(0,1)))speakers.push(cmd);else speakers.push(colon>=0?cmd:'');
-  lines.push(text.replace(/\\n/g,'\n'));}
- return res(lines,anchors,speakers.some(Boolean)?{speakers}:{});}
+function webgal(t,name){
+ const lines=[],anchors=[],speakers=[],voices=[];
+ const scene=name&&require('./scenario-events.cjs').scenario(name);
+ let speaker='';
+ function emit(pos,text,who='',voice=null){
+  if(!text)return;
+  scene?.message(pos,text,who,voice);
+  if(keep(text)){lines.push(text);speakers.push(who);voices.push(voice);}
+ }
+ for(let [pos,raw] of t.split(/\r?\n/).entries()){
+  raw=raw.trim();if(!raw||raw[0]===';')continue;
+  raw=raw.replace(/;\s*$/,'');
+  const [body,...args]=raw.split(/\s+-(?=[A-Za-z0-9_])/);
+  const colon=wgColon(body),cmd=colon>=0?body.slice(0,colon).trim():'';
+  const command=cmd.toLowerCase();
+  if(WG_CMD.has(command)||colon<0&&/^end$/i.test(body)){anchors.push(raw);continue;}
+  const value=body.slice(colon+1);
+  if(command==='intro'){
+   value.split('|').forEach((s,i)=>emit(pos+'.'+i,clean(wgUnesc(s))));
+   continue;
+  }
+  if(command==='choose'){
+   const options=[];
+   for(const part of value.split('|')){
+    const k=wgColon(part),text=clean(wgUnesc(k<0?part:part.slice(0,k)));
+    if(!text)continue;
+    options.push({text,target:k<0?undefined:wgUnesc(part.slice(k+1)).trim()});
+    if(keep(text)){lines.push(text);speakers.push('');voices.push(null);}
+   }
+   scene?.select(pos,options);continue;
+  }
+  if(colon>=0)speaker=cmd;
+  const audio=args.find(arg=>/^[^=]+\.(?:mp3|wav|ogg|m4a|flac)$/i.test(arg));
+  emit(pos,clean(wgUnesc(value)).replace(/\\n/g,'\n'),speaker,audio?audio.replace(/\.[^.]+$/,''):null);
+ }
+ if(scene)return scene.result().model;
+ return res(lines,anchors,{...(speakers.some(Boolean)&&{speakers}),...(voices.some(Boolean)&&{voices})});
+}
 /* Narrat .narrat: the first double-quoted string of a line; talk / think lines give the speaker */
 function narrat(t){const lines=[],speakers=[];
  for(const raw of t.split(/\r?\n/)){const l=raw.trim();if(!l||l.startsWith('//'))continue;const m=/"((?:[^"\\]|\\.)*)"/.exec(l);if(!m||!keep(m[1]))continue;const p=/^(?:talk|think)\s+(\S+)/.exec(l);lines.push(clean(m[1].replace(/\\n/g,'\n').replace(/\\"/g,'"')));speakers.push(p?p[1]:'');}
@@ -177,11 +205,18 @@ const KINDS={
  plist:t=>simple([...t.matchAll(/<string>([\s\S]*?)<\/string>/g)].map(m=>ent(m[1]))),
  txt:t=>simple(t.split(/\r?\n/)),yaml:t=>renjs(t),html:t=>html(t),twine:twine,webgal:webgal,narrat:narrat,ink:ink,inksrc:inksrc,bitsy:bitsy,gbs:gbs,
 };
-/* Monogatari: "y 「text」" dialogue strings in js/script.js (first ASCII word = character id) */
-function monogatari(t){const lines=[],speakers=[];
- for(const s of jsStrings(t)){if(!keep(s))continue;const m=/^([A-Za-z_][\w-]*)\s+(?=\S)/.exec(s),rest=m?s.slice(m[0].length):s,sp=m&&keep(rest)&&!/^(centered|nvl|clear|wait|show|hide|play|stop|jump|call)$/i.test(m[1])?m[1]:'';
-  lines.push(clean(noTags(sp?rest:(m&&/^(centered|nvl)$/i.test(m[1])?rest:s))));speakers.push(sp);}
- return res(lines,[],speakers.some(Boolean)?{speakers}:{});}
+function monogatari(t,name){
+ const tokens=[];
+ jsStrings(t,tokens);
+ const models=require('./monogatari-rows.cjs').models(tokens,name||'script');
+ if(name)return models;
+ const lines=[],speakers=[];
+ for(const model of models)for(const row of model.records){
+  if(row.kind==='speaker-name'||!keep(row.text))continue;
+  lines.push(clean(noTags(row.text)));speakers.push(row.speaker||'');
+ }
+ return res(lines,[],speakers.some(Boolean)?{speakers}:{});
+}
 KINDS.monogatari=monogatari;
 
 /* ---- profiles ---------------------------------------------------------------------------------------------------- */
@@ -271,6 +306,24 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
   scenes:dir=>scenesOf(id,dir,true),archives:dir=>scenesOf(id,dir,false),
   sources:dir=>{const es=entries(dir);if(!es.length||!p.detect(es))return [];return [...new Set(es.filter(e=>p.pick(e)).map(e=>e.from||e.name))].slice(0,400);},
   parse,test:n=>TEXT.test(n)};}
+for(const id of ['webgal','monogatari','vnmaker']){
+ const engine=engines[id];
+ engine.semanticSources=dir=>{
+  const es=entries(dir),profile=PROFILES[id];
+  if(!profile.detect(es))return [];
+  const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
+  return [...new Set(used.map(e=>e.from||e.name))];
+ };
+ engine.semanticScenes=dir=>engine.scenes(dir).flatMap(s=>{
+  const wrapped=s.read(),end=wrapped.indexOf(0,4),body=wrapped.subarray(end+1);
+  if(id==='vnmaker'){
+   if(wrapped.toString('latin1',4,end)!=='rpg')return [];
+   return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
+  }
+  const source=decode(body);
+  return id==='webgal'?[webgal(source,s.name)]:monogatari(source,s.name);
+ });
+}
 /* registry: does this folder look like engine id (detect only, no text read) */
 function probe(dir,id){try{const es=entries(dir),p=PROFILES[id];return es.length>0&&(p.probe||p.detect)(es);}catch{return false;}}
 module.exports={engines,PROFILES,ALIASES,probe,parse,entries,jsStrings,luaStrings,KINDS,norm};

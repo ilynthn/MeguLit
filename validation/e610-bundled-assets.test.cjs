@@ -101,6 +101,7 @@ test('WebGAL: full-width colons and escaped \\: stay in dialogue text while unes
 });
 
 test('jsStrings skips regex literals containing quotes while keeping division expressions and strings intact',t=>{
+ assert.ok(wb.jsStrings('const a = s.replace(/"/g, ""), line1 = "y 「同行の台詞が消える」";').includes('y 「同行の台詞が消える」'));
  // End-to-end Monogatari reader with regex literals containing " and `
  const d=tmp(t);
  F.writeTree(d,{
@@ -108,7 +109,7 @@ test('jsStrings skips regex literals containing quotes while keeping division ex
   'js/options.js':'//',
   'js/storage.js':'//',
   'js/script.js':[
-   'const a = s.replace(/"/g, ""), line1 = "y 「同行の台詞が消える」";',
+   'const a = s.replace(/"/g, ""); monogatari.script({ Intro: ["y 「同行の台詞が消える」"] });',
    'const g = /`/;',
    'monogatari.script({ Start: ["y 「次の台詞」"] });',
   ].join('\n'),

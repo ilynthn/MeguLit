@@ -6,6 +6,10 @@ const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
 function backend(exe, engine, scope = components.moduleScope(null)) {
+  if (engine==='willarcg') return 'arcg';
+  if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
+  if (engine==='wolfrpg') return 'wolf';
+  if (['arcg','ddsystem','rpgmaker','rgss','wolf','webgal','monogatari','yarnspinner'].includes(engine)) return engine;
   if (engine==='renpy') return engine;
   if (engine==='majiro') return engine;
   if (engine==='nexas') return engine;
@@ -19,7 +23,10 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='malie') return engine;
   if (engine==='tyrano') return engine;
   if (engine==='fvp') return engine;
-  return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
+  const framework=require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs'));
+  if(framework)return framework;
+  if(engine==='unity'&&scope.requireAdapt('services/original-engines/yarnspinner.cjs').nodeFiles(path.dirname(exe)).length)return 'yarnspinner';
+  return null;
 }
 
 function optionsFor(id,profile,session){
@@ -27,7 +34,10 @@ function optionsFor(id,profile,session){
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
 function load({root, exe, id, previous, force, snapshot, options}) {
-  const dir = path.dirname(exe), reader = components.moduleScope(snapshot).requireAdapt('services/original-engines/'+id+'.cjs');
+  const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
+  const reader = ['webgal','monogatari','vnmaker'].includes(id)
+    ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
+    : scope.requireAdapt('services/original-engines/'+id+'.cjs');
   const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (options) hash.update(JSON.stringify(options));

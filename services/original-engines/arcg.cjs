@@ -2,6 +2,7 @@
 'use strict';
 const path=require('node:path');
 const kit=require('./kit.cjs');
+const {scenario}=require('./scenario-events.cjs');
 
 const SCB=/\.scb$/i;
 const HEADER_SIZE=32, MAX_SIZE=64<<20, MAX_FIELD=255+8;
@@ -9,8 +10,8 @@ const PADDING=Buffer.alloc(64<<10,0xff);
 const decoder=new TextDecoder('shift_jis',{fatal:true});
 const expired=deadline=>deadline!==Infinity&&Date.now()>=deadline;
 
-function header(bytes,size){
- if(bytes.length<HEADER_SIZE||size>MAX_SIZE||bytes.toString('latin1',0,4)!=='ARCG'||
+function header(bytes,size,maxSize=MAX_SIZE){
+ if(bytes.length<HEADER_SIZE||size>maxSize||bytes.toString('latin1',0,4)!=='ARCG'||
     bytes.readUInt32LE(4)!==0x10000||bytes.readUInt16LE(16)!==1)return null;
  const index=bytes.readUInt32LE(8), length=bytes.readUInt32LE(12), count=bytes.readUInt32LE(18);
  if(index<HEADER_SIZE||length<10||index+length>size||!count)return null;
@@ -73,11 +74,39 @@ function paddingOnly(bytes,at,deadline){
  return true;
 }
 
+// A 23 instruction stores the VPK byte length and absolute offset. Resolve
+// the pair in the companion index, never by speaker or playback order.
+function voiceIndex(file){
+ const voices=new Map(),size=kit.size(file);
+ if(size<HEADER_SIZE)return voices;
+ const archive=header(kit.head(file,HEADER_SIZE),size,0xffffffff);
+ if(!archive||archive.end-archive.index>MAX_SIZE)return voices;
+ const index=kit.readAt(file,archive.index,archive.end-archive.index);
+ let at=firstEntry(index,archive);
+ if(at===null)return voices;
+ at-=archive.index;
+ for(let i=0;i<archive.count;i++){
+  const entry=entryAt(index,at,index.length,archive.index);
+  if(!entry)return new Map();
+  voices.set(entry.offset+':'+entry.size,entry.name);
+  at=entry.next;
+ }
+ return voices;
+}
+function fields(data){
+ if(!data.length||data.at(-1)!==0)return [];
+ try{return decoder.decode(data.subarray(0,-1)).split('\0');}catch{return [];}
+}
+
 /* A displayed page starts with command 07 and ends with 0A. Command 09 adds
    one wrapped text fragment. The 40 terminator separates scripts from tables. */
-function parse(bytes,{deadline=Infinity}={}){
- const lines=[];
- let page=null,checkAt=0;
+function parse(bytes,{deadline=Infinity,voices,name}={}){
+ const out=scenario(name);
+ let page=null,checkAt=0,voice=null,speaker='',pos=0,menu=null;
+ function flush(){
+  if(menu)out.select(menu.pos,menu.options);
+  menu=null;
+ }
  for(let at=0;at+2<=bytes.length;){
   if(at>=checkAt){
    if(expired(deadline))break;
@@ -86,11 +115,30 @@ function parse(bytes,{deadline=Infinity}={}){
   const width=bytes[at], opcode=bytes[at+1];
   const next=at+width;
   if(width<2||next>bytes.length)break;
+  // 2E condition blocks guard individual options in the same menu.
+  if(opcode!==0x24&&opcode!==0x2e)flush();
   if(opcode===0x40){
-   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline))return {lines,anchors:[]};
+   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline))return out.result();
    break;
   }
-  if(opcode===0x07)page=width===6?[]:null;
+  if(opcode===0x23){
+   voice=width===22?voices?.get(bytes.readUInt32LE(at+18)+':'+bytes.readUInt32LE(at+14)):null;
+  }
+  if(opcode===0x25){
+   const [label]=fields(bytes.subarray(at+2,next));
+   speaker=label||'';
+  }
+  if(opcode===0x24){
+   const [text,target]=fields(bytes.subarray(at+6,next));
+   if(width>6&&bytes.readUInt32LE(at+2)===0&&text&&target?.startsWith('@')){
+    menu??={pos:at,options:[]};
+    menu.options.push({text,target});
+   }else flush();
+  }
+  if(opcode===0x07){
+   if(page){speaker='';voice=null;}
+   pos=at;page=width===6?[]:null;
+  }
   if(opcode===0x09&&page){
    const text=bytes.subarray(at+2,next-1);
    if(width<3||bytes[next-1]!==0||text.some(value=>value<0x20))page=null;
@@ -98,7 +146,9 @@ function parse(bytes,{deadline=Infinity}={}){
   }
   if(opcode===0x0a){
    const line=width===2?pageText(page):'';
-   if(line)lines.push(line);
+   const variable=/^％(.+)％$/.exec(speaker);
+   if(line)out.message(pos,line,variable?'':speaker,voice,variable?{speakerRef:variable[1]}:{});
+   speaker='';voice=null;
    page=null;
   }
   at=next;
@@ -138,12 +188,20 @@ function sources(dir,deadline=Infinity){
  return files.length&&!expired(deadline)&&require('./registry.cjs').readersFor(dir).includes('arcg')?files:[];
 }
 
+const companion=file=>file.replace(SCB,'.vpk');
+function semanticSources(dir){
+ return sources(dir).flatMap(f=>[f,companion(f)]);
+}
+function semanticScenes(dir){
+ return engine.scenes(dir,{semantic:true}).map(s=>s.parse().model);
+}
+
 const engine={
  id:'arcg',
  hint:'*.scb (ARCG)',
  archives:()=>[],
- sources,
- scenes(dir,{deadline=Infinity}={}){
+ sources:semanticSources,
+ scenes(dir,{deadline=Infinity,semantic=false}={}){
   const scenes=[];
   for(const file of sources(dir,deadline)){
    if(expired(deadline))break;
@@ -151,15 +209,17 @@ const engine={
    if(size<HEADER_SIZE||size>MAX_SIZE)continue;
    let bytes;
    try{bytes=kit.readAt(file,0,size);}catch{continue;}
+   let voices;
+   try{voices=voiceIndex(companion(file));}catch{voices=new Map();}
    for(const {name,offset,size:entrySize} of entries(bytes,deadline)){
     if(expired(deadline))return scenes;
-    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline});
+    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline,voices,name:semantic?name:null});
     if(expired(deadline))return scenes;
-    if(result.lines.length)scenes.push({name,parse:()=>result});
+    if(result.lines.length||result.choices?.length)scenes.push({name,parse:()=>result});
    }
   }
   return scenes;
  },
  parse,
 };
-module.exports={engine,matches};
+module.exports={engine,matches,semanticSources,semanticScenes};

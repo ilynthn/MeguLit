@@ -14,6 +14,12 @@
 
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
 
+- Scenario reader validation samples (format checks only, no upstream scripts or code bundled)
+  - [WOLF RPG Editor 3.739](https://silversecond.com/WolfRPGEditor/Data/WolfRPGEditor_3.739.zip), SilverSecond, proprietary freeware. The bundled sample maps and common events were read locally to check the compressed headers and branch slots in `services/original-engines/wolf.cjs`
+  - [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner/blob/96a0e53835d6224cedeacb29f893fc9f8c293138/Tests/Example.yarn), Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors, MIT. Node and shortcut syntax in `services/original-engines/yarn-nodes.cjs`
+  - [WebGAL](https://github.com/OpenWebGAL/WebGAL/tree/29459a7dee46dce82aa32cf35094f26d000b0658/packages/webgal/public/game/scene), OpenWebGAL contributors, MPL-2.0. Scene commands and audio arguments in `services/original-engines/webbundle.cjs`
+  - [Monogatari](https://github.com/Monogatari/Monogatari/blob/5df295d93b664fd7c1fd8bf2d2d93b1936d24f00/dist/js/script.js), Diana Islas Ocampo, MIT. Literal script arrays and choice syntax in `services/original-engines/monogatari-rows.cjs`
+
 The Windows release build checks out the GPL-3.0 LunaTranslator tree at `f72381db9d8b63e9192221b01cbad1cb90c4048a` as the source for LunaHook and applies the MeguLit changes listed below before compiling. [Pinned source and license](https://github.com/HIllya51/LunaTranslator/tree/f72381db9d8b63e9192221b01cbad1cb90c4048a)
 
 - The hosted library adapters implement the published [OPDS catalogs](https://specs.opds.io/), [page streaming extension 1.2](https://github.com/anansi-project/opds-pse/blob/master/v1.2.md) (CC-BY-SA-3.0), [Komga REST API](https://komga.org/docs/openapi/komga-api/) (Komga 1.30.2, MIT) and [LANraragi API](https://sugoi.gitbook.io/lanraragi/api-documentation) (LANraragi, MIT). Protocol and data-format information only, no server code bundled.

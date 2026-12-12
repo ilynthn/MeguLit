@@ -78,31 +78,97 @@ function codepage(bufs){const sample=bufs.slice(0,4000),sep=Buffer.from([10]);
  const all=sample.length>1?Buffer.concat(sample.flatMap((b,i)=>i?[sep,b]:[b])):sample[0]||Buffer.alloc(0);
  if(isUtf8Text(all))return 'utf-8';
  /* E577 Shift-JIS vs GBK: kit.codepage */return kit.codepage(all);}
-function clean(text){const ruby=[];let t=String(text??'').replace(/\r/g,'');
- t=t.replace(/\\r\[([^,\]]+),([^\]]+)\]/g,(_,base,reading)=>{ruby.push([base,reading]);return base;});
- t=t.replace(/\\n(?![a-z\[])/g,'\n');
- t=t.replace(/\\[a-z]+\[[^\]]*\]/gi,'').replace(/\\[A-Za-z]{1,2}[+\-]?/g,'').replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'');
- return {text:t.replace(/[ \t]+\n/g,'\n').trim(),ruby};}
+function clean(text){
+ const ruby=[],readings=[];
+ // Keep ruby operands in place while stripping the other controls. Resolve
+ // spans against the final text, even when the same base occurs twice.
+ const source=String(text??'').replace(/\r/g,'').replace(/\\n(?![a-z\[])/g,'\n')
+  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,'').replace(/\\(?!r\[)[A-Za-z]{1,2}[+\-]?/g,'')
+  .replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'').replace(/[ \t]+\n/g,'\n').trim();
+ let offset=0,plain='';
+ for(const match of source.matchAll(/\\r\[([^,\]]+),([^\]]+)\]/g)){
+  const [,base,reading]=match;
+  plain+=source.slice(offset,match.index);
+  readings.push({start:plain.length,end:plain.length+base.length,reading});
+  ruby.push([base,reading]);plain+=base;
+  offset=match.index+match[0].length;
+ }
+ return {text:plain+source.slice(offset),ruby,readings};
+}
+// Unicode 3.739 maps and common events store a raw LZ4 block after
+// two little-endian sizes. A broken block must not be scanned as commands.
+const mapHeader=Buffer.from('00000000000000000000574f4c464d00550000006700000069','hex');
+const commonHeader=Buffer.from('005700004f4c5546430093','hex');
+function unpack(buf){
+ const header=[mapHeader,commonHeader].find(h=>buf.subarray(0,h.length).equals(h));
+ if(!header)return {buf};
+ const at=header.length;
+ if(buf.length<at+8||buf.readUInt32LE(at+4)!==buf.length-at-8)return null;
+ const size=buf.readUInt32LE(at);
+ if(size<4||size>64*1024*1024)return null;
+ try{
+  const block=require('./unityfs.cjs').lz4(buf.subarray(at+8),size);
+  if(block.length===size)return {buf:block,common:header===commonHeader,unicode:true};
+ }catch{}
+ return null;
+}
 /* Every message / choice command in a file: {code, event, strings (raw buffers)}. */
-function scanCommands(buf){const out=[];let event=0;
+function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
+ const open=new Map();
+ let nextEvent=0;
  for(let p=0;p+12<buf.length;p++){
-  if(buf[p]===0x6f&&buf[p+1]===0x39&&buf[p+2]===0x30&&buf[p+3]===0&&buf[p+4]===0&&p+9<=buf.length){event=buf.readInt32LE(p+5);continue;}
+  if(common&&buf[p]===0x8e&&(p===4||buf[p-1]===0x92)&&
+     nextEvent<buf.readUInt32LE(0)&&buf.readUInt32LE(p+1)===nextEvent){
+   event=nextEvent++;open.clear();continue;
+  }
+  if(!common&&buf[p]===0x6f&&buf[p+1]===0x39&&buf[p+2]===0x30&&buf[p+3]===0&&buf[p+4]===0){
+   event=buf.readInt32LE(p+5);open.clear();continue;
+  }
   const argc=buf[p]-1;if(argc<0||argc>16||p+5+argc*4+2>buf.length)continue;
-  const code=buf.readInt32LE(p+1);if(code!==101&&code!==102)continue;
-  let q=p+5+argc*4;q++;const count=buf[q++];if(count<1||count>16)continue;
+  const code=buf.readInt32LE(p+1);
+  let q=p+5+argc*4;const depth=buf[q++],count=buf[q++];
+  if(unicode&&count===0&&buf[q]===0&&buf[q+1]===0){
+   // A 401 arm uses slot 2 for the first option. 499 closes this depth.
+   if(code===401&&argc===1){
+    const menu=open.get(depth),slot=buf.readInt32LE(p+5)-2;
+    if(menu&&slot===menu.targets.length&&slot<menu.strings.length)menu.targets.push(p);
+   }else if(code===499&&argc===0)open.delete(depth);
+  }
+  if((code!==101&&code!==102)||count<1||count>16)continue;
   const strings=[];let ok=true;
   for(let k=0;k<count;k++){if(q+4>buf.length){ok=false;break;}const n=buf.readInt32LE(q);q+=4;if(n<1||q+n>buf.length||buf[q+n-1]!==0){ok=false;break;}strings.push(buf.subarray(q,q+n-1));q+=n;}
   if(!ok||q>=buf.length||buf[q]>1)continue;
-  out.push({code,event,strings});p=q;}
+  const command={code,event,strings,pos:p,targets:[]};
+  if(code===102)open.set(depth,command);
+  out.push(command);p=q;}
  return out;}
 /* lines: message texts and choices; keys: event:kind#ordinal; groups: message count per event; ruby: game readings. */
-function parse(buf){const cmds=scanCommands(buf),enc=codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
- const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={};
- for(const c of cmds){const g='e'+c.event;if(!(g in groups)){groups[g]=0;anchors.push(g);}
+function parse(buf,{name}={}){
+ const data=unpack(buf);
+ const cmds=data?scanCommands(data.buf,data):[];
+ const enc=data?.unicode?'utf-8':codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
+ const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={},events=new Map();
+ for(const c of cmds){
+  const g='e'+c.event;
+  if(!(g in groups)){
+   groups[g]=0;anchors.push(g);
+   if(name)events.set(g,require('./scenario-events.cjs').scenario(name+'/'+g));
+  }
   const texts=c.code===101?[c.strings[0]]:c.strings,kind=c.code===101?'m':'c';
-  for(const raw of texts){const {text,ruby:r}=clean(td.decode(raw));if(!text&&kind==='m')continue;groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
-   lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);}}
- return {lines,anchors,keys,groups,ruby:ruby.some(Boolean)?ruby:undefined,codepage:enc};}
+  const scene=events.get(g),options=[];
+  for(const raw of texts){
+   const {text,ruby:r,readings}=clean(td.decode(raw));
+   if(!text&&kind==='m')continue;
+   groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
+   lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
+   if(kind==='m')scene?.message(c.pos,text,'',null,r.length?{ruby:r,readings}:{});
+   else options.push({text,target:c.targets.length===texts.length?c.targets[options.length]:undefined});
+  }
+  if(options.length)scene?.select(c.pos,options);
+ }
+ return {lines,anchors,keys,groups,ruby:ruby.some(Boolean)?ruby:undefined,codepage:enc,
+  ...(name&&{models:[...events.values()].map(e=>e.result().model)})};
+}
 
 // ---- Game folder ------------------------------------------------------------------------------------------------
 const SCENE=n=>/\.mps$/i.test(n)||/^commonevent\.dat$/i.test(n);
@@ -150,4 +216,6 @@ const wolf={
  unsupported,REASONS,
  _internal:{dxaList,dxaRead,lzDecode,scanCommands,clean,isWolf},
 };
+wolf.semanticSources=wolf.sources;
+wolf.semanticScenes=dir=>wolf.scenes(dir).flatMap(s=>parse(s.read(),{name:s.name}).models);
 module.exports=wolf;
