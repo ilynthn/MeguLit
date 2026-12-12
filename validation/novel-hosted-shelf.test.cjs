@@ -102,6 +102,9 @@ test('shelf accepts a dropped directory, offers a private library beside local m
   await waitForReader(browser, '[...document.querySelectorAll(".nv-us-version")].map(card => card.dataset.group).join() === "local,custom"');
   assert.equal(await browser.evaluate(hostedCard + '.querySelector(".nv-us-edition").textContent'), 'Letters from the library');
   await browser.evaluate(hostedCard + '.querySelector(".nv-us-pick").click()');
+  /* 先确认是哪一卷、哪个版本 */
+  await waitForReader(browser, 'document.querySelector(\'dialog[data-nv-acquire="direct"]\')?.textContent.includes("Letters from the library")');
+  await browser.evaluate('document.querySelector(\'dialog[data-nv-acquire="direct"] [data-import-action="confirm"]\').click()');
   await waitForReader(browser, hostedCard + '.dataset.phase === "failed"');
   await browser.evaluate(hostedCard + '.querySelector(".nv-us-pick").click()');
   await waitForReader(browser, 'document.querySelector("dialog[open]")?.textContent.includes("http://library.example")');

@@ -115,6 +115,12 @@
    "id": "formats",
    "title": {"zh": "引擎格式与解包", "en": "Engines and archives", "ja": "エンジン形式・アーカイブ"},
    "items": [
+    {"name": "Godot Engine", "by": "Godot Engine contributors", "note": {"zh": "PCK 资源目录格式", "en": "PCK resource directory format", "ja": "PCK リソースのディレクトリ形式"}, "match": ["Godot 4.5 pack format"], "url": "https://github.com/godotengine/godot"},
+    {"name": "pylivemaker", "by": "Peter Rowlands and tinfoil", "note": {"zh": "LiveMaker 脚本与封包格式、测试夹具", "en": "LiveMaker script and archive formats and fixtures", "ja": "LiveMaker のスクリプト・アーカイブ形式とテスト用データ"}, "match": ["pylivemaker"], "url": "https://github.com/pmrowla/pylivemaker"},
+    {"name": "repak", "by": "trumank and contributors", "note": {"zh": "UE 旧版 Pak 索引", "en": "Legacy UE Pak index", "ja": "旧 UE Pak インデックス"}, "match": ["[repak]"], "url": "https://github.com/trumank/repak"},
+    {"name": "CUE4Parse", "by": "FabianFG and contributors", "note": {"zh": "UE 本地化资源布局", "en": "UE localization layout", "ja": "UE ローカライズ形式"}, "match": ["CUE4Parse"], "url": "https://github.com/FabianFG/CUE4Parse"},
+    {"name": "Dialogic", "by": "Emilio Coppola and contributors", "note": {"zh": "时间线脚本语法", "en": "Timeline script syntax", "ja": "タイムラインのスクリプト構文"}, "match": ["Dialogic 2 timeline syntax"], "url": "https://github.com/dialogic-godot/dialogic"},
+    {"name": "Light.vn Wiki", "note": {"zh": "正文与命令的语法说明", "en": "Text and command syntax", "ja": "テキストとコマンドの構文解説"}, "match": ["Light.vn text syntax"]},
     {"name": "GARbro", "by": "morkt", "note": {"zh": "几十种引擎的封包格式与密钥，也是按需的解包运行时", "en": "Archive formats and keys for dozens of engines, and the on-demand archive runtime", "ja": "数十のエンジンのアーカイブ形式と鍵、オンデマンドの展開ランタイム"}, "match": ["GARbro"], "url": "https://github.com/morkt/GARbro"},
     {"name": "GARbro-Mod", "by": "crskycode", "note": {"zh": "现在的解包运行时与 Formats.dat 补充密钥", "en": "Current archive runtime and extra Formats.dat keys", "ja": "現在の展開ランタイムと Formats.dat の追加鍵"}, "match": ["GARbro-Mod", "crskycode/GARbro"], "url": "https://github.com/crskycode/GARbro"},
     {"name": "Fungus", "by": "Chris Gregan", "note": {"zh": "Unity 对话框组件的字段名参考", "en": "Reference for the field names of its Unity dialogue components", "ja": "Unity 会話ウィンドウ部品のフィールド名の参考"}, "match": ["Fungus"], "url": "https://github.com/snozbot/fungus"},

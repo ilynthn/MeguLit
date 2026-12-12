@@ -380,12 +380,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         var next=Process.GetProcessById((int)pid);
         try{
             long started=next.StartTime.ToUniversalTime().Ticks;
-            if(TrackedGame!=null&&TrackedGame.Id==pid&&TrackedGameStarted==started)return;
+            // Return the keyboard to the old window before Bind replaces Target, even within one process.
+            if(TrackedGame!=null&&TrackedGame.Id==pid&&TrackedGameStarted==started){EndReaderTyping();return;}
             ForgetGame();
             TrackedGame=next;TrackedGameStarted=started;next=null;
         }finally{if(next!=null)next.Dispose();}
     }
-    static void ForgetGame(){Surface(false);Interlocked.Exchange(ref FirstSceneStarted,0);ResetPageLocator();Audio.Stop();if(TrackedGame!=null){TrackedGame.Dispose();TrackedGame=null;}TrackedGameStarted=0;WindowGoneAt=DateTime.MinValue;}
+    static void ForgetGame(){EndReaderTyping();Surface(false);Interlocked.Exchange(ref FirstSceneStarted,0);ResetPageLocator();Audio.Stop();if(TrackedGame!=null){TrackedGame.Dispose();TrackedGame=null;}TrackedGameStarted=0;WindowGoneAt=DateTime.MinValue;}
     static DateTime WindowGoneAt=DateTime.MinValue;
     static bool HasGameWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&GetWindowTextLength(hwnd)>0){found=true;return false;}return true;},IntPtr.Zero);return found;}
     static bool HasVisibleWindow(uint pid){bool found=false;EnumWindows(delegate(IntPtr hwnd,IntPtr unused){uint owner;GetWindowThreadProcessId(hwnd,out owner);if(owner==pid&&IsWindowVisible(hwnd)){found=true;return false;}return true;},IntPtr.Zero);return found;}
@@ -419,7 +420,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(!translation)Surface(false);
             if(!translation&&Captured&&Target==IntPtr.Zero&&(FloatDX!=0||FloatDY!=0))OriginalRect=new Rect(OriginalRect.Left+FloatDX,OriginalRect.Top+FloatDY,OriginalRect.Right+FloatDX,OriginalRect.Bottom+FloatDY);
             FloatDX=FloatDY=0;Dragging=false;
-            TranslationMode=translation;MenuOpen=false;if(BridgeHotkeys.EndTyping())Emit(new{type="typingEnded"});MenuRegionReady=false;MenuFocusPending=false;LookupOpen=false;HitRegions.Clear();Glass.Clear();RegionKey="";HasLastRect=false;FloatingPlaced=false;
+            EndReaderTyping();TranslationMode=translation;MenuOpen=false;MenuRegionReady=false;MenuFocusPending=false;LookupOpen=false;HitRegions.Clear();Glass.Clear();RegionKey="";HasLastRect=false;FloatingPlaced=false;
             if(!translation){Restore();if(PreferredOverlay!=IntPtr.Zero){NormalShowUntil=DateTime.MinValue;if(Overlay!=IntPtr.Zero)ShowWindow(Overlay,0);IsShown=false;}else{NormalShowUntil=DateTime.UtcNow.AddMilliseconds(1500);if(Overlay!=IntPtr.Zero){if(userAction){ShowWindow(Overlay,5);SetForegroundWindow(Overlay);IsShown=true;}else if(!IsWindowVisible(Overlay))IsShown=TopmostGuard.ShowAtBottom(Overlay);}}}
             else if(userAction&&Target!=IntPtr.Zero)SetForegroundWindow(Target);
             // No game: shrink to the dialogue strip right away (the tick loop runs only every 100 ms without a game).
@@ -518,9 +519,9 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     }
     /* P0 2026-11-13 (user, ファタモルガーナの館 full screen: the game flashed and kept dropping to the desktop; Alt+T sent it
        to the desktop). A full-screen game (its window covers its whole monitor: KiriKiri fsmethod=cds, TOPMOST popup, E533)
-       minimises itself as soon as it loses the foreground. MeguLit then must never take the foreground from it: the overlay
+       minimises itself as soon as it loses the foreground. Opening the menu must never take the foreground from it: the overlay
        stays WS_EX_NOACTIVATE also with the Alt+T menu open, the menu is never focused, a minimised overlay is shown without
-       activation. The menu works by mouse; the game keeps the keyboard. */
+       activation. Only a live text caret over a windowed game can request the keyboard (ReaderTyping below). */
     public static bool CoversMonitor(int l,int t,int r,int b,int ml,int mt,int mr,int mb){return r-l>=mr-ml&&b-t>=mb-mt&&l<=ml&&t<=mt&&r>=mr&&b>=mb;}
     public static bool OverlayMayActivate(bool fullscreenGame,bool bound,bool menu){return !(bound&&fullscreenGame)&&menu;}
     static bool FullscreenTarget(){try{if(Target==IntPtr.Zero||!IsWindow(Target))return false;IntPtr root=GetAncestor(Target,2);Rect w;if(root==IntPtr.Zero||!GetWindowRect(root,out w))return false;var m=System.Windows.Forms.Screen.FromHandle(root).Bounds;return CoversMonitor(w.Left,w.Top,w.Right,w.Bottom,m.Left,m.Top,m.Right,m.Bottom);}catch{return false;}}
@@ -538,6 +539,39 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(IsIconic(Overlay)||!(readerFront||gameFront||settingsFromHome)){MenuFocusPending=false;return;}
         if((GetAsyncKeyState(0x12)&0x8000)!=0)return;
         MenuFocusPending=false;if(!readerFront)SetForegroundWindow(Overlay);
+    }
+    // Request focus once. Sharing a potentially unresponsive game's input queue
+    // with the bridge could block it. A refused request leaves the relay available.
+    static bool HandKeyboard(IntPtr from,IntPtr to){
+        return from!=IntPtr.Zero&&to!=IntPtr.Zero&&IsWindowVisible(to)&&!IsIconic(to)
+            &&GetForegroundWindow()==from&&SetForegroundWindow(to);
+    }
+    static IntPtr TypingGame;
+    static void ReturnKeyboard(){
+        IntPtr game=TypingGame;TypingGame=IntPtr.Zero;
+        if(game!=IntPtr.Zero&&game==GetAncestor(Target,2))HandKeyboard(Overlay,game);
+    }
+    static void ReaderTyping(bool active){
+        if(!active){BridgeHotkeys.PageTyping(false);ReturnKeyboard();return;}
+        if(BridgeHotkeys.PageTypingOn)return;
+        if(!TranslationMode||Target==IntPtr.Zero||!IsShown||!IsWindowVisible(Overlay)||IsIconic(Overlay))return;
+        IntPtr game=GetAncestor(Target,2),front=GetForegroundWindow();
+        if(front==IntPtr.Zero||(front!=game&&front!=Overlay))return;
+        BridgeHotkeys.PageTyping(true);
+        if(front!=game)return;
+        // Even without a resolution change or exclusive D3D, a game covering
+        // the monitor can minimize on deactivation. Keep the menu's focus policy.
+        if(FullscreenTarget()){
+            Emit(new{type="typingExclusive"});
+            return;
+        }
+        // One request per caret, never from a timer. If Windows declines, the
+        // existing key relay still provides direct typing and paste over the game.
+        if(HandKeyboard(game,Overlay))TypingGame=game;
+    }
+    static void EndReaderTyping(){
+        ReturnKeyboard();
+        if(BridgeHotkeys.EndTyping())Emit(new{type="typingEnded"});
     }
     // One startup.log line ("Visibility: ...") each time the bridge hides the MeguLit window, with the deciding state.
     static void HideReason(string why){Emit(new{type="coverDebug",text="阅读层隐藏 ("+(TranslationMode?"translation":"normal")+", target="+(Target!=IntPtr.Zero)+") "+why});}
@@ -736,11 +770,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // The page passes where the button went down, so the strip stays under the same spot of the cursor even though
         // the drag only starts after a few pixels of movement.
         else if(type=="floatDrag"){if(TranslationMode&&Target==IntPtr.Zero&&Overlay!=IntPtr.Zero&&GetCursorPos(out DragStart)&&GetWindowRect(Overlay,out DragRect)){if(d.ContainsKey("x")&&d.ContainsKey("y")){DragStart.X=(int)Num(d,"x",DragStart.X);DragStart.Y=(int)Num(d,"y",DragStart.Y);}Dragging=true;}}
-        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&GetAncestor(GetForegroundWindow(),2)==Overlay;MenuOpen=open;if(!open&&BridgeHotkeys.EndTyping())Emit(new{type="typingEnded"});ReaderActivationPolicy();RefreshReaderPointer();if(returning)SetForegroundWindow(GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
+        else if(type=="menu"){LastReaderContext=null;ReaderLayerPolicy.Unsettle();bool open=Bool(d,"open");if(open!=MenuOpen)RegionAckPending=false;if(open&&!MenuOpen){MenuFocusPending=true;FindOverlay();if(Overlay!=IntPtr.Zero&&IsIconic(Overlay))ShowWindow(Overlay,4);}bool returning=MenuOpen&&!open&&TranslationMode&&Target!=IntPtr.Zero&&TypingGame==IntPtr.Zero;MenuOpen=open;if(!open)EndReaderTyping();ReaderActivationPolicy();RefreshReaderPointer();if(returning)HandKeyboard(Overlay,GetAncestor(Target,2));if(!open){MenuRegionReady=false;MenuFocusPending=false;}if(open&&!TranslationMode&&PreferredOverlay==IntPtr.Zero){FindOverlay();if(Overlay!=IntPtr.Zero){
             // Only when needed: re-showing and re-activating the already visible, already active main window made it
             // hide and reappear once (with the Windows open animation) on the first menu after start.
             bool keepGame=FullscreenTarget()&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);if(!IsWindowVisible(Overlay))ShowWindow(Overlay,keepGame?4:5);if(!keepGame&&GetAncestor(GetForegroundWindow(),3)!=GetAncestor(Overlay,3))SetForegroundWindow(Overlay);IsShown=true;MenuFocusPending=false;}}}
-        else if(type=="typing")BridgeHotkeys.PageTyping(Bool(d,"active"));
+        else if(type=="typing")ReaderTyping(Bool(d,"active"));
         else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
@@ -889,6 +923,16 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     static void ReaderInputTick(bool foregroundGame){
         if(Interlocked.Exchange(ref MenuScrollPending,0)!=0&&foregroundGame&&PageLocate!=null)PageLocate.RelocateMenu(Target);
         ReaderActivationPolicy();RefreshReaderPointer();
+        // Never turn the relay back on after a borrowed edit lost focus. The
+        // existing layer classification keeps IME candidate windows in context.
+        if(BridgeHotkeys.PageTypingOn){
+            IntPtr front=GetForegroundWindow();
+            bool gameReturned=foregroundGame&&TypingGame!=IntPtr.Zero;
+            bool switched=front!=IntPtr.Zero&&front!=Overlay&&!foregroundGame&&Layer.Front!=ReaderLayerPolicy.Game;
+            bool pressed=foregroundGame&&(GetAsyncKeyState(0x01)<0||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer();
+            if(gameReturned||switched||pressed||!IsShown||IsIconic(Overlay)||!IsWindow(Target))EndReaderTyping();
+        }
+        BridgeHotkeys.TypingTick(foregroundGame,IsShown);
         bool mouse=(GetAsyncKeyState(0x01)&0x8000)!=0,space=(GetAsyncKeyState(0x20)&0x8000)!=0,enter=(GetAsyncKeyState(0x0d)&0x8000)!=0;
         bool allowed=foregroundGame&&!MenuOpen&&!LookupOpen&&CoverEnabled&&!IsIconic(Target);
         /* the probes are believed only after the game has been back in front, menu and word card closed, for the settle time; a click or key below is a fact and is reported at once */
@@ -994,11 +1038,6 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // Demote inherited/older topmost state in every mode, including minimised or foreign-application states.
         bool foregroundGame=TranslationMode&&Target!=IntPtr.Zero&&IsWindow(Target)&&!IsIconic(Overlay)&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);
         Layer=DecideLayer();
-        /* 2026-12-11 the page has the caret in one of its fields while the game keeps the keyboard (BridgeHotkeys.Typing): the keys are
-           typed into the page. A press on the game itself ends it, and the page lets go of the caret (typingEnded). */
-        if(BridgeHotkeys.PageTypingOn&&foregroundGame&&(GetAsyncKeyState(0x01)<0||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer()&&BridgeHotkeys.EndTyping())Emit(new{type="typingEnded"});
-        /* the reading layer hidden (Alt+H, the game minimised, another window in front of it) ends it as well */
-        if(BridgeHotkeys.TypingTick(foregroundGame,IsShown))Emit(new{type="typingEnded"});
         ReaderInputTick(foregroundGame);
         bool sceneInput=foregroundGame&&!MenuOpen&&!LookupOpen&&((GetAsyncKeyState(0x01)<0||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer()||GetAsyncKeyState(0x1B)<0||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0);
         if(sceneInput&&!ReaderMenuDown){GameUi.Clear();lock(Scene){Scene.Input();Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}}ReaderMenuDown=sceneInput;
@@ -1055,7 +1094,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(gameOwned&&Layer.Float)RestoreFullscreenLayer(false);
         bool visible=ReadingVisible(Layer.Context,IsIconic(Target),IsIconic(Overlay),CoverEnabled,DialogVisible||(PageLocate!=null&&PageLocate.PictureVisible),MenuOpen);
         if(!contextActive)MenuFocusPending=false;
-        if(!visible){Surface(false);if(IsShown){HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
+        if(!visible){Surface(false);if(IsShown){EndReaderTyping();HideReason("menu="+MenuOpen+"/"+MenuRegionReady+" cover="+CoverEnabled+" dialog="+DialogVisible+" iconic="+IsIconic(Target)+" fg="+(fg==gameRoot?"game":fg==overlayRoot?"overlay":"other"));ShowWindow(Overlay,0);}IsShown=false;if(TextMask!=null)TextMask.Hide();
             // Hidden only because no dialogue was detected: keep looking for the wait marker, so its return brings the layer back.
             Rect probeClient;Point probeOrigin=new Point();
             if(contextActive&&WaitMarker!=null&&WaitMarker.PresenceWanted&&!DialogVisible&&CoverEnabled&&!IsIconic(Target)&&GetClientRect(Target,out probeClient)&&ClientToScreen(Target,ref probeOrigin)){WaitMarker.ProbeOnly=true;WaitMarker.ScreenX=probeOrigin.X;WaitMarker.ScreenY=probeOrigin.Y;MarkerTick(probeClient.Right,probeClient.Bottom,true,0,0);}
@@ -1093,7 +1132,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         KeepAboveGame(gameRoot,Layer.Float);
         if(magpie&&contextActive&&(DateTime.UtcNow-MagpieRaisedAt).TotalMilliseconds>250){MagpieRaisedAt=DateTime.UtcNow;SetWindowPos(Overlay,new IntPtr(-1),0,0,0,0,0x0001|0x0002|0x0010);}
         /* Magpie pauses while its source window is not in front: outside the Alt+T menu (which needs the keyboard and hands focus back when it closes) the reading layer never keeps the foreground from the scaled game. */
-        if(magpie&&!MenuOpen&&fg==overlayRoot&&(DateTime.UtcNow-MagpieFocusAt).TotalMilliseconds>400){MagpieFocusAt=DateTime.UtcNow;SetForegroundWindow(gameRoot);}
+        if(magpie&&!MenuOpen&&!BridgeHotkeys.PageTypingOn&&fg==overlayRoot&&(DateTime.UtcNow-MagpieFocusAt).TotalMilliseconds>400){MagpieFocusAt=DateTime.UtcNow;SetForegroundWindow(gameRoot);}
         MaskLayer.Origin(Overlay,Target,box.Left,box.Top);
         // Keep the last cover when another application can obscure the area being sampled.
         if(contextActive&&TextMask!=null)TextMask.Tick(Target,origin.X,origin.Y,client.Right,client.Bottom,CoverEnabled,box.Left-origin.X,box.Top-origin.Y);

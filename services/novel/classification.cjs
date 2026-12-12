@@ -172,6 +172,9 @@ function pdfIsImages(file) {
 }
 
 function fileKind(root, row) {
+  if (row.source === 'wish') {
+    try { if (JSON.parse(row.original || '{}').bookKind === 'comic') return 'comic'; } catch {}
+  }
   if (require('./picture-pages.cjs').localFormat(row) === 'comic' || /\.cbz$/i.test(row.local_path || '')) return 'comic';
   const ext = path.extname(row.local_path || '').toLowerCase();
   if (ext === '.pdf') return pdfIsImages(row.local_path) ? 'comic' : 'novel';
@@ -234,4 +237,4 @@ function saveManual(db, root, id, kind) {
 
 const remove = (db, id) => db.prepare('DELETE FROM novel_classification WHERE novel_id=?').run(id);
 
-module.exports = { KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, adaptation, forBooks, saveAuthority, saveManual, remove };
+module.exports = { platformKind, KINDS, SUBKINDS, GENRES, THEMES, STATUS, labels, ndcClass, fromRecords, facts, resolve, fileKind, textual, adaptation, forBooks, saveAuthority, saveManual, remove };

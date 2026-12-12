@@ -25,20 +25,18 @@ const WINDOWS=[16384,8192,4096],SPLIT_WINDOWS=[8192,4096],MIN_SPLIT=0.25,CACHE_M
 /* translation needs no more than 8k (40 previous lines and the game profile come to about 4k): a larger window would take video
    memory from the game for nothing (游戏优先). 16k only when chosen by hand, or for filling in a profile. */
 const TRANSLATE_WINDOWS=[8192,4096];
-/* the shapes the KV cache follows, from memory of the base models (Qwen2.5-7B, Qwen2.5-14B, Qwen3-8B, Qwen3-4B): used only until
-   the downloaded file's own header is read (ggufShape) */
-const SHAPES={
- galtransl4b:{layers:36,kvHeads:8,headDim:128,trainCtx:32768},
- sakuragal7b:{layers:28,kvHeads:4,headDim:128,trainCtx:32768},sakura7b:{layers:28,kvHeads:4,headDim:128,trainCtx:32768},
- sakuragal14b:{layers:48,kvHeads:8,headDim:128,trainCtx:32768},sakura14b:{layers:48,kvHeads:8,headDim:128,trainCtx:32768},
- qwen3_8b:{layers:36,kvHeads:8,headDim:128,trainCtx:32768},
-};
-const NAMES={galtransl4b:'GalTransl v4 4B',sakuragal7b:'Sakura-GalTransl 7B',sakura7b:'Sakura 7B v1.0',sakuragal14b:'Sakura-GalTransl 14B',sakura14b:'Sakura 14B v1.0',qwen3_8b:'Qwen3 8B'};
-/* for Galgame lines the GalTransl models first; Sakura v1.0 is tuned on light novels; Qwen3 is a general model and the only one
-   that follows instructions, so it alone can fill in a game profile (purpose 'memory') */
-const SIZE={galtransl4b:1,sakuragal7b:2,sakura7b:2,qwen3_8b:2,sakuragal14b:3,sakura14b:3};
-const ORDER={translate:['sakuragal14b','sakura14b','sakuragal7b','sakura7b','galtransl4b','qwen3_8b'],memory:['qwen3_8b','sakuragal14b','sakuragal7b','galtransl4b','sakura14b','sakura7b']};
-const TRANSLATE_ONLY=new Set(['galtransl4b','sakuragal7b','sakura7b','sakuragal14b','sakura14b']);
+/* 2026-12-12 the models, their shapes and their order come from the catalog (core/local-model-catalog.json, its owner): the shapes
+   the KV cache follows are the base models' (Qwen2.5, Qwen3, Qwen1.5), used only until the downloaded file's own header is read
+   (ggufShape). class: the quality step compared first (a larger model when it fits); rank: the order within a step, the GalTransl
+   models first for Galgame lines (Sakura v1.0 is tuned on light novels). Qwen3 is a general model and the only one that follows
+   instructions, so it alone can fill in a game profile (purpose 'memory'). */
+const CATALOG=require('./local-model-catalog.cjs').MODELS;
+const SHAPES=Object.fromEntries(CATALOG.map(m=>[m.id,m.shape]));
+const NAMES=Object.fromEntries(CATALOG.map(m=>[m.id,m.name+' '+m.quant]));
+const SIZE=Object.fromEntries(CATALOG.map(m=>[m.id,m.class]));
+const byRank=CATALOG.slice().sort((x,y)=>y.rank-x.rank).map(m=>m.id);
+const ORDER={translate:byRank,memory:[...byRank.filter(id=>CATALOG.find(m=>m.id===id).template==='chat'),...byRank.filter(id=>CATALOG.find(m=>m.id===id).template!=='chat')]};
+const TRANSLATE_ONLY=new Set(CATALOG.filter(m=>m.template!=='chat').map(m=>m.id));
 
 /* ---------- detection ---------- */
 
@@ -246,6 +244,33 @@ function placementText(c,{purpose,disk}={}){
 
 /* ---------- recommendation ---------- */
 
+/* the three words the picker shows for a model: 能跑 (all on the card), 勉强 (at least half of it on the card, or a small model on
+   the CPU, or a small model partly on it: slower per line) or 不够 (a larger model less than half on the card: a line takes too long
+   to read along) */
+function fitTier(c,size=2){return c.fits==='gpu'?'ok':(c.fits==='partial'&&(c.layersOnGpu*2>=c.layers||size<=1))||(c.fits==='cpu'&&size<=1)?'tight':'no';}
+/* the same for a model a runtime lists with only its file size (Ollama /api/tags): its window and buffer taken as 1 GB (GUESS) */
+function fitBySize(sizeMB,a){
+ if(!(sizeMB>0)||!a)return null;
+ if(sizeMB+1024<=a.vram)return 'ok';
+ return a.vram-COMPUTE_MB>=sizeMB*0.5&&sizeMB<=a.vram+a.ram?'tight':'no';
+}
+/* what the picker shows of a catalog model */
+function meta(id){const m=CATALOG.find(x=>x.id===id);if(!m)return {};
+ return {model:m.name,version:m.version,params:m.params,quant:m.quant,use:m.use,template:m.template,license:m.license,repo:m.repo,vramGB:m.vramGB,sizeGB:m.sizeGB};}
+/* one line on top of the picker: the card and what it can run, or that a hosted API is the better way */
+function headline(a,best,cloud){
+ const out={},g=a.gpu;
+ for(const l of ['zh','en','ja']){
+  const card=g?({zh:`你的显卡 ${g.name} 有 ${gb(g.vramMB,l)} 显存`,en:`Your ${g.name} has ${gb(g.vramMB,l)} of video memory`,ja:`お使いの ${g.name} のビデオメモリは ${gb(g.vramMB,l)}`})[l]
+   :({zh:'没有找到独立显卡',en:'No dedicated graphics card found',ja:'専用のグラフィックカードが見つかりません'})[l];
+  const sep=({zh:'，',en:': ',ja:'。'})[l];
+  if(best&&best.tier==='ok')out[l]=card+sep+({zh:`推荐 ${best.name}`,en:`${best.name} is recommended`,ja:`おすすめは ${best.name}`})[l];
+  else if(best)out[l]=card+sep+({zh:`放不下整个模型，${best.name} 能跑但每句较慢；想要即时翻译建议用云翻译`,en:`not enough for a whole model: ${best.name} runs, slower per line; for instant translation use a cloud API`,ja:`モデル全体は載りません。${best.name} は動きますが 1 文ごとに遅めです。すぐに訳したいならクラウド翻訳をおすすめします`})[l];
+  else out[l]=card+sep+({zh:'显存不够跑本地模型，建议用云翻译（上面的 API）',en:'not enough video memory for a local model; use a cloud API (above) instead',ja:'ローカルモデルにはビデオメモリが足りません。クラウド翻訳（上の API）をおすすめします'})[l];
+ }
+ return out;
+}
+
 /* installed: ids of the downloaded models; shapes: {id: ggufShape} read from those files; sizesMB: {id: file size}; speeds: {id:
    {msPerLine}} measured on this computer (core/local-llm.cjs, later); gameRunning: a game is open now (its memory already counts
    as used); ownServerMB: what MeguLit's llama-server holds now */
@@ -258,11 +283,12 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
    speed:speeds[m.id]?.msPerLine?{msPerLine:speeds[m.id].msPerLine,measured:true}:{msPerLine:null,measured:false}};
   let disk=null;if(!c.installed&&Number.isFinite(profile?.freeDiskMB)&&profile.freeDiskMB<weights+1024){disk={free:profile.freeDiskMB,need:weights+1024};c.fits='no';c.ctx=0;c.ngl=0;c.layersOnGpu=0;c.blocked='disk';}
   if(purpose==='memory'&&TRANSLATE_ONLY.has(m.id))c.unsuitable=true;
-  c.reason=placementText(c,{purpose,disk});return c;
+  c.reason=placementText(c,{purpose,disk});c.tier=fitTier(c,SIZE[m.id]);Object.assign(c,meta(m.id));return c;
  });
  const sorted=choices.sort((x,y)=>(x.unsuitable===true)-(y.unsuitable===true)||RANK[x.fits]-RANK[y.fits]
-  /* on the card: the larger model; partly on it: the least left to the CPU (that part sets the speed); on the CPU: the smaller one */
-  ||(x.fits==='gpu'?SIZE[y.id]-SIZE[x.id]:x.fits==='partial'?x.ramMB-y.ramMB:x.fits==='cpu'?SIZE[x.id]-SIZE[y.id]:0)
+  /* on the card: the larger model, then the larger window; partly on it: the least left to the CPU (that part sets the speed); on
+     the CPU: the smaller one */
+  ||(x.fits==='gpu'?SIZE[y.id]-SIZE[x.id]||y.ctx-x.ctx:x.fits==='partial'?x.ramMB-y.ramMB:x.fits==='cpu'?SIZE[x.id]-SIZE[y.id]:0)
   ||(y.installed-x.installed)||order.indexOf(x.id)-order.indexOf(y.id));
  const best=sorted.find(c=>c.fits!=='no'&&!c.unsuitable)||null;
  /* no card and too little memory for a quick CPU run: a hosted API is the better way */
@@ -277,7 +303,7 @@ function recommend(profile,{installed=[],purpose='translate',gameRunning=false,o
   const api=cloud?({zh:'想要即时翻译，建议用云端 API。',en:'For instant translation, a hosted API is recommended.',ja:'すぐに訳したいなら、クラウドの API をおすすめします。'})[l]:'';
   summary[l]=[hw[l],pick,better,api].filter(Boolean).join(l==='en'?' ':'');
  }
- return {tier:tierOf(a.gpu,a),gpu:a.gpu,available:{vramMB:a.vram,ramMB:a.ram,freeVramKnown:a.freeKnown},best:best?.id||null,choices:sorted,cloud,reason:summary,purpose};
+ return {tier:tierOf(a.gpu,a),gpu:a.gpu,available:{vramMB:a.vram,ramMB:a.ram,freeVramKnown:a.freeKnown},best:best?.id||null,choices:sorted,cloud,reason:summary,headline:headline(a,best,cloud),purpose};
 }
 
 /* ---------- llama-server ---------- */
@@ -303,5 +329,5 @@ function serverHoldsMB({shape,sizeMB,ctx=4096,ngl=99}){
  if(!shape||!(sizeMB>0)||!(ngl>0))return 0;const n=Math.min(shape.layers,ngl);
  return Math.round(n*(sizeMB/shape.layers+kvMB(shape,ctx)/shape.layers)+COMPUTE_MB);
 }
-module.exports={serverHoldsMB,detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,TRANSLATE_WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
+module.exports={fitTier,fitBySize,serverHoldsMB,detect,recommend,serverArgs,ggufShape,place,available,kvMB,SHAPES,NAMES,WINDOWS,TRANSLATE_WINDOWS,COMPUTE_MB,GAME_RUNNING_MB,GAME_LATER_MB,RAM_RESERVE_MB,RAM_RESERVE_SMALL_MB,UNKNOWN_FREE_MARGIN_MB,
  _private:{readGpus,registry,nvidiaSmi,probe,integratedOf,vendorOf,tierOf}};

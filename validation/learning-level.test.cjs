@@ -161,18 +161,21 @@ test('the 五十音 voice choice (女声 / 男声 / AI 合成) can be changed an
  const src=fs.readFileSync(path.join(__dirname,'..','web','kana','kana.js'),'utf8');assert.match(src,/ctx\.store\.put\(KEY\.p,\{\.\.\.p,voice:b\.dataset\.voice\}\)/);assert.doesNotMatch(src,/ctx\.store\.set\(/,'the store has get/put, no set');
 });
 
-test('rewards: magic points, titles, the line collection, and 惠惠\'s real lines',async()=>{
- const R=require('../services/learning-rewards.cjs'),root=temp(),db=openStore(path.join(root,'r.sqlite'));
- try{assert.deepEqual([R.state(db).mana,R.state(db).title],[0,'见习魔法使']);
-  let r=R.add(db,{kind:'answer',ref:'wa',streak:1,line:{text:'私はずっと待っていた。',title:'G',origin:'history',readAt:1}});assert.equal(r.gained,5);assert.equal(r.collected,true);
-  r=R.add(db,{kind:'answer',ref:'wa',streak:4,line:{text:'私はずっと待っていた。',title:'G',origin:'history'}});assert.equal(r.bonus,6,'streak bonus');assert.equal(r.collected,false,'a line is collected once');
-  R.add(db,{kind:'answer',ref:'wa',line:{text:'内置',origin:'builtin'}});assert.equal(R.album(db).length,1,'only lines from your games');
-  for(let k=0;k<3;k++)r=R.add(db,{kind:'learned',ref:'x'});assert.equal(r.title,'红魔族学徒');
+test('rewards: the shared experience, the line collection, and 惠惠\'s real lines',async()=>{
+ /* 2026-12-12 grammar answers earn the one level (services/xp.cjs) instead of their own mana and 红魔族 titles */
+ const R=require('../services/learning-rewards.cjs'),{RULES}=require('../services/xp-rules.cjs'),root=temp(),db=openStore(path.join(root,'r.sqlite'));
+ try{assert.deepEqual([R.state(db,root).total,R.state(db,root).level],[0,1]);
+  let r=R.add(db,{kind:'answer',ref:'wa',streak:1,line:{text:'私はずっと待っていた。',title:'G',origin:'history',readAt:1}},root);assert.equal(r.gained,RULES.grammar.answer+RULES.album.xp,'the answer and the collected line');assert.equal(r.collected,true);
+  r=R.add(db,{kind:'answer',ref:'wa',streak:4,line:{text:'私はずっと待っていた。',title:'G',origin:'history'}},root);assert.equal(r.bonus,1,'streak bonus');assert.equal(r.gained,RULES.grammar.answer+1);assert.equal(r.collected,false,'a line is collected once');
+  R.add(db,{kind:'answer',ref:'wa',line:{text:'内置',origin:'builtin'}},root);assert.equal(R.album(db).length,1,'only lines from your games');
+  const once=R.add(db,{kind:'learned',ref:'x'},root).gained,streak=db.prepare("SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE kind='streak'").get().n;assert.equal(once,RULES.grammar.learned+RULES.first.grammar+streak,'a lesson learned, the first one with its bonus (and the day\'s study streak once 30 is reached)');
+  for(let k=0;k<2;k++)r=R.add(db,{kind:'learned',ref:'x'},root);assert.equal(r.gained,0,'the same lesson counts once');assert.equal(r.title,undefined);
   assert.throws(()=>R.add(db,{kind:'cheat'}),/INVALID_REWARD/);
   const b=fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8');for(const c of ['learning_rewards','learning_reward','learning_album'])assert.match(b,new RegExp(`case '${c}'`));
  }finally{db.close?.();}
  const w=await import('../web/rewards.js');for(const k of ['praise','clear','cheer'])for(const [line,src] of w.QUOTES[k]){assert.ok([...line].length<=30,line);assert.match(src,/^(TV \d期 \d+話|映画 紅伝説)$/,line+' says where it is from');}
- const g=await import('../web/grammar.js');assert.match(g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',rewards:{mana:12,album:3,rank:1,title:'见习魔法使',floor:0,next:150}}),/战利品 <b>3<\/b>/);
+ const g=await import('../web/grammar.js'),html=g.listHTML({progress:{}},{locale:'zh',esc,level:'N5',rewards:{level:3,into:20,need:200,total:270,element:'',today:12,section:{id:'grammar',today:12,learned:2},album:3}});
+ assert.match(html,/台词收藏 <b>3<\/b>/);assert.match(html,/Lv\.<b data-xp-level>3<\/b>/);assert.match(html,/20 \/ 200 经验/);assert.doesNotMatch(html,/红魔族|魔力|RANK|战利品/);
 });
 
 test('the 蓝宝书 deck is detected before offering a download: profile folders, AnkiConnect, and the reason when it cannot be read',async()=>{

@@ -49,3 +49,14 @@ test('CatSystem2: the adapter probe reads the same Japanese lines as the origina
  assert.equal(probe.detected,'catsystem2');
  assert.deepEqual(original.ADAPTERS.catsystem2.read(dir).lines,LINES);
 });
+
+test('CatSystem2 probe distinguishes a translation-only KIF from a truncated original',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cat-probe-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const patch=path.join(dir,'cnscene.int'),base=path.join(dir,'scene.int');
+ fs.writeFileSync(patch,Buffer.from('KIF\0\x01\0\0\0'));
+ let r=probeGame({dir});
+ assert.deepEqual([r.step,r.unsupported?.code],['no-script','CS2_MISSING_SCENE']);
+ fs.renameSync(patch,base);
+ r=probeGame({dir});assert.deepEqual([r.step,r.unsupported?.code],['parse-failed','CS2_INVALID_KIF']);
+});

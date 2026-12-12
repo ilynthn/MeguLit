@@ -2,6 +2,8 @@
 /* 书架下载 / 导入任务在页面这边的一份镜像：任务由 services/novel/source/downloads.cjs 管，
    这里只轮询 novel_downloads、通知订阅者，并画封面上的进度环（iOS 装 App 那样：封面变暗、圆环走进度）。 */
 
+import { failureCopy } from './novel-failure.js';
+
 const labels = {
   zh: {
     queued: '排队中', resolving: '正在连接', matching: '正在配对', downloading: '正在下载', importing: '正在导入', paused: '已暂停',
@@ -9,7 +11,7 @@ const labels = {
     open: '打开', remove: '移除', wish: '没找到正文，已作为待读书', duplicate: '书架上已有',
     errors: { NOVEL_DOWNLOAD_EXPIRED: '应用重启后书库链接失效，请重新搜索', HOSTED_INSECURE: '这个书库用 HTTP，要先确认',
       BOOK_SITE_AUTH: '书源需要登录', BOOK_SITE_DOWNLOAD_LIMIT: '书源今天的下载次数用完了', NOVEL_UNSUPPORTED: '格式不支持',
-      NOVEL_FILE_TOO_LARGE: '文件太大', WEBNOVEL_SOURCE_DISABLED: '这个书源已关闭', fallback: '网络或书源出错' },
+      NOVEL_FILE_TOO_LARGE: '文件太大', WEBNOVEL_SOURCE_DISABLED: '这个书源已关闭' },
   },
   en: {
     queued: 'Queued', resolving: 'Connecting', matching: 'Matching', downloading: 'Downloading', importing: 'Importing', paused: 'Paused',
@@ -17,7 +19,7 @@ const labels = {
     open: 'Open', remove: 'Remove', wish: 'No text found — added as a want-to-read book', duplicate: 'Already on your shelf',
     errors: { NOVEL_DOWNLOAD_EXPIRED: 'Library links expire when the app restarts. Search again', HOSTED_INSECURE: 'This library uses HTTP. Confirm it first',
       BOOK_SITE_AUTH: 'The book site needs you to sign in', BOOK_SITE_DOWNLOAD_LIMIT: 'Daily download limit reached', NOVEL_UNSUPPORTED: 'Unsupported format',
-      NOVEL_FILE_TOO_LARGE: 'File is too large', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off', fallback: 'Network or source error' },
+      NOVEL_FILE_TOO_LARGE: 'File is too large', WEBNOVEL_SOURCE_DISABLED: 'This source is turned off' },
   },
   ja: {
     queued: '待機中', resolving: '接続中', matching: '照合中', downloading: 'ダウンロード中', importing: '取り込み中', paused: '一時停止',
@@ -25,16 +27,19 @@ const labels = {
     open: '開く', remove: '削除', wish: '本文が見つからないため「読みたい」として追加しました', duplicate: 'すでに本棚にあります',
     errors: { NOVEL_DOWNLOAD_EXPIRED: 'アプリの再起動でライブラリのリンクが切れました。もう一度検索してください', HOSTED_INSECURE: 'このライブラリは HTTP です。先に確認してください',
       BOOK_SITE_AUTH: 'ブックサイトへのログインが必要です', BOOK_SITE_DOWNLOAD_LIMIT: '本日のダウンロード上限に達しました', NOVEL_UNSUPPORTED: '対応していない形式です',
-      NOVEL_FILE_TOO_LARGE: 'ファイルが大きすぎます', WEBNOVEL_SOURCE_DISABLED: 'このソースはオフです', fallback: 'ネットワークまたはソースのエラー' },
+      NOVEL_FILE_TOO_LARGE: 'ファイルが大きすぎます', WEBNOVEL_SOURCE_DISABLED: 'このソースはオフです' },
   },
 };
 export const downloadLabels = locale => labels[locale] || labels.zh;
 
 export const ACTIVE_PHASES = new Set(['queued', 'resolving', 'matching', 'downloading', 'importing']);
 export const taskActive = task => ACTIVE_PHASES.has(task?.phase);
+/* 失败说明：几种要读者自己动手的（HTTP 书库、要登录、链接过期…）用专门的话；其余按服务端的原因码（novel-failure.js） */
 export const taskErrorText = (task, locale) => {
   const w = downloadLabels(locale);
-  return w.errors[task.error] || w.errors.fallback;
+  if (w.errors[task.error]) return w.errors[task.error];
+  const copy = failureCopy(task.reason, locale);
+  return `${copy.title} · ${copy.text}`;
 };
 
 /* 0–1；不知道总量的阶段返回 null（转圈） */

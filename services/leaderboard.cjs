@@ -119,6 +119,14 @@ function savedWords(db,until,content=null){
   .map(r=>({t:Number(r.created_at)||0,lemma:Content.savedLemma(r.spelling,savedPos(r.original),content?.saved?.get(String(r.spelling||'').normalize('NFKC').trim()))})).filter(w=>w.lemma);
 }
 const distinctIn=(words,from,until)=>new Set(words.filter(w=>w.t>=from&&w.t<until).map(w=>w.lemma)).size;
+/* collectStats().stats.all's characters, seconds and words, without the rest of it (about 0.5 s over 100 000 sessions):
+   services/xp.cjs counts the old level from them on each request until its first settle is done. Same sources, same
+   cut-off: every session started before now, every book day up to today, the saved words by lemma. */
+function allTimeTotals(db,now=new Date(),content=null){
+ const until=windows(now).all.until,r=db.prepare('SELECT COALESCE(SUM(characters),0) c,COALESCE(SUM(active_seconds),0) s FROM reading_sessions WHERE started_at<?').get(until);
+ const b=db.prepare('SELECT COALESCE(SUM(characters),0) c,COALESCE(SUM(seconds),0) s FROM novel_reading_days WHERE day<=?').get(dayKey(now));
+ return {characters:int(r.c+b.c),seconds:int(r.s+b.s),words:distinctIn(savedWords(db,until,content),0,until)};
+}
 function collectStats(db,now=new Date(),root='',content=null){
  const w=windows(now),out={keys:periodKeys(now),stats:{},bookReading:{},games:[]};
  const sessions=db.prepare('SELECT game_id,started_at,active_seconds,characters FROM reading_sessions WHERE started_at<?').all(w.all.until);
@@ -142,6 +150,8 @@ function collectStats(db,now=new Date(),root='',content=null){
   const count=list=>list.filter(t=>t>=from&&t<until).length,p=out.stats[period];
   Object.assign(p,{grammar:count(study.grammar),anki:count(study.anki),practice:count(study.practice),studySeconds:studySeconds(study,from,until)});p.study=STUDY_PARTS.reduce((n,k)=>n+p[k],0);
  }
+ /* 2026-12-12 the unified experience (services/xp.cjs): the level everywhere (profile, board, the learning tabs) counts it */
+ const xp=require('./xp.cjs').forStats(db,root,now);if(xp!=null)out.stats.all.xp=xp;
  out.currentStreak=currentRun([...sessions.filter(reading).map(readDay),...dayTotals.map(r=>r.day)],now);
  const titles=new Map(db.prepare('SELECT id,title FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all().map(g=>[g.id,String(g.title||'').trim()]));
  const perGame=new Map();for(const s of sessions){const title=titles.get(s.game_id);if(!title)continue;const g=perGame.get(title)||{title,characters:0,seconds:0,last:0};g.characters+=s.characters||0;g.seconds+=s.active_seconds||0;g.last=Math.max(g.last,int(s.started_at));perGame.set(title,g);}
@@ -232,7 +242,7 @@ async function submit(stats,options={},c=config(options.root,options.env,options
  const body={version:1,id:c.installId,name:cleanName(c.name).name,keys:{week:stats?.keys?.week,month:stats?.keys?.month},stats:{}};
  for(const period of PERIODS){const p=stats?.stats?.[period]||{};body.stats[period]=Object.fromEntries(METRICS.map(m=>[m,int(p[m])]));}
  /* 2026-11-12 转职: the element and the level ride along so the board can show them */
- if(root){const rc=require('./reader-class.cjs'),cls=rc.read(root);if(cls.element)body.element=cls.element;body.level=rc.readerLevel(body.stats.all,cls.element).level;}
+ if(root){const rc=require('./reader-class.cjs'),cls=rc.read(root);if(cls.element)body.element=cls.element;body.level=rc.readerLevel({...body.stats.all,xp:stats?.stats?.all?.xp},cls.element).level;}
  if(c.shareGames&&Array.isArray(stats?.games))body.games=stats.games.slice(0,MAX_GAMES).map(g=>({title:String(g.title||'').slice(0,120),characters:int(g.characters),seconds:int(g.seconds),last:Math.min(int(g.last),Math.floor((options.now||new Date()).getTime()/1000))})).filter(g=>g.title);
  if(stats?.hot?.week)body.hot={week:stats.hot.week,terms:(stats.hot.terms||[]).map(t=>({term:t.term,count:Math.min(1000,int(t.count))})).filter(t=>t.count>0).slice(0,HOT_TERMS_LEGACY_RELAY)};
  /* 2026-11-13 the board page re-submits every 10 minutes whether or not anything moved, and each submit costs the
@@ -684,4 +694,4 @@ async function applyOnce(root,db,{locale='zh'}={},options={},pending){
 function sharingNoticeSeen(root){if(sharingMark(root))saveSharingMark(root,{notice:'seen'});return {state:'ok'};}
 
 /* forum pictures (forum.cjs) send raw WebP bytes */
-module.exports={profileLocal,featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
+module.exports={allTimeTotals,profileLocal,featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};

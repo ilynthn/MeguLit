@@ -21,6 +21,8 @@ const { providerFor } = require('./source/builtin-catalog.cjs');
 const websites = require('./source/websites.cjs');
 const { key } = require('./webnovel/match.cjs');
 const { searchTitle } = require('./discover-import.cjs');
+const { reasonOf } = require('./source/failure.cjs');
+const publicBooks = require('./source/public-books.cjs');
 const { searchKey } = require('./search-titles.cjs');
 
 const LIMIT = 24;
@@ -73,6 +75,7 @@ async function sources(ctx) {
   const list = [{ id: 'local', group: 'local' }];
   if (webnovel.readSettings(ctx.root).enabled.syosetu) list.push({ id: 'syosetu', group: 'online' });
   list.push({ id: 'bangumi', group: 'online' });
+  list.push(...publicBooks.sources);
   const site = bookSite.readConfig(ctx.root);
   const origin = site.origin || site.alternate;
   const builtinSources = new Set(['syosetu', 'bangumi']);
@@ -99,16 +102,16 @@ function local(query, ctx) {
   return books.filter(book => {
     const text = searchKey([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
     return terms.every(term => text.includes(term));
-  }).slice(0, 60).map(book => ({
+  }).map(book => ({
     source: 'local', group: 'local', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
     format: book.format, kind: book.classification?.kind || '', language: language(String(book.languages || '').split(/[,\s]/)[0]),
     finished: finished(book.classification?.status), chapters: book.chapterCount || 0, ...shape(book.title),
   }));
 }
 
-async function syosetu(query, ctx) {
-  const result = await webnovel.search(ctx.root, { keyword: query, source: 'syosetu' }, ctx.web);
-  if (result.error) return { items: [], error: result.error };
+async function syosetu(query, ctx, ranking) {
+  const result = await webnovel.search(ctx.root, { keyword: query, source: 'syosetu', ranking }, ctx.web);
+  if (result.error) return result;
   return syosetuItems(result.items, ctx);
 }
 
@@ -116,23 +119,31 @@ function syosetuItems(books, ctx) {
   return { items: books.slice(0, LIMIT).map(item => ({
     source: 'syosetu', group: 'online', id: item.id, title: item.title, author: item.author || '', format: 'web', kind: 'novel',
     language: 'ja', finished: typeof item.finished === 'boolean' ? item.finished : null, episodes: item.episodes || 0, short: Boolean(item.short),
+    detail: item.intro || '', url: item.url, coverFrom: { source: 'syosetu', title: item.title, author: item.author },
     shelfId: library.remoteBook(ctx.db, 'syosetu', item.id), ...shape(item.title),
     task: { kind: 'syosetu', id: item.id },
   })) };
 }
 
-async function catalog(query, ctx) {
-  const result = await publicCatalog.discover('bangumi', { query, page: 1, order: 'match' }, ctx);
-  return catalogItems(result);
+// 书目和原名解析共用在途请求，完成后不保留搜索词。
+const pending = new Map();
+function lookup(query, ctx) {
+  const key = JSON.stringify([ctx.root, query]);
+  if (!pending.has(key)) {
+    const result = publicCatalog.discover('bangumi', { query, page: 1, order: 'match' }, ctx);
+    pending.set(key, result.finally(() => pending.delete(key)));
+  }
+  return pending.get(key);
 }
 
 function catalogItems(result) {
-  if (result.error) return { items: [], error: result.error };
-  return { items: result.books.slice(0, LIMIT).map(book => ({
+  if (result.error) return { items: [], error: result.error, reason: result.reason };
+  return { items: result.books.map(book => ({
     source: result.provider, group: 'online', id: book.id, title: book.title, author: book.author || '', cover: book.cover || '',
-    coverFrom: { source: result.provider }, format: 'catalog', kind: 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
+    coverFrom: { source: result.provider }, format: 'catalog', kind: book.kind || 'novel', language: book.japanese ? 'ja' : '', finished: null, year: book.year || '',
     ...shape(book.title),
-    task: { kind: 'catalog', provider: result.provider, id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
+    detail: book.description || '', volumes: book.volumes || '', url: book.url,
+    task: { kind: 'catalog', bookKind: book.kind || 'novel', provider: result.provider, id: book.id, title: book.title, author: book.author || '', alternate: book.alternate || '',
       aliases: book.aliases || [], cover: book.cover || '', url: book.url || '', isbn: book.isbn || '', year: book.year || '',
       publisher: book.publisher || '', intro: book.description || '' },
   })) };
@@ -159,7 +170,7 @@ async function hosted(libraryId, query, ctx) {
     const { items } = await require('./hosted/index.cjs').dispatch({ operation: 'browse', libraryId, query }, ctx);
     return { items: items.filter(item => item.kind === 'book').slice(0, LIMIT).map(item => ({
       source: 'hosted', group: 'custom', name: shelf.name, libraryId, id: item.ref, title: item.title, author: item.author || '',
-      format: 'hosted', protocol: shelf.protocol, kind: shelf.protocol === 'lanraragi' ? 'comic' : '', language: '', finished: null,
+      format: 'hosted', protocol: shelf.protocol, kind: item.bookKind || (shelf.protocol === 'lanraragi' ? 'comic' : 'novel'), language: '', finished: null,
       ...shape(item.title), task: { kind: 'hosted', libraryId, ref: item.ref, title: item.title },
     })) };
   } catch (error) { return { items: [], error: error.message }; }
@@ -184,18 +195,96 @@ async function website(siteId, query, ctx) {
   })) };
 }
 
-async function search(request, ctx) {
-  const query = clip(request.query, 160);
-  const id = String(request.source || '');
-  if (!query) return { source: id, items: [] };
-  const result = id === 'local' ? { items: local(query, ctx) }
-    : id === 'syosetu' ? await syosetu(query, ctx)
-      : id === 'bangumi' ? await catalog(query, ctx)
-        : id === 'book-site' ? await site(query, ctx)
-          : id.startsWith('hosted:') ? await hosted(id.slice(7), query, ctx)
-            : id.startsWith('website:') ? await website(id.slice(8), query, ctx)
-            : { items: [], error: 'NOVEL_SEARCH_SOURCE' };
-  return { source: id, ...result };
+// 只对有汉字、没有假名的公开检索词查原名。本地独立搜索不会把书架信息发到网上。
+async function originalTitle(query, ctx) {
+  if (!/\p{Script=Han}/u.test(query) || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(query)) return '';
+  const term = searchKey(query);
+  if (term.length < 2) return '';
+  const result = await lookup(query, ctx);
+  for (const book of result.books) {
+    if (![book.alternate, ...(book.aliases || [])].some(alias => searchKey(alias) === term)) continue;
+    const title = volumeKey(book.title) ? searchTitle(book.title) : book.title;
+    if (title && title !== query) return title;
+  }
+  return '';
 }
 
-module.exports = { sources, search, workKey, volumeKey };
+async function webSearch(request, ctx) {
+  const keyword = clip(request.keyword, 160);
+  const alias = request.source === 'linovelib' || request.ranking ? '' : await originalTitle(keyword, ctx);
+  const search = word => webnovel.search(ctx.root, { ...request, keyword: word }, ctx.web);
+  let result = await search(alias || keyword);
+  if (alias && !result.error && !result.items.length) result = await search(keyword);
+  if (alias) result.alias = alias;
+  if (keyword && !request.ranking && !request.order && request.source !== 'linovelib') {
+    const terms = [keyword, alias].map(searchKey).filter(Boolean);
+    result.items = result.items.map(item => annotate({ ...item, detail: item.intro }, terms)).sort(compare);
+  }
+  if (result.error) result.reason = reasonOf(result, ctx.runtime);
+  else if (!result.items.length && !result.searchUrl) Object.assign(result, { empty: true, reason: 'no_content' });
+  return result;
+}
+
+function annotate(item, terms) {
+  const readable = !['wish', 'catalog'].includes(item.format);
+  const titles = [item.title, item.task?.alternate, ...(item.task?.aliases || [])].map(searchKey).filter(Boolean);
+  const relevance = Math.max(1, ...terms.map(term => titles.some(name => name === term) ? 400
+    : titles.some(name => name.startsWith(term)) ? 300 : titles.some(name => name.includes(term)) ? 200 : 100))
+    + (readable ? 20 : 0) + (item.source === 'local' ? 5 : 0) - (item.short ? 10 : 0);
+  const volume = Number(/v(\d+)$/.exec(item.volumeKey)?.[1]) || null;
+  return { ...item, author: /^none$/i.test(item.author) ? '' : item.author || '', cover: item.cover || '',
+    kind: item.kind || 'novel', volume, volumes: item.volumes || '', detail: item.detail || item.task?.intro || '',
+    readable, relevance, access: !readable ? 'catalog' : item.access || 'direct',
+    ...(!readable ? { reason: 'no_content' } : {}) };
+}
+const compare = (a, b) => b.relevance - a.relevance || a.title.localeCompare(b.title, 'ja', { numeric: true });
+
+async function fetchSource(id, query, ctx, ranking) {
+  if (id === 'local') return { items: local(query, ctx) };
+  if (id === 'syosetu') return syosetu(query, ctx, ranking);
+  if (id === 'bangumi') return catalogItems(await lookup(query, ctx));
+  if (id === 'book-site') return site(query, ctx);
+  if (id.startsWith('hosted:')) return hosted(id.slice(7), query, ctx);
+  if (id.startsWith('website:')) return website(id.slice(8), query, ctx);
+  if (publicBooks.has(id)) {
+    const books = ranking === 'latest' ? await publicBooks.latest(id, ctx, LIMIT) : await publicBooks.search(id, query, ctx);
+    return { items: books.map(book => ({ ...book, ...shape(book.title) })) };
+  }
+  return { items: [], error: 'NOVEL_SEARCH_SOURCE' };
+}
+
+async function search(request, ctx) {
+  const query = clip(request.query, 160);
+  const source = String(request.source || '');
+  // 小说家吧按日、周、月积分排序；公开书源只有 latest（少年ジャンプ＋ 近期开放的免费章节），给发现页的入口用。
+  const ranking = query ? '' : source === 'syosetu' && ['day', 'week', 'month'].includes(request.ranking) ? request.ranking
+    : publicBooks.has(source) && request.ranking === 'latest' ? 'latest' : '';
+  if (!query && !ranking) return { source, items: [], empty: true, reason: 'no_content' };
+  if (source === 'all') {
+    const list = (await sources(ctx)).sources;
+    const results = await Promise.all(list.map(entry => search({ query, source: entry.id }, ctx)));
+    const items = results.flatMap(result => result.items).sort(compare);
+    const failures = results.filter(r => r.error).map(({ source, error, reason }) => ({ source, error, reason }));
+    const alias = results.find(result => result.alias)?.alias;
+    return { source, items, failures, ...(alias ? { alias } : {}), ...(!items.length ? { empty: true, reason: failures[0]?.reason || 'no_content' } : {}) };
+  }
+
+  try {
+    /* 私有书库只在本机和用户自己的服务器之间搜，搜索词不发给 Bangumi 查原名 */
+    const translate = source === 'syosetu' || publicBooks.has(source);
+    const alias = translate ? await originalTitle(query, ctx) : '';
+    let result = await fetchSource(source, alias || query, ctx, ranking);
+    if (alias && !result.items.length && !result.error) result = await fetchSource(source, query, ctx);
+    const terms = [query, alias].map(searchKey).filter(Boolean);
+    let items = result.items.map(item => annotate(item, terms));
+    if (!ranking) items.sort(compare);
+    items = items.slice(0, source === 'local' ? 60 : LIMIT);
+    return { source, items, ...(alias ? { alias } : {}), ...(ranking ? { ranking } : {}),
+      ...(result.error ? { error: result.error, reason: result.reason || reasonOf(result, ctx.runtime), attempts: result.attempts || [] }
+        : !items.length ? { empty: true, reason: 'no_content' } : {}) };
+  } catch (error) {
+    return { source, items: [], error: 'NOVEL_SEARCH_FAILED', reason: reasonOf(error, ctx.runtime) };
+  }
+}
+
+module.exports = { sources, search, webSearch, workKey, volumeKey };

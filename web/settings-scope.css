@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 按游戏设置 (web/settings-scope.js): the scope capsule in the page head, its glass popover, the 「正在编辑」 strip and the
+   marks on a game's own settings. Colours come from the theme tokens (controls-b-tokens.css), so both themes follow. */
+html:not(#ss1):not(#ss2):not(#ss3) body{
+ & .sc-page-head:has(.sc-head-tools){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;align-items:start}
+ & .sc-page-head:has(.sc-head-tools)>:not(.sc-head-tools){grid-column:1}
+ & .sc-page-head>.sc-head-tools{grid-column:2;grid-row:1 / span 2;align-self:center}
+ & .sc-head-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}
+ & .sc-head-tools:empty{display:none}
+ /* undo / redo / 放弃本次修改 (web/settings-history.js) */
+ & .settings-history{display:inline-flex;align-items:center;gap:4px}
+ & .settings-history .mg-btn-icon{width:36px;height:36px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--mgc-btn-line-quiet);background:var(--mgc-btn-fill-quiet);color:var(--mgc-ink);cursor:pointer}
+ & .settings-history .mg-btn-icon svg{width:18px;height:18px}
+ & .settings-history .mg-btn-icon:disabled{opacity:.38;cursor:default}
+ & .settings-history .sh-restore{height:36px;font-size:13px}
+ & .settings-history .sh-restore[data-armed]{color:#fff!important;background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;border-style:solid!important}
+ & .scope-pill{display:inline-flex;align-items:center;gap:10px;max-width:min(340px,38vw);min-height:44px;padding:5px 14px 5px 5px;border-radius:999px;
+  border:1px solid var(--mgc-glass-line);background:var(--mgc-glass);box-shadow:var(--mgc-glass-shadow);color:var(--mgc-ink);font:inherit;text-align:left;cursor:pointer;
+  -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:background .16s,border-color .16s,box-shadow .16s,transform .12s}
+ & .scope-pill:hover,& .scope-pill[aria-expanded=true]{background:var(--mgc-glass-hot);border-color:var(--mgc-glass-line-hot);box-shadow:var(--mgc-glass-shadow-hot)}
+ & .scope-pill:active{transform:scale(.97)}
+ & .scope-pill:focus-visible{outline:2px solid var(--mgc-gold);outline-offset:2px}
+ & .scope-pill .ssc-caret{width:12px;height:12px;flex:none;color:var(--mgc-ink-2)}
+ & .scope-pill .ssc-live,& .scope-pop .ssc-live{width:7px;height:7px;border-radius:50%;flex:none;background:#4fbf7a;box-shadow:0 0 0 3px color-mix(in srgb,#4fbf7a 25%,transparent)}
+ & .ssc-cover{width:34px;height:34px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--mgc-ink) 10%,transparent);
+  border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent)}
+ & .ssc-cover img{width:100%;height:100%;object-fit:cover;display:block}
+ & .ssc-glyph{font-family:var(--font-serif,serif);font-size:15px;color:var(--mgc-gold)}
+ & .ssc-text{display:grid;min-width:0;line-height:1.25}
+ & .ssc-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .ssc-sub{font-size:12px;color:var(--mgc-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .scope-pop{position:fixed;z-index:9000;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:var(--mgc-dlg-r,18px);
+  border:1px solid var(--mgc-dlg-line);background:var(--mgc-dlg-glow),var(--mgc-dlg-fill);box-shadow:var(--mgc-dlg-shadow);color:var(--mgc-ink);
+  -webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);animation:ssc-in .16s cubic-bezier(.2,.8,.2,1)}
+ & .ssc-field{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--mgc-glass-line);
+  background:color-mix(in srgb,var(--mgc-ink) 5%,transparent);color:var(--mgc-ink-2)}
+ & .ssc-field svg{width:16px;height:16px;flex:none}
+ & .ssc-field input{flex:1;min-width:0;height:100%;border:0;background:none;color:var(--mgc-ink);font:inherit;font-size:14px;outline:none;box-shadow:none;padding:0}
+ & .ssc-field:focus-within{border-color:var(--mgc-glass-line-hot)}
+ & .ssc-list{position:relative;overflow:auto;min-height:120px;flex:1;overscroll-behavior:contain;scrollbar-width:thin}
+ & .ssc-inner{position:relative}
+ & .ssc-head{position:absolute;left:0;right:0;height:30px;padding:10px 10px 0;font-size:11.5px;letter-spacing:.08em;color:var(--ink-gold,var(--mgc-gold));font-weight:600}
+ & .ssc-item{position:absolute;left:0;right:0;height:48px;margin:2px 0;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:14px;cursor:pointer}
+ & .ssc-item[data-active]{background:color-mix(in srgb,var(--mgc-ink) 9%,transparent)}
+ & .ssc-item[aria-selected=true]{box-shadow:inset 0 0 0 1px var(--mgc-glass-line-hot);background:var(--mgc-glass-hot)}
+ & .ssc-item .ssc-cover{width:36px;height:36px;border-radius:10px}
+ & .ssc-tag{display:inline-block;margin-right:6px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;line-height:17px;color:#2f7a4c;background:color-mix(in srgb,#4fbf7a 22%,transparent)}
+ & .ssc-tag.ssc-own{color:var(--ink-gold,var(--mgc-gold));background:color-mix(in srgb,var(--mgc-gold) 16%,transparent)}
+ & .ssc-empty{margin:8px 10px 12px;color:var(--mgc-ink-2);font-size:13px}
+ & .scope-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin:0 0 14px;padding:12px 18px;border-radius:16px;
+  border:1px solid color-mix(in srgb,var(--mgc-gold) 32%,transparent);background:color-mix(in srgb,var(--mgc-gold) 8%,transparent)}
+ & .scope-bar-text{display:grid;gap:2px;min-width:0}
+ & .scope-bar-text strong{font-size:14.5px;color:var(--mgc-ink)}
+ & .scope-bar-text span{font-size:12.5px;color:var(--mgc-ink-2)}
+ & .scope-bar-actions{display:flex;flex-wrap:wrap;gap:6px}
+ & .scope-bar [data-scope-clear][data-armed]{color:#fff;background:var(--mgc-red);border-color:var(--mgc-red)}
+ & .scope-own{display:inline-flex;align-items:center;gap:8px;margin-top:4px;font-size:12px}
+ & .scope-own-dot{display:inline-flex;align-items:center;gap:5px;color:var(--ink-gold,var(--mgc-gold));font-weight:600}
+ & .scope-own-dot::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+ & .scope-revert{all:unset;cursor:pointer;color:var(--mgc-ink-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent)}
+ & .scope-revert:hover{color:var(--mgc-ink)}
+ & .scope-revert:focus-visible{outline:2px solid var(--mgc-gold);outline-offset:2px;border-radius:4px}
+ & .settings-row[data-own]{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--mgc-gold) 70%,transparent)}
+}
+html[data-theme=light]:not(#ss1):not(#ss2):not(#ss3) body{
+ & .ssc-tag{color:#1f5e37}
+ & .scope-bar{background:color-mix(in srgb,var(--mgc-gold) 10%,#fff 40%)}
+}
+@keyframes ssc-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){html body .scope-pop{animation:none}html body .scope-pill{transition:none}}
+/* 2026-12-12 Anki 制卡 in plain words (web/anki-settings-plain.js) */
+html:not(#ss1):not(#ss2):not(#ss3) body .main .settings-content{
+ & .anki-plain-intro{margin:0 0 6px;padding:0 2px}
+ & .anki-plain-intro p{margin:0;font-size:14px;line-height:1.7;color:var(--mgc-ink)}
+ & .anki-plain-intro+.settings-guide{margin-top:0;padding-top:0;padding-bottom:0}
+ & .anki-tools-note{display:block;max-width:none!important;margin:-2px 0 8px;color:var(--mgc-ink-2);font-size:12.5px;line-height:1.6}
+ & .anki-offline-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 8px;padding:6px 14px;border-radius:14px;border:1px dashed color-mix(in srgb,var(--mgc-gold) 45%,transparent);color:var(--mgc-ink-2);font-size:13px}
+ & .anki-offline-hint .mg-btn{height:30px;padding:0 14px}
+ & .anki-check-result{margin:2px 0 12px;font-size:13px;color:var(--mgc-ink-2)}
+ & .anki-check-result[data-state=ok]{color:var(--mgc-ink)}
+ & .anki-check-result[data-state=ok]::before{content:'✓ ';color:#4fbf7a}
+ & .anki-check-result[data-state=bad]::before{content:'! ';color:var(--mgc-red-ink);font-weight:700}
+}

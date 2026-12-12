@@ -73,7 +73,7 @@ const RULES={
  softpal:{label:'SoftPal',registry:['SoftPal'],seed:['softpal'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'softpal'}],hide:[]},
  reallive:{label:'RealLive',registry:['RealLive'],seed:['reallive'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'avg32'}],hide:[]},
  nscripter:{label:'NScripter',registry:['NScripter'],seed:['nscripter'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'nscripter'}],hide:[]},
- nitroplus:{label:'Nitroplus (NPA / NPK)',registry:['Nitroplus (NPA)','Nitroplus (NPK)'],seed:['nitroplus','nitropak'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'nitroplus'}],hide:[]},
+ nitroplus:{label:'Nitroplus (NPA / NPK)',registry:['Nitroplus (NPA)','Nitroplus (NPK)','Nitroplus (Diesel / NPK)'],seed:['nitroplus','nitropak'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'nitroplus'}],hide:[]},
  minori:{label:'minori (PAZ)',registry:['minori (PAZ)'],seed:['minori'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'minori'}],hide:[]},
  musica:{label:'Musica (PAZ)',registry:['Musica (PAZ)'],seed:['musica'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'musica'}],hide:[]},
  bruns:{label:'Bruns',registry:['Bruns'],seed:['bruns'],draw:[{kind:'sites',file:'native/megulithook/DrawSitesSig.h',mark:'bruns'}],hide:[]},
@@ -85,7 +85,7 @@ const RULES={
  rpgmaker:{label:'RPG Maker MV/MZ',registry:['RPG Maker MV/MZ'],seed:[],draw:[],hide:[]},
  spikechunsoft:{label:'Spike Chunsoft',registry:['Spike Chunsoft (WAD)','Spike Chunsoft (DRV3)'],seed:['spikechunsoft'],draw:[],hide:[]},
  leaf:{label:'Leaf / AQUAPLUS',registry:['Leaf / AQUAPLUS','AQUAPLUS PCK','Leaf PAK'],seed:['leaf'],draw:[],hide:[]},
- rugp:{label:'rUGP (age)',registry:['rUGP (age)'],seed:['rugp'],draw:[],hide:[]},
+ rugp:{label:'rUGP (age)',registry:['rUGP (age)','rUGP (AGES 7.0)'],seed:['rugp'],draw:[],hide:[]},
  siasoft:{label:'SIA-Soft',registry:['SIA-Soft'],seed:['siasoft'],draw:[],hide:[]},
  silkys:{label:"Silky's",registry:["Silky's"],seed:['silkys'],draw:[],hide:[]},
  stuffscript:{label:'Stuff Script (Propeller)',registry:['Stuff Script (Propeller)'],seed:['stuffscript'],draw:[],hide:[]},
@@ -99,7 +99,7 @@ const RULES={
  /* 2026-11-29 たいせつなきみのために、ぼくにできるいちばんのこと (LunaHook names it Ciel by sys/kidoku.dat; the hook HBXN-20*0@3D1F7 hands over the
     whole line, read-only): the engine draws one character per TextOutA call (shadow, then body) at the game's text speed, so the GDI hide
     keeps hiding characters that continue the line in order past its 3 s single-character window (the second row came out) */
- ciel:{label:'Ciel',registry:[],seed:[],draw:[],
+ ciel:{label:'Ciel',registry:['Ciel'],seed:[],draw:[],
   hide:[{how:'GDI hide follows the line in order past the single-character window (MeguLitGdiHideFlags.h CharsInOrder, set by the Ciel engine)',file:'native/megulithook/Ciel.cpp',mark:'MeguLitGdiHide::CharsInOrder = true;',caveat:'超过 3 秒后单独画的一个字，只要正好接着台词顺序（或是台词第一个字），也会被藏；Ciel 画在对话框外、又恰好是台词下一个字的单字会一起被藏（推测，未实测）'}]},
  garbro:{label:'GARbro fallback',registry:[],readers:['garbro'],seed:['garbro'],draw:[],hide:[]},
 };

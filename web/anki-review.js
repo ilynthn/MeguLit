@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {enhanceSelects} from './select-control.js';
 import {reviewRest} from './empty-states.js';
+import {refreshXp,spot,roundSummaryHTML,lastXp} from './xp.js';
 import './hud-drag.js';
 import './anki-hud-model.js';
 let stopMessages=()=>{};
@@ -64,6 +65,7 @@ const autoLabels={
 };
 export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quiet=false,cover=()=>'',windowAction=null}){
  stopMessages();
+ let round={cards:0,good:0,gained:0};const xpLocale=()=>{const l=document.documentElement.lang||'zh';return l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh';};
  const landing=target.firstElementChild?.matches('.review-card')?target.firstElementChild:document.createElement('section');
  if(!quiet&&!target.firstElementChild){
   target.replaceChildren(landing);
@@ -470,7 +472,11 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   else for(const[ease,index]of card.buttons.map((ease,index)=>[ease,index])){
    const button=document.createElement('button');button.className='anki-rating rating-'+ease;button.dataset.ease=String(ease);button.innerHTML='<strong>'+esc([null,text.ankiAgain,text.ankiHard,
     text.ankiGood,text.ankiEasy][ease])+'</strong><small>'+esc(card.intervals[index]||'')+'</small><kbd>'+ease+'</kbd>';
-   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});reviewed++;drawCard(next);
+   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);const at=spot(button);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});reviewed++;
+    /* 2026-12-12 经验: each card's experience rises quietly from its button; the round's total waits for the summary.
+       The card is counted before the next one is drawn, and the last card's experience is in before the summary */
+    round.cards++;if(ease>1)round.good++;const xpIn=refreshXp(api,{section:'review',locale:xpLocale(),anchor:at}).then(r=>{if(r)round.gained+=r.gained||0;},()=>{});
+    if(next?.done)await xpIn;drawCard(next);
     }catch(error){failed(error);target.querySelector('[data-reload]')?.focus();}};controls.append(button);
   }
  }
@@ -501,7 +507,7 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    const fix=target.querySelector('[data-connect]');if(fix)fix.onclick=async event=>{const button=event.currentTarget;target.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
     button.setAttribute('aria-busy','true');button.textContent=copy.repairing;try{await api('anki_repair');}catch(error){failed(error);if(String(error?.message||error)==='ANKI_EXECUTABLE_MISSING'&&INST)return;}if(isCurrent())renderAnkiReview({
     target,api,text,esc,isCurrent,toast,cover,windowAction});};return;}
-  landing.innerHTML='<div class="eyebrow">'+text.ankiConnected+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="review-controls"><select data-deck aria-label="'+text.chooseDeck+'">'+status.decks.map(deck=>'<option'+(deck===status.defaultDeck?' selected':'')+'>'+esc(deck)+'</option>').join('')+'</select><button class="primary" data-start>'+text.startAnki+'</button></div><button class="text-button" data-current>'+text.ankiRefresh+'</button><div class="review-controls anki-tools"><button class="text-button" data-limits>'+copy.settings+'</button><button class="text-button" data-open="addons">'+copy.addons+'</button><button class="text-button" data-open="overview">'+copy.openAnki+'</button><button class="text-button" data-hide-anki>'+copy.hideAnki+'</button></div>';
+  landing.innerHTML='<div class="eyebrow">'+text.ankiConnected+'</div><h2>'+text.ankiReview+'</h2><p class="muted">'+text.ankiStartHint+'</p><div class="review-controls"><select data-deck aria-label="'+text.chooseDeck+'">'+status.decks.map(deck=>'<option'+(deck===status.defaultDeck?' selected':'')+'>'+esc(deck)+'</option>').join('')+'</select><button class="primary" data-start>'+text.startAnki+'</button></div><button class="text-button" data-current>'+text.ankiRefresh+'</button><div class="review-controls anki-tools mg-links"><button class="text-button" data-limits>'+copy.settings+'</button><button class="text-button" data-open="addons">'+copy.addons+'</button><button class="text-button" data-open="overview">'+copy.openAnki+'</button><button class="text-button" data-hide-anki>'+copy.hideAnki+'</button></div>';
   const sync=document.createElement('button');sync.className='secondary';sync.textContent=document.documentElement.lang.startsWith('ja')?'単語と復習履歴を同期':document.documentElement.lang.startsWith('en')?'Sync vocabulary and review history':'同步单词与复习记录';
    sync.onclick=async()=>{sync.disabled=true;try{const result=await api('anki_sync');toast(`${sync.textContent} · +${result.imported} / ${result.reviews}`);window.dispatchEvent(new Event('megulit-word-status-changed'));
    }catch(error){failed(error);}finally{sync.disabled=false;}};target.querySelector('.review-controls').append(sync);
@@ -515,15 +521,16 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
    }catch(error){failed(error);}finally{button.disabled=false;}};
   enhanceSelects(target);
  }
- async function stopStudy(){try{await api('anki_stop');}catch{}drawDecks();}
+ async function stopStudy(){try{await api('anki_stop');}catch{}const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};drawDecks();if(summary)target.insertAdjacentHTML('afterbegin',summary);}
  async function openAnki(targetName,deck,button){if(button)button.disabled=true;try{const r=await api('anki_open',{target:targetName,deck});if(!r?.focused)toast(copy.focusHint);
   }catch(error){failed(error);}finally{if(button)button.disabled=false;}}
  function drawDone(card){
-  stopReplay();currentCard=card;currentFrame=null;leaveHud();
+  stopReplay();currentCard=card;currentFrame=null;leaveHud();const summary=round.cards?roundSummaryHTML(round,lastXp(),{locale:xpLocale(),esc}):'';round={cards:0,good:0,gained:0};
   /* 2026-11-13 (AI-feel review): the finished state says what was done today, when cards come back, and offers new words */
   const lang=document.documentElement.lang||'zh',loc=lang.startsWith('ja')?'ja':lang.startsWith('en')?'en':'zh';
   target.innerHTML=reviewRest({locale:loc,esc,kind:card.practiceDone?'practice':card.finished?'rest':'empty',deck:card.deck||'',reviewed:card.reviewedToday??null,nextDue:card.finished?card.nextDue:undefined,total:card.total??null,
    extra:(card.deck&&card.total!==0?'<button class="secondary" data-practice>'+copy.practice+'</button>':'')+'<span class="es-quiet">'+(card.deck?'<button class="text-button" data-custom>'+copy.custom+'</button><button class="text-button" data-limits>'+copy.limits+'</button>':'')+'<button class="text-button" data-decks>'+text.chooseDeck+'</button></span>'});
+  if(summary)target.insertAdjacentHTML('afterbegin',summary);
   target.querySelector('[data-decks]').onclick=drawDecks;
   target.querySelector('[data-practice]')?.addEventListener('click',()=>practice(card.deck,false));
   target.querySelector('[data-custom]')?.addEventListener('click',event=>openAnki('custom',card.deck,event.currentTarget));

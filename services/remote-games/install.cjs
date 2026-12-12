@@ -26,11 +26,18 @@ function checkedTree() {
     }
   };
 }
-async function unpack(archive, name, output, signal) {
+async function unpack(archive, name, output, signal, {split=false,password,site,onProgress}={}) {
+  const seven=require('../../core/seven-zip.cjs'), command=seven.sevenZip();
+  const useSeven=async()=>{
+    if (!command) throw error('SEVENZIP');
+    return seven.unpack(command,archive,output,{signal,password,site,onProgress,check:checkedTree(),space});
+  };
+  if (split || command && /\.(7z|rar)$/i.test(name)) return useSeven();
   const check = checkedTree();
   let total = 0;
   if (/\.zip$/i.test(name)) {
     const list = await zip.entries(archive, { maxIndex:16 * 1024 ** 2, maxEntries:100000 });
+    if (list.some(m=>m.flag & 0x41)) return useSeven();
     for (const member of list) {
       const relative = member.name.replace(/\\/g, '/'), dir = relative.endsWith('/');
       check(relative, dir);
@@ -54,12 +61,13 @@ async function unpack(archive, name, output, signal) {
   await tar.extract(archive, output, { exclusive:true, signal });
 }
 
-async function register(root, directory, title) {
+async function register(root, directory, title, executable) {
   const lib = require('../../core/library.cjs');
-  const found = lib.findGame(directory);
+  const found = executable ? {exe:executable,dir:path.dirname(executable),engine:lib.engineOf(path.dirname(executable))} : lib.findGame(directory);
   if (!found?.exe) return null;
   const game = lib.playableGame({ source:'folder', dir:found.dir, exe:found.exe, engine:found.engine?.name || '',
     title, names:lib.searchNames(title), variants:lib.findVariants(directory) });
+  if (executable) game.exe=executable;
   const library = require('../library.cjs');
   await library.reconcile(root, [game], { responsive:true });
   const db = require('../store.cjs').openStore(root);

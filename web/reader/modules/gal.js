@@ -727,12 +727,12 @@
      let readingSent=0;/* #134 (user: reading a word card's context explanation, a long one, the embedded subtitles vanished): while a look-up card or the selection card is open the reader is reading, wherever the pointer is; without this the marker rule hid the layer 8 s after the game's wait marker went out of sight */(window.__megulitReaderIntervals?.set||setInterval)(()=>{
      if(document.hidden||!document.body.classList.contains('megulit-gal-bound')||Date.now()-readingSent<1200)return;for(const n of document.querySelectorAll('.megulit-selection-card,.tooltip-entries')){
      const r=n.getBoundingClientRect();if(r.width>0&&r.height>0&&getComputedStyle(n).visibility!=='hidden'){readingSent=Date.now();try{window.__megulitTranslateRequest(JSON.stringify({
-     type:'readerReading'}));}catch{}break;}}},1000);document.addEventListener('mousemove',e=>{/* Issue 127: the pointer on MeguLit's own text keeps the layer up (core/immersion.cjs reading) */{
+     type:'readerReading'}));}catch{}break;}}},1000);/* 2026-12-12 a blurred translation held open for 0.6 s counts once per line as a reveal (services/xp.cjs, capped a day) */const xpSeen=new Set(),xpRevealSoon=n=>{const key=(n.textContent||'').trim();if(!key||xpSeen.has(key))return;setTimeout(()=>{if(!n.isConnected||!n.classList.contains('megulit-reveal')||(n.textContent||'').trim()!==key||xpSeen.has(key))return;xpSeen.add(key);if(xpSeen.size>200)xpSeen.delete(xpSeen.values().next().value);try{window.__megulitTranslateRequest(JSON.stringify({type:'xpReveal'}));}catch{}},600);};document.addEventListener('mousemove',e=>{/* Issue 127: the pointer on MeguLit's own text keeps the layer up (core/immersion.cjs reading) */{
      const now=Date.now();if(now-readingSent>800&&document.body.classList.contains('megulit-gal-bound')){for(const n of document.querySelectorAll('.sentence-text,'+T.join(','))){
      const r=n.getBoundingClientRect();if(r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6){readingSent=now;try{window.__megulitTranslateRequest(JSON.stringify({
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
-     const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;n.classList.toggle('megulit-reveal',
-     inside);}},{passive:true});}
+     const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
+     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
     document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}
@@ -840,21 +840,36 @@
    bridge.promptOffer=lines.length&&m.key?{key:String(m.key),lines}:null;bridge.renderPromptOffer?.();};
   bridge.workPromptSaveFailed=()=>{const hint=document.querySelector('[name=galTranslationPrompt]')?.parentElement.querySelector('small');if(hint)hint.textContent=({
    zh:'提示词保存失败，请重试',ja:'追加指示を保存できませんでした',en:'Could not save the prompt. Try again'})[document.documentElement.lang.slice(0,2)];};
-  /* 2026-12-11 (QQ, 1.4.38: Alt+T 的「自定义翻译提示词（本作品）」又改不了了) over a full-screen game the layer never takes the keyboard (a game
-     that changes the display mode minimises itself when it loses it): the caret went into the prompt box and every key went on to the game.
-     Whether one of the page's fields has the caret is told to the bridge; while the game keeps the keyboard it types the keys into the page
-     (native/BridgeHotkeys.cs TypeIntoReader). A press on the game itself ends that (typingEnded): the field lets go of the caret. */
-  { const field=el=>!!el?.matches?.('textarea:not([readonly]),input:not([readonly]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]):not([type=image]),[contenteditable]:not([contenteditable=false])')&&!el.disabled;
+  /* Only report a live edit. Only windowed games lend native IME focus. The bridge
+     relays keys when a fullscreen game or Windows keeps the game in front. */
+  { const field=el=>!!el&&!el.disabled&&!el.readOnly&&(el.isContentEditable||el.tagName==='TEXTAREA'||
+     el.tagName==='INPUT'&&['text','search','url','email','tel','password','number'].includes(el.type));
     /* the field with the caret is watched: hidden (its tab, the layer) or removed, it lets go of the caret. A panel that closes (Alt+T again,
        Esc, ×) ends the typing in it: a caret left behind must never keep the game's Enter, Space and arrows (review #2146). The bridge ends
        it on its own side as well (menu closed, layer hidden, the game pressed) and says so (typingEnded). */
-    let typing=false,watched=null;
-    const shown=el=>el.isConnected&&el.checkVisibility();
+    let typing=false,watched=null,notice=null;
+    const shown=el=>el.isConnected&&el.checkVisibility({visibilityProperty:true});
     const watch=new ResizeObserver(()=>{if(watched&&!shown(watched))end();});
-    const follow=el=>{if(el===watched)return;watch.disconnect();watched=el;if(el)watch.observe(el);};
+    const follow=el=>{if(el===watched)return;watch.disconnect();watched=el;
+      if(el){watch.observe(el);if(notice)el.after(notice);}
+      else{notice?.remove();notice=null;}};
+    bridge.typingExclusive=()=>{
+      if(!typing||!watched||!shown(watched)||!field(document.activeElement))return;
+      notice??=document.createElement('span');
+      notice.dataset.noI18n='';notice.dataset.exclusiveIme='';notice.setAttribute('role','status');
+      notice.style.cssText='display:block;grid-column:1/-1;font-size:13px;line-height:1.5;white-space:normal;pointer-events:none';
+      const copy={
+        zh:'全屏下无法使用输入法，可粘贴，或切换到窗口模式',
+        en:'IME input is unavailable in fullscreen. Paste text or switch to windowed mode.',
+        ja:'フルスクリーンでは IME を使用できません。テキストを貼り付けるか、ウィンドウモードに切り替えてください'};
+      notice.textContent=copy[document.documentElement.lang.slice(0,2)]||copy.en;
+      watched.after(notice);
+    };
     const tell=()=>{const el=document.activeElement,now=field(el)&&shown(el);follow(now?el:null);if(now!==typing){typing=now;send({type:'galTyping',active:now});}};
     const end=()=>{const el=document.activeElement;follow(null);if(field(el))el.blur();if(typing){typing=false;send({type:'galTyping',active:false});}};
-    document.addEventListener('focusin',tell,true);document.addEventListener('focusout',()=>setTimeout(tell),true);
+    // A dialog opening can briefly focus its first control before focusing the panel itself.
+    const changed=()=>setTimeout(tell);
+    document.addEventListener('focusin',changed,true);document.addEventListener('focusout',changed,true);
     document.addEventListener('close',e=>{if(typing&&(e.target?.contains?.(document.activeElement)||e.target?.matches?.('.megulit-cn-dialog')))end();},true);
     bridge.typingEnded=()=>{typing=false;follow(null);if(field(document.activeElement))document.activeElement.blur();}; }
   // Live position tracking (text-position.js): moves the text box for the current line without saving each move.

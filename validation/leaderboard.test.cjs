@@ -29,7 +29,10 @@ test('collectStats sums week / month / all time, words and streaks from local re
  const Z={grammar:0,anki:0,practice:0,studySeconds:0,study:0};
  assert.deepEqual(s.stats.week,{characters:1510,seconds:910,words:1,streak:2,reviews:0,kana:0,...Z});
  assert.deepEqual(s.stats.month,{characters:3610,seconds:2170,words:2,streak:4,reviews:0,kana:0,...Z});
- assert.deepEqual(s.stats.all,{characters:12610,seconds:5770,words:3,streak:4,reviews:0,kana:0,...Z});
+ /* 2026-12-12 all time also carries the unified experience (services/xp.cjs), never below the old formula over the same records */
+ const {xp,...all}=s.stats.all;
+ assert.deepEqual(all,{characters:12610,seconds:5770,words:3,streak:4,reviews:0,kana:0,...Z});
+ assert.ok(Number.isFinite(xp)&&xp>=require('../services/reader-class.cjs').legacyXp(all),`xp ${xp}`);
  assert.equal(s.currentStreak,4);
  assert.deepEqual(s.games.map(g=>[g.title,g.characters]),[['ATRI',10500],['千恋＊万花',2100]],'hidden games stay out');
  assert.equal(lb.longestRun(['2026-01-01','2026-01-02','2026-01-04']),2);
