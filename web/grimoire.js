@@ -200,7 +200,7 @@ function orbit(host,main,plane,items,pod){
   if(open!==!!keep)for(const node of nodes)node._back=1;
   keep=null;if(!open)return;
   const top=capsuleY(pod,host)-height/2-podH/2,bottom=top+panel.offsetTop+panel.offsetHeight;
-  keep={x:0,y:(top+bottom)/2,a:Math.max(podW,panel.offsetWidth)/2+10,b:(bottom-top)/2+10};};
+  /* the panel may be nudged sideways to stay inside the window (--lf-shift, web/library-filters.js) */const shift=parseFloat(panel.style.getPropertyValue('--lf-shift'))||0;keep={x:shift/2,y:(top+bottom)/2,a:Math.max(podW,panel.offsetWidth+Math.abs(shift))/2+10,b:(bottom-top)/2+10};};
  /* how far out along its own direction a cover must sit to clear keep: 1 when it already does. (x,y) is where the place
     formula puts it; lift is how far below that the card's centre really is */
  const clear=(x,y,hw,hh,lift)=>{if(!keep)return 1;const out=(v,c,half)=>Math.abs(v-c)>=half?1:v>0?(half+c)/v:v<0?(half-c)/-v:Infinity;

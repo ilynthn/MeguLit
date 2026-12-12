@@ -19,7 +19,7 @@ const T = {
     levels: ['入门', 'N5', 'N4', 'N3'], due: '今天到期 12', ankiSet: 'Anki 设置', show: '显示答案', grade: ['重来', '困难', '良好', '简单'], level: '等级', exp: '经验',
     importBtn: '导入本地文件', discover: '搜索小说漫画', sources: ['图书目录', '成为小说家吧', '哔哩轻小说', '我的书库'], addShelf: '加入书架', srcSet: '书源设置', drop: '把书或文件夹拖到这里', watch: '监视文件夹', manage: '管理连接', online: '在线阅读',
     comicMode: '原图点读', report: '反馈', extract: '提取日志', upload: '上传', problem: '遇到什么问题了？', zip: 'MeguLit日志.zip', chat: ['魔女之旅 第二章 没有字', '[截图]', 'MeguLit日志.zip'], want: '想玩的游戏', submit: '提交',
-    ankiDl: '下载 Anki', addon: '获取插件', code: '代码', restart: '重启 Anki', study: '学习', tool: '汉化版换回日文', blackHint: '画面黑了，声音还在', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '输入法：全屏下不能组字，可以粘贴' },
+    ankiDl: '下载 Anki', addon: '获取插件', code: '代码', restart: '重启 Anki', study: '学习', tool: '换成日文', blackHint: '画面黑了，声音还在', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '输入法：全屏下不能组字，可以粘贴' },
   en: { game: 'Sakura no Yakusoku', name: 'Haruka', menuTabs: { translate: 'Translate', text: 'Text', calibrate: 'Calibration', embed: 'Embedding', study: 'Study', voice: 'Voice', log: 'Log', hotkeys: 'Hotkeys' },
     sync: 'Calibrate current line', drag: 'Drag text box', save: 'Save for this game', back: 'Back to game position', jpSize: 'Japanese size', shrink: 'Shrink translation to fit', sub: ['Japanese', 'Translation', 'Furigana', 'Colours', 'Spacing'],
     engine: 'Translator', zero: 'Zero-latency translation', prompt: 'Custom prompt', hotkeyRows: ['Menu', 'Hide / show', 'Bind window'], tour: 'Tutorial',
@@ -33,7 +33,7 @@ const T = {
     levels: ['Beginner', 'N5', 'N4', 'N3'], due: '12 due today', ankiSet: 'Anki settings', show: 'Show answer', grade: ['Again', 'Hard', 'Good', 'Easy'], level: 'Level', exp: 'XP',
     importBtn: 'Import files', discover: 'Find novels & manga', sources: ['Book catalog', 'Syosetu', 'Linovelib', 'My libraries'], addShelf: 'Add to shelf', srcSet: 'Book source settings', drop: 'Drop books or folders here', watch: 'Watch folder', manage: 'Manage connections', online: 'Read online',
     comicMode: 'Look up on image', report: 'Report', extract: 'Extract logs', upload: 'Upload', problem: 'What went wrong?', zip: 'MeguLit-logs.zip', chat: ['No text in chapter 2', '[screenshot]', 'MeguLit-logs.zip'], want: 'Request a game', submit: 'Submit',
-    ankiDl: 'Download Anki', addon: 'Get Add-ons', code: 'Code', restart: 'Restart Anki', study: 'Study now', tool: 'Translated release back to Japanese', blackHint: 'Black picture, the sound still plays', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: 'Full screen: no IME composing, paste works' },
+    ankiDl: 'Download Anki', addon: 'Get Add-ons', code: 'Code', restart: 'Restart Anki', study: 'Study now', tool: 'Switch to Japanese', blackHint: 'Black picture, the sound still plays', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: 'Full screen: no IME composing, paste works' },
   ja: { game: '桜の約束', name: '春香', menuTabs: { translate: '翻訳', text: '文字', calibrate: '調整', embed: '埋め込み', study: '学習', voice: '音声', log: 'ログ', hotkeys: 'ホットキー' },
     sync: '現在の文を調整', drag: 'テキスト枠をドラッグ', save: 'この作品の設定を保存', back: '元の位置に戻す', jpSize: '日本語の文字サイズ', shrink: '収まらない訳文を自動で縮小', sub: ['日本語', '中国語', 'ふりがな', '色', '間隔'],
     engine: '翻訳エンジン', zero: 'ゼロ遅延翻訳', prompt: 'カスタムプロンプト', hotkeyRows: ['メニュー', '隠す / 出す', 'ウィンドウを紐付け'], tour: 'チュートリアル',
@@ -47,7 +47,7 @@ const T = {
     levels: ['入門', 'N5', 'N4', 'N3'], due: '今日の期限 12', ankiSet: 'Anki 設定', show: '答えを表示', grade: ['もう一度', '難しい', '正解', '簡単'], level: 'レベル', exp: '経験値',
     importBtn: 'ファイルを読み込む', discover: '小説・漫画を探す', sources: ['書籍カタログ', '小説家になろう', '哔哩軽小説', 'マイライブラリ'], addShelf: '本棚に追加', srcSet: '書籍ソース設定', drop: '本やフォルダーをここへ', watch: 'フォルダーを監視', manage: '接続を管理', online: 'オンラインで読む',
     comicMode: '原画で辞書引き', report: '不具合報告', extract: 'ログを取り出す', upload: '送信', problem: 'どんな問題がありましたか？', zip: 'MeguLitログ.zip', chat: ['2 章で文字が出ない', '[スクショ]', 'MeguLitログ.zip'], want: '遊びたいゲーム', submit: '送信',
-    ankiDl: 'Anki をダウンロード', addon: 'アドオンを取得', code: 'コード', restart: 'Anki を再起動', study: '勉強する', tool: '中国語版を日本語に戻す', blackHint: '画面が真っ黒、音は鳴っている', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '全画面では IME 変換不可・貼り付けは可' },
+    ankiDl: 'Anki をダウンロード', addon: 'アドオンを取得', code: 'コード', restart: 'Anki を再起動', study: '勉強する', tool: '日本語版へ', blackHint: '画面が真っ黒、音は鳴っている', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '全画面では IME 変換不可・貼り付けは可' },
 };
 const tr = locale => T[locale] || T.zh;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
