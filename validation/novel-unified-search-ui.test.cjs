@@ -193,10 +193,18 @@ test('书架统一搜索：多来源合并分组、筛选、本地直接打开�
   assert.deepEqual((await calls('novel_website_sources')).map(call => call.operation).slice(0, 2), ['authenticate', 'authStatus']);
   assert.deepEqual((await versions())[0][1][1], ['第 1 部 第 1 卷', ['本地 · EPUB', '家里的 NAS · 书库', '我的书站 · EPUB']]);
 
-  /* 联网的点了就开始导入：封面变暗走进度环，两本同时跑 */
+  /* 联网的点了先确认是哪一卷、哪个版本，确认后开始导入：封面变暗走进度环，两本同时跑 */
+  const confirmVersion = async () => {
+    await until(`document.querySelector('dialog[data-nv-acquire="direct"] [data-import-action="confirm"]')`);
+    const facts = await run(`return [...document.querySelectorAll('dialog[data-nv-acquire="direct"] dd')].map(node => node.textContent);`);
+    await run(`document.querySelector('dialog[data-nv-acquire="direct"] [data-import-action="confirm"]').click(); return true;`);
+    return facts;
+  };
   await run(`${card('成为小说家吧')}.querySelector('.nv-us-pick').click(); return true;`);
+  assert.equal((await confirmVersion())[1], '成为小说家吧 · Web 版 677 话', '确认框写明导入的是整部网文');
   await until(`${card('成为小说家吧')}.dataset.phase === 'downloading'`);
   await run(`${card('家里的 NAS')}.querySelector('.nv-us-pick').click(); return true;`);
+  assert.deepEqual((await confirmVersion()).slice(0, 2), ['第 1 部 第 1 卷', '家里的 NAS · 书库'], '确认框写明哪一卷、哪个版本');
   await until(`${card('家里的 NAS')}.dataset.phase === 'downloading'`);
   assert.deepEqual((await calls('novel_downloads')).filter(call => call.operation === 'start').map(call => [call.task.kind, call.task.display.sourceName]),
     [['syosetu', '成为小说家吧'], ['hosted', '家里的 NAS']]);

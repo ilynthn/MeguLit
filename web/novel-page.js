@@ -30,7 +30,7 @@ const HUB_KEY = 'megulit-novel-hub';
 /* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
    第一项「排行」是新读者进发现时默认看到的（novel-ranking.js）：小说家吧积分榜、青空文庫、少年ジャンプ＋ */
 /* 哔哩轻小说不单独列：它是给成为小说家吧的作品配中文版用的（web/novel-web.js 打开作品时自动找） */
-const hubSources = ['ranking', 'catalog', 'syosetu', 'hosted'];
+const hubSources = ['catalog', 'ranking', 'syosetu', 'hosted'];
 const paged = book => book.format === 'pdf' || book.format === 'comic';
 const sortKeys = ['recent', 'added', 'title', 'author', 'progress'];
 const viewKeys = ['cover', 'list', 'flow'];

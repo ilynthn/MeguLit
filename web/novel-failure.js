@@ -3,7 +3,6 @@
    这里把原因码写成人能看懂的一句话，再配下一步能做什么的按钮。搜索结果、导入确认、下载管理器、发现页都用这一份，
    游戏获取面板的统一搜索也可以直接拿去用（failureCopy / failureHtml / bindFailureActions）。
    unknown 没法自动判断：让读者去「反馈」里提取日志发到 QQ 群（群号经店主同意写进界面）。 */
-import { askProblem, exportLogs } from './feedback-ui.js';
 
 export const FAILURE_REASONS = ['network', 'needs_proxy', 'site_blocked', 'no_content', 'disk_full', 'corrupt', 'unknown'];
 
@@ -88,6 +87,8 @@ export function failureHtml({ reason, locale, esc, sources = [], skip = [], comp
 
 /* 「提取日志」：直接打开反馈里同一个提取流程（先问一句遇到了什么，预填「书架导入失败」），存到桌面后提示 */
 export async function extractLogs({ api, locale, esc, toast, version = '' }) {
+  /* 反馈模块很大，只在真要提取日志时才加载 */
+  const { askProblem, exportLogs } = await import('./feedback-ui.js');
   const problem = await askProblem({ locale, esc, initial: words(locale).problem });
   if (!problem) return null;
   const result = await exportLogs({ api, locale, version, problem });
