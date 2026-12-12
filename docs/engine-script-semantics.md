@@ -48,7 +48,7 @@
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|SCB 的 07/09/0A 页序号和分行、25 名牌和头像引用、26 场景标签、23 与 VPK 索引、24 的 @ 标签，arcg-scb、engine-arcg-controls 与实物 34,154 页，连写人名只保留合并范围|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|△|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36、32 分派、READSTR、STRSET 与 27/29 两臂。engine-s2-dd-branches、engine-s2-dd-controls、ddsystem-semantic-details。64 份索引，16902 个正文序号，807 句含 833 个槽，10631 次语音查档，22 处竖线加尖括号注音限离线。姓名栏字号不作正文字号|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
-|`exhibit`|✓|△|✓|✓|△|—|—|—|—|△|—|—|—|△|—|✓|—|—|—|RLD 1C 名与文、15 原选项槽、1E 清屏、0C 标题、71 界面，520E001C 限 114 头与同目录唯一 defChara 30 内部名。双书名号读音按标注存，渲染未证。engine-s1-exhibit-fields、engine-s1-opcodes，声和跳未确认|
+|`exhibit`|✓|△|✓|✓|△|—|—|△|△|✓|✓|✓|—|△|✓|✓|✓|—|—|RLD 1C 名文与 CID、30 定义、15 选项槽、1E 清屏、0C 标题、71 界面、48/49 矩形。Retouch 官方示例 2010.2.5 rev.1 与 exhibit-semantic-details 对照 C/W/S/I/E/L、注音、05/2F、14/16 的标签分派和 11 同目录场景。旧语法另见 engine-s1-exhibit-fields，配音未证|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|△|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨、F041/F040 姓名模板及单一 params.dat v05.0–05.7 默认值，早期块内菜单。engine-s1-kaguya-fields、engine-s1-audit。v4 选项表无调用点|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
 |Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|✓|✓|△|△|✓|△|—|✓|△|—|—|OutputLine 连写、ClearMessage、ModPlayVoiceLS、SetColor/Speed/DrawingPointOfMessage、align、Select/SelectResult/CallSection，MGSC 130–171 按版本验签，24/25/26/28 分支。higurashi-mgsc-parity、higurashi-event-semantics 与 13 组实物，NVL 格坐标仅随条件指令|

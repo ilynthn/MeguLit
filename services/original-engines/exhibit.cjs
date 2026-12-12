@@ -40,22 +40,36 @@ function key0(seed){const k0=initKey(seed,0),k1=initKey(seed,1),k2=initKey(seed,
 function seedsFromExe(exe,script){if(script.length<0x14||script.readUInt32LE(8)!==0x10)return [];const enc=script.readUInt32LE(0x10),out=[];
  for(let i=0;i+4<=exe.length;i++){const sd=exe.readUInt32LE(i);if(!sd||sd===0xffffffff)continue;const w=(enc^key0(sd))>>>0;
   if((w&0xffff)<0x200&&((w>>>16)&0xff)<=16&&((w>>>24)&0xf)<=10&&(w>>>28)===0)out.push(sd);}return out;}
-const exeTried=new Map();/* dir -> failed searches: an exe scan costs seconds, so a folder whose seed is not in its exe is searched twice at most */
-function exeSeeds(dir,script){const tried=exeTried.get(dir)||0;if(tried>=3)return [];exeTried.set(dir,tried+1);const fs=require('node:fs'),path=require('node:path'),out=new Set();let names=[];try{names=fs.readdirSync(dir).filter(n=>/.exe$/i.test(n));}catch{}
+// An explicit offline read must not consume the live reader's seed
+// search budget or change which key the next legacy script tries first.
+const liveKeys={tried:new Map(),last:null},offlineKeys={tried:new Map(),last:null};
+function exeSeeds(dir,script,exeTried){const tried=exeTried.get(dir)||0;if(tried>=3)return [];exeTried.set(dir,tried+1);const fs=require('node:fs'),path=require('node:path'),out=new Set();let names=[];try{names=fs.readdirSync(dir).filter(n=>/.exe$/i.test(n));}catch{}
  for(const n of names){let b;try{const f=path.join(dir,n);if(fs.statSync(f).size>96<<20)continue;b=fs.readFileSync(f);}catch{continue;}for(const sd of seedsFromExe(b,script))out.add(sd);}return [...out];}
 /* [{op, ints, strs:[Buffer]}] when the whole file parses as the declared instruction count, else null */
-function walk(b){if(b.length<0x14||b.toString('latin1',1,4)!=='DLR')return null;const first=b.readUInt32LE(8),count=b.readUInt32LE(12);if(first<0x10||first>b.length||!count||count>5e6)return null;
+function walk(b,fields=false){if(b.length<0x14||b.toString('latin1',1,4)!=='DLR')return null;let first=b.readUInt32LE(8);const count=b.readUInt32LE(12);if(first<0x10||first>b.length||!count||count>5e6)return null;
+ // The editor's v1+ companion header can encode its length excluding
+ // the four magic bytes. Require the entire list and command stream.
+ if(fields&&first===0x110){
+  // Keep a script using an actual absolute 0x110 offset readable.
+  const absolute=walk(b);
+  if(absolute)return absolute;
+  if(b[0]||b.readUInt32LE(4)<1||b.readUInt32LE(4)>3||b.length<0x114)return null;
+  const names=b.toString('latin1',0x14,0x114).split('\0',1)[0];
+  if(b.readUInt32LE(16)>(names?names.split(',').length:0))return null;
+  first=0x114;
+ }
  const out=[];let p=first;
  for(let n=0;n<count;n++){if(p+4>b.length)return null;const w=b.readUInt32LE(p),ints=(w>>>16)&0xff,ns=(w>>>24)&0xf;p+=4;if(p+ints*4>b.length)return null;
   const iv=[];for(let i=0;i<ints;i++)iv.push(b.readInt32LE(p+i*4));p+=ints*4;const strs=[];
   for(let i=0;i<ns;i++){const z=b.indexOf(0,p);if(z<0)return null;strs.push(b.subarray(p,z));p=z+1;}
   out.push({op:w&0xffff,variant:w>>>28,ints:iv,strs});}
  return p===b.length?out:null;}
-let lastSeed=null;
 /* the plain script bytes and its instructions: plain first, then the seed that worked last, then every known seed */
-function open(buf,dir){const tries=[null,lastSeed,...SEEDS].filter((s,i,a)=>(s!==null||i===0)&&a.indexOf(s)===i);
- for(const s of tries){const b=s===null?buf:crypt(buf,s),w=walk(b);if(w){if(s!==null)lastSeed=s;return {bytes:b,ins:w};}}
- if(dir&&looksRld(buf))for(const s of exeSeeds(dir,buf)){const b=crypt(buf,s),w=walk(b);if(w){lastSeed=s;return {bytes:b,ins:w};}}
+function open(buf,dir,fields=false){
+ const keys=fields?offlineKeys:liveKeys;
+ const tries=[null,keys.last,...SEEDS].filter((s,i,a)=>(s!==null||i===0)&&a.indexOf(s)===i);
+ for(const s of tries){const b=s===null?buf:crypt(buf,s),w=walk(b,fields);if(w){if(s!==null)keys.last=s;return {bytes:b,ins:w};}}
+ if(dir&&looksRld(buf)&&(!fields||buf.readUInt32LE(8)===0x10))for(const s of exeSeeds(dir,buf,keys.tried)){const b=crypt(buf,s),w=walk(b,fields);if(w){keys.last=s;return {bytes:b,ins:w};}}
  return null;}
 const skip=t=>!t||t==='*'||t==='$noname$';
 const rubyless=t=>t.replace(/《([^:》]*):[^》]*》/g,'$1');
@@ -74,45 +88,59 @@ function annotated(value){
  return {text,...(ruby.length&&{readings,ruby})};
 }
 function readInstructions(buf,scene,settings){
- const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),settings?.dir??gameDir);
+ const detailed=scene&&settings?.fields===true&&!settings.live;
+ const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),settings?.dir??gameDir,detailed);
  if(!o)return {lines:[],anchors:[]};
  const items=[];
  for(const [pos,i] of o.ins.entries()){
   if(i.op===0x1c&&i.strs.length>=2)items.push({pos,k:'say',label:i.strs[0],text:i.strs[1]});
   // Preserve the original string slot. A nearby integer need not be a jump.
   else if(i.op===0x15){
-   for(const [selection,text] of i.strs.entries())items.push({pos,k:'choice',text,selection});
+   if(detailed&&i.strs.length===1&&(i.variant===3||i.strs[0].includes(9)))items.push({pos,k:'packed',text:i.strs[0]});
+   else for(const [selection,text] of i.strs.entries())items.push({pos,k:'choice',text,selection});
   }
+  else if(detailed&&[5,0x11,0x14,0x16].includes(i.op))items.push({pos,k:'flow',text:i.strs[0]});
   // The 0C save-slot title and 71 overlay are independent of the dialogue.
   // 30's comma-separated character definition isn't a displayed name.
   else if(scene&&i.strs.length===1){
    if(i.op===0x0c)items.push({pos,k:'title',text:i.strs[0]});
-   if(i.op===0x71&&i.strs[0].some(c=>c>=0x80))items.push({pos,k:'ui',text:i.strs[0]});
+   if(i.op===0x71&&i.strs[0].some(c=>c>=0x80)){
+    // c005.rsd's v2 media command carries nine fields and two paths.
+    if(detailed&&i.variant===2&&/^(?:-?\d+,){9}[^,]*,[^,]*$/.test(i.strs[0].toString('latin1')))continue;
+    items.push({pos,k:'ui',text:i.strs[0]});
+   }
   }
  }
  const dec=kit.decoder(items.flatMap(x=>[x.label,x.text].filter(Boolean))),lines=[];
+ const extra=detailed?require('./exhibit-rows.cjs').inspect(o,dec,settings):null;
+ const render=extra?.render||annotated;
  let menu=null;
  function flush(){if(menu)scene.select(menu.pos,menu.options);menu=null;}
  for(const x of items){
   if(menu&&x.pos!==menu.pos)flush();
+  if(x.k==='flow'){extra.flow(scene.result().model,x.pos);continue;}
+  if(x.k==='packed'){scene.select(x.pos,extra.options(x.pos));continue;}
   const t=dec.decode(x.text);if(skip(t))continue;
-  if(x.k==='say'){if(/^[\x20-\x7e]*$/.test(t)&&(t.match(/,/g)||[]).length>=2)continue;const l=dec.decode(x.label);if(!skip(l))lines.push(l);}
+  if(x.k==='say'){if(!detailed&&/^[\x20-\x7e]*$/.test(t)&&(t.match(/,/g)||[]).length>=2)continue;const l=dec.decode(x.label);if(!skip(l))lines.push(l);}
   const s=kit.trimBoth(rubyless(t).replace(/\r\n|\r/g,'\n'));if(!s)continue;
   lines.push(s);
   if(!scene)continue;
-  const cmd=o.ins[x.pos],fields={...annotated(t),command:cmd.op};
+  const cmd=o.ins[x.pos],fields={...render(t),command:cmd.op};
+  if(detailed&&!fields.text)continue;
   if(x.k==='choice'){
    menu??={pos:x.pos,options:[]};
    menu.options.push({...fields,selection:x.selection});
   }else if(x.k==='say'){
-   const label=dec.decode(x.label),plate=skip(label)?null:annotated(label);
+   const label=dec.decode(x.label);
+   let plate=skip(label)?null:render(label);
    const next=o.ins[x.pos+1];
    if(next?.op===0x1e&&!next.ints.length&&!next.strs.length){
     fields.controls=[{type:'clear',at:fields.text.length}];
    }
    // 0x520e001c identifies the actor in integer slot zero. Older
    // seven-integer messages and the displayed label are independent.
-   if(cmd.variant===5&&cmd.ints.length===14&&cmd.strs.length===2&&o.bytes.readUInt32LE(8)===0x114){
+   if(extra)plate=extra.message(x.pos,label,plate,fields);
+   else if(cmd.variant===5&&cmd.ints.length===14&&cmd.strs.length===2&&o.bytes.readUInt32LE(8)===0x114){
     const key=settings?.characters?.get(cmd.ints[0]);
     if(key)fields.speakerId=key;
    }
@@ -137,11 +165,11 @@ function semanticScript(buf,name,settings){
 }
 // Only the explicit defChara table in this script's own directory can
 // establish the internal name. Never join character data on display text.
-function actorTable(file,dir){
+function actorTable(file,dir,detailed){
  const names=new Map();
  if(!file||kit.size(file)>4<<20)return names;
- const o=open(require('node:fs').readFileSync(file),dir);
- if(!o||o.bytes.readUInt32LE(8)!==0x114)return names;
+ const o=open(require('node:fs').readFileSync(file),dir,detailed);
+ if(!o||!(detailed?[0x110,0x114]:[0x114]).includes(o.bytes.readUInt32LE(8)))return names;
  const bytes=o.ins.filter(i=>i.op===0x30&&i.strs.length===1).map(i=>i.strs[0]);
  const dec=kit.decoder(bytes);
  for(const data of bytes){
@@ -154,18 +182,31 @@ function actorTable(file,dir){
  }
  return names;
 }
-function semanticScenes(dir){
- const path=require('node:path'),scripts=new Map(),tables=new Map(),cache=new Map();
+function semanticScenes(dir,root,options){
+ const fields=options?.fields===true&&!options.live;
+ const path=require('node:path'),scripts=new Map(),tables=new Map(),defs=new Map(),cache=new Map();
  // kit.engine resolves duplicate loose filenames in source order.
  for(const file of engine.sources(dir)){
   const base=path.basename(file).toLowerCase(),folder=path.dirname(file);
   scripts.set(base,folder);
   if(base==='defchara.rld')tables.set(folder,tables.has(folder)?null:file);
+  if(fields&&base==='def.rld')defs.set(folder,defs.has(folder)?null:file);
  }
- return baseScenes(dir).map(scene=>{
+ const scenes=baseScenes(dir),byFolder=new Map();
+ if(fields)for(const scene of scenes){
+  const name=scene.name.toLowerCase(),folder=scripts.get(name);
+  if(!byFolder.has(folder))byFolder.set(folder,new Map());
+  byFolder.get(folder).set(name.slice(0,-4),scene.name);
+ }
+ return scenes.map(scene=>{
   const folder=scripts.get(scene.name.toLowerCase());
-  if(!cache.has(folder))cache.set(folder,actorTable(tables.get(folder),dir));
-  return semanticScript(scene.read(),scene.name,{dir,characters:cache.get(folder)});
+  if(!cache.has(folder)){
+   const def=defs.get(folder);
+   const defsFile=def&&kit.size(def)<=4<<20?open(require('node:fs').readFileSync(def),dir,true):null;
+   const windows=defsFile?require('./exhibit-rows.cjs').windows(defsFile.ins):null;
+   cache.set(folder,{dir,fields,windows,scenarios:byFolder.get(folder),characters:actorTable(tables.get(folder),dir,fields)});
+  }
+  return semanticScript(scene.read(),scene.name,cache.get(folder));
  }).filter(model=>model.records.length);
 }
 module.exports={semanticSources:engine.sources,semanticScenes,semanticScript,engine,parse,keyTable,crypt,walk,open,key0,seedsFromExe};
