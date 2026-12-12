@@ -314,12 +314,31 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
 
 for (const [code,reason] of Object.entries({
   STALLED:'network',SHORT:'network',NO_ANSWER:'network',HTTP_404:'network',HTTP_500:'network',HTTP_503:'network',
+  HTTP_451:'needs_proxy',HTTP_410:'no_content',HTTP_416:'network',
   HTML:'site_blocked',HTTP_403:'site_blocked',EBUSY:'busy',HOSTED_CANCELLED:'cancelled',HOSTED_FORMAT:'corrupt',
   'information received':'unknown',aborted:'network',ERR_CANCEL:'unknown'
 })) test('acquisition failure classifies '+code+' as '+reason,t=>{
   const {failure}=require('../services/remote-games/failure.cjs');
   const last=Object.assign(Error(code.startsWith('HTTP_')?'HTTP '+code.slice(5):code),{code});
   assert.equal(failure(temp(t),Object.assign(Error('DOWNLOAD_FAILED'),{last})).reasonCode,reason);
+});
+for (const [code,folder,expected] of [
+  ['ENOENT','Authentic Love','missing'],['EPERM','Login','unsafe_path'],['ENOENT','Network Games','missing']
+]) test('filesystem error ignores keywords in '+folder,()=>{
+  const {reasonOf}=require('../services/remote-games/failure.cjs');
+  const file=path.win32.join('Games',folder,'a.zip');
+  const message=code+": open '"+file+"'";
+  assert.equal(reasonOf(Object.assign(Error(message),{code})),expected);
+  assert.equal(reasonOf(Error(message)),expected);
+  assert.equal(reasonOf({code:'DOWNLOAD_FAILED',last:{code,message:'open '+file}}),expected);
+});
+test('structured errors take priority and quoted paths alone cannot identify a failure',()=>{
+  const {reasonOf}=require('../services/remote-games/failure.cjs');
+  assert.equal(reasonOf({code:'HTTP_451',message:'Login unavailable'}),'needs_proxy');
+  assert.equal(reasonOf({code:'HOSTED_MISSING',message:'Network Games'}),'missing');
+  assert.equal(reasonOf(Error('HOSTED_MISSING: Network Games')),'missing');
+  assert.equal(reasonOf(Error("Could not open 'Games/Authentic Love/a.zip'")),'unknown');
+  assert.equal(reasonOf({error:'BOOK_HTTP_451'}),'needs_proxy');
 });
 test('timeouts take priority over a wrapped abort while user aborts are cancelled',async t=>{
   const {failure}=require('../services/remote-games/failure.cjs'),root=temp(t);

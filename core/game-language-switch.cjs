@@ -183,7 +183,7 @@ function readManifest(gameDir){try{const m=JSON.parse(fs.readFileSync(manifestPa
 // Unity and KiriKiri store these preference files next to saves. Never edit a slot even if it also contains a language key.
 function protectedSlot(item) {
  return require('./save-path.cjs').protectedPath(item.file) &&
-  !(item.format==='krkr'&&/^data(?:su|sc|_anchor)\.(?:ksd|kdt)$/i.test(path.basename(item.file))) &&
+  !(item.format==='krkr'&&/(?:su|sc|_anchor)\.(?:ksd|kdt)$/i.test(path.basename(item.file))) &&
   !(item.format==='json'&&/^settings\.json$/i.test(path.basename(item.file))) &&
   !(item.format==='pref'&&/^save_preferences\.sav$/i.test(path.basename(item.file)));
 }

@@ -107,14 +107,14 @@ test('pausing preserves the Japanese download while cancelling removes only that
   assert.equal((await new FetchJobs(root).handle(null,row,{action:'jp_fetch_status'})).status,'idle');
   await assert.rejects(invoke('resume'),/JP_JOB_MISSING/);
 });
-test('KiriKiri language settings in savedata and SteamEmu switch and restore without touching slots',t=>{
+for(const prefix of ['data','story']) test('KiriKiri language settings switch and restore without touching slots, prefix '+prefix,t=>{
   const game=temp(t),ls=require('../core/game-language-switch.cjs');
   const env={home:game,steamRunning:()=>false,registry:{query:()=>[]}};
   fs.writeFileSync(path.join(game,'data.xp3'),'XP3');
   const data=Buffer.from('\ufeff%[ "textLanguageType" => 2 ]','utf16le'),systems=[],slots=[];
-  for(const [folder,name] of [['savedata','datasu.ksd'],['SteamEmu/Saves','datasc.ksd'],['savedata','data_anchor.ksd']]){
+  for(const [folder,suffix] of [['savedata','su.ksd'],['SteamEmu/Saves','sc.ksd'],['savedata','_anchor.ksd'],['savedata','su.kdt']]){
     const dir=path.join(game,folder);fs.mkdirSync(dir,{recursive:true});
-    systems.push(path.join(dir,name));slots.push(path.join(dir,'data1.ksd'));
+    systems.push(path.join(dir,prefix+suffix));slots.push(path.join(dir,prefix+'1.ksd'));
   }
   for(const file of [...systems,...slots])fs.writeFileSync(file,data);
   assert.equal(ls.detect(game,env).state,'restorable');ls.apply(game,env);
