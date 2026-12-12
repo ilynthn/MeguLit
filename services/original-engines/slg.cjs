@@ -4,6 +4,7 @@ const path=require('node:path'),fs=require('node:fs');
 const kit=require('./kit.cjs'),scan=require('./archive-scan.cjs');
 const {scenario}=require('./scenario-events.cjs');
 const engine=scan.ENGINES.slg;
+const v0=require('./slg-v0.cjs');
 
 // SLGSystemScriptTool documents one LE offset per MESSAGE or CHOICE in .tko,
 // with zero padding. An index belongs to a specific .sd, not every script
@@ -51,6 +52,34 @@ function offsets(ix,b){
  return result;
 }
 
+// Commands shared across the covered revisions, plus layouts specific
+// to the two message families. Each digit is a fixed byte count, S a
+// terminated string, Z a tagged value, G a counted array of 32-bit words.
+// Leave operands with incompatible layouts to .tko unless distinguished.
+const common={
+ 0x02:'4',0x03:'ZZZZ',0x06:'Z',0x08:'4Z',0x0b:'4G',0x0e:'',0x12:'4',
+ 0x22:'ZSZ',0x29:'4S',0x2a:'4S',0x2d:'',0x40:'Z',0x4b:'ZSZS',0x6c:'ZZZ',
+ 0x6e:'8',0x6f:'84'
+};
+const legacy={
+ ...common,0x01:'4',0x09:'4S4',0x0a:'4S4',0x0c:'4S4',0x14:'',0x17:'8Z',
+ 0x1d:'SZ',0x1e:'4',0x28:'',0x2e:'',0x2f:'4',0x30:'4',0x3b:'ZZZ',0x3c:'4SS',
+ 0x3d:'ZZZZZ',0x3e:'ZZZ',0x3f:'555',0x43:'S',0x47:'',0x49:'SZ',0x50:'',
+ 0x51:'',0x53:'S',0x56:'',0x62:'',0x63:'ZZ',0x66:'ZZZZ',0x67:'',0x68:'',
+ 0x69:'4ZZZZ',0x6b:'ZZ',0x6d:'ZZ',0x70:'8',0x71:'8'
+};
+const extended={
+ ...common,0x09:'4Z',0x0a:'4Z',0x0c:'4Z',0x10:'',0x13:'4',0x15:'',0x16:'4Z4',
+ 0x18:'4',0x19:'4SZ',0x1b:'ZSZ8',0x1c:'4Z',0x1d:'',0x1e:'',0x1f:'',0x20:'4',
+ 0x26:'ZZZZZZ',0x27:'ZZZZ',0x28:'ZZZZ',0x2f:'ZS4Z4',0x30:'ZSZ',0x31:'',
+ 0x36:'ZS',0x38:'ZZZZ',0x39:'',0x3a:'4ZZZZ',0x3b:'4ZSZZS',0x3c:'4',0x3d:'ZZ',
+ 0x3f:'ZZ',0x41:'ZZZ',0x43:'ZZ',0x44:'ZZZZ',0x45:'ZZZZ',0x46:'',0x47:'ZZ',
+ 0x49:'Z',0x4c:'ZZZZZ',0x4e:'ZZZ',0x51:'8',0x57:'ZS',0x5a:'ZZ',0x5c:'ZZ',
+ 0x5d:'SZ',0x5e:'ZZ',0x5f:'ZZZZZZ',0x61:'ZZZZZZ',0x62:'ZZZZZZZZ',0x63:'ZZZZ',
+ 0x66:'SZZ',0x67:'ZZS',0x68:'ZZS',0x6a:'ZZZZZ',0x6b:'',0x6d:'',0x70:'4SZ',0x71:'S',0x72:'',
+ 0x73:'ZZZZZZ',0x7b:'Z',0x7d:'ZZ',0x7e:'ZZ',0x7f:'Z',0x80:'ZZZ',0x81:'Z4',0x82:'Z',0x83:'ZZ',0x84:'ZSZ'
+};
+
 // SLG v1 commands carry a byte and a word of source metadata, v2+ two
 // words. The two leading message counters count (messages + choices) and
 // messages respectively. They must agree even without an index.
@@ -71,12 +100,37 @@ function interpret(b,name,version,index){
   pos=end+1;
   return decoder.decode(b.subarray(start,end));
  }
- // Permit literal integer arguments in audio commands. An expression
- // with an unknown length cannot be skipped by looking for a NUL.
- function scalar(){
-  if(byte()>1)throw new RangeError();
-  skip(4);
+ // Z expressions can contain four nested arguments or a counted string.
+ // Never interpret an embedded command as an event on this execution path.
+ function value(depth=0){
+  if(depth>=32)throw new RangeError();
+  const tag=byte();
+  if(tag<=1)return skip(4);
+  if(tag===2&&byte()===2)return skip(3);
+  if(tag===3){
+   const type=byte();
+   skip(3);
+   if(type>=0x12&&type<=0x17)return;
+   if(type>1)throw new RangeError();
+   for(let i=0;i<4;i++)value(depth+1);
+   return;
+  }
+  if(tag===4){
+   skip(1);
+   skip(byte());
+   if(!byte())return;
+  }
+  throw new RangeError();
  }
+ function operands(shape){
+  for(const arg of shape){
+   if(arg==='Z')value();
+   else if(arg==='S')string();
+   else if(arg==='G')skip(word()*4);
+   else skip(Number(arg));
+  }
+ }
+ const shapes=modern?extended:legacy;
  while(pos<b.length){
   const at=pos,op=b[pos];
   if(!op&&!b.subarray(pos).some(Boolean))break;
@@ -107,21 +161,14 @@ function interpret(b,name,version,index){
     if(click)skip(header);
     out.message(at,text,speaker,clip,click?{controls:[{type:'wait',at:text.length}]}:{});
    }
-  }else if(op===2||modern&&op===0x13){
+  }else if(!modern&&op===0x1f){
    skip(header+4);
-  }else if(op===0x2d||op===0x0e||modern&&(op===0x10||op===0x1f)||!modern&&(op===0x2e||op===0x47)){
-   skip(header);
-  }else if(!modern&&(op===0x43||op===0x53||op===0x49)){
-   skip(header);
-   string(); // video, image or BGM
-   if(op===0x49)scalar();
-  }else if(!modern&&(op===0x1f||op===0x22)){
-   skip(header);
-   if(op===0x22)scalar();
-   else skip(4);
    const audio=string();
-   scalar();
-   if(op===0x1f)voice=audio;
+   value();
+   voice=audio;
+  }else if(shapes[op]!==undefined){
+   skip(header);
+   operands(shapes[op]); // includes SE/BGM and the unconfirmed modern 0x19
   }else if(index&&index[number]>at){
    // Skip opaque operations only up to a known command boundary. This
    // also discards any previous voice across an uninterpreted gap.
@@ -135,7 +182,7 @@ function interpret(b,name,version,index){
 
 function read(b,name,ix){
  const data=scan.slgDecrypt(b);
- if(!data)return null;
+ if(!data)return ix?null:v0.read(b,name);
  const index=ix&&offsets(ix,data);
  if(ix&&!index)return null;
  let match=null;
@@ -159,6 +206,6 @@ function semanticScenes(dir){
   const scene=read(s.read(),s.name,map.get(s.name.toLowerCase())?.());
   if(scene?.records.length)scenes.push(scene);
  }
- return scenes;
+ return scenes.concat(v0.extraScenes(dir));
 }
-module.exports={semanticScenes,semanticSources:dir=>companions(dir).sources};
+module.exports={semanticScenes,semanticSources:dir=>[...companions(dir).sources,...v0.extraSources(dir)]};

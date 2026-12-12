@@ -74,13 +74,13 @@
 |Nitroplus (NPK) `nitroplus-n4`|✓|△|✓|—|△|✓|✓|—|—|✓|△|—|—|△|—|—|—|—|—|NPS 的 VOICE NAME/SRC、替换与等待、R TEXT、box、k/clear/page，engine-s1-nitro、engine-s1-audit|
 |Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
 |Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|?|?|✓|✓|?|?|?|?|?|?|—|?|NSS 的 PRE 与 NSB 0xd8 第三参数、姓名、VOICE、RUBY，engine-s1-nitro|
-|SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|SD 0F 消息、10/11 等待、1F 语音或版本专用命令、13/14 选项、tko 索引，engine-s2-semantic，选择值非地址|
+|SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko、G 和 Z。engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands，19 和选择值非配音与选项目标的证据|
 |Tanuki Engine `tanuki`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 中的 TSV 表行、类型 3 和唯一 %text% 列，engine-s2-semantic，未推断说话人|
 |`glib2`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 中的 BCS/GMS 表行、类型 3 和唯一 %text 列，engine-s2-semantic，未推断说话人|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName/%rbs/%dot/%co、Fungus JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-fungus-events。只解析本地引用，不把音效当配音|
 |SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 ANSI/UTF-16 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C，姓名和正文变量保留引用，engine-s2-bytecode|
-|Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|?|?|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 记录、姓名、FFFF 二进制 ruby，a 的 M#N 43/46 配音、61 清屏、17/21 选择组。CASE 值不是跳转地址，engine-s2-bytecode|
+|Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 文名、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。engine-s2-bytecode、engine-s2-cyberworks，CASE 值非地址|
 |KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
 |AliceSoft System 3.x `alicesoft`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|SCO 逐指令读取 R 换行、A 等待、$ 标签与 ] 菜单、3.9 MSGI，目标需落在已验证的指令起点，engine-s1-alicesoft|
 |AliceSoft System 4 `system4`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|AIN v6/v11 的 CODE MSG 59 引用 MSG0/1，FUNC 分组，遇不明宽度停读，按程序同名 AIN 隔离，engine-s1-alicesoft|
@@ -90,6 +90,10 @@
 |`pjadv`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|—|—|✓|—|—|—|800003 同条姓名与正文、010108 选项、030003 提示归入 UI，engine-s1-messages|
 |`stcm2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|STCM2L 的 D4 姓名、连续 D2 正文、E7 选项、1C1 翻页、79D0 第三参数地点，engine-s1-messages|
 |Luca System `luca`|✓|△|?|?|?|✓|?|?|?|?|?|?|?|△|?|✓|?|—|?|SP 22/25、LB_EN 1F/21 的声轨编号、$d 选项、双语和 SP 的 WAIT、CLEAR，未证实姓名和跳转，engine-s1-messages|
+|`yaneurao`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|Itufuru 的 SCR 表内 02 正文及 LF、1E 选项，过滤 01/13/27，engine-s2-yaneurao，角色与音频职责未知|
+|`dxlib`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|仅明文 DXA 内 type-0 的 ＠姓名,语音 和分段 TXT，engine-s2-dxlib。无姓名时类型未知，其他语法缺样|
+|`ohrrpgce`|✓|△|—|—|—|—|—|△|—|—|—|△|—|△|—|✓|—|—|—|SAY 按 BINSIZE.BIN 取记录宽度，8 行原文、变量、386/388 纵坐标与高度、390 色号、348 启用双选。engine-s2-ohrrpgce，条件跳框和脚本触发器单列，非选项目标|
+|RPG Paper Maker `rpgpaper`|✓|△|✓|—|△|—|—|✓|✓|—|—|✓|✓|△|✓|✓|✓|—|—|2.0.11 的 1 ShowText、38 SetDialogBoxOptions、31/32/33 选择链，langs 和 system 表、对齐与字色字号，engine-s2-rpgpaper。分支目标为同层命令下标|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -108,7 +112,6 @@
 |`defold`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Macromedia Director `director`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`dxlib`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`escude`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -136,13 +139,11 @@
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`marble`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|`ohrrpgce`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |minori / Musica `paz`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |纯文本通用 `plaintext`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Unity `pwaat`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|RPG Paper Maker `rpgpaper`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |rUGP (age) `rugp`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`seraph`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |SIA-Soft `sia`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -153,4 +154,3 @@
 |Tmr-Hiro ADV `tmrhiro`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |MonoGame / XNA `xna`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`yaneurao`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|

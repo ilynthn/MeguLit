@@ -134,6 +134,8 @@
     {"name": "rscript2renpy", "by": "Love-in-idleness", "match": ["rscript2renpy"], "url": "https://github.com/Love-in-idleness/rscript2renpy"},
     {"name": "EntisGLS_Tools", "by": "crskycode", "match": ["EntisGLS_Tools"], "url": "https://github.com/crskycode/EntisGLS_Tools"},
     {"name": "CSXTool", "by": "RealMrWicked", "match": ["CSXTool"], "url": "https://github.com/RealMrWicked/CSXTool"},
+    {"name": "DXLib type-0 scripts", "by": "1F1E33-float32", "match": ["DXLib type-0 scripts"], "url": "https://github.com/1F1E33-float32/Tools"},
+    {"name": "RPG Paper Maker Game-Scripts", "by": "Wano", "match": ["RPG Paper Maker Game-Scripts"], "url": "https://github.com/RPG-Paper-Maker/Game-Scripts"},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},

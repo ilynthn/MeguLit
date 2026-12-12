@@ -13,7 +13,7 @@ const scriptReaders=new Set([
   'rpgmaker','rgss','wolf','yarnspinner',...webReaders,
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
   'reallive','bgi','softpal','advhd','willadv','siglus-pck','qlie','malie','tyrano','fvp',
-  'unity-assets','unity-text','aoi','cyberworks','kid',
+  'unity-assets','unity-text','aoi','cyberworks','kid','yaneurao','dxlib','rpgpaper','ohrrpgce',
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'nitroplus-n4','nitro-pak','nitro-npa',
