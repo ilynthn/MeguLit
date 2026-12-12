@@ -139,9 +139,10 @@ window.mount = async (look = {}, ruby = false) => {
     await Promise.all(document.getAnimations().map(motion => motion.finished.catch(() => {})));
   }
   await window.book.setContent(ruby ? html.replaceAll('。', '<ruby>春<rt>はる</rt></ruby>。') : html, 'start');
-  /* 阅读页打开后，书页的 ResizeObserver 一定会回调一次，回调后 140ms 再排一次版：等这一次排完再开始动鼠标。
-     不按固定毫秒等，忙的机器上它会晚到，晚到时会把书页整个换掉（悬停、拖到一半的纸都会被收掉） */
-  await window.until(() => window.resizedAt > -Infinity && window.laidOutAt > window.resizedAt + 140, '打开后按窗口大小的那次重排', 8000);
+  /* 阅读页打开后，书页的 ResizeObserver 一定会回调一次，回调后 140ms 防抖再决定要不要重排（舞台尺寸和排版时一样就不排）。
+     等这个防抖过去、可能有的那次重排排完再开始动鼠标：不按固定毫秒等，忙的机器上回调会晚到，晚到时要是重排会把书页整个换掉 */
+  await window.until(() => window.resizedAt > -Infinity, '打开后书页的 ResizeObserver 回调', 8000);
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, window.resizedAt + 150 - performance.now())));
   await window.book.ready();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return window.book.state();

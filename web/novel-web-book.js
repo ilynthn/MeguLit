@@ -723,7 +723,7 @@ export function createBookReader(ctx) {
     }
     flowInner.replaceChildren();
     const box = pageBox();
-    lastBox = { ...box, view: prefs.view };
+    lastBox = { ...box, view: prefs.view, stageW: stage.clientWidth, stageH: stage.clientHeight };
     if (prefs.view === 'book' && layout().scale && Math.abs((box.k || 1) - bookK) > 0.001) { bookK = box.k || 1; applyLook(); }
     cols = box.cols;
     spread = prefs.view === 'book' && cols === 2;
@@ -2061,7 +2061,10 @@ export function createBookReader(ctx) {
   }, { passive: true });
 
   let resizeTimer = 0;
-  const resize = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (prefs.view !== 'flow') relayout({ ord: anchor, offset: anchorOffset }); }, 140); });
+  /* 2026-12-12（CI #2178、#2162）：observe 时会先报一次现有尺寸，书页刚排好 140 ms 后又按同样的尺寸整页重排一遍，换掉书页上的节点。
+     舞台尺寸和上次排版用的一样就不重排 */
+  const resized = () => !lastBox || lastBox.view !== prefs.view || lastBox.stageW !== stage.clientWidth || lastBox.stageH !== stage.clientHeight;
+  const resize = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (prefs.view !== 'flow' && resized()) relayout({ ord: anchor, offset: anchorOffset }); }, 140); });
   resize.observe(stage);
 
   /* 点读、拖选：同一张点读框，只认正文里的日文句子 */

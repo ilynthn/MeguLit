@@ -200,6 +200,11 @@ test('书架网文：点开即读原文，「正在读取本话」随原文撤�
      （量排版高度 offsetHeight：书页翻页动画里有缩放，屏幕上的大小不算） */
   const heights = () => ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].map(row => row.dataset.key + ':' + row.offsetHeight)`);
   await ev('nv._book().ready().then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+  /* 排好以后窗口没变，书页不再按同样的尺寸整页重排（原来舞台的 ResizeObserver 一 observe 就报一次尺寸，140 ms 后整页重画，
+     换掉了书页上的节点：CI 上下面量字体时 CDP 报 Could not find node with given id） */
+  await ev(`document.querySelector('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving)').dataset.probe = 'laid'; 1`);
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(await ev(`document.querySelector('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving)')?.dataset.probe || ''`), 'laid', '排好后窗口没变，书页没有再整页重排');
   /* 高度对不上时写清楚是哪一段、哪一行、用的是哪些字体（CI 机器上的字体和本机不同） */
   const detail = async () => {
     const lines = await ev(`[...document.querySelectorAll('.nwb-book > .nwb-sheet:not(.nwb-sheet-leaving) .nwb-page .nw-row[data-key]')].slice(0, 3).map(row => {
