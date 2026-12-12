@@ -121,9 +121,9 @@ function resolveItem(protocol, net, item, save = false) {
   return item;
 }
 
-async function offlineFile(net, item) {
+async function offlineFile(net, item, onProgress) {
   if (item.file) {
-    const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext) });
+    const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext), onProgress });
     return { ext: item.file.ext, bytes };
   }
   const files = [];
@@ -131,6 +131,7 @@ async function offlineFile(net, item) {
   for (let number = 1; number <= item.stream.count; number++) {
     const data = await fetchPage(net, item.stream, number);
     size += data.length;
+    onProgress?.(size, 0);
     if (size > library.limitOf('.cbz')) throw error('SIZE');
     files.push({ name: String(number).padStart(5, '0') + library.imageExt(data), data });
   }
@@ -166,7 +167,8 @@ async function acquire(ctx, net, source, original, id, save) {
     return { id, saved: false };
   }
   const keepFile = save || shelved;
-  const data = await offlineFile(net, item);
+  const data = await offlineFile(net, item, ctx.onDownloadProgress);
+  ctx.onDownloadImport?.();
   const parent = path.join(root, 'cache', 'novel-acquisitions');
   await fs.mkdir(parent, { recursive: true });
   const temp = await fs.mkdtemp(path.join(parent, 'book-'));
