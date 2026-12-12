@@ -354,7 +354,11 @@ namespace
         return fromLog;
     }
 
+    void TalkBeforeAnswer(hook_context *context, HookParam *hp);
+    void TalkPlaced(HookParam *hp);
+#define MEGULIT_GUEST_PLACED TalkPlaced
 #include "GuestTextHook.h"
+#undef MEGULIT_GUEST_PLACED
     /* MeguLit: two of LunaHook's reader functions (file-local in yuzu_1.cpp) read the IL2CPP System.String at an argument:
        ReadUnityString, which most Unity rows use, and T0100B0100E26C000, the reader of the setters YuzuGuestText.h lists (the
        same object, 0xA further on when the row's padding is 2). The first is found as the reader most UTF-16 rows share, the
@@ -430,6 +434,108 @@ namespace
             return nullptr;
         return MeguLitYuzu::Utf8Row(*title, op._version, em, op.offset);
     }
+    // A single ADV call is the owner of the row. Do not cross game threads or
+    // reuse a previous anchor when the same formatter runs for a novel page.
+    struct TalkCall
+    {
+        uintptr_t address = 0;
+        char role = 0;
+        MeguLitYuzu::TalkHeader header{};
+        MeguLitYuzu::TalkLayout layout;
+        MeguLitGuest::Bytes initial;
+        std::wstring line;
+    };
+    thread_local TalkCall talk;
+    bool TalkRecord(uintptr_t p, MeguLitYuzu::TalkHeader &header)
+    {
+        if (MeguLitGuest::Extent(p, sizeof(header)) != sizeof(header))
+            return false;
+        __try
+        {
+            memcpy(&header, (const void *)p, sizeof(header));
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+    void TalkRead(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
+    {
+        talk = {};
+        GuestRead(context, hp, buffer, split);
+        auto row = emfunctionhooks.find(hp->emu_addr);
+        if (row == emfunctionhooks.end())
+            return;
+        auto arg = Utf8Correction(hp->emu_addr, row->second);
+        if (!arg || arg->title != game_info.id || game_info.version != arg->version)
+            return;
+        talk.role = arg->role;
+        if (!buffer->size || buffer->size > 0x180)
+            return;
+        auto args = YUZU::emu_arg(context, hp->emu_addr);
+        uintptr_t record = 0;
+        if (arg->role == 't' && args.value(1) == 7 && args.value(2) == 12 && args.value(4) == 0x1000 && args.value(0) > 0x1c)
+            record = args[0] - 0x1c;
+        if (arg->role == 'n' && args.value(4) && args.value(4) + 0x19c == args.value(2))
+            record = args[4];
+        if (record && TalkRecord(record, talk.header))
+            talk.address = hp->address;
+    }
+    void TalkFilter(TextBuffer *buffer, HookParam *hp)
+    {
+        std::wstring raw;
+        if (talk.address && guestPlain)
+            talk.initial.assign(buffer->data, buffer->data + buffer->size);
+        if (talk.address)
+            raw = MeguLitGuest::Wide(buffer->data, buffer->size, MeguLitGuest::Utf8);
+        GuestFilter(buffer, hp);
+        if (talk.address && buffer->size)
+        {
+            talk.line = MeguLitGuest::Wide(buffer->data, buffer->size, MeguLitGuest::Utf8);
+            if (talk.layout.Measure(talk.header, talk.role, raw, talk.line))
+            {
+                if (guestPlain)
+                    Msg::Log("MeguLit_YUZU clear %llX", (unsigned long long)hp->address);
+                return;
+            }
+        }
+        if (!guestPlain)
+            guestText.Forget(GetCurrentThreadId());
+        talk.address = 0;
+        if (talk.role)
+            Msg::Log("MeguLit_YUZU clear %llX", (unsigned long long)hp->address);
+    }
+    // Registration and the first call of a recompiled block can overlap.
+    // When the stream was still read-only at entry there is no pending hit.
+    // Only a real, currently enabled embed callback may claim the exact bytes
+    // it observed. Never run the table filter a second time.
+    void TalkBeforeAnswer(hook_context *context, HookParam *hp)
+    {
+        if (!guestPlain || talk.address != hp->address || talk.initial.empty() ||
+            !check_embed_able(ThreadParam{GetCurrentProcessId(), hp->address, 0, 0}))
+            return;
+        MeguLitGuest::Span span;
+        MeguLitGuest::Bytes text;
+        DWORD thread = GetCurrentThreadId();
+        if (!GuestLocate(context, hp, span) || span.n != talk.initial.size() ||
+            !MeguLitGuest::GuestSame(span.p, talk.initial.data(), span.n) ||
+            !guestText.Read(thread, hp->emu_addr, GuestStream(hp, 0), span, text) || text != talk.initial ||
+            !guestText.Sent(thread, hp->emu_addr, talk.line))
+            guestText.Forget(thread);
+    }
+    // Called only after the guest still held the expected string and accepted
+    // the blank. The text stays in the normal bridge callback, never in a log.
+    void TalkPlaced(HookParam *hp)
+    {
+        if (!talk.address || talk.address != hp->address)
+            return;
+        auto &l = talk.layout;
+        Msg::Log("MeguLit_YUZU placed %llX %X %d %d %d %d %d", (unsigned long long)hp->address,
+                 l.token, l.x, l.y, l.lines[0], l.lines[1], l.lines[2]);
+        talk.address = 0;
+    }
+
     int SetterArg(uint32_t em_address);
     /* MeguLit: where a write-back hook's string is. An object row holds an IL2CPP System.String (length at +0x10, UTF-16 at
        +0x14); every other write-back hook reads a zero-terminated string at its argument, as LunaHook's default reader does. */
@@ -700,7 +806,8 @@ namespace
         hpinternal.text_fun = op.hookfunc;
         hpinternal.filter_fun = op.filterfun;
         hpinternal.offset = op.offset;
-        if (auto arg = Utf8Correction(em_address, op))
+        auto arg = Utf8Correction(em_address, op);
+        if (arg)
             hpinternal.offset = arg->arg;
         hpinternal.padding = op.padding;
         hpinternal.jittype = JITTYPE::YUZU;
@@ -732,6 +839,12 @@ namespace
         };
         std::visit(visitf, op._id);
 
+        if (arg && game_info.id == arg->title && game_info.version == arg->version)
+        {
+            hpinternal.text_fun = TalkRead;
+            hpinternal.filter_fun = TalkFilter;
+            Msg::Log("MeguLit_YUZU role %s %llX %X %d %c", ids.c_str(), (unsigned long long)entrypoint, em_address, arg->arg, arg->role);
+        }
         NewHook(hpinternal, ids.c_str());
     }
 }

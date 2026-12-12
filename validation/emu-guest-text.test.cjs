@@ -48,6 +48,52 @@ test('yuzu 1.0.0 只对核实过的正文和名字修正读参，选项、其它
  assert.match(read('docs/engine-emulator-readcodes.md'),/01005F700DC56000 .*800141D0. UTF-8 x0 .*8004CE20. UTF-8 x2 /);
 });
 
+test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并在下一页分别撤销',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const title='01005F700DC56000',draw={yuzuTextTitles:[title],yuzuNameTitles:[title]};
+ const prefs={hookProfile:'embed',hookHide:true,hookHideNames:true},events=[];
+ const place=new OverlayPlacement({send:m=>events.push(m)});
+ const host=Object.create(HookNative.prototype);
+ Object.assign(host,{profile:{draw},preferences:prefs,state:{},now:()=>0,ownTextFn:()=>true,hidingWanted:true,
+  emit(m){if(m.type==='hookCharRects')place.hook(m);if(m.type==='hookGlyphExtra')place.extras(host.state.hookGlyphExtras);}});
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'tn'});
+ const {receive}=require('../core/yuzu-placement.cjs');
+ const box={type:'hookGuestPlace',title,y:352,view:[1280,720,0,22,1280,675]};
+ const body={...box,x:40,role:'t',text:'空が青い空だ',rows:[2,3,1]};
+ const name={...box,x:220,role:'n',text:'アヤ',rows:[2,0,0]};
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ receive(host,body);
+ let line=events.at(-1);
+ assert.equal(line.type,'textPlace');
+ assert.deepEqual(line.rects,[[150,530,32,32],[182,530,32,32],[150,570,32,32],[182,570,32,32],[214,570,32,32],[150,610,32,32]]);
+ receive(host,name);
+ assert.deepEqual(events.at(-1).items[0].rects,[[430,447,30,30],[460,447,30,30]]);
+ const count=events.length;
+ for(const input of [{...body,rows:[6,0,1]},{...body,x:950},{...body,view:[1280,720,10,0,1280,675]},{...body,title:'0100000000000000'}])receive(host,input);
+ assert.equal(events.length,count);
+ prefs.hookHideNames=false;
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'t'});
+ receive(host,name);
+ assert.equal(events.length,count);
+ receive(host,{role:'n',clear:true});
+ assert.deepEqual(events.at(-1).items,[]);
+ receive(host,{role:'t',clear:true});
+ assert.equal(events.at(-1).gone,true);
+ place.configure(prefs,{bound:true,clientWidth:1920,clientHeight:1080});
+ receive(host,{...body,x:220,view:[1920,1080,0,0,1920,1080]});
+ assert.deepEqual(events.at(-1).rects[0],[536,812,51,51]);
+ host.hidingWanted=false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+ host.hidingWanted=true;host.ownTextFn=()=>false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+});
+
+test('yuzu 首行前确认独立的正文和名字流，换游戏后旧标题不能继续留白',()=>{
+ const replay=blankReply('EXBVXN0@800141D0:JIT:YUZU','明日、出かけよう。',false,'layout');
+ assert.deepEqual(replay,['tn','tn','-n','t-','--','tn','--','--']);
+});
+
 function checkGuestReply(code){
  const line='「おはようございます」';
  assert.deepEqual(blankReply(code,line,true),{immediate:1,replies:['　'.repeat(line.length)]},code);
@@ -149,7 +195,8 @@ test('模拟器写回挂在 source.emulatorGuestWrite 上，默认关：关着�
  assert.deepEqual(D.clean({source:{emulatorGuestWrite:true}}).rejected||[],[],'a layer may turn it on');
  const bridge=read('native/HookBridge.cs');
  assert.match(bridge,/static bool EmulatorStream\(string code\)\{code=code\?\?"";foreach\(var em in new\[\]\{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"\}\)if\(code\.EndsWith\(em,StringComparison\.Ordinal\)\)return true;return false;\}/,'the console emulators only: a PC Unity game (:JIT:UNITY) is untouched');
- assert.match(bridge,/if\(guestWriter&&!ProfileEmulatorGuestWrite\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/if\(guestWriter&&!GuestAllowed\(guestSite\)\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/return site==null\?ProfileEmulatorGuestWrite:site\.title==GuestTitle&&GuestTitles\.TryGetValue\(site\.title,out roles\)&&\s*roles is string&&\(\(string\)roles\)\.Contains\(site\.role\);/,'a typed row requires both the running title and the explicit role even when generic write-back is on');
  assert.match(bridge,/ProfileEmulatorGuestWrite=d!=null&&d\.TryGetValue\("emulatorGuestWrite",out av\)&&true\.Equals\(av\);/);
  const glue=read('native/megulithook/GuestTextHook.h');
  /* a stream the bridge has not switched on reads and filters exactly as the row did before it was armed: no guest memory written,
@@ -221,5 +268,7 @@ test('yuzu 系没有已知签名的构建：按 Dynarmic 起名函数的格式�
  assert.match(read('docs/engine-emulator-embed.md'),/没有已知签名的构建/);
  /* which title the emulator hook recognised (the boot log call) goes into the diagnostics: without it a run where no text hook
     went in cannot tell "title not recognised" from "the text function has not run yet" */
- assert.match(read('native/HookBridge.cs'),/GameEvent game=\(i,t,v\)=>\{Diagnostic\("game "\+i\+" \| "\+t\+" \| "\+v\);\}/);
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/GameEvent game=GuestGame;/);
+ assert.match(bridge,/static void GuestGame\(string id,string title,string version\)\{\s*Diagnostic\("game "\+id\+" \| "\+title\+" \| "\+version\);/);
 });

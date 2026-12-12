@@ -147,6 +147,8 @@ class HookNative{
   if(this.profile?.source?.historyAfterLive===false)profile.historyAfterLive=false;
   /* 2026-12-08 emulator guest-string write-back (native/megulithook/GuestText.h), off unless the profile turns it on */
   if(this.profile?.source?.emulatorGuestWrite===true)profile.emulatorGuestWrite=true;
+  const yuzuTitles=require('./yuzu-placement.cjs').settings(this);
+  if(yuzuTitles)profile.yuzuTitles=yuzuTitles;
   /* 2026-12-06 the videos this game's seed has a subtitle track for: the bridge reports the script command that plays one (hookCue) */
   {const cues=[...new Set((this.profile?.source?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}/* 2026-12-08 streams whose hide stays on through a skip burst (native/HookBridge.cs SkipKeepsHidden) */{const keep=this.profile?.hide?.skipHidden;if(Array.isArray(keep)&&keep.length)profile.skipHidden=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
@@ -205,6 +207,7 @@ class HookNative{
  resetSourceSession(){
   // Page and OCR history belong to the bound process, even if no HookBridge could start for it.
   this.movies?.stop('the game session ended');this.movies=null;
+  this.guestSettings='';this.guestLine=0;
   clearTimeout(this.ocr?.timer);clearTimeout(this.ocr?.emptyTimer);
   this.ocr=null;this.artScan=null;
   this.pageText=null;
@@ -260,7 +263,7 @@ class HookNative{
    // re-injecting the same game process on each mode change (calibration, preflight) made the overlay flicker and
    // crashed CLANNAD HD (Siglus) without an error; it also dropped the first line after calibration.
    if(route!==this.route)this.trace('render mode switched in place '+this.route+' -> '+route);else this.trace('replacement '+(enabled?'resumed':'paused')+(this.preflight?' for baseline':''));this.enabled=enabled;this.route=route;this.verified=false;this.notify({hookSpeakerPlate:this.speakerPlate(this.state.hookSpeaker)});if(enabled)this.send({type:'enable'});else this.send({type:'disable',reason:preferences.hookProfile==='read'?'reader-profile':this.preflight?'reader-preflight':state.bound!==true?'reader-unbound':'cover-disabled'});
-   }this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal});this.engineDraw?.setHiding?.(this.hidingWanted);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
+   }this.hidingWanted=HookNative.nscripterHiding({enabled,hookHide:preferences.hookHide,hookProfile:preferences.hookProfile,showOriginal});this.engineDraw?.setHiding?.(this.hidingWanted);require('./yuzu-placement.cjs').sync(this);if(!this.process&&this.now()>=this.retryAt)this.start(this.target);this.syncMarker();this.syncGlyphMode();this.syncSourceHide();this.syncLayerRoles();}
  renderRoute(p,enabled){
   if(!this.configuredTextTarget&&!(this.noJapaneseSource&&this.noJapanesePid===this.pid))return enabled?(p?.hookProfile==='embed'?'embed':'custom'):'read';
   return p?.hookProfile==='read'||p?.hookProfile==='off'?'read':p?.hookProfile==='embed'?'embed':'custom';}
@@ -346,6 +349,7 @@ class HookNative{
    if(m.type==='hookNaninovelUi'){require('./naninovel-ui-source.cjs').receive(this,m);return;}
    if(m.type==='hookEngineLine'&&PAGE_ENGINES.has(m.engine)){this.pageLine(m);return;}
    /* Text architecture ③ (core/text-paths.cjs): a char-rect record from an engine path; hidden only once the game side confirmed it */
+   if(m.type==='hookGuestPlace'){require('./yuzu-placement.cjs').receive(this,m);return;}
    if(m.type==='hookChars'){this.charRects(m.line);return;}
    if(m.type==='hookEngineDraw'&&m.engine==='reallive'){require('./reallive-draw.cjs').receive(this,m.line);return;}
    /* engine-draw MAGES (native/megulithook/MagesDraw.h, HookBridge EngineInfo): the engine's dialogue pages -> ToMe_CHARS, one line per page unit */if(m.type==='hookEngineDraw'&&m.engine==='mages'){this.magesDraw(String(m.line||''));return;}

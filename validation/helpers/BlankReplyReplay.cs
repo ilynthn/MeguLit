@@ -34,6 +34,36 @@ public static partial class HookBridge {
    var repliesWhenRevoked = new List<string>();
    _Luna_UseEmbed = (t, enabled) => { if (t.Key() == stream.Key()) native.Add(enabled); };
    _Luna_EmbedCallback = (t, original, replacement) => { repliesWhenRevoked.Add(replacement); };
+   if (args[3] == "layout") {
+    const string title = "01005F700DC56000";
+    var speaker = new ThreadParam { processId=Pid, addr=2 };
+    const string nameCode = "EXBVXN2@8004CE20:JIT:YUZU";
+    // Older bridges have no optional game/row notifications. They still
+    // receive the same insert, create and profile messages in this replay.
+    var flags = System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+    var game = typeof(HookBridge).GetMethod("GuestGame",flags);
+    var info = typeof(HookBridge).GetMethod("GuestInfo",flags);
+    Action<string> boot = id => { if(game!=null)game.Invoke(null,new object[]{id,"ADV","1.0.0"}); };
+    Action<string> row = s => { if(info!=null)info.Invoke(null,new object[]{"MeguLit_YUZU role "+title+" "+s}); };
+    Action<string> grantRoles = roles => input("{\"type\":\"profile\",\"yuzuTitles\":{\""+title+"\":\""+roles+"\"}}");
+    var result = new List<string>();
+    Action step = () => {
+     ThreadParam tp;
+     result.Add((WantEmbed(stream.Key(),out tp)?"t":"-")+(WantEmbed(speaker.Key(),out tp)?"n":"-"));
+    };
+    boot(title);grantRoles("tn");
+    row("1 800141D0 0 t");OnInsert(Pid,stream.addr,args[0]);
+    row("2 8004CE20 2 n");OnInsert(Pid,speaker.addr,nameCode);
+    step();
+    OnCreate(args[0],title,stream,true);
+    OnCreate(nameCode,title,speaker,true);
+    foreach(string roles in new[]{"tn","n","t","","tn"}){grantRoles(roles);step();}
+    boot("0100000000000000");step();
+    row("1 800141D0 0 t");OnInsert(Pid,stream.addr,args[0]);step();
+    DrainOutput();
+    Console.Write(Json.Serialize(result));
+    return;
+   }
    if (args[3] == "resume") {
     Resume = new Dictionary<string, object> { {"addr", "1"}, {"name", "Game"}, {"code", args[0]}, {"ctx", "0"}, {"ctx2", "0"} };
     FromMemory = true;

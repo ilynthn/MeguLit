@@ -142,9 +142,15 @@ void GuestEmbed(hook_context *context, TextBuffer buffer, HookParam *hp)
 {
     const uint64_t none = ~0ull;
     uint64_t held = none;
+#ifdef MEGULIT_GUEST_PLACED
+    TalkBeforeAnswer(context, hp);
+#endif
     guestText.Answer(GetCurrentThreadId(), hp->emu_addr, MeguLitGuest::Wide(buffer.data, buffer.size, GuestCodec(hp->type)), &held);
     if (held == none)
         return;
+#ifdef MEGULIT_GUEST_PLACED
+    MEGULIT_GUEST_PLACED(hp);
+#endif
     {
         std::lock_guard<std::mutex> g(guestStreamLock);
         guestStreams[held] = MeguLitEmbedTp;

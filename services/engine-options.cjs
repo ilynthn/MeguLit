@@ -61,18 +61,23 @@ function load(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JS
 /* the 'user' layer of this exe for profileFor, or null */
 function layer(root,key){return load(root,key)?.settings||null;}
 
-function engineOf(game){return Profiles.engineId(game.engine);}
+function optionsFor(game){
+ if(require('./emulator-games.cjs').emulatorOf(game.executable))
+  return {engine:'yuzu',list:require('../core/yuzu-placement.cjs').options(game.emulatorTitleId)};
+ const engine=Profiles.engineId(game.engine);
+ return {engine,list:ENGINES[engine]||[]};
+}
 async function keyOf(root,game){return auto.exeKey(root,game.executable);}
 /* the profile this game runs with as far as the library knows (engine layer, built-in Seed of this exe), the user layer on top */
 function effective(game,key,user){return Profiles.profileFor({engine:game.engine,exe:game.executable,title:game.title,exeSha256:key,user:user||undefined});}
 
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
-async function read(root,game){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)return {engine,options:[]};
+async function read(root,game){const {engine,list}=optionsFor(game);if(!list.length)return {engine,options:[]};
  const key=await keyOf(root,game),draw=effective(game,key,layer(root,key)).draw||{};
  return {engine,options:list.filter(([, ,supported])=>!supported||supported(draw)).map(([id,rule])=>({id,on:rule.read(draw),name:NAMED.has(id)}))};}
 
 /* values {id: bool}: only this engine's switches; the stored layer keeps its other keys */
-async function save(root,game,values){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)throw Error('ENGINE_OPTIONS_UNSUPPORTED');
+async function save(root,game,values){const {engine,list}=optionsFor(game);if(!list.length)throw Error('ENGINE_OPTIONS_UNSUPPORTED');
  const key=await keyOf(root,game);if(!key)throw Error('GAME_NOT_FOUND');
  const stored=load(root,key),settings=structuredClone(stored?.settings||{});
  let draw={...(effective(game,key,stored?.settings).draw||{})};const own={...(settings.draw||{})};

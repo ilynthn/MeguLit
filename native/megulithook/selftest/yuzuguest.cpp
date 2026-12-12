@@ -104,6 +104,22 @@ int main()
         !MeguLitYuzu::Utf8Row(title + 1, "1.0.0", 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 1),
         "prompt, unknown build, another title or upstream change keeps its own argument");
 
+  MeguLitYuzu::TalkHeader left{0, 1, 40, 352}, right{0, 1, 220, 352};
+  MeguLitYuzu::TalkLayout page;
+  Check(body && speaker && body->role == 't' && speaker->role == 'n' &&
+        page.Measure(left, body->role, L"左側　#n　#Color[1]次の行#Color[0]#n三行目", L"左側次の行三行目") &&
+        page.x == 40 && page.y == 352 && page.lines[0] == 2 && page.lines[1] == 3 && page.lines[2] == 3,
+        "ADV rows and a coloured word preserve the game's hard breaks");
+  Check(page.Measure(right, 'n', L"話し手", L"話し手") && page.x == 220 && page.lines[0] == 3 && !page.lines[1],
+        "moving name box uses this page's anchor, not the previous speaker");
+  Check(!page.Measure(left, 't', L"一#n二#n三#n四", L"一二三四") &&
+        !page.Measure(left, 't', L"1#nA", L"1B") &&
+        !page.Measure(left, 'n', L"名前#n", L"名前") &&
+        !page.Measure({0, 0, 40, 352}, 't', L"場面", L"場面") &&
+        !page.Measure({0, 1, 920, 352}, 'n', L"名前", L"名前") &&
+        !page.Measure({0, 1, 220, 461}, 't', L"場面", L"場面"),
+        "unsupported rows stay in the game");
+
   // the streams that are written: Girl's Side 4th Heart's dialogue setters, nothing else
   Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8) && MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8)->arg == 2,
         "GS4 1.0.0 dialogue setter (x2) writes back");

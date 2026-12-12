@@ -13,7 +13,8 @@ const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440f
 function library(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
  const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
- const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
+ const games={yuzu:{id:'yuzu',title:'ADV',engine:'Yuzu',executable:exe('eden'),emulatorTitleId:'01005F700DC56000'},
+  kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
   unity:{id:'unity',title:'Unity game',engine:'Unity',executable:exe('unity')},
   artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
   reallive:{id:'reallive',title:'RealLive game',engine:'RealLive',executable:exe('reallive')},
@@ -23,6 +24,38 @@ function library(){
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
  return {root,games};
 }
+
+test('同一模拟器的原位显示按作品区分，正文和名字各自授权，默认关闭',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const executable=path.join(root,'eden.exe'),title='01005F700DC56000';
+ fs.writeFileSync(executable,'MZ test');
+ const {DatabaseSync}=require('node:sqlite'),db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.exec('CREATE TABLE games(id TEXT,original TEXT)');
+ const fromLibrary=(id,titleId)=>{
+  db.prepare('INSERT INTO games VALUES(?,?)').run(id,JSON.stringify({library:{emulator:{titleId,file:'image.nsp'}}}));
+  const entry={id,executable,title:'ADV'};
+  return require('../services/emulator-games.cjs').forOptions?.(db,entry)||entry;
+ };
+ const game=fromLibrary('sample',title),other=fromLibrary('other','0100000000000000');
+ const rows=async g=>(await options.read(root,g)).options.map(o=>[o.id,o.on]);
+ assert.deepEqual(await rows(game),[['text',false],['name',false]]);
+ assert.deepEqual(await rows(other),[]);
+ assert.deepEqual(Object.keys(game).sort(),['emulatorTitleId','executable','id','title']);
+ await options.save(root,game,{name:true});
+ assert.deepEqual(await rows(game),[['text',false],['name',true]]);
+ const draw=()=>options.layer(root,key).draw,key=await auto.exeKey(root,executable);
+ assert.deepEqual(draw().yuzuNameTitles,[title]);
+ assert.equal(draw().sourceHide,undefined);
+ assert.deepEqual(require('../core/name-plate.cjs').profile({draw:draw()},false).draw.yuzuNameTitles,[]);
+ await options.save(root,game,{text:true,name:false});
+ assert.deepEqual(await rows(game),[['text',true],['name',false]]);
+ assert.deepEqual(await rows(other),[]);
+ assert.deepEqual(await rows({...game,executable:game.executable+'.bak'}),[]);
+ await options.save(root,game,{text:false});
+ assert.deepEqual(draw().yuzuTextTitles,[]);
+ assert.ok(require('../core/profiles/domains.cjs').clean({draw:{yuzuNameTitles:['*']}}).rejected.length);
+});
 
 test('untested in-place options start off for both Unity titles, Ricordo and Tyrano and can be enabled per game',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -312,7 +345,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
 
   const keyOf=auto.exeKey;
   t.mock.method(auto,'exeKey',(base,file)=>file===games.reallive.executable?Promise.resolve(realliveVersion):file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
-  for(const engine of ['unity','artemis','nscripter','yuris','reallive'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
+  for(const engine of ['unity','artemis','nscripter','yuris','reallive','yuzu'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
@@ -324,8 +357,14 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuzu'?['text','name']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
+   if(engine==='yuzu'){
+    assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['name',false]]);
+    assert.ok(rows[1].hint.includes(({zh:'说话人',ja:'話者',en:'speaker'})[locale]));
+    if(locale==='zh')await shot('yuzu-options-after.png');
+    continue;
+   }
    const copy=rows.at(-1).hint;
    assert.ok(copy.includes(standard?select:engine==='reallive'?({zh:'恢复当前页',ja:'現在のページ',en:'current page'})[locale]:hint),engine+' '+locale+' '+copy);
    if((standard||engine==='yuris'||engine==='reallive')&&locale==='zh')await shot(engine+'-options-after.png');

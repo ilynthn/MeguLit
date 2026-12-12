@@ -39,7 +39,7 @@ function listedSetters(header){
 }
 const yuzuHeader=fs.readFileSync(path.join(__dirname,'..','native','megulithook','YuzuGuestText.h'),'utf8');
 const fixes=new Map();
-for(const m of yuzuHeader.matchAll(/\{0x([\dA-Fa-f]{16})ull, "([\d.]+)", 0x([\dA-Fa-f]+), (\d+), (\d+)\}/g)){
+for(const m of yuzuHeader.matchAll(/\{0x([\dA-Fa-f]{16})ull, "([\d.]+)", 0x([\dA-Fa-f]+), (\d+), (\d+), '[tn]'\}/g)){
  fixes.set([m[1].toUpperCase(),m[2],m[3].toUpperCase(),'x'+m[4]].join('/'),'x'+m[5]);
 }
 function parse(source,emulator,listed){

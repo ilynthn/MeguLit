@@ -31,18 +31,89 @@ namespace MeguLitYuzu
     const char *version;
     uint32_t em;
     int previous, arg;
+    char role;
   };
   inline const Utf8Argument *Utf8Row(uint64_t title, const char *version, uint32_t em, int previous)
   {
     static const Utf8Argument corrections[] = {
-        {0x01005F700DC56000ull, "1.0.0", 0x800141d0, 2, 0}, // message
-        {0x01005F700DC56000ull, "1.0.0", 0x8004ce20, 0, 2}, // speaker
+        {0x01005F700DC56000ull, "1.0.0", 0x800141d0, 2, 0, 't'}, // message
+        {0x01005F700DC56000ull, "1.0.0", 0x8004ce20, 0, 2, 'n'}, // speaker
     };
     for (const auto &row : corrections)
       if (row.em == em && row.previous == previous && row.title == title && version && std::strcmp(version, row.version) == 0)
         return &row;
     return nullptr;
   }
+
+  // ADV dialogue record. The message starts at +0x1c, its name at +0x19c.
+  // The same formatter also appends paragraphs on a novel page (capacity
+  // 0x100); those must never be replaced as a one-line dialogue window.
+  struct TalkHeader
+  {
+    int32_t reserved, kind, x, y;
+  };
+  struct TalkLayout
+  {
+    int x = 0, y = 0, lines[3] = {};
+    uint32_t token = 0;
+    bool Measure(const TalkHeader &header, char role, const std::wstring &raw, const std::wstring &line)
+    {
+      if ((role != 't' && role != 'n') || header.kind != 1 || header.x < 0 || header.x > 900 ||
+          header.y < 16 || header.y > 474 || raw.empty() || line.empty() || line.size() > 72)
+        return false;
+      // Count the explicit rows before the engine's filter removes #n.
+      // Attribute only characters that the filter actually delivered. Reject
+      // unknown markup, partial characters and uncertain line breaks.
+      size_t j = 0;
+      int row = 0;
+      *this = TalkLayout{};
+      x = header.x;
+      y = header.y;
+      token = 2166136261u;
+      for (size_t i = 0; i < raw.size();)
+      {
+        wchar_t c = raw[i++];
+        if (c == L'#')
+        {
+          if (role != 't' || i == raw.size())
+            return false;
+          if (raw[i] == L'n')
+          {
+            if (!lines[row] || ++row >= 3)
+              return false;
+            i++;
+            while (i < raw.size() && raw[i] == 0x3000)
+              i++;
+            continue;
+          }
+          if (raw.compare(i, 6, L"Color[") != 0)
+            return false;
+          size_t end = raw.find(L']', i + 6);
+          if (end == std::wstring::npos || end == i + 6 || raw.find_first_not_of(L"0123456789", i + 6) != end)
+            return false;
+          i = end + 1;
+          continue;
+        }
+        if (c == 0x3000)
+        {
+          size_t next = raw.find_first_not_of(L'\x3000', i);
+          if (next != std::wstring::npos && raw.compare(next, 2, L"#n") == 0)
+          {
+            i = next;
+            continue;
+          }
+        }
+        if (j >= line.size() || line[j++] != c || c < 0x20 || (c >= 0xd800 && c < 0xe000))
+          return false;
+        token = (token ^ (uint32_t)c) * 16777619u;
+        int width = ++lines[row];
+        if (role == 'n' ? width > 6 || x + 93 + width * 24 > 960
+                        : width > 24 || (x + 48) * 5 + width * 128 > 4800 || y + 80 + row * 32 > 540)
+          return false;
+      }
+      return j == line.size() && lines[row] > 0;
+    }
+  };
 
   // A hooked JIT entry whose argument register holds the IL2CPP System.String (length at +0x10, UTF-16 at +0x14) that the game
   // goes on to draw as the dialogue line. Only dialogue: names, choices and help text stay read-only.
