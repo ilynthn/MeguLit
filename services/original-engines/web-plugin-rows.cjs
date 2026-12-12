@@ -36,5 +36,9 @@ function install(engines,entries){
    kag.install(id,entries);
   Object.defineProperty(engines,id,{value:{id,...reader},enumerable:false});
  }
+ Object.assign(engines.love,require('./talkies-rows.cjs').install(entries));
+ Object.assign(engines.defold,require('./defork-rows.cjs').install(entries));
+ Object.assign(engines.decker,documents(entries,/\.(?:deck|html?)$/i,require('./decker-rows.cjs'),
+  e=>/\.deck$/i.test(e.name)||/<script\b[^>]*\blanguage=["']decker["']/i.test(e.head(16384).toString('utf8'))));
 }
 module.exports={install};

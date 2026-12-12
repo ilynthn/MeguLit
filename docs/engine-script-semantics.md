@@ -155,6 +155,9 @@
 |MonoGame / XNA `xna`|✓|△|—|✓|—|—|—|—|—|—|△|—|—|△|—|✓|△|—|—|XNB 中限定类型的事件字典、speak、textAboveHead、question、fork、$q/$r，engine-s2-xna|
 |`escude`|✓|△|✓|✓|△|—|—|△|—|✓|—|—|—|△|—|✓|△|—|—|ESCR1 栈、角色表、28 NAME、29 TEXT、2A、2B、ruby，engine-s2-escude，旧菜单编号不作跳转|
 |GSS `gss`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|SCR 3.00 单个 03 字面量，5A 正文、FC 绘字、FD 槽，engine-s2-gss，仅显式语义入口，与 GSD 分列|
+|LÖVE `love`|✓|△|—|—|—|—|—|✓|—|—|△|△|—|✓|✓|△|✓|—|—|Talkies 的 require、say、messageColor、font、分段暂停及命名回调，talkies-rows 与 example/main.lua、other.lua。title 单列，不把 talkSound 当原声|
+|`defold`|✓|△|✓|—|△|—|—|✓|✓|—|△|△|—|—|△|✓|✓|—|—|Defork 绑定 custom_resources、load、getText、getTags 和 Twison pid，defork-rows 及公开 main/example.gui_script，RichText 仅支持带证据的标签，未读压缩 arcd|
+|`decker`|✓|△|—|—|—|—|—|—|✓|—|✓|✓|✓|—|✓|✓|✓|—|—|Dialogizer v2 的 dd.say、dd.ask 和 go，decker-rows 与 dialog.deck，tour.deck、transitions.deck 导航反例。字体限名称，未执行 Lil|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -165,8 +168,6 @@
 |Unity Capcom MSG `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Cocos2d `cocos`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`decker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`defold`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -183,7 +184,6 @@
 |KiriKiri `kirikiri-lang`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Kogado (HyPack) `kogado`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|LÖVE `love`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`marble`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
