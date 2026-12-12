@@ -13,7 +13,7 @@
 
 沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
 
-- `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。实包有字面值为 unknown 的内部标识，判定该值是否出自剧本须查看原始记录有无 speakerId 键。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
+- `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。含称呼后缀时，`speakerTemplate` 按原名牌的文字和插槽保存，只有同一行提供全部值时才补入显示名。实包有字面值为 unknown 的内部标识，判定该值是否出自剧本须查看原始记录有无 speakerId 键。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。带 `at` 的行内轨道与 controls 随实际变量宽度一起校正。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
 - `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供。KAG 的 window.page=back 与正文翻页相互独立，vertical 记录竖排，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。`setExpression` 原样保留选择后的赋值表达式，`returnTarget` 为显式返回位置，不执行表达式。带引用的选项只有在本页实际出现后才匹配。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
@@ -23,7 +23,7 @@
 |引擎及读取器|文|类|名|内|隐|声|属|色|效|注|窗|框|齐|流|号|选|跳|读|史|指令与样本|
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 |KiriKiri / KAG `kirikiri`|✓|△|✓|△|△|✓|—|✓|✓|✓|△|✓|✓|✓|✓|✓|✓|—|✓|KAG 的 current/position、style、deffont/font、voice、nm、ctrlSpeakingPerson/hisout、ruby、r/l/p/cm/ct/er、history output、button/target，kirikiri-runtime 与 ks.rs 同名宏测试，ファタモルガーナの館（海市蜃楼之馆）21 剧本行序和姓名对照|
-|`artemis`|✓|△|✓|—|△|✓|△|✓|—|✓|—|—|—|—|△|✓|✓|—|—|AST · text/ja、name、vo.file/ch、font、ruby、select.file，artemis-runtime|
+|`artemis`|✓|△|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|△|✓|✓|—|△|AST 的 text/ja、name、vo.file/ch、font、ruby、select.file 见 artemis-runtime。IET 的 maintxt_print、speaker_change_pf、voice_play、menutxt_set、novel_st、窗口宏、#Name 和条件分支见 artemis-iet-fields 与ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）100 个场景。#Ruby、#Scale、#Color 仅以库规则及夹具验证，IET 限离线|
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|Buriko 0x140、姓名槽、语音包装调用、R、0x160 后的局部槽与 0x30/19 分派（含 E0/E1 中转），bgi-runtime 与实包 17 组 34 个落点|
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|—|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE 声音和角色编号、调色板 17、SET_MWND 配合 MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR 及选择分派，siglus-runtime 和 siglus.rs 单测。窗口限字面量夹具，标志表不代表已读|

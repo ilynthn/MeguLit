@@ -320,12 +320,24 @@ function scriptFields(row,gameRead,sync) {
     'target','targetKind','choiceGroup','conditional','condition','enabledWhen','setExpression','returnTarget',
     'command','lineId',
     'read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
+  if (row.speakerTemplate) fields.speakerTemplate = row.speakerTemplate;
   // A reset value is not evidence of the player's choice. Only the observed
   // expansion of this exact speaker slot can supply a missing display name.
   if (row.refs?.length) {
     fields.refs = row.refs.map(r => r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
     const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
     if (!row.speaker && observed) fields.speaker = observed.value;
+    // Composite nameplates can contain literal suffixes and repeated slots.
+    // Only resolve them from the very same line, never from a previous save.
+    if (!row.speaker && row.speakerTemplate) {
+      const used = new Map(fields.refs.filter(r => r.value).map(r => [r.ref,r.value]));
+      const {text,refs} = row.speakerTemplate;
+      if (refs.every(r => used.has(r.ref))) {
+        let name = text;
+        for (const r of refs.slice().reverse()) name = name.slice(0,r.start)+used.get(r.ref)+name.slice(r.end);
+        fields.speaker = name;
+      }
+    }
   }
   if (typeof gameRead === 'boolean') fields.read = gameRead;
   if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
