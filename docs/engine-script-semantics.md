@@ -75,11 +75,11 @@
 |Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
 |Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|?|?|✓|✓|?|?|?|?|?|?|—|?|NSS 的 PRE 与 NSB 0xd8 第三参数、姓名、VOICE、RUBY，engine-s1-nitro|
 |SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko、G 和 Z。engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands，19 和选择值非配音与选项目标的证据|
-|Tanuki Engine `tanuki`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 中的 TSV 表行、类型 3 和唯一 %text% 列，engine-s2-semantic，未推断说话人|
-|`glib2`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 中的 BCS/GMS 表行、类型 3 和唯一 %text 列，engine-s2-semantic，未推断说话人|
+|Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 注释排除，姓名缺失时类型未知，engine-s2-semantic、engine-s2-tanuki-name|
+|`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 复用 BCS 的 %text/%name 列，姓名列有歧义时只返正文，engine-s2-semantic、engine-s2-tanuki-name|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName/%rbs/%dot/%co、Fungus JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-fungus-events。只解析本地引用，不把音效当配音|
-|SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 ANSI/UTF-16 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C，姓名和正文变量保留引用，engine-s2-bytecode|
+|SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 ANSI/UTF-16 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C，IF 1A/GOTO 15 验证两臂和汇合地址，选项投递地址仍未知，engine-s2-bytecode、engine-s2-aoi-branches|
 |Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 文名、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。engine-s2-bytecode、engine-s2-cyberworks，CASE 值非地址|
 |KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
 |AliceSoft System 3.x `alicesoft`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|SCO 逐指令读取 R 换行、A 等待、$ 标签与 ] 菜单、3.9 MSGI，目标需落在已验证的指令起点，engine-s1-alicesoft|
@@ -100,8 +100,9 @@
 |`gdevelop`|✓|△|—|—|—|—|—|✓|✓|—|—|—|—|△|△|✓|✓|—|—|LoadDialogueFromJsonFile 的声明资源、Yarn 节点、条件、[[文案和目标]]、wait 与富文本，web-event-projects 及 dialogue-tree-with-yarn 的 npcs.json|
 |`construct`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|C3 清单与脚本显式绑定的 inkjs.Story，fetchJson 或 getProjectFileUrl，web-event-projects、construct-inkjs 的清单和编译夹具。未支持普通文字对象和 C2|
 |libGDX `java`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|Java / libGDX 仅 JAR 或松散资源内编译 Ink 的 ^、glue、flg 和命名目标，engine-s2-java、web-event-syntax。无通用 JVM 文本事件|
+|Hot Soup Processor `hsp`|✓|△|?|?|?|?|?|✓|✓|?|✓|△|?|△|✓|?|?|—|?|HSP3 AX/DPMX 的 mes、title、dialog、screen、pos、color、font、cls 和 button，后者为带 OT 目标的 UI，正文类别未知，engine-s2-hsp|
+|Adventure Game Studio `ags`|✓|△|—|✓|—|✓|✓|—|—|—|✓|△|—|△|—|—|—|—|—|SCOM v83/90 FIXUP_STRING、IMPORT、CALLEXT，Character 的 Say、Think、SayAt、DisplaySpeech 和 DisplayAtY，& 语音、[ 换行，engine-s2-ags|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -121,7 +122,6 @@
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`gamemaker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`garbro`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Hot Soup Processor `hsp`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |HTML5 通用 `html5`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`hunex`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

@@ -147,6 +147,7 @@
     {"name": "openbgi", "by": "Cytlan", "match": ["openbgi"], "url": "https://github.com/Cytlan/openbgi"},
     {"name": "TriggersTools.CatSystem2", "by": "Robert Jordan", "match": ["TriggersTools.CatSystem2"], "url": "https://github.com/trigger-segfault/TriggersTools.CatSystem2"},
     {"name": "CatSystem2 scenario reference", "by": "CatSystem2", "match": ["CatSystem2 scenario reference"]},
+    {"name": "VisualNoveltools", "by": "yy487", "match": ["VisualNoveltools"], "url": "https://github.com/yy487/VisualNoveltools"},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},

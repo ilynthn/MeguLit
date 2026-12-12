@@ -55,6 +55,7 @@ function bcsScene(b,name){
   try{return decoder.decode(s.subarray(0,end));}catch{return null;}
  }
  let column=-1,cursor=0;
+ const names=[];
  const scene={name,records:[],choices:[]};
  for(let i=0;i<rows;i++){
   const count=table.readUInt32LE(8*i),first=table.readUInt32LE(8*i+4);
@@ -63,6 +64,7 @@ function bcsScene(b,name){
   if(!i){
    for(let j=0;j<count;j++){
     const heading=field(j);
+    if(heading==='%name%'||heading==='%name')names.push(j);
     if(heading!=='%text%'&&heading!=='%text')continue;
     if(column>=0)return null;
     column=j;
@@ -71,8 +73,15 @@ function bcsScene(b,name){
   }else if(column<count){
    const text=field(first+column);
    if(text===null)return null;
-   // This column establishes body text, not who is speaking.
-   if(text.trim())add(scene,i,'unknown',text,{role:'body'});
+   // BCS chapter comments start with a black square. The name column is
+   // optional. Blank, ambiguous or non-string cells give no speaker, and
+   // the previous row cannot resolve them (VisualNoveltools bcs_extract).
+   if(!text.trim()||text.trimStart().startsWith('■'))continue;
+   const speaker=names.length===1&&names[0]<count?field(first+names[0]):null;
+   if(speaker?.trim()){
+    add(scene,i+'.name','speaker-name','',{text:speaker});
+    add(scene,i,'dialogue',text,{speaker});
+   }else add(scene,i,'unknown',text,{role:'body'});
   }
  }
  return cursor===cells?scene:null;

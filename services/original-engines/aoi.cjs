@@ -52,6 +52,22 @@ for(const [n,codes] of [
  [5,[0x20]],[6,[0x5a,0x5b]],
 ])for(const op of codes)arity.set(op,n);
 
+// Only a complete pair of one-page arms establishes this structure:
+// IF -> [NAME] TEXT+ CR -> GOTO -> [NAME] TEXT+ CR -> join. Immediate
+// targets use instruction byte offsets. SELECT arguments remain separate.
+function bindBranches(events){
+ for(const [at,guard] of events){
+  if(guard.op!==0x1a)continue;
+  const first=events.get(guard.end),second=events.get(guard.target);
+  if(!first?.row||!second?.row)continue;
+  const skip=events.get(first.end);
+  if(skip?.op!==0x15||skip.end!==guard.target||skip.target!==second.end)continue;
+  const condition={at,expression:guard.expression,target:guard.target,targetKind:'byte',join:skip.target};
+  first.row.condition={...condition,arm:'fallthrough'};
+  second.row.condition={...condition,arm:'jump'};
+ }
+}
+
 function eventScene(b,name,wide){
  const decoder=new TextDecoder(wide?'utf-16le':'shift_jis',{fatal:true});
  const out=require('./scenario-events.cjs').scenario(name),{model}=out.result();
@@ -76,7 +92,8 @@ function eventScene(b,name,wide){
   }else if(flags&1)take(byte()*(wide?2:1));
   return null;
  }
- let actor=null,parts=[],options=[],first;
+ const events=new Map();
+ let actor=null,actorAt=null,parts=[],options=[],first;
  function flush(commit){
   if(parts.length){
    const refs=[];
@@ -85,11 +102,14 @@ function eventScene(b,name,wide){
     if(part.ref)refs.push({start:text.length,end:text.length,ref:part.ref});
     else text+=part.text.replace(/\\n/g,'\n');
    }
-   if(text.trim())out.message(first,text,actor?.text,null,{
-    ...(actor?.ref&&{speakerRef:actor.ref}),
-    ...(commit&&{pageControl:'CR'}),
-    ...(refs.length&&{text,refs}),
-   });
+   if(text.trim()){
+    out.message(first,text,actor?.text,null,{
+     ...(actor?.ref&&{speakerRef:actor.ref}),
+     ...(commit&&{pageControl:'CR'}),
+     ...(refs.length&&{text,refs}),
+    });
+    if(commit)events.set(actorAt??first,{end:p,row:model.records.at(-1)});
+   }
    parts=[];
    actor=null;
   }
@@ -99,10 +119,24 @@ function eventScene(b,name,wide){
   }
  }
  while(p<b.length){
-  const pos=p,op=byte(),count=op===3?(wide?3:2):arity.get(op);
+  const pos=p,op=byte();
+  let count=op===3?(wide?3:2):arity.get(op);
   if(count===undefined)return null;
-  const args=Array.from({length:count},arg);
+  // MYU extends CHSET/CHCLS/SPSET and their waiting counterparts.
+  if(wide&&[0x52,0x53,0x56,0x57,0x5a,0x5b].includes(op))count+=2;
+  const args=[];
+  let targetAt;
+  for(let i=0;i<count;i++){
+   if((op===0x1a&&i===1)||(op===0x15&&i===0))targetAt=p;
+   args.push(arg());
+  }
+  if(targetAt!==undefined&&b[targetAt]===0x82){
+   const target=b.readInt32BE(targetAt+1);
+   if(op===0x15)events.set(pos,{op,target,end:p});
+   else if(b[pos+1]&7)events.set(pos,{op,target,end:p,expression:b.toString('hex',pos+1,targetAt)});
+  }
   if((op!==2&&parts.length)||(op!==7&&options.length))flush(op===5);
+  if(op!==2)actorAt=op===3?pos:null;
   if(op===3)actor=args[0]; // Additional NAME arguments are not character IDs.
   else if(op===2){
    if(!args[0])return null;
@@ -116,7 +150,10 @@ function eventScene(b,name,wide){
   }else{
    if(op===0x3c&&args[0]?.text)require('./semantic-rows.cjs').add(model,pos,'system',args[0].text);
    actor=null;
-   if(op===0x78)return model;
+   if(op===0x78){
+    bindBranches(events);
+    return model;
+   }
   }
  }
  return null; // No EXIT. A partial instruction sequence is not a script.
