@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 // Each JSON line is one already unpacked script from the existing archive provider.
-fn parse_artemis(input: &str) -> Result<Vec<megulit_engine::Script>, Box<dyn std::error::Error>> {
+fn parse_artemis(input: &str, fields: bool) -> Result<Vec<megulit_engine::Script>, Box<dyn std::error::Error>> {
     use megulit_engine::ScriptParser;
     use std::io::{BufRead, BufReader};
     #[derive(serde::Deserialize)]
@@ -18,7 +18,12 @@ fn parse_artemis(input: &str) -> Result<Vec<megulit_engine::Script>, Box<dyn std
     let mut scripts = Vec::new();
     for line in BufReader::new(std::fs::File::open(input)?).lines() {
         let scene: Scene = serde_json::from_str(&line?)?;
-        if let Some(script) = megulit_engine::artemis::Ast.parse(&scene.name, scene.source.as_bytes())? {
+        let parsed = if fields {
+            megulit_engine::artemis::parse_fields(&scene.name, scene.source.as_bytes())?
+        } else {
+            megulit_engine::artemis::Ast.parse(&scene.name, scene.source.as_bytes())?
+        };
+        if let Some(script) = parsed {
             scripts.push(script);
         }
     }
@@ -31,7 +36,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
         "nexas-fields" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene_fields)?,
-        "artemis" => parse_artemis(input)?,
+        "artemis" | "artemis-fields" => parse_artemis(input,engine=="artemis-fields")?,
         "catsystem2" | "catsystem2-original" => megulit_engine::catsystem2::parse(
             BufReader::new(std::fs::File::open(input)?),engine=="catsystem2-original")?,
         "catsystem2-fields" => megulit_engine::catsystem2::parse_fields(BufReader::new(std::fs::File::open(input)?))?,

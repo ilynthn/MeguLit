@@ -270,7 +270,7 @@ test('Artemis SCP binds variable print, inline ruby, repeated names and voice wi
  const [m]=models,body=m.records.filter(isBody);
  assert.deepStrictEqual(body.map(r=>r.text),['「さんは海が好き？」\n次の行だよ。','「初めまして」','「ただいま」','誰かな。']);
  const observed=scriptFields(new ScriptLineSync(models).observe('「凛子さんは海が好き？」\n次の行だよ。'));
- assert.deepStrictEqual([observed.speaker,observed.refs[0].value,observed.readings[0].start,observed.controls[0].at],['春香','凛子',6,12]);
+ assert.deepStrictEqual([observed.speaker,observed.refs[0].value,observed.readings[0].start,observed.controls],['春香','凛子',6,[{at:12,type:'break'}]]);
  assert.deepStrictEqual([body[1].speakerId,body[1].speaker,body[1].voice,body[1].voiceTracks[0].file],['夏','？？？','vo/n01','vo/n01.ogg']);
  assert.equal(body[2].speakerRef,'$player');
  assert.equal(body[3].kind,'unknown');

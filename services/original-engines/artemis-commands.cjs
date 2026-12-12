@@ -170,7 +170,7 @@ function scene(name,input){
   }
   if(op===continuation||op==='r'){
    if(start!=null&&!newline){
-    p.control('break');p.append('\n');newline=true;
+    p.append('\n');newline=true; // scriptFields derives one break per newline.
    }
    return;
   }

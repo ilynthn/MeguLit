@@ -70,11 +70,11 @@ function semanticScenes(dir,root,options) {
     return commands.scene(name,text);
   });
   if (!ast.length||!root||!fs.existsSync(executable(root))) return other;
-  const models=new Map([...other,...readAst(root,ast)].map(model=>[model.name,model]));
+  const models=new Map([...other,...readAst(root,ast,true)].map(model=>[model.name,model]));
   return scenes.map(file=>models.get(file.name)).filter(Boolean);
 }
 
-function readAst(root,scenes) {
+function readAst(root,scenes,fields=false) {
   const model = extract(root,(work,output)=>{
     const input = path.join(work,'scenes.jsonl');
     const fd = fs.openSync(input,'w');
@@ -84,12 +84,18 @@ function readAst(root,scenes) {
         fs.writeFileSync(fd,JSON.stringify({name:scene.name,source})+'\n');
       }
     } finally { fs.closeSync(fd); }
-    return ['parse','artemis',input,output];
+    return ['parse',fields?'artemis-fields':'artemis',input,output];
   });
   // Strict matching covers the whole installation. A placeholder-only chapter
   // must keep the game's observed language available even next to Japanese chapters.
   const hasPlaceholders = model.some(scene=>artemisPlaceholderOnly(scene.records
     .filter(row=>row.kind==='dialogue'||row.kind==='narration').map(row=>row.text)));
-  return hasPlaceholders ? [] : model;
+  if (hasPlaceholders) return [];
+  // A conflicting name table leaves the role of an emitted message
+  // ambiguous, but the text instruction is still a verified body.
+  if (fields) for (const scene of model) for (const row of scene.records) {
+    if (row.kind==='unknown') row.role='body';
+  }
+  return model;
 }
-module.exports = {semanticSources,semanticScenes,semanticVersion:'artemis-commands-2'};
+module.exports = {semanticSources,semanticScenes,semanticVersion:'artemis-commands-3'};

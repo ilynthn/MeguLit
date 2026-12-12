@@ -1,11 +1,88 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Artemis message and selection instructions, with their inline or indexed language tables.
 mod lua;
+mod fields;
+pub use fields::parse_fields;
 use crate::model::{ColorSpan, Kind, RubySpan};
 use crate::{Choice, ChoiceOption, Line, Result, Script, ScriptParser};
 use lua::Value;
 
 pub struct Ast;
+
+// The installed matcher joins the boxes of a text command into a single
+// utterance. Explicit reads preserve each box and its own name and markup.
+// Both paths consume the same token stream and use UTF-16 offsets.
+fn render(line: &mut Line, page: &Value, mut offset: usize, fields: bool) -> Option<usize> {
+    let mut ink: Option<String> = None;
+    let mut size: Option<u32> = None;
+    let mut fonts = Vec::new();
+    let mut ruby: Option<(usize,usize,&str)> = None;
+    let mut breaks = 0;
+    for token in page.items() {
+        let op = token.tag();
+        if fields && matches!(op, Some("rt2"|"ret2")) {
+            breaks += 1;
+            continue;
+        }
+        // The last rt2 terminates a line. It is not an additional blank row.
+        if breaks > 0 && (token.string().is_some() || matches!(op,Some("gaiji"|"heroname"|"ruby"))) {
+            line.text.extend(std::iter::repeat('\n').take(breaks));
+            offset += breaks;
+            breaks = 0;
+        }
+        let literal = if fields && op == Some("gaiji") {
+            Some(token.attr("text")?)
+        } else { token.string() };
+        if let Some(s) = literal {
+            let start = offset;
+            line.text.push_str(s);
+            offset += s.encode_utf16().count();
+            if let Some(n) = size.filter(|_|start<offset) {
+                line.effects.push(crate::model::Effect{start,end:offset,kind:"size".into(),value:n.to_string()});
+            }
+            if let Some(color) = &ink {
+                if let Some(span) = line.colors.last_mut().filter(|r| r.end == start && r.color == *color) {
+                    span.end = offset;
+                } else if !fields || offset>start {
+                    line.colors.push(ColorSpan {start,end:offset,color:color.clone()});
+                }
+            }
+        } else {
+            match op {
+                Some("font") => {
+                    fonts.push((ink.clone(),size));
+                    if !fields || token.get("color").is_some() {
+                        ink = token.argument("color").and_then(crate::kirikiri::ks::color_of);
+                    }
+                    if token.get("size").is_some() && (fields || token.attr("size").is_some()) {
+                        size = token.argument("size").and_then(|s|s.parse().ok());
+                    }
+                }
+                Some("/font") => {
+                    if let Some((old,prev)) = fonts.pop() {
+                        ink = if fields {old} else {None};
+                        size = prev;
+                    } else { ink = None; }
+                }
+                Some("ruby") => ruby = token.attr("text").map(|s| (offset,line.text.len(),s)),
+                Some("/ruby") => if let Some((start,byte,reading)) = ruby.take() {
+                    if start < offset {
+                        line.ruby.push([line.text[byte..].into(),reading.into()]);
+                        line.readings.push(RubySpan {start,end:offset,reading:reading.into()});
+                    }
+                },
+                Some("heroname") if fields => {
+                    let reference = token.attr("mode").map_or_else(||"heroname".into(),|v|format!("heroname:{v}"));
+                    line.refs.push(crate::model::TextRef {start:offset,end:offset,reference});
+                }
+                // Bare Lua identifiers, booleans and numbers aren't story strings.
+                None if fields => return None,
+                _ => {}
+            }
+        }
+    }
+    Some(offset)
+}
 
 fn message(data: &Value, lang: &str) -> Option<Line> {
     let slot = data.get(lang)?;
@@ -17,40 +94,7 @@ fn message(data: &Value, lang: &str) -> Option<Line> {
     let mut offset = 0;
     for page in slot.items() {
         if !line.text.is_empty() { line.text.push('\n'); offset += 1; }
-        let mut ink: Option<String> = None;
-        let mut sizes = vec![None::<u32>];
-        let mut ruby: Option<(usize,usize,&str)> = None;
-        for token in page.items() {
-            if let Some(s) = token.string() {
-                let start = offset;
-                line.text.push_str(s);
-                offset += s.encode_utf16().count();
-                if let Some(n) = sizes.last().copied().flatten().filter(|_|start<offset) {
-                    line.effects.push(crate::model::Effect{start,end:offset,kind:"size".into(),value:n.to_string()});
-                }
-                if let Some(color) = &ink {
-                    if let Some(span) = line.colors.last_mut().filter(|r| r.end == start && r.color == *color) {
-                        span.end = offset;
-                    } else { line.colors.push(ColorSpan {start,end:offset,color:color.clone()}); }
-                }
-            } else {
-                match token.tag() {
-                    Some("font") => {
-                        ink = token.attr("color").and_then(crate::kirikiri::ks::color_of);
-                        sizes.push(token.attr("size").map(|s| s.parse().ok()).unwrap_or(*sizes.last().unwrap()));
-                    }
-                    Some("/font") => {ink=None; if sizes.len()>1 {sizes.pop();}}
-                    Some("ruby") => ruby = token.attr("text").map(|s| (offset,line.text.len(),s)),
-                    Some("/ruby") => if let Some((start,byte,reading)) = ruby.take() {
-                        if start < offset {
-                            line.ruby.push([line.text[byte..].into(),reading.into()]);
-                            line.readings.push(RubySpan {start,end:offset,reading:reading.into()});
-                        }
-                    },
-                    _ => {}
-                }
-            }
-        }
+        offset = render(&mut line,page,offset,false)?;
     }
     let voice = data.get("vo").and_then(|v| v.items().find(|i| i.tag() == Some("vo")));
     if let Some(v) = voice {
@@ -64,7 +108,7 @@ const LANGUAGES: [(&str,&str);3] = [("cn","zh-Hans"),("tw","zh-Hant"),("en","en"
 
 impl ScriptParser for Ast {
     fn parse(&self, name: &str, bytes: &[u8]) -> Result<Option<Script>> {
-        let Some(ast) = std::str::from_utf8(bytes).ok().and_then(lua::ast) else { return Ok(None) };
+        let Some(ast) = std::str::from_utf8(bytes).ok().and_then(|s|lua::ast(s,false)) else { return Ok(None) };
         let mut script = Script {name:name.into(),active:true,..Default::default()};
         // lang_00000 addresses text[1]; the command list controls whether the entry is actually displayed.
         let pool: std::collections::HashMap<_,_> = ast.get("text").into_iter().flat_map(Value::entries)
