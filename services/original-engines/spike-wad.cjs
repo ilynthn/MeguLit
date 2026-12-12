@@ -57,11 +57,16 @@ function japaneseData(dir){
  if(ids.size!==1||ids.has(undefined))return null;
  const [id]=ids;
  const languages=[...new Set(groups.map(g=>g.lang))].sort();
- const unreadable=fs.readdirSync(dir).some(n=>/\.wad$/i.test(n)&&!wadList(path.join(dir,n)));
- const status=languages.includes('ja')?'available':unreadable||languages.includes('other')?'unknown':'missing';
+ // An unclassified auxiliary set cannot veto readable Chinese or English dialogue.
+ // Keep a damaged Japanese candidate inconclusive instead of promising that it is absent.
+ const jp=id+'_data_jp.wad';
+ const uncertain=groups.some(g=>g.lang==='other'&&(path.basename(g.file).toLowerCase()===jp||/\/data\/(?:jp|ja)\/script$/i.test(g.folder)))||
+  fs.readdirSync(dir).some(n=>n.toLowerCase()===jp&&!wadList(path.join(dir,n)));
+ const status=languages.includes('ja')?'available':uncertain||!languages.some(l=>l==='zh'||l==='en')?'unknown':'missing';
+ const remedies=status==='missing'?['japanese-edition','japanese-text-patch']:[];
+ if(status==='missing'&&require('../../core/steam-owned.cjs').steamOf(groups[0].file)?.installed)remedies.unshift('steam-language');
  return {edition:id+'-pc-wad',languages,status,
-  missingPackages:status==='missing'?[id+'_data_jp.wad']:[],
-  remedies:status==='missing'?['japanese-edition','japanese-text-patch']:[]};
+  missingPackages:status==='missing'?[jp]:[],remedies};
 }
 const spikeWad={
  japaneseData,
@@ -73,7 +78,9 @@ const spikeWad={
   return out.sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  unsupported(dir){return japaneseData(dir)?.status==='missing'?'WAD_NO_JAPANESE':'';},
- REASONS:{WAD_NO_JAPANESE:'当前发行包缺少日文剧情文本。「声音的选择」只切换配音。请使用日文版或安装与此版本匹配的日文文本补丁'},
+ unsupportedDetail(dir){const data=japaneseData(dir),intro='当前发行包缺少日文剧情文本。';
+  if(data?.remedies.includes('steam-language'))return intro+'请在 Steam 游戏属性里把语言改成日本語，Steam 会下载 *_jp.wad';
+  return intro+(data?.languages.includes('zh')?'「声音的选择」只切换配音。':'')+'请使用日文版或安装与此版本匹配的日文文本补丁';},
  sources:dir=>[...new Set(sets(dir).filter(s=>s.lang==='ja'||s.lang==='zh').map(s=>s.file))],
  /* strings are paired by index before empty ones are dropped, so a dropped string never shifts the pairing */
  parse(buf){const doc=JSON.parse(buf.toString('utf8'));const keep=doc.ja.map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);

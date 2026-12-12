@@ -87,9 +87,9 @@ export function guideItems(g,locale){
  return {switchItems,restoreItems,onlineItems,sites:g.nothing&&o.state!=='pending'?(g.sites?.lines?.length?{lead:w.sitesLead,lines:g.sites.lines}:{lead:w.sitesEmpty,lines:[]}):null};
 }
 const missingText={
- zh:['此发行包缺少日文文本','「声音的选择」中的「日本語」只切换配音。请使用日文版，或安装与当前发行版匹配的日文文本补丁'],
- en:['Japanese text is missing from this edition','Selecting Japanese under Voice changes only the audio. Use the Japanese edition or a Japanese text patch for this release.'],
- ja:['この版には日本語のテキストがありません','「声音的选择」で「日本語」を選んでも音声しか変わりません。日本語版を使用するか、この版に対応する日本語テキストパッチを導入してください']
+ zh:{title:'此发行包缺少日文文本',voice:'「声音的选择」中的「日本語」只切换配音。',patch:'请使用日文版，或安装与当前发行版匹配的日文文本补丁',steam:'请在 Steam 游戏属性里把语言改成日本語，Steam 会下载 *_jp.wad'},
+ en:{title:'Japanese text is missing from this edition',voice:'Selecting Japanese under Voice changes only the audio. ',patch:'Use the Japanese edition or a Japanese text patch for this release.',steam:'In Steam, open the game’s Properties and set Language to Japanese (日本語). Steam will download *_jp.wad.'},
+ ja:{title:'この版には日本語のテキストがありません',voice:'「声音的选择」で「日本語」を選んでも音声しか変わりません。',patch:'日本語版を使用するか、この版に対応する日本語テキストパッチを導入してください',steam:'Steam のゲームのプロパティで言語を「日本語」に変更してください。Steam が *_jp.wad をダウンロードします'}
 };
 export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,onChanged,openLanguage}){
  if(!host)return;const w=W[locale]||W.zh;let tries=0,timer=0;
@@ -109,9 +109,10 @@ export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,on
  const siteList=lines=>{laws=[];const rows=lines.map(site).join('');const law=[...new Set(laws)];return `<ul class="cn-sites">${rows}</ul>${law.length?`<p class="cn-site-law">${esc(law.join('；'))}</p>`:''}`;};
  const foldKey='megulit.cnGuide.fold.'+id;let folded=false;try{folded=localStorage.getItem(foldKey)==='1';}catch{}
  function paint(g){
-  if(!isCurrent())return;
+  if(!isCurrent()){box.hidden=true;return;}
   if(g?.japaneseData?.status==='missing'){
-   const [title,detail]=missingText[locale]||missingText.en;
+   const {title,voice,patch,steam}=missingText[locale]||missingText.zh;
+   const detail=g.japaneseData.remedies?.includes('steam-language')?steam:(g.japaneseData.languages?.includes('zh')?voice:'')+patch;
    box.hidden=false;box.classList.remove('is-folded');
    box.innerHTML=`<header class="cn-guide-head"><h2>${esc(title)}</h2><p>${esc(detail)}</p><button type="button" class="secondary" data-cn-recheck>${w.recheck}</button></header>`;
    box.querySelector('[data-cn-recheck]').onclick=load;

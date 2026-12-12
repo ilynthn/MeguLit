@@ -4,6 +4,7 @@
    does; one game's fix goes to its seed. */
 module.exports={
  engine:'catsystem2',
+ windowFiles:dir=>['config/startup.xml','config.int','fes.int',...require('node:fs').readdirSync(dir).filter(n=>/^(?:image\d*\.int|.+\.exe)$/i.test(n)).sort()],
  messageWindow:dir=>require('../../../services/original-engines/catsystem2-window.cjs')(dir),
  settings:{
   source:{scriptSemantics:true},

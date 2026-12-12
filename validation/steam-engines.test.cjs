@@ -265,7 +265,8 @@ for(const [title,exe] of [['Danganronpa Trigger Happy Havoc','dr1_data_us.wad'],
   /* 2026-11-14 the owner's install now also has *_jp.wad (Steam language set to 日本語): only the _jp set is Japanese,
      and the game reads only when such a set is there */
   const sets=spike._internal.sets(d),ja=sets.filter(s=>/_jp\.wad$/i.test(s.file));assert.ok(sets.length>=1);let n=0;
-  for(const s of sets){assert.strictEqual(s.lang,ja.includes(s)?'ja':'other');for(const [,r] of s.scripts)n+=(spike._internal.linStrings(r())||[]).length;}
+  for(const s of sets){assert.strictEqual(s.lang,ja.includes(s)?'ja':'en');for(const [,r] of s.scripts)n+=(spike._internal.linStrings(r())||[]).length;}
+  assert.equal(spike.japaneseData(d).status,ja.length?'available':'missing');
   assert.ok(n>40000,String(n));if(ja.length)assert.ok(spike.scenes(d).length>0);else assert.deepStrictEqual(spike.scenes(d),[]);
  });}
 
@@ -284,10 +285,12 @@ test('WAD edition in game details distinguishes Japanese audio from installed te
  assert.deepStrictEqual(result.japaneseData.missingPackages,['dr1_data_jp.wad']);
  assert.deepStrictEqual(result.japaneseData.remedies,['japanese-edition','japanese-text-patch']);
  assert.deepStrictEqual(result.switch,[]);
- assert.doesNotMatch(scenes.unsupportedReason(dir).detail,/Steam/);
+ assert.match(scenes.unsupportedReason(dir).detail,/声音的选择/);
  put(dir,{'extra.wad':wad({'Dr1/data/us/script/intro.lin':lin(['雨が降る','帰ろう'])})});
  assert.strictEqual(guide().japaneseData?.status,'available');
  assert.deepStrictEqual(guide().japaneseData.missingPackages,[]);
+ const bilingual=require('../services/cn-version-guide.cjs').guide(db,dir,'1',{brief:'unknown',online:false,languages:{current:'zh'},blocked:false,restore:{}});
+ assert.equal(bilingual.chinese,true);assert.equal(bilingual.japaneseData.status,'available');
  fs.unlinkSync(path.join(dir,'extra.wad'));
  put(dir,{'extra.wad':wad({'Dr1/data/jp/script/x.lin':Buffer.from('bad')})});
  assert.notEqual(guide().japaneseData?.status,'missing');
@@ -304,4 +307,20 @@ test('the Japanese data API separates DR2 from DR1 even when both executables ha
   missingPackages:['dr2_data_jp.wad'],remedies:['japanese-edition','japanese-text-patch']});
  put(dir,{'another.wad':wad({'Dr1/data/us/script/e00.lin':lin(['おはよう'])})});
  assert.equal(japaneseData(dir),null);
+});
+test('only an installed Steam WAD offers the language download, even with an extra unclassified group',t=>{
+ const root=tmp('wad-steam-');t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const dir=path.join(root,'steamapps','common','Game');
+ const {japaneseData}=require('../services/game-language.cjs');
+ put(dir,{'steam_appid.txt':'123','dr1_data_us.wad':wad({'Dr1/data/us/script/intro.lin':lin(['Good morning'])})});
+ assert.equal(japaneseData(dir).status,'missing');
+ assert.ok(!japaneseData(dir).remedies.includes('steam-language'));
+ put(root,{'steamapps/appmanifest_123.acf':'"appid" "123"\n"installdir" "Game"'});
+ assert.equal(japaneseData(dir).remedies[0],'steam-language');
+ assert.match(scenes.unsupportedReason(dir).detail,/Steam.*日本語.*\*_jp\.wad/);
+ put(dir,{'other.wad':wad({'Dr1/data/extra/script/index.lin':lin(['...'])})});
+ assert.equal(japaneseData(dir).status,'missing');
+ put(dir,{'dr1_data_jp.wad':wad({'Dr1/data/us/script/intro.lin':lin(['おはよう'])})});
+ assert.equal(japaneseData(dir).status,'available');
+ assert.deepEqual(japaneseData(dir).remedies,[]);
 });

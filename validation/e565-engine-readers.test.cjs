@@ -332,7 +332,10 @@ test('cached unknown NW.js entries recover the Tyrano engine and dialogue on lib
  const dir=tmp(t),exe=path.join(dir,'Story.exe');
  F.writeTree(dir,{'Story.exe':Buffer.concat([Buffer.from('MZ'),F.zip({'tyrano/tyrano.js':'//','data/scenario/first.ks':'今日は雨です。[p]\n'})]),'nw.pak':'x'});
  const entry={dir,exe,source:'manual',engine:'',hook:'unknown'};
+ const detect=t.mock.method(require('../services/original-engines/registry.cjs').ENGINES.find(e=>e.name==='TyranoScript'),'test');
  const game=library.playableGame(entry);
+ assert.equal(library.playableGame(entry).engine,'TyranoScript');assert.equal(detect.mock.callCount(),1);
+ detect.mock.restore();
  assert.deepEqual([game.engine,game.hook],['TyranoScript','supported']);
  assert.deepEqual(scenes.read('tyrano',dir)[0].lines,['今日は雨です。']);
  assert.equal(library.playableGame({...entry,hook:'verified'}).hook,'verified');

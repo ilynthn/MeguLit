@@ -222,19 +222,20 @@ function guide(db,root,id,options={}){
  const safe=(f,d=null)=>{try{return f();}catch{return d;}};
  const japaneseData=require('./game-language.cjs').japaneseData(dir);
  if(japaneseData?.status==='missing')return {chinese:japaneseData.languages.includes('zh'),japaneseData,switch:[],restore:[]};
- if(japaneseData?.status==='available')return {chinese:false,japaneseData,reason:'HANDLED'};
+ const evidence=japaneseData?{japaneseData}:{};
  const brief=options.brief??safe(()=>require('./original-text.cjs').brief(root,String(id)),'unknown');
- if(handled(dir,brief))return {chinese:false,reason:'HANDLED'};
+ if(handled(dir,brief))return {...evidence,chinese:false,reason:'HANDLED'};
  const languages=options.languages??safe(()=>require('./game-language.cjs').inspect(db,String(id),root));
- if(languages?.confirmedJapanese)return {chinese:false,reason:'HANDLED'};
+ if(languages?.confirmedJapanese)return {...evidence,chinese:false,reason:'HANDLED'};
  /* A standalone launcher pair intentionally has no file swap. Only fall back when inspection itself failed. */
  const swap=languages?languages.swap:safe(()=>swapMod.status(root,String(id),dir,exe,lib.engine));
  const blocked=options.blocked??safe(()=>require('./game-language.cjs').originalExecutable(db,String(id),root).blocked,false);
  const translatedOnly=safe(()=>require('../core/japanese-import.cjs').translatedOnly(dir,exe),false);
  const signals=chineseSignals({exe,title:row.title,lib,brief,blocked,translatedOnly,swap});
+ if(japaneseData?.status==='available'&&languages?.current==='zh'&&japaneseData.languages.includes('zh')&&!signals.includes('content-zh'))signals.push('content-zh');
  /* a name alone is weak: a Japanese script read from the game wins */
  const chinese=signals.length>0&&!(signals.length===1&&signals[0]==='folder-name'&&brief!=='needs-japanese');
- if(!chinese)return {chinese:false,signals};
+ if(!chinese)return {...evidence,chinese:false,signals};
  const appid=String(lib.appid||'')||safe(()=>require('../core/library.cjs').steamAppidFor(exe),'');
  const vndbId=String(original.vndbManual||lib.vndbId||'');
  const restoreState=options.restore??safe(()=>require('../core/japanese-restore.cjs').detect(dir));
@@ -245,7 +246,7 @@ function guide(db,root,id,options={}){
  restore.found=restore.found.filter(x=>x.kind!=='nearby'||!libraryChinese(x.path));
  const net=online(root,{vndbId,appid},options);
  const {job,...netPublic}=net;
- const result={chinese:true,signals,gameDir:dir,executable:exe,appid,vndbId,
+ const result={...evidence,chinese:true,signals,gameDir:dir,executable:exe,appid,vndbId,
   /* 2026-12-10 发行版混用: the record's appid can be the work's Steam page (game enrichment takes it from VNDB for any copy); Steam's
      language steps are for the copy Steam installed only, by Steam's own install record */
   switch:scanSwitch(dir,{exe,appid:safe(()=>require('../core/library.cjs').steamAppidFor(exe),'')}),restore:restore.found,patchActive:restore.patchActive,online:netPublic,sites:sites(root,options)};

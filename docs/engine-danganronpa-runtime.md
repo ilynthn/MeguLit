@@ -74,6 +74,6 @@ Earlier MeguLit candidate `c4e1e72e` supplies measured executable excerpts and t
 
 - `edition` 为 `dr1-pc-wad` 或 `dr2-pc-wad`，由 AGAR 目录里的 Dr1、Dr2 剧本路径决定。没有识别到剧情组或两作混放时返回 `null`
 - `languages` 由各组 LIN 正文抽样推断。配音、键位资源、程序名、目录里的语言代码及 drlanguage.txt 均不能证明日文剧情存在
-- `status` 为 `available`、`missing` 或 `unknown`。有日文剧情时为 available。无法读取或判断时不推荐补包。抽样不能证明每一章的语言
-- 仅 missing 给出 `missingPackages` 和 `remedies`。前者是缺失的日文剧情资源对应的标准包名（dr1_data_jp.wad 或 dr2_data_jp.wad），同名空壳不能满足要求。后者为两种任选其一的补齐方式，`japanese-edition` 表示日文版，`japanese-text-patch` 表示适配当前发行版的日文文本补丁。它们不表示已找到可用的下载源
+- `status` 为 `available`、`missing` 或 `unknown`。有日文剧情时为 available。只有未分类的剧本、日文包损坏或日文目录无法读出语言时不推荐补包。额外的未分类辅助组不影响已识别的中英文剧情。抽样不能证明每一章的语言
+- 仅 missing 给出 `missingPackages` 和 `remedies`。前者是缺失的日文剧情资源对应的标准包名（dr1_data_jp.wad 或 dr2_data_jp.wad），同名空壳不能满足要求。后者按安装来源列出可选方式。Steam 安装清单与当前目录匹配时，首选 steam-language，即在 Steam 游戏属性中将语言改为日本語，由 Steam 下载 `*_jp.wad`。单独的 appid 或作品资料不能触发这项建议。非 Steam 中文包另说明启动器的配音选项。`japanese-edition` 表示日文版，`japanese-text-patch` 表示适配当前发行版的日文文本补丁。它们不表示已找到可用的下载源
 - 这是剧情文本可用性判断。上面的私测钩子另有精确版本及键位包要求，本接口不会启用它

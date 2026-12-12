@@ -83,11 +83,16 @@ function findVariants(root){
 }
 // Imported games can predate support for their container. Refresh only unknown
 // entries, preserving an actual successful binding and the user's chosen program.
+const refreshedEngines=new WeakMap();
 function refreshEngine(g){
  if(g.engine||g.missing||!g.exe||!fs.existsSync(g.exe))return g;
  const dir=path.dirname(g.exe);
  if(!fs.existsSync(path.join(dir,'nw.pak'))&&!fs.existsSync(path.join(dir,'nw.dll')))return g;
- const engine=engineOf(dir);
+ const {stat}=require('../services/original-engines/file-key.cjs');
+ const stamp=[g.exe,stat(dir),stat(g.exe),stat(path.join(dir,'package.nw'))].join('|');
+ let hit=refreshedEngines.get(g);
+ if(hit?.stamp!==stamp){hit={stamp,engine:engineOf(dir)};refreshedEngines.set(g,hit);}
+ const {engine}=hit;
  return engine?{...g,engine:engine.name,hook:g.hook==='verified'?'verified':hookState(engine)}:g;
 }
 function playableGame(g){
