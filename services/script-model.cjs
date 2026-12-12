@@ -64,6 +64,11 @@ function optionsFor(id,profile,session,exe){
 // A resource can be inspected offline even when no instruction displays
 // it. Only callers of read() request this extra scope.
 const resourceReaders = new Set(['vgprompter','re-pak','spike-wad','drv3']);
+// These engines expose additional fields through an explicit read only.
+const fieldReaders = new Set([
+  'advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak',
+  'vnmaker','ddsystem','wolf','exhibit','arcg',
+]);
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
   const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':
@@ -172,7 +177,7 @@ function read(root, exe, id, profile) {
   return load({root,exe,id,snapshot:session?.snapshot,
     options:resourceReaders.has(id)?{resources:true}:
       id==='naninovel'?{...options,exactRid:true}:
-      ['advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak','vnmaker','ddsystem','wolf','exhibit'].includes(id)?{...options,fields:true}:options}).model;
+      fieldReaders.has(id)?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

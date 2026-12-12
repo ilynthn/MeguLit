@@ -119,8 +119,9 @@ function pageFields(bytes,pos,parts,line,face){
 
 /* A displayed page starts with command 07 and ends with 0A. Command 09 adds
    one wrapped text fragment. The 40 terminator separates scripts from tables. */
-function parse(bytes,{deadline=Infinity,voices,name}={}){
+function parse(bytes,{deadline=Infinity,voices,name,flow}={}){
  const out=scenario(name),sceneLabels=[];
+ const trace=name&&flow?flow.reader(bytes,out.result().model,fields):null;
  let page=null,checkAt=0,voice=null,speaker='',face=null,pos=0,menu=null;
  function flush(){
   if(menu)out.select(menu.pos,menu.options);
@@ -135,7 +136,9 @@ function parse(bytes,{deadline=Infinity,voices,name}={}){
   const next=at+width;
   if(width<2||next>bytes.length)break;
   // 2E condition blocks guard individual options in the same menu.
-  if(opcode!==0x24&&opcode!==0x2e)flush();
+  const endMenu=trace&&opcode===0x2e&&width===3&&bytes[at+2]===5;
+  if(endMenu||opcode!==0x24&&opcode!==0x2e)flush();
+  trace?.command(at,opcode,next);
   if(opcode===0x40){
    if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline)){
     const result=out.result();
@@ -227,8 +230,9 @@ const companion=file=>file.replace(SCB,'.vpk');
 function semanticSources(dir){
  return sources(dir).flatMap(f=>[f,companion(f)]);
 }
-function semanticScenes(dir){
- return engine.scenes(dir,{semantic:true}).map(s=>s.parse().model);
+function semanticScenes(dir,root,options){
+ const fields=options?.fields===true&&!options.live;
+ return engine.scenes(dir,{semantic:true,fields}).map(s=>s.parse().model);
 }
 
 const engine={
@@ -236,8 +240,9 @@ const engine={
  hint:'*.scb (ARCG)',
  archives:()=>[],
  sources,
- scenes(dir,{deadline=Infinity,semantic=false}={}){
+ scenes(dir,{deadline=Infinity,semantic=false,fields=false}={}){
   const scenes=[];
+  const flow=semantic&&fields?require('./arcg-branches.cjs'):null;
   for(const file of sources(dir,deadline)){
    if(expired(deadline))break;
    const size=kit.size(file);
@@ -246,11 +251,19 @@ const engine={
    try{bytes=kit.readAt(file,0,size);}catch{continue;}
    let voices;
    if(semantic)try{voices=voiceIndex(companion(file));}catch{voices=new Map();}
+   // A time budget may interrupt the archive. Never expose a partial
+   // label table or allow a later duplicate to validate an earlier link.
+   const archive=flow?.archive(),pending=archive?[]:scenes;
    for(const {name,offset,size:entrySize} of entries(bytes,deadline)){
     if(expired(deadline))return scenes;
-    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline,voices,name:semantic?name:null});
+    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline,voices,name:semantic?name:null,flow});
+    archive?.member(name,result.model);
     if(expired(deadline))return scenes;
-    if(result.lines.length||result.choices?.length)scenes.push({name,parse:()=>result});
+    if(result.lines.length||result.choices?.length||flow&&result.model?.records.length)pending.push({name,parse:()=>result});
+   }
+   if(archive){
+    archive.finish();
+    for(const member of pending)scenes.push(member);
    }
   }
   return scenes;
