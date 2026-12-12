@@ -33,10 +33,10 @@ const walk=(dir,depth,out=[])=>{for(const e of list(dir)){const f=path.join(dir,
 /* ---- archives ------------------------------------------------------------------------------------------------------------ */
 const ARCHIVE=/\.(zip|7z|rar)$|\.7z\.001$|\.part0*1\.rar$/i,LATER_PART=/\.part0*([2-9]|\d{2,})\.rar$|\.7z\.(?!001)\d{3}$/i;
 function archives(dir,depth=2){return walk(dir,depth).filter(f=>ARCHIVE.test(f)&&!LATER_PART.test(f));}
-function sevenZip(env=process.env,exists=fs.existsSync){for(const f of [env.MEGULIT_7Z,'C:\\Program Files\\7-Zip\\7z.exe','C:\\Program Files (x86)\\7-Zip\\7z.exe',env.LOCALAPPDATA&&path.join(env.LOCALAPPDATA,'Programs','7-Zip','7z.exe')])if(f&&exists(f))return f;return '';}
+const {sevenZip,defaultPassword}=require('../../core/seven-zip.cjs');
 /* -> {ok, how, why} */
 function unpack(file,dest,{run=spawnSync,seven=sevenZip()}={}){fs.mkdirSync(dest,{recursive:true});
- if(seven){for(const pw of ['','otoame']){const r=run(seven,['x','-y','-p'+pw,'-o'+dest,file],{encoding:'utf8',windowsHide:true,timeout:3600000});if(r.status===0)return {ok:true,how:'7z'+(pw?' -p'+pw:'')};}
+ if(seven){for(const pw of ['',defaultPassword]){const r=run(seven,['x','-y','-p'+pw,'-o'+dest,file],{encoding:'utf8',windowsHide:true,timeout:3600000});if(r.status===0)return {ok:true,how:'7z'+(pw?' -p'+pw:'')};}
   return {ok:false,why:'7z 解不开 '+path.basename(file)+'（密码不是 otoame 或包坏了）'};}
  if(/\.(part\d+\.rar|7z\.\d{3})$/i.test(file))return {ok:false,why:'分卷包 '+path.basename(file)+' 要 7-Zip（没装，设 MEGULIT_7Z）'};
  /* Windows' own bsdtar (System32), never a GNU tar earlier on PATH (Git Bash), which reads no zip / 7z / rar */

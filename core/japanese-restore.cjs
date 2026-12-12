@@ -83,6 +83,7 @@ function shownJapanese(jp,old){const i=jp.indexOf('／');return i>0&&!/[\/／]/.
 function datDir(gameDir){const d=path.join(gameDir,'dat');return fs.existsSync(d)&&fs.readdirSync(d).some(f=>/\.dbs$/i.test(f))?d:'';}
 
 function safeFile(root,...parts){
+ if(require('./save-path.cjs').protectedPath(path.join(...parts)))throw Error('SIGLUS_BACKUP_CONFLICT');
  const file=require('../services/embedded-japanese.cjs')._internal.target(root,path.join(...parts));
  if(fs.existsSync(file)&&!fs.lstatSync(file).isFile())throw Error('SIGLUS_BACKUP_CONFLICT');
  return file;
@@ -169,7 +170,7 @@ function yurisApply(gameDir,plan){
 }
 function yurisRestore(gameDir,manifest){
  const backup=path.join(gameDir,BACKUP_DIR,'yuris'),skipped=[];let restored=0;
- for(const e of manifest.files){const keep=path.join(backup,e.file),target=path.join(gameDir,e.file);
+ for(const e of manifest.files){if(!/^update\d*\.ypf$/i.test(e.file)||require('./save-path.cjs').protectedPath(e.file)){skipped.push(e.file);continue;}const keep=safeFile(backup,e.file),target=safeFile(gameDir,e.file);
   if(!fs.existsSync(keep)||fs.existsSync(target)){skipped.push(e.file);continue;}fs.renameSync(keep,target);restored++;}
  if(!skipped.length)fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});
  return {restored,skipped};

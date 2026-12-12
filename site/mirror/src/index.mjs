@@ -27,7 +27,7 @@ export default {
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('method not allowed', { status: 405 });
 
-    if (path === '/latest.json' || path === '/releases.json' || path === '/adapt-components.json') {
+    if (path === '/latest.json' || path === '/releases.json' || path === '/adapt-components.json' || path === '/japanese-data.json') {
       const obj = await env.BUCKET.get(path.slice(1));
       if (!obj) return json({ error: 'not synced yet' }, 0, 503);
       return new Response(request.method === 'HEAD' ? null : obj.body, {
