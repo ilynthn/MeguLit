@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 (owner, three light-theme screenshots: book detail, history, Anki review): the light theme, checked page by page.
+   Everything here is under :root[data-theme=light] or html[data-theme=light], so the dark and black themes do not change.
+   Ink roles (all >= 4.5:1 on the light paper #f5ede2 and on the panels; tertiary >= 4.5 on paper, >= 3 on the darkest tint):
+     --ink-1 body text · --ink-2 secondary text · --ink-3 small captions · --ink-gold numbers and kickers · --ink-red links and marks
+   Older token families (--g-*, --t-*, --mgc-*, --lb-*, --ak-*, --nv-cat-*) read these, so a page that uses its tokens follows
+   without a rule of its own; the rules below cover places that wrote a dark-theme colour by hand. Loaded last. */
+:root{--ink-1:var(--text,#f1e0d2);--ink-2:var(--muted,#b49c8e);--ink-3:#9a857a;--ink-gold:var(--gold-accent,#edb56e);--ink-red:#e8707b}
+:root[data-theme=light]{
+ --ink-1:#2a1a1a;--ink-2:#5a4640;--ink-3:#6b564d;--ink-gold:#6e4a14;--ink-red:#9a1f2a;
+ --muted:var(--ink-2);--g-t2:var(--ink-2);--g-t3:var(--ink-3);--t-text-2:var(--ink-2);--t-label-color:var(--ink-2);
+ --g-gold:var(--ink-gold);--gold-accent:#8a5a24;--lb-gold:var(--ink-gold);--lb-ink-3:var(--ink-3);--t-gold:var(--ink-gold);
+ --mgc-ink-3:var(--ink-3);--mgc-red-ink:var(--ink-red);
+ --nv-cat-gold:var(--ink-gold);
+ /* the light top bar: warm paper glass, tinted a little by the personal bar colour (--g-bar, set from the preferences) */
+ --bar-light-top:color-mix(in srgb,var(--g-bar,#1a1110) 4%,#fdf9f4);--bar-light-bottom:color-mix(in srgb,var(--g-bar,#1a1110) 7%,#f4eadf);
+}
+
+/* ---------- top bar ---------- */
+html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not(#l7):not(#l8):not(#l9):not(#l10):not(#l11):not(#l12):not(#l13):not(#l14):not(#l15){
+& .app-frame .titlebar{background:linear-gradient(var(--bar-light-top),var(--bar-light-bottom))!important;color:var(--ink-1);--t1:var(--ink-1);--t2:var(--ink-2);
+ box-shadow:0 1px 0 rgba(60,30,30,.08),0 6px 18px -12px rgba(60,30,20,.35)}
+& .titlebar::after{background:linear-gradient(to right,transparent 0,color-mix(in srgb,#a8743a 45%,transparent) calc(var(--logo-x) - 30px),color-mix(in srgb,#a8743a 26%,transparent) calc(var(--logo-x) + 120px),rgba(60,30,30,.1) 420px,rgba(60,30,30,.1) 100%)}
+/* the cream "Megu" is drawn for a dark bar: a hairline of the logo's own cocoa keeps its letters on the paper */
+& .brand-logo{filter:drop-shadow(0 0 .5px #301919) drop-shadow(0 0 .5px #301919) drop-shadow(0 0 5px rgba(208,91,52,.16))!important}
+& .titlebar .nav-history{background:rgba(60,30,30,.06)!important}
+& .titlebar :is(.top-tab,.nav-step,.window-action){color:var(--ink-2)!important}
+& .titlebar :is(.top-tab:hover,.top-tab[aria-current=page]){color:var(--ink-1)!important}
+& .titlebar .top-tab[aria-current=page]{font-weight:600}
+& .titlebar .top-tab[aria-current=page]::after{background:#a8743a!important}
+& .titlebar :is(.nav-step:hover:not(:disabled),.window-action:hover){background:rgba(60,30,30,.07)!important;color:var(--ink-1)!important}
+& .titlebar .window-action[data-window=close]:hover{background:#c42b1c!important;color:#fff!important}
+& .titlebar-end .top-tabs-util::after,& .titlebar .top-sep{background:rgba(60,30,30,.18)!important}
+& .top-me{color:var(--ink-1)!important}
+& .top-me:hover{background:rgba(60,30,30,.06)!important}
+& .top-me-name{color:var(--ink-1)!important}
+
+/* ---------- the second-level tabs under the top bar (学习, 历史, 社区 …): part of the bar, not a white card floating on the page ---------- */
+& body .main>.tabs{background:linear-gradient(var(--bar-light-bottom),color-mix(in srgb,var(--bar-light-bottom) 88%,transparent))!important;
+ border:1px solid rgba(60,30,30,.1)!important;border-top:0!important;box-shadow:0 8px 20px -14px rgba(60,30,20,.35)!important;
+ -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
+& body .main[data-page=learning]>.tabs{background:linear-gradient(var(--bar-light-bottom),color-mix(in srgb,var(--bar-light-bottom) 92%,transparent))!important}
+& body .main>.tabs>button{color:var(--ink-2)!important}
+& body .main>.tabs>button:is(:hover,.active,[aria-selected=true],[aria-current=page]){color:var(--ink-1)!important}
+
+/* ---------- small grey, gold and cream ink written for dark glass ---------- */
+& body .history-day :is(span,small,p){color:var(--ink-2)!important}
+& body .u-status{color:var(--ink-2)!important}
+& body .u-status::before{background:rgba(60,30,30,.35)!important}
+& body .u-status[data-state=error]{color:var(--ink-red)!important}
+& body .seed-points dt,& body .pv-facts dt,& body .pv-tag{color:var(--ink-gold)!important}
+& body .pv-real-note,& body .sp-cap,& body .sc-stage-cap small{color:var(--ink-3)!important;opacity:1!important}
+& body .gm-link,& body .pv-mode-foot .gm-link{color:var(--ink-red)!important}
+& body .lib-field .game-caption,& body .lib-field .game-caption .mq{opacity:1!important}
+& body .cover-frame .hero-placeholder .ph-title{opacity:1!important}
+& body .nv-kinds .nv-tool{color:var(--ink-2)!important}
+& body .nv-kinds .nv-tool[aria-pressed=true]{color:var(--ink-gold)!important}
+& body .nv-kinds small{opacity:1!important}
+
+/* ---------- book detail ---------- */
+& body .nv-book-detail .nv-detail-eyebrow :is(.nv-detail-facts,.nv-category-lead,span){color:var(--ink-gold)!important;opacity:1!important}
+& body .nv-book-detail .nv-detail-author{color:var(--ink-2)!important}
+& body .nv-book-detail .nv-category-tags>*{color:var(--ink-2)!important;border-color:rgba(60,30,30,.22)!important;background:rgba(255,255,255,.55)!important}
+& body .nv-book-detail .nv-category-edit :is(label>span,.nv-category-note){color:var(--ink-2)!important}
+& body .nv-book-detail .nv-category-edit .select-trigger{color:var(--ink-1)!important;border-color:rgba(60,30,30,.22)!important;background:rgba(255,255,255,.7)!important}
+& body .nv-book-detail .nv-detail-actions>button{border-color:var(--mgc-btn-line)!important;background:var(--mgc-btn-fill)!important;color:var(--ink-1)!important;
+ box-shadow:inset 0 1px 0 #fff,0 6px 16px -8px rgba(60,30,20,.3)!important}
+& body .nv-book-detail .nv-detail-actions>button:hover:not(:disabled){border-color:color-mix(in srgb,#a8232f 50%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,#a8232f 14%,#fff),color-mix(in srgb,#a8232f 6%,#fff))!important}
+& body .nv-book-detail .nv-detail-actions>.nv-primary{border-color:color-mix(in srgb,#a8232f 48%,transparent)!important;
+ background:linear-gradient(180deg,color-mix(in srgb,#a8232f 15%,#fff),color-mix(in srgb,#a8232f 7%,#fff8f3))!important;color:#7d1820!important;
+ box-shadow:inset 0 1px 0 #fff,0 0 0 1px color-mix(in srgb,#a8232f 8%,transparent),0 8px 20px -8px color-mix(in srgb,#a8232f 45%,transparent)!important}
+& body .nv-book-detail .nv-detail-actions>.nv-primary:hover:not(:disabled){background:linear-gradient(180deg,color-mix(in srgb,#a8232f 22%,#fff),color-mix(in srgb,#a8232f 11%,#fff))!important}
+& body .nv-book-detail .nv-detail-actions>.nv-primary[data-nv-at]::after{color:#7d1820!important;border-left-color:color-mix(in srgb,#7d1820 30%,transparent)!important}
+& body .nv-book-detail .nv-detail-actions>.nv-ghost[data-armed="1"]{border-color:#a8232f!important;color:#9a1f2a!important}
+& body .nv-file-row :is(.nv-file-label,.nv-file-path){color:var(--ink-2)!important}
+
+/* ---------- Anki review: the offline note ---------- */
+& body .review-page #review-content>.review-card:has([data-reconnect]){background:linear-gradient(165deg,rgba(255,252,248,.92),rgba(250,243,236,.86))!important;box-shadow:inset 0 0 0 1px rgba(60,30,30,.1),0 18px 40px -26px rgba(60,30,20,.4)!important}
+& body .review-page #review-content>.review-card:has([data-reconnect]) :is(p.muted,[data-anki-reason]){color:var(--ink-2)!important}
+
+/* ---------- dialogs: the goal / level picker is a light sheet with dark ink ---------- */
+& body .lv-dialog{background:var(--mgc-dlg-glow),var(--mgc-dlg-fill)!important;border-color:var(--mgc-dlg-line)!important;color:var(--ink-1)!important}
+& body .lv-dialog :is(.lv-kicker,.lv-lead,small){color:var(--ink-2)!important}
+& body .lv-dialog.lg-dialog .lg-goal{background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.55))!important;box-shadow:inset 0 0 0 1px rgba(60,30,30,.14)!important}
+& body .lv-dialog.lg-dialog .lg-goal :is(b,small){color:var(--ink-1)!important}
+& body .lv-dialog.lg-dialog .lg-goal small{color:var(--ink-2)!important}
+}
+
+/* ---------- second audit: secondary ink on photos, the calendar's busiest days ---------- */
+html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not(#l7):not(#l8):not(#l9):not(#l10):not(#l11):not(#l12):not(#l13):not(#l14):not(#l15){
+ /* 关于: small grey and gold text sits on the background photo through a thin veil */
+ & body .ab{--ab-t3:var(--ink-2);--ab-gold:var(--ink-gold)}
+ /* 空状态 asides (例句, 单词) */
+ & body{--es-ink-3:var(--ink-2)}
+ /* 游戏详情 tabs over a photo: the resting tabs take body ink; the chosen one keeps its red bar */
+ & body .main .detail-tabs>button:not([aria-selected=true]):not(.active){color:var(--ink-1)!important}
+ /* 统计 calendar: the cream day numbers need the darkest step a shade deeper on paper */
+ & body .stg-cal .l4{background:color-mix(in srgb,var(--accent) 86%,#000 14%)}
+ /* 设置 → Anki 制卡 preview: the 游戏截图 chip is a dark picture swatch; its words take the cream ink they had in the dark theme */
+ & body .main .settings-content .pv-shot{color:#f6ece2}
+ /* the live preview's 「正在调：…」 tag: the gold ink, not the lighter gold accent */
+ & body .main .settings-content .sp-preview .sp-focus{color:var(--ink-gold)!important}
+}
+
+/* ---------- both themes: the Anki offline note is a note, not a page-high empty board ---------- */
+html:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not(#l7):not(#l8):not(#l9):not(#l10):not(#l11):not(#l12):not(#l13):not(#l14):not(#l15) body .review-page #review-content>.review-card:has([data-reconnect]){
+ flex:0 0 auto!important;align-self:center!important;width:min(720px,100%)!important;margin:auto 0!important;padding:40px 48px!important;box-sizing:border-box}

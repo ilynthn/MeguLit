@@ -100,8 +100,8 @@ for(const[key,zh,en,ja,min,max]of [['x','文字框横向位置','Reader horizont
 field('speech','aivisUrl','语音服务地址','Speech service URL','音声サービスのアドレス');num('speech','aivisSpeaker','话者样式 ID','Speaker style ID','話者スタイル ID',0,2147483647);num('speech',
  'aivisSpeed','语速','Speech speed','話速',.5,2,.05);num('speech','aivisVolume','音量','Volume','音量',0,1,.05);bool('speech','aivisGpu','显卡加速','GPU acceleration','GPU アクセラレーション');
  bool('speech','aivisAutoSpeak','点读或选中后自动朗读','Read aloud after a lookup or selection','クリック・選択後に自動で読み上げ');
-field('anki','ankiUrl','AnkiConnect 地址','AnkiConnect URL','AnkiConnect アドレス');field('anki','ankiDeck','制卡牌组','Mining deck','単語登録先デッキ');field('anki','ankiModel',
- '制卡笔记类型','Mining note type','単語登録のノートタイプ');field('anki','ankiPath','Anki 程序路径','Anki executable','Anki 実行ファイル');bool('anki','ankiAutoStart','随 MeguLit 启动 Anki',
+field('anki','ankiUrl','AnkiConnect 地址','AnkiConnect URL','AnkiConnect アドレス');field('anki','ankiDeck','卡片存进哪个单词本','Word book for new cards','カードを入れる単語帳');field('anki','ankiModel',
+ '卡片模板（正反面长什么样）','Card template (what the front and back show)','カードのテンプレート（表と裏の見た目）');field('anki','ankiPath','Anki 程序路径','Anki executable','Anki 実行ファイル');bool('anki','ankiAutoStart','随 MeguLit 启动 Anki',
  'Start Anki with MeguLit','MeguLit と一緒に Anki を起動');bool('anki','ankiAutoClose','退出 MeguLit 时关闭由它启动的 Anki','Close Anki on exit if MeguLit started it','MeguLit が起動した Anki を終了時に閉じる');
  bool('anki','ankiHidden','隐藏 Anki 窗口（不占任务栏）','Hide the Anki window (no taskbar entry)','Anki のウィンドウを隠す（タスクバーに出さない）');bool('anki','ankiAudio','卡片附带语音','Attach audio',
  'カードに音声を付ける');bool('anki','ankiGameMedia','优先游戏原声与截图','Prefer game audio and screenshot','ゲーム音声と画像を優先');bool('anki','ankiVoiceIsolate','游戏录音去掉背景音乐','Remove the music from recorded game voices',

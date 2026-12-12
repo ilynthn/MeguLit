@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 (owner, 设置 → 游戏中 → 游戏内面板: 「这里设置太难用了 全被盖住了」; 文字与注音 and 读取与显示 the same): the live preview
+   pinned over the settings took two thirds of the window and hid every row that scrolled under it. On a wide page the settings scroll on
+   the left and the preview stays on the right, about 40% wide; on a narrow one it sits above the settings and scrolls away with them,
+   unless 「固定预览」 pins it (settings-preview.js). Nothing is ever drawn over a setting. */
+@media (min-width:1280px){
+ html:not(#pl1):not(#pl2):not(#pl3):not(#pl4):not(#pl5):not(#pl6):not(#pl7):not(#pl8):not(#pl9):not(#pl10):not(#pl11):not(#pl12):not(#pl13):not(#pl14) body .main .settings-content #advanced-settings-form:has(>.sp-preview){
+  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(360px,40%);column-gap:28px;row-gap:0;align-items:start;
+  &>*{grid-column:1;min-width:0}
+  &>.sp-preview{grid-column:2!important;grid-row:1 / span 80!important;align-self:start;position:sticky!important;top:var(--sp-top,28px)!important;margin:0!important;
+   max-height:calc(100vh - var(--sp-top,28px) - 96px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;box-shadow:inset 0 0 0 1px var(--mgc-line),0 16px 30px -22px rgba(0,0,0,.6)!important}
+  &>.sp-preview .sp-pin{display:none}
+  /* the head wraps instead of pushing its buttons out of a narrow column */
+  &>.sp-preview .sp-head{flex-wrap:wrap;row-gap:6px}
+ }
+}
+html:not(#pl1):not(#pl2):not(#pl3):not(#pl4):not(#pl5):not(#pl6):not(#pl7):not(#pl8):not(#pl9):not(#pl10):not(#pl11):not(#pl12):not(#pl13):not(#pl14) body .main .settings-content .sp-preview{
+ &:not([data-pinned]){position:relative!important;top:auto!important}
+ & .sp-pin{pointer-events:auto;height:26px;margin-left:6px;font-size:12px}
+}
+/* beside the preview the settings column is narrower: switch cards and side-by-side cells go two to a row */
+@media (min-width:1280px) and (max-width:1760px){
+ html:not(#pl1):not(#pl2):not(#pl3):not(#pl4):not(#pl5):not(#pl6):not(#pl7):not(#pl8):not(#pl9):not(#pl10):not(#pl11):not(#pl12):not(#pl13):not(#pl14) body .main .settings-content #advanced-settings-form:has(>.sp-preview) :is(.sc-tiles,.sc-cells){--sc-cols:2!important}
+}

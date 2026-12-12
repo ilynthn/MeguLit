@@ -15,6 +15,21 @@ const nativeScopes=new Set(['lookup','study','reader']);
 const nativeDefaults=require('./native-defaults.cjs');
 const getPath=(obj,key)=>key.split('.').reduce((value,k)=>value?.[k],obj);
 function setPath(obj,key,value){const parts=key.split('.');let parent=obj;for(const part of parts.slice(0,-1)){if(!parent[part]||typeof parent[part]!=='object')parent[part]={};parent=parent[part];}parent[parts.at(-1)]=value;}
+/* the name of a game's own settings: the library title, the name stored with them, the seed's work name or the program file's name
+   (data/config/exe-hashes.json remembers the path that gave the key), else its folder; '' rather than the key when nothing is known */
+const GENERIC_EXE=/^(game|start|launch(er)?|main|play|setup|config|app|exe|run|bgi|siglusengine|reallive|advhd|rpg_rt|nscr|onscripter|krkr|kirikiri2?|tvp|malie|cs2|artemis|system|engine|nw|electron|unity|player)$/i;
+const hexName=name=>/^[0-9a-f]{8,64}$/i.test(name);
+function profileName(root,key,entry,game){
+ const title=String(game?.title||'').trim();if(title&&!hexName(title))return title;
+ const own=String(entry?.name||'').trim();if(own&&!hexName(own))return own;
+ const known=readJSON(path.join(root,'data','config','exe-hashes.json')),statKey=Object.keys(known).find(k=>String(known[k]).toLowerCase()===key);
+ /* the remembered path is lower case: the file's own spelling when it is still there */
+ let executable=statKey?statKey.split('|')[0]:'';if(!executable)return '';try{executable=fs.realpathSync.native(executable);}catch{}
+ const T=require('../core/library-title.cjs'),parts=executable.split(/[\\/]+/).filter(Boolean),folder=parts.at(-2)||'';
+ let seed='';try{seed=T.seedTitle({executable,title:folder,exeSha256:key});}catch{}if(seed)return seed;
+ const exe=(parts.at(-1)||'').replace(/\.exe$/i,'');if(exe&&!GENERIC_EXE.test(exe)&&!hexName(exe))return exe;
+ return hexName(folder)?'':folder;
+}
 /* a file that is there but unreadable (truncated, not JSON) read as {}: it is moved aside, not replaced by the defaults */
 function atomic(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});require('../core/json-file.cjs').keepUnreadable(file);const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);}
 function libraryForSave(file){
@@ -62,7 +77,37 @@ class Settings{
   if(scope==='library'){const library=libraryConfig??readJSON(this.file('library.json'));return {libraryOnly:library.libraryOnly===true,autoSeries:library.autoSeries!==false,sharedAdaptation:library.sharedAdaptation!==false,nsfw:library.nsfw===true,spoilerTags:library.spoilerTags===true,infoSource:require('./info-source.cjs').VALUES.includes(library.infoSource)?library.infoSource:'auto',sceneShots:library.sceneShots!==false,runtimeHarvest:library.runtimeHarvest!==false,probeUpload:library.probeUpload!==false,coldTest:library.coldTest!==false,coldTestShots:library.coldTestShots!==false,adapterContrib:require('./adapter-contrib.cjs').enabled(this.root),steamPath:library.steamPath||'',folders:(library.folders||[]).join('\n')};}
   throw Error('SETTINGS_SCOPE_INVALID');
  }
- get(profile=''){
+ /* 2026-12-12 (owner: 「白占一整行而且用起来非常难受 那么多游戏要这样找啊」, a game listed as 「90d4614fa0c2」): every game's own settings
+    carry a name, the library games they belong to and the settings they hold. The name was the first 12 hex digits of the key whenever the
+    entry had none (services/shared-adaptation.cjs writes name ''); now library title → seed / program name → folder, never the key.
+    games: the library's {id,title,executable}; playing: the key of the game being played. */
+ profileList(entries,games=[],playing=''){
+  const autoProfile=require('../core/auto-profile.cjs'),gameKeys={},byKey=new Map();
+  for(const game of games){const key=game?.executable?autoProfile.exeKeySync(this.root,game.executable):'';if(!key)continue;gameKeys[game.id]=key;if(!byKey.has(key))byKey.set(key,game);}
+  /* a setting is the game's own when its value differs from the global one: the page saves its whole form, so a game edited once holds
+     every field, most of them equal to the global ones */
+  const global=this.globalScoped(),same=(a,b)=>String(a??'').toLowerCase()===String(b??'').toLowerCase();
+  const profiles=Object.entries(entries).filter(([key])=>/^[a-f0-9]{64}$/.test(key)).map(([key,entry])=>{const game=byKey.get(key),prefs=profileTools.normalize(entry)?.prefs||{};
+   return {id:key,name:profileName(this.root,key,entry,game),gameId:game?.id||'',savedAt:entry?.savedAt||0,overrides:Object.keys(prefs).filter(k=>Object.hasOwn(global,k)&&!same(prefs[k],global[k]))};});
+  return {profiles,gameKeys,playing:/^[a-f0-9]{64}$/.test(playing)?playing:'',scopeGlobal:global};
+ }
+ /* the global value of every setting a game can hold of its own */
+ globalScoped(){const out={};for(const scope of gameScopes){const source=this.read(scope);for(const field of fields.filter(f=>f.scope===scope&&!f.globalOnly))out[field.key]=field.key==='lineHeight'?source.lineHeight:getPath(source,field.key);}return out;}
+ /* the picker's actions on one game's own settings: create (a library game without any yet), revert (some settings back to the global
+    ones), copyGlobal (the global values written in as the game's own) and clear (all of its own settings dropped) */
+ async profileAction({action,profile='',gameId='',keys=[],game=null}={}){
+  const file=this.file('game-style-profiles.json'),document=readJSON(file);document.entries=document.entries&&typeof document.entries==='object'?document.entries:{};
+  if(action==='create'){if(!game?.executable)throw Error('SETTINGS_PROFILE_INVALID');const key=await require('../core/auto-profile.cjs').exeKey(this.root,game.executable);if(!/^[a-f0-9]{64}$/.test(key))throw Error('SETTINGS_PROFILE_INVALID');
+   if(!document.entries[key]){document.entries[key]={name:String(game.title||'').slice(0,240),prefs:{},sizes:1,savedAt:0,textSavedAt:0,positionSavedAt:0};document.version=3;atomic(file,document);}return {profile:key};}
+  const entry=document.entries[profile];if(!/^[a-f0-9]{64}$/.test(profile)||!entry)throw Error('SETTINGS_PROFILE_INVALID');
+  const prefs={...(profileTools.normalize(entry)?.prefs||{})};
+  if(action==='revert'){for(const key of Array.isArray(keys)?keys:[])delete prefs[key];if(!profileTools.sizeKeys.some(key=>key in prefs))delete prefs.sizeSource;}
+  else if(action==='clear'){for(const key of Object.keys(prefs))delete prefs[key];}
+  else if(action==='copyGlobal'){for(const[key,value]of Object.entries(this.globalScoped()))if(value!==undefined)prefs[key]=value;}
+  else throw Error('SETTINGS_PROFILE_INVALID');
+  const now=Date.now();document.entries[profile]={...entry,prefs,sizes:1,savedAt:now};document.version=3;atomic(file,document);return {profile};
+ }
+ get(profile='',{games=[],playing=''}={}){
   if(profile&&!/^[a-f0-9]{64}$/.test(profile))throw Error('SETTINGS_PROFILE_INVALID');
   const macHost=process.platform==='darwin';
   const availableFields=fields.filter(field=>(!profile||!field.globalOnly)&&(!macHost||!['ankiHidden','ankiAutoClose','ankiVoiceIsolate','aivisGpu'].includes(field.key)));
@@ -71,7 +116,7 @@ class Settings{
   if(profile&&!entries[profile])throw Error('SETTINGS_PROFILE_INVALID');
   const {resolveOptions}=require('../core/providers.cjs'),{ENGINES}=require('../core/engines.cjs'),translationProfiles=readJSON(this.file('translation-profiles.json'));
   const providers={};for(const option of fields.find(field=>field.scope==='translation'&&field.key==='provider').options){const provider=option.value,base=resolveOptions({provider});providers[provider]={models:require('../core/engines.cjs').modelsFor(provider),defaultBaseUrl:base.baseUrl||'',defaultModel:base.model||'',baseUrl:base.baseUrl||'',model:base.model||(provider==='gpt'?'gpt-4.1-mini':''),editable:provider==='gpt'||ENGINES[provider]?.editable===true,keyless:provider==='google'||ENGINES[provider]?.keyless===true,context:require('../core/providers.cjs').sendsContext(provider),memory:require('../core/providers.cjs').sendsMemory(provider),local:require('../core/providers.cjs').localEngine(provider,base.baseUrl),billing:require('../core/providers.cjs').billing(provider),runtime:ENGINES[provider]?.runtime||null,...translationProfiles[provider]};}
-  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,profiles:Object.entries(entries).filter(([key])=>/^[a-f0-9]{64}$/.test(key)).map(([key,entry])=>({id:key,name:String(entry.name||key.slice(0,12)),savedAt:entry.savedAt||0})),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
+  return {...(macHost?{macHost:true}:{}),groups,fields:availableFields,values,readerLayout:require('../core/profiles/defaults.cjs').layout,providers,profile,...this.profileList(entries,games,playing),hasSavedKeys:fs.existsSync(this.file('secrets.dpapi')),contextLocalTokens:require('../core/context-budget.cjs').LOCAL_TOKENS,contextMeter:require('../core/usage-meter.cjs').forSettings(this.folder)};
  }
  /* Issues 119 / 800: a text size changed in Settings reaches the running work too; it stops holding sizes of its own and follows
     Settings from now on (copying the sizes in kept them frozen in that work after the next change). */
@@ -151,4 +196,4 @@ class Settings{
   const store=new SecretStore(this.folder,undefined,path.join(this.root,'native','KeyVault.exe'));store.set(options.baseUrl,apiKey);return {saved:true};
  }
 }
-module.exports={Settings,fields,groups,gameScopes,nativeDefaults};
+module.exports={Settings,fields,groups,gameScopes,nativeDefaults,profileName};

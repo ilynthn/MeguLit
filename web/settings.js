@@ -1,6 +1,10 @@
 import {mountSettingsAutosave,leaveSettings,flushSettings,settingNumber} from './settings-autosave.js';
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {mountPathPickers} from './path-picker.js';
+import {mountScopePicker,mountScopeBar,scopeCopy} from './settings-scope.js';
+import {mountSettingsHistory} from './settings-history.js';
+import {mountAnkiPlain,checkAnkiPlain} from './anki-settings-plain.js';
+import {mountSettingsColors} from './settings-colors.js';
 import {mountRemoteSettings,remoteSettingsTitle} from './remote-games.js';
 import {renderBackup} from './backup-ui.js';
 import {mountSettingsReset} from './settings-reset.js';
@@ -31,11 +35,12 @@ import {mountMovedSettings,movedFrom,withMovedFields} from './settings-moved.js'
 import {translationKind} from './translation-settings.js';
 import {mountHomeBackground} from './home-background-settings.js';
 let stopTranslation=()=>{};
-export function stopSettings(){stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
+let stopHistory=()=>{},stopColors=()=>{};
+export function stopSettings(){stopHistory();stopHistory=()=>{};stopColors();stopColors=()=>{};stopTranslation();stopTranslation=()=>{};stopPacks();stopPacks=()=>{};}
 import {navigation,fieldPages,visibleFields,MERGED,sectionOf,resolveSection,pageName,pageHead,pagePath} from './settings-layout.js';
 import {mountPositionMap,mountPanelSurfaces,mountPageIntro,mountReadingDemo} from './settings-ingame.js';
 const selectedPages=new Map();
-let settingsRender=0;
+let settingsRender=0,scopeTouched=false;
 /* v1.1.5 (user: redundant labels): under a tab named "Alt+T 菜单", show "背景模糊" instead of "Alt+T 菜单 · 背景模糊" */
 function pageLabel(label,page){if(!page||!label||!label.startsWith(page))return label;const rest=label.slice(page.length).replace(/^\s*[·・:：-]?\s*/,'');return rest||label;
  }
@@ -44,6 +49,8 @@ function flash(element){if(!element)return;element.classList.remove('sc-flash');
 function showBlock(content,block){const target=content.querySelector(`[data-block="${block}"]`);if(!target)return;requestAnimationFrame(()=>{target.scrollIntoView({block:'start'});flash(target);});}
 export async function renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile=()=>{},section,setSection,profile,setProfile}){
  await leaveSettings();stopSettings();const renderId=++settingsRender;
+ /* a new visit to Settings opens the game being played on its own settings again, until a scope is picked (web/settings-scope.js) */if(!main.querySelector('.settings-layout'))scopeTouched=false;
+ const again=over=>renderSettings({main,api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section,setSection,profile,setProfile,...over});
  const labels={zh:{general:'常规与外观',global:'全局默认',profile:'按游戏设置',apiKey:'API 密钥',keyHint:'留空保留已有密钥，密钥仅由当前 Windows 账户加密保存',saveKey:'保存密钥',keySaved:'密钥已加密保存',invalid:'设置值无效，请检查后重试',
   selectProfile:'选择已保存的游戏配置',saved:'设置已保存',savedHint:'游戏内设置将由独立阅读服务读取',emptyProfiles:'绑定并保存游戏设置后，可在这里选择',models:'离线模型',modelHint:'保留已下载的模型文件；只在使用对应引擎时运行',refreshVoices:'刷新声音列表',
   voice:'声音',style:'说话风格',keyRequired:'请填写密钥',restore:'恢复历史配置',history:'配置历史'},ja:{general:'一般・外観',global:'全体の既定値',profile:'作品別の設定',apiKey:'API キー',keyHint:'空欄では既存キーを保持します。現在の Windows アカウントで暗号化保存します',
@@ -64,6 +71,8 @@ export async function renderSettings({main,api,invoke,text,locale,esc,toast,head
  /* 2026-12-07 沉浸模式 is part of 读取与显示 now: a remembered section, an old link or a search hit for it opens that page */
  if(section&&sectionOf(section)!==section){section=sectionOf(section);setSection(section);}
  if(section&&!data.groups.some(group=>group.id===section)&&!['data','account','novel-sources','remote-connections','hotkeys'].includes(section))section='general';
+ /* 2026-12-12 the game being played is the scope its pages open on (owner: 「默认选中当前正在玩的游戏」) */
+ if(['text','embedding','position'].includes(section)&&!profile&&!scopeTouched&&data.playing&&(data.profiles||[]).some(p=>p.id===data.playing)){scopeTouched=true;setProfile(data.playing);return again({section,profile:data.playing});}
 const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotkeys',ja:'ホットキー'}[locale]:id==='general'?labels.general:id==='personal'?profileLabel[locale]||profileLabel.zh:id==='account'?accountLabel[locale]||accountLabel.zh:id==='data'?{
   zh:'数据与备份',en:'Data and backup',ja:'データ・バックアップ'}[locale]:id==='remote-connections'?remoteSettingsTitle(locale):id==='novel-sources'?discoverMessages(locale).settings:data.groups.find(g=>g.id===id)?.label[locale]);
  if(savedCategories===null){for(const category of navigation)if(category.ids.includes(section))openCategories.add(category.ids[0]);}
@@ -126,7 +135,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   if(field.type==='number'&&Number.isFinite(field.max)&&field.max-field.min<=10000)return `<span class="setting-slider"><input type="range" name="${name}" ${automatic?'data-auto-number':''} min="${field.min}" max="${field.max}" step="${field.step??1}" value="${esc(value)}" aria-label="${esc(field.label[locale])}"><input type="number" data-slider-number="${name}" min="${field.min}" max="${field.max}" step="${field.step??1}" value="${esc(value)}" aria-label="${esc(field.label[locale])}"></span>`;
   return `<input name="${name}" type="${field.type==='number'?'number':'text'}" value="${esc(value)}" ${field.type==='number'?`min="${field.min??''}" max="${field.max??''}" step="${field.step??1}"`:''} ${field.readOnly?'readonly':''} autocomplete="off">`;
  };
- content.insertAdjacentHTML('beforeend',`${scoped?`<section class="profile-selector"><span>${labels.profile}</span><select id="settings-profile"><option value="">${labels.global}</option>${data.profiles.map(p=>`<option value="${p.id}" ${p.id===profile?'selected':''}>${esc(p.name)}</option>`).join('')}</select></section>`:''}<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
+ content.insertAdjacentHTML('beforeend',`<form id="advanced-settings-form"><h2 class="settings-section-title">${esc(group.label[locale])}</h2>${pages.length>1?`<div class="settings-page-tabs" role="tablist">${pages.map(page=>`<button type="button" role="tab" aria-selected="${page.id===activePage}" aria-controls="settings-page-${page.id}" data-page="${page.id}">${esc(page.label[locale])}</button>`).join('')}</div>`:''}${pages.map(page=>`<section class="panel settings-page" id="settings-page-${page.id}" data-page-panel="${page.id}" ${page.id!==activePage?'hidden':''}>${page.fields.map(field=>`<label class="settings-row"><span class="setting-description"><span class="settings-label">${esc(pageLabel(field.label[locale],page.label?.[locale]))}</span>${fieldHelp(field.scope||section,field.key,locale)?`<small class="settings-help">${esc(fieldHelp(field.scope||section,field.key,locale))}</small>`:''}</span>${input(field)}</label>`).join('')}</section>`).join('')}</form>${section==='translation'?`<section class="panel key-panel"><h2 class="panel-title">${labels.apiKey}</h2><p class="settings-help">${labels.keyHint}</p><div class="input-group"><input id="translation-key" type="password" autocomplete="new-password" placeholder="${data.hasSavedKeys?'••••••••':''}" aria-label="${labels.apiKey}"><button class="secondary" id="save-translation-key">${labels.saveKey}</button></div></section>`:''}`);
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout,api});
  /* 学习目标 (web/learning-goal.js) follows the two kinds of review; its holder is placed now, so a page switch before the import lands leaves it detached */
  if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
@@ -186,8 +195,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  }
  if(section==='anki'){
   const button=document.createElement('button');button.className='secondary';button.textContent={zh:'检查 Anki 连接',en:'Check Anki connection',ja:'Anki との接続を確認'}[locale];
-   button.onclick=async()=>{button.disabled=true;try{const status=await api('anki_status');toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);
-   }finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
+   /* 2026-12-12 the result is said in plain words under the tools (web/anki-settings-plain.js) */button.onclick=async()=>{button.disabled=true;try{await checkAnkiPlain({api,form:content.querySelector('#advanced-settings-form'),locale});}finally{button.disabled=false;}};(form.querySelector('.anki-tools')||content).append(button);
  }
  if(section==='translation')stopTranslation=configureTranslation({content,form,data,locale,api,esc,toast});
  if(section==='dictionary'){configureDictionary({content,form,locale});/* #1099 我的辞典 */import('./user-dicts.js').then(m=>{if(content.isConnected)m.mountUserDictionaries({content,api,invoke,locale,esc,toast});}).catch(()=>{});}
@@ -202,9 +210,9 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
    if(installed.voice)try{const speech=await api('speech_status');if(!speech.running)installed.voice=speech.error?'failed':'idle';}catch{installed.voice='idle';}}
   const pack=id=>async()=>{try{const now=(await api('pack_status')).packs?.find(p=>p.id===id);if(now?.installed){toast(ready);return;}await api('pack_download',{ids:[id]});toast(started);content.querySelector('.runtime-packs,[data-runtime-packs]')?.scrollIntoView({
   behavior:'smooth',block:'center'});}catch{toast(text.serviceFailed);}};
-  mountGuide({content,section,locale,esc,api,toast,installed,provider:section==='translation'?form.elements.namedItem('provider'):null,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{try{const status=await api('anki_status');
-   toast(status.connected?text.ankiConnected:text.ankiOffline);}catch{toast(text.serviceFailed);}}}});}
- enhanceSelects(content);compactSettings({form,section,locale});mountPreviews({form,section,locale,content,api});
+  mountGuide({content,section,locale,esc,api,toast,installed,provider:section==='translation'?form.elements.namedItem('provider'):null,actions:{voice:pack('voice'),reading:pack('reading'),ankiCheck:async()=>{const result=await checkAnkiPlain({api,form,locale});toast(result.text);}}});}
+ enhanceSelects(content);compactSettings({form,section,locale});stopColors();stopColors=mountSettingsColors({form,locale});mountPreviews({form,section,locale,content,api});
+ if(section==='anki')mountAnkiPlain({content,form,api,locale,esc,enhance:enhanceSelects}).catch(()=>{});
  if(section==='embedding')mountMovedSettings({form,section,data,locale,esc,api,help:fieldHelp,saved:async()=>{delete main.__settingsData;await onSaved({scope:'translation'});},failed:()=>toast(text.serviceFailed)});
  let keyTest=null;
  /* 2026-12-07 the engine cards and the connection test (web/translation-engines.js) */
@@ -216,6 +224,13 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  if(section==='position')mountPositionMap({form,locale});
  if(section==='panels')mountPanelSurfaces({form,locale});
  form.querySelectorAll('input[type=color]').forEach(element=>element.oninput=()=>element.dataset.empty='false');
+ /* the page head's tools: the 按游戏设置 capsule and undo / redo / 放弃本次修改 (web/settings-history.js) */
+ const headTools=document.createElement('div');headTools.className='sc-head-tools';(content.querySelector('.sc-page-head')||content.querySelector('#advanced-settings-form')).append(headTools);
+ let scopeBar=null;if(scoped){let games=[];try{games=homeContext().model.games||[];}catch{}
+  const pick=async next=>{scopeTouched=true;let key=next;if(next&&typeof next==='object'){try{key=(await api('settings_profile',{action:'create',gameId:next.create})).profile;}catch{toast(scopeCopy(locale).failed);return;}}
+   delete main.__settingsData;setProfile(key);again({profile:key}).catch(()=>toast(text.serviceFailed));};
+  mountScopePicker({host:headTools,data,profile,games,locale,esc,onSelect:pick});
+  scopeBar=mountScopeBar({content,form,data,profile,locale,esc,api,failed:()=>toast(text.serviceFailed),refresh:async()=>{delete main.__settingsData;await again({});}});}
  content.querySelector('#settings-profile')?.addEventListener('change',event=>{const nextProfile=event.target.value;setProfile(nextProfile);renderSettings({main,
   api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent,onSaved,openProfile,section,setSection,profile:nextProfile,setProfile}).catch(()=>toast(text.serviceFailed));
   });
@@ -224,9 +239,10 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  const sent=new Map(scopes.length>1?scopes.map(scope=>[scope,JSON.stringify(Object.fromEntries(fields.filter(f=>f.scope===scope&&form.elements.namedItem(f.key)).map(f=>[f.key,shownValue(form.elements.namedItem(f.key))])))]):[]);
  mountSettingsAutosave({form,locale,status:saveStatus,save:async update=>{const parts=scopes.length>1?scopes.map(scope=>[scope,Object.fromEntries(fields.filter(f=>f.scope===scope&&f.key in update).map(f=>[f.key,update[f.key]]))]):[[section,update]];
   for(const [scope,part] of parts){const key=JSON.stringify(part);if(scopes.length>1&&sent.get(scope)===key)continue;
-  const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);if(['background',
+  const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);scopeBar?.mark(Object.keys(part));if(['background',
   'panels'].includes(scope)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
   await onSaved({...result,scope});}}});
+ stopHistory();const history=mountSettingsHistory({form,key:section+'|'+(scoped?profile||'':''),host:headTools,locale,esc,label:name=>fields.find(f=>f.key===name)?.label?.[locale]||name});stopHistory=()=>history.stop();
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
   try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}

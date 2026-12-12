@@ -671,7 +671,11 @@ async function dispatch(request,runtime=null) {
         const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(pending.gameId);
         return game?{...pending,title:game.title}:null;
       }
-      case 'settings_get':return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''));
+      /* 2026-12-12 the per-game picker: the library games behind each game's own settings, and the game being played (its own settings open first) */
+      case 'settings_get':{const sync=runtime?.reader?.gal?.styleSync,snap=sync?.snapshot?.()||{};return new(require('./settings.cjs').Settings)(root).get(String(request.profile||''),{games:db.prepare('SELECT id,title,executable FROM games WHERE removed_at IS NULL').all(),playing:snap.gameStyleIdentity?String(sync.profileKey||''):''});}
+      /* 2026-12-12 Anki 制卡: the word books (decks) and card templates (note types) Anki has, for the pickers (web/anki-settings-plain.js) */
+      case 'anki_choices':{const config=new(require('./settings.cjs').Settings)(root).read('anki'),anki=new(require('../core/anki.cjs').Anki)();try{const [decks,models]=await Promise.all([anki.call(config,'deckNames'),anki.call(config,'modelNames')]);return {connected:true,decks:Array.isArray(decks)?decks:[],models:Array.isArray(models)?models:[]};}catch(error){return {connected:false,reason:String(error?.message||error)};}}
+      case 'settings_profile':{const action=String(request.action||''),game=action==='create'?db.prepare('SELECT id,title,executable FROM games WHERE id=? AND removed_at IS NULL').get(String(request.gameId||'')):null;const result=await new(require('./settings.cjs').Settings)(root).profileAction({action,profile:String(request.profile||''),keys:Array.isArray(request.keys)?request.keys.map(String):[],game});if(action!=='create')await runtime?.settingsSaved({scope:'text',values:{},profile:result.profile});return result;}
       /* 2026-12-08 the sample under the 游戏档案 token slider (core/game-memory.cjs preview): asked for after the settings page is up,
          so its first build (a few hundred ms on a busy start) never holds the page */
       case 'game_memory_preview':return require('../core/game-memory.cjs').preview(request.lang==='en'?'en':'zh');

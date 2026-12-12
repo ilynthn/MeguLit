@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 (owner, on the Anki review page: 「这俩控件设计语言有点割裂了」): one button system for the whole launcher, dark and light.
+   The glass pill of the 我的网盘 / NAS sheet (remote-games.css .rg-cta, controls-b.css primary) is the base for every kind:
+     .mg-btn-primary  the frosted pill that warms to red (button.primary keeps the same look through controls-b.css)
+     .mg-btn          secondary: the same pill, quieter fill (button.secondary, .g-btn, .setting-link …)
+     .mg-btn-text     small quiet pill for tool rows (.text-button)
+     .mg-btn-icon     round icon button (.icon-button)
+     .mg-btn-danger   red outline pill (.danger-outline, button.danger)
+     .mg-seg          segmented group: one pill frame, the chosen segment is a warm glass pill (.stg-rs, .tv-mode, …)
+     .mg-links        a row of text links (the Anki tool row)
+   Old class names keep working: they are listed next to the public class in each rule below. Geometry (height, padding) stays what
+   each page had; this layer sets the shape, fill, line and the hover / press / focus states, all from the --mgc-btn-* tokens.
+   Loaded last; every rule sits under one root with 14 id-weights, above settings-visual.css (12) and controls-b.css (8).
+   Not touched: the title bar, the library search capsule, tabs, menus, switches, the launch plate (launch-plate.css). */
+:root{
+ --mgc-btn-r:999px;--mgc-btn-field-r:12px;--mgc-btn-h:36px;--mgc-btn-h-sm:28px;--mgc-btn-h-lg:44px;
+ --mgc-btn-fill:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 9%,transparent),color-mix(in srgb,var(--mgc-ink) 3%,transparent));
+ --mgc-btn-fill-quiet:color-mix(in srgb,var(--mgc-ink) 4%,transparent);
+ --mgc-btn-line:var(--mgc-glass-line);--mgc-btn-line-quiet:color-mix(in srgb,var(--mgc-ink) 12%,transparent);
+ --mgc-btn-ink:var(--mgc-ink);--mgc-btn-ink-2:var(--mgc-ink-2);
+ --mgc-btn-blur:blur(14px) saturate(1.4);
+ --mgc-btn-shadow:var(--mgc-glass-shadow);
+ --mgc-btn-fill-hot:var(--mgc-glass-hot);--mgc-btn-line-hot:var(--mgc-glass-line-hot);--mgc-btn-shadow-hot:var(--mgc-glass-shadow-hot);
+ --mgc-btn-press:scale(.97);
+ --mgc-btn-danger:var(--mgc-red-ink);--mgc-btn-on-red:#fff;
+}
+:root[data-theme=light]{
+ --mgc-btn-fill:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.55));
+ --mgc-btn-fill-quiet:rgba(255,255,255,.5);
+ --mgc-btn-line:rgba(60,30,30,.22);--mgc-btn-line-quiet:rgba(60,30,30,.16);
+ --mgc-btn-danger:#a8232f;
+}
+
+html:not(#mgb1):not(#mgb2):not(#mgb3):not(#mgb4):not(#mgb5):not(#mgb6):not(#mgb7):not(#mgb8):not(#mgb9):not(#mgb10):not(#mgb11):not(#mgb12):not(#mgb13):not(#mgb14){
+
+/* ---------- primary ---------- */
+& body .mg-btn-primary:not(.titlebar *){
+ position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--mgc-btn-h-lg);padding:0 28px;
+ border:1px solid var(--mgc-glass-line)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-glass)!important;color:var(--mgc-btn-ink)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);
+ font:600 15px/1 var(--g-serif,var(--mgc-serif));letter-spacing:.06em;box-shadow:var(--mgc-glass-shadow)!important;clip-path:none!important;cursor:pointer;
+ transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease);
+ &:hover:not(:disabled){border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;box-shadow:var(--mgc-btn-shadow-hot)!important}
+ &:active:not(:disabled){transform:var(--mgc-btn-press)}
+}
+
+/* ---------- secondary ---------- */
+& body :is(.mg-btn,button.secondary,.g-btn:not(.primary),button.alt,.setting-link,.leaderboard-leave,.about-update,.about-link,.guide-chip,.reader-notice-actions>button,.lb-mychip,.rw-album-btn,.lv-dialog footer button:not(.primary)):not(.icon-button):not(.switch):not(.select-trigger):not(.danger-outline):not(.danger):not(.mg-btn-primary):not(.primary):not(.titlebar *):not(.dev-notice-form>button){
+ border:1px solid var(--mgc-btn-line)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill)!important;color:var(--mgc-btn-ink)!important;
+ -webkit-backdrop-filter:var(--mgc-btn-blur);backdrop-filter:var(--mgc-btn-blur);box-shadow:var(--mgc-btn-shadow)!important;clip-path:none!important;
+ padding-inline:18px!important;
+ transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),box-shadow var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease)!important;
+ &:hover:not(:disabled){border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;box-shadow:var(--mgc-btn-shadow-hot)!important}
+ &:active:not(:disabled){transform:var(--mgc-btn-press)}
+ &:disabled,&[aria-disabled=true]{background:transparent!important;border:1px dashed color-mix(in srgb,var(--mgc-ink) 25%,transparent)!important;color:var(--mgc-ink-3)!important;box-shadow:none!important}
+}
+
+/* ---------- text: a small quiet pill for tool rows ---------- */
+& body :is(.mg-btn-text,.main .text-button,.sp-next):not(.titlebar *):not(.icon-button):not(.mg-links *){
+ border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill-quiet)!important;color:var(--mgc-btn-ink)!important;
+ padding-inline:12px!important;box-shadow:none!important;clip-path:none!important;
+ transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease)!important;
+ &:hover:not(:disabled){border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important}
+ &:active:not(:disabled){transform:var(--mgc-btn-press)}
+ &:disabled{border-style:dashed!important;background:transparent!important;color:var(--mgc-ink-3)!important}
+ &[aria-pressed=true]{border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;font-weight:600!important}
+}
+
+/* ---------- a row of text links (the Anki tool row): words with a thin dot between them, red underline on hover ---------- */
+& body .mg-links{display:flex!important;flex-wrap:wrap;align-items:center;gap:4px 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+& body .mg-links>:is(button,a){
+ position:relative;min-height:28px!important;height:auto!important;padding:0 12px!important;margin:0!important;border:0!important;border-radius:var(--mgc-btn-r)!important;background:transparent!important;box-shadow:none!important;
+ color:var(--mgc-btn-ink-2)!important;font:500 13px/1 var(--mgc-ui)!important;letter-spacing:.02em!important;text-decoration:none!important;cursor:pointer;
+ transition:color var(--mgc-t),background-color var(--mgc-t)!important;
+ &:hover:not(:disabled){color:var(--mgc-btn-ink)!important;background:var(--mgc-btn-fill-quiet)!important}
+ &:active:not(:disabled){transform:var(--mgc-btn-press)}
+ &[aria-pressed=true]{color:var(--mgc-btn-ink)!important;font-weight:600!important}
+}
+& body .mg-links>:is(button,a)+:is(button,a)::before{content:""!important;display:block!important;position:absolute!important;left:-2px!important;top:50%!important;width:3px!important;height:3px!important;margin-top:-1.5px!important;border-radius:50%!important;background:color-mix(in srgb,var(--mgc-ink) 30%,transparent)!important;transform:none!important}
+& body .mg-links>:is(button,a)::after{content:none!important}
+
+/* ---------- icon: round ---------- */
+& body :is(.mg-btn-icon,.main .icon-button,dialog .icon-button,.dl-icon):not(.titlebar *){
+ border-radius:var(--mgc-btn-r)!important;
+ &:hover:not(:disabled){background:var(--mgc-btn-fill-quiet)!important;border-color:var(--mgc-btn-line-quiet)!important;color:var(--mgc-btn-ink)!important}
+}
+
+/* ---------- danger: the red outline pill ---------- */
+& body :is(.mg-btn-danger,.danger-outline,button.danger,.btn-danger):not(.titlebar *):not(.context-menu *){
+ border:1px solid color-mix(in srgb,var(--mgc-red) 45%,transparent)!important;border-radius:var(--mgc-btn-r)!important;background:transparent!important;color:var(--mgc-btn-danger)!important;padding-inline:18px!important;box-shadow:none!important;
+ &:hover:not(:disabled){background:color-mix(in srgb,var(--mgc-red) 14%,transparent)!important;border-color:var(--mgc-red)!important}
+ &:active:not(:disabled){background:var(--mgc-red)!important;border-color:var(--mgc-red)!important;border-left-width:1px!important;color:var(--mgc-btn-on-red)!important;transform:var(--mgc-btn-press)}
+}
+
+/* ---------- segmented: one pill frame, the chosen segment is the warm glass pill ---------- */
+& body :is(.mg-seg,.stg-rs,.tv-mode,.dl-filters,.gm-levels,.sp-read,.stg-tabs):not(.titlebar *){
+ gap:2px!important;padding:3px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill-quiet)!important;
+ &>button{border:1px solid transparent!important;border-radius:var(--mgc-btn-r)!important;background:transparent!important;color:var(--mgc-btn-ink-2)!important;min-height:28px}
+ &>button:first-child{border-left:1px solid transparent!important}
+ &>button:hover:not(:disabled){background:var(--mgc-btn-fill-quiet)!important;color:var(--mgc-btn-ink)!important}
+ &>button:is(.active,.on,.is-on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]){border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-btn-ink)!important;box-shadow:var(--mgc-btn-shadow-hot)!important}
+}
+& body .gm-hud .gm-level{border-radius:var(--mgc-btn-r)!important;
+ &.active{border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-btn-ink)!important}}
+
+
+/* ---------- dropdowns: the select button gets the rounded field corner, not the 2px plate edge ---------- */
+& body .select-trigger:not(.titlebar *){border-radius:var(--mgc-btn-field-r)!important}
+& body .select-popup:not(.titlebar *){border-radius:calc(var(--mgc-btn-field-r) + 2px)!important}
+}
+@media (prefers-reduced-motion:reduce){html body :is(.mg-btn,.mg-btn-primary,.mg-btn-text,.mg-btn-icon,.mg-btn-danger,.mg-links>button):active{transform:none!important}}

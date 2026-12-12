@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 设置页的颜色与渐变控件 (web/settings-colors.js): a compact swatch + hex per colour, the picker as a glass window with common
+   colours, each gradient column drawn as one bar whose 起点 is dragged on it, and quieter group titles. Theme tokens only, so dark and
+   light both follow (controls-b-tokens.css). */
+html:not(#sk1):not(#sk2):not(#sk3):not(#sk4):not(#sk5):not(#sk6):not(#sk7):not(#sk8):not(#sk9):not(#sk10):not(#sk11):not(#sk12) body .main .settings-content{
+ & .sc-title{display:flex!important;align-items:center;gap:12px;font-size:12px!important;letter-spacing:.12em!important}
+ & .sc-title::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--mgc-gold) 30%,transparent),transparent 70%)}
+ & .sc-cell .megulit-color-field{display:flex;align-self:flex-start!important;width:auto;max-width:100%;margin:6px 0 0!important;gap:8px}
+ & .sc-cell .megulit-color-swatch{width:34px!important;height:34px!important;border-radius:11px!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 26%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 30%,transparent),0 2px 6px -2px rgb(0 0 0 / .35)!important;transition:transform .15s var(--mgc-ease,ease)}
+ & .sc-cell .megulit-color-swatch:hover{transform:scale(1.06)}
+ & .sc-cell .megulit-color-text{flex:0 1 112px;width:112px;height:34px;border-radius:11px!important;border:1px solid var(--mgc-glass-line)!important;background:var(--mgc-glass)!important;
+  color:var(--mgc-ink)!important;font:600 12.5px/1 Consolas,'Cascadia Mono',monospace!important;letter-spacing:.04em;text-transform:uppercase}
+ & .sc-cell .megulit-color-text:focus{outline:var(--mgc-focus);outline-offset:1px}
+ & .sc-cell .megulit-color-copy{display:none!important}
+ & .sc-grad-row .setting-slider{display:flex;align-items:center;gap:12px}
+ & .sc-grad-bar{--th:22px;position:relative;flex:1;min-width:120px;height:22px;border-radius:11px;background:var(--sc-grad);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 22%,transparent),inset 0 1px 2px rgb(0 0 0 / .25)}
+ /* the range spans 0–95 % of the bar: its thumb travels 95 % of the bar's width, centred on the stop it sets */
+ & .sc-grad-bar input[type=range]{position:absolute;top:0;left:calc(var(--th) / -2);width:calc(95% + var(--th))!important;height:var(--th)!important;min-height:0!important;margin:0!important;padding:0!important;
+  -webkit-appearance:none;appearance:none;background:none!important;border:0!important;box-shadow:none!important;cursor:ew-resize}
+ & .sc-grad-bar input[type=range]::-webkit-slider-runnable-track{height:var(--th)!important;background:none!important;border:0!important;box-shadow:none!important}
+ & .sc-grad-bar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none!important;appearance:none!important;width:var(--th)!important;height:var(--th)!important;margin:0!important;border-radius:50%!important;transform:none!important;clip-path:none!important;rotate:none!important;
+  background:var(--sc-grad-top)!important;border:3px solid #fff!important;box-shadow:0 0 0 1px rgb(0 0 0 / .4),0 2px 8px rgb(0 0 0 / .4)!important}
+ & .sc-grad-bar input[type=range]:focus-visible{outline:none}
+ & .sc-grad-bar:has(input:focus-visible){outline:var(--mgc-focus);outline-offset:2px}
+}
+/* the picker window (web/reader/modules/color-picker.js) in the main window: the 网盘 glass window, with 最近使用 and 常用颜色 named */
+html:not(#sk1):not(#sk2):not(#sk3) body .megulit-color-panel{border-radius:var(--mgc-dlg-r,18px);border:1px solid var(--mgc-dlg-line);background:var(--mgc-dlg-glow),var(--mgc-dlg-fill);
+ box-shadow:var(--mgc-dlg-shadow);color:var(--mgc-ink);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);width:268px;
+ & .megulit-color-swatches::before{content:attr(title);grid-column:1/-1;font-size:11px;color:var(--mgc-ink-3)}
+ & .megulit-color-inputs input{border-radius:9px!important;border:1px solid var(--mgc-glass-line)!important;background:var(--mgc-glass)!important;color:var(--mgc-ink)!important}
+ & .megulit-color-inputs span{color:var(--mgc-ink-3)}
+ & .sc-color-presets{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;padding-top:10px;border-top:1px solid var(--mgc-dlg-line)}
+ & .sc-color-presets small{grid-column:1/-1;font-size:11px;color:var(--mgc-ink-3)}
+ & .sc-color-presets button{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgc-ink) 24%,transparent);transition:transform .15s}
+ & .sc-color-presets button:hover{transform:scale(1.12)}
+}
+@media (prefers-reduced-motion:reduce){html body .main .settings-content .sc-cell .megulit-color-swatch,html body .sc-color-presets button{transition:none}}
