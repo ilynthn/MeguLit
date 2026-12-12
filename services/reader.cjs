@@ -62,7 +62,9 @@ class Reader{
     this.firstLayout=true;
     this.logVisibility({type:'firstLayout',pid:target.pid,started:target.started});
    }
-   if(message.bound===false||message.type==='gameClosed'||message.type==='bound'&&message.gameProcessId){
+   const changedOwner=message.type==='bound'&&message.gameProcessId&&
+    (hooks.readerSurface?.pid!==message.gameProcessId||hooks.readerSurface?.started!==visualBirth);
+   if(message.bound===false||message.type==='gameClosed'||changedOwner){
     hooks.readerSurface=null;
     hooks.textPath?.setSurface?.(null);
    }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&

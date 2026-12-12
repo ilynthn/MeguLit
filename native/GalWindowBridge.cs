@@ -327,7 +327,7 @@ public class GalWindowBridge {
     // WS_POPUP avoids that occlusion classification without changing focus, taskbar or alpha.
     // Restore() puts back OriginalStyle when returning to the main interface.
     static void Capture(){if(Captured||Overlay==IntPtr.Zero||IsIconic(Overlay))return;GetWindowRect(Overlay,out OriginalRect);OriginalRegion=CreateRectRgn(0,0,0,0);if(GetWindowRgn(Overlay,OriginalRegion)==0){DeleteObject(OriginalRegion);OriginalRegion=IntPtr.Zero;}OriginalStyle=GetWindowLong(Overlay,-16);OriginalExStyle=GetWindowLong(Overlay,-20);HadLayerAttributes=GetLayeredWindowAttributes(Overlay,out OldLayerColor,out OldLayerAlpha,out OldLayerFlags);Captured=true;SetWindowLong(Overlay,-16,(OriginalStyle&~0x00c40000)|unchecked((int)0x80000000));PlainFrame();if((OriginalExStyle&0x00080000)!=0)SetLayeredWindowAttributes(Overlay,0,255,2);}
-    static void Restore(){Glass.Clear();if(MaskLayer!=null)MaskLayer.Hide();if(TextMask!=null)TextMask.Hide();
+    static void Restore(){Surface(false);Glass.Clear();if(MaskLayer!=null)MaskLayer.Hide();if(TextMask!=null)TextMask.Hide();
         // A region can exist without a capture (bound while in normal mode); always clear it, or the normal UI stays cut into rectangles.
         if(!Captured&&Overlay!=IntPtr.Zero&&IsWindow(Overlay)&&(RegionKey!=""||HitRegions.Count>0)){RegionKey="";HitRegions.Clear();SetWindowRgn(Overlay,IntPtr.Zero,true);}
         if(!Captured||!IsWindow(Overlay))return;
@@ -345,9 +345,9 @@ static int WorkBottom(Rect area){return WorkArea(area).Bottom;}
     static System.Drawing.Rectangle WorkArea(Rect area){try{return System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(area.Left,area.Top,Math.Max(1,area.Right-area.Left),Math.Max(1,area.Bottom-area.Top))).WorkingArea;}catch{return System.Drawing.Rectangle.FromLTRB(area.Left,area.Top,area.Right,area.Bottom);}}
 static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){return scan.IsEmpty?reader:new Rect(Math.Min(reader.Left,game.Left+scan.Left),Math.Min(reader.Top,game.Top+scan.Top),Math.Max(reader.Right,game.Left+scan.Right),Math.Max(reader.Bottom,game.Top+scan.Bottom));}
     static string ExecutableHash(uint pid){try{using(var sha=System.Security.Cryptography.SHA256.Create())using(var input=File.OpenRead(Process.GetProcessById((int)pid).MainModule.FileName))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}catch{return "";}}
-    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();Target=target;HasLastRect=false;uint pid;GetWindowThreadProcessId(target,out pid);ForgetGame();TrackedGame=Process.GetProcessById((int)pid);TrackedGameStarted=TrackedGame.StartTime.ToUniversalTime().Ticks;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
+    static void Bind(IntPtr target,bool activate=false){lock(Scene)Scene.Reset();GameUi.Clear();if(target==IntPtr.Zero||target==Overlay||!IsWindow(target))throw new Exception("请选择有效的游戏窗口");FindOverlay();if(Overlay==IntPtr.Zero)throw new Exception("MeguLit 窗口尚未准备好，请稍后再绑定");if(TranslationMode)Capture();uint pid;GetWindowThreadProcessId(target,out pid);TrackGame(pid);Target=target;HasLastRect=false;ResetPageLocator(true);WindowGoneAt=DateTime.MinValue;WantedProcess=ProcessName(pid);string executableHash=ExecutableHash(pid);lock(Dialog)Dialog.Reset();DialogVisible=true;if(activate){CoverEnabled=true;RevealGame(Target);
             // Binding from the menu keeps the menu open (and the keyboard on it); the game only comes forward without one.
-            if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=Process.GetProcessById((int)pid).StartTime.ToUniversalTime().Ticks.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
+            if(!MenuOpen)SetForegroundWindow(GetAncestor(Target,2));LastZCheck=DateTime.MinValue;}if(AudioWanted)Audio.Start(pid);var gameCaption=new StringBuilder(512);GetWindowText(target,gameCaption,gameCaption.Capacity);Emit(new{type="bound",activateGame=activate,coverEnabled=CoverEnabled,bound=TranslationMode,gameProcessId=pid,gameStarted=TrackedGameStarted.ToString(),gameHwnd=target.ToInt64().ToString(),gameStyleKey=executableHash,gameTitle=gameCaption.ToString(),hookExact474=executableHash=="e77a11486b6d94a42f9d7d39fd768b4e763f163b977d3eaed94cf9e13217f995",interfaceMode=TranslationMode?"translation":"normal",processName=WantedProcess,gameExecutable=ProcessImage(pid),message="游戏窗口已记住；在游戏里按 Alt+M 可重新绑定当前窗口"});}
     // The game's own sound for Anki (GameAudio.cs): recorded only while MeguLit asks for it and a game is bound.
     static readonly GameAudio Audio=new GameAudio();static bool AudioWanted;
     // #113: binding, unbinding or closing never leaves the game unreachable. Its top-level window comes back if it is
@@ -375,6 +375,15 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             PageLocate=locator;
             var ownPids=PageLocate.OwnPids;GameCapture.OwnParts=(ownHwnd,ownW,ownH)=>OwnCover.Parts(ownHwnd,ownW,ownH,ownPids);
         }
+    }
+    static void TrackGame(uint pid){
+        var next=Process.GetProcessById((int)pid);
+        try{
+            long started=next.StartTime.ToUniversalTime().Ticks;
+            if(TrackedGame!=null&&TrackedGame.Id==pid&&TrackedGameStarted==started)return;
+            ForgetGame();
+            TrackedGame=next;TrackedGameStarted=started;next=null;
+        }finally{if(next!=null)next.Dispose();}
     }
     static void ForgetGame(){Surface(false);Interlocked.Exchange(ref FirstSceneStarted,0);ResetPageLocator();Audio.Stop();if(TrackedGame!=null){TrackedGame.Dispose();TrackedGame=null;}TrackedGameStarted=0;WindowGoneAt=DateTime.MinValue;}
     static DateTime WindowGoneAt=DateTime.MinValue;
@@ -441,16 +450,20 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         // Some game renderers draw over an inactive ordinary window even after HWND_TOP.
         // Menu open: made topmost at once (not only after the game got above it), so a click on the game cannot cover it.
         // Another application in front (Alt+Tab): the layer stays directly above the game, below that application.
-        if(!front){TopmostGuard.Sink(Overlay,gameTop);return;}
+        if(!front){
+            TopmostGuard.Sink(Overlay,gameTop);
+            ConfirmSurface(!BelowGame(gameRoot,gameTop));
+            return;
+        }
         bool topmost=(GetWindowLong(Overlay,-20)&8)!=0;
-        if(!below&&topmost){Surface(HasLastRect&&CoverEnabled&&IsShown&&IsWindowVisible(Overlay));if(LastRaise!="held"){LastRaise="held";Emit(new{type="layerRaise",how="held",above=true,topmost=topmost});}return;}
+        if(!below&&topmost){ConfirmSurface(true);if(LastRaise!="held"){LastRaise="held";Emit(new{type="layerRaise",how="held",above=true,topmost=topmost});}return;}
         /* 2026-11-19 16:17 (user: 「一切屏回来就啥都没了」): back from another program the decision was right (float, shown) but the
            topmost request did not take; the game, activated, lay above the layer and nothing checked. The raise now has a
            result: asked, looked at, and when the layer is still under the game it is put directly above it in the normal
            band (the same call that keeps it there while another program is in front), every pass until it holds. */
         string how=ReaderLayerPolicy.Raise(new LayerZ(gameRoot,gameTop),front);
         bool aboveGame=!BelowGame(gameRoot,gameTop);topmost=(GetWindowLong(Overlay,-20)&8)!=0;
-        Surface(aboveGame&&HasLastRect&&CoverEnabled&&IsShown&&IsWindowVisible(Overlay));
+        ConfirmSurface(aboveGame);
         if(how!=LastRaise){LastRaise=how;Emit(new{type="layerRaise",how=how,above=aboveGame,topmost=topmost});}
         if(below&&aboveGame)Emit(new{type="coverDebug",text=menu?"Alt+T 菜单打开：阅读层固定到游戏上方":"阅读层已移到前台游戏上方"});}
     static string LastRaise="";
@@ -462,6 +475,16 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         try{using(var p=Process.GetProcessById((int)pid)){
             return p.StartTime.ToUniversalTime().Ticks.ToString()==started;
         }}catch{return false;}
+    }
+    static bool SurfaceVisible(ReaderLayerPolicy.State layer,bool above,bool shown,bool cover){
+        // A non-topmost reader can still be visible directly above the game.
+        return layer.Context&&above&&shown&&cover;
+    }
+    static void ConfirmSurface(bool above){
+        // Bind repositions the same reader on the next tick. An unfinished
+        // placement says nothing about the visibility of the existing surface.
+        if(!HasLastRect)return;
+        Surface(SurfaceVisible(Layer,above,IsShown&&IsWindowVisible(Overlay)&&!IsIconic(Overlay),CoverEnabled));
     }
     static bool SurfaceReady;
     static long FirstSceneStarted;
@@ -786,7 +809,6 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             if(IsShown&&IsWindowVisible(Overlay)&&!IsIconic(Overlay))KeepAboveGame(gameRoot,true);
             return;
         }
-        Surface(false);
         if(!alive||iconic){
             if(IsShown||IsWindowVisible(Overlay))ShowWindow(Overlay,0);
             IsShown=false;DropLayers();return;
@@ -798,6 +820,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
     }
     /* game gone or minimised: no MeguLit mask / marker / glass window stays on the desktop (they are created again on use) */
     static void DropLayers(){
+        Surface(false);
         try{if(TextMask!=null)TextMask.Hide();}catch{}try{if(WaitMarker!=null)WaitMarker.Hide();}catch{}
         try{if(MaskLayer!=null)MaskLayer.Dispose();}catch{}try{Glass.Hide();}catch{}LayersMayFloat=false;
     }
@@ -988,7 +1011,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                 ObserveWindow(Target,bounds.Right,bounds.Bottom);
         }
         LayersMayFloat=Layer.Float;
-        if(!Layer.Float||!CoverEnabled||IsIconic(Overlay))Surface(false);
+        if(!Layer.Context||!CoverEnabled||IsIconic(Overlay))Surface(false);
         if(!Layer.Float&&(GetWindowLong(Overlay,-20)&8)!=0){if(Target!=IntPtr.Zero&&IsWindow(Target)){/* only a layer that stays visible leaves the topmost band; one that is hidden below keeps its place for the return */if(ReaderLayerPolicy.SinkOnLeave(Layer.Context&&!IsIconic(Target)))TopmostGuard.Sink(Overlay,GetAncestor(Target,2));}else SetWindowPos(Overlay,new IntPtr(-2),0,0,0,0,0x0001|0x0002|0x0010);}
         if(IsIconic(Overlay)){MenuFocusPending=false;if(MaskLayer!=null)MaskLayer.Hide();if(TextMask!=null)TextMask.Hide();if(WaitMarker!=null)WaitMarker.Hide();return;}
         if(Dragging)DragTick();
@@ -1091,8 +1114,19 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(args.Length>0&&args[0]=="--layer-policy-self-test"){string failure=ReaderLayerPolicy.SelfTest();
             using(var current=Process.GetCurrentProcess()){
                 long ticks=current.StartTime.ToUniversalTime().Ticks;
+                TrackedGame=current;TrackedGameStarted=ticks;SurfaceReady=true;
+                TrackGame((uint)current.Id);
+                if(!SurfaceReady||TrackedGame!=current)failure="same-process rebind withdrew the surface";
+                SurfaceReady=false;TrackedGame=null;TrackedGameStarted=0;
                 if(!MatchesBirth((uint)current.Id,ticks.ToString())||MatchesBirth((uint)current.Id,(ticks-1).ToString()))
                     failure="bindProcess accepted a recycled PID or rejected its current owner";
+            }
+            foreach(int front in new[]{ReaderLayerPolicy.Game,ReaderLayerPolicy.Foreign,ReaderLayerPolicy.OwnHome,ReaderLayerPolicy.Game}){
+                var layer=ReaderLayerPolicy.Decide(front,false,false,true,false,0);
+                bool shown=ReadingVisible(layer.Context,false,false,true,true,false);
+                if(!SurfaceVisible(layer,true,shown,true)||SurfaceVisible(layer,false,shown,true)||
+                    SurfaceVisible(layer,true,false,true)||SurfaceVisible(layer,true,shown,false))
+                    failure="reader surface follows focus instead of visibility, front="+front;
             }
             Emit(new{type="layer-policy-selftest",passed=failure=="",failure=failure});return failure==""?0:1;}
         if(args.Length>0&&args[0]=="--host-frame-self-test"){

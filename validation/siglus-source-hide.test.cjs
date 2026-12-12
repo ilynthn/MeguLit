@@ -194,6 +194,14 @@ test('Siglus 1280×720 replay: skip, save/load, clear and revoke individual role
  show(15);
  const saved={speaker:'春子',body:'「雪が降っているね」'};
  page(saved);
+ const sequence=hook.state.hookSequence;
+ assert.ok(sequence>0);
+ run('system','print:dd','前の頁');feed('origin id=dd ox=40 oy=220');
+ t.mock.timers.tick(5000);feed('clear id=dd');
+ page(saved);
+ assert.equal(hook.state.hookSequence,sequence,'closing the backlog must not repeat the current line');
+ t.mock.timers.tick(5000);page(saved);
+ assert.equal(hook.state.hookSequence,sequence,'menu redraw must not repeat the current line');
  hook.skipHeld(true);
  for(let i=0;i<24;i++)page({speaker:i%2?'夏子':'',body:'駅まであと'+(i+1)+'分です。'});
  hook.skipHeld(false);t.mock.timers.tick(500);

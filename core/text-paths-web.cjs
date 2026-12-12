@@ -232,7 +232,9 @@ class WebTextPath{
  // Standalone probes have no overlay. A library launch must wait for the
  // matching reader window, even when the page attaches after the first raise.
  setSurface(surface){
-  if(!this.owner||this.stopped)return;
+  // Process queries may all fail even when CDP attached. Without a PID
+  // there is no matching surface event, so retain the user's hide setting.
+  if(this.stopped||!Number.isSafeInteger(this.owner?.pid)||this.owner.pid<=0)return;
   const ready=!!surface&&surface.pid===this.owner.pid&&(!this.owner.started||surface.started===this.owner.started);
   if(ready===this.surfaceReady)return;
   this.surfaceReady=ready;

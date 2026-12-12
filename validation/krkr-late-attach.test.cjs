@@ -32,6 +32,22 @@ test('library launches mark their process for the check',()=>{
  assert.match(fs.readFileSync(path.join(__dirname,'..','services','runtime.cjs'),'utf8'),/bindLaunched\(pid,started\)\{[^}]*h\.launchedPid=Number\(pid\)/);
 });
 
+test('#2099 detaching the reader during startup retires old text paths and pending binds',async t=>{
+ const {Runtime}=require('../services/runtime.cjs'),sent=[];
+ t.mock.timers.enable({apis:['setTimeout']});
+ const runtime=Object.assign(Object.create(Runtime.prototype),{libraryOnly:()=>false});
+ const path={stopped:false,stop(){this.stopped=true;}};
+ runtime.prepareGame('game.exe');runtime.trackTextPath({session:path});
+ runtime.bindLaunched(42,'638850000000000001');
+ await runtime.stopReading();
+ runtime.reader={gal:{hooks:{},send:m=>sent.push(m)}};
+ t.mock.timers.tick(1500);
+ assert.equal(path.stopped,true);
+ assert.equal(runtime.textPaths.size,0);
+ assert.equal(runtime.reader.gal.hooks.launchedPid,undefined);
+ assert.deepEqual(sent,[]);
+});
+
 test('#2099 starting the next game revokes delayed binds from the previous launch',t=>{
  const {Runtime}=require('../services/runtime.cjs'),sent=[];
  t.mock.timers.enable({apis:['setTimeout']});
