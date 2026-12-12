@@ -22,6 +22,28 @@
 
 namespace MeguLitYuzu
 {
+  // The two label renderers (normal and focused) both receive a temporary
+  // UTF-8 copy at widget+0x40. Neither the command text nor the game's
+  // separate array of prompt strings is a display buffer.
+  constexpr uint32_t ChoiceLabel = 0x8004a9dc, ChoiceFocus = 0x8004a70c;
+  constexpr uint64_t AdvTitle = 0x01005F700DC56000ull;
+  constexpr const char *AdvVersion = "1.0.0";
+  struct ChoiceList
+  {
+    uint64_t window = 0, prompts = 0;
+    int count = 0;
+    int Index(uint64_t widget, uint64_t source, uint64_t copy) const
+    {
+      // Five or more items use a paged layout and different widget order.
+      if (!window || !prompts || window == prompts || count < 2 || count > 4 || copy <= widget || copy - widget != 0x40 ||
+          source < prompts || source - prompts >= 0xc8ull * count || (source - prompts) % 0xc8)
+        return -1;
+      int index = (int)((source - prompts) / 0xc8);
+      return widget >= window && widget - window == 8 + 0x8e8ull * index ? index : -1;
+    }
+  };
+
+
   // Direct UTF-8 rows whose two arguments disagree with the pinned reader table.
   // Corrections are conditional on the original row as well as the running game.
   // tools/emu-readcode-table.cjs reads these same rows for the published table.
@@ -38,6 +60,9 @@ namespace MeguLitYuzu
     static const Utf8Argument corrections[] = {
         {0x01005F700DC56000ull, "1.0.0", 0x800141d0, 2, 0, 't'}, // message
         {0x01005F700DC56000ull, "1.0.0", 0x8004ce20, 0, 2, 'n'}, // speaker
+        // Display copies only. The command row remains read-only.
+        {AdvTitle, AdvVersion, ChoiceLabel, 21, 21, 'o'},
+        {AdvTitle, AdvVersion, ChoiceFocus, 21, 21, 'o'},
     };
     for (const auto &row : corrections)
       if (row.em == em && row.previous == previous && row.title == title && version && std::strcmp(version, row.version) == 0)
@@ -55,10 +80,13 @@ namespace MeguLitYuzu
     {
     case 0x80044960: event = "history-open"; break;
     case 0x80044a84: event = "history-close"; break;
+    case 0x80049590: event = "option-start"; break;
+    case 0x80049990: event = "option-visibility"; break;
+    case 0x80048be4: event = "option-end"; break;
     case 0x8004ad54: event = "dialogue-end"; break;
     default: return nullptr;
     }
-    return title == 0x01005F700DC56000ull && version && std::strcmp(version, "1.0.0") == 0 ? event : nullptr;
+    return title == AdvTitle && version && std::strcmp(version, AdvVersion) == 0 ? event : nullptr;
   }
 
   // ADV dialogue record. The message starts at +0x1c, its name at +0x19c.
@@ -72,6 +100,24 @@ namespace MeguLitYuzu
   {
     int x = 0, y = 0, lines[3] = {};
     uint32_t token = 0;
+    bool Label(int index, int count, const std::wstring &line)
+    {
+      if (index < 0 || index >= count || count < 2 || count > 4 || line.empty() || line.size() > 14)
+        return false;
+      *this = TalkLayout{};
+      x = index;
+      y = count;
+      lines[0] = (int)line.size();
+      token = 2166136261u;
+      for (auto c : line)
+      {
+        if (!((c >= 0x3001 && c <= 0x30ff) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xff01 && c <= 0xff60) || c == 0x2026))
+          return false;
+        token = (token ^ (uint32_t)c) * 16777619u;
+      }
+      return true;
+    }
+
     bool Measure(const TalkHeader &header, char role, const std::wstring &raw, const std::wstring &line)
     {
       if ((role != 't' && role != 'n') || header.kind != 1 || header.x < 0 || header.x > 900 ||

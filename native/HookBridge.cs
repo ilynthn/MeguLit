@@ -186,7 +186,11 @@ static volatile bool ProfileEmulatorGuestWrite;
   public ThreadParam tp;
   public int[] view;
   public uint token;
+  public bool returning;
  }
+ // A focus change can redraw both labels using an earlier native reply.
+ // Keep only this menu's accepted labels, shared by its two renderers.
+ static readonly Dictionary<uint,string> GuestOptions=new Dictionary<uint,string>();
  static string GuestTitle="";
  static readonly Dictionary<ulong,GuestSite> GuestSites=new Dictionary<ulong,GuestSite>();
  static Dictionary<string,object> GuestTitles=new Dictionary<string,object>();
@@ -204,7 +208,7 @@ static volatile bool ProfileEmulatorGuestWrite;
   lock(Gate){
    GuestTitle=id??"";
    Emit(new{type="hookGuestPlace",reset=true});
-   GuestSites.Clear();
+   GuestSites.Clear();GuestOptions.Clear();
    foreach(var pair in Candidates){
     var c=pair.Value;
     if(c.guestSite==null)continue;
@@ -274,6 +278,12 @@ static volatile bool ProfileEmulatorGuestWrite;
     if(a.Length!=3||a[1]!=GuestTitle||GuestTitle==""||GuestSites.Count==0)return true;
     if(a[2]=="history-open"||a[2]=="history-close")
      Emit(new{type="hookGuestPlace",title=GuestTitle,history=a[2]=="history-open"});
+    else if(a[2]=="option-hide"||a[2]=="option-show")
+     Emit(new{type="hookGuestPlace",title=GuestTitle,optionVisible=a[2]=="option-show"});
+    else if(a[2]=="option-start"||a[2]=="option-end"){
+     GuestOptions.Clear();
+     Emit(new{type="hookGuestPlace",title=GuestTitle,role="o",clear=true});
+    }
     else if(a[2]=="no-name")Emit(new{type="hookGuestPlace",title=GuestTitle,role="n",clear=true});
     else if(a[2]=="dialogue-end"){
      foreach(string role in new[]{"t","n"})Emit(new{type="hookGuestPlace",title=GuestTitle,role=role,clear=true});
@@ -283,7 +293,7 @@ static volatile bool ProfileEmulatorGuestWrite;
    if(a[0]=="role"){
     if(a.Length!=6||a[1]!=GuestTitle||a[1].Length!=16||!GuestAddress(a[2],out address)||address==0||
        !System.Text.RegularExpressions.Regex.IsMatch(a[3],"^[A-F0-9]{8}$")||
-       !System.Text.RegularExpressions.Regex.IsMatch(a[4],"^[0-7]$")||(a[5]!="t"&&a[5]!="n"))return true;
+       !(a[5]=="o"?a[4]=="15":(a[5]=="t"||a[5]=="n")&&System.Text.RegularExpressions.Regex.IsMatch(a[4],"^[0-7]$")))return true;
     GuestSites[address]=new GuestSite{title=a[1],role=a[5],code="EXBVXN"+a[4]+"@"+a[3]+":JIT:YUZU",tp=new ThreadParam{processId=Pid,addr=address}};
     return true;
    }
@@ -291,16 +301,31 @@ static volatile bool ProfileEmulatorGuestWrite;
    if(a.Length<2||!GuestAddress(a[1],out address)||!GuestSites.TryGetValue(address,out site))return true;
    if(a[0]=="clear"){
     site.text=null;
-    Emit(new{type="hookGuestPlace",title=site.title,role=site.role,clear=true});
+    if(site.role=="o"){
+     int index,count;
+     if(a.Length==4&&Int32.TryParse(a[2],out index)&&Int32.TryParse(a[3],out count)&&
+        count>=2&&count<=4&&index>=0&&index<count)
+      Emit(new{type="hookGuestPlace",title=site.title,role=site.role,clear=true,x=index,y=count});
+    }else Emit(new{type="hookGuestPlace",title=site.title,role=site.role,clear=true});
     return true;
    }
    ulong token;
    int x,y,l0,l1,l2;
-   if(a.Length!=8||site.text==null||!GuestAllowed(site)||!GuestAddress(a[2],out token)||token!=site.token||
+   if(a.Length!=8||!GuestAllowed(site)||!GuestAddress(a[2],out token)||token>UInt32.MaxValue||
       !Int32.TryParse(a[3],out x)||!Int32.TryParse(a[4],out y)||!Int32.TryParse(a[5],out l0)||
-      !Int32.TryParse(a[6],out l1)||!Int32.TryParse(a[7],out l2)||l0+l1+l2!=site.text.Length)return true;
-   Emit(new{type="hookGuestPlace",title=site.title,role=site.role,text=site.text,x,y,rows=new[]{l0,l1,l2},view=site.view});
-   ReportWriteback(site.tp,site.text,true);
+      !Int32.TryParse(a[6],out l1)||!Int32.TryParse(a[7],out l2))return true;
+   string line;
+   int[] view=site.view;
+   if(site.role=="o"){
+    if(y<2||y>4||x<0||x>=y||l1!=0||l2!=0||!GuestOptions.TryGetValue((uint)token,out line))return true;
+    if(view==null)view=GuestViewport();
+   }else{
+    if(site.text==null||token!=site.token)return true;
+    line=site.text;
+   }
+   if(view==null||l0+l1+l2!=line.Length)return true;
+   Emit(new{type="hookGuestPlace",title=site.title,role=site.role,text=line,x,y,rows=new[]{l0,l1,l2},view});
+   ReportWriteback(site.tp,line,true);
    // A repeat can use the existing native blank without asking again. Keep
    // the last authorised answer for this stream only. A new question, a
    // revoked role or a title change invalidates it. Its token and current
@@ -324,11 +349,15 @@ static volatile bool ProfileEmulatorGuestWrite;
    site.text=null;
    GuestSite current;
    if(view!=null&&GuestSites.TryGetValue(tp.addr,out current)&&current==site&&!SkipHeld&&!EngineDialogHidden&&WantEmbed(tp.Key(),out target)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=72){
-    // These are complete, typed name rows. Generic Hide deliberately
-    // leaves a short label in the game, even when its name row was opted in.
-    reply=SafeReply(site.code,text,site.role=="n"?EmbedTextPolicy.HideSpoken(text):EmbedTextPolicy.Hide(text),site.title);
+    // A typed speaker or button may be very short or only an ellipsis.
+    reply=SafeReply(site.code,text,site.role=="t"?EmbedTextPolicy.Hide(text):EmbedTextPolicy.HideSpoken(text),site.title);
     if(!String.IsNullOrEmpty(reply)&&reply!=text){
      site.text=text;site.view=view;site.token=GuestToken(text);
+     if(site.role=="o"){
+      string previous;
+      if(GuestOptions.TryGetValue(site.token,out previous)?previous!=text:GuestOptions.Count>=4)reply="";
+      else GuestOptions[site.token]=text;
+     }
     }else reply="";
    }
   }
@@ -354,7 +383,11 @@ static volatile bool ProfileEmulatorGuestWrite;
     bool enabled=GuestAllowed(c.guestSite);
     if(enabled==c.embed)continue;
     c.embed=enabled;
-    if(!enabled&&c.guestSite!=null)c.guestSite.text=null;
+    if(c.guestSite!=null)c.guestSite.returning=!enabled&&c.guestSite.role=="t"&&c.guestSite.text!=null;
+    if(!enabled&&c.guestSite!=null){
+     c.guestSite.text=null;
+     if(c.guestSite.role=="o")GuestOptions.Clear();
+    }
     MarkEmbedDirty(pair.Key);
     changed=true;
    }
@@ -1549,6 +1582,18 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   long probe = Interlocked.Read(ref StreamProbe);
   if(tp.processId==Pid&&LiveGuestStream(code))lock(Gate){
    GuestSite guest=GuestSiteFor(code,name,tp);
+   if(guest!=null&&guest.role=="o")return;
+   // The first new line after undo is game ink. The role can only be
+   // returned by this previously active stream, never a saved JIT address.
+   if(guest!=null&&guest.returning&&Selected==tp.Key()&&!GuestAllowed(guest)&&!String.IsNullOrWhiteSpace(text)&&text.Length<=72){
+    Emit(new{type="hookGuestPlace",title=guest.title,role="t",restored=true,text});
+    guest.returning=false;
+   }
+   if(code=="EXBVXN0@8002BE90:JIT:YUZU"&&name==GuestTitle&&name=="01005F700DC56000"){
+    // The script command batches every label twice. Only a confirmed
+    // display renderer owns choices, never this auxiliary stream.
+    foreach(var site in GuestSites.Values)if(site.role=="o"&&GuestAllowed(site))return;
+   }
    if(guest!=null&&guest.role=="n"){
     if(!StreamProbePending&&!SkipHeld&&!String.IsNullOrWhiteSpace(text)&&text.Length<=32)Emit(new{type="hookName",text=text});
     return;

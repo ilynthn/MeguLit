@@ -118,6 +118,7 @@ const DOMAINS={
  'draw.unityNameHide':{bool:true},
  'draw.yuzuTextTitles':{titleIds:true},
  'draw.yuzuNameTitles':{titleIds:true},
+ 'draw.yuzuChoiceTitles':{titleIds:true},
  'draw.unityChoiceHide':{bool:true},
  'draw.unityBacklog':{bool:true},
  'draw.hideNames':{bool:true},

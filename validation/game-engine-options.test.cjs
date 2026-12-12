@@ -28,7 +28,7 @@ function library(){
  return {root,games};
 }
 
-test('同一模拟器的原位显示按作品区分，正文和名字各自授权，默认关闭',async t=>{
+test('同一模拟器的原位显示按作品区分，正文、名字和选项各自授权，默认关闭',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const executable=path.join(root,'eden.exe'),title='01005F700DC56000';
  fs.writeFileSync(executable,'MZ test');
@@ -42,20 +42,25 @@ test('同一模拟器的原位显示按作品区分，正文和名字各自授�
  };
  const game=fromLibrary('sample',title),other=fromLibrary('other','0100000000000000');
  const rows=async g=>(await options.read(root,g)).options.map(o=>[o.id,o.on]);
- assert.deepEqual(await rows(game),[['text',false],['name',false]]);
+ assert.deepEqual(await rows(game),[['text',false],['name',false],['choice',false]]);
  assert.deepEqual(await rows(other),[]);
  assert.deepEqual(Object.keys(game).sort(),['emulatorTitleId','executable','id','title']);
  await options.save(root,game,{name:true});
- assert.deepEqual(await rows(game),[['text',false],['name',true]]);
+ assert.deepEqual(await rows(game),[['text',false],['name',true],['choice',false]]);
  const draw=()=>options.layer(root,key).draw,key=await auto.exeKey(root,executable);
  assert.deepEqual(draw().yuzuNameTitles,[title]);
  assert.equal(draw().sourceHide,undefined);
  assert.deepEqual(require('../core/name-plate.cjs').profile({draw:draw()},false).draw.yuzuNameTitles,[]);
  await options.save(root,game,{text:true,name:false});
- assert.deepEqual(await rows(game),[['text',true],['name',false]]);
+ assert.deepEqual(await rows(game),[['text',true],['name',false],['choice',false]]);
  assert.deepEqual(await rows(other),[]);
  assert.deepEqual(await rows({...game,executable:game.executable+'.bak'}),[]);
- await options.save(root,game,{text:false});
+ await options.save(root,game,{text:false,choice:true});
+ assert.deepEqual(await rows(game),[['text',false],['name',false],['choice',true]]);
+ assert.deepEqual(draw().yuzuChoiceTitles,[title]);
+ assert.deepEqual(await rows(other),[]);
+ await options.save(root,game,{choice:false});
+ assert.deepEqual(draw().yuzuChoiceTitles,[]);
  assert.deepEqual(draw().yuzuTextTitles,[]);
  assert.ok(require('../core/profiles/domains.cjs').clean({draw:{yuzuNameTitles:['*']}}).rejected.length);
 });
@@ -371,10 +376,10 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuzu'?['text','name']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuzu'?['text','name','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
    if(engine==='yuzu'){
-    assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['name',false]]);
+    assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['name',false],['choice',false]]);
     assert.ok(rows[1].hint.includes(({zh:'说话人',ja:'話者',en:'speaker'})[locale]));
     if(locale==='zh')await shot('yuzu-options-after.png');
     continue;

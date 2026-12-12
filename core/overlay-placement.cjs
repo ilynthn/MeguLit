@@ -107,6 +107,14 @@ class OverlayPlacement {
         }
         return;
       }
+      // At handoff the first line drawn by the game follows a retired
+      // placement. It needs no rectangles. Keep the reader's Japanese out
+      // while that exact line is already visible, even after hide went off.
+      if (m.restored === true && !m.hidden && text && !rects.length) {
+        if (this.current && this.current.id !== this.goneId) return;
+        this.send({ type: 'textPlace', visible: true, hiding: true, text });
+        return;
+      }
       if (rects.length !== flat.length) { this.why('count:' + m.line + ':' + rects.length, 'rejected: line ' + (Number(m.line) || 0) + ' has ' + rects.length + ' boxes for ' + flat.length + ' characters'); return; } // one rect per character is the protocol; anything else is not placeable
       if (readerDraw && this.nativeEmbed && (this.nativeEmbed.id !== id || m.hidden || this.nativeEmbed.text !== text || m.emb === 0)) this.nativeEmbed = null;
       // A late colour sample can follow emb=2 on the same draw. It does not transfer the line back to the reader.

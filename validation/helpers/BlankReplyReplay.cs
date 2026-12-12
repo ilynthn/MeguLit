@@ -34,7 +34,7 @@ public static partial class HookBridge {
    var repliesWhenRevoked = new List<string>();
    _Luna_UseEmbed = (t, enabled) => { if (t.Key() == stream.Key()) native.Add(enabled); };
    _Luna_EmbedCallback = (t, original, replacement) => { repliesWhenRevoked.Add(replacement); };
-   if (args[3] == "layout" || args[3] == "window") {
+   if (args[3] == "layout" || args[3] == "window" || args[3] == "options") {
     const string title = "01005F700DC56000";
     var speaker = new ThreadParam { processId=Pid, addr=2 };
     const string nameCode = "EXBVXN2@8004CE20:JIT:YUZU";
@@ -54,6 +54,26 @@ public static partial class HookBridge {
     boot(title);grantRoles("tn");
     row("1 800141D0 0 t");OnInsert(Pid,stream.addr,args[0]);
     row("2 8004CE20 2 n");OnInsert(Pid,speaker.addr,nameCode);
+    if(args[3]=="options"){
+     var normal=new ThreadParam {processId=Pid,addr=3};
+     var focus=new ThreadParam {processId=Pid,addr=4};
+     var wrong=new ThreadParam {processId=Pid,addr=5};
+     row("3 8004A9DC 15 o");OnInsert(Pid,normal.addr,"EXBVXN15@8004A9DC:JIT:YUZU");
+     row("4 8004A70C 15 o");OnInsert(Pid,focus.addr,"EXBVXN15@8004A70C:JIT:YUZU");
+     row("5 8004A70C 14 o");OnInsert(Pid,wrong.addr,"EXBVXN14@8004A70C:JIT:YUZU");
+     foreach(string roles in new[]{"tn","o","tno","","o"}){
+      grantRoles(roles);
+      ThreadParam chosen;
+      result.Add((WantEmbed(normal.Key(),out chosen)?"a":"-")+(WantEmbed(focus.Key(),out chosen)?"b":"-")+(WantEmbed(wrong.Key(),out chosen)?"?":"-"));
+     }
+     DrainOutput();
+     var trace=new StringWriter();OutTarget=trace;
+     foreach(string state in new[]{"option-start","option-hide","history-open","history-close","option-show","option-end"}){
+      if(info!=null)info.Invoke(null,new object[]{"MeguLit_YUZU window "+title+" "+state});
+     }
+     DrainOutput();Console.Write(Json.Serialize(new{result,trace=trace.ToString()}));
+     return;
+    }
     if(args[3]=="window"){
      DrainOutput();
      var capture=new StringWriter();

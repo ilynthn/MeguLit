@@ -104,6 +104,24 @@ int main()
         !MeguLitYuzu::Utf8Row(title + 1, "1.0.0", 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 1),
         "prompt, unknown build, another title or upstream change keeps its own argument");
 
+  auto normal = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a9dc, 21);
+  auto focus = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a70c, 21);
+  Check(normal && focus && normal->role == 'o' && focus->role == 'o' &&
+        !MeguLitYuzu::Utf8Row(title, "1.0.1", 0x8004a9dc, 21) &&
+        !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a70c, 20), "two label renderers, never command text");
+  MeguLitYuzu::ChoiceList options{0x1000, 0x8000, 2};
+  Check(options.Index(0x1008, 0x8000, 0x1048) == 0 && options.Index(0x18f0, 0x80c8, 0x1930) == 1 &&
+        options.Index(0x1008, 0x80c8, 0x1048) < 0 && options.Index(0x1008, 0x8000, 0x8000) < 0 &&
+        options.Index(0x1008, 0x8001, 0x1048) < 0 && options.Index(0x21d8, 0x8190, 0x2218) < 0,
+        "the original string, label copy and button must all refer to the same visible row");
+  options.count = 5;
+  Check(options.Index(0x1008, 0x8000, 0x1048) < 0, "leave a paged menu to the game");
+  MeguLitYuzu::TalkLayout label;
+  Check(label.Label(1, 2, L"……") && label.x == 1 && label.y == 2 && label.lines[0] == 2 &&
+        !label.Label(0, 2, L"未#n知") && !label.Label(1, 1, L"閉じる") && !label.Label(2, 2, L"戻る") &&
+        !label.Label(0, 3, L"行　頭") && !label.Label(0, 3, L"行\\末") &&
+        !label.Label(1, 3, L"１２３４５６７８９０１２３４５"), "one complete label, no controls or wrapping");
+
   const char *enter = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044960);
   const char *leave = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044a84);
   Check(enter && !std::strcmp(enter, "history-open") && leave && !std::strcmp(leave, "history-close") &&

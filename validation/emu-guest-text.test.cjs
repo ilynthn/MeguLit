@@ -93,6 +93,56 @@ test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并
  assert.equal(host.bridgeProfile().yuzuTitles,undefined);
 });
 
+test('yuzu 选项按按钮摆放，高亮不重复，进出回想保留同组，选择完成不残留',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ const view=[1280,720,0,22,1280,675];
+ place.configure(prefs,{bound:true,clientWidth:view[0],clientHeight:view[1]});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{type:'hookGuestPlace',title,view,...m});
+ const label=(x,text,y=2)=>send({role:'o',text,x,y,rows:[text.length,0,0]});
+ const buttons=()=>events.findLast(m=>m.type==='placeChoiceBoxes')?.items||[];
+ const texts=()=>buttons().map(m=>m.text);
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title]?.includes('o')??false,false);
+ host.profile.draw={yuzuChoiceTitles:[title]};
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'o'});
+ host.profile.draw.yuzuChoiceTitles=[];
+ label(0,'選ぶ');
+ assert.deepEqual(buttons(),[]);
+ host.profile.draw.yuzuChoiceTitles=[title];
+ label(1,'…………');label(0,'先に行く');
+ assert.deepEqual(texts(),['先に行く','…………']);
+ const before=buttons();
+ assert.equal(host.state.hookPlacedChoices,true);
+ for(const [i,b] of buttons().entries()){
+  assert.ok(Math.abs((b.x0+b.x1)/2-640)<2);
+  assert.ok(Math.abs((b.y0+b.y1)/2-298-i*100)<2);
+ }
+ const count=events.length;
+ label(0,'先に行く');
+ assert.equal(events.length,count,'focus repaint reuses the button');
+ send({optionVisible:false});send({history:true});
+ assert.deepEqual(buttons(),[]);
+ assert.equal(host.state.hookPlacedChoices,false);
+ label(1,'…………');send({history:false});
+ assert.deepEqual(buttons(),[],'buttons are still hidden by the game');
+ send({optionVisible:true});
+ assert.deepEqual(buttons(),before);
+ send({role:'t',clear:true});send({role:'n',clear:true});
+ assert.deepEqual(buttons(),before,'closing the message window leaves choices visible');
+ send({history:true});send({role:'o',clear:true});send({history:false});
+ assert.deepEqual(buttons(),[]);
+ label(0,'長すぎる選択肢で折り返してしまう');label(0,'進む',5);label(2,'戻る');
+ assert.deepEqual(buttons(),[]);
+ label(0,'読み進む');label(1,'次へ');
+ send({history:true});host.profile.draw={};send({history:false});
+ assert.deepEqual(texts(),['読み進む','次へ'],'history still covers a cached, blanked menu on undo');
+ label(0,'古い応答');
+ assert.deepEqual(texts(),['読み進む','次へ'],'no new placement after undo');
+ send({role:'o',clear:true,x:1,y:2});
+ assert.deepEqual(texts(),['読み進む'],'only the repainted label goes back to the game');
+ send({role:'o',clear:true,x:0,y:2});
+ assert.deepEqual(buttons(),[]);
+});
+
 test('yuzu 进入回想时撤下对白和名字，退出恢复同一页，不复活已清空的旧名字',()=>{
  const {host,title,prefs:preferences,place,events}=switchPlacement();
  place.configure(preferences,{bound:true,clientWidth:1280,clientHeight:720});
@@ -128,6 +178,32 @@ test('yuzu 进入回想时撤下对白和名字，退出恢复同一页，不复
  history(false);
  assert.equal(last('hookDialog').visible,true);
  assert.equal(last('textPlace').gone,true);
+});
+
+test('yuzu 撤销后等待实际重画，旧页进出回想不空白，新页不再接管',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title],'tn');
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{type:'hookGuestPlace',title,x:120,y:352,view:[1280,720,0,22,1280,675],...m});
+ const last=type=>events.findLast(e=>e.type===type);
+ const body={role:'t',text:'冬の空。',rows:[4,0,0]};
+ send(body);send({role:'n',text:'紅',rows:[1,0,0]});
+ const before=last('textPlace');
+ host.profile.draw={};host.hidingWanted=false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+ send({history:true});
+ assert.equal(last('textPlace').gone,true);
+ send({history:false});
+ assert.equal(last('textPlace').text,body.text);
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),['紅']);
+ send({role:'t',clear:true});send({role:'n',clear:true});
+ send(body);
+ assert.equal(last('textPlace').gone,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ place.configure({...prefs,hookHide:false},{bound:true,clientWidth:1280,clientHeight:720});
+ send({role:'t',restored:true,text:'次の日。'});
+ assert.deepEqual(last('textPlace'),{type:'textPlace',visible:true,hiding:true,text:'次の日。'});
 });
 
 test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来时恢复字框',async()=>{
@@ -167,6 +243,13 @@ test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来
   },events);
   assert.deepEqual(result,[4,0,4,0,4]);
  }finally{await browser.close();}
+});
+
+test('yuzu 选项两路只接受显示副本，在首个按钮前单独授权，原命令和其它参数没有写权限',()=>{
+ const {result,trace}=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'options');
+ assert.deepEqual(result,['---','ab-','ab-','---','ab-']);
+ const rows=trace.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)).filter(m=>m.type==='hookGuestPlace');
+ assert.deepEqual(rows.map(m=>m.clear?m.role:m.optionVisible??m.history),['o',false,true,false,true,'o']);
 });
 
 test('yuzu 回想保留上一页，旁白和过场分别清掉名字和整页，只处理当前标题',()=>{

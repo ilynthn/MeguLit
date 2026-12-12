@@ -133,6 +133,7 @@ const settingNames = {
  'draw.yurisChoice':'YU-RIS 选项按按钮文字位置显示',
  'draw.yuzuTextTitles':'Switch 原位显示正文的游戏 ID',
  'draw.yuzuNameTitles':'Switch 原位显示名字的游戏 ID',
+ 'draw.yuzuChoiceTitles':'Switch 原位显示选项的游戏 ID',
  'draw.yurisBacklog':'YU-RIS 回想按图层位置逐行显示',
  'draw.realliveBacklog':'RealLive 回想按原位置逐行显示',
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',

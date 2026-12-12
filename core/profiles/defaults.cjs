@@ -331,6 +331,7 @@ module.exports={
   // titles and the layouts confirmed at runtime can use these switches.
   yuzuTextTitles:[],
   yuzuNameTitles:[],
+  yuzuChoiceTitles:[],
   unityChoiceHide:false,
   unityBacklog:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
