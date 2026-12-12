@@ -479,7 +479,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
        to the desktop). A full-screen game (its window covers its whole monitor: KiriKiri fsmethod=cds, TOPMOST popup, E533)
        minimises itself as soon as it loses the foreground. Opening the menu must never take the foreground from it: the overlay
        stays WS_EX_NOACTIVATE also with the Alt+T menu open, the menu is never focused, a minimised overlay is shown without
-       activation. Only a live text caret over a non-exclusive game can request the keyboard (ReaderTyping below). */
+       activation. Only a live text caret over a windowed game can request the keyboard (ReaderTyping below). */
     public static bool CoversMonitor(int l,int t,int r,int b,int ml,int mt,int mr,int mb){return r-l>=mr-ml&&b-t>=mb-mt&&l<=ml&&t<=mt&&r>=mr&&b>=mb;}
     public static bool OverlayMayActivate(bool fullscreenGame,bool bound,bool menu){return !(bound&&fullscreenGame)&&menu;}
     static bool FullscreenTarget(){try{if(Target==IntPtr.Zero||!IsWindow(Target))return false;IntPtr root=GetAncestor(Target,2);Rect w;if(root==IntPtr.Zero||!GetWindowRect(root,out w))return false;var m=System.Windows.Forms.Screen.FromHandle(root).Bounds;return CoversMonitor(w.Left,w.Top,w.Right,w.Bottom,m.Left,m.Top,m.Right,m.Bottom);}catch{return false;}}
@@ -498,45 +498,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if((GetAsyncKeyState(0x12)&0x8000)!=0)return;
         MenuFocusPending=false;if(!readerFront)SetForegroundWindow(Overlay);
     }
-    // WS_EX_NOACTIVATE still prevents ordinary clicks from activating the overlay.
-    // Explicit activation lets WebView2's focused edit use the Windows IME. A
-    // background bridge may need the current foreground queue for this handoff.
+    // Request focus once. Sharing a potentially unresponsive game's input queue
+    // with the bridge could block it. A refused request leaves the relay available.
     static bool HandKeyboard(IntPtr from,IntPtr to){
-        if(from==IntPtr.Zero||to==IntPtr.Zero||GetForegroundWindow()!=from||!IsWindowVisible(to)||IsIconic(to))return false;
-        if(SetForegroundWindow(to))return true;
-        uint pid,thread=GetWindowThreadProcessId(from,out pid),self=GetCurrentThreadId();
-        if(thread==0||thread==self||GetForegroundWindow()!=from||!AttachThreadInput(self,thread,true))return false;
-        try{return GetForegroundWindow()==from&&SetForegroundWindow(to);}
-        finally{AttachThreadInput(self,thread,false);}
-    }
-    // DEVMODEW (including the printer/display union). Read the game monitor, not
-    // the primary display. Neither query should change the user's display mode.
-    [StructLayout(LayoutKind.Explicit,Size=220)]
-    struct DisplayMode {
-        [FieldOffset(68)] public ushort Size;
-        [FieldOffset(172)] public uint Width;
-        [FieldOffset(176)] public uint Height;
-    }
-    const int ENUM_CURRENT_SETTINGS=-1,ENUM_REGISTRY_SETTINGS=-2,QUNS_RUNNING_D3D_FULL_SCREEN=3;
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string device,int mode,ref DisplayMode settings);
-    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
-    static bool DisplaySize(string device,int mode,out uint width,out uint height){
-        var settings=new DisplayMode{Size=(ushort)Marshal.SizeOf(typeof(DisplayMode))};
-        bool ok=EnumDisplaySettings(device,mode,ref settings);
-        width=settings.Width;height=settings.Height;
-        return ok&&width!=0&&height!=0;
-    }
-    // Losing activation can minimize an exclusive game immediately. If the mode
-    // cannot be established, keep the game in front and use the key relay too.
-    static bool BorderlessFullscreen(IntPtr game){
-        try{
-            int state;uint w,h,defaultW,defaultH;
-            string device=System.Windows.Forms.Screen.FromHandle(game).DeviceName;
-            return SHQueryUserNotificationState(out state)==0&&state!=QUNS_RUNNING_D3D_FULL_SCREEN
-                &&DisplaySize(device,ENUM_CURRENT_SETTINGS,out w,out h)
-                &&DisplaySize(device,ENUM_REGISTRY_SETTINGS,out defaultW,out defaultH)
-                &&w==defaultW&&h==defaultH;
-        }catch{return false;}
+        return from!=IntPtr.Zero&&to!=IntPtr.Zero&&IsWindowVisible(to)&&!IsIconic(to)
+            &&GetForegroundWindow()==from&&SetForegroundWindow(to);
     }
     static IntPtr TypingGame;
     static void ReturnKeyboard(){
@@ -550,13 +516,16 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         IntPtr game=GetAncestor(Target,2),front=GetForegroundWindow();
         if(front==IntPtr.Zero||(front!=game&&front!=Overlay))return;
         BridgeHotkeys.PageTyping(true);
-        if(front==game&&FullscreenTarget()&&!BorderlessFullscreen(game)){
+        if(front!=game)return;
+        // Even without a resolution change or exclusive D3D, a game covering
+        // the monitor can minimize on deactivation. Keep the menu's focus policy.
+        if(FullscreenTarget()){
             Emit(new{type="typingExclusive"});
             return;
         }
         // One request per caret, never from a timer. If Windows declines, the
         // existing key relay still provides direct typing and paste over the game.
-        if(front==game&&HandKeyboard(game,Overlay))TypingGame=game;
+        if(HandKeyboard(game,Overlay))TypingGame=game;
     }
     static void EndReaderTyping(){
         ReturnKeyboard();

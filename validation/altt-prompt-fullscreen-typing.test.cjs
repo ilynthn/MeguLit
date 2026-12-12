@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* QQ 2026-12-11 (1.4.38): Alt+T 的「自定义翻译提示词（本作品）」又改不了了. Reproduced on ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）in full screen:
-   a click put the caret in the prompt box, but the game kept the keyboard (a game that changes the display mode can minimise itself
-   when it loses activation, so only a borderless full-screen game lends the keyboard for IME composition), so
+   a click put the caret in the prompt box, but the game kept the keyboard (even a game that leaves the resolution unchanged
+   can minimise itself when it loses activation, so only a windowed game lends the keyboard for IME composition), so
    every typed key and Ctrl+V went on to the game and the box never changed. The bridge's keyboard hook now types the keys into the page
    while one of its fields has the caret (native/BridgeHotkeys.cs TypeIntoReader -> Input.dispatchKeyEvent, desktop/src/reader_pointer.rs).
    validation/helpers/TypingRelay.cs is compiled with native/BridgeHotkeys.cs (MEGULIT_HOTKEYS_SOURCE: another version, e.g. main's) and
@@ -21,7 +21,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* a, b, Shift+c, Ctrl+A, End, Backspace, Shift+d (the clipboard is left alone: a copy in headless Edge ends the browser) */
 const TYPED='abD';
 
-test('Alt+T borrows IME focus over borderless games and keeps exclusive games in front with key relay',{skip:noTools},t=>{
+test('Alt+T borrows IME focus only in windowed mode and keeps every fullscreen game in front with key relay',{skip:noTools},t=>{
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ime-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
  const exe=path.join(work,'ReaderImeFocus.exe'),bridge=path.join(work,'GalWindowBridge.cs');
@@ -42,11 +42,11 @@ test('Alt+T borrows IME focus over borderless games and keeps exclusive games in
  const build=spawnSync(csc,['/nologo','/platform:x64','/codepage:65001','/main:ReaderImeFocus','/out:'+exe,
   ...refs.map(f=>'/r:'+f),...sources,path.join(__dirname,'helpers','ReaderImeFocus.cs')],{encoding:'utf8',windowsHide:true});
  assert.equal(build.status,0,build.stdout||String(build.error));
- for(const mode of ['cds','d3d','unknown','full','window']){
+ for(const mode of ['nochange','cds','d3d','unknown','full','window']){
   const r=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,mode],{cwd:work,windowsHide:true,
    env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work},encoding:'utf8',timeout:30000});
   assert.equal(r.status,0,mode+' '+r.stderr+' '+r.stdout);
-  assert.equal(r.stdout.includes('"typingExclusive"'),['cds','d3d','unknown'].includes(mode),mode+' exclusive IME notice');
+  assert.equal(r.stdout.includes('"typingExclusive"'),mode!=='window',mode+' fullscreen IME notice');
  }
 });
 
@@ -126,9 +126,11 @@ async function typeIntoPromptBox(t,keys,compose=false){
    fs.writeFileSync(path.join(process.env.MEGULIT_SHOTS,'ime-'+name+'.png'),Buffer.from(data,'base64'));
   };
   await shot('before');
-  for(const [lang,words] of [['en',/exclusive fullscreen.*Paste.*borderless/],['ja',/排他フルスクリーン.*貼り付け.*ボーダーレス/],['zh',/独占全屏下无法使用输入法，可粘贴，或切换到窗口 \/ 无边框模式/]]){
+  for(const [lang,words] of [['en',/^IME input.*fullscreen.*Paste.*windowed mode/],['ja',/^フルスクリーン.*貼り付け.*ウィンドウモードに/],['zh',/^全屏下无法使用输入法，可粘贴，或切换到窗口模式$/]]){
    await edge.evaluate(`document.documentElement.lang='${lang}';${exclusive}`);
-   assert.match(await edge.evaluate(`${notice}?.innerText||''`),words);
+   const message=await edge.evaluate(`${notice}?.innerText||''`);
+   assert.match(message,words);
+   assert.doesNotMatch(message,/exclusive|borderless|排他|ボーダーレス|独占|无边框/i);
    assert.ok(await edge.evaluate(`${box}.nextElementSibling===${notice}&&${notice}.checkVisibility()&&document.activeElement===${box}`));
   }
   await shot('after');

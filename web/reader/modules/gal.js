@@ -840,8 +840,8 @@
    bridge.promptOffer=lines.length&&m.key?{key:String(m.key),lines}:null;bridge.renderPromptOffer?.();};
   bridge.workPromptSaveFailed=()=>{const hint=document.querySelector('[name=galTranslationPrompt]')?.parentElement.querySelector('small');if(hint)hint.textContent=({
    zh:'提示词保存失败，请重试',ja:'追加指示を保存できませんでした',en:'Could not save the prompt. Try again'})[document.documentElement.lang.slice(0,2)];};
-  /* Only report a live edit. The bridge lends the reader native keyboard focus for IME composition
-     and falls back to relaying keys if Windows keeps the game in front. */
+  /* Only report a live edit. Only windowed games lend native IME focus. The bridge
+     relays keys when a fullscreen game or Windows keeps the game in front. */
   { const field=el=>!!el&&!el.disabled&&!el.readOnly&&(el.isContentEditable||el.tagName==='TEXTAREA'||
      el.tagName==='INPUT'&&['text','search','url','email','tel','password','number'].includes(el.type));
     /* the field with the caret is watched: hidden (its tab, the layer) or removed, it lets go of the caret. A panel that closes (Alt+T again,
@@ -859,9 +859,9 @@
       notice.dataset.noI18n='';notice.dataset.exclusiveIme='';notice.setAttribute('role','status');
       notice.style.cssText='display:block;grid-column:1/-1;font-size:13px;line-height:1.5;white-space:normal;pointer-events:none';
       const copy={
-        zh:'独占全屏下无法使用输入法，可粘贴，或切换到窗口 / 无边框模式',
-        en:'IME input is unavailable in exclusive fullscreen. Paste text or switch to windowed or borderless mode.',
-        ja:'排他フルスクリーンでは IME を使用できません。貼り付けるか、ウィンドウモードまたはボーダーレスモードに切り替えてください'};
+        zh:'全屏下无法使用输入法，可粘贴，或切换到窗口模式',
+        en:'IME input is unavailable in fullscreen. Paste text or switch to windowed mode.',
+        ja:'フルスクリーンでは IME を使用できません。テキストを貼り付けるか、ウィンドウモードに切り替えてください'};
       notice.textContent=copy[document.documentElement.lang.slice(0,2)]||copy.en;
       watched.after(notice);
     };

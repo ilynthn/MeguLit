@@ -11,14 +11,19 @@ public partial class GalWindowBridge {
     [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetFocus();
     static IntPtr GetForegroundWindow(){return GetActiveWindow();}
-    // Supply monitor readings without changing the desktop's display mode.
+    // Reproduce the old display probes without changing the desktop's mode.
+    // "nochange" has equal resolutions and no exclusive D3D notification, but
+    // still minimizes on deactivation. "full" stays up if deactivated.
     static string Scenario;
     static bool DisplaySize(string device,int mode,out uint width,out uint height){
         width=1920;height=Scenario=="cds"&&mode==-1?900u:1080u;
         return Scenario!="unknown";
     }
     static int SHQueryUserNotificationState(out int state){state=Scenario=="d3d"?3:1;return 0;}
+    static int DeclinedRequests;
+    static bool DeclineFocus;
     static bool SetForegroundWindow(IntPtr window){
+        if(DeclineFocus){DeclinedRequests++;return false;}
         SetActiveWindow(window);
         return GetActiveWindow()==window;
     }
@@ -30,7 +35,7 @@ public partial class GalWindowBridge {
     [STAThread]
     public static int RunFocusTest(string scenario){
         Scenario=scenario;
-        bool full=scenario!="window",exclusive=full&&scenario!="full";
+        bool full=scenario!="window";
         using(var game=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual})
         using(var reader=new Form())
         using(var other=new Form())
@@ -40,32 +45,44 @@ public partial class GalWindowBridge {
             reader.Show();field.Focus();other.Show();game.Show();game.Activate();Application.DoEvents();
             Target=game.Handle;Overlay=reader.Handle;TranslationMode=MenuOpen=MenuRegionReady=MenuFocusPending=IsShown=true;
             Check(FullscreenTarget()==full&&GetActiveWindow()==Target,"fixture game in front");
+            bool deactivated=false;
+            if(full)game.Deactivate+=delegate{
+                deactivated=true;
+                if(scenario!="full")game.WindowState=FormWindowState.Minimized;
+            };
             ReaderActivationPolicy();FocusMenuOnce();
             Check(GetActiveWindow()==(full?Target:Overlay),"ordinary menu focus policy");
-            bool deactivated=false;
-            if(exclusive)game.Deactivate+=delegate{deactivated=true;game.WindowState=FormWindowState.Minimized;};
             Send("typing",true);
-            if(exclusive){
+            if(full){
                 ReaderInputTick(GetActiveWindow()==Target);
-                Check(!deactivated&&GetActiveWindow()==Target&&!IsIconic(Target),"exclusive game must never lose activation or minimize");
-                Check(BridgeHotkeys.Typing,"exclusive game keeps the key relay");
+                Check(!deactivated&&GetActiveWindow()==Target&&!IsIconic(Target),"fullscreen game must never lose activation or minimize");
+                Check(BridgeHotkeys.Typing,"fullscreen game keeps the key relay");
                 Send("typing",false);
                 Check(!BridgeHotkeys.Typing&&!deactivated,"blur releases keys without switching windows");
                 Send("typing",true);ReaderInputTick(true);Send("menu",false);
-                Check(!BridgeHotkeys.Typing&&!deactivated&&GetActiveWindow()==Target,"menu close leaves exclusive game in front");
+                Check(!BridgeHotkeys.Typing&&!deactivated&&GetActiveWindow()==Target,"menu close leaves fullscreen game in front");
                 return 0;
             }
             Check(GetFocus()==field.Handle,"the reader edit must have native focus for IME composition");
             ReaderInputTick(false);
             Check(!BridgeHotkeys.Typing,"raw key relay is off while composing");
             Send("typing",false);
-            Check(GetActiveWindow()==(full?Target:Overlay),"blur releases only borrowed focus");
+            Check(GetActiveWindow()==Overlay,"blur does not release ordinary windowed menu focus");
             Send("typing",true);
             Send("menu",false);
             Check(GetActiveWindow()==Target,"Alt+T returns focus to game");
             MenuOpen=MenuRegionReady=true;
             game.Activate();Send("typing",true);
-            Check(GetFocus()==field.Handle,"the next edit can take focus");
+            Check(GetFocus()==field.Handle,"the next windowed edit can take focus for IME composition");
+            Send("typing",false);
+            Check(GetActiveWindow()==Target,"blur returns borrowed windowed focus");
+            DeclineFocus=true;
+            Send("typing",true);ReaderInputTick(true);ReaderInputTick(true);
+            Check(DeclinedRequests==1&&GetActiveWindow()==Target&&BridgeHotkeys.Typing,"a refused edit falls back to relay without retrying");
+            Send("typing",false);DeclineFocus=false;
+            Check(!BridgeHotkeys.Typing,"blur releases the fallback relay");
+            Send("typing",true);
+            Check(GetFocus()==field.Handle,"a later edit can request focus again");
             other.Activate();Send("typing",false);
             Check(GetActiveWindow()==other.Handle,"blur does not steal from another app");
             Send("typing",true);
