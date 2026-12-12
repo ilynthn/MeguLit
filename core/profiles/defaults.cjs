@@ -315,6 +315,10 @@ module.exports={
      before its glyph cache. Only where the build's opcode table is recognised. false = the kernel: the GDI layer hides what
      reaches TextOutA, a character the engine already cached stays on the page */
   majiroMessage:false,
+  // Old Majiro script events + measured surfaces in the version table.
+  majiroName:false,
+  majiroChoice:false,
+  majiroBacklog:false,
   fvpInput:false,
   minoriInput:false,
   spikechunsoftInput:false,

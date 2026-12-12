@@ -37,7 +37,7 @@ const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceH
 const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
 const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
 const cmvsRole=splitGrant('cmvsMessage',['cmvsName','cmvsChoice']);
-const yuris=Profiles.loadEngine('yuris'),cmvs=Profiles.loadEngine('cmvs');
+const yuris=Profiles.loadEngine('yuris'),cmvs=Profiles.loadEngine('cmvs'),majiro=Profiles.loadEngine('majiro');
 const ENGINES={
  catsystem2:[['text',flag('messageWindow','placement')]],
  advhd:[['text',flag('messageWindow','placement')]],
@@ -46,7 +46,8 @@ const ENGINES={
   ['choice',flag('yurisChoice'),yuris.choiceLayout],['log',flag('yurisBacklog'),yuris.logLayout]],
  cmvs:[['name',cmvsRole('cmvsName')],['choice',cmvsRole('cmvsChoice'),cmvs.choiceLayout],['log',flag('cmvsBacklog'),cmvs.logLayout]],
  softpal:[['name',flag('softpalMessage')]],
- majiro:[['text',flag('majiroMessage')]],
+ majiro:[['text',flag('majiroMessage')],['name',flag('majiroName'),majiro.nameLayout],
+  ['choice',flag('majiroChoice'),majiro.choiceLayout],['log',flag('majiroBacklog'),majiro.logLayout]],
  nscripter:[['text',nscripterRole('nscripterBody')],['choice',nscripterRole('nscripterChoice')],
   ['log',flag('nscripterBacklog'),Profiles.loadEngine('nscripter').logLayout]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],

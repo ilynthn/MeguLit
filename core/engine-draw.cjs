@@ -38,6 +38,10 @@ function nscripter(profile){
   (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
  return roles?{nscripterText:true,nscripterRoles:roles}:{};
 }
+function majiroRows(profile){
+ const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
+ return mask?{majiroRows:mask}:{};
+}
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
 function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {
  clear:Profiles.get(profile,'page.reportClear',false)===true,
@@ -46,6 +50,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),
  ...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),
  ...(Profiles.get(profile,'draw.majiroMessage',false)===true?{majiroMessage:true}:{}),
+ ...majiroRows(profile),
  ...cmvsMessage(profile),
  ...(profile?.engine==='cmvs'&&profile.draw?.cmvsBacklog===true&&Profiles.loadEngine('cmvs').logLayout(profile.draw)?{cmvsBacklog:true}:{}),
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
@@ -92,6 +97,7 @@ function krkrControlText(cfg){
   +(cfg.advhdInput===true?' advhdInput=1':'')
   +(cfg.cmvsInput===true?' cmvsInput=1':'')
   +(cfg.majiroMessage===true?' majiroMessage=1':'')
+  +(cfg.majiroRows?' majiroRows='+cfg.majiroRows+(cfg.majiroHide===true?' majiroHide=1':''):'')
   +(cfg.cmvsBacklog===true?' cmvsBacklog=1'+(cfg.cmvsLogHide===true?' cmvsLogHide=1':''):'')
   +(cfg.cmvsMessage===true?' cmvsMessage=1'+(Number.isInteger(cfg.cmvsChoiceText)?' cmvsChoiceText='+cfg.cmvsChoiceText:''):'')
   +(cfg.fvpInput===true?' fvpInput=1':'')
@@ -180,6 +186,8 @@ class EngineDraw{
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
+  if(c.majiroRows&&this.hiding)c.majiroHide=true;
+  if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
@@ -189,7 +197,7 @@ class EngineDraw{
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
-  ||this.cfg.majiroMessage===true
+  ||this.cfg.majiroMessage===true||this.cfg.majiroRows>0
   ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true

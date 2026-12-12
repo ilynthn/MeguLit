@@ -586,6 +586,9 @@
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         if (cs) for (const p of ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']) span.style.setProperty(p, cs.getPropertyValue(p));
+        if (item.kind === 'o' && /^#[0-9a-f]{6}$/.test(item.accent)) span.style.color = item.accent;
+        // Keep the pen and line height when a history row scrolls through the top of its viewport.
+        if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
         span.dataset.megulitChar = String(i); group.append(span); });
       if (item.kind === 'n' || item.kind === 'b') extraLookup(group, chars.join(''));
       layer.append(group);

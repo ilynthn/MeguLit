@@ -1,0 +1,27 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "48b2b4dcec9246aa0661be2d86d03a05f65b08dc48f30cb8c77dcda2cc490bec",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {},
+ "exe": "",
+ "engine": "majiro",
+ "issuedAt": "",
+ "prints": {
+  "pack": "0e53eaf8419e462a1af592c8c49d46026d5079c833c28608f227755f56f91cf4",
+  "title": "5f5f8e10f0e59477b5c25c1b819270034c91537e3e8291ad3cc59e715b17fc19",
+  "vndb": "v3161"
+ },
+ "rev": 1,
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "starless",
+ "builds": [
+  "5b8e80f3aa1fb7d3ae122921c25101e65a93ef3ccf51595a50213c43c8f58742"
+ ],
+ "sourceLangs": [
+  "ja"
+ ]
+}

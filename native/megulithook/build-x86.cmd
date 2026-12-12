@@ -32,7 +32,7 @@ copy /y "%~dp0..\shared\MeguLitCrashWitness.h" "%MEGULIT_HOOK_TREE%\src\src\Nati
 rem the changed engine files go to engine32 (copied by hand before; the YU-RIS in-place marks need Yuris.cpp built)
 for %%F in (Artemis.cpp ArtemisTags.h BGI.cpp Ciel.cpp Reallive.cpp RealliveDraw.h RealliveDrawSig.h RealliveRows.h Siglus.cpp SiglusDraw.h SiglusDrawSig.h Yuris.cpp YurisDraw.h YurisDrawSig.h YurisMessage.h YurisMessageSig.h YurisMessageHide.h YurisNamePlate.h YurisBacklog.h YurisLogRows.h YurisChoices.h Pal.cpp ToMeIslandDraw.h ToMeIslandFlow.h ToMeTextPos.h MeguLitSg.cpp EuphoriaHD474Draw.h EuphoriaDrawFlow.h CatSystem.cpp CS2Draw.h CS2DrawSig.h BgiDraw.h BgiDrawSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem old Majiro message blanking (MajiroMessage.h) next to the upstream-derived Majiro engine file
-for %%F in (Majiro.cpp MajiroMessage.h MajiroMessageSig.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
+for %%F in (Majiro.cpp MajiroMessage.h MajiroMessageSig.h MajiroRows.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 rem CMVS script-command roles (CmvsMessage.h) next to the upstream-derived CMVS engine file
 for %%F in (CMVS.cpp CmvsMessage.h CmvsMessageSig.h CmvsLog.h) do copy /y "%~dp0%%F" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\%%F" >nul || exit /b 1
 copy /y "%~dp0PalTextBounds.h" "%MEGULIT_HOOK_TREE%\src\src\NativeImpl\LunaHook\LunaHook\engine32\PalTextBounds.h" >nul || exit /b 1

@@ -22,6 +22,7 @@
 #include <cstring>
 #include "MajiroMessageSig.h"
 bool isPauseKeyPressed();
+#include "MajiroRows.h"
 namespace MajiroMessage
 {
   static MajiroMessageSig::Map Message;
@@ -109,6 +110,7 @@ namespace MajiroMessage
   static void ReadControl()
   {
     bool on = false;
+    MajiroRows::Control rows{};
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n && n < MAX_PATH)
@@ -121,6 +123,7 @@ namespace MajiroMessage
         DWORD got = 0;
         if (ReadFile(h, bytes, sizeof(bytes), &got, nullptr))
         {
+          rows = MajiroRows::Parse(bytes, got);
           char line[512];
           size_t used = 0;
           bool complete = false;
@@ -146,6 +149,7 @@ namespace MajiroMessage
         CloseHandle(h);
       }
     }
+    MajiroRows::Configure(rows);
     // the quiet hook at proc's entry goes in the first time the switch is on: with the switch off nothing beyond upstream is hooked
     if (on && !InterlockedCompareExchange(&ProcHooked, 1, 0))
     {
@@ -188,6 +192,8 @@ namespace MajiroMessage
     if (!ok)
       return;
     InterlockedExchange(&Ready, 1);
+    MajiroRows::site = MajiroRows::Find((const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, Image, lo, hi);
+    if (MajiroRows::site.events) MajiroRows::releaseSite = MajiroRows::FindRelease((const unsigned char *)Image, Image, lo, hi);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
       CloseHandle(watch);
   }

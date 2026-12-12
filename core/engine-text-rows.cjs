@@ -4,8 +4,9 @@
    line and nothing else: the speaker's name and the labels of a choice are text of their own. An engine hook that knows from
    the game's own script commands which text is which hands the engine blanks for it while the dialogue line is hidden and
    says, through HookBridge 'hookEngineText':
-     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice|log|probe id=<row> x= y= size= [canvas=<w>x<h>] hidden=0|1 text=<the row>
+     ToMe_ENGINE_TEXT engine=<id> ev=text role=name|choice|log|probe id=<row> x= y= size= [canvas=<w>x<h>] [half=<advance>] [crop=<hidden top pixels>] [center=<screen w>x<h>] hidden=0|1 text=<the row>
      ToMe_ENGINE_TEXT engine=<id> ev=show id=<row> value=0|1     the row's layer was switched off or on (a menu, "hide window")
+     ToMe_ENGINE_TEXT engine=<id> ev=focus id=<row> color=rrggbb|off   the game changed the highlighted option
      ToMe_ENGINE_TEXT engine=<id> ev=gone id=<row>               the row was removed
    x / y / size are pixels of the game's own canvas. A row the engine was handed blanks for (hidden=1) and that is switched on
    is drawn by the reader at that place, through the channel the font layer's names and options already use
@@ -24,21 +25,33 @@
    cannot grow the table; the oldest row leaves, and leaves the screen */
 const MAX=64;
 const ID='[0-9A-Za-z._-]{1,23}';
-const LINE=new RegExp('^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=(?:(text) role=(name|choice|log|probe) id=('+ID+') x=(-?\\d{1,6}) y=(-?\\d{1,6}) size=(\\d{1,3})(?: canvas=(\\d{3,5})x(\\d{3,5}))? hidden=([01]) text=([^\\u0000-\\u001f]{1,200})|(show) id=('+ID+') value=([01])|(gone) id=('+ID+'))$','u');
+const HEADER='^ToMe_ENGINE_TEXT engine=([a-z0-9]{2,12}) ev=';
+const LINE=new RegExp(HEADER+'text role=(name|choice|log|probe) id=('+ID+') x=(-?\\d{1,6}) y=(-?\\d{1,6}) size=(\\d{1,3})'+
+ '(?: canvas=(\\d{3,5})x(\\d{3,5}))?(?: half=(\\d{1,3}))?(?: crop=(\\d{1,3}))?(?: center=(\\d{3,5})x(\\d{3,5}))?'+
+ ' hidden=([01]) text=([^\\u0000-\\u001f]{1,200})$','u');
+const CHANGE=new RegExp(HEADER+'(?:(show) id=('+ID+') value=([01])|(gone) id=('+ID+')|(focus) id=('+ID+') color=([0-9a-f]{6}|off))$');
 const screen=(w,h)=>w>=320&&w<=8192&&h>=240&&h<=8192;
 function parse(line){
- const m=LINE.exec(String(line||''));if(!m)return null;
- if(m[2]){const w=Number(m[8]),h=Number(m[9]);if(m[8]&&!screen(w,h))return null;
-  return {engine:m[1],ev:'text',role:m[3],id:m[4],x:Number(m[5]),y:Number(m[6]),size:Number(m[7]),...(m[8]?{canvas:[w,h]}:{}),hidden:m[10]==='1',text:m[11]};}
- if(m[12])return {engine:m[1],ev:'show',id:m[13],shown:m[14]==='1'};
- return {engine:m[1],ev:'gone',id:m[16]};
+ const s=String(line||''),m=LINE.exec(s);
+ if(!m){
+  const c=CHANGE.exec(s);if(!c)return null;
+  if(c[2])return {engine:c[1],ev:'show',id:c[3],shown:c[4]==='1'};
+  if(c[5])return {engine:c[1],ev:'gone',id:c[6]};
+  return {engine:c[1],ev:'focus',id:c[8],accent:c[9]==='off'?'':'#'+c[9]};
+ }
+ const [,engine,role,id,x,y,em,w,h,halfWidth,cut,sw,sh,hidden,text]=m;
+ const size=Number(em),advance=Number(halfWidth),crop=Number(cut);
+ if(w&&!screen(+w,+h)||sw&&(!w||!screen(+sw,+sh)))return null;
+ if(halfWidth&&!(advance>0&&advance<=size)||cut&&!(role==='log'&&crop>0&&crop<size))return null;
+ return {engine,ev:'text',role,id,x:Number(x),y:Number(y),size,hidden:hidden==='1',text,
+  ...(w?{canvas:[+w,+h]}:{}),...(advance?{advance}:{}),...(crop?{cropTop:crop/size}:{}),...(sw?{center:[+sw,+sh]}:{})};
 }
 /* engine id -> (game folder) => [w, h] | null, for an engine whose hook does not say the canvas */
 const readers=new Map();
 function canvasReader(engine,read){if(typeof read==='function')readers.set(String(engine),read);else readers.delete(String(engine));}
 /* one box per character on the canvas: a character of the row's size, half as wide when it is half-width */
 const half=c=>{const p=c.codePointAt(0);return p<0x80||p>=0xff61&&p<=0xff9f;};
-function boxes(t){let x=t.x;return [...t.text].map(c=>{const w=half(c)?t.size/2:t.size,r=[x,t.y,w,t.size];x+=w;return r;});}
+function boxes(t){let x=t.x;return [...t.text].map(c=>{const w=half(c)?t.advance??t.size/2:t.size,r=[x,t.y,w,t.size];x+=w;return r;});}
 function state(h){return h.engineTextRows??={rows:new Map(),ids:new Map(),next:1,placed:new Set(),canvas:new Map(),folder:null};}
 function readCanvas(h,S,engine){
  const folder=h.profileInput?.folder||null;
@@ -61,7 +74,7 @@ function publish(h,S,key){
  const show=t.role!=='probe'&&t.hidden&&t.shown&&c&&t.text.trim();
  if(!show){if(S.placed.delete(id))h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});return;}
  S.placed.add(id);
- h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:t.role==='name'?'n':t.role==='log'?'b':'o',text:t.text,rects:boxes(t),canvas:c.slice()});
+ h.glyphExtra({type:'hookGlyphExtra',state:'placed',id,kind:t.role==='name'?'n':t.role==='log'?'b':'o',text:t.text,rects:boxes(t),canvas:c.slice(),...(t.center?{center:t.center}:{}),...(t.cropTop?{cropTop:t.cropTop}:{}),...(t.accent?{accent:t.accent}:{})});
 }
 function receive(h,line){
  const m=parse(line);if(!m)return;
@@ -69,9 +82,10 @@ function receive(h,line){
  if(m.ev==='text'){
   if(m.role==='probe'){h.trace?.(m.engine+' row '+m.id+' at '+m.x+','+m.y+' size '+m.size+': '+m.text.slice(0,60));return;}
   const old=S.rows.get(key);S.rows.delete(key);/* said again: the newest */
-  S.rows.set(key,{engine:m.engine,role:m.role,x:m.x,y:m.y,size:m.size,canvas:m.canvas||null,hidden:m.hidden,text:m.text,shown:old?old.shown:true});
+  S.rows.set(key,{...m,shown:old?old.shown:true});
   while(S.rows.size>MAX)drop(h,S,S.rows.keys().next().value);
- }else if(m.ev==='show'){const t=S.rows.get(key);if(!t)return;t.shown=m.shown;}
+ }else if(m.ev==='focus'){const t=S.rows.get(key);if(t?.role!=='choice'||t.accent===m.accent)return;t.accent=m.accent;}
+ else if(m.ev==='show'){const t=S.rows.get(key);if(!t)return;t.shown=m.shown;}
  else{drop(h,S,key);return;}
  publish(h,S,key);
 }

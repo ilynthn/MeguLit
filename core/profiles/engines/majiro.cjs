@@ -1,3 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-module.exports={engine:'majiro',settings:{source:{scriptSemantics:true}}};
+// A message, a name plate, a button face and a row of history can all be
+// drawn by the same string function. Only a version with measured surfaces
+// can opt in to moving any one of them.
+function rect(draw,k,n){
+ const t=draw?.engineTable;
+ const ints=(v,len)=>Array.isArray(v)&&v.length===len&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=8192);
+ if(t?.engine!=='majiro'||(t.centered!==undefined&&t.centered!==1)||!ints(t.canvas,2)||!ints(t[k],n))return false;
+ const [w,h]=t.canvas,[x,y,width,height,size]=t[k];
+ return w>=320&&h>=240&&size>=8&&size<=96&&size<=height&&width>=size&&x+width<=w&&y+height<=h;
+}
+function nameLayout(draw){return rect(draw,'nameRect',5);}
+function choiceLayout(draw){
+ if(!rect(draw,'choiceRect',6))return false;
+ const {canvas,choiceRect,choiceInks}=draw.engineTable,[,y,,height,,count]=choiceRect;
+ return count>0&&count<=12&&y+height*count<=canvas[1]&&Array.isArray(choiceInks)&&choiceInks.length===2&&
+  choiceInks[0]!==choiceInks[1]&&choiceInks.every(x=>Number.isInteger(x)&&x>=0&&x<=0xffffff);
+}
+function logLayout(draw){
+ if(!rect(draw,'logRect',6))return false;
+ const [,,,height,size,pitch]=draw.engineTable.logRect;
+ return pitch>=size&&pitch<=size*2&&Math.ceil(height/pitch)<=48;
+}
+function roleMask(draw){
+ return (draw?.majiroMessage===true&&logLayout(draw)?1:0)|(draw?.majiroName===true&&nameLayout(draw)?2:0)|
+  (draw?.majiroChoice===true&&choiceLayout(draw)?4:0)|(draw?.majiroBacklog===true&&logLayout(draw)?8:0);
+}
+module.exports={engine:'majiro',nameLayout,choiceLayout,logLayout,roleMask,settings:{source:{scriptSemantics:true}}};
