@@ -304,3 +304,13 @@ test('WOLF legacy messages after an invalid compressed prefix remain readable',(
  const content=common([cmd(101,[],['村の入口です。'])]);
  assert.deepEqual(wolf.parse(Buffer.concat([prefix,Buffer.alloc(8),content])).lines,['村の入口です。']);
 });
+
+test('WOLF font size and palette indices share ruby offsets after the face and name',()=>{
+ const bytes=common([cmd(101,[],['@2\n夕一\n「\\c[2]\\f[24]花と\\r[花,はな]\\c[0]」'])]);
+ const data=wolf.parse(bytes,{name:'CommonEvent.dat'});
+ assert.ok(!data.lines[0].includes('@2'));
+ const row=data.models[0].records[1];
+ assert.equal(row.text,'「花と花」');
+ assert.deepEqual(row.readings,[{start:3,end:4,reading:'はな'}]);
+ assert.deepEqual(row.effects,[{type:'palette',value:'2',start:1,end:4},{type:'size',value:'24',start:1,end:5},{type:'palette',value:'0',start:4,end:5}]);
+});

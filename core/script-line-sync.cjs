@@ -233,7 +233,7 @@ function scriptFields(row) {
   const fields = {};
   for (const key of ['id','text','kind','speaker','speakerId','speakerRef','voice','voiceOwner',
     'colors','color','effects','ruby','readings','layout','window','page','pageControl',
-    'target','targetKind','choiceGroup','read','backlog','refs','face','mode']) fields[key] = row[key] ?? 'unknown';
+    'target','targetKind','choiceGroup','read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
   if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
   fields.size = row.size ?? row.layout?.size ?? 'unknown';
   fields.align = row.align ?? row.layout?.align ?? 'unknown';

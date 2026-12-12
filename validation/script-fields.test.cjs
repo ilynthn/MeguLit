@@ -95,3 +95,32 @@ test('Whale SELECT jumps belong to their own options and retain the label sigil'
  assert.deepEqual(m?.records.map(r=>r.kind),['speaker-name','dialogue','choice','choice','narration']);
  assert.deepEqual(m.choices[0].options.map(o=>[o.target,o.targetKind]),[['*sea','label'],['*hill','label']]);
 });
+
+test('Naninovel voice annotations match only a unique text ID across localizations',()=>{
+ const value=v=>({hasValue:true,value:v});
+ const asset={path:'n',lines:[],textMap:{idToText:{keys:['msg'],values:['星です']}},
+  playlist:{commands:[{rid:1}]},references:{RefIds:[
+   {rid:1,type:{class:'PrintText'},data:{playbackSpot:{lineIndex:1,inlineIndex:0},Text:value({parts:[{id:'msg'}]}),AuthorId:value('hero')}}]}};
+ const track=voice=>({lang:'en',blocks:new Map([['msg',{voice,dst:['Star']}]])});
+ const row=(...tracks)=>engine('naninovel-rows').playlist(asset,tracks).records[1];
+ assert.equal(row(track('v001')).voice,'v001');
+ assert.equal(row(track('v001'),track('v002')).voice,undefined);
+ assert.equal(row().voice,undefined);
+});
+
+test('the field matrix covers each original engine exactly once with a status per field',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const doc=fs.readFileSync(path.join(__dirname,'../docs/engine-script-semantics.md'),'utf8');
+ const ids=new Set([...Object.keys(engine('scenes').ENGINES),...Object.values(engine('registry').READERS).flat(),'livemaker','ivory-ntk']);
+ const rows=doc.split(/\r?\n/).filter(s=>s.startsWith('|')&&s.includes('`'));
+ for(const row of rows){
+  const [name,...columns]=row.slice(1,-1).split('|');
+  const id=/`([\w-]+)`/.exec(name)?.[1];
+  assert.ok(ids.delete(id),name);
+  const sample=columns.pop();
+  assert.ok(sample.trim());
+  assert.equal(columns.length,19,name);
+  assert.ok(columns.every(s=>['✓','△','—','?'].includes(s)),name);
+ }
+ assert.deepEqual([...ids],[]);
+});

@@ -19,6 +19,7 @@ require('./semantic-replay.cjs')('fvp',async({game,hook,refresh})=>{
   assert.equal(hook.scriptSync.observe('澪は小走りに厨房へと。').kind,'narration');
   const ruby=hook.scriptSync.observe('涼風に舞い、');
   assert.deepEqual(ruby.readings,[{start:0,end:2,reading:'すずかぜ'}]);
+  assert.equal(hook.scriptSync.choiceGroup(['加奈','澪']).options[0].targetKind,'byte');
   assert.deepEqual(hook.scriptSync.choiceGroup(['加奈','澪']).options.map(o=>[o.text,o.target]),[
     ['加奈','World.hcb#e11fe'],['澪','World.hcb#e2311'],['つかさ','World.hcb#e3192'],['あゆむ','World.hcb#e83bd']]);
   // A packaged translation belongs to the existing paired reader.

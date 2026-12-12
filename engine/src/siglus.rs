@@ -244,6 +244,7 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
                     page.finish(&mut script);
                     page.line.voice=pending_voice;
                     let tag=scene.strings.get(id)?;
+                    if settings.names.contains_key(tag) {page.line.speaker_id=Some(tag.clone());}
                     let shown=settings.names.get(tag).unwrap_or(tag);
                     if !shown.is_empty() && !shown.contains(['％','%']) {page.line.speaker=Some(shown.clone());}
                     p+=10;continue;
@@ -284,6 +285,21 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn siglus_name_tag_remains_separate_from_a_hidden_label() {
+        let mut code=Vec::new();
+        for (i,op) in [(0i32,50),(1,49)] {
+            code.push(2);code.extend(STR.to_le_bytes());code.extend(i.to_le_bytes());code.push(op);
+        }
+        code.extend(0i32.to_le_bytes());
+        let scene=Scene{code:&code,strings:vec!["tag".into(),"夜です".into()],names:HashSet::from([0]),
+            flags:vec![1],source:vec!["test"]};
+        let mut settings=Settings::default();
+        settings.names.insert("tag".into(),"？？？".into());
+        let script=parse_scene("test".into(),&scene,&settings,&HashMap::new()).unwrap();
+        assert_eq!(script.lines[0].speaker_id.as_deref(),Some("tag"));
+        assert_eq!(script.lines[0].speaker.as_deref(),Some("？？？"));
+    }
     #[test]
     fn siglus_palette_colors_use_utf16_offsets_and_end_at_reset() {
         let colors=palette("#COLOR_TABLE.002 = 255, 0, 0 // red");

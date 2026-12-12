@@ -66,6 +66,7 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   await refresh();
   const narration=hook.scriptSync.observe('好きな男の人のタイプは強い人――');
   assert.deepEqual([narration.kind,narration.speaker,narration.voice],['narration',undefined,'v_mzk0001']);
+  assert.deepEqual(narration.controls,[{type:'wait',at:narration.text.length}]);
   const next=hook.scriptSync.observe('そんな風に思っている女の子は、いったいどれくらいいるんだろう。');
   assert.deepEqual([next.id,next.voice],['exec.dat#129d/1','v_mzk0002']);
   const ruby=hook.scriptSync.observe('答えは否。どれだけ時代が進み、どれだけ価値観が多様化しても、それだけは変わらない女の真実。');

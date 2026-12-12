@@ -245,7 +245,9 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 };
                 let Some(mut line) = jp.and_then(txt) else { continue; };
                 line.layout=layout;
-                line.window=mode.map(|nvl| if nvl {"nvl"} else {"adv"}.into());
+                line.window=mode.map(|nvl| crate::model::MessageWindow {
+                    kind:Some(if nvl {"nvl"} else {"adv"}.into()), ..Default::default()
+                });
                 if !s.who.is_empty() && !s.who.starts_with('=') { line.speaker_id=Some(s.who.clone()); }
                 if jp != Some(&s.text) {
                     if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }

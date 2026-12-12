@@ -184,12 +184,16 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                     Some("_ms_message") => {
                         let who = speaker.take();
                         if let Some(raw) = last.number().and_then(|i| exec.message(i)) {
-                            for (part, raw) in raw.split("\x07\x06").enumerate() {
+                            let mut parts=raw.split("\x07\x06").enumerate().peekable();
+                            while let Some((part,raw))=parts.next() {
                                 if let Some(mut line) = click(raw) {
                                     line.id = format!("{name}#{pc:x}/{part}");
                                     line.index = script.lines.len() as u32;
                                     line.kind = Some(if who.is_some() { Kind::Dialogue } else { Kind::Narration });
                                     line.speaker = who.clone();
+                                    if parts.peek().is_some() {
+                                        line.controls.push(crate::model::Control{at:line.text.encode_utf16().count(),kind:"wait".into()});
+                                    }
                                     script.lines.push(line);
                                 }
                             }

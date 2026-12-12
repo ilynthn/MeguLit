@@ -71,6 +71,8 @@ fn displayed(mut text: &str) -> Line {
                 if !reading.chars().all(|c|c=='・') {
                     row.readings.push(RubySpan {start,end:offset,reading:reading.into()});
                     row.ruby.push([base.into(),reading.into()]);
+                } else {
+                    row.effects.push(crate::model::Effect {start,end:offset,kind:"emphasis".into(),value:reading.into()});
                 }
                 text = tail;
                 continue;
@@ -155,6 +157,8 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
                     if let Some(last) = script.lines.last_mut() {
                         let offset = last.text.encode_utf16().count();
                         for r in &mut row.readings { r.start += offset; r.end += offset; }
+                        for e in &mut row.effects { e.start += offset; e.end += offset; }
+                        last.effects.extend(row.effects);
                         last.readings.extend(row.readings);
                         last.ruby.extend(row.ruby);
                         last.text.push_str(&row.text);
@@ -233,4 +237,12 @@ pub fn decoded(input: impl BufRead) -> Result<Vec<Script>,serde_json::Error> {
         line
     }).collect();
     Ok(vec![Script {active:true,lines,..Default::default()}])
+}
+
+#[test]
+fn emphasis_dots_are_not_pronunciation() {
+    let row=displayed("空🌙[夜空/・・][夜/よる]");
+    assert_eq!(row.effects[0],crate::model::Effect {start:3,end:5,kind:"emphasis".into(),value:"・・".into()});
+    assert_eq!(row.readings.len(),1);
+    assert_eq!(row.readings[0].start,5);
 }

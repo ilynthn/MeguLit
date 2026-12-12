@@ -168,6 +168,7 @@ pub fn scene(name:&str,b:&[u8])->Option<Script>{
             let mut group=Vec::new();
             for (slot,mut option) in options.drain(..) {
                 option.target=slot.and_then(|s|dest.get(&s)).map(|v|format!("{name}#{v:x}"));
+                if option.target.is_some() {option.target_kind=Some("byte");}
                 group.push(option);
             }
             script.choices.push(Choice{id:format!("{name}#{:x}/menu",op.at),after:script.lines.len() as i64-1,options:group,..Default::default()});

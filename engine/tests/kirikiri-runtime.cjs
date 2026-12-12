@@ -20,6 +20,8 @@ async function replay() {
     const story = [
       ';///立ち絵プラグイン',
       '思い出すことはない。[p]',
+      '[current layer=message1][position layer=message1 left=32 top=64 width=620 height=128]',
+      '@voice storage=actor/001.ogg',
       '[nm t="メル"]',
       '星🌟[history output=false][font size=36 bold=true color="0xff0044"][ruby text="ほし"]星[resetfont]空[l]',
       '[button graphic="選択ライン" target=*メルに会いに行く enterse="button" clickse="click"]',
@@ -38,6 +40,9 @@ async function replay() {
     assert.deepEqual(body.effects,[{type:'size',start:3,end:4,value:'36'},{type:'bold',start:3,end:4,value:'true'}]);
     assert.deepEqual(body.controls,[{type:'wait',at:5}]);
     assert.equal(body.backlog,false);
+    assert.deepEqual(body.window,{id:'message1',x:32,y:64,w:620,h:128});
+    assert.equal(body.layout,undefined);
+    assert.equal(body.voice,'actor/001.ogg');
     assert.equal(body.speaker, 'メル');
     assert.equal(sync.observe('メル').kind, 'speaker-name');
     assert.deepEqual(body.colors, [{start:3,end:4,color:'#ff0044'}]);

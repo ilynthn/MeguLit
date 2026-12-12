@@ -15,8 +15,9 @@ function sceneRecords(script) {
   }
   function optionsAfter(line, after) {
     for (const group of at.get(line) || []) {
-      choices.push({...group,after});
-      for (const [n,option] of group.options.entries()) {
+      const options=group.options.map(o=>o.target && !o.targetKind ? {...o,targetKind:'label'} : o);
+      choices.push({...group,after,options});
+      for (const [n,option] of options.entries()) {
         records.push({...option,kind:'choice',index:records.length,id:group.id+'/'+n,choiceGroup:group.id});
       }
     }

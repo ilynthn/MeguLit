@@ -83,8 +83,8 @@ function clean(text,preserveRefs=false){
  // Keep ruby operands in place while stripping the other controls. Resolve
  // spans against the final text, even when the same base occurs twice.
  const source=String(text??'').replace(/\r/g,'').replace(/\\n(?![a-z\[])/g,'\n')
-  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,m=>preserveRefs&&/^\\(?:s|v|cself|self|cstr)\[/i.test(m)?m:'')
-  .replace(/\\(?!(?:r|s|v|cself|self|cstr)\[)[A-Za-z]{1,2}[+\-]?/gi,'')
+  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,m=>preserveRefs&&/^\\(?:c|f|s|v|cself|self|cstr)\[/i.test(m)?m:'')
+  .replace(/\\(?!(?:r|c|f|s|v|cself|self|cstr)\[)[A-Za-z]{1,2}[+\-]?/gi,'')
   .replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'').replace(/[ \t]+\n/g,'\n').trim();
  let offset=0,plain='';
  for(const match of source.matchAll(/\\r\[([^,\]]+),([^\]]+)\]/g)){
@@ -159,29 +159,47 @@ function parse(buf,{name}={}){
   const scene=events.get(g),options=[];
   for(const [index,raw] of texts.entries()){
    const source=td.decode(raw);
-   const {text,ruby:r}=clean(source);
+   const face=/^@(\d+)\r?\n/.exec(source);
+   const body=source.slice(face?.[0].length||0);
+   const {text,ruby:r}=clean(body);
    if(!text)continue;
    groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
    lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
    if(!scene)continue;
-   const face=/^@(\d+)\r?\n/.exec(source);
-   const body=source.slice(face?.[0].length||0);
    const label=kind==='m'&&/^([^\r\n\\]{1,32})\r?\n(?=[「『])/.exec(body);
    const display=clean(body.slice(label?.[0]?.length||0),true);
-   const value=require('./scenario-events.cjs').substitutions(display.text,/\\((?:s|v|cself|self|cstr)\[[^\]]+\])/gi);
    const fields={};
+   const controls=/\\(c|f|s|v|cself|self|cstr)\[([^\]]*)\]/gi;
+   const project=i=>display.text.slice(0,i).replace(controls,'').length;
+   const active=new Map(),refs=[],effects=[];
+   let removed=0;
+   const plain=display.text.replace(controls,(op,cmd,arg,i)=>{
+    const start=i-removed;
+    removed+=op.length;
+    if(/^[cf]$/i.test(cmd)){
+     const type=cmd.toLowerCase()==='c'?'palette':'size';
+     if(active.has(type))active.get(type).end=start;
+     active.delete(type);
+     if(/^\d+$/.test(arg)){
+      const span={type,value:arg,start};
+      effects.push(span);active.set(type,span);
+     }
+    }else refs.push({start,end:start,ref:op.slice(1)});
+    return '';
+   });
+   for(const span of active.values())span.end=plain.length;
+   if(effects.length)fields.effects=effects.filter(s=>s.end>s.start);
    if(face)fields.face=Number(face[1]);
-   if(value.refs){
-    fields.refs=value.refs;
+   if(refs.length){
+    fields.refs=refs;
     if(kind==='m'&&(data.common||/commonevent\.dat$/i.test(name)))fields.kind='template';
    }
    if(display.ruby.length){
     fields.ruby=display.ruby;
-    const project=i=>display.text.slice(0,i).replace(/\\(?:s|v|cself|self|cstr)\[[^\]]+\]/gi,'').length;
     fields.readings=display.readings.map(s=>({...s,start:project(s.start),end:project(s.end)}));
    }
-   if(kind==='m')scene.message(c.pos,value.text,label?.[1]||'',null,fields);
-   else options.push({text:value.text,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
+   if(kind==='m')scene.message(c.pos,plain,label?.[1]||'',null,fields);
+   else options.push({text:plain,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
   }
   if(options.length)scene?.select(c.pos,options);
  }

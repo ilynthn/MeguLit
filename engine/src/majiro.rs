@@ -97,7 +97,13 @@ pub fn scene(name:&str,code:&[u8])->Option<Script>{
                 finish(&mut script,&mut line,&mut first);
             }
             0x842=>match op.text.as_str(){
-                "p"|"w"|"r"=>finish(&mut script,&mut line,&mut first),
+                "p"|"w"|"r"=>{
+                    if first.is_some() && op.text!="r" {
+                        let kind=if op.text=="p" {"page"} else {"wait"};
+                        line.controls.push(crate::model::Control{at:line.text.encode_utf16().count(),kind:kind.into()});
+                    }
+                    finish(&mut script,&mut line,&mut first);
+                }
                 "n" if first.is_some()=>line.text.push('\n'),
                 "d" if n>0 && ops[n-1].op==0x801=>{first.get_or_insert(op.offset);line.text.push_str(&ops[n-1].text);}
                 _=>{}
@@ -163,5 +169,6 @@ mod tests {
         let script=scene("sample",&code).unwrap();
         assert_eq!(script.lines.len(),1);
         assert_eq!(script.lines[0].text,"最初の台詞\n続き");
+        assert_eq!(script.lines[0].controls[0],crate::model::Control{at:8,kind:"page".into()});
     }
 }

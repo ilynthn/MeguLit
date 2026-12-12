@@ -238,6 +238,9 @@ struct State<'m> {
     controls: Vec<crate::model::Control>,
     font: Font,
     backlog: Option<bool>,
+    voice: Option<String>,
+    current: Option<String>,
+    windows: HashMap<String,crate::model::MessageWindow>,
     branches: Vec<crate::model::Branch>,
     colors: Vec<crate::model::ColorSpan>,
     readings: Vec<crate::model::RubySpan>,
@@ -298,6 +301,9 @@ impl<'m> State<'m> {
         let line = Line {
             kind: Some(if self.speaker.is_some() { crate::model::Kind::Dialogue } else { crate::model::Kind::Narration }),
             effects, controls, backlog:self.backlog,
+            voice:self.voice.take(),
+            window:self.current.as_ref().map(|id|self.windows.get(id).cloned().unwrap_or_else(||
+                crate::model::MessageWindow{id:Some(id.clone()),..Default::default()})),
             branches,
             colors,
             readings,
@@ -323,6 +329,7 @@ impl<'m> State<'m> {
         self.speaker = None;
         self.color = None;
         self.font = Font::default();
+        self.voice = None;
     }
 
     fn flush_choice(&mut self) {
@@ -394,6 +401,8 @@ impl<'m> State<'m> {
             at = e;
             let tag = parse_tag(body);
             let n = tag.name.to_ascii_lowercase();
+            let literal = |key:&str| tag.attrs.get(key)
+                .filter(|s| !s.is_empty() && !s.starts_with(['&','%']) && !tag.attrs.contains_key("cond"));
             let control = match n.as_str() {
                 "r" => Some("break"), "l" => Some("wait"), "p" => Some("page"),
                 "cm"|"ct"|"er" => Some("clear"), _ => None,
@@ -402,6 +411,23 @@ impl<'m> State<'m> {
                 self.controls.push(crate::model::Control {at:text.encode_utf16().count(),kind:kind.into()});
             }
             match n.as_str() {
+                "current" => self.current=literal("layer").cloned(),
+                "position" => {
+                    let id=if tag.attrs.contains_key("layer") {literal("layer")} else {self.current.as_ref()};
+                    if let Some(id)=id {
+                        self.windows.insert(id.clone(),crate::model::MessageWindow {
+                            id:Some(id.clone()),
+                            x:literal("left").and_then(|v|v.parse().ok()),
+                            y:literal("top").and_then(|v|v.parse().ok()),
+                            w:literal("width").and_then(|v|v.parse().ok()),
+                            h:literal("height").and_then(|v|v.parse().ok()),
+                            ..Default::default()
+                        });
+                    } else { self.windows.clear(); }
+                }
+                "voice" | "vo" | "playvoice" => {
+                    self.voice=literal("storage").or_else(||literal("file")).or_else(||literal("s")).cloned();
+                }
                 "history" => if let Some(v)=tag.attrs.get("output") {self.backlog=v.parse().ok();},
                 "l" => {
                     let c = color_at_start.take().flatten();
@@ -428,6 +454,7 @@ impl<'m> State<'m> {
                 }
                 "resetfont" => { self.color = None; self.font=Font::default(); }
                 "nm" | "name" => {
+                    if tag.attrs.contains_key("s") {self.voice=literal("s").cloned();}
                     if let Some(v) = tag.attrs.get("t").or_else(|| tag.attrs.get("text")).or_else(|| tag.attrs.get("name")) {
                         self.speaker = (!v.is_empty()).then(|| v.clone());
                     }
@@ -503,6 +530,7 @@ impl<'a> KsParser<'a> {
         let mut st = State {
             branches: Vec::new(), colors: Vec::new(), readings: Vec::new(),
             effects:Vec::new(), controls:Vec::new(), font:Font::default(), backlog:None,
+            voice:None, current:None, windows:HashMap::new(),
             macros: self.macros,
             name: name.to_string(),
             lines: Vec::new(),

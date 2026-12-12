@@ -9,10 +9,20 @@ fn string(data: &[u8], start: usize) -> Option<(&[u8], usize)> {
     Some((&rest[..len], start + len + 1))
 }
 
-fn text(bytes: &[u8]) -> Option<String> {
+fn text(bytes: &[u8]) -> Option<String> { decoded(bytes,&mut Vec::new()) }
+
+fn decoded(bytes: &[u8], controls:&mut Vec<crate::model::Control>) -> Option<String> {
     let raw = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?;
     if raw.chars().any(char::is_control) { return None; }
     let body = raw.replace("\\n", "\n").replace("\\N", "\n").replace("%N", "\n").replace("%n", "\n");
+    let mut units=0;
+    let mut chars=body.chars().peekable();
+    while let Some(c)=chars.next(){
+        if c=='%' && matches!(chars.peek(),Some('K'|'k'|'P'|'p')){
+            let kind=if matches!(chars.next(),Some('K'|'k')) {"wait"} else {"page"};
+            controls.push(crate::model::Control{at:units,kind:kind.into()});
+        }else{units+=c.len_utf16();}
+    }
     let body = body.replace("%K", "").replace("%k", "").replace("%P", "").replace("%p", "");
     // Unknown format/dynamic commands have to come from the selected body stream.
     (!body.contains('%') && !body.trim().is_empty()).then_some(body)
@@ -30,8 +40,9 @@ fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
     let (channel, body) = string(data, opcode + 5)?;
     if channel.len()>64 || !channel.is_ascii() { return None; }
     let (raw, next) = string(data, body)?;
+    let mut controls=Vec::new();
     let line = Line {
-        text: text(raw)?, kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
+        text: decoded(raw,&mut controls)?, controls, kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
         speaker, ..Default::default()
     };
     Some((line, next))
@@ -104,10 +115,12 @@ mod tests {
         let mut data = vec![0x15];
         data.extend(SHIFT_JIS.encode("春菜").0.as_ref());
         data.extend(b"\0\x14\0\0\0\0v_lil0001\0");
-        data.extend(SHIFT_JIS.encode("前%n後").0.as_ref());
+        data.extend(SHIFT_JIS.encode("前%k%n後%P").0.as_ref());
         data.push(0);
         let script = scene("fixture.ws2",&data).unwrap();
         assert_eq!(script.lines[0].speaker.as_deref(),Some("春菜"));
         assert_eq!(script.lines[0].text,"前\n後");
+        assert_eq!(script.lines[0].controls[0],crate::model::Control{at:1,kind:"wait".into()});
+        assert_eq!(script.lines[0].controls[1],crate::model::Control{at:3,kind:"page".into()});
     }
 }

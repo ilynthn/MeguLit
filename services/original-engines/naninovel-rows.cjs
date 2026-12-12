@@ -32,6 +32,7 @@ function rows(name,events){
    fields.speaker=e.speaker;
   }
   if(e.speakerId)fields.speakerId=e.speakerId;
+  if(e.voice)fields.voice=e.voice;
   if(e.printer)fields.window={id:e.printer};
   if(typeof e.waitInput==='boolean')fields.pageControl=e.waitInput?'wait':'noWait';
   if(e.target)fields.target=e.target;
@@ -64,6 +65,14 @@ function playlist(asset,localizations=[]){
  function text(p){
   return (param(p)?.parts||[]).map(v=>v.id?texts.get(v.id)||'':v.text).join('');
  }
+ // Match only voice keys explicitly attached to the same localized text ID.
+ // Ambiguous tracks and composed lines have no single proven clip.
+ function voice(p){
+  const parts=param(p)?.parts;
+  if(parts?.length!==1||!parts[0].id)return;
+  const ids=new Set(localizations.map(l=>l.blocks.get(parts[0].id)?.voice).filter(Boolean));
+  if(ids.size===1)return ids.values().next().value;
+ }
  function localized(p){
   const parts=param(p)?.parts||[],langs={};if(!parts.length)return;
   for(const {lang,blocks} of localizations){
@@ -80,7 +89,7 @@ function playlist(asset,localizations=[]){
    Object.assign(e,{kind:'choice',text:text(d.ChoiceSummary),langs:localized(d.ChoiceSummary),handler:param(d.HandlerId),target:destination(param(d.GotoPath)||param(d.GosubPath))});
   }else if(['PrintText','PrintTextModified','PrintDebateText'].includes(op)){
    const speaker=text(d.AuthorLabel)||param(d.AuthorId);
-   Object.assign(e,{speaker,speakerId:param(d.AuthorId),printer:param(d.PrinterId),waitInput:param(d.WaitForInput),text:text(d.Text),langs:localized(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
+   Object.assign(e,{speaker,speakerId:param(d.AuthorId),voice:voice(d.Text),printer:param(d.PrinterId),waitInput:param(d.WaitForInput),text:text(d.Text),langs:localized(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
   }else if(op==='ShowToastUI'){
    e.kind='ui';e.text=text(d.Text);e.langs=localized(d.Text);
   }else if(op==='ShowUI'||op==='HideUI'){

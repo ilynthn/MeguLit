@@ -59,7 +59,7 @@ function models(tokens,name){
    const actor=m&&actors.has(m[1])?m[1]:null;
    const window=m&&/^(?:centered|nvl)$/i.test(m[1])?m[1].toLowerCase():null;
    scene.message(pos,actor||window?m[2]:raw,actor?actors.get(actor):'',null,
-    {...(actor&&{speakerId:actor}),...(window&&{window})});
+    {...(actor&&{speakerId:actor}),...(window&&{window:{type:window}})});
   }
   for(const [pos,end] of members(at)){
    if(end===pos+1)say(pos,literal(pos));

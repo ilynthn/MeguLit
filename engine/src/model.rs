@@ -56,6 +56,24 @@ pub struct Control {
     pub kind: String,
 }
 
+/// Script window coordinates may be known before the canvas or margins.
+/// Keep those separate from a fully resolved LineLayout used for drawing.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct MessageWindow {
+    #[serde(rename="type",skip_serializing_if="Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub y: Option<i32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub w: Option<u32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub h: Option<u32>,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
@@ -65,7 +83,7 @@ pub struct Line {
     #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]
     pub voice_owner: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub window: Option<String>,
+    pub window: Option<MessageWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backlog: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -118,6 +136,8 @@ pub struct ChoiceOption {
     /// Where the option leads (label, storage or tag), when the script says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(rename="targetKind",skip_serializing_if="Option::is_none")]
+    pub target_kind: Option<&'static str>,
 }
 
 /// A choice shown after line `after` (-1: before the first line).
