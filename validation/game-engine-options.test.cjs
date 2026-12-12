@@ -36,6 +36,16 @@ test('untested in-place options start off for both Unity titles, Ricordo and Tyr
  }
 });
 
+test('KAG log and Artemis auto roles can be toggled separately without granting other text',async t=>{
+ const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'artemis',executable:path.join(root,'Lua.exe')};fs.writeFileSync(game.executable,'Lua');
+ const state=async(g,v)=>Object.fromEntries((await options.save(root,g,v)).options.map(o=>[o.id,o.on]));
+ assert.deepEqual(await state(game,{name:true,choice:true}),{name:true,choice:true,log:false});
+ assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
+ assert.deepEqual(await state(game,{choice:false}),{name:false,choice:false,log:true});
+ assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
+});
+
 test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  for(const engine of ['tyrano','rpgmaker','renpy']){

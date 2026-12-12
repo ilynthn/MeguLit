@@ -184,6 +184,58 @@ test('"auto": the name and choice layers are read out of the game\'s own scripts
  assert.equal(typeof require('../core/profiles/index.cjs').loadEngine('artemis').layerRoles,'function','the Artemis engine layer owns the reading');
 });
 
+test('Artemis Lua: follow the Windows table, printed labels and history cache independently',async t=>{
+ const dir=game(t),read=require('../core/artemis-layer-roles.cjs');
+ function write(name,text){const f=path.join(dir,'system',name);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,text);}
+ write('init.lua','game.mwid = init.mwid');
+ const constants='init={\nmwid="2.70",\n},\nmw={\nselect={ id="135", file="button" },\n},';
+ write('table/list_windows.tbl',constants);
+ write('msg/message.lua',`function mw_getmsgid(name)
+ local nm = "adv_"..name
+ return game.mwid..".mw."..nm
+end
+function message_name(text)
+ tag{"chgmsg", id=(mw_getmsgid("name"))}
+ textdraw(text)
+ tag{"/chgmsg"}
+end`);
+ write('extend/adv_mw.lua','function getMWID(name)\n local t=csv.mw[name]\n return t and game.mwid.."."..t.id\nend');
+ write('msg/ui.lua','function ui_message(id,p)\n e:tag{"chgmsg",id=(id),layered="1"}\n e:tag{"print",data=(tx)}\nend');
+ const select=`function select_message()
+ local id = getMWID("select")
+ local ids = id.."."..(c+1)..".0"
+ local idx = ids..".0"
+ ui_message((idx..'.2'), { slnm, text=(tn)})
+ local ia = idx..'.3'
+ ui_message((ia), { "select_active", text=(tn)})
+end`;
+ write('adv/select.lua',select);
+ const history=`function view_backlog()
+ local t = bx.cache[no]
+ local id = "400.a.lines."..i
+ local nm = t.name
+ e:tag{"chgmsg",id=(id..".0"),layered=(1)}
+ e:tag{"print",data=(nm)}
+ e:tag{"chgmsg",id=(id..".1"),layered=(1)}
+ textloop(t.text)
+end`;
+ write('ui/backlog.lua',history);
+ const choices=['2.70.135.*.0.0.2=choice','2.70.135.*.0.0.3=choice'];
+ assert.deepEqual(read(dir),['2.70.mw.adv_name=name',...choices]);
+ assert.deepEqual(read.backlog(dir),['400.a.lines.*.0=log','400.a.lines.*.1=log']);
+ const r=await rig(t,{folder:dir});
+ r.h.enabled=true;r.h.preferences={hookHide:true,hookHideNames:true};
+ const settings=roles=>{r.h.profile=Profiles.profileFor({engine:'artemis',user:{draw:{layerRoles:roles}}});return ED.settings(r.h.hookDrawProfile()).layerRoles;};
+ assert.deepEqual(settings(['auto-choice']),choices);
+ assert.deepEqual(settings(['auto-name']),['2.70.mw.adv_name=name']);
+ write('adv/select.lua',select.replace("idx..'.2'","idx..'.4'"));
+ assert.deepEqual(read(dir),['2.70.mw.adv_name=name']);
+ write('ui/backlog.lua',history.replace('textloop(t.text)','-- textloop(t.text)'));
+ assert.deepEqual(read.backlog(dir),[]);
+ write('table/list_windows.tbl',constants.replace('"2.70"','variable'));
+ assert.equal(read(dir),null);
+});
+
 test('the hook gets name and choice roles only while the reader hides the game\'s text; "auto" is resolved for it',async t=>{
  const r=await rig(t,{folder:ietGame(t)});
  const base=Profiles.profileFor({engine:'artemis'});

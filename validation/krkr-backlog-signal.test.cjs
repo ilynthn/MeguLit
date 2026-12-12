@@ -74,3 +74,38 @@ test('wiring: the DLL forwards the line, HookBridge hands it to EngineInfo',()=>
 });
 
 /* what the kernel does with dialogue-stream lines while the backlog page is open is the backlog channel's: validation/backlog-open-no-read.test.cjs (#2096) */
+
+test('KAG extended history: a standalone label layer follows the visible rows and restores on scroll, permission loss and close',()=>{
+ const TP=require('../core/text-paths.cjs'),profile=Profiles.profileFor({engine:'kirikiri',user:{draw:{krkrBacklog:true}}});
+ const p=producer(ED.krkrControlText(ED.settings(profile))),h=p.h;
+ let hide=true;h.st.hideOn=()=>hide;
+ const lines=['一行目','二行目','三行目'],H=new h.Layer(),M=new h.Layer();
+ Object.assign(H,{parent:h.base,visible:true,left:12,top:20,width:800,height:540,dispLines:2,dataLines:3,
+  dispStart:0,lineHeight:36,controlHeight:35,marginT:6,marginL:18,verticalView:false,everypage:false,
+  messageLayer:M,getLine:i=>lines[i],getLineStart:i=>i===1?10:0});
+ Object.assign(M,{parent:H,width:800,height:540,opacity:203,hitThreshold:256});
+ const records=()=>h.reports.filter(l=>l.startsWith('ToMe_CHARS ')).map(TP.parseChars);
+ h.kag.historyLayer=H;h.kag.historyShowing=true;p.tick(1);
+ assert.equal(M.opacity,0);assert.equal(H.visible,true);assert.equal(M.hitThreshold,256);
+ const reader=Object.assign(Object.create(HookNative.prototype),{state:{},drawLog(){},emit(){}});
+ let sent=0;
+ const rows=()=>{
+  const reports=h.reports.filter(l=>l.startsWith('ToMe_CHARS '));
+  for(const raw of reports.slice(sent))reader.charRects(raw);
+  sent=reports.length;
+  return Object.values(reader.state.hookGlyphExtras||{}).map(r=>[r.kind,r.text,...r.rects[0].slice(0,2)]);
+ };
+ assert.deepEqual(rows(),[['b','一行目',30,61],['b','二行目',40,97]]);
+ p.tick(5);assert.equal(records().length,2);
+ H.dispStart=1;p.tick(1);assert.deepEqual(records().slice(-2).map(r=>r.text),['二行目','三行目']);
+ lines[2]='長'.repeat(40);p.tick(1);assert.deepEqual(rows(),[]);assert.equal(M.opacity,203);assert.equal(records().at(-1).text,'');
+ H.everypage=true;H.repageLine=2;H.getPage=()=>['戻った','一頁'];H.getLineStart2=()=>8;
+ p.tick(1);assert.equal(M.opacity,0);assert.deepEqual(records().slice(-2).map(r=>r.text),['戻った','一頁']);
+ hide=false;p.tick(1);assert.equal(M.opacity,203);assert.equal(records().at(-1).id,'H:');
+ hide=true;p.tick(1);assert.equal(M.opacity,0);
+ h.kag.historyShowing=false;p.tick(1);assert.equal(M.opacity,203);
+ h.kag.historyShowing=true;H.verticalView=true;p.tick(1);assert.equal(M.opacity,203);
+ H.verticalView=false;p.tick(1);assert.equal(M.opacity,0);
+ h.st.cfg={backlog:1};p.tick(1);assert.equal(M.opacity,203);
+ assert.deepEqual(p.logs().map(l=>l.split('=').pop()),['open','close','open']);
+});

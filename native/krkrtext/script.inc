@@ -558,6 +558,7 @@ LR"MGLT((function(){
       else if(t=='#hidename') c.hideName=1;
       else if(t=='#krkrlinks') c.hideLinks=1;
       else if(t=='#backlog') c.backlog=1;
+      else if(t=='#krkrhistory') c.historyRows=1;
       else if(t.indexOf('#choiceframe ')==0) {try {if(typeof c.choiceFrames!='Object') c.choiceFrames=[];if(c.choiceFrames.count<20) c.choiceFrames.add(new global.RegExp(t.substring(13)));} catch(e) {}}
       continue;
      }
@@ -813,11 +814,65 @@ LR"MGLT((function(){
    /* draw.backlogSignal (the backlog channel, docs/hide-layers.md): KAG's own flag for its message history page (MainWindow.historyShowing,
       KAG3 and the Yuzusoft KAG alike, read in ファタモルガーナの館's MainWindow.tjs and live in 千恋＊万花) is followed every tick; a change is
       said once as ToMe_ENGINE_LOG engine=krkr ev=open|close. The key going off while the page is up says close */
-   st.logOpen=0;
+   st.logOpen=0;st.historyPaint=void;st.historyKey='';
+   st.historyRestore=function(){
+    var p=this.historyPaint;this.historyPaint=void;
+    if(p!==void) {try {var M=p[0];if(isvalid M && M.opacity==0) M.opacity=p[1];} catch(e) {}}
+    if(this.historyKey!='') {
+     this.historyKey='';
+     var scr=this.screen();
+     this.report('ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=log id=H: box=0,0,0,0 text=');
+    }
+   } incontextof st;
+   /* ExtendedHistoryLayer has a hit-transparent child for the text alone. Use the
+      same visible line range and indent as the engine. Never fade the parent. */
+   st.historyScan=function(){
+    var H=this.kag.historyLayer;
+    if(typeof H!='Object' || !isvalid H || !H.visible || H.verticalView) return 0;
+    var M=H.messageLayer;
+    if(typeof M!='Object' || !isvalid M || M===H || M.parent!==H || !M.visible || M.hitThreshold!=256) return 0;
+    var p=this.historyPaint;
+    if(p!==void && (p[0]!==M || M.opacity!=0)) this.historyRestore();
+    if(this.historyPaint===void && !(M.opacity>0)) return 0;
+    var top=+H.controlHeight+(+H.marginT),left=+H.marginL,step=+H.lineHeight,at=+H.dispStart;
+    var count=H.everypage?+H.repageLine:(H.dataLines<H.dispLines?+H.dataLines:+H.dispLines);
+    var page=H.everypage?H.getPage(at):void,sz=+M.font.height;if(sz<0) sz=-sz;
+    if(!(sz>0 && step>=sz && at>=0 && count>0 && count<=64 && top>=0 && left>=0)) return 0;
+    var scr=this.screen(),a=this.abs(M),rows=[],dims=' hidden=1 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 ',key=dims;
+    for(var i=0;i<count;i++){
+     var t=H.everypage?page[i]:H.getLine(at+i);
+     if(typeof t!='String' || t.length>200) return 0;
+     if(t=='') continue;
+     var x=left+(H.everypage?+H.getLineStart2(at,i):+H.getLineStart(at+i)),y=top+step*i;
+     var px=a[0]+x,py=a[1]+y,w=0,rects='';
+     if(!(x>=0 && px>=0 && py>=0 && y+sz<=M.height && py+sz<=scr[1])) return 0;
+     for(var j=0;j<t.length;j++){
+      var c=t.charAt(j);if(#c<32 || (#c>=0xd800 && #c<=0xdfff)) return 0;
+      var end=+M.font.getTextWidth(t.substring(0,j+1));
+      if(!(end>w && x+end<=M.width && px+end<=scr[0])) return 0;
+      rects+=(j?';':'')+int(px+w)+','+int(py)+','+int(end-w)+','+int(sz);w=end;
+     }
+     var row='n='+t.length+' rects='+rects+' role=log id=H:'+i+' box='+int(px)+','+int(py)+','+int(w)+','+int(sz)+' text='+t;
+     rows.add(row);key+=row;
+    }
+    if(rows.count==0) return 0;
+    if(this.historyPaint===void) {this.historyPaint=[M,M.opacity];M.opacity=0;if(M.opacity!=0) return 0;}
+    if(this.historyKey!=key) {
+     var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+dims;
+     for(var i=0;i<rows.count;i++) this.report(head+rows[i]);
+     this.historyKey=key;
+    }
+    return 1;
+   } incontextof st;
+)MGLT", LR"MGLT(
    st.logTick=function(){
     var on=0;if(this.cfg.backlog) {try {if(typeof this.kag.historyShowing!='undefined' && this.kag.historyShowing) on=1;} catch(e) {on=0;}}
-    if(on==this.logOpen) return;this.logOpen=on;
-    this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));
+    if(on!=this.logOpen) {
+     this.logOpen=on;
+     this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));
+    }
+    try {if(on && this.cfg.historyRows && this.hideOn() && this.historyScan()) return;} catch(e) {}
+    if(this.historyPaint!==void || this.historyKey!='') this.historyRestore();
    } incontextof st;
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}

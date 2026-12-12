@@ -43,7 +43,8 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
- ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
+ ...(Profiles.get(profile,'draw.krkrBacklog',false)===true?{krkrBacklog:true,backlogSignal:true}:
+    Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
@@ -97,7 +98,8 @@ function krkrControlText(cfg){
  if(cfg.krkrLinkHide===true)lines.push('#krkrlinks');
  /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
     goes after their #role lines */
- if(cfg.backlogSignal===true)lines.push('#backlog');
+ if(cfg.backlogSignal===true||cfg.krkrBacklog===true)lines.push('#backlog');
+ if(cfg.krkrBacklog===true)lines.push('#krkrhistory');
  /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */

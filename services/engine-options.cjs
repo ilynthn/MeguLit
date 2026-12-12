@@ -14,7 +14,15 @@ const SCHEMA=1,KEY=/^[0-9a-f]{64}$/;
 const flag=key=>({read:d=>d[key]===true,write:(on)=>({[key]:on})});
 const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const mask=on?(Number(d.sourceHide)|0)|n:(Number(d.sourceHide)|0)&~n;
  return probe?{sourceHide:mask,sourceHideProbe:mask!==0}:{sourceHide:mask};}});
-const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
+function layers(role){
+ const key='auto-'+role,other=role==='name'?'auto-choice':'auto-name';
+ return {read:d=>d.layerRoles?.some(r=>r==='auto'||r===key)===true,write(on,d){
+  const keep=new Set((d.layerRoles||[]).filter(r=>r!==key));
+  if(keep.delete('auto'))keep.add(other);
+  if(on)keep.add(key);
+  return {layerRoles:[...keep]};
+ }};
+}
 // Preserve the other roles when one part of a legacy combined permission changes.
 function splitGrant(legacy,keys){
  const enabled=d=>d[legacy]===true&&(legacy!=='webUiHide'||d.roles===true);
@@ -28,7 +36,7 @@ const webUi=splitGrant('webUiHide',['webNameHide','webChoiceHide']);
 const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceHide')],['log',flag(log)]];
 const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
 const ENGINES={
- kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('backlogSignal')]],
+ kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
  yuris:[['text',flag('yurisMessage')]],
  cmvs:[['name',flag('cmvsMessage')]],
  softpal:[['name',flag('softpalMessage')]],
@@ -36,7 +44,7 @@ const ENGINES={
  nscripter:[['text',flag('nscripterText')]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
  reallive:[['text',bit(1,true)],['name',bit(2,true)]],
- artemis:[['nameChoice',layers],['log',flag('artemisBacklog')]],
+ artemis:[['name',layers('name')],['choice',layers('choice')],['log',flag('artemisBacklog')]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
  rpgmaker:webOptions('rpgmBacklog'),
  tyrano:webOptions('tyranoBacklog'),

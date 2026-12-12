@@ -333,6 +333,8 @@ module.exports={
   hideNames:false,
   // TextRender layers made entirely of KAG link labels, with one hit region per glyph.
   krkrLinkHide:false,
+  // ExtendedHistoryLayer only. The legacy backlogSignal permission alone never changes opacity.
+  krkrBacklog:false,
   /* 2026-12-08 the backlog channel (docs/hide-layers.md「Backlog channel」): the engine layer says when the game's own backlog page is up
      (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
      false = the kernel: no signal, the text LOG guess alone */

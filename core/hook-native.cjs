@@ -1968,8 +1968,12 @@ class HookNative{
  layerRoleProfile(profile){const roles=profile?.draw?.layerRoles,backlog=profile?.draw?.artemisBacklog===true;
   if(!Array.isArray(roles)||(!roles.length&&!backlog))return profile;
   const folder=this.profileInput?.folder,engine=folder&&Profiles.loadEngine(Profiles.engineId(profile.engine)),reader=engine?.layerRoles;
-  if(roles.includes('auto')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
-  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>r==='auto'?(this.layerRolesRead||[]):[r]).filter(r=>(hiding||/=probe$/.test(r))&&(!r.endsWith('=log')||profile.draw.artemisBacklog===true));
+  if(roles.some(r=>r==='auto'||r==='auto-name'||r==='auto-choice')&&(this.layerRoleFolder!==folder||this.layerRoleReader!==reader)){this.layerRoleFolder=folder;this.layerRoleReader=reader;let read=null;try{read=reader?reader(folder):null;}catch{}this.layerRolesRead=Array.isArray(read)?read:[];this.trace?.('layer roles from the game scripts: '+(this.layerRolesRead.join(' ')||'none'));}
+  const hiding=this.layerRolesHiding(),out=roles.flatMap(r=>{
+   if(r==='auto')return this.layerRolesRead||[];
+   if(r==='auto-name'||r==='auto-choice')return (this.layerRolesRead||[]).filter(layer=>layer.endsWith('='+r.slice(5)));
+   return [r];
+  }).filter(r=>(hiding||/=probe$/.test(r))&&(!r.endsWith('=log')||profile.draw.artemisBacklog===true));
   if(backlog&&hiding&&engine?.backlogRoles&&!out.some(r=>r.endsWith('=log'))){
    if(this.backlogRoleFolder!==folder){this.backlogRoleFolder=folder;this.backlogRolesRead=engine.backlogRoles(folder);}
    if(out.length+this.backlogRolesRead.length<=16)out.push(...this.backlogRolesRead);

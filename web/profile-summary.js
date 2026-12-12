@@ -121,6 +121,7 @@ const settingNames = {
  'draw.unityNameHide':'Unity 隐藏游戏自带的名字框',
  'draw.hideNames':'名字牌随正文隐藏并由阅读层绘制',
  'draw.krkrLinkHide':'KAG 独立文字层的链接选项原位显示',
+ 'draw.krkrBacklog':'KAG 独立回想文字层逐行原位显示',
  'draw.backlogSignal':'引擎上报回想页开关',
  'draw.tyranoBacklog':'TyranoScript V4 / V5 阅读层原位显示回想',
  'draw.rpgmBacklog':'RPG Maker 阅读层原位显示回想',
