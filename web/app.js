@@ -31,12 +31,13 @@ import {renderAnkiReview} from './anki-review.js';
 import {reviewCardHTML,definitions} from './review-card.js';
 import {createHomeMotion} from './home-motion.js';
 import {renderGamePage} from './game-detail.js';
-import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,toolsHTML,dockPageTools,pageEnter,subpageEnter,
+import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,dockPageTools,pageEnter,subpageEnter,
  fieldify,stopField,moveTabInk} from './grimoire.js';
 import {aboutHTML,aboutLabel,mountAbout,VERSION} from './about.js';
 import {dailyLabel,mountDaily} from './daily-view.js';
 import {mountDevNotice,openGuide,openFeedback} from './feedback-ui.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
+import {toolsPageHTML,mountTools} from './tools-page.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
@@ -1531,8 +1532,10 @@ async function renderRouteNow(){
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
      const stop=await mountProfilePage(main,{api,locale,esc,toast,person,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
-     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsHTML(locale,esc);
-     main.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>b.dataset.tool==='0'?japaneseRestore():toast((grimoireWords[locale]||grimoireWords.zh).toolPending)));
+     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
+     mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},
+      openFeedback:()=>openFeedback({api,locale,esc,toast,version:VERSION}),openAbout:()=>navigate('about'),
+      openAdaptation:()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');}}).catch(()=>{})}});
      }else if(route==='statistics')await statistics(token);
     if(token===pageToken){enhanceSelects(main);dockPageTools();moveTabInk();alignSubtabs();{const group=route==='statistics'?'learning':route,view=group+':'+subtab;
      if(!main.querySelector(':scope>.tabs'))tabsGroup=null;if(main.dataset.lastRoute!==group){main.dataset.lastRoute=group;if(!reusedTorch&&!document.documentElement.classList.contains('app-boot-pre'))pageEnter(main);
