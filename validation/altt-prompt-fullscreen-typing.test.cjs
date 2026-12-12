@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* QQ 2026-12-11 (1.4.38): Alt+T 的「自定义翻译提示词（本作品）」又改不了了. Reproduced on ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）in full screen:
-   a click put the caret in the prompt box, but the game kept the keyboard (over a full-screen game the reading layer never takes it,
-   GalWindowBridge.OverlayMayActivate: a game that changes the display mode, ファタモルガーナの館, minimises itself when it loses it), so
+   a click put the caret in the prompt box, but the game kept the keyboard (a game that changes the display mode can minimise itself
+   when it loses activation, so only a borderless full-screen game lends the keyboard for IME composition), so
    every typed key and Ctrl+V went on to the game and the box never changed. The bridge's keyboard hook now types the keys into the page
    while one of its fields has the caret (native/BridgeHotkeys.cs TypeIntoReader -> Input.dispatchKeyEvent, desktop/src/reader_pointer.rs).
    validation/helpers/TypingRelay.cs is compiled with native/BridgeHotkeys.cs (MEGULIT_HOTKEYS_SOURCE: another version, e.g. main's) and
@@ -21,7 +21,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* a, b, Shift+c, Ctrl+A, End, Backspace, Shift+d (the clipboard is left alone: a copy in headless Edge ends the browser) */
 const TYPED='abD';
 
-test('an Alt+T edit receives native IME focus only while typing over the full-screen game',{skip:noTools},t=>{
+test('Alt+T borrows IME focus over borderless games and keeps exclusive games in front with key relay',{skip:noTools},t=>{
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ime-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
  const exe=path.join(work,'ReaderImeFocus.exe'),bridge=path.join(work,'GalWindowBridge.cs');
@@ -31,7 +31,9 @@ test('an Alt+T edit receives native IME focus only while typing over the full-sc
   .filter(f=>f.endsWith('.cs')).map(f=>path.join(root,f));
  const i=sources.indexOf(path.join(root,'native','GalWindowBridge.cs'));
  fs.writeFileSync(bridge,fs.readFileSync(sources[i],'utf8').replace('public class GalWindowBridge','public partial class GalWindowBridge')
-  .replace(/\[DllImport\("user32.dll"\)\] static extern \w+ (Get|Set)ForegroundWindow\([^;]*;/g,''));
+  .replace(/\[DllImport\("user32.dll"\)\] static extern \w+ (Get|Set)ForegroundWindow\([^;]*;/g,'')
+  .replace('static bool DisplaySize(','static bool RealDisplaySize(')
+  .replace(/\[DllImport\("shell32.dll"\)\] static extern int SHQueryUserNotificationState\([^;]*;/,''));
  sources[i]=bridge;
  const winmd=path.join(process.env.SystemRoot,'System32','WinMetadata');
  const refs=['System.Drawing.dll','System.Web.Extensions.dll','System.Windows.Forms.dll','System.Runtime.dll',
@@ -40,10 +42,11 @@ test('an Alt+T edit receives native IME focus only while typing over the full-sc
  const build=spawnSync(csc,['/nologo','/platform:x64','/codepage:65001','/main:ReaderImeFocus','/out:'+exe,
   ...refs.map(f=>'/r:'+f),...sources,path.join(__dirname,'helpers','ReaderImeFocus.cs')],{encoding:'utf8',windowsHide:true});
  assert.equal(build.status,0,build.stdout||String(build.error));
- for(const mode of ['full','window']){
+ for(const mode of ['cds','d3d','unknown','full','window']){
   const r=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,mode],{cwd:work,windowsHide:true,
    env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work},encoding:'utf8',timeout:30000});
   assert.equal(r.status,0,mode+' '+r.stderr+' '+r.stdout);
+  assert.equal(r.stdout.includes('"typingExclusive"'),['cds','d3d','unknown'].includes(mode),mode+' exclusive IME notice');
  }
 });
 
@@ -60,7 +63,10 @@ function relay(t,mode,...extra){
 }
 
 const STUB=`(()=>{window.__sent=[];localStorage.clear();
- window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{if(cmd!=='service')return null;const r=args&&args.request||{};
+ const callbacks=[];
+ window.__TAURI_INTERNALS__={transformCallback:cb=>callbacks.push(cb)-1,invoke:async(cmd,args)=>{
+  if(cmd==='plugin:event|listen'&&args.event==='reader-event')window.__readerEvent=payload=>callbacks[args.handler]({payload});
+  if(cmd!=='service')return null;const r=args&&args.request||{};
   if(r.action==='home')return {preferences:{language:'zh',themeMode:'dark'},games:[]};if(r.action==='ui_state')return {};
   if(r.action==='reader_bootstrap')return {engines:[],native:{}};
   if(r.action==='reader_message'){window.__sent.push(r.message||{});return {replies:[]};}return {};}};})();`;
@@ -109,6 +115,24 @@ async function typeIntoPromptBox(t,keys,compose=false){
  await sleep(200);await flush();
  const caret=await edge.evaluate('document.activeElement?.name');
  const told=bridge.filter(m=>m.type==='typing').map(m=>m.active);
+ const notice="document.querySelector('[data-exclusive-ime]')";
+ const exclusive="window.__readerEvent({type:'typingExclusive'})";
+ assert.equal(await edge.evaluate('!!'+notice),false,'no IME warning on normal focus');
+ if(!compose){
+  const shot=async name=>{
+   if(!process.env.MEGULIT_SHOTS)return;
+   const clip=await edge.evaluate(`(()=>{const r=${box}.getBoundingClientRect();return {x:r.left-10,y:r.top-28,width:r.width+20,height:r.height+124,scale:1}})()`);
+   const {data}=await edge.send('Page.captureScreenshot',{format:'png',clip});
+   fs.writeFileSync(path.join(process.env.MEGULIT_SHOTS,'ime-'+name+'.png'),Buffer.from(data,'base64'));
+  };
+  await shot('before');
+  for(const [lang,words] of [['en',/exclusive fullscreen.*Paste.*borderless/],['ja',/排他フルスクリーン.*貼り付け.*ボーダーレス/],['zh',/独占全屏下无法使用输入法，可粘贴，或切换到窗口 \/ 无边框模式/]]){
+   await edge.evaluate(`document.documentElement.lang='${lang}';${exclusive}`);
+   assert.match(await edge.evaluate(`${notice}?.innerText||''`),words);
+   assert.ok(await edge.evaluate(`${box}.nextElementSibling===${notice}&&${notice}.checkVisibility()&&document.activeElement===${box}`));
+  }
+  await shot('after');
+ }
  for(const key of keys)await edge.send('Input.dispatchKeyEvent',key);
  if(compose){
   await edge.evaluate(`window.composition=[];for(const type of ['compositionstart','compositionend'])
@@ -141,13 +165,18 @@ async function typeIntoPromptBox(t,keys,compose=false){
  }
  /* a press on the game ends the typing: the box lets go of the caret and the bridge hears it */
  await edge.evaluate(box+'.focus()');await sleep(100);await flush();bridge.length=0;
- await edge.evaluate('window.__megulitChinese.typingEnded()');await sleep(100);await flush();
+ if(!compose)await edge.evaluate(exclusive);
+ await edge.evaluate("window.__readerEvent({type:'typingEnded'})");await sleep(100);await flush();
+ await edge.evaluate(exclusive);
+ assert.equal(await edge.evaluate('!!'+notice),false,'a late notification cannot recreate the warning after blur');
  const released={caret:await edge.evaluate('document.activeElement?.name||""'),told:bridge.filter(m=>m.type==='typing').map(m=>m.active)};
  /* review #2146: the caret in the box, then another tab of the panel hides the box without a blur: the page ends the typing itself */
  const click=async()=>{const p=await edge.evaluate(`(()=>{const r=${box}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
   for(const type of ['mousePressed','mouseReleased'])await edge.send('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});await sleep(200);await flush();};
  await click();bridge.length=0;
+ if(!compose)await edge.evaluate(exclusive);
  await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=calibrate]').click()");await sleep(500);await flush();
+ assert.equal(await edge.evaluate('!!'+notice),false,'hiding the field removes the warning');
  const hidden={hidden:await edge.evaluate('!'+box+'.checkVisibility()'),told:bridge.filter(m=>m.type==='typing').map(m=>m.active)};
  await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()");
  await visible('.megulit-cn-dialog[open] [name=galTranslationPrompt]');await edge.evaluate(box+'.scrollIntoView({block:"center"})');await sleep(300);

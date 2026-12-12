@@ -847,10 +847,24 @@
     /* the field with the caret is watched: hidden (its tab, the layer) or removed, it lets go of the caret. A panel that closes (Alt+T again,
        Esc, ×) ends the typing in it: a caret left behind must never keep the game's Enter, Space and arrows (review #2146). The bridge ends
        it on its own side as well (menu closed, layer hidden, the game pressed) and says so (typingEnded). */
-    let typing=false,watched=null;
+    let typing=false,watched=null,notice=null;
     const shown=el=>el.isConnected&&el.checkVisibility({visibilityProperty:true});
     const watch=new ResizeObserver(()=>{if(watched&&!shown(watched))end();});
-    const follow=el=>{if(el===watched)return;watch.disconnect();watched=el;if(el)watch.observe(el);};
+    const follow=el=>{if(el===watched)return;watch.disconnect();watched=el;
+      if(el){watch.observe(el);if(notice)el.after(notice);}
+      else{notice?.remove();notice=null;}};
+    bridge.typingExclusive=()=>{
+      if(!typing||!watched||!shown(watched)||!field(document.activeElement))return;
+      notice??=document.createElement('span');
+      notice.dataset.noI18n='';notice.dataset.exclusiveIme='';notice.setAttribute('role','status');
+      notice.style.cssText='display:block;grid-column:1/-1;font-size:13px;line-height:1.5;white-space:normal;pointer-events:none';
+      const copy={
+        zh:'独占全屏下无法使用输入法，可粘贴，或切换到窗口 / 无边框模式',
+        en:'IME input is unavailable in exclusive fullscreen. Paste text or switch to windowed or borderless mode.',
+        ja:'排他フルスクリーンでは IME を使用できません。貼り付けるか、ウィンドウモードまたはボーダーレスモードに切り替えてください'};
+      notice.textContent=copy[document.documentElement.lang.slice(0,2)]||copy.en;
+      watched.after(notice);
+    };
     const tell=()=>{const el=document.activeElement,now=field(el)&&shown(el);follow(now?el:null);if(now!==typing){typing=now;send({type:'galTyping',active:now});}};
     const end=()=>{const el=document.activeElement;follow(null);if(field(el))el.blur();if(typing){typing=false;send({type:'galTyping',active:false});}};
     // A dialog opening can briefly focus its first control before focusing the panel itself.

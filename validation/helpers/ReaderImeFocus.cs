@@ -11,6 +11,13 @@ public partial class GalWindowBridge {
     [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetFocus();
     static IntPtr GetForegroundWindow(){return GetActiveWindow();}
+    // Supply monitor readings without changing the desktop's display mode.
+    static string Scenario;
+    static bool DisplaySize(string device,int mode,out uint width,out uint height){
+        width=1920;height=Scenario=="cds"&&mode==-1?900u:1080u;
+        return Scenario!="unknown";
+    }
+    static int SHQueryUserNotificationState(out int state){state=Scenario=="d3d"?3:1;return 0;}
     static bool SetForegroundWindow(IntPtr window){
         SetActiveWindow(window);
         return GetActiveWindow()==window;
@@ -21,7 +28,9 @@ public partial class GalWindowBridge {
     }
     static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
     [STAThread]
-    public static int RunFocusTest(bool full){
+    public static int RunFocusTest(string scenario){
+        Scenario=scenario;
+        bool full=scenario!="window",exclusive=full&&scenario!="full";
         using(var game=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual})
         using(var reader=new Form())
         using(var other=new Form())
@@ -33,7 +42,19 @@ public partial class GalWindowBridge {
             Check(FullscreenTarget()==full&&GetActiveWindow()==Target,"fixture game in front");
             ReaderActivationPolicy();FocusMenuOnce();
             Check(GetActiveWindow()==(full?Target:Overlay),"ordinary menu focus policy");
+            bool deactivated=false;
+            if(exclusive)game.Deactivate+=delegate{deactivated=true;game.WindowState=FormWindowState.Minimized;};
             Send("typing",true);
+            if(exclusive){
+                ReaderInputTick(GetActiveWindow()==Target);
+                Check(!deactivated&&GetActiveWindow()==Target&&!IsIconic(Target),"exclusive game must never lose activation or minimize");
+                Check(BridgeHotkeys.Typing,"exclusive game keeps the key relay");
+                Send("typing",false);
+                Check(!BridgeHotkeys.Typing&&!deactivated,"blur releases keys without switching windows");
+                Send("typing",true);ReaderInputTick(true);Send("menu",false);
+                Check(!BridgeHotkeys.Typing&&!deactivated&&GetActiveWindow()==Target,"menu close leaves exclusive game in front");
+                return 0;
+            }
             Check(GetFocus()==field.Handle,"the reader edit must have native focus for IME composition");
             ReaderInputTick(false);
             Check(!BridgeHotkeys.Typing,"raw key relay is off while composing");
@@ -62,7 +83,7 @@ public partial class GalWindowBridge {
 }
 class ReaderImeFocus {
     [STAThread] static int Main(string[] args){
-        try{return GalWindowBridge.RunFocusTest(args[0]=="full");}
+        try{return GalWindowBridge.RunFocusTest(args[0]);}
         catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }
 }
