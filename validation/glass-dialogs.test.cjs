@@ -26,7 +26,8 @@ test('tutorial, confirm, first-run and close windows are rounded sheets with gla
   const out={confirm:style(confirm),confirmGo:style(confirm.querySelector('[data-yes]')),confirmNo:style(confirm.querySelector('[data-no]'))};confirm.close();confirm.remove();
   (await import('/feedback-ui.js')).openGuide({api,locale:'zh',esc,toast:()=>{}});
   const guide=document.querySelector('dialog.guide-panel');
-  Object.assign(out,{guide:style(guide),guideTitle:style(guide.querySelector(':scope>h2')),guideNext:style(guide.querySelector('[data-tour-next]'))});guide.close();guide.remove();
+  guide.querySelector('.tut-card[data-topic="add-local"]').click();
+  Object.assign(out,{guide:style(guide),guideTitle:style(guide.querySelector(':scope>h2')),guideNext:style(guide.querySelector('[data-tut-start]'))});guide.close();guide.remove();
   localStorage.clear();(await import('/first-run.js')).maybeFirstRun({gamesCount:0,api,invoke:async()=>null,locale:'zh',esc,toast:()=>{}});
   const first=document.querySelector('dialog.first-run');first.querySelector('[data-scan]').disabled=false;
   Object.assign(out,{first:style(first),firstGo:style(first.querySelector('[data-scan]')),firstNo:style(first.querySelector('[data-later]'))});first.close();first.remove();

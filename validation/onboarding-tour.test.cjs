@@ -394,7 +394,7 @@ test('the 教程 button in the Alt+T menu carries a red dot until the tour has b
  });
 });
 
-test('the top bar 教程 opens the illustrated tour with its chapters, the bookshelf opens it on 书架, and asking for it in the game brings it back after skipping',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
+test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 on an in-game topic asks the next game for the tour from that step; the bookshelf asks once whether to take its tour',{skip:!hasEdge&&'Edge not installed',timeout:240000},async()=>{
  const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-tour-main-'));fs.mkdirSync(path.join(root,'data'),{recursive:true});
  const uiFile=path.join(root,'data','ui-state.json');fs.writeFileSync(uiFile,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x'})}));
  let service,web,cdp;
@@ -402,63 +402,42 @@ test('the top bar 教程 opens the illustrated tour with its chapters, the books
   await openAppPage(cdp, 'home', `http://127.0.0.1:${web.address().port}/#%7B%7D`);
   let ok=false;for(let i=0;i<120&&!ok;i++){await sleep(250);ok=await cdp.evaluate('!!document.querySelector("[data-top-guide]")').catch(()=>false);}
   assert.ok(ok,'main window with its top bar');await sleep(1500);
-  await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});return 1;})()`);await sleep(300);
+  await cdp.evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});document.querySelector('.tut-ask')?.remove();return 1;})()`);await sleep(300);
   await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`);await sleep(900);
-  const gallery=()=>cdp.evaluate(`(()=>{const g=document.querySelector('dialog[open] .tour-gallery');if(!g||!g.getClientRects().length)return null;
-   const img=g.querySelector('.tour-gallery-shot img');return {step:g.dataset.step,title:g.querySelector('.tour-gallery-title')?.textContent||'',body:g.querySelector('.tour-gallery-body')?.textContent||'',
-    img:img?.getAttribute('src')||'',loaded:!!img&&img.complete&&img.naturalWidth>300,dots:g.querySelectorAll('.tour-gallery-dots button').length};})()`);
-  let g=await gallery();assert.ok(g,'教程 in the top bar shows the illustrated tour');assert.equal(g.step,'capsule');assert.equal(g.dots,16);
-  for(let i=0;i<20&&!g.loaded;i++){await sleep(150);g=await gallery();}assert.ok(g.loaded,'its picture loads');
-  assert.match(g.body,/MeguLit/);
-  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
-  g=await gallery();assert.equal(g.step,'hotkey','next turns the page');assert.match(g.body,/Alt\+T/,'default hotkey name from MeguLitHotkeys');
-  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery-dots button:nth-child(5)').click()`);await sleep(200);
-  g=await gallery();assert.equal(g.step,'sync','a dot jumps to its step');assert.match(g.title,/校准当前句/);
-  /* chapters: 书架 and 书库与网盘 have their own pages and pictures; 再带我走一遍 belongs to the in-game chapter */
-  const chapter=async id=>{await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-chapter="${id}"]').click()`);await sleep(200);let x=await gallery();for(let i=0;i<20&&!x.loaded;i++){await sleep(150);x=await gallery();}return x;};
-  const replayShown=()=>cdp.evaluate(`(e=>!!e&&!e.hidden&&getComputedStyle(e).visibility!=='hidden')(document.querySelector('dialog[open] [data-tour-replay]'))`);
-  assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('dialog[open] .tour-gallery [data-tour-chapter]')].map(b=>b.textContent)`),['游戏里','书架','书库与网盘']);
-  g=await chapter('shelf');assert.equal(g.step,'shelfAdd');assert.equal(g.dots,5);assert.ok(g.loaded,'the bookshelf picture loads');assert.match(g.img,/shelf-add\.webp$/);
-  assert.match(g.body,/拖进虚线框[\s\S]*选择文件夹[\s\S]*导入/,'how to add books');assert.equal(await replayShown(),false,'no 再带我走一遍 outside the in-game chapter');
-  /* the pictures are whole screens: a click shows the picture large and on top, another click puts it back */
-  const picture=()=>cdp.evaluate(`(()=>{const i=document.querySelector('dialog[open] .tour-gallery-shot img'),r=i.getBoundingClientRect();return {w:r.width,top:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===i};})()`);
-  const small=await picture();await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').click()`);await sleep(200);
-  let big=await picture();assert.ok(big.w>=small.w*2&&big.w>=700&&big.top,'a click shows the picture large over the panel: '+JSON.stringify([small,big]));
-  assert.equal(await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').title`),'点一下收起');
-  await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-zoom]').click()`);await sleep(200);assert.equal((await picture()).w,small.w,'another click puts it back');
-  for(const [title,body] of [[/监视文件夹/,/自己加上/],[/发现/,/图书目录[\s\S]*成为小说家吧[\s\S]*哔哩轻小说[\s\S]*我的书库/],[/网文/,/加入书架/],[/点读/,/收藏句子[\s\S]*Anki[\s\S]*原图点读/]]){
-   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.title,title);assert.match(g.body,body);}
-  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
-  g=await gallery();assert.equal(g.step,'cloudConnect','the last page of a chapter leads into the next chapter');assert.match(g.body,/OPDS、Komga 或 LANraragi[\s\S]*测试连接[\s\S]*添加连接/);
-  g=await chapter('cloud');assert.equal(g.dots,4);assert.ok(g.loaded,'the library picture loads');
-  for(const body of [/在线阅读[\s\S]*加入书架/,/我的网盘 \/ NAS[\s\S]*AList \/ OpenList、WebDAV、SMB 或 HTTP 目录列表/,/下载到[\s\S]*自动加入游戏库/]){
-   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.body,body);}
-  assert.equal(await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').textContent`),'完成','the very last page closes');
-  /* the first time the bookshelf is opened: one line that points at the tutorial, once, and 教程 opens on 书架 */
-  await cdp.evaluate(`document.querySelector('dialog[open]').close()`);await sleep(200);
-  const toastText=()=>cdp.evaluate(`(e=>e.classList.contains('visible')?e.textContent:'')(document.querySelector('#toast'))`);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);
-  let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await toastText();}
-  assert.match(line,/书架[\s\S]*教程/,'the first visit to the bookshelf says the tutorial covers it');
-  assert.equal(await cdp.evaluate(`document.querySelector('[data-top-guide]').hasAttribute('data-new')`),true,'and marks 教程 in the top bar');
-  await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`);await sleep(900);
-  g=await gallery();assert.equal(g.step,'shelfAdd','教程 opens on the bookshelf chapter from the bookshelf');
-  await cdp.evaluate(`(()=>{document.querySelector('dialog[open]').close();document.querySelector('#toast').classList.remove('visible');document.querySelector('.top-tab[data-route="home"]').click();return 1;})()`);await sleep(600);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);await sleep(1200);
-  assert.equal(await toastText(),'','the second visit says nothing');
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
-  await cdp.evaluate(`document.querySelector('[data-top-guide]').click()`);await sleep(900);
-  await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery-dots button:nth-child(14)').click()`);await sleep(200);
-  assert.equal((await gallery()).step,'lookup','from elsewhere 教程 opens on the in-game chapter');assert.equal(await replayShown(),true);
-  await cdp.evaluate(`document.querySelector('dialog[open] [data-tour-replay]').click()`);
+  const center=()=>cdp.evaluate(`(()=>{const c=document.querySelector('dialog[open] .tut-center');if(!c||!c.getClientRects().length)return null;
+   const t=c.querySelector('[data-tut-topic]:not([hidden])');return {view:c.dataset.view,cards:[...c.querySelectorAll('.tut-card:not([hidden])')].map(x=>x.dataset.topic),progress:c.querySelector('[data-tut-progress]')?.textContent||'',
+    title:t?.querySelector('h3')?.textContent||'',steps:t?t.querySelectorAll('[data-tut-step]').length:0,demo:t?t.querySelectorAll('.td-canvas .td-view *').length:0,
+    game:t?.querySelector('[data-tut-game]')?.textContent||'',tour:!!t?.querySelector('[data-tut-start]')};})()`);
+  let c=await center();assert.ok(c,'教程 in the top bar shows the tutorial center');assert.ok(c.cards.length>=30,'every topic is listed: '+c.cards.length);assert.match(c.progress,/已学会\s*0\s*\/\s*\d+/);
+  await cdp.evaluate(`(()=>{const i=document.querySelector('dialog[open] [data-tut-search]');i.value='没有字';i.dispatchEvent(new Event('input',{bubbles:true}));return 1;})()`);await sleep(300);
+  assert.equal((await center()).cards[0],'no-text','searching 没有字 finds 游戏里没有字 first');
+  await cdp.evaluate(`(()=>{const i=document.querySelector('dialog[open] [data-tut-search]');i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('dialog[open] .tut-card[data-topic="calibrate"]').click();return 1;})()`);await sleep(900);
+  c=await center();assert.match(c.title,/校准/);assert.ok(c.steps>=4,'its steps are listed');assert.ok(c.demo>20,'the demo draws the game and the MeguLit panel, not an empty frame');
+  assert.equal(c.game,'✦ 进游戏后带我走一遍','an in-game topic is walked through in the game');assert.equal(c.tour,false,'and not on the main window');
+  await cdp.evaluate(`document.querySelector('dialog[open] [data-tut-game]').click()`);
   let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']);}catch{}}
-  assert.equal(state?.replay,true,'再带我走一遍 is saved in ui-state.json for the next game');
-  assert.equal(state?.shown,2,'the launch count is kept');
+  assert.equal(state?.replay,true,'进游戏后带我走一遍 is saved in ui-state.json for the next game');
+  assert.equal(state?.from,'calibrate','from the step the topic is about');assert.equal(state?.shown,2,'the launch count is kept');
+  /* the first visit to the bookshelf: one quiet line asks about its tour, once */
+  /* a fresh root also has the first-run panels (正在开发中 → The Seed → 教程): the question waits until no dialog is open */
+  for(let i=0;i<4;i++){await cdp.evaluate(`(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());return 1;})()`);await sleep(500);}
+  const ask=()=>cdp.evaluate(`(e=>e?e.querySelector('p').textContent:'')(document.querySelector('.tut-ask:not(.tut-ask-out)'))`);
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);
+  let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await ask();}
+  assert.match(line,/第一次来「书架」[\s\S]*30 秒引导/,'the first visit to the bookshelf asks once: '+await cdp.evaluate(`JSON.stringify([location.hash.slice(0,40),[...document.querySelectorAll('dialog[open]')].map(d=>d.className+'#'+d.id)])`));
+  await cdp.evaluate(`document.querySelector('.tut-ask [data-ask="later"]').click()`);await sleep(400);
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
+  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);await sleep(1600);
+  assert.equal(await ask(),'','the second visit says nothing');
+  const progress=JSON.parse(fs.readFileSync(path.join(root,'data','tutorial-progress.json'),'utf8'));
+  assert.equal(progress.asked.novel,1,'and that it asked is kept by the service, not in the page');
  }finally{await cdp?.stop();web?.close();await service?.stop();await sleep(400);try{fs.rmSync(root,{recursive:true,force:true});}catch{}}
  /* that ui-state.json at the next launch: the tour shows although it was skipped before, and only that once */
  await withReader(async({cdp,launch,tour,saved,uiFile:file})=>{
-  fs.writeFileSync(file,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x',replay:true})}));
-  await launch('pid1|a');assert.equal((await tour())?.step,'capsule','the asked-for replay shows');
+  fs.writeFileSync(file,JSON.stringify({'megulit-onboarding':JSON.stringify({shown:2,stopped:true,last:'pid0|x',replay:true,from:'calibrate'})}));
+  await launch('pid1|a');
+  /* from the step the tutorial asked for; the menu already on 校准 counts that step as done, so it may have gone on to 校准当前句 */
+  assert.ok(['calibrate','sync'].includes((await tour())?.step),'the asked-for replay shows, from the step the tutorial asked for, not from the capsule');
   await sleep(700);
   assert.deepEqual({replay:saved()?.replay,stopped:saved()?.stopped,shown:saved()?.shown},{replay:false,stopped:true,shown:2},'a replay is used once and does not count');
   await launch('pid2|b');assert.equal(await tour(),null,'and the next launch stays quiet');

@@ -743,9 +743,14 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-27 新手引导 again (教程 in the top bar): the reader shows it now if a game is on, else ui-state.json keeps the wish for the next launch */
       case 'onboarding_replay':{
         /* the key and its shape belong to web/onboarding-steps.js (KEY, replay); web/ is inside the exe, so it is not required from here */
-        updateOnboarding(path.join(root,'data','ui-state.json'),{replay:true});
-        runtime?.emit('reader-event',{type:'onboarding',action:'replay'});return {replay:true};
+        const from=/^[a-zA-Z]{1,24}$/.test(String(request.step||''))?String(request.step):'';
+        /* no step: an earlier step is dropped (undefined is left out of the JSON) */
+        updateOnboarding(path.join(root,'data','ui-state.json'),{replay:true,from:from||undefined});
+        runtime?.emit('reader-event',{type:'onboarding',action:'replay',step:from});return {replay:true,from};
       }
+      /* 2026-12-12 tutorial progress (services/tutorial-progress.cjs): read it, or apply one change and say whether a topic was learned for the first time */
+      case 'tutorial_state':return require('./tutorial-progress.cjs').read(root);
+      case 'tutorial_save':return require('./tutorial-progress.cjs').save(root,request.change);
       /* 教程 opened in the main window: the red dot on the 教程 buttons is done with */
       case 'onboarding_seen':updateOnboarding(path.join(root,'data','ui-state.json'),{seen:true});return {seen:true};
       case 'save_preferences':{const preferences=savePreferences(request);runtime?.emit('reader-event',{type:'appearance',preferences});if(request.values?.language)runtime?.emit('reader-event',{type:'language',language:preferences.language});return preferences;}
