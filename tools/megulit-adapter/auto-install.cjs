@@ -4,7 +4,7 @@
    (owner: 「以后新游戏来了你让脚本自动跑 你自己不要消费token」). What sessions did by hand today, as one routine:
 
    - archives left in the download (DeepSeek normally unpacks; a nested .zip / .7z / .rar is unpacked here): 7-Zip when it is
-     installed (MEGULIT_7Z, Program Files), password otoame like the download queue, else Windows' own tar (libarchive, no password)
+     installed (MEGULIT_7Z, Program Files), using the configured site password, else Windows' own tar (libarchive, no password)
    - disc images (アイキス3 sexy iso+mds, 制服カノジョ3 mdf+mds): bonus discs / soundtracks skipped; the game disc is read out with
      core/disc-image.cjs (ISO 9660 / raw bin; an Alcohol .mdf with 2048- or 2352-byte sectors reads the same way, no mount)
        * the disc root holds the game itself (GIGA: the program, *.pac, Movie\ beside Setup.exe): copied, the installer's own files
@@ -33,11 +33,11 @@ const walk=(dir,depth,out=[])=>{for(const e of list(dir)){const f=path.join(dir,
 /* ---- archives ------------------------------------------------------------------------------------------------------------ */
 const ARCHIVE=/\.(zip|7z|rar)$|\.7z\.001$|\.part0*1\.rar$/i,LATER_PART=/\.part0*([2-9]|\d{2,})\.rar$|\.7z\.(?!001)\d{3}$/i;
 function archives(dir,depth=2){return walk(dir,depth).filter(f=>ARCHIVE.test(f)&&!LATER_PART.test(f));}
-const {sevenZip,defaultPassword}=require('../../core/seven-zip.cjs');
+const {sevenZip,archivePassword}=require('../../core/seven-zip.cjs');
 /* -> {ok, how, why} */
-function unpack(file,dest,{run=spawnSync,seven=sevenZip()}={}){fs.mkdirSync(dest,{recursive:true});
- if(seven){for(const pw of ['',defaultPassword]){const r=run(seven,['x','-y','-p'+pw,'-o'+dest,file],{encoding:'utf8',windowsHide:true,timeout:3600000});if(r.status===0)return {ok:true,how:'7z'+(pw?' -p'+pw:'')};}
-  return {ok:false,why:'7z 解不开 '+path.basename(file)+'（密码不是 otoame 或包坏了）'};}
+function unpack(file,dest,{run=spawnSync,seven=sevenZip(),site}={}){fs.mkdirSync(dest,{recursive:true});
+ if(seven){const pw=archivePassword(site);const r=run(seven,['x','-y','-sccUTF-8','-o'+dest,'--',file],{input:pw+'\n',encoding:'utf8',windowsHide:true,timeout:3600000});
+  return r.status===0?{ok:true,how:'7z'}:{ok:false,why:'7z 解不开 '+path.basename(file)+'（密码错误或包损坏）'};}
  if(/\.(part\d+\.rar|7z\.\d{3})$/i.test(file))return {ok:false,why:'分卷包 '+path.basename(file)+' 要 7-Zip（没装，设 MEGULIT_7Z）'};
  /* Windows' own bsdtar (System32), never a GNU tar earlier on PATH (Git Bash), which reads no zip / 7z / rar */
  const r=run(path.join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-xf',file,'-C',dest],{encoding:'utf8',windowsHide:true,timeout:3600000});
@@ -154,7 +154,7 @@ const noDrive=(dir,noDrives=process.env.MEGULIT_COPIES_NO_DRIVES??'C,E')=>{const
 const done=(dir)=>{try{return JSON.parse(fs.readFileSync(path.join(dir,'.megulit-auto-install.json'),'utf8')).complete===true;}catch{return false;}};
 
 /* -> {ok, dir, exe, how, steps, updates, notes, why} */
-async function install(src,{short,root=Copies.copiesRoot()||'H:\\MeguLit-Copies',log=()=>{},deps={},noDrives=process.env.MEGULIT_COPIES_NO_DRIVES??'C,E'}={}){
+async function install(src,{short,site,root=Copies.copiesRoot()||'H:\\MeguLit-Copies',log=()=>{},deps={},noDrives=process.env.MEGULIT_COPIES_NO_DRIVES??'C,E'}={}){
  const D={extract:(img,dest)=>require('../../core/disc-image.cjs').extract(img,dest),run:spawnSync,statfs:fs.statfsSync,copy:Copies.prepareCopy,find:undefined,isUdf,mount:mountCopy,seven:sevenZip(),...deps};
  const steps=[],notes=[],fail=why=>({ok:false,why,steps,notes});src=path.resolve(src);
  if(!fs.existsSync(src))return fail('下载目录不存在：'+src);
@@ -168,7 +168,7 @@ async function install(src,{short,root=Copies.copiesRoot()||'H:\\MeguLit-Copies'
  const exes=()=>walk(from,4).filter(f=>/\.exe$/i.test(f));
  const arcs=archives(from);
  if(arcs.length&&!exes().length&&!discSets(from).game.length){const dest=target+'.unpack';
-  if(!done(dest)){for(const a of arcs){log('# 解压 '+path.basename(a));const r=unpack(a,dest,{run:D.run,seven:D.seven});if(!r.ok)return fail(r.why);steps.push('解压 '+path.basename(a)+'（'+r.how+'）');}
+  if(!done(dest)){for(const a of arcs){log('# 解压 '+path.basename(a));const r=unpack(a,dest,{run:D.run,seven:D.seven,site});if(!r.ok)return fail(r.why);steps.push('解压 '+path.basename(a)+'（'+r.how+'）');}
    fs.writeFileSync(path.join(dest,'.megulit-auto-install.json'),JSON.stringify({complete:true}));}else steps.push('解压过了（'+dest+'）');
   from=dest;}
  /* 2. disc images and no installed program */

@@ -5,9 +5,7 @@ const {readJSON}=require('./store.cjs');
 // Text sizes changed on the home settings page also apply to the work that is running: its saved settings would hide them (issue 119).
 const SIZE_KEYS=['japaneseSize','translationSize','englishSize'];
 class Runtime {
- constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;
-    if(event==='reader-event'&&data?.gameStyleState==='timeout')data={...data,...require('./adaptation-request.cjs').context(this.reader)};
-    emit(event,data);};this.stopped=false;
+ constructor(root,emit=()=>{}){require('./torch-receive.cjs').resume(root);this.root=root;this.folder=path.join(root,'data','config');/* 2026-11-29 the old default of 4 context lines becomes 40, once */try{require('../core/context-budget.cjs').migrate(this.folder);}catch{}this.emit=(event,data)=>{if(event==='reader-event'&&data?.type!=='libraryOnly'&&this.libraryOnly())return;emit(event,data);};this.stopped=false;
    require('./novel/import-folders.cjs').resume(root,this); }
  libraryOnly(){return this.libraryOnlyState??=require('../core/library-mode.cjs').libraryOnly(this.root);}
  trackTextPath(prepared){if(!prepared?.session)return;this.textPaths??=new Set();this.textPaths.add(prepared.session);}
@@ -183,12 +181,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
    case 'reader_attach':{if(this.readingStopPending)await this.readingStopPending;if(this.reader?.stopping)await this.reader.stopping;if(this.readingStopFailed||this.reader?.stopFailed)await this.stopReading();if(this.libraryOnly())return {libraryOnly:true,attached:false};if(!this.reader||this.reader.closed)this.reader=new(require('./reader.cjs').Reader)(this);
     if(process.platform==='darwin')return require('./macos/wine-session.cjs').attach(this, request.macTarget, request.wineGame);
     return this.reader.attach(request);}
-   case 'reader_message':
-    if(request.message?.type==='requestAdaptation'&&this.reader?.active()){
-      this.emit('adaptation-request',require('./adaptation-request.cjs').context(this.reader));
-      return {replies:[]};
-    }
-    return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
+   case 'reader_message':return (this.reader??=new(require('./reader.cjs').Reader)(this)).message(request.message);
    case 'reader_invoke':return (this.reader??=new(require('./reader.cjs').Reader)(this)).invoke(request.command,request.args);
    case 'model_status':return {...this.models().status(),runtime:this.local().status()};
    /* 2026-11-29 what the 模型名 field offers for a model on this computer (core/local-models.cjs): MeguLit's own llama-server (Sakura,

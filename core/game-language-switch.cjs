@@ -92,7 +92,7 @@ function krkrPlan(gameDir,env){
  if(!list(gameDir).some(n=>/\.xp3$/i.test(n)))return null;
  const files=[];let any=false;
  for(const dir of krkrDataDirs(gameDir,env))for(const n of list(dir).filter(n=>/\.(ksd|kdt)$/i.test(n))){
-  const file=path.join(dir,n);let buf,info;try{buf=fs.readFileSync(file);if(buf.length>8<<20)continue;info=readKrkr(buf);}catch{continue;}if(!info)continue;
+  const file=path.join(dir,n);if(protectedSlot({file,format:'krkr'}))continue;let buf,info;try{buf=fs.readFileSync(file);if(buf.length>8<<20)continue;info=readKrkr(buf);}catch{continue;}if(!info)continue;
   const ch=krkrChanges(info.text);if(!ch.length)continue;any=true;
   const todo=ch.filter(c=>c.next!==c.match);if(todo.length)files.push({file,buf,info,changes:todo});}
  const steamDriven=list(path.join(gameDir,'plugin')).some(n=>/^krkrsteam\.dll$/i.test(n));
@@ -180,9 +180,10 @@ function environment(o={}){const home=o.home||os.homedir();return {home,appData:
 function manifestPath(gameDir){return path.join(gameDir,BACKUP_DIR,'manifest.json');}
 function readManifest(gameDir){try{const m=JSON.parse(fs.readFileSync(manifestPath(gameDir),'utf8'));return m?.adapter===ADAPTER?m:null;}catch{return null;}}
 
-// Unity stores these two preference files next to saves. Never edit a slot even if it also contains a language key.
+// Unity and KiriKiri store these preference files next to saves. Never edit a slot even if it also contains a language key.
 function protectedSlot(item) {
  return require('./save-path.cjs').protectedPath(item.file) &&
+  !(item.format==='krkr'&&/^data(?:su|sc|_anchor)\.(?:ksd|kdt)$/i.test(path.basename(item.file))) &&
   !(item.format==='json'&&/^settings\.json$/i.test(path.basename(item.file))) &&
   !(item.format==='pref'&&/^save_preferences\.sav$/i.test(path.basename(item.file)));
 }

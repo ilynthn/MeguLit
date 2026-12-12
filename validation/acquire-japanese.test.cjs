@@ -82,16 +82,44 @@ test('out of space and interrupted replacements preserve all original bytes',asy
   for(const file of ['a.dat','b.dat'])assert.equal(fs.readFileSync(path.join(game,file),'utf8'),game);
   assert.equal(importer.readManifest(game),null);
 });
-test('calibration timeout carries engine support and the reader prefills a request from the bound game only',async t=>{
-  const root=temp(t),events=[];
-  const runtime=new (require('../services/runtime.cjs').Runtime)(root,(event,data)=>events.push({event,data}));
-  runtime.libraryOnlyState=false;
-  runtime.reader={active:()=>true,gameExe:path.join(root,'game.exe'),gal:{styleSync:{profileKey:'b'.repeat(64),gameName:'Example'}}};
-  runtime.emit('reader-event',{type:'gameStyleStatus',gameStyleState:'timeout'});
-  const timeout=events.at(-1).data;
-  assert.equal(timeout.engineRecognized,false);assert.equal(timeout.hookState,'unknown');
-  runtime.config=()=>({});
-  await runtime.call({action:'reader_message',message:{type:'requestAdaptation',title:'spoofed'}});
-  assert.equal(events.at(-1).event,'adaptation-request');
-  assert.equal(events.at(-1).data.exeHash,'b'.repeat(64));assert.equal(events.at(-1).data.title,'Example');
+
+test('pausing preserves the Japanese download while cancelling removes only that job and its cache',async t=>{
+  const root=temp(t),{FetchJobs}=require('../services/japanese-fetch.cjs'),jobs=new FetchJobs(root),row={id:'test'};
+  const invoke=op=>jobs.handle(null,row,{action:'jp_fetch_'+op,candidateId:'chosen'});
+  jobs.options.set('test',[{...pack,candidateId:'chosen',source:'catalog'}]);
+  let ready;
+  const started=new Promise(resolve=>{ready=resolve;});
+  t.mock.method(require('../core/fast-download.cjs'),'download',async({signal,part})=>{
+    fs.writeFileSync(part,'abc');ready();
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+    signal.throwIfAborted();
+  });
+  await invoke('start');await started;
+  const dir=jobs.jobs.get('test').dir,other=path.join(path.dirname(dir),'other');
+  fs.writeFileSync(other,'other');
+  await invoke('pause');assert.ok(fs.existsSync(path.join(dir,'job.json')));
+  assert.ok(fs.readdirSync(dir).some(n=>n.endsWith('.part')));
+  const again=new Promise(resolve=>{ready=resolve;});
+  await invoke('resume');await again;
+  const result=await invoke('cancel');
+  assert.equal(result.reasonCode,'cancelled');assert.equal(fs.existsSync(dir),false);
+  assert.equal(fs.readFileSync(other,'utf8'),'other');
+  assert.equal((await new FetchJobs(root).handle(null,row,{action:'jp_fetch_status'})).status,'idle');
+  await assert.rejects(invoke('resume'),/JP_JOB_MISSING/);
+});
+test('KiriKiri language settings in savedata and SteamEmu switch and restore without touching slots',t=>{
+  const game=temp(t),ls=require('../core/game-language-switch.cjs');
+  const env={home:game,steamRunning:()=>false,registry:{query:()=>[]}};
+  fs.writeFileSync(path.join(game,'data.xp3'),'XP3');
+  const data=Buffer.from('\ufeff%[ "textLanguageType" => 2 ]','utf16le'),systems=[],slots=[];
+  for(const [folder,name] of [['savedata','datasu.ksd'],['SteamEmu/Saves','datasc.ksd'],['savedata','data_anchor.ksd']]){
+    const dir=path.join(game,folder);fs.mkdirSync(dir,{recursive:true});
+    systems.push(path.join(dir,name));slots.push(path.join(dir,'data1.ksd'));
+  }
+  for(const file of [...systems,...slots])fs.writeFileSync(file,data);
+  assert.equal(ls.detect(game,env).state,'restorable');ls.apply(game,env);
+  for(const file of systems)assert.match(fs.readFileSync(file,'utf16le'),/=> 0/);
+  for(const file of slots)assert.deepEqual(fs.readFileSync(file),data);
+  assert.deepEqual(ls.restore(game,env).skipped,[]);
+  for(const file of [...systems,...slots])assert.deepEqual(fs.readFileSync(file),data);
 });

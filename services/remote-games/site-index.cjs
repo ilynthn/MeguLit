@@ -8,7 +8,7 @@ const { error, client } = require('../remote-connections.cjs');
 function resolve(address) {
   const url = new URL(address);
   const site = sites.find(s => s.hosts.includes(url.hostname));
-  if (!site || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
+  if (!site || site.browserOnly || url.protocol !== 'https:' || url.port || url.search || url.hash || url.username || url.password) throw error('ADDRESS');
   url.hostname = site.hosts[0];
   let base = '';
   try {

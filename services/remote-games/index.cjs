@@ -62,7 +62,7 @@ class RemoteGames {
         return { groups:books ? ['books','games'] : ['games'] };
       }
       if (operation==='cancel') return await this.downloads.action(request.id,'cancel');
-      if (operation === 'local_archive') return this.downloads.local(request.path,request.password);
+      if (operation === 'local_archive') return this.downloads.local(request.path,request.password,request.site);
       if (operation === 'select_exe') return await this.downloads.select(request.id,request.executable);
       if (operation === 'state') return this.downloads.state();
       if (operation === 'destination') return this.downloads.setDestination(request.directory);

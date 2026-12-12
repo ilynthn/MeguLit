@@ -18,5 +18,6 @@
     "downloads":{"prefix":"https://dl.imoe.uk/moyu/"},
     "cover":"https://image.kungal.iloveren.link/",
     "intervalMs":1000
-  }
+  },
+  {"id":"otoame","hosts":["otoame.top","www.otoame.top"],"browserOnly":true,"archivePassword":"otoame"}
 ]

@@ -141,11 +141,21 @@ class FetchJobs {
       this.jobs.set(id,job);
     }
     if (op==='status') return state(job);
-    if (job?.state.status==='deploying') throw Error('JP_BUSY');
+    if (job?.cancelling || job?.state.status==='deploying') throw Error('JP_BUSY');
     if (op==='pause'||op==='cancel') {
       if (job?.state.status==='done') return state(job);
-      job?.ac?.abort(); await job?.running;
-      if (job && op==='cancel') job.state={status:'cancelled',...failure(root,Error('CANCELLED'))};
+      if (!job) return state(job);
+      job.cancelling=op==='cancel';
+      try {
+        job.ac?.abort();
+        await job.running;
+        if (job.cancelling) {
+          // Only the hashed per-game cache is owned here. A selected local archive may live elsewhere.
+          await fsp.rm(dir,{recursive:true,force:true,maxRetries:3});
+          job.state={status:'cancelled',...failure(root,Error('HOSTED_CANCELLED'))};
+        }
+      } catch(e) { job.state={status:'error',...failure(root,e)}; }
+      finally { job.cancelling=false; }
       return state(job);
     }
     if (job?.running) throw Error('JP_BUSY');
@@ -158,7 +168,7 @@ class FetchJobs {
       fs.mkdirSync(dir,{recursive:true});
       fs.writeFileSync(save,JSON.stringify(candidate));
     }
-    if (!job) throw Error('JP_JOB_MISSING');
+    if (!job || job.state.status==='cancelled') throw Error('JP_JOB_MISSING');
     if (op==='start'||op==='resume') {
       const ac=new AbortController(); job.ac=ac;
       job.running=prepare(root,row,job,ac.signal).catch(e=>{

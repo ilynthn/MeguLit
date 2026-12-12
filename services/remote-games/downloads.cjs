@@ -29,7 +29,7 @@ function localVolumes(file) {
 function publicJob(j) {
   const { id, name, status, received, total, reason, final, gameId } = j;
   const speed=status==='downloading'?Math.round(j.rate||0):0;
-  return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, directory:finished(status) ? final : undefined, gameId };
+  return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null, directory:finished(status) ? final : undefined, gameId };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -91,13 +91,13 @@ class Downloads {
   save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs, completed:this.completed }); }
   state() { return { destination:this.destination, jobs:this.jobs.map(publicJob) }; }
   setDestination(value) { this.destination = localDirectory(value); this.save(); return this.state(); }
-  local(file,password) {
+  local(file,password,site) {
     const archivePath=localDirectory(file);
     const name=path.basename(archivePath);
     if ((!archive(name)&&!volumes.volume(name)) || !fs.statSync(archivePath,{throwIfNoEntry:false})?.isFile()) throw error('FORMAT');
     const files=localVolumes(archivePath);
     const first=files.find(f=>volumes.visible(f))?.name||name;
-    return this.start('local','/'+first,{local:path.join(path.dirname(archivePath),first),password});
+    return this.start('local','/'+first,{local:path.join(path.dirname(archivePath),first),password,site});
   }
   async select(id,executable) {
     const j=this.jobs.find(x=>x.id===id&&x.status==='unrecognized');
@@ -115,12 +115,12 @@ class Downloads {
     const prior=this.completed[hash(JSON.stringify([source,key,local]))];
     return prior && exists(prior.final)?prior:null;
   }
-  start(source, key, {local,password,install=false}={}) {
+  start(source, key, {local,password,site,install=false}={}) {
     key = remotePath(key);
     if (key === '/') throw error('PATH');
     const existing = this.existing(source,key,local);
     if (existing) return publicJob(existing);
-    const j = { id:randomUUID(), source, key, local, name:path.posix.basename(key), base:install?path.join(this.root,'games'):this.destination, status:'queued', received:0, total:0 };
+    const j = { id:randomUUID(), source, key, local, site, name:path.posix.basename(key), base:install?path.join(this.root,'games'):this.destination, status:'queued', received:0, total:0 };
     if (password) this.passwords.set(j.id,password);
     this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }
@@ -183,7 +183,7 @@ class Downloads {
         const files=localVolumes(j.local);
         const first=files.length?volumes.ordered(files)[0].name:j.name;
         const split=files.length>1 || /\.001$/i.test(first);
-        await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,password:this.passwords.get(j.id)});
+        await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,site:j.site,password:this.passwords.get(j.id)});
       } else await this.transfer(j,signal);
       const out=path.join(j.stage,'files');
       signal.throwIfAborted();
@@ -209,6 +209,7 @@ class Downloads {
   async transfer(j,signal) {
     const source = await this.openSource(j.source, signal);
     j.patch=!!source.patch;
+    if (source.site && source.urlFor) j.sourceUrl=source.urlFor(j.key);
     const group=await volumes.selection(source,j.key), top=group[0];
     if (!top.dir && !archive(top.name) && !/\.exe$/i.test(top.name)) throw error('FORMAT');
     const plan = await inventory(source, top, signal,group);
@@ -262,7 +263,7 @@ class Downloads {
     if (packed) {
       j.status = 'extracting';
       await fsp.rm(out, { recursive:true, force:true }); await fsp.mkdir(out);
-      await unpack(plan.files[0].dest,top.name,out,signal,{use7z:this.extractOnly,split:group.length>1||/\.001$/i.test(top.name),password:this.passwords.get(j.id)});
+      await unpack(plan.files[0].dest,top.name,out,signal,{site:source.site,split:group.length>1||/\.001$/i.test(top.name),password:this.passwords.get(j.id)});
     }
   }
 }
