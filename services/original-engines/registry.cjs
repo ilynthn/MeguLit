@@ -12,12 +12,11 @@ const {isGameProgram}=require('../../core/launcher-language.cjs');
 
 // Runtime names and archive extensions overlap. Only promote a family to a more
 // specific engine when the game program and its companion resources are present.
-const program=f=>f.probe(/\.exe$/i,p=>isGameProgram(path.basename(p))&&fs.statSync(p).isFile(),Infinity);
+const program=f=>f.names.some(name=>/\.exe$/i.test(name)&&isGameProgram(name)&&f.isFile(name));
 // The readers also probe unpacked scripts with no executable. A directory with
 // only installer/patch programs is a different case.
 const gameOrScripts=f=>!f.has(/\.exe$/i)||program(f);
-const rpgCore=f=>f.sub('js',/^(rpg_core|rmmz_core)\.js$/i)||
- f.sub('www',/^js$/i)&&listing(path.join(f.dir,'www')).sub('js',/^(rpg_core|rmmz_core)\.js$/i);
+const rpgCore=f=>['js','www/js'].some(rel=>f.sub(rel,/^(rpg_core|rmmz_core)\.js$/i));
 const npkFile=p=>require('../../core/nitroplus-npk.cjs').isNpk2(require('./kit.cjs').head(p,32));
 function rioPair(f){
  if(!f.has(/\.rio$/i))return false;
@@ -205,14 +204,15 @@ const ENGINES=[
  {name:'Willadv',hook:null,test:f=>f.has(/\.arc$/i)&&f.inspect(dir=>require('./advhd.cjs').engine.sources(dir).length>0)},
  {name:'Ciel',hook:null,test:ciel},
  // The installer sits one level above Module. Identify the game next to its data files.
- {name:'Rejet Engine',hook:null,test:f=>/^module$/i.test(path.basename(f.dir))&&f.has(/^gd\.dat$/i)&&
+ {name:'Rejet Engine',hook:null,test:f=>f.has(/^gd\.dat$/i)&&
     f.has(/^pf\.dat$/i)&&f.has(/^sd\.dat$/i)&&program(f)&&f.inspect(dir=>{
+     if(!/^module$/i.test(path.basename(dir)))return false;
      const resources=listing(path.join(dir,'../Resource'));
      return resources.has(/^Scenario\.rpd$/i)&&resources.has(/^Layout\.rpd$/i)&&resources.has(/^Object\.rpd$/i);
     })},
  {name:'iFAction Game Maker',hook:null,generic:true,test:f=>f.has(/^ifcon$/i)&&f.has(/^ifdll\.dll$/i)&&f.has(/^clearscript\.dll$/i)&&program(f)},
  {name:'OROCHI',hook:null,generic:true,test:f=>f.has(/^beast64\.dll$/i)&&f.has(/^bink2w64\.dll$/i)&&
-    /^bin$/i.test(path.basename(f.dir))&&fs.existsSync(path.join(f.dir,'../finalizedWin64/GxMizuchi/media/mswin/d3d11'))&&program(f)},
+    program(f)&&f.inspect(dir=>/^bin$/i.test(path.basename(dir))&&fs.existsSync(path.join(dir,'../finalizedWin64/GxMizuchi/media/mswin/d3d11')))},
  {name:'Tanuki Engine',hook:null,test:f=>f.magicAny(/\.tac$/i,'TArc')},
  {name:'Yaneurao',hook:null,test:f=>f.magicAny(/\.dat$/i,'yanepk')||f.magicAny(/\.sda$/i,'SQDARC')},
  {name:'Rits',hook:null,test:f=>f.probe(/\.saf$/i,p=>!!require('./archive-scan.cjs').safList(p))},
@@ -364,7 +364,19 @@ const READERS={"BGI / Ethornell":["bgi"],
 for(const p of require('./plaintext.cjs').RAW.profiles)READERS[p.engine]=p.detectOnly?[]:['plaintext'];
 for(const e of ENGINES)e.readers=READERS[e.name]||[];
 
-function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const cache={};
+function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const cache=Object.create(null);
+ const isFile=name=>{try{return fs.statSync(path.join(dir,name)).isFile();}catch{return false;}};
+ const sub=(rel,re)=>{
+  let entries=names,key='';
+  for(const part of rel.split('/')){
+   const real=entries.find(n=>n.toLowerCase()===part.toLowerCase());
+   if(!real)return false;
+   key=key?key+'/'+real:real;
+   if(!(key in cache))try{cache[key]=fs.readdirSync(path.join(dir,key));}catch{cache[key]=[];}
+   entries=cache[key];
+  }
+  return entries.some(n=>re.test(n));
+ };
  // magic: the first file matching re starts with these bytes (archives that share a common extension).
  const magic=(re,head)=>{const n=names.find(x=>re.test(x));if(!n)return false;try{const fd=fs.openSync(path.join(dir,n),'r'),b=Buffer.alloc(head.length);try{fs.readSync(fd,b,0,b.length,0);}finally{fs.closeSync(fd);}return b.toString('latin1')===head;}catch{return false;}};
  // managed: a Unity build's <Name>_Data/Managed holds an assembly matching re (the VN framework inside Unity).
@@ -374,7 +386,10 @@ function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const c
  const peek=(rel,re,n=4096)=>{try{const fd=fs.openSync(path.join(dir,rel),'r'),b=Buffer.alloc(n);let got;try{got=fs.readSync(fd,b,0,n,0);}finally{fs.closeSync(fd);}return re.test(b.toString('latin1',0,got));}catch{return false;}};
  /* E585 probe: one of the first few files matching re passes a structure check (archives with no magic: Tmr-Hiro .pac, Interheart .fpk, NekoSDK .dat) */
  const probe=(re,check,max=4)=>names.filter(x=>re.test(x)).slice(0,max).some(n=>{try{return !!check(path.join(dir,n));}catch{return false;}});
- return {dir,names,magic,magicAny,peek,probe,managed,inspect:fn=>fn(dir),has:re=>names.some(n=>re.test(n)),sub:(name,re)=>{const real=names.find(n=>n.toLowerCase()===name.toLowerCase());if(!real)return false;if(!(real in cache))try{cache[real]=fs.readdirSync(path.join(dir,real));}catch{cache[real]=[];}return cache[real].some(n=>re.test(n));}};}
+ return {dir,names,isFile,sub,magic,magicAny,peek,probe,managed,inspect:fn=>fn(dir),has:re=>names.some(n=>re.test(n))};}
+// Both listing() and the bounded folder diagnostic supply an inventory. Rules
+// can query names, files, subdirectories and headers directly. Access paths only
+// inside probe/inspect callbacks, which the diagnostic disables to bound its scan.
 function identify(f){return ENGINES.find(e=>e.test(f))||null;}
 function engineOf(dir){return identify(listing(dir));}
 /* the readers to try first for a folder: those of the engine the fingerprints name */

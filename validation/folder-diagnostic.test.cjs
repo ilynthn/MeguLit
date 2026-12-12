@@ -70,6 +70,34 @@ test('plain scripts, archive signatures, and limits produce different read-only 
   assert.equal(report.canRestore, false);
 });
 
+test('bounded detection uses inventoried files and nested RPG Maker scripts', t => {
+  const dir = folder(t);
+  fs.mkdirSync(path.join(dir, 'www/js'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'www/js/rpg_core.js'), '//');
+  fs.writeFileSync(path.join(dir, 'Game_CHS.exe'), 'fixture');
+  assert.equal(embedded.scan(dir).engine, 'RPG Maker MV/MZ');
+  fs.unlinkSync(path.join(dir, 'Game_CHS.exe'));
+  fs.mkdirSync(path.join(dir, 'Game.exe'));
+  assert.equal(embedded.scan(dir).state, 'unknown');
+});
+
+test('only full library detection checks Rejet and OROCHI resources outside the scanned folder', t => {
+  const { engineOf } = require('../core/library.cjs');
+  for (const [engine, name, files, siblings] of [
+    ['Rejet Engine', 'Module', ['gd.dat', 'pf.dat', 'sd.dat'], ['Resource/Scenario.rpd', 'Resource/Layout.rpd', 'Resource/Object.rpd']],
+    ['OROCHI', 'bin', ['beast64.dll', 'bink2w64.dll'], ['finalizedWin64/GxMizuchi/media/mswin/d3d11/data']],
+  ]) {
+    const root = folder(t), dir = path.join(root, name);
+    for (const rel of [...siblings, ...['Game.exe', ...files].map(file => name + '/' + file)]) {
+      const file = path.join(root, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'fixture');
+    }
+    assert.equal(engineOf(dir)?.name, engine);
+    assert.equal(embedded.scan(dir).state, 'unknown');
+  }
+});
+
 test('does not scan an external Unity streaming directory linked into the game', t => {
   const dir = folder(t), external = folder(t);
   const data = path.join(dir, 'Game_Data');
