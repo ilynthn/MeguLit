@@ -104,7 +104,7 @@ const ENGINES=[
  {name:'TyranoScript',hook:true,test:f=>(
     f.sub('resources',/^app\.asar$/i)&&f.inspect(tyrano.isTyranoAsar)
     ||(f.sub('data',/^scenario$/i)||f.has(/^nw\.(dll|pak)$/i)||f.has(/^package\.nw$/i)||f.sub('resources',/^app$/i)||f.sub('www',/^tyrano$/i))
-      &&!rpgCore(f)&&f.inspect(tyrano.isTyrano))&&gameOrScripts(f)},
+      &&!rpgCore(f)&&(tyrano.looseInInventory(f)||f.inspect(tyrano.isTyrano)))&&gameOrScripts(f)},
  /* E569 engines MeguLit reads but did not recognise (the library showed them as unknown): FAVORITE FVP (<name>.hcb),
     Innocent Grey IGA, Musica PAZ (ぱれっと: scr.dat + sys.dat + st/bg.dat), Bruns (scene/*.bso), HuneX (.hfa),
     Majiro archives under any name */

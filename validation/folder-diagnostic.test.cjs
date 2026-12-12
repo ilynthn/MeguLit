@@ -81,6 +81,17 @@ test('bounded detection uses inventoried files and nested RPG Maker scripts', t 
   assert.equal(embedded.scan(dir).state, 'unknown');
 });
 
+test('bounded detection keeps loose Tyrano scripts on the Tyrano reader', t => {
+  const dir = folder(t);
+  fs.mkdirSync(path.join(dir, 'data/scenario'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tyrano'));
+  fs.writeFileSync(path.join(dir, 'tyrano/tyrano.base.js'), '//');
+  fs.writeFileSync(path.join(dir, 'data/scenario/first.ks'), '今日はとてもいい天気ですね。[p]\n');
+  const report = embedded.scan(dir);
+  assert.equal(report.engine, 'TyranoScript');
+  assert.equal(report.coverage.japaneseLines, 1);
+});
+
 test('only full library detection checks Rejet and OROCHI resources outside the scanned folder', t => {
   const { engineOf } = require('../core/library.cjs');
   for (const [engine, name, files, siblings] of [

@@ -117,7 +117,10 @@ function scenes(dir,{original=false}={}){const out=new Map();
  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
 /* a Tyrano game: its scenario sits next to the engine (tyrano/ folder, or tyrano/*.js inside the container) */
-const looseMarkers=root=>['tyrano.base.js','libs'].map(name=>path.join(root,'tyrano',name));
+const markerNames=['tyrano.base.js','libs'];
+const looseMarkers=root=>markerNames.map(name=>path.join(root,'tyrano',name));
+const markerPattern=new RegExp('^(?:'+markerNames.map(name=>name.replaceAll('.','\\.')).join('|')+')$','i');
+const looseInInventory=f=>f.sub('data/scenario',/\.ks$/i)&&f.sub('tyrano',markerPattern);
 function isTyrano(dir){for(const c of containers(dir)){
   if(c.kind==='loose'){if(looseMarkers(c.root).some(f=>fs.existsSync(f)))return true;continue;}
   if(tyranoArchive(archiveList(c)))return true;}
@@ -161,4 +164,4 @@ function semanticScenes(dir,root){
  }
  return bridge.framed(root,'tyrano',[...maps.values(),...inputs]);
 }
-module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,scenes,exeBundles};
+module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};
