@@ -80,6 +80,9 @@ bool safeattach(ENGINE *m, const char *enginename)
 #include "MinoriInput.h"
 #include "AdvhdDraw.h" /* version-pinned diagnostic only, independent advhdInput opt-in */
 #include "CmvsDraw.h" /* both pinned full-input draw entries, diagnostics only */
+#ifdef _WIN64
+#include "CmvsLog64.h"
+#endif
 #include "FvpDraw.h" /* pinned raw append input, diagnostics only */
 #include "NScripterText.h" /* NScripter text routine: the dialogue stream and its source no-draw, opt-in (draw.nscripterText) */
 bool checkengine()
@@ -112,6 +115,10 @@ bool checkengine()
         bool attached = safeattach(m, enginename.c_str());
         if (attached)
         {
+#ifdef _WIN64
+            if (enginename == "CMVS" && !wcscmp(processName_lower, L"cmvs64.exe"))
+                CmvsLog64::Arm();
+#endif
             Msg::EngineType(enginename.c_str());
             jittypedefault = m->jittype;
             if (jittypedefault != JITTYPE::PC)
