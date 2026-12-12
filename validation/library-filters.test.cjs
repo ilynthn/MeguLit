@@ -164,13 +164,13 @@ test('游戏库页面：点开筛选，数字和结果一致，隐藏的游戏�
   await edge.evaluate("document.querySelector('[data-lf-clear]').click();1");
   await until(`${cards}.length===3`, '回到全部');
 
-  const overflow = async (width, height) => {
+  /* polled, not measured once after a fixed pause: on a busy machine the panel is placed again a little after the resize */
+  const fits = async (width, height) => {
     await edge.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    await sleep(500);
-    return edge.evaluate("(()=>{const r=document.querySelector('.lf-panel').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.width>0;})()");
+    await until(`innerWidth===${width}&&(()=>{const r=document.querySelector('.lf-panel').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&r.width>0;})()`, `${width}×${height} 下面板完整留在窗口里`);
   };
-  assert.equal(await overflow(1280, 720), true, '1280×720 下面板完整留在窗口里');
-  assert.equal(await overflow(1920, 1080), true, '1920×1080 下面板完整留在窗口里');
+  await fits(1280, 720);
+  await fits(1920, 1080);
   await until("(()=>{const p=document.querySelector('.lf-panel').getBoundingClientRect(),c=document.querySelector('#library-results [data-member-id]').getBoundingClientRect();return c.top>=p.bottom;})()",
     '列表视图里封面让到面板下面');
 

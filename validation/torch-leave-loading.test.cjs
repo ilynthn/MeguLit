@@ -70,7 +70,9 @@ async function session(run){
   const clickHome=async()=>{for(const type of ['mousePressed','mouseReleased'])await cdp.send('Input.dispatchMouseEvent',{type,x:home.x,y:home.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});};
   const hallState=`(async()=>{const m=await import('./torch-monument.js');return {kept:['zh','en','ja'].some(l=>m.hasTorchMonument(l)),
    live:__gl.filter(c=>!c.isContextLost()).length,contexts:__gl.length,builds:performance.getEntriesByName('torch:build-scene').length};})()`;
-  await run({evaluate,wait,clickHome,hallState});
+  /* 传火碑 lives in the library toolbar: wait for it with the test's deadline, so a slow library does not leave the click on nothing */
+  const openHall=async()=>{await evaluate('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await evaluate('document.querySelector("#torch-entry").click()');};
+  await run({evaluate,wait,clickHome,hallState,openHall});
  }finally{
   try{await cdp?.stop();}catch{}
   web?.close();
@@ -80,8 +82,9 @@ async function session(run){
 }
 
 test('leaving 传火碑 switches home before the hall can finish loading and releases its WebGL context',{timeout:CI?400000:120000},async()=>{
- await session(async({evaluate,wait,clickHome,hallState})=>{
-  await evaluate('window.__holdBuild=true;(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+ await session(async({evaluate,wait,clickHome,hallState,openHall})=>{
+  await evaluate('window.__holdBuild=true');
+  await openHall();
   await waitForHeldBuild(wait);
   assert.equal(await evaluate(HALL_READY),false);
   assert.equal((await evaluate(hallState)).live,1);
@@ -97,12 +100,11 @@ test('leaving 传火碑 switches home before the hall can finish loading and rel
  });
 });
 
-const openHall='(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()';
 const hallReady='document.querySelector(".tm-canvas")?.inert === false';
 const hallResult=hallReady+' ? "3D" : document.querySelector("main #retry") ? "retry" : document.querySelector(".tm-simple") ? "list" : ""';
 
 test('35 texture decodes tolerate transient failures and open the 3D hall',{timeout:CI?400000:120000},async()=>{
- await session(async({evaluate,wait})=>{
+ await session(async({evaluate,wait,openHall})=>{
   await evaluate(`(()=>{
    const decode=HTMLImageElement.prototype.decode, attempts=new Map();
    let pending=0;
@@ -122,7 +124,7 @@ test('35 texture decodes tolerate transient failures and open the 3D hall',{time
     }finally{pending--;}
    };
   })()`);
-  await evaluate(openHall);
+  await openHall();
   assert.equal(await wait(hallResult),'3D');
   assert.deepEqual(await evaluate('window.__decodeStats'),{peak:2,unique:35,retried:5});
   await wait('performance.getEntriesByName("torch:first-frame").length');
@@ -138,9 +140,9 @@ for(const [failure,injection] of [
  ['shader failure',`const shaderSource=WebGL2RenderingContext.prototype.shaderSource;WebGL2RenderingContext.prototype.shaderSource=function(shader,source){return shaderSource.call(this,shader,source.includes('uAoVol')?'invalid shader':source);};`]
 ]){
  test('torch route offers retry after '+failure,{timeout:CI?400000:120000},async()=>{
-  await session(async({evaluate,wait,hallState})=>{
+  await session(async({evaluate,wait,hallState,openHall})=>{
    await evaluate('(()=>{'+injection+'})()');
-   await evaluate(openHall);
+   await openHall();
    assert.equal(await wait(hallResult),'retry');
    assert.equal(await evaluate('document.querySelector(".tm-list")'),null);
    assert.equal((await evaluate(hallState)).live,0);
@@ -149,8 +151,9 @@ for(const [failure,injection] of [
 }
 
 test('after ten seconds the hall still shows progress without a switch to a list',{timeout:CI?400000:120000},async()=>{
- await session(async({evaluate,wait,clickHome})=>{
-  await evaluate('window.__holdBuild=true;'+openHall);
+ await session(async({evaluate,wait,clickHome,openHall})=>{
+  await evaluate('window.__holdBuild=true');
+  await openHall();
   await waitForHeldBuild(wait);
   await pause(10100);
   assert.equal(await evaluate('document.querySelector(".tm-simple-go")?.hidden !== false'),true);
@@ -163,14 +166,14 @@ test('after ten seconds the hall still shows progress without a switch to a list
 });
 
 test('a hall that has finished loading is kept when 传火碑 is left and shown again without a rebuild',{timeout:CI?400000:120000},async()=>{
- await session(async({evaluate,wait,clickHome,hallState})=>{
-  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+ await session(async({evaluate,wait,clickHome,hallState,openHall})=>{
+  await openHall();
   await wait(HALL_READY);
   await clickHome();
   await wait(HOME);
   const left=await evaluate(hallState);
   assert.deepEqual({kept:left.kept,builds:left.builds,live:left.live},{kept:true,builds:1,live:1},JSON.stringify(left));
-  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+  await openHall();
   await wait(HALL_READY);
   const back=await evaluate(hallState);
   assert.equal(back.builds,1);

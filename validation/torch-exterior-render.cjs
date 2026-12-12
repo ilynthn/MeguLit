@@ -44,7 +44,7 @@ async function main(){
    throw Error(expression+' '+JSON.stringify(await evaluate('window.glErrors')));
   }
   await wait('!!document.querySelector("[data-route=library]")');
-  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+  await evaluate('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await evaluate('document.querySelector("#torch-entry").click()');
   await wait('!!document.querySelector(".torch-monument")?.__torch');
   await evaluate(`
    window.hall=document.querySelector('.torch-monument').__torch;window.d=hall.debug;window.canvas=d.renderer.domElement;

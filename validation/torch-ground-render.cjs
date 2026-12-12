@@ -21,7 +21,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+web.address().port+'/'});
   const ev=x=>cdp.evaluate(x);
   async function wait(x){for(let i=0;i<240;i++){const v=await ev(x);if(v)return v;await delay(125);}throw Error(x+' '+JSON.stringify(await ev('glErrors')));}
-  await wait('!!document.querySelector("[data-route=library]")');await ev('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+  await wait('!!document.querySelector("[data-route=library]")');await ev('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await ev('document.querySelector("#torch-entry").click()');
   await wait('!!document.querySelector(".torch-monument")?.__torch');
   await ev(`window.hall=document.querySelector('.torch-monument').__torch;window.d=hall.debug;window.canvas=d.renderer.domElement;
    document.querySelector('#reader-notice')?.remove();document.querySelectorAll('dialog[open]').forEach(e=>e.close());`);

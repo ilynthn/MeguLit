@@ -263,8 +263,11 @@ test('the spotlight: every step lights its real control and waits until the user
    the menu it opens and the per-work tip must stay on the game's monitor, and 跳过教程 must be on it, uncovered and clickable at every step.
    The page is the desktop here; the steps are walked with real mouse clicks and the real hotkey. */
 function twoScreens(cdp){
- const rects=()=>cdp.evaluate(`(()=>{const r=s=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom};};
-  return {card:r('.mg-tour-card'),skip:r('.mg-tour-skip'),next:r('.mg-tour-next'),prev:r('.mg-tour-prev'),hole:r('.mg-tour-hole:not([hidden])'),menu:r('.megulit-cn-dialog[open]'),tip:r('.megulit-first-run')};})()`);
+ /* the card, the light and 跳过教程 slide to each step (left/top over .32 s, longer on a busy machine): measure once they have stopped,
+    or a click aimed at 跳过教程 lands where it was mid-slide (the pulsing light loops forever and is not waited for) */
+ const settled='Promise.all(document.getAnimations().filter(a=>a.playState==="running"&&a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))).then(()=>new Promise(r=>requestAnimationFrame(()=>r())))';
+ const rects=()=>cdp.evaluate(`${settled}.then(()=>{const r=s=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {left:b.left,top:b.top,right:b.right,bottom:b.bottom};};
+  return {card:r('.mg-tour-card'),skip:r('.mg-tour-skip'),next:r('.mg-tour-next'),prev:r('.mg-tour-prev'),hole:r('.mg-tour-hole:not([hidden])'),menu:r('.megulit-cn-dialog[open]'),tip:r('.megulit-first-run')};})`);
  const onScreen=(screen,name,b)=>{assert.ok(b,name+' is shown');assert.ok(b.left>=screen.left&&b.top>=screen.top&&b.right<=screen.right&&b.bottom<=screen.bottom,
   name+' lies on the game’s monitor '+JSON.stringify(screen)+', not '+JSON.stringify(b));};
  const click=async(screen,name,b)=>{onScreen(screen,name,b);const x=(b.left+b.right)/2,y=(b.top+b.bottom)/2;

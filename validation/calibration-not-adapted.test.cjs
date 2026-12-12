@@ -12,7 +12,7 @@ test('timeout on an unadapted game: own text in three languages and a 申请适�
   assert.match(ui, /notAdapted:'This game is not supported yet, so retrying will not read it\./);
   assert.match(ui, /notAdapted:'このゲームはまだ未対応のため、再試行しても読み取れません。/);
   for (const word of ['申请适配', 'Request support', '対応をリクエスト']) assert.ok(ui.includes(`requestAdaptation:'${word}'`), word);
-  const rule = ui.match(/const notAdapted=(.*?);\n/)?.[1];
+  const rule = ui.match(/const notAdapted=(.*?);\r?\n/)?.[1];
   assert.ok(rule, 'the not-adapted rule exists');
   const decide = new Function('styleState', 'last', `return ${rule};`);
   assert.equal(decide('timeout', { engineRecognized:false, hookState:'verified' }), true);

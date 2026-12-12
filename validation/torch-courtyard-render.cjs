@@ -40,7 +40,7 @@ const seedCover='data:image/png;base64,'+png(32,48,[145,36,116],[24,52,84]).toSt
    throw Error(expr+' '+JSON.stringify(await evaluate('({errors:window.errors,focus:document.hasFocus(),hidden:document.hidden,inert:window.canvas?.inert,sky:window.d?.courtyard.sky.position,cam:window.d?.camera.position})')));
   }
   await wait('!!document.querySelector("[data-route=library]")');
-  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+  await evaluate('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await evaluate('document.querySelector("#torch-entry").click()');
   await wait('!!document.querySelector(".torch-monument")?.__torch');
   await evaluate(`window.hall=document.querySelector('.torch-monument').__torch;window.d=hall.debug;
    window.canvas=d.renderer.domElement;window.thumbCount=()=>d.covers.group.children.length;
@@ -175,7 +175,7 @@ const seedCover='data:image/png;base64,'+png(32,48,[145,36,116],[24,52,84]).toSt
   await evaluate(`window.freed=0;const m=d.covers.group.children[0];for(const x of [m.geometry,m.material,m.material.map])x.addEventListener('dispose',()=>freed++);
    document.querySelector('[data-route=home]').click();true`);
   await wait('thumbCount()===0&&freed===3');
-  await evaluate(`(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})();true`);
+  await evaluate('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await evaluate('document.querySelector("#torch-entry").click()');
   await wait('thumbCount()===1');
   assert.equal(calls.filter(id=>id==='v42').length,1);
   assert.equal(calls.includes('v99'),false);

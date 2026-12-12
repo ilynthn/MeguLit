@@ -35,7 +35,8 @@ test('ranking mode lists the bearers, flies to one with a card, and closing it r
    for(;;){const value=await evaluate(expression);if(value)return value;if(Date.now()>deadline)throw Error('timed out: '+expression);await pause(80);}
   }
   await wait('!!document.querySelector("[data-route=library]")');
-  await evaluate('document.querySelector("#reader-notice")?.remove();document.querySelectorAll("dialog[open]").forEach(d=>d.close());(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
+  await evaluate('document.querySelector("#reader-notice")?.remove();document.querySelectorAll("dialog[open]").forEach(d=>d.close());');
+  await evaluate('document.querySelector("[data-route=library]").click()');await wait('!!document.querySelector("#torch-entry")');await evaluate('document.querySelector("#torch-entry").click()');
   await wait('!!document.querySelector(".torch-monument")?.__torch&&!document.querySelector(".torch-monument .tm-canvas").inert');
   await evaluate(`window.$=s=>document.querySelector('.torch-monument '+s);window.hall=document.querySelector('.torch-monument').__torch;
    window.cam=()=>hall.debug.camera.position.toArray();window.shown=el=>!!el&&!el.hidden&&el.offsetParent!==null;`);
