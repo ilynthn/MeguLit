@@ -206,6 +206,31 @@ test('yuzu 撤销后等待实际重画，旧页进出回想不空白，新页不
  assert.deepEqual(last('textPlace'),{type:'textPlace',visible:true,hiding:true,text:'次の日。'});
 });
 
+test('yuzu 快速存读档确认框不留正文和名字热区，取消回原页，读档后不恢复旧页',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title],'tn');
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{title,x:120,y:352,view:[1280,720,0,22,1280,675],...m});
+ const body={role:'t',text:'春の空。',rows:[4,0,0]};
+ const last=type=>events.findLast(e=>e.type===type);
+ send(body);send({role:'n',text:'紅',rows:[1,0,0]});
+ const before=last('textPlace');
+ send({confirmation:true});
+ assert.equal(last('textPlace')?.clearedFallback,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ const n=events.length;
+ send({history:true});send({confirmation:false});
+ assert.equal(events.length,n);
+ send({history:false});
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),['紅']);
+ send({confirmation:true});send({role:'t',clear:true});send({role:'n',clear:true});
+ send({...body,text:'夏の海。'});
+ send({confirmation:false});
+ assert.equal(last('textPlace').text,'夏の海。');
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+});
+
 test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来时恢复字框',async()=>{
  const {host,title,prefs,place,events}=switchPlacement();
  const {receive}=require('../core/yuzu-placement.cjs');
@@ -255,7 +280,7 @@ test('yuzu 选项两路只接受显示副本，在首个按钮前单独授权，
 test('yuzu 回想保留上一页，旁白和过场分别清掉名字和整页，只处理当前标题',()=>{
  const trace=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'window');
  const rows=trace.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)).filter(m=>m.type==='hookGuestPlace');
- assert.deepEqual(rows.map(m=>m.clear?m.role:m.history),[true,false,'n','t','n']);
+ assert.deepEqual(rows.map(m=>m.clear?m.role:m.history??m.confirmation),[true,false,true,false,'n','t','n']);
 });
 
 test('yuzu 首行前确认独立的正文和名字流，换游戏后旧标题不能继续留白',()=>{

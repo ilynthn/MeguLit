@@ -278,6 +278,8 @@ static volatile bool ProfileEmulatorGuestWrite;
     if(a.Length!=3||a[1]!=GuestTitle||GuestTitle==""||GuestSites.Count==0)return true;
     if(a[2]=="history-open"||a[2]=="history-close")
      Emit(new{type="hookGuestPlace",title=GuestTitle,history=a[2]=="history-open"});
+    else if(a[2]=="confirm-open"||a[2]=="confirm-close")
+     Emit(new{type="hookGuestPlace",title=GuestTitle,confirmation=a[2]=="confirm-open"});
     else if(a[2]=="option-hide"||a[2]=="option-show")
      Emit(new{type="hookGuestPlace",title=GuestTitle,optionVisible=a[2]=="option-show"});
     else if(a[2]=="option-start"||a[2]=="option-end"){

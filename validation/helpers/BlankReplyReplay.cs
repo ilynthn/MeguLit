@@ -82,6 +82,9 @@ public static partial class HookBridge {
      view("0100000000000000 history-open");
      view(title+" history-open");
      view(title+" history-close");
+     view(title+" confirm-open");
+     view("0100000000000000 confirm-close");
+     view(title+" confirm-close");
      view(title+" no-name");
      view(title+" dialogue-end");
      DrainOutput();

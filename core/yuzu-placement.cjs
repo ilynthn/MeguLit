@@ -112,10 +112,16 @@ function receive(h,m){
   }
   return;
  }
- if(typeof m?.history==='boolean'){
-  if(!page||page.title!==m.title||page.hidden===m.history)return;
-  if(!m.history&&!canRestore(h))return reset(h);
-  page.hidden=m.history;
+ if(typeof m?.history==='boolean'||typeof m?.confirmation==='boolean'){
+  if(!page||page.title!==m.title)return;
+  // A confirmation can open on top of history. Closing only one window
+  // must not re-enable the underlying line or its lookup targets.
+  if(typeof m.history==='boolean')page.history=m.history;
+  if(typeof m.confirmation==='boolean')page.confirmation=m.confirmation;
+  const hidden=!!(page.history||page.confirmation);
+  if(page.hidden===hidden)return;
+  if(!hidden&&!canRestore(h))return reset(h);
+  page.hidden=hidden;
   if(page.hidden){
    dialog(h,false);
    if(!page.choicesOff)choices(h,page,false);

@@ -128,6 +128,11 @@ int main()
             !MeguLitYuzu::WindowEvent(title, nullptr, 0x80044960) && !MeguLitYuzu::WindowEvent(title + 1, "1.0.0", 0x80044960) &&
             !MeguLitYuzu::WindowEvent(title, "1.0.1", 0x80044a84) && !MeguLitYuzu::WindowEvent(title, "1.0.0", 0x800448e0),
         "the two log transitions only, no per-frame handler or other release");
+  const char *ask = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044790);
+  const char *done = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044740);
+  Check(ask && done && !strcmp(ask, "confirm-open") && !strcmp(done, "confirm-close") &&
+        !MeguLitYuzu::WindowEvent(title, "1.0.0", 0x800445c0) &&
+        !MeguLitYuzu::WindowEvent(title, "1.0.1", 0x80044790), "confirmation lifetime excludes the per-frame handler");
   MeguLitYuzu::TalkHeader left{0, 1, 40, 352}, right{0, 1, 220, 352};
   MeguLitYuzu::TalkLayout page;
   Check(body && speaker && body->role == 't' && speaker->role == 'n' &&

@@ -78,6 +78,8 @@ namespace MeguLitYuzu
     const char *event = nullptr;
     switch (em)
     {
+    case 0x80044790: event = "confirm-open"; break;
+    case 0x80044740: event = "confirm-close"; break;
     case 0x80044960: event = "history-open"; break;
     case 0x80044a84: event = "history-close"; break;
     case 0x80049590: event = "option-start"; break;
