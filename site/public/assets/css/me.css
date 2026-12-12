@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* megulit.com /me/ — the user centre. Builds on site.css: its header, fonts (MeguLit Mono / Cormorant / Han), .typed, .foot-rule,
    .barcode, .ht-gal and the --gutter / --serif tokens. Palette is the hero's (near-black, crimson, paper); light theme follows
-   the site's light tokens. Motion is the desktop app's contract (ANIMATIONS.md): lookup 140 ms translateY 6 px + scale .985,
+   the site's light tokens. Motion is the desktop app's contract (docs/animations.md): lookup 140 ms translateY 6 px + scale .985,
    toast 150 ms y12, details 200 ms, buttons 150 ms, press .96. */
 :root { --m-bg: #050304; --m-paper: #f4f4f2; --m-dim: #a6a6a6; --m-accent: #c8323c; --m-hot: #ff5a64; --m-hair: rgba(244, 244, 242, .14); --m-panel: rgba(0, 0, 0, .78); --m-soft: #d0d0d0; --m-ease: cubic-bezier(.16, 1, .3, 1); }
 :root[data-theme="light"] { --m-bg: #f8f1ee; --m-paper: #2a1518; --m-dim: #66524e; --m-accent: #a51d2d; --m-hot: #a51d2d; --m-hair: rgba(42, 21, 24, .16); --m-panel: rgba(255, 250, 248, .88); --m-soft: #5b4542; }

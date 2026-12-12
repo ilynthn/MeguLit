@@ -73,7 +73,7 @@ const engine={
  sources:archives,
  /* the .wsc grammar first, the .ws2 one when it finds nothing */
  parse:buf=>{const r=parse(buf);if(r.lines.length)return r;return parseWs2(Buffer.isBuffer(buf)?buf:Buffer.from(buf));},test:n=>/\.ws[c2]$/i.test(n),
- _internal:{list,decode,listV2,parseWs2},
+ _internal:{list,decode,listV2,v2Index,parseWs2},
 };
 /* E580 an archive's index without reading the whole file (the voice catalogue: voice archives are large) */
 const listFile=file=>{return list(kit.head(file,8<<20),kit.size(file));};
