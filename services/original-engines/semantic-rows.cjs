@@ -58,12 +58,14 @@ function addGroup(scene, after, rows) {
     const option = {text:row.text, target:row.target};
     // Keep visibility separate from enablement. A disabled option can still
     // be displayed, and a case value need not be a branch address.
-    for (const key of ['targetKind','langs','conditional','condition','enabledWhen','selection']) {
+    for (const key of ['targetKind','langs','conditional','condition','enabledWhen','selection','refs']) {
       if (row[key] != null) option[key] = row[key];
     }
     return option;
   });
-  scene.choices.push({id, after, options});
+  // A label with a live substitution is incomplete until this exact
+  // screen has been observed. Do not offer the stripped literal as a choice.
+  scene.choices.push({id, after, options,...(options.some(o=>o.refs?.length)&&{partial:true})});
 }
 
 module.exports = {add, addGroup, rendered, unityRuby};

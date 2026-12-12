@@ -1,11 +1,11 @@
 # 剧本指令语义覆盖矩阵
 
-本表按 `services/original-engines/scenes.cjs` 的 ENGINES 和 registry.cjs 的 READERS 取并集，另列 LiveMaker 和 Ivory 独立解析模块。同一引擎的不同读取路径分行记录。这里只核对语义行，资源解包、全文索引、翻译配对、注入和实际绘制另计。共享入口的检测名包括 Adventure Creator、Game Creator、O2、NVLMaker、CloudNovel、HTMLVN、Suika 2、NVList、VNDS、pymo、PyWright、INSTEAD、AIRNovel 和 libGDX，尚无独立事件语义证据。
+本表按 `services/original-engines/scenes.cjs` 的 ENGINES 和 registry.cjs 的 READERS 取并集，另列 LiveMaker 和 Ivory 独立解析模块。同一引擎的不同读取路径分行记录。这里只核对语义行，资源解包、全文索引、翻译配对、注入和实际绘制另计。共享入口的检测名包括 Adventure Creator、Game Creator、O2、NVLMaker、CloudNovel、HTMLVN、Suika 2、NVList、VNDS、pymo、PyWright、INSTEAD、AIRNovel，尚无独立事件语义证据。
 
 **读表方式**　✓ 为所列指令和样本已支持，△ 为部分支持，— 为该路径未支持，? 为样本不足。末列给出同一行各已支持项的共同证据，可按指令和测试名定位。每个 ✓ 只针对该样本的语法，不外推到其他代际。已支持不代表默认开启。
 
 - 文、类、名、内、隐对应正文、类型、显示名、内部标识、问号遮名。类只覆盖部分类型，未凭括号、引号、音频文件名或章节标签新增心声、回想、标题、字幕、歌词判断。隐只认整名问号或明示标志
-- 声、属、色、效、注对应语音文件或 ID、明确配音角色、颜色、强调效果和 ruby。调色板索引不代表已知 RGB。效按已证实的效果标记，RPG Maker 气泡 SH 是窗口震动，未按文字震动处理
+- 声、属、色、效、注对应语音文件或 ID、明确配音角色、颜色、强调效果和 ruby。调色板索引不代表已知 RGB。效按已证实的效果标记，Bitsy 的 shk 表示文字震动，RPG Maker 气泡 SH 只记窗口震动
 - 窗、框、齐、流、号对应窗口类型或窗口 ID、矩形坐标与尺寸、对齐、换行/停顿/翻页/清屏、字号。流按有证据的指令子集记录。选、跳、读、史分别为选项、目标、是否已读和是否进入 backlog。已读依赖玩家状态，静态读取不访问存档。宴只接收当前实时行的引擎布尔值，回放未给出时为 unknown
 - 样本名以 `-runtime` 结尾的在 `engine/tests/<名称>.cjs`，对应 Rust 解析器在 `engine/src`。其他测试在 `validation/<名称>.test.cjs`，“字段”为 script-fields，“事件”为 engine-semantic-events。实物均只读，合成夹具只证明断言覆盖的指令组合
 
@@ -15,7 +15,7 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。GB Studio 菜单 unit=tile 的坐标按图块记录，不当作像素。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。带引用的选项只有在本页实际出现后才匹配。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
@@ -94,19 +94,23 @@
 |`dxlib`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|仅明文 DXA 内 type-0 的 ＠姓名,语音 和分段 TXT，engine-s2-dxlib。无姓名时类型未知，其他语法缺样|
 |`ohrrpgce`|✓|△|—|—|—|—|—|△|—|—|—|△|—|△|—|✓|—|—|—|SAY 按 BINSIZE.BIN 取记录宽度，8 行原文、变量、386/388 纵坐标与高度、390 色号、348 启用双选。engine-s2-ohrrpgce，条件跳框和脚本触发器单列，非选项目标|
 |RPG Paper Maker `rpgpaper`|✓|△|✓|—|△|—|—|✓|✓|—|—|✓|✓|△|✓|✓|✓|—|—|2.0.11 的 1 ShowText、38 SetDialogBoxOptions、31/32/33 选择链，langs 和 system 表、对齐与字色字号，engine-s2-rpgpaper。分支目标为同层命令下标|
+|ink (inkle) `ink`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|.ink 的 knot、嵌套选择、方括号和显式 divert，编译 ^、ev/str、glue、flg 和临时返回。web-event-syntax、web-event-projects、inkjs 选择样例，函数与动态条件不执行|
+|`bitsy`|✓|△|—|✓|—|—|—|△|✓|—|—|—|—|△|—|—|—|—|—|SPR 的 DLG 引用、分支列表、clr、wvy、shk、rbw、br/pg、变量，web-event-syntax、web-event-projects。精灵 ID 不是显示名|
+|GB Studio `gbstudio`|✓|△|—|—|—|—|—|—|—|—|△|△|—|△|—|✓|△|—|—|EVENT_TEXT 多页、窗口、头像、控制、EVENT_CHOICE/MENU、紧邻同变量 IF/SWITCH 和 SWITCH_SCENE，web-event-syntax、web-event-projects 及 save_point.gbsres 模板，未读 ROM|
+|`gdevelop`|✓|△|—|—|—|—|—|✓|✓|—|—|—|—|△|△|✓|✓|—|—|LoadDialogueFromJsonFile 的声明资源、Yarn 节点、条件、[[文案和目标]]、wait 与富文本，web-event-projects 及 dialogue-tree-with-yarn 的 npcs.json|
+|`construct`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|C3 清单与脚本显式绑定的 inkjs.Story，fetchJson 或 getProjectFileUrl，web-event-projects、construct-inkjs 的清单和编译夹具。未支持普通文字对象和 C2|
+|libGDX `java`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|Java / libGDX 仅 JAR 或松散资源内编译 Ink 的 ^、glue、flg 和命名目标，engine-s2-java、web-event-syntax。无通用 JVM 文本事件|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |RealLive `avg32`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|`bitsy`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`bluegale`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`bruns`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Clickteam Fusion `clickteam`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Cocos2d `cocos`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`construct`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`decker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`defold`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -117,17 +121,13 @@
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`gamemaker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`garbro`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|GB Studio `gbstudio`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`gdevelop`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Hot Soup Processor `hsp`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |HTML5 通用 `html5`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`hunex`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|ink (inkle) `ink`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Interheart (FPK) `interheart`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`ism`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Ivory `ivory-ntk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|libGDX `java`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-cx`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-dump`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-ks`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

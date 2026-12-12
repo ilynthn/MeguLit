@@ -277,12 +277,18 @@ class ScriptLineSync {
     const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
     const current=matches.find(g=>g.after===this.position);
     if(!current){
-      const partial=this.groups.filter(g=>g.partial && g.after===this.partialAnchor && g.options.some(o=>keys.some(k=>has(o,k))));
+      const expand=(option,i)=>option.refs?.length&&referenced(option)(keys[i],options[i]);
+      const partial=this.groups.filter(g=>g.partial && g.after===this.partialAnchor &&
+        g.options.some(o=>keys.some((k,i)=>o.refs?.length?expand(o,i):has(o,k))));
       if(partial.length===1){
         const known=partial[0].options.slice();
         return {...partial[0],options:options.map((text,i)=>{
-          const match=known.findIndex(option=>has(option,keys[i]));
-          return match===-1?{text,observedOnly:true}:known.splice(match,1)[0];
+          const match=known.findIndex(option=>!option.refs?.length&&has(option,keys[i]));
+          if(match!==-1)return known.splice(match,1)[0];
+          const hits=known.map((option,index)=>({index,result:expand(option,i)})).filter(h=>h.result);
+          if(hits.length!==1)return {text,observedOnly:true};
+          known.splice(hits[0].index,1);
+          return hits[0].result;
         })};
       }
       if(partial.length)return null;

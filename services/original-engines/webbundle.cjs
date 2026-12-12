@@ -19,30 +19,34 @@ const decode=buf=>kit.decodeText(buf);
 /* ---- entries ---------------------------------------------------------------------------------------------------- */
 const TEXT=/\.(js|mjs|json|html?|txt|lua|plist|ya?ml|narrat|gbsproj|deck|csv|ink)$/i;
 const RAW=/\.(arcd|car)$/i;
+const PROJECT_TEXT=/\.(bitsy|gbsres|c3proj)$/i;
 const MAXSIZE=32<<20;
 const SKIPDIR=/^(save|savedata|\.megulit|node_modules|locales|swiftshader|img|image|images|audio|sound|sounds|bgm|bgs|se|me|voice|movies|movie|video|videos|fonts|font|icon|icons|cg|music|sfx|textures)$/i;
 const VENDOR=/(^|\/)(jquery|moment|lodash|underscore|pixi|phaser|three|howler|vue|react|react-dom|angular|bootstrap|electron|chromium|require|babylon|createjs|easeljs|tweenjs|soundjs|preloadjs|zlib|pako|fastclick|stats|dat\.gui|libs\/[^/]+)[^/]*\.js$/i;
 function norm(n){n=String(n).replace(/\\/g,'/');let m;while((m=/^(?:resources\/app(?:\.asar)?\/|app\/|www\/|package\/|game\.love\/)/i.exec(n)))n=n.slice(m[0].length);return n;}
 const mk=(name,size,read,from,hd)=>({name:norm(name),raw:name,size,read,from,head:hd||(n=>read().subarray(0,n))});
-const memo=new Map();
+const defaultMemo=new Map(),projectMemo=new Map();
 /* every entry (text-like or raw) of every container of a folder; cheap signals first so a plain game folder costs a readdir */
 function signals(dir){const ns=kit.names(dir);
  return ns.some(n=>/^(index\.html?|package\.json|main\.lua|conf\.lua|project\.json|data\.js|data\.json|www|resources|game|scene|story|js|scripts|src|assets|build|dist|app|ink|data)$/i.test(n)||/\.(html?|nw|love|asar|arcd|car|deck|gbsproj|gb|gbc|narrat|ink|js|json)$/i.test(n)||/^(nw|love).dll$/i.test(n)||/nvlmaker|cloudnovel|htmlvn|novelsphere/i.test(n));}
-function entries(dir,any){if(!any&&!signals(dir))return [];
- const ns=kit.names(dir),key=dir+'|'+ns.join(',')+'|'+['resources','www','game'].map(s=>{try{return fs.statSync(path.join(dir,s)).mtimeMs;}catch{return 0;}}).join(',')+'|'+ns.filter(n=>/\.(nw|love|asar|exe|arcd|car)$/i.test(n)).map(n=>{try{const s=fs.statSync(path.join(dir,n));return n+s.size+':'+s.mtimeMs;}catch{return n;}}).join(',');
+function entries(dir,any,project=false){if(!any&&!signals(dir))return [];
+ const memo=project?projectMemo:defaultMemo;
+ const accept=n=>TEXT.test(n)||RAW.test(n)||/\.(gb|gbc)$/i.test(n)||(project&&PROJECT_TEXT.test(n));
+ const ns=kit.names(dir),key=dir+'|'+ns.join(',')+'|'+['resources','www','game'].map(s=>{try{return fs.statSync(path.join(dir,s)).mtimeMs;}catch{return 0;}}).join(',')+'|'+ns.filter(n=>/\.(nw|love|asar|exe|arcd|car)$/i.test(n)||project&&/\.c3p$/i.test(n)).map(n=>{try{const s=fs.statSync(path.join(dir,n));return n+s.size+':'+s.mtimeMs;}catch{return n;}}).join(',');
  const hit=memo.get(dir);if(hit&&hit.key===key)return hit.list;
  const out=[],seen=new Set();const add=e=>{const k=e.name.toLowerCase();if(seen.has(k))return;seen.add(k);out.push(e);};
  /* loose first: loose files override archived ones */
- for(const f of kit.walk(dir,6,(n,full)=>(TEXT.test(n)||RAW.test(n)||/\.(gb|gbc)$/i.test(n)),[],SKIPDIR)){let sz=kit.size(f);if(sz<0||sz>(RAW.test(f)?64<<20:MAXSIZE))continue;
+ for(const f of kit.walk(dir,project?8:6,accept,[],SKIPDIR)){let sz=kit.size(f);if(sz<0||sz>(RAW.test(f)?64<<20:MAXSIZE))continue;
   add(mk(path.relative(dir,f),sz,()=>fs.readFileSync(f),f,n=>kit.head(f,n)));}
  const lists=[];
+ if(project)for(const n of ns)if(/\.c3p$/i.test(n))lists.push({f:path.join(dir,n),prefix:n+'/'});
  for(const base of [dir,path.join(dir,'resources')])for(const n of kit.names(base)){const f=path.join(base,n);
   if(/\.asar$/i.test(n))lists.push({f,asar:true});
   else if(/\.(nw|love)$/i.test(n))lists.push({f,zip:true});
   else if(isGameProgram(n)&&ns.some(x=>/^(nw|love)\.dll$/i.test(x)))lists.push({f,zip:true});}
  for(const c of lists){let l=null;try{l=c.asar?kit.asarList(c.f):kit.zipList(c.f);}catch{}if(!l)continue;
-  for(const e of l){if(e.encrypted||!(TEXT.test(e.name)||RAW.test(e.name)||/\.(gb|gbc)$/i.test(e.name)))continue;const sz=c.asar?e.size:e.raw;if(sz>MAXSIZE)continue;
-   const rd=c.asar?()=>kit.readAt(c.f,e.offset,e.size):()=>kit.zipRead(c.f,e);add({...mk(e.name,sz,rd,c.f,c.asar?n=>kit.readAt(c.f,e.offset,Math.min(n,e.size)):null),packed:true});}}
+  for(const e of l){if(e.encrypted||!accept(e.name))continue;const sz=c.asar?e.size:e.raw;if(sz>MAXSIZE)continue;
+   const rd=c.asar?()=>kit.readAt(c.f,e.offset,e.size):()=>kit.zipRead(c.f,e);add({...mk((c.prefix||'')+e.name,sz,rd,c.f,c.asar?n=>kit.readAt(c.f,e.offset,Math.min(n,e.size)):null),packed:true});}}
  memo.set(dir,{key,list:out});if(memo.size>200)memo.delete(memo.keys().next().value);return out;}
 
 /* ---- text helpers ------------------------------------------------------------------------------------------------ */
@@ -349,4 +353,5 @@ for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
 }
 /* registry: does this folder look like engine id (detect only, no text read) */
 function probe(dir,id){try{const es=entries(dir),p=PROFILES[id];return es.length>0&&(p.probe||p.detect)(es);}catch{return false;}}
+require('./web-event-rows.cjs').install(engines,entries);
 module.exports={engines,PROFILES,ALIASES,probe,parse,entries,jsStrings,luaStrings,KINDS,norm};
