@@ -15,6 +15,8 @@
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
 
 - Scenario reader validation samples (format checks only, no upstream scripts or code bundled)
+  - [Naninovel scenario reference](https://naninovel.com/api/), Naninovel. Documented command syntax, [scripting](https://naninovel.com/guide/scenario-scripting), [choices](https://naninovel.com/guide/choices) and [expressions](https://naninovel.com/guide/expressions) only. No code or scripts copied.
+  - [Utage scenario reference](https://madnesslabo.net/utage/?page_id=252), MadnessLabo. Command and inline tag formats including help pages 1732, 1762, 1783, 1808, 1921 and 3411. No code or scripts copied.
   - [KAG3 tag reference](https://kikeitlhouse.github.io/krkr2doc-en/kag3doc/contents/Tags.html), W.Dee and contributors. Only documented meanings of `current`, `position`, `style`, `deffont`, `font`, `cm`, `ct` and `er` are used for per-layer state. No documentation text or code copied
   - [siglus_rs](https://github.com/xmoezzz/siglus_rs), xmoezzz, MPL-2.0. Only command and window field meanings in `crates/siglus_scene_vm/src/runtime/forms/global.rs` and `runtime/tables.rs` were consulted. No code or tables copied
   - [VisualNoveltools](https://github.com/yy487/VisualNoveltools/tree/d5df8524610d11c08ee8f5c4aa42a7e8772d8fd9), yy487. No license found. Only BCS column meanings and the chapter marker in `bcs_extract.py` were consulted. No code or tables copied

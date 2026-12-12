@@ -192,7 +192,7 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                                     line.kind = Some(if who.is_some() { Kind::Dialogue } else { Kind::Narration });
                                     line.speaker = who.clone();
                                     if parts.peek().is_some() {
-                                        line.controls.push(crate::model::Control{at:line.text.encode_utf16().count(),kind:"wait".into()});
+                                        line.controls.push(crate::model::Control::new(line.text.encode_utf16().count(), "wait"));
                                     }
                                     script.lines.push(line);
                                 }

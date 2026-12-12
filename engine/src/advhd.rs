@@ -41,7 +41,7 @@ fn decoded(bytes: &[u8], mut line: Option<&mut Line>) -> Option<String> {
                 _ => return None,
             };
             if let Some(row) = line.as_deref_mut() {
-                row.controls.push(crate::model::Control { at: units, kind: kind.into() });
+                row.controls.push(crate::model::Control::new(units, kind));
             }
             rest = &rest[1..];
             continue;
@@ -173,7 +173,7 @@ mod tests {
         let script = scene("fixture.ws2",&data).unwrap();
         assert_eq!(script.lines[0].speaker.as_deref(),Some("春菜"));
         assert_eq!(script.lines[0].text,"前\n後");
-        assert_eq!(script.lines[0].controls[0],crate::model::Control{at:1,kind:"wait".into()});
-        assert_eq!(script.lines[0].controls[1],crate::model::Control{at:3,kind:"page".into()});
+        assert_eq!(script.lines[0].controls[0],crate::model::Control::new(1, "wait"));
+        assert_eq!(script.lines[0].controls[1],crate::model::Control::new(3, "page"));
     }
 }

@@ -150,6 +150,8 @@
     {"name": "VisualNoveltools", "by": "yy487", "match": ["VisualNoveltools"], "url": "https://github.com/yy487/VisualNoveltools"},
     {"name": "KAG3 tag reference", "by": "W.Dee and contributors", "match": ["KAG3 tag reference"]},
     {"name": "siglus_rs", "by": "xmoezzz", "match": ["siglus_rs"], "url": "https://github.com/xmoezzz/siglus_rs"},
+    {"name": "Naninovel scenario reference", "by": "Naninovel", "match": ["Naninovel scenario reference"]},
+    {"name": "Utage scenario reference", "by": "MadnessLabo", "match": ["Utage scenario reference"]},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},

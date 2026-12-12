@@ -54,6 +54,20 @@ pub struct Control {
     pub at: usize,
     #[serde(rename="type")]
     pub kind: String,
+    /// A duration carries its unit. Cursor coordinates are local to the
+    /// text printer and never replace the containing window's rectangle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
+}
+
+impl Control {
+    pub fn new(at: usize, kind: &str) -> Self {
+        Self { at, kind:kind.into(), value:None, x:None, y:None }
+    }
 }
 
 /// Script window coordinates may be known before the canvas or margins.
@@ -240,6 +254,17 @@ mod tests {
         let line: Line = serde_json::from_value(data.clone()).unwrap();
         assert_eq!(serde_json::to_value(&line).unwrap(), data);
         assert_eq!(line.voice, None);
+    }
+
+    #[test]
+    fn cursor_coordinates_and_timed_pauses_round_trip_without_enriching_plain_clicks() {
+        let data = json!({"id":"main#4","index":4,"text":"星明かり","controls":[
+            {"at":0,"type":"cursor","x":12,"y":-3},
+            {"at":1,"type":"pause","value":"150ms"},{"at":4,"type":"wait"}
+        ]});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert_eq!(line.controls[2], super::Control::new(4,"wait"));
     }
 
     #[test]

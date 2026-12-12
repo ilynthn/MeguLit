@@ -117,7 +117,7 @@ fn txt(mut rest: &str) -> Option<Line> {
             match tag {
                 "w" | "p" | "nw" | "fast" | "clear" => {
                     let kind = match tag { "w" => "wait", "p" => "page", "nw" => "noWait", _ => tag };
-                    line.controls.push(crate::model::Control { at:units, kind:kind.into() });
+                    line.controls.push(crate::model::Control::new(units, kind));
                 }
                 "b" | "i" | "u" | "s" => styles.push((tag,units,"true")),
                 _ if tag.starts_with("size=") => styles.push(("size",units,&tag[5..])),

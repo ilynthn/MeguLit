@@ -249,17 +249,28 @@ function speakerResolver(chapters){
    }
   }
  }
- return (raw,useDefaults=true)=>{
+ const expand=k=>{const nt=charToName.get(k)||k;return locJa.get(nt)||nt;};
+ const reference=/^<param=([^<>]+)>$/i;
+ function resolve(raw,useDefaults=true){
   const k=String(raw||'').trim();if(!k)return '';
-  const nt=charToName.get(k)||k;
-  const name=locJa.get(nt)||nt,param=/^<param=([^<>]+)>$/i.exec(name);
+  const name=expand(k),param=reference.exec(name);
   if(param)return useDefaults?(defaults.get(param[1])||k):'';
   return name;
+ }
+ resolve.reference=raw=>{
+  const speakerRef=reference.exec(expand(String(raw||'').trim()))?.[1];
+  if(!speakerRef)return;
+  const speakerDefault=defaults.get(speakerRef);
+  return {speakerRef,...(speakerDefault&&{speakerDefault})};
  };
+ return resolve;
 }
 
-const memo=new Map();
-function loadDir(dir){
+// The original index serializes its own model inside each payload. Loading
+// the richer script model must not replace that payload in the default cache.
+const originalMemo=new Map(),semanticMemo=new Map();
+function loadDir(dir,semanticMode=false){
+ const memo=semanticMode?semanticMemo:originalMemo;
  const src=ua._internal.sources(dir);
  const patches=src.loose.filter(file=>{
   const size=Number(stat(file).split('|')[0]);
@@ -294,6 +305,14 @@ function loadDir(dir){
  for(const {sheets} of selectBooks(books)){
   for(const s of sheets){
    const cols=pickColumns(s.rows);if(!cols)continue;
+   const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
+   let key=rawName.toLowerCase(),n=1,base=key;
+   while(sceneMap.has(key))key=base+'~'+(++n);
+   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,translation,semanticMode);
+   if(semanticMode){
+    sceneMap.set(key,JSON.stringify(model));
+    continue;
+   }
    const lines=[],zh=[],ruby=[],speakers=[],who=[],colorSpans={};
    for(const r of s.rows.slice(cols.hi+1)){
     const cmd=cols.cCmd>=0?String(r[cols.cCmd]||'').trim():'';
@@ -311,10 +330,6 @@ function loadDir(dir){
      if(ov)foreignRows.push([ov,src.text]);
     }
    }
-   const rawName=String(s.name||'sheet').split(':').pop().trim()||'sheet';
-   let key=rawName.toLowerCase(),n=1,base=key;
-   while(sceneMap.has(key))key=base+'~'+(++n);
-   const model=semantic.interpret(key,s,cols,resolveSpeaker,colors,translation);
    const payload=Buffer.from(JSON.stringify({lines,zh:cols.zhCol>=0?zh:[],ruby,speakers,who,colorSpans,model}),'utf8');
    sceneMap.set(key,{name:rawName,body:lines.length>0,read:()=>payload});
   }
@@ -350,11 +365,11 @@ function foreign(dir){
 
 module.exports={
  id:'utage',
- semanticVersion:'semantic-v5',
+ semanticVersion:'semantic-v6',
  hint:'<游戏>_Data（*.book）',
  scenes:dir=>loadDir(dir).scenes.filter(s=>s.body),
  semanticSources:dir=>{const {players,bundles,loose}=ua._internal.sources(dir);return [...players,...bundles,...loose.filter(f=>SCENARIO_PATCH.test(f))];},
- semanticScenes:dir=>loadDir(dir).scenes.map(s=>parse(s.read()).model),
+ semanticScenes:dir=>loadDir(dir,true).scenes.map(s=>JSON.parse(s)),
  archives:()=>[],
  sources:dir=>loadDir(dir).sources,
  parse,

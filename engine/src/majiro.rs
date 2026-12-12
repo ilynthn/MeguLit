@@ -100,7 +100,7 @@ pub fn scene(name:&str,code:&[u8])->Option<Script>{
                 "p"|"w"|"r"=>{
                     if first.is_some() && op.text!="r" {
                         let kind=if op.text=="p" {"page"} else {"wait"};
-                        line.controls.push(crate::model::Control{at:line.text.encode_utf16().count(),kind:kind.into()});
+                        line.controls.push(crate::model::Control::new(line.text.encode_utf16().count(),kind));
                     }
                     finish(&mut script,&mut line,&mut first);
                 }
@@ -169,6 +169,6 @@ mod tests {
         let script=scene("sample",&code).unwrap();
         assert_eq!(script.lines.len(),1);
         assert_eq!(script.lines[0].text,"最初の台詞\n続き");
-        assert_eq!(script.lines[0].controls[0],crate::model::Control{at:8,kind:"page".into()});
+        assert_eq!(script.lines[0].controls[0],crate::model::Control::new(8,"page"));
     }
 }

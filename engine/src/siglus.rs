@@ -219,7 +219,7 @@ impl Page {
         self.line.readings.push(RubySpan{start,end:self.len,reading});
     }
     fn control(&mut self,kind:&str) {
-        if self.len>0 {self.line.controls.push(Control{at:self.len,kind:kind.into()});}
+        if self.len>0 {self.line.controls.push(Control::new(self.len, kind));}
     }
     fn set_name(&mut self,script:&mut Script,tag:&str,settings:&Settings) {
         // A KOE can precede CD_NAME when the previous line had no R. Its voice

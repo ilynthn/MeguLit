@@ -201,7 +201,7 @@ impl Reader<'_>{
             "r"=>{if !self.line.text.is_empty(){self.text(pos,"\n");self.continued=true;}}
             "p"|"l"|"cm"|"ct"|"er"=>{
                 let kind=match t.name.as_str() {"p"=>"page","l"=>"wait",_=>"clear"};
-                self.line.controls.push(crate::model::Control{at:self.line.text.encode_utf16().count(),kind:kind.into()});
+                self.line.controls.push(crate::model::Control::new(self.line.text.encode_utf16().count(), kind));
                 self.finish();
                 if t.name=="er"{self.color=None;self.font=Default::default();}
             }

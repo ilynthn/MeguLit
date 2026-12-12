@@ -471,7 +471,7 @@ impl<'m> State<'m> {
     // message. Do not attach controls across labels, menus or layer changes.
     fn control(&mut self, kind: &str, text: &str) {
         if self.link.is_some() || self.ns.is_some() { return; }
-        let mut event = crate::model::Control {at:text.encode_utf16().count(), kind:kind.into()};
+        let mut event = crate::model::Control::new(text.encode_utf16().count(), kind);
         if !text.is_empty() { self.controls.push(event); return; }
         if self.cur_block.is_empty() || !self.pending_options.is_empty() { return; }
         let Some(last) = self.lines.last_mut() else { return; };

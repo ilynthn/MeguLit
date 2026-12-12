@@ -265,8 +265,8 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
             if key || (data.is_empty() && matches!(tag,0x0201|0x0301)) {
                 if let Some(last)=script.lines.last_mut() {
                     let at=last.text.encode_utf16().count();
-                    last.controls.push(Control{at,kind:"wait".into()});
-                    if tag==0x0301 { last.controls.push(Control{at,kind:"page".into()}); }
+                    last.controls.push(Control::new(at, "wait"));
+                    if tag==0x0301 { last.controls.push(Control::new(at, "page")); }
                 }
             }
         }

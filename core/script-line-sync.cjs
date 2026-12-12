@@ -16,9 +16,12 @@ const accepts = (row, choice, selectedBody) => row
 // not extend the end. The cached row always retains its script offsets.
 function reproject(row,text,project) {
   const ranges = spans => spans.map(s=>({...s,start:project(s.start,true),end:project(s.end,false)})).filter(s=>s.end>s.start);
+  const cues = items => items.map(({beforeRef,...c})=>Number.isInteger(c.at)
+    ? {...c,at:project(c.at,!beforeRef)} : c);
   return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)}),
     ...(row.effects && {effects:ranges(row.effects)}),
-    ...(row.controls && {controls:row.controls.map(({beforeRef,...c})=>({...c,at:project(c.at,!beforeRef)}))})};
+    ...(row.voiceTracks && {voiceTracks:cues(row.voiceTracks)}),
+    ...(row.controls && {controls:cues(row.controls)})};
 }
 
 // Keep a sequence of literal alternatives. Independent conditions need space
@@ -314,7 +317,8 @@ function scriptFields(row,gameRead,sync) {
   const fields = {};
   for (const key of ['id','text','kind','speaker','speakerId','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
     'colors','color','effects','ruby','readings','layout','window','page','pageControl',
-    'target','targetKind','choiceGroup','conditional','condition','enabledWhen',
+    'target','targetKind','choiceGroup','conditional','condition','enabledWhen','setExpression','returnTarget',
+    'command','lineId',
     'read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
   // A reset value is not evidence of the player's choice. Only the observed
   // expansion of this exact speaker slot can supply a missing display name.
