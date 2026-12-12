@@ -17,6 +17,57 @@ const localFormat = row => {
   try { return JSON.parse(row.original || '{}').format; } catch { return undefined; }
 };
 
+const externalArchive = ext => ['.cbr', '.rar', '.7z'].includes(ext);
+
+// The system archive reader emits concatenated bytes on stdout. Keep only the image slices,
+// never extract member paths and never decompress the full archive again when turning pages.
+async function packedBook(file, bytes) {
+  const archive = require('../../core/system-archive.cjs');
+  const signature = bytes.subarray(0, 6).toString('hex');
+  if (!['377abcaf271c', '526172211a07'].includes(signature)) throw Error('NOVEL_EPUB_DAMAGED');
+  const limit = 256 * 1024 ** 2;
+  const list = await archive.inventory(file, AbortSignal.timeout(30000));
+  const rows = list.trimEnd().split(/\r?\n/);
+  if (rows.length > maxPages * 2) throw Error('NOVEL_FILE_TOO_LARGE');
+  let total = 0;
+  const pages = [];
+  for (const line of rows) {
+    const entry = /^([-d])\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/.exec(line);
+    if (!entry || / link to | -> /.test(entry[3])) throw Error('NOVEL_EPUB_DAMAGED');
+    if (entry[1] === 'd') continue;
+    const size = Number(entry[2]);
+    if (size + total > limit) throw Error('NOVEL_FILE_TOO_LARGE');
+    if (imageName(entry[3])) {
+      if (size > MAX_PAGE) throw Error('NOVEL_FILE_TOO_LARGE');
+      pages.push({ name: entry[3], offset: total, size });
+    }
+    total += size;
+  }
+  if (!pages.length || pages.length > maxPages || !total) throw Error('NOVEL_EMPTY');
+  const raw = await archive.contents(file, total);
+  if (raw.length !== total) throw Error('NOVEL_EPUB_DAMAGED');
+  let offset = 0;
+  const images = pages.sort(byPage).map(page => {
+    const image = raw.subarray(page.offset, page.offset + page.size);
+    if (!require('./library.cjs').imageExt(image)) throw Error('NOVEL_EPUB_DAMAGED');
+    page.offset = offset;
+    offset += page.size;
+    return image;
+  });
+  return { format: 'comic', pages, packed: Buffer.concat(images), title: path.basename(file, path.extname(file)),
+    language: 'und', chapters: [], cover: { bytes: images[0] } };
+}
+
+async function packedPage(file, { offset, size }) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) || size < 1 || size > MAX_PAGE) throw Error('INVALID_COMIC_PAGE');
+  const handle = await fs.promises.open(file, 'r');
+  try {
+    const data = Buffer.alloc(size);
+    if ((await handle.read(data, 0, size, offset)).bytesRead !== size) throw Error('INVALID_COMIC_PAGE');
+    return data;
+  } finally { await handle.close(); }
+}
+
 async function archiveBook(file, bytes) {
   const entries = await zip.entries(bytes, { maxEntries: maxPages * 2, maxIndex: 8 * 1024 * 1024 }).catch(() => { throw Error('NOVEL_EPUB_DAMAGED'); });
   if (/\.zip$/i.test(file) && entries.some(e => /(?:^|\/)META-INF\/container\.xml$|\.opf$/i.test(e.name))) return null;
@@ -67,7 +118,7 @@ async function page(ctx, id, number) {
   if (meta.stream) bytes = await require('./hosted/index.cjs').readPage(ctx, id, number);
   else {
     const entry = entryAt(ctx.root, id, meta, number);
-    bytes = meta.directory ? await readImage(row.local_path, entry) : await zip.readMember(row.local_path, entry, MAX_PAGE);
+    bytes = meta.packed ? await packedPage(row.local_path, entry) : meta.directory ? await readImage(row.local_path, entry) : await zip.readMember(row.local_path, entry, MAX_PAGE);
   }
   const ext = require('./library.cjs').imageExt(bytes);
   if (!ext || bytes.length > MAX_PAGE) throw Error('INVALID_COMIC_PAGE');
@@ -88,4 +139,4 @@ async function revision(db, root, row, number) {
   return stat.size + ':' + stat.mtimeMs;
 }
 
-module.exports = { MAX_PAGE, maxPages, localFormat, indexFile, listVersion, folderImages, archiveBook, folderBook, page, revision };
+module.exports = { externalArchive, packedBook, MAX_PAGE, maxPages, localFormat, indexFile, listVersion, folderImages, archiveBook, folderBook, page, revision };

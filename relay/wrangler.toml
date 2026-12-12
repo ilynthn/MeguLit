@@ -80,6 +80,11 @@ bucket_name = "megulit-news-img"
 [observability]
 enabled = true
 
+# Do not log invocation URLs containing book titles or chapter IDs. Keep explicit application logs.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # 2026-11-13 Cloudflare rate limiting bindings: the short, high-traffic windows no longer write a D1 row per request
 # (D1 free tier is 100,000 rows_written a day). Limits must match RATE in src/worker.js; period is 10 or 60 only.
 # namespace_id is any number unique within this Worker; changing one resets its counters.
@@ -153,3 +158,17 @@ class_name = "SeedNotifications"
 [[migrations]]
 tag = "seed-notifications-v1"
 new_sqlite_classes = ["SeedNotifications"]
+
+[[unsafe.bindings]]
+name = "RL_NOVEL"
+type = "ratelimit"
+namespace_id = "1011"
+simple = { limit = 30, period = 60 }
+
+[[durable_objects.bindings]]
+name = "NOVEL_GATE"
+class_name = "NovelGate"
+
+[[migrations]]
+tag = "novel-gate-v1"
+new_sqlite_classes = ["NovelGate"]
