@@ -46,7 +46,7 @@
 |`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 摘录和夹具。4006F/40069、10071/1006A、30066/40067、30062 候选、20023 等系统文、拼接正文、@v/r/n/h/k/t 和 m/i/s 定宽未知控制、1A9/1AA 名牌、1AB 历史、5D/5E、56。跳转段截断|
 |`mages`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|SC3 Mes、MesMain、MesCls、SetMesModeFormat、Sel/Select 后核对 ScrWork 与 JumpTable，SysSel 单列。01/02、04、09–0C、0E/0F、11/12、19/1A，steam-engines、mages-instructions。仅调色板、相对字号及模式定义，读档状态未知|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|SCB 的 07/09/0A 页序号和分行、25 名牌和头像引用、26 场景标签、23 与 VPK 索引、24 的 @ 标签，arcg-scb、engine-arcg-controls 与实物 34,154 页，连写人名只保留合并范围|
-|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
+|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|△|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36、32 分派、READSTR、STRSET 与 27/29 两臂。engine-s2-dd-branches、engine-s2-dd-controls、ddsystem-semantic-details。64 份索引，16902 个正文序号，807 句含 833 个槽，10631 次语音查档，22 处竖线加尖括号注音限离线。姓名栏字号不作正文字号|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
 |`exhibit`|✓|△|✓|✓|△|—|—|—|—|△|—|—|—|△|—|✓|—|—|—|RLD 1C 名与文、15 原选项槽、1E 清屏、0C 标题、71 界面，520E001C 限 114 头与同目录唯一 defChara 30 内部名。双书名号读音按标注存，渲染未证。engine-s1-exhibit-fields、engine-s1-opcodes，声和跳未确认|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|△|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨、F041/F040 姓名模板及单一 params.dat v05.0–05.7 默认值，早期块内菜单。engine-s1-kaguya-fields、engine-s1-audit。v4 选项表无调用点|

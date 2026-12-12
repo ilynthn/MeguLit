@@ -172,7 +172,7 @@ function read(root, exe, id, profile) {
   return load({root,exe,id,snapshot:session?.snapshot,
     options:resourceReaders.has(id)?{resources:true}:
       id==='naninovel'?{...options,exactRid:true}:
-      ['advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak','vnmaker'].includes(id)?{...options,fields:true}:options}).model;
+      ['advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak','vnmaker','ddsystem'].includes(id)?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

@@ -9,9 +9,30 @@ const endMenu=Buffer.from('030d32ff020d0dff00','hex'),end=Buffer.from('ff00','he
 const armResources={0x35:{1:'nnn',5:'sn',6:'s',0x3a:'n'},0x37:{0:'snn'}};
 const slots=source=>substitutions(source,/\\s\[([^\]]+)\]|\\n/gi);
 
+// The verified ENTER 36 body uses |base<reading>. Process a complete
+// pair before removing slots so a variable inside the base cannot be
+// mistaken for literal ruby. Both slots and authored line breaks are
+// zero-width in the semantic string until the hook supplies a value.
+function messageFields(body){
+ const ruby=[],readings=[];
+ let from=0,visible=0;
+ const plain=body.replace(/\\s\[[^\]]+\]|\\n|(?<![\\|])\|(\p{Script=Han}+)<(\p{Script=Hiragana}+)>/giu,
+  (token,base,reading,at)=>{
+   visible+=at-from;
+   from=at+token.length;
+   if(!base)return token;
+   ruby.push([base,reading]);
+   readings.push({start:visible,end:visible+base.length,reading});
+   visible+=base.length;
+   return base;
+  });
+ return {...slots(plain),...(ruby.length&&{ruby,readings})};
+}
+
 // DDWu 05.15 stores absolute 24-bit addresses in big endian, but string
 // arguments are NUL-terminated UTF-16LE. Only the indexed 36 calls print.
-function parseWide(b,name){
+function parseWide(b,name,options){
+ const detailed=!!name&&options?.fields===true&&!options.live;
  const empty={lines:[],anchors:[]};
  if(b.length<35||b.toString('latin1',0,7)!=='DDWuHXB'||b.readUIntBE(8,3)!==b.length||b.readUInt16BE(12)!==0x0515||
     b.toString('hex',16,22)!=='261eff0054ff')return empty;
@@ -103,10 +124,10 @@ function parseWide(b,name){
   const plate=slots(label);
   const simple=plate.refs?.length===1&&!plate.text;
   const body=(split<0?raw:raw.slice(split+2)).trim();
-  const {text,refs,controls}=slots(body);
-  const template=!text&&refs;
+  const {text,...fields}=detailed?messageFields(body):slots(body);
+  const template=!text&&fields.refs;
   out.message(pos,text,plate.refs?'':label,voice||null,{
-   messageSerial,...(refs&&{refs}),...(controls&&{controls}),
+   messageSerial,...fields,...(detailed&&{text}),
    ...(simple?{speakerRef:plate.refs[0].ref}:plate.refs&&{speakerTemplate:plate,kind:'dialogue'}),
    ...(template&&{kind:'template',...(label&&!plate.refs&&{speaker:label}),...(voice&&{voice})}),
   });

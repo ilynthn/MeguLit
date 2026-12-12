@@ -62,10 +62,10 @@ function scriptList(file){
 const engine=kit.engine({id:'ddsystem',hint:'*.dat（DDP2 / DDP3，DDSx / DDWu 剧本）',
  archives:{name:/\.dat$/i,subs:['','Data'],list:scriptList,read,sort:false},
  parse:buf=>buf.toString('latin1',0,4)==='DDWu'?parseWide(buf):{lines:kit.decodeRuns(buf),anchors:[]},test:()=>false});
-function semanticScenes(dir){
+function semanticScenes(dir,root,options){
  const defaults=wideDefaults(),models=[];
  for(const s of engine.scenes(dir)){
-  const data=s.read(),model=parseWide(data,s.name).model;
+  const data=s.read(),model=parseWide(data,s.name,options).model;
   if(model)models.push(model);
   else defaults.inspect(data);
  }
