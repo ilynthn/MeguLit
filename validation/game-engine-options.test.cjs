@@ -8,12 +8,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const {launch}=require('../services/cardinal/cdp.cjs');
 
+const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
 function library(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
  const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
  const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
   unity:{id:'unity',title:'Unity game',engine:'Unity',executable:exe('unity')},
   artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
+  yuris:{id:'yuris',title:'YU-RIS game',engine:'YU-RIS',executable:exe('yuris')},
   nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
@@ -47,6 +49,41 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
  assert.deepEqual(await state(game,{choice:false}),{name:false,choice:false,log:true});
  assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
+});
+
+test('YU-RIS offers rows only for a known layout and grants backlog independently of dialogue',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'yuris',executable:path.join(root,'game.exe')};
+ fs.writeFileSync(game.executable,'unknown build');
+ const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ assert.deepEqual(await flags(),{text:false});
+ const key=yurisVersion;
+ t.mock.method(auto,'exeKey',async()=>key);
+ assert.deepEqual(await flags(),{text:false,log:false});
+ const ED=require('../core/engine-draw.cjs'),profile=()=>Profiles.profileFor({engine:game.engine,exeSha256:key,user:options.layer(root,key)});
+ await options.save(root,game,{log:true});
+ assert.deepEqual(await flags(),{text:false,log:true});
+ const {HookNative}=require('../core/hook-native.cjs');
+ const bridge=()=>HookNative.prototype.bridgeProfile.call({profile:profile()});
+ assert.equal(bridge().keepGameDialogue,true,'the generic glyph path must leave the line in place');
+ const skipped=name=>bridge().autoSelectSkip.some(r=>new RegExp(r).test(name));
+ assert.ok(skipped('YU-RIS')&&skipped('YU-RIS2')&&!skipped('EmbedYURIS6'),'save and backlog glyphs cannot take the current sentence');
+ const lines=[],engine=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+ assert.match(lines.at(-1),/ yurisBacklog=1 yurisLogHide=1\r?\n#table yuris .*logCg=1 logLayer=LOGTX /);
+ assert.doesNotMatch(lines.at(-1),/yurisMessage=1/);
+ engine.setHiding(false);
+ assert.doesNotMatch(lines.at(-1),/yurisLogHide=1/);
+ await options.save(root,game,{text:true,log:false});
+ assert.equal(bridge().keepGameDialogue,undefined,'dialogue is independent');
+ engine.setProfile(profile());engine.setHiding(true);
+ assert.match(lines.at(-1),/ yurisMessage=1/);
+ assert.doesNotMatch(lines.at(-1),/yurisBacklog=1|yurisLogHide=1/);
+ engine.stop();
+ const table=profile().draw.engineTable;
+ for(const key of ['logOpen','logClose','logDraw','logLayer','logCg','canvas','logReady']){
+  const partial={...table};delete partial[key];
+  assert.equal(ED.settings({draw:{engineTable:partial,yurisBacklog:true}}).yurisBacklog,undefined,key);
+ }
 });
 
 test('NScripter grants the selected role only and keeps old combined profiles until the first edit',async t=>{
@@ -188,7 +225,9 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
-  for(const engine of ['unity','artemis','nscripter'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
+  const keyOf=auto.exeKey;
+  t.mock.method(auto,'exeKey',(base,file)=>file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
+  for(const engine of ['unity','artemis','nscripter','yuris'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
@@ -200,11 +239,11 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuris'?['text','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
-   const copy=rows[standard?1:2].hint;
+   const copy=rows.at(-1).hint;
    assert.ok(copy.includes(standard?select:hint),engine+' '+locale+' '+copy);
-   if(standard&&locale==='zh')await shot('nscripter-options-after.png');
+   if((standard||engine==='yuris')&&locale==='zh')await shot(engine+'-options-after.png');
   }
 
   /* an engine without switches: no block */

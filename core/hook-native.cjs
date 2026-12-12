@@ -150,12 +150,23 @@ class HookNative{
   /* 2026-12-06 the videos this game's seed has a subtitle track for: the bridge reports the script command that plays one (hookCue) */
   {const cues=[...new Set((this.profile?.source?.movieTracks||[]).map(t=>t?.cue).filter(c=>typeof c==='string'&&/^[A-Za-z0-9_.-]{1,40}$/.test(c)))].slice(0,16);if(cues.length)profile.movieCues=cues;}
   /* 2026-11-27 (アイキス3 sexy) the font DLL leaves glyphs after the whole line alone (options in the dialogue font) */if(this.profile?.hide?.glyphAfterLine===true)profile.glyphAfterLine=true;/* 2026-11-29 the engine's hook text starts with the speaker in these brackets: the GDI hide leaves the name to the game's plate (MeguLitGdiHide.h Brackets) */{const nb=this.profile?.hide?.nameBrackets;if(this.profile?.hide?.nameChannel==='inline'&&typeof nb==='string'&&nb.length===2)profile.nameBrackets=nb;}/* 2026-11-28 (アオイトリ, CMVS) the whole-line sibling of a first-glyph context */if(this.profile?.source?.firstGlyphSiblings===true)profile.firstGlyphSiblings=true;{const sc=this.profile?.source?.stripCodes;if(Array.isArray(sc)&&sc.length)profile.stripCodes=sc.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}if(this.sadisticPage)profile.sadisticTrialLayout=true;if(this.profile?.engine==='artemis'&&this.profile?.source?.artemisQuoteSpans===true)profile.artemisQuoteSpans=true;{const skip=this.profile?.source?.autoSelectSkip;if(Array.isArray(skip)&&skip.length)profile.autoSelectSkip=skip.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,16);}{const keep=this.profile?.source?.keepStream;if(Array.isArray(keep)&&keep.length)profile.keepStream=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}{const pieces=this.profile?.source?.embedGlyphPieces;if(Array.isArray(pieces)&&pieces.length)profile.embedGlyphPieces=pieces.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}/* 2026-12-08 streams whose hide stays on through a skip burst (native/HookBridge.cs SkipKeepsHidden) */{const keep=this.profile?.hide?.skipHidden;if(Array.isArray(keep)&&keep.length)profile.skipHidden=keep.filter(s=>typeof s==='string'&&s&&s.length<=100).slice(0,8);}
+  const include=(key,rule,limit)=>{profile[key]=[...new Set([rule,...(profile[key]||[])])].slice(0,limit);};
+  if(this.profile?.engine==='yuris'){
+   const d=this.profile.draw;
+   // A log grant does not allow the generic GDI stream to blank the ADV box.
+   if(d?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(d)){
+    if(d.yurisMessage!==true)profile.keepGameDialogue=true;
+    // These font readers see save previews, log rows and each outline pass before a script stream arrives.
+    include('autoSelectSkip','^YU-RIS2?$',16);
+    include('keepStream','^EmbedYURIS(?:Message|6)$',8);
+   }
+  }
   if(this.profile?.engine==='nscripter'){
    const d=this.profile.draw||{},body=d.nscripterBody===true||d.nscripterText===true;
    // The title's window menu can be the only stream before the first piece.
    // Also, converting select labels to UTF-8 produces one combined line in
    // the code page streams, even when only choices were requested.
-   const include=(key,rule,limit)=>{profile[key]=[...new Set([rule,...(profile[key]||[])])].slice(0,limit);};
+   if(!body&&d.nscripterChoice===true)profile.keepGameDialogue=true;
    if(body||d.nscripterChoice===true)include('autoSelectSkip','^(?:MultiByteToWideChar|WideCharToMultiByte)$',16);
    if(body){
     include('autoSelectSkip','^(?:DrawText(?:Ex)?|(?:Ext)?TextOut)[AW]$',16);
@@ -1591,6 +1602,12 @@ class HookNative{
     line; without one, the part after the last speaker change (name「…). Ordinary long narration is left whole. */
  lastOfMerged(text){
   const s=String(text||'');if(s.length<120)return s;
+  // The indexed runtime script distinguishes a final narration from the preceding speaker.
+  // Trust only a complete reconstruction, including punctuation, and keep a single authored line whole.
+  if(Profiles.get(this.profile,'page.skipMergedTail',0)>0&&this.originalText?.pageParts){
+   const rows=this.pageScriptParts(s);
+   if(rows.length&&HookNative.flat(rows.join(''))===HookNative.flat(s))return rows.length===1?s:rows.at(-1);
+  }
   const cuts=[];const re=/[。！？!?…」』）)―─]+(?=[^。！？!?…」』）)―─])/g;let m;while((m=re.exec(s)))cuts.push(m.index+m[0].length);
   if(cuts.length<3)return s;
   if(this.originalText){for(let i=cuts.length-1;i>=0;i--){const part=s.slice(cuts[i]).trim();if(part.length<2)continue;
@@ -1949,7 +1966,7 @@ class HookNative{
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...Object.fromEntries(['tyranoBacklog','rpgmBacklog','webUiHide','webNameHide','webChoiceHide'].filter(key=>Profiles.get(this.profile,'draw.'+key,false)===true).map(key=>[key,true]))});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
-  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
+  try{const pid=this.gamePid();if(pid&&(cfg.roles||cfg.clear||cfg.embedAll===true||cfg.renpyNameHide||cfg.renpyChoiceHide||cfg.renpyBacklog||cfg.spikechunsoftInput===true||cfg.advhdInput===true||cfg.cmvsInput===true||cfg.majiroMessage===true||cfg.cmvsMessage===true||cfg.softpalMessage===true||cfg.fvpInput===true||cfg.minoriInput===true||cfg.unityUiHide===true||cfg.unityBacklog===true||cfg.unityChoiceHide===true||cfg.unityNameHide===true||cfg.nscripterText===true||cfg.hideNames===true||cfg.krkrLinkHide===true||cfg.backlogSignal===true||cfg.yurisMessage===true||cfg.yurisBacklog===true||cfg.sourceHide>0||(cfg.layerRoles||[]).length||(cfg.choiceFrames||[]).length))this.ensureEngineDraw(pid);else this.engineDraw?.setProfile(drawProfile);}catch{}}
  send(v){if(v?.type==='enable'&&this.textPath?.formActive)v={type:'disable',reason:'interface-form'};if(v&&(v.type==='enable'||v.type==='disable'))try{this.textPath?.hide(v.type==='enable');}catch{}if(this.process?.stdin.writable)this.process.stdin.write(JSON.stringify(v)+'\n');}
  /* engine-draw: one control file per game process (KiriKiri, Ren'Py and the native readers) */
  /* the control file of this game process (every engine DLL that reads draw.* reads it: KiriKiri, Ren'Py, YU-RIS) */

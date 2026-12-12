@@ -38,7 +38,7 @@ const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyB
 const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
 const ENGINES={
  kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
- yuris:[['text',flag('yurisMessage')]],
+ yuris:[['text',flag('yurisMessage')],['log',flag('yurisBacklog'),Profiles.loadEngine('yuris').logLayout]],
  cmvs:[['name',flag('cmvsMessage')]],
  softpal:[['name',flag('softpalMessage')]],
  majiro:[['text',flag('majiroMessage')]],
@@ -67,14 +67,14 @@ function effective(game,key,user){return Profiles.profileFor({engine:game.engine
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
 async function read(root,game){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)return {engine,options:[]};
  const key=await keyOf(root,game),draw=effective(game,key,layer(root,key)).draw||{};
- return {engine,options:list.map(([id,rule])=>({id,on:rule.read(draw),name:NAMED.has(id)}))};}
+ return {engine,options:list.filter(([, ,supported])=>!supported||supported(draw)).map(([id,rule])=>({id,on:rule.read(draw),name:NAMED.has(id)}))};}
 
 /* values {id: bool}: only this engine's switches; the stored layer keeps its other keys */
 async function save(root,game,values){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)throw Error('ENGINE_OPTIONS_UNSUPPORTED');
  const key=await keyOf(root,game);if(!key)throw Error('GAME_NOT_FOUND');
  const stored=load(root,key),settings=structuredClone(stored?.settings||{});
  let draw={...(effective(game,key,stored?.settings).draw||{})};const own={...(settings.draw||{})};
- for(const [id,rule] of list){if(typeof values?.[id]!=='boolean')continue;const part=rule.write(values[id],draw);Object.assign(draw,part);Object.assign(own,part);}
+ for(const [id,rule,supported] of list){if(typeof values?.[id]!=='boolean'||supported&&!supported(draw))continue;const part=rule.write(values[id],draw);Object.assign(draw,part);Object.assign(own,part);}
  settings.draw=own;const {value,rejected}=require('../core/profiles/domains.cjs').clean(settings);if(rejected.length)throw Error('ENGINE_OPTIONS_INVALID');
  fs.mkdirSync(dir(root),{recursive:true});const file=path.join(dir(root),key+'.json');
  fs.writeFileSync(file+'.tmp',JSON.stringify({schema:SCHEMA,engine,settings:value},null,2));fs.renameSync(file+'.tmp',file);

@@ -153,9 +153,11 @@ ERIS 的模式管理器按名字调一个模式的标签：回想页出来时 `G
 
 - 这一版的两个标签放在版本层已有的 `draw.engineTable`（默认 null）：`#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END`。两个都给、不相同才用（`native/megulithook/YurisBacklog.h`）
 - `GOSUB` 求值到 `logOpen` 时报 `ToMe_ENGINE_LOG engine=yuris ev=open`，到 `logClose` 时报 `ev=close`。内核（#2083 `core/engine-log.cjs`）据此让阅读层的当前句在回想页上让开
-- 回想页开着时画字层不留空：回想页最新一条就是当前这句，回想行还没有交给阅读层原位画之前，回想页保持游戏原文（源头留空会让玩家看到空页）。收起后隐藏照旧
-- 回想行（`ToMe_ENGINE_TEXT role=log`）没做：`es.LOG.DRAW`（`yst00032` 第 431 条起）把每行用 `es.FONT.DRAW.SET` 画进 `LOGTX<n>` 图层，行的位置在脚本变量里，要先找出画布坐标
-- 测试：原生自检（表行解析、标签判定、经 `GOSUB` 钩子的一遍：打开报一行且不当选项、开着时当前句不留空、页内别的例程不报、收起报一行、收起后隐藏恢复；表里没有这两项时每个 `GOSUB` 与 base 相同的等价回放）；`validation/engine-sig-yuris-message.test.cjs` 核对表行写进控制文件
+- 只给开关页标签时，回想页保留游戏文字。正文隐藏不会套用到内容相同的回想行
+- 逐行显示还要求版本层提供 `logCg`、`logLayer`、`logDraw`、`logReady` 和 `canvas`。游戏设置的 `draw.yurisBacklog` 默认关闭，独立于 `draw.yurisMessage`。仅开回想时保留游戏正文，预览和回想的逐字流不自动选作正文
+- 女装山脈（女装山脉）0.450 在 `es.LOG.DRAW` 中把名字和分行的台词画到 `LOGTX<n>` 上。读取经两个指令处理程序交叉确认的整数参数表，用图层位置加 `es.FONT.XY.SET` 的局部坐标得到画布位置。只在引擎即将绘制 `es.FONT.DRAW.SET` 指定的同一层、同一字符时交给原有字形隐藏路径，描边和填充合为一个字。位置、尺寸或字符对不上时保留原字
+- `ES.LOG.LOOP` 汇报可见的 `ToMe_ENGINE_TEXT role=log`。翻页时图层能直接移动或复用，移出画面和退出时撤回。隐藏开关关闭后，新绘制的回想页恢复游戏文字，已经缓存的图层等游戏重画
+- `native/megulithook/selftest/yurismessage.cpp` 覆盖开关页、逐字绘制、翻页和复用，`validation/engine-sig-yuris-message.test.cjs` 检查五份参数表和不匹配的分支，`validation/game-engine-options.test.cjs` 检查开关与控制文件
 - 实机待锁窗
 
 ## 没做的

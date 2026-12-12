@@ -129,6 +129,7 @@ const settingNames = {
  'draw.webChoiceHide':'网页引擎原位显示选项',
  'draw.webUiHide':'网页引擎名字和选项一起隐藏',
  'draw.yurisMessage':'YU-RIS 在一句结束的指令处写回正文',
+ 'draw.yurisBacklog':'YU-RIS 回想按图层位置逐行显示',
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',

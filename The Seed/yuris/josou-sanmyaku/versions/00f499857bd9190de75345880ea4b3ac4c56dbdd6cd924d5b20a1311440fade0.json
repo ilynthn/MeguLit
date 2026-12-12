@@ -4,7 +4,23 @@
  "key": "00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0",
  "layer": "version",
  "source": "official",
- "settings": {},
+ "settings": {
+  "draw": {
+   "engineTable": {
+    "engine": "yuris",
+    "logOpen": "ES.LOG.INIT",
+    "logClose": "ES.LOG.END",
+    "logCg": 1,
+    "logLayer": "LOGTX",
+    "logDraw": "ES.LOG.DRAW",
+    "logReady": "ES.LOG.LOOP",
+    "canvas": [
+     800,
+     600
+    ]
+   }
+  }
+ },
  "exe": "女装山脈.exe",
  "engine": "yuris",
  "app": "diff-maker/5",
@@ -14,5 +30,5 @@
   "head": "37678e3df50e2ee46da0e0c1e34151ca9402be3bf98d5debe5474a4eee790408",
   "pe": "1.0.0.0@4dc98131"
  },
- "rev": 1
+ "rev": 2
 }

@@ -32,7 +32,7 @@ export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent
  const detail=roleHelp[locale]||roleHelp.zh;
  if(state.engine==='nscripter')w.choice=[w.choice[0],detail.select];
  if(state.engine==='kirikiri')w.choice=[w.choice[0],detail.links];
- if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis'].includes(state.engine))w.log=[w.log[0],detail.rows];
+ if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis','yuris'].includes(state.engine))w.log=[w.log[0],detail.rows];
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;
  const paint=()=>{panel.innerHTML=`<summary>${esc(w.title)}</summary><p class="settings-help">${esc(w.intro)}</p>${state.options.map(o=>`<label class="settings-row" data-engine-option-row="${esc(o.id)}"><div><div class="settings-label">${esc(w[o.id][0])}</div><div class="settings-help">${esc(w[o.id][1])}</div></div><input class="switch" type="checkbox" data-engine-option="${esc(o.id)}" ${o.on?'checked':''}></label>`).join('')}${state.options.some(o=>o.name)?`<p class="settings-help" data-engine-option-names>${esc(w.names)}</p>`:''}`;
   panel.querySelectorAll('[data-engine-option]').forEach(input=>input.onchange=async()=>{

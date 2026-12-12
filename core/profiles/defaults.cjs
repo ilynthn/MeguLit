@@ -355,6 +355,8 @@ module.exports={
      backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
      EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
   yurisMessage:false,
+  // ERIS log layers only, with the version's canvas, layer and label table. Does not grant dialogue write-back.
+  yurisBacklog:false,
   /* 2026-12-08 (NScripter, the original nscr.exe builds: うみねこのなく頃に（海猫鸣泣之时）, ほたるゆき -SnowSky Edition-): the dialogue is
      read where the interpreter shows one piece of a text line, and a line MeguLit hides is not drawn at that source: the
      routine's glyph draws get a TextOutA that draws nothing, while the piece, its click waits and the log stay the game's own

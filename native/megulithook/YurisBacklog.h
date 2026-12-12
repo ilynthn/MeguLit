@@ -8,14 +8,18 @@
      #table yuris ... logOpen=ES.LOG.INIT logClose=ES.LOG.END
    it says
      ToMe_ENGINE_LOG engine=yuris ev=open      /      ToMe_ENGINE_LOG engine=yuris ev=close
-   and while the page is up the hide leaves every glyph alone: the newest row of the page is the current line, and until
-   the rows are placed by the reader the page keeps the game's text (a row blanked at the source would leave the player an
-   empty page). Pure: no hooks here, native/megulithook/selftest/yurismessage.cpp runs the same code. */
+   A page event alone never hides a glyph. The additional layer description and the independent backlog switch
+   enable YurisLogRows.h for the ERIS font commands of a confirmed version. */
+#include "YurisNamePlate.h"
 #include <cstring>
 #include <string>
 
 namespace YurisBacklog {
-struct Config { bool on = false; char open[48] = {0}, close[48] = {0}; };
+struct Config {
+  bool on = false; char open[48] = {0}, close[48] = {0};
+  bool rows = false; int cg = -1, w = 0, h = 0;
+  char layer[24] = {0}, draw[48] = {0}, ready[48] = {0};
+};
 enum Event { None = 0, Open = 1, Close = 2 };
 
 static bool Label(const std::string &v, char *out, size_t cap) {
@@ -25,7 +29,7 @@ static bool Label(const std::string &v, char *out, size_t cap) {
 }
 // one "#table yuris ..." line (ASCII): both labels or nothing; the line's other fields are other features'
 static bool Parse(const std::string &line, Config *c) {
-  Config out; int fields = 0;
+  Config out; int fields = 0, layout = 0; bool valid = true;
   if (line.compare(0, 13, "#table yuris ")) return false;
   for (size_t begin = 13; begin < line.size();) {
     while (begin < line.size() && line[begin] == ' ') begin++;
@@ -35,8 +39,16 @@ static bool Parse(const std::string &line, Config *c) {
     std::string k = token.substr(0, eq), v = token.substr(eq + 1);
     if (k == "logOpen") { if (!Label(v, out.open, sizeof out.open)) return false; fields |= 1; }
     else if (k == "logClose") { if (!Label(v, out.close, sizeof out.close)) return false; fields |= 2; }
+    else if (k == "logCg") { valid &= !(layout & 1) && YurisNamePlate::Number(v, 0, 255, &out.cg); layout |= 1; }
+    else if (k == "logLayer") { valid &= !(layout & 2) && Label(v, out.layer, sizeof out.layer); layout |= 2; }
+    else if (k == "logDraw") { valid &= !(layout & 4) && Label(v, out.draw, sizeof out.draw); layout |= 4; }
+    else if (k == "logReady") { valid &= !(layout & 8) && Label(v, out.ready, sizeof out.ready); layout |= 8; }
+    else if (k == "canvas") { valid &= !(layout & 16) && YurisNamePlate::Pair(v, &out.w, &out.h); layout |= 16; }
   }
   if (fields != 3 || !_stricmp(out.open, out.close)) return false;
+  out.rows = valid && layout == 31 && out.w >= 320 && out.w <= 8192 && out.h >= 240 && out.h <= 8192 &&
+             _stricmp(out.draw, out.ready) && _stricmp(out.draw, out.open) && _stricmp(out.draw, out.close) &&
+             _stricmp(out.ready, out.open) && _stricmp(out.ready, out.close);
   out.on = true; *c = out; return true;
 }
 // the control file (UTF-16LE): its "#table yuris" line, anywhere

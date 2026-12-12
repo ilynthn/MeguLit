@@ -557,7 +557,11 @@
     const ref = document.querySelector('.sentence-window .char-token'), cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
     layer.replaceChildren();
     for (const item of all) {
-      const chars = [...item.text].filter(c => !blank(c)), boxes = item.rects.map(item.client ? mapper(item.client) : map);
+      // Some engines measure the spaces too. Keep the complete hit area in the transport.
+      // Only skip a cell when the engine supplied one for every character.
+      const text = [...item.text], chars = text.filter(c => !blank(c));
+      const cells = text.length === item.rects.length ? item.rects.filter((_, i) => !blank(text[i])) : item.rects;
+      const boxes = cells.map(item.client ? mapper(item.client) : map);
       if (!boxes.length || !boxes.every(Boolean)) continue;
       const size = Math.max(6, median(boxes.map(r => r[2])) || median(boxes.map(r => r[3])));
       const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');

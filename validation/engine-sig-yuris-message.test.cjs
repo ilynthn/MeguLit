@@ -68,6 +68,20 @@ test('choices: the call instruction and its argument tables, found in every buil
  assert.equal(Y.findCall(b,va).hit,null);
 });
 
+test('a different or incomplete integer reader disables placement without losing choice text',()=>{
+ for(const [name,s] of Object.entries(fx.snippets)){
+  const {code,va}=image(s),hit=Y.findCall(code,va).hit;
+  assert.ok(hit.intTable>0,name);
+  const word=Buffer.alloc(4);word.writeUInt32LE(hit.intTable);
+  const i=code.indexOf(word,hit.entry-va);
+  assert.ok(i>=0&&i<hit.entry-va+0x400,name);
+  for(const alter of [b=>{b[i+7]^=1;},b=>{b[i]^=8;b[i+7]^=8;},b=>{b[i-1]^=8;}]){
+   const bad=Buffer.from(code);alter(bad);
+   assert.deepEqual(Y.findCall(bad,va).hit,{...hit,intTable:0},name);
+  }
+ }
+});
+
 for(const [name,exe] of Object.entries(EXES)){
  const here=fs.existsSync(exe);
  test('exe on this PC, '+name+': the same handlers in the whole code section',{skip:!here&&'not on this PC'},()=>{
@@ -132,7 +146,7 @@ test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams
  assert.match(src,/YurisMessage::Arm\(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted\)/);
  assert.match(src,/if \(ok && !exact474\)/,'the exact euphoria HD 0.474 draw adapter keeps its build');
  assert.equal((src.match(/YurisMessage::Owns\(\)/g)||[]).length,2,'YU-RIS6 and EmbedYURIS6 stay quiet');
- assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(!On \|\| !Read\(&c\)\) return;/,'switched off: every message passes untouched');
+ assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(!On \|\| !\(Roles & Body\) \|\| !Read\(&c\)\) return;/,'without the dialogue grant every message passes untouched');
  assert.match(read('native/megulithook/build-x86.cmd'),/YurisMessage\.h YurisMessageSig\.h YurisMessageHide\.h/);
  assert.match(read('native/megulithook/selftest/run.cmd'),/yurismessage\.cpp/);
 });
