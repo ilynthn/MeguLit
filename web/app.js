@@ -148,13 +148,16 @@ import {QUOTA_WORDS} from './rate-limit.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
-const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','learning_level','learning_goal','learning_activity','sentences_page']);
+const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
 let appliedUiZoom=1;
 const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action)&&action!=='launch')return request;
  let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('SERVICE_TIMEOUT')),action==='launch'?48000:slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
 /* furigana on every example line from the user's own reading (example-ruby.js) */
 try{installExampleRuby({api});}catch{}
+/* 2026-12-12 经验: every level bar's 成长 button opens the 成长 tab; the class-change button of the level-up moment opens the profile */
+const xpSpot=el=>{const r=el?.getBoundingClientRect?.();return r?{getBoundingClientRect:()=>r}:null;};
+document.addEventListener('click',event=>{if(event.target.closest?.('[data-xp-growth]'))navigate('learning','growth');});document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('[data-xp-growth][role=link]')){event.preventDefault();navigate('learning','growth');}});
 const number=value=>new Intl.NumberFormat(locales[locale]).format(value||0);
 const cover=(game,cls='cover')=>game.cover?`<img class="${cls}" src="${esc(game.cover)}" alt="" loading="lazy">`:`<div class="${cls} hero-placeholder">${icon('game')}<span class="ph-title" lang="ja">${esc(String(game.title||'').replace(/^(\s*\[[^\]]*\])+\s*/,''))}</span></div>`;
 function relativeTime(timestamp){
@@ -1064,6 +1067,8 @@ async function history(token){
    'dialogue'])+`<div id="history-content">${loading()}</div>`;bindTabs('history');main.querySelector('[data-history-font]').onclick=()=>{settingsSection='reader';
    navigate('settings');};
   const items=await api(subtab==='sessions'?'history':'dialogue',{includeBooks:true});if(token!==pageToken)return;
+  /* 2026-12-12 each game session shows the experience it brought (xp.cjs sessionXp); a failure only leaves the number out */
+  if(subtab==='sessions'){const ids=items.filter(r=>r.kind!=='book').map(r=>r.id);if(ids.length)try{const xp=await api('xp_sessions',{ids});if(token!==pageToken)return;for(const r of items)if(r.kind!=='book'&&Number.isFinite(xp?.[r.id]))r.xp=xp[r.id];}catch{}}
   const target=main.querySelector('#history-content');
   const covers=new Map();
   const getCover=id=>{
@@ -1092,7 +1097,7 @@ async function history(token){
   stopHistoryView=()=>{stopCovers();if(stopTranslations)stopTranslations();};
 }
 const tabs=names=>`<div class="tabs">${names.map(k=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}">${text[k]}</button>`).join('')}</div>`;
-const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','statistics'];
+const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
 function accentChipsHTML(prefs){return [...new Set([...(prefs.accentPresets||[]),...ACCENT_DEFAULTS])].map(color=>`<button type="button" class="swatch ${color===String(prefs.accent).toLowerCase()?'active':''}" data-color="${color}" style="--swatch:${color}" aria-label="${color}" title="${color.toUpperCase()}"></button>`).join('');
  }
@@ -1125,15 +1130,20 @@ let studyWordsState={},studyWordsUnmount=()=>{};
 async function learning(token){
   /* 2026-11-11 假名游戏 is no longer its own tab: old links open 五十音 at its practice block */
   let kanaFocus='';if(subtab==='kanagames'){subtab='kana';kanaFocus='practice';}
-  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash'].includes(subtab))subtab='review';
+  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth'].includes(subtab))subtab='review';
   const tab=subtab,slot=learningSlot(),target=document.createElement('div');
+  /* 2026-12-12 经验: each tab carries the same level bar with its own progress (xp.js); 语法 draws its own, 成长 is all about it */
+  const XP_SECTION={review:'review',kana:'kana',words:'words',sentences:'sentences',readwords:'insights',dictionary:'dictionary',trash:'trash'},xpHolder=XP_SECTION[tab]?document.createElement('div'):null;
+  if(xpHolder){xpHolder.className='xp-slot';xpHolder.dataset.xpSection=XP_SECTION[tab];import('./xp.js').then(m=>m.mountXpBar(xpHolder,{api,locale,esc,section:XP_SECTION[tab],openProfile:()=>navigate('profile')})).catch(()=>{});}
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
+ const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(xpHolder?[xpHolder]:[]),target);};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
+  if(subtab==='growth'){try{const [{growthHTML},g]=await Promise.all([import('./xp.js'),api('xp_growth')]);if(token!==pageToken)return;target.innerHTML=growthHTML(g,{locale,esc,datetime:ms=>datetime(Math.floor(ms/1000))});}
+   catch(error){learningFailed(target,error,token);}if(token===pageToken)commit();return;}
   /* 读过的词: frequency, this week's new words and JLPT coverage from the lines read */
   /* 语法: N5 → N0 lessons with examples and exercises from the lines you read */
   if(subtab==='grammar'){commit();try{const {mountGrammar}=await import('./grammar.js');if(token===pageToken)await mountGrammar(target,{api,locale,esc,toast,isCurrent:()=>token===pageToken});
@@ -1141,7 +1151,7 @@ async function learning(token){
   if(subtab==='readwords'){commit();try{const {mountReadingInsights}=await import('./reading-insights.js');if(token===pageToken)await mountReadingInsights(target,
    {api,locale,esc,number,toast,isCurrent:()=>token===pageToken,enhance:enhanceSelects});}catch(error){target.textContent=String(error?.message||error);}return;
    }
-  if(subtab==='kana'){commit();try{const {mountKana}=await import('./kana/kana.js');if(token===pageToken){const k=await mountKana(target,{api,invoke,toast,start:'index',
+  if(subtab==='kana'){commit();try{const {mountKana}=await import('./kana/kana.js');if(token===pageToken){const kanaApi=(action,body)=>{const p=api(action,body);/* a saved run is settled into the shared level right away */if(action==='kana_progress_save')p.then(()=>import('./xp.js')).then(m=>m.refreshXp(api,{section:'kana',locale,openProfile:()=>navigate('profile')})).catch(()=>{});return p;};const k=await mountKana(target,{api:kanaApi,invoke,toast,start:'index',
    focus:kanaFocus,openTab:tab=>navigate('learning',tab)});if(token===pageToken)stopDetailPage=()=>k?.stop?.();else k?.stop?.();}}catch(error){target.textContent=String(error?.message||error);}return;}
   /* 2026-11-14 a failing review (Anki HUD) shows its own retry inside the tab; it never takes the whole learning page down */
   if(subtab==='review'){try{await review(token,target);}catch(error){console.error('learning review',error);learningFailed(target,error,token);}
@@ -1160,7 +1170,7 @@ async function learning(token){
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
      onBook:id=>navigate('novel','book:'+id),
-     onStatus:async(word,status)=>{try{await api('set_word_status',{id:word.id,status});}catch(error){toast(errorMessage(error));throw error;}},
+     onStatus:async(word,status)=>{try{const r=await api('set_word_status',{id:word.id,status});if(r?.xp)import('./xp.js').then(m=>m.applyXp(r.xp,{locale,openProfile:()=>navigate('profile')})).catch(()=>{});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
      peek:word=>api('dictionary',{query:word,source:'local'}).then(r=>r?.[0]||null)});}
    catch(error){learningFailed(target,error,token);}return;}
@@ -1320,7 +1330,7 @@ async function localReview(token,target,isCurrent=()=>token===pageToken&&target.
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
     target.innerHTML=reviewCardHTML({spelling:word.spelling,reading:word.reading,definition:definitions(word.definitions),index,total:words.length,revealed,labels:text,esc});
     const nextButton=target.querySelector('#review-next');
-    nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;try{await api('record_review',{id:word.id});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
+    nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;const at=xpSpot(nextButton);try{await api('record_review',{id:word.id});import('./xp.js').then(m=>m.refreshXp(api,{section:'review',locale,anchor:at})).catch(()=>{});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
      draw();});
   }draw();
 }
@@ -1424,7 +1434,8 @@ async function statistics(token){
  subtab='statistics';const main=learningSlot();main.closest('.main').classList.remove('review-page');
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
- if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
+ if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});
+  /* 2026-12-12 the shared level over the charts; its 成长 button opens where the experience came from */if(token===pageToken&&!main.querySelector(':scope>.xp-slot')){const holder=document.createElement('div');holder.className='xp-slot';main.prepend(holder);import('./xp.js').then(m=>m.mountXpBar(holder,{api,locale,esc})).catch(()=>{});}}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
