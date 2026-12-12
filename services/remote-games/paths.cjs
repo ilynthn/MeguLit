@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const { error } = require('../remote-connections.cjs');
-const archive = name => /\.(zip|7z|rar)$/i.test(name);
+const archive = name => /\.(zip|7z|rar|(?:7z|zip)\.001)$/i.test(name);
 function nameOK(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= 255 &&
     !/[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name) &&

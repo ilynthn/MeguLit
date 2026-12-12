@@ -10,7 +10,10 @@ const { randomUUID } = require('node:crypto');
 const { SecretStore } = require('../core/secrets.cjs');
 
 const books = ['opds', 'komga', 'lanraragi'];
-const games = ['alist', 'webdav', 'smb', 'http-index'];
+const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index'];
+function siteSupported(address) {
+  try { return !!require('./remote-games/site-index.cjs').resolve(address); } catch { return false; }
+}
 const error = code => Error('HOSTED_' + code);
 const profiles = root => path.join(root, 'data', 'remote-connections');
 const validId = id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id);
@@ -28,12 +31,21 @@ function settings(value) {
     let url;
     try { url = new URL(address); } catch { throw error('ADDRESS'); }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw error('ADDRESS');
+    if (protocol === 'http-index' && siteSupported(url.href)) throw error('SITEINDEX');
+    if (protocol === 'site-index') {
+      if (auth !== 'none' || secret || username) throw error('AUTH');
+      if (!siteSupported(url.href)) throw error('ADDRESS');
+    }
     address = url.href;
   }
   if (!['none', 'basic', 'key'].includes(auth) || [username, secret].some(s => typeof s !== 'string' || /[\r\n\0]/.test(s)) ||
       (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
       (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
-  return { name: String(value.name || protocol).trim().slice(0, 100), protocol, address, auth,
+  const label = { alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
+    'http-index':{zh:'HTTP 目录列表',ja:'HTTP ディレクトリ一覧',en:'HTTP directory listing'}[value.locale || 'zh'],
+    'site-index':{zh:'网站文件索引',ja:'ウェブサイトのファイル一覧',en:'Website file index'}[value.locale || 'zh'] }[protocol];
+  const fallback = label ? label+' · '+(protocol==='smb'?address.slice(2).split('\\')[0]:new URL(address).hostname) : protocol;
+  return { name: String(value.name || fallback).trim().slice(0, 100), protocol, address, auth,
     username: auth === 'basic' ? username : '', secret: auth === 'none' ? '' : secret, allowHttp: value.allowHttp === true };
 }
 
@@ -109,12 +121,16 @@ function hasUrlCredential(url, protocol) {
   return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
 }
 
-function client(config) {
+function client(config, beforeRequest) {
   const origin = new URL(config.address);
   async function stream(href, options = {}, redirects = 0) {
     const url = sameOrigin(config.address, href);
     const { method = 'GET', headers: extra, payload, credentials = true, signal } = options;
     const headers = { ...extra };
+    if (beforeRequest) {
+      await beforeRequest(signal);
+      headers['User-Agent']='MeguLit/1.0 (website file index)';
+    }
     if (credentials && config.protocol !== 'alist') {
       if (config.auth === 'basic') headers.Authorization = 'Basic ' + Buffer.from(config.username + ':' + config.secret).toString('base64');
       if (config.auth === 'key') {
@@ -125,10 +141,12 @@ function client(config) {
     const restricted = url.protocol === 'http:' && !config.allowHttp &&
       (config.auth !== 'none' || hasUrlCredential(origin, config.protocol) || hasUrlCredential(url, config.protocol));
     const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (config.publicOnly && (url.protocol!=='https:' || net.isIP(host))) throw error('ORIGIN');
     if (restricted && net.isIP(host) && !localIp(host)) throw error('INSECURE');
     // Check the records actually handed to the socket. DNS must not be resolved a second time.
     const lookup = (hostname, options, callback) => {
       dns.lookup(hostname, { all: true, family: options.family || 0 }).then(records => {
+        if (config.publicOnly && records.some(r=>localIp(r.address)||/^0\.|^::$/.test(r.address))) { callback(error('ORIGIN')); return; }
         if (!records.length || (restricted && records.some(record => !localIp(record.address)))) {
           callback(error(restricted ? 'INSECURE' : 'NETWORK')); return;
         }
@@ -155,20 +173,23 @@ function client(config) {
     return { status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: new Headers(res.headers),
       url: url.href, body: res };
   }
-  async function request(href, { body, rawBody, method, headers, max = 4 * 1024 * 1024, accept = '*/*', signal } = {}) {
+  async function request(href, { body, rawBody, method, headers, max = 4 * 1024 * 1024, accept = '*/*', signal, onProgress } = {}) {
     const payload = body === undefined ? rawBody : JSON.stringify(body);
     const res = await stream(href, { payload, method: method || (payload == null ? 'GET' : 'POST'),
       headers: { Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       signal: signal || AbortSignal.timeout(max > 4 * 1024 * 1024 ? 180000 : 20000) });
     try {
-      if (!res.ok) throw error([401, 403].includes(res.status) ? 'AUTH' : 'RESPONSE');
-      if (Number(res.headers.get('content-length')) > max) throw error('SIZE');
+      if (!res.ok) throw error([401, 403, 429].includes(res.status) ? 'AUTH' : 'RESPONSE');
+      const total = Number(res.headers.get('content-length')) || 0;
+      if (total > max) throw error('SIZE');
+      onProgress?.(0, total);
       const chunks = [];
       let size = 0;
       for await (const chunk of res.body) {
         size += chunk.length;
         if (size > max) throw error('SIZE');
         chunks.push(chunk);
+        onProgress?.(size, total);
       }
       return { bytes: Buffer.concat(chunks, size), url: res.url, type: res.headers.get('content-type') || '' };
     } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : error('NETWORK'); }
@@ -179,5 +200,5 @@ function client(config) {
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };
 }
-module.exports = { client, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
+module.exports = { siteSupported, client, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
 

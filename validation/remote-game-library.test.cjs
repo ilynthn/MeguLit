@@ -67,7 +67,7 @@ test('recorded AList login/list/search/get downloads only from the configured ho
   const config = { protocol:'alist',address,name:'Test NAS',auth:'basic',username:'reader',secret:password };
   const call = (operation,params = {}) => service.handle({ operation,...params });
   await assert.rejects(call('test',{ ...config,secret:'incorrect' }),/HOSTED_AUTH/);
-  assert.deepEqual(await call('test',config),{ connected:true });
+  assert.deepEqual(await call('test',config),{ connected:true,protocol:'alist' });
   const { id:libraryId } = await call('save',config);
   for (dropIndex of [false,true]) {
     const matches = await call('browse',{ libraryId,query:'Fixture.zip' });

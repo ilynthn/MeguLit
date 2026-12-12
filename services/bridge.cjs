@@ -474,12 +474,16 @@ async function dispatch(request,runtime=null) {
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));
-  if(request.action==='remote_game_library'){
+  if(request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
     if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
     runtime.remoteGames??=new(require('./remote-games/index.cjs').RemoteGames)(root,{onAdded:id=>{
       runtime.emit('library-updated',{id});runtime.metadata().enqueue([id]);
       require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
     }});
+    if(request.action==='remote_game_open_directory'){
+      if(request.path!=null||request.directory!=null)throw Error('HOSTED_PATH');
+      return runtime.remoteGames.downloads.openDirectory(request.id);
+    }
     return runtime.remoteGames.handle(request);
   }
   if(request.action==='backup_export')return require('./backup.cjs').exportBackup(root,request.path);

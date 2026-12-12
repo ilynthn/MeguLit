@@ -85,7 +85,11 @@ function save(queue) {
   } catch { /* 写不进去只影响重启后恢复，下载本身照常 */ }
 }
 
-const view = ({ sample, ...task }) => ({ ...task, pausable: task.request.kind === 'book-site' || task.phase === 'queued' });
+function view({ sample, ...task }) {
+  const speed = task.phase === 'downloading' ? task.speed || 0 : 0;
+  const eta = speed > 0 && task.total > 0 ? Math.ceil(Math.max(0, task.total - task.received) / speed) : null;
+  return { ...task, speed, eta, pausable: task.request.kind === 'book-site' || task.phase === 'queued' };
+}
 
 function list(ctx) {
   const queue = queueFor(ctx.root);
@@ -256,8 +260,12 @@ async function perform(task, ctx, report) {
     return { bookId: library.addRemote(ctx.db, entry), fresh: true };
   }
   if (request.kind === 'hosted') {
-    report({ phase: 'downloading' });
-    const book = await require('../hosted/index.cjs').dispatch({ operation: 'download', libraryId: request.libraryId, ref: request.ref }, ctx);
+    report({ phase: 'downloading', received: 0, total: 0 });
+    const book = await require('../hosted/index.cjs').dispatch({ operation: 'download', libraryId: request.libraryId, ref: request.ref }, {
+      ...ctx,
+      onDownloadProgress: (received, total) => report({ phase: 'downloading', received, total }),
+      onDownloadImport: () => report({ phase: 'importing', step: 'read' })
+    });
     return { bookId: book.id, fresh: true, private: true };
   }
   if (request.kind === 'website') return websiteDownload(request, ctx, report);

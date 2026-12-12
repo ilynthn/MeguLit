@@ -389,3 +389,53 @@ test('ShiinaRio: identical S001.TXT across two WARC 1.1 archives are both kept u
  assert.deepEqual(own.map(s=>s.name),['CHIP_E3.WAR/S001.TXT','CHIP_T.WAR/S001.TXT']);
  assert.deepEqual(own.map(s=>s.lines),[['同じ内容の台詞。'],['同じ内容の台詞。']]);
 });
+
+test('NeXAS applies numbered updates in engine order and refreshes same-size PAC indexes',t=>{
+ const dir=tmp(t),pack=(key,text)=>F.nexasPac({[key]:F.nexasBin([text],{layout:'ver'})},{index:'old',type:0});
+ F.writeTree(dir,{'script.pac':pack('a.bin','最初です。'),'update2.pac':pack('a.bin','二回目です。'),'update10.pac':pack('a.bin','十回目です。')});
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['十回目です。']);
+ const file=path.join(dir,'update10.pac');
+ fs.writeFileSync(file,pack('b.bin','十回目です。'));fs.utimesSync(file,100,100);
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['二回目です。','十回目です。']);
+});
+test('NeXAS probe separates missing scenarios, unknown entries and low kana evidence',t=>{
+ const dir=tmp(t),{classify}=require('../services/adapter-probe-core.cjs');
+ const result=()=>classify({engines:[],inventory:{archives:[]},unsupported:scenes.unsupportedReason(dir)});
+ F.writeTree(dir,{'thumbnail.pac':F.nexasPac({'a.png':Buffer.alloc(20)})});
+ assert.equal(result().step,'no-script');assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_MISSING_SCRIPT');
+ F.writeTree(dir,{'script.pac':F.nexasPac({'a.unknown':Buffer.alloc(40)})});
+ assert.equal(result().step,'parse-failed');assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_NO_BIN');
+ for(const [lines,japaneseLines] of [[215938,40],[591275,114],[113454,14]]){
+  assert.equal(classify({engines:[{id:'nexas',lines,japaneseLines}],inventory:{archives:[]}}).step,'decode-suspect');
+ }
+});
+
+test('NeXAS validates a VER script without a BIN suffix and keeps raw voice and ruby commands',t=>{
+ const dir=tmp(t),body=F.nexasBin(['@vtest01@r明日@あした@も晴れだね。'],{layout:'ver'});
+ F.writeTree(dir,{'Script.pac':F.nexasPac({'opening':body,'voice.ogg':body,'bad':body.subarray(0,-6)},{index:'old',type:0})});
+ assert.equal(scenes.detect(dir),'nexas');
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['明日も晴れだね。']);
+ assert.deepEqual(scenes.ENGINES.nexas.scenes(dir)[0].read(),body);
+ assert.equal(scenes.unsupportedReason(dir),null);
+});
+
+test('NeXAS caches extensionless discovery, invalidates on replacement and rejects a whole over-budget set',t=>{
+ const dir=tmp(t),body=F.nexasBin(['今日はいい天気だ。'],{layout:'ver'});
+ const file=path.join(dir,'update.pac'),pack=files=>F.nexasPac(files,{index:'old',type:0});
+ F.writeTree(dir,{'Script.pac':pack({'start.bin':body}),'update.pac':pack({first:body})});
+ const read=kit.readAt;
+ let payloads=0;
+ t.mock.method(kit,'readAt',(f,at,n)=>{if(f===file&&n===body.length)payloads++;return read(f,at,n);});
+ const eng=scenes.ENGINES.nexas;
+ assert.equal(eng.scenes(dir).length,2);
+ eng.sources(dir);eng.scenes(dir);assert.equal(payloads,1);
+ fs.writeFileSync(file,pack({other:body}));fs.utimesSync(file,100,100);
+ assert.ok(eng.scenes(dir).some(s=>s.name==='other'));assert.equal(payloads,2);
+ const many=Object.fromEntries(Array.from({length:4097},(_,i)=>['s'+i,body]));
+ fs.writeFileSync(file,pack(many));
+ assert.equal(scenes.readable('nexas',dir),false);
+ assert.equal(eng.unsupported(dir),'NEXAS_SCRIPT_BUDGET');
+ assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_SCRIPT_BUDGET');
+ fs.writeFileSync(file,pack({valid:body}));
+ assert.equal(eng.scenes(dir).length,2);
+});

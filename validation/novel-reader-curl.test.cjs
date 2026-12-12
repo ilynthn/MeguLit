@@ -37,7 +37,9 @@ const LINES = ['図書館の扉を開けると、古い紙の匂いがふわり�
   '窓の外では、風が木の枝をゆっくりと揺らしている。', '彼女は小さな声で「おはよう」と言って、静かに本を閉じた。'];
 const text = chapter => Array.from({ length: 48 }, (_, i) => (chapter ? '次' : '本') + i + '。' + LINES[i % 4].repeat(1 + i % 3));
 /* 每段开头的「本 / 次」注上读音（MeguLit 自己算的注音，画在注音层上） */
-const ruby = chapter => text(chapter).map(() => [[0, 1, chapter ? 'つぎ' : 'ほん']]);
+const ruby = chapter => text(chapter).map(line => [[0, 1, chapter ? 'つぎ' : 'ほん'],
+  ...Array.from(line.matchAll(/図書館|小さな|窓|地図/g), m => [m.index, m.index + m[0].length,
+    { 図書館: 'としょかん', 小さな: 'ちいさな', 窓: 'まど', 地図: 'ちず' }[m[0]]])]);
 const api = async (action, args) => {
   if (action === 'novel_detail') return { book: { languages: 'ja', chapterCount: 2 } };
   if (action === 'novel_bookmarks') return [];
@@ -376,11 +378,32 @@ if (require.main === module) test('本地书阅读器：卷页跟手、松手翻
     await glide(wide.left + 300, wide.bottom - 120, 10, 40);
     await still();
     await shot('spread-past-spine');
+    const coveredRuby = () => ev(require('./helpers/curl-ruby.cjs').coveredRuby('.nr-curl-slot > .nr-curl-page .nr-curl-ruby span'));
+    const forward = await coveredRuby();
+    assert.ok(forward.covered > 0, '纸背已经盖住旧页的一部分注音');
+    assert.equal(forward.leaking, 0, '往后翻时旧页注音不能浮在纸背上');
     await mouse('mouseReleased', wide.left + 300, wide.bottom - 120, 200);
     await mouse('mouseMoved', 700, 300);
     await settled('摊开两页翻过去');
     assert.ok((await ev('state()')).shift < 0, '摊开两页：翻到下一对页');
     assert.equal(await ev(`root().querySelectorAll('.nr-curl-deck [data-off]').length`), 0);
+
+    await ev(`mount({ spread: 'double', fullscreen: true })`);
+    assert.ok(await ev("document.getElementById('host').classList.contains('nr-fullscreen')"));
+    await press('ArrowRight');
+    await settled('全屏翻到第二对页');
+    const full = (await ev('state()')).stage;
+    const mid = full.top + full.height / 2;
+    await mouse('mouseMoved', full.left + 6, mid);
+    await mouse('mousePressed', full.left + 6, mid);
+    await glide(full.right - 120, mid, 10, 40);
+    await still();
+    const backward = await coveredRuby();
+    assert.ok(backward.covered > 0, '全屏向前翻，纸背已盖住旧页注音');
+    assert.equal(backward.leaking, 0, '全屏往前翻时旧页注音不能浮在纸背上');
+    await mouse('mouseReleased', full.right - 120, mid, 200);
+    await settled('全屏往前翻');
+    if (await ev('!!document.fullscreenElement')) await ev('document.exitFullscreen()');
 
     /* ---------- 窄窗口单页往前：前一页从装订边盖回来，折线跟着指针 ---------- */
     await resize(800, 760);

@@ -61,8 +61,10 @@ function directoryIndex(bytes, type, base, parent) {
   const indexHeading = /<(?:h1|title)\b[^>]*>\s*(?:Index of|Directory listing for)\s+\//i.test(html);
   const caddy = /<div\s+id=["']summary["']/i.test(html) && /class=["']breadcrumbs["']/i.test(html) &&
     /<div\s+class=["']listing(?: grid)?["']/i.exec(html);
-  if (!indexHeading && !caddy) throw error('FORMAT');
-  const listing = caddy ? html.slice(caddy.index).split(/<\/main>|<footer\b/i)[0] : html.match(/<(pre|table|ul)\b[^>]*>[\s\S]*?<\/\1\s*>/i)?.[0];
+  const iis=/<title>[^<>]+ - \/[^<]*<\/title>/i.test(html) && /<pre>.*?(?:&lt;dir&gt;|\d+\s+<a\b)/is.test(html);
+  const browser=/<(?:table|ul)\b[^>]*\b(?:id|class)=["'][^"']*\b(?:h5ai|file-list|filelist|directory-listing|fallback)\b/i.exec(html);
+  if (!indexHeading && !caddy && !iis && !browser) throw error('FORMAT');
+  const listing = browser ? html.slice(browser.index).split(/<\/(?:table|ul)>/i)[0] : caddy ? html.slice(caddy.index).split(/<\/main>|<footer\b/i)[0] : html.match(/<(pre|table|ul)\b[^>]*>[\s\S]*?<\/\1\s*>/i)?.[0];
   if (!listing) throw error('FORMAT');
   const items = new Map();
   for (const link of listing.matchAll(/<a\s[^<>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
