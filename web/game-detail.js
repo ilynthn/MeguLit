@@ -105,7 +105,7 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  /* 2026-12-12 U2: 还没适配 · 申请适配 next to 启动游戏; once asked it shows the date */
  {const ask=main.querySelector('[data-adapt-request]');if(ask){let when=0;try{when=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}')[game.id]||0;}catch{}
   if(when)ask.textContent=w.adaptAsked+new Date(when).toLocaleDateString(locale==='en'?'en-US':locale==='ja'?'ja-JP':'zh-CN');
-  ask.addEventListener('click',()=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:{gameId:game.id,title:game.title,engine:game.engine||'',tab:'game'}})));}}
+  ask.onclick=()=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:{gameId:game.id,title:game.title,engine:game.engine||'',tab:'game'}}));}}
  if(launchButton)launchButton.onclick=event=>onLaunch(id,event.currentTarget);
  window.addEventListener('focus',refreshZero);
  void refreshZero(true);
