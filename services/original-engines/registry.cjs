@@ -27,7 +27,7 @@ function rioPair(f){
 }
 const yox=f=>f.sub('base',/^script\.dat$/i)&&f.sub('base',/^config\.dat$/i)&&
  f.sub('base',/^graphic\.dat$/i)&&f.sub('base',/^ui\.dat$/i)&&program(f);
-const ciel=f=>f.sub('sys',/^kidoku\.dat$/i)&&f.has(/^bg\.arc$/i)&&program(f);
+const ciel=f=>f.sub('sys',/^kidoku\.dat$/i)&&f.has(/^(?:sys|msg|bg)\.arc$/i)&&program(f);
 // 2XT and 2RM ship identical PAC2 names and MovieTexture.dll. The four trial
 // programs put their UTF-16 ProductName within the last 4 KiB. With no exact
 // version string, leave the package to the PJADV rule below.
@@ -77,7 +77,7 @@ const ENGINES=[
  {name:'Spike Chunsoft (WAD)',hook:null,test:f=>f.magic(/\.wad$/i,'AGAR')},
  {name:'Light.vn',hook:true,test:f=>f.has(/\.vndat$/i)},
  {name:'minori (PAZ)',hook:true,test:f=>f.has(/^(scr|sys)\.paz$/i)},
- {name:'Nitroplus (Diesel / NPK)',hook:null,test:f=>f.has(/^mware\.dll$/i)&&f.has(/^dx\.npk$/i)&&
+ {name:'Nitroplus (Diesel / NPK)',hook:true,test:f=>f.has(/^mware\.dll$/i)&&f.has(/^dx\.npk$/i)&&
     f.has(/^system\.npk$/i)&&f.probe(/^script\.npk$/i,npkFile)&&program(f)},
  {name:'Nitroplus (NPK)',hook:true,test:f=>f.probe(/^(script|system)\.npk$/i,npkFile)&&gameOrScripts(f)},
  // Older Nitroplus titles (装甲悪鬼村正, 沙耶の唄, スマガ…) pack scripts as nss.npa / system.npa (user report 2026-11-09).
@@ -390,7 +390,7 @@ function lunaHook(dir){if(!lunaRules)try{lunaRules=require('./lunahook-fingerpri
  const has=target=>{const parts=String(target).split(/[\\/]+/).filter(Boolean);let dirs=[dir];
   for(let i=0;i<parts.length;i++){const re=seg(parts[i]),next=[];for(const d of dirs)for(const n of list(d))if(re.test(n))next.push(path.join(d,n));if(!next.length)return false;dirs=next.slice(0,16);}return true;};
  const out=[];for(const r of lunaRules){const t=r.targets||[];const ok=r.check==='FILE'?has(t[0]):r.check==='FILE_ANY'?t.some(has):r.check==='FILE_ALL'?t.length>0&&t.every(has):false;
-  if(!ok||r.cls==='YOX'&&!yox(listing(dir))||r.cls==='Ciel'&&!ciel(listing(dir)))continue;
+  if(!ok||r.cls==='YOX'&&!yox(listing(dir)))continue;
   out.push({cls:r.cls,arch:r.arch});}
  return out;}
 module.exports={ENGINES,READERS,listing,identify,engineOf,readersFor,lunaHook};

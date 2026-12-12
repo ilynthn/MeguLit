@@ -21,7 +21,7 @@ function isLauncher(name){
  return /\.exe$/i.test(name)&&!isVersionedUpdater(name)&&!/^(?:unins|uninstall|setup|install|config|settings?|patch|update|vcredist|dxsetup|crashpad|unitycrashhandler)|(?:^|[_. -])(?:uninstall|installer|install|setup|config|settings?|patch|updater|update)(?=$|[_. -]|\d)|补丁|補丁|卸载|卸載|パッチ/i.test(stem)&&!/(?:chs|cht|cn|sc|tc|zh)patch(?=$|[_. -]|\d)/i.test(stem);
 }
 // Only a game's own executable is evidence for an engine or an appended game bundle.
-const isGameProgram=name=>isLauncher(name)&&languageHint(name)!=='zh'&&
+const isGameProgram=name=>isLauncher(name)&&!/[汉漢]化[_. -]*(?:启动器|啟動器|啓動器|launcher)/i.test(name)&&
  !/^(?:syscfg|nwjc|notification_helper|chromedriver|payload)\.exe$|(?:installer|セットアップ|インストール|修正パッチ)(?:[._ -]*\d+)*\.exe$/i.test(name);
 const executableStem=file=>path.basename(String(file||'')).replace(/\.exe$/i,'');
 const directory=file=>path.dirname(path.normalize(file)).toLowerCase();

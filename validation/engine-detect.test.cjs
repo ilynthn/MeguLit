@@ -8,6 +8,7 @@ const {gamedat}=require('./helpers/engine-fixtures-f4a.cjs');
 const registry=require('../services/original-engines/registry.cjs');
 const library=require('../core/library.cjs');
 const web=require('../services/original-engines/webbundle.cjs');
+const scenes=require('../services/original-engines/scenes.cjs');
 
 function sample(t,files){
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'engine-detect-'));
@@ -62,7 +63,8 @@ const npk=v=>Buffer.concat([Buffer.from('NPK'+v),Buffer.alloc(28)]);
 test('Diesel runtime with NPK keeps both readers, plain NPK and NPA stay separate',t=>{
  const readers=['nitroplus-n4','nitro-npk'];
  for(const [v,extra] of [[2,'particle.npk'],[3,'N4_sys.npk']]){
-  check(t,{...game,...mware,'script.npk':npk(v),[extra]:'x'},'Nitroplus (Diesel / NPK)',readers);
+  const dir=check(t,{...game,...mware,'script.npk':npk(v),[extra]:'x'},'Nitroplus (Diesel / NPK)',readers);
+  assert.equal(library.engineOf(dir).hook,true,'Diesel retains NPK hook support');
   check(t,{...game,'script.npk':npk(v)},'Nitroplus (NPK)',readers);
  }
  check(t,{...game,...mware,'script.npk':'not NPK','nss.npa':'x'},'Nitroplus (NPA)');
@@ -98,11 +100,14 @@ test('Ivory script packs use GARbro, other PKs do not',t=>{
  for(const file of ['script.pk','misc/script.pk'])check(t,{...game,[file]:'fPK '},'Ivory',['garbro']);
  check(t,{...game,'voice.pk':'fPK ','script.pk':'PK\x03\x04'},undefined);
 });
-test('Ciel requires the game beside the read-state file',t=>{
- for(const exe of ['Game.exe','Novel.exe'])check(t,{[exe]:'MZ',...files('sys/kidoku.dat','bg.arc')},'Ciel',[]);
+test('Ciel accepts system, message or background archives beside the read-state file',t=>{
+ for(const arc of ['sys.arc','msg.arc','bg.arc'])check(t,{...game,...files('sys/kidoku.dat',arc)},'Ciel',[]);
+ check(t,{'Game.exe':'MZ',...files('sys/kidoku.dat','sys.arc','msg.arc')},'Ciel',[]);
  check(t,{...game,...files('sys/kidoku.dat','Rio.arc')},'AdvHD / WillPlus');
+});
+test('Ciel stays a LunaHook candidate even without library archive evidence',t=>{
  const bare=check(t,{...game,'sys/kidoku.dat':'x'},undefined);
- assert.ok(!registry.lunaHook(bare).some(h=>h.cls==='Ciel'));
+ assert.ok(registry.lunaHook(bare).some(h=>h.cls==='Ciel'));
 });
 const regista=files('data/sn.bin','data/bg.cpk','data/sys.cpk','data/vo.cpk');
 const mvgl=files('gamedata/app_0.dx11.mvgl','gamedata/boot.json','gamedata/app_0_sound.dx11.cpk');
@@ -163,9 +168,38 @@ test('NW.js, Electron and CEF shells require actual game assets',t=>{
  check(t,{...game,'www/data/System.json':'{}','www/data/MapInfos.json':'[]'},'RPG Maker MV/MZ',['rpgmaker']);
  check(t,{...game,'package.nw':F.zip({...app,'data/scn.json':'{}'})},'HTML5 / Electron / NW.js',['html5']);
 });
+test('HTML5 reads dialogue and tracks sources even when library evidence is insufficient',t=>{
+ for(const prefix of ['','www/']){
+  const script=prefix+'js/chapter.js';
+  const dir=check(t,{...game,'package.json':'{}',[prefix+'index.html']:'<html>',[script]:'const text="今日も晴れですね。";'},undefined);
+  assert.ok(web.engines.html5.sources(dir).includes(path.join(dir,script)));
+  assert.deepEqual(scenes.read('html5',dir).flatMap(s=>s.lines),['今日も晴れですね。']);
+ }
+});
+for(const exe of ['Game_CHS.exe','游戏中文版.exe'])test(exe+' keeps engine detection for localized releases',t=>{
+ const program={[exe]:'MZ'};
+ check(t,{...program,'script.npk':npk(2)},'Nitroplus (NPK)');
+ check(t,{...program,...pencil},'PJADV');
+ check(t,{...program,'data.fpk':systemC['data.fpk']},'Interheart (FPK)');
+ check(t,{...program,...files('game.rio','game.rio.ici')},'rUGP (age)');
+ check(t,{...program,'www/js/rpg_core.js':'//'},'RPG Maker MV/MZ');
+ check(t,{...program,'js/rmmz_core.js':'//'},'RPG Maker MV/MZ');
+ check(t,{...program,'package.nw':F.zip(story)},'TyranoScript');
+ check(t,{...program,...files('index.html','package.json','data/scn.json')},'HTML5 / Electron / NW.js');
+});
+test('localized game executables can carry Tyrano and HTML5 scripts',t=>{
+ const zip=tree=>F.zip(tree,{prefix:Buffer.from('MZ')});
+ for(const runtime of ['nw.pak','nw.dll']){
+  const dir=check(t,{'Game_CHS.exe':zip(story),[runtime]:'x'},'TyranoScript');
+  assert.deepEqual(scenes.read('tyrano',dir).flatMap(s=>s.lines),['こんにちは。']);
+ }
+ const html={'index.html':'<html>','package.json':'{}','data/scn.json':'["おはようございます。"]'};
+ const dir=check(t,{'游戏中文版.exe':zip(html),'nw.dll':'x'},'HTML5 / Electron / NW.js');
+ assert.deepEqual(scenes.read('html5',dir).flatMap(s=>s.lines),['おはようございます。']);
+});
 test('a helper carrying an appended game ZIP cannot turn a tool folder into a game',t=>{
  const zip=F.zip(story,{prefix:Buffer.from('MZ')});
- for(const n of ['Setup.exe','NovelInstaller.exe','セットアップ.exe','Update.exe','Novel_patch.exe','Novel_CHS.exe','汉化启动器.exe']){
+ for(const n of ['Setup.exe','NovelInstaller.exe','セットアップ.exe','Update.exe','Novel_patch.exe','游戏汉化补丁.exe','汉化启动器.exe','遊戲漢化啟動器.exe']){
   const dir=check(t,{[n]:zip,'nw.pak':'x'},undefined);
   assert.equal(require('../services/original-engines/tyrano.cjs').isTyrano(dir),false);
   check(t,{[n]:F.zip({'scene/start.txt':'開始'},{prefix:Buffer.from('MZ')}),'nw.dll':'x'},undefined);
@@ -177,7 +211,7 @@ test('a patch, installer, translation launcher or resource directory alone is no
  check(t,files('Setup.exe','UPDATE00.INT','UPDATE01.INT'),undefined);
  check(t,files('Patch.exe','cs2confx.dll','startup.xml','update01.int'),undefined);
  check(t,files('cs2.exe','cs2conf.dll','scene.int'),'CatSystem2',['catsystem2']);
- for(const side of [{},files('setup.exe'),files('Game_patch.exe'),files('Game_CHS.exe')]){
+ for(const side of [{},files('setup.exe'),files('Game_patch.exe'),files('汉化启动器.exe')]){
   if(Object.keys(side).length)for(const layout of [systemC,pencil,{...mware,'script.npk':npk(2)},{...ages,...files('game.rio','game.rio.ici')}]){
    check(t,{...side,...layout},undefined);
   }
