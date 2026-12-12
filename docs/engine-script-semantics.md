@@ -63,6 +63,7 @@
 |`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
 |Silky's `silky`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|Silky、AI6WIN 的 0A/0B 和 AI5WIN 的 01 正文、02 系统文本，e576-silky 合成 MES，33 只压栈不分配角色|
+|codeX RScript `liar`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|[GSC 七参数 51、52、53、0E](https://github.com/TesterTesterov/gscScriptCompAndDecompiler/blob/master/gscScriptCompAndDecompiler.py)，e570-engine-readers-a 合成脚本，语音参数未确认|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AliceSoft System 3/4 `alicesoft`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -115,7 +116,6 @@
 |Kogado (HyPack) `kogado`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |LC-ScriptEngine `lcse`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|codeX RScript `liar`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`livemaker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |LÖVE `love`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Luca System `luca`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|

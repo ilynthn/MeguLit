@@ -10,7 +10,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
-  if (['systemnnn','silky','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
+  if (['systemnnn','liar','silky','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
   if (engine==='renpy') return engine;
   if (engine==='majiro') return engine;
   if (engine==='nexas') return engine;
