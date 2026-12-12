@@ -229,3 +229,50 @@ for (const [motion, focused, name] of [['no-preference', true, '轨道转着'], 
   for (let i = 0; i < 12; i++) { seen.push(await edge.evaluate(touching)); await sleep(250); }
   assert.deepEqual(seen, Array(12).fill(0), '三秒里没有一张封面压到面板上');
 });
+
+/* 2026-12-12 (user: 这个筛选栏首先放回去没有过渡动画 其次设计非常丑 很难用 必须好好优化): the panel fades and slides in and out
+   (and can be turned round mid-way), the chosen conditions sit on top as tags that remove one by one, Esc and a click outside
+   close it, the conditions are remembered, and with reduced motion it opens and closes at once. */
+test('筛选面板：展开收起有过渡，已选条件在顶部能单独移除，Esc 和点外面能关，条件记住，减少动态时不做动画', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t, WORKS);
+  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await edge.evaluate("localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
+  await until("document.querySelectorAll('#library-results [data-member-id]').length===3", '游戏库');
+  const state = () => edge.evaluate("(p=>p.hidden?'hidden':p.dataset.lfState)(document.querySelector('.lf-panel'))");
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  assert.equal(await state(), 'enter', '刚点开时先处在入场的起点');
+  await until("document.querySelector('.lf-panel').dataset.lfState==='open'", '入场');
+  const motion = JSON.parse(await edge.evaluate("JSON.stringify((s=>[s.transitionProperty,s.transitionDuration])(getComputedStyle(document.querySelector('.lf-panel'))))"));
+  assert.match(motion[0], /opacity/); assert.match(motion[0], /transform/); assert.ok(motion[1].split(',').some(d => parseFloat(d) > 0.1), '有过渡时长：' + motion[1]);
+  assert.equal(await edge.evaluate("!!document.querySelector('.lf-panel .lf-head') && !!document.querySelector('.lf-panel .lf-body .lf-tabs[aria-orientation=vertical]')"), true, '顶部汇总，左边维度');
+  await edge.evaluate("document.querySelector('[data-lf-facet=\"genres\"][data-lf-key=\"mystery\"]').click();1");
+  await until("document.querySelectorAll('#library-results [data-member-id]').length===2", '选了悬疑');
+  await edge.evaluate("document.querySelector('[data-lf-tab=\"brand\"]').click();1");
+  await edge.evaluate("document.querySelector('[data-lf-facet=\"brand\"][data-lf-key=\"p1\"]').click();1");
+  const tags = () => edge.evaluate("JSON.stringify([...document.querySelectorAll('.lf-applied .lf-tag')].map(b=>b.dataset.lfAppliedFacet+':'+b.dataset.lfAppliedKey))").then(JSON.parse);
+  assert.deepEqual(await tags(), ['genres:mystery', 'brand:p1'], '已选条件汇总成标签');
+  assert.deepEqual(JSON.parse(await edge.evaluate("localStorage.getItem('megulit-library-filters')")).genres, ['mystery'], '条件存下来');
+  await edge.evaluate("document.querySelector('.lf-tag[data-lf-applied-key=\"mystery\"]').click();1");
+  await until("document.querySelectorAll('.lf-applied .lf-tag').length===1", '移除一个标签');
+  assert.deepEqual(await tags(), ['brand:p1']);
+  assert.equal(await edge.evaluate("document.querySelector('.lf-toggle small').textContent"), '1', '漏斗按钮上是生效的条件数');
+  /* 收起：先进入退场状态，过渡结束后才藏起来；中途再点能转回来 */
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  assert.equal(await state(), 'closing', '收起先走退场过渡');
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  await until("document.querySelector('.lf-panel').dataset.lfState==='open'", '退场途中再点又展开');
+  await edge.evaluate("document.querySelector('.lf-panel [data-lf-tab]').focus();document.querySelector('.lf-panel [data-lf-tab]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));1");
+  await until("document.querySelector('.lf-panel').hidden", 'Esc 关闭');
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  await until("document.querySelector('.lf-panel').dataset.lfState==='open'", '再次展开');
+  const click = (x, y) => edge.evaluate(`(()=>{const at=document.body;for(const type of ['pointerdown','pointerup','click'])at.dispatchEvent(new (type==='click'?MouseEvent:PointerEvent)(type,{bubbles:true,clientX:${x},clientY:${y}}));return 1;})()`);
+  /* 开屏公告这类弹窗开着时点外面不关面板（不误关）；先把它们关掉 */
+  await edge.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});1");
+  await click(40, 780);
+  await until("document.querySelector('.lf-panel').hidden", '点面板外面关闭');
+  await edge.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  assert.equal(await state(), 'open', '减少动态：直接展开');
+  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  assert.equal(await state(), 'hidden', '减少动态：直接收起');
+});
