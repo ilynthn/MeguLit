@@ -30,6 +30,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
     let scripts = match engine {
         "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
+        "nexas-fields" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene_fields)?,
         "artemis" => parse_artemis(input)?,
         "catsystem2" | "catsystem2-original" => megulit_engine::catsystem2::parse(
             BufReader::new(std::fs::File::open(input)?),engine=="catsystem2-original")?,
@@ -42,6 +43,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "advhd" => megulit_engine::framed_scenes(input,megulit_engine::advhd::scene)?,
         "nscripter" => megulit_engine::nscripter::parse(BufReader::new(std::fs::File::open(input)?))?,
         "qlie" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene)?,
+        "qlie-fields" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene_fields)?,
         "renpy" => megulit_engine::renpy::parse(BufReader::new(std::fs::File::open(input)?))?,
         "reallive" => megulit_engine::reallive::parse(BufReader::new(std::fs::File::open(input)?))?,
         "malie" => megulit_engine::framed_scenes(input,megulit_engine::malie::scene)?,

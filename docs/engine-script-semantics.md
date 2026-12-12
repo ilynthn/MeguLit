@@ -42,8 +42,8 @@
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
 |YU-RIS `yuris`|✓|△|△|✓|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|YSTB 按 YSCM、WORD、RETURNCODE、es.CHAR.NAME 和标记表拆名，es.SND 和 es.SEL.SET 核验通道与按钮，yuris-runtime，OZMAFIA!!（OZMAFIA!!）1,218 个目标。0.5xx 的 VO、TXSG、SEL.GO 见 yuris-text-scenario。PSTR2 空时不拿身份槽替代显示名|
 |`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
-|`qlie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|姓名行、音轨/姓名/正文三元组、rb、n 和选择命令，qlie-runtime 和 qlie.rs 单测|
-|`nexas`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|4006f/10071、@v、@r、@n、30066/40067，nexas-runtime 和 nexas.rs 单测|
+|`qlie`|✓|△|✓|—|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|—|—|—|qlie-runtime 及 3 份 .s 摘录。^voicedir、三元组、％voice、rb/n、^select，gvar msg + scp/ts/o/p 给出窗口和文本区，pc/s/c 限等宽字号及通道无歧义色，^savetext 单列 UI|
+|`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、54 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches，另有 64 个实物脚本对照|
