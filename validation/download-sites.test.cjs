@@ -25,7 +25,9 @@ test('a site opens only after consent, only on its own hosts; consent is remembe
   const root = temp(t), opened = [];
   const service = new RemoteGames(root,{ openSite:url => opened.push(url) });
   let state = await service.handle({ operation:'sites' });
-  assert.equal(state.accepted,false); assert.equal(state.sites.every(s => s.connect === false),true,'no site file index yet: every site opens in the browser');
+  const connections = require('../services/remote-connections.cjs');
+  assert.equal(state.accepted,false);
+  for (const s of state.sites) assert.equal(s.connect,connections.siteSupported?.(s.url) === true,s.id+': connect follows the site file index backend, the rest open in the browser');
   await assert.rejects(service.handle({ operation:'site_open',site:'shinnku' }),/HOSTED_CONSENT/);
   await service.handle({ operation:'sites_consent',accepted:true });
   assert.equal((await new RemoteGames(root).handle({ operation:'sites' })).accepted,true,'remembered across restarts');

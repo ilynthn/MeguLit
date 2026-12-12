@@ -199,7 +199,7 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
     busy = true; consent.hidden = true; show('busy', t.working);
     for (const control of form.elements) control.disabled = true;
     try {
-      const saved = await call({ ...values, operation, allowHttp:approved });
+      const saved = await call({ ...values, operation, allowHttp:approved, locale });
       if (!form.isConnected) return;
       show('ok', t.connected);
       const kind = saved?.protocol && (describe?.(saved, values) || protocolName(group, saved.protocol, locale));

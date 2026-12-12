@@ -81,7 +81,7 @@ async function session(run){
 
 test('leaving 传火碑 switches home before the hall can finish loading and releases its WebGL context',{timeout:CI?400000:120000},async()=>{
  await session(async({evaluate,wait,clickHome,hallState})=>{
-  await evaluate('window.__holdBuild=true;document.querySelector("[data-route=torch]").click()');
+  await evaluate('window.__holdBuild=true;(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
   await waitForHeldBuild(wait);
   assert.equal(await evaluate(HALL_READY),false);
   assert.equal((await evaluate(hallState)).live,1);
@@ -97,7 +97,7 @@ test('leaving 传火碑 switches home before the hall can finish loading and rel
  });
 });
 
-const openHall='document.querySelector("[data-route=torch]").click()';
+const openHall='(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()';
 const hallReady='document.querySelector(".tm-canvas")?.inert === false';
 const hallResult=hallReady+' ? "3D" : document.querySelector("main #retry") ? "retry" : document.querySelector(".tm-simple") ? "list" : ""';
 
@@ -164,13 +164,13 @@ test('after ten seconds the hall still shows progress without a switch to a list
 
 test('a hall that has finished loading is kept when 传火碑 is left and shown again without a rebuild',{timeout:CI?400000:120000},async()=>{
  await session(async({evaluate,wait,clickHome,hallState})=>{
-  await evaluate('document.querySelector("[data-route=torch]").click()');
+  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
   await wait(HALL_READY);
   await clickHome();
   await wait(HOME);
   const left=await evaluate(hallState);
   assert.deepEqual({kept:left.kept,builds:left.builds,live:left.live},{kept:true,builds:1,live:1},JSON.stringify(left));
-  await evaluate('document.querySelector("[data-route=torch]").click()');
+  await evaluate('(async()=>{document.querySelector("[data-route=library]").click();for(let i=0;i<200&&!document.querySelector("#torch-entry");i++)await new Promise(r=>setTimeout(r,50));document.querySelector("#torch-entry").click();})()');
   await wait(HALL_READY);
   const back=await evaluate(hallState);
   assert.equal(back.builds,1);

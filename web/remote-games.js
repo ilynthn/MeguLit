@@ -318,7 +318,7 @@ export async function openRemoteGames({ api, invoke, locale }) {
     control.disabled = true;
     try {
       if (site.connect) {
-        const saved = await call('save', { protocol:'site-index', address:'https://' + address + '/', name:site.hosts[0], auth:'none' });
+        const saved = await call('save', { protocol:'site-index', address:'https://' + address + '/', name:site.hosts[0], auth:'none', locale });
         await sources(saved?.id);
       } else {
         await call('site_open', { site:id, host:address });
