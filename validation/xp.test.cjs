@@ -58,10 +58,15 @@ test('saving words: 10 each (+2 with an Anki card), a first-time bonus, Anki imp
  db.prepare('INSERT INTO anki_links VALUES(1,99)').run();
  settle(db,root,T0+10);
  assert.equal(kindSum(db,'word'),12);assert.equal(kindSum(db,'insight'),10);assert.equal(kindSum(db,'first'),RULES.first.word);
- assert.equal(db.prepare("SELECT section FROM learning_xp WHERE ref='w:2'").get().section,'insights');
- /* delete and restore: the same entry id, no second reward */
+ assert.equal(db.prepare("SELECT section FROM learning_xp WHERE ref='w:空|そら'").get().section,'insights');
+ /* delete and restore: no second reward */
  db.prepare('DELETE FROM vocabulary WHERE id=1').run();word.run(1,'雨','あめ',T0+50,'{}');settle(db,root,T0+60);
  assert.equal(kindSum(db,'word'),12);
+ /* deleted and saved again as a new entry (a new id): the same word, still no second reward */
+ db.prepare('DELETE FROM vocabulary WHERE id=1').run();word.run(7,'雨','あめ',T0+70,'{}');settle(db,root,T0+80);
+ assert.equal(kindSum(db,'word'),12);
+ /* the same spelling with another reading is another word */
+ word.run(8,'雨','う',T0+90,'{}');settle(db,root,T0+100);assert.equal(kindSum(db,'word'),22);
 });
 
 test('Anki: Again gives nothing, Easy one less than Good, a card counts once in 20 h, a 1-second click does not count, daily cap',t=>{
@@ -121,9 +126,16 @@ test('word steps, sentences, the line collection, a game read through, a book ch
  const {db,root}=fresh(t);settle(db,root,T0-86400);const now=(T0+10)*1000;
  assert.equal(xp.award(db,root,'wordStatus',{id:5,from:0,to:3},now).gained,3*RULES.wordStatus.xp);
  assert.equal(xp.award(db,root,'wordStatus',{id:5,from:1,to:3},now).gained,0);   /* down and up again: each step once */
+ /* the steps go with the word, not its entry: deleted and saved again under a new id, the same steps give nothing */
+ const vw=db.prepare("INSERT INTO vocabulary(id,spelling,reading,definitions,created_at,original) VALUES(?,?,?,'[]',?,'{}')");
+ vw.run(11,'星','ほし',T0);assert.equal(xp.award(db,root,'wordStatus',{id:11,from:0,to:2},now).gained,2*RULES.wordStatus.xp);
+ db.prepare('DELETE FROM vocabulary WHERE id=11').run();vw.run(12,'星','ほし',T0+5);
+ assert.equal(xp.award(db,root,'wordStatus',{id:12,from:0,to:2},now).gained,0);
  db.prepare("INSERT INTO saved_sentences(game_id,text,translation,created_at,original) VALUES(NULL,'雨が降る。','',?,'{}')").run(T0);
  db.prepare("INSERT INTO learning_album(text,title,at,game_id) VALUES('雨が降る。','x',?,NULL)").run(T0);
- const g=xp.award(db,root,'gameDone',{id:'g1'},now);assert.equal(kindSum(db,'gameDone'),RULES.gameDone.xp);assert.equal(kindSum(db,'first'),RULES.first.finish);
+ /* a game finish needs MeguLit's own record of the reading: 95 % of the script's lines and at least 30 min */
+ session(db,{at:T0-7200,seconds:RULES.gameDone.minSeconds,characters:0});db.prepare("UPDATE reading_sessions SET sentences=96 WHERE game_id='g1'").run();
+ const g=xp.award(db,root,'gameDone',{id:'g1',total:100},now);assert.equal(kindSum(db,'gameDone'),RULES.gameDone.xp);assert.equal(kindSum(db,'first'),RULES.first.finish+RULES.first.word);   /* the saved 星 is the first word */
  assert.ok(g.gained>=RULES.gameDone.xp+RULES.first.finish);
  assert.equal(kindSum(db,'sentence'),RULES.sentence.xp);assert.equal(kindSum(db,'album'),RULES.album.xp);
  const ns=db.prepare("INSERT INTO novel_reading_sessions(id,novel_id,title,format,started_at,ended_at,active_seconds,chapter_idx,percent) VALUES(?,?,?,?,?,?,?,?,?)");
@@ -132,7 +144,7 @@ test('word steps, sentences, the line collection, a game read through, a book ch
  settle(db,root,T0+3000);
  assert.equal(kindSum(db,'chapter'),RULES.chapter.xp);   /* chapter 1 had under 5 min; chapter 2 is still open */
  assert.equal(kindSum(db,'bookDone'),RULES.bookDone.xp);
- assert.equal(xp.workXp(db,root,['game:g1'])['game:g1'],RULES.gameDone.xp);
+ assert.equal(xp.workXp(db,root,['game:g1'])['game:g1'],RULES.gameDone.xp+kindSum(db,'read'));
 });
 
 test('a streak day: 10 minutes of reading; the bonus grows by the day and stops at 70',t=>{
@@ -192,4 +204,74 @@ test('settling 100 000 old reading sessions stays quick enough for a first open'
  console.log(`next settle: ${ms2.toFixed(1)} ms`);
  assert.ok(ms<15000,`first settle took ${ms} ms`);assert.ok(ms2<500,`next settle took ${ms2} ms`);
  assert.ok(total(db)>=rc.legacyXp({seconds:100000*900,characters:100000*3000}));
+});
+
+/* ---- review fixes (#2180) ---------------------------------------------------------------------------------------- */
+test('a first settle that fails never shows a lower level: the old count is the floor everywhere until it goes through',t=>{
+ const {db,root}=fresh(t);
+ session(db,{at:T0-30*86400,seconds:5*3600,characters:97100});
+ db.prepare("INSERT INTO learning_mana(kind,points,ref,at) VALUES('answer',380,'',?)").run(T0-86400);
+ const old=rc.legacyXp({seconds:5*3600,characters:97100,words:0})+380,oldLevel=rc.readerLevel({xp:old}).level;
+ xp.ensure(db);db.exec("CREATE TEMP TRIGGER no_xp BEFORE INSERT ON learning_xp BEGIN SELECT RAISE(ABORT,'disk full'); END");
+ const s=xp.state(db,root,{now:T0*1000});
+ assert.equal(s.total,old);assert.ok(s.level>=oldLevel,`shown Lv.${s.level}, before Lv.${oldLevel}`);
+ assert.equal(xp.forStats(db,root,T0*1000),old,'the profile, the board and the upload see the same floor');
+ const stats=require('../services/leaderboard.cjs').collectStats(db,new Date(T0*1000),root).stats.all;
+ assert.equal(rc.readerLevel(stats).level,s.level);
+ assert.equal(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get(),undefined,'nothing of the failed settle is kept, not even its start time');
+ db.exec('DROP TRIGGER no_xp');assert.equal(xp.settle(db,root,T0*1000+1000),true);assert.equal(total(db),old);
+});
+
+test('a grammar stage counts once, however often its lessons are unmarked and marked again, and within the day cap',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-86400);const now=T0*1000;
+ assert.equal(xp.award(db,root,'clear',{ref:'N5:te'},now).gained>=RULES.grammar.clear,true);
+ for(let i=0;i<5;i++)assert.equal(xp.award(db,root,'clear',{ref:'N5:te'},now+i).gained,0);
+ assert.equal(kindSum(db,'grammarClear'),RULES.grammar.clear);
+ assert.equal(db.prepare("SELECT grp FROM learning_xp WHERE kind='grammarClear'").get().grp,'grammar');
+ /* past the grammar cap a new stage still gives nothing more that day */
+ for(let i=0;i<200;i++)xp.award(db,root,'answer',{ref:'p'+i},now+10+i);
+ assert.equal(xp.award(db,root,'clear',{ref:'N4:tara'},now+500).gained,0);
+});
+
+test('practice counts once per lesson a day; a found example once per lesson and sentence',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-86400);const now=T0*1000;
+ assert.equal(xp.award(db,root,'practice',{ref:'n5-wa'},now).gained,RULES.grammar.practice);
+ assert.equal(xp.award(db,root,'practice',{ref:'n5-wa'},now+60e3).gained,0);
+ assert.equal(xp.award(db,root,'practice',{ref:'n5-ga'},now+120e3).gained,RULES.grammar.practice);
+ assert.equal(xp.award(db,root,'practice',{ref:'n5-wa'},now+86400e3).gained,RULES.grammar.practice,'the next day again');
+ assert.equal(xp.award(db,root,'find',{ref:'n5-wa',question:'雨が降る。'},now).gained,RULES.grammar.find);
+ assert.equal(xp.award(db,root,'find',{ref:'n5-wa',question:'雨が降る。'},now+1).gained,0);
+ assert.equal(xp.award(db,root,'find',{ref:'n5-wa',question:'空が青い。'},now+2).gained,RULES.grammar.find);
+});
+
+test('a game finish is never taken from the game\'s save: only MeguLit\'s own reading of 95 % and 30 min',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-86400);const now=T0*1000;
+ /* a downloaded all-CG save says 100 %, MeguLit saw almost nothing */
+ assert.equal(xp.gameDoneCheck(db,root,{id:'g1',total:1000,ratio:1,source:'save'}),null);
+ assert.equal(xp.award(db,root,'gameDone',{id:'g1',total:1000},now).gained,0);
+ /* skimmed: the lines went by, but in 10 minutes */
+ session(db,{at:T0-3600,seconds:600,characters:0});db.prepare("UPDATE reading_sessions SET sentences=990").run();
+ assert.equal(xp.gameDoneCheck(db,root,{id:'g1',total:1000,ratio:1}),null);
+ /* read here: 95 % of the lines over more than 30 minutes */
+ session(db,{at:T0-1800,seconds:RULES.gameDone.minSeconds,characters:0});
+ const r=xp.gameDoneCheck(db,root,{id:'g1',total:1000,ratio:.4,source:'megulit-seen'});
+ assert.ok(r&&r.gained>=RULES.gameDone.xp);assert.equal(kindSum(db,'gameDone'),RULES.gameDone.xp);
+ assert.equal(xp.gameDoneCheck(db,root,{id:'g1',total:1000,ratio:1}),null,'once');
+});
+
+test('the first settle of the app\'s store runs off the service thread; pages show the old floor meanwhile',async t=>{
+ const {openStore}=require('../services/store.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-xp-bg-'));
+ const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
+ db.prepare("INSERT INTO games(id,title) VALUES('g1','x')").run();
+ const ins=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences) VALUES(?,?,?,?,?,1)');
+ db.exec('BEGIN');for(let i=0;i<20000;i++){const at=T0-i*3000;ins.run('g1',at,at+900,900,3000);}db.exec('COMMIT');
+ const old=rc.legacyXp({seconds:20000*900,characters:20000*3000,words:0});
+ const started=process.hrtime.bigint();const s=xp.state(db,root,{now:T0*1000});const ms=Number(process.hrtime.bigint()-started)/1e6;
+ console.log(`state while the first settle runs in the background: ${ms.toFixed(0)} ms`);
+ assert.ok(xp.backfillRunning(),'the first settle went to a worker');
+ assert.equal(s.total,old,'meanwhile the old count is shown');
+ const keep=setInterval(()=>{},50);   /* the worker is unref'd: something has to keep the test's loop alive */
+ try{assert.equal(await xp.backfillRunning(),true);}finally{clearInterval(keep);}
+ const after=xp.state(db,root,{now:T0*1000+1000});
+ assert.ok(after.total>=old);assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get());
 });

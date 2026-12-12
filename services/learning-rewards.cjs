@@ -22,7 +22,7 @@ function add(db,{kind,ref='',streak=0,line=null,question=''}={},root=''){
  if(!KINDS.includes(kind))throw Error('INVALID_REWARD');
  db.exec('SAVEPOINT learning_reward');
  try{
-  ensure(db);xp.settle(db,root);const now=Math.floor(Date.now()/1000);
+  ensure(db);xp.ready(db,root);const now=Math.floor(Date.now()/1000);
   db.prepare('INSERT INTO learning_mana(kind,points,ref,at) VALUES(?,?,?,?)').run(kind,ACTIVITY[kind],String(ref).slice(0,80),now);
   let collected=false;
   if(kind==='answer'&&line&&['history','script'].includes(line.origin)&&typeof line.text==='string'&&line.text){

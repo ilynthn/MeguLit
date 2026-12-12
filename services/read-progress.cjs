@@ -62,4 +62,12 @@ function progress(root,db,id){
  return {id,engine:sc?.engine||null,total,read,ratio:total&&read!==null?Math.min(1,read/total):null,source};
 }
 
-module.exports={progress,script,lineHash,SAVE_READERS,_internal:{packHashes,unpackHashes,cacheFile}};
+/* 2026-12-12 the share of the script MeguLit itself saw read (game-read-lines), whatever the game's save says: what a
+   game finish is judged on for experience (services/xp.cjs gameReadEnough). null when the script is unknown. */
+function seenRatio(root,db,id){
+ id=String(id);const row=db.prepare('SELECT id,executable FROM games WHERE id=? AND removed_at IS NULL').get(id);if(!row)return null;
+ const sc=script(root,id,row.executable);if(!sc?.total)return null;const seen=seenSet(root,row.executable);if(!seen)return 0;
+ let n=0;for(const h of unpackHashes(sc.hashes))if(seen.has(h))n++;return Math.min(1,n/sc.total);
+}
+
+module.exports={progress,seenRatio,script,lineHash,SAVE_READERS,_internal:{packHashes,unpackHashes,cacheFile}};

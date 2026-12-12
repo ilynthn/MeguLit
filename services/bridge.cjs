@@ -555,7 +555,7 @@ async function dispatch(request,runtime=null) {
       // for a patched game. Both are lined up with the installed script; the running reader picks the change up.
       // E280: opening the dialog also looks for a Chinese patch already on this computer (never downloads anything).
       // Read-only: how much of the work is read, {total, read, ratio, source} (services/read-progress.cjs); ids for several at once.
-      case 'read_progress':{const rp=require('./read-progress.cjs'),done=p=>{/* 2026-12-12 a game read through (95 % of its script) is experience, once (services/xp.cjs) */if(p?.ratio>=require('./xp-rules.cjs').RULES.gameDone.ratio&&p.id){try{require('./xp.cjs').award(db,root,'gameDone',{id:String(p.id)});}catch(error){console.warn('xp game done',error.message);}}return p;};
+      case 'read_progress':{const rp=require('./read-progress.cjs'),done=p=>{/* 2026-12-12 a game read through is experience, once, judged on MeguLit's own reading record and never on the game's save (services/xp.cjs gameReadEnough) */if(p?.id&&p.total){try{require('./xp.cjs').gameDoneCheck(db,root,p);}catch(error){console.warn('xp game done',error.message);}}return p;};
         if(Array.isArray(request.ids))return {items:request.ids.map(i=>{try{return done(rp.progress(root,db,i));}catch(e){return {id:String(i),total:null,read:null,ratio:null,source:null,error:String(e.message||e)};}})};return done(rp.progress(root,db,request.id));}
       case 'text_source_activity':{
         const id=String(request.id),worker=require('./text-source-worker.cjs'),prefs=scriptSettings().read('translation');

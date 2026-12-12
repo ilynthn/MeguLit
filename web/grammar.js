@@ -621,13 +621,13 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
    if(why.dataset.base==null)why.dataset.base=why.innerHTML;
    if(b.dataset.ok==='1'){li.classList.add('done');b.classList.add('hit');li.querySelectorAll('.gm-jd-opt').forEach(o=>{o.disabled=true;const p=o.querySelector('.gm-jd-plain'),
     m=o.querySelector('.gm-jd-marked');if(p&&m){p.hidden=true;m.hidden=false;}});why.hidden=false;why.innerHTML=`<b class="gm-jd-yes">${esc(quote('praise')[0])}</b>`+(why.dataset.base||'');
-    fx.invert(b);fx.push(b);fx.burst(b);reward('find',{ref:point.id,anchor:b});}
+    fx.invert(b);fx.push(b);fx.burst(b);/* experience once per lesson and sentence (xp.cjs) */reward('find',{ref:point.id,question:(b.textContent||'').trim().slice(0,80),anchor:b});}
    else{b.classList.add('miss');b.disabled=true;const f=b.dataset.form;why.hidden=false;why.innerHTML=`<b class="gm-jd-no">${f?`「${esc(f)}」放在这里不自然`:'不是这个哦'}</b><span>再看看另外的选项——${esc(loc(point.gist,locale))}</span>`;
     fx.glitch(b);}}));
   root.querySelector('[data-learned]').onclick=async event=>{const on=event.currentTarget.dataset.learned==='1';try{const r=await api('grammar_learned',{point:point.id,
    learned:on});data={...(data||{}),progress:{...(data?.progress||{}),[point.id]:r}};data.completion=completion(data.progress);const lv=levelOf(point),n=on?nextAfter(data.progress,point,lv,memo.goal):null;
    if(on){const same=pointsOf(lv).filter(p=>p.group===point.group),cleared=same.every(p=>data.progress?.[p.id]?.learned);const rr=await reward(cleared?'clear':'learned',
-    {ref:point.id});const name=loc(point.title,locale).split(/\s*——\s*/)[0];stamp({kind:cleared?'clear':'praise',title:cleared?`${lv} · ${same.length} / ${same.length}`:`${name} · 掌握`,
+    /* a stage is cleared once: its level and group, not the lesson that finished it (xp.cjs) */{ref:cleared?`${lv}:${point.group}`:point.id});const name=loc(point.title,locale).split(/\s*——\s*/)[0];stamp({kind:cleared?'clear':'praise',title:cleared?`${lv} · ${same.length} / ${same.length}`:`${name} · 掌握`,
     sub:n?`下一课：${loc(n.title,locale).split(/\s*——\s*/)[0]}`:'',r:rr,esc,locale});}
    if(on)keepStep(point.id,step,STEPS.length);if(n){memo.groupOf={...(memo.groupOf||{}),[lv]:n.group};openPoint(n.id);}else renderLesson();}catch(error){toast?.(String(error?.message||error));}};
   root.querySelectorAll('[data-anki]').forEach(b=>b.onclick=async()=>{const e=real[Number(b.dataset.anki)];b.disabled=true;try{await api('grammar_anki',{point:point.id,

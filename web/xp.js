@@ -85,23 +85,25 @@ export function floatXp(anchor,gained,{locale='zh',bonus=0}={}){
  if(calm()){setTimeout(()=>el.remove(),900);return;}
  el.animate([{opacity:0,transform:'translate(-50%,4px)'},{opacity:1,transform:'translate(-50%,-10px)',offset:.25},{opacity:0,transform:'translate(-50%,-34px)'}],{duration:1100,easing:'cubic-bezier(.16,1,.3,1)'}).finished.then(()=>el.remove(),()=>el.remove());
 }
-/* the level-up moment: a quiet card over the page, the number turning over to the new level; Lv.20 (the class change)
-   gets a larger one with the way to 转职. Click or Esc closes; a plain level-up also closes by itself. */
+/* the level-up moment: a small card in the window's top-right corner (xp.css). It covers nothing and dims nothing,
+   takes no focus, and closes by itself (a class change, which carries the way to 转职, stays a little longer and waits
+   while the pointer is on it); a click on the card closes it sooner. */
 export function levelMoment(r,{locale='zh',openProfile=null}={}){
  /* 设置 → 特效 → 升级与转职动画 (the class change's own switch, now also the level-up card's) */if(!fxPref('rite').on||document.querySelector('.xp-moment'))return;
  const w=xpWords(locale),l=lang(locale),el=SCHOOLS[r.element]?r.element:'',big=r.level===SCHOOL_LEVEL&&!el,f=nf(locale);
- const card=document.createElement('div');card.className='xp-moment'+(big?' is-class':'');card.setAttribute('role','status');
+ const card=document.createElement('div');card.className='xp-moment'+(big?' is-class':'');card.setAttribute('role','status');card.setAttribute('aria-live','polite');
  card.innerHTML=`<div class="xp-moment-card"><span class="xp-moment-kicker">${plain(big?w.classUp:w.levelUp)}</span><b class="xp-moment-lv">Lv.<span>${r.level}</span></b><span class="xp-moment-rank">${plain(rankTitle(r.level,l,el))}</span><i class="xp-moment-rule" aria-hidden="true"></i>
-<small class="xp-moment-next">${r.locked?plain(classWords(l).due):plain(w.moment.next(r.level+1,f.format(Math.max(0,(r.need||0)-(r.into||0)))))}</small>${big&&openProfile?`<button type="button" class="primary xp-moment-go">${plain(w.classGo)}</button>`:''}</div>`;
- (document.querySelector('.main')||document.body).append(card);
- const close=()=>{removeEventListener('keydown',key);if(calm()){card.remove();return;}card.animate([{opacity:1},{opacity:0}],{duration:240}).finished.then(()=>card.remove(),()=>card.remove());};
- const key=e=>{if(e.key==='Escape')close();};addEventListener('keydown',key);card.addEventListener('click',e=>{if(e.target.closest('.xp-moment-go')){close();openProfile?.();return;}close();});
- if(!big)setTimeout(()=>{if(card.isConnected)close();},2800);
+<small class="xp-moment-next">${r.locked?plain(classWords(l).due):plain(w.moment.next(r.level+1,f.format(Math.max(0,(r.need||0)-(r.into||0)))))}</small>${big&&openProfile?`<button type="button" class="primary xp-moment-go" tabindex="-1">${plain(w.classGo)}</button>`:''}</div>`;
+ document.body.append(card);
+ let hover=false,due=false;
+ const close=()=>{if(!card.isConnected)return;if(calm()){card.remove();return;}card.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-6px)'}],{duration:240,easing:'ease-in'}).finished.then(()=>card.remove(),()=>card.remove());};
+ card.addEventListener('pointerenter',()=>{hover=true;});card.addEventListener('pointerleave',()=>{hover=false;if(due)close();});
+ card.addEventListener('click',e=>{if(e.target.closest('.xp-moment-go')){close();openProfile?.();return;}close();});
+ setTimeout(()=>{due=true;if(!hover)close();},big?6000:3200);
  if(calm())return;
- card.animate([{opacity:0},{opacity:1}],{duration:260,fill:'backwards'});
- card.querySelector('.xp-moment-card').animate([{opacity:0,transform:'translateY(10px) scale(.98)'},{opacity:1,transform:'none'}],{duration:520,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
- card.querySelector('.xp-moment-lv span').animate([{opacity:0,transform:'translateY(60%)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'none'}],{duration:620,delay:160,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
- card.querySelector('.xp-moment-rule').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:700,delay:260,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
+ card.querySelector('.xp-moment-card').animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
+ card.querySelector('.xp-moment-lv span').animate([{opacity:0,transform:'translateY(60%)'},{opacity:1,transform:'none'}],{duration:520,delay:120,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
+ card.querySelector('.xp-moment-rule').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:600,delay:200,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
 }
 export const lastXp=()=>lastState;
 /* after an action whose experience is settled on the service side (an Anki grade, a kana run, a review): read the

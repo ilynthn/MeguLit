@@ -108,13 +108,16 @@ function settleLookups(db,L,st){
  for(const r of rows){const o=json(r.original),work=r.game_id?'game:'+r.game_id:o.bookId?'book:'+o.bookId:null,day=dayOf(r.occurred_at);
   L.grant({kind:work?'lookup':'dict',grp:'lookup',ref:`lk:${day}:${String(r.surface).slice(0,40)}`,want:RULES.lookup.xp,at:r.occurred_at,work});st.lookup=r.id;}
 }
+const wordKey=w=>String(w.spelling||'').slice(0,60)+'|'+String(w.reading||'').slice(0,60);
 function settleWords(db,L){
  const linked=has(db,'anki_links')?db.prepare('SELECT 1 FROM anki_links WHERE word_id=?'):null;
- const rows=db.prepare("SELECT v.id,v.created_at,v.original FROM vocabulary v WHERE NOT EXISTS (SELECT 1 FROM learning_xp x WHERE x.ref='w:'||v.id) ORDER BY v.created_at,v.id").all();
+ /* one reward per word, by its spelling and reading: deleting it and saving it again earns nothing */
+ const rows=db.prepare("SELECT v.id,v.spelling,v.reading,v.created_at,v.original FROM vocabulary v WHERE NOT EXISTS (SELECT 1 FROM learning_xp x WHERE x.ref='w:'||substr(v.spelling,1,60)||'|'||substr(v.reading,1,60)) ORDER BY v.created_at,v.id").all();
  for(const r of rows){const o=json(r.original),at=Number(r.created_at)||0;
   /* a word brought in from Anki was learned there; connecting Anki has its own first-time reward */
-  if(o.origin==='anki'){L.grant({kind:'word',ref:'w:'+r.id,want:0,at});continue;}
-  const got=L.grant({kind:o.from==='reading'?'insight':'word',grp:'word',ref:'w:'+r.id,subject:'word:'+r.id,want:RULES.word.xp+(linked?.get(r.id)?RULES.word.ankiCard:0),at});
+  const ref='w:'+wordKey(r);if(L.seen(ref))continue;
+  if(o.origin==='anki'){L.grant({kind:'word',ref,want:0,at});continue;}
+  const got=L.grant({kind:o.from==='reading'?'insight':'word',grp:'word',ref,subject:'word:'+r.id,want:RULES.word.xp+(linked?.get(r.id)?RULES.word.ankiCard:0),at});
   if(got>0)firstTime(L,'word',at);}
 }
 function settleSentences(db,L){
@@ -206,9 +209,9 @@ function settle(db,root,now=Date.now()){
  if(settling)return false;settling=true;const t=nowSec(now);
  try{
   ensure(db);let st=readState(db);
-  if(!st.epoch){st={epoch:t};writeState(db,st);}
   db.exec('SAVEPOINT xp_settle');
   try{
+   if(!st.epoch)st={epoch:t};
    const L=ledger(db);
    settleReading(db,L,st,t);settleLookups(db,L,st);settleWords(db,L);settleSentences(db,L);settleAlbum(db,L);
    settleReviews(db,L,st);settleKana(root,L,t);settleGrammar(db,L,st);settleBooks(db,L);settleStreak(db,L,st,t);
@@ -224,20 +227,60 @@ function settle(db,root,now=Date.now()){
  }finally{settling=false;}
 }
 /* what the old interface counted: the old level's reading experience plus every 魔力 point */
+let legacyDepth=0;
 function legacyXp(db,root,now=Date.now()){
+ legacyDepth++;try{
  const all=require('./leaderboard.cjs').collectStats(db,new Date(now),root).stats?.all||{};
  const mana=has(db,'learning_mana')?db.prepare('SELECT COALESCE(SUM(points),0) m FROM learning_mana').get().m:0;
  return require('./reader-class.cjs').legacyXp(all)+Math.max(0,Number(mana)||0);
+ }finally{legacyDepth--;}
 }
 const totalXp=db=>db.prepare('SELECT COALESCE(SUM(points),0) n FROM learning_xp').get().n;
 /* the total for leaderboard.collectStats (stats.all.xp); nothing while a settle is itself asking for the old numbers */
-function forStats(db,root,now=Date.now()){if(settling)return null;try{settle(db,root,now);ensure(db);return totalXp(db);}catch(error){console.warn('xp total',error.message);return null;}}
+function forStats(db,root,now=Date.now()){if(settling||legacyDepth)return null;try{ready(db,root,now);return totalFor(db,root,now);}catch(error){console.warn('xp total',error.message);return null;}}
+/* the total every page shows. Until the first settle has gone through (it runs in the background, or it failed and will
+   try again), the ledger may be partial: the old count (old level + 魔力) is the floor, so nobody is shown lower. */
+function totalFor(db,root,now=Date.now()){const t=totalXp(db);if(readState(db).backfilled)return t;try{return Math.max(t,legacyXp(db,root,now));}catch{return t;}}
+/* settle before reading. The first settle goes over all of history (about 1 s for 100 000 sessions): for the app's own
+   store it runs in a worker thread with its own connection (xp-backfill.cjs), so the service keeps answering (lines,
+   pages) meanwhile; the pages show totalFor's floor until it is done. Later settles only look at what is new. */
+const path=require('node:path'),fs=require('node:fs');
+let backfill=null,backfillAt=0;
+const storeFile=root=>root?path.join(root,'data','megulit.sqlite'):'';
+function startBackfill(root){
+ if(backfill||Date.now()-backfillAt<60000)return backfill;backfillAt=Date.now();
+ backfill=new Promise(resolve=>{
+  let worker;try{worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'xp-backfill.cjs'),{workerData:{root}});}catch(error){console.warn('xp backfill',error.message);resolve(false);return;}
+  let ok=false;worker.unref();worker.on('message',m=>{ok=m?.ok===true;});worker.on('error',error=>console.warn('xp backfill',error.message));worker.on('exit',()=>resolve(ok));
+ }).finally(()=>{backfill=null;});
+ return backfill;
+}
+function ready(db,root,now=Date.now()){
+ ensure(db);if(readState(db).backfilled)return settle(db,root,now);
+ if(storeFile(root)&&fs.existsSync(storeFile(root))){startBackfill(root);return false;}
+ return settle(db,root,now);
+}
+const backfillRunning=()=>backfill;
+
+/* A game counts as read through only on MeguLit's own record, never on the game's save (a downloaded all-CG save would
+   say 100 %): at least 30 min read here, and 95 % of the script's lines either seen by MeguLit (game-read-lines) or
+   counted in its reading sessions. */
+function gameReadEnough(db,root,id,total){
+ const r=RULES.gameDone;id=String(id||'');if(!id)return false;
+ const got=db.prepare(`SELECT COALESCE(SUM(${secondsCol(db)}),0) s,COALESCE(SUM(sentences),0) n FROM reading_sessions WHERE game_id=?`).get(id);
+ if(got.s<r.minSeconds)return false;
+ if(Number(total)>0&&got.n>=r.ratio*Number(total))return true;
+ let seen=null;try{seen=root?require('./read-progress.cjs').seenRatio(root,db,id):null;}catch{}
+ return seen!=null&&seen>=r.ratio;
+}
+/* read_progress (bridge): award the finish once it is earned; nothing when already given or not yet earned */
+function gameDoneCheck(db,root,p){if(!p?.id||!p.total)return null;ensure(db);if(db.prepare('SELECT 1 FROM learning_xp WHERE ref=?').get('gd:'+p.id))return null;if(!gameReadEnough(db,root,p.id,p.total))return null;return award(db,root,'gameDone',{id:String(p.id),total:p.total});}
 
 /* ---- awards as they happen ---------------------------------------------------------------------------------------- */
 /* kind: grammar (answer / find / practice / learned / clear), reveal, wordStatus, gameDone. Returns the gain and the
    new state, with levelUp when it crossed a level. */
 function award(db,root,kind,o={},now=Date.now()){
- if(!o.presettled)settle(db,root,now);ensure(db);const t=nowSec(now),before=levelState(db,root),g=RULES.grammar;let gained=0,bonus=0;
+ if(!o.presettled)ready(db,root,now);ensure(db);const t=nowSec(now),before=levelState(db,root,now),g=RULES.grammar;let gained=0,bonus=0;
  db.exec('SAVEPOINT xp_award');
  try{
   const L=ledger(db),id=`${t}-${Math.random().toString(36).slice(2,8)}`;
@@ -246,14 +289,16 @@ function award(db,root,kind,o={},now=Date.now()){
    const streak=Number(o.streak)||0;for(const [from,b] of g.streak)if(streak>=from)bonus=b;
    gained=L.grant({kind:'grammar',grp:'grammar',ref:'ga:'+id,subject:o.question?subject:null,want:repeat?0:g.answer+bonus,at:t});if(!gained)bonus=0;
   }
-  else if(kind==='find')gained=L.grant({kind:'grammar',grp:'grammar',ref:'gf:'+id,want:g.find,at:t});
-  else if(kind==='practice')gained=L.grant({kind:'grammar',grp:'grammar',ref:'gp:'+id,want:g.practice,at:t});
+  /* an example found counts once per lesson and sentence; a practice round once per lesson and day */
+  else if(kind==='find')gained=L.grant({kind:'grammar',grp:'grammar',ref:`gf:${o.ref||''}:${String(o.question||'').slice(0,80)||dayOf(t)}`,want:g.find,at:t});
+  else if(kind==='practice')gained=L.grant({kind:'grammar',grp:'grammar',ref:`gp:${o.ref||''}:${dayOf(t)}`,want:g.practice,at:t});
   else if(kind==='learned'){gained=L.grant({kind:'grammarLearned',ref:'gl:'+o.ref,want:g.learned,at:t});if(gained)gained+=firstTime(L,'grammar',t);}
-  else if(kind==='clear')gained=L.grant({kind:'grammarClear',ref:'gc:'+o.ref,want:g.clear,at:t});
+  /* a stage (level and group, grammar.js) cleared counts once, within the grammar day's cap */
+  else if(kind==='clear')gained=L.grant({kind:'grammarClear',grp:'grammar',ref:'gc:'+o.ref,want:g.clear,at:t});
   else if(kind==='reveal')gained=L.grant({kind:'reveal',grp:'reveal',ref:'tr:'+id,want:RULES.reveal.xp,at:t,work:o.gameId?'game:'+o.gameId:null});
-  else if(kind==='wordStatus'){const from=Math.max(0,Number(o.from)||0),to=Math.min(4,Number(o.to)||0);
-   for(let s=from+1;s<=to;s++)gained+=L.grant({kind:'wordStatus',grp:'wordStatus',ref:`ws:${o.id}:${s}`,subject:'word:'+o.id,want:RULES.wordStatus.xp,at:t});}
-  else if(kind==='gameDone'){gained=L.grant({kind:'gameDone',ref:'gd:'+o.id,want:RULES.gameDone.xp,at:t,work:'game:'+o.id});if(gained)gained+=firstTime(L,'finish',t);}
+  else if(kind==='wordStatus'){const from=Math.max(0,Number(o.from)||0),to=Math.min(4,Number(o.to)||0),w=db.prepare('SELECT spelling,reading FROM vocabulary WHERE id=?').get(Number(o.id)),key=w?wordKey(w):String(o.id);
+   for(let s=from+1;s<=to;s++)gained+=L.grant({kind:'wordStatus',grp:'wordStatus',ref:`ws:${key}:${s}`,subject:'word:'+o.id,want:RULES.wordStatus.xp,at:t});}
+  else if(kind==='gameDone'){if(gameReadEnough(db,root,o.id,o.total))gained=L.grant({kind:'gameDone',ref:'gd:'+o.id,want:RULES.gameDone.xp,at:t,work:'game:'+o.id});if(gained)gained+=firstTime(L,'finish',t);}
   else throw Error('INVALID_XP_KIND');
   db.exec('RELEASE xp_award');
  }catch(error){try{db.exec('ROLLBACK TO xp_award; RELEASE xp_award');}catch{}throw error;}
@@ -263,13 +308,13 @@ function award(db,root,kind,o={},now=Date.now()){
 }
 
 /* ---- reading the state -------------------------------------------------------------------------------------------- */
-function levelState(db,root){
- const rc=require('./reader-class.cjs'),element=root?rc.read(root).element:'',xp=totalXp(db);
+function levelState(db,root,now=Date.now()){
+ const rc=require('./reader-class.cjs'),element=root?rc.read(root).element:'',xp=totalFor(db,root,now);
  return {element,...rc.readerLevel({xp},element),total:xp};
 }
 /* the level, today's experience (by section), and the given section's own today */
 function state(db,root,{section='',now=Date.now()}={}){
- settle(db,root,now);ensure(db);const t=nowSec(now),today=dayOf(t),out=levelState(db,root);
+ ready(db,root,now);ensure(db);const t=nowSec(now),today=dayOf(t),out=levelState(db,root,now);
  /* the one-time carry-over is part of the level, never of a day's experience */
  const by={};for(const r of db.prepare("SELECT section,SUM(points) n FROM learning_xp WHERE day=? AND kind<>'carry' GROUP BY section").all(today))by[r.section]=r.n;
  out.today=Object.values(by).reduce((a,b)=>a+b,0);out.todayBy=by;if(section)out.section={id:section,today:by[section==='insights'?'insights':section]||0,...sectionContext(db,root,section,t)};
@@ -291,10 +336,10 @@ function sectionContext(db,root,section,t){
  return c;
 }
 /* experience a game or a book brought */
-function workXp(db,root,works){settle(db,root);ensure(db);const q=db.prepare('SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE work=?');return Object.fromEntries((works||[]).map(w=>[w,q.get(String(w)).n]));}
+function workXp(db,root,works){ready(db,root);ensure(db);const q=db.prepare('SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE work=?');return Object.fromEntries((works||[]).map(w=>[w,q.get(String(w)).n]));}
 /* experience each game reading session brought: its share of its game's reading that day */
 function sessionXp(db,root,ids){
- settle(db,root);ensure(db);const list=(ids||[]).map(Number).filter(Number.isSafeInteger).slice(0,500);if(!list.length)return {};
+ ready(db,root);ensure(db);const list=(ids||[]).map(Number).filter(Number.isSafeInteger).slice(0,500);if(!list.length)return {};
  const col=secondsCol(db),rows=db.prepare(`SELECT id,game_id,date(started_at,'unixepoch','localtime') day,${col} s,characters c FROM reading_sessions WHERE id IN (${list.map(()=>'?').join(',')})`).all(...list);
  const dayTotal=db.prepare(`SELECT SUM(${col}) s,SUM(characters) c FROM reading_sessions WHERE game_id IS ? AND date(started_at,'unixepoch','localtime')=? AND started_at>=?`),row=db.prepare('SELECT points FROM learning_xp WHERE ref=?');
  const raw=(s,c)=>s/60*RULES.read.xpPerMinute+c/RULES.read.charsPerXp,out={};
@@ -313,4 +358,4 @@ function growth(db,root,{now=Date.now()}={}){
  const perDay=new Map(db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND kind<>'carry' GROUP BY day").all(days[0]).map(r=>[r.day,r.n]));
  return {...s,todayRows:sum(dayOf(t)),weekRows:sum(week),levelUps:ups.slice(-8).reverse(),days:days.map(day=>({day,xp:perDay.get(day)||0})),rules:RULES};
 }
-module.exports={ensure,settle,forStats,award,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};
+module.exports={ensure,settle,ready,backfillRunning,totalFor,forStats,award,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};

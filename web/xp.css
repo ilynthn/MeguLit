@@ -10,9 +10,9 @@ html:not(#u):not(#v):not(#w) body .xp-bar .xp-lv b{font-size:14px;font-weight:60
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-rank{display:inline-flex;align-items:baseline;gap:7px;font:500 15px/1.2 var(--g-serif-ja,var(--g-serif,serif));color:var(--g-t1,#f1e0d2);letter-spacing:.05em;white-space:nowrap}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-el{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter{flex:1 1 140px;min-width:110px;max-width:340px;height:4px;border-radius:2px;background:var(--xp-line);overflow:hidden}
-html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter i{display:block;height:100%;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--g-gold,#edb56e) 70%,#c8323c),var(--g-gold,#edb56e));transition:width .8s cubic-bezier(.16,1,.3,1)}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter i{display:block;height:100%;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--g-gold,#edb56e) 70%,var(--g-ember,#d05b34)),var(--g-gold,#edb56e));transition:width .8s cubic-bezier(.16,1,.3,1)}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-num{font-family:var(--u-mono,ui-monospace,monospace);font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--g-t3,#8a746b);white-space:nowrap}
-html:not(#u):not(#v):not(#w) body .xp-bar .xp-due{font:500 12px var(--g-serif,serif);font-style:normal;color:#e2685e}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-due{font:500 12px var(--g-serif,serif);font-style:normal;color:var(--g-ember,#d05b34)}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-today{white-space:nowrap;font-size:12px}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-today small{color:var(--g-t3,#8a746b);font-size:11.5px}
 html:not(#u):not(#v):not(#w) body .xp-bar .xp-today b{font-family:var(--u-mono,ui-monospace,monospace);font-weight:600;color:var(--g-gold,#edb56e);font-variant-numeric:tabular-nums}
@@ -33,23 +33,22 @@ html:not(#u):not(#v):not(#w) body .xp-slot{display:block;flex:0 0 auto;width:100
 html:not(#u):not(#v):not(#w) body .xp-slot .xp-bar{margin:4px 0 12px}
 /* gain */
 .xp-float{position:fixed;z-index:60;transform:translate(-50%,0);pointer-events:none;font:600 13px/1 var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e);padding:5px 9px;border-radius:999px;
- background:color-mix(in srgb,#120c0e 82%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 45%,transparent);white-space:nowrap}
-html[data-theme=light] .xp-float{background:color-mix(in srgb,#fffaf4 92%,transparent)}
-/* level-up moment */
-.xp-moment{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:color-mix(in srgb,#0b0709 46%,transparent);backdrop-filter:blur(3px);cursor:pointer}
-html[data-theme=light] .xp-moment{background:color-mix(in srgb,#f7efe6 50%,transparent)}
-.xp-moment-card{display:grid;justify-items:center;gap:8px;min-width:300px;padding:30px 44px 26px;border-radius:20px;text-align:center;
- background:linear-gradient(160deg,color-mix(in srgb,#2a1719 88%,transparent),color-mix(in srgb,#140c0e 92%,transparent));box-shadow:0 24px 70px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 32%,transparent);backdrop-filter:blur(14px)}
-html[data-theme=light] .xp-moment-card{background:linear-gradient(160deg,rgba(255,250,244,.94),rgba(248,238,228,.96));box-shadow:0 24px 60px rgba(80,40,30,.18),inset 0 0 0 1px rgba(154,90,28,.3)}
-.xp-moment-kicker{font:500 11px/1 var(--u-mono,ui-monospace,monospace);letter-spacing:.32em;color:var(--g-t3,#8a746b);text-transform:uppercase}
-.xp-moment-lv{font:500 58px/1 var(--g-serif,serif);letter-spacing:.02em;color:var(--g-gold,#edb56e);overflow:hidden}
+ background:color-mix(in srgb,var(--g-raise,#1d1513) 92%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 45%,transparent);white-space:nowrap}
+/* level-up moment: a small card in the top-right corner of the window. Nothing behind it is covered or dimmed, it closes
+   by itself, and a click on it closes it sooner; only the card itself takes the pointer. Surfaces and ink come
+   from the theme tokens, so both themes follow. */
+.xp-moment{position:fixed;top:72px;right:24px;z-index:70;cursor:pointer;max-width:min(320px,calc(100vw - 48px))}
+.xp-moment-card{display:grid;justify-items:start;gap:3px;min-width:220px;padding:12px 18px 12px 16px;border-radius:14px;text-align:left;
+ background:color-mix(in srgb,var(--g-raise,#1d1513) 94%,transparent);box-shadow:var(--g-shadow,0 14px 26px -12px rgba(0,0,0,.75)),inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 34%,transparent);backdrop-filter:blur(10px)}
+.xp-moment-kicker{font:500 10.5px/1.2 var(--u-mono,ui-monospace,monospace);letter-spacing:.24em;color:var(--g-t3,#8a746b);text-transform:uppercase}
+.xp-moment-lv{font:500 30px/1.05 var(--g-serif,serif);letter-spacing:.02em;color:var(--g-gold,#edb56e);overflow:hidden}
 .xp-moment-lv span{display:inline-block}
-.xp-moment-rank{font:500 19px/1.3 var(--g-serif-ja,var(--g-serif,serif));letter-spacing:.12em;color:var(--g-t1,#f1e0d2)}
-.xp-moment-rule{display:block;width:120px;height:1px;margin:6px 0 2px;background:linear-gradient(90deg,transparent,var(--g-gold,#edb56e),transparent);transform-origin:center}
-.xp-moment-next{font-size:12px;color:var(--g-t3,#8a746b)}
-.xp-moment.is-class .xp-moment-card{padding:40px 60px 32px}
-.xp-moment.is-class .xp-moment-lv{font-size:76px}
-.xp-moment-go{margin-top:12px}
+.xp-moment-rank{font:500 14px/1.3 var(--g-serif-ja,var(--g-serif,serif));letter-spacing:.08em;color:var(--g-t1,#f1e0d2)}
+.xp-moment-rule{display:block;width:100%;height:1px;margin:5px 0 3px;background:linear-gradient(90deg,var(--g-gold,#edb56e),transparent);transform-origin:left}
+.xp-moment-next{font-size:11.5px;color:var(--g-t3,#8a746b)}
+.xp-moment.is-class .xp-moment-card{box-shadow:var(--g-shadow,0 14px 26px -12px rgba(0,0,0,.75)),inset 0 0 0 1px color-mix(in srgb,var(--g-ember,#d05b34) 55%,transparent)}
+.xp-moment.is-class .xp-moment-kicker{color:var(--g-ember,#d05b34)}
+.xp-moment-go{margin-top:8px;height:28px;padding:0 14px;font-size:12px}
 /* 成长 */
 html:not(#u):not(#v):not(#w) body .xp-growth{display:grid;gap:14px;max-width:1240px;margin:0 auto;padding:6px 24px 40px}
 html:not(#u):not(#v):not(#w) body .xp-growth-head h2{margin:0 0 6px;font:500 26px/1.2 var(--g-serif,serif);color:var(--g-t1,#f1e0d2);letter-spacing:.06em}

@@ -14,7 +14,7 @@ const RULES={
  reveal:{xp:1,daily:20},                       /* opening a hidden translation in the game */
  chapter:{xp:30,minSeconds:300},               /* a book chapter left behind after at least 5 min in it */
  bookDone:{xp:300,percent:.98,minSeconds:1800},  /* read to 98 %, with at least 30 min spent in the book */
- gameDone:{xp:500,ratio:.95},                  /* 95 % of the script read, or the game's endings reached */
+ gameDone:{xp:500,ratio:.95,minSeconds:1800},  /* 95 % of the script read as MeguLit saw it (never the game's own save), and at least 30 min read here */
  anki:{ease:{1:0,2:3,3:4,4:3},synced:2,cooldownHours:20,minSeconds:2,daily:300},  /* Again gives nothing; Easy one less than Good */
  review:{xp:2,cooldownHours:20,minSeconds:3,daily:150},                           /* the built-in word review */
  kana:{xp:1,streakFrom:5,streakXp:1,minSeconds:.4,daily:150,mastered:5,row:30,lesson:20},
