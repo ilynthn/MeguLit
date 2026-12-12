@@ -286,11 +286,12 @@
   if(r.show)setTimeout(()=>whenClear(()=>{
    const state=read(),auto=r.counted!==false;
    if(state.last!==r.state.last||auto&&(state.stopped||cur))return;
-   start({auto,progress:auto?state.progress:null});
+   start({auto,progress:auto?state.progress:r.from?{step:r.from,done:[]}:null});
   }),900);
  });
  /* 再带我走一遍 from the main window (services/bridge.cjs onboarding_replay): now when a game is on, else at the next launch */
- bridge().onboardingReplay=()=>{if(live&&start())return;write(O.replay(read()));};
+ /* 2026-12-12 from a topic of the tutorial: start at that topic's step (an id of O.STEPS) */
+ bridge().onboardingReplay=step=>{const from=O.STEPS.some(s=>s.id===step)?step:'';if(live&&start({progress:from?{step:from,done:[]}:null}))return;write(O.replay(read(),from));};
  /* 教程 in the Alt+T header */
  function paintDot(){const b=document.getElementById('mg-menu-tour');if(!b)return;if(read().seen)delete b.dataset.new;else b.dataset.new='';}
  function headerButton(){const head=document.querySelector('.megulit-cn-dialog .megulit-menu-header');if(!head||head.querySelector('#mg-menu-tour'))return;

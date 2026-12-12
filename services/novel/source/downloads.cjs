@@ -17,9 +17,10 @@ const online = require('../online.cjs');
 const library = require('../library.cjs');
 const bookSite = require('./book-site.cjs');
 
+const { reasonOf } = require('./failure.cjs');
 const ACTIVE = new Set(['resolving', 'matching', 'downloading', 'importing']);
 const TERMINAL = new Set(['done', 'failed', 'canceled']);
-const KINDS = new Set(['book-site', 'syosetu', 'hosted', 'catalog', 'website']);
+const KINDS = new Set(['book-site', 'syosetu', 'hosted', 'catalog', 'website', 'aozora']);
 /* 链接只在上一次运行里有效的来源：重启后标失败，请重新搜索 */
 const SESSION_KINDS = new Set(['hosted', 'website']);
 const KEEP_FINISHED = 60;
@@ -35,6 +36,7 @@ function keyOf(request, root) {
     const { id, hash } = bookSite.bookRef(request, config);
     return ['book-site', config.origin, id, hash].join('\0');
   }
+  if (request.kind === 'aozora') return 'aozora\0' + clip(request.id, 40);
   if (request.kind === 'syosetu') return 'syosetu\0' + clip(request.id, 40);
   if (request.kind === 'hosted') return ['hosted', clip(request.libraryId, 80), clip(request.ref, 80)].join('\0');
   if (request.kind === 'website') return ['website', clip(request.siteId, 40), clip(request.bookId, 120)].join('\0');
@@ -46,10 +48,10 @@ const idOf = key => createHash('sha1').update(key).digest('hex').slice(0, 16);
 function payload(request) {
   const pick = names => Object.fromEntries(names.filter(name => request[name] != null).map(name => [name, request[name]]));
   if (request.kind === 'book-site') return pick(['kind', 'origin', 'id', 'hash', 'extension', 'title']);
-  if (request.kind === 'syosetu') return pick(['kind', 'id']);
+  if (request.kind === 'syosetu' || request.kind === 'aozora') return pick(['kind', 'id']);
   if (request.kind === 'hosted') return pick(['kind', 'libraryId', 'ref', 'title']);
   if (request.kind === 'website') return pick(['kind', 'siteId', 'bookId', 'title']);
-  return pick(['kind', 'provider', 'id', 'title', 'author', 'alternate', 'aliases', 'cover', 'url', 'isbn', 'year', 'publisher', 'intro']);
+  return pick(['kind', 'bookKind', 'provider', 'id', 'title', 'author', 'alternate', 'aliases', 'cover', 'url', 'isbn', 'year', 'publisher', 'intro']);
 }
 
 function queueFor(root) {
@@ -64,7 +66,7 @@ function queueFor(root) {
       if (!task?.id || !KINDS.has(task.request?.kind)) continue;
       if (ACTIVE.has(task.phase) || task.phase === 'queued') {
         /* 书库链接只在上次运行里有效；其余来源重新排队 */
-        if (SESSION_KINDS.has(task.request.kind)) Object.assign(task, { phase: 'failed', error: 'NOVEL_DOWNLOAD_EXPIRED', finishedAt: Date.now() });
+        if (SESSION_KINDS.has(task.request.kind)) Object.assign(task, { phase: 'failed', error: 'NOVEL_DOWNLOAD_EXPIRED', reason: 'no_content', finishedAt: Date.now() });
         else Object.assign(task, { phase: 'queued', received: 0, speed: 0, restored: true });
       }
       queue.tasks.set(task.id, task);
@@ -106,7 +108,10 @@ function start(request, ctx) {
   const key = keyOf(request, ctx.root);
   const id = idOf(key);
   const previous = queue.tasks.get(id);
-  if (previous && !['failed', 'canceled'].includes(previous.phase) && !(previous.phase === 'done' && !alive(ctx, previous.bookId))) return view(previous);
+  // 旧版本把分卷绑定到整部网文。再次点击时不能复用这个已完成任务。
+  const wrongEdition = previous?.phase === 'done' && request.kind === 'catalog' &&
+    previous.matched?.source === 'syosetu' && require('../search-all.cjs').volumeKey(request.title);
+  if (!wrongEdition && previous && !['failed', 'canceled'].includes(previous.phase) && !(previous.phase === 'done' && !alive(ctx, previous.bookId))) return view(previous);
   const task = {
     id, request: payload(request), phase: 'queued', received: 0, total: 0, speed: 0, step: '',
     title: clip(request.title || request.display?.title), author: clip(request.display?.author),
@@ -164,7 +169,7 @@ function control(request, ctx) {
     release(queue, task, 'NOVEL_DOWNLOAD_CANCELED');
     Object.assign(task, { phase: 'canceled', speed: 0, finishedAt: Date.now() });
   } else if (operation === 'retry' && ['failed', 'canceled'].includes(task.phase)) {
-    Object.assign(task, { phase: 'queued', received: 0, total: 0, error: '', finishedAt: 0 });
+    Object.assign(task, { phase: 'queued', received: 0, total: 0, error: '', reason: '', finishedAt: 0 });
   } else if (operation === 'remove' && (TERMINAL.has(task.phase) || task.phase === 'paused')) {
     queue.tasks.delete(task.id);
   }
@@ -220,7 +225,14 @@ function run(queue, task) {
     try {
       const result = await perform(task, own, update => { if (!controller.signal.aborted) progress(task, update); });
       if (controller.signal.aborted) return;
-      Object.assign(task, { phase: 'done', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
+      const book = db.prepare('SELECT title,author,chapter_count FROM novels WHERE id=?').get(result.bookId);
+      if (book) Object.assign(task, { title: book.title, author: book.author, episodes: book.chapter_count });
+      const source = result.matched?.source || task.request.kind;
+      if (result.matched || ['syosetu', 'aozora'].includes(source)) {
+        Object.assign(task, { source, sourceName: result.matched?.library || '', edition: source === 'syosetu' ? 'web' : source === 'aozora' ? 'txt' : 'hosted' });
+        if (result.matched && book) result.matched.title = book.title;
+      }
+      Object.assign(task, { phase: 'done', reason: result.wish ? result.reason || 'no_content' : '', bookId: result.bookId, duplicate: Boolean(result.duplicate), wish: Boolean(result.wish),
         matched: result.matched || null, speed: 0 });
       /* 私有书库的书不送去公开书目补全（和 novel_shelf / novel_detail 一样排除 hosted） */
       if (result.fresh && !result.private) {
@@ -229,7 +241,7 @@ function run(queue, task) {
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      Object.assign(task, { phase: 'failed', speed: 0, error: errorCode(error, task.phase === 'importing' ? 'NOVEL_PARSE_FAILED' : 'BOOK_SITE_FILE_NETWORK') });
+      Object.assign(task, { phase: 'failed', speed: 0, reason: reasonOf(error, ctx.runtime), error: errorCode(error, 'NOVEL_SOURCE_FAILED') });
     } finally {
       db.close();
       delete task.sample;
@@ -249,6 +261,7 @@ async function perform(task, ctx, report) {
     if (!book) throw Error(result.failed[0]?.error || 'NOVEL_PARSE_FAILED');
     return { bookId: book.id, duplicate: Boolean(result.skipped.length), fresh: Boolean(result.imported.length) };
   }
+  if (request.kind === 'aozora') return require('./public-books.cjs').download(request.id, ctx, report);
   if (request.kind === 'syosetu') {
     const existing = library.remoteBook(ctx.db, 'syosetu', request.id);
     if (existing) return { bookId: existing, duplicate: true };
@@ -272,11 +285,13 @@ async function perform(task, ctx, report) {
   /* 只有书目：先找正文，找到第一个就导入它，找不到作为待读书 */
   const discover = require('../discover-import.cjs');
   const found = await discover.findText(request, ctx);
-  /* 要的是哪一部 / 卷：书库里只有同一部作品的别的卷时不能拿来顶替（网文是整部作品，算对得上）；
+  ctx.signal.throwIfAborted();
+  /* 要的是哪一部 / 卷：书库里只有同一部作品的别的卷时不能拿来顶替，整部网文必须让读者另选；
      没有对得上的就作为待读书进书架，读者之后自己挂文件或换来源 */
   const { volumeKey } = require('../search-all.cjs');
   const wanted = volumeKey(request.title);
-  const best = found.items.find(item => !wanted || item.source === 'syosetu' || volumeKey(item.title) === wanted);
+  const best = found.items.find(item => !item.requiresConfirmation &&
+    (!wanted || (item.source === 'hosted' && volumeKey(item.title) === wanted)));
   if (best?.shelfId) return { bookId: best.shelfId, duplicate: true, matched: { source: best.source, title: best.title } };
   if (best) {
     const inner = await perform({ request: best.source === 'syosetu' ? { kind: 'syosetu', id: best.id }
@@ -284,7 +299,7 @@ async function perform(task, ctx, report) {
     return { ...inner, matched: { source: best.source, title: best.title, library: best.library || '' } };
   }
   report({ phase: 'importing', step: 'wish' });
-  return { ...(await discover.addWish(request, ctx)), wish: true };
+  return { ...(await discover.addWish(request, ctx)), wish: true, reason: found.reason };
 }
 
 /* 自定义网站：和发现页书页同一套（下载 → 等下载目录监视导入完成）；要登录时失败成 BOOK_SITE_AUTH，页面去登录后重试 */

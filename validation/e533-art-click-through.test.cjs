@@ -11,7 +11,13 @@ test('art-text copy is left out of the hit region and takes no pointer',()=>{
 });
 test('art translations are painted through pass regions that the pointer gate ignores',()=>{
  const interaction=read('web/reader/modules/interaction.js'),bridge=read('native/GalWindowBridge.cs');
- assert.match(interaction,/\.megulit-art-item \.megulit-art-cn[\s\S]{0,600}pass:true/);
+ /* the pass-region loop: its selector list names the art translation, and every region it adds passes the pointer on
+    (anchored on the statement itself, so other pass-through elements joining the list do not move the check) */
+ const start=interaction.indexOf("document.querySelectorAll('.megulit-art-item"),end=interaction.indexOf('pass:true});}',start);
+ assert.ok(start>=0&&end>start,'the pass-region loop over the art translations');
+ const loop=interaction.slice(start,end+'pass:true});}'.length),selectors=loop.match(/^document\.querySelectorAll\('([^']*)'\)/)[1].split(',');
+ assert.ok(selectors.includes('.megulit-art-item .megulit-art-cn'),selectors.join(','));
+ assert.match(loop,/regions\.push\(\{[^}]*pass:true\}\);\}$/);
  assert.match(bridge,/class HitRegion\{public Rect Bounds;public bool Pass;(?:public bool \w+;)*\}/);
  assert.match(bridge,/Pass=Bool\(rect,"pass"\)/);
  const gates=bridge.match(/new ReaderPointerGate\.Context\([^;]*;/g)||[];

@@ -70,7 +70,8 @@ test('startup notice opens immediately on a cold cache and updates its log in th
   const openedWithRows = [];
   Object.assign(dialog, {
     isConnected: false,
-    querySelector: selector => selector === '[data-guide-level]' ? null : elements.get(selector) || button,
+    /* the guide's own parts (its by-level list, the tutorial center) are not what this test is about: not in this stand-in */
+    querySelector: selector => selector === '[data-guide-level]' || selector === '.tut-center' ? null : elements.get(selector) || button,
     querySelectorAll: selector => selector === '.dev-notice-page' ? [{}, seed, {}] : [button],
     addEventListener() {},
     setAttribute() {},

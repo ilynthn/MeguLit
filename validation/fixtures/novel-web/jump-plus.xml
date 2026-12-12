@@ -1,0 +1,7 @@
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:giga="https://gigaviewer.com">
+  <entry><title>[1話]星の本</title><link href="https://shonenjumpplus.com/episode/1"/><giga:freeTermStartDate>2020-01-01T00:00:00Z</giga:freeTermStartDate><content type="html">星の本</content><author><name>空 明</name></author></entry>
+  <entry><title>[2話]星の本</title><link href="https://shonenjumpplus.com/episode/2"/><content type="html">星の本</content><author><name>空 明</name></author></entry>
+  <entry><title>[3話]星の本</title><link href="https://shonenjumpplus.com/episode/3"/><giga:freeTermStartDate>2099-01-01T00:00:00Z</giga:freeTermStartDate><content type="html">星の本</content><author><name>空 明</name></author></entry>
+  <entry><title>[4話]星の本</title><link href="https://shonenjumpplus.com/episode/4"/><giga:freeTermStartDate>2020-01-01T00:00:00Z</giga:freeTermStartDate><giga:freeTermEndDate>2021-01-01T00:00:00Z</giga:freeTermEndDate><content type="html">星の本</content><author><name>空 明</name></author></entry>
+  <entry><title>[5話]星の本</title><link href="https://example.invalid/episode/5"/><giga:freeTermStartDate>2020-01-01T00:00:00Z</giga:freeTermStartDate><content type="html">星の本</content><author><name>空 明</name></author></entry>
+</feed>

@@ -75,7 +75,7 @@ test('8 GB card with 5 GB free while a game runs, 32 GB memory with 18 GB free: 
  /* each layer takes its weights (4055/28 MB) and its share of the 8k KV cache (448/28 MB): (4608-600)/160.8 = 24 layers */
  assert.equal(seven.ngl,24);assert.equal(seven.ctx,8192);assert.equal(seven.ramMB,Math.ceil(4*(4055/28+16)));
  assert.match(r.reason.zh,/显存 8\.0 GB，现在剩 5\.0 GB/);assert.match(r.reason.zh,/内存 32 GB，剩 18 GB/);
- assert.match(r.reason.zh,/推荐 GalTransl v4 4B：全部放在显卡上，窗口 8k/);assert.match(r.reason.zh,/想要质量更高可以选 Sakura-GalTransl 7B：显卡放 \d+\/28 层/);
+ assert.match(r.reason.zh,/推荐 GalTransl v4 4B Q5_K_S：全部放在显卡上，窗口 8k/);assert.match(r.reason.zh,/想要质量更高可以选 Sakura-GalTransl 7B v3\.7 IQ4_XS：显卡放 \d+\/28 层/);
  assert.match(r.reason.en,/8\.0 GB of video memory, 5\.0 GB free now/);assert.match(r.reason.ja,/ビデオメモリ 8\.0 GB、いまの空き 5\.0 GB/);
  assert.equal(r.tier,'4g');assert.equal(r.cloud,false);
 });
@@ -90,7 +90,7 @@ test('no dedicated card: with plenty of memory GalTransl 4B on the CPU; with lit
 
 test('every tier: the best model and where it goes follow the free video memory',()=>{
  /* translation takes at most 8k (TRANSLATE_WINDOWS): a larger window would only take video memory from the game */
- const cases=[[16*GB,15.5*GB,'sakuragal14b','gpu',8192],[12*GB,11.5*GB,'sakuragal14b','gpu',8192],[8*GB,7.8*GB,'sakuragal7b','gpu',8192],[6*GB,5.8*GB,'galtransl4b','gpu',4096],[4*GB,3.9*GB,'galtransl4b','partial',8192]];
+ const cases=[[16*GB,15.5*GB,'sakuragal14b-q5ks','gpu',8192],[12*GB,11.5*GB,'sakuragal14b','gpu',8192],[8*GB,7.8*GB,'sakuragal7b','gpu',8192],[6*GB,5.8*GB,'galtransl4b','gpu',4096],[4*GB,3.9*GB,'galtransl4b','partial',8192]];
  for(const [vram,free,best,fits,ctx] of cases){const r=advisor.recommend(pc({vram,free:Math.round(free)}));
   assert.equal(r.best,best,vram/GB+' GB');assert.equal(r.choices[0].fits,fits,vram/GB+' GB');assert.equal(r.choices[0].ctx,ctx,vram/GB+' GB');
   const need=r.choices[0].needMB;assert.ok(need<=r.available.vramMB,'what it needs fits what is available');}
@@ -155,7 +155,7 @@ test('model_advice: the service detects this computer and recommends, through th
  assert.equal(reply.ok,true,JSON.stringify(reply.error||''));
  const data=reply.data;
  assert.equal(data.profile.sources.probe,true,'the probe compiled and ran');assert.ok(Array.isArray(data.profile.gpus));assert.ok(data.profile.ramMB>0);
- assert.equal(data.choices.length,6);for(const l of ['zh','en','ja'])assert.equal(typeof data.reason[l],'string');
+ assert.equal(data.choices.length,require('../core/local-model-catalog.cjs').MODELS.length);for(const l of ['zh','en','ja'])assert.equal(typeof data.reason[l],'string');
  await request('__shutdown');
 });
 

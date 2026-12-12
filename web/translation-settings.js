@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-export const translationKind=provider=>['google','microsoft'].includes(provider)?'free':['sakura','llamacpp','ollama','lmstudio'].includes(provider)?'local':'api';
+export const translationKind=provider=>['google','microsoft'].includes(provider)?'free':['sakura','llamacpp','ollama','lmstudio','localapi'].includes(provider)?'local':'api';
 export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
+/* 2026-12-12 连接设置 → API 地址 under a model server on this computer: what an empty field means there and what goes in it, not the
+   cloud wording (「留空使用官方地址」, a relay's address). Empty is the runtime's default address (core/engines.cjs), which the requests
+   extend with /chat/completions, so a typed address ends in /v1 */
+export const LOCAL_ADDRESS={
+ builtin:{hint:{zh:'留空用 MeguLit 自带的 llama.cpp',en:'Empty uses the llama.cpp built into MeguLit',ja:'空欄で MeguLit 内蔵の llama.cpp'},
+  help:{zh:'留空用 MeguLit 自带的；填地址则改用另一台电脑上的 llama.cpp 或 Sakura 服务',en:'Leave empty to use the one built into MeguLit; enter an address to use a llama.cpp or Sakura server on another computer instead',ja:'空欄なら MeguLit 内蔵のものを使います。アドレスを入れると、別のパソコンの llama.cpp や Sakura サーバーを使います'}},
+ ollama:{hint:{zh:'http://127.0.0.1:11434/v1',en:'http://127.0.0.1:11434/v1',ja:'http://127.0.0.1:11434/v1'},
+  help:{zh:'Ollama 在本机默认端口运行时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）',en:'Leave empty while Ollama runs on this computer on its default port; if it is on another computer or uses another port, enter its address (ending in /v1)',ja:'Ollama がこのパソコンの既定ポートで動いていれば空欄のまま。別のパソコンにある場合やポートを変えた場合はそのアドレスを入力（/v1 で終わる形）'}},
+ lmstudio:{hint:{zh:'http://127.0.0.1:1234/v1',en:'http://127.0.0.1:1234/v1',ja:'http://127.0.0.1:1234/v1'},
+  help:{zh:'LM Studio 在本机默认端口开着服务时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）',en:'Leave empty while LM Studio serves on this computer on its default port; if it is on another computer or uses another port, enter its address (ending in /v1)',ja:'LM Studio がこのパソコンの既定ポートでサーバーを動かしていれば空欄のまま。別のパソコンにある場合やポートを変えた場合はそのアドレスを入力（/v1 で終わる形）'}},
+ custom:{hint:{zh:'http://127.0.0.1:5000/v1',en:'http://127.0.0.1:5000/v1',ja:'http://127.0.0.1:5000/v1'},
+  help:{zh:'填你的 OpenAI 兼容服务的地址（以 /v1 结尾）；留空用 http://127.0.0.1:5000/v1',en:'The address of your OpenAI-compatible server (ending in /v1); empty uses http://127.0.0.1:5000/v1',ja:'OpenAI 互換サーバーのアドレス（/v1 で終わる形）。空欄なら http://127.0.0.1:5000/v1'}}};
 /* 2026-11-29 long context: what one translated line costs with the chosen context, shown under the context sliders.
    2026-12-08 (owner: 「限制 token 每家根本不一样消耗多少 你咋知道翻译句子耗费多少 token 呢」): a line is counted in characters, which
    are exact for every engine: the instructions, the line and the JSON around them, the previous lines up to the character budget
@@ -86,24 +98,15 @@ export function estimateLines(values,locale,meter=EMPTY){
 }
 export function estimateText(values,locale,meter=EMPTY){return estimateLines(values,locale,meter).join('\n');}
 export function downloadProgress(job){return job?.total>0?Math.min(job.state==='done'?100:99,Math.max(0,job.received/job.total*100)):null;}
-const ui={zh:{models:'本地翻译模型',runtime:'本地服务程序',hint:'先安装服务程序，再下载并使用模型，翻译时自动启动；也可以在下面手动启动',external:'此引擎使用你已部署的 Ollama / LM Studio 服务，请填写它的地址与模型名',
- download:'下载',install:'下载并安装',cancel:'取消下载',use:'使用此模型',installed:'已安装',idle:'未安装',downloading:'下载中',cancelled:'已取消',error:'下载失败，可重试',start:'启动本地服务',starting:'正在加载模型',
- running:'服务运行中',stop:'停止服务',source:'下载来源',approx:'约',vram:'参考显存',saved:'已选择模型',failed:'操作失败，请重试',retry:'重试',load:'正在读取本地模型状态'},en:{
- models:'Local translation models',runtime:'Local server',hint:'Install the server, then download and select a model. It starts when translating, or you can start it below',
- external:'This engine uses your Ollama / LM Studio server. Enter its URL and model name',download:'Download',install:'Download and install',cancel:'Cancel download',
- use:'Use this model',installed:'Installed',idle:'Not installed',downloading:'Downloading',cancelled:'Cancelled',error:'Download failed; retry available',start:'Start local server',
- starting:'Loading model',running:'Server running',stop:'Stop server',source:'Download source',approx:'Approx.',vram:'VRAM guide',saved:'Model selected',failed:'Operation failed; try again',
- retry:'Retry',load:'Loading local model status'},ja:{models:'ローカル翻訳モデル',runtime:'ローカルサーバー',hint:'サーバーを導入し、モデルを取得・選択してください。翻訳時に自動起動し、ここからも起動できます',
- external:'Ollama / LM Studio のサーバーを使用します。URL とモデル名を指定してください',download:'ダウンロード',install:'取得・インストール',cancel:'取得を中止',use:'このモデルを使う',installed:'導入済み',idle:'未導入',downloading:'ダウンロード中',
- cancelled:'中止済み',error:'取得失敗・再試行できます',start:'ローカルサーバーを起動',starting:'モデルを読み込み中',running:'サーバー稼働中',stop:'サーバーを停止',source:'ダウンロード元',approx:'約',vram:'VRAM の目安',saved:'モデルを選択しました',
- failed:'操作を再試行してください',retry:'再試行',load:'モデルの状態を確認中'}};
 export function configureTranslation({content,form,data,locale,api,esc,toast}){
- const w=ui[locale],provider=form.elements.namedItem('provider'),base=form.elements.namedItem('baseUrl'),model=form.elements.namedItem('model'),drafts=new Map();let kind=translationKind(provider.value);
+ const provider=form.elements.namedItem('provider'),base=form.elements.namedItem('baseUrl'),model=form.elements.namedItem('model'),drafts=new Map();let kind=translationKind(provider.value);
  /* 2026-12-07 the engine is picked from the cards of web/translation-engines.js; the local model downloads sit right under the
     connection card. Inside the form, so its radios belong to no form (form=) and its events stay out of autosave. */
- const panel=document.createElement('section');panel.className='panel local-models';panel.innerHTML=`<h2 class="panel-title">${w.models}</h2><p class="settings-help local-hint"></p><label class="download-source">${w.source}<span><label><input type="radio" form="megulit-download-source" name="download-source" value="hf" checked> Hugging Face</label> <label><input type="radio" form="megulit-download-source" name="download-source" value="mirror"> hf-mirror.com</label></span></label><div class="local-model-status">${w.load}</div>`;
-  for(const type of ['input','change'])panel.addEventListener(type,event=>event.stopPropagation());let status=null,busy=false,timer;
+ /* 2026-12-12 the second step of a local engine, the model (web/local-model-picker.js): above the connection card. Inside the form,
+    so its radios belong to no form (form=) and its events stay out of autosave. */
+ const panel=document.createElement('section');panel.className='local-models';panel.hidden=true;
  const row=name=>form.elements.namedItem(name)?.closest('.settings-row');const addressNote=document.createElement('small');addressNote.className='settings-help';
+  const baseHelp=row('baseUrl').querySelector('.setting-description .settings-help'),cloudHelp=baseHelp?.textContent||'';let cloudHint=null,external=false;
   row('baseUrl').querySelector('.setting-description').append(addressNote);
  /* 2026-11-21 模型名: known names of the engine as a datalist; the field stays free text and a saved name is kept */
  const modelList=document.createElement('datalist');modelList.id='megulit-model-list';model.after(modelList);model.setAttribute('list',modelList.id);
@@ -150,59 +153,48 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   model.value=draft?.model??meta.model??'';}showModels(Array.isArray(meta.models)?meta.models:[]);
   /* the first time, the picker is made after this runs (web/settings.js enhanceSelects): fill it once it exists */
   if(!reset)setTimeout(()=>showModels(shownNames,shownLocked),0);
-  base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl);addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
+  base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl)||!!meta.runtime&&!base.value;addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
    ja:'既定の URL を自動入力しています。通常は変更不要です'})[locale]:({zh:'当前使用自定义地址',en:'Using a custom URL',ja:'カスタム URL を使用中'})[locale];const mt=['google','microsoft','bing','deepl',
    'baiduapi','youdaoapi','tencentapi','aliyunapi','caiyunapi','xiaoniu','googleapi','yandexapi'].includes(provider.value);
-  row('baseUrl').dataset.unavailable=String(kind==='free');row('model').dataset.unavailable=String(mt);row('region').dataset.unavailable=String(provider.value!=='bing');
+  const runtime=meta.runtime||null,elsewhere=runtime==='builtin'&&(external||!isDefault&&!!base.value),where=runtime&&LOCAL_ADDRESS[runtime];
+  /* the cloud placeholder comes from web/settings-fold.js once the field is drawn; it is put back for a hosted engine */
+  if(where){if(cloudHint===null)cloudHint=base.placeholder;base.placeholder=where.hint[locale]||where.hint.zh;if(baseHelp)baseHelp.textContent=where.help[locale]||where.help.zh;}
+  else{if(cloudHint!==null)base.placeholder=cloudHint;if(baseHelp)baseHelp.textContent=cloudHelp;}
+  /* a model on this computer is chosen in the picker above; the prompt
+     format only for a runtime of the user's own (MeguLit's own server follows the model it runs). A built-in engine pointed at another
+     address is a server of the user's own: its model and, for llama.cpp, its format are typed as before */
+  row('baseUrl').dataset.unavailable=String(kind==='free');row('model').dataset.unavailable=String(mt||!!runtime&&!elsewhere);
+  if(row('localPrompt'))row('localPrompt').dataset.unavailable=String(!runtime||runtime==='builtin'&&!(elsewhere&&provider.value==='llamacpp'));row('region').dataset.unavailable=String(provider.value!=='bing');
    row('deeplTier').dataset.unavailable=String(provider.value!=='deepl');
-  for(const name of ['baseUrl','model','region','deeplTier'])row(name).hidden=row(name).dataset.unavailable==='true';
+  for(const name of ['baseUrl','model','region','deeplTier','localPrompt'])if(row(name))row(name).hidden=row(name).dataset.unavailable==='true';
   content.querySelector('.key-panel').hidden=meta.keyless===true;
-  { const any=['baseUrl','model','region','deeplTier'].some(n=>!row(n).hidden)||meta.keyless!==true;conn.dataset.empty=String(!any);conn.querySelector('.tr-conn-empty').hidden=any;
-   }panel.hidden=kind!=='local';panel.querySelector('.local-hint').textContent=managedLocal(provider.value)?w.hint:w.external;draw();localModels();
+  { const any=['baseUrl','model','region','deeplTier','localPrompt'].some(n=>row(n)&&!row(n).hidden)||meta.keyless!==true;conn.dataset.empty=String(!any);conn.querySelector('.tr-conn-empty').hidden=any;
+   }localModels();
  }
  /* v1.1.6 (user: the three tabs repeated the same rows): engine-specific rows live in one connection card under the engine
     picker and only show what the chosen engine needs; the remaining rows are the shared options below it. */
  const conn=document.createElement('section');conn.className='tr-conn';
  conn.innerHTML=`<div class="tr-conn-head">${({zh:'连接设置',en:'Connection',ja:'接続設定'})[locale]}</div><p class="tr-conn-empty settings-help">${({zh:'这个引擎不需要额外设置，直接可用',en:'This engine needs no setup',ja:'このエンジンは追加設定なしで使えます'})[locale]}</p>`;
- row('provider').after(conn);for(const name of ['baseUrl','model','region','deeplTier'])conn.append(row(name));const keyPanel=content.querySelector('.key-panel');
+ row('provider').after(conn);for(const name of ['baseUrl','model','region','deeplTier','localPrompt'])if(row(name))conn.append(row(name));const keyPanel=content.querySelector('.key-panel');
   if(keyPanel){conn.append(keyPanel);keyPanel.querySelectorAll('button:not([type])').forEach(b=>b.type='button');}
- conn.after(panel);
+ conn.before(panel);
  provider.addEventListener('change',()=>{kind=translationKind(provider.value);apply(true);});base.addEventListener('input',()=>drafts.set(provider.value,
-  {baseUrl:base.value,model:model.value}));model.addEventListener('input',()=>drafts.set(provider.value,{baseUrl:base.value,model:model.value}));apply(false);
- const bytes=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GiB':(n/1048576).toFixed(1)+' MiB';
- function card(item,runtime=false){const job=item.job,downloading=job?.state==='downloading',progress=downloadProgress(job),label=runtime?w.runtime:item.label.split('（')[0].split(' (')[0];
-  return `<div class="model-download"><div class="model-info"><strong>${esc(label)}</strong><span class="settings-help">${runtime?esc(item.version):`${w.approx} ${item.size} GB · ${w.vram} ${item.vram} GB`}</span><span class="model-state">${esc(downloading?w.downloading:job?.state==='error'?w.error:item.installed?w.installed:job?.state==='cancelled'?w.cancelled:w.idle)}</span>${downloading?`<progress ${progress===null?'':`value="${progress}" max="100"`}></progress><small>${bytes(job.received)} / ${job.total?bytes(job.total):'…'}</small>`:''}${job?.state==='error'?`<small class="model-error">${esc(job.error)}</small>`:''}</div><div class="model-actions">${downloading?`<button type="button" class="secondary" data-job="${runtime?'runtime_cancel':'model_cancel'}" data-id="${item.id||''}">${w.cancel}</button>`:!item.installed?`<button type="button" class="secondary" data-job="${runtime?'runtime_download':'model_download'}" data-id="${item.id||''}">${job?.state==='error'?w.retry:runtime?w.install:w.download}</button>`:runtime?'':`<button type="button" class="secondary" data-use="${item.id}">${w.use}</button>`}</div></div>`;
- }
- /* 2026-11-29 how MeguLit's server was started (core/local-llm.cjs plan, from the free memory): where the model runs and its window,
-    and that it had to fall back when the first try did not start */
- function placementLine(runtime){const p=runtime?.running&&runtime.placement;if(!p)return '';const k=Math.round(p.ctx/1024)+'k';
-  const where=({zh:p.ngl>=99?'全部放在显卡上':p.ngl>0?`显卡放 ${p.ngl}${p.layers?'/'+p.layers:''} 层，其余放内存`:'只用 CPU',en:p.ngl>=99?'entirely on the graphics card':p.ngl>0?`${p.ngl}${p.layers?' of '+p.layers:''} layers on the graphics card, the rest in memory`:'CPU only',ja:p.ngl>=99?'すべてグラフィックカード':p.ngl>0?`グラフィックカードに ${p.ngl}${p.layers?'/'+p.layers:''} 層、残りはメモリ`:'CPU のみ'})[locale];
-  const fell=p.fellBack?({zh:'（显存或内存不够，按较小的设置启动）',en:' (not enough memory for the first choice; started with less)',ja:'（メモリが足りないため小さい設定で起動）'})[locale]:'';
-  return `<p class="settings-help local-placement">${esc(({zh:`运行方式：${where}，窗口 ${k}`,en:`Running ${where}, ${k} window`,ja:`実行方法：${where}、コンテキスト長 ${k}`})[locale]+fell)}</p>`;}
- function draw(){if(!status)return;const target=panel.querySelector('.local-model-status'),managed=!status.runtime?.external&&managedLocal(provider.value);if(status.runtime?.external)panel.querySelector('.local-hint').textContent=w.external;target.hidden=!managed;panel.querySelector('.download-source').hidden=!managed;const adviceHost=panel.querySelector('.model-advice-host');adviceHost.hidden=!managed;adviceHost.__advice?.repaint();
-  target.innerHTML=managed?card(status.runtime,true)+placementLine(status.runtime)+`<div class="local-run-controls"><button type="button" class="secondary" data-job="local_start" ${!status.runtime.installed||!status.models.some(m=>m.installed)||busy?'disabled':''}>${status.runtime.starting?w.starting:status.runtime.running?w.running:w.start}</button>${status.runtime.running?`<button type="button" class="secondary" data-job="local_stop">${w.stop}</button>`:''}</div>`+status.models.map(item=>card(item)).join(''):'';
-  for(const button of target.querySelectorAll('[data-job]'))button.onclick=async()=>{button.disabled=true;const action=button.dataset.job;try{if(action==='local_start'){
-   busy=true;await saveCurrent();}await api(action,{id:button.dataset.id,source:panel.querySelector('[name=download-source]:checked')?.value||'hf'});await refresh();
-   }catch(error){toast(w.failed);await refresh();}finally{busy=false;draw();}};
-  for(const button of target.querySelectorAll('[data-use]'))button.onclick=async()=>{try{await useModel(button.dataset.use);toast(w.saved);}catch{toast(w.failed);}draw();};
- }
- /* choose a downloaded model: the engine that runs it, the model name, saved (also used by the "help me choose" box) */
- async function useModel(id){const next=id==='qwen3_8b'?'llamacpp':'sakura';provider.value=next;
-  provider.dispatchEvent(new Event('change',{bubbles:true}));model.value=id;showModels(shownNames,shownLocked);model.dispatchEvent(new Event('change',{bubbles:true}));await saveCurrent();}
- async function saveCurrent(){const values={};for(const field of data.fields.filter(f=>f.scope==='translation')){const input=form.elements.namedItem(field.key);
+  {baseUrl:base.value,model:model.value}));base.addEventListener('change',()=>apply(false));model.addEventListener('input',()=>drafts.set(provider.value,{baseUrl:base.value,model:model.value}));apply(false);
+ async function saveCurrent(){const values={};for(const field of data.fields.filter(f=>f.scope==='translation')){const input=form.elements.namedItem(field.key);if(!input)continue;
   values[field.key]=field.type==='boolean'?input.checked:field.type==='number'?Number(input.value):input.value;}return api('settings_save',{scope:'translation',
   values});}
- async function refresh(){if(!panel.isConnected)return;try{status=await api('model_status');if(panel.isConnected)draw();}catch{if(panel.isConnected)panel.querySelector('.local-model-status').textContent=w.failed;
-  }clearTimeout(timer);if(panel.isConnected)timer=setTimeout(refresh,1500);}
- const adviceHost=Object.assign(document.createElement('div'),{className:'model-advice-host',hidden:true});panel.querySelector('.download-source').before(adviceHost);
- /* loaded when the page is built, not with the module: the tests that read this file's helpers load it from a data: URL */
- let advice=null,gone=false;
- import('./model-advice.js').then(({mountModelAdvice})=>{if(gone||!panel.isConnected)return;advice=adviceHost.__advice=mountModelAdvice(adviceHost,{api,locale,esc,toast,
-  hooks:{getStatus:()=>status,refreshStatus:refresh,source:()=>panel.querySelector('[name=download-source]:checked')?.value||'hf',useModel}});}).catch(()=>{});
+ /* loaded when the page is built, not with the module: the tests that read this file's helpers load it from a data: URL. The runtime
+    cards (web/translation-engines.js) say what this computer has of each runtime. */
+ let picker=null,gone=false;
+ import('./local-model-picker.js').then(({mountLocalPicker,runtimeState,RUNTIME_STATE})=>{if(gone||!panel.isConnected)return;
+  picker=mountLocalPicker({form,panel,locale,esc,api,toast,providers:data.providers||{},save:saveCurrent,onChange:(runtime,found)=>{
+   const tag=content.querySelector('.tr-card[data-runtime="'+runtime+'"] .tr-card-tag'),state=runtimeState(runtime,found);if(tag&&state)tag.textContent=RUNTIME_STATE[state][locale]||RUNTIME_STATE[state].zh;},
+   /* macOS: MeguLit runs no llama-server of its own, so the built-in engines take the user's server and model like an address elsewhere */
+   onStatus:status=>{const now=!!status?.runtime?.external;if(now===external)return;external=now;const tag=content.querySelector('.tr-card[data-runtime=builtin] .tr-card-tag');if(tag)tag.textContent=now?'':RUNTIME_STATE.bundled[locale]||RUNTIME_STATE.bundled.zh;apply(false);}});}).catch(()=>{});
  const samples=memorySamples(lang=>api('game_memory_preview',{lang}));
  mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500,meter:data.contextMeter,samples});
  mountMemoryPreview({form,row:row('memoryTokens'),locale,esc,samples,providers:data.providers||{}});
- refresh();return()=>{clearTimeout(timer);gone=true;advice?.destroy();};
+ return()=>{gone=true;picker?.destroy();};
 }
 /* 2026-11-29 long context: the cost of one line under the context row, updated as the fields change, and two presets. Placed after
    the row, not inside it: a settings row is a <label>, and a button inside would become the control every click on the row acts on. */

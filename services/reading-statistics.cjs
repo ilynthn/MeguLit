@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const READ_RATE=12;
+const READ_RATE=12,XP_LINE_SECONDS=require('./xp-rules.cjs').RULES.read.lineSeconds;
 const {openStore,readJSON}=require('./store.cjs'),path=require('node:path');
 class ReadingStatistics{
  constructor(root,now=Date.now){this.root=root;this.now=now;this.session=null;this.last=null;this.translations=new Map();}
@@ -15,8 +15,9 @@ class ReadingStatistics{
   try{db=openStore(this.root);db.exec('BEGIN IMMEDIATE');if(!db.prepare('SELECT 1 FROM games WHERE id=?').get(gameId)){db.exec('ROLLBACK');this.retry=null;return false;}
    this.credit(db,ms);
    if(s&&!db.prepare('SELECT 1 FROM reading_sessions WHERE id=? AND game_id=?').get(s.id,gameId))s=null;
-   if(!s){const row=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences) VALUES(?,?,?,0,0,1)').run(gameId,at,at);s={id:Number(row.lastInsertRowid),gameId,lastAt:at,recent:[]};}
-   else db.prepare('UPDATE reading_sessions SET ended_at=?,active_seconds=active_seconds+?,sentences=sentences+1 WHERE id=?').run(at,Math.min(180,at-s.lastAt),s.id);
+   if(!s){const row=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences,xp_seconds) VALUES(?,?,?,0,0,1,0)').run(gameId,at,at);s={id:Number(row.lastInsertRowid),gameId,lastAt:at,recent:[]};}
+   /* xp_seconds: the same time with each line capped at XP_LINE_SECONDS, for experience (services/xp.cjs) */
+   else db.prepare('UPDATE reading_sessions SET ended_at=?,active_seconds=active_seconds+?,xp_seconds=COALESCE(xp_seconds,0)+?,sentences=sentences+1 WHERE id=?').run(at,Math.min(180,at-s.lastAt),Math.min(XP_LINE_SECONDS,at-s.lastAt),s.id);
    db.prepare('INSERT INTO reading_events(session_id,game_id,text,read_at,original) VALUES(?,?,?,?,?)').run(s.id,gameId,text.slice(0,4000),at,JSON.stringify((t=>t?{translation:t.value,translationSource:t.source}:{translation:''})(this.translations.get(gameId+':'+clean))));db.exec('COMMIT');this.retry=null;this.last=key;s.lastAt=at;this.pending={sessionId:s.id,chars:[...clean].length,shownAt:ms};s.recent.push(clean);s.recent=s.recent.slice(-40);this.session=s;return true;
   }catch(error){if(this.pending)this.pending.endedAt??=ms;if(db?.isTransaction)db.exec('ROLLBACK');throw error;}finally{db?.close();}
  }

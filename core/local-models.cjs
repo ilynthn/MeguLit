@@ -6,6 +6,7 @@
    - LM Studio: GET /api/v0/models (each with state loaded / not-loaded), else /v1/models
    - llama-server and others: GET /v1/models (the file it runs)
    Only addresses on this computer are asked; nothing goes elsewhere. */
+const fs=require('node:fs'),path=require('node:path');
 const {isLocalBase,normalizeBase}=require('./providers.cjs');
 
 async function json(fetcher,url){
@@ -22,7 +23,9 @@ async function list(fetcher,{provider,baseUrl}){
  try{
   if(provider==='ollama'||/:11434$/.test(origin)){
    const tags=await json(fetcher,origin+'/api/tags');let ps=null;try{ps=await json(fetcher,origin+'/api/ps');}catch{}
-   return {local:true,reachable:true,origin,models:names(tags?.models),loaded:names(ps?.models)[0]||''};
+   /* the file size of each model, for 能跑 / 勉强 / 不够 (services/runtime.cjs local_models) */
+   const sizes={};for(const m of Array.isArray(tags?.models)?tags.models:[]){const n=typeof m?.name==='string'?m.name.slice(0,200):'';if(n&&Number(m.size)>0)sizes[n]=Math.round(Number(m.size)/1048576);}
+   return {local:true,reachable:true,origin,models:names(tags?.models),loaded:names(ps?.models)[0]||'',...(Object.keys(sizes).length?{sizes}:{})};
   }
   if(provider==='lmstudio'||/:1234$/.test(origin)){
    try{const v=await json(fetcher,origin+'/api/v0/models');const all=(v?.data||[]).filter(m=>!m.type||m.type==='llm'||m.type==='vlm');
@@ -35,4 +38,16 @@ async function list(fetcher,{provider,baseUrl}){
  }catch{return {local:true,reachable:false,origin,models:[],loaded:''};}
 }
 
-module.exports={list};
+/* 2026-12-12 whether Ollama or LM Studio is installed on this computer, for the picker's install guide: where their installers put
+   them. null: a system where this is not known. Read here only; the paths go nowhere. */
+function installedApp(provider,{env=process.env,exists=fs.existsSync,platform=process.platform}={}){
+ const at=(...parts)=>parts.every(Boolean)?path.join(...parts):'';
+ const places=platform==='win32'?{
+  ollama:[at(env.LOCALAPPDATA,'Programs','Ollama','ollama.exe'),at(env.ProgramFiles,'Ollama','ollama.exe')],
+  lmstudio:[at(env.LOCALAPPDATA,'Programs','LM Studio','LM Studio.exe'),at(env.LOCALAPPDATA,'Programs','lm-studio','LM Studio.exe'),at(env.USERPROFILE,'.lmstudio','bin','lms.exe')]}
+  :platform==='darwin'?{ollama:['/Applications/Ollama.app'],lmstudio:['/Applications/LM Studio.app']}:{};
+ const list=places[provider];if(!list)return null;
+ return list.some(p=>p&&exists(p));
+}
+
+module.exports={list,installedApp};

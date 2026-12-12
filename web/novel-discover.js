@@ -4,6 +4,8 @@ import { styleSourceSettings } from './novel-source-look.js';
 import { bookStorageError, bookStorageMessages } from './novel-i18n.js';
 import { importDialog } from './novel-import-dialog.js';
 import { withLibraryConsent } from './novel-hosted.js';
+import { acquireLabels } from './novel-acquire.js';
+import { bindFailureActions, failureHtml } from './novel-failure.js';
 
 const messages = {
   zh: {
@@ -52,7 +54,6 @@ const messages = {
       adding: '正在加入书架…', readingToc: '正在读取目录…', added: '已加入书架', addedText: '已经放进书架，现在就能在 MeguLit 里读。',
       wishAdded: '已作为待读书放进书架。这本书还没有正文，可以导入已下载的文件。', attach: '导入已下载文件', shelf: '去书架查看', onShelf: '已在书架',
       syosetu: '成为小说家吧', hosted: name => '我的书库 · ' + name, episodes: n => `${n} 话`, finished: '完结', ongoing: '连载中', short: '短篇',
-      failed: { syosetu: '成为小说家吧没连上，这次没搜它（可在书源设置里填代理）。', hosted: name => `我的书库「${name}」没读到。` },
       addFailed: '没能加入书架：', downloading: '正在下载，进度在书页上。' },
   },
   ja: {
@@ -100,7 +101,6 @@ const messages = {
       adding: '本棚に追加しています…', readingToc: '目次を読み込んでいます…', added: '本棚に追加しました', addedText: '本棚に追加しました。すぐ MeguLit で読めます。',
       wishAdded: '読みたい本として本棚に置きました。本文はまだないので、ダウンロード済みのファイルを追加できます。', attach: 'ダウンロード済みファイルを追加', shelf: '本棚で見る', onShelf: '本棚にあります',
       syosetu: '小説家になろう', hosted: name => 'マイライブラリ · ' + name, episodes: n => `${n} 話`, finished: '完結', ongoing: '連載中', short: '短編',
-      failed: { syosetu: '小説家になろうに接続できなかったため、今回は検索していません（書籍ソース設定でプロキシを入力できます）。', hosted: name => `マイライブラリ「${name}」を読み込めませんでした。` },
       addFailed: '本棚に追加できませんでした：', downloading: 'ダウンロード中です。進み具合は書籍ページに表示されます。' },
   },
   en: {
@@ -149,7 +149,6 @@ const messages = {
       adding: 'Adding to your shelf…', readingToc: 'Reading the contents…', added: 'Added to your shelf', addedText: 'It is on your shelf and ready to read in MeguLit.',
       wishAdded: 'Added to your shelf to read later. It has no text yet; you can import a downloaded file.', attach: 'Import a downloaded file', shelf: 'View on shelf', onShelf: 'On your shelf',
       syosetu: 'Syosetu', hosted: name => 'My libraries · ' + name, episodes: n => `${n} episodes`, finished: 'Finished', ongoing: 'Ongoing', short: 'Short story',
-      failed: { syosetu: 'Syosetu could not be reached, so it was not searched this time (you can set a proxy in Book source settings).', hosted: name => `Could not read the library “${name}”.` },
       addFailed: 'Could not add it to your shelf: ', downloading: 'Downloading. Progress is shown on the book page.' },
   },
 };
@@ -252,7 +251,7 @@ const activePhases = new Set(['queued', 'resolving', 'downloading', 'importing']
 /* 书页：主按钮「导入书架」→ 确认弹窗 → 进书架 → 在 MeguLit 里读。原站降为一行小链接。
    能直接下载的（自定义书源的 PDF / EPUB、网页书源）确认后照旧下载导入，进度在书页上；
    只有书目的（图书目录），确认弹窗里先到现有书源找正文（novel_text_find），选一个导入；都没有就作为待读书进书架。 */
-export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead }) {
+export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, signal, backButton, onBack, onLocal, onSettings, onImported, onRead, toast }) {
   const { origin, catalog, provider, website, book: initialBook, preview, proxiedCovers } = selection;
   const f = w.flow;
   const ref = { origin, id: initialBook.id, hash: initialBook.hash };
@@ -436,23 +435,27 @@ export function paintDiscoveryDetail(host, { selection, api, esc, w, locale, sig
     dialog.busy(f.finding);
     let found;
     try {
-      found = await api('novel_text_find', { title: book.title, author: book.author, alternate: book.alternate, aliases: book.aliases });
+      found = await api('novel_text_find', { title: book.title, author: book.author, alternate: book.alternate, aliases: book.aliases, bookKind: book.kind });
     } catch (error) {
-      found = { items: [], failures: [{ source: 'syosetu', error: error.message }] };
+      found = { items: [], failures: [{ source: 'syosetu', error: error.message, reason: 'network' }] };
     }
     if (!dialog.open || signal.aborted) return;
     const items = found.items || [];
-    const notes = (found.failures || []).map(item => item.source === 'hosted' ? f.failed.hosted(item.library || '') : f.failed.syosetu);
+    /* 分卷书目找到的整部网文（requiresConfirmation）不默认选中：以前默认选第一个，点哪一卷都导入同一部几百话的网文 */
+    const preferred = items.findIndex(item => !item.requiresConfirmation);
+    const whole = acquireLabels(locale).notThisVolume;
+    const reasons = [...new Set((found.failures || []).map(item => item.reason).filter(Boolean))];
     const facts = item => item.source === 'syosetu'
       ? [f.syosetu, item.author, item.short ? f.short : item.episodes ? f.episodes(item.episodes) : '', item.finished === true ? f.finished : item.finished === false ? f.ongoing : '', item.shelfId ? f.onShelf : '']
       : [f.hosted(item.library), item.author];
-    const option = (value, title, detail, checked) => `<label class="nv-import-option"><input type="radio" name="nv-import-source" value="${value}" ${checked ? 'checked' : ''}>
-      <span><strong>${esc(title)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span></label>`;
+    const option = (value, title, detail, checked, warning = '') => `<label class="nv-import-option${warning ? ' nv-acq-whole' : ''}"><input type="radio" name="nv-import-source" value="${value}" ${checked ? 'checked' : ''}>
+      <span><strong>${esc(title)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}${warning ? `<em class="nv-acq-warn">${esc(warning)}</em>` : ''}</span></label>`;
     const body = dialog.body(`${items.length ? `<p>${esc(f.found)}</p><div class="nv-import-options" role="radiogroup">
-        ${items.map((item, i) => option(i, item.title, facts(item).filter(Boolean).join(' · '), i === 0)).join('')}
-        ${option('wish', f.wishOption, '', false)}</div>`
+        ${items.map((item, i) => option(i, item.title, facts(item).filter(Boolean).join(' · '), i === preferred, item.requiresConfirmation ? whole(book.title) : '')).join('')}
+        ${option('wish', f.wishOption, '', preferred < 0)}</div>`
       : `<p>${esc(f.none)}</p><p class="rc-note">${esc(f.wishText)}</p>`}
-      ${notes.map(note => `<p class="rc-hint">${esc(note)}</p>`).join('')}`);
+      ${reasons.map(reason => failureHtml({ reason, locale, esc, compact: true, skip: ['retry', 'switch'] })).join('')}`);
+    bindFailureActions(body, { api, locale, esc, toast, openSettings: onSettings && (() => onSettings()) });
     dialog.actions([{ label: f.cancel, dismiss: true }, {
       id: 'confirm', label: items.length ? f.confirm : f.addWish, primary: true,
       run: () => {

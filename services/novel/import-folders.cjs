@@ -50,6 +50,8 @@ async function scan(root, inputs) {
         files.push({ path: file, name, kind: 'comic', size, stamp: signature.digest('hex') });
       }
       for (const item of items) {
+        /* 点开头的是隐藏文件和临时链接（如解压时的 .megulit-tar-*），不当成书 */
+        if (item.name.startsWith('.')) continue;
         if (item.isDirectory() || (item.isFile() && library.kindOf(path.extname(item.name).toLowerCase()))) await walk(path.join(file, item.name));
       }
     } else if (stat.isFile()) {
@@ -74,7 +76,7 @@ async function scanSelection(root, { folder, paths }) {
 async function importBooks(ctx, paths, options) {
   const library = require('./library.cjs');
   const { root, db, runtime } = ctx;
-  const result = await library.importFiles(root, db, paths, options);
+  const result = await library.importFiles(root, db, paths, { ...options, runtime });
   const ids = result.imported.map(book => book.id);
   require('./online.cjs').schedule(root, runtime, ids);
   const incoming = new Set(ids);

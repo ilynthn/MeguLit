@@ -331,7 +331,7 @@ test('fetch routes: proxy → direct → relay → mirror, every attempt reporte
   const site = { id: 'syosetu', routes: ['proxy', 'direct', 'relay', 'mirror'], gap: 1000 };
   const calls = [];
   const timeout = async (url, options) => { calls.push(options.proxy || 'direct'); throw Object.assign(Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); };
-  const none = createFetcher({ transport: timeout, sleep: async () => {} });
+  const none = createFetcher({ relay: { enabled: false }, transport: timeout, sleep: async () => {} });
   await assert.rejects(none.get('https://ncode.syosetu.com/n4830bu/', { site }), error => {
     assert.equal(error.message, 'WEBNOVEL_UNREACHABLE');
     assert.deepEqual(error.attempts, [
@@ -339,7 +339,7 @@ test('fetch routes: proxy → direct → relay → mirror, every attempt reporte
       { route: 'relay', state: 'skipped', reason: 'not-deployed' }, { route: 'mirror', state: 'skipped', reason: 'none-approved' }]);
     return true;
   });
-  assert.deepEqual(calls, ['direct'], 'the relay and third-party mirrors are not contacted while they are not approved');
+  assert.deepEqual(calls, ['direct'], 'the relay and third-party mirrors are not contacted when explicitly disabled');
 
   /* 用户填了代理：先走代理 */
   const viaProxy = createFetcher({ proxy: 'http://127.0.0.1:7890', sleep: async () => {},

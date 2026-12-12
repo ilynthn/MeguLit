@@ -2,7 +2,7 @@
 /* 2026-11-27 新手引导 (user: 「用户第一次使用的话 进游戏之后先像其他游戏教程那样分几步去教用户胶囊/alt+t菜单是怎么使用 并且如何个性化文本的几步教程
    每一步都附带简洁高效的介绍文本… 也加入一个跳过教程按钮… 一共显示五次… 以后就配图就行了」).
    One owner for the tour: its steps (text, picture, what each step points at in the game and what the user does there) and the launch count.
-   Read by the in-game tour (web/reader/modules/onboarding.js) and the illustrated tutorial page (web/onboarding-gallery.js).
+   Read by the in-game tour (web/reader/modules/onboarding.js); the tutorial center (web/tutorial-center.js) uses fill and hotkey.
    Hotkey names come from window.MeguLitHotkeys.label (web/hotkey-label.js), never written into the text. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else if(root)root.MeguLitOnboarding=api;})(typeof window==='object'?window:typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
@@ -158,7 +158,9 @@
   const progress=o.progress;
   const saved=progress&&STEPS.some(s=>s.id===progress.step)
    ?{progress:{step:progress.step,done:STEPS.filter(s=>Array.isArray(progress.done)&&progress.done.includes(s.id)).map(s=>s.id)}}:{};
-  return {...saved,shown,stopped:o.stopped===true,last:typeof o.last==='string'?o.last.slice(0,120):'',replay:o.replay===true,seen:o.seen===true};
+  return {...saved,shown,stopped:o.stopped===true,last:typeof o.last==='string'?o.last.slice(0,120):'',replay:o.replay===true,seen:o.seen===true,
+  /* 2026-12-12 a replay asked for from one topic of the tutorial starts at that topic's step (web/tutorial-catalog.js game) */
+  ...(o.replay===true&&STEPS.some(s=>s.id===o.from)?{from:o.from}:{})};
  }
  /* A launch counts once however many status updates carry it (identity = game process id + start time, game-style-sync.cjs).
     The first LIMIT launches show the tour; skipping or finishing it stops it at once; a replay asked for from the menu or the main window
@@ -167,7 +169,7 @@
   const state=clean(value),id=String(identity||'');
   if(!id||id===state.last)return {state,show:false};
   const next={...state,last:id.slice(0,120)};
-  if(state.replay)return {state:{...next,replay:false},show:true,counted:false};
+  if(state.replay){const {from,...rest}=next;return {state:{...rest,replay:false},show:true,counted:false,from:from||''};}
   if(!state.stopped&&state.progress)return {state:next,show:true};
   if(state.stopped||state.shown>=LIMIT)return {state:next,show:false};
   return {state:{...next,shown:state.shown+1},show:true,counted:true};
@@ -175,6 +177,6 @@
  const stop=value=>clean({...clean(value),progress:null,stopped:true,replay:false,seen:true});
  /* the red dot on the 教程 buttons goes once the tour has been on screen */
  const seen=value=>({...clean(value),seen:true});
- const replay=value=>({...clean(value),replay:true});
+ const replay=(value,from='')=>clean({...clean(value),replay:true,from});
  return {KEY,LIMIT,STEPS,CHAPTERS,PAGES,TEXT,words,image,fill,step,chapter,clean,launch,stop,replay,seen,hotkey};
 });

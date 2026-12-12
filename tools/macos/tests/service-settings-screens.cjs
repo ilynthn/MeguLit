@@ -54,7 +54,13 @@ async function capture(repo, out) {
           api, invoke:async (_, args) => api(args.request.action), locale:'zh',
           text:{settings:'设置'}, esc:String, toast:()=>{}, heading:()=>'<div class="page-tools"></div>',
           isCurrent:()=>true, onSaved:async()=>{}});
-        const element = document.querySelector(${JSON.stringify(section === 'anki' ? '.anki-tools' : '.local-hint')});
+        /* the local model step (web/local-model-picker.js) is drawn once its module has loaded, after renderSettings returns */
+        const selector = ${JSON.stringify(section === 'anki' ? '.anki-tools' : '.local-hint')}, deadline = Date.now() + 10000;
+        let element;
+        while (!(element = document.querySelector(selector))) {
+          if (Date.now() > deadline) throw new Error(selector + ' was not drawn');
+          await new Promise(r => setTimeout(r, 50));
+        }
         element.scrollIntoView({block:'center'});
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       })()`);

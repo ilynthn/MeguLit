@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-12 经验 (web/xp.js): the level bar each learning tab carries, the floating gain, the level-up moment and the
+   成长 page. Quiet, in the profile card's language (gold Lv, serif rank, a thin bar); colours from the shared theme
+   tokens, so the light theme follows without new global variables. */
+html:not(#u):not(#v):not(#w) body .xp-bar{--xp-line:color-mix(in srgb,var(--g-t3,#8a746b) 28%,transparent);display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:0 0 14px;padding:10px 16px;border-radius:12px;
+ background:color-mix(in srgb,var(--g-t1,#f1e0d2) 4%,transparent);box-shadow:inset 0 0 0 1px var(--xp-line);color:var(--g-t2,#c3ab9c);font-size:13px;line-height:1.3;min-width:0}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-lv{font-family:var(--u-mono,ui-monospace,monospace);font-size:11px;letter-spacing:.12em;color:var(--g-gold,#edb56e);padding:3px 8px;border-radius:6px;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--g-gold,#edb56e) 18%,transparent),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 38%,transparent);white-space:nowrap}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-lv b{font-size:14px;font-weight:600;margin-left:1px}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-rank{display:inline-flex;align-items:baseline;gap:7px;font:500 15px/1.2 var(--g-serif-ja,var(--g-serif,serif));color:var(--g-t1,#f1e0d2);letter-spacing:.05em;white-space:nowrap}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-el{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent)}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter{flex:1 1 140px;min-width:110px;max-width:340px;height:4px;border-radius:2px;background:var(--xp-line);overflow:hidden}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter i{display:block;height:100%;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--g-gold,#edb56e) 70%,var(--g-ember,#d05b34)),var(--g-gold,#edb56e));transition:width .8s cubic-bezier(.16,1,.3,1)}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-num{font-family:var(--u-mono,ui-monospace,monospace);font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--g-t3,#8a746b);white-space:nowrap}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-due{font:500 12px var(--g-serif,serif);font-style:normal;color:var(--g-ember,#d05b34)}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-today{white-space:nowrap;font-size:12px}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-today small{color:var(--g-t3,#8a746b);font-size:11.5px}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-today b{font-family:var(--u-mono,ui-monospace,monospace);font-weight:600;color:var(--g-gold,#edb56e);font-variant-numeric:tabular-nums}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-full{margin-left:4px;color:var(--g-t3,#8a746b)}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-ctx{font-size:12px;color:var(--g-t2,#c3ab9c);padding-left:12px;border-left:1px solid var(--xp-line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-more,html:not(#u):not(#v):not(#w) body .xp-bar .xp-chip{margin-left:auto;height:28px;padding:0 12px;border-radius:999px;border:0;background:none;
+ box-shadow:inset 0 0 0 1px var(--xp-line);color:var(--g-t2,#c3ab9c);font:500 12px/1 var(--g-serif,serif);cursor:pointer;white-space:nowrap;transition:box-shadow .2s,color .2s}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-chip{margin-left:0}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-chip+.xp-more{margin-left:0}
+html:not(#u):not(#v):not(#w) body .xp-bar .xp-chip b{margin-left:6px;font-family:var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body .xp-bar :is(.xp-more,.xp-chip):hover{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 60%,transparent);color:var(--g-t1,#f1e0d2)}
+html:not(#u):not(#v):not(#w) body .xp-bar.is-compact{padding:6px 12px;gap:6px 10px;margin:0}
+html:not(#u):not(#v):not(#w) body .xp-bar.is-compact .xp-rank{font-size:13px}
+html:not(#u):not(#v):not(#w) body .xp-bar.is-compact .xp-meter{flex-basis:80px;min-width:60px}
+/* the bar sitting on a learning tab (app.js mounts it above the tab's own content) */
+html:not(#u):not(#v):not(#w) body .xp-slot:empty{display:none}
+html:not(#u):not(#v):not(#w) body .xp-slot{display:block;flex:0 0 auto;width:100%;box-sizing:border-box;min-height:0;max-width:1288px;margin:0 auto;padding:0 24px}
+html:not(#u):not(#v):not(#w) body .xp-slot .xp-bar{margin:4px 0 12px}
+/* gain */
+.xp-float{position:fixed;z-index:60;transform:translate(-50%,0);pointer-events:none;font:600 13px/1 var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e);padding:5px 9px;border-radius:999px;
+ background:color-mix(in srgb,var(--g-raise,#1d1513) 92%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 45%,transparent);white-space:nowrap}
+/* level-up moment: a small card in the top-right corner of the window. Nothing behind it is covered or dimmed, it closes
+   by itself, and a click on it closes it sooner; only the card itself takes the pointer. Surfaces and ink come
+   from the theme tokens, so both themes follow. */
+.xp-moment{position:fixed;top:72px;right:24px;z-index:70;cursor:pointer;max-width:min(320px,calc(100vw - 48px))}
+.xp-moment-card{display:grid;justify-items:start;gap:3px;min-width:220px;padding:12px 18px 12px 16px;border-radius:14px;text-align:left;
+ background:color-mix(in srgb,var(--g-raise,#1d1513) 94%,transparent);box-shadow:var(--g-shadow,0 14px 26px -12px rgba(0,0,0,.75)),inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 34%,transparent);backdrop-filter:blur(10px)}
+.xp-moment-kicker{font:500 10.5px/1.2 var(--u-mono,ui-monospace,monospace);letter-spacing:.24em;color:var(--g-t3,#8a746b);text-transform:uppercase}
+.xp-moment-lv{font:500 30px/1.05 var(--g-serif,serif);letter-spacing:.02em;color:var(--g-gold,#edb56e);overflow:hidden}
+.xp-moment-lv span{display:inline-block}
+.xp-moment-rank{font:500 14px/1.3 var(--g-serif-ja,var(--g-serif,serif));letter-spacing:.08em;color:var(--g-t1,#f1e0d2)}
+.xp-moment-rule{display:block;width:100%;height:1px;margin:5px 0 3px;background:linear-gradient(90deg,var(--g-gold,#edb56e),transparent);transform-origin:left}
+.xp-moment-next{font-size:11.5px;color:var(--g-t3,#8a746b)}
+.xp-moment.is-class .xp-moment-card{box-shadow:var(--g-shadow,0 14px 26px -12px rgba(0,0,0,.75)),inset 0 0 0 1px color-mix(in srgb,var(--g-ember,#d05b34) 55%,transparent)}
+.xp-moment.is-class .xp-moment-kicker{color:var(--g-ember,#d05b34)}
+.xp-moment-go{margin-top:8px;height:28px;padding:0 14px;font-size:12px}
+/* 成长 */
+html:not(#u):not(#v):not(#w) body .xp-growth{display:grid;gap:14px;max-width:1240px;margin:0 auto;padding:6px 24px 40px}
+html:not(#u):not(#v):not(#w) body .xp-growth-head h2{margin:0 0 6px;font:500 26px/1.2 var(--g-serif,serif);color:var(--g-t1,#f1e0d2);letter-spacing:.06em}
+html:not(#u):not(#v):not(#w) body .xp-growth-head p{margin:0;max-width:720px;color:var(--g-t2,#c3ab9c);font-size:13.5px;line-height:1.7}
+html:not(#u):not(#v):not(#w) body .xp-growth .xp-bar{margin:0}
+html:not(#u):not(#v):not(#w) body .xp-growth-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+html:not(#u):not(#v):not(#w) body .xp-card{padding:16px 18px;border-radius:14px;background:color-mix(in srgb,var(--g-t1,#f1e0d2) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-t3,#8a746b) 26%,transparent)}
+html:not(#u):not(#v):not(#w) body .xp-card h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px;font:500 14px/1.3 var(--g-serif,serif);color:var(--g-t1,#f1e0d2);letter-spacing:.06em}
+html:not(#u):not(#v):not(#w) body .xp-card h3 b{font:600 15px var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body :is(.xp-src,.xp-ups){list-style:none;margin:0;padding:0;display:grid;gap:7px}
+html:not(#u):not(#v):not(#w) body .xp-src li{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--g-t2,#c3ab9c)}
+html:not(#u):not(#v):not(#w) body .xp-src b{font:500 12.5px var(--u-mono,ui-monospace,monospace);color:var(--g-t1,#f1e0d2);font-variant-numeric:tabular-nums}
+html:not(#u):not(#v):not(#w) body .xp-ups li{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:baseline;font-size:13px;color:var(--g-t2,#c3ab9c)}
+html:not(#u):not(#v):not(#w) body .xp-ups b{font:600 12px var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body .xp-ups small{color:var(--g-t3,#8a746b);font-size:11.5px}
+html:not(#u):not(#v):not(#w) body .xp-none{margin:0;color:var(--g-t3,#8a746b);font-size:13px}
+html:not(#u):not(#v):not(#w) body .xp-spark{display:flex;align-items:flex-end;gap:4px;height:86px}
+html:not(#u):not(#v):not(#w) body .xp-spark i{flex:1;height:max(2px,var(--h));border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,var(--g-gold,#edb56e),color-mix(in srgb,var(--g-gold,#edb56e) 35%,transparent))}
+html:not(#u):not(#v):not(#w) body .xp-how table{width:100%;border-collapse:collapse;font-size:13px}
+html:not(#u):not(#v):not(#w) body .xp-how :is(th,td){padding:8px 10px;text-align:left;border-top:1px solid color-mix(in srgb,var(--g-t3,#8a746b) 20%,transparent);color:var(--g-t2,#c3ab9c);vertical-align:top}
+html:not(#u):not(#v):not(#w) body .xp-how thead th{border-top:0;color:var(--g-t3,#8a746b);font-weight:500;font-size:12px}
+html:not(#u):not(#v):not(#w) body .xp-how tbody th{color:var(--g-t1,#f1e0d2);font-weight:500;white-space:nowrap}
+/* a work's experience on its detail page, and each session's in the history list */
+html:not(#u):not(#v):not(#w) body .xp-work{display:inline-flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--g-t2,#c3ab9c)}
+html:not(#u):not(#v):not(#w) body .xp-work b{font:600 13px var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body .xp-session{font:500 11.5px var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e);white-space:nowrap;opacity:.85}
+/* the review round's summary */
+html:not(#u):not(#v):not(#w) body .xp-summary{display:grid;justify-items:center;gap:10px;margin:18px auto;padding:26px 30px;max-width:460px;border-radius:18px;text-align:center;background:color-mix(in srgb,var(--g-t1,#f1e0d2) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold,#edb56e) 28%,transparent)}
+html:not(#u):not(#v):not(#w) body .xp-summary h3{margin:0;font:500 18px var(--g-serif,serif);color:var(--g-t1,#f1e0d2);letter-spacing:.08em}
+html:not(#u):not(#v):not(#w) body .xp-summary dl{display:grid;grid-template-columns:repeat(3,auto);gap:4px 26px;margin:4px 0}
+html:not(#u):not(#v):not(#w) body .xp-summary dt{grid-row:2;font-size:11.5px;color:var(--g-t3,#8a746b)}
+html:not(#u):not(#v):not(#w) body .xp-summary dd{grid-row:1;margin:0;font:600 22px var(--u-mono,ui-monospace,monospace);color:var(--g-gold,#edb56e)}
+html:not(#u):not(#v):not(#w) body .xp-summary p{margin:0;font-size:12.5px;color:var(--g-t2,#c3ab9c)}
+@media (prefers-reduced-motion:reduce){html:not(#u):not(#v):not(#w) body .xp-bar .xp-meter i{transition:none}}
+/* home: the level under the greeting, quiet, the whole strip opens 学习 → 成长 */
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp{display:block;margin:12px 0 0;padding:0;border:0;background:none;font:inherit;letter-spacing:0;text-align:left;cursor:pointer;max-width:420px}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp[hidden]{display:none}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar{padding:6px 12px 6px 6px;background:transparent;box-shadow:none;border:0}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp:hover .xp-bar,html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp:focus-visible .xp-bar{background:color-mix(in srgb,var(--g-t3,#8a746b) 10%,transparent)}
+/* game and book detail: one quiet line under the facts */
+html:not(#u):not(#v):not(#w) body .xp-work-line{margin:10px 0 0}
+html:not(#u):not(#v):not(#w) body .xp-work-line[hidden]{display:none}
+html:not(#u):not(#v):not(#w) body .xp-work[data-xp-growth]{cursor:pointer}
+html:not(#u):not(#v):not(#w) body .xp-work span:last-child{color:var(--g-t3,#8a746b);font-size:11.5px}
+/* home's greeting styles every <b> in .tv-clock as the big greeting: the bar's numbers keep their own size */
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar b{display:inline;margin:0;letter-spacing:0;font-family:inherit;font-size:inherit;font-weight:600;color:inherit}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar .xp-lv b{font-size:14px}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar .xp-today{font-family:var(--u-mono,ui-monospace,monospace);font-size:11.5px;color:var(--g-t3,#8a746b)}
+html:not(#u):not(#v):not(#w) body .tv-clock .tv-xp .xp-bar .xp-today b{color:var(--g-gold,#edb56e)}

@@ -74,9 +74,9 @@ test('Alt+T: locked with the running file for Sakura, the Ollama models to pick 
 });
 
 /* the settings page, real web UI on a demo root; local_models answered by fixtures */
-test('settings page: the same three states, and the picker lists the models with labels meant for a model',{skip:!hasEdge&&'Edge unavailable',timeout:180000},async()=>{
+test('settings page: the model field has labels meant for a model; a local model is picked in its own step, unless the address is another computer\'s',{skip:!hasEdge&&'Edge unavailable',timeout:180000},async()=>{
  const {openDemo,sleep}=require('../tools/readme-shots/lib.cjs');
- const fixtures={local_models:req=>req.provider==='ollama'?{managed:false,local:true,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'}:req.provider==='lmstudio'?{managed:false,local:true,reachable:false,models:[],loaded:''}:req.provider==='llamacpp'?{managed:false,local:false,reachable:false,models:[],loaded:''}:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true}};
+ const fixtures={local_models:req=>/192\.168\./.test(req.baseUrl||'')?{managed:false,local:false,reachable:false,models:[],loaded:''}:req.provider==='ollama'?{managed:false,local:true,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'}:req.provider==='lmstudio'?{managed:false,local:true,reachable:false,models:[],loaded:''}:req.provider==='llamacpp'?{managed:false,local:false,reachable:false,models:[],loaded:''}:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true}};
  const d=await openDemo({fixtures});
  try{
   await d.go('settings','',2500);
@@ -84,13 +84,12 @@ test('settings page: the same three states, and the picker lists the models with
   await click('翻译与查词');await sleep(1200);await click('翻译');await sleep(1800);
   const first=await d.evaluate("[...(document.querySelector('[name=model]').closest('.font-control')?.querySelector('select')?.options||[])].map(o=>o.textContent)");
   assert.equal(first[0],'引擎默认','labels meant for a model from the first time the page opens, not the font picker\'s');assert.ok(!first.includes('系统默认'));
-  const pick=p=>d.evaluate(`(async()=>{document.querySelector('[data-kind=local]')?.click();await new Promise(r=>setTimeout(r,300));const s=document.querySelector('[name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,900));
-   const m=document.querySelector('[name=model]'),n=document.querySelector('.model-note'),sel=m.closest('.font-control')?.querySelector('select');return {readOnly:m.readOnly,value:m.value,note:n?.textContent||'',shown:!!n&&n.getBoundingClientRect().height>0,options:[...(sel?.options||[])].map(o=>o.textContent),disabled:!!sel?.disabled}})()`);
-  let s=await pick('sakura');
-  assert.equal(s.readOnly,true);assert.equal(s.disabled,true);assert.match(s.note,/由 MeguLit 管理，无需填写。当前加载：Galtransl-v4-4B-2601-Q5_K_S\.gguf/);assert.ok(s.shown,'the status is visible without hovering');
-  s=await pick('ollama');
-  assert.equal(s.readOnly,false);assert.deepEqual(s.options,['引擎默认','llama3:8b','gemma2:9b','手动输入'],'the server\'s models, not font labels');assert.equal(s.value,'llama3:8b');assert.match(s.note,/当前加载：llama3:8b/);
-  s=await pick('lmstudio');assert.match(s.note,/连不上本地服务（http:\/\/127\.0\.0\.1:1234）：请先打开 LM Studio/);assert.equal(s.disabled,false);
-  await pick('sakura');s=await pick('llamacpp');assert.equal(s.note,'','an address on another computer: nothing said about it');assert.equal(s.readOnly,false);assert.equal(s.disabled,false,'and the picker is usable again after a locked one');
+  const pick=(p,base)=>d.evaluate(`(async()=>{document.querySelector('[data-kind=local]')?.click();await new Promise(r=>setTimeout(r,300));const s=document.querySelector('[name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,600));
+   if(${JSON.stringify(base||'')}){const b=document.querySelector('[name=baseUrl]');b.value=${JSON.stringify(base||'')};b.dispatchEvent(new Event('input',{bubbles:true}));b.dispatchEvent(new Event('change',{bubbles:true}));}await new Promise(r=>setTimeout(r,900));const lm=document.querySelector('.lm-panel'),row=document.querySelector('[name=model]').closest('.settings-row');
+   const m=document.querySelector('[name=model]'),n=document.querySelector('.model-note'),sel=m.closest('.font-control')?.querySelector('select');return {readOnly:m.readOnly,value:m.value,note:n?.textContent||'',row:!row.hidden,picker:!!lm&&!lm.hidden&&lm.dataset.runtime,options:[...(sel?.options||[])].map(o=>o.textContent),disabled:!!sel?.disabled}})()`);
+  /* 2026-12-12 a model on this computer is picked in the runtime's own step (validation/local-model-two-step.test.cjs), not typed here */
+  for(const [p,runtime] of [['sakura','builtin'],['ollama','ollama'],['lmstudio','lmstudio']]){const s=await pick(p);assert.equal(s.row,false,p);assert.equal(s.picker,runtime,p);}
+  let s=await pick('sakura','http://192.168.1.20:8080/v1');
+  assert.equal(s.row,true,'a Sakura server on another computer: its model is typed as before');assert.equal(s.note,'','an address on another computer: nothing said about it');assert.equal(s.readOnly,false);assert.equal(s.disabled,false);
  }finally{await d.close();}
 });

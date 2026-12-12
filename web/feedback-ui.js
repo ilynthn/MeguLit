@@ -8,7 +8,7 @@
 
 import { successHTML, guideHTML, GUIDE } from './guide-content.js';
 import { fillGuideLevel } from './guide-levels.js';
-import { bindGallery, showChapter } from './onboarding-gallery.js';
+import { bindCenter, mountCenter } from './tutorial-center.js';
 import { seedPageHTML, seedWords, seedSeen, markSeedSeen, fillSeedCount } from './the-seed.js';
 import { feedbackIssueLabels } from './first-player.js';
 
@@ -333,13 +333,13 @@ export function mountDevNotice({ api, locale = 'zh', esc, toast, version = '', f
   empty.hidden = !list.hidden; /* fillUpdates draws the browser cache before its first await */
   fillSeedCount(seed, locale, api);
   fillGuideLevel(dialog, { api, locale, esc }); /* the by-level part of the guide follows the chosen level */
-  bindGallery({ api, toast }); /* 进游戏后再带我走一遍 in the illustrated tour */
+  bindCenter({ api, toast }); mountCenter(dialog.querySelector('.tut-center')); /* 2026-12-12 the tutorial center (web/tutorial-center.js) */
   return dialog;
 }
 
 /* E458 top bar 指南: everything from the start notice, any time (updates, the tutorial, a report, a game request) */
-/* chapter: the chapter of the illustrated tutorial to open on (the bookshelf opens 书架, the game library 书库与网盘) */
-export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', chapter = 'game', prefill = '', onSent }) {
+/* topic, step: the tutorial topic and step to open on (a 「?」 beside a page or setting, web/tutorial-help.js); chapter is no longer used */
+export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', topic = '', step = 0, prefill = '', onSent }) {
   document.querySelector('dialog.guide-panel')?.close();
   const t = words(locale), dialog = document.createElement('dialog'), tabs = [['updates', t.tabUpdates], ['guide', t.tabGuide], ['report', t.tabReport], ['game', t.tabGame]];
   dialog.className = 'game-dialog dev-notice seed-flow guide-panel';
@@ -359,7 +359,6 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
   };
   dialog.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => show(b.dataset.tab); });
   show(tabs.some(([k]) => k === tab) ? tab : 'guide');
-  if (chapter !== 'game') showChapter(dialog.querySelector('.tour-gallery'), chapter);
   fillUpdates(dialog, locale, api, version).then(() => { dialog.querySelector('.guide-empty').hidden = !dialog.querySelector('.dev-notice-updates').hidden; });
   const form = dialog.querySelector('[data-pane="game"] form'), game = dialog.querySelector('.dev-notice-game'), status = dialog.querySelector('[data-pane="game"] .feedback-status');
   /* 2026-12-12 申请适配 from the game page or the reader's calibration timeout arrives with the game's name filled in */
@@ -391,6 +390,6 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
   };
   dialog.showModal();
   fillGuideLevel(dialog, { api, locale, esc }); /* the by-level part of the guide follows the chosen level */
-  bindGallery({ api, toast }); /* 进游戏后再带我走一遍 in the illustrated tour */
+  bindCenter({ api, toast }); mountCenter(dialog.querySelector('.tut-center'), { topic, step }); /* 2026-12-12 the tutorial center (web/tutorial-center.js) */
   return dialog;
 }

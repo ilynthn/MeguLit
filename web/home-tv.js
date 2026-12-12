@@ -7,6 +7,7 @@ import {seedBannerHTML,openSeedDialog} from './the-seed.js';
 import {qqPillHTML,wireQQCard} from './qq-group.js';
 import {createDock,openHandPicker,HAND_MAX} from './home-picker.js';
 import {dissolveOut,clearDissolve,readyImage,coverURL,warmDissolve} from './home-dissolve.js';
+import {xpBarHTML,xpWords} from './xp.js';
 import {pickHeadline,cachedHeadline,translateHeadline,headlineLabel,activitySummary,emptyActivityHTML} from './home-today.js';
 import {cardify} from './holo-card.js';
 
@@ -325,7 +326,7 @@ export function renderHomeTV(main,ctx){
   <div class="tv-plane" data-z="0"><div class="tv-slices"></div><div class="tv-script"></div><button type="button" class="tv-lines-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg><span></span></button></div>
   <div class="tv-plane" data-z="60"><div class="tv-cover tv-card"><i class="tv-cshadow" aria-hidden="true"></i><div class="tv-flip"><div class="tv-face"><div class="tv-art"></div><i class="tv-foil"></i><i class="tv-glare"></i></div><div class="tv-back"><img src="${LOGO}" alt=""><i></i><i></i><i></i><i></i></div></div></div></div></div>
   <div class="tv-scan"></div><div class="tv-grain"></div><div class="tv-marks"><i></i><i></i><i></i><i></i></div>
-  <div class="tv-left"><div class="tv-clock"><span>${esc(date)}</span><b>${esc(greeting)}</b></div><div class="tv-heat-card tv-card"><div class="tv-face"><button class="tv-heatlink" data-go="activity"></button><div class="tv-heat"></div><div class="tv-heat-none" hidden></div><div class="tv-heatsum"></div><button class="tv-daily" data-go="daily"><i aria-hidden="true"></i><span class="tv-daily-k">${w.daily}</span><span class="tv-daily-t"></span><small>→</small></button><div class="tv-daily-pics"></div><i class="tv-glare"></i></div></div></div>
+  <div class="tv-left"><div class="tv-clock"><span>${esc(date)}</span><b>${esc(greeting)}</b><button type="button" class="tv-xp" data-xp-growth hidden></button></div><div class="tv-heat-card tv-card"><div class="tv-face"><button class="tv-heatlink" data-go="activity"></button><div class="tv-heat"></div><div class="tv-heat-none" hidden></div><div class="tv-heatsum"></div><button class="tv-daily" data-go="daily"><i aria-hidden="true"></i><span class="tv-daily-k">${w.daily}</span><span class="tv-daily-t"></span><small>→</small></button><div class="tv-daily-pics"></div><i class="tv-glare"></i></div></div></div>
   
   <div class="tv-figs"><button class="tv-fig" data-go="statistics"><b data-fig="time">0m</b><small>${w.figRead}</small></button><button class="tv-fig" data-go="detail"><b data-fig="chars">0</b><small>${w.figChars}</small></button><button class="tv-fig" data-go="words"><b data-fig="words">0</b><small>${w.figWords}</small></button><button class="tv-more" data-go="statistics">${w.full} →</button></div>
   <div class="tv-title"><div class="tv-h1" role="heading" aria-level="1"></div><div class="tv-meta"></div></div>
@@ -426,6 +427,7 @@ export function renderHomeTV(main,ctx){
   {const mo=monthHTML(all,locale,esc,w,v=>number(Math.round(v)));let box=$('.tv-month');if(!box){box=document.createElement('div');box.className='tv-month';$('.tv-heat').before(box);}box.innerHTML=mo.html;card?.classList.add('heat-a');
    $('.tv-heatlink').textContent=sum.empty?`${w.activity} →`:`${w.activity} · ${mo.month}${locale==='en'?'':'月'} · ${mo.active} ${w.days} →`;}const best=sum.best,secs=sum.secs;$('.tv-heatsum').innerHTML=`<span><b>${active}</b>${w.days}</span><span><b>${esc(duration(secs))}</b>${w.total}</span><span><b>${best}</b>${w.streak}</span>`;
   fitLeft(root);};
+ /* 2026-12-12 the shared level under the greeting, with today's experience; a click opens 学习 → 成长 (app.js data-xp-growth) */api('xp_state').then(x=>{const b=$('.tv-xp');if(!b||!live||live.root!==root)return;const xw=xpWords(locale),h=xpBarHTML(x,{locale,esc,compact:true,extra:`<span class="xp-today"><small>${esc(xw.today)}</small> <b>+${Number(x.today)||0}</b></span>`});if(h){b.innerHTML=h;b.title=xw.growth;b.hidden=false;}}).catch(()=>{});
  {let actSig=JSON.stringify(cachedActivity()||null);if(cachedActivity())showActivity(cachedActivity());api('learning_activity',{range:'year'}).then(r=>{rememberActivity(r);const n=JSON.stringify(r||null);if(n!==actSig){actSig=n;showActivity(r);}}).catch(()=>{});}
  const canvas=$('.tv-canvas'),planes=[...root.querySelectorAll('.tv-plane')],reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
  /* 2026-11-13 (user) every layer has its own depth: the far headline picture drifts against the pointer, near ones (cards, figures, rail, bottom bar) lead it */

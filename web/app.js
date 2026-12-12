@@ -31,12 +31,15 @@ import {renderAnkiReview} from './anki-review.js';
 import {reviewCardHTML,definitions} from './review-card.js';
 import {createHomeMotion} from './home-motion.js';
 import {renderGamePage} from './game-detail.js';
-import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,toolsHTML,dockPageTools,pageEnter,subpageEnter,
+import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,dockPageTools,pageEnter,subpageEnter,
  fieldify,stopField,moveTabInk} from './grimoire.js';
 import {aboutHTML,aboutLabel,mountAbout,VERSION} from './about.js';
 import {dailyLabel,mountDaily} from './daily-view.js';
 import {mountDevNotice,openGuide,openFeedback} from './feedback-ui.js';
+import {bindCenter,runTour} from './tutorial-center.js';
+import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
+import {toolsPageHTML,mountTools} from './tools-page.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
 import {setForumFilter} from './forum-view.js';
@@ -148,13 +151,16 @@ import {QUOTA_WORDS} from './rate-limit.js';
 const quickActions=new Set(['settings_get','vocabulary','unknown_words','home','preferences','ui_state','history','dialogue','sentences','word_trash','statistics',
  'game_detail','study_words','reader_status']);
 /* E459: the learning pages' heavier reads get a longer limit, so a page never waits on them for good */
-const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','learning_level','learning_goal','learning_activity','sentences_page']);
+const slowReads=new Set(['reading_insights','grammar_report','grammar_form_lines','grammar_bluebook','learning_rewards','xp_state','xp_growth','xp_works','xp_sessions','learning_level','learning_goal','learning_activity','sentences_page']);
 let appliedUiZoom=1;
 const api=(action,params={})=>{const request=invoke('service',{request:{action,...params}});if(!quickActions.has(action)&&!slowReads.has(action)&&action!=='launch')return request;
  let timer;return Promise.race([request,new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('SERVICE_TIMEOUT')),action==='launch'?48000:slowReads.has(action)?40000:12000);
  })]).finally(()=>clearTimeout(timer));};
 /* furigana on every example line from the user's own reading (example-ruby.js) */
 try{installExampleRuby({api});}catch{}
+/* 2026-12-12 经验: every level bar's 成长 button opens the 成长 tab; the class-change button of the level-up moment opens the profile */
+const xpSpot=el=>{const r=el?.getBoundingClientRect?.();return r?{getBoundingClientRect:()=>r}:null;};
+document.addEventListener('click',event=>{if(event.target.closest?.('[data-xp-growth]'))navigate('learning','growth');});document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches?.('[data-xp-growth][role=link]')){event.preventDefault();navigate('learning','growth');}});
 const number=value=>new Intl.NumberFormat(locales[locale]).format(value||0);
 const cover=(game,cls='cover')=>game.cover?`<img class="${cls}" src="${esc(game.cover)}" alt="" loading="lazy">`:`<div class="${cls} hero-placeholder">${icon('game')}<span class="ph-title" lang="ja">${esc(String(game.title||'').replace(/^(\s*\[[^\]]*\])+\s*/,''))}</span></div>`;
 function relativeTime(timestamp){
@@ -173,12 +179,8 @@ function duration(seconds){seconds=Math.max(0,Math.round(seconds||0));/* short s
 const hk=t=>window.MeguHotkeys?window.MeguHotkeys.localize(t):t;
 function toast(message){clearTimeout(toastTimer);const element=document.querySelector('#toast');element.textContent=hk(message);element.classList.add('visible');toastTimer=setTimeout(()=>element.classList.remove('visible'),
  4600);}
-/* 2026-12-05 the first time the bookshelf or the game library is opened: one line that says the tutorial has a chapter for it, and the gold dot
-   on 教程 in the top bar; 教程 then opens on that chapter (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里」). Once per chapter. */
-const guideChapter=()=>route==='novel'?'shelf':route==='library'?'cloud':'game';
-function guideVisit(chapter){const key='megulit-guide-visits',line=globalThis.MeguLitOnboarding?.words(locale).visit?.[chapter];if(!line)return;
- try{const seen=JSON.parse(localStorage.getItem(key)||'{}');if(seen[chapter])return;seen[chapter]=1;localStorage.setItem(key,JSON.stringify(seen));}catch{return;}
- document.querySelector('[data-top-guide]')?.setAttribute('data-new','');toast(line);}
+/* the top bar 教程 used to open on the chapter of the page shown; the tutorial center (web/tutorial-center.js) now lists every topic and
+   each page has its own 「?」 and first-visit question (web/tutorial-help.js) */
 function errorMessage(error){const code=typeof error==='string'?error:error?.message;return ({LOCALE_EMULATOR_REQUIRED:({zh:'日文转区组件（Locale Emulator）没能装好：再点一次启动会自动重新安装；仍不行请把 logs\\locale-emulator.log 发给作者',
  en:'Locale Emulator could not be set up: press Start again to retry the automatic install; if it still fails, send logs\\locale-emulator.log',ja:'Locale Emulator を準備できませんでした。もう一度起動すると自動で再インストールします'}[locale]),
  LOCALE_EMULATOR_DOWNLOAD_FAILED:({zh:'日文转区组件（Locale Emulator）下载失败：检查网络后再点一次启动，会自动重试（含国内镜像）',en:'Locale Emulator could not be downloaded: check your connection and press Start again',
@@ -288,7 +290,7 @@ function shell(){
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
-  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION,chapter:guideChapter()});});
+  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
@@ -819,7 +821,7 @@ function japaneseRestore(only){
   IMPORT_SOURCE_NO_MATCH:'没在里面找到这个游戏的文件，请确认选的是同一部作品的日文原版',IMPORT_SAYA_NEEDS_PAK:'Steam 版沙耶之歌要从 2003 年日文原版移植剧本：请选原版文件夹（里面有 script.pak 和 saya.exe）或它的压缩包',SAYA_VERIFY_HASH:'生成的日文剧本校验失败，游戏文件没有改动',PAK_DATA:'2003 年日文原版的 script.pak 已损坏，读不出剧本，游戏文件没有改动。请从原版光盘或安装目录重新拷贝 script.pak',NPK_DATA:'游戏的 script.npk 已损坏，读不出剧本，游戏文件没有改动。请在 Steam 里验证游戏文件完整性后再试',NPK_INDEX:'游戏的 script.npk 已损坏，读不出剧本，游戏文件没有改动。请在 Steam 里验证游戏文件完整性后再试',
   RESTORE_HASH_MISMATCH:'还原后的 script.npk 和备份的原文件不一致，请勿启动游戏并反馈',IMPORT_DISC_UNREADABLE:'读不出这个光盘镜像的内容，可以先用虚拟光驱挂载后选里面的文件夹',IMPORT_DISC_INSTALLER:'这张光盘里是安装程序，请先安装游戏再选安装好的文件夹',
   IMPORT_DISC_IMAGE:'这是光盘镜像，请选择镜像文件进入挂载安装流程，装好后再选择游戏目录',IMPORT_SOURCE_TYPE:'请选择压缩包（zip / 7z / rar）、游戏程序或文件夹',
-  IMPORT_SOURCE_MISSING:'找不到选择的文件',IMPORT_EXTRACT_FAILED:'解压失败（可能有密码或文件损坏），可以先自己解压，再选解压后的文件夹',IMPORT_TOO_LARGE:'需要新增的文件超过 4 GB，看起来不是同一个游戏，没有导入',IMPORT_TOO_MANY_FILES:'文件太多，看起来选的不是单个游戏',
+  IMPORT_SOURCE_MISSING:'找不到选择的文件',IMPORT_EXTRACT_FAILED:'解压失败（可能有密码或文件损坏），可以先自己解压，再选解压后的文件夹',IMPORT_EXTRACT_TIMEOUT:'压缩包太大，解压超时了，可以先自己解压，再选解压后的文件夹',IMPORT_ARCHIVE_PATH:'压缩包或目标文件夹的名字里有系统读不了的字，又在网络位置或不支持链接的盘上：把压缩包改成英文名，或者先复制到本机硬盘',IMPORT_TOO_LARGE:'需要新增的文件超过 4 GB，看起来不是同一个游戏，没有导入',IMPORT_TOO_MANY_FILES:'文件太多，看起来选的不是单个游戏',
   NOTHING_TO_IMPORT:'日文原版和现在的文件一样，不需要导入',ALREADY_IMPORTED:'已经导入过，先还原再重新导入'}},
   en:{lead:'Pick the Japanese release you have: a downloaded archive (zip / 7z / rar), its game program, or its unpacked folder. MeguLit lists the files to swap first and only replaces them after you confirm; every replaced file is backed up and can be undone',
    file:'Archive or program',folder:'Folder',title:'Pick the Japanese release archive (zip / 7z / rar) or game program',reading:'Reading (large archives take a moment to unpack)…',
@@ -829,7 +831,7 @@ function japaneseRestore(only){
    SAYA_VERIFY_HASH:'The generated Japanese script failed its check; game files were not changed',PAK_DATA:'The 2003 Japanese script.pak is damaged and its script cannot be read; game files were not changed. Copy script.pak again from the original disc or install folder',NPK_DATA:'The script.npk of the game is damaged and its script cannot be read; game files were not changed. Verify the game files in Steam and try again',NPK_INDEX:'The script.npk of the game is damaged and its script cannot be read; game files were not changed. Verify the game files in Steam and try again',RESTORE_HASH_MISMATCH:'The restored script.npk does not match the backed-up original; do not start the game and report this',
    IMPORT_DISC_UNREADABLE:'This disc image could not be read; mount it with a virtual drive and pick the folder inside',IMPORT_DISC_INSTALLER:'This disc holds an installer; install the game first and pick the installed folder',
    IMPORT_DISC_IMAGE:'Choose the disc image to mount it and open its installer, then select the installed game folder',
-   IMPORT_SOURCE_TYPE:'Pick an archive (zip / 7z / rar), the game program or a folder',IMPORT_SOURCE_MISSING:'The selected file was not found',IMPORT_EXTRACT_FAILED:'Could not unpack (password or damaged archive); unpack it yourself and pick the folder',
+   IMPORT_SOURCE_TYPE:'Pick an archive (zip / 7z / rar), the game program or a folder',IMPORT_SOURCE_MISSING:'The selected file was not found',IMPORT_EXTRACT_FAILED:'Could not unpack (password or damaged archive); unpack it yourself and pick the folder',IMPORT_EXTRACT_TIMEOUT:'The archive took too long to unpack; unpack it yourself and pick the folder',IMPORT_ARCHIVE_PATH:'The archive or target folder name has characters Windows cannot pass on here, and it is on a network location or a drive without links: rename it with plain letters, or copy it to a local drive first',
    IMPORT_TOO_LARGE:'More than 4 GB would be added, which does not look like the same game; nothing imported',IMPORT_TOO_MANY_FILES:'Too many files; that does not look like a single game',
    NOTHING_TO_IMPORT:'The Japanese release matches the current files; nothing to import',ALREADY_IMPORTED:'Already imported; undo first to import again'}},
   ja:{lead:'お手元の日本語版を選んでください：ダウンロードした圧縮ファイル（zip / 7z / rar）、実行ファイル、または展開済みフォルダ。差し替えるファイルを先に一覧表示し、確認後に置き換えます。置き換えたファイルはバックアップされ、元に戻せます',file:'圧縮ファイル・実行ファイル',
@@ -838,7 +840,7 @@ function japaneseRestore(only){
    IMPORT_SOURCE_NO_MATCH:'このゲームのファイルが見つかりません。同じ作品の日本語版を選んでください',IMPORT_SAYA_NEEDS_PAK:'Steam 版『沙耶の唄』は 2003 年の日本語版からシナリオを移植します。script.pak と saya.exe のあるフォルダかその圧縮ファイルを選んでください',
    SAYA_VERIFY_HASH:'生成した日本語シナリオの検証に失敗しました。ゲームファイルは変更していません',PAK_DATA:'2003 年日本語版の script.pak が壊れていて、シナリオを読み込めません。ゲームファイルは変更していません。元のディスクかインストール先から script.pak をもう一度コピーしてください',NPK_DATA:'ゲームの script.npk が壊れていて、シナリオを読み込めません。ゲームファイルは変更していません。Steam でゲームファイルの整合性を確認してから、もう一度お試しください',NPK_INDEX:'ゲームの script.npk が壊れていて、シナリオを読み込めません。ゲームファイルは変更していません。Steam でゲームファイルの整合性を確認してから、もう一度お試しください',RESTORE_HASH_MISMATCH:'復元した script.npk がバックアップの元ファイルと一致しません。ゲームを起動せず報告してください',IMPORT_DISC_UNREADABLE:'このディスクイメージを読めません。仮想ドライブでマウントして中のフォルダを選んでください',
    IMPORT_DISC_INSTALLER:'このディスクはインストーラーです。先にインストールしてからインストール先のフォルダを選んでください',IMPORT_DISC_IMAGE:'ディスクイメージを選んでマウントとインストールを進め、完了後にゲームのフォルダーを選んでください',
-   IMPORT_SOURCE_TYPE:'圧縮ファイル（zip / 7z / rar）、実行ファイル、フォルダのいずれかを選んでください',IMPORT_SOURCE_MISSING:'選択したファイルが見つかりません',IMPORT_EXTRACT_FAILED:'展開できませんでした（パスワード付きか破損）。先に展開してフォルダを選んでください',
+   IMPORT_SOURCE_TYPE:'圧縮ファイル（zip / 7z / rar）、実行ファイル、フォルダのいずれかを選んでください',IMPORT_SOURCE_MISSING:'選択したファイルが見つかりません',IMPORT_EXTRACT_FAILED:'展開できませんでした（パスワード付きか破損）。先に展開してフォルダを選んでください',IMPORT_EXTRACT_TIMEOUT:'圧縮ファイルが大きく、展開が時間切れになりました。先に展開してフォルダを選んでください',IMPORT_ARCHIVE_PATH:'圧縮ファイルか展開先の名前にシステムが扱えない文字があり、ネットワーク上かリンクを作れないドライブにあります。英数字の名前に変えるか、ローカルのドライブにコピーしてください',
    IMPORT_TOO_LARGE:'追加が 4 GB を超えるため、同じゲームではなさそうです。取り込みませんでした',IMPORT_TOO_MANY_FILES:'ファイルが多すぎます。単体のゲームではなさそうです',NOTHING_TO_IMPORT:'日本語版と現在のファイルが同じため、取り込む必要はありません',
    ALREADY_IMPORTED:'取り込み済みです。元に戻してから再度取り込んでください'}}})[locale]||null;
  const archiveWords=({
@@ -1081,6 +1083,8 @@ async function history(token){
    'dialogue'])+`<div id="history-content">${loading()}</div>`;bindTabs('history');main.querySelector('[data-history-font]').onclick=()=>{settingsSection='reader';
    navigate('settings');};
   const items=await api(subtab==='sessions'?'history':'dialogue',{includeBooks:true});if(token!==pageToken)return;
+  /* 2026-12-12 each game session shows the experience it brought (xp.cjs sessionXp); a failure only leaves the number out */
+  if(subtab==='sessions'){const ids=items.filter(r=>r.kind!=='book').map(r=>r.id);if(ids.length)try{const xp=await api('xp_sessions',{ids});if(token!==pageToken)return;for(const r of items)if(r.kind!=='book'&&Number.isFinite(xp?.[r.id]))r.xp=xp[r.id];}catch{}}
   const target=main.querySelector('#history-content');
   const covers=new Map();
   const getCover=id=>{
@@ -1109,7 +1113,7 @@ async function history(token){
   stopHistoryView=()=>{stopCovers();if(stopTranslations)stopTranslations();};
 }
 const tabs=names=>`<div class="tabs">${names.map(k=>`<button class="tab ${subtab===k?'active':''}" data-tab="${k}">${text[k]}</button>`).join('')}</div>`;
-const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','statistics'];
+const LEARNING_TABS=['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth','statistics'];
 const ACCENT_DEFAULTS=['#ad1539','#9d314d','#7b5ba7','#347b91','#398775'];
 function accentChipsHTML(prefs){return [...new Set([...(prefs.accentPresets||[]),...ACCENT_DEFAULTS])].map(color=>`<button type="button" class="swatch ${color===String(prefs.accent).toLowerCase()?'active':''}" data-color="${color}" style="--swatch:${color}" aria-label="${color}" title="${color.toUpperCase()}"></button>`).join('');
  }
@@ -1142,15 +1146,20 @@ let studyWordsState={},studyWordsUnmount=()=>{};
 async function learning(token){
   /* 2026-11-11 假名游戏 is no longer its own tab: old links open 五十音 at its practice block */
   let kanaFocus='';if(subtab==='kanagames'){subtab='kana';kanaFocus='practice';}
-  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash'].includes(subtab))subtab='review';
+  if(!['review','kana','grammar','words','sentences','readwords','dictionary','trash','growth'].includes(subtab))subtab='review';
   const tab=subtab,slot=learningSlot(),target=document.createElement('div');
+  /* 2026-12-12 经验: each tab carries the same level bar with its own progress (xp.js); 语法 draws its own, 成长 is all about it */
+  const XP_SECTION={review:'review',kana:'kana',words:'words',sentences:'sentences',readwords:'insights',dictionary:'dictionary',trash:'trash'},xpHolder=XP_SECTION[tab]?document.createElement('div'):null;
+  if(xpHolder){xpHolder.className='xp-slot';xpHolder.dataset.xpSection=XP_SECTION[tab];import('./xp.js').then(m=>m.mountXpBar(xpHolder,{api,locale,esc,section:XP_SECTION[tab],openProfile:()=>navigate('profile')})).catch(()=>{});}
   /* 2026-11-11 first visit: ask the Japanese level once (learning-level.js); the answer opens the tab to start from */
   import('./learning-level.js').then(m=>m.ensureLevel({api,esc,toast,openTab:t=>navigate('learning',t)})).then(()=>import('./learning-goal.js')).then(m=>m.ensureGoal({
    api,esc,toast,locale})).catch(()=>{});
- const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(target);};
+ const commit=()=>{slot.closest('.main').classList.toggle('review-page',tab==='review');slot.replaceChildren(...(xpHolder?[xpHolder]:[]),target);};
   /* E459: switching tabs shows the new tab's loading state at once, never the previous tab's content */
   if(slot.dataset.tab!==tab){slot.innerHTML=loading();slot.dataset.tab=tab;}
   if(subtab==='dictionary'){stopDetailPage=dictionary(target);commit();return;}
+  if(subtab==='growth'){try{const [{growthHTML},g]=await Promise.all([import('./xp.js'),api('xp_growth')]);if(token!==pageToken)return;target.innerHTML=growthHTML(g,{locale,esc,datetime:ms=>datetime(Math.floor(ms/1000))});}
+   catch(error){learningFailed(target,error,token);}if(token===pageToken)commit();return;}
   /* 读过的词: frequency, this week's new words and JLPT coverage from the lines read */
   /* 语法: N5 → N0 lessons with examples and exercises from the lines you read */
   if(subtab==='grammar'){commit();try{const {mountGrammar}=await import('./grammar.js');if(token===pageToken)await mountGrammar(target,{api,locale,esc,toast,isCurrent:()=>token===pageToken});
@@ -1158,7 +1167,7 @@ async function learning(token){
   if(subtab==='readwords'){commit();try{const {mountReadingInsights}=await import('./reading-insights.js');if(token===pageToken)await mountReadingInsights(target,
    {api,locale,esc,number,toast,isCurrent:()=>token===pageToken,enhance:enhanceSelects});}catch(error){target.textContent=String(error?.message||error);}return;
    }
-  if(subtab==='kana'){commit();try{const {mountKana}=await import('./kana/kana.js');if(token===pageToken){const k=await mountKana(target,{api,invoke,toast,start:'index',
+  if(subtab==='kana'){commit();try{const {mountKana}=await import('./kana/kana.js');if(token===pageToken){const kanaApi=(action,body)=>{const p=api(action,body);/* a saved run is settled into the shared level right away */if(action==='kana_progress_save')p.then(()=>import('./xp.js')).then(m=>m.refreshXp(api,{section:'kana',locale,openProfile:()=>navigate('profile')})).catch(()=>{});return p;};const k=await mountKana(target,{api:kanaApi,invoke,toast,start:'index',
    focus:kanaFocus,openTab:tab=>navigate('learning',tab)});if(token===pageToken)stopDetailPage=()=>k?.stop?.();else k?.stop?.();}}catch(error){target.textContent=String(error?.message||error);}return;}
   /* 2026-11-14 a failing review (Anki HUD) shows its own retry inside the tab; it never takes the whole learning page down */
   if(subtab==='review'){try{await review(token,target);}catch(error){console.error('learning review',error);learningFailed(target,error,token);}
@@ -1177,7 +1186,7 @@ async function learning(token){
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
      onBook:id=>navigate('novel','book:'+id),
-     onStatus:async(word,status)=>{try{await api('set_word_status',{id:word.id,status});}catch(error){toast(errorMessage(error));throw error;}},
+     onStatus:async(word,status)=>{try{const r=await api('set_word_status',{id:word.id,status});if(r?.xp)import('./xp.js').then(m=>m.applyXp(r.xp,{locale,openProfile:()=>navigate('profile')})).catch(()=>{});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
      peek:word=>api('dictionary',{query:word,source:'local'}).then(r=>r?.[0]||null)});}
    catch(error){learningFailed(target,error,token);}return;}
@@ -1337,7 +1346,7 @@ async function localReview(token,target,isCurrent=()=>token===pageToken&&target.
   function draw(){if(!isCurrent())return;const word=words[index];if(!word){target.innerHTML=empty(text.reviewDone,'check',String(words.length));return;}
     target.innerHTML=reviewCardHTML({spelling:word.spelling,reading:word.reading,definition:definitions(word.definitions),index,total:words.length,revealed,labels:text,esc});
     const nextButton=target.querySelector('#review-next');
-    nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;try{await api('record_review',{id:word.id});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
+    nextButton.addEventListener('click',async()=>{if(busy)return;if(revealed){busy=true;nextButton.disabled=true;const at=xpSpot(nextButton);try{await api('record_review',{id:word.id});import('./xp.js').then(m=>m.refreshXp(api,{section:'review',locale,anchor:at})).catch(()=>{});}catch(error){busy=false;if(isCurrent()&&nextButton.isConnected)nextButton.disabled=false;if(isCurrent())toast(errorMessage(error));return;}busy=false;if(!isCurrent())return;index++;revealed=false;}else revealed=true;
      draw();});
   }draw();
 }
@@ -1441,7 +1450,8 @@ async function statistics(token){
  subtab='statistics';const main=learningSlot();main.closest('.main').classList.remove('review-page');
  const env={locale,text,esc,icon,duration,number,cover,gameById:id=>(model.games||[]).find(g=>g.id===id)};
  if(main.dataset.tab!=='statistics'){main.innerHTML=loading();main.dataset.tab='statistics';}
- if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});}catch(error){
+ if(token!==pageToken)return;try{await mountStatistics(main,{api,env,selection:statisticsSelection,onSelection:selection=>{statisticsSelection=selection;}});
+  /* 2026-12-12 the shared level over the charts; its 成长 button opens where the experience came from */if(token===pageToken&&!main.querySelector(':scope>.xp-slot')){const holder=document.createElement('div');holder.className='xp-slot';main.prepend(holder);import('./xp.js').then(m=>m.mountXpBar(holder,{api,locale,esc})).catch(()=>{});}}catch(error){
   learningFailed(main,error,token);}
 }
 /* E459 (user, v1.4.3: 单词 / 句子 / 读过的词 / 学习统计 stayed on 「…」): a learning page whose data did not arrive says
@@ -1525,8 +1535,7 @@ async function renderRouteNow(){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library'){library();guideVisit('cloud');}else if(route==='novel'){
-     guideVisit('shelf');
+    }else if(route==='home')home();else if(route==='library'){library();}else if(route==='novel'){
      const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
@@ -1548,8 +1557,10 @@ async function renderRouteNow(){
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
      const stop=await mountProfilePage(main,{api,locale,esc,toast,person,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
-     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsHTML(locale,esc);
-     main.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>b.dataset.tool==='0'?japaneseRestore():toast((grimoireWords[locale]||grimoireWords.zh).toolPending)));
+     }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
+     mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},
+      openFeedback:()=>openFeedback({api,locale,esc,toast,version:VERSION}),openAbout:()=>navigate('about'),
+      openAdaptation:()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');}}).catch(()=>{})}});
      }else if(route==='statistics')await statistics(token);
     if(token===pageToken){enhanceSelects(main);dockPageTools();moveTabInk();alignSubtabs();{const group=route==='statistics'?'learning':route,view=group+':'+subtab;
      if(!main.querySelector(':scope>.tabs'))tabsGroup=null;if(main.dataset.lastRoute!==group){main.dataset.lastRoute=group;if(!reusedTorch&&!document.documentElement.classList.contains('app-boot-pre'))pageEnter(main);
@@ -1571,6 +1582,8 @@ function stepNavigation(step){const target=navIndex+step,entry=navStack[target];
  const samePage=entry.route===route&&(entry.subtab||'')===(subtab||'')&&entry.game===selectedGameId&&entry.series===selectedSeriesId;pageState=entry.page??null;
  if(samePage&&pageNav.apply(pageState)){updateNavButtons();return;}if(!samePage)pageNav.expect(pageState);
  selectedGameId=entry.game;selectedSeriesId=entry.series;gameOrigin=entry.origin;navigate(entry.route,entry.subtab,true);}
+/* 2026-12-12 the spotlight tour opens the page of its step and asks which page is shown (web/tutorial-tour.js) */
+window.__megulitGo=(next,tab)=>navigate(next,tab||'');window.__megulitRoute=()=>({route,tab:subtab});
 window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(0,40);navigate('learning','dictionary');};
 async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
@@ -1578,7 +1591,9 @@ async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='k
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
  }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
- {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();}
+ {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
+ /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
+ dispatchEvent(new CustomEvent('megulit-route',{detail:{route,tab:subtab}}));}
 async function start(){
   app.innerHTML=loading();
   if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
@@ -1588,7 +1603,8 @@ async function start(){
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
-    model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();loadLibraryMotion();
+    model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
+    if(!window.__megulitTutorialBound){window.__megulitTutorialBound=true;bindCenter({api,toast});bindHelp({locale:()=>locale,open:(topic,step)=>openGuide({api,locale,esc,toast,version:VERSION,tab:'guide',topic,step}),tour:id=>runTour(id,0,locale)});}loadLibraryMotion();
     /* 2026-11-27 a side-by-side test build says what it is (「测试版 · main＠abc1234 + PR #1312」, MEGULIT_TEST_BUILD; its updater is off) */
     api('test_build').then(r=>{if(!r?.label||document.querySelector('.test-build-label'))return;const el=document.createElement('div');el.className='test-build-label';el.setAttribute('role','status');el.textContent=r.label;
      el.style.cssText='position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:1px 12px;border-radius:10px;background:rgba(173,21,57,.88);color:#fff;white-space:nowrap';document.body.append(el);}).catch(()=>{});

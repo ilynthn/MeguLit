@@ -32,10 +32,10 @@ async function kana(){
  }finally{await d.close();}
 }
 async function grammar(){
- const prog={},REW=require('../../services/learning-rewards.cjs');
+ const prog={};
  const d=await openDemo({fixtures:{...baseFx(),
   grammar_report:async(rq,real)=>{const r=await real();return {...r,progress:{...r.progress,...prog},completion:{learned:Object.values(prog).filter(x=>x.learned&&x.n5).length,total:r.points.length,share:0,accuracy:null}};},
-  learning_rewards:async()=>({mana:640,album:14,...REW.titleOf(640)}),learning_album:async()=>({total:0,items:[]})}});
+  learning_rewards:async()=>({level:8,into:342,need:600,total:1342,element:'',today:46,todayBy:{grammar:18},section:{id:'grammar',today:18},album:14}),learning_album:async()=>({total:0,items:[]})}});
  try{
   /* demo progress: N5 finished, part of N4 learned, with answer counts */
   const ids=await d.evaluate(`import('/grammar.js').then(m=>m.ALL_POINTS.map(p=>[p.id,m.levelOf(p)]))`);

@@ -14,6 +14,7 @@ function groupSessions(rows) {
       previous.active_seconds += row.active_seconds || 0;
       previous.characters += row.characters || 0;
       previous.sentences += row.sentences || 0;
+      if (row.xp != null) previous.xp = (previous.xp || 0) + row.xp;
       previous.first = Math.min(previous.first, row.started_at);
       previous.last = Math.max(previous.last, end);
     } else {
@@ -64,7 +65,9 @@ export function historyHTML(items, { mode, locale, text, esc, icon, duration, da
       const bookArt = book && item.available ? ` data-book-cover="${esc(item.book_id)}"` : '';
       const image = game ? cover(game, 'history-cover')
         : `<span class="history-cover"${bookArt} aria-hidden="true">${icon(book ? 'book' : 'game')}</span>`;
-      const block = `${image}<span><strong>${title}</strong><time>${meta ? esc(meta) + ' · ' : ''}${esc(elapsed)}</time></span>`;
+      /* 2026-12-12 the experience this session earned (services/xp.cjs sessionXp, its share of the day's reading) */
+      const gained = !book && item.xp != null ? `<small class="xp-session">+${esc(number(item.xp))} ${esc(w.xp)}</small>` : '';
+      const block = `${image}<span><strong>${title}</strong><time>${meta ? esc(meta) + ' · ' : ''}${esc(elapsed)}</time>${gained}</span>`;
       const link = target ? `<button type="button" class="history-game" ${target}>${block}</button>`
         : `<div class="history-game">${block}</div>`;
       const parts = count > 1 ? `<details class="history-parts"><summary>${esc(w.times(count))}</summary><ol>${
