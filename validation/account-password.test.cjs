@@ -174,6 +174,21 @@ test('client: password sign-in stores the token like a code sign-in; user name a
  assert.doesNotMatch(fs.readFileSync(path.join(pc2.root,'data','config','account','profile.json'),'utf8'),/Megumin_1/);
 });
 
+test('client: two requests in flight when the daily rotation is due leave one working token',async t=>{
+ /* 2026-12-12 CI: the background sync after sign-in and the next me() both carried the day-old token; the relay rotated
+    it twice, the second rotation replaced the first, and the device kept the first new token, which no longer worked */
+ const r=relay(),clock={now:T0.getTime()},pc=device(t,r,clock);
+ await pc.a.requestCode('megumin@example.com');await pc.a.verify('megumin@example.com',r.lastCode());
+ const old=pc.a.token();clock.now+=86400e3+1000;
+ /* the first answer reaches the device last, as a long sync page does */
+ const relayFetch=pc.a.fetcher;let second;const secondDone=new Promise(x=>{second=x;});let n=0;
+ pc.a.fetcher=async(url,init)=>{const i=n++,response=await relayFetch(url,init);if(i===0)await secondDone;else second();return response;};
+ await Promise.all([pc.a.me(),pc.a.me()]);pc.a.fetcher=relayFetch;
+ assert.notEqual(pc.a.token(),old);
+ assert.equal((await pc.a.me()).email,'megumin@example.com');
+ assert.equal(pc.a.status().loggedIn,true);
+});
+
 test('client: a code-only account sets its first password with a code mailed to its own address; a forgotten one is reset the same way',async t=>{
  const r=relay(),clock={now:T0.getTime()},pc=device(t,r,clock),handle=request=>account.handle(pc.root,request,pc.options);
  await pc.a.requestCode('megumin@example.com');await pc.a.verify('megumin@example.com',r.lastCode());
