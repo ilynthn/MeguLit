@@ -21,6 +21,32 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* a, b, Shift+c, Ctrl+A, End, Backspace, Shift+d (the clipboard is left alone: a copy in headless Edge ends the browser) */
 const TYPED='abD';
 
+test('an Alt+T edit receives native IME focus only while typing over the full-screen game',{skip:noTools},t=>{
+ const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-ime-'));
+ t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
+ const exe=path.join(work,'ReaderImeFocus.exe'),bridge=path.join(work,'GalWindowBridge.cs');
+ // GetForegroundWindow is always NULL on a non-input desktop. Use the private GUI
+ // thread's real active window instead, leaving the bridge's command handling intact.
+ const sources=require('../native/native-builds.json').find(e=>e.name==='galwindowbridge').sources
+  .filter(f=>f.endsWith('.cs')).map(f=>path.join(root,f));
+ const i=sources.indexOf(path.join(root,'native','GalWindowBridge.cs'));
+ fs.writeFileSync(bridge,fs.readFileSync(sources[i],'utf8').replace('public class GalWindowBridge','public partial class GalWindowBridge')
+  .replace(/\[DllImport\("user32.dll"\)\] static extern \w+ (Get|Set)ForegroundWindow\([^;]*;/g,''));
+ sources[i]=bridge;
+ const winmd=path.join(process.env.SystemRoot,'System32','WinMetadata');
+ const refs=['System.Drawing.dll','System.Web.Extensions.dll','System.Windows.Forms.dll','System.Runtime.dll',
+  'System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll',
+  ...fs.readdirSync(winmd).filter(f=>f.endsWith('.winmd')).map(f=>path.join(winmd,f))];
+ const build=spawnSync(csc,['/nologo','/platform:x64','/codepage:65001','/main:ReaderImeFocus','/out:'+exe,
+  ...refs.map(f=>'/r:'+f),...sources,path.join(__dirname,'helpers','ReaderImeFocus.cs')],{encoding:'utf8',windowsHide:true});
+ assert.equal(build.status,0,build.stdout||String(build.error));
+ for(const mode of ['full','window']){
+  const r=spawnSync(process.execPath,[path.join(root,'tools','run-isolated.cjs'),exe,mode],{cwd:work,windowsHide:true,
+   env:{...process.env,MEGULIT_WORK:work,MEGULIT_ROOT:work},encoding:'utf8',timeout:30000});
+  assert.equal(r.status,0,mode+' '+r.stderr+' '+r.stdout);
+ }
+});
+
 function relay(t,mode,...extra){
  const work=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-typing-relay-'));
  t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
@@ -41,7 +67,7 @@ const STUB=`(()=>{window.__sent=[];localStorage.clear();
 
 /* the Alt+T translation page of the real reader with the service's Reader behind it: the prompt box is clicked, the keys are dispatched,
    the form is saved, the box is opened again */
-async function typeIntoPromptBox(t,keys){
+async function typeIntoPromptBox(t,keys,compose=false){
  const {Reader}=require('../services/reader.cjs'),{GameStyleSync}=require('../core/game-style-sync.cjs');
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-typing-prompt-'));
  const reader=new Reader({root:folder,folder,emit(){},learning:()=>({status:()=>({})})});
@@ -59,6 +85,7 @@ async function typeIntoPromptBox(t,keys){
  const flush=async(all=false)=>{for(const m of await edge.evaluate('window.__sent.splice(0)'))if(all||m.type==='galTyping')await reader.message(m);};
  const visible=selector=>edge.evaluate(`new Promise(resolve=>{const check=()=>{const f=document.querySelector(${JSON.stringify(selector)});if(f?.checkVisibility({visibilityProperty:true}))resolve();else requestAnimationFrame(check);};check();})`);
  async function open(){
+  bridge.length=0;
   reader.setWorkPrompt('work-a');
   reader.gal.state={bound:true,interfaceMode:'translation',gameProcessId:1,gameStyleKey:'a'.repeat(64)};
   style.configure(reader.gal.preferences,reader.gal.state);style.replay();
@@ -71,7 +98,9 @@ async function typeIntoPromptBox(t,keys){
   await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] [data-menu-key=translate]').click()");
   await visible('.megulit-cn-dialog[open]:not([data-surface-pending], .megulit-menu-enter) [name=galTranslationPrompt]');
   await edge.evaluate(box+'.scrollIntoView({block:"center"})');await sleep(300);
-  await flush();bridge.length=0;
+  await flush();
+  assert.ok(!bridge.some(m=>m.type==='typing'&&m.active),'opening the panel alone never requests the keyboard');
+  bridge.length=0;
  }
  await open();
  /* a click in the box, as the click on the reading layer reaches the page */
@@ -81,12 +110,35 @@ async function typeIntoPromptBox(t,keys){
  const caret=await edge.evaluate('document.activeElement?.name');
  const told=bridge.filter(m=>m.type==='typing').map(m=>m.active);
  for(const key of keys)await edge.send('Input.dispatchKeyEvent',key);
+ if(compose){
+  await edge.evaluate(`window.composition=[];for(const type of ['compositionstart','compositionend'])
+   ${box}.addEventListener(type,e=>window.composition.push([type,e.data]))`);
+  await edge.send('Input.imeSetComposition',{text:'zhongwen',selectionStart:8,selectionEnd:8});
+  assert.equal(await edge.evaluate(box+'.value'),'zhongwen','拼音正在组字');
+  await edge.send('Input.insertText',{text:'中文'});
+  assert.deepEqual(await edge.evaluate('window.composition'),[['compositionstart',''],['compositionend','中文']]);
+ }
  await sleep(300);
  const value=await edge.evaluate(box+'.value');
  await flush();await edge.evaluate("document.querySelector('.megulit-cn-dialog[open] footer button[type=submit]').click()");
  await sleep(200);await flush(true);
  await open();
  const reopened=await edge.evaluate(box+'.value');
+ if(compose){
+  // Other editable fields use the same handoff. Read-only fields and transient
+  // focus during dialog setup must leave a full-screen game alone.
+  await edge.evaluate(`window.other=document.createElement('input');${box}.after(other);
+    other.readOnly=true;other.focus();other.blur();other.readOnly=false;other.focus();other.blur()`);
+  await sleep(100);await flush();
+  assert.equal(bridge.some(m=>m.type==='typing'&&m.active),false);
+  await edge.evaluate('other.focus()');await sleep(100);await flush();
+  await edge.send('Input.imeSetComposition',{text:'ming',selectionStart:4,selectionEnd:4});
+  await edge.send('Input.insertText',{text:'名'});
+  assert.equal(await edge.evaluate('other.value'),'名');
+  await edge.evaluate('other.blur();other.remove()');await sleep(100);await flush();
+  assert.deepEqual(bridge.filter(m=>m.type==='typing').map(m=>m.active),[true,false]);
+  bridge.length=0;
+ }
  /* a press on the game ends the typing: the box lets go of the caret and the bridge hears it */
  await edge.evaluate(box+'.focus()');await sleep(100);await flush();bridge.length=0;
  await edge.evaluate('window.__megulitChinese.typingEnded()');await sleep(100);await flush();
@@ -111,12 +163,12 @@ async function typeIntoPromptBox(t,keys){
  return {caret,told,value,reopened,request:reader.requestOptions().translationPrompt,released,hidden,closed};
 }
 
-function check(result){
+function check(result,expected=TYPED){
  assert.equal(result.caret,'galTranslationPrompt','the click puts the caret in the prompt box');
  assert.deepEqual(result.told,[true],'the bridge hears that a field has the caret');
- assert.equal(result.value,TYPED,'what was typed and edited is in the box');
- assert.equal(result.reopened,TYPED,'saved, and the box shows it when Alt+T is opened again');
- assert.equal(result.request,TYPED,'translation requests carry it');
+ assert.equal(result.value,expected,'what was typed and edited is in the box');
+ assert.equal(result.reopened,expected,'saved, and the box shows it when Alt+T is opened again');
+ assert.equal(result.request,expected,'translation requests carry it');
  assert.equal(result.released.caret,'','a press on the game takes the caret out of the box');
  assert.deepEqual(result.released.told,[],'the bridge ended the typing itself: nothing is sent back');
  assert.equal(result.hidden.hidden,true,'another tab of the panel hides the prompt box');
@@ -125,6 +177,10 @@ function check(result){
  assert(result.closed.commands.some(m=>m.type==='typing'&&m.active===false),'the page tells the bridge the typing ended: '+JSON.stringify(result.closed.commands));
  assert(result.closed.commands.some(m=>m.type==='menu'&&m.open===false),'the bridge hears the menu closed: '+JSON.stringify(result.closed.commands));
 }
+
+test('Alt+T Chinese composition commits once and the work prompt survives reopening',{skip:noTools},async t=>{
+ check(await typeIntoPromptBox(t,[],true),'中文');
+});
 
 test('the keys the bridge types for the page fill the Alt+T prompt box, are saved and come back',{skip:noTools},async t=>{
  const r=relay(t,'events');
