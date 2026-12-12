@@ -11,6 +11,22 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const blankReply=require('./helpers/blank-reply.cjs');
 const tool=require('../tools/emu-readcode-table.cjs');
 
+test('模拟器已接入的流跟随写回开关，撤销后迟到的答复放行原文，轮询和自带读法保持只读', () => {
+ const text='「もう一度だよ」';
+ const replay=(code,kind)=>blankReply(code,text,false,kind);
+ for(const code of ['EXBSXFN932#1@80058544:JIT:YUZU','EXBSN1@8003EFBA:JIT:VITA3K','EXBSN0@2A7F28:JIT:PCSX2']){
+  const r=replay(code,'writer');
+  assert.deepEqual(r.allowed,[false,true,false,true,false],code);
+  assert.deepEqual(r.native,[true,false,true,false],code+' sync the already selected stream');
+  assert.deepEqual(r.repliesWhenRevoked,['','',''],code+' discard stale replies');
+ }
+ for(const code of ['RS932#@2A7F28:JIT:PCSX2','HSX1@8003EFBA:JIT:VITA3K','HSX1@80058544:JIT:YUZU']){
+  const r=replay(code,'reader');
+  assert.ok(!r.allowed.includes(true)&&!r.native.includes(true),code);
+  assert.deepEqual(r.repliesWhenRevoked,['','','']);
+ }
+});
+
 function checkGuestReply(code){
  const line='「おはようございます」';
  assert.deepEqual(blankReply(code,line,true),{immediate:1,replies:['　'.repeat(line.length)]},code);
@@ -112,7 +128,7 @@ test('模拟器写回挂在 source.emulatorGuestWrite 上，默认关：关着�
  assert.deepEqual(D.clean({source:{emulatorGuestWrite:true}}).rejected||[],[],'a layer may turn it on');
  const bridge=read('native/HookBridge.cs');
  assert.match(bridge,/static bool EmulatorStream\(string code\)\{code=code\?\?"";foreach\(var em in new\[\]\{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"\}\)if\(code\.EndsWith\(em,StringComparison\.Ordinal\)\)return true;return false;\}/,'the console emulators only: a PC Unity game (:JIT:UNITY) is untouched');
- assert.match(bridge,/if\(embed&&EmulatorStream\(code\)&&!ProfileEmulatorGuestWrite\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/if\(guestWriter&&!ProfileEmulatorGuestWrite\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
  assert.match(bridge,/ProfileEmulatorGuestWrite=d!=null&&d\.TryGetValue\("emulatorGuestWrite",out av\)&&true\.Equals\(av\);/);
  const glue=read('native/megulithook/GuestTextHook.h');
  /* a stream the bridge has not switched on reads and filters exactly as the row did before it was armed: no guest memory written,

@@ -28,6 +28,25 @@ public static partial class HookBridge {
   };
   input(args[2] + "\n{\"type\":\"embedMode\",\"mode\":\"translate\"}");
   var stream = new ThreadParam { processId=Pid, addr=1 };
+  if (args.Length == 4) {
+   var native = new List<bool>();
+   var allowed = new List<bool>();
+   var repliesWhenRevoked = new List<string>();
+   _Luna_UseEmbed = (t, enabled) => { if (t.Key() == stream.Key()) native.Add(enabled); };
+   _Luna_EmbedCallback = (t, original, replacement) => { repliesWhenRevoked.Add(replacement); };
+   OnCreate(args[0], "Game", stream, args[3] == "writer");
+   Selected = stream.Key();
+   ThreadParam target;
+   foreach (bool grant in new [] { false, true, false, true, false }) {
+    input("{\"type\":\"profile\",\"emulatorGuestWrite\":" + (grant ? "true" : "false") + "}");
+    allowed.Add(WantEmbed(Selected, out target));
+    // A request already in transit must also release the line when the permission goes away.
+    if (!grant) OnEmbedAnswer(args[1], stream);
+   }
+   DrainOutput();
+   Console.Write(Json.Serialize(new { allowed, native, repliesWhenRevoked }));
+   return;
+  }
   OnCreate(args[0], "Dialogue", stream, true);
   Selected = stream.Key();
   var replies = new List<string>();

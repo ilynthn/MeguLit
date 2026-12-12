@@ -111,7 +111,7 @@ public static partial class HookBridge {
  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest,int x,int y,int w,int h,IntPtr src,int sx,int sy,int rop);
  static readonly object Gate=new object(),OutputGate=new object();static readonly JavaScriptSerializer Json=new JavaScriptSerializer();
  static DateTime SelectedTextAt=DateTime.MinValue;static readonly Dictionary<string,int> SameHookHits=new Dictionary<string,int>();static readonly Dictionary<string,DateTime> SameHookSeen=new Dictionary<string,DateTime>();
- class Candidate {public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,created,hideOnly,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
+ class Candidate {public ThreadParam tp;public string name,code,sample="",prevSample="";public bool embed,guestWriter,created,hideOnly,gdiProbe,glyphHide,announced;public int role;public readonly TypewriterCadence cadence=new TypewriterCadence();/* FirstGlyphEcho: the line each character first came in, the stream's last line, its number and time; firstGlyphs marks a context that only sends newly drawn glyphs */public readonly Dictionary<char,int> firstLine=new Dictionary<char,int>();public int lines;public string last="";public DateTime lastAt=DateTime.MinValue;public bool firstGlyphs;/* sameLines: a sibling that sent the selected line unchanged although a first-glyph context would have left characters out of it */public bool sameLines;/* the selected stream's line waiting for the sibling (HoldForSibling) */public HeldLine pending;/* the last line it sent, as handed to OutputFrame (a sibling's whole line taken over after it came) */public HeldLine frame;}
  static readonly Dictionary<string,Candidate> Candidates=new Dictionary<string,Candidate>();static readonly List<Delegate> Keep=new List<Delegate>();
  static bool ReceivedText,ReplacementCallback,OfficialRuntime,KnownNaninovel;static string UnityFontDir="";static string NaninovelHide="size0";
  // Naninovel keeps its own copy of each line for the backlog and auto-advance; the printer only gets the line drawn
@@ -165,6 +165,31 @@ static bool Printer(string code){return (code??"").Contains(":Naninovel.UI:Revea
 /* the console emulators' streams (a PC Unity game's IL2CPP hooks are :JIT:UNITY and stay as they are) */
 static bool EmulatorStream(string code){code=code??"";foreach(var em in new[]{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"})if(code.EndsWith(em,StringComparison.Ordinal))return true;return false;}
 static volatile bool ProfileEmulatorGuestWrite;
+ /* The emulator reports whether its reader can write a whole string. Keep that
+    capability separate from the current permission. A polled address, a custom
+    reader and a stream disabled by the embed guard must stay read-only. */
+ static bool LiveGuestStream(string code){
+  return EmulatorStream(code)&&!code.EndsWith(":JIT:PPSSPP",StringComparison.Ordinal);
+ }
+ static void ApplyGuestProfile(Dictionary<string,object> d){
+  object av;
+  bool changed=false;
+  lock(Gate){
+   bool was=ProfileEmulatorGuestWrite;
+   ProfileEmulatorGuestWrite=d!=null&&d.TryGetValue("emulatorGuestWrite",out av)&&true.Equals(av);
+   if(was==ProfileEmulatorGuestWrite)return;
+   foreach(var pair in Candidates){
+    Candidate c=pair.Value;
+    if(!c.guestWriter)continue;
+    c.embed=ProfileEmulatorGuestWrite;
+    MarkEmbedDirty(pair.Key);
+    changed=true;
+   }
+   if(changed)List();
+  }
+  if(changed)FlushEmbedSync();
+ }
+
  /* 2026-11-15 write guard (EmbedTextPolicy.GuardWrite): nothing the engine could read back as garbage is written; a refused
     reply goes back empty, so the game keeps its own line and MeguLit only reads it. */
  static string SafeReply(string code,string text,string reply,string who){string why;string safe=EmbedTextPolicy.GuardWrite(code,Codepage,text,reply,out why);if(why.Length>0)Diagnostic("write-guard refused "+who+" ("+why+") code="+(code??"")+" chars="+(text??"").Length);return safe;}
@@ -979,7 +1004,7 @@ static void Deactivate(string reason){if(WaitHook!=null)WaitHook.Disable();lock(
  static bool Armed(Candidate c){return c!=null&&(c.embed||c.gdiProbe);}
  /* 2026-11-20 (#470, a game read only through kernel32 MultiByteToWideChar/WideCharToMultiByte: "游戏界面没有文字了只有标点符号"): a string conversion or C runtime copy is not a draw call; the game uses its output for everything (script, paths, every string it draws), so blanking it there left only punctuation on screen. Only text the game draws or measures (gdi32/user32/dwrite/d2d1 and engine hooks) may be probed for hiding. */
 static bool ConversionHook(string code){return System.Text.RegularExpressions.Regex.IsMatch(code??"",@"(?i):(kernel32|kernelbase|msvcr\w*|msvcp\w*|ucrtbase|vcruntime\w*)\.dll:");}
-static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(c.code)&&c.role!=2&&c.role!=3&&!LoadUnsafe().ContainsKey(UnsafeKey(c.name,c.role));}
+static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(c.code)&&!LiveGuestStream(c.code)&&c.role!=2&&c.role!=3&&!LoadUnsafe().ContainsKey(UnsafeKey(c.name,c.role));}
  static void GdiHideHit(string info){Candidate c;lock(Gate){if(Selected==""||!Candidates.TryGetValue(Selected,out c)||!c.gdiProbe||c.embed)return;c.embed=true;c.hideOnly=true;List();}Diagnostic("gdi hide confirmed for "+c.name+" "+c.code+": hide-only ("+info+")");}
  static bool OldBgiCharHook(Candidate c){return c!=null&&c.name=="BGI"&&c.code!=null&&c.code.StartsWith("H")&&c.code.EndsWith(":BGI.exe",StringComparison.OrdinalIgnoreCase)&&String.Equals(BoundProcess,"BGI",StringComparison.OrdinalIgnoreCase);}
  /* E560 (月に寄りそう乙女の作法 froze when the selection followed a new context): LunaHost's UseEmbed waits for the game's hook,
@@ -1051,7 +1076,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
  static Action<Action> QueueUnsafeWork;
  /* #696 review: caller holds Gate; bind queued cover-mode work to the stream and selection generation at trigger time */
  static void QueueMarkUnsafe(string reason,bool remember=true){string target=Selected;long gen=SelectGen;Action work=()=>MarkUnsafe(reason,remember,target,gen);var q=QueueUnsafeWork;if(q!=null)q(work);else ThreadPool.QueueUserWorkItem(_=>work());}
- static void MarkUnsafe(string reason,bool remember=true,string expectedSelected=null,long expectedGen=0){Candidate c;lock(Gate){if(Selected==""||(expectedSelected!=null&&(Selected!=expectedSelected||SelectGen!=expectedGen))||!Candidates.TryGetValue(Selected,out c)||!c.embed)return;c.glyphHide=false;c.embed=false;if(c.gdiProbe){c.gdiProbe=false;c.hideOnly=false;}/* #696 review: its twins stop writing back too, so they no longer wait for the bridge on every line. They stay twins: a crowd goes on counting them, JaTwinHit adds none while covered, and Select forgets them */MarkEmbedDirty(Selected);foreach(var k in JaTwins)MarkEmbedDirty(k);ReplacementCallback=false;/* remember: later launches start in cover mode; a twin crowd is for this run only */if(remember)RememberUnsafe(c,reason);List();}
+ static void MarkUnsafe(string reason,bool remember=true,string expectedSelected=null,long expectedGen=0){Candidate c;lock(Gate){if(Selected==""||(expectedSelected!=null&&(Selected!=expectedSelected||SelectGen!=expectedGen))||!Candidates.TryGetValue(Selected,out c)||!c.embed)return;c.glyphHide=false;c.embed=false;c.guestWriter=false;if(c.gdiProbe){c.gdiProbe=false;c.hideOnly=false;}/* #696 review: its twins stop writing back too, so they no longer wait for the bridge on every line. They stay twins: a crowd goes on counting them, JaTwinHit adds none while covered, and Select forgets them */MarkEmbedDirty(Selected);foreach(var k in JaTwins)MarkEmbedDirty(k);ReplacementCallback=false;/* remember: later launches start in cover mode; a twin crowd is for this run only */if(remember)RememberUnsafe(c,reason);List();}
   ScheduleEmbedSync();Diagnostic("embed-guard disabled writeback "+c.name+" role "+c.role+": "+reason);GlyphOff();Emit(new{type="hookEmbedUnsafe",name=c.name,role=c.role,reason=reason});Status(remember?"游戏在内嵌替换后报错，已自动停用这个文本流的写回并记住；继续读取文字":"多个文本流同时写出当前这句，已停用这个文本流的写回；继续读取文字");}
  static void StartGuard(){if(Guard!=null)return;try{GameProcess=Process.GetProcessById((int)Pid);}catch{}var seen=new HashSet<IntPtr>();bool first=true;
   Guard=new Thread(()=>{while(!Quit){try{var now=new List<IntPtr>();EnumWindowsProc callback=(h,l)=>{uint owner;GetWindowThreadProcessId(h,out owner);if(owner==Pid&&IsWindowVisible(h)){var cls=new System.Text.StringBuilder(64);GetClassName(h,cls,64);if(cls.ToString()=="#32770")now.Add(h);}return true;};EnumWindows(callback,IntPtr.Zero);GC.KeepAlive(callback);
@@ -1064,8 +1089,16 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   if(!announced){bool known=false;lock(Gate){Candidate c;if(Candidates.TryGetValue(tp.Key(),out c)&&c.announced){c.announced=false;known=true;}}if(known){Diagnostic("thread "+name+" "+code+" embed="+embed+": announced before its first line");return;}}
   /* 2026-12-08 an emulator stream (:JIT:<emulator>) writes into the game's own string only when the profile turns it on (core/profiles
      source.emulatorGuestWrite, off by default): off, it stays read-only and the hook reads and filters exactly as before (GuestTextHook.h) */
-  if(embed&&EmulatorStream(code)&&!ProfileEmulatorGuestWrite){embed=false;Diagnostic("emulator stream "+name+" "+code+" read-only: source.emulatorGuestWrite is off");}
-  int role=EmbedTextPolicy.Role(embed,tp.ctx2);if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";if(embed||!(code??"").Contains("@mscorlib:System:String:"))Diagnostic("thread "+name+" "+code+" embed="+embed);lock(Gate){Candidates[tp.Key()]=new Candidate{tp=tp,name=name,code=code,embed=embed,created=true,role=role,announced=announced};if(SourceHideEarly.Remove(tp.Key())&&SourceHideApply(Candidates[tp.Key()]))Diagnostic("source hide confirmed before the first text of "+name+" "+tp.Key()+": hide-only");
+  // PPSSPP retains the creation-time policy.
+  bool liveGuest=LiveGuestStream(code);
+  if(!liveGuest&&embed&&EmulatorStream(code)&&!ProfileEmulatorGuestWrite)embed=false;
+  int role=EmbedTextPolicy.Role(embed,tp.ctx2);if(embed&&!EmbedTextPolicy.Writable(role)){embed=false;Diagnostic("role "+role+" "+name+" read-only: the engine marks it as name/other text, not the displayed dialogue");}if(embed&&Unsafe(name,role)){embed=false;Diagnostic("embed unsafe (learned) "+name+" role "+role+": read-only");}if(IsSharedResourceStream(name)){bool first=!SharedResourceStream;SharedResourceStream=true;Diagnostic("shared stream "+name+": dialogue-only embed");if(first&&Connected)ApplySettings();}if(tp.processId!=Pid)return;if((code??"").Contains(":Naninovel.UI:RevealableText:SetTextValue:"))name="Naninovel:RevealableText.SetTextValue";
+  lock(Gate){
+   bool guestWriter=liveGuest&&embed;
+   if(guestWriter&&!ProfileEmulatorGuestWrite){embed=false;Diagnostic("emulator stream "+name+" "+code+" read-only: source.emulatorGuestWrite is off");}
+   if(embed||!(code??"").Contains("@mscorlib:System:String:"))Diagnostic("thread "+name+" "+code+" embed="+embed);
+   Candidates[tp.Key()]=new Candidate{tp=tp,name=name,code=code,embed=embed,guestWriter=guestWriter,created=true,role=role,announced=announced};
+   if(SourceHideEarly.Remove(tp.Key())&&SourceHideApply(Candidates[tp.Key()]))Diagnostic("source hide confirmed before the first text of "+name+" "+tp.Key()+": hide-only");
   Candidate previous;
   if(NaninovelStorySite!=0&&tp.ctx==NaninovelStorySite&&Candidates.TryGetValue(Selected,out previous)&&NaninovelPrinterPair(Candidates[tp.Key()],previous))Select(tp.Key(),false);
   if(GpuLittlecheeseStarting()&&String.Equals(code,GpuLittlecheeseSourceCode,StringComparison.OrdinalIgnoreCase))SyncGpuRenderers();
@@ -2162,7 +2195,7 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
   uint liveSite;
   RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
-  ProfileEmulatorGuestWrite=d!=null&&d.TryGetValue("emulatorGuestWrite",out av)&&true.Equals(av);
+  ApplyGuestProfile(d);
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
   string ietPath=ProfileArtemisIet&&d.TryGetValue("artemisIndex",out av)?Convert.ToString(av):"";
   string originalPath=ietPath!=""&&d.TryGetValue("artemisOriginalIndex",out av)?Convert.ToString(av):"";
