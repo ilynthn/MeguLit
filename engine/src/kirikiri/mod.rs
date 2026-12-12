@@ -170,7 +170,7 @@ impl KiriKiri {
         out
     }
 
-    fn scn_scripts(&self, archives: &[Opened]) -> Vec<(usize, Script)> {
+    fn scn_scripts(&self, archives: &[Opened],fields:bool) -> Vec<(usize, Script)> {
         let mut out = Vec::new();
         for (ai, o) in archives.iter().enumerate() {
             if o.stats.cipher.starts_with("unknown") {
@@ -196,7 +196,7 @@ impl KiriKiri {
                     return None;
                 }
                 let doc = psb::parse(&b).ok()?;
-                scn::ScnParser::from_doc(&e.name, &doc.root)
+                scn::ScnParser::from_doc_mode(&e.name, &doc.root,fields)
             });
             for s in parsed.into_iter().flatten() {
                 out.push((ai, s));
@@ -234,7 +234,8 @@ impl KiriKiri {
                 }
             }
         }
-        Self::parse_texts(archives, texts)
+        let langs: Vec<_> = archives.iter().map(|o| archive_lang(&o.name)).collect();
+        Self::parse_texts(&langs, texts)
     }
 
     /// An archive reader can supply original member names and bytes directly.
@@ -252,9 +253,26 @@ impl KiriKiri {
         Ok(Self::parse_texts(&[], texts).into_iter().map(|(_, s)| s).collect())
     }
 
-    fn parse_texts(archives: &[Opened], texts: Vec<(usize, String, String)>) -> Vec<(usize, Script)> {
-        let loose_idx = archives.len();
-        let langs: Vec<Option<&str>> = archives.iter().map(|o| archive_lang(&o.name)).collect();
+    /// The language provider has already paired members by their path.
+    /// Parse both scripts with the Japanese macro table and align blocks
+    /// using the same rules as a direct XP3 read.
+    pub fn framed_lang(mut input: impl std::io::BufRead, translation:&str) -> std::result::Result<Vec<Script>, Box<dyn std::error::Error>> {
+        let mut texts=Vec::new();
+        while !input.fill_buf()?.is_empty() {
+            let name=String::from_utf8(crate::frame::read(&mut input)?)?;
+            let bytes=crate::frame::read(&mut input)?;
+            if !is_ks(&name) { continue; }
+            let pair:serde_json::Value=serde_json::from_slice(&bytes)?;
+            let Some(ja)=pair["ja"].as_str() else { continue };
+            texts.push((0,name.clone(),ja.to_owned()));
+            if let Some(zh)=pair["zh"].as_str() {texts.push((1,name,zh.to_owned()));}
+        }
+        let pair=Self::parse_texts(&[Some("ja"),Some(translation)],texts);
+        Ok(pair.into_iter().map(|(_,script)|script).collect())
+    }
+
+    fn parse_texts(langs: &[Option<&str>], texts: Vec<(usize, String, String)>) -> Vec<(usize, Script)> {
+        let loose_idx = langs.len();
         let has_ja_archive = langs.iter().any(|l| *l == Some("ja"));
         let is_primary = |ai: usize| ai == loose_idx || if has_ja_archive { langs[ai] == Some("ja") || langs[ai].is_none() } else { true };
         let mut macros = HashMap::new();
@@ -308,11 +326,23 @@ impl Backend for KiriKiri {
     }
 
     fn extract(&self, dir: &Path) -> Result<Extraction> {
+        self.extract_mode(dir,false,false)
+    }
+}
+
+impl KiriKiri {
+    /// Only explicit reads opt in. A caller requesting SCN should not
+    /// receive the engine's system KS files when no SCN was readable.
+    pub fn extract_fields(&self,dir:&Path,scn_only:bool)->Result<Extraction> {
+        self.extract_mode(dir,true,scn_only)
+    }
+
+    fn extract_mode(&self,dir:&Path,fields:bool,scn_only:bool)->Result<Extraction> {
         let t0 = Instant::now();
         let mut problems = Vec::new();
         let mut archives = self.open_archives(dir, &mut problems);
-        let mut found = self.scn_scripts(&archives);
-        let format = if found.iter().any(|(_, s)| !s.lines.is_empty()) {
+        let mut found = self.scn_scripts(&archives,fields);
+        let format = if scn_only || found.iter().any(|(_,s)|!s.lines.is_empty() || (fields && !s.choices.is_empty())) {
             "scn"
         } else {
             found = self.ks_scripts(dir, &archives);

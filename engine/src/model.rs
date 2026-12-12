@@ -78,6 +78,9 @@ pub struct MessageWindow {
     pub kind: Option<String>,
     #[serde(skip_serializing_if="Option::is_none")]
     pub id: Option<String>,
+    /// Side of a chat bubble. The text within it can still be left aligned.
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub side: Option<String>,
     /// KAG's backing buffer is independent of a line's page break flag.
     #[serde(skip_serializing_if="Option::is_none")]
     pub page: Option<String>,
@@ -199,6 +202,17 @@ pub struct ChoiceOption {
     pub readings: Vec<RubySpan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub controls: Vec<Control>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<ColorSpan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    /// Source expressions describe this branch. The reader never evaluates them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<String>,
+    #[serde(rename="setExpression",skip_serializing_if = "Option::is_none")]
+    pub set_expression: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<u64>,
     /// The VM decides availability. Only offer this option after observing it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub conditional: bool,

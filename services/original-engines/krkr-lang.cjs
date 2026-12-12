@@ -110,4 +110,8 @@ function pages(dir){const a=archives(dir);if(!a)return null;const key=a.ja+'|'+s
  const out={starts:new Set(),cont:new Set(),known:new Set()};let base=0;
  for(const s of scenes(dir)){let p;try{p=parse(s.read());}catch{continue;}for(const i of p.starts||[])out.starts.add(base+i);for(const i of p.cont||[])out.cont.add(base+i);for(let i=0;i<p.lines.length;i++)out.known.add(base+i);base+=p.lines.length;}
  const result=out.known.size?out:null;pageMemo.set(key,result);return result;}
-module.exports={archives,launchTarget,scenes,parse,pages,pair,blocks};
+function translationTag(archive){
+ const suffix=archive&&LANG_TAIL.exec(path.basename(archive))?.[2];
+ return suffix&&langOf(suffix)==='zt'?'zh-Hant':'zh-Hans';
+}
+module.exports={archives,launchTarget,scenes,parse,pages,pair,blocks,translationTag};

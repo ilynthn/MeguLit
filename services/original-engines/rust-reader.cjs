@@ -25,7 +25,7 @@ function sceneRecords(script) {
   optionsAfter(-1,-1);
   for (const line of script.lines) {
     // A history entry can store a name without ever showing a nameplate.
-    if (line.speaker && line.role !== 'history') records.push({
+    if (line.speaker && line.role !== 'history' && line.role !== 'notext') records.push({
       id:line.id+'/speaker',kind:'speaker-name',text:line.speaker,index:records.length,
       ...(line.speakerColor && {color:line.speakerColor}),
     });

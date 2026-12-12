@@ -15,14 +15,14 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。含称呼后缀时，`speakerTemplate` 按原名牌的文字和插槽保存，只有同一行提供全部值时才补入显示名。实包有字面值为 unknown 的内部标识，判定该值是否出自剧本须查看原始记录有无 speakerId 键。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`channel` 保留数字声道或脚本指定的通道名，与角色标识分开。带 `at` 的行内轨道与 controls 随实际变量宽度一起校正。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。名牌字色另记 `speakerColor`，派生的 speaker-name 只接受这项颜色。区间为最终正文的 UTF-16 半开区间。合并姓名的两个引用用 `joined` 标记，只有总范围可知。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供。KAG 的 window.page=back 与正文翻页相互独立，vertical 记录竖排，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。`speakerTemplate`、`targetTemplate` 与等待控制的 `valueTemplate` 保存动态值的 text 和 refs，未求值的模板不能充当已知目标。`setExpression` 原样保留选择后的赋值表达式，`returnTarget` 为显式返回位置，不执行表达式。带引用的选项只有在本页实际出现后才匹配。`role=resource` 表示只能确认语言表内容，不能作为在游戏中出现过的对白。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。`messageSerial` 为剧本给出的消息序号，`lineId` 仍保留原索引。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供。SCN 的 window.side 表示气泡所在侧，与文字对齐分开。KAG 的 window.page=back 与正文翻页相互独立，vertical 记录竖排，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。`speakerTemplate`、`targetTemplate` 与等待控制的 `valueTemplate` 保存动态值的 text 和 refs，未求值的模板不能充当已知目标。`setExpression` 原样保留选择后的赋值表达式，`returnTarget` 为显式返回位置，不执行表达式。带引用的选项只有在本页实际出现后才匹配。`role=resource` 表示只能确认语言表内容，不能作为在游戏中出现过的对白。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。`messageSerial` 为剧本给出的消息序号，`lineId` 仍保留原索引。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
 
 |引擎及读取器|文|类|名|内|隐|声|属|色|效|注|窗|框|齐|流|号|选|跳|读|史|指令与样本|
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-|KiriKiri / KAG `kirikiri`|✓|△|✓|△|△|✓|—|✓|✓|✓|△|✓|✓|✓|✓|✓|✓|—|✓|KAG 的 current/position、style、deffont/font、voice、nm、ctrlSpeakingPerson/hisout、ruby、r/l/p/cm/ct/er、history output、button/target，kirikiri-runtime 与 ks.rs 同名宏测试，ファタモルガーナの館（海市蜃楼之馆）21 剧本行序和姓名对照|
+|KiriKiri / KAG `kirikiri`|✓|△|✓|△|△|✓|✓|✓|✓|✓|△|✓|✓|✓|✓|✓|✓|—|✓|KAG 的 current/position、style、deffont/font、voice、nm、ctrlSpeakingPerson/hisout、ruby、r/l/p/cm/ct/er、history output、button/target 与下列 SCN，kirikiri-runtime、ks.rs，ファタモルガーナの館（海市蜃楼之馆）同名宏，归属限 SCN 轨道|
 |`artemis`|✓|△|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|△|✓|✓|—|△|AST 的 text/ja 分框、name 身份与显示槽、vo.file/ch 多轨、font、ruby、heroname、rt2、savetitle、select.file 与提示 mw 见 artemis-runtime 合成包。IET 的 maintxt_print、speaker_change_pf、voice_play、menutxt_set、novel_st、窗口宏、#Name 和条件分支见 artemis-iet-fields 与ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）100 个场景。#Ruby、#Scale、#Color 仅以库规则及夹具验证，ASB 的 name、print、ruby、RegisterTextToHistory 及 SCP 的 print 变量、角色、sel_text 和嵌套分支见 artemis-txt-asb 与官方示例。分框和非 AST 仅离线|
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|✓|✓|✓|—|—|—|△|✓|✓|✓|—|—|Buriko 0x140、0x160 与 0x30/19 分派，R/ruby、B/I/L、C、cr/t。离线核验 sysprg 的 0x14c 字号与字重、0x14e 无名消息色及 0x1a8 声道，用 logwnd 区分 0x143 写历史，实际写入未知。bgi-runtime、markup.rs 与零售实包 17 组 34 落点|
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、pl/pc/pr、颜色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包。完整转义和声道仅离线|
@@ -188,16 +188,16 @@
 |CRIware (CPK / AFS) `cpk`|✓|△|✓|✓|△|✓|—|✓|—|✓|△|—|—|△|—|△|△|—|—|CPK 内 .dtl/.dch、.was、.ks、.rpy 和 .lsb，仅显式读。传递 KAG 宏和 Ren’Py 翻译层，engine-inner-scripts 与 kirikiri-runtime 的 @UTF 合成包。其他原生格式未验证|
 |Enigma Virtual Box `evbox`|✓|△|✓|✓|△|✓|—|✓|—|—|△|—|—|△|—|△|△|—|—|EVB 仅按内嵌剧本格式读取，engine-inner-scripts 的 .dtl/.dch、颜色、voice、双跳转、.was 消息与 .lsb 窗口夹具。KAG、Ren’Py 入口仅在 CPK 验证|
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|dat 目录的 DBS 是语言表，Scene.pck 的 mes/sel/par 只给出经编号与日文双重核对的姓名，未从表项推断指令顺序。编译脚本见 siglus-pck|
+|KiriKiri `kirikiri-cx`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|—|—|△|—|✓|✓|—|—|SCN 的 lines→texts、title、name/voice/noplay、#色与 %f/%r、[读音]、meswinchange、er、phonechat、selects 的 selidx/exp/eval/storage/target，kirikiri-runtime、scn.rs 与千恋＊万花（千恋万花）、ライムライト・レモネードジャム（聚光灯下的青柠恋曲）|
+|KiriKiri `kirikiri-dump`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|—|—|△|—|✓|✓|—|—|已捕获 PSB 复用同一 SCN 指令，kirikiri-runtime 全字段夹具、20 份可读实物的 _meswinchange 与 6 项跳转，不触发采集|
+|KiriKiri `kirikiri-ks`|✓|△|✓|✓|△|—|—|✓|—|✓|—|—|—|△|—|—|—|—|—|XP3 加密原版的 KAG voice 宏、ctrlSpeakingPerson/nm、font、ruby、p，kirikiri-runtime 分段加密夹具，不以翻译代替日文|
+|KiriKiri `kirikiri-lang`|✓|△|✓|✓|△|—|—|✓|—|✓|△|—|—|△|—|✓|✓|—|—|XP3 语言包按成员配对，voice 宏、ctrlSpeakingPerson/nm、font、ruby、p、button，kirikiri-runtime 简繁夹具、ファタモルガーナの館（海市蜃楼之馆）21 份 KS、87 项跳转|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|KiriKiri `kirikiri-cx`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|KiriKiri `kirikiri-dump`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|KiriKiri `kirikiri-ks`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|KiriKiri `kirikiri-lang`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|

@@ -162,6 +162,9 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
   const options=optionsFor(id,profile,session,exe);
+  if (['kirikiri','kirikiri-cx','kirikiri-dump','kirikiri-ks','kirikiri-lang'].includes(id)) {
+    return load({root,exe,id:'kirikiri',snapshot:session?.snapshot,options:{fields:true,source:id}}).model;
+  }
   // Keep optional offline detail in a separate cache from the installed
   // readers. Live binding must retain the established matching scope.
   return load({root,exe,id,snapshot:session?.snapshot,

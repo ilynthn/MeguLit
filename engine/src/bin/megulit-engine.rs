@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! megulit-engine CLI: read a game folder offline and print its lines as JSON.
 //!
-//!   megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...]
+//!   megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...] [--fields | --scn-fields]
 //!
 //! Exit codes: 0 lines found, 2 folder not recognised, 3 recognised but no lines (the caller falls back to the
 //! old flow), 1 usage or I/O error. Output never contains local paths.
@@ -33,6 +33,10 @@ fn parse_artemis(input: &str, fields: bool) -> Result<Vec<megulit_engine::Script
 fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{BufReader, BufWriter};
     let scripts = match engine {
+        "scn-fields" => megulit_engine::framed_scenes(input,megulit_engine::kirikiri::scn::scene_fields)?,
+        "kag-lang"|"kag-lang-hant" => megulit_engine::kirikiri::KiriKiri::framed_lang(
+            BufReader::new(std::fs::File::open(input)?), if engine=="kag-lang-hant" {"zh-Hant"} else {"zh-Hans"}
+        )?,
         "kag" => megulit_engine::kirikiri::KiriKiri::framed_ks(BufReader::new(std::fs::File::open(input)?))?,
         "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
@@ -90,14 +94,17 @@ fn main() -> ExitCode {
         }
     }
     if args.first().map(String::as_str) != Some("dump") || args.len() < 2 {
-        eprintln!("usage: megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...]");
+        eprintln!("usage: megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...] [--fields | --scn-fields]");
         return ExitCode::from(1);
     }
     let dir = PathBuf::from(&args[1]);
     let out = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)).map(PathBuf::from);
     let stats_only = args.iter().any(|a| a == "--stats");
     let only: Vec<String> = args.iter().enumerate().filter(|(i, _)| *i > 0 && args[i - 1] == "--only").map(|(_, a)| a.clone()).collect();
-    let result = if only.is_empty() {
+    let scn_only = args.iter().any(|a| a == "--scn-fields");
+    let result = if scn_only || args.iter().any(|a| a == "--fields") {
+        megulit_engine::kirikiri::KiriKiri { only }.extract_fields(&dir,scn_only)
+    } else if only.is_empty() {
         megulit_engine::extract(&dir)
     } else {
         use megulit_engine::Backend;
