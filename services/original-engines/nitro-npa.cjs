@@ -33,10 +33,10 @@ function parsePre(src){const lines=[],ruby=[],anchors=[];
    u32 length + bytes. The text is the <PRE @box>…</PRE> argument, the same source as an .nss. → those blocks, or null
    when the buffer is not a record list that ends exactly at its end */
 const PRE_OPEN=Buffer.from('<PRE','latin1');
-function nsbText(buf){if(buf.length<8)return null;let q=0;const out=[];
- while(q+8<=buf.length){const n=buf.readUInt16LE(q+6);q+=8;
+function nsbText(buf,strict=false){if(buf.length<8)return null;let q=0;const out=[];
+ while(q+8<=buf.length){const op=buf.readUInt16LE(q+4),n=buf.readUInt16LE(q+6);q+=8;
   for(let k=0;k<n;k++){if(q+4>buf.length)return null;const l=buf.readUInt32LE(q);q+=4;if(q+l>buf.length)return null;const a=buf.subarray(q,q+l);q+=l;
-   if(a.subarray(0,8).includes(PRE_OPEN))out.push(a);}}
+   if((!strict||op===0xd8&&k===2)&&a.subarray(0,8).includes(PRE_OPEN))out.push(a);}}
  return q===buf.length?out:null;}
 function parse(buf){const nsb=nsbText(buf);if(nsb)return nsb.length?parsePre(decode(Buffer.concat(nsb.flatMap(b=>[b,Buffer.from('\n')])))):{lines:[],anchors:[],ruby:[]};
  const src=decode(buf);if(/<\/PRE>/i.test(src))return parsePre(src);
@@ -74,4 +74,13 @@ function importLayout(bytes){
 }
 const engine=kit.engine({id:'nitro-npa',hint:'nss.npa',overlay:false,
  archives:{name:/\.npa$/i,subs:['','..'],list,entry:/\.ns[sb]$/i,sort:false},parse,test:n=>/\.ns[sb]$/i.test(n)});
-module.exports={list,parse,nsbText,importLayout,engine};
+function scriptScene(buf,name){
+ const scripts=/\.nsb$/i.test(name)?nsbText(buf,true):[buf];
+ if(!scripts?.length)return null;
+ const blocks=[];
+ for(const script of scripts){
+  for(const block of require('./nss-rows.cjs').blocks(decode(script)))blocks.push(block);
+ }
+ return require('./nitro-script-rows.cjs').markupScene(name,blocks,{n2Speaker:speaker});
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,nsbText,importLayout,engine};

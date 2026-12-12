@@ -92,12 +92,52 @@ function read(file,e){
 const SCRIPT=/\.(kgo|scr|txt|tbl)$/i;
 function archives(dir){let names=[];try{names=fs.readdirSync(dir);}catch{return [];}return names.filter(n=>/\.(pak|dat)$/i.test(n)&&/script|scenario|scene|text/i.test(n)).map(n=>path.join(dir,n)).filter(f=>!!list(f));}
 function scenes(dir){const out=[];for(const f of archives(dir))for(const e of list(f)||[])if(SCRIPT.test(e.name))out.push({name:e.name,read:()=>read(f,e)});return out;}
-/* The scene's string table, with the generic text scan for other formats. */
-function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),magic=b.toString('latin1',0,4);
+/* Each slot includes its 16-bit length. The original index keeps readable
+   prefixes of damaged tables. Code operands require a complete table. */
+function slots(b,header,strict=false){
+ if(!header||b.length<header+12)return null;
+ const at=b.readUInt32LE(header),size=b.readUInt32LE(header+4),n=b.readUInt32LE(header+8);
+ if(at+size>b.length||n>=0x100000)return null;
+ const strs=[];
+ let p=at;
+ for(let i=0;i<n&&p+2<=at+size;i++){
+  const len=b.readUInt16LE(p);
+  if(len<2||p+len>at+size)break;
+  let e=p+len;
+  while(e>p+2&&!b[e-1])e--;
+  strs.push(b.subarray(p+2,e));
+  p+=len;
+ }
+ if(strict&&(strs.length!==n||b.subarray(p,at+size).some(Boolean)))return null;
+ return strs;
+}
+function parse(buf){
+ const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),magic=b.toString('latin1',0,4);
  const header=magic==='SR01'?0x28:magic==='SKTR'||magic==='SK20'?0x34:0;
- if(header&&b.length>=header+12){const at=b.readUInt32LE(header),size=b.readUInt32LE(header+4),n=b.readUInt32LE(header+8);
-  if(at+size<=b.length&&n<0x100000){const strs=[];let p=at;for(let i=0;i<n&&p+2<=at+size;i++){const len=b.readUInt16LE(p);if(len<2||p+len>at+size)break;let e=p+len;while(e>p+2&&b[e-1]===0)e--;strs.push(b.subarray(p+2,e));p+=len;}
-   if(strs.length){const text=magic==='SK20'?strs.map(s=>s.toString('utf8')).join('\n'):kit.decodeText(Buffer.concat(strs.flatMap(s=>[s,Buffer.from('\n')])));return {lines:text.split('\n').filter(t=>/[^\x00-\x7f]/.test(t)),anchors:[]};}}}
- return {lines:kit.decodeRuns(b),anchors:[]};}
+ const strs=slots(b,header);
+ if(strs?.length){
+  const text=magic==='SK20'?strs.map(s=>s.toString('utf8')).join('\n'):kit.decodeText(Buffer.concat(strs.flatMap(s=>[s,Buffer.from('\n')])));
+  return {lines:text.split('\n').filter(t=>/[^\x00-\x7f]/.test(t)),anchors:[]};
+ }
+ return {lines:kit.decodeRuns(b),anchors:[]};
+}
+
+function semanticScenes(dir){
+ const models=[];
+ for(const f of archives(dir))for(const e of list(f)||[]){
+  if(!/\.kgo$/i.test(e.name)||e.size>16<<20||e.unpacked>16<<20)continue;
+  try{
+   const data=read(f,e);
+   if(data.length!==e.unpacked||data.toString('latin1',0,4)!=='SR01')continue;
+   const strings=slots(data,0x28,true);
+   if(!strings?.length)continue;
+   const name=path.basename(f)+'/'+e.name;
+   const model=require('./kogado-rows.cjs').parse(data,name,strings);
+   if(model.records.some(row=>row.kind==='dialogue'||row.role==='body'))models.push(model);
+  }catch{} // Skip this function table rather than scanning the string pool.
+ }
+ return models;
+}
+
 const engine={id:'kogado',hint:'Script.pak（HyPack）',scenes,archives:scenes,sources:archives,parse,test:n=>/\.kgo$/i.test(n),_internal:{list,mariel,read}};
-module.exports={engine,list,mariel,parse};
+module.exports={engine,list,mariel,parse,semanticSources:archives,semanticScenes};

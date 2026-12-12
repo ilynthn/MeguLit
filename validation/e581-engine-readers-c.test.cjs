@@ -423,3 +423,15 @@ test('Entis: noaList() cache invalidates when adapter-pack entis-key is added, r
  packs.params=()=>[];
  assert.deepEqual(scenes.read('entis',dir).map(s=>[s.name,s.lines]),[['main.csx',[]]]);
 });
+
+test('Entis binds Talk operands and WaitKey to pooled Mess without mistaking a selection value for a jump',t=>{
+ const dir=tmp(t);
+ F.writeTree(dir,{'system/script.csx':F.csx(CJ,{pooled:['ミナ','「おはよう」','学校へ','Mess']})});
+ const [m]=entis.semanticScenes?.(dir)||[];
+ assert.deepEqual(m?.records.map(r=>r.kind),['speaker-name','dialogue','narration','choice','choice']);
+ const row=m.records[1];
+ assert.deepEqual([row.speaker,row.voice,row.page,row.text],['ミナ','v001',true,EL[0]]);
+ assert.deepEqual(row.controls,[{at:EL[0].length,type:'wait'}]);
+ assert.deepEqual(m.records.slice(-2).map(r=>[r.selection,r.target]),[[0,undefined],[1,undefined]]);
+ assert.equal(m.choices[0].after,2);
+});

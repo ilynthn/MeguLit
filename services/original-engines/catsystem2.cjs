@@ -75,7 +75,7 @@ const catsystem2={
   if (!sceneFile(dir)) return [];
   const key=JSON.stringify([dir,...catsystem2.semanticSources(dir,root).map(file=>[file,stat(file)])]);
   if (!memo.has(key)) {
-   const scripts=readScenes(dir,root,true);
+   const scripts=readScenes(dir,root,'catsystem2-original');
    memo.set(key,scripts.map(s=>({name:s.name,read:()=>Buffer.from(JSON.stringify(originalRows(s.lines)))})));
   }
   return memo.get(key);
@@ -117,8 +117,10 @@ function originalRows(lines) {
  return result;
 }
 catsystem2.semanticSources = (dir,root) => [rustReader.executable(root),...catsystem2.sources(dir)];
-catsystem2.semanticScenes = (dir,root) => readScenes(dir,root,false).map(rustReader.sceneRecords);
-function readScenes(dir,root,physical) {
+catsystem2.semanticScenes = (dir,root,options) =>
+ readScenes(dir,root,options?.live?'catsystem2':'catsystem2-fields').map(rustReader.sceneRecords);
+function readScenes(dir,root,mode) {
+ const physical=mode==='catsystem2-original';
  const base=sceneFile(dir);
  if (!base) return [];
  const patch=patchFile(dir);
@@ -138,7 +140,7 @@ function readScenes(dir,root,physical) {
     writeFrame(fd, zh||Buffer.alloc(0));
    }
   } finally {fs.closeSync(fd);}
-  return ['parse',physical?'catsystem2-original':'catsystem2',input,output];
+  return ['parse',mode,input,output];
  },physical?os.tmpdir():undefined);
 }
 // E450 the voice clips of an encrypted KIF (pcm_*.int), named once the game's passphrase is known, for game-voice.cjs.

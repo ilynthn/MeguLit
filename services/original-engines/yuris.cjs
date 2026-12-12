@@ -77,7 +77,7 @@ function ypfList(file){return memo(ypfMemo,file+'|'+stat(file),()=>{let fd;
   ypfOpen.add(file);let hint;try{hint=siblingMask(file);}finally{ypfOpen.delete(file);}
   return hint===undefined||hint===0xff?null:list(hint);
  }catch{return null;}finally{if(fd!==undefined)fs.closeSync(fd);}});}
-function ypfRead(file,e){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b):b;}
+function ypfRead(file,e,limit){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b,limit?{maxOutputLength:limit}:undefined):b;}
 const YST=n=>/^yst\d+\.ybn$/i.test(n);
 // Scene files of one archive, first copy of each name (a patch archive can hold a name twice; the engine takes the first).
 function ypfScenes(file){const files=ypfList(file);if(!files)return [];const seen=new Set(),out=[];
@@ -137,15 +137,53 @@ const TEXT_SCENE=/^scenario\\[^\\]+\.txt$/i;
 const scenarioOf=dir=>[path.join(dir,'pac','scenario.ypf'),path.join(dir,'scenario.ypf')].find(f=>fs.existsSync(f))||null;
 function textScenes(file){const files=file&&ypfList(file);if(!files)return [];
  return files.filter(e=>TEXT_SCENE.test(e.name)).map(e=>({name:e.name.replace(/^.*\\/,''),read:()=>ypfRead(file,e)})).sort((a,b)=>a.name.localeCompare(b.name));}
-function textScript(buf){const lines=[],anchors=[],voices=[];let pending=null;
- for(const row of sjis.decode(buf).split(/\r?\n/)){const s=row.trim();
-  if(!s||s.startsWith('//')||s[0]==='#'||s[0]==='*')continue;
+function* scenarioRows(buf){
+ let pos=0;
+ for(const row of sjis.decode(buf).split(/\r?\n/)){
+  const s=row.trim();pos++;
+  if(!s||s.startsWith('//'))continue;
+  if(s[0]==='#'||s[0]==='*'){yield {pos,op:'label'};continue;}
   const macro=/^\\([A-Za-z][A-Za-z0-9_.]*)(?:\(([^)]*)\))?\s*$/.exec(s);
-  if(macro){if(macro[1]==='VO')pending=(macro[2]||'').trim()||null;else if(macro[2])for(const a of macro[2].split(','))if(/^[\x21-\x7e]*[A-Za-z][\x21-\x7e]*$/.test(a.trim()))anchors.push(a.trim());continue;}
-  if(s[0]==='\\'&&!/^\\(?:R|TXSG)(?![A-Za-z])/.test(s))continue;/* a macro with something after it: never text */
+  if(macro){yield {pos,op:macro[1],args:macro[2]};continue;}
+  if(s[0]==='\\'&&!/^\\(?:R|TXSG)(?![A-Za-z])/.test(s)){yield {pos,op:'unknown'};continue;}
+  yield {pos,s};
+ }
+}
+function textScript(buf){const lines=[],anchors=[],voices=[];let pending=null;
+ for(const {s,op,args} of scenarioRows(buf)){
+  if(op){if(op==='VO')pending=(args||'').trim()||null;else if(args)for(const a of args.split(','))if(/^[\x21-\x7e]*[A-Za-z][\x21-\x7e]*$/.test(a.trim()))anchors.push(a.trim());continue;}
   if(/\\TXSG\(/.test(s)){pending=null;continue;}
   lines.push(s.replace(/\\R(?![A-Za-z])/g,''));voices.push(pending);pending=null;}
  return {lines,anchors,voices};}
+
+// 0.5xx ERIS reads a scenario file directly, without a compiled WORD for each
+// line. Only bind literal operands to the next statement in the same block.
+function scenarioModel(scene){
+ const {scenario,substitutions}=require('./scenario-events.cjs'),out=scenario(scene.name,'label');
+ let voice=null,targets=[];
+ for(const {pos,s,op,args} of scenarioRows(scene.read())){
+  const pending=voice,slots=targets;
+  voice=null;targets=[];
+  if(op){
+   if(!args||/[\\()]/.test(args))continue;
+   const values=args.split(',').map(v=>v.trim());
+   if(op==='VO'&&values.length===1)voice=values[0]||null;
+   if(op==='SEL.GO')targets=values;
+   if(op==='SEL')out.select(pos,values.map((text,i)=>({text,
+    ...(slots.length===values.length&&slots[i]&&{target:slots[i]}),
+   })).filter(o=>o.text));
+   continue;
+  }
+  if(/\\(?!R(?![A-Za-z])|TXSG\(\d+\))/.test(s))continue;
+  const quote=/^(?:(?:\\(TXSG\(\d+\)))|([^\\\s、。！？「」『』…]{1,12}))?(「.*」)$/u.exec(s);
+  const {text,...fields}=substitutions(quote?quote[3]:s,/\\(TXSG\(\d+\))|\\R(?![A-Za-z])/g);
+  if(quote)fields.kind='dialogue';
+  if(quote?.[1])fields.speakerRef=quote[1];
+  if(!text&&fields.refs)fields.kind='template';
+  out.message(pos,text,quote?.[2],pending,fields);
+ }
+ return out.result().model;
+}
 const isYstb=buf=>Buffer.isBuffer(buf)&&buf.length>=4&&buf.toString('latin1',0,4)==='YSTB';
 const parse=buf=>{
  if(!isYstb(buf)){const t=textScript(buf),tv=require('./voice-ref.cjs').keep(t.voices);return tv?{lines:t.lines,anchors:t.anchors,voices:tv}:{lines:t.lines,anchors:t.anchors};}
@@ -404,19 +442,84 @@ const yuris={
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};
 const rustReader = require('./rust-reader.cjs');
 const writeFrame = require('./write-frame.cjs');
-yuris.semanticSources = (dir,root) => [rustReader.executable(root),...yuris.sources(dir)];
-yuris.semanticScenes = (dir,root) => {
+// Companion sources are used only for an explicit ERIS field read.
+// Game and live indexes retain their old fingerprints.
+function companions(scenarioFile){
+ if(!scenarioFile)return [];
+ return ['script.ypf','voice.ypf','cgsys.ypf'].map(n=>path.join(path.dirname(scenarioFile),n)).filter(f=>fs.existsSync(f));
+}
+function erisConfig(scenarioFile,files){
+ const definitions=new Map(),audio=[],images=new Map();
+ const wanted=new Map([
+  ['userdefine',new Set(['キャラ名定義','キャラ番号・音声定義','立ち絵マクロ命令定義','文字定義','置換マクロ定義'])],
+  ['puserdefine',new Set(['メイン定義','フォルダ定義','システム用置換マクロ定義'])],
+  ['puserdesign',new Set(['メイン画面設計'])],
+ ]);
+ const entries=new Map();
+ for(const file of [...companions(scenarioFile),...files.filter(f=>UPDATE(path.basename(f)))]){
+  const seen=new Set();
+  for(const entry of ypfList(file)||[]){
+   const key=entry.name.replace(/\\/g,'/').toLowerCase();
+   if(seen.has(key))continue;
+   seen.add(key);
+   entries.set(key,{file,entry});
+  }
+ }
+ for(const [key,{file,entry}] of entries){
+  if(/\.(?:wav|ogg)$/.test(key))audio.push(entry);
+  if(key.endsWith('.png'))images.set(key.slice(0,-4),{file,entry});
+  const match=/^script\/([^/]+)\/([^/]+)\.txt$/.exec(key);
+  if(!match||!wanted.get(match[1])?.has(match[2])||entry.unpacked>1024*1024||entry.packed>1024*1024)continue;
+  try{
+   const data=ypfRead(file,entry,1024*1024);
+   if(data.length===entry.unpacked)definitions.set(match[2],sjis.decode(data));
+  }catch{/* A damaged optional table is not evidence of a game default. */}
+ }
+ return require('./yuris-eris-definitions.cjs').definitions(definitions,audio,key=>{
+  const source=images.get(key);
+  if(!source||source.entry.compressed||source.entry.packed<24)return;
+  try{
+   const header=kit.readAt(source.file,source.entry.offset,24);
+   if(header.toString('hex',0,16)!=='89504e470d0a1a0a0000000d49484452')return;
+   const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
+   if(w&&h&&w<=0x7fffffff&&h<=0x7fffffff)return {w,h};
+  }catch{/* Keep the declared origin without inferring dimensions. */}
+ });
+}
+yuris.semanticSources = (dir,root,options) => {
+ const files=yuris.sources(dir),plain=!options?.live&&!files.length&&scenarioOf(dir);
+ const extra=options?.fields===true&&!options.live?companions(scenarioOf(dir)):[];
+ return [rustReader.executable(root),...files,...(plain?[plain]:[]),...extra];
+};
+yuris.semanticScenes = (dir,root,options) => {
+ const fields=options?.fields===true&&!options.live;
  const files = yuris.sources(dir);
- let commands = [];
+ let commands = [],labels = [];
  for (const file of files) {
-  const table = ypfList(file)?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
+  const entries=ypfList(file);
+  const table = entries?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
+  const links = entries?.find(e=>/(?:^|\\)ysl\.ybn$/i.test(e.name));
+  if (!options?.live && links) {
+   try { labels=require('../story-discovery.cjs').yurisLabels(ypfRead(file,links)); }
+   catch { labels=[]; }
+  }
   if (table) commands = require('../story-content.cjs').yurisCommands(ypfRead(file,table));
  }
- if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return [];
+ const plain=[],archive=!options?.live&&scenarioOf(dir);
+ const config=fields&&archive&&erisConfig(archive,files);
+ if (archive) for(const file of textScenes(archive)){
+  // A damaged text entry must not discard the remaining compiled scenes.
+  try {
+   const model=config?require('./yuris-eris.cjs').model(file.name,sjis.decode(file.read()),config):scenarioModel(file);
+   if(model.records.length)plain.push(model);
+  }
+  catch { continue; }
+ }
+ if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return plain;
  return rustReader.extract(root,(work,output)=>{
   const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
   try {
-   writeFrame(fd, Buffer.from(JSON.stringify(commands)));
+   writeFrame(fd, Buffer.from(JSON.stringify(options?.live ? commands : {commands,labels})));
    for (const scene of selectScenes(files,commands.indexOf('WORD'))) {
     const parts = ystbParts(scene.read());
     if (!parts || !parts[0].length) continue;
@@ -424,7 +527,7 @@ yuris.semanticScenes = (dir,root) => {
     for (const part of parts) writeFrame(fd, part);
    }
   } finally {fs.closeSync(fd);}
-  return ['parse','yuris',input,output];
- });
+  return ['parse',fields?'yuris-fields':'yuris',input,output];
+ }).concat(plain);
 };
 module.exports=yuris;

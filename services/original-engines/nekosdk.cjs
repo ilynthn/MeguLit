@@ -47,17 +47,62 @@ const read=(file,e)=>kit.head(file,9).toString('latin1')==='NEKOPACK4'?pakRead(f
 const isArchive=file=>{try{return !!list(file);}catch{return false;}};
 
 /* ---- ADVSCRIPT2 -------------------------------------------------------------------------------------------------- */
+const CMD_LOG=Buffer.from('5b838d834f92c789c15d','hex');
+function argumentsAt(buf,p){
+ const fields=[];
+ for(let k=0;k<2;k++){
+  if(p+4>buf.length)return null;
+  const n=buf.readUInt32LE(p);
+  if(n<1||p+4+n>buf.length||buf[p+3+n]!==0)return null;
+  fields.push(buf.subarray(p+4,p+3+n));
+  p+=4+n;
+ }
+ return {name:fields[0],text:fields[1],end:p};
+}
 function shown(buf){const out=[];if(buf.toString('latin1',0,MAGIC.length)!==MAGIC)return out;let end=MAGIC.length;
  for(let at=buf.indexOf(CMD_SHOW,end);at>=0;at=buf.indexOf(CMD_SHOW,at+1)){
   /* a marker inside the previous record's strings is not a command */
   if(at<end||at<4)continue;const size=buf.readUInt32LE(at-4);if((size!==CMD_SHOW.length&&size!==CMD_SHOW.length+1)||at+size>buf.length)continue;
-  let p=at+size;const f=[];for(let k=0;k<2;k++){if(p+4>buf.length)break;const n=buf.readUInt32LE(p);if(n<1||p+4+n>buf.length||buf[p+3+n]!==0)break;f.push(buf.subarray(p+4,p+3+n));p+=4+n;}
-  if(f.length===2){out.push({name:f[0],text:f[1]});end=p;}}
+  const args=argumentsAt(buf,at+size);
+  if(args){out.push({name:args.name,text:args.text});end=args.end;}}
  return out;}
 function parse(buf){const list=shown(buf);if(!list.length)return {lines:[],anchors:[]};
  const dec=kit.decoder(list.flatMap(x=>[x.name,x.text])),lines=[];
  for(const x of list){const n=kit.trimBoth(dec.decode(x.name)),t=kit.trimBoth(dec.decode(x.text).replace(/\r\n|\r/g,'\n'));if(n)lines.push(n);if(t)lines.push(t);}
  return {lines,anchors:[]};}
+
+// The semantic path follows the length fields of both commands. A copy in
+// the backlog or a command-like byte sequence inside a string is not a line.
+function scriptScene(buf,name){
+ if(buf.toString('latin1',0,MAGIC.length)!==MAGIC)return null;
+ const messages=[];
+ for(let pos=MAGIC.length;pos<buf.length;){
+  if(pos+4>buf.length)return null;
+  const at=pos+4,n=buf.readUInt32LE(pos);
+  if(!n||at+n>buf.length)return null;
+  const cmd=buf.subarray(at,at+n-(buf[at+n-1]===0?1:0));
+  const display=cmd.equals(CMD_SHOW);
+  if(!display&&!cmd.equals(CMD_LOG))return null;
+  const args=argumentsAt(buf,at+n);
+  if(!args)return null;
+  if(display)messages.push({pos,...args});
+  else{
+   // A log entry can replay old content. Require the same name and
+   // message immediately after SHOW before assigning it to this row.
+   const previous=messages.at(-1);
+   if(previous?.end===pos&&previous.name.equals(args.name)&&previous.text.equals(args.text)){
+    previous.backlog=true;
+   }
+  }
+  pos=args.end;
+ }
+ const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(messages.flatMap(x=>[x.name,x.text]));
+ for(const m of messages){
+  scene.message(m.pos,kit.trimBoth(dec.decode(m.text).replace(/\r\n|\r/g,'\n')),kit.trimBoth(dec.decode(m.name)),null,
+   m.backlog?{backlog:true}:{});
+ }
+ return scene.result().model;
+}
 
 const base=kit.engine({id:'nekosdk',hint:'*.pak（NEKOPACK4）/ 无魔数 .dat（ADVSCRIPT2）',
  archives:{name:/\.(pak|dat)$/i,list,read,entry:/\.txt$/i},parse});
@@ -68,4 +113,4 @@ const engine={...base,
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  sources:dir=>[...base.sources(dir),...looseTxt(dir)],test:()=>false};
 engine.archives=engine.scenes;
-module.exports={engine,parse,shown,pakList,pakRead,datList,datRead,isArchive};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,shown,pakList,pakRead,datList,datRead,isArchive};

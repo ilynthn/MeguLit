@@ -34,28 +34,7 @@ for(const id of ['evbox','cpk'])test(id+' routes inner scenarios and discards UI
  for(const s of sc.ENGINES[id].scenes(dir))assert.equal(s.read().toString(),data.get(s.name));
 });
 
-function cpk(name,data){
- // One @UTF row with either u32 values or pointers into the string pool.
- function chunk(magic,fields){
-  const items=Object.entries(fields),row=32+items.length*5,start=row+items.length*4;
-  const b=Buffer.alloc(start),pool=[];
-  function ref(s){const off=Buffer.concat(pool).length;pool.push(Buffer.from(s+'\0'));return off;}
-  b.write('@UTF');b.writeUInt32BE(row-8,8);b.writeUInt32BE(start-8,12);
-  b.writeUInt32BE(ref('Table'),20);b.writeUInt16BE(items.length,24);
-  b.writeUInt16BE(items.length*4,26);b.writeUInt32BE(1,28);
-  items.forEach(([k,v],i)=>{
-   const string=typeof v==='string';b[32+i*5]=string?0x5a:0x54;
-   b.writeUInt32BE(ref(k),33+i*5);b.writeUInt32BE(string?ref(v):v,row+i*4);
-  });
-  const table=Buffer.concat([b,...pool]),head=Buffer.alloc(16);
-  table.writeUInt32BE(table.length-8,4);table.writeUInt32BE(table.length-8,16);
-  head.write(magic);head.writeUInt32LE(table.length,8);return Buffer.concat([head,table]);
- }
- const b=Buffer.alloc(512);
- chunk('CPK ',{TocOffset:256,ContentOffset:512}).copy(b);
- chunk('TOC ',{DirName:'story',FileName:name,FileSize:data.length,FileOffset:256}).copy(b,256);
- return Buffer.concat([b,data]);
-}
+const {cpk}=require('./helpers/scenario-containers.cjs');
 function evbox(name,data){
  const h=Buffer.alloc(79),opt=Buffer.alloc(53);
  opt.writeUInt32LE(data.length,2);opt.writeUInt32LE(data.length,49);
@@ -112,3 +91,47 @@ for(const [id,pack,archive,member] of [['cpk',cpk,'data/script.cpk','intro.scx']
   assert.equal(sc.readable(id,dir),false);
  });
 }
+
+for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' recovers authored Dialogic and AIR events without changing the scene index',t=>{
+ const dir=folder(t),root=folder(t),engine=sc.ENGINES[id];
+ const native=require('../services/script-model.cjs');
+ const write=(name,text)=>fs.writeFileSync(path.join(dir,name+'.cpk'),pack(name,Buffer.from(text)));
+ write('aki.dch','{"@path":"res://addons/dialogic/Resources/character.gd","display_name":"？？？"}');
+ write('intro.dtl',[
+  '[voice path="res://a/01.ogg"]','aki: [color=#123456]空[/color]を見よう。',
+  '- 東','\tjump Day','- 西','\tjump Night',
+ ].join('\n'));
+ write('next.was','__story\n@@message{"label":"秋","target":"textMain","voiceFile":"cv02.mp3"}\n\t「そうだね」');
+ write('notes.txt','これは普通の文章だ。');
+ write('menu.dtl','aki: 別の画面');
+ write('title.ogg','これは音楽だ。');
+ const before=sc.read(id,dir),sources=engine.sources(dir);
+ const model=()=>engine.semanticScenes?native.read(root,path.join(dir,'run.exe'),id):[];
+ const all=model();
+ const row=all?.find(s=>s.name.endsWith('intro.dtl')),say=row?.records.find(r=>r.kind==='dialogue');
+ assert.equal(say?.text,'空を見よう。');
+ assert.deepEqual([say.speakerId,say.speaker,say.voice],['aki','？？？','a/01']);
+ assert.deepEqual(say.colors,[{start:0,end:1,color:'#123456'}]);
+ assert.deepEqual(row.choices.map(g=>g.options.map(o=>[o.text,o.target,o.targetKind])),[[['東','Day','label'],['西','Night','label']]]);
+ const other=all.find(s=>s.name.endsWith('next.was')).records.find(r=>r.kind==='dialogue');
+ assert.deepEqual([other.text,other.speaker,other.voice,other.window.id],['「そうだね」','秋','cv02','textMain']);
+ assert.equal(all.length,2);
+ assert.deepEqual(sc.read(id,dir),before);
+ assert.deepEqual(engine.sources(dir),sources);
+ assert.ok(!engine.semanticSources(dir,root).some(f=>/(?:notes\.txt|menu\.dtl|title\.ogg)\.cpk$/.test(f)));
+ write('aki.dch','{"@path":"res://addons/dialogic/Resources/character.gd","display_name":"秋"}');
+ assert.equal(model().find(s=>s.name.endsWith('intro.dtl')).records.find(r=>r.kind==='dialogue').speaker,'秋');
+});
+
+for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' uses TextIns arguments for LSB and keeps invalid LSB groups out of the dialogue stream',t=>{
+ const dir=folder(t),root=folder(t),engine=sc.ENGINES[id];
+ const bytes=fs.readFileSync(path.join(__dirname,'fixtures/livemaker/00000001.lsb'));
+ fs.writeFileSync(path.join(dir,'chapter.cpk'),pack('scene.lsb',bytes));
+ const read=()=>engine.semanticScenes?.(dir,root)??[];
+ const [s]=read();
+ assert.equal(s?.records.find(r=>r.text==='Wait for click')?.window?.id,'メッセージボックス');
+ assert.equal(s.records.filter(r=>r.backlog===true).length,6);
+ fs.writeFileSync(path.join(dir,'part.cpk'),pack('broken.lsb',bytes.subarray(0,-1)));
+ fs.writeFileSync(path.join(dir,'intro.cpk'),pack('other.dtl',Buffer.from('秋: もしもし。')));
+ assert.deepEqual(read().map(m=>m.name.split('/').at(-1)),['other.dtl']);
+});

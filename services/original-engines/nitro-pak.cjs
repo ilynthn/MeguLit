@@ -26,4 +26,7 @@ function parse(data){const t=sj.decode(data),lines=[],ruby=[];
 function scriptPak(dir){const f=path.join(dir,'script.pak');try{const l=list(f);if(l&&l.some(e=>/\.txt$/i.test(e.name)))return f;}catch{}return null;}
 /* E577 kit.engine: one script archive, base names, archive order */
 const engine=kit.engine({id:'nitro-pak',hint:'script.pak',overlay:false,archives:{find:dir=>scriptPak(dir),list,entry:/\.txt$/i,sort:false},parse,test:n=>/\.txt$/i.test(n)});
-module.exports={list,parse,engine};
+function scriptScene(buf,name){
+ return require('./nitro-script-rows.cjs').markupScene(name,[{source:sj.decode(buf)}]);
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine};

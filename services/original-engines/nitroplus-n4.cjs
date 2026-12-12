@@ -38,7 +38,7 @@ function unsupported(dir){const f=scriptFile(dir);if(!f)return '';
  return archive(f)?'':'NPK_KEY';}
 const REASONS={NPK_KEY:'这个 Nitro+ NPK2 游戏的 script.npk 使用了未知密钥加密，暂时读不了'};
 
-module.exports={
+const engine={
  id:'nitroplus-n4',hint:'script.npk',
  scenes(dir){const f=scriptFile(dir);return f?scenesOf(f):[];},
  archives(dir){const f=scriptFile(dir);return f?scenesOf(f):[];},
@@ -46,3 +46,7 @@ module.exports={
  unsupported,REASONS,
  parse,test:()=>false,
 };
+function scriptScene(buf,name){
+ return require('./nitro-script-rows.cjs').markupScene(name,[{source:buf.toString('utf8').replace(BOM,'')}],{lineMode:true});
+}
+module.exports={...engine,...require('./scenario-events.cjs').semanticReader(engine,scriptScene)};

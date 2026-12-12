@@ -287,7 +287,7 @@ function collectTocExtents(tocBuf,encrypted,shift,maxTotal,push){
 }
 
 const iciOf=rioPath=>fs.existsSync(rioPath+'.ici')?rioPath+'.ici':rioPath.replace(/\.rio$/i,'.ici');
-function readRioScenes(rioPath){
+function readRioScenes(rioPath,semantic=false){
  const iciPath=iciOf(rioPath);
  const vol=openVolumeSet(rioPath);
  try{
@@ -322,6 +322,15 @@ function readRioScenes(rioPath){
     }
    }
    if(dec){
+    if(semantic){
+     try{
+      const name=path.basename(rioPath)+'/'+off.toString(16);
+      const {model,extents}=require('./rugp-rows.cjs').parse(dec,name,unpackClassName,cleanLine);
+      for(const {key,size} of extents)enqueue(decodeRelOff(key,shift),decodeRelSize(size));
+      if(model.records.length)scenes.push(model);
+     }catch{} // Unknown command schemas cannot be resynchronized safely.
+     continue;
+    }
     const rows=parseCrsaMessages(dec);
     if(rows){
      let zhCnt=0,enCnt=0;
@@ -331,7 +340,7 @@ function readRioScenes(rioPath){
      scenes.push({name:`scene-${String(scenes.length+1).padStart(3,'0')}-${off.toString(16)}`,lines,zh,en});
     }
     scanObjExtents(dec,shift,vol.total,enqueue);
-   }else if(sz<200000){
+   }else if(!semantic&&sz<200000){
     scanObjExtents(raw,shift,vol.total,enqueue);
    }
   }
@@ -364,6 +373,15 @@ function loadDir(dir,all=false){
 
 const rugp={
  id:'rugp',hint:'*.rio（+ *.rio.ici）',
+ semanticSources(dir){
+  return rioCandidates(dir).flatMap(f=>[...volumePaths(f),...(fs.existsSync(iciOf(f))?[iciOf(f)]:[])]);
+ },
+ semanticScenes(dir){
+  for(const f of rioCandidates(dir)){
+   try{const r=readRioScenes(f,true);if(r)return r.scenes;}catch{}
+  }
+  return [];
+ },
  scenes(dir){
   const d=loadDir(dir,false);if(!d)return [];
   return d.picked.scenes.map(s=>({name:s.name,read:()=>Buffer.from(JSON.stringify({lines:s.lines,zh:s.zh}),'utf8')}));

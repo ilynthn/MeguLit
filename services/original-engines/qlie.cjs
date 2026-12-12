@@ -183,7 +183,7 @@ function semanticSources(dir,root){
  const keys=kit.files(dir,{name:/^key\.fkey$|\.exe$/i,subs:['','GameData','DLL','GameData/DLL']});
  return [bridge.executable(root),path.join(root,'data','adapter-packs','state.json'),...packs,...loose,...keys];
 }
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  const {packs,loose}=semanticInputs(dir),active=new Map();
  const put=(name,read)=>active.set(path.posix.basename(name).toLowerCase(),{name,read});
  for(const file of packs){
@@ -201,6 +201,6 @@ function semanticScenes(dir,root){
    yield {name:scene.name,read:()=>Buffer.from(text(raw))};
   }
  }
- return bridge.framed(root,'qlie',scenes());
+ return bridge.framed(root,options?.live?'qlie':'qlie-fields',scenes());
 }
 module.exports={semanticSources,semanticScenes,engine,parse,list,decode,unpack,footer,_internal:{chain,v3KeyDecrypt,v31Decrypt,nameXor,nameXor31,hash30,hash31,Mt,genTable,keyData,dedupFiles}};

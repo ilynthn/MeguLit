@@ -30,7 +30,7 @@ function parse(bytes){
 }
 // Validate the entire set before exposing any scene. The common reader otherwise
 // accepts one good scene and silently skips later failures. Never keep a VF fd open.
-function scenes(dir,{deadline=Infinity}={}){
+function entries(dir,deadline,decode){
  const out=[],names=new Set(),files=sources(dir);
  let left=vf.LIMITS.totalExpanded;
  function add(name,bytes){
@@ -39,8 +39,7 @@ function scenes(dir,{deadline=Infinity}={}){
   names.add(key);
   if((left-=bytes.length)<0||out.length>=vf.LIMITS.entries)throw Error('LIVEMAKER_SCRIPT_BUDGET');
   if(Date.now()>deadline)throw Error('BUDGET');
-  const parsed=parse(bytes);
-  out.push({name,read:()=>bytes,parse:()=>parsed});
+  out.push(decode(bytes,name));
  }
  for(const file of files){
   if(script(file)){
@@ -55,10 +54,23 @@ function scenes(dir,{deadline=Infinity}={}){
  }
  return out;
 }
+function scenes(dir,{deadline=Infinity}={}){
+ return entries(dir,deadline,(bytes,name)=>{
+  const parsed=parse(bytes);
+  return {name,read:()=>bytes,parse:()=>parsed};
+ });
+}
+function semanticScript(bytes,name){
+ return require('./livemaker-rows.cjs').model(vf.parse(bytes,undefined,true),name);
+}
+function semanticScenes(dir){
+ return entries(dir,Infinity,semanticScript).filter(m=>m.records.length);
+}
 function unsupported(dir){
  try{scenes(dir);}catch(e){return /^LIVEMAKER_[A-Z0-9_]+$/.test(e.message)?e.message:'';}
  return '';
 }
 module.exports={id:'livemaker',hint:'VF / LSB',sources,scenes,parse,unsupported,isArchive,
+ semanticSources:sources,semanticScenes,semanticScript,semanticVersion:'lsb117-1',
  // External overlays are intentionally disabled until their precedence is known.
  archives:()=>[],test:()=>false};

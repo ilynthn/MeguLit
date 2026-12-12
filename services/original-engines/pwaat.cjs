@@ -21,14 +21,29 @@ function decrypt(buf){const k=kv(),d=crypto.createDecipheriv('aes-128-cbc',k.sub
 const ARGS=[0,0,0,1,1,2,2,0,2,3,1,1,1,0,1,2,1,0,3,1,0,0,0,1,1,2,4,1,1,1,3,0,1,0,2,2,0,1,1,2,1,1,3,0,1,0,0,2,1,2,2,5,1,2,1,2,1,1,3,2,1,1,1,0,0,0,1,1,1,0,1,2,2,0,1,1,0,2,1,7,1,2,1,0,2,1,2,1,0,1,1,2,3,0,0,3,4,3,0,0,1,2,3,0,0,2,1,3,0,1,1,1,3,3,0,0,2,4,2,2,1,0,1,2,0,1,1,1,0];
 const PAGE=new Set([0x02,0x07,0x08,0x09,0x0a,0x0d,0x15,0x2a,0x2d,0x2e,0x45]);
 // The messages of a decrypted .mdt as u16 word arrays (null for an unused slot).
-function messages(b){if(b.length<4)return [];const n=b.readUInt32LE(0);if(!n||4+n*4>b.length)return [];
+function messages(b,bounded=false){if(b.length<4)return [];const n=b.readUInt32LE(0);if(!n||4+n*4>b.length||bounded&&n>65535)return [];
  const o=[...Array(n)].map((_,i)=>b.readUInt32LE(4+i*4)),ends=[...new Set(o.filter(v=>v<b.length)),b.length].sort((x,y)=>x-y);
- return o.map(s=>{if(s>=b.length||s<4+n*4)return null;const e=ends.find(v=>v>s);const u=new Array((e-s)>>1);for(let i=0;i<u.length;i++)u[i]=b.readUInt16LE(s+i*2);return u;});}
+ const next=new Map(ends.slice(1).map((end,i)=>[ends[i],end]));
+ let budget=4*1024*1024;
+ return o.map(s=>{if(s>=b.length||s<4+n*4)return null;const e=next.get(s);
+  if(bounded&&((s|e)&1||e-s>512*1024||(budget-=(e-s)/2)<0))return null;
+  const u=new Array((e-s)>>1);for(let i=0;i<u.length;i++)u[i]=b.readUInt16LE(s+i*2);return u;});}
 // The text boxes of one message.
-function boxes(words){const out=[];let s='',i=0;
+function boxes(words,pages){const out=[];let s='',i=0,ops;
+ function emit(){
+  const text=s.replace(/^[\n　]+|[\n　]+$/g,'');
+  if(text.trim())out.push(text);
+  if(pages&&(ops?.length||text.trim()))pages.push({text:text.trim()?text:'',trim:s.match(/^[\n　]*/)[0].length,ops:ops||[]});
+  s='';ops=undefined;
+ }
  while(i<words.length){const x=words[i];if(x>=0x80){if(x>=0xa0)s+=String.fromCharCode(x-0x80);i++;continue;} /* below 0xA0: control characters (0x80 pads a GS2 line) */
-  if(x===1)s+='\n';else if(PAGE.has(x)){out.push(s);s='';}i+=1+(ARGS[x]??0);}
- out.push(s);return out.map(t=>t.replace(/^[\n　]+|[\n　]+$/g,'')).filter(t=>t.trim());}
+  const end=i+1+(ARGS[x]??0);
+  if(pages){
+   if(end>words.length){pages.length=0;return [];}
+   (ops??=[]).push({code:x,args:words.slice(i+1,end),word:i,at:s.length});
+  }
+  if(x===1)s+='\n';else if(PAGE.has(x))emit();i=end;}
+ emit();return out;}
 const len=t=>t.replace(/\s/g,'').length;
 // Aligns the Japanese boxes of a message with the Chinese ones (both non-empty): for each Japanese box, the Chinese text.
 const MOVES=[[1,1,0],[1,2,1],[2,1,1],[1,3,2],[3,1,2],[2,2,2],[2,3,3],[3,2,3],[3,3,4]];
@@ -66,4 +81,4 @@ const pwaat={
  patchLines(base){let any=false;const list=base.map(s=>{const zh=s.zh||[];if(!zh.some(Boolean))return s;any=true;return {...s,patched:true,lines:s.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  _internal:{decrypt,messages,boxes,align,scene,files,ARGS,PAGE},
 };
-module.exports=pwaat;
+module.exports=Object.assign(pwaat,require('./pwaat-rows.cjs')(pwaat,dec));

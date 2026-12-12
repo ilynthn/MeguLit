@@ -58,4 +58,28 @@ const engine={
   return engine.scenes(dir).flatMap(s=>{let rs=[],js=null;try{rs=units(s.read());}catch{}const e=own.get(s.name.toLowerCase());try{js=e&&units(read(ja,e));}catch{}
    return rs.flatMap((msgs,k)=>{const o=js?.[k];return msgs.flatMap((t,i)=>t?[o&&o.length===msgs.length?o[i]:'']:[]);});});},
 };
-module.exports={engine,list,read,unpack,strings,units,parse,clean};
+// The running index may follow CNMES.PAK. Explicit Japanese script
+// analysis uses only WAMES.PAK, never a guessed character encoding.
+function semanticSources(dir,root,options){
+ const file=options?.fields===true&&!options.live&&pakFile(dir,'wames.pak');
+ return file?[file]:[];
+}
+function semanticScenes(dir,root,options){
+ const [file]=semanticSources(dir,root,options),out=[];
+ if(!file)return out;
+ const rows=require('./leaf-pak-rows.cjs');
+ for(const entry of list(file)||[]){
+  if(!MES.test(entry.name)||entry.stored<8||entry.stored>16<<20)continue;
+  try{
+   const raw=kit.readAt(file,entry.offset,entry.stored);
+   const size=entry.packed?raw.readUInt32LE(4):entry.stored;
+   if(size>16<<20)continue;
+   const bytes=entry.packed?unpack(raw):raw;
+   if(bytes.length!==size)continue;
+   const model=rows.parse(bytes,entry.name);
+   if(model)out.push(model);
+  }catch{}
+ }
+ return out;
+}
+module.exports={engine,list,read,unpack,strings,units,parse,clean,semanticSources,semanticScenes};

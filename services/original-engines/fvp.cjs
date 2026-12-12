@@ -107,10 +107,10 @@ const engine={
 };
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  const f=files(dir);
  // The existing reader owns address-paired GBK and cnpack translations.
  if(!f || f.zh || f.pack)return [];
- return bridge.framed(root,'fvp',[{name:path.basename(f.main),read:()=>fs.readFileSync(f.main)}]);
+ return bridge.framed(root,options?.live?'fvp':'fvp-fields',[{name:path.basename(f.main),read:()=>fs.readFileSync(f.main)}]);
 }
 module.exports={semanticSources,semanticScenes,parse,engine,pushes,files,audio};

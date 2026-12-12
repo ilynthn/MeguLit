@@ -5,12 +5,95 @@ const {HookNative}=require('../../core/hook-native.cjs');
 const {profileFor}=require('../../core/profiles/index.cjs');
 const {bind}=require('../../services/script-model.cjs');
 
+// Typed CST operands. Keep the plain physical records for original-text
+// pairing, including their historical handling of the shortest font preset.
+async function verifyCommands(root,dir) {
+  const {readScripts,sceneRecords}=require('../../services/original-engines/rust-reader.cjs');
+  const writeFrame=require('../../services/original-engines/write-frame.cjs');
+  const sj=require('../../services/original-engines/kit.cjs').encodeSjis;
+  const {ScriptLineSync,scriptFields}=require('../../core/script-line-sync.cjs');
+  const command=s=>[0x30,s], actor=s=>[0x21,s], body=s=>[0x20,s], click=[2,''], page=[3,''];
+  const rows=[
+    command('view 0 novel hist2'),command('pcm 0 remove'),command('pcm 1 old'),command('pcm 1 v1'),
+    command('pcm 0 end 42'),command('pcm v2'),actor('？？？'),body('\\pc\\fss\\c0xff0000ff;青[空/そら]'),
+    body('\\n庭\\c\\f20;空\\f+4;赤'),page,
+    command('view 1'),command('pcm 0 v3'),body('\\pr\\f31;ひかり'),command('wait key'),
+    command('pcm 2 end 150'),body('雪'),click,
+    command('view 0 $dynamic'),actor('葵'),click,command('se rain'),body('\\pl外\\n\\pr雪'),command('wait 12'),
+    command('pcm a'),command('pcm b'),command('pcm c'),body('\\fl大\\fn小'),click,
+    body('\\c0x783412ef;月\\c白'),click,body('静かな朝。'),click,
+  ];
+  const data=Buffer.concat([Buffer.alloc(16),...rows.map(([tag,text])=>Buffer.concat([Buffer.from([1,tag]),sj(text),Buffer.from([0])]))]);
+  function parse(mode) {
+    return readScripts(root,(dir,out)=>{
+      const input=path.join(dir,'input.bin'),fd=fs.openSync(input,'w');
+      try {for(const buf of [Buffer.from('format.cst'),data,Buffer.alloc(0)])writeFrame(fd,buf);}
+      finally {fs.closeSync(fd);}
+      return ['parse',mode,input,out];
+    })[0];
+  }
+  const physical=parse('catsystem2-original');
+  assert.equal(physical.lines.length,8);
+  assert.equal(physical.lines[0].text,'sc0xff0000ff;青空');
+  assert.equal(physical.lines[3].voice,'2');
+  // Exercise both consumers on one on-disk cache before inspecting
+  // the richer fields. Neither path may replace the other's text keys.
+  const head=Buffer.alloc(8+72),packed=require('node:zlib').deflateSync(data);
+  head.write('KIF\0');head.writeUInt32LE(1,4);head.write('format.cst',8);
+  head.writeUInt32LE(head.length,72);head.writeUInt32LE(packed.length+16,76);
+  fs.writeFileSync(path.join(dir,'scene.int'),Buffer.concat([head,Buffer.from('CatScene'),Buffer.alloc(8),packed]));
+  const exe=path.join(dir,'game.exe'),profile=profileFor({engine:'catsystem2',exe});
+  const {read}=require('../../services/script-model.cjs');
+  const [scene]=read(root,exe,'catsystem2',profile);
+  let installed;
+  await bind({setScriptModel(m){installed=m;}},root,exe,profile);
+  const legacy=installed[0].records.filter(r=>r.kind!=='speaker-name');
+  assert.equal(legacy[0].text,'sc0xff0000ff;青空\n庭c空f+4;赤');
+  assert.equal(legacy[1].voice,'0');
+  assert.equal(legacy[2].voice,'2');
+  assert.equal(legacy[4].voice,'c');
+  assert.deepEqual(read(root,exe,'catsystem2',profile)[0],scene);
+  assert.equal(scene.records[1].text,'青空\n庭空赤');
+  assert.deepEqual(scene.records.map(r=>r.text),sceneRecords(parse('catsystem2-fields')).records.map(r=>r.text));
+  const sync=new ScriptLineSync([scene]);
+  const main=scriptFields(sync.observe('青空\n庭空赤'));
+  assert.equal(main?.hiddenName,true);
+  assert.deepEqual(main.window,{id:'novel'});
+  assert.deepEqual(main.readings,[{start:1,end:2,reading:'そら'}]);
+  assert.deepEqual(main.colors,[{start:0,end:4,color:'#ff0000'}]);
+  assert.equal(main.align,'center');
+  assert.equal(main.size,'unknown');
+  assert.deepEqual(main.effects,[{start:0,end:4,type:'size',value:'x-small'},
+    {start:4,end:5,type:'size',value:'20'},{start:5,end:6,type:'size',value:'24'}]);
+  assert.deepEqual(main.controls,[{at:2,type:'break'},{at:6,type:'wait'},{at:6,type:'page'}]);
+  assert.equal(main.voice,'unknown');
+  assert.equal(main.voiceOwner,'unknown');
+  assert.deepEqual(main.voiceTracks,[{voice:'v1',channel:1},{voice:'v2'}]);
+  const next=scriptFields(sync.observe('ひかり'));
+  assert.deepEqual([next.window.id,next.size,next.align,next.voice],['meswnd',31,'right','v3']);
+  assert.deepEqual(next.controls,[{at:3,type:'wait'}]);
+  assert.deepEqual(next.voiceTracks,[{voice:'v3',channel:0}]);
+  const snow=scriptFields(sync.observe('雪'));
+  assert.deepEqual([snow.voice,snow.size,snow.align,snow.effects],Array(4).fill('unknown'));
+  assert.deepEqual(snow.controls,[{at:1,type:'wait'}]);
+  const mixed=scriptFields(sync.observe('外\n雪'));
+  assert.deepEqual([mixed.align,mixed.window,mixed.speaker],['unknown','unknown','葵']);
+  assert.deepEqual(mixed.effects,[{start:0,end:2,type:'align',value:'left'},{start:2,end:3,type:'align',value:'right'}]);
+  assert.deepEqual(mixed.controls,[{at:1,type:'break'}]);
+  assert.deepEqual(sync.observe('大小').voiceTracks,[{voice:'a'},{voice:'b'},{voice:'c'}]);
+  const color=sync.observe('月白');
+  assert.deepEqual(color.colors,[{start:0,end:1,color:'#ef1234'}]);
+  assert.deepEqual(color.effects,[{start:0,end:1,type:'opacity',value:'120'}]);
+  assert.equal(scriptFields(sync.observe('静かな朝。')).colors,'unknown');
+}
+
 async function replay() {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'catsystem2-replay-')), dir=path.join(root,'game');
   try {
     fs.mkdirSync(dir);
     fs.mkdirSync(path.join(root,'native'));
     fs.copyFileSync(process.env.TEST_ENGINE,path.join(root,'native',path.basename(process.env.TEST_ENGINE)));
+    await verifyCommands(root,dir);
     // ISLAND, entries 1 (26–33), 17 (230–231) and 27 (entire menu).
     // Original compiled records, including the Chinese patch's corresponding
     // operands. The small KIF archives and CST offset directories are rebuilt.
@@ -23,6 +106,8 @@ async function replay() {
     await bind(hooks,root,exe,profileFor({engine:'catsystem2',exe}));
     assert.equal(hooks.semanticTranslation('rdraw 20'),false,'render command must not translate');
     hooks.emitSource('「蠢货，你已经无路可逃了。」','live','CatSystem2',1);
+    assert.equal(hooks.state.hookScriptFields?.voice,'TYO_com01_034');
+    assert.equal(hooks.state.hookScriptFields.read,'unknown');
     assert.deepEqual([hooks.state.hookSource,hooks.state.hookSpeaker,hooks.state.hookSourceKind],
       ['「愚か者が、もう逃げ場はないぞ」','町長','dialogue']);
     assert.equal(hooks.scriptSync.observe('町長').kind,'speaker-name');

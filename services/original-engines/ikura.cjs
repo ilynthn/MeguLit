@@ -78,17 +78,43 @@ function installedSecretReaders(files){
 function decode(buf){if(isEncoded(buf)||!codeOffset(buf,buf.length))return null;
  const v=buf.readUInt16LE(4),out=Buffer.from(buf);for(let i=8;i<out.length;i++){const c=out[i];out[i]=v===0xd197?~c&255:v===0xce89?(buf[6]?c^buf[6]:c):((c>>>2)|(c<<6))&255;}return out;}
 function* instructions(b){let p=b.readUInt32LE(0);while(p+2<=b.length){const op=b[p],b1=b[p+1],hdr=b1&0x80?3:2,len=hdr===3?((b1&0x7f)<<8)|b[p+2]:b1;
- if(len<hdr||p+len>b.length)return;yield {op,payload:b.subarray(p+hdr,p+len)};p+=len;}}
+ if(len<hdr||p+len>b.length)return;yield {op,pos:p,end:p+len,payload:b.subarray(p+hdr,p+len)};p+=len;}}
 /* the lines of one text instruction, as ViLE's iop_pm walks the payload */
-function pmLines(d){const out=[];let i=1;
- while(i<d.length){const c=d[i++];
-  if(c===0x03)continue;
-  if(c===0x01){if(d[i]===0)i+=4;else if(d[i]===1)i+=3;continue;}
-  if(c===0x04){i+=1;continue;}
+function pmLines(d,semantic=false){
+ const out=[];
+ let i=1,speakerId,voice,clear=false;
+ while(i<d.length){
+  const pos=i,c=d[i++];
+  if(c===0x03){clear=true;continue;}
+  if(c===0x01){
+   if(d[i]===0)i+=4;
+   else if(d[i]===1)i+=3;
+   else if(semantic)return null;
+   continue;
+  }
+  if(c===0x04){speakerId=d[i++];continue;}
   if(c===0x08||c===0x11){i+=4;continue;}
-  if(c===0x13){if(d[i]>0x1f){while(i<d.length&&d[i++]);}else if(d[i]===0x04)i+=3;continue;}
-  if(c===0xff){const e=d.indexOf(0,i),end=e<0?d.length:e;out.push(d.subarray(i,end));i=end+1;}}
- return out;}
+  if(c===0x13){
+   if(d[i]>0x1f){
+    const end=d.indexOf(0,i);
+    if(end<0)return semantic?null:out;
+    if(semantic)voice=require('./voice-ref.cjs').clean(d.toString('latin1',i,end));
+    i=end+1;
+   }else if(d[i]===0x04)i+=3;
+   else if(semantic)return null;
+   continue;
+  }
+  if(c===0xff){
+   const e=d.indexOf(0,i),end=e<0?d.length:e,bytes=d.subarray(i,end);
+   if(semantic&&e<0)return null;
+   out.push(semantic?{pos,bytes,speakerId,voice,clear}:bytes);
+   speakerId=voice=undefined;
+   clear=false;
+   i=end+1;
+  }else if(semantic&&c!==0x06)return null;
+ }
+ return semantic&&i!==d.length?null:out;
+}
 function parse(buf){const b=decode(buf);if(!b)return {lines:[],anchors:[]};const raw=[];
  for(const ins of instructions(b))if(TEXT_OPS.has(ins.op))raw.push(...pmLines(ins.payload));
  const dec=kit.decoder(raw),lines=[];for(const r of raw){const t=kit.trimBoth(dec.decode(r));if(t)lines.push(t);}return {lines,anchors:[]};}
@@ -131,12 +157,36 @@ function directoryReader(dir,scenes){
  if(readersByDirectory.size>8)readersByDirectory.delete(readersByDirectory.keys().next().value);
  return read;
 }
-function gameParser(dir,scenes){
+function scriptScene(buf,name){
+ const b=decode(buf);
+ if(!b||![0x9795,0xd197,0xce89].includes(b.readUInt16LE(4)))return null;
+ const messages=[];
+ let end=b.readUInt32LE(0);
+ for(const ins of instructions(b)){
+  end=ins.end;
+  if(!TEXT_OPS.has(ins.op))continue;
+  const rows=pmLines(ins.payload,true);
+  if(!rows)return null;
+  for(const row of rows)messages.push({...row,pos:ins.pos+'.'+row.pos,window:ins.payload[0]});
+ }
+ if(end!==b.length)return null;
+ const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(messages.map(r=>r.bytes));
+ for(const row of messages){
+  scene.message(row.pos,kit.trimBoth(dec.decode(row.bytes)),'',row.voice,{
+   window:{id:row.window},
+   ...(row.speakerId===undefined?{kind:'unknown',role:'body'}:{kind:'dialogue',speakerId:row.speakerId}),
+   ...(row.clear&&{controls:[{at:0,type:'clear'}]}),
+  });
+ }
+ return scene.result().model;
+}
+
+function gameParser(dir,scenes,readScript=parse){
  let read;
- return buf=>{
-  if(!isEncoded(buf))return parse(buf);
+ return (buf,name)=>{
+  if(!isEncoded(buf))return readScript(buf,name);
   if(read===undefined)read=directoryReader(dir,scenes);
-  return read?parse(read(buf.subarray(0,-0x10))):{lines:[],anchors:[]};
+  return read?readScript(read(buf.subarray(0,-0x10)),name):{lines:[],anchors:[]};
  };
 }
 engine.scenes=dir=>{
@@ -146,4 +196,11 @@ engine.scenes=dir=>{
 /* a game whose scripts are SECRETFILTER-encoded needs its secret: say so instead of showing no text */
 engine.unsupported=dir=>{let encoded=false;const scenes=scriptScenes(dir),read=gameParser(dir,scenes);for(const sc of scenes){let buf;try{buf=sc.read();}catch{continue;}if(isEncoded(buf))encoded=true;if(read(buf).lines.length)return '';}return encoded?'IKURA_SECRET':'';};
 engine.REASONS={IKURA_SECRET:'这个 Ikura GDL 游戏的剧本带 SECRETFILTER 加密，需要该作品的密钥，暂时读不了'};
-module.exports={engine,parse,list,decode,isEncoded,pmLines,mpxList,drsList};
+// The installed table, when present, also participates in the semantic
+// fingerprint. The paired-index sources stay unchanged.
+const semanticSources=dir=>[...engine.sources(dir),...kit.files(dir,{name:/\.exe$/i})];
+function semanticScenes(dir){
+ const scenes=scriptScenes(dir),read=gameParser(dir,scenes,scriptScene);
+ return scenes.map(scene=>read(scene.read(),scene.name)).filter(s=>s?.records?.length);
+}
+module.exports={semanticSources,semanticScenes,engine,parse,list,decode,isEncoded,pmLines,mpxList,drsList};

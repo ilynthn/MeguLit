@@ -54,3 +54,46 @@ test('AST: ARC2 index (names XOR 0xFF), LZSS + XOR entries, ARC1 plain; media en
  assert.ok(r[0].lines.includes('風が吹いている。'),JSON.stringify(r[0].lines));
  const v1=ast.list(path.join(game,'graphic'));assert.equal(ast.read(path.join(game,'graphic'),v1[0]).toString(),'x');
 });
+
+test('codeX seven-word MESSAGE uses table indices, APPEND and CHOICE use verified command offsets',t=>{
+ const dir=tmp(t),file=path.join(dir,'start.gsc');
+ const op=(code,...words)=>{
+  const b=Buffer.alloc(2+words.length*4);
+  b.writeUInt16LE(code);
+  words.forEach((v,i)=>b.writeInt32LE(v,2+i*4));
+  return b;
+ };
+ const msg=(name,text)=>op(0x51,0,0,0,0,name,text,0);
+ const menu=Buffer.alloc(60);
+ menu.writeUInt16LE(0x0e);
+ menu.writeInt16LE(2,2);
+ const pre=[op(0x79,0,0),msg(3,5),op(0x52,0,0,0,0,1,0),op(0x53,0)];
+ const first=Buffer.concat(pre).length+menu.length;
+ menu.writeInt32LE(first+30,8);
+ menu.writeInt32LE(first,12);
+ menu.writeInt32LE(6,28);
+ menu.writeInt32LE(2,32);
+ const strings=['背景画像','^n続き','戻る','？？？','','朝だ。','進む','静かな風。'];
+ function run(parts){
+  fs.writeFileSync(file,F.gsc(strings,{commands:Buffer.concat(parts)}));
+  return liar.semanticScenes?.(dir)||[];
+ }
+ const [scene]=run([...pre,menu,msg(4,7),msg(3,5)]);
+ assert.deepEqual(scene?.records.map(r=>r.text),['？？？','朝だ。\n続き','進む','戻る','静かな風。','？？？','朝だ。']);
+ const {scriptFields}=require('../core/script-line-sync.cjs');
+ const fields=scriptFields(scene.records[1]);
+ assert.equal(fields.hiddenName,true);
+ assert.deepEqual(fields.controls,[{at:3,type:'break'},{at:6,type:'clear'}]);
+ assert.equal(scene.choices[0].after,1);
+ assert.deepEqual(scene.choices[0].options.map(o=>[o.targetKind,o.target]),[['byte',36+first+30],['byte',36+first]]);
+ assert.equal(scene.records[4].kind,'narration');
+ assert.deepEqual(run([msg(3,5),op(0x51,0,0)]),[]);
+ assert.deepEqual(run([op(0x1234),msg(3,5)]),[]);
+ assert.deepEqual(run([msg(3,99)]),[]);
+ const bad=F.gsc(strings,{commands:msg(3,7)});
+ bad[bad.length-1]=65;
+ fs.writeFileSync(file,bad);
+ assert.deepEqual(liar.semanticScenes(dir),[]);
+ menu.writeInt32LE(first+1,8);
+ assert.equal(run([...pre,menu,msg(4,7),msg(3,5)])[0].choices[0].options[0].target,undefined);
+});

@@ -72,7 +72,19 @@ function plain(v,seen=new Map()){if(v===null||typeof v!=='object')return v;if(Bu
   const o={};seen.set(v,o);for(const [k,x] of v)o[String(k)]=plain(x,seen);return o;}
  const o={};seen.set(v,o);for(const [k,x] of Object.entries(v))if(k!=='__dump')o[k]=plain(x,seen);return o;}
 /* XP: 101's parameters[0] is the first row; VX and later: the face. Turn XP lists into the later shape. */
-function xpLists(doc){const fix=list=>{if(!Array.isArray(list))return list;const out=[];for(const c of list){if(c&&c.code===101&&c.parameters?.length===1&&typeof c.parameters[0]==='string'){/* XP: [text]; VX+: [face, index, bg, pos] */out.push({...c,parameters:[]});out.push({code:401,indent:c.indent,parameters:[c.parameters[0]]});}else out.push(c);}return out;};
+function xpLists(doc){
+ const fix=list=>{
+  if(!Array.isArray(list))return list;
+  const out=[];
+  for(const [sourceIndex,c] of list.entries()){
+   if(!c||typeof c!=='object'){out.push(c);continue;}
+   if(c.code===101&&c.parameters?.length===1&&typeof c.parameters[0]==='string'){
+    out.push({...c,sourceIndex,parameters:[]});
+    out.push({code:401,indent:c.indent,parameters:[c.parameters[0]]});
+   }else out.push({...c,sourceIndex});
+  }
+  return out;
+ };
  const walk=v=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(walk);return;}if(Array.isArray(v.list)&&v.list.some(c=>c&&typeof c.code==='number'))v.list=fix(v.list);for(const k of Object.keys(v))if(k!=='list')walk(v[k]);};
  walk(doc);return doc;}
 
@@ -105,4 +117,16 @@ function patchLines(base,found){const byName=new Map();
 const engine={id:'rgss',hint:'Game.rgss3a / .rgss2a / .rgssad（或 Data\\*.rvdata2）',scenes,archives:()=>[],
  sources:dir=>[...kit.files(dir,{name:/\.rgss(?:ad|2a|3a)$/i}),...kit.files(dir,{name:DATA,subs:['Data','data',''],max:20000})],
  parse,test:n=>SCENE.test(n),patchLines};
-module.exports={engine,list,read,decrypt,marshal,plain,xpLists,parse,step};
+function semanticSources(dir){
+ const file=require('./rgss-message.cjs').loose(dir);
+ const sources=engine.sources(dir);
+ if(file)sources.push(file);
+ return sources;
+}
+function semanticScenes(dir){
+ const files=scenes(dir),ace=f=>/\.rvdata2$/i.test(f.name);
+ const active=files.some(ace)&&require('./rgss-message.cjs').plugins(dir,kit.files(dir,{name:/\.rgss3a$/i}),list,read);
+ return files.flatMap(f=>rpgmaker.eventModels([f],ace(f)?active:null));
+}
+module.exports={engine,list,read,decrypt,marshal,plain,xpLists,parse,step,
+ semanticVersion:'rgss-message-3',semanticSources,semanticScenes};

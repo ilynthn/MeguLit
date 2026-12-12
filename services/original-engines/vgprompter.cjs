@@ -51,4 +51,4 @@ const vgprompter={
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  _internal:{decrypt,labels,table,tidy},
 };
-module.exports=vgprompter;
+module.exports=Object.assign(vgprompter,require('./vgprompter-rows.cjs')(vgprompter,langFile));

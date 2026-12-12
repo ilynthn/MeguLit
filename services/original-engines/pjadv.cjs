@@ -22,11 +22,22 @@ function list(file){const h=kit.head(file,0x10);if(h.length<0x10||h.toString('la
 function decrypt(b){if(b.length>=5&&b[0]===0x95&&b[1]===0x6b&&b[2]===0x3c&&b[3]===0x9d&&b[4]===0x63){const o=Buffer.from(b);let k=0xc5;for(let i=0;i<o.length;i++){o[i]^=k;k=(k+0x5c)&255;}return o;}return b;}
 const str=(t,off)=>{if(!off||off>=t.length)return null;let e=off;while(e+1<t.length&&!(t[e]===0&&t[e+1]===0))e++;if(e+1>=t.length&&t[e]!==0)e=t.length;return t.subarray(off,e);};
 /* [{kind, bytes}] in code order */
-function walk(scn,text){if(scn.toString('latin1',0,12)!=='PJADV_SF0001'||text.toString('latin1',0,12)!=='PJADV_TF0001')return null;const out=[];
+function walk(scn,text,semantic=false){if(scn.toString('latin1',0,12)!=='PJADV_SF0001'||text.toString('latin1',0,12)!=='PJADV_TF0001')return null;const out=[];
  for(let p=0x20;p+4<=scn.length;){const n=scn[p],op=scn.readUIntLE(p+1,3);if(!n)break;const d=p+4,end=p+n*4;if(end>scn.length)break;const dw=k=>d+k*4+4<=end?scn.readUInt32LE(d+k*4):0;
-  if(op===0x800003){const nm=str(text,dw(1)),s=str(text,dw(2));if(nm&&nm.length)out.push({kind:'name',bytes:nm});if(s)out.push({kind:'say',bytes:s});}
-  else if(op===0x010108){const s=str(text,dw(0));if(s)out.push({kind:'choice',bytes:s});}
-  else if(op===0x030003){const s=str(text,dw(1));if(s)out.push({kind:'prompt',bytes:s});}
+  const get=k=>{
+   const off=dw(k),s=str(text,off);
+   if(!semantic||!s)return s;
+   // Only a complete, double-NUL delimited entry can be referenced.
+   return off>=16&&(off===16||!text[off-1]&&!text[off-2])&&off+s.length+2<=text.length?s:null;
+  };
+  if(op===0x800003){
+   const nm=get(1),s=get(2);
+   if(semantic)out.push({kind:'say',at:p,bytes:s,speaker:nm});
+   else{if(nm&&nm.length)out.push({kind:'name',bytes:nm});if(s)out.push({kind:'say',bytes:s});}
+  }else if(op===0x010108||op===0x030003){
+   const choice=op===0x010108,s=get(choice?0:1);
+   if(s||semantic)out.push({kind:choice?'choice':'prompt',bytes:s,...(semantic&&{at:p})});
+  }else if(semantic&&op!==0x0102)out.push({kind:'boundary'});
   p=end;}
  return out;}
 const pack=(scn,text)=>{const h=Buffer.alloc(8);h.write('PJSC',0,'latin1');h.writeUInt32LE(scn.length,4);return Buffer.concat([h,scn,decrypt(text)]);};
@@ -46,4 +57,26 @@ function scenes(dir){const scn=new Map(),txt=new Map();
  return out.sort((a,b)=>a.name.localeCompare(b.name));}
 const engine={id:'pjadv',hint:'archive.dat（scenario.dat + textdata.bin）',scenes,archives:scenes,
  sources:dir=>[...archives(dir),...kit.files(dir,{name:/^(scenario.*\.dat|textdata.*\.bin)$/i,subs:['','data','pjadv']})],parse,test:n=>SCN.test(n)||TXT.test(n)};
-module.exports={engine,parse,list,decrypt,walk,pack};
+function scriptScene(buf,name){
+ if(buf.length<8||buf.toString('latin1',0,4)!=='PJSC')return null;
+ const end=8+buf.readUInt32LE(4);
+ if(end>buf.length)return null;
+ const events=walk(buf.subarray(8,end),buf.subarray(end),true);
+ if(!events)return null;
+ const dec=kit.decoder(events.flatMap(e=>[e.speaker,e.bytes]).filter(Boolean));
+ const value=b=>b?dec.decode(b).trim():'';
+ const scene=require('./scenario-events.cjs').scenario(name);
+ for(let i=0;i<events.length;){
+  const e=events[i++];
+  if(!e.bytes)continue;
+  if(e.kind==='choice'){
+   const options=[value(e.bytes)];
+   while(events[i]?.kind==='choice')options.push(value(events[i++].bytes));
+   scene.select(e.at,options.filter(Boolean).map(text=>({text})));
+  }else if(e.kind==='prompt'){
+   if(value(e.bytes))require('./semantic-rows.cjs').add(scene.result().model,e.at,'ui',value(e.bytes),{role:'prompt'});
+  }else scene.message(e.at,value(e.bytes),value(e.speaker));
+ }
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,list,decrypt,walk,pack};

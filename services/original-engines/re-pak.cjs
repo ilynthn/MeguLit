@@ -12,12 +12,18 @@ const kit=require('./kit.cjs');/* E577 shared engine kit */
    by those is one line; any other code ends it. */
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const statKey=f=>{try{const s=fs.statSync(f);return s.size+'|'+s.mtimeMs;}catch{return '';}};
-function toc(file){const fd=fs.openSync(file,'r');try{const h=Buffer.alloc(16);fs.readSync(fd,h,0,16,0);if(h.toString('latin1',0,4)!=='KPKA'||h[4]!==4)return null;if(h.readUInt16LE(6)!==0)return null;
- const n=h.readUInt32LE(8);if(n<=0||n>2000000)return null;const total=fs.fstatSync(fd).size;
+function toc(file){return entries(file,2000000);}
+function entries(file,max,strict=false){const fd=fs.openSync(file,'r');try{const h=Buffer.alloc(16);fs.readSync(fd,h,0,16,0);if(h.toString('latin1',0,4)!=='KPKA'||h[4]!==4)return null;if(h.readUInt16LE(6)!==0)return null;
+ const n=h.readUInt32LE(8);if(n<=0||n>max)return null;const total=fs.fstatSync(fd).size;
  if(16+n*48>total)return null;
  const t=Buffer.alloc(n*48);if(fs.readSync(fd,t,0,t.length,16)!==t.length)return null;const out=[];
  for(let i=0;i<n;i++){const p=i*48;out.push({file,hash:t.readUInt32LE(p+4).toString(16).padStart(8,'0')+t.readUInt32LE(p).toString(16).padStart(8,'0'),offset:Number(t.readBigUInt64LE(p+8)),packed:Number(t.readBigUInt64LE(p+16)),size:Number(t.readBigUInt64LE(p+24)),attr:Number(t.readBigUInt64LE(p+32)&0xffffffffn)});}
- return out.filter(e=>e.offset>=16+t.length&&e.packed<=total-e.offset);}finally{fs.closeSync(fd);}}
+ const valid=e=>e.offset>=16+t.length&&e.packed<=total-e.offset;
+ if(!strict)return out.filter(valid);
+ // Keep the hash as a tombstone even when an individual entry is corrupt.
+ for(const e of out)if(!valid(e))e.size=0;
+ return out;
+ }finally{fs.closeSync(fd);}}
 const readRaw=(e,len)=>kit.readAt(e.file,e.offset,len);
 function read(e){if((e.attr>>>16)&0xff)throw Error('RE_ENCRYPTED');const b=readRaw(e,e.packed),c=e.attr&0xf,opts={maxOutputLength:e.size};
  const raw=c===0?b:c===1?zlib.inflateRawSync(b,opts):c===2?zlib.zstdDecompressSync(b,opts):null;
@@ -31,10 +37,20 @@ function paks(dir){let names=[];try{names=fs.readdirSync(dir);}catch{return [];}
 const memo=new Map();
 // Entries that are .user files, latest patch winning. Scanning reads the first bytes of every small entry (~0.5 min
 // on a 20 GB package), so the result is kept per package set.
-function userEntries(dir){const files=paks(dir);if(!files.length)return [];const key=files.map(f=>f+'|'+statKey(f)).join('\n');if(memo.has(key))return memo.get(key);
- const by=new Map();for(const f of files){let t;try{t=toc(f);}catch{t=null;}if(!t)continue;for(const e of t)by.set(e.hash,e);}
+function userEntries(dir,bounded=false){const files=paks(dir);if(!files.length||bounded&&files.length>128)return [];
+ const key=files.map(f=>f+'|'+statKey(f)).join('\n');if(!bounded&&memo.has(key))return memo.get(key);
+ // A malformed or oversized patch must not revive the older script in
+ // the offline model. Keep this stricter budget out of the index memo.
+ let remaining=400000;
+ const by=new Map();for(const f of files){
+  let t;try{t=bounded?entries(f,remaining,true):toc(f);}catch{t=null;}
+  if(!t){if(bounded)return [];continue;}
+  if(bounded)remaining-=t.length;
+  for(const e of t)by.set(e.hash,e);
+ }
  const out=[];for(const e of by.values()){if(e.size>4e6||e.size<16||e.packed>8e6||(e.attr&15)>2||(!(e.attr&15)&&e.size!==e.packed))continue;const h=head(e);if(h&&h.toString('latin1',0,4)==='USR\0')out.push(e);}
  /* largest first: detection only looks at the first few scenes, and the story files are the big ones */
+ if(bounded)return out;
  out.sort((a,b)=>b.size-a.size||a.hash.localeCompare(b.hash));memo.set(key,out);return out;}
 const TEXT=/[　-ヿ一-鿿！-ﾟ‐-‧×]/;
 function parse(data){if(data.toString('latin1',0,4)!=='USR\0')return {lines:[],anchors:[]};const lines=[];let cur='',message=false;
@@ -55,4 +71,4 @@ const engine={
  parse,test:n=>/\.user$/i.test(n),
  _internal:{toc,read,head,paks},
 };
-module.exports={engine,parse,toc,read};
+module.exports={engine,parse,toc,read,...require('./re-pak-rows.cjs')(paks,userEntries,read)};

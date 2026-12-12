@@ -48,4 +48,18 @@ const engine={
  sources:dir=>{const f=scriptFile(dir);return f?[f]:[];},
  parse,test:()=>false,
 };
-module.exports={engine,list,read,messages,parse,clean};
+const semanticSources=(dir,root,options)=>options?.fields===true&&!options.live?engine.sources(dir):[];
+function semanticScenes(dir,root,options){
+ const [file]=semanticSources(dir,root,options),out=[];
+ if(!file)return out;
+ const rows=require('./aquaplus-pck-rows.cjs');
+ for(const entry of list(file)||[]){
+  if(!MES.test(entry.name)||entry.size>16<<20)continue;
+  try{
+   const model=rows.parse(read(file,entry),entry.name);
+   if(model)out.push(model);
+  }catch{}
+ }
+ return out;
+}
+module.exports={engine,list,read,messages,parse,clean,semanticSources,semanticScenes};

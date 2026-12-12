@@ -9,7 +9,7 @@
                   when its first byte is 0x78, then packed again); anything else is a packed script: u32 unpacked size, then
                   control bytes: bit 7 set = reference ((ctl << 3 | lo >> 5) & 0x3FF) + 1 back, (lo & 0x1F) + 1 long, else
                   ctl + 1 literal bytes
-   The script grammar itself has no public description: the unpacked scripts are read with the generic Japanese-text scan
+   In the legacy index, unpacked scripts are read with the generic Japanese-text scan
    (kit.decodeRuns, which also reads a GBK patch), so lines are approximate and pairing with a patch is by position. */
 const kit=require('./kit.cjs'),path=require('node:path');
 const pad=i=>String(i).padStart(5,'0');
@@ -25,15 +25,29 @@ function list(file){if(!/^scnpac\.dat$/i.test(path.basename(file)))return null;c
  for(let i=0;i<n-1;i++){const sz=t.readUInt32LE(i*4);if(!sz||off+4+sz>fsz)return null;out.push({name:pad(i),offset:off+4,size:sz});off+=sz;}
  return out.length?out:null;}
 
-function lz(src){if(src.length<4)throw new Error('short');const n=src.readInt32LE(0);if(n<0||n>256<<20)throw new Error('size');const out=Buffer.alloc(n);let o=0,p=4;
+function lz(src,strict=false){if(src.length<4)throw new Error('short');const n=src.readInt32LE(0);if(n<0||n>(strict?0x64000:256<<20))throw new Error('size');const out=Buffer.alloc(n);let o=0,p=4;
  while(o<n){if(p>=src.length)throw new Error('eof');const c=src[p++];
-  if(c&0x80){const lo=src[p++],off=(((c<<3)|(lo>>5))&0x3ff)+1,cnt=(lo&0x1f)+1;if(off>o)throw new Error('ref');for(let k=0;k<cnt&&o<n;k++,o++)out[o]=out[o-off];}
-  else{const cnt=c+1;if(p+cnt>src.length)throw new Error('eof');src.copy(out,o,p,p+cnt);o+=cnt;p+=cnt;}}
+  if(c&0x80){if(strict&&p>=src.length)throw Error('eof');const lo=src[p++],off=(((c<<3)|(lo>>5))&0x3ff)+1,cnt=(lo&0x1f)+1;if(off>o||strict&&cnt>n-o)throw new Error('ref');for(let k=0;k<cnt&&o<n;k++,o++)out[o]=out[o-off];}
+  else{const cnt=c+1;if(p+cnt>src.length||strict&&cnt>n-o)throw new Error('eof');src.copy(out,o,p,p+cnt);o+=cnt;p+=cnt;}}
  return out;}
-function read(file,e){const raw=kit.readAt(file,e.offset,e.size);if(raw.length<4)return raw;const sig=raw.readUInt32LE(0);
- if(sig===1&&raw[4]===0x78){try{return kit.inflate(raw.subarray(4));}catch{return raw;}}
- if(sig<4||(sig&0xff000000)){if((sig&0xff)!==0x78)return raw;let z;try{z=kit.inflate(raw);}catch{return raw;}try{return lz(z);}catch{return z;}}
- try{return lz(raw);}catch{return raw;}}
+function read(file,e,strict=false){const max=strict?2<<20:undefined,raw=kit.readAt(file,e.offset,e.size);if(raw.length<4)return raw;const sig=raw.readUInt32LE(0);
+ if(sig===1&&raw[4]===0x78){try{return kit.inflate(raw.subarray(4),max);}catch(e){if(strict)throw e;return raw;}}
+ if(sig<4||(sig&0xff000000)){if((sig&0xff)!==0x78)return raw;let z;try{z=kit.inflate(raw,max);}catch(e){if(strict)throw e;return raw;}try{return lz(z,strict);}catch(e){if(strict)throw e;return z;}}
+ try{return lz(raw,strict);}catch(e){if(strict)throw e;return raw;}}
 const engine=kit.engine({id:'seraph',hint:'ScnPac.dat',archives:{name:/^scnpac\.dat$/i,list,read},parse:buf=>({lines:kit.decodeRuns(buf),anchors:[]}),test:()=>false});
 engine.heuristic=true;
-module.exports={engine,list,read,lz};
+const {parse}=require('./seraph-rows.cjs');
+function semanticScenes(dir){
+ const scenes=[];
+ for(const file of engine.sources(dir)){
+  for(const entry of list(file)||[]){
+   if(entry.size<4||entry.size>2<<20)continue;
+   let data;
+   try{data=read(file,entry,true);}catch{continue;}
+   const model=parse(data,entry.name);
+   if(model?.records.length)scenes.push(model);
+  }
+ }
+ return scenes;
+}
+module.exports={engine,list,read,lz,semanticScenes,semanticSources:engine.sources};

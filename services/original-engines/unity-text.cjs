@@ -47,6 +47,32 @@ function parse(buf){const rows=[];for(const line of buf.toString('utf8').split(/
  for(const r of rows){const ja=r[0]||'';lines.push(clean(ja));zh.push(slot>0?clean(r[slot]||''):'');
   const pairs=[];for(const m of ja.matchAll(RB))if(m[1]&&m[2])pairs.push([m[1],m[2]]);ruby.push(pairs.length?pairs:null);}
  return {lines,anchors:[],zh,ruby};}
+
+// The pairing index keeps one entry per slot. The scenario associates an
+// explicit name line with the next message only. No anonymous line is
+// classified as speech or narration from punctuation.
+function semanticScript(buf,name){
+ const source=buf.toString('utf8').replace(/^\uFEFF/,'');
+ if(!source.includes(SEP)||!/(?:^【[^】]+】※|\[rb,|\[n\]|\^savescene,)/m.test(source))return null;
+ const rows=[];
+ for(const [pos,line] of source.split(/\r?\n/).entries()){
+  if(isText(line))rows.push({pos,slots:line.trim().split(SEP)});
+ }
+ if(!rows.length||rows.filter(r=>KANA.test(r.slots[0])).length<rows.length*.5)return null;
+ const zh=chineseSlot(rows.map(r=>r.slots)),scene=require('./scenario-events.cjs').scenario(name);
+ let speaker='';
+ for(const {pos,slots} of rows){
+  const ja=slots[0],who=/^【([^】]+)】$/.exec(ja);
+  if(who){speaker=clean(who[1]);continue;}
+  const text=ja.replace(RB,'<ruby="$2">$1</ruby>').replace(/\[n\]/g,'<br>').replace(/\[[^\]]*\]/g,'');
+  const other=zh>0?clean(slots[zh]||''):'';
+  scene.message(pos,text,speaker,null,{
+   ...(!speaker&&{kind:'unknown',role:'body'}),...(other&&{langs:{zh:other}}),
+  });
+  speaker='';
+ }
+ return scene.result().model;
+}
 const unityText={
  id:'unity-text',hint:'<游戏>_Data\\resources.assets',
  scenes(dir){const out=new Map();
@@ -59,4 +85,4 @@ const unityText={
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  _internal:{scan,clean,chineseSlot},
 };
-module.exports=unityText;
+module.exports={...unityText,...require('./scenario-events.cjs').semanticReader(unityText,semanticScript),semanticScript};

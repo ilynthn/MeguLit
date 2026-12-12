@@ -9,8 +9,8 @@ const kit=require('./kit.cjs');
 const fs=require('node:fs'),path=require('node:path');
 /* #104 the game's own ini says where the scenario is: #DIRC.TXT="DAT" =P:"SEEN.TXT" (AIR 2000 and its Chinese build
    keep it in DAT\; GAMEEXE.INI may be renamed after the exe, air_cn.ini). */
-function iniFiles(dir){let names=[];try{names=fs.readdirSync(dir).filter(f=>/\.ini$/i.test(f));}catch{}const out=[];
- for(const f of names.sort((a,b)=>(/^gameexe\.ini$/i.test(b)?1:0)-(/^gameexe\.ini$/i.test(a)?1:0))){try{const b=fs.readFileSync(path.join(dir,f));if(b.length<1<<20&&/#DIRC\.|#NAME\.|#SEEN_START/.test(b.toString('latin1')))out.push(b);}catch{}}return out;}
+function iniFiles(dir,files){let names=[];try{names=fs.readdirSync(dir).filter(f=>/\.ini$/i.test(f));}catch{}const out=[];
+ for(const f of names.sort((a,b)=>(/^gameexe\.ini$/i.test(b)?1:0)-(/^gameexe\.ini$/i.test(a)?1:0))){try{const b=fs.readFileSync(path.join(dir,f));if(b.length<1<<20&&/#DIRC\.|#NAME\.|#SEEN_START/.test(b.toString('latin1'))){out.push(b);files?.push(path.join(dir,f));}}catch{}}return out;}
 function seenFile(dir){const tries=[];for(const ini of iniFiles(dir)){const m=/#DIRC\.TXT\s*=\s*"([^"]*)"\s*=\s*\w\s*:\s*"([^"]+)"/i.exec(ini.toString('latin1'));if(m)tries.push(path.join(dir,m[1],m[2]));}
  for(const sub of ['TXT','txt','DAT','dat','.'])tries.push(path.join(dir,sub,'SEEN.TXT'));
  for(const f of tries){try{if(fs.statSync(f).isFile())return f;}catch{}}return null;}
@@ -18,10 +18,23 @@ function lz(src,p,size){const o=Buffer.alloc(size);let d=0;
  while(d<size&&p<src.length){let f=src[p++];for(let i=0;i<8&&d<size&&p<src.length;i++,f<<=1){
   if(f&0x80)o[d++]=src[p++];else{if(p+1>=src.length)return o.subarray(0,d);const w=src.readUInt16LE(p);p+=2;const c=(w&15)+2,off=(w>>4)+1;for(let k=0;k<c&&d<size;k++,d++)o[d]=d-off>=0?o[d-off]:0;}}}
  return o.subarray(0,d);}
-function list(file){const b=fs.readFileSync(file);if(b.toString('latin1',0,4)!=='PACL')return null;const n=b.readUInt32LE(16),out=[];
+function list(file,strict=false){const b=fs.readFileSync(file);if(strict&&b.length<32)return null;if(b.toString('latin1',0,4)!=='PACL')return null;const n=b.readUInt32LE(16),out=[];
  if(n<=0||n>10000||32+n*32>b.length)return null;
  for(let i=0;i<n;i++){const e=32+i*32,name=b.toString('latin1',e,e+16).replace(/\0[\s\S]*$/,''),off=b.readUInt32LE(e+16);
-  if(off+16>b.length)continue;out.push({name,read:()=>{if(b.toString('latin1',off,off+4)!=='PACK')return b.subarray(off,off+b.readUInt32LE(e+20));return lz(b,off+16,b.readUInt32LE(off+8));}});}
+  if(off+16>b.length)continue;
+  if(strict){
+   const packed=b.readUInt32LE(e+20),size=b.readUInt32LE(e+24),end=off+packed;
+   if(off<32+n*32||end>b.length||!packed||packed>16<<20||!size||size>8<<20)continue;
+   const coded=b.toString('latin1',off,off+4)==='PACK';
+   if(coded?(packed<16||b.readUInt32LE(off+8)!==size||b.readUInt32LE(off+12)!==packed):packed!==size)continue;
+   out.push({name,read:()=>{
+    const bytes=coded?lz(b.subarray(off,end),16,size):b.subarray(off,end);
+    if(bytes.length!==size)throw Error('Truncated SEEN');
+    return bytes;
+   }});
+   continue;
+  }
+  out.push({name,read:()=>{if(b.toString('latin1',off,off+4)!=='PACK')return b.subarray(off,off+b.readUInt32LE(e+20));return lz(b,off+16,b.readUInt32LE(off+8));}});}
  return out;}
 const sjLead=c=>(c>=0x81&&c<=0x9f)||(c>=0xe0&&c<=0xfc),gbLead=c=>c>=0x81&&c<=0xfe;
 const sjDec=kit.SJIS,gbDec=new TextDecoder('gbk');
@@ -47,7 +60,21 @@ function withNames(data,names){const parts=[];let last=0;
  for(let i=0;i+3<data.length;i++){let k=-1;if(data[i]===0x81&&data[i+1]===0x96&&data[i+2]===0x82&&data[i+3]>=0x60&&data[i+3]<=0x79)k=data[i+3]-0x60;else if(data[i]===0xa3&&data[i+1]===0xaa&&data[i+2]===0xa3&&data[i+3]>=0xc1&&data[i+3]<=0xda)k=data[i+3]-0xc1;
   if(k>=0&&names.has(k)){parts.push(data.subarray(last,i),names.get(k));i+=3;last=i+1;}}
  parts.push(data.subarray(last));return Buffer.concat(parts);}
+function semanticScenes(dir){
+ const file=seenFile(dir);
+ if(!file)return [];
+ const entries=list(file,true);
+ return entries?require('./avg32-rows.cjs').models(entries,iniFiles(dir)[0],defaultNames(dir)):[];
+}
+function semanticSources(dir){
+ const file=seenFile(dir);
+ if(!file)return [];
+ const files=[file];
+ iniFiles(dir,files);
+ return files;
+}
 const avg32={
+ semanticSources,semanticScenes,
  id:'avg32',hint:'TXT\\SEEN.TXT',
  // ＊Ａ..＊Ｚ are the characters' names; the game prints the defaults from GAMEEXE.INI (#NAME.A="忍"), so the text
  // is read with those names in place (Shift-JIS bytes swapped before decoding).

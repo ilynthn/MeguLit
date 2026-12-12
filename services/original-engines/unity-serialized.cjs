@@ -90,7 +90,7 @@ function readTree(buf,p,version,little,setP,reference=false){
 function referenceKey(cls,ns,asm){return JSON.stringify([cls,ns,asm]);}
 
 /* value reader driven by the type tree: plain JS values, arrays and objects (enough to collect every string) */
-function readValue(buf,obj,fromOff=obj.offset,little=true,references){
+function readValue(buf,obj,fromOff=obj.offset,little=true,references,{exactRid=false}={}){
  let p=fromOff;const end=obj.offset+obj.size;
  const u32=()=>{const v=little?buf.readUInt32LE(p):buf.readUInt32BE(p);p+=4;return v;};
  const align=()=>{p=(p+3)&~3;};
@@ -107,7 +107,13 @@ function readValue(buf,obj,fromOff=obj.offset,little=true,references){
    if(arr.meta&0x4000||n.meta&0x4000)align();return [out,next];}
   if(!children.length){const sz=n.byteSize;switch(t){case'bool':case'UInt8':case'SInt8':case'char':v=buf[p];p+=1;break;case'SInt16':case'short':v=little?buf.readInt16LE(p):buf.readInt16BE(p);p+=2;break;case'UInt16':case'unsigned short':v=little?buf.readUInt16LE(p):buf.readUInt16BE(p);p+=2;break;
    case'SInt32':case'int':v=little?buf.readInt32LE(p):buf.readInt32BE(p);p+=4;break;case'UInt32':case'unsigned int':v=u32();break;case'float':v=little?buf.readFloatLE(p):buf.readFloatBE(p);p+=4;break;case'double':v=buf.readDoubleLE(p);p+=8;break;
-   case'SInt64':case'UInt64':case'long long':case'unsigned long long':v=Number(little?buf.readBigInt64LE(p):buf.readBigInt64BE(p));p+=8;break;default:p+=Math.max(sz,0);v=null;}
+   case'SInt64':case'UInt64':case'long long':case'unsigned long long':{
+    // Consecutive managed reference IDs often exceed MAX_SAFE_INTEGER.
+    // Opt in only for rid. Existing PPtr and scalar readers keep Number.
+    const value=little?buf.readBigInt64LE(p):buf.readBigInt64BE(p);
+    v=exactRid&&n.name==='rid'?String(value):Number(value);p+=8;break;
+   }
+   default:p+=Math.max(sz,0);v=null;}
    if(n.meta&0x4000)align();return [v,next];}
   const o={};for(const c of children){
    const field=nodes[c];

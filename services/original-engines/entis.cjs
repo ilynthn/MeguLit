@@ -126,15 +126,18 @@ function literal(img,p,pool){if(p+4>img.length)return null;const n=img.readUInt3
 const NAME=/^[A-Za-z_@][A-Za-z0-9_@:.]{0,63}$/;
 /* the Load String / Call events of an image, in code order */
 function events(img,pool){const ev=[];for(let p=0;p+3<img.length;){
+  if(img[p]===2&&img[p+1]===0&&img[p+2]===4&&p+7<=img.length){
+   ev.push({integer:img.readInt32LE(p+3)});p+=7;continue;
+  }
   if(img[p]===0x02&&img[p+1]===0x00&&img[p+2]===0x06){const l=literal(img,p+3,pool);if(l){ev.push({s:l[0]});p=l[1];continue;}}
-  if(img[p]===0x08&&img[p+1]>=0x01&&img[p+1]<=0x07&&p+6<=img.length){const argc=img.readInt32LE(p+2);if(argc>=0&&argc<64){const l=literal(img,p+6,pool);if(l&&NAME.test(l[0])){ev.push({call:l[0],argc});p=l[1];continue;}}}
+  if(img[p]===0x08&&img[p+1]>=0x01&&img[p+1]<=0x07&&p+6<=img.length){const argc=img.readInt32LE(p+2);if(argc>=0&&argc<64){const l=literal(img,p+6,pool);if(l&&NAME.test(l[0])){ev.push({call:l[0],argc,pos:p});p=l[1];continue;}}}
   p++;}
  return ev;}
 /* Talk(name, voice) / Mess(text) / AddSelect(text, n): the shown lines, in order. A message ends at the next Talk or at
    any other call that is not Mess */
 function csxLines(b){const r=records(b),img=r['image   '];if(!img)return {lines:[],anchors:[]};const pool=constStrings(r['conststr']),lines=[],anchors=[];let cur=null,recent=[];
  const flush=()=>{if(cur!==null){const t=kit.trimBoth(cur.replace(/\\n|\r?\n/g,'\n'));if(t)lines.push(t);}cur=null;};
- for(const e of events(img,pool)){if(e.s!==undefined){recent.push(e.s);if(recent.length>8)recent.shift();continue;}
+ for(const e of events(img,pool)){if(e.integer!==undefined)continue;if(e.s!==undefined){recent.push(e.s);if(recent.length>8)recent.shift();continue;}
   const arg=k=>recent.length>=e.argc?recent[recent.length-e.argc+k]:recent[recent.length-1];
   if(e.call==='Talk'){flush();const nm=arg(0);if(nm)anchors.push(nm);cur='';}
   else if(e.call==='Mess'){const t=recent[recent.length-1];if(t!==undefined){cur=(cur||'')+t;}}
@@ -154,4 +157,243 @@ const engine=kit.engine({id:'entis',hint:'*.noa / *.csx',
  archives:{name:/\.(noa|dat|arc)$/i,subs:['','data','Data'],entry:/\.csx$/i,list:noaList,read:(file,e)=>readNoa(file,e,e.password)},
  /* the game's one script image can sit in system\ next to the exe (ヨスガノソラ system\yosuga.csx, ハルカナソラ system\Haruka.csx) */
  loose:{name:/\.csx$/i,subs:['','script','Script','data','system','System']},parse});
-module.exports={engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};
+// The paired index keeps its historical event scan. Semantic records must
+// start on an instruction boundary: an object name, a floating point value
+// or a function signature can contain the same bytes as a literal and call.
+function* instructions(image,pool){
+ let pos=0;
+ const skip=n=>{pos+=n;if(pos>image.length)throw new RangeError('Cotopha operand');};
+ const byte=()=>{skip(1);return image[pos-1];};
+ const int=()=>{skip(4);return image.readInt32LE(pos-4);};
+ const str=()=>{
+  const value=literal(image,pos,pool);
+  if(!value)throw new RangeError('Cotopha literal');
+  pos=value[1];return value[0];
+ };
+ const relative=()=>{
+  const delta=int(),target=pos+delta;
+  if(target<0||target>image.length)throw new RangeError('Cotopha jump');
+  return target;
+ };
+ function declaration(type){
+  if(type===0)str(); // object class
+  else if(type===9)skip(4); // class table index
+  str(); // identifier
+ }
+ while(pos<image.length){
+  const at=pos,code=byte();
+  if(code===1){yield {pos:at,free:true};continue;}
+  if(code===2){
+   const mode=byte(),type=byte();
+   let value,ref,slot;
+   if(mode===0){
+    if(type===4)value=int();
+    else if(type===6)value=str();
+    else if(type===0)str();
+    else if(type===5||type===7)skip(8);
+    else if(type===8||type===9)skip(4);
+    else if(type===10)skip(1);
+    else if(type>3)throw new RangeError('Cotopha load type');
+   }else if(mode<=5){
+    // Stack / this / global / data / auto. A named variable is a
+    // reference. Do not display the identifier as its current value.
+    if(type===6)ref=str();
+    else if(type===4){const index=int();if(mode===3&&index>=0)slot=index;}
+    else if(type!==1)throw new RangeError('Cotopha variable');
+   }else throw new RangeError('Cotopha mode');
+   yield {pos:at,arg:true,value,ref,slot};continue;
+  }
+  if(code===8||code===0x11){
+   // Call: mode + argc + function. ExCall: argc + immediate
+   // string/address. A numeric function address is not a name.
+   const mode=code===8?byte():null,argc=int();
+   if(argc<0||argc>image.length)throw new RangeError('Cotopha argument count');
+   let call;
+   if(code===8){
+    call=str();
+    if(mode===0){
+     if(call!=='@CATCH'||argc>1)throw new RangeError('Cotopha exception');
+     skip(2); // exception code
+    }else if(mode>5)throw new RangeError('Cotopha call mode');
+    if(![2,3,5].includes(mode))call=null;
+   }else{
+    if(byte()!==0)throw new RangeError('Cotopha ExCall mode');
+    const type=byte();
+    if(type===6)call=str();
+    else if(type===4)skip(4);
+    else throw new RangeError('Cotopha ExCall type');
+   }
+   yield {pos:at,call,argc,mode};continue;
+  }
+  let operand,functionEntry;
+  if(code===0){
+   skip(1);declaration(byte());
+  }else if(code===4){
+   const name=str();
+   const count=int();
+   if(count===-1&&byte()===0){yield {pos:at,target:relative()};continue;} // catch offset
+   else if(count<0||count>(image.length-pos)/5)throw new RangeError('Cotopha signature');
+   else for(let i=0;i<count;i++)declaration(byte());
+   functionEntry=!!name;
+  }else if(code===6||code===7){
+   const flag=code===7?byte():undefined,target=relative();
+   yield {pos:at,code,flag,target,end:pos};continue;
+  }else if(code===10){
+   const type=byte();
+   if(type===6)str();
+   else if(type===4)skip(4);
+   else throw new RangeError('Cotopha element');
+  }else if([3,9,12,13,14,0x12].includes(code))operand=byte(); // Store, Return and operators
+  else if(code===0x13||code===0x14)skip(12); // member call
+  else if(code!==5&&code!==11)throw new RangeError('Cotopha instruction');
+  // A branch, scope change or computed expression invalidates the
+  // literal argument suffix and any unfinished option group.
+  yield {pos:at,code,operand,functionEntry};
+ }
+}
+// EntisGLS authoring code emits one header at the start of an output
+// string. An incomplete sequence is literal text. A signed number changes
+// the current font; it is not an absolute point size.
+function fontHeader(source){
+ let at=0;
+ function parameter(key){
+  if(!source.startsWith('\\'+key,at))return null;
+  at+=2;
+  if(source[at]===':'){at++;return '';}
+  if(source[at++]!==';')return null;
+  const end=source.indexOf(':',at);
+  if(end<=at||end-at>128)return null;
+  const value=source.slice(at,end);
+  at=end+1;
+  if(/[\r\n]/.test(value)||key!=='f'&&!/^[+-]?\d{1,3}$/.test(value))return null;
+  return value;
+ }
+ function toggle(key){
+  if(source.startsWith('\\'+key,at)){at+=2;return 'true';}
+  if(source.startsWith('\\n'+key,at)){at+=3;return 'false';}
+  return null;
+ }
+ const size=parameter('s'),height=parameter('h'),bold=toggle('b'),italic=toggle('i'),font=parameter('f');
+ if([size,height,bold,italic,font].includes(null))return null;
+ const values={bold,italic};
+ const absolute=size&&/^\d+$/.test(size)&&Number(size)>0?Number(size):null;
+ if(size&&!absolute&&Number(size)!==0)values.size=size;
+ if(height&&Number(height)!==0)values.lineHeight=height;
+ if(font)values.font=font;
+ return {at,absolute,values};
+}
+
+// CotophaFilter in the preserved LunaHook reader identifies \r;...;...:
+// as ruby. Build the literal text first so readings and variable slots share
+// the final UTF-16 offsets, including an annotation split over two Mess calls.
+function messageParts(parts){
+ const header=typeof parts[0]==='string'&&fontHeader(parts[0]);
+ let text='';
+ const refs=[],readings=[],ruby=[];
+ for(const [index,source] of parts.entries()){
+  const part=index===0&&header?source.slice(header.at):source;
+  if(typeof part!=='string'){
+   refs.push({start:text.length,end:text.length,ref:part.ref});continue;
+  }
+  let at=0;
+  for(const m of part.matchAll(/\\r;([^;:\r\n]+);([^;:\r\n]+):|\\n(?![bi]\\):?|\r?\n/g)){
+   text+=part.slice(at,m.index);at=m.index+m[0].length;
+   if(m[1]){
+    const start=text.length;
+    text+=m[1];ruby.push([m[1],m[2]]);
+    readings.push({start,end:text.length,reading:m[2]});
+   }else text+='\n';
+  }
+  text+=part.slice(at);
+ }
+ const style={};
+ if(header&&text){
+  if(header.absolute)style.size=header.absolute;
+  style.effects=Object.entries(header.values).map(([type,value])=>({type,value,start:0,end:text.length}));
+ }
+ return {text,...style,...(refs.length&&{refs}),...(readings.length&&{readings,ruby})};
+}
+function semanticImage(b,name){
+ if(!isCsx(b))return null;
+ const sections=records(b),image=sections['image   '];
+ if(!image)return null;
+ const out=require('./scenario-events.cjs').scenario(name);
+ let pending=[],line=null,options=[],clear=false;
+ function flush(wait=false,page=false){
+  if(line?.parts.length){
+   const {pos,speaker,voice,speakerRef}=line;
+   const {text,...fields}=messageParts(line.parts);
+   if(wait||page)fields.controls=[{type:'wait',at:text.length}];
+   if(page)fields.controls.push({type:'page',at:text.length});
+   out.message(pos,text,speaker,voice,{
+    // Already decoded; a literal "\\nb" in an incomplete header is not a break.
+    text,...fields,...(speakerRef&&{speakerRef}),
+    ...(line.unknown&&text&&{kind:'unknown',role:'body'}),
+    ...(!text&&fields.refs&&{kind:'template',...(speaker&&{speaker}),...(voice&&{voice})}),
+    ...(clear&&{page:true,pageControl:'ClearScreen'}),
+   });
+   clear=false;
+  }
+  line=null;
+ }
+ try{
+  const pool=constStrings(sections.conststr),entries=new Map();
+  const branches=require('./entis-branches.cjs').selectionBranches(image.length,out.result().model);
+  // Index incoming edges (null for multiple sources) without retaining
+  // the whole image. Backward branches can also enter a literal group.
+  for(const op of instructions(image,pool))if(op.target!=null&&op.target!==image.length)
+   entries.set(op.target,entries.has(op.target)?null:op.pos);
+  for(const op of instructions(image,pool)){
+   const source=entries.get(op.pos);
+   branches.advance(op,source);
+   if(source!==undefined){
+    entries.delete(op.pos);
+    flush();pending=[];options=[];clear=false;
+   }
+   if(op.free){pending.pop();continue;}
+   if(op.arg){
+    pending.push(op);
+    if(pending.length>64)pending.shift();
+    continue;
+   }
+   const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
+   const slot=op.call==='StartSelect'?pending.at(-op.argc-1)?.slot:undefined;
+   pending=[];
+   const string=i=>typeof args[i]?.value==='string'?args[i].value:'';
+   if(op.call!=='Mess'||op.argc!==1)flush(op.call==='WaitKey'&&op.argc===0,
+    op.call==='HitretNewPage'&&op.argc===1&&Number.isInteger(args[0]?.value));
+   const select=op.call==='Select'&&op.argc===0||op.call==='StartSelect'&&op.argc===args.length;
+   if(op.call!=='AddSelect'&&!select)options=[];
+   if(!op.call){clear=false;continue;}
+   if(op.call==='Talk'&&op.argc===2){
+    const speaker=string(0),speakerRef=args[0]?.ref;
+    line={pos:op.pos,speaker:speaker==='地の文'?'':speaker,voice:string(1),speakerRef,parts:[],
+     unknown:typeof args[0]?.value!=='string'&&!speakerRef};
+   }else if(op.call==='Mess'&&op.argc===1){
+    line??={pos:op.pos,parts:[],unknown:true};
+    const parts=line.parts;
+    if(args[0]?.ref)parts.push({ref:args[0].ref});
+    else if(typeof args[0]?.value==='string'){
+     if(typeof parts.at(-1)==='string')parts[parts.length-1]+=string(0);
+     else parts.push(string(0));
+    }else flush();
+   }else if(op.call==='SceneTitle'&&op.argc===1&&string(0)){
+    const fields=messageParts([string(0)]);
+    require('./semantic-rows.cjs').add(out.result().model,op.pos,'title',fields.text,fields);
+   }else if(op.call==='ClearScreen'&&op.argc===0)clear=true;
+   else if(op.call==='AddSelect'&&op.argc===2&&string(0)){
+    // The integer is a registration flag, not a jump address or ordinal.
+    const selection=args[1]?.value;
+    options.push({...messageParts([string(0)]),...(Number.isInteger(selection)&&{selection})});
+   }else if(select){
+    out.select(op.pos,options);
+    branches.show(op,slot,options.length);
+    options=[];
+   }
+  }
+  if(entries.size)return null; // jumped into an operand
+ }catch(e){if(e instanceof RangeError)return null;throw e;}
+ flush();
+ return out.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticImage),semanticVersion:'cotopha-select-v1',semanticImage,engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};

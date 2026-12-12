@@ -63,26 +63,72 @@ function read(file,e,params){const a=open(file,params);let d=kit.readAt(file,e.o
 /* ---- SOB0 / SOB2 ---------------------------------------------------------------------------------------------------- */
 const MESSAGE=462,CHOICE=491;
 /* {kind:'say'|'choice', code, bytes, name?} in code order */
-function records(b){if(b.length<16||!/^SOB[02]$/.test(b.toString('latin1',0,4)))return null;const relocSize=b.readUInt32LE(4),end=8+relocSize;if(end+8>b.length)return null;
+function records(b,semantic=false){if(b.length<16||!/^SOB[02]$/.test(b.toString('latin1',0,4)))return null;const relocSize=b.readUInt32LE(4),end=8+relocSize;if(end+8>b.length)return null;
  const tables=[];let p=8;for(let t=0;t<5;t++){if(p+4>end)return null;const n=b.readUInt32LE(p);p+=4;if(p+n*8>end)return null;const m=[];for(let i=0;i<n;i++,p+=8)m.push([b.readUInt32LE(p),b.readUInt32LE(p+4)]);tables.push(m);}
  const codeSize=b.readUInt32LE(end),payload=b.subarray(end+8),self=new Map(tables[4]),out=[],used=new Set();
- const arg=code=>{for(let back=4;back<32;back+=4){if(code<back)continue;const t=self.get(code-back);if(t!==undefined)return t;}return -1;};
- for(const [code,id] of tables[1]){if(id!==MESSAGE&&id!==CHOICE)continue;const at=arg(code);if(at<codeSize||at>=payload.length||used.has(at))continue;used.add(at);
-  if(id===MESSAGE){if(at+3>payload.length)continue;const s=kit.cstr(payload,at+3);if(s)out.push({kind:'say',code,bytes:s});}
+ // A reference for an earlier call cannot also be the omitted operand
+ // of a later one. Repeated messages can still share a resource pointer.
+ const calls=semantic?new Set([...tables[1],...tables[3]].map(([at])=>at)):null;
+ const arg=code=>{
+  for(let back=4;back<32&&code>=back;back+=4){
+   if(calls?.has(code-back))break;
+   const ref=self.get(code-back);
+   if(ref!==undefined)return ref;
+  }
+  return -1;
+ };
+ for(const [code,id] of tables[1]){if(id!==MESSAGE&&id!==CHOICE)continue;const at=arg(code);if(at<codeSize||at>=payload.length||(!semantic&&used.has(at)))continue;
+  if(semantic&&code+4>codeSize)return null;
+  used.add(at);
+  if(id===MESSAGE){if(at+3>payload.length)continue;const s=kit.cstr(payload,at+3);
+   if(semantic&&(!s||at+3+s.length>=payload.length))return null;
+   if(s)out.push({kind:'say',code,bytes:s});}
   else{if(at+5>payload.length)continue;const n=payload.readUInt16LE(at+3);let cur=at+5;
-   for(let i=0;i<n&&cur+2<=payload.length;i++){const stride=payload.readUInt16LE(cur),s=kit.cstr(payload,cur+2);if(s)out.push({kind:'choice',code,bytes:s});if(!stride)break;cur+=stride;}}}
+   for(let i=0;i<n;i++){
+    if(cur+2>payload.length){if(semantic)return null;break;}
+    const stride=payload.readUInt16LE(cur),s=kit.cstr(payload,cur+2);
+    if(semantic&&(!s||stride<3+s.length||cur+stride>payload.length))return null;
+    if(s)out.push({kind:'choice',code,bytes:s});
+    if(!stride)break;
+    cur+=stride;
+   }
+  }
+ }
  return out.sort((a,b)=>a.code-b.code);}
 /* "#speaker\voice$&text$" -> [speaker, text]; "text$" -> [null, text] */
-function split(t){if(!t.startsWith('#'))return [null,t.replace(/\$$/,'')];let head,body='';const sep=t.indexOf('$&');
+function messageParts(t){if(!t.startsWith('#'))return [null,t.replace(/\$$/,'')];let head,body='';const sep=t.indexOf('$&');
  if(sep>=0){head=t.slice(1,sep);body=t.slice(sep+2);}else{const d=t.indexOf('$');if(d>=0){head=t.slice(1,d);body=t.slice(d+1);}else head=t.slice(1);}
- return [head.split('\\')[0],body.replace(/\$$/,'')];}
+ const slash=head.indexOf('\\');
+ return [slash<0?head:head.slice(0,slash),body.replace(/\$/,''),slash<0?'':head.slice(slash+1)];}
+const split=t=>messageParts(t).slice(0,2);
 const clean=t=>kit.trimBoth(t.replace(/\\n/g,'\n'));
 function parse(buf){const list=records(buf);if(!list)return {lines:[],anchors:[]};const dec=kit.decoder(list.map(r=>r.bytes)),lines=[],anchors=[];
  for(const r of list){const t=dec.decode(r.bytes);if(r.kind==='choice'){const c=clean(t);if(c)lines.push(c);continue;}
   const [name,body]=split(t),n=name&&clean(name),b=clean(body);if(n)lines.push(n);if(b)lines.push(b);}
  return {lines,anchors};}
+function scriptScene(buf,name){
+ const list=records(buf,true);
+ if(!list)return null;
+ const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(list.map(r=>r.bytes));
+ for(let i=0;i<list.length;i++){
+  const row=list[i];
+  if(row.kind==='choice'){
+   const options=[];
+   while(i<list.length&&list[i].kind==='choice'&&list[i].code===row.code){
+    const text=clean(dec.decode(list[i++].bytes));
+    if(text)options.push({text});
+   }
+   i--;
+   scene.select(row.code,options);
+  }else{
+   const [who,body,voice]=messageParts(dec.decode(row.bytes));
+   scene.message(row.code,clean(body),who?clean(who):'',require('./voice-ref.cjs').clean(voice));
+  }
+ }
+ return scene.result().model;
+}
 const SOB=/\.sob$/i;
 const engine=kit.engine({id:'lucifen',hint:'SCRIPT.LPK（*.sob）',
  archives:{name:/\.lpk$/i,magic:'LPK1',list:f=>{const l=list(f);return l&&l.some(e=>SOB.test(e.name))?l:null;},read,entry:SOB},
  loose:{name:SOB,subs:['','script','patch']},parse});
-module.exports={engine,parse,open,list,read,records,split,fileKeys,cryptIndex,cryptEntry,schemes,DEFAULT};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,open,list,read,records,split,fileKeys,cryptIndex,cryptEntry,schemes,DEFAULT};

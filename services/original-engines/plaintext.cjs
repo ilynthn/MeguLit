@@ -135,3 +135,4 @@ const engine={id:'plaintext',hint:'纯文本脚本',
  parse:buf=>{try{return parse(Buffer.isBuffer(buf)?buf:Buffer.from(buf));}catch{return {lines:[],anchors:[]};}},
  test:n=>/\.(txt|scr|lvn|ks|sce|scn|lua)$/i.test(n)};
 module.exports={suikaSeed,suikaXor,suikaList,PROFILES,RAW,compile,matches,profileOf,scenesOf,parse,parseWith,rewrite,packGrammar,tableList,engine};
+Object.assign(module.exports,require('./plaintext-rows.cjs')(engine,profileOf,decode));

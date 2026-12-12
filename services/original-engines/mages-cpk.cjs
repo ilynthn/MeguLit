@@ -30,4 +30,7 @@ const engine={id:'mages-cpk',hint:'data\script.cpk（MAGES SC3 *.scx）',
  /* the Chinese script's line of each Japanese line (same scene, same line count) */
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
 };
-module.exports={engine,scriptSets,split};
+// Keep the CPK's Japanese-language selection, physical scene order and
+// translated index separate from the commands in each selected SC3.
+const semantics=require('./scenario-events.cjs').semanticReader(engine,(buf,name)=>mages._internal.semanticScript(buf,name,'cpk'));
+module.exports={engine,scriptSets,split,...semantics,semanticVersion:'sc3-cpk-1'};

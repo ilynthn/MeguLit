@@ -94,4 +94,45 @@ const engine=kit.engine({id:'eushully',hint:'sys4ini.bin + *.ALF',
   const scripts=a.entries.filter(e=>/\.bin$/i.test(e.name));if(!scripts.length)return null;
   return scripts.map(e=>({name:e.name,read:()=>kit.readAt(file,e.offset,e.size)}));},sort:false},
  loose:{name:/^(?!sys[34]ini)[^]*[.]bin$/i,subs:["","script","scr"]},parse,test:n=>/\.bin$/i.test(n)});
-module.exports={engine,parse,readIni,alfs,instructions,stringAt,isScript,OPS};
+// Stay on the instruction path, even when the paired index can recover
+// extra strings from a newer game's pool. Only Print(2) supplies a name.
+function scriptScene(buf,name){
+ const scene=require('./scenario-events.cjs').scenario(name);
+ const state={};
+ let speaker='',text='',at=0x3c,start;
+ function flush(){
+  if(text.trim())scene.message(start,text.trim(),speaker);
+  text='';speaker='';
+ }
+ function value(arg){
+  if(arg?.type!==STR)return '';
+  const off=offsetOf(arg.value);
+  if(off<state.pool||off>=buf.length)return '';
+  const end=buf.indexOf(0xff,off);
+  return end<0||end-off>0x2000?'':stringAt(buf,arg.value);
+ }
+ for(const {op,args} of instructions(buf,state)){
+  const pos=at,mode=args[0]?.type===INT?args[0].value:null;
+  at+=4+args.length*8;
+  if(at>state.pool)break;
+  if(op===PRINT&&mode===2){
+   flush();speaker=value(args[1]).trim();
+  }else if((op===PRINT||op===FURIGANA)&&mode===0){
+   const base=value(args[1]),reading=op===FURIGANA&&value(args[2]);
+   if(!base){flush();continue;}
+   if(!text)start=pos;
+   text+=reading?'<ruby='+reading+'>'+base+'</ruby>':base;
+  }else if(op===NEWLINE&&mode===0){
+   if(text)text+='\n';
+  }else flush();
+ }
+ flush();
+ return scene.result().model;
+}
+// The ALF has no inline index. A replacement INI or AAI changes the script
+// locations even when the ALF itself has not changed.
+function semanticSources(dir){
+ return [...engine.sources(dir),...kit.files(dir,{name:/^(?:sys[34]ini\.bin|.+\.aai)$/i})];
+}
+const {semanticScenes}=require('./scenario-events.cjs').semanticReader(engine,scriptScene);
+module.exports={semanticSources,semanticScenes,engine,parse,readIni,alfs,instructions,stringAt,isScript,OPS};

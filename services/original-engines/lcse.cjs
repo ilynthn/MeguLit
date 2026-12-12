@@ -33,12 +33,22 @@ const read=(lstFile,e)=>kit.readAt(pack(lstFile),e.offset,e.size);
 function plain(b){if(b.length<8)return null;for(const k of [0,2,3,...Array.from({length:256},(_,i)=>i).filter(i=>i>3)]){const kk=(k*0x01010101)>>>0,n=(b.readUInt32LE(0)^kk)>>>0,s=(b.readUInt32LE(4)^kk)>>>0;
  if(n<1e6&&8+12*n+s===b.length)return k?kit.xor(b,k):b;}return null;}
 /* {kind:'say'|'choice', bytes} in instruction order */
-function shown(d){const n=d.readUInt32LE(0),base=8+12*n,strs=new Map();
+function shown(d,semantic=false){const n=d.readUInt32LE(0),base=8+12*n,strs=new Map();
  for(let p=base;p+4<=d.length;){const len=d.readUInt32LE(p);if(p+4+len>d.length)break;strs.set(p-base,d.subarray(p+4,p+4+len));p+=4+len;}
  const stack=[],out=[];for(let i=0;i<n;i++){const o=8+i*12,op=d.readUInt32LE(o),p1=d.readUInt32LE(o+4),p2=d.readUInt32LE(o+8);
   if(op===PUSH&&p1===2){stack.push(strs.get(p2)||null);continue;}
-  if(op===SHOW&&p1===TEXT&&p2===0){const s=stack.pop();if(s)out.push({kind:'say',bytes:s});continue;}
-  if(op===SHOW&&p1===CHOICE&&p2===0){const b2=stack.pop(),b1=stack.pop();for(const s of [b1,b2])if(s)out.push({kind:'choice',bytes:s});}}
+  if(op===SHOW&&p1===TEXT&&p2===0){
+   const bytes=stack.pop();
+   if(bytes)out.push({kind:'say',bytes,...(semantic&&{pos:i})});
+  }else if(op===SHOW&&p1===CHOICE&&p2===0){
+   const b2=stack.pop(),b1=stack.pop();
+   if(semantic&&(!b1||!b2))return null;
+   for(const bytes of [b1,b2])if(bytes)out.push({kind:'choice',bytes,...(semantic&&{pos:i})});
+  }
+  // An unknown consumer may have popped a resource string. Never reuse
+  // that operand as the first option of a subsequent two-string menu.
+  if(semantic)stack.length=0;
+ }
  return out;}
 const z=b=>{const e=b.indexOf(0);return e<0?b:b.subarray(0,e);};
 const clean=t=>kit.trimBoth(t.replace(/\x02\x03$/,'').replace(/\x01/g,'\n'));
@@ -46,7 +56,25 @@ function parse(buf){const d=plain(buf);if(!d)return {lines:[],anchors:[]};const 
  for(const x of list){const t=dec.decode(z(x.bytes));if(x.kind==='say'){const at=t.indexOf('\x01');if(at>0){const name=kit.trimBoth(t.slice(0,at)),body=clean(t.slice(at+1));if(name)lines.push(name);if(body)lines.push(body);continue;}}
   const c=clean(t);if(c)lines.push(c);}
  return {lines,anchors:[]};}
+function scriptScene(buf,name){
+ const data=plain(buf),list=data&&shown(data,true);
+ if(!list||list.some(r=>r.bytes.at(-1)!==0))return null;
+ const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(list.map(r=>z(r.bytes)));
+ const read=r=>dec.decode(z(r.bytes));
+ for(let i=0;i<list.length;i++){
+  const row=list[i],s=read(row);
+  if(row.kind==='choice'){
+   const texts=[clean(s),clean(read(list[++i]))];
+   if(texts.every(Boolean))scene.select(row.pos,texts.map(text=>({text})));
+  }else{
+   const split=s.indexOf('\x01');
+   scene.message(row.pos,clean(s.slice(split+1)),split>0?kit.trimBoth(s.slice(0,split)):'');
+  }
+ }
+ return scene.result().model;
+}
 const engine=kit.engine({id:'lcse',hint:'lcsebody.lst（*.snx）',
  archives:{name:/\.lst$/i,list,read,entry:/\.snx$/i},
  loose:{name:/\.snx$/i,subs:['','snx','patch']},parse});
-module.exports={engine,parse,lst,list,read,plain,shown};
+const semantic=require('./scenario-events.cjs').semanticReader(engine,scriptScene);
+module.exports={...semantic,semanticSources:dir=>engine.sources(dir).flatMap(f=>/\.lst$/i.test(f)?[f,pack(f)]:[f]),engine,parse,lst,list,read,plain,shown};

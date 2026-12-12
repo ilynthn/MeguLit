@@ -47,7 +47,7 @@ test('从打包的文本表、播放列表和本地化文档同步同一句话',
 test('Trial04 用同一处理器收集带和不带跳转的按钮；选项体里的等待不会拆组',()=>{
  const {playlist}=require('../services/original-engines/naninovel-rows.cjs');
  const scene=playlist(trial());
- assert.deepEqual(scene.choices.map(g=>g.options),[[{text:'矢は刺さらなかった',target:'Judge1-4-4'},{text:'戻る',target:undefined}]]);
+ assert.deepEqual(scene.choices.map(g=>g.options),[[{text:'矢は刺さらなかった',target:'Judge1-4-4',targetKind:'label'},{text:'戻る',target:undefined}]]);
 });
 test('原文的冒号、行内指令与转义括号按画面显示的正文同步',()=>{
  const {source}=require('../services/original-engines/naninovel-rows.cjs');
@@ -136,4 +136,22 @@ test('本地化按钮分批上报字形时，阅读层保留完整剧本选项�
  send('clear');send('add','u',{text:'劇本外のボタン'});box('u',10);
  assert.equal(h.state.hookChoices,null);
  clearTimeout(h.choiceTimer);
+});
+
+test('Naninovel resolves neighboring 64-bit playlist references separately and rejects duplicate identities',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'playlist-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const folder=path.join(root,'Demo_Data','StreamingAssets','aa','StandaloneWindows64');
+ fs.mkdirSync(folder,{recursive:true});
+ const exe=path.join(root,'Demo.exe'),file=path.join(folder,'naninovel-scripts_assets_trial.bundle');
+ const {bundles}=require('./helpers/naninovel-bundle.cjs');
+ const base=4910000000000000000n;
+ fs.writeFileSync(file,bundles([base,base+1n])[0]);
+ const model=models.read(root,exe,'naninovel');
+ const body=scenes=>scenes?.flatMap(s=>s.records.filter(r=>r.kind==='dialogue').map(r=>[r.speaker,r.text]));
+ assert.deepEqual(body(model),[['AnAn','【エマを疑え】！'],['Haru','次の台詞です。']]);
+ // Two RefIds really sharing an id are invalid even when their text differs.
+ fs.writeFileSync(file,bundles([base,base])[0]);
+ const reader=require('../services/original-engines/naninovel.cjs');
+ assert.deepEqual(body(reader.semanticScenes(root,root,{exactRid:true})),[]);
 });

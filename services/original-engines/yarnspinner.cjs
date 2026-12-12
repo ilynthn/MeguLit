@@ -13,7 +13,7 @@ const ZH_ORDER=['zh-hans','zh-cn','zh_cn','zh','zh-sg','chs','sc','zh-hant','zh-
 const MAX_PLAYER=256*1024*1024,MAX_NODE=96*1024*1024;
 const RICH_TAG=/<\/?(?:color|size|b|i|u|s|sprite|ruby|rt|mark|alpha|cspace|indent|line-height|margin|mspace|noparse|pos|space|style|voffset|width)(?:=[^>]*)?>/gi;
 
-function dataDirs(dir){let names;try{names=fs.readdirSync(dir,{withFileTypes:true});}catch{return [];}return names.filter(e=>e.isDirectory()&&/_Data$/i.test(e.name)).map(e=>path.join(dir,e.name));}
+const {dataDirs}=require('./unity-script-refs.cjs');
 
 function hasYarnHint(dataDir){
  const managed=path.join(dataDir,'Managed');
@@ -21,16 +21,18 @@ function hasYarnHint(dataDir){
  return true;/* IL2CPP has no Managed/ */
 }
 
-function parseLocTree(buf,obj){
+function parseLocTree(buf,obj,clip){
  if(!obj.tree.some(n=>n.name==='_LocaleCode')||!obj.tree.some(n=>n.name==='_stringTable'))return null;
  let v;try{v=ser.readValue(buf,obj);}catch{return null;}
  if(!v||!v._stringTable||!Array.isArray(v._stringTable.keys)||!Array.isArray(v._stringTable.values))return null;
  const locale=String(v._LocaleCode||v.m_Name||'').trim();
  if(!LOCALE.test(locale)||v._stringTable.keys.length!==v._stringTable.values.length)return null;
- return {locale,keys:v._stringTable.keys.map(String),values:v._stringTable.values.map(x=>String(x??''))};
+ const loc={locale,keys:v._stringTable.keys.map(String),values:v._stringTable.values.map(x=>String(x??''))};
+ if(clip&&!v._usesAddressableAssets&&v._containsLocalizedAssets!==0)require('./yarn-voices.cjs').attach(loc,v._assetTable,clip);
+ return loc;
 }
 
-function parseLocRaw(buf,obj,version){
+function parseLocRaw(buf,obj,version,clip){
  const hdr=version>=14?28:20;
  if(obj.size<hdr+16)return null;
  let p=obj.offset+hdr;const end=obj.offset+obj.size;
@@ -56,21 +58,31 @@ function parseLocRaw(buf,obj,version){
  const values=[];
  for(let i=0;i<nv;i++){const v=str();if(v===null)return null;values.push(v);}
  if(!keys.some(k=>k.startsWith('line:')||k.startsWith('shadow:')))return null;
- return {locale,keys,values};
+ const loc={locale,keys,values};
+ if(clip&&version>=14&&end<=buf.length)require('./yarn-project.cjs').rawVoices(buf,p,end,loc,clip);
+ return loc;
 }
 
-function collectFromBuf(buf,out){
+function collectFromBuf(buf,out,projects){
  const r=ser.parse(buf);if(!r)return;
+ const byId=new Map();
+ const objects=projects&&require('./unity-script-refs.cjs').localObjects(buf,r);
  for(const o of r.objects){
   if(o.type!==114||o.size<44)continue;
-  const loc=o.tree?parseLocTree(buf,o):parseLocRaw(buf,o,r.version);
-  if(loc&&loc.keys.length)out.push(loc);
+  const loc=o.tree?parseLocTree(buf,o,objects?.clip):parseLocRaw(buf,o,r.version,r.little&&objects?.clip);
+  if(loc&&loc.keys.length){
+   out.push(loc);
+   if(projects)byId.set(o.id,loc);
+  }
  }
+ if(projects)require('./yarn-project.cjs').collect(buf,r,objects,byId,projects,LOCALE);
 }
 
-function wantLocNode(head){
+function wantLocNode(head,semantic=false){
  const r=ser.parse(head);if(!r)return false;
+ if(semantic===true&&r.objects.some(o=>o.type===114&&o.tree?.some(n=>n.name==='compiledYarnProgram')))return true;
  if(r.typeTree)return r.objects.some(o=>o.type===114&&o.size>=44&&o.tree&&o.tree.some(n=>n.name==='_LocaleCode')&&o.tree.some(n=>n.name==='_stringTable'));
+ if(semantic===true&&r.objects.some(o=>o.type===114&&o.size>=44))return true;
  let maxEnd=0;
  for(const o of r.objects)if(o.type===114&&o.size>=256){const e=o.offset+o.size;if(e>maxEnd)maxEnd=e;}
  return maxEnd||false;
@@ -115,45 +127,7 @@ function walkBundles(d,depth,out){let es;try{es=fs.readdirSync(d,{withFileTypes:
  for(const e of es){const f=path.join(d,e.name);if(e.isDirectory()){if(depth>0&&!/^(Managed|Mono|il2cpp_data|Plugins|MonoBleedingEdge|Resources)$/i.test(e.name))walkBundles(f,depth-1,out);}else if(/\.(bundle|ab|unity3d)$/i.test(e.name))out.push(f);}}
 
 const memo=new Map();
-function loadDir(dir,opts={}){
- const dirs=dataDirs(dir).filter(hasYarnHint);
- if(!dirs.length)return {scenes:[],sources:[],foreignRows:[]};
- const players=[];
- for(const d of dirs){
-  let names;try{names=fs.readdirSync(d);}catch{names=[];}
-  for(const n of names)if(/^(?:resources\.assets|sharedassets\d+\.assets|level\d+)$/i.test(n))players.push(path.join(d,n));
- }
- players.sort();
- const pSig=players.map(f=>f+'|'+stat(f)).join('\n');
- const hit=memo.get(dir);
- if(hit&&hit.pSig===pSig&&(hit.bSig===null||hit.bSig===hit.bundles.map(f=>f+'|'+stat(f)).join('\n')))return hit.data;
-
- const deadline=opts?.deadline||Infinity;let timedOut=false;
- const locs=[],used=[];
- for(const f of players){
-  if(Date.now()>deadline){timedOut=true;break;}
-  let sz=0;try{sz=fs.statSync(f).size;}catch{}if(!sz||sz>MAX_PLAYER)continue;
-  let buf;try{buf=fs.readFileSync(f);}catch{continue;}
-  const before=locs.length;
-  try{collectFromBuf(buf,locs);}catch{}
-  if(locs.length>before)used.push(f);
- }
- /* If player assets have no YarnSpinner tables yet, search Addressables/bundles (object-table pre-check skips media bundles). */
- let bundles=[],bSig=null;
- if(!locs.length&&!timedOut){
-  for(const d of dirs)walkBundles(d,5,bundles);
-  bundles.sort();bSig=bundles.map(f=>f+'|'+stat(f)).join('\n');
-  for(const f of bundles){
-   if(Date.now()>deadline){timedOut=true;break;}
-   let sz=0;try{sz=fs.statSync(f).size;}catch{}if(sz<64||sz>8*256*1024*1024)continue;
-   let nodes;try{nodes=ufs.readMatchingNodes(f,wantLocNode,MAX_NODE);}catch{nodes=null;}
-   if(!nodes||!nodes.length)continue;
-   const before=locs.length;
-   for(const n of nodes)try{collectFromBuf(n.data,locs);}catch{}
-   if(locs.length>before)used.push(f);
-  }
- }
-
+function pickTables(locs,strict=false){
  const byLocale=new Map();
  for(const loc of locs){
   const k=loc.locale.toLowerCase();
@@ -161,8 +135,109 @@ function loadDir(dir,opts={}){
   for(let i=0;i<loc.keys.length;i++)if(!m.has(loc.keys[i]))m.set(loc.keys[i],loc.values[i]);
  }
  const picked=pickLocales(byLocale);
- const scenes=[],foreignRows=[];
- if(picked){
+ if(strict&&picked){
+  // Loose scripts carry no project reference. A reused key is authoritative
+  // only when all tables of the selected language agree on its text.
+  const {loc,map}=picked.src;
+  for(const table of locs)if(table.locale.toLowerCase()===loc)
+   for(const [i,key] of table.keys.entries())if(map.get(key)!==table.values[i])map.delete(key);
+ }
+ return picked;
+}
+function loadDir(dir,opts={}){
+ const dirs=dataDirs(dir,opts.semantic&&opts.exe).filter(hasYarnHint);
+ if(!dirs.length)return {scenes:[],sources:[],foreignRows:[]};
+ const players=[];
+ for(const d of dirs){
+  let names;try{names=fs.readdirSync(d);}catch{names=[];}
+  for(const n of names)if(/^(?:resources\.assets|sharedassets\d+\.assets|level\d+)$/i.test(n))players.push(path.join(d,n));
+ }
+ players.sort();
+ const files=scriptFiles(dirs,/\.yarn$/i);
+ const projects=opts.semantic?[]:null;
+ const compiled=opts.semantic?scriptFiles(dirs,/\.yarnc$/i):[];
+ const pSig=[...players,...files,...compiled].map(f=>f+'|'+stat(f)).join('\n');
+ const cacheKey=opts.semantic?dir+'\0semantic\0'+(opts.exe||''):dir;
+ const hit=memo.get(cacheKey);
+ let bundles,bSig=null;
+ function listBundles(){
+  bundles=[];
+  for(const d of dirs)walkBundles(d,5,bundles);
+  bundles.sort();bSig=bundles.map(f=>f+'|'+stat(f)).join('\n');
+ }
+ if(hit&&hit.pSig===pSig){
+  if(hit.bSig===null)return hit.data;
+  // A newly installed locale changes both coverage and voice bindings.
+  // Re-stat only the old list for the legacy language-pair cache.
+  if(opts.semantic)listBundles();
+  if(hit.bSig===(opts.semantic?bSig:hit.bundles.map(f=>f+'|'+stat(f)).join('\n')))return hit.data;
+ }
+
+ const deadline=opts?.deadline||Infinity;let timedOut=false;
+ const locs=[],used=[];
+ const count=()=>locs.length+(projects?.length||0);
+ for(const f of players){
+  if(Date.now()>deadline){timedOut=true;break;}
+  let sz=0;try{sz=fs.statSync(f).size;}catch{}if(!sz||sz>MAX_PLAYER)continue;
+  let buf;try{buf=fs.readFileSync(f);}catch{continue;}
+  const before=count();
+  try{collectFromBuf(buf,locs,projects);}catch{}
+  if(count()>before)used.push(f);
+ }
+ /* If player assets have no YarnSpinner tables yet, search Addressables/bundles (object-table pre-check skips media bundles). */
+ if(!count()&&!timedOut){
+  if(!bundles)listBundles();
+  for(const f of bundles){
+   if(Date.now()>deadline){timedOut=true;break;}
+   let sz=0;try{sz=fs.statSync(f).size;}catch{}if(sz<64||sz>8*256*1024*1024)continue;
+   let nodes;try{nodes=ufs.readMatchingNodes(f,head=>wantLocNode(head,opts.semantic),MAX_NODE);}catch{nodes=null;}
+   if(!nodes||!nodes.length)continue;
+   const before=count();
+   for(const n of nodes)try{collectFromBuf(n.data,locs,projects);}catch{}
+   if(count()>before)used.push(f);
+  }
+ }
+
+ // 3.x stores its tables under the project, 2.x stores standalone locales.
+ const tables=projects&&(files.length||compiled.length)
+  ?[...new Set([...locs,...projects.flatMap(p=>p.tables)])]:locs;
+ const picked=pickTables(tables,opts.semantic);
+ const scenes=[],foreignRows=[],models=[];
+ const sourceKeys=opts.semantic?new Set():null,names=new Map();
+ for(const file of files){
+  if(Date.now()>deadline){timedOut=true;break;}
+  if(fs.statSync(file).size>MAX_NODE)continue;
+  const source=fs.readFileSync(file,'utf8');
+  models.push(...require('./yarn-nodes.cjs').parseNodes(source,picked?.src.map,splitSpeaker,opts.semantic,sourceKeys,names));
+  used.push(file);
+ }
+ if(picked&&models.length){
+  // Count distinct keys so repetitions cannot inflate localization coverage.
+  // An empty localized string can suppress a row but still counts as a miss.
+  const keys=sourceKeys??new Set(models.flatMap(m=>m.records.map(r=>r.key).filter(Boolean)));
+  let matched=0;
+  for(const key of keys)if(picked.src.map.get(key)?.trim())matched++;
+  if(matched*2<=keys.size)models.length=0;
+ }
+ if(opts.semantic&&!models.some(m=>m.records.some(r=>['narration','dialogue','choice'].includes(r.kind))))models.length=0;
+ if(models.length){
+  const voices=opts.semantic&&require('./yarn-voices.cjs').resolve(tables,picked?.src);
+  for(const model of models){
+   const rows=model.records.filter(r=>r.kind!=='speaker-name');
+   if(voices)for(const row of rows){
+    const voice=voices.get(row.key);
+    if(voice)row.voice=voice;
+   }
+   const lines=rows.map(r=>r.text),speakers=rows.map(r=>r.speaker||'');
+   const zh=picked?.zh?rows.map(r=>cleanEntry(picked.zh.map.get(r.key)).text):[];
+   for(const row of rows)for(const other of picked?.others||[]){
+    const text=cleanEntry(other.map.get(row.key)).text;
+    if(text)foreignRows.push([text,row.text]);
+   }
+   const payload=Buffer.from(JSON.stringify({lines,speakers,zh}));
+   scenes.push({name:model.name,read:()=>payload});
+  }
+ }else if(picked){
   const lines=[],zh=[],speakers=[];
   for(const [key,raw] of picked.src.map){
    const e=cleanEntry(raw);if(!e.text)continue;
@@ -178,8 +253,27 @@ function loadDir(dir,opts={}){
    scenes.push({name:'yarn',read:()=>payload});
   }
  }
- const data={scenes,sources:used,foreignRows};
- if(!timedOut){memo.set(dir,{pSig,bSig,bundles,data});if(memo.size>6)memo.delete(memo.keys().next().value);}
+ if(projects&&!models.length){
+  const {parseProgram}=require('./yarn-program.cjs'),{resolve}=require('./yarn-voices.cjs');
+  for(const [i,{program,tables,shadows}] of projects.entries()){
+   const src=pickTables(tables,true)?.src;
+   if(src)models.push(...parseProgram(program,src.map,resolve(tables,src),projects.length>1?'project'+i+'/':'',shadows));
+  }
+  if(!models.length&&picked&&compiled.length){
+   const voices=resolve(tables,picked.src);
+   for(const file of compiled){
+    if(Date.now()>deadline){timedOut=true;break;}
+    try{
+     if(fs.statSync(file).size>MAX_NODE)continue;
+     const prefix=compiled.length>1?path.relative(dir,file).replaceAll('\\','/')+'/':'';
+     models.push(...parseProgram(fs.readFileSync(file),picked.src.map,voices,prefix));
+     used.push(file);
+    }catch{}
+   }
+  }
+ }
+ const data={scenes,sources:used,foreignRows,models};
+ if(!timedOut){memo.set(cacheKey,{pSig,bSig,bundles,data});if(memo.size>6)memo.delete(memo.keys().next().value);}
  return data;
 }
 
@@ -212,8 +306,41 @@ function foreign(dir){
  return out;
 }
 
+function scriptFiles(dirs,pattern){
+ const files=[];
+ for(const data of dirs)
+  require('./kit.cjs').walk(path.join(data,'StreamingAssets'),5,n=>pattern.test(n),files);
+ return files.sort();
+}
+function nodeFiles(dir){return scriptFiles(dataDirs(dir).filter(hasYarnHint),/\.yarn$/i);}
+function hasScenario(dir,exe){
+ const dirs=dataDirs(dir,exe).filter(hasYarnHint);
+ if(!dirs.length)return false;
+ const kit=require('./kit.cjs');
+ // A shipped library alone is not a scenario. Do not take a confirmed
+ // PRead game just because its Managed folder also includes Yarn.
+ const loose=scriptFiles(dirs,/\.yarnc?$/i).some(f=>kit.size(f)>0);
+ const players=dirs.filter(data=>kit.names(path.join(data,'Managed')).some(n=>/^YarnSpinner(?:\.[\w-]+)*\.dll$/i.test(n)));
+ if(!loose&&!players.length)return false;
+ const root=exe&&dirs.length===1&&!fs.existsSync(path.join(dir,'system.dat'))?dirs[0]:dir;
+ if(require('./aokana.cjs').probe(root))return false;
+ if(loose)return true;
+ for(const data of players){
+  for(const file of kit.names(data)){
+   if(!/^(?:resources\.assets|sharedassets\d+\.assets|level\d+)$/i.test(file))continue;
+   const head=kit.head(path.join(data,file),256);
+   if(head&&ser.parseHeader(head))return true;
+  }
+  const bundles=[];walkBundles(data,5,bundles);
+  if(bundles.some(f=>kit.head(f,8)?.toString('ascii')==='UnityFS\0'))return true;
+ }
+ return false;
+}
 module.exports={
- id:'yarnspinner',
+ nodeFiles,hasScenario,
+ semanticScenes:(dir,_root,options)=>loadDir(dir,{semantic:true,exe:options?.exe}).models||[],
+ semanticSources:(dir,_root,options)=>loadDir(dir,{semantic:true,exe:options?.exe}).sources,
+ id:'yarnspinner',semanticVersion:'yarn-program-2',
  hint:'<游戏>_Data（YarnSpinner Localization）',
  scenes:(dir,opts)=>loadDir(dir,opts).scenes,
  archives:()=>[],

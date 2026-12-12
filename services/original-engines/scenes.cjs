@@ -179,13 +179,24 @@ function pfsScenes(file,windowModel){let t;try{t=pfsList(file);}catch{return [];
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
-function parseAsb(buf){let p=9;const lines=[],anchors=[],u32=()=>{if(p+4>buf.length)throw Error('ASB_EOF');const v=buf.readUInt32LE(p);p+=4;return v;};
- const str=()=>{const n=u32();if(p+n>buf.length)throw Error('ASB_EOF');const s=buf.toString('utf8',p,p+n);p+=n+1;return s;};
+function parseAsb(buf,visit){let p=9;const lines=[],anchors=[],u32=()=>{if(p+4>buf.length)throw Error('ASB_EOF');const v=buf.readUInt32LE(p);p+=4;return v;};
+ const decoder=visit&&new TextDecoder('utf-8',{fatal:true});
+ const str=()=>{const n=u32();if(p+n>buf.length)throw Error('ASB_EOF');
+  if(visit&&(buf[p+n]!==0||buf.subarray(p,p+n).includes(0)))throw Error('ASB_STRING');
+  const s=decoder?decoder.decode(buf.subarray(p,p+n)):buf.toString('utf8',p,p+n);p+=n+1;return s;};
  const count=buf.readUInt32LE(5);let run='',inRuby=false;const flush=()=>{if(run.trim())lines.push(run);run='';};
- for(let i=0;i<count&&p<buf.length;i++){const type=u32();if(type===1){flush();anchors.push(str());continue;}if(type!==0)throw Error('ASB_ITEM');
-  const name=str();u32();const n=u32(),a={};for(let k=0;k<n;k++){const key=str();a[key]=str();}
+ if(visit&&count>500000)throw Error('ASB_COUNT');
+ for(let i=0;i<count&&(visit||p<buf.length);i++){
+  const at=p,type=u32();
+  if(type===1){flush();anchors.push(str());if(visit)visit(at,null);continue;}
+  if(type!==0)throw Error('ASB_ITEM');
+  const name=str();u32();const n=u32(),a=Object.create(null);
+  if(visit&&(!name||n>4096))throw Error('ASB_COMMAND');
+  for(let k=0;k<n;k++){const key=str();if(visit&&Object.hasOwn(a,key))throw Error('ASB_ATTR');a[key]=str();}
+  if(visit)visit(at,name,a);
   if(name==='print'){run+=a.data||'';continue;}if(name==='ruby'){inRuby=true;continue;}if(name==='/ruby'){inRuby=false;continue;}
   flush();if(name==='sel_text'&&a.text)lines.push(a.text);else if(name==='RegisterTextToHistory'&&a['1'])lines.push(a['1']);}
+ if(visit&&p!==buf.length)throw Error('ASB_TRAILING');
  flush();return {lines,anchors};}
 function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=()=>{if(msg.length)lines.push(msg.join('\n'));msg=[];};
  for(const raw of text.split(/\r?\n/)){const l=raw.replace(/\0/g,'').replace(/(\/\/|;).*/,'');if(l.startsWith('*')){flush();anchors.push(l.slice(1).trim());continue;}
@@ -197,36 +208,65 @@ function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=
    the message window stands where the game's macros put it for the speaking character's place on stage. The places are replayed
    here (chara_app_pf / chara_app_pf_tc / ezchara_move_pf set them, speaker_change_pf takes the speaker's) and each spoken page gets
    that window's text area (#1918 Line.layout). A place not seen in this scene (set in an earlier one) and narration: no layout */
-function parseIet(text,window=null){
+// An optional observer follows the same page boundaries, speaker changes
+// and place table as the index. Only the semantic pass expands inline tags.
+function parseIet(text,window=null,events=null){
  const lines=[],anchors=[],roles=[],who=[],glossary={},layouts=[];
- let speaker='',page=[],words=[],at=null;const places=new Map(),W=window?require('../../core/artemis-window.cjs'):null;
- const attr=(line,key)=>(line.match(new RegExp('\\b'+key+'="([^"]*)"'))||[])[1]||'';
+ let position=-1,start,speaker='',page=[],words=[],at=null;const places=new Map(),W=window?require('../../core/artemis-window.cjs'):null;
+ const attr=(line,key)=>events?events.attr(line,key):(line.match(new RegExp('\\b'+key+'="([^"]*)"'))||[])[1]||'';
+ const layout=()=>W&&speaker&&at?W.layoutAt(window,at):null;
+ // Keep a conditional arm's speaker and actor placement local. A jump to a
+ // label need not have visited the setup preceding it in file order.
+ const branch=()=>{
+  const before={speaker,at,places:new Map(places)};
+  return ()=>{
+   speaker=before.speaker;at=before.at;
+   places.clear();for(const [id,place] of before.places)places.set(id,place);
+  };
+ };
  function flush(){
   if(!page.length)return;const text=page.join('\n'),shown=words.filter(w=>text.includes(w));
   if(shown.length){glossary[lines.length]=shown;words=words.filter(w=>!shown.includes(w));}
-  if(W)layouts[lines.length]=speaker&&at?W.layoutAt(window,at):null;
+  if(W)layouts[lines.length]=layout();
+  events?.message(start,text,speaker,layouts[lines.length]);
   lines.push(text);roles.push('b');who.push(speaker);page=[];
  }
- for(const raw of text.split(/\r?\n/)){
+ for(const raw of events?events.commands(text):text.split(/\r?\n/)){
+  position++;
   const line=raw.trimStart();
-  if(line.startsWith('*')){flush();speaker='';anchors.push(line.slice(1).trim());continue;}
-  const cmd=/^\[(\w+)\b/.exec(line)?.[1];
+  if(line.startsWith('*')){
+   flush();speaker='';const label=line.slice(1).trim();anchors.push(label);
+   if(events){at=null;places.clear();events.label(position,label);}
+   continue;
+  }
+  const cmd=/^\[(\/?\w+)\b/.exec(line)?.[1];
   // A glossary word ([dictionary_on_pf txt="教国"]) is drawn as a separate piece of the row of the next page that shows it.
   if(/^dictionary_on/.test(cmd||'')){const word=/\btxt="([^"]+)"/.exec(line)?.[1];if(word)words.push(word);continue;}
-  if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';continue;}
+  if(cmd==='batch'||cmd==='batch_pf'){flush();speaker='';events?.batch();continue;}
   if(W&&(cmd==='chara_app_pf'||cmd==='chara_app_pf_tc'||cmd==='ezchara_move_pf')){const place=W.placeOf(attr(line,'place')),id=attr(line,'chrdef');
    if(place){if(id)places.set(id,place);if(cmd!=='ezchara_move_pf')at=window.app[place];}continue;}
   if(cmd==='speaker_change'||cmd==='speaker_change_pf'){
-   flush();speaker=/\bname="([^"]*)"/.exec(line)?.[1]||'';
-   if(W){const place=places.get(attr(line,'chrdef'));if(place)at=window.speaker[place];}continue;
+   flush();speaker=attr(line,'name');
+   if(W){
+    const place=places.get(attr(line,'chrdef'));
+    if(place)at=window.speaker[place];
+    else if(events&&cmd==='speaker_change_pf')at=null;
+   }
+   events?.speaker(line);continue;
   }
   const choice=cmd==='menutxt_set'||cmd==='menutxt_set_flag';
-  if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2')continue;
-  const value=/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
+  if(!choice&&cmd!=='maintxt_print'&&cmd!=='maintxt_print2'){
+   if(events&&cmd){
+    if(events.boundary(cmd))flush();
+    events.command(position,cmd,line,speaker,layout,branch);
+   }
+   continue;
+  }
+  const value=events?events.attr(line,'text'):/(?:^|\s)text="((?:\\.|[^"\\])*)"/.exec(line)?.[1];
   if(!value)continue;
-  const body=value.replace(/\\(["\\])/g,'$1');
-  if(choice){flush();if(W)layouts.push(null);lines.push(body);roles.push('c');who.push('');}
-  else page.push(body);
+  const body=events?value:value.replace(/\\(["\\])/g,'$1');
+  if(choice){flush();if(W)layouts.push(null);lines.push(body);roles.push('c');who.push('');events?.choice(position,cmd,line,body);}
+  else {if(!page.length)start=position;page.push(body);}
  }
  flush();
  return {lines,anchors,roles:roles.join(''),who,...(Object.keys(glossary).length?{glossary}:{}),...(layouts.some(Boolean)?{layouts}:{})};
@@ -1063,4 +1103,4 @@ function preparing(dir){
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
 function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;try{const code=e.unsupported(dir);if(code)return {engine:e.id,code,detail:e.unsupportedDetail?.(dir,code)||e.REASONS?.[code]||''};}catch{}}return null;}
-module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
+module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAsb,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};

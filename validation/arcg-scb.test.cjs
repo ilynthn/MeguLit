@@ -154,3 +154,123 @@ test('ARCG stops reading a scene when its budget expires in the padding',t=>{
  t.mock.method(Date,'now',()=>++checks<=2?0:2);
  assert.deepEqual(engine.parse(body,{deadline:1}).lines,[]);
 });
+
+test('SCB binds one speaker and one VPK entry to a wrapped page and keeps choice-only scenes',t=>{
+ const {dir}=setup(t);
+ const field=s=>Buffer.concat([kit.encodeSjis(s),Buffer.from([0])]);
+ const voice=Buffer.alloc(20);voice.write('test');voice.writeUInt32LE(4,12);voice.writeUInt32LE(32,16);
+ const choice=(s,to)=>frame(0x24,Buffer.concat([Buffer.alloc(4),field(s),field(to),field('パネル')]));
+ const intro=scene(frame(0x23,voice),frame(0x25,Buffer.concat([field('先生'),field('立ち絵')])),
+  page('今日も','晴れだね。'),start(),frame(0x25,field('')),text('朝だった。'),frame(0x0a));
+ const menu=scene(frame(0x24,Buffer.from('5b8400b40000004600','hex')),choice('行く','@next'),
+  frame(0x2e,Buffer.from([4])),choice('待つ','@wait'));
+ fs.writeFileSync(path.join(dir,'game.scb'),scb([['intro',intro],['menu',menu]]));
+ fs.writeFileSync(path.join(dir,'game.vpk'),scb([['000042',Buffer.from('OggS')]]));
+ const plain=engine.scenes(dir);
+ assert.equal(plain.length,1);
+ assert.deepEqual(plain[0].parse(),{lines:['今日も晴れだね。','朝だった。'],anchors:[]});
+ assert.deepEqual(engine.sources(dir).map(f=>path.extname(f)),['.scb']);
+ const [story,options]=engine.scenes(dir,{semantic:true});
+ assert.deepEqual(story.parse().who,['先生','']);
+ assert.deepEqual(story.parse().voices,['000042',null]);
+ assert.deepEqual(options.parse().lines,[]);
+ const [a,b]=require('../services/original-engines/arcg.cjs').semanticScenes(dir);
+ assert.deepEqual(a.records.map(r=>r.text),['先生','今日も晴れだね。','朝だった。']);
+ assert.deepEqual(b.choices[0].options,[{text:'行く',target:'@next',targetKind:'label'},{text:'待つ',target:'@wait',targetKind:'label'}]);
+ assert.equal(b.choices[0].after,-1);
+ voice.writeUInt32LE(9,12);
+ assert.equal(engine.parse(scene(frame(0x23,voice),page('違う声です。'))).voices,undefined);
+});
+
+// Offline SCB flow. Arguments are encoded as in the SCB, not display
+// positions: 01 R0 >= register word, immediate word; 04 ends the guard.
+const string=value=>Buffer.concat([kit.encodeSjis(value),Buffer.from([0])]);
+const route=label=>frame(0x21,string(label));
+const flag=code=>frame(0x2e,Buffer.from([code]));
+const testOp=(left,op,right,type='0')=>{
+ const b=Buffer.alloc(9);b[0]=1;b.write('R'+type+op,1,'ascii');
+ b.writeUInt16LE(left,5);b.writeUInt16LE(right,7);return frame(0x2e,b);
+};
+const button=(text,label)=>frame(0x24,Buffer.concat([Buffer.alloc(4),string(text),string(label),string('パネル')]));
+const menuHeader=frame(0x24,Buffer.from('5b8400b40000004600','hex'));
+const menu=(...entries)=>[flag(13),menuHeader,...entries,frame(0x3e,string('AutoSave')),flag(5)];
+const detail=dir=>require('../services/original-engines/arcg.cjs').semanticScenes?.(dir,null,{fields:true})||[];
+
+test('SCB offline menus keep comparisons on the guarded button, never on a neighbour or the preceding page',t=>{
+ const {root,dir,executable}=setup(t);
+ const intro=page('朝だ。'),one=button('行く','@next'),two=button('待つ','@stay'),three=button('戻る','@stay');
+ const order=[testOp(17,'>=',14),testOp(59,'=',1)];
+ const data=scene(intro,...menu(one,...order,two,flag(4),three));
+ const entries=[['intro',data],['stay',scene(page('夜だ。'))],['next',scene(page('昼だ。'))]];
+ fs.writeFileSync(path.join(dir,'game.scb'),scb(entries));
+ const scripts=require('../services/script-model.cjs');
+ const model=detail(dir)[0],buttons=model?.choices[0]?.options;
+ assert.equal(buttons?.[1]?.conditional,true);
+ const at=intro.length+flag(13).length+menuHeader.length+one.length;
+ const expected={at,tests:[
+  {at,operator:'>=',left:{type:'R',word:17},right:{type:'0',word:14}},
+  {at:at+11,operator:'=',left:{type:'R',word:59},right:{type:'0',word:1}},
+ ],end:at+22+two.length};
+ assert.deepEqual(buttons.map(o=>o.condition),[undefined,expected,undefined]);
+ assert.deepEqual(model.records.map(r=>r.conditional),[undefined,undefined,true,undefined]);
+ assert.deepEqual(model.records[2].condition,expected);
+ assert.deepEqual(buttons.map(o=>o.target),['@next','@stay','@stay']);
+ const {ScriptLineSync,scriptFields}=require('../core/script-line-sync.cjs');
+ assert.deepEqual(scriptFields(model.records[2]).condition,expected);
+ const reader=new ScriptLineSync([model]);
+ reader.observe('朝だ。');
+ assert.deepEqual(reader.choiceGroup(['行く','戻る']).options.map(o=>o.text),['行く','戻る']);
+ assert.deepEqual(reader.choiceGroup(['行く','待つ','戻る']).options.map(o=>o.text),['行く','待つ','戻る']);
+ assert.deepEqual(scripts.read(root,executable,'arcg')[0].choices,model.choices);
+ const arcg=require('../services/original-engines/arcg.cjs'),live=arcg.semanticScenes(dir);
+ assert.equal(live[0].choices[0].options[1].condition,undefined);
+ assert.deepEqual(arcg.semanticScenes(dir,null,{fields:true,live:true}),live);
+ assert.deepEqual(engine.parse(data),{lines:['朝だ。'],anchors:[]});
+ assert.deepEqual(engine.sources(dir).map(f=>path.extname(f)),['.scb']);
+});
+
+test('SCB 21 transfers and 24 targets use exact members of their own archive and preserve instruction order',t=>{
+ const {dir}=setup(t);
+ const from=scene(route('!@one'),testOp(9,'>',7,'R'),route('@two'),flag(4),route('@missing'),
+  route('@broken'),route('@dup'),route('@other'),route('@One'),...menu(button('進む','@two'),button('後で','@other')));
+ fs.writeFileSync(path.join(dir,'game.scb'),scb([['flow',from],['one',scene(page('一つ。'))],
+  ['two',scene(page('二つ。'))],['dup',scene(page('三つ。'))],['dup',scene(page('四つ。'))],
+  ['broken',Buffer.concat([scene(page('五つ。')),Buffer.from([1])])],['only',scene(route('@flow'))]]));
+ fs.writeFileSync(path.join(dir,'side.scb'),scb([['other',scene(page('別の話。'))]]));
+ const models=detail(dir),main=models.find(m=>m.name==='flow');
+ assert.equal(main?.records[0]?.role,'branch');
+ assert.deepEqual(main.records.map(r=>r.target),['@one','@two',undefined,undefined,undefined,undefined,undefined,'@two',undefined]);
+ assert.deepEqual(main.records.slice(0,2).map(r=>[r.mode,r.targetKind]),[['!@','label'],['@','label']]);
+ assert.equal(main.records[0].lineId,0);
+ assert.equal(main.records[1].lineId,route('!@one').length+11);
+ assert.equal(main.records[1].condition.tests[0].right.type,'R');
+ assert.equal(main.records[2].condition,undefined);
+ assert.deepEqual(main.choices[0].options.map(o=>o.targetKind),['label',undefined]);
+ assert.equal(main.choices[0].after,-1);
+ assert.equal(models.find(m=>m.name==='only').records[0].target,'@flow');
+ assert.ok(main.records.filter(r=>r.role==='branch').every(r=>r.text===''&&r.kind==='unknown'));
+ assert.equal(engine.scenes(dir).some(s=>['flow','only'].includes(s.name)),false);
+ assert.equal(require('../services/original-engines/arcg.cjs').semanticScenes(dir).some(m=>m.name==='only'),false);
+});
+
+test('SCB guards need a complete delimited menu, adjacent supported tests and a matching close',t=>{
+ const {dir}=setup(t);
+ const a=button('選ぶ','@next'),b=button('次へ','@next'),test1=testOp(0,'=',1),endTest=flag(4);
+ const source=[
+  menu(test1,a,endTest,b),menu(test1,a,b),menu(test1,frame(0x52),a,endTest,b),
+  menu(testOp(1,'?',2),test1,a,endTest,b),menu(testOp(1,'=',2,'?'),a,endTest,b),
+  menu(flag(1),test1,a,endTest,b),menu(test1,a,endTest,b).slice(1),
+  menu(test1,a,endTest,b).slice(0,-1),[flag(13),test1,a,endTest,b,flag(5)],
+  menu(test1,a,endTest,b,flag(13)),menu(test1,a,test1,b,endTest),menu(...Array(6).fill(test1),a,endTest,b),
+ ];
+ const files=source.map((ops,i)=>['x'+i,scene(...ops)]);
+ fs.writeFileSync(path.join(dir,'game.scb'),scb([...files,['next',scene(page('お終い。'))]]));
+ const all=detail(dir).filter(m=>m.name.startsWith('x'));
+ assert.equal(all.find(m=>m.name==='x0')?.choices[0].options[0].conditional,true);
+ assert.equal(all.length,files.length);
+ for(const m of all.filter(m=>m.name!=='x0')){
+  const rows=m.choices.flatMap(g=>g.options);
+  assert.deepEqual(rows.map(o=>o.text),['選ぶ','次へ'],m.name);
+  assert.ok(rows.every(o=>o.conditional==null&&o.condition==null),m.name);
+ }
+});

@@ -2,6 +2,7 @@
 (function installHookReader(){
  'use strict';if(!document.documentElement||!window.__megulitChinese?.galStatus){document.addEventListener('DOMContentLoaded',installHookReader,{once:true});return;}const b=window.__megulitChinese;if(b.hookReader)return;b.hookReader=true;if(!b.islandPage)window.MeguLitIslandPage?.install(window);let root,text='',active=false,recovering=false,sequence=0;
  const pageMetadata=new Map();
+ let lineFields=null;
  const emptyColors=[];
  let colorSpans=emptyColors,colorOffset=0;
  function paintColors(nodes,spans=colorSpans,at=colorOffset){
@@ -42,7 +43,7 @@
  const join=(list,old,next)=>!old||onPage(list,old)||onPage([next],old)?list.filter(x=>!onPage([next],x)):list.concat(old).filter(x=>!onPage([next],x));
  const token=value=>{value=value.replace(/[ \u3000\r\n]/g,'');let h=2166136261;for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);return h>>>0;};
  const decide=same=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);page=same&&p.previous?join(p.page,p.previous,text):[];paint();window.__megulitTextPosition?.refresh?.();};
- const resetPage=()=>{pageMetadata.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
+ const resetPage=()=>{lineFields=null;pageMetadata.clear();boxCleared=true;if(pending)clearTimeout(pending.timer);pending=null;page=[];early=null;reports.clear();lastPageLine=0;pageEngineAt=0;engine='';};/* 2026-11-20 text-place.js: the game drew this line where a new page starts (not under the page's earlier lines): they go */b.hookPageReset=()=>{if(!page.length)return;page=[];paint();};
  b.hookPage=m=>{/* #468 the engine's page text shows the page was turned before the current line */if(m&&m.reset===true){b.hookPageReset();return;}if(b.islandPage?.page(m))return;if(!m||typeof m.same!=='boolean')return;
   if(Number.isSafeInteger(m.line)){if(m.line<=lastPageLine)return;lastPageLine=m.line;}
   pageEngineAt=Date.now();
@@ -68,6 +69,10 @@
  const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,RELEASE_MS=3000,GONE=/^(?:window|scene|engine)$/;
  const previous=b.galStatus;b.galStatus=m=>{if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
   if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
+  if(m.hookActive===false||m.hookSource===''){
+   lineFields=null;
+   for(const metadata of pageMetadata.values())delete metadata.fields;
+  }
   if(m.hookSpeakerLate===sequence&&m.hookSpeaker)lineSpeaker=m.hookSpeaker;
   if(m.hookColorSequence===sequence&&Array.isArray(m.hookSourceColors))colorSpans=m.hookSourceColors;
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
@@ -75,7 +80,15 @@
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
   if(typeof m.hookSource==='string'){const next=once(b.splitDialogue(m.hookSource).text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
-   if(old&&old!==text&&(colorSpans.length||lineSpeaker))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,speaker:lineSpeaker});
+   const hasInk=colorSpans.length||lineSpeaker;
+   if(old&&old!==text&&(hasInk||lineFields))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,
+    ...(hasInk&&{speaker:lineSpeaker}),...(lineFields&&{fields:lineFields})});
+   // Ranges in the script refer to the exact displayed UTF-16 string.
+   // A shorter redraw in the same sequence keeps the complete line above.
+   if(text===next&&('hookScriptFields' in m||sequence!==oldSequence||text!==old)){
+    const fields=m.hookScriptFields;
+    lineFields=text&&fields?.text===text&&m.hookActive!==false&&m.type!=='gameClosed'?fields:null;
+   }
    if(text===next&&('hookSourceColors' in m||sequence!==oldSequence||text!==old)){
     colorOffset=m.hookSource.lastIndexOf(text);
     colorSpans=colorOffset>=0&&Array.isArray(m.hookSourceColors)?m.hookSourceColors:emptyColors;
@@ -92,6 +105,13 @@
  // Current native coordinates describe the current line. Earlier page lines occupy space above it in the DOM.
  b.pagePositionReady=()=>!pending;
  b.hookPageLines=()=>page.slice();
+ // Supply the reader and placement modules with authored values without
+ // applying them to ink, the nameplate or the measured dialogue rectangle.
+ b.hookLineFields=(line=text)=>{
+  if(!text)return null;
+  if(line===text)return lineFields;
+  return page.includes(line)?pageMetadata.get(line)?.fields??null:null;
+ };
  b.hookLineSpeaker=line=>flat(line)===flat(text)?lineSpeaker:page.includes(line)?pageMetadata.get(line)?.speaker:undefined;
  b.currentPageToken=()=>/^(?:cs2|krkr|renpy|ocr)$/.test(engine)?token(text):null;
  b.pageHistoryHeight=()=>{const host=root?.querySelector('.megulit-page-lines');return host?.getBoundingClientRect?.().height||0;};

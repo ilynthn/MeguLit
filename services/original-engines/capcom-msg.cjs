@@ -50,9 +50,10 @@ function bundleScenes(file){const key=file+'|'+stat(file);if(bundleMemo.has(key)
 // A command not listed skips the words below 0x20 after it.
 const ARGS={0x02:1,0x03:1,0x04:1,0x05:1,0x07:1,0x08:2,0x09:2,0x0a:1,0x0b:1,0x0e:4,0x0f:9,0x10:3,0x11:14,0x14:1,0x15:1,0x16:1,0x17:4,0x18:3,0x19:1,0x1b:0,0x1f:1,0x20:1,0x25:3,0x26:1,0x27:1};
 // Messages of one scene as text.
-function messages(buf){if(buf.length<4)return [];const n=buf.readUInt32LE(0);if(!n||4+n*16>buf.length)return [];
+function messages(buf,decode){if(buf.length<4)return [];const n=buf.readUInt32LE(0);if(!n||4+n*16>buf.length||decode&&n>100000)return [];
  let at=4+n*16;const out=[];
  for(let i=0;i<n;i++){const len=buf.readUInt32LE(4+i*16+12);if(at+len*4>buf.length)return [];let s='',cmd=false,args=false,skip=0;
+  if(decode){out.push(decode(buf,at,len));at+=len*4;continue;}
   for(let k=0;k<len;k++){const v=buf.readUInt32LE(at+k*4);
    if(v===0xffffff){cmd=true;args=false;skip=0;continue;}
    if(cmd){cmd=false;if(v in ARGS)skip=ARGS[v];else args=true;continue;}
@@ -82,4 +83,4 @@ const capcomMsg={
  patchLines(base){let any=false;const list=base.map(scene=>{const zh=scene.zh||[];if(!zh.some(Boolean))return scene;any=true;return {...scene,patched:true,lines:scene.lines.map((t,k)=>zh[k]||t)};});return any?list:null;},
  _internal:{lz4,unityfs,textAssets,messages},
 };
-module.exports=capcomMsg;
+module.exports=Object.assign(capcomMsg,require('./capcom-msg-rows.cjs')(capcomMsg,bundles,ARGS));

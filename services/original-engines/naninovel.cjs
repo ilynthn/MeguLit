@@ -236,7 +236,7 @@ function semanticScenes(dir,root,table){
  for(const f of scriptFiles(dir)){
   if(/\.nani$/i.test(f)){
    const script=f.split(/[\\/]StreamingAssets[\\/]Naninovel[\\/]Scripts[\\/]/i).pop().replace(/\\/g,'/').replace(/\.nani$/i,'');
-   scenes.set(script,rows.source(script,fs.readFileSync(f,'utf8')));
+   scenes.set(script,rows.source(script,fs.readFileSync(f,'utf8'),table));
    continue;
   }
   for(const node of unityfs.read(f)){
@@ -245,8 +245,21 @@ function semanticScenes(dir,root,table){
    if(!file?.references?.size)continue;
    for(const o of file.objects){
     if(o.type!==114||!o.tree?.some(n=>n.level===1&&n.name==='playlist'))continue;
-    const asset=ser.readValue(node.data,o,o.offset,file.little,file.references);
-    scenes.set(asset.path,rows.playlist(asset,locales.get(asset.path)));
+    const exactRid=table?.exactRid===true;
+    const asset=ser.readValue(node.data,o,o.offset,file.little,file.references,{exactRid});
+    if(exactRid){
+     // A playlist is local to its host. Reject missing or conflicting
+     // commands rather than pairing a line with the last duplicate.
+     const ids=new Set(),duplicates=new Set();
+     for(const {rid} of asset.references?.RefIds||[]){
+      if(ids.has(rid))duplicates.add(rid);
+      ids.add(rid);
+     }
+     const unresolved=({rid})=>!ids.has(rid)||duplicates.has(rid);
+     if(!Array.isArray(asset.playlist?.commands)||!Array.isArray(asset.lines)||
+        asset.playlist.commands.some(unresolved)||asset.lines.some(unresolved))continue;
+    }
+    scenes.set(asset.path,rows.playlist(asset,locales.get(asset.path),table));
    }
   }
  }
@@ -258,7 +271,7 @@ const naninovel={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  sources:sourcesOf,semanticSources,semanticScenes,scriptFiles,
- semanticVersion:'naninovel-official-ui-v2',
+ semanticVersion:'naninovel-official-ui-v5',
  semanticOptions(profile){
   const t=profile?.draw?.engineTable;
   if(t?.engine==='naninovel'&&/^[\w-]+\.bundle$/i.test(t.localizedAssetBundle)&&

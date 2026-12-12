@@ -6,18 +6,24 @@
    0x40 "Root" entry; each entry u16 flag (1 plain, 2 compressed), u16 unknown, u32 compressed size, u32 size, u32 name
    length, 0x10 padding, name (+NUL, padded to 16), data (padded to 16). Compression is an LZ with 1024 byte window:
    flag byte (MSB first, 1 = literal), literal byte or u16 {count-2:6 | offset:10}, read from out[len-1024+offset]. */
-function spcLz(src,size){const out=Buffer.alloc(size);let p=0,o=0;let flag=0,left=0;
+// The original index salvages readable prefixes. An instruction reader
+// cannot treat missing bytes as an opcode operand or a string terminator.
+function spcLz(src,size,strict=false){const out=Buffer.alloc(size);let p=0,o=0;let flag=0,left=0;
  while(p<src.length&&o<size){if(!left){flag=src[p++];left=8;}const lit=flag&0x80;flag=(flag<<1)&0xff;left--;
+  if(strict&&p+(lit?1:2)>src.length)return null;
   if(lit){out[o++]=src[p++];}
-  else{const x=src[p]|src[p+1]<<8;p+=2;const n=(x>>10)+2,off=x&0x3ff;for(let i=0;i<n&&o<size;i++){const q=o-1024+off;out[o]=q>=0?out[q]:0;o++;}}}
- return out;}
-function spcList(buf){if(buf.length<0x2c||buf.toString('latin1',0,4)!=='CPS.')return null;const n=buf.readUInt32LE(0x28);let p=0x50;const out=[];
+  else{const x=src[p]|src[p+1]<<8;p+=2;const n=(x>>10)+2,off=x&0x3ff;if(strict&&o+n>size)return null;for(let i=0;i<n&&o<size;i++){const q=o-1024+off;out[o]=q>=0?out[q]:0;o++;}}}
+ return strict&&o!==size?null:out;}
+function spcList(buf,{strict=false}={}){if(buf.length<0x2c||buf.toString('latin1',0,4)!=='CPS.')return null;const n=buf.readUInt32LE(0x28);let p=0x50;const out=[];
  for(let i=0;i<n&&p+0x20<=buf.length;i++){const flag=buf.readUInt16LE(p),cs=buf.readUInt32LE(p+4),ds=buf.readUInt32LE(p+8),nl=buf.readUInt32LE(p+12);p+=0x20;
   if(nl>buf.length-p)break;
   const name=buf.toString('utf8',p,p+nl);p+=Math.ceil((nl+1)/16)*16;
   // The available bytes of a truncated payload may still contain readable STX text.
   const raw=buf.subarray(p,p+cs);p+=Math.ceil(cs/16)*16;
-  out.push({name,read:()=>flag===2?spcLz(raw,ds):raw,size:ds});}
+  out.push({name,read:()=>{
+   if(strict&&(raw.length!==cs||flag!==1&&flag!==2))return null;
+   return flag===2?spcLz(raw,ds,strict):raw;
+  },size:ds});}
  return out.length||n===0?out:null;}
 /* STX text table: "STXT" + language tag, u32 1, u32 table offset (0x0c), u32 table type 8, u32 string count (0x14); (id, offset) pairs;
    UTF-16LE strings, NUL terminated. <CLT=..> / <CLT> colour tags and other <TAG> markup are dropped. */

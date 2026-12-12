@@ -15,15 +15,20 @@ function sceneRecords(script) {
   }
   function optionsAfter(line, after) {
     for (const group of at.get(line) || []) {
-      choices.push({...group,after});
-      for (const [n,option] of group.options.entries()) {
+      const options=group.options.map(o=>o.target && !o.targetKind ? {...o,targetKind:'label'} : o);
+      choices.push({...group,after,options});
+      for (const [n,option] of options.entries()) {
         records.push({...option,kind:'choice',index:records.length,id:group.id+'/'+n,choiceGroup:group.id});
       }
     }
   }
   optionsAfter(-1,-1);
   for (const line of script.lines) {
-    if (line.speaker) records.push({id:line.id+'/speaker',kind:'speaker-name',text:line.speaker,index:records.length});
+    // A history entry can store a name without ever showing a nameplate.
+    if (line.speaker && line.role !== 'history' && line.role !== 'notext') records.push({
+      id:line.id+'/speaker',kind:'speaker-name',text:line.speaker,index:records.length,
+      ...(line.speakerColor && {color:line.speakerColor}),
+    });
     const index = records.length;
     records.push({...line,index,lineId:line.index});
     optionsAfter(line.index,index);

@@ -248,3 +248,93 @@ const real=roots.flatMap(r=>{try{return fs.readdirSync(r).map(n=>path.join(r,n))
 test('RPG Maker / WOLF games on this PC are read',{skip:!real.length&&'no RPG Maker or WOLF game on this PC'},()=>{
  for(const d of real){const id=scenes.detect(d);assert.ok(id==='rpgmaker'||id==='wolf'||wolf.unsupported(d),d);}
 });
+
+test('WOLF binds ruby to the marked occurrence and keeps choices inside their event',()=>{
+ const bytes=mps([event(1,'看板',[cmd(101,[],['  花\\c[1]と\\r[花,はな]です。']),cmd(102,[],['進む','戻る'])]),
+  event(2,'看板',[cmd(102,[],['はい','いいえ'])])]);
+ const {models,lines}=wolf.parse(bytes,{name:'story.mps'});
+ assert.deepEqual(models?.[0].records[0].readings,[{start:2,end:3,reading:'はな'}]);
+ assert.deepEqual(lines,['花と花です。','進む','戻る','はい','いいえ']);
+ assert.equal(models[0].choices[0].after,0);
+ assert.equal(models[1].choices[0].after,-1);
+});
+
+test('WOLF 3.739 decompresses map and common event blocks and follows 401 arms by depth',()=>{
+ function packed(prefix,body){
+  const sizes=Buffer.concat([i32(body.length),i32(body.length+2)]);
+  assert.ok(body.length>=15&&body.length<270);
+  return Buffer.concat([Buffer.from(prefix,'hex'),sizes,Buffer.from([240,body.length-15]),body]);
+ }
+ const command=(code,values,strings,depth=0)=>{
+  const value=cmd(code,values,strings);
+  value[5+4*values.length]=depth;
+  return Buffer.concat([value,Buffer.from([0])]);
+ };
+ const part=command(101,[],['始まり。']),menu=command(102,[2],['はい','いいえ']);
+ const nested=Buffer.concat([command(401,[2],[],1),command(499,[],[],1)]);
+ const first=command(401,[2],[]),second=command(401,[3],[]);
+ const map=packed('00000000000000000000574f4c464d00550000006700000069',
+  Buffer.concat([part,menu,first,nested,second,command(499,[],[])]));
+ const parsed=wolf.parse(map,{name:'map'});
+ assert.deepEqual(parsed.lines,['始まり。','はい','いいえ']);
+ const pos=part.length+menu.length;
+ assert.deepEqual(parsed.models?.[0].choices[0].options.map(o=>o.target),[pos,pos+first.length+nested.length]);
+ // If the prefix fails validation, retain the same legacy scan as a headerless file.
+ assert.deepEqual(wolf.parse(map.subarray(0,-1)).lines,wolf.parse(map.subarray(35,-1)).lines);
+ assert.equal(parsed.models[0].choices[0].options[0].targetKind,'byte');
+ const header=id=>Buffer.concat([Buffer.from([0x8e]),i32(id),Buffer.alloc(12)]);
+ const common=packed('005700004f4c5546430093',Buffer.concat([i32(2),header(0),part,Buffer.from([0x92]),header(1),part]));
+ assert.deepEqual(wolf.parse(common).anchors,['e0','e1']);
+ const toSecond=Buffer.concat([i32(1),header(0),command(101,[],['@1\n始まり。']),
+  command(102,[2],['\\s[0]','戻る']),first]);
+ const faces=packed('005700004f4c5546430093',Buffer.concat([toSecond,second]));
+ assert.deepEqual(wolf.parse(faces).lines,['始まり。','戻る']);
+ assert.equal(wolf.parse(faces,{name:'common'}).models[0].choices[0].options[0].target,toSecond.length);
+});
+
+test('WOLF legacy indexes preserve @N and empty choice slots when pairing translations',t=>{
+ const menu=(message,second)=>common([cmd(101,[],['@1\n'+message]),cmd(102,[2],['\\s[0]',second])]);
+ const bytes=menu('おはよう。','戻る'),name='CommonEvent.dat';
+ const scene={name,...wolf.parse(bytes)};
+ assert.deepEqual(scene.lines,['@1\nおはよう。','','戻る']);
+ assert.deepEqual(scene.keys,['e0:m#1','e0:c#1','e0:c#2']);
+ assert.deepEqual(scene.groups,{e0:3});
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ fs.writeFileSync(path.join(dir,name),menu('早上好。','返回'));
+ const [paired]=wolf.patchLines([scene],{dirs:[dir]});
+ assert.deepEqual(paired.lines,['@1\n早上好。','','返回']);
+ assert.equal(paired.lines[paired.keys.indexOf('e0:c#2')],'返回');
+ const semantic=wolf.parse(bytes,{name});
+ assert.deepEqual(semantic.lines,['おはよう。','戻る']);
+ assert.equal(semantic.models[0].records[0].face,1);
+ assert.deepEqual(semantic.models[0].choices[0].options.map(o=>o.text),['戻る']);
+});
+
+test('WOLF separates common templates, faces, literal speakers and empty variable choices',()=>{
+ const bytes=common([cmd(101,[],['@1\n「\\cself[8]」を手に入れた。']),
+  cmd(101,[],['夕一\n「おはよう」']),cmd(102,[2],['\\s[0]','戻る'])]);
+ const parsed=wolf.parse(bytes,{name:'CommonEvent.dat'}),[m]=parsed.models;
+ assert.deepEqual(m.records.map(r=>r.kind),['template','speaker-name','dialogue','choice']);
+ assert.deepEqual(m.records[0].refs,[{start:1,end:1,ref:'cself[8]'}]);
+ assert.equal(m.records[0].face,1);
+ assert.equal(m.records[0].text,'「」を手に入れた。');
+ assert.equal(m.records[2].speaker,'夕一');
+ assert.equal(m.records[2].text,'「おはよう」');
+ assert.deepEqual(m.choices[0].options.map(o=>o.text),['戻る']);
+});
+test('WOLF legacy messages after an invalid compressed prefix remain readable',()=>{
+ const prefix=Buffer.from('005700004f4c5546430093','hex');
+ const content=common([cmd(101,[],['村の入口です。'])]);
+ assert.deepEqual(wolf.parse(Buffer.concat([prefix,Buffer.alloc(8),content])).lines,['村の入口です。']);
+});
+
+test('WOLF font size and palette indices share ruby offsets after the face and name',()=>{
+ const bytes=common([cmd(101,[],['@2\n夕一\n「\\c[2]\\f[24]花と\\r[花,はな]\\c[0]」'])]);
+ const data=wolf.parse(bytes,{name:'CommonEvent.dat'});
+ assert.ok(!data.lines[0].includes('@2'));
+ const row=data.models[0].records[1];
+ assert.equal(row.text,'「花と花」');
+ assert.deepEqual(row.readings,[{start:3,end:4,reading:'はな'}]);
+ assert.deepEqual(row.effects,[{type:'palette',value:'2',start:1,end:4},{type:'size',value:'24',start:1,end:5},{type:'palette',value:'0',start:4,end:5}]);
+});

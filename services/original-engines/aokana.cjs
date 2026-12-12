@@ -192,15 +192,15 @@ function stripComment(s) {
   return i > 0 ? s.slice(0, i) : s;
 }
 
-function cleanText(s) {
-  return stripComment(String(s || ''))
+function cleanText(s, marked = false) {
+  const text = stripComment(String(s || ''))
     .replace(/<T\s+\d+>/gi, '')
-    .replace(/\\n/g, '\n')
-    .replace(/<\/?(?:color|size|i|b)(?:=[^>]*)?>/gi, '');
+    .replace(/\\n/g, '\n');
+  return marked ? text : text.replace(/<\/?(?:color|size|i|b)(?:=[^>]*)?>/gi, '');
 }
 
 // Mirrors ScriptAokana::DoText: optional 【speaker】：prefix, inline // comment trim, leading U+3000 strip.
-function splitSlot(raw) {
+function splitSlot(raw, marked = false) {
   let s = String(raw || '');
   let speaker = '';
   let idx = 0;
@@ -216,10 +216,10 @@ function splitSlot(raw) {
   let body = s.slice(idx);
   body = stripComment(body);
   if (body.startsWith('\u3000')) body = body.slice(1);
-  return { speaker, text: cleanText(body) };
+  return { speaker, text: cleanText(body, marked) };
 }
 
-function parseSelectSlot(slot) {
+function parseSelectSlot(slot, marked = false) {
   const items = new Map();
   const s = stripComment(String(slot || ''));
   for (const m of s.matchAll(/\b(\d+|OUTLINE):"((?:[^"\\]|\\.)*)"/g)) {
@@ -228,7 +228,7 @@ function parseSelectSlot(slot) {
       const end = val.indexOf('】');
       if (end >= 0) val = val.slice(end + 1);
     }
-    items.set(m[1], cleanText(val));
+    items.set(m[1], cleanText(val, marked));
   }
   return items;
 }
@@ -241,19 +241,25 @@ function pickSlots(slots) {
   return { en: '', jp: slots[0] || '', cn: '', tc: '' };
 }
 
-function parseRows(buf) {
+function parseRows(buf, scene) {
   let text = buf.toString('utf8');
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const rows = [];
   const vt = voiceRef.tracker();
+  const model = scene?.result().model;
 
-  for (const raw of text.split(/\r?\n/)) {
+  for (const [pos, raw] of text.split(/\r?\n/).entries()) {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
 
     const cmd = stripComment(trimmed).trim();
     const vm = /^voice[01]\s+(\S+)/i.exec(cmd);
     if (vm) {
+      if (scene) {
+        vt.take();
+        if (!/^(?:stop|fadeout)$/i.test(vm[1])) vt.set(voiceRef.clean(vm[1]));
+        continue;
+      }
       const v = voiceRef.clean(vm[1]);
       if (v) vt.set(v);
       else if (/^(?:stop|fadeout)$/i.test(vm[1])) vt.take();
@@ -262,13 +268,17 @@ function parseRows(buf) {
 
     if (raw[0] === '\u2402') {
       const s = pickSlots(raw.slice(1).split('\u2402'));
-      const jp = splitSlot(s.jp);
+      const jp = splitSlot(s.jp, !!scene);
       const voice = vt.take();
       if (!jp.text || jp.text === '@delete') continue;
       const cn = s.cn ? splitSlot(s.cn) : { text: '' };
       const tc = s.tc ? splitSlot(s.tc) : { text: '' };
       const en = s.en ? splitSlot(s.en) : { text: '' };
       const zh = (cn.text && cn.text !== '@delete') ? cn.text : (tc.text && tc.text !== '@delete' ? tc.text : '');
+      if (scene) {
+        scene.message(pos, jp.text, jp.speaker, voice, languages(zh, en.text, tc.text));
+        continue;
+      }
       rows.push({
         ja: jp.text,
         zh,
@@ -283,14 +293,24 @@ function parseRows(buf) {
     if (raw[0] === '\u2405') {
       vt.take();
       const s = pickSlots(raw.slice(1).split('\u2405'));
-      const jpItems = parseSelectSlot(s.jp);
+      if (scene && !/^\s*select\b/i.test(s.jp)) continue;
+      const jpItems = parseSelectSlot(s.jp, !!scene);
       const cnItems = parseSelectSlot(s.cn || s.tc);
       const tcItems = parseSelectSlot(s.tc);
       const enItems = parseSelectSlot(s.en);
       const order = [...jpItems.keys()].sort((a, b) => (a === 'OUTLINE' ? -1 : b === 'OUTLINE' ? 1 : Number(a) - Number(b)));
+      const options = [];
       for (const k of order) {
         const ja = jpItems.get(k);
         if (!ja) continue;
+        if (scene) {
+          if (ja === '@delete') continue;
+          const fields = languages(cnItems.get(k) || tcItems.get(k), enItems.get(k), tcItems.get(k));
+          // OUTLINE is a menu prompt. Numeric keys are selection values, not jump addresses.
+          if (k === 'OUTLINE') require('./semantic-rows.cjs').add(model, pos + '.outline', 'ui', ja, fields);
+          else options.push({text: ja, selection: Number(k), ...fields});
+          continue;
+        }
         rows.push({
           ja,
           zh: cnItems.get(k) || tcItems.get(k) || '',
@@ -300,9 +320,20 @@ function parseRows(buf) {
           voice: null,
         });
       }
+      if (scene) scene.select(pos, options);
       continue;
     }
 
+    if (scene) {
+      // A Japanese-only BS5 script marks its speaker or indents the body.
+      // The default index also accepts unmarked text, including resource names.
+      if (/^(?:【|\u3000|：)/.test(raw)) {
+        const p = splitSlot(raw.trimStart(), true);
+        const voice = vt.take();
+        if (p.text !== '@delete') scene.message(pos, p.text, p.speaker, voice);
+      }
+      continue;
+    }
     if (/^(?:[^\x00-\x7f]|<)/.test(trimmed) && !trimmed.includes('@delete')) {
       const p = splitSlot(raw.trimStart());
       const voice = vt.take();
@@ -310,6 +341,20 @@ function parseRows(buf) {
     }
   }
   return rows;
+}
+
+function languages(zh, en, traditional) {
+  const langs = {};
+  for (const [key, value] of Object.entries({zh, en, 'zh-Hant': traditional})) {
+    if (value && value !== '@delete') langs[key] = value;
+  }
+  return Object.keys(langs).length ? {langs} : {};
+}
+
+function semanticScript(buf, name) {
+  const scene = require('./scenario-events.cjs').scenario(name);
+  parseRows(buf, scene);
+  return scene.result().model;
 }
 
 function parse(buf) {
@@ -386,6 +431,7 @@ const engine = {
 };
 
 module.exports = {
+  ...require('./scenario-events.cjs').semanticReader(engine, semanticScript),
   engine,
   probe,
   listArchive,
