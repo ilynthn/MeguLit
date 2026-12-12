@@ -15,6 +15,26 @@
 const kit=require('./kit.cjs');
 const OP_CHOICE=0x00140010,OP_HEADER=0x00140050,OP_MSG=0x00150050;
 
+// TextScript has no magic or opcodes. Require a scenario location, exact
+// record boundaries and strict CP932. Retain lengths and inline tags in read().
+const scenario=/^(?!(?:menu|sys(?:tem)?|ui|config|title|settings?|readme)$)[^./\\]+$/i;
+const sjis=new TextDecoder('shift_jis',{fatal:true});
+function textScript(buf){
+ const lines=[];
+ try{
+  for(let p=0;p<buf.length;){
+   const n=buf.readInt16LE(p);p+=2;
+   if(n<0||p+n>buf.length||lines.length>=65536)return null;
+   const s=sjis.decode(buf.subarray(p,p+n));p+=n;
+   if(/[\0-\x08\x0b\x0c\x0e-\x1f]/.test(s))return null;
+   if(s.trim())lines.push(s);
+  }
+ }catch{return null;}
+ return lines.some(kit.hasKana)?lines:null;
+}
+function looseText(dir){
+ return kit.files(dir,{name:scenario,subs:['TextScript','srp'],max:4096}).filter(f=>kit.size(f)<=4<<20);
+}
 /* [{name, offset, size}] of the script entries of a no-magic .pac, or null */
 function list(file){const fsz=kit.size(file);if(fsz<16)return null;const h=kit.head(file,7);if(h.length<7)return null;
  const count=h.readInt16LE(0),nameLen=h[2],data=h.readUInt32LE(3);if(count<=0||count>100000||!nameLen||data>=fsz)return null;
@@ -22,9 +42,22 @@ function list(file){const fsz=kit.size(file);if(fsz<16)return null;const h=kit.h
  const idx=kit.readAt(file,7,data-7),rec=nameLen+(v===1?8:12),out=[];
  for(let i=0;i<count;i++){const p=i*rec,nb=idx.subarray(p,p+nameLen),z=nb.indexOf(0),name=kit.cname(nb);
   const offset=data+(v===1?idx.readUInt32LE(p+nameLen):Number(idx.readBigInt64LE(p+nameLen))),size=idx.readUInt32LE(p+nameLen+(v===1?4:8));
-  if(!name||offset+size>fsz)return null;out.push({name,offset,size});}
- const scripts=out.filter(e=>{if(e.size<10)return false;const b=kit.readAt(file,e.offset,10);return b.readInt16LE(4)===6&&b.readUInt32LE(6)===OP_HEADER;});
- return scripts.length?scripts.map(e=>({...e,name:/\.srp$/i.test(e.name)?e.name:e.name+'.srp'})):null;}
+  if(!name||offset<data||offset+size>fsz)return null;out.push({name,offset,size});}
+ const scripts=[];
+ let remaining=32<<20;
+ const textPack=/(?:^|[\\/])(?:srp|text(?:script)?|script)\d*\.pac$/i.test(file);
+ for(const e of out){
+  if(e.size>=10){
+   const b=kit.readAt(file,e.offset,10);
+   if(b.readInt16LE(4)===6&&b.readUInt32LE(6)===OP_HEADER){
+    scripts.push({...e,name:/\.srp$/i.test(e.name)?e.name:e.name+'.srp'});continue;
+   }
+  }
+  if(!textPack||!scenario.test(e.name)||e.size<4||e.size>4<<20)continue;
+  if((remaining-=e.size)<0)return null;
+  if(textScript(kit.entryRead(file,e)))scripts.push({...e,text:true});
+ }
+ return scripts.length?scripts:null;}
 const isPac=file=>{try{return !!list(file);}catch{return false;}};
 
 /* walk the records: [{op, at (payload start), end}] */
@@ -46,9 +79,21 @@ function decode(buf){const recs=walk(buf);if(!recs.length)return null;
    text=kit.trimBoth(text.replace(/\\n/g,'\n'));if(name&&name.trim())lines.push(name.trim());if(text)lines.push(text);}
   if(ok&&bad<=ok)return lines;}
  return null;}
-const parse=buf=>({lines:decode(buf)||[],anchors:[]});
+const parse=buf=>({lines:decode(buf)||textScript(buf)||[],anchors:[]});
 
-const engine=kit.engine({id:'tmrhiro',hint:'srp.pac（*.srp）',
- archives:{name:/\.pac$/i,list,read:(f,e)=>{const b=kit.readAt(f,e.offset,e.size),recs=walk(b);return recs.length?swapped(b,recs):b;}},
+const base=kit.engine({id:'tmrhiro',hint:'srp.pac（*.srp）',
+ archives:{name:/\.pac$/i,list,read:(f,e)=>{if(e.text)return kit.entryRead(f,e);const b=kit.readAt(f,e.offset,e.size),recs=walk(b);return recs.length?swapped(b,recs):b;}},
  loose:{name:/\.srp$/i,subs:['','srp']},parse,test:n=>/\.srp$/i.test(n)});
+const engine={...base,sources:dir=>base.sources(dir).concat(looseText(dir)),scenes(dir){
+ const out=base.scenes(dir),seen=new Set(out.map(s=>s.name.toLowerCase()));
+ let left=32<<20;
+ for(const f of looseText(dir)){
+  const name=require('node:path').basename(f),size=kit.size(f);
+  if(seen.has(name.toLowerCase())||size<4)continue;
+  if((left-=size)<0)throw Error('TMR_TEXT_BUDGET');
+  const data=kit.readAt(f,0,size);
+  if(textScript(data))out.push({name,read:()=>data});
+ }
+ return out;
+}};
 module.exports={engine,parse,list,isPac,walk};

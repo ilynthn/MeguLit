@@ -474,12 +474,16 @@ async function dispatch(request,runtime=null) {
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));
-  if(request.action==='remote_game_library'){
+  if(request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
     if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
     runtime.remoteGames??=new(require('./remote-games/index.cjs').RemoteGames)(root,{onAdded:id=>{
       runtime.emit('library-updated',{id});runtime.metadata().enqueue([id]);
       require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
     }});
+    if(request.action==='remote_game_open_directory'){
+      if(request.path!=null||request.directory!=null)throw Error('HOSTED_PATH');
+      return runtime.remoteGames.downloads.openDirectory(request.id);
+    }
     return runtime.remoteGames.handle(request);
   }
   if(request.action==='backup_export')return require('./backup.cjs').exportBackup(root,request.path);
@@ -772,6 +776,8 @@ async function dispatch(request,runtime=null) {
           db.prepare('UPDATE games SET title=?,executable=?,original=? WHERE id=?').run(title,executable,JSON.stringify(original),existing.id);
           require('./series.cjs').autoGroup(db,root);runtime?.metadata().enqueue([existing.id],vndbChanged);require('./torch-receive.cjs').enqueue(root,[existing.id],{force:true,priority:'user'});return {id:existing.id,vndbChanged};
         }
+        /* a test / verification copy (tools/game-copies.cjs) never enters the user's own library (services/test-copies.cjs) */
+        if(require('./test-copies.cjs').refused(executable))throw Error('TEST_COPY_NOT_ADDED');
         const library=require('./library.cjs'),match=library.matchGame(db,{title,exe:executable},{manual:true});
         const id=match?.id||'game-'+crypto.randomUUID(),original=match?JSON.parse(match.original):{};
         /* E599 (live 2026-11-15: The Shell re-added by hand turned 'manual', MeguLit then started TheShell.exe directly and the game

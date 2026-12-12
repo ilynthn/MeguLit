@@ -233,3 +233,29 @@ test('Interheart FPK: plain index (0x10 names), encrypted tail index, FPK 2.00, 
  /* a ZLC2 reference: "abc" then a copy of 3 bytes from 3 back */
  assert.equal(inter.zlc2(Buffer.concat([Buffer.from('ZLC2','latin1'),Buffer.from([6,0,0,0]),Buffer.from([0x10,0x61,0x62,0x63,0x03,0x00])])).toString('latin1'),'abcabc');
 });
+
+test('Tmr-Hiro compares SRP and extensionless TextScript and rejects incomplete records or UI',t=>{
+ const lines=['今日も晴れだね。','また明日。'],text=Buffer.concat(lines.map(s=>{
+  const b=F.sjis(s),n=Buffer.alloc(2);n.writeInt16LE(b.length);return Buffer.concat([n,b]);
+ }));
+ const dir=tmp(t),file=path.join(dir,'srp.pac');
+ const read=()=>scenes.read('tmrhiro',dir).flatMap(s=>s.lines);
+ fs.writeFileSync(file,F.tmrPac({s01:F.srp([F.HEADER,...lines.map(s=>F.tmrMsg(s,{enc:F.sjis}))])}));
+ assert.deepEqual(read(),lines);
+ for(const version of [1,2]){
+  fs.writeFileSync(file,F.tmrPac({s01:text,menu:text},{version,swap:false}));
+  assert.deepEqual(read(),lines);
+  assert.deepEqual(tmr.engine.scenes(dir)[0].read(),text);
+  for(const bad of [text.subarray(0,-1),Buffer.concat([text,Buffer.of(0xff,0xff)]),Buffer.from([1,0,0x81])]){
+   fs.writeFileSync(file,F.tmrPac({s01:bad},{version,swap:false}));assert.deepEqual(read(),[]);
+  }
+ }
+ fs.unlinkSync(file);fs.mkdirSync(path.join(dir,'TextScript'));
+ fs.writeFileSync(path.join(dir,'TextScript','s01'),text);assert.deepEqual(read(),lines);
+});
+
+test('TextScript excludes only UI names, not scenario names starting with UI or system',t=>{
+ const dir=tmp(t),b=F.sjis('おはよう。'),text=Buffer.concat([Buffer.of(b.length,0),b]);
+ fs.writeFileSync(path.join(dir,'srp.pac'),F.tmrPac({ui:text,menu:text,system:text,uiharu01:text,system_ev:text},{swap:false}));
+ assert.deepEqual(tmr.engine.scenes(dir).map(s=>s.name).sort(),['system_ev','uiharu01']);
+});

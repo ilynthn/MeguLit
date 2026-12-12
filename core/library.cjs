@@ -9,7 +9,7 @@ const {setImmediate:nextTurn}=require('node:timers/promises');
 const {registryString}=require('./registry-string.cjs');
 
 /* E601 engine fingerprints and their readers live in one registry (services/original-engines/registry.cjs) */
-const registry=require('../services/original-engines/registry.cjs'),ENGINES=registry.ENGINES;
+const {listing,engineOf}=require('../services/original-engines/registry.cjs');
 const SKIP_EXE_ANY=/(卸载|卸載|アンインストール|uninst|設定|设置|设定|config|setting|register|update|installer|fontinst)/i;
 // Reject recognisable Chinese and English editions both while scanning and before launch: ToMe reads the Japanese text.
 // They are still reported by the scan, with the patch's own restore tool when one is found (user, 2026-11-02).
@@ -36,8 +36,6 @@ function peBits(file){const i=require('../services/original-engines/kit.cjs').pe
 function steamBits(names){const has=re=>names.some(n=>re.test(n)),a32=has(/^steam_api\.dll$/i),a64=has(/^steam_api64\.dll$/i);return a32&&!a64?32:a64&&!a32?64:0;}
 const SKIP_EXE=/^(unins|uninstall|setup|install|config|settings?|launcher_?config|crashpad|crash|unitycrashhandler|dxsetup|vcredist|dotnet|redist|notification_helper|steamerrorreporter|easyanticheat|ue4prereq|update|patch|register|cefsharp|7z|reg|eosbootstrapper|vc_redist)/i;
 
-const listing=registry.listing;
-function engineOf(dir){const f=listing(dir);for(const e of ENGINES)if(e.test(f))return e;return null;}
 /* A Steam emulator's launcher names the program it starts (SmartSteamEmu: SmartSteamEmu\launcher.ini Target, UTF-16);
    the original exe beside it quits without Steam (サノバウィッチ: SabbatOfTheWitch.exe vs SabbatOfTheWitch_crack.exe). */
 function emulatorTarget(dir){

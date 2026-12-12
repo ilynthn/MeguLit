@@ -30,3 +30,14 @@ Object.assign(seriesMessages.en,{totalReading:"Total reading",totalWords:"Linked
 Object.assign(seriesMessages.zh,{works:"收录作品",manageDone:"完成管理"});
 Object.assign(seriesMessages.ja,{works:"収録作品",manageDone:"管理を終了"});
 Object.assign(seriesMessages.en,{works:"Games in this collection",manageDone:"Done"});
+
+/* 2026-12-12 系列合集重做: a work's versions, what each one is, and how to start or find it */
+Object.assign(seriesMessages.zh,{seriesKind:'系列',versionsKind:'同一作品',versions:n=>`${n} 个版本`,versionsLabel:'版本',installedOf:(a,b)=>`已装 ${a}/${b}`,play:'开始',locate:'找到游戏',
+ locateHint:'游戏文件不在原来的位置，选一下它现在的 exe',langJa:'日文',langZh:'中文',readFor:t=>`已读 ${t}`,unplayed:'还没玩过',lengthHint:'篇幅来自 VNDB，只是大概',
+ resume:t=>`继续 ${t}`,begin:t=>`开始 ${t}`,sortShort:{release:'发售',story:'剧情',name:'名称',recent:'最近',custom:'自定义'},editionWords:{}});
+Object.assign(seriesMessages.ja,{seriesKind:'シリーズ',versionsKind:'同一作品',versions:n=>`${n} バージョン`,versionsLabel:'バージョン',installedOf:(a,b)=>`インストール ${a}/${b}`,play:'プレイ',locate:'場所を指定',
+ locateHint:'ゲームのファイルが元の場所にありません。今の exe を選んでください',langJa:'日本語',langZh:'中国語',readFor:t=>`${t} 読書`,unplayed:'未プレイ',lengthHint:'長さは VNDB の目安です',
+ resume:t=>`${t} を続ける`,begin:t=>`${t} を始める`,sortShort:{release:'発売順',story:'ストーリー',name:'名前',recent:'最近',custom:'カスタム'},editionWords:{'中文版':'中国語版'}});
+Object.assign(seriesMessages.en,{seriesKind:'Series',versionsKind:'One work',versions:n=>`${n} version${n===1?'':'s'}`,versionsLabel:'Versions',installedOf:(a,b)=>`${a}/${b} installed`,play:'Play',locate:'Locate game',
+ locateHint:'The game files moved. Pick its exe again',langJa:'Japanese',langZh:'Chinese',readFor:t=>`Read ${t}`,unplayed:'Not played yet',lengthHint:'Length from VNDB, a rough guide',
+ resume:t=>`Continue ${t}`,begin:t=>`Start ${t}`,sortShort:{release:'Release',story:'Story',name:'Name',recent:'Recent',custom:'Custom'},editionWords:{'Steam版':'Steam','中文版':'Chinese','HD版':'HD'}});

@@ -398,6 +398,25 @@ KiriKiri、YU-RIS、Artemis、BGI、Siglus、Ren'Py、Unity 等主流引擎都�
 
 只跑测试：`.\Build.ps1 -TestsOnly` 跑全部；`.\Build.ps1 -TestsChanged` 只跑和 origin/main 相比改动涉及的测试，改到测试运行器、CI 配置这类公共部分时自动跑全部
 
+## 仓库结构
+
+- `desktop/`：Tauri 桌面宿主（Rust），启动本地服务、管理窗口
+- `services/`、`core/`：本地服务和内核，负责游戏识别、钩子、读音、翻译、查词、Anki 和设置
+- `web/`：主界面；`web/reader/` 是盖在游戏上的阅读层
+- `native/`：注入游戏的 C++ 钩子 DLL 和 C# 辅助程序
+- `engine/`：Rust 离线剧本读取器，解包、解密、解析各引擎剧本
+- `The Seed/`：每部游戏、每个发行版本的适配差分，只含配置
+- `setup/`：安装器和运行组件安装脚本
+- `relay/`：在线服务（Cloudflare Worker），负责诊断回传、共享适配和适配包分发
+- `site/`：官网和下载镜像
+- `tools/`：构建、发版、适配和维护工具
+- `validation/`：测试
+- `docs/`：设计文档、接口说明和会话笔记，从 [docs/README.md](docs/README.md) 进入
+- `preserved/`：改编过的 LunaHook 源码和旧版应用代码，只作参考，原生自测和测试按路径引用
+- `.github/`：CI 和签名工作流
+
+根目录文件：`Build.ps1` 构建和测试，`Release.ps1` 发版（仅维护者），`Install MeguLit.cmd` 随安装包发布的安装入口，`notes.md` 本次版本的更新说明，`HANDOFF.md` 和 `HANDOFF-done.md` 任务认领，`AGENTS.md` 贡献规则，`PRODUCT.md` 产品定位，`THIRD-PARTY.md` 第三方许可
+
 ## 致谢
 
 [LunaHook](https://github.com/HIllya51/LunaHook)（文本 Hook）· [JMdict / EDRDG](https://www.edrdg.org/jmdict/j_jmdict.html)（词典）· [SudachiDict](https://github.com/WorksApplications/SudachiDict)（分词）· [KanjiVG](https://kanjivg.tagaini.net/)（© Ulrich Apel，CC BY-SA 3.0，笔顺）· [AivisSpeech](https://aivis-project.com/)（语音）· [Tauri](https://tauri.app/) · [Anki](https://apps.ankiweb.net/) & AnkiConnect · [Tomoyo](https://github.com/46daishi/tomoyo)（最早的灵感）
@@ -481,6 +500,23 @@ The game's story text must be the original Japanese. Needs Windows 10 / 11 x64 a
 - **Does an update delete my data?** No. Only program files are replaced.
 - **Update failed, or still the old version after restarting?** Usually an antivirus (Windows Security, or third-party ones) blocked or quarantined a MeguLit file. Quit MeguLit from the tray, restore the file from the antivirus quarantine / protection history, and add the MeguLit folder (the one containing `MeguLit.exe`) to its exclusions. Then open MeguLit and check for updates again. If it still fails, download the full package from [Releases](https://github.com/ilynthn/MeguLit/releases/latest), extract all of it, quit MeguLit, and copy everything inside the extracted `MeguLit` folder into your install folder, replacing the existing files. Your library, history, settings and downloaded runtime components are kept. If it keeps failing, open an [issue](https://github.com/ilynthn/MeguLit/issues) with the threat name shown by the antivirus and `logs\update.log`; remove the file paths and your Windows user name from the log first (replace them with `***`).
 
+### Repository layout
+
+- `desktop/`: the Tauri desktop host (Rust); starts the local service and manages windows
+- `services/`, `core/`: the local service and core logic: game detection, hooks, readings, translation, lookup, Anki, settings
+- `web/`: the main UI; `web/reader/` is the reader overlay drawn over the game
+- `native/`: the C++ hook DLLs injected into games and the C# helpers
+- `engine/`: offline script readers in Rust
+- `The Seed/`: per-game, per-release adaptation data (configuration only)
+- `setup/`: the installer
+- `relay/`: the online service (Cloudflare Worker)
+- `site/`: the website and download mirror
+- `tools/`: build, release, adaptation and maintenance tools
+- `validation/`: tests
+- `docs/`: design notes and session notes, starting at [docs/README.md](docs/README.md)
+- `preserved/`: adapted LunaHook source and the old app, kept for reference
+- `.github/`: CI and signing workflows
+
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 <br>
@@ -554,6 +590,23 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 - **文字化けする**：本文が日本語か確認し、<kbd>Alt</kbd> + <kbd>T</kbd> からテキストストリームを選び直してください
 - **アップデートでデータは消える？**：消えません。プログラムだけを置き換えます
 - **アップデートに失敗する／再起動しても古いバージョンのまま**：多くはウイルス対策ソフト（Windows セキュリティやほかの製品）の誤検知で、MeguLit のファイルがブロックまたは隔離されています。タスクトレイから MeguLit を終了し、隔離・保護の履歴からファイルを復元して、MeguLit のフォルダー（`MeguLit.exe` があるフォルダー）を除外に追加してください。そのあと MeguLit を開いて、もう一度アップデートを確認します。それでも駄目なら [Releases](https://github.com/ilynthn/MeguLit/releases/latest) から完全版をダウンロードしてすべて展開し、MeguLit を終了してから、展開した `MeguLit` フォルダーの中身をすべてインストール先フォルダーにコピーし、上書きしてください。ライブラリ、学習記録、設定、ダウンロード済みのランタイムは残ります。解決しない場合は、ウイルス対策ソフトに表示された脅威名と `logs\update.log` を添えて [Issue](https://github.com/ilynthn/MeguLit/issues) でお知らせください。ログ内のファイルパスと Windows ユーザー名は、先に削除するか `***` に置き換えてください
+
+### リポジトリ構成
+
+- `desktop/`：Tauri のデスクトップホスト（Rust）。ローカルサービスを起動し、ウィンドウを管理します
+- `services/`、`core/`：ローカルサービスとコア。ゲーム識別、フック、読み、翻訳、辞書、Anki、設定
+- `web/`：メイン画面。`web/reader/` はゲームの上に重ねるリーダー
+- `native/`：ゲームに注入する C++ フック DLL と C# ヘルパー
+- `engine/`：Rust 製のオフライン・シナリオリーダー
+- `The Seed/`：作品・リリースごとの対応データ（設定のみ）
+- `setup/`：インストーラー
+- `relay/`：オンラインサービス（Cloudflare Worker）
+- `site/`：公式サイトとダウンロードミラー
+- `tools/`：ビルド、リリース、対応作業、保守用のツール
+- `validation/`：テスト
+- `docs/`：設計資料と作業ノート。入口は [docs/README.md](docs/README.md)
+- `preserved/`：改変した LunaHook のソースと旧版アプリ。参照用です
+- `.github/`：CI と署名のワークフロー
 
 GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
