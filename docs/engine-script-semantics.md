@@ -24,8 +24,8 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 |KiriKiri / KAG `kirikiri`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|△|—|✓|△|✓|✓|—|✓|KAG 的 current/position、voice、nm、font、ruby、r/l/p/cm、history output、button/target，kirikiri-runtime 与 ks.rs 同名宏测试，ファタモルガーナの館（海市蜃楼之馆）21 剧本行序和姓名对照|
 |`artemis`|✓|△|✓|—|△|✓|△|✓|—|✓|—|—|—|—|△|✓|✓|—|—|AST · text/ja、name、vo.file/ch、font、ruby、select.file，artemis-runtime|
-|BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|Buriko · 0x140、姓名槽、语音包装调用、R、0x160，bgi-runtime（bgi-eustia.gz）|
-|`catsystem2`|✓|△|✓|—|△|✓|—|—|✓|✓|—|—|—|△|—|✓|✓|—|—|CST · NAME、BODY、语音命令、[字/读音]、[字/・・]、换行、菜单目标，catsystem2-runtime 和 catsystem2.rs 单测|
+|BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|Buriko 0x140、姓名槽、语音包装调用、R、0x160 后的局部槽与 0x30/19 分派（含 E0/E1 中转），bgi-runtime 与实包 17 组 34 个落点|
+|`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|—|✓|—|✓|—|—|—|—|—|△|△|—|—|SS · 50 名字表、49 正文、KOE、调色板 17、选择分派，siglus-runtime 和 siglus.rs 单测，标志表不代表已读|
 |`majiro`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|MJO · 0840、0842 p/w/n、语音 812afdf0、ruby 调用、菜单分派，majiro-runtime 和 majiro.rs 单测|
 |AdvHD / Willadv `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 显式入口的 WSC 41/42、语音 23、02 标签、B6 续行、08 大小、E0 系统，engine-s1-wsc。旧版实物待补|

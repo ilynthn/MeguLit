@@ -74,6 +74,16 @@ pub struct MessageWindow {
     pub h: Option<u32>,
 }
 
+/// Preserve the channel separately from a character the script identifies.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct VoiceTrack {
+    pub voice: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u32>,
+    #[serde(rename = "voiceOwner", skip_serializing_if = "Option::is_none")]
+    pub voice_owner: Option<String>,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
@@ -82,8 +92,16 @@ pub struct Line {
     pub speaker_id: Option<String>,
     #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]
     pub voice_owner: Option<String>,
+    #[serde(rename = "voiceTracks", skip_serializing_if = "Vec::is_empty")]
+    pub voice_tracks: Vec<VoiceTrack>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<MessageWindow>,
+    /// Explicit line defaults can be known without the canvas or margins.
+    /// Inline changes still use localized Effect spans.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backlog: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -200,5 +218,33 @@ impl Extraction {
     /// Active lines in script order, the sequence a game plays through.
     pub fn active_lines(&self) -> impl Iterator<Item = &Line> {
         self.scripts.iter().filter(|s| s.active).flat_map(|s| s.lines.iter())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Line;
+    use serde_json::json;
+
+    #[test]
+    fn voice_tracks_preserve_distinct_channels_without_inventing_a_primary_clip() {
+        let data = json!({"id":"both#0","index":0,"text":"またね","voiceTracks":[
+            {"voice":"sora_001","channel":0,"voiceOwner":"sora"},
+            {"voice":"yuu_002","channel":2}
+        ]});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert_eq!(line.voice, None);
+    }
+
+    #[test]
+    fn authored_typography_does_not_require_a_resolved_rect() {
+        let data = json!({"id":"main#1","index":1,"text":"星空","size":28,"align":"center"});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert!(line.layout.is_none());
+        let old = json!({"id":"main#2","index":2,"text":"朝"});
+        let plain: Line = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(serde_json::to_value(plain).unwrap(), old);
     }
 }

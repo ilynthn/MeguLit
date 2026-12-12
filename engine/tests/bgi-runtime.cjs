@@ -11,6 +11,38 @@ const {executable} = require('../../services/original-engines/rust-reader.cjs');
 // 5a2e135ef62e6f4ce5ab2281afae1a3ade0c4666aa2391932cb8a5e2092a5e80.
 // Three short message sites, their callable voice wrapper and one two-way choice.
 // Unrelated instructions, debug source paths and string-pool entries are zeroed.
+// The replay fixture keeps the original 0x160 menu but removes both
+// branches. Fill a short section of that padding with synthetic dispatches.
+function verifyMenuTargets(root,data) {
+  const {framed}=require('../../services/original-engines/rust-reader.cjs');
+  const start=0x85f0+4, base=28+data.readUInt32LE(28);
+  assert.equal(data.readUInt32LE(base+start-4),0x160);
+  const scenes=[], expected=[];
+  for(const variant of ['direct','work','different-work','different-slot','duplicate','inside','wrong-condition','past-code']){
+    const pc=()=>start+words.length*4;
+    const words=[], offsets=[], name='menu-'+variant;
+    if(variant==='work'||variant==='different-work'){
+      words.push(0,9,0xe0,0x7f,0,1);
+      words.push(1,pc()+12,0x18,0x7f,0,2,0,variant==='work'?9:10,0xe1);
+    }
+    words.push(2,12,0x0a,2,0x7f,0,3);
+    for(const ordinal of [1,0]){
+      const slot=variant==='different-slot'&&!ordinal?16:12;
+      const miss=words.length+8;
+      words.push(0,variant==='duplicate'?1:ordinal,2,slot,8,2,0x30,1,0,0x19,variant==='wrong-condition'?1:0);
+      offsets[ordinal]=name+'@'+pc().toString(16);
+      words.push(0x7f,0,4,0,1);
+      words[miss]=variant==='inside'?pc()-4:variant==='past-code'?0x18000:pc();
+    }
+    const copy=Buffer.from(data);
+    words.forEach((v,i)=>copy.writeUInt32LE(v,base+start+i*4));
+    scenes.push({name,read:()=>copy});
+    expected.push(variant==='direct'||variant==='work'?offsets.map(v=>[v,'byte']):[[undefined,undefined],[undefined,undefined]]);
+  }
+  const actual=framed(root,'bgi',scenes).map(scene=>scene.choices[0].options.map(o=>[o.target,o.targetKind]));
+  assert.deepEqual(actual,expected);
+}
+
 async function replay() {
   const profile=profileFor({engine:'Ethornell'});
   assert.equal(profile.source.scriptSemantics,true);
@@ -20,6 +52,7 @@ async function replay() {
     fs.mkdirSync(native);fs.mkdirSync(game);
     fs.copyFileSync(process.env.TEST_ENGINE,executable(root));
     const data=require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'bgi-eustia.gz')));
+    verifyMenuTargets(root,data);
     const header=Buffer.alloc(48);
     header.write('PackFile    ');header.writeUInt32LE(1,12);header.write('aiy00060',16);header.writeUInt32LE(data.length,36);
     fs.writeFileSync(path.join(game,'data01000.arc'),Buffer.concat([header,data]));

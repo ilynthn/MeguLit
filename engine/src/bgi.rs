@@ -58,6 +58,59 @@ fn voice_wrapper(code: &[u8], target: usize) -> bool {
     false
 }
 
+// Buriko stores select's return value in a local, sometimes via a work
+// variable. The retail scripts then compare that same local with each
+// zero-based ordinal. jcc 0 goes to the *next comparison* on a mismatch.
+// The matching branch falls through immediately after the jcc operand.
+fn menu_targets(code: &[u8], start: usize, count: usize) -> Option<Vec<usize>> {
+    let has = |pc, words: &[usize]| words.iter().enumerate()
+        .all(|(i, &v)| word(code, pc + 4*i) == Some(v));
+    let skip_debug = |mut pc| {
+        while word(code, pc) == Some(0x7f) { pc += 12; }
+        pc
+    };
+    let mut pc = skip_debug(start);
+    if word(code, pc) == Some(0) {
+        let work = word(code, pc + 4)?;
+        if word(code, pc + 8) != Some(0xe0) { return None; }
+        pc = skip_debug(pc + 12);
+        // The only proven detour is a jump to the next statement.
+        if !has(pc, &[1, pc + 12, 0x18]) { return None; }
+        pc = skip_debug(pc + 12);
+        if !has(pc, &[0, work, 0xe1]) { return None; }
+        pc = skip_debug(pc + 12);
+    }
+    let slot = word(code, pc + 4)?;
+    if !has(pc, &[2, slot, 0x0a, 2]) { return None; }
+    pc = skip_debug(pc + 16);
+    let mut targets = vec![0; count];
+    for _ in 0..count {
+        let ordinal = word(code, pc + 4)?;
+        if ordinal >= count || targets[ordinal] != 0
+            || !has(pc, &[0, ordinal, 2, slot, 8, 2, 0x30, 1])
+            || !has(pc + 36, &[0x19, 0]) { return None; }
+        let miss = word(code, pc + 32)?;
+        let dest = pc + 44;
+        if miss <= dest || miss % 4 != 0 || word(code, miss).is_none() { return None; }
+        // A byte-aligned word can still be a line number or an operand.
+        // Reject incomplete instructions and unknown token widths.
+        let mut at = dest;
+        while at < miss {
+            at += match word(code, at)? {
+                0..=3 | 8..=10 | 0x19 | 0x3f => 8,
+                0x7f => 12,
+                0x10 | 0x11 | 0x18 | 0x1a..=0x2b | 0x30..=0x35 | 0x38..=0x3a
+                | 0xe0..=0xea | 0xf0..=0xfd | 0x100..=0xfff => 4,
+                _ => return None,
+            };
+        }
+        if at != miss { return None; }
+        targets[ordinal] = dest;
+        pc = skip_debug(miss);
+    }
+    Some(targets)
+}
+
 pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
     if !data.starts_with(b"BurikoCompiledScriptVer1.00") {return None;}
     let code = data.get(28+word(data,28)?..)?;
@@ -66,6 +119,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
     let mut pool = code.len();
     let mut options = Vec::new();
     let mut menu_base = None;
+    let mut dispatches = Vec::new();
     let mut voice = None;
     let mut japanese = false;
     while at+4 <= pool {
@@ -118,6 +172,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
             0x160 => {
                 if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
                     && word(code,at-8)==Some(0) && word(code,at-4)==Some(options.len()) && !options.is_empty() {
+                    dispatches.push(at + 4);
                     script.choices.push(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,
                         options:std::mem::take(&mut options),..Default::default()});
                 }
@@ -127,6 +182,15 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
         }
         // Only string references and documented consumers above carry semantic meaning.
         at+=4;
+    }
+    // At this point the earliest string operand bounds the whole code area.
+    for (menu, start) in script.choices.iter_mut().zip(dispatches) {
+        if let Some(destinations) = menu_targets(&code[..pool], start, menu.options.len()) {
+            for (item, offset) in menu.options.iter_mut().zip(destinations) {
+                item.target = Some(format!("{name}@{offset:x}"));
+                item.target_kind = Some("byte");
+            }
+        }
     }
     japanese.then_some(script)
 }
