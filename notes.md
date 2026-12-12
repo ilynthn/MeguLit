@@ -1,31 +1,57 @@
-## 修复
-- 全屏游戏里 Alt+T 的「自定义翻译提示词」、API 密钥、模型名等输入框能打字和粘贴了（之前按键都进了游戏）
-- 新手引导在高缩放（如 175%）屏幕上点不动、卡片盖住胶囊的问题修好了；换游戏进程后接着上次那一步继续
-- 读游戏时偶尔点 MeguLit 界面没反应：同步阅读进度不再卡住点击
-- 用大模型翻译时，同一角色在名字牌、别名、片假名写法下都按档案里的固定译名翻，不再「茜 / 茜音 / 阿卡奈」来回跳
-- 同一作品的 Steam 版、汉化版、零售版不再混用彼此的游戏设置
-- CHAOS;CHILD（混沌之子）两行句的小字号译文不再挡住 AUTO / SKIP 按钮
+## 新功能
+- 游戏库按 VNDB 关联把同系列作品归成合集，合集名取系列名；引擎识别改看程序、包头和剧本资源，网页外壳和补丁不再被误判
+- 游戏获取：新增「外部网站 / NAS / 网盘」入口和统一下载面板；没有日文数据时可以一键自动获取，没适配的游戏会直接说明
+- 书架：书源和漫画统一搜索、导入，接入公开日文书源和网文中转，可以直接读压缩包
+- 使用教程中心和互动引导：页面右上角「?」随时打开讲解，第一次进入新页面有提示
+- 等级统一成一条成长线：语法页和个人主页同一等级，所有学习行为都记经验
+- 重做工具页，维护工具按用途分组，新增清理缓存
+- 反馈窗口重做；匿名故障统计默认开启，只上报出错阶段，按阶段去重汇总，可在设置里关闭
 
-## 读游戏和隐藏原文
-- 游戏详情页新增「游戏设置 · 原位显示」：按引擎直接打开名字牌、选项、回想交给 MeguLit 画，不用再改文件
-- 隐藏原文统一为「游戏原位只写空、MeguLit 在原位画」，去掉了让游戏自己画译文的旧路径；YU-RIS 多行台词隐藏更稳
-- SiglusEngine 的 Steam 版只装了中文时，「恢复日文」会直接告诉你去 Steam 属性 → 语言里选日语
+## 界面
+- 浅色主题逐页修正，按钮统一；设置页加取色、撤销、按游戏单独设置和预览布局，Anki 设置改成白话说明
+- 本地模型设置改成先选运行环境再选模型
+- 窄窗口下设置页的 API 地址、模型名称、API 密钥不再挤成一团，改为上下排列
+
+## 读游戏
+- 阅读层可以在原位显示 Unity、Artemis x86、TyranoScript V4 的选项或回想文字
+- 读取 CatSystem2 和 AdvHD 的消息框，接入 LiveMaker、AIR 和容器内剧本读取
+- 修复读档后丢句、进程绑定错误，以及阅读层准备好之前的一段空白
+- 修复卷页时注音穿透纸背；Alt+T 只在窗口模式借用输入焦点，全屏时会提示限制
+- 换句时取消过期的本地翻译，重复乱码不再进入译文缓存
+- 修复文字渐变预览里假名变暗和正文跨行渐变
+
+## 修复
+- 令牌每日轮换时并发请求不再把设备登出
+- 经验首次结算放到后台分批写入，不再卡住界面
 
 本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复 (´･ω･`)
 
 ---
 
-## Fixes
-- Over a full-screen game, the Alt+T custom translation prompt, API key, model and other fields can be typed and pasted into again (keys used to go to the game)
-- The first-run tour no longer gets stuck on high-DPI screens (e.g. 175%) or covers the capsule, and it resumes where you left off when the game restarts its process
-- Clicks on MeguLit no longer stall while reading progress is synced
-- With language models, a character keeps the profile's fixed translated name on name plates, aliases and katakana spellings
-- Steam, fan-translated and retail releases of the same title no longer share each other's game settings
-- CHAOS;CHILD: the small-size translation of two-line sentences no longer covers the AUTO / SKIP buttons
+## New
+- The game library groups titles from the same series into collections using VNDB relations, named after the series; engine detection now reads the executable, archive headers and script resources, so web wrappers and patches are no longer misdetected
+- Getting games: a new "External sites / NAS / cloud drive" entry and a single download panel; when Japanese data is missing it can be fetched in one click, and games that are not adapted yet say so plainly
+- Bookshelf: one search and import flow for book sources and manga, public Japanese book sources, a web-novel relay, and reading straight from archives
+- Tutorial center and interactive tours: the "?" at the top right of each page explains it, and new pages show a hint the first time
+- Levels are one progression: the grammar page and your profile share a level, and every learning action earns XP
+- The tools page is rebuilt, with maintenance tools grouped by purpose and a new cache cleanup
+- The feedback window is rebuilt; anonymous error statistics are on by default, report only the failing stage, are deduplicated per stage, and can be turned off in Settings
 
-## Reading games and hiding the original
-- New "Game settings · Draw in place" on the game detail page: turn on name plates, choices and backlog per engine without editing files
-- Hiding the original now always blanks the game's text and draws in place; the old paths that made the game draw translations are gone; multi-line YU-RIS hiding is more reliable
-- SiglusEngine Steam builds with only Chinese installed: "Restore Japanese" now tells you to pick Japanese under Steam → Properties → Language
+## Interface
+- Light theme fixed page by page with unified buttons; Settings adds a color picker, undo, per-game settings and a layout preview, and the Anki settings are explained in plain words
+- Local model setup now asks for the runtime first, then the model
+- In a narrow window, the API address, model name and API key in Settings stack instead of squeezing together
+
+## Reading games
+- The reader can draw Unity, Artemis x86 and TyranoScript V4 choices or backlog text in place
+- Reads CatSystem2 and AdvHD message boxes, and adds LiveMaker, AIR and in-archive script reading
+- Fixes lost lines after loading a save, wrong process binding, and the blank moment before the reader is ready
+- Furigana no longer shows through the back of a turning page; Alt+T borrows input focus only in windowed mode and explains the full-screen limit
+- Stale local translations are cancelled when the line changes, so repeated garbage no longer enters the translation cache
+- Fixes dimmed kana and cross-line gradients in the text gradient preview
+
+## Fixes
+- Concurrent requests during the daily token rotation no longer sign the device out
+- The first XP settlement runs in the background in small batches and no longer stalls the interface
 
 Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it (´･ω･`)
