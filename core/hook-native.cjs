@@ -199,8 +199,8 @@ class HookNative{
   this.target=Number.isSafeInteger(pid)&&pid>0&&/^\d{1,19}$/.test(hwnd)?{pid,hwnd,name:String(state.processName||''),started:String(state.gameStarted||'')}:null;
   if(previous?.pid!==this.target?.pid||previous?.started!==this.target?.started){
    this.resetSourceSession();this.finishStreamProbe('');
+   this.gaveUp=null;this.retryAt=0;this.attempt=0;
    if(this.state.hookGaveUp||this.state.hookPermissionNotice){
-    this.gaveUp=null;this.retryAt=0;this.attempt=0;
     this.notify({hookPermissionNotice:null,hookGaveUp:false,hookReselectState:''});
    }
   }
@@ -237,7 +237,10 @@ class HookNative{
   if(this.gaveUp&&this.target&&this.gaveUp!==this.target.pid+'|'+this.target.started){this.gaveUp=null;this.attempt=0;this.retryAt=0;}/* #468 (寒蝉 rig, 2026-11-20: the bridge waits up to 12 s for the hook loader while it injects and sends nothing; a Unity game busy starting took that long, the 12 s heartbeat ended the bridge mid-handshake, the DLL stayed injected but never connected again and the game hung): until the bridge reports the process attached it gets HOOK_ATTACH_GRACE_MS */if(this.process&&this.now()-this.lastHeartbeat>(this.state.processAttached===true?12000:HOOK_ATTACH_GRACE_MS)){const old=this.process;this.process=null;++this.serial;old.kill();this.retry('Hook 通信无响应');}if(!this.process&&this.wanted&&this.target&&this.now()>=this.retryAt)this.start(this.target);}
  /* the engine's text window state (ToMe_DIALOG); lines held during a moment's hide are dialogue when it comes back */
  dialogState(visible){this.engineDialog=visible;this.engineDialogAt=this.now();if(visible&&this.boxBlink){const b=this.boxBlink;this.boxBlink=null;clearTimeout(b.timer);this.trace('line kept as dialogue: the text window was hidden only for a moment');for(const x of b.lines)this.source(x.m,x.name);}}
- retry(message,code){this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
+ retry(message,code){
+  // The web session outlives the failed bridge. Never leave its current page blank during backoff.
+  if(this.enabled)this.send({type:'disable',reason:'bridge-disconnected'});
+  this.pageReset();this.islandSources.clear();this.islandDraw=null;this.islandDraws=[];this.islandDelivered=0;clearTimeout(this.islandTimer);clearTimeout(this.sourceTimer);clearTimeout(this.sourceDeadline);this.sourceDeadline=null;this.pendingSource=null;this.verified=false;this.enabled=false;
   const disconnected={hookActive:false,processAttached:false,streamSelected:false,receivedText:false,replacementState:'unverified',hookThreads:[]};
   if(code===5&&this.target?.pid===this.pid&&this.target.started===this.started){
    const hookPermissionNotice={
@@ -1932,7 +1935,9 @@ class HookNative{
  probeHide(on){on=on===true;if(!this.process||this.probing===on)return;this.probing=on;this.trace('hide probe '+(on?'on':'off'));this.send({type:'probe',on});this.syncSourceHide();}
  suspendReplacement(on){if(!this.process||!this.enabled)return;if(on&&!this.suspended){this.suspended=true;this.trace('replacement paused for style sampling');this.send({type:'disable',reason:'style-sampling'});}else if(!on&&this.suspended){this.suspended=false;this.trace('replacement resumed after style sampling');this.send({type:'enable'});}}
  /* Text architecture ③ (core/text-paths-launch.cjs): a web / Unity engine path follows the same replacement switch and gets each source line to find the dialogue */
- attachTextPath(p){require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
+ attachTextPath(p){
+  if(this.textPath!==p)this.textPath?.setSurface?.(null);
+  require('./web-ui-text.cjs').reset(this);this.textPath=p;try{p.hide(this.enabled===true);p.wheelHold?.(this.readerWheelMode||0);}catch{}this.drawSync();}
  /* engine-draw: the profile's draw.* switches go to the engine paths that read them (web / RPG Maker now, KiriKiri with its next line) */
  drawSync(){if(this.disposed||this.stopPending||this.stopError)return;this.profile=require('./owner-tests.cjs').apply(this.profile,this.ownerTestGrant,{exe:this.profileInput?.exe,engine:this.profile?.engine});const ED=require('./engine-draw.cjs'),drawProfile=this.hookDrawProfile(),cfg=ED.settings(drawProfile);try{this.textPath?.drawConfig?.({...cfg,kemcoSprites:Profiles.get(this.profile,'draw.kemcoSprites',false)===true,...(Profiles.get(this.profile,'draw.tyranoBacklog',false)===true?{tyranoBacklog:true}:{}),...(Profiles.get(this.profile,'draw.webUiHide',false)===true?{webUiHide:true}:{})});}catch{}
   /* a game whose diff turns draw.* on gets its control file at once (YU-RIS arms its glyph loop hook from it before any line) */
@@ -1945,8 +1950,10 @@ class HookNative{
  engineDrawProfile(){let p=this.profile?.draw?.spikechunsoftInput===true&&!require('./danganronpa-pc-source.cjs').allowed(this)?Profiles.apply(this.profile,{draw:{spikechunsoftInput:false}},'private-input-off'):this.profile;
   const want=Profiles.get(p,'draw.sourceHide',0);
   if(want>0){const mask=this.sourceHideWanted(p);this.sourceHideSent=mask;if(mask!==want)p=Profiles.apply(p,{draw:{sourceHide:mask}},'source-hide-limited');
-   /* the game draws its own names, options and backlog again: MeguLit's copies go */if(!(mask&14))require('./siglus-draw.cjs').reset(this);}
-  return require('./name-plate.cjs').profile(p,this.namePlateHideWanted());}
+  }
+  const effective=require('./name-plate.cjs').profile(p,this.namePlateHideWanted());
+  if(this.siglusDraw)require('./siglus-draw.cjs').retain(this,effective?.draw?.sourceHide||0);
+  return effective;}
  /* the roles the engine layer may leave undrawn right now: none while the hide is off (read mode, a calibration baseline, not bound); a choice (4) or a
     backlog row (8) only when MeguLit can draw it in place (the reader draws in the game's place, and this engine's placer knows the game's canvas: the
     backlog rows through the shared backlog channel, docs/hide-layers.md), else the player would see nothing where the options or the backlog are. The

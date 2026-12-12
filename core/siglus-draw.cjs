@@ -125,6 +125,22 @@ class SiglusTracker{
    this.publishRows(out,m.area);return out;}
   return out;
  }
+ /* Do not clear sibling roles when just one switch is turned off. Also
+    discard pending runs, so a later frame cannot bring back a retired row. */
+ retain(mask){
+  const out=[];
+  if(!(mask&2)){this.name=null;this.nameStale=false;this.drop(out,'name');}
+  if(!(mask&4)){
+   for(const item of this.sels.keys())this.drop(out,'sel:'+item);
+   this.sels.clear();this.choices=[];
+  }
+  if(!(mask&8)){
+   for(const key of this.rows.keys())this.drop(out,key);
+   this.rows.clear();
+   if(this.logOpen){this.logOpen=false;out.push({engineLog:'ToMe_ENGINE_LOG engine=siglus ev=close'});}
+  }
+  return out;
+ }
  /* every placed text taken back (the hide went off, another process) */
  reset(){const log=this.logOpen?[{engineLog:'ToMe_ENGINE_LOG engine=siglus ev=close'}]:[];this.logOpen=false;const out=log.concat([...this.placed.keys()].map(id=>({type:'hookGlyphExtra',state:'gone',id})),[...this.rowsSent.keys()].map(row=>({engineText:'ToMe_ENGINE_TEXT engine=siglus ev=gone id='+row})));this.placed.clear();this.rowsSent.clear();this.nameAway=false;this.name=null;this.choices=[];this.sels.clear();this.rows.clear();this.origins.clear();this.nameStale=false;return out;}
 }
@@ -137,6 +153,18 @@ function state(h){
 /* whether a text left undrawn can be drawn in place for this game: its canvas (Gameexe #SCREEN_SIZE) was read */
 function canPlace(h){return !!state(h).tracker.canvas;}
 const send=(h,e)=>e.engineText?require('./engine-text-rows.cjs').receive(h,e.engineText):e.engineLog?require('./engine-log.cjs').receive(h,e.engineLog):h.glyphExtra(e);
-function receive(h,line){const m=parse(line);if(!m)return;for(const e of state(h).tracker.feed(m))send(h,e);}
+function receive(h,line){
+ const m=parse(line);if(!m)return;
+ const s=state(h);
+ // A replayed save can show the penultimate displayed line immediately
+ // after a skip. Only a clear of the actual message buffer ends that page.
+ if(m.role==='line'&&m.layout==='print')s.messageArea=m.area;
+ if(m.ev==='clear'&&s.messageArea===m.area){s.messageArea=null;h.pageText?.reset();}
+ for(const e of s.tracker.feed(m))send(h,e);
+}
+function retain(h,mask){
+ if(!h.siglusDraw)return;
+ for(const e of h.siglusDraw.tracker.retain(mask))send(h,e);
+}
 function reset(h){if(!h.siglusDraw)return;for(const e of h.siglusDraw.tracker.reset())send(h,e);h.siglusDraw=null;}
-module.exports={parse,boxes,canvasOf,SiglusTracker,receive,reset,canPlace};
+module.exports={parse,boxes,canvasOf,SiglusTracker,receive,retain,reset,canPlace};

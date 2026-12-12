@@ -2,6 +2,12 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {waitForVisibleGame}=require('../services/game-readiness.cjs');
 test('a startup splash that disappears is not reported as a ready game',async()=>{let i=0;await assert.rejects(waitForVisibleGame(async()=>++i<3?[{pid:1,visible:true}]:[],{attempts:8,sleep:async()=>{}}),/GAME_PROCESS_EXITED/);});
 test('window readiness requires consecutive visible samples from the same process',async()=>{const samples=[[{pid:1,visible:true}],[{pid:2,visible:true}],[{pid:2,visible:false}],...[1,2,3,4].map(()=>[{pid:3,visible:true}])];let i=0;assert.deepEqual(await waitForVisibleGame(async()=>samples[i++],{sleep:async()=>{}}),{pid:3});assert.equal(i,7);});
+test('#2099 a reused PID starts its own visible-window sequence without losing tick precision',async()=>{
+ const births=['638850000000000001','638850000000000002','638850000000000002'];
+ const ready=await waitForVisibleGame(async()=>[{pid:52,started:births.shift(),visible:true}],{stableSamples:2,sleep:async()=>{}});
+ assert.deepEqual(ready,{pid:52,started:'638850000000000002'});
+ assert.equal(births.length,0);
+});
 test('a running process without a window leaves the home available',async()=>{await assert.rejects(waitForVisibleGame(async()=>[{pid:1,visible:false}],{attempts:2,sleep:async()=>{}}),/GAME_WINDOW_NOT_READY/);});
 test('Josou locale fallback needs two successful empty queries begun after helper exit',async()=>{
  let ended=null,queries=0;
