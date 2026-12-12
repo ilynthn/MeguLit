@@ -13,6 +13,7 @@ const scriptReaders=new Set([
   'rpgmaker','rgss','wolf','yarnspinner','java',...webReaders,
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
   'reallive','bgi','softpal','advhd','willadv','siglus-pck','qlie','malie','tyrano','fvp',
+  'pwaat','capcom-msg',
   'unity-assets','unity-text','aoi','cyberworks','kid','yaneurao','dxlib','rpgpaper','ohrrpgce',
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
@@ -81,7 +82,11 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
-  if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>isBody(row)||row.official&&row.kind==='ui'))) {
+  // A VGPrompter locale table can be inspected by an explicit offline
+  // read. A translated key alone cannot make it a live script reader.
+  const resources=id==='vgprompter' && options?.resources===true;
+  if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>
+    isBody(row) || row.official&&row.kind==='ui' || resources&&row.role==='resource'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }
@@ -155,7 +160,8 @@ function read(root, exe, id, profile) {
   // Keep optional offline detail in a separate cache from the installed
   // readers. Live binding must retain the established matching scope.
   return load({root,exe,id,snapshot:session?.snapshot,
-    options:id==='naninovel'?{...options,exactRid:true}:
+    options:id==='vgprompter'?{resources:true}:
+      id==='naninovel'?{...options,exactRid:true}:
       id==='advhd'||id==='willadv'?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));

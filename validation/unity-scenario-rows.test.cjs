@@ -48,14 +48,16 @@ test('Unity MesSta blocks keep precise dot, palette, ruby and newline spans with
   '#MesName()','#MesSta()','夜が明けた。','#MesEnd()'].join('\n');
  const dir=game(t,{'StreamingAssets/scenario.txt':source});
  const [m]=assets.semanticScenes?.(dir)||[];
- assert.deepEqual(m?.records.map(r=>r.text),['旅 人','雪雪。\n雪空だ。','夜が明けた。']);
- assert.equal(m.records[1].kind,'dialogue');
- const f=scriptFields(m.records[1]);
+ assert.deepEqual(m?.records.map(r=>r.text),['準備','旅 人','雪雪。\n雪空だ。','夜が明けた。']);
+ assert.equal(m.records[0].kind,'ui');
+ assert.deepEqual(m.records.slice(1).map(r=>r.text),['旅 人','雪雪。\n雪空だ。','夜が明けた。']);
+ assert.equal(m.records[2].kind,'dialogue');
+ const f=scriptFields(m.records[2]);
  assert.equal(f.voice,'unknown');
  assert.deepEqual(f.readings,[{start:4,end:5,reading:'ゆき'}]);
  assert.deepEqual(f.effects,[{type:'palette',value:'2',start:1,end:2},{type:'dot',value:'true',start:4,end:6}]);
  assert.deepEqual(f.controls,[{at:3,type:'break'}]);
- assert.equal(m.records[2].kind,'narration');
+ assert.equal(m.records[3].kind,'narration');
  assert.deepEqual(assets.parse(Buffer.from(source)).lines,['雪雪。\n雪空だ。','夜が明けた。']);
 });
 

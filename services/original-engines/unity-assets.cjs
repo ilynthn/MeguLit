@@ -167,11 +167,12 @@ function messageText(text, readings){
 }
 function messageBlocks(text,name){
  const messages=[],pending=[];
- let speaker='',parts=null,complete=false,cjk=0,letters=0,pos=0;
+ const commands=name&&require('./unity-scenario-rows.cjs');
+ let speaker='',nameplate='',unresolved=false,parts=null,complete=false,cjk=0,letters=0,pos=0;
  function flush(){
   if(parts&&parts.length){
    const source=parts.join('\n'),readings=[],line=messageText(source,readings);
-   if(name)pending.push({line,speaker,source,pos});
+   if(name)pending.push({line,speaker,nameplate,unresolved,source,pos});
    else messages.push({line,speaker,readings});
    parts.length=0;
   }
@@ -179,7 +180,7 @@ function messageBlocks(text,name){
  for(const [i,raw] of text.split(/\r?\n/).entries()){
   const line=raw.trim();
   const who=/^#MesName\((.*)\)$/.exec(line);
-  if(who){flush();speaker=messageText(who[1]).replace(/@s/g,' ');pos=i;}
+  if(who){flush();nameplate=who[1];speaker=messageText(nameplate).replace(/@s/g,' ');unresolved=false;pos=i;}
   else if(/^#MesSta\(.*\)$/.test(line)){
    if(name)pending.length=0;
    else flush();
@@ -191,23 +192,30 @@ function messageBlocks(text,name){
    if(name){for(const msg of pending)messages.push(msg);pending.length=0;parts=null;}
   }
   else if(parts&&line&&!/^(#|\/\/|;)/.test(line))parts.push(line);
+  else if(commands&&!parts&&line.startsWith('#')){
+   const event=commands.mesEvent(line,i);
+   if(event){
+    if(event.op==='X'||event.op==='Jump'){speaker=nameplate='';unresolved=true;}
+    messages.push(event);
+   }
+  }
  }
  if(!name)flush();
  if(!complete||!messages.length)return null;
  for(const {line} of messages){
+  if(line===undefined)continue;
   if(CJK.test(line))cjk++;
   if(/\p{L}/u.test(line))letters++;
  }
  const model=name&&require('./scenario-events.cjs').scenario(name);
+ if(model&&!cjk)return null;
+ const emit=model&&commands.mesEvents(model,messages,mesRuby);
  const lines=[],speakers=[],ruby=[];
  for(const msg of messages){
+  if(emit&&msg.op){emit(msg);continue;}
   // Keep pauses such as 「……」 in CJK scripts. The same player can carry a separate English copy.
   if(!CJK.test(msg.line)&&!(cjk>0&&cjk*2>=letters&&/^[\p{P}\p{S}\s]+$/u.test(msg.line)))continue;
-  if(model){
-   const {text,effects}=require('./unity-scenario-rows.cjs').mesMarkup(msg.source,mesRuby);
-   model.message(msg.pos,text,msg.speaker,null,effects?{effects}:{});
-   continue;
-  }
+  if(emit){emit(msg);continue;}
   lines.push(msg.line);speakers.push(msg.speaker);ruby.push(msg.readings.length?msg.readings:null);
  }
  if(model)return model.result().model;
@@ -264,7 +272,7 @@ function semanticScenes(dir,_root,options){
  visitSources(sources(dir,options?.exe),Infinity,reader);
  return reader.models;
 }
-module.exports={id:'unity-assets',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',
+module.exports={id:'unity-assets',semanticVersion:'unity-assets-mes-v1',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',
  semanticSources,semanticScenes,
  unsupported:dir=>fs.existsSync(path.join(dir,'CatSystem'))&&dataDirs(dir).length&&protectedScenes(catArchives(dir))?'CATSYSTEM_CSTX_ENCRYPTED':'',
  scenes:(dir,opts)=>index(dir,opts),archives:()=>[],sources:dir=>{const s=sources(dir);return [...s.players,...s.bundles,...s.loose,...s.cat];},

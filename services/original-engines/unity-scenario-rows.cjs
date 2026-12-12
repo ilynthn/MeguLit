@@ -7,7 +7,7 @@ const fungus=require('./fungus-rows.cjs');
 const adventure=require('./adventure-creator-rows.cjs');
 const creator=require('./game-creator-rows.cjs');
 const {scenario}=require('./scenario-events.cjs');
-const {unityRuby}=require('./semantic-rows.cjs');
+const {add,rendered,unityRuby}=require('./semantic-rows.cjs');
 const {stripRichText}=require('../../core/rich-text.cjs');
 
 // Measure formatting in the displayed UTF-16 text. A palette index carries
@@ -37,6 +37,72 @@ function mesMarkup(source,ruby){
  append(raw.slice(at));
  stop();
  return {text,...(effects.length&&{effects})};
+}
+
+// Commands between completed message boxes. A date may contain parentheses,
+// and a comma in a nested option is not the start of the next option.
+function mesEvent(line,pos){
+ const m=/^#(Select|Tips|X|Jump|L)\((.*)\)$/.exec(line);
+ if(!m)return;
+ const [,op,body]=m;
+ if(op==='L')return body.trim()?{op,pos,args:[body]}:undefined;
+ const args=[];
+ let depth=0,start=0;
+ for(let i=0;i<body.length;i++){
+  if(body[i]==='(')depth++;
+  else if(body[i]===')'){
+   if(!depth)return;
+   depth--;
+  }else if(body[i]===','&&!depth){
+   args.push(body.slice(start,i).trim());
+   start=i+1;
+  }
+ }
+ args.push(body.slice(start).trim());
+ if(depth||args.some(arg=>!arg))return;
+ if(op==='Select'){
+  if(!/^\d+$/.test(args[0])||+args[0]!==args.length-1||args.length<2)return;
+  args.shift();
+ }else if(op==='Tips'){
+  if(args.length!==4||!args.slice(1).every(v=>/^\d+$/.test(v)))return;
+ }else if(op==='X'&&(args.length!==1||!/^[\p{L}\p{N}_.-]+$/u.test(args[0])))return;
+ return {op,pos,args};
+}
+
+function mesEvents(scene,messages,ruby){
+ const model=scene.result().model,labels=new Map();
+ for(const event of messages){
+  if(event.op!=='X')continue;
+  const label=event.args[0];
+  labels.set(label,(labels.get(label)||0)+1);
+ }
+ function marked(source){
+  const {text,effects}=mesMarkup(source,ruby),fields=rendered(text);
+  if(effects)fields.effects=[...(fields.effects||[]),...effects];
+  return fields;
+ }
+ return function emit({op,pos,args,source,speaker,nameplate,unresolved}){
+  const arg=args?.[0];
+  if(op==='X')add(model,pos,'system','',{command:op,lineId:arg});
+  else if(op==='Jump'){
+   // Only a single, unambiguous local marker proves the destination.
+   const resolved=args.length===1&&labels.get(arg)===1;
+   add(model,pos,'system','',{command:op,...(resolved&&{target:arg,targetKind:'label'})});
+  }else if(op==='Select'){
+   const options=args.map(value=>({...marked(value),command:op}));
+   if(options.every(o=>o.text.trim()))scene.select(pos,options);
+  }else if(op==='L'||op==='Tips'){
+   const fields=marked(arg);
+   if(fields.text)add(model,pos,'ui','',{...fields,command:op,...(op==='Tips'&&{lineId:args[3]})});
+  }else{
+   const fields=marked(source),before=model.records.length;
+   scene.message(pos,fields.text,speaker,null,{command:'MesSta',...fields,...(unresolved&&{kind:'unknown',role:'body'})});
+   if(speaker&&nameplate&&model.records[before]?.kind==='speaker-name'){
+    const fields=marked(nameplate.replace(/@s/g,' '));
+    if(fields.text===speaker)Object.assign(model.records[before],fields);
+   }
+  }
+ };
 }
 
 // Fungus-style JSON exports name actors in arg0 and display a Say's arg1.
@@ -123,4 +189,4 @@ function collector(messageBlocks){
  return {models,want,player:serialized,bundle:serialized,loose(buf,file){script(buf,path.basename(file),false);}};
 }
 
-module.exports={mesMarkup,collector};
+module.exports={mesMarkup,mesEvent,mesEvents,collector};
