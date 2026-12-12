@@ -51,6 +51,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | Codex | CatSystem2、AdvHD 原位显示，Artemis x64 和 PPSSPP 卡死核查 | — | t3/engine-draw-gaps | 12-12 | 在做 |
+| Codex | 修复本地翻译快速换句积压、重复乱码与机翻缓存污染 | — | t3/local-translation-reader-fixes | 12-12 | 在做 |
 | Codex | 引擎后端原文隐藏与阅读层原位显示（Unity、CatSystem2、AdvHD、Artemis、TyranoScript V4、PPSSPP） | — | t3/engine-reader-in-place | 12-11 | #2151 等 CI |
 | Codex | 修复 BGI 撤权自测和网文侧栏测试偶发失败 | — | t3/fix-test-race-flakes | 12-11 | 等 CI #2150 |
 | Codex | relay 游戏层按作品和引擎隔离 | — | t3/relay-engine-layer-isolation | 12-11 | 等 CI #2145 |
