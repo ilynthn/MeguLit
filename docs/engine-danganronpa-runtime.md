@@ -67,3 +67,13 @@ No external GPL implementation is copied into the new adapter. Existing MeguLit 
 3. Artikash/Textractor revision `df5b830d1757a66aa162f8081e99d42c9bd50488`, GPL-3.0, `texthook/engine/engine.cc` and `match32.cc`: no same-game PC match in those inspected files
 
 Earlier MeguLit candidate `c4e1e72e` supplies measured executable excerpts and the input-chain evidence. Its unregistered diagnostic logger and adapted GPL LIN parser are not imported. Existing MeguLit `spike-wad.cjs` is reused unchanged for read-only resource extraction. New production code is the exact PC source adapter and its private receipt gate; no old runtime logic is removed or demoted
+
+## PC 发行包的日文文本检测
+
+详情页与后续的数据补齐工具共用 `services/game-language.cjs` 导出的同步函数 `japaneseData(dir)`。传入当前发行版目录，界面也可以读取 `cn_version_guide` 返回的 `japaneseData`。不执行下载，不返回本机路径或台词
+
+- `edition` 为 `dr1-pc-wad` 或 `dr2-pc-wad`，由 AGAR 目录里的 Dr1、Dr2 剧本路径决定。没有识别到剧情组或两作混放时返回 `null`
+- `languages` 由各组 LIN 正文抽样推断。配音、键位资源、程序名、目录里的语言代码及 drlanguage.txt 均不能证明日文剧情存在
+- `status` 为 `available`、`missing` 或 `unknown`。有日文剧情时为 available。无法读取或判断时不推荐补包。抽样不能证明每一章的语言
+- 仅 missing 给出 `missingPackages` 和 `remedies`。前者是缺失的日文剧情资源对应的标准包名（dr1_data_jp.wad 或 dr2_data_jp.wad），同名空壳不能满足要求。后者为两种任选其一的补齐方式，`japanese-edition` 表示日文版，`japanese-text-patch` 表示适配当前发行版的日文文本补丁。它们不表示已找到可用的下载源
+- 这是剧情文本可用性判断。上面的私测钩子另有精确版本及键位包要求，本接口不会启用它

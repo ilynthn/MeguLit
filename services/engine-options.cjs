@@ -17,6 +17,8 @@ const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const
 const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
 const webUi={read:d=>d.webUiHide===true,write:on=>({roles:on,webUiHide:on})};
 const ENGINES={
+ catsystem2:[['text',flag('messageWindow')]],
+ advhd:[['text',flag('messageWindow')]],
  kirikiri:[['name',flag('hideNames')],['log',flag('backlogSignal')]],
  yuris:[['text',flag('yurisMessage')]],
  cmvs:[['name',flag('cmvsMessage')]],

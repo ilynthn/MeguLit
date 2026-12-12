@@ -130,6 +130,7 @@ const settingNames = {
  'draw.sourceHideProbe':'只读文本流由引擎画字处隐藏并回报',
  'draw.engineTable':'引擎绘制参数',
  'draw.viaRoles':'按调用链识别文字角色',
+ 'draw.messageWindow':'按游戏消息窗口原位显示正文',
  'draw.artemisBacklog':'Artemis 阅读层原位显示回想',
  'draw.layerRoles':'按文字层隐藏名字和选项',
  lang:'原文语言设置',

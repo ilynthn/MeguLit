@@ -4,6 +4,7 @@
    does; one game's fix goes to its seed. */
 module.exports={
  engine:'catsystem2',
+ messageWindow:dir=>require('../../../services/original-engines/catsystem2-window.cjs')(dir),
  settings:{
   source:{scriptSemantics:true},
   /* ISLAND 2026-11-27: the select command's records (「0 com01_selC_1 俺は俺だ」, one per option) come on the source stream; they are the

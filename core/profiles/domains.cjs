@@ -129,6 +129,7 @@ const DOMAINS={
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
  'draw.viaRoles':{regexList:{max:16,chars:64},layer:'version'},
  'draw.artemisBacklog':{bool:true},
+ 'draw.messageWindow':{bool:true},
  'draw.layerRoles':{layerRoles:true,layer:'game'},
  'lang':{langMap:true},
  'library.partLabels':{partLabels:true,nullable:true},

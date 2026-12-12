@@ -327,3 +327,18 @@ test('GARbro fallback lists the containers of engines without a reader of their 
  F.writeTree(d,{'GameData/data0.pack':Buffer.alloc(20000),'scene.war':Buffer.alloc(20000),'data.noa':Buffer.alloc(20000),'Rance01SA.ald':Buffer.alloc(20000),'GameData/bg.png':Buffer.alloc(20000)});
  assert.deepEqual(g.archives(d).map(f=>path.basename(f)).sort(),['Rance01SA.ald','data.noa','data0.pack','scene.war']);
 });
+
+test('cached unknown NW.js entries recover the Tyrano engine and dialogue on library reload',t=>{
+ const dir=tmp(t),exe=path.join(dir,'Story.exe');
+ F.writeTree(dir,{'Story.exe':Buffer.concat([Buffer.from('MZ'),F.zip({'tyrano/tyrano.js':'//','data/scenario/first.ks':'今日は雨です。[p]\n'})]),'nw.pak':'x'});
+ const entry={dir,exe,source:'manual',engine:'',hook:'unknown'};
+ const game=library.playableGame(entry);
+ assert.deepEqual([game.engine,game.hook],['TyranoScript','supported']);
+ assert.deepEqual(scenes.read('tyrano',dir)[0].lines,['今日は雨です。']);
+ assert.equal(library.playableGame({...entry,hook:'verified'}).hook,'verified');
+ fs.unlinkSync(path.join(dir,'nw.pak'));
+ assert.equal(library.playableGame(entry).engine,'');
+ fs.writeFileSync(path.join(dir,'nw.dll'),'x');
+ assert.equal(library.engineOf(dir)?.name,'TyranoScript','modern NW with the same appended archive');
+ assert.deepEqual(scenes.read('tyrano',dir)[0].lines,['今日は雨です。']);
+});

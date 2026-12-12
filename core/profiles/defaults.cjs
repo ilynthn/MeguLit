@@ -388,6 +388,8 @@ module.exports={
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
   artemisBacklog:false,
+  // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
+  messageWindow:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

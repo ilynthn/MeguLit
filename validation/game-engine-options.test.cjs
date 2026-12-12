@@ -13,13 +13,16 @@ function library(){
  const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
  const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
+  advhd:{id:'advhd',title:'Will',engine:'AdvHD / WillPlus',executable:exe('will')},
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
  return {root,games};
 }
 
-test('untested in-place options start off for both Unity titles, Ricordo and Tyrano and can be enabled per game',async t=>{
+test('untested in-place options start off and can be enabled per game',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const cases=[
+  ['catsystem2','CS2 fixture','cs2',['text']],
+  ['advhd','WillPlus fixture','advhd',['text']],
   ['unity','制服カノジョ3','SEIFUKU3',['choice','log']],
   ['unity','魔法少女ノ魔女裁判','manosaba',['choice','log']],
   ['artemis','ピオフィオーレの晩鐘 -Ricordo-','Ricordo',['log']],
@@ -98,6 +101,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
     window.dispose?.();
     const api=async(action,request)=>{
      if(action==='game_detail')return {game:{id,title:engine+' game',engine,available:true,readingSeconds:0,learnedWords:0,characters:0},info:{},counts:{sessions:0},sessions:[],reception:{reviews:[]},synopsis:{text:'',source:''}};
+     if(action==='cn_version_guide'&&id==='bgi')return window.wadResult;
      if(action==='game_enrich')return new Promise(()=>{});
      if(action.startsWith('game_engine_options'))return window.engineOptions(action,request);
      return other[action]??null;
@@ -128,9 +132,27 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
+  await page.evaluate(()=>window.mount('advhd','AdvHD / WillPlus','zh'));await ready();
+  await page.waitForFunction(()=>document.querySelector('[data-engine-option="text"]'));
+  await scroll();await shot('message-window-on-off.png');
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false]]);
+
   /* an engine without switches: no block */
   await page.evaluate(()=>window.mount('bgi','BGI','ja'));await ready();
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options')),null);
+  for(const [locale,word] of [['zh','配音'],['en','audio'],['ja','音声']]){
+   await page.evaluate(lang=>{
+    window.wadResult={chinese:true,japaneseData:{status:'missing'}};
+    return window.mount('bgi','Spike Chunsoft',lang);
+   },locale);
+   await page.waitForFunction(()=>document.querySelector('.cn-guide:not([hidden]) [data-cn-recheck]'));
+   const text=await page.evaluate(()=>document.querySelector('.cn-guide').innerText);
+   assert.ok(text.includes(word),text);
+   assert.equal(await page.evaluate(()=>!!document.querySelector('.cn-guide-steps')),false);
+   if(locale==='zh')await shot('wad-missing-text.png');
+   await page.evaluate(()=>{window.wadResult={chinese:false,japaneseData:{status:'available'}};document.querySelector('[data-cn-recheck]').click();});
+   await page.waitForFunction(()=>document.querySelector('.cn-guide').hidden);
+  }
  }finally{await browser.close();}
 });

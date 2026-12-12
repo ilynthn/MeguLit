@@ -182,6 +182,19 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(game?.seed&&game.status==='skeleton'){remember(game.settings,'seed-skeleton');revisions.set('seed-skeleton',game.seedRev);}
  for(const [field,name0] of OUTSIDE){let v=input[field],name=name0;if(slots[field]){[name,v]=slots[field];}if(!plain(v))continue;const c=clean(v);if(c.rejected.length){rejected.push(name+': '+c.rejected.slice(0,3).join(','));continue;}s=merge(s,c.value);layers.push(name);remember(c.value,name);
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
+ // Use the existing writable stream from the first dialogue line only with a complete
+ // window. Never override a calibrated box, a version decision or an explicit step-down.
+ if(s.draw.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){
+  let window;
+  try{window=eng.messageWindow(input.folder);}catch{}
+  const fits=r=>r&&Array.isArray(r.client)&&r.client.length===2&&r.client.every(n=>Number.isInteger(n)&&n>0&&n<=16384)&&
+   [r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.w>=40&&r.h>=12&&r.x+r.w<=r.client[0]&&r.y+r.h<=r.client[1];
+  if(fits(window?.dialogueArea)&&fits(window.speakerArea)){
+   s.placement.dialogueArea=window.dialogueArea;
+   s.placement.speakerArea=window.speakerArea;
+   if(!owners.has('hide.glyphTrial')&&s.hide.glyphTrial===null)s.hide.glyphTrial=false;
+  }
+ }
  if(['adv','nvl','mixed'].includes(input.confirmedPresentation)){s.page.presentation=input.confirmedPresentation;owners.set('page.presentation','personal');}
  if(process.env.MEGULIT_DIAG_GPU_DRAW==='0')s.diagnostics.gpuDrawProbe=false;
  const keysFor=layer=>[...owners].filter(([,owner])=>owner===layer).map(([key])=>key);

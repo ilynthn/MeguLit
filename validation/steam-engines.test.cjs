@@ -268,3 +268,40 @@ for(const [title,exe] of [['Danganronpa Trigger Happy Havoc','dr1_data_us.wad'],
   for(const s of sets){assert.strictEqual(s.lang,ja.includes(s)?'ja':'other');for(const [,r] of s.scripts)n+=(spike._internal.linStrings(r())||[]).length;}
   assert.ok(n>40000,String(n));if(ja.length)assert.ok(spike.scenes(d).length>0);else assert.deepStrictEqual(spike.scenes(d),[]);
  });}
+
+test('WAD edition in game details distinguishes Japanese audio from installed text',async t=>{
+ const dir=tmp('wad-edition-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const entry={id:'1',title:'Test',original:'{}',executable:path.join(dir,'Game.exe')};
+ const db={prepare:()=>({get:()=>entry})};
+ const guide=()=>require('../services/cn-version-guide.cjs').guide(db,dir,'1',{brief:'unknown',online:false,languages:{confirmedJapanese:true}});
+ put(dir,{'Game.exe':'x','drlanguage.txt':'japanese','dr1_data_keyboard_jp.wad':wad({'Dr1/data/jp/voice.wav':Buffer.from('audio')}),
+  'chinese.wad':wad({'Dr1/data/ch/script/intro.lin':lin(['下雨了','回家吧'])}),
+  'english.wad':wad({'Dr1/data/us/script/intro.lin':lin(['It is raining','Go home'])})});
+ const result=guide();
+ assert.equal(result.japaneseData?.status,'missing');
+ assert.equal(result.japaneseData.edition,'dr1-pc-wad');
+ assert.deepStrictEqual(result.japaneseData.languages,['en','zh']);
+ assert.deepStrictEqual(result.japaneseData.missingPackages,['dr1_data_jp.wad']);
+ assert.deepStrictEqual(result.japaneseData.remedies,['japanese-edition','japanese-text-patch']);
+ assert.deepStrictEqual(result.switch,[]);
+ assert.doesNotMatch(scenes.unsupportedReason(dir).detail,/Steam/);
+ put(dir,{'extra.wad':wad({'Dr1/data/us/script/intro.lin':lin(['雨が降る','帰ろう'])})});
+ assert.strictEqual(guide().japaneseData?.status,'available');
+ assert.deepStrictEqual(guide().japaneseData.missingPackages,[]);
+ fs.unlinkSync(path.join(dir,'extra.wad'));
+ put(dir,{'extra.wad':wad({'Dr1/data/jp/script/x.lin':Buffer.from('bad')})});
+ assert.notEqual(guide().japaneseData?.status,'missing');
+ assert.strictEqual(spike.unsupported(dir),'');
+});
+
+test('the Japanese data API separates DR2 from DR1 even when both executables have the same name',t=>{
+ const {japaneseData}=require('../services/game-language.cjs');
+ const dir=tmp('dr2-package-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ put(dir,{'DR1_us.exe':'x','dr2_data_jp.wad':wad({'Dr2/data/jp/audio/voice.lin':lin(['日本語の音声'])})});
+ assert.equal(japaneseData(dir),null);
+ put(dir,{'localized.wad':wad({'Dr2/data/us/script/e00.lin':lin(['早上好','欢迎回来'])})});
+ assert.deepStrictEqual(japaneseData(dir),{edition:'dr2-pc-wad',status:'missing',languages:['zh'],
+  missingPackages:['dr2_data_jp.wad'],remedies:['japanese-edition','japanese-text-patch']});
+ put(dir,{'another.wad':wad({'Dr1/data/us/script/e00.lin':lin(['おはよう'])})});
+ assert.equal(japaneseData(dir),null);
+});

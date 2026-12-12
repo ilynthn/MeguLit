@@ -1,3 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-module.exports={engine:'advhd',settings:{source:{scriptSemantics:true}}};
+module.exports={engine:'advhd',
+ messageWindow:dir=>require('../../../services/original-engines/advhd-window.cjs')(dir),
+ settings:{source:{scriptSemantics:true}}};

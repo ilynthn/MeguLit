@@ -52,13 +52,15 @@ function decipherName(raw,key){let k=((key>>>24)+(key>>>16)+(key>>>8)+key)&255;c
 function kif(file,nameKey=null){const key=file+'|'+stat(file)+'|'+nameKey;if(memo.has(key))return memo.get(key);
  const fd=fs.openSync(file,'r');let list=[];
  try{const head=Buffer.alloc(8);fs.readSync(fd,head,0,8,0);if(head.toString('latin1',0,4)!=='KIF\0')throw Error('NOT_KIF');
-  const n=head.readUInt32LE(4),dir=Buffer.alloc(n*0x48);fs.readSync(fd,dir,0,dir.length,8);
+  const n=head.readUInt32LE(4),bytes=fs.fstatSync(fd).size;
+  if(n>1000000||8+n*0x48>bytes)throw Error("BAD_KIF_INDEX");
+  const dir=Buffer.alloc(n*0x48);fs.readSync(fd,dir,0,dir.length,8);
   const encrypted=dir.toString('latin1',0,12)==='__key__.dat\0';let bf=null;
   if(encrypted){const kb=Buffer.alloc(4);kb.writeUInt32LE(twister(dir.readUInt32LE(0x44))());bf=new Blowfish(kb);}
   for(let i=encrypted?1:0;i<n;i++){const p=i*0x48;let off=dir.readUInt32LE(p+0x40),size=dir.readUInt32LE(p+0x44);
    if(bf)[off,size]=bf.decrypt((off+i)>>>0,size);
    const name=encrypted?(nameKey===null?'':decipherName(dir.subarray(p,p+0x40),twister((nameKey+i)>>>0)())):dir.toString('latin1',p,p+0x40).replace(/\0.*$/s,'');
-   list.push({index:i,name,read:()=>{const b=Buffer.alloc(size),f=fs.openSync(file,'r');try{fs.readSync(f,b,0,size,off);}finally{fs.closeSync(f);}if(bf)bf.decryptBuffer(b);return b;}});}}
+   list.push({index:i,name,size,read:()=>{if(off+size>bytes)throw Error('BAD_KIF_ENTRY');const b=Buffer.alloc(size),f=fs.openSync(file,'r');try{fs.readSync(f,b,0,size,off);}finally{fs.closeSync(f);}if(bf)bf.decryptBuffer(b);return b;}});}}
  finally{fs.closeSync(fd);}
  memo.set(key,list);return list;}
 

@@ -220,6 +220,9 @@ function guide(db,root,id,options={}){
  if(!exe||!isFile(exe))return {chinese:false,reason:'GAME_MISSING'};
  const swapMod=require('./patch-swap.cjs'),dir=swapMod.gameDirectory(root,String(id),exe,lib.dir);
  const safe=(f,d=null)=>{try{return f();}catch{return d;}};
+ const japaneseData=require('./game-language.cjs').japaneseData(dir);
+ if(japaneseData?.status==='missing')return {chinese:japaneseData.languages.includes('zh'),japaneseData,switch:[],restore:[]};
+ if(japaneseData?.status==='available')return {chinese:false,japaneseData,reason:'HANDLED'};
  const brief=options.brief??safe(()=>require('./original-text.cjs').brief(root,String(id)),'unknown');
  if(handled(dir,brief))return {chinese:false,reason:'HANDLED'};
  const languages=options.languages??safe(()=>require('./game-language.cjs').inspect(db,String(id),root));
