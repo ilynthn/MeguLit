@@ -727,12 +727,12 @@
      let readingSent=0;/* #134 (user: reading a word card's context explanation, a long one, the embedded subtitles vanished): while a look-up card or the selection card is open the reader is reading, wherever the pointer is; without this the marker rule hid the layer 8 s after the game's wait marker went out of sight */(window.__megulitReaderIntervals?.set||setInterval)(()=>{
      if(document.hidden||!document.body.classList.contains('megulit-gal-bound')||Date.now()-readingSent<1200)return;for(const n of document.querySelectorAll('.megulit-selection-card,.tooltip-entries')){
      const r=n.getBoundingClientRect();if(r.width>0&&r.height>0&&getComputedStyle(n).visibility!=='hidden'){readingSent=Date.now();try{window.__megulitTranslateRequest(JSON.stringify({
-     type:'readerReading'}));}catch{}break;}}},1000);document.addEventListener('mousemove',e=>{/* Issue 127: the pointer on MeguLit's own text keeps the layer up (core/immersion.cjs reading) */{
+     type:'readerReading'}));}catch{}break;}}},1000);/* 2026-12-12 a blurred translation held open for 0.6 s counts once per line as a reveal (services/xp.cjs, capped a day) */const xpSeen=new Set(),xpRevealSoon=n=>{const key=(n.textContent||'').trim();if(!key||xpSeen.has(key))return;setTimeout(()=>{if(!n.isConnected||!n.classList.contains('megulit-reveal')||(n.textContent||'').trim()!==key||xpSeen.has(key))return;xpSeen.add(key);if(xpSeen.size>200)xpSeen.delete(xpSeen.values().next().value);try{window.__megulitTranslateRequest(JSON.stringify({type:'xpReveal'}));}catch{}},600);};document.addEventListener('mousemove',e=>{/* Issue 127: the pointer on MeguLit's own text keeps the layer up (core/immersion.cjs reading) */{
      const now=Date.now();if(now-readingSent>800&&document.body.classList.contains('megulit-gal-bound')){for(const n of document.querySelectorAll('.sentence-text,'+T.join(','))){
      const r=n.getBoundingClientRect();if(r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6){readingSent=now;try{window.__megulitTranslateRequest(JSON.stringify({
      type:'readerReading'}));}catch{}break;}}}}if(!document.documentElement.classList.contains('megulit-translation-blur'))return;for(const n of document.querySelectorAll(T.join(','))){
-     const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;n.classList.toggle('megulit-reveal',
-     inside);}},{passive:true});}
+     const r=n.getBoundingClientRect(),inside=r.width>0&&e.clientX>=r.left-6&&e.clientX<=r.right+6&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6;const was=n.classList.contains('megulit-reveal');n.classList.toggle('megulit-reveal',
+     inside);if(inside&&!was)xpRevealSoon(n);}},{passive:true});}
     document.documentElement.classList.toggle('megulit-translation-blur',preferences.translationBlur===true);
     const translated=document.querySelector('.megulit-cn-output');if(translated){translated.style.setProperty('font-weight',preferences.chineseBold?'700':'400','important');
      translated.style.setProperty('font-synthesis','weight','important');}

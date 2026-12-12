@@ -1078,6 +1078,7 @@ export async function mountNovel(main, ctx) {
                 <p class="nv-detail-eyebrow"><span class="nv-category-lead" data-nv-category-lead></span><span class="nv-detail-facts">${paged(book) ? `${book.format === 'pdf' ? 'PDF' : esc(hostedText.comic)} · ${esc(w.readingTime)} <span data-nv-time>${esc(readingDuration(detail.seconds, locale, w))}</span>` : book.format === 'web' ? `${esc(w.webExtent(book.chapterCount))} · ${esc((book.languages || '').toUpperCase())}` : book.format === 'wish' ? esc(w.wishExtent) : `${esc(w.chapters(book.chapterCount))} · ${esc(w.chars(book.chars))} · ${esc((book.languages || '').toUpperCase() || '—')}`}</span></p>
                 <h2>${esc(book.title)}</h2>
                 <p class="nv-detail-author">${esc(book.author || book.catalog?.author || w.noAuthor)}</p>
+                <p class="xp-work-line" data-xp-work hidden></p>
                 ${book.source === 'syosetu' ? `<p data-nv-web-edition>${esc(webText.findingZh)}</p>` : ''}
                 <div class="nv-category" data-nv-category>
                   <dl class="nv-category-facts" data-nv-category-facts></dl>
@@ -1104,6 +1105,14 @@ export async function mountNovel(main, ctx) {
       </div>`;
     const detailView = next.firstElementChild;
     detailView.dataset.nvDetailId = book.id;
+    /* 2026-12-12 the experience this book has brought (services/xp.cjs workXp: its reading, chapters and finish) */
+    {
+      const slot = detailView.querySelector('[data-xp-work]');
+      if (slot) Promise.all([import('./xp.js'), api('xp_works', { works: ['book:' + book.id] })]).then(([m, r]) => {
+        const n = Number(r?.['book:' + book.id]) || 0;
+        if (n > 0) { slot.innerHTML = m.xpWorkHTML(n, { locale, esc, kind: 'book' }); slot.hidden = false; }
+      }).catch(() => {});
+    }
     const targetCover = detailView.querySelector('.nv-detail-cover img');
     const currentCover = previous?.view.querySelector('.nv-detail-cover img');
     if (previous && targetCover && novelCoverSource(currentCover) === book.cover) {

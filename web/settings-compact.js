@@ -51,9 +51,9 @@ const SPEC={
  /* 2026-12-07 the pages of docs/settings-design.md (学习, 书架与游戏库, 账号与数据): grouped by what they change; long help stays
     one line (full text on hover); the privacy switches of 游戏库 keep that one line in view (help in the part's fourth slot) */
  reader:{all:{groups:[
-  {title:T('保存','Saving','保存'),parts:[['tiles',['history_enabled','new_game_tip'],2,'help']]},
+  {title:T('保存','Saving','保存'),parts:[['tiles',['history_enabled','new_game_tip','xp_level_note'],2,'help']]},
   {title:T('对话记录的样子','How the dialogue log looks','会話ログの見た目'),parts:[['rows',['history_font_family']],['cells',['history_font_size','history_line_height'],2],['tiles',['sentence_window_inverted'],2,'help']]}],
-  where:{new_game_tip:'game'}}},
+  where:{new_game_tip:'game',xp_level_note:'game'}}},
  anki:{all:{groups:[
   {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden'],3]]},
   {title:T('存到哪','Where cards go','保存先'),parts:[['cells',['ankiDeck','ankiModel'],2]]},

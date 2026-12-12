@@ -7,7 +7,10 @@ import {fxPref} from './fx-prefs.js';
 import {mountElementFx} from './rite-stage.js';
 export const SCHOOL_LEVEL=20;
 const XP_EARLY=[100,150,200,250,300],XP_STEP=600;
-const xpOf=s=>Math.floor((Number(s?.characters)||0)/50)+Math.floor((Number(s?.seconds)||0)/60)*2+(Number(s?.words)||0)*10;
+/* 2026-12-12 the experience total comes from services/xp.cjs as stats.xp (every learning source); the old reading-only
+   count is the fallback for stats without it */
+const legacyXp=s=>Math.floor((Number(s?.characters)||0)/50)+Math.floor((Number(s?.seconds)||0)/60)*2+(Number(s?.words)||0)*10;
+const xpOf=s=>s?.xp!==null&&s?.xp!==undefined&&s?.xp!==''&&Number.isFinite(Number(s.xp))?Math.max(0,Math.floor(Number(s.xp))):legacyXp(s);
 const xpToReach=level=>{let x=0;for(let l=1;l<level;l++)x+=l<=XP_EARLY.length?XP_EARLY[l-1]:XP_STEP;return x;};
 function levelOf(xp){let left=Math.max(0,Math.floor(xp)),level=1;
  for(const cost of XP_EARLY){if(left<cost)return {level,into:left,need:cost};left-=cost;level++;}

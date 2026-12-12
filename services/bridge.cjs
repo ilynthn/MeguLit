@@ -524,7 +524,9 @@ async function dispatch(request,runtime=null) {
     if(String(request.action).startsWith('anki_'))return await require('./anki-actions.cjs').handle(db,root,request,runtime,{require,path,store,findAnki});
     if(String(request.action).startsWith('seed_'))return await require('./seed-actions.cjs').handle(db,root,request,runtime,{require});
     switch(request.action) {
-      case 'set_word_status':{const id=Number(request.id),status=Number(request.status);if(!Number.isSafeInteger(id)||!Number.isInteger(status)||status<0||status>4)throw Error('INVALID_WORD_STATUS');if(!db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,id).changes)throw Error('WORD_NOT_FOUND');runtime?.emit('reader-event',{type:'word-status-changed'});return {id,status};}
+      case 'set_word_status':{const id=Number(request.id),status=Number(request.status);if(!Number.isSafeInteger(id)||!Number.isInteger(status)||status<0||status>4)throw Error('INVALID_WORD_STATUS');const from=db.prepare('SELECT status FROM vocabulary WHERE id=?').get(id)?.status;if(!db.prepare('UPDATE vocabulary SET status=? WHERE id=?').run(status,id).changes)throw Error('WORD_NOT_FOUND');runtime?.emit('reader-event',{type:'word-status-changed'});
+        /* 2026-12-12 a word moving up a step is experience (services/xp.cjs, each step once) */
+        let xp=null;if(status>(from??0)){try{xp=require('./xp.cjs').award(db,root,'wordStatus',{id,from,to:status});}catch(error){console.warn('xp word status',error.message);}}return {id,status,xp};}
       case 'library_scan':case 'library_find_steam':case 'reader_bootstrap':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.call(request);
       case 'reader_status':case 'reader_health':case 'reader_detach':case 'reader_attach':case 'reader_message':case 'reader_invoke':case 'model_status':case 'game_memory_get':case 'game_memory_edit':case 'model_advice':case 'local_models':case 'model_download':case 'model_cancel':case 'pack_status':case 'pack_download':case 'pack_cancel':case 'local_start':case 'local_stop':case 'runtime_download':case 'runtime_cancel':case 'speakers':case 'speakers_cached':case 'speech_status':case 'speech_preview':case 'sentence_voice':case 'sentence_voice_has':case 'kana_speak':case 'tokenize':case 'translate_preview':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return await runtime.call(request);
@@ -557,7 +559,8 @@ async function dispatch(request,runtime=null) {
       // for a patched game. Both are lined up with the installed script; the running reader picks the change up.
       // E280: opening the dialog also looks for a Chinese patch already on this computer (never downloads anything).
       // Read-only: how much of the work is read, {total, read, ratio, source} (services/read-progress.cjs); ids for several at once.
-      case 'read_progress':{const rp=require('./read-progress.cjs');if(Array.isArray(request.ids))return {items:request.ids.map(i=>{try{return rp.progress(root,db,i);}catch(e){return {id:String(i),total:null,read:null,ratio:null,source:null,error:String(e.message||e)};}})};return rp.progress(root,db,request.id);}
+      case 'read_progress':{const rp=require('./read-progress.cjs'),done=p=>{/* 2026-12-12 a game read through is experience, once, judged on MeguLit's own reading record and never on the game's save (services/xp.cjs gameReadEnough) */if(p?.id&&p.total){try{require('./xp.cjs').gameDoneCheck(db,root,p);}catch(error){console.warn('xp game done',error.message);}}return p;};
+        if(Array.isArray(request.ids))return {items:request.ids.map(i=>{try{return done(rp.progress(root,db,i));}catch(e){return {id:String(i),total:null,read:null,ratio:null,source:null,error:String(e.message||e)};}})};return done(rp.progress(root,db,request.id));}
       case 'text_source_activity':{
         const id=String(request.id),worker=require('./text-source-worker.cjs'),prefs=scriptSettings().read('translation');
         const discover=request.discover===true&&prefs.scriptTranslation!==false&&prefs.learnerLanguage!=='en';
@@ -925,8 +928,13 @@ async function dispatch(request,runtime=null) {
         const r=await B.importDeck(f.file,{anki:new(require('../core/anki.cjs').Anki)(),config,open:file=>require('../core/explorer.cjs').open(file,spawn)});
         return {found:true,ready:true,file:path.basename(f.file),...r};}
       /* 学习 → 奖励: magic points, titles and the collected lines */
-      case 'learning_rewards':return require('./learning-rewards.cjs').state(db);
-      case 'learning_reward':return require('./learning-rewards.cjs').add(db,{kind:String(request.kind||''),ref:String(request.ref||''),streak:Number(request.streak)||0,line:request.line&&typeof request.line==='object'?request.line:null});
+      case 'learning_rewards':return require('./learning-rewards.cjs').state(db,root);
+      case 'learning_reward':return require('./learning-rewards.cjs').add(db,{kind:String(request.kind||''),ref:String(request.ref||''),streak:Number(request.streak)||0,line:request.line&&typeof request.line==='object'?request.line:null,question:String(request.question||'')},root);
+      /* 2026-12-12 经验: one service (services/xp.cjs); the rules in services/xp-rules.cjs */
+      case 'xp_state':return require('./xp.cjs').state(db,root,{section:String(request.section||'')});
+      case 'xp_growth':return require('./xp.cjs').growth(db,root);
+      case 'xp_works':return require('./xp.cjs').workXp(db,root,Array.isArray(request.works)?request.works.map(String).slice(0,200):[]);
+      case 'xp_sessions':return require('./xp.cjs').sessionXp(db,root,Array.isArray(request.ids)?request.ids:[]);
       case 'learning_album':return require('./learning-rewards.cjs').album(db);
       case 'grammar_learned':return require('./grammar.cjs').setLearned(db,String(request.point||''),request.learned!==false);
       case 'grammar_answer':return require('./grammar.cjs').recordAnswer(db,String(request.point||''),request.correct===true);
@@ -947,7 +955,8 @@ async function dispatch(request,runtime=null) {
         return require('./learning-insights.cjs').jlptDescribe(db,request.items,learning?.installed?.()?(base,key)=>lookupEntry(learning,base,key):null);}
       case 'reading_save_word':{
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const insights=require('./learning-insights.cjs'),key=String(request.key||'').slice(0,40),base=String(request.base||key).slice(0,40);if(!key)throw Error('WORD_NOT_FOUND');
-        const entry=await lookupEntry(runtime.learning(),base,key);const saved=insights.saveWord(db,entry,insights.exampleLine(db,key,typeof request.gameId==='string'?request.gameId:null),{status:Number.isInteger(request.status)?request.status:null});
+        const entry=await lookupEntry(runtime.learning(),base,key);const was=entry?.id?db.prepare('SELECT status FROM vocabulary WHERE id=?').get(entry.id)?.status:undefined;const saved=insights.saveWord(db,entry,insights.exampleLine(db,key,typeof request.gameId==='string'?request.gameId:null),{status:Number.isInteger(request.status)?request.status:null});
+        if(Number.isInteger(request.status)&&request.status>(was??0)){try{require('./xp.cjs').award(db,root,'wordStatus',{id:entry.id,from:was??0,to:request.status});}catch(error){console.warn('xp word status',error.message);}}
         runtime.emit?.('reader-event',{type:'word-status-changed'});return saved;
       }
       case 'statistics':return require('./statistics.cjs').statistics(db,request);
