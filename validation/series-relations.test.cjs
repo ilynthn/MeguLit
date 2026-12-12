@@ -99,6 +99,54 @@ test('用户移出的作品和解散的合集不会被自动分组拉回来', t 
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM games WHERE removed_at IS NULL').get().n, 5, '游戏一部都没少');
 });
 
+test('用户手建的合集里混着别的作品时，新加的续作不会被塞进去；只装这个系列的手建合集照常收续作', t => {
+  const f = library(t);
+  f.work('v1', 'Alpha', 'アルファ', [rel('v2', 'seq')], '2010-01-01');
+  f.work('v2', 'Alpha 2', 'アルファ2', [rel('v1', 'preq')], '2012-01-01');
+  f.folder('a', 'アルファ', 'Alpha/a.exe', 'v1');
+  f.folder('z', 'ゼータ', 'Zeta/z.exe', '');
+  f.reopen();
+  const manual = (id, name, games) => {
+    f.db.prepare("INSERT INTO series(id,name,source,created_at,updated_at) VALUES(?,?,'manual',1,1)").run(id, name);
+    games.forEach((g, i) => f.db.prepare("INSERT INTO series_memberships(game_id,series_id,custom_order,source) VALUES(?,?,?,'manual')").run(g, id, i + 1));
+  };
+  manual('fav', '我的最爱', ['a', 'z']);
+  f.folder('a2', 'アルファ2', 'Alpha2/a2.exe', 'v2');
+  series.autoGroup(f.db, f.root);
+  const of = id => f.state().memberships.filter(m => m.seriesId === id).map(m => m.gameId).sort();
+  assert.deepEqual(of('fav'), ['a', 'z'], '「我的最爱」还是原来两部');
+  assert.equal(f.state().memberships.find(m => m.gameId === 'a2')?.seriesId !== 'fav', true, '续作不进「我的最爱」');
+  assert.equal(f.db.prepare("SELECT name FROM series WHERE id='fav'").get().name, '我的最爱');
+
+  const g = library(t);
+  g.work('v1', 'Alpha', 'アルファ', [rel('v2', 'seq')], '2010-01-01');
+  g.work('v2', 'Alpha 2', 'アルファ2', [rel('v1', 'preq')], '2012-01-01');
+  g.folder('a', 'アルファ', 'Alpha/a.exe', 'v1');
+  g.reopen();
+  g.db.prepare("INSERT INTO series(id,name,source,created_at,updated_at) VALUES('mine','アルファ系列','manual',1,1)").run();
+  g.db.prepare("INSERT INTO series_memberships(game_id,series_id,custom_order,source) VALUES('a','mine',1,'manual')").run();
+  g.folder('a2', 'アルファ2', 'Alpha2/a2.exe', 'v2');
+  series.autoGroup(g.db, g.root);
+  assert.deepEqual(g.state().memberships.filter(m => m.seriesId === 'mine').map(m => m.gameId).sort(), ['a', 'a2'], '只装这个系列的手建合集收下续作');
+  assert.equal(g.db.prepare("SELECT name FROM series WHERE id='mine'").get().name, 'アルファ系列', '手建合集的名字不动');
+});
+
+test('没有 VNDB 资料时，「Part I / Part II」「第一章 / 第二章」按标题归成一个系列，单独结尾的 I 不算编号', t => {
+  const f = library(t);
+  f.folder('p1', 'Foo Bar Part I', 'FooBar1/game.exe', '');
+  f.folder('p2', 'Foo Bar Part II: Sub', 'FooBar2/game.exe', '');
+  f.folder('c1', 'ゆめいろ旅路 第一章', 'Yume1/game.exe', '');
+  f.folder('c2', 'ゆめいろ旅路 第二章', 'Yume2/game.exe', '');
+  f.folder('ff', 'Starfall I', 'Starfall/game.exe', '');
+  f.folder('fg', 'Starfall', 'Starfall0/game.exe', '');
+  f.reopen();
+  series.autoGroup(f.db, f.root);
+  const state = f.state(), groups = state.series.filter(s => s.count > 0).map(s => state.memberships.filter(m => m.seriesId === s.id).map(m => m.gameId).sort().join(','));
+  assert(groups.includes('p1,p2'), 'Part I 和 Part II 在一个合集');
+  assert(groups.includes('c1,c2'), '第一章和第二章在一个合集');
+  assert(!groups.some(g => g.includes('ff')), '结尾单独的 I 不当编号');
+});
+
 test('同品牌、只共享角色或世界观的作品不算一个系列', t => {
   const f = library(t);
   f.work('v1', 'Alpha', 'アルファ', [rel('v2', 'char'), rel('v3', 'set')], '2010-01-01');
@@ -173,4 +221,11 @@ test('旧库升级：合集表和作品资料表只加列，原有数据一条�
   t.after(() => db.close());
   assert.deepEqual({ ...db.prepare("SELECT vndb_id,released,fetched_at,relations FROM vndb_works").get() }, { vndb_id: 'v7', released: '2000-12-29', fetched_at: 5, relations: null }, '旧资料原样保留，关系待下次补问');
   assert.deepEqual({ ...db.prepare("SELECT id,name,name_locked FROM series").get() }, { id: 'mine', name: '我的合集', name_locked: 0 });
+});
+
+test('拒收测试副本时界面给出三语说明，不直接显示错误码', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
+  const entry = /TEST_COPY_NOT_ADDED:\(\{zh:'([^']+)',en:'((?:[^'\\]|\\.)+)',ja:'([^']+)'\}\[locale\]\)/.exec(app);
+  assert(entry, 'errorMessage 有 TEST_COPY_NOT_ADDED');
+  assert.match(entry[1], /测试副本/);assert.match(entry[2], /test copy/);assert.match(entry[3], /テストコピー/);
 });

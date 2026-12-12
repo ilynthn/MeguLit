@@ -19,9 +19,11 @@
 /* the offsets use translate / scale / rotate, not transform: grimoire.css sets every library cover's transform to none, and the
    wall's tilt writes transform on the front cover; the two compose */
 html body .library-card.series-collection .cover-frame,html body .lib-field .field-plane .library-card.series-collection .cover-frame{background:transparent!important;overflow:visible!important;box-shadow:none!important}
-.series-collection .cover-frame>.cover,.series-collection .cover-frame>.hero-placeholder{position:relative;z-index:3;display:block;width:100%;height:100%;border-radius:inherit;translate:-4% 5%;scale:.88;box-shadow:0 10px 22px -10px rgba(0,0,0,.7),0 0 0 1px color-mix(in srgb,var(--g-gold) 30%,transparent)}
-.series-collection .series-layer{position:absolute;inset:0;z-index:calc(3 - var(--layer));overflow:hidden;border-radius:inherit;translate:calc(var(--layer) * 5% - 4%) calc(5% - var(--layer) * 6%);scale:.88;rotate:calc(var(--layer) * 2.5deg);transform-origin:50% 100%;box-shadow:0 8px 18px -10px rgba(0,0,0,.65),0 0 0 1px color-mix(in srgb,var(--g-gold) 20%,transparent)}
-.series-collection .series-layer img{display:block;width:100%;height:100%;object-fit:cover;filter:brightness(.6) saturate(.8)}
+.series-collection .cover-frame>.cover,.series-collection .cover-frame>.hero-placeholder{position:relative;z-index:3;display:block;width:100%;height:100%;border-radius:inherit;translate:-4% 5%;scale:.88;box-shadow:var(--g-shadow),0 0 0 1px color-mix(in srgb,var(--g-gold) 30%,transparent)}
+.series-collection .series-layer{position:absolute;inset:0;z-index:calc(3 - var(--layer));overflow:hidden;border-radius:inherit;translate:calc(var(--layer) * 5% - 4%) calc(5% - var(--layer) * 6%);scale:.88;rotate:calc(var(--layer) * 2.5deg);transform-origin:50% 100%;background:var(--g-raise);box-shadow:var(--g-shadow),0 0 0 1px color-mix(in srgb,var(--g-gold) 20%,transparent)}
+/* the covers behind sink into the page: a veil of the theme's own surface darkens them on the dark theme and pales them on the light one */
+.series-collection .series-layer::after{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--g-raise) 52%,transparent);pointer-events:none}
+.series-collection .series-layer img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.75)}
 .series-collection.is-versions .series-layer{translate:3% -2%;rotate:2deg}
 .series-collection .game-card:hover .series-layer,.series-collection .game-card:focus-visible .series-layer{translate:calc(var(--layer) * 8% - 4%) calc(4% - var(--layer) * 8%);rotate:calc(var(--layer) * 4.5deg)}
 .series-collection.is-versions .game-card:hover .series-layer{translate:6% -4%;rotate:3.5deg}

@@ -29,9 +29,10 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS vndb_works (
 );`;
 /* columns added after the table first shipped: additive only, existing rows keep every value (relations stays NULL = not asked yet) */
 const ADDED = [['title', "TEXT NOT NULL DEFAULT ''"], ['alttitle', "TEXT NOT NULL DEFAULT ''"], ['relations', 'TEXT']];
+const missingColumns = db => { const have = new Set(db.prepare('PRAGMA table_info(vndb_works)').all().map(column => column.name)); return ADDED.filter(([name]) => !have.has(name)); };
+/* runs inside series-migration.cjs's v2 transaction, so the columns and series.name_locked land together or not at all */
 function migrate(db) {
-  const have = new Set(db.prepare('PRAGMA table_info(vndb_works)').all().map(column => column.name));
-  for (const [name, type] of ADDED) if (!have.has(name)) db.exec(`ALTER TABLE vndb_works ADD COLUMN ${name} ${type}`);
+  for (const [name, type] of missingColumns(db)) db.exec(`ALTER TABLE vndb_works ADD COLUMN ${name} ${type}`);
 }
 
 const vid = value => require('./nsfw.cjs').vid(value);
@@ -174,4 +175,4 @@ function refreshInBackground(db, root, onChange, options = {}) {
 /* 后台正在问、还有作品没问到：页面显示「作品资料更新中」。 */
 const pending = (db, root) => busy.has(root) && wanted(db, root).length > 0;
 
-module.exports = { FIELDS, SCHEMA, migrate, labels, record, save, views, workId, wanted, refresh, refreshInBackground, pending };
+module.exports = { FIELDS, SCHEMA, migrate, missingColumns, labels, record, save, views, workId, wanted, refresh, refreshInBackground, pending };

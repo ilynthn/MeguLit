@@ -2,11 +2,14 @@
 const fs=require('node:fs'),path=require('node:path');
 function migrateSeries(db,root){
  migrateV1(db,root);
- /* 2026-12-12 v2, additive: series.name_locked = the user renamed this 合集, so automatic naming leaves it. Rows that exist keep every
-    value (0: not locked); a failed run rolls back and leaves the table as it was, and the next open tries again. */
- if(db.prepare("SELECT value FROM meta WHERE key='series-schema-v2'").get())return;
+ /* 2026-12-12 v2, additive: series.name_locked = the user renamed this 合集, so automatic naming leaves it; vndb_works.title, alttitle
+    and relations (game-metadata.cjs, which works form a series). Rows that exist keep every value (0: not locked, NULL: relations not
+    asked yet). One transaction: a failed run rolls back all of it and leaves both tables as they were, and the next open tries again. */
+ const works=require('./game-metadata.cjs');
+ if(db.prepare("SELECT value FROM meta WHERE key='series-schema-v2'").get()&&!works.missingColumns(db).length)return;
  try{db.exec('BEGIN IMMEDIATE');
   if(!db.prepare('PRAGMA table_info(series)').all().some(c=>c.name==='name_locked'))db.exec('ALTER TABLE series ADD COLUMN name_locked INTEGER NOT NULL DEFAULT 0');
+  works.migrate(db);
   db.exec("INSERT OR REPLACE INTO meta VALUES('series-schema-v2','1');COMMIT;");}catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
 }
 function migrateV1(db,root){

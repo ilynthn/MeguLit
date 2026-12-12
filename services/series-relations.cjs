@@ -25,7 +25,9 @@ const WORD = /[\p{L}\p{N}]/u;
 const TRAIL = /[\s:：\-–—~～・/|_,.、。!！?？"'「」『』【】()（）[\]〜]+$/u;
 const PART_WORD = /(?:^|[\s:：\-–—~～・])(?:part|episode|ep|chapter|ch|vol|volume|act|season|book|第)\.?$/iu;
 /* a part number at the end of a title, and whatever subtitle follows it: "Part II: Purgatorio", "2", "第二章", "II" */
-const PART = /^(.+?)(?:[\s:：\-–—~～・]+(?:(?:part|episode|ep\.?|chapter|ch\.?|vol\.?|act)\s*)?|第)(?:\d{1,2}|ii|iii|iv|v|vi|vii|viii|ix|x|[２-９]|[二三四五六七八九十])(?:章|話|部|作|nd|rd|th)?(?:\s*[:：\-–—~～].*)?$/iu;
+/* "I" and "一" count only after a part word or 第 ("Part I", "第一章"): a bare trailing "I" or "一" is part of the title */
+const NUMBER = String.raw`(?:\d{1,2}|ii|iii|iv|v|vi|vii|viii|ix|x|[２-９]|[二三四五六七八九十])`;
+const PART = new RegExp(String.raw`^(.+?)(?:[\s:：\-–—~～・]+(?:(?:part|episode|ep\.?|chapter|ch\.?|vol\.?|act)\s*(?:${NUMBER}|i)|${NUMBER})|第(?:${NUMBER}|一))(?:章|話|部|作|st|nd|rd|th)?(?:\s*[:：\-–—~～].*)?$`, 'iu');
 
 const parse = row => { try { return JSON.parse(row.original || '{}'); } catch { return {}; } };
 const clean = value => String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -184,7 +186,11 @@ function group(db, root) {
     /* where the series already lives: the 合集 (other than a versions-of-one-work one) holding most of its works */
     const homes = new Map();
     for (const e of entries) if (e.m && !versionsOnly(e.m)) { if (!homes.has(e.m.series_id)) homes.set(e.m.series_id, new Set()); homes.get(e.m.series_id).add(e.work.key); }
-    let home = [...homes.entries()].sort((a, b) => b[1].size - a[1].size)[0]?.[0] || db.prepare('SELECT id FROM series WHERE recognition_key=?').get(series.key)?.id || '';
+    /* a 合集 the user made is a home only while everything in it belongs to this series: new works never land in 「我的最爱」 */
+    const ids = new Set(entries.map(e => e.row.id));
+    const fits = id => entries.find(e => e.m?.series_id === id).m.series_source === 'automatic'
+      || db.prepare('SELECT game_id FROM series_memberships WHERE series_id=?').all(id).every(m => ids.has(m.game_id));
+    let home = [...homes.entries()].filter(([id]) => fits(id)).sort((a, b) => b[1].size - a[1].size)[0]?.[0] || db.prepare('SELECT id FROM series WHERE recognition_key=?').get(series.key)?.id || '';
     const movable = entries.filter(e => !blocked(e.row.id) && !ignored(e.row.id, series.key) && (!e.m || (versionsOnly(e.m) && e.m.source === 'automatic')));
     const inside = entries.filter(e => home && e.m?.series_id === home);
     if (new Set([...inside, ...movable].map(e => e.work.key)).size < 2 || !movable.length) continue;
