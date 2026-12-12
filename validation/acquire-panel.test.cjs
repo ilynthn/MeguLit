@@ -13,16 +13,69 @@ async function finish(jobs) {
   await jobs.running.done;
   return jobs.state().jobs[0];
 }
-test('a failed job exposes its own staging directory locally, never in the diagnostic log',async t=>{
+test('unfinished jobs keep staging directories out of legacy labels and diagnostics',async t=>{
   const root=temp(t);
   const jobs=new Downloads(root,async()=>{throw Error('unexpected error in '+jobs.jobs[0].stage);});
   jobs.start('example','/Story.zip');
   const job=await finish(jobs);
   assert.equal(job.step,'download');
-  assert.equal(job.directory,jobs.jobs[0].stage);
-  assert.equal(fs.readFileSync(path.join(job.directory,'.owner'),'utf8'),job.id);
+  const stage=jobs.jobs[0].stage;
+  assert.equal(fs.readFileSync(path.join(stage,'.owner'),'utf8'),job.id);
+  assert.equal(job.directory,undefined);
   const line=fs.readFileSync(path.join(root,'logs','game-acquire.log'),'utf8');
-  assert.ok(!line.includes(root)&&!line.includes(path.basename(job.directory)));
+  assert.ok(!line.includes(root)&&!line.includes(path.basename(stage)));
+});
+test('legacy storage panel keeps polling with a named, active download during SHA verification',async t=>{
+  const root=temp(t),fast=require('../core/fast-download.cjs');
+  const jobs=new Downloads(root,async()=>({
+    async *list(){yield {name:'Story.zip',path:'/Story.zip',size:5};},
+    async file(){return {size:5,url:'https://example.org/file'};}
+  }));
+  let state;
+  t.mock.method(fast,'download',async options=>{
+    options.onVerify();
+    state=jobs.state();
+    throw Error('HASH_MISMATCH');
+  });
+  jobs.start('example','/Story.zip');
+  await finish(jobs);
+  assert.equal(state.jobs[0].step,'verify');
+  const edge=[process.env.MEGULIT_EDGE,...['ProgramFiles(x86)','ProgramFiles'].map(v=>path.join(process.env[v]||'','Microsoft/Edge/Application/msedge.exe'))];
+  if(edge.some(p=>p&&fs.existsSync(p))){
+    const {startEdge,startWeb}=require('./library-views-perf.cjs');
+    const web=await startWeb();
+    let browser;
+    try {
+      browser=await startEdge(path.join(root,'edge'));
+      await browser.send('Page.navigate',{url:'http://127.0.0.1:'+web.address().port+'/remote-games.js'});
+      const view=await browser.evaluate(`(async()=>{
+        const {openRemoteGames}=await import('/remote-games.js');
+        const state=${JSON.stringify(state)};
+        let polls=0, polled;
+        const again=new Promise(resolve=>{polled=resolve;});
+        const d=await openRemoteGames({locale:'zh',api:async(_,req)=>{
+          if(req.operation==='list')return {libraries:[]};
+          if(++polls===2)polled();
+          return state;
+        }});
+        const row=d.querySelector('.rg-job');
+        const label=row.querySelector('p').firstChild.textContent;
+        const buttons=[...row.querySelectorAll('button')].map(b=>b.textContent);
+        await Promise.race([again,new Promise(resolve=>setTimeout(resolve,2500))]);
+        d.close();
+        return JSON.stringify({label,buttons,polling:polls>1});
+      })()`);
+      assert.deepEqual(JSON.parse(view),{label:'下载中',buttons:['暂停','取消'],polling:true});
+    } finally {await browser?.stop();web.close();}
+  }
+  assert.equal(state.jobs[0].status,'downloading');
+  assert.equal(state.jobs[0].directory,undefined);
+});
+test('7-Zip progress with a password-like filename cannot override an extraction error',()=>{
+  const {archiveError}=require('../core/seven-zip.cjs');
+  const stdout='  35% 1 - encrypted password.txt\r';
+  assert.equal(archiveError({stdout,stderr:'ERROR: CRC Failed'}).message,'HOSTED_FORMAT');
+  assert.equal(archiveError({stdout,stderr:'ERROR: Wrong password'}).message,'HOSTED_PASSWORD');
 });
 test('verification, extraction and library failures retain their step',async t=>{
   const root=temp(t);

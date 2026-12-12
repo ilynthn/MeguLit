@@ -40,7 +40,7 @@ function publicJob(j) {
   const { id, name, status, received, total, reason, gameId } = j;
   const speed=status==='downloading'?Math.round(j.rate||0):0;
   return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null,
-    directory:jobDirectory(j), step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
+    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -290,7 +290,7 @@ class Downloads {
           const since=Date.now(), offset=fast.savedBytes(file.part,remote.size);
           await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
           sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
-          onVerify:()=>{ j.status='verifying'; j.step='verify'; },
+          onVerify:()=>{ j.step='verify'; },
           onProgress:({received}) => { j.status='downloading'; j.step='download'; j.received = completed + received; j.rate=Math.max(0,received-offset)*1000/Math.max(1,Date.now()-since); } });
         }
       }

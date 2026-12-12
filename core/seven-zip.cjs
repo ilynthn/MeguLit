@@ -8,7 +8,8 @@ function archivePassword(site) {
   return require('../services/remote-games/site-index.json').find(s=>s.id===site)?.archivePassword||'';
 }
 function archiveError(e) {
-  const message=[e.code,e.stderr,e.stdout].join(' ');
+  // stdout contains member names from the listing or progress, never diagnostics.
+  const message=[e.code,e.stderr].join(' ');
   if (/ENOSPC|not enough space on the disk|disk (?:is )?full|no space left/i.test(message)) return Error('HOSTED_SPACE');
   if (/missing volume|unexpected end of archive/i.test(message)) return Error('HOSTED_VOLUMES');
   if (/wrong password|password is incorrect|encrypted|enter password/i.test(message)) return Error('HOSTED_PASSWORD');
@@ -27,12 +28,12 @@ async function unpack(command,archive,output,{signal,password,site,check,space,o
   if (typeof pw!=='string'||/[\r\n\0]/.test(pw)) throw Error('HOSTED_PASSWORD');
   const run=async args=>{
     const progress=args[0]==='x' && onProgress;
-    const proc=exec(command,[...args,'-sccUTF-8',progress?'-bsp2':'-bd','-y','--',archive],
+    const proc=exec(command,[...args,'-sccUTF-8','-bse2',...(progress?['-bso0','-bsp1']:['-bd']),'-y','--',archive],
       {windowsHide:true,signal,maxBuffer:16*1024**2});
     if (progress) {
       // 7-Zip writes percentages and carriage returns to the progress stream.
       let tail='';
-      proc.child.stderr.on('data',chunk=>{
+      proc.child.stdout.on('data',chunk=>{
         const text=tail+chunk;
         for (const match of text.matchAll(/(?:^|[\s\b])(\d{1,3})%/g)) onProgress(Number(match[1]));
         tail=text.match(/\d{1,3}$/)?.[0]||'';
