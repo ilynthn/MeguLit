@@ -34,7 +34,7 @@ async function startProcess(file,args,cwd,errorCode,spawnProcess=spawn,env=null)
  child.unref();return state;
 }
 async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=4,timeout=15000,exit,helper=false,helperError='LE_HELPER_FAILED',checkHelperHandoff=false,indirect=false,trace=()=>{},sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- let pid=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
+ let pid=null,started='',pending=null,stable=0,seenProcess=false,exitLogged=false,answered=false,lastError=null;
  let absentAfterHandoff=0,sawWindow=false,absenceStartedAt,cleanExitAt=null;
  const deadline=Date.now()+timeout;
  for(let i=0;i<attempts&&Date.now()<deadline;i++){
@@ -46,9 +46,16 @@ async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=
   const handoffComplete=priorExit?.code===0&&!priorExit.signal;
   let processes;try{processes=await query();answered=true;}catch(error){absentAfterHandoff=0;lastError=error;if(!lastError.logged){trace('process-query-failed',{error:error.message});lastError.logged=true;}if(i+1<attempts)await sleep(interval);continue;}
   const visible=processes.filter(p=>p.visible);
-  if(processes.length&&!seenProcess){seenProcess=true;trace('game-process-seen',{pid:processes[0].pid});}
+  pending=processes[0]||null;
+  if(pending&&!seenProcess){seenProcess=true;trace('game-process-seen',{pid:pending.pid,started:pending.started});}
   const game=visible.find(p=>p.pid===pid)||visible[0];
-  if(game){sawWindow=true;stable=pid===game.pid?stable+1:1;pid=game.pid;if(stable>=stableSamples)return {pid};}
+  if(game){
+   const birth=String(game.started||'');
+   if(!sawWindow&&birth)trace('first-visible-window',{pid:game.pid,started:birth});
+   sawWindow=true;stable=pid===game.pid&&started===birth?stable+1:1;
+   pid=game.pid;started=birth;
+   if(stable>=stableSamples)return started?{pid,started}:{pid};
+  }
   else{pid=null;stable=0;}
   const ended=exit?.();
   if(ended&&!exitLogged){
@@ -71,6 +78,6 @@ async function waitForVisibleGame(query,{attempts=60,interval=250,stableSamples=
  }
  /* Never got a single answer: the game was started, MeguLit just cannot see processes. Let the reader attach on its own. */
  if(!answered&&lastError){trace('process-query-unavailable',{error:lastError.message});return {pid:null,unverified:true};}
- throw Error('GAME_WINDOW_NOT_READY');
+ throw Object.assign(Error('GAME_WINDOW_NOT_READY'),{pendingProcess:pending});
 }
 module.exports={startOutsideJob,outsideJobLauncher,waitForVisibleGame,startProcess};

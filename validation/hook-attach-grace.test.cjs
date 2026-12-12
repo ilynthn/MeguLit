@@ -106,3 +106,37 @@ test('other Win32 errors keep the normal reconnect behavior', () => {
     assert.ok(!r.h.state.hookPermissionNotice);
   } finally { r.h.stop?.(); fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
+
+// The two engine processes can have the same pid. The old bridge is already gone,
+// but its exponential retry delay must not suppress the new game's first line.
+test('#2099 a recycled pid gets a fresh bridge immediately even during backoff', async () => {
+ const r=rig(),configs=[];
+ try {
+  r.h.profile={engine:'tyrano',draw:{roles:true,webUiHide:true}};
+  r.h.attachTextPath({hide(){},drawConfig:cfg=>configs.push(cfg)});
+  r.h.configure(r.h.preferences,r.h.windowState);
+  r.close(1);
+  configs.length=0;
+  r.h.configure(r.h.preferences,{...r.h.windowState,gameStarted:'6393074252169614'});
+  assert.equal(configs.at(-1)?.webUiHide,true);
+  r.say({type:'hookSource',text:'新しい朝が来た。',origin:'live'});
+  assert.equal(r.h.state.hookSource,'新しい朝が来た。');
+  assert.equal(r.launches.length,2);
+ } finally {r.close(0);await r.h.stop();fs.rmSync(r.dir,{recursive:true,force:true});}
+});
+
+test('#2071 bridge failure restores web text before a retry and the same process can resume',async()=>{
+ const r=rig(),visible=[];
+ try {
+  r.h.attachTextPath({hide:on=>visible.push(!on)});
+  assert.equal(visible.at(-1),false);
+  r.say({type:'hookError',hookActive:false,hookMessage:'LunaHook 加载失败'});
+  r.close(1);
+  assert.equal(visible.at(-1),true,'the game must keep drawing during reconnect');
+  r.at(1000);
+  r.say({type:'hookStatus',processAttached:true,hookActive:true});
+  r.say({type:'hookSource',text:'窓を開けた。',origin:'live'});
+  assert.equal(r.h.state.hookSource,'窓を開けた。');
+  assert.equal(visible.at(-1),false);
+ } finally {r.close(0);await r.h.stop();fs.rmSync(r.dir,{recursive:true,force:true});}
+});

@@ -73,7 +73,7 @@ class GalNative {
       cardinalTape.record('gwb',message);
       this.visualEvent(message);
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
-      if(message.type==='readerPointer'||message.type==='hostFrame'||message.type==='readerContext'||message.type==='layerState'||message.type==='layerRaise'){this.onEvent(message);return;}
+      if(message.type==='readerPointer'||message.type==='firstGameFrame'||message.type==='hostFrame'||message.type==='readerContext'||message.type==='layerState'||message.type==='layerRaise'){this.onEvent(message);return;}
       if(message.type==='clientShot'){const pending=this.mediaPending?.get('c'+message.id);if(pending){this.mediaPending.delete('c'+message.id);pending(message);}return;}
       if(message.type==='sceneShot'){const pending=this.mediaPending?.get('s'+message.id);if(pending){this.mediaPending.delete('s'+message.id);pending(message);}return;}
       if(message.type==='rawFrame'){const pending=this.mediaPending?.get('r'+message.id);if(pending){this.mediaPending.delete('r'+message.id);pending(message);}return;}if(message.type==='sceneFrame'||message.type==='sceneProbe'){const key=(message.type==='sceneFrame'?'f':'p')+message.id,pending=this.mediaPending?.get(key);if(pending){this.mediaPending.delete(key);pending(message);}return;}
@@ -194,7 +194,7 @@ class GalNative {
   /* Launcher-style games (a settings window first, then the game window in the same process): when the bound window goes
      away while its process lives on, bind that process again every 1.5 s for 20 s so its next main window is taken. Also
      called when the compositor sees its window close (the reader may still report the old window as bound). */
-  rebindProcess(force=false){if(this.rebinding||this.stopped)return;const pid=Number(this.state.gameProcessId),hwnd=String(this.state.gameHwnd||'');let alive=false;try{process.kill(pid,0);alive=pid>0;}catch{}if(!alive)return;this.rebinding=true;let n=0;const again=()=>{if(this.stopped||++n>13||(this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.rebinding=false;return;}try{process.kill(pid,0);}catch{this.rebinding=false;return;}this.send({type:'bindProcess',pid:String(pid)});setTimeout(again,1500).unref?.();};setTimeout(again,800).unref?.();}
+  rebindProcess(force=false){if(this.rebinding||this.stopped)return;const pid=Number(this.state.gameProcessId),started=String(this.state.gameStarted||''),hwnd=String(this.state.gameHwnd||'');let alive=false;try{process.kill(pid,0);alive=pid>0;}catch{}if(!alive)return;this.rebinding=true;let n=0;const again=()=>{if(this.stopped||Number(this.state.gameProcessId)!==pid||String(this.state.gameStarted||'')!==started||++n>13||(this.state.bound===true&&(!force||String(this.state.gameHwnd||'')!==hwnd))){this.rebinding=false;return;}try{process.kill(pid,0);}catch{this.rebinding=false;return;}this.send({type:'bindProcess',pid:String(pid),started});setTimeout(again,1500).unref?.();};setTimeout(again,800).unref?.();}
   notify(message) { if(this.stopped)return;
     const resized=message.type==='layout'&&message.clientWidth>0&&message.clientHeight>0&&
       (message.clientWidth!==this.state.clientWidth||message.clientHeight!==this.state.clientHeight);

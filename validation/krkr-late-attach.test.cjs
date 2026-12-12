@@ -29,5 +29,15 @@ test('boxes from the start, or no TextRender plugin: left alone',t=>{
  const b=fixture(t,{textRender:false});b.lines(6);assert.equal(b.notes.length,0);
 });
 test('library launches mark their process for the check',()=>{
- assert.match(fs.readFileSync(path.join(__dirname,'..','services','runtime.cjs'),'utf8'),/bindLaunched\(pid\)\{[^}]*h\.launchedPid=Number\(pid\)/);
+ assert.match(fs.readFileSync(path.join(__dirname,'..','services','runtime.cjs'),'utf8'),/bindLaunched\(pid,started\)\{[^}]*h\.launchedPid=Number\(pid\)/);
+});
+
+test('#2099 starting the next game revokes delayed binds from the previous launch',t=>{
+ const {Runtime}=require('../services/runtime.cjs'),sent=[];
+ t.mock.timers.enable({apis:['setTimeout']});
+ const runtime=Object.assign(Object.create(Runtime.prototype),{libraryOnly:()=>false,reader:{selectGame(){},gal:{hooks:{},send:m=>sent.push(m)}}});
+ runtime.prepareGame('old.exe');runtime.bindLaunched(42,'638850000000000001');
+ runtime.prepareGame('new.exe');runtime.bindLaunched(42,'638850000000000002');
+ t.mock.timers.tick(300);
+ assert.deepEqual(sent,[{type:'bindProcess',pid:'42',started:'638850000000000002'}]);
 });

@@ -160,3 +160,57 @@ test('原生：先扫描再让 LunaHook 插钩；隐藏只换这一次 push 的�
  assert.match(draw,/if\(role==R_LINE&&ReplyArea&&vec==ReplyArea\)return 0;/);
  assert.match(read('native/megulithook/selftest/run-siglus-permission.cmd'),/siglusdraw-hide\.cpp[\s\S]*hide32\.exe" \|\| exit \/b 1/);
 });
+
+test('Siglus 1280×720 replay: skip, save/load, clear and revoke individual roles without retiring siblings',async t=>{
+ const S=require('../core/siglus-draw.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const {hook,file,text}=hookIn(t,siglus({draw:{sourceHide:15}}),{names:true});
+ const sent=[],placement=new OverlayPlacement({send:m=>sent.push(m)});
+ placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});
+ hook.emit=m=>{if(m.type==='hookGlyphExtra')placement.extras(hook.state.hookGlyphExtras);};
+ hook.enabled=true;hook.ownTextFn=()=>true;hook.profileInput={folder:null};
+ hook.siglusDraw={pid:hook.gamePid(),folder:null,tracker:new S.SiglusTracker({canvas:[1280,720]})};
+ const show=mask=>{
+  hook.profile=siglus({draw:{sourceHide:mask}});hook.drawSync();
+  const draw=hook.engineDraw;if(draw?.active)draw.transport.flush(draw.cfg);
+  assert.equal(Number(/srcHide=(\d+)/.exec(text()||'')?.[1]||0),mask);
+ };
+ const rows=()=>sent.filter(m=>m.type==='textPlaceExtra').at(-1)?.items||[];
+ const labels=()=>rows().map(r=>r.kind+':'+r.text).sort();
+ const feed=s=>S.receive(hook,'ToMe_DRAWRUN engine=siglus '+s);
+ let serial=0;
+ const run=(role,id,body)=>feed('run='+(++serial)+' role='+role+' id='+id+' n='+body.length+
+  ' x0=0 y0=0 x1='+body.length*24+' y1=24 size=24 color=0 ox=40 oy=462 hid=1 text='+body);
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
+ hook.now=()=>Date.now();
+ const page=({speaker,body})=>{
+  feed('clear id=aa');
+  if(speaker)run('name','name:bb',speaker);
+  run('line','print:aa',body);
+  hook.source({text:body,sourceName:'EmbedSiglus',origin:'live'},'');
+  t.mock.timers.tick(hook.skipKey?20:500);
+  if(!hook.skipKey)assert.equal(hook.lastSource,body);
+  assert.deepEqual(labels(),speaker?['n:'+speaker]:[]);
+ };
+ show(15);
+ const saved={speaker:'春子',body:'「雪が降っているね」'};
+ page(saved);
+ hook.skipHeld(true);
+ for(let i=0;i<24;i++)page({speaker:i%2?'夏子':'',body:'駅まであと'+(i+1)+'分です。'});
+ hook.skipHeld(false);t.mock.timers.tick(500);
+ assert.equal(hook.lastSource,'駅まであと24分です。');
+ t.mock.timers.tick(5000);
+ page(JSON.parse(JSON.stringify(saved)));
+ run('choice','msgsel:cc','駅へ');feed('sel id=01 n=2 box=200,300,400,340 ox=212 oy=308');
+ run('choice','msgsel:cc','家へ');feed('sel id=02 n=2 box=200,360,400,400 ox=212 oy=368');
+ assert.deepEqual(sent.filter(m=>m.type==='placeChoiceBoxes').at(-1).items.map(m=>m.text),['駅へ','家へ']);
+ run('system','print:dd','前の頁');feed('origin id=dd ox=40 oy=220');
+ assert.equal(rows().find(r=>r.kind==='b').rects[0][1],220);
+ assert.equal(hook.lastSource,saved.body,'history must not replace dialogue');
+ assert.deepEqual(labels(),['b:前の頁','n:春子','o:家へ','o:駅へ'].sort());
+ show(11);assert.deepEqual(labels(),['b:前の頁','n:春子'],'choice off clears both click targets');
+ assert.deepEqual(sent.filter(m=>m.type==='placeChoiceBoxes').at(-1).items,[]);
+ show(3);assert.deepEqual(labels(),['n:春子'],'history off');
+ show(0);assert.deepEqual(labels(),[],'last switch off');
+ show(15);page({speaker:'夏子',body:'明日も会おうね。'});
+ await hook.stop();assert.equal(fs.existsSync(file),false,'exit while hiding revokes the control file');
+});
