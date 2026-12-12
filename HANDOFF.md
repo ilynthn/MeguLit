@@ -50,6 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 设置 → 翻译 → 连接设置（API 地址、模型名称、API 密钥）在窄窗口（900/760 宽）下挤压溢出：按卡片宽度改为上下排列 | — | t3/settings-api-key-responsive-layout | 12-13 | 在做 |
 | Codex | 下载面板后端、日文任务汇总与阅读器申请转发 | — | t3/download-panel-backend | 12-12 | 等 CI #2184 |
 | 魚魚棟 · Claude | 设置 → 翻译 → 本地模型重做为两步：先选运行环境（内置 llama.cpp / Ollama / LM Studio / 自定义地址）再选模型；模型清单数据文件（Sakura/GalTransl 各版本量化、显存、提示词格式、许可证），按显存推荐并标能跑/勉强/不够，旧设置自动迁移 | — | t3/local-model-settings-redesign | 12-12 | 等 CI #2181 |
 | 魚魚棟 · Claude | 等级统一为一条成长线：语法页去掉红魔族/魔力/RANK 改用个人主页同一个 Lv 和经验；新经验服务按学习行为加经验（阅读、查词、加词、Anki、五十音、语法等，每日上限防刷），各学习板块、首页、详情页、历史、阅读层升级提示都显示同一等级，新增「成长」页 | — | t3/unify-learning-levels | 12-12 | 在做 |
