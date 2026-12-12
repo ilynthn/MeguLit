@@ -58,6 +58,8 @@ const W = {
     more: n => `其他版本和量化（${n}）`, less: '收起', source: '下载源', mirror: '国内镜像',
     runtimeMissing: mb => `还没装 llama.cpp 运行库（约 ${mb} MB），下载模型时会一起装好。`, runtimeDownloading: p => `正在下载 llama.cpp 运行库 ${p}%`,
     placement: (p, k, fell) => `运行方式：${p.ngl >= 99 ? '全部放在显卡上' : p.ngl > 0 ? `显卡放 ${p.ngl}${p.layers ? '/' + p.layers : ''} 层，其余放内存` : '只用 CPU'}，窗口 ${k}${fell ? '（显存或内存不够，按较小的设置启动）' : ''}`,
+    own: '用你自己运行的服务',
+    external: '这台电脑上 MeguLit 不自带 llama.cpp 服务：请自己运行 llama.cpp 或 Sakura 服务，在下面的连接设置里填它的地址和模型名。',
     detectFailed: '读不到这台电脑的显卡，下面的显存要求供参考。',
     suitable: '适合日译中', others: '其他模型', manual: '手动填写模型名', manualHint: '服务里的模型名，例如 sakura-14b',
     none: '这个服务里还没有模型。', noSuitable: '还没有日译中专用的模型。按你的显卡推荐：', copy: '复制', copied: '已复制',
@@ -82,6 +84,8 @@ const W = {
     more: n => `Other versions and quantizations (${n})`, less: 'Fewer', source: 'Download from', mirror: 'China mirror',
     runtimeMissing: mb => `The llama.cpp runtime (about ${mb} MB) is not installed yet; it comes with the first model you download.`, runtimeDownloading: p => `Downloading the llama.cpp runtime ${p}%`,
     placement: (p, k, fell) => `Running ${p.ngl >= 99 ? 'entirely on the graphics card' : p.ngl > 0 ? `${p.ngl}${p.layers ? ' of ' + p.layers : ''} layers on the graphics card, the rest in memory` : 'CPU only'}, ${k} window${fell ? ' (not enough memory for the first choice; started with less)' : ''}`,
+    own: 'Your own server',
+    external: 'MeguLit does not bring its own llama.cpp server on this computer: run a llama.cpp or Sakura server yourself and enter its address and model name under Connection below.',
     detectFailed: 'Could not read this computer\'s graphics card; the video memory figures below are a guide.',
     suitable: 'Made for Japanese → Chinese', others: 'Other models', manual: 'Type a model name', manualHint: 'The name the server uses, such as sakura-14b',
     none: 'This server has no models yet.', noSuitable: 'No model made for Japanese → Chinese yet. For your card:', copy: 'Copy', copied: 'Copied',
@@ -106,6 +110,8 @@ const W = {
     more: n => `ほかの版・量子化（${n}）`, less: '閉じる', source: '取得元', mirror: '中国ミラー',
     runtimeMissing: mb => `llama.cpp ランタイム（約 ${mb} MB）は未導入です。最初のモデルと一緒に導入します。`, runtimeDownloading: p => `llama.cpp ランタイムを取得中 ${p}%`,
     placement: (p, k, fell) => `実行方法：${p.ngl >= 99 ? 'すべてグラフィックカード' : p.ngl > 0 ? `グラフィックカードに ${p.ngl}${p.layers ? '/' + p.layers : ''} 層、残りはメモリ` : 'CPU のみ'}、コンテキスト長 ${k}${fell ? '（メモリが足りないため小さい設定で起動）' : ''}`,
+    own: '自分で起動したサーバー',
+    external: 'このパソコンでは MeguLit は llama.cpp サーバーを内蔵していません。llama.cpp か Sakura のサーバーを自分で起動し、下の接続設定にアドレスとモデル名を入力してください。',
     detectFailed: 'このパソコンのグラフィックカードを読み取れません。下の VRAM の目安を参考にしてください。',
     suitable: '日中翻訳向け', others: 'その他のモデル', manual: 'モデル名を入力', manualHint: 'サーバー側のモデル名（例：sakura-14b）',
     none: 'このサーバーにはまだモデルがありません。', noSuitable: '日中翻訳向けのモデルがまだありません。お使いの GPU には：', copy: 'コピー', copied: 'コピーしました',
@@ -154,7 +160,7 @@ export function runtimeRows(found) {
   return { suitable: order(rows.filter(r => r.template)), others: order(rows.filter(r => !r.template)) };
 }
 
-export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast = () => {}, providers = {}, save, onChange = () => {} }) {
+export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast = () => {}, providers = {}, save, onChange = () => {}, onStatus = () => {} }) {
   const w = W[locale] || W.zh, tx = v => (v && (v[locale] || v.zh)) || '';
   const provider = form.elements.namedItem('provider'), model = form.elements.namedItem('model'), base = form.elements.namedItem('baseUrl'), prompt = form.elements.namedItem('localPrompt');
   let status = null, advice = null, adviceAsked = false, adviceLoading = false, found = null, foundFor = '', checking = false, more = false, pendingUse = '', timer = 0, gone = false, ask = 0;
@@ -170,7 +176,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   /* ---------- reading ---------- */
   async function refreshStatus() {
     try { status = await api('model_status'); } catch { status = null; }
-    if (!gone) paint();
+    if (!gone) { onStatus(status); paint(); }
     if (!gone && pendingUse && status?.models?.some(m => m.id === pendingUse && m.installed)) { const id = pendingUse; pendingUse = ''; useBuiltin(id); }
   }
   async function loadAdvice(fresh = false) {
@@ -279,6 +285,7 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
   function headState(r) {
     if (r === 'builtin') {
       const s = status?.runtime;
+      if (s?.external) return ['off', w.own];
       if (s?.starting) return ['busy', w.starting];
       if (s?.running) return ['on', [w.running, w.port(portOf(base?.value || '') || '8080'), s.model ? w.loaded(s.model) : ''].filter(Boolean).join(' · ')];
       return ['off', w.idle];
@@ -301,8 +308,10 @@ export function mountLocalPicker({ form, panel, locale = 'zh', esc, api, toast =
     const s = status?.runtime;
     $('.lm-tools').innerHTML = (r === 'builtin' && s && !s.external ? (s.running ? `<button type="button" class="lm-btn" data-act="stop">${esc(w.stop)}</button>` : `<button type="button" class="lm-btn" data-act="start"${!s.installed || !(status.models || []).some(m => m.installed) || s.starting ? ' disabled' : ''}>${esc(w.start)}</button>`) : '')
       + `<button type="button" class="lm-btn" data-act="detect"${checking ? ' disabled' : ''}>${esc(checking ? w.detecting : w.detect)}</button>`;
-    $('.lm-foot').hidden = r !== 'builtin';
+    $('.lm-foot').hidden = r !== 'builtin' || !!s?.external;
     const hint = $('.lm-hint'), body = $('.lm-body');
+    /* macOS: no llama-server of MeguLit's own (core/local-llm.cjs external); the server is the user's, typed in below */
+    if (r === 'builtin' && s?.external) { hint.textContent = w.external; hint.dataset.tone = ''; body.innerHTML = ''; return; }
     if (r === 'builtin') {
       if (!adviceAsked) loadAdvice(false);
       hint.textContent = advice ? tx(advice.headline) || tx(advice.reason) : adviceLoading ? w.detecting : adviceAsked ? w.detectFailed : '';

@@ -106,7 +106,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
     so its radios belong to no form (form=) and its events stay out of autosave. */
  const panel=document.createElement('section');panel.className='local-models';panel.hidden=true;
  const row=name=>form.elements.namedItem(name)?.closest('.settings-row');const addressNote=document.createElement('small');addressNote.className='settings-help';
-  const baseHelp=row('baseUrl').querySelector('.setting-description .settings-help'),cloudHelp=baseHelp?.textContent||'';let cloudHint=null;
+  const baseHelp=row('baseUrl').querySelector('.setting-description .settings-help'),cloudHelp=baseHelp?.textContent||'';let cloudHint=null,external=false;
   row('baseUrl').querySelector('.setting-description').append(addressNote);
  /* 2026-11-21 模型名: known names of the engine as a datalist; the field stays free text and a saved name is kept */
  const modelList=document.createElement('datalist');modelList.id='megulit-model-list';model.after(modelList);model.setAttribute('list',modelList.id);
@@ -156,7 +156,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl)||!!meta.runtime&&!base.value;addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
    ja:'既定の URL を自動入力しています。通常は変更不要です'})[locale]:({zh:'当前使用自定义地址',en:'Using a custom URL',ja:'カスタム URL を使用中'})[locale];const mt=['google','microsoft','bing','deepl',
    'baiduapi','youdaoapi','tencentapi','aliyunapi','caiyunapi','xiaoniu','googleapi','yandexapi'].includes(provider.value);
-  const runtime=meta.runtime||null,elsewhere=runtime==='builtin'&&!isDefault&&!!base.value,where=runtime&&LOCAL_ADDRESS[runtime];
+  const runtime=meta.runtime||null,elsewhere=runtime==='builtin'&&(external||!isDefault&&!!base.value),where=runtime&&LOCAL_ADDRESS[runtime];
   /* the cloud placeholder comes from web/settings-fold.js once the field is drawn; it is put back for a hosted engine */
   if(where){if(cloudHint===null)cloudHint=base.placeholder;base.placeholder=where.hint[locale]||where.hint.zh;if(baseHelp)baseHelp.textContent=where.help[locale]||where.help.zh;}
   else{if(cloudHint!==null)base.placeholder=cloudHint;if(baseHelp)baseHelp.textContent=cloudHelp;}
@@ -188,7 +188,9 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  let picker=null,gone=false;
  import('./local-model-picker.js').then(({mountLocalPicker,runtimeState,RUNTIME_STATE})=>{if(gone||!panel.isConnected)return;
   picker=mountLocalPicker({form,panel,locale,esc,api,toast,providers:data.providers||{},save:saveCurrent,onChange:(runtime,found)=>{
-   const tag=content.querySelector('.tr-card[data-runtime="'+runtime+'"] .tr-card-tag'),state=runtimeState(runtime,found);if(tag&&state)tag.textContent=RUNTIME_STATE[state][locale]||RUNTIME_STATE[state].zh;}});}).catch(()=>{});
+   const tag=content.querySelector('.tr-card[data-runtime="'+runtime+'"] .tr-card-tag'),state=runtimeState(runtime,found);if(tag&&state)tag.textContent=RUNTIME_STATE[state][locale]||RUNTIME_STATE[state].zh;},
+   /* macOS: MeguLit runs no llama-server of its own, so the built-in engines take the user's server and model like an address elsewhere */
+   onStatus:status=>{const now=!!status?.runtime?.external;if(now===external)return;external=now;const tag=content.querySelector('.tr-card[data-runtime=builtin] .tr-card-tag');if(tag)tag.textContent=now?'':RUNTIME_STATE.bundled[locale]||RUNTIME_STATE.bundled.zh;apply(false);}});}).catch(()=>{});
  const samples=memorySamples(lang=>api('game_memory_preview',{lang}));
  mountContextEstimate({form,row:row('contextLines'),locale,esc,providers:data.providers||{},localTokens:data.contextLocalTokens||1500,meter:data.contextMeter,samples});
  mountMemoryPreview({form,row:row('memoryTokens'),locale,esc,samples,providers:data.providers||{}});
