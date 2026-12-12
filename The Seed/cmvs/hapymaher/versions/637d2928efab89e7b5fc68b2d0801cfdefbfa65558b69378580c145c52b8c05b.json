@@ -1,0 +1,40 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "637d2928efab89e7b5fc68b2d0801cfdefbfa65558b69378580c145c52b8c05b",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "draw": {
+   "cmvsMessage": false,
+   "cmvsChoiceText": null,
+   "engineTable": {
+    "engine": "cmvs",
+    "logObject": 0,
+    "logRect": [
+     1280,
+     720,
+     592,
+     620
+    ],
+    "logGrid": [
+     25,
+     30,
+     35,
+     104,
+     6,
+     2
+    ]
+   }
+  }
+ },
+ "exe": "cmvs64.exe",
+ "engine": "cmvs",
+ "issuedAt": "",
+ "prints": {
+  "exe": "637d2928efab89e7b5fc68b2d0801cfdefbfa65558b69378580c145c52b8c05b",
+  "head": "7ddf681695d5ec308f604e3fb8777bafc2dbd91b8f3274ccd855978aa05d9d56",
+  "pe": "3.2.3020.0@510addc5"
+ },
+ "rev": 1
+}

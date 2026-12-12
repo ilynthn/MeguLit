@@ -7,7 +7,7 @@
    the app (services/auto-profile-feed.cjs). validation/profile-domains.test.cjs fails when a key of defaults.cjs has no domain.
    Kinds: enum (the listed values), bool, number [min,max] (nullable when listed), rect {x,y,w,h[,client]}, regexList (RegExp
    sources with flags 'u': no backreferences, no nested quantifiers, bounded size). */
-const LAYER_ROLE=/^(?:auto|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
+const LAYER_ROLE=/^(?:auto(?:-name|-choice)?|[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe))$/;
 const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
@@ -108,23 +108,47 @@ const DOMAINS={
  'draw.cmvsInput':{bool:true,layer:'version'},
  'draw.softpalMessage':{bool:true},
  'draw.cmvsMessage':{bool:true},
+ 'draw.cmvsName':{bool:true},
+ 'draw.cmvsChoice':{bool:true},
+ 'draw.cmvsBacklog':{bool:true},
  'draw.cmvsChoiceText':{number:[0,11],nullable:true,int:true},
  'draw.majiroMessage':{bool:true},
+ 'draw.majiroName':{bool:true},
+ 'draw.majiroChoice':{bool:true},
+ 'draw.majiroBacklog':{bool:true},
  'draw.fvpInput':{bool:true,layer:'version'},
  'draw.minoriInput':{bool:true,layer:'version'},
  'draw.spikechunsoftInput':{bool:true,layer:'version'},
  'draw.kemcoSprites':{bool:true,layer:'version'},
  'draw.unityUiHide':{bool:true},
  'draw.unityNameHide':{bool:true},
+ 'draw.yuzuTextTitles':{titleIds:true},
+ 'draw.yuzuNameTitles':{titleIds:true},
+ 'draw.yuzuChoiceTitles':{titleIds:true},
  'draw.unityChoiceHide':{bool:true},
  'draw.unityBacklog':{bool:true},
  'draw.hideNames':{bool:true},
+ 'draw.krkrLinkHide':{bool:true},
+ 'draw.krkrBacklog':{bool:true},
  'draw.backlogSignal':{bool:true},
  'draw.tyranoBacklog':{bool:true},
  'draw.webUiHide':{bool:true},
+ 'draw.webNameHide':{bool:true},
+ 'draw.webChoiceHide':{bool:true},
+ 'draw.rpgmBacklog':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
+ 'draw.yurisName':{bool:true,layer:'version'},
+ 'draw.yurisChoice':{bool:true,layer:'version'},
+ 'draw.yurisBacklog':{bool:true,layer:'version'},
+ 'draw.realliveBacklog':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},
+ 'draw.nscripterBody':{bool:true},
+ 'draw.nscripterChoice':{bool:true},
+ 'draw.nscripterBacklog':{bool:true},
  'draw.embedAll':{bool:true},
+ 'draw.renpyNameHide':{bool:true},
+ 'draw.renpyChoiceHide':{bool:true},
+ 'draw.renpyBacklog':{bool:true},
  'draw.sourceHide':{number:[0,15],int:true,layer:'version'},
  'draw.sourceHideProbe':{bool:true,layer:'version'},
  'draw.engineTable':{engineTable:true,nullable:true,layer:'version'},
@@ -218,6 +242,7 @@ function okValue(d,v){
  if(d.partLabels)return plain(v)&&Object.keys(v).length>=1&&Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>(k==='.'||/^[^\/:*?"<>|]{1,64}$/.test(k)&&k!=='..')&&typeof x==='string'&&x.trim()&&x.length<=40);
  /* draw.engineTable: one exe's engine data, such as module offsets and managed method names. */
  if(d.engineTable)return plain(v)&&/^[a-z0-9]{1,16}$/.test(String(v.engine||''))&&Object.keys(v).length<=32&&Object.entries(v).every(([k,x])=>/^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)&&((k==='catalogLabels'&&v.engine==='naninovel'&&catalogLabels(x))||(k==='assemblySha256'&&typeof x==='string'&&/^[0-9a-f]{64}$/.test(x))||tableValue(x)||Array.isArray(x)&&x.length<=8&&x.every(tableValue)));
+ if(d.titleIds)return Array.isArray(v)&&v.length<=64&&v.every(s=>typeof s==='string'&&/^[A-F0-9]{16}$/.test(s));
  if(d.regexList)return Array.isArray(v)&&v.length<=d.regexList.max&&v.every(s=>safeRegex(s,d.regexList.chars));
  /* draw.layerRoles: "auto", or "<layer ids>=<role>" in the grammar the engine side reads (native/megulithook/ArtemisTags.h Roles) */
  if(d.layerRoles)return Array.isArray(v)&&v.length<=16&&v.every(s=>typeof s==='string'&&LAYER_ROLE.test(s));

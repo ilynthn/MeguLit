@@ -35,7 +35,8 @@ class OverlayPlacement {
     const size = state?.layout?.clientWidth ? state.layout : state;
     if (this.scriptLine && (preferences?.hookHide === false || preferences?.hookProfile === 'off' ||
         (size?.clientHeight && Math.abs(size.clientWidth / size.clientHeight - 16 / 9) > .02))) this.endScriptRow();
-    if (size?.clientWidth && size?.clientHeight) this.client = [size.clientWidth, size.clientHeight];
+    const resized = size?.clientWidth && size?.clientHeight && (this.client[0] !== size.clientWidth || this.client[1] !== size.clientHeight);
+    if (resized) this.client = [size.clientWidth, size.clientHeight];
     const on = this.wanted(preferences) && state?.bound === true;
     /* 2026-11-19 (user, 千恋＊万花: "有时候原文还是会出来一下，就一下，然后又没了"; log 11:20:44-48Z: the reader left for 3 s, the engine side
        handed the text back to the game after its 1.6 s, the next line was drawn by the game (hidden=0), the reader came back with that
@@ -47,7 +48,11 @@ class OverlayPlacement {
        the reader is told which game the mode is for; another game starts with no place of its own */
     const game = String(state?.gameProcessId || state?.gameHwnd || '');
     const birth = String(state?.gameStarted || '');
-    if (on === this.on && game === this.game && birth === this.birth) return;
+    if (on === this.on && game === this.game && birth === this.birth) {
+      // A cached surface can move between window and fullscreen without another text draw.
+      if (resized && this.centeredRows) this.extras(this.centeredRows);
+      return;
+    }
     if (this.on) {
       this.stop();
       if (on) this.send({ type: 'textPlaceMode', on: false });
@@ -74,6 +79,11 @@ class OverlayPlacement {
       const rects = rectsToClient(m, this.client[0], this.client[1]);
       const id = String(m.engine || 'path') + ':' + (Number(m.line) || 0);
       const text = flat.join('');
+      if (m.typing === true) {
+        const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
+        if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
+        return;
+      }
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),
@@ -92,7 +102,23 @@ class OverlayPlacement {
           this.send({ type: 'textPlace', clearedFallback: true, text: cleared });
           return;
         }
-        if (this.current?.id === id && !this.current.fallback && this.goneId !== id) { this.goneId = id; this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game'); this.send({ type: 'textPlace', gone: true, text: this.current.text }); this.rowsCleared(id); }
+        if (this.current?.id === id && !this.current.fallback && this.goneId !== id) {
+          this.goneId = id;
+          this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
+          // A closed window can keep the exact same reader sentence until
+          // it is opened again. Retire its hit targets as well as the boxes.
+          this.send({ type: 'textPlace', gone: true, text: this.current.text,
+            ...(m.retire === true && { clearedFallback: true }), ...(this.current.currentOnly && { currentOnly: true }) });
+          this.rowsCleared(id);
+        }
+        return;
+      }
+      // At handoff the first line drawn by the game follows a retired
+      // placement. It needs no rectangles. Keep the reader's Japanese out
+      // while that exact line is already visible, even after hide went off.
+      if (m.restored === true && !m.hidden && text && !rects.length) {
+        if (this.current && this.current.id !== this.goneId) return;
+        this.send({ type: 'textPlace', visible: true, hiding: true, text });
         return;
       }
       if (rects.length !== flat.length) { this.why('count:' + m.line + ':' + rects.length, 'rejected: line ' + (Number(m.line) || 0) + ' has ' + rects.length + ' boxes for ' + flat.length + ' characters'); return; } // one rect per character is the protocol; anything else is not placeable
@@ -140,7 +166,7 @@ class OverlayPlacement {
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else this.engineHidden = true;
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
-      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...style });
+      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
       if (m.engine !== 'gpu') this.rows({ id, text: flat.join(''), rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null });
     }
   }
@@ -340,16 +366,17 @@ class OverlayPlacement {
      own (blank) button. */
   extras(all) {
     if (!this.on) return;
+    this.centeredRows = Object.values(all || {}).some(t => t?.center) ? all : null;
     const items = [];
     for (const t of Object.values(all || {}).sort((p, q) => p.id - q.id)) {
       /* kind b: a row of the game's backlog page the engine left undrawn (placed on the engine's canvas only) */
       if (!t || typeof t.text !== 'string' || !t.text || !(t.kind === 'n' || t.kind === 'o' || t.kind === 'b' && Array.isArray(t.rects))) continue;
       /* a text the engine placed on its own canvas (hook-native glyphExtra 'placed'): the canvas keeps its shape inside the client */
-      const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client) } : this.rectsOf(t, [t.kind]);
+      const { rects } = Array.isArray(t.rects) ? { rects: OverlayPlacement.fromCanvas(t.rects, t.canvas, this.client, t.center) } : this.rectsOf(t, [t.kind]);
       const ok = rects.length > 0 && rects.every(Boolean) && OverlayPlacement.sane(rects, this.client);
-      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok });
+      if (ok && ok.every(Boolean)) items.push({ id: t.id, kind: t.kind, text: t.text, rects: ok, ...(t.cropTop ? { cropTop: t.cropTop } : {}), ...(t.accent ? { accent: t.accent } : {}) });
     }
-    const key = JSON.stringify(items);
+    const key = this.centeredRows ? JSON.stringify([this.client, items]) : JSON.stringify(items);
     if (key === this.extraKey) return; this.extraKey = key;
     this.send({ type: 'textPlaceExtra', items, client: this.client.slice() });
     /* the choices' boxes also feed the reader's choice overlay (ruby + translation under each option) in place of the
@@ -367,6 +394,7 @@ class OverlayPlacement {
     if (!this.on || !Array.isArray(items) || items.length < 2) return;
     const ok = items.map(i => ({ id: 'hidden:' + i.text, kind: 'o', text: i.text, rects: i.rects })).filter(i => Array.isArray(i.rects) && i.rects.length);
     if (ok.length < 2) return;
+    this.centeredRows = null;
     this.extraKey = JSON.stringify(ok); this.send({ type: 'textPlaceExtra', items: ok, client: this.client.slice() }); this.choicesPlaced = true; this.choiceSent = true;
     this.send({ type: 'placeChoiceBoxes', sw: this.client[0], sh: this.client[1], items: ok.map(i => { const r = i.rects; return { text: i.text, x0: Math.round(Math.min(...r.map(v => v[0]))), y0: Math.round(Math.min(...r.map(v => v[1]))), x1: Math.round(Math.max(...r.map(v => v[0] + v[2]))), y1: Math.round(Math.max(...r.map(v => v[1] + v[3]))) }; }) });
     this.why('hchoice:' + ok.length, 'choices from hidden lines no source carried: ' + ok.map(i => i.text).join(' / ').slice(0, 80));
@@ -405,10 +433,15 @@ class OverlayPlacement {
      never as boxes at the client's (or the monitor's) top-left corner. */
   /* canvas boxes [x, y, w, h] -> client boxes: the game scales its canvas evenly and centres it (bars on two sides when the
      client has another shape) */
-  static fromCanvas(rects, canvas, client) {
+  static fromCanvas(rects, canvas, client, center) {
     const [w, h] = Array.isArray(canvas) ? canvas : [0, 0], [cw, ch] = client || [0, 0];
     if (!(w > 0 && h > 0 && cw > 0 && ch > 0)) return [];
-    const k = Math.min(cw / w, ch / h), ox = (cw - w * k) / 2, oy = (ch - h * k) / 2;
+    // A fixed-size surface is copied at 1:1, centered in the display mode.
+    // The fullscreen client may extend below the monitor by a menu/frame margin.
+    const fixed = Array.isArray(center) && Math.min(cw, center[0]) >= w && Math.min(ch, center[1]) >= h;
+    const k = fixed ? 1 : Math.min(cw / w, ch / h);
+    const ox = fixed ? Math.floor((Math.min(cw, center[0]) - w) / 2) : (cw - w * k) / 2;
+    const oy = fixed ? Math.floor((Math.min(ch, center[1]) - h) / 2) : (ch - h * k) / 2;
     return rects.map(r => Array.isArray(r) && r.length >= 4 && r.every(Number.isFinite) ? [ox + r[0] * k, oy + r[1] * k, r[2] * k, r[3] * k] : null);
   }
   static sane(rects, client) {
@@ -491,6 +524,7 @@ class OverlayPlacement {
     this.choiceSent = false;
     this.choicesPlaced = false;
     this.pageKey = '';
+    this.centeredRows = null;
     this.extraKey = '';
     this.lastKey = '';
     this.visibleKey = '';

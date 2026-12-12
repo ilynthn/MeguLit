@@ -157,7 +157,7 @@ OnPush 的快照读取与 Handle、Clear、Frame、FlushIdle 都受观察权限�
   - **drawDialogue / drawDialogue2(font, page, opacity)**：逐字三遍（描边 + 本体）调 **drawGlyph**(纹理, 源 x y w h, 目标 x0 y0 x1 y1, 颜色, 不透明度)，坐标乘引擎自己的缩放（`.rdata` 里的 1.5 → 1920×1080）
   - **提交函数（commit）**：把排版缓冲（字数、u16 字码、每字 16 字节信息）追加进第 page 页。排版缓冲保留了 SC3 控制码当标记：0x8001 名字开始、0x8002 名字结束（排版函数里按这对标记把名字挪到名字框，已在代码里确认）
   - **两个清页函数**：memset 页数组、字数归零
-  - **谁写哪页**（顺着 SC3 指令表 01 0C / 01 12 / 01 14 找到，对照 impacto 的 opcode 表）：Mes → 当前窗口页（台词 + 名字）；**Sel → 第 7 页**（选项，标志字节 = 选项号）；**SysSel → 第 5 + 窗口页**（系统选项）。5 个 exe 完全相同
+  - **谁写哪页**（顺着 SC3 指令表 01 0C / 01 12 / 01 14 找到，对照 impacto 的 opcode 表）：Mes → 当前窗口页（台词 + 名字）；**Sel → 第 7 页**（选项，标志字节 = 选项号）；**SysSel → 第 5 + 窗口页**（系统选项）。5 个 exe 完全相同。内核按版本表区分 Sel 的 `choice` 与 SysSel 的 `menu`，清页也沿用各自的角色和编号前缀，不改变源字可见性
 - 签名（按结构，不按整段字节；`tools/engine-sigs/mages-draw.cjs` 和 `native/megulithook/MagesDrawSig.h` 同一算法）：
   - drawDialogue：`push ebp; mov ebp,esp; sub esp,0C|10; push ebx` 后 24 字节内 `imul r, <页号>, stride`（stride 能整除出 S），紧跟 `cmp dword [r + pages+0xC], 0; je` → 页表地址、步长、字数；必须正好两个，且各有三处 `call X … add esp,2Ch` 指向同一个 X = drawGlyph；第一个 `movss xmm1,[abs]` = 缩放
   - commit：函数头 16 字节内 `cmp [count], eax; jbe`，0x60 内 `movzx edx, word [eax*2+codes]` 和 `mov ecx, info`，函数体里有 stride 和 `inc dword [r + pages+0xC]`；必须正好一个

@@ -166,4 +166,11 @@ function watch({exe,pid,alive,onGame,caption=windowCaption,interval=4000,options
  tick();
  return end;
 }
-module.exports={emulatorOf,gameFromCaption,userDir,cachedTitleId,bootedTitleId,sameGame,config,titleIdOf,gameFile,identify,current,setCurrent,pickRow,installKey,ensureEntry,launchPlan,windowCaption,watch};
+// Look up only the title ID for engine options. Game images and their paths
+// remain in the library, outside the settings response.
+function forOptions(db,game){
+ if(!emulatorOf(game?.executable))return game;
+ const row=db.prepare('SELECT original FROM games WHERE id=?').get(game.id);
+ return {...game,emulatorTitleId:gameOf(row)?.titleId||''};
+}
+module.exports={forOptions,emulatorOf,gameFromCaption,userDir,cachedTitleId,bootedTitleId,sameGame,config,titleIdOf,gameFile,identify,current,setCurrent,pickRow,installKey,ensureEntry,launchPlan,windowCaption,watch};

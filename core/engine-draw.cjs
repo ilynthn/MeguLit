@@ -12,6 +12,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Profiles=require('./profiles/index.cjs');
 const MAX=64;
+const RENPY_ROLES=['renpyNameHide','renpyChoiceHide','renpyBacklog'];
 
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
@@ -20,8 +21,27 @@ const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button
 const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe)$/;
 function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
-/* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
-function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
+/* The CMVS native reader already checks #names and cmvsChoiceText separately.
+   Keep cmvsMessage as the wire token and as the old combined permission. */
+function cmvsMessage(profile){
+ const d=profile?.draw,legacy=d?.cmvsMessage===true,name=legacy||d?.cmvsName===true;
+ const choice=(legacy||d?.cmvsChoice===true)&&Profiles.loadEngine('cmvs').choiceLayout(d);
+ return name||choice?{cmvsMessage:true,...(choice?{cmvsChoiceText:d.cmvsChoiceText}:{}),...(!name?{cmvsChoiceOnly:true}:{})}:{};
+}
+/* Keep the old wire token for old profiles. A DLL that predates the separate
+   grants must not interpret a single grant as permission to hide both. */
+function nscripter(profile){
+ const legacy=Profiles.get(profile,'draw.nscripterText',false)===true;
+ const log=Profiles.get(profile,'draw.nscripterBacklog',false)===true&&Profiles.loadEngine('nscripter').logLayout(profile.draw);
+ if(legacy&&!log)return {nscripterText:true};
+ const roles=(legacy||Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|
+  (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
+ return roles?{nscripterText:true,nscripterRoles:roles}:{};
+}
+function majiroRows(profile){
+ const mask=profile?.engine==='majiro'&&Profiles.loadEngine('majiro').roleMask(profile.draw);
+ return mask?{majiroRows:mask}:{};
+}
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
 function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {
  clear:Profiles.get(profile,'page.reportClear',false)===true,
@@ -30,7 +50,9 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.advhdInput',false)===true?{advhdInput:true}:{}),
  ...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),
  ...(Profiles.get(profile,'draw.majiroMessage',false)===true?{majiroMessage:true}:{}),
+ ...majiroRows(profile),
  ...cmvsMessage(profile),
+ ...(profile?.engine==='cmvs'&&profile.draw?.cmvsBacklog===true&&Profiles.loadEngine('cmvs').logLayout(profile.draw)?{cmvsBacklog:true}:{}),
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
@@ -38,15 +60,22 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
- ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
+ ...nscripter(profile),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
- ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
+ ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
+ ...(Profiles.get(profile,'draw.krkrBacklog',false)===true?{krkrBacklog:true,backlogSignal:true}:
+    Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
+ ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
+ ...(profile?.draw?.yurisName===true&&profile.draw.namePlates===true&&Profiles.loadEngine('yuris').nameLayout(profile.draw)?{yurisName:true}:{}),
+ ...(profile?.draw?.yurisChoice===true&&Profiles.loadEngine('yuris').choiceLayout(profile.draw)?{yurisChoice:true}:{}),
+ ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
+ ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
 };}
@@ -68,6 +97,8 @@ function krkrControlText(cfg){
   +(cfg.advhdInput===true?' advhdInput=1':'')
   +(cfg.cmvsInput===true?' cmvsInput=1':'')
   +(cfg.majiroMessage===true?' majiroMessage=1':'')
+  +(cfg.majiroRows?' majiroRows='+cfg.majiroRows+(cfg.majiroHide===true?' majiroHide=1':''):'')
+  +(cfg.cmvsBacklog===true?' cmvsBacklog=1'+(cfg.cmvsLogHide===true?' cmvsLogHide=1':''):'')
   +(cfg.cmvsMessage===true?' cmvsMessage=1'+(Number.isInteger(cfg.cmvsChoiceText)?' cmvsChoiceText='+cfg.cmvsChoiceText:''):'')
   +(cfg.fvpInput===true?' fvpInput=1':'')
   +(cfg.minoriInput===true?' minoriInput=1':'')
@@ -76,11 +107,17 @@ function krkrControlText(cfg){
   +(cfg.unityBacklog===true?' unityBacklog=1':'')
   +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
-  +(cfg.nscripterText===true?' nscripterText=1':'')
+  +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
+  +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
+  +(cfg.yurisName===true?' yurisName=1':'')
+  +(cfg.yurisChoice===true?' yurisChoice=1':'')
+  +(cfg.yurisKeep===true?' yurisKeep=1':'')
+  +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
+  +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
  ];
  if(cfg.table)lines.push(cfg.table);
@@ -90,14 +127,16 @@ function krkrControlText(cfg){
  /* draw.hideNames: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so a line
     of KiriKiri's alone goes after their #role lines (validation/engine-draw-control-order.test.cjs) */
  if(cfg.hideNames===true)lines.push('#hidename');
+ if(cfg.krkrLinkHide===true)lines.push('#krkrlinks');
  /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
     goes after their #role lines */
- if(cfg.backlogSignal===true)lines.push('#backlog');
+ if(cfg.backlogSignal===true||cfg.krkrBacklog===true)lines.push('#backlog');
+ if(cfg.krkrBacklog===true)lines.push('#krkrhistory');
  /* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs): a line of its own, never a #cfg field (script.inc and the native
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
- if(cfg.names===true)lines.push('#names');
+ if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
  return lines.join('\r\n')+'\r\n';
 }
 class KrkrTransport{
@@ -145,6 +184,12 @@ class EngineDraw{
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
+  if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
+  if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
+  if(c.majiroRows&&this.hiding)c.majiroHide=true;
+  if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
+  if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
+  if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
  setHiding(on){if(this.closed||this.hiding===(on===true))return;this.hiding=on===true;this.setProfile(this.profile);}
@@ -152,8 +197,8 @@ class EngineDraw{
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
-  ||this.cfg.majiroMessage===true
-  ||this.cfg.cmvsMessage===true
+  ||this.cfg.majiroMessage===true||this.cfg.majiroRows>0
+  ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true
@@ -162,10 +207,11 @@ class EngineDraw{
   ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
-  ||this.cfg.yurisMessage===true
+  ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true
+  ||this.cfg.krkrLinkHide===true
   ||this.cfg.backlogSignal===true
-  ||this.cfg.embedAll===true
-  ||this.cfg.sourceHide>0
+  ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
+  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}

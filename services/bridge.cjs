@@ -675,7 +675,8 @@ async function dispatch(request,runtime=null) {
       case 'study_words':return require('./game-detail.cjs').studyWords(db,root);
       /* 2026-12-11 游戏详情 → 引擎开关: the switches this game's engine layer reads, stored as this exe's user layer (services/engine-options.cjs) */
       case 'game_engine_options':case 'game_engine_options_save':{const game=require('./store.cjs').games(db,root).find(g=>g.id===String(request.id));if(!game)throw Error('GAME_NOT_FOUND');
-        const options=require('./engine-options.cjs');return request.action==='game_engine_options'?options.read(root,game):options.save(root,game,request.values);}
+        const options=require('./engine-options.cjs'),target=require('./emulator-games.cjs').forOptions(db,game);
+        return request.action==='game_engine_options'?options.read(root,target):options.save(root,target,request.values);}
       case 'game_detail':await require('./background-games.cjs').foreground();return require('./game-detail.cjs').detail(db,root,String(request.id),request.locale);
       case 'home_lines':return require('./home-lines.cjs').list(db,root,String(request.id),{query:request.query,limit:request.limit});
       case 'home_lines_save':return {chosen:require('./home-lines.cjs').save(root,String(request.id),request.lines)};

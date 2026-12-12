@@ -14,24 +14,49 @@ const SCHEMA=1,KEY=/^[0-9a-f]{64}$/;
 const flag=(key,group='draw')=>({group,read:d=>d[key]===true,write:(on)=>({[key]:on})});
 const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const mask=on?(Number(d.sourceHide)|0)|n:(Number(d.sourceHide)|0)&~n;
  return probe?{sourceHide:mask,sourceHideProbe:mask!==0}:{sourceHide:mask};}});
-const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
-const webUi={read:d=>d.webUiHide===true,write:on=>({roles:on,webUiHide:on})};
+function layers(role){
+ const key='auto-'+role,other=role==='name'?'auto-choice':'auto-name';
+ return {read:d=>d.layerRoles?.some(r=>r==='auto'||r===key)===true,write(on,d){
+  const keep=new Set((d.layerRoles||[]).filter(r=>r!==key));
+  if(keep.delete('auto'))keep.add(other);
+  if(on)keep.add(key);
+  return {layerRoles:[...keep]};
+ }};
+}
+// Preserve the other roles when one part of a legacy combined permission changes.
+function splitGrant(legacy,keys){
+ const enabled=d=>d[legacy]===true&&(legacy!=='webUiHide'||d.roles===true);
+ return key=>({read:d=>d[key]===true||enabled(d),write(on,d){
+  const part={};
+  if(d[legacy]){part[legacy]=false;for(const k of keys)part[k]=d[k]===true||enabled(d);}
+  part[key]=on;return part;
+ }});
+}
+const webUi=splitGrant('webUiHide',['webNameHide','webChoiceHide']);
+const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceHide')],['log',flag(log)]];
+const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
+const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
+const cmvsRole=splitGrant('cmvsMessage',['cmvsName','cmvsChoice']);
+const yuris=Profiles.loadEngine('yuris'),cmvs=Profiles.loadEngine('cmvs'),majiro=Profiles.loadEngine('majiro');
 const ENGINES={
  catsystem2:[['text',flag('messageWindow','placement')]],
  advhd:[['text',flag('messageWindow','placement')]],
- kirikiri:[['name',flag('hideNames')],['log',flag('backlogSignal')]],
- yuris:[['text',flag('yurisMessage')]],
- cmvs:[['name',flag('cmvsMessage')]],
+ kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
+ yuris:[['text',flag('yurisMessage')],['name',flag('yurisName'),yuris.nameLayout],
+  ['choice',flag('yurisChoice'),yuris.choiceLayout],['log',flag('yurisBacklog'),yuris.logLayout]],
+ cmvs:[['name',cmvsRole('cmvsName')],['choice',cmvsRole('cmvsChoice'),cmvs.choiceLayout],['log',flag('cmvsBacklog'),cmvs.logLayout]],
  softpal:[['name',flag('softpalMessage')]],
- majiro:[['text',flag('majiroMessage')]],
- nscripter:[['text',flag('nscripterText')]],
+ majiro:[['text',flag('majiroMessage')],['name',flag('majiroName'),majiro.nameLayout],
+  ['choice',flag('majiroChoice'),majiro.choiceLayout],['log',flag('majiroBacklog'),majiro.logLayout]],
+ nscripter:[['text',nscripterRole('nscripterBody')],['choice',nscripterRole('nscripterChoice')],
+  ['log',flag('nscripterBacklog'),Profiles.loadEngine('nscripter').logLayout]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
- reallive:[['text',bit(1,true)],['name',bit(2,true)]],
- artemis:[['nameChoice',layers],['log',flag('artemisBacklog')]],
+ reallive:[['text',bit(1,true)],['name',bit(2,true)],['log',flag('realliveBacklog'),Profiles.loadEngine('reallive').logLayout]],
+ artemis:[['name',layers('name')],['choice',layers('choice')],['log',flag('artemisBacklog')]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
- rpgmaker:[['nameChoice',webUi]],
- tyrano:[['nameChoice',webUi],['log',flag('tyranoBacklog')]],
- renpy:[['all',flag('embedAll')]]
+ rpgmaker:webOptions('rpgmBacklog'),
+ tyrano:webOptions('tyranoBacklog'),
+ renpy:[['name',renpyRole('renpyNameHide')],['choice',renpyRole('renpyChoiceHide')],['log',renpyRole('renpyBacklog')]]
 };
 /* the name part of a switch acts only while 名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs) */
 const NAMED=new Set(['name','nameChoice','all']);
@@ -48,25 +73,30 @@ function load(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JS
 /* the 'user' layer of this exe for profileFor, or null */
 function layer(root,key){return load(root,key)?.settings||null;}
 
-function engineOf(game){return Profiles.engineId(game.engine);}
+function optionsFor(game){
+ if(require('./emulator-games.cjs').emulatorOf(game.executable))
+  return {engine:'yuzu',list:require('../core/yuzu-placement.cjs').options(game.emulatorTitleId)};
+ const engine=Profiles.engineId(game.engine);
+ return {engine,list:ENGINES[engine]||[]};
+}
 async function keyOf(root,game){return auto.exeKey(root,game.executable);}
 /* the profile this game runs with as far as the library knows (engine layer, built-in Seed of this exe), the user layer on top */
 function effective(game,key,user){return Profiles.profileFor({engine:game.engine,exe:game.executable,title:game.title,exeSha256:key,user:user||undefined});}
 
 function missingWindow(engine,game){return ['advhd','catsystem2'].includes(engine)&&(!game.executable||!Profiles.messageWindow(engine,path.dirname(game.executable)));}
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
-async function read(root,game){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)return {engine,options:[]};
+async function read(root,game){const {engine,list}=optionsFor(game);if(!list.length)return {engine,options:[]};
  if(missingWindow(engine,game))return {engine,options:[],missingWindow:true};
  const key=await keyOf(root,game),profile=effective(game,key,layer(root,key));
- return {engine,options:list.map(([id,rule])=>({id,on:rule.read(profile[rule.group||'draw']),name:NAMED.has(id)}))};}
+ return {engine,options:list.filter(([, ,supported])=>!supported||supported(profile.draw)).map(([id,rule])=>({id,on:rule.read(profile[rule.group||'draw']),name:NAMED.has(id)}))};}
 
 /* values {id: bool}: only this engine's switches; the stored layer keeps its other keys */
-async function save(root,game,values){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length||missingWindow(engine,game))throw Error('ENGINE_OPTIONS_UNSUPPORTED');
+async function save(root,game,values){const {engine,list}=optionsFor(game);if(!list.length||missingWindow(engine,game))throw Error('ENGINE_OPTIONS_UNSUPPORTED');
  const key=await keyOf(root,game);if(!key)throw Error('GAME_NOT_FOUND');
  const stored=load(root,key),settings=structuredClone(stored?.settings||{});
  const profile=effective(game,key,stored?.settings);
- for(const [id,rule] of list){
-  if(typeof values?.[id]!=='boolean')continue;
+ for(const [id,rule,supported] of list){
+  if(typeof values?.[id]!=='boolean'||supported&&!supported(profile.draw))continue;
   const group=rule.group||'draw',current={...profile[group],...settings[group]};
   settings[group]={...settings[group],...rule.write(values[id],current)};
  }

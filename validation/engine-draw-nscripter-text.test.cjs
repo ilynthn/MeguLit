@@ -51,7 +51,7 @@ test('本机有这两个 exe 时：整个文件里也只有这一处，位置同
  let seen=0;
  for(const file of String(process.env.MEGULIT_NSCRIPTER_EXES||'').split(';').filter(Boolean)){
   const buf=fs.readFileSync(file),sha=crypto.createHash('sha256').update(buf).digest('hex'),f=fixture.find(x=>x.sha256===sha);if(!f)continue;
-  const r=T.scanFile(file);assert.equal(r.ok,true,r.reason);const {ok,base,...rest}=r;assert.deepEqual(rest,f.expect);seen++;}
+  const r=T.scanFile(file);assert.equal(r.ok,true,r.reason);const {ok,base,choice,...rest}=r;assert.equal(base,f.base);assert.deepEqual(rest,f.expect);assert.deepEqual(choice,f.choice);seen++;}
  assert.ok(seen>0,'none of the listed files is a fixture build');
 });
 
@@ -80,10 +80,45 @@ test('JS 与原生是同一套：指令集、表长、注音例程范围', () =>
  assert.match(read('native/megulithook/selftest/run.cmd'),/run-nscripter\.cmd/);
 });
 
+test('NScripter logsp requires an explicit role and a usable sprite. The old grant never hides the backlog',()=>{
+ const t={"engine":"nscripter","show":"29880","glyph":"2a4b6","ruby":"20e20","rubyGlyph":"2121e","logSprite":301};
+ const cfg=(draw,engineTable=t)=>ED.settings(Profiles.profileFor({engine:'nscripter',official:{draw:{engineTable,...draw}}}));
+ assert.equal(require('../core/profiles/defaults.cjs').draw.nscripterBacklog,false);
+ assert.equal(cfg({nscripterText:true}).nscripterRoles,undefined);
+ assert.equal(cfg({nscripterText:true,nscripterBacklog:true}).nscripterRoles,7);
+ assert.equal(cfg({nscripterBody:true,nscripterBacklog:true}).nscripterRoles,5);
+ assert.equal(cfg({nscripterChoice:true,nscripterBacklog:true}).nscripterRoles,6);
+ for(const patch of [{logSprite:-1},{logSprite:1000},{logSprite:'301'},{glyph:'?'},{show:'26340'},{engine:'other'}])
+  assert.equal(cfg({nscripterBacklog:true},{...t,...patch}).nscripterText,undefined);
+});
+
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* not live-checked in the full app for every build yet: off in the kernel and in the NScripter engine layer; the owner switches it
    on per game (the game's diff: draw.nscripterText) for the live test */
 const nsOn=()=>Profiles.profileFor({engine:'nscripter',exe:'Neutral.exe',official:{draw:{nscripterText:true}}});
+test('NScripter 正文开启时菜单先到不抢正文，快进停下仍由阅读层显示。选项转码副本不当成一句正文',()=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const settings=draw=>HookNative.prototype.bridgeProfile.call({profile:Profiles.profileFor({engine:'nscripter',user:{draw}})});
+ const matches=(rules,name)=>rules?.some(rule=>new RegExp(rule).test(name))===true;
+ // A real 2009-05 startup sends a window menu as the sole stream first,
+ // then the text conversion calls, then NScripter's first dialogue piece.
+ const order=['DrawTextExW','TextOutA','MultiByteToWideChar','WideCharToMultiByte','NScripter'];
+ for(const draw of [{nscripterText:true},{nscripterBody:true}]){
+  const cfg=settings(draw);
+  assert.equal(order.find(name=>!matches(cfg.autoSelectSkip,name)),'NScripter');
+  assert.ok(matches(cfg.keepStream,'NScripter'));
+  assert.ok(matches(cfg.skipHidden,'NScripter'));
+  assert.equal(matches(cfg.skipHidden,'ONScripter'),false);
+  assert.equal(matches(cfg.autoSelectSkip,'DrawingText'),false);
+ }
+ for(const draw of [{},{nscripterChoice:true}]){
+  const cfg=settings(draw);
+  assert.equal(matches(cfg.autoSelectSkip,'DrawTextExW'),false);
+  assert.equal(matches(cfg.autoSelectSkip,'WideCharToMultiByte'),!!draw.nscripterChoice);
+  assert.equal(matches(cfg.autoSelectSkip,'MultiByteToWideChar'),!!draw.nscripterChoice);
+  assert.equal(matches(cfg.skipHidden,'NScripter'),false);
+ }
+});
 test('不开键时与 base 一致：NScripter 引擎层默认也关，不写控制文件、不装钩子', () => {
  const ns=Profiles.profileFor({engine:'nscripter',exe:'Neutral.exe'});
  assert.equal(Profiles.get(ns,'draw.nscripterText',false),false);
@@ -92,7 +127,7 @@ test('不开键时与 base 一致：NScripter 引擎层默认也关，不写控�
  /* base cd6c4e30b gave {active:false, writes:[], stops:1} for the same profile */
  assert.equal(draw.active,false);assert.deepEqual(t.writes,[]);assert.equal(t.stops,1);
  assert.equal(require('../core/profiles/engines/nscripter.cjs').settings.draw,undefined,'the engine layer turns nothing on');
- assert.match(read('native/megulithook/NScripterText.h'),/bool want = ReadControl\(&on, &pin, &hide\) && on;/,'no control file line, no hook');
+ assert.match(read('native/megulithook/NScripterText.h'),/bool want = ReadControl\(&on, &pin, &hide, &roles\) && on;/,'no control file line, no hook');
 });
 
 test('开关：内核默认关；打开 draw.nscripterText 后控制文件写 nscripterText=1；别的引擎一字不变', () => {
@@ -120,7 +155,7 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  const install=src.slice(src.indexOf('inline bool Install()'),src.indexOf('inline DWORD WINAPI Watch'));
  assert.equal([...src.matchAll(/\bNewHook\s*\(/g)].length,[...install.matchAll(/\bNewHook\s*\(/g)].length,'NewHook only in Install()');
  assert.equal([...src.matchAll(/\bInstall\s*\(\)/g)].length,2,'declared once, called once');
- assert.match(src,/bool want = ReadControl\(&on, &pin, &hide\) && on;[\s\S]*?Agrees\(pin, F, Base\)[\s\S]*?if \(want && !installed && !failed\)\s*\{\s*installed = Install\(\);/);
+ assert.match(src,/bool want = ReadControl\(&on, &pin, &hide, &roles\) && on;[\s\S]*?Agrees\(pin, F, Base\)[\s\S]*?if \(want && !installed && !failed\)\s*\{\s*installed = Install\(\);/);
  const arm=src.slice(src.indexOf('inline void Arm()',src.indexOf('#else')));
  assert.doesNotMatch(arm,/NewHook|Install\(/,'Arm() (every game) only looks');
  /* the glyph draw hooks go in before the stream: a piece is never answered when its draws could not be left out */
@@ -129,10 +164,14 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  const answer=src.slice(src.indexOf('inline void Answer('),src.indexOf('// right after `mov r32'));
  const blank=answer.slice(answer.indexOf('if (NScripterTextSig::Blank(buffer.data, buffer.size))'),answer.indexOf('// anything but blanks'));
  assert.match(blank,/InterlockedExchange\(&Hidden, 1\)/);assert.doesNotMatch(blank,/s->stack\[1\]\s*=/,'hiding never rewrites the piece');assert.match(blank,/return;\s*\}\s*$/);
- assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*if \(!InterlockedCompareExchange\(&On, 0, 0\)\) return;/,'every piece starts visible');
+ assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*const bool body = InterlockedCompareExchange\(&On, 0, 0\) != 0;\s*if \(!body && !InterlockedCompareExchange\(&LogRead, 0, 0\)\) return;/,'every piece starts visible');
+ assert.match(src,/if \(body\)\s*\{\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\)/,'history alone must never suppress a dialogue glyph');
+ assert.match(src,/const bool observe = want && installed && pin\.logSprite >= 0 && LogSites\.draw;\s*if \(observe && !logTried\)[\s\S]*?logInstalled = InstallLog\(\);/);
+ assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h/);
  /* the ruby routine is shared with the lookback: hidden only when the text routine called it */
  assert.match(src,/from >= F\.show && from < F\.end/);
- assert.match(src,/if \(!\(want && installed\)\) \{ InterlockedExchange\(&Hidden, 0\); InterlockedExchange\(&RubyHidden, 0\); \}/,'switched off: everything is drawn again');
+ assert.match(src,/const bool body = want && installed && \(roles & NScripterTextSig::Body\);/);
+ assert.match(src,/if \(!body \|\| !hide\) \{ InterlockedExchange\(&Hidden, 0\); InterlockedExchange\(&RubyHidden, 0\); \}/,'switched off: everything is drawn again');
  for(const b of ['build-x86.cmd','build-x64.cmd'])assert.match(read('native/megulithook/'+b),/NScripterText\.h NScripterTextSig\.h/);
 });
 
@@ -164,7 +203,7 @@ test('笔位进内核：变成阅读层不用校准就能放的画布位置（ns
  assert.match(read('native/HookBridge.cs'),/StartsWith\("ToMe_NSCRIPTER_POS ",StringComparison\.Ordinal\)\)return s\.Length<=200\?new\{type="hookNscripterPos",line=s\}:null;/);
  const rt=read('native/megulithook/NScripterText.h');
  assert.match(rt,/if \(Int\(p\.tate\)\) return;/,'vertical text says nothing');
- assert.match(rt,/Position\(\(long\)\(t \/ 2\)\);\s*buffer->from/,'the place goes out before the text');
+ assert.match(rt,/if \(body\)\s*\{[^]*?Position\(\(long\)\(t \/ 2\)\);\s*\}\s*buffer->from/,'the dialogue grant sends its place before the text');
 });
 
 /* 2026-12-08 live (うみねこのなく頃に（海猫鸣泣之时）EP1, first round): the first piece 「…………また。」 was drawn by the game. It made the
@@ -201,11 +240,13 @@ test('关掉「隐藏游戏原文」：控制文件不带 nscripterHide=1，这�
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'read',showOriginal:false}),false,'read mode');
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'embed',showOriginal:true}),false,'a calibration measures the original');
  assert.equal(HookNative.nscripterHiding({enabled:false,hookHide:true}),false,'not bound / not replacing');
- assert.match(read('core/hook-native.cjs'),/this\.hidingWanted=HookNative\.nscripterHiding\(\{enabled,hookHide:preferences\.hookHide,hookProfile:preferences\.hookProfile,showOriginal\}\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
+ assert.match(read('core/hook-native.cjs'),/this\.hidingWanted=HookNative\.nscripterHiding\(\{enabled,hookHide:preferences\.hookHide,hookProfile:preferences\.hookProfile,showOriginal,rendererReady\}\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
+ assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,rendererReady:false}),false,'no renderer available for this page');
  const t=recorder(),draw=new ED.EngineDraw({profile:nsOn(),transport:t,hiding:HookNative.nscripterHiding({enabled:true,hookHide:false})});
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n'],'the routine draws: no nscripterHide');draw.stop();
  /* native: an answer that is not blanks hands the piece back to the game */
  const rt=read('native/megulithook/NScripterText.h'),answer=rt.slice(rt.indexOf('inline void Answer('),rt.indexOf('// right after `mov r32'));
+ assert.match(answer.slice(0,answer.indexOf('NScripterTextSig::Blank')),/if \(!InterlockedCompareExchange\(&SourceHide, 0, 0\)\)\s*\{\s*InterlockedExchange\(&Hidden, 0\);\s*return;/,'a late blank answer after undo is ignored');
  assert.match(answer,/return;\s*\}\s*(\/\/[^\n]*\n\s*)*InterlockedExchange\(&Hidden, 0\);\s*\}\s*$/);
 });
 

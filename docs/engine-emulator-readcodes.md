@@ -1,6 +1,6 @@
 # 模拟器读码表（按作品）
 
-本文件由 `node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators` 从固定版本的 LunaHook 各游戏表生成，不要手改；说明见 [engine-emulator-embed.md](engine-emulator-embed.md)。
+本文件由 `node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators` 从固定版本的 LunaHook 各游戏表和 YuzuGuestText.h 的已核实参数生成，不要手改；说明见 [engine-emulator-embed.md](engine-emulator-embed.md)。
 
 「写回」= 隐藏原文时 MeguLit 把这条钩子读到的客户机字符串原地换成等长空白（`native/megulithook/GuestText.h`）；「只读」= 只能读出台词，游戏里的原文藏不掉。状态「未实机」= 只做过静态核对和回放自测；实机验证过的作品记在 engine-emulator-embed.md 的「已验证」表。
 
@@ -195,7 +195,7 @@
 | 9 R.I.P. sequel | 01001010232A2000 | 1.0.0 `800250B0` UTF-8 x2 写回<br>1.0.0 `80018D60` UTF-8 x0 写回<br>1.0.0 `800242C0` UTF-8 x0 写回 | 未实机 |
 | キスベル | 0100BD7015E6C000 | 1.0.0 `8049D958` UTF-8 x1 写回（text） | 未实机 |
 | ピオフィオーレの晩鐘 -Ricordo-  CN | 0100C310110B4000 | 1.0.0 `80015FA0` UTF-8 x2 写回（handlerMsg）<br>1.0.0 `80050D50` UTF-8 x0 写回（handlerName）<br>1.0.0 `8002F430` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002F4F0` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002F540` UTF-8 x0 写回（handlerPrompt） | 未实机 |
-| ピオフィオーレの晩鐘 -Ricordo- | 01005F700DC56000 | 1.0.0 `800141D0` UTF-8 x2 写回（handlerMsg）<br>1.0.0 `8004CE20` UTF-8 x0 写回（handlerName）<br>1.0.0 `8002BE90` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002BF50` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002BFA0` UTF-8 x0 写回（handlerPrompt） | 未实机 |
+| ピオフィオーレの晩鐘 -Ricordo- | 01005F700DC56000 | 1.0.0 `800141D0` UTF-8 x0 写回（handlerMsg）<br>1.0.0 `8004CE20` UTF-8 x2 写回（handlerName）<br>1.0.0 `8002BE90` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002BF50` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `8002BFA0` UTF-8 x0 写回（handlerPrompt） | 未实机 |
 | ピオフィオーレの晩鐘 -Episodio1926- | 01009E30120F4000 | 1.0.0 `80019630` UTF-8 x2 写回（handlerMsg）<br>1.0.0 `8005B7B0` UTF-8 x0 写回（handlerName）<br>1.0.0 `80039230` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `800392F0` UTF-8 x0 写回（handlerPrompt）<br>1.0.0 `80039340` UTF-8 x0 写回（handlerPrompt） | 未实机 |
 | Pokémon Let’s Go, Pikachu! | 010003F003A34000 | 1.0.2 `8067D9FC` UTF-16 x0 写回（Text） | 未实机 |
 | イケメン戦国◆時をかける恋　新たなる出逢い | 01008BE016CE2000 | 1.0.0 `813E4FB4` UTF-16 x0 写回（IL2CPP 字符串对象）（Main Text）<br>1.0.0 `813E4C60` UTF-16 x0 写回（IL2CPP 字符串对象）（Name）<br>1.0.0 `813B5360` UTF-16 x0 写回（IL2CPP 字符串对象）（Choices）<br>1.0.0 `81BAB9AC` UTF-16 x1 写回（IL2CPP 字符串对象）（Info）<br>1.0.1 `812E9A44` UTF-16 x0 写回（IL2CPP 字符串对象）（Main Text）<br>1.0.1 `812E96F0` UTF-16 x0 写回（IL2CPP 字符串对象）（Name） | 未实机 |

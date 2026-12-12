@@ -53,6 +53,59 @@ function rig({tkm=false}={}){
 }
 const nameRects=[[18,402,28,28],[46,402,28,28],[74,402,28,28]],row=(n,i)=>Array.from({length:n},(_,k)=>[524+28*k,322+36*i,28,28]);
 
+test('MV plugin backlog redraw, scroll, clipped row, close and restore use the actual contents bitmap',()=>{
+ const r=rig(),c=r.c;
+ vm.runInContext(`
+ class Window_BackLog extends Window_Base {
+  constructor(){super(0,0,816,624);this.offset=0;}
+  drawRows(){this.drawText('空',0,10);this.drawTextEx(this.offset?'次の頁':'最初の頁',168,10);this.drawTextEx('朝だ',0,60);this.drawTextEx('端',0,-16);}
+  refresh(){this.contents=new Bitmap(780,588);this.contents.label='history';this.contents.clear();this.drawRows();}
+ }
+ var historyWin=new Window_BackLog();
+ SceneManager._scene._backLogWindow=historyWin;SceneManager._scene.children.push(historyWin);
+ `,c);
+ r.api.config({roles:true,rpgmLog:true});r.api.hide(true);r.open();c.historyWin.refresh();r.tick();
+ assert.equal(r.shows('choice'),'はいいいえ');assert.equal(r.shows('name'),'ハルカ');
+ assert.equal(r.shows('history'),'端');
+ assert.deepEqual(r.extras().map(i=>[i.kind,i.text,i.rects[0]]),[['b','空最初の頁',[18,32,28,28]],['b','朝だ',[18,82,28,28]]]);
+ assert.equal(r.extras()[0].rects[1][0],186);
+ for(let i=1;i<=20;i++){c.historyWin.offset=i%2;c.historyWin.refresh();r.tick();assert.deepEqual(r.extras().map(e=>e.text),[i%2?'空次の頁':'空最初の頁','朝だ']);}
+ c.historyWin.visible=false;r.tick();assert.deepEqual(r.extras(),[]);
+ c.historyWin.visible=true;r.tick();assert.equal(r.extras().length,2);
+ r.api.hide(false);r.tick();assert.deepEqual(r.extras(),[]);
+ assert.equal(r.shows('history'),'端空最初の頁朝だ');
+ r.api.hide(true);r.tick();assert.equal(r.extras().length,2);
+ const sprite=c.historyWin._windowContentsSprite,transform=sprite.worldTransform;
+ sprite.worldTransform=null;r.tick();assert.deepEqual(r.extras(),[]);
+ assert.equal(r.shows('history'),'端空最初の頁朝だ');
+ sprite.worldTransform=transform;c.historyWin.refresh();r.tick();assert.equal(r.extras().length,2);
+ r.api.config({roles:true});r.tick();assert.deepEqual(r.extras(),[]);
+ c.historyWin.refresh();r.tick();assert.ok(r.shows('history').includes('空最初の頁朝だ'));
+});
+
+test('RPG Maker name without choices and switching to choices without the name',()=>{
+ const r=rig();r.api.config({roles:true,names:true});r.api.hide(true);r.open();
+ assert.equal(r.shows('name'),'');assert.equal(r.shows('choice'),'はいいいえ');
+ assert.deepEqual(r.extras().map(e=>e.kind),['n']);
+ r.api.config({roles:true,uiHide:true});r.tick();
+ assert.equal(r.shows('name'),'ハルカ');assert.equal(r.shows('choice'),'');
+ assert.deepEqual(r.extras().map(e=>e.kind),['o','o']);
+});
+
+test('role-only profile grants go through HookNative and the page without taking the RPG Maker dialogue',()=>{
+ const Profiles=require('../core/profiles/index.cjs'),r=rig(),path=new W.WebTextPath({port:1});
+ const kernel=Object.assign(Object.create(HookNative.prototype),{enabled:true,preferences:{hookHideNames:false},
+  textPath:path,gamePid:()=>0,profile:Profiles.profileFor({engine:'rpgmaker',user:{draw:{webNameHide:true,webChoiceHide:true,rpgmBacklog:true}}})});
+ kernel.drawSync();
+ assert.deepEqual(path.drawCfg,{roles:true,uiOnly:true,uiHide:true,rpgmLog:true});
+ r.api.config(path.drawCfg);r.api.hide(true);r.say('こんにちは');r.open();
+ assert.equal(r.shows('msg'),'こんにちは');assert.equal(r.shows('name'),'ハルカ');
+ assert.deepEqual(r.extras().map(e=>e.kind),['o','o']);
+ kernel.preferences.hookHideNames=true;kernel.drawSync();r.api.config(path.drawCfg);r.tick();
+ assert.equal(r.shows('name'),'');assert.equal(r.shows('msg'),'こんにちは');
+ assert.deepEqual(r.extras().map(e=>e.kind).sort(),['n','o','o']);
+});
+
 test('hidden original: the name box and the choices draw no glyphs; the reader draws them in place, the choice overlay gets their boxes',()=>{
  const r=rig();r.api.config({roles:true,uiHide:true,names:true});r.api.hide(true);r.say('こんにちは');r.open();
  assert.equal(r.shows('msg'),'','the line itself stays hidden as before');

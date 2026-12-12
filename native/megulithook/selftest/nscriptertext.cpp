@@ -2,6 +2,7 @@
 // NScripterTextSig.h on the fixture windows (two nscr.exe builds): the text routine is found once with the fixture's
 // offsets, near misses are refused; the grammar of a text piece; the control file.
 #include "../NScripterTextSig.h"
+#include "../NScripterLog.h"
 #include "nscriptertext-snippets.h"
 #include <cstdio>
 #include <string>
@@ -156,6 +157,75 @@ int main()
     Check(!hiding("#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n"), "no nscripterHide: only what the bridge blanks");
     Check(!hiding("#cfg nscripterText=0 nscripterHide=1\r\n") && !hiding("#cfg nscripterHide=1\r\n"), "never without nscripterText=1");
     Check(!hiding("#cfg nscripterText=1 nscripterHide=1 nscripterHide=1\r\n") && !hiding("#cfg nscripterText=1 nscripterHide=10\r\n") && !hiding("#cfg nscripterText=1\r\nnscripterHide=1\r\n"), "only the exact token once, on the #cfg line");
+  }
+  const std::string logTable = "#table nscripter show=29880 glyph=2a4b6 ruby=20e20 rubyGlyph=2121e logSprite=301\r\n";
+  Check(control("#cfg nscripterRoles=4 nscripterHide=1\r\n" + logTable) && on,
+        "logsp: take over the history sprite without a body or select grant");
+  {
+    auto role = [&](const std::string &name, const std::string &table) {
+      auto b = Wide("#cfg " + name + " nscripterHide=1\r\n" + table);
+      unsigned roles = 0; bool hide = false;
+      if (!Control(b.data(), b.size(), &on, &pin, &hide, &roles) || !on || !hide || pin.logSprite != 301) return 0u;
+      return roles;
+    };
+    Check(role("nscripterText=1", logTable) == (Body | Options), "the original switch leaves logsp alone");
+    for (unsigned m = 4; m <= 7; m++)
+      Check(role("nscripterRoles=" + std::to_string(m), logTable) == m, "history independent of dialogue and choices");
+    for (const auto *v : {"", "-1", "1000", "30a", "301 logSprite=301"})
+      Check(!control("#cfg nscripterRoles=4\r\n" + logTable.substr(0, logTable.size() - 5) + v + "\r\n") && !on,
+            "reject invalid or repeated decimal sprite id");
+
+    const NScripterLog::Grid g = {100, 35, 30, 46, 28, 28, 20, 10, 800, 600};
+    auto repeat = [](int count) { std::string s; while (count--) s += "\x82\xa0"; return s; };
+    const std::string page = repeat(9) + "\n" + repeat(54) + "\n" + repeat(37);
+    const std::string before = page;
+    NScripterLog::Page result = {};
+    auto plan = [&](const NScripterLog::Grid &grid, const std::string &s) { return NScripterLog::Layout(grid, s.c_str(), (int)s.size(), result); };
+    Check(plan(g, page) && result.count == 6 && result.rows[0].bytes == 18 && result.rows[1].start == 19 &&
+          result.rows[1].bytes == 40 && result.rows[2].start == 59 && result.rows[3].bytes == 28 &&
+          result.rows[4].start == 128 && result.rows[5].bytes == 34 && result.rows[0].y == 51 && result.rows[5].y == 281,
+          "history: three paragraphs, six original rows in the sprite grid");
+    Check(page == before && strlen(result.blank) == page.size() && result.blank[18] == '\n' && result.blank[127] == '\n' &&
+          !memcmp(result.blank + 128, "\x81\x40\x81\x40", 4), "only the drawing argument changes; breaks and the actual log stay intact");
+    Check(plan(g, repeat(20) + "\n" + repeat(1)) && result.count == 2 && result.rows[1].y == 97,
+          "an explicit break after the last cell does not skip another row");
+    Check(plan(g, repeat(1) + "\n\n" + repeat(1)) && result.count == 2 && result.rows[1].y == 143, "an empty row takes space");
+    Check(!plan(g, "-------------") && !plan(g, "\n") && !plan(g, repeat(3) + "\n#") && !plan(g, repeat(2) + "\x82") &&
+          !plan(g, repeat(201)), "leave decoration, incomplete cells, controls and overflow to the game");
+    auto kinsoku = g;
+    kinsoku.noStart = "\x81\x42\x81\x76"; // 。」
+    kinsoku.noEnd = "\x81\x75";           // 「
+    Check(plan(kinsoku, repeat(20) + "\x81\x42" + repeat(32)) && result.count == 3 &&
+          result.rows[0].bytes == 38 && result.rows[1].start == 38 && result.rows[2].bytes == 28,
+          "a full stop moves the previous character and shifts the following wraps");
+    Check(plan(kinsoku, repeat(19) + "\x81\x42\x81\x76") && result.rows[0].bytes == 36 &&
+          plan(kinsoku, repeat(19) + "\x81\x75" + repeat(1)) && result.rows[0].bytes == 38,
+          "keep trailing punctuation together and do not leave an opening quote at the right edge");
+    Check(plan(kinsoku, repeat(20) + "\n\x81\x42") && result.rows[0].bytes == 40,
+          "an explicit break wins over the forbidden-start set");
+    kinsoku.noEnd = "\x82";
+    Check(!plan(kinsoku, page), "an unpaired byte in a custom set leaves the page alone");
+    auto clipped = g; clipped.h = 310;
+    Check(!plan(clipped, page), "a clipped last row prevents hiding the entire page");
+    clipped = g; clipped.pitchY = 0x7fffffff;
+    Check(!plan(clipped, page), "reject an invalid grid before calculating any position");
+  }
+  {
+    auto granted = [&](const std::string &tokens) {
+      auto b = Wide("#cfg " + tokens + " nscripterHide=1\r\n");
+      bool hide = false; unsigned roles = 99;
+      Check(Control(b.data(), b.size(), &on, &pin, &hide, &roles) && (roles != 0) == on && hide == on, "hide only granted roles");
+      return roles;
+    };
+    Check(granted("nscripterRoles=1") == Body && granted("nscripterRoles=2") == Options, "text and choices separately");
+    Check(granted("nscripterText=1") == (Body | Options) && granted("nscripterRoles=3") == (Body | Options), "old and new combined grant");
+    Check(!granted("nscripterText=1 nscripterRoles=1") && !granted("nscripterRoles=2 nscripterRoles=1"), "mixed or repeated grants refused");
+    Check(!granted("nscripterRoles=10") && !granted("nscripterRoles=4") && !granted("nscripterRoles=0"), "invalid grants refused");
+    Check(WholeCells("\x82\xcd\x82\xa2", 4) && !WholeCells("OK", 2) && !WholeCells("\x82\xcd!!", 4) && !WholeCells("\x82\x7f", 2), "do not blank half-width or broken option labels");
+    Check(Fits({600, 450, 40, 30}, 640, 480) && !Fits({601, 450, 40, 30}, 640, 480) && !Fits({600, 451, 40, 30}, 640, 480), "only complete labels on the canvas");
+    Check(!Fits(OptionBox(-1, 2, 6, 0x1000000, 0, 26, 0), 800, 600), "reject bad grid pitch before coordinate multiplication");
+    Check(VisibleHeight(640, 480, 640, 461, 20) == 461 && VisibleHeight(640, 480, 640, 460, 20) == 460, "window menu clips the canvas without zoom");
+    Check(VisibleHeight(640, 480, 640, 461, 0) == 480 && VisibleHeight(640, 480, 800, 461, 20) == 480 && VisibleHeight(640, 480, 640, 360, 20) == 480, "preserve the native canvas for a resized client or no menu");
   }
   printf("NScripter text: %d failure(s)\n", Failures);
   return Failures;

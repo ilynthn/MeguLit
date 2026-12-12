@@ -81,6 +81,7 @@
        (2026-11-15: three attempts lived only in in-place mode and the last one was thinner than the game's.) */
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
     '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
+    'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */
     '#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
@@ -547,23 +548,47 @@
       span.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); b.lookupAt?.({ text, position: Number(span.dataset.megulitChar), rects: (start, end) => { const out = []; for (let i = start; i < end; i++) { const s = at(i); if (s) out.push(s.getBoundingClientRect()); } return out; }, point: { x: e.clientX, y: e.clientY } }); });
     }
   }
+  // An engine can leave the first characters blank before the reader
+  // receives a whole sentence. Keep the prefix out of its text and let
+  // the real sentence take over on the same paint as its tokens arrive.
+  let typing = null, typingTimer = 0;
+  function typePreview(item) {
+    clearTimeout(typingTimer);
+    typing = item;
+    if (item) typingTimer = setTimeout(() => { typing = null; schedule(); }, 1200);
+  }
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
-    const all = extras.items.concat(orphanItems());
-    const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
+    if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
+    // A single dialogue surface can turn pages faster than the sentence stream.
+    // Show that draw only until its own tokens arrive. Never queue a skipped page.
+    const ahead = on && !page && !drawnByGame && line?.currentOnly && !line.cleared && !extras.items.some(i => i.kind === 'b') &&
+      readerLine() !== line.text.replace(/\s/g, '') ? { kind: 'l', text: line.text, rects: line.rects, client: line.client } : null;
+    const preview = (typing || ahead) && !document.body.classList.contains('megulit-gal-zh-only') && !b.textPlaceUsesDialogueArea() ? (typing || ahead) : null;
+    document.body.classList.toggle('megulit-typing', !!preview);
+    const all = preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
+    const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
     if (key === extraKey) return; extraKey = key;
     if (!on || !all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
     if (!layer) { layer = document.createElement('div'); layer.id = 'megulit-place-extras'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); }
-    const ref = document.querySelector('.sentence-window .char-token'), cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
+    const ref = document.querySelector('.sentence-window .char-token') || (preview && target());
+    const cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
     layer.replaceChildren();
     for (const item of all) {
-      const chars = [...item.text].filter(c => !blank(c)), boxes = item.rects.map(item.client ? mapper(item.client) : map);
+      // Some engines measure the spaces too. Keep the complete hit area in the transport.
+      // Only skip a cell when the engine supplied one for every character.
+      const text = [...item.text], chars = text.filter(c => !blank(c));
+      const cells = text.length === item.rects.length ? item.rects.filter((_, i) => !blank(text[i])) : item.rects;
+      const boxes = cells.map(item.client ? mapper(item.client) : map);
       if (!boxes.length || !boxes.every(Boolean)) continue;
       const size = Math.max(6, median(boxes.map(r => r[2])) || median(boxes.map(r => r[3])));
       const group = document.createElement('div'); group.className = 'megulit-place-extra megulit-place-' + (item.kind === 'n' ? 'name' : item.kind === 'l' ? 'line' : item.kind === 'b' ? 'backlog' : 'choice');
       chars.forEach((c, i) => { const r = boxes[i]; if (!r) return; const span = document.createElement('span'); span.textContent = c;
         span.style.cssText = 'position:absolute;left:' + r[0] + 'px;top:' + r[1] + 'px;width:' + r[2] + 'px;height:' + r[3] + 'px;line-height:' + r[3] + 'px;font-size:' + size + 'px;text-align:center;white-space:pre';
         if (cs) for (const p of ['color', 'font-family', 'font-weight', 'text-shadow', '-webkit-text-stroke', 'paint-order']) span.style.setProperty(p, cs.getPropertyValue(p));
+        if (item.kind === 'o' && /^#[0-9a-f]{6}$/.test(item.accent)) span.style.color = item.accent;
+        // Keep the pen and line height when a history row scrolls through the top of its viewport.
+        if (item.kind === 'b' && item.cropTop > 0 && item.cropTop < 1) span.style.clipPath = 'inset(' + (item.cropTop * 100) + '% 0 0)';
         span.dataset.megulitChar = String(i); group.append(span); });
       if (item.kind === 'n' || item.kind === 'b') extraLookup(group, chars.join(''));
       layer.append(group);
@@ -991,6 +1016,7 @@
     appliedOffset = null;
     if (waits.size) flushWaits();
     drawExtras();
+    if (document.body.classList.contains('megulit-typing')) return;
     // A native clear can precede retirement of the reader sentence and its asynchronous translation.
     const cleared = on && page?.engineRows && !page.lines.length && goneText;
     const reader = cleared ? readerLine() : null;
@@ -1007,7 +1033,8 @@
     if (line.cleared) {
       gameDrawn();
       release(true);
-      document.body.classList.toggle('megulit-place-gone', readerLine() === line.text);
+      const shown = readerLine();
+      document.body.classList.toggle('megulit-place-gone', shown === line.text || shown === line.retiredReader);
       return;
     }
     if (line.fallback) {
@@ -1230,9 +1257,15 @@
     schedule();
   };
   b.textPlace = m => {
+    if (m?.typing === true) {
+      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
+      schedule(); return;
+    }
+    if (typing) typePreview(m?.id === typing.id && m?.text && Array.isArray(m.rects) ?
+      { ...typing, text: m.text, rects: m.rects, client: m.client } : null);
     if (m?.clearedFallback) {
       drawnByGame = '';
-      line = { cleared: true, fallback: true, text: [...String(m.text)].filter(c => !blank(c)).join('') };
+      line = { cleared: true, fallback: true, retiredReader: m.currentOnly === true ? readerLine() : null, text: [...String(m.text)].filter(c => !blank(c)).join('') };
       retireBand(line.text);
       schedule(); return;
     }
@@ -1250,8 +1283,8 @@
     if (cur && nt.length > cur.length && nt.endsWith(cur)) { document.body.classList.add('megulit-place-gone'); line = null; schedule(); return; } }
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {
       const text = String(m.text);
-      if (!m.fallback && line && !line.nativeCells && line.text !== text) noteReplaced(line);
-      line = { text, engine: m.engine, frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
+      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
     } schedule(); };
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's
@@ -1282,7 +1315,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { anchor = null; anchorLine = ''; cnBelow = { key: null, below: false }; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; cnBelow = { key: null, below: false }; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

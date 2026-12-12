@@ -10,7 +10,7 @@
                               inside a line) stays ONE unit whose text grows; a new unit starts only when the engine starts
                               the page again (commit from 0, or a clear). The unit's key (page:seq) is the line identity.
      - toChars(unit, opts)    ToMe_CHARS records (docs/engine-draw-protocol.md): the dialogue as role=line, the speaker
-                              as role=name, each choice as role=choice id=C:<n> (Sel) / Y<page>:<n> (SysSel)
+                              as role=name, each choice as role=choice id=C:<n> (Sel) or role=menu id=Y<page>:<n> (SysSel)
    Glyph codes are the SC3 character codes (font sheet cell index); the charset is this exe's (the version layer's
    draw.engineTable.charset: sghd, default, sglbp, sgmde; services/original-engines/mages.cjs has the lists).
    Layout markers kept from SC3 (0x8000 | control): 0x8000 line break, 0x8001 name start, 0x8002 name end / line start,
@@ -74,6 +74,7 @@ class PageTracker{
   }
   return {key:u.page+':'+u.seq,page:u.page,seq:u.seq,role:u.role,cleared:u.cleared,shown:u.shown,name:name.map(g=>g.ch).join(''),nameGlyphs:name,text:plain,glyphs:text,ruby,rubyGlyphs};}
  /* the choices on a Sel / SysSel page: one per flag value (the engine's choice number), in order */
+ selectionRole(page){return page===this.sel?'choice':page>=this.sysSel&&page<this.sel?'menu':null;}
  choices(page){const v=this.view(page);if(!v)return [];const by=new Map();
   for(const g of v.glyphs){if(!by.has(g.flag))by.set(g.flag,[]);by.get(g.flag).push(g);}
   return [...by].map(([n,gs])=>({n,id:(page===this.sel?'C':'Y'+page)+':'+n,text:gs.map(g=>g.ch).join(''),glyphs:gs}));}
@@ -84,8 +85,8 @@ function toChars(tracker,page,{sw=1920,sh=1080,line=0}={}){
  const T=require('./text-paths.cjs'),v=tracker.view(page);if(!v)return [];
  const out=[],box=gs=>{const r=gs.filter(g=>g.rect).map(g=>g.rect);if(!r.length)return null;const x0=Math.min(...r.map(q=>q[0])),y0=Math.min(...r.map(q=>q[1])),x1=Math.max(...r.map(q=>q[0]+q[2])),y1=Math.max(...r.map(q=>q[1]+q[3]));return [x0,y0,x1-x0,y1-y0];};
  const rec=(gs,extra)=>T.formatChars({engine:'mages',line,hidden:false,sw,sh,rects:gs.map(g=>g.rect||[0,0,0,0]),text:gs.map(g=>g.ch).join(''),color:gs[0]?.color||undefined,...extra});
- const isChoice=page===tracker.sel||(page>=tracker.sysSel&&page<tracker.sel);
- if(isChoice){for(const c of tracker.choices(page))out.push(rec(c.glyphs,{role:'choice',id:c.id,box:box(c.glyphs)}));return out;}
+ const role=tracker.selectionRole(page);
+ if(role){for(const c of tracker.choices(page))out.push(rec(c.glyphs,{role,id:c.id,box:box(c.glyphs)}));return out;}
  if(v.nameGlyphs.length)out.push(rec(v.nameGlyphs,{role:'name',id:'N:'+page,box:box(v.nameGlyphs)}));
  if(v.glyphs.length)out.push(T.formatChars({engine:'mages',line,hidden:false,sw,sh,rects:v.glyphs.map(g=>g.rect||[0,0,0,0]),text:v.text,color:v.glyphs[0].color||undefined}));
  return out;
@@ -120,11 +121,11 @@ class MagesLive{
  lineOf(key){if(!this.lines.has(key)){this.lines.set(key,this.next++);if(this.lines.size>256)this.lines.delete(this.lines.keys().next().value);}return this.lines.get(key);}
  /* a drawGlyph run outside the dialogue pages: menu (LanguageBarrier's drawSingleTextLine, inferred) or system */
  glyphRole(site){return this.menu&&site>=this.menu[0]&&site<this.menu[1]?'menu':'system';}
- isChoice(page){return page===this.t.sel||(page>=this.t.sysSel&&page<this.t.sel);}
  rec(o){const T=require('./text-paths.cjs');return T.formatChars({engine:'mages',hidden:false,sw:this.canvas[0],sh:this.canvas[1],viewport:viewport(this.view),...o});}
  /* the page unit `key` left the screen: its line (and name / choices) once more, empty */
  gone(page,key){const out=[],line=this.lineOf(key);
-  if(this.isChoice(page))out.push(this.rec({line,rects:[],text:'',role:'choice',id:(page===this.t.sel?'C':'Y'+page)+':',box:[0,0,0,0]}));
+  const role=this.t.selectionRole(page);
+  if(role)out.push(this.rec({line,rects:[],text:'',role,id:(page===this.t.sel?'C':'Y'+page)+':',box:[0,0,0,0]}));
   else{out.push(this.rec({line,rects:[],text:''}));if(this.sent.get(key+'/name'))out.push(this.rec({line,rects:[],text:'',role:'name',id:'N:',box:[0,0,0,0]}));}
   for(const k of [...this.sent.keys()])if(k===key||k.startsWith(key+'/'))this.sent.delete(k);
   return out;}
@@ -141,8 +142,9 @@ class MagesLive{
   const v=this.t.view(r.page);if(!v||v.key!==this.current.get(r.page))return out;
   const all=[...v.nameGlyphs,...v.glyphs,...v.rubyGlyphs];if(!all.length||all.some(g=>!g.rect))return out; /* boxes still coming */
   const line=this.lineOf(v.key),emit=(k,s)=>{if(this.sent.get(k)!==s){this.sent.set(k,s);out.push(s);}};
-  if(this.isChoice(r.page)){const cs=this.t.choices(r.page);for(const c of cs){const rs=c.glyphs.map(g=>g.rect);const x0=Math.min(...rs.map(q=>q[0])),y0=Math.min(...rs.map(q=>q[1])),x1=Math.max(...rs.map(q=>q[0]+q[2])),y1=Math.max(...rs.map(q=>q[1]+q[3]));
-    emit(v.key+'/'+c.id,this.rec({line,rects:rs,text:c.text,role:'choice',id:c.id,box:[x0,y0,x1-x0,y1-y0],color:c.glyphs[0].color}));}return out;}
+  const role=this.t.selectionRole(r.page);
+  if(role){const cs=this.t.choices(r.page);for(const c of cs){const rs=c.glyphs.map(g=>g.rect);const x0=Math.min(...rs.map(q=>q[0])),y0=Math.min(...rs.map(q=>q[1])),x1=Math.max(...rs.map(q=>q[0]+q[2])),y1=Math.max(...rs.map(q=>q[1]+q[3]));
+    emit(v.key+'/'+c.id,this.rec({line,rects:rs,text:c.text,role,id:c.id,box:[x0,y0,x1-x0,y1-y0],color:c.glyphs[0].color}));}return out;}
   if(v.nameGlyphs.length){const rs=v.nameGlyphs.map(g=>g.rect);const x0=Math.min(...rs.map(q=>q[0])),y0=Math.min(...rs.map(q=>q[1])),x1=Math.max(...rs.map(q=>q[0]+q[2])),y1=Math.max(...rs.map(q=>q[1]+q[3]));
    emit(v.key+'/name',this.rec({line,rects:rs,text:v.name,role:'name',id:'N:'+r.page,box:[x0,y0,x1-x0,y1-y0],color:v.nameGlyphs[0].color}));}
   if(v.glyphs.length)emit(v.key,this.rec({line,rects:v.glyphs.map(g=>g.rect),text:v.text,color:v.glyphs[0].color}));

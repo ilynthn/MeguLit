@@ -158,9 +158,8 @@ static bool LoadKey(const std::string &key){
  unsigned char raw[1024];DWORD got=0;bool ok=ReadFile(h,raw,sizeof raw,&got,nullptr)!=FALSE;CloseHandle(h);
  return ok&&ParseKey(raw,got,key);
 }
-// the glyph loop hook for the message stream's hide only: the control file itself must say yurisMessage=1 (draw.yurisMessage of
-// this build's diff); YurisMessage.h's request (HideWanted) alone never installs it
-static bool HideAsked(){bool asked=false;try{asked=LoadKey("yurisMessage");}catch(...){asked=false;}if(!asked)InterlockedExchange(&HideWanted,0);return asked;}
+// Only roles using the rasterizer need this hook. Observation and HideWanted alone cannot enable hiding.
+static bool HideAsked(){bool asked=false;try{asked=LoadKey("yurisMessage")||LoadKey("yurisChoice")||LoadKey("yurisBacklog");}catch(...){asked=false;}if(!asked)InterlockedExchange(&HideWanted,0);return asked;}
 static bool LoadControl(){return LoadKey("roles");}
 static bool RolesAsked(){
  // Serialize reads with revocation, so a delayed old read cannot re-grant a newer denied epoch.

@@ -171,6 +171,9 @@ namespace
 
   void SpecialHookMajiro(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
+    // Page labels and history use the exact same draw as the current line.
+    if (!hp->user_value && MajiroRows::Piece(context))
+      return buffer->clear();
     DWORD arg3 = context->stack[3]; // text
     buffer->from((LPCSTR)arg3);
     // IsBadReadPtr is not needed for old Majiro game.
@@ -299,6 +302,7 @@ bool InsertMajiro2Hookx()
   hp.address = addr;
   hp.offset = stackoffset(2);
   hp.type = USING_STRING;
+  hp.filter_fun = MajiroRows::Auxiliary;
   return NewHook(hp, "majiro4");
 }
 bool InsertMajiro3Hook()

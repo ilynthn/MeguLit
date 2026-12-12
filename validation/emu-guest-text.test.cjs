@@ -11,6 +11,284 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const blankReply=require('./helpers/blank-reply.cjs');
 const tool=require('../tools/emu-readcode-table.cjs');
 
+test('模拟器已接入的流跟随写回开关，撤销后迟到的答复放行原文，轮询和自带读法保持只读', () => {
+ const text='「もう一度だよ」';
+ const replay=(code,kind)=>blankReply(code,text,false,kind);
+ for(const code of ['EXBSXFN932#1@80058544:JIT:YUZU','EXBSN1@8003EFBA:JIT:VITA3K','EXBSN0@2A7F28:JIT:PCSX2']){
+  const r=replay(code,'writer');
+  assert.deepEqual(r.allowed,[false,true,false,true,false],code);
+  assert.deepEqual(r.native,[true,false,true,false],code+' sync the already selected stream');
+  assert.deepEqual(r.repliesWhenRevoked,['','',''],code+' discard stale replies');
+ }
+ for(const code of ['RS932#@2A7F28:JIT:PCSX2','HSX1@8003EFBA:JIT:VITA3K','HSX1@80058544:JIT:YUZU']){
+  const r=replay(code,'reader');
+  assert.ok(!r.allowed.includes(true)&&!r.native.includes(true),code);
+  assert.deepEqual(r.repliesWhenRevoked,['','','']);
+ }
+});
+
+test('模拟器重连时旧记录不能让尚未确认的流在第一句写入空白', () => {
+ for(const code of ['EXBSXFN932#1@80058544:JIT:YUZU','EXBSN1@8003EFBA:JIT:VITA3K','EXBSN0@2A7F28:JIT:PCSX2']){
+  for(const on of [false,true]){
+   const r=blankReply(code,'「どこに行くの？」',on,'resume');
+   assert.deepEqual(r,{early:false,armed:false},code+' guest permission '+on);
+  }
+ }
+});
+
+test('yuzu 1.0.0 只对核实过的正文和名字修正读参，选项、其它版本和其它作品不变', () => {
+ const row=(address,arg,version='1.0.0',title='01005F700DC56000',reader='0')=>
+  ' {0x'+address+', {CODEC_UTF8, '+arg+', 0, '+reader+', 0, 0x'+title+'ull, "'+version+'"}},';
+ const rows=tool.parse(['emfunctionhooks_1[] = {',
+  row('800141d0',2),row('8004ce20',0),row('8002be90',0),
+  row('800141d0',2,'1.0.1'),row('800141d0',2,undefined,'01005F700DC56001'),
+  row('800141d0',2,undefined,undefined,'custom'),row('800141d0',1),'};'].join('\n'),
+  tool.EMULATORS.yuzu,new Set());
+ assert.deepEqual(rows.map(r=>r.arg),['x0','x2','x0','x2','x2','x2','x1']);
+ assert.match(read('docs/engine-emulator-readcodes.md'),/01005F700DC56000 .*800141D0. UTF-8 x0 .*8004CE20. UTF-8 x2 /);
+});
+
+function switchPlacement(){
+ const {HookNative}=require('../core/hook-native.cjs');
+ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const title='01005F700DC56000',draw={yuzuTextTitles:[title],yuzuNameTitles:[title]};
+ const prefs={hookProfile:'embed',hookHide:true,hookHideNames:true},events=[];
+ const place=new OverlayPlacement({send:m=>events.push(m)});
+ const host=Object.create(HookNative.prototype);
+ Object.assign(host,{profile:{draw},preferences:prefs,state:{},now:()=>0,ownTextFn:()=>true,hidingWanted:true,
+  emit(m){if(m.type==='hookCharRects')place.hook(m);if(m.type==='hookGlyphExtra')place.extras(host.state.hookGlyphExtras);if(m.type==='hookDialog')events.push(m);}});
+ return {host,title,prefs,place,events};
+}
+test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并在下一页分别撤销',()=>{
+ const {host,title,prefs,place,events}=switchPlacement();
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'tn'});
+ const {receive}=require('../core/yuzu-placement.cjs');
+ const box={type:'hookGuestPlace',title,y:352,view:[1280,720,0,22,1280,675]};
+ const body={...box,x:40,role:'t',text:'空が青い空だ',rows:[2,3,1]};
+ const name={...box,x:220,role:'n',text:'アヤ',rows:[2,0,0]};
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ receive(host,body);
+ let line=events.at(-1);
+ assert.equal(line.type,'textPlace');
+ assert.deepEqual(line.rects,[[150,530,32,32],[182,530,32,32],[150,570,32,32],[182,570,32,32],[214,570,32,32],[150,610,32,32]]);
+ receive(host,name);
+ assert.deepEqual(events.at(-1).items[0].rects,[[430,447,30,30],[460,447,30,30]]);
+ const count=events.length;
+ for(const input of [{...body,rows:[6,0,1]},{...body,x:950},{...body,view:[1280,720,10,0,1280,675]},{...body,title:'0100000000000000'}])receive(host,input);
+ assert.equal(events.length,count);
+ prefs.hookHideNames=false;
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'t'});
+ receive(host,name);
+ assert.equal(events.length,count);
+ receive(host,{role:'n',clear:true});
+ assert.deepEqual(events.at(-1).items,[]);
+ receive(host,{role:'t',clear:true});
+ assert.equal(events.at(-1).gone,true);
+ place.configure(prefs,{bound:true,clientWidth:1920,clientHeight:1080});
+ receive(host,{...body,x:220,view:[1920,1080,0,0,1920,1080]});
+ assert.deepEqual(events.at(-1).rects[0],[536,812,51,51]);
+ host.hidingWanted=false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+ host.hidingWanted=true;host.ownTextFn=()=>false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+});
+
+test('yuzu 选项按按钮摆放，高亮不重复，进出回想保留同组，选择完成不残留',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ const view=[1280,720,0,22,1280,675];
+ place.configure(prefs,{bound:true,clientWidth:view[0],clientHeight:view[1]});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{type:'hookGuestPlace',title,view,...m});
+ const label=(x,text,y=2)=>send({role:'o',text,x,y,rows:[text.length,0,0]});
+ const buttons=()=>events.findLast(m=>m.type==='placeChoiceBoxes')?.items||[];
+ const texts=()=>buttons().map(m=>m.text);
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title]?.includes('o')??false,false);
+ host.profile.draw={yuzuChoiceTitles:[title]};
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'o'});
+ host.profile.draw.yuzuChoiceTitles=[];
+ label(0,'選ぶ');
+ assert.deepEqual(buttons(),[]);
+ host.profile.draw.yuzuChoiceTitles=[title];
+ label(1,'…………');label(0,'先に行く');
+ assert.deepEqual(texts(),['先に行く','…………']);
+ const before=buttons();
+ assert.equal(host.state.hookPlacedChoices,true);
+ for(const [i,b] of buttons().entries()){
+  assert.ok(Math.abs((b.x0+b.x1)/2-640)<2);
+  assert.ok(Math.abs((b.y0+b.y1)/2-298-i*100)<2);
+ }
+ const count=events.length;
+ label(0,'先に行く');
+ assert.equal(events.length,count,'focus repaint reuses the button');
+ send({optionVisible:false});send({history:true});
+ assert.deepEqual(buttons(),[]);
+ assert.equal(host.state.hookPlacedChoices,false);
+ label(1,'…………');send({history:false});
+ assert.deepEqual(buttons(),[],'buttons are still hidden by the game');
+ send({optionVisible:true});
+ assert.deepEqual(buttons(),before);
+ send({role:'t',clear:true});send({role:'n',clear:true});
+ assert.deepEqual(buttons(),before,'closing the message window leaves choices visible');
+ send({history:true});send({role:'o',clear:true});send({history:false});
+ assert.deepEqual(buttons(),[]);
+ label(0,'長すぎる選択肢で折り返してしまう');label(0,'進む',5);label(2,'戻る');
+ assert.deepEqual(buttons(),[]);
+ label(0,'読み進む');label(1,'次へ');
+ send({history:true});host.profile.draw={};send({history:false});
+ assert.deepEqual(texts(),['読み進む','次へ'],'history still covers a cached, blanked menu on undo');
+ label(0,'古い応答');
+ assert.deepEqual(texts(),['読み進む','次へ'],'no new placement after undo');
+ send({role:'o',clear:true,x:1,y:2});
+ assert.deepEqual(texts(),['読み進む'],'only the repainted label goes back to the game');
+ send({role:'o',clear:true,x:0,y:2});
+ assert.deepEqual(buttons(),[]);
+});
+
+test('yuzu 进入回想时撤下对白和名字，退出恢复同一页，不复活已清空的旧名字',()=>{
+ const {host,title,prefs:preferences,place,events}=switchPlacement();
+ place.configure(preferences,{bound:true,clientWidth:1280,clientHeight:720});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,m);
+ const box={type:'hookGuestPlace',title,x:40,y:352,view:[1280,720,0,22,1280,675]};
+ const body={...box,role:'t',text:'冬の空。',rows:[4,0,0]};
+ const name={...box,role:'n',text:'紅',rows:[1,0,0]};
+ const history=open=>send({type:'hookGuestPlace',title,history:open});
+ const last=type=>events.findLast(e=>e.type===type);
+ send(body);send(name);
+ const before=last('textPlace'),total=events.length;
+ send({type:'hookGuestPlace',title:'0100000000000000',history:true});
+ assert.equal(events.length,total);
+ history(true);
+ assert.equal(last('textPlace')?.gone,true);
+ assert.equal(last('textPlace').clearedFallback,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ assert.equal(last('hookDialog')?.visible,false);
+ const hidden=events.length;
+ history(true);assert.equal(events.length,hidden);
+ history(false);
+ assert.equal(last('hookDialog').visible,true);
+ assert.equal(last('textPlace').text,body.text);
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),[name.text]);
+ history(true);
+ send({type:'hookGuestPlace',role:'n',clear:true});
+ history(false);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ assert.equal(last('textPlace').text,body.text);
+ history(true);
+ send({type:'hookGuestPlace',reset:true});
+ history(false);
+ assert.equal(last('hookDialog').visible,true);
+ assert.equal(last('textPlace').gone,true);
+});
+
+test('yuzu 撤销后等待实际重画，旧页进出回想不空白，新页不再接管',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title],'tn');
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{type:'hookGuestPlace',title,x:120,y:352,view:[1280,720,0,22,1280,675],...m});
+ const last=type=>events.findLast(e=>e.type===type);
+ const body={role:'t',text:'冬の空。',rows:[4,0,0]};
+ send(body);send({role:'n',text:'紅',rows:[1,0,0]});
+ const before=last('textPlace');
+ host.profile.draw={};host.hidingWanted=false;
+ assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+ send({history:true});
+ assert.equal(last('textPlace').gone,true);
+ send({history:false});
+ assert.equal(last('textPlace').text,body.text);
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),['紅']);
+ send({role:'t',clear:true});send({role:'n',clear:true});
+ send(body);
+ assert.equal(last('textPlace').gone,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ place.configure({...prefs,hookHide:false},{bound:true,clientWidth:1280,clientHeight:720});
+ send({role:'t',restored:true,text:'次の日。'});
+ assert.deepEqual(last('textPlace'),{type:'textPlace',visible:true,hiding:true,text:'次の日。'});
+});
+
+test('yuzu 快速存读档确认框不留正文和名字热区，取消回原页，读档后不恢复旧页',()=>{
+ const {host,title,place,prefs,events}=switchPlacement();
+ assert.equal(host.bridgeProfile().yuzuTitles?.[title],'tn');
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,{title,x:120,y:352,view:[1280,720,0,22,1280,675],...m});
+ const body={role:'t',text:'春の空。',rows:[4,0,0]};
+ const last=type=>events.findLast(e=>e.type===type);
+ send(body);send({role:'n',text:'紅',rows:[1,0,0]});
+ const before=last('textPlace');
+ assert.equal(before.currentOnly,true,'intermediate pages do not remain as earlier untaken lines');
+ send({confirmation:true});
+ assert.equal(last('textPlace')?.clearedFallback,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ const n=events.length;
+ send({history:true});send({confirmation:false});
+ assert.equal(events.length,n);
+ send({history:false});
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),['紅']);
+ send({confirmation:true});send({role:'t',clear:true});send({role:'n',clear:true});
+ send({...body,text:'夏の海。'});
+ send({confirmation:false});
+ assert.equal(last('textPlace').text,'夏の海。');
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+});
+
+test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来时恢复字框',async()=>{
+ const {host,title,prefs,place,events}=switchPlacement();
+ const {receive}=require('../core/yuzu-placement.cjs');
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ const body={title,role:'t',text:'今は冬。',x:40,y:352,rows:[4,0,0],view:[1280,720,0,22,1280,675]};
+ receive(host,body);
+ for(const history of [true,false,true,false])receive(host,{title,history});
+ const browser=await require('../services/cardinal/cdp.cjs').launch({viewport:{width:1280,height:720}});
+ try{
+  const {page}=browser;
+  await page.evaluate(text=>{
+   document.body.innerHTML='<div class="sentence-window megulit-hook-reader" style="position:fixed"><div class="sentence-text"></div></div>';
+   for(const c of text){
+    const el=document.createElement('span');el.className='char-token';el.textContent=c;
+    document.querySelector('.sentence-text').append(el);
+   }
+   window.__megulitChinese={};
+  },body.text);
+  await page.evaluate(read('web/reader/modules/text-place.js'));
+  const result=await page.evaluate(async messages=>{
+   const b=window.__megulitChinese,result=[];
+   b.textPlaceAnchor(false);
+   for(const m of messages){
+    if(m.type==='textPlaceMode')b.textPlaceMode(m);
+    if(m.type!=='textPlace')continue;
+    b.textPlace(m);
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const tokens=[...document.querySelectorAll('.char-token')];
+    result.push(tokens.filter(t=>{
+     const {left,top,width,height}=t.getBoundingClientRect();
+     return document.elementFromPoint(left+width/2,top+height/2)?.closest('.char-token')===t;
+    }).length);
+   }
+   return result;
+  },events);
+  assert.deepEqual(result,[4,0,4,0,4]);
+ }finally{await browser.close();}
+});
+
+test('yuzu 选项两路只接受显示副本，在首个按钮前单独授权，原命令和其它参数没有写权限',()=>{
+ const {result,trace}=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'options');
+ assert.deepEqual(result,['---','ab-','ab-','---','ab-']);
+ const rows=trace.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)).filter(m=>m.type==='hookGuestPlace');
+ assert.deepEqual(rows.map(m=>m.clear?m.role:m.optionVisible??m.history),['o',false,true,false,true,'o']);
+});
+
+test('yuzu 回想保留上一页，旁白和过场分别清掉名字和整页，只处理当前标题',()=>{
+ const trace=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'window');
+ const rows=trace.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)).filter(m=>m.type==='hookGuestPlace');
+ assert.deepEqual(rows.map(m=>m.clear?m.role:m.history??m.confirmation),[true,false,true,false,'n','t','n']);
+});
+
+test('yuzu 首行前确认独立的正文和名字流，换游戏后旧标题不能继续留白',()=>{
+ const replay=blankReply('EXBVXN0@800141D0:JIT:YUZU','明日、出かけよう。',false,'layout');
+ assert.deepEqual(replay,['tn','tn','-n','t-','--','tn','--','--']);
+});
+
 function checkGuestReply(code){
  const line='「おはようございます」';
  assert.deepEqual(blankReply(code,line,true),{immediate:1,replies:['　'.repeat(line.length)]},code);
@@ -112,7 +390,8 @@ test('模拟器写回挂在 source.emulatorGuestWrite 上，默认关：关着�
  assert.deepEqual(D.clean({source:{emulatorGuestWrite:true}}).rejected||[],[],'a layer may turn it on');
  const bridge=read('native/HookBridge.cs');
  assert.match(bridge,/static bool EmulatorStream\(string code\)\{code=code\?\?"";foreach\(var em in new\[\]\{":JIT:YUZU",":JIT:PPSSPP",":JIT:VITA3K",":JIT:PCSX2"\}\)if\(code\.EndsWith\(em,StringComparison\.Ordinal\)\)return true;return false;\}/,'the console emulators only: a PC Unity game (:JIT:UNITY) is untouched');
- assert.match(bridge,/if\(embed&&EmulatorStream\(code\)&&!ProfileEmulatorGuestWrite\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/if\(guestWriter&&!GuestAllowed\(guestSite\)\)\{embed=false;/,'off: an emulator stream is created read-only, so the bridge never switches it to write-back');
+ assert.match(bridge,/return site==null\?ProfileEmulatorGuestWrite:site\.title==GuestTitle&&GuestTitles\.TryGetValue\(site\.title,out roles\)&&\s*roles is string&&\(\(string\)roles\)\.Contains\(site\.role\);/,'a typed row requires both the running title and the explicit role even when generic write-back is on');
  assert.match(bridge,/ProfileEmulatorGuestWrite=d!=null&&d\.TryGetValue\("emulatorGuestWrite",out av\)&&true\.Equals\(av\);/);
  const glue=read('native/megulithook/GuestTextHook.h');
  /* a stream the bridge has not switched on reads and filters exactly as the row did before it was armed: no guest memory written,
@@ -184,5 +463,7 @@ test('yuzu 系没有已知签名的构建：按 Dynarmic 起名函数的格式�
  assert.match(read('docs/engine-emulator-embed.md'),/没有已知签名的构建/);
  /* which title the emulator hook recognised (the boot log call) goes into the diagnostics: without it a run where no text hook
     went in cannot tell "title not recognised" from "the text function has not run yet" */
- assert.match(read('native/HookBridge.cs'),/GameEvent game=\(i,t,v\)=>\{Diagnostic\("game "\+i\+" \| "\+t\+" \| "\+v\);\}/);
+ const bridge=read('native/HookBridge.cs');
+ assert.match(bridge,/GameEvent game=GuestGame;/);
+ assert.match(bridge,/static void GuestGame\(string id,string title,string version\)\{\s*Diagnostic\("game "\+id\+" \| "\+title\+" \| "\+version\);/);
 });

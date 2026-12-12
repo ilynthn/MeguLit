@@ -2,8 +2,8 @@
 // YU-RIS message write-back at the script instruction that ends a message (docs/engine-yuris-embed.md).
 // The original message stays available to the reader. A hide answer blanks its glyphs while the rasterizer
 // is available; otherwise WORD supplies spaces with the engine's matching size codes.
-// Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says yurisMessage=1
-// (draw.yurisMessage of this build's diff); a watcher thread checks it every 2 s. Switched off again, the hook stays in
+// Each role needs its own grant in MeguLit's control file. The watcher checks it every 2 s.
+// Only yurisMessage=1 permits blanking dialogue. Switched off again, the hook stays in
 // place and passes every message through untouched. Builds whose two handlers are not found exactly once are left alone.
 #pragma once
 #include <windows.h>
@@ -14,6 +14,8 @@
 #include "YurisMessageHide.h"
 #include "YurisNamePlate.h"
 #include "YurisBacklog.h"
+#include "YurisLogRows.h"
+#include "YurisChoices.h"
 namespace YurisMessage {
 static YurisMessageSig::Hit Sig;
 static uintptr_t ReturnAt = 0;
@@ -29,13 +31,17 @@ static SRWLOCK HideLock = SRWLOCK_INIT;
 static std::string HideShown; static std::vector<std::string> HideReadings; static bool HideMarks = false;
 // a name plate that is a picture (YurisNamePlate.h): this build's data, the hook at its CG instruction, and the current line's state
 static YurisNamePlate::Config Plate; static uintptr_t HandlerTable = 0, CodeVa = 0, CodeEnd = 0, CgAt = 0; static volatile LONG CgHooked = 0;
-static volatile LONG Covered = 0, Placed = 0; static std::string CoverName; // the line is hidden or written back; the name it starts with
+static volatile LONG Covered = 0, Placed = 0; static std::string CoverName, PlateRow; // the line is hidden or written back; the name it starts with
 static YurisMessageHide::Runs HideRuns;
 // the game's backlog page (YurisBacklog.h): this build's two labels, and whether the page is up
 static YurisBacklog::Config Log; static volatile LONG LogOpen = 0;
+static YurisLogRows::Page Page;
+static YurisChoices::Buttons Choices;
+enum Grants { Body = 1, Backlog = 2, HideLog = 4, Name = 8, Choice = 16, Keep = 32 };
+static volatile LONG Roles = Body, CgOperation = -1;
 
 // The message stream owns the dialogue while it is switched on: the register streams of the same text stay quiet.
-static bool Owns() { return On != 0 && Hooked != 0; }
+static bool Owns() { return On != 0 && Hooked != 0 && (Roles & Body); }
 
 struct Context { char *text, *sizes; int *length, *count; };
 static bool Read(Context *c) {
@@ -47,10 +53,14 @@ static bool Read(Context *c) {
 }
 static void Text(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *) {
   Context c;
-  if (!On || !Read(&c)) return;
+  if ((!On && !Placed && !Choices.Active()) || !Read(&c)) return;
+  Choices.Close();
   InterlockedExchange(&Hiding, 0); // a new message: the one before it is over, this one is hidden only when the host answers so
   InterlockedExchange(&Covered, 0); if (InterlockedExchange(&Placed, 0)) Msg::Log("%s", YurisNamePlate::Gone);
-  buffer->from(c.text, *c.length);
+  PlateRow.clear();
+  if (!On) return; // an old plate or button has left after the user switched the role off
+  if (Roles & Name) CoverName = YurisNamePlate::NameOf(std::string(c.text, *c.length), Codepage == CP_UTF8);
+  if (Roles & Body) buffer->from(c.text, *c.length);
 }
 static size_t RunLength(const unsigned char *ch) {
   size_t n = 0;
@@ -63,8 +73,10 @@ static std::string RunAt(const unsigned char *ch) {
 }
 // Called by the glyph loop hook for every character the engine is about to rasterize: what to draw instead, or null
 static const unsigned char *__cdecl Glyph(const unsigned char *ch) {
-  if (!Hiding) { HideRuns.Reset(); return nullptr; }
-  if (LogOpen) return nullptr; // the backlog page keeps the game's text, the current line's row too
+  if (!On || (Roles & Keep)) return nullptr;
+  if (LogOpen) return Page.Glyph(ch); // never use the dialogue's text to decide what to hide here
+  if ((Roles & Choice) && Choices.Active()) return Choices.Glyph(ch);
+  if (!Hiding || !(Roles & Body)) { HideRuns.Reset(); return nullptr; }
   bool utf8 = Codepage == CP_UTF8;
   AcquireSRWLockShared(&HideLock);
   bool hidden = HideRuns.Hidden(ch, utf8, HideShown, HideReadings, RunAt), marks = HideMarks;
@@ -94,7 +106,7 @@ static int CallAppend() {
 }
 static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
   Context c;
-  if (!On || !Append || !buffer.size || !Read(&c)) return;
+  if (!On || (Roles & Keep) || !(Roles & Body) || !Append || !buffer.size || !Read(&c)) return;
   bool marks = false;
   if (!YurisMessageHide::OnlyBlank((const char *)buffer.data, buffer.size, Codepage == CP_UTF8, &marks, std::string_view(c.text, *c.length))) return;
   if (DrawInstalled && *DrawInstalled) {
@@ -137,8 +149,7 @@ static void Embed(hook_context *, TextBuffer buffer, HookParam *) {
     Msg::Log("YURIS_MESSAGE #%ld bytes=%d->%u chars=%d->%d kept=%d result=%d", k, bytes, (unsigned)n, was, *c.count, keep, result);
 }
 // ---- the options of a choice, read where the script hands them over (GOSUB #="ES.SEL.SET" PSTR1=… PSTR2=…) ----
-// Read only: one text with an option per line on the stream YURISChoice (role 3: other), at the moment the script sets the
-// choice and before anything is drawn. Hiding the option texts waits for the shared name / option channel of the reader.
+// YURISChoice remains a read-only list. Independent placement uses the subsequent button draws.
 static YurisCallSig::Hit Call; static uintptr_t CallAt = 0; static volatile LONG CallHooked = 0;
 static size_t ChoiceUnsafe(char *out, size_t cap) {
   const unsigned char *types = (const unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
@@ -157,40 +168,69 @@ static size_t ChoiceUnsafe(char *out, size_t cap) {
   }
   return n;
 }
-// the backlog page: the GOSUB's label, evaluated, against this build's two labels
-static void LogUnsafe() {
+// Only resolved calls in this version can update the active page or its buttons.
+static void RoleCallUnsafe() {
   const unsigned char *types = (const unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
   size_t limit = Call.typeTable > Call.valueTable && (Call.typeTable - Call.valueTable) / 4 < 256 ? (Call.typeTable - Call.valueTable) / 4 : 256;
   unsigned label = types[0];
   if (!label || label >= limit || !values[label]) return;
   YurisBacklog::Event e = YurisBacklog::At(Log, values[label]);
-  if (e == YurisBacklog::None) return;
-  InterlockedExchange(&LogOpen, e == YurisBacklog::Open ? 1 : 0);
+  if (e == YurisBacklog::None) {
+    if (!LogOpen && (Log.choices || Choices.Active()))
+      Choices.Call(Log, {types, values, (const std::int64_t *)(uintptr_t)Call.intTable, limit}, Call.params, values[label],
+                   Codepage ? Codepage : 932, On && (Roles & Choice) && !(Roles & Keep) && Call.intTable && DrawInstalled && *DrawInstalled);
+    if (LogOpen && Page.Active())
+      Page.Call({types, values, (const std::int64_t *)(uintptr_t)Call.intTable, limit}, Call.params, values[label], (Roles & HideLog) != 0);
+    return;
+  }
+  Page.Close();
+  if (On && e == YurisBacklog::Open && (Roles & HideLog) && Call.intTable && CgHooked && CgOperation == Log.cg && DrawInstalled && *DrawInstalled)
+    Page.Open(Log, Codepage ? Codepage : 932); // Yuris::codepagechecker returns 0 for a Japanese build
+  bool open = e == YurisBacklog::Open;
+  if ((InterlockedExchange(&LogOpen, open ? 1 : 0) != 0) != open) {
+    // The backdrop retains its original CGs. Resume the same rows when ERIS uncovers it.
+    if (Placed && !PlateRow.empty()) Msg::Log("%s", open ? YurisNamePlate::Gone : PlateRow.c_str());
+    Choices.Visible(!open);
+  }
   Msg::Log("%s", YurisBacklog::Line(e));
 }
 static void ChoiceText(hook_context *, HookParam *, TextBuffer *buffer, uintptr_t *split) {
-  if (!On) return;
-  if (Log.on) { __try { LogUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+  if (!On && !Choices.Active()) return;
+  if (Log.on || Log.choices || Choices.Active()) { __try { RoleCallUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+  if (!On || !(Roles & Body) || LogOpen) return;
   static char options[0x1800]; size_t n = 0;
   __try { n = ChoiceUnsafe(options, sizeof options); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
   if (!n) return;
   *split = 3;
   buffer->from(options, n);
 }
-// ---- the name plate picture (YurisNamePlate.h): at CG, its arguments evaluated, while the current line is covered ----
+// ---- the name plate picture and backlog layers, at CG after argument evaluation ----
 static void CgUnsafe() {
   unsigned char *types = (unsigned char *)(uintptr_t)Call.typeTable; const char *const *values = (const char *const *)(uintptr_t)Call.valueTable;
   size_t limit = Call.typeTable > Call.valueTable && (Call.typeTable - Call.valueTable) / 4 < 256 ? (Call.typeTable - Call.valueTable) / 4 : 256;
+  if (LogOpen) {
+    Page.Cg({types, values, (const std::int64_t *)(uintptr_t)Call.intTable, limit});
+    return;
+  }
   std::string file;
-  if (!YurisNamePlate::Take(Plate, types, values, limit, &file)) return;
+  if (!YurisNamePlate::Take(Plate, types, values, limit, &file, false)) return;
+  if (Plate.separate && (CoverName.empty() || CoverName != YurisNamePlate::FileName(file.c_str()))) return;
   std::string name = CoverName.empty() ? YurisNamePlate::FileName(file.c_str()) : CoverName;
-  std::string row = YurisNamePlate::Row(Plate, YurisNamePlate::Utf8(name, Codepage));
+  std::string row = YurisNamePlate::Row(Plate, YurisNamePlate::Utf8(name, Codepage ? Codepage : 932));
   if (row.empty()) return;
+  PlateRow = row;
+  types[Plate.file] = 0;
   InterlockedExchange(&Placed, 1);
   Msg::Log("%s", row.c_str());
 }
 static void CgText(hook_context *, HookParam *, TextBuffer *, uintptr_t *) {
-  if (!On || !Plate.on || !Covered || !Call.typeTable) return;
+  if (!On || !Call.typeTable) return;
+  if (LogOpen) {
+    if (!Page.Active()) return;
+  } else {
+    if (!Plate.on || (Roles & Keep) || (CgHooked && CgOperation != (LONG)Plate.op)) return;
+    if (Plate.separate ? !(Roles & Name) : !(Roles & Body) || !Covered) return;
+  }
   __try { CgUnsafe(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 // The callable copy of WORD's append: the prologue bytes, then a jump to the tail (the argument evaluation in between is skipped).
@@ -227,7 +267,7 @@ static bool FindInImage(uintptr_t base) {
   return false;
 }
 // The real transport is UTF-16LE; only its complete first ASCII `#cfg` line can switch the hook on.
-static bool ParseControl(const unsigned char *raw, size_t bytes) {
+static bool ParseControl(const unsigned char *raw, size_t bytes, int *grants = nullptr) {
   if (bytes < 2) return false;
   size_t at = 0;
   if (raw[0] == 0xff && raw[1] == 0xfe) at = 2; else if (raw[1]) return false;
@@ -241,15 +281,27 @@ static bool ParseControl(const unsigned char *raw, size_t bytes) {
     line += (char)ch;
   }
   if (!complete || line.compare(0, 5, "#cfg ")) return false;
-  int keys = 0; bool on = false;
+  int names = 0, choices = 0; bool name = false, choice = false, keep = false;
+  int keys = 0, logs = 0, hides = 0; bool on = false, log = false, hide = false;
   for (size_t begin = 5; begin < line.size();) {
     while (begin < line.size() && line[begin] == ' ') begin++;
     size_t end = line.find(' ', begin); if (end == std::string::npos) end = line.size();
     std::string token = line.substr(begin, end - begin);
+    if (!token.compare(0, 10, "yurisName=")) { names++; name = token == "yurisName=1"; }
+    if (!token.compare(0, 12, "yurisChoice=")) { choices++; choice = token == "yurisChoice=1"; }
+    if (!token.compare(0, 10, "yurisKeep=")) keep = true;
     if (!token.compare(0, 13, "yurisMessage=")) { keys++; on = token == "yurisMessage=1"; }
+    if (!token.compare(0, 13, "yurisBacklog=")) { logs++; log = token == "yurisBacklog=1"; }
+    if (!token.compare(0, 13, "yurisLogHide=")) { hides++; hide = token == "yurisLogHide=1"; }
     begin = end;
   }
-  return keys == 1 && on;
+  int active = keys == 1 && on ? Body : 0;
+  if (logs == 1 && log) active |= Backlog | (hides == 1 && hide ? HideLog : 0);
+  if (names == 1 && name) active |= Name;
+  if (choices == 1 && choice) active |= Choice;
+  if (active && keep) active = (active & ~HideLog) | Keep;
+  if (grants) *grants = active;
+  return active != 0;
 }
 // the version's name plate data: the line "#table yuris ..." anywhere after the first (UTF-16LE, ASCII only)
 static YurisNamePlate::Config ParseTable(const unsigned char *raw, size_t bytes) {
@@ -268,10 +320,16 @@ static bool Asked() {
   HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
   unsigned char raw[2048]; DWORD got = 0; bool ok = ReadFile(h, raw, sizeof raw, &got, nullptr) != FALSE; CloseHandle(h);
-  if (!ok || !ParseControl(raw, got)) return false;
+  int grants = 0;
+  if (!ok || !ParseControl(raw, got, &grants)) return false;
   YurisNamePlate::Config next = ParseTable(raw, got);
   if (memcmp(&next, &Plate, sizeof next)) Plate = next; // the script thread reads it: written only when it changes
   YurisBacklog::Config log = YurisBacklog::FromControl(raw, got);
+  if (!next.on || !next.separate) grants &= ~Name;
+  if (!log.choices) grants &= ~Choice;
+  if (!log.rows) grants &= ~(Backlog | HideLog);
+  if (!(grants & (Body | Backlog | Name | Choice))) return false;
+  InterlockedExchange(&Roles, grants);
   if (memcmp(&log, &Log, sizeof log)) Log = log; // the script thread reads it: written only when it changes
   return true;
 }
@@ -307,19 +365,24 @@ static bool Install() {
 }
 static void InstallPlate() {
   static bool failed = false;
-  if (CgHooked || failed || !Plate.on || !HandlerTable || !Call.typeTable) return;
+  if (CgHooked || failed || !HandlerTable || !Call.typeTable) return;
+  bool name = Plate.on && (Roles & (Plate.separate ? Name : Body));
+  bool rows = (Roles & Backlog) && Log.rows && Call.intTable;
+  if (!name && !rows) return;
+  unsigned op = name ? Plate.op : (unsigned)Log.cg;
   uintptr_t handler = 0;
-  __try { handler = *(std::uint32_t *)(HandlerTable + 4 * Plate.op); } __except (EXCEPTION_EXECUTE_HANDLER) { handler = 0; }
-  int after = handler >= CodeVa && handler + 0x40 <= CodeEnd ? YurisNamePlate::AfterEval((const unsigned char *)handler, 0x40, Plate.op) : -1;
-  if (after < 0) { failed = true; Msg::Log("YURIS_MESSAGE name plate off: instruction %u has no handler with its argument evaluation (%p)", Plate.op, (void *)handler); return; }
+  __try { handler = *(std::uint32_t *)(HandlerTable + 4 * op); } __except (EXCEPTION_EXECUTE_HANDLER) { handler = 0; }
+  int after = handler >= CodeVa && handler + 0x40 <= CodeEnd ? YurisNamePlate::AfterEval((const unsigned char *)handler, 0x40, op) : -1;
+  if (after < 0) { failed = true; Msg::Log("YURIS_MESSAGE CG off: instruction %u has no handler with its argument evaluation (%p)", op, (void *)handler); return; }
   HookParam hp;
   hp.address = handler + after;
   hp.type = USING_STRING | NO_CONTEXT;
   hp.codepage = Codepage;
   hp.text_fun = CgText;
   if (!NewHook(hp, "YURISNamePlate")) { failed = true; Msg::Log("YURIS_MESSAGE name plate off: hook failed at %p", (void *)hp.address); return; }
+  InterlockedExchange(&CgOperation, (LONG)op);
   InterlockedExchange(&CgHooked, 1);
-  Msg::Log("YURIS_MESSAGE name plate on: CG op=%u at %p layer=%s file=%u at %d,%d size=%d canvas=%dx%d", Plate.op, (void *)hp.address, Plate.layer, Plate.file, Plate.x, Plate.y, Plate.size, Plate.w, Plate.h);
+  if (name) Msg::Log("YURIS_MESSAGE name plate on: CG op=%u at %p layer=%s file=%u at %d,%d size=%d canvas=%dx%d", Plate.op, (void *)hp.address, Plate.layer, Plate.file, Plate.x, Plate.y, Plate.size, Plate.w, Plate.h);
 }
 static DWORD WINAPI Watch(void *) {
   for (;;) {
