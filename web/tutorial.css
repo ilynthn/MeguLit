@@ -117,7 +117,7 @@ html:not(#t1):not(#t2):not(#t3) body .td-scene,html:not(#t1):not(#t2):not(#t3) b
 .td-drag{position:absolute;left:18px;top:18px;right:160px;bottom:34px;display:grid;place-items:center end;padding-right:8px;border:2px dashed rgba(237,181,110,.9);border-radius:8px;font-style:normal;font-size:18px;color:#edb56e;pointer-events:none}
 .td-cap{position:absolute;left:50%;top:10px;display:flex;align-items:center;gap:12px;height:28px;padding:0 14px;border-radius:999px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(38,28,32,.94),rgba(20,14,17,.96));box-shadow:0 0 0 1px rgba(255,220,210,.16),0 0 16px rgba(200,50,60,.35);font-size:11px;color:#e8d8cf;white-space:nowrap}
 .td-cap b{color:#fff}.td-cap b::first-letter{color:#c8323c}
-.td-cap kbd,.td-key kbd{font:600 10px/1 "IBM Plex Mono",Consolas,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.08);color:#d8c8be}
+.td-cap kbd,.td-key kbd{font:600 10px/1 "IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.08);color:#d8c8be}
 .td-titlecard{position:absolute;left:0;right:0;top:110px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .td-titlecard b{font:600 30px/1.2 "Yu Mincho","Noto Serif JP",serif;letter-spacing:.12em;color:#fff;text-shadow:0 2px 12px rgba(80,20,50,.6)}
 .td-titlecard span{padding:4px 22px;border-radius:999px;background:rgba(20,12,20,.55);font-size:14px;letter-spacing:.2em}
@@ -330,7 +330,9 @@ html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:active{transform:scale(.92)}
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:focus-visible{outline:2px solid color-mix(in srgb,var(--gold-accent,#edb56e) 70%,transparent)!important;outline-offset:2px;opacity:1}
 :root[data-theme=light]:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{color:#8a4b12!important;background:rgba(237,181,110,.18)!important;box-shadow:inset 0 0 0 1px rgba(138,75,18,.35)!important}
-html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:where(.sc-page-title > *){margin-left:10px!important;vertical-align:4px}
+/* a title followed by its 「?」 shares its line with it (the 「?」 stays outside the title, so the title's text is only its name) */
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title):has(+ .tut-help){display:inline-block!important;vertical-align:middle}
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title) + button.tut-help{margin-left:10px!important}
 
 /* the first visit: one quiet line at the bottom right, never in the way of the page */
 .tut-ask{position:fixed;right:22px;bottom:22px;z-index:2147481000;display:flex;flex-direction:column;gap:10px;width:min(340px,calc(100vw - 44px));padding:14px 16px;border-radius:14px;color:var(--g-t1,#f1e0d2);

@@ -10,7 +10,7 @@ import { topicById, topicText, words } from './tutorial-catalog.js';
 import { tutorialState, loadTutorialState, changeTutorial, isLearned } from './tutorial-state.js';
 import { tourState } from './tutorial-tour.js';
 
-/* where: elements to put the 「?」 after (or into, with into); label: only the one whose own text is this; topic: [topic, step] or a function of the element */
+/* where: elements to put the 「?」 after (or into, with into: never into a title, whose text is its name); label: only the one whose own text is this; topic: [topic, step] or a function of the element */
 const L = (zh, en, ja) => ({ zh, en, ja });
 const LEARN_TOPIC = { review: 'anki-review', kana: 'kana', grammar: 'grammar', words: 'words', sentences: 'sentences', readwords: 'words', dictionary: 'lookup-window', trash: 'wordbook', statistics: 'level' };
 const SECTION_TOPIC = { text: ['text-style', 0], embedding: ['hide-original', 0], position: ['calibrate', 0], panels: ['capsule', 2], hotkeys: ['hotkey-conflict', 1], translation: ['cloud-translate', 0],
@@ -20,9 +20,9 @@ export const ANCHORS = [
   { route: 'novel', where: 'main [data-nv-discover]', topic: ['shelf-search', 0] },
   { route: 'novel', where: 'main [data-nv-add]', topic: ['shelf-import', 0] },
   { route: 'learning', where: 'main .tabs', into: true, topic: () => { const tab = document.querySelector('main .tabs [data-tab][aria-selected=true],main .tabs [data-tab][aria-current],main .tabs [data-tab].active')?.dataset.tab; return [LEARN_TOPIC[tab] || 'words', 0]; } },
-  { route: 'settings', where: 'main .sc-page-head .sc-page-title', into: true, topic: el => SECTION_TOPIC[el.closest('[data-page-head]')?.dataset.pageHead] || null },
-  { route: 'settings', where: 'main .local-models .panel-title', into: true, topic: ['local-model', 2] },
-  { route: 'settings', where: 'main .key-panel .panel-title', into: true, topic: ['cloud-translate', 2] },
+  { route: 'settings', where: 'main .sc-page-head .sc-page-title', topic: el => SECTION_TOPIC[el.closest('[data-page-head]')?.dataset.pageHead] || null },
+  { route: 'settings', where: 'main .local-models .panel-title', topic: ['local-model', 2] },
+  { route: 'settings', where: 'main .key-panel .panel-title', topic: ['cloud-translate', 2] },
   { route: 'tools', where: 'main .tools-title', topic: ['no-japanese', 3] },
   { route: 'statistics', where: 'main .tabs', into: true, topic: ['level', 0] },
 ];
