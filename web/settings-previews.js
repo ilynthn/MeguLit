@@ -13,7 +13,7 @@ const W={
  lookup:T('游戏里的一句台词','A line in the game','ゲーム内の台詞'),click:T('单击词语打开点读卡','Click a word to open its card','単語をクリックでカードを開く'),hover:T('鼠标停在词上打开点读卡','Rest the pointer on a word to open its card','単語にポインターを置くとカードを開く'),
  levels:[T('新收录','New','新規'),T('学习中','Learning','学習中'),T('熟悉','Familiar','なじみ'),T('掌握','Known','習得'),T('精通','Mastered','熟達')],off:T('单词标记已关','Word marks are off','単語の印はオフ'),
  log:T('「历史」里的对话记录','The dialogue log in History','「履歴」の会話ログ'),paused:T('不再保存新读的台词','New lines are not kept','新しい台詞は保存されません'),
- card:T('新做的一张卡','A new card','新しいカード'),front:T('正面','Front','表'),back:T('背面','Back','裏'),deck:T('牌组','Deck','デッキ'),model:T('笔记类型','Note type','ノートタイプ'),
+ card:T('新做的一张卡','A new card','新しいカード'),front:T('正面','Front','表'),back:T('背面','Back','裏'),deck:T('存进单词本','Goes into word book','入れる単語帳'),
  voice:T('游戏原声','Game voice','ゲーム音声'),tts:T('朗读','Read aloud','読み上げ'),isolated:T('已去背景音乐','Music removed','BGM 除去済み'),shot:T('游戏截图','Game picture','ゲーム画像'),noAudio:T('不带语音','No audio','音声なし'),
  library:T('游戏库里的卡片','Cards in the library','ライブラリのカード'),adult:T('成人向封面已遮住','Adult cover hidden','成人向け表紙は隠しています'),spoiler:T('剧透','spoiler','ネタバレ'),
  hiddenTags:T('+{n} 个剧透标签已藏','+{n} spoiler tags hidden','ネタバレタグ {n} 件を非表示'),series:T('系列 · 4 部','Series · 4','シリーズ · 4 作'),apart:T('4 部分开显示','4 shown apart','4 作を別々に表示'),
@@ -107,7 +107,7 @@ function anki(form,l){
   `<span class="pv-deck-name" data-part="deck"></span>`));
  box.classList.add('pv-ankistage');
  live(form,()=>{const audio=!!valueOf(form,'ankiAudio'),game=!!valueOf(form,'ankiGameMedia'),isolate=!!valueOf(form,'ankiVoiceIsolate');
-  box.querySelector('.pv-deck-name').textContent=`${pick(W.deck,l)} ${valueOf(form,'ankiDeck')||'—'} · ${pick(W.model,l)} ${valueOf(form,'ankiModel')||'—'}`;
+  box.querySelector('.pv-deck-name').textContent=`${pick(W.deck,l)}「${valueOf(form,'ankiDeck')||'MeguLit'}」`;
   const a=box.querySelector('.pv-audio');a.textContent=audio?`♪ ${pick(game?W.voice:W.tts,l)}${game&&isolate?' · '+pick(W.isolated,l):''}`:pick(W.noAudio,l);a.classList.toggle('is-off',!audio);
   box.querySelector('.pv-shot').hidden=!game;});
  hover(form,box,{ankiDeck:['deck'],ankiModel:['deck','back'],ankiAudio:['audio'],ankiGameMedia:['audio','shot'],ankiVoiceIsolate:['audio']});

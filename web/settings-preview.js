@@ -47,9 +47,9 @@ const hex=v=>/^#[0-9a-f]{6}$/i.test(String(v||''))?v:'';
    black and 背景/模糊/变暗/饱和度 showed nothing. Escape them; with the home background off, use the default art. */
 export const homeImage=()=>{const v=getComputedStyle(document.querySelector('.app-backdrop')||document.documentElement).getPropertyValue('--home-image').trim();
  const img=v&&v!=='none'?v:`url("assets/default-background-${document.documentElement.dataset.theme==='light'?'light':'dark'}.webp")`;return img.replace(/"/g,'&quot;');};
-const T={zh:{title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',how:{text:'指着或拖动哪一项，预览就标出它改的地方',panels:'先选上面的面板，指着哪条滑条，预览就标出它改的那一层'},next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读',editing:'正在调：',guide:{lines:'行距',letters:'字距',gap:'日文与译文的间距',padX:'左右边距',padY:'上下边距',width:'换行宽度'}},
- ja:{title:'プレビュー',hint:'変更はすぐここに反映されます',how:{text:'項目を指すかドラッグすると、変わる部分をプレビューに示します',panels:'上でパネルを選び、スライダーを指すと、変わる層をプレビューに示します'},next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書',editing:'調整中：',guide:{lines:'行間',letters:'字間',gap:'原文と翻訳の間隔',padX:'左右の余白',padY:'上下の余白',width:'折り返し幅'}},
- en:{title:'Live preview',hint:'Changes show here at once',how:{text:'Point at or drag a setting and the preview marks what it changes',panels:'Pick a panel above, then point at a slider and the preview marks the layer it changes'},next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup',editing:'Adjusting: ',guide:{lines:'Line spacing',letters:'Letter spacing',gap:'Gap to the translation',padX:'Side padding',padY:'Top and bottom padding',width:'Line width'}}};
+const T={zh:{pin:'固定预览',pinHint:'滚动时让预览一直留在上方',title:'实时预览',hint:'改动会立刻显示在这里，确认满意再保存',how:{text:'指着或拖动哪一项，预览就标出它改的地方',panels:'先选上面的面板，指着哪条滑条，预览就标出它改的那一层'},next:'换一句 ✦',unread:'未读',read:'已读',menu:'阅读层菜单',log:'对话记录',card:'点读',editing:'正在调：',guide:{lines:'行距',letters:'字距',gap:'日文与译文的间距',padX:'左右边距',padY:'上下边距',width:'换行宽度'}},
+ ja:{pin:'プレビューを固定',pinHint:'スクロールしてもプレビューを上に残します',title:'プレビュー',hint:'変更はすぐここに反映されます',how:{text:'項目を指すかドラッグすると、変わる部分をプレビューに示します',panels:'上でパネルを選び、スライダーを指すと、変わる層をプレビューに示します'},next:'別の台詞 ✦',unread:'未読',read:'既読',menu:'メニュー',log:'会話ログ',card:'辞書',editing:'調整中：',guide:{lines:'行間',letters:'字間',gap:'原文と翻訳の間隔',padX:'左右の余白',padY:'上下の余白',width:'折り返し幅'}},
+ en:{pin:'Pin preview',pinHint:'Keep the preview at the top while scrolling',title:'Live preview',hint:'Changes show here at once',how:{text:'Point at or drag a setting and the preview marks what it changes',panels:'Pick a panel above, then point at a slider and the preview marks the layer it changes'},next:'Another line ✦',unread:'Unread',read:'Read',menu:'Reader menu',log:'Dialogue log',card:'Lookup',editing:'Adjusting: ',guide:{lines:'Line spacing',letters:'Letter spacing',gap:'Gap to the translation',padX:'Side padding',padY:'Top and bottom padding',width:'Line width'}}};
 
 function readValues(form,values){
  const v={...values};
@@ -84,8 +84,16 @@ function textPreview(box,s,readerLayout){
  const jaHtml=show==='chinese'?'':`<${tag} class="sp-ja${grad?' sp-gradient':''}" style="font-family:${jaFont};font-size:${v.japaneseSize*k}px;font-weight:${v.japaneseBold?700:500};letter-spacing:${(Number(v.japaneseSpacingPx)||0)*k}px;line-height:${lh};${jaPaint}">${ja}</${tag}>`;
  const zhHtml=show==='japanese'?'':`<${tag} class="sp-zh" style="font-family:${zhFont};font-size:${v.translationSize*k}px;font-weight:${v.chineseBold?700:500};letter-spacing:${(Number(v.chineseSpacingPx)||0)*k}px;line-height:${1.5+(Number(v.translationLineHeight)||0)};margin-${inline?'left':'top'}:${(inline?Math.max(4,Number(v.gap)||0):Number(v.gap)||0)*k}px;max-width:${Number(v.translationWidth)>0?v.translationWidth+'%':'none'};color:${hex(v.textColor)||'#fffaf2'};opacity:.92;text-shadow:${join(outline(v.chineseOutline,v.chineseOutlineColor,v.chineseOutlineWidth),shadow)}">${[...SAMPLE.zh].map(c=>`<span class="sp-z">${esc(c)}</span>`).join('')}</${tag}>`;
  box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene" style="background-image:${homeImage()}"><div class="sp-window" style="padding:${Math.max(0,(Number(v.paddingY)||0)*k)+14}px ${Math.max(0,(Number(v.paddingX)||0)*k)+22}px"><div class="sp-name">${SAMPLE.name}</div>${jaHtml+zhHtml}</div></div>`;
+ oneLineFit(box,v,inline);
  typewriter(box,v);
 }
+/* 2026-12-12 (owner: 日文字号 36 「…黒に、我」) the preview lays the Japanese out as the reader does (gal.js japaneseOneLineFit): it wraps at
+   exactly the size set, and only 「日文原文只占一行（放不下时整行缩小）」 keeps it on one line, shrunk to the room it has. No other shrinking. */
+function oneLineFit(box,v,inline){const ja=box.querySelector('.sp-ja');if(!ja)return;delete ja.dataset.fit;
+ if(v.japaneseOneLine!==true||inline)return;ja.style.whiteSpace='nowrap';const base=parseFloat(ja.style.fontSize);let fit=1;
+ /* the ruby, letter spacing and font metrics do not shrink exactly in step with the font size, so measure again until the line fits */
+ for(let pass=0;pass<4&&ja.clientWidth>0&&ja.scrollWidth>ja.clientWidth;pass++){fit*=ja.clientWidth/ja.scrollWidth*.99;ja.style.fontSize=(base*fit).toFixed(2)+'px';}
+ if(fit<1)ja.dataset.fit=fit.toFixed(3);}
 
 /* Typewriter: reveal the Japanese at the chosen speed (ms per character), hold, then start again */
 function typewriter(box,v){
@@ -125,7 +133,7 @@ function realPanels(box,{api,locale}){
  let fitting=0;
  const fit=async()=>{const p=await ready;if(!p||!frame.isConnected)return;const run=++fitting,screen=stage.querySelector('.sp-real-screen');
   for(let pass=0;pass<3;pass++){const b=p.bounds?.();if(!b||run!==fitting)return;
-   const m=24,pw=b.w+2*m,ph=Math.min(FRAME.h,b.h+2*m),availW=stage.clientWidth||1,chrome=box.offsetHeight-stage.offsetHeight,availH=Math.max(240,Math.round(innerHeight*.66)-chrome);
+   const m=24,pw=b.w+2*m,ph=Math.min(FRAME.h,b.h+2*m),availW=stage.clientWidth||1,chrome=box.offsetHeight-stage.offsetHeight,availH=Math.max(240,Math.round(split(box)?innerHeight-(parseFloat(box.style.getPropertyValue('--sp-top'))||0)-40:box.dataset.pinned!==undefined?innerHeight*.33:innerHeight*.66)-chrome);
    const z=Math.min(availW/pw,1,Math.max(Math.min(availH/ph,1),11/b.font)),viewW=availW/z,width=Math.max(FRAME.w,Math.ceil(viewW));
    if(Math.round(parseFloat(screen.style.width))!==width){screen.style.width=width+'px';await frames();continue;}
    const left=Math.max(0,Math.min(width-viewW,b.x+b.w/2-viewW/2)),top=Math.max(0,Math.min(FRAME.h-ph,b.y-m));
@@ -166,15 +174,21 @@ function textGuides(box,t){
 /* 游戏内面板: which layer of the panel a slider changes */
 const panelPart=key=>/^panels\./.test(key)?window.MeguPanelLook?.groupOf(key)||'':'';
 
+/* 2026-12-12 (owner: 「这里设置太难用了 全被盖住了」) a wide page puts the settings on the left and the preview on the right, pinned in view at
+   about 40% of the width, so nothing scrolls under it (settings-preview-layout.css). A narrow page shows it above the settings, scrolling away
+   with them unless 「固定预览」 is on; then it pins as before, at most a third of the window high. */
+const split=box=>getComputedStyle(box).gridColumnStart==='2';
+let pinned=false;
 export function mountSettingsPreview({content,section,values,locale,readerLayout,api}){
  if(!['text','panels'].includes(section)||!values)return;
  const form=content.querySelector('#advanced-settings-form');if(!form)return;
  const t=T[locale]||T.zh,box=document.createElement('section');box.className='sp-preview';box.setAttribute('aria-label',t.title);
- box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small class="sp-cap">${t.how?.[section]||t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}</div><div class="sp-stage"></div>`;
+ box.innerHTML=`<div class="sp-head"><span>${t.title}</span><small class="sp-cap">${t.how?.[section]||t.hint}</small>${section==='text'?`<span class="sp-read" role="group"><button type="button" data-read="0" aria-pressed="true">${t.unread}</button><button type="button" data-read="1" aria-pressed="false">${t.read}</button></span>`:''}${section==='text'&&LINES.length>1?`<button type="button" class="sp-next">${t.next}</button>`:''}<button type="button" class="sp-pin mg-btn-text" aria-pressed="${pinned}" title="${t.pinHint}">${t.pin}</button></div><div class="sp-stage"></div>`;
  box.querySelectorAll('.sp-read button').forEach(b=>b.addEventListener('click',()=>{box.dataset.read=b.dataset.read;box.querySelectorAll('.sp-read button').forEach(x=>x.setAttribute('aria-pressed',
   String(x===b)));draw();}));
  box.querySelector('.sp-next')?.addEventListener('click',()=>{lineIndex=(lineIndex+1+Math.floor(Math.random()*(LINES.length-1)))%LINES.length;draw();});
  (form.querySelector('.settings-page-tabs')||form.querySelector('.settings-section-title'))?.after(box);
+ if(pinned)box.dataset.pinned='';box.querySelector('.sp-pin').addEventListener('click',event=>{pinned=!pinned;event.currentTarget.setAttribute('aria-pressed',String(pinned));if(pinned)box.dataset.pinned='';else delete box.dataset.pinned;pin();draw();});
  const activeKind=()=>form.querySelector('.settings-page-tabs [aria-selected="true"]')?.dataset.page||'menu';
  const real=section==='panels'?realPanels(box,{api,locale}):null;
  /* 2026-11-14 (user): the preview stays in view. It is sticky just under the sticky search bar while the options scroll
@@ -183,9 +197,14 @@ export function mountSettingsPreview({content,section,values,locale,readerLayout
  const scroller=box.closest('.settings-content');
  const pin=()=>{if(!scroller||!box.isConnected)return;const search=scroller.querySelector('.settings-search-bar')||scroller.querySelector('.settings-search');const st=search?getComputedStyle(search):null;
   const top=st&&st.position==='sticky'?(parseFloat(st.top)||0)+search.offsetHeight+8:8;box.style.setProperty('--sp-top',top+'px');
-  scroller.style.scrollPaddingTop=(top+parseFloat(getComputedStyle(scroller).paddingTop||0)+box.offsetHeight+8)+'px';};
+  /* a preview beside the settings or scrolling with them covers nothing: only the search bar is kept clear above a scrolled-to row */
+  const covers=!split(box)&&box.dataset.pinned!==undefined;box.dataset.layout=split(box)?'side':covers?'pinned':'flow';
+  scroller.style.scrollPaddingTop=(top+parseFloat(getComputedStyle(scroller).paddingTop||0)+(covers?box.offsetHeight+8:0))+'px';};
  const fit=()=>{const stage=box.querySelector('.sp-stage'),scene=stage?.querySelector('.sp-scene');if(!scene)return;scene.style.transform='';stage.style.height='';
-  const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(innerHeight*.32)-chrome)/natural));
+  /* beside the settings: a 16:9 game screen (taller when the text needs it) as high as the window allows */
+  const side=split(box);scene.style.minHeight=side?Math.round(scene.offsetWidth*9/16)+'px':'';
+  const room=side?innerHeight-(parseFloat(box.style.getPropertyValue("--sp-top"))||0)-160:innerHeight*.32;
+  const natural=scene.offsetHeight,chrome=box.offsetHeight-stage.offsetHeight,z=Math.max(.45,Math.min(1,(Math.round(room)-chrome)/natural));
   if(z<.995){scene.style.transformOrigin='50% 0';scene.style.transform='scale('+z.toFixed(3)+')';stage.style.height=Math.round(natural*z)+'px';}};
  let frame=0;const draw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(!box.isConnected)return;const v=readValues(form,values);if(section==='text')textPreview(box,
   v,readerLayout);else{real.render(v,activeKind(),box.dataset.part||'');real.fit();}if(section==='text'){fit();textGuides(box,t);}});};
