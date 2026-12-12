@@ -45,13 +45,14 @@ const saved=async(service,scope,ok)=>{let values;for(let i=0;i<100;i++){values=(
 test('复习, 阅读历史, Anki and 游戏库 are grouped, much shorter, and every setting is found and shown',{skip:!hasEdge,timeout:300000},async t=>{
  const {browser}=await openSettings(t);
  /* how far each page has to be scrolled at 1920×1080. Before: 复习 0, 阅读历史 0, Anki 301, 游戏库 523 (both one setting per line
-    with every help text in full); 复习 and 阅读历史 now carry 学习目标 and a live stage and still fit */
+    with every help text in full); 复习 and 阅读历史 now carry 学习目标 and a live stage and still fit;
+    Anki also opens with what Anki is and, with no Anki running as here, the 「连接 Anki」 hint above the word book (2026-12-12) */
  const pages=await browser.evaluate(`(async()=>{const out={};for(const id of ['study','reader','anki','library']){await __open(id);const c=document.querySelector('.settings-content');let box=c;while(box&&!(/auto|scroll/.test(getComputedStyle(box).overflowY)&&box.scrollHeight>box.clientHeight-1))box=box.parentElement;
   out[id]={scroll:box?box.scrollHeight-box.clientHeight:0,groups:[...c.querySelectorAll('form .sc-group>.sc-title')].map(h=>h.textContent),stage:!!c.querySelector('.sc-stage')};}return out;})()`);
- const limits={study:40,reader:40,anki:120,library:340};
+ const limits={study:40,reader:40,anki:150,library:340};
  for(const [id,limit] of Object.entries(limits))assert.ok(pages[id].scroll<=limit,`${id} scrolls ${pages[id].scroll} px, expected at most ${limit}: ${JSON.stringify(pages)}`);
  assert.deepEqual(Object.fromEntries(Object.entries(pages).map(([id,p])=>[id,[p.groups,p.stage]])),{
-  study:[[],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存到哪','卡片带什么'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
+  study:[[],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存进哪个单词本','卡片带什么'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
  /* every setting of these pages comes up in the search and, picked, is shown on its page */
  const list=fields.filter(f=>SCOPES.includes(f.scope)&&!HIDDEN.has(f.key)&&!/^leaderboard/.test(f.key)).map(f=>[f.key,f.label.zh]);
  const missing=await browser.evaluate(`(async()=>{const out=[];for(const [key,label] of ${JSON.stringify(list)}){__quiet();const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));

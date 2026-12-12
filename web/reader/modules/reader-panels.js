@@ -92,6 +92,16 @@ ${R} .megulit-cn-dialog .megulit-menu-content details>summary>:is(svg:first-chil
 ${R} .megulit-cn-dialog .megulit-menu-content{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent)}
 /* hotkeys: one line of keys; the two tips go to the tooltip */
 ${R} .megulit-cn-dialog .megulit-menu-header small{max-height:22px!important;bottom:62px!important;white-space:nowrap!important}
+/* 2026-12-12 (owner: the row ended at 「Alt+B 回到」): the key row keeps one line and scrolls sideways when the keys do not fit, faded at the
+   edge that hides more; it never cuts a key off */
+${R} .megulit-cn-dialog .megulit-menu-header small{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important;overscroll-behavior-x:contain;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}
+${R} .megulit-cn-dialog .megulit-menu-header small::-webkit-scrollbar{display:none}
+${R} .megulit-cn-dialog .megulit-menu-header small[data-scrolled-end]{-webkit-mask-image:none;mask-image:none}
+${R} .megulit-cn-dialog .megulit-menu-header small>span{flex:none!important}
+/* 2026-12-12 恢复原版 is a quiet round pill like the rest of MeguLit's buttons (web/buttons.css), not a square box */
+${R} .megulit-cn-dialog .megulit-look-reset{display:inline-flex!important;align-items:center!important;height:24px!important;min-height:0!important;padding:0 12px!important;border-radius:999px!important;border:1px solid color-mix(in srgb,currentColor 28%,transparent)!important;background:color-mix(in srgb,currentColor 6%,transparent)!important;box-shadow:none!important;font-size:12px!important;line-height:1!important;cursor:pointer;transition:background-color .16s,border-color .16s}
+${R} .megulit-cn-dialog .megulit-look-reset:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent)!important;border-color:color-mix(in srgb,currentColor 55%,transparent)!important}
+${R} .megulit-cn-dialog .megulit-look-reset:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 ${R} .megulit-cn-dialog .megulit-menu-header small>span:not(:has(kbd)){display:none!important}
 ${R} .megulit-cn-dialog form>footer{padding-top:44px!important}
 ${R} .megulit-cn-dialog .megulit-menu-tabs button{padding-block:7px!important}

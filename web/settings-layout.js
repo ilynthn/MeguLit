@@ -38,7 +38,7 @@ export const PAGES={
  reader:{name:words('阅读历史','Reading history','読書履歴'),where:['history'],
   desc:words('要不要保存读过的台词，以及「历史」页对话记录的样子','Whether the lines you read are kept, and how the dialogue log in History looks','読んだ台詞を残すかどうかと、「履歴」の会話ログの見た目')},
  anki:{name:words('Anki 制卡','Anki cards','Anki カード'),where:['anki'],
-  desc:words('把生词做成 Anki 卡片：怎么连上 Anki、存进哪个牌组、卡片带什么','Turn words into Anki cards: connecting to Anki, which deck, and what each card carries','単語を Anki カードに：Anki との接続、保存先のデッキ、カードの中身')},
+  desc:words('把查过的词做成 Anki 卡片：怎么连上 Anki、存进哪个单词本、卡片带什么','Turn the words you look up into Anki cards: connecting to Anki, which word book, and what each card carries','調べた単語を Anki カードに：Anki との接続、入れる単語帳、カードの中身')},
  library:{name:words('游戏库','Game library','ゲームライブラリ'),where:['library'],
   desc:words('去哪找游戏、库里显示什么，以及帮 MeguLit 改进游戏适配','Where games are found, what the library shows, and helping MeguLit support more games','ゲームを探す場所、ライブラリの表示、対応ゲームを増やす協力')},
  'novel-sources':{name:words('书源与书库','Book sources and libraries','書籍ソースと書庫'),where:['shelf'],

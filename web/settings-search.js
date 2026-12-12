@@ -32,6 +32,7 @@ for(const [c,p] of Object.entries({个:'ge',人:'ren',主:'zhu',页:'ye',头:'to
  p);
 pinyinMap.set('惠','hui');pinyinMap.set('咏','yong');pinyinMap.set('唱','chang');pinyinMap.set('布','bu');pinyinMap.set('署','shu');/* E370 共享适配数据（匿名） */pinyinMap.set('享',
  'xiang');pinyinMap.set('适','shi');pinyinMap.set('据','ju');pinyinMap.set('匿','ni');
+/* Anki 白话标签：卡片存进哪个单词本、用什么模板 */for(const [c,p] of Object.entries({哪:'na',什:'shen',么:'me'}))if(!pinyinMap.has(c))pinyinMap.set(c,p);
 export function searchTerms(label){const tokens=[];for(let i=0;i<label.length;i++){const special=Object.entries({'角色':['jue','se'],'重定位':['chong','ding','wei'],
  '重新':['chong','xin']}).find(([word])=>label.startsWith(word,i));if(special){tokens.push(...special[1]);i+=special[0].length-1;}else tokens.push(pinyinMap.get(label[i])||label[i].toLowerCase());
  }return[normalize(label),normalize(tokens.join('')),normalize(tokens.map(token=>token[0]).join(''))];}
