@@ -106,7 +106,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   // behavior is verified in game. Keep the existing live projection and
   // include the mode in the cache key so the two never populate each other.
   const extra=optionsFor(id,profile,session,exe);
-  const options=['artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel'].includes(id)
+  const options=['higurashi','artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel'].includes(id)
     ? {...extra,live:true} : extra;
   const optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;

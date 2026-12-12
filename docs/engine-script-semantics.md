@@ -51,7 +51,7 @@
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD 的 1C 姓名与正文、15 菜单及双书名号注音，0C 标题、71 界面，忽略 30，字段和 engine-s1-opcodes。未确认语音和目标|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
-|Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|—|✓|—|—|—|△|—|✓|△|—|—|07th 的 OutputLine、ClearMessage、ModPlayVoiceLS、Select、SelectResult、CallSection，MGSC 132/133/149 及 24/25/28 的签名按代际校验，higurashi-event-semantics 与四章静态对照|
+|Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|✓|✓|△|△|✓|△|—|✓|△|—|—|OutputLine 连写、ClearMessage、ModPlayVoiceLS、SetColor/Speed/DrawingPointOfMessage、align、Select/SelectResult/CallSection，MGSC 130–171 按版本验签，24/25/26/28 分支。higurashi-mgsc-parity、higurashi-event-semantics 与 13 组实物，NVL 格坐标仅随条件指令|
 |Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|—|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、条件与缩进选项，v2/v3 Program 指令、语言键、同文件 AudioClip、label 和 index 目标。yarnspinner、yarn-program、yarn-voice-events，外部资源未证|
 |`webgal`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|say、speaker、vocal、choose 标签或场景，事件与官方示例|
 |`monogatari`|✓|△|✓|△|△|—|—|—|—|—|△|—|—|—|—|✓|△|—|—|script 数组、characters、centered/nvl、Choice.Text/Do，事件，限静态字面量|

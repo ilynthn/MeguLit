@@ -4,11 +4,13 @@ const {add,addGroup,rendered}=require('./semantic-rows.cjs');
 const {continues,unfinished}=require('../../core/sentence-pieces.cjs');
 const {clean}=require('./voice-ref.cjs');
 const chinese=text=>/[一-鿿]/.test(text)&&!/[ぁ-ゖァ-ヺ]/.test(text);
+const nvl='GetGlobalFlag(GADVMode)==0';
 
 function builder(name,semantic=false) {
   const scene={name,records:[],choices:[]};
   let speaker='', after=-1, page=true;
   let previous=null;
+  let color,speed;
   // ModPlayVoiceLS(channel, character, file, volume, lipSync) can occur
   // several times before a chorus. A plain PlaySE has no such association.
   const tracks=new Map();
@@ -22,13 +24,56 @@ function builder(name,semantic=false) {
     tracks.set(channel,{track,expected});
   }
   function clearVoice(){tracks.clear();}
-  function instruction(pos,command,raw=command) {
+  function resetStyle(){color=speed=undefined;}
+  function instruction(pos,command,raw=command,fields) {
     previous=null;
-    if(command==='ClearMessage'){speaker='';page=true;}
-    const kind=['DisableWindow','EnableWindow'].includes(command)?'ui':'system';
-    return add(scene,pos,kind,raw,{command});
+    if(semantic&&/^(?:Jump|Call)(?:Section|Script)$/.test(command))resetStyle();
+    if(command==='ClearMessage'){
+      speaker='';page=true;
+      if(semantic)fields={...fields,controls:[{type:'clear',at:0}]};
+    }
+    const kind=['DisableWindow','EnableWindow'].includes(command)||semantic&&command==='DisplayWindow'?'ui':'system';
+    return add(scene,pos,kind,raw,{command,...fields});
   }
-  function output(pos,who,text,other,mode,opcode,wait=false) {
+  // These commands configure the message, not the separately marked-up
+  // speaker name. Do not carry a conditional override into another arm.
+  function style(pos,command,args,conditional=false){
+    const info=conditional?{conditional:true}:{};
+    const number=v=>/^(?:\d+|0x[\da-f]+)$/i.test(v)?Number(v):NaN;
+    if(command==='SetDrawingPointOfMessage'){
+      const [x,y]=args.map(number);
+      // The NVL text cursor counts full-width spaces and line breaks.
+      if(conditional===nvl&&args.length===2&&[x,y].every(Number.isSafeInteger)){
+        info.condition=nvl;
+        info.window={type:'nvl',x,y,unit:'cell'};
+      }
+    }else if(command==='SetColorOfMessage'){
+      color=undefined;
+      const rgb=args.slice(1).map(number);
+      if(args[0]==='TRUE'&&rgb.length===3&&rgb.every(v=>v>=0&&v<=255)){
+        info.color='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
+        if(!conditional)color=info.color;
+      }
+    }else if(command==='SetSpeedOfMessage'){
+      speed=undefined;
+      const value=number(args[1]);
+      if(args[0]==='TRUE'&&args.length===2&&Number.isSafeInteger(value)){
+        info.controls=[{type:'speed',at:0,value:String(value)}];
+        if(!conditional)speed=String(value);
+      }
+    }
+    instruction(pos,command,command,info);
+  }
+  function shared(pos,who,text,mode){
+    clearVoice();
+    if(text?.trim())return output(pos,who,text,null,mode);
+    speaker='';
+    const controls=[];
+    if(semantic&&/\\n|\n/.test(text))controls.push({type:'break',at:0});
+    if(semantic&&mode==='Line_WaitForInput')controls.push({type:'wait',at:0});
+    instruction(pos,'OutputLineAll','OutputLineAll',semantic?{mode,...(controls.length&&{controls})}:undefined);
+  }
+  function output(pos,who,text,other,mode,opcode) {
     const fields={};
     if(tracks.size){
       const voices=[];
@@ -48,8 +93,10 @@ function builder(name,semantic=false) {
     if(!text?.trim()){previous=null;return;}
     const part=rendered(text).text, localized=rendered(other).text;
     let raw=text, otherRaw=other;
-    if(previous && !/^[\s　]/.test(text) && continues(part) &&
-       (previous.row.mode==='Line_ContinueAfterTyping' || /[、，,]$/.test(previous.row.text) || unfinished(previous.row.text))){
+    const prior=previous?.row.mode;
+    if(previous && (!semantic||prior!=='Line_Normal') && !/^[\s　]/.test(text) && continues(part) &&
+       (prior==='Line_ContinueAfterTyping' || semantic&&prior==='Line_Continue' ||
+        /[、，,]$/.test(previous.row.text) || unfinished(previous.row.text))){
       raw=previous.raw.trimEnd()+text;
       fields.continuesFrom=previous.row.id;
       fields.aliases=[part,localized].filter(Boolean);
@@ -60,7 +107,9 @@ function builder(name,semantic=false) {
       ...(speaker&&{speaker}),...(page&&{page}),mode,...fields,
       ...(translation&&{langs:{[chinese(translation)?'zh-Hans':'en']:translation}})
     });
-    if(semantic&&(wait||mode==='Line_WaitForInput')){
+    if(color)row.color=color;
+    if(speed&&row.text)(row.effects??=[]).push({type:'speed',value:speed,start:0,end:row.text.length});
+    if(semantic&&mode==='Line_WaitForInput'){
       row.pageControl='wait';
       (row.controls??=[]).push({type:'wait',at:row.text.length});
     }
@@ -69,12 +118,13 @@ function builder(name,semantic=false) {
   }
   function options(pos,labels,targets=[]) {
     previous=null;
+    resetStyle();
     const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s,targets[i]?{target:targets[i]}:undefined));
     addGroup(scene,after,rows);
   }
-  function clearSpeaker(){speaker='';}
   function endLine(){previous=null;}
-  return {scene,instruction,output,options,clearSpeaker,endLine,voice,clearVoice};
+  function continuous(){return /^Line_Continue(?:AfterTyping)?$/.test(previous?.row.mode);}
+  return {scene,instruction,output,shared,options,endLine,continuous,voice,clearVoice,style,resetStyle};
 }
 
 const token=/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|[A-Za-z_]\w*|\d+|==|!=|[^\s]/g;
@@ -84,12 +134,25 @@ function literal(s) {
 }
 
 // Chapter 4 fades the choice sprite between Select and its result tests.
+// Rei also closes the window and can switch back to ADV before the test.
 // Do not skip arbitrary calls, nested expressions or another menu.
 function sectionTargets(tokens,i,count){
  const targets=[];
  if(tokens[i]?.[0]==='FadeBustshot'){
   const fade=tokens.slice(i,i+19).map(t=>t[0]).join('');
-  if(/^FadeBustshot\(\d+,(?:TRUE|FALSE),(?:-?\d+,){5}(?:TRUE|FALSE)\);$/.test(fade))i+=19;
+  if(/^FadeBustshot\(\d+,(?:TRUE|FALSE),(?:\d+,){5}(?:TRUE|FALSE)\);$/.test(fade)){
+   i+=19;
+   const isCall=name=>tokens[i]?.[0]===name&&tokens[i+1]?.[0]==='('&&tokens[i+2]?.[0]===')'&&tokens[i+3]?.[0]===';';
+   if(isCall('DisableWindow')){
+    i+=4;
+    if(isCall('ModDisableNVLModeInADVMode')){
+     i+=4;
+     if(tokens[i]?.[0]!=='DrawScene'||tokens[i+1]?.[0]!=='('||!literal(tokens[i+2]?.[0])||
+        tokens[i+3]?.[0]!==','||!/^\d+$/.test(tokens[i+4]?.[0])||tokens[i+5]?.[0]!==')'||tokens[i+6]?.[0]!==';')return targets;
+     i+=7;
+    }
+   }
+  }
  }
  const take=value=>tokens[i]?.[0]===value&&++i;
  while(take('if')&&take('(')&&take('LoadValueFromLocalWork')&&take('(')&&
@@ -107,21 +170,38 @@ function sectionTargets(tokens,i,count){
    }else if(depth===1&&tokens[i+1]?.[0]==='('&&cmd!=='SetGlobalFlag')valid=false;
   }
   if(!depth&&valid&&target)targets[index]=target;
+  if(!depth&&count===2&&take('else')){
+   if(take('{')&&(take('CallSection')||take('JumpSection'))&&take('(')){
+    const other=literal(tokens[i++]?.[0]);
+    if(other&&take(')')&&take(';')&&take('}'))targets[1-index]=other;
+   }
+   break;
+  }
  }
  return targets;
 }
 
 function parseText(source,name,withTargets=true) {
   const b=builder(name,withTargets),tokens=Array.from(source.matchAll(token));
-  const arrays=new Map(),languages=[null];
-  let nextLanguage=null, previousLanguage=null;
+  const arrays=new Map(),languages=[null],guards=[];
+  let nextLanguage=null, previousLanguage=null,nextGuard=null;
   for(let i=0;i<tokens.length;i++){
     const [cmd]=tokens[i],pos=tokens[i].index,at=j=>tokens[j]?.[0];
     if(cmd.startsWith('//')||cmd.startsWith('/*')){add(b.scene,pos,'comment',cmd);continue;}
     if(withTargets&&cmd!==';'&&cmd!=='ModPlayVoiceLS'&&cmd!=='OutputLine')b.clearVoice();
-    if(cmd==='{'){b.endLine();languages.push(nextLanguage??languages.at(-1));nextLanguage=null;continue;}
-    if(cmd==='}'){b.endLine();previousLanguage=languages.pop();continue;}
-    if(cmd==='else'){nextLanguage=previousLanguage===null?null:!previousLanguage;continue;}
+    if(cmd==='{'){
+      // The Japanese-only typing loop in wata_003 is part of one line.
+      if(!withTargets||nextGuard!=='GetGlobalFlag(GLanguage)==0'||!b.continuous())b.endLine();
+      languages.push(nextLanguage??languages.at(-1));nextLanguage=null;
+      guards.push(nextGuard);nextGuard=null;continue;
+    }
+    if(cmd==='}'){
+      if(!withTargets||guards.at(-1)!=='GetGlobalFlag(GLanguage)==0'||at(i+1)==='else'||!b.continuous())b.endLine();
+      previousLanguage=languages.pop();guards.pop();
+      if(!guards.length)b.resetStyle();
+      continue;
+    }
+    if(cmd==='else'){nextGuard=true;nextLanguage=previousLanguage===null?null:!previousLanguage;continue;}
     if(at(i+1)==='['&&at(i+3)===']'&&at(i+4)==='='){
       const value=literal(at(i+5)||'');
       if(value!==null&&languages.at(-1)!==false){
@@ -139,16 +219,19 @@ function parseText(source,name,withTargets=true) {
       if(s===','&&depth===1){args.push(arg);arg='';}else arg+=s;
     }
     if(cmd==='if'){
+      nextGuard=args[0];
       const lang=/^GetGlobalFlag\(GLanguage\)(==|!=)([01])$/.exec(args[0]);
       nextLanguage=lang?((lang[1]==='==')===(lang[2]==='0')):null;
       continue;
     }
-    if(cmd==='OutputLine'){
+    if(withTargets&&/^(?:SetColorOfMessage|SetSpeedOfMessage|SetDrawingPointOfMessage)$/.test(cmd)){
+      if(args.at(-1)==='')args.pop();
+      b.style(pos,cmd,args,guards.at(-1)||nextGuard);
+      nextGuard=null;
+    }else if(cmd==='OutputLine'){
       b.output(pos,literal(args[0]),literal(args[1]),literal(args[3]),args[4]);
     }else if(cmd==='OutputLineAll'){
-      const text=literal(args[1]);
-      if(text?.trim())b.output(pos,literal(args[0]),text,null,args[2]);
-      else {b.clearSpeaker();b.instruction(pos,cmd);}
+      b.shared(pos,literal(args[0]),literal(args[1]),args[2]);
     }else if(cmd==='Select'){
       const count=Number(args[0]),items=arrays.get(args[1])||[];
       if(count>0&&items.slice(0,count).filter(Boolean).length===count)
