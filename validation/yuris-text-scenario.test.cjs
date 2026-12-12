@@ -58,6 +58,42 @@ test('a release that keeps its scenario as plain text: the story lines are read,
  assert.deepEqual(yuris.sources(dir).map(f=>path.basename(f)),['ysbin.ypf','scenario.ypf'],'the scenario archive is one of the game\'s script sources');
 });
 
+
+test('ERIS scenario text preserves VO, R, TXSG and matching SEL.GO slots only offline',t=>{
+ const dir=game(t);
+ const scenes=yuris.semanticScenes(dir,dir);
+ assert.deepEqual(scenes.map(x=>x.name),['track1.txt']);
+ const [scene]=scenes;
+ const [narration,broken,name,line,hidden,template]=scene.records;
+ assert.deepEqual([narration.kind,narration.text],['narration',text(J.line1)]);
+ assert.deepEqual([broken.text,broken.controls],[text(J.half1)+text(J.half2),[{type:'break',at:text(J.half1).length}]]);
+ assert.deepEqual([name.kind,name.text,line.kind,line.speaker,line.text,line.voice],
+  ['speaker-name','咲耶','dialogue','咲耶','「でもいいよ」','sakuya_track1_001']);
+ assert.deepEqual([hidden.text,template.text,template.refs],['麻耶','「です」',[{start:1,end:1,ref:'TXSG(102)'}]]);
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const sync=new ScriptLineSync(scenes);
+ assert.equal(sync.observe('「花子です」')?.id,template.id);
+ assert.deepEqual(scene.choices.map(g=>[g.after,g.options]),[[template.index,[
+  {text:text(J.optA),target:'track1_a',targetKind:'label'},{text:text(J.optB),target:'track1_b',targetKind:'label'}
+ ]]]);
+ assert.deepEqual(yuris.semanticScenes(dir,dir,{live:true}),[]);
+});
+
+test('ERIS does not carry a VO or SEL.GO across a label or mismatch',t=>{
+ const dir=game(t),file=path.join(dir,'pac','scenario.ypf');
+ const {sjis}=require('./helpers/engine-fixtures.cjs');
+ const source=['\\VO(older)','#route','\\TXSG(104)「朝」','\\SEL.GO(a)','\\SEL(北,南)',
+  '\\SEL.GO(a,b)','#stop','\\SEL(東,西)','\\SEL.GO(a,,c)','\\SEL(春,,秋)'].join('\r\n');
+ fs.writeFileSync(file,ypf(0x1f4,0xc9,[{name:'scenario\\track1.txt',data:sjis(source)}]));
+ const [scene]=yuris.semanticScenes(dir,dir);
+ assert.deepEqual(scene?.records.map(r=>r.text),['「朝」','北','南','東','西','春','秋']);
+ const row=scene.records[0];
+ assert.deepEqual([row.kind,row.text,row.speakerRef,row.speaker,row.voice],['dialogue','「朝」','TXSG(104)',undefined,undefined]);
+ assert.deepEqual(scene.choices.map(g=>g.options.map(o=>[o.text,o.target])),[
+  [['北',undefined],['南',undefined]],[['東',undefined],['西',undefined]],[['春','a'],['秋','c']]
+ ]);
+});
+
 test('archive version 0x1F4: its own length pairs, and the name mask its scene archive proved',t=>{
  const dir=game(t),{ypfList,ypfRead}=yuris._internal,file=path.join(dir,'pac','scenario.ypf'),list=ypfList(file);
  assert.deepEqual(list.map(e=>e.name),['scenario\\track1.txt','scenario\\rp_mode.txt','scenario\\scenario_start.txt','scenario\\bg\\title_logo_x.png']);

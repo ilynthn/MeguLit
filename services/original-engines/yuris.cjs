@@ -137,15 +137,53 @@ const TEXT_SCENE=/^scenario\\[^\\]+\.txt$/i;
 const scenarioOf=dir=>[path.join(dir,'pac','scenario.ypf'),path.join(dir,'scenario.ypf')].find(f=>fs.existsSync(f))||null;
 function textScenes(file){const files=file&&ypfList(file);if(!files)return [];
  return files.filter(e=>TEXT_SCENE.test(e.name)).map(e=>({name:e.name.replace(/^.*\\/,''),read:()=>ypfRead(file,e)})).sort((a,b)=>a.name.localeCompare(b.name));}
-function textScript(buf){const lines=[],anchors=[],voices=[];let pending=null;
- for(const row of sjis.decode(buf).split(/\r?\n/)){const s=row.trim();
-  if(!s||s.startsWith('//')||s[0]==='#'||s[0]==='*')continue;
+function* scenarioRows(buf){
+ let pos=0;
+ for(const row of sjis.decode(buf).split(/\r?\n/)){
+  const s=row.trim();pos++;
+  if(!s||s.startsWith('//'))continue;
+  if(s[0]==='#'||s[0]==='*'){yield {pos,op:'label'};continue;}
   const macro=/^\\([A-Za-z][A-Za-z0-9_.]*)(?:\(([^)]*)\))?\s*$/.exec(s);
-  if(macro){if(macro[1]==='VO')pending=(macro[2]||'').trim()||null;else if(macro[2])for(const a of macro[2].split(','))if(/^[\x21-\x7e]*[A-Za-z][\x21-\x7e]*$/.test(a.trim()))anchors.push(a.trim());continue;}
-  if(s[0]==='\\'&&!/^\\(?:R|TXSG)(?![A-Za-z])/.test(s))continue;/* a macro with something after it: never text */
+  if(macro){yield {pos,op:macro[1],args:macro[2]};continue;}
+  if(s[0]==='\\'&&!/^\\(?:R|TXSG)(?![A-Za-z])/.test(s)){yield {pos,op:'unknown'};continue;}
+  yield {pos,s};
+ }
+}
+function textScript(buf){const lines=[],anchors=[],voices=[];let pending=null;
+ for(const {s,op,args} of scenarioRows(buf)){
+  if(op){if(op==='VO')pending=(args||'').trim()||null;else if(args)for(const a of args.split(','))if(/^[\x21-\x7e]*[A-Za-z][\x21-\x7e]*$/.test(a.trim()))anchors.push(a.trim());continue;}
   if(/\\TXSG\(/.test(s)){pending=null;continue;}
   lines.push(s.replace(/\\R(?![A-Za-z])/g,''));voices.push(pending);pending=null;}
  return {lines,anchors,voices};}
+
+// 0.5xx ERIS reads a scenario file directly, without a compiled WORD for each
+// line. Only bind literal operands to the next statement in the same block.
+function scenarioModel(scene){
+ const {scenario,substitutions}=require('./scenario-events.cjs'),out=scenario(scene.name,'label');
+ let voice=null,targets=[];
+ for(const {pos,s,op,args} of scenarioRows(scene.read())){
+  const pending=voice,slots=targets;
+  voice=null;targets=[];
+  if(op){
+   if(!args||/[\\()]/.test(args))continue;
+   const values=args.split(',').map(v=>v.trim());
+   if(op==='VO'&&values.length===1)voice=values[0]||null;
+   if(op==='SEL.GO')targets=values;
+   if(op==='SEL')out.select(pos,values.map((text,i)=>({text,
+    ...(slots.length===values.length&&slots[i]&&{target:slots[i]}),
+   })).filter(o=>o.text));
+   continue;
+  }
+  if(/\\(?!R(?![A-Za-z])|TXSG\(\d+\))/.test(s))continue;
+  const quote=/^(?:(?:\\(TXSG\(\d+\)))|([^\\\s、。！？「」『』…]{1,12}))?(「.*」)$/u.exec(s);
+  const {text,...fields}=substitutions(quote?quote[3]:s,/\\(TXSG\(\d+\))|\\R(?![A-Za-z])/g);
+  if(quote)fields.kind='dialogue';
+  if(quote?.[1])fields.speakerRef=quote[1];
+  if(!text&&fields.refs)fields.kind='template';
+  out.message(pos,text,quote?.[2],pending,fields);
+ }
+ return out.result().model;
+}
 const isYstb=buf=>Buffer.isBuffer(buf)&&buf.length>=4&&buf.toString('latin1',0,4)==='YSTB';
 const parse=buf=>{
  if(!isYstb(buf)){const t=textScript(buf),tv=require('./voice-ref.cjs').keep(t.voices);return tv?{lines:t.lines,anchors:t.anchors,voices:tv}:{lines:t.lines,anchors:t.anchors};}
@@ -404,19 +442,34 @@ const yuris={
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};
 const rustReader = require('./rust-reader.cjs');
 const writeFrame = require('./write-frame.cjs');
-yuris.semanticSources = (dir,root) => [rustReader.executable(root),...yuris.sources(dir)];
-yuris.semanticScenes = (dir,root) => {
+yuris.semanticSources = (dir,root,options) => {
+ const files=yuris.sources(dir),plain=!options?.live&&!files.length&&scenarioOf(dir);
+ return [rustReader.executable(root),...files,...(plain?[plain]:[])];
+};
+yuris.semanticScenes = (dir,root,options) => {
  const files = yuris.sources(dir);
- let commands = [];
+ let commands = [],labels = [];
  for (const file of files) {
-  const table = ypfList(file)?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
+  const entries=ypfList(file);
+  const table = entries?.find(e=>/(?:^|\\)ysc\.ybn$/i.test(e.name));
+  const links = entries?.find(e=>/(?:^|\\)ysl\.ybn$/i.test(e.name));
+  if (!options?.live && links) {
+   try { labels=require('../story-discovery.cjs').yurisLabels(ypfRead(file,links)); }
+   catch { labels=[]; }
+  }
   if (table) commands = require('../story-content.cjs').yurisCommands(ypfRead(file,table));
  }
- if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return [];
+ const plain=[];
+ if (!options?.live) for(const file of textScenes(scenarioOf(dir))){
+  // A damaged text entry must not discard the remaining compiled scenes.
+  try { const model=scenarioModel(file); if(model.records.length)plain.push(model); }
+  catch { continue; }
+ }
+ if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return plain;
  return rustReader.extract(root,(work,output)=>{
   const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
   try {
-   writeFrame(fd, Buffer.from(JSON.stringify(commands)));
+   writeFrame(fd, Buffer.from(JSON.stringify(options?.live ? commands : {commands,labels})));
    for (const scene of selectScenes(files,commands.indexOf('WORD'))) {
     const parts = ystbParts(scene.read());
     if (!parts || !parts[0].length) continue;
@@ -425,6 +478,6 @@ yuris.semanticScenes = (dir,root) => {
    }
   } finally {fs.closeSync(fd);}
   return ['parse','yuris',input,output];
- });
+ }).concat(plain);
 };
 module.exports=yuris;

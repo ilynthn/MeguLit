@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! YSTB compiled instructions, identified by this release's YSCM command table.
-use crate::model::{Choice, ChoiceOption, Kind, Line, RubySpan, Script};
+mod eris;
+mod selection;
+use eris::{Eris,Header};
+use std::collections::{HashMap,HashSet};
+use crate::model::{Choice, ChoiceOption, Control, Kind, Line, RubySpan, Script, VoiceTrack};
 use encoding_rs::SHIFT_JIS;
 use std::borrow::Cow;
 use std::io::BufRead;
@@ -10,6 +14,7 @@ struct Arg<'a> {
     id: u16,
     kind: u16,
     data: &'a [u8],
+    jump: Option<usize>,
 }
 
 fn sjis(bytes: &[u8]) -> Option<Cow<'_, str>> {
@@ -26,12 +31,59 @@ impl Arg<'_> {
     }
 }
 
+struct Command<'a> { name:&'a str, args:Vec<Arg<'a>> }
+
+struct File { name:String, code:Vec<u8>, args:Vec<u8>, resource:Vec<u8> }
+
+impl File {
+    fn number(&self)->Option<u16> {
+        self.name.strip_prefix("yst")?.strip_suffix(".ybn")?.parse().ok()
+    }
+
+    fn decode<'a>(&'a self,commands:&'a [String],live:bool)->Option<Vec<Command<'a>>> {
+        let mut records=self.args.chunks_exact(12);
+        let mut program=Vec::with_capacity(self.code.len()/4);
+        let command=|i:usize|commands.get(*self.code.get(i.checked_mul(4)?)? as usize).map(String::as_str);
+        for (at,instruction) in self.code.chunks_exact(4).enumerate() {
+            let name=command(at)?;
+            let mut args=Vec::with_capacity(instruction[1] as usize);
+            for index in 0..instruction[1] {
+                let rec=records.next()?;
+                let id=u16::from_le_bytes([rec[0],rec[1]]);
+                let kind=u16::from_le_bytes([rec[2],rec[3]]);
+                let size=u32::from_le_bytes(rec[4..8].try_into().ok()?) as usize;
+                let start=u32::from_le_bytes(rec[8..12].try_into().ok()?) as usize;
+                let bytes=self.resource.get(start..start.checked_add(size)?);
+                // The old live model skipped a file when any record overran the
+                // pool. Preserve its matching scope while enriching offline reads.
+                if live && bytes.is_none() {return None;}
+                let control=match (name,index,kind) {
+                    ("IF"|"ELSE",1,0)=>Some("ELSE"),
+                    ("IF",2,0)=>Some("IFEND"),
+                    ("LOOP",1,0)=>Some("LOOPEND"),
+                    _=>None,
+                };
+                // Control records store (instruction number, resource cursor),
+                // not a length at that cursor. Validate both fields separately.
+                let jump=control.filter(|expected|size>at && start<=self.resource.len()
+                    && command(size)==Some(*expected)).map(|_|size);
+                let data=if jump.is_some() {&[][..]} else {bytes?};
+                args.push(Arg{id,kind,data,jump});
+            }
+            program.push(Command{name,args});
+        }
+        Some(program)
+    }
+}
+
 #[derive(Default)]
 struct Message {
     at: Option<usize>,
     text: String,
     dynamic: bool,
     voice: Option<String>,
+    tracks:Vec<VoiceTrack>,
+    cues:Vec<(usize,char)>,
 }
 
 // Both bracket styles are stripped by Yuris6Clean before it sends the source
@@ -69,114 +121,192 @@ fn displayed(mut source: &str) -> Line {
 }
 
 impl Message {
-    fn finish(self, script: &mut Script) {
-        let Some(at) = self.at else { return };
-        let shown = self.text.trim();
-        if self.dynamic || shown.is_empty() { return }
-        // Some ERIS releases print the name and quoted body in the same message.
-        let quote = shown.find('「').filter(|_| shown.ends_with('」'));
-        let speaker = quote.and_then(|i| {
-            let name = displayed(&shown[..i]).text;
-            (!name.is_empty() && name.chars().count() <= 12 &&
-                !name.chars().any(|c| c.is_whitespace() || "、。！？「」『』…".contains(c))).then_some(name)
+    fn finish(self, script:&mut Script, eris:&Eris) {
+        let Some(at)=self.at else {return};
+        let shown=self.text.trim();
+        if self.dynamic || shown.is_empty() {return;}
+        // Preserve the established hook spelling. Offline, ERIS can explicitly
+        // register both the script name and the name drawn on the name plate.
+        let quote=shown.find('「').filter(|_|shown.ends_with('」'));
+        let legacy=quote.and_then(|i|{
+            let name=displayed(&shown[..i]).text;
+            (!name.is_empty() && name.chars().count()<=12 &&
+                !name.chars().any(|c|c.is_whitespace() || "、。！？「」『』…".contains(c))).then_some((i,name))
         });
-        let dialogue = speaker.is_some() || quote == Some(0);
-        let body = if speaker.is_some() { &shown[quote.unwrap()..] } else { shown };
-        let displayed = displayed(body);
-        let aliases = speaker.iter().map(|name| format!("{name}{}", displayed.text)).collect();
+        let registered=shown.char_indices().find_map(|(i,mark)|{
+            if i==0 || !eris.marks.contains(&mark) {return None;}
+            let id=displayed(&shown[..i]).text;
+            eris.names.contains_key(&id).then_some((i,id))
+        });
+        let offset=if eris.live {legacy.as_ref()} else {registered.as_ref().or(legacy.as_ref())}
+            .map(|(n,_)|*n).unwrap_or(0);
+        let speaker_id=registered.as_ref().map(|(_,id)|id.clone()).filter(|_|offset>0);
+        let speaker=if !eris.live && speaker_id.is_some() {
+            // A blank PSTR2 can refer to an image or a player-editable name.
+            // Keep the internal key without inventing a displayed name.
+            speaker_id.as_ref().and_then(|id|eris.names.get(id)?.clone())
+        } else {legacy.map(|(_,name)|name)};
+        let body=&shown[offset..];
+        let mut row=displayed(body);
+        let kind=if offset!=0 || quote==Some(0) {Kind::Dialogue} else {Kind::Narration};
+        for key in speaker.iter().chain(speaker_id.iter()) {
+            let alias=format!("{key}{}",row.text);
+            if !row.aliases.contains(&alias) {row.aliases.push(alias);}
+        }
+        let prefix=self.text.len()-self.text.trim_start().len()+offset;
+        for (pos,code) in self.cues {
+            let end=pos.saturating_sub(prefix).min(body.len());
+            let index=displayed(&body[..end]).text.encode_utf16().count();
+            row.controls.push(Control::new(index,if code=='C' {"wait"} else {"page"}));
+            if code=='P' {row.controls.push(Control::new(index,"clear"));}
+        }
         script.lines.push(Line {
-            id: format!("{}#{at}", script.name),
-            index: script.lines.len() as u32,
-            kind: Some(if dialogue { Kind::Dialogue } else { Kind::Narration }),
-            aliases,
-            speaker,
-            voice: self.voice,
-            ..displayed
+            id:format!("{}#{at}",script.name),index:script.lines.len() as u32,
+            kind:Some(kind),speaker,speaker_id,voice:self.voice,voice_tracks:self.tracks,..row
         });
     }
-}
 
-fn gosub(args: &[Arg<'_>], message: &mut Message, script: &mut Script, at: usize) {
-    let Some(name) = args.iter().find(|a| a.id == 0).and_then(Arg::literal) else { return };
-    if name.eq_ignore_ascii_case("es.SND") {
-        if args.iter().any(|a| a.id == 1 && a.data == [b'B',1,0,21]) {
-            message.voice = args.iter().find(|a| a.id == 22).and_then(Arg::literal).map(Cow::into_owned);
-        }
-    } else if name.eq_ignore_ascii_case("es.SEL.SET") {
-        let mut slots: Vec<_> = args.iter().filter(|a| (21..=30).contains(&a.id)).collect();
-        slots.sort_by_key(|a| a.id);
-        let mut options = Vec::new();
-        for slot in slots {
-            let Some(label) = slot.literal() else { return };
-            if !label.is_empty() {
-                options.push(ChoiceOption { text: label.into_owned(), ..Default::default() });
+    fn sound(&mut self, cmd:&Command, eris:&Eris) {
+        if eris.live {
+            if cmd.args.iter().any(|a|a.id==1 && a.data==[b'B',1,0,21]) {
+                self.voice=cmd.args.iter().find(|a|a.id==22).and_then(Arg::literal).map(Cow::into_owned);
             }
+            return;
         }
-        if !options.is_empty() {
-            script.choices.push(Choice {
-                id: format!("{}#{at}/choices", script.name),
-                after: script.lines.len() as i64 - 1,
-                options,
-                ..Default::default()
-            });
+        let Some(n)=cmd.arg(1).and_then(Arg::number) else {return};
+        let voice=cmd.arg(22).and_then(Arg::literal).map(|v|v.into_owned());
+        if n==21 {self.voice=voice.clone();}
+        if !eris.channels || !(21..=30).contains(&n) {return;}
+        let channel=Some((n-20) as u32);
+        self.tracks.retain(|v|v.channel!=channel);
+        if let Some(voice)=voice.filter(|v|!v.is_empty()) {
+            self.tracks.push(VoiceTrack{voice,channel,voice_owner:None});
+        }
+        self.voice=match self.tracks.as_slice() {[one]=>Some(one.voice.clone()),_=>None};
+    }
+
+    fn expression(&mut self,args:&[Arg],eris:&Eris) {
+        let code=match args {
+            [a] if a.kind==3 && !eris.live=>eris.inline.get(a.data),
+            _=>None,
+        };
+        match code {
+            Some('R')=>self.text.push('\n'),
+            Some(&c @ ('C'|'P'))=>self.cues.push((self.text.len(),c)),
+            _=>self.dynamic=true,
         }
     }
 }
 
-fn scene(name: String, commands: &[String], code: &[u8], args: &[u8], resource: &[u8]) -> Option<Script> {
-    let mut script = Script { name, active: true, ..Script::default() };
-    let mut message = Message::default();
-    let mut records = args.chunks_exact(12);
-    let mut operands = Vec::new();
-    for (at, instruction) in code.chunks_exact(4).enumerate() {
-        operands.clear();
-        for _ in 0..instruction[1] {
-            let rec = records.next()?;
-            let size = u32::from_le_bytes(rec[4..8].try_into().ok()?) as usize;
-            let start = u32::from_le_bytes(rec[8..12].try_into().ok()?) as usize;
-            operands.push(Arg {
-                id: u16::from_le_bytes([rec[0],rec[1]]),
-                kind: u16::from_le_bytes([rec[2],rec[3]]),
-                data: resource.get(start..start.checked_add(size)?)?,
-            });
+fn selection(code:&[Command],at:usize,script:&mut Script,eris:&Eris) {
+    let mut slots:Vec<_>=code[at].args.iter().filter(|a|(21..=30).contains(&a.id)).collect();
+    slots.sort_by_key(|a|a.id);
+    let mut options=Vec::new();
+    let mut visible=Vec::new();
+    for slot in slots {
+        let Some(label)=slot.literal() else {return};
+        if !label.is_empty() {
+            visible.push(slot.id-20);
+            options.push(ChoiceOption{text:label.into_owned(),..Default::default()});
         }
-        match commands.get(instruction[0] as usize)?.as_str() {
-            "WORD" => {
+    }
+    if options.is_empty() {return;}
+    if let Some(targets)=selection::targets(code,at,&visible,eris) {
+        for (item,target) in options.iter_mut().zip(targets) {
+            item.target=Some(target);
+            item.target_kind=Some("label");
+        }
+    }
+    script.choices.push(Choice{id:format!("{}#{at}/choices",script.name),
+        after:script.lines.len() as i64-1,options,..Default::default()});
+}
+
+fn scene(name:String,code:&[Command],eris:&Eris)->Option<Script> {
+    let mut script=Script{name,active:true,..Script::default()};
+    let mut message=Message::default();
+    for (at,cmd) in code.iter().enumerate() {
+        match cmd.name {
+            "WORD"=>{
                 message.at.get_or_insert(at);
-                if let [arg] = operands.as_slice() {
-                    if arg.kind == 0 {
-                        if let Some(text) = sjis(arg.data) {
+                if let [arg]=cmd.args.as_slice() {
+                    if arg.kind==0 {
+                        if let Some(text)=sjis(arg.data) {
                             message.text.push_str(&text);
                             continue;
                         }
                     }
                 }
-                message.dynamic = true;
+                message.dynamic=true;
             }
-            "_" => message.dynamic = true,
-            "RETURNCODE" => std::mem::take(&mut message).finish(&mut script),
-            "GOSUB" => gosub(&operands, &mut message, &mut script, at),
-            // Never join WORD operands across an unresolved control-flow boundary.
-            "IF" | "ELSE" | "ELSEIF" | "IFEND" | "GOTO" | "RETURN" => {
-                if message.at.is_some() { message.dynamic = true }
-                message.voice = None;
+            "_"=>message.expression(&cmd.args,eris),
+            "RETURNCODE"=>std::mem::take(&mut message).finish(&mut script,eris),
+            "GOSUB" if cmd.calls("es.SND")=>message.sound(cmd,eris),
+            "GOSUB" if cmd.calls("es.SEL.SET")=>selection(code,at,&mut script,eris),
+            "IF"|"ELSE"|"ELSEIF"|"IFEND"|"GOTO"|"RETURN"|"GO"=>{
+                if cmd.name=="GO" && eris.live {continue;}
+                if message.at.is_some() {message.dynamic=true;}
+                message.voice=None;
+                message.tracks.clear();
             }
-            _ => {}
+            _=>{}
         }
     }
     (!script.lines.is_empty() || !script.choices.is_empty()).then_some(script)
 }
 
-pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
-    let commands: Vec<String> = serde_json::from_slice(&frame(&mut input)?)?;
-    let mut scripts = Vec::new();
+pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>> {
+    let (commands,labels,live)=match serde_json::from_slice(&frame(&mut input)?)? {
+        Header::Legacy(commands)=>(commands,Vec::new(),true),
+        Header::Indexed{commands,labels}=>(commands,labels,false),
+    };
+    let mut eris=Eris{live,..Default::default()};
+    let mut files=Vec::new();
+    let mut scripts=Vec::new();
+    let mut lengths=HashMap::new();
     while !input.fill_buf()?.is_empty() {
-        let name = String::from_utf8(frame(&mut input)?)?;
-        let code = frame(&mut input)?;
-        let args = frame(&mut input)?;
-        let resource = frame(&mut input)?;
-        if let Some(parsed) = scene(name, &commands, &code, &args, &resource) {
-            scripts.push(parsed);
+        let file=File{name:String::from_utf8(frame(&mut input)?)?,
+            code:frame(&mut input)?,args:frame(&mut input)?,resource:frame(&mut input)?};
+        // Live callers and old frames use the original command array. Retain
+        // their streaming memory use and do not apply any offline metadata.
+        if live {
+            if let Some(code)=file.decode(&commands,true) {
+                if let Some(parsed)=scene(file.name.clone(),&code,&eris) {scripts.push(parsed);}
+            }
+            continue;
+        }
+        if let Some(id)=file.number() {lengths.insert(id,file.code.len()/4);}
+        files.push(file);
+    }
+    // A release can put the ERIS libraries after its scenarios. Gather only
+    // declared helpers and standalone character definitions before projecting.
+    let mut locations=HashMap::<u16,Vec<_>>::new();
+    let mut unique=HashSet::new();
+    let mut ambiguous=HashSet::new();
+    for label in &labels {
+        if !unique.insert(label.label.to_ascii_uppercase()) {ambiguous.insert(label.label.to_ascii_uppercase());}
+    }
+    for label in labels {
+        let key=label.label.to_ascii_uppercase();
+        if ambiguous.contains(&key) || !lengths.get(&label.script).is_some_and(|&n|label.index<n) {continue;}
+        eris.labels.insert(label.label);
+        if matches!(key.as_str(),"ES.TX.CRPREPLACE"|"ES.SEL.BTN.SEL.ON"|"ES.SND") {
+            locations.entry(label.script).or_default().push((key,label.index));
+        }
+    }
+    let word=commands.iter().position(|s|s=="WORD");
+    for file in &files {
+        let routines=file.number().and_then(|id|locations.get(&id));
+        let definitions=!file.code.chunks_exact(4).any(|c|Some(c[0] as usize)==word);
+        if routines.is_none() && !definitions {continue;}
+        let Some(code)=file.decode(&commands,live) else {continue;};
+        if definitions {eris.names(&code);}
+        if let Some(entries)=routines {
+            for (name,at) in entries {eris.routine(name,*at,&code);}
+        }
+    }
+    for file in files {
+        if let Some(code)=file.decode(&commands,live) {
+            if let Some(parsed)=scene(file.name.clone(),&code,&eris) {scripts.push(parsed);}
         }
     }
     Ok(scripts)
