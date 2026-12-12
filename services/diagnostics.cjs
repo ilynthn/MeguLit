@@ -21,20 +21,27 @@ function identity(extra={}){
 }
 /* Profile path → %USERPROFILE% (any slash style, JSON-escaped too), any other C:\Users\<name> → C:\Users\<user>,
    the bare user name → <user>, e-mails → <email>. */
-function scrub(text,who=identity()){
- let out=String(text??'');
+/* the rules that need nothing from this PC (URL accounts, e-mails, other users' folders, QQ numbers, tokens, shares, passcodes)
+   are core/scrub-rules.cjs, shared with the relay's feedback forms; this adds this PC's profile folder and user name */
+const rules=require('../core/scrub-rules.cjs'),{scrubSecrets}=rules;
+/* names:false (scrubUser) for what a person typed or a title: "Rance X" stays a game even when the Windows user is rance; this
+   PC's user name alone is replaced only in logs and paths */
+function scrub(text,who=identity(),{names=true}={}){
+ let out=rules.userinfo(text);
  /* HookBridge appends a JSON-escaped local preview after the metadata object. Remove the whole field before export. */
  out=out.replace(/^(\d{4}-[^\s]+ naninovel-drop \{[^\r\n]*\})\tpreview=[^\r\n]*/gm,'$1');
- out=out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!(?:exe|dll|dat|bin|ypf|xp3|int|arc|pak|pck|ain|asm|sys)\b)[A-Za-z]{2,}\b/g,'<email>');
+ out=rules.emails(out);
  const profile=String(who.profile||'').replace(/[\\/]+$/,'');
  if(profile.length>3){const parts=profile.split(/[\\/]+/).map(escapeRe);out=out.replace(new RegExp(parts.join('(?:\\\\{1,2}|/)'),'gi'),'%USERPROFILE%');}
- out=out.replace(/([A-Za-z]:(?:\\{1,2}|\/)(?:Users|Documents and Settings)(?:\\{1,2}|\/))(?!Public\b|Default\b|All Users\b)[^\\/"'\r\n<>|:*?]+/gi,'$1<user>');
+ out=rules.usersPath(out);
  /* 2026-11-27 a Microsoft-account profile folder is often not the user name (megumin → megum): that folder name goes too */
- const folder=profile.length>3?profile.split(/[\\/]+/).pop():'';
- for(const name of [who.user,folder,...(who.names||[])].map(v=>String(v||'').trim()).filter(v=>v.length>=2&&!/^(?:user|admin|administrator)$/i.test(v)))
+ const folder=profile.length>3&&names?profile.split(/[\\/]+/).pop():'';
+ if(names)for(const name of [who.user,folder,...(who.names||[])].map(v=>String(v||'').trim()).filter(v=>v.length>=2&&!/^(?:user|admin|administrator)$/i.test(v)))
   out=out.replace(new RegExp('(^|[^\\p{L}\\p{N}_])'+escapeRe(name)+'(?=$|[^\\p{L}\\p{N}_])','giu'),'$1<user>');
- return out;
+ return scrubSecrets(out);
 }
+
+const scrubUser=(text,who=identity())=>scrub(text,who,{names:false});
 
 /* ---------- logs ---------- */
 function tailText(file,bytes=READ_BYTES){
@@ -130,7 +137,7 @@ function collect(root,db,id,{version='',now=new Date(),who=identity(),screenshot
   embed:{hookSupport:String(library.hook||'unknown'),hookVerifiedAt:ms(library.hookVerifiedAt)?new Date(ms(library.hookVerifiedAt)).toISOString():null,hookVerifiedStream:library.hookVerifiedStream||null,hookReadonlyAt:ms(library.hookReadonlyAt)?new Date(ms(library.hookReadonlyAt)).toISOString():null,hookReadonlyBuild:library.hookReadonlyBuild||null,hookVerdictStale:require('./hook-verdict.cjs').stale(library,require('./hook-verdict.cjs').appVersion(root)),hookStreams:hookStreams(root,row.executable)},
   originalText:originalTextState(root,id),autoProfile:autoProfile(root,row.executable,library.engine),adaptation:overviewRow?{reading:overviewRow.reading,zeroLatency:overviewRow.zeroLatency,evidence:overviewRow.evidence}:null,
   runs:windows.slice(-20).map(w=>({from:new Date(w.from).toISOString(),to:new Date(w.to).toISOString()})),logs:logInfo};
- files.unshift({name:'info.json',data:scrub(JSON.stringify(info,null,2),who),kind:'info'});
+ files.unshift({name:'info.json',data:scrubUser(JSON.stringify(info,null,2),who),kind:'info'});
  const marks=require('./sentence-marks.cjs').read(root,id);
  if(marks.length)files.push({name:'sentence-marks.json',kind:'info',data:JSON.stringify({schema:1,marks},null,2)});
  const shot=screenshot?findScreenshot(root,row.executable):null;if(shot){try{files.push({name:'screenshot'+(shot.ext==='.png'?'.png':'.jpg'),data:fs.readFileSync(shot.file),kind:'screenshot'});}catch{}}
@@ -148,7 +155,7 @@ function build(root,db,id,options={}){
    MAX_LINES lines, plus a short library overview, all scrubbed the same way. For a problem with one game the per-game
    package above is sharper; this one is for "something is wrong and I don't know where". */
 const ALL_MAX_FILES=24,ALL_MAX_AGE_MS=7*24*3600*1000;
-function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[]}={}){
+function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[],images=[]}={}){
  const dir=path.join(root,'logs');let names=[];
  try{names=fs.readdirSync(dir).filter(n=>/\.log$/i.test(n)).map(n=>{let st=null;try{st=fs.statSync(path.join(dir,n));}catch{}return st&&st.isFile()?{n,t:st.mtimeMs}:null;}).filter(Boolean).filter(f=>now.getTime()-f.t<=ALL_MAX_AGE_MS).sort((a,b)=>b.t-a.t).slice(0,ALL_MAX_FILES).map(f=>f.n);}catch{}
  const files=[],logInfo={};
@@ -157,10 +164,14 @@ function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[]}=
  const marked=require('./sentence-marks.cjs').all(root);
  if(marked.length)files.push({name:'sentence-marks.json',kind:'info',data:JSON.stringify({schema:1,games:marked},null,2)});
  /* log-export.cjs: the reader's own description (问题说明.txt), scrubbed like everything else */
- for(const f of extra)files.push({name:String(f.name),kind:'note',data:scrub(f.data,who)});
+ for(const f of extra)files.push({name:String(f.name),kind:'note',data:scrubUser(f.data,who)});
+ /* 2026-12-12 Yui's fault journal in one standard file (services/yui.cjs packageFile: reasonCode, siteId, stage, rawError for QQ
+    bot), and the screenshots the reader attached in the feedback window (feedbackImages: PNG / JPEG / WebP, checked there) */
+ try{const y=require('./yui.cjs').packageFile(root,{now:now.getTime()});files.push({name:y.name,kind:'info',data:scrubUser(y.data,who)});}catch{}
+ for(const image of images)files.push({name:'screenshots/'+String(image.name),kind:'image',data:image.data});
  const info={schema:1,yui:require('./yui.cjs').sessions(root),kind:'all',createdAt:now.toISOString(),megulit:{version:String(version||'')},os:osInfo(),games,logs:logInfo};
- files.unshift({name:'info.json',data:scrub(JSON.stringify(info,null,2),who),kind:'info'});
- const readme=['MeguLit diagnostic package (whole app)','','Created: '+now.toISOString(),'',...files.map(f=>`${f.name}  ${f.kind==='log'?'last lines of this log':f.kind==='note'?'what the user wrote about the problem':'MeguLit version, OS and the library'}`),'','Privacy: the Windows user name and profile paths are replaced by placeholders and e-mail addresses are removed.'].join('\n');
+ files.unshift({name:'info.json',data:scrubUser(JSON.stringify(info,null,2),who),kind:'info'});
+ const readme=['MeguLit diagnostic package (whole app)','','Created: '+now.toISOString(),'',...files.map(f=>`${f.name}  ${f.kind==='log'?'last lines of this log':f.kind==='note'?'what the user wrote about the problem':f.kind==='image'?'a screenshot the user attached':f.name==='yui/faults.json'?'recent failures recorded by Yui (type, stage, reason code, site, scrubbed error)':'MeguLit version, OS and the library'}`),'','Privacy: the Windows user name and profile paths are replaced by placeholders; e-mail addresses, QQ numbers and access tokens are removed.'].join('\n');
  files.push({name:'README.txt',data:scrub(readme,who),kind:'readme'});
  return {files,info};
 }
@@ -168,11 +179,11 @@ function buildAll(root,db,options={}){
  const now=options.now||new Date(),{files,info}=collectAll(root,db,{...options,now}),dir=path.join(root,'data','diagnostics');fs.mkdirSync(dir,{recursive:true});
  const file=path.join(dir,`MeguLit-diag-all-${stamp(now)}.zip`),buffer=zip(files,now),temporary=file+'.tmp';fs.writeFileSync(temporary,buffer);fs.renameSync(temporary,file);
  prune(dir,20);
- return {path:file,name:path.basename(file),bytes:buffer.length,game:{id:'',title:'MeguLit',engine:''},version:info.megulit.version,entries:files.map(f=>({name:f.name,kind:f.kind,bytes:Buffer.byteLength(String(f.data)),preview:f.kind==='info'||f.kind==='note'?String(f.data).slice(0,6000):undefined}))};
+ return {path:file,name:path.basename(file),bytes:buffer.length,game:{id:'',title:'MeguLit',engine:''},version:info.megulit.version,entries:files.map(f=>({name:f.name,kind:f.kind,bytes:Buffer.isBuffer(f.data)?f.data.length:Buffer.byteLength(String(f.data)),preview:f.kind==='info'||f.kind==='note'?String(f.data).slice(0,6000):undefined}))};
 }
 /* keep the newest packages only */
 function prune(dir,keep){try{const zips=fs.readdirSync(dir).filter(n=>/^MeguLit-diag-.*\.zip$/.test(n)).map(n=>({n,t:fs.statSync(path.join(dir,n)).mtimeMs})).sort((a,b)=>b.t-a.t);for(const z of zips.slice(keep))fs.rmSync(path.join(dir,z.n),{force:true});}catch{}}
 /* Only packages MeguLit itself wrote may be revealed or uploaded. */
 function ownPackage(root,file){const dir=path.resolve(root,'data','diagnostics'),resolved=path.resolve(String(file||''));if(path.dirname(resolved).toLowerCase()!==dir.toLowerCase()||!/^MeguLit-diag-.*\.zip$/i.test(path.basename(resolved))||!fs.existsSync(resolved))throw Error('DIAGNOSTICS_NOT_FOUND');return resolved;}
 
-module.exports={ms,build,buildAll,collectAll,collect,scrub,identity,zip,zipEntries,crc32,runWindows,launchEntries,lastLaunch,filterLines,lineTime,ownPackage,hookStreams,LOGS,MAX_LINES};
+module.exports={ms,build,buildAll,collectAll,collect,scrub,scrubUser,scrubSecrets,identity,zip,zipEntries,crc32,runWindows,launchEntries,lastLaunch,filterLines,lineTime,ownPackage,hookStreams,LOGS,MAX_LINES};

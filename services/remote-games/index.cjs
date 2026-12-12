@@ -12,7 +12,7 @@ class RemoteGames {
   constructor(root, { crypt, onAdded, open = provider, openSite } = {}) {
     this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map();
     this.sites = new Sites(root, openSite ? { open:openSite } : {});
-    this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded);
+    this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded, { siteOf:id => { const c = this.config(id); return c.protocol === 'smb' ? 'smb' : c.address || c.protocol; } });
   }
   authorize(config) {
     if (config.protocol === 'site-index' && this.sites?.accepted() !== true) throw connections.error('CONSENT');

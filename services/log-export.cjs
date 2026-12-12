@@ -50,17 +50,25 @@ function recentGame(db,now=new Date()){
   return {title:String(row.title||''),engine,at:new Date(at)};
  }catch{return null;}
 }
-function noteText({problem,version,now,game}){
+const QQ_GROUP='1131267542',QQ_MENTION='@lazydoll';
+/* Yui's latest fault in one line (services/yui.cjs latest): what the reader most likely ran into, with its reason code */
+function faultLine(fault){
+ if(!fault)return '无';
+ return [fault.type,fault.previous&&`上一步 ${fault.previous}`,Number.isFinite(fault.ms)&&`耗时 ${fault.ms} ms`,fault.reasonCode&&`原因码 ${fault.reasonCode}`,fault.site&&`站点 ${fault.site}`,fault.at&&localTime(new Date(fault.at))].filter(Boolean).join('，');
+}
+function noteText({problem,version,now,game,fault=null}){
  return ['MeguLit 问题说明','',`问题：${String(problem).trim()}`,`版本：v${cleanVersion(version)}`,`时间：${localTime(now)}（${now.toISOString()}）`,
-  `当前游戏：${game?`${game.title}${game.engine?`（${game.engine}）`:''}，${localTime(game.at)} 启动`:'无（最近 12 小时没有启动游戏）'}`,'',
-  '这个压缩包是 MeguLit「提取日志」生成的，针对修复，QQ 群内专用。日志里的 Windows 用户名、用户文件夹路径和邮箱已经替换掉。'].join('\r\n')+'\r\n';
+  `当前游戏：${game?`${game.title}${game.engine?`（${game.engine}）`:''}，${localTime(game.at)} 启动`:'无（最近 12 小时没有启动游戏）'}`,
+  `最近一次故障（Yui）：${faultLine(fault)}`,'',
+  `这个压缩包是 MeguLit「提取日志」生成的，针对修复用：发到 QQ 群 ${QQ_GROUP} 并 ${QQ_MENTION}。日志里的 Windows 用户名、用户文件夹路径、邮箱、QQ 号和令牌已经去掉；Yui 记下的故障在 yui/faults.json。`].join('\r\n')+'\r\n';
 }
 /* → {path,name,dir,bytes}; errors carry a code only (DESKTOP_NOT_FOUND, EACCES, ENOSPC …), never a path */
 function exportToDesktop(root,db,{problem='',version='',now=new Date(),desktop,build=require('./diagnostics.cjs').buildAll}={}){
  problem=String(problem||'').trim().slice(0,1000);if(!problem)throw Error('PROBLEM_REQUIRED');
- const scrub=require('./diagnostics.cjs').scrub;problem=scrub(problem);
- const dir=desktop||desktopDir(),game=recentGame(db,now);let pack;
- try{pack=build(root,db,{version,now,extra:[{name:NOTE_FILE,data:noteText({problem,version,now,game})}]});}catch(error){throw Error('LOG_BUILD_FAILED '+String(error?.code||error?.message||'').slice(0,80));}
+ /* what the reader typed: scrubbed without replacing this PC's user name alone (diagnostics.cjs scrubUser) */
+ problem=require('./diagnostics.cjs').scrubUser(problem);
+ const dir=desktop||desktopDir(),game=recentGame(db,now);let pack,fault=null;try{fault=require('./yui.cjs').latest(root,{now:now.getTime()});}catch{}
+ try{pack=build(root,db,{version,now,extra:[{name:NOTE_FILE,data:noteText({problem,version,now,game,fault})}]});}catch(error){throw Error('LOG_BUILD_FAILED '+String(error?.code||error?.message||'').slice(0,80));}
  const name=fileName({problem,version,now,dir}),file=path.join(dir,name),temporary=file+'.tmp';
  try{fs.copyFileSync(pack.path,temporary);fs.renameSync(temporary,file);}catch(error){fs.rmSync(temporary,{force:true});throw Error(String(error?.code||'LOG_COPY_FAILED'));}
  return {path:file,name,dir,bytes:fs.statSync(file).size};
@@ -71,4 +79,4 @@ function ownExport(file,dir=desktopDir()){
  if(path.dirname(resolved).toLowerCase()!==path.resolve(dir).toLowerCase()||!NAME.test(path.basename(resolved))||!fs.existsSync(resolved))throw Error('LOG_EXPORT_NOT_FOUND');
  return resolved;
 }
-module.exports={desktopDir,parseRegistry,exportToDesktop,ownExport,fileName,problemPart,recentGame,noteText,NAME,NOTE_FILE};
+module.exports={desktopDir,parseRegistry,exportToDesktop,ownExport,fileName,problemPart,recentGame,noteText,faultLine,NAME,NOTE_FILE,QQ_GROUP,QQ_MENTION};

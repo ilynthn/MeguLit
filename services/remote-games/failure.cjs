@@ -55,6 +55,12 @@ function reasonOf(e) {
   if (failed.some(a=>['server','http','redirect'].includes(a.reason))) return 'network';
   return 'unknown';
 }
+// A raw error as it may be logged or reported: never the command line, URL, local path, network share, user@host,
+// headers or credentials (also Yui's download failures, services/yui.cjs).
+function redact(raw) {
+  return String(raw??'').replace(/Command failed:[^\r\n]*/gi,'[command]').replace(/[a-z][a-z0-9+.-]*:\/\/\S+|[a-z]:[\\/].*|\\\\\S+|\/\S+|[\w.+-]+@[\w.-]+/gi,'[redacted]')
+    .replace(/(?:authorization|password|cookie|token|secret|signature|key)\s*[:=].*/gi,'[redacted]').replace(/[\r\n]/g,' ').slice(0,600);
+}
 function failure(root,e,privatePaths=[]) {
   const reasonCode=reasonOf(e);
   const [,,zh,en,ja]=causes.find(([code])=>code===reasonCode);
@@ -62,8 +68,7 @@ function failure(root,e,privatePaths=[]) {
   if (reasonCode==='unknown') {
     // Log the underlying diagnostic, never the command line, URL, local path, headers or credentials.
     const safe=privatePaths.filter(Boolean).reduce((text,dir)=>text.replaceAll(dir,'[redacted]'),raw);
-    const clean=safe.replace(/Command failed:[^\r\n]*/gi,'[command]').replace(/https?:\/\/\S+|[a-z]:[\\/].*|\\\\\S+|\/\S+|[\w.+-]+@[\w.-]+/gi,'[redacted]')
-      .replace(/(?:authorization|password|cookie|token|secret|signature|key)\s*[:=].*/gi,'[redacted]').replace(/[\r\n]/g,' ').slice(0,600);
+    const clean=redact(safe);
     try {
       fs.mkdirSync(path.join(root,'logs'),{recursive:true});
       const file=path.join(root,'logs','game-acquire.log'),line=new Date().toISOString()+' '+clean+'\n';
@@ -74,4 +79,4 @@ function failure(root,e,privatePaths=[]) {
   const diagnostic=[cause?.message,cause?.code].find(x=>/^(?:HOSTED|JP|IMPORT)_[A-Z_]+$/.test(x));
   return {reasonCode,diagnostic,detail:zh,details:{zh,en,ja}};
 }
-module.exports={reasonCodes,reasonOf,failure};
+module.exports={reasonCodes,reasonOf,failure,redact};

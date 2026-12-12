@@ -84,11 +84,12 @@ test('export failure gives a code without the path, and the page explains it in 
  assert.equal(ui.exportReason('ENOSPC','en'),'the disk is full');
  assert.equal(ui.exportReason('WEIRD_THING','zh'),'未知错误（WEIRD_THING）');
  for(const locale of ['zh','ja','en'])assert.ok(ui.exportWords(locale).note&&ui.exportWords(locale).button&&ui.exportWords(locale).reveal);
- assert.equal(ui.exportWords('zh').note,'针对修复 · QQ群内专用');assert.equal(ui.exportWords('ja').note,'修正用・QQグループ専用');assert.equal(ui.exportWords('en').note,'For fixes · QQ group only');
+ /* 2026-12-12 the note names the group (1131267542, set by the maintainer) and who to mention */
+ for(const locale of ['zh','ja','en']){assert.match(ui.exportWords(locale).note,/1131267542/);assert.match(ui.exportWords(locale).saved('a.zip'),/1131267542.*@lazydoll/);}
  const calls=[],api=async(action,params)=>{calls.push([action,params]);if(action==='logs_export_desktop')return {name:'MeguLit日志_读音错了_v1.5.2_20261127-0905.zip',path:'C:\\Desktop\\a.zip'};throw Error('x');};
  const ok=await ui.exportLogs({api,locale:'zh',version:'1.5.2',problem:'读音错了'});
  assert.deepEqual(calls[0],['logs_export_desktop',{problem:'读音错了',version:'1.5.2'}]);
- assert.equal(ok.text,'日志已保存到桌面：MeguLit日志_读音错了_v1.5.2_20261127-0905.zip，发到 QQ 群里给作者，发完可以删掉');
+ assert.equal(ok.text,'日志已保存到桌面：MeguLit日志_读音错了_v1.5.2_20261127-0905.zip。发到 QQ 群 1131267542 并 @lazydoll，发完可以删掉');
  const bad=await ui.exportLogs({api:async()=>{throw 'EPERM';},locale:'en',version:'1.5.2',problem:'x'});
  assert.equal(bad.ok,false);assert.match(bad.text,/^Could not export the logs: no permission/);
 });

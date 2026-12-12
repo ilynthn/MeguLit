@@ -85,9 +85,9 @@ async function inventory(source, top, signal, group=[top]) {
 }
 
 class Downloads {
-  constructor(root, openSource, onAdded = () => {}, {extractOnly=false}={}) {
+  constructor(root, openSource, onAdded = () => {}, {extractOnly=false,siteOf=()=>''}={}) {
     this.extractOnly=extractOnly;
-    this.root = root; this.openSource = openSource; this.onAdded = onAdded;
+    this.root = root; this.openSource = openSource; this.onAdded = onAdded; this.siteOf = siteOf;
     this.folder = path.join(root, 'data', 'remote-game-downloads');
     fs.mkdirSync(this.folder, { recursive:true });
     this.stateFile = path.join(this.folder, 'jobs.json');
@@ -163,10 +163,13 @@ class Downloads {
     delete j.failure; j.step=j.local?'extract':'download'; j.volume=j.volumes=0; j.status = 'checking'; j.reason = '';
     const done = this.run(j, ac.signal).catch(e => {
       if (finished(j.status)) return;
+      const step = j.status;
       j.status = ac.signal.aborted ? 'paused' : 'error';
       if (!ac.signal.aborted) j.failure=failure(this.root,e,[j.stage,j.final,j.base]);
       const code = [e.message,e.last?.message,e.code].find(v => /^HOSTED_[A-Z]+$/.test(v));
       j.reason = ac.signal.aborted ? '' : code || (e.code === 'ENOSPC' ? 'HOSTED_SPACE' : 'HOSTED_TRANSFER');
+      // Yui's fault journal: the reason, the step it stopped at, the source and the raw error, for the log package (services/yui.cjs)
+      if (!ac.signal.aborted) { let site = ''; try { site = this.siteOf(j.source); } catch {} require('../yui.cjs').downloadFailure(this.root, { reasonCode:j.failure?.reasonCode, stage:step, site, rawError:[j.reason,e.code,e.last?.message,e.message].filter(Boolean).join(' '), game:{ title:j.name } }); }
     }).finally(() => { this.passwords.delete(j.id); this.running = null; this.save(); this.pump(); });
     this.running = { j, ac, done };
   }

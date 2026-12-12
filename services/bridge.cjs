@@ -133,7 +133,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    trace('patch-program-restored');return launch(db,id,runtime,windowsLaunch,{retried,redirected,launchToken});
   }
   let componentGame, unityChild, preparedGeneration;
-  let stage='launch-preflight',featureWatch=null,drmPlan=null;if(!retried)markLaunch(id,'prepare');
+  let stage='launch-preflight',featureWatch=null,drmPlan=null;const launchBegan=Date.now();if(!retried)markLaunch(id,'prepare');
   let launcherRun=null,launchLease=null,textPath=null,ownerSteam=null,ownerPending=null,ownerAbort=null,ownerPreparation=null,ownerPublisher=null,ownerPublisherGrant=null;/* the DRM launcher this start runs (services/launcher-cleanup.cjs) */try{
   if(!game.executable||!fs.existsSync(game.executable))throw Error('EXECUTABLE_MISSING');
   launchLease=require('./embedded-japanese-jobs.cjs').reserveLaunch(path.dirname(game.executable),launchToken);
@@ -414,7 +414,9 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    if(['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY'].includes(error.message)&&game.executable&&require('./disc-check.cjs').discProtected(path.dirname(game.executable)))error=Object.assign(Error('GAME_DISC_REQUIRED'),{detail:error.message});
    /* E-DRM: say which program needs which licence check and what was or can be used instead (launch_hint has the words) */
    if(drmPlan&&['GAME_PROCESS_EXITED','GAME_WINDOW_NOT_READY','GAME_LAUNCH_FAILED'].includes(error.message))error=Object.assign(Error(drmPlan.kind==='steam'?'GAME_STEAM_REQUIRED':drmPlan.launchVia?'GAME_DRM_LAUNCHER_FAILED':'GAME_DRM_WRAPPED'),{detail:error.message});
-   trace('launch-failed',{phase:stage,error:error.message,detail:error.detail||error.code});markLaunch(id,'failed',{state:'failed',error:error.message});try{require('../core/japanese-auto.cjs').launchResult(root,id,false);}catch{}throw error;}finally{launchLease?.release();}
+   trace('launch-failed',{phase:stage,error:error.message,detail:error.detail||error.code});markLaunch(id,'failed',{state:'failed',error:error.message});
+   /* Yui: the launch failure, the step it stopped at and the time since the launch began (services/yui.cjs) */
+   try{const Yui=require('./yui.cjs');let engine='';try{engine=String(JSON.parse(game.library||'{}').engine||'');}catch{}Yui.record(root,{type:Yui.launchFault(error.message),previous:'launch-'+String(stage).replace(/^launch-/,''),ms:Date.now()-launchBegan,reasonCode:error.message,stage,rawError:error.detail||error.code||'',game:{title:game.title,engine}});}catch{}try{require('../core/japanese-auto.cjs').launchResult(root,id,false);}catch{}throw error;}finally{launchLease?.release();}
 }
 function deleteWord(db,id) {
   const word=db.prepare('SELECT * FROM vocabulary WHERE id=?').get(id);
@@ -640,7 +642,7 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-12 About > Uninstall MeguLit: the uninstaller window runs on its own (it closes MeguLit itself) */
       case 'uninstall_open':{const script=path.join(root,'setup','uninstall.ps1');if(!fs.existsSync(script))throw Error('UNINSTALLER_MISSING');const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');const child=spawn(ps,['-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',script,'-Root',root],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
       case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
-      case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40)}); /* E394 whole-app package from About */
+      case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40),images:require('./feedback.cjs').images(request.images)}); /* E394 whole-app package from About */
       /* Tools page cache cleaner (services/tools-cache.cjs): a game, an update or the Anki install in flight keeps its caches */
       case 'tools_cache_scan':case 'tools_cache_clear':{const tc=require('./tools-cache.cjs'),busy=tc.busyState({gamePid:runtime?.reader?.gamePid});
         return request.action==='tools_cache_scan'?tc.scan(root,{busy}):tc.clear(root,{ids:request.ids,confirmed:request.confirmed===true,busy});}
@@ -656,10 +658,16 @@ async function dispatch(request,runtime=null) {
       case 'library_developers':return require('./nsfw.cjs').developers(db,root);
       case 'game_developer':return await require('./nsfw.cjs').developerOf(db,root,String(request.id||''));
       case 'nsfw_state':return await require('./nsfw.cjs').state(db,root,{wait:request.wait===true});
-      case 'yui_consent':return {enabled:require('./yui.cjs').enabled(root)};
+      case 'yui_consent':return require('./yui.cjs').status(root); /* 2026-12-12 {enabled, choice: default|on|off, latest fault} */
+      case 'feedback_context':return require('./feedback.cjs').context(root,db,{current:runtime?.reader?.gameId||null});
       case 'yui_consent_set':return require('./yui.cjs').setEnabled(root,request.enabled);
+      /* the feedback window's preview: the very strings it then sends, scrubbed the same way as the upload below */
+      case 'feedback_scrub':{const {scrubUser}=require('./diagnostics.cjs');return {texts:(Array.isArray(request.texts)?request.texts:[]).slice(0,8).map(t=>scrubUser(String(t??'').slice(0,2000)))};}
       case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:String(request.text||''),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
-      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:m.game,note:m.note},{root});}
+      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};/* the note is the one the window showed, already scrubbed part by part (feedback_scrub), and is sent as it is: scrubbing the
+         joined note again here could differ from the preview; the relay scrubs it once more with the same line-bound rules. The
+         game title goes into the issue title too, so it is scrubbed here. The contact goes in its own field, kept out of the issue. */
+      return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:{...(m.game||{}),title:require('./diagnostics.cjs').scrubUser(String(m.game?.title||''))},note:String(m.note||''),contact:String(m.contact||'').slice(0,120)},{root});}
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
