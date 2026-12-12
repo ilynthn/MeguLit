@@ -36,6 +36,8 @@ import {words as grimoireWords,paintGlow,stopGlow,setupMarquees,closeDialog,tool
 import {aboutHTML,aboutLabel,mountAbout,VERSION} from './about.js';
 import {dailyLabel,mountDaily} from './daily-view.js';
 import {mountDevNotice,openGuide,openFeedback} from './feedback-ui.js';
+import {bindCenter,runTour} from './tutorial-center.js';
+import {bindHelp} from './tutorial-help.js';
 import {openAdaptationOverview,overviewLabel} from './adaptation-overview.js';
 import {checkForUpdates,showUpdateFailure,showHotDone,updateIsBlocking,updateIsRequired,afterStartupUpdate} from './update-notice.js';
 import {leaderboardLabel,mountLeaderboard,setView as setLeaderboardView} from './leaderboard-view.js';
@@ -173,12 +175,8 @@ function duration(seconds){seconds=Math.max(0,Math.round(seconds||0));/* short s
 const hk=t=>window.MeguHotkeys?window.MeguHotkeys.localize(t):t;
 function toast(message){clearTimeout(toastTimer);const element=document.querySelector('#toast');element.textContent=hk(message);element.classList.add('visible');toastTimer=setTimeout(()=>element.classList.remove('visible'),
  4600);}
-/* 2026-12-05 the first time the bookshelf or the game library is opened: one line that says the tutorial has a chapter for it, and the gold dot
-   on 教程 in the top bar; 教程 then opens on that chapter (owner: 「把怎么导入网站啥的 使用书架相关也加进教程里」). Once per chapter. */
-const guideChapter=()=>route==='novel'?'shelf':route==='library'?'cloud':'game';
-function guideVisit(chapter){const key='megulit-guide-visits',line=globalThis.MeguLitOnboarding?.words(locale).visit?.[chapter];if(!line)return;
- try{const seen=JSON.parse(localStorage.getItem(key)||'{}');if(seen[chapter])return;seen[chapter]=1;localStorage.setItem(key,JSON.stringify(seen));}catch{return;}
- document.querySelector('[data-top-guide]')?.setAttribute('data-new','');toast(line);}
+/* the top bar 教程 used to open on the chapter of the page shown; the tutorial center (web/tutorial-center.js) now lists every topic and
+   each page has its own 「?」 and first-visit question (web/tutorial-help.js) */
 function errorMessage(error){const code=typeof error==='string'?error:error?.message;return ({LOCALE_EMULATOR_REQUIRED:({zh:'日文转区组件（Locale Emulator）没能装好：再点一次启动会自动重新安装；仍不行请把 logs\\locale-emulator.log 发给作者',
  en:'Locale Emulator could not be set up: press Start again to retry the automatic install; if it still fails, send logs\\locale-emulator.log',ja:'Locale Emulator を準備できませんでした。もう一度起動すると自動で再インストールします'}[locale]),
  LOCALE_EMULATOR_DOWNLOAD_FAILED:({zh:'日文转区组件（Locale Emulator）下载失败：检查网络后再点一次启动，会自动重试（含国内镜像）',en:'Locale Emulator could not be downloaded: check your connection and press Start again',
@@ -288,7 +286,7 @@ function shell(){
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
-  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION,chapter:guideChapter()});});
+  document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
   import('./nsfw.js').then(m=>m.initNsfw({api,locale})).catch(()=>{});
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
@@ -1508,8 +1506,7 @@ async function renderRouteNow(){
      stopDetailPage=torchMonument.leaveTorchMonument;
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
-    }else if(route==='home')home();else if(route==='library'){library();guideVisit('cloud');}else if(route==='novel'){
-     guideVisit('shelf');
+    }else if(route==='home')home();else if(route==='library'){library();}else if(route==='novel'){
      const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
@@ -1554,6 +1551,8 @@ function stepNavigation(step){const target=navIndex+step,entry=navStack[target];
  const samePage=entry.route===route&&(entry.subtab||'')===(subtab||'')&&entry.game===selectedGameId&&entry.series===selectedSeriesId;pageState=entry.page??null;
  if(samePage&&pageNav.apply(pageState)){updateNavButtons();return;}if(!samePage)pageNav.expect(pageState);
  selectedGameId=entry.game;selectedSeriesId=entry.series;gameOrigin=entry.origin;navigate(entry.route,entry.subtab,true);}
+/* 2026-12-12 the spotlight tour opens the page of its step and asks which page is shown (web/tutorial-tour.js) */
+window.__megulitGo=(next,tab)=>navigate(next,tab||'');window.__megulitRoute=()=>({route,tab:subtab});
 window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(0,40);navigate('learning','dictionary');};
 async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
@@ -1561,7 +1560,9 @@ async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='k
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
  }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
- {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();}
+ {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
+ /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
+ dispatchEvent(new CustomEvent('megulit-route',{detail:{route,tab:subtab}}));}
 async function start(){
   app.innerHTML=loading();
   if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
@@ -1571,7 +1572,8 @@ async function start(){
     const recovered={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(stateKey(key))recovered[key]=localStorage.getItem(key);}
     /* the home page only passes the keys on: it writes the old names too (and says so) only when the reader has already switched to the new ones */
     if(saved[MARK]==='1')await api('preserve_ui',{values:withOldNames(recovered),megulitKeys:2});else await api('preserve_ui',{values:recovered});
-    model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();loadLibraryMotion();
+    model=await api('home');setAppearance();document.documentElement.classList.add('app-boot-pre');shell();
+    if(!window.__megulitTutorialBound){window.__megulitTutorialBound=true;bindCenter({api,toast});bindHelp({locale:()=>locale,open:(topic,step)=>openGuide({api,locale,esc,toast,version:VERSION,tab:'guide',topic,step}),tour:id=>runTour(id,0,locale)});}loadLibraryMotion();
     /* 2026-11-27 a side-by-side test build says what it is (「测试版 · main＠abc1234 + PR #1312」, MEGULIT_TEST_BUILD; its updater is off) */
     api('test_build').then(r=>{if(!r?.label||document.querySelector('.test-build-label'))return;const el=document.createElement('div');el.className='test-build-label';el.setAttribute('role','status');el.textContent=r.label;
      el.style.cssText='position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:2147483000;pointer-events:none;font:12px/1.7 system-ui,sans-serif;padding:1px 12px;border-radius:10px;background:rgba(173,21,57,.88);color:#fff;white-space:nowrap';document.body.append(el);}).catch(()=>{});
