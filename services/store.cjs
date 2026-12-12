@@ -190,6 +190,9 @@ function migrateStore(db,root){
     db.exec("UPDATE vocabulary SET spelling=reading WHERE spelling='' AND reading!=''");
     db.prepare('INSERT INTO meta(key,value) VALUES(?,?)').run('kana-word-spelling-backfill-v1','1');
   }
+  /* 2026-12-12 经验: a reading session's time for experience, each line counting at most 90 s (services/xp-rules.cjs);
+     NULL on older sessions, which then count their recorded active_seconds */
+  if(!db.prepare("SELECT 1 FROM pragma_table_info('reading_sessions') WHERE name='xp_seconds'").get())db.exec('ALTER TABLE reading_sessions ADD COLUMN xp_seconds INTEGER');
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='removed_at'))db.exec('ALTER TABLE games ADD COLUMN removed_at INTEGER');
   if(!db.prepare('PRAGMA table_info(games)').all().some(column=>column.name==='hidden_at'))db.exec('ALTER TABLE games ADD COLUMN hidden_at INTEGER');
   require('./saved-sentences.cjs').migrate(db);
@@ -266,7 +269,7 @@ function migrate(root, snapshot = path.join(root, 'migration', 'baseline-2026110
       for (const e of rows('word_sentences')) example.run(e.id,e.word_id,gameId(e.media_id),e.sentence_text,e.translation,e.highlight_start,e.highlight_end,e.created_at,jsonify(e));
       const sentence = db.prepare('INSERT INTO saved_sentences(id,game_id,text,translation,created_at,original) VALUES (?,?,?,?,?,?)');
       for (const s of rows('sentences')) sentence.run(s.id,gameId(s.media_id),s.sentence_text,s.translation,s.created_at,jsonify(s));
-      const session = db.prepare('INSERT INTO reading_sessions VALUES (?,?,?,?,?,?,?,?)');
+      const session = db.prepare('INSERT INTO reading_sessions(id,game_id,started_at,ended_at,active_seconds,characters,sentences,original) VALUES (?,?,?,?,?,?,?,?)');
       for (const s of rows('sessions')) session.run(s.id,gameId(s.media_id),s.started_at,s.ended_at,Math.max(0,(s.ended_at ?? s.started_at)-s.started_at),s.moji_read,s.sentences_read,jsonify(s));
       const event = db.prepare('INSERT INTO reading_events VALUES (?,?,?,?,?,?,?)');
       for (const e of rows('sentence_read_events')) event.run(e.id,e.session_id,gameId(e.media_id),e.sentence_text,e.read_at,null,jsonify(e));

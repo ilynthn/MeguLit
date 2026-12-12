@@ -142,6 +142,8 @@ function collectStats(db,now=new Date(),root='',content=null){
   const count=list=>list.filter(t=>t>=from&&t<until).length,p=out.stats[period];
   Object.assign(p,{grammar:count(study.grammar),anki:count(study.anki),practice:count(study.practice),studySeconds:studySeconds(study,from,until)});p.study=STUDY_PARTS.reduce((n,k)=>n+p[k],0);
  }
+ /* 2026-12-12 the unified experience (services/xp.cjs): the level everywhere (profile, board, the learning tabs) counts it */
+ const xp=require('./xp.cjs').forStats(db,root,now);if(xp!=null)out.stats.all.xp=xp;
  out.currentStreak=currentRun([...sessions.filter(reading).map(readDay),...dayTotals.map(r=>r.day)],now);
  const titles=new Map(db.prepare('SELECT id,title FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all().map(g=>[g.id,String(g.title||'').trim()]));
  const perGame=new Map();for(const s of sessions){const title=titles.get(s.game_id);if(!title)continue;const g=perGame.get(title)||{title,characters:0,seconds:0,last:0};g.characters+=s.characters||0;g.seconds+=s.active_seconds||0;g.last=Math.max(g.last,int(s.started_at));perGame.set(title,g);}
@@ -232,7 +234,7 @@ async function submit(stats,options={},c=config(options.root,options.env,options
  const body={version:1,id:c.installId,name:cleanName(c.name).name,keys:{week:stats?.keys?.week,month:stats?.keys?.month},stats:{}};
  for(const period of PERIODS){const p=stats?.stats?.[period]||{};body.stats[period]=Object.fromEntries(METRICS.map(m=>[m,int(p[m])]));}
  /* 2026-11-12 转职: the element and the level ride along so the board can show them */
- if(root){const rc=require('./reader-class.cjs'),cls=rc.read(root);if(cls.element)body.element=cls.element;body.level=rc.readerLevel(body.stats.all,cls.element).level;}
+ if(root){const rc=require('./reader-class.cjs'),cls=rc.read(root);if(cls.element)body.element=cls.element;body.level=rc.readerLevel({...body.stats.all,xp:stats?.stats?.all?.xp},cls.element).level;}
  if(c.shareGames&&Array.isArray(stats?.games))body.games=stats.games.slice(0,MAX_GAMES).map(g=>({title:String(g.title||'').slice(0,120),characters:int(g.characters),seconds:int(g.seconds),last:Math.min(int(g.last),Math.floor((options.now||new Date()).getTime()/1000))})).filter(g=>g.title);
  if(stats?.hot?.week)body.hot={week:stats.hot.week,terms:(stats.hot.terms||[]).map(t=>({term:t.term,count:Math.min(1000,int(t.count))})).filter(t=>t.count>0).slice(0,HOT_TERMS_LEGACY_RELAY)};
  /* 2026-11-13 the board page re-submits every 10 minutes whether or not anything moved, and each submit costs the
