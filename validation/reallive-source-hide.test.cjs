@@ -16,6 +16,38 @@ const fx=JSON.parse(read('validation/fixtures/engine-sigs/reallive-draw.json'));
 const segsOf=g=>g.segments.map(s=>({va:parseInt(s.va,16),code:Buffer.from(s.hex,'hex')}));
 const reallive=extra=>{const p=Profiles.profileFor({engine:'reallive',exe:'RealLive.exe'});return extra?Profiles.apply(p,extra,'test'):p;};
 
+test('RealLive fast-forward keeps the final hidden page, indent and glyph boxes across chunks',()=>{
+ const tp=require('../core/text-paths.cjs');
+ const full=tp.formatChars({engine:'reallive',line:1,hidden:true,sw:800,sh:600,rects:[[64,484,25,25]],text:'次'});
+ assert.equal(tp.parseChars(full)?.text,'次','a measured RealLive page must reach the reader');
+ const D=require('../core/reallive-draw.cjs');
+ const profile=Profiles.profileFor({engine:'reallive',exeSha256:'0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a',user:{draw:{sourceHide:1}}});
+ let now=100;const placed=[];
+ const h={profile,hidingWanted:true,now:()=>now,charRects:s=>placed.push(tp.parseChars(s))};
+ const run=(at,pens,text)=>D.receive(h,'ToMe_DRAWRUN engine=reallive line=8 at='+at+' n=5 pen='+pens+' text='+text);
+ const source={text:'「前のページ」次の行です'};
+ run(0,'0,0;25,0','次の');
+ run(3,'25,32;50,32','です');
+ run(2,'0,32;25,32;999,32','行です');
+ assert.equal(placed.length,0);
+ assert.equal(D.current(h,source),source,'a partial page cannot trim a stream');
+ run(2,'25,32;50,32;75,32','行です');
+ assert.equal(placed.length,1);
+ const page=placed[0];assert.equal(page.hidden,true);
+ assert.equal(page.text,'次の行です');
+ assert.deepEqual(tp.toClient(page,800,600),[[64,484,25,25],[89,484,25,25],[89,516,25,25],[114,516,25,25],[139,516,25,25]]);
+ assert.deepEqual(tp.toClient(page,1920,1080)[0],[355.2,871.2,45,45]);
+ assert.equal(D.current(h,{text:'別のページ'}).text,'別のページ');
+ assert.equal(D.current(h,{...source,origin:'history'}).text,source.text);
+ assert.equal(D.current(h,source).text,'次の行です');
+ assert.equal(D.current(h,source),source,'a previous line is not reused');
+ run(0,'0,0;25,0;50,0;75,0;100,0','次の行です');
+ now+=3000;assert.equal(D.current(h,source),source);
+ h.hidingWanted=false;
+ run(0,'0,0;25,0;50,0;75,0;100,0','次の行です');
+ assert.equal(placed.length,2,'no placement while reading the original');
+});
+
 test('签名：两个版本的画字例程、钩子位置、11 个调用点和每个调用点的种类（打字 / 整页重画 / 字串 / 名字窗 / 整页的名字）',()=>{
  assert.deepEqual(Object.keys(fx.games).sort(),['kichiku-megane','tomoyo-after']);
  for(const [name,g] of Object.entries(fx.games)){

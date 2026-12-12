@@ -7,6 +7,44 @@ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {formatChars}=require('../core/text-paths.cjs');
 
+test('Typewriter pens paint until the full sentence arrives without claiming a partial source',async t=>{
+ const browser=await launch({viewport:{width:800,height:600}});
+ const {page}=browser;t.after(()=>browser.close());
+ await page.evaluate(()=>{
+  document.body.innerHTML='<div class="sentence-window megulit-hook-reader"><div class="sentence-text"><span class="char-token">前</span></div></div>';
+  window.__megulitChinese={};
+ });
+ await page.evaluate(fs.readFileSync(path.resolve(__dirname,'../web/reader/modules/text-place.js'),'utf8'));
+ await page.evaluate(()=>{const b=window.__megulitChinese;b.textPlaceMode({on:true});b.textPlaceAnchor(false);});
+ const sent=[],claimed=[];
+ const placement=new OverlayPlacement({send:m=>sent.push(m),hidden:m=>claimed.push(m.text)});
+ placement.configure({hookHide:true,hookProfile:'embed'},{bound:true,clientWidth:800,clientHeight:600});
+ const show=async msg=>page.evaluate(async msg=>{
+  const b=window.__megulitChinese,box=document.querySelector('.sentence-text');
+  if(msg.tokens)box.replaceChildren(...[...msg.tokens].map(c=>{const a=document.createElement('span');a.className='char-token';a.textContent=c;return a;}));
+  else if(msg.type==='textPlaceExtra')b.textPlaceExtra(msg);
+  else b.textPlace(msg);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const row=document.querySelector('.megulit-place-line');
+  return [getComputedStyle(box.firstChild).visibility,row?.textContent||'',
+    [...(row||box).children].map(el=>Math.round(el.getBoundingClientRect().x))];
+ },msg);
+ const line={type:'hookCharRects',line:2,engine:'reallive',hidden:true,sw:800,sh:600,viewport:[0,0,0,0],text:'朝日',rects:[[64,484,25,25],[89,484,25,25]]};
+ placement.hook({...line,typing:true,text:'朝',rects:line.rects.slice(0,1)});
+ assert.deepEqual(await show(sent.at(-1)),['hidden','朝',[64]]);
+ placement.hook({...line,typing:true});
+ assert.deepEqual(await show(sent.at(-1)),['hidden','朝日',[64,89]]);
+ assert.deepEqual(claimed,[]);
+ placement.hook(line);
+ assert.deepEqual(claimed,['朝日']);
+ assert.deepEqual(await show(sent.at(-1)),['hidden','朝日',[64,89]]);
+ assert.deepEqual(await show({tokens:'朝日'}),['visible','',[64,89]]);
+ placement.hook({...line,line:3,typing:true,text:'夜',rects:line.rects.slice(0,1)});
+ assert.equal((await show(sent.at(-1)))[1],'夜');
+ assert.equal((await show({type:'textPlaceExtra',items:[{kind:'b',text:'朝',rects:[[64,484,25,25]]}],client:[800,600]}))[1],'');
+ assert.deepEqual(claimed,['朝日']);
+});
+
 test('backlog, speaker and option glyphs keep the gaps the game measured, including after a scroll',async t=>{
  const browser=await launch({viewport:{width:1280,height:720}}),{page}=browser;
  t.after(()=>browser.close());

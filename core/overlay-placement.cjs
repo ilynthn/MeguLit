@@ -74,6 +74,11 @@ class OverlayPlacement {
       const rects = rectsToClient(m, this.client[0], this.client[1]);
       const id = String(m.engine || 'path') + ':' + (Number(m.line) || 0);
       const text = flat.join('');
+      if (m.typing === true) {
+        const cells = this.hiding && m.hidden === true && text && flat.length === rects.length && OverlayPlacement.sane(rects, this.client);
+        if (cells && cells.every(Boolean)) this.send({ type: 'textPlace', typing: true, id, text, rects: cells, client: this.client.slice() });
+        return;
+      }
       const blankStream = this.profile.placement?.drawWhileBlanking === true;
       const readerDraw = m.engine === 'krkr' && blankStream;
       const style = { ...(readerDraw && text ? { sourceToken: require('./island-source.js').token(text) } : {}),

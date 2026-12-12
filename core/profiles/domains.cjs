@@ -130,6 +130,7 @@ const DOMAINS={
  'draw.yurisName':{bool:true,layer:'version'},
  'draw.yurisChoice':{bool:true,layer:'version'},
  'draw.yurisBacklog':{bool:true,layer:'version'},
+ 'draw.realliveBacklog':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},
  'draw.nscripterBody':{bool:true},
  'draw.nscripterChoice':{bool:true},

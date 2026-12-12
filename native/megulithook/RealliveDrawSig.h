@@ -33,7 +33,8 @@
 #include <cstddef>
 namespace RealliveDrawSig {
 struct Seg { std::uint32_t va; const unsigned char *b; size_t n; };
-enum { MaxSites = 32, HookOffset = 0x30, RetAtHook = 0x10, ChAtHook = 0x24, XAtHook = 0x28, YAtHook = 0x2c, DstAtHook = 0x14, TailBytes = 40, PenBytes = 72 };
+enum { MaxSites = 32, HookOffset = 0x30, RetAtHook = 0x10, ChAtHook = 0x24, XAtHook = 0x28, YAtHook = 0x2c, DstAtHook = 0x14,
+       WidthAtHook = 0x1c, HeightAtHook = 0x20, InkAtHook = 0x30, ShadowAtHook = 0x34, TailBytes = 40, PenBytes = 72 };
 enum Role { S_NONE = -1, S_LINE = 0, S_NAME = 1 };
 enum Kind { K_NONE = 0, K_TYPE, K_PAGE, K_STRING, K_NAME, K_PGNAME };
 struct Result {

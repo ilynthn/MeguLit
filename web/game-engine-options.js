@@ -20,9 +20,9 @@ const words={
 };
 
 const roleHelp={
- zh:{select:'只接管标准文字选项，游戏自绘的按钮不变',links:'只接管独立文字层上的链接选项，点击区域不变',rows:'在游戏回想页的原位置显示能定位的文字，随页面滚动'},
- en:{select:'Show standard text choices in place. Custom buttons stay as drawn by the game.',links:'Draw link choices only on a separate text layer. Click targets stay in place.',rows:'Show supported backlog entries at their original positions as the page scrolls.'},
- ja:{select:'標準の選択肢だけを表示します。独自に描画されるボタンは変更しません',links:'独立した文字レイヤー上のリンク選択肢だけを描画します。クリック範囲は変わりません',rows:'位置を取得できる履歴を元の位置に表示し、スクロールに合わせて移動します'}
+ zh:{page:'回想时逐行显示旧台词，退出后恢复当前页',select:'只接管标准文字选项，游戏自绘的按钮不变',links:'只接管独立文字层上的链接选项，点击区域不变',rows:'在游戏回想页的原位置显示能定位的文字，随页面滚动'},
+ en:{page:'Show past lines in place and restore the current page on exit.',select:'Show standard text choices in place. Custom buttons stay as drawn by the game.',links:'Draw link choices only on a separate text layer. Click targets stay in place.',rows:'Show supported backlog entries at their original positions as the page scrolls.'},
+ ja:{page:'履歴を元の位置に行ごとに表示し、閉じると現在のページに戻ります',select:'標準の選択肢だけを表示します。独自に描画されるボタンは変更しません',links:'独立した文字レイヤー上のリンク選択肢だけを描画します。クリック範囲は変わりません',rows:'位置を取得できる履歴を元の位置に表示し、スクロールに合わせて移動します'}
 };
 
 export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent}){
@@ -33,6 +33,7 @@ export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent
  if(state.engine==='nscripter')w.choice=[w.choice[0],detail.select];
  if(state.engine==='kirikiri')w.choice=[w.choice[0],detail.links];
  if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis','yuris'].includes(state.engine))w.log=[w.log[0],detail.rows];
+ if(state.engine==='reallive')w.log=[w.log[0],detail.page];
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;
  const paint=()=>{panel.innerHTML=`<summary>${esc(w.title)}</summary><p class="settings-help">${esc(w.intro)}</p>${state.options.map(o=>`<label class="settings-row" data-engine-option-row="${esc(o.id)}"><div><div class="settings-label">${esc(w[o.id][0])}</div><div class="settings-help">${esc(w[o.id][1])}</div></div><input class="switch" type="checkbox" data-engine-option="${esc(o.id)}" ${o.on?'checked':''}></label>`).join('')}${state.options.some(o=>o.name)?`<p class="settings-help" data-engine-option-names>${esc(w.names)}</p>`:''}`;
   panel.querySelectorAll('[data-engine-option]').forEach(input=>input.onchange=async()=>{

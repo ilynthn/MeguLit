@@ -60,6 +60,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  ...(profile?.draw?.yurisName===true&&profile.draw.namePlates===true&&Profiles.loadEngine('yuris').nameLayout(profile.draw)?{yurisName:true}:{}),
  ...(profile?.draw?.yurisChoice===true&&Profiles.loadEngine('yuris').choiceLayout(profile.draw)?{yurisChoice:true}:{}),
+ ...(profile?.engine==='reallive'&&profile.draw?.realliveBacklog===true&&Profiles.loadEngine('reallive').logLayout(profile.draw)?{realliveBacklog:true}:{}),
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
@@ -100,6 +101,7 @@ function krkrControlText(cfg){
   +(cfg.yurisChoice===true?' yurisChoice=1':'')
   +(cfg.yurisKeep===true?' yurisKeep=1':'')
   +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
+  +(cfg.realliveLogHide===true?' realliveLogHide=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
  ];
  if(cfg.table)lines.push(cfg.table);
@@ -168,6 +170,7 @@ class EngineDraw{
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
+  if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
  setHiding(on){if(this.closed||this.hiding===(on===true))return;this.hiding=on===true;this.setProfile(this.profile);}
@@ -189,7 +192,7 @@ class EngineDraw{
   ||this.cfg.krkrLinkHide===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
-  ||this.cfg.sourceHide>0
+  ||this.cfg.realliveBacklog===true||this.cfg.sourceHide>0
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0);}
  sync(){if(this.closed)return;if(this.active)this.transport.write(this.cfg);else this.transport.stop();}

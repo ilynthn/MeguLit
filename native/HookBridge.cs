@@ -1069,7 +1069,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   Candidate previous;
   if(NaninovelStorySite!=0&&tp.ctx==NaninovelStorySite&&Candidates.TryGetValue(Selected,out previous)&&NaninovelPrinterPair(Candidates[tp.Key()],previous))Select(tp.Key(),false);
   if(GpuLittlecheeseStarting()&&String.Equals(code,GpuLittlecheeseSourceCode,StringComparison.OrdinalIgnoreCase))SyncGpuRenderers();
-  if(KnownIsland&&embed&&name=="EmbedToMeCS2_DrawPreserve"&&tp.addr==0x503af0&&tp.ctx==0&&tp.ctx2==1&&Selected=="")Select(tp.Key());if((embed&&String.Equals(name,"EmbedEuphoria474_DrawHide_TEST2",StringComparison.Ordinal))||(BoundProcess=="euphoriaHD"&&name=="YU-RIS6"&&tp.addr==0x41e3a4)){ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("test-select-error "+e.Message);}});}if((Selected==tp.Key()||NaninovelRedrawSite!=0&&tp.ctx==NaninovelRedrawSite&&Printer(code))&&embed)MarkEmbedDirty(tp.Key());List();if(Resume!=null&&!AutoSelectSkipped(name)&&Convert.ToString(Resume["code"])==code&&Convert.ToString(Resume["addr"])==tp.addr.ToString("x")&&Convert.ToString(Resume["ctx"])==tp.ctx.ToString("x")&&Convert.ToString(Resume["ctx2"])==tp.ctx2.ToString("x")){BeginResumeSelection();ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("restore-error "+e.Message);}});}}ScheduleEmbedSync();ThreadPool.QueueUserWorkItem(_=>{try{Rescan();}catch{}});}
+  if(KnownIsland&&embed&&name=="EmbedToMeCS2_DrawPreserve"&&tp.addr==0x503af0&&tp.ctx==0&&tp.ctx2==1&&Selected=="")Select(tp.Key());if((embed&&String.Equals(name,"EmbedEuphoria474_DrawHide_TEST2",StringComparison.Ordinal))||(BoundProcess=="euphoriaHD"&&name=="YU-RIS6"&&tp.addr==0x41e3a4)){ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("test-select-error "+e.Message);}});}if((Selected==tp.Key()||NaninovelRedrawSite!=0&&tp.ctx==NaninovelRedrawSite&&Printer(code))&&embed)MarkEmbedDirty(tp.Key());List();if(Resume!=null&&!AutoSelectSkipped(name)&&!RealLiveExtra(name,tp)&&Convert.ToString(Resume["code"])==code&&Convert.ToString(Resume["addr"])==tp.addr.ToString("x")&&Convert.ToString(Resume["ctx"])==tp.ctx.ToString("x")&&Convert.ToString(Resume["ctx2"])==tp.ctx2.ToString("x")){BeginResumeSelection();ThreadPool.QueueUserWorkItem(_=>{try{Select(tp.Key());}catch(Exception e){Diagnostic("restore-error "+e.Message);}});}}ScheduleEmbedSync();ThreadPool.QueueUserWorkItem(_=>{try{Rescan();}catch{}});}
  static void OnDestroy(string code,string name,ThreadParam tp){if(tp.processId!=Pid||NaninovelUiCode(code))return;lock(Gate){Candidates.Remove(tp.Key());if(Selected==tp.Key()){LeaveSelected();EndGdiPages();Selected="";Enabled=false;FlushFit();SyncGpuRenderers();Status("所选文本流已移除，请重新选择");}List();}ScheduleEmbedSync();}
  const string AutoSkip="^String:|name|speaker|mail|choice|select|ruby|GDI|TextOut|GlyphOutline|DrawText|Console|Clipboard|Stuff|Window|Menu";
  /* 2026-11-26 (オルフレール, KiriKiri without KAG3: its own cメッセージ system calls Layer.drawText per character, so global.kag never
@@ -1335,6 +1335,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
   long probe = Interlocked.Read(ref StreamProbe);
   if (name == "MeguLitHigurashi") { HigurashiOutput(tp, text, probe); return; }
   if (SadisticPageRedraw(name, tp)) return;
+  if (RealLiveExtra(name,tp) && (!ManualPick || Selected!=tp.Key())) return;
   // An opted-in UI body stays outside stream selection and the write-back pipeline.
   if (NaninovelUiCode(code)) {
    bool probing;
@@ -2054,13 +2055,20 @@ static bool GlyphPieceSelfTest(){var saved=ProfileGlyphPieces;try{ProfileGlyphPi
   if(GlyphPieceReply("Artemis2","兄",true)!=""||GlyphPieceReply("KiriKiri1","兄",false)!=null||GlyphPieceReply("Artemis2","「お兄が北条氏康ちゃんを欲しがる気持ちは」",false)!=null||GlyphPieceReply("Artemis2"," ",false)!=null)return false;
   ProfileGlyphPieces=new System.Text.RegularExpressions.Regex[0];return GlyphPieceReply("Artemis2","兄",false)==null;}finally{ProfileGlyphPieces=saved;}}
 static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStream=AutoSelectSkipFrom(Json.Deserialize<object>("[\"^Krkr2wcs$\"]"));if(!KeepStream("Krkr2wcs")||KeepStream("KiriKiri1")||KeepStream("Krkr2wcsX"))return false;ProfileKeepStream=new System.Text.RegularExpressions.Regex[0];return !KeepStream("Krkr2wcs");}finally{ProfileKeepStream=saved;}}
+ // The RealLive character reader labels every caller identically. Keep
+ // automatic selection on the typewriter across backlog, save and reload.
+ static volatile uint RealLiveDialogue;
+ static bool RealLiveExtra(string name,ThreadParam tp){
+  uint site=RealLiveDialogue;
+  return site!=0&&name=="RealLive"&&tp.ctx!=site;
+ }
  static bool AutoSelectSkipped(string name){foreach(var r in ProfileAutoSelectSkip)if(r.IsMatch(name??""))return true;return false;}
  /* 2026-12-01 制服カノジョ3（制服女友3）, test pack 1201a: the game profile reached HookBridge 0.3 s after the lone-stream shortcut had
     taken the mscorlib String stream (spawned before the reader resolved the game), so its float vectors stayed the dialogue up to the
     title. A list that arrives late applies to the stream already chosen too: an automatic choice it names is left (as when the stream
     goes away) and the next dialogue line chooses again; the reader clears the line that stream gave (core hookStreamLeft). A stream the
     user picked stays. */
- static void DropSkippedSelection(){string left="",code="";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||!AutoSelectSkipped(c.name))return;left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
+ static void DropSkippedSelection(){string left="",code="";lock(Gate){Candidate c;if(Selected==""||ManualPick||!Candidates.TryGetValue(Selected,out c)||(!AutoSelectSkipped(c.name)&&!RealLiveExtra(c.name,c.tp)))return;left=Selected;code=c.code??"";MarkEmbedDirty(Selected);LeaveSelected();EndGdiPages();Selected="";Enabled=false;FromMemory=false;MemorySaved=false;ReceivedText=false;SelectedUnreadableRun=0;SelectedReadableRun=0;FlushFit();SyncGpuRenderers();List();}
   Diagnostic("leave "+left+": the profile's autoSelectSkip names it");Emit(new{type="hookStreamLeft",id=left,code=code,to="",reason="autoSelectSkip"});Status("文本流已按作品配置撤下，等待台词文本流");ScheduleEmbedSync();}
  static bool LateSkipSelfTest(){string saved=SessionFileFor;SessionFileFor=Path.GetTempFileName();
   var settings=_Luna_Settings;var settingsEx=_Luna_SettingsEx;var useEmbed=_Luna_UseEmbed;var embedCallback=_Luna_EmbedCallback;var history=_Luna_QueryThreadHistory;var insert=_Luna_InsertHookCode;
@@ -2078,6 +2086,21 @@ static bool KeepStreamSelfTest(){var saved=ProfileKeepStream;try{ProfileKeepStre
    OnCreate(T,TN,b,false);OnOutput(T,TN,b,"「衣装おっけー！　ウエストぴったりでよかった～」");if(Selected!=b.Key())return fail("the TMP dialogue stream is chosen");
    /* a stream the user picked stays whatever the list says */
    ManualPick=true;Select(a.Key());ApplyProfile(new Dictionary<string,object>{{"autoSelectSkip",new List<object>{"^String:"}}});if(Selected!=a.Key())return fail("a manual pick stays");
+   const string rl="HA14:-14@15B00:RealLive.exe";
+   var page=new ThreadParam{processId=42,addr=0x415b00,ctx=0xc2977,ctx2=33};
+   var body=new ThreadParam{processId=42,addr=0x415b00,ctx=0x9a595,ctx2=44};
+   OnCreate(rl,"RealLive",page,false);
+   OnCreate(rl,"RealLive",body,false);
+   Select(page.Key());
+   var layout=new Dictionary<string,object>{{"realliveDialogue",0x9a595}};
+   ApplyProfile(layout);
+   if(Selected!=page.Key())return fail("a manually chosen RealLive page stays");
+   ManualPick=false;ApplyProfile(layout);
+   if(Selected!="")return fail("a previous automatic RealLive redraw is released");
+   OnOutput(rl,"RealLive",page,"「前のページです！」");
+   if(Selected!="")return fail("backlog or restored page cannot become the live sentence");
+   OnOutput(rl,"RealLive",body,"「今日もよろしくお願いします！」");
+   if(Selected!=body.Key())return fail("the RealLive dialogue remains selectable");
    return true;}
   finally{ApplyProfile(new Dictionary<string,object>());DrainOutput();OutTarget=outSaved;lock(Gate){Candidates.Clear();DialogueRivals.Clear();}Selected="";ManualPick=false;FromMemory=false;Enabled=false;try{File.Delete(SessionFileFor);}catch{}SessionFileFor=saved;_Luna_Settings=settings;_Luna_SettingsEx=settingsEx;_Luna_UseEmbed=useEmbed;_Luna_EmbedCallback=embedCallback;_Luna_QueryThreadHistory=history;_Luna_InsertHookCode=insert;}}
  /* The order recorded from 魔法少女ノ魔女裁判 on 2026-12-03 (test pack combined-1203b): the printer hook is inserted at the title screen, the
@@ -2136,6 +2159,8 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
  using(var v=NameSpanMap.CreateViewAccessor(0,12)){v.Write(8,ProfileNameBrackets==""?'\0':ProfileNameBrackets[0]);v.Write(10,ProfileNameBrackets==""?'\0':ProfileNameBrackets[1]);v.Write(4,1u);v.Write(0,0x424E474Du);}}catch(Exception e){Diagnostic("name span map "+e.Message);}}
  static bool GpuDrawProbe=true;
  static void ApplyProfile(Dictionary<string,object> d){object av;
+  uint liveSite;
+  RealLiveDialogue=d!=null&&d.TryGetValue("realliveDialogue",out av)&&UInt32.TryParse(Convert.ToString(av),out liveSite)?liveSite:0;
   ProfileKeepGameDialogue=d!=null&&d.TryGetValue("keepGameDialogue",out av)&&true.Equals(av);
   ProfileEmulatorGuestWrite=d!=null&&d.TryGetValue("emulatorGuestWrite",out av)&&true.Equals(av);
   ProfileArtemisIet=d!=null&&d.TryGetValue("artemisIetPages",out av)&&true.Equals(av);
@@ -2475,6 +2500,8 @@ static void AfterLineText(string s){if(!s.StartsWith("afterline text ",StringCom
     // engine-draw MAGES (native/megulithook/MagesDraw.h): the engine's dialogue page records go to the kernel as they are;
     // core/mages-draw.cjs turns them into ToMe_CHARS (one line per page between clears)
     if((s??"").StartsWith("ToMe_DRAWRUN engine=mages ",StringComparison.Ordinal)||(s??"").StartsWith("ToMe_DRAWBOX engine=mages ",StringComparison.Ordinal))return s.Length<=1000?new{type="hookEngineDraw",engine="mages",line=s}:null;
+    if(s!=null && s.Length<=420 && s.StartsWith("ToMe_DRAWRUN engine=reallive line=",StringComparison.Ordinal))
+      return new{type="hookEngineDraw",engine="reallive",line=s};
     // engine-draw SiglusEngine (native/megulithook/SiglusDraw.h): runs, clears, screen origins and choice items go to the kernel as they are
     // (core/siglus-draw.cjs); the hook's own on / off notes stay diagnostics
     if((s??"").StartsWith("ToMe_DRAWRUN engine=siglus ",StringComparison.Ordinal)){string rest=s.Substring(27);return s.Length<=1000&&(rest.StartsWith("run=",StringComparison.Ordinal)||rest.StartsWith("clear id=",StringComparison.Ordinal)||rest.StartsWith("origin ",StringComparison.Ordinal)||rest.StartsWith("sel ",StringComparison.Ordinal))?new{type="hookEngineDraw",engine="siglus",line=s}:null;}

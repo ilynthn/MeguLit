@@ -46,7 +46,7 @@ const ENGINES={
  majiro:[['text',flag('majiroMessage')]],
  nscripter:[['text',nscripterRole('nscripterBody')],['choice',nscripterRole('nscripterChoice')]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
- reallive:[['text',bit(1,true)],['name',bit(2,true)]],
+ reallive:[['text',bit(1,true)],['name',bit(2,true)],['log',flag('realliveBacklog'),Profiles.loadEngine('reallive').logLayout]],
  artemis:[['name',layers('name')],['choice',layers('choice')],['log',flag('artemisBacklog')]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
  rpgmaker:webOptions('rpgmBacklog'),

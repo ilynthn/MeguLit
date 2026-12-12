@@ -81,6 +81,7 @@
        (2026-11-15: three attempts lived only in in-place mode and the last one was thinner than the game's.) */
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
     '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);pointer-events:none}',
+    'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */
     '#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span{pointer-events:auto;cursor:pointer;border-radius:2px}#megulit-place-extras :is(.megulit-place-name,.megulit-place-backlog) span.hovered{background-color:#fff2;box-shadow:0 0 0 2px #fff2}',
@@ -547,14 +548,27 @@
       span.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); b.lookupAt?.({ text, position: Number(span.dataset.megulitChar), rects: (start, end) => { const out = []; for (let i = start; i < end; i++) { const s = at(i); if (s) out.push(s.getBoundingClientRect()); } return out; }, point: { x: e.clientX, y: e.clientY } }); });
     }
   }
+  // An engine can leave the first characters blank before the reader
+  // receives a whole sentence. Keep the prefix out of its text and let
+  // the real sentence take over on the same paint as its tokens arrive.
+  let typing = null, typingTimer = 0;
+  function typePreview(item) {
+    clearTimeout(typingTimer);
+    typing = item;
+    if (item) typingTimer = setTimeout(() => { typing = null; schedule(); }, 1200);
+  }
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
-    const all = extras.items.concat(orphanItems());
-    const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
+    if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
+    const preview = typing && !document.body.classList.contains('megulit-gal-zh-only') && !b.textPlaceUsesDialogueArea() ? typing : null;
+    document.body.classList.toggle('megulit-typing', !!preview);
+    const all = preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
+    const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
     if (key === extraKey) return; extraKey = key;
     if (!on || !all.length) { if (layer) { layer.remove(); window.__megulitHitRegionsRefresh?.(true); } return; }
     if (!layer) { layer = document.createElement('div'); layer.id = 'megulit-place-extras'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); }
-    const ref = document.querySelector('.sentence-window .char-token'), cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
+    const ref = document.querySelector('.sentence-window .char-token') || (preview && target());
+    const cs = ref ? getComputedStyle(ref) : null, map = mapper(extras.client);
     layer.replaceChildren();
     for (const item of all) {
       // Some engines measure the spaces too. Keep the complete hit area in the transport.
@@ -995,6 +1009,7 @@
     appliedOffset = null;
     if (waits.size) flushWaits();
     drawExtras();
+    if (document.body.classList.contains('megulit-typing')) return;
     // A native clear can precede retirement of the reader sentence and its asynchronous translation.
     const cleared = on && page?.engineRows && !page.lines.length && goneText;
     const reader = cleared ? readerLine() : null;
@@ -1234,6 +1249,12 @@
     schedule();
   };
   b.textPlace = m => {
+    if (m?.typing === true) {
+      if (on && m.text && Array.isArray(m.rects)) typePreview({ id: m.id, kind: 'l', text: m.text, rects: m.rects, client: m.client });
+      schedule(); return;
+    }
+    if (typing) typePreview(m?.id === typing.id && m?.text && Array.isArray(m.rects) ?
+      { ...typing, text: m.text, rects: m.rects, client: m.client } : null);
     if (m?.clearedFallback) {
       drawnByGame = '';
       line = { cleared: true, fallback: true, text: [...String(m.text)].filter(c => !blank(c)).join('') };
@@ -1286,7 +1307,7 @@
   };
   b.textPlaceExtra = m => { extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); };
   let modeGame = null;
-  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { anchor = null; anchorLine = ''; cnBelow = { key: null, below: false }; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
+  b.textPlaceMode = m => { on = m?.on === true; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) { typePreview(null); anchor = null; anchorLine = ''; cnBelow = { key: null, below: false }; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };
   /* 2026-11-21 (owner's recording 08:28, 千恋＊万花): game-fit.js measured the reader on its own place in the gap between two lines and cut the
      next line's translation; while this module anchors lines on the game's place it owns their layout, gaps included */
   b.textPlaceOwns = () => on && anchorMode && (!!anchor || !!bandWindow);

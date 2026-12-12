@@ -132,6 +132,7 @@ const settingNames = {
  'draw.yurisName':'YU-RIS 名字按名字牌位置显示',
  'draw.yurisChoice':'YU-RIS 选项按按钮文字位置显示',
  'draw.yurisBacklog':'YU-RIS 回想按图层位置逐行显示',
+ 'draw.realliveBacklog':'RealLive 回想按原位置逐行显示',
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',

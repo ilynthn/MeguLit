@@ -8,6 +8,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const {launch}=require('../services/cardinal/cdp.cjs');
 
+const realliveVersion='0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a';
 const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
 function library(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
@@ -15,6 +16,7 @@ function library(){
  const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
   unity:{id:'unity',title:'Unity game',engine:'Unity',executable:exe('unity')},
   artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
+  reallive:{id:'reallive',title:'RealLive game',engine:'RealLive',executable:exe('reallive')},
   yuris:{id:'yuris',title:'YU-RIS game',engine:'YU-RIS',executable:exe('yuris')},
   nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
@@ -88,6 +90,49 @@ test('YU-RIS plate and SET choices need their own switches, version layout and p
  ed.setHiding(false);
  assert.match(lines.at(-1),/ yurisKeep=1/,'explicitly keeping the source takes precedence over an embed reply');
  ed.stop();
+});
+
+test('RealLive backlog and name have independent grants on both measured builds',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'reallive',executable:path.join(root,'RealLive.exe')};
+ fs.writeFileSync(game.executable,'unknown build');
+ const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ assert.deepEqual(await flags(),{text:false,name:false});
+ let key;
+ t.mock.method(auto,'exeKey',async()=>key);
+ const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
+ const profile=()=>Profiles.profileFor({engine:game.engine,exeSha256:key,user:options.layer(root,key)});
+ const bridge=()=>HookNative.prototype.bridgeProfile.call({profile:profile()});
+ for(const [hash,site] of [
+   [realliveVersion,0x9a595],
+   ['cb606dfbc7fd556a86b6113db81f404c4be996a3da50455a21ea3a51d30f2a17',0x116575]
+ ]){
+  key=hash;
+  assert.deepEqual(await flags(),{text:false,name:false,log:false});
+  assert.equal(bridge().realliveDialogue,undefined);
+  await options.save(root,game,{log:true});
+  assert.deepEqual(await flags(),{text:false,name:false,log:true});
+  assert.equal(bridge().keepGameDialogue,true);
+  assert.equal(bridge().realliveDialogue,site);
+  const lines=[],ed=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+  assert.match(lines.at(-1),/ realliveLogHide=1\r?\n#table reallive /);
+  assert.doesNotMatch(lines.at(-1),/srcHide=/);
+  ed.setHiding(false);
+  assert.doesNotMatch(lines.at(-1),/realliveLogHide=1/);
+  const d=profile().draw;
+  for(const k of ['ink','textBox','nameBox','canvas','sites']){
+   const engineTable={...d.engineTable,[k]:[0,0,0]};
+   assert.ok(!ED.settings({engine:'reallive',draw:{...d,engineTable}}).realliveBacklog,k);
+  }
+  await options.save(root,game,{name:true,log:false});
+  assert.deepEqual(await flags(),{text:false,name:true,log:false});
+  assert.equal(bridge().keepGameDialogue,true);
+  assert.equal(HookNative.prototype.sourceHideWanted.call({hidingWanted:true},profile()),2);
+  assert.equal(HookNative.prototype.sourceHideWanted.call({hidingWanted:true,preflight:true},profile()),0);
+  await options.save(root,game,{text:true});
+  assert.equal(profile().draw.sourceHide,3);
+  assert.ok(!bridge().keepGameDialogue);
+ }
 });
 
 test('YU-RIS offers rows only for a known layout and grants backlog independently of dialogue',async t=>{
@@ -266,8 +311,8 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
   const keyOf=auto.exeKey;
-  t.mock.method(auto,'exeKey',(base,file)=>file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
-  for(const engine of ['unity','artemis','nscripter','yuris'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
+  t.mock.method(auto,'exeKey',(base,file)=>file===games.reallive.executable?Promise.resolve(realliveVersion):file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
+  for(const engine of ['unity','artemis','nscripter','yuris','reallive'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
@@ -279,11 +324,11 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
    const copy=rows.at(-1).hint;
-   assert.ok(copy.includes(standard?select:hint),engine+' '+locale+' '+copy);
-   if((standard||engine==='yuris')&&locale==='zh')await shot(engine+'-options-after.png');
+   assert.ok(copy.includes(standard?select:engine==='reallive'?({zh:'恢复当前页',ja:'現在のページ',en:'current page'})[locale]:hint),engine+' '+locale+' '+copy);
+   if((standard||engine==='yuris'||engine==='reallive')&&locale==='zh')await shot(engine+'-options-after.png');
   }
 
   /* an engine without switches: no block */
