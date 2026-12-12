@@ -62,6 +62,7 @@
 |`narrat`|✓|△|—|✓|—|—|—|—|—|—|—|—|—|—|—|✓|△|—|—|[talk、think、narrate、choice 和直接 jump](https://docs.narrat.dev/commands/all-commands.html)，事件，角色仅有 ID|
 |`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
+|Silky's `silky`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|Silky、AI6WIN 的 0A/0B 和 AI5WIN 的 01 正文、02 系统文本，e576-silky 合成 MES，33 只压栈不分配角色|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AliceSoft System 3/4 `alicesoft`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -138,7 +139,6 @@
 |`seraph`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |SIA-Soft `sia`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Silky's `silky`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |SLG System `slg`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Corona / Solar2D `solar2d`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

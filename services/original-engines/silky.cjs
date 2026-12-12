@@ -73,9 +73,17 @@ const TABLES={
 function starts(b){const out=[];if(b.length<8)return out;const n1=b.readUInt32LE(0),n2=b.readUInt32LE(4);
  if(n1<100000&&n2<100000&&8+4*(n1+n2)<=b.length)out.push({at:8+4*(n1+n2),hdr:'silky'});if(n1<100000&&4+4*n1<=b.length)out.push({at:4+4*n1,hdr:'ai6'});return out;}
 /* the version whose table walks the code to its end (a table that stops early on an unknown opcode is the wrong one) */
-function walk(b){let best=null;
+function walk(b,strict=false){let best=null;
  for(const s of starts(b))for(const [name,table] of Object.entries(TABLES)){if(s.hdr==='silky'&&name!=='silky'||s.hdr==='ai6'&&name==='silky')continue;
-  const strs=[];const end=kit.opcodeWalk(b,op=>{const e=table.get(op);return e===undefined?undefined:[e];},(op,s2)=>{for(const x of s2)strs.push({op,bytes:x});},{opWidth:1,start:s.at});
+  const strs=[];
+  let complete=s.at;
+  const end=kit.opcodeWalk(b,op=>{const e=table.get(op);return e===undefined?undefined:[e];},(op,s2)=>{
+   // opcodeWalk also returns the buffer length on a truncated operand.
+   // Only an emitted instruction can advance the verified boundary.
+   if(strict)complete+=1+(s2.length?s2[0].length+1:table.get(op));
+   for(const x of s2)strs.push({op,bytes:x});
+  },{opWidth:1,start:s.at});
+  if(strict&&(complete!==b.length||!strs.some(x=>x.op===0x0a||x.op===0x0b)))continue;
   const score=end>=b.length?2:end/b.length;if(!best||score>best.score)best={score,name,strs};}
  return best&&best.score===2?best:null;}
 /* Silky's packed hiragana: a byte below 0x81 stands for the two-byte Shift-JIS code 0x829E + byte */
@@ -99,16 +107,48 @@ function ai5Walk(b,version){let p;if(version===0){if(b.length<2)return null;p=b.
  return p===b.length?out:null;}
 /* drop the EB A1-EB AF markers of a Shift-JIS string */
 function ai5Markers(y){const o=[];for(let i=0;i<y.length;i++){const c=y[i];if(c===0xeb&&y[i+1]>=0xa1&&y[i+1]<=0xaf){i++;continue;}o.push(c);if((c>=0x81&&c<=0x9f||c>=0xe0&&c<=0xfc)&&i+1<y.length)o.push(y[++i]);}return Buffer.from(o);}
-function ai5Parse(b){for(const v of [2,0,1]){const w=ai5Walk(b,v);if(!w||!w.length)continue;
-  const bytes=w.map(x=>ai5Markers(x.bytes)),enc=kit.codepage(Buffer.concat(bytes.filter(x=>x.some(c=>c>=0x80)).slice(0,4000))),dec=new TextDecoder(enc),lines=[],anchors=[];
-  for(const y of bytes){if(!y.some(c=>c>=0x80)){anchors.push(y.toString('latin1'));continue;}const t=kit.trimBoth(dec.decode(y));if(t)lines.push(t);}
-  return {lines,anchors,version:v};}
- return null;}
+function ai5Strings(b){
+ for(const version of [2,0,1]){
+  const raw=ai5Walk(b,version);
+  if(raw?.length)return {version,raw,text:raw.map(x=>({...x,bytes:ai5Markers(x.bytes)}))};
+ }
+ return null;
+}
+function ai5Parse(b){
+ const script=ai5Strings(b);
+ if(!script)return null;
+ const {version,text}=script,dec=kit.decoder(text.map(x=>x.bytes)),lines=[],anchors=[];
+ for(const {bytes:y} of text){if(!y.some(c=>c>=0x80)){anchors.push(y.toString('latin1'));continue;}const t=kit.trimBoth(dec.decode(y));if(t)lines.push(t);}
+ return {lines,anchors,version};
+}
+function mesStrings(w){
+ return w.strs.map(x=>({...x,bytes:w.name==='silky'&&x.op===0x0a?unpackHiragana(x.bytes):x.bytes}));
+}
 function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),w=walk(b);
  if(!w){const a=ai5Parse(b);return a?{lines:a.lines,anchors:a.anchors}:{lines:kit.decodeRuns(b),anchors:[]};}/* AI5WIN, then unknown versions: the generic scan */
- const strs=w.strs.map(x=>({...x,bytes:w.name==='silky'&&x.op===0x0a?unpackHiragana(x.bytes):x.bytes})),dec=kit.decoder(strs.map(x=>x.bytes)),lines=[],anchors=[];
+ const strs=mesStrings(w),dec=kit.decoder(strs.map(x=>x.bytes)),lines=[],anchors=[];
  for(const x of strs){if(!x.bytes.length)continue;if(!x.bytes.some(c=>c>=0x80)){anchors.push(x.bytes.toString('latin1'));continue;}const s=kit.trimBoth(dec.decode(x.bytes));if(s)lines.push(s);}
  return {lines,anchors};}
+
+// Only display instructions have a known text role. A PUSH string may
+// name a file, a character or a menu item. Do not infer its consumer.
+function mesScene(b,name){
+ const {add}=require('./semantic-rows.cjs'),model={name,records:[],choices:[]};
+ const w=walk(b,true);
+ const script=w?{raw:w.strs,text:mesStrings(w)}:ai5Strings(b);
+ if(!script)return null;
+ const {raw,text}=script;
+ const dec=kit.decoder(text.map(x=>x.bytes));
+ for(const [i,{op,bytes}] of text.entries()){
+  if(w&&op!==0x0a&&op!==0x0b)continue;
+  const value=kit.trimBoth(dec.decode(bytes));
+  if(!value)continue;
+  const pos=raw[i].bytes.byteOffset-b.byteOffset-1;
+  if(!w&&op===2)add(model,pos,'system',value);
+  else add(model,pos,'unknown',value,{role:'body'});
+ }
+ return model;
+}
 
 /* ---- engine ----------------------------------------------------------------------------------------------------- */
 const MES=/\.mes$/i;
@@ -121,4 +161,4 @@ function archiveEntries(file){const a=listAny(file);if(!a)return null;const out=
  for(const e of a.list)if(MES.test(e.name))out.push({name:path.posix.basename(e.name.replace(/\\/g,'/')),read:()=>readEntry(file,a.kind,e)});
  return out.length?out:null;}
 const engine={id:'silky',hint:'mes.arc（*.mes）',scenes,archiveEntries,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:MES,subs:['','mes'],max:20000})],parse,test:n=>MES.test(n)};
-module.exports={engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,AI5};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,mesScene),engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,AI5};

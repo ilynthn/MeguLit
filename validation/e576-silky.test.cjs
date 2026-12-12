@@ -50,3 +50,41 @@ test('archives: AI6WIN (name cipher, big-endian sizes, LZSS), Silky .arc, IFL wi
  const own=scenes.read('silky',game)[0].lines,tr=scenes.ENGINES.silky.archives(patch).map(s=>silky.parse(s.read()))[0].lines;
  assert.equal(tr.length,own.length);assert.equal(tr[1],'“早上好”他说。');
 });
+
+function semantic(t,b){
+ const dir=tmp(t);
+ fs.writeFileSync(path.join(dir,'a.mes'),b);
+ const models=silky.semanticScenes?.(dir);
+ assert.ok(models,'MES command reader missing');
+ assert.equal(require('../services/script-model.cjs').backend(path.join(dir,'game.exe'),'silky'),'silky');
+ return models[0]?.records||[];
+}
+
+test('Silky packed text and normal body keep their byte positions, while pushes stay untyped',t=>{
+ const b=mes([[0x0a,packHira('あいうえお、漢字')],[0x1b,{be:3}],[0x33,'背景'],[0x0b,'通常の文'],[0x00]],{hdr:'silky'});
+ const rows=semantic(t,b);
+ assert.deepEqual(rows.map(r=>[r.lineId,r.text]),[[12,'あいうえお、漢字'],[b.indexOf(F.sjis('通常の文'))-1,'通常の文']]);
+ assert.ok(rows.every(r=>r.kind==='unknown'&&r.role==='body'&&!r.speaker));
+ assert.deepEqual(silky.parse(b).lines,['あいうえお、漢字','背景','通常の文']);
+});
+
+test('AI6WIN does not make 33 a name, option or spoken text without a call site',t=>{
+ for(const b of [mes(ai6Code('本文です','人物','選択肢')),mes([[0x33,'名前'],[0x0a,'本文です'],[0x10],[0x36],[0x01]])]){
+  const rows=semantic(t,b);
+  assert.deepEqual(rows.map(r=>[r.text,r.speaker,r.kind]),[['本文です',undefined,'unknown']]);
+ }
+ const bad=mes([[0x0b,'本文です'],[0x32,0]]);
+ assert.deepEqual(semantic(t,bad),[]);
+});
+
+test('AI5WIN TEXT and SYSTEM_TEXT stay separate through expressions and string operands',t=>{
+ const {ai5Mes,ai5Code}=require('./helpers/engine-fixtures-f4a.cjs');
+ const {isBody}=require('../core/script-line-sync.cjs');
+ for(const version of [1,2]){
+  const b=ai5Mes(ai5Code([[0x0e,{v:[{s:'顔画像'}]}],[1,{s:'雪です'}],[2,{s:'設定画面'}],[0]]),version);
+  const rows=semantic(t,b);
+  assert.deepEqual(rows.map(r=>[r.text,r.kind,isBody(r)]),[['雪です','unknown',true],['設定画面','system',false]]);
+ }
+ const v0=ai5Mes(ai5Code([[1,{s:'風です'}],[2,{c:[1]}],[0]]),0);
+ assert.deepEqual(semantic(t,v0).map(r=>r.text),['風です']);
+});
