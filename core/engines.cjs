@@ -28,11 +28,14 @@ const ENGINES={
  grok:{label:'xAI Grok',group:'llm',kind:'llm',baseUrl:'https://api.x.ai/v1',model:'grok-3-mini',hint:'填 xAI Console 的 API Key'},
  mistral:{label:'Mistral AI',group:'llm',kind:'llm',baseUrl:'https://api.mistral.ai/v1',model:'mistral-small-latest',hint:'填 Mistral La Plateforme 的 API Key'},
  openrouter:{label:'OpenRouter',group:'llm',kind:'llm',baseUrl:'https://openrouter.ai/api/v1',model:'google/gemini-2.5-flash',hint:'填 OpenRouter 的 API Key，模型名写 厂商/模型'},
- // local
- sakura:{label:'Sakura 本地翻译模型',group:'local',kind:'llm',baseUrl:'http://127.0.0.1:8080/v1',model:'sakura',keyless:true,editable:true,hint:'在下方「离线模型下载」下载运行库和一个模型后，MeguLit 会自动在 127.0.0.1:8080 启动本地服务；专为日文轻小说、Galgame 翻译成中文训练'},
- llamacpp:{hidden:true,label:'llama.cpp 本地服务（通用模型）',group:'local',kind:'llm',baseUrl:'http://127.0.0.1:8080/v1',model:'local',keyless:true,editable:true,hint:'下载运行库后，MeguLit 会用已下载的模型自动启动 llama-server；也可以填你自己启动的服务地址。日译中专用模型请选上面的 Sakura'},
- ollama:{label:'Ollama 本地模型',group:'local',kind:'llm',baseUrl:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',keyless:true,editable:true,hint:'先运行 Ollama 并拉取模型，模型名与 ollama list 一致'},
- lmstudio:{label:'LM Studio 本地模型',group:'local',kind:'llm',baseUrl:'http://127.0.0.1:1234/v1',model:'',keyless:true,editable:true,hint:'在 LM Studio 里加载模型并开启本地服务，模型名填加载的模型'},
+ // local; runtime: the program that runs the model (core/local-model-catalog.cjs, the 本地模型 picker)
+ sakura:{label:'Sakura 本地翻译模型',group:'local',runtime:'builtin',kind:'llm',baseUrl:'http://127.0.0.1:8080/v1',model:'sakura',keyless:true,editable:true,hint:'在下方「离线模型下载」下载运行库和一个模型后，MeguLit 会自动在 127.0.0.1:8080 启动本地服务；专为日文轻小说、Galgame 翻译成中文训练'},
+ llamacpp:{hidden:true,label:'llama.cpp 本地服务（通用模型）',group:'local',runtime:'builtin',kind:'llm',baseUrl:'http://127.0.0.1:8080/v1',model:'local',keyless:true,editable:true,hint:'下载运行库后，MeguLit 会用已下载的模型自动启动 llama-server；也可以填你自己启动的服务地址。日译中专用模型请选上面的 Sakura'},
+ ollama:{label:'Ollama 本地模型',group:'local',runtime:'ollama',kind:'llm',baseUrl:'http://127.0.0.1:11434/v1',model:'qwen2.5:7b',keyless:true,editable:true,hint:'先运行 Ollama 并拉取模型，模型名与 ollama list 一致'},
+ lmstudio:{label:'LM Studio 本地模型',group:'local',runtime:'lmstudio',kind:'llm',baseUrl:'http://127.0.0.1:1234/v1',model:'',keyless:true,editable:true,hint:'在 LM Studio 里加载模型并开启本地服务，模型名填加载的模型'},
+ /* 2026-12-12 any OpenAI-compatible server the user runs (llama-server, KoboldCpp, text-generation-webui …): used as it is, never
+    started or stopped by MeguLit */
+ localapi:{label:'自定义本地服务（OpenAI 兼容）',group:'local',runtime:'custom',kind:'llm',baseUrl:'http://127.0.0.1:5000/v1',model:'',keyless:true,editable:true,hint:'填你自己启动的 OpenAI 兼容服务地址（以 /v1 结尾）和它加载的模型名'},
 };
 /* 2026-11-21 known model names per engine: the 模型名 field offers them as a datalist (it stays free text); a saved model name is
    never changed. Only names the provider documents; the first one is the engine's default. */

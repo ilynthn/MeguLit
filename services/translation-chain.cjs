@@ -15,7 +15,7 @@ function candidates(prefs,{hasKey=()=>false,localInstalled=false,apiFirst=false,
  const out=[],seen=new Set(),add=o=>{try{const r=resolve(o);if(!supportsTranslationTarget(r.provider,r.learnerLanguage))return;const k=r.provider+'|'+(r.baseUrl||'')+'|'+(r.model||'');if(seen.has(k))return;seen.add(k);out.push(r);}catch{}};
  const chosen=String(prefs?.provider||'');
  const local=()=>{
-  if(isLocal(chosen)&&(!apiFirst||localInstalled||['ollama','lmstudio'].includes(chosen)))add(prefs);
+  if(isLocal(chosen)&&(!apiFirst||localInstalled||['ollama','lmstudio','localapi'].includes(chosen)))add(prefs);
   if(localInstalled&&(!isLocal(chosen)||apiFirst&&chosen!=='sakura'))add({...prefs,provider:'sakura',baseUrl:'',model:''});
   if(apiFirst)for(const provider of ['ollama','lmstudio']){
    if(provider!==chosen&&profiles[provider]?.model)add({...prefs,...profiles[provider],provider,baseUrl:profiles[provider].baseUrl||''});
