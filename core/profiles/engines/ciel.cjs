@@ -4,8 +4,7 @@
    of core/profiles/defaults.cjs that every Ciel game needs and no other engine does; one game's fix goes to its game file. */
 module.exports={
  engine:'ciel',
- /* the library has no Ciel entry; LunaHook's own static check names the engine (services/original-engines/lunahook-fingerprints.json
-    'Ciel': sys/kidoku.dat), so a game folder it matches runs with this file (core/profiles/index.cjs profileFor -> lunaEngine) */
+ /* Keep the LunaHook fallback for games bound without a library row (profileFor -> lunaEngine). */
  lunaHook:['Ciel'],
  settings:{
   /* 2026-11-29 (群友, MeguLit 1.4.26, たいせつなきみのために、ぼくにできるいちばんのこと（只要你不再悲伤）: five or six sentences piled up in the

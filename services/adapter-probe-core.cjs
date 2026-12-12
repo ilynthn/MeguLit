@@ -121,7 +121,15 @@ function classify({engines,inventory:inv,unsupported,preparing,title,garbroNeed=
  }
  if(read){const lang=judgeLanguage({...read,title});if(lang==='chinese-build'||lang==='decode-suspect'||lang==='not-japanese')return {step:lang,detail:read.id,detected:read.id};return {step:'ok',detail:read.id,detected:read.id};}
  if(preparing==='budget')return {step:'preparing',detail:'cx-budget-deferred',detected:null};
- if(unsupported?.code==='SCRIPT_NOT_JAPANESE')return {step:'not-japanese',detail:unsupported.engine,detected:unsupported.engine};
+ if(unsupported){
+  // Engine evidence is more specific than guessing from words in an error code.
+  const step=({
+   PAZ_CHINESE_ONLY:'chinese-build',PAZ_ENGLISH_ONLY:'not-japanese',PAZ_NO_JAPANESE:'not-japanese',
+   SCRIPT_NOT_JAPANESE:'not-japanese',MAGES_UNMAPPED_GLYPHS:'decode-suspect',
+   CS2_MISSING_SCENE:'no-script',NEXAS_MISSING_SCRIPT:'no-script',PAZ_MISSING_SCRIPT:'no-script',
+  })[unsupported.code];
+  if(step)return {step,detail:unsupported.engine,detected:step==='no-script'?null:unsupported.engine};
+ }
  if(unsupported)return {step:DECRYPT.test(unsupported.code)?'decrypt-failed':'parse-failed',detail:(unsupported.engine+':'+unsupported.code).slice(0,60),detected:null};
  const failedDecrypt=engines.find(e=>e.error&&!SOFT_ERROR.test(e.error)&&DECRYPT.test(e.error));if(failedDecrypt)return {step:'decrypt-failed',detail:failedDecrypt.id+':'+failedDecrypt.error,detected:null};
  if(preparing==='unpack')return {step:'preparing',detail:'cx-unpack',detected:null};
@@ -205,7 +213,7 @@ function probeInScope({dir,executable,title},{budgetMs=60000,progress=null}={}){
  return {schema:'megulit.probe-result',version:1,reader:reader(),ms:Date.now()-t,fingerprint:fingerprint?{key:fingerprint.key,exe:maskString(fingerprint.exe),size:fingerprint.size}:null,
   inventory:{files:inv.files,bytes:inv.bytes,ext:inv.ext,scripts:inv.scripts,markers:inv.markers,engine:c.step==='unsupported-engine'?c.detail:'',archives:fp.tidy(inv.archives.map(({_path,...a})=>a))},
   engines:engines.map(({sizes,...e})=>e),detected:c.detected,lines:best?.lines||0,japaneseLines:best?.japaneseLines||0,dialogueLines:best?.dialogueLines||0,chineseLines:best?.chineseLines||0,sizes:best?.sizes||[],
-  tried:engines.filter(e=>e.routed||e.scenes!==0).map(e=>e.id).slice(0,24),budgetMs,...garbroNeed&&c.step!=='not-japanese'?{needs:'garbro'}:{},step:c.step,detail:c.detail,original,restore,unsupported:unsupported?{engine:unsupported.engine,code:unsupported.code}:null,preparing,_archives:inv.archives.map(a=>a._path)};
+  tried:engines.filter(e=>e.routed||e.scenes!==0).map(e=>e.id).slice(0,24),budgetMs,...garbroNeed&&!['not-japanese','chinese-build','no-script','decode-suspect'].includes(c.step)?{needs:'garbro'}:{},step:c.step,detail:c.detail,original,restore,unsupported:unsupported?{engine:unsupported.engine,code:unsupported.code}:null,preparing,_archives:inv.archives.map(a=>a._path)};
 }
 function probeGame(game,options){
  const scenes=require('./original-engines/scenes.cjs'),garbro=require('./original-engines/garbro.cjs');

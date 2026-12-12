@@ -31,10 +31,11 @@ function index(file){const size=kit.size(file);if(size<16)return null;const h=ki
  /* newer builds: the Huffman-coded index at the end */
  const isz=kit.readAt(file,size-4,4).readUInt32LE(0);if(isz<8||isz>=size-12||isz>count*0x4c*2)return null;
  try{const raw=kit.not(kit.readAt(file,size-4-isz,isz)),idx=kit.huffman(raw,count*0x4c,{order:'msb'});return entries(idx,0,0x40);}catch{return null;}}
-const listed=new Map();
-function list(file){const key=file+'|'+kit.size(file);if(!listed.has(key))listed.set(key,index(file));return listed.get(key);}
+const {stat}=require('./file-key.cjs'),listed=new Map();
+function list(file){const stamp=stat(file),old=listed.get(file);if(old?.stamp===stamp)return old.entries;
+ const entries=index(file);listed.set(file,{stamp,entries});if(listed.size>128)listed.delete(listed.keys().next().value);return entries;}
 function read(file,e){const b=kit.readAt(file,e.offset,e.size);if(!e.type||(e.type===4||e.type===7)&&e.size===e.unpacked)return b;
- switch(e.type){case 1:return kit.lzss(b,e.unpacked);case 2:return kit.huffman(b,e.unpacked,{order:'msb'});case 3:case 4:return kit.inflate(b);
+ switch(e.type){case 1:return kit.lzss(b,e.unpacked);case 2:return kit.huffman(b,e.unpacked,{order:'msb'});case 3:case 4:return kit.inflate(b,Math.min(64<<20,Math.max(1,e.unpacked)));case 5:return b;
   default:try{const r=kit.unpackAny(b,Math.max(e.unpacked,1));return r&&r.length?r:b;}catch{return b;}}}
 
 /* ---- .bin --------------------------------------------------------------------------------------------------------- */
@@ -66,8 +67,64 @@ function parse(buf){const t=table(buf);if(!t)return {lines:[],anchors:[]};
  return {lines,anchors,speakers:who,...(lineWho.some(Boolean)?{who:lineWho}:{})};}
 
 /* update*.pac sorts after script.pac, so a patched script replaces the original (kit.engine keeps the last one) */
+const archives=dir=>kit.files(dir,{name:/^(script|update\d*)\.pac$/i}).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+// Keep discovery tied to the exact directory snapshot. The kit lists each
+// archive more than once, so do not inflate its extensionless members again.
+const discovered=new WeakMap();
+const discoveryBudget=()=>({bytes:32<<20,count:4096});
+function scripts(file,budget=discoveryBudget()){
+ const entries=list(file);if(!entries)return null;
+ const cached=discovered.get(entries);
+ if(cached){
+  budget.bytes-=cached.bytes;budget.count-=cached.count;
+  if(budget.bytes<0||budget.count<0)throw Error('NEXAS_SCRIPT_BUDGET');
+  return cached.scripts;
+ }
+ let bytes=0,count=0;
+ // Charge all candidates before opening any. A truncated set changes which
+ // patch wins and must never be offered as a successful partial original.
+ const candidate=e=>!path.posix.extname(e.name)&&e.unpacked>=24;
+ for(const e of entries)if(candidate(e)){
+  const size=Math.max(e.unpacked,e.size);
+  if(size>4<<20||--budget.count<0||(budget.bytes-=size)<0)throw Error('NEXAS_SCRIPT_BUDGET');
+  bytes+=size;count++;
+ }
+ const out=entries.filter(e=>{
+  if(/\.bin$/i.test(e.name))return true;
+  if(!candidate(e))return false;
+  try{
+   const b=read(file,e);
+   if(b.length!==e.unpacked||!(b.toString('latin1',0,3)==='VER'||b[0]===9&&b.toString('latin1',4,7)==='VER'))return false;
+   return table(b)?.utf8===true;
+  }catch{return false;}
+ });
+ const result=out.length?out:null;
+ discovered.set(entries,{bytes,count,scripts:result});
+ return result;
+}
+// Validate at find time. kit.engine intentionally ignores individual list()
+// errors and would otherwise expose the remaining archives or loose files.
+function scenarioPacks(dir,packs=archives(dir)){
+ const budget=discoveryBudget();
+ return packs.filter(file=>scripts(file,budget));
+}
+function unsupported(dir){
+ const packs=archives(dir);
+ let matched;
+ try{matched=scenarioPacks(dir,packs);}catch(e){if(e.message==='NEXAS_SCRIPT_BUDGET')return e.message;throw e;}
+ if(kit.files(dir,{name:/\.bin$/i,subs:['script'],max:1}).length)return '';
+ if(!packs.length){
+  const [thumb]=kit.files(dir,{name:/^thumbnail\.pac$/i});
+  return thumb&&list(thumb)?'NEXAS_MISSING_SCRIPT':'';
+ }
+ const base=packs.find(f=>/^script\.pac$/i.test(path.basename(f)));
+ if(!base||!/^PAC[^ K]/.test(kit.head(base,4).toString('latin1')))return '';
+ const entries=list(base);
+ if(!entries)return 'NEXAS_INVALID_INDEX';
+ return matched.length?'':'NEXAS_NO_BIN';
+}
 const engine=kit.engine({id:'nexas',hint:'script.pac（*.bin）',
- archives:{name:/^(script|update\d*)\.pac$/i,list:f=>{const l=list(f);return l&&l.some(e=>/\.bin$/i.test(e.name))?l:null;},read,entry:/\.bin$/i},
+ extra:{unsupported},archives:{find:scenarioPacks,list:scripts,read},
  loose:{name:/\.bin$/i,subs:['script']},parse});
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}

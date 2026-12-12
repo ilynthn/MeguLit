@@ -9,9 +9,10 @@ const changedFiles=r=>!!r&&((r.removed|0)+(r.replaced|0)+(r.added|0)+(r.imported
 async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation},dataOnly=false) {
     if (String(request.action).startsWith('jp_fetch_')) {
       if (!runtime) throw Error('PERSISTENT_RUNTIME_REQUIRED');
+      runtime.jpFetch??=new (require('./japanese-fetch.cjs').FetchJobs)(root);
+      if(request.action==='jp_fetch_status' && request.id==null)return runtime.jpFetch.list(db);
       const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));
       if (!row?.executable) throw Error('GAME_NOT_FOUND');
-      runtime.jpFetch??=new (require('./japanese-fetch.cjs').FetchJobs)(root);
       return runtime.jpFetch.handle(db,row,request,(action,source)=>handle(db,root,{id:row.id,action,source},runtime,
         {require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation},true));
     }

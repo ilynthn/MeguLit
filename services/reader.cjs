@@ -634,6 +634,14 @@ class Reader{
   const replies=[],reply=(method,...args)=>replies.push({method,args}),g=this.gal;
   if(!r||typeof r!=='object')throw Error('INVALID_REQUEST');
   switch(r.type){
+   case 'requestAdaptation':{
+    if(!this.gameId)break;
+    const db=openStore(this.root);
+    try{
+     const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(this.gameId);
+     if(game)this.emit('adaptation-request',{gameId:this.gameId,title:game.title});
+    }finally{db.close();}
+    break;}
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
    case 'xpReveal':this.xpReveal();break;
