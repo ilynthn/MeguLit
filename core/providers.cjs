@@ -259,7 +259,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
           ...(deepseek ? { max_tokens: 2048, thinking: { type: 'disabled' } } : official ? { max_completion_tokens: 2048 } : { max_tokens: 2048 }),
           ...(official ? { store: false } : {}),
         };
-      if (localLLM) generation.configure(payload, text);
+      if (localLLM) generation.configure(payload, text, options.provider);
       const timeout = AbortSignal.timeout(35000);
       const response = await fetcher(base + '/chat/completions', {
         method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -273,21 +273,21 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
         if (response.status === 404) throw new Error('API 地址或模型名不存在，请检查翻译设置');
         throw new Error((engine ? engine.label : 'GPT') + ' 翻译请求失败，HTTP ' + response.status);
       }
-      const body = localLLM ? await generation.readCompletion(response, completionText) : await response.json();
+      const body = localLLM ? await generation.readCompletion(response, completionText, text) : await response.json();
       const reply = completionText(singleResult(body?.choices)?.message?.content);
       /* the tokens the service counted for what was sent (core/usage-meter.cjs); Sakura's prompt carries no JSON previous lines */
       const usage = meter.usageOf(body);
       if (usage) measure(usageKey, { messages:payload.messages, previous:sakuraOptions ? [] : previous, profile:sakuraOptions ? null : profile, reply:typeof reply === 'string' ? reply : '', usage });
       return reply;
     };
-    const run = async signal => {
+    const run = async (signal, needed = isCurrent) => {
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (!isCurrent()) throw new Error('Superseded sentence');
+        if (!needed()) throw new Error('Superseded sentence');
         // A malformed reply or a Japanese echo gets one attempt with just the line and its glossary.
         const raw = await requestTranslation(attempt ? [] : context,
           attempt && sakura ? {...sakura, history:[]} : sakura, signal);
         signal?.throwIfAborted();
-        if (localLLM && !isCurrent()) throw new Error('Superseded sentence');
+        if (localLLM && !needed()) throw new Error('Superseded sentence');
         const normalized = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
         const result = lang === 'zh' ? dialogueQuotes(normalized, text) : normalized;
         if (!result || untranslatedJapanese(result, text, lang)) continue;

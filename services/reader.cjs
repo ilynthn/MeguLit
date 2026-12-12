@@ -563,7 +563,7 @@ class Reader{
   try{const r=await this.chainTranslate(text,options,{id:request.id,current,foreground:()=>request.id===(pageKey?this.pagePriorities?.get(pageKey)?.id:this.latest)});if(!stillBound())return '';Object.assign(returned,{source:r.source,provider:r.provider,...(r.cached&&{cached:true})});if(gameId)this.stats.translation(gameId,text,r.text);this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});/* 2026-11-21 (owner, 千恋＊万花 r34: lines the patch did not pair got their fallback translation 1 to 8 s later, after the reader had moved on, and it was dropped): a late answer still fills the line wherever it is shown (on screen, the page's earlier lines, the log) */if(!current()&&r?.text)try{this.compositorText(text,r.text,cacheLanguage);this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'late',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}return r.text;}
   catch(error){
    const local=require('../core/providers.cjs').localEngine(options.provider,options.baseUrl);
-   if(current())this.translationRetries().add(text,{gameId,options,...(local&&{current})});
+   if(local?current():stillBound())this.translationRetries().add(text,{gameId,options,...(local&&{current})});
    throw error;
   }}
  /* One translation per line: a later, better answer replaces the compositor's copy too, so the overlay row and the compositor never show two different translations of one sentence (#1128) */

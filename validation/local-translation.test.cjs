@@ -26,6 +26,7 @@ function delta(res, content, finish_reason = null) {
 async function model(t, respond) {
   const calls = [], started = Promise.withResolvers(), stopped = Promise.withResolvers();
   const server = http.createServer(async (req, res) => {
+    res.setHeader('Connection', 'close');
     if (req.url !== '/v1/chat/completions') return res.writeHead(404).end();
     let data = '';
     req.setEncoding('utf8');
@@ -99,6 +100,21 @@ test('a failed local line loses its scheduled retry when the game moves on', asy
   assert.equal((await reader.message({ id:2, text:'着いたよ。' })).replies[0].args[1], '到了。');
   assert.equal(reader.retryQueue.size, 0);
 });
+test('a cloud request failing after the next line still backfills the history', async () => {
+  const reader = readerFor({ options:{ provider:'deepseek' } });
+  const old = Promise.withResolvers(), timers = [];
+  reader.translationRetries().timers = { set:fn => timers.push(fn), clear() {} };
+  reader.chainTranslate = () => old.promise;
+  const first = reader.message({ id:1, text:source });
+  reader.embedCached('はい。', '好的。', { language:'zh', source:'script' });
+  await reader.message({ id:2, text:'はい。' });
+  old.reject(Error('offline'));
+  await first;
+  assert.equal(reader.retryQueue.size, 1);
+  reader.chainTranslate = async () => ({ text:'跑到车站吧。', source:'api', provider:'deepseek' });
+  await timers.shift()();
+  assert.equal(reader.embedCached(source), '跑到车站吧。');
+});
 test('rows on the same page finish together and leaving it stops the next generation', async t => {
   const third = Promise.withResolvers(), started = Promise.withResolvers();
   const f = await model(t, (res, body, n) => {
@@ -132,6 +148,38 @@ test('a bounded local queue prioritises the visible row and shares duplicates', 
   assert.deepEqual(await Promise.all([first, front, duplicate]), ['第一行', '译文2', '译文2']);
   assert.equal((await background).filter(r => r.status === 'fulfilled').length, 14);
   assert.equal(f.calls.length, 16);
+});
+test('a visible duplicate promotes a queued job and keeps it alive after the original caller leaves', async t => {
+  let release, current = true;
+  const f = await model(t, (res, body, n) => {
+    if (n === 1) release = () => json(res, '第一行');
+    else json(res, '译文' + n);
+  });
+  const first = f.service.translate(source, f.options);
+  await f.started;
+  const background = f.service.translate('別の行', f.options);
+  const original = f.service.translate('同じ行', f.options, () => current);
+  const visible = f.service.translate('同じ行', f.options, () => true, () => true);
+  current = false;
+  f.service.cancelStaleLocal();
+  release();
+  const results = await Promise.allSettled([first, background, original, visible]);
+  assert.equal(results[3].value, '译文2');
+  assert.equal(results[1].value, '译文3');
+  assert.equal(f.calls.length, 3);
+});
+test('a running shared generation finishes for its remaining consumer', async t => {
+  let release, current = true;
+  const f = await model(t, res => { release = () => json(res, '跑到车站吧。'); });
+  const original = f.service.translate(source, f.options, () => current);
+  await f.started;
+  const visible = f.service.translate(source, f.options, () => true, () => true);
+  current = false;
+  f.service.cancelStaleLocal();
+  release();
+  const [, result] = await Promise.allSettled([original, visible]);
+  assert.equal(result.value, '跑到车站吧。');
+  assert.equal(f.calls.length, 1);
 });
 test('repetition stops a live stream and the next visit gets a fresh translation', async t => {
   const f = await model(t, (res, body, n) => {
@@ -168,17 +216,72 @@ test('JSON repetition, corrupt text, length and incomplete streams never populat
   const previous = JSON.parse(f.calls.at(-1).messages.at(-1).content).previous;
   assert.deepEqual(previous, [{ source, translation:'哈哈哈，快跑！' }]);
 });
-test('moving the script cursor cancels obsolete local prefetch before it writes a fill', async t => {
-  const f = await model(t, res => res.flushHeaders());
+test('laughter, shouts and repeated phrases follow the source in either language', () => {
+  const { invalidGeneration } = require('../core/local-generation.cjs');
+  for (const [jp, translation, count] of [
+    ['は','哈',18], ['あ','啊',20], ['好き','喜欢',9], ['大好き','喜欢你',6],
+    ['殺すぞ','杀了你',6], ['ドキドキ','扑通扑通',9], ['ドキドキ','ドキドキ',9],
+    ['は','ha',12], ['い','o',20], ['あ','h',20],
+  ]) {
+    const prefix = translation === 'o' ? 'N' : translation === 'h' ? 'A' : '';
+    const line = prefix + translation.repeat(count);
+    assert.equal(invalidGeneration(line, jp.repeat(count)), false, line);
+    assert.equal(invalidGeneration(line, '駅まで走ろう。今日は天気がよくて安心したよ。'), true, line);
+  }
+});
+test('faithful repetitions survive JSON and streaming, runaway continuation is rejected', async t => {
+  const jp = '好き'.repeat(9), zh = '喜欢'.repeat(9);
+  const f = await model(t, (res, body, n) => {
+    if (n === 1) return json(res, zh);
+    res.setHeader('Content-Type', 'text/event-stream');
+    for (let i = 0; i < (n === 2 ? 9 : 40); ++i) delta(res, '喜欢');
+    delta(res, '', 'stop');
+    res.end('data: [DONE]\n\n');
+  });
+  assert.equal(await f.service.translate(jp, f.options), zh);
+  assert.equal(await f.service.translate(jp + '！', f.options), zh);
+  await assert.rejects(f.service.translate(jp + '。', f.options), /Invalid local translation/);
+});
+test('LM Studio has room for reasoning tokens on a short line', async t => {
+  const f = await model(t, (res, body) => body.max_tokens >= 512
+    ? json(res, '好的。') : json(res, '', 'length'));
+  assert.equal(await f.service.translate('はい。', { ...f.options, provider:'lmstudio', model:'reasoning' }), '好的。');
+});
+for (const replace of [false, true]) test('local prefetch restarts after ' + (replace ? 'provider replacement' : 'a cursor jump'), async t => {
+  const f = await model(t, (res, body, n) => n === 1 ? res.flushHeaders() : json(res, '新位置'));
   const fill = new Map(), reader = readerFor(f);
-  reader.gal = {hooks:{originalText:{ fill, upcoming:() => [{ text:source, context:[] }] }}};
+  let at = 1;
+  const provider = { fill, upcoming:() => [{ at, text:source, context:[] }] };
+  reader.gal = {hooks:{originalText:provider}};
   reader.scriptPrefetch = {service:f.service, keysAt:Date.now()};
   const old = ahead(reader);
   await f.started;
-  await ahead(reader);
+  if (replace) reader.gal.hooks.originalText = { ...provider, fill:new Map() };
+  else at = 50; // Same text, different script position.
+  const next = ahead(reader);
   assert.equal(await f.stopped, true);
   assert.equal(await old, 0);
-  assert.equal(fill.size, 0);
+  await next;
+  if (replace) assert.equal(fill.size, 0);
+  assert.equal(reader.gal.hooks.originalText.fill.get(source), '新位置');
+  assert.equal(f.calls.length, 2);
+});
+test('stationary and linear captures keep a still-upcoming prefetch running', async t => {
+  let release;
+  const f = await model(t, res => { release = () => json(res, '跑到车站吧。'); });
+  const fill = new Map(), reader = readerFor(f);
+  let rows = [{ at:8, text:source, context:[] }];
+  reader.gal = {hooks:{originalText:{ fill, upcoming:() => rows }}};
+  reader.scriptPrefetch = {service:f.service, keysAt:Date.now()};
+  const pending = ahead(reader);
+  await f.started;
+  await ahead(reader);
+  rows = [{ ...rows[0] }, { at:9, text:'次の駅です。', context:[] }];
+  await ahead(reader);
+  release();
+  assert.equal(await pending, 1);
+  assert.equal(fill.get(source), '跑到车站吧。');
+  assert.equal(f.calls.length, 1);
 });
 test('existing machine fills ignore bad rows and preserve normal translations', () => {
   const ot = require('../services/original-text.cjs');
@@ -186,16 +289,21 @@ test('existing machine fills ignore bad rows and preserve normal translations', 
     require('node:crypto').createHash('sha256').update(id).digest('hex').slice(0,16));
   fs.mkdirSync(dir, {recursive:true});
   const file = path.join(dir, 'fill-live.json');
+  const jp = '好き'.repeat(9), zh = '喜欢'.repeat(9);
   fs.writeFileSync(file, JSON.stringify({schema:ot.SCHEMA,lines:{
+    [jp]:zh,
     [ot.norm(source)]:bad, [ot.norm('はい。')]:'好的。', [ot.norm('何？')]:'这 one �engfo dis one dis onefo disfo',
   }}));
   const store = ot._fillStore(root, id, 'live');
   assert.equal(store.get('はい。'), '好的。');
+  assert.equal(store.get(jp), zh);
+  store.set('あ'.repeat(20), '啊'.repeat(20));
+  assert.equal(store.get('あ'.repeat(20)), '啊'.repeat(20));
   assert.equal(store.has(source), false);
   assert.equal(store.has('何？'), false);
   store.set(source, '请快走'.repeat(10));
   assert.equal(store.has(source), false);
   store.set(source, '跑到车站吧。');
   store.flush();
-  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(file)).lines).sort(), ['好的。', '跑到车站吧。'].sort());
+  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(file)).lines).sort(), [zh, '啊'.repeat(20), '好的。', '跑到车站吧。'].sort());
 });

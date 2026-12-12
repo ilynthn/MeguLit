@@ -16,26 +16,43 @@ function translator(reader){
  return t;
 }
 async function ahead(reader,{count=AHEAD}={}){
- // The previous batch belongs to the old script cursor. Do not start a second
- // batch alongside it while its HTTP request is winding down.
- reader?.scriptPrefetch?.cancelLocal?.();
- const provider=reader?.gal?.hooks?.originalText;if(!provider?.upcoming||!provider.fill)return 0;
+ const provider=reader?.gal?.hooks?.originalText;
+ const active=reader?.scriptPrefetch;
+ if(active?.running)return active.refreshLocal?.(provider,count)??0;
+ if(!provider?.upcoming||!provider.fill)return 0;
  // One language per store (Chinese); an English display keeps translating line by line as before.
  if(reader.zeroLatencyEnabled?.(reader.targetLanguage())||reader.displayLanguage?.()==='en')return 0;
  const prefs=reader.prefs?.()||{};if(prefs.scriptPrefetch===false)return 0;
- const t=translator(reader);if(t.running)return 0;t.running=true;let done=0;
+ const t=translator(reader);t.running=true;let done=0,restart;
  try{
   const {resolveOptions,localEngine}=require('../core/providers.cjs');
   const options=resolveOptions({...prefs,translationPrompt:reader.workPrompt||'',gameMemory:reader.gameMemoryView?.()||null});
-  let cancelled=false;
-  if(localEngine(options.provider,options.baseUrl))t.cancelLocal=()=>{cancelled=true;t.service.cancelStaleLocal?.();};
+  let cancelled=false,inProgress;
+  if(localEngine(options.provider,options.baseUrl)){
+   t.cancelLocal=()=>{
+    cancelled=true;t.service.cancelStaleLocal?.();
+    restart?.resolve(0);restart=null;
+   };
+   t.refreshLocal=(next,limit)=>{
+    // While starting the model the batch hasn't taken its cursor snapshot yet.
+    // Once translating, match the slot too: the same text can recur after a jump.
+    if(!cancelled&&next===provider&&(!inProgress||next.upcoming(limit,options.contextLines)
+      .some(row=>row.at===inProgress.at&&row.text===inProgress.text)))return 0;
+    if(!cancelled)t.cancelLocal();
+    restart??=Promise.withResolvers();
+    restart.count=limit;
+    return restart.promise;
+   };
+  }
   const current=()=>!cancelled&&provider===reader.gal?.hooks?.originalText;
   // A local model is used only when it is already running; prefetch never starts a download.
   try{await reader.localReady?.(options,null,()=>false);}catch{return 0;}
+  if(!current())return 0;
   const {normalizeTranslation}=require('../core/translation-format.cjs');
   for(const item of provider.upcoming(count,options.contextLines)){
    if(!current())break;
    if(provider.fill.has(item.text))continue;
+   inProgress=item;
    /* the context lines and the line itself numbered by their place in the script (core/providers.cjs observeSource), so the window
       is aligned the same way for every line of a stretch and the provider's prefix cache applies */
    t.service.clearContext?.();item.context.forEach((line,k)=>t.service.observeSource?.(line,item.contextAt?.[k]));
@@ -43,7 +60,11 @@ async function ahead(reader,{count=AHEAD}={}){
    if(!current())break;
    if(!text)continue;provider.fill.set(item.text,text);if(provider===reader.gal?.hooks?.originalText)reader.embedCached?.(item.text,text,{language:options.learnerLanguage==='en'?'en':'',source:'machine'});done++;
   }
- }finally{t.running=false;delete t.cancelLocal;}
+ }finally{
+  t.running=false;delete t.cancelLocal;delete t.refreshLocal;
+  // Re-read the latest cursor only after the old request has unwound.
+  if(restart)restart.resolve(ahead(reader,{count:restart.count}));
+ }
  return done;
 }
 module.exports={ahead};
