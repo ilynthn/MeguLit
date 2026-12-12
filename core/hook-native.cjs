@@ -154,7 +154,13 @@ class HookNative{
   return profile;}
  /* a game the library knows no engine for: the first page record of an engine text path (krkr -> kirikiri) adds that engine's diff */
  learnEngine(name){try{if(this.profile?.engine!=='unknown')return;const id=Profiles.engineId(name);if(!id||!Profiles.loadEngine(id))return;this.setProfile(Profiles.profileFor({...(this.profileInput||{}),engine:id}));}catch{}}
- notify(v){if('hookSource' in v&&!('hookSourceColors' in v)&&this.state.hookSourceColors?.length)v={...v,hookSourceColors:v.hookSource===this.state.hookSource?this.state.hookSourceColors:[]};if(Object.entries(v).every(([k,value])=>this.state[k]===value))return;this.state={...this.state,...v};this.emit({type:'hook',...v});}
+ notify(v){
+  // Clears and side streams can bypass emitSource. Metadata belongs to
+  // this occurrence of the line, even when the next one has the same text.
+  if(this.state.hookScriptFields&&!('hookScriptFields' in v)&&
+    (v.hookActive===false||'hookSource' in v&&(!v.hookSource||v.hookSource!==this.state.hookSource||
+     'hookSequence' in v&&v.hookSequence!==this.state.hookSequence)))v={...v,hookScriptFields:null};
+  if('hookSource' in v&&!('hookSourceColors' in v)&&this.state.hookSourceColors?.length)v={...v,hookSourceColors:v.hookSource===this.state.hookSource?this.state.hookSourceColors:[]};if(Object.entries(v).every(([k,value])=>this.state[k]===value))return;this.state={...this.state,...v};this.emit({type:'hook',...v});}
  /* 2026-11-21 (owner, test pack v5 ファタモルガーナの館 03:32:53Z: 「校准当前句」 gave way to measure the original, the measurement was
     cancelled and the hide never came back: the Japanese gone, the original showing, the calibration stuck at 正在测量当前句…).
     Automatic preflight uses the short baseline cap. A player-requested measurement supplies its own bounded window:

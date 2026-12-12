@@ -11,7 +11,7 @@
 
 ## 行字段与消费边界
 
-沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
+沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。阅读层与原位模块可经 `hookLineFields(line)` 只读查询当前句及同页旧句的角色、注音、样式、逻辑窗口和定位信息。显示字符串变化导致 UTF-16 范围不再适用时返回 null。相同文本的新序号、清空、翻页或切换作品时不借用上次字段。现有 hookSpeaker、hookSourceLayout、hookSourceReadings 继续照旧使用，不以未知窗口替代实测坐标，不改绘制，不用内部 ID 补隐藏名。
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。含称呼后缀时，`speakerTemplate` 按原名牌的文字和插槽保存，只有同一行提供全部值时才补入显示名。实包有字面值为 unknown 的内部标识，判定该值是否出自剧本须查看原始记录有无 speakerId 键。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`channel` 保留数字声道或脚本指定的通道名，与角色标识分开。带 `at` 的行内轨道与 controls 随实际变量宽度一起校正。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。名牌字色另记 `speakerColor`，派生的 speaker-name 只接受这项颜色。区间为最终正文的 UTF-16 半开区间。合并姓名的两个引用用 `joined` 标记，只有总范围可知。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
