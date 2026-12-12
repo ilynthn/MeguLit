@@ -6,7 +6,15 @@
    contentLanguage zh and the launch was refused with JAPANESE_EXECUTABLE_REQUIRED right after 恢复日文 succeeded. A restore that
    changed files marks the program on record as the Japanese original; its undo marks it translated again. */
 const changedFiles=r=>!!r&&((r.removed|0)+(r.replaced|0)+(r.added|0)+(r.imported|0))>0;
-async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation}) {
+async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation},dataOnly=false) {
+    if (String(request.action).startsWith('jp_fetch_')) {
+      if (!runtime) throw Error('PERSISTENT_RUNTIME_REQUIRED');
+      const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(String(request.id));
+      if (!row?.executable) throw Error('GAME_NOT_FOUND');
+      runtime.jpFetch??=new (require('./japanese-fetch.cjs').FetchJobs)(root);
+      return runtime.jpFetch.handle(db,row,request,(action,source)=>handle(db,root,{id:row.id,action,source},runtime,
+        {require,fs,path,spawn,importedExecutable,scriptActivity,enableRestoredTranslation,pairRestoredTranslation},true));
+    }
     switch(request.action) {
       /* E590 automatic Japanese: notices, global and per-game switch, status, undo */
       case 'jp_auto_notices':{const ja=require('../core/japanese-auto.cjs');return ja.takeNotices(root).map(n=>({...n,title:db.prepare('SELECT title FROM games WHERE id=?').get(n.id)?.title||''}));}
@@ -52,7 +60,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        if(request.action==='jp_import_apply'&&(imported?.state!=='importable'||request.archiveToken||!/\.exe$/i.test(String(request.source||'')))){
         const beforeWrite=()=>{if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');};
         beforeWrite();
-        return jio.apply(dir,String(request.source||''),row.executable,{archiveToken:request.archiveToken,beforeWrite}).then(r=>{
+        return jio.apply(dir,String(request.source||''),row.executable,{archiveToken:request.archiveToken,beforeWrite,dataOnly}).then(r=>{
          if(r.archive){let patch=false;try{runtime?.reader?.refreshTextSource?.();const paired=jio.localArchive(row.executable);
           patch=scriptActivity({hasPairs:paired?.coverage.paired>0,perGame:true}).active;}catch{}
           return {...r,patch};}

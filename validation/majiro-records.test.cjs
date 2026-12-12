@@ -56,7 +56,7 @@ test('synthetic object truncation is rejected at every byte of its declared body
 
 const sample=process.env.MEGULIT_MAJIRO_DIR||'H:/MeguLit-Work/samples/majiro-himeko/narci_himeko';
 test('owned Himeko corpus matches pinned archive and all 50 strict opcode walks',{skip:!fs.existsSync(path.join(sample,'scenario.arc'))&&'owned sample absent'},()=>{
- const receipt=require('../side-session-notes/re-majiro-source-evidence.json'),arc=fs.readFileSync(path.join(sample,'scenario.arc'));
+ const receipt=require('../docs/notes/re-majiro-source-evidence.json'),arc=fs.readFileSync(path.join(sample,'scenario.arc'));
  assert.equal(sha(arc),receipt.archive.sha256);assert.equal(arc.length,receipt.archive.size);assert.equal(sha(fs.readFileSync(path.join(sample,receipt.exe.name))),receipt.exe.sha256);
  const entries=M.arcList(arc).filter(x=>/\.mjo$/i.test(x.name));assert.equal(entries.length,50);assert.equal(receipt.scenes.length,50);
  let total=0;for(const expected of receipt.scenes){const e=entries.find(x=>x.name===expected.name);assert.ok(e);assert.equal(e.offset,expected.offset);assert.equal(e.size,expected.size);

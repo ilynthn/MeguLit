@@ -1,6 +1,6 @@
 # Artemis：逐句消息窗口（范例）
 
-这是「从已解码剧本读窗口」的做法范例，配合 `kb/script-layout.md` 的逐句接口（`Line.layout`）。
+这是「从已解码剧本读窗口」的做法范例，配合 [script-layout.md](script-layout.md) 的逐句接口（`Line.layout`）。
 
 ## 原则
 

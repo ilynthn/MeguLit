@@ -10,7 +10,7 @@
 
 必须先有 `preferences.ownTextOutput=true` 或 `gal-preferences.textRenderer=compositor`，并且这部游戏的最终差分精确含 `draw.roles=true`。`embed=true` 不授予观察权限。RGSS 引擎差分的 roles 和 embed 都是 false，没有开启游戏 seed
 
-隔离私测现在通过 [opaque owner-test grant](owner-tests.md) 准备权限，不在 auto-profiles 中伪造 calibration。RGSS 副本登记要求模块实际生成的对象、原始归档资源 pin 及副本文件完整核对，Reader 通过已登记的 opaque 身份找回原 catalog，实际 PID/birth 保持不变，详见 [接线回放](../side-session-notes/RGSS-vx-grant-result.md)
+隔离私测现在通过 [opaque owner-test grant](owner-tests.md) 准备权限，不在 auto-profiles 中伪造 calibration。RGSS 副本登记要求模块实际生成的对象、原始归档资源 pin 及副本文件完整核对，Reader 通过已登记的 opaque 身份找回原 catalog，实际 PID/birth 保持不变，详见 [接线回放](notes/RGSS-vx-grant-result.md)
 
 `services/bridge.cjs` 在直接启动或日文环境启动前准备完整副本。副本包含普通文件，没有硬链接或目录联接。每个原安装路径复用自己的副本，后续启动只更新带有当前 token 的归档，不重复覆盖副本内的存档和设置。归档、exe、DLL 或启动字段被改动时拒绝复用，不覆盖未知文件
 
@@ -98,10 +98,10 @@ node --test validation/rgss-candidates.test.cjs
 
 显式设置上述私有 `MEGULIT_RUBY` 后新增 9 项通过，包含两页正文到实际 RgssTextPath/HookNative、XP 选项排除和状态改变拒绝、Ace 实际 padding/选项所有权、v3 增长/缩短/异常归档，以及 Marshal 编码 ivar 和 symbol link 保留。合成归档到 Main 的数据链还核对了错误 Ruby 世代拒绝安装后，原 Main 仍执行。缺失该环境时 Ruby 检查会明确跳过，不算游戏通过
 
-固定源码、阅读时间门与剩余缺口见 [候选报告](../side-session-notes/RGSS-xp-ace-candidate-result.md)。Ace 使用 Ruby 1.9.2 的依据为 [官方产品说明](https://www.rpgmakerweb.com/products/rpg-maker-vx-ace)，1.8/1.9 字符串 API 分别核对 [Ruby 1.8.6](https://ruby-doc.org/core-1.8.6/String.html) 与 [Ruby 1.9.1](https://ruby-doc.org/core-1.9.1/String.html)
+固定源码、阅读时间门与剩余缺口见 [候选报告](notes/RGSS-xp-ace-candidate-result.md)。Ace 使用 Ruby 1.9.2 的依据为 [官方产品说明](https://www.rpgmakerweb.com/products/rpg-maker-vx-ace)，1.8/1.9 字符串 API 分别核对 [Ruby 1.8.6](https://ruby-doc.org/core-1.8.6/String.html) 与 [Ruby 1.9.1](https://ruby-doc.org/core-1.9.1/String.html)
 
 ## 完整 XP/Ace 样本后的隔离私测增量
 
 后续已取得真实完整样本，仅在严格 EXE/DLL/INI/归档或散装 Scripts/Main 源哈希、opaque roles grant 与原隔离环境均通过时，允许 Egomaniacs 1.04 / Soprano 1.01 进入正常 private 准备与普通副本加载。生产默认不变，不按 DLL 名称开放家族。Lumina 压缩动态 loader 无可靠 Main，继续拒绝
 
-37 项相关验证通过，含生产 Bridge.launch 无进程回放、全部原文件保护和正文/清页消费链。一次 XP 隐藏启动因音频 Guard 的 `session pid` 失败停止，未证明原版 Ruby/WinSock 或正文实机通过，没有重试。详细版本、部署合同、日志与限制见 [XP/Ace 私测加载报告](../side-session-notes/RGSS-xp-ace-runtime-result.md)
+37 项相关验证通过，含生产 Bridge.launch 无进程回放、全部原文件保护和正文/清页消费链。一次 XP 隐藏启动因音频 Guard 的 `session pid` 失败停止，未证明原版 Ruby/WinSock 或正文实机通过，没有重试。详细版本、部署合同、日志与限制见 [XP/Ace 私测加载报告](notes/RGSS-xp-ace-runtime-result.md)
