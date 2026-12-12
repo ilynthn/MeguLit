@@ -128,10 +128,52 @@ function twine(t){const lines=[],anchors=[],passages=twinePassages(t);
   const got=x.split('\n').map(clean).filter(keep);if(got.length){anchors.push(p.name);lines.push(...got);}}
  return res(lines,anchors);}
 /* WebGAL scene/*.txt: "speaker:text -args;", commands "changeBg:x;", intro:a|b; choose:text:scene|text:scene; */
-const WG_CMD=new Set('changebg changefigure bgm playeffect playvideo unlockcg unlockbgm label jumplabel callscene changescene setvar end pixiinit pixiperform setanimation settransform miniavatar getuserinput settextbox settempanimation applystyle wait filmmode showvars setcomplexanimation settransition setfilter'.split(' '));
+const WG_COMMON='changeBg changeFigure bgm playEffect playVideo unlockCg unlockBgm label jumpLabel callScene changeScene setVar end pixiInit pixiPerform setAnimation setTransform miniAvatar getUserInput setTextbox setTempAnimation applyStyle wait filmMode showVars setComplexAnimation setTransition setFilter'.split(' ');
+// The original index recognises commands regardless of case. WebGAL's
+// script registry looks up the exact key, so e.g. Wait can be a name.
+const WG_CMD=new Set(WG_COMMON.map(k=>k.toLowerCase()));
+const WG_SCRIPT=new Set([...WG_COMMON,'say','changeFigureDiff','character','intro','choose','__commment','callSteam','return']);
 function wgColon(s){for(let i=0;i<s.length;i++){if(s[i]==='\\'){i++;continue;}if(s[i]===':')return i;}return -1;}
 const wgUnesc=s=>s.replace(/\\:/g,':');
-function webgal(t,name){
+const WG_ARG=/^(?:speaker|vocal|volume|next|notend|concat|fontSize|center|left|right|reverb|transform|id|when|unlockname|figureId|animation|duration|hold|skipOff|background|align)(?:=|$)/i;
+const WG_DETAIL_ARG=/^(?:clear|left13|left14|right13|right14|fontColor|backgroundColor|backgroundImage|delayTime|userForward|defaultChoose|nobreak)(?:=|$)/;
+const WG_INPUT_ARG=/^(?:title|buttonText|defaultValue|rule|ruleFlag|ruleText|ruleButtonText)(?:=|$)/;
+const WG_AUDIO=/^[^=]+\.(?:ogg|wav|mp3|m4a|flac)$/i;
+// Both projections use the same command and operand boundaries. The live
+// projection keeps its existing allowlist and named-vocal precedence.
+function wgLine(raw,details=false){
+ const args=[],input=details&&/^getUserInput:/i.test(raw);
+ let end=raw.length;
+ for(let i=raw.lastIndexOf('-');i>0;i=raw.lastIndexOf('-',i-1)){
+  if(!/\s/.test(raw[i-1])||i+1>=end||/\s/.test(raw[i+1]))continue;
+  const arg=raw.slice(i+1,end);
+  const extra=details&&(WG_DETAIL_ARG.test(arg)||/^[^=]+\.opus$/i.test(arg)||input&&WG_INPUT_ARG.test(arg));
+  if(!WG_ARG.test(arg)&&!WG_AUDIO.test(arg)&&!extra){
+   // A condition can contain a negative operand, e.g. -when=x > -5.
+   if(details&&/^\d+(?:\.\d+)?(?:\s|$)/.test(arg))continue;
+   break;
+  }
+  args.push(arg);end=i;
+  while(end>0&&/\s/.test(raw[end-1]))end--;
+ }
+ args.reverse();
+ const body=raw.slice(0,end),colon=wgColon(body),cmd=colon>=0?body.slice(0,colon).trim():'';
+ const key=details&&colon<0?body:cmd;
+ const command=details&&!WG_SCRIPT.has(key)?'':key.toLowerCase();
+ const system=details?!!command&&!['say','choose','intro'].includes(command):
+  WG_CMD.has(command)||colon<0&&/^end$/i.test(body);
+ const author=args.find(arg=>/^speaker=/i.test(arg));
+ const named=arg=>/^vocal=.+/i.test(arg);
+ const audio=details?args.find(arg=>named(arg)||WG_AUDIO.test(arg)||/^[^=]+\.opus$/i.test(arg))?.replace(/^vocal=/i,''):
+  args.find(named)?.slice(6)||args.find(arg=>WG_AUDIO.test(arg));
+ let speaker;
+ if(colon>=0&&command!=='say')speaker=cmd;
+ else if(colon>=0&&!details)speaker='';
+ if(author&&(!details||speaker===undefined))speaker=author.slice(8);
+ return {command,system,value:body.slice(colon+1),args,speaker,audio};
+}
+function webgal(t,name,options){
+ if(name&&options?.fields===true&&!options.live)return require('./webgal-details.cjs').model(t,name,wgLine,wgColon);
  const lines=[],anchors=[],speakers=[],voices=[];
  const scene=name&&require('./scenario-events.cjs').scenario(name);
  let speaker='';
@@ -143,20 +185,8 @@ function webgal(t,name){
  for(let [pos,raw] of t.split(/\r?\n/).entries()){
   raw=raw.trim();if(!raw||raw[0]===';')continue;
   raw=raw.replace(/;\s*$/,'');
-  // A minus sign inside prose is not an argument delimiter. Bare vocal
-  // filenames can include spaces but never consume a preceding parameter.
-  const args=[];
-  let body=raw;
-  for(let match; (match=/^(.*)\s+-([^\s].*)$/.exec(body));){
-   const arg=match[2];
-   if(!/^(?:speaker|vocal|volume|next|notend|concat|fontSize|center|left|right|reverb|transform|id|when|unlockname|figureId|animation|duration|hold|skipOff|background|align)(?:=|$)/i.test(arg)&&
-      !/^[^=]+\.(?:ogg|wav|mp3|m4a|flac)$/i.test(arg))break;
-   args.unshift(arg);body=match[1].trimEnd();
-  }
-  const colon=wgColon(body),cmd=colon>=0?body.slice(0,colon).trim():'';
-  const command=cmd.toLowerCase();
-  if(WG_CMD.has(command)||colon<0&&/^end$/i.test(body)){anchors.push(raw);continue;}
-  const value=body.slice(colon+1);
+  const {command,system,value,speaker:who,audio}=wgLine(raw);
+  if(system){anchors.push(raw);continue;}
   if(command==='intro'){
    value.split('|').forEach((s,i)=>emit(pos+'.'+i,clean(wgUnesc(s))));
    continue;
@@ -171,10 +201,7 @@ function webgal(t,name){
    }
    scene?.select(pos,options);continue;
   }
-  if(colon>=0)speaker=command==='say'?'':cmd;
-  const author=args.find(arg=>/^speaker=/i.test(arg));
-  if(author)speaker=author.slice(8);
-  const audio=args.find(arg=>/^vocal=.+/i.test(arg))?.slice(6)||args.find(arg=>/^[^=]+\.(?:mp3|wav|ogg|m4a|flac)$/i.test(arg));
+  if(who!==undefined)speaker=who;
   emit(pos,clean(wgUnesc(value)).replace(/\\n/g,'\n'),speaker,audio?audio.replace(/\.[^.]+$/,''):null);
  }
  if(scene)return scene.result().model;
@@ -328,23 +355,29 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
 for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
  const engine=engines[id];
  if(id==='renjs')engine.semanticVersion='renjs-2-interrupt';
- const nativeProject=options=>id==='vnmaker'&&options?.fields===true&&!options.live;
+ const detailed=options=>options?.fields===true&&!options.live;
+ const project=options=>id==='renjs'||detailed(options)&&['vnmaker','monogatari','webgal'].includes(id);
  engine.semanticSources=(dir,root,options)=>{
-  const es=entries(dir,false,id==='renjs'||nativeProject(options)),profile=PROFILES[id];
-  if(nativeProject(options)){
+  const es=entries(dir,false,project(options)),profile=PROFILES[id];
+  if(id==='vnmaker'&&detailed(options)){
    const native=require('./vnmaker-rows.cjs'),list=native.projects(es);
    if(list.length)return native.sources(list);
   }
   if(!profile.detect(es))return [];
+  if(id==='monogatari'&&detailed(options))return require('./monogatari-details.cjs').sources(es);
   const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
   return [...new Set(used.map(e=>e.from||e.name))];
  };
  engine.semanticScenes=(dir,root,options)=>{
-  if(nativeProject(options)){
+  if(id==='monogatari'&&detailed(options)){
+   const es=entries(dir,false,true);
+   return PROFILES[id].detect(es)?require('./monogatari-details.cjs').models(es,jsStrings):[];
+  }
+  if(id==='vnmaker'&&detailed(options)){
    const native=require('./vnmaker-rows.cjs'),list=native.projects(entries(dir,false,true));
    if(list.length)return native.models(list);
   }
-  const scenes=scenesOf(id,dir,true,id==='renjs'||nativeProject(options));
+  const scenes=scenesOf(id,dir,true,project(options));
   const {indented,sugarCube}=require('./web-scenario-rows.cjs');
   if(id==='renjs')return require('./renjs-rows.cjs').models(scenes,s=>decode(unwrap(s).body));
   function unwrap(s){
@@ -360,7 +393,7 @@ for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
    const source=decode(body);
    if(id==='narrat')return indented(source,s.name);
    if(id==='twine')return /<tw-storydata\b[^>]*\bformat="SugarCube"/i.test(source)?sugarCube(twinePassages(source),s.name):[];
-   return id==='webgal'?[webgal(source,s.name)]:monogatariScenes(source,s.name);
+   return id==='webgal'?[webgal(source,s.name,options)]:monogatariScenes(source,s.name);
   });
  };
 }

@@ -6,7 +6,7 @@ const {scenario}=require('./scenario-events.cjs');
 // expressions as a unit so strings inside callbacks are never script lines.
 const commands=new Set(('scene gallery particles preload canvas message video show hide play stop wait jump call end clear pause notify display vibrate next '+
  'center hideall reset return unlock background music sound voice input choice conditional function block dialog save load set image animation transition').split(' '));
-function models(tokens,name){
+function structure(tokens,details=false){
  const stack=[],pairs=new Map(),close={'(':')','[':']','{':'}'};
  for(let i=0;i<tokens.length;i++){
   const t=tokens[i];
@@ -14,10 +14,11 @@ function models(tokens,name){
   if(Object.hasOwn(close,t))stack.push(i);
   else if(')]}'.includes(t)){
    const start=stack.pop();
-   if(close[tokens[start]]!==t)return [];
+   if(close[tokens[start]]!==t)return null;
    pairs.set(start,i);
   }
  }
+ if(details&&stack.length)return null;
  function* members(at){
   const end=pairs.get(at);
   let start=at+1;
@@ -32,13 +33,35 @@ function models(tokens,name){
   const fields=new Map();
   if(tokens[at]!=='{')return fields;
   for(const [start,end] of members(at)){
+   if(details){
+    // Shorthand methods such as Clickable() { ... } are opaque guards too.
+    const prop=tokens[start]==='async'?start+1:start;
+    const body=pairs.get(prop+1)+1;
+    if(tokens[prop+1]==='('&&tokens[body]==='{'&&pairs.get(body)===end-1){
+     fields.set(tokens[prop].text??tokens[prop],null);
+     continue;
+    }
+   }
    if(tokens[start+1]!==':')continue;
    const k=tokens[start],v=start+2;
    if((pairs.get(v)??v)+1===end)fields.set(k.text??k,v);
+   // An opaque Condition/Clickable still limits this option. Never look
+   // inside a callback for a value, a jump target or another statement.
+   else if(details)fields.set(k.text??k,null);
   }
   return fields;
  }
- const literal=i=>tokens[i]?.text;
+ function literal(i){
+  const text=tokens[i]?.text;
+  if(details&&text?.includes('${'))return;
+  return text;
+ }
+ return {pairs,members,object,literal};
+}
+function models(tokens,name){
+ const tree=structure(tokens);
+ if(!tree)return [];
+ const {pairs,members,object,literal}=tree;
  const actors=new Map(),scripts=[];
  for(let i=0;i<tokens.length;i++){
   if(tokens[i]!=='monogatari'||tokens[i+1]!=='.'||tokens[i+3]!=='('||tokens[i+4]!=='{')continue;
@@ -80,4 +103,4 @@ function models(tokens,name){
  }
  return result;
 }
-module.exports={models};
+module.exports={models,structure,commands};
