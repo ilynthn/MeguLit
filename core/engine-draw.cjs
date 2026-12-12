@@ -21,8 +21,13 @@ const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button
 const LAYER_ROLE=/^[0-9A-Za-z._*-]{1,23}=(?:name|choice|log|probe)$/;
 function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&LAYER_ROLE.test(s)).slice(0,16):[];return r.length?{layerRoles:r}:{};}/* none = the settings as before */
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
-/* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
-function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
+/* The CMVS native reader already checks #names and cmvsChoiceText separately.
+   Keep cmvsMessage as the wire token and as the old combined permission. */
+function cmvsMessage(profile){
+ const d=profile?.draw,legacy=d?.cmvsMessage===true,name=legacy||d?.cmvsName===true;
+ const choice=(legacy||d?.cmvsChoice===true)&&Profiles.loadEngine('cmvs').choiceLayout(d);
+ return name||choice?{cmvsMessage:true,...(choice?{cmvsChoiceText:d.cmvsChoiceText}:{}),...(!name?{cmvsChoiceOnly:true}:{})}:{};
+}
 /* Keep the old wire token for old profiles. A DLL that predates the separate
    grants must not interpret a single grant as permission to hide both. */
 function nscripter(profile){
@@ -42,6 +47,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.cmvsInput',false)===true?{cmvsInput:true}:{}),
  ...(Profiles.get(profile,'draw.majiroMessage',false)===true?{majiroMessage:true}:{}),
  ...cmvsMessage(profile),
+ ...(profile?.engine==='cmvs'&&profile.draw?.cmvsBacklog===true&&Profiles.loadEngine('cmvs').logLayout(profile.draw)?{cmvsBacklog:true}:{}),
  ...(Profiles.get(profile,'draw.fvpInput',false)===true?{fvpInput:true}:{}),
  ...(Profiles.get(profile,'draw.minoriInput',false)===true?{minoriInput:true}:{}),
  ...(Profiles.get(profile,'draw.spikechunsoftInput',false)===true?{spikechunsoftInput:true}:{}),
@@ -86,6 +92,7 @@ function krkrControlText(cfg){
   +(cfg.advhdInput===true?' advhdInput=1':'')
   +(cfg.cmvsInput===true?' cmvsInput=1':'')
   +(cfg.majiroMessage===true?' majiroMessage=1':'')
+  +(cfg.cmvsBacklog===true?' cmvsBacklog=1'+(cfg.cmvsLogHide===true?' cmvsLogHide=1':''):'')
   +(cfg.cmvsMessage===true?' cmvsMessage=1'+(Number.isInteger(cfg.cmvsChoiceText)?' cmvsChoiceText='+cfg.cmvsChoiceText:''):'')
   +(cfg.fvpInput===true?' fvpInput=1':'')
   +(cfg.minoriInput===true?' minoriInput=1':'')
@@ -123,7 +130,7 @@ function krkrControlText(cfg){
     readers refuse the whole control file on an unknown #cfg field); after every other # line, as BGI and MAGES stop reading
     # lines at the first one they do not know */
  for(const r of cfg.layerRoles||[])lines.push('#layer '+r);
- if(cfg.names===true)lines.push('#names');
+ if(cfg.names===true&&!cfg.cmvsChoiceOnly)lines.push('#names');
  return lines.join('\r\n')+'\r\n';
 }
 class KrkrTransport{
@@ -173,6 +180,7 @@ class EngineDraw{
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
   if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
+  if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
   if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
@@ -182,7 +190,7 @@ class EngineDraw{
   ||this.cfg.spikechunsoftInput===true
   ||this.cfg.cmvsInput===true
   ||this.cfg.majiroMessage===true
-  ||this.cfg.cmvsMessage===true
+  ||this.cfg.cmvsMessage===true||this.cfg.cmvsBacklog===true
   ||this.cfg.fvpInput===true
   ||this.cfg.minoriInput===true
   ||this.cfg.unityUiHide===true

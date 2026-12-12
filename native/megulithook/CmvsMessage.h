@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstring>
 #include "CmvsMessageSig.h"
+#include "CmvsLog.h"
 uintptr_t queryrelativeret(HookParam &hp, uintptr_t retaddr);
 bool check_embed_able(const ThreadParam &tp);
 namespace CmvsMessage
@@ -125,6 +126,61 @@ namespace CmvsMessage
     }
     return ~(uintptr_t)0;
   }
+  // The watcher publishes an immutable version layout once. The VM thread
+  // owns the rows and the names/choices that should reappear after the log.
+  static CmvsLog::Layout History{};
+  static uintptr_t ReleaseSite = 0, ClearSite = 0;
+  static bool (*ObserveHistory)(uintptr_t, uintptr_t) = nullptr;
+  static bool TriedHistory = false, WatchingHistory = false, LogOpen = false;
+  static volatile LONG LogMode = 0; // 0 off, 1 observe, 2 the reader can draw
+  static unsigned Rows[CmvsLog::MaxSlots]{};
+  static int RowId(int slot, int line) { return 300 + slot * CmvsLog::MaxLines + line; }
+  static void ShowLabels(bool visible)
+  {
+    if (NameShown) Msg::Log("ToMe_ENGINE_TEXT engine=cmvs ev=show id=%d value=%d", NameId, visible ? 1 : 0);
+    for (int i = 0; i < Choices; ++i)
+      Msg::Log("ToMe_ENGINE_TEXT engine=cmvs ev=show id=%d value=%d", ChoiceId + i, visible ? 1 : 0);
+  }
+  static void ClearEntry(int slot)
+  {
+    while (Rows[slot]) SayGone(RowId(slot, --Rows[slot]));
+  }
+  static void ClearHistory(bool released)
+  {
+    if (!LogOpen) return;
+    for (int i = 0; i < CmvsLog::MaxSlots; ++i) ClearEntry(i);
+    if (released)
+    {
+      LogOpen = false;
+      Msg::Log("ToMe_ENGINE_LOG engine=cmvs ev=close");
+      ShowLabels(true);
+    }
+  }
+  static bool LogText(hook_context *context, const char *text, const CmvsMessageSig::Site &site, LONG mode)
+  {
+    if (!mode || site.role != CmvsMessageSig::Object || site.draw != 1 || site.index < 0 ||
+        Register(context, site.index) != (uintptr_t)History.object) return false;
+    CmvsLog::Area area{};
+    long pen[2]{};
+    if (!Peek(context->ecx + PlaceX, &area, sizeof(area)) || !Peek(context->ecx + PenX, pen, sizeof(pen))) return false;
+    int slot = CmvsLog::Slot(History, area, pen[0], pen[1]);
+    if (slot < 0) return false;
+    if (!LogOpen)
+    {
+      LogOpen = true;
+      ShowLabels(false);
+      Msg::Log("ToMe_ENGINE_LOG engine=cmvs ev=open");
+    }
+    ClearEntry(slot);
+    CmvsLog::Entry entry{};
+    if (mode != 2 || !CmvsLog::Wrap(History, slot, pen[1], text, entry) ||
+        InterlockedCompareExchange(&LogMode, 0, 0) != 2 || !Hand(context, text)) return true;
+    for (int i = 0; i < entry.count; ++i)
+      Msg::Log(932, "ToMe_ENGINE_TEXT engine=cmvs ev=text role=log id=%d x=%ld y=%ld size=%d canvas=%ldx%ld hidden=1 text=%s",
+        RowId(slot, i), pen[0], pen[1] + i * History.pitch, History.size, CanvasW, CanvasH, entry.line[i]);
+    Rows[slot] = entry.count;
+    return true;
+  }
   // text_fun of the two text functions (the typed draw and the draw at once): ecx = text object, arg1 = CP932 string
   static void Text(hook_context *context, HookParam *hp, TextBuffer *buffer, uintptr_t *split)
   {
@@ -132,11 +188,20 @@ namespace CmvsMessage
     if (!text)
       return;
     buffer->from(text);
-    if (!InterlockedCompareExchange(&Ready, 0, 0) || !InterlockedCompareExchange(&On, 0, 0) || !*text)
+    const LONG mode = InterlockedCompareExchange(&LogMode, 0, 0);
+    const bool messages = InterlockedCompareExchange(&On, 0, 0) != 0;
+    if (!InterlockedCompareExchange(&Ready, 0, 0) || (!messages && !mode && !LogOpen) || !*text)
       return;
     auto site = CmvsMessageSig::Find(Roles, (std::uint32_t)(context->retaddr - Image));
     if (!site || site->role == CmvsMessageSig::None)
       return;
+    if (LogText(context, text, *site, mode))
+    {
+      *split = Engine::OtherRole;
+      return;
+    }
+    if (site->role == CmvsMessageSig::Body) ClearHistory(true);
+    if (!messages) return;
     uintptr_t object = context->ecx;
     if (site->role == CmvsMessageSig::Body)
     {
@@ -190,6 +255,8 @@ namespace CmvsMessage
   {
     bool on = false, names = false;
     long choice = -1;
+    CmvsLog::Layout layout{};
+    int tables = 0, logFlags = 0, logHide = 0;
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     if (n && n < MAX_PATH)
@@ -218,7 +285,7 @@ namespace CmvsMessage
           // entries (lines not starting with '#') end them
           if (complete)
           {
-            char other[64];
+            char other[512];
             size_t length = 0;
             bool readable = true;
             for (; p + 1 < got; p += 2)
@@ -229,6 +296,8 @@ namespace CmvsMessage
                 other[length] = 0;
                 if (readable && length && other[0] != '#')
                   break;
+                if (readable && !strncmp(other, "#table cmvs ", 12))
+                  tables += CmvsLog::Table(other, layout) ? 1 : 2;
                 if (readable && !strcmp(other, "#names"))
                   names = true;
                 length = 0;
@@ -250,6 +319,8 @@ namespace CmvsMessage
             {
               if (!strcmp(token, "cmvsMessage=1")) flags++;
               else if (!strncmp(token, "cmvsMessage=", 12)) flags += 2;
+              else if (!strncmp(token, "cmvsBacklog=", 12)) logFlags += !strcmp(token + 12, "1") ? 1 : 2;
+              else if (!strncmp(token, "cmvsLogHide=", 12)) logHide += !strcmp(token + 12, "1") ? 1 : 2;
               else if (!strncmp(token, "cmvsChoiceText=", 15))
               {
                 texts++;
@@ -264,6 +335,15 @@ namespace CmvsMessage
         CloseHandle(h);
       }
     }
+    bool eligible = tables == 1 && logFlags == 1 && layout.width == CanvasW && layout.height == CanvasH;
+    if (eligible && !TriedHistory && ObserveHistory && ReleaseSite && ClearSite)
+    {
+      TriedHistory = true;
+      History = layout;
+      WatchingHistory = ObserveHistory(ReleaseSite, ClearSite);
+    }
+    eligible = eligible && WatchingHistory && !memcmp(&layout, &History, sizeof(layout));
+    InterlockedExchange(&LogMode, eligible ? (logHide == 1 ? 2 : 1) : 0);
     InterlockedExchange(&ChoiceObject, on ? choice : -1);
     if (InterlockedExchange(&Names, on && names ? 1 : 0) != (on && names ? 1 : 0))
       Msg::Log("ToMe_ENGINE_TEXT engine=cmvs names %s", on && names ? "on" : "off");
@@ -275,7 +355,7 @@ namespace CmvsMessage
     for (;;)
     {
       ReadControl();
-      Sleep(1000);
+      Sleep(InterlockedCompareExchange(&LogMode, 0, 0) ? 90 : 1000);
     }
   }
   // cmvs.cfg beside the program: [WINDOW_RESOLVING] BASE=<w>,<h>, the size every script coordinate is written in
@@ -325,6 +405,13 @@ namespace CmvsMessage
     Msg::Log("ToMe_ENGINE_TEXT engine=cmvs commands %s table=%x count=%u body=%d name=%d object=%d canvas=%ldx%ld", ok ? "found" : "not found", Roles.table, Roles.count, body, name, object, CanvasW, CanvasH);
     if (!ok || !canvas)
       return;
+    const CmvsMessageSig::View view{(const unsigned char *)Image, nt->OptionalHeader.SizeOfImage, (std::uint32_t)Image, lo, hi};
+    const auto release = CmvsLog::Command(view, Roles, 0x101), clear = CmvsLog::Command(view, Roles, 0x104);
+    if (release && clear)
+    {
+      ReleaseSite = Image + release;
+      ClearSite = Image + clear;
+    }
     InterlockedExchange(&Ready, 1);
     if (HANDLE watch = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
       CloseHandle(watch);

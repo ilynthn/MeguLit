@@ -8,6 +8,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const {launch}=require('../services/cardinal/cdp.cjs');
 
+const cmvsVersion='8048c7615b019d3b2ef867ad2bcc108f27092c7712250794d27d33e6cd7f2930';
 const nscripterVersion='16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8';
 const realliveVersion='0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a';
 const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
@@ -21,6 +22,7 @@ function library(){
   artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
   reallive:{id:'reallive',title:'RealLive game',engine:'RealLive',executable:exe('reallive')},
   yuris:{id:'yuris',title:'YU-RIS game',engine:'YU-RIS',executable:exe('yuris')},
+  cmvs:{id:'cmvs',title:'CMVS game',engine:'CMVS',executable:exe('cmvs32')},
   nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
   advhd:{id:'advhd',title:'Will',engine:'AdvHD / WillPlus',executable:exe('will')},
@@ -97,6 +99,56 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
  assert.deepEqual(await state(game,{choice:false}),{name:false,choice:false,log:true});
  assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
+});
+
+test('CMVS history is independent of the message switch and only offered with a verified log rectangle',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'cmvs',executable:path.join(root,'cmvs32.exe')};
+ fs.writeFileSync(game.executable,'adjacent build');
+ const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ await options.save(root,game,{log:true});
+ assert.equal((await read()).log,undefined);
+ const key=cmvsVersion;
+ t.mock.method(auto,'exeKey',async()=>key);
+ const ED=require('../core/engine-draw.cjs');
+ const profile=()=>Profiles.profileFor({engine:'cmvs',exe:game.executable,exeSha256:key,user:options.layer(root,key)});
+ assert.deepEqual(await read(),{name:false,choice:false,log:false});
+ const {engineTable}=profile().draw;
+ for(const patch of [{engine:'other'},{logObject:12},{logObject:'0'},{logGrid:[25,30,35,104,6]},
+   {logRect:[1280,720,691,620]},{logGrid:[25,24,35,104,6,2]},{logGrid:[25,30,35,104,8,2]},
+   {logGrid:[25,30,35,104,6,25]},{logGrid:[25,30,35,104,6,0.5]}]){
+  const draw={cmvsBacklog:true,engineTable:{...engineTable,...patch}};
+  assert.equal(ED.settings({engine:'cmvs',draw}).cmvsBacklog,undefined);
+ }
+ await options.save(root,game,{name:false,log:true});
+ assert.deepEqual(await read(),{name:false,choice:false,log:true});
+ const lines=[],draw=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+ assert.equal(draw.active,true);
+ assert.match(lines.at(-1),/ cmvsBacklog=1 cmvsLogHide=1\r\n#table cmvs .*logRect=1280,720,592,620 .*logGrid=25,30,35,104,6,2/);
+ assert.doesNotMatch(lines.at(-1),/cmvsMessage=|cmvsChoiceText=/);
+ draw.setHiding(false);
+ assert.match(lines.at(-1),/ cmvsBacklog=1/);
+ assert.doesNotMatch(lines.at(-1),/cmvsLogHide/);
+ await options.save(root,game,{name:true});
+ assert.deepEqual(await read(),{name:true,choice:false,log:true});
+ await options.save(root,game,{log:false});
+ draw.setProfile(profile());
+ assert.match(lines.at(-1),/cmvsMessage=1/);
+ assert.doesNotMatch(lines.at(-1),/cmvsBacklog|cmvsLogHide|cmvsChoiceText=/);
+ const wire=()=>ED.krkrControlText({...ED.settings(profile()),names:true});
+ assert.match(wire(),/#names/);
+ await options.save(root,game,{name:false,choice:true});
+ assert.match(wire(),/cmvsMessage=1 cmvsChoiceText=1/);
+ assert.doesNotMatch(wire(),/#names/);
+ const old=options.load(root,key);
+ old.settings.draw={cmvsMessage:true};
+ fs.writeFileSync(path.join(root,'data/config/user-layers',key+'.json'),JSON.stringify(old));
+ assert.deepEqual(await read(),{name:true,choice:true,log:false});
+ await options.save(root,game,{choice:false});
+ assert.deepEqual(await read(),{name:true,choice:false,log:false});
+ assert.match(wire(),/#names/);
+ assert.doesNotMatch(wire(),/cmvsChoiceText=/);
+ draw.stop();
 });
 
 test('NScripter logsp only on measured builds, independent of the two legacy roles',async t=>{
@@ -399,9 +451,15 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
-  const keyOf=auto.exeKey;let measuredLog=false;
-  t.mock.method(auto,'exeKey',(base,file)=>measuredLog&&file===games.nscripter.executable?Promise.resolve(nscripterVersion):file===games.reallive.executable?Promise.resolve(realliveVersion):file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
-  for(const engine of ['unity','artemis','nscripter','yuris','reallive','yuzu'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
+  const keyOf=auto.exeKey;
+  const versions=new Map([[games.reallive.executable,realliveVersion],[games.yuris.executable,yurisVersion]]);
+  t.mock.method(auto,'exeKey',(base,file)=>versions.has(file)?Promise.resolve(versions.get(file)):keyOf(base,file));
+  await page.evaluate(()=>window.mount('cmvs','CMVS','zh'));await ready();
+  await page.waitForFunction(()=>!!document.querySelector('[data-engine-option="name"]'));
+  await scroll();await shot('cmvs-options-before.png');
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false]]);
+  versions.set(games.cmvs.executable,cmvsVersion);
+  for(const engine of ['unity','artemis','nscripter','yuris','reallive','yuzu','cmvs'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
@@ -413,8 +471,12 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuzu'?['text','name','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='cmvs'?['name','choice','log']:engine==='yuzu'?['text','name','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
+   if(engine==='cmvs'){
+    assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false],['choice',false],['log',false]]);
+    if(locale==='zh')await shot('cmvs-options-after.png');
+   }
    if(engine==='yuzu'){
     assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['name',false],['choice',false]]);
     assert.ok(rows[1].hint.includes(({zh:'说话人',ja:'話者',en:'speaker'})[locale]));
@@ -427,7 +489,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   }
   // Same settings page, build with a scripted logsp layout. Toggle just
   // that permission and verify the controls survive a locale switch.
-  measuredLog=true;
+  versions.set(games.nscripter.executable,nscripterVersion);
   for(const [lang,description] of [['zh','随页面滚动'],['ja','スクロール'],['en','scrolls']]){
    await page.evaluate(l=>window.mount('nscripter','nscripter',l),lang);await ready();
    await page.waitForFunction(()=>!!document.querySelector('[data-engine-option="log"]'));
