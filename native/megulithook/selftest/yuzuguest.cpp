@@ -104,6 +104,12 @@ int main()
         !MeguLitYuzu::Utf8Row(title + 1, "1.0.0", 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 1),
         "prompt, unknown build, another title or upstream change keeps its own argument");
 
+  const char *enter = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044960);
+  const char *leave = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044a84);
+  Check(enter && !std::strcmp(enter, "history-open") && leave && !std::strcmp(leave, "history-close") &&
+            !MeguLitYuzu::WindowEvent(title, nullptr, 0x80044960) && !MeguLitYuzu::WindowEvent(title + 1, "1.0.0", 0x80044960) &&
+            !MeguLitYuzu::WindowEvent(title, "1.0.1", 0x80044a84) && !MeguLitYuzu::WindowEvent(title, "1.0.0", 0x800448e0),
+        "the two log transitions only, no per-frame handler or other release");
   MeguLitYuzu::TalkHeader left{0, 1, 40, 352}, right{0, 1, 220, 352};
   MeguLitYuzu::TalkLayout page;
   Check(body && speaker && body->role == 't' && speaker->role == 'n' &&

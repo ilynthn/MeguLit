@@ -476,7 +476,13 @@ namespace
         auto args = YUZU::emu_arg(context, hp->emu_addr);
         uintptr_t record = 0;
         if (arg->role == 't' && args.value(1) == 7 && args.value(2) == 12 && args.value(4) == 0x1000 && args.value(0) > 0x1c)
+        {
             record = args[0] - 0x1c;
+            // A line without a speaker doesn't call the name formatter at all.
+            const uint8_t empty = 0;
+            if (MeguLitGuest::Extent(record, 0x19d) == 0x19d && MeguLitGuest::GuestSame(record + 0x19c, &empty, 1))
+                Msg::Log("MeguLit_YUZU window %s no-name", ull2hex(game_info.id).c_str());
+        }
         if (arg->role == 'n' && args.value(4) && args.value(4) + 0x19c == args.value(2))
             record = args[4];
         if (record && TalkRecord(record, talk.header))
@@ -789,6 +795,21 @@ namespace
     }
     void NS_CheckEmAddrHOOKable(uint32_t em_address, uintptr_t entrypoint)
     {
+        if (MeguLitYuzu::WindowEvent(game_info.id, game_info.version.c_str(), em_address))
+        {
+            HookParam window;
+            window.address = entrypoint;
+            window.emu_addr = em_address;
+            window.type = NO_CONTEXT | BREAK_POINT;
+            window.jittype = JITTYPE::YUZU;
+            window.text_fun = [](hook_context *, HookParam *hp, TextBuffer *, uintptr_t *) {
+                auto title = game_info.id;
+                if (auto event = MeguLitYuzu::WindowEvent(title, game_info.version.c_str(), hp->emu_addr))
+                    Msg::Log("MeguLit_YUZU window %s %s", ull2hex(title).c_str(), event);
+            };
+            NewHook(window, "MeguLitWindow");
+            return;
+        }
         auto found = emfunctionhooks.find(em_address);
         if (found == emfunctionhooks.end())
             return;

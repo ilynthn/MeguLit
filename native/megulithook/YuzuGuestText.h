@@ -45,6 +45,22 @@ namespace MeguLitYuzu
     return nullptr;
   }
 
+  // Read-only lifecycle messages for the same ADV window. The jump-table
+  // targets handle the log's create/destroy cases, so no frame callbacks or
+  // input heuristics are needed. They never get a text writer.
+  inline const char *WindowEvent(uint64_t title, const char *version, uint32_t em)
+  {
+    const char *event = nullptr;
+    switch (em)
+    {
+    case 0x80044960: event = "history-open"; break;
+    case 0x80044a84: event = "history-close"; break;
+    case 0x8004ad54: event = "dialogue-end"; break;
+    default: return nullptr;
+    }
+    return title == 0x01005F700DC56000ull && version && std::strcmp(version, "1.0.0") == 0 ? event : nullptr;
+  }
+
   // ADV dialogue record. The message starts at +0x1c, its name at +0x19c.
   // The same formatter also appends paragraphs on a novel page (capacity
   // 0x100); those must never be replaced as a one-line dialogue window.

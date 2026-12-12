@@ -34,7 +34,7 @@ public static partial class HookBridge {
    var repliesWhenRevoked = new List<string>();
    _Luna_UseEmbed = (t, enabled) => { if (t.Key() == stream.Key()) native.Add(enabled); };
    _Luna_EmbedCallback = (t, original, replacement) => { repliesWhenRevoked.Add(replacement); };
-   if (args[3] == "layout") {
+   if (args[3] == "layout" || args[3] == "window") {
     const string title = "01005F700DC56000";
     var speaker = new ThreadParam { processId=Pid, addr=2 };
     const string nameCode = "EXBVXN2@8004CE20:JIT:YUZU";
@@ -54,6 +54,20 @@ public static partial class HookBridge {
     boot(title);grantRoles("tn");
     row("1 800141D0 0 t");OnInsert(Pid,stream.addr,args[0]);
     row("2 8004CE20 2 n");OnInsert(Pid,speaker.addr,nameCode);
+    if(args[3]=="window"){
+     DrainOutput();
+     var capture=new StringWriter();
+     OutTarget=capture;
+     Action<string> view=s=>{if(info!=null)info.Invoke(null,new object[]{"MeguLit_YUZU window "+s});};
+     view("0100000000000000 history-open");
+     view(title+" history-open");
+     view(title+" history-close");
+     view(title+" no-name");
+     view(title+" dialogue-end");
+     DrainOutput();
+     Console.Write(Json.Serialize(capture.ToString()));
+     return;
+    }
     step();
     OnCreate(args[0],title,stream,true);
     OnCreate(nameCode,title,speaker,true);

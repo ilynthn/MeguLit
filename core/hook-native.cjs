@@ -207,6 +207,7 @@ class HookNative{
  resetSourceSession(){
   // Page and OCR history belong to the bound process, even if no HookBridge could start for it.
   this.movies?.stop('the game session ended');this.movies=null;
+  if(this.guestPage)require('./yuzu-placement.cjs').reset(this);
   this.guestSettings='';this.guestLine=0;
   clearTimeout(this.ocr?.timer);clearTimeout(this.ocr?.emptyTimer);
   this.ocr=null;this.artScan=null;
@@ -308,7 +309,7 @@ class HookNative{
   this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.windowState?.bound===true&&this.windowState?.coverEnabled!==false;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial,child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});child.stdin.on('error',()=>{});if(this.enabled)this.send({type:'enable'});
   if(this.readerWheelMode)this.send({type:'wheelHold',mode:this.readerWheelMode});
   let bridgeError='',bridgeErrorCode=null;
-  const failed=()=>{if(serial!==this.serial)return;if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}if(this.naninovelOptions)this.clearChoices('choice bridge closed');this.process=null;++this.serial;/* Yui: the bridge stopped on its own while the game still runs (a stop asked by core changes the serial first; a game that exited takes its bridge with it) */try{process.kill(pid,0);require('./yui-journal.cjs').mark('game-hook-stopped');}catch{}this.retry(bridgeError||'Hook 连接停止',bridgeErrorCode);};
+  const failed=()=>{if(serial!==this.serial)return;if(this.guestPage)require('./yuzu-placement.cjs').reset(this);if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}if(this.naninovelOptions)this.clearChoices('choice bridge closed');this.process=null;++this.serial;/* Yui: the bridge stopped on its own while the game still runs (a stop asked by core changes the serial first; a game that exited takes its bridge with it) */try{process.kill(pid,0);require('./yui-journal.cjs').mark('game-hook-stopped');}catch{}this.retry(bridgeError||'Hook 连接停止',bridgeErrorCode);};
   child.on('error',failed);
   // The final hookError can still be in stdout when the child emits exit.
   child.on('close',failed);
@@ -2072,6 +2073,7 @@ class HookNative{
   return true;
  }
  stop(dispose=true){
+  if(this.guestPage)require('./yuzu-placement.cjs').reset(this);
   if(this.readerWheelMode)this.wheelHold(0);
   if(this.naninovelMenuOpen){this.naninovelMenuOpen=false;this.menuVisibility(false);}
   if(this.state?.hookChoices?.scriptGroup)this.clearChoices('hook stopped');

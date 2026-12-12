@@ -50,23 +50,62 @@ function measure(m){
  }
  return {rects,sw:w,sh:h};
 }
-function receive(h,m){
- if(m?.role!=='n'&&m?.role!=='t')return;
- const name=m.role==='n';
- if(m.clear){
-  if(name){h.glyphExtra({type:'hookGlyphExtra',id:NAME,state:'gone'});return;}
-  if(h.guestLine)h.emit({type:'hookCharRects',engine:'yuzu',line:h.guestLine,text:'',rects:[],hidden:false});
-  h.guestLine=0;
-  return;
- }
- const page=measure(m);
- if(!page||!settings(h)?.[m.title]?.includes(m.role))return;
- const {rects,sw,sh}=page;
- if(name){
-  h.glyphExtra({type:'hookGlyphExtra',id:NAME,kind:'n',state:'placed',text:m.text,rects,canvas:[sw,sh]});
-  return;
- }
- h.guestLine=(h.guestLine||0)+1;
- h.emit({type:'hookCharRects',engine:'yuzu',line:h.guestLine,role:'line',text:m.text,rects,sw,sh,hidden:true,at:h.now()});
+// The log is a different game surface. Retain the confirmed dialogue only
+// until the game explicitly clears it, including while the log is on top.
+function takeDown(h,role){
+ if(role==='n')h.glyphExtra({type:'hookGlyphExtra',id:NAME,state:'gone'});
+ else if(h.guestLine)h.emit({type:'hookCharRects',engine:'yuzu',line:h.guestLine,text:'',rects:[],hidden:false,retire:true});
 }
-module.exports={options,settings,sync,measure,receive};
+function show(h,item){
+ if(item.type==='hookGlyphExtra')return h.glyphExtra(item);
+ h.guestLine=(h.guestLine||0)+1;
+ h.emit({...item,line:h.guestLine,at:h.now()});
+}
+function dialog(h,visible){
+ h.emit({type:'hookDialog',engine:'yuzu',visible});
+}
+function reset(h){
+ const page=h.guestPage;
+ if(!page)return;
+ h.guestPage=null;
+ if(page.hidden)dialog(h,true);
+ else for(const role of ['t','n'])if(page[role])takeDown(h,role);
+}
+function receive(h,m){
+ if(m?.reset)return reset(h);
+ const page=h.guestPage;
+ if(typeof m?.history==='boolean'){
+  if(!page||page.title!==m.title||page.hidden===m.history)return;
+  page.hidden=m.history;
+  if(page.hidden){
+   dialog(h,false);
+   for(const role of ['t','n'])if(page[role])takeDown(h,role);
+  }else{
+   const enabled=settings(h)?.[page.title];
+   for(const role of ['t','n']){
+    if(!enabled?.includes(role))delete page[role];
+    else if(page[role])show(h,page[role]);
+   }
+   dialog(h,true);
+  }
+  return;
+ }
+ if(m?.role!=='n'&&m?.role!=='t')return;
+ if(m.clear){
+  if(!page?.[m.role]||(m.title&&page.title!==m.title))return;
+  delete page[m.role];
+  if(!page.hidden)takeDown(h,m.role);
+  if(!page.t&&!page.n&&!page.hidden)h.guestPage=null;
+  return;
+ }
+ const layout=measure(m);
+ if(!layout||!settings(h)?.[m.title]?.includes(m.role))return;
+ if(page&&page.title!==m.title)reset(h);
+ const current=h.guestPage??={title:m.title,hidden:false};
+ const {rects,sw,sh}=layout;
+ const item=current[m.role]=m.role==='n'
+  ?{type:'hookGlyphExtra',id:NAME,kind:'n',state:'placed',text:m.text,rects,canvas:[sw,sh]}
+  :{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects,sw,sh,hidden:true};
+ if(!current.hidden)show(h,item);
+}
+module.exports={options,settings,sync,measure,receive,reset};

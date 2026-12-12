@@ -203,10 +203,8 @@ static volatile bool ProfileEmulatorGuestWrite;
   Diagnostic("game "+id+" | "+title+" | "+version);
   lock(Gate){
    GuestTitle=id??"";
-   if(GuestSites.Count!=0){
-    foreach(var role in new[]{"t","n"})Emit(new{type="hookGuestPlace",role=role,clear=true});
-    GuestSites.Clear();
-   }
+   Emit(new{type="hookGuestPlace",reset=true});
+   GuestSites.Clear();
    foreach(var pair in Candidates){
     var c=pair.Value;
     if(c.guestSite==null)continue;
@@ -269,9 +267,19 @@ static volatile bool ProfileEmulatorGuestWrite;
   const string prefix="MeguLit_YUZU ";
   if(s==null||!s.StartsWith(prefix,StringComparison.Ordinal))return false;
   string[] a=s.Substring(prefix.Length).Split(' ');
-  if(a[0]!="role"&&a[0]!="placed"&&a[0]!="clear")return false;
+  if(a[0]!="role"&&a[0]!="placed"&&a[0]!="clear"&&a[0]!="window")return false;
   lock(Gate){
    ulong address;
+   if(a[0]=="window"){
+    if(a.Length!=3||a[1]!=GuestTitle||GuestTitle==""||GuestSites.Count==0)return true;
+    if(a[2]=="history-open"||a[2]=="history-close")
+     Emit(new{type="hookGuestPlace",title=GuestTitle,history=a[2]=="history-open"});
+    else if(a[2]=="no-name")Emit(new{type="hookGuestPlace",title=GuestTitle,role="n",clear=true});
+    else if(a[2]=="dialogue-end"){
+     foreach(string role in new[]{"t","n"})Emit(new{type="hookGuestPlace",title=GuestTitle,role=role,clear=true});
+    }
+    return true;
+   }
    if(a[0]=="role"){
     if(a.Length!=6||a[1]!=GuestTitle||a[1].Length!=16||!GuestAddress(a[2],out address)||address==0||
        !System.Text.RegularExpressions.Regex.IsMatch(a[3],"^[A-F0-9]{8}$")||
@@ -283,17 +291,20 @@ static volatile bool ProfileEmulatorGuestWrite;
    if(a.Length<2||!GuestAddress(a[1],out address)||!GuestSites.TryGetValue(address,out site))return true;
    if(a[0]=="clear"){
     site.text=null;
-    Emit(new{type="hookGuestPlace",role=site.role,clear=true});
+    Emit(new{type="hookGuestPlace",title=site.title,role=site.role,clear=true});
     return true;
    }
    ulong token;
    int x,y,l0,l1,l2;
-   if(a.Length!=8||site.text==null||!GuestAddress(a[2],out token)||token!=site.token||
+   if(a.Length!=8||site.text==null||!GuestAllowed(site)||!GuestAddress(a[2],out token)||token!=site.token||
       !Int32.TryParse(a[3],out x)||!Int32.TryParse(a[4],out y)||!Int32.TryParse(a[5],out l0)||
       !Int32.TryParse(a[6],out l1)||!Int32.TryParse(a[7],out l2)||l0+l1+l2!=site.text.Length)return true;
    Emit(new{type="hookGuestPlace",title=site.title,role=site.role,text=site.text,x,y,rows=new[]{l0,l1,l2},view=site.view});
    ReportWriteback(site.tp,site.text,true);
-   site.text=null;
+   // A repeat can use the existing native blank without asking again. Keep
+   // the last authorised answer for this stream only. A new question, a
+   // revoked role or a title change invalidates it. Its token and current
+   // row lengths must still match the native confirmation.
    LastReplaceAt=DateTime.UtcNow;ReplacementCallback=true;
   }
   return true;

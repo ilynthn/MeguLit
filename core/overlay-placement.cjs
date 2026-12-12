@@ -97,7 +97,14 @@ class OverlayPlacement {
           this.send({ type: 'textPlace', clearedFallback: true, text: cleared });
           return;
         }
-        if (this.current?.id === id && !this.current.fallback && this.goneId !== id) { this.goneId = id; this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game'); this.send({ type: 'textPlace', gone: true, text: this.current.text }); this.rowsCleared(id); }
+        if (this.current?.id === id && !this.current.fallback && this.goneId !== id) {
+          this.goneId = id;
+          this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
+          // A closed window can keep the exact same reader sentence until
+          // it is opened again. Retire its hit targets as well as the boxes.
+          this.send({ type: 'textPlace', gone: true, ...(m.retire === true && { clearedFallback: true }), text: this.current.text });
+          this.rowsCleared(id);
+        }
         return;
       }
       if (rects.length !== flat.length) { this.why('count:' + m.line + ':' + rects.length, 'rejected: line ' + (Number(m.line) || 0) + ' has ' + rects.length + ' boxes for ' + flat.length + ' characters'); return; } // one rect per character is the protocol; anything else is not placeable

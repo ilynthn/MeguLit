@@ -48,7 +48,7 @@ test('yuzu 1.0.0 只对核实过的正文和名字修正读参，选项、其它
  assert.match(read('docs/engine-emulator-readcodes.md'),/01005F700DC56000 .*800141D0. UTF-8 x0 .*8004CE20. UTF-8 x2 /);
 });
 
-test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并在下一页分别撤销',()=>{
+function switchPlacement(){
  const {HookNative}=require('../core/hook-native.cjs');
  const {OverlayPlacement}=require('../core/overlay-placement.cjs');
  const title='01005F700DC56000',draw={yuzuTextTitles:[title],yuzuNameTitles:[title]};
@@ -56,7 +56,11 @@ test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并
  const place=new OverlayPlacement({send:m=>events.push(m)});
  const host=Object.create(HookNative.prototype);
  Object.assign(host,{profile:{draw},preferences:prefs,state:{},now:()=>0,ownTextFn:()=>true,hidingWanted:true,
-  emit(m){if(m.type==='hookCharRects')place.hook(m);if(m.type==='hookGlyphExtra')place.extras(host.state.hookGlyphExtras);}});
+  emit(m){if(m.type==='hookCharRects')place.hook(m);if(m.type==='hookGlyphExtra')place.extras(host.state.hookGlyphExtras);if(m.type==='hookDialog')events.push(m);}});
+ return {host,title,prefs,place,events};
+}
+test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并在下一页分别撤销',()=>{
+ const {host,title,prefs,place,events}=switchPlacement();
  assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'tn'});
  const {receive}=require('../core/yuzu-placement.cjs');
  const box={type:'hookGuestPlace',title,y:352,view:[1280,720,0,22,1280,675]};
@@ -87,6 +91,88 @@ test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并
  assert.equal(host.bridgeProfile().yuzuTitles,undefined);
  host.hidingWanted=true;host.ownTextFn=()=>false;
  assert.equal(host.bridgeProfile().yuzuTitles,undefined);
+});
+
+test('yuzu 进入回想时撤下对白和名字，退出恢复同一页，不复活已清空的旧名字',()=>{
+ const {host,title,prefs:preferences,place,events}=switchPlacement();
+ place.configure(preferences,{bound:true,clientWidth:1280,clientHeight:720});
+ const send=m=>require('../core/yuzu-placement.cjs').receive(host,m);
+ const box={type:'hookGuestPlace',title,x:40,y:352,view:[1280,720,0,22,1280,675]};
+ const body={...box,role:'t',text:'冬の空。',rows:[4,0,0]};
+ const name={...box,role:'n',text:'紅',rows:[1,0,0]};
+ const history=open=>send({type:'hookGuestPlace',title,history:open});
+ const last=type=>events.findLast(e=>e.type===type);
+ send(body);send(name);
+ const before=last('textPlace'),total=events.length;
+ send({type:'hookGuestPlace',title:'0100000000000000',history:true});
+ assert.equal(events.length,total);
+ history(true);
+ assert.equal(last('textPlace')?.gone,true);
+ assert.equal(last('textPlace').clearedFallback,true);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ assert.equal(last('hookDialog')?.visible,false);
+ const hidden=events.length;
+ history(true);assert.equal(events.length,hidden);
+ history(false);
+ assert.equal(last('hookDialog').visible,true);
+ assert.equal(last('textPlace').text,body.text);
+ assert.deepEqual(last('textPlace').rects,before.rects);
+ assert.deepEqual(last('textPlaceExtra').items.map(x=>x.text),[name.text]);
+ history(true);
+ send({type:'hookGuestPlace',role:'n',clear:true});
+ history(false);
+ assert.deepEqual(last('textPlaceExtra').items,[]);
+ assert.equal(last('textPlace').text,body.text);
+ history(true);
+ send({type:'hookGuestPlace',reset:true});
+ history(false);
+ assert.equal(last('hookDialog').visible,true);
+ assert.equal(last('textPlace').gone,true);
+});
+
+test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来时恢复字框',async()=>{
+ const {host,title,prefs,place,events}=switchPlacement();
+ const {receive}=require('../core/yuzu-placement.cjs');
+ place.configure(prefs,{bound:true,clientWidth:1280,clientHeight:720});
+ const body={title,role:'t',text:'今は冬。',x:40,y:352,rows:[4,0,0],view:[1280,720,0,22,1280,675]};
+ receive(host,body);
+ for(const history of [true,false,true,false])receive(host,{title,history});
+ const browser=await require('../services/cardinal/cdp.cjs').launch({viewport:{width:1280,height:720}});
+ try{
+  const {page}=browser;
+  await page.evaluate(text=>{
+   document.body.innerHTML='<div class="sentence-window megulit-hook-reader" style="position:fixed"><div class="sentence-text"></div></div>';
+   for(const c of text){
+    const el=document.createElement('span');el.className='char-token';el.textContent=c;
+    document.querySelector('.sentence-text').append(el);
+   }
+   window.__megulitChinese={};
+  },body.text);
+  await page.evaluate(read('web/reader/modules/text-place.js'));
+  const result=await page.evaluate(async messages=>{
+   const b=window.__megulitChinese,result=[];
+   b.textPlaceAnchor(false);
+   for(const m of messages){
+    if(m.type==='textPlaceMode')b.textPlaceMode(m);
+    if(m.type!=='textPlace')continue;
+    b.textPlace(m);
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const tokens=[...document.querySelectorAll('.char-token')];
+    result.push(tokens.filter(t=>{
+     const {left,top,width,height}=t.getBoundingClientRect();
+     return document.elementFromPoint(left+width/2,top+height/2)?.closest('.char-token')===t;
+    }).length);
+   }
+   return result;
+  },events);
+  assert.deepEqual(result,[4,0,4,0,4]);
+ }finally{await browser.close();}
+});
+
+test('yuzu 回想保留上一页，旁白和过场分别清掉名字和整页，只处理当前标题',()=>{
+ const trace=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'window');
+ const rows=trace.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l)).filter(m=>m.type==='hookGuestPlace');
+ assert.deepEqual(rows.map(m=>m.clear?m.role:m.history),[true,false,'n','t','n']);
 });
 
 test('yuzu 首行前确认独立的正文和名字流，换游戏后旧标题不能继续留白',()=>{
