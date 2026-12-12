@@ -234,6 +234,26 @@ impl KiriKiri {
                 }
             }
         }
+        Self::parse_texts(archives, texts)
+    }
+
+    /// An archive reader can supply original member names and bytes directly.
+    /// Collect the entire macro table before applying it to a particular scene.
+    pub fn framed_ks(mut input: impl std::io::BufRead) -> std::result::Result<Vec<Script>, Box<dyn std::error::Error>> {
+        let mut texts = Vec::new();
+        while !input.fill_buf()?.is_empty() {
+            let name = String::from_utf8(crate::frame::read(&mut input)?)?;
+            let bytes = crate::frame::read(&mut input)?;
+            if !name.to_ascii_lowercase().ends_with(".ks") { continue; }
+            let text = decode(&bytes);
+            if text.contains(['\0', '\u{fffd}']) { continue; }
+            texts.push((0, name, text));
+        }
+        Ok(Self::parse_texts(&[], texts).into_iter().map(|(_, s)| s).collect())
+    }
+
+    fn parse_texts(archives: &[Opened], texts: Vec<(usize, String, String)>) -> Vec<(usize, Script)> {
+        let loose_idx = archives.len();
         let langs: Vec<Option<&str>> = archives.iter().map(|o| archive_lang(&o.name)).collect();
         let has_ja_archive = langs.iter().any(|l| *l == Some("ja"));
         let is_primary = |ai: usize| ai == loose_idx || if has_ja_archive { langs[ai] == Some("ja") || langs[ai].is_none() } else { true };

@@ -15,6 +15,30 @@ async function replay() {
     fs.mkdirSync(dir);
     fs.mkdirSync(path.join(root, 'native'));
     fs.copyFileSync(process.env.TEST_ENGINE, path.join(root, 'native', path.basename(process.env.TEST_ENGINE)));
+    // A CPK can contain independent KAG and Ren'Py projects. Feed the
+    // existing readers the archive members without making paths out of them.
+    const pack=path.join(root,'pack');
+    fs.mkdirSync(pack);
+    const {cpk}=require('../../validation/helpers/scenario-containers.cjs');
+    const member=(name,s)=>fs.writeFileSync(path.join(pack,name+'.cpk'),cpk(name,Buffer.from(s)));
+    member('macro.ks','[macro name=voice][hisout txt="- ？？？ -"][endmacro]');
+    member('story.ks','[voice][ruby text=そら]空だ。[p]\n[button target=*海へ][button target=*山へ][s]');
+    member('other.rpy','define a = Character("秋")\nlabel start:\n    voice "a1.ogg"\n    a "月が出た。"');
+    // A script below a nested translation root isn't a primary scene.
+    fs.writeFileSync(path.join(pack,'locale.cpk'),cpk('tl/english/other.rpy',Buffer.from('label start:\n    "訳文だけの枝。"')));
+    member('menu.ks','[voice]設定画面です。[p]');
+    const container=require('../../services/original-engines/scenes.cjs').ENGINES.cpk;
+    const loaded=container.semanticScenes?require('../../services/script-model.cjs').read(root,path.join(pack,'Game.exe'),'cpk'):[];
+    const ks=loaded?.find(s=>s.name.endsWith('story.ks')),first=ks?.records.find(r=>r.kind==='dialogue');
+    assert.equal(first?.speaker,'？？？');
+    assert.equal(first.text,'空だ。');
+    assert.deepEqual(first.readings,[{start:0,end:1,reading:'そら'}]);
+    assert.deepEqual(ks.choices[0].options.map(o=>[o.text,o.target,o.targetKind]),[['海へ','*海へ','label'],['山へ','*山へ','label']]);
+    const foreign=loaded.find(s=>s.name.endsWith('other.rpy')).records.find(r=>r.kind==='dialogue');
+    assert.deepEqual([foreign.speaker,foreign.text,foreign.voice],['秋','月が出た。','a1.ogg']);
+    assert.equal(loaded.length,2);
+    assert.deepEqual(fs.readdirSync(pack).sort(),['locale.cpk','macro.ks.cpk','menu.ks.cpk','other.rpy.cpk','story.ks.cpk']);
+
     // Short commands and a message from the Japanese Steam release, data_jp.xp3:
     // scenario/badend.ks and scenario/omake.ks. The repeated glyph is a range boundary case.
     const story = [

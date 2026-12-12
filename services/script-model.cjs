@@ -64,7 +64,11 @@ function optionsFor(id,profile,session,exe){
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
   const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id;
-  const reader = webReaders.includes(id)
+  // Ordinary CPK/EVB detection also covers non-story resources. Only
+  // an explicit read may select an inner script by its member type.
+  const reader = id==='cpk'||id==='evbox'
+    ? scope.requireAdapt('services/original-engines/archive-scan.cjs').ENGINES[id]
+    : webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
     : scope.requireAdapt('services/original-engines/'+moduleId+'.cjs');
   // A DLL or an incomplete node file is only a hint. Validate in the worker

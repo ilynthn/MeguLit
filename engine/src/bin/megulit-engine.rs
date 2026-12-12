@@ -33,6 +33,7 @@ fn parse_artemis(input: &str, fields: bool) -> Result<Vec<megulit_engine::Script
 fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{BufReader, BufWriter};
     let scripts = match engine {
+        "kag" => megulit_engine::kirikiri::KiriKiri::framed_ks(BufReader::new(std::fs::File::open(input)?))?,
         "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
         "nexas-fields" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene_fields)?,

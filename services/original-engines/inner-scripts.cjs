@@ -31,11 +31,12 @@ function parse(bytes,name='',translated=false){
  }
 }
 function engine({id,hint,name,magic,subs,list,read}){
- const base=kit.engine({id,hint,archives:{name,magic,subs,keepPath:true,read,list(file){
-  const entries=list(file)?.filter(accepts);
+ const directory=select=>kit.engine({id,hint,archives:{name,magic,subs,keepPath:true,read,list(file){
+  const entries=list(file)?.filter(select);
   if(entries?.length>4096||entries?.reduce((n,e)=>n+Math.max(e.size||0,e.extract||0,e.stored||0),0)>64<<20)return null;
   return entries?.length?entries:null;
  }},parse});
+ const base=directory(accepts);
  // The patch can be a bare buffer. Use the original member's name to select
  // the grammar even if the replacement contains no Japanese text at all.
  const bind=s=>({...s,parse:()=>parse(s.read(),s.name),parseReplacement:bytes=>parse(bytes,s.name,true)});
@@ -44,6 +45,11 @@ function engine({id,hint,name,magic,subs,list,read}){
   if(magic&&kit.head(file,magic.length).toString('latin1')!==magic)return null;
   return base.archiveEntries(file)?.map(bind)??null;
  }
- return {...base,scenes,archives:scenes,archiveEntries,archiveName:n=>name.test(n)};
+ const reader={...base,scenes,archives:scenes,archiveEntries,archiveName:n=>name.test(n)};
+ if(id==='cpk'||id==='evbox'){
+  const inner=require('./inner-scenario-rows.cjs');
+  Object.assign(reader,inner.reader(directory(e=>eligible(e)&&inner.accepts(e.name))));
+ }
+ return reader;
 }
 module.exports={engine,eligible};

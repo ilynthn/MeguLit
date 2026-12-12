@@ -185,12 +185,12 @@
 |AI6WIN `ai6win`|✓|△|✓|?|△|✓|?|?|?|?|?|△|?|△|✓|✓|△|—|△|silky 的旧 AI6 指令，19 验表后识别名牌，0A/0B、1B、G0 原点、17 配音、10 字高、11 插值、23 历史、31 菜单后核对返回分支。engine-s1-silky-fields，配音人未知|
 |CRIware (CPK / AFS) `mages-cpk`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|CPK 内复用 SC3 指令及边界，01 0C 每次独立取语音编号，按日文脚本选取，mages-instructions 合成 CPK。未证音频实体路径、外置 MSB 和实物分支|
 |HTML5 通用 `html5`|✓|△|✓|✓|△|—|—|✓|—|✓|△|△|—|—|✓|△|△|—|—|仅 Tuesday JS 的 load_story、text、text_add、name、text_panel、基字=读音、choice、show_if、go_to 与自动分支，engine-html5-tuesday 和官方导出结构。其他网页无此推断|
+|CRIware (CPK / AFS) `cpk`|✓|△|✓|✓|△|✓|—|✓|—|✓|△|—|—|△|—|△|△|—|—|CPK 仅显式读 .dtl/.dch、.was、.ks 和 .rpy，按项目传递 KAG 宏和 Ren’Py 翻译层，engine-inner-scripts 与 kirikiri-runtime 的 @UTF 合成包。其他原生格式未验证|
+|Enigma Virtual Box `evbox`|✓|△|✓|✓|△|✓|—|✓|—|—|△|—|—|△|—|△|△|—|—|EVB 仅按内嵌剧本格式读取，engine-inner-scripts 的 .dtl/.dch、颜色、voice、双跳转与 .was 消息夹具。KAG、Ren’Py 共用入口仅在 CPK 验证|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-cx`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
