@@ -10,7 +10,7 @@ function folder(t){
  return dir;
 }
 function profile(engine,dir,on=true,extra={}){
- return profileFor({engine,folder:dir,user:{draw:{messageWindow:on},...extra}});
+ return profileFor({engine,folder:dir,user:{...extra,placement:{messageWindow:on,...extra.placement}}});
 }
 const {cs2,legacy}=require('./helpers/message-window-fixtures.cjs');
 test('CatSystem2 maps each HG-3 text surface through the FES window plane before blanking dialogue',t=>{

@@ -103,6 +103,8 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
+  messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,
@@ -388,8 +390,6 @@ module.exports={
      kernel: only the dialogue stream is written back, names and choices are drawn by the game */
   layerRoles:[],
   artemisBacklog:false,
-  // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
-  messageWindow:false,
  },
  /* 2026-11-21 (owner: 英文学习模式 + 多语言译文) settings that depend on the language of the game's text, one block per BCP 47 tag
     ('ja', 'en', 'zh-Hans'): {annotation:'ruby'|'ipa'|'pinyin'|'none', pairing:'script'|'patch'|'machine'|'none', dictionary:<id>,

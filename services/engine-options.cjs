@@ -10,15 +10,15 @@ const fs=require('node:fs'),path=require('node:path');
 const Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const SCHEMA=1,KEY=/^[0-9a-f]{64}$/;
 
-/* one switch: a bool key, a bit of draw.sourceHide, or a key pair; on() / off() give the draw keys it writes, read() its state */
-const flag=key=>({read:d=>d[key]===true,write:(on)=>({[key]:on})});
+/* Switches edit draw permissions unless a rule names another profile group. */
+const flag=(key,group='draw')=>({group,read:d=>d[key]===true,write:(on)=>({[key]:on})});
 const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const mask=on?(Number(d.sourceHide)|0)|n:(Number(d.sourceHide)|0)&~n;
  return probe?{sourceHide:mask,sourceHideProbe:mask!==0}:{sourceHide:mask};}});
 const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
 const webUi={read:d=>d.webUiHide===true,write:on=>({roles:on,webUiHide:on})};
 const ENGINES={
- catsystem2:[['text',flag('messageWindow')]],
- advhd:[['text',flag('messageWindow')]],
+ catsystem2:[['text',flag('messageWindow','placement')]],
+ advhd:[['text',flag('messageWindow','placement')]],
  kirikiri:[['name',flag('hideNames')],['log',flag('backlogSignal')]],
  yuris:[['text',flag('yurisMessage')]],
  cmvs:[['name',flag('cmvsMessage')]],
@@ -37,7 +37,14 @@ const ENGINES={
 const NAMED=new Set(['name','nameChoice','all']);
 
 const dir=root=>path.join(root,'data','config','user-layers');
-function load(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),key+'.json'),'utf8'));return v?.schema===SCHEMA&&v.settings&&typeof v.settings==='object'?v:null;}catch{return null;}}
+function load(root,key){if(!KEY.test(String(key||'')))return null;try{const v=JSON.parse(fs.readFileSync(path.join(dir(root),key+'.json'),'utf8'));if(v?.schema!==SCHEMA||!v.settings||typeof v.settings!=='object')return null;
+ // Early builds saved the placement option as a draw permission. Migrate only in memory until the next save.
+ const {settings}=v;
+ if(typeof settings.draw?.messageWindow==='boolean'){
+  settings.placement??={};settings.placement.messageWindow??=settings.draw.messageWindow;
+  delete settings.draw.messageWindow;
+ }
+ return v;}catch{return null;}}
 /* the 'user' layer of this exe for profileFor, or null */
 function layer(root,key){return load(root,key)?.settings||null;}
 
@@ -50,16 +57,20 @@ function missingWindow(engine,game){return ['advhd','catsystem2'].includes(engin
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
 async function read(root,game){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length)return {engine,options:[]};
  if(missingWindow(engine,game))return {engine,options:[],missingWindow:true};
- const key=await keyOf(root,game),draw=effective(game,key,layer(root,key)).draw||{};
- return {engine,options:list.map(([id,rule])=>({id,on:rule.read(draw),name:NAMED.has(id)}))};}
+ const key=await keyOf(root,game),profile=effective(game,key,layer(root,key));
+ return {engine,options:list.map(([id,rule])=>({id,on:rule.read(profile[rule.group||'draw']),name:NAMED.has(id)}))};}
 
 /* values {id: bool}: only this engine's switches; the stored layer keeps its other keys */
 async function save(root,game,values){const engine=engineOf(game),list=ENGINES[engine]||[];if(!list.length||missingWindow(engine,game))throw Error('ENGINE_OPTIONS_UNSUPPORTED');
  const key=await keyOf(root,game);if(!key)throw Error('GAME_NOT_FOUND');
  const stored=load(root,key),settings=structuredClone(stored?.settings||{});
- let draw={...(effective(game,key,stored?.settings).draw||{})};const own={...(settings.draw||{})};
- for(const [id,rule] of list){if(typeof values?.[id]!=='boolean')continue;const part=rule.write(values[id],draw);Object.assign(draw,part);Object.assign(own,part);}
- settings.draw=own;const {value,rejected}=require('../core/profiles/domains.cjs').clean(settings);if(rejected.length)throw Error('ENGINE_OPTIONS_INVALID');
+ const profile=effective(game,key,stored?.settings);
+ for(const [id,rule] of list){
+  if(typeof values?.[id]!=='boolean')continue;
+  const group=rule.group||'draw',current={...profile[group],...settings[group]};
+  settings[group]={...settings[group],...rule.write(values[id],current)};
+ }
+ const {value,rejected}=require('../core/profiles/domains.cjs').clean(settings);if(rejected.length)throw Error('ENGINE_OPTIONS_INVALID');
  fs.mkdirSync(dir(root),{recursive:true});const file=path.join(dir(root),key+'.json');
  fs.writeFileSync(file+'.tmp',JSON.stringify({schema:SCHEMA,engine,settings:value},null,2));fs.renameSync(file+'.tmp',file);
  return read(root,game);}

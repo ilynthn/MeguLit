@@ -201,7 +201,7 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
  // Use the existing writable stream from the first dialogue line only with a complete
  // window. Never override a calibrated box, a version decision or an explicit step-down.
- if(s.draw.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){
+ if(s.placement.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){
   const window=messageWindow(engine,input.folder);
   if(window){
    s.placement.dialogueArea=window.dialogueArea;
