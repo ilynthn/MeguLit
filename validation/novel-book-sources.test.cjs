@@ -110,13 +110,25 @@ test('任意分卷不再自动导入整部 677 话网文，手动选网文后书
   assert.equal(web.edition, 'web');
 });
 
+function tarReport(file) {
+  const { spawnSync } = require('node:child_process');
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  const runTar = (args, env) => { const out = spawnSync(fs.existsSync(tar) ? tar : 'tar', args, { windowsHide: true, encoding: 'utf8', env: { ...process.env, ...env } });
+    return `exit ${out.status} ${String(out.stderr || out.stdout || out.error || '').trim().slice(-200)}`; };
+  const ascii = path.join(path.dirname(file), 'ascii' + path.extname(file));
+  fs.copyFileSync(file, ascii);
+  return [runTar(['--version']).replace(/^exit 0 /, ''), 'C locale: ' + runTar(['-tvf', file], { LC_ALL: 'C' }),
+    'default locale: ' + runTar(['-tvf', file], {}), 'ASCII name, C locale: ' + runTar(['-tvf', ascii], { LC_ALL: 'C' })].join(' | ');
+}
+
 for (const ext of ['rar', 'cbr', '7z']) test(ext + ' 扫描、导入、按自然顺序翻页，删除原包后仍可读', async t => {
   const { root, call } = setup(t);
   const file = path.join(root, '本.' + ext);
   fs.copyFileSync(path.join(FIX, ext === '7z' ? 'pages.7z' : 'pages.rar'), file);
   assert.equal((await call('novel_scan', { paths: [file] })).files[0].kind, 'comic');
   const result = await call('novel_import', { paths: [file] });
-  assert.deepEqual(result.failed, []);
+  /* 失败时带上系统 tar 的版本和原始报错：压缩包走系统 libarchive，各版 Windows 自带的能力不同 */
+  assert.deepEqual(result.failed, [], result.failed.length ? tarReport(file) : '');
   const id = result.imported[0].id;
   fs.unlinkSync(file);
   for (const [page, n] of [[1, 2], [2, 10]]) {
