@@ -251,3 +251,16 @@ test('WebGAL explicit reads include a newly added nested scene and forget remove
  assert.deepEqual(files(),[start]);
  assert.deepEqual(read(),['ここから。']);
 });
+
+test('reference styles in WebGAL exclude neighboring ruby and keep one span when the substitution is inside a phrase',()=>{
+ const scene=read('say:[{name}](style=color~#a3b\\;font-style~italic\\;)[春](はる)へ。',
+  'say:[朝{day}時](style=color~#123456\\;font-weight~bold\\;)になった。;');
+ const sync=new ScriptLineSync([scene]);
+ const a=scriptFields?.(sync.observe('🌸 夏春へ。'));
+ assert.deepEqual(a?.colors,[{start:0,end:4,color:'#aa33bb'}]);
+ assert.deepEqual(a.effects,[{start:0,end:4,type:'italic',value:'true'}]);
+ assert.deepEqual(a.readings,[{start:4,end:5,reading:'はる'}]);
+ const b=scriptFields(sync.observe('朝11時になった。'));
+ assert.deepEqual(b.colors,[{start:0,end:4,color:'#123456'}]);
+ assert.deepEqual(b.effects,[{start:0,end:4,type:'bold',value:'true'}]);
+});

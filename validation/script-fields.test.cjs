@@ -279,3 +279,18 @@ test('Tyrano nameplate colour survives Rust conversion separately from message c
  assert.equal(scriptFields(records[1]).speakerColor,'#122334');
  assert.equal(scriptFields(records[3]).speakerColor,'unknown');
 });
+
+test('reference styles in RPG Maker are specific to the observed variable width and never inferred from other saves',()=>{
+ const models=[],list=[{code:101,parameters:['',0,0,2]},{code:401,parameters:['\\C[4]\\V[1]\\C[0]が来た。']}];
+ engine('rpgmaker').parse(JSON.stringify({rpgmaker:1,name:'CommonEvents.json',actors:[],data:[null,{id:1,list}]}),{models});
+ assert.ok(models[0]?.records?.[0].refs?.length);
+ const sync=new ScriptLineSync(models);
+ for(const name of ['春','小春🌸']){
+  const hit=sync.observe(name+'が来た。');
+  const fields=scriptFields(hit);
+  assert.deepEqual(fields.effects.filter(e=>e.value==='4'),[{type:'palette',value:'4',start:0,end:name.length}]);
+  assert.deepEqual(fields.effects.filter(e=>e.value==='0'),[{type:'palette',value:'0',start:name.length,end:name.length+4}]);
+  assert.equal(hit.effects.length,1);
+ }
+ assert.equal(models[0].records[0].refs[0].end,0);
+});

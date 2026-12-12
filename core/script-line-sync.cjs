@@ -353,6 +353,42 @@ class ScriptLineSync {
     return {...group,options:group.options.filter(o=>!o.conditional || observe(o))};
   }
 }
+// Literal ranges cannot include an expansion at either edge. A slot can
+// also be the entire colored or emphasized range. Add only its own styles
+// to the reader projection, never to the model or the live paint data.
+function referenceStyles(fields) {
+  const {refs} = fields;
+  const additions = {colors:[],effects:[]};
+  function add(key,span) {
+    const spans = Array.isArray(fields[key]) ? fields[key] : [];
+    const covers = s => s.start<=span.start && s.end>=span.end &&
+      s.color===span.color && s.type===span.type && s.value===span.value;
+    if (!spans.some(covers) && !additions[key].some(covers)) additions[key].push(span);
+  }
+  for (let i=0;i<refs.length;i++) {
+    const first = i, {start,end} = refs[i];
+    if (!(end>start)) continue;
+    // Adjacent variables have a known combined extent but no known split.
+    // Only formatting shared by every part applies to the full name.
+    if (refs[i].joined) {
+      while (refs[i+1]?.joined && refs[i+1].start===start && refs[i+1].end===end) i++;
+    }
+    const styles = refs.slice(first,i+1).map(r=>{
+      const list = r.effects || [];
+      return r.color ? [...list,{type:'color',value:r.color}] : list;
+    });
+    for (const {type,value} of styles[0]) {
+      if (!styles.every(list=>list.some(s=>s.type===type && s.value===value))) continue;
+      if (type==='color') add('colors',{start,end,color:value});
+      else add('effects',{start,end,type,value});
+    }
+  }
+  for (const key of ['colors','effects']) {
+    if (!additions[key].length) continue;
+    const spans = Array.isArray(fields[key]) ? fields[key] : [];
+    fields[key] = [...spans,...additions[key]].sort((a,b)=>a.start-b.start);
+  }
+}
 // Materialize missing facts only for the selected record. Keep the cached model
 // sparse and never feed the unknown sentinel into the legacy rendering fields.
 function scriptFields(row,gameRead,sync) {
@@ -369,6 +405,7 @@ function scriptFields(row,gameRead,sync) {
   // expansion of this exact speaker slot can supply a missing display name.
   if (row.refs?.length) {
     fields.refs = row.refs.map(r => !r.joined && r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
+    if (fields.refs.some(r=>r.color || r.effects?.length)) referenceStyles(fields);
     const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
     if (!row.speaker && !row.speakerTemplate && observed) fields.speaker = observed.value;
     // Composite nameplates can contain literal suffixes and repeated slots.

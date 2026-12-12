@@ -228,3 +228,22 @@ test('Monogatari typed slots keep their own style and the preceding audio at the
  assert.equal(scriptFields(bodies(scene)[1]).voice,'unknown');
  assert.deepEqual(bodies(scene)[0].refs[0].end,0);
 });
+
+test('reference styles in Monogatari use only common formatting across an unsplittable pair of names',t=>{
+ const dir=project(t,{'js/script.js':[
+   'monogatari.script({Start:[',
+   '"<b><span style=\'color:#abc\'>{{last}}</span>{{first}}</b>さん、こんにちは。",',
+   '"<span style=\'color:#def\'><i>{{last}}</i>{{first}}</span>さん、またね。"',
+   ']});'].join('\n')});
+ const {ScriptLineSync}=require('../core/script-line-sync.cjs');
+ const scenes=offline(dir);
+ assert.ok(scenes.length);
+ const sync=new ScriptLineSync(scenes);
+ const a=scriptFields(sync.observe('佐藤千夏さん、こんにちは。'));
+ assert.deepEqual(a.effects,[{start:0,end:4,type:'bold',value:'true'}]);
+ assert.equal(a.colors,'unknown');
+ assert.ok(a.refs.every(r=>r.joined&&!r.value));
+ const b=scriptFields(sync.observe('白川 春さん、またね。'));
+ assert.deepEqual(b.colors,[{start:0,end:4,color:'#def'}]);
+ assert.equal(b.effects,'unknown');
+});

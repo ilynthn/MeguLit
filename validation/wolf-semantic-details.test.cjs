@@ -230,3 +230,13 @@ test('WOLF offline read and automatic binding have separate cached projections',
  assert.deepEqual(wolf.semanticSources(dir),wolf.sources(dir));
  assert.equal(fs.readdirSync(path.join(root,'cache','script-model')).length,2);
 });
+
+test('reference styles in WOLF preserve the active palette even when the next character resets it',()=>{
+ const scene=offline(say('前\\c[3]\\s[1]\\c[0]後'));
+ assert.ok(scene?.records[0]?.refs?.length);
+ const sync=new ScriptLineSync([scene]);
+ const fields=scriptFields(sync.observe('前さくら後'));
+ assert.deepEqual(fields.effects.filter(s=>s.value==='3'),[{start:1,end:4,type:'palette',value:'3'}]);
+ assert.deepEqual(fields.effects.filter(s=>s.value==='0'),[{start:4,end:5,type:'palette',value:'0'}]);
+ assert.ok(!scene.records[0].effects.some(s=>s.value==='3'));
+});

@@ -153,3 +153,15 @@ test('VNM offline cache tracks the separate actor record while the older MZ read
   const legacy=game(t,packed);
   assert.deepEqual(models(legacy),reader.semanticScenes(legacy));
 });
+
+test('reference styles in VNM move a character RGB color to its resolved text without changing the next palette',t=>{
+  const scenes=models(game(t,project([
+    command('gs.MessageSettings',{useCharacterColor:1}),
+    say('{GT:4}{C:3}が来た。',{characterId:'c'}),
+  ],{c:record('c','characters',{name:{defaultText:'夏'},textColor:{red:255,green:0,blue:127}})})));
+  assert.equal(scenes.length,1);
+  const sync=new ScriptLineSync(scenes);
+  const f=scriptFields(sync.observe('鈴木が来た。'));
+  assert.deepEqual(f.colors,[{start:0,end:2,color:'#ff007f'}]);
+  assert.deepEqual(f.effects,[{type:'palette',value:'3',start:2,end:6}]);
+});

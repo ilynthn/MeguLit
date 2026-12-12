@@ -115,3 +115,25 @@ test('hook state clears the old script projection with the source, including seq
   h.notify(line('次のゲーム',6));
   assert.ok(!Object.hasOwn(events.at(-1),'hookScriptFields'));
 });
+
+test('reference styles reach the matched reader entry without changing the display fields or cached script',()=>{
+  const record={index:0,id:'e0',kind:'dialogue',text:'「さん、準備は？」',speakerRef:'actor',
+    refs:[{ref:'actor',start:1,end:1,color:'#102030',effects:[{type:'bold',value:'true'}]}],
+    readings:[{start:4,end:6,reading:'じゅんび'}]};
+  const {bridge}=reader();
+  const text='「千春さん、準備は？」';
+  const input=[{t:1000,m:{type:'hookSource',text:text+'\n',sourceName:'Text',
+    sourceCode:'EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY'}}];
+  const {events}=replay(input,{profile:profileFor({engine:'utage'}),model:[{records:[record]}]});
+  const shown=events.find(e=>e.hookSource);
+  assert.equal(shown?.hookSource,text);
+  bridge.galStatus(shown);
+  const fields=bridge.hookLineFields?.(text);
+  assert.deepEqual(fields?.colors,[{start:1,end:3,color:'#102030'}]);
+  assert.deepEqual(fields.effects,[{start:1,end:3,type:'bold',value:'true'}]);
+  assert.deepEqual(fields.readings,[{start:6,end:8,reading:'じゅんび'}]);
+  assert.equal(fields.speaker,'千春');
+  assert.equal(shown.hookSourceColors,undefined);
+  assert.equal(record.refs[0].end,1);
+  assert.equal(record.effects,undefined);
+});
