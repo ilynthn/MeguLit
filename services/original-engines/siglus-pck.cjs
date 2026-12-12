@@ -177,7 +177,7 @@ function semanticSources(dir,root){
  return [rustReader.executable(root),pck,siglusKey.gameexeFile(base),...angouFiles(base),
   ...siglusKey.exeCandidates(base),...kit.files(base,{name:/^text.*\.dbs$/i,subs:['','dat','patch','patch/dat']})].filter(Boolean);
 }
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  const file=siglusSource.scenePck(dir);
  if(!file)return [];
  // A release with localized message databases draws its active track from the DBS reader.
@@ -190,7 +190,8 @@ function semanticScenes(dir,root){
  return rustReader.extract(root,(work,output)=>{
   const input=path.join(work,'siglus.bin'),fd=fs.openSync(input,'w');
   try{
-   writeFrame(fd, Buffer.from(JSON.stringify({names:Object.fromEntries(scenes[0].read().namae||[]),gameexe:engine.gameexe(dir)})));
+   writeFrame(fd, Buffer.from(JSON.stringify({names:Object.fromEntries(scenes[0].read().namae||[]),gameexe:engine.gameexe(dir),
+    ...(!options?.live&&{fields:true})})));
    for(const scene of scenes){
     writeFrame(fd, Buffer.from(scene.name));writeFrame(fd, scene.read());
     writeFrame(fd, Buffer.from(siglusSource.decode(sources.get(scene.name.replace(/\.dat$/i,'.ss').toLowerCase()))));
@@ -199,4 +200,4 @@ function semanticScenes(dir,root){
   return ['parse','siglus',input,output];
  });
 }
-module.exports={engine,onlyChinesePacks,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,semanticSources,semanticScenes,_internal:{EASY_ANGOU_CODE}};
+module.exports={engine,onlyChinesePacks,parseHeader,isSiglusDat,compiledScenes,sceneKey,parseCompiledDat,parseSs,semanticSources,semanticScenes,semanticVersion:'siglus-fields-v1',_internal:{EASY_ANGOU_CODE}};

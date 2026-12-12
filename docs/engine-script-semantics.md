@@ -26,7 +26,7 @@
 |`artemis`|✓|△|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|△|✓|✓|—|△|AST 的 text/ja 分框、name 身份与显示槽、vo.file/ch 多轨、font、ruby、heroname、rt2、savetitle、select.file 与提示 mw 见 artemis-runtime 合成包。IET 的 maintxt_print、speaker_change_pf、voice_play、menutxt_set、novel_st、窗口宏、#Name 和条件分支见 artemis-iet-fields 与ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）100 个场景。#Ruby、#Scale、#Color 仅以库规则及夹具验证，ASB 的 name、print、ruby、RegisterTextToHistory 及 SCP 的 print 变量、角色、sel_text 和嵌套分支见 artemis-txt-asb 与官方示例。分框和非 AST 仅离线|
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|✓|✓|✓|—|—|—|△|✓|✓|✓|—|—|Buriko 0x140、0x160 与 0x30/19 分派，R/ruby、B/I/L、C、cr/t。离线核验 sysprg 的 0x14c 字号与字重、0x14e 无名消息色及 0x1a8 声道，用 logwnd 区分 0x143 写历史，实际写入未知。bgi-runtime、markup.rs 与零售实包 17 组 34 落点|
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、pl/pc/pr、颜色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包。完整转义和声道仅离线|
-|Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|—|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE 声音和角色编号、调色板 17、SET_MWND 配合 MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR 及选择分派，siglus-runtime 和 siglus.rs 单测。窗口限字面量夹具，标志表不代表已读|
+|Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|△|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE、调色板 17、SET_MWND、MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR、74 标题、145 历史、85/99 和 54/55 等待、SELBTN 经同槽比较及跳转。siglus-runtime、siglus.rs 及 銀色、遥か（银色遥远）442 场，窗口限合成，已读未知|
 |`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime、66 份 MJO，未决分支不猜目标|
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|✓|✓|—|△|△|✓|✓|—|—|WS2 版本 1–3 的 15/14、28 char、0F+02/06/07、%K/P/N、正文和选项注音，LegacyGame.lua 的 Txt01/Name01 夹具，advhd-runtime、advhd/fields.rs。实包缺窗口文件|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
@@ -187,6 +187,7 @@
 |HTML5 通用 `html5`|✓|△|✓|✓|△|—|—|✓|—|✓|△|△|—|—|✓|△|△|—|—|仅 Tuesday JS 的 load_story、text、text_add、name、text_panel、基字=读音、choice、show_if、go_to 与自动分支，engine-html5-tuesday 和官方导出结构。其他网页无此推断|
 |CRIware (CPK / AFS) `cpk`|✓|△|✓|✓|△|✓|—|✓|—|✓|△|—|—|△|—|△|△|—|—|CPK 内 .dtl/.dch、.was、.ks、.rpy 和 .lsb，仅显式读。传递 KAG 宏和 Ren’Py 翻译层，engine-inner-scripts 与 kirikiri-runtime 的 @UTF 合成包。其他原生格式未验证|
 |Enigma Virtual Box `evbox`|✓|△|✓|✓|△|✓|—|✓|—|—|△|—|—|△|—|△|△|—|—|EVB 仅按内嵌剧本格式读取，engine-inner-scripts 的 .dtl/.dch、颜色、voice、双跳转、.was 消息与 .lsb 窗口夹具。KAG、Ren’Py 入口仅在 CPK 验证|
+|Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|dat 目录的 DBS 是语言表，Scene.pck 的 mes/sel/par 只给出经编号与日文双重核对的姓名，未从表项推断指令顺序。编译脚本见 siglus-pck|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -200,5 +201,4 @@
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

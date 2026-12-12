@@ -7,6 +7,9 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 
+#[path="siglus_semantics.rs"]
+mod fields;
+
 const INT: i32 = 10;
 const STR: i32 = 20;
 fn word(bytes: &[u8], at: usize) -> Option<i32> {
@@ -16,6 +19,7 @@ fn natural(bytes: &[u8], at: usize) -> Option<usize> {word(bytes,at)?.try_into()
 
 struct Scene<'a> {
     code: &'a [u8],
+    labels: &'a [u8],
     strings: Vec<String>,
     names: HashSet<usize>,
     flags: Vec<usize>,
@@ -38,7 +42,8 @@ impl<'a> Scene<'a> {
         }
         let names=array(29usize,30usize)?.chunks_exact(4).filter_map(|b|natural(b,0)).collect();
         let flags=array(31usize,32usize)?.chunks_exact(4).map(|b|natural(b,0)).collect::<Option<_>>()?;
-        Some(Self{code,strings,names,flags,source:source.lines().collect()})
+        let labels=array(7usize,8usize).unwrap_or_default();
+        Some(Self{code,labels,strings,names,flags,source:source.lines().collect()})
     }
     fn source_line(&self, flag: i32) -> Option<(usize,&str)> {
         let &n=self.flags.get(usize::try_from(flag).ok()?)?;
@@ -102,13 +107,20 @@ fn skip(code:&[u8], at:usize, elements:&mut Vec<Option<i32>>)->Option<(usize,Opt
 }
 
 // A direct call has an element point, the global element code and typed literal pushes.
-// Require the call's own (reversed) argument forms as well as its zero named-argument count.
-struct Call { id:i32, args:Vec<(i32,i32)>, end:usize }
-fn call(code:&[u8], at:usize) -> Option<Call> {
+// Require the call's own (reversed) argument forms. Only the offline
+// SELBTN decoder also accepts its named arguments and checks their forms.
+struct Call { id:i32, member:Option<i32>, args:Vec<(i32,i32)>, end:usize }
+fn call(code:&[u8], at:usize, detailed:bool) -> Option<Call> {
     if code.get(at..at+2)?!=[8,2] || word(code,at+2)?!=INT {return None;}
     let id=word(code,at+6)?;
-    if !matches!(id, 8|11..=19|21|61|62|68|76|77|90|91|93|100..=102|115|156) {return None;}
+    if !matches!(id, 8|11..=19|21|61|62|68|76|77|90|91|93|100..=102|115|156)
+        && !(detailed && matches!(id,0|1|54|55|74|85|99|145)) {return None;}
     let mut p=at+10;
+    let member=if id==145 {
+        if code.get(p)!=Some(&2)||word(code,p+1)!=Some(INT){return None;}
+        p+=9;
+        Some(word(code,p-4)?)
+    } else {None};
     let mut args=Vec::new();
     while code.get(p)==Some(&2) {
         args.push((word(code,p+1)?,word(code,p+5)?)); p+=9;
@@ -128,15 +140,28 @@ fn call(code:&[u8], at:usize) -> Option<Call> {
     if !shape {return None;}
     p+=9;
     for (form,_) in args.iter().rev() {if word(code,p)?!=*form {return None;} p+=4;}
-    if word(code,p)?!=0 {return None;}
-    word(code,p+4)?;
+    let named=natural(code,p)?;
+    if named!=0 {
+        if !detailed||!matches!(id,76|77)||named>args.len()||named>5 {return None;}
+        let mut seen=0u8;
+        for (form,_) in args.iter().rev().take(named) {
+            p+=4;
+            let key=word(code,p)?;
+            let expected=match key {0|1|3=>INT,2=>STR,4 if id==76=>INT,_=>return None};
+            if *form!=expected||seen&(1<<key)!=0 {return None;}
+            seen|=1<<key;
+        }
+        args.truncate(args.len()-named);
+    }
+    let result=word(code,p+4)?;
+    if detailed&&!fields::valid_call(id,member,variant,&args,result){return None;}
     if has_flag(id) {word(code,p+8)?;}
-    Some(Call{id,args,end:p+8})
+    Some(Call{id,member,args,end:p+8})
 }
 
 #[derive(Deserialize,Default)]
 #[serde(default)]
-struct Settings {names:HashMap<String,String>,gameexe:String}
+struct Settings {names:HashMap<String,String>,gameexe:String,fields:bool}
 fn palette(ini:&str) -> HashMap<i32,String> {
     let mut colors=HashMap::new();
     for line in ini.lines() {
@@ -188,6 +213,8 @@ struct Page {
     size:Option<Option<u32>>,
     color:Option<String>,
     ruby:Option<(usize,String)>,
+    timed:bool,
+    after:Vec<Line>,
 }
 impl Page {
     fn append(&mut self, text:&str, window:Option<&Window>) {
@@ -247,6 +274,7 @@ impl Page {
             self.line.voice=Some(v);
         }
         self.append(text,window);
+        self.timed=!text.is_empty();
     }
     fn finish(&mut self,script:&mut Script) {
         if !self.line.text.trim().is_empty() {
@@ -264,6 +292,10 @@ impl Page {
                 self.line.aliases.push(format!("【{name}】{}",self.line.text));
             }
             script.lines.push(std::mem::take(&mut self.line));
+        }
+        for mut line in self.after.drain(..) {
+            line.index=script.lines.len() as u32;
+            script.lines.push(line);
         }
         *self=Self::default();
     }
@@ -361,10 +393,24 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
     let mut page=Page::default();
     let mut window:Option<Window>=None;
     let mut elements=Vec::new();
+    let mut history=fields::History::default();
+    // A branch may enter halfway through a sequence of history writes or
+    // skip the message a following wait would otherwise belong to.
+    let joins:HashSet<_>=if settings.fields {
+        scene.labels.chunks_exact(4).filter_map(|b|natural(b,0)).collect()
+    } else {HashSet::new()};
+    let mut statement=0;
     let mut p=0;
     while p<code.len() {
+        if settings.fields && joins.contains(&p) {
+            history=fields::History::default();
+            page.timed=false;
+        }
         if code[p]==8 {
-            if let Some(call)=call(code,p) {
+            if let Some(call)=call(code,p,settings.fields) {
+                if settings.fields {
+                    history.command(&mut page,&mut script,scene,&call,p);
+                }
                 let value=call.args.first().copied();
                 match call.id {
                     8=>{
@@ -423,7 +469,11 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
                     19|76|77|100..=102 => {
                         page.finish(&mut script);
                         let flag=word(code,call.end)?;
-                        if let Some(options)=scene.source_line(flag).and_then(|(n,_)| options(&call,scene,n)) {
+                        if let Some(options)=scene.source_line(flag).and_then(|(n,_)| {
+                            if settings.fields && matches!(call.id,76|77) {
+                                fields::buttons(&call,scene,n,statement,p,&script.name)
+                            } else {options(&call,scene,n)}
+                        }) {
                             script.choices.push(Choice{id:format!("{}#{flag}@{p}/choices",script.name),
                                 after:script.lines.len() as i64-1,options,..Default::default()});
                         }
@@ -432,6 +482,11 @@ fn parse_scene(name:String,scene:&Scene,settings:&Settings,colors:&HashMap<i32,S
                 }
                 p=call.end+if has_flag(call.id) {4} else {0};continue;
             }
+        }
+        if settings.fields {
+            if code[p]==1 {statement=p+5;}
+            else if code[p]!=3||word(code,p+1)!=Some(0) {history=fields::History::default();}
+            if matches!(code[p],16..=21) {page.timed=false;}
         }
         if code[p]==2 && word(code,p+1)==Some(STR) {
             match (code.get(p+9),natural(code,p+5)) {
@@ -496,7 +551,7 @@ mod tests {
             code.push(2);code.extend(STR.to_le_bytes());code.extend(i.to_le_bytes());code.push(op);
         }
         code.extend(0i32.to_le_bytes());
-        let scene=Scene{code:&code,strings:vec!["tag".into(),"夜です".into()],names:HashSet::from([0]),
+        let scene=Scene{code:&code,labels:&[],strings:vec!["tag".into(),"夜です".into()],names:HashSet::from([0]),
             flags:vec![1],source:vec!["test"]};
         let mut settings=Settings::default();
         settings.names.insert("tag".into(),"？？？".into());
@@ -518,7 +573,7 @@ mod tests {
             if i==0 {code.extend(INT.to_le_bytes());}
             code.extend([0;8]);
         }
-        let scene=Scene{code:&code,strings:["🌸","花","！"].map(String::from).to_vec(),names:HashSet::new(),
+        let scene=Scene{code:&code,labels:&[],strings:["🌸","花","！"].map(String::from).to_vec(),names:HashSet::new(),
             flags:vec![1,1,1],source:vec!["test"]};
         let script=parse_scene("test".into(),&scene,&Settings::default(),&colors,&HashMap::new()).unwrap();
         assert_eq!(script.lines[0].colors,[ColorSpan{start:2,end:3,color:"#ff0000".into()}]);
