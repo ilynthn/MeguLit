@@ -122,7 +122,9 @@ namespace MeguLitYuzu
 
     bool Measure(const TalkHeader &header, char role, const std::wstring &raw, const std::wstring &line)
     {
-      if ((role != 't' && role != 'n') || header.kind != 1 || header.x < 0 || header.x > 900 ||
+      const bool narration = header.kind == 0 && !header.reserved && header.x == 0 && header.y == 374 && role == 't';
+      const bool illustration = header.kind == 4 && !header.reserved && header.x == 230 && header.y == 350;
+      if ((role != 't' && role != 'n') || (header.kind != 1 && !narration && !illustration) || header.x < 0 || header.x > 900 ||
           header.y < 16 || header.y > 474 || raw.empty() || line.empty() || line.size() > 72)
         return false;
       // Count the explicit rows before the engine's filter removes #n.
@@ -131,8 +133,16 @@ namespace MeguLitYuzu
       size_t j = 0;
       int row = 0;
       *this = TalkLayout{};
+      // These two surfaces use the same cells but a fixed origin, not
+      // the moving ADV panel. Express the measured first cell relative to
+      // the standard body (+48,+54) or name (+92,-12) on the 960x540 canvas.
       x = header.x;
       y = header.y;
+      if (narration || illustration)
+      {
+        x = role == 'n' ? 220 - 92 : 173 - 48;
+        y = role == 'n' ? 384 + 12 : (narration ? 420 : 427) - 54;
+      }
       token = 2166136261u;
       for (size_t i = 0; i < raw.size();)
       {

@@ -141,6 +141,19 @@ int main()
         "ADV rows and a coloured word preserve the game's hard breaks");
   Check(page.Measure(right, 'n', L"話し手", L"話し手") && page.x == 220 && page.lines[0] == 3 && !page.lines[1],
         "moving name box uses this page's anchor, not the previous speaker");
+  Check(page.Measure({0, 0, 0, 374}, 't', L"風が#n吹く", L"風が吹く") &&
+        page.x + 48 == 173 && page.y + 54 == 420 && page.lines[0] == 2 && page.lines[1] == 2,
+        "measured narration: two lines on the wide window");
+  Check(page.Measure({0, 4, 230, 350}, 't', L"風が吹く", L"風が吹く") &&
+        page.x + 48 == 173 && page.y + 54 == 427 &&
+        page.Measure({0, 4, 230, 350}, 'n', L"話し手", L"話し手") && page.x + 92 == 220 && page.y - 12 == 384,
+        "measured illustration: body and speaker have distinct origins");
+  Check(!page.Measure({0, 0, 0, 374}, 'n', L"声", L"声") &&
+        !page.Measure({0, 0, 0, 375}, 't', L"別", L"別") &&
+        !page.Measure({0, 4, 229, 350}, 't', L"別", L"別") &&
+        !page.Measure({1, 4, 230, 350}, 'n', L"別", L"別") &&
+        !page.Measure({0, 2, 230, 350}, 't', L"別", L"別"),
+        "measured variants only: no narration name, other origins, record types or reserved flags");
   Check(!page.Measure(left, 't', L"一#n二#n三#n四", L"一二三四") &&
         !page.Measure(left, 't', L"1#nA", L"1B") &&
         !page.Measure(left, 'n', L"名前#n", L"名前") &&
