@@ -438,7 +438,7 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                     Some(option)
                 }).collect();
                 if !options.is_empty() {
-                    script.choices.push(Choice { id: format!("{name}#{at}/menu"), after, options, partial });
+                    script.choices.push(Choice { id: format!("{name}#{at}/menu"), after, options, partial, ..Default::default() });
                 }
             }
         }

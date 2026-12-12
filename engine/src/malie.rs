@@ -372,7 +372,7 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                                 }
                             }
                             script.choices.push(Choice {id:format!("{name}#{pc:x}"),after:script.lines.len() as i64-1,
-                                options:group.options,partial:group.partial});
+                                options:group.options,partial:group.partial,..Default::default()});
                         }
                     }
                     Some("MALIE_LABLE")=>{view=Presentation::default();speaker=None;}

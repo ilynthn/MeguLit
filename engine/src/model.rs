@@ -234,6 +234,11 @@ pub struct Choice {
     /// Some labels or visibility are resolved at runtime. Display the observed subset.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    /// Cancellation is a separate branch, never an extra visible option.
+    #[serde(rename="cancelTarget",skip_serializing_if="Option::is_none")]
+    pub cancel_target: Option<String>,
+    #[serde(rename="cancelTargetKind",skip_serializing_if="Option::is_none")]
+    pub cancel_target_kind: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

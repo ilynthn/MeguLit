@@ -39,6 +39,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         )?,
         "kag" => megulit_engine::kirikiri::KiriKiri::framed_ks(BufReader::new(std::fs::File::open(input)?))?,
         "majiro" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene)?,
+        "majiro-fields" => megulit_engine::framed_scenes(input,megulit_engine::majiro::scene_fields)?,
         "nexas" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene)?,
         "nexas-fields" => megulit_engine::framed_scenes(input,megulit_engine::nexas::scene_fields)?,
         "artemis" | "artemis-fields" => parse_artemis(input,engine=="artemis-fields")?,

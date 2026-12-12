@@ -3,6 +3,7 @@ use crate::model::{Choice, ChoiceOption, ColorSpan, Control, Effect, Kind, Line,
 use encoding_rs::SHIFT_JIS;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
+mod choices;
 
 fn formats() -> &'static HashMap<u16, String> {
     static TABLE: OnceLock<HashMap<u16,String>>=OnceLock::new();
@@ -74,12 +75,17 @@ fn skip_lines(ops:&[Instruction],mut at:usize)->usize{
 // The menu helper used in the trial takes its labels in reverse push order.
 // Follow br.case to the first comparison, then the non-matching bne.case edges.
 // The case's literal number identifies the button even with reordered arms.
-fn menu(ops:&[Instruction],at:usize,name:&str,after:i64)->Option<Choice>{
+fn menu(ops:&[Instruction],at:usize,name:&str,after:i64,fields:Option<&HashSet<usize>>)->Option<Choice>{
     let call=&ops[at];let count=*call.args.get(2)? as usize;
     if count==0{return None;}
     let literals=ops.get(at.checked_sub(count)?..at)?;
     if !literals.iter().all(|op|op.op==0x801){return None;}
     let mut options:Vec<_>=literals.iter().rev().map(|i|ChoiceOption{text:i.text.clone(),..Default::default()}).collect();
+    if let Some(entries)=fields {
+        return choices::detailed(ops,at,entries,Choice{
+            id:format!("{name}@{:x}/choices",call.offset),after,options,..Default::default()
+        });
+    }
     let branch=skip_lines(ops,at+1);
     if ops.get(branch).is_some_and(|i|i.op==0x830) {
         let mut edge=branch;
@@ -217,6 +223,14 @@ impl Message {
 }
 
 pub fn scene(name:&str,code:&[u8])->Option<Script>{
+    read_scene(name,code,false)
+}
+
+pub fn scene_fields(name:&str,code:&[u8])->Option<Script>{
+    read_scene(name,code,true)
+}
+
+fn read_scene(name:&str,code:&[u8],fields:bool)->Option<Script>{
     let mut remaining=code;
     let mut ops=Vec::new();
     let mut complete=true;
@@ -308,9 +322,11 @@ pub fn scene(name:&str,code:&[u8])->Option<Script>{
                 msg.line.readings.push(RubySpan{start,end:msg.len,reading:reading.clone()});
                 msg.line.ruby.push([base.clone(),reading.clone()]);
             }
-            0x80f if op.args[0]==0x0a7a489c=>{
+            0x80f|0x810 if op.args[0]==0x0a7a489c && (fields || op.op==0x80f)=>{
                 msg.finish(&mut script);
-                if let Some(group)=menu(&ops,n,name,script.lines.len() as i64-1){script.choices.push(group);}
+                if let Some(group)=menu(&ops,n,name,script.lines.len() as i64-1,fields.then_some(&destinations)){
+                    script.choices.push(group);
+                }
             }
             0x82b=>msg.finish(&mut script),
             _=>{}

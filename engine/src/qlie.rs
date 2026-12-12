@@ -162,7 +162,7 @@ fn parse(name:&str,data:&[u8],fields:bool)->Option<Script> {
         if raw.is_empty(){continue;}
         if let Some(choices)=avg::select(raw){
             let (options,partial)=select(choices,fields,routes.get(&position).map(Vec::as_slice));
-            if !options.is_empty(){script.choices.push(Choice{id,after:body_at,options,partial});}
+            if !options.is_empty(){script.choices.push(Choice{id,after:body_at,options,partial,..Default::default()});}
             if fields {speaker=None;voice=None;}
             continue;
         }

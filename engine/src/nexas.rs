@@ -255,7 +255,7 @@ fn parse(name: &str, bytes: &[u8], fields: bool) -> Option<Script> {
             if !choices.is_empty() && (fields || !partial) {
                 script.choices.push(Choice {
                     id:format!("{name}#{i}/menu"),after:script.lines.len() as i64-1,
-                    options:std::mem::take(&mut choices),partial,
+                    options:std::mem::take(&mut choices),partial,..Default::default()
                 });
             }
         }
@@ -308,7 +308,7 @@ fn finish_candidates(script:&mut Script, choices:&mut Vec<ChoiceOption>, start:O
     if let Some(i)=start {
         script.choices.push(Choice {
             id:format!("{}#{i}/menu",script.name), after:script.lines.len() as i64-1,
-            options:std::mem::take(choices), partial:true,
+            options:std::mem::take(choices), partial:true,..Default::default()
         });
     }
 }

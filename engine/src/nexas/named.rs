@@ -57,7 +57,7 @@ impl Options {
             script.choices.push(Choice {
                 id: format!("{}#{start}/menu",script.name),
                 after: script.lines.len() as i64 - 1,
-                options: self.labels, partial: self.dynamic,
+                options: self.labels, partial: self.dynamic, ..Default::default()
             });
         }
     }

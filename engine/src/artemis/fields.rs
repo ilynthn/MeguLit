@@ -147,7 +147,7 @@ fn choices(script: &mut Script, key: &str, block: &Value, menu: Option<&Value>, 
         }
     }
     if !options.is_empty() {
-        script.choices.push(Choice {id:format!("{}@{key}",script.name),after:script.lines.len() as i64-1,options,partial});
+        script.choices.push(Choice {id:format!("{}@{key}",script.name),after:script.lines.len() as i64-1,options,partial,..Default::default()});
     }
 }
 
