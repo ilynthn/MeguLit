@@ -144,12 +144,18 @@ function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
   out.push(command);p=q;}
  return out;}
 /* lines: message texts and choices; keys: event:kind#ordinal; groups: message count per event; ruby: game readings. */
-function parse(buf,{name}={}){
+function parse(buf,{name,fields:details,live}={}){
  const data=unpack(buf);
+ const extra=name&&details===true&&!live?require('./wolf-details.cjs'):null;
+ const common=data.common||!!name&&/commonevent\.dat$/i.test(name);
  // Legacy indexes and translated maps share the same ordinals, including
  // empty option slots. Only new Unicode files and semantic reads split faces.
  const structured=data.unicode||!!name;
- const cmds=scanCommands(data.buf,data);
+ const pages=extra?.mapCommands(data);
+ // Preserve the old index even when a map is truncated. Only a complete
+ // page can establish new branch addresses in the offline map projection.
+ const allowTargets=!extra||!!pages||data.common;
+ const cmds=pages??scanCommands(data.buf,data);
  const enc=data?.unicode?'utf-8':codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
  const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={},events=new Map();
  for(const c of cmds){
@@ -160,6 +166,7 @@ function parse(buf,{name}={}){
   }
   const texts=c.code===101?[c.strings[0]]:c.strings,kind=c.code===101?'m':'c';
   const scene=events.get(g),options=[];
+  const format=extra?{fields:true,...(kind==='c'?{carry:new Map()}:{sys:c.sys})}:undefined;
   for(const [index,raw] of texts.entries()){
    const source=td.decode(raw);
    const face=structured?/^@(\d+)\r?\n/.exec(source):null;
@@ -171,14 +178,34 @@ function parse(buf,{name}={}){
    }
    if(!scene)continue;
    const label=kind==='m'&&/^([^\r\n\\]{1,32})\r?\n(?=[「『])/.exec(body);
-   const {text:plain,...fields}=require('./wolf-message.cjs').message(body.slice(label?.[0]?.length||0));
+   // Restrict the existing first-line name convention to a single known
+   // string operand. A face number and a numeric variable are not names.
+   const ref=extra&&kind==='m'&&/^\\((?:s|sysS)\[\d+\]|cself\[[5-9]\])\r?\n(?=[「『])/.exec(body);
+   const variable=ref&&(common||!ref[1].startsWith('cself'))?ref:null;
+   const {text:plain,...fields}=require('./wolf-message.cjs').message(body.slice((label||variable)?.[0].length||0),format);
+   if(c.sys)extra.applySettings(fields,c.sys,kind==='c');
+   if(variable)fields.speakerRef=variable[1];
    if(face)fields.face=Number(face[1]);
    if(kind==='m'){
-    if(fields.refs&&(!plain||data.common||/commonevent\.dat$/i.test(name)))fields.kind='template';
+    if((fields.refs&&!plain)||(common&&(fields.refs||fields.speakerRef)))fields.kind='template';
+    if(extra)fields.text=plain;
     scene.message(c.pos,plain,label?.[1]||'',null,fields);
-   }else if(plain)options.push({text:plain,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
+   }else if(plain)options.push({text:plain,...fields,target:allowTargets&&c.targets.length===texts.length?c.targets[index]:undefined});
   }
-  if(options.length)scene?.select(c.pos,options);
+  if(options.length){
+   scene.select(c.pos,options);
+   const initial=c.sys?.get(7);
+   // Sys7 is zero-based. A dynamic or empty slot can change which
+   // button occupies that visible position.
+   const group=scene.result().model.choices.at(-1);
+   if(initial>=0&&initial<options.length&&texts.length===options.length&&!options.some(o=>o.refs)){
+    group.initialIndex=initial;
+   }
+   if(c.cancel!=null){
+    group.cancelTarget=c.cancel;
+    group.cancelTargetKind='byte';
+   }
+  }
  }
  return {lines,anchors,keys,groups,ruby:ruby.some(Boolean)?ruby:undefined,codepage:enc,
   ...(name&&{models:[...events.values()].map(e=>e.result().model)})};
@@ -232,5 +259,5 @@ const wolf={
 };
 wolf.semanticVersion='wolf-message-2';
 wolf.semanticSources=wolf.sources;
-wolf.semanticScenes=dir=>wolf.scenes(dir).flatMap(s=>parse(s.read(),{name:s.name}).models);
+wolf.semanticScenes=(dir,root,options)=>wolf.scenes(dir).flatMap(s=>parse(s.read(),{name:s.name,fields:options?.fields,live:options?.live}).models);
 module.exports=wolf;
