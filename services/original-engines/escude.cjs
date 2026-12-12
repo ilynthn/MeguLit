@@ -90,4 +90,8 @@ const engine=kit.engine({id:'escude',hint:'script.bin（ESCR1_00 / .001）',
  loose:{name:/\.(bin|001)$/i,subs:['','script','scr']},parse,
  test:n=>/\.001$/i.test(n)});
 /* loose .bin files that are not scripts (the archives themselves) parse to nothing, so the factory's loose list is fine */
-module.exports={engine,parse,list,lzw,unpack,strings,restring,seedStream};
+function semanticSources(dir){return [...new Set(engine.sources(dir))];}
+function semanticScenes(dir){
+ return require('./escude-rows.cjs').read(dir,semanticSources(dir),{list,unpack,strings,decodeV1,restring});
+}
+module.exports={engine,parse,list,lzw,unpack,strings,restring,seedStream,semanticSources,semanticScenes};

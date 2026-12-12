@@ -119,7 +119,7 @@ test('the field matrix covers each original engine exactly once with a status pe
   ...registry.ENGINES.filter(e=>!e.readers.length&&e.name!=='LiveMaker').map(e=>e.name),
   ...engine('plaintext').RAW.profiles.map(p=>p.engine),
   ...Object.keys(registry.READERS).filter(n=>registry.READERS[n].includes('html5')&&n!=='HTML5 / Electron / NW.js'),
-  'Willadv','Musica (PAZ)','NEKOPACK','libGDX','Unity (Adventure Creator)','Unity (Game Creator)','Unity (Fungus)',
+  'GSS','Willadv','Musica (PAZ)','NEKOPACK','libGDX','Unity (Adventure Creator)','Unity (Game Creator)','Unity (Fungus)',
  ]);
  const seen=new Set();
  const rows=doc.split(/\r?\n/).filter(s=>s.startsWith('|')&&s.includes('`'));

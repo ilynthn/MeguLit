@@ -2,6 +2,7 @@
 'use strict';
 // GDPC v2/v3, Dialogic 2 text timelines. Format references in THIRD-PARTY.md.
 const kit=require('./kit.cjs');
+const path=require('node:path');
 const utf8=new TextDecoder('utf-8',{fatal:true});
 function region(file){
  const size=kit.size(file);
@@ -15,7 +16,7 @@ function region(file){
 function sources(dir){
  return kit.files(dir,{name:/\.(?:exe|pck)$/i}).filter(region);
 }
-function entries(file){
+function entries(file,characters=false){
  const {start,end}=region(file),h=kit.readAt(file,start,40);
  const version=h.readUInt32LE(4),flags=h.readUInt32LE(20);
  if(![2,3].includes(version)||flags&~2)return [];
@@ -32,7 +33,7 @@ function entries(file){
   if(!n||n>1024||p+n+36>b.length)return [];
   const name=utf8.decode(b.subarray(p,p+n)).replace(/\0+$/,'').replace(/^res:\/\//,'');p+=n;
   const offset=base+Number(b.readBigUInt64LE(p)),size=Number(b.readBigUInt64LE(p+8)),mode=b.readUInt32LE(p+32);p+=36;
-  if(!/\.dtl$/i.test(name))continue;
+  if(!/\.dtl$/i.test(name)&&!(characters&&/\.dch$|^project\.(?:binary|godot)$/i.test(name)))continue;
   if(mode||names.has(name)||/[:\\\0]|(?:^|\/)\.\.?(?:\/|$)|^\//.test(name))return [];
   if(offset<start+40||offset+size>end||size>4<<20||(total+=size)>32<<20||out.length>=4096)return [];
   names.add(name);
@@ -41,11 +42,35 @@ function entries(file){
  const min=index+4+p;
  return out.every(e=>version===3?e.offset+e.size<=index:e.offset>=min)?out:[];
 }
-function scenes(dir){
- const files=sources(dir);
+function packed(files,characters){
  // Do not guess patch priority when several packages contain timelines.
- const sets=files.map(f=>{try{return entries(f);}catch{return [];}}).filter(a=>a.length);
+ const sets=files.map(f=>{try{return entries(f,characters);}catch{return [];}}).filter(a=>a.some(e=>/\.dtl$/i.test(e.name)));
  return sets.length===1?sets[0]:[];
+}
+function scenes(dir){return packed(sources(dir),false);}
+
+function loose(dir){
+ const project=path.join(dir,'project.godot');
+ if(kit.size(project)>4<<20||!/(?:^\[dialogic\]\s*$|res:\/\/addons\/dialogic\/(?:plugin\.cfg|Core\/DialogicGameHandler\.gd))/m.test(kit.head(project,65536).toString('utf8')))return [];
+ const files=kit.walk(dir,6,n=>/\.(?:dtl|dch)$/i.test(n),[],/^(?:\.|addons$|user$|saves?$|savedata$|logs?$|cache$)/i);
+ if(files.length>4096||!files.some(f=>/\.dtl$/i.test(f)))return [];
+ let total=0;
+ const items=[];
+ for(const file of [project,...files.sort()]){
+  const size=kit.size(file);
+  if(size<0||size>4<<20||(total+=size)>32<<20)return [];
+  items.push({file,name:path.relative(dir,file).replace(/\\/g,'/'),read:()=>kit.readAt(file,0,size)});
+ }
+ return items;
+}
+function semanticSources(dir){
+ const files=sources(dir);
+ return files.length?files:loose(dir).map(e=>e.file);
+}
+function semanticScenes(dir){
+ const files=sources(dir);
+ const items=files.length?packed(files,true):loose(dir);
+ return require('./godot-dialogic-rows.cjs').models(items);
 }
 function parse(bytes){
  const lines=[],who=[],anchors=[],rows=utf8.decode(bytes).split(/\r?\n/);
@@ -60,4 +85,5 @@ function parse(bytes){
  }
  return {lines,anchors,...(who.some(Boolean)?{who}:{})};
 }
-module.exports={id:'godot-dialogic',hint:'GDPC / Dialogic (*.dtl)',sources,scenes,parse,region,archives:()=>[],test:()=>false};
+module.exports={id:'godot-dialogic',hint:'GDPC / Dialogic (*.dtl)',sources,scenes,parse,region,archives:()=>[],test:()=>false,
+ semanticSources,semanticScenes};

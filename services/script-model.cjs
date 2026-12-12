@@ -17,7 +17,7 @@ const scriptReaders=new Set([
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'gamemaker','clickteam','srpg','xna','director',
-  'air-was',
+  'air-was','godot-dialogic','escude','gss','azsys',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);

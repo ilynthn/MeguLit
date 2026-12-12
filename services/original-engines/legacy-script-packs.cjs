@@ -3,7 +3,7 @@
 // Index layouts documented by GARbro (see THIRD-PARTY.md). Only delegate real
 // script entries. A readable index does not imply support for compiled bytecode.
 const path=require('node:path'),zlib=require('node:zlib');
-const kit=require('./kit.cjs'),{engine}=require('./inner-scripts.cjs');
+const kit=require('./kit.cjs'),{engine,eligible}=require('./inner-scripts.cjs');
 const MAX_INDEX=16<<20,MAX_FILES=65536;
 function index(file,offset,count,stride){
  if(!count||count>MAX_FILES||count*stride>MAX_INDEX||offset+count*stride>kit.size(file))throw Error('Invalid index');
@@ -50,12 +50,35 @@ const fweditor=engine({id:'fweditor',hint:'LIB_PACKDATA0000',name:/\.(dat|bin|pa
  if(decoded.length!==e.extract)throw Error('Invalid FLT size');
  return decoded;
 }});
+// Only explicit semantic readers consume these native bytecode entries. Keep
+// the original inner-scripts filter and all detection/fingerprinting intact.
+function typedScripts(def,extension,magic,companion){
+ return dir=>{
+  const sources=[],entries=[];
+  for(const file of kit.files(dir,def)){
+   try{
+    const rows=def.list(file,true)?.filter(e=>extension.test(e.name)&&eligible(e));
+    if(!rows?.length||rows.length>4096||rows.reduce((n,e)=>n+Math.max(e.size,e.extract||0),0)>64<<20)continue;
+    sources.push(file);
+    if(companion){const data=companion(file);if(!data)continue;sources.push(data);}
+    for(const row of rows)entries.push({...row,name:path.basename(file)+'/'+row.name,read:row.read||(()=>kit.entryRead(file,row))});
+   }catch{} // unsupported archive
+  }
+  for(const file of kit.files(dir,{name:extension,magic,max:4096}).sort()){
+   const name=path.basename(file),size=kit.size(file);
+   if(!eligible({name,size}))continue;
+   sources.push(file);
+   entries.push({name,size,read:()=>kit.head(file,size)});
+  }
+  return {sources,entries};
+ };
+}
 function companion(file){
  const dir=path.dirname(file),base=path.basename(file).toLowerCase().replace(/\.bin$/,'.arc');
  const name=kit.names(dir).find(n=>n.toLowerCase()===base);
  return name&&path.join(dir,name);
 }
-const gsd=engine({id:'gsd',hint:'LSDARC V.100',name:/\.bin$/i,magic:'LSDARC V.100',list(file){
+const lsdarc={id:'gsd',hint:'LSDARC V.100',name:/\.bin$/i,magic:'LSDARC V.100',list(file,typed=false){
  const arc=companion(file),len=kit.size(file);
  if(!arc||len>MAX_INDEX)return null;
  const b=kit.head(file,len),count=b.readUInt32LE(12),out=[];
@@ -65,11 +88,15 @@ const gsd=engine({id:'gsd',hint:'LSDARC V.100',name:/\.bin$/i,magic:'LSDARC V.10
   const end=b.indexOf(0,p+16);
   if(end<0)return null;
   const offset=b.readUInt32LE(p+4),size=b.readUInt32LE(p+12);
-  if(!b.readUInt32LE(p))out.push({name:kit.cname(b,p+16,end),offset,size,read:()=>kit.readAt(arc,offset,size)});
+  const packed=b.readUInt32LE(p);
+  if(!packed||typed)out.push({name:kit.cname(b,p+16,end),offset,size,read:()=>kit.readAt(arc,offset,size),
+   ...(typed&&{packed,extract:b.readUInt32LE(p+8)})});
   p=end+1;
  }
  return checked(out,0,kit.size(arc));
-}});
+}};
+const gsd=engine(lsdarc);
+gsd.scrFiles=typedScripts(lsdarc,/\.obj$/i,'SCR 3.00',companion);
 const indices=gsd.sources;
 gsd.sources=dir=>indices(dir).flatMap(f=>[f,companion(f)]).filter(Boolean);
 
@@ -96,14 +123,16 @@ function azIndex(b,len){
  }
  return p===len?out:null;
 }
-const azsys=engine({id:'azsys',hint:'AZ System ARC',name:/\.arc$/i,magic:'ARC\x1a',list(file){
+const azArc={id:'azsys',hint:'AZ System ARC',name:/\.arc$/i,magic:'ARC\x1a',list(file){
  const h=kit.head(file,48),ext=h.readUInt32LE(4),count=h.readUInt32LE(8),packed=h.readUInt32LE(12);
  if(!ext||ext>8||!count||count>MAX_FILES||packed<20||packed>MAX_INDEX||48+packed>kit.size(file))return null;
  const b=azIndex(kit.readAt(file,48,packed),count*64),out=[];
  if(!b)return null;
  for(let p=0;p<b.length;p+=64)out.push({name:kit.cname(b,p+16,p+64),offset:48+packed+b.readUInt32LE(p),size:b.readUInt32LE(p+4)});
  return checked(out,48+packed,kit.size(file));
-}});
+}};
+const azsys=engine(azArc);
+azsys.asbFiles=typedScripts(azArc,/\.asb$/i,'ASB\x1a');
 const valkyria=engine({id:'valkyria',hint:'*.odn',name:/\.odn$/i,list(file){
  const len=kit.size(file),b=kit.head(file,Math.min(len,(MAX_FILES+1)*16)),out=[];
  for(let p=0;p+16<=b.length;p+=16){

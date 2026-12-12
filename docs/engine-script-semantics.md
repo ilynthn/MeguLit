@@ -123,12 +123,12 @@
 |AIRNovel `airnovel`|✓|△|—|—|—|—|—|✓|✓|✓|△|—|△|✓|△|✓|✓|—|✓|ch text/record、current layer、span layout、r/l/p、基字《读音》、link fn/label 与 rec_ch，plaintext-event-rows，未解释自定义语音宏|
 |Light.vn `lightvn`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|vndat 脚本的默认索引，未接语义行|
 |Kaleido ADV Workshop `kaleido`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
-|AZ System `azsys`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
+|AZ System `azsys`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|—|—|—|ASB 的 07 操作数和已核对的 1F/1D、11、1C、1B/16、1E/1B 消息与菜单，engine-s2-azsys，跳转待证|
 |A98SYS (Active Soft) `a98sys`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
 |FW-EDITOR (Frontwing) `fweditor`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
 |F&C (ADVWin32 / ADVWIN / AGSI) `fc01`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
 |GSD `gsd`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|
-|Godot `godot-dialogic`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|GDPC 的 dtl 行和姓名目前限默认索引|
+|Godot `godot-dialogic`|✓|△|✓|✓|△|✓|—|✓|✓|—|△|—|△|△|✓|✓|✓|—|✓|.dtl、.dch、voice、history、BBCode、jump 与缩进选项，godot-dialogic-rows、Dialogic2FantasyTemplate，PCK 限合成|
 |Unreal Engine `ue-locres`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|locres 为本地化表，未见剧情调用关系|
 |Adobe AIR / Flash `air-was`|✓|△|✓|—|△|✓|—|—|—|—|△|—|—|△|—|✓|✓|—|—|@@message、wait、if、selectlabel.call、ctrl_ 与 SYS 标签，air-was-rows，实包 224 个选项目标全匹配，不从音频猜角色|
 |SakanaGL `sakanagl`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
@@ -153,6 +153,8 @@
 |Macromedia Director `director`|—|△|—|—|—|—|—|△|△|—|△|—|△|△|△|—|—|—|—|Lctx/Lnam/Lscr，59、5D、62 写文字框，57 弹窗，engine-s2-director，均不进台词|
 |SRPG Studio `srpg`|✓|△|✓|✓|△|✓|—|△|△|—|—|—|—|△|✓|✓|—|—|—|SDTS 的 0/2/3、100–103、vo、C、fw、fs、wa、at，engine-s2-srpg，开关不是目标，配音角色未知|
 |MonoGame / XNA `xna`|✓|△|—|✓|—|—|—|—|—|—|△|—|—|△|—|✓|△|—|—|XNB 中限定类型的事件字典、speak、textAboveHead、question、fork、$q/$r，engine-s2-xna|
+|`escude`|✓|△|✓|✓|△|—|—|△|—|✓|—|—|—|△|—|✓|△|—|—|ESCR1 栈、角色表、28 NAME、29 TEXT、2A、2B、ruby，engine-s2-escude，旧菜单编号不作跳转|
+|GSS `gss`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|SCR 3.00 单个 03 字面量，5A 正文、FC 绘字、FD 槽，engine-s2-gss，仅显式语义入口，与 GSD 分列|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -166,7 +168,6 @@
 |`decker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`defold`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`escude`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Ivory `garbro`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
