@@ -14,6 +14,7 @@
 
 ## 读游戏
 - 阅读层可以在原位显示 Unity、Artemis x86、TyranoScript V4 的选项或回想文字
+- 部分游戏可以分别开关正文、名字、选项和回想的原位显示（新开关默认关）；部分 CMVS、YU-RIS、Majiro 游戏的回想可以逐行点读，定位不准时保留游戏原字
 - 读取 CatSystem2 和 AdvHD 的消息框，接入 LiveMaker、AIR 和容器内剧本读取
 - 修复读档后丢句、进程绑定错误，以及阅读层准备好之前的一段空白
 - 修复卷页时注音穿透纸背；Alt+T 只在窗口模式借用输入焦点，全屏时会提示限制
@@ -45,6 +46,7 @@
 
 ## Reading games
 - The reader can draw Unity, Artemis x86 and TyranoScript V4 choices or backlog text in place
+- Some games can turn in-place drawing on separately for body text, names, choices and backlog (new switches are off by default); backlog lines in some CMVS, YU-RIS and Majiro games can be clicked line by line, keeping the game's own text when the position is uncertain
 - Reads CatSystem2 and AdvHD message boxes, and adds LiveMaker, AIR and in-archive script reading
 - Fixes lost lines after loading a save, wrong process binding, and the blank moment before the reader is ready
 - Furigana no longer shows through the back of a turning page; Alt+T borrows input focus only in windowed mode and explains the full-screen limit
