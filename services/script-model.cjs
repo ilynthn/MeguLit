@@ -21,10 +21,10 @@ const scriptReaders=new Set([
   'air-was','godot-dialogic','escude','gss','azsys',
   'paz','tmrhiro',
   'bluegale','interheart','seraph','ism',
-  'avg32','marble',
+  'avg32','marble','ast',
   'bruns','hunex','rugp','sia','kogado','ivory-ntk',
   'plaintext',
-  'nitroplus-n4','nitro-pak','nitro-npa',
+  'nitroplus-n4','nitro-pak','nitro-npa','nitro-npk',
 ]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (['suika2','nvlist','vnds','pymo','pywright','instead','airnovel'].includes(engine)) return 'plaintext';
@@ -63,9 +63,10 @@ function optionsFor(id,profile,session,exe){
 }
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
+  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id;
   const reader = webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
-    : scope.requireAdapt('services/original-engines/'+(id==='willadv'?'advhd':id)+'.cjs');
+    : scope.requireAdapt('services/original-engines/'+moduleId+'.cjs');
   // A DLL or an incomplete node file is only a hint. Validate in the worker
   // where Yarn already loads its project while computing the source list.
   if (id==='yarnspinner' && options?.discover && !reader.semanticScenes(dir,root,options).length) {

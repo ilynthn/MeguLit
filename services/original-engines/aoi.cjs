@@ -52,19 +52,50 @@ for(const [n,codes] of [
  [5,[0x20]],[6,[0x5a,0x5b]],
 ])for(const op of codes)arity.set(op,n);
 
-// Only a complete pair of one-page arms establishes this structure:
-// IF -> [NAME] TEXT+ CR -> GOTO -> [NAME] TEXT+ CR -> join. Immediate
-// targets use instruction byte offsets. SELECT arguments remain separate.
-function bindBranches(events){
+// Zero-based argument indices of explicit control-flow destinations. Unknown
+// destinations can bypass any assignment, even via a later backward jump.
+const jumpArg=new Map([
+ [0x15,0],[0x16,0],[0x18,0],[0x1a,1],[0x1c,1],[0x20,4],[0x22,1],[0x24,0],[0x25,0],[0x26,0],
+]);
+function bindFlow(events,targets,pending){
+ targets.sort((a,b)=>a-b);
+ function before(at){
+  let lo=0,hi=targets.length;
+  while(lo<hi){
+   const mid=(lo+hi)>>>1;
+   if(targets[mid]<at)lo=mid+1;
+   else hi=mid;
+  }
+  return lo;
+ }
+ // Keep the variable live. SET only supplies a default for the immediately
+ // following use, and only when no control path can skip that assignment.
+ for(const {dest,field,value,from,until} of pending){
+  if(before(from)===before(until))dest[field]=value;
+ }
+ // IF/ELSEIF -> ([NAME] TEXT+ CR)+ -> GOTO/SIL_GOTO -> pages -> join.
+ // The guard's own edge must be the only incoming jump into either arm.
  for(const [at,guard] of events){
-  if(guard.op!==0x1a)continue;
-  const first=events.get(guard.end),second=events.get(guard.target);
-  if(!first?.row||!second?.row)continue;
-  const skip=events.get(first.end);
-  if(skip?.op!==0x15||skip.end!==guard.target||skip.target!==second.end)continue;
+  if(guard.op!==0x1a&&guard.op!==0x1c)continue;
+  const left=[],right=[];
+  let cursor=guard.end;
+  while(events.get(cursor)?.row&&cursor<guard.target){
+   const page=events.get(cursor);
+   left.push(page.row);
+   cursor=page.end;
+  }
+  const skip=events.get(cursor);
+  if(!left.length||!skip||(skip.op!==0x15&&skip.op!==0x18)||skip.end!==guard.target)continue;
+  cursor=guard.target;
+  while(events.get(cursor)?.row&&cursor<skip.target){
+   const page=events.get(cursor);
+   right.push(page.row);
+   cursor=page.end;
+  }
+  if(!right.length||cursor!==skip.target||before(cursor)-before(guard.end)!==1)continue;
   const condition={at,expression:guard.expression,target:guard.target,targetKind:'byte',join:skip.target};
-  first.row.condition={...condition,arm:'fallthrough'};
-  second.row.condition={...condition,arm:'jump'};
+  for(const row of left)row.condition={...condition,arm:'fallthrough'};
+  for(const row of right)row.condition={...condition,arm:'jump'};
  }
 }
 
@@ -92,23 +123,34 @@ function eventScene(b,name,wide){
   }else if(flags&1)take(byte()*(wide?2:1));
   return null;
  }
- const events=new Map();
- let actor=null,actorAt=null,parts=[],options=[],first;
+ const events=new Map(),targets=[],pending=[],assigned=new Map();
+ let dynamic=false,actor=null,actorAt=null,parts=[],options=[],first,end;
+ function remember(dest,ref,until,field='defaultValue'){
+  if(assigned.has(ref))pending.push({dest,field,until,...assigned.get(ref)});
+ }
+ function slot(ref,start,until){
+  const item={start,end:start,ref};
+  remember(item,ref,until);
+  return item;
+ }
  function flush(commit){
   if(parts.length){
    const refs=[];
    let text='';
    for(const part of parts){
-    if(part.ref)refs.push({start:text.length,end:text.length,ref:part.ref});
+    if(part.ref)refs.push(slot(part.ref,text.length,end));
     else text+=part.text.replace(/\\n/g,'\n');
    }
-   if(text.trim()){
+   if(text.trim()||refs.length){
     out.message(first,text,actor?.text,null,{
+     ...(!text.trim()&&{kind:'template',...(actor?.text&&{speaker:actor.text})}),
      ...(actor?.ref&&{speakerRef:actor.ref}),
      ...(commit&&{pageControl:'CR'}),
      ...(refs.length&&{text,refs}),
     });
-    if(commit)events.set(actorAt??first,{end:p,row:model.records.at(-1)});
+    const row=model.records.at(-1);
+    if(actor?.ref)remember(row,actor.ref,end,'speakerDefault');
+    if(commit)events.set(actorAt??first,{end:p,row});
    }
    parts=[];
    actor=null;
@@ -116,6 +158,7 @@ function eventScene(b,name,wide){
   if(options.length){
    out.select(first,options);
    options=[];
+   assigned.clear();
   }
  }
  while(p<b.length){
@@ -127,13 +170,18 @@ function eventScene(b,name,wide){
   const args=[];
   let targetAt;
   for(let i=0;i<count;i++){
-   if((op===0x1a&&i===1)||(op===0x15&&i===0))targetAt=p;
+   if(i===jumpArg.get(op))targetAt=p;
    args.push(arg());
   }
-  if(targetAt!==undefined&&b[targetAt]===0x82){
-   const target=b.readInt32BE(targetAt+1);
-   if(op===0x15)events.set(pos,{op,target,end:p});
-   else if(b[pos+1]&7)events.set(pos,{op,target,end:p,expression:b.toString('hex',pos+1,targetAt)});
+  if(targetAt!==undefined){
+   if(b[targetAt]!==0x82)dynamic=true;
+   else{
+    const target=b.readInt32BE(targetAt+1);
+    targets.push(target);
+    if(op===0x15||op===0x18)events.set(pos,{op,target,end:p});
+    else if((op===0x1a||op===0x1c)&&(b[pos+1]&7))
+     events.set(pos,{op,target,end:p,expression:b.toString('hex',pos+1,targetAt)});
+   }
   }
   if((op!==2&&parts.length)||(op!==7&&options.length))flush(op===5);
   if(op!==2)actorAt=op===3?pos:null;
@@ -142,16 +190,27 @@ function eventScene(b,name,wide){
    if(!args[0])return null;
    if(!parts.length)first=pos;
    parts.push(args[0]);
+   end=p;
   }else if(op===7){
    // Only the second argument of SELECT is known to be display text.
    if(!options.length)first=pos;
    if(args[1]?.text)options.push({text:args[1].text});
+   else if(args[1]?.ref)options.push({text:'',refs:[slot(args[1].ref,0,p)]});
    actor=null;
   }else{
-   if(op===0x3c&&args[0]?.text)require('./semantic-rows.cjs').add(model,pos,'system',args[0].text);
+   if(op===0x3c&&(args[0]?.text||args[0]?.ref)){
+    const data=args[0];
+    require('./semantic-rows.cjs').add(model,pos,'system',data.text,data.ref?{refs:[slot(data.ref,0,p)]}:undefined);
+   }
    actor=null;
+   // String SETs are the only proved sources. Calls, writes, waits and
+   // page commits all end this straight-line region.
+   if(op===0x0a&&args[0]?.ref){
+    if(args[1]?.text)assigned.set(args[0].ref,{from:p,value:args[1].text});
+    else assigned.delete(args[0].ref);
+   }else assigned.clear();
    if(op===0x78){
-    bindBranches(events);
+    if(!dynamic)bindFlow(events,targets,pending);
     return model;
    }
   }
@@ -174,4 +233,4 @@ function semanticScenes(dir){
  }
  return scenes;
 }
-module.exports={engine,list,read,keyAt,VERSION_KEY,semanticSources:engine.sources,semanticScenes};
+module.exports={engine,list,read,keyAt,VERSION_KEY,semanticVersion:'aoi-flow-2',semanticSources:engine.sources,semanticScenes};

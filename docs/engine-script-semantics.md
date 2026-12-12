@@ -79,7 +79,7 @@
 |`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 复用 BCS 的 %text/%name 列，姓名列有歧义时只返正文，engine-s2-semantic、engine-s2-tanuki-name|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName、L/Tips、X/Jump 与 Select、%rbs/%dot/%co、Fungus JSON Say/Menu 和 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-native-commands、unity-fungus-events。仅证实单一本地目标|
-|SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 ANSI/UTF-16 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C，IF 1A/GOTO 15 验证两臂和汇合地址，选项投递地址仍未知，engine-s2-bytecode、engine-s2-aoi-branches|
+|SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C 与 SET 0A 默认值。IF/ELSEIF、GOTO/SIL_GOTO 仅绑定无额外入口的完整分支，选项目标未知。合成 MYA/MYU 见 engine-s2-bytecode、engine-s2-aoi-branches、engine-s2-aoi-controls|
 |Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 文名、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。engine-s2-bytecode、engine-s2-cyberworks，CASE 值非地址|
 |KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
 |AliceSoft System 3.x `alicesoft`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|SCO 逐指令读取 R 换行、A 等待、$ 标签与 ] 菜单、3.9 MSGI，目标需落在已验证的指令起点，engine-s1-alicesoft|
@@ -163,7 +163,7 @@
 |`bluegale`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|?|?|✓|?|—|?|BDT 的 $/% 标签与 indexwww.dat 字节校验，双引号正文、V 和 ! 名声、QP 两至三项选择，engine-s2-bluegale。未证跳转目标|
 |SystemC `interheart`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|FPK 或散装 SPT 的 1/7 消费 ACT_A_JA.PTR/TXD，ACT_A 的姓名、换行、***SS_ 提示及选项，engine-s2-interheart。无配音与目的地证据|
 |`seraph`|✓|?|?|?|?|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|SCN 43 内的 00 文本、14 换行、15 等待、17 翻页、18 语音，52 条件菜单，engine-s2-seraph。05 为字格宽度，菜单结束位置不作为选项目标|
-|`ism`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|?|?|—|?|ISM SCRIPT 的 33/45 入栈、2C MSG 消费姓名正文与音频、两种换行，20/21/24 相对跳转和 0F 表边界，engine-s2-ism。未消费常量不入流|
+|`ism`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|?|?|—|?|ISM SCRIPT 的 33/45 入栈、2C MSG 姓名正文与音频、两种换行，20/21/24 相对跳转和 0F SWITCH，engine-s2-ism、engine-s2-ism-controls 合成。只标注能确认汇合点的分支，开关表不充当菜单|
 |Corona / Solar2D `solar2d`|✓|△|✓|—|△|—|—|✓|—|—|△|△|—|△|✓|—|—|—|—|Corona Visual Novel Engine 的 drawdbox 和同实例 updatetext、script.get、setFillColor、fontSize，corona-vn-rows 和公开 scenes/newgameScene.lua。仅框尺寸，未读 resource.car|
 |Cocos2d `cocos`|✓|△|✓|✓|△|△|✓|✓|△|—|△|△|—|△|✓|✓|△|—|—|DreamAVG 的 Character、_、RichTextEx、Choice 和 storyJumpTo，dream-avg-rows 与公开 README 示例。语音归属限已证实的角色调用与存在的散装音频，尺寸为内容框|
 |`bruns`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|EENC/EENZ 顶层 a3:send-string、[$B名$K]、$N、wait-w、clear，engine-s2-bruns。动态实参、引述和注释不进入正文|
@@ -178,10 +178,11 @@
 |Unity PWAAT `pwaat`|✓|—|—|✓|—|—|—|△|△|—|△|—|—|△|—|—|△|—|—|MDT 0E 仅编号、03 调色板、0B/0C 帧数、1C 窗口状态、27 震动、02/07/0A/2D 点击、2E 清屏、20/2A/2C 消息与 35/36 跳转，unity-specialized-rows 合成包。分支没有菜单文字|
 |Unity Capcom MSG `capcom-msg`|△|—|—|—|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|GK1 消息中 0xffffff 后的 03/04 分页和 29 图标，GK2 只读共用的 32 位形式，unity-specialized-rows 合成包。拒读 16 位 E 指令|
 |Unity VGPrompter `vgprompter`|△|—|—|—|—|—|—|✓|✓|✓|—|—|—|△|△|—|—|—|—|Lines_ja 的标签、行号、方括号引用、TMP，unity-specialized-rows 合成包。显式离线只读资源，顺序、姓名和分支未证|
+|`ast`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|✓|?|—|?|ARC1/2 无扩展归档内 .adv 的 WINDOW NAME 与 SELECT TEXT，engine-s2-ast 的 CP932 和 UTF-8 合成脚本。未知命令切断姓名作用域，.scn、目标与位置未证|
+|Nitroplus (NPK) `nitro-npk`|✓|△|✓|?|△|✓|✓|?|✓|✓|?|?|✓|?|?|✓|△|—|?|SCRP 的 PREPCALLK、PREPCALL、GETK、GET、CALL、JMP/JZ 与 Print、SetChoice2、WaitChoice2，VOICE 多轨、RUBY、斜体和居中，engine-s2-npk 合成 NPK2/3。分支地址与选项顺序分开保存，不执行动态代码|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -194,7 +195,6 @@
 |KiriKiri `kirikiri-lang`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

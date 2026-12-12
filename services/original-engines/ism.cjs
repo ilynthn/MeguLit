@@ -48,7 +48,50 @@ function header(data){
  return {bytes:data.subarray(base),base,roots};
 }
 
-function program(bytes,roots){
+const padding=new Set([0,5,0x22,0x2b]);
+
+// Accept a JZ pair or SWITCH arms only if each consists of complete MSG
+// tuples and has a single entry. Every non-final arm must jump to the
+// same join. SWITCH is control flow, with no implied choice text.
+function branch(at,guard,instructions,targets,shared,base){
+ const arms=guard.cases?guard.cases.slice().sort((a,b)=>a.dest-b.dest):[
+  {dest:guard.next,arm:'fallthrough'},{dest:guard.dest,arm:'jump'},
+ ];
+ if(arms.length<2||arms[0].dest!==guard.next||!guard.cases&&targets.has(guard.next))return;
+ let join;
+ const rows=[],skips=[];
+ for(let i=0;i<arms.length;i++){
+  const {dest,arm,value}=arms[i];
+  if(shared.has(dest))return;
+  const stop=arms[i+1]?.dest??join;
+  if(stop<=dest)return;
+  let p=dest,n=0,count=0;
+  while(p<stop){
+   const ins=instructions.get(p);
+   if(!ins||p!==dest&&targets.has(p))return;
+   if(ins.op===0x20||ins.op===0x24){
+    join??=ins.dest;
+    if(join<=arms.at(-1).dest||ins.dest!==join||ins.next!==stop)return;
+    skips.push(p);
+   }else if(ins.ref!==undefined)n++;
+   else if(ins.op===0x2c&&n===3){
+    rows.push([p,{at:base+at,code:guard.op,arm,target:base+(guard.cases?dest:guard.dest),
+     targetKind:'byte',...(value!==undefined&&{value})}]);
+    count++;
+    n=0;
+   }else if(!padding.has(ins.op))return;
+   p=ins.next;
+  }
+  if(!count||n||p!==stop||i+1<arms.length&&skips.length!==i+1)return;
+ }
+ // Visiting proven arms in file order keeps their common continuation
+ // after all alternatives, even when the default case is stored last.
+ guard.linear=true;
+ for(const p of skips)instructions.get(p).linear=true;
+ for(const [p,condition] of rows)instructions.get(p).condition={...condition,join:base+join};
+}
+
+function program(bytes,roots,base){
  const instructions=new Map(),literals=new Map(),tables=[];
  let p=0,end=bytes.length;
  function u32(){const v=bytes.readUInt32LE(p);p+=4;return v;}
@@ -85,27 +128,38 @@ function program(bytes,roots){
   const marker=u32();
   check(marker===0xff000000||marker===0xfe000000&&length>0);
   const dense=marker===0xff000000;
-  ins.cases=[at+(u32()|0)];
-  if(dense)p+=4;
+  ins.cases=[{arm:'default',dest:at+(u32()|0)}];
+  const min=dense?u32():0;
   for(let i=dense?0:1;i<length;i++){
-   if(!dense)p+=4;
-   ins.cases.push(at+(u32()|0));
+   const value=dense?min+i:u32();
+   if(value>0xffffffff||!dense&&i>1&&ins.cases.at(-1).value>=value)ins.ambiguous=true;
+   ins.cases.push({arm:'case',value,dest:at+(u32()|0)});
   }
  }
  check(p===bytes.length);
- const targets=new Set(roots);
+ const targets=new Set(roots),shared=new Set();
+ for(const at of roots)check(instructions.has(at));
+ function target(at){
+  // An opcode-relative jump can terminate at code_end, including the
+  // boundary immediately before a switch table. The table isn't code.
+  check(at===end||instructions.has(at));
+  if(targets.has(at))shared.add(at);
+  targets.add(at);
+ }
  for(const ins of instructions.values()){
   if(ins.ref!==undefined)check(literals.has(ins.ref));
-  if(ins.dest!==undefined)targets.add(ins.dest);
-  if(ins.cases)for(const dest of ins.cases)targets.add(dest);
+  if(ins.dest!==undefined)target(ins.dest);
+  if(ins.cases)for(const {dest} of ins.cases)target(dest);
  }
- for(const at of targets)check(instructions.has(at));
+ for(const [at,ins] of instructions){
+  if(ins.op===0x21||ins.cases&&!ins.ambiguous)branch(at,ins,instructions,targets,shared,base);
+ }
  return {instructions,targets,literals};
 }
 
 function parse(data,name){
  const {bytes,base,roots}=header(data);
- const {instructions,targets,literals}=program(bytes,roots);
+ const {instructions,targets,literals}=program(bytes,roots,base);
  const seen=new Set(),model={name,records:[],choices:[]};
  const strings=new Map();
  function value(ref){
@@ -121,12 +175,13 @@ function parse(data,name){
   return strings.get(ref);
  }
  let remaining=16<<20;
- function message(at,stack){
+ function message(at,stack,condition){
   const [speaker,body,file]=stack.map(value);
   remaining-=speaker.length+body.length+file.length;
   check(remaining>=0);
   const fields=substitutions(body,/\\[nN]/g);
   if(!fields.text.trim())return;
+  if(condition)fields.condition=condition;
   if(speaker){
    fields.speaker=speaker;
    add(model,at+'.name','speaker-name','',{text:speaker});
@@ -153,13 +208,14 @@ function parse(data,name){
    seen.add(at);
    if(ins.ref!==undefined){
     if(stack.length<4)stack.push(ins.ref);
-   }else if(![0,5,0x22,0x2b].includes(ins.op)){
-    if(ins.op===0x2c&&stack.length===3)message(base+at,stack);
+   }else if(!padding.has(ins.op)){
+    if(ins.op===0x2c&&stack.length===3)message(base+at,stack,ins.condition);
     stack.length=0;
    }
    if(ins.op===0x25||ins.op===0x29)break;
+   if(ins.linear){at=ins.next;continue;}
    if(ins.cases){
-    for(const dest of ins.cases)roots.add(dest);
+    for(const {dest} of ins.cases)roots.add(dest);
     break;
    }
    if(ins.op===0x21)roots.add(ins.dest);
@@ -205,4 +261,4 @@ function semanticScenes(dir){
  }
  return out;
 }
-module.exports={semanticScenes,semanticSources:dir=>sources(dir).files};
+module.exports={semanticVersion:'ism-flow-2',semanticScenes,semanticSources:dir=>sources(dir).files};
