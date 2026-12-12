@@ -66,15 +66,26 @@ function lineAt(text,ends,offset){
  return line.includes('\ufffd')?'':line;
 }
 
-function parse(data){
- const lines=[],anchors=[],chunks=sections(data);
- if(!chunks)return {lines,anchors};
+function program(data){
+ const chunks=sections(data);
+ if(!chunks)return null;
  const read=tag=>{const {start,stop,seed}=chunks.get(tag);return decipher(data.subarray(start,stop),seed);};
- const text=read('cTEX'),code=read('cCOD'),ends=lineEnds(text);
- const add=offset=>{const line=lineAt(text,ends,offset);if(line)lines.push(line);};
+ const text=read('cTEX'),code=read('cCOD'),ends=lineEnds(text),instructions=[];
  for(let at=0;at<code.length;){
   const op=code.readUInt16LE(at),size=code.readUInt16LE(at+2);
-  if(size<4||size%4||size>code.length-at)return {lines:[],anchors};
+  if(size<4||size%4||size>code.length-at)return null;
+  instructions.push({op,size,at});
+  at+=size;
+ }
+ return {code,instructions,text,read,line:offset=>lineAt(text,ends,offset)};
+}
+
+function parse(data){
+ const lines=[],anchors=[],script=program(data);
+ if(!script)return {lines,anchors};
+ const {code,instructions}=script;
+ const add=offset=>{const line=script.line(offset);if(line)lines.push(line);};
+ for(const {op,size,at} of instructions){
   // Dialogue commands reference the body separately from names, flags and voice files.
   if(op===1&&size===12)add(code.readUInt32LE(at+8));
   if(op===2&&size===20)add(code.readUInt32LE(at+12));
@@ -82,9 +93,31 @@ function parse(data){
    add(code.readUInt32LE(at+12));
    add(code.readUInt32LE(at+20));
   }
-  at+=size;
  }
  return {lines,anchors};
 }
 
-module.exports={parse,MAX_SCENE_BYTES};
+function semanticSources(dir){
+ const garbro=require('./garbro.cjs'),path=require('node:path');
+ const files=[];
+ for(const f of garbro.archives(dir)){
+  if(/\.pk$/i.test(f)&&garbro.isIvoryScript(f))files.push(f,path.join(garbro.cacheDir(f),'done.json'));
+ }
+ return files;
+}
+function semanticScenes(dir){
+ const garbro=require('./garbro.cjs'),rows=require('./ivory-ntk-rows.cjs'),out=[];
+ // Never trigger an unpack, or treat the TXT member of a TXT/HPB pair
+ // as if it contained bytecode. Reuse the existing PK/IVORY cache policy.
+ for(const scene of garbro.withCached(()=>garbro.engine.scenes(dir))){
+  if(!scene.compiledIvory)continue;
+  try{
+   const script=program(scene.read());
+   if(!script)continue;
+   const model=rows.parse(script,scene.name);
+   if(model.records.length)out.push(model);
+  }catch{} // Bad record in one scene cannot provide labels for another.
+ }
+ return out;
+}
+module.exports={parse,MAX_SCENE_BYTES,semanticSources,semanticScenes};

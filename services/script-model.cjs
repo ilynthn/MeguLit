@@ -20,6 +20,7 @@ const scriptReaders=new Set([
   'air-was','godot-dialogic','escude','gss','azsys',
   'paz','tmrhiro',
   'bluegale','interheart','seraph','ism',
+  'bruns','hunex','rugp','sia','kogado','ivory-ntk',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
@@ -28,6 +29,12 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='adventurecreator'||engine==='gamecreator') return 'unity-assets';
   if (engine==='willarcg') return 'arcg';
   if (engine==='musica') return 'paz';
+  if (engine==='garbro' && exe) {
+    // Ivory is registered under the archive provider. Only its script.pk
+    // signature selects NTK, never an unrelated archive from the same tool.
+    const garbro=scope.requireAdapt('services/original-engines/garbro.cjs');
+    return garbro.archives(path.dirname(exe)).some(garbro.isIvoryScript)?'ivory-ntk':null;
+  }
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
   if (engine==='siglus') return 'siglus-pck';
