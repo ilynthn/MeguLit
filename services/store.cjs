@@ -174,6 +174,7 @@ function migrationState(db,file){
 function migrateStore(db,root){
   const brand=require('./brand-migration.cjs');let ok=true;
   db.exec(SCHEMA);
+  require('./game-metadata.cjs').migrate(db);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('novel_reading_sessions') WHERE name='bilingual'").get()) {
     db.exec('ALTER TABLE novel_reading_sessions ADD COLUMN bilingual INTEGER');
   }
