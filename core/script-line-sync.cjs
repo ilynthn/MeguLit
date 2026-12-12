@@ -98,7 +98,7 @@ function referenced(row) {
         }
         text+=source.slice(offsets[at],offsets[end-1]+1);
       }else text+=value;
-      refs.push({start,end:text.length,ref});
+      refs.push({...slot,start,end:text.length});
       at=end+tail.length;
     }
     function project(offset,right){
@@ -133,7 +133,10 @@ class ScriptLineSync {
         if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         if (row.refs?.length) {
-          if (isBody(row) || row.kind==='template') this.conditionals.push({match:referenced(row),position:start+row.index});
+          if (isBody(row) || row.kind==='template') {
+            const literals = key(row.text).length - row.refs.reduce((n,r) => n + key(row.text.slice(r.start,r.end)).length, 0);
+            this.conditionals.push({match:referenced(row),position:start+row.index,literals});
+          }
           continue;
         }
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
@@ -180,16 +183,27 @@ class ScriptLineSync {
     const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];
     const literal = next(preferBody ? exact?.filter(c => isBody(c.row)) : exact);
     if (literal) return literal;
-    let first = null, nonBody = null;
+    // A short template such as 「<name>」 can absorb an entire sentence.
+    // Prefer the most literal match, then the next occurrence in script order.
+    let first = null, ahead = null, nonBody = null, best = -1;
     for (const candidate of this.conditionals) {
+      const score = candidate.literals ?? Infinity;
+      if (score < best || (score === best && ahead)) continue;
       const row = candidate.match(observed,text);
       if (!row) continue;
       const hit = {row,position:candidate.position};
       if (preferBody && !isBody(row)) { nonBody ||= hit; continue; }
-      if (hit.position >= this.position) return hit;
-      first ||= hit;
+      if (score > best) {
+        first = hit;
+        ahead = null;
+        best = score;
+      }
+      if (hit.position >= this.position) {
+        if (score === Infinity) return hit;
+        ahead = hit;
+      }
     }
-    return first || next(exact) || nonBody || this.comments.get(observed) || null;
+    return ahead || first || next(exact) || nonBody || this.comments.get(observed) || null;
   }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
@@ -265,14 +279,23 @@ class ScriptLineSync {
 function scriptFields(row,gameRead) {
   if (!row) return null;
   const fields = {};
-  for (const key of ['id','text','kind','speaker','speakerId','speakerRef','voice','voiceOwner',
+  for (const key of ['id','text','kind','speaker','speakerId','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
     'colors','color','effects','ruby','readings','layout','window','page','pageControl',
-    'target','targetKind','choiceGroup','read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
+    'target','targetKind','choiceGroup','conditional','condition','enabledWhen',
+    'read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
+  // A reset value is not evidence of the player's choice. Only the observed
+  // expansion of this exact speaker slot can supply a missing display name.
+  if (row.refs?.length) {
+    fields.refs = row.refs.map(r => r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
+    const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
+    if (!row.speaker && observed) fields.speaker = observed.value;
+  }
   if (typeof gameRead === 'boolean') fields.read = gameRead;
   if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
   fields.size = row.size ?? row.layout?.size ?? 'unknown';
   fields.align = row.align ?? row.layout?.align ?? 'unknown';
-  fields.hiddenName = row.hiddenName ?? (row.speaker ? /^[?？]+$/u.test(row.speaker.trim()) : 'unknown');
+  fields.hiddenName = row.hiddenName ?? (typeof fields.speaker === 'string' && fields.speaker && fields.speaker !== 'unknown'
+    ? /^[?？]+$/u.test(fields.speaker.trim()) : 'unknown');
   const controls = [...(row.controls || [])];
   for (const m of (row.text || '').matchAll(/\n/g)) controls.push({at:m.index,type:'break'});
   fields.controls = controls.length ? controls.sort((a,b)=>a.at-b.at) : 'unknown';

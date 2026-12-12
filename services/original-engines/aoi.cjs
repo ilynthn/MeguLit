@@ -8,7 +8,7 @@
    AOIMY  "AOIMY01\0", i32be count at 8, index from 0x10 (name[0x10], u32be offset, u32be size); every byte XOR'd with
           a key made from its own file offset (keyAt)
    AOIMY  UTF-16 "AOIMY01\0", i32be count at 0x10, index from 0x18 (UTF-16 name[0x20], u32be offset, u32be size), plain
-   The script bytecode has no public description: the generic scan reads the text (半成品). Resources are *.vfs. */
+   The original index uses the generic scan. Semantic reading is limited to MYA/MYU core events. Resources are *.vfs. */
 const kit=require('./kit.cjs');
 const VERSION_KEY={4:0xad,5:0xad,6:0xb4,7:0xb4,10:0xb2,12:0xa5};
 function keyAt(offset){const o=offset>>>0,C=0x5cc8e9d7;
@@ -39,4 +39,102 @@ function list(file){const sz=kit.size(file);if(sz<0x20)return null;const h=kit.r
  return null;}
 function read(file,e){const b=Buffer.from(kit.readAt(file,e.offset,e.size));if(e.key!==undefined)for(let i=0;i<b.length;i++)b[i]^=e.key;else if(e.byOffset)for(let i=0;i<b.length;i++)b[i]^=keyAt(e.offset+i);return b;}
 const engine=kit.engine({id:'aoi',hint:'*.box（AOIB / AOIMY）',archives:{name:/\.box$/i,list,read,sort:false},parse:buf=>({lines:kit.decodeRuns(buf),anchors:[]}),test:()=>false});
-module.exports={engine,list,read,keyAt,VERSION_KEY};
+// MYA/MYU (Lite0812's Aoi format notes). Parse each argument, including
+// arguments for resources, so a string literal cannot start a new opcode.
+// Only known core commands are accepted. Game-specific extensions differ.
+const arity=new Map();
+for(const [n,codes] of [
+ [0,[0,5,0x11,0x17,0x2b,0x42,0x46,0x78,0x7a]],
+ [1,[2,0x15,0x16,0x18,0x24,0x25,0x26,0x2a,0x33,0x34,0x3c,0x41,0x45,0x49,0x4f,0x6b,0x70]],
+ [2,[0x0a,0x1a,0x1c,0x22,0x32,0x4c,0x4d,0x56,0x57,0x5e,0x5f,0x6e,0x72]],
+ [3,[0x0b,0x0c,0x0d,0x0e,0x0f,0x2e]],
+ [4,[7,0x30,0x52,0x53,0x62,0x63,0x66,0x67]],
+ [5,[0x20]],[6,[0x5a,0x5b]],
+])for(const op of codes)arity.set(op,n);
+
+function eventScene(b,name,wide){
+ const decoder=new TextDecoder(wide?'utf-16le':'shift_jis',{fatal:true});
+ const out=require('./scenario-events.cjs').scenario(name),{model}=out.result();
+ let p=0;
+ function take(n){
+  const start=p;
+  p+=n;
+  if(p>b.length)throw new RangeError();
+  return start;
+ }
+ function byte(){return b[take(1)];}
+ function arg(){
+  const flags=byte(),literal=(flags&0x80)!==0;
+  if(flags&2){
+   take(literal?4:2);
+   if(flags&1)while(b[take(3)]&1){}
+  }else if(flags&4)take(literal?1:2);
+  else if(flags&8){
+   if(!literal)return {ref:flags.toString(16)+':'+b.readUInt16BE(take(2))};
+   const from=take(byte()*(wide?2:1));
+   return {text:decoder.decode(b.subarray(from,p))};
+  }else if(flags&1)take(byte()*(wide?2:1));
+  return null;
+ }
+ let actor=null,parts=[],options=[],first;
+ function flush(commit){
+  if(parts.length){
+   const refs=[];
+   let text='';
+   for(const part of parts){
+    if(part.ref)refs.push({start:text.length,end:text.length,ref:part.ref});
+    else text+=part.text.replace(/\\n/g,'\n');
+   }
+   if(text.trim())out.message(first,text,actor?.text,null,{
+    ...(actor?.ref&&{speakerRef:actor.ref}),
+    ...(commit&&{pageControl:'CR'}),
+    ...(refs.length&&{text,refs}),
+   });
+   parts=[];
+   actor=null;
+  }
+  if(options.length){
+   out.select(first,options);
+   options=[];
+  }
+ }
+ while(p<b.length){
+  const pos=p,op=byte(),count=op===3?(wide?3:2):arity.get(op);
+  if(count===undefined)return null;
+  const args=Array.from({length:count},arg);
+  if((op!==2&&parts.length)||(op!==7&&options.length))flush(op===5);
+  if(op===3)actor=args[0]; // Additional NAME arguments are not character IDs.
+  else if(op===2){
+   if(!args[0])return null;
+   if(!parts.length)first=pos;
+   parts.push(args[0]);
+  }else if(op===7){
+   // Only the second argument of SELECT is known to be display text.
+   if(!options.length)first=pos;
+   if(args[1]?.text)options.push({text:args[1].text});
+   actor=null;
+  }else{
+   if(op===0x3c&&args[0]?.text)require('./semantic-rows.cjs').add(model,pos,'system',args[0].text);
+   actor=null;
+   if(op===0x78)return model;
+  }
+ }
+ return null; // No EXIT. A partial instruction sequence is not a script.
+}
+
+function semanticScenes(dir){
+ const scenes=[];
+ for(const file of engine.sources(dir)){
+  for(const entry of list(file)||[]){
+   if(entry.key!==undefined||!/\.(?:txt|mya|myu)$/i.test(entry.name))continue;
+   try{
+    const scene=eventScene(read(file,entry),require('node:path').basename(file)+'/'+entry.name,!entry.byOffset);
+    if(scene?.records.length)scenes.push(scene);
+   }catch(err){
+    if(!(err instanceof RangeError)&&err.code!=='ERR_ENCODING_INVALID_ENCODED_DATA')throw err;
+   }
+  }
+ }
+ return scenes;
+}
+module.exports={engine,list,read,keyAt,VERSION_KEY,semanticSources:engine.sources,semanticScenes};

@@ -15,7 +15,7 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。refs 保留变量插槽，观察到具体姓名后才有非零宽度
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、动态姓名真实赋值和播放结果
 
 ## 逐读取器证据
@@ -79,10 +79,12 @@
 |`glib2`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 中的 BCS/GMS 表行、类型 3 和唯一 %text 列，engine-s2-semantic，未推断说话人|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName/%rbs/%dot/%co、Fungus JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-fungus-events。只解析本地引用，不把音效当配音|
+|SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 ANSI/UTF-16 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C，姓名和正文变量保留引用，engine-s2-bytecode|
+|Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|?|?|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 记录、姓名、FFFF 二进制 ruby，a 的 M#N 43/46 配音、61 清屏、17/21 选择组。CASE 值不是跳转地址，engine-s2-bytecode|
+|KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AliceSoft System 3/4 `alicesoft`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|SystemAoi `aoi`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -96,7 +98,6 @@
 |Cocos2d `cocos`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`construct`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Cyberworks (C,system) `cyberworks`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`decker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`defold`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Macromedia Director `director`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -120,7 +121,6 @@
 |`ism`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Ivory `ivory-ntk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |libGDX `java`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|KID Engine `kid`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-cx`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-dump`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-ks`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

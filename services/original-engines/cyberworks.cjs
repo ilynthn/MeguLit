@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const kit=require('./kit.cjs'),scan=require('./archive-scan.cjs');
+const {scenario}=require('./scenario-events.cjs');
+const engine=scan.ENGINES.cyberworks;
+
+// The A0 dialect uses a length-prefixed S record and an optional 32-bit
+// mask. Its binary ruby gives two counts of double-byte characters, reading
+// first, then base. Build spans at the actual occurrence while decoding.
+function segment(data,decoder,keyed){
+ if(keyed&&data.length>=4&&data.readUInt32LE(0)<=255)data=kit.xor(data.subarray(4),data[0]);
+ const ruby=[],readings=[];
+ let text='',at=0;
+ while(at<data.length){
+  const p=keyed?data.indexOf(marker,at):-1;
+  if(p<0){text+=decoder.decode(data.subarray(at));break;}
+  text+=decoder.decode(data.subarray(at,p));
+  const mid=p+3+2*data[p+2];
+  if(mid>=data.length||!data[p+2]||!data[mid])return null;
+  const end=mid+1+2*data[mid];
+  if(end>data.length)return null;
+  const reading=decoder.decode(data.subarray(p+3,mid)),base=decoder.decode(data.subarray(mid+1,end));
+  ruby.push([base,reading]);
+  readings.push({start:text.length,end:text.length+base.length,reading});
+  text+=base;
+  at=end;
+ }
+ text=text.replace(/\0$/,'');
+ return text.includes('\0')?null:{text,...(ruby.length&&{ruby,readings})};
+}
+const marker=Buffer.from([255,255]);
+
+function append(line,part){
+ if(line.text)line.text+='\n';
+ if(part.ruby){
+  const offset=line.text.length;
+  (line.ruby??=[]).push(...part.ruby);
+  (line.readings??=[]).push(...part.readings.map(r=>({...r,start:r.start+offset,end:r.end+offset})));
+ }
+ line.text+=part.text;
+}
+
+// In the A dialect M#N is a command. S bytes inside a command payload
+// (e.g. opcode 60) are not S records. N is literal, A is a reference.
+const menus=new Map([[17,19],[21,23],[40,42],[91,93]]);
+function interpret(b,name,keyed){
+ const out=scenario(name),decoder=new TextDecoder('shift_jis',{fatal:true});
+ let page=null,actor='',voice=null,menu=null;
+ function flush(clear=false){
+  if(!page)return;
+  const {pos,...fields}=page;
+  if(clear)fields.controls=[{at:page.text.length,type:'clear'}];
+  out.message(pos,page.text,actor,voice,fields);
+  page=null;actor='';voice=null;
+ }
+ for(let pos=0;pos<b.length;){
+  if(pos+4>b.length)return null;
+  const start=pos,n=b.readUInt32LE(pos);
+  pos+=4;
+  if(!n)continue;
+  if(pos+n>b.length)return null;
+  const data=b.subarray(pos,pos+n);
+  pos+=n;
+  if(data[0]===0x53){
+   const part=segment(data.subarray(1),decoder,keyed);
+   if(!part)return null;
+   if(menu){
+    if(!menu.options.length)return null;
+    append(menu.options.at(-1),part);
+   }else{
+    const who=/^【([^】]+)】$/.exec(part.text);
+    if(who){
+     flush();
+     actor=who[1];
+    }else{
+     page??={pos:start,text:''};
+     append(page,part);
+    }
+   }
+   continue;
+  }
+  const command=!keyed&&n>=7&&data.toString('latin1',0,3)==='M#N'?data.readUInt32LE(3):null;
+  flush(command===61);
+  function literal(index){
+   const p=7+index*5;
+   return p+5<=n&&data[p]===0x4e?data.readInt32LE(p+1):null;
+  }
+  if(command===43||command===46){
+   const id=literal(0);
+   voice=id!=null&&id>=0?String(id):null;
+   continue;
+  }
+  actor='';voice=null;
+  if(menus.has(command)){
+   if(menu)return null;
+   menu={start,op:command,options:[]};
+  }else if(menu){
+   if(command===menu.op+1){
+    const selection=literal(0);
+    if(selection===null)return null;
+    // CASE values are not verified destination addresses.
+    menu.options.push({selection,text:''});
+   }else if(command===menus.get(menu.op)){
+    const count=literal(menu.op===17||menu.op===40?1:0);
+    if(count!==menu.options.length||menu.options.some(o=>!o.text))return null;
+    out.select(menu.start,menu.options);
+    menu=null;
+   }else return null;
+  }
+ }
+ flush();
+ return menu?null:out.result().model;
+}
+
+function semanticScenes(dir){
+ const out=[];
+ for(const s of engine.scenes(dir)){
+  if(!/\.a0?$/i.test(s.name))continue;
+  try{
+   const model=interpret(s.read(),s.name,/\.a0$/i.test(s.name));
+   if(model?.records.length)out.push(model);
+  }catch(err){if(err.code!=='ERR_ENCODING_INVALID_ENCODED_DATA')throw err;}
+ }
+ return out;
+}
+function semanticSources(dir){
+ const files=engine.sources(dir);
+ return [...new Set(files.flatMap(f=>[f,scan.cwTocOf(f)?.toc].filter(Boolean)))];
+}
+module.exports={semanticScenes,semanticSources};

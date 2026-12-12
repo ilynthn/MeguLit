@@ -173,3 +173,19 @@ test('Utage attaches only the current engine read flag to a matched script row',
  assert.deepEqual(lines.map(m=>m.hookScriptFields?.read),[true,'unknown',false]);
  assert.ok(model[0].records.every(row=>row.read===undefined));
 });
+
+test('when name slots overlap, prefer the most literal text and break ties by script order',()=>{
+ const make=(index,text,start)=>({kind:'dialogue',index,text,speakerRef:'name',refs:[{start,end:start,ref:'name'}]});
+ const broad=make(0,'「」',1),first=make(1,'「あの、さん？」',4),second=make(3,first.text,4);
+ const sync=new ScriptLineSync([{records:[broad,first,{index:2,kind:'narration',text:'また朝が来た。'},second]}]);
+ const text='「あの、白川 春さん？」';
+ const line=sync.observe(text);
+ assert.equal(line.index,1);
+ assert.equal(scriptFields(line).speaker,'白川 春');
+ assert.equal(scriptFields(line).refs[0].value,'白川 春');
+ assert.equal(scriptFields(sync.observe('「あの、？？？さん？」')).hiddenName,true);
+ sync.observe('また朝が来た。');
+ assert.equal(sync.observe(text).index,3);
+ assert.equal(sync.observe('「夏」').index,0);
+ assert.equal(first.refs[0].end,4);
+});
