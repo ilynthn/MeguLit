@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Source statements and compiled AST nodes feed the same track and display model.
 mod compiled;
+mod fields;
+mod logical;
 mod source;
+mod text_fields;
 mod window;
 
 use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, RubySpan, Script};
@@ -15,14 +18,25 @@ struct Say {
     text: String,
     id: String,
     original: String,
+    original_who: Option<String>,
+    args: fields::Args,
+    audio: Option<fields::Voice>,
+}
+
+struct Arm {
+    label: String,
+    target: Option<String>,
+    condition: Option<String>,
+    selection: Option<u64>,
 }
 
 enum Event {
     Say(Say),
-    Menu(usize, Vec<(String, Option<String>)>, bool),
+    Menu(usize, Vec<Arm>, bool, Option<String>),
     Comment(usize, String),
-    Voice(String),
+    Voice(Option<fields::Voice>),
     Boundary,
+    EnterIf,
     NvlClear,
 }
 
@@ -36,6 +50,8 @@ fn menu_visibility(condition: &str) -> Option<bool> {
 
 #[derive(Default)]
 struct Document {
+    rich:bool,
+    declarations:fields::Cast,
     windows: HashMap<String, Option<bool>>,
     events: Vec<Event>,
     cast: HashMap<String, Option<String>>,
@@ -45,6 +61,10 @@ struct Document {
 
 impl Document {
     fn character(&mut self,key:&str,expr:&str) {
+        if self.rich {
+            if let Some(args)=fields::character(expr) { self.declarations.insert(key.into(),args); }
+            else { self.declarations.remove(key); }
+        }
         if let Some(name)=source::character(expr) {
             self.cast.insert(key.into(),name);
             let mut mode=Some(false);
@@ -95,12 +115,16 @@ fn add_style(line:&mut Line, key:&str, start:usize, end:usize, value:&str) {
     line.effects.push(crate::model::Effect {start,end,kind:kind.into(),value:value.into()});
 }
 
-fn txt(mut rest: &str) -> Option<Line> {
+#[cfg(test)]
+fn txt(rest:&str) -> Option<Line> { display(rest,false) }
+
+fn display(mut rest: &str, fields:bool) -> Option<Line> {
     let mut line = Line::default();
     let mut colors = Vec::new();
     let mut color_start = 0;
     let mut styles: Vec<(&str,usize,&str)> = Vec::new();
     let mut ruby = None;
+    let mut ruby_end = None;
     let mut units = 0;
     'display: while !rest.is_empty() {
         for (escaped, literal) in [("[[", '['), ("{{", '{')] {
@@ -111,9 +135,26 @@ fn txt(mut rest: &str) -> Option<Line> {
                 continue 'display;
             }
         }
-        if rest.starts_with('[') { return None; } // Runtime interpolation.
+        if rest.starts_with('[') {
+            if !fields {return None;}
+            rest=text_fields::reference(&mut line,units,rest)?;
+            continue;
+        }
+        if fields && rest.starts_with('【') {
+            if let Some(after)=text_fields::brackets(&mut line,&mut units,rest) {
+                rest=after;
+                continue;
+            }
+        }
         if let Some((tag, after)) = rest.strip_prefix('{').and_then(|s| s.split_once('}')) {
             rest = after;
+            if fields {
+                if tag=="done" {line.backlog=Some(false);break;}
+                // Only a standalone {clear} in monologue mode is an NVL
+                // command. The source lexer or compiled AST emits it.
+                if tag=="clear" {continue;}
+                if text_fields::control(&mut line,&mut units,tag) {continue;}
+            }
             match tag {
                 "w" | "p" | "nw" | "fast" | "clear" => {
                     let kind = match tag { "w" => "wait", "p" => "page", "nw" => "noWait", _ => tag };
@@ -127,11 +168,26 @@ fn txt(mut rest: &str) -> Option<Line> {
                         add_style(&mut line, key, start, units, value);
                     }
                 }
-                "rb" => ruby = Some((line.text.len(), units)),
+                "rb" => {ruby = Some((line.text.len(), units, line.refs.len())); ruby_end=None;},
+                "/rb" if fields => ruby_end=Some(units),
                 "rt" | "art" => {
                     let close = if tag == "rt" { "{/rt}" } else { "{/art}" };
                     let (reading, tail) = rest.split_once(close)?;
-                    if let Some((byte, start)) = ruby.take() {
+                    if fields {
+                        // A reference has unknown width. A reading for
+                        // it must not attach to an adjacent literal.
+                        let mark=match ruby.take() {
+                            Some((byte,start,count)) if ruby_end.is_none_or(|end|end==units)=>
+                                (count==line.refs.len()).then_some((byte,start)),
+                            _ if line.refs.last().is_some_and(|r|r.end==units)=>None,
+                            _=>line.text.char_indices().next_back().filter(|(_,c)|*c!='\n')
+                                .map(|(b,c)|(b,units-c.len_utf16())),
+                        };
+                        if let Some((byte,start))=mark {
+                            let base=line.text[byte..].to_owned();
+                            text_fields::ruby(&mut line,start,&base,reading);
+                        }
+                    } else if let Some((byte, start,_)) = ruby.take() {
                         line.ruby.push([line.text[byte..].into(), reading.into()]);
                         line.readings.push(RubySpan { start, end: units, reading: reading.into() });
                     }
@@ -162,7 +218,14 @@ fn txt(mut rest: &str) -> Option<Line> {
         }
     }
     for (key,start,value) in styles { add_style(&mut line,key,start,units,value); }
-    (!line.text.trim().is_empty()).then_some(line)
+    (!line.text.trim().is_empty() || !line.refs.is_empty()).then_some(line)
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+struct Details {
+    who:String,
+    voice:Option<fields::Voice>,
+    args:fields::Args,
 }
 
 #[derive(Default)]
@@ -170,23 +233,42 @@ struct Track {
     ids: HashMap<String, Option<String>>,
     pairs: HashMap<(String, String), Option<String>>,
     sources: HashMap<(String, String), Option<String>>,
+    id_details: HashMap<String,Option<Details>>,
+    pair_details: HashMap<(String,String),Option<Details>>,
 }
 
-fn remember<K: std::hash::Hash + Eq>(map: &mut HashMap<K, Option<String>>, key: K, text: &str) {
-    let value = map.entry(key).or_insert_with(|| Some(text.into()));
-    if value.as_deref() != Some(text) { *value = None; }
+fn remember<K: std::hash::Hash + Eq, V:Clone+PartialEq>(map: &mut HashMap<K, Option<V>>, key: K, item: &V) {
+    let value = map.entry(key).or_insert_with(|| Some(item.clone()));
+    if value.as_ref()!=Some(item) { *value = None; }
 }
 
 impl Track {
-    fn put(&mut self, s: Say) {
-        if !s.id.is_empty() { remember(&mut self.ids, s.id, &s.text); }
-        if !s.original.is_empty() { remember(&mut self.pairs, (s.who, s.original), &s.text); }
-    }
-    fn put_renamed(&mut self, s: &Say) {
-        if !s.original.is_empty() {
-            remember(&mut self.sources, (s.who.clone(), s.original.clone()), &s.id);
+    fn put(&mut self, s: Say, rich:bool) {
+        // A translation unit may supply its own character and voice.
+        // Keep conflicting metadata unknown without losing a unique text.
+        let original_who=s.original_who.unwrap_or_else(||s.who.clone());
+        if rich {
+            let details=Details {who:s.who,voice:s.audio,args:s.args};
+            if !s.id.is_empty() {remember(&mut self.id_details,s.id.clone(),&details);}
+            if !s.original.is_empty() {remember(&mut self.pair_details,(original_who.clone(),s.original.clone()),&details);}
         }
-        self.put(s.clone());
+        if !s.id.is_empty() { remember(&mut self.ids, s.id, &s.text); }
+        if !s.original.is_empty() { remember(&mut self.pairs, (original_who, s.original), &s.text); }
+    }
+    fn details(&self,s:&Say,text:&str)->Option<&Details> {
+        if self.ids.get(&s.id).and_then(Option::as_deref)==Some(text) {
+            return self.id_details.get(&s.id)?.as_ref();
+        }
+        let pair=(s.who.clone(),s.text.clone());
+        if self.pairs.get(&pair)?.as_deref()!=Some(text) {return None;}
+        self.pair_details.get(&pair)?.as_ref()
+    }
+    fn put_renamed(&mut self, s: &Say, rich:bool) {
+        if !s.original.is_empty() {
+            let who=s.original_who.as_ref().unwrap_or(&s.who);
+            remember(&mut self.sources, (who.clone(), s.original.clone()), &s.id);
+        }
+        self.put(s.clone(),rich);
     }
     fn renamed(&self, s: &Say) -> Option<&str> {
         let key = (s.who.clone(), s.text.clone());
@@ -206,7 +288,9 @@ type Strings = BTreeMap<String, HashMap<String, String>>;
 type Tracks = BTreeMap<String, Track>;
 
 fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, strings: &Strings,
-         cast: &HashMap<String, Option<String>>,gui:&window::Gui,windows:&HashMap<String,Option<bool>>) -> Option<Script> {
+         cast: &HashMap<String, Option<String>>,gui:&window::Gui,windows:&HashMap<String,Option<bool>>,
+    fields:bool,declarations:&fields::Cast) -> Option<Script> {
+    let txt=|s:&str|display(s,fields);
     let ja = tracks.get("ja");
     let mut total = 0;
     let mut kana = 0;
@@ -222,11 +306,15 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     let mut voice = None;
     let mut after = -1;
     let mut nvl_empty=false;
+    let mut previous=None;
     for event in events {
         match event {
-            Event::Voice(s) => voice = Some(s),
-            Event::Boundary => {voice = None;nvl_empty=false;}
-            Event::NvlClear => nvl_empty=true,
+            Event::Voice(s) => voice=s,
+            Event::Boundary => {voice = None;nvl_empty=false;previous=None;}
+            // An immediately preceding Say dominates the first arm. This
+            // does not imply anything about the last speaker at the join.
+            Event::EnterIf => {voice=None;nvl_empty=false;}
+            Event::NvlClear => {nvl_empty=true;previous=None;}
             Event::Comment(at, text) => {
                 script.lines.push(Line {
                     id: format!("{name}#{at}:comment"), index: script.lines.len() as u32,
@@ -234,21 +322,47 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 });
             }
             Event::Say(s) => {
-                let key=if s.who.is_empty() {"narrator"} else {&s.who};
-                let mode=windows.get(key).copied().unwrap_or_else(|| (key=="narrator" || key.starts_with('=')).then_some(false));
-                let layout=mode.filter(|&nvl| !nvl || nvl_empty)
-                    .and_then(|nvl|gui.layout(nvl,cast.get(key)==Some(&None)));
-                if mode!=Some(false) {nvl_empty=false;}
-                let audio = voice.take();
+                let base_audio=voice.take();
                 let jp = if base_jp { Some(s.text.as_str()) } else {
                     ja.and_then(|t| t.get(&s)).or_else(|| renamed_ja.renamed(&s))
                 };
-                let Some(mut line) = jp.and_then(txt) else { continue; };
+                let localized=fields && !base_jp;
+                let details=if localized {
+                    let track=ja.filter(|t|t.get(&s).is_some()).unwrap_or(renamed_ja);
+                    jp.and_then(|text|track.details(&s,text))
+                } else {None};
+                // Conflicting translations may agree on their text but not
+                // on the speaker or audio. Do not fall back to the base tag.
+                let ambiguous=localized && details.is_none();
+                let audio=if localized {details.and_then(|d|d.voice.clone())} else {base_audio};
+                let who=details.map_or(s.who.as_str(),|d|&d.who);
+                let args=details.map_or(&s.args,|d|&d.args);
+                if fields {
+                    let extend=who=="extend" && !declarations.contains_key("extend");
+                    previous=jp.filter(|_|!ambiguous)
+                        .and_then(|text|fields::Delivery::next(previous.take(),who,text,args,extend));
+                    if jp.is_none() {continue;}
+                }
+                let missing_origin=fields && previous.is_none();
+                let who=if missing_origin {"?"} else {previous.as_ref().map_or(who,|d|&d.who)};
+                let key=if who.is_empty() {"narrator"} else {who};
+                let actor=declarations.get(if who.starts_with('=') {"name_only"} else {key});
+                let properties=previous.as_ref().and_then(|d|fields::properties(actor,&d.args));
+                let attrs=properties.as_deref();
+                let text=previous.as_ref().map(|d|d.text.as_str()).or(jp);
+                let mode=windows.get(key).copied().unwrap_or_else(|| (key=="narrator" || key.starts_with('=')).then_some(false));
+                let layout=mode.filter(|&nvl| !nvl || nvl_empty)
+                    .and_then(|nvl|gui.layout(nvl,cast.get(key)==Some(&None)));
+                let cleared=nvl_empty;
+                if mode!=Some(false) {nvl_empty=false;}
+                let Some(mut line) = text.and_then(|body|txt(&fields::affixes(body,attrs,false))) else { continue; };
                 line.layout=layout;
                 line.window=mode.map(|nvl| crate::model::MessageWindow {
                     kind:Some(if nvl {"nvl"} else {"adv"}.into()), ..Default::default()
                 });
-                if !s.who.is_empty() && !s.who.starts_with('=') { line.speaker_id=Some(s.who.clone()); }
+                if !who.is_empty() && !who.starts_with('=') && (!fields || source::ident(who)) {
+                    line.speaker_id=Some(who.to_owned());
+                }
                 if jp != Some(&s.text) {
                     if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }
                 }
@@ -256,25 +370,67 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                     if tag == "ja" { continue; }
                     if let Some(alt) = track.get(&s).and_then(txt) { line.langs.insert(tag.clone(), alt.text); }
                 }
-                let speaker = cast.get(&s.who);
-                let narration = s.who.is_empty() || speaker == Some(&None);
-                let raw_name = speaker.and_then(|v| v.as_deref()).or_else(|| s.who.strip_prefix('='));
-                line.speaker = raw_name.and_then(txt).map(|r| if base_jp { r.text } else {
-                    japanese(&r.text).unwrap_or(&r.text).to_owned()
+                let speaker=cast.get(who);
+                let label=speaker.and_then(|v|v.as_deref()).or_else(||who.strip_prefix('='));
+                let declared=attrs.filter(|_|!who.starts_with('=')).and_then(|a|a.get("name"));
+                let supplied=declared.and_then(|name|fields::literal(name));
+                let raw_name=if declared.is_some() {supplied.as_deref()} else {label};
+                let name_line=raw_name.and_then(|name| {
+                    let name=if fields && !base_jp {japanese(name).unwrap_or(name)} else {name};
+                    txt(&fields::affixes(name,attrs,true))
+                }).filter(|r|r.refs.is_empty());
+                let name_color=name_line.as_ref().and_then(|r|match r.colors.as_slice() {
+                    [span] if span.start==0 && span.end==r.text.encode_utf16().count()=>Some(span.color.clone()),
+                    _=>None,
                 });
-                line.kind = Some(if narration { Kind::Narration } else { Kind::Dialogue });
+                line.speaker=name_line.map(|r|if base_jp || fields {r.text}
+                    else {japanese(&r.text).unwrap_or(&r.text).to_owned()});
+                let narration=declared.map_or_else(||
+                    who.is_empty() || speaker==Some(&None) || (fields && who=="narrator" && speaker.is_none()),
+                    |name|name=="None");
+                line.kind=Some(if narration {Kind::Narration}else{Kind::Dialogue});
                 line.index = script.lines.len() as u32;
-                line.voice = audio;
+                let tagged=audio.as_ref().is_some_and(|v|v.1);
+                line.voice = audio.map(|v|v.0);
+                if fields {
+                    fields::apply(&mut line,key,actor.is_some(),attrs);
+                    if name_color.is_some() && line.speaker.is_some() {line.speaker_color=name_color;}
+                    if args.get("_call_done").is_some_and(|v|v=="False") {line.backlog=Some(false);}
+                    if cleared && line.window.as_ref().and_then(|w|w.kind.as_deref())==Some("nvl") {
+                        line.page=true;
+                        line.controls.insert(0,crate::model::Control::new(0,"clear"));
+                    }
+                    if !tagged {line.voice_owner=None;}
+                    if missing_origin {
+                        line.speaker_id=None;
+                        line.kind=Some(Kind::Unknown);
+                    }
+                }
                 line.id = format!("{name}#{}:{}", s.at, line.index);
                 after = line.index as i64;
                 script.lines.push(line);
             }
-            Event::Menu(at, items, mut partial) => {
+            Event::Menu(at,items,mut partial,menu_set) => {
                 voice = None;
-                let options: Vec<_> = items.into_iter().filter_map(|(raw, target)| {
+                previous=None;
+                partial|=menu_set.is_some();
+                let options: Vec<_> = items.into_iter().filter_map(|Arm{label:raw,target,condition,selection}| {
                     let primary = if base_jp { Some(raw.as_str()) } else { japanese(&raw) };
                     let Some(label) = primary.and_then(txt) else { partial = true; return None; };
-                    let mut option = ChoiceOption { text: label.text, target, ..Default::default() };
+                    if !label.refs.is_empty() {partial=true;return None;}
+                    let mut option = ChoiceOption {text:label.text,target,..Default::default()};
+                    if fields {
+                        option.target_kind=option.target.as_ref().map(|_|"label");
+                        option.conditional=condition.is_some() || menu_set.is_some();
+                        option.selection=selection;
+                        option.set_expression=menu_set.clone().filter(|s|s!="?");
+                        option.condition=condition.filter(|s|s!="?");
+                        option.colors=label.colors;
+                        option.effects=label.effects;
+                        option.controls=label.controls;
+                        option.readings=label.readings;
+                        option.ruby=label.ruby;
+                    }
                     for (tag, map) in strings {
                         if tag == "ja" { continue; }
                         if let Some(s) = map.get(&raw).and_then(|v| txt(v)) { option.langs.insert(tag.clone(), s.text); }
@@ -290,9 +446,18 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
     script.lines.iter().any(|r| matches!(r.kind, Some(Kind::Dialogue | Kind::Narration))).then_some(script)
 }
 
-pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
+pub fn parse(input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
+    parse_mode(input,false)
+}
+
+pub fn parse_fields(input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
+    parse_mode(input,true)
+}
+
+fn parse_mode(mut input: impl BufRead, fields:bool) -> Result<Vec<Script>, Box<dyn std::error::Error>> {
     let mut files = BTreeMap::new();
     let mut cast = HashMap::new();
+    let mut people=fields::Cast::new();
     let mut tracks: HashMap<String, Tracks> = HashMap::new();
     let mut renamed_ja = Track::default();
     let mut strings = Strings::new();
@@ -302,19 +467,19 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
         let path = String::from_utf8(crate::frame::read(&mut input)?)?;
         let data = crate::frame::read(&mut input)?;
         let (name, doc) = if path.ends_with(".rpyc") {
-            let Ok(doc) = compiled::document(&data) else { continue };
+            let Ok(doc) = compiled::document(&data,fields) else { continue };
             (path.trim_end_matches('c'), doc)
         } else {
             let text=crate::text::decode(&data);
             if !path.starts_with("tl/") {gui.read(&text);}
-            (path.as_str(), source::document(&text))
+            (path.as_str(), source::document(&text,fields))
         };
         let mirror = name.strip_prefix("tl/").and_then(|p| p.split_once('/'));
         let base = mirror.map(|(_, p)| p).unwrap_or(name);
         for (lang, say) in doc.translations {
             if let Some(tag) = locale(&lang) {
-                if tag == "ja" { renamed_ja.put_renamed(&say); }
-                tracks.entry(base.into()).or_default().entry(tag.into()).or_default().put(say);
+                if tag == "ja" { renamed_ja.put_renamed(&say,fields); }
+                tracks.entry(base.into()).or_default().entry(tag.into()).or_default().put(say,fields);
             }
         }
         for (lang, old, new) in doc.strings {
@@ -322,12 +487,13 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
                 if !new.is_empty() { strings.entry(tag.into()).or_default().insert(old, new); }
             }
         }
-        if mirror.is_none() { cast.extend(doc.cast);windows.extend(doc.windows); files.insert(name.to_owned(), doc.events); }
+        if mirror.is_none() { people.extend(doc.declarations);cast.extend(doc.cast);windows.extend(doc.windows); files.insert(name.to_owned(), doc.events); }
     }
     let empty = Tracks::new();
+    let declarations=people.keys().map(|k|(k.clone(),fields::resolve(&people,k))).collect();
     Ok(files.into_iter().filter_map(|(name, events)| {
         let local = tracks.get(&name).unwrap_or(&empty);
-        scene(name, events, local, &renamed_ja, &strings, &cast,&gui,&windows)
+        scene(name, events, local, &renamed_ja, &strings, &cast,&gui,&windows,fields,&declarations)
     }).collect())
 }
 
@@ -375,6 +541,27 @@ mod tests {
             {"type":"size","start":3,"end":4,"value":"+4"},
             {"type":"bold","start":2,"end":4,"value":"true"}]));
         assert_eq!(row["controls"],serde_json::json!([{"type":"wait","at":4},{"type":"page","at":6}]));
+    }
+
+    #[test]
+    fn unresolved_readings_never_annotate_an_adjacent_literal() {
+        let line=display("空[name]{rt}なまえ{/rt}と{rb}人[id]{/rb}{rt}ひと{/rt}星{rt}[reading]{/rt}",true).unwrap();
+        assert_eq!(line.text,"空と人星");
+        assert_eq!(line.refs.len(),2);
+        assert!(line.readings.is_empty());
+        let escaped=display("【【字】と【括弧】と【音|おと】",true).unwrap();
+        assert_eq!(escaped.text,"【字】と【括弧】と音");
+        assert_eq!(escaped.readings[0].start,9);
+    }
+
+    #[test]
+    fn controls_apply_to_the_visible_segment_only() {
+        let line=display("次{p=1.5}の{fast}行{w=.005}{clear}です{done}あと",true).unwrap();
+        assert_eq!(line.text,"次\nの行です");
+        assert_eq!(line.backlog,Some(false));
+        assert_eq!(line.controls.len(),2);
+        assert_eq!(line.controls[0],crate::model::Control::new(3,"fast"));
+        assert_eq!(line.controls[1].value.as_deref(),Some("5ms"));
     }
 
     #[test]

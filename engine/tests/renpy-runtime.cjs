@@ -3,9 +3,235 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {writeTree} = require('../../validation/helpers/engine-fixtures.cjs');
+const {writeTree,node,tuple,rpyc,Obj} = require('../../validation/helpers/engine-fixtures.cjs');
 const inkya = require('../../The Seed/renpy/inkya-lovecome/game.json');
 const flowers = require('../../The Seed/renpy/flowers-blooming-at-the-end-of-summer/game.json');
+
+// Compare the opt-in offline reader with the established live model, using
+// the same inputs. Neither source expressions nor AST code are evaluated.
+async function verifyFields(game,hook,refresh) {
+  const {read}=require('../../services/script-model.cjs');
+  const {scriptFields,ScriptLineSync}=require('../../core/script-line-sync.cjs');
+  const dir=path.join(game,'game');
+  const source=String.raw`define a = Character("？？？", color="#123", voice_tag="shared", what_color="#f8a", what_size=28)
+define b = Character("夏", kind=a, who_color="#ABC", what_color="#146")
+define c = Character("花", who_color="#def")
+define d = Character("雪", what_color="#abc")
+define n = Character(None, kind=nvl)
+define p = Character("[hero]", color="#fb7")
+define alias = DynamicCharacter("hero")
+define talk = Character(None, kind=bubble, image="girl")
+define panel = Character("春",
+    # authored geometry
+    window_xpos=30, window_ypos=41, window_xsize=490, window_ysize=98,
+    window_xanchor=0, window_yanchor=0.0, what_textalign=0.5)
+define relative = Character("秋", window_xpos=0.5, window_ypos=100)
+define custom = Character("風", screen="aside")
+define frame = Character("{color=#471}青{/color}", color="#dde", what_prefix="「", what_suffix="」")
+define plain = Character(None, what_style="say_thought")
+define maybe = Character(get_actor(), what_color=palette(), voice_tag=current_tag)
+label start:
+    voice "masked.ogg"
+    a "秘密ですよ。"
+    voice "second.wav"
+    b "ここは別の人。"
+    c "名前だけ着色。"
+    d "本文だけ着色。"
+    play voice "direct.ogg"
+    a "チャンネルで再生。"
+    voice "stale.ogg"
+    voice get_file()
+    a "動的な声。"
+    a "個別に上書き。" (who_color="#765", what_color="#d00", what_size=19)
+    a "🌙{rb}{color=#abc}星{/color}{/rb}{rt}{color=#abc}{i}ほし{/i}{/color}{/rt}{b}です{/b}{p=.5}次{w=1}{nw=0.25}{done}隠す"
+    "🌙空{art}そら{/art}と【海｜うみ】だ。"
+    "括弧\[literal]と\{b}の表示。"
+    p "🌙[hero]さん、また[hero]さん。"
+    alias "もう一度。"
+    alias "式[hero.lower()]は未解決。"
+    nvl clear
+    n "最初の段落。"
+    n "二つ目の段落。"
+    centered "まんなかです。"
+    vcentered "縦書きです。"
+    talk "名前のない吹き出し。"
+    panel "位置が明示された窓。"
+    relative "基準点が未確定。"
+    custom "独自の欄。"
+    frame "🌙【空｜そら】です。"
+    plain "既定の地の文と同じ書式。"
+    voice "custom.ogg"
+    c "一時的な別名。" id custom_line (name="？？？", voice_tag="masked", _call_done=False)
+    c "次は元の名前。"
+    voice "maybe.ogg"
+    maybe "動的な定義。"
+    voice "before.ogg"
+    $ variable = "ignored"
+    a "処理をまたいだ声は付かない。"
+# A column-zero comment does not close the surrounding label.
+    "前半の
+        続き。"
+    c "まだ{w}です。"
+    if ready:
+        extend "待って！"
+    menu:
+        "どの道にしますか。"
+        set visited
+        "通れない道" if False:
+            pass
+        "{color=#abc}{b}【道｜みち】{/b}{/color}へ" if ready:
+            jump road
+        "動的に移動":
+            jump expression where
+        "選べない" if False:
+            jump nowhere
+    '''
+    最初です。
+
+    c "これは命令ではない。"
+    '''
+    rpy monologue single
+    n """
+    一行目。
+    {clear}
+    二行目。
+    """
+`;
+  const voice=line=>node('UserStatement',{line});
+  const say=(who,what,extra={})=>node('Say',{who,what,...extra});
+  const jump=(target,expression=false)=>node('Jump',{target,expression});
+  writeTree(dir,{
+    'story.rpy':source,
+    'original.rpy':'label start:\n    voice "en.ogg"\n    a "Hello" id greeting\n    voice "us.ogg"\n    b "Goodbye" id farewell',
+    'tl/japanese/original.rpy':`translate japanese greeting:
+    voice "jp.ogg"
+    b "こんにちは。" (what_color="#069")
+translate japanese farewell:
+    a "また明日。"
+`,
+    'paired.rpy':'label start:\n    a "Prompt"\n    c "Other"\n    a "Ambiguous" id duplicate',
+    'tl/japanese/paired.rpy':`translate japanese first:
+    # a "Prompt"
+    voice "paired.ogg"
+    b "元と名前が違います。"
+translate japanese second:
+    # c "Other"
+    c "別の文章です。"
+translate japanese duplicate:
+    voice "version-1.ogg"
+    c "重複しています。"
+translate japanese duplicate:
+    voice "version-2.ogg"
+    a "重複しています。"
+`,
+    'compiled.rpyc':rpyc([
+      node('Define',{varname:'z',code:node('PyCode',tuple(1,'Character("空", color="#DEF", voice_tag="shared")'))}),
+      node('Label',{block:[
+        voice('voice "compiled.ogg"'),say('z','🌙音です。',{arguments:new Obj('renpy.parameter','ArgumentInfo',{arguments:[tuple('what_size','21'),tuple('what_color',"'#470'")]})}),
+        node('Translate',{language:'english',identifier:'other',block:[voice('voice "not-the-original.ogg"'),say('z','Other')]}),
+        say('"？？？"','誰かな。'),
+        node('Menu',{items:[
+          tuple('最初は非表示',Buffer.from('False'),[jump('unreachable')]),
+          tuple('文字列が真',Buffer.from('True'),[jump('start')]),
+          tuple('動的な条件','enabled',[jump('destination',true)]),
+          tuple('先に操作',true,[node('Python',{}),jump('not_immediate')])
+        ]}),
+        node('Menu',{set:'seen',items:[tuple('既読の分岐',true,[jump('other')])]})
+      ]})
+    ]),
+    'dub.rpyc':rpyc([node('Translate',{identifier:'line',language:null,block:[voice('voice "default.ogg"'),say('a','Default')]}),
+      node('TranslateSay',{identifier:'next',language:null,who:'a',what:'Next'})]),
+    'tl/japanese/dub.rpyc':rpyc([node('Translate',{identifier:'line',language:'japanese',block:[voice('voice "dub.ogg"'),say('z','吹き替えです。')]}),
+      node('TranslateSay',{identifier:'next',language:'japanese',who:'c',what:'もう一つ。'})]),
+  });
+  const model=read(path.dirname(game),path.join(game,'game.exe'),'renpy');
+  const records=model.flatMap(s=>s.records);
+  const get=text=>records.find(row=>row.text===text);
+  const a=get('秘密ですよ。');
+  assert.deepEqual([a.speaker,a.speakerId,a.speakerColor,a.color,a.size,a.voice,a.voiceOwner],
+    ['？？？','a','#112233','#ff88aa',28,'masked.ogg','shared']);
+  assert.equal(scriptFields(a).hiddenName,true);
+  assert.equal(records.find(r=>r.id===a.id+'/speaker').color,'#112233');
+  const b=get('ここは別の人。');
+  assert.deepEqual([b.speaker,b.speakerId,b.speakerColor,b.color,b.voice,b.voiceOwner],['夏','b','#aabbcc','#114466','second.wav','shared']);
+  for(const [text,who,what] of [['名前だけ着色。','#ddeeff',undefined],['本文だけ着色。',undefined,'#aabbcc'],
+    ['個別に上書き。','#776655','#dd0000']]) assert.deepEqual([get(text).speakerColor,get(text).color],[who,what]);
+  assert.equal(get('個別に上書き。').size,19);
+  assert.deepEqual([get('チャンネルで再生。').voice,get('チャンネルで再生。').voiceOwner],['direct.ogg',undefined]);
+  assert.equal(get('動的な声。').voice,undefined);
+  const marked=get('🌙星です\n次');
+  assert.deepEqual(marked.colors,[{start:2,end:3,color:'#aabbcc'}]);
+  assert.deepEqual(marked.effects,[{start:3,end:5,type:'bold',value:'true'}]);
+  assert.deepEqual(marked.readings,[{start:2,end:3,reading:'ほし'}]);
+  assert.deepEqual(marked.controls,[{at:5,type:'wait',value:'500ms'},{at:7,type:'wait',value:'1000ms'},{at:7,type:'noWait',value:'250ms'}]);
+  assert.equal(marked.backlog,false);
+  assert.deepEqual(get('🌙空と海だ。').ruby,[['空','そら'],['海','うみ']]);
+  assert.ok(get('括弧[literal]と{b}の表示。'));
+  const sync=new ScriptLineSync(model),resolved=scriptFields(sync.observe('🌙葵さん、また葵さん。'));
+  assert.deepEqual([resolved.speaker,resolved.speakerRef,resolved.refs[0].start],['葵','hero',2]);
+  assert.equal(sync.observe('🌙葵さん、また夏さん。'),undefined);
+  assert.equal(scriptFields(get('もう一度。')).speaker,'unknown');
+  assert.equal(get('式は未解決。'),undefined);
+  for (const text of ['最初の段落。','二行目。']) {
+    const n=get(text);
+    assert.deepEqual([n.kind,n.window.type,n.page,n.controls],[ 'narration','nvl',true,[{at:0,type:'clear'}]]);
+  }
+  assert.equal(get('二つ目の段落。').page,undefined);
+  assert.equal(get('まんなかです。').align,'center');
+  assert.deepEqual(get('縦書きです。').window,{type:'center',vertical:true});
+  assert.deepEqual([get('名前のない吹き出し。').kind,get('名前のない吹き出し。').window.type],['dialogue','bubble']);
+  assert.deepEqual(get('位置が明示された窓。').window,{type:'adv',x:30,y:41,w:490,h:98});
+  assert.equal(get('位置が明示された窓。').align,'center');
+  assert.deepEqual(get('基準点が未確定。').window,{type:'adv'});
+  assert.deepEqual(get('独自の欄。').window,{type:'custom',id:'aside'});
+  const framed=get('「🌙空です。」');
+  assert.deepEqual([framed.speaker,framed.speakerColor,framed.readings],[ '青','#447711',[{start:3,end:4,reading:'そら'}]]);
+  assert.equal(get('既定の地の文と同じ書式。').kind,'narration');
+  const renamed=get('一時的な別名。');
+  assert.deepEqual([renamed.speaker,renamed.voiceOwner,renamed.backlog],['？？？','masked',false]);
+  assert.deepEqual([get('次は元の名前。').speaker,scriptFields(get('次は元の名前。')).backlog],['花','unknown']);
+  const dynamic=get('動的な定義。');
+  assert.deepEqual([dynamic.speaker,dynamic.voice,dynamic.voiceOwner,dynamic.color],[undefined,'maybe.ogg',undefined,undefined]);
+  assert.equal(get('処理をまたいだ声は付かない。').voice,undefined);
+  const paired=get('元と名前が違います。');
+  assert.deepEqual([paired.speaker,paired.voice,paired.voiceOwner],['夏','paired.ogg','shared']);
+  const conflict=get('重複しています。');
+  assert.deepEqual([conflict.speaker,conflict.speakerId,conflict.voice],[undefined,undefined,undefined]);
+  assert.ok(get('前半の 続き。'));
+  assert.equal(get('c "これは命令ではない。"').kind,'narration');
+  const extended=get('まだです。待って！');
+  assert.deepEqual([extended.speaker,extended.controls],['花',[{at:5,type:'fast'}]]);
+  const route=get('道へ');
+  assert.deepEqual([route.conditional,route.targetKind,route.target,route.ruby],[true,'label','road',[['道','みち']]]);
+  assert.equal(route.condition,'ready');
+  assert.deepEqual([route.selection,route.setExpression],[2,'visited']);
+  assert.deepEqual([get('動的に移動').selection,get('動的に移動').conditional],[3,true]);
+  assert.deepEqual(route.colors,[{start:0,end:1,color:'#aabbcc'}]);
+  assert.deepEqual(route.effects,[{start:0,end:1,type:'bold',value:'true'}]);
+  assert.equal(get('動的に移動').target,undefined);
+  assert.equal(get('選べない'),undefined);
+  assert.deepEqual([get('こんにちは。').voice,get('こんにちは。').speaker,get('こんにちは。').color],['jp.ogg','夏','#006699']);
+  assert.equal(get('また明日。').voice,undefined);
+  const compiled=get('🌙音です。');
+  assert.deepEqual([compiled.voice,compiled.voiceOwner,compiled.speakerColor,compiled.color,compiled.size],
+    ['compiled.ogg','shared','#ddeeff','#447700',21]);
+  assert.deepEqual([get('誰かな。').speaker,get('誰かな。').voice],['？？？',undefined]);
+  assert.deepEqual([get('文字列が真').conditional,get('文字列が真').target],[undefined,'start']);
+  assert.deepEqual([get('動的な条件').conditional,get('動的な条件').target],[true,undefined]);
+  assert.equal(get('動的な条件').condition,'enabled');
+  assert.equal(get('文字列が真').selection,1);
+  const seen=get('既読の分岐');
+  assert.deepEqual([seen.selection,seen.target,seen.conditional,seen.setExpression],[0,'other',true,'seen']);
+  assert.equal(get('先に操作').target,undefined);
+  assert.deepEqual([get('吹き替えです。').speaker,get('吹き替えです。').voice],['空','dub.ogg']);
+  assert.deepEqual([get('もう一つ。').speaker,get('もう一つ。').voice],['花',undefined]);
+  await refresh();
+  const live=hook.scriptSync.observe('秘密ですよ。');
+  assert.deepEqual([live.speaker,live.voice,live.speakerColor,live.voiceOwner,live.size],['？？？','masked.ogg',undefined,undefined,undefined]);
+  assert.equal(hook.scriptSync.observe('🌙葵さん、また葵さん。'),undefined);
+  assert.deepEqual(read(path.dirname(game),path.join(game,'game.exe'),'renpy'),model);
+  fs.renameSync(dir,path.join(game,'offline-probe'));
+}
 
 function verifyJapaneseTrack(hook) {
   assert.equal(hook.scriptSync.observe('脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。').kind,'narration');
@@ -20,6 +246,7 @@ function verifyJapaneseTrack(hook) {
 }
 
 require('./semantic-replay.cjs')('renpy',async({game,hook,refresh})=>{
+  await verifyFields(game,hook,refresh);
   const scripts = path.join(game,'game');
   // GUI, screens, character definitions and localized messages from Ren'Py's
   // playable Tutorial (aa8c93c), reduced to a first NVL entry and an ADV entry.

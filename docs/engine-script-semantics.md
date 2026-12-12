@@ -29,7 +29,7 @@
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|△|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE、调色板 17、SET_MWND、MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR、74 标题、145 历史、85/99 和 54/55 等待、SELBTN 经同槽比较及跳转。siglus-runtime、siglus.rs 及 銀色、遥か（银色遥远）442 场，窗口限合成，已读未知|
 |`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime、66 份 MJO，未决分支不猜目标|
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|✓|✓|—|△|△|✓|✓|—|—|WS2 版本 1–3 的 15/14、28 char、0F+02/06/07、%K/P/N、正文和选项注音，LegacyGame.lua 的 Txt01/Name01 夹具，advhd-runtime、advhd/fields.rs。实包缺窗口文件|
-|Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
+|Ren'Py `renpy`|✓|△|△|△|△|✓|△|✓|✓|✓|✓|✓|△|△|△|✓|△|—|✓|Say、Character(kind/voice_tag/who/what)、voice、extend、rb/rt、color/b/i/size、w/p/done、menu/set/jump、screen，renpy-runtime，三组源文件和编译版核对。声属为声明的语音组，目标只认首动作，布局限静态窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|✓|✓|✓|△|✓|✓|✓|—|✓|v514 的 chara_new jname/color、voconfig、font/mark、ruby、current/position/fuki、ptext、p/l/er、link/glink、nolog/pushlog，tyrano-runtime 与 tyrano.rs、字段，实包 11 KS，归属限自动语音，对齐限绘字|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|△|PrintText/Printer、PlayVoice、Add/ClearChoice、ClearBacklog、WaitMode、配音注释、TMP。离线保留 64 位 rid、raw.parts、嵌套回调与同打印机 Append，跨 Wait 延续样式。unity-framework-fields、naninovel-template-parity、443 场实包。|
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|△|△|△|△|✓|✓|△|△|Arg1、Voice/WaitSound、PageCtrl、WindowType、Init/Show/HideMessageWindow、Selection、CharaSetting、TMP、hookSourceRead，unity-framework-fields、unity-branch-controls、utage-semantic-replay|

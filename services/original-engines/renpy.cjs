@@ -23,9 +23,15 @@ function semanticSources(dir,root) {
 
 // Project fields from the existing inert pickle reader. Copy only statement children,
 // never next/back links or compiled Python code. Rust interprets the statements.
-function ast(raw) {
+function ast(raw,fields) {
   const decoded = rpyc.unpickle(rpyc.data(raw,{slot:2}) || rpyc.data(raw));
   const seen = new Set();
+  function expression(value) {
+    if(value instanceof rpyc.PyObj && ['renpy.ast.PyExpr','renpy.astsupport.PyExpr'].includes(value.__class)){
+      value=value.__args?.[0];
+    }
+    return Buffer.isBuffer(value)?value.toString('utf8'):typeof value==='string'?value:undefined;
+  }
   function block(nodes) { return Array.isArray(nodes) ? nodes.map(project).filter(Boolean) : []; }
   function project(node) {
     if (!(node instanceof rpyc.PyObj) || !node.__class.startsWith('renpy.ast.') || seen.has(node)) return null;
@@ -40,6 +46,7 @@ function ast(raw) {
     switch (op) {
       case 'Define':
         if (typeof node.code?.source==='string') out.source=node.code.source;
+        else if(fields) out.source=expression(node.code?.source);
         break;
       case 'Label': case 'Init': case 'While': case 'Translate': case 'TranslateBlock':
         out.block=block(node.block);
@@ -48,25 +55,43 @@ function ast(raw) {
         out.branches=node.entries.map(e=>block(e[1]));
         break;
       case 'Menu':
+        if (fields && node.set!=null) out.set=expression(node.set)??'?';
         out.items=node.items.map(([caption,condition,body])=>({
           caption:String(caption),
           condition: typeof condition==='boolean' ? (condition?'True':'False') : typeof condition==='string' ? condition :
-            typeof condition?.source==='string' ? condition.source : condition==null ? '' : '?',
+            typeof condition?.source==='string' ? condition.source : condition==null ? '' :
+              fields ? expression(condition)??'?' : '?',
           body:body==null ? null : block(body)
         }));
         break;
       case 'Jump':
         if (node.expression) delete out.target;
         break;
-      case 'Say': case 'TranslateSay': case 'TranslateString': case 'UserStatement': case 'Call': case 'Return':
+      case 'Say': case 'TranslateSay': {
+        // ArgumentInfo.arguments consists of (keyword, source) pairs.
+        // An expression is only data. Never deserialize Python code.
+        if (!fields) break;
+        if (node.who!=null && out.who===undefined) out.who=expression(node.who)??'?';
+        const pairs=node.arguments?.arguments;
+        if(Array.isArray(pairs) && pairs.every(p=>Array.isArray(p) && p.length===2)){
+          const args=pairs.map(([key,value])=>[expression(key),expression(value)]);
+          if (args.every(([k,v])=>k && /^[a-z_][a-z_0-9]*$/.test(k) && typeof v==='string')) {
+            out.args=Object.fromEntries(args);
+          }
+        }
         break;
-      default: return null;
+      }
+      case 'TranslateString': case 'UserStatement': case 'Call': case 'Return':
+        break;
+      // Skipping the first action of a menu arm could make a later jump
+      // appear unconditional. Leave a barrier in the offline data.
+      default: return fields?{op:op==='Python'?'Python':'Barrier'}:null;
     }
     return out;
   }
   return Buffer.from(JSON.stringify(block(decoded?.tuple ? decoded[1] : decoded)));
 }
-function semanticScenes(dir,root) {
+function semanticScenes(dir,root,options) {
   const {game,archives,loose} = inputs(dir);
   const files = new Map();
   function addLayer(entries) {
@@ -90,11 +115,11 @@ function semanticScenes(dir,root) {
     for (const entry of files.values()) {
       if (/\.rpyc$/i.test(entry.name)) {
         let data;
-        try { data=ast(entry.read()); } catch { continue; }
+        try { data=ast(entry.read(),options?.fields); } catch { continue; }
         yield {name:entry.name.replace(/\.rpyc$/i,'.rpyc'),read:()=>data};
       } else yield entry;
     }
   }
-  return bridge.framed(root,'renpy',frames());
+  return bridge.framed(root,options?.fields?'renpy-fields':'renpy',frames());
 }
 module.exports={semanticSources,semanticScenes};
