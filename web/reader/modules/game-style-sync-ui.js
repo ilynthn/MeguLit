@@ -341,7 +341,7 @@
      state.setAttribute('role','status');const info=saving?t('saveThenCalibrate'):!bound()?t('notBound'):aligning?t('alignAgain'):message||t(notice);
      if(state.textContent!==info)state.textContent=info;
     state.dataset.error=String(['saveFailed','unmatched','timeout','unavailable','retrying','autoGaveUp'].includes(last.gameStyleState));state.title=last.gameStyleReason||'';
-    let ask=box.querySelector('[data-request-adaptation]');if(notAdapted&&!ask){ask=document.createElement('button');ask.type='button';ask.className='secondary';ask.dataset.requestAdaptation='';ask.dataset.noI18n='';ask.onclick=()=>send({type:'requestAdaptation'});state.after(ask);}
+    let ask=box.querySelector('[data-request-adaptation]');if(notAdapted&&!ask){ask=document.createElement('button');ask.type='button';ask.className='secondary';ask.dataset.requestAdaptation='';ask.dataset.noI18n='';/* the panel sends its status lines to the end (order 5): the button goes with its line, the full row under it */ask.style.cssText='order:5;grid-column:1 / -1;flex:1 1 100%';ask.onclick=()=>send({type:'requestAdaptation'});state.after(ask);}
     if(ask){ask.hidden=!notAdapted;ask.textContent=t('requestAdaptation');}
    }
    const position=dialog.querySelector('[data-position-state]');if(position){position.dataset.noI18n='';const tp=window.__megulitTextPosition?.state?.()||{},label=t(!tp.source?'noSource':!tp.calibrated?'needMap':tp.following?'following':'ready');
