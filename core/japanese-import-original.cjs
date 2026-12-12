@@ -13,12 +13,16 @@ const programFiles=require('./game-program-files.cjs');
 const BACKUP_DIR='.megulit-japanese-import',STAGING_DIR='.megulit-japanese-staging',ADAPTER='original-files';
 const npa=()=>require('./japanese-import-npa.cjs');
 const ARCHIVE=/\.(zip|7z|rar)$/i;
-const SKIP_DIR=/^(save|savedata|saves|userdata|\.megulit.*)$/i;
+const {directory,protectedPath}=require('./save-path.cjs');
+const skipDir=name=>directory.test(name)||/^\.megulit/i.test(name);
+const targetFile=(root,file)=>require('../services/embedded-japanese.cjs')._internal.target(root,file);
+const {space}=require('../services/remote-games/install.cjs');
 const SKIP_FILE=/\.(sav|ini|cfg|log|txt|url|lnk|md|html?|pdf)$/i;
 /* 2026-11-14 (月姬 Chinese builds): an NScripter script is plain text, 0.txt … 99.txt; it is the one .txt that is game data */
 const SCRIPT_TEXT=/^\d{1,2}\.txt$/i;
 const skipFile=n=>SKIP_FILE.test(n)&&!SCRIPT_TEXT.test(n);
-const DATA=/\.(xp3|ypf|pck|dat|npa|arc|pak|int|dbs|ybn|ks|rpa|rpyc|bin|pac|cpk|afs|lpk|mpk|med|gpk)$/i;
+const DATA=/\.(xp3|ypf|pck|dat|npa|arc|pak|int|dbs|ybn|ks|rpa|rpyc|bin|pac|cpk|afs|lpk|mpk|med|gpk|wad|paz)$/i;
+const dataFile=file=>DATA.test(file)||SCRIPT_TEXT.test(path.basename(file));
 const OVERRIDE=n=>/^patch\d*\.xp3$/i.test(n)||/^update\d*\.ypf$/i.test(n)||(DATA.test(n)&&(languageHint(n.replace(/\.[^.]+$/,'.exe'))==='zh'||/汉化|漢化|中文|(?:^|[_. -])(?:chs|cht|cn|sc|zh)(?=$|[_. -]|\d)/i.test(n.replace(/\.[^.]+$/,''))));
 const MAX_FILES=40000,MAX_ADDED=4*1024**3;
 
@@ -30,20 +34,25 @@ const stat=f=>{try{return fs.statSync(f);}catch{return null;}};
 function walk(root,limit=MAX_FILES){const out=[],stack=[''];
  while(stack.length){const rel=stack.pop();let list;try{list=fs.readdirSync(path.join(root,rel),{withFileTypes:true});}catch{continue;}
   for(const e of list){const r=rel?path.join(rel,e.name):e.name;
-   if(e.isDirectory()){if(!SKIP_DIR.test(e.name))stack.push(r);}
-   else if(e.isFile()&&!skipFile(e.name)){out.push(r);if(out.length>limit)throw Error('IMPORT_TOO_MANY_FILES');}}}
+   if(e.isDirectory()){if(!skipDir(e.name))stack.push(r);}
+   else if(e.isFile()&&!protectedPath(r)&&!skipFile(e.name)){out.push(r);if(out.length>limit)throw Error('IMPORT_TOO_MANY_FILES');}}}
  return out;}
 
 // The folder inside the source that is this game: the one sharing the most top-level names with the game folder.
-function matchRoot(source,gameDir){
+function matchRoot(source,gameDir,minimum=2){
  const own=new Set(fs.readdirSync(gameDir).map(n=>n.toLowerCase()).filter(n=>!n.startsWith('.megulit')));
  let best={dir:'',score:0};const stack=[{dir:source,depth:0}];
  while(stack.length){const {dir,depth}=stack.pop();let list;try{list=fs.readdirSync(dir,{withFileTypes:true});}catch{continue;}
-  const score=list.filter(e=>own.has(e.name.toLowerCase())&&(e.isDirectory()||DATA.test(e.name)||/\.exe$/i.test(e.name))).length;
+  const score=list.filter(e=>own.has(e.name.toLowerCase())&&(e.isDirectory()||DATA.test(e.name)||SCRIPT_TEXT.test(e.name)||/\.exe$/i.test(e.name))).length;
   if(score>best.score)best={dir,score};
-  if(depth<4)for(const e of list)if(e.isDirectory()&&!SKIP_DIR.test(e.name))stack.push({dir:path.join(dir,e.name),depth:depth+1});}
- return best.score>=2?best.dir:'';}
+  if(depth<4)for(const e of list)if(e.isDirectory()&&!skipDir(e.name))stack.push({dir:path.join(dir,e.name),depth:depth+1});}
+ return best.score>=minimum?best.dir:'';}
 
+function hashSync(file){
+ const h=crypto.createHash('sha256'),fd=fs.openSync(file,'r'),chunk=Buffer.alloc(1<<20);
+ try{for(let n;(n=fs.readSync(fd,chunk,0,chunk.length,null))>0;)h.update(chunk.subarray(0,n));return h.digest('hex');}
+ finally{fs.closeSync(fd);}
+}
 async function hashFile(file){const h=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file,{highWaterMark:1<<20}))h.update(chunk);return h.digest('hex');}
 async function same(a,b){const x=stat(a),y=stat(b);if(!x||!y||x.size!==y.size)return false;return (await hashFile(a))===(await hashFile(b));}
 
@@ -54,12 +63,11 @@ async function unpack(gameDir,archive){
  const staging=path.join(gameDir,STAGING_DIR),stamp=path.join(staging,'.source.json'),key=JSON.stringify({archive:path.resolve(archive).toLowerCase(),size:s.size,mtime:s.mtimeMs});
  try{if(fs.readFileSync(stamp,'utf8')===key)return path.join(staging,'files');}catch{}
  await fsp.rm(staging,{recursive:true,force:true});await fsp.mkdir(path.join(staging,'files'),{recursive:true});
- try{if(/\.zip$/i.test(archive))await require('./zip-extract.cjs').extract(archive,path.join(staging,'files'));
-  else await require('./system-archive.cjs').extract(archive,path.join(staging,'files'));}
- catch(error){await fsp.rm(staging,{recursive:true,force:true});throw /^IMPORT_/.test(error?.message)?error:Object.assign(Error('IMPORT_EXTRACT_FAILED'),{detail:String(error?.message||error).slice(0,300)});}
+ try{await require('../services/remote-games/install.cjs').unpack(archive,path.basename(archive),path.join(staging,'files'));}
+ catch(error){await fsp.rm(staging,{recursive:true,force:true});throw /^(IMPORT_|HOSTED_SPACE)/.test(error?.message)?error:Object.assign(Error('IMPORT_EXTRACT_FAILED'),{detail:String(error?.message||error).slice(0,300)});}
  await fsp.writeFile(stamp,key);return path.join(staging,'files');}
 
-async function sourceRoot(gameDir,source){
+async function sourceRoot(gameDir,source,dataOnly){
  source=path.resolve(String(source||''));const s=stat(source);if(!s)throw Error('IMPORT_SOURCE_MISSING');
  const disc=require('./disc-image.cjs');
  let base=s.isDirectory()?source:ARCHIVE.test(source)?await unpack(gameDir,source):disc.IMAGE.test(source)?await discUnpack(gameDir,source):/\.exe$/i.test(source)?path.dirname(source):'';
@@ -67,6 +75,8 @@ async function sourceRoot(gameDir,source){
  /* E595 the same folder is the Japanese release when a Chinese patch only lies over it (patch.xp3 beside data.xp3):
     importing it means turning that patch off */
  if(path.resolve(base).toLowerCase()===path.resolve(gameDir).toLowerCase()){const ov=require('./overlay-patch.cjs').detect(gameDir);if(ov.translated)return {root:null,base,image:'',staged:false,overlay:ov};throw Error('IMPORT_SOURCE_SAME_FOLDER');}
+ // A verified language pack can consist of a single matching script. Never treat one as an installer.
+ if(dataOnly){const root=matchRoot(base,gameDir,1);if(!root)throw Error('IMPORT_SOURCE_MISMATCH');return {root,base,staged:false};}
  let root=matchRoot(base,gameDir),image='';
  /* E339: an archive holding a disc image (bin/cue, iso, img): read the disc and look again inside its files */
  if(!root&&!separateLauncher(base)){image=findImage(base);if(image){base=await discUnpack(gameDir,image);root=matchRoot(base,gameDir);}}
@@ -92,7 +102,7 @@ async function discUnpack(gameDir,image){
    game program becomes this game's Japanese program. */
 function separateLauncher(base){
  const found=[];const scan=(dir,depth)=>{let list;try{list=fs.readdirSync(dir,{withFileTypes:true});}catch{return;}
-  for(const e of list){const f=path.join(dir,e.name);if(e.isFile()&&isLauncher(e.name))found.push(f);else if(e.isDirectory()&&depth>0&&!SKIP_DIR.test(e.name)&&!/(?:bak|backup|patch|补丁|備份|备份)/i.test(e.name))scan(f,depth-1);}};
+  for(const e of list){const f=path.join(dir,e.name);if(e.isFile()&&isLauncher(e.name))found.push(f);else if(e.isDirectory()&&depth>0&&!skipDir(e.name)&&!/(?:bak|backup|patch|补丁|備份|备份)/i.test(e.name))scan(f,depth-1);}};
  scan(base,3);
  const launchers=found.filter(f=>(stat(f)?.size||0)>=20000).sort((a,b)=>a.split(path.sep).length-b.split(path.sep).length||(stat(b)?.size||0)-(stat(a)?.size||0));
  return preferJapaneseLauncher(launchers,found);}
@@ -114,20 +124,20 @@ function separatePlan(gameDir,source,info){
  const target=info.staged?freeFolder(path.join(path.dirname(path.resolve(source)),path.basename(source).replace(/\.(zip|7z|rar)$/i,'').replace(/[<>:"|?*]/g,'').trim()||'Japanese')):root;
  return {root,exe:path.relative(root,exe),target,move:info.staged};}
 
-async function plan(gameDir,source,executable,{archiveOnly=false}={}){
+async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false}={}){
  gameDir=path.resolve(String(gameDir||''));if(readManifest(gameDir))throw Error('ALREADY_IMPORTED');
  if(/\.(?:npa|zip)$/i.test(String(source||''))){
   const archive=await npa().plan(fs.realpathSync(gameDir),path.resolve(source),executable);
   if(archive)return {gameDir,archive};
  }
  if(archiveOnly)throw Error('IMPORT_NPA_CONFIRM');
- const info=await sourceRoot(gameDir,source),{root,staged}=info;
+ const info=await sourceRoot(gameDir,source,dataOnly),{root,staged}=info;
  if(info.overlay){
   const exe=launcherLanguage(executable)==='en'?preferJapaneseLauncher([executable],localLaunchers(path.dirname(executable))):'';
   return {gameDir,root:gameDir,staged:false,replace:[],add:[],remove:info.overlay.overlays.map(o=>({file:o.file,size:o.size})),
    exe:exe?path.relative(gameDir,exe):'',overlay:true};}
  /* E409: Steam Saya + the 2003 Japanese script.pak: port the Japanese script into this build's script.npk instead */
- const saya=require('./saya-script-port.cjs').detect(gameDir,info.base);if(saya)return {gameDir,port:saya};
+ const saya=!dataOnly&&require('./saya-script-port.cjs').detect(gameDir,info.base);if(saya)return {gameDir,port:saya};
  /* E409 (user 2026-11-11): Steam Saya is never switched to the old saya.exe; only the script port is offered */
  if(!root&&require('./saya-script-port.cjs').steamArchive(gameDir))throw Error('IMPORT_SAYA_NEEDS_PAK');
  if(!root)return {separate:separatePlan(gameDir,source,info)};const theirs=walk(root),ours=walk(gameDir);
@@ -136,22 +146,23 @@ async function plan(gameDir,source,executable,{archiveOnly=false}={}){
  for(const rel of theirs){const target=mine.get(rel.toLowerCase()),from=path.join(root,rel);
   if(target){if(!(await same(from,path.join(gameDir,target))))replace.push({file:target,from,size:stat(from).size});}
   else{const size=stat(from)?.size||0;addedBytes+=size;add.push({file:rel,from,size});}}
- for(const rel of ours)if(!them.has(rel.toLowerCase())&&OVERRIDE(path.basename(rel)))remove.push({file:rel,size:stat(path.join(gameDir,rel))?.size||0});
+ if(!dataOnly)for(const rel of ours)if(!them.has(rel.toLowerCase())&&OVERRIDE(path.basename(rel)))remove.push({file:rel,size:stat(path.join(gameDir,rel))?.size||0});
  /* 2026-12-10 恶性 (Fate/stay night REMASTERED): a release whose program or DLL needs Steam (or another licence) the
     player's copy does not need is never laid over the player's programs; it is set up as its own copy, as for another build (E338) */
+ if(dataOnly&&[...replace,...add].some(r=>!dataFile(r.file)))throw Error('JP_UNSAFE_DATA');
  if([...replace,...add].some(r=>programFiles.addsLicence(r.from,path.join(gameDir,r.file))))return {separate:separatePlan(gameDir,source,info)};
  if(addedBytes>MAX_ADDED)throw Error('IMPORT_TOO_LARGE');
  const launchers=theirs.filter(r=>!r.includes(path.sep)&&isLauncher(r)).sort((a,b)=>(stat(path.join(root,b))?.size||0)-(stat(path.join(root,a))?.size||0));
  const installed=[...new Set([...launchers,...ours.filter(r=>!r.includes(path.sep)&&isLauncher(r))])];
- return {gameDir,root,staged,replace,add,remove,exe:preferJapaneseLauncher(launchers,installed)};}
+ return {gameDir,root,staged,replace,add,remove,exe:dataOnly?'':preferJapaneseLauncher(launchers,installed)};}
 
-async function preview(gameDir,source,executable){
- const p=await plan(gameDir,source,executable),list=a=>a.map(({file,size})=>({file,size}));
+async function preview(gameDir,source,executable,options){
+ const p=await plan(gameDir,source,executable,options),list=a=>a.map(({file,size})=>({file,size}));
  if(p.archive)return archivePreview({...p.archive,size:p.archive.bytes.length});
  if(p.separate?.installer)return {state:'installer',image:p.separate.image};
  if(p.port){const r=require('./saya-script-port.cjs').build(fs.readFileSync(p.port.steam),fs.readFileSync(p.port.pak)).report;return {state:'port',textLines:r.textLines,matched:r.matched,rate:r.rate,joined:r.joined,cut:r.originalUnused.length,unmatched:r.unmatched.slice(0,50)};}
  if(p.separate)return {state:'separate',exe:p.separate.exe,target:p.separate.target,copy:p.separate.move};
- return {state:'preview',root:p.root,replace:list(p.replace),add:list(p.add),remove:list(p.remove),exe:p.exe,changes:p.replace.length+p.add.length+p.remove.length};}
+ return {state:'preview',backupBytes:[...p.replace,...p.remove].reduce((sum,r)=>sum+(stat(path.join(p.gameDir,r.file))?.size||0),0),root:p.root,replace:list(p.replace),add:list(p.add),remove:list(p.remove),exe:p.exe,changes:p.replace.length+p.add.length+p.remove.length};}
 function archivePreview(a){
  return {state:'preview',archive:true,archiveToken:a.token,coverage:a.coverage,replace:[{file:a.file,size:a.size}],add:[],remove:[],exe:'',changes:1};
 }
@@ -164,8 +175,8 @@ async function discoverArchive(gameDir,executable){
 
 async function place(from,to,staged){await fsp.mkdir(path.dirname(to),{recursive:true});if(staged){try{await fsp.rename(from,to);return;}catch{}}await fsp.copyFile(from,to);}
 
-async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite}={}){
- const p=await plan(gameDir,source,previousExe,{archiveOnly:archiveToken!==undefined});
+async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dataOnly=false}={}){
+ const p=await plan(gameDir,source,previousExe,{archiveOnly:archiveToken!==undefined,dataOnly});
  if(p.archive)return npa().apply(p.archive,path.join(p.archive.gameDir,BACKUP_DIR),ADAPTER,archiveToken,beforeWrite);
  if(p.separate?.installer)throw Error('IMPORT_DISC_INSTALLER');
  if(p.port)return applyPort(p.gameDir,p.port,previousExe);
@@ -174,17 +185,40 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite}={}
   else if(s.move){try{await fsp.rename(s.root,s.target);}catch{await fsp.cp(s.root,s.target,{recursive:true});}await fsp.rm(path.join(path.resolve(gameDir),STAGING_DIR),{recursive:true,force:true});}
   return {separate:true,installed:s.target,exe:path.join(s.target,s.exe),imported:0,replaced:0,added:0,removed:0};}
  if(!p.replace.length&&!p.add.length&&!p.remove.length)throw Error('NOTHING_TO_IMPORT');
+ const changes=[...p.replace,...p.remove,...p.add];
+ for(const r of changes){
+  if(protectedPath(r.file))throw Error('IMPORT_UNSAFE_PATH');
+  targetFile(p.gameDir,r.file);targetFile(p.gameDir,path.join(BACKUP_DIR,'files',r.file));
+ }
+ await space(p.gameDir,changes.reduce((sum,r)=>sum+r.size,0));
  const backup=path.join(p.gameDir,BACKUP_DIR,'files'),done=[];
- const record=async(entry,file)=>{const s=stat(file);done.push({...entry,size:s?.size??0,mtime:s?.mtimeMs??0});};
+ beforeWrite?.();
+ await fsp.mkdir(path.join(p.gameDir,BACKUP_DIR));
  try{
-  for(const r of p.replace){const target=path.join(p.gameDir,r.file),keep=path.join(backup,r.file);await fsp.mkdir(path.dirname(keep),{recursive:true});await fsp.rename(target,keep);done.push({file:r.file,kind:'replace',pending:true});await place(r.from,target,p.staged);done.pop();await record({file:r.file,kind:'replace'},target);}
-  for(const r of p.remove){const target=path.join(p.gameDir,r.file),keep=path.join(backup,r.file);await fsp.mkdir(path.dirname(keep),{recursive:true});await fsp.rename(target,keep);done.push({file:r.file,kind:'remove'});}
-  for(const r of p.add){const target=path.join(p.gameDir,r.file);await place(r.from,target,p.staged);await record({file:r.file,kind:'add'},target);}
+  await fsp.mkdir(backup);
+  for(const [kind,rows] of [['replace',p.replace],['remove',p.remove],['add',p.add]]){
+   for(const r of rows){
+    const target=path.join(p.gameDir,r.file),keep=path.join(backup,r.file),entry={file:r.file,kind};
+    if(kind!=='add'){
+     await fsp.mkdir(path.dirname(keep),{recursive:true});
+     entry.originalSha256=await hashFile(target);
+     await fsp.rename(target,keep);
+    }
+    done.push(entry);
+    if(kind!=='remove'){
+     await place(r.from,target,p.staged);
+     const current=await fsp.stat(target);
+     Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(target)});
+    }
+   }
+  }
+  await fsp.writeFile(manifestPath(p.gameDir),JSON.stringify({version:1,adapter:ADAPTER,at:new Date().toISOString(),exe:p.exe,previousExe:path.basename(String(previousExe||'')),files:done},null,1),{flag:'wx'});
  }catch(error){
   // Undo what was already done so a failed import never leaves the game half replaced.
-  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.kind==='add')fs.rmSync(target,{force:true});else{if(e.kind==='replace'&&!e.pending)fs.rmSync(target,{force:true});fs.renameSync(keep,target);}}catch{}}
+  let failed=false;
+  for(const e of done.reverse()){const target=path.join(p.gameDir,e.file),keep=path.join(backup,e.file);try{if(e.kind==='add')fs.rmSync(target,{force:true});else{if(e.kind==='replace')fs.rmSync(target,{force:true});fs.renameSync(keep,target);}}catch{failed=true;}}
+  if(failed)throw Error('IMPORT_ROLLBACK_INCOMPLETE');
   fs.rmSync(path.join(p.gameDir,BACKUP_DIR),{recursive:true,force:true});throw error;}
- fs.writeFileSync(manifestPath(p.gameDir),JSON.stringify({version:1,adapter:ADAPTER,at:new Date().toISOString(),exe:p.exe,previousExe:path.basename(String(previousExe||'')),files:done},null,1));
  await fsp.rm(path.join(p.gameDir,STAGING_DIR),{recursive:true,force:true});
  return {imported:done.length,replaced:p.replace.length,added:p.add.length,removed:p.remove.length,exe:p.exe?path.join(p.gameDir,p.exe):''};}
 
@@ -209,16 +243,26 @@ async function applyPort(gameDir,port,previousExe){
 function restore(gameDir){
  gameDir=path.resolve(String(gameDir||''));const m=readManifest(gameDir);if(!m||m.adapter!==ADAPTER)throw Error('NOT_APPLIED');
  if(m.kind==='single-npa'){const resolved=fs.realpathSync(gameDir);return {...npa().restore(resolved,path.join(resolved,BACKUP_DIR),m),archive:true};}
- const backup=path.join(gameDir,BACKUP_DIR,'files'),skipped=[];let restored=0;
- for(const e of [...m.files].reverse()){const target=path.join(gameDir,e.file),keep=path.join(backup,e.file),s=stat(target);
-  const ours=e.kind==='remove'?!s:s&&s.size===e.size&&Math.abs(s.mtimeMs-e.mtime)<2;
+ const skipped=[];let restored=0;
+ const hash=hashSync;
+ // Check every backup before moving any files, so a damaged backup leaves the installation intact.
+ for(const e of m.files){
+  if(!e.originalSha256||protectedPath(e.file))continue;
+  const keep=targetFile(gameDir,path.join(BACKUP_DIR,'files',e.file));
+  if(!stat(keep)||hash(keep)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
+ }
+ for(const e of [...m.files].reverse()){
+  if(protectedPath(e.file)){skipped.push(e.file);continue;}
+  const target=targetFile(gameDir,e.file),keep=targetFile(gameDir,path.join(BACKUP_DIR,'files',e.file)),s=stat(target);
+  const ours=e.kind==='remove'?!s:s&&s.size===e.size&&(e.patchedSha256?hash(target)===e.patchedSha256:Math.abs(s.mtimeMs-e.mtime)<2);
   if(!ours||(e.kind!=='add'&&!stat(keep))){skipped.push(e.file);continue;}
   if(e.kind!=='remove')fs.rmSync(target,{force:true});
   if(e.kind!=='add')fs.renameSync(keep,target);
   /* E409: a file whose original hash was recorded must come back byte for byte */
-  if(e.originalSha256&&crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex')!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
+  if(e.originalSha256&&hash(target)!==e.originalSha256)throw Error('RESTORE_HASH_MISMATCH');
   restored++;}
  if(!skipped.length)fs.rmSync(path.join(gameDir,BACKUP_DIR),{recursive:true,force:true});
+ else if(restored)fs.writeFileSync(manifestPath(gameDir),JSON.stringify({...m,files:m.files.filter(e=>skipped.includes(e.file))},null,1));
  return {restored,skipped,exe:m.previousExe?path.join(gameDir,m.previousExe):''};}
 
 function cleanup(gameDir){fs.rmSync(path.join(path.resolve(String(gameDir||'')),STAGING_DIR),{recursive:true,force:true});}

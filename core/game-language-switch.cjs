@@ -92,7 +92,7 @@ function krkrPlan(gameDir,env){
  if(!list(gameDir).some(n=>/\.xp3$/i.test(n)))return null;
  const files=[];let any=false;
  for(const dir of krkrDataDirs(gameDir,env))for(const n of list(dir).filter(n=>/\.(ksd|kdt)$/i.test(n))){
-  const file=path.join(dir,n);let buf,info;try{buf=fs.readFileSync(file);if(buf.length>8<<20)continue;info=readKrkr(buf);}catch{continue;}if(!info)continue;
+  const file=path.join(dir,n);if(protectedSlot({file,format:'krkr'}))continue;let buf,info;try{buf=fs.readFileSync(file);if(buf.length>8<<20)continue;info=readKrkr(buf);}catch{continue;}if(!info)continue;
   const ch=krkrChanges(info.text);if(!ch.length)continue;any=true;
   const todo=ch.filter(c=>c.next!==c.match);if(todo.length)files.push({file,buf,info,changes:todo});}
  const steamDriven=list(path.join(gameDir,'plugin')).some(n=>/^krkrsteam\.dll$/i.test(n));
@@ -180,6 +180,13 @@ function environment(o={}){const home=o.home||os.homedir();return {home,appData:
 function manifestPath(gameDir){return path.join(gameDir,BACKUP_DIR,'manifest.json');}
 function readManifest(gameDir){try{const m=JSON.parse(fs.readFileSync(manifestPath(gameDir),'utf8'));return m?.adapter===ADAPTER?m:null;}catch{return null;}}
 
+// Unity and KiriKiri store these preference files next to saves. Never edit a slot even if it also contains a language key.
+function protectedSlot(item) {
+ return require('./save-path.cjs').protectedPath(item.file) &&
+  !(item.format==='krkr'&&/(?:su|sc|_anchor)\.(?:ksd|kdt)$/i.test(path.basename(item.file))) &&
+  !(item.format==='json'&&/^settings\.json$/i.test(path.basename(item.file))) &&
+  !(item.format==='pref'&&/^save_preferences\.sav$/i.test(path.basename(item.file)));
+}
 function plan(gameDir,options={}){
  const env=environment(options),krkr=krkrPlan(gameDir,env),unity=krkr?null:unityPlan(gameDir,env),steam=steamApp(gameDir);
  const engine=krkr?.engine||unity?.engine||'';
@@ -190,7 +197,7 @@ function plan(gameDir,options={}){
  const steamDriven=!!(krkr?.steamDriven||unity?.steamDriven);
  /* a game whose own setting already says Japanese needs no Steam change (the in-game choice wins over Steam's default) */
  const steamSwitch=steam&&!found&&japanese&&env.steamJapanese!==false&&steamDriven&&!/^japanese$/i.test(steam.current)?steam:null;
- return {engine,found,already:krkr?found:unity?.already,japanese,items,steam,steamSwitch,steamDriven,japaneseAssets:unity?.japaneseAssets||[],env};
+ return {engine,found,already:krkr?found:unity?.already,japanese,items:items.filter(i=>i.kind!=='file'||!protectedSlot(i)),steam,steamSwitch,steamDriven,japaneseAssets:unity?.japaneseAssets||[],env};
 }
 function detect(gameDir,options={}){
  gameDir=path.resolve(String(gameDir||''));const m=readManifest(gameDir);
@@ -247,6 +254,7 @@ function restore(gameDir,options={}){
  const env=environment(options),backup=path.join(gameDir,BACKUP_DIR,'language'),skipped=[];let restored=0;
  for(const e of m.entries){
   if(e.kind==='registry'){const now=env.registry.query(e.key).find(v=>v.name===e.name);if(now&&now.data.toUpperCase()!==e.patched.toUpperCase()&&now.data.toUpperCase()!==e.original.toUpperCase()){skipped.push(e.name);continue;}env.registry.set(e.key,e.name,e.type,e.original);restored++;continue;}
+  if(protectedSlot(e)){skipped.push(e.file);continue;}
   const keep=path.join(backup,e.backup);if(!isFile(keep)){skipped.push(e.file);continue;}
   const now=isFile(e.file)?sha(fs.readFileSync(e.file)):'';if(now===e.originalSha256){restored++;continue;}
   if(e.key==='steam'&&now!==e.patchedSha256){/* Steam rewrote the manifest: put back only the language */
