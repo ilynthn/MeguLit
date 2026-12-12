@@ -20,6 +20,7 @@ const scriptReaders=new Set([
   'air-was','godot-dialogic','escude','gss','azsys',
   'paz','tmrhiro',
   'bluegale','interheart','seraph','ism',
+  'avg32','marble',
   'bruns','hunex','rugp','sia','kogado','ivory-ntk',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',

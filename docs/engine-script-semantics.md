@@ -73,7 +73,7 @@
 |Stuff Script (Propeller) `stuff`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|△|?|—|?|MSC 0500 正文、0212 连续选项，engine-s1-longtail，未确认发言类型|
 |Nitroplus (NPK) `nitroplus-n4`|✓|△|✓|—|△|✓|✓|—|—|✓|△|—|—|△|—|—|—|—|—|NPS 的 VOICE NAME/SRC、替换与等待、R TEXT、box、k/clear/page，engine-s1-nitro、engine-s1-audit|
 |Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
-|Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|?|?|✓|✓|?|?|?|?|?|?|—|?|NSS 的 PRE 与 NSB 0xd8 第三参数、姓名、VOICE、RUBY，engine-s1-nitro|
+|N2System / Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|✓|✓|✓|✓|✓|?|✓|✓|△|△|—|?|NSS 的 PRE、NSB D8 第三参数、VOICE、RUBY、FONT、SPAN、BR、K、CreateWindow、CreateChoice 与 case，engine-s1-nitro、engine-s2-nitro-npa。控件路径无文案时只记分支|
 |SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko、G 和 Z。engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands，19 和选择值非配音与选项目标的证据|
 |Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 注释排除，姓名缺失时类型未知，engine-s2-semantic、engine-s2-tanuki-name|
 |`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 复用 BCS 的 %text/%name 列，姓名列有歧义时只返正文，engine-s2-semantic、engine-s2-tanuki-name|
@@ -173,11 +173,12 @@
 |Kogado (HyPack) `kogado`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|SR01 01 入栈、03–06 跳转/调用、40 消息、41/42/43/44/49、47 姓名、%r/v/s，engine-s2-kogado。SK20/SKTR/SR10 未验证|
 |Ivory `ivory-ntk`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|?|?|✓|✓|—|?|PK/IVORY 的 fAGS 01 旁白、02 名文和 cFNM 语音、09 选项、0A/0D 分支，仅接受 cCOD 指令边界与 cFNM 标签，engine-s2-ivory-ntk。仅读已有编译缓存|
 |Ivory `garbro`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|容器服务，无通用语义。仅 PK/IVORY 标志的 script.pk 分派至 ivory-ntk，TXT/HPB 对不走此路径|
+|AVG32 / TPC32 `avg32`|✓|△|✓|?|△|✓|?|✓|✓|?|△|△|?|△|✓|✓|△|—|?|TPC32 的 FE/FF、10、0E.20–22、01–05、18、72/73/76、60.04、58.01/02 和 15、1B、1D/1E，engine-s2-avg32。实包 198 场，125 项中 70 个目标|
+|`marble`|△|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|MBL 中 .s 的 >名 与紧邻一条发言，engine-s2-marble。无标记、跨指令和散装记录未证|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|RealLive `avg32`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity Capcom MSG `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -191,7 +192,6 @@
 |KiriKiri `kirikiri-lang`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|`marble`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity PWAAT `pwaat`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

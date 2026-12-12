@@ -64,8 +64,37 @@ function parse(buf){const lines=[],anchors=[];const dec=kit.decoder([buf]);
   if(kit.ascii(t)||!kit.hasKana(t)&&!/[一-龯]{2,}/.test(t)){anchors.push(t);continue;}lines.push(t.replace(/\r\n|\r/g,'\n'));}
  return {lines,anchors};}
 
+// The BIN Marble script grammar identifies a >name record. Only its
+// immediately following display record can be bound to that speaker.
+// Prefixes used by commands and expressions vary across releases (also
+// documented by dump/import for Marble in misc_game-chs). An unmarked
+// NUL record by itself proves neither a new line nor a speaker.
+function scriptScene(buf,name){
+ if(!buf.length||buf.at(-1)!==0||buf.length>8<<20)return null;
+ const scene=require('./scenario-events.cjs').scenario(name);
+ const decoder=kit.decoder([buf]);
+ let speaker='';
+ for(let p=0;p<buf.length;){
+  const at=p,end=buf.indexOf(0,at);
+  p=end+1;
+  const who=speaker;
+  speaker='';
+  if(end===at||end-at>65535)continue;
+  const text=decoder.decode(buf.subarray(at,end)).trim();
+  if(!text||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]/.test(text))continue;
+  if(text.startsWith('>')){
+   const label=text.slice(1).trim();
+   if(label&&!/^[>\\@*=!{}:]|[\r\n]/.test(label))speaker=label;
+  }else if(who&&!/^[>\\@*=!{}:0-9A-Za-z]/.test(text)){
+   scene.message(at,text.replace(/\r\n?/g,'\n'),who,null,{command:'>'});
+  }
+ }
+ return scene.result().model;
+}
+
 const DATA=/_data\d*\.mbl$/i;
-const engine=kit.engine({id:'marble',hint:'mg_data.mbl',
- archives:{name:DATA,list:file=>{const o=opened(file);return o&&o.cipher?o.list:null;},entry:/\.s$/i,read:decode},
- loose:{name:/\.s$/i,subs:['script','data']},parse});
-module.exports={engine,parse,list,decode,negate,cipherFor,KNOWN};
+const archiveSpec={id:'marble',hint:'mg_data.mbl',parse,
+ archives:{name:DATA,list:file=>{const o=opened(file);return o&&o.cipher?o.list:null;},entry:/\.s$/i,read:decode}};
+// An arbitrary loose .s file is not evidence of a Marble script.
+const engine=kit.engine({...archiveSpec,loose:{name:/\.s$/i,subs:['script','data']}});
+module.exports={...require('./scenario-events.cjs').semanticReader(kit.engine(archiveSpec),scriptScene),engine,parse,list,decode,negate,cipherFor,KNOWN};

@@ -21,7 +21,9 @@ function scenario(name, targetKind){
   lines.push(text);who.push(speaker);voices.push(voice);
   if(!model)return;
   if(speaker)add(model,pos+'.name','speaker-name',speaker);
-  after=add(model,pos,speaker||fields.speakerRef?'dialogue':'narration',text,{
+  // A reader that supplied its own rendered text also owns its spans.
+  // Parsing it a second time would style literal tags in verbatim blocks.
+  after=add(model,pos,speaker||fields.speakerRef?'dialogue':'narration',fields.text==null?text:'',{
    ...(speaker&&{speaker}),...(voice&&{voice}),...fields,
   }).index;
  }

@@ -79,11 +79,7 @@ function scriptScene(buf,name){
  if(!scripts?.length)return null;
  const blocks=[];
  for(const script of scripts){
-  const source=decode(script);
-  for(const m of source.matchAll(/^[ \t]*<PRE\b([^>]*)>([\s\S]*?)<\/PRE>/gim)){
-   const id=/^\s*(@[\w.-]+)/.exec(m[1])?.[1];
-   blocks.push({source:m[2],...(id&&{window:{id}})});
-  }
+  for(const block of require('./nss-rows.cjs').blocks(decode(script)))blocks.push(block);
  }
  return require('./nitro-script-rows.cjs').markupScene(name,blocks,{n2Speaker:speaker});
 }
