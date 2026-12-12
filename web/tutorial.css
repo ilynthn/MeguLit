@@ -330,9 +330,9 @@ html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:active{transform:scale(.92)}
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:focus-visible{outline:2px solid color-mix(in srgb,var(--gold-accent,#edb56e) 70%,transparent)!important;outline-offset:2px;opacity:1}
 :root[data-theme=light]:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{color:#8a4b12!important;background:rgba(237,181,110,.18)!important;box-shadow:inset 0 0 0 1px rgba(138,75,18,.35)!important}
-/* a title followed by its 「?」 shares its line with it (the 「?」 stays outside the title, so the title's text is only its name) */
-html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title):has(+ .tut-help){display:inline-block!important;vertical-align:middle}
-html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title) + button.tut-help{margin-left:10px!important}
+/* the glyph is drawn here: the button has no text, so a title it sits in reads as just its name */
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help::before{content:'?'}
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title) > button.tut-help{margin-left:10px!important;vertical-align:middle}
 
 /* the first visit: one quiet line at the bottom right, never in the way of the page */
 .tut-ask{position:fixed;right:22px;bottom:22px;z-index:2147481000;display:flex;flex-direction:column;gap:10px;width:min(340px,calc(100vw - 44px));padding:14px 16px;border-radius:14px;color:var(--g-t1,#f1e0d2);

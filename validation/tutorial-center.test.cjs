@@ -161,8 +161,8 @@ test('the main window: the spotlight lights the real control and waits for it, g
     /* a 「?」 beside a settings page title opens that page's topic, and a learning tab's on that tab's topic */
     await cdp.evaluate(`window.__megulitGo('settings')`); await sleep(1500); await closeAll();
     await cdp.evaluate(`document.querySelector('[data-section="translation"]').click()`);
-    const help = await until(() => rect('main .sc-page-title + .tut-help'), 'settings 翻译 has its 「?」');
-    assert.equal(await cdp.evaluate(`document.querySelector('main .sc-page-title + .tut-help').dataset.tutHelp`), 'cloud-translate:0');
+    const help = await until(() => rect('main .sc-page-title .tut-help'), 'settings 翻译 has its 「?」');
+    assert.equal(await cdp.evaluate(`document.querySelector('main .sc-page-title .tut-help').dataset.tutHelp`), 'cloud-translate:0');
     await click(help);
     const opened = () => cdp.evaluate(`(()=>{const c=document.querySelector('dialog[open] .tut-center');if(!c||c.dataset.view!=='topic')return null;const cur=c.querySelector('[data-tut-step][aria-current="step"],[data-tut-step][aria-current="true"]');return JSON.stringify({topic:c.dataset.topic,step:cur?.dataset.tutStep,title:c.querySelector('[data-tut-topic] h3')?.textContent})})()`).then(x => x && JSON.parse(x));
     let o = await until(opened, 'the 「?」 opens the tutorial on a topic');
