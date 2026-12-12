@@ -242,7 +242,7 @@
     {"name": "MajiroTools", "by": "AtomCrafty", "note": {"zh": "Majiro 脚本", "en": "Majiro scripts", "ja": "Majiro スクリプト"}, "match": ["MajiroTools"], "url": "https://github.com/AtomCrafty/MajiroTools"},
     {"name": "yukatool2", "by": "AtomCrafty", "note": {"zh": "Yuka System 脚本", "en": "Yuka System scripts", "ja": "Yuka System スクリプト"}, "match": ["yukatool2"], "url": "https://github.com/AtomCrafty/yukatool2"},
     {"name": "Ren'Py", "by": "Tom Rothamel", "note": {"zh": "RPA / RPYC 格式与注音接口", "en": "RPA / RPYC formats and ruby layout", "ja": "RPA / RPYC 形式とルビ配置"}, "match": ["Ren'Py"], "url": "https://github.com/renpy/renpy"},
-    {"name": "TyranoScript", "by": "ShinoGame", "match": ["TyranoScript"]},
+    {"name": "TyranoScript", "by": "STRIKEWORKS / ShikemokuMK", "match": ["TyranoScript"], "url": "https://github.com/ShikemokuMK/tyranoscript"},
     {"name": "electron/asar", "match": ["electron/asar"]},
     {"name": "SoftPal-Tool", "by": "luoyily", "match": ["SoftPal-Tool"], "url": "https://github.com/luoyily/SoftPal-Tool"},
     {"name": "SystemNNN", "by": "Tinyan", "match": ["SystemNNN"], "url": "https://github.com/tinyan/SystemNNN"},

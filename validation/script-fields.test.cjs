@@ -266,3 +266,16 @@ test('a partly observed composite nameplate is never reduced to the first slot',
  assert.equal(projected?.speaker,'unknown');
  assert.equal(projected.refs[0].value,'春');
 });
+
+test('Tyrano nameplate colour survives Rust conversion separately from message colour',()=>{
+ const convert=engine('rust-reader').sceneRecords;
+ const {records}=convert({name:'s',lines:[
+  {id:'a',index:0,text:'聞こえますか',kind:'dialogue',speaker:'？？？',speakerColor:'#122334',color:'#765432'},
+  {id:'b',index:1,text:'はい',kind:'dialogue',speaker:'夏',color:'#444444'},
+ ]});
+ assert.equal(records[0].color,'#122334');
+ assert.equal(records[1].color,'#765432');
+ assert.equal(records[2].color,undefined);
+ assert.equal(scriptFields(records[1]).speakerColor,'#122334');
+ assert.equal(scriptFields(records[3]).speakerColor,'unknown');
+});

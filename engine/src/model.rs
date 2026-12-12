@@ -131,6 +131,9 @@ pub struct Line {
     pub refs: Vec<TextRef>,
     #[serde(rename="speakerId",skip_serializing_if = "Option::is_none")]
     pub speaker_id: Option<String>,
+    /// Colour of the nameplate text, independent of message spans.
+    #[serde(rename="speakerColor",skip_serializing_if = "Option::is_none")]
+    pub speaker_color: Option<String>,
     #[serde(rename="speakerRef",skip_serializing_if = "Option::is_none")]
     pub speaker_ref: Option<String>,
     #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]

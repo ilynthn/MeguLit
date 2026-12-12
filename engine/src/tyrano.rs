@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! TyranoScript scenario tags and the release's data/others/lang dictionaries.
 use crate::kirikiri::ks::{color_of,parse_tag,Tag};
-use crate::model::{Choice,ChoiceOption,ColorSpan,Kind,Line,RubySpan,Script};
+use crate::model::{Choice,ChoiceOption,Kind,Line,RubySpan,Script};
 use serde_json::Value;
 use std::collections::{BTreeMap,HashMap,HashSet};
 use std::io::BufRead;
 mod window;
 use window::{Config,Windows};
+mod fields;
+use fields::{Marker,Sequence,Style};
 
 #[derive(Clone)]
 enum Op { Text(String), Name(String), Tag(Tag), Label(String), Comment(String), End }
@@ -43,7 +45,7 @@ fn after_code<'a>(source:&'a str,close:&str)->Option<&'a str>{
     })
 }
 
-fn tokenize(source:&str)->Program{
+fn tokenize(source:&str,detailed:bool)->Program{
     let mut out=Vec::new();let mut block=false;let mut code=String::new();
     for (idx,raw) in source.lines().enumerate(){
         let pos=idx+1;let mut s=raw.trim();
@@ -61,6 +63,7 @@ fn tokenize(source:&str)->Program{
         if let Some(t)=s.strip_prefix('@'){let tag=parse_tag(t);match tag.name.as_str(){
             "iscript"=>{code="endscript".into();out.push((pos,Op::Tag(tag)));},"html"=>code="endhtml".into(),_=>out.push((pos,Op::Tag(tag)))
         }continue;}
+        if detailed {s=s.strip_prefix('_').unwrap_or(s);}
         while !s.is_empty(){
             let Some(i)=s.find('[')else{out.push((pos,Op::Text(s.into())));break;};
             if i>0{out.push((pos,Op::Text(s[..i].into())));}
@@ -107,7 +110,7 @@ fn lang(s:&str)->Option<&'static str>{
 }
 fn literal(v:&str)->bool{!v.is_empty()&&!v.starts_with(['&','%'])}
 fn kana(s:&str)->bool{s.chars().any(|c|('ぁ'..='ヺ').contains(&c))}
-fn body(row:&Line)->bool{matches!(row.kind,Some(Kind::Dialogue|Kind::Narration))}
+fn body(row:&Line)->bool{matches!(row.kind,Some(Kind::Dialogue|Kind::Narration))||row.role.as_deref()==Some("body")}
 fn japanese_text(s:&str)->bool{kana(s)||s.chars().any(|c|('㐀'..='鿿').contains(&c))}
 
 fn project_japanese(scene:&mut Script){
@@ -130,13 +133,22 @@ fn project_japanese(scene:&mut Script){
     });
 }
 
+#[derive(Clone)]
+struct Actor {
+    name:String,
+    color:Option<String>,
+}
+
 #[derive(Default)]
 struct Reader<'a>{
-    speaker_id:Option<String>, voice_owner:Option<String>, font:crate::kirikiri::ks::Font, backlog:Option<bool>,
+    speaker_color:Option<String>,
+    speaker_id:Option<String>, speaker_ref:Option<String>, voice_owner:Option<String>, backlog:Option<bool>,
+    detailed:bool, log_disabled:bool, unknown_speaker:bool, previous:Option<usize>, style:Style, defaults:Style, marker:Option<Marker>,
     windows: Windows,
-    script:Script, macros:Option<&'a Macros>, names:HashMap<String,String>, maps:BTreeMap<String,&'a Value>,
-    line:Line,pos:usize,speaker:Option<String>,color:Option<String>,reading:Option<String>,voice:Option<String>,
-    auto:HashMap<String,(String,u32)>,vo_on:bool,broken:bool,continued:bool,
+    script:Script, macros:Option<&'a Macros>, names:HashMap<String,Actor>, maps:BTreeMap<String,&'a Value>,
+    line:Line,pos:usize,speaker:Option<String>,reading:Option<String>,voice:Option<String>,
+    auto:HashMap<String,Sequence>,vo_on:bool,broken:bool,continued:bool,
+    voice_buffers:HashSet<String>,active_buffer:Option<String>,
     options:Vec<ChoiceOption>,link:Option<ChoiceOption>,menu_pos:usize,serial:u32,
 }
 
@@ -147,12 +159,17 @@ impl Reader<'_>{
         if !self.broken && !row.text.is_empty(){
             row.index=self.script.lines.len() as u32;
             row.id=format!("{}#{}:{}",self.script.name,self.pos,self.serial);self.serial+=1;
-            row.speaker_id=self.speaker_id.clone();row.backlog=self.backlog;
+            row.speaker_id=self.speaker_id.clone();row.speaker_ref=self.speaker_ref.clone();
+            row.speaker_color=self.speaker_color.clone();
+            if self.detailed {self.previous=Some(row.index as usize);}else{row.backlog=self.backlog;}
             row.voice_owner=self.voice_owner.take();
-            row.speaker=self.speaker.clone();row.voice=self.voice.take();row.kind=Some(if row.speaker.is_some(){Kind::Dialogue}else{Kind::Narration});
+            row.speaker=self.speaker.clone();row.voice=self.voice.take();self.active_buffer=None;
+            row.kind=Some(if self.unknown_speaker {
+                row.role=Some("body".into());Kind::Unknown
+            }else if row.speaker.is_some()||row.speaker_id.is_some()||row.speaker_ref.is_some(){Kind::Dialogue}else{Kind::Narration});
             row.langs.retain(|_,s|s!=&row.text);
             self.script.lines.push(row);
-        }else if self.broken{self.voice=None;self.voice_owner=None;}
+        }else if self.broken{self.voice=None;self.voice_owner=None;self.previous=None;self.active_buffer=None;}
         self.broken=false;self.continued=false;self.reading=None;
     }
     fn group(&mut self){
@@ -162,57 +179,130 @@ impl Reader<'_>{
     }
     fn text(&mut self,pos:usize,s:&str){
         if s.is_empty(){return;}
+        self.previous=None;
         if let Some(opt)=&mut self.link{
+            if self.detailed {
+                if let Some(reading)=self.reading.take(){
+                    let start=opt.text.encode_utf16().count();
+                    let first=s.chars().next().unwrap();
+                    opt.readings.push(RubySpan{start,end:start+first.len_utf16(),reading:reading.clone()});
+                    opt.ruby.push([first.to_string(),reading]);
+                }
+            }
             self.reading=None;
             for (lang,map) in &self.maps{opt.langs.entry(lang.clone()).or_default().push_str(map["scenario"][s].as_str().unwrap_or(s));}
             opt.text.push_str(s);return;
         }
         self.group();
         let layout=self.windows.layout();
+        if self.detailed {
+            let window=self.windows.message();
+            if self.line.text.is_empty(){
+                self.line.window=window;
+                self.line.size=self.windows.size();
+                self.line.backlog=self.backlog;
+            }else{
+                if self.line.window!=window {self.line.window=None;}
+                if self.line.size!=self.windows.size() {self.line.size=None;}
+                if self.line.backlog!=self.backlog {self.line.backlog=None;}
+            }
+        }
         if self.line.text.is_empty(){self.pos=pos;self.line.layout=layout;}
         else if self.line.layout!=layout{self.line.layout=None;}
         let start=self.line.text.encode_utf16().count();self.line.text.push_str(s);
         for (lang,map) in &self.maps{self.line.langs.entry(lang.clone()).or_default().push_str(map["scenario"][s].as_str().unwrap_or(s));}
-        self.font.span(start,start+s.encode_utf16().count(),&mut self.line.effects);
-        if let Some(color)=&self.color{
-            let end=start+s.encode_utf16().count();
-            if let Some(span)=self.line.colors.last_mut().filter(|span|span.end==start && &span.color==color){span.end=end;}
-            else{self.line.colors.push(ColorSpan{start,end,color:color.clone()});}
-        }
+        self.style.span(&mut self.line,start,start+s.encode_utf16().count(),self.marker.as_ref());
         if let Some(r)=self.reading.take(){let first=s.chars().next().unwrap().to_string();
             self.line.readings.push(RubySpan{start,end:start+first.encode_utf16().count(),reading:r.clone()});self.line.ruby.push([first,r]);}
         self.continued=false;
     }
     fn name(&mut self,key:&str){
-        self.finish();self.speaker=literal(key).then(||self.names.get(key).cloned().unwrap_or_else(||key.into()));
-        self.speaker_id=literal(key).then(||key.into());
-        self.voice=None;self.voice_owner=None;
-        if self.vo_on{if let Some((template,number))=self.auto.get_mut(key){
-            self.voice_owner=Some(key.into());
-            self.voice=Some(template.replace("{number}",&number.to_string()));*number=number.saturating_add(1);
-        }}
+        self.finish();self.previous=None;
+        self.unknown_speaker=self.detailed&&!key.is_empty()&&!literal(key);
+        let mut id=key;
+        self.speaker_ref=None;
+        if self.detailed && literal(key) {
+            // chara_ptext accepts jname too. A shared display name is not a
+            // reliable cast key, even when a single voice is configured.
+            let mut aliases=self.names.iter().filter(|(_,actor)|actor.name==key);
+            if let Some((alias,_))=aliases.next().filter(|_|aliases.next().is_none()) {id=alias;}
+        }
+        let actor=self.names.get(id);
+        self.speaker_color=actor.and_then(|a|a.color.clone());
+        self.speaker=literal(id).then(||actor.map(|a|a.name.clone()).unwrap_or_else(||id.into()));
+        self.speaker_id=(literal(id)&&(!self.detailed||self.names.contains_key(id)||self.auto.contains_key(id))).then(||id.into());
+        if self.detailed && self.speaker.as_deref().is_some_and(|n|!literal(n)) {
+            // Store a direct variable, never the value of a JS expression.
+            self.speaker_ref=self.speaker.take().and_then(|name|name.strip_prefix('&')
+                .filter(|s|matches!(s.split_once('.'),Some(("f"|"sf"|"tf",_)))
+                    && s.split('.').all(|part|!part.is_empty()&&part.chars().all(|c|c.is_alphanumeric()||c=='_')))
+                .map(str::to_owned));
+        }
+        self.voice=None;self.voice_owner=None;self.active_buffer=None;
+        if self.vo_on {
+            if let Some(sequence)=self.auto.get_mut(id) {
+                if let Some(number)=sequence.number {
+                    if literal(&sequence.template) {
+                        self.voice_owner=Some(id.into());
+                        self.active_buffer=sequence.buffer.clone();
+                        self.voice=Some(sequence.template.replace("{number}",&number.to_string()));
+                    }
+                    sequence.number=if self.detailed {number.checked_add(1)}else{Some(number.saturating_add(1))};
+                }
+            }
+        }
     }
     fn tag(&mut self,pos:usize,t:&Tag,args:&HashMap<String,String>,stack:&mut HashSet<String>){
         let value=|k:&str|attr(t,args,k);
         self.windows.tag(&t.name,&t.attrs,|key|value(key).to_owned());
+        if self.detailed {
+            if !matches!(t.name.as_str(),"l"|"p"|"r"|"er"|"cm"|"ct"|"wait"){self.previous=None;}
+            if t.attrs.contains_key("cond") && !matches!(t.name.as_str(),"glink"|"link"){
+                self.forget_fields();
+                return;
+            }
+            if matches!(t.name.as_str(),"if"|"elsif"|"else"|"endif"|"ignore"|"endignore"|"jump"|"call"|"return"|"iscript"|"eval"){
+                self.finish();self.forget_fields();
+            }
+        }
         match t.name.as_str(){
-            "chara_new"=>{if literal(value("jname")){self.names.insert(value("name").into(),value("jname").into());}}
+            "chara_new"=>{
+                let key=if self.detailed {"name"}else{"jname"};
+                if literal(value(key)){
+                    let color=if self.detailed {color_of(value("color"))} else {None};
+                    self.names.insert(value("name").into(),Actor{name:value("jname").into(),color});
+                }
+            }
+            "chara_delete" if self.detailed=>{self.names.remove(value("name"));}
             "chara_ptext"=>self.name(value("name")),
-            "r"=>{if !self.line.text.is_empty(){self.text(pos,"\n");self.continued=true;}}
+            "r"=>{
+                if self.detailed&&self.link.is_some(){self.text(pos,"\n");}
+                else if !self.line.text.is_empty(){self.text(pos,"\n");self.continued=true;}
+                else if self.detailed{self.control("break",None);}
+            }
+            "wait" if self.detailed=>if let Ok(ms)=value("time").parse::<u32>(){
+                self.control("pause",Some(format!("{ms}ms")));
+            },
             "p"|"l"|"cm"|"ct"|"er"=>{
                 let kind=match t.name.as_str() {"p"=>"page","l"=>"wait",_=>"clear"};
-                self.line.controls.push(crate::model::Control::new(self.line.text.encode_utf16().count(), kind));
+                if self.detailed{
+                    if t.name=="p" {self.control("wait",None);}
+                    self.control(kind,None);
+                }else{self.line.controls.push(crate::model::Control::new(self.line.text.encode_utf16().count(), kind));}
                 self.finish();
-                if t.name=="er"{self.color=None;self.font=Default::default();}
+                if self.detailed&&kind=="clear"{self.style=self.defaults.clone();self.previous=None;}
+                else if t.name=="er"{self.style=Style::default();}
             }
-            "startlog"=>self.backlog=Some(true),
-            "stoplog"=>self.backlog=Some(false),
-            "font"=>{
-                if t.attrs.contains_key("size"){self.font.size=value("size").parse().ok();}
-                if t.attrs.contains_key("bold"){self.font.bold=value("bold").parse().ok();}
-                if t.attrs.contains_key("italic"){self.font.italic=value("italic").parse().ok();}
-                if t.attrs.contains_key("color"){let v=value("color");self.color=v.is_ascii().then(||color_of(v)).flatten();}}
-            "resetfont"=>{self.color=None;self.font=Default::default();}
+            "startlog" if !self.detailed=>self.backlog=Some(true),
+            "stoplog" if !self.detailed=>self.backlog=Some(false),
+            "nolog" if self.detailed=>self.backlog=Some(false),
+            "endnolog" if self.detailed=>self.backlog=Some(!self.log_disabled),
+            "title"|"pushlog"|"ptext"|"mtext"|"dialog" if self.detailed=>self.auxiliary(pos,t,args),
+            "font"=>self.style.patch(t,args,self.detailed),
+            "deffont" if self.detailed=>self.defaults.patch(t,args,true),
+            "resetfont"=>self.style=self.defaults.clone(),
+            "mark" if self.detailed=>self.mark(t,args),
+            "endmark" if self.detailed=>self.marker=None,
             "ruby"=>{let r=value("text");if literal(r){
                 let base=value("str");
                 if literal(base){let start=self.line.text.encode_utf16().count();self.text(pos,base);
@@ -221,9 +311,16 @@ impl Reader<'_>{
                     }}
                 else{self.reading=Some(r.into());}
             }}
-            "voconfig"=>{if let Ok(number)=value("number").parse(){if literal(value("vostorage")){self.auto.insert(value("name").into(),(value("vostorage").into(),number));}}}
+            "voconfig" if self.detailed=>self.voice_config(t,args),
+            "voconfig"=>if let Ok(number)=value("number").parse(){
+                if literal(value("vostorage")){
+                    self.auto.insert(value("name").into(),Sequence{template:value("vostorage").into(),number:Some(number),buffer:None});
+                }
+            },
+            "playse"|"stopse" if self.detailed=>self.sound(t,args),
             "vostart"=>self.vo_on=true,"vostop"=>self.vo_on=false,
             "voice"|"playvoice"=>{
+                self.active_buffer=None;
                 self.voice_owner=None;
                 self.voice=literal(value("storage")).then(||value("storage").into());
             }
@@ -232,11 +329,16 @@ impl Reader<'_>{
             "glink"|"link"=>{
                 if self.options.is_empty(){self.menu_pos=pos;}
                 let (text,target,storage)=(value("text"),value("target"),value("storage"));
-                let mut opt=ChoiceOption{text:text.into(),target:(!target.is_empty()||!storage.is_empty()).then(||format!("{storage}{target}")),..Default::default()};
+                let fixed=!self.detailed||[target.trim_start_matches('*'),storage].iter().all(|v|v.is_empty()||literal(v));
+                let mut opt=ChoiceOption{text:text.into(),target:(fixed&&(!target.is_empty()||!storage.is_empty())).then(||format!("{storage}{target}")),
+                    conditional:self.detailed&&t.attrs.contains_key("cond"),..Default::default()};
                 for (lang,map) in &self.maps{if let Some(v)=map["tag"][&t.name]["text"][text].as_str(){opt.langs.insert(lang.clone(),v.into());}}
                 if t.name=="link"{self.link=Some(opt);}else if literal(text){self.options.push(opt);}
             }
-            "endlink"=>{if let Some(mut o)=self.link.take(){o.langs.retain(|_,v|v!=&o.text);if !o.text.is_empty(){self.options.push(o);}}}
+            "endlink"=>{
+                if self.detailed {self.reading=None;}
+                if let Some(mut o)=self.link.take(){o.langs.retain(|_,v|v!=&o.text);if !o.text.is_empty(){self.options.push(o);}}
+            }
             "s"=>{self.group();self.auto.clear();}
             _=>{if let Some(ops)=self.macros.as_ref().and_then(|m|m.get(&t.name)){
                 if !stack.insert(t.name.clone()){return;}
@@ -251,7 +353,15 @@ impl Reader<'_>{
     }
 }
 
-pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>>{
+pub fn parse(input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>>{
+    parse_programs(input,false)
+}
+
+pub fn parse_fields(input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>>{
+    parse_programs(input,true)
+}
+
+fn parse_programs(mut input:impl BufRead,detailed:bool)->Result<Vec<Script>,Box<dyn std::error::Error>>{
     let mut config=Config::default();
     let mut programs=BTreeMap::new();let mut dict=BTreeMap::new();
     while !input.fill_buf()?.is_empty(){
@@ -261,18 +371,30 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
             if let Some(tag)=lang(locale){
                 if let Ok(value)=serde_json::from_str::<Value>(&raw){dict.insert((locale.to_string(),tag),value);}
             }
-        }else{programs.insert(name,tokenize(&raw));}
+        }else{programs.insert(name,tokenize(&raw,detailed));}
     }
     let mirrored:HashSet<_>=dict.keys().filter(|(folder,_)|programs.contains_key("first.ks")&&programs.contains_key(&format!("{folder}/first.ks"))).map(|(folder,_)|folder.clone()).collect();
     let track=|name:&str|name.split_once('/').filter(|(folder,_)|mirrored.contains(*folder)).map(|(folder,_)|folder.to_owned()).unwrap_or_default();
     let mut libraries:HashMap<String,Macros>=HashMap::new();
-    let mut casts:HashMap<String,HashMap<String,String>>=HashMap::new();
+    let mut casts:HashMap<String,HashMap<String,Actor>>=HashMap::new();
     let mut labels=HashMap::new();
     for (name,ops) in &mut programs{
         let locale=track(name);
         *ops=split(std::mem::take(ops),libraries.entry(locale.clone()).or_default());
         let cast=casts.entry(locale).or_default();
-        for (_,op) in &*ops{if let Op::Tag(t)=op{if t.name=="chara_new"{if let (Some(n),Some(j))=(t.attrs.get("name"),t.attrs.get("jname")){if literal(j){cast.insert(n.clone(),j.clone());}}}}}
+        for (_,op) in &*ops{
+            let Op::Tag(t)=op else{continue};
+            if t.name!="chara_new" {continue}
+            if let (Some(n),Some(j))=(t.attrs.get("name"),t.attrs.get("jname")) {
+                if detailed && literal(n) && !t.attrs.contains_key("cond") {
+                    let color=t.attrs.get("color").and_then(|value|color_of(value));
+                    cast.entry(n.clone()).and_modify(|prev|{
+                        if &prev.name!=j {prev.name.clear();}
+                        if prev.color!=color {prev.color=None;}
+                    }).or_insert_with(||Actor{name:j.clone(),color});
+                } else if !detailed && literal(j) {cast.insert(n.clone(),Actor{name:j.clone(),color:None});}
+            }
+        }
         labels.insert(name.clone(),ops.iter().filter_map(|(pos,op)|if let Op::Label(s)=op{Some((*pos,s.clone()))}else{None}).collect::<Vec<_>>());
     }
     let mut parsed=BTreeMap::new();
@@ -286,11 +408,21 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
     for (name,ops) in programs{
         let locale=track(&name);
         let maps=dict.iter().filter_map(|((_,tag),m)|m["scenes"].get(&name).map(|v|(tag.to_string(),v))).collect();
-        let mut r=Reader{windows:Windows::new(config),script:Script{name:name.clone(),active:true,..Default::default()},macros:libraries.get(&locale),names:casts[&locale].clone(),maps,..Default::default()};
+        let mut r=Reader{detailed,windows:Windows::new(&config,detailed),script:Script{name:name.clone(),active:true,..Default::default()},macros:libraries.get(&locale),names:casts[&locale].clone(),maps,..Default::default()};
+        if detailed {
+            r.style=config.defaults.clone();r.defaults=config.defaults.clone();
+            r.log_disabled=config.disable_log;
+            r.backlog=config.disable_log.then_some(false);
+        }
         for (pos,op) in ops{match op{
             Op::Name(n)=>r.name(&n),Op::Text(s)=>r.text(pos,&s),
             Op::Tag(t)=>r.tag(pos,&t,&HashMap::new(),&mut HashSet::new()),
-            Op::Label(label)=>{r.finish();r.group();if dynamic_target||targets.contains(label.trim_start_matches('*')){r.windows.forget();}}
+            Op::Label(label)=>{
+                r.finish();r.group();r.previous=None;
+                if dynamic_target||targets.contains(label.trim_start_matches('*')){
+                    r.windows.forget();if detailed {r.forget_fields();}
+                }
+            }
             Op::End=>{if !r.continued{r.finish();}}
             Op::Comment(s) if !s.is_empty()=>{let index=r.script.lines.len() as u32;r.script.lines.push(Line{id:format!("{name}#{pos}:comment"),index,kind:Some(Kind::Comment),text:s,..Default::default()});}
             _=>{}
@@ -323,7 +455,10 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
                 continue;
             }
         }
-        if scene.lines.iter().any(|row|body(row)&&japanese_text(&row.text)){scripts.push(scene);}
+        if scene.lines.iter().any(|row|japanese_text(&row.text)&&(body(row)||
+            detailed&&(matches!(row.kind,Some(Kind::System|Kind::Title))||row.role.as_deref()==Some("draw")))){
+            scripts.push(scene);
+        }
     }
     Ok(scripts)
 }

@@ -358,7 +358,7 @@ class ScriptLineSync {
 function scriptFields(row,gameRead,sync) {
   if (!row) return null;
   const fields = {};
-  for (const key of ['id','text','kind','speaker','speakerId','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
+  for (const key of ['id','text','kind','speaker','speakerId','speakerColor','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
     'colors','color','effects','ruby','readings','layout','window','page','pageControl',
     'target','targetKind','choiceGroup','conditional','condition','enabledWhen','setExpression','returnTarget',
     'command','lineId','messageSerial',
