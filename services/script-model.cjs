@@ -9,7 +9,7 @@ const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine','ink'
 // These ids select readers with semanticSources / semanticScenes. Keep
 // automatic discovery confined to the dedicated Unity probes below.
 const scriptReaders=new Set([
-  'systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','arcg','ddsystem',
+  'systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','mages-cpk','arcg','ddsystem',
   'rpgmaker','rgss','wolf','yarnspinner','java',...webReaders,
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
   'reallive','bgi','softpal','advhd','willadv','siglus-pck','qlie','malie','tyrano','fvp',

@@ -70,36 +70,19 @@ function expr(b,q,end){const vals=[];let constant=true;for(let n=0;n<64&&q+1<end
   if(t&0x80){const len=[1,2,3,5][(t&0x60)>>5];if(q+len>end)return null;let v=t&0x1f;if(len===2)v=b[q+1]|(t&0x1f)<<8;else if(len===3)v=b[q+1]|b[q+2]<<8|(t&0x1f)<<16;else if(len===5)v=b.readInt32LE(q+1);vals.push(v);q+=len;}
   else{if(t===0&&b[q+1]===0)return {q:q+2,vals,constant:constant&&vals.length===1};constant=false;q+=2;}}
  return null;}
-function mesVoices(b,so,nstr,emit){const out=new Map();if(so<16)return out;const code=b.readUInt32LE(12);if(code<12||code>=so)return out;
+function mesVoices(b,so,nstr){const out=new Map();if(so<16)return out;const code=b.readUInt32LE(12);if(code<12||code>=so)return out;
  for(let i=code;i+3<so;i++){if(b[i]!==1||b[i+1]!==0x0c)continue;const type=b[i+2];if(type>3)continue;
   /* the lineId is the u16 after the expressions, followed by the next instruction (01 xx) */
-  for(let k=type&1?2:1;k<=3;k++){let q=i+3,first=null,character=null,ok=true;for(let j=0;j<k;j++){const r=expr(b,q,so);if(!r){ok=false;break;}if(j===0)first=r;if(j===(type&1))character=r;q=r.q;}
+  for(let k=type&1?2:1;k<=3;k++){let q=i+3,first=null,ok=true;for(let j=0;j<k;j++){const r=expr(b,q,so);if(!r){ok=false;break;}if(j===0)first=r;q=r.q;}
    if(!ok||q+3>so)continue;const id=b.readUInt16LE(q);if(id>=nstr||b[q+2]!==1)continue;
    const voice=type&1&&first.vals.length===1&&first.vals[0]>=0?'mpkvoice_'+first.vals[0]:null;
    if(voice&&!out.has(id))out.set(id,voice);
-   emit?.(i,id,first.constant?voice:null,character.constant?character.vals[0]:null);
    i=q+1;break;}}
  return out;}
 // A string may be shown repeatedly with different Mes operands. The
 // original translation index stays in string-table order, this model does not.
-function semanticScript(buf,name){
- if(buf.length<16||buf.toString('latin1',0,4)!=='SC3\0')return null;
- const so=buf.readUInt32LE(4),ro=buf.readUInt32LE(8);
- if(so<16||ro<so||ro>buf.length||(ro-so)%4)return null;
- const cs=pickCharset(buf),out=require('./scenario-events.cjs').scenario(name);
- mesVoices(buf,so,(ro-so)/4,(pos,id,voice,actor)=>{
-  const at=buf.readUInt32LE(so+4*id);
-  if(at<ro||at>=buf.length)return;
-  const readings=[],d=decodeString(buf,at,cs,readings);
-  if(d.miss)return;
-  const left=d.text.match(/^\n*/)[0].length;
-  for(const span of readings){span.start-=left;span.end-=left;}
-  out.message(pos,d.text.replace(/^\n+|\n+$/g,''),d.name,voice,{
-   ...(actor!=null&&actor>=0&&{speakerId:String(actor)}),
-   ...(readings.length&&{readings,ruby:d.ruby}),
-  });
- });
- return out.result().model;
+function semanticScript(buf,name,container){
+ return require('./mages-sc3.cjs').parse(buf,name,pickCharset,expr,container);
 }
 function parse(buf){const lines=[],ruby=[],anchors=[],voices=[];let miss=0,glyphs=0;
  if(buf.length<12||buf.toString('latin1',0,4)!=='SC3\0')return {lines,anchors,ruby,miss};
@@ -148,6 +131,6 @@ const mages={
  patchLines:()=>null,
  _internal:{mpkList,mpkRead,decodeString,parseSc3:parse,charset,pickCharset,charsetScores,gameCharset,CHARSETS,expr,mesVoices},
 };
-Object.assign(mages,require('./scenario-events.cjs').semanticReader(mages,semanticScript));
+Object.assign(mages,require('./scenario-events.cjs').semanticReader(mages,semanticScript),{semanticVersion:'sc3-instructions-1'});
 mages._internal.semanticScript=semanticScript;
 module.exports=mages;

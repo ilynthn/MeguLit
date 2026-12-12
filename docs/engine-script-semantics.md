@@ -44,7 +44,7 @@
 |`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
 |`qlie`|✓|△|✓|—|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|—|—|—|qlie-runtime 及 3 份 .s 摘录。^voicedir、三元组、％voice、rb/n、^select，gvar msg + scp/ts/o/p 给出窗口和文本区，pc/s/c 限等宽字号及通道无歧义色，^savetext 单列 UI|
 |`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|
-|`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
+|`mages`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|SC3 Mes、MesMain、MesCls、SetMesModeFormat、Sel/Select 后核对 ScrWork 与 JumpTable，SysSel 单列。01/02、04、09–0C、0E/0F、11/12、19/1A，steam-engines、mages-instructions。仅调色板、相对字号及模式定义，读档状态未知|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
@@ -183,6 +183,7 @@
 |Unity (Pixel Crushers) `pixel-crushers`|✓|△|✓|✓|△|✓|—|✓|✓|△|△|—|—|△|✓|✓|△|—|—|DialogueDatabase 的 DialogueEntry、Actor、Display Name、Sequence Voice、panel、em 及 outgoingLinks，Ale 1.8.2 的 AudioVoice1–3、打字速度、TMP size 等。unity-pixel-crushers 与 StoryDatabase 投影，ruby 仅共享标签夹具，动画对象不作配音角色|
 |AI5WIN `ai5win`|✓|△|?|?|?|?|?|△|✓|?|?|△|?|△|✓|✓|△|—|?|silky 的 AI5 解析，01/02 正文、13 换行、SYS 12/23 分方言调色板、A5–8 边界、A13/14 字高粗体、11 等待、10 清屏、DEF_MENU/MENU_EXEC 后核对返回分支。engine-s1-vm、engine-s1-silky-fields|
 |AI6WIN `ai6win`|✓|△|✓|?|△|✓|?|?|?|?|?|△|?|△|✓|✓|△|—|△|silky 的旧 AI6 指令，19 验表后识别名牌，0A/0B、1B、G0 原点、17 配音、10 字高、11 插值、23 历史、31 菜单后核对返回分支。engine-s1-silky-fields，配音人未知|
+|CRIware (CPK / AFS) `mages-cpk`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|CPK 内复用 SC3 指令及边界，01 0C 每次独立取语音编号，按日文脚本选取，mages-instructions 合成 CPK。未证音频实体路径、外置 MSB 和实物分支|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -197,7 +198,6 @@
 |KiriKiri `kirikiri-ks`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-lang`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
