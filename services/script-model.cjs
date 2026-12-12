@@ -18,12 +18,14 @@ const scriptReaders=new Set([
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'gamemaker','clickteam','srpg','xna','director',
   'air-was','godot-dialogic','escude','gss','azsys',
+  'paz','tmrhiro',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (['suika2','nvlist','vnds','pymo','pywright','instead','airnovel'].includes(engine)) return 'plaintext';
   if (engine==='willarcg') return 'arcg';
+  if (engine==='musica') return 'paz';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
   if (engine==='siglus') return 'siglus-pck';

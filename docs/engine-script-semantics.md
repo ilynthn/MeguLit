@@ -103,7 +103,7 @@
 |Hot Soup Processor `hsp`|✓|△|?|?|?|?|?|✓|✓|?|✓|△|?|△|✓|?|?|—|?|HSP3 AX/DPMX 的 mes、title、dialog、screen、pos、color、font、cls 和 button，后者为带 OT 目标的 UI，正文类别未知，engine-s2-hsp|
 |Adventure Game Studio `ags`|✓|△|—|✓|—|✓|✓|—|—|—|✓|△|—|△|—|—|—|—|—|SCOM v83/90 FIXUP_STRING、IMPORT、CALLEXT，Character 的 Say、Think、SayAt、DisplaySpeech 和 DisplayAtY，& 语音、[ 换行，engine-s2-ags|
 |Willadv `willadv`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WSC 41/42、语音 23、02 选项与标签、B6 续行、08 字号、E0 系统，engine-s1-wsc。旧版实物待补|
-|Musica (PAZ) `musica`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅 PAZ 容器，无指令与显示对照，不套用 minori 剧本|
+|Musica (PAZ) `musica`|✓|△|✓|?|△|△|?|✓|?|?|?|?|?|?|△|✓|✓|—|?|scr.dat 的 .message、@ 显示名、动态姓名保留引用，色码、换行与 .select，engine-s2-paz。同 PAZ 入口，仅合成夹具|
 |NEKOPACK `nekopack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|泛 NEKOPACK 识别，1–3 代不套用 NekoSDK 的 NEKOPACK4 与 ADVSCRIPT2|
 |libGDX `libgdx`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|JAR 与松散资源内编译 Ink 的 ^、glue、flg、命名目标，engine-s2-java，其他框架语法未知|
 |Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch，unity-fungus-events，外部引用未知|
@@ -158,6 +158,8 @@
 |LÖVE `love`|✓|△|—|—|—|—|—|✓|—|—|△|△|—|✓|✓|△|✓|—|—|Talkies 的 require、say、messageColor、font、分段暂停及命名回调，talkies-rows 与 example/main.lua、other.lua。title 单列，不把 talkSound 当原声|
 |`defold`|✓|△|✓|—|△|—|—|✓|✓|—|△|△|—|—|△|✓|✓|—|—|Defork 绑定 custom_resources、load、getText、getTags 和 Twison pid，defork-rows 及公开 main/example.gui_script，RichText 仅支持带证据的标签，未读压缩 arcd|
 |`decker`|✓|△|—|—|—|—|—|—|✓|—|✓|✓|✓|—|✓|✓|✓|—|—|Dialogizer v2 的 dd.say、dd.ask 和 go，decker-rows 与 dialog.deck，tour.deck、transitions.deck 导航反例。字体限名称，未执行 Lil|
+|Tmr-Hiro ADV `tmrhiro`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|?|△|✓|✓|—|?|PAC/SRP 的 00150050、00140010 与 TextScript 长度记录。SCT 的 0/60 心声、5/15 与 5/51 标题、等待和 1/41 菜单，旧 LF 流 14–17、21、23、26–28、6E/6F，engine-s2-tmrhiro。无名语音不推断角色|
+|minori (PAZ) `paz`|✓|△|✓|?|△|△|?|✓|?|?|?|?|?|?|△|✓|✓|—|?|scr.paz 内 .sc 的 .message 名文声和色码、.select 的文字与标签，engine-s2-paz，不外推其他文本语法|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -187,7 +189,6 @@
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`marble`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|minori (PAZ) `paz`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity PWAAT `pwaat`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -197,5 +198,4 @@
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Corona / Solar2D `solar2d`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Tmr-Hiro ADV `tmrhiro`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity VGPrompter `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

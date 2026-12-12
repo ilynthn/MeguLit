@@ -171,6 +171,7 @@
     {"name": "Defork", "by": "paweljarosz", "match": ["Defork"], "url": "https://github.com/paweljarosz/defork"},
     {"name": "Defold RichText", "by": "britzl", "match": ["Defold RichText"], "url": "https://github.com/britzl/defold-richtext"},
     {"name": "Decker", "by": "John Earnest", "match": ["Decker"], "url": "https://github.com/JohnEarnest/Decker"},
+    {"name": "KizunaEngine", "by": "1wc10086", "match": ["KizunaEngine"], "url": "https://github.com/1wc10086/KizunaEngine"},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},
