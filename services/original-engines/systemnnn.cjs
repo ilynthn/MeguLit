@@ -27,8 +27,9 @@ function plain(buf){if(!buf||buf.length<40)return null;
 function shown(d){const n=d.length>>>2,w=i=>i<n?d.readUInt32LE(i*4):0,out=[];
  const message=kit.pointerTable(d,w(5),w(4)),string=kit.pointerTable(d,w(7),w(6));
  for(let i=0,guard=0;i+2<n&&guard<1e6;guard++){const len=w(i),id=w(i+1),code=w(i+2);if(len<3||(id>>>4)!==0x6666000)break;
-  if(PRINT.has(code)){const b=message(w(i+3));if(b)out.push({kind:'message',bytes:b});}
-  else if(code===SELECT){const total=w(i+3)+w(i+len-1);if(total<64)for(let k=0;k<total;k++){const b=string(w(i+4+k));if(b)out.push({kind:'choice',bytes:b});}}
+  if(len>n-i)break;
+  if(PRINT.has(code)&&len>=4){const b=message(w(i+3));if(b)out.push({pos:4*i,code,kind:'message',bytes:b});}
+  else if(code===SELECT&&len>=5){const total=w(i+3)+w(i+len-1);if(total<64&&total<=len-5)for(let k=0;k<total;k++){const b=string(w(i+4+k));if(b)out.push({pos:4*i,code,kind:'choice',bytes:b});}}
   i+=len;}
  return out;}
 /* #［...］ notes and #X colour / glyph codes (#心 #赤 …) are display codes; \r\n is a line break */
@@ -38,4 +39,22 @@ function parse(buf){const d=plain(buf);if(!d)return {lines:[],anchors:[]};
  for(const x of list){const t=clean(dec.decode(x.bytes));if(!t)continue;if(kit.ascii(t))anchors.push(t);else lines.push(t);}
  return {lines,anchors};}
 const engine=kit.engine({id:'systemnnn',hint:'spt\\*.spt',loose:{name:/\.spt$/i,subs:['','spt','override/spt']},parse});
-module.exports={engine,parse,plain,shown,clean};
+function semanticScript(buf,name){
+ const data=plain(buf);
+ if(!data)return null;
+ const rows=shown(data),dec=kit.decoder(rows.map(x=>x.bytes));
+ const scene=require('./scenario-events.cjs').scenario(name);
+ for(let i=0;i<rows.length;){
+  const {pos,kind,code}=rows[i],options=[];
+  do{
+   const text=clean(dec.decode(rows[i++].bytes));
+   if(!text)continue;
+   if(kind==='choice')options.push({text});
+   // PRINT identifies body text, not whether a character is speaking.
+   else scene.message(pos,text,'',null,{command:code,kind:'unknown',role:'body'});
+  }while(rows[i]?.pos===pos);
+  scene.select(pos,options);
+ }
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticScript),semanticScript,engine,parse,plain,shown,clean};

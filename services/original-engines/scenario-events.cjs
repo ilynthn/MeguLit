@@ -44,4 +44,10 @@ function substitutions(source, pattern){
  }
  return {text:text+source.slice(at),...(refs.length&&{refs})};
 }
-module.exports={scenario,substitutions};
+function semanticReader(engine,read){
+ return {
+  semanticSources:engine.sources,
+  semanticScenes:dir=>engine.scenes(dir).map(s=>read(s.read(),s.name)).filter(s=>s?.records.length),
+ };
+}
+module.exports={scenario,substitutions,semanticReader};

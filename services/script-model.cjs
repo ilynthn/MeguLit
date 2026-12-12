@@ -9,7 +9,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
-  if (['arcg','ddsystem','rpgmaker','rgss','wolf','webgal','monogatari','yarnspinner'].includes(engine)) return engine;
+  if (['systemnnn','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf','webgal','monogatari','yarnspinner'].includes(engine)) return engine;
   if (engine==='renpy') return engine;
   if (engine==='majiro') return engine;
   if (engine==='nexas') return engine;
@@ -48,7 +48,8 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const name = path.join(cache,fingerprint+'.json');
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
-  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'||row.official&&row.kind==='ui'))) {
+  const {isBody}=require('../core/script-line-sync.cjs');
+  if (!model.some(scene=>scene.records.some(row=>isBody(row)||row.official&&row.kind==='ui'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }

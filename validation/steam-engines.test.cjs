@@ -324,3 +324,15 @@ test('only an installed Steam WAD offers the language download, even with an ext
  assert.equal(japaneseData(dir).status,'available');
  assert.deepEqual(japaneseData(dir).remedies,[]);
 });
+
+test('MAGES SC3 follows Mes sites, not string-table order, including repeated references and ruby',()=>{
+ const scx=sc3Voiced([['未使用です'],[[1],'まゆり',[2,0],'星',[9],'星',[10],'ほし',[11]],['朝です']],
+  [[0,null,2],[1,4,1],[3,8,1]]);
+ const m=mages._internal.semanticScript?.(scx,'demo');
+ assert.deepEqual(m?.records.map(r=>r.kind),['narration','speaker-name','dialogue','speaker-name','dialogue']);
+ assert.deepEqual(m.records.filter(r=>r.voice).map(r=>[r.text,r.voice]),[['星星','mpkvoice_4'],['星星','mpkvoice_8']]);
+ assert.deepEqual(m.records[2].readings,[{start:1,end:2,reading:'ほし'}]);
+ assert.equal(m.records[2].speaker,'まゆり');
+ assert.equal(m.records[2].speakerId,undefined);
+ assert.notEqual(m.records[2].id,m.records[4].id);
+});

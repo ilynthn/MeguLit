@@ -126,15 +126,18 @@ function literal(img,p,pool){if(p+4>img.length)return null;const n=img.readUInt3
 const NAME=/^[A-Za-z_@][A-Za-z0-9_@:.]{0,63}$/;
 /* the Load String / Call events of an image, in code order */
 function events(img,pool){const ev=[];for(let p=0;p+3<img.length;){
+  if(img[p]===2&&img[p+1]===0&&img[p+2]===4&&p+7<=img.length){
+   ev.push({integer:img.readInt32LE(p+3)});p+=7;continue;
+  }
   if(img[p]===0x02&&img[p+1]===0x00&&img[p+2]===0x06){const l=literal(img,p+3,pool);if(l){ev.push({s:l[0]});p=l[1];continue;}}
-  if(img[p]===0x08&&img[p+1]>=0x01&&img[p+1]<=0x07&&p+6<=img.length){const argc=img.readInt32LE(p+2);if(argc>=0&&argc<64){const l=literal(img,p+6,pool);if(l&&NAME.test(l[0])){ev.push({call:l[0],argc});p=l[1];continue;}}}
+  if(img[p]===0x08&&img[p+1]>=0x01&&img[p+1]<=0x07&&p+6<=img.length){const argc=img.readInt32LE(p+2);if(argc>=0&&argc<64){const l=literal(img,p+6,pool);if(l&&NAME.test(l[0])){ev.push({call:l[0],argc,pos:p});p=l[1];continue;}}}
   p++;}
  return ev;}
 /* Talk(name, voice) / Mess(text) / AddSelect(text, n): the shown lines, in order. A message ends at the next Talk or at
    any other call that is not Mess */
 function csxLines(b){const r=records(b),img=r['image   '];if(!img)return {lines:[],anchors:[]};const pool=constStrings(r['conststr']),lines=[],anchors=[];let cur=null,recent=[];
  const flush=()=>{if(cur!==null){const t=kit.trimBoth(cur.replace(/\\n|\r?\n/g,'\n'));if(t)lines.push(t);}cur=null;};
- for(const e of events(img,pool)){if(e.s!==undefined){recent.push(e.s);if(recent.length>8)recent.shift();continue;}
+ for(const e of events(img,pool)){if(e.integer!==undefined)continue;if(e.s!==undefined){recent.push(e.s);if(recent.length>8)recent.shift();continue;}
   const arg=k=>recent.length>=e.argc?recent[recent.length-e.argc+k]:recent[recent.length-1];
   if(e.call==='Talk'){flush();const nm=arg(0);if(nm)anchors.push(nm);cur='';}
   else if(e.call==='Mess'){const t=recent[recent.length-1];if(t!==undefined){cur=(cur||'')+t;}}
@@ -154,4 +157,49 @@ const engine=kit.engine({id:'entis',hint:'*.noa / *.csx',
  archives:{name:/\.(noa|dat|arc)$/i,subs:['','data','Data'],entry:/\.csx$/i,list:noaList,read:(file,e)=>readNoa(file,e,e.password)},
  /* the game's one script image can sit in system\ next to the exe (ヨスガノソラ system\yosuga.csx, ハルカナソラ system\Haruka.csx) */
  loose:{name:/\.csx$/i,subs:['','script','Script','data','system','System']},parse});
-module.exports={engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};
+// Use the same Cotopha literal/call decoder as the text index. Do not
+// attribute a prior call's operands to a Talk with computed arguments.
+function semanticImage(b,name){
+ if(!isCsx(b))return null;
+ const sections=records(b),image=sections['image   '];
+ if(!image)return null;
+ const out=require('./scenario-events.cjs').scenario(name);
+ let pending=[],line=null,options=[],clear=false;
+ function flush(wait=false){
+  if(line?.text){
+   const text=kit.trimBoth(line.text.replace(/\\n|\r?\n/g,'\n'));
+   out.message(line.pos,text,line.speaker,line.voice,{
+    ...(clear&&{page:true}),...(wait&&{controls:[{type:'wait',at:text.length}]}),
+   });
+   clear=false;
+  }
+  line=null;
+ }
+ for(const op of events(image,constStrings(sections.conststr))){
+  if(!op.call){
+   pending.push(op.s??op.integer);
+   if(pending.length>64)pending.shift();
+   continue;
+  }
+  const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
+  pending=[];
+  const string=i=>typeof args[i]==='string'?args[i]:'';
+  if(op.call!=='Mess')flush(op.call==='WaitKey');
+  if(op.call==='Talk'&&op.argc===2){
+   const speaker=string(0);
+   line={pos:op.pos,speaker:speaker==='地の文'?'':speaker,voice:string(1),text:''};
+  }else if(op.call==='Mess'&&op.argc===1&&string(0)){
+   line??={pos:op.pos,text:''};
+   line.text+=string(0);
+  }else if(op.call==='ClearScreen')clear=true;
+  else if(op.call==='AddSelect'&&string(0)){
+   // The integer is a selection value, not necessarily a jump address.
+   options.push({text:string(0),...(Number.isInteger(args[1])&&{selection:args[1]})});
+  }else if(op.call==='Select'){
+   out.select(op.pos,options);options=[];
+  }
+ }
+ flush();
+ return out.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticImage),semanticImage,engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};

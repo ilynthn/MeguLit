@@ -55,3 +55,43 @@ test('alternate text reprojects effects and waits, system and title records stay
  for(const kind of ['system','title','template','ui'])assert.equal(accepts({kind},false,true),false);
  assert.equal(scriptFields(null),null);
 });
+
+test('System-NNN groups SELECT at its opcode and leaves an untyped PRINT speaker unknown',()=>{
+ const {nnnSpt}=require('./helpers/engine-fixtures-a.cjs');
+ const m=engine('systemnnn').semanticScript?.(nnnSpt([{say:'空だ。'},{choices:['右へ','左へ']},{say:'朝だ。'}]),'event');
+ assert.deepEqual(m?.records.map(r=>r.text),['空だ。','右へ','左へ','朝だ。']);
+ assert.equal(m.records[0].lineId,96);
+ assert.equal(m.records[0].kind,'unknown');
+ assert.ok(accepts(m.records[0],false,false));
+ assert.equal(m.choices[0].after,0);
+ assert.equal(m.choices[0].options[0].target,undefined);
+});
+
+test('ExHIBIT 1C and 15 retain ruby at the second occurrence and keep menu strings grouped',()=>{
+ const {rld,rldSay,rldChoice}=require('./helpers/engine-fixtures-e.cjs');
+ const {sjis}=require('./helpers/engine-fixtures.cjs');
+ const buf=rld([rldSay('？？？','星と《星:ほし》です。',sjis),rldChoice(['海へ','山へ'],sjis),
+  rldSay('*','夜になった。',sjis)],{enc:sjis});
+ const m=engine('exhibit').semanticScript?.(buf,'one');
+ assert.deepEqual(m?.records.map(r=>r.kind),['speaker-name','dialogue','choice','choice','narration']);
+ assert.equal(scriptFields(m.records[1]).hiddenName,true);
+ assert.deepEqual(m.records[1].readings,[{start:2,end:3,reading:'ほし'}]);
+ assert.deepEqual(m.choices[0].options.map(o=>o.text),['海へ','山へ']);
+});
+
+test('KaGuYa binds the same group actor to each message without appending the unplaced menu table',()=>{
+ const {kaguya4,kaguyaEarly}=require('./helpers/engine-fixtures-d.cjs');
+ const k=engine('kaguya');
+ const m=k.semanticScript?.(kaguya4([{name:'春',msgs:['一つ','二つ']},{name:null,msgs:['朝だ。']}],['はい','いいえ']),'msg');
+ assert.deepEqual(m?.records.map(r=>r.text),['春','一つ','春','二つ','朝だ。']);
+ assert.equal(m.records[3].speakerId,'0');
+ assert.equal(m.records[4].kind,'narration');
+ const early=k.semanticScript(kaguyaEarly([{name:'夏',texts:['一つ','二つ']}]),'early');
+ assert.equal(early.records[3].speaker,'夏');
+});
+
+test('Whale SELECT jumps belong to their own options and retain the label sigil',()=>{
+ const m=engine('whale').semanticScript?.(Buffer.from('【春】「おはよう」\nSELECT "海へ,*sea","山へ,*hill"\n*sea\n青い海。'),'whale');
+ assert.deepEqual(m?.records.map(r=>r.kind),['speaker-name','dialogue','choice','choice','narration']);
+ assert.deepEqual(m.choices[0].options.map(o=>[o.target,o.targetKind]),[['*sea','label'],['*hill','label']]);
+});

@@ -2,7 +2,8 @@
 'use strict';
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
-const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
+const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration' ||
+  (row?.kind === 'unknown' && row.role === 'body');
 const roleOf = row => isBody(row) ? 'body' : row.kind==='speaker-name' ? 'ui' : row.kind;
 const simplified = langs => langs?.['zh-Hans'] || langs?.['zh-hans'] || langs?.['zh-CN'] || langs?.['zh-cn'] || langs?.zh || '';
 const accepts = (row, choice, selectedBody) => row

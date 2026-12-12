@@ -60,17 +60,45 @@ function open(buf,dir){const tries=[null,lastSeed,...SEEDS].filter((s,i,a)=>(s!=
 const skip=t=>!t||t==='*'||t==='$noname$';
 const rubyless=t=>t.replace(/《([^:》]*):[^》]*》/g,'$1');
 let gameDir=null;
-function parse(buf){const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),gameDir);if(!o)return {lines:[],anchors:[]};
- const items=[];for(const i of o.ins){if(i.op===0x1c&&i.strs.length>=2)items.push({k:'say',label:i.strs[0],text:i.strs[1]});else if(i.op===0x15)for(const s of i.strs)items.push({k:'choice',text:s});}
+function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),gameDir);if(!o)return {lines:[],anchors:[]};
+ const items=[];for(const [pos,i] of o.ins.entries()){if(i.op===0x1c&&i.strs.length>=2)items.push({pos,k:'say',label:i.strs[0],text:i.strs[1]});else if(i.op===0x15)for(const s of i.strs)items.push({pos,k:'choice',text:s});}
  const dec=kit.decoder(items.flatMap(x=>[x.label,x.text].filter(Boolean))),lines=[];
- for(const x of items){const t=dec.decode(x.text);if(skip(t))continue;
+ let menu=null;
+ function flush(){if(menu)scene.select(menu.pos,menu.options);menu=null;}
+ for(const x of items){
+  if(menu&&x.pos!==menu.pos)flush();
+  const t=dec.decode(x.text);if(skip(t))continue;
   if(x.k==='say'){if(/^[\x20-\x7e]*$/.test(t)&&(t.match(/,/g)||[]).length>=2)continue;const l=dec.decode(x.label);if(!skip(l))lines.push(l);}
-  const s=kit.trimBoth(rubyless(t).replace(/\r\n|\r/g,'\n'));if(s)lines.push(s);}
+  const s=kit.trimBoth(rubyless(t).replace(/\r\n|\r/g,'\n'));if(!s)continue;
+  lines.push(s);
+  if(!scene)continue;
+  if(x.k==='choice'){
+   menu??={pos:x.pos,options:[]};
+   menu.options.push({text:s});
+   continue;
+  }
+  const label=dec.decode(x.label),ruby=[],readings=[];
+  let removed=0;
+  kit.trimBoth(t.replace(/\r\n|\r/g,'\n')).replace(/《([^:》]*):([^》]*)》/g,(tag,base,reading,i)=>{
+   const start=i-removed;
+   removed+=tag.length-base.length;
+   if(base&&reading){readings.push({start,end:start+base.length,reading});ruby.push([base,reading]);}
+   return base;
+  });
+  scene.message(x.pos,s,skip(label)?'':label,null,ruby.length?{readings,ruby}:{});
+ }
+ flush();
  return {lines,anchors:[]};}
 /* titles that encrypt their scripts with a seed not in the table: say so */
 function looksRld(buf){return buf.length>=0x14&&buf.toString('latin1',1,4)==='DLR';}
+const parse=buf=>readInstructions(buf);
 const engine=kit.engine({id:'exhibit',hint:'rld\*.rld',loose:{name:/\.rld$/i,subs:['','rld','dat']},parse,test:n=>/\.rld$/i.test(n)});
 const baseScenes=engine.scenes;engine.scenes=dir=>{gameDir=dir;return baseScenes(dir);};
 engine.unsupported=dir=>{let seen=false;for(const s of engine.scenes(dir).slice(0,40)){let b;try{b=s.read();}catch{continue;}if(!looksRld(b))continue;seen=true;if(open(b,dir))return '';}return seen?'EXHIBIT_SEED':'';};
 engine.REASONS={EXHIBIT_SEED:'这个 ExHIBIT 游戏的 rld 脚本用了按作品不同的种子加密，种子不在已知表里，暂时读不了'};
-module.exports={engine,parse,keyTable,crypt,walk,open,key0,seedsFromExe};
+function semanticScript(buf,name){
+ const scene=require('./scenario-events.cjs').scenario(name);
+ readInstructions(buf,scene);
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticScript),semanticScript,engine,parse,keyTable,crypt,walk,open,key0,seedsFromExe};

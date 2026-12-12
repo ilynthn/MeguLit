@@ -24,14 +24,14 @@ function ver4(b){if(b.toString('latin1',0,19)!=='[SCR-MESSAGE]ver4.0'||b.length<
  const names=Array.from({length:i32()},str),choices=Array.from({length:i32()},str),count=i32();if(count<0||count>1e6)return null;const msgs=[];
  for(let i=0;i<count;i++){const n=i32();if(n<4||p+n>b.length)return null;const blk=kit.xor(b.subarray(p,p+n),key);p+=n;const tl=blk.readInt32LE(0);if(tl<0||4+tl>blk.length)return null;msgs.push(blk.subarray(4,4+tl));}
  const groups=i32(),out=[];if(groups<0||groups>1e6)return null;
- for(let g=0;g<groups;g++){const ni=i32(),m=b[p++];for(let k=0;k<m;k++){const mi=i32();if(ni>=0&&names[ni])out.push({kind:'name',bytes:names[ni]});if(msgs[mi])out.push({kind:'say',bytes:msgs[mi]});}}
+ for(let g=0;g<groups;g++){const ni=i32(),m=b[p++];for(let k=0;k<m;k++){const mi=i32();if(ni>=0&&names[ni])out.push({kind:'name',bytes:names[ni]});if(msgs[mi])out.push({kind:'say',bytes:msgs[mi],actor:names[ni],speakerId:ni});}}
  for(const c of choices)out.push({kind:'choice',bytes:c});
  return out;}
 function early(b){if(b.toString('latin1',0,13)!==MAGIC||b.length<17)return null;const v=b[16];if(v>=0x34)return null;let p=17+(v>=3?2:1);const out=[];
  while(p+4<=b.length){const n=b.readUInt32LE(p);p+=4;if(!n)break;if(p+n>b.length)return null;const d=kit.xor(b.subarray(p,p+n),0xff);p+=n;
   const z=d.indexOf(0);if(z<0||z+1>=d.length)continue;const first=d.subarray(0,z),count=d[z+1];
   if(count===0){if(first.length)out.push({kind:'choice',bytes:first});continue;}
-  if(first.length)out.push({kind:'name',bytes:first});let q=z+2;while(q<d.length){const e=d.indexOf(0,q),s=d.subarray(q,e<0?d.length:e);if(s.length)out.push({kind:'say',bytes:s});if(e<0)break;q=e+1;}}
+  if(first.length)out.push({kind:'name',bytes:first});let q=z+2;while(q<d.length){const e=d.indexOf(0,q),s=d.subarray(q,e<0?d.length:e);if(s.length)out.push({kind:'say',bytes:s,actor:first});if(e<0)break;q=e+1;}}
  return out;}
 const clean=t=>kit.trimBoth(t.replace(//g,'％').replace(/\r\n|\r/g,'\n'));
 function parse(buf){let list=null;try{list=ver4(buf)||early(buf);}catch{list=null;}if(!list)return {lines:[],anchors:[]};
@@ -55,4 +55,18 @@ const archiveList=f=>{const l=wfl(f)||link(f);return l&&l.filter(e=>!e.packed&&!
 const engine=kit.engine({id:'kaguya',hint:'message.dat',
  archives:{name:/\.arc$/i,list:f=>{const l=archiveList(f);return l&&l.some(e=>/^message\.dat$/i.test(e.name.split(/[\\/]/).pop()))?l:null;},entry:/(^|[\\/])message\.dat$/i},
  loose:{name:/^message\.dat$/i,subs:['','data','patch']},parse,test:n=>/^message\.dat$/i.test(n)});
-module.exports={engine,parse,ver4,early,wfl,link};
+function semanticScript(buf,name){
+ let list;
+ try{list=ver4(buf)||early(buf);}catch{return null;}
+ if(!list)return null;
+ const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(list.map(x=>x.bytes));
+ for(const [i,x] of list.entries()){
+  // The ver4 choices table has no insertion sites. Its storage order
+  // cannot establish that a choice occurs after the last message.
+  if(x.kind!=='say')continue;
+  const speaker=x.actor?.length?clean(dec.decode(x.actor)):'';
+  scene.message(i,clean(dec.decode(x.bytes)),speaker,null,speaker&&x.speakerId>=0?{speakerId:String(x.speakerId)}:{});
+ }
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticScript),semanticScript,engine,parse,ver4,early,wfl,link};
