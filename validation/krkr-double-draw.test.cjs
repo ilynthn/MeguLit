@@ -15,7 +15,7 @@ function fixture(t){
  let now=1e6;const art=[];
  const hook=new HookNative({native:__dirname,hook:__dirname,logs:'Z:/no-fixture-log'},()=>{},()=>{},()=>now);hook.trace=()=>{};t.after(()=>hook.stop());
  hook.artLocate=text=>art.push(text);hook.process=hookBridgeChild();
- const line=text=>{hook.source({text,sourceName:'Krkr2wcs',sourceCode:'EXHQXN8@17527C:bug02_yakata.exe',origin:'live'},'');now+=1500;return String(hook.lastSource||'').trim();};
+ const line=(text,elapsed=1500)=>{hook.source({text,sourceName:'Krkr2wcs',sourceCode:'EXHQXN8@17527C:bug02_yakata.exe',origin:'live'},'');now+=elapsed;return String(hook.lastSource||'').trim();};
  return {hook,art,line,tick:ms=>{now+=ms;}};
 }
 
@@ -106,4 +106,19 @@ test('ChoiceCapture: the doubled last glyph of a two-glyph name plate drawn twic
  let now=0;const c=new ChoiceCapture(()=>now);c.add('美亜','前。');c.add('亜亜','前。');c.add('美亜美亜','前。');
  assert.equal(c.options(),null);
  const d=new ChoiceCapture(()=>now);d.add('ああ\nいああ','前。');assert.deepEqual(d.options(),['ああ','いああ'],'no drawn-twice frame: both stay');
+});
+
+test('#1118 side stream four milliseconds early across advances, followed by a real two-choice screen',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const f=fixture(t),asked=[];f.hook.locateChoices=items=>asked.push(items);
+ f.line('廊下に立っていた。');
+ for(const line of ['「どこへ行くんだ……」','「窓を開けてくれないか……」','「今は静かにして……」']){
+  const aux=text=>f.hook.auxText({text,sourceName:'KiriKiri2',role:0});
+  aux('血塗れの男');aux('血塗れの男血塗れの男');aux(twice(line.replace('……','…')));f.tick(4);
+  assert.equal(f.line(line,16),line);aux('男男');f.tick(1600);t.mock.timers.tick(1600);
+  assert.deepEqual(asked,[]);assert.equal(f.hook.lastSource,line);
+ }
+ f.hook.auxText({text:'窓を開ける\n扉を閉める',sourceName:'KiriKiri2',role:0});
+ t.mock.timers.tick(1100);
+ assert.deepEqual(asked.at(-1),['窓を開ける','扉を閉める']);
 });

@@ -1,0 +1,21 @@
+{
+  "note": "常用下载站：第三方网站，与 MeguLit 无关。一站一条，hosts 第一个是主地址，其余是镜像（备用地址）。group: galgame 或 otome。",
+  "sites": [
+    { "id": "shinnku", "group": "galgame", "hosts": ["shinnku.com"] },
+    { "id": "touchgal", "group": "galgame", "hosts": ["touchgal.us", "touchgal.ink", "touchgal.net", "pan.touchgal.net"] },
+    { "id": "kungal", "group": "galgame", "hosts": ["kungal.org", "kungal.com"] },
+    { "id": "angelmoe", "group": "galgame", "hosts": ["angelmoe.com"] },
+    { "id": "qingju", "group": "galgame", "hosts": ["qingju.org"] },
+    { "id": "t-satoru", "group": "galgame", "hosts": ["t-satoru.top"] },
+    { "id": "letmoe", "group": "galgame", "hosts": ["letmoe.com"] },
+    { "id": "inarigal", "group": "galgame", "hosts": ["inarigal.moe"] },
+    { "id": "shionlib", "group": "galgame", "hosts": ["shionlib.com"] },
+    { "id": "galzy", "group": "galgame", "hosts": ["galzy.moe"] },
+    { "id": "nekogal", "group": "galgame", "hosts": ["nekogal.com"] },
+    { "id": "galgame-zone", "group": "galgame", "hosts": ["galgame.zone"] },
+    { "id": "ggbases", "group": "galgame", "hosts": ["ggbases.com"] },
+    { "id": "2dfan", "group": "galgame", "hosts": ["2dfan.com"] },
+    { "id": "moyu", "group": "galgame", "hosts": ["moyu.moe"] },
+    { "id": "otoame", "group": "otome", "hosts": ["otoame.top"] }
+  ]
+}

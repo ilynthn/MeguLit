@@ -54,7 +54,16 @@ test('with a MeguLit window in front the reading layer stays directly above the 
  assert.doesNotMatch(src,/SetWindowPos\(Overlay,fg,/);assert.doesNotMatch(src,/homeOwned\?fg:/);
  assert.match(src,/bool ownFront=GetAncestor\(fgWindow,2\)==Overlay;/);
  assert.match(src,/bool settingsFromHome=!bound&&PreferredOverlay!=IntPtr\.Zero/);
- assert.match(src,/if\(!front\)\{TopmostGuard\.Sink\(Overlay,gameTop\);return;\}/);
+ const keepAbove=src.match(/\bvoid\s+KeepAboveGame\s*\([^)]*\)\s*\{([\s\S]*?)(?=\n\s*static\s)/)?.[1];
+ const branch=keepAbove?.match(/\bif\s*\(\s*!front\s*\)\s*\{([^{}]*)\}/)?.[1];
+ assert.ok(branch,'KeepAboveGame must handle a non-foreground game separately');
+ assert.doesNotMatch(branch,/\b(?:HWND_TOP(?:MOST)?|SetWindowPos|Raise|RequestTopmost|ForceTopmost)\b/);
+ // Check the complete branch so no placement call can slip in before the return.
+ assert.equal(branch.replace(/\s+/g,''),[
+  'TopmostGuard.Sink(Overlay,gameTop);',
+  'ConfirmSurface(!BelowGame(gameRoot,gameTop));',
+  'return;',
+ ].join(''));
 });
 
 /* 2026-11-14 02:50 (same game, user screenshot): the game drew 「遠くで引きさく、モーター音が響いているのに気がついた。」 itself,

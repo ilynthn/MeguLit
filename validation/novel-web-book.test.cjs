@@ -250,6 +250,8 @@ async function pageDone(ev, ms = 60000) {
   }
 }
 
+/* the reader iframe boots every reader module: on a CI runner sharing the machine with other Edge shards that took over 12 s (shard 7 of #2161), so CI waits up to 60 s; the test checks the order of events, not the boot time */
+const READER_BOOT_TRIES = process.env.CI ? 2000 : 400;
 async function waitFor(read, message, ms = 8000) {
   const end = Date.now() + ms;
   do {
@@ -1331,12 +1333,12 @@ test('网文阅读页的 ✦：在侧栏里开二级菜单，不弹悬浮面板�
       return 1;
     })()`);
     assert.equal(await ev('earlyReady'), false, '这一段要在点读层起来之前做完');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
+    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
     await wait(900);
     assert.equal(await ev(PANEL), null, '侧栏已经关了：点读层起来以后不再摆出面板');
     await ev('window.releaseChapter(); window.holdChapter = null; 1');
     /* 点读层先起好：原来点 ✦ 时悬浮面板就是从这里弹出来的 */
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
+    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
 
     await ev(`root().querySelector('[data-nwb-tool="megulit"]').click()`);
     await wait(900);
@@ -1457,7 +1459,7 @@ test('网文阅读页侧栏的过渡：从按钮展开、换种类不叠、二�
     await pageDone(ev);
     await ev(`localStorage.clear()`);
     await ev('mount(0)');
-    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', 400);
+    await until(`!!document.querySelector('iframe.mg-lookup-host')?.contentWindow?.__MEGULIT_READER_READY__`, '点读层没有起来', READER_BOOT_TRIES);
     await ev(SAMPLER);
     const tool = name => `root().querySelector('[data-nwb-tool="${name}"]').click()`;
 

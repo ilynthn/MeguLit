@@ -370,7 +370,7 @@ test('the background first settle never holds the store for long: the service th
  }
  console.log(`# ${writes} writes during the background settle (${Date.now()-t0} ms): ${busy} found it locked, the longest wait for the lock ${worstWait.toFixed(1)} ms, the slowest write ${worst.toFixed(1)} ms`);
  assert.equal(done,true,'the background settle finished');assert.equal(await running,true);
- const bs=xp.backfillStats();console.log(`# the worker: ${bs.rows} rows in ${bs.batches} transactions, the longest held ${bs.longestHoldMs} ms (from asking for the lock to the commit: ${bs.longestSpanMs} ms)`);
+ const bs=xp.backfillStats();console.log(`# the backfill wrote ${bs.rows} rows in ${bs.batches} transactions on the service thread; the longest: wait for the lock ${bs.longestWaitMs} ms, writing ${bs.longestWriteMs} ms, COMMIT ${bs.longestCommitMs} ms, held ${bs.longestHoldMs} ms`);
  assert.ok(worstWait<100,`a write waited ${worstWait.toFixed(1)} ms for the lock`);assert.ok(worst<500,`a write took ${worst.toFixed(1)} ms`);
  const after=xp.state(db,root,{now:T0*1000+1000});assert.ok(after.total>=old,'never below the old count');
  assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get());

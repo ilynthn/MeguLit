@@ -58,7 +58,28 @@ class Reader{
   if(this.hotkeyBind&&(message.type==='bound'||message.type==='error'))require('./bind-hotkey.cjs').follow(this,message,e=>this.emit('reader-event',e),this.uiLanguage());
   if(message.type==='ready'||Array.isArray(message.windows))require('./bind-hotkey.cjs').startupScan(this,message,e=>this.emit('reader-event',e),this.uiLanguage(),()=>{const db=openStore(this.root);try{return db.prepare("SELECT id,title,executable FROM games WHERE removed_at IS NULL AND executable<>''").all();}finally{db.close();}});
   /* the hook's own inferences (left the dialogue screen) obey the same freeze as the screen probes */if(this.gal?.hooks&&!this.gal.hooks.contextFrozen)this.gal.hooks.contextFrozen=()=>this.immersion?.frozen?.()===true;
-  if(message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
+  if(hooks){
+   const target=hooks.target;
+   if(message.type==='bound'&&message.gameProcessId){
+    this.firstLayout=false;
+    this.logVisibility({type:'gameBound',pid:message.gameProcessId,started:visualBirth});
+   }
+   if(target&&!this.firstLayout&&message.layout?.clientWidth>0&&message.layout.clientHeight>0){
+    this.firstLayout=true;
+    this.logVisibility({type:'firstLayout',pid:target.pid,started:target.started});
+   }
+   const changedOwner=message.type==='bound'&&message.gameProcessId&&
+    (hooks.readerSurface?.pid!==message.gameProcessId||hooks.readerSurface?.started!==visualBirth);
+   if(message.bound===false||message.type==='gameClosed'||changedOwner){
+    hooks.readerSurface=null;
+    hooks.textPath?.setSurface?.(null);
+   }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&
+            message.pid===target.pid&&message.started===target.started){
+    hooks.readerSurface=message.ready&&message.above?{pid:target.pid,started:target.started}:null;
+    hooks.textPath?.setSurface?.(hooks.readerSurface);
+   }
+  }
+  if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){const relay=require('./reader-pointer-relay.cjs');this.emit('reader-pointer-input',relay.relayPoint(message,this.pageRatio));relay.relayLog(this.root,message,this.pageRatio);return;}
@@ -85,6 +106,8 @@ class Reader{
    components.end(this.componentGame);
    this.componentGame=null;this.componentRead=false;
    if(this.gal?.hooks?.setScriptModel)require('./script-model.cjs').bind(this.gal.hooks,this.root,'');try{require('../core/owner-tests.cjs').revokeFor(this.root,this.gameExe);}catch{}/* Cardinal: the session's last lines replayed in a hidden reader and scored, in the background (services/cardinal.cjs) */try{require('./cardinal.cjs').kick(this,'session-end');}catch{}try{require('./self-check-live.cjs').stop();}catch{}try{this.gal?.setGameProfile?.(components.profileFor({}));}catch{}try{this.gal?.textEffects?.(false);}catch{}try{require('./card-wall.cjs').noteGame(this.root,null);}catch{}try{require('./runtime-harvest.cjs').onGameClosed(this.root);}catch{}
+   /* Yui: the game ran a minute or more and not one line came through (services/yui.cjs game-no-text) */
+   {const bound=this.yuiBound;this.yuiBound=null;if(bound&&!bound.text&&Date.now()-bound.at>=60000)try{require('./yui.cjs').record(this.root,{type:'game-no-text',previous:'game-running',ms:Date.now()-bound.at,reasonCode:'NO_TEXT',stage:'game-running',game:{title:bound.title,engine:bound.engine}});}catch{}}
    /* E598 a game switched to Japanese automatically that never showed text is put back (core/japanese-auto.cjs) */
    if(this.gameId)try{require('../core/japanese-auto.cjs').gameClosed(this.root,this.gameId,{options:require('./japanese-restore-options.cjs').forExecutable(this.gameExe)});}catch(error){try{logSink.append(path.join(this.root,'logs','japanese-auto.log'),new Date().toISOString()+' '+String(error?.message||error).slice(0,160)+'\n');}catch{}}
    this.jpAutoSeen=null;this.gameId=null;this.runtime.localLearning?.useNames(null);this.runtime.localLearning?.useGameReadings?.(null);this.gamePid=null;this.gameBirth=null;this.pendingLines=null;this.setWorkPrompt('');this.stats.reset();}
@@ -149,6 +172,7 @@ class Reader{
    if(typeof message.hookSource==='string'&&message.hookSource.trim()){require('./scene-shots.cjs').maybe(this);require('./sentence-scenes.cjs').remember(this);}
   }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;
    /* E598 text from the game after an automatic switch: it works */
+   if(this.yuiBound)this.yuiBound.text=true;
    if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
   this.emit('reader-event',message);if(typeof message.hotkey==='boolean')this.emit('reader-health',this.runtime.readerStatus?.()||{});
  }
@@ -970,7 +994,7 @@ class Reader{
  /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */
  xpCheck(now=Date.now()){if(!this.root||now-(this.xpAt||0)<60000)return;this.xpAt=now;setImmediate(()=>{try{const db=openStore(this.root);let s;try{s=require('./xp.cjs').state(db,this.root,{now});}finally{db.close();}const before=this.xpLevel;this.xpLevel=s.level;if(before==null||s.level<=before||!this.active())return;const prefs={...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};if(prefs.xp_level_note===false)return;this.emit('reader-event',{type:'call',method:'xpMoment',args:[{level:s.level,classUp:!!s.locked&&before<s.level}]});}catch{}});}
  xpReveal(){if(!this.root)return;const now=Date.now();if(now-(this.xpRevealAt||0)<1500)return;this.xpRevealAt=now;try{const db=openStore(this.root);try{require('./xp.cjs').award(db,this.root,'reveal',{gameId:this.gameId},now);}finally{db.close();}}catch{}this.xpAt=0;this.xpCheck(now);}
- bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}
+ bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);/* Yui: a library game bound now; it counts as "no text" when it closes a minute or more later without one line */try{if(game?.id&&this.yuiBound?.id!==game.id)this.yuiBound={id:game.id,at:Date.now(),text:false,title:String(game.title||''),engine:String(JSON.parse(game.library||'{}').engine||'')};}catch{}this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}
  /* 2026-12-08 an emulator (yuzu and its forks) runs many games: its window title names the one loaded; that game is its own
     library row and the reading goes to it */
  followEmulator(exe,pid,birth){const E=require('./emulator-games.cjs');this.emulatorWatch?.();this.emulatorWatch=null;if(!E.emulatorOf(exe))return;

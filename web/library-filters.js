@@ -2,26 +2,28 @@
 /* 游戏库筛选：类型、题材、品牌、时长、年代、游玩状态、适配、引擎、有没有中文版。
    作品资料（game.work）由 services/game-metadata.cjs 给出，类型、题材、时长的三语名称在 model.workLabels；
    这里只按它筛选、计数和显示。视觉和交互沿用书架分类（novel-categories.js）：可多选，每项后面是点下去以后剩几部。
-   选中的条件留在这个模块里，离开游戏库再回来还在；重启后清空。 */
+   选中的条件存在 localStorage（megulit-library-filters），重启后还在；筛选按钮上的数字说明有几个条件在生效。
+   2026-12-12 (user: 这个筛选栏首先放回去没有过渡动画 其次设计非常丑 很难用 必须好好优化): 面板改成胶囊下方的一块毛玻璃，
+   左边列维度、右边放选项；已选条件汇总在顶部、能单独移除；选项多的维度能在里面搜；展开收起有过渡，能中途打断。 */
 import { embedStatus, embedStatusName } from './embed-status.js';
 
 const messages = {
   zh: {
-    filter: '筛选', clear: '清除筛选', total: count => `${count} 部`, pending: '作品资料更新中',
+    filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选游戏库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     facets: { genres: '类型', themes: '题材', brand: '品牌', length: '时长', year: '年代', play: '游玩', adapt: '适配', engine: '引擎', chinese: '中文' },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
     play: { recent: '最近在玩', earlier: '之前玩过', never: '没开过' },
     chinese: { yes: '有中文版', no: '没有中文版' }
   },
   en: {
-    filter: 'Filter', clear: 'Clear filters', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details',
+    filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
     facets: { genres: 'Genre', themes: 'Theme', brand: 'Brand', length: 'Length', year: 'Year', play: 'Played', adapt: 'Support', engine: 'Engine', chinese: 'Chinese' },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
     play: { recent: 'Playing lately', earlier: 'Played before', never: 'Never opened' },
     chinese: { yes: 'Has a Chinese release', no: 'No Chinese release' }
   },
   ja: {
-    filter: '絞り込み', clear: '条件をクリア', total: count => `${count} 本`, pending: '作品情報を更新中',
+    filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
     facets: { genres: 'ジャンル', themes: '題材', brand: 'ブランド', length: '長さ', year: '年代', play: 'プレイ', adapt: '対応', engine: 'エンジン', chinese: '中国語' },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },
     play: { recent: '最近プレイ中', earlier: '以前プレイ', never: '未プレイ' },
@@ -86,9 +88,17 @@ export function filterOptions(games, state, now = Date.now() / 1000) {
   return { total: count(state), facets };
 }
 
+const STORE = 'megulit-library-filters';
 const state = emptyFilters();
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+  for (const { key } of FACETS) if (Array.isArray(saved[key])) state[key] = saved[key].filter(item => typeof item === 'string').slice(0, 200);
+} catch {}
+const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {} };
 let open = false;
 let tab = 'genres';
+const finds = {};
+const MANY = 12;
 /* 游戏库列表（series-library.js 的 libraryEntries）按它取结果。 */
 export const libraryFilter = {
   active: () => filtersActive(state),
@@ -123,6 +133,43 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
     return text[facet][key] || key;
   };
 
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let closing = 0;
+  /* open: shown at once, then the state flips on the next frame so opacity and position transition in. close: the state flips
+     back, the panel hides when its transition ends. Either can start while the other is running. */
+  function show(next) {
+    const main = pod.closest('.main');
+    open = next;
+    button.setAttribute('aria-expanded', String(open));
+    pod.classList.toggle('lf-open', open);
+    main?.classList.toggle('lf-open', open);
+    main?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px');
+    const ticket = ++closing;
+    if (open) {
+      panel.hidden = false; draw();
+      main?.style.setProperty('--lf-height', panel.offsetHeight + 14 + 'px');
+      if (reduced()) { panel.dataset.lfState = 'open'; return; }
+      panel.dataset.lfState = 'enter';
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (ticket === closing && open) panel.dataset.lfState = 'open'; }));
+      return;
+    }
+    if (reduced() || panel.hidden) { panel.dataset.lfState = 'closed'; panel.hidden = true; return; }
+    panel.dataset.lfState = 'closing';
+    const done = () => { if (ticket === closing && !open) { panel.hidden = true; panel.dataset.lfState = 'closed'; } };
+    panel.addEventListener('transitionend', event => { if (event.target === panel) done(); }, { once:true });
+    setTimeout(done, 340);
+  }
+
+  /* the panel never runs past the window: it takes the room under the search pod, and its body scrolls inside */
+  const fit = () => {
+    if (panel.hidden) return;
+    const box = pod.getBoundingClientRect(), width = panel.offsetWidth, centre = box.left + box.width / 2;
+    panel.style.maxHeight = Math.max(180, innerHeight - box.bottom - 26) + 'px';
+    /* centred on the pod, but kept 16 px inside the window on both sides */
+    const left = Math.min(Math.max(centre - width / 2, 16), innerWidth - 16 - width);
+    panel.style.setProperty('--lf-shift', (left - (centre - width / 2)) + 'px');
+  };
+  addEventListener('resize', fit);
   function draw() {
     const list = games();
     const { total, facets } = filterOptions(list, state);
@@ -131,56 +178,89 @@ export function mountLibraryFilters({ pod, side, locale, esc, games, labels, pen
     button.setAttribute('aria-expanded', String(open));
     button.classList.toggle('lf-on', active);
     button.innerHTML = funnel + (selected ? `<small>${selected}</small>` : '');
-    pod.classList.toggle('lf-open', open);
-    const main = pod.closest('.main');
-    main?.classList.toggle('lf-open', open);
-    panel.hidden = !open;
-    if (!open) { panel.replaceChildren(); return; }
+    if (panel.hidden) return;
     if (!facets.some(facet => facet.key === tab)) tab = facets[0]?.key || 'genres';
     const focused = panel.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
     const scroll = panel.querySelector('.lf-options')?.scrollTop || 0;
     const current = facets.find(facet => facet.key === tab);
-    panel.innerHTML = `<div class="lf-main">
-      <div class="lf-tabs" role="tablist" aria-label="${esc(text.filter)}">${facets.map(facet =>
-        `<button type="button" role="tab" class="lf-tab" data-lf-tab="${facet.key}" aria-selected="${facet.key === tab}"${facet.selected ? ' data-lf-selected' : ''}>${
-          esc(text.facets[facet.key])}${facet.selected ? `<small>${facet.selected}</small>` : ''}</button>`).join('')}</div>
+    const find = (finds[tab] || '').trim().toLowerCase();
+    const applied = FACETS.flatMap(({ key }) => state[key].map(item => ({ facet:key, key:item, name:name(key, item, list) })));
+    const chips = current ? current.options.filter(item => !find || name(tab, item.key, list).toLowerCase().includes(find) || item.selected) : [];
+    panel.innerHTML = `<div class="lf-head">
+      <div class="lf-applied">${applied.length ? applied.map(item => `<button type="button" class="lf-tag" data-lf-applied-facet="${item.facet}" data-lf-applied-key="${esc(item.key)}" aria-label="${esc(text.remove(item.name))}" title="${esc(text.remove(item.name))}"><span>${esc(text.facets[item.facet])}</span>${esc(item.name)}<i aria-hidden="true">×</i></button>`).join('')
+        : `<span class="lf-hint">${esc(text.hint)}</span>`}</div>
       <span class="lf-total" role="status">${esc(text.total(total))}${pending() ? ` · ${esc(text.pending)}` : ''}</span>
       ${active ? `<button type="button" class="lf-clear" data-lf-clear>${esc(text.clear)}</button>` : ''}
-    </div>${current ? `<div class="lf-options" role="group" aria-label="${esc(text.facets[tab])}">${current.options.map(item =>
+    </div>
+    <div class="lf-body"><div class="lf-tabs" role="tablist" aria-orientation="vertical" aria-label="${esc(text.filter)}">${facets.map(facet =>
+        `<button type="button" role="tab" class="lf-tab" data-lf-tab="${facet.key}" aria-selected="${facet.key === tab}" tabindex="${facet.key === tab ? 0 : -1}"${facet.selected ? ' data-lf-selected' : ''}>${
+          esc(text.facets[facet.key])}${facet.selected ? `<small>${facet.selected}</small>` : ''}</button>`).join('')}</div>
+      <div class="lf-pane">${current && current.options.length > MANY ? `<input class="lf-find" type="search" data-lf-find="${tab}" value="${esc(finds[tab] || '')}" placeholder="${esc(text.find(text.facets[tab]))}" aria-label="${esc(text.find(text.facets[tab]))}">` : ''}
+      ${current ? `<div class="lf-options" role="group" aria-label="${esc(text.facets[tab])}">${chips.map(item =>
       `<button type="button" class="lf-chip" data-lf-facet="${tab}" data-lf-key="${esc(item.key)}" aria-pressed="${item.selected}">${
-        esc(name(tab, item.key, list))}<small>${item.count}</small></button>`).join('')}</div>` : ''}`;
+        esc(name(tab, item.key, list))}<small>${item.count}</small></button>`).join('')}</div>` : ''}</div></div>`;
     const options = panel.querySelector('.lf-options');
     if (options) options.scrollTop = scroll;
     if (focused) (focused.lfTab ? panel.querySelector(`[data-lf-tab="${focused.lfTab}"]`)
+      : focused.lfFind ? panel.querySelector('[data-lf-find]')
       : focused.lfFacet ? panel.querySelector(`[data-lf-facet="${focused.lfFacet}"][data-lf-key="${CSS.escape(focused.lfKey || '')}"]`) : null
     )?.focus({ preventScroll: true });
+    fit();
+    const findBox = panel.querySelector('[data-lf-find]');
+    if (findBox && focused?.lfFind) findBox.setSelectionRange(findBox.value.length, findBox.value.length);
   }
 
   /* 列表视图按面板的高度把封面往下让（library-filters.css）；窗口缩放后选项换行，高度跟着变。 */
   new ResizeObserver(() => pod.closest('.main')?.style.setProperty('--lf-height', (open ? panel.offsetHeight + 14 : 0) + 'px')).observe(panel);
-  button.addEventListener('click', () => { open = !open; draw(); });
+  button.addEventListener('click', () => show(!open));
   panel.addEventListener('click', event => {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.dataset.lfTab) { tab = target.dataset.lfTab; draw(); return; }
     if ('lfClear' in target.dataset) Object.assign(state, emptyFilters());
-    else if (target.dataset.lfFacet) {
+    else if (target.dataset.lfAppliedFacet) {
+      const { lfAppliedFacet: facet, lfAppliedKey: key } = target.dataset;
+      state[facet] = state[facet].filter(item => item !== key);
+    } else if (target.dataset.lfFacet) {
       const { lfFacet: facet, lfKey: key } = target.dataset;
       state[facet] = state[facet].includes(key) ? state[facet].filter(item => item !== key) : [...state[facet], key];
     } else return;
+    remember();
     draw();
     onChange();
   });
+  panel.addEventListener('input', event => { if (event.target.dataset.lfFind) { finds[event.target.dataset.lfFind] = event.target.value; draw(); } });
   panel.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    event.stopPropagation();
-    open = false;
-    draw();
-    button.focus();
+    if (event.key === 'Escape') {
+      if (event.target.dataset?.lfFind && event.target.value) return;
+      event.stopPropagation(); show(false); button.focus(); return;
+    }
+    const at = event.target.dataset?.lfTab;
+    const step = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1 }[event.key];
+    if (!at || (!step && !['Home','End'].includes(event.key))) return;
+    event.preventDefault();
+    const tabs = [...panel.querySelectorAll('[data-lf-tab]')], index = tabs.findIndex(b => b.dataset.lfTab === at);
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs[(index + step + tabs.length) % tabs.length];
+    tab = next.dataset.lfTab; draw(); panel.querySelector(`[data-lf-tab="${tab}"]`)?.focus();
   });
+  /* 点面板外面收起；按下和松开都在外面、没有拖动、没有选中文字、上面没有弹窗时才算，拖动封面墙不会把它关掉。 */
+  let down = null;
+  const outside = node => !panel.contains(node) && !button.contains(node);
+  const onDown = event => { down = open && outside(event.target) ? { x:event.clientX, y:event.clientY } : null; };
+  const onClick = event => {
+    if (!panel.isConnected) { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true); return; }
+    const start = down; down = null;
+    if (!open || !start || !outside(event.target) || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+    if (document.querySelector('dialog:modal') || String(getSelection?.() || '')) return;
+    show(false);
+  };
+  document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('click', onClick, true);
   /* 面板盖在封面墙上面：滚轮只滚选项，不去缩放或平移后面的墙。 */
   panel.addEventListener('wheel', event => event.stopPropagation());
   for (const type of ['pointerdown', 'mousedown', 'dblclick']) panel.addEventListener(type, event => event.stopPropagation());
+  panel.hidden = !open; panel.dataset.lfState = open ? 'open' : 'closed';
+  if (open) { pod.classList.add('lf-open'); pod.closest('.main')?.classList.add('lf-open'); }
   draw();
   return { update: draw };
 }

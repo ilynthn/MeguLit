@@ -748,19 +748,19 @@ export const TOPICS = [
       '作品页提示没有日文时，看「日文原版」那一块，它会写这部作品还缺什么、去哪找。',
       '点「一键获取」：MeguLit 去找这部作品的日文原版或日文化补丁，下载后自动部署；原来的文件先备份，随时能还原。',
       '手上已经有日文原版：点「从日文原版导入」，选原版的程序、压缩包或文件夹。',
-      '汉化版里还留着日文数据：「工具 → 汉化版换回日文」。',
+      '汉化版里还留着日文数据：「工具 → 换成日文」。',
       '实在找不到：QQ 群文件《反馈及游戏找寻用.docx》里有找资源的方法。']],
     en: ['No Japanese text in the game', 'A translated or Chinese release has no Japanese inside, and MeguLit needs the Japanese to add furigana and look-ups.', [
       'When the game page says Japanese is missing, look at the Japanese original block: it says what is missing and where to find it.',
       'Click the one-click fetch: MeguLit looks for the Japanese release or a Japanese patch for this work and puts it in place; your files are backed up first and can be restored.',
       'Already have the Japanese release? Import from the Japanese original and choose its program, archive or folder.',
-      'A translated release that still holds the Japanese data: Tools → switch the translated release back to Japanese.',
+      'A translated release that still holds the Japanese data: Tools → Switch to Japanese.',
       'Still nothing: the QQ group files have a guide to finding releases.']],
     ja: ['日本語データがないとき', '中国語版や翻訳版には日本語が入っていません。MeguLit がふりがなや辞書を付けるには日本語の原文が必要です。', [
       '作品ページに日本語がないと出たら「日本語版」の欄を見てください。何が足りないか、どこで探せるかが書いてあります。',
       'ワンクリック取得を押すと、MeguLit がこの作品の日本語版や日本語化パッチを探して配置します。元のファイルは先にバックアップされ、いつでも戻せます。',
       '日本語版を持っているなら「日本語版から取り込む」で、そのプログラム・圧縮ファイル・フォルダーを選びます。',
-      '中国語版に日本語データが残っているなら「ツール → 中国語版を日本語に戻す」。',
+      '中国語版に日本語データが残っているなら「ツール → 日本語版へ」。',
       'それでも見つからなければ、QQ グループのファイルに探し方の資料があります。']],
   }),
 
