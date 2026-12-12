@@ -4,7 +4,7 @@
 工作树 `H:/MeguLit-Work/wt/engine-level1-release`，分支 `codex/engine-complete-renpy-roles-ruby`，基线 `7a41ff9a9c3632c9f143f01b455085c1d6e4a854`
 未修改 `core/text-paths.cjs`、`core/hook-native.cjs`、seed、CI、正式安装、游戏或存档，未启动游戏、未下载或展开新样本
 提交只交给总控串行整合，不自行 push 或开 PR
-通用经验已写本工作树被 gitignore 的 ENGINE-ADAPTATION-NOTES.md，跟踪副本为 side-session-notes/ENGINE-ADAPTATION-NOTES-renpy.md
+通用经验已写本工作树被 gitignore 的 ENGINE-ADAPTATION-NOTES.md，跟踪副本为 [ENGINE-ADAPTATION-NOTES-renpy.md](ENGINE-ADAPTATION-NOTES-renpy.md)
 
 ## 真实审计时间和取舍
 
