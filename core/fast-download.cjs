@@ -92,7 +92,7 @@ async function hashFile(file){const h=createHash('sha256');for await(const c of 
 
 /* One download. Options:
    urls (candidates), dest (final file), size (bytes, 0 = from the server), sha256 (hex, '' = none),
-   onProgress({received,total}), signal, fetch, log(line), china (default: by time zone / locale), headers,
+   onProgress({received,total}), onVerify(), signal, fetch, log(line), china (default: by time zone / locale), headers,
    accept(res,url) (throw to refuse a source), part (default dest+'.part'), trusted(url) (first-party source) and
    limits(url) (connection limit, 0 = none), both from download-sources.cjs by default, and the tunables in DEFAULTS.
    Resolves {file,size,sha256,sources}. Rejects with code ABORTED (part kept for resuming), HASH_MISMATCH,
@@ -120,7 +120,7 @@ async function download(options){
  const saveState=(force)=>{if(!size)return;const now=Date.now();if(!force&&now-saved<1000)return;saved=now;try{fs.writeFileSync(stateFile,JSON.stringify({v:1,size,sha256:want,done}));}catch{}};
  const fresh=async sz=>{done=[];await fsp.mkdir(path.dirname(part),{recursive:true});const h=await fsp.open(part,'w');try{if(sz)await h.truncate(sz);}finally{await h.close();}saveState(true);};
  const finish=async()=>{
-  report();
+  report();o.onVerify?.();
   if(size){const st=fs.statSync(part);if(st.size!==size)throw codeError('SIZE_MISMATCH','size '+st.size+' != '+size);}
   const got=await hashFile(part);
   if(want&&got!==want)throw codeError('HASH_MISMATCH','sha256 mismatch');

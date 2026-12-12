@@ -144,7 +144,8 @@ function listFiles(src){const out=[],seen=new Set(),followed=[];
 function hasLinks(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const a=path.join(dir,e.name);
   if(e.isSymbolicLink())return a;if(e.isDirectory()){const x=hasLinks(a);if(x)return x;}}return '';}
 
-const MARK='.megulit-copy.json';
+/* the marker the user's MeguLit looks for to keep copies out of its library (services/test-copies.cjs) */
+const {MARK}=require('../services/test-copies.cjs');
 function prepareCopy(src,{owner,name,root=copiesRoot(),noDrives=process.env.MEGULIT_COPIES_NO_DRIVES??'C,E',minFree=MIN_FREE,statfs=fs.statfsSync,link=fs.linkSync,log=()=>{}}={}){
  if(!owner)throw Error('owner missing');if(!root)throw Error('no copies root: set MEGULIT_COPIES_ROOT');
  const from=realDir(src);if(!fs.statSync(from).isDirectory())throw Error('not a folder: '+src);

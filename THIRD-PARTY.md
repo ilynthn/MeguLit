@@ -1,5 +1,15 @@
 # Third-party inventory (migration work in progress)
 
+- [pylivemaker](https://github.com/pmrowla/pylivemaker/tree/ceeb12911c571fe6da77107bb0eaf7eb29594612), Peter Rowlands and tinfoil, GPL-3.0-or-later. LiveMaker VF, LSB and TpWord layouts and test fixtures. See docs/re-livemaker-reader.md and validation/fixtures/livemaker/COPYING.
+
+- [GARbro](https://github.com/morkt/GARbro/tree/master/ArcFormats), morkt, MIT. Legacy script archive layouts (ActiveSoft/ArcADPACK, FrontWing/ArcFLT, FC01/ArcMRG0, Valkyria/ArcODN, Gss/ArcARC, AZSys/ArcAZSys), no code copied.
+
+- UE archive and localization layout references, no code copied. [repak](https://github.com/trumank/repak), trumank and contributors, MIT or Apache-2.0. [CUE4Parse](https://github.com/FabianFG/CUE4Parse), FabianFG and contributors, Apache-2.0.
+
+- [Light.vn text syntax](https://wikiwiki.jp/lightvn/tutorial). Format information only. No code or example scripts copied.
+
+- Format references for the independent PCK and timeline reader, with no upstream code or assets included. [Godot 4.5 pack format](https://github.com/godotengine/godot/blob/4.5/core/io/file_access_pack.cpp), Godot Engine contributors, [MIT](https://github.com/godotengine/godot/blob/4.5/LICENSE.txt). [Dialogic 2 timeline syntax](https://docs.dialogic.pro/timeline-text-syntax.html), Emilio Coppola and contributors, [MIT](https://github.com/dialogic-godot/dialogic/blob/main/LICENSE).
+
 - The Ren'Py window replay uses short screen, GUI and localized dialogue excerpts from the playable Ren'Py Tutorial, Tom Rothamel and contributors, MIT. The reader implementation is independent. [Tutorial source](https://github.com/renpy/renpy/tree/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/tutorial/game) · [License](https://github.com/renpy/renpy/blob/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/sphinx/source/license.rst)
 
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
@@ -131,3 +141,7 @@ E194: pip 26.3 (MIT), verified official PyPI wheel bundled under runtime/wheels;
 - FVP HCB instruction operand widths were checked against the [vn-tools/fvp-tools format reference](https://github.com/vn-tools/fvp-tools/blob/master/hcb_compiler). Only format facts are used. Function roles were identified from the trial bytecode.
 - The macOS developer app includes the CPython 3.13.18 installation tree from Astral's python-build-standalone release 20261201. CPython uses the PSF license. The build includes the upstream license files for the bundled libraries in `runtime/python/licenses`. [Distribution and source](https://github.com/astral-sh/python-build-standalone/releases/tag/20261201)
 - The macOS offline reader includes the packages pinned in `preserved/app/reading-requirements.lock.txt`. Works Applications' SudachiPy and SudachiDict-full use Apache-2.0. Fugashi uses MIT and BSD-3-Clause. UniDic-lite's wrapper uses MIT, and its UniDic 2.1.2 data is © the UniDic Consortium under BSD. Their package metadata and licenses remain alongside the Python packages. [SudachiPy](https://pypi.org/project/SudachiPy/0.7.0/) · [SudachiDict-full](https://pypi.org/project/SudachiDict-full/20261015/) · [fugashi](https://pypi.org/project/fugashi/1.5.2/) · [UniDic-lite](https://github.com/polm/unidic-lite)
+
+### 7-Zip
+
+[7-Zip](https://www.7-zip.org/)（Igor Pavlov，验证版本 26.01）以 [GNU LGPL 及部分 BSD、unRAR 限制](https://www.7-zip.org/license.txt) 发布。游戏获取和适配工具通过 core/seven-zip.cjs 调用本机安装的命令行程序，处理分卷和加密压缩包，未复制源码或分发二进制。

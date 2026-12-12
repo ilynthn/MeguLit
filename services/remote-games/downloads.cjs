@@ -2,9 +2,11 @@
 'use strict';
 const fs = require('node:fs'), fsp = fs.promises, path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
+const {failure}=require('./failure.cjs');
+const volumes = require('./volumes.cjs');
 const fast = require('../../core/fast-download.cjs');
 const { error } = require('../remote-connections.cjs');
-const { archive, nameOK, remotePath } = require('./paths.cjs');
+const { archive, remotePath } = require('./paths.cjs');
 const { space, checkedTree, unpack, register } = require('./install.cjs');
 const finished = status => ['done','unrecognized'].includes(status);
 const hash = value => createHash('sha256').update(String(value)).digest('hex');
@@ -18,9 +20,27 @@ function localDirectory(value) {
       process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(value)) throw error('DESTINATION');
   return path.resolve(value);
 }
+function localVolumes(file) {
+  const name=path.basename(file);
+  if (!volumes.volume(name)) return [];
+  return fs.readdirSync(path.dirname(file),{withFileTypes:true})
+    .filter(e=>e.isFile() && volumes.siblings(e.name,name)).map(e=>({name:e.name}));
+}
+function extractionProgress(j,sizes) {
+  j.volume=1; j.volumes=sizes.length;
+  if (sizes.length<2) return;
+  // ZIP's central directory (.zip) opens first, but its bytes follow .z01, .z02, ...
+  if (/\.zip$/i.test(j.name)) sizes.push(sizes.shift());
+  return percent=>{ j.volume=Math.max(j.volume,volumes.volumeAt(sizes,percent)); };
+}
+function jobDirectory(j) {
+  return finished(j.status)||j.step==='deploy'&&j.final&&exists(j.final) ? j.final : j.stage;
+}
 function publicJob(j) {
-  const { id, name, status, received, total, reason, final, gameId } = j;
-  return { id, name, status, received, total, reason, libraryId:j.source, directory:finished(status) ? final : undefined, gameId };
+  const { id, name, status, received, total, reason, gameId } = j;
+  const speed=status==='downloading'?Math.round(j.rate||0):0;
+  return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null,
+    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -36,7 +56,7 @@ async function findItem(source, key) {
   for await (const item of source.list(path.posix.dirname(key))) if (item.path === key) return item;
   throw error('MISSING');
 }
-async function inventory(source, top, signal) {
+async function inventory(source, top, signal, group=[top]) {
   const files = [], directories = [], check = checkedTree();
   let total = 0;
   async function add(item, relative) {
@@ -49,7 +69,7 @@ async function inventory(source, top, signal) {
     else { files.push({ item, relative }); total += item.size; }
     if (files.length + directories.length > 100000 || !Number.isSafeInteger(total)) throw error('LIMIT');
   }
-  if (!top.dir) await add(top, top.name);
+  if (!top.dir) { for (const item of group) await add(item,item.name); }
   else {
     const descend = async (key, prefix) => {
       for await (const item of source.list(key)) {
@@ -65,26 +85,74 @@ async function inventory(source, top, signal) {
 }
 
 class Downloads {
-  constructor(root, openSource, onAdded = () => {}) {
+  constructor(root, openSource, onAdded = () => {}, {extractOnly=false}={}) {
+    this.extractOnly=extractOnly;
     this.root = root; this.openSource = openSource; this.onAdded = onAdded;
     this.folder = path.join(root, 'data', 'remote-game-downloads');
     fs.mkdirSync(this.folder, { recursive:true });
     this.stateFile = path.join(this.folder, 'jobs.json');
     const state = exists(this.stateFile) ? JSON.parse(fs.readFileSync(this.stateFile,'utf8')) : {};
-    this.destination = localDirectory(state.destination || path.join(root, 'downloads','games'));
+    this.destination = localDirectory(state.destination || path.join(root,'games'));
     this.jobs = state.jobs || [];
+    this.completed = state.completed || {};
     for (const j of this.jobs) if (!finished(j.status) && !['paused','error'].includes(j.status)) j.status = 'paused';
+    this.passwords = new Map();
     this.running = null; this.stopping = false;
   }
-  save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs }); }
+  save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs, completed:this.completed }); }
   state() { return { destination:this.destination, jobs:this.jobs.map(publicJob) }; }
+  openDirectory(id) {
+    const job=this.jobs.find(j=>j.id===id);
+    if (!job) throw error('MISSING');
+    const dir=jobDirectory(job);
+    if (!dir) throw error('MISSING');
+    try {
+      const base=localDirectory(job.base);
+      if (dir===job.stage) {
+        if (!ownedStage(job)) throw error('MISSING');
+      } else {
+        const stem=volumes.title(job.name), name=path.basename(dir);
+        if (dir!==job.final||path.dirname(dir)!==base||
+            name!==stem&&(!name.startsWith(stem)||!/^ \(\d+\)$/.test(name.slice(stem.length)))) throw error('DESTINATION');
+      }
+      const stat=fs.lstatSync(dir),real=fs.realpathSync(dir);
+      if (!stat.isDirectory()||stat.isSymbolicLink()||path.dirname(real)!==fs.realpathSync(base)) throw error('DESTINATION');
+      require('../../core/explorer.cjs').open(real);
+      return {opened:true};
+    } catch(e) { throw error(e.code==='ENOENT'||e.message==='HOSTED_MISSING'?'MISSING':'DESTINATION'); }
+  }
   setDestination(value) { this.destination = localDirectory(value); this.save(); return this.state(); }
-  start(source, key) {
+  local(file,password,site) {
+    const archivePath=localDirectory(file);
+    const name=path.basename(archivePath);
+    if ((!archive(name)&&!volumes.volume(name)) || !fs.statSync(archivePath,{throwIfNoEntry:false})?.isFile()) throw error('FORMAT');
+    const files=localVolumes(archivePath);
+    const first=files.find(f=>volumes.visible(f))?.name||name;
+    return this.start('local','/'+first,{local:path.join(path.dirname(archivePath),first),password,site});
+  }
+  async select(id,executable) {
+    const j=this.jobs.find(x=>x.id===id&&x.status==='unrecognized');
+    if (!j || typeof executable!=='string' || !/\.exe$/i.test(executable)) throw error('MISSING');
+    const real=await fsp.realpath(localDirectory(executable)), rel=path.relative(await fsp.realpath(j.final),real);
+    if (path.isAbsolute(rel)||rel.startsWith('..'+path.sep)||!(await fsp.stat(real)).isFile()) throw error('PATH');
+    j.gameId=await register(this.root,j.final,volumes.title(j.name),real);
+    if (!j.gameId) throw error('MISSING');
+    if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{recursive:true,force:true});
+    delete j.stage; delete j.failure; j.step='done'; j.status='done'; this.save(); this.onAdded(j.gameId); return publicJob(j);
+  }
+  existing(source,key,local) {
+    const job=this.jobs.find(j=>j.source===source && j.key===key && j.local===local && (!finished(j.status)||exists(j.final)));
+    if (job) return job;
+    const prior=this.completed[hash(JSON.stringify([source,key,local]))];
+    return prior && exists(prior.final)?prior:null;
+  }
+  start(source, key, {local,password,site,install=false}={}) {
     key = remotePath(key);
     if (key === '/') throw error('PATH');
-    const existing = this.jobs.find(j => j.source === source && j.key === key && j.base === this.destination && (!finished(j.status) || exists(j.final)));
+    const existing = this.existing(source,key,local);
     if (existing) return publicJob(existing);
-    const j = { id:randomUUID(), source, key, name:path.posix.basename(key), base:this.destination, status:'queued', received:0, total:0 };
+    const j = { id:randomUUID(), source, key, local, site, name:path.posix.basename(key), base:install?path.join(this.root,'games'):this.destination, status:'queued', received:0, total:0 };
+    if (password) this.passwords.set(j.id,password);
     this.jobs.unshift(j); this.save(); this.pump(); return publicJob(j);
   }
   pump() {
@@ -92,25 +160,31 @@ class Downloads {
     const j = this.jobs.findLast(j => j.status === 'queued');
     if (!j) return;
     const ac = new AbortController();
-    j.status = 'checking'; j.reason = '';
+    delete j.failure; j.step=j.local?'extract':'download'; j.volume=j.volumes=0; j.status = 'checking'; j.reason = '';
     const done = this.run(j, ac.signal).catch(e => {
       if (finished(j.status)) return;
       j.status = ac.signal.aborted ? 'paused' : 'error';
+      if (!ac.signal.aborted) j.failure=failure(this.root,e,[j.stage,j.final,j.base]);
       const code = [e.message,e.last?.message,e.code].find(v => /^HOSTED_[A-Z]+$/.test(v));
       j.reason = ac.signal.aborted ? '' : code || (e.code === 'ENOSPC' ? 'HOSTED_SPACE' : 'HOSTED_TRANSFER');
-    }).finally(() => { this.running = null; this.save(); this.pump(); });
+    }).finally(() => { this.passwords.delete(j.id); this.running = null; this.save(); this.pump(); });
     this.running = { j, ac, done };
   }
-  async action(id, op) {
+  async action(id, op, password) {
     const j = this.jobs.find(x => x.id === id);
     if (!j) throw error('MISSING');
-    if (op === 'pause') {
+    if (op==='cancel'&&!finished(j.status)) {
+      await this.action(id,'pause'); if (finished(j.status)) return this.state(); j.status='error'; j.reason='HOSTED_CANCELLED'; j.failure=failure(this.root,Error(j.reason));
+    } else if (op === 'pause') {
       if (this.running?.j === j) { this.running.ac.abort(); await this.running?.done; }
       else if (j.status === 'queued') j.status = 'paused';
     } else if (op === 'resume' && ['paused','error'].includes(j.status)) {
+      if (password) this.passwords.set(j.id,password);
       j.status = 'queued'; this.pump();
     } else if (op === 'dismiss' && (finished(j.status) || ['paused','error'].includes(j.status))) {
       if (j.stage && ownedStage(j)) await fsp.rm(j.stage, { recursive:true, force:true });
+      this.passwords.delete(j.id);
+      if (j.status==='done' && exists(j.final)) this.completed[hash(JSON.stringify([j.source,j.key,j.local]))]=j;
       this.jobs = this.jobs.filter(x => x !== j);
     }
     this.save(); return this.state();
@@ -123,8 +197,7 @@ class Downloads {
     this.save();
   }
   async run(j, signal) {
-    const title = j.name.replace(/\.(?:7z|zip|rar|exe)$/i,'');
-    const stem = nameOK(title) ? title : j.name;
+    const stem = volumes.title(j.name);
     const marker = '.megulit-' + j.id;
     // The marker travels with the directory through the rename. After a crash, repeat just the library transaction.
     if (!j.final || !exists(path.join(j.final,marker))) {
@@ -134,58 +207,18 @@ class Downloads {
         j.stage = await fsp.mkdtemp(path.join(j.base,'.megulit-download-'));
         await fsp.writeFile(path.join(j.stage,'.owner'),j.id,{ flag:'wx' }); this.save();
       }
-      const source = await this.openSource(j.source, signal);
-      const top = await findItem(source, j.key);
-      if (!top.dir && !archive(top.name) && !/\.exe$/i.test(top.name)) throw error('FORMAT');
-      const plan = await inventory(source, top, signal);
-      const packed = !top.dir && archive(top.name);
-      const out = path.join(j.stage,'files'), parts = path.join(j.stage,'parts');
-      const fingerprint = hash(JSON.stringify([plan.directories.map(d => d.relative).sort(),
-        plan.files.map(f => [f.relative,f.item.size,f.item.modified]).sort((a,b) => a[0].localeCompare(b[0]))]));
-      if (fingerprint !== j.fingerprint) {
-        await fsp.rm(out, { force:true, recursive:true }); await fsp.rm(parts, { force:true, recursive:true });
-        j.fingerprint = fingerprint; j.received = 0; this.save();
-      }
-      await fsp.mkdir(out, { recursive:true }); await fsp.mkdir(parts, { recursive:true });
-      for (const d of plan.directories) await fsp.mkdir(path.join(out,d.relative), { recursive:true });
-      j.total = plan.total;
-      let allocated = 0;
-      for (const file of plan.files) {
-        const key = hash(file.item.path);
-        file.dest = packed ? path.join(parts,'archive') : path.join(out,file.relative);
-        file.part = path.join(parts, key + '.part'); file.receipt = path.join(parts, key + '.version');
-        const complete = fs.statSync(file.dest,{ throwIfNoEntry:false });
-        if (complete?.isFile() && complete.size === file.item.size) allocated += complete.size;
-        else allocated += fast.savedBytes(file.part,file.item.size);
-      }
-      await space(j.stage, Math.max(0,j.total - allocated));
-      let completed = 0;
-      j.status = 'downloading';
-      for (const file of plan.files) {
-        signal.throwIfAborted();
-        const remote = await source.file(file.item);
-        if (remote.size !== file.item.size) throw error('CHANGED');
-        const version = remote.sha256 || (remote.version && hash(remote.version + '/' + remote.size));
-        const previous = exists(file.receipt) ? fs.readFileSync(file.receipt,'utf8') : '';
-        const existing = fs.statSync(file.dest,{ throwIfNoEntry:false });
-        if (!version || previous !== version || existing && existing.size !== remote.size) {
-          for (const own of [file.part,file.part+'.json',file.dest]) await fsp.rm(own, { force:true });
-          fs.writeFileSync(file.receipt,version || '');
-        }
-        if (!exists(file.dest)) {
-          if (!remote.size) await fsp.writeFile(file.dest, Buffer.alloc(0), { flag:'wx' });
-          else await fast.download({ urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
-            sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
-            onProgress:({received}) => { j.received = completed + received; } });
-        }
-        completed += remote.size; j.received = completed;
-      }
-      signal.throwIfAborted();
-      if (packed) {
-        j.status = 'extracting';
-        await fsp.rm(out, { recursive:true, force:true }); await fsp.mkdir(out);
-        await unpack(plan.files[0].dest, top.name, out, signal);
-      }
+      if (j.local) {
+        const out=path.join(j.stage,'files');
+        await fsp.rm(out,{recursive:true,force:true}); await fsp.mkdir(out);
+        j.status='extracting';
+        const files=localVolumes(j.local);
+        const ordered=files.length?volumes.ordered(files):[{name:j.name}];
+        const first=ordered[0].name;
+        const onProgress=extractionProgress(j,ordered.map(f=>fs.statSync(path.join(path.dirname(j.local),f.name)).size));
+        const split=files.length>1 || /\.001$/i.test(first);
+        await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,onProgress,site:j.site,password:this.passwords.get(j.id)});
+      } else await this.transfer(j,signal);
+      const out=path.join(j.stage,'files');
       signal.throwIfAborted();
       await fsp.writeFile(path.join(out,marker), '', { flag:'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e; });
       let n = 1;
@@ -195,13 +228,81 @@ class Downloads {
       this.save();
       await fsp.rename(out, j.final);
     }
-    j.status = 'importing';
-    j.gameId = await register(this.root, j.final, stem);
-    if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{ recursive:true, force:true });
-    delete j.stage;
-    j.status = j.gameId ? 'done' : 'unrecognized'; this.save();
-    await fsp.rm(path.join(j.final,marker),{ force:true });
+    j.status='importing'; j.step='deploy';
+    j.gameId=this.extractOnly||j.patch?null:await register(this.root,j.final,stem);
+    if (j.gameId || this.extractOnly || j.patch || j.local) {
+      if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{recursive:true,force:true});
+      delete j.stage;
+    }
+    if (!j.gameId && !this.extractOnly) j.failure=failure(this.root,Error('HOSTED_NO_EXE'));
+    j.status=j.gameId||this.extractOnly?'done':'unrecognized';
+    if (j.status==='done') j.step='done';
+    this.save();
+    await fsp.rm(path.join(j.final,marker),{force:true});
     if (j.gameId) this.onAdded(j.gameId);
+  }
+  async transfer(j,signal) {
+    const source = await this.openSource(j.source, signal);
+    j.patch=!!source.patch;
+    if (source.site && source.urlFor) j.sourceUrl=source.urlFor(j.key);
+    const group=await volumes.selection(source,j.key), top=group[0];
+    if (!top.dir && !archive(top.name) && !/\.exe$/i.test(top.name)) throw error('FORMAT');
+    const plan = await inventory(source, top, signal,group);
+    const packed = !top.dir && archive(top.name);
+    const out = path.join(j.stage,'files'), parts = path.join(j.stage,'parts');
+    const fingerprint = hash(JSON.stringify([plan.directories.map(d => d.relative).sort(),
+      plan.files.map(f => [f.relative,f.item.size,f.item.modified]).sort((a,b) => a[0].localeCompare(b[0]))]));
+    if (fingerprint !== j.fingerprint) {
+      await fsp.rm(out, { force:true, recursive:true }); await fsp.rm(parts, { force:true, recursive:true });
+      j.fingerprint = fingerprint; j.received = 0; this.save();
+    }
+    await fsp.mkdir(out, { recursive:true }); await fsp.mkdir(parts, { recursive:true });
+    for (const d of plan.directories) await fsp.mkdir(path.join(out,d.relative), { recursive:true });
+    j.total = plan.total;
+    if (packed) await fsp.mkdir(path.join(parts,'archive'),{recursive:true});
+    let allocated = 0;
+    for (const file of plan.files) {
+      const key = hash(file.item.path);
+      file.dest = packed ? path.join(parts,'archive',file.relative) : path.join(out,file.relative);
+      file.part = path.join(parts, key + '.part'); file.receipt = path.join(parts, key + '.version');
+      const complete = fs.statSync(file.dest,{ throwIfNoEntry:false });
+      if (complete?.isFile() && complete.size === file.item.size) allocated += complete.size;
+      else allocated += fast.savedBytes(file.part,file.item.size);
+    }
+    await space(j.stage, Math.max(0,j.total - allocated));
+    let completed = 0;
+    j.status = 'downloading'; j.rate=0;
+    for (const file of plan.files) {
+      signal.throwIfAborted();
+      j.status='downloading'; j.step='download';
+      const remote = await source.file(file.item);
+      if (remote.size !== file.item.size) throw error('CHANGED');
+      const version = remote.sha256 || (remote.version && hash(remote.version + '/' + remote.size));
+      const previous = exists(file.receipt) ? fs.readFileSync(file.receipt,'utf8') : '';
+      const existing = fs.statSync(file.dest,{ throwIfNoEntry:false });
+      if (!version || previous !== version || existing && existing.size !== remote.size) {
+        for (const own of [file.part,file.part+'.json',file.dest]) await fsp.rm(own, { force:true });
+        fs.writeFileSync(file.receipt,version || '');
+      }
+      if (!exists(file.dest)) {
+        if (!remote.size) await fsp.writeFile(file.dest, Buffer.alloc(0), { flag:'wx' });
+        else {
+          const since=Date.now(), offset=fast.savedBytes(file.part,remote.size);
+          await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
+          sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
+          onVerify:()=>{ j.step='verify'; },
+          onProgress:({received}) => { j.status='downloading'; j.step='download'; j.received = completed + received; j.rate=Math.max(0,received-offset)*1000/Math.max(1,Date.now()-since); } });
+        }
+      }
+      completed += remote.size; j.received = completed;
+    }
+    signal.throwIfAborted();
+    if (packed) {
+      j.status = 'extracting'; j.step='extract';
+      const onProgress=extractionProgress(j,plan.files.map(f=>f.item.size));
+      await fsp.rm(out, { recursive:true, force:true }); await fsp.mkdir(out);
+      await unpack(plan.files[0].dest,top.name,out,signal,{site:source.site,onProgress,split:group.length>1||/\.001$/i.test(top.name),password:this.passwords.get(j.id)});
+    }
   }
 }
 module.exports = { Downloads, findItem, inventory, publicJob };

@@ -195,9 +195,13 @@ export async function authenticate(request, env, now = new Date()) {
   if (!account) return null;
   let rotated = '';
   if (session.token_hash === hash && t - session.rotated_at >= ROTATE_AFTER) {
-    rotated = newToken();
-    await env.DB.prepare('UPDATE account_sessions SET token_hash=?,prev_hash=?,prev_until=?,rotated_at=?,last_used_at=?,expires_at=? WHERE id=?')
-      .bind(await sha256(rotated), hash, t + ROTATE_GRACE, t, t, t + sessionDays(session) * 86400, session.id).run();
+    /* 2026-12-12: two requests with the same day-old token both rotated it; the second replaced the first, and the
+       device that kept the first new token was signed out. Only the request whose update still finds the old hash
+       rotates; the other goes on under the grace window and sends no token back. */
+    const fresh = newToken();
+    const r = await env.DB.prepare('UPDATE account_sessions SET token_hash=?,prev_hash=?,prev_until=?,rotated_at=?,last_used_at=?,expires_at=? WHERE id=? AND token_hash=?')
+      .bind(await sha256(fresh), hash, t + ROTATE_GRACE, t, t, t + sessionDays(session) * 86400, session.id, hash).run();
+    if (r?.meta?.changes) rotated = fresh;
   /* 2026-11-13 was 300s: a row per signed-in device every 5 minutes is ~288 D1 writes a day each. The session lives
        30 days, so refreshing last_used_at / expires_at once an hour keeps it alive just as well. */
   } else if (t - session.last_used_at > 3600) {

@@ -4,13 +4,17 @@
    megulit.sqlite 的 vndb_works 表里，游戏库离线时只读这张表。
    两处写入：详情页的资料更新（game-enrichment.cjs 取作品时带上 FIELDS，取回后交给 save），
    以及这里的 refresh：把库里还没有资料、或资料超过 30 天的作品一次问完（每次最多 100 个，只发作品号）。
-   标签怎么归成类型和题材由 game-classification.cjs 解释。 */
+   标签怎么归成类型和题材由 game-classification.cjs 解释。
+   2026-12-12 系列合集：同一行还存作品的罗马字名（title）、原文名（alttitle）和 VNDB 作品关系（前作、续作、FD 等），
+   哪些作品算同一系列由 series-relations.cjs 解释。旧库加列（migrate），没存过关系的作品下次打开游戏库时补问一次。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const { classify, lengthBucket, labels } = require('./game-classification.cjs');
 
 const VNDB = 'https://api.vndb.org/kana/vn';
-const FIELDS = 'released,length,length_minutes,languages,developers.id,developers.name,developers.original,tags.id,tags.rating,tags.spoiler,tags.lie,tags.category';
+const FIELDS = 'released,length,length_minutes,languages,developers.id,developers.name,developers.original,tags.id,tags.rating,tags.spoiler,tags.lie,tags.category,relations.id,relations.relation,relations.relation_official';
+/* game-enrichment.cjs asks title and alttitle itself on the same request, so they are added only to the library's own query */
+const REFRESH_FIELDS = FIELDS + ',title,alttitle';
 const DAY = 864e5;
 const FRESH = 30 * DAY;
 const MISS = 7 * DAY;
@@ -20,8 +24,16 @@ const TIMEOUT = 8000;
 const SCHEMA = `CREATE TABLE IF NOT EXISTS vndb_works (
   vndb_id TEXT PRIMARY KEY, developers TEXT NOT NULL DEFAULT '[]', tags TEXT NOT NULL DEFAULT '[]',
   length INTEGER NOT NULL DEFAULT 0, released TEXT NOT NULL DEFAULT '', languages TEXT NOT NULL DEFAULT '[]',
-  missing INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL
+  missing INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT '', alttitle TEXT NOT NULL DEFAULT '', relations TEXT
 );`;
+/* columns added after the table first shipped: additive only, existing rows keep every value (relations stays NULL = not asked yet) */
+const ADDED = [['title', "TEXT NOT NULL DEFAULT ''"], ['alttitle', "TEXT NOT NULL DEFAULT ''"], ['relations', 'TEXT']];
+const missingColumns = db => { const have = new Set(db.prepare('PRAGMA table_info(vndb_works)').all().map(column => column.name)); return ADDED.filter(([name]) => !have.has(name)); };
+/* runs inside series-migration.cjs's v2 transaction, so the columns and series.name_locked land together or not at all */
+function migrate(db) {
+  for (const [name, type] of missingColumns(db)) db.exec(`ALTER TABLE vndb_works ADD COLUMN ${name} ${type}`);
+}
 
 const vid = value => require('./nsfw.cjs').vid(value);
 const list = value => Array.isArray(value) ? value : [];
@@ -36,19 +48,31 @@ function record(vn) {
       .map(tag => [Number(String(tag.id).slice(1)), Math.round(Number(tag.rating) * 10) / 10, Number(tag.spoiler) || 0, tag.category === 'ero' ? 1 : 0]),
     length: lengthBucket(vn.length, vn.length_minutes),
     released: /^\d{4}(-\d{2}){0,2}$/.test(String(vn.released || '')) ? vn.released : '',
-    languages: list(vn.languages).filter(code => typeof code === 'string').map(code => text(code, 12))
+    languages: list(vn.languages).filter(code => typeof code === 'string').map(code => text(code, 12)),
+    title: text(vn.title, 300),
+    alttitle: text(vn.alttitle, 300),
+    /* VNDB lists every related entry; the kind (seq, preq, fan …) and whether it is official decide later what a series is.
+       Both queries ask for them, so an answer without any is a work without relations ([]); NULL is left for rows stored
+       before relations were asked, which wanted() asks again once */
+    relations: list(vn.relations).filter(item => /^v\d{1,7}$/.test(String(item?.id || '')))
+      .map(item => ({ id: item.id, relation: text(item.relation, 8), official: item.relation_official !== false }))
   };
 }
 
-const upsert = db => db.prepare(`INSERT INTO vndb_works (vndb_id,developers,tags,length,released,languages,missing,fetched_at) VALUES (?,?,?,?,?,?,?,?)
+/* a run that did not ask for titles or relations (an answer without them) keeps the ones already stored */
+const upsert = db => db.prepare(`INSERT INTO vndb_works (vndb_id,developers,tags,length,released,languages,missing,fetched_at,title,alttitle,relations) VALUES (?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT(vndb_id) DO UPDATE SET developers=excluded.developers,tags=excluded.tags,length=excluded.length,released=excluded.released,
-  languages=excluded.languages,missing=excluded.missing,fetched_at=excluded.fetched_at`);
+  languages=excluded.languages,missing=excluded.missing,fetched_at=excluded.fetched_at,
+  title=CASE WHEN excluded.title!='' THEN excluded.title ELSE vndb_works.title END,
+  alttitle=CASE WHEN excluded.alttitle!='' THEN excluded.alttitle ELSE vndb_works.alttitle END,
+  relations=COALESCE(excluded.relations,vndb_works.relations)`);
 
 function save(db, vn, now = Date.now()) {
   const id = vid(vn?.id);
   if (!id) return false;
   const row = record(vn);
-  upsert(db).run(id, JSON.stringify(row.developers), JSON.stringify(row.tags), row.length, row.released, JSON.stringify(row.languages), 0, now);
+  upsert(db).run(id, JSON.stringify(row.developers), JSON.stringify(row.tags), row.length, row.released, JSON.stringify(row.languages), 0, now,
+    row.title, row.alttitle, JSON.stringify(row.relations));
   return true;
 }
 
@@ -95,10 +119,10 @@ function libraryIds(db, root) {
 }
 
 function wanted(db, root, now = Date.now()) {
-  const known = new Map(db.prepare('SELECT vndb_id,missing,fetched_at FROM vndb_works').all().map(row => [row.vndb_id, row]));
+  const known = new Map(db.prepare('SELECT vndb_id,missing,fetched_at,relations FROM vndb_works').all().map(row => [row.vndb_id, row]));
   return libraryIds(db, root).filter(id => {
     const row = known.get(id);
-    return !row || now - row.fetched_at > (row.missing ? MISS : FRESH);
+    return !row || now - row.fetched_at > (row.missing ? MISS : FRESH) || !row.missing && row.relations == null;
   });
 }
 
@@ -115,7 +139,7 @@ async function refresh(root, { fetcher = globalThis.fetch, now = Date.now(), ope
     for (let at = 0; at < ids.length; at += PAGE) {
       const part = ids.slice(at, at + PAGE);
       const response = await fetcher(VNDB, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filters: part.length === 1 ? ['id', '=', part[0]] : ['or', ...part.map(id => ['id', '=', id])], fields: FIELDS, results: PAGE }),
+        body: JSON.stringify({ filters: part.length === 1 ? ['id', '=', part[0]] : ['or', ...part.map(id => ['id', '=', id])], fields: REFRESH_FIELDS, results: PAGE }),
         signal: AbortSignal.timeout(TIMEOUT) });
       if (!response.ok) throw Error('VNDB_HTTP_' + response.status);
       const body = await response.json();
@@ -127,8 +151,10 @@ async function refresh(root, { fetcher = globalThis.fetch, now = Date.now(), ope
       for (const { part, results } of answers) {
         const seen = new Set();
         for (const vn of results) if (part.includes(vid(vn?.id)) && save(db, vn, now)) seen.add(vid(vn.id));
-        for (const id of part) if (!seen.has(id)) upsert(db).run(id, '[]', '[]', 0, '', '[]', 1, now);
+        for (const id of part) if (!seen.has(id)) upsert(db).run(id, '[]', '[]', 0, '', '[]', 1, now, '', '', null);
       }
+      /* the answers can join works into one series (前作・续作・FD) */
+      try { require('./series.cjs').autoGroup(db, root); } catch (error) { console.warn('series regroup', error.message); }
     } finally { db.close(); }
     failedAt.delete(root);
     return true;
@@ -149,4 +175,4 @@ function refreshInBackground(db, root, onChange, options = {}) {
 /* 后台正在问、还有作品没问到：页面显示「作品资料更新中」。 */
 const pending = (db, root) => busy.has(root) && wanted(db, root).length > 0;
 
-module.exports = { FIELDS, SCHEMA, labels, record, save, views, workId, wanted, refresh, refreshInBackground, pending };
+module.exports = { FIELDS, SCHEMA, migrate, missingColumns, labels, record, save, views, workId, wanted, refresh, refreshInBackground, pending };

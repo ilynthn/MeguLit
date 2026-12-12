@@ -143,7 +143,7 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
  let title=existing?.title||item.title;
  if(existing&&item.vndbId&&item.title&&item.source!=='steam'){const up=require('../core/library-title.cjs').upgrade({title,executable,original},item.title);if(up){title=up.title;Object.assign(original,up.original);}}
  if(existing){db.prepare("UPDATE games SET title=?,executable=?,cover=CASE WHEN ? THEN ? WHEN cover='' AND ?!='' THEN ? ELSE cover END,source=?,original=? WHERE id=?").run(title,executable,Number(coverChanged),cover,cover,cover,existing.source==='manual'?'manual':item.source||existing.source,JSON.stringify(original),existing.id);updated++;}
- else if(!item.missing){
+ else if(!item.missing&&!require('./test-copies.cjs').refused(executable)){
   /* E370: a newly added game picks up a matching shared adaptation record (stream memory, locale mode; the layout waits for its first launch) */
   if(importedLocales?.has(item)){if(!original.library.localeMode)original.library.localeMode=importedLocales.get(item);}
   else if(executable&&fs.existsSync(executable))try{

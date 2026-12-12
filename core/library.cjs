@@ -9,7 +9,7 @@ const {setImmediate:nextTurn}=require('node:timers/promises');
 const {registryString}=require('./registry-string.cjs');
 
 /* E601 engine fingerprints and their readers live in one registry (services/original-engines/registry.cjs) */
-const registry=require('../services/original-engines/registry.cjs'),ENGINES=registry.ENGINES;
+const {listing,engineOf}=require('../services/original-engines/registry.cjs');
 const SKIP_EXE_ANY=/(卸载|卸載|アンインストール|uninst|設定|设置|设定|config|setting|register|update|installer|fontinst)/i;
 // Reject recognisable Chinese and English editions both while scanning and before launch: ToMe reads the Japanese text.
 // They are still reported by the scan, with the patch's own restore tool when one is found (user, 2026-11-02).
@@ -36,8 +36,6 @@ function peBits(file){const i=require('../services/original-engines/kit.cjs').pe
 function steamBits(names){const has=re=>names.some(n=>re.test(n)),a32=has(/^steam_api\.dll$/i),a64=has(/^steam_api64\.dll$/i);return a32&&!a64?32:a64&&!a32?64:0;}
 const SKIP_EXE=/^(unins|uninstall|setup|install|config|settings?|launcher_?config|crashpad|crash|unitycrashhandler|dxsetup|vcredist|dotnet|redist|notification_helper|steamerrorreporter|easyanticheat|ue4prereq|update|patch|register|cefsharp|7z|reg|eosbootstrapper|vc_redist)/i;
 
-const listing=registry.listing;
-function engineOf(dir){const f=listing(dir);for(const e of ENGINES)if(e.test(f))return e;return null;}
 /* A Steam emulator's launcher names the program it starts (SmartSteamEmu: SmartSteamEmu\launcher.ini Target, UTF-16);
    the original exe beside it quits without Steam (サノバウィッチ: SabbatOfTheWitch.exe vs SabbatOfTheWitch_crack.exe). */
 function emulatorTarget(dir){
@@ -81,7 +79,22 @@ function findVariants(root){
  const labels=found.map(v=>hd(v.name)?'HD版':hasHD&&found.filter(o=>!hd(o.name)).length===1?'原版':v.name);
  return found.map((v,i)=>({label:labels.filter(l=>l===labels[i]).length>1?labels[i]+' · '+v.name:labels[i],dir:v.dir,exe:v.exe}));
 }
+// Imported games can predate support for their container. Refresh only unknown
+// entries, preserving an actual successful binding and the user's chosen program.
+const refreshedEngines=new WeakMap();
+function refreshEngine(g){
+ if(g.engine||g.missing||!g.exe||!fs.existsSync(g.exe))return g;
+ const dir=path.dirname(g.exe);
+ if(!fs.existsSync(path.join(dir,'nw.pak'))&&!fs.existsSync(path.join(dir,'nw.dll')))return g;
+ const {stat}=require('../services/original-engines/file-key.cjs');
+ const stamp=[g.exe,stat(dir),stat(g.exe),stat(path.join(dir,'package.nw'))].join('|');
+ let hit=refreshedEngines.get(g);
+ if(hit?.stamp!==stamp){hit={stamp,engine:engineOf(dir)};refreshedEngines.set(g,hit);}
+ const {engine}=hit;
+ return engine?{...g,engine:engine.name,hook:g.hook==='verified'?'verified':hookState(engine)}:g;
+}
 function playableGame(g){
+ g=refreshEngine(g);
  const variants=(g.variants||[]).filter(v=>v.exe&&!isTranslated(v.exe));
  const exe=g.exe&&!isTranslated(g.exe)?g.exe:variants[0]?.exe||mainExe(g.dir||'')||g.exe||'';
  return {...g,exe,localeJapanese:recommended(g,exe),variants:variants.map(v=>({...v,localeJapanese:recommended(g,v.exe)}))};
@@ -353,7 +366,10 @@ class Library{
   }
   const latest=this.read();for(const key of ['steamPath','folders','localeAutoJapanese','localePath','autoSeries'])if(latest[key]!==undefined)state[key]=latest[key];
   const verified=new Set(latest.games.filter(g=>g.exe&&g.hook==='verified').map(g=>g.exe.toLowerCase()));
-  for(const game of games)if(game.exe&&verified.has(game.exe.toLowerCase()))game.hook='verified';
+  for(const [i,game] of games.entries()){
+   if(game.exe&&verified.has(game.exe.toLowerCase()))game.hook='verified';
+   if(game.source==='manual'&&!game.engine)games[i]=refreshEngine(game);
+  }
   lookups.save();
   state.scanVersion=5;state.games=games;this.state=state;this.write();return games.concat(skipped);
  }

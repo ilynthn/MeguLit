@@ -44,7 +44,13 @@ function smb(config) {
 
 // Learn the actual byte length and validator before reserving storage or reopening any .part file.
 async function httpFile(net, url, info, signal) {
-  const get = options => net.stream(url, { credentials:info.credentials, ...options });
+  const get = async options => {
+    const res=await net.stream(url, { credentials:info.credentials, ...options });
+    if (info.website && res.ok && /^(?:text\/html|application\/(?:json|xhtml))/i.test(res.headers.get('content-type')||'')) {
+      res.body.destroy(); throw Object.assign(error('AUTH'),{fatal:true});
+    }
+    return res;
+  };
   let res = await get({ method:'HEAD', signal });
   let size = res.headers.get('content-length');
   if (res.status === 405 || res.status === 501 || (res.ok && size == null)) {
@@ -53,7 +59,7 @@ async function httpFile(net, url, info, signal) {
     size = res.status === 206 ? /\/(\d+)$/.exec(res.headers.get('content-range') || '')?.[1] : res.headers.get('content-length');
   }
   res.body.destroy();
-  if (!res.ok) throw error([401,403].includes(res.status) ? 'AUTH' : 'RESPONSE');
+  if (!res.ok) throw error([401,403,429].includes(res.status) ? 'AUTH' : 'RESPONSE');
   if (size == null) size = info.size;
   if (size == null || !Number.isSafeInteger(Number(size)) || Number(size) < 0) throw error('SIZE');
   if (info.size != null && Number(size) !== info.size) throw error('CHANGED');
@@ -77,9 +83,10 @@ async function httpFile(net, url, info, signal) {
     } };
 }
 
-async function provider(config, signal) {
+async function provider(config, signal, transport) {
+  if (config.protocol === 'site-index') return require('./site-index.cjs').open(config,signal,httpFile,transport);
   if (config.protocol === 'smb') return smb(config);
-  const net = client(config);
+  const net = transport || client(config);
   if (config.protocol === 'alist') {
     const post = async (route, body, token) => {
       const res = await net.json(relativeURL(config.address, route), body, { headers:token ? { Authorization:token } : {}, signal });

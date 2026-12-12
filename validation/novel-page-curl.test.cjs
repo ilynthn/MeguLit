@@ -124,7 +124,7 @@ const NativeResizeObserver = window.ResizeObserver;
 window.ResizeObserver = class extends NativeResizeObserver {
   constructor(callback) { super((...args) => { window.resizedAt = performance.now(); callback(...args); }); }
 };
-window.mount = async (look = {}) => {
+window.mount = async (look = {}, ruby = false) => {
   window.book?.destroy();
   localStorage.setItem('megulit-novel-web-hint', '1');
   const prefs = window.prefs = cleanBookPrefs({ indent: true, translators: [], ...look });
@@ -138,7 +138,7 @@ window.mount = async (look = {}) => {
     await new Promise(resolve => sheet.addEventListener('load', resolve, { once: true }));
     await Promise.all(document.getAnimations().map(motion => motion.finished.catch(() => {})));
   }
-  await window.book.setContent(html, 'start');
+  await window.book.setContent(ruby ? html.replaceAll('。', '<ruby>春<rt>はる</rt></ruby>。') : html, 'start');
   /* 阅读页打开后，书页的 ResizeObserver 一定会回调一次，回调后 140ms 防抖再决定要不要重排（舞台尺寸和排版时一样就不排）。
      等这个防抖过去、可能有的那次重排排完再开始动鼠标：不按固定毫秒等，忙的机器上回调会晚到，晚到时要是重排会把书页整个换掉 */
   await window.until(() => window.resizedAt > -Infinity, '打开后书页的 ResizeObserver 回调', 8000);
@@ -762,6 +762,33 @@ test('网文书本视图：跟手的卷页、松手翻或弹回、点击和键�
     await settled('高分屏');
     assert.equal((await ev('book.state()')).cursor, 2, '高分屏：没到线、慢慢松手，弹回 ' + sharpRelease);
     await size(1440, 962, 1);
+
+    // 网文的行内注音也要随旧页被纸背遮住，翻过来的一面保留新页注音
+    await ev('mount({}, true)');
+    for (const full of [false, true]) {
+      if (full) {
+        const before = await ev('laidOutAt');
+        const result = await browser.send('Runtime.evaluate', { userGesture: true, awaitPromise: true,
+          expression: "document.querySelector('.nwb').requestFullscreen().then(() => !!document.fullscreenElement).catch(() => false)" });
+        if (!result.result.value) { t.diagnostic('无头浏览器未授权网文全屏'); break; }
+        await ev(`until(() => laidOutAt > ${before} && laidOutAt > resizedAt + 140, '全屏重新分页')`);
+        await ev('book.ready()');
+        t.diagnostic('网文全屏卷页');
+      }
+      const leftPage = await ev("slot('left')"), rightPage = await ev("slot('right')");
+      const y = rightPage.top + rightPage.height / 2;
+      await mouse('mouseMoved', rightPage.right - 6, y);
+      await mouse('mousePressed', rightPage.right - 6, y);
+      await glide(leftPage.left + 70, y, 12, 40);
+      await still();
+      const readings = await ev(require('./helpers/curl-ruby.cjs').coveredRuby('.nwb-slot > .nwb-page rt'));
+      assert.ok(readings.covered > 0, '网文纸背盖住了一部分行内注音');
+      assert.equal(readings.leaking, 0, '网文旧页读音没有浮在纸背上');
+      assert.ok(await ev("!!document.querySelector('.page-curl-paper > .nwb-page rt')"), '纸背跟着新页的读音');
+      await mouse('mouseReleased', leftPage.left + 70, y, 200);
+      await settled('带注音的网文翻页');
+      if (full) await ev('document.exitFullscreen()');
+    }
 
     /* ---------- 少动画：不卷页，淡入；悬停出圆形箭头 ---------- */
     await motion('reduce');
