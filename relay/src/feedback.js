@@ -5,6 +5,9 @@
    honeypot field catches simple bots. 2026-11-26: a game request is then listed in the [想玩] 汇总 tracker (same game:
    its line, people +1) and its own issue closed (issue-trackers.js). */
 import {settle, trackIssue, nameKey, repoFor} from './issue-trackers.js';
+/* the app's own scrub rules (services/diagnostics.cjs uses the same file), so a form never puts a path, account, e-mail, QQ
+   number, token, share or passcode into a public issue */
+import Scrub from '../../core/scrub-rules.cjs';
 
 export const FEEDBACK_KINDS = { game: { tag: '想玩', label: 'game-request' }, feedback: { tag: '反馈', label: 'website-feedback' } };
 const LANGS = new Set(['zh', 'ja', 'en']);
@@ -17,7 +20,7 @@ export function validateFeedback(body) {
   if (clean(body.website, 200)) return { ok: false, error: 'REJECTED' };              // honeypot
   const kind = String(body.kind || '');
   if (!FEEDBACK_KINDS[kind]) return { ok: false, error: 'INVALID_KIND' };
-  const text = clean(body.text, kind === 'game' ? 256 : 2000);
+  const text = Scrub.scrubText(clean(body.text, kind === 'game' ? 256 : 2000));
   if (!text) return { ok: false, error: 'EMPTY' };
   const contact = clean(body.contact, 120);
   const lang = LANGS.has(body.lang) ? body.lang : 'zh';
@@ -35,8 +38,9 @@ export function feedbackIssue({ kind, text, contact, lang, page }) {
   const lines = [
     kind === 'game' ? `**想玩的游戏**：${defuse(text)}` : defuse(text).split(/\r?\n/).map(l => `> ${l}`).join('\n'),
     '',
-    /* from the app the contact stays in the relay's stored entry (R2 feedback/done/) for the maintainers, never in the public issue */
-    contact ? (fromApp ? '联系方式：已留，由 relay 单独保存，仅维护者可见' : `联系方式：${defuse(contact)}`) : '联系方式：（未留）',
+    /* the contact stays in the relay's stored entry (R2 feedback/done/) for the maintainers, never in the public issue, from the
+       app and from megulit.com alike */
+    contact ? '联系方式：已留，由 relay 单独保存，仅维护者可见' : '联系方式：（未留）',
     fromApp ? `界面语言：${lang}` : `网站语言：${lang}${page ? ` · 页面：${page}` : ''}`,
     '',
     fromApp ? `_来自 MeguLit 软件${appVersion ? ' v' + appVersion : ''}，由 relay 自动创建_` : '_来自 megulit.com 的表单，由 relay 自动创建_',

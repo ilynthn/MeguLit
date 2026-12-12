@@ -295,3 +295,19 @@ test('E: a 429 or 5xx ends the round; Yui has its own relay quota', async t => {
   assert.deepEqual(kinds, ['yui'], 'not the logs upload\'s diag bucket');
   assert.match(fs.readFileSync(path.join(__dirname, '../relay/src/worker.js'), 'utf8'), /\byui:\[\d+,3600\]/);
 });
+
+test('megulit.com feedback: the contact is kept apart and the text goes through the app\'s own scrub rules', async () => {
+  const { validateFeedback, feedbackIssue } = await import('../relay/src/feedback.js');
+  const rules = require('../core/scrub-rules.cjs'), diag = require('../services/diagnostics.cjs');
+  const text = '下载卡住 C:\\Users\\alice\\Downloads\\x.7z \\\\NAS-HOME\\share smb://bob:pw@nas https://pan.example.com/s/1?pwd=ab12 mail a.b@example.org QQ 12345678 token=abc';
+  for (const page of ['/', 'app/1.4.40']) {
+    const checked = validateFeedback({ kind: 'feedback', text, contact: 'QQ 87654321', lang: 'zh', page });
+    assert.equal(checked.value.contact, 'QQ 87654321', 'kept in the relay\'s entry for the maintainers');
+    assert.equal(checked.value.text, rules.scrubText(text), 'the same rules as the app');
+    const issue = feedbackIssue(checked.value);
+    for (const secret of ['87654321', '12345678', 'alice', 'NAS-HOME', 'bob:pw', 'ab12', 'example.org', 'token=abc'])
+      assert.ok(!(issue.title + issue.body).includes(secret), page + ': ' + secret + ' reached the public issue');
+    assert.match(issue.body, /联系方式：已留，由 relay 单独保存，仅维护者可见/);
+  }
+  assert.equal(diag.scrubSecrets, rules.scrubSecrets, 'the app\'s scrub uses the shared rules, not a copy');
+});
