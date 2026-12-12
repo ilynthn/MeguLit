@@ -2,6 +2,65 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {qliePack,sjis}=require('../../validation/helpers/engine-fixtures-c.cjs');
+// The AVG library passes a display alias separately from the actor key.
+// Its selectlabel command assigns a variable; the following local jump
+// is what makes the declared label a verifiable target.
+async function verifyAvgScript(game,hook,refresh){
+  const loose=path.join(game,'GameData','scenario'),file=path.join(loose,'branch.s');
+  fs.mkdirSync(loose,{recursive:true});
+  const lines=[
+    '@@@!AVG\\Header.s','【星音＠？？？】','％talk_01','「誰でしょう」','',
+    '％none','【星音＠ほしね】','「無音」','',
+    '@@@!AVG\\PreSelect.s','^select,空へ,戻る^selectlabel,"@@sky",@@Home',
+    '\\jmp,AVG_SelectCurLabel,self','@@Sky','【星音】','％talk_02','「青い空」','',
+    '^select,北,,南','^selectlabel,@@Home,@@Unused,@@South','\\go,avg_selectcurlabel',
+    '@@Home','家の中','@@South','南の海',
+    '\\sub,@@TOP,"scenario\\name\\name.s"','【主人公＠＄ユーザー＄】',
+    '「前＄ユーザー＄[rb,星,ほし]と＄ユーザー＄」','\\clk,2000','@@@!AVG\\Footer.s',
+    '@@@!library/avg/header.s','^select,夜,朝','\\case,ResultBtnInt[0]',
+    '\\ans,1','\\go,@@Sun,self','\\ans,0','\\jmp,@@Moon','\\end',
+    '@@Moon','月','@@Sun','太陽','@@@!library/avg/footer.s','^select,[rb,雲,くも],降りる',
+  ];
+  fs.writeFileSync(file,sjis(lines.join('\r\n')));
+  const root=path.dirname(game),exe=path.join(game,'game.exe');
+  const {read}=require('../../services/script-model.cjs');
+  const {ScriptLineSync,scriptFields}=require('../../core/script-line-sync.cjs');
+  const first=read(root,exe,'qlie').find(s=>s.name.endsWith('/branch.s'));
+  const [sky,direction,legacy,annotated]=first.choices;
+  assert.deepEqual(sky.options.map(o=>[o.text,o.target,o.targetKind]),
+    [['空へ','@@Sky','label'],['戻る','@@Home','label']]);
+  assert.deepEqual(annotated.options[0].readings,[{start:0,end:1,reading:'くも'}]);
+  assert.equal(annotated.options[0].target,undefined);
+  assert.equal(direction.partial,true);
+  assert.deepEqual(direction.options.map(o=>o.target),['@@Home','@@South']);
+  const [hidden,silent,spoken,player]=first.records.filter(r=>r.kind==='dialogue');
+  assert.deepEqual([hidden.speakerId,hidden.speaker,scriptFields(hidden).hiddenName,hidden.voice,hidden.voiceOwner],
+    ['星音','？？？',true,'talk_01','星音']);
+  assert.deepEqual([silent.speakerId,silent.speaker,silent.voice,silent.voiceOwner],
+    ['星音','ほしね',undefined,undefined]);
+  assert.equal(sky.after,silent.index);
+  assert.deepEqual([spoken.speaker,spoken.voice,spoken.voiceOwner],['星音','talk_02','星音']);
+  assert.equal(direction.after,spoken.index);
+  assert.deepEqual(legacy.options.map(o=>[o.text,o.target,o.targetKind]),
+    [['夜','@@Moon','label'],['朝','@@Sun','label']]);
+  assert.equal(legacy.after,player.index);
+  const ref='_avg_username';
+  assert.deepEqual([player.speakerRef,player.speakerId,scriptFields(player).speaker,player.text,player.refs],
+    [ref,'主人公','unknown','「前星と」',[{start:2,end:2,ref},{start:4,end:4,ref}]]);
+  assert.deepEqual(player.controls,[{at:5,type:'wait',value:'2000ms'}]);
+  const sync=new ScriptLineSync([first]);
+  assert.equal(sync.observe('「前海星と山」',true),undefined);
+  const filled=sync.observe('「前海星と海」',true);
+  assert.equal(scriptFields(filled).speaker,'海');
+  assert.deepEqual(filled.readings,[{start:3,end:4,reading:'ほし'}]);
+  assert.deepEqual(first.records.filter(r=>r.kind==='speaker-name').map(r=>r.text),['？？？','ほしね','星音']);
+  assert.equal(first.records.some(r=>r.text.includes('^selectlabel')),false);
+  await refresh();
+  const live=hook.scriptSync.observe('「誰でしょう」');
+  assert.deepEqual([live.speaker,live.voice,live.speakerId],['星音＠？？？',undefined,undefined]);
+  assert.deepEqual(read(root,exe,'qlie').find(s=>s.name===first.name),first);
+  fs.unlinkSync(file);
+}
 async function verifyFields(game,hook,refresh){
   const loose=path.join(game,'GameData','scenario');
   fs.mkdirSync(loose,{recursive:true});
@@ -54,6 +113,7 @@ async function verifyFields(game,hook,refresh){
   for(const file of ['layout.s','voices.s']) fs.unlinkSync(path.join(loose,file));
 }
 require('./semantic-replay.cjs')('qlie',async({game,hook,refresh})=>{
+  await verifyAvgScript(game,hook,refresh);
   await verifyFields(game,hook,refresh);
   const fixture=require('./qlie-signal-heart.json');
   for(const scene of fixture){
