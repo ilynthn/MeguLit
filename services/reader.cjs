@@ -12,6 +12,10 @@ const {dialogueQuotes,normalizeTranslation,untranslatedJapanese}=require('../cor
 const {artJunk,artNoTranslation,artList}=require('../core/art-filter.cjs');
 const atomic=(file,value)=>{const tmp=file+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2));fs.renameSync(tmp,file);};
 const machineTranslation=source=>['machine','api','local','mt'].includes(source);
+function cancelStaleLocal(reader){
+ reader.translation?.cancelStaleLocal?.();
+ reader.retryQueue?.cancelStale?.();
+}
 class Reader{
  constructor(runtime){this.runtime=runtime;this.root=runtime.root;this.folder=runtime.folder;this.latest=0;this.pageScope='';this.lookup=0;this.gameId=null;this.stats=new(require('./reading-statistics.cjs').ReadingStatistics)(this.root);}
  active(){return !this.closed&&!(this.runtime.libraryOnly?this.runtime.libraryOnly():this.root?require('../core/library-mode.cjs').libraryOnly(this.root):false);}
@@ -25,6 +29,8 @@ class Reader{
  clearGameVisuals(){
   this.retryQueue?.clear();this.strictMtCache?.clear();this.embedCache?.clear();this.embedOrigins?.clear();this.gal?.hooks?.trackPairs?.clear();this.sentenceMarks=null;
   this.visualGeneration=(this.visualGeneration||0)+1;this.latest=(Number(this.latest)||0)+1;this.lookup=(Number(this.lookup)||0)+1;this.pageScope='';this.pagePriorities?.clear();
+  cancelStaleLocal(this);
+  this.scriptPrefetch?.cancelLocal?.();
   if(this.namedPageVisible){this.namedPageVisible=false;this.syncDialogSurface();}
   this.artTurns?.clear();this.artTurns=new Map();this.drawUi?.items?.clear();this.drawUi?.groups?.clear();this.drawUi=null;this.gameUiPreview=null;
   this.emit('reader-event',{type:'artText',clear:true});this.emit('reader-event',{hookSource:null,hookChoices:null,receivedText:false});
@@ -572,13 +578,19 @@ class Reader{
   return {target,rows};
  }
  async translate(request,returned={}){const options=this.requestOptions(request),cacheLanguage=this.targetLanguage(options);const text=String(request.text||'');if(!text.trim()||text.length>4000)throw Error('INVALID_READER_TEXT');const pageKey=request.pageKey;if(!pageKey)this.latest=request.id;const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;const current=()=>stillBound()&&(pageKey?this.pageScope===pageKey:this.latest===request.id);const gameId=this.gameId;
+  // A cache hit never reaches the provider, but the previous generation still has to stop.
+  cancelStaleLocal(this);
   const local=this.localTranslation(text,cacheLanguage,returned);if(local)return local;
   try{const r=await this.chainTranslate(text,options,{id:request.id,current,foreground:()=>request.id===(pageKey?this.pagePriorities?.get(pageKey)?.id:this.latest)});if(!stillBound())return '';Object.assign(returned,{source:r.source,provider:r.provider,...(r.cached&&{cached:true})});if(gameId)this.stats.translation(gameId,text,r.text);this.embedCached(text,r.text,{language:cacheLanguage,source:r.source,provider:r.provider});/* 2026-11-21 (owner, 千恋＊万花 r34: lines the patch did not pair got their fallback translation 1 to 8 s later, after the reader had moved on, and it was dropped): a late answer still fills the line wherever it is shown (on screen, the page's earlier lines, the log) */if(!current()&&r?.text)try{this.compositorText(text,r.text,cacheLanguage);this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,'late',{target:cacheLanguage,source:r.source,provider:r.provider}]});}catch{}return r.text;}
-  catch(error){if(stillBound())this.translationRetries().add(text,{gameId,options});throw error;}}
+  catch(error){
+   const local=require('../core/providers.cjs').localEngine(options.provider,options.baseUrl);
+   if(local?current():stillBound())this.translationRetries().add(text,{gameId,options,...(local&&{current})});
+   throw error;
+  }}
  /* One translation per line: a later, better answer replaces the compositor's copy too, so the overlay row and the compositor never show two different translations of one sentence (#1128) */
  compositorText(text,translation,language){try{if(this.active()&&language===this.targetLanguage()&&translation)this.gal?.compositor?.text?.(String(text||''),translation);}catch{}}
  /* One line through the fallback chain (services/translation-chain.cjs). options: the reader's resolved options. */
- async chainTranslate(text,options,{id=null,current:previous=()=>true,foreground,quiet=false,detached=quiet}={}){if(!this.active())throw Error('READER_DISABLED');const current=()=>this.active()&&previous();const requestLanguage=this.targetLanguage(options),cacheLanguage=requestLanguage;const chain=require('./translation-chain.cjs');this.loadKeys();
+ async chainTranslate(text,options,{id=null,current:previous=()=>true,foreground,quiet=false,detached=quiet}={}){if(!this.active())throw Error('READER_DISABLED');let localGuard;const current=()=>this.active()&&previous()&&(!localGuard||localGuard());const requestLanguage=this.targetLanguage(options),cacheLanguage=requestLanguage;const chain=require('./translation-chain.cjs');this.loadKeys();
   let localInstalled=false;try{localInstalled=!!this.runtime.local().status().installed&&this.runtime.models().status().models.some(m=>m.installed);}catch{}
   const strict=this.zeroLatencyEnabled(requestLanguage);
   const profiles=strict&&this.folder?readJSON(path.join(this.folder,'translation-profiles.json')):{};
@@ -607,6 +619,12 @@ class Reader{
    // Reuse an exact MT answer only after all higher-ranked providers have been tried.
    const key=!quiet&&strict&&chain.isMt(o.provider)?JSON.stringify([game,requestLanguage,o.provider,text]):null;
    if(key&&this.strictMtCache?.has(key)){cachedProvider=o.provider;return this.strictMtCache.get(key);}
+   // Visible guards have a serial but no request id. An old guard must not
+   // restart local inference after a page turn. Other page rows remain valid.
+   if(id===null&&foreground&&require('../core/providers.cjs').localEngine(opts.provider,opts.baseUrl)){
+    localGuard=foreground;
+    if(!current())return '';
+   }
    if(chain.isLocal(opts.provider))await this.localReady(opts,id,current);
    const value=normalizeTranslation(await this.translator().translate(text,opts,current,foreground));
    if(key&&value&&generation===this.visualGeneration&&game===this.gameId){
@@ -621,7 +639,7 @@ class Reader{
   const options=c.options||this.requestOptions(),target=this.targetLanguage(options);
   if(c.gameId!==this.gameId)return null;
   if(this.zeroLatencyEnabled(target)){const origin={},hit=this.localTranslation(text,target,origin);if(hit)return {text:hit,...origin};}
-  return this.chainTranslate(text,options,{current:()=>c.gameId===this.gameId,detached:true});
+  return this.chainTranslate(text,options,{current:()=>c.gameId===this.gameId&&(!c.current||c.current()),detached:true});
  },(text,r,c)=>this.fillTranslation(text,r,c));}
  /* A translation that came late: the cache, the dialogue log (reading_events, never as a group pairing) and the line on screen */
  fillTranslation(text,r,{gameId,options}={}){if(!this.active())return;this.embedCached(text,r.text,{language:this.targetLanguage(options),source:r.source,provider:r.provider});this.compositorText(text,r.text,this.targetLanguage(options));if(gameId)try{const source=r.source==='official'?'official':['patch','script','group'].includes(r.source)?'group':'machine';this.stats.translation(gameId,text,r.text,source);}catch{}this.emit('reader-event',{type:'call',method:'deliverBackfill',args:[text,r.text,r.source,{target:this.targetLanguage(options),source:r.source,provider:r.provider}]});}
@@ -655,7 +673,7 @@ class Reader{
    case 'cardinalPairPolicy':{const result=require('../core/cardinal/tape.cjs').pairPolicy(r,this.cardinalTarget());if(result)reply('cardinalPairScope',result);break;}
    case 'cardinalPair':{const accepted=require('../core/cardinal/tape.cjs').pairObserved(r,this.cardinalTarget());if(accepted)require('./torch-local-trial.cjs').feedback(this,r);this.logVisibility({type:'layoutDiagnostic',kind:'cardinalPair',episode:String(r.episode||'').slice(0,80),scope:String(r.scope||'').slice(0,80),target:String(r.target||'').slice(0,35),observed:r.observed===true,paired:r.paired===true,accepted});break;}
    case 'choiceTranslations':{const result=await this.choiceTranslations(r);reply('deliverChoiceTranslations',r.request,result);break;}
-   case 'pageTranslationScope':this.pageScope=String(r.key||'').slice(0,100);break;
+   case 'pageTranslationScope':this.pageScope=String(r.key||'').slice(0,100);cancelStaleLocal(this);break;
    // Priority updates may arrive before the page scope or after a later row is visible.
    case 'pageTranslationCurrent':{const key=String(r.key||'').slice(0,100),revision=r.revision;
     if(!key||!Number.isSafeInteger(revision)||revision<=(this.pagePriorities?.get(key)?.revision||0))break;
@@ -707,7 +725,7 @@ class Reader{
     const generation=this.visualGeneration,current=()=>this.active()&&this.visualGeneration===generation;
     const serial=Number.isSafeInteger(r.visibleSerial)?r.visibleSerial:null;
     // The guard can be the first request to reach the host for the visible line.
-    if(serial!==null&&serial>this.latest)this.latest=serial;
+    if(serial!==null&&serial>this.latest){this.latest=serial;cancelStaleLocal(this);}
     const foreground=serial===null?undefined:()=>this.latest===serial;
     (async()=>{const cacheLanguage=this.targetLanguage();const returned={};let t=this.localTranslation(text,cacheLanguage,returned);
      if(t){tr('fill cache');}else{tr('retry chain');try{const result=await this.chainTranslate(text,this.baseOptions(cacheLanguage,r.speaker),{current,foreground,detached});if(!current())return;t=result.text;Object.assign(returned,{source:result.source,provider:result.provider});if(t)this.embedCached(text,t,{language:cacheLanguage,...returned});}catch(e){if(current())tr('still-missing '+String(e?.message||e).slice(0,40));}}
@@ -800,7 +818,7 @@ class Reader{
    case 'dictRepair':this.runtime.learning().install(true,true,Array.isArray(r.only)?r.only.filter(x=>['sudachi','unidic'].includes(x)):null).catch(()=>{});break;
    case 'learningInstall':this.runtime.learning().install(true).catch(()=>{});break;
    case 'galMaskLoaded':case 'galMaskError':if(Number.isSafeInteger(r.id)&&r.id===g?.lastFrameId){const count=Number.isSafeInteger(r.count)&&r.count>=0&&r.count<=4000?r.count:0;g.notify({maskMessage:r.type==='galMaskLoaded'?(r.provisional?'遮罩预览已加载：':'遮罩图片已加载：')+count+' 块原文小区域':'阅读层无法解码遮罩图片，请查看状态诊断'});}break;
-   default:if(Number.isSafeInteger(r.id)){this.latest=r.id;if(r.disabled!==undefined)break;const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;/* ② the compositor draws the Japanese itself: furigana from the shared rule (game ruby in the line, then dictionary-settled readings) */if(g?.compositor&&g.preferences?.furigana!==false&&r.text)require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text:String(r.text)}]).then(x=>{const it=x?.items?.[0];if(stillBound()&&it?.spans?.length)g.compositor?.ruby?.(it.text,it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]));}).catch(()=>{});try{const target=this.targetLanguage(this.requestOptions(r)),returned={},p=g?.hooks?.originalText,translated=await this.translate(r,returned);
+   default:if(Number.isSafeInteger(r.id)){this.latest=r.id;if(r.disabled!==undefined){cancelStaleLocal(this);break;}const generation=this.visualGeneration,stillBound=()=>this.active()&&this.visualGeneration===generation;/* ② the compositor draws the Japanese itself: furigana from the shared rule (game ruby in the line, then dictionary-settled readings) */if(g?.compositor&&g.preferences?.furigana!==false&&r.text)require('./example-ruby.cjs').exampleRuby(null,this.runtime.learning(),[{text:String(r.text)}]).then(x=>{const it=x?.items?.[0];if(stillBound()&&it?.spans?.length)g.compositor?.ruby?.(it.text,it.spans.map(sp=>[sp.start,sp.end,String(sp.reading||'')]));}).catch(()=>{});try{const target=this.targetLanguage(this.requestOptions(r)),returned={},p=g?.hooks?.originalText,translated=await this.translate(r,returned);
     if(!stillBound())break;
     if(this.gal===g&&p===g?.hooks?.originalText&&p?.matchedBody?.(r.text))this.recordTranslation('body',{...returned,target},p.translationIndex);/* ② the compositor draws this translation beside / instead of the line */if(this.active()&&target===this.targetLanguage())g?.compositor?.text(String(r.text||''),translated);reply('deliver',r.id,translated,false,'',{target,...returned});}catch(e){if(stillBound())reply('deliver',r.id,'',true,e.message);}}else throw Error('UNKNOWN_READER_ACTION');
   }
