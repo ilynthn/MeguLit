@@ -203,3 +203,64 @@ test('WebGAL keeps negative numbers, named vocals and the same Japanese rows in 
  assert.equal(model.choices[0].after,3);
  assert.equal(model.choices[0].options[0].targetKind,'label');
 });
+
+function webModel(t,id,files){
+ const dir=game(t);
+ for(const [file,content] of Object.entries(files)){
+  fs.mkdirSync(path.dirname(path.join(dir,file)),{recursive:true});
+  fs.writeFileSync(path.join(dir,file),content);
+ }
+ const engine=reader('webbundle').engines[id];
+ const models=engine.semanticScenes?.(dir)||[];
+ assert.ok(models.length,id+' should have semantic records');
+ const scripts=require('../services/script-model.cjs'),exe=path.join(dir,'game.exe');
+ assert.equal(scripts.backend(exe,id),id);
+ const root=game(t);
+ assert.deepEqual(scripts.read(root,exe,id),models);
+ assert.deepEqual(scripts.read(root,exe,id),JSON.parse(JSON.stringify(models)));
+ return models;
+}
+
+test('Narrat think is a monologue, choice groups precede their branches and labels are literal',t=>{
+ const [m]=webModel(t,'narrat',{'data/story.narrat':[
+  'main:', '  talk hero idle "声が聞こえる。"','  think hero idle "誰だろう。"',
+  '  set x "設定文字列"','  choice:', '    "どうする？"', '    "行く":','      jump next',
+  '    "待つ":','      "風が吹いた。"','      if $test:', '        jump unseen',
+  'next:', '  narrate "朝になった。"'].join('\n')});
+ assert.deepEqual(m.records.map(r=>r.kind),['dialogue','monologue','narration','choice','choice','narration','narration']);
+ const {isBody,scriptFields}=require('../core/script-line-sync.cjs');
+ assert.ok(isBody(m.records[1]));
+ const f=scriptFields(m.records[1]);
+ assert.deepEqual([f.text,f.speakerId,f.speaker],['誰だろう。','hero','unknown']);
+ assert.equal(m.choices[0].after,2);
+ assert.deepEqual(m.choices[0].options.map(o=>[o.text,o.target,o.targetKind]),[['行く','next','label'],['待つ',undefined,undefined]]);
+});
+
+test('RenJS says uses setup displayName, text styles and scene targets, not setup voice effects',t=>{
+ const [m]=webModel(t,'renjs',{
+  'story/Setup.yaml':'characters:\n  aki:\n    displayName: "？？？"\n    voice: beep\n',
+  'story/Story.yaml':['start:','  - play 朝の曲:', '  - aki says happy: "🌸(bold)春(end)(color:#aaccee)色(end)(pause: click)"',
+   '  - choice:', '    - "前へ":', '      - scene: next', '    - "後ろへ":', '      - text: 夕暮れ。', 'next:', '  - text: "明日。"'].join('\n')});
+ const {scriptFields}=require('../core/script-line-sync.cjs');
+ assert.deepEqual(m.records.map(r=>r.text),['？？？','🌸春色','前へ','後ろへ','夕暮れ。','明日。']);
+ const f=scriptFields(m.records[1]);
+ assert.deepEqual([f.speakerId,f.hiddenName,f.voice,f.kind],['aki',true,'unknown','dialogue']);
+ assert.deepEqual(f.effects,[{type:'bold',value:'true',start:2,end:3}]);
+ assert.deepEqual(f.colors,[{color:'#aaccee',start:3,end:4}]);
+ assert.deepEqual(f.controls,[{type:'wait',at:4}]);
+ assert.deepEqual(m.choices[0].options.map(o=>o.target),['next',undefined]);
+});
+
+test('Twine SugarCube separates display title and menu from passages and preserves linked targets',t=>{
+ const [title,m]=webModel(t,'twine',{'story.html':'<tw-storydata format="SugarCube">'+
+  '<tw-passagedata name="StoryDisplayTitle">夏の日</tw-passagedata>'+
+  '<tw-passagedata name="StoryMenu">[[設定]]</tw-passagedata>'+
+  '<tw-passagedata name="Start">&lt;&lt;silently&gt;&gt;非表示&lt;&lt;/silently&gt;&gt;&lt;&lt;set $x to "設定"&gt;&gt;空は青い。\n[[海へ|Sea]] [[山へ-&gt;Hill]]\n[[Home&lt;-家へ]]</tw-passagedata>'+
+  '<tw-passagedata name="Style" tags="stylesheet">背景</tw-passagedata></tw-storydata>'});
+ const {isBody}=require('../core/script-line-sync.cjs');
+ assert.equal(title.records[0].kind,'title');
+ assert.ok(!isBody(title.records[0]));
+ assert.deepEqual(m.records.map(r=>r.text),['空は青い。','海へ','山へ','家へ']);
+ assert.equal(m.choices[0].after,0);
+ assert.deepEqual(m.choices[0].options.map(o=>o.target),['Sea','Hill','Home']);
+});

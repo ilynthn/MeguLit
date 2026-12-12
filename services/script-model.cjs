@@ -5,11 +5,12 @@ const {Worker, isMainThread, parentPort, workerData} = require('node:worker_thre
 const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
+const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine'];
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
-  if (['systemnnn','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf','webgal','monogatari','yarnspinner'].includes(engine)) return engine;
+  if (['systemnnn','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
   if (engine==='renpy') return engine;
   if (engine==='majiro') return engine;
   if (engine==='nexas') return engine;
@@ -35,7 +36,7 @@ function optionsFor(id,profile,session){
 }
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
-  const reader = ['webgal','monogatari','vnmaker'].includes(id)
+  const reader = webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
     : scope.requireAdapt('services/original-engines/'+id+'.cjs');
   const hash = crypto.createHash('sha256').update('fields-v1/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);

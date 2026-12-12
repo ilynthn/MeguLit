@@ -107,9 +107,11 @@ const simple=a=>res(a.map(clean).filter(keep));
 
 /* ---- engine specific readers ------------------------------------------------------------------------------------ */
 /* Twine 2 (published HTML <tw-storydata>/<tw-passagedata>; Harlowe, SugarCube, Snowman, Chapbook) and Twine 1 tiddlers */
-function twine(t){const lines=[],anchors=[];const passages=[];
+function twinePassages(t){const passages=[];
  for(const m of t.matchAll(/<tw-passagedata\b([^>]*)>([\s\S]*?)<\/tw-passagedata>/g)){const a=m[1],nm=/\bname="([^"]*)"/.exec(a),tg=/\btags="([^"]*)"/.exec(a);passages.push({name:ent(nm?nm[1]:''),tags:tg?tg[1]:'',text:ent(m[2])});}
  if(!passages.length)for(const m of t.matchAll(/<div\b[^>]*\btiddler="([^"]*)"[^>]*>([\s\S]*?)<\/div>/g))passages.push({name:ent(m[1]),tags:'',text:ent(m[2]).replace(/\\n/g,'\n')});
+ return passages;}
+function twine(t){const lines=[],anchors=[],passages=twinePassages(t);
  for(const p of passages){if(/\b(script|stylesheet|widget)\b/i.test(p.tags)||/^Story(Init|Script|Stylesheet)$/i.test(p.name))continue;
   let x=p.text.replace(/<<(?:link|button|linkreplace|linkappend|linkprepend)\s+(?:"([^"]*)"|'([^']*)'|\[\[([^\]|]*))[^>]*>>/g,(_,a,b,c)=>a||b||c||'')
    .replace(/<<[\s\S]*?>>/g,'').replace(/\[\[([^\]]*?)(?:\]\[[^\]]*)?\]\]/g,(_,s)=>{let l=s;let k;if((k=l.indexOf('|'))>=0)l=l.slice(0,k);else if((k=l.indexOf('->'))>=0)l=l.slice(0,k);else if((k=l.indexOf('<-'))>=0)l=l.slice(k+2);return l;})
@@ -314,7 +316,7 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
   scenes:dir=>scenesOf(id,dir,true),archives:dir=>scenesOf(id,dir,false),
   sources:dir=>{const es=entries(dir);if(!es.length||!p.detect(es))return [];return [...new Set(es.filter(e=>p.pick(e)).map(e=>e.from||e.name))].slice(0,400);},
   parse,test:n=>TEXT.test(n)};}
-for(const id of ['webgal','monogatari','vnmaker']){
+for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
  const engine=engines[id];
  engine.semanticSources=dir=>{
   const es=entries(dir),profile=PROFILES[id];
@@ -322,15 +324,28 @@ for(const id of ['webgal','monogatari','vnmaker']){
   const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
   return [...new Set(used.map(e=>e.from||e.name))];
  };
- engine.semanticScenes=dir=>engine.scenes(dir).flatMap(s=>{
-  const wrapped=s.read(),end=wrapped.indexOf(0,4),body=wrapped.subarray(end+1);
-  if(id==='vnmaker'){
-   if(wrapped.toString('latin1',4,end)!=='rpg')return [];
-   return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
+ engine.semanticScenes=dir=>{
+  const scenes=engine.scenes(dir);
+  const setup=id==='renjs'&&scenes.find(s=>/(^|\/)story\/setup\.ya?ml$/i.test(s.name));
+  const {renjsNames,indented,sugarCube}=require('./web-scenario-rows.cjs');
+  const names=setup?renjsNames(decode(unwrap(setup).body)):new Map();
+  function unwrap(s){
+   const wrapped=s.read(),end=wrapped.indexOf(0,4);
+   return {body:wrapped.subarray(end+1),kind:wrapped.toString('latin1',4,end)};
   }
-  const source=decode(body);
-  return id==='webgal'?[webgal(source,s.name)]:monogatariScenes(source,s.name);
- });
+  return scenes.flatMap(s=>{
+   if(id==='renjs'&&/(^|\/)story\/(?:setup|config)\.ya?ml$/i.test(s.name))return [];
+   const {body,kind}=unwrap(s);
+   if(id==='vnmaker'){
+    if(kind!=='rpg')return [];
+    return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
+   }
+   const source=decode(body);
+   if(id==='narrat'||id==='renjs')return indented(source,s.name,id==='renjs'?names:null);
+   if(id==='twine')return /<tw-storydata\b[^>]*\bformat="SugarCube"/i.test(source)?sugarCube(twinePassages(source),s.name):[];
+   return id==='webgal'?[webgal(source,s.name)]:monogatariScenes(source,s.name);
+  });
+ };
 }
 /* registry: does this folder look like engine id (detect only, no text read) */
 function probe(dir,id){try{const es=entries(dir),p=PROFILES[id];return es.length>0&&(p.probe||p.detect)(es);}catch{return false;}}
