@@ -704,7 +704,6 @@
  "validation/menu-open-layout-reads.test.cjs": 4090,
  "validation/merged-skip.test.cjs": 110,
  "validation/minhook-freeze.test.cjs": 110,
- "validation/model-advice-ui.test.cjs": 12793,
  "validation/model-store-download.test.cjs": 161,
  "validation/model-suggestions.test.cjs": 108,
  "validation/moji-audio-leave-stop.test.cjs": 7870,

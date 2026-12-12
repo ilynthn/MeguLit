@@ -35,6 +35,8 @@ import {profileRoute} from './auto-profile.js';
 import {memoryRoute} from './game-memory.js';
 /* 2026-11-21 Cardinal replay scores in, auto diffs verified / sent to the repair queue (relay/src/cardinal.js) */
 import {cardinalRoute} from './cardinal.js';
+import { novelFetch } from './novel-fetch.js';
+export { NovelGate } from './novel-fetch.js';
 export {SeedNotifications} from './seed-notifications.js';
 import {notifier} from './seed-notifications.js';
 import {torchReleaseRoute} from './torch-release.js';
@@ -300,6 +302,7 @@ export async function handle(request,env,now=new Date(),ctx=null){
  const rejected=await updateGuard(request,env,path,now.getTime());
  if(rejected){for(const[k,v]of Object.entries(cors))rejected.headers.set(k,v);return rejected;}
  const ip=await clientKey(request,env);
+ if(path==='/novel/fetch')return novelFetch(request,env,ip,ctx);
  let response;
  try{
   refusedFor=0;

@@ -30,6 +30,10 @@ choice('translation','reviewEngine','社区评价翻译','Community review trans
  'Local model','ローカルモデル')]);
 /* 2026-11-29 the window MeguLit's own llama-server starts with (core/local-llm.cjs): automatic from the free memory (core/hardware-advisor.cjs) */
 choice('translation','localContext','本地模型窗口','Local model window','ローカルモデルの窓',[option('auto','自动（按剩余显存和内存）','Automatic (from free video memory and memory)','自動（空きビデオメモリとメモリから）'),option('4096','4096'),option('8192','8192'),option('16384','16384')]);
+/* 2026-12-12 the format a model on this computer is asked in (core/local-model-catalog.cjs promptTemplate): Ollama, LM Studio, a
+   server of the user's own; MeguLit's own server follows the model it runs */
+choice('translation','localPrompt','提示词格式','Prompt format','プロンプト形式',[option('auto','自动（按模型名）','Automatic (from the model name)','自動（モデル名から）'),option('chat','通用对话','General chat','汎用チャット'),
+ option('sakura-v1','Sakura v1.0（带术语表）','Sakura v1.0 (with glossary)','Sakura v1.0（用語集つき）'),option('sakura-v0.9','Sakura v0.9','Sakura v0.9','Sakura v0.9'),option('galtransl','GalTransl（带术语表和前文）','GalTransl (glossary and previous lines)','GalTransl（用語集と前文つき）')]);
 choice('translation','learnerLanguage','学习者语言','Learner language','学習者の言語',[option('zh','中文','Chinese','中国語'),option('en','英语','English','英語')]);
 bool('translation','contextEnabled','上下文翻译','Context translation','文脈を使って翻訳');bool('translation','scriptColdRun','后台准备加密剧本','Prepare encrypted scripts in the background',
  '暗号化シナリオをバックグラウンドで準備');bool('translation','scriptTranslation','零延迟翻译（汉化脚本）','Zero-latency translation (translation script)','ゼロ遅延翻訳（翻訳スクリプト）');num('translation',
@@ -142,6 +146,7 @@ bool('library','coldTest','闲时帮 The Seed 测游戏（后台隐藏桌面，�
 bool('library','coldTestShots','冷测试没过线时附带游戏画面（2 到 3 张，只截游戏窗口）','Send game pictures when a cold test fails (2-3, game window only)','コールドテスト不合格時にゲーム画面を添える（2〜3 枚、ゲームウィンドウのみ）');
 for(const engine of ['ollama','lmstudio'])fields.find(f=>f.scope==='translation'&&f.key==='provider').options.push(engine==='ollama'?option(engine,'Ollama（本地模型）',
  'Ollama','Ollama'):option(engine,'LM Studio（本地模型）','LM Studio','LM Studio'));
+fields.find(f=>f.scope==='translation'&&f.key==='provider').options.push(option('localapi','自定义本地服务（OpenAI 兼容）','Custom local server (OpenAI-compatible)','カスタムローカルサーバー（OpenAI 互換）'));
 choice('lookup','lookup_mode','查词触发方式','Lookup gesture','辞書を開く操作',[option('click','单击','Click','クリック'),option('hover','悬停','Hover','ホバー')]);
 for(const[key,zh,en,ja]of [['word_highlight_enabled','词汇高亮','Word highlighting','単語を色分け'],['show_related_entries','显示相关词条','Show related entries','関連項目を表示'],['underline_mined_words',
  '标记已收录单词','Underline mined words','登録済みの単語に下線'],['track_unknown_words','记录未掌握单词','Track unknown words','未習得の単語を記録'],['treat_new_as_unknown','新单词视为未掌握','Treat new words as unknown',
@@ -182,6 +187,8 @@ num('reader','history_line_height','对话记录行高','Dialogue history line s
  field('text','englishOutlineColor','英文描边颜色','English outline color','英語の縁取り色','color');}
 // New-game tip (E215): shown at each of a work's first five launches unless turned off here.
 bool('reader','new_game_tip','新作品开头提示','Tip when a new game starts','新しい作品の開始時の案内');
+// Unified level (services/xp.cjs): the reader's corner note when the level rises (web/reader/modules/xp-note.js).
+bool('reader','xp_level_note','游戏里的升级提示','Level-up note in games','ゲーム内のレベルアップ通知');
 // E377 online services: the leaderboard opt-in and the shared relay address (services/relay-config.cjs).
 bool('online','leaderboardEnabled','参加排行榜','Join the leaderboard','ランキングに参加');
 field('online','leaderboardName','排行榜昵称','Leaderboard nickname','ランキングのニックネーム');

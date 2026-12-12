@@ -5,6 +5,7 @@
 import { plainCover } from './novel-shelf.js';
 import { downloadLabels, taskActive, taskErrorText, taskFraction } from './novel-downloads.js';
 import { enhanceSelects } from './select-control.js';
+import { failureCopy, runFailureAction } from './novel-failure.js';
 
 const labels = {
   zh: {
@@ -24,7 +25,7 @@ const labels = {
   },
 };
 
-export function createDownloadManager({ api, esc, locale, downloads, onOpenBook }) {
+export function createDownloadManager({ api, esc, locale, downloads, onOpenBook, openSettings, toast }) {
   const w = labels[locale] || labels.zh;
   const d = downloadLabels(locale);
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
@@ -86,6 +87,8 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook 
     if (task.phase === 'paused') buttons.push(['resume', d.resume]);
     if (taskActive(task) || task.phase === 'paused') buttons.push(['cancel', d.cancel]);
     if (['failed', 'canceled'].includes(task.phase)) buttons.push(['retry', d.retry]);
+    /* 失败的下一步（检查网络或代理、清理空间、提取日志），和搜索结果里同一套（novel-failure.js） */
+    if (task.phase === 'failed' && !d.errors[task.error]) for (const action of failureCopy(task.reason, locale, { skip: ['retry', 'switch'] }).actions) buttons.push(['fail:' + action.id, action.label]);
     if (task.phase === 'done' && task.bookId) buttons.push(['open', d.open]);
     if (!taskActive(task)) buttons.push(['remove', d.remove]);
     return buttons;
@@ -162,6 +165,11 @@ export function createDownloadManager({ api, esc, locale, downloads, onOpenBook 
     if (control.dataset.nvDlAction === 'open') {
       panel.hidePopover();
       onOpenBook(task.bookId, task.wish);
+      return;
+    }
+    if (control.dataset.nvDlAction.startsWith('fail:')) {
+      if (control.dataset.nvDlAction !== 'fail:logs') panel.hidePopover();
+      void Promise.resolve(runFailureAction(control.dataset.nvDlAction.slice(5), { api, locale, esc, toast, openSettings })).catch(() => {});
       return;
     }
     void downloads.control(control.dataset.nvDlAction, id).catch(() => {});

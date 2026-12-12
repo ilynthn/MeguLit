@@ -21,7 +21,8 @@ html.nwb-lock, html.nwb-lock body { overflow: hidden !important; }
 /* 同一话换正文时旧的那一版叠在新的上面淡出（novel-web-book.js crossFade）：两张占同一格 */
 .nwb-book > .nwb-sheet { grid-area: 1 / 1; }
 .nwb-sheet-leaving { z-index: 1; pointer-events: none; }
-.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); }
+/* 和本地书一样，正文与注音按整页参与卷页的遮挡 */
+.nwb-slot { position: relative; width: var(--nwb-page-w); height: var(--nwb-page-h); isolation: isolate; }
 
 /* ---------- 一页纸 ---------- */
 .nwb-page {

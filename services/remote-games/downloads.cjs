@@ -26,10 +26,21 @@ function localVolumes(file) {
   return fs.readdirSync(path.dirname(file),{withFileTypes:true})
     .filter(e=>e.isFile() && volumes.siblings(e.name,name)).map(e=>({name:e.name}));
 }
+function extractionProgress(j,sizes) {
+  j.volume=1; j.volumes=sizes.length;
+  if (sizes.length<2) return;
+  // ZIP's central directory (.zip) opens first, but its bytes follow .z01, .z02, ...
+  if (/\.zip$/i.test(j.name)) sizes.push(sizes.shift());
+  return percent=>{ j.volume=Math.max(j.volume,volumes.volumeAt(sizes,percent)); };
+}
+function jobDirectory(j) {
+  return finished(j.status)||j.step==='deploy'&&j.final&&exists(j.final) ? j.final : j.stage;
+}
 function publicJob(j) {
-  const { id, name, status, received, total, reason, final, gameId } = j;
+  const { id, name, status, received, total, reason, gameId } = j;
   const speed=status==='downloading'?Math.round(j.rate||0):0;
-  return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null, directory:finished(status) ? final : undefined, gameId };
+  return { ...j.failure,speed,eta:speed?Math.ceil(Math.max(0,total-received)/speed):null,id, name, status, received, total, reason, libraryId:j.source, sourceUrl:j.sourceUrl||null,
+    directory:finished(status)?j.final:undefined, step:j.step, volume:j.volume||0, volumes:j.volumes||0, volumeEstimated:j.volumes>1, gameId };
 }
 function ownedStage(j) {
   const base = localDirectory(j.base);
@@ -90,6 +101,26 @@ class Downloads {
   }
   save() { saveJSON(this.stateFile, { destination:this.destination, jobs:this.jobs, completed:this.completed }); }
   state() { return { destination:this.destination, jobs:this.jobs.map(publicJob) }; }
+  openDirectory(id) {
+    const job=this.jobs.find(j=>j.id===id);
+    if (!job) throw error('MISSING');
+    const dir=jobDirectory(job);
+    if (!dir) throw error('MISSING');
+    try {
+      const base=localDirectory(job.base);
+      if (dir===job.stage) {
+        if (!ownedStage(job)) throw error('MISSING');
+      } else {
+        const stem=volumes.title(job.name), name=path.basename(dir);
+        if (dir!==job.final||path.dirname(dir)!==base||
+            name!==stem&&(!name.startsWith(stem)||!/^ \(\d+\)$/.test(name.slice(stem.length)))) throw error('DESTINATION');
+      }
+      const stat=fs.lstatSync(dir),real=fs.realpathSync(dir);
+      if (!stat.isDirectory()||stat.isSymbolicLink()||path.dirname(real)!==fs.realpathSync(base)) throw error('DESTINATION');
+      require('../../core/explorer.cjs').open(real);
+      return {opened:true};
+    } catch(e) { throw error(e.code==='ENOENT'||e.message==='HOSTED_MISSING'?'MISSING':'DESTINATION'); }
+  }
   setDestination(value) { this.destination = localDirectory(value); this.save(); return this.state(); }
   local(file,password,site) {
     const archivePath=localDirectory(file);
@@ -107,7 +138,7 @@ class Downloads {
     j.gameId=await register(this.root,j.final,volumes.title(j.name),real);
     if (!j.gameId) throw error('MISSING');
     if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{recursive:true,force:true});
-    delete j.stage; delete j.failure; j.status='done'; this.save(); this.onAdded(j.gameId); return publicJob(j);
+    delete j.stage; delete j.failure; j.step='done'; j.status='done'; this.save(); this.onAdded(j.gameId); return publicJob(j);
   }
   existing(source,key,local) {
     const job=this.jobs.find(j=>j.source===source && j.key===key && j.local===local && (!finished(j.status)||exists(j.final)));
@@ -129,12 +160,12 @@ class Downloads {
     const j = this.jobs.findLast(j => j.status === 'queued');
     if (!j) return;
     const ac = new AbortController();
-    delete j.failure; j.status = 'checking'; j.reason = '';
+    delete j.failure; j.step=j.local?'extract':'download'; j.volume=j.volumes=0; j.status = 'checking'; j.reason = '';
     const done = this.run(j, ac.signal).catch(e => {
       if (finished(j.status)) return;
       const step = j.status;
       j.status = ac.signal.aborted ? 'paused' : 'error';
-      if (!ac.signal.aborted) j.failure=failure(this.root,e);
+      if (!ac.signal.aborted) j.failure=failure(this.root,e,[j.stage,j.final,j.base]);
       const code = [e.message,e.last?.message,e.code].find(v => /^HOSTED_[A-Z]+$/.test(v));
       j.reason = ac.signal.aborted ? '' : code || (e.code === 'ENOSPC' ? 'HOSTED_SPACE' : 'HOSTED_TRANSFER');
       // Yui's fault journal: the reason, the step it stopped at, the source and the raw error, for the log package (services/yui.cjs)
@@ -184,9 +215,11 @@ class Downloads {
         await fsp.rm(out,{recursive:true,force:true}); await fsp.mkdir(out);
         j.status='extracting';
         const files=localVolumes(j.local);
-        const first=files.length?volumes.ordered(files)[0].name:j.name;
+        const ordered=files.length?volumes.ordered(files):[{name:j.name}];
+        const first=ordered[0].name;
+        const onProgress=extractionProgress(j,ordered.map(f=>fs.statSync(path.join(path.dirname(j.local),f.name)).size));
         const split=files.length>1 || /\.001$/i.test(first);
-        await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,site:j.site,password:this.passwords.get(j.id)});
+        await unpack(path.join(path.dirname(j.local),first),first,out,signal,{split,onProgress,site:j.site,password:this.passwords.get(j.id)});
       } else await this.transfer(j,signal);
       const out=path.join(j.stage,'files');
       signal.throwIfAborted();
@@ -198,14 +231,16 @@ class Downloads {
       this.save();
       await fsp.rename(out, j.final);
     }
-    j.status='importing';
+    j.status='importing'; j.step='deploy';
     j.gameId=this.extractOnly||j.patch?null:await register(this.root,j.final,stem);
     if (j.gameId || this.extractOnly || j.patch || j.local) {
       if (j.stage && ownedStage(j)) await fsp.rm(j.stage,{recursive:true,force:true});
       delete j.stage;
     }
     if (!j.gameId && !this.extractOnly) j.failure=failure(this.root,Error('HOSTED_NO_EXE'));
-    j.status=j.gameId||this.extractOnly?'done':'unrecognized'; this.save();
+    j.status=j.gameId||this.extractOnly?'done':'unrecognized';
+    if (j.status==='done') j.step='done';
+    this.save();
     await fsp.rm(path.join(j.final,marker),{force:true});
     if (j.gameId) this.onAdded(j.gameId);
   }
@@ -242,6 +277,7 @@ class Downloads {
     j.status = 'downloading'; j.rate=0;
     for (const file of plan.files) {
       signal.throwIfAborted();
+      j.status='downloading'; j.step='download';
       const remote = await source.file(file.item);
       if (remote.size !== file.item.size) throw error('CHANGED');
       const version = remote.sha256 || (remote.version && hash(remote.version + '/' + remote.size));
@@ -257,16 +293,18 @@ class Downloads {
           const since=Date.now(), offset=fast.savedBytes(file.part,remote.size);
           await fast.download({ ...(source.singleFile?{connections:1,maxConnections:1,endgame:false}:{}), urls:[remote.url], dest:file.dest, part:file.part, size:remote.size,
           sha256:remote.sha256, fetch:remote.fetch, signal, china:false,
-          onProgress:({received}) => { j.received = completed + received; j.rate=Math.max(0,received-offset)*1000/Math.max(1,Date.now()-since); } });
+          onVerify:()=>{ j.step='verify'; },
+          onProgress:({received}) => { j.status='downloading'; j.step='download'; j.received = completed + received; j.rate=Math.max(0,received-offset)*1000/Math.max(1,Date.now()-since); } });
         }
       }
       completed += remote.size; j.received = completed;
     }
     signal.throwIfAborted();
     if (packed) {
-      j.status = 'extracting';
+      j.status = 'extracting'; j.step='extract';
+      const onProgress=extractionProgress(j,plan.files.map(f=>f.item.size));
       await fsp.rm(out, { recursive:true, force:true }); await fsp.mkdir(out);
-      await unpack(plan.files[0].dest,top.name,out,signal,{site:source.site,split:group.length>1||/\.001$/i.test(top.name),password:this.passwords.get(j.id)});
+      await unpack(plan.files[0].dest,top.name,out,signal,{site:source.site,onProgress,split:group.length>1||/\.001$/i.test(top.name),password:this.passwords.get(j.id)});
     }
   }
 }

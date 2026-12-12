@@ -152,7 +152,7 @@ class Reader{
   }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;
    /* E598 text from the game after an automatic switch: it works */
    if(this.yuiBound)this.yuiBound.text=true;
-   if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else this.stats.line(line);}
+   if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
   this.emit('reader-event',message);if(typeof message.hotkey==='boolean')this.emit('reader-health',this.runtime.readerStatus?.()||{});
  }
  /* E475 + font probe (user 2026-11-13: 自动读内存来导入游戏字体): the font the game draws with is the reader's Japanese font
@@ -637,8 +637,17 @@ class Reader{
   const replies=[],reply=(method,...args)=>replies.push({method,args}),g=this.gal;
   if(!r||typeof r!=='object')throw Error('INVALID_REQUEST');
   switch(r.type){
+   case 'requestAdaptation':{
+    if(!this.gameId)break;
+    const db=openStore(this.root);
+    try{
+     const game=db.prepare('SELECT title FROM games WHERE id=? AND removed_at IS NULL').get(this.gameId);
+     if(game)this.emit('adaptation-request',{gameId:this.gameId,title:game.title});
+    }finally{db.close();}
+    break;}
    case 'lookupViewed':{const surface=typeof r.surface==='string'?r.surface.trim():'';if(!surface||surface.length>100||typeof r.operationId!=='string'||!/^[a-z0-9-]{8,100}$/i.test(r.operationId))throw Error('INVALID_LOOKUP');require('./torch-local-trial.cjs').feedback(this,r);const now=Date.now();if(this.lastLookup?.surface!==surface||now-this.lastLookup.time>2000){this.lastLookup={surface,time:now};const line=typeof this.lastLine==='string'&&this.lastLine.replace(/\s+/g,'').includes(surface)?this.lastLine.replace(/\s+/g,''):'';const t=line?this.sentenceTranslation(line,this.embedCached(line)||''):{};require('./unknown-words.cjs').recordLookup(this.root,{surface,gameId:this.gameId,operationId:r.operationId,sentence:line,translation:t.translation||'',translationSource:t.translationSource||''});}break;}
    case 'loadPreferences':reply('restoreSettings',this.prefs());break;
+   case 'xpReveal':this.xpReveal();break;
    case 'saveWorkPrompt':
     try { this.saveWorkPrompt(r.key, r.prompt); } catch { reply('workPromptSaveFailed'); }
     break;
@@ -961,6 +970,9 @@ class Reader{
  }
  /* the library row of the program now bound: its id, names, game profile, text source, work prompt (called again when an
     emulator switches games, services/emulator-games.cjs) */
+ /* 2026-12-12 unified level (services/xp.cjs): checked at most once a minute while lines come in, off the line's own path; a rise shows the overlay's corner note (xp-note.js) unless reader|xp_level_note is off. The first check only takes the baseline. */
+ xpCheck(now=Date.now()){if(!this.root||now-(this.xpAt||0)<60000)return;this.xpAt=now;setImmediate(()=>{try{const db=openStore(this.root);let s;try{s=require('./xp.cjs').state(db,this.root,{now});}finally{db.close();}const before=this.xpLevel;this.xpLevel=s.level;if(before==null||s.level<=before||!this.active())return;const prefs={...require('./settings.cjs').nativeDefaults,...readJSON(path.join(this.folder,'native-preferences.json'))};if(prefs.xp_level_note===false)return;this.emit('reader-event',{type:'call',method:'xpMoment',args:[{level:s.level,classUp:!!s.locked&&before<s.level}]});}catch{}});}
+ xpReveal(){if(!this.root)return;const now=Date.now();if(now-(this.xpRevealAt||0)<1500)return;this.xpRevealAt=now;try{const db=openStore(this.root);try{require('./xp.cjs').award(db,this.root,'reveal',{gameId:this.gameId},now);}finally{db.close();}}catch{}this.xpAt=0;this.xpCheck(now);}
  bindLibraryGame(exe,pid){const db=openStore(this.root);try{const game=require('./library.cjs').activeGameForProgram(db,exe);this.gameId=game?.id||null;this.bindNames(game);/* Yui: a library game bound now; it counts as "no text" when it closes a minute or more later without one line */try{if(game?.id&&this.yuiBound?.id!==game.id)this.yuiBound={id:game.id,at:Date.now(),text:false,title:String(game.title||''),engine:String(JSON.parse(game.library||'{}').engine||'')};}catch{}this.applyGameProfile(exe,game);this.findTextSource(this.gameId);this.sharedImport(game);/* E596 opt-in runtime harvest (does nothing unless allowed and needed) */if(game?.id)try{require('./runtime-harvest.cjs').onGameBound(this.root,{gameId:game.id,executable:exe,pid},{emit:(e,d)=>this.emit(e,d)});}catch{}this.setWorkPrompt(game?.id|| (exe?'exe-'+require('node:crypto').createHash('sha256').update(exe.toLowerCase()).digest('hex'):''));/* 2026-11-29 the game profile, built in the background (services/game-memory-job.cjs) */try{require('./game-memory-job.cjs').schedule(this,{key:this.workKey,exe,game});}catch{}for(const line of this.pendingLines||[])this.stats.line({...line,gameId:this.gameId});this.pendingLines=null;this.emit('reader-event',{type:'activeGame',legacyId:game?.legacy_id??null});}finally{db.close();}}
  /* 2026-12-08 an emulator (yuzu and its forks) runs many games: its window title names the one loaded; that game is its own
     library row and the reading goes to it */

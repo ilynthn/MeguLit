@@ -83,8 +83,58 @@ test('controlled glyph units preserve tail text and names while refusing unknown
  const decorator=word('a');decorator.writeInt32LE(0,40);throws(()=>L.tpword(decorator),'GLYPH_INDEX');
  const link=word('a');link.writeInt32LE(0,30);throws(()=>L.tpword(link),'GLYPH_INDEX');
 });
-test('candidate remains unregistered and cannot activate a hook, download, generic scan or seed',()=>{
- const registry=require('../services/original-engines/registry.cjs');assert.equal(registry.READERS.LiveMaker,undefined);assert.equal(registry.ENGINES.find(x=>x.name==='LiveMaker').readers.length,0);
- const source=fs.readFileSync(path.join(__dirname,'../services/original-engines/livemaker.cjs'),'utf8'),scenes=fs.readFileSync(path.join(__dirname,'../services/original-engines/scenes.cjs'),'utf8');
- assert.doesNotMatch(scenes,/require\(['"]\.\/livemaker\.cjs/);assert.doesNotMatch(source,/decodeRuns|child_process|fetch\(|https?:\/\/|readdir|writeFile|mkdir|unlink|SetMute|\.exe['"]\]/);assert.equal(L.engine,undefined);
+function game(t){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'vf-reader-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ return root;
+}
+test('LiveMaker discovers VF and embedded scripts with a named source and invalidates cached text',t=>{
+ const root=game(t),scenes=require('../services/original-engines/scenes.cjs');
+ const data=fixture('00000001.lsb'),vf=makeArchive({data,mode:0,names:['chapter/start.lsb']});
+ for(const [name,bytes] of [['game.dat',vf],['story.ext',vf],['story.exe',Buffer.concat([Buffer.from('MZ'),vf,u32(2),Buffer.from('lv')])]]){
+  const file=path.join(root,name);fs.writeFileSync(file,bytes);
+  assert.equal(scenes.detect(root),'livemaker');
+  const [s]=scenes.read('livemaker',root);
+  assert.equal(s.name,'chapter/start.lsb');assert.deepEqual(s.lines,L.parse(data).lines);
+  const before=scenes.fingerprint('livemaker',root);
+  fs.writeFileSync(path.join(root,'main.lsb'),fixture('gamemain.lsb'));
+  assert.notEqual(scenes.fingerprint('livemaker',root),before);
+  fs.unlinkSync(path.join(root,'main.lsb'));fs.unlinkSync(file);
+ }
+});
+test('LiveMaker refuses partial dialogue on a broken sibling, split volume or encrypted LSB',t=>{
+ const root=game(t),scenes=require('../services/original-engines/scenes.cjs');
+ fs.writeFileSync(path.join(root,'story.lsb'),fixture('00000001.lsb'));
+ assert.equal(scenes.detect(root),'livemaker');
+ const data=fixture('gamemain.lsb');data[0]=115;
+ for(const [options,code] of [[{data},'UNSUPPORTED_LSB_VERSION'],[{split:true},'UNSUPPORTED_SPLIT_ARCHIVE'],[{encrypt:1},'UNSUPPORTED_ENCRYPTION']]){
+  fs.writeFileSync(path.join(root,'game.dat'),makeArchive(options));
+  assert.equal(scenes.readable('livemaker',root),false);
+  assert.equal(scenes.unsupportedReason(root)?.code,'LIVEMAKER_'+code);
+ }
+});
+
+function olderScript(){
+ const header=Buffer.concat([u32(117),Buffer.of(4),u32(64),u32(22),Buffer.alloc(64*22)]);
+ header[13+8*22]=5; // two component expressions
+ const cmd=type=>Buffer.concat([Buffer.of(type),Buffer.alloc(10)]);
+ const glyph=code=>Buffer.concat([Buffer.of(1),str(''),u32(0),Buffer.of(code,0x82),u32(-1)]);
+ const tp=Buffer.concat([Buffer.from('TpWord102'),u32(0),u32(5),Buffer.of(2,0),glyph(0xd0),glyph(0xc6),
+  Buffer.of(7),u32(-1),u32(1),str(''),str('player'),glyph(0xc6)]);
+ return Buffer.concat([header,u32(5),cmd(8),Buffer.alloc(8),cmd(19),u32(0),
+  cmd(13),Buffer.alloc(4*11),cmd(20),u32(tp.length),tp,Buffer.alloc(16),cmd(45)]);
+}
+test('LiveMaker reads TpWord102 after component, delete and transition commands and fails on a truncated tail',t=>{
+ const root=game(t),scenes=require('../services/original-engines/scenes.cjs'),file=path.join(root,'game.dat');
+ const data=olderScript();
+ fs.writeFileSync(file,makeArchive({data}));
+ assert.equal(scenes.detect(root),'livemaker');
+ assert.deepEqual(scenes.read('livemaker',root)[0].lines,['ひと','と']);
+ const raw=scenes.ENGINES.livemaker.scenes(root)[0].read();
+ assert.deepEqual(raw,data);
+ const {commands,scenarios}=require('../services/original-engines/livemaker.cjs').parse(raw);
+ assert.equal(scenarios[0].scenario.glyphs[3].variable,'player');
+ assert.deepEqual(Buffer.concat(commands.map(c=>raw.subarray(c.at,c.end))),data.subarray(13+64*22+4));
+ fs.writeFileSync(file,makeArchive({data:data.subarray(0,-1)}));
+ assert.equal(scenes.readable('livemaker',root),false);
 });

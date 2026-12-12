@@ -11,7 +11,10 @@ const path=require('node:path');
 const ELEMENTS=['fire','ice','thunder','wind','water','earth','light','dark'];
 const LEGACY={explosion:'fire',frost:'ice'};
 const XP_EARLY=[100,150,200,250,300],XP_STEP=600,CLASS_LEVEL=20;
-const xpOf=stats=>{const s=stats||{};return Math.floor((Number(s.characters)||0)/50)+Math.floor((Number(s.seconds)||0)/60)*2+(Number(s.words)||0)*10;};
+/* 2026-12-12 the experience total comes from services/xp.cjs (stats.xp); legacyXp is what the level counted before (reading
+   characters, minutes and saved words), kept for the one-time carry-over and for stats that have no xp yet */
+const legacyXp=stats=>{const s=stats||{};return Math.floor((Number(s.characters)||0)/50)+Math.floor((Number(s.seconds)||0)/60)*2+(Number(s.words)||0)*10;};
+const xpOf=stats=>Number.isFinite(Number(stats?.xp))&&stats?.xp!==null&&stats?.xp!==''?Math.max(0,Math.floor(Number(stats.xp))):legacyXp(stats);
 const xpToReach=level=>{let x=0;for(let l=1;l<level;l++)x+=l<=XP_EARLY.length?XP_EARLY[l-1]:XP_STEP;return x;};
 function levelOf(xp){let left=Math.max(0,Math.floor(xp)),level=1;
  for(const cost of XP_EARLY){if(left<cost)return {level,into:left,need:cost};left-=cost;level++;}
@@ -33,4 +36,4 @@ function write(root,element){
  const tmp=file(root)+'.tmp',at=Math.floor(Date.now()/1000);fs.writeFileSync(tmp,JSON.stringify({element,at}));fs.renameSync(tmp,file(root));
  return {element,at};
 }
-module.exports={ELEMENTS,CLASS_LEVEL,XP_EARLY,XP_STEP,xpOf,xpToReach,levelOf,readerLevel,read,write};
+module.exports={ELEMENTS,CLASS_LEVEL,XP_EARLY,XP_STEP,xpOf,legacyXp,xpToReach,levelOf,readerLevel,read,write};

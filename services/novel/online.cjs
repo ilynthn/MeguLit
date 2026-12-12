@@ -167,6 +167,18 @@ function blankCover(bytes) {
 }
 
 async function fetchCover(source, image, provider = 'bangumi') {
+  const small = provider === 'bangumi' && coverUrl(image)?.replace('/pic/cover/l/', '/pic/cover/c/');
+  if (small && small !== image && String(image).includes('/pic/cover/l/')) {
+    const large = await readCover(source, image, provider).catch(error => {
+      if (error.message !== 'NOVEL_ONLINE_COVER') throw error;
+      return null;
+    });
+    return large || readCover(source, small, provider);
+  }
+  return readCover(source, image, provider);
+}
+
+async function readCover(source, image, provider) {
   const allowed = provider === 'chikuma' ? aozoraEditions.imageUrl : provider === 'openlibrary' ? libraryImageUrl : coverUrl;
   let url = allowed(image);
   let res;

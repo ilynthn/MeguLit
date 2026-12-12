@@ -26,11 +26,11 @@ function checkedTree() {
     }
   };
 }
-async function unpack(archive, name, output, signal, {split=false,password,site}={}) {
+async function unpack(archive, name, output, signal, {split=false,password,site,onProgress}={}) {
   const seven=require('../../core/seven-zip.cjs'), command=seven.sevenZip();
   const useSeven=async()=>{
     if (!command) throw error('SEVENZIP');
-    return seven.unpack(command,archive,output,{signal,password,site,check:checkedTree(),space});
+    return seven.unpack(command,archive,output,{signal,password,site,onProgress,check:checkedTree(),space});
   };
   if (split || command && /\.(7z|rar)$/i.test(name)) return useSeven();
   const check = checkedTree();

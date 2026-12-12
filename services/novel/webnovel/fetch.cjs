@@ -3,7 +3,7 @@
 /* 网文抓取层：每个书源一条「线路」清单，按顺序试，第一条通的记下来下次先用。
      proxy  用户在书源设置里填的 HTTP 代理
      direct 本机直连（国内直连 linovelib；在日本或开了全局代理的机器上 syosetu 也能直连）
-     relay  MeguLit 自家只读抓取代理（api.megulit.com/novel/fetch，方案见 docs/novel-relay-proxy.md，店主同意部署前关闭）
+     relay  MeguLit 自家只读抓取代理（api.megulit.com/novel/fetch，见 docs/novel-relay-proxy.md）
      mirror 评估过、对方同意的第三方反代（目前一个都没有，Novelia 的接口不是公开反代，见 PR 说明）
    礼貌访问：同一站点最多 lanes 条（默认 1 条）请求同时在路上，每条之间留间隔，结果落盘缓存，同一章不重复抓；
    同一个地址同时只抓一次（读当前话和预取下一话撞上时共用）；遇到 429 / 验证页立即停下并提示。
@@ -18,8 +18,7 @@ const MAX_BODY = 6 * 1024 * 1024;
 /* 每个请求默认带的头；书源模块可以按站点覆盖（哔哩轻小说的 Accept-Language 见 linovelib.cjs） */
 const DEFAULT_HEADERS = { 'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity', 'Accept-Language': 'ja,zh-CN;q=0.8,en;q=0.5' };
 
-/* 店主同意部署前保持 enabled:false；同意后只改这里 */
-const RELAY = { enabled: false, url: 'https://api.megulit.com/novel/fetch' };
+const RELAY = { enabled: true, url: 'https://api.megulit.com/novel/fetch' };
 /* 第三方反代：须对方书面同意后才登记在这里 */
 const MIRRORS = [];
 
@@ -67,7 +66,7 @@ function judge(response) {
 }
 
 function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)),
-  relay = RELAY, mirrors = MIRRORS, proxy = '' } = {}) {
+  china = require('../../../core/fast-download.cjs').inChina(), relay = RELAY, mirrors = MIRRORS, proxy = '' } = {}) {
   const cacheDir = root ? path.join(root, 'cache', 'novel-web') : '';
   const queues = new Map();
   const lastAt = new Map();
@@ -121,6 +120,19 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
         list.push(mirror ? { name, via: mirror.url } : { name, skip: 'none-approved' });
       }
     }
+    // 仅目录、正文和第一页搜索可中转，不把图片、外站或深分页的查询发给 Worker。
+    const middle = list.find(route => route.name === 'relay');
+    if (middle && relay === RELAY) {
+      const target = new URL(url);
+      const eligible = site.id === 'syosetu' && (target.origin === 'https://ncode.syosetu.com' &&
+        /^\/n\d{4}[a-z]{1,3}\/(?:\d{1,6}\/)?$/.test(target.pathname) ||
+        target.origin === 'https://api.syosetu.com' && target.pathname === '/novelapi/api/' && !target.searchParams.has('st'));
+      if (!eligible) middle.skip = 'unsupported';
+      else if (china) {
+        list.splice(list.indexOf(middle), 1);
+        list.splice(list.findIndex(route => route.name === 'direct'), 0, middle);
+      }
+    }
     const first = preferred.get(site.id);
     return first ? [...list.filter(route => route.name === first), ...list.filter(route => route.name !== first)] : list;
   }
@@ -128,6 +140,8 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
   async function attempt(route, url, options) {
     const target = route.via ? `${route.via}?url=${encodeURIComponent(url)}` : url;
     const timeout = route.name === 'direct' && options.site.routes[0] !== 'direct' ? 8000 : 15000;
+    // 中转全局回源间隔是一秒，不能让预取和多页目录同时抢同一个名额。
+    if (route.name === 'relay') return polite('novel-relay', 1050, () => transport(target, { timeout }));
     return transport(target, { proxy: route.proxy || '', headers: options.headers, timeout, ...(options.encoding ? { encoding: options.encoding } : {}) });
   }
 
@@ -178,6 +192,9 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
           return { raw: response.body, route: route.name };
         }
         attempts.push({ route: route.name, state: 'failed', reason, status: response.status });
+        /* 中转自己的 404（还没部署）、429（每 IP 限流）、503（全站回源间隔）是这条线路不通，换下一条；
+           只有 Worker 标明是原站原样转回来的状态码，才按作品不存在或原站限流处理 */
+        if (route.name === 'relay' && !response.headers?.['x-megulit-upstream']) { attempts.at(-1).reason = 'relay-' + reason; continue; }
         /* 站点明确拒绝时不换线路硬闯：限流、验证页、作品不存在都直接告诉用户 */
         if (reason === 'rate') throw new RouteError('WEBNOVEL_RATE_LIMIT', { attempts });
         if (reason === 'challenge') throw new RouteError('WEBNOVEL_CHALLENGE', { attempts, url });

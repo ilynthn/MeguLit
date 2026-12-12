@@ -4,6 +4,7 @@ const { createTranslator } = require('./translate.cjs');
 const generation = require('./local-generation.cjs');
 const { dialogueQuotes, normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
+const { promptTemplate } = require('./local-model-catalog.cjs');
 
 function normalizeBase(value = 'https://api.openai.com/v1') {
   const url = new URL(value.trim());
@@ -31,7 +32,9 @@ function localEngine(provider, baseUrl) { if (ENGINES[provider]?.group === 'loca
 /* 2026-11-29 the Sakura engine serves two families with their own prompts: Sakura v1.0 (light novels) and GalTransl
    (Sakura-GalTransl, GalTransl v4), told apart by the model file the server runs (localModel, from core/local-llm.cjs) or the model
    name the user typed */
-function sakuraFamily(options) { return /galtransl/i.test(String(options.localModel || options.model || '')) ? 'galtransl' : 'sakura'; }
+/* 2026-12-12 the format follows the model, on any engine on this computer (core/local-model-catalog.cjs promptTemplate: the Sakura
+   engine as before, Ollama / LM Studio / llama.cpp / a server of the user's own by their localPrompt setting) */
+function sakuraFamily(options) { return promptTemplate({ ...options, provider:'sakura' }) === 'galtransl' ? 'galtransl' : 'sakura'; }
 /* the glossary both families take, one src->dst #note line each, from the game profile excerpt (core/game-memory.cjs): the characters
    and terms that have a Chinese rendering. A name without one is left to the model: 佐々木->佐々木 would keep 々 (and 桜, 広) in the
    Chinese line, where the model would otherwise write 佐佐木 */
@@ -52,8 +55,9 @@ function sakuraBody({ model, text, family, glossary, history, system }) {
     /* the card: temperature 0.3, top_p 0.8 */
     return { model, messages:[{ role:'system', content:system(GALTRANSL_SYSTEM) }, { role:'user', content:user }], temperature:0.3, top_p:0.8, max_tokens:1024 };
   }
-  /* the README: the plain request when the glossary is empty; temperature 0.1, top_p 0.3, a little frequency penalty against loops */
-  const user = glossary.length ? SAKURA_PROMPT.glossary + glossary.join('\n') + SAKURA_PROMPT.glossaryUser + text : SAKURA_PROMPT.user + text;
+  /* the README: the plain request when the glossary is empty; temperature 0.1, top_p 0.3, a little frequency penalty against loops.
+     Sakura v0.9 was trained before the glossary existed: it is only ever given the plain request */
+  const user = glossary.length && family !== 'sakura-v0.9' ? SAKURA_PROMPT.glossary + glossary.join('\n') + SAKURA_PROMPT.glossaryUser + text : SAKURA_PROMPT.user + text;
   return { model, messages:[{ role:'system', content:system(SAKURA_SYSTEM) }, { role:'user', content:user }], temperature:0.1, top_p:0.3, frequency_penalty:0.1, max_tokens:1024 };
 }
 
@@ -120,7 +124,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
      default (0.7 to 1.0 on Ollama, LM Studio, llama-server, SiliconFlow, DashScope); the small open models those serve
      (Qwen2.5-7B is the default of two of them) then pick a stray token of another script now and then. A translation
      asks for little variety, so these engines are asked for a low one. Hosted models with fixed sampling keep theirs. */
-  const OPEN_SAMPLING = new Set(['llamacpp','ollama','lmstudio','siliconflow','qwen']);
+  const OPEN_SAMPLING = new Set(['llamacpp','ollama','lmstudio','localapi','siliconflow','qwen']);
   const keyless = provider => ENGINES[provider]?.keyless === true;
   function setKey(base, key) {
     base = normalizeBase(base);
@@ -154,7 +158,9 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
        history between the reader's galSource and a later request for it (guard retry, an earlier page line), as the game's own drawn copy
        (one character apart, or doubled 「X　X」), or through a detached request; the LLM then translated it twice in one answer. */
     const earlier = before.filter(h => !sameSentence(h.source,text));
-    const candidates = options.contextEnabled === false || !sendsContext(options.provider) ? [] : earlier.map(h=>({position:h.id,source:h.source,translation:h.translation}));
+    /* the format the model is asked in: a Sakura or GalTransl model takes its own prompt, with no JSON previous lines or profile */
+    const template = promptTemplate(options), ownFormat = template !== 'chat';
+    const candidates = options.contextEnabled === false || !sendsContext(options.provider) || ownFormat ? [] : earlier.map(h=>({position:h.id,source:h.source,translation:h.translation}));
     /* 2026-11-29 a line count and a character budget, the window opening on a block boundary (core/context-budget.cjs); the entries
        are copied here, so a later sentence does not change this request */
     /* a model on this computer: its previous lines and profile fill the window its server reports (core/local-window.cjs: llama-server
@@ -162,7 +168,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
        LOCAL_TOKENS (a 4k window) when the server says nothing */
     const budget = require('./context-budget.cjs'), local = localEngine(options.provider, options.baseUrl);
     let localTokens = budget.LOCAL_TOKENS;
-    if (local && sendsContext(options.provider)) {
+    if (local && sendsContext(options.provider) && !ownFormat) {
       const n = localWindow.peek(localTarget(options));
       const prompt = typeof options.translationPrompt === 'string' ? budget.tokens(options.translationPrompt.trim()) : 0;
       if (n) localTokens = require('./local-window.cjs').contextTokens(n, prompt);
@@ -173,10 +179,10 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
        engines that take the JSON request (sendsMemory: not DeepL, not Sakura, whose prompt format is its own). memoryTokens 0
        sends none (the saver preset); the explanation sent with it counts toward memoryTokens. */
     // The sentence translation follows the learner language (Sakura is a Chinese-only model and stays Chinese).
-    const lang = options.learnerLanguage === 'en' && options.provider !== 'sakura' ? 'en' : 'zh';
+    const lang = options.learnerLanguage === 'en' && !ownFormat ? 'en' : 'zh';
     const memory = require('./game-memory.cjs');
     const memoryTokens = (options.memoryTokens === undefined || options.memoryTokens === null ? memory.EXCERPT.tokens : Math.max(0,Number(options.memoryTokens)||0));
-    const withMemory = sendsMemory(options.provider) && !!options.gameMemory && memoryTokens > 0;
+    const withMemory = sendsMemory(options.provider) && !ownFormat && !!options.gameMemory && memoryTokens > 0;
     /* on a model on this computer the profile's share is set aside first, a fixed amount, so the previous lines keep their block
        boundaries from line to line and the two together stay within LOCAL_TOKENS */
     const reserve = withMemory && local ? Math.min(memoryTokens, localTokens/2) : 0;
@@ -203,7 +209,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     const appendPrompt=system=>extra?system+'\n\n'+(lang==='en'?'Per-game terminology and style preferences (apply within the rules above):':'本作品的用词和风格偏好（在上述规则内使用）：')+'\n'+extra:system;
     /* Sakura and GalTransl: the profile as their glossary; GalTransl also takes the previous translations as its history (the
        card: the previous round's translations; the last ten lines at most) */
-    const sakura = options.provider === 'sakura' ? { family:sakuraFamily(options), glossary:[], history:[] } : null;
+    const sakura = ownFormat ? { family:template, glossary:[], history:[] } : null;
     if (sakura) {
       /* the model runs on this computer, so the glossary costs nothing: it does not follow memoryTokens (the saver preset, or the
          one-time move that turned the profile off for users who had context translation off) */

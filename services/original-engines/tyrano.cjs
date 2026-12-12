@@ -76,7 +76,7 @@ const readAt=kit.readAt,{asarList,zipList,zipRead}=kit;
 
 function names(dir){try{return fs.readdirSync(dir);}catch{return [];}}
 const walk=(dir,depth)=>kit.walk(dir,depth,n=>/\.ks$/i.test(n),[],null);/* E577 kit.walk, every folder */
-const gameExe=n=>/\.exe$/i.test(n)&&!/^(nwjc|notification_helper|unins\d*|chromedriver|payload)\.exe$/i.test(n);
+const {isGameProgram:gameExe}=require('../../core/launcher-language.cjs');
 const tyranoArchive=list=>list?.some(e=>/(^|\/)tyrano\/(tyrano|libs)/i.test(e.name))&&list.some(e=>KS(e.name));
 /* NW.js ships nw.pak or nw.dll. Only the game exe, not an installer or patch beside it,
    carries both the Tyrano runtime and the scenario. Read just its ZIP directory to identify it. */
@@ -97,7 +97,9 @@ function containers(dir){const out=[];
  for(const n of files)if(/^package\.nw$/i.test(n))out.push({kind:'zip',file:path.join(dir,n)});
  return out.concat(exeBundles(dir,files));}
 function archiveList(c){try{return c.entries||(c.kind==='asar'?asarList(c.file):zipList(c.file));}catch{return null;}}
-function isTyranoAsar(dir){return tyranoArchive(archiveList({kind:'asar',file:path.join(dir,'resources','app.asar')}));}
+// Some Electron releases omit the runtime folder from app.asar. Require an actual
+// scenario entry, not an arbitrary occurrence of "scenario" in the header.
+function isTyranoAsar(dir){return !!archiveList({kind:'asar',file:path.join(dir,'resources','app.asar')})?.some(e=>KS(e.name));}
 const scenarioName=n=>n.replace(/\\/g,'/').replace(/^.*?data\/scenario\//i,'');
 function scenes(dir,{original=false}={}){const out=new Map();
  for(const c of containers(dir)){
@@ -115,7 +117,10 @@ function scenes(dir,{original=false}={}){const out=new Map();
  return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
 /* a Tyrano game: its scenario sits next to the engine (tyrano/ folder, or tyrano/*.js inside the container) */
-const looseMarkers=root=>['tyrano.base.js','libs'].map(name=>path.join(root,'tyrano',name));
+const markerNames=['tyrano.base.js','libs'];
+const looseMarkers=root=>markerNames.map(name=>path.join(root,'tyrano',name));
+const markerPattern=new RegExp('^(?:'+markerNames.map(name=>name.replaceAll('.','\\.')).join('|')+')$','i');
+const looseInInventory=f=>f.sub('data/scenario',/\.ks$/i)&&f.sub('tyrano',markerPattern);
 function isTyrano(dir){for(const c of containers(dir)){
   if(c.kind==='loose'){if(looseMarkers(c.root).some(f=>fs.existsSync(f)))return true;continue;}
   if(tyranoArchive(archiveList(c)))return true;}
@@ -159,4 +164,4 @@ function semanticScenes(dir,root){
  }
  return bridge.framed(root,'tyrano',[...maps.values(),...inputs]);
 }
-module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,scenes,exeBundles};
+module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};
