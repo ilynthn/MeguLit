@@ -14,7 +14,7 @@ const tok = t => [...t].map(c => '<span class="char-token">' + c + '</span>').jo
 const pageLine = t => '<div>' + [...t].map(c => '<span class="megulit-page-char">' + c + '</span>').join('') + '</div>';
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1100px}.sentence-text{font-size:30px}</style></head><body class="megulit-gal-bound">
 <main><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row"></div></div></main>
-<script>window.__megulitChinese={};window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body></html>`;
+<script>window.__megulitChinese={};window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions'){window.__regions=m.regions;window.__reportedText=window.__megulitChinese.textPlaceRows?.text;}};</script></body></html>`;
 const row = (n, x, y) => Array.from({ length: n }, (_, i) => [x + i * 30, y, 30, 34]);
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -22,7 +22,18 @@ const row = (n, x, y) => Array.from({ length: n }, (_, i) => [x + i * 30, y, 30,
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.setContent(html); await page.addScriptTag({ content: placeCode }); await page.addScriptTag({ content: hitCode });
     await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceAnchor(false); b.textPlaceMode({ on: true }); b.textPlaceAnchor(true); });
-    const place = async (earlier, text, rects) => { await page.evaluate(([e, t, r]) => { window.__seq = (window.__seq || 0) + 1; document.querySelector('.sentence-text').dataset.sequence = String(window.__seq); document.querySelector('.sentence-text').innerHTML = (e ? '<div class="megulit-page-lines">' + e + '</div>' : '') + r.html; window.__megulitChinese.textPlace({ text: t, client: [1280, 720], rects: r.rects }); }, [earlier, text, { html: tok(text), rects }]); await page.waitForTimeout(400); };
+    const place = async (earlier, text, rects) => {
+      await page.evaluate(([e, t, r]) => {
+        const sentence = document.querySelector('.sentence-text');
+        window.__seq = (window.__seq || 0) + 1;
+        sentence.dataset.sequence = String(window.__seq);
+        sentence.innerHTML = (e ? '<div class="megulit-page-lines">' + e + '</div>' : '') + r.html;
+        window.__megulitChinese.textPlace({ text: t, client: [1280, 720], rects: r.rects });
+      }, [earlier, text, { html: tok(text), rects }]);
+      // Placement runs on a frame. A throttled region report can still belong to the previous line.
+      // Synchronize with the report for this layout, then independently check the hit geometry below.
+      await page.waitForFunction(t => window.__reportedText === t, text, { timeout: 10000 });
+    };
     const first = 'すぐに繋がった。', next = '電話をかけるとオートで繋がるようになっているのだ。';
     await place('', first, row([...first].length, 60, 100));
     await place(pageLine(first), next, row([...next].length, 60, 160));
