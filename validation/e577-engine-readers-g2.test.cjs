@@ -389,3 +389,23 @@ test('ShiinaRio: identical S001.TXT across two WARC 1.1 archives are both kept u
  assert.deepEqual(own.map(s=>s.name),['CHIP_E3.WAR/S001.TXT','CHIP_T.WAR/S001.TXT']);
  assert.deepEqual(own.map(s=>s.lines),[['同じ内容の台詞。'],['同じ内容の台詞。']]);
 });
+
+test('NeXAS applies numbered updates in engine order and refreshes same-size PAC indexes',t=>{
+ const dir=tmp(t),pack=(key,text)=>F.nexasPac({[key]:F.nexasBin([text],{layout:'ver'})},{index:'old',type:0});
+ F.writeTree(dir,{'script.pac':pack('a.bin','最初です。'),'update2.pac':pack('a.bin','二回目です。'),'update10.pac':pack('a.bin','十回目です。')});
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['十回目です。']);
+ const file=path.join(dir,'update10.pac');
+ fs.writeFileSync(file,pack('b.bin','十回目です。'));fs.utimesSync(file,100,100);
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['二回目です。','十回目です。']);
+});
+test('NeXAS probe separates missing scenarios, unknown entries and low kana evidence',t=>{
+ const dir=tmp(t),{classify}=require('../services/adapter-probe-core.cjs');
+ const result=()=>classify({engines:[],inventory:{archives:[]},unsupported:scenes.unsupportedReason(dir)});
+ F.writeTree(dir,{'thumbnail.pac':F.nexasPac({'a.png':Buffer.alloc(20)})});
+ assert.equal(result().step,'no-script');assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_MISSING_SCRIPT');
+ F.writeTree(dir,{'script.pac':F.nexasPac({'a.unknown':Buffer.alloc(40)})});
+ assert.equal(result().step,'parse-failed');assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_NO_BIN');
+ for(const [lines,japaneseLines] of [[215938,40],[591275,114],[113454,14]]){
+  assert.equal(classify({engines:[{id:'nexas',lines,japaneseLines}],inventory:{archives:[]}}).step,'decode-suspect');
+ }
+});

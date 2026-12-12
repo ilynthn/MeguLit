@@ -56,12 +56,12 @@ function list(file){const scheme=schemeOf(file),arc=path.parse(file).name.toLowe
  const total=fs.statSync(file).size,at=(o,n)=>readAt(file,o,n);
  const start=scheme.version>0?0x20:0;let size=at(start,4).readUInt32LE(0);const xor=size>>>24;if(xor)size=(size^(xor*0x01010101))>>>0;
  const b={length:total,subarray:(s,e)=>at(s,e-s)};
- if(size&7||start+4+size>b.length)return null;const raw=Buffer.from(b.subarray(start+4,start+4+size));if(xor)for(let i=0;i<raw.length;i++)raw[i]^=xor;
+ if(size<16||size&7||start+4+size>b.length)return null;const raw=Buffer.from(b.subarray(start+4,start+4+size));if(xor)for(let i=0;i<raw.length;i++)raw[i]^=xor;
  const idx=new Blowfish(Buffer.from(scheme[arc].index,'hex')).decryptBuffer(raw),count=idx.readUInt32LE(0),out=[];let p=4;
  if(count<=0||count>100000)return null;const dataKey=Buffer.from(scheme[arc].data,'hex');
- for(let i=0;i<count;i++){const z=idx.indexOf(0,p);if(z<0)return null;const name=kit.SJIS.decode(idx.subarray(p,z));p=z+1;
+ for(let i=0;i<count;i++){const z=idx.indexOf(0,p);if(z<=p||z+25>idx.length)return null;const name=kit.SJIS.decode(idx.subarray(p,z));p=z+1;
   const e={name,offset:Number(idx.readBigInt64LE(p)),unpacked:idx.readUInt32LE(p+8),size:idx.readUInt32LE(p+12),aligned:idx.readUInt32LE(p+16),packed:idx.readInt32LE(p+20)!==0};p+=24;
-  if(e.offset+e.aligned>b.length)return null;
+  if(e.offset<start+4+size||e.aligned<e.size||e.offset+e.aligned>b.length)return null;
   out.push({name,read:()=>{let d=Buffer.from(b.subarray(e.offset,e.offset+e.aligned));if(xor)for(let k=0;k<d.length;k++)d[k]^=xor;d=new Blowfish(dataKey).decryptBuffer(d);
    /* E450 the type password: .sc scripts, and every entry of an audio archive (voice.dat) as GARbro GetTypePassword */
    const pw=e.packed?'':/\.sc$/i.test(name)?scheme.sc:(/\.ogg$/i.test(name)||/^(?:pm)?(?:voice|bgm|se)$/.test(arc))?scheme.ogg||'':'';
@@ -87,13 +87,40 @@ function scrDat(dir){for(const n of ['scr.dat','scr.paz']){const f=path.join(dir
 const engine=kit.engine({id:'paz',hint:'scr.dat 或 scr.paz',overlay:false,
  archives:{find:dir=>scrDat(dir),list,entry:/\.sc$/i,keepPath:true,sort:false},parse,test:n=>/\.sc$/i.test(n),extra:{
  /* E452 the scenario opens but holds no Japanese (English Steam build, Chinese patch over scr.paz) */
- unsupported(dir){const f=scrDat(dir);if(!f)return '';const sc=(list(f)||[]).filter(e=>/\.sc$/i.test(e.name));if(!sc.length)return '';
-  /* the language the scenario is in, so the answer is exact: minori's Steam eden* ships Chinese (eden_cn.dll) or English only, never the Japanese text;
-     GBK bytes read as Shift-JIS are never plain ASCII, so a row that is not ASCII counts as Chinese */
-  let han=0,ascii=0;
-  for(const e of sc){try{const rows=messageRows(e.read());if(rows.some(r=>KANA.test(r)))return '';
-   for(const r of rows){if(/^[\x00-\x7f]*$/.test(r))ascii++;else han++;}}catch{}}
-  return han>ascii?'PAZ_CHINESE_ONLY':ascii?'PAZ_ENGLISH_ONLY':'PAZ_NO_JAPANESE';},
+ unsupported(dir){
+  const f=scrDat(dir);
+  if(!f){
+   const [file]=kit.files(dir,{name:/^scr\.(dat|paz)$/i});
+   const hasSys=kit.files(dir,{name:/^sys\.paz$/i}).length>0;
+   if(!file)return hasSys?'PAZ_MISSING_SCRIPT':'';
+   if(/\.dat$/i.test(file)&&!kit.files(dir,{name:/^sys\.dat$/i}).length)return '';
+   const total=kit.size(file);
+   // A plausible index envelope is necessary before blaming the scheme.
+   for(const start of [0,32]){
+    if(total<start+4)continue;
+    const word=readAt(file,start,4).readUInt32LE(),size=(word^((word>>>24)*0x01010101))>>>0;
+    if(size>=16&&!(size&7)&&start+4+size<=total)return 'PAZ_UNKNOWN_SCHEME';
+   }
+   return 'PAZ_INVALID_INDEX';
+  }
+  const entries=list(f);if(!entries)return 'PAZ_INVALID_INDEX';
+  let chinese=0,english=0,ambiguous=0,failed=false;
+  for(const e of entries){
+   if(!/\.sc$/i.test(e.name))continue;
+   try{
+    const data=e.read(),rows=messageRows(data);
+    if(rows.some(r=>KANA.test(r)))return '';
+    const gbk=kit.codepage(data)==='gbk';
+    for(const row of rows){
+     if(/[^\x00-\x7f]/.test(row)){if(gbk)chinese++;else ambiguous++;}
+     else if(/[a-z]{2,} [a-z]{2,}/i.test(row))english++;
+    }
+   }catch{failed=true;}
+  }
+  if(failed)return 'PAZ_SCRIPT_READ';
+  if(ambiguous)return 'PAZ_UNCERTAIN_TEXT';
+  return chinese?'PAZ_CHINESE_ONLY':english?'PAZ_ENGLISH_ONLY':'PAZ_NO_MESSAGES';
+ },
  REASONS:{PAZ_CHINESE_ONLY:'这个版本的剧本是中文（Steam 中文版或汉化补丁），里面没有日文原文，需要日文版的 scr 文件',PAZ_ENGLISH_ONLY:'这个版本的剧本是英文（Steam 英文版），里面没有日文原文，需要日文版的 scr 文件',PAZ_NO_JAPANESE:'这个版本的剧本里没有日文原文（英文版或装了汉化补丁），需要日文版的 scr 文件'},
 }});
 // E450 the clips of voice.dat, for game-voice.cjs.

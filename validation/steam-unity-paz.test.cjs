@@ -209,3 +209,23 @@ test('real: eden* (minori PAZ) opens with GARbro\'s Steam keys; voice.paz clips 
  const v=paz.audio(path.join(dir,'voice.paz'));assert.ok(v.length>5000);assert.strictEqual(v[0].read().toString('latin1',0,4),'OggS');
  const scenes=require('../services/original-engines/scenes.cjs');if(scenes.detect(dir)===null)assert.strictEqual(scenes.unsupportedReason(dir).code,'PAZ_CHINESE_ONLY');
 });
+
+test('PAZ probe distinguishes absent, truncated, unknown scheme, non-Japanese and unreadable scenarios',t=>{
+ const dir=tmp('paz-probe-');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const scenes=require('../services/original-engines/scenes.cjs'),{classify}=require('../services/adapter-probe-core.cjs');
+ const file=path.join(dir,'scr.paz'),scheme=schemes['eden* [English Steam]'];
+ const probe=()=>{
+  const unsupported=scenes.unsupportedReason(dir);
+  return [unsupported?.code,classify({engines:[],inventory:{archives:[]},unsupported}).step];
+ };
+ const archive=body=>pazFile('eden_en',scheme,'scr',{'a.sc':body});
+ const zh=archive(Buffer.concat([Buffer.from('.message\t1\t\t\t'),Buffer.from('ced2c3c7a1a3','hex')]));
+ fs.writeFileSync(file,zh);assert.deepEqual(probe(),['PAZ_CHINESE_ONLY','chinese-build']);
+ fs.writeFileSync(file,archive(Buffer.from('.message\t1\t\t\tThe train is coming.\n'.repeat(25))));
+ assert.deepEqual(probe(),['PAZ_ENGLISH_ONLY','not-japanese']);
+ fs.writeFileSync(file,archive(Buffer.from('invalid script')));assert.deepEqual(probe(),['PAZ_NO_MESSAGES','parse-failed']);
+ fs.writeFileSync(file,zh.subarray(0,45));assert.deepEqual(probe(),['PAZ_INVALID_INDEX','parse-failed']);
+ const unknown=Buffer.from(zh);unknown.fill(0xaa,36,52);fs.writeFileSync(file,unknown);
+ assert.deepEqual(probe(),['PAZ_UNKNOWN_SCHEME','decrypt-failed']);
+ fs.renameSync(file,path.join(dir,'sys.paz'));assert.deepEqual(probe(),['PAZ_MISSING_SCRIPT','no-script']);
+});

@@ -1,5 +1,15 @@
 # Third-party inventory (migration work in progress)
 
+- [pylivemaker](https://github.com/pmrowla/pylivemaker/tree/ceeb12911c571fe6da77107bb0eaf7eb29594612), Peter Rowlands and tinfoil, GPL-3.0-or-later. LiveMaker VF, LSB and TpWord layouts and test fixtures. See docs/re-livemaker-reader.md and validation/fixtures/livemaker/COPYING.
+
+- [GARbro](https://github.com/morkt/GARbro/tree/master/ArcFormats), morkt, MIT. Legacy script archive layouts (ActiveSoft/ArcADPACK, FrontWing/ArcFLT, FC01/ArcMRG0, Valkyria/ArcODN, Gss/ArcARC, AZSys/ArcAZSys), no code copied.
+
+- UE archive and localization layout references, no code copied. [repak](https://github.com/trumank/repak), trumank and contributors, MIT or Apache-2.0. [CUE4Parse](https://github.com/FabianFG/CUE4Parse), FabianFG and contributors, Apache-2.0.
+
+- [Light.vn text syntax](https://wikiwiki.jp/lightvn/tutorial). Format information only. No code or example scripts copied.
+
+- Format references for the independent PCK and timeline reader, with no upstream code or assets included. [Godot 4.5 pack format](https://github.com/godotengine/godot/blob/4.5/core/io/file_access_pack.cpp), Godot Engine contributors, [MIT](https://github.com/godotengine/godot/blob/4.5/LICENSE.txt). [Dialogic 2 timeline syntax](https://docs.dialogic.pro/timeline-text-syntax.html), Emilio Coppola and contributors, [MIT](https://github.com/dialogic-godot/dialogic/blob/main/LICENSE).
+
 - The Ren'Py window replay uses short screen, GUI and localized dialogue excerpts from the playable Ren'Py Tutorial, Tom Rothamel and contributors, MIT. The reader implementation is independent. [Tutorial source](https://github.com/renpy/renpy/tree/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/tutorial/game) · [License](https://github.com/renpy/renpy/blob/aa8c93c0eec85ac4277e6a5438043eab0c301ce3/sphinx/source/license.rst)
 
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
