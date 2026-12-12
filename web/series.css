@@ -69,8 +69,8 @@ html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-continue>sp
 html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-continue-mark{color:var(--g-gold);font-size:12px}
 html:not(#u):not(#v):not(#w):not(#x) body .main .series-page :is(.series-manage-toggle,.series-tool){display:inline-flex;align-items:center;gap:8px;height:44px!important;padding:0 18px!important;border-radius:999px!important;border:1px solid var(--g-rule-strong)!important;background:color-mix(in srgb,var(--g-raise) 55%,transparent)!important;color:var(--g-t1)!important;font-size:14px!important}
 html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-tool{height:38px!important;font-size:13px!important}
-html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-tool.danger{color:var(--g-t2)!important;border-color:transparent!important;background:transparent!important;box-shadow:none!important;border-radius:999px!important;margin-right:auto}
-html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-tool.danger:hover{color:var(--g-wine-hi,var(--g-t1))!important;background:color-mix(in srgb,var(--g-wine) 10%,transparent)!important;box-shadow:none!important}
+/* dissolve keeps control system B's danger look (controls-b.css), like every other destructive button */
+.series-page .series-tool.danger{margin-right:auto}
 html:not(#u):not(#v):not(#w):not(#x) body .main .series-page :is(.series-manage-toggle,.series-tool):hover{border-color:color-mix(in srgb,var(--g-gold) 55%,transparent)!important}
 html:not(#u):not(#v):not(#w):not(#x) body .main .series-page .series-manage-toggle.is-on{border-color:color-mix(in srgb,var(--g-gold) 70%,transparent)!important;color:var(--g-gold)!important}
 .series-page .series-manage-toggle .icon{width:16px;height:16px}
