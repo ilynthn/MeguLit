@@ -57,7 +57,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 引擎验收 V1 四角色防回归与 V2 会话绑定、桥重连及前台恢复 | #2071 #2099 #2100 | t3/engine-validation | 12-12 | 等 CI #2162 |
 | Codex | 引擎剧本按指令读取、组选和语音映射（S1–S3） | — | t3/engine-semantics | 12-12 | 等 CI #2160 |
 | Codex | 游戏库引擎检测与误报分流（普查 T1、T2） | — | t3/engine-detect | 12-12 | 等 CI #2159 |
-| Codex | 引擎原位显示 R1–R5，逐角色开关、回想行和模拟器选流恢复（不含 engine-draw-gaps） | #1984 | t3/engine-placement | 12-12 | 在做 |
+| Codex | 引擎原位显示 R1–R5，逐角色开关、回想行和模拟器选流恢复（不含 engine-draw-gaps） | #1984 | t3/engine-placement | 12-12 | 暂停：#2175 待补样和实机验收 |
 | Codex | 引擎解码 D1–D4 诊断、变体与资源读取 | #1840–1842 #1938 #1663 #1993 #1743 | t3/engine-decode | 12-12 | 草稿 #2174，等 CI 和评审 |
 | Codex | 网站文件索引后端、真红小站浏览搜索与下载 | — | t3/website-file-index-download | 12-12 | 等 CI #2172 |
 | Codex | 网文卷页注音随纸遮挡、全屏阅读层文本框中文组字与焦点归还 | — | t3/reader-ruby-flip-ime-focus | 12-12 | 等 CI #2156 |
