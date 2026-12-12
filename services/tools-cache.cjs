@@ -12,7 +12,10 @@ const fs=require('node:fs'),path=require('node:path');
 const PROTECTED=['data/megulit.sqlite','data/megulit.sqlite-wal','data/megulit.sqlite-shm','data/tome.sqlite','data/config','data/assets','data/sentence-scenes',
  'data/saved-voice','data/user-dictionaries','data/game-memory','data/novel-translations','data/novel-cache','data/cache/anki-media','data/original-text',
  'data/scene-shots','data/screenshots','data/cards','data/backups','data/ui-state.json','data/window-state.json','secrets','anki','Anki','migration',
- 'cache/update/hot-rollback','cache/game-fonts','cache/unity-font','cache/game-launch','logs'];
+ 'cache/update/hot-rollback','cache/game-fonts','cache/unity-font','cache/game-launch','logs',
+ /* not caches: the text stream HookBridge remembers per game (native/HookBridge.cs, E520: the first line is replaced after a
+    restart), the installed voice separation models and pylib, the CG ratings */
+ 'data/hook-streams','data/vocal-sep','data/cg-rating'];
 /* WebView keeps localStorage and IndexedDB next to its HTTP cache; only these cache folders inside a profile are touched */
 const WEBVIEW_PROFILES=['cache/webview-profile','cache/webview-profile-admin','cache/moji-web-profile','cache/kanji-go-profile'];
 const WEBVIEW_CACHE=new Set(['cache','code cache','gpucache','dawncache','dawngraphitecache','dawnwebgpucache']);
@@ -23,12 +26,12 @@ const KINDS=[
  {id:'online',dirs:['data/cache/avatars','data/cache/banners','data/cache/forum-images','data/cache/charts-img','data/cache/charts','data/cache/daily-img','data/cache/daily-article',
   'cache/vndb-names','cache/bangumi-names'],files:['data/cache/daily-translate.json']},
  {id:'cg',dirs:['data/cg-cache']},
- {id:'voice',dirs:['data/voice-cache','data/vocal-sep'],when:'game'},
+ {id:'voice',dirs:['data/voice-cache'],when:'game'},
  {id:'script',dirs:['cache/script-model','cache/kirikiri-scn','cache/garbro','cache/adapt-original-text','cache/engine-font-scan','cache/font-probe','cache/novel-folder-index'],when:'game'},
  {id:'webview',webview:true},
  {id:'downloads',dirs:['data/cache/anki-installer'],update:true,when:'update'},
  {id:'temp',dirs:['cache/owner-temp'],prefixed:[['cache','backup-export-']],when:'game'},
- {id:'diagnostics',dirs:['data/diagnostics','data/hook-streams']}
+ {id:'diagnostics',dirs:['data/diagnostics']}
 ];
 const UPDATE_LEFTOVER=/\.(?:zip|part|tmp|download)$/i;
 const USER_DATA=['data/megulit.sqlite','data/config','data/assets','data/sentence-scenes','data/saved-voice','data/user-dictionaries','data/game-memory','data/novel-translations','data/novel-cache','data/cache/anki-media','data/original-text','data/scene-shots','data/cards','data/backups'];
@@ -88,6 +91,12 @@ function empty(full,keepSelf){
  return {bytes,files,locked};
 }
 
+/* what is in flight right now: a game, an app update, the one-click Anki install (its .msi.part sits in anki-installer) */
+function busyState({gamePid,update=()=>require('./update.cjs').status(),anki=()=>require('../core/anki-installer.cjs').status()}={}){
+ const ankiPhase=anki()?.phase||'idle';
+ return {game:!!gamePid,update:['downloading','ready','installing'].includes(update()?.phase)||!['idle','done','error'].includes(ankiPhase)};
+}
+
 function busyReason(kind,busy={}){
  if(kind.when==='game'&&busy.game)return 'GAME_RUNNING';
  if(kind.when==='update'&&busy.update)return 'UPDATE_BUSY';
@@ -115,4 +124,4 @@ function clear(root,{ids,confirmed,busy}={}){
  return {results,freed:results.reduce((n,r)=>n+r.bytes,0)};
 }
 
-module.exports={scan,clear,targets,safeTarget,KINDS,PROTECTED,USER_DATA};
+module.exports={scan,clear,busyState,targets,safeTarget,KINDS,PROTECTED,USER_DATA};

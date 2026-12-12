@@ -48,16 +48,16 @@ const T={
   cache:{
    scanning:'正在计算各类缓存的大小…',scanFail:'没算出来，稍后再试',clearFail:'清理没完成，稍后再试',total:'可清理',user:'你的数据',userNote:'存档、单词、设置等，不会清理',none:'没有可以清理的缓存',
    pick:'先勾选要清理的项目',selected:n=>'已选 '+n,clear:size=>'清理选中的 · '+size,clearing:'正在清理…',
-   busy:{GAME_RUNNING:'游戏正在运行，关掉游戏后才能清',UPDATE_BUSY:'正在下载或安装更新，完成后才能清'},
+   busy:{GAME_RUNNING:'游戏正在运行，关掉游戏后才能清',UPDATE_BUSY:'正在下载或安装更新、Anki，完成后才能清'},
    kinds:{
     online:['联网图片和资料','排行榜头像、论坛图片、榜单封面、每日一句、角色名读音','联网时会重新下载'],
     cg:['卡面墙 CG 缩略图','卡面墙用的 CG 小图和分级结果','下次打开卡面墙时重新生成，会慢一些'],
-    voice:['游戏语音缓存','从游戏里取出来的配音片段、人声分离结果','用到时重新从游戏里取'],
+    voice:['游戏语音缓存','从游戏里取出来的配音片段','用到时重新从游戏里取'],
     script:['剧本解析缓存','剧本索引、解包出来的剧本、字体扫描结果','下次开游戏时重新解析，第一句会慢一点'],
     webview:['界面网页缓存','主界面和网页查词的网页缓存、显卡着色器缓存。登录状态和界面设置不会删','正在用的文件会跳过，下次清理时再删'],
     downloads:['下载残留','下载完的更新安装包、Anki 安装包','需要时重新下载'],
     temp:['临时文件','启动游戏和导出备份时留下的临时文件','不需要'],
-    diagnostics:['旧诊断包','以前生成的诊断包和读取记录','需要时重新生成']
+    diagnostics:['旧诊断包','以前生成的诊断包','需要时重新生成']
    },
    confirmTitle:'清理这些缓存？',confirmLead:'下面这些会被删除。它们都能自动重新生成，所以不做备份；存档、单词本、Anki、设置、阅读记录不会被动到。',confirm:'确认清理',cancel:'取消',
    freed:size=>'清理完成，腾出了 '+size,locked:n=>n+' 个文件正在使用，已跳过',skipped:'没清'
@@ -88,16 +88,16 @@ const T={
   cache:{
    scanning:'Measuring each cache…',scanFail:'Could not measure; try again later',clearFail:'Clearing did not finish; try again later',total:'Can be cleared',user:'Your data',userNote:'Saves, words, settings and so on; never cleared',none:'Nothing to clear',
    pick:'Tick what to clear first',selected:n=>n+' selected',clear:size=>'Clear selected · '+size,clearing:'Clearing…',
-   busy:{GAME_RUNNING:'A game is running; close it to clear this',UPDATE_BUSY:'An update is downloading or installing; clear this afterwards'},
+   busy:{GAME_RUNNING:'A game is running; close it to clear this',UPDATE_BUSY:'An update or Anki is downloading or installing; clear this afterwards'},
    kinds:{
     online:['Online pictures and data','Leaderboard avatars, forum pictures, chart covers, the daily sentence, character name readings','Downloaded again when online'],
     cg:['Card wall CG thumbnails','Small CG pictures and ratings for the card wall','Rebuilt the next time the card wall opens, a little slower'],
-    voice:['Game voice cache','Voice clips taken from games and voice separation results','Taken from the game again when needed'],
+    voice:['Game voice cache','Voice clips taken from games','Taken from the game again when needed'],
     script:['Script parsing cache','Script indexes, unpacked scripts and font scans','Parsed again when the game next starts; the first line is a little slower'],
     webview:['Interface web cache','Web cache and graphics shader cache of the main window and web lookup. Sign-in and interface settings are kept','Files in use are skipped and cleared next time'],
     downloads:['Download leftovers','Finished update packages and the Anki installer','Downloaded again when needed'],
     temp:['Temporary files','Left over from launching games and exporting backups','Not needed'],
-    diagnostics:['Old diagnostic packages','Diagnostic packages and read logs made earlier','Made again when needed']
+    diagnostics:['Old diagnostic packages','Diagnostic packages made earlier','Made again when needed']
    },
    confirmTitle:'Clear these caches?',confirmLead:'The items below will be deleted. MeguLit rebuilds all of them by itself, so they are not backed up; saves, word lists, Anki, settings and reading history are not touched.',confirm:'Clear',cancel:'Cancel',
    freed:size=>'Done, freed '+size,locked:n=>n+' file'+(n>1?'s were':' was')+' in use and skipped',skipped:'Not cleared'
@@ -128,16 +128,16 @@ const T={
   cache:{
    scanning:'キャッシュごとの容量を計算中…',scanFail:'計算できませんでした。少し後でもう一度',clearFail:'消しきれませんでした。少し後でもう一度',total:'消せる容量',user:'あなたのデータ',userNote:'セーブ、単語、設定など。消しません',none:'消せるキャッシュはありません',
    pick:'消すものにチェックを入れてください',selected:n=>n+' 件選択',clear:size=>'選んだものを消す · '+size,clearing:'消しています…',
-   busy:{GAME_RUNNING:'ゲームが起動中です。閉じてから消してください',UPDATE_BUSY:'更新をダウンロード・インストール中です。終わってから消してください'},
+   busy:{GAME_RUNNING:'ゲームが起動中です。閉じてから消してください',UPDATE_BUSY:'更新または Anki をダウンロード・インストール中です。終わってから消してください'},
    kinds:{
     online:['オンラインの画像とデータ','ランキングのアイコン、フォーラム画像、チャートのカバー、今日の一文、キャラ名の読み','オンライン時に再ダウンロード'],
     cg:['カードウォールの CG サムネイル','カードウォール用の CG 縮小画像と判定結果','次にカードウォールを開くと作り直します（少し遅くなります）'],
-    voice:['ゲーム音声キャッシュ','ゲームから取り出したボイスと声の分離結果','必要なときにゲームから取り直します'],
+    voice:['ゲーム音声キャッシュ','ゲームから取り出したボイス','必要なときにゲームから取り直します'],
     script:['シナリオ解析キャッシュ','シナリオの索引、展開したシナリオ、フォントの走査結果','次にゲームを起動すると解析し直します（最初の一文が少し遅くなります）'],
     webview:['画面のウェブキャッシュ','メイン画面とウェブ辞書のキャッシュ、グラフィックのシェーダーキャッシュ。ログインと画面設定は残ります','使用中のファイルは飛ばし、次回消します'],
     downloads:['ダウンロードの残り','ダウンロード済みの更新パッケージ、Anki のインストーラー','必要なときに再ダウンロード'],
     temp:['一時ファイル','ゲームの起動やバックアップの書き出しで残ったもの','不要です'],
-    diagnostics:['古い診断パッケージ','以前作った診断パッケージと読み取り記録','必要なときに作り直します']
+    diagnostics:['古い診断パッケージ','以前作った診断パッケージ','必要なときに作り直します']
    },
    confirmTitle:'これらのキャッシュを消しますか？',confirmLead:'下のものを削除します。どれも MeguLit が自動で作り直せるのでバックアップはしません。セーブ、単語帳、Anki、設定、読書記録には触れません。',confirm:'消す',cancel:'キャンセル',
    freed:size=>'完了、'+size+' 空きました',locked:n=>n+' 個のファイルは使用中のため飛ばしました',skipped:'消していません'

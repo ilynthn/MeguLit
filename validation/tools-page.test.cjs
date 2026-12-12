@@ -20,13 +20,16 @@ const USER_FILES=['data/megulit.sqlite','data/config/preferences.json','data/ass
  'data/user-dictionaries/mine.json','data/game-memory/g.json','data/novel-translations/book/1.json','data/novel-cache/book/1.json','data/cache/anki-media/clip.mp3',
  'data/original-text/0123456789abcdef/imported.json','data/scene-shots/k/1.png','data/backups/megulit-before-dedupe-1.sqlite','data/ui-state.json',
  'cache/webview-profile/EBWebView/Default/Local Storage/leveldb/000003.log','cache/webview-profile/EBWebView/Default/IndexedDB/x.db',
- 'cache/update/hot-rollback/1.4.38/app.js','cache/game-fonts/font.ttf','secrets/key.bin','logs/service-errors.log'];
+ 'cache/update/hot-rollback/1.4.38/app.js','cache/game-fonts/font.ttf','secrets/key.bin','logs/service-errors.log',
+ /* not caches although they look like it: HookBridge's remembered text streams (the first line after a restart is replaced
+    from them), the installed voice separation models and pylib, the CG ratings */
+ 'data/hook-streams/game-123.json','data/vocal-sep/models/htdemucs.th','data/vocal-sep/pylib/torch/__init__.py','data/cg-rating/ratings.json'];
 /* what each cache kind holds in this fake install */
 const CACHE_FILES={online:['data/cache/avatars/a.webp','data/cache/forum-images/f.webp','cache/vndb-names/v1.json','data/cache/daily-translate.json'],
  cg:['data/cg-cache/0123456789abcdef/1.webp'],voice:['data/voice-cache/clip.ogg'],script:['cache/script-model/m.json','cache/garbro/0123456789abcdef/s.bin'],
  webview:['cache/webview-profile/EBWebView/Default/Cache/Cache_Data/f_000001','cache/webview-profile/EBWebView/GrShaderCache/data_0'],
  downloads:['cache/update/MeguLit-1.4.38.zip','data/cache/anki-installer/anki.exe'],temp:['cache/owner-temp/x.tmp','cache/backup-export-abc/db.sqlite'],
- diagnostics:['data/diagnostics/d.zip','data/hook-streams/h.json']};
+ diagnostics:['data/diagnostics/d.zip']};
 const put=(root,rel,bytes)=>{const f=path.join(root,...rel.split('/'));fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,Buffer.alloc(bytes,7));};
 function fakeInstall(){
  const root=tempRoot('cache');
@@ -34,7 +37,7 @@ function fakeInstall(){
  Object.values(CACHE_FILES).flat().forEach((rel,i)=>put(root,rel,1000+i));
  /* a link inside a cache folder that points at the user's settings: emptying the cache must not follow it */
  const link=path.join(root,'cache','script-model','settings-link');
- try{fs.symlinkSync(path.join(root,'data','config'),link,'junction');}catch{}
+ fs.symlinkSync(path.join(root,'data','config'),link,'junction');
  return root;
 }
 const exists=(root,rel)=>fs.existsSync(path.join(root,...rel.split('/')));
@@ -78,6 +81,36 @@ test('cache cleaner: refuses without the second confirmation, and keeps the cach
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
+test('cache cleaner: 旧诊断包 and 游戏语音缓存 keep the hook streams and the voice separation component',()=>{
+ const cache=require('../services/tools-cache.cjs');const root=fakeInstall();
+ try{
+  cache.clear(root,{ids:['diagnostics','voice'],confirmed:true});
+  assert.equal(exists(root,'data/diagnostics/d.zip'),false,'old diagnostic packages are cleared');
+  assert.ok(exists(root,'data/hook-streams/game-123.json'),'the remembered text stream stays, so the first line after a restart is still replaced');
+  assert.ok(exists(root,'data/vocal-sep/models/htdemucs.th')&&exists(root,'data/vocal-sep/pylib/torch/__init__.py'),'the installed voice separation component stays');
+  assert.ok(!cache.KINDS.some(k=>(k.dirs||[]).some(d=>/hook-streams|vocal-sep|cg-rating/.test(d))),'no cache kind lists them');
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('cache cleaner: a one-click Anki install that is downloading keeps its .msi.part',()=>{
+ const cache=require('../services/tools-cache.cjs');const root=fakeInstall();
+ try{
+  put(root,'data/cache/anki-installer/anki-25.02-windows.msi.part',4096);
+  const idle={phase:'idle'};
+  for(const phase of ['downloading','installing','connecting']){
+   const busy=cache.busyState({update:()=>idle,anki:()=>({phase})});
+   assert.equal(busy.update,true,'Anki install '+phase+': downloads are busy');
+   const result=cache.clear(root,{ids:['downloads'],confirmed:true,busy});
+   assert.equal(result.results[0].skipped,'UPDATE_BUSY');
+   assert.ok(exists(root,'data/cache/anki-installer/anki-25.02-windows.msi.part'),'the half-downloaded installer stays while Anki is '+phase);}
+  for(const phase of ['idle','done','error'])assert.equal(cache.busyState({update:()=>idle,anki:()=>({phase})}).update,false,'Anki install '+phase+': not busy');
+  assert.equal(cache.busyState({update:()=>({phase:'downloading'}),anki:()=>idle}).update,true,'an app update downloading is still busy');
+  assert.equal(cache.busyState({gamePid:4242,update:()=>idle,anki:()=>idle}).game,true,'a running game is busy');
+  cache.clear(root,{ids:['downloads'],confirmed:true,busy:cache.busyState({update:()=>idle,anki:()=>({phase:'done'})})});
+  assert.equal(exists(root,'data/cache/anki-installer/anki-25.02-windows.msi.part'),false,'cleared once the install is done');
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
 test('tools page lists every existing maintenance tool, in Chinese, English and Japanese',async()=>{
  const page=await import(pathToFileURL(path.join(ROOT,'web','tools-page.js')).href);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
@@ -89,6 +122,8 @@ test('tools page lists every existing maintenance tool, in Chinese, English and 
    assert.match(html,new RegExp('data-tool-id="'+id+'"'),locale+': card for '+id);
    for(const k of ['name','what','when','touches','undo','go'])assert.ok(String(w.tools[id]?.[k]||'').trim(),locale+': '+id+'.'+k+' is written');}
   for(const id of page.CACHE_KINDS)assert.equal(w.cache.kinds[id]?.length,3,locale+': cache kind '+id+' has a name, what it is and what happens after');
+  assert.doesNotMatch(w.cache.kinds.voice.join(' '),/人声分离|separation|分離/,locale+': the voice cache does not claim to hold the voice separation component');
+  assert.doesNotMatch(w.cache.kinds.diagnostics.join(' '),/读取记录|read log|読み取り記録/,locale+': 旧诊断包 does not claim the hook streams');
   assert.doesNotMatch(html,/data-tool="1"|toolPending/,locale+': no placeholder card without a backend');
   for(const [,target] of w.faqs)assert.ok(INVENTORY.includes(target),locale+': common problem points at a card');
  }

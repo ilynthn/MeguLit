@@ -617,8 +617,8 @@ async function dispatch(request,runtime=null) {
       case 'uninstall_open':{const script=path.join(root,'setup','uninstall.ps1');if(!fs.existsSync(script))throw Error('UNINSTALLER_MISSING');const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');const child=spawn(ps,['-NoProfile','-ExecutionPolicy','Bypass','-STA','-WindowStyle','Hidden','-File',script,'-Root',root],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {opened:true};}
       case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40)}); /* E394 whole-app package from About */
-      /* Tools page cache cleaner (services/tools-cache.cjs): a game or an update in flight keeps its caches */
-      case 'tools_cache_scan':case 'tools_cache_clear':{const busy={game:!!runtime?.reader?.gamePid,update:['downloading','ready','installing'].includes(require('./update.cjs').status()?.phase)},tc=require('./tools-cache.cjs');
+      /* Tools page cache cleaner (services/tools-cache.cjs): a game, an update or the Anki install in flight keeps its caches */
+      case 'tools_cache_scan':case 'tools_cache_clear':{const tc=require('./tools-cache.cjs'),busy=tc.busyState({gamePid:runtime?.reader?.gamePid});
         return request.action==='tools_cache_scan'?tc.scan(root,{busy}):tc.clear(root,{ids:request.ids,confirmed:request.confirmed===true,busy});}
       case 'logs_export_desktop':return require('./log-export.cjs').exportToDesktop(root,db,{problem:String(request.problem||''),version:String(request.version||'').slice(0,40)}); /* 提取日志: whole-app package on the desktop for the QQ group */
       case 'logs_export_reveal':{
