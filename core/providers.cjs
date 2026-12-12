@@ -1,6 +1,7 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const { createTranslator } = require('./translate.cjs');
+const generation = require('./local-generation.cjs');
 const { dialogueQuotes, normalizeTranslation, sentenceKey, sameSentence, singleResult, untranslatedJapanese } = require('./translation-format.cjs');
 const { ENGINES, SAKURA_SYSTEM, SAKURA_PROMPT, GALTRANSL_SYSTEM, GALTRANSL_PROMPT, machineTranslate, supportsTranslationTarget } = require('./engines.cjs');
 
@@ -110,7 +111,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     const entry = rememberSource(text, position);
     if (entry) entry.observed = true;
   }
-  function clearContext(){history.length=0;}
+  const localQueue = new generation.LocalQueue();
+  function clearContext(){history.length=0;localQueue.cancelStale(true);}
   let queue = Promise.resolve();
   const keyFor = base => keys.get(base) || (base === 'https://api.openai.com/v1' ? environmentKey : '') || '';
   const isLLM = llmProvider;
@@ -213,7 +215,8 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     const cacheKey = JSON.stringify([options.provider, base, model, options.region, fingerprint, text, context, lang, extra, notes, sakura]);
     if (cache.has(cacheKey)) return cache.get(cacheKey);
     if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
-    const requestTranslation = async (previous, sakuraOptions) => {
+    const localLLM = local && isLLM(options.provider);
+    const requestTranslation = async (previous, sakuraOptions, signal) => {
       if (engine && engine.kind === 'mt') {
         const result = options.provider === 'microsoft' ? await require('./translate.cjs').translateFree(text,{fetcher,source:'ja',target:lang,preferred:'microsoft',isCurrent,foreground})
           : await machineTranslate(options.provider, text, apiKey, fetcher, AbortSignal.timeout(20000), lang);
@@ -256,8 +259,10 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
           ...(deepseek ? { max_tokens: 2048, thinking: { type: 'disabled' } } : official ? { max_completion_tokens: 2048 } : { max_tokens: 2048 }),
           ...(official ? { store: false } : {}),
         };
+      if (localLLM) generation.configure(payload, text, options.provider);
+      const timeout = AbortSignal.timeout(35000);
       const response = await fetcher(base + '/chat/completions', {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(35000),
+        method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { ...(apiKey !== 'none' ? { Authorization: 'Bearer ' + apiKey } : {}), 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -268,18 +273,21 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
         if (response.status === 404) throw new Error('API 地址或模型名不存在，请检查翻译设置');
         throw new Error((engine ? engine.label : 'GPT') + ' 翻译请求失败，HTTP ' + response.status);
       }
-      const body = await response.json(), reply = completionText(singleResult(body?.choices)?.message?.content);
+      const body = localLLM ? await generation.readCompletion(response, completionText, text) : await response.json();
+      const reply = completionText(singleResult(body?.choices)?.message?.content);
       /* the tokens the service counted for what was sent (core/usage-meter.cjs); Sakura's prompt carries no JSON previous lines */
       const usage = meter.usageOf(body);
       if (usage) measure(usageKey, { messages:payload.messages, previous:sakuraOptions ? [] : previous, profile:sakuraOptions ? null : profile, reply:typeof reply === 'string' ? reply : '', usage });
       return reply;
     };
-    const pending = queue.then(async () => {
+    const run = async (signal, needed = isCurrent) => {
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (!isCurrent()) throw new Error('Superseded sentence');
+        if (!needed()) throw new Error('Superseded sentence');
         // A malformed reply or a Japanese echo gets one attempt with just the line and its glossary.
         const raw = await requestTranslation(attempt ? [] : context,
-          attempt && sakura ? {...sakura, history:[]} : sakura);
+          attempt && sakura ? {...sakura, history:[]} : sakura, signal);
+        signal?.throwIfAborted();
+        if (localLLM && !needed()) throw new Error('Superseded sentence');
         const normalized = typeof raw === 'string' ? normalizeTranslation(raw).trim() : '';
         const result = lang === 'zh' ? dialogueQuotes(normalized, text) : normalized;
         if (!result || untranslatedJapanese(result, text, lang)) continue;
@@ -289,22 +297,23 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
         return result;
       }
       return '';
-    });
-    queue = pending.catch(() => {});
+    };
+    const pending = localLLM ? localQueue.submit(cacheKey, isCurrent, foreground, run) : queue.then(() => run());
+    if (!localLLM) queue = pending.catch(() => {});
     /* after the line, not before it: the window is read again in the background when it is old or unknown */
     /* only an address on this computer is asked; after a failed line what was read is dropped first, so a server that restarted with a
        smaller window does not keep refusing every line */
     if (local && isLocalBase(localTarget(options).baseUrl) && sendsContext(options.provider) && (options.contextEnabled !== false || withMemory)) {
       const again = () => setTimeout(() => localWindow.refresh(localTarget(options)).catch(() => {}), 0).unref?.();
-      pending.then(again, () => { localWindow.forget(localTarget(options)); again(); });
+      pending.then(again, () => { if (isCurrent()) { localWindow.forget(localTarget(options)); again(); } });
     }
     // Concurrent callers share validation and the retry (#1284).
-    inFlight.set(cacheKey, pending);
+    if (!localLLM) inFlight.set(cacheKey, pending);
     try {
       const result = await pending;
       if (result && entry) entry.translation = result;
       return result;
-    } finally { inFlight.delete(cacheKey); }
+    } finally { if (!localLLM) inFlight.delete(cacheKey); }
   }
   const lookupCache=new Map(),lookupPending=new Map();
   async function lookup(input,options={},isCurrent=()=>true){
@@ -342,6 +351,7 @@ function createTranslationService(fetcher = fetch, environmentKey = '', { onUsag
     const body = await response.json();
     return { text:parseCompletion(body), usage:body?.usage || null, model };
   }
-  return { translate, lookup, chat, setKey, hasKey, observeSource, clearContext };
+  return { translate, lookup, chat, setKey, hasKey, observeSource, clearContext,
+    cancelStaleLocal: () => localQueue.cancelStale() };
 }
 module.exports = { billing, sakuraFamily, sakuraGlossary, normalizeBase, isLocalBase, sendsContext, sendsMemory, localEngine, parseCompletion, resolveOptions, createTranslationService, isKnownProvider };
