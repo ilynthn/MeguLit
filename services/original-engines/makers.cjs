@@ -101,14 +101,18 @@ const gamemaker=reader({id:'gamemaker',hint:'data.win（STRG 字符串表）',
 /* ---- Macromedia / Adobe Director (E631) ---------------------------------------------------------------------------- */
 function varint(b,p){let v=0,c;do{c=b[p.at++];v=(v*128)+(c&0x7f);}while(c&0x80&&p.at<b.length);return v;}
 /* the resources of one RIFX / XFIR movie at buf[at]: [{tag, data()}] in map order, or null */
-function rifx(buf,at=0){const sig=buf.toString('latin1',at,at+4);if(sig!=='RIFX'&&sig!=='XFIR')return null;const be=sig==='RIFX';
+/* Lingo context entries use the original resource IDs, including gaps left by free slots. */
+function rifx(buf,at=0,withIds=false){const sig=buf.toString('latin1',at,at+4);if(sig!=='RIFX'&&sig!=='XFIR')return null;const be=sig==='RIFX';
  const u32=o=>be?buf.readUInt32BE(o):buf.readUInt32LE(o),u16=o=>be?buf.readUInt16BE(o):buf.readUInt16LE(o);
  const cc=v=>String.fromCharCode(v>>>24,(v>>>16)&255,(v>>>8)&255,v&255),tag=o=>cc(u32(o));
  const end=Math.min(buf.length,at+8+u32(at+4)),type=tag(at+8),res=[];
+ if(withIds){if(end!==at+8+u32(at+4)||end<at+20)return null;buf=buf.subarray(0,end);}
  if(type==='MV93'||type==='MC95'||type==='APPL'){if(tag(at+12)!=='imap')return null;const m=at+u32(at+24);if(tag(m)!=='mmap')return null;
   const hs=u16(m+8),es=u16(m+10),used=u32(m+16);
+  if(withIds&&(hs<12||es<12||used>1e6||m+8+hs+used*es>end||hs+used*es>u32(m+4)))return null;
   for(let i=0;i<used;i++){const e=m+8+hs+i*es;if(e+12>buf.length)break;const t=tag(e),sz=u32(e+4),o=at+u32(e+8);if(t==='free'||t==='junk'||o+8+sz>buf.length)continue;
-   res.push({tag:t,data:()=>buf.subarray(o+8,o+8+sz)});}
+   if(withIds&&(o+8+sz>end||tag(o)!==t||u32(o+4)!==sz))continue;
+   res.push({...(withIds&&{id:i}),tag:t,data:()=>buf.subarray(o+8,o+8+sz)});}
   return {be,type,res,end};}
  if(type!=='FGDM'&&type!=='FGDC')return null;
  const p={at:at+12};if(tag(p.at)!=='Fver')return null;p.at+=4;const fl=varint(buf,p);p.at+=fl;
@@ -117,14 +121,17 @@ function rifx(buf,at=0){const sig=buf.toString('latin1',at,at+4);if(sig!=='RIFX'
   for(let i=0;i<n;i++){const g=2+i*16,d1=be?f.readUInt32BE(g):f.readUInt32LE(g);zlibTypes.push(d1===0xac99e904);}}catch{}
  p.at+=cl;if(tag(p.at)!=='ABMP')return null;p.at+=4;const al=varint(buf,p),aEnd=p.at+al;varint(buf,p);varint(buf,p);
  const map=kit.inflate(buf.subarray(p.at,aEnd)),q={at:0};varint(map,q);varint(map,q);const n=varint(map,q),list=[];
+ if(withIds&&(n>1e6||n*9>map.length-q.at))return null; // 5 varints and tag per entry
  for(let i=0;i<n&&q.at<map.length;i++){const id=varint(map,q);let off=varint(map,q);if(off>=0x80000000)off-=0x100000000;const comp=varint(map,q),raw=varint(map,q),ct=varint(map,q);
   const t=cc(be?map.readUInt32BE(q.at):map.readUInt32LE(q.at));q.at+=4;list.push({id,off,comp,raw,ct,tag:t});}
  p.at=aEnd;if(tag(p.at)!=='FGEI')return null;p.at+=4;varint(buf,p);const ilsBody=p.at,ils=new Map(),byId=new Map(list.map(r=>[r.id,r]));
+ if(withIds&&(list.length!==n||byId.size!==n))return null;
  const ilsRes=byId.get(2);if(ilsRes){try{const s=kit.inflate(buf.subarray(ilsBody,ilsBody+ilsRes.comp)),r={at:0};
   while(r.at<s.length){const id=varint(s,r),e=byId.get(id);if(!e)break;ils.set(id,s.subarray(r.at,r.at+e.comp));r.at+=e.comp;}}catch{}}
- const unpack=(e,d)=>{if(zlibTypes[e.ct]||e.comp!==e.raw){try{return kit.inflate(d);}catch{}}return d;};
+ const unpack=(e,d)=>{if(zlibTypes[e.ct]||e.comp!==e.raw){try{const data=kit.inflate(d);return withIds&&data.length!==e.raw?null:data;}catch{if(withIds)return null;}}return d;};
  for(const e of list){if(e.id===2)continue;const raw=ils.get(e.id)||(e.off>=0&&ilsBody+e.off+e.comp<=buf.length?buf.subarray(ilsBody+e.off,ilsBody+e.off+e.comp):null);if(!raw)continue;
-  res.push({tag:e.tag,data:()=>unpack(e,raw)});}
+  if(withIds&&raw.length!==e.comp)continue;
+  res.push({...(withIds&&{id:e.id}),tag:e.tag,data:()=>unpack(e,raw)});}
  return {be,type,res,end};}
 /* STXT: {u32 header (12), u32 text length, u32 style length}; written big-endian, a little-endian header is accepted too */
 function stxt(d){if(d.length<12)return null;for(const be of [true,false]){const h=be?d.readUInt32BE(0):d.readUInt32LE(0),l=be?d.readUInt32BE(4):d.readUInt32LE(4);if(h>=12&&h<=64&&h+l<=d.length)return d.subarray(h,h+l);}return null;}

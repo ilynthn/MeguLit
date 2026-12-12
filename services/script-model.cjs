@@ -16,6 +16,7 @@ const scriptReaders=new Set([
   'unity-assets','unity-text','aoi','cyberworks','kid','yaneurao','dxlib','rpgpaper','ohrrpgce',
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
+  'gamemaker','clickteam','srpg','xna','director',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
