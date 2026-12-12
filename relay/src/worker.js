@@ -268,6 +268,11 @@ export async function diagnosticsPost(request,env,ip,url,now=new Date(),ctx){
  if(issue)await settle(ctx,trackIssue(env,{id:'diagnostics:'+id,tracker:'diagnostics',issue,name:`${summary.game.title||'未知游戏'} · v${summary.version||'?'}`},now));
  return json({ok:true,id,issueUrl},201);
 }
+/* cron: the contact left with a logs upload goes when its download link expires (expires_at) */
+export async function clearDiagnosticContacts(env,now=new Date()){
+ if(!env.DB)return 0;
+ return (await env.DB.prepare('UPDATE diagnostics SET contact=NULL WHERE contact IS NOT NULL AND expires_at<=?').bind(Math.floor(now.getTime()/1000)).run())?.meta?.changes??0;
+}
 export async function diagnosticsDownload(url,env,ip,now=new Date()){
  if(!await hit(env,'diag-dl',ip,now.getTime()))return fail('RATE_LIMITED',429);
  const id=url.pathname.split('/').pop()||'',exp=Number(url.searchParams.get('exp')),sig=url.searchParams.get('sig')||'';
@@ -385,7 +390,7 @@ export async function scheduled(event,env,ctx){
  /* 2026-11-28 once a day at 05:40 Japan time: the 作品榜 lists (src/charts.js); their covers follow on the half-hourly runs */
  if(event?.cron==='40 20 * * *'){const job=dailyCharts(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
  if(event?.cron==='20 21 * * *'){const job=refreshDaily(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
- if(event?.cron==='*/30 * * * *'){const job=Promise.all([syncYui(env).catch(()=>0),syncPendingFeedback(env).catch(()=>0),syncTrackers(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshRelease(env,'latest').catch(()=>null),cleanupForumImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupContrib(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeFull(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeStats(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshSeedStatsSafe(env,new Date(event?.scheduledTime||Date.now())),mirrorChartImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0)]);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
+ if(event?.cron==='*/30 * * * *'){const job=Promise.all([syncYui(env).catch(()=>0),syncPendingFeedback(env).catch(()=>0),syncTrackers(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshRelease(env,'latest').catch(()=>null),cleanupForumImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupContrib(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),clearDiagnosticContacts(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeFull(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeStats(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshSeedStatsSafe(env,new Date(event?.scheduledTime||Date.now())),mirrorChartImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0)]);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
  const when=new Date(event?.scheduledTime||Date.now());const job=settleDue(env,when).then(async done=>{await cleanupAvatars(env,when).catch(()=>0);return done;});if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
 /* a token rotated while answering any request goes back on that answer, whichever endpoint it was */
 export default {fetch:async(request,env,ctx)=>{const response=await handle(request,env,new Date(),ctx);const token=ROTATED.get(request);if(!token||response.headers.get('x-megulit-token'))return response;const copy=new Response(response.body,response);copy.headers.set('x-megulit-token',token);return copy;},scheduled};

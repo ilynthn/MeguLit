@@ -635,9 +635,12 @@ async function dispatch(request,runtime=null) {
       case 'feedback_context':return require('./feedback.cjs').context(root,db,{current:runtime?.reader?.gameId||null});
       case 'yui_consent_set':return require('./yui.cjs').setEnabled(root,request.enabled);
       /* the feedback window's preview: the very strings it then sends, scrubbed the same way as the upload below */
-      case 'feedback_scrub':{const {scrub}=require('./diagnostics.cjs');return {texts:(Array.isArray(request.texts)?request.texts:[]).slice(0,8).map(t=>scrub(String(t??'').slice(0,2000)))};}
-      case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:require('./diagnostics.cjs').scrub(String(request.text||'')),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
-      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};/* the note (reason, game, Yui's fault line) is scrubbed here too, whatever the page sent; the contact goes in its own field, which the relay keeps out of the public issue */return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:m.game,note:require('./diagnostics.cjs').scrub(String(m.note||'')),contact:String(m.contact||'').slice(0,120)},{root});}
+      case 'feedback_scrub':{const {scrubUser}=require('./diagnostics.cjs');return {texts:(Array.isArray(request.texts)?request.texts:[]).slice(0,8).map(t=>scrubUser(String(t??'').slice(0,2000)))};}
+      case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:String(request.text||''),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
+      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};/* the note is the one the window showed, already scrubbed part by part (feedback_scrub), and is sent as it is: scrubbing the
+         joined note again here could differ from the preview; the relay scrubs it once more with the same line-bound rules. The
+         game title goes into the issue title too, so it is scrubbed here. The contact goes in its own field, kept out of the issue. */
+      return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:{...(m.game||{}),title:require('./diagnostics.cjs').scrubUser(String(m.game?.title||''))},note:String(m.note||''),contact:String(m.contact||'').slice(0,120)},{root});}
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);

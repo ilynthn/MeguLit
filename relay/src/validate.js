@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* E377 pure request validation for the MeguLit relay. No I/O here, so validation/relay.test.cjs can run it in Node. */
 import Content from '../../core/content-word.cjs';
+import Scrub from '../../core/scrub-rules.cjs';
 
 /* Nickname rules — keep in step with services/leaderboard.cjs cleanName (validation/leaderboard.test.cjs checks both). */
 export const BLOCKED=['fuck','shit','bitch','cunt','nigger','nigga','faggot','rape','porn','penis','vagina','asshole','dick','whore','slut','hitler','nazi','傻逼','煞笔','傻b','sb','操你','草你','肏','日你','你妈','尼玛','妈逼','屌','鸡巴','婊子','贱人','强奸','做爱','色情','黄片','习近平','共产党','法轮','台独','死ね','殺す','ちんこ','まんこ','うんこ','セックス','レイプ','きちがい','キチガイ','admin','管理员','官方','megulit','hentai','nsfw','sex','loli','shota','cnm','nmsl','tmd','retard','kys','r18','18禁','成人向','巨乳','爆乳','乳头','裸体','全裸','约炮','卖淫','嫖','淫','骚货','痴汉','中出','av女优','エロ','ロリ','ショタ','おっぱい','パイズリ','中出し','ヘンタイ','変態','废物','垃圾人','去死','脑残','智障','弱智','狗东西','ばか野郎','クソ野郎','消えろ'];
@@ -90,11 +91,22 @@ export function validateAdaptationRecord(record){
 }
 export function validateKeys(list){if(!Array.isArray(list))return null;const keys=[...new Set(list.map(k=>String(k||'').toLowerCase()).filter(k=>HEX64.test(k)))];return keys.length<=LIMITS.keys?keys:null;}
 
+/* 2026-12-12 (#2177) the app before 1.4.40 wrote the contact into the note as a line "联系方式：…"; such lines go to the contact
+   (kept for the maintainers, never in the issue), the rest through the app's scrub rules (core/scrub-rules.cjs). A bare QQ number
+   on that line is no secret to the rules, so the line is taken out whole. */
+export function splitContact(text){
+ const found=[];
+ const rest=String(text??'').split(/\r?\n/).filter(line=>{const m=/^[ \t>*_-]*联系方式[ \t]*[：:][ \t]*(.*)$/.exec(line);if(!m)return true;if(m[1].trim()&&!/^[（(]未留[）)]$/.test(m[1].trim()))found.push(m[1].trim());return false;});
+ return {text:Scrub.scrubText(rest.join('\n').replace(/\n{3,}/g,'\n\n').trim()),contact:found.join(' / ')};
+}
 /* Diagnostics meta (services/diagnostics-upload.cjs in the diagnostics branch). */
 export function validateMeta(meta){
  if(!meta||typeof meta!=='object'||Array.isArray(meta))return {ok:false,error:'INVALID_META'};
  const s=(v,max)=>typeof v==='string'?[...v].filter(ch=>{const c=ch.codePointAt(0);return c===9||c===10||c===13||c>=32&&c!==127;}).join('').slice(0,max):'';
- const value={schema:Number(meta.schema)||1,version:s(meta.version,32),game:{id:s(meta.game?.id,80),title:s(meta.game?.title,200),engine:s(meta.game?.engine,40)},os:s(meta.os,60),size:Number.isSafeInteger(meta.size)?meta.size:null,sha256:HEX64.test(String(meta.sha256||''))?meta.sha256:'',createdAt:s(meta.createdAt,40),note:s(meta.note,2000),contact:s(meta.contact,120).trim()};
+ const value={schema:Number(meta.schema)||1,version:s(meta.version,32),game:{id:s(meta.game?.id,80),title:s(meta.game?.title,200),engine:s(meta.game?.engine,40)},os:s(meta.os,60),size:Number.isSafeInteger(meta.size)?meta.size:null,sha256:HEX64.test(String(meta.sha256||''))?meta.sha256:'',createdAt:s(meta.createdAt,40),note:'',contact:s(meta.contact,120).trim()};
+ const split=splitContact(s(meta.note,2000));value.note=split.text;if(!value.contact)value.contact=split.contact.slice(0,120);
+ /* the title goes into the issue title: the same rules (an app before 1.4.40 sent it unscrubbed) */
+ value.game.title=Scrub.scrubText(value.game.title);
  if(value.version&&!/^\d+\.\d+\.\d+[a-z]?$/.test(value.version))return {ok:false,error:'INVALID_META'};
  return {ok:true,value};
 }

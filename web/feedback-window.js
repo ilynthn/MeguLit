@@ -215,9 +215,10 @@ export const gameNote = game => game?.title ? `[游戏] ${game.title}${game.engi
    which the relay keeps away from the public issue). note: the text the preview showed, already scrubbed by the service */
 export const joinNote = parts => parts.filter(Boolean).join('\n\n').slice(0, 2000);
 export async function report({ api, reason, note: given = null, contact = '', locale = 'zh', version = '', game = null, images = [], fault = null }) {
-  const note = given ?? joinNote([reason, gameNote(game), faultNote(fault)]);
-  let why = '';
+  let note = given, why = '';
   try {
+    /* no preview (the guide's report tab): the parts are scrubbed by the service here, the same way the window's preview does */
+    if (note === null) note = joinNote((await api('feedback_scrub', { texts: [reason, gameNote(game), faultNote(fault)] })).texts);
     const pack = await api('diagnostics_build_all', { version, images: images.map(i => ({ data: i.data })) });
     const result = await api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: String(game?.id || ''), title: String(game?.title || 'MeguLit'), engine: String(game?.engine || '') }, note, contact } });
     if (result?.state === 'uploaded') return { outcome: 'full', ticket: ticketOf(result), url: String(result.issueUrl || '') };
@@ -225,7 +226,7 @@ export async function report({ api, reason, note: given = null, contact = '', lo
   } catch (error) { why = 'build ' + String(error?.message || error || '').slice(0, 120); /* fall through to the text-only report */ }
   /* E423 say why the logs did not go up, so a text-only report can still be diagnosed */
   let text;
-  try { text = await api('feedback_send', { kind: 'feedback', text: `${note}\n\n[日志未上传：${why.trim()}]`, contact, lang: locale, version }); } catch { text = { ok: false }; }
+  try { text = await api('feedback_send', { kind: 'feedback', text: `${note ?? joinNote([reason, gameNote(game), faultNote(fault)])}\n\n[日志未上传：${why.trim()}]`, contact, lang: locale, version }); } catch { text = { ok: false }; }
   return text?.ok ? { outcome: 'text', ticket: ticketOf(text), url: String(text.url || '') } : { outcome: '', ticket: '', url: '' };
 }
 

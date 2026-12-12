@@ -65,7 +65,8 @@ function noteText({problem,version,now,game,fault=null}){
 /* → {path,name,dir,bytes}; errors carry a code only (DESKTOP_NOT_FOUND, EACCES, ENOSPC …), never a path */
 function exportToDesktop(root,db,{problem='',version='',now=new Date(),desktop,build=require('./diagnostics.cjs').buildAll}={}){
  problem=String(problem||'').trim().slice(0,1000);if(!problem)throw Error('PROBLEM_REQUIRED');
- const scrub=require('./diagnostics.cjs').scrub;problem=scrub(problem);
+ /* what the reader typed: scrubbed without replacing this PC's user name alone (diagnostics.cjs scrubUser) */
+ problem=require('./diagnostics.cjs').scrubUser(problem);
  const dir=desktop||desktopDir(),game=recentGame(db,now);let pack,fault=null;try{fault=require('./yui.cjs').latest(root,{now:now.getTime()});}catch{}
  try{pack=build(root,db,{version,now,extra:[{name:NOTE_FILE,data:noteText({problem,version,now,game,fault})}]});}catch(error){throw Error('LOG_BUILD_FAILED '+String(error?.code||error?.message||'').slice(0,80));}
  const name=fileName({problem,version,now,dir}),file=path.join(dir,name),temporary=file+'.tmp';

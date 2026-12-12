@@ -7,7 +7,7 @@
 import {settle, trackIssue, nameKey, repoFor} from './issue-trackers.js';
 /* the app's own scrub rules (services/diagnostics.cjs uses the same file), so a form never puts a path, account, e-mail, QQ
    number, token, share or passcode into a public issue */
-import Scrub from '../../core/scrub-rules.cjs';
+import {splitContact} from './validate.js';
 
 export const FEEDBACK_KINDS = { game: { tag: '想玩', label: 'game-request' }, feedback: { tag: '反馈', label: 'website-feedback' } };
 const LANGS = new Set(['zh', 'ja', 'en']);
@@ -20,9 +20,9 @@ export function validateFeedback(body) {
   if (clean(body.website, 200)) return { ok: false, error: 'REJECTED' };              // honeypot
   const kind = String(body.kind || '');
   if (!FEEDBACK_KINDS[kind]) return { ok: false, error: 'INVALID_KIND' };
-  const text = Scrub.scrubText(clean(body.text, kind === 'game' ? 256 : 2000));
+  const split = splitContact(clean(body.text, kind === 'game' ? 256 : 2000)), text = split.text;
   if (!text) return { ok: false, error: 'EMPTY' };
-  const contact = clean(body.contact, 120);
+  const contact = clean(body.contact, 120) || split.contact.slice(0, 120);
   const lang = LANGS.has(body.lang) ? body.lang : 'zh';
   const page = clean(body.page, 120).replace(/[^\w\/#.-]/g, '');
   return { ok: true, value: { kind, text, contact, lang, page } };

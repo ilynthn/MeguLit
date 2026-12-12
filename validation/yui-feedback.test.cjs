@@ -249,7 +249,7 @@ test('C: only a public download site game-acquire knows, or a protocol, is named
   try { assert.equal(Y.downloadFailure(root, { reasonCode: 'network', stage: 'downloading', site: 'http://bob-pc:5005' }).site, 'private'); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('D: the bridge scrubs the note before the upload and sends the contact apart', async t => {
+test('D: the upload sends the note the preview showed, the contact apart, and a scrubbed game title', async t => {
   const root = fresh(t);
   process.env.MEGULIT_ROOT = root; t.after(() => { delete process.env.MEGULIT_ROOT; });
   const dir = path.join(root, 'data/diagnostics'); fs.mkdirSync(dir, { recursive: true });
@@ -258,14 +258,15 @@ test('D: the bridge scrubs the note before the upload and sends the contact apar
   t.mock.method(up, 'upload', async (zip, meta) => { seen.push(meta); return { state: 'uploaded', issueUrl: 'https://github.com/o/r/issues/1', id: 'x' }; });
   const { dispatch } = require('../services/bridge.cjs');
   const user = process.env.USERNAME || os.userInfo().username;
-  const note = `卡在 C:\\Users\\${user}\\Games\\x 和 \\\\NAS-HOME\\share smb://bob:pw@nas QQ 12345678`;
-  await dispatch({ action: 'diagnostics_upload', path: file, meta: { version: '9.9.9', game: { title: 'Example' }, note, contact: 'QQ 12345678' } });
-  assert.equal(seen.length, 1);
-  for (const secret of [`\\Users\\${user}\\`, 'NAS-HOME', 'bob:pw', '12345678']) assert.ok(!seen[0].note.includes(secret), secret + ': ' + seen[0].note);
+  const { texts } = await dispatch({ action: 'feedback_scrub', texts: [`卡在 C:\\Users\\${user}\\Games\\x 和 \\\\NAS-HOME\\share smb://bob:pw@nas QQ 12345678`, '[游戏] X'] });
+  for (const secret of [`\\Users\\${user}\\`, 'NAS-HOME', 'bob:pw', '12345678']) assert.ok(!texts[0].includes(secret), secret + ': ' + texts[0]);
+  const note = texts.join('\n\n');
+  await dispatch({ action: 'diagnostics_upload', path: file, meta: { version: '9.9.9', game: { title: 'Example smb://bob:pw@nas \\\\NAS-HOME\\g' }, note, contact: 'QQ 12345678' } });
+  assert.equal(seen[0].note, note, 'the note goes out as the preview showed it');
   assert.equal(seen[0].contact, 'QQ 12345678', 'the contact goes to the relay in its own field');
-  const { texts } = await dispatch({ action: 'feedback_scrub', texts: [note] });
-  assert.equal(texts[0], seen[0].note, 'the preview shows the very text the upload sends');
   assert.equal(up.requestMeta(Buffer.from('PK'), { contact: 'QQ 1' }).contact, 'QQ 1');
+  /* review 2 item 4: the title becomes the issue title, so it is scrubbed like the preview's game line */
+  assert.equal(seen[0].game.title, 'Example smb://<user>@nas <unc>');
 });
 test('D: the relay keeps the contact out of the public issue', async () => {
   const { validateMeta, issueBody } = await import('../relay/src/validate.js');
@@ -278,18 +279,27 @@ test('D: the relay keeps the contact out of the public issue', async () => {
   assert.doesNotMatch(feedbackIssue({ kind: 'feedback', text: 'x', contact: 'QQ 12345678', lang: 'zh', page: 'app/1.4.40' }).body, /12345678/, 'the text-only report from the app too');
 });
 
-test('E: a 429 or 5xx ends the round; Yui has its own relay quota', async t => {
-  for (const status of [429, 503]) {
-    const root = fresh(t), Y = yui(), now = Date.now();
+test('E: a 429 ends the round at once; a 5xx tries the next relay and only all of them failing ends it; Yui has its own relay quota', async t => {
+  const three = (root, Y, now) => {
     grant(root, now - 60000);
     Y.record(root, { type: 'game-crashed', previous: 'launch-window-wait', ms: 10, reasonCode: 'A' }, { now: now - 3000 });
     Y.record(root, { type: 'game-no-text', previous: 'game-running', ms: 70000, reasonCode: 'B' }, { now: now - 2000 });
     Y.record(root, { type: 'download-network', previous: 'download-downloading', ms: 5, reasonCode: 'network' }, { now: now - 1000 });
+  };
+  const urls = ['https://cn.relay.invalid/api/yui', 'https://relay.invalid/api/yui'];
+  for (const [label, answer, expected] of [['429', () => 429, 1], ['all 5xx', () => 503, 2]]) {
+    const root = fresh(t), Y = yui(), now = Date.now(); three(root, Y, now);
     let requests = 0;
-    await Y.flush(root, { urls: ['https://relay.invalid/api/yui', 'https://relay2.invalid/api/yui'], now, fetcher: async () => { requests++; return { ok: false, status, json: async () => ({ ok: false, error: 'RATE_LIMITED' }) }; } });
-    assert.equal(requests, 1, status + ': one request, then the round stops');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'logs/yui-outbox.json'), 'utf8')).pending.length, 3, 'nothing is lost');
+    await Y.flush(root, { urls, now, fetcher: async () => { requests++; const status = answer(); return { ok: false, status, json: async () => ({ ok: false }) }; } });
+    assert.equal(requests, expected, label + ': then the round stops');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'logs/yui-outbox.json'), 'utf8')).pending.length, 3, label + ': nothing is lost');
   }
+  /* review 2 item 1: the CN relay answers 502 for good; the other one still takes every report */
+  const root = fresh(t), Y = yui(), now = Date.now(); three(root, Y, now);
+  const hits = [];
+  await Y.flush(root, { urls, now, fetcher: async url => { hits.push(url); const ok = !url.includes('cn.'); return { ok, status: ok ? 200 : 502, json: async () => ({ ok }) }; } });
+  assert.equal(hits.filter(u => !u.includes('cn.')).length, 3, 'every report reached the working relay');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'logs/yui-outbox.json'), 'utf8')).pending.length, 0);
   const { yuiPost } = await import('../relay/src/yui.js'), kinds = [];
   await yuiPost({}, {}, { readJSON: async () => ({ error: 'X' }), fail: () => false, json: v => v, hit: async (env, kind) => { kinds.push(kind); return true; } }, 'ip', new Date());
   assert.deepEqual(kinds, ['yui'], 'not the logs upload\'s diag bucket');
@@ -310,4 +320,79 @@ test('megulit.com feedback: the contact is kept apart and the text goes through 
     assert.match(issue.body, /联系方式：已留，由 relay 单独保存，仅维护者可见/);
   }
   assert.equal(diag.scrubSecrets, rules.scrubSecrets, 'the app\'s scrub uses the shared rules, not a copy');
+});
+
+/* ---- second review of #2177 (items 2–9; item 1 is in E above): each fails on 00e6beeee ---- */
+const plain = text => require('../core/scrub-rules.cjs').scrubText(text);
+test('review 2 item 2: a network share right after Chinese text or full-width punctuation is removed', () => {
+  assert.equal(plain('路径：\\\\NAS-HOME\\games\\x'), '路径：<unc>');
+  assert.equal(plain('游戏在\\\\NAS-HOME\\games'), '游戏在<unc>');
+  assert.equal(plain('"C:\\\\Users\\\\x\\\\y" "%USERPROFILE%\\\\Desktop"'), '"C:\\\\Users\\\\<user>\\\\y" "%USERPROFILE%\\\\Desktop"', 'not a share');
+});
+test('review 2 item 3: the relay takes an old app\'s "联系方式：" line out of the note and the text, and scrubs the rest', async () => {
+  const { validateMeta, issueBody } = await import('../relay/src/validate.js');
+  const { validateFeedback, feedbackIssue } = await import('../relay/src/feedback.js');
+  /* web/feedback-ui.js in v1.4.39: [reason, game, 联系方式：…].join('\n\n') */
+  const old = '游戏打不开 C:\\Users\\alice\\x\n\n[游戏] X\n\n联系方式：12345678';
+  const meta = validateMeta({ version: '1.4.39', game: { title: 'X' }, note: old }).value;
+  assert.equal(meta.contact, '12345678');
+  assert.equal(meta.note, '游戏打不开 C:\\Users\\<user>\\x\n\n[游戏] X');
+  assert.doesNotMatch(issueBody(meta, 'https://relay.invalid/d', 30), /12345678|alice/);
+  const text = validateFeedback({ kind: 'feedback', text: old + '\n\n[日志未上传：upload failed]', contact: '', lang: 'zh', page: 'app/1.4.39' }).value;
+  assert.equal(text.contact, '12345678');
+  assert.doesNotMatch(feedbackIssue(text).body, /12345678|alice/);
+});
+test('review 2 item 4: the relay scrubs the game title of an upload too', async () => {
+  const { validateMeta, issueBody } = await import('../relay/src/validate.js');
+  const meta = validateMeta({ version: '1.4.39', game: { title: 'X C:\\Users\\alice\\g smb://bob:pw@nas' }, note: 'n' }).value;
+  assert.equal(meta.game.title, 'X C:\\Users\\<user>\\g smb://<user>@nas');
+  assert.doesNotMatch(issueBody(meta, 'https://relay.invalid/d', 30), /alice|bob:pw/);
+});
+test('review 2 item 5: what the relay puts in the issue is the preview word for word, even after "token:"', async t => {
+  const { dispatch } = require('../services/bridge.cjs');
+  const { validateMeta } = await import('../relay/src/validate.js');
+  const { texts } = await dispatch({ action: 'feedback_scrub', texts: ['弹出 token:', '[游戏] 千恋＊万花', '[Yui] download-network · 站点 private'] });
+  assert.equal(texts[1], '[游戏] 千恋＊万花');
+  const note = texts.join('\n\n');
+  assert.equal(validateMeta({ note }).value.note, note);
+  assert.equal(plain('token:\n\n[游戏] 千恋＊万花'), 'token:\n\n[游戏] 千恋＊万花', 'no rule reaches over a line break');
+});
+test('review 2 item 6: the AList sign parameter is removed', () => {
+  assert.equal(plain('https://alist.example.com/d/a.7z?sign=AbC123=:0&x=1'), 'https://alist.example.com/d/a.7z?sign=<secret>&x=1');
+});
+test('review 2 item 7: placeholder words and non-ASCII values are no secrets', () => {
+  for (const kept of ['token: expired', 'cookie: none', 'password: 不对', 'secret=null', 'token=undefined', 'cookie: missing', 'token: invalid', 'sig=true', 'password=false'])
+    assert.equal(plain(kept), kept);
+  assert.equal(plain('token: abc123'), 'token: <secret>');
+  assert.equal(plain('token=expiredabc'), 'token=<secret>', 'a word only when it is the whole value');
+});
+test('review 2 item 8: this PC\'s user name alone is replaced in logs, never in what a person typed or a game title', async t => {
+  const diag = require('../services/diagnostics.cjs'), who = { user: 'rance', profile: 'C:\\Users\\rance', names: [] };
+  assert.equal(diag.scrubUser('Rance X 很好玩，装在 C:\\Users\\rance\\Games', who), 'Rance X 很好玩，装在 %USERPROFILE%\\Games');
+  assert.match(diag.scrub('user rance logged in', who), /<user>/, 'logs still lose the user name');
+  const saved = { USERNAME: process.env.USERNAME, USERPROFILE: process.env.USERPROFILE };
+  Object.assign(process.env, { USERNAME: 'rance', USERPROFILE: 'C:\\Users\\rance' });
+  t.after(() => Object.assign(process.env, saved));
+  const { dispatch } = require('../services/bridge.cjs');
+  assert.deepEqual((await dispatch({ action: 'feedback_scrub', texts: ['Rance X 打不开', '[游戏] Rance X'] })).texts, ['Rance X 打不开', '[游戏] Rance X']);
+  const root = fresh(t), Y = yui();
+  assert.equal(Y.record(root, { type: 'game-crashed', previous: 'launch-window-wait', ms: 1, game: { title: 'Rance X' } }).game.title, 'Rance X');
+  const db = new DatabaseSync(':memory:'); t.after(() => db.close());
+  db.exec('CREATE TABLE games(id TEXT,title TEXT,library TEXT,original TEXT,last_launched_at INTEGER,removed_at INTEGER)');
+  db.prepare('INSERT INTO games VALUES(?,?,?,?,?,?)').run('1', 'Rance X', '{}', '', 1, null);
+  const all = diag.collectAll(root, db, { who, extra: [{ name: '问题说明.txt', data: '问题：Rance X 打不开' }] });
+  assert.match(all.files.find(f => f.name === 'info.json').data, /"title": "Rance X"/);
+  assert.match(all.files.find(f => f.name === '问题说明.txt').data, /Rance X 打不开/);
+});
+test('review 2 item 9: the contact of an upload goes when its download link expires', async () => {
+  const { clearDiagnosticContacts } = await import('../relay/src/worker.js');
+  const sql = new DatabaseSync(':memory:');
+  for (const name of ['0001_init.sql', '0049_diagnostics_contact.sql']) sql.exec(fs.readFileSync(path.join(__dirname, '../relay/migrations', name), 'utf8'));
+  const env = { DB: { prepare: q => ({ bind: (...v) => ({ run: () => { const r = sql.prepare(q).run(...v); return { meta: { changes: Number(r.changes) } }; } }) }) } };
+  const insert = sql.prepare('INSERT INTO diagnostics(id,object_key,issue_url,ip_hash,size,sha256,created_at,expires_at,contact) VALUES(?,?,?,?,?,?,?,?,?)');
+  insert.run('old', 'k1', '', 'h', 1, 's', 1000, 2000, 'QQ 1'); insert.run('new', 'k2', '', 'h', 1, 's', 1000, 9e9, 'QQ 2');
+  assert.equal(await clearDiagnosticContacts(env, new Date(3000 * 1000)), 1);
+  assert.deepEqual(sql.prepare('SELECT id,contact FROM diagnostics ORDER BY id').all().map(r => ({ ...r })), [{ id: 'new', contact: 'QQ 2' }, { id: 'old', contact: null }]);
+  assert.match(fs.readFileSync(path.join(__dirname, '../relay/src/worker.js'), 'utf8'), /clearDiagnosticContacts\(env,new Date\(event\?\.scheduledTime/, 'on the half-hourly cron');
+  sql.close();
 });
