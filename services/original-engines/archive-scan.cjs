@@ -178,12 +178,32 @@ const slgOpening=b=>b.length>=5&&SLG_OPEN.some(o=>o.every((v,i)=>b[i]===v));
 function slgDecrypt(b,keys=SLG_KEYS){if(slgOpening(b))return b;for(const k of keys){const d=kit.xorStream(b,kit.msvcRand(k));if(slgOpening(d))return d;}return null;}
 function slgParse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf);const d=slgDecrypt(b);return d?{lines:kit.decodeRuns(d),anchors:[]}:parse(b);}
 
+// Restrict compatibility scans to the two historical resource layouts.
+// Prefer the typed scenes as a group. Only try the old decoder when none
+// of them produce text, and keep its original member bytes for later use.
+function scriptContainer(def,legacyName,match){
+ const inner=require('./inner-scripts.cjs'),typed=inner.engine(def);
+ const legacy=scanEngine({...def,name:legacyName,list(file){
+  const all=def.list(file);
+  if(!all||!match(file,all))return null;
+  return all.filter(e=>inner.eligible(e)&&!/\.(?:awb|acb|hca|usm|bik|mkv|mpg|aac|wma|json|ini|xml|cfg)$/i.test(e.name));
+ }});
+ function scenes(dir){
+  const primary=typed.scenes(dir);
+  const old=legacy.scenes(dir);
+  if(!old.length||primary.some(s=>{try{return s.parse().lines.length>0;}catch{return false;}}))return primary;
+  return old.map(s=>({...s,parse:()=>legacy.parse(s.read()),parseReplacement:legacy.parse}));
+ }
+ const sources=dir=>[...new Set([...typed.sources(dir),...legacy.sources(dir)])];
+ return {...typed,scenes,sources};
+}
+const scxPack=(file,entries)=>path.basename(path.dirname(file)).toLowerCase()==='data'&&entries.some(e=>/\.scx$/i.test(e.name));
 const SLG_SD=/\.sd$/i;
 const ENGINES={
  /* E700 CRI CPK (ゆのはな and other CRIWARE titles): files read through cri-cpk.cjs, then routed by inner script type */
- cpk:require('./inner-scripts.cjs').engine({id:'cpk',hint:'*.cpk（CRI CPK）',name:/\.cpk$/i,magic:'CPK ',subs:['','data','data/win','Data','pack'],list:f=>require('./cri-cpk.cjs').list(f),read:(f,e)=>require('./cri-cpk.cjs').read(f,e)}),
+ cpk:scriptContainer({id:'cpk',hint:'*.cpk（CRI CPK）',name:/\.cpk$/i,magic:'CPK ',subs:['','data','data/win','Data','pack'],list:f=>require('./cri-cpk.cjs').list(f),read:(f,e)=>require('./cri-cpk.cjs').read(f,e)},/^script\.cpk$/i,scxPack),
  /* E700 Enigma Virtual Box container under any extension (APOLLOCRISIS: einsteinAP.cpk starts "EVB "): route its virtual scripts by type */
- evbox:require('./inner-scripts.cjs').engine({id:'evbox',hint:'*.cpk / *.exe（Enigma Virtual Box）',name:/\.(cpk|dat|bin|pak|exe)$/i,magic:'EVB ',list:f=>{const t=require('./evb.cjs').list(f);return t?t.files.map(e=>({...e,name:e.path.join('/'),size:e.original})):null;},read:(f,e)=>require('./evb.cjs').read(f,e)}),
+ evbox:scriptContainer({id:'evbox',hint:'*.cpk / *.exe（Enigma Virtual Box）',name:/\.(cpk|dat|bin|pak|exe)$/i,magic:'EVB ',list:f=>{const t=require('./evb.cjs').list(f);return t?t.files.map(e=>({...e,name:e.path.join('/'),size:e.original})):null;},read:(f,e)=>require('./evb.cjs').read(f,e)},/^einsteinAP\.cpk$/i,()=>true),
  ism:scanEngine({id:'ism',hint:'*.isa',name:/\.isa$/i,magic:'ISM ',list:ismList}),
  glib2:scanEngine({id:'glib2',hint:'*.g2 / *.stx',name:/\.(g2|stx)$/i,list:g2List,read:g2Read}),
  cyberworks:scanEngine({id:'cyberworks',hint:'Arc0x.dat',name:/\.(dat|app)$/i,find:cwFind,list:cwList,read:cwRead}),

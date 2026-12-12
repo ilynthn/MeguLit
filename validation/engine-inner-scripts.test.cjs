@@ -29,6 +29,8 @@ for(const id of ['evbox','cpk'])test(id+' routes inner scenarios and discards UI
  assert.deepEqual(result.flatMap(s=>s.lines),['「朝ですよ」','おはよう！']);
  assert.deepEqual(result.map(s=>s.who),[['花'],['花']]);
  assert.deepEqual(reads,['dialog/01.ks','dialog/02.dtl']);
+ const patched=sc.read(id,dir,new Map([['dialog/02.dtl',Buffer.from('小花: 早上好！')]]));
+ assert.deepEqual(patched.map(s=>[s.patched,s.lines]),[[false,['「朝ですよ」']],[true,['早上好！']]]);
  for(const s of sc.ENGINES[id].scenes(dir))assert.equal(s.read().toString(),data.get(s.name));
 });
 
@@ -68,3 +70,45 @@ for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' refreshes its real 
  fs.writeFileSync(file,pack('intro.ogg',data));fs.utimesSync(file,100,100);
  assert.equal(sc.readable(id,dir),false);
 });
+
+test('EVB overrides and archive entries keep their own script grammar and Chinese lines',t=>{
+ const dir=folder(t),file=path.join(dir,'patch.cpk'),eng=sc.ENGINES.evbox;
+ for(const [name,raw,translated] of [
+  ['intro.dtl','花: おはよう！','小花: 早上好！'],
+  ['intro.txt','おはよう！','早上好！']
+ ]){
+  fs.writeFileSync(file,evbox(name,Buffer.from(raw)));
+  const [s]=sc.read('evbox',dir,new Map([[name,Buffer.from(translated)]]));
+  assert.equal(s.patched,true);
+  assert.deepEqual(s.lines,['早上好！']);
+  if(name.endsWith('.dtl'))assert.deepEqual(s.who,['小花']);
+  const patch=folder(t),translatedFile=path.join(patch,'translated.cpk');
+  fs.writeFileSync(translatedFile,evbox(name,Buffer.from(translated)));
+  const ot=require('../services/original-text.cjs');
+  const built=ot.buildPatch({runtime:{engine:'evbox',file:dir}},translatedFile);
+  assert.equal(built.patched,1);
+  assert.deepEqual(built.script.lines,['早上好！']);
+  const [entry]=eng.archiveEntries(file);
+  assert.deepEqual(entry.parse().lines,['おはよう！']);
+  const [bad]=sc.read('evbox',dir,new Map([[name,Buffer.alloc(0)]]));
+  assert.deepEqual([bad.patched,bad.lines],[false,['おはよう！']]);
+ }
+});
+for(const [id,pack,archive,member] of [['cpk',cpk,'data/script.cpk','intro.scx'],['evbox',evbox,'einsteinAP.cpk','intro.bin']]){
+ test(id+' limits the old scanner to legacy layouts with no readable typed scene',t=>{
+  const dir=folder(t),file=path.join(dir,archive),raw=Buffer.from('今日はよく晴れていますね。');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const other=path.join(dir,'other.cpk');
+  fs.writeFileSync(other,pack(member,raw));
+  assert.equal(sc.readable(id,dir),false);
+  fs.writeFileSync(file,pack(member,raw));
+  assert.deepEqual(sc.read(id,dir).flatMap(s=>s.lines),[raw.toString()]);
+  assert.ok(sc.ENGINES[id].sources(dir).includes(file));
+  fs.writeFileSync(other,pack('intro.dtl',Buffer.from('花: また明日！')));
+  assert.deepEqual(sc.read(id,dir).flatMap(s=>s.lines),['また明日！']);
+  fs.writeFileSync(other,pack('intro.dtl',Buffer.from('[wait time="2"]')));
+  assert.deepEqual(sc.read(id,dir).flatMap(s=>s.lines),[raw.toString()]);
+  fs.writeFileSync(file,pack('menu.bin',raw));
+  assert.equal(sc.readable(id,dir),false);
+ });
+}

@@ -418,3 +418,24 @@ test('NeXAS validates a VER script without a BIN suffix and keeps raw voice and 
  assert.deepEqual(scenes.ENGINES.nexas.scenes(dir)[0].read(),body);
  assert.equal(scenes.unsupportedReason(dir),null);
 });
+
+test('NeXAS caches extensionless discovery, invalidates on replacement and rejects a whole over-budget set',t=>{
+ const dir=tmp(t),body=F.nexasBin(['今日はいい天気だ。'],{layout:'ver'});
+ const file=path.join(dir,'update.pac'),pack=files=>F.nexasPac(files,{index:'old',type:0});
+ F.writeTree(dir,{'Script.pac':pack({'start.bin':body}),'update.pac':pack({first:body})});
+ const read=kit.readAt;
+ let payloads=0;
+ t.mock.method(kit,'readAt',(f,at,n)=>{if(f===file&&n===body.length)payloads++;return read(f,at,n);});
+ const eng=scenes.ENGINES.nexas;
+ assert.equal(eng.scenes(dir).length,2);
+ eng.sources(dir);eng.scenes(dir);assert.equal(payloads,1);
+ fs.writeFileSync(file,pack({other:body}));fs.utimesSync(file,100,100);
+ assert.ok(eng.scenes(dir).some(s=>s.name==='other'));assert.equal(payloads,2);
+ const many=Object.fromEntries(Array.from({length:4097},(_,i)=>['s'+i,body]));
+ fs.writeFileSync(file,pack(many));
+ assert.equal(scenes.readable('nexas',dir),false);
+ assert.equal(eng.unsupported(dir),'NEXAS_SCRIPT_BUDGET');
+ assert.equal(scenes.unsupportedReason(dir)?.code,'NEXAS_SCRIPT_BUDGET');
+ fs.writeFileSync(file,pack({valid:body}));
+ assert.equal(eng.scenes(dir).length,2);
+});

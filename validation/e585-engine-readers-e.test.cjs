@@ -253,3 +253,9 @@ test('Tmr-Hiro compares SRP and extensionless TextScript and rejects incomplete 
  fs.unlinkSync(file);fs.mkdirSync(path.join(dir,'TextScript'));
  fs.writeFileSync(path.join(dir,'TextScript','s01'),text);assert.deepEqual(read(),lines);
 });
+
+test('TextScript excludes only UI names, not scenario names starting with UI or system',t=>{
+ const dir=tmp(t),b=F.sjis('おはよう。'),text=Buffer.concat([Buffer.of(b.length,0),b]);
+ fs.writeFileSync(path.join(dir,'srp.pac'),F.tmrPac({ui:text,menu:text,system:text,uiharu01:text,system_ev:text},{swap:false}));
+ assert.deepEqual(tmr.engine.scenes(dir).map(s=>s.name).sort(),['system_ev','uiharu01']);
+});

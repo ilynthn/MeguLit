@@ -43,6 +43,10 @@ for(const [id,fixture] of Object.entries({a98sys:adpack,fc01:mrg,fweditor:flt,gs
   for(const [n,b] of Object.entries(files))fs.writeFileSync(path.join(dir,n),b);
   assert.equal(sc.detect(dir),id);
   assert.deepEqual(sc.read(id,dir).flatMap(s=>s.lines),[body.toString()]);
+  const member=sc.ENGINES[id].scenes(dir)[0].name.toLowerCase();
+  const [translated]=sc.read(id,dir,new Map([[member,Buffer.from('「今天天气很好」')]]));
+  assert.equal(translated.patched,true);
+  assert.deepEqual(translated.lines,['「今天天气很好」']);
   const first=path.join(dir,Object.keys(files)[0]),before=sc.fingerprint(id,dir);
   fs.truncateSync(first,11);
   assert.notEqual(sc.fingerprint(id,dir),before);

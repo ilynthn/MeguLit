@@ -53,8 +53,11 @@ function parse(bytes){
  let message=null,block=[];
  function flush(){
   if(!block.length)return;
-  if(!message||message.target==='textMain'){
-   lines.push(block.join('\n'));
+  // Runtime names are not known to the offline reader. Keep the original
+  // commands in read(), and drop unresolved references only in this projection.
+  const text=block.join('\n').replace(/\$\{[A-Za-z_]\w*\}/g,'');
+  if(text.trim()&&(!message||message.target==='textMain')){
+   lines.push(text);
    const label=message?.label;
    who.push(typeof label==='string'&&!label.includes('${')?label:'');
    voices.push(voice.clean(message?.voiceFile));

@@ -17,7 +17,7 @@ const OP_CHOICE=0x00140010,OP_HEADER=0x00140050,OP_MSG=0x00150050;
 
 // TextScript has no magic or opcodes. Require a scenario location, exact
 // record boundaries and strict CP932. Retain lengths and inline tags in read().
-const scenario=/^(?!(?:menu|sys(?:tem)?|ui|config|title|settings?|readme))[^./\\]+$/i;
+const scenario=/^(?!(?:menu|sys(?:tem)?|ui|config|title|settings?|readme)$)[^./\\]+$/i;
 const sjis=new TextDecoder('shift_jis',{fatal:true});
 function textScript(buf){
  const lines=[];

@@ -232,3 +232,11 @@ test('PAZ probe distinguishes absent, truncated, unknown scheme, non-Japanese an
  assert.deepEqual(probe(),['PAZ_UNKNOWN_SCHEME','decrypt-failed']);
  fs.renameSync(file,path.join(dir,'sys.paz'));assert.deepEqual(probe(),['PAZ_MISSING_SCRIPT','no-script']);
 });
+
+test('PAZ a single English phrase cannot silence a short scene or a two-word speaker',()=>{
+ const rows=['.message\t1\t\t\tOK!','.message\t2\t\t\tGood morning.','.message\t3\t\tMr Smith\tAh!'];
+ assert.deepEqual(paz.parse(Buffer.from(rows.join('\n'))).lines,['OK!','Good morning.','Mr Smith','Ah!']);
+ const mixed=require('../services/original-engines/kit.cjs').encodeSjis([rows[1],'.message\t4\t\t\t沈黙','.message\t5\t\t\t「……」'].join('\n'));
+ assert.deepEqual(paz.parse(mixed).lines,['Good morning.','沈黙','「……」']);
+ assert.deepEqual(paz.parse(Buffer.from(rows[2])).lines,['Mr Smith','Ah!']);
+});

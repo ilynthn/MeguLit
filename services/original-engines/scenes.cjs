@@ -1024,7 +1024,21 @@ function detect(dir,executable){if(readable('adapter-pack',dir))return 'adapter-
  for(const id of Object.keys(ENGINES)){if(id==='adapter-pack'||hint.includes(id)||!acceptsExecutable(id,executable))continue;if(id==='garbro'&&ownCx(dir))continue;if(readable(id,dir))return id;}return null;}
 function read(id,dir,overlay){const engine=ENGINES[id];
  // E449 a release's Chinese column gets the filled translations of the lines it leaves empty (fill.cjs).
- const list=engine.scenes(dir).map(s=>{const replaced=overlay?.get(s.name.toLowerCase());let parsed={lines:[],anchors:[]};try{parsed=replaced?engine.parse(replaced):(s.parse?s.parse():engine.parse(s.read()));}catch{}return fill.scene({name:s.name,...parsed,patched:!!replaced});});
+ const list=engine.scenes(dir).map(s=>{
+  const replaced=overlay?.get(s.name.toLowerCase());
+  const original=()=>s.parse?s.parse():engine.parse(s.read());
+  let parsed={lines:[],anchors:[]},patched=!!replaced;
+  if(replaced&&s.parseReplacement){
+   try{parsed=s.parseReplacement(replaced);}catch{}
+   if(!parsed.lines.length){
+    patched=false;
+    try{parsed=original();}catch{}
+   }
+  }else{
+   try{parsed=replaced?engine.parse(replaced):original();}catch{}
+  }
+  return fill.scene({name:s.name,...parsed,patched});
+ });
  return engine.annotate?engine.annotate(dir,list):list;}
 function fingerprint(id,dir){
  // Rebuild multilingual KiriKiri indexes that omitted captions in tag arguments.

@@ -41,3 +41,12 @@ test('AIR rejects a truncated directory and a WAS file without a scene label',t=
  fs.writeFileSync(f,pack([['start.was',story]]).subarray(0,-3));
  assert.equal(scenes.readable('air-was',dir),false);
 });
+
+test('WAS hides unresolved name references only in display text, preserving voice alignment and raw commands',t=>{
+ const raw='__start\n@@message{"target":"textMain","label":"${HeroineName}","voiceFile":"v1.mp3"}\n\t「${HeroineName}さん、おはよう！」\n@@message{"target":"textMain","voiceFile":"v2.mp3"}\n\t${HeroineName}\n__next\n\t今日は晴れだ。';
+ const dir=game(t,[['intro.was',raw]]);
+ const [scene]=scenes.read('air-was',dir);
+ assert.deepEqual(scene.lines,['「さん、おはよう！」','今日は晴れだ。']);
+ assert.deepEqual(scene.voices,['v1',null]);
+ assert.equal(scenes.ENGINES['air-was'].scenes(dir)[0].read().toString(),raw);
+});
