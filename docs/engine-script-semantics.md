@@ -35,7 +35,7 @@
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|△|△|△|△|✓|✓|△|△|Arg1、Voice/WaitSound、PageCtrl、WindowType、Init/Show/HideMessageWindow、Selection、CharaSetting、TMP、hookSourceRead，unity-framework-fields、unity-branch-controls、utage-semantic-replay|
 |RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、演员/变量、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、MV SV_PLAY_VOICE、气泡、KRD_Ruby、TKM_ChoiceList、kz_PictureChoices、YEP 名牌、字形和停顿，engine-rpg-plugins、rpg-plugin-fields 和两部实物，配音与气泡仅夹具|
 |RPG Maker VX/XP `rgss`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，VX Ace 的 Scripts.rvdata2 中 Main 之前注册 YEA-MessageSystem，NC/N5、AF、FZ/FB/FI/FR、W。事件及 rgss-message 压缩和散装夹具|
-|Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
+|Visual Novel Maker `vnmaker`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|✓|—|△|✓|✓|△|—|✓|vnmaker-rows，GS.dataCache/ShowMessage、MessageSettings、RT、SetTargetMessage、ShowChoices，42 场景加 2 公共事件，268 条正文。MZ 的 101/401、102/402 另见事件|
 |`wolf`|✓|△|✓|—|△|—|—|△|△|✓|—|△|△|△|△|✓|✓|—|—|3.739 的 101/102、401、499、头像、r、c/f、fR/cR、mx/ax、C/L/R、sp、i/img、se、cself 和数据库变量，wolf-message 和 5 个示例文件。rpg-engines 验证旧版索引头像及空选项编号，旧版目标未证|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|✓|△|✓|✓|—|✓|PS2A 的 2152 文本窗、2153 等待、2136 历史、2212/2217 按钮与调用点 403 分派，cmvs-runtime 和 ハピメア（幸福噩梦）体验版。固定 215d/2143/2146/214f 矩形、字号、色与光标只验证夹具，PSS0 限原有名文声|

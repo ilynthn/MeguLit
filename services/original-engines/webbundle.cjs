@@ -328,14 +328,23 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
 for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
  const engine=engines[id];
  if(id==='renjs')engine.semanticVersion='renjs-2-interrupt';
- engine.semanticSources=dir=>{
-  const es=entries(dir,false,id==='renjs'),profile=PROFILES[id];
+ const nativeProject=options=>id==='vnmaker'&&options?.fields===true&&!options.live;
+ engine.semanticSources=(dir,root,options)=>{
+  const es=entries(dir,false,id==='renjs'||nativeProject(options)),profile=PROFILES[id];
+  if(nativeProject(options)){
+   const native=require('./vnmaker-rows.cjs'),list=native.projects(es);
+   if(list.length)return native.sources(list);
+  }
   if(!profile.detect(es))return [];
   const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
   return [...new Set(used.map(e=>e.from||e.name))];
  };
- engine.semanticScenes=dir=>{
-  const scenes=scenesOf(id,dir,true,id==='renjs');
+ engine.semanticScenes=(dir,root,options)=>{
+  if(nativeProject(options)){
+   const native=require('./vnmaker-rows.cjs'),list=native.projects(entries(dir,false,true));
+   if(list.length)return native.models(list);
+  }
+  const scenes=scenesOf(id,dir,true,id==='renjs'||nativeProject(options));
   const {indented,sugarCube}=require('./web-scenario-rows.cjs');
   if(id==='renjs')return require('./renjs-rows.cjs').models(scenes,s=>decode(unwrap(s).body));
   function unwrap(s){
