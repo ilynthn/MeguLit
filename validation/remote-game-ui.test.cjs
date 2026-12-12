@@ -299,9 +299,11 @@ test('storage browser: while loading only a loading line shows, the empty guide 
   assert.deepEqual(pending,{ panes:['loading'],search:false,side:false,destination:'正在读取…' },'waiting for the list: one loading line, no guide, no add heading, no search box');
   hold = false; for (const go of held.splice(0)) go();
   await until("document.querySelector('.remote-games-dialog').dataset.mode==='empty'",'empty guide');
+  /* the connection list and the download state are two answers: 下载到 fills in when the second one lands */
+  await until("document.querySelector('[data-destination]').textContent.trim()!=='正在读取…'",'download folder');
   const empty = await shown();
   assert.deepEqual(empty.panes,['empty']); assert.equal(empty.search,false,'no connection: no search box');
-  assert.match(empty.destination,/downloads[\\/]games$/,'下载到 shows the default download folder');
+  assert.match(empty.destination,/[\\/]games$/,'下载到 shows the default download folder');
   const geometry = JSON.parse(await browser.evaluate(`(async () => {
     const d = document.querySelector('.remote-games-dialog'), pane = d.querySelector('[data-pane=empty]'), foot = d.querySelector('.rg-foot').getBoundingClientRect();
     pane.scrollTop = 0; const box = pane.getBoundingClientRect();

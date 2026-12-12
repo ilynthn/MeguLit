@@ -885,7 +885,7 @@ function japaneseRestore(only){
      try{const r=await restoreApi('jp_import_apply',{id,source});toast(PT.done(r)+zeroNote(r));model=await restoreApi('home');closePanel();}catch(e){fail(e);b.disabled=false;
       b.textContent=PT.ok;}finally{show();}};
     return;}
-   if(p.state==='separate'){const SW=({zh:{text:x=>'这个日文原版和你现在的游戏不是同一个版本（文件完全不同），没法逐个替换。'+(x.copy?'可以把它解压到「'+x.target+'」':'可以直接使用这个文件夹')+'，以后这部作品就用它的 '+x.exe+' 以日文环境启动；原来的游戏文件不动，随时可以在「日文原版启动程序」里换回去',
+   if(p.state==='separate'){const SW=({zh:{text:x=>'这个日文原版和你现在的游戏不是同一个版本（文件完全不同），没法逐个替换。'+(x.copy?'可以把它解压到「'+x.target+'」':'可以直接使用这个文件夹')+'，以后这部作品就用它的 '+x.exe+' 以日文区域启动；原来的游戏文件不动，随时可以在「日文原版启动程序」里换回去',
     ok:x=>x.copy?'解压并设为日文原版':'设为日文原版',done:x=>'已设为日文原版：'+x.exe},en:{text:x=>'This Japanese release is a different build from your game (no shared files), so files cannot be swapped. '+(x.copy?'It can be unpacked to "'+x.target+'"':'This folder can be used as it is')+', and the game will then start from its '+x.exe+' in the Japanese environment. Your current game files stay untouched; switch back any time under Japanese original program',
     ok:x=>x.copy?'Unpack and use as Japanese release':'Use as Japanese release',done:x=>'Japanese release set: '+x.exe},ja:{text:x=>'この日本語版は現在のゲームと別のビルドで、共通のファイルがないため置き換えできません。'+(x.copy?'「'+x.target+'」に展開し':'このフォルダをそのまま使い')+'、以後この作品は '+x.exe+' を日本語環境で起動します。今のゲームファイルはそのままで、「日本語版の実行ファイル」からいつでも戻せます',
     ok:x=>x.copy?'展開して日本語版に設定':'日本語版に設定',done:x=>'日本語版に設定しました：'+x.exe}})[locale]||null;

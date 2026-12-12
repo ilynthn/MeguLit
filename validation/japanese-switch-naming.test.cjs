@@ -8,7 +8,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const web = f => fs.readFileSync(path.join(__dirname, '..', 'web', f), 'utf8');
 
 test('one name for switching to Japanese, in three languages, everywhere it is offered', () => {
-  for (const f of ['app.js', 'game-detail.js', 'game-language.js', 'grimoire.js', 'launch-feedback.js', 'cn-version-guide.js'])
+  for (const f of ['app.js', 'game-detail.js', 'game-language.js', 'grimoire.js', 'launch-feedback.js', 'cn-version-guide.js', 'reader/modules/gal.js', 'reader/modules/hook-panel.js'])
     assert.doesNotMatch(web(f), /汉化版换回日文|日文原版与恢复|Switch translated release to Japanese|Japanese original & restore|翻訳版を日本語に戻す|日本語版と復元/, f);
   assert.match(web('game-detail.js'), /japanese:'换成日文'/); assert.match(web('game-detail.js'), /japanese:'Switch to Japanese'/); assert.match(web('game-detail.js'), /japanese:'日本語版へ'/);
   assert.match(web('game-language.js'), /zh:\['换成日文'/); assert.match(web('grimoire.js'), /toolList:\[\['换成日文'/);
