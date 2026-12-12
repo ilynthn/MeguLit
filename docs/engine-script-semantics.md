@@ -27,7 +27,7 @@
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|Buriko 0x140、姓名槽、语音包装调用、R、0x160 后的局部槽与 0x30/19 分派（含 E0/E1 中转），bgi-runtime 与实包 17 组 34 个落点|
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|—|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE 声音和角色编号、调色板 17、SET_MWND 配合 MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR 及选择分派，siglus-runtime 和 siglus.rs 单测。窗口限字面量夹具，标志表不代表已读|
-|`majiro`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|MJO · 0840、0842 p/w/n、语音 812afdf0、ruby 调用、菜单分派，majiro-runtime 和 majiro.rs 单测|
+|`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime 和实物片段|
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 的 WSC 见独立行|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
