@@ -3,9 +3,16 @@
 
 // Expressions are deliberately not evaluated. A quoted or long string has
 // a .text field so its contents cannot act as a Lua name or delimiter.
-function tokens(source){
+function tokens(source,{unicode=false,positions}={}){
  const out=[];
- let i=0;
+ // Some LuaJIT dialects accept CJK identifiers. Leave the legacy lexer
+ // unchanged for all readers that do not request this dialect.
+ const name=unicode?/[_\p{ID_Start}][_\p{ID_Continue}]*/uy:null;
+ let i=0,start;
+ function emit(token){
+  if(positions)positions.push(start);
+  out.push(token);
+ }
  function long(){
   if(source[i]!=='[')return;
   const opening=/^\[(=*)\[/.exec(source.slice(i,i+64));
@@ -16,6 +23,7 @@ function tokens(source){
   return j<0?null:source.slice(start,j).replace(/^\r?\n/,'');
  }
  while(i<source.length){
+  start=i;
   let c=source[i];
   if(/\s/.test(c)){i++;continue;}
   if(source.startsWith('--',i)){
@@ -26,7 +34,7 @@ function tokens(source){
   if(c==='['){
    const text=long();
    if(text===null)break;
-   if(text!==undefined){out.push({text});continue;}
+   if(text!==undefined){emit({text});continue;}
   }
   if(c==='"'||c==="'"){
    const quote=c;
@@ -42,19 +50,24 @@ function tokens(source){
     text+=({n:'\n',t:'\t',r:'\r'})[escape]??escape;
    }
    if(i===source.length)break;
-   i++;out.push({text});continue;
+   i++;emit({text});continue;
+  }
+  if(name){
+   name.lastIndex=i;
+   const match=name.exec(source);
+   if(match){emit(match[0]);i=name.lastIndex;continue;}
   }
   if(/[A-Za-z_]/.test(c)){
-   const start=i++;
+   i++;
    while(i<source.length&&/\w/.test(source[i]))i++;
-   out.push(source.slice(start,i));continue;
+   emit(source.slice(start,i));continue;
   }
   if(/\d/.test(c)){
-   const start=i++;
+   i++;
    while(i<source.length&&/\d/.test(source[i]))i++;
-   out.push(Number(source.slice(start,i)));continue;
+   emit(Number(source.slice(start,i)));continue;
   }
-  i++;out.push(c);
+  i++;emit(c);
  }
  return out;
 }

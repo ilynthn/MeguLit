@@ -164,6 +164,8 @@
 |SystemC `interheart`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|FPK 或散装 SPT 的 1/7 消费 ACT_A_JA.PTR/TXD，ACT_A 的姓名、换行、***SS_ 提示及选项，engine-s2-interheart。无配音与目的地证据|
 |`seraph`|✓|?|?|?|?|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|SCN 43 内的 00 文本、14 换行、15 等待、17 翻页、18 语音，52 条件菜单，engine-s2-seraph。05 为字格宽度，菜单结束位置不作为选项目标|
 |`ism`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|?|?|—|?|ISM SCRIPT 的 33/45 入栈、2C MSG 消费姓名正文与音频、两种换行，20/21/24 相对跳转和 0F 表边界，engine-s2-ism。未消费常量不入流|
+|Corona / Solar2D `solar2d`|✓|△|✓|—|△|—|—|✓|—|—|△|△|—|△|✓|—|—|—|—|Corona Visual Novel Engine 的 drawdbox 和同实例 updatetext、script.get、setFillColor、fontSize，corona-vn-rows 和公开 scenes/newgameScene.lua。仅框尺寸，未读 resource.car|
+|Cocos2d `cocos`|✓|△|✓|✓|△|△|✓|✓|△|—|△|△|—|△|✓|✓|△|—|—|DreamAVG 的 Character、_、RichTextEx、Choice 和 storyJumpTo，dream-avg-rows 与公开 README 示例。语音归属限已证实的角色调用与存在的散装音频，尺寸为内容框|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -171,7 +173,6 @@
 |RealLive `avg32`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`bruns`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Unity Capcom MSG `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Cocos2d `cocos`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -196,6 +197,5 @@
 |rUGP (AGES 7.0) `rugp`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |SIA-Soft `sia`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Siglus 文本 `siglus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Corona / Solar2D `solar2d`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Unity VGPrompter `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

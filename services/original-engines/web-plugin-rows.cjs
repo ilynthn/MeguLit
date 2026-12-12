@@ -38,6 +38,8 @@ function install(engines,entries){
  }
  Object.assign(engines.love,require('./talkies-rows.cjs').install(entries));
  Object.assign(engines.defold,require('./defork-rows.cjs').install(entries));
+ Object.assign(engines.solar2d,require('./corona-vn-rows.cjs').install(entries));
+ Object.assign(engines.cocos,require('./dream-avg-rows.cjs').install(entries));
  Object.assign(engines.decker,documents(entries,/\.(?:deck|html?)$/i,require('./decker-rows.cjs'),
   e=>/\.deck$/i.test(e.name)||/<script\b[^>]*\blanguage=["']decker["']/i.test(e.head(16384).toString('utf8'))));
 }
