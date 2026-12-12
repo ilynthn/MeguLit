@@ -28,7 +28,7 @@
 |`catsystem2`|✓|△|✓|—|△|✓|—|—|✓|✓|—|—|—|△|—|✓|✓|—|—|CST · NAME、BODY、语音命令、[字/读音]、[字/・・]、换行、菜单目标，catsystem2-runtime 和 catsystem2.rs 单测|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|—|✓|—|✓|—|—|—|—|—|△|△|—|—|SS · 50 名字表、49 正文、KOE、调色板 17、选择分派，siglus-runtime 和 siglus.rs 单测，标志表不代表已读|
 |`majiro`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|MJO · 0840、0842 p/w/n、语音 812afdf0、ruby 调用、菜单分派，majiro-runtime 和 majiro.rs 单测|
-|AdvHD / Willadv `advhd`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|WS2 · 15/14、28 char、%K/%P/%N、0F，advhd-runtime 和 advhd.rs 单测，WSC 缺样|
+|AdvHD / Willadv `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 显式入口的 WSC 41/42、语音 23、02 标签、B6 续行、08 大小、E0 系统，engine-s1-wsc。旧版实物待补|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|—|✓|✓|✓|△|—|△|△|△|✓|✓|—|—|PrintText 的 AuthorLabel/Id、PrinterId、WaitForInput、AddChoice、Text ID 对应的配音注释与 TMP，字段、naninovel-semantic-replay|

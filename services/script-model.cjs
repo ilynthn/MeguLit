@@ -12,7 +12,7 @@ const scriptReaders=new Set([
   'systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','arcg','ddsystem',
   'rpgmaker','rgss','wolf','yarnspinner',...webReaders,
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
-  'reallive','bgi','softpal','advhd','siglus-pck','qlie','malie','tyrano','fvp',
+  'reallive','bgi','softpal','advhd','willadv','siglus-pck','qlie','malie','tyrano','fvp',
   'unity-assets','unity-text','aoi','cyberworks','kid',
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
@@ -36,6 +36,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
 }
 
 function optionsFor(id,profile,session,exe){
+  if(id==='willadv')return {wsc:true};
   if(id==='system4')return path.basename(exe,path.extname(exe));
   if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
   if(id==='unity-assets')return {exe};
@@ -46,7 +47,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
   const reader = webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
-    : scope.requireAdapt('services/original-engines/'+id+'.cjs');
+    : scope.requireAdapt('services/original-engines/'+(id==='willadv'?'advhd':id)+'.cjs');
   // A DLL or an incomplete node file is only a hint. Validate in the worker
   // where Yarn already loads its project while computing the source list.
   if (id==='yarnspinner' && options?.discover && !reader.semanticScenes(dir,root,options).length) {

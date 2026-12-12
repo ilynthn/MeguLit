@@ -79,9 +79,21 @@ const engine={
 const listFile=file=>{return list(kit.head(file,8<<20),kit.size(file));};
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,{wsc=false}={}){
  const scenes=engine.scenes(dir);
- if(scenes.some(s=>!WS2.test(s.name)))return [];
- return bridge.framed(root,'advhd',scenes);
+ // Existing AdvHD profiles opt into WS2 only. The Willadv reader can
+ // handle the earlier dialects alongside WS2 without switching a Seed.
+ if(!wsc)return scenes.some(s=>!WS2.test(s.name))?[]:bridge.framed(root,'advhd',scenes);
+ const ws2=scenes.filter(s=>WS2.test(s.name)),wide=new Map();
+ if(ws2.length){
+  try{
+   for(const model of bridge.framed(root,'advhd',ws2)){
+    if(!wide.has(model.name))wide.set(model.name,[]);
+    wide.get(model.name).push(model);
+   }
+  }catch(e){if(e.code!=='ENOENT')throw e;}
+ }
+ const {wscScene}=require('./wsc-rows.cjs');
+ return scenes.map(s=>WS2.test(s.name)?wide.get(s.name)?.shift():wscScene(s.read(),s.name)).filter(Boolean);
 }
 module.exports={semanticSources,semanticScenes,parse,decode,list,listFile,engine};

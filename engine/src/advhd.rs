@@ -9,23 +9,60 @@ fn string(data: &[u8], start: usize) -> Option<(&[u8], usize)> {
     Some((&rest[..len], start + len + 1))
 }
 
-fn text(bytes: &[u8]) -> Option<String> { decoded(bytes,&mut Vec::new()) }
+fn text(bytes: &[u8]) -> Option<String> { decoded(bytes, None) }
 
-fn decoded(bytes: &[u8], controls:&mut Vec<crate::model::Control>) -> Option<String> {
+// The WillPlus 1.6 / 1.9 wide-text filters retain the first field of
+// {base:reading}, matching Rio's ruby convention. Do not infer the meaning
+// of other separators or consume broken or nested markup.
+fn annotation(source: &str) -> Option<(&str, &str, &str)> {
+    let end = source.find(['{', '}'])?;
+    let tail = source[end..].strip_prefix('}')?;
+    let (base, reading) = source[..end].split_once(':')?;
+    if base.is_empty() || reading.is_empty() || source[..end].contains(['%', '\n']) || reading.contains(':') {
+        return None;
+    }
+    Some((base, reading, tail))
+}
+
+fn decoded(bytes: &[u8], mut line: Option<&mut Line>) -> Option<String> {
     let raw = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?;
     if raw.chars().any(char::is_control) { return None; }
     let body = raw.replace("\\n", "\n").replace("\\N", "\n").replace("%N", "\n").replace("%n", "\n");
-    let mut units=0;
-    let mut chars=body.chars().peekable();
-    while let Some(c)=chars.next(){
-        if c=='%' && matches!(chars.peek(),Some('K'|'k'|'P'|'p')){
-            let kind=if matches!(chars.next(),Some('K'|'k')) {"wait"} else {"page"};
-            controls.push(crate::model::Control{at:units,kind:kind.into()});
-        }else{units+=c.len_utf16();}
+    let mut rest = body.as_str();
+    let mut text = String::with_capacity(body.len());
+    let mut units = 0;
+    let mut braces = 0usize;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        if c == '%' {
+            let kind = match rest.as_bytes().first()? {
+                b'K' | b'k' => "wait",
+                b'P' | b'p' => "page",
+                _ => return None,
+            };
+            if let Some(row) = line.as_deref_mut() {
+                row.controls.push(crate::model::Control { at: units, kind: kind.into() });
+            }
+            rest = &rest[1..];
+            continue;
+        }
+        if c == '{' && braces == 0 {
+            if let (Some(row), Some((base, reading, tail))) = (line.as_deref_mut(), annotation(rest)) {
+                let start = units;
+                text.push_str(base);
+                units += base.encode_utf16().count();
+                row.ruby.push([base.into(), reading.into()]);
+                row.readings.push(crate::model::RubySpan { start, end: units, reading: reading.into() });
+                rest = tail;
+                continue;
+            }
+        }
+        if c == '{' { braces += 1; }
+        if c == '}' { braces = braces.saturating_sub(1); }
+        text.push(c);
+        units += c.len_utf16();
     }
-    let body = body.replace("%K", "").replace("%k", "").replace("%P", "").replace("%p", "");
-    // Unknown format/dynamic commands have to come from the selected body stream.
-    (!body.contains('%') && !body.trim().is_empty()).then_some(body)
+    (!text.trim().is_empty()).then_some(text)
 }
 
 fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
@@ -40,11 +77,11 @@ fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
     let (channel, body) = string(data, opcode + 5)?;
     if channel.len()>64 || !channel.is_ascii() { return None; }
     let (raw, next) = string(data, body)?;
-    let mut controls=Vec::new();
-    let line = Line {
-        text: decoded(raw,&mut controls)?, controls, kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
+    let mut line = Line {
+        kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
         speaker, ..Default::default()
     };
+    line.text = decoded(raw, Some(&mut line))?;
     Some((line, next))
 }
 
@@ -109,6 +146,22 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn message_ruby_uses_visible_offsets_and_preserves_unconfirmed_forms() {
+        let mut data = b"\x15\0\x14\0\0\0\0char\0".to_vec();
+        let body = "朝{東京:とうきょう}%K%N{空:そら}%p{保留;文字}{空:}{{別:べつ}}";
+        data.extend(SHIFT_JIS.encode(body).0.as_ref());
+        data.push(0);
+        let script = scene("ruby.ws2", &data).unwrap();
+        let line = &script.lines[0];
+        assert_eq!(line.text, "朝東京\n空{保留;文字}{空:}{{別:べつ}}");
+        assert_eq!(line.ruby, [["東京", "とうきょう"], ["空", "そら"]]);
+        assert_eq!(line.readings[0], crate::model::RubySpan { start: 1, end: 3, reading: "とうきょう".into() });
+        assert_eq!(line.readings[1], crate::model::RubySpan { start: 4, end: 5, reading: "そら".into() });
+        assert_eq!(line.controls[0].at, 3);
+        assert_eq!(line.controls[1].at, 5);
+    }
 
     #[test]
     fn unpadded_voice_channel_accepts_lowercase_line_breaks() {
