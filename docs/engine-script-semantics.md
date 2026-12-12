@@ -27,7 +27,7 @@
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|Buriko 0x140、姓名槽、语音包装调用、R、0x160 后的局部槽与 0x30/19 分派（含 E0/E1 中转），bgi-runtime 与实包 17 组 34 个落点|
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|—|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE 声音和角色编号、调色板 17、SET_MWND 配合 MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR 及选择分派，siglus-runtime 和 siglus.rs 单测。窗口限字面量夹具，标志表不代表已读|
-|`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime 和实物片段|
+|`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime、66 份 MJO，未决分支不猜目标|
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 的 WSC 见独立行|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
@@ -37,7 +37,7 @@
 |RPG Maker VX/XP `rgss`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，共用事件解析，事件，XP/VX 的差异仅部分覆盖|
 |Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
 |`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines 另测旧索引头像与空选项编号，非压缩旧版不推断目标|
-|FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|HCB 的消息、姓名、语音与选择调用及字节地址分派，ruby，fvp-runtime 和 fvp.rs 单测|
+|FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|PS2A/PSS0 调用点的文本、姓名和语音参数、注音、选项列表，cmvs-runtime|
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
 |YU-RIS `yuris`|✓|△|△|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|YSTB · WORD、RETURNCODE、GOSUB 参数 22 与选项槽、注音，yuris-runtime（YPF）|

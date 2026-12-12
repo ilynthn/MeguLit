@@ -84,7 +84,11 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
   const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
-  const options=optionsFor(id,profile,session,exe), optionKey=JSON.stringify(options);
+  // Only offline reads can use newly decoded scripts until the matching
+  // behavior is verified in game. Keep the existing live projection and
+  // include the mode in the cache key so the two never populate each other.
+  const options=id==='fvp'?{live:true}:optionsFor(id,profile,session,exe);
+  const optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
   if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.optionKey !== optionKey) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;
