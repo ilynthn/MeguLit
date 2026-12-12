@@ -314,7 +314,7 @@ function parse(buf){buf=Buffer.isBuffer(buf)?buf:Buffer.from(buf);let kind='js',
  if(buf.length>5&&buf.toString('latin1',0,4)==='WVN\0'){const e=buf.indexOf(0,4);kind=buf.toString('latin1',4,e);body=buf.subarray(e+1);}
  try{if(kind==='rpg')return rpg(body);if(kind==='raw')return raw(body);return (KINDS[kind]||KINDS.js)(decode(body));}catch{return res([]);}}
 function actorsOf(es){const a=es.find(e=>/(^|\/)data\/Actors\.json$/i.test(e.name));try{return a?(parseJson(a.read().toString('utf8'))||[]).map(x=>x&&typeof x.name==='string'?x.name:''):[];}catch{return [];}}
-function scenesOf(id,dir,gated){const p=PROFILES[id];const es=entries(dir,!gated);if(!es.length)return [];if(gated&&!p.detect(es))return [];
+function scenesOf(id,dir,gated,project=false){const p=PROFILES[id];const es=entries(dir,!gated,project);if(!es.length)return [];if(gated&&!p.detect(es))return [];
  const actors=id==='vnmaker'?actorsOf(es):[],out=[];
  for(const e of es){const kind=p.pick(e);if(!kind)continue;
   out.push({name:e.name,read:kind==='rpg'?()=>wrap('rpg',Buffer.from(JSON.stringify({rpgmaker:1,name:path.posix.basename(e.name),actors,data:parseJson(e.read().toString('utf8'))}))):()=>wrap(kind,e.read()),_e:e});}
@@ -327,30 +327,29 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
   parse,test:n=>TEXT.test(n)};}
 for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
  const engine=engines[id];
+ if(id==='renjs')engine.semanticVersion='renjs-2-interrupt';
  engine.semanticSources=dir=>{
-  const es=entries(dir),profile=PROFILES[id];
+  const es=entries(dir,false,id==='renjs'),profile=PROFILES[id];
   if(!profile.detect(es))return [];
   const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
   return [...new Set(used.map(e=>e.from||e.name))];
  };
  engine.semanticScenes=dir=>{
-  const scenes=engine.scenes(dir);
-  const setup=id==='renjs'&&scenes.find(s=>/(^|\/)story\/setup\.ya?ml$/i.test(s.name));
-  const {renjsNames,indented,sugarCube}=require('./web-scenario-rows.cjs');
-  const names=setup?renjsNames(decode(unwrap(setup).body)):new Map();
+  const scenes=scenesOf(id,dir,true,id==='renjs');
+  const {indented,sugarCube}=require('./web-scenario-rows.cjs');
+  if(id==='renjs')return require('./renjs-rows.cjs').models(scenes,s=>decode(unwrap(s).body));
   function unwrap(s){
    const wrapped=s.read(),end=wrapped.indexOf(0,4);
    return {body:wrapped.subarray(end+1),kind:wrapped.toString('latin1',4,end)};
   }
   return scenes.flatMap(s=>{
-   if(id==='renjs'&&/(^|\/)story\/(?:setup|config)\.ya?ml$/i.test(s.name))return [];
    const {body,kind}=unwrap(s);
    if(id==='vnmaker'){
     if(kind!=='rpg')return [];
     return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
    }
    const source=decode(body);
-   if(id==='narrat'||id==='renjs')return indented(source,s.name,id==='renjs'?names:null);
+   if(id==='narrat')return indented(source,s.name);
    if(id==='twine')return /<tw-storydata\b[^>]*\bformat="SugarCube"/i.test(source)?sugarCube(twinePassages(source),s.name):[];
    return id==='webgal'?[webgal(source,s.name)]:monogatariScenes(source,s.name);
   });

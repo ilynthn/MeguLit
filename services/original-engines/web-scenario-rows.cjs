@@ -28,70 +28,28 @@ function commands(source,yaml){
  return rows;
 }
 
-function renjsNames(source){
- const names=new Map();
- for(const row of commands(source,true)){
-  if(row.depth||row.raw!=='characters:')continue;
-  for(const actor of row.children){
-   const id=/^([\w-]+):$/.exec(actor.raw)?.[1];
-   const name=actor.children.find(r=>r.raw.startsWith('displayName:'))?.raw.slice(12).trim();
-   if(id&&name&&!name.includes('{'))names.set(id,literal(name,true));
-  }
- }
- return names;
-}
-
-function renjsText(raw){
- const controls=[],stack=[];
- let text='',at=0,offset=0;
- for(const m of raw.matchAll(/\((bold|italic|color:#[a-f\d]{6}|end|pause:\s*(?:click|\d+))\)/gi)){
-  const part=raw.slice(at,m.index);
-  text+=part;
-  offset+=part.length;
-  at=m.index+m[0].length;
-  const tag=m[1].toLowerCase();
-  if(tag==='end'){
-   if(stack.length)text+='</'+stack.pop()+'>';
-  }else if(tag.startsWith('pause:')){
-   const duration=tag.slice(6).trim();
-   controls.push(duration==='click'?{type:'wait',at:offset}:{type:'pause',at:offset,ms:Number(duration)});
-  }else{
-   const name=tag==='bold'?'b':tag==='italic'?'i':'color';
-   stack.push(name);
-   text+=name==='color'?'<color='+tag.slice(6)+'>':'<'+name+'>';
-  }
- }
- return {text:text+raw.slice(at),fields:controls.length?{controls}:{}};
-}
-
-function indented(source,name,names){
- const yaml=!!names,scene=scenario(name,'label');
- const rows=commands(source,yaml);
+function indented(source,name){
+ const scene=scenario(name,'label');
+ const rows=commands(source,false);
  for(const row of rows){
   const {pos,raw}=row;
-  if(raw===(yaml?'- choice:':'choice:')){
+  if(raw==='choice:'){
    const options=[];
    let firstOption;
    for(const child of row.children){
-    const key=yaml?/^- (.+):$/.exec(child.raw):/^("(?:[^"\\]|\\.)*"):$/.exec(child.raw);
+    const key=/^("(?:[^"\\]|\\.)*"):$/.exec(child.raw);
     if(!key)continue;
     child.option=true;
-    const text=literal(yaml?key[1].replace(/\s+!if\(.*\)$/,''):key[1],yaml);
+    const text=literal(key[1],false);
     if(!text)continue;
     const first=child.children[0]?.raw||'';
-    const target=(yaml?/^- scene:\s+([\w.-]+)$/:/^jump\s+([\w.-]+)$/).exec(first)?.[1];
+    const target=/^jump\s+([\w.-]+)$/.exec(first)?.[1];
     options.push({text,...(target&&{target})});
     firstOption??=child;
    }
    if(firstOption)firstOption.options=options;
   }else if(row.option){
    if(row.options)scene.select(pos,row.options);
-  }else if(yaml){
-   const m=/^- (?:([\w-]+) says(?: [\w-]+)?|text):\s+(.+)$/.exec(raw);
-   if(!m)continue;
-   const {text,fields}=renjsText(literal(m[2],true));
-   if(m[1])Object.assign(fields,{kind:'dialogue',speakerId:m[1]});
-   scene.message(pos,text,names.get(m[1]),null,fields);
   }else{
    const m=/^(?:(?:(talk|think)\s+([\w-]+)\s+[\w-]+|narrate)\s+)?("(?:[^"\\]|\\.)*")$/.exec(raw);
    if(!m)continue;
@@ -145,4 +103,4 @@ function sugarCube(passages,file){
  return scenes;
 }
 
-module.exports={indented,renjsNames,sugarCube};
+module.exports={indented,commands,literal,sugarCube};

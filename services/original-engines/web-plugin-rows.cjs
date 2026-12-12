@@ -36,6 +36,13 @@ function install(engines,entries){
    kag.install(id,entries);
   Object.defineProperty(engines,id,{value:{id,...reader},enumerable:false});
  }
+ // A package.json and an HTML shell alone do not identify a script
+ // grammar. Only route projects with an explicit story loader.
+ Object.assign(engines.html5,{
+  semanticVersion:'html5-tuesday-1',
+  semanticSources:dir=>[...new Set(require('./tuesday-rows.cjs').sources(entries(dir,false,true)).map(e=>e.from||e.name))],
+  semanticScenes:dir=>require('./tuesday-rows.cjs').scenes(entries(dir,false,true))
+ });
  Object.assign(engines.love,require('./talkies-rows.cjs').install(entries));
  Object.assign(engines.defold,require('./defork-rows.cjs').install(entries));
  Object.assign(engines.solar2d,require('./corona-vn-rows.cjs').install(entries));

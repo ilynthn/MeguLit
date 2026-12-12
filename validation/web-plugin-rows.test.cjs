@@ -61,5 +61,6 @@ test('HTMLVN skips malformed documents, foreign namespaces, unrelated conditions
  assert.deepEqual(model?.map(s=>s.name),['unrelated.xml#start']);
  assert.deepEqual(model[0].choices[0].options.map(o=>o.target),[undefined,undefined]);
  assert.ok(!Object.keys(engines).includes('htmlvn'));
- assert.equal(engines.html5.semanticScenes,undefined);
+ assert.deepEqual(engines.html5.semanticScenes(dir),[]);
+ assert.deepEqual(engines.html5.semanticSources(dir),[]);
 });

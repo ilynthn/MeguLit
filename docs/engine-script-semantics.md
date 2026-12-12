@@ -60,7 +60,7 @@
 |`softpal`|✓|△|✓|—|△|✓|—|✓|—|✓|—|—|—|—|—|△|—|—|—|Sv20 立即数及服务调用、语音、ruby 和彩字，softpal-runtime 与 softpal.rs 单测|
 |`shiinario`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|场景消息、语音和分支指令，shiinario-runtime|
 |`narrat`|✓|△|—|✓|—|—|—|—|—|—|—|—|—|—|—|✓|△|—|—|[talk、think、narrate、choice 和直接 jump](https://docs.narrat.dev/commands/all-commands.html)，事件，角色仅有 ID|
-|`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
+|`renjs`|✓|△|✓|✓|△|—|—|✓|✓|—|△|△|✓|△|✓|✓|△|—|✓|Setup.displayName、says/text、HUD 的 messageBox/nameBox、IN、bold/color、pause、keepStoryLog、choice/interrupt 与首个 scene 目标，engine-renjs-controls 和官方示例。角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
 |Silky's `silky`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|Silky MES 的 19 大端序号与小端消息偏移表互证，0A/0B 显示、1C 换行，33 仅压栈。e576-silky、engine-s1-silky-fields，角色未证|
 |codeX RScript `liar`|✓|△|✓|?|△|✓|?|✓|✓|✓|△|✓|✓|△|✓|✓|△|—|?|GSC 51/52/53 等待、0E 及 D2–D5 菜单、R0 直接比较后有效跳转，42/43、2A/5A/5B/6A 窗、5F–62/6B/6C、^b/^i/^c/^s 和注音。engine-s1-codex-fields、engine-s1-textops，动态值未知|
@@ -184,6 +184,7 @@
 |AI5WIN `ai5win`|✓|△|?|?|?|?|?|△|✓|?|?|△|?|△|✓|✓|△|—|?|silky 的 AI5 解析，01/02 正文、13 换行、SYS 12/23 分方言调色板、A5–8 边界、A13/14 字高粗体、11 等待、10 清屏、DEF_MENU/MENU_EXEC 后核对返回分支。engine-s1-vm、engine-s1-silky-fields|
 |AI6WIN `ai6win`|✓|△|✓|?|△|✓|?|?|?|?|?|△|?|△|✓|✓|△|—|△|silky 的旧 AI6 指令，19 验表后识别名牌，0A/0B、1B、G0 原点、17 配音、10 字高、11 插值、23 历史、31 菜单后核对返回分支。engine-s1-silky-fields，配音人未知|
 |CRIware (CPK / AFS) `mages-cpk`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|CPK 内复用 SC3 指令及边界，01 0C 每次独立取语音编号，按日文脚本选取，mages-instructions 合成 CPK。未证音频实体路径、外置 MSB 和实物分支|
+|HTML5 通用 `html5`|✓|△|✓|✓|△|—|—|✓|—|✓|△|△|—|—|✓|△|△|—|—|仅 Tuesday JS 的 load_story、text、text_add、name、text_panel、基字=读音、choice、show_if、go_to 与自动分支，engine-html5-tuesday 和官方导出结构。其他网页无此推断|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -191,7 +192,6 @@
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Enigma Virtual Box `evbox`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|HTML5 通用 `html5`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-cx`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |KiriKiri `kirikiri-dump`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
