@@ -45,7 +45,7 @@
 |`qlie`|✓|△|✓|—|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|—|—|—|qlie-runtime 及 3 份 .s 摘录。^voicedir、三元组、％voice、rb/n、^select，gvar msg + scp/ts/o/p 给出窗口和文本区，pc/s/c 限等宽字号及通道无歧义色，^savetext 单列 UI|
 |`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|
 |`mages`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|SC3 Mes、MesMain、MesCls、SetMesModeFormat、Sel/Select 后核对 ScrWork 与 JumpTable，SysSel 单列。01/02、04、09–0C、0E/0F、11/12、19/1A，steam-engines、mages-instructions。仅调色板、相对字号及模式定义，读档状态未知|
-|Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
+|Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|SCB 的 07/09/0A 页序号和分行、25 名牌和头像引用、26 场景标签、23 与 VPK 索引、24 的 @ 标签，arcg-scb、engine-arcg-controls 与实物 34,154 页，连写人名只保留合并范围|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
 |`exhibit`|✓|△|✓|✓|△|—|—|—|—|△|—|—|—|△|—|✓|—|—|—|RLD 1C 名与文、15 原选项槽、1E 清屏、0C 标题、71 界面，520E001C 限 114 头与同目录唯一 defChara 30 内部名。双书名号读音按标注存，渲染未证。engine-s1-exhibit-fields、engine-s1-opcodes，声和跳未确认|

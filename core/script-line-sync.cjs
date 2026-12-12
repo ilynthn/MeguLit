@@ -67,7 +67,42 @@ function conditional(row) {
 }
 
 const fixedLength = row => key(row.text).length -
-  row.refs.reduce((n,r) => n + key(row.text.slice(r.start,r.end)).length, 0);
+  row.refs.reduce((n,r,i) => r.joined && i && row.refs[i-1].start===r.start
+    ? n : n + key(row.text.slice(r.start,r.end)).length, 0);
+
+// A family name followed directly by a given name has an observable
+// combined span, but no observable split. Both refs point to that span.
+// Do not let a less specific template take the line (and its voice)
+// just because it can swallow the greeting as a name.
+function joinedReferences(row,parts) {
+  const slots=[];
+  // Punctuation alone cannot anchor a run of variables. Repeated keys
+  // require checking individual values, which a joined span cannot prove.
+  if (!parts.some(p=>/[\p{L}\p{N}]/u.test(p)) ||
+      new Set(row.refs.map(r=>r.ref)).size!==row.refs.length) return ()=>null;
+  for (let i=0;i<row.refs.length;i++) {
+    const first=i;
+    while(i+1<row.refs.length && !parts[i+1]) i++;
+    if (first===i) slots.push(row.refs[i]);
+    else {
+      const group=row.refs.slice(first,i+1);
+      slots.push({start:group[0].start,end:group.at(-1).end,ref:Symbol(),group});
+    }
+  }
+  const match=referenced({...row,refs:slots});
+  return (observed,source)=>{
+    const hit=match(observed,source);
+    if (!hit) return null;
+    const refs=[];
+    for (const slot of hit.refs) {
+      const {group,start,end}=slot;
+      if (!group) { refs.push(slot); continue; }
+      if (Array.from(key(hit.text.slice(start,end))).length < group.length) return null;
+      for (const r of group) refs.push({...r,start,end,joined:true});
+    }
+    return {...hit,refs};
+  };
+}
 
 // Match bounded substitutions between fixed literals. Do not backtrack across
 // possible names or treat an all-variable message as a match for arbitrary UI.
@@ -79,6 +114,7 @@ function referenced(row) {
     prev=ref.end;
   }
   parts.push(key(row.text.slice(prev)));
+  if (parts.slice(1,-1).includes('')) return joinedReferences(row,parts);
   return (observed,source)=>{
     if(!observed.startsWith(parts[0])||!observed.endsWith(parts.at(-1))||!parts.some(Boolean))return null;
     let at=parts[0].length;
@@ -332,7 +368,7 @@ function scriptFields(row,gameRead,sync) {
   // A reset value is not evidence of the player's choice. Only the observed
   // expansion of this exact speaker slot can supply a missing display name.
   if (row.refs?.length) {
-    fields.refs = row.refs.map(r => r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
+    fields.refs = row.refs.map(r => !r.joined && r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
     const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
     if (!row.speaker && !row.speakerTemplate && observed) fields.speaker = observed.value;
     // Composite nameplates can contain literal suffixes and repeated slots.

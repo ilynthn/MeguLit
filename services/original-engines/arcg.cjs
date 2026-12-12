@@ -2,7 +2,7 @@
 'use strict';
 const path=require('node:path');
 const kit=require('./kit.cjs');
-const {scenario}=require('./scenario-events.cjs');
+const {scenario,substitutions}=require('./scenario-events.cjs');
 
 const SCB=/\.scb$/i;
 const HEADER_SIZE=32, MAX_SIZE=64<<20, MAX_FIELD=255+8;
@@ -98,11 +98,30 @@ function fields(data){
  try{return decoder.decode(data.subarray(0,-1)).split('\0');}catch{return [];}
 }
 
+// 09 carries a terminated display line. The legacy index concatenates its
+// bytes before decoding. Only keep a boundary if both interpretations agree:
+// a split Shift-JIS character or a split name must not acquire a line break.
+function pageFields(bytes,pos,parts,line,face){
+ let display=substitutions(line,/％(姓|名)％/g);
+ if(parts.length>1){
+  try{
+   const wrapped=parts.map(part=>decoder.decode(part)).join('\0').trim();
+   const split=substitutions(wrapped,/％(姓|名)％|\0/g);
+   if(split.text===display.text)display=split;
+  }catch{ /* The joined line was valid, but a fragment was not. */ }
+ }
+ const start={at:0,type:'page'};
+ if(display.refs?.[0].start===0)start.beforeRef=true;
+ return {...display,command:0x07,messageSerial:bytes.readUInt32LE(pos+2),
+  controls:[start,...(display.controls||[])],...(face&&{face:{id:face}}),
+  ...(!display.text&&display.refs&&{kind:'template'})};
+}
+
 /* A displayed page starts with command 07 and ends with 0A. Command 09 adds
    one wrapped text fragment. The 40 terminator separates scripts from tables. */
 function parse(bytes,{deadline=Infinity,voices,name}={}){
- const out=scenario(name);
- let page=null,checkAt=0,voice=null,speaker='',pos=0,menu=null;
+ const out=scenario(name),sceneLabels=[];
+ let page=null,checkAt=0,voice=null,speaker='',face=null,pos=0,menu=null;
  function flush(){
   if(menu)out.select(menu.pos,menu.options);
   menu=null;
@@ -118,15 +137,25 @@ function parse(bytes,{deadline=Infinity,voices,name}={}){
   // 2E condition blocks guard individual options in the same menu.
   if(opcode!==0x24&&opcode!==0x2e)flush();
   if(opcode===0x40){
-   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline))return out.result();
+   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline)){
+    const result=out.result();
+    if(sceneLabels.length)result.model.sceneLabels=sceneLabels;
+    return result;
+   }
    break;
   }
   if(name&&opcode===0x23){
    voice=width===22?voices?.get(bytes.readUInt32LE(at+18)+':'+bytes.readUInt32LE(at+14)):null;
   }
   if(name&&opcode===0x25){
-   const [label]=fields(bytes.subarray(at+2,next));
-   speaker=label||'';
+   const plate=fields(bytes.subarray(at+2,next));
+   speaker=plate[0]||'';
+   // The second field names a FACE resource, not a character or a voice.
+   face=plate.length===2&&plate[1];
+  }
+  if(name&&opcode===0x26){
+   const label=fields(bytes.subarray(at+2,next));
+   if(label.length===1&&label[0])sceneLabels.push({at,command:opcode,text:label[0]});
   }
   if(name&&opcode===0x24){
    const [text,target]=fields(bytes.subarray(at+6,next));
@@ -136,19 +165,25 @@ function parse(bytes,{deadline=Infinity,voices,name}={}){
    }else flush();
   }
   if(opcode===0x07){
-   if(page){speaker='';voice=null;}
+   if(page||width!==6){speaker='';voice=null;face=null;}
    pos=at;page=width===6?[]:null;
   }
   if(opcode===0x09&&page){
    const text=bytes.subarray(at+2,next-1);
-   if(width<3||bytes[next-1]!==0||text.some(value=>value<0x20))page=null;
+   if(width<3||bytes[next-1]!==0||text.some(value=>value<0x20)){
+    page=null;speaker='';voice=null;face=null;
+   }
    else page.push(text);
   }
   if(opcode===0x0a){
    const line=width===2?pageText(page):'';
-   const variable=/^％(.+)％$/.exec(speaker);
-   if(line)out.message(pos,line,variable?'':speaker,voice,variable?{speakerRef:variable[1]}:{});
-   speaker='';voice=null;
+   if(line){
+    const variable=/^％([^％]+)％$/.exec(speaker);
+    const info=name?pageFields(bytes,pos,page,line,face):{};
+    if(variable)info.speakerRef=variable[1];
+    out.message(pos,line,variable?'':speaker,voice,info);
+   }
+   speaker='';voice=null;face=null;
    page=null;
   }
   at=next;
@@ -222,4 +257,4 @@ const engine={
  },
  parse,
 };
-module.exports={engine,matches,semanticSources,semanticScenes};
+module.exports={engine,matches,semanticSources,semanticScenes,semanticVersion:'arcg-scb-2'};
