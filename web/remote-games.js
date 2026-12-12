@@ -48,6 +48,27 @@ function sizeLabel(bytes, locale) {
 const dateLabel = (ms, locale) => new Date(ms).toLocaleDateString({ zh:'zh-CN', ja:'ja-JP', en:'en-US' }[locale] || locale, { year:'numeric', month:'2-digit', day:'2-digit' });
 const ACTIVE = ['queued','checking','downloading','extracting'];
 
+/* the one-time third-party notice for download sites; the download panel asks it too, before showing any site result */
+export function askSiteConsent({ api, locale }) {
+  const t = labels[locale] || labels.zh, c = connectionWords(locale);
+  return new Promise(resolve => {
+    const box = document.createElement('dialog'), points = t.consentPoints.map(p => `<li>${p}</li>`).join('');
+    let accepted = false;
+    box.className = 'remote-connections-dialog rg-consent'; box.setAttribute('aria-label', t.consentTitle);
+    box.innerHTML = `<header class="rc-head"><span class="rc-kicker">${t.consentKicker}</span><h2>${t.consentTitle}</h2></header>
+      <div class="rc-body"><ul class="rg-consent-points">${points}</ul><p class="rg-consent-note">${t.consentNote}</p><div class="rc-result" role="status"><strong></strong><span></span></div>
+      <div class="dialog-actions rc-actions"><button type="button" class="secondary" data-consent-cancel>${t.cancel}</button><button type="button" class="rg-cta" data-consent-accept>${t.accept}</button></div></div>`;
+    box.querySelector('[data-consent-cancel]').onclick = () => box.close();
+    box.querySelector('[data-consent-accept]').onclick = async event => {
+      const control = event.currentTarget, result = box.querySelector('.rc-result');
+      control.disabled = true;
+      try { await api('remote_game_library', { operation:'sites_consent', accepted:true }); accepted = true; box.close(); }
+      catch (e) { result.dataset.state = 'bad'; result.querySelector('strong').textContent = connectionError(e, c); control.disabled = false; }
+    };
+    box.addEventListener('close', () => { box.remove(); resolve(accepted); }, { once:true });
+    document.body.append(box); box.showModal();
+  });
+}
 export async function openRemoteGames({ api, invoke, locale }) {
   const t = labels[locale] || labels.zh, c = connectionWords(locale);
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
@@ -292,24 +313,10 @@ export async function openRemoteGames({ api, invoke, locale }) {
     for (const slot of d.querySelectorAll('[data-sites-slot]')) slot.replaceChildren(...(siteState?.sites.length ? [siteBlock()] : []));
     $('[data-show-sites]').hidden = !siteState?.sites.length;
   }
-  function askConsent() {
-    return new Promise(resolve => {
-      const box = document.createElement('dialog'), points = t.consentPoints.map(p => `<li>${p}</li>`).join('');
-      let accepted = false;
-      box.className = 'remote-connections-dialog rg-consent'; box.setAttribute('aria-label', t.consentTitle);
-      box.innerHTML = `<header class="rc-head"><span class="rc-kicker">${t.consentKicker}</span><h2>${t.consentTitle}</h2></header>
-        <div class="rc-body"><ul class="rg-consent-points">${points}</ul><p class="rg-consent-note">${t.consentNote}</p><div class="rc-result" role="status"><strong></strong><span></span></div>
-        <div class="dialog-actions rc-actions"><button type="button" class="secondary" data-consent-cancel>${t.cancel}</button><button type="button" class="rg-cta" data-consent-accept>${t.accept}</button></div></div>`;
-      box.querySelector('[data-consent-cancel]').onclick = () => box.close();
-      box.querySelector('[data-consent-accept]').onclick = async event => {
-        const control = event.currentTarget, result = box.querySelector('.rc-result');
-        control.disabled = true;
-        try { await call('sites_consent', { accepted:true }); accepted = true; if (siteState) siteState.accepted = true; box.close(); }
-        catch (e) { result.dataset.state = 'bad'; result.querySelector('strong').textContent = reason(e); control.disabled = false; }
-      };
-      box.addEventListener('close', () => { box.remove(); if (accepted) renderSites(); resolve(accepted); }, { once:true });
-      document.body.append(box); box.showModal();
-    });
+  async function askConsent() {
+    const accepted = await askSiteConsent({ api, locale });
+    if (accepted) { if (siteState) siteState.accepted = true; renderSites(); }
+    return accepted;
   }
   async function useSite(id, host, control) {
     const site = siteState?.sites.find(s => s.id === id);

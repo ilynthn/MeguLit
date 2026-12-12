@@ -293,6 +293,8 @@ function shell(){
   import('./developer.js').then(m=>m.initLibraryDevelopers({api,locale,esc})).catch(()=>{});
   addEventListener('megulit-covers-changed',async()=>{try{model=await api('home');if(['home','library','series'].includes(route)&&!document.querySelector('dialog[open]'))renderRoute();}catch{}});
   document.querySelector('[data-top-feedback]')?.addEventListener('click',()=>openFeedback({api,locale,esc,toast,version:VERSION}));
+  /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
+  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>navigate('novel',id?'book:'+id:'')});}).catch(()=>{});}
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
