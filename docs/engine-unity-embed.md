@@ -71,6 +71,8 @@ Unity 游戏的对话框文字都经过文字组件的 setter，MeguLit 在 sett
 
 `draw.unityChoiceHide` 默认关闭。启用后，阅读层收到字框和组件隐藏确认才原位画选项。Utage 使用可完整放入标签的一行文字，按实际首选宽度分配字框。Naninovel 使用 TextMeshPro 排出的字框。点击区域由游戏按钮保有。
 
+Naninovel 的 Mono 插件从启用中的 `BacklogMessageUI` 读取 `onMessageChanged` 和 `onAuthorChanged` 绑定的 `set_text` 目标，以及 `_authorLabel`。只处理该行下的文字组件，跳过外部监听目标。已验证托管组件回放，实机未验证。
+
 Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取上表的正文和作者字段，比较实际字形与标签内容，检查屏幕和矩形裁剪区。全部可见且能完整定位的标签才会交给阅读层。离开可见区或关闭隐藏后恢复原透明度。魔法少女ノ魔女裁判（魔法少女的魔女审判）的 IL2CPP 回想正文通过预制体的 `onMessageChanged` 调用 `NaninovelTMProText.set_text`，作者另在 `_authorLabel` 中，滚动裁剪和停用时机仍未实机验证。
 
 制服カノジョ3（制服女友3）的 Seed 启用 `source.scriptNameLines`。即使游戏库保留旧引擎标记，已绑定的剧本也可将同一文本流末尾的人物名与正文分开。
@@ -94,7 +96,7 @@ Utage 的 Mono 插件可通过 `draw.unityBacklog` 接管回想行。它读取�
 | `draw.unityUiHide` | false | uGUI 对话行改为渲染层隐藏，不写回 |
 | `draw.unityNameHide` | false | 对话行被写回时，同一窗口的名字框不画 |
 | `draw.unityChoiceHide` | false | 已定位的 Utage / Naninovel 选项交给阅读层 |
-| `draw.unityBacklog` | false | Utage Mono、Naninovel IL2CPP 回想中完整可定位的标签交给阅读层 |
+| `draw.unityBacklog` | false | Utage Mono、Naninovel Mono 和 IL2CPP 回想中完整可定位的标签交给阅读层 |
 | `draw.roles` | false；Utage 引擎层 true | 上报名字、选项、按钮的角色 |
 | `draw.engineTable` | null | 版本层：Naninovel 的命名空间、菜单调用点等 |
 | `hide.legacyUnityDialogue` | Unity 引擎层 true | 07th `TextController` 的旧版 TextMeshPro |
