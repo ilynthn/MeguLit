@@ -22,12 +22,22 @@ function sevenZip(env=process.env,exists=fs.existsSync) {
   return '';
 }
 // Only the fixed switches are passed to the shell-free CLI. Passwords never enter job state or error messages.
-async function unpack(command,archive,output,{signal,password,site,check,space}) {
+async function unpack(command,archive,output,{signal,password,site,check,space,onProgress}) {
   const pw=password||archivePassword(site);
   if (typeof pw!=='string'||/[\r\n\0]/.test(pw)) throw Error('HOSTED_PASSWORD');
   const run=async args=>{
-    const proc=exec(command,[...args,'-sccUTF-8','-bd','-y','--',archive],
+    const progress=args[0]==='x' && onProgress;
+    const proc=exec(command,[...args,'-sccUTF-8',progress?'-bsp2':'-bd','-y','--',archive],
       {windowsHide:true,signal,maxBuffer:16*1024**2});
+    if (progress) {
+      // 7-Zip writes percentages and carriage returns to the progress stream.
+      let tail='';
+      proc.child.stderr.on('data',chunk=>{
+        const text=tail+chunk;
+        for (const match of text.matchAll(/(?:^|[\s\b])(\d{1,3})%/g)) onProgress(Number(match[1]));
+        tail=text.match(/\d{1,3}$/)?.[0]||'';
+      });
+    }
     proc.child.stdin.on('error',()=>{}); proc.child.stdin.end(pw+'\n');
     try { return (await proc).stdout; }
     catch(e) {
@@ -52,5 +62,6 @@ async function unpack(command,archive,output,{signal,password,site,check,space})
   }
   await space(output,total);
   await run(['x','-o'+output,'-aos','-bb0']);
+  onProgress?.(100);
 }
 module.exports={sevenZip,unpack,archivePassword,archiveError};

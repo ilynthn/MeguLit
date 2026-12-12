@@ -55,13 +55,14 @@ function reasonOf(e) {
   if (failed.some(a=>['server','http','redirect'].includes(a.reason))) return 'network';
   return 'unknown';
 }
-function failure(root,e) {
+function failure(root,e,privatePaths=[]) {
   const reasonCode=reasonOf(e);
   const [,,zh,en,ja]=causes.find(([code])=>code===reasonCode);
   const errors=chain(e),cause=errors.at(-1),raw=diagnosticText(errors);
   if (reasonCode==='unknown') {
     // Log the underlying diagnostic, never the command line, URL, local path, headers or credentials.
-    const clean=raw.replace(/Command failed:[^\r\n]*/gi,'[command]').replace(/https?:\/\/\S+|[a-z]:[\\/].*|\\\\\S+|\/\S+|[\w.+-]+@[\w.-]+/gi,'[redacted]')
+    const safe=privatePaths.filter(Boolean).reduce((text,dir)=>text.replaceAll(dir,'[redacted]'),raw);
+    const clean=safe.replace(/Command failed:[^\r\n]*/gi,'[command]').replace(/https?:\/\/\S+|[a-z]:[\\/].*|\\\\\S+|\/\S+|[\w.+-]+@[\w.-]+/gi,'[redacted]')
       .replace(/(?:authorization|password|cookie|token|secret|signature|key)\s*[:=].*/gi,'[redacted]').replace(/[\r\n]/g,' ').slice(0,600);
     try {
       fs.mkdirSync(path.join(root,'logs'),{recursive:true});

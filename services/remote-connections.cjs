@@ -173,20 +173,23 @@ function client(config, beforeRequest) {
     return { status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: new Headers(res.headers),
       url: url.href, body: res };
   }
-  async function request(href, { body, rawBody, method, headers, max = 4 * 1024 * 1024, accept = '*/*', signal } = {}) {
+  async function request(href, { body, rawBody, method, headers, max = 4 * 1024 * 1024, accept = '*/*', signal, onProgress } = {}) {
     const payload = body === undefined ? rawBody : JSON.stringify(body);
     const res = await stream(href, { payload, method: method || (payload == null ? 'GET' : 'POST'),
       headers: { Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       signal: signal || AbortSignal.timeout(max > 4 * 1024 * 1024 ? 180000 : 20000) });
     try {
       if (!res.ok) throw error([401, 403, 429].includes(res.status) ? 'AUTH' : 'RESPONSE');
-      if (Number(res.headers.get('content-length')) > max) throw error('SIZE');
+      const total = Number(res.headers.get('content-length')) || 0;
+      if (total > max) throw error('SIZE');
+      onProgress?.(0, total);
       const chunks = [];
       let size = 0;
       for await (const chunk of res.body) {
         size += chunk.length;
         if (size > max) throw error('SIZE');
         chunks.push(chunk);
+        onProgress?.(size, total);
       }
       return { bytes: Buffer.concat(chunks, size), url: res.url, type: res.headers.get('content-type') || '' };
     } catch (e) { throw /^HOSTED_[A-Z]+$/.test(e.message) ? e : error('NETWORK'); }

@@ -158,6 +158,7 @@ const ALLOWED={
 };
 
 test('the probe tells a served action from one the bridge refuses',async()=>{
+ assert.equal((await follow('remote_game_open_directory')).served,true,'download task directory is opened by id');
  const bogus=await follow('zz_no_such_action');
  assert.equal(bogus.served,false,'an unknown action is refused');assert.equal(bogus.refusedBy,'services/bridge.cjs');
  assert.equal((await follow('home')).served,true,'an action bridge.cjs answers itself');

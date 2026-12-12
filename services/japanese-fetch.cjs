@@ -124,6 +124,22 @@ class FetchJobs {
     for (const j of this.jobs.values()) j.ac?.abort();
     await Promise.allSettled([...this.jobs.values()].map(j=>j.running));
   }
+  async list(db) {
+    const jobs=[],cache=path.join(this.root,'cache','jp-fetch');
+    const saved=new Set(fs.existsSync(cache)?fs.readdirSync(cache):[]);
+    if (!saved.size&&!this.jobs.size) return {jobs};
+    for (const row of db.prepare('SELECT id,title FROM games WHERE removed_at IS NULL').all()) {
+      const id=String(row.id);
+      if (!this.jobs.has(id)&&!saved.has(digest(id))) continue;
+      try {
+        const status=await this.handle(db,row,{action:'jp_fetch_status'});
+        if (status.status!=='idle'&&status.status!=='cancelled') jobs.push({...status,id,gameId:id,title:row.title});
+      } catch(e) {
+        jobs.push({id,gameId:id,title:row.title,status:'error',...failure(this.root,e)});
+      }
+    }
+    return {jobs};
+  }
   async handle(db,row,request,dispatch) {
     const root=this.root,id=String(row.id),op=request.action.slice('jp_fetch_'.length);
     const dir=path.join(root,'cache','jp-fetch',digest(id)),save=path.join(dir,'job.json');
