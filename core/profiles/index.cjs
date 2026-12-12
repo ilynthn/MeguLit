@@ -57,7 +57,7 @@ function frameworkFor(label,parent,seedFramework){
    for the rare game whose diff needs code); a seed and a games/ file of one key: the games/ file wins */
 function games(){if(cache.games)return cache.games;const files=readDir(GAME_DIR).map(f=>{const g=require(path.join(GAME_DIR,f));return {...g,key:f.slice(0,-4)};});
  const have=new Set(files.map(g=>g.key));cache.games=[...files,...require('./seed.cjs').seeds().games.filter(g=>!have.has(g.key))];return cache.games;}
-function reload(){for(const dir of [ENGINE_DIR,GAME_DIR])for(const f of readDir(dir))delete require.cache[path.join(dir,f)];cache.engines.clear();cache.games=null;require('./seed.cjs').reload();}
+function reload(){for(const dir of [ENGINE_DIR,GAME_DIR])for(const f of readDir(dir))delete require.cache[path.join(dir,f)];windowMemo.clear();cache.engines.clear();cache.games=null;require('./seed.cjs').reload();}
 
 /* how strongly a running copy looks like game g: steam 3, all fingerprint files 3, a distinctive exe 3, a generic exe 1,
    a title 3 (2 when the title only contains it), the same known engine +1. An engine both sides know that differs
@@ -144,6 +144,23 @@ function copyPrints(input){const exe=String(input.exe||'');if(!exe||!path.isAbso
  const pack=GP.mainPack(dir);if(pack)try{out.pack=GP.headTail(pack,1<<20);}catch{}
  try{out.data=GP.dataPrint(dir,require('../../services/original-engines/registry.cjs').readersFor(dir));}catch{}
  printMemo.set(k,out);return out;}
+/* Parsed coordinates belong to the installed resources. Cache misses too, but never share mutable boxes with profiles. */
+const windowMemo=new Map();
+function messageWindow(engine,folder){
+ const eng=loadEngine(engine);if(!eng?.messageWindow||!folder)return null;
+ try{
+  const dir=path.resolve(folder),key=engine+'|'+dir;
+  const {stat}=require('../../services/original-engines/file-key.cjs');
+  const stamp=eng.windowFiles(dir).map(n=>n+'|'+stat(path.join(dir,n))).join('\n');
+  const hit=windowMemo.get(key);if(hit?.stamp===stamp)return hit.value&&clone(hit.value);
+  let window;try{window=eng.messageWindow(dir);}catch{}
+  const fits=r=>r&&Array.isArray(r.client)&&r.client.length===2&&r.client.every(n=>Number.isInteger(n)&&n>0&&n<=16384)&&
+   [r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r.y>=0&&r.w>=40&&r.h>=12&&r.x+r.w<=r.client[0]&&r.y+r.h<=r.client[1];
+  const value=fits(window?.dialogueArea)&&fits(window.speakerArea)?window:null;
+  windowMemo.set(key,{stamp,value});if(windowMemo.size>64)windowMemo.delete(windowMemo.keys().next().value);
+  return value&&clone(value);
+ }catch{return null;}
+}
 const OUTSIDE=[['sharedGame','shared-game'],['shared','shared'],['auto','auto'],['officialGame','official-game'],['official','official'],['verifiedLocal','verified-local'],['user','user'],['stepDown','stepdown']];
 function profileFor(input={}){input=input||{};const hit=findGame(input);const game=hit?.game||null;const {clean}=require('./domains.cjs');
  const engine=engineId(input.engine)||engineId(game?.engine)||(input.folder?lunaEngine(input.folder):'');const eng=loadEngine(engine);
@@ -182,6 +199,16 @@ function profileFor(input={}){input=input||{};const hit=findGame(input);const ga
  if(game?.seed&&game.status==='skeleton'){remember(game.settings,'seed-skeleton');revisions.set('seed-skeleton',game.seedRev);}
  for(const [field,name0] of OUTSIDE){let v=input[field],name=name0;if(slots[field]){[name,v]=slots[field];}if(!plain(v))continue;const c=clean(v);if(c.rejected.length){rejected.push(name+': '+c.rejected.slice(0,3).join(','));continue;}s=merge(s,c.value);layers.push(name);remember(c.value,name);
  if(name==='seed'||name==='seed-game'||name.startsWith('official'))revisions.set(name,name==='seed'?seedVersion.rev:name==='seed-game'?game.seedRev:input[field+'Rev']);}
+ // Use the existing writable stream from the first dialogue line only with a complete
+ // window. Never override a calibrated box, a version decision or an explicit step-down.
+ if(s.placement.messageWindow&&eng?.messageWindow&&input.folder&&!s.placement.dialogueArea&&!s.placement.speakerArea){
+  const window=messageWindow(engine,input.folder);
+  if(window){
+   s.placement.dialogueArea=window.dialogueArea;
+   s.placement.speakerArea=window.speakerArea;
+   if(!owners.has('hide.glyphTrial')&&s.hide.glyphTrial===null)s.hide.glyphTrial=false;
+  }
+ }
  if(['adv','nvl','mixed'].includes(input.confirmedPresentation)){s.page.presentation=input.confirmedPresentation;owners.set('page.presentation','personal');}
  if(process.env.MEGULIT_DIAG_GPU_DRAW==='0')s.diagnostics.gpuDrawProbe=false;
  const keysFor=layer=>[...owners].filter(([,owner])=>owner===layer).map(([key])=>key);
@@ -206,4 +233,4 @@ function lunaEngine(dir){if(!dir)return '';const owners=[];for(const f of readDi
  for(const h of hits){const e=owners.find(o=>o.lunaHook.includes(h.cls));if(e)return e.engine;}return '';}
 /* the RegExps of choice.filters (bad sources are skipped) */
 function choiceFilters(p){const out=[];for(const src of get(p,'choice.filters',[]))try{out.push(new RegExp(String(src),'u'));}catch{}return out;}
-module.exports={DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};
+module.exports={messageWindow,DEFAULTS,OPEN,forLang,profileFor,unityFramework,merge,apply,known,engineId,sameEngine,lunaEngine,matchScore,findGame,games,loadEngine,unknownKeys,traceLine,get,choiceFilters,reload,GENERIC_EXE,ENGINE_DIR,GAME_DIR};

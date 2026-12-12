@@ -70,15 +70,18 @@ function textPreview(box,s,readerLayout){
  const outline=(on,color,width)=>G?.outlineFor?G.outlineFor(!!on,hex(color)||'#1a1010',Number(width)*k,window.devicePixelRatio||1):'none';
  const shadow=v.shadow==='soft'?'0 1px 3px #000c':v.shadow==='outline'?(G?.shadows?.outline||'none'):'none';
  const join=(a,b)=>[a,b].filter(x=>x&&x!=='none').join(',')||'none';
- const rd=box.dataset.read==='1',pre=rd?'readText':'text',grad=rd?v.readTextGradient:v.textGradient,color=rd?(hex(v.readTextColor)||hex(v.textColor)||'#fffaf2'):(hex(v.textColor)||'#fffaf2');
- const jaPaint=grad?`background:linear-gradient(180deg,${hex(v[pre+'GradientTop'])||'#fffaf2'} ${Number(v[pre+'GradientStart'])||0}%,${hex(v[pre+'GradientBottom'])||'#a8c8ff'});-webkit-background-clip:text;background-clip:text;color:transparent;`:`color:${color};`;
+ const paint=G.paintFor(G.clean(v),box.dataset.read==='1'),grad=paint.gradient!=='none';
+ const jaPaint=`color:${paint.color};`+(grad?`--sp-gradient:${paint.gradient};--sp-gradient-outline:${gradientOutline(v)};`:
+  `text-shadow:${join(outline(v.japaneseOutline,v.japaneseOutlineColor,v.japaneseOutlineWidth),shadow)};`);
 
  const lh=G?.lineHeightFor?G.lineHeightFor(v,!!v.furigana,readerLayout):1.95+(Number(v.lineHeight)||0);
  const chars=t=>[...t].map(c=>`<span class="sp-c">${esc(c)}</span>`).join('');
- const ja=SAMPLE.ja.map(([b,r])=>r&&v.furigana?`<ruby class="sp-c">${esc(b)}<rt style="font-size:${v.rubyScale}em;position:relative;left:${(Number(v.rubyOffsetX)||0)*k}px;top:${(Number(v.rubyOffsetY)||0)*k}px;text-shadow:${outline(v.rubyOutline,v.rubyOutlineColor,v.rubyOutlineWidth)}">${esc(r)}</rt></ruby>`:chars(b)).join('');
+ // Keep one typewriter step per ruby, but clip the gradient to its base alone.
+ const base=b=>grad?`<span>${esc(b)}</span>`:esc(b);
+ const ja=SAMPLE.ja.map(([b,r])=>r&&v.furigana?`<ruby class="sp-c">${base(b)}<rt style="font-size:${v.rubyScale}em;position:relative;left:${(Number(v.rubyOffsetX)||0)*k}px;top:${(Number(v.rubyOffsetY)||0)*k}px;text-shadow:${outline(v.rubyOutline,v.rubyOutlineColor,v.rubyOutlineWidth)}">${esc(r)}</rt></ruby>`:chars(b)).join('');
  const show=v.display||'bilingual',inline=show==='bilingual'&&v.translationInline;
  const tag=inline?'span':'div';
- const jaHtml=show==='chinese'?'':`<${tag} class="sp-ja" style="font-family:${jaFont};font-size:${v.japaneseSize*k}px;font-weight:${v.japaneseBold?700:500};letter-spacing:${(Number(v.japaneseSpacingPx)||0)*k}px;line-height:${lh};${jaPaint}${grad?`filter:${gradientOutline(v)};`:`text-shadow:${join(outline(v.japaneseOutline,v.japaneseOutlineColor,v.japaneseOutlineWidth),shadow)};`}">${ja}</${tag}>`;
+ const jaHtml=show==='chinese'?'':`<${tag} class="sp-ja${grad?' sp-gradient':''}" style="font-family:${jaFont};font-size:${v.japaneseSize*k}px;font-weight:${v.japaneseBold?700:500};letter-spacing:${(Number(v.japaneseSpacingPx)||0)*k}px;line-height:${lh};${jaPaint}">${ja}</${tag}>`;
  const zhHtml=show==='japanese'?'':`<${tag} class="sp-zh" style="font-family:${zhFont};font-size:${v.translationSize*k}px;font-weight:${v.chineseBold?700:500};letter-spacing:${(Number(v.chineseSpacingPx)||0)*k}px;line-height:${1.5+(Number(v.translationLineHeight)||0)};margin-${inline?'left':'top'}:${(inline?Math.max(4,Number(v.gap)||0):Number(v.gap)||0)*k}px;max-width:${Number(v.translationWidth)>0?v.translationWidth+'%':'none'};color:${hex(v.textColor)||'#fffaf2'};opacity:.92;text-shadow:${join(outline(v.chineseOutline,v.chineseOutlineColor,v.chineseOutlineWidth),shadow)}">${[...SAMPLE.zh].map(c=>`<span class="sp-z">${esc(c)}</span>`).join('')}</${tag}>`;
  box.querySelector('.sp-stage').innerHTML=`<div class="sp-scene" style="background-image:${homeImage()}"><div class="sp-window" style="padding:${Math.max(0,(Number(v.paddingY)||0)*k)+14}px ${Math.max(0,(Number(v.paddingX)||0)*k)+22}px"><div class="sp-name">${SAMPLE.name}</div>${jaHtml+zhHtml}</div></div>`;
  typewriter(box,v);
