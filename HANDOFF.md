@@ -58,7 +58,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | Codex | 引擎解码 D1–D4 诊断、变体与资源读取 | #1840–1842 #1938 #1663 #1993 #1743 | t3/engine-decode | 12-12 | 在做 |
 | Codex | 网站文件索引后端、真红小站浏览搜索与下载 | — | t3/website-file-index-download | 12-12 | 在做 |
 | Codex | 网文卷页注音随纸遮挡、全屏阅读层文本框中文组字与焦点归还 | — | t3/reader-ruby-flip-ime-focus | 12-12 | 等 CI #2156 |
-| Codex | CatSystem2、AdvHD 原位显示，Artemis x64 和 PPSSPP 卡死核查 | — | t3/engine-draw-gaps | 12-12 | 在做 |
+| Codex | CatSystem2、AdvHD 原位显示，TyranoScript 读取、WAD 日文检测，Artemis x64 与 PPSSPP 核查 | — | t3/engine-draw-gaps | 12-12 | 等 CI #2157 |
 | Codex | 修复本地翻译快速换句积压、重复乱码与机翻缓存污染 | — | t3/local-translation-reader-fixes | 12-12 | 等 CI #2155 |
 | Codex | 引擎后端原文隐藏与阅读层原位显示（Unity、CatSystem2、AdvHD、Artemis、TyranoScript V4、PPSSPP） | — | t3/engine-reader-in-place | 12-11 | #2151 等 CI |
 | Codex | 修复 BGI 撤权自测和网文侧栏测试偶发失败 | — | t3/fix-test-race-flakes | 12-11 | 等 CI #2150 |
