@@ -25,7 +25,7 @@
 |KiriKiri / KAG `kirikiri`|✓|△|✓|△|△|✓|—|✓|✓|✓|△|✓|✓|✓|✓|✓|✓|—|✓|KAG 的 current/position、style、deffont/font、voice、nm、ctrlSpeakingPerson/hisout、ruby、r/l/p/cm/ct/er、history output、button/target，kirikiri-runtime 与 ks.rs 同名宏测试，ファタモルガーナの館（海市蜃楼之馆）21 剧本行序和姓名对照|
 |`artemis`|✓|△|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|△|✓|✓|—|△|AST 的 text/ja、name、vo.file/ch、font、ruby、select.file 见 artemis-runtime。IET 的 maintxt_print、speaker_change_pf、voice_play、menutxt_set、novel_st、窗口宏、#Name 和条件分支见 artemis-iet-fields 与ピオフィオーレの晩鐘 -Ricordo-（晚钟物语 -Ricordo-）100 个场景。#Ruby、#Scale、#Color 仅以库规则及夹具验证，ASB 的 name、print、ruby、RegisterTextToHistory 及 SCP 的 print 变量、角色、sel_text 和嵌套分支见 artemis-txt-asb 与官方示例。非 AST 限离线|
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|Buriko 0x140、姓名槽、语音包装调用、R、0x160 后的局部槽与 0x30/19 分派（含 E0/E1 中转），bgi-runtime 与实包 17 组 34 个落点|
-|`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
+|`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、pl/pc/pr、颜色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包。完整转义和声道仅离线|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|✓|✓|—|✓|✓|✓|—|△|✓|✓|△|—|—|SS 的 CD_NAME、SET_NAMAE、CD_TEXT、PRINT、KOE 声音和角色编号、调色板 17、SET_MWND 配合 MWND、SIZE、PP/WAIT_MSG、R/PAGE/CLEAR 及选择分派，siglus-runtime 和 siglus.rs 单测。窗口限字面量夹具，标志表不代表已读|
 |`majiro`|✓|△|✓|—|△|✓|—|△|✓|✓|—|—|—|△|✓|✓|△|—|△|MJO 0840/0841/0842、CTRL v/f/l/o/r/t/p/w、rgb、ruby、histbuff、830/831，majiro-runtime、66 份 MJO，未决分支不猜目标|
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|✓|✓|—|△|△|✓|✓|—|—|WS2 版本 1–3 的 15/14、28 char、0F+02/06/07、%K/P/N、正文和选项注音，LegacyGame.lua 的 Txt01/Name01 夹具，advhd-runtime、advhd/fields.rs。实包缺窗口文件|

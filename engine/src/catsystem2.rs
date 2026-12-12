@@ -244,7 +244,12 @@ fn window_name(args: &str) -> Option<MessageWindow> {
     Some(MessageWindow{id:Some(id.into()),..Default::default()})
 }
 
-fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) -> Script {
+#[derive(Clone, Copy, PartialEq)]
+enum Mode { Physical, Live, Fields }
+
+fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], mode: Mode) -> Script {
+    let physical = mode == Mode::Physical;
+    let details = mode == Mode::Fields;
     let mut script = Script {name,active:true,..Default::default()};
     let bodies = |records: &[Record<'_>]| records.iter().filter(|(t,_)|*t==BODY).count();
     let ja_text: Vec<_> = ja.iter().filter(|(t,_)|*t==BODY).map(|&(_,s)|s).collect();
@@ -271,7 +276,7 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
             }
         }
         match tag {
-            COMMAND if !physical => {
+            COMMAND if details => {
                 let command=SHIFT_JIS.decode_without_bom_handling(data).0;
                 let (name,args)=command.split_once(char::is_whitespace).unwrap_or((&command,""));
                 match name {
@@ -283,7 +288,7 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
                 }
             }
             COMMAND => {
-                // The physical pairing index has its own historical voice field.
+                // Both existing consumers use the first operand as the voice key.
                 let mut fields = data.split(u8::is_ascii_whitespace);
                 if fields.next() == Some(b"pcm") {
                     if let Some(path) = fields.find(|field| !field.is_empty()) {
@@ -301,9 +306,9 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
                     .and_then(|b|decode(b,GBK)).map(|s|displayed(&s).text);
                 n += 1;
                 let message = SHIFT_JIS.decode_without_bom_handling(data).0;
-                if !physical && previous_body && (message.starts_with("\\n") || message.starts_with("\\N")) {
+                if !physical && previous_body && (message.starts_with("\\n") || (details && message.starts_with("\\N"))) {
                     if let Some(last) = script.lines.last_mut() {
-                        append_text(last,&message,Some(&mut styles));
+                        append_text(last,&message,details.then_some(&mut styles));
                         if let (Some(a),Some(b))=(last.langs.get_mut("zh-Hans"),tr) {
                             a.push_str(&b);
                         } else { last.langs.remove("zh-Hans"); }
@@ -311,7 +316,7 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
                     }
                 }
                 let mut row=Line::default();
-                if physical {
+                if !details {
                     row=displayed(&message);
                     row.voice=voice.take();
                 } else {
@@ -333,12 +338,12 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
             }
             // A NAME can precede a click and an intervening sound effect
             // before its body. Preserve that pending name across the click.
-            0x0201 | 0x0301 if !physical => tracks.clear(),
+            0x0201 | 0x0301 if details => tracks.clear(),
             _ => {}
         }
         previous_body = tag == BODY;
     }
-    if !physical { if let Some(last)=script.lines.last_mut() { styles.finish(last); } }
+    if details { if let Some(last)=script.lines.last_mut() { styles.finish(last); } }
     // Seed and patch pairing use the physical BODY ordinal, including blank or continued rows.
     if physical { return script; }
     // A blank formatting record is not a sentence; retain final positions for menus.
@@ -370,14 +375,23 @@ fn scene(name: String, ja: &[Record<'_>], patch: &[Record<'_>], physical: bool) 
     script
 }
 
-pub fn parse(mut input: impl BufRead, physical: bool) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+pub fn parse(input: impl BufRead, physical: bool) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+    parse_mode(input, if physical { Mode::Physical } else { Mode::Live })
+}
+
+pub fn parse_fields(input: impl BufRead) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+    parse_mode(input, Mode::Fields)
+}
+
+fn parse_mode(mut input: impl BufRead, mode: Mode) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+    let physical = mode == Mode::Physical;
     let mut scripts=Vec::new();
     while !input.fill_buf()?.is_empty() {
         let name=String::from_utf8(frame(&mut input)?)?;
         let ja=frame(&mut input)?;
         let zh=frame(&mut input)?;
         let original = records(&ja,physical).unwrap_or_default();
-        let script=scene(name,&original,&records(&zh,true).unwrap_or_default(),physical);
+        let script=scene(name,&original,&records(&zh,true).unwrap_or_default(),mode);
         if physical || !script.lines.is_empty() || !script.choices.is_empty() {scripts.push(script);}
     }
     Ok(scripts)

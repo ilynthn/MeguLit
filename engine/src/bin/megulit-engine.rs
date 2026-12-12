@@ -34,6 +34,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "artemis" => parse_artemis(input)?,
         "catsystem2" | "catsystem2-original" => megulit_engine::catsystem2::parse(
             BufReader::new(std::fs::File::open(input)?),engine=="catsystem2-original")?,
+        "catsystem2-fields" => megulit_engine::catsystem2::parse_fields(BufReader::new(std::fs::File::open(input)?))?,
         "catsystem2-text" => megulit_engine::catsystem2::decoded(BufReader::new(std::fs::File::open(input)?))?,
         "shiinario" => megulit_engine::framed_scenes(input,megulit_engine::shiinario::scene)?,
         "bgi" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene)?,

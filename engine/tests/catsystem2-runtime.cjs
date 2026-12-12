@@ -7,7 +7,7 @@ const {bind}=require('../../services/script-model.cjs');
 
 // Typed CST operands. Keep the plain physical records for original-text
 // pairing, including their historical handling of the shortest font preset.
-function verifyCommands(root) {
+async function verifyCommands(root,dir) {
   const {readScripts,sceneRecords}=require('../../services/original-engines/rust-reader.cjs');
   const writeFrame=require('../../services/original-engines/write-frame.cjs');
   const sj=require('../../services/original-engines/kit.cjs').encodeSjis;
@@ -36,8 +36,25 @@ function verifyCommands(root) {
   assert.equal(physical.lines.length,8);
   assert.equal(physical.lines[0].text,'sc0xff0000ff;青空');
   assert.equal(physical.lines[3].voice,'2');
-  const scene=sceneRecords(parse('catsystem2'));
+  // Exercise both consumers on one on-disk cache before inspecting
+  // the richer fields. Neither path may replace the other's text keys.
+  const head=Buffer.alloc(8+72),packed=require('node:zlib').deflateSync(data);
+  head.write('KIF\0');head.writeUInt32LE(1,4);head.write('format.cst',8);
+  head.writeUInt32LE(head.length,72);head.writeUInt32LE(packed.length+16,76);
+  fs.writeFileSync(path.join(dir,'scene.int'),Buffer.concat([head,Buffer.from('CatScene'),Buffer.alloc(8),packed]));
+  const exe=path.join(dir,'game.exe'),profile=profileFor({engine:'catsystem2',exe});
+  const {read}=require('../../services/script-model.cjs');
+  const [scene]=read(root,exe,'catsystem2',profile);
+  let installed;
+  await bind({setScriptModel(m){installed=m;}},root,exe,profile);
+  const legacy=installed[0].records.filter(r=>r.kind!=='speaker-name');
+  assert.equal(legacy[0].text,'sc0xff0000ff;青空\n庭c空f+4;赤');
+  assert.equal(legacy[1].voice,'0');
+  assert.equal(legacy[2].voice,'2');
+  assert.equal(legacy[4].voice,'c');
+  assert.deepEqual(read(root,exe,'catsystem2',profile)[0],scene);
   assert.equal(scene.records[1].text,'青空\n庭空赤');
+  assert.deepEqual(scene.records.map(r=>r.text),sceneRecords(parse('catsystem2-fields')).records.map(r=>r.text));
   const sync=new ScriptLineSync([scene]);
   const main=scriptFields(sync.observe('青空\n庭空赤'));
   assert.equal(main?.hiddenName,true);
@@ -76,7 +93,7 @@ async function replay() {
     fs.mkdirSync(dir);
     fs.mkdirSync(path.join(root,'native'));
     fs.copyFileSync(process.env.TEST_ENGINE,path.join(root,'native',path.basename(process.env.TEST_ENGINE)));
-    verifyCommands(root);
+    await verifyCommands(root,dir);
     // ISLAND, entries 1 (26–33), 17 (230–231) and 27 (entire menu).
     // Original compiled records, including the Chinese patch's corresponding
     // operands. The small KIF archives and CST offset directories are rebuilt.
