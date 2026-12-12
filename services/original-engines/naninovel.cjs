@@ -245,7 +245,20 @@ function semanticScenes(dir,root,table){
    if(!file?.references?.size)continue;
    for(const o of file.objects){
     if(o.type!==114||!o.tree?.some(n=>n.level===1&&n.name==='playlist'))continue;
-    const asset=ser.readValue(node.data,o,o.offset,file.little,file.references);
+    const exactRid=table?.exactRid===true;
+    const asset=ser.readValue(node.data,o,o.offset,file.little,file.references,{exactRid});
+    if(exactRid){
+     // A playlist is local to its host. Reject missing or conflicting
+     // commands rather than pairing a line with the last duplicate.
+     const ids=new Set(),duplicates=new Set();
+     for(const {rid} of asset.references?.RefIds||[]){
+      if(ids.has(rid))duplicates.add(rid);
+      ids.add(rid);
+     }
+     const unresolved=({rid})=>!ids.has(rid)||duplicates.has(rid);
+     if(!Array.isArray(asset.playlist?.commands)||!Array.isArray(asset.lines)||
+        asset.playlist.commands.some(unresolved)||asset.lines.some(unresolved))continue;
+    }
     scenes.set(asset.path,rows.playlist(asset,locales.get(asset.path)));
    }
   }

@@ -25,6 +25,7 @@ const scriptReaders=new Set([
 ]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (['suika2','nvlist','vnds','pymo','pywright','instead','airnovel'].includes(engine)) return 'plaintext';
+  if (engine==='adventurecreator'||engine==='gamecreator') return 'unity-assets';
   if (engine==='willarcg') return 'arcg';
   if (engine==='musica') return 'paz';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
@@ -140,7 +141,11 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 }
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
-  return load({root,exe,id,snapshot:session?.snapshot,options:optionsFor(id,profile,session,exe)}).model;
+  const options=optionsFor(id,profile,session,exe);
+  // Preserve the installed Naninovel reader's matching scope. The offline
+  // option is part of the cache key and does not affect localized UI tables.
+  return load({root,exe,id,snapshot:session?.snapshot,
+    options:id==='naninovel'?{...options,exactRid:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

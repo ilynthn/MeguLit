@@ -20,7 +20,7 @@ function tree(root){
  field(root,0);
  return cat(i32(fields.length),i32(bytes),...fields,...strings);
 }
-function bundles(){
+function bundles(ids=[1000]){
  const managed=key=>vector(key,'managedReference',[['SInt64','rid']]);
  const record=[['SInt64','rid'],['ReferencedManagedType','type',[['string','class'],['string','ns'],['string','asm']]],['ReferencedObjectData','data']];
  const host=tree(['MonoBehaviour','Base',[
@@ -33,9 +33,10 @@ function bundles(){
   parameter('AuthorId','string'),parameter('Text','LocalizableText',[vector('parts','TextPart',[['string','id'],['string','text']])])
  ]]);
  const id='Line1',text='<color=#9c8eff>【エマを疑え】</color>！';
- const data=cat(str('Trial'),i32(1),str(id),i32(1),str(text),i32(1),rid(1000),i32(0),
-  i32(2),i32(1),rid(1000),str('PrintTextModified'),str('Scenario'),str('Game'),
-  i32(274),i32(0),i32(0),i32(1),str('AnAn'),i32(1),i32(1),str(id),str(''));
+ const records=ids.map((key,i)=>cat(rid(key),str('PrintTextModified'),str('Scenario'),str('Game'),
+  i32(274+i),i32(0),i32(0),i32(1),str(i?'Haru':'AnAn'),i32(1),i32(1),str(i?'':id),str(i?'次の台詞です。':'')));
+ const data=cat(str('Trial'),i32(1),str(id),i32(1),str(text),i32(ids.length),...ids.map(rid),i32(0),
+  i32(2),i32(records.length),...records);
  const before=align(cat(z(version),i32(19),Buffer.from([1]),i32(1),i32(114),Buffer.from([0,255,255]),Buffer.alloc(32),host,i32(0),i32(1)));
  const metadata=cat(before,rid(1),rid(0),i32(data.length),i32(0),i32(0),i32(0),i32(1),
   i32(-1),Buffer.alloc(3),Buffer.alloc(32),print,z('PrintTextModified'),z('Scenario'),z('Game'),z(''));

@@ -3,32 +3,35 @@
 const {add,addGroup}=require('./semantic-rows.cjs');
 const {substitutions}=require('./scenario-events.cjs');
 
-function writer(name){
+function writer(name,describe){
  const scene={name,records:[],choices:[]};
  let after=-1,options=[];
  function flush(){addGroup(scene,after,options);options=[];}
- function put(pos,raw,choice){
+ function put(pos,raw,choice,tags){
   if(!raw.trim())return;
-  const {text,...fields}=substitutions(raw.trim(),/\{([A-Za-z_]\w*)\}/g);
-  if(!text)return;
+  // A host can explicitly turn Ink output and tags into engine commands.
+  // Plain Ink has no built-in speaker separators. A colon is ordinary text.
+  const {text,...fields}=describe?describe(raw.trim(),!!choice,tags||[]):substitutions(raw.trim(),/\{([A-Za-z_]\w*)\}/g);
+  if(!text&&!(describe&&fields.refs?.length))return;
   if(choice)options.push(add(scene,pos,'choice',text,{...choice,...fields}));
   else{
    flush();
-   // ink has no built-in speaker separators. A colon is ordinary text.
-   after=add(scene,pos,'unknown',text,{role:'body',...fields}).index;
+   if(fields.speaker)add(scene,pos+'.name','speaker-name',fields.speaker);
+   const row=add(scene,pos,'unknown',text,{...(!fields.kind&&{role:'body'}),...fields});
+   if(row.kind!=='template')after=row.index;
   }
  }
  return {put,endMenu:flush,finish(){flush();return scene;}};
 }
-function sourceRows(source,name){
+function sourceRows(source,name,describe){
  const scenes=[];
  if(!/^[ \t]*(?:=+\s*[\w.]+|[*+]+\s*[^=]|->\s*[\w.]|(?:VAR|CONST|INCLUDE|LIST|EXTERNAL)\s+)/m.test(source))return scenes;
  function section(key,tokens){
-  const out=writer(key);
+  const out=writer(key,describe);
   function emit(start,end,nesting){
    if(nesting>64)return;
-   let line='',glue=false,first;
-   function flush(){if(line)out.put(first,line);line='';glue=false;}
+   let line='',glue=false,first,tags=[];
+   function flush(){if(line)out.put(first,line,null,tags);line='';glue=false;tags=[];}
    for(let i=start;i<end;){
     const token=tokens[i++];
     if(token.choice){
@@ -47,18 +50,20 @@ function sourceRows(source,name){
       const next=from<to?tokens[from]:null;
       const target=o.divert||(!next?.choice&&!next?.text&&next?.divert);
       out.put(o.id,o.label,{...(target&&!/^(END|DONE)$/.test(target)&&{target}),
-       ...(o.condition&&{conditional:true,condition:o.condition})});
+       ...(o.condition&&{conditional:true,condition:o.condition})},o.tags);
      }
      out.endMenu();
      for(const {option:o,from,to} of group){
-      if(o.text)out.put(o.id+'.then',o.text);
+      if(o.text)out.put(o.id+'.then',o.text,null,o.tags);
       emit(from,to,nesting+1);
      }
      continue;
     }
     let s=token.text;
+    if(token.divert)describe?.divert?.(key,token.divert);
     if(!glue&&!s.startsWith('<>'))flush();
     if(!line)first=token.id;
+    if(token.tags)tags=tags.concat(token.tags);
     glue=s.endsWith('<>');
     line+=s.replace(/^<>\s*/,'').replace(/\s*<>$/,'');
     if(token.divert)flush();
@@ -68,24 +73,32 @@ function sourceRows(source,name){
   emit(0,tokens.length,0);
   const model=out.finish();if(model.records.length)scenes.push(model);
  }
- let key=name,tokens=[],helper=false;
+ let key=name,tokens=[],helper=false,parent='';
  for(const [id,raw] of source.replace(/\/\*[\s\S]*?\*\//g,s=>s.replace(/[^\n]/g,'')).split(/\r?\n/).entries()){
-  let s=raw.trim().replace(/\s+\/\/.*$|\s+#.*$/,'').trim();
+  let tags;
+  let s=raw.trim().replace(/\s+\/\/.*$/,'').trim();
+  if(describe){
+   const cut=s.search(/(?<![=\\])#/);
+   if(cut>=0){tags=s.slice(cut+1).split('#').map(t=>t.trim());s=s.slice(0,cut).trim();}
+  }else s=s.replace(/\s+#.*$/,'').trim();
   if(!s||/^(?:\/\/|#|~|VAR\b|CONST\b|INCLUDE\b|LIST\b|EXTERNAL\b)/.test(s))continue;
   const knot=/^=+\s*(?:(function)\s+)?([\w.]+)\s*(?:\([^)]*\)\s*)?=*$/.exec(s);
   if(knot){
-   section(key,tokens);tokens=[];key=name+'#'+knot[2];helper=!!knot[1];continue;
+   if(describe&&s.startsWith('=='))parent=knot[2]+'.';
+   section(key,tokens);tokens=[];key=name+'#'+(describe&&!s.startsWith('==')?parent:'')+knot[2];helper=!!knot[1];continue;
   }
   if(helper||/^(?:=|<-|})/.test(s))continue;
   const divert=/->\s*([\w.]+)\s*$/.exec(s);
   if(divert)s=s.slice(0,divert.index).trim();
   const choice=/^((?:[*+]\s*)+)(?:\([\w.]+\)\s*)?(?:\{([^{}]+)\}\s*)?(.*)$/.exec(s);
   const depth=m=>m[1].replace(/\s/g,'').length;
-  const row={id,divert:divert?.[1]};
+  const row={id,divert:divert?.[1],tags};
   if(choice){
-   const parts=/^([^\[]*)\[([^\]]*)\](.*)$/.exec(choice[3]);
-   const label=parts?parts[1]+parts[2]:choice[3];
-   const text=parts?parts[1]+parts[3]:choice[3];
+   // A bare fallback (* ->) has a branch but no visible menu or speech.
+   const content=describe&&choice[3]==='->'?'':choice[3];
+   const parts=/^([^\[]*)\[([^\]]*)\](.*)$/.exec(content);
+   const label=parts?parts[1]+parts[2]:content;
+   const text=parts?parts[1]+parts[3]:content;
    tokens.push({...row,choice:true,level:depth(choice),condition:choice[2]?.trim(),label,text});
    continue;
   }
@@ -127,7 +140,7 @@ function visibility(array,i){
  }
  if(stack.length===1)return stack[0];
 }
-function compiledRows(doc,name){
+function compiledRows(doc,name,describe){
  if(!Number.isInteger(doc?.inkVersion)||!Array.isArray(doc.root))return [];
  const containers=new Map(),named=new Map(),helpers=new Set(),returns=new Set(),scenes=[];
  const disabled=new Set(),linked=new Set();
@@ -158,10 +171,11 @@ function compiledRows(doc,name){
  }
  index(doc.root,'',0);
  function scene(root,path){
-  const out=writer(path?name+'#'+path:name);
+  const rootName=path?name+'#'+path:name;
+  const out=writer(rootName,describe);
   let line='',arg=null,tag=false,evaluation=0,glue=false,newline=false,first='';
-  let strings=[];
-  function flush(){if(line)out.put(first,line);line='';glue=false;newline=false;}
+  let strings=[],tags=[],tagText='';
+  function flush(){if(line)out.put(first,line,null,tags);line='';glue=false;newline=false;tags=[];}
   function text(pos,s,output=false){
    if(evaluation>Number(arg!==null)&&!output)return;
    if(arg!==null){arg+=s;return;}
@@ -174,9 +188,20 @@ function compiledRows(doc,name){
    if(depth>96)return;
    for(const [i,e] of array.entries()){
     const pos=path?path+'.'+i:String(i);
+    if(describe&&(e==='#'||typeof e?.['#']==='string')){
+     if(newline&&!glue&&line)flush();
+     if(e!=='#'){if(!evaluation)tags.push(e['#'].trim());continue;}
+     tagText='';
+    }
     if(e==='#'){tag=true;continue;}
-    if(e==='/#'){tag=false;continue;}
-    if(tag)continue;
+    if(e==='/#'){
+     if(describe&&tag&&!evaluation&&tagText)tags.push(tagText.trim());
+     tag=false;continue;
+    }
+    if(tag){
+     if(describe&&tagText!==null)tagText=typeof e==='string'&&e.startsWith('^')?tagText+e.slice(1):null;
+     continue;
+    }
     if(Array.isArray(e)){walk(e,pos,depth+1,inline);continue;}
     if(e==='ev'){if(!evaluation)strings=[];evaluation++;continue;}
     if(e==='/ev'){if(evaluation>0)evaluation--;if(!evaluation)arg=null;continue;}
@@ -191,6 +216,7 @@ function compiledRows(doc,name){
     if(e?.['->']&&!e.var&&!inline){
      const target=resolve(path,e['->']);
      if(returns.has(target)){walk(containers.get(target),target,depth+1,true);continue;}
+     describe?.divert?.(rootName,target);
     }
     if(inline&&e?.var===true&&e['->']==='$r')return;
     if(e?.['f()']){
@@ -203,6 +229,7 @@ function compiledRows(doc,name){
     if(typeof e?.['*']==='string'&&Number.isInteger(e.flg)){
      flush();
      const flags=e.flg,n=Number(!!(flags&2))+Number(!!(flags&4));
+     if(describe&&flags&8&&(!(flags&1)||visibility(array,i)!==false))describe.divert?.(rootName,resolve(path,e['*']));
      if(n&&strings.length>=n&&!(flags&8)&&(!(flags&1)||visibility(array,i)!==false)){
       const target=resolve(path,e['*']);
       out.put(pos,strings.slice(-n).join(''),{
@@ -225,9 +252,9 @@ function compiledRows(doc,name){
  }
  return scenes;
 }
-function parse(source,name){
- if(/\.ink$/i.test(name))return sourceRows(source,name);
+function parse(source,name,describe){
+ if(/\.ink$/i.test(name))return sourceRows(source,name,describe);
  let doc;try{doc=JSON.parse(source);}catch{return [];}
- return compiledRows(doc,name);
+ return compiledRows(doc,name,describe);
 }
 module.exports={parse};

@@ -5,7 +5,7 @@
 const i32=v=>{const b=Buffer.alloc(4);b.writeInt32LE(v);return b;};
 const i64=v=>{const b=Buffer.alloc(8);b.writeBigInt64LE(BigInt(v));return b;};
 const pad=(size,n=4)=>Buffer.alloc((n-size%n)%n);
-const fields={int:[4,i32],SInt64:[8,i64],UInt8:[1,v=>Buffer.from([v])],string:[-1,s=>{
+const fields={int:[4,i32],SInt64:[8,i64],UInt8:[1,v=>Buffer.from([v])],ReferencedObjectData:[-1,v=>v],string:[-1,s=>{
  const b=Buffer.from(s);
  return Buffer.concat([i32(b.length),b,pad(b.length)]);
 }]};
@@ -20,7 +20,7 @@ function encode(type,value){
  }
  return Buffer.concat(Object.entries(type).map(([key,t])=>encode(t,value[key])));
 }
-function typeTree(id,schema){
+function typeTree(id,schema,managed){
  const strings=[],nodes=[];
  function intern(s){
   const start=strings.reduce((n,b)=>n+b.length,0);
@@ -45,16 +45,17 @@ function typeTree(id,schema){
    node(level+2,'int','size',4);
    walk(level+2,'data',type[0]);
   }else{
-   node(level,type===ptr?'PPtr<Object>':'Record',name);
+   node(level,type===ptr?'PPtr<Object>':name==='references'&&type.RefIds?'ManagedReferencesRegistry':'Record',name);
    for(const [key,t] of Object.entries(type))walk(level+1,key,t);
   }
  }
  walk(0,'Base',schema);
  const names=Buffer.concat(strings);
+ const trailer=managed?[managed.class,managed.ns,managed.asm].map(s=>Buffer.from(s+'\0')):[i32(0)];
  return Buffer.concat([i32(id),Buffer.from([0,255,255]),Buffer.alloc(id===114?32:16),
-  i32(nodes.length),i32(names.length),...nodes,names,i32(0)]);
+  i32(nodes.length),i32(names.length),...nodes,names,...trailer]);
 }
-function serialized(types,objects,{stripped=false}={}){
+function serialized(types,objects,{stripped=false,references=[]}={}){
  const meta=Buffer.concat([Buffer.from('2022.3.17f1\0'),i32(19),Buffer.from([stripped?0:1]),i32(types.length),
   ...types.map(([id,s])=>stripped?Buffer.concat([i32(id),Buffer.from([0,255,255]),Buffer.alloc(id===114?32:16)]):typeTree(id,s)),
   i32(objects.length)]);
@@ -66,7 +67,9 @@ function serialized(types,objects,{stripped=false}={}){
   data.push(body);
   offset+=body.length;
  }
- const table=Buffer.concat([meta,pad(meta.length),...records]);
+ const registry=references.length&&!stripped?[i32(0),i32(0),i32(references.length),
+  ...references.map(([type,schema])=>typeTree(-1,schema,type)),Buffer.from([0])]:[];
+ const table=Buffer.concat([meta,pad(meta.length),...records,...registry]);
  const head=Buffer.alloc(48),start=48+table.length+pad(table.length,16).length;
  head.writeUInt32BE(22,8);
  head.writeUInt32BE(table.length,20);
@@ -74,4 +77,4 @@ function serialized(types,objects,{stripped=false}={}){
  head.writeBigUInt64BE(BigInt(start),32);
  return Buffer.concat([head,table,pad(table.length,16),...data]);
 }
-module.exports={ptr,ref,serialized};
+module.exports={ptr,ref,serialized,encode};

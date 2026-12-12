@@ -31,7 +31,7 @@
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 的 WSC 见独立行|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
-|Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|—|PrintText/Printer、PlayVoice、WaitForInput、AddChoice、配音注释、TMP，unity-framework-fields、naninovel-semantic-replay|
+|Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|—|PrintText/Printer、PlayVoice、WaitForInput、AddChoice、配音注释、TMP，unity-framework-fields、naninovel-semantic-replay。离线按 64 位 rid 关联命令，拒绝重复引用|
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|△|△|△|△|✓|✓|△|△|Arg1、Voice、PageCtrl、WindowType、Selection、CharaSetting、TMP、hookSourceRead，unity-framework-fields、utage-semantic-replay|
 |RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、演员和变量、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、气泡 SH、AC/AR/VC/VB、KRD_Ruby，字段、事件、engine-rpg-plugins 及 MV/MZ 两个实物，语音与气泡仅夹具|
 |RPG Maker VX/XP `rgss`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，共用事件解析，事件，XP/VX 的差异仅部分覆盖|
@@ -107,8 +107,8 @@
 |NEKOPACK `nekopack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|泛 NEKOPACK 识别，1–3 代不套用 NekoSDK 的 NEKOPACK4 与 ADVSCRIPT2|
 |libGDX `libgdx`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|JAR 与松散资源内编译 Ink 的 ^、glue、flg、命名目标，engine-s2-java，其他框架语法未知|
 |Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch，unity-fungus-events，外部引用未知|
-|Unity (Adventure Creator) `adventurecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
-|Unity (Game Creator) `gamecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
+|Unity (Adventure Creator) `adventurecreator`|✓|△|✓|✓|△|△|△|△|✓|✓|△|?|?|△|?|✓|△|—|?|TypeTree 的 ActionList、ActionSpeech、SpeechManager 直接引用、Conversation、AC-Ink-Integration 的 mainStory 和 lineID，unity-adventure-creator 及两份公开 Ink 示例。只追同文件引用，动态分支未知|
+|Unity (Game Creator) `gamecreator`|✓|△|?|?|?|?|?|✓|✓|?|?|?|?|?|?|△|✓|—|?|GC2 的 Content 根与子节点、NodeTypeText、NodeTypeChoice、GetStringTextArea、64 位 rid，unity-game-creator 与 Fusion、PurrNet 开发示例。仅存 Actor 引用，无可证显示名与音频|
 |O2 Engine / Novelsphere `novelsphere`|✓|△|✓|?|△|?|?|✓|✓|✓|△|✓|?|△|✓|✓|✓|—|?|Config 初始矩形、字号、颜色、粗体、o2_iscript、waitclick、name/ruby/link，web-kag-rows，限 NS KAG 源文件|
 |NVLMaker `nvlmaker`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|prelogue.ks 的 vo storage 与 endvo、姓名、p/cm，web-kag-rows，复用 KAG 解析|
 |CloudNovel `cloudnovel`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
