@@ -15,7 +15,7 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。含称呼后缀时，`speakerTemplate` 按原名牌的文字和插槽保存，只有同一行提供全部值时才补入显示名。实包有字面值为 unknown 的内部标识，判定该值是否出自剧本须查看原始记录有无 speakerId 键。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`channel` 保留数字声道或脚本指定的通道名，与角色标识分开。带 `at` 的行内轨道与 controls 随实际变量宽度一起校正。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供。KAG 的 window.page=back 与正文翻页相互独立，vertical 记录竖排，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。`speakerTemplate`、`targetTemplate` 与等待控制的 `valueTemplate` 保存动态值的 text 和 refs，未求值的模板不能充当已知目标。`setExpression` 原样保留选择后的赋值表达式，`returnTarget` 为显式返回位置，不执行表达式。带引用的选项只有在本页实际出现后才匹配。`role=resource` 表示只能确认语言表内容，不能作为在游戏中出现过的对白。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供。KAG 的 window.page=back 与正文翻页相互独立，vertical 记录竖排，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。`speakerTemplate`、`targetTemplate` 与等待控制的 `valueTemplate` 保存动态值的 text 和 refs，未求值的模板不能充当已知目标。`setExpression` 原样保留选择后的赋值表达式，`returnTarget` 为显式返回位置，不执行表达式。带引用的选项只有在本页实际出现后才匹配。`role=resource` 表示只能确认语言表内容，不能作为在游戏中出现过的对白。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。`messageSerial` 为剧本给出的消息序号，`lineId` 仍保留原索引。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
@@ -39,7 +39,7 @@
 |`wolf`|✓|△|✓|—|△|—|—|△|△|✓|—|△|△|△|△|✓|✓|—|—|3.739 的 101/102、401、499、头像、r、c/f、fR/cR、mx/ax、C/L/R、sp、i/img、se、cself 和数据库变量，wolf-message 和 5 个示例文件。rpg-engines 验证旧版索引头像及空选项编号，旧版目标未证|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|✓|△|✓|✓|—|✓|PS2A 的 2152 文本窗、2153 等待、2136 历史、2212/2217 按钮与调用点 403 分派，cmvs-runtime 和 ハピメア（幸福噩梦）体验版。固定 215d/2143/2146/214f 矩形、字号、色与光标只验证夹具，PSS0 限原有名文声|
-|Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
+|Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|✓|✓|—|—|—|✓|✓|✓|—|—|—|Cotopha 的 Load、Free、Jump/CJump、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、HitretNewPage、AddSelect 与 Select/StartSelect、反斜线 r 注音和 s/h/b/i/f 字体头，e581-engine-readers-c、engine-s1-textops、engine-s1-entis-fields 合成 CSX。重复选择值不代表地址|
 |YU-RIS `yuris`|✓|△|△|✓|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|YSTB 的 YSCM、WORD、RETURNCODE、es.CHAR.NAME 及 SEARCH 验证动态姓名表和返回槽，es.SND、es.SEL.SET 验证声道与按钮。yuris-runtime 及 OZMAFIA!!（OZMAFIA!!）3,461 处姓名引用、1,218 个选项目标。0.5xx 的 VO、TXSG、SEL.GO 见 yuris-text-scenario|
 |`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
 |`qlie`|✓|△|✓|—|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|—|—|—|qlie-runtime 及 3 份 .s 摘录。^voicedir、三元组、％voice、rb/n、^select，gvar msg + scp/ts/o/p 给出窗口和文本区，pc/s/c 限等宽字号及通道无歧义色，^savetext 单列 UI|
@@ -47,7 +47,7 @@
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、54 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches，另有 64 个实物脚本对照|
-|System-NNN `systemnnn`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|—|△|—|✓|✓|—|—|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、namecol.xtx、#赤/#強/全角方括号注音，字段和 engine-s1-opcodes。无姓名表时类型未知|
+|System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD 的 1C 姓名与正文、15 菜单及双书名号注音，0C 标题、71 界面，忽略 30，字段和 engine-s1-opcodes。未确认语音和目标|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|

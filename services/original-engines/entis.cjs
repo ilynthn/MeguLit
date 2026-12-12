@@ -170,6 +170,11 @@ function* instructions(image,pool){
   if(!value)throw new RangeError('Cotopha literal');
   pos=value[1];return value[0];
  };
+ const relative=()=>{
+  const delta=int(),target=pos+delta;
+  if(target<0||target>image.length)throw new RangeError('Cotopha jump');
+  return target;
+ };
  function declaration(type){
   if(type===0)str(); // object class
   else if(type===9)skip(4); // class table index
@@ -177,7 +182,7 @@ function* instructions(image,pool){
  }
  while(pos<image.length){
   const at=pos,code=byte();
-  if(code===1)continue; // Free has no encoded operand
+  if(code===1){yield {pos:at,free:true};continue;}
   if(code===2){
    const mode=byte(),type=byte();
    let value,ref;
@@ -196,7 +201,7 @@ function* instructions(image,pool){
     else if(type===4)skip(4);
     else if(type!==1)throw new RangeError('Cotopha variable');
    }else throw new RangeError('Cotopha mode');
-   yield {arg:true,value,ref};continue;
+   yield {pos:at,arg:true,value,ref};continue;
   }
   if(code===8||code===0x11){
    // Call: mode + argc + function. ExCall: argc + immediate
@@ -206,6 +211,10 @@ function* instructions(image,pool){
    let call;
    if(code===8){
     call=str();
+    if(mode===0){
+     if(call!=='@CATCH'||argc>1)throw new RangeError('Cotopha exception');
+     skip(2); // exception code
+    }else if(mode>5)throw new RangeError('Cotopha call mode');
     if(![2,3,5].includes(mode))call=null;
    }else{
     if(byte()!==0)throw new RangeError('Cotopha ExCall mode');
@@ -221,12 +230,13 @@ function* instructions(image,pool){
   }else if(code===4){
    str();
    const count=int();
-   if(count===-1&&byte()===0)skip(4); // catch offset
+   if(count===-1&&byte()===0){yield {pos:at,target:relative()};continue;} // catch offset
    else if(count<0||count>(image.length-pos)/5)throw new RangeError('Cotopha signature');
    else for(let i=0;i<count;i++)declaration(byte());
-  }else if(code===6)skip(4); // Jump
-  else if(code===7)skip(5); // CJump
-  else if(code===10){
+  }else if(code===6||code===7){
+   if(code===7)byte(); // conditional flags
+   yield {pos:at,target:relative()};continue;
+  }else if(code===10){
    const type=byte();
    if(type===6)str();
    else if(type===4)skip(4);
@@ -239,18 +249,52 @@ function* instructions(image,pool){
   yield {pos:at};
  }
 }
+// EntisGLS authoring code emits one header at the start of an output
+// string. An incomplete sequence is literal text. A signed number changes
+// the current font; it is not an absolute point size.
+function fontHeader(source){
+ let at=0;
+ function parameter(key){
+  if(!source.startsWith('\\'+key,at))return null;
+  at+=2;
+  if(source[at]===':'){at++;return '';}
+  if(source[at++]!==';')return null;
+  const end=source.indexOf(':',at);
+  if(end<=at||end-at>128)return null;
+  const value=source.slice(at,end);
+  at=end+1;
+  if(/[\r\n]/.test(value)||key!=='f'&&!/^[+-]?\d{1,3}$/.test(value))return null;
+  return value;
+ }
+ function toggle(key){
+  if(source.startsWith('\\'+key,at)){at+=2;return 'true';}
+  if(source.startsWith('\\n'+key,at)){at+=3;return 'false';}
+  return null;
+ }
+ const size=parameter('s'),height=parameter('h'),bold=toggle('b'),italic=toggle('i'),font=parameter('f');
+ if([size,height,bold,italic,font].includes(null))return null;
+ const values={bold,italic};
+ const absolute=size&&/^\d+$/.test(size)&&Number(size)>0?Number(size):null;
+ if(size&&!absolute&&Number(size)!==0)values.size=size;
+ if(height&&Number(height)!==0)values.lineHeight=height;
+ if(font)values.font=font;
+ return {at,absolute,values};
+}
+
 // CotophaFilter in the preserved LunaHook reader identifies \r;...;...:
 // as ruby. Build the literal text first so readings and variable slots share
 // the final UTF-16 offsets, including an annotation split over two Mess calls.
 function messageParts(parts){
+ const header=typeof parts[0]==='string'&&fontHeader(parts[0]);
  let text='';
  const refs=[],readings=[],ruby=[];
- for(const part of parts){
+ for(const [index,source] of parts.entries()){
+  const part=index===0&&header?source.slice(header.at):source;
   if(typeof part!=='string'){
    refs.push({start:text.length,end:text.length,ref:part.ref});continue;
   }
   let at=0;
-  for(const m of part.matchAll(/\\r;([^;:\r\n]+);([^;:\r\n]+):|\\n:?|\r?\n/g)){
+  for(const m of part.matchAll(/\\r;([^;:\r\n]+);([^;:\r\n]+):|\\n(?![bi]\\):?|\r?\n/g)){
    text+=part.slice(at,m.index);at=m.index+m[0].length;
    if(m[1]){
     const start=text.length;
@@ -260,7 +304,12 @@ function messageParts(parts){
   }
   text+=part.slice(at);
  }
- return {text,...(refs.length&&{refs}),...(readings.length&&{readings,ruby})};
+ const style={};
+ if(header&&text){
+  if(header.absolute)style.size=header.absolute;
+  style.effects=Object.entries(header.values).map(([type,value])=>({type,value,start:0,end:text.length}));
+ }
+ return {text,...style,...(refs.length&&{refs}),...(readings.length&&{readings,ruby})};
 }
 function semanticImage(b,name){
  if(!isCsx(b))return null;
@@ -268,21 +317,33 @@ function semanticImage(b,name){
  if(!image)return null;
  const out=require('./scenario-events.cjs').scenario(name);
  let pending=[],line=null,options=[],clear=false;
- function flush(wait=false){
+ function flush(wait=false,page=false){
   if(line?.parts.length){
    const {pos,speaker,voice,speakerRef}=line;
    const {text,...fields}=messageParts(line.parts);
+   if(wait||page)fields.controls=[{type:'wait',at:text.length}];
+   if(page)fields.controls.push({type:'page',at:text.length});
    out.message(pos,text,speaker,voice,{
-    ...fields,...(speakerRef&&{speakerRef}),
-    ...(line.unknown&&{kind:'unknown',role:'body'}),
-    ...(clear&&{page:true,pageControl:'ClearScreen'}),...(wait&&{controls:[{type:'wait',at:text.length}]}),
+    // Already decoded; a literal "\\nb" in an incomplete header is not a break.
+    text,...fields,...(speakerRef&&{speakerRef}),
+    ...(line.unknown&&text&&{kind:'unknown',role:'body'}),
+    ...(!text&&fields.refs&&{kind:'template',...(speaker&&{speaker}),...(voice&&{voice})}),
+    ...(clear&&{page:true,pageControl:'ClearScreen'}),
    });
    clear=false;
   }
   line=null;
  }
  try{
-  for(const op of instructions(image,constStrings(sections.conststr))){
+  const pool=constStrings(sections.conststr),entries=new Set();
+  // Backwards branches can enter the middle of a pending literal group.
+  // Collect just their byte targets instead of retaining the whole image.
+  for(const op of instructions(image,pool))if(op.target!=null&&op.target!==image.length)entries.add(op.target);
+  for(const op of instructions(image,pool)){
+   if(entries.delete(op.pos)){
+    flush();pending=[];options=[];clear=false;
+   }
+   if(op.free){pending.pop();continue;}
    if(op.arg){
     pending.push(op);
     if(pending.length>64)pending.shift();
@@ -291,8 +352,10 @@ function semanticImage(b,name){
    const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
    pending=[];
    const string=i=>typeof args[i]?.value==='string'?args[i].value:'';
-   if(op.call!=='Mess'||op.argc!==1)flush(op.call==='WaitKey'&&op.argc===0);
-   if(op.call!=='AddSelect'&&op.call!=='Select')options=[];
+   if(op.call!=='Mess'||op.argc!==1)flush(op.call==='WaitKey'&&op.argc===0,
+    op.call==='HitretNewPage'&&op.argc===1&&Number.isInteger(args[0]?.value));
+   const select=op.call==='Select'&&op.argc===0||op.call==='StartSelect'&&op.argc===args.length;
+   if(op.call!=='AddSelect'&&!select)options=[];
    if(!op.call){clear=false;continue;}
    if(op.call==='Talk'&&op.argc===2){
     const speaker=string(0),speakerRef=args[0]?.ref;
@@ -314,10 +377,11 @@ function semanticImage(b,name){
     // The integer is a selection value, not necessarily a jump address.
     const selection=args[1]?.value;
     options.push({...messageParts([string(0)]),...(Number.isInteger(selection)&&{selection})});
-   }else if(op.call==='Select'&&op.argc===0){
+   }else if(select){
     out.select(op.pos,options);options=[];
    }
   }
+  if(entries.size)return null; // jumped into an operand
  }catch(e){if(e instanceof RangeError)return null;throw e;}
  flush();
  return out.result().model;

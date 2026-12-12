@@ -87,9 +87,9 @@ function selectionTargets(data,starts,pc,count){
 // The callback receives system functions and commands in different
 // namespaces. VOICE names a string-table entry, PRINT a message-table
 // entry. A channel is not a character id. A loop is not a line voice.
-function events(data){
+function events(data,settings){
  const {message,string}=tables(data),out=[],pending=new Map();
- let window,starts;
+ let window,starts,preset;
  for(const {id,code,len,pos,arg} of commands(data)){
   if(id===0x66660007&&code===0x33330008&&len>=5){
    const count=arg(0);
@@ -101,8 +101,14 @@ function events(data){
    pending.delete(channel);
    if(arg(1)===0xffffffff||count>=4&&arg(4)||len>4+count&&arg(count+1))continue;
    const bytes=string(arg(1));
-   const voice=bytes&&require('./voice-ref.cjs').clean(kit.SJIS.decode(bytes));
-   if(voice)pending.set(channel,{voice,...(channel!=null&&{channel})});
+   const raw=bytes&&kit.SJIS.decode(bytes);
+   const voice=raw&&require('./voice-ref.cjs').clean(raw),voiceOwner=settings?.owner(raw);
+   if(voice)pending.set(channel,{voice,...(channel!=null&&{channel}),...(voiceOwner&&{voiceOwner})});
+   continue;
+  }
+  if(id===0x66660007&&code===0x3333005f&&len>=5){
+   if(!arg(0)||arg(0)>len-4){preset=undefined;pending.clear();continue;}
+   preset=arg(1)|0;
    continue;
   }
   if(id===0x66660007&&code===0x33330054&&len>=5){
@@ -115,8 +121,13 @@ function events(data){
    if(bytes)out.push({pos,kind:'title',bytes});
   }else if(id===0x66660006&&PRINT.has(code)&&len>=5){
    const bytes=message(arg(0));
-   if(bytes)out.push({pos,kind:'message',code,bytes,window,tracks:[...pending.values()]});
+   // The low word is local to the script. 0xffff disables the read-bit
+   // lookup, not evidence of a player's read state.
+   const serial=arg(1)&0xffff,cutin=len>=6&&arg(2)!==0;
+   if(bytes)out.push({pos,kind:'message',code,bytes,window,preset,cutin,
+    ...(serial!==0xffff&&{messageSerial:serial}),tracks:[...pending.values()]});
   }else if(id===0x66660006&&code===SELECT&&len>=5){
+   preset=undefined;
    const count=arg(0),prompts=len===count+5?0:arg(len-4);
    // Select's optional leading message strings have a one-byte prefix.
    // Timer, default-selection and serial fields do not encode destinations.
@@ -136,89 +147,125 @@ function events(data){
      }
     }
    }
-  }else window=undefined;
+  }else window=preset=undefined;
   // PRINT consumes its queued voices. SELECT, control flow and unknown
   // commands also end the association, even when they produce no text.
   pending.clear();
  }
  return out;
 }
-// CMyMessage's two-byte inline codes. Ruby and emphasis follow their
-// base. The full-width digit is the preceding character count.
+// CMyMessage uses separate opcode alphabets selected by game's codeByte.
+// A numeric slot contains up to four full-width or two single-byte digits.
+// Ruby/emphasis annotate preceding glyphs, never cross a dynamic slot.
+const wide=/\n|^#続|#(?:［([^］\r\n]*)］|強([^］\r\n]*)］|([０-９]{1,4}|シ[０-９]{0,4}|[姓名花改心汗怒足猫息薔赤緑青黒白黄水紫橙桃桜]))/gm;
+const narrow=/\n|^#-|#(?:\[([^\]\r\n]*)\]|\.([^\]\r\n]*)\]|([0-9]{1,2}|S[0-9]{0,2}|[LFNhsafcbrBURPGCYWO]))/gm;
+const alias={B:'黒',U:'青',R:'赤',P:'紫',G:'緑',C:'水',Y:'黄',W:'白',O:'橙'};
 const colorsByCode=new Map(Object.entries({
  赤:'#ff0000',緑:'#00ff00',青:'#0000ff',黒:'#000000',白:'#ffffff',
- 黄:'#ffff00',水:'#00ffff',紫:'#ff00ff',橙:'#ff8000',桃:'#f68a93',
+ 黄:'#ffff00',水:'#00ffff',紫:'#ff00ff',橙:'#ff8000',桃:'#f68a93',桜:'#fcd2c4',
 }));
-function inline(value){
- const colors=[],ruby=[],readings=[],effects=[],refs=[];
- let text='',color,start=0,at=0;
+function inline(value,oneByte,command){
+ const colors=[],ruby=[],readings=[],effects=[],refs=[],controls=[];
+ let text='',color,start=0,at=0,boundary=0;
+ const connect=oneByte?'#-':'#続';
  function close(){
   if(color&&text.length>start)colors.push({start,end:text.length,color});
   start=text.length;
  }
- for(const m of value.matchAll(/\n|#(?:［([^］\r\n]*)］|強([^］\r\n]*)］|([姓名花改心汗怒足猫息薔赤緑青黒白黄水紫橙桃]))/g)){
+ for(const m of value.matchAll(oneByte?narrow:wide)){
   text+=value.slice(at,m.index);
   at=m.index+m[0].length;
   const [token,furigana,emphasis,code]=m,end=text.length;
-  if(furigana!==undefined||emphasis!==undefined){
+  if(token===connect){
+   if(command===0x22220001||command===0x22220003)controls.push({at:end,type:'append',value:token});
+   else text+=token;
+  }else if(furigana!==undefined||emphasis!==undefined){
    if(furigana!==undefined&&!/^[1-9１-９]/.test(furigana))continue;
-   const count=emphasis?.length??Number(furigana[0]?.normalize('NFKC'));
-   if(!count||count>end||text.slice(end-count).includes('\n')||refs.at(-1)?.start>end-count)continue;
+   const count=emphasis?.length??Number(furigana[0].normalize('NFKC'));
+   if(!count||end-count<boundary)continue;
    if(emphasis)effects.push({start:end-count,end,type:'emphasis',value:emphasis});
    else if(furigana?.length>1){
     const reading=furigana.slice(1);
     readings.push({start:end-count,end,reading});ruby.push([text.slice(end-count),reading]);
    }
-  }else if(token==='\n'||code==='改'){close();color=null;text+='\n';}
-  else if(colorsByCode.has(code)){close();color=colorsByCode.get(code);}
-  else if('姓名花'.includes(code))refs.push({start:end,end,ref:token});
+  }else if(token==='\n'||code==='改'||code==='N'){
+   close();color=null;text+='\n';boundary=text.length;
+  }else if(colorsByCode.has(alias[code]||code)){
+   close();color=colorsByCode.get(alias[code]||code);
+  }else {
+   if('心汗怒足猫息薔hsafcbr'.includes(code))controls.push({at:end,type:'gaiji',value:token});
+   else {
+    for(let i=controls.length-1;i>=0&&controls[i].at===end;i--)controls[i].beforeRef=true;
+    refs.push({start:end,end,ref:token});
+   }
+   boundary=end;
+  }
  }
  text+=value.slice(at);close();
  return {text,...(colors.length&&{colors}),...(ruby.length&&{ruby,readings}),
-  ...(effects.length&&{effects}),...(refs.length&&{refs})};
+  ...(effects.length&&{effects}),...(refs.length&&{refs}),...(controls.length&&{controls})};
 }
-function semanticScript(buf,name,characters){
+function messageStyle(row,settings){
+ const {code,window,preset,cutin}=row;
+ // Window rectangles describe the graphics, not the initial glyph cursor.
+ // Cut-ins have their own geometry, and APPEND can inherit either mode.
+ if(cutin)return {};
+ const rect=code===0x22220001?settings?.body:code===0x22220002?{type:'nvl'}:null;
+ const size=settings?.bodySize(preset);
+ return {
+  ...((window||rect)&&{window:{...window,...rect}}),
+  ...(settings?.color&&{color:settings.color}),...(size&&{size}),
+  // SetMessageMode queues each normal line. APPEND can extend the
+  // current backlog item rather than start a new one.
+  backlog:true,
+ };
+}
+function semanticScript(buf,name,characters,settings){
  const data=plain(buf);
  if(!data)return null;
- const rows=events(data),dec=kit.decoder(rows.map(x=>x.bytes));
+ const rows=events(data,settings),dec=kit.decoder(rows.map(x=>x.bytes));
  const scene=require('./scenario-events.cjs').scenario(name,'byte');
+ const model=scene.result().model;
  for(let i=0;i<rows.length;){
-  const {pos,kind,code,window,tracks}=rows[i],options=[];
+  const {pos,kind,code,tracks}=rows[i],options=[];
   do{
    const row=rows[i++];
    let value=dec.decode(row.bytes).replace(/\r\n?|\n/g,'\n').trim();
    // A first line is a name only when the PRINT name table confirms it.
    let speaker='';
    const split=value.indexOf('\n');
-   if(code===0x22220001&&split>0&&characters?.has(value.slice(0,split))){
+   if(code===0x22220001&&!row.cutin&&split>0&&characters?.has(value.slice(0,split))){
     speaker=value.slice(0,split);value=value.slice(split+1).trim();
    }
-   const {text,...fields}=inline(value);
-   if(!text.trim())continue;
+   const {text,...fields}=inline(value,settings?.oneByte,code);
+   const template=!text.trim()&&kind==='message'&&fields.refs?.length;
+   if(!text.trim()&&!template)continue;
    if(kind==='choice')options.push({text,...fields,selection:row.selection,...(row.target!=null&&{target:row.target})});
    else if(kind==='message'){
-    scene.message(pos,text,speaker,tracks.length===1?tracks[0].voice:null,{
-     command:code,...(!speaker&&{kind:'unknown',role:'body'}),...fields,
-     ...(window&&{window}),...((tracks.length>1||tracks[0]?.channel!=null)&&{voiceTracks:tracks}),
+    const voice=tracks.length===1?tracks[0]:null;
+    if(row.preset!=null)(fields.controls??=[]).unshift({
+     type:'fontSizeType',at:0,value:String(row.preset),...(fields.refs?.[0].start===0&&{beforeRef:true}),
     });
-   }else require('./semantic-rows.cjs').add(scene.result().model,pos,kind,text,{...fields,...(kind==='ui'&&{role:'prompt'})});
+    scene.message(pos,text,speaker,voice?.voice,{
+     command:code,...(row.messageSerial!=null&&{messageSerial:row.messageSerial}),
+     ...(template?{kind:'template'}:!speaker&&{kind:'unknown',role:'body'}),
+     text,...fields,...messageStyle(row,settings),...(voice?.voiceOwner&&{voiceOwner:voice.voiceOwner}),
+     ...((tracks.length>1||tracks[0]?.channel!=null)&&{voiceTracks:tracks}),
+    });
+    if(model&&speaker&&!template){
+     const color=characters.get?.(speaker);
+     Object.assign(model.records.at(-2),{backlog:true},settings?.nameStyle,color&&{color});
+    }
+   }else require('./semantic-rows.cjs').add(model,pos,kind,text,{...fields,...(kind==='ui'&&{role:'prompt'})});
   }while(rows[i]?.pos===pos);
   scene.select(pos,options);
  }
- return scene.result().model;
+ return model;
 }
-const nameFiles=dir=>kit.files(dir,{name:/^namecol\.xtx$/i,subs:['spt']});
+const config=require('./systemnnn-settings.cjs');
 function semanticScenes(dir){
- const characters=new Set();
- // The default namecol.xtx contains name, red, green, blue token groups.
- for(const file of nameFiles(dir)){
-  if(kit.size(file)>4<<20)continue;
-  const parts=kit.SJIS.decode(require('node:fs').readFileSync(file)).split(/[,\t\r\n ]+/).filter(Boolean);
-  for(let i=0;i+3<parts.length;i+=4){
-   if(parts.slice(i+1,i+4).every(t=>/^\d{1,3}$/.test(t)&&Number(t)<=255))characters.add(parts[i]);
-  }
- }
- return engine.scenes(dir).map(s=>semanticScript(s.read(),s.name,characters)).filter(s=>s?.records.length);
+ const settings=config.read(dir);
+ return engine.scenes(dir).map(s=>semanticScript(s.read(),s.name,settings.names,settings)).filter(s=>s?.records.length);
 }
-const semanticSources=dir=>[...engine.sources(dir),...nameFiles(dir)];
+const semanticSources=dir=>[...engine.sources(dir),...config.sources(dir)];
 module.exports={semanticSources,semanticScenes,semanticScript,engine,parse,plain,shown,clean};
