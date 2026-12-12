@@ -24,14 +24,25 @@ function autoGroup(db,root){const enabled=require('./store.cjs').readJSON(path.j
  db.prepare('UPDATE series SET recognition_key=? WHERE id=?').run(c.key,row.id);row.recognition_key=c.key;}}else if(matches.length>1){db.prepare('INSERT OR REPLACE INTO series_suggestions VALUES(?,?,?,?)').run(game.id,
  c.key,c.evidence,.7);suggested++;continue;}}if(!row){const id=insertSeries(db,{...c.rule,source:'automatic'});row=seriesRow(db,id);series.push(row);}assign(db,
  row.id,[game.id],'automatic',c.evidence);assigned++;break;}db.prepare('INSERT OR REPLACE INTO series_suggestions VALUES(?,?,?,?)').run(game.id,c.key,c.evidence,
- c.confidence);suggested++;}}return {assigned,suggested};});}
+ c.confidence);suggested++;}}
+ /* 2026-12-12 works VNDB links as one series (前作・续作・FD) become one 合集 (services/series-relations.cjs) */
+ assigned+=require('./series-relations.cjs').group(db,root);return {assigned,suggested};});}
 function coverData(root,file){if(!file||path.basename(file)!==file)return '';try{const source=path.join(root,'data/assets/series',file);return require('./assets.cjs').preview(source);
  }catch{return '';}}
-function snapshot(db,root){const memberships=db.prepare('SELECT m.* FROM series_memberships m JOIN games g ON g.id=m.game_id WHERE g.removed_at IS NULL AND g.hidden_at IS NULL').all();
- return {series:db.prepare('SELECT * FROM series ORDER BY created_at,id').all().map(s=>({id:s.id,name:s.name,originalName:s.original_name,aliases:JSON.parse(s.aliases),
- developer:s.developer,cover:coverData(root,s.cover),sortMode:s.sort_mode,source:s.source,recognitionKey:s.recognition_key,count:memberships.filter(m=>m.series_id===s.id).length})),
+/* the work a member belongs to (its installs are versions of one work) and the language of its text: the page shows one entry
+   per work and says which versions it has */
+function memberFacts(root,m){let original={};try{original=JSON.parse(m.original||'{}');}catch{}
+ let work='';try{work=require('./game-metadata.cjs').workId(root,{id:m.game_id,title:m.title,executable:m.executable,source:m.game_source,original:m.original},original)||'';}catch{}
+ if(!work&&/^vndb:v\d+$/.test(m.evidence||''))work=m.evidence.slice(5);
+ const zh=/中文|漢化|汉化/.test(m.edition||'')||require('../core/library.cjs').isTranslated(m.executable||'');
+ return {work:work||'game:'+m.game_id,language:zh?'zh':'ja'};}
+function snapshot(db,root){const memberships=db.prepare('SELECT m.*,g.title,g.executable,g.original,g.source game_source FROM series_memberships m JOIN games g ON g.id=m.game_id WHERE g.removed_at IS NULL AND g.hidden_at IS NULL').all().map(m=>({...m,...memberFacts(root,m)}));
+ return {series:db.prepare('SELECT * FROM series ORDER BY created_at,id').all().map(s=>{const own=memberships.filter(m=>m.series_id===s.id),works=new Set(own.map(m=>m.work)).size;
+ /* kind: 'versions' = the installs of one work (Steam, retail, Chinese build); 'series' = two or more works */
+ return {id:s.id,name:s.name,originalName:s.original_name,aliases:JSON.parse(s.aliases),
+ developer:s.developer,cover:coverData(root,s.cover),sortMode:s.sort_mode,source:s.source,recognitionKey:s.recognition_key,count:own.length,works,kind:works<=1&&own.length>1?'versions':'series',nameLocked:!!s.name_locked};}),
  memberships:memberships.map(m=>({gameId:m.game_id,seriesId:m.series_id,storyOrder:m.story_order,releaseOrder:m.release_order,releasedOn:m.released_on,edition:m.edition,
- customOrder:m.custom_order,source:m.source})),suggestions:db.prepare('SELECT s.* FROM series_suggestions s JOIN games g ON g.id=s.game_id WHERE g.removed_at IS NULL AND g.hidden_at IS NULL AND NOT EXISTS(SELECT 1 FROM series_memberships m WHERE m.game_id=s.game_id)').all().map(s=>({
+ customOrder:m.custom_order,source:m.source,work:m.work,language:m.language})),suggestions:db.prepare('SELECT s.* FROM series_suggestions s JOIN games g ON g.id=s.game_id WHERE g.removed_at IS NULL AND g.hidden_at IS NULL AND NOT EXISTS(SELECT 1 FROM series_memberships m WHERE m.game_id=s.game_id)').all().map(s=>({
  gameId:s.game_id,key:s.series_key,evidence:s.evidence,confidence:s.confidence,name:recognition().catalog.find(c=>c.key===s.series_key)?.name||db.prepare('SELECT name FROM series WHERE id=?').get(s.series_key)?.name||s.series_key}))};
  }
 function handle(db,root,r){if(r.action==='series_state')return snapshot(db,root);
@@ -50,7 +61,9 @@ function handle(db,root,r){if(r.action==='series_state')return snapshot(db,root)
   if(r.action==='series_update'){seriesRow(db,r.id);const v=r.values||{},allowed={name:'name',originalName:'original_name',developer:'developer',aliases:'aliases',
    sortMode:'sort_mode'};for(const [key,value]of Object.entries(v)){if(!allowed[key])throw Error('SERIES_INVALID');let clean=key==='aliases'?JSON.stringify(Array.isArray(value)?value.map(x=>text(x)):[]):text(value);
    if(key==='name'&&!clean||key==='sortMode'&&!modes.has(clean))throw Error('SERIES_INVALID');db.prepare('UPDATE series SET '+allowed[key]+'=?,updated_at=? WHERE id=?').run(clean,
-   now(),r.id);}return {id:r.id};}
+   now(),r.id);
+   /* a name the user gave is theirs: automatic naming (series-relations.cjs, library-dedupe.cjs) no longer replaces it */
+   if(key==='name')db.prepare('UPDATE series SET name_locked=1 WHERE id=?').run(r.id);}return {id:r.id};}
   if(r.action==='series_order'){seriesRow(db,r.id);const rows=db.prepare('SELECT m.game_id FROM series_memberships m JOIN games g ON g.id=m.game_id WHERE m.series_id=? AND g.removed_at IS NULL AND g.hidden_at IS NULL').all(r.id),
    ids=r.gameIds;if(!Array.isArray(ids)||ids.length!==rows.length||new Set(ids).size!==ids.length||ids.some(id=>!rows.some(m=>m.game_id===id)))throw Error('SERIES_STALE_ORDER');
    ids.forEach((id,i)=>db.prepare('UPDATE series_memberships SET custom_order=? WHERE game_id=? AND series_id=?').run(i+1,id,r.id));db.prepare("UPDATE series SET sort_mode='custom',updated_at=? WHERE id=?").run(now(),
