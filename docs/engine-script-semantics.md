@@ -62,7 +62,7 @@
 |`narrat`|✓|△|—|✓|—|—|—|—|—|—|—|—|—|—|—|✓|△|—|—|[talk、think、narrate、choice 和直接 jump](https://docs.narrat.dev/commands/all-commands.html)，事件，角色仅有 ID|
 |`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
-|Silky's `silky`|✓|△|?|?|?|?|?|△|?|?|?|?|?|△|?|?|?|—|?|Silky、AI6WIN 的 0A/0B、1C/1B。AI5WIN 的 01、02、13、SYS 23 色号、11 等待、10 擦除和游标复位。e576-silky、engine-s1-vm。33 仅压栈|
+|Silky's `silky`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|Silky MES 的 19 大端序号与小端消息偏移表互证，0A/0B 显示、1C 换行，33 仅压栈。e576-silky、engine-s1-silky-fields，角色未证|
 |codeX RScript `liar`|✓|△|✓|?|△|✓|?|✓|✓|✓|△|✓|✓|△|✓|✓|△|—|?|GSC 51/52/53 等待、0E 及 D2–D5 菜单、R0 直接比较后有效跳转，42/43、2A/5A/5B/6A 窗、5F–62/6B/6C、^b/^i/^c/^s 和注音。engine-s1-codex-fields、engine-s1-textops，动态值未知|
 |Unity (Aokana) `aokana`|✓|△|✓|—|△|✓|—|✓|✓|—|—|—|—|△|△|✓|—|—|—|PRead 的 BS5 语言槽、voice0/1、select 与 OUTLINE、TMP，engine-unity-events 合成包，选择值不代表跳转|
 |`nekosdk`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|△|ADVSCRIPT2 テキスト表示 后紧接同姓名同正文的 ログ追加 才确认进入历史，engine-s1-longtail、engine-s1-audit|
@@ -75,8 +75,8 @@
 |Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
 |N2System / Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|✓|✓|✓|✓|✓|?|✓|✓|△|△|—|?|NSS 的 PRE、NSB D8 第三参数、VOICE、RUBY、FONT、SPAN、BR、K、CreateWindow、CreateChoice 与 case，engine-s1-nitro、engine-s2-nitro-npa。控件路径无文案时只记分支|
 |SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|旧 SD 的 15/16、45 和 1A，后续 0F、10/11、1F、13/14、tko。3.0 至 4.1 按整份布局核对操作数，messageSerial 独立计数，engine-s2-slg-v0、engine-s2-semantic、engine-s2-operands、engine-s2-slg-controls 合成。19 未证为配音，选择值未证为目标|
-|Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 注释排除，姓名缺失时类型未知，engine-s2-semantic、engine-s2-tanuki-name|
-|`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 复用 BCS 的 %text/%name 列，姓名列有歧义时只返正文，engine-s2-semantic、engine-s2-tanuki-name|
+|Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 排除，仅正文转换反斜杠 n，engine-s2-tanuki-name、engine-s2-literal-controls|
+|`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|GLib2 共用 BCS 的 %text%/%name% 两列与换行，姓名列歧义只返正文，engine-s2-semantic、engine-s2-literal-controls|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
 |Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName、L/Tips、X/Jump 与 Select、%rbs/%dot/%co、Fungus JSON Say/Menu 和 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-native-commands、unity-fungus-events。仅证实单一本地目标|
 |SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C 与 SET 0A 默认值。IF/ELSEIF、GOTO/SIL_GOTO 仅绑定无额外入口的完整分支，选项目标未知。合成 MYA/MYU 见 engine-s2-bytecode、engine-s2-aoi-branches、engine-s2-aoi-controls|
@@ -90,8 +90,8 @@
 |2XT - Pencil Adventure Engine `pjadv`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|—|—|✓|—|—|—|800003 同条姓名与正文、010108 选项、030003 提示归入 UI，engine-s1-messages|
 |`stcm2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|STCM2L 的 D4 姓名、连续 D2 正文、E7 选项、1C1 翻页、79D0 第三参数地点，engine-s1-messages|
 |Luca System `luca`|✓|△|?|?|?|✓|?|?|?|?|?|?|?|△|?|✓|?|—|?|SP 22/25、LB_EN 1F/21 的声轨编号、$d 选项、双语和 SP 的 WAIT、CLEAR，未证实姓名和跳转，engine-s1-messages|
-|`yaneurao`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|Itufuru 的 SCR 表内 02 正文及 LF、1E 选项，过滤 01/13/27，engine-s2-yaneurao，角色与音频职责未知|
-|`dxlib`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|仅明文 DXA 内 type-0 的 ＠姓名,语音 和分段 TXT，engine-s2-dxlib。无姓名时类型未知，其他语法缺样|
+|`yaneurao`|✓|△|?|?|?|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|Itufuru 的 SCR 表内 02 按尾 LF 分界，嵌入 LF 保留，1E 原样选项，过滤 01/13/27。engine-s2-yaneurao、engine-s2-literal-controls，姓名与语音未知|
+|`dxlib`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|仅 DXA 内 type-0 的 ＠姓名,语音 和分段 TXT，按物理行保留字面标记，engine-s2-dxlib、engine-s2-literal-controls。其他语法缺样|
 |`ohrrpgce`|✓|△|—|—|—|—|—|△|—|—|—|△|—|△|—|✓|—|—|—|SAY 按 BINSIZE.BIN 取记录宽度，8 行原文、变量、386/388 纵坐标与高度、390 色号、348 启用双选。engine-s2-ohrrpgce，条件跳框和脚本触发器单列，非选项目标|
 |RPG Paper Maker `rpgpaper`|✓|△|✓|—|△|—|—|✓|✓|—|—|✓|✓|△|✓|✓|✓|—|—|2.0.11 的 1 ShowText、38 SetDialogBoxOptions、31/32/33 选择链，langs 和 system 表、对齐与字色字号，engine-s2-rpgpaper。分支目标为同层命令下标|
 |ink (inkle) `ink`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|.ink 的 knot、嵌套选择、方括号和显式 divert，编译 ^、ev/str、glue、flg 和临时返回。web-event-syntax、web-event-projects、inkjs 选择样例，函数与动态条件不执行|
@@ -181,6 +181,8 @@
 |`ast`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|✓|?|—|?|ARC1/2 无扩展归档内 .adv 的 WINDOW NAME 与 SELECT TEXT，engine-s2-ast 的 CP932 和 UTF-8 合成脚本。未知命令切断姓名作用域，.scn、目标与位置未证|
 |Nitroplus (NPK) `nitro-npk`|✓|△|✓|?|△|✓|✓|?|✓|✓|?|?|✓|?|?|✓|△|—|?|SCRP 的 PREPCALLK、PREPCALL、GETK、GET、CALL、JMP/JZ 与 Print、SetChoice2、WaitChoice2，VOICE 多轨、RUBY、斜体和居中，engine-s2-npk 合成 NPK2/3。分支地址与选项顺序分开保存，不执行动态代码|
 |Unity (Pixel Crushers) `pixel-crushers`|✓|△|✓|✓|△|✓|—|✓|✓|△|△|—|—|△|✓|✓|△|—|—|DialogueDatabase 的 DialogueEntry、Actor、Display Name、Sequence Voice、panel、em 及 outgoingLinks，Ale 1.8.2 的 AudioVoice1–3、打字速度、TMP size 等。unity-pixel-crushers 与 StoryDatabase 投影，ruby 仅共享标签夹具，动画对象不作配音角色|
+|AI5WIN `ai5win`|✓|△|?|?|?|?|?|△|✓|?|?|△|?|△|✓|✓|△|—|?|silky 的 AI5 解析，01/02 正文、13 换行、SYS 12/23 分方言调色板、A5–8 边界、A13/14 字高粗体、11 等待、10 清屏、DEF_MENU/MENU_EXEC 后核对返回分支。engine-s1-vm、engine-s1-silky-fields|
+|AI6WIN `ai6win`|✓|△|✓|?|△|✓|?|?|?|?|?|△|?|△|✓|✓|△|—|△|silky 的旧 AI6 指令，19 验表后识别名牌，0A/0B、1B、G0 原点、17 配音、10 字高、11 插值、23 历史、31 菜单后核对返回分支。engine-s1-silky-fields，配音人未知|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

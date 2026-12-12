@@ -71,8 +71,11 @@ function bcsScene(b,name){
    }
    if(column<0)return null;
   }else if(column<count){
-   const text=field(first+column);
-   if(text===null)return null;
+   const raw=field(first+column);
+   if(raw===null)return null;
+   // BcsExtractor FormatFile documents literal backslash-n in this
+   // column. The typed string has no established rich-text syntax.
+   const text=raw.replace(/\\n/g,'\n').replace(/\r\n/g,'\n');
    // BCS chapter comments start with a black square. The name column is
    // optional. Blank, ambiguous or non-string cells give no speaker, and
    // the previous row cannot resolve them (VisualNoveltools bcs_extract).
@@ -80,8 +83,8 @@ function bcsScene(b,name){
    const speaker=names.length===1&&names[0]<count?field(first+names[0]):null;
    if(speaker?.trim()){
     add(scene,i+'.name','speaker-name','',{text:speaker});
-    add(scene,i,'dialogue',text,{speaker});
-   }else add(scene,i,'unknown',text,{role:'body'});
+    add(scene,i,'dialogue','',{text,speaker});
+   }else add(scene,i,'unknown','',{text,role:'body'});
   }
  }
  return cursor===cells?scene:null;

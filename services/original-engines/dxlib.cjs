@@ -2,7 +2,7 @@
 'use strict';
 const path=require('node:path'),kit=require('./kit.cjs');
 const {dxaList,dxaRead}=require('./wolf.cjs')._internal;
-const {scenario}=require('./scenario-events.cjs');
+const {add}=require('./semantic-rows.cjs');
 const limit=16<<20;
 
 // DXArchive does not define a script language. Only accept the documented
@@ -17,7 +17,7 @@ function type0(buf,name){
   catch{return null;}
  }
  if(/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(source)||!source.includes('＠'))return null;
- const out=scenario(name),lines=source.split(/\r\n?|\n/);
+ const model={name,records:[],choices:[]},lines=source.split(/\r\n?|\n/);
  for(let p=0;p<lines.length;){
   const start=p,header=lines[p++].trim();
   if(!header)continue;
@@ -30,9 +30,12 @@ function type0(buf,name){
   if(!valid||p===start+1)continue;
   const speaker=fields[1].trim(),voice=fields[2].trim()||null;
   const text=lines.slice(start+1,p).join('\n');
-  out.message(start,text,speaker,voice,speaker?{}:{kind:'unknown',role:'body'});
+  // Only physical line endings are known here. Preserve the speaker
+  // and message literally, including any unconfirmed escape sequences.
+  if(speaker)add(model,start+'.name','speaker-name','',{text:speaker});
+  add(model,start,speaker?'dialogue':'unknown','',{text,...(speaker?{speaker}:{role:'body'}),...(voice&&{voice})});
  }
- return out.result().model;
+ return model;
 }
 
 function packs(dir){

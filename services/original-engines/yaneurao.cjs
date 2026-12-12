@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const path=require('node:path'),kit=require('./kit.cjs');
-const {scenario}=require('./scenario-events.cjs');
+const {add,addGroup}=require('./semantic-rows.cjs');
 const engine=require('./archive-scan.cjs').ENGINES.yaneurao;
 const decoder=new TextDecoder('shift-jis',{fatal:true});
 const magic='SCR\0',max=64<<20;
@@ -35,10 +35,10 @@ function unpack(buf,name){
 }
 
 function script(b,name){
- const out=scenario(name);
- let options=[],start=0;
+ const model={name,records:[],choices:[]};
+ let options=[],start=0,after=-1;
  function flush(){
-  if(options.length)out.select(start,options);
+  if(options.length)addGroup(model,after,options);
   options=[];
  }
  for(let p=0,count=0;p<b.length;){
@@ -58,15 +58,16 @@ function script(b,name){
   if(op===2&&!text.endsWith('\n'))return null;
   if(!text.trim())continue;
   if(op===2){
-   out.message(at,text.slice(0,-1),'',null,{kind:'unknown',role:'body'});
+   // Only the final LF is framing. Embedded LFs are line breaks.
+   after=add(model,at,'unknown','',{text:text.slice(0,-1),role:'body'}).index;
   }else{
    // Consecutive option instructions carry no documented jump operand.
    if(!options.length)start=at;
-   options.push({text});
+   options.push(add(model,start+'.'+options.length,'choice','',{text}));
   }
  }
  flush();
- return out.result().model;
+ return model;
 }
 
 const loose=dir=>kit.files(dir,{name:/\.scd$/i,magic,subs:['','script','data']}).filter(f=>kit.size(f)<=max);

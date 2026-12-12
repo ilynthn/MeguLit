@@ -65,6 +65,7 @@ function readEntry(file,kind,e){const b=kit.readAt(file,e.offset,e.size);
 /* operand widths per opcode: 'z' a C string, numbers fixed bytes */
 const t=entries=>new Map(entries.map(([op,e])=>[op,e]));
 const COMMON=[[0x0a,'z'],[0x0b,'z'],[0x14,4],[0x15,4],[0x16,4],[0x17,0],[0x18,0],[0x19,4],[0x1a,4],[0x32,4],[0x33,'z'],...[0x34,0x35,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x42,0x43,0xfa,0xfb,0xfc,0xfd,0xfe,0xff].map(o=>[o,0])];
+const {ai6Scene,messageSerial}=require('./ai6-rows.cjs');
 const TABLES={
  silky:t([[0x00,0],[0x01,4],[0x02,0],[0x03,0],[0x04,0],[0x05,0],[0x06,0],[0x0c,0],[0x0d,0],[0x0e,0],[0x0f,0],[0x10,1],[0x11,0],[0x1b,4],[0x1c,1],[0x36,1],...COMMON]),
  ai6v1:t([...[0,1,2,3,4,5,6,7,8,9,0x0c,0x0d,0x0e,0x0f,0x11,0x12,0x13].map(o=>[o,0]),[0x10,1],[0x1b,1],[0x1d,0],[0x36,1],...COMMON]),
@@ -94,8 +95,13 @@ function walk(b,strict=false){let best=null;
    }
    for(const x of s2)strs.push({op,bytes:x});
   },{opWidth:1,start:s.at});
-  if(strict&&(complete!==b.length||!strs.some(x=>x.op===0x0a||x.op===0x0b)))continue;
-  const score=end>=b.length?2:end/b.length;if(!best||score>best.score)best={score,name,strs,...(strict&&{actions})};}
+  if(strict&&(complete!==b.length||!strs.some(x=>x.op===0x0a||x.op===0x0b)&&
+     !(s.hdr==='ai6'&&actions.some(a=>a.op===0x1a)&&strs.length)))continue;
+  const score=end>=b.length?2:end/b.length;
+  // In a tie prefer an opcode and message table that agree with one
+  // another. Keep the physical indexer's version priority unchanged.
+  const verified=strict&&actions.some(a=>messageSerial(b,a,s.at,s.hdr==='silky')!=null);
+  if(!best||score>best.score||verified&&!best.verified)best={score,name,strs,...(strict&&{actions,verified})};}
  return best&&best.score===2?best:null;}
 /* Silky's packed hiragana: a byte below 0x81 stands for the two-byte Shift-JIS code 0x829E + byte */
 function unpackHiragana(b){const out=[];for(let i=0;i<b.length;i++){const c=b[i];if(c<0x81){const code=(c+0x829e)&0xffff;out.push(code>>8,code&255);}else{out.push(c);if(i+1<b.length)out.push(b[++i]);}}return Buffer.from(out);}
@@ -142,80 +148,45 @@ function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),w=walk(b);
  for(const x of strs){if(!x.bytes.length)continue;if(!x.bytes.some(c=>c>=0x80)){anchors.push(x.bytes.toString('latin1'));continue;}const s=kit.trimBoth(dec.decode(x.bytes));if(s)lines.push(s);}
  return {lines,anchors};}
 
-// Silky TO_NEW_STRING(0), AI6 ESCAPE(0) and AI5 NEW_LINE(0) join two
-// displayed fragments. Only interpret AI5 SYS arguments when the expression
-// is a single literal and the complete variable list matches the command.
-function ai5Clear(b,{op,at,end}={}){
- // SYS 10 paints a rectangle. Only the exact "erase" mode and the four
- // A[5..8] message bounds are evidence of clearing the text box.
- if(op!==0x0d||end-at!==27||b[at+1]!==10||b[at+2]!==255||b[end-1]!==0)return false;
- if(b[at+3]!==2||b[at+4]!==2||b[at+5]!==255)return false;
- for(let k=0;k<4;k++){
-  const i=at+6+k*5;
-  if(b[i]!==2||b[i+1]!==5+k||b[i+2]!==0xa0||b[i+3]!==0||b[i+4]!==255)return false;
- }
- return true;
-}
-function ai5Home(b,{op,at,end}={}){
- // A_FLAG_SET restores the output cursor to A[5], A[6].
- if(op!==7||end-at!==14||b[at+1]!==9||b[at+2]!==255||b[at+3]!==0||b[at+8]!==1||b[end-1]!==0)return false;
- return [4,9].every((offset,i)=>b[at+offset]===5+i&&b[at+offset+1]===0xa0&&b[at+offset+2]===0&&b[at+offset+3]===255);
-}
 function mesScene(b,name){
  const {add}=require('./semantic-rows.cjs'),model={name,records:[],choices:[]};
  const w=walk(b,true),script=w?{raw:w.strs,text:mesStrings(w),actions:w.actions}:ai5Strings(b,true);
  if(!script)return null;
  const {raw,text,actions}=script,display=new Map();
+ // The later AI6 encoding gives STLOC_VAR and MUL an extra byte.
+ // Restrict field semantics to streams compatible with the older VM.
+ if(w&&w.name!=='silky'&&!actions.some(a=>(a.op===0x10||a.op===0x36)&&a.end!==a.at+1)){
+  return ai6Scene(b,name,actions,raw);
+ }
  for(let i=0;i<raw.length;i++){
   if(w&&raw[i].op!==0x0a&&raw[i].op!==0x0b)continue;
   display.set(raw[i].bytes.byteOffset-b.byteOffset-1,text[i].bytes);
  }
  const dec=kit.decoder([...display.values()]);
- const ai5=!w&&script.version>0;
- const newline=ai5?0x13:w?.name==='silky'?0x1c:w?0x1b:null;
- let line=null,palette,join=false;
- function flush(...steps){
-  if(!line)return;
-  const {pos,effects}=line,text=line.text.trimEnd();
-  add(model,pos,'unknown',text,{role:'body',...(effects.length&&{effects}),
-   ...(steps.length&&{controls:steps.map(type=>({type,at:text.length}))})});
-  line=null;join=false;
+ if(!w&&script.version>0){
+  const decoded=new Map([...display].map(([pos,bytes])=>[pos,kit.trimBoth(dec.decode(bytes))]));
+  return require('./ai5-rows.cjs').ai5Scene(b,model,actions,script.version,decoded);
+ }
+ // Silky TO_NEW_STRING and AI6 ESCAPE only join on a literal zero.
+ // AI5 v0 has its own control grammar. Leave its strings separate.
+ const newline=w?.name==='silky'?0x1c:w?0x1b:null;
+ let line,join=false;
+ function flush(){
+  if(line)add(model,line.pos,'unknown','',{text:line.text.trimEnd(),role:'body',
+   ...(line.messageSerial!=null&&{messageSerial:line.messageSerial})});
+  line=undefined;join=false;
  }
  for(let i=0;i<actions.length;i++){
-  const {op,at,end}=actions[i];
-  const bytes=display.get(at);
+  const {op,at}=actions[i],bytes=display.get(at);
   if(bytes){
+   if(!join)flush();
    const value=kit.trimBoth(dec.decode(bytes));
-   if(!join||op===2)flush();
    if(!value)continue;
-   if(op===2){add(model,at,'system',value);palette=undefined;continue;}
-   line??={pos:at,text:'',effects:[]};
-   const start=line.text.length;
-   line.text+=value;
-   if(palette!=null)line.effects.push({type:'palette',value:String(palette),start,end:line.text.length});
-   join=false;
-   continue;
-  }
-  if(op===newline&&b[at+1]===0&&line){
-   line.text+='\n';join=true;continue;
-  }
-  if(ai5&&op===0x0d&&b[at+2]===0xff){
-   if(end-at===4&&b[at+1]===11&&b[at+3]===0){
-    if(ai5Clear(b,actions[i+1])){
-     i++;
-     if(ai5Home(b,actions[i+1])){i++;flush('wait','clear','page');}
-     else flush('wait','clear');
-    }else flush('wait');
-    palette=undefined;continue;
-   }
-   if(ai5Clear(b,actions[i])){flush('clear');palette=undefined;continue;}
-   if(end-at===7&&b[at+1]===23&&b[at+3]===2&&b[at+4]<0x80&&b[at+5]===0xff&&b[at+6]===0){
-    palette=b[at+4];join=!!line;continue;
-   }
-  }
-  // An unrelated push/call or branch cuts any pending line and style. A
-  // pushed string alone cannot distinguish a name from a filename.
-  flush();palette=undefined;
+   line??={pos:at,text:'',messageSerial:w&&messageSerial(b,actions[i-1],actions[0].at,w.name==='silky')};
+   line.text+=value;join=false;
+  }else if(op===newline&&b[at+1]===0&&line){
+   line.text+='\n';join=true;
+  }else flush();
  }
  flush();
  return model;
