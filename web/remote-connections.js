@@ -2,25 +2,25 @@
 /* One connection form for every remote source (books and games). The type is picked from cards and the authentication from a
    segmented row; both keep a hidden input named protocol / auth, so FormData and form.elements.protocol.value stay as before. */
 const words = {
-  zh: { books:'我的书库', games:'我的网盘 / NAS', kicker:'外部连接', name:'连接名称', namePh:'留空则使用类型名', protocol:'类型', address:'地址', example:'示例', auth:'认证', none:'无需认证', basic:'用户名和密码', key:'API 密钥', username:'用户名', secret:'密码', test:'测试连接', save:'添加连接', add:'添加连接', remove:'移除', close:'关闭', cancel:'取消', connected:'连接成功', failed:'连接失败，请检查地址或服务是否可用', invalid:'请检查地址和认证信息', vault:'无法打开密钥库', insecure:'此公网地址使用未加密的 HTTP，凭据可能被读取', confirm:'允许向此地址发送并继续', working:'正在连接…', index:'HTTP 目录列表', forbidden:'服务器返回了其他站点的地址，请配置同源链接',
+  zh: { books:'我的书库', games:'外部网站 / NAS / 网盘', kicker:'外部连接', name:'连接名称', namePh:'留空则使用类型名', protocol:'类型', address:'地址', example:'示例', auth:'认证', none:'无需认证', basic:'用户名和密码', key:'API 密钥', username:'用户名', secret:'密码', test:'测试连接', save:'添加连接', add:'添加连接', remove:'移除', close:'关闭', cancel:'取消', connected:'连接成功', failed:'连接失败，请检查地址或服务是否可用', invalid:'请检查地址和认证信息', vault:'无法打开密钥库', insecure:'此公网地址使用未加密的 HTTP，凭据可能被读取', confirm:'允许向此地址发送并继续', working:'正在连接…', index:'HTTP 目录列表', forbidden:'服务器返回了其他站点的地址，请配置同源链接', siteIndexName:'网站文件索引', siteIndex:'这是下载站的网页，请改用网站文件索引', fixSiteIndex:'在「常用下载站」里点这个站的按钮，MeguLit 会按网站文件索引连接它。',
     existing:'已添加的连接', smbNote:'使用这台电脑当前的 Windows 账户访问。共享需要密码时，先在资源管理器里打开一次这个共享并保存凭据。',
     network:'连不上服务器', auth_:'账号或密码不对', address_:'地址格式不对', cert:'服务器证书无法验证', format:'服务器和所选类型不符', origin:'服务器跳转到了其他站点', response:'服务器返回了错误',
     fixNetwork:'检查地址和端口；确认 NAS 或服务器已开机，并且和这台电脑在同一网络。', fixAuth:'重新输入用户名和密码。AList / OpenList 也可以改用 API 令牌。', fixAddress:'按示例填写完整地址，以 http:// 或 https:// 开头；Windows 共享以 \\\\ 开头。',
-    fixCert:'证书是自签名的或已过期。给服务器换上有效证书，或在局域网内改用 http:// 地址。', fixFormat:'确认类型选对了：AList / OpenList 填首页地址，WebDAV 地址通常以 /dav 结尾，HTTP 目录列表要填 nginx / Caddy 这类服务器自动生成的文件目录页，普通网站的网页不行。', fixOrigin:'填写浏览器里最终打开的那个地址。', fixResponse:'确认地址指向文件目录，并查看服务器日志。',
+    fixCert:'证书是自签名的或已过期。给服务器换上有效证书，或在局域网内改用 http:// 地址。', fixFormat:'确认类型选对了：AList / OpenList 填首页地址，WebDAV 地址通常以 /dav 结尾，HTTP 目录列表要填 nginx / Caddy 这类服务器自动生成的文件目录页。游戏下载站的网页不是文件目录，请改用游戏库「外部网站 / NAS / 网盘」里「常用下载站」的对应按钮。', fixOrigin:'填写浏览器里最终打开的那个地址。', fixResponse:'确认地址指向文件目录，并查看服务器日志。',
     alist:'自建网盘程序，可挂载各家云盘，支持搜索', webdav:'群晖、威联通、Nextcloud 等 NAS 自带的文件服务', smb:'Windows 共享文件夹或 NAS 的 SMB 共享', httpIndex:'nginx、Caddy 等服务器的文件目录页面',
     opds:'Calibre-Web、Kavita 等书库通用的目录协议', komga:'Komga 漫画与轻小说服务器', lanraragi:'LANraragi 漫画档案服务器' },
-  ja: { books:'自分の書庫', games:'自分のストレージ / NAS', kicker:'外部接続', name:'接続名', namePh:'空欄なら種類名を使います', protocol:'種類', address:'アドレス', example:'例', auth:'認証', none:'認証なし', basic:'ユーザー名とパスワード', key:'API キー', username:'ユーザー名', secret:'パスワード', test:'接続テスト', save:'接続を追加', add:'接続を追加', remove:'削除', close:'閉じる', cancel:'キャンセル', connected:'接続しました', failed:'接続できません。アドレスとサーバーを確認してください', invalid:'アドレスと認証情報を確認してください', vault:'キーストアを開けません', insecure:'この公開 HTTP アドレスへの通信は暗号化されず、認証情報を読み取られる可能性があります', confirm:'このアドレスへの送信を許可して続行', working:'接続中…', index:'HTTP ディレクトリ一覧', forbidden:'サーバーが別のサイトを指定しました。同一オリジンのリンクを設定してください',
+  ja: { books:'自分の書庫', games:'外部サイト / NAS / クラウド', kicker:'外部接続', name:'接続名', namePh:'空欄なら種類名を使います', protocol:'種類', address:'アドレス', example:'例', auth:'認証', none:'認証なし', basic:'ユーザー名とパスワード', key:'API キー', username:'ユーザー名', secret:'パスワード', test:'接続テスト', save:'接続を追加', add:'接続を追加', remove:'削除', close:'閉じる', cancel:'キャンセル', connected:'接続しました', failed:'接続できません。アドレスとサーバーを確認してください', invalid:'アドレスと認証情報を確認してください', vault:'キーストアを開けません', insecure:'この公開 HTTP アドレスへの通信は暗号化されず、認証情報を読み取られる可能性があります', confirm:'このアドレスへの送信を許可して続行', working:'接続中…', index:'HTTP ディレクトリ一覧', forbidden:'サーバーが別のサイトを指定しました。同一オリジンのリンクを設定してください', siteIndexName:'サイトのファイル索引', siteIndex:'ダウンロードサイトのページです。サイトのファイル索引を使ってください', fixSiteIndex:'「よく使うダウンロードサイト」でこのサイトのボタンを押すと、サイトのファイル索引として接続します。',
     existing:'追加済みの接続', smbNote:'この PC の現在の Windows アカウントで接続します。パスワードが必要な共有は、先にエクスプローラーで一度開いて資格情報を保存してください。',
     network:'サーバーに接続できません', auth_:'ユーザー名またはパスワードが違います', address_:'アドレスの形式が正しくありません', cert:'サーバー証明書を検証できません', format:'サーバーが選んだ種類と一致しません', origin:'サーバーが別のサイトへ転送しました', response:'サーバーがエラーを返しました',
     fixNetwork:'アドレスとポートを確認し、NAS やサーバーが起動していて、この PC と同じネットワークにあるか確かめてください。', fixAuth:'ユーザー名とパスワードを入力し直してください。AList / OpenList は API トークンも使えます。', fixAddress:'例のとおり http:// または https:// から入力してください。Windows 共有は \\\\ から始めます。',
-    fixCert:'自己署名または期限切れの証明書です。有効な証明書に替えるか、LAN 内では http:// のアドレスを使ってください。', fixFormat:'種類を確認してください。AList / OpenList はトップページ、WebDAV は多くの場合 /dav で終わるアドレスです。HTTP ディレクトリ一覧は nginx / Caddy などが自動生成するファイル一覧ページを入力してください。普通のウェブサイトのページは使えません。', fixOrigin:'ブラウザーで最終的に開くアドレスを入力してください。', fixResponse:'アドレスがファイル一覧を指しているか確認し、サーバーのログを見てください。',
+    fixCert:'自己署名または期限切れの証明書です。有効な証明書に替えるか、LAN 内では http:// のアドレスを使ってください。', fixFormat:'種類を確認してください。AList / OpenList はトップページ、WebDAV は多くの場合 /dav で終わるアドレスです。HTTP ディレクトリ一覧は nginx / Caddy などが自動生成するファイル一覧ページを入力してください。ゲームのダウンロードサイトのページはファイル一覧ではないので、ライブラリの「外部サイト / NAS / クラウド」にある「よく使うダウンロードサイト」のボタンを使ってください。', fixOrigin:'ブラウザーで最終的に開くアドレスを入力してください。', fixResponse:'アドレスがファイル一覧を指しているか確認し、サーバーのログを見てください。',
     alist:'各種クラウドをまとめられる自前ストレージ。検索に対応', webdav:'Synology、QNAP、Nextcloud などの NAS 標準のファイル共有', smb:'Windows の共有フォルダーや NAS の SMB 共有', httpIndex:'nginx や Caddy などのファイル一覧ページ',
     opds:'Calibre-Web や Kavita などで使える共通の書庫プロトコル', komga:'Komga 漫画・ライトノベルサーバー', lanraragi:'LANraragi 漫画アーカイブサーバー' },
-  en: { books:'My book servers', games:'My storage / NAS', kicker:'Connections', name:'Connection name', namePh:'Leave empty to use the type name', protocol:'Type', address:'Address', example:'Example', auth:'Authentication', none:'No authentication', basic:'Username and password', key:'API key', username:'Username', secret:'Password', test:'Test connection', save:'Add connection', add:'Add connection', remove:'Remove', close:'Close', cancel:'Cancel', connected:'Connected', failed:'Connection failed. Check the address and server availability', invalid:'Check the address and credentials', vault:'Could not open the key vault', insecure:'This public HTTP address uses an unencrypted connection. Credentials may be intercepted', confirm:'Allow sending to this address and continue', working:'Connecting…', index:'HTTP directory listing', forbidden:'The server returned a different origin. Configure a same-origin link',
+  en: { books:'My book servers', games:'Websites / NAS / Cloud drive', kicker:'Connections', name:'Connection name', namePh:'Leave empty to use the type name', protocol:'Type', address:'Address', example:'Example', auth:'Authentication', none:'No authentication', basic:'Username and password', key:'API key', username:'Username', secret:'Password', test:'Test connection', save:'Add connection', add:'Add connection', remove:'Remove', close:'Close', cancel:'Cancel', connected:'Connected', failed:'Connection failed. Check the address and server availability', invalid:'Check the address and credentials', vault:'Could not open the key vault', insecure:'This public HTTP address uses an unencrypted connection. Credentials may be intercepted', confirm:'Allow sending to this address and continue', working:'Connecting…', index:'HTTP directory listing', forbidden:'The server returned a different origin. Configure a same-origin link', siteIndexName:'Site file index', siteIndex:'This is a download site page. Use a site file index instead', fixSiteIndex:'Click the button of this site under Download sites; MeguLit connects to it as a site file index.',
     existing:'Your connections', smbNote:'Uses your current Windows account. If the share needs a password, open it once in File Explorer and save the credentials.',
     network:'Cannot reach the server', auth_:'Wrong username or password', address_:'The address is not valid', cert:'The server certificate cannot be verified', format:'The server does not match the chosen type', origin:'The server redirected to another site', response:'The server returned an error',
     fixNetwork:'Check the address and port, and make sure the NAS or server is on and on the same network as this PC.', fixAuth:'Enter the username and password again. AList / OpenList also accept an API token.', fixAddress:'Enter the full address as in the example, starting with http:// or https://. A Windows share starts with \\\\.',
-    fixCert:'The certificate is self-signed or expired. Install a valid certificate, or use an http:// address on your local network.', fixFormat:'Check the type: AList / OpenList takes its home page, and a WebDAV address usually ends in /dav. An HTTP listing needs the file index page a server like nginx or Caddy generates; an ordinary website page will not work.', fixOrigin:'Enter the address the browser finally opens.', fixResponse:'Make sure the address points at a file listing, and check the server log.',
+    fixCert:'The certificate is self-signed or expired. Install a valid certificate, or use an http:// address on your local network.', fixFormat:'Check the type: AList / OpenList takes its home page, and a WebDAV address usually ends in /dav. An HTTP listing needs the file index page a server like nginx or Caddy generates. Pages of a game download site are not a file listing: use the site button under Download sites in the Websites / NAS / Cloud drive window of the library.', fixOrigin:'Enter the address the browser finally opens.', fixResponse:'Make sure the address points at a file listing, and check the server log.',
     alist:'Self-hosted drive that can mount cloud storage, with search', webdav:'The file service built into Synology, QNAP, Nextcloud and other NAS', smb:'A Windows shared folder or the SMB share of a NAS', httpIndex:'A file listing page from nginx, Caddy and similar servers',
     opds:'The common catalog protocol of Calibre-Web, Kavita and others', komga:'Komga comic and light novel server', lanraragi:'LANraragi comic archive server' }
 };
@@ -41,12 +41,12 @@ const shapes = {
   komga:'M6 3.5h9l3 3v14H6zM15 3.5v3h3M9 11h6M9 14.5h6',
   lanraragi:'M4.5 5h15v14h-15zM4.5 15l4-4 4 4 3-3 4 4M15 8.5h.01'
 };
-export const protocolIcon = protocol => svg(shapes[protocol] || shapes.webdav);
-export const protocolName = (group, protocol, locale) => protocol === 'http-index' ? connectionWords(locale).index : protocols[group]?.[protocol] || protocol;
+export const protocolIcon = protocol => svg(shapes[protocol === 'site-index' ? 'http-index' : protocol] || shapes.webdav);
+export const protocolName = (group, protocol, locale) => protocol === 'http-index' ? connectionWords(locale).index : protocol === 'site-index' ? connectionWords(locale).siteIndexName : protocols[group]?.[protocol] || protocol;
 export const protocolBlurb = (protocol, locale) => connectionWords(locale)[blurbs[protocol]] || '';
 
 const reasons = { NETWORK:['network','fixNetwork'], AUTH:['auth_','fixAuth'], ADDRESS:['address_','fixAddress'], CERT:['cert','fixCert'], FORMAT:['format','fixFormat'],
-  ORIGIN:['origin','fixOrigin'], REDIRECT:['origin','fixOrigin'], RESPONSE:['response','fixResponse'], INSECURE:['insecure',''], VAULT:['vault',''] };
+  SITEINDEX:['siteIndex','fixSiteIndex'], ORIGIN:['origin','fixOrigin'], REDIRECT:['origin','fixOrigin'], RESPONSE:['response','fixResponse'], INSECURE:['insecure',''], VAULT:['vault',''] };
 const code = reason => String(reason?.message || reason).match(/HOSTED_([A-Z]+)/)?.[1];
 export function connectionError(reason, t) {
   const known = reasons[code(reason)];
@@ -95,7 +95,8 @@ function choices(name, label, options) {
   return { box, field, group, select, set };
 }
 /* The form itself, shared by the connection dialog and the storage browser. */
-export function connectionForm(group, { api = desktopCall, locale = 'zh', protocol, onSaved, onCancel, cancelLabel } = {}) {
+/* explain(error, values) may name a better fix for this address (the storage browser points a download site's page at its button) */
+export function connectionForm(group, { api = desktopCall, locale = 'zh', protocol, onSaved, onCancel, cancelLabel, explain } = {}) {
   const t = connectionWords(locale), call = values => api(actions[group], values);
   const form = document.createElement('form');
   form.className = 'rc-form'; form.autocomplete = 'off';
@@ -171,7 +172,7 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
         form.reset(); protocolFields(); approved = false; await onSaved?.(saved);
       }
     } catch (e) {
-      show('bad', connectionError(e, t), connectionFix(e, t));
+      show('bad', connectionError(e, t), explain?.(e, values) || connectionFix(e, t));
       if (String(e?.message || e).includes('HOSTED_INSECURE')) { pending = operation; consent.hidden = false; }
     } finally { busy = false; for (const control of form.elements) control.disabled = false; }
   }

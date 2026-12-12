@@ -45,7 +45,7 @@
  const TEXT={
   zh:{kicker:'新手引导',finish:'完成',skip:'跳过教程',prev:'上一步',next:'下一步',done:'开始玩',never:'不再显示',close:'关闭',replay:'进游戏后再带我走一遍',replayDone:'好的，下次进游戏会再带你走一遍',
    replayNow:'已在游戏里打开引导',count:'前 {limit} 次进游戏会自动出现，点「跳过教程」就不再出现',again:'教程',againTip:'重看新手引导',more:'详细说明',ok:'就是这样',zoom:'点图放大',zoomOut:'点一下收起',
-   chapters:{game:'游戏里',shelf:'书架',cloud:'书库与网盘'},visit:{shelf:'第一次用书架？顶栏「教程」里有加书、搜网文、点读的图文说明',cloud:'游戏放在网盘或 NAS 上？「＋」里的「我的网盘 / NAS」能直接下载，顶栏「教程」里有图文说明'},
+   chapters:{game:'游戏里',shelf:'书架',cloud:'书库与网盘'},visit:{shelf:'第一次用书架？顶栏「教程」里有加书、搜网文、点读的图文说明',cloud:'游戏在下载站、网盘或 NAS 上？「＋」里的「外部网站 / NAS / 网盘」能直接下载，顶栏「教程」里有图文说明'},
    pages:{
     shelfAdd:['往书架里加书','书架顶部右边的「导入本地文件」用来加书。把 EPUB、PDF、CBZ、ZIP、TXT 文件或整个文件夹拖进虚线框，直接拖到书架上也行；点「选择文件夹」会连子文件夹一起找出书和散图漫画。列表出来后点「导入」。'],
     shelfWatch:['监视文件夹','同一页点「监视文件夹」，选你平时放书的文件夹。以后往里面放新书，书架会自己加上，不用再导入。不想要了，点那一行后面的「停止监视」。'],
@@ -54,7 +54,7 @@
     shelfRead:['读书时点读','打开一本书，和游戏里一样：点一个词弹出读音和释义，按住拖过一句看整句翻译和拆解，卡片上面一排可以收藏句子、加进 Anki。漫画打开后把「漫画文字」切到「原图点读」，翻到哪页就直接点那页对白里的字；第一次会让你下载识别模型。'],
     cloudConnect:['连上自己的书库','「发现」里选「我的书库」，点「管理连接」。协议选 OPDS、Komga 或 LANraragi，地址填服务器网址，认证选「用户名和密码」或「API 密钥」后填账号。先点「测试连接」，通了再点「添加连接」。'],
     cloudBooks:['在书库里找书、读书','点连接名进入书库，或在上面的框里搜索。每本书右边有两个按钮：「在线阅读」不下载直接读，「加入书架」把书下载到本机书架，以后离线也能读。'],
-    cloudNas:['连上网盘或 NAS','游戏库里点「＋」添加游戏，再点「我的网盘 / NAS」，然后点「管理连接」。协议选 AList / OpenList、WebDAV、SMB 或 HTTP 目录列表，填地址和账号，「测试连接」通过后点「添加连接」。'],
+    cloudNas:['连上下载站、网盘或 NAS','游戏库里点「＋」添加游戏，再点「外部网站 / NAS / 网盘」。常用的下载站在「常用下载站」里直接点（第一次会说明它们是第三方网站）；自己的服务器点「添加连接」，协议选 AList / OpenList、WebDAV、SMB 或 HTTP 目录列表，填地址和账号，「测试连接」通过后点「添加连接」。'],
     cloudDownload:['把游戏下载回来','点文件夹进入，或搜索当前目录及子目录。找到游戏的压缩包或文件夹，点右边的「下载」；下面的「下载到」可以改保存位置。下载、解压完会自动加入游戏库，中途可以暂停和继续。']},
    act:{open:'点亮着的胶囊继续',hotkey:'按 {menu} 两次继续',tab:'点亮着的页签继续',sub:'点亮着的小页签继续',click:'点亮着的按钮继续',change:'动一下亮着的这一项继续',lookup:'点台词里的一个词继续',select:'按住拖过几个字继续'},
    steps:{
@@ -76,7 +76,7 @@
     help:['出问题看这里','字没对上，回「校准」点「校准当前句」。别的问题点主界面顶栏「反馈」。想再看这套引导，点菜单右上角或主界面顶栏的「教程」。']}},
   en:{kicker:'Quick tour',finish:'Done',skip:'Skip tutorial',prev:'Back',next:'Next',done:'Start playing',never:'Don’t show again',close:'Close',replay:'Walk me through it in the game again',replayDone:'Got it — the tour runs again next time you start a game',
    replayNow:'The tour is open in the game',count:'Shows up for your first {limit} games. Skip tutorial turns it off for good',again:'Tutorial',againTip:'Replay the quick tour',more:'More details',ok:'That’s it',zoom:'Click the picture to enlarge it',zoomOut:'Click to close',
-   chapters:{game:'In the game',shelf:'Bookshelf',cloud:'Libraries & storage'},visit:{shelf:'New to the bookshelf? Tutorial in the top bar shows how to add books, search web novels and look words up',cloud:'Games on a drive or NAS? My storage / NAS under + downloads them; Tutorial in the top bar shows how'},
+   chapters:{game:'In the game',shelf:'Bookshelf',cloud:'Libraries & storage'},visit:{shelf:'New to the bookshelf? Tutorial in the top bar shows how to add books, search web novels and look words up',cloud:'Games on a download site, drive or NAS? Websites / NAS / Cloud drive under + downloads them; Tutorial in the top bar shows how'},
    pages:{
     shelfAdd:['Add books to the shelf','Import files at the top right of the shelf adds books. Drag EPUB, PDF, CBZ, ZIP or TXT files, or a whole folder, into the dashed box, or straight onto the shelf. Choose folder also searches its subfolders for books and loose-image comics. When the list is there, click Import.'],
     shelfWatch:['Watch a folder','On the same page click Watch folder and pick the folder you keep your books in. New books put there later appear on the shelf by themselves. Stop watching at the end of its row turns it off.'],
@@ -85,7 +85,7 @@
     shelfRead:['Look words up while reading','Open a book and it works as in the game: click a word for its reading and meaning, drag across a sentence for its translation and breakdown, and use the row at the top of the card to save the sentence or send it to Anki. In a comic, switch Comic text to Look up on image and click the text in the balloons of the page you are on; the first time it asks to download the OCR models.'],
     cloudConnect:['Connect your own library','In Discover pick My libraries and click Manage connections. Choose OPDS, Komga or LANraragi as the protocol, enter the server address, pick Username and password or API key and fill in the account. Click Test connection first, then Add connection.'],
     cloudBooks:['Find and read books in your library','Click a connection to enter the library, or search in the box above. Each book has two buttons: Read online reads it without downloading, Add to shelf downloads it to the shelf on this computer so it can be read offline.'],
-    cloudNas:['Connect a drive or NAS','In the game library click + to add a game, then My storage / NAS, then Manage connections. Choose AList / OpenList, WebDAV, SMB or HTTP directory listing as the protocol, enter the address and account, and click Add connection once Test connection passes.'],
+    cloudNas:['Connect a download site, drive or NAS','In the game library click + to add a game, then Websites / NAS / Cloud drive. Common download sites are buttons under Download sites (the first time, MeguLit explains that they are third-party sites). For your own server click Add connection, choose AList / OpenList, WebDAV, SMB or HTTP directory listing as the protocol, enter the address and account, and click Add connection once Test connection passes.'],
     cloudDownload:['Download a game','Click a folder to enter it, or search the current folder and its subfolders. Find the game’s archive or folder and click Download beside it; Download to below changes where it is saved. Once downloaded and unpacked it is added to the game library; a download can be paused and resumed.']},
    act:{open:'Click the lit capsule to go on',hotkey:'Press {menu} twice to go on',tab:'Click the lit tab to go on',sub:'Click the lit sub-tab to go on',click:'Click the lit button to go on',change:'Move the lit control to go on',lookup:'Click a word in the line to go on',select:'Drag across a few characters to go on'},
    steps:{
@@ -107,7 +107,7 @@
     help:['When something is off','Text out of place: back to Calibration and click Calibrate current line. For anything else, click Report in the main window’s top bar. To see this tour again, click Tutorial at the top right of the menu or in the main window’s top bar.']}},
   ja:{kicker:'はじめてガイド',finish:'完了',skip:'チュートリアルをスキップ',prev:'戻る',next:'次へ',done:'プレイを始める',never:'今後表示しない',close:'閉じる',replay:'次のゲームでもう一度案内する',replayDone:'次にゲームを起動したとき、もう一度案内します',
    replayNow:'ゲーム内でガイドを開きました',count:'最初の {limit} 回の起動で表示されます。スキップすると以後は出ません',again:'チュートリアル',againTip:'はじめてガイドをもう一度',more:'詳しい説明',ok:'その調子',zoom:'画像をクリックで拡大',zoomOut:'クリックで閉じる',
-   chapters:{game:'ゲーム内',shelf:'本棚',cloud:'書庫とストレージ'},visit:{shelf:'本棚は初めてですか？上部の「チュートリアル」に、本の追加・Web 小説の検索・辞書引きの図解があります',cloud:'ゲームがストレージや NAS にありますか？「＋」の「自分のストレージ / NAS」から直接ダウンロードできます。上部の「チュートリアル」に図解があります'},
+   chapters:{game:'ゲーム内',shelf:'本棚',cloud:'書庫とストレージ'},visit:{shelf:'本棚は初めてですか？上部の「チュートリアル」に、本の追加・Web 小説の検索・辞書引きの図解があります',cloud:'ゲームがダウンロードサイト、ストレージや NAS にありますか？「＋」の「外部サイト / NAS / クラウド」から直接ダウンロードできます。上部の「チュートリアル」に図解があります'},
    pages:{
     shelfAdd:['本棚に本を追加','本棚の上、右側の「ファイルを読み込む」で本を追加します。EPUB・PDF・CBZ・ZIP・TXT のファイルやフォルダーごと、点線の枠にドラッグします。本棚に直接ドロップしてもかまいません。「フォルダーを選ぶ」はサブフォルダーまで探して、本と画像だけの漫画を見つけます。一覧が出たら「読み込む」をクリック。'],
     shelfWatch:['フォルダーを監視','同じページの「フォルダーを監視」で、いつも本を置くフォルダーを選びます。以後そこに入れた本は自動で本棚に並びます。やめるときは、その行の「監視を停止」を。'],
@@ -116,7 +116,7 @@
     shelfRead:['読みながら辞書を引く','本を開けばゲーム内と同じです。単語をクリックすると読みと意味、一文をドラッグするとその訳と分解が出て、カード上部の列から文の保存や Anki 追加ができます。漫画では「漫画の文字」を「原画で辞書引き」に切り替え、開いているページの吹き出しの文字を直接クリックします。初回は認識モデルのダウンロードを求められます。'],
     cloudConnect:['自分の書庫に接続','「発見」で「マイライブラリ」を選び、「接続を管理」をクリック。プロトコルは OPDS・Komga・LANraragi から選び、サーバーのアドレスを入力、認証は「ユーザー名とパスワード」か「API キー」を選んで入力します。まず「接続テスト」、通ったら「接続を追加」。'],
     cloudBooks:['書庫で本を探して読む','接続名をクリックして書庫に入るか、上の欄で検索します。本ごとにボタンが 2 つあり、「オンラインで読む」はダウンロードせずに読み、「本棚に追加」はこの PC の本棚にダウンロードしてオフラインでも読めるようにします。'],
-    cloudNas:['ストレージや NAS に接続','ゲームライブラリの「＋」でゲームを追加し、「自分のストレージ / NAS」、続けて「接続を管理」をクリック。プロトコルは AList / OpenList・WebDAV・SMB・HTTP ディレクトリ一覧から選び、アドレスとアカウントを入力、「接続テスト」が通ったら「接続を追加」。'],
+    cloudNas:['ダウンロードサイト、ストレージや NAS に接続','ゲームライブラリの「＋」でゲームを追加し、「外部サイト / NAS / クラウド」をクリック。よく使うダウンロードサイトは「よく使うダウンロードサイト」のボタンから開けます（初回は外部サイトである旨の確認があります）。自分のサーバーは「接続を追加」で、プロトコルを AList / OpenList・WebDAV・SMB・HTTP ディレクトリ一覧から選び、アドレスとアカウントを入力、「接続テスト」が通ったら「接続を追加」。'],
     cloudDownload:['ゲームをダウンロード','フォルダーをクリックして中に入るか、このフォルダー以下を検索します。ゲームの圧縮ファイルかフォルダーを見つけて右の「ダウンロード」をクリック。下の「保存先」で保存場所を変えられます。ダウンロードと展開が終わると自動でゲームライブラリに入り、途中で一時停止・再開もできます。']},
    act:{open:'光っているカプセルをクリック',hotkey:'{menu} を 2 回押して次へ',tab:'光っているタブをクリック',sub:'光っている小タブをクリック',click:'光っているボタンをクリック',change:'光っている項目を動かして次へ',lookup:'台詞の単語をクリック',select:'数文字ぶんドラッグして次へ'},
    steps:{

@@ -35,6 +35,11 @@ dialog.remote-games-dialog[open] { display: grid; grid-template-rows: auto minma
 
 .rg-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .rg-pane { min-height: 0; overflow: auto; padding: 18px 24px; }
+/* 2026-12-12 (user screenshot): one pane at a time fills the column and scrolls inside it, above the footer */
+.rg-main > .rg-pane { flex: 1 1 auto; overscroll-behavior: contain; }
+.rg-status { display: grid; place-items: center; text-align: center; }
+.rg-status > p { margin: 0; font-size: 13px; color: var(--mgc-ink-3); }
+.rg-status [data-load-problem] { width: min(520px, 100%); text-align: start; }
 .rg-browse { display: flex; flex-direction: column; gap: 10px; flex: 1; }
 .rg-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .rg-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0; flex: 1 1 260px; font-size: 14px; }
@@ -144,6 +149,36 @@ li[data-kind=file] { opacity: .72; }
 .remote-games-dialog :is(button, [role=radio]):focus-visible { outline: var(--mgc-focus) !important; outline-offset: 2px; }
 @media (max-width: 760px) { .rg-body { grid-template-columns: minmax(0, 1fr); } .rg-side { border-right: 0; border-bottom: 1px solid var(--mgc-line-soft); max-height: 30vh; } }
 @media (prefers-reduced-motion: reduce) { .rg-source, .rg-kind, .rg-dest { transition: none; } }
+
+/* 常用下载站: third-party sites as quiet chips, grouped, with their mirrors underneath; the note says whose sites they are */
+.rg-sites-slot:empty { display: none; }
+.rg-empty .rg-sites-slot { width: min(720px, 100%); margin: 0 0 22px; text-align: start; }
+.rg-sites { display: grid; gap: 8px; padding: 14px 16px 12px; border-radius: 14px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-gold) 5%, transparent); }
+.rg-sites-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.rg-sites-head .rg-label { margin: 0; color: var(--mgc-gold); }
+.rg-sites-head small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
+.rg-sites-group { font-size: 11.5px; letter-spacing: .06em; color: var(--mgc-ink-3); margin-top: 2px; }
+.rg-site-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; }
+.rg-site-list li { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rg-site { display: inline-flex !important; align-items: center; gap: 6px; min-height: 32px !important; margin: 0 !important; padding: 0 12px !important; border-radius: 999px !important;
+  border: 1px solid var(--mgc-line-soft) !important; background: color-mix(in srgb, var(--mgc-ink) 4%, transparent) !important; color: var(--mgc-ink) !important;
+  font: 500 13px/1 var(--mgc-ui) !important; box-shadow: none !important; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
+.rg-site svg { color: var(--mgc-gold); flex: none; }
+.rg-site:hover { border-color: color-mix(in srgb, var(--mgc-red) 50%, transparent) !important; background: color-mix(in srgb, var(--mgc-red) 8%, transparent) !important; }
+.rg-site-mirrors { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-inline: 12px; font-size: 11px; color: var(--mgc-ink-3); }
+.rg-site-mirrors button { margin: 0 !important; padding: 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+  color: var(--mgc-ink-2) !important; font: 11px/1.6 var(--mgc-ui) !important; text-decoration: underline; text-decoration-color: var(--mgc-line); text-underline-offset: 3px; cursor: pointer; }
+.rg-site-mirrors button:hover { color: var(--mgc-red-ink) !important; }
+.rg-sites-status { margin: 0; font-size: 12.5px; color: var(--mgc-ink-2); }
+.rg-sites-status:empty { display: none; }
+.rg-sites-pane .rg-sites { max-width: 760px; }
+.rg-sites-link[aria-pressed=true] { border-style: solid !important; border-color: color-mix(in srgb, var(--mgc-red) 55%, transparent) !important; color: var(--mgc-ink) !important; }
+dialog.remote-connections-dialog.rg-consent { width: min(540px, calc(100vw - 32px)); }
+.rg-consent-points { display: grid; gap: 10px; margin: 0; padding: 0 0 0 18px; font-size: 14px; line-height: 1.65; color: var(--mgc-ink); }
+.rg-consent-points li::marker { color: var(--mgc-gold); }
+.rg-consent-note { margin: 14px 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-3); }
+.rg-consent .rc-actions { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .rg-site { transition: none; } }
 
 /* the second card of the add game dialog (web/app.js editGame) */
 dialog.game-dialog .exe-card.remote-card { margin-top: 10px; border-style: solid; border-color: rgba(255,236,214,.1); }

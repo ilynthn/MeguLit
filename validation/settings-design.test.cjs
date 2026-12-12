@@ -62,7 +62,7 @@ test('the folded pages still open from their old ids, at the block that moved',{
  assert.deepEqual(books,{active:'novel-sources',saved:'novel-sources',blocks:['remote-connections'],flashes:['remote-connections']});
  const rows=await browser.evaluate(`(async()=>{const rows=()=>[...document.querySelectorAll('.settings-content .sc-nav-row b')].map(b=>b.textContent);const books=rows();
   await __open('library');await __wait(()=>document.querySelector('[data-block="remote-games"] .sc-nav-row'),'the NAS row');return {books,library:rows()};})()`);
- assert.deepEqual(rows,{books:['我的书库'],library:['我的网盘 / NAS','已隐藏游戏']});
+ assert.deepEqual(rows,{books:['我的书库'],library:['外部网站 / NAS / 网盘','已隐藏游戏']});
  /* 学习目标 left 常规与外观 (it also showed under 特效) for the top of 学习 → 复习 */
  const goal=await browser.evaluate(`(async()=>{await __open('general');await __sleep(600);const general=!!document.querySelector('.settings-content .lg-settings');
   await __open('study');await __wait(()=>document.querySelector('.settings-content [data-block="learning-goal"] .lg-settings h3'),'the goal');

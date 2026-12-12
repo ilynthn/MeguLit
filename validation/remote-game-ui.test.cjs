@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 我的网盘 / NAS：游戏库工具栏和「添加游戏」都能打开；没有连接时是引导页，点类型直接进添加表单（选类型、填地址、测试、保存）；
+/* 外部网站 / NAS / 网盘（原「我的网盘 / NAS」）：游戏库工具栏和「添加游戏」都能打开；没有连接时是引导页，点类型直接进添加表单（选类型、填地址、测试、保存）；
    有连接时左边列连接和状态，右边面包屑能回上级，条目分文件夹 / 压缩包 / 程序并带大小和日期，下载队列能暂停、继续、取消，
    连接失败时说出原因和改法。第一个测试只加载模块（假数据，三种语言），第二个让真实服务和 web/ 在无头 Edge 里跑（临时数据目录）。 */
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -242,7 +242,7 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   await until('!!window.__megulitTest','page ready');
   await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
   await until("!!document.querySelector('.field-search #remote-storage')",'toolbar entry');
-  assert.equal(await browser.evaluate("document.querySelector('#remote-storage').getAttribute('aria-label')"),'我的网盘 / NAS');
+  assert.equal(await browser.evaluate("document.querySelector('#remote-storage').getAttribute('aria-label')"),'外部网站 / NAS / 网盘');
   assert.match(await browser.evaluate("document.querySelector('#remote-storage').title"),/NAS/);
   await browser.evaluate("document.querySelector('#remote-storage').click();1");
   await until("document.querySelector('.remote-games-dialog')?.open && document.querySelector('.remote-games-dialog').dataset.mode==='empty'",'browser opens on the guide');
@@ -266,4 +266,56 @@ test('library toolbar and the add game dialog open the storage browser, which gu
   assert.match(await browser.evaluate("document.querySelector('#remote-game-storage').textContent"),/WebDAV/);
   await browser.evaluate("document.querySelector('#remote-game-storage').click();1");
   await until("document.querySelector('.remote-games-dialog')?.open && !document.querySelector('dialog.game-dialog[open]')",'add game card opens the browser');
+});
+
+/* 2026-12-12 (user screenshot, 1100 x 788): before the connection list came back every pane showed at once, so the empty guide,
+   a stray 添加连接 heading and the 搜索当前目录及子目录 box stood together, half of it under the footer, the pane did not scroll and
+   下载到 was blank. The real page and service, with list and state held back until the test lets them go. */
+test('storage browser: while loading only a loading line shows, the empty guide then scrolls above the footer, 下载到 is never blank', { skip:!edge, timeout:240000 }, async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(),'remote-game-pending-')), root = path.join(temp,'root');
+  fs.mkdirSync(root);
+  const service = startService(root), held = [];
+  let hold = false;
+  const gated = { warm:service.warm, call:(request, ms) => hold && request.action === 'remote_game_library' && ['list','state'].includes(request.operation)
+    ? new Promise((resolve, reject) => held.push(() => service.call(request, ms).then(resolve, reject))) : service.call(request, ms) };
+  let web, browser;
+  t.after(async () => { await browser?.stop(); web?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp,{ recursive:true,force:true,maxRetries:10,retryDelay:300 }); } catch {} });
+  web = await startWeb(gated); browser = await startEdge(path.join(temp,'edge'));
+  await browser.send('Emulation.setDeviceMetricsOverride',{ width:1100,height:788,deviceScaleFactor:1,mobile:false });
+  await openAppPage(browser,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
+  const until = async (js, what) => { for (let i = 0; i < 120; i++) { if (await browser.evaluate(js).catch(() => false)) return; await sleep(250); } assert.fail('没有等到：' + what); };
+  await until('!!window.__megulitTest','page ready');
+  await browser.evaluate("document.querySelectorAll('dialog').forEach(d=>{try{d.close()}catch{}d.remove()});window.__megulitTest.navigate('library');1");
+  await until("!!document.querySelector('#remote-storage')",'toolbar entry');
+  hold = true;
+  await browser.evaluate("document.querySelector('#remote-storage').click();1");
+  await until("document.querySelector('.remote-games-dialog')?.open",'dialog open');
+  await sleep(800);
+  const shown = () => browser.evaluate(`JSON.stringify((() => { const d = document.querySelector('.remote-games-dialog'), seen = el => !!el && el.getClientRects().length > 0;
+    return { panes:[...d.querySelectorAll('[data-pane]')].filter(seen).map(p => p.dataset.pane), search:seen(d.querySelector('.rg-search')),
+      side:seen(d.querySelector('.rg-side')), destination:d.querySelector('[data-destination]').textContent.trim() }; })())`).then(JSON.parse);
+  const pending = await shown();
+  assert.deepEqual(pending,{ panes:['loading'],search:false,side:false,destination:'正在读取…' },'waiting for the list: one loading line, no guide, no add heading, no search box');
+  hold = false; for (const go of held.splice(0)) go();
+  await until("document.querySelector('.remote-games-dialog').dataset.mode==='empty'",'empty guide');
+  const empty = await shown();
+  assert.deepEqual(empty.panes,['empty']); assert.equal(empty.search,false,'no connection: no search box');
+  assert.match(empty.destination,/downloads[\\/]games$/,'下载到 shows the default download folder');
+  const geometry = JSON.parse(await browser.evaluate(`(async () => {
+    const d = document.querySelector('.remote-games-dialog'), pane = d.querySelector('[data-pane=empty]'), foot = d.querySelector('.rg-foot').getBoundingClientRect();
+    pane.scrollTop = 0; const box = pane.getBoundingClientRect();
+    const before = pane.scrollTop;
+    pane.dispatchEvent(new WheelEvent('wheel',{ deltaY:400,bubbles:true,cancelable:true }));
+    pane.scrollBy(0, 400); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const scrolled = pane.scrollTop > before;
+    pane.scrollTop = pane.scrollHeight; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const last = d.querySelector('[data-pane=empty] [data-start]').getBoundingClientRect();
+    return JSON.stringify({ overflow:pane.scrollHeight > pane.clientHeight, scrolled, paneAboveFoot:box.bottom <= foot.top + 0.5,
+      lastInside:last.bottom <= Math.min(box.bottom, foot.top) + 0.5 && last.top >= box.top - 0.5, overflowY:getComputedStyle(pane).overflowY });
+  })()`));
+  assert.equal(geometry.paneAboveFoot,true,'the pane ends where the footer starts');
+  assert.equal(geometry.lastInside,true,'scrolled to the end, 添加连接 is fully visible above the footer');
+  assert.equal(geometry.overflowY,'auto');
+  if (geometry.overflow) assert.equal(geometry.scrolled,true,'at 788 px the guide is taller than the pane and scrolls');
 });

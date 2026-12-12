@@ -431,7 +431,7 @@ test('the top bar 教程 opens the illustrated tour with its chapters, the books
   await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);
   g=await gallery();assert.equal(g.step,'cloudConnect','the last page of a chapter leads into the next chapter');assert.match(g.body,/OPDS、Komga 或 LANraragi[\s\S]*测试连接[\s\S]*添加连接/);
   g=await chapter('cloud');assert.equal(g.dots,4);assert.ok(g.loaded,'the library picture loads');
-  for(const body of [/在线阅读[\s\S]*加入书架/,/我的网盘 \/ NAS[\s\S]*AList \/ OpenList、WebDAV、SMB 或 HTTP 目录列表/,/下载到[\s\S]*自动加入游戏库/]){
+  for(const body of [/在线阅读[\s\S]*加入书架/,/外部网站 \/ NAS \/ 网盘[\s\S]*常用下载站[\s\S]*AList \/ OpenList、WebDAV、SMB 或 HTTP 目录列表/,/下载到[\s\S]*自动加入游戏库/]){
    await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').click()`);await sleep(200);g=await gallery();assert.match(g.body,body);}
   assert.equal(await cdp.evaluate(`document.querySelector('dialog[open] .tour-gallery [data-tour-next]').textContent`),'完成','the very last page closes');
   /* the first time the bookshelf is opened: one line that points at the tutorial, once, and 教程 opens on 书架 */

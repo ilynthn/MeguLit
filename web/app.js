@@ -1008,9 +1008,9 @@ async function installDisc(paths=[],context='library'){
  return openDiscInstall({paths,api,invoke,locale,esc,context,onLibraryChanged:async()=>{model=await api('home');await renderRoute();}});
 }
 /* the remote storage browser (web/remote-games.js): the library toolbar and the add game dialog both open it */
-const remoteStorageCopy=()=>{const all={zh:{label:'我的网盘 / NAS',tip:'我的网盘 / NAS：从自己的 NAS、网盘或共享文件夹下载游戏',sub:'AList / OpenList、WebDAV、Windows 共享、网页目录',open:'打开'},
- en:{label:'My storage / NAS',tip:'My storage / NAS: download games from your own NAS, drive or shared folder',sub:'AList / OpenList, WebDAV, Windows share, web directory',open:'Open'},
- ja:{label:'自分のストレージ / NAS',tip:'自分のストレージ / NAS：自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'AList / OpenList、WebDAV、Windows 共有、Web ディレクトリ',open:'開く'}};return all[locale]||all.zh;};
+const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：从下载站、网页目录、自己的 NAS、网盘或共享文件夹下载游戏',sub:'常用下载站、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
+ en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: download games from download sites, web directories, your own NAS, drive or shared folder',sub:'Download sites, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
+ ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：ダウンロードサイト、Web ディレクトリ、自分の NAS やストレージ、共有フォルダーからゲームをダウンロード',sub:'ダウンロードサイト、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
 async function openRemoteStorage(){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale});}
 function editGame(id){
   const game=model.games.find(g=>g.id===id);
