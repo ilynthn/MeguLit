@@ -86,6 +86,11 @@ export function guideItems(g,locale){
  else{for(const p of o.jaPatches||[])onlineItems.push({text:w.patch(p),strong:true});if(!onlineItems.length)onlineItems.push({text:o.ok===false?w.netFail:w.netNone,muted:true});}
  return {switchItems,restoreItems,onlineItems,sites:g.nothing&&o.state!=='pending'?(g.sites?.lines?.length?{lead:w.sitesLead,lines:g.sites.lines}:{lead:w.sitesEmpty,lines:[]}):null};
 }
+const missingText={
+ zh:{title:'此发行包缺少日文文本',voice:'「声音的选择」中的「日本語」只切换配音。',patch:'请使用日文版，或安装与当前发行版匹配的日文文本补丁',steam:'请在 Steam 游戏属性里把语言改成日本語，Steam 会下载 *_jp.wad'},
+ en:{title:'Japanese text is missing from this edition',voice:'Selecting Japanese under Voice changes only the audio. ',patch:'Use the Japanese edition or a Japanese text patch for this release.',steam:'In Steam, open the game’s Properties and set Language to Japanese (日本語). Steam will download *_jp.wad.'},
+ ja:{title:'この版には日本語のテキストがありません',voice:'「声音的选择」で「日本語」を選んでも音声しか変わりません。',patch:'日本語版を使用するか、この版に対応する日本語テキストパッチを導入してください',steam:'Steam のゲームのプロパティで言語を「日本語」に変更してください。Steam が *_jp.wad をダウンロードします'}
+};
 export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,onChanged,openLanguage}){
  if(!host)return;const w=W[locale]||W.zh;let tries=0,timer=0;
  const box=document.createElement('section');box.className='cn-guide';box.hidden=true;box.setAttribute('aria-live','polite');host.after(box);
@@ -104,7 +109,16 @@ export function mountCnGuide({host,id,api,locale,esc,toast,isCurrent=()=>true,on
  const siteList=lines=>{laws=[];const rows=lines.map(site).join('');const law=[...new Set(laws)];return `<ul class="cn-sites">${rows}</ul>${law.length?`<p class="cn-site-law">${esc(law.join('；'))}</p>`:''}`;};
  const foldKey='megulit.cnGuide.fold.'+id;let folded=false;try{folded=localStorage.getItem(foldKey)==='1';}catch{}
  function paint(g){
-  if(!isCurrent()||!g?.chinese){box.hidden=true;return;}
+  if(!isCurrent()){box.hidden=true;return;}
+  if(g?.japaneseData?.status==='missing'){
+   const {title,voice,patch,steam}=missingText[locale]||missingText.zh;
+   const detail=g.japaneseData.remedies?.includes('steam-language')?steam:(g.japaneseData.languages?.includes('zh')?voice:'')+patch;
+   box.hidden=false;box.classList.remove('is-folded');
+   box.innerHTML=`<header class="cn-guide-head"><h2>${esc(title)}</h2><p>${esc(detail)}</p><button type="button" class="secondary" data-cn-recheck>${w.recheck}</button></header>`;
+   box.querySelector('[data-cn-recheck]').onclick=load;
+   return;
+  }
+  if(!g?.chinese){box.hidden=true;return;}
   const v=guideItems(g,locale),all=[...v.switchItems,...v.restoreItems,...v.onlineItems];
   box.hidden=false;box.innerHTML=`<header class="cn-guide-head"><span class="cn-guide-eyebrow">${w.eyebrow}</span><h2>${w.title}</h2><p>${w.sub}</p><button type="button" class="cn-guide-fold" data-cn-fold aria-expanded="${!folded}">${folded?w.unfold:w.fold}</button></header><div class="cn-guide-body"><div class="cn-guide-steps">${step(w.s1,v.switchItems,w.none1,0)}${step(w.s2,v.restoreItems,w.none2,v.switchItems.length)}${step(w.s3,v.onlineItems,'',v.switchItems.length+v.restoreItems.length)}${v.sites?`<div class="cn-guide-step cn-guide-sites"><h3>${w.s4}</h3><p>${esc(v.sites.lead)}</p>${v.sites.lines.length?`${siteList(v.sites.lines)}`:''}</div>`:''}</div><footer class="cn-guide-actions"><p class="settings-help" role="status" data-cn-status></p><button type="button" class="secondary" data-cn-recheck>${w.recheck}</button><button type="button" class="secondary" data-cn-language>${w.language}</button></footer></div>`;box.classList.toggle('is-folded',folded);
   const status=box.querySelector('[data-cn-status]');

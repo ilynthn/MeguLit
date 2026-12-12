@@ -17,7 +17,8 @@ module.exports = async function boxes(events, screenshot, translations) {
     browser = await launch({viewport:{width:1280,height:720}});
     const {page} = browser;
     await page.addInitScript(() => {
-      window.__TAURI_INTERNALS__ = {transformCallback:()=>1,invoke:async (_,args) => {
+      window.__TAURI_INTERNALS__ = {transformCallback:fn=>(window.__callbacks??=[]).push(fn),invoke:async (_,args) => {
+        if(args?.event==='reader-event')window.__readerEvent=window.__callbacks[args.handler-1];
         if (args?.request?.action === 'reader_bootstrap') return {engines:[],native:{}};
         const message = args?.request?.action === 'reader_message' ? args.request.message : null;
         const patch = message && typeof message.text === 'string' ? window.__patchLines?.[message.text] : '';
@@ -38,7 +39,10 @@ module.exports = async function boxes(events, screenshot, translations) {
     const boxes = [];
     if (translations) await page.evaluate(lines=>{window.__patchLines=lines;},Object.fromEntries(events.map((event,i)=>[event.hookSource,translations[i]])));
     for (const event of events) {
-      await page.evaluate(m=>window.__megulitChinese.galStatus(m),event);
+      await page.evaluate(m=>{
+        if(m.gameProfile)window.__readerEvent({payload:{gameProfile:m.gameProfile}});
+        window.__megulitChinese.galStatus(m);
+      },event);
       await page.waitForFunction(text=>document.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(window.__megulitChinese.splitDialogue(text).text),event.hookSource);
       const translated = translations?.[boxes.length];
       if (translated) {

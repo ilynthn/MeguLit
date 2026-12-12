@@ -145,7 +145,9 @@ async function auto(o,{log=console.log,deps={}}={}){const R={...ROOTS(),...(o.re
   fs.writeFileSync(stuckFile,stuckNote(st,{step,why,decide,evidence}));log('# 卡在「'+STEP_CN[step]+'」：'+why+' → '+stuckFile);return 3;};
  delete st.stuck;save();
  /* 1 install */
- if(!st.steps.install?.ok){log('# 1 装游戏 '+src);let r;try{r=await D.install(src,{short,root:R.copies,log});}catch(e){r={ok:false,why:String(e.message||e)};}
+ if(!st.steps.install?.ok){log('# 1 装游戏 '+src);let r;try{const hosts=[...sourceText(src).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map(m=>m[1].toLowerCase());
+  const site=require('../../services/remote-games/site-index.json').find(s=>s.archivePassword&&s.hosts.some(h=>hosts.includes(h)))?.id;
+  r=await D.install(src,{short,root:R.copies,log,site});}catch(e){r={ok:false,why:String(e.message||e)};}
   st.steps.install=r;save();if(!r.ok)return stop('install',r.why,'能不能装、怎么装（装好后把游戏目录放到副本目录或给 auto 指一个装好的目录）');}
  const inst=st.steps.install;
  /* 2 adapt (--tester: no game run; a skeleton seed, the PR body, the test request) */

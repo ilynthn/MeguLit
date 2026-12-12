@@ -41,3 +41,9 @@ CatSystem2 有两个能读到文字的地方：
 ## 样本怎么核对
 
 `node tools/engine-sigs/cs2-draw.cjs <cs2.exe>` 打印合成点、两个锚点和文字类。静态测试 `validation/engine-draw-sig-cs2.test.cjs` 在夹具字节上跑同一个匹配器；本机有样本时用环境变量指给它：`MEGULIT_CS2_AMAKANO2PLUS=<アマカノ2+ 的 cs2.exe>`，其他版本用 `MEGULIT_CS2_EXES=<exe>;<exe>`。原生匹配器 `native/megulithook/CS2DrawSig.h` 由 `native/megulithook/selftest/cs2draw.cpp` 在同一批字节上核对。
+
+## 默认消息窗口（2026-12-12）
+
+仅在玩家按游戏开启 `placement.messageWindow` 时，读取 startup.xml 的画布、config.int 中 meswnd.xml 的默认窗口和 fes.int 的布局。MES_SHIFT 的普通分支决定平面位置。正文和名字的 POS2、SIZE2 引用同一 HG-3 帧时，用 stdinfo 裁切范围加上平面位置。VRAM 槽号不参与定位
+
+アマカノ2＋（甜蜜女友2＋）2023 样本静态读到 1600×900、正文 (365,745) 940×150、名字 (425,691) 452×46。两框有效且没有现有定位时，阅读层使用正文框，译文布局避开名字框，沿用已有可写正文流并跳过首句字形试探。没有新增名字或选项隐藏。特殊样式、移窗和实际写回均未实机验证，未开 Seed

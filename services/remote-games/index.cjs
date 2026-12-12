@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const connections = require('../remote-connections.cjs');
 const { provider, browse } = require('./providers.cjs');
+const volumes=require('./volumes.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { archive, remotePath } = require('./paths.cjs');
 const { Sites } = require('./sites.cjs');
@@ -13,10 +14,14 @@ class RemoteGames {
     this.sites = new Sites(root, openSite ? { open:openSite } : {});
     this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded);
   }
+  authorize(config) {
+    if (config.protocol === 'site-index' && this.sites?.accepted() !== true) throw connections.error('CONSENT');
+    return config;
+  }
   config(id) {
     const config = connections.load(this.root,id,this.crypt);
     if (!connections.games.includes(config.protocol)) throw connections.error('LIBRARY');
-    return config;
+    return this.authorize(config);
   }
   async page(request) {
     for (const [id, page] of this.pages) if (Date.now() - page.at > 600000 && !page.busy) this.pages.delete(id);
@@ -26,11 +31,12 @@ class RemoteGames {
       if (request.cursor) throw connections.error('EXPIRED');
       const parent = remotePath(request.path || '/'), query = String(request.query || '').trim().slice(0,300);
       const source = await this.open(this.config(request.libraryId));
-      page = { libraryId:request.libraryId, rows:browse(source,parent,query), at:Date.now() };
+      page = { site:!!source.site, libraryId:request.libraryId, rows:browse(source,parent,query), at:Date.now() };
       if (this.pages.size >= 50) this.pages.delete(this.pages.keys().next().value);
       this.pages.set(id,page);
     }
     if (page.libraryId !== request.libraryId || page.busy) throw connections.error('EXPIRED');
+    if (page.site && !this.sites?.accepted()) throw connections.error('CONSENT');
     page.busy = true;
     try {
       const items = [];
@@ -39,8 +45,10 @@ class RemoteGames {
         const row = await page.rows.next();
         if (row.done) { this.pages.delete(id); return { items, cursor:null }; }
         if (!row.value) { directories++; continue; }
+        if (!volumes.visible(row.value)) continue;
         const { path,name,dir,size,time } = row.value;
-        items.push({ path,name,dir,size,modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
+        const job=this.downloads.existing(request.libraryId,path);
+        items.push({ path,name,dir,size,...(job?{downloadStatus:job.status,gameId:job.gameId}:{}),modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
       }
       page.at = Date.now();
       return { items, cursor:id };
@@ -55,26 +63,36 @@ class RemoteGames {
         const books = require('node:fs').existsSync(require('node:path').join(__dirname,'../novel/hosted/index.cjs'));
         return { groups:books ? ['books','games'] : ['games'] };
       }
+      if (operation==='cancel') return await this.downloads.action(request.id,'cancel');
+      if (operation === 'local_archive') return this.downloads.local(request.path,request.password,request.site);
+      if (operation === 'select_exe') return await this.downloads.select(request.id,request.executable);
       if (operation === 'state') return this.downloads.state();
       if (operation === 'sites') return this.sites.state();
       if (operation === 'sites_consent') return this.sites.consent(request.accepted);
       if (operation === 'site_open') return this.sites.launch(request.site, request.host);
       if (operation === 'destination') return this.downloads.setDestination(request.directory);
-      if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation);
+      if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {
-        if (!connections.games.includes(request.protocol)) throw connections.error('ADDRESS');
-        const config = connections.settings(request), source = await this.open(config);
-        for await (const row of source.list('/')) break; // An accessible empty directory is also a successful test.
-        return operation === 'save' ? connections.save(this.root,config,this.crypt) : { connected:true };
+        const config=await require('./detect.cjs').detect(this,request);
+        return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
+      if (operation==='search') return await require('./search.cjs').search(this,request);
+      if (operation==='detail') return await require('./search.cjs').detail(this,libraryId,request.path);
       if (operation === 'browse') return await this.page(request);
-      const config = this.config(libraryId);
+      const config = operation==='remove'?connections.load(this.root,libraryId,this.crypt):this.config(libraryId);
+      if (!connections.games.includes(config.protocol)) throw connections.error('LIBRARY');
       if (operation === 'http_origin' && config.protocol !== 'smb') return { origin:new URL(config.address).origin };
       if (operation === 'allow_http') {
         connections.allowHttp(this.root,libraryId,request.origin,this.crypt);
         return { allowed:true };
       }
-      if (operation === 'download') return this.downloads.start(libraryId,request.path);
+      if (operation === 'install' && request.confirmed!==true) throw connections.error('CONSENT');
+      if (operation==='install' && config.protocol==='site-index' && /^\/\d+$/.test(request.path)) {
+        const info=await require('./search.cjs').detail(this,libraryId,request.path);
+        if (info.files.length!==1) throw connections.error('FORMAT');
+        return this.downloads.start(libraryId,info.files[0].path,{install:true,password:request.password});
+      }
+      if (operation === 'download'||operation==='install') return this.downloads.start(libraryId,request.path,{password:request.password,install:operation==='install'||config.protocol==='site-index'});
       if (operation === 'remove') {
         for (const job of this.downloads.jobs.filter(j => j.source === libraryId && !['done','unrecognized'].includes(j.status))) {
           if (this.downloads.running?.j === job || job.status === 'queued') await this.downloads.action(job.id,'pause');
