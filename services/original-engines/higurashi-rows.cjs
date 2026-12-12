@@ -41,7 +41,7 @@ function builder(name) {
   }
   function options(pos,labels,targets=[]) {
     previous=null;
-    const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s,{target:targets[i]}));
+    const rows=labels.map((s,i)=>add(scene,pos+'.'+i,'choice',s,targets[i]?{target:targets[i]}:undefined));
     addGroup(scene,after,rows);
   }
   function clearSpeaker(){speaker='';}
@@ -79,7 +79,7 @@ function sectionTargets(tokens,i,count){
  return targets;
 }
 
-function parseText(source,name) {
+function parseText(source,name,withTargets=true) {
   const b=builder(name),tokens=Array.from(source.matchAll(token));
   const arrays=new Map(),languages=[null];
   let nextLanguage=null, previousLanguage=null;
@@ -119,7 +119,7 @@ function parseText(source,name) {
     }else if(cmd==='Select'){
       const count=Number(args[0]),items=arrays.get(args[1])||[];
       if(count>0&&items.slice(0,count).filter(Boolean).length===count)
-        b.options(pos,items.slice(0,count),sectionTargets(tokens,i+(at(i+1)===';'?2:1),count));
+        b.options(pos,items.slice(0,count),withTargets?sectionTargets(tokens,i+(at(i+1)===';'?2:1),count):[]);
       arrays.delete(args[1]);
     }else{
       b.instruction(pos,cmd);

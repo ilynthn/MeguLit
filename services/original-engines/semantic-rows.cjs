@@ -34,8 +34,11 @@ function add(scene, position, kind, raw, fields) {
 function addGroup(scene, after, rows) {
   if (!rows.length) return;
   const id = scene.name + '@' + rows[0].lineId;
-  for (const row of rows) row.choiceGroup = id;
-  scene.choices.push({id, after, options:rows.map(({text,target,langs}) => ({text,target,...(langs&&{langs})}))});
+  for (const row of rows) {
+    row.choiceGroup = id;
+    if (typeof row.target === 'string' && row.target) row.targetKind ??= 'label';
+  }
+  scene.choices.push({id, after, options:rows.map(({text,target,targetKind,langs}) => ({text,target,...(targetKind&&{targetKind}),...(langs&&{langs})}))});
 }
 
 module.exports = {add, addGroup, rendered, unityRuby};

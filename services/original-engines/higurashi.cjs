@@ -133,10 +133,10 @@ function parseCompiled(buf, name) {
   return result;
 }
 
-function parse(buf,name) {
+function parse(buf,name,withTargets=true) {
   if(buf.toString('ascii',0,4)==='MGSC')return parseCompiled(buf,name);
   const result=parseText(buf);
-  if(name)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name);
+  if(name)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name,withTargets);
   return result;
 }
 
@@ -192,7 +192,7 @@ function chineseScriptHint(dir) {
 const higurashi={
  semanticVersion:'semantic-v5',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
- scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name)})),
+ scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name,false)})),
  archives:()=>[],
  sources:dir=>sourceFiles(dir).map(({file})=>file),
  hasChineseScripts:dir=>sourceFiles(dir).some(({folder})=>folder==='CompiledChineseScripts'),

@@ -121,14 +121,14 @@ function parse(bytes,{deadline=Infinity,voices,name}={}){
    if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline))return out.result();
    break;
   }
-  if(opcode===0x23){
+  if(name&&opcode===0x23){
    voice=width===22?voices?.get(bytes.readUInt32LE(at+18)+':'+bytes.readUInt32LE(at+14)):null;
   }
-  if(opcode===0x25){
+  if(name&&opcode===0x25){
    const [label]=fields(bytes.subarray(at+2,next));
    speaker=label||'';
   }
-  if(opcode===0x24){
+  if(name&&opcode===0x24){
    const [text,target]=fields(bytes.subarray(at+6,next));
    if(width>6&&bytes.readUInt32LE(at+2)===0&&text&&target?.startsWith('@')){
     menu??={pos:at,options:[]};
@@ -200,7 +200,7 @@ const engine={
  id:'arcg',
  hint:'*.scb (ARCG)',
  archives:()=>[],
- sources:semanticSources,
+ sources,
  scenes(dir,{deadline=Infinity,semantic=false}={}){
   const scenes=[];
   for(const file of sources(dir,deadline)){
@@ -210,7 +210,7 @@ const engine={
    let bytes;
    try{bytes=kit.readAt(file,0,size);}catch{continue;}
    let voices;
-   try{voices=voiceIndex(companion(file));}catch{voices=new Map();}
+   if(semantic)try{voices=voiceIndex(companion(file));}catch{voices=new Map();}
    for(const {name,offset,size:entrySize} of entries(bytes,deadline)){
     if(expired(deadline))return scenes;
     const result=parse(bytes.subarray(offset,offset+entrySize),{deadline,voices,name:semantic?name:null});

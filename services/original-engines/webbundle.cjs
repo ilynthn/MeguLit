@@ -125,14 +125,23 @@ function webgal(t,name){
  const scene=name&&require('./scenario-events.cjs').scenario(name);
  let speaker='';
  function emit(pos,text,who='',voice=null){
-  if(!text)return;
+  if(!keep(text))return;
   scene?.message(pos,text,who,voice);
-  if(keep(text)){lines.push(text);speakers.push(who);voices.push(voice);}
+  lines.push(text);speakers.push(who);voices.push(voice);
  }
  for(let [pos,raw] of t.split(/\r?\n/).entries()){
   raw=raw.trim();if(!raw||raw[0]===';')continue;
   raw=raw.replace(/;\s*$/,'');
-  const [body,...args]=raw.split(/\s+-(?=[A-Za-z0-9_])/);
+  // A minus sign inside prose is not an argument delimiter. Bare vocal
+  // filenames can include spaces but never consume a preceding parameter.
+  const args=[];
+  let body=raw;
+  for(let match; (match=/^(.*)\s+-([^\s].*)$/.exec(body));){
+   const arg=match[2];
+   if(!/^(?:speaker|vocal|volume|next|notend|concat|fontSize|center|left|right|reverb|transform|id|when|unlockname|figureId|animation|duration|hold|skipOff|background|align)(?:=|$)/i.test(arg)&&
+      !/^[^=]+\.(?:ogg|wav|mp3|m4a|flac)$/i.test(arg))break;
+   args.unshift(arg);body=match[1].trimEnd();
+  }
   const colon=wgColon(body),cmd=colon>=0?body.slice(0,colon).trim():'';
   const command=cmd.toLowerCase();
   if(WG_CMD.has(command)||colon<0&&/^end$/i.test(body)){anchors.push(raw);continue;}
@@ -145,14 +154,16 @@ function webgal(t,name){
    const options=[];
    for(const part of value.split('|')){
     const k=wgColon(part),text=clean(wgUnesc(k<0?part:part.slice(0,k)));
-    if(!text)continue;
+    if(!keep(text))continue;
     options.push({text,target:k<0?undefined:wgUnesc(part.slice(k+1)).trim()});
-    if(keep(text)){lines.push(text);speakers.push('');voices.push(null);}
+    lines.push(text);speakers.push('');voices.push(null);
    }
    scene?.select(pos,options);continue;
   }
-  if(colon>=0)speaker=cmd;
-  const audio=args.find(arg=>/^[^=]+\.(?:mp3|wav|ogg|m4a|flac)$/i.test(arg));
+  if(colon>=0)speaker=command==='say'?'':cmd;
+  const author=args.find(arg=>/^speaker=/i.test(arg));
+  if(author)speaker=author.slice(8);
+  const audio=args.find(arg=>/^vocal=.+/i.test(arg))?.slice(6)||args.find(arg=>/^[^=]+\.(?:mp3|wav|ogg|m4a|flac)$/i.test(arg));
   emit(pos,clean(wgUnesc(value)).replace(/\\n/g,'\n'),speaker,audio?audio.replace(/\.[^.]+$/,''):null);
  }
  if(scene)return scene.result().model;
@@ -205,17 +216,14 @@ const KINDS={
  plist:t=>simple([...t.matchAll(/<string>([\s\S]*?)<\/string>/g)].map(m=>ent(m[1]))),
  txt:t=>simple(t.split(/\r?\n/)),yaml:t=>renjs(t),html:t=>html(t),twine:twine,webgal:webgal,narrat:narrat,ink:ink,inksrc:inksrc,bitsy:bitsy,gbs:gbs,
 };
-function monogatari(t,name){
+function monogatari(t){const lines=[],speakers=[];
+ for(const s of jsStrings(t)){if(!keep(s))continue;const m=/^([A-Za-z_][\w-]*)\s+(?=\S)/.exec(s),rest=m?s.slice(m[0].length):s,sp=m&&keep(rest)&&!/^(centered|nvl|clear|wait|show|hide|play|stop|jump|call)$/i.test(m[1])?m[1]:'';
+  lines.push(clean(noTags(sp?rest:(m&&/^(centered|nvl)$/i.test(m[1])?rest:s))));speakers.push(sp);}
+ return res(lines,[],speakers.some(Boolean)?{speakers}:{});}
+function monogatariScenes(t,name){
  const tokens=[];
  jsStrings(t,tokens);
- const models=require('./monogatari-rows.cjs').models(tokens,name||'script');
- if(name)return models;
- const lines=[],speakers=[];
- for(const model of models)for(const row of model.records){
-  if(row.kind==='speaker-name'||!keep(row.text))continue;
-  lines.push(clean(noTags(row.text)));speakers.push(row.speaker||'');
- }
- return res(lines,[],speakers.some(Boolean)?{speakers}:{});
+ return require('./monogatari-rows.cjs').models(tokens,name);
 }
 KINDS.monogatari=monogatari;
 
@@ -321,7 +329,7 @@ for(const id of ['webgal','monogatari','vnmaker']){
    return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
   }
   const source=decode(body);
-  return id==='webgal'?[webgal(source,s.name)]:monogatari(source,s.name);
+  return id==='webgal'?[webgal(source,s.name)]:monogatariScenes(source,s.name);
  });
 }
 /* registry: does this folder look like engine id (detect only, no text read) */

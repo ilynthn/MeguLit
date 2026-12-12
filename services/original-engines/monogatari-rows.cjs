@@ -4,6 +4,8 @@ const {scenario}=require('./scenario-events.cjs');
 
 // Inspect literal members of monogatari.script and .characters. Skip nested
 // expressions as a unit so strings inside callbacks are never script lines.
+const commands=new Set(('scene gallery particles preload canvas message video show hide play stop wait jump call end clear pause notify display vibrate next '+
+ 'center hideall reset return unlock background music sound voice input choice conditional function block dialog save load set image animation transition').split(' '));
 function models(tokens,name){
  const stack=[],pairs=new Map(),close={'(':')','[':']','{':'}'};
  for(let i=0;i<tokens.length;i++){
@@ -50,14 +52,14 @@ function models(tokens,name){
   if(tokens[at]!=='[')continue;
   const scene=scenario(name+'/'+label);
   function say(pos,raw){
-   if(!raw||/^(?:show|hide|play|stop|wait|jump|call|end|clear|pause|notify|display|vibrate|next)(?:\s|$)/i.test(raw))return;
+   if(!raw)return;
+   const [head]=raw.trim().split(/\s+/,1);
+   if(commands.has(head.toLowerCase()))return;
    const m=/^(\S+)\s+([\s\S]+)$/.exec(raw);
-   // Character declarations may live in another asset. In Japanese script
-   // strings, retain an explicit actor id if its display name is unavailable.
-   const speaker=m&&(actors.get(m[1])||(/^[a-z_][\w-]*$/i.test(m[1])&&
-    !/^(?:centered|nvl)$/i.test(m[1])&&/[぀-ヿ㐀-鿿]/.test(m[2])?m[1]:''));
-   const text=speaker||(m&&/^(?:centered|nvl)$/.test(m[1]))?m[2]:raw;
-   scene.message(pos,text,speaker||'');
+   const actor=m&&actors.has(m[1])?m[1]:null;
+   const window=m&&/^(?:centered|nvl)$/i.test(m[1])?m[1].toLowerCase():null;
+   scene.message(pos,actor||window?m[2]:raw,actor?actors.get(actor):'',null,
+    {...(actor&&{speakerId:actor}),...(window&&{window})});
   }
   for(const [pos,end] of members(at)){
    if(end===pos+1)say(pos,literal(pos));

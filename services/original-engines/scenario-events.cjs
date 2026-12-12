@@ -4,7 +4,10 @@ const {add,addGroup}=require('./semantic-rows.cjs');
 
 // The original-text index counts displayed lines. The semantic model also
 // counts speaker and option rows, so its "after" must use the record index.
-function scenario(name){
+// targetKind identifies the address space: "byte" in the decoded script,
+// "index" in this event's command list, "label" for a named destination.
+// Dynamic branches have neither a target nor a targetKind.
+function scenario(name, targetKind){
  const lines=[],who=[],voices=[],choices=[];
  const model=name?{name,records:[],choices:[]}:null;
  let after=-1;
@@ -20,7 +23,8 @@ function scenario(name){
  function select(pos,options){
   if(!options.length)return;
   choices.push({after:lines.length-1,options:options.map(o=>o.text)});
-  if(model)addGroup(model,after,options.map(({text,...fields},i)=>add(model,pos+'.'+i,'choice',text,fields)));
+  if(model)addGroup(model,after,options.map(({text,...fields},i)=>add(model,pos+'.'+i,'choice',text,
+   {...fields,...(fields.target!=null&&targetKind&&{targetKind})})));
  }
  function result(){
   return {lines,anchors:[],...(who.some(Boolean)&&{who}),...(voices.some(Boolean)&&{voices}),
@@ -28,4 +32,16 @@ function scenario(name){
  }
  return {message,select,result};
 }
-module.exports={scenario};
+// Unresolved substitutions occupy a zero-width slot in the literal text.
+// The synchronizer expands its range only after observing an actual value.
+function substitutions(source, pattern){
+ const refs=[];
+ let text='',at=0;
+ for(const m of source.matchAll(pattern)){
+  text+=source.slice(at,m.index);
+  refs.push({start:text.length,end:text.length,ref:m[1]});
+  at=m.index+m[0].length;
+ }
+ return {text:text+source.slice(at),...(refs.length&&{refs})};
+}
+module.exports={scenario,substitutions};

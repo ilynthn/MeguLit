@@ -279,8 +279,28 @@ test('WOLF 3.739 decompresses map and common event blocks and follows 401 arms b
  assert.deepEqual(parsed.lines,['始まり。','はい','いいえ']);
  const pos=part.length+menu.length;
  assert.deepEqual(parsed.models?.[0].choices[0].options.map(o=>o.target),[pos,pos+first.length+nested.length]);
- assert.deepEqual(wolf.parse(map.subarray(0,-1)).lines,[]);
+ // If the prefix fails validation, retain the same legacy scan as a headerless file.
+ assert.deepEqual(wolf.parse(map.subarray(0,-1)).lines,wolf.parse(map.subarray(35,-1)).lines);
+ assert.equal(parsed.models[0].choices[0].options[0].targetKind,'byte');
  const header=id=>Buffer.concat([Buffer.from([0x8e]),i32(id),Buffer.alloc(12)]);
  const common=packed('005700004f4c5546430093',Buffer.concat([i32(2),header(0),part,Buffer.from([0x92]),header(1),part]));
  assert.deepEqual(wolf.parse(common).anchors,['e0','e1']);
+});
+
+test('WOLF separates common templates, faces, literal speakers and empty variable choices',()=>{
+ const bytes=common([cmd(101,[],['@1\n「\\cself[8]」を手に入れた。']),
+  cmd(101,[],['夕一\n「おはよう」']),cmd(102,[2],['\\s[0]','戻る'])]);
+ const parsed=wolf.parse(bytes,{name:'CommonEvent.dat'}),[m]=parsed.models;
+ assert.deepEqual(m.records.map(r=>r.kind),['template','speaker-name','dialogue','choice']);
+ assert.deepEqual(m.records[0].refs,[{start:1,end:1,ref:'cself[8]'}]);
+ assert.equal(m.records[0].face,1);
+ assert.equal(m.records[0].text,'「」を手に入れた。');
+ assert.equal(m.records[2].speaker,'夕一');
+ assert.equal(m.records[2].text,'「おはよう」');
+ assert.deepEqual(m.choices[0].options.map(o=>o.text),['戻る']);
+});
+test('WOLF legacy messages after an invalid compressed prefix remain readable',()=>{
+ const prefix=Buffer.from('005700004f4c5546430093','hex');
+ const content=common([cmd(101,[],['村の入口です。'])]);
+ assert.deepEqual(wolf.parse(Buffer.concat([prefix,Buffer.alloc(8),content])).lines,['村の入口です。']);
 });

@@ -83,7 +83,7 @@ function parse(buf,{models}={}){
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
  for(const {group,list} of lists(name,doc)){
-  const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group);
+  const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index');
   const seen={};const msgs=messages(list,actors,scene);if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
   if(scene)models.push(scene.result().model);
   for(const m of msgs){seen[m.kind]=(seen[m.kind]||0)+1;lines.push(m.text);keys.push(group+':'+m.kind+'#'+seen[m.kind]);speakers.push(m.speaker||'');}}

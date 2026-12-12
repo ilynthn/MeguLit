@@ -40,7 +40,7 @@ test('DDSystem reads indexed Unicode messages and reversed branch addresses from
  assert.deepEqual(result.voices,[null,'v_01',null,null]);
  const [model]=reader('ddsystem').semanticScenes(dir);
  assert.deepEqual(model.records.map(r=>r.kind),['narration','speaker-name','dialogue','choice','choice','narration','narration']);
- assert.deepEqual(model.choices[0].options,[{text:'右へ',target:right},{text:'左へ',target:left}]);
+ assert.deepEqual(model.choices[0].options,[{text:'右へ',target:right,targetKind:'byte'},{text:'左へ',target:left,targetKind:'byte'}]);
  assert.equal(model.choices[0].after,2);
  assert.equal(model.records[2].voice,'v_01');
 });
@@ -67,6 +67,7 @@ test('RPG Maker links choices by event, page, indent and 402 index, never from s
  const rpg=reader('rpgmaker'),[a,b]=rpg.semanticScenes?.(dir)||[];
  assert.deepEqual(a?.records.map(r=>r.text),['花','初めての\n朝だ。','出る','残る','待つ']);
  assert.equal(a.records[1].voice,undefined);
+ assert.equal(a.choices[0].options[0].targetKind,'index');
  assert.deepEqual(a.choices.map(g=>g.options.map(o=>o.target)),[[9,5],[7]]);
  assert.equal(b.choices[0].after,-1);
  assert.equal(b.choices[0].options[0].target,undefined);
@@ -122,7 +123,7 @@ test('Monogatari reads literal script arrays and Choice actions without evaluati
   'Sea:["海だ。","end"],Hill:["山だ。","end"]});',
  ].join('\n'));
  const [m]=reader('webbundle').engines.monogatari.semanticScenes?.(dir)||[];
- assert.deepEqual(reader('scenes').read('monogatari',dir)[0].lines,['おはよう','どちら？','海','山','海だ。','山だ。']);
+ assert.ok(!m?.records.some(r=>r.text.includes('設定')));
  assert.deepEqual(m?.records.map(r=>r.text),['春','おはよう','春','どちら？','海','山']);
  assert.deepEqual(m.choices[0].options.map(o=>o.target),['Sea','Hill']);
 });
@@ -157,4 +158,48 @@ test('Visual Novel Maker reads only map events in the MZ-style NW package',t=>{
  assert.equal(m?.records[1].speaker,'恵');
  assert.deepEqual(m.choices[0].options.map(o=>o.text),F.T.ja.slice(2,4));
  assert.equal(m.records.length,4);
+});
+
+test('DDSystem substitutes repeated runtime names only between matching literal anchors',()=>{
+ const {buf}=wide({firstText:'\\n朝、\\s[_sg040]さんと\\s[_sg040]さん。'});
+ const dd=reader('ddsystem'),data=dd.decryptHxb(buf);
+ const {model}=reader('ddsystem-wide').parseWide(data,'test');
+ const row=model.records[0];
+ assert.equal(row.text,'朝、さんとさん。');
+ assert.deepEqual(row.refs,[{start:2,end:2,ref:'_sg040'},{start:5,end:5,ref:'_sg040'}]);
+ const sync=new (require('../core/script-line-sync.cjs').ScriptLineSync)([model]);
+ assert.equal(sync.observe('朝、葵さんと葵さん。').refs[0].end,3);
+ assert.ok(!sync.find('朝、葵さんと春さん。'));
+ assert.ok(!sync.find('朝、さんとさん。'));
+ assert.ok(!dd.engine.parse(data).lines[0].includes('_sg040'));
+});
+
+test('Monogatari default index accepts v1, locale tables and variable arguments',()=>{
+ const {monogatari}=reader('webbundle').KINDS;
+ for(const script of ['let script={Start:["a 朝だよ"]}', 'monogatari.script({"日本語":{Start:["a 朝だよ"]}})',
+  'const data={Start:["a 朝だよ"]}; monogatari.script(data)']){
+  assert.ok(monogatari(script).lines.includes('朝だよ'));
+ }
+});
+
+test('Monogatari commands cannot impersonate a speaker, and only declared ids are names',()=>{
+ const tokens=[];
+ reader('webbundle').jsStrings('monogatari.characters({a:{name:"？？？"}});monogatari.script({Start:['+
+  '"scene 背景","gallery 画像","particles 雪","preload 音声","canvas 画布","message 通知","video 動画","a こんにちは","x 知らない"]});',tokens);
+ const [m]=reader('monogatari-rows').models(tokens,'start');
+ assert.deepEqual(m.records.map(r=>r.text),['？？？','こんにちは','x 知らない']);
+ assert.equal(m.records[1].speakerId,'a');
+ assert.equal(m.records[2].kind,'narration');
+});
+
+test('WebGAL keeps negative numbers, named vocals and the same Japanese rows in both paths',()=>{
+ const {webgal}=reader('webbundle').KINDS;
+ const source='春:気温は -5度だった。 -v1.ogg;\nsay:今朝は -5 -speaker=夏 -vocal=voice 2.ogg;\nASCII;\nchoose:yes:a|いいえ:b;';
+ const index=webgal(source),model=webgal(source,'test');
+ assert.deepEqual(index.lines,['気温は -5度だった。','今朝は -5','いいえ']);
+ assert.deepEqual(index.lines,model.records.filter(r=>r.kind!=='speaker-name').map(r=>r.text));
+ assert.deepEqual(index.speakers,['春','夏','']);
+ assert.deepEqual(index.voices,['v1','voice 2',null]);
+ assert.equal(model.choices[0].after,3);
+ assert.equal(model.choices[0].options[0].targetKind,'label');
 });

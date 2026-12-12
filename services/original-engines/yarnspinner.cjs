@@ -170,6 +170,13 @@ function loadDir(dir,opts={}){
   models.push(...require('./yarn-nodes.cjs').parseNodes(source,picked?.src.map,splitSpeaker));
   used.push(file);
  }
+ if(picked&&models.length){
+  // Count distinct keys so repetitions cannot inflate localization coverage.
+  const keys=new Set(models.flatMap(m=>m.records.map(r=>r.key).filter(Boolean)));
+  let matched=0;
+  for(const key of keys)if(picked.src.map.get(key)?.trim())matched++;
+  if(matched*2<=keys.size)models.length=0;
+ }
  if(models.length){
   for(const model of models){
    const rows=model.records.filter(r=>r.kind!=='speaker-name');

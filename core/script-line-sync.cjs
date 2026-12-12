@@ -52,6 +52,34 @@ function conditional(row) {
   };
 }
 
+// Match bounded substitutions between fixed literals. Do not backtrack across
+// possible names or treat an all-variable message as a match for arbitrary UI.
+function referenced(row) {
+  const parts=[];
+  let prev=0;
+  for(const ref of row.refs){
+    parts.push(key(row.text.slice(prev,ref.start)));
+    prev=ref.end;
+  }
+  parts.push(key(row.text.slice(prev)));
+  return observed=>{
+    if(!observed.startsWith(parts[0])||!observed.endsWith(parts.at(-1))||!parts.some(Boolean))return null;
+    let at=parts[0].length;
+    const refs=[],values=new Map();
+    for(const [i,{ref}] of row.refs.entries()){
+      const tail=parts[i+1];
+      const end=i===row.refs.length-1?observed.length-tail.length:tail?observed.indexOf(tail,at+1):-1;
+      if(end<=at||end-at>64)return null;
+      const value=observed.slice(at,end);
+      if(values.has(ref)&&values.get(ref)!==value)return null;
+      values.set(ref,value);
+      refs.push({start:at,end,ref});
+      at=end+tail.length;
+    }
+    return {...row,text:observed,refs};
+  };
+}
+
 class ScriptLineSync {
   constructor(scripts) {
     this.byText = new Map();
@@ -71,6 +99,10 @@ class ScriptLineSync {
         if(isBody(row)||row.kind==='choice')this.hasScriptLines=true;
         if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
+        if (row.refs?.length) {
+          if (isBody(row)) this.conditionals.push({match:referenced(row),position:start+row.index});
+          continue;
+        }
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
         for (const text of new Set(forms.map(key).filter(Boolean))) {
           if (row.kind === 'comment') {

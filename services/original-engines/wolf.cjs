@@ -78,12 +78,13 @@ function codepage(bufs){const sample=bufs.slice(0,4000),sep=Buffer.from([10]);
  const all=sample.length>1?Buffer.concat(sample.flatMap((b,i)=>i?[sep,b]:[b])):sample[0]||Buffer.alloc(0);
  if(isUtf8Text(all))return 'utf-8';
  /* E577 Shift-JIS vs GBK: kit.codepage */return kit.codepage(all);}
-function clean(text){
+function clean(text,preserveRefs=false){
  const ruby=[],readings=[];
  // Keep ruby operands in place while stripping the other controls. Resolve
  // spans against the final text, even when the same base occurs twice.
  const source=String(text??'').replace(/\r/g,'').replace(/\\n(?![a-z\[])/g,'\n')
-  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,'').replace(/\\(?!r\[)[A-Za-z]{1,2}[+\-]?/g,'')
+  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,m=>preserveRefs&&/^\\(?:s|v|cself|self|cstr)\[/i.test(m)?m:'')
+  .replace(/\\(?!(?:r|s|v|cself|self|cstr)\[)[A-Za-z]{1,2}[+\-]?/gi,'')
   .replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'').replace(/[ \t]+\n/g,'\n').trim();
  let offset=0,plain='';
  for(const match of source.matchAll(/\\r\[([^,\]]+),([^\]]+)\]/g)){
@@ -96,21 +97,21 @@ function clean(text){
  return {text:plain+source.slice(offset),ruby,readings};
 }
 // Unicode 3.739 maps and common events store a raw LZ4 block after
-// two little-endian sizes. A broken block must not be scanned as commands.
+// two little-endian sizes. An unconfirmed block can be a legacy file.
 const mapHeader=Buffer.from('00000000000000000000574f4c464d00550000006700000069','hex');
 const commonHeader=Buffer.from('005700004f4c5546430093','hex');
 function unpack(buf){
  const header=[mapHeader,commonHeader].find(h=>buf.subarray(0,h.length).equals(h));
  if(!header)return {buf};
  const at=header.length;
- if(buf.length<at+8||buf.readUInt32LE(at+4)!==buf.length-at-8)return null;
+ if(buf.length<at+8||buf.readUInt32LE(at+4)!==buf.length-at-8)return {buf};
  const size=buf.readUInt32LE(at);
- if(size<4||size>64*1024*1024)return null;
+ if(size<4||size>64*1024*1024)return {buf};
  try{
   const block=require('./unityfs.cjs').lz4(buf.subarray(at+8),size);
   if(block.length===size)return {buf:block,common:header===commonHeader,unicode:true};
  }catch{}
- return null;
+ return {buf};
 }
 /* Every message / choice command in a file: {code, event, strings (raw buffers)}. */
 function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
@@ -145,24 +146,42 @@ function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
 /* lines: message texts and choices; keys: event:kind#ordinal; groups: message count per event; ruby: game readings. */
 function parse(buf,{name}={}){
  const data=unpack(buf);
- const cmds=data?scanCommands(data.buf,data):[];
+ const cmds=scanCommands(data.buf,data);
  const enc=data?.unicode?'utf-8':codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
  const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={},events=new Map();
  for(const c of cmds){
   const g='e'+c.event;
   if(!(g in groups)){
    groups[g]=0;anchors.push(g);
-   if(name)events.set(g,require('./scenario-events.cjs').scenario(name+'/'+g));
+   if(name)events.set(g,require('./scenario-events.cjs').scenario(name+'/'+g,'byte'));
   }
   const texts=c.code===101?[c.strings[0]]:c.strings,kind=c.code===101?'m':'c';
   const scene=events.get(g),options=[];
-  for(const raw of texts){
-   const {text,ruby:r,readings}=clean(td.decode(raw));
-   if(!text&&kind==='m')continue;
+  for(const [index,raw] of texts.entries()){
+   const source=td.decode(raw);
+   const {text,ruby:r}=clean(source);
+   if(!text)continue;
    groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
    lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
-   if(kind==='m')scene?.message(c.pos,text,'',null,r.length?{ruby:r,readings}:{});
-   else options.push({text,target:c.targets.length===texts.length?c.targets[options.length]:undefined});
+   if(!scene)continue;
+   const face=/^@(\d+)\r?\n/.exec(source);
+   const body=source.slice(face?.[0].length||0);
+   const label=kind==='m'&&/^([^\r\n\\]{1,32})\r?\n(?=[「『])/.exec(body);
+   const display=clean(body.slice(label?.[0]?.length||0),true);
+   const value=require('./scenario-events.cjs').substitutions(display.text,/\\((?:s|v|cself|self|cstr)\[[^\]]+\])/gi);
+   const fields={};
+   if(face)fields.face=Number(face[1]);
+   if(value.refs){
+    fields.refs=value.refs;
+    if(kind==='m'&&(data.common||/commonevent\.dat$/i.test(name)))fields.kind='template';
+   }
+   if(display.ruby.length){
+    fields.ruby=display.ruby;
+    const project=i=>display.text.slice(0,i).replace(/\\(?:s|v|cself|self|cstr)\[[^\]]+\]/gi,'').length;
+    fields.readings=display.readings.map(s=>({...s,start:project(s.start),end:project(s.end)}));
+   }
+   if(kind==='m')scene.message(c.pos,value.text,label?.[1]||'',null,fields);
+   else options.push({text:value.text,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
   }
   if(options.length)scene?.select(c.pos,options);
  }

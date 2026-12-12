@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {scenario}=require('./scenario-events.cjs');
+const {scenario,substitutions}=require('./scenario-events.cjs');
 const table=Buffer.from('2a10ff','hex'),display=Buffer.from('030d36','hex');
 const startMenu=Buffer.from('030d32ff020d0b','hex'),option=Buffer.from('030d32ff020d0c','hex');
 const endMenu=Buffer.from('030d32ff020d0dff00','hex'),end=Buffer.from('ff00','hex');
@@ -15,7 +15,7 @@ function parseWide(b,name){
  if(limit<25||limit+10>b.length||!b.subarray(limit,limit+3).equals(table))return empty;
  const count=b.readUInt16BE(limit+3);
  if(limit+10+3*count!==b.length)return empty;
- const out=scenario(name);
+ const out=scenario(name,'byte');
  let p=25;
  function take(op){
   if(p+op.length>limit||!b.subarray(p,p+op.length).equals(op))return false;
@@ -78,8 +78,11 @@ function parseWide(b,name){
   const label=split<0?'':raw.slice(0,split);
   // A variable name is resolved by the game at runtime.
   const variable=/^\\s\[([^\]]+)\]$/.exec(label);
-  const text=(split<0?raw:raw.slice(split+2)).replace(/\\n/g,'').trim();
-  out.message(pos,text,variable?'':label,voice||null,variable?{speakerRef:variable[1]}:{});
+  const body=(split<0?raw:raw.slice(split+2)).replace(/\\n/g,'').trim();
+  const {text,refs}=substitutions(body,/\\s\[([^\]]+)\]/gi);
+  out.message(pos,text,variable?'':label,voice||null,{
+   ...(refs&&{refs}),...(variable&&{speakerRef:variable[1]}),
+  });
  }
  return out.result();
 }

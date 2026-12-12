@@ -177,3 +177,13 @@ test('Yarn source orders localized lines and binds shortcut nodes, inline branch
  assert.equal(sea.records[0].text,'海だった。');
  assert.ok(!start.records.some(r=>r.text.includes('設定画面')));
 });
+
+test('Yarn keeps Japanese localization if unrelated nodes match only half the distinct keys',t=>{
+ const dir=tmp('yarn-foreign-nodes-');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ put(dir,{'Demo_Data/Managed/YarnSpinner.Unity.dll':'x',
+  'Demo_Data/StreamingAssets/script.yarn':'title: Start\n---\nHello #line:x\nAgain #line:x\nBye #line:y\n===',
+  'Demo_Data/resources.assets':serializedNoTree([locMonoRaw('ja',[['line:x','おはよう。'],['line:z','さようなら。']])])});
+ assert.deepEqual(scenes.read('yarnspinner',dir)[0].lines,['おはよう。','さようなら。']);
+ assert.deepEqual(require('../services/original-engines/yarnspinner.cjs').semanticScenes(dir),[]);
+});
