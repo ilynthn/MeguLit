@@ -331,6 +331,8 @@ module.exports={
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
   hideNames:false,
+  // TextRender layers made entirely of KAG link labels, with one hit region per glyph.
+  krkrLinkHide:false,
   /* 2026-12-08 the backlog channel (docs/hide-layers.md「Backlog channel」): the engine layer says when the game's own backlog page is up
      (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
      false = the kernel: no signal, the text LOG guess alone */
@@ -340,6 +342,10 @@ module.exports={
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the
      game's own. false = the kernel: names and choices stay the game's, annotated beside */
   webUiHide:false,
+  // Independent permissions for web engines. webUiHide remains the combined legacy grant.
+  webNameHide:false,
+  webChoiceHide:false,
+  rpgmBacklog:false,
   tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the
@@ -360,6 +366,9 @@ module.exports={
      text untouched) and reported with a box per character, so the reader draws them in place. false = only the dialogue line
      is hidden; names, captions and history are the game's own */
   embedAll:false,
+  renpyNameHide:false,
+  renpyChoiceHide:false,
+  renpyBacklog:false,
   /* 2026-12-08 (owner: 对话框里不要任何游戏原文; SiglusEngine first, docs/engine-siglus-embed.md) the roles whose original the engine
      layer leaves undrawn at the engine's own glyph function while MeguLit hides the game's text, a bit each: 1 line, 2 name,
      4 choice, 8 system (the backlog page). The layout the engine did stays the original's (pen positions, wrapping, its own

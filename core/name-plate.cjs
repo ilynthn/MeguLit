@@ -18,6 +18,7 @@
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 /* draw.<key> -> its value with the name part off (undefined = leave the key as it is) */
 const RULES={
+ renpyNameHide:v=>v===true?false:undefined,
  hideNames:v=>v===true?false:undefined,                          /* KiriKiri / KAG (#2030, #2055; TextRender too) */
  unityNameHide:v=>v===true?false:undefined,                      /* Unity (#2023) */
  sourceHide:v=>Number.isInteger(v)&&(v&2)?v&~2:undefined,          /* SiglusEngine / RealLive (#2025, #2075): bit 2 = name */

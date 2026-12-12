@@ -19,10 +19,19 @@ const words={
   nameChoice:['名前欄と選択肢','名前欄と選択肢ボタンの文字を MeguLit が描画します。クリックは通常どおり'],all:['名前欄・選択肢・バックログ','名前・選択肢・バックログを MeguLit がその場に描画します'],failed:'保存できませんでした。もう一度お試しください'}
 };
 
+const roleHelp={
+ zh:{links:'只接管独立文字层上的链接选项，点击区域不变',rows:'在游戏回想页的原位置显示能定位的文字，随页面滚动'},
+ en:{links:'Draw link choices only on a separate text layer. Click targets stay in place.',rows:'Show supported backlog entries at their original positions as the page scrolls.'},
+ ja:{links:'独立した文字レイヤー上のリンク選択肢だけを描画します。クリック範囲は変わりません',rows:'位置を取得できる履歴を元の位置に表示し、スクロールに合わせて移動します'}
+};
+
 export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent}){
- const w=words[locale]||words.zh;let state;
+ const w={...(words[locale]||words.zh)};let state;
  try{state=await api('game_engine_options',{id});}catch{return;}
  if(!state?.options?.length||!host.isConnected||!isCurrent())return;
+ const detail=roleHelp[locale]||roleHelp.zh;
+ if(state.engine==='kirikiri')w.choice=[w.choice[0],detail.links];
+ if(['renpy','tyrano','rpgmaker'].includes(state.engine))w.log=[w.log[0],detail.rows];
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;
  const paint=()=>{panel.innerHTML=`<summary>${esc(w.title)}</summary><p class="settings-help">${esc(w.intro)}</p>${state.options.map(o=>`<label class="settings-row" data-engine-option-row="${esc(o.id)}"><div><div class="settings-label">${esc(w[o.id][0])}</div><div class="settings-help">${esc(w[o.id][1])}</div></div><input class="switch" type="checkbox" data-engine-option="${esc(o.id)}" ${o.on?'checked':''}></label>`).join('')}${state.options.some(o=>o.name)?`<p class="settings-help" data-engine-option-names>${esc(w.names)}</p>`:''}`;
   panel.querySelectorAll('[data-engine-option]').forEach(input=>input.onchange=async()=>{

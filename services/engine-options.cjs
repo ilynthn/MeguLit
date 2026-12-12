@@ -15,9 +15,20 @@ const flag=key=>({read:d=>d[key]===true,write:(on)=>({[key]:on})});
 const bit=(n,probe)=>({read:d=>(Number(d.sourceHide)&n)!==0,write:(on,d)=>{const mask=on?(Number(d.sourceHide)|0)|n:(Number(d.sourceHide)|0)&~n;
  return probe?{sourceHide:mask,sourceHideProbe:mask!==0}:{sourceHide:mask};}});
 const layers={read:d=>Array.isArray(d.layerRoles)&&d.layerRoles.includes('auto'),write:(on,d)=>({layerRoles:[...(on?['auto']:[]),...(d.layerRoles||[]).filter(r=>r.endsWith('=log'))]})};
-const webUi={read:d=>d.webUiHide===true,write:on=>({roles:on,webUiHide:on})};
+// Preserve the other roles when one part of a legacy combined permission changes.
+function splitGrant(legacy,keys){
+ const enabled=d=>d[legacy]===true&&(legacy!=='webUiHide'||d.roles===true);
+ return key=>({read:d=>d[key]===true||enabled(d),write(on,d){
+  const part={};
+  if(d[legacy]){part[legacy]=false;for(const k of keys)part[k]=d[k]===true||enabled(d);}
+  part[key]=on;return part;
+ }});
+}
+const webUi=splitGrant('webUiHide',['webNameHide','webChoiceHide']);
+const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceHide')],['log',flag(log)]];
+const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
 const ENGINES={
- kirikiri:[['name',flag('hideNames')],['log',flag('backlogSignal')]],
+ kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('backlogSignal')]],
  yuris:[['text',flag('yurisMessage')]],
  cmvs:[['name',flag('cmvsMessage')]],
  softpal:[['name',flag('softpalMessage')]],
@@ -27,9 +38,9 @@ const ENGINES={
  reallive:[['text',bit(1,true)],['name',bit(2,true)]],
  artemis:[['nameChoice',layers],['log',flag('artemisBacklog')]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
- rpgmaker:[['nameChoice',webUi]],
- tyrano:[['nameChoice',webUi],['log',flag('tyranoBacklog')]],
- renpy:[['all',flag('embedAll')]]
+ rpgmaker:webOptions('rpgmBacklog'),
+ tyrano:webOptions('tyranoBacklog'),
+ renpy:[['name',renpyRole('renpyNameHide')],['choice',renpyRole('renpyChoiceHide')],['log',renpyRole('renpyBacklog')]]
 };
 /* the name part of a switch acts only while 名字牌也换成 MeguLit 的字 is on (core/name-plate.cjs) */
 const NAMED=new Set(['name','nameChoice','all']);

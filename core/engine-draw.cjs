@@ -12,6 +12,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const Profiles=require('./profiles/index.cjs');
 const MAX=64;
+const RENPY_ROLES=['renpyNameHide','renpyChoiceHide','renpyBacklog'];
 
 /* draw.viaRoles entries the engine DLL understands: "<hex rva>[,<hex rva>...]=<role>" (BGI, native/megulithook/BgiDraw.h) */
 const VIA_ROLE=/^[0-9a-f]{1,8}(?:,[0-9a-f]{1,8}){0,5}=(?:line|name|choice|button|menu|system)$/;
@@ -41,10 +42,12 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
+ ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
  ...(Profiles.get(profile,'draw.backlogSignal',false)===true?{backlogSignal:true}:{}),
  ...(Profiles.get(profile,'draw.namePlates',false)===true?{names:true}:{}),/* the user's 名字牌也换成 MeguLit 的字 (core/name-plate.cjs) */
  ...viaRoles(Profiles.get(profile,'draw.viaRoles',[])),
  ...layerRoles(Profiles.get(profile,'draw.layerRoles',[])),
+ ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
@@ -80,6 +83,7 @@ function krkrControlText(cfg){
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')
+  +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
  ];
@@ -90,6 +94,7 @@ function krkrControlText(cfg){
  /* draw.hideNames: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so a line
     of KiriKiri's alone goes after their #role lines (validation/engine-draw-control-order.test.cjs) */
  if(cfg.hideNames===true)lines.push('#hidename');
+ if(cfg.krkrLinkHide===true)lines.push('#krkrlinks');
  /* draw.backlogSignal: KiriKiri reads every '#' line; the BGI and MAGES readers stop at the first one they do not know, so it
     goes after their #role lines */
  if(cfg.backlogSignal===true)lines.push('#backlog');
@@ -163,8 +168,9 @@ class EngineDraw{
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
   ||this.cfg.yurisMessage===true
+  ||this.cfg.krkrLinkHide===true
   ||this.cfg.backlogSignal===true
-  ||this.cfg.embedAll===true
+  ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)
   ||this.cfg.sourceHide>0
   ||(this.cfg.layerRoles||[]).length>0
   ||(this.cfg.choiceFrames||[]).length>0);}

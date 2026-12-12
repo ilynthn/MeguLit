@@ -45,7 +45,7 @@ function drop(h,S,group){
 function receive(h,rec){
  if(!rec||!ROLES[rec.role])return false;
  const log=rec.role==='log';
- if(!(log?['web','unity']:['web','rpgm']).includes(rec.engine))return false;
+ if(!(log?['web','unity','rpgm']:['web','rpgm']).includes(rec.engine))return false;
  const S=state(h),group=groupOf(rec),line=Number(rec.line)||0;
  let g=S.groups.get(group);
  if(!g||g.line!==line){if(g)drop(h,S,group);g={line,ids:new Set()};S.groups.set(group,g);}

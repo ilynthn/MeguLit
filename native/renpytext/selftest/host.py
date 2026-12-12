@@ -269,7 +269,7 @@ def scenario_draw(fakes, ctl):
     renpy.exports.display_menu([('\u306f\u3044', 1), ('\u3044\u3044\u3048', 2), ('\u898b\u51fa\u3057', None)])
 
 
-def scenario_full(fakes, ctl, out):
+def scenario_full(fakes, ctl, out, custom=False):
     # embedAll (draw.embedAll): while MeguLit hides the game's text, the game draws none of the line, the name, the captions
     # or the history rows (alpha 0) and never gets other text; the reader draws them from the records.
     renpy, store, Render, Text, Matrix, nvl_show_core, say_show, state = fakes
@@ -279,6 +279,12 @@ def scenario_full(fakes, ctl, out):
         # header and the replacements it had answered; a script must still leave every Text with the game's own string
         f.write((u'#cfg roles=1 embed=1 zh=1 embedAll=1\r\n'
                  u'今日は晴れ\t0:2:きょう\t今天晴朗\r\n春香\t0:2:はるか\t\r\nはい\t\t是\r\nいいえ\t\t否\r\n昔の台詞\t\t以前的台词\r\n').encode('utf-16'))
+    if custom:
+        with open(ctl, 'wb') as f:
+            f.write(custom.encode('utf-16'))
+        screens = sys.modules['renpy.display.screen']
+        original = screens.get_screen
+        screens.get_screen = lambda key: state.get('history_screen') if key == 'story_log' else None if key == 'history' else original(key)
     sys._megulit_renpy_ctl = ctl
     sys._megulit_renpy_hide = lambda: True
     shown = []  # every Text drawn: (its text, visible)
@@ -295,7 +301,9 @@ def scenario_full(fakes, ctl, out):
         root = Render()
         window = root.blit(Render(), (100, 50))
         for t, pos in texts:
-            window.blit(Render(t), pos)
+            node = window.blit(Render(t), pos)
+            if custom:
+                node.reverse = t.get_layout().reverse = Matrix(0.5)
         return root
 
     def frames(n=2):
@@ -324,8 +332,13 @@ def scenario_full(fakes, ctl, out):
     root = Render()
     view = root.blit(Render(), (100, 50))
     view.clipping, view.width, view.height = True, 800, 300
+    if custom:
+        view.reverse = Matrix(0.5)
     for t, pos in ((old, (100, 100)), (log_name, (100, 160)), (again, (100, 200)), (out_of_view, (100, 400))):
-        view.blit(Render(t), pos)
+        outer = view.blit(Render(t), pos)
+        if custom:
+            # Ren'Py 8.4 at 150%: the drawable child and the virtual render both list the same Text.
+            outer.blit(Render(t), (0, 0)).reverse = Matrix(2.0 / 3)
     state['tree'] = root
     state['history_screen'] = object()
     frames()
@@ -342,13 +355,13 @@ def scenario_full(fakes, ctl, out):
     state['set_calls'] = sum(len(getattr(t, 'set_calls', [])) for t in (name, what, a, b, old, again, log_name, out_of_view, button))
 
 
-def run_sink_full(script, ctl):
+def run_sink_full(script, ctl, custom=False):
     fakes = install_fakes()
     out = []
     sys._megulit_renpy_sink = out.append
     src = open(script, 'rb').read().decode('utf-8')
     exec(compile(src, script, 'exec'), {'__name__': '__main__'})
-    scenario_full(fakes, ctl, out)
+    scenario_full(fakes, ctl, out, custom)
     st = fakes[7]
     keep = ('restore_at', 'log_texts', 'tail', 'shown', 'set_calls')
     sys.stdout.buffer.write(json.dumps({'out': out, 'host': dict((k, st.get(k)) for k in keep)}).encode('utf-8'))
@@ -461,6 +474,8 @@ if __name__ == '__main__':
         sys.exit(run_sink_draw(sys.argv[2], sys.argv[3]))
     if len(sys.argv) == 4 and sys.argv[1] == '--sink-full':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) == 5 and sys.argv[1] == '--sink-roles':
+        sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4]))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':

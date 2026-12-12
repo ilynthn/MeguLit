@@ -11,15 +11,38 @@ const root=path.join(__dirname,'..');
 function python(){for(const [cmd,args] of [['python',['-I']],['py',['-3','-I']]]){const r=spawnSync(cmd,[...args,'-c','import sys;print(sys.version_info[0])'],{encoding:'utf8',windowsHide:true});if(r.status===0&&r.stdout.trim()==='3')return [cmd,args];}return null;}
 const py=python();
 let ran=null;
-function scenario(){
- if(ran)return ran;
+function scenario(control){
+ if(!control&&ran)return ran;
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-renpy-full-'));
  try{
-  const r=spawnSync(py[0],[...py[1],path.join(root,'native/renpytext/selftest/host.py'),'--sink-full',path.join(root,'native/MeguLitRenpy.py'),path.join(dir,'ctl.txt')],{encoding:'utf8',windowsHide:true,maxBuffer:1<<20});
-  assert.equal(r.status,0,r.stderr);return ran=JSON.parse(r.stdout);
+  const r=spawnSync(py[0],[...py[1],path.join(root,'native/renpytext/selftest/host.py'),control?'--sink-roles':'--sink-full',path.join(root,'native/MeguLitRenpy.py'),path.join(dir,'ctl.txt'),...(control?[control]:[])],{encoding:'utf8',windowsHide:true,maxBuffer:1<<20});
+  assert.equal(r.status,0,r.stderr);return control?JSON.parse(r.stdout):ran=JSON.parse(r.stdout);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
 const LINE='今日は晴れ',NAME='春香',BUTTON='セーブ';
+
+test('custom RenPy history follows the configured screen and grants name, captions and log independently',{skip:!py&&'no Python 3'},()=>{
+ const P=require('../core/profiles/index.cjs');
+ for(const key of ['renpyBacklog','renpyNameHide','renpyChoiceHide']){
+  const draw={[key]:true,engineTable:{engine:'renpy',historyScreen:'story_log'}};
+  const profile=P.profileFor({engine:'renpy',user:{draw}});
+  const {host,out}=scenario(ED.krkrControlText(ED.settings(profile)));
+  const recs=records(out).filter(r=>r?.text&&r.hidden);
+  assert.deepEqual(recs.filter(r=>r.id?.startsWith('H:')).map(r=>r.text),key==='renpyBacklog'?['昔の台詞',NAME,LINE]:[]);
+  if(key==='renpyBacklog')assert.deepEqual(recs.find(r=>r.id==='H:0').rects[0].slice(0,2),[150,100]);
+  assert.equal(recs.find(r=>!r.role||r.role==='line').rects[0][2],24,'drawable to virtual scaling only once');
+  if(key==='renpyNameHide')assert.equal(recs.find(r=>r.role==='name').rects[0][2],20);
+  if(key==='renpyChoiceHide')assert.equal(recs.find(r=>r.role==='choice').rects[0][2],24);
+  assert.equal(recs.some(r=>r.role==='name'),key==='renpyNameHide');
+  assert.equal(recs.some(r=>r.role==='choice'),key==='renpyChoiceHide');
+  assert.equal(out.includes('ToMe_ENGINE_LOG engine=renpy ev=close'),key==='renpyBacklog');
+  const during=host.shown.slice(0,host.restore_at);
+  assert.equal(during.find(([t])=>t===NAME)[1],key!=='renpyNameHide');
+  assert.equal(during.find(([t])=>t==='はい')[1],key!=='renpyChoiceHide');
+  assert.equal(during.find(([t])=>t==='昔の台詞')[1],key!=='renpyBacklog');
+  assert.ok(host.tail.every(([,visible])=>visible));
+ }
+});
 const records=out=>out.filter(l=>l.startsWith('ToMe_CHARS ')).map(l=>TP.parseChars(l.replace(/\x1f/g,'\n')));
 
 test('Ren\'Py embedAll: while MeguLit hides the game text the game draws none of the line, the name, the captions or the history, and never MeguLit\'s text',{skip:!py&&'no Python 3'},()=>{

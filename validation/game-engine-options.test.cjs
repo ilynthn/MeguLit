@@ -36,14 +36,32 @@ test('untested in-place options start off for both Unity titles, Ricordo and Tyr
  }
 });
 
+test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ for(const engine of ['tyrano','rpgmaker','renpy']){
+  const executable=path.join(root,engine+'.exe');fs.writeFileSync(executable,engine);
+  const game={engine,executable},key=await auto.exeKey(root,executable);
+  const flags=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+  assert.deepEqual(await flags(),{name:false,choice:false,log:false});
+  fs.mkdirSync(options.dir(root),{recursive:true});
+  const draw=engine==='renpy'?{embedAll:true}:{roles:true,webUiHide:true};
+  fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine,settings:{draw}}));
+  assert.deepEqual(await flags(),{name:true,choice:true,log:engine==='renpy'});
+  await options.save(root,game,{choice:false,log:true});
+  assert.deepEqual(await flags(),{name:true,choice:false,log:true});
+  await options.save(root,game,{name:false,choice:true,log:false});
+  assert.deepEqual(await flags(),{name:false,choice:true,log:false});
+ }
+});
+
 test('a switch is stored for this exe only and the running profile takes it',async t=>{
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- assert.deepEqual(await options.read(root,games.kirikiri),{engine:'kirikiri',options:[{id:'name',on:false,name:true},{id:'log',on:false,name:false}]});
+ assert.deepEqual(await options.read(root,games.kirikiri),{engine:'kirikiri',options:[{id:'name',on:false,name:true},{id:'choice',on:false,name:false},{id:'log',on:false,name:false}]});
  assert.deepEqual(await options.read(root,games.bgi),{engine:'bgi',options:[]});
  await assert.rejects(options.save(root,games.bgi,{name:true}),/ENGINE_OPTIONS_UNSUPPORTED/);
 
  const saved=await options.save(root,games.kirikiri,{name:true});
- assert.deepEqual(saved.options.map(o=>[o.id,o.on]),[['name',true],['log',false]]);
+ assert.deepEqual(saved.options.map(o=>[o.id,o.on]),[['name',true],['choice',false],['log',false]]);
  const key=await auto.exeKey(root,games.kirikiri.executable);
  assert.deepEqual(options.load(root,key),{schema:1,engine:'kirikiri',settings:{draw:{hideNames:true}}});
  const p=Profiles.profileFor({engine:'KiriKiri',exe:games.kirikiri.executable,exeSha256:key,user:options.layer(root,key)});
@@ -113,8 +131,8 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   await page.evaluate(()=>window.mount('kirikiri','KiriKiri','zh'));await ready();
   await page.waitForFunction(()=>document.querySelector('[data-engine-option]'),undefined,{timeout:5000}).catch(()=>{});
   await scroll();await shot('engine-options-before.png');
-  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false],['log',false]]);
-  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.detail-engine-options .settings-label')].map(n=>n.textContent)),['名字牌','回想']);
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false],['choice',false],['log',false]]);
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.detail-engine-options .settings-label')].map(n=>n.textContent)),['名字牌','选项','回想']);
   assert.equal(await page.evaluate(()=>!!document.querySelector('[data-engine-option-names]')),true);
 
   await page.evaluate(()=>document.querySelector('[data-engine-option="name"]').click());
@@ -125,7 +143,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   /* reopened (another tab and back, then the page again): the switch is still on */
   await page.evaluate(()=>window.mount('kirikiri','KiriKiri','en'));await ready();
   await page.waitForFunction(()=>document.querySelector('[data-engine-option]'));
-  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['log',false]]);
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
   /* an engine without switches: no block */

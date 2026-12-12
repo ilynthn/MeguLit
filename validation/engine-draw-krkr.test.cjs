@@ -133,6 +133,33 @@ function trRig(ctl){const h=harness({ctl});h.st.ctl();Object.assign(h.st,{shown:
  h.L.textLayer={opacity:255};h.L.defaultEdge=true;h.L.defaultEdgeColor=0x202020;return h;}
 const trAll=(t,x=60,y=560)=>[...t].map((c,i)=>[x+28*i,y,28,28,c]);
 
+test('KAG TextRender only yields a complete choice layer, restoring opacity on mixed text, clear and revoke',()=>{
+ const ED=require('../core/engine-draw.cjs'),P=require('../core/profiles/index.cjs');
+ const profile=P.profileFor({engine:'kirikiri',user:{draw:{krkrLinkHide:true}}});
+ const h=trRig(ED.krkrControlText(ED.settings(profile))),tracker=new ED.UiTracker();
+ h.st.hideOn=()=>true;
+ const links=[{x:[20],y:[60],w:[56],h:[28]},{x:[20],y:[100],w:[56],h:[28]}];
+ const glyphs=[...trAll('進む'),...trAll('戻る',60,600)];
+ Object.assign(h.L,{numLinks:2,links,__mgTrAll:glyphs});h.L.textLayer.opacity=196;
+ h.st.trLinkScan();
+ assert.equal(h.L.textLayer.opacity,0);
+ assert.deepEqual(h.L.links,links);
+ h.st.nameKey='previous';h.st.trRolesOff();assert.equal(TP.parseChars(h.reports.pop()).id,'N:');
+ let writes=0,opacity=h.L.textLayer.opacity;
+ Object.defineProperty(h.L.textLayer,'opacity',{get:()=>opacity,set:v=>{writes++;opacity=v;}});
+ h.st.trLinkScan();assert.equal(writes,0,'unchanged links must stay hidden between polls');
+ const rows=h.reports.map(TP.parseChars).flatMap(r=>tracker.feed(r));
+ assert.deepEqual(rows.map(r=>[r.originalHidden,r.text,r.rows[0].x,r.rows[0].y]),[[true,'進む',60,560],[true,'戻る',60,600]]);
+ h.L.__mgTrAll=glyphs.concat(trAll('混在',280,600));h.st.trLinkScan();
+ assert.equal(h.L.textLayer.opacity,196);assert.equal(TP.parseChars(h.reports.at(-1)).hidden,false);
+ h.L.__mgTrAll=glyphs;h.st.trLinkScan();assert.equal(h.L.textLayer.opacity,0);
+ h.L.numLinks=0;h.st.trLinkScan();assert.equal(h.L.textLayer.opacity,196);
+ assert.equal(TP.parseChars(h.reports.at(-1)).text,'');
+ h.L.numLinks=2;h.st.trLinkScan();h.st.hideOn=()=>false;h.st.trLinkScan();assert.equal(h.L.textLayer.opacity,196);
+ h.st.hideOn=()=>true;h.st.trLinkScan();h.st.cfg={roles:0};h.st.trRolesOff();
+ assert.equal(h.L.textLayer.opacity,196);assert.equal(TP.parseChars(h.reports.at(-1)).text,'');
+});
+
 test('TextRender roles: name plate from processNameText (the game method still runs), links from KAG hot spots with their characters',()=>{
  const h=trRig('#cfg roles=1\n');let called=0;
  const nl=new h.Layer();Object.assign(nl,{name:'name',left:20,top:-40,width:200,height:36,parent:h.L});h.L.nameLayer=nl;h.L.processNameText=function(n){called++;return 'ok:'+n;};

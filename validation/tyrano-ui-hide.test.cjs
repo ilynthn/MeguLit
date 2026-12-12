@@ -40,6 +40,49 @@ async function rig(cfg){
 }
 const clear='rgba(0, 0, 0, 0)';
 
+domTest('V5 backlog includes narration, respects the scroll clip and releases rows on close and role changes',async()=>{
+ const r=await rig({log:true});
+ try{
+  await r.page.evaluate(()=>{
+   TYRANO.kag.version=500;
+   const menu=document.createElement('div');menu.style.cssText='position:absolute;inset:0';
+   menu.innerHTML='<div class="log_body" style="position:absolute;top:100px;left:80px;width:400px;height:100px;overflow:auto;font:20px/30px monospace"><div class="backlog_chara_name">空</div><div class="backlog_text">出発だ</div><div class="backlog_text_nameless">朝が来た</div><div class="backlog_text">次の頁</div><div style="height:60px"></div></div>';
+   document.body.append(menu);TYRANO.kag.layer={getMenuLayer:()=>[menu]};
+  });
+  await r.settle();
+  assert.deepEqual(r.extras().map(e=>[e.kind,e.text]),[['b','空'],['b','出発だ'],['b','朝が来た']]);
+  assert.equal(await r.colour('.backlog_text_nameless'),clear);
+  await r.page.evaluate(()=>document.querySelector('.log_body').scrollTop=40);await r.settle();
+  assert.deepEqual(r.extras().map(e=>e.text),['朝が来た','次の頁']);
+  assert.notEqual(await r.colour('.backlog_text'),clear);
+  await r.page.evaluate(()=>__megulitText.config({log:false}));await r.settle();
+  assert.deepEqual(r.extras(),[]);assert.notEqual(await r.colour('.backlog_text_nameless'),clear);
+  await r.page.evaluate(()=>{TYRANO.kag.version=600;__megulitText.config({log:true});});await r.settle();
+  assert.deepEqual(r.extras(),[]);
+  await r.page.evaluate(()=>{TYRANO.kag.version=510;});await r.settle();assert.equal(r.extras().length,2);
+  await r.page.evaluate(()=>{
+   const rects=Range.prototype.getClientRects;
+   Range.prototype.getClientRects=function(){if(this.startContainer.parentElement.matches('.backlog_text_nameless'))throw Error('missing range');return rects.call(this);};
+  });await r.settle();
+  assert.deepEqual(r.extras().map(e=>e.text),['次の頁']);assert.notEqual(await r.colour('.backlog_text_nameless'),clear);
+  await r.page.evaluate(()=>TYRANO.kag.layer.getMenuLayer()[0].style.display='none');await r.settle();
+  assert.deepEqual(r.extras(),[]);assert.notEqual(await r.colour('.backlog_text_nameless'),clear);
+ }finally{await r.close();}
+});
+
+domTest('Tyrano name only leaves choices painted and clickable',async()=>{
+ const r=await rig({roles:true,names:true});
+ try{
+  await r.say();await r.choose();await r.settle();
+  assert.equal(await r.colour('.chara_name_area'),clear);
+  assert.notEqual(await r.colour('.glink_button'),clear);
+  assert.deepEqual(r.extras().map(e=>e.kind),['n']);
+  await r.page.evaluate(()=>__megulitText.config({roles:true,uiHide:true}));await r.settle();
+  assert.notEqual(await r.colour('.chara_name_area'),clear);
+  assert.deepEqual(r.extras().map(e=>e.kind),['o','o']);
+ }finally{await r.close();}
+});
+
 domTest('V4 backlog draws the visible rows in place, moves with scrolling and restores the native menu',async()=>{
  const r=await rig({log:true});
  try{
