@@ -28,7 +28,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if(framework)return framework;
   if(engine==='unity'){
     const dir=path.dirname(exe);
-    if(scope.requireAdapt('services/original-engines/yarnspinner.cjs').nodeFiles(dir).length)return 'yarnspinner';
+    if(scope.requireAdapt('services/original-engines/yarnspinner.cjs').hasScenario(dir,exe))return 'yarnspinner';
     if(scope.requireAdapt('services/original-engines/aokana.cjs').probe(dir))return 'aokana';
     return 'unity-assets';
   }
@@ -37,6 +37,8 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
 
 function optionsFor(id,profile,session,exe){
   if(id==='system4')return path.basename(exe,path.extname(exe));
+  if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
+  if(id==='unity-assets')return {exe};
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
@@ -45,6 +47,11 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const reader = webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
     : scope.requireAdapt('services/original-engines/'+id+'.cjs');
+  // A DLL or an incomplete node file is only a hint. Validate in the worker
+  // where Yarn already loads its project while computing the source list.
+  if (id==='yarnspinner' && options?.discover && !reader.semanticScenes(dir,root,options).length) {
+    return load({root,exe,id:'unity-assets',previous,force,snapshot,options:{exe}});
+  }
   const hash = crypto.createHash('sha256').update('fields-v2/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (options) hash.update(JSON.stringify(options));

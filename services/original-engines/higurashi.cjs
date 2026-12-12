@@ -45,8 +45,37 @@ function readLiteral(buf, cursor, limit, nullable = false) {
   return readString(buf, cursor, limit);
 }
 
-function parseCompiled(buf, name) {
-  const b = name && require('./higurashi-rows.cjs').builder(name);
+// if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese labels.
+const languageHead=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
+function readItems(buf,start,offset,limit){
+  const cursor={offset:start+buf.readUInt32LE(offset+languageHead.length)},items=new Map();
+  if(cursor.offset<offset+languageHead.length+4||cursor.offset>=limit)return null;
+  try{
+    while(cursor.offset+4<=limit&&buf.readUInt32LE(cursor.offset)===0x00050005){
+      cursor.offset+=4;
+      const array=readString(buf,cursor,limit);
+      if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2)return null;
+      const index=buf.readInt32LE(cursor.offset+2);cursor.offset+=7;
+      if(index<0||index>=256)return null;
+      if(!items.has(array))items.set(array,[]);
+      items.get(array)[index]=readLiteral(buf,cursor,limit);
+    }
+  }catch{return null;}
+  return items;
+}
+function selectedItems(buf,offset,limit,items){
+  if(offset+12>limit||buf.readUInt16LE(offset+4)!==2||buf.readUInt16LE(offset+10)!==5)return;
+  const cursor={offset:offset+12};
+  let name;try{name=readString(buf,cursor,limit);}catch{return;}
+  // The Select operand is the entire array, not a single computed element.
+  if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2||
+     buf.readInt32LE(cursor.offset+2)!==-1||buf[cursor.offset+6]!==0)return;
+  const labels=items.get(name),count=buf.readInt32LE(offset+6);
+  if(count>0&&labels?.length===count&&labels.filter(Boolean).length===count)return labels;
+}
+function parseCompiled(buf, name, withTargets) {
+  const b = name && require('./higurashi-rows.cjs').builder(name,withTargets);
+  const events=b&&withTargets&&require('./higurashi-mgsc.cjs');
   const result = {lines: [], anchors: [], zh: []};
   if (buf.length < 20 || buf.readUInt32LE(4) !== 1) return result;
   const blockCount = buf.readUInt32LE(8);
@@ -79,37 +108,33 @@ function parseCompiled(buf, name) {
     const limit = start + (ordered[i + 1] ?? dataSize);
     // Ch.1–3 use 16 and the later engine uses 17. The overlapping commands
     // in the other layout do not have the four leading bilingual arguments.
-    if (offset + 4 > limit) continue;
+    if (offset + 4 > limit) {b?.clearVoice();continue;}
     if (b && (buf.readUInt16LE(offset)!==2 || buf.readUInt16LE(offset+2)!==outputOpcode)) b.endLine();
-    if(b && buf.readUInt16LE(offset)===3){
-      // if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese item labels.
-      const head=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
-      if(offset+head.length+4<=limit && buf.subarray(offset,offset+head.length).equals(head)){
-        cursor.offset=start+buf.readUInt32LE(offset+head.length);
-        items=new Map();
-        while(cursor.offset+4<=limit && buf.readUInt32LE(cursor.offset)===0x00050005){
-          cursor.offset+=4;
-          const array=readString(buf,cursor,limit);
-          if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2)break;
-          const index=buf.readInt32LE(cursor.offset+2);cursor.offset+=7;
-          if(index<0||index>=256)break;
-          if(!items.has(array))items.set(array,[]);
-          items.get(array)[index]=readLiteral(buf,cursor,limit);
-        }
-      }
-    }
+    if(events&&buf.readUInt16LE(offset)!==2)b.clearVoice();
+    if(b&&buf.readUInt16LE(offset)===3&&offset+languageHead.length+4<=limit&&
+       buf.subarray(offset,offset+languageHead.length).equals(languageHead))
+      items=readItems(buf,start,offset,limit);
     if(buf.readUInt16LE(offset)!==2)continue;
     const opcode = buf.readUInt16LE(offset + 2);
+    if(events&&(opcode===132||opcode===133||opcode===149)){
+      events.voice(buf,offset,limit,opcode,readLiteral,b);
+      continue;
+    }
+    if(events&&opcode!==16&&opcode!==17)b.clearVoice();
     // Opcodes 18/21/24 are verified in the chapter 1–3 (OutputLine=16) layout.
     if(b && outputOpcode===16){
       if(opcode===outputOpcode+2){b.instruction(ordered[i],'ClearMessage');continue;}
       if(opcode===outputOpcode+5){b.instruction(ordered[i],'DisableWindow');continue;}
-      if(opcode===outputOpcode+8 && items && offset+12<=limit && buf.readUInt16LE(offset+4)===2 && buf.readUInt16LE(offset+10)===5){
-        cursor.offset=offset+12;const array=readString(buf,cursor,limit),labels=items.get(array)||[];
-        const count=buf.readInt32LE(offset+6);
-        if(count>0&&labels.length===count&&labels.filter(Boolean).length===count)b.options(ordered[i],labels);
-        items=null;continue;
+    }
+    const select=(opcode===24&&(outputOpcode===16||events&&outputOpcode==null))||
+      (events&&outputOpcode!==16&&(opcode===25||opcode===28));
+    if(items&&select){
+      const labels=selectedItems(buf,offset,limit,items);
+      if(labels){
+        const targets=events?events.sectionTargets(buf,start,ordered,i+1,labels.length,opcode,readLiteral):[];
+        b.options(ordered[i],labels,targets);
       }
+      items=null;continue;
     }
     if (opcode !== 16 && opcode !== 17) continue;
     cursor.offset = offset + 4;
@@ -119,7 +144,9 @@ function parseCompiled(buf, name) {
       readLiteral(buf,cursor,limit,true);
       const translated=readLiteral(buf,cursor,limit,true);
       outputOpcode=opcode;
-      b?.output(ordered[i],who,raw,translated);
+      const p=cursor.offset;
+      const wait=events&&p+6<=limit&&buf.readUInt16LE(p)===2&&buf.readInt32LE(p+2)===2;
+      b?.output(ordered[i],who,raw,translated,undefined,opcode,wait);
       const ja=stripStyle(raw.replace(/\\n/g,'\n'));
       const other=stripStyle(translated.replace(/\\n/g,'\n'));
       if (!ja.trim()) continue;
@@ -128,13 +155,14 @@ function parseCompiled(buf, name) {
     } catch {
       // Dynamic arguments and malformed statements have no literal pair.
       b?.endLine();
+      b?.clearVoice();
     }
   }
   return result;
 }
 
 function parse(buf,name,withTargets=true) {
-  if(buf.toString('ascii',0,4)==='MGSC')return parseCompiled(buf,name);
+  if(buf.toString('ascii',0,4)==='MGSC')return parseCompiled(buf,name,withTargets);
   const result=parseText(buf);
   if(name)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name,withTargets);
   return result;
@@ -190,7 +218,7 @@ function chineseScriptHint(dir) {
 }
 
 const higurashi={
- semanticVersion:'semantic-v5',
+ semanticVersion:'semantic-v6',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
  scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name,false)})),
  archives:()=>[],

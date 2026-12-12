@@ -18,7 +18,7 @@ const BUNDLE_SKIP=/(video|movie|voice|vo_|music|bgm|sound|audio|shader|texture|s
 const LOOSE=/\.(json|csv|tsv|txt|bytes|xml|lua|yaml|yml|asset)$/i,NOT_BUNDLE=/\.(dll|resS|resource|assets|png|jpe?g|bmp|tga|gif|webp|psd|mp4|webm|ogg|wav|mp3|flac|m4a|ttf|otf|mdb|pdb|exe|so|dylib|meta|manifest|info|config|ini|log|bat|html?|pdf|ico|cfg|vdf|json|csv|txt|xml)$/i;
 const MAX_BUNDLE=256*1024*1024,MAX_NODE=96*1024*1024;
 
-function dataDirs(dir){let names;try{names=fs.readdirSync(dir,{withFileTypes:true});}catch{return [];}return names.filter(e=>e.isDirectory()&&/_Data$/i.test(e.name)).map(e=>path.join(dir,e.name));}
+const {dataDirs}=require('./unity-script-refs.cjs');
 function walk(d,depth,out){let es;try{es=fs.readdirSync(d,{withFileTypes:true});}catch{return;}
  for(const e of es){const f=path.join(d,e.name);if(e.isDirectory()){if(depth>0&&!/^(Managed|Mono|il2cpp_data|Plugins|MonoBleedingEdge|Resources)$/i.test(e.name))walk(f,depth-1,out);}else out.push(f);}}
 /* serialized files of the player and bundle files, in a fixed order */
@@ -41,7 +41,7 @@ function protectedScenes(files){
  }
  return found;
 }
-function sources(dir){const players=[],bundles=[],loose=[],dirs=dataDirs(dir);
+function sources(dir,exe){const players=[],bundles=[],loose=[],dirs=dataDirs(dir,exe);
  for(const d of dirs){let names;try{names=fs.readdirSync(d);}catch{continue;}
   for(const n of names)if(/^(?:resources\.assets|sharedassets\d+\.assets|globalgamemanagers\.assets|level\d+)$/i.test(n))players.push(d+path.sep+n);
   const all=[];walk(d,5,all);for(const f of all){const b=path.basename(f);if(LOOSE.test(b)&&/StreamingAssets|Resources|[\/]data[\/]/i.test(f))loose.push(f);else if(!NOT_BUNDLE.test(b)&&!BUNDLE_SKIP.test(b))bundles.push(f);}}
@@ -255,13 +255,13 @@ function originalLines(dir){
  // Serialized objects can repeat the same resource label in hundreds of places.
  return japanese.size>unknown.size?result:null;
 }
-function semanticSources(dir){
- const s=sources(dir);
+function semanticSources(dir,_root,options){
+ const s=sources(dir,options?.exe);
  return [...s.players,...s.bundles,...s.loose];
 }
-function semanticScenes(dir){
+function semanticScenes(dir,_root,options){
  const reader=require('./unity-scenario-rows.cjs').collector(messageBlocks);
- visitSources(sources(dir),Infinity,reader);
+ visitSources(sources(dir,options?.exe),Infinity,reader);
  return reader.models;
 }
 module.exports={id:'unity-assets',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',

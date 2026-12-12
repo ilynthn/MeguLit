@@ -14,7 +14,7 @@
 沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 只确认正文，用 role=body 保留未知发言类型
-- `voice/voiceOwner` 分别记片段与有证据的归属。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
+- `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
 - `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
@@ -51,8 +51,8 @@
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD · 1C、15、双书名号注音，字段，未确认语音和跳转|
 |`kaguya`|✓|△|✓|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|message.dat 第四版组索引及早期块，字段，独立选项表缺调用位置|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
-|Unity 07th `higurashi`|✓|△|✓|—|△|—|—|✓|—|✓|—|—|—|△|—|✓|△|—|—|07th · OutputLine、ClearMessage、Select、SelectResult、CallSection，事件和 higurashi-semantic-replay，跳转限源码直接分支|
-|Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|✓|△|—|—|title、行键、角色前缀、缩进选项、jump 和 ruby，yarnspinner，编译版缺样|
+|Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|—|✓|—|—|—|△|—|✓|△|—|—|07th 的 OutputLine、ClearMessage、ModPlayVoiceLS、Select、SelectResult、CallSection，MGSC 132/133/149 及 24/25/28 的签名按代际校验，higurashi-event-semantics 与四章静态对照|
+|Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|—|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、条件与缩进选项，v2/v3 Program 指令、语言键、同文件 AudioClip、label 和 index 目标。yarnspinner、yarn-program、yarn-voice-events，外部资源未证|
 |`webgal`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|say、speaker、vocal、choose 标签或场景，事件与官方示例|
 |`monogatari`|✓|△|✓|△|△|—|—|—|—|—|△|—|—|—|—|✓|△|—|—|script 数组、characters、centered/nvl、Choice.Text/Do，事件，限静态字面量|
 |`nscripter`|✓|△|✓|—|△|✓|—|✓|—|✓|—|✓|△|△|△|✓|✓|—|—|文字模式、select、语音和窗口命令，nscripter-runtime|

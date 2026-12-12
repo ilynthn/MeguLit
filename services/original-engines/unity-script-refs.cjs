@@ -2,6 +2,17 @@
 'use strict';
 const ser=require('./unity-serialized.cjs');
 const {clean}=require('./voice-ref.cjs');
+const fs=require('node:fs'),path=require('node:path');
+
+// Two Unity players can share an install folder. Script records and object
+// references belong to a specific player, even if the file names coincide.
+function dataDirs(dir,exe){
+ let names;try{names=fs.readdirSync(dir,{withFileTypes:true});}catch{return [];}
+ const dirs=names.filter(e=>e.isDirectory()&&/_Data$/i.test(e.name)).map(e=>path.join(dir,e.name));
+ if(!exe||dirs.length<2)return dirs;
+ const own=path.parse(exe).name.toLowerCase()+'_data';
+ return dirs.filter(d=>path.basename(d).toLowerCase()===own);
+}
 
 // A PPtr's path ID is scoped to its SerializedFile. Never resolve another
 // file's object, an imprecise int64 or a duplicate ID as a nearby local one.
@@ -37,4 +48,4 @@ function localObjects(buf,parsed){
  }
  return {object,read,clip};
 }
-module.exports={localObjects};
+module.exports={localObjects,dataDirs};

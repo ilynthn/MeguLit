@@ -117,3 +117,17 @@ test('Unity semantic MesSta commits only completed message blocks and ignores te
  assert.deepEqual(assets.parse(Buffer.from(source)).lines,
   ['この行を読む。','素材一覧の説明。','途切れた文。','次の行を読む。','末尾の説明。']);
 });
+
+test('an incomplete Yarn project cannot hide an explicit message block or import a sibling player',async t=>{
+ const scripts=require('../services/script-model.cjs');
+ const root=game(t),dir=game(t,{'StreamingAssets/old.yarn':'title: Unused\n===',
+  'StreamingAssets/main.txt':'#MesSta()\n自分の物語だ。\n#MesEnd()'});
+ const other=path.join(dir,'Extra_Data','StreamingAssets');
+ fs.mkdirSync(other,{recursive:true});
+ fs.writeFileSync(path.join(other,'other.txt'),'#MesSta()\n別の作品だ。\n#MesEnd()');
+ const hooks={setScriptModel(model){this.model=model;}};
+ await scripts.bind(hooks,root,path.join(dir,'Demo.exe'),{engine:'unity',source:{scriptSemantics:true}});
+ assert.deepEqual(hooks.model?.flatMap(m=>m.records.map(r=>r.text)),['自分の物語だ。']);
+ await scripts.bind(hooks,root,path.join(dir,'Extra.exe'),{engine:'unity',source:{scriptSemantics:true}});
+ assert.deepEqual(hooks.model?.flatMap(m=>m.records.map(r=>r.text)),['別の作品だ。']);
+});

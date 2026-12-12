@@ -66,3 +66,24 @@ test('Sprite BS5 single-language commands consume deleted and cancelled voice re
  const [m]=engine('aokana').semanticScenes?.(dir)||[];
  assert.deepEqual(m?.records.map(r=>[r.text,r.voice]),[['春子',undefined],['「こんにちは」','voice_b'],['次の行。',undefined],['風の音。',undefined]]);
 });
+
+test('Unity chooses the executable’s game data and a stray Yarn DLL cannot mask a positive PRead archive',t=>{
+ const dir=game(t,{'system.dat':pread('scripts/jp/scene.bs5','　朝になった。'),'Managed/YarnSpinner.Unity.dll':''});
+ const exe=path.join(dir,'Demo.exe'),other=path.join(dir,'Other.exe');
+ const scripts=require('../services/script-model.cjs'),yarn=engine('yarnspinner');
+ assert.equal(yarn.hasScenario?.(dir,exe),false);
+ assert.equal(scripts.backend(exe,'unity'),'aokana');
+ const folder=path.join(dir,'Other_Data','StreamingAssets');
+ fs.mkdirSync(folder,{recursive:true});
+ fs.writeFileSync(path.join(folder,'start.yarn'),'title: Start\n---\n庭に出た。\n===');
+ assert.equal(scripts.backend(exe,'unity'),'aokana');
+ assert.equal(scripts.backend(other,'unity'),'yarnspinner');
+ assert.equal(scripts.read(dir,other,'yarnspinner')[0].records[0].text,'庭に出た。');
+ assert.equal(scripts.read(dir,exe,'yarnspinner'),null);
+ assert.deepEqual(yarn.semanticSources(dir,null,{exe}),[]);
+ const third=path.join(dir,'Third.exe'),next=path.join(dir,'Third_Data','StreamingAssets');
+ fs.mkdirSync(next,{recursive:true});
+ fs.writeFileSync(path.join(next,'start.yarn'),'title: Start\n---\n海に出た。\n===');
+ assert.deepEqual(scripts.read(dir,third,'yarnspinner').map(m=>m.records[0].text),['海に出た。']);
+ assert.deepEqual(scripts.read(dir,other,'yarnspinner').map(m=>m.records[0].text),['庭に出た。']);
+});
