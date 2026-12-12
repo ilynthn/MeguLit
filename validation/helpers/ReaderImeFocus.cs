@@ -10,7 +10,15 @@ public partial class GalWindowBridge {
     [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
     [DllImport("user32.dll")] static extern IntPtr SetActiveWindow(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetFocus();
-    static IntPtr GetForegroundWindow(){return GetActiveWindow();}
+    static bool NoForeground;
+    static IntPtr GetForegroundWindow(){return NoForeground?IntPtr.Zero:GetActiveWindow();}
+    // Form.Activate calls the real SetForegroundWindow and ignores a refusal.
+    // Simulate user switches on the same private queue as the bridge substitute.
+    static void SwitchTo(Form form){
+        SetActiveWindow(form.Handle);
+        Application.DoEvents();
+        Check(GetActiveWindow()==form.Handle,"fixture failed to switch the active window");
+    }
     // Reproduce the old display probes without changing the desktop's mode.
     // "nochange" has equal resolutions and no exclusive D3D notification, but
     // still minimizes on deactivation. "full" stays up if deactivated.
@@ -20,9 +28,10 @@ public partial class GalWindowBridge {
         return Scenario!="unknown";
     }
     static int SHQueryUserNotificationState(out int state){state=Scenario=="d3d"?3:1;return 0;}
-    static int DeclinedRequests;
+    static int FocusRequests,DeclinedRequests;
     static bool DeclineFocus;
     static bool SetForegroundWindow(IntPtr window){
+        FocusRequests++;
         if(DeclineFocus){DeclinedRequests++;return false;}
         SetActiveWindow(window);
         return GetActiveWindow()==window;
@@ -42,7 +51,7 @@ public partial class GalWindowBridge {
         using(var field=new TextBox{Multiline=true,ImeMode=ImeMode.On}){
             reader.Controls.Add(field);
             if(full)game.Bounds=Screen.PrimaryScreen.Bounds;
-            reader.Show();field.Focus();other.Show();game.Show();game.Activate();Application.DoEvents();
+            reader.Show();field.Focus();other.Show();game.Show();SwitchTo(game);
             Target=game.Handle;Overlay=reader.Handle;TranslationMode=MenuOpen=MenuRegionReady=MenuFocusPending=IsShown=true;
             Check(FullscreenTarget()==full&&GetActiveWindow()==Target,"fixture game in front");
             bool deactivated=false;
@@ -72,7 +81,7 @@ public partial class GalWindowBridge {
             Send("menu",false);
             Check(GetActiveWindow()==Target,"Alt+T returns focus to game");
             MenuOpen=MenuRegionReady=true;
-            game.Activate();Send("typing",true);
+            SwitchTo(game);Send("typing",true);
             Check(GetFocus()==field.Handle,"the next windowed edit can take focus for IME composition");
             Send("typing",false);
             Check(GetActiveWindow()==Target,"blur returns borrowed windowed focus");
@@ -81,18 +90,26 @@ public partial class GalWindowBridge {
             Check(DeclinedRequests==1&&GetActiveWindow()==Target&&BridgeHotkeys.Typing,"a refused edit falls back to relay without retrying");
             Send("typing",false);DeclineFocus=false;
             Check(!BridgeHotkeys.Typing,"blur releases the fallback relay");
-            Send("typing",true);
-            Check(GetFocus()==field.Handle,"a later edit can request focus again");
-            other.Activate();Send("typing",false);
-            Check(GetActiveWindow()==other.Handle,"blur does not steal from another app");
-            Send("typing",true);
-            Check(GetActiveWindow()==other.Handle,"late caret cannot take focus from another app");
-            Send("typing",false);
-            game.Activate();Send("typing",true);
+            foreach(bool unavailable in new[]{false,true}){
+                SwitchTo(game);Send("typing",true);
+                Check(GetFocus()==field.Handle,"a later edit can request focus again");
+                SwitchTo(other);
+                // A private desktop can also report no system foreground. Neither
+                // state permits even a transient request to reactivate the game.
+                NoForeground=unavailable;
+                int before=FocusRequests;
+                Send("typing",false);
+                Check(GetActiveWindow()==other.Handle&&FocusRequests==before,"blur does not steal from another app");
+                Send("typing",true);
+                Check(GetActiveWindow()==other.Handle&&FocusRequests==before,"late caret cannot take focus from another app");
+                Send("typing",false);
+                NoForeground=false;
+            }
+            SwitchTo(game);Send("typing",true);
             IsShown=false;ReaderInputTick(false);
             Check(GetActiveWindow()==Target&&!BridgeHotkeys.PageTypingOn,"hiding the layer releases the game");
             IsShown=true;Send("typing",true);
-            game.Activate();ReaderInputTick(true);
+            SwitchTo(game);ReaderInputTick(true);
             Check(GetActiveWindow()==Target&&!BridgeHotkeys.PageTypingOn&&!BridgeHotkeys.Typing,"returning to game ends editing");
             return 0;
         }
