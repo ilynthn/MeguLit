@@ -6,24 +6,22 @@ const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
 const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine'];
+// These ids select readers with semanticSources / semanticScenes. Keep
+// automatic discovery confined to the dedicated Unity probes below.
+const scriptReaders=new Set([
+  'systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','arcg','ddsystem',
+  'rpgmaker','rgss','wolf','yarnspinner',...webReaders,
+  'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
+  'reallive','bgi','softpal','advhd','siglus-pck','qlie','malie','tyrano','fvp',
+  'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
+  'nitroplus-n4','nitro-pak','nitro-npa',
+]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
-  if (['systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
-  if (engine==='renpy') return engine;
-  if (engine==='majiro') return engine;
-  if (engine==='nexas') return engine;
-  if (engine==='catsystem2') return engine;
-  if (engine==='shiinario') return engine;
-  if (['kirikiri','artemis','yuris','cmvs','nscripter','reallive','bgi'].includes(engine)) return engine;
-  if (engine==='softpal') return engine;
-  if (engine==='advhd') return engine;
   if (engine==='siglus') return 'siglus-pck';
-  if (engine==='qlie') return engine;
-  if (engine==='malie') return engine;
-  if (engine==='tyrano') return engine;
-  if (engine==='fvp') return engine;
+  if (scriptReaders.has(engine)) return engine;
   const framework=require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs'));
   if(framework)return framework;
   if(engine==='unity'){
@@ -54,7 +52,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
-  if (!model.some(scene=>scene.records.some(row=>isBody(row)||row.official&&row.kind==='ui'))) {
+  if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>isBody(row)||row.official&&row.kind==='ui'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }

@@ -175,6 +175,7 @@
     {"name": "INSTEAD", "by": "instead-hub", "match": ["INSTEAD"]},
     {"name": "AIRNovel", "match": ["AIRNovel"]},
     {"name": "msg-tool", "by": "lifegpc", "match": ["msg-tool"], "url": "https://github.com/lifegpc/msg-tool"},
+    {"name": "BcsExtractor", "by": "nel1391", "match": ["BcsExtractor"], "url": "https://github.com/nel1391/BcsExtractor"},
     {"name": "e17p", "by": "dsp2003", "match": ["e17p"]},
     {"name": "arc_unpacker · whale-tools", "by": "rr- · vn-tools", "match": ["arc_unpacker", "whale-tools"]},
     {"name": "UndertaleModTool", "by": "krzys-h", "match": ["UndertaleModTool"], "url": "https://github.com/UnderminersTeam/UndertaleModTool"},
