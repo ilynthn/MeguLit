@@ -6,7 +6,8 @@
 // Shift-JIS number), the pen and the surface drawn into.
 // The message window's and the name window's callers are told apart by what they draw into (RealliveDrawSig.h: the
 // typewriter is the line, the live name window the name; the page drawn again and its name, which also draw the
-// backlog page, have no role); the control file's
+// backlog page, have no structural role). On a measured build RealliveRows.h separates those pages by palette and
+// surface. The control file's
 // "#role <call site rva>=<role>" lines (draw.viaRoles of the version diff; line | name | choice | system) name the
 // others or override.
 // One record a run (the characters one caller draws into one surface on one row):
@@ -21,7 +22,8 @@
 // upstream's dialogue stream 415b00:9a595:19fd80 while the entry's esp was 19fd84). HookBridge makes that stream hide-only (MeguLit
 // draws the line, nothing is written back). The text streams themselves are upstream's, whatever the control file says.
 // Opt-in: nothing is hooked until MeguLit's control file %TEMP%\MeguLit\draw\<pid>.txt says roles=1 (draw.roles) or
-// srcHide=<mask>; a watcher thread checks it every 2 s, every 250 ms once the hook is in. x86 only.
+// srcHide=<mask> or realliveLogHide=1 with a matching layout. The control file is read every 2 s, every 250 ms once
+// the hook is in. x86 only.
 #pragma once
 #ifndef _WIN64
 #include <windows.h>
@@ -30,12 +32,15 @@
 #include <string>
 #include "MinHook.h"
 #include "RealliveDrawSig.h"
+#include "RealliveRows.h"
 namespace RealliveDraw {
 static void *OrigHook = nullptr;
 static RealliveDrawSig::Result Sig;
 static uintptr_t ImageBase = 0;
 static volatile LONG Armed = 0, Prepared = 0, Installed = 0, Observing = 0, HideMask = 0, Hidden = 0;
 static DWORD HitTick = 0;
+static RealliveRows::Page Page;
+static volatile LONG Placing = 0;
 static bool Blocked = false;
 static CRITICAL_SECTION Lock;
 enum { R_NONE = -1, R_LINE, R_NAME, R_CHOICE, R_SYSTEM };
@@ -81,6 +86,9 @@ static void Observe(DWORD site, int role, DWORD dst, unsigned ch, long x, long y
   RunText += Utf8(ch); RunChars++; LastX = x; if (x > X1) X1 = x; RunTick = GetTickCount();
   if (RunChars >= 80) Flush();
 }
+static bool DrawRow(DWORD site, unsigned ch, unsigned char *esp, bool hide) {
+  return Page.draw((DWORD)ImageBase, site, RealliveDrawSig::SiteKind(Sig, site), esp, ch, Utf8(ch), hide);
+}
 // at the hook: esp points 0x10 below the routine's entry. 1 = the character on the stack was swapped for a blank
 static void HandleUnsafe(unsigned char *esp) {
   DWORD site = RealliveDrawSig::SiteOf(Sig, *(const DWORD *)(esp + RealliveDrawSig::RetAtHook));
@@ -88,10 +96,15 @@ static void HandleUnsafe(unsigned char *esp) {
   unsigned ch = *(const unsigned *)(esp + RealliveDrawSig::ChAtHook) & 0xffff;
   int role = RoleOfSite(site); LONG mask = HideMask;
   bool hide = role >= 0 && (mask >> role & 1) && ch != 0x8140 && ch != 0x20 && ch > 0x1f;
-  if (Observing) {
+  if (Observing || Placing) {
     EnterCriticalSection(&Lock);
-    if (Observing) Observe(site, role, *(const DWORD *)(esp + RealliveDrawSig::DstAtHook), ch, *(const long *)(esp + RealliveDrawSig::XAtHook), *(const long *)(esp + RealliveDrawSig::YAtHook), hide);
-    LeaveCriticalSection(&Lock);
+    __try {
+      if (Placing) {
+        bool place = DrawRow(site, ch, esp, hide);
+        hide = place && ch != 0x8140 && ch != 0x20 && ch > 0x1f;
+      }
+      if (Observing) Observe(site, role, *(const DWORD *)(esp + RealliveDrawSig::DstAtHook), ch, *(const long *)(esp + RealliveDrawSig::XAtHook), *(const long *)(esp + RealliveDrawSig::YAtHook), hide);
+    } __finally { LeaveCriticalSection(&Lock); }
   }
   if (hide) {
     *(unsigned *)(esp + RealliveDrawSig::ChAtHook) = 0x8140;
@@ -148,11 +161,12 @@ static bool Install() {
   return true;
 }
 // ---- control file: first line "#cfg ... roles=1 ... srcHide=<n>", then "#role <hex rva>=<role>" lines ----
-struct Control { bool roles; LONG hide; SiteRole map[RealliveDrawSig::MaxSites]; int n; };
+struct Control { bool roles, log, table; RealliveRows::Layout layout; LONG hide; SiteRole map[RealliveDrawSig::MaxSites]; int n; };
 static int RoleId(const char *s, size_t n) { for (int i = 0; i < 4; i++) if (strlen(RoleName[i]) == n && !memcmp(RoleName[i], s, n)) return i; return R_NONE; }
 // text = the file as ASCII lines (a UTF-16LE file's units above 0x7e become '?'); false = no usable #cfg line
 static bool ParseControl(const char *text, size_t length, Control &c) {
-  c.roles = false; c.hide = 0; c.n = 0;
+  c.roles = c.log = c.table = false; c.hide = 0; c.n = 0;
+  bool seenTable = false, seenLog = false;
   size_t pos = 0; bool first = true, ok = false;
   while (pos < length) {
     size_t end = pos; while (end < length && text[end] != '\n') end++;
@@ -167,6 +181,11 @@ static bool ParseControl(const char *text, size_t length, Control &c) {
         size_t start = i; while (i < n && l[i] != ' ' && l[i] != '\t') i++;
         size_t size = i - start; const char *t = l + start;
         if (size >= 6 && !memcmp(t, "roles=", 6)) { if (seenRoles) return false; seenRoles = true; c.roles = size == 7 && t[6] == '1'; }
+        else if (size >= 16 && !memcmp(t, "realliveLogHide=", 16)) {
+          if (seenLog || size != 17 || (t[16] != '0' && t[16] != '1')) return false;
+          seenLog = true;
+          c.log = t[16] == '1';
+        }
         else if (size >= 7 && !memcmp(t, "srcHide", 7)) {
           if (seenHide || size < 9 || size > 10 || t[7] != '=' || (size == 10 && t[8] == '0')) return false; seenHide = true; LONG m = 0;
           for (size_t k = 8; k < size; k++) { if (t[k] < '0' || t[k] > '9') return false; m = m * 10 + (t[k] - '0'); }
@@ -174,6 +193,11 @@ static bool ParseControl(const char *text, size_t length, Control &c) {
         }
       }
       ok = true; continue;
+    }
+    if (n >= 16 && !memcmp(l, "#table reallive ", 16)) {
+      if (seenTable) return false;
+      seenTable = true;
+      c.table = c.layout.parse(l + 16, l + n);
     }
     if (n > 6 && !memcmp(l, "#role ", 6)) {
       size_t eq = 6; while (eq < n && l[eq] != '=') eq++;
@@ -200,26 +224,42 @@ static bool LoadControl(Control &c) {
 static void RefreshControl() {
   static Control c; bool ok = LoadControl(c);
   bool roles = ok && c.roles; LONG hide = ok ? c.hide : 0;
-  if ((roles || hide) && Install()) {
+  bool rows = ok && (c.log || (hide & 3)) && c.table && c.layout.matches(Sig, (DWORD)ImageBase);
+  if ((roles || hide || rows) && Install()) {
     EnterCriticalSection(&Lock);
     for (int i = 0; i < c.n; i++) Roles[i] = c.map[i];
     InterlockedExchange(&NRoles, c.n);
     if (!roles && Observing) ResetRun();
     InterlockedExchange(&Observing, roles ? 1 : 0);
-    LeaveCriticalSection(&Lock);
+    Page.configure(rows ? &c.layout : nullptr, hide, c.log);
+    InterlockedExchange(&Placing, rows ? 1 : 0);
     InterlockedExchange(&HideMask, hide);
+    LeaveCriticalSection(&Lock);
   } else {
     InterlockedExchange(&HideMask, 0);
-    if (Installed) { EnterCriticalSection(&Lock); InterlockedExchange(&Observing, 0); ResetRun(); LeaveCriticalSection(&Lock); }
+    if (Installed) {
+      EnterCriticalSection(&Lock);
+      InterlockedExchange(&Observing, 0);
+      InterlockedExchange(&Placing, 0);
+      Page.configure(nullptr, 0, false);
+      ResetRun();
+      LeaveCriticalSection(&Lock);
+    }
   }
 }
-static void FlushIdle() { EnterCriticalSection(&Lock); if (Observing && RunChars && GetTickCount() - RunTick > 150) Flush(); LeaveCriticalSection(&Lock); }
+static void FlushIdle() {
+  EnterCriticalSection(&Lock);
+  DWORD now = GetTickCount();
+  if (Observing && RunChars && now - RunTick > 150) Flush();
+  if (Placing) Page.flush(now);
+  LeaveCriticalSection(&Lock);
+}
 static DWORD WINAPI Watch(void *stop) {
   DWORD last = GetTickCount() - 2000;
   for (;;) {
     DWORD now = GetTickCount(); if (now - last >= (DWORD)(Installed ? 250 : 2000)) { RefreshControl(); last = now; }
-    if (Observing) FlushIdle();
-    DWORD delay = Observing ? 50 : Installed ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
+    if (Observing || Placing) FlushIdle();
+    DWORD delay = Placing ? 16 : Observing ? 50 : Installed ? 250 : 2000; if (stop) { if (WaitForSingleObject((HANDLE)stop, delay) == WAIT_OBJECT_0) return 0; } else Sleep(delay);
   }
 }
 // Reallive::attach_function calls this; never fails the engine. The image is read here, before LunaHook's own hook goes

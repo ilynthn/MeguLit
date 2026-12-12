@@ -22,7 +22,10 @@ CommonSharedMem *commonsharedmem = &Shared;
 bool host_connected = true;
 bool isPauseKeyPressed() { return false; }
 static int Logged = 0;
-namespace Msg { inline void Log(const char *, ...) { Logged++; } }
+static char Last[1024]{};
+namespace Msg { inline void Log(const char *fmt, ...) {
+ va_list ap;va_start(ap,fmt);vsnprintf(Last,sizeof(Last),fmt,ap);va_end(ap);Logged++;
+} }
 uintptr_t processStartAddress = 0x400000;
 #include "../MajiroMessage.h"
 
@@ -40,6 +43,57 @@ static void All(const char *state) {
  const uintptr_t proc = processStartAddress + 0x1f559, syscall = processStartAddress + 0x1a2a0;
  const char *pieces[] = {"\x96\x6c\x82\xcd\x83\x5e\x83\x4e\x83\x56\x81\x5b", "\x82\xdc\x82\xb3\x82\xa8", "ASCII", "", nullptr};
  for (const char *p : pieces) for (uintptr_t ret : {proc, syscall}) { char what[120]; snprintf(what, sizeof what, "%s, %s call", state, ret == proc ? "proc's" : "syscall"); Same(what, p, ret); }
+}
+static void SurfaceRows() {
+ using namespace MajiroRows;
+ const wchar_t cfg[]=L"#cfg roles=0 majiroRows=14 majiroHide=1\r\n"
+   L"#table majiro canvas=1024,768 nameRect=3,612,188,35,24 choiceRect=0,167,1024,50,22,2 choiceInks=16777215,3120124 logRect=147,34,832,720,24,35\r\n#names\r\n";
+ auto parse=[&](size_t n){return Parse((const unsigned char*)cfg,n);};
+ auto mode=parse(sizeof(cfg)-2);
+ Check(mode.roles==14 && mode.hide,"independent grants");
+ Check(!parse(sizeof(cfg)-4).roles,"incomplete control cannot hide");
+ Check(parse(sizeof(cfg)-18).roles==12,"the user's name switch is independent");
+ const wchar_t bad[]=L"#cfg majiroRows=8 majiroRows=8\r\n#table majiro canvas=1024,768 logRect=147,34,832,720,24,35\r\n";
+ Check(!Parse((const unsigned char*)bad,sizeof(bad)-2).roles,"reject ambiguous grants");
+ const char *word="\x82\xa0\x82\xa2";
+ hook_context ctx{};ctx.stack[2]=1;ctx.stack[3]=(uintptr_t)word;
+ Apply(mode);
+ Pen player{70,5,24,12,0xffffff,0x1000000};
+ Check(!Place(&ctx,player,word,0),"a centered string without a speaker command is not a name");
+ OnEvent(NameDisplay);
+ Check(Place(&ctx,player,word,0) && named && ctx.stack[3]!=(uintptr_t)word && strstr(Last,"role=name id=1 x=73 y=617"),"name uses plate origin");
+ OnEvent(ConsoleClear);
+ Check(!named && strstr(Last,"ev=gone id=1"),"narration removes the plate");
+ Pen button{490,14,22,11,0xffffff,0x2000000};
+ for (int i=0;i<2;i++){
+   for (int face=0;face<2;face++){
+     ctx.stack[2]=i*2+face+1;ctx.stack[3]=(uintptr_t)word;button.ink=mode.page.inks[face];
+     Check(Place(&ctx,button,word,0x35a89417) && ctx.stack[3]!=(uintptr_t)word,"both button faces are blank");
+   }
+   Check(buttons==i+1 && !highlighted,"two equal labels keep separate hit areas");
+ }
+ Check(strstr(Last,"role=choice id=11 x=490 y=231")!=nullptr,"second button starts on the second band");
+ OnEvent(ConsoleClear);
+ Check(buttons==2,"clearing the background message leaves both active buttons");
+ OnEvent(SelectOn,1);Check(strstr(Last,"focus id=11 color=fc9b2f")!=nullptr,"the active button has its own color");
+ OnEvent(SelectOff,1);Check(buttons==2 && strstr(Last,"focus id=11 color=off"),"moving the cursor never dismisses a menu");
+ OnEvent(HistoryClear);
+ Check(history && !buttons,"a new log page takes over");
+ Pen log{147,34,24,12,0xffffff,0x2000000};
+ Check(Place(&ctx,log,word,0) && used==1 && !shown,"keep local draw until the entry moves");
+ OnEvent(Move,0,680);
+ Check(!used && shown==1 && strstr(Last,"role=log id=100 x=147 y=714"),"first entry is anchored at the bottom");
+ Place(&ctx,log,word,0);log.y=69;Place(&ctx,log,word,0);
+ OnEvent(Move,0,-54);
+ Check(shown==2 && strstr(Last,"role=log id=101 x=147 y=15") && strstr(Last,"crop=19"),"drop invisible row, crop partial row");
+ Apply({});
+ Check(shown==2,"revocation cannot remove text before the blank surface is released");
+ OnEvent(HistoryClear);
+ Check(!shown && !history,"native redraw replaces all pending and visible rows");
+ mode.hide=false;
+ Apply(mode);OnEvent(HistoryClear);ctx.stack[3]=(uintptr_t)word;
+ Check(Place(&ctx,log,word,0) && ctx.stack[3]==(uintptr_t)word && !used,"read mode leaves the game text intact");
+ OnEvent(Recover);Apply({});
 }
 int main() {
  Shared.embedtps[0].use = true; // the host hides this game's dialogue
@@ -61,6 +115,7 @@ int main() {
   const char *trail = "\x5e\x83\x4e"; hook_context e{}; e.stack[0] = processStartAddress + 0x1a2a0; e.stack[3] = (uintptr_t)trail;
   MajiroMessage::Piece(&e); Check(e.stack[3] == (uintptr_t)trail, "on: a match that starts inside a character is no match");
  }
- printf("Majiro message off-equivalence: %d checks, %d failures\n", Checks, Failures);
+ SurfaceRows();
+ printf("Majiro message and surfaces: %d checks, %d failures\n", Checks, Failures);
  return Failures;
 }

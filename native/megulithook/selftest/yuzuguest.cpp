@@ -95,6 +95,73 @@ static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &
 
 int main()
 {
+  const uint64_t title = 0x01005F700DC56000ull;
+  const auto *body = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 2);
+  const auto *speaker = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004ce20, 0);
+  Check(body && body->arg == 0 && speaker && speaker->arg == 2, "message and speaker match the displayed lines");
+  Check(!MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8002be90, 0) &&
+        !MeguLitYuzu::Utf8Row(title, nullptr, 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.1", 0x800141d0, 2) &&
+        !MeguLitYuzu::Utf8Row(title + 1, "1.0.0", 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 1),
+        "prompt, unknown build, another title or upstream change keeps its own argument");
+
+  auto normal = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a9dc, 21);
+  auto focus = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a70c, 21);
+  Check(normal && focus && normal->role == 'o' && focus->role == 'o' &&
+        !MeguLitYuzu::Utf8Row(title, "1.0.1", 0x8004a9dc, 21) &&
+        !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004a70c, 20), "two label renderers, never command text");
+  MeguLitYuzu::ChoiceList options{0x1000, 0x8000, 2};
+  Check(options.Index(0x1008, 0x8000, 0x1048) == 0 && options.Index(0x18f0, 0x80c8, 0x1930) == 1 &&
+        options.Index(0x1008, 0x80c8, 0x1048) < 0 && options.Index(0x1008, 0x8000, 0x8000) < 0 &&
+        options.Index(0x1008, 0x8001, 0x1048) < 0 && options.Index(0x21d8, 0x8190, 0x2218) < 0,
+        "the original string, label copy and button must all refer to the same visible row");
+  options.count = 5;
+  Check(options.Index(0x1008, 0x8000, 0x1048) < 0, "leave a paged menu to the game");
+  MeguLitYuzu::TalkLayout label;
+  Check(label.Label(1, 2, L"……") && label.x == 1 && label.y == 2 && label.lines[0] == 2 &&
+        !label.Label(0, 2, L"未#n知") && !label.Label(1, 1, L"閉じる") && !label.Label(2, 2, L"戻る") &&
+        !label.Label(0, 3, L"行　頭") && !label.Label(0, 3, L"行\\末") &&
+        !label.Label(1, 3, L"１２３４５６７８９０１２３４５"), "one complete label, no controls or wrapping");
+
+  const char *enter = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044960);
+  const char *leave = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044a84);
+  Check(enter && !std::strcmp(enter, "history-open") && leave && !std::strcmp(leave, "history-close") &&
+            !MeguLitYuzu::WindowEvent(title, nullptr, 0x80044960) && !MeguLitYuzu::WindowEvent(title + 1, "1.0.0", 0x80044960) &&
+            !MeguLitYuzu::WindowEvent(title, "1.0.1", 0x80044a84) && !MeguLitYuzu::WindowEvent(title, "1.0.0", 0x800448e0),
+        "the two log transitions only, no per-frame handler or other release");
+  const char *ask = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044790);
+  const char *done = MeguLitYuzu::WindowEvent(title, "1.0.0", 0x80044740);
+  Check(ask && done && !strcmp(ask, "confirm-open") && !strcmp(done, "confirm-close") &&
+        !MeguLitYuzu::WindowEvent(title, "1.0.0", 0x800445c0) &&
+        !MeguLitYuzu::WindowEvent(title, "1.0.1", 0x80044790), "confirmation lifetime excludes the per-frame handler");
+  MeguLitYuzu::TalkHeader left{0, 1, 40, 352}, right{0, 1, 220, 352};
+  MeguLitYuzu::TalkLayout page;
+  Check(body && speaker && body->role == 't' && speaker->role == 'n' &&
+        page.Measure(left, body->role, L"左側　#n　#Color[1]次の行#Color[0]#n三行目", L"左側次の行三行目") &&
+        page.x == 40 && page.y == 352 && page.lines[0] == 2 && page.lines[1] == 3 && page.lines[2] == 3,
+        "ADV rows and a coloured word preserve the game's hard breaks");
+  Check(page.Measure(right, 'n', L"話し手", L"話し手") && page.x == 220 && page.lines[0] == 3 && !page.lines[1],
+        "moving name box uses this page's anchor, not the previous speaker");
+  Check(page.Measure({0, 0, 0, 374}, 't', L"風が#n吹く", L"風が吹く") &&
+        page.x + 48 == 173 && page.y + 54 == 420 && page.lines[0] == 2 && page.lines[1] == 2,
+        "measured narration: two lines on the wide window");
+  Check(page.Measure({0, 4, 230, 350}, 't', L"風が吹く", L"風が吹く") &&
+        page.x + 48 == 173 && page.y + 54 == 427 &&
+        page.Measure({0, 4, 230, 350}, 'n', L"話し手", L"話し手") && page.x + 92 == 220 && page.y - 12 == 384,
+        "measured illustration: body and speaker have distinct origins");
+  Check(!page.Measure({0, 0, 0, 374}, 'n', L"声", L"声") &&
+        !page.Measure({0, 0, 0, 375}, 't', L"別", L"別") &&
+        !page.Measure({0, 4, 229, 350}, 't', L"別", L"別") &&
+        !page.Measure({1, 4, 230, 350}, 'n', L"別", L"別") &&
+        !page.Measure({0, 2, 230, 350}, 't', L"別", L"別"),
+        "measured variants only: no narration name, other origins, record types or reserved flags");
+  Check(!page.Measure(left, 't', L"一#n二#n三#n四", L"一二三四") &&
+        !page.Measure(left, 't', L"1#nA", L"1B") &&
+        !page.Measure(left, 'n', L"名前#n", L"名前") &&
+        !page.Measure({0, 0, 40, 352}, 't', L"場面", L"場面") &&
+        !page.Measure({0, 1, 920, 352}, 'n', L"名前", L"名前") &&
+        !page.Measure({0, 1, 220, 461}, 't', L"場面", L"場面"),
+        "unsupported rows stay in the game");
+
   // the streams that are written: Girl's Side 4th Heart's dialogue setters, nothing else
   Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8) && MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8)->arg == 2,
         "GS4 1.0.0 dialogue setter (x2) writes back");

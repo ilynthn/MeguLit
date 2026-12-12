@@ -1,0 +1,28 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "draw": {
+   "engineTable": {
+    "engine": "nscripter",
+    "show": "29880",
+    "glyph": "2a4b6",
+    "ruby": "20e20",
+    "rubyGlyph": "2121e",
+    "logSprite": 301
+   }
+  }
+ },
+ "exe": "hotaru.exe",
+ "engine": "nscripter",
+ "issuedAt": "",
+ "prints": {
+  "exe": "16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8",
+  "head": "2b712ca3265d626e0b1e570f272ab38f5df650eaa3f60ae8d3599f4d8b0596db",
+  "pe": "0.0.0.0@4a0f427f"
+ },
+ "rev": 1
+}

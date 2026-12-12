@@ -60,7 +60,8 @@
     "op": "0x1d",
     "typeTable": "0x64e740",
     "params": 10,
-    "valueTable": "0x64e5c0"
+    "valueTable": "0x64e5c0",
+    "intTable": "0x64dde0"
    }
   },
   "ozmafia": {
@@ -122,7 +123,8 @@
     "op": "0x1d",
     "typeTable": "0x660ca0",
     "params": 10,
-    "valueTable": "0x660b00"
+    "valueTable": "0x660b00",
+    "intTable": "0x660280"
    }
   },
   "euphoria-hd-1.474": {
@@ -184,7 +186,8 @@
     "op": "0x1d",
     "typeTable": "0x662a40",
     "params": 10,
-    "valueTable": "0x6628a0"
+    "valueTable": "0x6628a0",
+    "intTable": "0x662020"
    }
   },
   "euphoria": {
@@ -246,7 +249,8 @@
     "op": "0x1d",
     "typeTable": "0x64f740",
     "params": 10,
-    "valueTable": "0x64f5c0"
+    "valueTable": "0x64f5c0",
+    "intTable": "0x64ede0"
    }
   },
   "monochrome-empire-trial": {
@@ -308,7 +312,8 @@
     "op": "0x2b",
     "typeTable": "0x66a960",
     "params": 16,
-    "valueTable": "0x66a7c0"
+    "valueTable": "0x66a7c0",
+    "intTable": "0x669dc0"
    }
   }
  }

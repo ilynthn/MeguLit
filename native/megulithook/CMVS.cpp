@@ -1577,6 +1577,18 @@ bool CMVS::attach_function()
   bool embed = attachScenarioHook(processStartAddress, processStopAddress);
   if (embed)
     attachHistoryHook(processStartAddress, processStopAddress);
+  // Use the same command dispatcher as the two text functions. Clearing
+  // (0x2104) begins a redraw; only releasing (0x2101) closes the page.
+  CmvsMessage::ObserveHistory = [](uintptr_t release, uintptr_t clear) {
+    HookParam hp;
+    hp.address = release;
+    hp.type = USING_STRING | NO_CONTEXT;
+    hp.text_fun = [](hook_context *, HookParam *, TextBuffer *, uintptr_t *) { CmvsMessage::ClearHistory(true); };
+    if (!NewHook(hp, "CMVSRelease")) return false;
+    hp.address = clear;
+    hp.text_fun = [](hook_context *, HookParam *, TextBuffer *, uintptr_t *) { CmvsMessage::ClearHistory(false); };
+    return NewHook(hp, "CMVSClear");
+  };
   CmvsMessage::Arm(TextFunction[0], TextFunction[1]);
   embed |= h2();
   return InsertCMVSHook() || embed;

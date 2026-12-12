@@ -39,6 +39,8 @@ int wmain(int argc,wchar_t **argv){
  /* the message stream's hide (draw.yurisMessage): its own token on the same complete first line, never roles=1 */
  Control(L"\xfeff#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n");Check(YurisDraw::HideAsked(),"yurisMessage=1 asks for the glyph loop hook of the hide");
  Control(L"\xfeff#cfg roles=1 embed=0 zh=1\r\n");Check(!YurisDraw::HideAsked(),"roles=1 alone does not ask for the hide");
+ Control(L"#cfg roles=0 yurisBacklog=1\r\n");Check(YurisDraw::HideAsked(),"standalone backlog grant requests the same glyph loop");
+ Control(L"#cfg roles=0 yurisLogHide=1\r\n");Check(!YurisDraw::HideAsked(),"hide alone grants no role");
  const wchar_t *badHide[]={L"#cfg yurisMessage=0\r\n",L"#cfg yurisMessage=10\r\n",L"#cfg yurisMessage=1 yurisMessage=1\r\n",L"#cfg yurisMessage=1",L"body\r\n#cfg yurisMessage=1\r\n"};
  for(auto s:badHide){YurisDraw::HideWanted=1;Control(s);Check(!YurisDraw::HideAsked()&&!YurisDraw::HideWanted,"the hide: wrong/duplicate/truncated/body token is refused and the request dropped");}
  printf("YU-RIS production control: %d checks, %d failures\n",Checks,Failures);return Failures;

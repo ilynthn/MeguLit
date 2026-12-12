@@ -37,6 +37,11 @@ function listedSetters(header){
  const table=(header.match(/static const GuestString table\[\] = \{([\s\S]*?)\};/)||[])[1]||'';
  return new Set([...table.matchAll(/\{0x([0-9A-Fa-f]+)ull, 0x([0-9A-Fa-f]+),/g)].map(m=>m[1].toUpperCase()+'@'+m[2].toUpperCase()));
 }
+const yuzuHeader=fs.readFileSync(path.join(__dirname,'..','native','megulithook','YuzuGuestText.h'),'utf8');
+const fixes=new Map();
+for(const m of yuzuHeader.matchAll(/\{0x([\dA-Fa-f]{16})ull, "([\d.]+)", 0x([\dA-Fa-f]+), (\d+), (\d+), '[tn]'\}/g)){
+ fixes.set([m[1].toUpperCase(),m[2],m[3].toUpperCase(),'x'+m[4]].join('/'),'x'+m[5]);
+}
 function parse(source,emulator,listed){
  const body=source.slice(source.indexOf('emfunctionhooks_1[]'));
  const rows=[];let title='',comment=[];
@@ -58,6 +63,9 @@ function parse(source,emulator,listed){
  /* object readers: the emulator's named one, and the reader of any row the header lists (it reads the same System.String object) */
  const objectReaders=new Set([emulator.objectReader,...rows.filter(r=>r.reader&&r.ids.some(id=>listed.has(id+'@'+r.address))).map(r=>r.reader)].filter(Boolean));
  for(const r of rows){
+  if(emulator===EMULATORS.yuzu&&r.ids.length===1&&!r.reader&&!r.padding&&r.flags.length===1&&r.flags[0]==='CODEC_UTF8'){
+   r.arg=fixes.get([r.ids[0],r.version,r.address,r.arg].join('/'))||r.arg;
+  }
   if(!r.reader&&r.flags.every(x=>DIRECT_FLAGS.has(x)))r.write='写回';
   else if(r.reader&&r.codec==='UTF-16'&&objectReaders.has(r.reader))r.write='写回（IL2CPP 字符串对象）';
   else if(r.flags.includes('DIRECT_READ'))r.write='只读（轮询固定地址）';
@@ -82,9 +90,9 @@ function table(rows,emulator){
 function main(argv){
  const dir=argv[0];if(!dir){console.error('usage: node tools/emu-readcode-table.cjs <LunaHook>/LunaHook/emulators [--emulators yuzu,ppsspp,vita3k,pcsx2]');return 2;}
  const at=argv.indexOf('--emulators'),wanted=at>=0?argv[at+1].split(','):Object.keys(EMULATORS);
- const listed=listedSetters(fs.readFileSync(path.join(__dirname,'..','native','megulithook','YuzuGuestText.h'),'utf8'));
+ const listed=listedSetters(yuzuHeader);
  const out=['# 模拟器读码表（按作品）','',
-  '本文件由 `node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators` 从固定版本的 LunaHook 各游戏表生成，不要手改；说明见 [engine-emulator-embed.md](engine-emulator-embed.md)。',
+  '本文件由 `node tools/emu-readcode-table.cjs <LunaHook 树>/LunaHook/emulators` 从固定版本的 LunaHook 各游戏表和 YuzuGuestText.h 的已核实参数生成，不要手改；说明见 [engine-emulator-embed.md](engine-emulator-embed.md)。',
   '','「写回」= 隐藏原文时 MeguLit 把这条钩子读到的客户机字符串原地换成等长空白（`native/megulithook/GuestText.h`）；「只读」= 只能读出台词，游戏里的原文藏不掉。状态「未实机」= 只做过静态核对和回放自测；实机验证过的作品记在 engine-emulator-embed.md 的「已验证」表。',''];
  for(const name of wanted){
   const emulator=EMULATORS[name];if(!emulator){console.error('unknown emulator '+name);return 2;}

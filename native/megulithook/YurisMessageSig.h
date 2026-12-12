@@ -130,8 +130,23 @@ inline int CharBytes(unsigned char c) { return (c >= 0x81 && c <= 0x9f) || (c >=
 //   movzx r, byte [i+T] … movzx r, byte [i+T+N] … movzx r, byte [i+T+2N] … mov r, [r*4+valueTable]; call <copy string>
 // RETURN is the one other handler that reads the same tables, one id lower (it has no label): exactly these two are wanted.
 namespace YurisCallSig {
-struct Hit { size_t entry, after; std::uint32_t op, typeTable, valueTable; int params; };
+struct Hit { size_t entry, after; std::uint32_t op, typeTable, valueTable; int params; std::uint32_t intTable; };
 inline std::uint32_t U32(const unsigned char *b) { return YurisMessageSig::U32(b); }
+// GOSUB's integer parameters are 64-bit, read as two halves at the same index. Optional:
+// only the role layers need them. Ambiguous readers leave choices and page events intact.
+inline std::uint32_t Integers(const unsigned char *b, size_t at, size_t to, std::uint32_t strings) {
+  unsigned index = (b[at + 2] >> 3) & 7;
+  std::uint32_t table = 0;
+  for (size_t i = at + 7; i + 14 <= to && i < at + 0x40; i++) {
+    if (b[i] != 0x8b || (b[i + 1] & 0xc7) != 4 || b[i + 2] != (0xc5 | (index << 3)) ||
+        b[i + 7] != 0x8b || (b[i + 8] & 0xc7) != 4 || b[i + 9] != b[i + 2]) continue;
+    std::uint32_t lo = U32(b + i + 3);
+    if (!lo || lo >= strings || strings - lo < 8 * 32 || strings - lo > 0x4000 || U32(b + i + 10) != lo + 4) continue;
+    if (table && table != lo) return 0;
+    table = lo;
+  }
+  return table;
+}
 // the tables read by the code in b[from, to)
 inline bool Tables(const unsigned char *b, size_t from, size_t to, Hit *h) {
   struct Access { std::uint32_t disp; size_t at; };
@@ -150,6 +165,12 @@ inline bool Tables(const unsigned char *b, size_t from, size_t to, Hit *h) {
           // mov r, [r*4 + valueTable]; call
           if (b[i] == 0x8b && (b[i + 1] & 0xc7) == 0x04 && (sib & 0xc7) == 0x85 && b[i + 7] == 0xe8) {
             h->typeTable = d; h->params = n; h->valueTable = U32(b + i + 3);
+            h->intTable = 0;
+            for (int k = 0; k < count; k++) if (seen[k].disp == d) {
+              std::uint32_t table = Integers(b, seen[k].at, to, h->valueTable);
+              if (table && h->intTable && table != h->intTable) { h->intTable = 0; break; }
+              if (table) h->intTable = table;
+            }
             return true;
           }
         }
@@ -191,6 +212,7 @@ inline bool Find(const unsigned char *b, size_t n, std::uint32_t va, Hit *out, i
   const Hit &call = hits[0].typeTable > hits[1].typeTable ? hits[0] : hits[1], &ret = hits[0].typeTable > hits[1].typeTable ? hits[1] : hits[0];
   if (call.typeTable != ret.typeTable + 1) return false;
   *out = call;
+  if (call.intTable != ret.intTable) out->intTable = 0;
   return true;
 }
 }

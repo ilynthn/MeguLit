@@ -43,13 +43,13 @@ test('name plates, per engine: only an engine whose profile declares name bracke
 test('host: probe on selection, hide-only only after the DLL reports a hidden string',()=>{
  const b=read('native/HookBridge.cs');
  assert.ok(b.includes('static bool Armed(Candidate c){return c!=null&&(c.embed||c.gdiProbe);}'));
- assert.ok(b.includes('static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(c.code)&&c.role!=2&&c.role!=3&&!LoadUnsafe().ContainsKey(UnsafeKey(c.name,c.role));}'),'never the name stream, never a stream marked unsafe');
+ assert.ok(b.includes('static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(c.code)&&!LiveGuestStream(c.code)&&c.role!=2&&c.role!=3&&!LoadUnsafe().ContainsKey(UnsafeKey(c.name,c.role));}'),'never the name stream, never a stream marked unsafe');
  assert.ok(b.includes('if(GdiProbeable(c)){c.gdiProbe=true;'));
  assert.ok(b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));')&&b.includes('MarkEmbedDirty(id);')&&b.includes('finally{FlushEmbedSync();}'),'switched on with replacement on or as a hide probe, outside Gate (E560); not in glyph dot mode (docs/text-architecture.md)');
  assert.ok(b.includes('ReplacementEnabled=false;ReplacementCallback=false;if(Selected!="")MarkEmbedDirty(Selected);')&&b.includes('FlushEmbedSync();Diagnostic("replacement disabled;'),'switched off with replacement unless the reader still probes (computed by WantEmbed)');
  assert.ok(b.includes('if(Selected==""||!Candidates.TryGetValue(Selected,out c)||!c.gdiProbe||c.embed)return;c.embed=true;c.hideOnly=true;List();'));
  assert.ok(b.includes('if((s??"").StartsWith("MeguLit_GDIHIDE hit",StringComparison.Ordinal))GdiHideHit(s.Substring(20));'));
- assert.ok(b.includes('c.embed=false;if(c.gdiProbe){c.gdiProbe=false;c.hideOnly=false;}'),'an unsafe report turns the GDI hide off too');
+ assert.ok(b.includes('c.embed=false;c.guestWriter=false;if(c.gdiProbe){c.gdiProbe=false;c.hideOnly=false;}'),'an unsafe report turns the GDI hide off too');
  assert.ok(b.includes('if(!c.embed&&OldBgiCharHook(c)){c.embed=true;c.hideOnly=true;'),'E417 old BGI unchanged');});
 test('ダストマニア replay (push_back stream, scene bruns0100): every line is shown once, in order',()=>{
  const r=replay(path.join(__dirname,'helpers','bruns-replay','dustmania-push-back.jsonl'),{name:'gameplay'});
@@ -96,7 +96,7 @@ test('hook-native sends the probe once per state and forgets it with the process
  n.process={};n.probeHide(true);assert.deepEqual(sent.at(-1),{type:'probe',on:true},'the new process receives its own probe');});
 test('host: the probe switches the probed stream on without replacement, keeps it through a read-mode disable, and feeds the glyph hide',()=>{
  const b=read('native/HookBridge.cs');
- assert.ok(b.includes('else if(type=="probe"){object pv;ProbeWanted=d.TryGetValue("on",out pv)&&Convert.ToBoolean(pv);Probe();}'));
+ assert.ok(b.includes('else if(type=="probe"){object pv;ProbeWanted=!ProfileKeepGameDialogue&&d.TryGetValue("on",out pv)&&Convert.ToBoolean(pv);Probe();}'));
  assert.ok(b.includes('!c.gdiProbe)return;on=(ReplacementEnabled||ProbeWanted)&&(!DotsOwn(c)||YurisGdiOwn(Selected));name=c.name;MarkEmbedDirty(Selected);}FlushEmbedSync();'),'only the stream the GDI hide probes');
  assert.ok(b.includes('if(key==Selected)return Armed(c)&&(ReplacementEnabled||ProbeWanted&&c.gdiProbe)&&(!DotsOwn(c)||YurisGdiOwn(key));'));
  const onConnect=b.slice(b.indexOf('static void OnConnect('),b.indexOf('static void OnDisconnect('));

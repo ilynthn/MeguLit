@@ -243,10 +243,10 @@ internal sealed partial class UnityTextCore {
   if (drawRoles) try { RoleScan(list); } catch (Exception e) { logWarning("roles " + e.Message); }
  }
 
- // Utage's history panel owns explicit references to the labels it fills. Only those labels may be replaced.
+ // Only replace labels explicitly owned by the backlog row or its persistent text bindings.
  readonly List<Component> backlogLabels = new List<Component>();
  readonly Dictionary<CanvasRenderer,float> backlogAlpha = new Dictionary<CanvasRenderer,float>();
- Type backlogType, backlogManagerType;
+ Type backlogType, backlogManagerType, naninovelBacklogType;
  bool backlogTypesRead;
  string backlogSnapshot = "";
 
@@ -256,11 +256,34 @@ internal sealed partial class UnityTextCore {
    backlogTypesRead = true;
    foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) {
     backlogType = backlogType ?? a.GetType("Utage.AdvUguiBacklog",false);
+    naninovelBacklogType = naninovelBacklogType ?? a.GetType("Naninovel.UI.BacklogMessageUI",false);
     backlogManagerType = backlogManagerType ?? a.GetType("Utage.AdvUguiBacklogManager",false);
    }
   }
   CollectLogLabels(backlogType,new[] {"text","textMeshProLogText","characterName","textMeshProCharacterName"});
   CollectLogLabels(backlogManagerType,new[] {"fullScreenLogText"});
+  if (naninovelBacklogType == null) return;
+  foreach (var obj in UnityEngine.Object.FindObjectsOfType(naninovelBacklogType)) {
+   var row = obj as Behaviour;
+   if (row == null || !row.isActiveAndEnabled) continue;
+   const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+   foreach (var fieldName in new[] {"onMessageChanged","onAuthorChanged"}) {
+    var field = naninovelBacklogType.GetField(fieldName,flags);
+    var change = field == null ? null : field.GetValue(row) as UnityEngine.Events.UnityEventBase;
+    if (change == null) continue;
+    int count = change.GetPersistentEventCount();
+    for (int i=0; i<count && i<16; i++)
+     if (change.GetPersistentMethodName(i) == "set_text") AddHistoryTarget(row,change.GetPersistentTarget(i) as Component);
+   }
+   var author = naninovelBacklogType.GetField("_authorLabel",flags);
+   if (author != null) AddHistoryTarget(row,author.GetValue(row) as Component);
+  }
+ }
+ void AddHistoryTarget(Component row,Component label) {
+  // A listener can point outside the log, including at the current dialogue.
+  if (label == null || !label.transform.IsChildOf(row.transform)) return;
+  if ((tmpType != null && tmpType.IsInstanceOfType(label) || uguiText != null && uguiText.IsInstanceOfType(label))
+      && !backlogLabels.Contains(label)) backlogLabels.Add(label);
  }
  void CollectLogLabels(Type type,string[] fields) {
   if (type == null) return;

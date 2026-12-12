@@ -21,3 +21,6 @@ cl /nologo /O2 /EHsc /std:c++17 /utf-8 cmvsmessage.cpp /Fe:"%OUT%\message64.exe"
 "%OUT%\message64.exe" || exit /b 1
 cl /nologo /O2 /EHsc /std:c++17 /utf-8 cmvsdraw-gate.cpp /Fe:"%OUT%\gate64.exe" /Fo"%OUT%\\" || exit /b 1
 "%OUT%\gate64.exe" || exit /b 1
+cl /nologo /O2 /EHsc /std:c++17 /utf-8 cmvslog64.cpp /Fe:"%OUT%\log64.exe" /Fo"%OUT%\\" || exit /b 1
+if "%MEGULIT_CMVS64_MESSAGE_SAMPLE%"=="" ("%OUT%\log64.exe") else ("%OUT%\log64.exe" "%MEGULIT_CMVS64_MESSAGE_SAMPLE%")
+if errorlevel 1 exit /b 1

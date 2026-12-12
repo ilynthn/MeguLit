@@ -115,6 +115,61 @@ int main() {
   Check(!parse("#cfg roles=1 srcHide=3") && !parse("cfg roles=1\n"), "an unfinished line or no #cfg: refused");
   Check(parse("#cfg roles=10\n") && !c.roles, "roles=10 is not roles=1");
 
+  /* The same page / pgname return addresses draw both a backlog entry
+     and the restored current page. Report rows only in the former case. */
+  const char *rows = "#cfg realliveLogHide=1\n#table reallive canvas=800,600 textBox=64,484,683,92,25,0,32 nameBox=4,442,151,28,25,151 ink=3234284,3235300,3235304 sites=632208,850168,851025\n";
+  Check(!parse("#cfg realliveLogHide=10\n") && !parse("#cfg realliveLogHide=1 realliveLogHide=0\n"), "only a single explicit log grant");
+  Check(parse("#cfg realliveLogHide=1\n#table reallive canvas=800,600\n") && !c.table, "an incomplete layout is not a grant");
+  Check(parse(rows) && c.log && c.table && c.layout.matches(RealliveDraw::Sig, 0x400000), "measured surfaces, typewriter and menu callers");
+  RealliveRows::Layout wrong = c.layout;
+  wrong.sites[0] = page - 0x400000;
+  Check(!wrong.matches(RealliveDraw::Sig, 0x400000), "an unrelated build cannot take over");
+  InitializeCriticalSection(&RealliveDraw::Lock);
+  RealliveDraw::Placing = 1;
+  auto &state = RealliveDraw::Page;
+  auto set = [&](int mask, bool log) { RealliveDraw::HideMask = mask; state.configure(&c.layout, mask, log); };
+  auto draw = [&](unsigned site, int x, int y, unsigned color, unsigned ch, bool plate = false, int delta = 0) {
+    using namespace RealliveDrawSig;
+    unsigned char *esp = Stack[1]; memset(esp, 0, sizeof Stack[1]);
+    *(DWORD *)(esp + RetAtHook) = site + 5;
+    *(DWORD *)(esp + ChAtHook) = ch;
+    *(int *)(esp + WidthAtHook) = (plate ? 151 : 683) + delta;
+    *(int *)(esp + HeightAtHook) = plate ? 28 : 92;
+    *(int *)(esp + XAtHook) = x;
+    *(int *)(esp + YAtHook) = y;
+    *(DWORD *)(esp + InkAtHook) = color;
+    *(DWORD *)(esp + ShadowAtHook) = 0x715de8;
+    RealliveDraw::HandleUnsafe(esp);
+    return *(DWORD *)(esp + ChAtHook);
+  };
+  auto saw = [](const char *s) { for (const auto &l : Logs) if (l.find(s) != std::string::npos) return true; return false; };
+  constexpr unsigned adv = 0x7159ec, log = 0x715de4, a = 0x82a0, i = 0x82a2, blank = 0x8140;
+  set(0,true); Logs.clear();
+  Check(draw(name,49,0,adv,a,true)==a && draw(type,0,0,adv,i)==i, "log alone keeps the current plate and line");
+  Check(draw(page,0,0,log,a)==blank && draw(page,25,32,log,i)==blank && draw(pgname,49,0,log,i,true)==blank, "the original backlog is blank at source");
+  state.flush(GetTickCount()+50);
+  Check(saw("engine=reallive ev=open") && saw("role=log id=rl0 x=64 y=484 size=25 canvas=800x600 hidden=1 text=あ") &&
+        saw("role=log id=rl1 x=89 y=516 size=25 canvas=800x600 hidden=1 text=い") && saw("role=log id=rl2 x=53 y=442"), "indent, row break and historical name");
+  Logs.clear();
+  draw(page,0,0,log,i); state.publish();
+  Check(saw("ev=gone id=rl1") && saw("ev=gone id=rl2") && !saw("ev=close"), "page turn removes stale lines only");
+  Check(draw(page,0,0,adv,i)==i && draw(pgname,49,0,adv,a,true)==a, "the restore is not another history line");
+  state.publish();
+  Check(saw("ev=close") && saw("ev=gone id=rl0") && Hits()==0, "history never selects a dialogue stream");
+  set(2,false); Logs.clear();
+  Check(draw(name,49,0,adv,a,true)==blank && draw(type,0,0,adv,i)==i && saw("role=name id=rl0 x=53 y=442"), "publish a plate independently");
+  Check(draw(page,0,0,log,a)==a && draw(pgname,49,0,log,a,true)==a, "name grant never hides backlog");
+  Check(draw(page,0,0,adv,i)==i && draw(pgname,49,0,adv,a,true)==blank, "only the plate is hidden on return");
+  state.publish();
+  draw(type,0,0,adv,a); Check(saw("ev=gone id=rl0"), "narration clears the previous plate");
+  set(1,true);
+  Check(draw(type,0,0,adv,i)==blank && draw(page,0,0,log,a)==blank && draw(page,0,0,adv,i)==blank, "already hidden live line stays hidden on restore");
+  Check(draw(page,0,0,adv,a)==a && draw(page,0,0,log-4,i)==i && draw(page,0,0,log,i,false,1)==i, "new page, foreign ink and wrong surface stay visible");
+  draw(0x4cf8f8,0,0,adv,a); Check(saw("ToMe_DIALOG engine=reallive visible=0"), "save preview removes dialogue");
+  state.configure(nullptr,0,false);
+  Check(!state.active && !state.open && state.sent.empty() && saw("ToMe_DIALOG engine=reallive visible=1"), "revoke drops state and restores visibility");
+  DeleteCriticalSection(&RealliveDraw::Lock);
+
   printf("reallive draw: %d checks, %d failure(s)\n", Checks, Failures);
   return Failures;
 }

@@ -395,6 +395,7 @@ LR"MGLT((function(){
    } incontextof st;
 )MGLT", LR"MGLT(
    st.trClear=function(L){
+    if(typeof this.linkRestore=='Object') this.linkRestore(L);
     try {L.__mgTrAll=void;} catch(e) {}
     if(this.trOwner!==L) return;
     var line=this.trRec!==void?this.trRec[1]:0,scr=this.screen();this.trRestore();
@@ -555,7 +556,9 @@ LR"MGLT((function(){
      if(t.charAt(0)=='#') {
       if(t=='#clearline') c.clear=1;
       else if(t=='#hidename') c.hideName=1;
+      else if(t=='#krkrlinks') c.hideLinks=1;
       else if(t=='#backlog') c.backlog=1;
+      else if(t=='#krkrhistory') c.historyRows=1;
       else if(t.indexOf('#choiceframe ')==0) {try {if(typeof c.choiceFrames!='Object') c.choiceFrames=[];if(c.choiceFrames.count<20) c.choiceFrames.add(new global.RegExp(t.substring(13)));} catch(e) {}}
       continue;
      }
@@ -642,43 +645,82 @@ LR"MGLT((function(){
     var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden='+hid+' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects='+col+' role=name';
     this.report(head+(out==''?' id=N: box=0,0,0,0 text=':' id=N:'+ix+' '+out));
    } incontextof st;
+   /* Only the text child is ours to dim. KAG's message layer still owns the link rectangles, cursor and input. */
+   st.linkPaint=[];
+   st.linkRestore=function(owner){
+    var keep=[];
+    for(var i=0;i<this.linkPaint.count;i++){
+     var p=this.linkPaint[i];if(owner!==void && p[0]!==owner) {keep.add(p);continue;}
+     try {var T=p[1];if(isvalid T && T.opacity==0) T.opacity=p[2];} catch(e) {}
+    }
+    this.linkPaint=keep;
+   } incontextof st;
    /* Retire only TextRender-owned UI groups on permission loss. KAG's L groups and buttons have their own producers. */
    st.trRolesOff=function(){
-    if(typeof this.cfg!='Object' || this.cfg.roles) return;
-    var prev=this.trLinkGroups,named=typeof this.nameKey=='String' && this.nameKey!='' && !this.cfg.hideName;
+    if(typeof this.cfg!='Object') return;
+    if(this.linkPaint.count && (!this.cfg.hideLinks || !this.hideOn())) this.linkRestore();
+    if(this.cfg.roles) return;
+    var prev=this.cfg.hideLinks?void:this.trLinkGroups,named=typeof this.nameKey=='String' && this.nameKey!='' && !this.cfg.hideName;
     if(!named && (typeof prev!='Object' || prev===void || prev.count==0)) return;
     var scr=this.screen(),head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects=';
-    if(named) this.nameKey='';this.trLinkKey='';this.trLinkGroups=[];
+    if(named) this.nameKey='';
+    if(!this.cfg.hideLinks) {this.trLinkKey='';this.trLinkGroups=[];}
     if(named) this.report(head+' role=name id=N: box=0,0,0,0 text=');
     if(typeof prev=='Object' && prev!==void) for(var i=0;i<prev.count;i++) this.report(head+' role=choice id=K'+prev[i]+': box=0,0,0,0 text=');
    } incontextof st;
    /* KAG links on a TextRender layer: the hot spots (links[i].x / y / w / h, one entry a row) and the characters inside them */
    st.trLinkScan=function(){
-    var scr=this.screen(),ms=this.kag.fore.messages,items=[],groups=[],key='';
+    var scr=this.screen(),ms=this.kag.fore.messages,items=[],groups=[],key='',hide=this.cfg.hideLinks && this.hideOn();
+    var dims=' sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 ';
+    var saved=this.linkPaint,keep=[],used=[];
     for(var i=0;i<ms.count && i<8;i++) {
      var L=ms[i];if(!isvalid L || typeof L.textLayer!='Object' || !this.shown(L)) continue;
      var n=0;try {n=+L.numLinks;} catch(e) {n=0;}if(!(n>0) || typeof L.links!='Object') continue;
      var a=this.abs(L),kl=-1;try {if(typeof L.keyLink!='undefined') kl=+L.keyLink;} catch(e) {}
+     var start=items.count,covered=[],complete=hide && n<=16,all=void;
+     try {if(typeof L.__mgTrAll=='Object') all=L.__mgTrAll;} catch(e) {}
+     if(all===void && this.trAllL===L) all=this.trAll;
      for(var j=0;j<n && j<16;j++) {
       var lk=L.links[j];if(lk===void || lk===null || typeof lk.x!='Object') continue;
       var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
       for(var r=0;r<lk.x.count;r++) {var x=a[0]+(+lk.x[r]),y=a[1]+(+lk.y[r]),w=+lk.w[r],hh=+lk.h[r];if(x<x0) x0=x;if(y<y0) y0=y;if(x+w>x1) x1=x+w;if(y+hh>y1) y1=y+hh;}
       if(!(x1>x0)) continue;
-      var all=void;try {if(typeof L.__mgTrAll=='Object') all=L.__mgTrAll;} catch(e) {}
-      if(all===void && this.trAllL===L) all=this.trAll;
       /* Test each engine hot-spot row separately. Its union box can contain unrelated text between rows. */
       var t='',rs='',cn=0,ly=void;if(all!==void) for(var c=0;c<all.count;c++) {var q=all[c],cx=q[0]+q[2]/2,cy=q[1]+q[3]/2,inside=false;
        for(var r=0;r<lk.x.count;r++) {var x=a[0]+(+lk.x[r]),y=a[1]+(+lk.y[r]);if(cx>=x && cx<x+(+lk.w[r]) && cy>=y && cy<y+(+lk.h[r])) {inside=true;break;}}
-       if(inside) {if(ly!==void && q[1]!=ly) t+="\n";ly=q[1];t+=q[4];rs+=(cn>0?';':'')+int(q[0])+','+int(q[1])+','+int(q[2])+','+int(q[3]);cn++;}}
+       if(inside) {
+        if(complete) {
+         if(c<covered.count && covered[c]) complete=false;
+         if(q[0]<0 || q[1]<0 || int(q[2])<=0 || int(q[3])<=0 || q[0]+q[2]>scr[0] || q[1]+q[3]>scr[1] || q[4].length!=1) complete=false;
+         covered[c]=1;
+        }
+        if(ly!==void && q[1]!=ly) t+="\n";ly=q[1];t+=q[4];rs+=(cn>0?';':'')+int(q[0])+','+int(q[1])+','+int(q[2])+','+int(q[3]);cn++;}}
       if(t=='') continue;
       var seen=false;for(var g=0;g<groups.count;g++) if(groups[g]==i) seen=true;if(!seen) groups.add(i);
-      var rec='n='+cn+' rects='+rs+' role=choice id=K'+i+':'+j+' box='+int(x0)+','+int(y0)+','+int(x1-x0)+','+int(y1-y0)+(kl>=0?' sel='+(kl==j?1:0):'')+' text='+t;items.add(rec);key+=rec;
+      var rec='n='+cn+' rects='+rs+' role=choice id=K'+i+':'+j+' box='+int(x0)+','+int(y0)+','+int(x1-x0)+','+int(y1-y0)+(kl>=0?' sel='+(kl==j?1:0):'')+' text='+t;items.add(rec);
+      if(cn>200 || rec.length>=28000) complete=false;
      }
+     /* A caption gap, overlapping hit boxes, or one unrelated glyph keeps the entire buffer native. */
+     var hid=0;
+     if(complete && items.count-start==n && all!==void && covered.count==all.count) {
+      for(var c=0;c<all.count;c++) if(!covered[c]) complete=false;
+      var T=L.textLayer;
+      if(complete && T!==L) {
+       if(T.opacity>0) {saved.add([L,T,T.opacity]);T.opacity=0;}
+       if(T.opacity==0) for(var z=saved.count-1;z>=0;z--) if(saved[z][0]===L && saved[z][1]===T) {
+        if(!hid) keep.add(saved[z]);used[z]=1;hid=1;
+       }
+      }
+     }
+     for(var j=start;j<items.count;j++) {items[j]=' hidden='+hid+dims+items[j];key+=items[j];}
     }
+    this.linkPaint=[];
+    for(var z=0;z<saved.count;z++) if(z>=used.count || !used[z]) this.linkPaint.add(saved[z]);
+    this.linkRestore();this.linkPaint=keep;
     if(key==this.trLinkKey) return;this.trLinkKey=key;
     var prev=this.trLinkGroups;this.trLinkGroups=groups;
-    var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 ';
-    if(typeof prev=='Object' && prev!==void) for(var p=0;p<prev.count;p++) {var seen=false;for(var g=0;g<groups.count;g++) if(groups[g]==prev[p]) seen=true;if(!seen) this.report(head+'n=0 rects= role=choice id=K'+prev[p]+': box=0,0,0,0 text=');}
+    var head='ToMe_CHARS engine=krkr line='+(++this.uiLine);
+    if(typeof prev=='Object' && prev!==void) for(var p=0;p<prev.count;p++) {var seen=false;for(var g=0;g<groups.count;g++) if(groups[g]==prev[p]) seen=true;if(!seen) this.report(head+' hidden=0'+dims+'n=0 rects= role=choice id=K'+prev[p]+': box=0,0,0,0 text=');}
     if(items.count==0) return;
     for(var i=0;i<items.count;i++) this.report(head+items[i]);
    } incontextof st;
@@ -772,15 +814,69 @@ LR"MGLT((function(){
    /* draw.backlogSignal (the backlog channel, docs/hide-layers.md): KAG's own flag for its message history page (MainWindow.historyShowing,
       KAG3 and the Yuzusoft KAG alike, read in ファタモルガーナの館's MainWindow.tjs and live in 千恋＊万花) is followed every tick; a change is
       said once as ToMe_ENGINE_LOG engine=krkr ev=open|close. The key going off while the page is up says close */
-   st.logOpen=0;
+   st.logOpen=0;st.historyPaint=void;st.historyKey='';
+   st.historyRestore=function(){
+    var p=this.historyPaint;this.historyPaint=void;
+    if(p!==void) {try {var M=p[0];if(isvalid M && M.opacity==0) M.opacity=p[1];} catch(e) {}}
+    if(this.historyKey!='') {
+     this.historyKey='';
+     var scr=this.screen();
+     this.report('ToMe_CHARS engine=krkr line='+(++this.uiLine)+' hidden=0 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 n=0 rects= role=log id=H: box=0,0,0,0 text=');
+    }
+   } incontextof st;
+   /* ExtendedHistoryLayer has a hit-transparent child for the text alone. Use the
+      same visible line range and indent as the engine. Never fade the parent. */
+   st.historyScan=function(){
+    var H=this.kag.historyLayer;
+    if(typeof H!='Object' || !isvalid H || !H.visible || H.verticalView) return 0;
+    var M=H.messageLayer;
+    if(typeof M!='Object' || !isvalid M || M===H || M.parent!==H || !M.visible || M.hitThreshold!=256) return 0;
+    var p=this.historyPaint;
+    if(p!==void && (p[0]!==M || M.opacity!=0)) this.historyRestore();
+    if(this.historyPaint===void && !(M.opacity>0)) return 0;
+    var top=+H.controlHeight+(+H.marginT),left=+H.marginL,step=+H.lineHeight,at=+H.dispStart;
+    var count=H.everypage?+H.repageLine:(H.dataLines<H.dispLines?+H.dataLines:+H.dispLines);
+    var page=H.everypage?H.getPage(at):void,sz=+M.font.height;if(sz<0) sz=-sz;
+    if(!(sz>0 && step>=sz && at>=0 && count>0 && count<=64 && top>=0 && left>=0)) return 0;
+    var scr=this.screen(),a=this.abs(M),rows=[],dims=' hidden=1 sw='+int(scr[0])+' sh='+int(scr[1])+' vx=0 vy=0 vw=0 vh=0 ',key=dims;
+    for(var i=0;i<count;i++){
+     var t=H.everypage?page[i]:H.getLine(at+i);
+     if(typeof t!='String' || t.length>200) return 0;
+     if(t=='') continue;
+     var x=left+(H.everypage?+H.getLineStart2(at,i):+H.getLineStart(at+i)),y=top+step*i;
+     var px=a[0]+x,py=a[1]+y,w=0,rects='';
+     if(!(x>=0 && px>=0 && py>=0 && y+sz<=M.height && py+sz<=scr[1])) return 0;
+     for(var j=0;j<t.length;j++){
+      var c=t.charAt(j);if(#c<32 || (#c>=0xd800 && #c<=0xdfff)) return 0;
+      var end=+M.font.getTextWidth(t.substring(0,j+1));
+      if(!(end>w && x+end<=M.width && px+end<=scr[0])) return 0;
+      rects+=(j?';':'')+int(px+w)+','+int(py)+','+int(end-w)+','+int(sz);w=end;
+     }
+     var row='n='+t.length+' rects='+rects+' role=log id=H:'+i+' box='+int(px)+','+int(py)+','+int(w)+','+int(sz)+' text='+t;
+     rows.add(row);key+=row;
+    }
+    if(rows.count==0) return 0;
+    if(this.historyPaint===void) {this.historyPaint=[M,M.opacity];M.opacity=0;if(M.opacity!=0) return 0;}
+    if(this.historyKey!=key) {
+     var head='ToMe_CHARS engine=krkr line='+(++this.uiLine)+dims;
+     for(var i=0;i<rows.count;i++) this.report(head+rows[i]);
+     this.historyKey=key;
+    }
+    return 1;
+   } incontextof st;
+)MGLT", LR"MGLT(
    st.logTick=function(){
     var on=0;if(this.cfg.backlog) {try {if(typeof this.kag.historyShowing!='undefined' && this.kag.historyShowing) on=1;} catch(e) {on=0;}}
-    if(on==this.logOpen) return;this.logOpen=on;
-    this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));
+    if(on!=this.logOpen) {
+     this.logOpen=on;
+     this.report('ToMe_ENGINE_LOG engine=krkr ev='+(on?'open':'close'));
+    }
+    try {if(on && this.cfg.historyRows && this.hideOn() && this.historyScan()) return;} catch(e) {}
+    if(this.historyPaint!==void || this.historyKey!='') this.historyRestore();
    } incontextof st;
    st.vis=function(){
     try {if(this.cfg.backlog || this.logOpen) this.logTick();} catch(e) {}
-    try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {}
+    try {if(this.ctlTick%5==2) {if(this.cfg.roles || this.cfg.hideName) this.nameScan();if(this.cfg.roles || this.cfg.hideLinks) this.trLinkScan();if(this.cfg.hideName) this.nameTick();}} catch(e) {this.linkRestore();}
     try {if(++this.ctlTick%5==1) this.ctl();} catch(e) {}
     try {if(this.cfg.hideName) this.nameQuiet();} catch(e) {}
     try {if(this.cfg.hideName || this.nmAny) this.nameWatch();} catch(e) {}

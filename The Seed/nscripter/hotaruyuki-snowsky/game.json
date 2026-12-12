@@ -1,0 +1,27 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "90a6208815016de881ed5af55af998705ae2b6c670a999cfe136b7ab5a25f15a",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {},
+ "exe": "",
+ "engine": "nscripter",
+ "issuedAt": "",
+ "prints": {
+  "pack": "8849dd6467610cf90a10d721dfbd7bfae0ba1f05ad69215d1aa8c6ff21ef8b30",
+  "title": "fd7b0da9e293909933456faa173e72c47d5c441d515120665dbaaf6284e17158",
+  "vndb": "v15453"
+ },
+ "rev": 1,
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "hotaruyuki-snowsky",
+ "builds": [
+  "16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8"
+ ],
+ "sourceLangs": [
+  "ja"
+ ]
+}

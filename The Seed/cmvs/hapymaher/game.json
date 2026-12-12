@@ -86,7 +86,10 @@
  "seedFormat": 1,
  "status": "skeleton",
  "slug": "hapymaher",
- "builds": [],
+ "builds": [
+  "8048c7615b019d3b2ef867ad2bcc108f27092c7712250794d27d33e6cd7f2930",
+  "637d2928efab89e7b5fc68b2d0801cfdefbfa65558b69378580c145c52b8c05b"
+ ],
  "sourceLangs": [
   "ja"
  ]

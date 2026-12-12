@@ -79,13 +79,31 @@ function find(code,va){
    T+2N the strings (N = 10, or 16 from 0.5xx on); a string value is valueTable[that byte]:
      movzx r, byte [i+T] … movzx r, byte [i+T+N] … movzx r, byte [i+T+2N] … mov r, [r*4+valueTable]; call <copy string>
    RETURN reads the same tables one id lower (no label). Exactly these two handlers are wanted; the higher one is the call. */
+/* The same optional integer reader as YurisCallSig::Integers. */
+function integers(code,at,to,strings){
+ const sib=0xc5|(code[at+2]&0x38);let table=0;
+ for(let i=at+7;i+14<=to&&i<at+0x40;i++){
+  if(code[i]!==0x8b||(code[i+1]&0xc7)!==4||code[i+2]!==sib||code[i+7]!==0x8b||(code[i+8]&0xc7)!==4||code[i+9]!==sib)continue;
+  const lo=code.readUInt32LE(i+3);
+  if(!lo||strings-lo<8*32||strings-lo>0x4000||code.readUInt32LE(i+10)!==lo+4)continue;
+  if(table&&table!==lo)return 0;
+  table=lo;
+ }
+ return table;
+}
 function callTables(code,from,to){
  const seen=[];
  for(let i=from;i+7<=to&&seen.length<96;i++)if(code[i]===0x0f&&code[i+1]===0xb6&&(code[i+2]&0xc0)===0x80&&(code[i+2]&7)!==4)seen.push({disp:code.readUInt32LE(i+3),at:i});
  const has=d=>seen.some(s=>s.disp===d);
  for(const a of seen)for(const n of [10,16]){const d=a.disp;if(!has(d+n)||!has(d+2*n))continue;
   for(const s of seen){if(s.disp!==d+2*n)continue;
-   for(let i=s.at;i+8<=to&&i<s.at+0x60;i++)if(code[i]===0x8b&&(code[i+1]&0xc7)===0x04&&(code[i+2]&0xc7)===0x85&&code[i+7]===0xe8)return {typeTable:d,params:n,valueTable:code.readUInt32LE(i+3)};}}
+   for(let i=s.at;i+8<=to&&i<s.at+0x60;i++)if(code[i]===0x8b&&(code[i+1]&0xc7)===0x04&&(code[i+2]&0xc7)===0x85&&code[i+7]===0xe8){
+     const valueTable=code.readUInt32LE(i+3);
+     const tables=new Set(seen.filter(v=>v.disp===d).map(v=>integers(code,v.at,to,valueTable)).filter(Boolean));
+     return {typeTable:d,params:n,valueTable,intTable:tables.size===1?[...tables][0]:0};
+    }
+   }
+  }
  return null;
 }
 function callHandler(code,va,entry,span){
@@ -101,7 +119,7 @@ function findCall(code,va){
  for(const v of handlers(code,va)){const h=callHandler(code,va,v-va,0x400);if(h)hits.push(h);}
  let hit=null;const all=hits.slice();
  if(hits.length===2&&hits[0].valueTable===hits[1].valueTable&&hits[0].params===hits[1].params){
-  const [ret,call]=hits.sort((a,b)=>a.typeTable-b.typeTable);if(call.typeTable===ret.typeTable+1)hit=call;}
+  const [ret,call]=hits.sort((a,b)=>a.typeTable-b.typeTable);if(call.typeTable===ret.typeTable+1)hit={...call,intTable:call.intTable===ret.intTable?call.intTable:0};}
  return {hit,found:hits.length,all};
 }
 function scanFile(file){const t=textOf(require('node:fs').readFileSync(file));return {base:t.base,...find(t.code,t.va),call:findCall(t.code,t.va)};}

@@ -3,12 +3,14 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const options=require('../services/engine-options.cjs');
 const switches={
- kirikiri:{name:'hideNames',log:'backlogSignal'},yuris:{text:'yurisMessage'},
- cmvs:{name:'cmvsMessage'},softpal:{name:'softpalMessage'},majiro:{text:'majiroMessage'},
- nscripter:{text:'nscripterText'},siglus:{text:1,name:2,choice:4,log:8},reallive:{text:1,name:2},
- artemis:{nameChoice:'layerRoles',log:'artemisBacklog'},
+ kirikiri:{name:'hideNames',choice:'krkrLinkHide',log:'krkrBacklog'},yuris:{text:'yurisMessage'},
+ cmvs:{name:'cmvsName'},softpal:{name:'softpalMessage'},majiro:{text:'majiroMessage'},
+ nscripter:{text:'nscripterBody',choice:'nscripterChoice'},siglus:{text:1,name:2,choice:4,log:8},reallive:{text:1,name:2},
+ artemis:{name:'auto-name',choice:'auto-choice',log:'artemisBacklog'},
  unity:{name:'unityNameHide',choice:'unityChoiceHide',log:'unityBacklog'},
- rpgmaker:{nameChoice:'webUiHide'},tyrano:{nameChoice:'webUiHide',log:'tyranoBacklog'},renpy:{all:'embedAll'}
+ rpgmaker:{name:'webNameHide',choice:'webChoiceHide',log:'rpgmBacklog'},
+ tyrano:{name:'webNameHide',choice:'webChoiceHide',log:'tyranoBacklog'},
+ renpy:{name:'renpyNameHide',choice:'renpyChoiceHide',log:'renpyBacklog'}
 };
 for(const [engine,rules] of Object.entries(switches))test(engine+' switches survive a profile reload, independently for this executable',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'engine-switches-'));
@@ -28,11 +30,16 @@ for(const [engine,rules] of Object.entries(switches))test(engine+' switches surv
   assert.deepEqual(Object.fromEntries(reloaded.options.map(x=>[x.id,x.on])),wanted);
   const user=options.layer(root,key),{draw}=require('../core/profiles/index.cjs').profileFor({engine,exe:game.executable,exeSha256:key,user});
   for(const [role,field] of Object.entries(rules)){
-   const on=typeof field==='number'?!!(draw.sourceHide&field):field==='layerRoles'?draw.layerRoles.includes('auto'):draw[field];
+   const on=typeof field==='number'?!!(draw.sourceHide&field):engine==='artemis'&&field.startsWith('auto-')?draw.layerRoles.includes(field):draw[field];
    assert.equal(on,wanted[role],engine+' '+role+' '+bits);
   }
   if(engine==='reallive')assert.equal(draw.sourceHideProbe,bits!==0);
-  if(rules.nameChoice==='webUiHide')assert.equal(draw.roles,wanted.nameChoice);
+  if(engine==='artemis')assert.equal(draw.layerRoles.includes('auto'),false);
+  if(engine==='rpgmaker'||engine==='tyrano')assert.equal(draw.webUiHide,false);
+  if(engine==='renpy')assert.equal(draw.embedAll,false);
+  if(engine==='nscripter')assert.equal(draw.nscripterText,false);
+  if(engine==='cmvs')assert.equal(draw.cmvsMessage,false);
+  if(engine==='kirikiri')assert.equal(draw.backlogSignal,false);
  }
  assert.deepEqual(await options.read(root,other),baseline);
 });

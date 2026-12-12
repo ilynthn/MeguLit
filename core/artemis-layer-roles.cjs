@@ -48,9 +48,50 @@ function iet(files){
  if(!/\blocal\s+id\s*=\s*root_id\s*[\s\S]*?e:tag\s*\{\s*"chgmsg"\s*,\s*id\s*=\s*id\b/.test(font))return null;
  return [name+'.1=name',select+'.*.1.*=choice'];
 }
+/* The standard Lua library uses the Windows window table, not IET POSZ constants.
+   Bind a role only if both the ID construction and the corresponding print survive. */
+function luaBody(text,fn){return body(lua(text),fn).replace(/\s+/g,'').replaceAll("'",'"');}
+function luaRoles(dir){
+ const table='system/table/list_windows.tbl',init='system/init.lua';
+ const files=scripts(dir,[table,init]);if(!files||!/\bgame\.mwid\s*=\s*init\.mwid\b/.test(lua(files.get(init))))return null;
+ const data=lua(files.get(table)),block=key=>new RegExp('^'+key+'\\s*=\\s*\\{\\s*$([\\s\\S]*?)^\\},?\\s*$','m').exec(data)?.[1]||'';
+ const root=/^\s*mwid\s*=\s*"(\d{1,4}(?:\.\d{1,4})*)"\s*,?\s*$/m.exec(block('init'))?.[1];
+ if(!root||root.length>11)return null;
+ const roles=[],msg='system/msg/message.lua',names=scripts(dir,[msg]);
+ if(names){
+  const get=luaBody(names.get(msg),'mw_getmsgid'),print=luaBody(names.get(msg),'message_name');
+  if(get==='localnm="adv_"..namereturngame.mwid..".mw."..nm'&&
+     /tag\{"chgmsg",id=\(mw_getmsgid\("name"\)\)\}(?:(?!\/chgmsg).)*textdraw\(text\)/.test(print))roles.push(root+'.mw.adv_name=name');
+ }
+ const choice=/^\s*select\s*=\s*\{\s*id\s*=\s*"(\d{1,5})"\s*[,}]/m.exec(block('mw'))?.[1];
+ const win='system/extend/adv_mw.lua',sel='system/adv/select.lua',ui='system/msg/ui.lua';
+ const buttons=choice&&scripts(dir,[win,sel,ui]);
+ if(buttons){
+  const get=luaBody(buttons.get(win),'getMWID'),make=luaBody(buttons.get(sel),'select_message'),paint=luaBody(buttons.get(ui),'ui_message');
+  const prefix=root+'.'+choice+'.*.0.0.';
+  if(prefix.length<23&&get==='localt=csv.mw[name]returntandgame.mwid.."."..t.id'&&
+     make.includes('localid=getMWID("select")')&&make.includes('localids=id.."."..(c+1)..".0"localidx=ids..".0"')&&
+     make.includes('ui_message((idx..".2"),{slnm,text=(tn)})')&&make.includes('localia=idx..".3"ui_message((ia),{"select_active",text=(tn)})')&&
+     paint.includes('tag{"chgmsg",id=(id),layered="1"}')&&paint.includes('tag{"print",data=(tx)}'))
+   roles.push(prefix+'2=choice',prefix+'3=choice');
+ }
+ return roles.length?roles:null;
+}
+function luaBacklog(dir){
+ const name='system/ui/backlog.lua',files=scripts(dir,[name]);
+ if(!files)return [];
+ const print=luaBody(files.get(name),'view_backlog');
+ const prefix=/localid="([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.)"\.\.i/.exec(print)?.[1];
+ if(!prefix||prefix.length>20||!print.includes('localt=bx.cache[no]')||!print.includes('localnm=t.name')||
+    !/tag\{"chgmsg",id=\(id\.\."\.0"\),layered=\(1\)\}(?:(?!\/chgmsg).)*tag\{"print",data=\(nm\)\}/.test(print)||
+    !print.includes('tag{"chgmsg",id=(id..".1"),layered=(1)}textloop(t.text)'))return [];
+ const roles=[prefix+'*.0=log',prefix+'*.1=log'];
+ if(print.includes('localix=id..".2"e:tag{"chgmsg",id=(ix),layered=(1)}textloop(t.sub)'))roles.push(prefix+'*.2=log');
+ return roles;
+}
 const IET=['system/adv_gptran.lua','system/adv_talk_name.lua','system/adv_select_win.lua'];
 module.exports=function layerRoles(dir){
- try{const files=scripts(dir,IET);return files?iet(files):null;}catch{return null;}
+ try{const files=scripts(dir,IET);return files?iet(files):luaRoles(dir);}catch{return null;}
 };
 module.exports.iet=iet;
 
@@ -59,7 +100,7 @@ module.exports.iet=iet;
 module.exports.backlog=function backlog(dir){
  const layout='system/mode_backlog.lua',numbers='system/adv_gptran.lua';
  try{
-  const files=scripts(dir,[layout,numbers]);if(!files)return [];
+  const files=scripts(dir,[layout,numbers]);if(!files)return luaBacklog(dir);
   const root=constant(lua(files.get(numbers)),'POSZ_BACKLOG');
   const source=lua(files.get(layout));
   const compact=fn=>body(source,fn).replace(/\s+/g,'');

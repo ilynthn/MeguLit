@@ -42,7 +42,11 @@ MeguLit 不改游戏文件：`MeguLitRenpy32/64.dll`（`native/renpytext`）注�
 
 开关：`draw.embedAll`（`core/profiles/defaults.cjs`，默认关；不再需要 `draw.embed`）。引擎层（`core/profiles/engines/renpy.cjs`）没有打开，实机通过后再开。控制文件头带 `embedAll=1`。只有 MeguLit 正在隐藏原文（HookBridge 置 `Local\MeguLitRenpyHide-<pid>`，管道连着）时生效；Alt+H 或 MeguLit 退出，所有 Text 立刻照常画。
 
-每个 Text 排版时（`Text.render`，脚本 `hides`）：
+名字、选项、回想也可分别用 `draw.renpyNameHide`、`draw.renpyChoiceHide`、`draw.renpyBacklog` 开启，均默认关闭。名字另受全局名字牌开关控制。旧配置首次拆开 `draw.embedAll` 时保留其他角色的值
+
+回想默认认 `history`。自定义屏幕在游戏差分设置 `draw.engineTable = {engine:"renpy", historyScreen:"story_log"}`，屏幕名只接受 ASCII 标识符。回想行按 `_history_list` 核对，缩放分支把裁剪框四角映射到画面坐标后再检查整行。Ren’Py 8.4 的自写屏幕在 1280×720 窗口和 1920×1080 全屏下验证。全屏的虚拟渲染节点和其子节点可能同时列出同一个 Text，按控件和原点保留首次出现的虚拟坐标。未验证商业游戏和完整阅读层
+
+旧组合开关下，每个 Text 排版时（`Text.render`，脚本 `hides`）：
 
 1. 当前句（`display_say` 记下的 `what`）→ 画成不可见，和普通隐藏一样
 2. 说话人名字（`say` 屏幕的 `who`，或说过的名字）、当前选项的文字、说过的句子、`_history_list` 里的句子和名字 → 也画成不可见
@@ -89,5 +93,4 @@ MeguLit 不改游戏文件：`MeguLitRenpy32/64.dll`（`native/renpytext`）注�
 
 - 6.18 以前的 `Text` 接口
 - 自定义屏幕里不叫 `who` 的名字控件：说过的名字按文字也能认出来，但名字是图片的游戏不在此列
-- 回想屏幕按名字 `history` 认；改了名字的自定义回想屏幕，行照样不可见（按说过的句子认），但没有 `ToMe_ENGINE_LOG`，阅读层的当前句不会让开
-- 回想行在带缩放（`reverse`）的分支里时不按视口裁剪
+- 使用自建历史数据、没有 `_history_list` 对应条目的回想界面

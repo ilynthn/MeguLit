@@ -6,7 +6,7 @@ const {compileRoslyn}=require('./roslyn-compile.cjs');
 
 let dir,exe;
 test.after(()=>{if(dir)fs.rmSync(dir,{recursive:true,force:true});});
-module.exports=function blankReply(code,text,emulatorGuestWrite=false){
+module.exports=function blankReply(code,text,emulatorGuestWrite=false,streamKind){
  if(!exe){
   dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'blank-reply-'));
   const out=path.join(dir,'replay.exe');
@@ -17,6 +17,6 @@ module.exports=function blankReply(code,text,emulatorGuestWrite=false){
   exe=out;
  }
  const profile=JSON.stringify({type:'profile',emulatorGuestWrite});
- return JSON.parse(execFileSync(exe,[code,text,profile],{cwd:dir,encoding:'utf8',windowsHide:true,timeout:30000,
+ return JSON.parse(execFileSync(exe,[code,text,profile,...(streamKind?[streamKind]:[])],{cwd:dir,encoding:'utf8',windowsHide:true,timeout:30000,
   env:{...process.env,MEGULIT_ROOT:dir,MEGULIT_WORK:dir}}));
 };

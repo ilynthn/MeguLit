@@ -73,6 +73,7 @@ static void Signature(const YurisMessageSnippet &s, const Image &im, YurisMessag
   Check(got && readers == 2, n + ": GOSUB and RETURN read the argument tables, GOSUB is taken");
   if (got) {
     Check(im.va + call.entry == s.callEntry && im.va + call.after == s.callAfter && call.op == s.callOp, n + ": the call handler, the point after its arguments are evaluated");
+    Check(call.intTable && call.intTable < call.valueTable, n + ": both readers agree on the integer table");
     Check(call.typeTable == s.typeTable && call.valueTable == s.valueTable && call.params == s.params, n + ": the parameter type table, the string value table, parameters per kind");
   }
   // without RETURN's table store only one handler reads the tables: which one is the call is not known, nothing is taken
@@ -142,6 +143,15 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   TextBuffer reply{(unsigned char *)answer.data(), answer.size()};
   YurisMessage::Embed(nullptr, reply, nullptr);
   Check(read.size == 0 && std::string(text, *length) == name + line, n + ": switched off, the message passes untouched");
+  YurisMessage::On = 1;
+  for (auto role : {YurisMessage::Name, YurisMessage::Choice, YurisMessage::Backlog}) {
+    YurisMessage::Roles = role;
+    YurisMessage::Text(nullptr, nullptr, &read, nullptr);
+    std::string spaces = "\x81\x40";
+    YurisMessage::Embed(nullptr, TextBuffer{(unsigned char *)spaces.data(), spaces.size()}, nullptr);
+    Check(!read.size && std::string(text, *length) == name + line, n + ": secondary role cannot claim or hide dialogue");
+  }
+  YurisMessage::Roles = YurisMessage::Body;
   // Read the whole message. A legacy text reply must leave the original content and size codes intact.
   YurisMessage::On = 1; YurisMessage::Text(nullptr, nullptr, &read, nullptr);
   Check(std::string((char *)out, read.size) == name + line, n + ": the hook reads the whole message");
@@ -151,6 +161,10 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
   Check(GLen == 0x1234 && GOff == 0x5678, n + ": the argument globals are as the engine left them");
   // a blank answer (the hide), shorter than the message
   std::string blank = "\x81\x40\x81\x40"; TextBuffer hide{(unsigned char *)blank.data(), blank.size()};
+  YurisMessage::Roles = YurisMessage::Body | YurisMessage::Keep;
+  YurisMessage::Embed(nullptr, hide, nullptr);
+  Check(std::string(text, *length) == name + line, n + ": show source overrides the host reply");
+  YurisMessage::Roles = YurisMessage::Body;
   YurisMessage::Embed(nullptr, hide, nullptr);
   Check(std::string(text, *length) == blank && std::string(sizes, *count) == "c22", n + ": a blank answer hides the line with matching size codes");
   // the engine goes on with RETURNCODE's E after the answer
@@ -217,7 +231,139 @@ static void Replay(const YurisMessageSnippet &s, const YurisMessageSig::Hit &fou
 }
 #endif
 
+static void SelectionRows() {
+  const std::string table = "#table yuris choiceLayer=ES.SEL.TIP.TX choiceTarget=BT.OFF canvas=800,600";
+  YurisBacklog::Config cfg;
+  Check(YurisBacklog::Parse(table, &cfg) && cfg.choices && !cfg.on && !cfg.rows, "choices: no dependency on backlog grant");
+  YurisBacklog::Config bad;
+  Check(!YurisBacklog::Parse(table + " choiceTarget=BT.ON", &bad) && !YurisBacklog::Parse(table.substr(0, table.find(" canvas")), &bad),
+        "choices: no duplicate layer, no missing canvas");
+  YurisChoices::Buttons buttons;
+  const char *strings[32] = {};
+  unsigned char slots[48] = {};
+  std::int64_t numbers[32] = {};
+  YurisLogRows::Args args{slots, strings, numbers, 32};
+  auto call = [&](const char *label, const char *key, const char *value, int first, int second, int third, bool enable = true) {
+    memset(slots, 0, sizeof slots);
+    slots[1] = 1; slots[2] = 2; slots[3] = 3; numbers[1] = first; numbers[2] = second; numbers[3] = third;
+    if (key) { slots[21] = 4; strings[4] = key; }
+    if (value) { slots[22] = 5; slots[23] = 5; strings[5] = value; }
+    buttons.Call(cfg, args, 10, label, 932, enable);
+  };
+  const char *tx = "\x82\xb1\x82\xb1", *layer = "ES.SEL.TIP.TX";
+  auto draw = [&](int left, const char *target, const char *shown, bool enable) {
+    call("es.SEL.SET", tx, nullptr, 0, 0, 0, enable);
+    call("es.BT.X.SET", layer, nullptr, 0, 1, left);
+    call("es.BT.Y.SET", layer, nullptr, 0, 1, 156);
+    call("es.FONT.SIZE.SET", nullptr, nullptr, 24, 24, 0);
+    call("es.FONT.XY.SET", nullptr, nullptr, 259, 18, 0);
+    call("es.BT.FONT.DRAW.SET", layer, tx, 0, 1, 0);
+    call("es.BT.NONONO.GET", nullptr, nullptr, 0, 0, 0);
+    call("es.BT.NO.GET", nullptr, nullptr, 0, 0, 0);
+    call("es.FONT.DRAW.SET", target, shown, 0, 0, 0);
+    call("es._txsize", nullptr, nullptr, 0, 0, 0);
+  };
+  Logs.clear();
+  auto glyph = [&](const char *run) { return buttons.Glyph((const unsigned char *)run); };
+  draw(107, "BT.OFF15101", tx, false);
+  Check(!glyph(tx), "choices: disabled");
+  draw(107, "BT.OFF15101", "other", true);
+  Check(!glyph(tx), "choices: disagreeing label");
+  draw(107, "BT.OFFNOTABUTTON", tx, true);
+  Check(!glyph(tx), "choices: not the button surface");
+  draw(600, "BT.OFF15101", tx, true);
+  Check(!glyph(tx), "choices: off screen");
+  draw(107, "BT.OFF15101", tx, true);
+  Check(!glyph(tx + 2) && !glyph(tx) && Logs.empty(), "choices: a suffix cannot start a run, no premature events");
+  draw(107, "BT.OFF15101", tx, true);
+  bool blank = true;
+  for (int i = 0; i < 5; ++i) blank = blank && glyph(tx) && glyph(tx + 2);
+  Check(blank && Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_TEXT engine=yuris ev=text role=choice id=sel1 x=366 y=174 size=24 canvas=800x600 hidden=1 text=\xe3\x81\x93\xe3\x81\x93",
+        "choices: five passes, one row, canvas origin plus text cursor");
+  call("ES.SEL.BTLOOP", nullptr, nullptr, 0, 0, 0);
+  Check(!glyph(tx) && Logs.size() == 1, "choices: another call cannot inherit the draw");
+  buttons.Visible(false); buttons.Visible(true);
+  Check(Logs.size() == 3 && Logs[1].find("ev=gone id=sel1") != std::string::npos && Logs[2] == Logs[0],
+        "choices: history suspends and restores the same button");
+  Logs.clear();
+  call("ES.SEL.QUIT", nullptr, nullptr, 0, 0, 0);
+  buttons.Close();
+  Check(Logs.size() == 1 && Logs[0] == "ToMe_ENGINE_TEXT engine=yuris ev=gone id=sel1", "choices: quit clears once");
+  Logs.clear();
+}
+
+static void BacklogRows() {
+  const std::string table = "#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END logCg=1 logLayer=LOGTX logDraw=ES.LOG.DRAW logReady=ES.LOG.LOOP canvas=800,600";
+  YurisBacklog::Config c;
+  Check(YurisBacklog::Parse(table, &c) && c.rows, "backlog rows: complete ERIS version layout");
+  for (const char *tail : {"", " canvas=800,600", " logCg=0", " logDraw=es.LOG.LOOP"}) {
+    YurisBacklog::Config bad;
+    std::string line = *tail ? table + tail : table.substr(0, table.find(" canvas="));
+    Check(YurisBacklog::Parse(line, &bad) && !bad.rows, "backlog rows: missing or conflicting data keeps only page events");
+  }
+  unsigned char slots[64] = {};
+  const char *s[32] = {};
+  std::int64_t numbers[32] = {};
+  YurisLogRows::Args args{slots, s, numbers, 32};
+  YurisLogRows::Page page;
+  page.Open(c, 932); Logs.clear();
+  auto cg = [&](const char *name, int y, bool create) {
+    memset(slots, 0, sizeof slots); slots[0] = 1; s[1] = name;
+    slots[4] = 4; numbers[4] = y;
+    if (create) {
+      slots[3] = 3; numbers[3] = 120; slots[5] = 5; numbers[5] = 510; slots[6] = 6; numbers[6] = 105;
+    }
+    page.Cg(args);
+  };
+  auto call = [&](const char *name, int a = 0, int b = 0, bool hide = true) {
+    memset(slots, 0, sizeof slots); slots[1] = 2; numbers[2] = a; slots[2] = 3; numbers[3] = b;
+    page.Call(args, 10, name, hide);
+  };
+  const char *letter = "\x82\xb1";
+  auto font = [&](const char *layer, int x, int y, bool hide = true) {
+    call("es.FONT.SIZE.SET", 17, 17); call("es.FONT.XY.SET", x, y);
+    memset(slots, 0, sizeof slots); slots[21] = 1; slots[22] = 2; s[1] = layer; s[2] = letter;
+    page.Call(args, 10, "es.FONT.DRAW.SET", hide);
+    call("es.GAIJI.MARK.SEARCH"); call("es._txsize");
+  };
+  auto glyph = [&]() { return page.Glyph((const unsigned char *)letter); };
+  cg("LOGTX2", 142, true); call("es.LOG.DRAW", 2);
+  font("LOGTX2", 3, 26, false);
+  Check(!glyph(), "backlog rows: read-only keeps every glyph");
+  font("LOGTX3", 3, 26);
+  Check(!glyph(), "backlog rows: wrong layer stays visible");
+  font("LOGTX2", 505, 26);
+  Check(!glyph(), "backlog rows: text outside the measured layer stays visible");
+  font("LOGTX2", 3, 26); call("es.SND");
+  Check(!glyph(), "backlog rows: another call cancels the pending target");
+  font("LOGTX2", 3, 26);
+  Check(!page.Glyph((const unsigned char *)"\x82\xcd") && !glyph(), "backlog rows: a different glyph cancels the target");
+  bool hidden = true;
+  for (int x : {3, 21}) {
+    font("LOGTX2", x, 26);
+    for (int i = 0; i < 5; ++i) {
+      call("es._txcolor");
+      const unsigned char *blank = glyph();
+      hidden &= blank && !strcmp((const char *)blank, "\x81\x40");
+    }
+  }
+  font("LOGTX2", 3, 45); hidden &= glyph() != nullptr;
+  call("es.LOG.LOOP"); call("es.LOG.LOOP");
+  Check(hidden && Logs.size() == 2 && Logs[0] == "ToMe_ENGINE_TEXT engine=yuris ev=text role=log id=log0 x=123 y=168 size=18 canvas=800x600 hidden=1 text=ここ" &&
+        Logs[1].find("id=log1 x=123 y=187 ") != std::string::npos, "backlog rows: two lines, five passes per character collapsed, no duplicate refresh");
+  Logs.clear(); cg("LOGTX2", 298, false); call("es.LOG.LOOP");
+  Check(Logs.size() == 2 && Logs[0].find(" x=123 y=324 ") != std::string::npos, "backlog rows: scroll moves the old text without another font draw");
+  Logs.clear(); cg("LOGTX2", -10000, false); call("es.LOG.LOOP");
+  Check(Logs.size() == 2 && Logs[1] == "ToMe_ENGINE_TEXT engine=yuris ev=gone id=log0", "backlog rows: the two offscreen lines disappear");
+  Logs.clear(); cg("LOGTX2", 142, false); call("es.LOG.DRAW", 2); font("LOGTX2", 3, 7); glyph();
+  call("es.LOG.LOOP"); page.Close();
+  Check(Logs.size() == 2 && Logs[0].find(" y=149 ") != std::string::npos && Logs[1].find("ev=gone") != std::string::npos && !glyph(),
+        "backlog rows: a recycled layer loses its old lines and exit clears the replacement");
+}
+
 int main() {
+  SelectionRows();
+  BacklogRows();
   for (const auto &s : YurisMessageSnippets) {
     Image im = Build(s); YurisMessageSig::Hit h{};
     Signature(s, im, &h);
@@ -270,6 +416,10 @@ int main() {
   // the control file: only a complete first "#cfg" line with exactly yurisMessage=1 switches the hook on
   auto control = [](const std::wstring &text, bool bom) { std::string raw; if (bom) raw += "\xff\xfe"; raw.append((const char *)text.data(), text.size() * 2); return YurisMessage::ParseControl((const unsigned char *)raw.data(), raw.size()); };
   Check(control(L"#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n", true), "control: yurisMessage=1 switches it on");
+  Check(control(L"#cfg yurisName=1\n", true) && control(L"#cfg yurisChoice=1\n", true) &&
+        !control(L"#cfg yurisChoice=1 yurisChoice=0\n", true) && !control(L"#cfg yurisKeep=1\n", true), "control: independent name and choice, keep is no grant");
+  Check(control(L"#cfg yurisBacklog=1 yurisLogHide=1\r\n", true) && !control(L"#cfg yurisLogHide=1\r\n", true) &&
+        !control(L"#cfg yurisBacklog=1 yurisBacklog=1\r\n", true), "control: standalone backlog grant, no implicit grant from hide");
   Check(control(L"#cfg yurisMessage=1\n", false), "control: without a byte order mark");
   Check(!control(L"#cfg roles=1 embed=0 zh=1\r\n", true), "control: roles alone does not");
   Check(!control(L"#cfg yurisMessage=0\r\n", true) && !control(L"#cfg yurisMessage=10\r\n", true), "control: only the exact token");
@@ -322,6 +472,20 @@ int main() {
     types[29] = 3; Logs.clear(); YurisMessage::Covered = 0;
     YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
     Check(types[29] == 3 && Logs.empty(), "name plate: a line that is not covered (passed through) keeps the game's plate");
+    YurisMessage::Plate.separate = true;
+    YurisMessage::Covered = 1;
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 3 && Logs.empty(), "name plate: separate plate does not follow dialogue");
+    YurisMessage::Covered = 0; YurisMessage::Roles = YurisMessage::Name | YurisMessage::Keep;
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 3 && Logs.empty(), "name plate: keep source");
+    YurisMessage::Roles = YurisMessage::Name; YurisMessage::CoverName = "mismatch";
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 3 && Logs.empty(), "name plate: file must match speaking character");
+    YurisMessage::CoverName = "\x8d\x73\x90\x6c";
+    YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
+    Check(types[29] == 0 && Logs.size() == 1 && Logs[0] == Row(c, utf8), "name plate: name alone, dialogue visible");
+    types[29] = 3; Logs.clear(); YurisMessage::Roles = YurisMessage::Body;
     YurisMessage::Covered = 1; YurisMessage::Plate = Config();
     YurisMessage::CgText(nullptr, nullptr, nullptr, nullptr);
     Check(types[29] == 3 && Logs.empty(), "name plate: without the version's table nothing is touched");

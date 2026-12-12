@@ -72,6 +72,23 @@ test('a page that starts over without a clear ends its old line first; choices a
  assert.deepEqual(ui,[[3,'choice','C:0','はい','800,400,60,45'],[3,'choice','C:1','いえ','800,500,60,45'],[3,'choice','C:','','0,0,0,0']],'one snapshot (line 3) per choice page, each choice once, emptied at the clear');
 });
 
+test('MAGES system selections keep their boxes and clear as menu, separate from the scenario options',()=>{
+ const {h,events}=native();
+ for(const page of [5,6,7]){
+  const input=['ToMe_DRAWRUN engine=mages ev=add page='+page+' seq=1 role=choice from=0 n=2 scale=1.5 codes='+codes('はい'),
+   box(page,1,0,2,800),'ToMe_DRAWRUN engine=mages ev=clear page='+page+' seq=1'];
+  const live=new D.MagesLive({charset:cs});
+  for(const l of input){h.magesDraw(l);live.feed(l);if(l.includes('DRAWBOX')){
+   const [rec]=D.toChars(live.t,page).map(TP.parseChars);
+   assert.equal(rec.role,page===7?'choice':'menu');
+  }}
+ }
+ const ui=events.filter(e=>e.type==='hookDrawUi');
+ assert.deepEqual(ui.map(e=>[e.role,e.text]),[['menu','はい'],['menu',''],['menu','はい'],['menu',''],['choice','はい'],['choice','']]);
+ assert.ok(ui.every(e=>!e.hidden));assert.deepEqual(ui[0].box,[800,900,60,45]);
+ assert.equal(events.some(e=>e.type==='hookCharRects'),false);
+});
+
 test('canvas placement follows the game\'s presentation: width-fit, centred vertically, stretched to the client',()=>{
  assert.deepEqual(D.viewport({bb:[1920,1080],client:[1920,1080]}),[0,0,1920,1080]);
  assert.deepEqual(D.viewport({bb:[1280,720],client:[1280,720]}),[0,0,1280,720]);

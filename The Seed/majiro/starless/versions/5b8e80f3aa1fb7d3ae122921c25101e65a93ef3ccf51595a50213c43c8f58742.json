@@ -1,0 +1,55 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "5b8e80f3aa1fb7d3ae122921c25101e65a93ef3ccf51595a50213c43c8f58742",
+ "layer": "version",
+ "source": "official",
+ "settings": {
+  "draw": {
+   "engineTable": {
+    "engine": "majiro",
+    "centered": 1,
+    "canvas": [
+     1024,
+     768
+    ],
+    "nameRect": [
+     3,
+     612,
+     188,
+     35,
+     24
+    ],
+    "choiceRect": [
+     0,
+     167,
+     1024,
+     50,
+     22,
+     2
+    ],
+    "choiceInks": [
+     16777215,
+     3120124
+    ],
+    "logRect": [
+     147,
+     34,
+     832,
+     720,
+     24,
+     35
+    ]
+   }
+  }
+ },
+ "exe": "starless体験版２.exe",
+ "engine": "majiro",
+ "issuedAt": "",
+ "prints": {
+  "exe": "5b8e80f3aa1fb7d3ae122921c25101e65a93ef3ccf51595a50213c43c8f58742",
+  "head": "f3cd2378115cd5b9f379a473983fc5e4195fd098d862c0b57db37ba2f6e1d964",
+  "pe": "0.0.0.0@4d8db9ed"
+ },
+ "rev": 1
+}

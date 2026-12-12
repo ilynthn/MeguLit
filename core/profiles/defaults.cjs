@@ -303,7 +303,10 @@ module.exports={
      speaker's name row into the message window (0x2154) is handed blanks while the dialogue line is hidden, and the row is said
      with its place so the reader draws the name there (core/engine-text-rows.cjs). Only where the build's command table is
      recognised. false = the kernel: only the dialogue stream is written back, the name is drawn by the game */
-  cmvsMessage:false,
+  cmvsMessage:false, // legacy combined name and choice permission
+  cmvsName:false,
+  cmvsChoice:false,
+  cmvsBacklog:false, // a script's measured text object in the game's history page
   /* with cmvsMessage: the script text object (0-11) this game's choice routine draws its option labels on; those rows are handed
      blanks the same way and go to the reader's choice layer. null = none: the labels are drawn by the game */
   cmvsChoiceText:null,
@@ -312,6 +315,10 @@ module.exports={
      before its glyph cache. Only where the build's opcode table is recognised. false = the kernel: the GDI layer hides what
      reaches TextOutA, a character the engine already cached stays on the page */
   majiroMessage:false,
+  // Old Majiro script events + measured surfaces in the version table.
+  majiroName:false,
+  majiroChoice:false,
+  majiroBacklog:false,
   fvpInput:false,
   minoriInput:false,
   spikechunsoftInput:false,
@@ -327,12 +334,21 @@ module.exports={
      which component is the name plate: native/megulithook/UnityRoles.h). Only while the user's 名字牌也换成 MeguLit 的字 is on
      (core/name-plate.cjs turns it off otherwise). false = the kernel: the game's name plate stays as the game draws it */
   unityNameHide:false,
+  // The emulator's user layer is shared by all its games. Only the named
+  // titles and the layouts confirmed at runtime can use these switches.
+  yuzuTextTitles:[],
+  yuzuNameTitles:[],
+  yuzuChoiceTitles:[],
   unityChoiceHide:false,
   unityBacklog:false,
   /* 2026-12-08 (owner: nothing of the game's own text in the dialogue box): the engine layer hides the speaker's name plate
      text too and reports it as role=name hidden=1; the reader draws the name at its place (look-ups, the game's colour).
      KiriKiri: native/krkrtext/script.inc, control file '#hidename'. false = the kernel: the game keeps drawing the name */
   hideNames:false,
+  // TextRender layers made entirely of KAG link labels, with one hit region per glyph.
+  krkrLinkHide:false,
+  // ExtendedHistoryLayer only. The legacy backlogSignal permission alone never changes opacity.
+  krkrBacklog:false,
   /* 2026-12-08 the backlog channel (docs/hide-layers.md「Backlog channel」): the engine layer says when the game's own backlog page is up
      (ToMe_ENGINE_LOG ev=open / close) so the reader's line goes away under it. KiriKiri: KAG's historyShowing, control file '#backlog'.
      false = the kernel: no signal, the text LOG guess alone */
@@ -342,6 +358,10 @@ module.exports={
      list) and report their characters' boxes; the reader draws them in place (core/web-ui-text.cjs). The click areas stay the
      game's own. false = the kernel: names and choices stay the game's, annotated beside */
   webUiHide:false,
+  // Independent permissions for web engines. webUiHide remains the combined legacy grant.
+  webNameHide:false,
+  webChoiceHide:false,
+  rpgmBacklog:false,
   tyranoBacklog:false,
   /* 2026-12-08 (YU-RIS, every build whose WORD and RETURNCODE handlers are found: 0.450 / 0.474 / 0.500 seen): the dialogue is read
      and written back where the script ends a message (the RETURNCODE instruction), and the engine's own WORD code rebuilds the
@@ -349,12 +369,20 @@ module.exports={
      backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
      EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
   yurisMessage:false,
+  // ERIS picture name plate and SET button labels each need a known version layout.
+  yurisName:false,yurisChoice:false,
+  // ERIS log layers only, with the version's canvas, layer and label table. Does not grant dialogue write-back.
+  yurisBacklog:false,
+  realliveBacklog:false,
   /* 2026-12-08 (NScripter, the original nscr.exe builds: うみねこのなく頃に（海猫鸣泣之时）, ほたるゆき -SnowSky Edition-): the dialogue is
      read where the interpreter shows one piece of a text line, and a line MeguLit hides is not drawn at that source: the
      routine's glyph draws get a TextOutA that draws nothing, while the piece, its click waits and the log stay the game's own
      (native/megulithook/NScripterText.h, control file '#cfg ... nscripterText=1'; the routine is found by its structure, a
      build without it is left alone). false = the kernel: the generic text hooks and the Windows glyph hide as before */
-  nscripterText:false,
+  nscripterText:false, // legacy grant for both the dialogue and standard select menus
+  nscripterBody:false,
+  nscripterChoice:false,
+  nscripterBacklog:false, // a measured logsp sprite, independent of dialogue and choices
   /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
      (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the
@@ -362,6 +390,9 @@ module.exports={
      text untouched) and reported with a box per character, so the reader draws them in place. false = only the dialogue line
      is hidden; names, captions and history are the game's own */
   embedAll:false,
+  renpyNameHide:false,
+  renpyChoiceHide:false,
+  renpyBacklog:false,
   /* 2026-12-08 (owner: 对话框里不要任何游戏原文; SiglusEngine first, docs/engine-siglus-embed.md) the roles whose original the engine
      layer leaves undrawn at the engine's own glyph function while MeguLit hides the game's text, a bit each: 1 line, 2 name,
      4 choice, 8 system (the backlog page). The layout the engine did stays the original's (pen positions, wrapping, its own

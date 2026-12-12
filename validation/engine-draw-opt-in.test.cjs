@@ -63,8 +63,10 @@ for(const file of RUNTIMES){
     assert.equal([...src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*hide\s*\)/g)].length,1,'HideMask takes the control value in one place');
     for(const m2 of src.matchAll(/InterlockedExchange\s*\(\s*&HideMask\s*,\s*([^)]+)\)/g))assert.ok(['hide','0'].includes(m2[1].trim()),'HideMask is only ever the control value or 0');
     continue;}
-   /* RealliveDraw.h (2026-12-08): the same two grants, both from one ParseControl() of the #cfg line just read */
-   if(file==='RealliveDraw.h'&&/\(\s*roles\s*\|\|\s*hide\s*\)\s*&&\s*Install\s*\(\s*\)/.test(line)){
+   /* RealliveDraw.h: the extra backlog grant needs a matching layout too. */
+   if(file==='RealliveDraw.h'&&/\(\s*roles\s*\|\|\s*hide\s*\|\|\s*rows\s*\)\s*&&\s*Install\s*\(\s*\)/.test(line)){
+    assert.match(src,/bool rows = ok && \(c\.log \|\| \(hide & 3\)\) && c\.table && c\.layout\.matches\(Sig, \(DWORD\)ImageBase\);/);
+    assert.match(raw,/!memcmp\(t, "realliveLogHide=", 16\)[^]*?size != 17[^]*?c\.log = t\[16\] == '1';/);
     assert.match(raw,/bool\s+ok\s*=\s*LoadControl\s*\(\s*c\s*\)\s*;\s*bool\s+roles\s*=\s*ok\s*&&\s*c\.roles\s*;\s*LONG\s+hide\s*=\s*ok\s*\?\s*c\.hide\s*:\s*0\s*;/,'roles and hide both come from the control file just read');
     assert.match(raw,/c\.roles\s*=\s*size\s*==\s*7\s*&&\s*t\[6\]\s*==\s*'1'/,'roles is the complete token roles=1');
     assert.match(raw,/if\s*\(\s*m\s*>\s*15\s*\)\s*return\s+false\s*;\s*c\.hide\s*=\s*m\s*;/,'srcHide is 0..15, else the line is refused');

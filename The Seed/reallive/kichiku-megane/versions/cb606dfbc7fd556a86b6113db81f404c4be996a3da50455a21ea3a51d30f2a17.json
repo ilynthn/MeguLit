@@ -16,7 +16,41 @@
    "minoriInput": false,
    "spikechunsoftInput": false,
    "kemcoSprites": false,
-   "viaRoles": []
+   "viaRoles": [],
+   "engineTable": {
+    "engine": "reallive",
+    "canvas": [
+     800,
+     600
+    ],
+    "textBox": [
+     87,
+     452,
+     656,
+     107,
+     24,
+     10,
+     35
+    ],
+    "nameBox": [
+     40,
+     401,
+     62,
+     38,
+     24,
+     110
+    ],
+    "ink": [
+     3737720,
+     3738736,
+     3738740
+    ],
+    "sites": [
+     1140080,
+     156833,
+     156909
+    ]
+   }
   }
  },
  "exe": "RealLive.exe",
@@ -28,5 +62,5 @@
   "head": "90f378f8e94f519d27fab6b7b11525c3d02c6726f1a4e95cb9e533c3e0b987b5",
   "pe": "1.4.8.8@46831c56"
  },
- "rev": 1
+ "rev": 2
 }

@@ -76,6 +76,7 @@ def _megulit_renpy_main():
             self.full, self.said, self.names, self.log_keys, self.log_sig = False, set(), set(), set(), None
             self.recent, self.who_widget, self.refresh_full, self.key_memo = {}, None, False, {}
             self.log_up, self.log_rows = False, None
+            self.hide_name, self.hide_choice, self.on_history = False, False, False
             if self.sink is None:
                 t = threading.Thread(target=self.writer, name='MeguLitRenpy')
                 t.daemon = True
@@ -145,7 +146,7 @@ def _megulit_renpy_main():
             if data == self.ctl_raw:
                 return
             self.ctl_raw = data
-            cfg = {'roles': 0, 'embedAll': 0}
+            cfg = {'roles': 0, 'embedAll': 0, 'renpyNameHide': 0, 'renpyChoiceHide': 0, 'renpyBacklog': 0}
             try:
                 if data[:2] == b'\xff\xfe':
                     text = data[2:].decode('utf-16le')
@@ -169,6 +170,13 @@ def _megulit_renpy_main():
                     seen.add(key)
                     if key in cfg:
                         cfg[key] = int(match.group(2))
+                for line in text[first + 1:].splitlines():
+                    if line.startswith(u'#table renpy '):
+                        for field in line.split()[2:]:
+                            match = re.match(u'^historyScreen=([A-Za-z_][A-Za-z_0-9]{0,63})$', field)
+                            if match:
+                                cfg['historyScreen'] = match.group(1)
+                        break
             except Exception:
                 cfg = {'roles': 0, 'embedAll': 0}
             if self.cfg.get('roles') and not cfg.get('roles'):
@@ -224,16 +232,20 @@ def _megulit_renpy_main():
                 return u.get('u_renpy_alpha', 1.0) == 0.0
             return True
 
+        def cached_alpha(self, r, alpha):
+            # Only for renders we hid. A cached GL2 render already has the alpha shader.
+            r.alpha = alpha
+            u = getattr(r, 'uniforms', None)
+            if u and 'u_renpy_alpha' in u:
+                u['u_renpy_alpha'] = alpha
+                u['u_renpy_over'] = alpha
+
         def unhide(self):
             # MeguLit stopped asking (or went away): every Render drawn invisible is visible again, at once
             items, self.hidden = self.hidden, []
             for d, r in items:
                 try:
-                    r.alpha = 1.0
-                    u = getattr(r, 'uniforms', None)
-                    if u and 'u_renpy_alpha' in u:
-                        u['u_renpy_alpha'] = 1.0
-                        u['u_renpy_over'] = 1.0
+                    self.cached_alpha(r, 1.0)
                 except Exception:
                     pass
                 self.redraw(d)
@@ -518,31 +530,12 @@ def _megulit_renpy_main():
                 self.set_status('ok miss line=%d' % c['line'])
                 return
             loose = []
-            stack, seen = [(rv, 0.0, 0.0, None)], 0
-            while stack:
-                node, x, y, rev = stack.pop()
-                seen += 1
-                if seen > 20000:
-                    break
-                r = getattr(node, 'reverse', None)
-                if r is not None and r is not self.identity:
-                    rev = r if rev is None else rev * r
-                for d in (getattr(node, 'render_of', None) or ()):
-                    if isinstance(d, self.Text):
-                        if self.matches(d, c):
-                            if self.report(d, c, x, y, rev):
-                                return
-                        else:
-                            loose.append((d, x, y, rev))
-                kids = getattr(node, 'children', None) or ()
-                for e in reversed(kids):
-                    child = e[0]
-                    if not isinstance(child, self.Render):
-                        continue
-                    xo, yo = e[1], e[2]
-                    if rev is not None:
-                        xo, yo = rev.transform(xo, yo)
-                    stack.append((child, x + xo, y + yo, rev))
+            for d, x, y, rev in self.walk(rv):
+                if self.matches(d, c):
+                    if self.report(d, c, x, y, rev):
+                        return
+                else:
+                    loose.append((d, x, y, rev))
             # No Text holds the string as given (a screen that rebuilt it): compare what is drawn, ruby left out.
             flat = self.flat_wanted(c)
             for d, x, y, rev in loose[:64]:
@@ -675,25 +668,45 @@ def _megulit_renpy_main():
         # ---- engine-draw: roles ----------------------------------------------------------------------------------------
         def walk(self, rv, actions=False, clips=False):
             # clips: also the screen area a Text is cut to (a viewport's clipping Render, the history screen scrolled)
+            placed = set()
             stack, seen = [(rv, 0.0, 0.0, None, None, None)], 0
             while stack:
                 node, x, y, rev, action, clip = stack.pop()
                 seen += 1
                 if seen > 20000:
                     return
+                parent = rev
                 r = getattr(node, 'reverse', None)
                 if r is not None and r is not self.identity:
                     rev = r if rev is None else rev * r
-                if clips and getattr(node, 'clipping', False) and rev is None:
+                if clips and getattr(node, 'clipping', False):
                     w, h = getattr(node, 'width', 0) or 0, getattr(node, 'height', 0) or 0
-                    box = (x, y, x + w, y + h)
+                    if rev is None:
+                        box = (x, y, x + w, y + h)
+                    else:
+                        corners = [rev.transform(dx, dy) for dx in (0, w) for dy in (0, h)]
+                        xs, ys = zip(*corners)
+                        box = (x + min(xs), y + min(ys), x + max(xs), y + max(ys))
                     clip = box if clip is None else (max(clip[0], box[0]), max(clip[1], box[1]), min(clip[2], box[2]), min(clip[3], box[3]))
                 for d in (getattr(node, 'render_of', None) or ()):
                     button = getattr(sys.modules.get('renpy.display.behavior'), 'Button', None)
                     if actions and button is not None and isinstance(d, button):
                         action = getattr(d, 'action', None)
                     if isinstance(d, self.Text):
-                        yield (d, x, y, rev, action) if actions else (d, x, y, rev, clip) if clips else (d, x, y, rev)
+                        # The outer render is in virtual coordinates (rows already uses unscale_pair).
+                        # At high DPI the drawable child can report this same Text at the same origin again.
+                        at = (id(d), x, y)
+                        if at in placed:
+                            continue
+                        placed.add(at)
+                        # Text.render may attach Layout.reverse to its own render. Do not apply it
+                        # twice, but preserve the parent transform (e.g. a zoomed viewport).
+                        transform = rev
+                        if r is not None and r is not self.identity:
+                            layout = getattr(d, 'get_layout', lambda: None)()
+                            if getattr(layout, 'reverse', None) is r and getattr(layout, 'unscale_pair', None):
+                                transform = parent
+                        yield (d, x, y, transform, action) if actions else (d, x, y, transform, clip) if clips else (d, x, y, transform)
                 for e in reversed(getattr(node, 'children', None) or ()):
                     child = e[0]
                     if not isinstance(child, self.Render):
@@ -732,16 +745,26 @@ def _megulit_renpy_main():
 
         def char_rows(self, d, x, y, rev, clip=None):
             # embedAll: the rows of a Text drawn at alpha 0, one box per character (ruby left out), the rows outside clip left out
+            layout = self.rows(d)
+            if not layout:
+                return None
             out = []
-            for top_y, chars, xs, h, ws in self.rows(d) or ():
+            for top_y, chars, xs, h, ws in layout:
                 rects = []
                 for gx, gw in zip(xs, ws):
                     px, py = (rev.transform(gx, top_y) if rev is not None else (gx, top_y))
                     qx, qy = (rev.transform(gx + gw, top_y + h) if rev is not None else (gx + gw, top_y + h))
                     rects.append((x + min(px, qx), y + min(py, qy), abs(qx - px), abs(qy - py)))
-                mid = rects[0][1] + rects[0][3] / 2.0
-                if clip is not None and not (clip[1] <= mid < clip[3]):
-                    continue
+                if not rects or len(rects) != len(chars):
+                    return None
+                if clip is not None:
+                    if all(px + gw <= clip[0] or py + gh <= clip[1] or px >= clip[2] or py >= clip[3]
+                           for px, py, gw, gh in rects):
+                        continue
+                    if any(px < clip[0] or py < clip[1] or px + gw > clip[2] or py + gh > clip[3]
+                           for px, py, gw, gh in rects):
+                        # Alpha belongs to the whole Text. Let Ren'Py clip it, including any other lines.
+                        return None
                 out.append((u''.join(chars), rects))
             return out
 
@@ -761,7 +784,7 @@ def _megulit_renpy_main():
             self.ui_send(role, uid, (0, 0, 0, 0), '', self.ui)
 
         def draw_roles(self, rv):
-            if not self.cfg.get('roles') and not self.full:
+            if not self.cfg.get('roles') and not self.hide_name:
                 return
             c = self.cur
             if c is not None and not c.get('who') and not c['who_sent']:
@@ -775,7 +798,7 @@ def _megulit_renpy_main():
                 who = get_widget('say', 'who') if get_widget else None
                 for d, x, y, rev in self.walk(rv):
                     if d is who and d is not c['d']:
-                        if self.full:
+                        if self.hide_name:
                             # embedAll: the name is drawn at alpha 0, the reader draws it in its place
                             rows = self.char_rows(d, x, y, rev)
                             if rows:
@@ -817,7 +840,7 @@ def _megulit_renpy_main():
                     for i, cap in enumerate(m['caps']):
                         if not found.get(i):
                             continue
-                        if self.full:
+                        if self.hide_choice:
                             # embedAll: the caption is drawn at alpha 0, the reader draws it in its place
                             rows = self.char_rows(*found[i])
                             if rows:
@@ -885,21 +908,31 @@ def _megulit_renpy_main():
         def hides(self, d):
             # Called before Ren'Py lays the Text out while MeguLit hides the game's text: True = draw it at alpha 0.
             # The sentence on screen always; with embedAll also its name, the menu captions and the history rows.
+            if self.on_history:
+                return self.key_of(d) in self.log_keys
             for c in self.page:
                 if c['d'] is d or (c['d'] is None and self.matches(d, c)):
                     return True
             if not self.full:
                 return False
             key = self.key_of(d)
-            return bool(key) and self.kind_of(d, self.text_of(d), key) is not None
+            kind = self.kind_of(d, self.text_of(d), key) if key else None
+            if self.cfg.get('embedAll'):
+                return kind is not None
+            if kind == 'name':
+                return self.hide_name and d is self.who_widget
+            if kind == 'choice':
+                return self.hide_choice
+            return False
 
         def scan_log(self):
             # the history screen shows store._history_list: the keys of its lines and names
             lst = getattr(sys.modules.get('store'), '_history_list', None)
             if not lst:
+                self.log_keys, self.log_sig = set(), None
                 return
             try:
-                sig = (len(lst), id(lst[-1]))
+                sig = (id(lst), len(lst), id(lst[-1]))
             except Exception:
                 return
             if sig == self.log_sig:
@@ -911,15 +944,24 @@ def _megulit_renpy_main():
                 if isinstance(what, text_types) and what:
                     keys.add(self.key_str(what))
                 if isinstance(who, text_types) and who:
-                    self.names.add(self.key_str(who))
+                    keys.add(self.key_str(who))
             keys.discard(u'')
-            self.names.discard(u'')
             self.log_keys = keys
 
         def full_frame(self):
-            full = bool(self.cfg.get('embedAll') and self.want)
-            if full != self.full:
+            legacy = self.cfg.get('embedAll')
+            name = bool(self.want and (legacy or self.cfg.get('renpyNameHide')))
+            choice = bool(self.want and (legacy or self.cfg.get('renpyChoiceHide')))
+            history = False
+            screens = sys.modules.get('renpy.display.screen')
+            get_screen = getattr(screens, 'get_screen', None)
+            if self.want and (legacy or self.cfg.get('renpyBacklog')) and get_screen:
+                history = get_screen(self.cfg.get('historyScreen', 'history')) is not None
+            full = name or choice or history
+            if (name, choice, history) != (self.hide_name, self.hide_choice, self.on_history):
+                self.hide_name, self.hide_choice, self.on_history = name, choice, history
                 self.full = full
+                self.unhide()
                 # the name, the captions and the history rows go out again, drawn by the game or by the reader
                 if self.name_visible:
                     self.ui_empty('name', 'N:')
@@ -934,15 +976,14 @@ def _megulit_renpy_main():
                     self.refresh_full = True
                 else:
                     self.draw_log(None)
-                    self.unhide()
             if not full:
                 return
-            screens = sys.modules.get('renpy.display.screen')
             try:
                 self.who_widget = screens.get_widget('say', 'who')
             except Exception:
                 self.who_widget = None
-            self.scan_log()
+            if history or legacy:
+                self.scan_log()
             if self.refresh_full:
                 self.refresh_full = False
                 for d in list(self.recent.values()):
@@ -951,9 +992,7 @@ def _megulit_renpy_main():
         def draw_log(self, rv):
             # embedAll: while the history screen is up its rows are drawn at alpha 0 and reported as one snapshot (the reader
             # draws each row in its place); ToMe_ENGINE_LOG moves the reader's own line out of the way
-            screens = sys.modules.get('renpy.display.screen')
-            get_screen = getattr(screens, 'get_screen', None)
-            up = bool(self.full and rv is not None and get_screen is not None and get_screen('history') is not None)
+            up = self.on_history and rv is not None
             if up != self.log_up:
                 self.log_up = up
                 self.send('ToMe_ENGINE_LOG engine=renpy ev=%s' % ('open' if up else 'close'))
@@ -963,17 +1002,31 @@ def _megulit_renpy_main():
             if not up:
                 return
             cur = self.cur['d'] if self.cur is not None else None
-            rows = []
+            candidates, native = [], set()
             for d, x, y, rev, clip in self.walk(rv, clips=True):
                 if d is cur or d is self.who_widget:
                     continue
                 key = self.key_of(d)
-                if key and self.kind_of(d, self.text_of(d), key) is not None:
+                if key and key in self.log_keys:
                     got = self.char_rows(d, x, y, rev, clip)
-                    if got:
-                        rows.append(got)
-                if len(rows) >= 64:
-                    break
+                    if got is None or (got and len(candidates) >= 64):
+                        native.add(id(d))
+                    elif got:
+                        candidates.append((id(d), got))
+            # The same Text can be placed more than once. One partial placement keeps all of it
+            # native. Update cached renders before returning the frame, even on an unchanged snapshot.
+            replace = set(k for k, _ in candidates) - native
+            hidden = set()
+            for d, r in self.hidden:
+                k = id(d)
+                if k in native:
+                    self.cached_alpha(r, 1.0)
+                elif k in replace:
+                    if not self.is_invisible(r):
+                        self.cached_alpha(r, 0.0)
+                    if self.is_invisible(r):
+                        hidden.add(k)
+            rows = [got for k, got in candidates if k in hidden]
             if rows == self.log_rows:
                 return
             self.log_rows = rows

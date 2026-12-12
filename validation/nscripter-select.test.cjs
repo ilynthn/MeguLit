@@ -72,11 +72,12 @@ test('签名：两个构建的选项例程各找到一处，格子换算的全�
 
 test('原生：只在阅读层隐藏时留空，留空的是等长全角空白；行用不分引擎的 ToMe_ENGINE_TEXT', ()=>{
  const src=read('native/megulithook/NScripterText.h'),bridge=read('native/HookBridge.cs');
- assert.match(src,/m\.hide = InterlockedCompareExchange\(&SourceHide, 0, 0\) != 0;/);
+ assert.match(src,/const bool hide = InterlockedCompareExchange\(&ChoiceOn, 0, 0\) && InterlockedCompareExchange\(&SourceHide, 0, 0\);/);
+ assert.match(src,/if \(!NScripterTextSig::WholeCells\(texts\[i\], len\)\) return;/);
  assert.match(src,/m\.blank\[i\]\[k\] = \(char\)0x81; m\.blank\[i\]\[k \+ 1\] = \(char\)0x40;/);
  assert.match(src,/if \(!len \|\| len > MaxOption \|\| \(len & 1\)\) return;/,'an option that is not two-byte characters is left to the game');
  assert.match(src,/if \(from < C\.select \|\| from >= C\.selectEnd\) return;/,'only the choice routine\'s own calls of cell');
- assert.match(src,/if \(M\.hide\) s->stack\[1\] = \(uintptr_t\)M\.blank\[i\];/);
+ assert.match(src,/if \(hide\) s->stack\[1\] = \(uintptr_t\)M\.blank\[i\];/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld\.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s"/);
  assert.match(src,/"ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld\.%d"/);
  assert.match(src,/HasChoice = NewHook\(cell, "NScripterCell"\) && NewHook\(select, "NScripterSelect"\);/);

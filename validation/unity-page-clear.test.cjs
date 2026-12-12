@@ -64,7 +64,12 @@ class CanvasRenderer : Renderer {
  public float GetAlpha() { return alpha; }
  public void SetAlpha(float value) { alpha = value; }
 }
+class Transform {
+ public Transform parent;
+ public bool IsChildOf(Transform root) { return parent == root; }
+}
 class Component {
+ public Transform transform = new Transform();
  public MeshRenderer Renderer = new MeshRenderer();
  public string text { get; set; }
  public int GetInstanceID() { return Renderer.GetInstanceID(); }
@@ -76,6 +81,22 @@ class Component {
 }
 class TextArea : Component {}
 class MenuText : Component {}
+class Behaviour : Component { public bool isActiveAndEnabled = true; }
+namespace UnityEngine.Events {
+ class UnityEventBase {
+  public Component[] targets;
+  public string[] methods;
+  public int GetPersistentEventCount() { return targets.Length; }
+  public string GetPersistentMethodName(int i) { return methods[i]; }
+  public Component GetPersistentTarget(int i) { return targets[i]; }
+ }
+}
+namespace Naninovel.UI {
+ class BacklogMessageUI : Behaviour {
+  public UnityEngine.Events.UnityEventBase onMessageChanged, onAuthorChanged;
+  public Component _authorLabel;
+ }
+}
 class UnityException : Exception {}
 class GameObject {
  public static Component Body;
@@ -134,6 +155,23 @@ class H {
   if (body.text != RenderedText || output.Exists(message => message.Contains(RenderedText))) throw new Exception("hiding must preserve the displayed language without publishing it");
  }
  void Run() {
+  var row = new Naninovel.UI.BacklogMessageUI();
+  var caption = new MenuText { text = "昨日" };
+  var speaker = new MenuText { text = "空" };
+  var unrelated = new MenuText { text = "戻る" };
+  var outside = new MenuText { text = "昨日" };
+  caption.transform.parent = speaker.transform.parent = unrelated.transform.parent = row.transform;
+  row.onMessageChanged = new UnityEngine.Events.UnityEventBase {
+   targets = new Component[] { caption, unrelated, outside }, methods = new[] { "set_text", "set_name", "set_text" }
+  };
+  row.onAuthorChanged = new UnityEngine.Events.UnityEventBase { targets = new Component[] { speaker }, methods = new[] { "set_text" } };
+  row._authorLabel = speaker;
+  UnityEngine.Object.Menu = row;
+  FindBacklog();
+  if (backlogLabels.Count != 2 || !backlogLabels.Contains(caption) || !backlogLabels.Contains(speaker))
+   throw new Exception("Naninovel: only the row's own message and author should move to the reader");
+  row.isActiveAndEnabled = false; FindBacklog();
+  if (backlogLabels.Count != 0) throw new Exception("inactive history row survived");
   var body = new TextArea { text = RenderedText };
   var dialogue = body.Renderer;
   var menu = new MenuText { text = wanted };
