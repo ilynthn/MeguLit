@@ -43,6 +43,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
         "catsystem2-text" => megulit_engine::catsystem2::decoded(BufReader::new(std::fs::File::open(input)?))?,
         "shiinario" => megulit_engine::framed_scenes(input,megulit_engine::shiinario::scene)?,
         "bgi" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene)?,
+        "bgi-fields" => megulit_engine::framed_scenes(input,megulit_engine::bgi::scene_fields)?,
         "cmvs" | "cmvs-fields" => megulit_engine::cmvs::parse(
             BufReader::new(std::fs::File::open(input)?),engine=="cmvs-fields")?,
         "softpal" => megulit_engine::framed_scenes(input,megulit_engine::softpal::scene)?,

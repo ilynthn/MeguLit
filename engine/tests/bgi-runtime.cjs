@@ -43,6 +43,160 @@ function verifyMenuTargets(root,data) {
   assert.deepEqual(actual,expected);
 }
 
+// Independently assembled compact VM registrations. A service's argument
+// checks must actually reference the right labels, not just share their pool.
+function programs(services, fault='') {
+  const {sjis,u16,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  const bytes=[], refs=[], labels=new Map(), strings=new Map();
+  function rel(op,key){refs.push([bytes.length,key]);bytes.push(op,0,0);}
+  function literal(s){strings.set(s,sjis(s+'\0'));rel(5,s);}
+  bytes.push(0x10,0,0,0x20,0x11);
+  for(const id of services){
+    bytes.push(2,...u32(0x600),1,...u16(id),0,2,0x29,0x20);
+    rel(6,id);bytes.push(9,2);
+  }
+  bytes.push(0x17);
+  for(const id of services){
+    const frame=id===0x1a8?16:12, done='end'+id;
+    labels.set(id,bytes.length);
+    bytes.push(0x10,0,frame,0x20,0x11);
+    const args=id===0x1a8?[['チャンネル番号',0,8],null,['ボリューム',0,129]]:
+      id===0x14c?[['フォント番号',0,2],['フォントサイズ',8,201],['フォントの太さ',0,2]]:
+      ['赤','緑','青'].map(c=>['モノローグカラー（'+c+'）',0,256]);
+    for(const [n,arg] of args.entries()){
+      bytes.push(2,...u32(arg?0x100:0x104),8,2,0x16,4,...u16(frame-4*n),10,2);
+    }
+    for(const [n,arg] of args.entries()){
+      if(!arg)continue;
+      const [label,min,limit]=arg;
+      bytes.push(4,...u16(frame-4*n),8,2,0,min,1,...u16(limit));
+      literal(fault==='wrong-label'&&id===0x14c&&n===1?'音量':label);
+      bytes.push(2,...u32(0x108),8,2,0x16);
+      rel(6,fault==='jump'&&id===0x14c&&n===0?id:done);
+      bytes.push(0x15,1);
+    }
+    if(id===0x14e){
+      bytes.push(2,...u32(0x800),2,...u32(0x400),0x20);
+      bytes.push(4,12,0,8,2,0,fault==='order'?8:16,0x29,4,8,0,8,2,0,8,0x29,0x26,4,4,0,8,2,0x26,9,2);
+    }else if(id===0x1a8){
+      bytes.push(4,4,0,4,8,0,8,2,1,128,0,4,12,0,8,2);
+      rel(6,'sub');bytes.push(0x16);rel(6,done);bytes.push(0x15,1);
+      literal(fault==='se'?'data03xxx.arc':'data04xxx.arc');
+      bytes.push(4,12,0,8,2,2,...u32(0x80),8,2,0x16);rel(6,done);bytes.push(0x15,1);
+      for(const offset of [16,12,8])bytes.push(4,offset,0,8,2);
+      rel(6,'sub');bytes.push(0x16);
+    }else bytes.push(0,0);
+    labels.set(done,bytes.length);
+    bytes.push(0,0,0x10,0,frame,0x21,0x11,0x17);
+  }
+  labels.set('sub',bytes.length);bytes.push(0x17);
+  strings.set('フォントサイズ',sjis('フォントサイズ\0'));
+  for(const [key,buf] of strings){labels.set(key,bytes.length);bytes.push(...buf);}
+  const code=Buffer.from(bytes);
+  for(const [at,key] of refs)code.writeInt16LE(labels.get(key)-at,at+1);
+  return Buffer.concat([u32(16),u32(code.length),Buffer.alloc(8),code]);
+}
+
+function archive(entries) {
+  const head=Buffer.alloc(16+32*entries.length);
+  head.write('PackFile    ');head.writeUInt32LE(entries.length,12);
+  let offset=0;
+  for(const [n,[name,bytes]] of entries.entries()){
+    const at=16+32*n;head.write(name,at);head.writeUInt32LE(offset,at+16);
+    head.writeUInt32LE(bytes.length,at+20);offset+=bytes.length;
+  }
+  return Buffer.concat([head,...entries.map(e=>e[1])]);
+}
+
+function fieldScript(){
+  const {sjis,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  const code=[],pool=[],refs=[];
+  function str(s){refs.push(code.length+1);code.push(3,0);pool.push(sjis(s+'\0'));}
+  function message(text,name){
+    code.push(0,1,0,1,0,0);
+    if(name)str(name);else code.push(0,0);
+    str(text);code.push(0x140);
+  }
+  code.push(0,0x56,0,0x34,0,0x12,0x14e, 0,0,0,32,0,1,0x14c);
+  message('<ruby 星,ほし>☆<B><C AAbbCC>星</c></b><cr><t 2><Rひかり>光</r>星');
+  code.push(0,255,0,0,0,255,0x14e);
+  code.push(0,128);str('a01');code.push(0,3,0x1a8);
+  message('「本当？」','？？？');
+  for(const [channel,name] of [[1,'b01'],[3,'c02']]){
+    code.push(0,128);str(name);code.push(0,channel,0x1a8);
+  }
+  message('「一緒に」','二人');
+  code.push(0,128);str('before');code.push(0,4,0x1a8,0,1,0x110);
+  message('別の場面');
+  code.push(0,128);str('bad');code.push(0,8,0x1a8);
+  message('別の声');
+  const head=Buffer.alloc(32);head.write('BurikoCompiledScriptVer1.00');head.writeUInt32LE(4,28);
+  let addr=code.length*4;
+  for(const [n,at] of refs.entries()){code[at]=addr;addr+=pool[n].length;}
+  return Buffer.concat([head,...code.map(u32),...pool]);
+}
+
+async function verifyFields(root) {
+  const bgi=require('../../services/original-engines/bgi.cjs');
+  const {read}=require('../../services/script-model.cjs');
+  const game=path.join(root,'fields'),exe=path.join(game,'BGI.exe'),system=path.join(game,'sysprg.arc');
+  fs.mkdirSync(game);
+  fs.writeFileSync(path.join(game,'data01000.arc'),archive([['scene',fieldScript()]]));
+  const offline=()=>read(root,exe,'bgi')[0].records.filter(r=>r.kind!=='speaker-name');
+  const first=offline()[0];
+  assert.equal(first.text,'☆星光星');
+  assert.deepEqual(first.readings,[{start:1,end:2,reading:'ほし'},{start:2,end:3,reading:'ひかり'},{start:3,end:4,reading:'ほし'}]);
+  assert.deepEqual(first.colors,[{start:1,end:2,color:'#aabbcc'}]);
+  assert.deepEqual(first.effects,[{start:1,end:2,type:'bold',value:'true'}]);
+  assert.deepEqual(first.controls,[{at:2,type:'cursor',value:'left'},{at:2,type:'delay',value:'2'}]);
+  assert.equal(first.size,undefined);
+  assert.equal(first.color,undefined);
+  const live=bgi.semanticScenes(game,root);
+  assert.match(live[0].records[0].text,/^<ruby /);
+  const before=bgi.semanticSources(game,root);
+  const msg=programs([0x14c,0x14e]),snd=programs([0x1a8]);
+  fs.writeFileSync(system,archive([['scrmsg._bp',msg],['scrsnd._bp',snd]]));
+  assert.deepEqual(bgi.semanticSources(game,root),before);
+  assert.deepEqual(bgi.semanticSources(game,root,{fields:true}),[...before,system]);
+  const [narration,spoken,together,separate,bad]=offline();
+  assert.deepEqual([narration.size,narration.color],[32,'#123456']);
+  assert.deepEqual([spoken.speaker,spoken.voice,spoken.voiceOwner,spoken.color,spoken.size],['？？？','a01',undefined,undefined,undefined]);
+  assert.deepEqual(spoken.voiceTracks,[{voice:'a01',channel:3}]);
+  assert.deepEqual(together.voiceTracks,[{voice:'b01',channel:1},{voice:'c02',channel:3}]);
+  for(const row of [together,separate,bad])assert.equal(row.voice,undefined);
+  assert.equal(separate.voiceTracks,undefined);
+  assert.equal(bad.voiceTracks,undefined);
+  assert.deepEqual(bgi.semanticScenes(game,root),live);
+  const hook=new HookNative({native:path.join(root,'native'),hook:root,logs:root},()=>{},()=>{});
+  clearInterval(hook.timer);hook.trace=()=>{};
+  await bind(hook,root,exe,profileFor({engine:'Ethornell'}),true);
+  assert.equal(hook.scriptSync.observe('「本当？」').voiceTracks,undefined);
+  assert.deepEqual(offline()[1].voiceTracks,[{voice:'a01',channel:3}]);
+  const loose=path.join(game,'scrmsg._bp');
+  fs.writeFileSync(loose,Buffer.from('unknown program'));
+  assert.equal(offline()[0].color,undefined);
+  assert.deepEqual(bgi.semanticSources(game,root),before);
+  fs.unlinkSync(loose);
+  assert.equal(offline()[0].color,'#123456');
+  const {verifiedPrograms}=require('../../services/original-engines/bgi-services.cjs');
+  function verify(rows){return verifiedPrograms([system],()=>rows.map(([name,data])=>({name,data})),bgi.dsc);}
+  for(const fault of ['wrong-label','jump']){
+    assert.equal(verify([['scrmsg._bp',programs([0x14c,0x14e],fault)]]),4);
+  }
+  assert.equal(verify([['scrmsg._bp',programs([0x14c,0x14e],'order')]]),2);
+  assert.equal(verify([['scrsnd._bp',programs([0x1a8],'se')]]),0);
+  assert.equal(verify([['scrsnd._bp',snd],['scrsnd._bp',snd]]),0);
+  assert.equal(verify([['scrmsg._bp',programs([0x14c,0x14c])]]),0);
+  const oversized=Buffer.alloc(0x220);
+  oversized.write('DSC FORMAT 1.00');oversized.writeUInt32LE(0xffffffff,0x14);
+  assert.equal(verify([['scrmsg._bp',oversized]]),0);
+  fs.writeFileSync(system,archive([['scrmsg._bp',msg.subarray(0,32)]]));
+  const changed=offline();
+  assert.equal(changed[0].size,undefined);
+  assert.equal(changed[1].voiceTracks,undefined);
+  assert.deepEqual(bgi.semanticScenes(game,root),live);
+}
+
 async function replay() {
   const profile=profileFor({engine:'Ethornell'});
   assert.equal(profile.source.scriptSemantics,true);
@@ -52,6 +206,7 @@ async function replay() {
     fs.mkdirSync(native);fs.mkdirSync(game);
     fs.copyFileSync(process.env.TEST_ENGINE,executable(root));
     const data=require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'bgi-eustia.gz')));
+    await verifyFields(root);
     verifyMenuTargets(root,data);
     const header=Buffer.alloc(48);
     header.write('PackFile    ');header.writeUInt32LE(1,12);header.write('aiy00060',16);header.writeUInt32LE(data.length,36);

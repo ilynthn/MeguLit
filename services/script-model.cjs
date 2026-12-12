@@ -163,7 +163,7 @@ function read(root, exe, id, profile) {
   return load({root,exe,id,snapshot:session?.snapshot,
     options:id==='vgprompter'?{resources:true}:
       id==='naninovel'?{...options,exactRid:true}:
-      ['advhd','willadv','kaguya'].includes(id)?{...options,fields:true}:options}).model;
+      ['advhd','willadv','kaguya','bgi'].includes(id)?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

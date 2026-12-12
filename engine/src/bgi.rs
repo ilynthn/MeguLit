@@ -3,6 +3,9 @@
 use crate::model::{Choice, ChoiceOption, Kind, Line, RubySpan, Script};
 use encoding_rs::SHIFT_JIS;
 
+mod markup;
+mod services;
+
 fn word(code: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(code.get(at..at + 4)?.try_into().ok()?) as usize)
 }
@@ -112,6 +115,24 @@ fn menu_targets(code: &[u8], start: usize, count: usize) -> Option<Vec<usize>> {
 }
 
 pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
+    read(name, data, None)
+}
+
+/// Offline frames add a BGIF header with bits verified once against sysprg.arc.
+/// Bare scenario frames still expose inline markup, without service assumptions.
+pub fn scene_fields(name: &str, data: &[u8]) -> Option<Script> {
+    let (flags, bytes) = match data.strip_prefix(b"BGIF") {
+        Some(bytes) => {
+            let (&flags, bytes) = bytes.split_first()?;
+            if flags & !7 != 0 { return None; }
+            (flags, bytes)
+        }
+        None => (0, data),
+    };
+    read(name, bytes, Some(flags))
+}
+
+fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
     if !data.starts_with(b"BurikoCompiledScriptVer1.00") {return None;}
     let code = data.get(28+word(data,28)?..)?;
     let mut script = Script { name:name.into(), active:true, ..Default::default() };
@@ -122,6 +143,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
     let mut dispatches = Vec::new();
     let mut voice = None;
     let mut japanese = false;
+    let mut sites = Vec::new();
     while at+4 <= pool {
         let op = word(code,at)?;
         let next = |n:usize| word(code,at+n*4);
@@ -139,7 +161,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                 }
                 if next(2)==Some(0x140) {
                     let raw=literal(code,address)?;
-                    let mut line=displayed(&raw);
+                    let mut line=if flags.is_some() {markup::displayed(&raw)} else {displayed(&raw)};
                     let slot=at.checked_sub(8)?;
                     line.speaker=match word(code,slot)? {
                         3 => literal(code,word(code,slot+4)?).filter(|s| !s.is_empty()),
@@ -152,6 +174,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                         line.id=format!("{name}@{:x}",at+8);
                         line.kind=Some(if line.speaker.is_some(){Kind::Dialogue}else{Kind::Narration});
                         line.voice=voice.take();
+                        if flags.unwrap_or(0) != 0 { sites.push(at + 8); }
                         script.lines.push(line);
                     }
                 }
@@ -191,6 +214,9 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                 item.target_kind = Some("byte");
             }
         }
+    }
+    if let Some(flags @ 1..) = flags {
+        services::annotate(code, pool, flags, &sites, &mut script.lines);
     }
     japanese.then_some(script)
 }
