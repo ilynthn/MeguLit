@@ -13,7 +13,7 @@
    Loaded last; every rule sits under one root with 14 id-weights, above settings-visual.css (12) and controls-b.css (8).
    Not touched: the title bar, the library search capsule, tabs, menus, switches, the launch plate (launch-plate.css). */
 :root{
- --mgc-btn-r:999px;--mgc-btn-field-r:12px;--mgc-btn-h:36px;--mgc-btn-h-sm:28px;--mgc-btn-h-lg:44px;
+ --mgc-btn-r:999px;--mgc-btn-h:36px;--mgc-btn-h-sm:28px;--mgc-btn-h-lg:44px;
  --mgc-btn-fill:linear-gradient(180deg,color-mix(in srgb,var(--mgc-ink) 9%,transparent),color-mix(in srgb,var(--mgc-ink) 3%,transparent));
  --mgc-btn-fill-quiet:color-mix(in srgb,var(--mgc-ink) 4%,transparent);
  --mgc-btn-line:var(--mgc-glass-line);--mgc-btn-line-quiet:color-mix(in srgb,var(--mgc-ink) 12%,transparent);
@@ -56,7 +56,8 @@ html:not(#mgb1):not(#mgb2):not(#mgb3):not(#mgb4):not(#mgb5):not(#mgb6):not(#mgb7
 }
 
 /* ---------- text: a small quiet pill for tool rows ---------- */
-& body :is(.mg-btn-text,.main .text-button,.sp-next):not(.titlebar *):not(.icon-button):not(.mg-links *){
+/* the synopsis panel and the book page draw their own glass pills (detail.css, owner 2026-12-08): left as they are */
+& body :is(.mg-btn-text,.main .text-button,.sp-next):not(.titlebar *):not(.icon-button):not(.mg-links *):not(.synopsis-panel *):not(.nv-detail *){
  border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill-quiet)!important;color:var(--mgc-btn-ink)!important;
  padding-inline:12px!important;box-shadow:none!important;clip-path:none!important;
  transition:border-color var(--mgc-t) var(--mgc-ease),background-color var(--mgc-t) var(--mgc-ease),transform var(--mgc-t) var(--mgc-ease)!important;
@@ -102,10 +103,7 @@ html:not(#mgb1):not(#mgb2):not(#mgb3):not(#mgb4):not(#mgb5):not(#mgb6):not(#mgb7
 }
 & body .gm-hud .gm-level{border-radius:var(--mgc-btn-r)!important;
  &.active{border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-btn-ink)!important}}
-
-
-/* ---------- dropdowns: the select button gets the rounded field corner, not the 2px plate edge ---------- */
-& body .select-trigger:not(.titlebar *){border-radius:var(--mgc-btn-field-r)!important}
-& body .select-popup:not(.titlebar *){border-radius:calc(var(--mgc-btn-field-r) + 2px)!important}
+/* ---------- dropdowns in Settings: the rounded field corner instead of the 2px plate edge; a panel that asks for pills keeps them ---------- */
+& body .main .settings-content .select-trigger{border-radius:max(var(--mgc-r,2px),12px)!important}
 }
 @media (prefers-reduced-motion:reduce){html body :is(.mg-btn,.mg-btn-primary,.mg-btn-text,.mg-btn-icon,.mg-btn-danger,.mg-links>button):active{transform:none!important}}

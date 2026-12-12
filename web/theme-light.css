@@ -39,7 +39,8 @@ html[data-theme=light]:not(#l1):not(#l2):not(#l3):not(#l4):not(#l5):not(#l6):not
 & body .main>.tabs{background:linear-gradient(var(--bar-light-bottom),color-mix(in srgb,var(--bar-light-bottom) 88%,transparent))!important;
  border:1px solid rgba(60,30,30,.1)!important;border-top:0!important;box-shadow:0 8px 20px -14px rgba(60,30,20,.35)!important;
  -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
-& body .main[data-page=learning]>.tabs{background:linear-gradient(var(--bar-light-bottom),color-mix(in srgb,var(--bar-light-bottom) 92%,transparent))!important}
+/* 学习 keeps its tab bar solid: the lesson text scrolls under it and must not show through (learning-theme-layout.test) */
+& body .main[data-page=learning]>.tabs{background:linear-gradient(var(--bar-light-bottom),var(--bar-light-bottom))!important}
 & body .main>.tabs>button{color:var(--ink-2)!important}
 & body .main>.tabs>button:is(:hover,.active,[aria-selected=true],[aria-current=page]){color:var(--ink-1)!important}
 

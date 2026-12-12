@@ -90,8 +90,10 @@ function textPreview(box,s,readerLayout){
 /* 2026-12-12 (owner: 日文字号 36 「…黒に、我」) the preview lays the Japanese out as the reader does (gal.js japaneseOneLineFit): it wraps at
    exactly the size set, and only 「日文原文只占一行（放不下时整行缩小）」 keeps it on one line, shrunk to the room it has. No other shrinking. */
 function oneLineFit(box,v,inline){const ja=box.querySelector('.sp-ja');if(!ja)return;delete ja.dataset.fit;
- if(v.japaneseOneLine!==true||inline)return;ja.style.whiteSpace='nowrap';const room=ja.clientWidth,need=ja.scrollWidth;
- if(room>0&&need>room){const scale=room/need;ja.style.fontSize=(parseFloat(ja.style.fontSize)*scale).toFixed(2)+'px';ja.dataset.fit=scale.toFixed(3);}}
+ if(v.japaneseOneLine!==true||inline)return;ja.style.whiteSpace='nowrap';const base=parseFloat(ja.style.fontSize);let fit=1;
+ /* the ruby, letter spacing and font metrics do not shrink exactly in step with the font size, so measure again until the line fits */
+ for(let pass=0;pass<4&&ja.clientWidth>0&&ja.scrollWidth>ja.clientWidth;pass++){fit*=ja.clientWidth/ja.scrollWidth*.99;ja.style.fontSize=(base*fit).toFixed(2)+'px';}
+ if(fit<1)ja.dataset.fit=fit.toFixed(3);}
 
 /* Typewriter: reveal the Japanese at the chosen speed (ms per character), hold, then start again */
 function typewriter(box,v){
