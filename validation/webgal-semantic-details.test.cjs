@@ -264,3 +264,25 @@ test('reference styles in WebGAL exclude neighboring ruby and keep one span when
  assert.deepEqual(b.colors,[{start:0,end:4,color:'#123456'}]);
  assert.deepEqual(b.effects,[{start:0,end:4,type:'bold',value:'true'}]);
 });
+
+test('WebGAL index and live records strip recognised display flags without swallowing negative text',()=>{
+ const raw=['春:こんにちは -fontColor=#ff0000 -clear;',
+  'say:気温は -5度だった。 -speaker=夏 -vocal=a.ogg -backgroundColor=blue -right13;',
+  'say:今日は -5 -when=temp > -10 -delayTime=70;',
+  'say:この -future=字面 -userForward -nobreak;',
+  'intro:第一章|始まり -backgroundImage=night.png -left14;',
+  'choose:進む:route|戻る:back -defaultChoose=2;',
+  '秋:雨です。 -rain.opus -fontColor=#ff2222;'].join('\n');
+ const expected=['こんにちは','気温は -5度だった。','今日は -5','この -future=字面','第一章','始まり','進む','戻る','雨です。'];
+ const index=webgal(raw);
+ assert.deepEqual(index.lines,expected);
+ assert.equal(index.speakers[1],'夏');
+ assert.equal(index.voices[1],'a');
+ assert.equal(index.voices.at(-1),'rain');
+ for(const opts of [undefined,{live:true,fields:true}]){
+  const live=webgal(raw,'scene.txt',opts);
+  assert.deepEqual(live.records.filter(r=>isBody(r)||r.kind==='choice').map(r=>r.text),expected);
+  assert.deepEqual(live.choices[0].options.map(o=>o.target),['route','back']);
+  assert.equal(new ScriptLineSync([live]).observe(expected[1]).speaker,'夏');
+ }
+});

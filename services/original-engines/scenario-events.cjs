@@ -7,10 +7,15 @@ const {add,addGroup}=require('./semantic-rows.cjs');
 // targetKind identifies the address space: "byte" in the decoded script,
 // "index" in this event's command list, "label" for a named destination.
 // Dynamic branches have neither a target nor a targetKind.
-function scenario(name, targetKind){
+function scenario(name, targetKind, {decoded=false}={}){
  const lines=[],who=[],voices=[],choices=[];
  const model=name?{name,records:[],choices:[]}:null;
  let after=-1;
+ // Readers that already expanded their own escapes own all visible text,
+ // including nameplates and choices. A literal backslash must survive.
+ function record(pos,kind,text,fields={}){
+  return decoded||fields.text!=null ? add(model,pos,kind,'',{text,...fields}) : add(model,pos,kind,text,fields);
+ }
  function message(pos,text,speaker='',voice=null,fields={}){
   if(!text){
    // A variable-only message has an address, but no literal that can
@@ -20,10 +25,8 @@ function scenario(name, targetKind){
   }
   lines.push(text);who.push(speaker);voices.push(voice);
   if(!model)return;
-  if(speaker)add(model,pos+'.name','speaker-name',speaker);
-  // A reader that supplied its own rendered text also owns its spans.
-  // Parsing it a second time would style literal tags in verbatim blocks.
-  after=add(model,pos,speaker||fields.speakerRef?'dialogue':'narration',fields.text==null?text:'',{
+  if(speaker)record(pos+'.name','speaker-name',speaker);
+  after=record(pos,speaker||fields.speakerRef?'dialogue':'narration',text,{
    ...(speaker&&{speaker}),...(voice&&{voice}),...fields,
   }).index;
  }
@@ -32,7 +35,7 @@ function scenario(name, targetKind){
   const labels=options.filter(o=>o.role!=='branch').map(o=>o.text);
   if(labels.length)choices.push({after:lines.length-1,options:labels});
   if(!model)return;
-  const rows=options.map(({text,...fields},i)=>add(model,pos+'.'+i,fields.role==='branch'?'unknown':'choice',text,
+  const rows=options.map(({text,...fields},i)=>record(pos+'.'+i,fields.role==='branch'?'unknown':'choice',text,
    {...fields,...(fields.target!=null&&targetKind&&{targetKind})}));
   addGroup(model,after,rows.filter(row=>row.role!=='branch'));
  }

@@ -35,7 +35,8 @@ test('RPG Maker uses enabled window offsets and logging only for normal messages
  const before=raw(),[first,scroll,next]=body(g.read()[0]);
  assert.deepEqual(first.window,{position:'top',offset:{x:150,y:8,h:-50}});
  assert.equal(first.backlog,true);
- assert.equal(first.speaker,'春');
+ assert.equal(before.speakers[0],'春');
+ assert.deepEqual([first.speakerRef,first.speakerDefault,scriptFields(first).speaker],['N[1]','春','unknown']);
  assert.equal(scriptFields(scroll).backlog,'unknown');
  assert.equal(scroll.window.type,'scroll');
  assert.deepEqual(next.window,{position:'middle',offset:{x:150,h:-50}});

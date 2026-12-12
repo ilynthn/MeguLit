@@ -65,8 +65,10 @@ test('RPG Maker links choices by event, page, indent and 402 index, never from s
  for(const [name,doc] of Object.entries({System:{},MapInfos:[],Map001:map,Actors:[null,{name:'花'}]}))
   fs.writeFileSync(path.join(data,name+'.json'),JSON.stringify(doc));
  const rpg=reader('rpgmaker'),[a,b]=rpg.semanticScenes?.(dir)||[];
- assert.deepEqual(a?.records.map(r=>r.text),['花','初めての\n朝だ。','出る','残る','待つ']);
- assert.equal(a.records[1].voice,undefined);
+ assert.deepEqual(a?.records.map(r=>r.text),['初めての\n朝だ。','出る','残る','待つ']);
+ assert.deepEqual([a.records[0].speakerRef,a.records[0].speakerDefault],['N[1]','花']);
+ assert.equal(a.records[0].voice,undefined);
+ assert.equal(a.choices[0].after,0);
  assert.equal(a.choices[0].options[0].targetKind,'index');
  assert.deepEqual(a.choices.map(g=>g.options.map(o=>o.target)),[[9,5],[7]]);
  assert.equal(b.choices[0].after,-1);
@@ -156,9 +158,10 @@ test('Visual Novel Maker reads only map events in the MZ-style NW package',t=>{
  files['data/Extra.json']=JSON.stringify({caption:'設定画面です。'});
  F.writeTree(dir,{'package.nw':F.zip(files),'Game.exe':'MZ','nw.dll':'x'});
  const [m]=reader('webbundle').engines.vnmaker.semanticScenes?.(dir)||[];
- assert.equal(m?.records[1].speaker,'恵');
+ const row=m?.records[0];
+ assert.deepEqual([row?.speakerRef,row?.speakerDefault,row?.speaker],['N[1]','恵',undefined]);
  assert.deepEqual(m.choices[0].options.map(o=>o.text),F.T.ja.slice(2,4));
- assert.equal(m.records.length,4);
+ assert.equal(m.records.length,3);
 });
 
 test('DDSystem substitutes repeated runtime names only between matching literal anchors',()=>{

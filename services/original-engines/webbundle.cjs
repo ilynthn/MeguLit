@@ -136,21 +136,20 @@ const WG_SCRIPT=new Set([...WG_COMMON,'say','changeFigureDiff','character','intr
 function wgColon(s){for(let i=0;i<s.length;i++){if(s[i]==='\\'){i++;continue;}if(s[i]===':')return i;}return -1;}
 const wgUnesc=s=>s.replace(/\\:/g,':');
 const WG_ARG=/^(?:speaker|vocal|volume|next|notend|concat|fontSize|center|left|right|reverb|transform|id|when|unlockname|figureId|animation|duration|hold|skipOff|background|align)(?:=|$)/i;
-const WG_DETAIL_ARG=/^(?:clear|left13|left14|right13|right14|fontColor|backgroundColor|backgroundImage|delayTime|userForward|defaultChoose|nobreak)(?:=|$)/;
+const WG_TEXT_ARG=/^(?:clear|left13|left14|right13|right14|fontColor|backgroundColor|backgroundImage|delayTime|userForward|defaultChoose|nobreak)(?:=|$)/;
 const WG_INPUT_ARG=/^(?:title|buttonText|defaultValue|rule|ruleFlag|ruleText|ruleButtonText)(?:=|$)/;
-const WG_AUDIO=/^[^=]+\.(?:ogg|wav|mp3|m4a|flac)$/i;
-// Both projections use the same command and operand boundaries. The live
-// projection keeps its existing allowlist and named-vocal precedence.
+const WG_AUDIO=/^[^=]+\.(?:ogg|wav|mp3|m4a|flac|opus)$/i;
+// Strip recognised arguments in every projection. Only the detailed
+// reader interprets the extra layout flags. Live keeps named-vocal precedence.
 function wgLine(raw,details=false){
- const args=[],input=details&&/^getUserInput:/i.test(raw);
+ const args=[],input=/^getUserInput:/i.test(raw);
  let end=raw.length;
  for(let i=raw.lastIndexOf('-');i>0;i=raw.lastIndexOf('-',i-1)){
   if(!/\s/.test(raw[i-1])||i+1>=end||/\s/.test(raw[i+1]))continue;
   const arg=raw.slice(i+1,end);
-  const extra=details&&(WG_DETAIL_ARG.test(arg)||/^[^=]+\.opus$/i.test(arg)||input&&WG_INPUT_ARG.test(arg));
-  if(!WG_ARG.test(arg)&&!WG_AUDIO.test(arg)&&!extra){
+  if(!WG_ARG.test(arg)&&!WG_TEXT_ARG.test(arg)&&!WG_AUDIO.test(arg)&&!(input&&WG_INPUT_ARG.test(arg))){
    // A condition can contain a negative operand, e.g. -when=x > -5.
-   if(details&&/^\d+(?:\.\d+)?(?:\s|$)/.test(arg))continue;
+   if(/^\d+(?:\.\d+)?(?:\s|$)/.test(arg))continue;
    break;
   }
   args.push(arg);end=i;
@@ -164,7 +163,7 @@ function wgLine(raw,details=false){
   WG_CMD.has(command)||colon<0&&/^end$/i.test(body);
  const author=args.find(arg=>/^speaker=/i.test(arg));
  const named=arg=>/^vocal=.+/i.test(arg);
- const audio=details?args.find(arg=>named(arg)||WG_AUDIO.test(arg)||/^[^=]+\.opus$/i.test(arg))?.replace(/^vocal=/i,''):
+ const audio=details?args.find(arg=>named(arg)||WG_AUDIO.test(arg))?.replace(/^vocal=/i,''):
   args.find(named)?.slice(6)||args.find(arg=>WG_AUDIO.test(arg));
  let speaker;
  if(colon>=0&&command!=='say')speaker=cmd;
@@ -355,6 +354,8 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
 for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
  const engine=engines[id];
  if(id==='renjs')engine.semanticVersion='renjs-2-interrupt';
+ if(id==='webgal')engine.semanticVersion='webgal-args-2';
+ if(id==='vnmaker')engine.semanticVersion='vnmaker-rpg-3';
  const detailed=options=>options?.fields===true&&!options.live;
  const project=options=>id==='renjs'||detailed(options)&&['vnmaker','monogatari','webgal'].includes(id);
  engine.semanticSources=(dir,root,options)=>{

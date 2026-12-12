@@ -27,7 +27,9 @@ function actorNames(d){try{return (readJson(fs.readFileSync(path.join(d,'Actors.
 function clean(text,actors=[],fields,plugin){
  let t=String(text??'');
  t=t.replace(/\\\\/g,'\u0000');
- t=t.replace(/\\N\[(\d+)\]/gi,(op,n)=>actors[+n]||(fields?op:''));
+ // The original index uses the database name. A running game may have
+ // renamed the actor, so semantic records retain the same slot as the hook.
+ if(!fields)t=t.replace(/\\N\[(\d+)\]/gi,(_,n)=>actors[+n]||'');
  t=t.replace(/\\n(?![\[<])/g,'\n');
  const marks=[];
  let removed=0;
@@ -61,7 +63,9 @@ function clean(text,actors=[],fields,plugin){
    if(/^\\[VNP]\[\d+\]$/i.test(op)){
     for(let i=(fields.controls?.length||0)-1;i>=0&&fields.controls[i].at===at;i--)fields.controls[i].beforeRef=true;
     const effects=Array.from(active.values(),({type,value})=>({type,value}));
-    (fields.refs??=[]).push({ref:op.slice(1).toUpperCase(),start:at,end:at,...(effects.length&&{effects})});
+    const ref=op.slice(1).toUpperCase();
+    const initial=ref[0]==='N'&&actors[Number(ref.slice(2,-1))];
+    (fields.refs??=[]).push({ref,start:at,end:at,...(initial&&{defaultValue:initial}),...(effects.length&&{effects})});
     continue;
    }
    const align=plugin?.alignment.get(op.toUpperCase());
@@ -108,7 +112,11 @@ function messageSpeaker(raw,actors,fields){
  const actor=/^\\N\[(\d+)\]$/i.exec(raw);
  if(actor)fields.speakerId=actor[1];
  if(!info.refs?.length)return text;
- if(info.refs.length===1)fields.speakerRef=info.refs[0].ref;
+ if(info.refs.length===1){
+  const slot=info.refs[0];
+  fields.speakerRef=slot.ref;
+  if(!text&&slot.defaultValue)fields.speakerDefault=slot.defaultValue;
+ }
  if(text||info.refs.length>1)fields.speakerTemplate={text,refs:info.refs};
  fields.kind='dialogue';
  return '';
@@ -160,9 +168,6 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
     if(box.name&&!p[4])speaker=messageSpeaker(box.name,actors,fields);
    }
    i=j-1;const text=clean(raw,actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
-   // RPG escapes have already been consumed. An escaped name-box marker
-   // (\\n<...>) must survive the shared renderer's literal \n expansion.
-   if(plugin?.nameBox&&text.includes('\\n'))fields.text=text;
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){
@@ -190,7 +195,7 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
      const {text:label,...fields}=plugin?.menuLabel?plugin.menuLabel(String(choice)):{text:choice};
      if(plugin?.menuLabel)fields.selection=part*10+k;
      const text=clean(plugin?plugin.choice(label,fields):label,actors,fields,plugin);
-     if(text||plugin?.menuLabel||fields.role==='branch')options.push({text,...fields,...(!text&&{role:'branch'}),target:targets.get(index)?.get(k)});
+     if(text||fields.refs||plugin?.menuLabel||fields.role==='branch')options.push({text,...fields,...(!text&&!fields.refs&&{role:'branch'}),target:targets.get(index)?.get(k)});
     }
    }
    scene.select(pos,options);
@@ -211,7 +216,7 @@ function parse(buf,{models,active}={}){
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
  for(const {group,list} of lists(name,doc)){
-  const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index');
+  const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index',{decoded:true});
   const seen={};const msgs=messages(list,actors,scene,active);
   const model=scene?.result().model;
   if(model&&(msgs.length||model.records.length))models.push(model);
@@ -255,6 +260,6 @@ function eventModels(files,active){
  }
  return models;
 }
-module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-2',
+module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-3',
  semanticSources:dir=>[...rpgmaker.sources(dir),plugins.config(dataDir(dir))].filter(Boolean),
  semanticScenes:dir=>eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)))});

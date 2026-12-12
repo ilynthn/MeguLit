@@ -129,4 +129,4 @@ function semanticScenes(dir){
  return files.flatMap(f=>rpgmaker.eventModels([f],ace(f)?active:null));
 }
 module.exports={engine,list,read,decrypt,marshal,plain,xpLists,parse,step,
- semanticVersion:'rgss-message-2',semanticSources,semanticScenes};
+ semanticVersion:'rgss-message-3',semanticSources,semanticScenes};

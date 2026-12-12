@@ -33,8 +33,8 @@
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|✓|✓|✓|△|✓|✓|✓|—|✓|v514 的 chara_new jname/color、voconfig、font/mark、ruby、current/position/fuki、ptext、p/l/er、link/glink、nolog/pushlog，tyrano-runtime 与 tyrano.rs、字段，实包 11 KS，归属限自动语音，对齐限绘字|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|△|PrintText/Printer、PlayVoice、Add/ClearChoice、ClearBacklog、WaitMode、配音注释、TMP。离线保留 64 位 rid、raw.parts、嵌套回调与同打印机 Append，跨 Wait 延续样式。unity-framework-fields、naninovel-template-parity、443 场实包。|
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|△|△|△|△|✓|✓|△|△|Arg1、Voice/WaitSound、PageCtrl、WindowType、Init/Show/HideMessageWindow、Selection、CharaSetting、TMP、hookSourceRead，unity-framework-fields、unity-branch-controls、utage-semantic-replay|
-|RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、演员/变量、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、MV SV_PLAY_VOICE、气泡、KRD_Ruby、TKM_ChoiceList、kz_PictureChoices、YEP 名牌、字形和停顿，engine-rpg-plugins、rpg-plugin-fields 和两部实物，配音与气泡仅夹具|
-|RPG Maker VX/XP `rgss`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，VX Ace 的 Scripts.rvdata2 中 Main 之前注册 YEA-MessageSystem，NC/N5、AF、FZ/FB/FI/FR、W。事件及 rgss-message 压缩和散装夹具|
+|RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、N[n] 仅将演员表用作初值，名牌、正文和选项保留引用，转义只解析一次、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、MV SV_PLAY_VOICE、气泡、KRD_Ruby、TKM_ChoiceList、kz_PictureChoices、YEP 名牌、字形和停顿，engine-rpg-plugins、rpg-plugin-fields 和两部实物，配音与气泡仅夹具|
+|RPG Maker VX/XP `rgss`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，VX Ace 的 Scripts.rvdata2 中 Main 之前注册 YEA-MessageSystem，NC/N5、N[n] 姓名引用、AF、FZ/FB/FI/FR、W。事件及 rgss-message 压缩和散装夹具|
 |Visual Novel Maker `vnmaker`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|✓|—|△|✓|✓|△|—|✓|vnmaker-rows，GS.dataCache/ShowMessage、MessageSettings、RT、SetTargetMessage、ShowChoices，42 场景加 2 公共事件，268 条正文。MZ 的 101/401、102/402 另见事件|
 |`wolf`|✓|△|✓|—|△|—|—|△|△|✓|△|△|△|△|△|✓|✓|—|—|3.739 的 101/102、401/421/499、121 直接赋值 Sys0–4、7–10、21、23，头像、r、c/f、mx/ax、C/L/R、sp、i/img、se、cself 和数据库变量。wolf-message、wolf-semantic-details 和 5 份示例。rpg-engines 验证旧版头像和空选项槽，旧版目标未证|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
@@ -53,7 +53,7 @@
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
 |Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|✓|✓|△|△|✓|△|—|✓|△|—|—|OutputLine 连写、ClearMessage、ModPlayVoiceLS、SetColor/Speed/DrawingPointOfMessage、align、Select/SelectResult/CallSection，MGSC 130–171 按版本验签，24/25/26/28 分支。higurashi-mgsc-parity、higurashi-event-semantics 与 13 组实物，NVL 格坐标仅随条件指令|
 |Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|✓|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、when、候选组与缩进选项，v2/v3 Program、LineMetadata shadow、同文件 AudioClip、label 与 index 目标。yarn-group-parity、yarn-program、Yarn 官方 6 例，未证跨文件配音|
-|`webgal`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|—|—|△|✓|✓|✓|—|✓|官方八场景、webgal-semantic-details 和事件。say、speaker、vocal、when、choose、jumpLabel、changeScene、intro、wait、setTextbox、filmMode、notend、concat、fontSize、style、ruby。音量、嘴型与声轨各自保留，立绘位置不当文本位置|
+|`webgal`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|—|—|△|✓|✓|✓|—|✓|官方八场景、webgal-semantic-details 和事件。say、speaker、vocal、when、choose、jumpLabel、changeScene、intro、wait、setTextbox、filmMode、notend、concat、fontSize、style、ruby。普通索引和实时绑定也剥离 fontColor、clear 等参数，保留负数。音量、嘴型与声轨各自保留，立绘位置不当文本位置|
 |`monogatari`|✓|△|✓|✓|△|✓|—|✓|✓|✓|✓|—|✓|△|△|✓|△|—|✓|官方 v1.4.1、v2 两份入门工程和 monogatari-semantic-details。只读静态 script、characters、translation、assets、play voice、Choice、Conditional、Input、jump、wait、clear、HTML 与 TypeWriter。backlog 限已挂载 dialog-log 的 v2 直述句，未推断控件回调|
 |`nscripter`|✓|△|✓|—|△|✓|—|✓|—|✓|—|✓|△|△|△|✓|✓|—|—|文字模式、select、语音和窗口命令，nscripter-runtime|
 |`reallive`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|Seen 场景消息、语音、注音与菜单，reallive-runtime、reallive-ruby.bin|

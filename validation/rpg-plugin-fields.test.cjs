@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const test=require('node:test'),assert=require('node:assert/strict');
 const rpg=require('../services/original-engines/rpgmaker.cjs');
-const {scriptFields}=require('../core/script-line-sync.cjs');
+const {scriptFields,ScriptLineSync}=require('../core/script-line-sync.cjs');
 const cmd=(code,...parameters)=>({code,parameters,indent:0});
 const say=(text,who)=>[cmd(101,'',0,0,2,...(who?[who]:[])),cmd(401,text)];
 const menu=(...labels)=>[cmd(102,labels),...labels.map((s,i)=>cmd(402,i,s)),cmd(404)];
@@ -56,9 +56,9 @@ test('YEP Message Core separates actor name boxes and font toggles, including re
  const raw='\\nc<\\N[1]>\\FB花\\FI星\\FBと\\FS[36]空\\FR。\\W[24]\\PX[10]\\PY[20]終';
  const g=game(t,[...say(raw),...say('\\nr<？？？>\\FN<Serif>旅\\FR。'),...say('\\N<\\V[7]>窓だ。')],[plugin('YEP_MessageCore')]);
  const before=g.index(),m=g.read();
- assert.deepEqual(m?.records.map(r=>r.text),['春','花星と空。終','？？？','旅。','窓だ。']);
- const [,row,,second,last]=m.records;
- assert.equal(row.speakerId,'1');assert.equal(row.speaker,'春');
+ assert.deepEqual(m?.records.map(r=>r.text),['花星と空。終','？？？','旅。','窓だ。']);
+ const [row,,second,last]=m.records;
+ assert.deepEqual([row.speakerId,row.speakerRef,row.speakerDefault,row.speaker],['1','N[1]','春',undefined]);
  assert.deepEqual(row.window,{position:'bottom',nameAlign:'center'});
  assert.deepEqual(row.effects.map(e=>[e.type,e.value,e.start,e.end]),[['bold','true',0,2],['italic','true',1,4],['size','36',3,4]]);
  assert.deepEqual(row.controls,[{type:'pause',at:5,value:'24',unit:'frames'},{type:'textX',at:5,value:'10'},{type:'textY',at:5,value:'20'}]);
@@ -124,7 +124,6 @@ test('101 face slots are independent of author identity, 105 keeps scroll settin
  assert.equal(rows[0].speaker,undefined);
  assert.equal(rows[0].speakerId,undefined);
  assert.deepEqual(rows[0].speakerTemplate,{text:'さん',refs:[{ref:'V[5]',start:0,end:0}]});
- const {ScriptLineSync}=require('../core/script-line-sync.cjs');
  const sync=new ScriptLineSync([{records:rows}]);
  assert.equal(scriptFields(sync.observe('青葉です。')).speaker,'青葉さん');
  assert.deepEqual(rows[1].window,{type:'scroll',speed:3,noFast:false});
@@ -141,4 +140,73 @@ test('MV one-shot channels below one replace channel one, while an omitted chann
  assert.deepEqual(rows?.[0]?.voiceTracks,[{file:'main',voice:'main',channel:1}]);
  assert.equal(rows[1].voice,'other');
  assert.equal(rows[1].voiceTracks[0].channel,undefined);
+});
+
+test('RPG Maker decoded text stays literal in ordinary messages, scrolling text, names and choices',t=>{
+ const pathText='道は C:\\new です。',scroll='末尾は \\n の字面。';
+ const g=game(t,[...say('道は C:\\\\new です。','A\\\\name'),cmd(105,2,false),
+  cmd(405,'末尾は \\\\n の字面。'),...menu('C:\\\\newへ','<b>記号</b>'),
+  ...say('本当の\\n改行。'),...say('\\\\N[1]は記号。')],[]);
+ const index=g.index(),model=g.read();
+ assert.deepEqual(index.lines,[pathText,scroll,'C:\\newへ','<b>記号</b>','本当の\n改行。','\\N[1]は記号。']);
+ assert.deepEqual(model?.records.map(r=>r.text),['A\\name',...index.lines]);
+ const sync=new ScriptLineSync([model]);
+ assert.equal(sync.observe(pathText,true)?.speaker,'A\\name');
+ assert.equal(sync.observe(scroll,true)?.window.type,'scroll');
+ assert.deepEqual(model.choices[0].options.map(o=>o.text),index.lines.slice(2,4));
+ assert.equal(model.records.at(-1).refs,undefined);
+ assert.equal(scriptFields(model.records[1]).controls,'unknown');
+ assert.deepEqual(scriptFields(model.records.at(-2)).controls,[{at:3,type:'break'}]);
+});
+
+test('RPG Maker actor database names are defaults, never proof of a current MZ speaker',t=>{
+ const g=game(t,[...say('こんにちは。','\\N[1]'),...say('私は\\C[2]\\n[1]\\C[0]です。','\\N[1]'),
+  ...menu('\\N[1]と行く','一人で行く'),...say('おはよう、\\N[1]。','\\N[1]さん'),
+  ...say('主人公。','\\N[2]')],[]);
+ const index=g.index(),model=g.read();
+ assert.deepEqual(index.lines,['こんにちは。','私は春です。','春と行く','一人で行く','おはよう、春。','主人公。']);
+ assert.deepEqual(index.speakers,['春','春','','','春さん','']);
+ assert.equal(model?.records[0]?.speakerRef,'N[1]');
+ const sync=new ScriptLineSync([model]);
+ const fixed=sync.observe('こんにちは。',true);
+ assert.equal(fixed?.speaker,undefined);
+ assert.deepEqual([fixed.kind,fixed.speakerId,fixed.speakerRef,fixed.speakerDefault],['dialogue','1','N[1]','春']);
+ assert.equal(scriptFields(fixed).speaker,'unknown');
+ assert.equal(sync.nameOnly('春'),false);
+ const renamed=scriptFields(sync.observe('私は葵子です。',true),null,sync);
+ assert.equal(renamed.speaker,'葵子');
+ const slot=renamed.refs[0];
+ assert.deepEqual([slot.ref,slot.defaultValue,slot.value,slot.start,slot.end],['N[1]','春','葵子',2,4]);
+ assert.deepEqual(renamed.effects,[{type:'palette',value:'2',start:2,end:4},{type:'palette',value:'0',start:4,end:7}]);
+ assert.deepEqual(sync.choiceGroup(['葵子と行く','一人で行く'])?.options.map(o=>o.target),[5,6]);
+ assert.equal(scriptFields(sync.observe('おはよう、葵子。',true)).speaker,'葵子さん');
+ const unknown=sync.observe('主人公。',true);
+ assert.equal(unknown.speakerRef,'N[2]');
+ assert.equal(unknown.speakerDefault,undefined);
+ assert.equal(scriptFields(new ScriptLineSync([model]).observe('私は春です。')).speaker,'春');
+ const {replay}=require('./helpers/hook-replay.cjs');
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const input=['こんにちは。','私は葵子です。'].map((text,i)=>({t:1000+i*4000,
+  m:{type:'hookSource',text:text+'\n',sourceName:'Text',sourceCode:'Text'}}));
+ const {events}=replay(input,{profile:profileFor({engine:'rpgmaker'}),model:[model]});
+ assert.deepEqual(events.filter(e=>e.hookSource).map(e=>[e.hookSource,e.hookSpeaker,e.hookScriptFields?.speaker]),
+  [['こんにちは。','','unknown'],['私は葵子です。','','葵子']]);
+ assert.deepEqual(g.index(),index);
+});
+
+test('RPG Maker actor-only templates and options keep their original slots and branch indices',t=>{
+ const g=game(t,[...say('\\N[1]'),cmd(105,1,true),cmd(405,'\\N[1]が来た。'),...menu('\\N[1]','帰る')],[]);
+ const before=g.index(),scene=g.read();
+ assert.deepEqual(before.lines,['春','春が来た。','春','帰る']);
+ assert.equal(scene?.records[0]?.kind,'template');
+ assert.equal(scene.records[0].refs[0].defaultValue,'春');
+ assert.equal(scene.records[1].window.type,'scroll');
+ const sync=new ScriptLineSync([scene]);
+ assert.equal(sync.find('無関係。'),null);
+ assert.equal(sync.observe('葵が来た。',true).refs[0].end,1);
+ const group=scene.choices[0];
+ assert.equal(group.partial,true);
+ assert.deepEqual(group.options.map(o=>o.target),[5,6]);
+ assert.equal(group.options[0].refs[0].ref,'N[1]');
+ assert.deepEqual(g.index(),before);
 });

@@ -37,10 +37,11 @@ test('RPG Maker 101 position and 401 palette, size and controls retain offsets a
  const data=[null,{id:1,list}],models=[];
  const base=engine('rpgmaker').parse(JSON.stringify({rpgmaker:1,name:'CommonEvents.json',actors:['','春'],data}),{models});
  assert.deepEqual(base.lines,['星🌟空\n次']);
- const row=models?.[0].records[1];
+ const row=models?.[0].records[0];
  assert.equal(row?.speakerId,'1');
  const f=scriptFields(row);
- assert.deepEqual([f.speaker,f.window.position,f.page,f.read],['春','bottom',true,'unknown']);
+ assert.deepEqual([f.speaker,f.speakerRef,f.speakerDefault],['unknown','N[1]','春']);
+ assert.deepEqual([f.window.position,f.page,f.read],['bottom',true,'unknown']);
  assert.deepEqual(f.effects,[{type:'palette',value:'4',start:0,end:5},{type:'size',value:'32',start:3,end:6},{type:'palette',value:'0',start:5,end:6}]);
  assert.deepEqual(f.controls,[{type:'wait',at:4},{type:'break',at:4},{type:'noWait',at:6}]);
 });

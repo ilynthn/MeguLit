@@ -34,11 +34,12 @@ function fixture(t,lines,packed){
 test('VX Ace manifest before Main enables YEA name boxes, frame waits, inline font style and actor faces',t=>{
  const g=fixture(t,['\\nc<\\N[1]>\\af[2]\\fb星\\fz[42]空\\fb\\fn[Serif]と\\fr月\\w[15]。','\\n5<？？？>冬。']);
  const before=g.index(),r=g.read()?.records;
- assert.deepEqual(r?.map(m=>m.text),['春','星空と月。','？？？','冬。']);
- assert.deepEqual([r[1].speakerId,r[1].window.nameAlign,r[1].face],['1','center',{actorId:2}]);
- assert.deepEqual(r[1].controls,[{type:'pause',at:4,value:'15',unit:'frames'}]);
- assert.deepEqual(r[1].effects.map(e=>[e.type,e.start,e.end,e.value]),[['bold',0,2,'true'],['size',1,3,'42'],['font',2,3,'Serif']]);
- assert.equal(r[3].window.nameAlign,'right');
+ assert.deepEqual(r?.map(m=>m.text),['星空と月。','？？？','冬。']);
+ assert.deepEqual([r[0].speakerRef,r[0].speakerDefault,r[0].speaker],['N[1]','春',undefined]);
+ assert.deepEqual([r[0].speakerId,r[0].window.nameAlign,r[0].face],['1','center',{actorId:2}]);
+ assert.deepEqual(r[0].controls,[{type:'pause',at:4,value:'15',unit:'frames'}]);
+ assert.deepEqual(r[0].effects.map(e=>[e.type,e.start,e.end,e.value]),[['bold',0,2,'true'],['size',1,3,'42'],['font',2,3,'Serif']]);
+ assert.equal(r[2].window.nameAlign,'right');
  assert.ok(eng.semanticSources(g.dir).includes(g.scripts));
  assert.ok(!eng.engine.sources(g.dir).includes(g.scripts));
  assert.deepEqual(g.index(),before);
