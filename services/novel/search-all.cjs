@@ -247,7 +247,7 @@ async function fetchSource(id, query, ctx, ranking) {
   if (id.startsWith('hosted:')) return hosted(id.slice(7), query, ctx);
   if (id.startsWith('website:')) return website(id.slice(8), query, ctx);
   if (publicBooks.has(id)) {
-    const books = await publicBooks.search(id, query, ctx);
+    const books = ranking === 'latest' ? await publicBooks.latest(id, ctx, LIMIT) : await publicBooks.search(id, query, ctx);
     return { items: books.map(book => ({ ...book, ...shape(book.title) })) };
   }
   return { items: [], error: 'NOVEL_SEARCH_SOURCE' };
@@ -256,14 +256,17 @@ async function fetchSource(id, query, ctx, ranking) {
 async function search(request, ctx) {
   const query = clip(request.query, 160);
   const source = String(request.source || '');
-  const ranking = source === 'syosetu' && !query && ['day', 'week', 'month'].includes(request.ranking) ? request.ranking : '';
+  // 小说家吧按日、周、月积分排序；公开书源只有 latest（少年ジャンプ＋ 近期开放的免费章节），给发现页的入口用。
+  const ranking = query ? '' : source === 'syosetu' && ['day', 'week', 'month'].includes(request.ranking) ? request.ranking
+    : publicBooks.has(source) && request.ranking === 'latest' ? 'latest' : '';
   if (!query && !ranking) return { source, items: [], empty: true, reason: 'no_content' };
   if (source === 'all') {
     const list = (await sources(ctx)).sources;
     const results = await Promise.all(list.map(entry => search({ query, source: entry.id }, ctx)));
     const items = results.flatMap(result => result.items).sort(compare);
     const failures = results.filter(r => r.error).map(({ source, error, reason }) => ({ source, error, reason }));
-    return { source, items, failures, ...(!items.length ? { empty: true, reason: failures[0]?.reason || 'no_content' } : {}) };
+    const alias = results.find(result => result.alias)?.alias;
+    return { source, items, failures, ...(alias ? { alias } : {}), ...(!items.length ? { empty: true, reason: failures[0]?.reason || 'no_content' } : {}) };
   }
 
   try {

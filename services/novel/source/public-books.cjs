@@ -41,6 +41,16 @@ async function search(id, query, ctx) {
     .map(({ terms, file, ...item }) => ({ ...item, source: id, kind, name, group: 'online', language: 'ja' }));
 }
 
+// 发现页入口：不带检索词时列出仍在免费期内、最近开放的条目。只有带开放时间的来源（少年ジャンプ＋）有意义。
+async function latest(id, ctx, limit) {
+  const provider = providers.get(id);
+  const { kind, name } = provider.config;
+  const now = Date.now();
+  return (await catalog(provider, ctx)).filter(item => item.start != null && item.start <= now && (item.end == null || now < item.end))
+    .sort((a, b) => b.start - a.start).slice(0, limit)
+    .map(({ terms, file, ...item }) => ({ ...item, source: id, kind, name, group: 'online', language: 'ja' }));
+}
+
 async function download(id, ctx, report) {
   // 只信任目录重新查到的文件地址，下载队列不接受外部传入 URL。
   const book = (await catalog(aozora, ctx)).find(item => item.id === id);
@@ -65,4 +75,4 @@ async function download(id, ctx, report) {
     return { bookId: entry.id, fresh: Boolean(result.imported.length), duplicate: Boolean(result.skipped.length) };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 }
-module.exports = { sources, has: id => providers.has(id), search, download };
+module.exports = { sources, has: id => providers.has(id), search, latest, download };

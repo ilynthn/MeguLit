@@ -20,15 +20,17 @@ import { lookupHost } from './lookup-host.js';
 import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { createDownloadManager } from './novel-download-panel.js';
+import { mountRanking, rankingLabels } from './novel-ranking.js';
 
 const SORT_KEY = 'megulit-novel-sort';
 const VIEW_KEY = 'megulit-novel-view';
 const SHELF_LAYOUT_KEY = 'megulit-novel-shelf-layout';
 const DISCOVER_SOURCE_KEY = 'megulit-novel-discover-source';
 const HUB_KEY = 'megulit-novel-hub';
-/* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口 */
+/* 「发现」里列出来的来源。新来源（如自建书库）在这里加一项、在 syncHub 里接上内容，不另开入口。
+   第一项「排行」是新读者进发现时默认看到的（novel-ranking.js）：小说家吧积分榜、青空文庫、少年ジャンプ＋ */
 /* 哔哩轻小说不单独列：它是给成为小说家吧的作品配中文版用的（web/novel-web.js 打开作品时自动找） */
-const hubSources = ['catalog', 'syosetu', 'hosted'];
+const hubSources = ['ranking', 'catalog', 'syosetu', 'hosted'];
 const paged = book => book.format === 'pdf' || book.format === 'comic';
 const sortKeys = ['recent', 'added', 'title', 'author', 'progress'];
 const viewKeys = ['cover', 'list', 'flow'];
@@ -226,7 +228,7 @@ export async function mountNovel(main, ctx) {
   const searchHost = document.createElement('section');
   page.insertBefore(searchHost, bodyEl);
   const openShelfBook = (id, wish) => { readOnOpen = wish ? '' : id; navigateShelf('shelf', id); };
-  const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads, onOpenBook: openShelfBook });
+  const unifiedSearch = createUnifiedSearch(searchHost, { api, esc, locale, downloads, onOpenBook: openShelfBook, openSettings, toast });
   const stopDownloads = downloads.subscribe((state, finished) => {
     syncPending();
     if (!finished.length) return;
@@ -256,7 +258,7 @@ export async function mountNovel(main, ctx) {
   const addButton = toolbar.querySelector('[data-nv-add]');
   const discoverButton = toolbar.querySelector('[data-nv-discover]');
   /* 下载管理器：有任务时出现在「导入本地文件」左边（novel-download-panel.js） */
-  const downloadManager = createDownloadManager({ api, esc, locale, downloads, onOpenBook: openShelfBook });
+  const downloadManager = createDownloadManager({ api, esc, locale, downloads, onOpenBook: openShelfBook, openSettings, toast });
   addButton.before(downloadManager.button);
   toolbar.append(downloadManager.panel);
   toolbar.dataset.view = view;
@@ -291,6 +293,8 @@ export async function mountNovel(main, ctx) {
     viewOptions.hidePopover();
     clearTimeout(discoverTimer);
     discoverView?.abort();
+    rankingView?.destroy();
+    rankingView = null;
     discoveredBook = null;
     hosted.hide();
     if (tab === 'discover' && next === 'shelf') shelf = null;
@@ -1328,6 +1332,7 @@ export async function mountNovel(main, ctx) {
         </div>
         <div class="nv-local-actions">
           <button type="button" class="nv-primary" data-nv-folder>${esc(w.pickFolder)}</button>
+          <button type="button" class="nv-ghost" data-nv-file>${esc(w.pickFile)}</button>
           <span class="nv-hint">${esc(w.scanHint)}</span>
         </div>
         <div class="nv-folder-controls" data-nv-folders></div>
@@ -1364,6 +1369,19 @@ export async function mountNovel(main, ctx) {
       }
     };
 
+    /* 直接选一个文件（EPUB、PDF、TXT，漫画的 ZIP、CBZ、CBR、RAR、7Z），不用先选文件夹 */
+    bodyEl.querySelector('[data-nv-file]').onclick = async () => {
+      if (scanning) return;
+      scanning = true;
+      try {
+        const file = await invoke?.('pick_patch_file', { title: w.pickFile });
+        if (!file || !aliveNow()) return;
+        const { files } = await api('novel_scan', { paths: [file] });
+        if (!aliveNow()) return;
+        if (files.length) addCandidates(files); else toast(w.fileError);
+      } catch { toast(w.fileError); } finally { scanning = false; }
+    };
+
     bodyEl.querySelector('[data-nv-import]').onclick = () => importSelected();
 
     const pathInput = bodyEl.querySelector('[data-nv-path]');
@@ -1394,6 +1412,7 @@ export async function mountNovel(main, ctx) {
   /* ---------------- 发现：统一入口 ----------------
      标题、来源栏、搜索框常驻；下面的内容按来源换：图书目录（paintDiscovery）或网文（mountWebNovel）。 */
   let hubSource = readChoice(HUB_KEY, hubSources);
+  let rankingView = null;
   let privateQuery = '', pendingFolder;
   let pendingWork = null;
 
@@ -1403,7 +1422,7 @@ export async function mountNovel(main, ctx) {
   }
 
   function mountHub() {
-    const name = id => id === 'hosted' ? [hostedText.title, hostedText.hint] : webText.hub[id];
+    const name = id => id === 'hosted' ? [hostedText.title, hostedText.hint] : id === 'ranking' ? rankingLabels(locale).tab : webText.hub[id];
     bodyEl.innerHTML = `<div class="nv-hub">
       <div class="nv-hub-chrome">
         <header class="nv-hub-head"><h2>${esc(w.discover)}</h2>
@@ -1455,9 +1474,11 @@ export async function mountNovel(main, ctx) {
 
   function labelHub() {
     const input = bodyEl.querySelector('[data-hub-search] input');
-    const ask = hubSource === 'hosted' ? hostedText.query : hubSource === 'catalog' ? sourceText.search : webText.ask[hubSource];
+    const ask = hubSource === 'hosted' ? hostedText.query : hubSource === 'catalog' ? sourceText.search : webText.ask[hubSource] || '';
     input.placeholder = ask;
     input.setAttribute('aria-label', ask);
+    /* 排行页只逛不搜：搜索框收起（找书用书架顶部的统一搜索） */
+    input.form.hidden = hubSource === 'ranking';
     for (const option of bodyEl.querySelectorAll('.nv-hub-sources input')) option.checked = option.value === hubSource;
     sortButton.hidden = hubSource !== 'catalog';
   }
@@ -1465,6 +1486,32 @@ export async function mountNovel(main, ctx) {
   function syncHub(pageNumber) {
     const body = hubBody();
     labelHub();
+    if (hubSource !== 'ranking') { rankingView?.destroy(); rankingView = null; }
+    if (hubSource === 'ranking') {
+      discoverView?.abort();
+      ++discoverState.request;
+      webView?.destroy();
+      webView = null;
+      hosted.hide();
+      if (rankingView && body.querySelector('.nv-rank-page')) return;
+      rankingView?.destroy();
+      const holder = document.createElement('div');
+      body.replaceChildren(holder);
+      rankingView = mountRanking(holder, { api, esc, locale, downloads, toast, openSettings: discoverSettings && (() => discoverSettings()),
+        onOpenBook: id => openShelfBook(id),
+        /* 榜单上的网文：进成为小说家吧的作品页（和发现页点网文同一个），返回时回到排行 */
+        onOpenWork: item => {
+          hubSource = 'syosetu';
+          pendingWork = { id: item.id, known: item, leave: () => {
+            hubSource = 'ranking';
+            toolbar.hidden = false;
+            mountHub();
+            syncHub(1);
+          } };
+          syncHub(1);
+        } });
+      return;
+    }
     if (hubSource === 'hosted') {
       discoverView?.abort();
       ++discoverState.request;
@@ -1562,7 +1609,7 @@ export async function mountNovel(main, ctx) {
   function showDiscoveryDetail() {
     const selection = discoveredBook;
     paintDiscoveryDetail(bodyEl, {
-      selection, api, esc, locale, w: sourceText, signal: newDiscoveryView(), backButton,
+      selection, api, esc, locale, toast, w: sourceText, signal: newDiscoveryView(), backButton,
       onLocal: () => navigateShelf('local'), onSettings: discoverSettings,
       onImported: () => { shelf = null; }, onRead: (id, options) => { readOnOpen = options?.read ? id : ''; navigateShelf('shelf', id); },
       onBack: () => {
