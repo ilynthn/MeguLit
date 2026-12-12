@@ -10,6 +10,7 @@
 ## 界面
 - 浅色主题逐页修正，按钮统一；设置页加取色、撤销、按游戏单独设置和预览布局，Anki 设置改成白话说明
 - 本地模型设置改成先选运行环境再选模型
+- 窄窗口下设置页的 API 地址、模型名称、API 密钥不再挤成一团，改为上下排列
 
 ## 读游戏
 - 阅读层可以在原位显示 Unity、Artemis x86、TyranoScript V4 的选项或回想文字
@@ -39,6 +40,7 @@
 ## Interface
 - Light theme fixed page by page with unified buttons; Settings adds a color picker, undo, per-game settings and a layout preview, and the Anki settings are explained in plain words
 - Local model setup now asks for the runtime first, then the model
+- In a narrow window, the API address, model name and API key in Settings stack instead of squeezing together
 
 ## Reading games
 - The reader can draw Unity, Artemis x86 and TyranoScript V4 choices or backlog text in place
