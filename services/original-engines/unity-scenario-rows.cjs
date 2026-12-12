@@ -6,6 +6,7 @@ const slots=require('./unity-text.cjs');
 const fungus=require('./fungus-rows.cjs');
 const adventure=require('./adventure-creator-rows.cjs');
 const creator=require('./game-creator-rows.cjs');
+const dialogue=require('./pixel-crushers-rows.cjs');
 const {scenario}=require('./scenario-events.cjs');
 const {add,rendered,unityRuby}=require('./semantic-rows.cjs');
 const {stripRichText}=require('../../core/rich-text.cjs');
@@ -177,13 +178,15 @@ function collector(messageBlocks){
   models.push(...fungus.blocks(buf,parsed,name));
   models.push(...adventure.blocks(buf,parsed,name));
   models.push(...creator.blocks(buf,parsed,name));
+  models.push(...dialogue.blocks(buf,parsed,name));
  }
  function want(head){
   const parsed=ser.parse(head);
   if(!parsed)return false;
   // In Fungus, a Say's referenced Character or AudioClip can follow the
   // MonoBehaviour section, so a message-only prefix is not sufficient.
-  if(parsed.objects.some(o=>o.type===114&&(o.tree?.some(n=>n.name==='commandList')||adventure.accept(o)||creator.accept(o))))return true;
+  if(parsed.objects.some(o=>o.type===114&&(o.tree?.some(n=>n.name==='commandList')||
+     adventure.accept(o)||creator.accept(o)||dialogue.accept(o))))return true;
   return parsed.objects.reduce((limit,o)=>o.type===49?Math.max(limit,o.offset+o.size):limit,0);
  }
  return {models,want,player:serialized,bundle:serialized,loose(buf,file){script(buf,path.basename(file),false);}};

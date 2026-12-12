@@ -180,6 +180,7 @@
 |Unity VGPrompter `vgprompter`|△|—|—|—|—|—|—|✓|✓|✓|—|—|—|△|△|—|—|—|—|Lines_ja 的标签、行号、方括号引用、TMP，unity-specialized-rows 合成包。显式离线只读资源，顺序、姓名和分支未证|
 |`ast`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|?|?|✓|?|—|?|ARC1/2 无扩展归档内 .adv 的 WINDOW NAME 与 SELECT TEXT，engine-s2-ast 的 CP932 和 UTF-8 合成脚本。未知命令切断姓名作用域，.scn、目标与位置未证|
 |Nitroplus (NPK) `nitro-npk`|✓|△|✓|?|△|✓|✓|?|✓|✓|?|?|✓|?|?|✓|△|—|?|SCRP 的 PREPCALLK、PREPCALL、GETK、GET、CALL、JMP/JZ 与 Print、SetChoice2、WaitChoice2，VOICE 多轨、RUBY、斜体和居中，engine-s2-npk 合成 NPK2/3。分支地址与选项顺序分开保存，不执行动态代码|
+|Unity (Pixel Crushers) `pixel-crushers`|✓|△|✓|✓|△|✓|—|✓|✓|△|△|—|—|△|✓|✓|△|—|—|DialogueDatabase 的 DialogueEntry、Actor、Display Name、Sequence Voice、panel、em 及 outgoingLinks，Ale 1.8.2 的 AudioVoice1–3、打字速度、TMP size 等。unity-pixel-crushers 与 StoryDatabase 投影，ruby 仅共享标签夹具，动画对象不作配音角色|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

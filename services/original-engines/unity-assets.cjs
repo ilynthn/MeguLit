@@ -272,7 +272,7 @@ function semanticScenes(dir,_root,options){
  visitSources(sources(dir,options?.exe),Infinity,reader);
  return reader.models;
 }
-module.exports={id:'unity-assets',semanticVersion:'unity-assets-mes-v1',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',
+module.exports={id:'unity-assets',semanticVersion:'unity-assets-dialogue-v1',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',
  semanticSources,semanticScenes,
  unsupported:dir=>fs.existsSync(path.join(dir,'CatSystem'))&&dataDirs(dir).length&&protectedScenes(catArchives(dir))?'CATSYSTEM_CSTX_ENCRYPTED':'',
  scenes:(dir,opts)=>index(dir,opts),archives:()=>[],sources:dir=>{const s=sources(dir);return [...s.players,...s.bundles,...s.loose,...s.cat];},
