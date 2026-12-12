@@ -192,12 +192,12 @@
 |KiriKiri `kirikiri-dump`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|—|—|△|—|✓|✓|—|—|已捕获 PSB 复用同一 SCN 指令，kirikiri-runtime 全字段夹具、20 份可读实物的 _meswinchange 与 6 项跳转，不触发采集|
 |KiriKiri `kirikiri-ks`|✓|△|✓|✓|△|—|—|✓|—|✓|—|—|—|△|—|—|—|—|—|XP3 加密原版的 KAG voice 宏、ctrlSpeakingPerson/nm、font、ruby、p，kirikiri-runtime 分段加密夹具，不以翻译代替日文|
 |KiriKiri `kirikiri-lang`|✓|△|✓|✓|△|—|—|✓|—|✓|△|—|—|△|—|✓|✓|—|—|XP3 语言包按成员配对，voice 宏、ctrlSpeakingPerson/nm、font、ruby、p、button，kirikiri-runtime 简繁夹具、ファタモルガーナの館（海市蜃楼之馆）21 份 KS、87 项跳转|
+|Innocent Grey (IGA) `iga`|✓|△|✓|—|△|△|—|—|—|✓|△|—|—|✓|—|✓|✓|—|✓|IGA0 的 00、＃、＄、嵌套尖括号注音、27/2A、3F、54/0E/4C、B6、1C→1D→1B 与绝对地址，iga-fields 及 start.s 反汇编的两组目标，PACKDAT 限共用子集|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Innocent Grey (IGA) `iga`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
