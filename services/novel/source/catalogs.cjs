@@ -2,6 +2,8 @@
 'use strict';
 
 const { Readable } = require('node:stream');
+const { platformKind } = require('../classification.cjs');
+const { reasonOf } = require('./failure.cjs');
 const { isbnOf } = require('../identity.cjs');
 const { imageExt } = require('../library.cjs');
 const { normalizeSubject, fetchCover, workCoverUrl } = require('../online.cjs');
@@ -36,7 +38,8 @@ async function bangumi(query, page, order, root) {
   if (!Array.isArray(data.data)) throw Error('BOOK_SITE_RESPONSE');
   const books = data.data.map(normalizeSubject).filter(Boolean).map(book => ({
     id: String(book.subjectId), title: book.title || book.alternate, alternate: book.alternate, aliases: book.aliases, author: book.author, year: year(book.date),
-    cover: book.coverUrl, japanese: /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(book.title),
+    kind: platformKind(book.platform) || (book.artist || book.tags.some(tag => platformKind(tag) === 'comic') ? 'comic' : 'novel'),
+    volumes: book.volumes, cover: book.coverUrl, japanese: /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(book.title),
     url: 'https://bgm.tv/subject/' + book.subjectId, description: book.summary, publisher: book.publisher, isbn: book.isbn
   }));
   return { books, more: Number(data.total) > page * limit, url: urls.bangumi };
@@ -89,8 +92,8 @@ async function discover(provider, request, ctx) {
     });
     data.books.sort((a, b) => Number(Boolean(b.japanese)) - Number(Boolean(a.japanese)));
     return { ...data, provider, catalog: true, page, proxiedCovers: true };
-  } catch {
-    return { books: [], provider, catalog: true, page, error: 'BOOK_SITE_UNAVAILABLE', url: urls[provider] };
+  } catch (error) {
+    return { books: [], reason: reasonOf(error, ctx.runtime), provider, catalog: true, page, error: 'BOOK_SITE_UNAVAILABLE', url: urls[provider] };
   }
 }
 

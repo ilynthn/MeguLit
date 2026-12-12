@@ -14,6 +14,7 @@ const API = 'https://api.syosetu.com/novelapi/api/';
 const SITE = { id: 'syosetu', routes: ['proxy', 'direct', 'relay', 'mirror'], gap: 1200, lanes: 2 };
 const TTL = { search: 10 * 60e3, toc: 60 * 60e3, chapter: 30 * 24 * 60 * 60e3 };
 const MAX_TOC_PAGES = 30;
+const rankings = new Map([['day', 'dailypoint'], ['week', 'weeklypoint'], ['month', 'monthlypoint']]);
 
 const ncodeOf = value => {
   const found = /(?:^|\/)(n\d{4}[a-z]{1,3})(?:\/|$)/i.exec(String(value || '').trim()) || /^(n\d{4}[a-z]{1,3})$/i.exec(String(value || '').trim());
@@ -26,7 +27,7 @@ function parseSearch(body) {
   try { data = JSON.parse(body); } catch { throw Error('WEBNOVEL_RESPONSE'); }
   if (!Array.isArray(data)) throw Error('WEBNOVEL_RESPONSE');
   return data.slice(1).filter(row => row && row.ncode).map(row => ({
-    source: 'syosetu', id: String(row.ncode).toLowerCase(), title: clean(row.title), author: clean(row.writer),
+    source: 'syosetu', id: String(row.ncode).toLowerCase(), title: clean(row.title), author: /^none$/i.test(clean(row.writer)) ? '' : clean(row.writer),
     intro: String(row.story || '').trim().slice(0, 400), episodes: Number(row.general_all_no) || 0,
     finished: Number(row.end) === 0 ? true : Number(row.end) === 1 ? false : null, short: Number(row.noveltype) === 2,
     url: `${ORIGIN}/${String(row.ncode).toLowerCase()}/`,
@@ -94,12 +95,12 @@ function create(fetcher) {
       const { route } = await get(`${API}?out=json&lim=1&of=n`, 0);
       return { ok: true, route, ms: Date.now() - started };
     },
-    async search(keyword, { page, order } = {}) {
+    async search(keyword, { page, order, ranking } = {}) {
       const query = clean(keyword).slice(0, 100);
-      if (!query && !page) return [];
+      if (!query && !page && !ranking) return [];
       const direct = ncodeOf(query);
-      const params = new URLSearchParams({ out: 'json', lim: page ? '21' : '20', of: 't-n-w-s-ga-nt-e',
-        order: order === 'date' || order === 'year' ? 'new' : 'hyoka' });
+      const params = new URLSearchParams({ out: 'json', lim: '20', of: 't-n-w-s-ga-nt-e',
+        order: rankings.get(ranking) || (order === 'date' || order === 'year' ? 'new' : 'hyoka') });
       if (page > 100) return [];
       if (page > 1) params.set('st', String(1 + 20 * (page - 1)));
       if (direct) params.set('ncode', direct); else if (query) params.set('word', query);

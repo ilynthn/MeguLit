@@ -532,7 +532,7 @@ async function image(root, request, options) {
 const OPENABLE = /^https:\/\/(?:ncode\.syosetu\.com|syosetu\.com|www\.linovelib\.com|www\.bing\.com\/search)(?:[/?]|$)/;
 function open(request) {
   const url = String(request.url || '');
-  if (!OPENABLE.test(url)) throw Error('URL_NOT_ALLOWED');
+  if (!OPENABLE.test(url) && !require('../source/jump-plus.cjs').episode.test(url)) throw Error('URL_NOT_ALLOWED');
   require('../../../core/explorer.cjs').browse(url, require('node:child_process').spawn);
   return { opened: true };
 }
@@ -554,7 +554,7 @@ async function search(root, request, options) {
   }
   try {
     const items = await src.syosetu.search(request.keyword, request);
-    return request.page ? { items: items.slice(0, 20), more: items.length > 20 && request.page < 100 } : { items };
+    return request.page ? { items: items.slice(0, 20), more: items.length >= 20 && request.page < 100 } : { items };
   }
   catch (error) { return { items: [], ...failure(error) }; }
 }
@@ -563,6 +563,7 @@ async function search(root, request, options) {
 async function shelfEntry(root, request, options) {
   const src = sources(root, options);
   const toc = await src.syosetu.toc(request.id);
+  if (!toc.title || !toc.chapters.length) throw Error('WEBNOVEL_RESPONSE');
   const listed = await src.syosetu.search(toc.id).catch(() => []);
   return { source: 'syosetu', language: 'ja', id: toc.id, title: toc.title, author: toc.author, url: toc.url,
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };

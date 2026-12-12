@@ -10,6 +10,7 @@ const { isbnOf } = require('./identity.cjs');
 const editions = require('./editions.cjs');
 const storage = require('./source/storage.cjs');
 const classification = require('./classification.cjs');
+const { reasonOf } = require('./source/failure.cjs');
 const pictures = require('./picture-pages.cjs');
 
 const MAX_FILE = 64 * 1024 * 1024;
@@ -18,8 +19,8 @@ const PDF_RANGE = 512 * 1024;
 const COVER_MAX = 600 * 1024;
 const TEXT_EXT = new Set(['.txt', '.md']);
 const PACK_EXT = new Set(['.epub', '.zip']);
-const kindOf = ext => ext === '.cbz' ? 'comic' : ext === '.pdf' ? 'pdf' : PACK_EXT.has(ext) ? 'epub' : TEXT_EXT.has(ext) ? 'txt' : '';
-const limitOf = ext => ['.cbz', '.zip', '.pdf'].includes(ext) ? MAX_PDF : MAX_FILE;
+const kindOf = ext => pictures.externalArchive(ext) || ext === '.cbz' ? 'comic' : ext === '.pdf' ? 'pdf' : PACK_EXT.has(ext) ? 'epub' : TEXT_EXT.has(ext) ? 'txt' : '';
+const limitOf = ext => pictures.externalArchive(ext) || ['.cbz', '.zip', '.pdf'].includes(ext) ? MAX_PDF : MAX_FILE;
 const IMAGE_MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' };
 
 const sha1 = buffer => crypto.createHash('sha1').update(buffer).digest('hex');
@@ -164,6 +165,7 @@ async function parseFile(file, bytes) {
     const title = path.basename(file, ext);
     return { title, language: /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(title) ? 'ja' : 'und', chapters: [] };
   }
+  if (pictures.externalArchive(ext)) return pictures.packedBook(file, bytes);
   if (ext === '.cbz' || ext === '.zip') {
     const comic = await pictures.archiveBook(file, bytes);
     if (comic) return comic;
@@ -246,7 +248,7 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
   if (book.format === 'comic') {
     const pageIndex = pictures.listVersion(book.pages);
     writeJson(pictures.indexFile(root, id, pageIndex), book.pages);
-    pictureMeta = { format: 'comic', directory: book.directory, pageIndex, pageCount: book.pages.length };
+    pictureMeta = { format: 'comic', packed: Boolean(book.packed), directory: book.directory, pageIndex, pageCount: book.pages.length };
   }
   book.chapters.forEach((chapter, index) => {
     writeJson(path.join(folder, index + '.json'), {
@@ -268,7 +270,12 @@ function insertBook(db, root, file, book, hash, bytes, downloadDirectory, { id =
     return a;
   })();
   let sourcePath = file;
-  if (downloadDirectory) {
+  if (book.packed) {
+    const directory = assetRoot(root, id);
+    fs.mkdirSync(directory, { recursive: true });
+    sourcePath = path.join(directory, 'volume.pages');
+    fs.writeFileSync(sourcePath, book.packed);
+  } else if (downloadDirectory) {
     sourcePath = storage.saveBook(downloadDirectory, file, bytes);
   } else if (preview || ext === '.pdf' || (book.format === 'comic' && !book.directory)) {
     const directory = assetRoot(root, id);
@@ -362,7 +369,7 @@ function addWish(db, root, entry) {
   db.prepare(`INSERT INTO novels (id,source,remote_id,title,author,cover,intro,languages,chapter_count,status,added_at,original)
     VALUES (?,?,?,?,?,?,?,?,0,'active',?,?)`).run(
     id, WISH, remoteId, entry.title, entry.author || '', coverExt ? 'cover' + coverExt : '', entry.intro || '', language, now(),
-    JSON.stringify({ url: entry.url || '', isbn: entry.isbn || '', year: entry.year || '', publisher: entry.publisher || '', provider: entry.provider || '' }));
+    JSON.stringify({ bookKind: entry.bookKind, url: entry.url || '', isbn: entry.isbn || '', year: entry.year || '', publisher: entry.publisher || '', provider: entry.provider || '' }));
   return id;
 }
 
@@ -405,7 +412,7 @@ function existingFile(file) {
   catch { return false; }
 }
 
-async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false, hosted, attach } = {}) {
+async function importFiles(root, db, paths, { downloadDirectory, onProgress, catalogue, boundCatalogue = false, hosted, attach, runtime, publicText } = {}) {
   const wish = attach ? db.prepare("SELECT id,cover,intro FROM novels WHERE id=? AND source=? AND status='active'").get(String(attach), WISH) : null;
   if (attach && !wish) throw Error('NOVEL_NOT_FOUND');
   const seen = new Set();
@@ -430,7 +437,7 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
             result.imported.push({ id: row.id, title: row.title, path: target });
           } else result.skipped.push({ id: row.id, path: target, reason: 'DUPLICATE' });
         } else result.imported.push({ ...insertBook(db, root, target, book, hash), path: target });
-      } catch (err) { result.failed.push({ path: target, error: err.message === 'NOVEL_EMPTY' ? err.message : 'NOVEL_PARSE_FAILED' }); }
+      } catch (err) { result.failed.push({ path: target, reason: reasonOf(err, runtime), error: err.message === 'NOVEL_EMPTY' ? err.message : 'NOVEL_PARSE_FAILED' }); }
       continue;
     }
     if (!stat.isFile()) { result.failed.push({ path: target, error: 'NOVEL_NOT_FILE' }); continue; }
@@ -458,6 +465,7 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
       if (duplicate) { result.skipped.push({ path: target, ...duplicate, reason: 'DUPLICATE' }); continue; }
       onProgress?.('parse');
       const book = await parseFile(target, bytes);
+      if (publicText && ext === '.txt') Object.assign(book, { title: publicText.title, author: publicText.author, language: 'ja' });
       if (downloadDirectory || hosted) applyDownloadMetadata(book, catalogue, ext, boundCatalogue);
       if (ext !== '.pdf' && book.format !== 'comic' && !book.chapters.length) throw Error('NOVEL_EMPTY');
       const concurrent = existing();
@@ -469,15 +477,20 @@ async function importFiles(root, db, paths, { downloadDirectory, onProgress, cat
         : insertBook(db, root, target, book, hash, bytes, downloadDirectory, { ...hosted, acquired: Boolean(hosted), id: restoreId || prior?.id || hosted?.id });
       result.imported.push({ ...summary, path: target });
     } catch (error) {
-      result.failed.push({ path: target, error: /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'NOVEL_PARSE_FAILED' });
+      const reason = reasonOf(error, runtime);
+      const code = reason === 'disk_full' ? 'NOVEL_DISK_FULL' : /^[A-Z_]+$/.test(error?.message || '') ? error.message : 'NOVEL_PARSE_FAILED';
+      result.failed.push({ path: target, error: code, reason });
     }
   }
+  for (const item of result.failed) item.reason ||= reasonOf(item, runtime);
   return result;
 }
 
 /* 待读书挂上文件：书号不变，文件里没有的封面和简介沿用待读书的 */
 function attachWish(db, root, wish, insert) {
   const summary = insert();
+  // 挂上文件后重新按正文判定，保留读者手动设定。
+  db.prepare("UPDATE novel_classification SET file_kind='' WHERE novel_id=?").run(wish.id);
   db.prepare("UPDATE novels SET remote_id='', cover=CASE WHEN cover='' THEN ? ELSE cover END, intro=CASE WHEN intro='' THEN ? ELSE intro END WHERE id=?")
     .run(wish.cover || '', wish.intro || '', wish.id);
   return { ...summary, cover: summary.cover || wish.cover || '', attached: true };
@@ -591,7 +604,7 @@ function shelf(db, root) {
   const records = editionRecords(db, root, rows);
   const books = editions.groups(records).map(([first, ...others]) => {
     const book = byId.get(first.id);
-    const displayTitle = editions.canonicalTitle(first);
+    const displayTitle = book.source === 'syosetu' ? book.title : editions.canonicalTitle(first);
     const bookNames = [...first.aliases, first.title, ...others.flatMap(item => [item.title, ...item.aliases])];
     /* 文件里没写作者（PDF 常见）：用已经核对过是同一本书的书目上的作者（editionRecords），不显示「作者未知」 */
     const author = book.author || first.author || '';
@@ -625,7 +638,7 @@ function detail(db, root, id) {
   const online = onlineDetails(root, row.id);
   const localCover = coverDataUrl(root, row.id, row.cover);
   const versions = editionsFor(db, root, row.id);
-  const displayTitle = versions.length ? editions.canonicalTitle(versions[0]) : editions.label(row.title).title;
+  const displayTitle = row.source === 'syosetu' ? row.title : versions.length ? editions.canonicalTitle(versions[0]) : editions.label(row.title).title;
   const edition = versions.find(item => item.id === row.id);
   const localInfo = { title: edition?.title || row.title, isbn: edition?.isbn, alternate: edition?.originalTitle,
     author: row.author, summary: row.intro, volume: editions.label(edition?.title || row.title).volume };

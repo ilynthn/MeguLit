@@ -21,7 +21,7 @@ function requireDirectory(directory, create = false) {
     if (create) fs.mkdirSync(directory, { recursive: true });
     if (!fs.statSync(directory).isDirectory()) throw Error();
     return directory;
-  } catch { throw Error('NOVEL_DOWNLOAD_DIRECTORY_UNAVAILABLE'); }
+  } catch (error) { throw Error(error.code === 'ENOSPC' ? 'NOVEL_DISK_FULL' : 'NOVEL_DOWNLOAD_DIRECTORY_UNAVAILABLE'); }
 }
 
 function customDirectory(root, directory) {
@@ -75,13 +75,15 @@ function saveBook(directory, source, bytes) {
     try { handle = fs.openSync(target, 'wx'); }
     catch (error) {
       if (error.code === 'EEXIST') continue;
+      if (error.code === 'ENOSPC') throw Error('NOVEL_DISK_FULL');
       throw Error('NOVEL_DOWNLOAD_DIRECTORY_UNAVAILABLE');
     }
     try {
       try { fs.writeFileSync(handle, bytes); }
       finally { fs.closeSync(handle); }
-    } catch {
+    } catch (error) {
       discard(target);
+      if (error.code === 'ENOSPC') throw Error('NOVEL_DISK_FULL');
       throw Error('NOVEL_DOWNLOAD_WRITE_FAILED');
     }
     return target;

@@ -78,7 +78,8 @@ async function browse(ctx, libraryId, net, query, ref) {
   const result = await adapters[net.protocol](net, target, query);
   net.checkConnection();
   const items = result.items.filter(item => item.title).map(item => ({
-    kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
+    kind: item.kind, ...(item.stream || item.file?.ext === 'cbz' ? { bookKind: 'comic' } : {}),
+    title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
   }));
   return { items, next: result.next ? storeLink(ctx, libraryId, { target: result.next, query }) : null };
 }
@@ -174,7 +175,7 @@ async function acquire(ctx, net, source, original, id, save) {
     const file = storage.saveBook(temp, item.title + '.' + data.ext, data.bytes);
     const result = await library.importFiles(root, db, [file], { hosted: { id, preview: !keepFile, restore: shelved },
       downloadDirectory: keepFile ? storage.directoryForDownload(root) : undefined,
-      catalogue: [item], boundCatalogue: true });
+      catalogue: [item], boundCatalogue: true, runtime: ctx.runtime });
     const book = result.imported[0] || result.skipped[0];
     if (!book) throw Error(result.failed[0]?.error || 'HOSTED_FORMAT');
     if (keepFile && book.id === id) {
@@ -223,7 +224,10 @@ async function dispatch(request, ctx) {
 // The service records stacks for unexpected errors. Never include an upstream URL, header or response there.
 const controlled = fn => async (...args) => {
   try { return await fn(...args); }
-  catch (e) { throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE'); }
+  catch (e) {
+    if (e.code === 'ENOSPC') throw Error('NOVEL_DISK_FULL');
+    throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE');
+  }
 };
 function invalidate(runtime, root) {
   stores.delete(runtime);
