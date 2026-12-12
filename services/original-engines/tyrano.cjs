@@ -76,7 +76,7 @@ const readAt=kit.readAt,{asarList,zipList,zipRead}=kit;
 
 function names(dir){try{return fs.readdirSync(dir);}catch{return [];}}
 const walk=(dir,depth)=>kit.walk(dir,depth,n=>/\.ks$/i.test(n),[],null);/* E577 kit.walk, every folder */
-const gameExe=n=>/\.exe$/i.test(n)&&!/^(nwjc|notification_helper|unins\d*|chromedriver|payload)\.exe$/i.test(n);
+const {isGameProgram:gameExe}=require('../../core/launcher-language.cjs');
 const tyranoArchive=list=>list?.some(e=>/(^|\/)tyrano\/(tyrano|libs)/i.test(e.name))&&list.some(e=>KS(e.name));
 /* Old NW.js ships nw.pak without nw.dll. Only the game exe, not an installer or patch beside it,
    carries both the Tyrano runtime and the scenario. Read just its ZIP directory to identify it. */
@@ -99,7 +99,9 @@ function containers(dir){const out=[];
   else if(nw&&gameExe(n))out.push({kind:'zip',file:f,exe:true});}
  return out.concat(legacyExeBundles(dir,files));}
 function archiveList(c){try{return c.entries||(c.kind==='asar'?asarList(c.file):zipList(c.file));}catch{return null;}}
-function isTyranoAsar(dir){return tyranoArchive(archiveList({kind:'asar',file:path.join(dir,'resources','app.asar')}));}
+// Some Electron releases omit the runtime folder from app.asar. Require an actual
+// scenario entry, not an arbitrary occurrence of "scenario" in the header.
+function isTyranoAsar(dir){return !!archiveList({kind:'asar',file:path.join(dir,'resources','app.asar')})?.some(e=>KS(e.name));}
 const scenarioName=n=>n.replace(/\\/g,'/').replace(/^.*?data\/scenario\//i,'');
 function scenes(dir,{original=false}={}){const out=new Map();
  for(const c of containers(dir)){

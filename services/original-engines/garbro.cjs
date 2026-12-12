@@ -42,6 +42,7 @@ function scriptPack(file){
  return pack&&kit.head(file,4).toString('latin1')===pack.magic?pack:null;
 }
 
+const isIvoryScript=file=>scriptPack(file)===SCRIPT_PACKS['.pk'];
 const jobs=new Map();/* archive path → {state,startedAt,error} for archives being unpacked in this process */
 let packsRef=null;
 function packs(){if(!packsRef){const {RuntimePacks}=require('../../core/runtime-packs.cjs');packsRef=RuntimePacks.shared(ROOT());}return packsRef;}
@@ -257,4 +258,4 @@ const engine={id:'garbro',
   const startedAt=Math.min(...files.map(f=>jobs.get(f).startedAt)),pj=installed()?null:packs().status().packs.find(p=>p.id===PACK)?.job;
   return pj?{kind:'garbro',stage:'download',startedAt,received:pj.received,total:pj.total}:{kind:'garbro',stage:'unpack',startedAt};},
 };
-module.exports={engine,archives,unpack,unpackSync,extractMatchSync,run,decodeRuns,cacheDir,cachedFailure,schedule,installed,version,readJson,readManifest,MATCH,PACK,jobs,withCached:fn=>cacheOnly.run(true,fn)};
+module.exports={engine,archives,isIvoryScript,unpack,unpackSync,extractMatchSync,run,decodeRuns,cacheDir,cachedFailure,schedule,installed,version,readJson,readManifest,MATCH,PACK,jobs,withCached:fn=>cacheOnly.run(true,fn)};

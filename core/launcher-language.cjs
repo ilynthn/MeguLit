@@ -20,6 +20,9 @@ function isLauncher(name){
  const stem=path.basename(String(name||'')).replace(/\.exe$/i,'');
  return /\.exe$/i.test(name)&&!isVersionedUpdater(name)&&!/^(?:unins|uninstall|setup|install|config|settings?|patch|update|vcredist|dxsetup|crashpad|unitycrashhandler)|(?:^|[_. -])(?:uninstall|installer|install|setup|config|settings?|patch|updater|update)(?=$|[_. -]|\d)|补丁|補丁|卸载|卸載|パッチ/i.test(stem)&&!/(?:chs|cht|cn|sc|tc|zh)patch(?=$|[_. -]|\d)/i.test(stem);
 }
+// Only a game's own executable is evidence for an engine or an appended game bundle.
+const isGameProgram=name=>isLauncher(name)&&languageHint(name)!=='zh'&&
+ !/^(?:syscfg|nwjc|notification_helper|chromedriver|payload)\.exe$|(?:installer|セットアップ|インストール|修正パッチ)(?:[._ -]*\d+)*\.exe$/i.test(name);
 const executableStem=file=>path.basename(String(file||'')).replace(/\.exe$/i,'');
 const directory=file=>path.dirname(path.normalize(file)).toLowerCase();
 const untaggedFamily=stem=>stem.replace(chineseSuffix,'').replace(japaneseSuffix,'').replace(/[_. -]+$/,'').toLowerCase();
@@ -49,4 +52,4 @@ function preferJapaneseLauncher(launchers,programs=launchers){
  if(!siblings.some(file=>launcherLanguage(file,programs)==='en'))return first;
  return siblings.find(file=>languageHint(file)==='ja')||siblings.find(file=>!languageHint(file)&&executableStem(file).toLowerCase()===stem)||first;
 }
-module.exports={languageHint,isLauncher,isVersionedUpdater,versionedUpdaterStem,family,launcherLanguage,localLaunchers,preferJapaneseLauncher};
+module.exports={languageHint,isLauncher,isGameProgram,isVersionedUpdater,versionedUpdaterStem,family,launcherLanguage,localLaunchers,preferJapaneseLauncher};

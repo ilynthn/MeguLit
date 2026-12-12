@@ -13,6 +13,7 @@
    Status per engine: see ENGINE-ADAPTATION-NOTES E610–E619. */
 const fs=require('node:fs'),path=require('node:path');
 const kit=require('./kit.cjs');
+const {isGameProgram}=require('../../core/launcher-language.cjs');
 const decode=buf=>kit.decodeText(buf);
 
 /* ---- entries ---------------------------------------------------------------------------------------------------- */
@@ -38,7 +39,7 @@ function entries(dir,any){if(!any&&!signals(dir))return [];
  for(const base of [dir,path.join(dir,'resources')])for(const n of kit.names(base)){const f=path.join(base,n);
   if(/\.asar$/i.test(n))lists.push({f,asar:true});
   else if(/\.(nw|love)$/i.test(n))lists.push({f,zip:true});
-  else if(/\.exe$/i.test(n)&&!/^(nwjc|notification_helper|unins\d*|chromedriver|payload)\.exe$/i.test(n)&&(ns.some(x=>/^(nw|love)\.dll$/i.test(x))||ns.some(x=>/^(nw|love)\.dll$/i.test(x))))lists.push({f,zip:true});}
+  else if(isGameProgram(n)&&ns.some(x=>/^(nw|love)\.dll$/i.test(x)))lists.push({f,zip:true});}
  for(const c of lists){let l=null;try{l=c.asar?kit.asarList(c.f):kit.zipList(c.f);}catch{}if(!l)continue;
   for(const e of l){if(e.encrypted||!(TEXT.test(e.name)||RAW.test(e.name)||/\.(gb|gbc)$/i.test(e.name)))continue;const sz=c.asar?e.size:e.raw;if(sz>MAXSIZE)continue;
    const rd=c.asar?()=>kit.readAt(c.f,e.offset,e.size):()=>kit.zipRead(c.f,e);add({...mk(e.name,sz,rd,c.f,c.asar?n=>kit.readAt(c.f,e.offset,Math.min(n,e.size)):null),packed:true});}}
@@ -242,7 +243,9 @@ const PROFILES={
   detect:es=>has(es,/(^|\/)resource\.car$/i)||has(es,/(^|\/)main\.lua$/i)&&has(es,/(^|\/)config\.lua$/i)&&!has(es,/(^|\/)conf\.lua$/i),
   pick:e=>/(^|\/)resource\.car$/i.test(e.name)?'raw':/\.lua$/i.test(e.name)?'lua':/\.json$/i.test(e.name)?'json':null},
  html5:{name:'HTML5 / Electron / NW.js',hint:'index.html + js / json（O2 / Novelsphere、HTMLVN、Phaser / PixiJS 同属这一类）',
-  detect:es=>has(es,/(^|\/)index\.html?$/i)&&has(es,/(^|\/)package\.json$/i)||has(es,/novelsphere|htmlvn|nvlmaker|cloudnovel/i),
+  detect:es=>has(es,/novelsphere|htmlvn|nvlmaker|cloudnovel/i)||
+   has(es,/^index\.html?$/i)&&has(es,/^package\.json$/i)&&
+   has(es,/^(?:data\/)?(?:(?:scenes?|story|scenario)\/(?!config\.|settings\.)[^/]+|(?:scn|story|scenario|dialogue)\d*)\.(?:json|js)$/i),
   pick:e=>nonVendor(e)?byExt(e,GENERIC_MAP):null},
 };
 /* the engines named in the registry that read through a profile (several names, one generic reader) */
