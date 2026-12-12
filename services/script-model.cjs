@@ -14,6 +14,7 @@ const scriptReaders=new Set([
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
   'reallive','bgi','softpal','advhd','siglus-pck','qlie','malie','tyrano','fvp',
   'unity-assets','unity-text','aoi','cyberworks','kid',
+  'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
@@ -34,7 +35,8 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   return null;
 }
 
-function optionsFor(id,profile,session){
+function optionsFor(id,profile,session,exe){
+  if(id==='system4')return path.basename(exe,path.extname(exe));
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
@@ -69,7 +71,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
   const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
-  const options=optionsFor(id,profile,session), optionKey=JSON.stringify(options);
+  const options=optionsFor(id,profile,session,exe), optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
   if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.optionKey !== optionKey) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;
@@ -118,7 +120,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 }
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
-  return load({root,exe,id,snapshot:session?.snapshot,options:optionsFor(id,profile,session)}).model;
+  return load({root,exe,id,snapshot:session?.snapshot,options:optionsFor(id,profile,session,exe)}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

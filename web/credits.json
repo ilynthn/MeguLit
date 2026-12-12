@@ -144,6 +144,8 @@
     {"name": "electron/asar", "match": ["electron/asar"]},
     {"name": "SoftPal-Tool", "by": "luoyily", "match": ["SoftPal-Tool"], "url": "https://github.com/luoyily/SoftPal-Tool"},
     {"name": "SystemNNN", "by": "Tinyan", "match": ["SystemNNN"], "url": "https://github.com/tinyan/SystemNNN"},
+    {"name": "libsys4", "by": "nunuhara and contributors", "match": ["libsys4"], "url": "https://github.com/nunuhara/libsys4"},
+    {"name": "xsys35c", "by": "kichikuou and contributors", "match": ["xsys35c"], "url": "https://github.com/kichikuou/xsys35c"},
     {"name": "GalgameReverse", "by": "YuriSizuku (devseed)", "match": ["GalgameReverse"], "url": "https://github.com/YuriSizuku/GalgameReverse"},
     {"name": "gscScriptCompAndDecompiler · mesScriptAsseAndDisassembler · AI5WIN / AI6WIN / ACPX / SLGSystem / msc ScriptTool", "by": "TesterTesterov", "note": {"zh": "Liar-soft、Silky's 等脚本", "en": "Liar-soft, Silky's and more", "ja": "ライアーソフト、シルキーズなどのスクリプト"}, "match": ["TesterTesterov"]},
     {"name": "SExtractor", "by": "satan53x", "match": ["SExtractor"], "url": "https://github.com/satan53x/SExtractor"},

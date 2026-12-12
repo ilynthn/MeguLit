@@ -54,4 +54,35 @@ function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf);const scor
 const engine=kit.engine({id:'eagls',hint:'Script\SCPACK.pak + .idx（*.dat）',
  archives:{name:/\.pak$/i,subs:['','Script','script'],list,entry:/\.dat$/i},
  loose:{name:/\.dat$/i,subs:['Script','script']},parse,test:()=>false});
-module.exports={engine,parse,list,idxDecrypt,solveKey,datDecrypt,textOf,entries};
+// DAT lines have distinct statement forms. A literal passed to a resource
+// or assignment command is not a displayed line. The meaning of &n is not
+// established here, so it supplies neither a voice nor a speaker id.
+function statements(buf){
+ const body=buf.subarray(3600,-2),out=[];
+ const lines=kit.decoder([body]).decode(body).split(/\r\n?|\n/);
+ let speaker='';
+ for(const [line,raw] of lines.entries()){
+  const s=raw.trim();
+  if(!s)continue;
+  const name=/^#([^=]{1,12})(?:=|$)/.exec(s);
+  if(name){speaker=name[1].trim();continue;}
+  const msg=/^(?:&\d+\s*)?"([^"]+)"$/.exec(s);
+  if(msg&&msg[1].trim())out.push({line,text:msg[1].trim(),speaker});
+  speaker='';
+ }
+ return out;
+}
+function scriptScene(buf,name){
+ if(buf.length<3604)return null;
+ const plain=statements(buf),decrypted=statements(datDecrypt(buf));
+ const scene=require('./scenario-events.cjs').scenario(name);
+ for(const {line,text,speaker} of decrypted.length>plain.length?decrypted:plain)scene.message(line,text,speaker);
+ return scene.result().model;
+}
+function semanticSources(dir){
+ // Script/ and script/ can resolve to the same directory on Windows.
+ const files=[...new Set(engine.sources(dir).map(f=>fs.realpathSync.native(f)))];
+ return files.concat(files.filter(f=>/\.pak$/i.test(f)).map(idxOf).filter(Boolean));
+}
+const {semanticScenes}=require('./scenario-events.cjs').semanticReader(engine,scriptScene);
+module.exports={semanticSources,semanticScenes,engine,parse,list,idxDecrypt,solveKey,datDecrypt,textOf,entries};
