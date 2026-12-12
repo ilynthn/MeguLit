@@ -10,6 +10,7 @@ const {launch}=require('../services/cardinal/cdp.cjs');
 
 const realliveVersion='0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a';
 const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
+const {cs2,legacy}=require('./helpers/message-window-fixtures.cjs');
 function library(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
  const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
@@ -21,7 +22,9 @@ function library(){
   yuris:{id:'yuris',title:'YU-RIS game',engine:'YU-RIS',executable:exe('yuris')},
   nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
+  advhd:{id:'advhd',title:'Will',engine:'AdvHD / WillPlus',executable:exe('will')},
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
+ legacy(path.dirname(games.advhd.executable));
  return {root,games};
 }
 
@@ -57,9 +60,11 @@ test('同一模拟器的原位显示按作品区分，正文和名字各自授�
  assert.ok(require('../core/profiles/domains.cjs').clean({draw:{yuzuNameTitles:['*']}}).rejected.length);
 });
 
-test('untested in-place options start off for both Unity titles, Ricordo and Tyrano and can be enabled per game',async t=>{
+test('untested in-place options start off and can be enabled per game',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const cases=[
+  ['catsystem2','CS2 fixture','cs2',['text']],
+  ['advhd','WillPlus fixture','advhd',['text']],
   ['unity','制服カノジョ3','SEIFUKU3',['choice','log']],
   ['unity','魔法少女ノ魔女裁判','manosaba',['choice','log']],
   ['artemis','ピオフィオーレの晩鐘 -Ricordo-','Ricordo',['log']],
@@ -68,6 +73,8 @@ test('untested in-place options start off for both Unity titles, Ricordo and Tyr
  for(const [engine,title,name,ids] of cases){
   const executable=path.join(root,name+'.exe');fs.writeFileSync(executable,name);
   const game={engine,title,executable};
+  if(engine==='catsystem2')cs2(root);
+  if(engine==='advhd')legacy(root);
   const read=async()=>Object.fromEntries((await options.read(root,game)).options.filter(o=>ids.includes(o.id)).map(o=>[o.id,o.on]));
   const values=on=>Object.fromEntries(ids.map(id=>[id,on]));
   assert.deepEqual(await read(),values(false),title+' before opting in');
@@ -285,7 +292,7 @@ test('a switch is stored for this exe only and the running profile takes it',asy
  assert.equal(options.load(root,sk).settings.draw.sourceHide,4);
 });
 
-test('the detail page shows the engine switches and keeps them after reopening; other engines show none',async t=>{
+async function detailPage(t,check){
  const {root,games}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const web=path.resolve(__dirname,'../web'),origin='http://megulit-engine-options.test';
  const css=[...fs.readFileSync(path.join(web,'index.html'),'utf8').matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(m=>`<link rel="stylesheet" href="${m[1]}">`).join('');
@@ -313,11 +320,12 @@ test('the detail page shows the engine switches and keeps them after reopening; 
     window.dispose?.();
     const api=async(action,request)=>{
      if(action==='game_detail')return {game:{id,title:engine+' game',engine,available:true,readingSeconds:0,learnedWords:0,characters:0},info:{},counts:{sessions:0},sessions:[],reception:{reviews:[]},synopsis:{text:'',source:''}};
+     if(action==='cn_version_guide'&&id==='bgi')return window.wadResult;
      if(action==='game_enrich')return new Promise(()=>{});
      if(action.startsWith('game_engine_options'))return window.engineOptions(action,request);
      return other[action]??null;
     };
-    window.dispose=await renderGamePage({main:document.querySelector('main'),locale,id,api,esc:String,icon:()=>'',cover:()=>'',number:String,datetime:String,relativeTime:()=>'',isCurrent:()=>true,
+    window.dispose=await renderGamePage({main:document.querySelector('main'),locale,id,api,esc:String,icon:()=>'',cover:()=>'',number:String,datetime:String,relativeTime:()=>'',isCurrent:()=>!window.stale,
      onBack:empty,onRemove:empty,onEdit:empty,onLaunch:empty,toast:empty});
    };
    window.state=()=>[...document.querySelectorAll('[data-engine-option]')].map(input=>[input.dataset.engineOption,input.checked]);
@@ -325,6 +333,12 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   const ready=()=>page.waitForFunction(()=>document.querySelector('.detail-aside .detail-technical'));
   const scroll=()=>page.evaluate(()=>(document.querySelector('.detail-engine-options')||document.querySelector('.detail-aside')).scrollIntoView({block:'center'}));
 
+  await check({page,games,root,ready,scroll,shot});
+ }finally{await browser.close();}
+}
+
+test('the detail page shows the engine switches and keeps them after reopening; other engines show none',t=>
+ detailPage(t,async({page,games,root,ready,scroll,shot})=>{
   await page.evaluate(()=>window.mount('kirikiri','KiriKiri','zh'));await ready();
   await page.waitForFunction(()=>document.querySelector('[data-engine-option]'),undefined,{timeout:5000}).catch(()=>{});
   await scroll();await shot('engine-options-before.png');
@@ -369,10 +383,53 @@ test('the detail page shows the engine switches and keeps them after reopening; 
    assert.ok(copy.includes(standard?select:engine==='reallive'?({zh:'恢复当前页',ja:'現在のページ',en:'current page'})[locale]:hint),engine+' '+locale+' '+copy);
    if((standard||engine==='yuris'||engine==='reallive')&&locale==='zh')await shot(engine+'-options-after.png');
   }
+  await page.evaluate(()=>window.mount('advhd','AdvHD / WillPlus','zh'));await ready();
+  await page.waitForFunction(()=>document.querySelector('[data-engine-option="text"]'));
+  await scroll();
+  await page.waitForFunction(()=>{const r=document.querySelector('[data-engine-option="text"]').getBoundingClientRect();return r.top>0&&r.bottom<innerHeight;});
+  await shot('message-window-on-off.png');
+  const hint=await page.evaluate(()=>document.querySelector('.detail-engine-options').innerText);
+  assert.match(hint,/只对这部游戏生效/);assert.match(hint,/默认消息窗口/);
+  assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false]]);
+
+  fs.unlinkSync(path.join(path.dirname(games.advhd.executable),'Script.arc'));
+  await page.evaluate(()=>window.mount('advhd','AdvHD / WillPlus','zh'));await ready();
+  await page.waitForFunction(()=>document.querySelector('.detail-engine-options'));
+  assert.deepEqual(await page.evaluate(()=>window.state()),[]);
+  assert.match(await page.evaluate(()=>document.querySelector('.detail-engine-options').innerText),/未识别到默认消息窗口/);
 
   /* an engine without switches: no block */
   await page.evaluate(()=>window.mount('bgi','BGI','ja'));await ready();
   await new Promise(resolve=>setTimeout(resolve,300));
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options')),null);
- }finally{await browser.close();}
-});
+ }));
+
+test('the detail page explains missing WAD text for each edition and language',t=>
+ detailPage(t,async({page,shot})=>{
+  for(const [locale,word] of [['zh','配音'],['en','audio'],['ja','音声'],['xx','配音']]){
+   await page.evaluate(async lang=>{
+    window.wadResult={chinese:true,japaneseData:{status:'missing',languages:['en','zh'],remedies:['japanese-edition','japanese-text-patch']}};
+    if(lang==='xx'){
+     window.dispose?.();const host=document.querySelector('main');host.replaceChildren();document.querySelector('.cn-guide')?.remove();
+     const {mountCnGuide}=await import('/cn-version-guide.js');
+     return mountCnGuide({host,id:'bgi',locale:lang,esc:String,api:async()=>window.wadResult,isCurrent:()=>!window.stale});
+    }
+    return window.mount('bgi','Spike Chunsoft',lang);
+   },locale);
+   await page.waitForFunction(()=>document.querySelector('.cn-guide:not([hidden]) [data-cn-recheck]'));
+   const text=await page.evaluate(()=>document.querySelector('.cn-guide').innerText);
+   assert.ok(text.includes(word),text);
+   assert.equal(await page.evaluate(()=>!!document.querySelector('.cn-guide-steps')),false);
+   if(locale==='zh')await shot('wad-missing-text.png');
+   await page.evaluate(()=>{window.wadResult={chinese:false,japaneseData:{status:'missing',languages:['en'],remedies:['steam-language']}};
+    document.querySelector('[data-cn-recheck]').click();});
+   await page.waitForFunction(()=>document.querySelector('.cn-guide').innerText.includes('Steam'));
+   const steam=await page.evaluate(()=>document.querySelector('.cn-guide').innerText);
+   assert.match(steam,/\*_jp\.wad/);assert.ok(steam.includes(({en:'Properties',ja:'プロパティ'})[locale]||'游戏属性'));assert.doesNotMatch(steam,/声音的选择|audio|音声/);
+   await page.evaluate(()=>{window.wadResult.japaneseData.remedies=[];document.querySelector('[data-cn-recheck]').click();});
+   await page.waitForFunction(()=>!document.querySelector('.cn-guide').innerText.includes('Steam'));
+   assert.doesNotMatch(await page.evaluate(()=>document.querySelector('.cn-guide').innerText),/声音的选择|audio|音声/);
+   await page.evaluate(lang=>{if(lang==='xx'){window.stale=true;}else window.wadResult={chinese:false,japaneseData:{status:'available'}};document.querySelector('[data-cn-recheck]').click();},locale);
+   await page.waitForFunction(()=>document.querySelector('.cn-guide').hidden);
+  }
+ }));

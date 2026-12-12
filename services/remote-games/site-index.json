@@ -1,0 +1,23 @@
+[
+  {
+    "id": "shinnku",
+    "hosts": ["www.shinnku.com", "shinnku.com"],
+    "root": "/files",
+    "directories": ["shinnku/0/win", "shinnku/zd", "shinnku/0/apk", "shinnku/0/ons", "shinnku/0/krkr", "shinnku/0/tools", "galgame0"],
+    "listing": {"field":"inode", "folder":"folder", "file":"file"},
+    "search": {"route":"/search", "query":"q", "field":"answer", "paths":{"合集系列/浮士德galgame游戏合集/":"galgame0/", "0/":"shinnku/0/", "zd/":"shinnku/zd/"}},
+    "downloads": {"shinnku/":"https://zd.shinnku.top/file/shinnku/", "galgame0/":"https://galgamedownload.date/"},
+    "intervalMs": 1000
+  },
+  {
+    "id":"moyu",
+    "hosts":["www.moyu.moe","moyu.moe"],
+    "root":"/resource",
+    "listing":{"storage":"s3"},
+    "search":{"route":"/api/v1/search","query":"keywords","params":{"type":"resource","page":"1","limit":"20","content_limit":"sfw"}},
+    "downloads":{"prefix":"https://dl.imoe.uk/moyu/"},
+    "cover":"https://image.kungal.iloveren.link/",
+    "intervalMs":1000
+  },
+  {"id":"otoame","hosts":["otoame.top","www.otoame.top"],"browserOnly":true,"archivePassword":"otoame"}
+]

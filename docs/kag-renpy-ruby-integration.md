@@ -1,6 +1,6 @@
 # KAG and RenPy native ruby integration
 
-This checkpoint joins the shared ruby-v1 parser with the limited RenPy producer and the Reader consumer. Original engine reports remain separate in side-session-notes/KAG-ruby-result-7ff69e9a.md and side-session-notes/RenPy-ruby-result-9b23220c.md. Neither report was overwritten by the other
+This checkpoint joins the shared ruby-v1 parser with the limited RenPy producer and the Reader consumer. Original engine reports remain separate in docs/notes/KAG-ruby-result-7ff69e9a.md and docs/notes/RenPy-ruby-result-9b23220c.md. Neither report was overwritten by the other
 
 Reader.drawEmbed now gives the current HookNative sourceRuby triples to exampleRuby. The consumer keeps native occurrence positions ahead of dictionary readings. services/example-ruby copies given bases up to80 codepoints and readings up to160 codepoints. Copying stops at the prefix limit and preserves supplementary characters. Ordinary repeated, unpositioned readings keep their previous behavior
 
@@ -16,7 +16,7 @@ The KAG private x86/x64 DLLs were already built from unchanged native source. No
 
 ## Combined TextRender and RPG Maker candidate
 
-TextRender ec6a304b and RPG Maker ff1063a0 were applied after the Reader checkpoint. Their original reports are preserved in side-session-notes/TextRender-roles-result-ec6a304b.md and side-session-notes/RPGMaker-cdp-result-ff1063a0.md. Only result.md conflicted. Native source and test changes merged without replacing another engine's functions
+TextRender ec6a304b and RPG Maker ff1063a0 were applied after the Reader checkpoint. Their original reports are preserved in docs/notes/TextRender-roles-result-ec6a304b.md and docs/notes/RPGMaker-cdp-result-ff1063a0.md. Only result.md conflicted. Native source and test changes merged without replacing another engine's functions
 
 A final producer audit found a ruby-induced transport regression. The real KAG chars function emitted a29149-unit record for1500 small glyphs plus64 valid readings. Without the optional ruby it was21602 units and passed the existing native limit. KAG now omits only the optional ruby field when it would exceed the28000-unit native transport cap. The body and emb marker remain intact. The embed acknowledgment applies the same check. A body already over the native cap remains subject to the existing native rejection; this change neither truncates it nor claims KAG has a new restoration acknowledgment. TextRender retains its separate trClear/opacity restoration behavior
 

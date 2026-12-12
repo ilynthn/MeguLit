@@ -174,3 +174,119 @@
 .nv-dl-empty[hidden] { display: none; }
 @keyframes nv-dl-slide { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .nv-dl-bar[data-indeterminate] i { animation-duration: 3s; } }
+
+/* ---- 能不能读：封面下一枚小标（novel-search.js 的 availabilityOf） ----
+   可直接读：金色实点；需要网络环境：空心圈；只有书目：虚线框、最淡；已在书架：中性 */
+.nv-us-access {
+  display: inline-flex; align-items: center; gap: 5px; justify-self: start; max-width: 100%;
+  min-height: 20px; padding: 0 8px; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 18%, transparent); border-radius: 999px;
+  font: 600 11px/1 var(--ui-font, inherit); letter-spacing: .02em; white-space: nowrap;
+  color: color-mix(in srgb, var(--text) 74%, transparent);
+}
+.nv-us-access::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+[data-access="direct"] > .nv-us-pick .nv-us-access, .nv-us-access[data-access="direct"] {
+  border-color: color-mix(in srgb, var(--g-gold, #edb56e) 48%, transparent);
+  background: color-mix(in srgb, var(--g-gold, #edb56e) 12%, transparent);
+  color: var(--g-gold, #edb56e);
+}
+[data-access="external"] > .nv-us-pick .nv-us-access::before { background: none; box-shadow: inset 0 0 0 1.4px currentColor; }
+[data-access="catalog"] > .nv-us-pick .nv-us-access {
+  border-style: dashed; color: color-mix(in srgb, var(--text) 56%, transparent);
+}
+[data-access="catalog"] > .nv-us-pick .nv-us-access::before { opacity: .45; }
+/* 只有书目的封面稍淡一点：一眼分出哪些点了能读 */
+.nv-us-version[data-access="catalog"][data-phase="idle"] .nv-us-cover { opacity: .78; }
+.nv-us-version[data-access="catalog"][data-phase="idle"] .nv-us-pick:hover .nv-us-cover { opacity: 1; }
+
+/* 中文名搜到的原名：结果上方一行，作品标题旁一枚小签 */
+.nv-us-note[data-kind="alias"] { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.nv-us-note[data-kind="alias"] b {
+  padding: 2px 7px; border-radius: 999px; font: 700 10.5px/1.2 var(--ui-font, inherit); letter-spacing: .06em;
+  color: var(--g-gold, #edb56e); background: color-mix(in srgb, var(--g-gold, #edb56e) 13%, transparent);
+}
+.nv-us-alias-chip {
+  padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--g-gold, #edb56e) 38%, transparent); border-radius: 999px;
+  font-size: 11.5px !important; color: var(--g-gold, #edb56e) !important;
+}
+.nv-us-work[data-flash] { animation: nv-us-flash 1.4s ease both; }
+@keyframes nv-us-flash { 30% { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-gold, #edb56e) 18%, transparent); } }
+
+/* 只有书目的作品收进最后一组；能读的作品里只有书目的卷也收起来 */
+.nv-us-fold, .nv-us-more { border-radius: 12px; }
+.nv-us-fold > summary, .nv-us-more > summary {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; list-style: none; cursor: pointer;
+  padding: 12px 16px; border: 1px dashed var(--nv-us-line); border-radius: 12px;
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+  transition: background-color .18s, border-color .18s;
+}
+.nv-us-fold > summary::-webkit-details-marker, .nv-us-more > summary::-webkit-details-marker { display: none; }
+.nv-us-fold > summary::before, .nv-us-more > summary::before {
+  content: ""; align-self: center; width: 7px; height: 7px; margin-right: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; rotate: -45deg; transition: rotate .2s ease;
+}
+.nv-us-fold[open] > summary::before, .nv-us-more[open] > summary::before { rotate: 45deg; }
+.nv-us-fold > summary:hover, .nv-us-more > summary:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent); }
+.nv-us-fold > summary:focus-visible, .nv-us-more > summary:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-us-fold > summary span { font: 500 15px/1.35 var(--t-serif, serif); letter-spacing: .03em; }
+.nv-us-fold > summary small { font-size: 12px; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.nv-us-fold-body { display: grid; gap: 12px; margin-top: 12px; }
+.nv-us-more { margin-top: 14px; }
+.nv-us-more > summary { padding: 8px 12px; font-size: 12.5px; }
+.nv-us-more > .nv-us-work-volumes { margin-top: 12px; }
+
+/* ---- 失败说明（novel-failure.js）：搜索结果上方、导入确认里、发现页、排行页共用 ---- */
+.nv-us-fails { display: grid; gap: 8px; }
+.nv-us-fails[hidden] { display: none; }
+.nv-fail {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 14px;
+  padding: 12px 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--t-red, #c8323c) 30%, var(--nv-us-line, transparent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-red, #c8323c) 9%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 3%, transparent));
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  color: var(--text);
+}
+.nv-fail-mark {
+  align-self: start; width: 8px; height: 8px; margin-top: 6px; rotate: 45deg; border-radius: 1px;
+  background: color-mix(in srgb, var(--t-red, #c8323c) 80%, var(--text));
+}
+.nv-fail[data-nv-fail="no_content"] { border-color: var(--nv-us-line, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 14%, transparent)); background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent); }
+.nv-fail[data-nv-fail="no_content"] .nv-fail-mark { background: color-mix(in srgb, var(--text) 45%, transparent); }
+.nv-fail-copy { min-width: 0; }
+.nv-fail-copy strong { display: block; font: 600 13.5px/1.4 var(--ui-font, inherit); }
+.nv-fail-who { font-weight: 500; color: color-mix(in srgb, var(--text) 70%, transparent); }
+.nv-fail-copy p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.6; color: color-mix(in srgb, var(--text) 70%, transparent); text-wrap: pretty; }
+.nv-fail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.nv-fail-action {
+  appearance: none; min-height: 30px; padding: 0 14px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 18%, transparent); border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 11%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+  color: inherit; font: 500 12.5px/1 var(--ui-font, inherit); cursor: pointer;
+  transition: background-color .18s, border-color .18s, transform .15s;
+}
+.nv-fail-action[data-primary] { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 55%, transparent); color: var(--g-gold, #edb56e); }
+.nv-fail-action:hover, .nv-fail-action:focus-visible { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 13%, transparent); }
+.nv-fail-action:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-fail-action:active { transform: scale(.96); }
+.nv-fail[data-compact] { grid-template-columns: auto minmax(0, 1fr); padding: 10px 12px; margin-top: 10px; }
+.nv-fail[data-compact] .nv-fail-actions { grid-column: 2; justify-content: flex-start; }
+@media (max-width: 760px) { .nv-fail { grid-template-columns: auto minmax(0, 1fr); } .nv-fail-actions { grid-column: 2; justify-content: flex-start; } }
+
+/* ---- 导入确认（novel-acquire.js）：哪一卷、哪个版本、会怎样 ---- */
+.nv-acq-facts { display: grid; gap: 10px; margin: 0; }
+.nv-acq-facts > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.nv-acq-facts dt { font-size: 12px; letter-spacing: .04em; color: color-mix(in srgb, var(--text) 58%, transparent); }
+.nv-acq-facts dd { margin: 0; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.nv-acq-facts > div:first-child dd { font: 500 15px/1.45 var(--t-serif, serif); letter-spacing: .02em; }
+.nv-acq-warn {
+  display: block; margin-top: 6px; font-style: normal; font-size: 12px; line-height: 1.55;
+  color: color-mix(in srgb, var(--t-red, #c8323c) 70%, var(--text));
+}
+.nv-import-option.nv-acq-whole:not(:has(input:checked)) { border-style: dashed; }
+.nv-import-dialog .nv-fail { margin-top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-us-work[data-flash] { animation: none; }
+  .nv-us-fold > summary::before, .nv-us-more > summary::before, .nv-fail-action { transition: none; }
+}

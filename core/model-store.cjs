@@ -4,15 +4,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 
-// Common Japanese-to-Chinese models from SakuraLLM, plus one general model. size in GB, vram = suggested GB.
-const MODELS=[
- {id:'galtransl4b',label:'GalTransl v4 4B（Galgame 专用，推荐）',repo:'SakuraLLM/GalTransl-v4-4B-2601',file:'Galtransl-v4-4B-2601-Q5_K_S.gguf',size:2.63,vram:6},
- {id:'sakuragal7b',label:'Sakura-GalTransl 7B v3.7',repo:'SakuraLLM/Sakura-GalTransl-7B-v3.7',file:'Sakura-Galtransl-7B-v3.7-IQ4_XS.gguf',size:3.96,vram:8},
- {id:'sakura7b',label:'Sakura 7B v1.0（轻小说风格）',repo:'SakuraLLM/Sakura-7B-Qwen2.5-v1.0-GGUF',file:'sakura-7b-qwen2.5-v1.0-iq4xs.gguf',size:3.96,vram:8},
- {id:'sakuragal14b',label:'Sakura-GalTransl 14B v3.8（质量更高）',repo:'SakuraLLM/Sakura-GalTransl-14B-v3.8',file:'Sakura-Galtransl-14B-v3.8-IQ4_XS.gguf',size:7.62,vram:12},
- {id:'sakura14b',label:'Sakura 14B v1.0（质量更高）',repo:'SakuraLLM/Sakura-14B-Qwen2.5-v1.0-GGUF',file:'sakura-14b-qwen2.5-v1.0-iq4xs.gguf',size:7.62,vram:12},
- {id:'qwen3_8b',label:'Qwen3 8B（通用模型）',repo:'Qwen/Qwen3-8B-GGUF',file:'Qwen3-8B-Q4_K_M.gguf',size:4.68,vram:8},
-];
+/* the recommended models (core/local-model-catalog.json, its owner since 2026-12-12): size in GB, vram = what an 8k window needs, in GB */
+const MODELS=require('./local-model-catalog.cjs').MODELS.map(m=>({id:m.id,label:m.name+' '+m.quant,repo:m.repo,file:m.file,size:m.sizeGB,vram:m.vramGB}));
 // HuggingFace, or its mainland China mirror.
 /* E448 every source is tried in turn (the chosen one first), then MeguLit's own relay; a source that sends nothing for 30 s is dropped */
 const SOURCES={hf:'https://huggingface.co',mirror:'https://hf-mirror.com',megulit:'https://dl.megulit.com/hf'};

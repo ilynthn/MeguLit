@@ -18,7 +18,8 @@ import {MAP,POINT_NODES,nodeOf} from './grammar-map.js';
 import {WORDS,FORMS,FORM_LABEL,conjugate} from './conjugate.js';
 import {readTime} from './read-time.js';
 import {levelName} from './learning-level.js';
-import {stamp,floatGain,quote,manaHTML,albumHTML} from './rewards.js';
+import {stamp,quote,albumHTML,albumChip,rewardWords} from './rewards.js';
+import {xpBarHTML,applyXp} from './xp.js';
 import {pointerDrag} from './drag.js';
 import {goalBarHTML,orderByGoal} from './learning-goal.js';
 import {exAttr} from './example-ruby.js';
@@ -52,7 +53,7 @@ export const grammarMessages={
 const EXTRA={
  zh:{right:'答对了！爆裂命中！',check:'把答案拖进空里（点一下也行）',dropHere:'拖到这里',steps:{intro:'认识它',form:'怎么接',play:'动手玩',uses:'怎么用',games:'你的台词',practice:'拖进空里'},prev:'← 上一步',nextStep:'下一步',
   finishStep:'学完了，标记掌握！',stepOf:'第 {n} / {t} 步',startHere:'从这里开始',nextLesson:'下一课',allDone:'N5 全部学完了！',continueLesson:'开始这一课',myLevel:'我的水平',levelProgress:'本级进度',nextLevel:'接着学 {l}',allDoneLead:'这一级学完了：接着学下一级，或点下面任一课复习',changeLevel:'修改',noLevel:'还没选',
-  split:'拆开看看',merge:'合起来',splitLead:'点「拆开看看」，看这个语法在句子里占哪一块',wrongQuip:'唔……魔力回路接错了！',pathLead:'按顺序一课一课走，每课六小步，大约五分钟'},
+  split:'拆开看看',merge:'合起来',splitLead:'点「拆开看看」，看这个语法在句子里占哪一块',wrongQuip:'唔……差一点点！',pathLead:'按顺序一课一课走，每课六小步，大约五分钟'},
  ja:{steps:{intro:'知る',form:'つなぎ方',play:'触ってみる',uses:'使い方',games:'あなたのセリフ',practice:'ドラッグ'},check:'答えを空欄へドラッグ（タップでも可）',dropHere:'ここへ',prev:'← 戻る',nextStep:'次へ',
   finishStep:'学習済みにする',stepOf:'{n} / {t}',startHere:'ここから',nextLesson:'次の課',allDone:'N5 完了！',continueLesson:'始める',myLevel:'レベル',levelProgress:'進捗',nextLevel:'{l} へ進む',allDoneLead:'このレベルは全部終わりました。次のレベルへ進むか、下の課を開いて復習しましょう',changeLevel:'変更',noLevel:'未設定',split:'分解する',
   merge:'戻す',splitLead:'文のどこに文法があるか見てみよう',wrongQuip:'惜しい！',pathLead:'一課ずつ、六つの小さなステップで'},
@@ -69,7 +70,7 @@ export function meguminIntro(point,real,locale){
  const t=loc(point.title,locale),games=[...new Set((real||[]).map(e=>e.title).filter(Boolean))];
  if(locale==='en')return games.length?`I am Megumin! Today's spell: ${t}. You have already met it in ${games.slice(0,2).join(' and ')}, so we practise with your own lines.`:`I am Megumin! Today's spell: ${t}. No matching lines from your reading yet, so we start with mine.`;
  if(locale==='ja')return games.length?`我が名はめぐみん！今日の魔法は「${t}」。『${games.slice(0,2).join('』『')}』でもう出会っているはず！`:`我が名はめぐみん！今日の魔法は「${t}」。まずは基本の例文から！`;
- const open=`吾名惠惠！红魔族第一的魔法使，今天传授你的禁咒是——「${t}」！`;
+ const open=`吾名惠惠！今天要教你的魔法是——「${t}」！`;
  const hook=games.length?`其实你早就见过它了：在《${games.slice(0,2).join('》和《')}》里，它至少出场了 ${real.length} 次。待会儿就拿你自己读过的台词来练！`:'你的阅读记录里还没找到它，先用这几句练手吧！';
  return `${open}${GROUP_FLAVOR[point.group]||'这是拼出一句话的基础魔法阵之一，记住它，台词会突然好懂很多！'}${hook}`;
 }
@@ -270,7 +271,7 @@ export function listHTML(data,opts){const {locale,esc,level='N5',userLevel=null}
  /* the chosen stage's lessons open inside the stage map, right under that stage's row (mountGrammar places it): before
     2026-11-14 the map grew to five columns and the list sat a screen below every card */
  const tracks=`${n0note}${gtabs}<div class="gm-tracks one" id="gm-stage-panel">${groups}</div></nav>`;
- return `${hud}${goalBarHTML(opts.goal,{locale,esc})}${manaHTML(opts.rewards,esc)}${opts.anki?ankiBannerHTML(opts.anki,{esc}):''}${data?.pending&&data?.counting?`<p class="gm-cap gm-status">${esc(w.counting)}</p>`:''}${heroHTML(data,{locale,esc,userLevel,level,order,pick:focusId})}${overview}${tracks}`;
+ return `${hud}${goalBarHTML(opts.goal,{locale,esc})}${xpBarHTML(opts.rewards,{locale,esc,section:'grammar',extra:opts.rewards?albumChip(opts.rewards.album,{locale,esc}):''})}${opts.anki?ankiBannerHTML(opts.anki,{esc}):''}${data?.pending&&data?.counting?`<p class="gm-cap gm-status">${esc(w.counting)}</p>`:''}${heroHTML(data,{locale,esc,userLevel,level,order,pick:focusId})}${overview}${tracks}`;
 }
 /* ---- widgets ---- */
 export function conjHTML(pointId,{locale,esc,wordIndex=null,form=null}){
@@ -484,13 +485,13 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
   root.querySelectorAll('[data-point]').forEach(b=>b.onclick=()=>openPoint(b.dataset.point));
   if(motion())root.querySelectorAll('.gm-card:not(.extra)').forEach((c,i)=>c.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:260,
    delay:Math.min(i,20)*18,easing:'cubic-bezier(.2,.7,.2,1)',fill:'backwards'}));}
- async function renderAlbum(){root.innerHTML=albumHTML([],{esc,readTime});root.querySelector('[data-back]').onclick=()=>go('list');let rows=[];try{rows=await api('learning_album');
-  }catch{}if(!isCurrent()||view!=='album')return;root.innerHTML=albumHTML(rows,{esc,readTime});root.querySelector('[data-back]').onclick=()=>go('list');
+ async function renderAlbum(){root.innerHTML=albumHTML([],{esc,readTime,locale});root.querySelector('[data-back]').onclick=()=>go('list');let rows=[];try{rows=await api('learning_album');
+  }catch{}if(!isCurrent()||view!=='album')return;root.innerHTML=albumHTML(rows,{esc,readTime,locale});root.querySelector('[data-back]').onclick=()=>go('list');
   if(motion())root.querySelectorAll('.rw-card').forEach((c,i)=>c.animate([{opacity:0,transform:'translateY(14px) rotate(-1deg)',filter:'blur(4px)'},{opacity:1,transform:'none',
    filter:'none'}],{duration:420,delay:Math.min(i,24)*40,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));}
  /* rewards: every gain goes through here (the server keeps the total) */
- async function reward(kind,{ref='',streak=0,line=null,anchor=null}={}){try{const r=await api('learning_reward',{kind,ref,streak,line});memo.rewards=r;if(anchor)floatGain(anchor,
-  r);if(r.collected)toast?.('收进战利品：'+[...line.text].slice(0,18).join('')+'…');return r;}catch{return null;}}
+ async function reward(kind,{ref='',streak=0,line=null,anchor=null,question=''}={}){try{const r=await api('learning_reward',{kind,ref,streak,line,question});memo.rewards=r;applyXp(r,{locale,anchor});
+  if(r.collected)toast?.(rewardWords(locale).collected+[...line.text].slice(0,18).join('')+'…');return r;}catch{return null;}}
  function renderMap(anim=''){
   root.innerHTML=mapHTML(data||{},{locale,esc,open:openNode,scene,piece});save();
   /* 2026-11-14 (user: progress lost when going through the map): opened from a lesson, ← goes back to that lesson at
@@ -620,14 +621,14 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
    if(why.dataset.base==null)why.dataset.base=why.innerHTML;
    if(b.dataset.ok==='1'){li.classList.add('done');b.classList.add('hit');li.querySelectorAll('.gm-jd-opt').forEach(o=>{o.disabled=true;const p=o.querySelector('.gm-jd-plain'),
     m=o.querySelector('.gm-jd-marked');if(p&&m){p.hidden=true;m.hidden=false;}});why.hidden=false;why.innerHTML=`<b class="gm-jd-yes">${esc(quote('praise')[0])}</b>`+(why.dataset.base||'');
-    fx.invert(b);fx.push(b);fx.burst(b);reward('find',{ref:point.id,anchor:b});}
+    fx.invert(b);fx.push(b);fx.burst(b);/* experience once per lesson and sentence (xp.cjs) */reward('find',{ref:point.id,question:(b.textContent||'').trim().slice(0,80),anchor:b});}
    else{b.classList.add('miss');b.disabled=true;const f=b.dataset.form;why.hidden=false;why.innerHTML=`<b class="gm-jd-no">${f?`「${esc(f)}」放在这里不自然`:'不是这个哦'}</b><span>再看看另外的选项——${esc(loc(point.gist,locale))}</span>`;
     fx.glitch(b);}}));
   root.querySelector('[data-learned]').onclick=async event=>{const on=event.currentTarget.dataset.learned==='1';try{const r=await api('grammar_learned',{point:point.id,
    learned:on});data={...(data||{}),progress:{...(data?.progress||{}),[point.id]:r}};data.completion=completion(data.progress);const lv=levelOf(point),n=on?nextAfter(data.progress,point,lv,memo.goal):null;
    if(on){const same=pointsOf(lv).filter(p=>p.group===point.group),cleared=same.every(p=>data.progress?.[p.id]?.learned);const rr=await reward(cleared?'clear':'learned',
-    {ref:point.id});const name=loc(point.title,locale).split(/\s*——\s*/)[0];stamp({kind:cleared?'clear':'praise',title:cleared?`${lv} · ${same.length} / ${same.length}`:`${name} · 掌握`,
-    sub:n?`下一课：${loc(n.title,locale).split(/\s*——\s*/)[0]}`:'',r:rr,esc});}
+    /* a stage is cleared once: its level and group, not the lesson that finished it (xp.cjs) */{ref:cleared?`${lv}:${point.group}`:point.id});const name=loc(point.title,locale).split(/\s*——\s*/)[0];stamp({kind:cleared?'clear':'praise',title:cleared?`${lv} · ${same.length} / ${same.length}`:`${name} · 掌握`,
+    sub:n?`下一课：${loc(n.title,locale).split(/\s*——\s*/)[0]}`:'',r:rr,esc,locale});}
    if(on)keepStep(point.id,step,STEPS.length);if(n){memo.groupOf={...(memo.groupOf||{}),[lv]:n.group};openPoint(n.id);}else renderLesson();}catch(error){toast?.(String(error?.message||error));}};
   root.querySelectorAll('[data-anki]').forEach(b=>b.onclick=async()=>{const e=real[Number(b.dataset.anki)];b.disabled=true;try{await api('grammar_anki',{point:point.id,
    level:levelOf(point),title:loc(point.title,'zh'),gist:loc(point.gist,'zh'),example:e});b.textContent=w.ankiDone;}catch{b.disabled=false;toast?.(w.ankiFail);}});
@@ -640,14 +641,14 @@ export async function mountGrammar(target,{api,locale,esc,toast,isCurrent=()=>tr
   /* practice: drag (or tap) the answer into the gap; a miss shows how it attaches, then a line of the same kind */
   const pool=exercisesFor(point,[...real,...ankiLines(point)],10);let order=pool.slice(0,4),rest=pool.slice(4),i=0,answered=null,retry=false,score=0,streak=0;
   /* after the last line: the score and what to do next, never back to the first line */
-  const done=()=>{const all=order.length,good=score>=Math.ceil(all*0.75);box.innerHTML=`<div class="gm-done"><span class="gm-tag"><i></i>practice clear</span><b class="gm-done-score">${score}<small>/ ${all}</small></b><p>${good?'全部拿下！这个语法已经是你的魔法了——标记掌握，去下一课吧！':'还差一点点。再来一轮，魔力回路就接通了！'}</p><div class="gm-done-actions"><button type="button" class="primary" data-again>再练一轮</button></div></div>`;
+  const done=()=>{const all=order.length,good=score>=Math.ceil(all*0.75);box.innerHTML=`<div class="gm-done"><span class="gm-tag"><i></i>practice clear</span><b class="gm-done-score">${score}<small>/ ${all}</small></b><p>${good?'全部拿下！这个语法已经是你的魔法了——标记掌握，去下一课吧！':'还差一点点。再来一轮就能拿下！'}</p><div class="gm-done-actions"><button type="button" class="primary" data-again>再练一轮</button></div></div>`;
    fx.focus(box.querySelector('.gm-done'));if(good){fx.burst(box.querySelector('.gm-done-score'));reward('practice',{ref:point.id,anchor:box.querySelector('.gm-done-score')});
    }box.querySelector('[data-again]').onclick=()=>{order=[...order.slice(1),order[0]];i=0;score=0;answered=null;retry=false;draw();};};const box=root.querySelector('[data-quiz]');
   const draw=()=>{if(!order.length){box.innerHTML=`<p class="gm-cap">${esc(w.finished)}</p>`;return;}box.innerHTML=quizHTML(point,order[i],{locale,esc,answered,
    index:i,total:order.length,retry});
    const pick=async ch=>{if(answered!=null)return;answered=ch;const right=ch===order[i].answer;if(right){score++;streak++;}else streak=0;draw();const blank=box.querySelector('.gm-blank');
     if(right){fx.invert(blank);fx.push(blank);fx.burst(blank);const q=order[i],head=box.querySelector('.gm-verdict.ok b');if(head&&streak>=2){const [line,src]=quote('praise');
-    head.innerHTML=`${esc(line)} <small class="rw-src">めぐみん · ${esc(src)} · ${streak} 连对</small>`;}reward('answer',{ref:point.id,streak,line:q.origin==='history'||q.origin==='script'?{
+    head.innerHTML=`${esc(line)} <small class="rw-src">めぐみん · ${esc(src)} · ${streak} 连对</small>`;}reward('answer',{ref:point.id,streak,question:String(q.text||q.prompt||i),line:q.origin==='history'||q.origin==='script'?{
     text:q.text,title:q.title,gameId:q.gameId,translation:q.translation,origin:q.origin,readAt:q.readAt}:null,anchor:blank});}else fx.glitch(box.querySelector('.gm-q'));try{const r=await api('grammar_answer',
     {point:point.id,correct:answered===order[i].answer});data={...(data||{}),progress:{...(data?.progress||{}),[point.id]:r}};data.completion=completion(data.progress);
     save();}catch{}};

@@ -16,6 +16,7 @@ function unmask(b){const out=Buffer.from(b);let m=0x655f;for(let i=0;i<out.lengt
 function utf(buf){
  let t=buf;if(t.toString('latin1',0,4)!=='@UTF'){t=unmask(buf);if(t.toString('latin1',0,4)!=='@UTF')return null;}
  const base=8,rowsOff=t.readUInt16BE(10)+base,strOff=t.readUInt32BE(12)+base,dataOff=t.readUInt32BE(16)+base,cols=t.readUInt16BE(24),rowLen=t.readUInt16BE(26),nRows=t.readUInt32BE(28);
+ if(cols>4096||nRows>1000000||nRows*cols>16000000||rowsOff+nRows*rowLen>t.length)return null;
  const str=o=>{const s=strOff+o,e=t.indexOf(0,s);return t.toString('utf8',s,e<0?t.length:e);};
  let p=32;const schema=[];
  for(let i=0;i<cols;i++){const flags=t[p++],name=str(t.readUInt32BE(p));p+=4;const type=flags&15,store=flags>>4;let val;
@@ -28,10 +29,11 @@ function utf(buf){
  return {rows,name:str(t.readUInt32BE(20))};}
 
 function chunk(fd,offset){const h=Buffer.alloc(16);if(fs.readSync(fd,h,0,16,offset)<16)return null;const size=h.readUInt32LE(8);if(size<16||size>1<<28)return null;
- const b=Buffer.alloc(size);fs.readSync(fd,b,0,size,offset+16);return {magic:h.toString('latin1',0,4),table:utf(b)};}
+ if(offset+16+size>fs.fstatSync(fd).size)return null;
+ const b=Buffer.alloc(size);if(fs.readSync(fd,b,0,size,offset+16)!==size)return null;return {magic:h.toString('latin1',0,4),table:utf(b)};}
 
-const memo=new Map();
-function list(file){const key=file;if(memo.has(key))return memo.get(key);let fd,out=null;
+const {stat}=require('./file-key.cjs'),memo=new Map();
+function list(file){const key=file+'|'+stat(file);if(memo.has(key))return memo.get(key);let fd,out=null;
  try{fd=fs.openSync(file,'r');const head=Buffer.alloc(4);fs.readSync(fd,head,0,4,0);if(head.toString('latin1')!=='CPK ')throw 0;
   const hdr=chunk(fd,0)?.table?.rows[0];if(!hdr)throw 0;
   const toc=Number(hdr.TocOffset||0),content=Number(hdr.ContentOffset||0),itoc=Number(hdr.ItocOffset||0);const baseAdd=toc&&content?Math.min(toc,content):(toc||content);out=[];
@@ -56,5 +58,8 @@ function layla(src){
   else{out[end-n]=get(8);n++;}}
  return out;}
 
-function read(file,e){const raw=kit.readAt(file,e.offset,e.size);return e.extract>e.size?layla(raw):raw;}
+function read(file,e){const raw=kit.readAt(file,e.offset,e.size);if(raw.length!==e.size)throw Error('CPK_TRUNCATED');
+ if(e.extract<=e.size||!e.extract)return raw;
+ if(raw.toString('latin1',0,8)==='CRILAYLA'&&raw.readUInt32LE(8)+256!==e.extract)throw Error('CPK_SIZE');
+ return layla(raw);}
 module.exports={list,read,layla,utf,unmask};

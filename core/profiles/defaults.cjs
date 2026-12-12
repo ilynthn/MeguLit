@@ -103,6 +103,8 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
+  messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
   /* Native name box in reference canvas pixels, reserved when a translation goes above the Japanese. */
   speakerArea:null,

@@ -103,14 +103,15 @@ function scriptLanguage(file){const stamp=stat(file),key=file+'|'+stamp;if(langu
   if(lines>0&&kana>=lines*.5&&miss<=glyphs*.01)language='ja';
   else if(latin>=100&&latin>=lines*.6&&kana<lines*.05&&miss<=glyphs*.01)language='other';
   else{const digest=CHINESE_SCRIPTS.get(Number(stamp.split('|',1)[0]));
-   if(digest&&createHash('sha256').update(fs.readFileSync(file)).digest('hex')===digest)language='other';}
+   if(digest&&createHash('sha256').update(fs.readFileSync(file)).digest('hex')===digest)language='other';
+   else if(miss>=32&&miss>glyphs*.1)language='unmapped';}
  }catch{}
  languageMemo.set(key,language);return language;}
 const mages={
  id:'mages',hint:'USRDIR\\script.mpk',
  scenes(dir){const f=scriptMpk(dir);if(!f||scriptLanguage(f)!=='ja')return [];
   return mpkList(f).filter(e=>SCX(e.name)).map(e=>({name:e.name,read:()=>tagged(f,e)})).sort((a,b)=>a.name.localeCompare(b.name));},
- unsupported(dir){const f=scriptMpk(dir);return f&&scriptLanguage(f)==='other'?'SCRIPT_NOT_JAPANESE':'';},
+ unsupported(dir){const f=scriptMpk(dir);const lang=f&&scriptLanguage(f);return lang==='other'?'SCRIPT_NOT_JAPANESE':lang==='unmapped'?'MAGES_UNMAPPED_GLYPHS':'';},
  REASONS:{SCRIPT_NOT_JAPANESE:'这个版本的 MAGES 剧本不是日文。Steam 版可在游戏属性中将语言改为日本語。'},
  archives:()=>[],
  sources:dir=>{const f=scriptMpk(dir);return f?[f]:[];},

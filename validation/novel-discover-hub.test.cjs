@@ -105,13 +105,13 @@ test('发现页列出各来源；网文能加入书架并记进度', { skip: !ed
     names[locale] = (await sources()).map(([, name, hint]) => [name, hint]);
   }
   /* 2026-12-06 店主：哔哩轻小说是用来配对的，不是给用户搜的，不单独列来源 */
-  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['成为小说家吧', '搜日文原作，自动配中文版'], ['我的书库', '浏览和搜索自建书库']]);
-  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['小説家になろう', '原作を検索、中国語版を自動で対応付け'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
-  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Syosetu', 'Japanese originals, Chinese paired for you'], ['My libraries', 'Browse your own libraries']]);
+  assert.deepEqual(names.zh, [['图书目录', '搜书名、作者或 ISBN'], ['排行', '小说家吧榜单、青空文庫、少年ジャンプ＋'], ['成为小说家吧', '搜日文原作，自动配中文版'], ['我的书库', '浏览和搜索自建书库']]);
+  assert.deepEqual(names.ja, [['書籍カタログ', '書名・著者・ISBN で検索'], ['ランキング', 'なろうのランキング、青空文庫、少年ジャンプ＋'], ['小説家になろう', '原作を検索、中国語版を自動で対応付け'], ['マイライブラリ', '自分の書庫を閲覧・検索']]);
+  assert.deepEqual(names.en, [['Book catalog', 'Search title, author or ISBN'], ['Rankings', 'Syosetu charts, Aozora Bunko, Shōnen Jump+'], ['Syosetu', 'Japanese originals, Chinese paired for you'], ['My libraries', 'Browse your own libraries']]);
 
   await run('localStorage.clear(); return true;');
   await openDiscover('zh');
-  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['syosetu', false], ['hosted', false]]);
+  assert.deepEqual((await sources()).map(([id, , , checked]) => [id, checked]), [['catalog', true], ['ranking', false], ['syosetu', false], ['hosted', false]]);
   await until('Boolean(document.querySelector(".nv-discover-book"))');
 
   /* 窗口缩放：来源栏、搜索框不超出页面，不出现横向滚动 */

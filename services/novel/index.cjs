@@ -35,7 +35,22 @@ function pdfBattery() {
 
 const bookContext = ({ db, root, runtime }) => ({ db, root, folder: runtime?.folder || require('node:path').join(root, 'data', 'config') });
 
+// 旧调用方捕获异常；下载面板可显式要求把异常变成结构化结果。
 async function dispatch(request, ctx) {
+  const structured = request.withReason === true;
+  if (!structured) return invoke(request, ctx);
+  const { reasonOf } = require('./source/failure.cjs');
+  try {
+    const result = await invoke(request, ctx);
+    if (result?.error && !result.reason) return { ...result, reason: reasonOf(result, ctx.runtime) };
+    return result;
+  } catch (error) {
+    const code = /^(?:BOOK_SITE|HOSTED|NOVEL|WEBNOVEL)_[A-Z_]+$/.test(error.message) ? error.message : 'NOVEL_SOURCE_FAILED';
+    return { error: code, reason: reasonOf(error, ctx.runtime) };
+  }
+}
+
+async function invoke(request, ctx) {
   const { db, root, runtime } = ctx;
 
   const pick = () => source(request.source);
@@ -110,8 +125,11 @@ async function dispatch(request, ctx) {
       return bookSite.configuration(request, ctx);
     case 'novel_source_open':
       return bookSite.openSite(request, ctx);
-    case 'novel_source_cover':
-      return ['bangumi', 'openlibrary', 'syosetu'].includes(request.source) ? publicCatalog.cover(request, ctx) : bookSite.cover(request, ctx);
+    case 'novel_source_cover': {
+      const source = ['bangumi', 'openlibrary', 'syosetu'].includes(request.source) ? publicCatalog : bookSite;
+      const image = await source.cover(request, ctx).catch(() => null);
+      return image?.data ? image : { data: '', fallback: 'plainCover' };
+    }
     case 'novel_source_detail':
       return bookSite.detail(request, ctx);
     case 'novel_source_download_start':
@@ -211,7 +229,7 @@ async function dispatch(request, ctx) {
     case 'novel_web_test':
       return webnovel.test(root, request);
     case 'novel_web_search': {
-      const result = await webnovel.search(root, request, ctx.web);
+      const result = await require('./search-all.cjs').webSearch(request, ctx);
       for (const item of result.items) item.shelfId = library.remoteBook(db, item.source, item.id);
       return result;
     }
@@ -255,6 +273,7 @@ async function dispatch(request, ctx) {
       return pick().test(request, ctx);
     case 'novel_discover':
     case 'novel_search': {
+      if (request.source === 'syosetu') return require('./source/builtin-catalog.cjs').discover('syosetu', request, ctx);
       if (['bangumi', 'openlibrary'].includes(request.source)) return publicCatalog.discover(request.source, request, ctx);
       /* 显式选了自定义书源也带上 provider（自动选择那一支本来就带）：书页导入待读书时要用 */
       if (request.source !== 'auto') return { ...(request.source ? { provider: String(request.source) } : {}),

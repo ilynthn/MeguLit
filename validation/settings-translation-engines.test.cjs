@@ -17,7 +17,8 @@ const {fields}=require('../services/settings-schema.cjs');
 const hasEdge=[process.env.MEGULIT_EDGE,'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file=>file&&fs.existsSync(file));
 const providers=fields.find(f=>f.scope==='translation'&&f.key==='provider').options;
-const kindOf=v=>['google','microsoft'].includes(v)?'free':['sakura','llamacpp','ollama','lmstudio'].includes(v)?'local':'api';
+const LOCAL=['sakura','llamacpp','ollama','lmstudio','localapi'],RUNTIMES=['builtin','ollama','lmstudio','custom'];
+const kindOf=v=>['google','microsoft'].includes(v)?'free':LOCAL.includes(v)||RUNTIMES.includes(v)?'local':'api';
 
 async function open(t,prefs){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-translation-engines-'));process.env.MEGULIT_WORK=root;
@@ -41,17 +42,18 @@ const until=async(read,what)=>{for(let i=0;i<200;i++){const v=read();if(v)return
 test('every engine is one card in its group; a stored engine comes up lit; a card saves the provider',{skip:!hasEdge,timeout:300000},async t=>{
  const {browser,prefsNow}=await open(t,{provider:'deepl'});
  const page=await browser.evaluate(`(async()=>{await __open('translation');const c=document.querySelector('.settings-content'),form=c.querySelector('form');
-  const cards=[...c.querySelectorAll('.tr-card')].map(b=>({engine:b.dataset.engine,group:b.closest('[data-engine-group]')?.dataset.engineGroup||(b.closest('.tr-more-list')?'api':''),pressed:b.getAttribute('aria-pressed'),shown:b.checkVisibility()}));
+  const cards=[...c.querySelectorAll('.tr-card')].map(b=>({engine:b.dataset.engine||b.dataset.runtime,group:b.closest('[data-engine-group]')?.dataset.engineGroup||(b.closest('.tr-more-list')?'api':''),pressed:b.getAttribute('aria-pressed'),shown:b.checkVisibility()}));
   const more=Object.fromEntries([...c.querySelectorAll('.tr-more-title')].map(h=>[h.textContent,[...h.nextElementSibling.querySelectorAll('.tr-card')].map(b=>b.dataset.engine)]));
   const out={cards,more,provider:form.elements.namedItem('provider').value,now:c.querySelector('.tr-now').textContent,typeSwitch:!!c.querySelector('.translation-types'),
    dropdownShown:!!form.elements.namedItem('provider').closest('.select-control')?.checkVisibility(),intro:c.querySelector('.tr-intro')?.textContent||''};
-  c.querySelector('.tr-card[data-engine=sakura]').click();await __sleep(900);out.afterLocal={provider:form.elements.namedItem('provider').value,lit:c.querySelector('.tr-card[aria-pressed=true]').dataset.engine,
+  c.querySelector('.tr-card[data-runtime=builtin]').click();await __sleep(900);const litCard=c.querySelector('.tr-card[aria-pressed=true]');out.afterLocal={provider:form.elements.namedItem('provider').value,lit:litCard.dataset.engine||litCard.dataset.runtime,
    localFold:!!c.querySelector('[name=localContext]').closest('.sc-topic')?.checkVisibility(),keyPanel:!c.querySelector('.key-panel').hidden};
   c.querySelector('.tr-card[data-engine=deepseek]').click();await __sleep(900);out.afterApi={provider:form.elements.namedItem('provider').value,localFold:!!c.querySelector('[name=localContext]').closest('.sc-topic')?.checkVisibility(),keyPanel:!c.querySelector('.key-panel').hidden};
   return out;})()`);
- /* every schema option, once, in the group its kind says; nothing else */
- const shownOptions=providers.filter(o=>!o.hidden||o.value==='deepl');
- assert.deepEqual(page.cards.map(c=>c.engine).sort(),shownOptions.map(o=>o.value).sort());
+ /* every schema option but the local ones, once, in the group its kind says; the local engines are one card for each runtime
+    (2026-12-12: the runtime first, then its model) */
+ const shownOptions=providers.filter(o=>(!o.hidden||o.value==='deepl')&&!LOCAL.includes(o.value));
+ assert.deepEqual(page.cards.map(c=>c.engine).sort(),[...shownOptions.map(o=>o.value),...RUNTIMES].sort());
  for(const c of page.cards)assert.equal(c.group,kindOf(c.engine),`${c.engine} sits under ${c.group}`);
  /* the stored engine (DeepL, folded under 更多 API) is lit and its fold opened; only one card is lit */
  assert.deepEqual(page.cards.filter(c=>c.pressed==='true').map(c=>c.engine),['deepl']);
@@ -61,7 +63,7 @@ test('every engine is one card in its group; a stored engine comes up lit; a car
  assert.equal(page.provider,'deepl');assert.match(page.now,/DeepL/);
  assert.equal(page.typeSwitch,false,'no type switch above the cards');assert.equal(page.dropdownShown,false,'no second engine dropdown');
  assert.match(page.intro,/游戏里字幕下方的译文/);
- assert.deepEqual(page.afterLocal,{provider:'sakura',lit:'sakura',localFold:true,keyPanel:false});
+ assert.deepEqual(page.afterLocal,{provider:'sakura',lit:'builtin',localFold:true,keyPanel:false});
  assert.deepEqual(page.afterApi,{provider:'deepseek',localFold:false,keyPanel:true});
  await until(()=>prefsNow().provider==='deepseek','the card to save the provider');
 });
@@ -69,7 +71,7 @@ test('every engine is one card in its group; a stored engine comes up lit; a car
 test('old stored engines of each kind map to their card',{skip:!hasEdge,timeout:300000},async t=>{
  for(const provider of ['google','ollama','qwen']){
   const {browser}=await open(t,{provider});
-  const lit=await browser.evaluate(`(async()=>{await __open('translation');const b=document.querySelector('.tr-card[aria-pressed=true]');return {engine:b?.dataset.engine,shown:!!b?.checkVisibility()};})()`);
+  const lit=await browser.evaluate(`(async()=>{await __open('translation');const b=document.querySelector('.tr-card[aria-pressed=true]');return {engine:b?.dataset.engine||b?.dataset.runtime,shown:!!b?.checkVisibility()};})()`);
   assert.deepEqual(lit,{engine:provider,shown:true},provider);
  }
 });

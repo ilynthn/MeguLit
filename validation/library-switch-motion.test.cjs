@@ -24,7 +24,8 @@ async function openLibrary(t,{games=5,view='list',slowCovers=false}={}){
  service=startService(data);
  for(let i=0;i<games;i++){
   const folder=path.join(temp,'games',String(i));fs.mkdirSync(folder,{recursive:true});const executable=path.join(folder,'game.exe');fs.writeFileSync(executable,'MZ');
-  await service.call({action:'save_game',title:'Switch fixture '+i,executable});
+  // "Name 2", "Name 3" read as one series and share a 合集 card (services/series-relations.cjs); "#2" keeps every game its own card
+  await service.call({action:'save_game',title:'Switch fixture #'+i,executable});
  }
  for(const [i,game] of (await service.call({action:'home'})).games.entries()){
   const file=path.join(temp,'cover'+i+'.png');fs.writeFileSync(file,png(80,120,...COLOURS[i%COLOURS.length]));

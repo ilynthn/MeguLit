@@ -16,6 +16,11 @@ function cleanPreferences(value = {}) {
   if (typeof value.scriptColdRun === 'boolean') result.scriptColdRun = value.scriptColdRun;
   if (['zh','en'].includes(value.learnerLanguage)) result.learnerLanguage=value.learnerLanguage;
   if (['auto','4096','8192','16384'].includes(String(value.localContext))) result.localContext=String(value.localContext);
+  /* 2026-12-12 the prompt format of a model on this computer; settings saved before it keep the plain chat prompt their engine had
+     (core/local-model-catalog.cjs legacyPrompt, derived on every read: the file stays as it was until the user saves) */
+  { const catalog = require('./local-model-catalog.cjs');
+    if (catalog.PROMPT_CHOICES.includes(value.localPrompt)) result.localPrompt = value.localPrompt;
+    else { const legacy = catalog.legacyPrompt(value); if (legacy) result.localPrompt = legacy; } }
   if (['machine','follow','local'].includes(value.reviewEngine)) result.reviewEngine=value.reviewEngine;
   if (['sudachi','unidic'].includes(value.readingEngine)) result.readingEngine=value.readingEngine;
   /* 2026-11-29 long context (core/context-budget.cjs): up to 80 lines within a character budget; contextPrice is what the user pays per

@@ -178,3 +178,23 @@ domTest('名字牌也换成 MeguLit 的字 off (no cfg.names): the name area kee
   assert.equal(await r.colour('.chara_name_area'),clear,'switched on: the name hides');assert.deepEqual(r.extras().map(e=>e.text).sort(),['あかね','残る','行く'].sort());
  }finally{await r.close();}
 });
+
+domTest('legacy NW.js reports Tyrano dialogue and lookup rectangles without Array.from',async()=>{
+ const page=await browser.newPage();
+ try{
+  await page.setContent(html);
+  await page.evaluate(()=>{
+   window.reports=[];window.__megulitReport=s=>reports.push(JSON.parse(s));
+   document.querySelector('#active').textContent='雨が降る𠮷';
+   Array.from=undefined;
+  });
+  await page.addScriptTag({content:W.PAGE_SCRIPT});
+  const [shown,hidden,restored]=await page.evaluate(()=>[false,true,false].map(on=>{
+   reports.length=0;__megulitText.hide(on);__megulitText.scan();
+   return reports.find(r=>r.text==='雨が降る𠮷');
+  }));
+  assert.equal(shown?.text,'雨が降る𠮷');
+  assert.equal(hidden.hidden,true);assert.equal(hidden.rects.length,5);
+  assert.deepEqual(restored.rects,shown.rects);assert.equal(restored.hidden,false);
+ }finally{await page.close();}
+});

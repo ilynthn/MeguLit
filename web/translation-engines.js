@@ -5,6 +5,7 @@
    address and model, and every other page script work as before. The connection test asks the saved engine for one short line
    (runtime translate_preview) and says whether it answered. */
 import {translationKind} from './translation-settings.js';
+import {RUNTIMES,NAMES as RUNTIME_NAMES,NOTES as RUNTIME_NOTES,RUNTIME_STATE,runtimeOf,providerForRuntime} from './local-model-picker.js';
 
 const T=(zh,en,ja)=>({zh,en,ja});
 const MT=T('机器翻译 API，快，按字符计费','Machine translation API: fast, billed per character','機械翻訳 API・高速・文字数課金');
@@ -25,20 +26,16 @@ export const TRAITS={
  mistral:T('Mistral AI 官方接口','Mistral AI’s own API','Mistral AI 公式 API'),
  openrouter:T('一个密钥用多家模型','Many providers, one key','1 つのキーで多数のモデル'),
  deepl:T('机翻里最自然，按字符计费','The most natural machine translation, billed per character','機械翻訳で最も自然・文字数課金'),
- bing:T('Azure 机器翻译，需填区域','Azure machine translation; needs a region','Azure 機械翻訳・リージョンが必要'),
- sakura:T('专为日轻小说训练，约 8GB 显存','Trained on Japanese novels; about 8 GB VRAM','日本語小説向け・VRAM 約 8 GB'),
- llamacpp:T('MeguLit 自带服务运行','Run by MeguLit’s own server','MeguLit 内蔵サーバーで実行'),
- ollama:T('用你已装好的 Ollama','Uses your Ollama','インストール済みの Ollama を使用'),
- lmstudio:T('用你已装好的 LM Studio','Uses your LM Studio','インストール済みの LM Studio を使用')
+ bing:T('Azure 机器翻译，需填区域','Azure machine translation; needs a region','Azure 機械翻訳・リージョンが必要')
 };
 /* the API cards shown before 更多 API; the others fold under it unless one of them is the engine in use */
 export const FEATURED=['deepseek','gpt','gemini','claude'];
 const W={
- zh:{free:'免费在线机翻',freeNote:'免配置，质量一般',api:'API · 自带密钥',apiNote:'译文更自然，按用量付费',local:'本地模型',localNote:'离线、不花钱，需要显卡',
+ zh:{free:'免费在线机翻',freeNote:'免配置，质量一般',api:'API · 自带密钥',apiNote:'译文更自然，按用量付费',local:'本地模型',localNote:'离线免费 · 先选运行环境，再选模型',
   current:'当前',key:'需密钥',keyless:'免密钥',offline:'离线',more:n=>`更多 API（${n}）`,less:'收起',llm:'大模型',mt:'机器翻译',now:name=>`当前：${name}`},
- en:{free:'Free online',freeNote:'No setup, plain quality',api:'API · your own key',apiNote:'More natural, pay as you go',local:'Local models',localNote:'Offline and free; needs a graphics card',
+ en:{free:'Free online',freeNote:'No setup, plain quality',api:'API · your own key',apiNote:'More natural, pay as you go',local:'Local models',localNote:'Offline, free · where it runs, then a model',
   current:'In use',key:'Key needed',keyless:'No key',offline:'Offline',more:n=>`More APIs (${n})`,less:'Fewer',llm:'Language models',mt:'Machine translation',now:name=>`In use: ${name}`},
- ja:{free:'無料オンライン翻訳',freeNote:'設定不要・品質は標準',api:'API・自分のキー',apiNote:'より自然な訳・従量課金',local:'ローカルモデル',localNote:'オフライン・無料・GPU が必要',
+ ja:{free:'無料オンライン翻訳',freeNote:'設定不要・品質は標準',api:'API・自分のキー',apiNote:'より自然な訳・従量課金',local:'ローカルモデル',localNote:'オフライン・無料 · 実行環境→モデルの順に選ぶ',
   current:'使用中',key:'キーが必要',keyless:'キー不要',offline:'オフライン',more:n=>`ほかの API（${n}）`,less:'閉じる',llm:'大規模言語モデル',mt:'機械翻訳',now:name=>`使用中：${name}`}
 };
 export const engineName=label=>String(label||'').replace(/\s*[（(][^（()）]*[)）]\s*$/,'').trim()||String(label||'');
@@ -54,11 +51,13 @@ export function mountEngineCards({form,locale,providers={},esc}){
  const options=[...provider.options].map(o=>({value:o.value,label:o.textContent})),groups=engineGroups(options,providers);
  const tag=value=>translationKind(value)==='local'?`${w.offline} · ${w.keyless}`:providers[value]?.keyless||translationKind(value)==='free'?w.keyless:w.key;
  const card=e=>`<button type="button" class="tr-card" data-engine="${esc(e.value)}" aria-pressed="false" title="${esc(e.name)}"><span class="tr-card-top"><b class="tr-card-name">${esc(e.name)}</b><span class="tr-card-chip">${esc(w.current)}</span><span class="tr-card-tag">${esc(tag(e.value))}</span></span><span class="tr-card-note">${esc((TRAITS[e.value]||(translationKind(e.value)==='api'&&!e.llm?MT:null))?.[locale]||'')}</span></button>`;
+ /* 2026-12-12 the local engines as the runtimes they are (web/local-model-picker.js): the model is chosen in the step below */
+ const runtimeCard=r=>`<button type="button" class="tr-card" data-runtime="${r}" aria-pressed="false" title="${esc(RUNTIME_NAMES[r][locale]||RUNTIME_NAMES[r].zh)}"><span class="tr-card-top"><b class="tr-card-name">${esc(RUNTIME_NAMES[r][locale]||RUNTIME_NAMES[r].zh)}</b><span class="tr-card-chip">${esc(w.current)}</span><span class="tr-card-tag">${r==='builtin'?esc(RUNTIME_STATE.bundled[locale]||RUNTIME_STATE.bundled.zh):''}</span></span><span class="tr-card-note">${esc(RUNTIME_NOTES[r][locale]||RUNTIME_NOTES[r].zh)}</span></button>`;
  const featured=groups.api.filter(e=>FEATURED.includes(e.value)),rest=groups.api.filter(e=>!FEATURED.includes(e.value));
  const box=document.createElement('div');box.className='tr-engines';
  box.innerHTML=`<section class="tr-kind" data-engine-group="free"><h4 class="tr-kind-title">${esc(w.free)}<small>${esc(w.freeNote)}</small></h4><div class="tr-cards">${groups.free.map(card).join('')}</div></section>`
   +`<section class="tr-kind" data-engine-group="api"><h4 class="tr-kind-title">${esc(w.api)}<small>${esc(w.apiNote)}</small></h4><div class="tr-cards">${featured.map(card).join('')}</div>${rest.length?`<button type="button" class="tr-more" aria-expanded="false">${esc(w.more(rest.length))}</button>`:''}</section>`
-  +`<section class="tr-kind" data-engine-group="local"><h4 class="tr-kind-title">${esc(w.local)}<small>${esc(w.localNote)}</small></h4><div class="tr-cards">${groups.local.map(card).join('')}</div></section>`
+  +`<section class="tr-kind" data-engine-group="local"><h4 class="tr-kind-title">${esc(w.local)}<small>${esc(w.localNote)}</small></h4><div class="tr-cards">${RUNTIMES.map(runtimeCard).join('')}</div></section>`
   +(rest.length?`<section class="tr-more-list" hidden>${[[w.llm,rest.filter(e=>e.llm)],[w.mt,rest.filter(e=>!e.llm)]].filter(([,list])=>list.length).map(([title,list])=>`<h5 class="tr-more-title">${esc(title)}</h5><div class="tr-cards">${list.map(card).join('')}</div>`).join('')}</section>`:'');
  row.classList.add('tr-engine-row');row.after(box);
  /* the row keeps its label and long help (on hover) for the settings search; the select behind it is not shown */
@@ -67,12 +66,12 @@ export function mountEngineCards({form,locale,providers={},esc}){
  const more=box.querySelector('.tr-more'),list=box.querySelector('.tr-more-list');
  const open=value=>{if(!list)return;list.hidden=!value;more.setAttribute('aria-expanded',String(value));more.textContent=value?w.less:w.more(rest.length);};
  more?.addEventListener('click',()=>open(list.hidden));
- const show=()=>{const value=provider.value;let named='';
-  for(const b of box.querySelectorAll('.tr-card')){const on=b.dataset.engine===value;b.setAttribute('aria-pressed',String(on));if(on)named=b.querySelector('.tr-card-name').textContent;}
+ const show=()=>{const value=provider.value,runtime=runtimeOf(value,providers);let named='';
+  for(const b of box.querySelectorAll('.tr-card')){const on=b.dataset.runtime?b.dataset.runtime===runtime:b.dataset.engine===value;b.setAttribute('aria-pressed',String(on));if(on)named=(b.dataset.runtime?w.local+' · ':'')+b.querySelector('.tr-card-name').textContent;}
   now.textContent=w.now(named||engineName(provider.selectedOptions[0]?.textContent));
   if(rest.some(e=>e.value===value))open(true);};
- box.addEventListener('click',event=>{const b=event.target.closest('.tr-card');if(!b||b.dataset.engine===provider.value)return;
-  provider.value=b.dataset.engine;provider.dispatchEvent(new Event('change',{bubbles:true}));});
+ box.addEventListener('click',event=>{const b=event.target.closest('.tr-card');if(!b)return;const next=b.dataset.runtime?providerForRuntime(b.dataset.runtime,provider.value,providers):b.dataset.engine;
+  if(!next||next===provider.value)return;provider.value=next;provider.dispatchEvent(new Event('change',{bubbles:true}));});
  provider.addEventListener('change',show);show();
  return {box,show};
 }

@@ -84,8 +84,9 @@
   copyButton.onclick=async e=>{e.preventDefault();e.stopPropagation();const ok=await copy((parse(input.value)||'#000000').toUpperCase());copyButton.dataset.busy='1';copyButton.textContent=ok?t('copied'):t('copy');setTimeout(()=>{delete copyButton.dataset.busy;label();},1200);};
   field.append(swatch,text,copyButton);input.classList.add('megulit-color-native');input.after(field);refresh(field);
  }
- // MeguLit's own panels get the full field; the host app's rows (vocabulary level colours) keep their compact swatches.
- const SCOPE='.megulit-cn-dialog input[type=color],.megulit-learning-panel input[type=color],.megulit-bg-menu input[type=color],.megulit-backlog input[type=color]';
+ // MeguLit's own panels and the settings page's colours (2026-12-12, web/settings-colors.js) get the full field; the host app's
+ // other rows (vocabulary level colours) keep their compact swatches.
+ const SCOPE='#advanced-settings-form .sc-cell input[type=color],.megulit-cn-dialog input[type=color],.megulit-learning-panel input[type=color],.megulit-bg-menu input[type=color],.megulit-backlog input[type=color]';
  function scan(){for(const input of document.querySelectorAll(SCOPE))enhance(input);for(const field of document.querySelectorAll('.megulit-color-field')){if(!field.__megulitInput?.isConnected){field.remove();continue;}refresh(field);}}
  // Programmatic value changes (style sync, profile restore, history preview) fire no events: keep the field in step.
  (window.__megulitReaderIntervals?.set||setInterval)(scan,400);new MutationObserver(()=>scan()).observe(document.body,{childList:true,subtree:true});scan();

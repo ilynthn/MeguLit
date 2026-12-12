@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 「发现 → 排行」（novel-ranking.js）：小说家吧积分榜、青空文庫和少年ジャンプ＋两张入口卡。
+   和统一搜索同一套暖色毛玻璃；颜色只用主题变量，浅色 / 深色跟着全局走。 */
+.nv-hub-search[hidden] { display: none; }
+.nv-rank-page {
+  --nv-rank-line: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 14%, transparent);
+  display: grid;
+  gap: 22px;
+  padding-bottom: 32px;
+}
+.nv-rank, .nv-feature {
+  border: 1px solid var(--nv-rank-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 8%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 3%, transparent));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent);
+}
+.nv-rank { padding: 18px 20px 22px; }
+.nv-rank-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
+.nv-rank-head h3 { margin: 0; font: 500 20px/1.35 var(--t-serif, serif); letter-spacing: .03em; }
+.nv-rank-head p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.nv-rank-periods {
+  display: inline-flex; gap: 2px; padding: 3px;
+  border: 1px solid var(--nv-rank-line); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent);
+}
+.nv-rank-periods button {
+  appearance: none; min-height: 28px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: none; color: color-mix(in srgb, var(--text) 70%, transparent);
+  font: 500 12.5px/1 var(--ui-font, inherit); cursor: pointer; transition: background-color .18s, color .18s;
+}
+.nv-rank-periods button:hover { color: var(--text); }
+.nv-rank-periods button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--g-gold, #edb56e) 16%, transparent);
+  color: var(--g-gold, #edb56e); font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-gold, #edb56e) 45%, transparent);
+}
+.nv-rank-periods button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-rank-status { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+
+.nv-rank-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 22px 18px;
+  margin: 0; padding: 0; list-style: none;
+}
+.nv-rank-card button {
+  appearance: none; position: relative; display: grid; gap: 4px; width: 100%; margin: 0; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.nv-rank-card button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 4px; border-radius: 6px; }
+.nv-rank-cover { width: 100%; margin-bottom: 6px; transition: transform .2s cubic-bezier(.22,.8,.28,1); }
+.nv-rank-cover > img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: inherit; }
+.nv-rank-card button:hover .nv-rank-cover { transform: translateY(-2px); }
+.nv-rank-card button:active .nv-rank-cover { transform: scale(.97); }
+/* 名次是榜单的内容：压在封面左上角一枚小签，图上用固定的暗底白字，浅色主题下也看得清 */
+.nv-rank-place {
+  position: absolute; top: 6px; left: 6px; z-index: 2;
+  min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 7px;
+  background: rgb(18 10 10 / .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  color: #fff; font: 600 12px/22px var(--t-serif, serif); text-align: center; font-variant-numeric: tabular-nums;
+}
+.nv-rank-card:nth-child(-n+3) .nv-rank-place { color: #ffd9a3; }
+.nv-rank-card strong {
+  font: 600 13px/1.4 var(--ui-font, inherit);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nv-rank-card small { font-size: 11.5px; color: color-mix(in srgb, var(--text) 60%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-rank-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; font-size: 11.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+
+.nv-rank-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 18px; }
+.nv-feature { position: relative; display: grid; align-content: start; gap: 8px; padding: 20px 20px 16px; overflow: hidden; }
+.nv-feature-kicker { font: 600 11.5px/1.3 var(--ui-font, inherit); letter-spacing: .08em; color: var(--g-gold, #edb56e); }
+.nv-feature h3 { margin: 0; font: 500 26px/1.25 var(--t-serif, serif); letter-spacing: .06em; }
+.nv-feature > p { margin: 0 0 4px; font-size: 12.5px; line-height: 1.65; color: color-mix(in srgb, var(--text) 66%, transparent); text-wrap: pretty; }
+.nv-feature-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nv-feature-chips button {
+  appearance: none; min-height: 28px; padding: 0 12px;
+  border: 1px solid var(--nv-rank-line); border-radius: 999px;
+  background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent);
+  color: color-mix(in srgb, var(--text) 82%, transparent); font: 500 12.5px/1 var(--t-serif, serif); cursor: pointer;
+  transition: background-color .18s, border-color .18s, transform .15s;
+}
+.nv-feature-chips button:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 10%, transparent); }
+.nv-feature-chips button:active { transform: scale(.96); }
+.nv-feature-chips button[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--g-gold, #edb56e) 55%, transparent);
+  background: color-mix(in srgb, var(--g-gold, #edb56e) 12%, transparent); color: var(--g-gold, #edb56e);
+}
+.nv-feature-chips button:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-feature-list { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.nv-feature-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 9px 10px; border-radius: 10px; transition: background-color .18s;
+}
+.nv-feature-row:hover { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 5%, transparent); }
+.nv-feature-copy { display: grid; gap: 2px; min-width: 0; }
+.nv-feature-copy strong { font: 500 14px/1.4 var(--t-serif, serif); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nv-feature-copy small { font-size: 11.5px; color: color-mix(in srgb, var(--text) 58%, transparent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nv-feature-action {
+  appearance: none; min-height: 28px; padding: 0 12px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--mgc-ink, #f3e9e4) 18%, transparent); border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mgc-ink, #f3e9e4) 11%, transparent), color-mix(in srgb, var(--mgc-ink, #f3e9e4) 4%, transparent));
+  color: inherit; font: 500 12px/1 var(--ui-font, inherit); cursor: pointer; font-variant-numeric: tabular-nums;
+  transition: background-color .18s, transform .15s;
+}
+.nv-feature-action:hover:not(:disabled) { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 14%, transparent); }
+.nv-feature-action:active:not(:disabled) { transform: scale(.96); }
+.nv-feature-action:disabled { opacity: .7; cursor: default; }
+.nv-feature-action:focus-visible { outline: 2px solid var(--g-gold, #edb56e); outline-offset: 2px; }
+.nv-feature-row[data-phase="ready"] .nv-feature-action { border-color: color-mix(in srgb, var(--g-gold, #edb56e) 50%, transparent); color: var(--g-gold, #edb56e); }
+.nv-feature-row[data-phase="failed"] .nv-feature-action { color: color-mix(in srgb, var(--t-red, #c8323c) 75%, var(--text)); }
+.nv-feature .nv-fail { margin-top: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nv-rank-cover, .nv-rank-periods button, .nv-feature-chips button, .nv-feature-row, .nv-feature-action { transition: none; }
+}

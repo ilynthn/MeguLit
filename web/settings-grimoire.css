@@ -113,6 +113,10 @@
 .sp-window{position:relative;width:100%;margin:0 4% 4%;border-radius:10px;background:linear-gradient(180deg,rgba(14,10,14,.55),rgba(14,10,14,.72));border:1px solid rgba(255,236,214,.12)}
 .sp-name{position:absolute;top:-13px;left:18px;padding:3px 14px;border-radius:999px;font:600 12.5px var(--g-serif,serif);color:#fff3e2;background:linear-gradient(90deg,#8e2234,#5e1220);box-shadow:0 4px 12px rgba(0,0,0,.4)}
 .sp-ja ruby{ruby-position:over}.sp-ja ruby rt{opacity:.95;line-height:1}
+.sp-ja.sp-gradient :is(span.sp-c,ruby>span){
+ background-image:var(--sp-gradient);background-clip:text;-webkit-text-fill-color:transparent;
+ filter:var(--sp-gradient-outline)
+}
 
 /* v1.1.5 light theme: word list, dictionary results and About used fixed dark cards with dark text */
 :root[data-theme=light] .main:not([data-kids~="game-detail-content"]) .record{background:linear-gradient(180deg,rgba(255,251,247,.9),rgba(250,242,235,.84))!important;border-color:rgba(158,27,50,.14)!important;box-shadow:0 10px 26px -20px rgba(80,30,30,.45)}

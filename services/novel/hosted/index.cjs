@@ -78,7 +78,8 @@ async function browse(ctx, libraryId, net, query, ref) {
   const result = await adapters[net.protocol](net, target, query);
   net.checkConnection();
   const items = result.items.filter(item => item.title).map(item => ({
-    kind: item.kind, title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
+    kind: item.kind, ...(item.stream || item.file?.ext === 'cbz' ? { bookKind: 'comic' } : {}),
+    title: item.title, author: item.author || '', ref: storeLink(ctx, libraryId, item)
   }));
   return { items, next: result.next ? storeLink(ctx, libraryId, { target: result.next, query }) : null };
 }
@@ -121,9 +122,9 @@ function resolveItem(protocol, net, item, save = false) {
   return item;
 }
 
-async function offlineFile(net, item) {
+async function offlineFile(net, item, onProgress) {
   if (item.file) {
-    const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext) });
+    const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext), onProgress });
     return { ext: item.file.ext, bytes };
   }
   const files = [];
@@ -131,6 +132,7 @@ async function offlineFile(net, item) {
   for (let number = 1; number <= item.stream.count; number++) {
     const data = await fetchPage(net, item.stream, number);
     size += data.length;
+    onProgress?.(size, 0);
     if (size > library.limitOf('.cbz')) throw error('SIZE');
     files.push({ name: String(number).padStart(5, '0') + library.imageExt(data), data });
   }
@@ -166,7 +168,8 @@ async function acquire(ctx, net, source, original, id, save) {
     return { id, saved: false };
   }
   const keepFile = save || shelved;
-  const data = await offlineFile(net, item);
+  const data = await offlineFile(net, item, ctx.onDownloadProgress);
+  ctx.onDownloadImport?.();
   const parent = path.join(root, 'cache', 'novel-acquisitions');
   await fs.mkdir(parent, { recursive: true });
   const temp = await fs.mkdtemp(path.join(parent, 'book-'));
@@ -174,7 +177,7 @@ async function acquire(ctx, net, source, original, id, save) {
     const file = storage.saveBook(temp, item.title + '.' + data.ext, data.bytes);
     const result = await library.importFiles(root, db, [file], { hosted: { id, preview: !keepFile, restore: shelved },
       downloadDirectory: keepFile ? storage.directoryForDownload(root) : undefined,
-      catalogue: [item], boundCatalogue: true });
+      catalogue: [item], boundCatalogue: true, runtime: ctx.runtime });
     const book = result.imported[0] || result.skipped[0];
     if (!book) throw Error(result.failed[0]?.error || 'HOSTED_FORMAT');
     if (keepFile && book.id === id) {
@@ -223,7 +226,10 @@ async function dispatch(request, ctx) {
 // The service records stacks for unexpected errors. Never include an upstream URL, header or response there.
 const controlled = fn => async (...args) => {
   try { return await fn(...args); }
-  catch (e) { throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE'); }
+  catch (e) {
+    if (e.code === 'ENOSPC') throw Error('NOVEL_DISK_FULL');
+    throw /^(?:HOSTED|NOVEL)_[A-Z_]+$/.test(e?.message) ? e : error('RESPONSE');
+  }
 };
 function invalidate(runtime, root) {
   stores.delete(runtime);
