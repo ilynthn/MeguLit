@@ -5,7 +5,7 @@ const {Worker, isMainThread, parentPort, workerData} = require('node:worker_thre
 const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
-const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine','ink','bitsy','gbstudio','gdevelop','construct'];
+const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine','ink','bitsy','gbstudio','gdevelop','construct','htmlvn','novelsphere','nvlmaker'];
 // These ids select readers with semanticSources / semanticScenes. Keep
 // automatic discovery confined to the dedicated Unity probes below.
 const scriptReaders=new Set([

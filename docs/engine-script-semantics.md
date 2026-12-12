@@ -109,10 +109,10 @@
 |Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch，unity-fungus-events，外部引用未知|
 |Unity (Adventure Creator) `adventurecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
 |Unity (Game Creator) `gamecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
-|O2 Engine / Novelsphere `novelsphere`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
-|NVLMaker `nvlmaker`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|O2 Engine / Novelsphere `novelsphere`|✓|△|✓|?|△|?|?|✓|✓|✓|△|✓|?|△|✓|✓|✓|—|?|Config 初始矩形、字号、颜色、粗体、o2_iscript、waitclick、name/ruby/link，web-kag-rows，限 NS KAG 源文件|
+|NVLMaker `nvlmaker`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|△|?|?|?|—|?|prelogue.ks 的 vo storage 与 endvo、姓名、p/cm，web-kag-rows，复用 KAG 解析|
 |CloudNovel `cloudnovel`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
-|HTMLVN `htmlvn`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|HTMLVN `htmlvn`|✓|△|✓|?|△|?|?|?|✓|?|?|?|?|?|?|✓|△|—|?|TextAsset、TextEvent、letterDelay、YesNoChoice、同变量 IfTrue/IfFalse 的 JumpEvent，web-plugin-rows，未认定音轨归属|
 |纯文本通用 `plaintext`|△|△|△|△|△|△|—|△|△|△|△|△|△|△|△|△|△|—|△|共用入口按既有语言配置选择解析器，七种语法逐项见下，plaintext-event-rows|
 |Suika 2 `suika2`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|△|—|△|△|✓|✓|—|—|说话行 *name*voice*、chapter、choose/michoose/select、反斜线 ^/#/@/p/w、翻页，plaintext-event-rows 三种封装，配音角色未知|
 |NVList `nvlist`|✓|△|✓|✓|△|✓|—|✓|✓|—|✓|—|✓|△|✓|✓|△|—|—|registerSpeaker、voice 声道、setTextMode、size/color/b、choice 赋值和相邻 jump，plaintext-event-rows，不执行动态 Lua|

@@ -19,7 +19,7 @@ const decode=buf=>kit.decodeText(buf);
 /* ---- entries ---------------------------------------------------------------------------------------------------- */
 const TEXT=/\.(js|mjs|json|html?|txt|lua|plist|ya?ml|narrat|gbsproj|deck|csv|ink)$/i;
 const RAW=/\.(arcd|car)$/i;
-const PROJECT_TEXT=/\.(bitsy|gbsres|c3proj)$/i;
+const PROJECT_TEXT=/\.(bitsy|gbsres|c3proj|ks|xml)$/i;
 const MAXSIZE=32<<20;
 const SKIPDIR=/^(save|savedata|\.megulit|node_modules|locales|swiftshader|img|image|images|audio|sound|sounds|bgm|bgs|se|me|voice|movies|movie|video|videos|fonts|font|icon|icons|cg|music|sfx|textures)$/i;
 const VENDOR=/(^|\/)(jquery|moment|lodash|underscore|pixi|phaser|three|howler|vue|react|react-dom|angular|bootstrap|electron|chromium|require|babylon|createjs|easeljs|tweenjs|soundjs|preloadjs|zlib|pako|fastclick|stats|dat\.gui|libs\/[^/]+)[^/]*\.js$/i;
@@ -354,4 +354,5 @@ for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
 /* registry: does this folder look like engine id (detect only, no text read) */
 function probe(dir,id){try{const es=entries(dir),p=PROFILES[id];return es.length>0&&(p.probe||p.detect)(es);}catch{return false;}}
 require('./web-event-rows.cjs').install(engines,entries);
+require('./web-plugin-rows.cjs').install(engines,entries);
 module.exports={engines,PROFILES,ALIASES,probe,parse,entries,jsStrings,luaStrings,KINDS,norm};
