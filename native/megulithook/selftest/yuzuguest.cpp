@@ -95,6 +95,15 @@ static size_t Answer(GuestString &g, std::wstring (*filter)(const std::wstring &
 
 int main()
 {
+  const uint64_t title = 0x01005F700DC56000ull;
+  const auto *body = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 2);
+  const auto *speaker = MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8004ce20, 0);
+  Check(body && body->arg == 0 && speaker && speaker->arg == 2, "message and speaker match the displayed lines");
+  Check(!MeguLitYuzu::Utf8Row(title, "1.0.0", 0x8002be90, 0) &&
+        !MeguLitYuzu::Utf8Row(title, nullptr, 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.1", 0x800141d0, 2) &&
+        !MeguLitYuzu::Utf8Row(title + 1, "1.0.0", 0x800141d0, 2) && !MeguLitYuzu::Utf8Row(title, "1.0.0", 0x800141d0, 1),
+        "prompt, unknown build, another title or upstream change keeps its own argument");
+
   // the streams that are written: Girl's Side 4th Heart's dialogue setters, nothing else
   Check(MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8) && MeguLitYuzu::Writable(0x0100B0100E26C000ull, 0x817e7da8)->arg == 2,
         "GS4 1.0.0 dialogue setter (x2) writes back");

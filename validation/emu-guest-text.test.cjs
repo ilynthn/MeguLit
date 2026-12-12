@@ -27,6 +27,27 @@ test('模拟器已接入的流跟随写回开关，撤销后迟到的答复放�
  }
 });
 
+test('模拟器重连时旧记录不能让尚未确认的流在第一句写入空白', () => {
+ for(const code of ['EXBSXFN932#1@80058544:JIT:YUZU','EXBSN1@8003EFBA:JIT:VITA3K','EXBSN0@2A7F28:JIT:PCSX2']){
+  for(const on of [false,true]){
+   const r=blankReply(code,'「どこに行くの？」',on,'resume');
+   assert.deepEqual(r,{early:false,armed:false},code+' guest permission '+on);
+  }
+ }
+});
+
+test('yuzu 1.0.0 只对核实过的正文和名字修正读参，选项、其它版本和其它作品不变', () => {
+ const row=(address,arg,version='1.0.0',title='01005F700DC56000',reader='0')=>
+  ' {0x'+address+', {CODEC_UTF8, '+arg+', 0, '+reader+', 0, 0x'+title+'ull, "'+version+'"}},';
+ const rows=tool.parse(['emfunctionhooks_1[] = {',
+  row('800141d0',2),row('8004ce20',0),row('8002be90',0),
+  row('800141d0',2,'1.0.1'),row('800141d0',2,undefined,'01005F700DC56001'),
+  row('800141d0',2,undefined,undefined,'custom'),row('800141d0',1),'};'].join('\n'),
+  tool.EMULATORS.yuzu,new Set());
+ assert.deepEqual(rows.map(r=>r.arg),['x0','x2','x0','x2','x2','x2','x1']);
+ assert.match(read('docs/engine-emulator-readcodes.md'),/01005F700DC56000 .*800141D0. UTF-8 x0 .*8004CE20. UTF-8 x2 /);
+});
+
 function checkGuestReply(code){
  const line='「おはようございます」';
  assert.deepEqual(blankReply(code,line,true),{immediate:1,replies:['　'.repeat(line.length)]},code);

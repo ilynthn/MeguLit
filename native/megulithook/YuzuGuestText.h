@@ -22,6 +22,28 @@
 
 namespace MeguLitYuzu
 {
+  // Direct UTF-8 rows whose two arguments disagree with the pinned reader table.
+  // Corrections are conditional on the original row as well as the running game.
+  // tools/emu-readcode-table.cjs reads these same rows for the published table.
+  struct Utf8Argument
+  {
+    uint64_t title;
+    const char *version;
+    uint32_t em;
+    int previous, arg;
+  };
+  inline const Utf8Argument *Utf8Row(uint64_t title, const char *version, uint32_t em, int previous)
+  {
+    static const Utf8Argument corrections[] = {
+        {0x01005F700DC56000ull, "1.0.0", 0x800141d0, 2, 0}, // message
+        {0x01005F700DC56000ull, "1.0.0", 0x8004ce20, 0, 2}, // speaker
+    };
+    for (const auto &row : corrections)
+      if (row.em == em && row.previous == previous && row.title == title && version && std::strcmp(version, row.version) == 0)
+        return &row;
+    return nullptr;
+  }
+
   // A hooked JIT entry whose argument register holds the IL2CPP System.String (length at +0x10, UTF-16 at +0x14) that the game
   // goes on to draw as the dialogue line. Only dialogue: names, choices and help text stay read-only.
   struct GuestString

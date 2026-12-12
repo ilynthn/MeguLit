@@ -423,11 +423,28 @@ namespace
             return false;
         return row->second.hookfunc == unityReader || row->second.hookfunc == listedReader;
     }
+    const MeguLitYuzu::Utf8Argument *Utf8Correction(uint32_t em, const emfuncinfo &op)
+    {
+        auto title = std::get_if<uint64_t>(&op._id);
+        if (!title || op.type != CODEC_UTF8 || op.padding || op.hookfunc)
+            return nullptr;
+        return MeguLitYuzu::Utf8Row(*title, op._version, em, op.offset);
+    }
     int SetterArg(uint32_t em_address);
     /* MeguLit: where a write-back hook's string is. An object row holds an IL2CPP System.String (length at +0x10, UTF-16 at
        +0x14); every other write-back hook reads a zero-terminated string at its argument, as LunaHook's default reader does. */
     uintptr_t GuestPointer(hook_context *context, HookParam *hp)
     {
+        // A late attach may have no version. Never guess a corrected argument
+        // from a bare address, including on the plain (read-only) path.
+        if (hp->type & CODEC_UTF8)
+        {
+            auto row = emfunctionhooks.find(hp->emu_addr);
+            if (row != emfunctionhooks.end())
+                if (auto arg = Utf8Correction(hp->emu_addr, row->second))
+                    if (game_info.id != arg->title || game_info.version != arg->version || hp->offset != arg->arg)
+                        return 0;
+        }
         return YUZU::emu_arg(context, hp->emu_addr)[hp->offset] + hp->padding;
     }
     bool RowOfRunningTitle(const emfuncinfo &op);
@@ -683,6 +700,8 @@ namespace
         hpinternal.text_fun = op.hookfunc;
         hpinternal.filter_fun = op.filterfun;
         hpinternal.offset = op.offset;
+        if (auto arg = Utf8Correction(em_address, op))
+            hpinternal.offset = arg->arg;
         hpinternal.padding = op.padding;
         hpinternal.jittype = JITTYPE::YUZU;
         /* MeguLit: a row whose reading the write-back understands is made writable; whether it writes is asked per call

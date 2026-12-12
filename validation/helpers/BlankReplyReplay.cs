@@ -34,6 +34,16 @@ public static partial class HookBridge {
    var repliesWhenRevoked = new List<string>();
    _Luna_UseEmbed = (t, enabled) => { if (t.Key() == stream.Key()) native.Add(enabled); };
    _Luna_EmbedCallback = (t, original, replacement) => { repliesWhenRevoked.Add(replacement); };
+   if (args[3] == "resume") {
+    Resume = new Dictionary<string, object> { {"addr", "1"}, {"name", "Game"}, {"code", args[0]}, {"ctx", "0"}, {"ctx2", "0"} };
+    FromMemory = true;
+    OnInsert(Pid, stream.addr, args[0]);
+    ThreadParam restored;
+    bool early = WantEmbed(stream.Key(), out restored);
+    DrainOutput();
+    Console.Write(Json.Serialize(new { early, armed = native.Contains(true) }));
+    return;
+   }
    OnCreate(args[0], "Game", stream, args[3] == "writer");
    Selected = stream.Key();
    ThreadParam target;
