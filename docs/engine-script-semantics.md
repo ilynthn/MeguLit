@@ -38,7 +38,7 @@
 |Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
 |`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines 另测旧索引头像与空选项编号，非压缩旧版不推断目标|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
-|CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|PS2A/PSS0 调用点的文本、姓名和语音参数、注音、选项列表，cmvs-runtime|
+|CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|✓|△|✓|✓|—|✓|PS2A 的 2152 文本窗、2153 等待、2136 历史、2212/2217 按钮与调用点 403 分派，cmvs-runtime 和 ハピメア（幸福噩梦）体验版。固定 215d/2143/2146/214f 矩形、字号、色与光标只验证夹具，PSS0 限原有名文声|
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
 |YU-RIS `yuris`|✓|△|△|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|YSTB · WORD、RETURNCODE、GOSUB 参数 22 与选项槽、注音，yuris-runtime（YPF）|
 |`malie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|EXEC · MALIE_NAME、_ms_message、07 06、语音与注音控制、FrameLayer_SendMessage，malie-runtime|

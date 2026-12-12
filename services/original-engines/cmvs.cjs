@@ -441,7 +441,7 @@ function readSemanticScript(scene){
   return raw.toString('latin1',0,4)==='PSS0'?unpackPss0(raw):unpackPs2(raw);
  } catch {return null;}
 }
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  return rustReader.extract(root,(work,output)=>{
   const input=path.join(work,'scripts.bin'),fd=fs.openSync(input,'w');
   const empty=Buffer.alloc(0);
@@ -459,7 +459,7 @@ function semanticScenes(dir,root){
     writeFrame(fd, (archive&&(chinese||asciiOverlay)&&active)||empty);
    }
   } finally {fs.closeSync(fd);}
-  return ['parse','cmvs',input,output];
+  return ['parse',options?.live?'cmvs':'cmvs-fields',input,output];
  });
 }
 module.exports={engine,packed,parse,texts,originalLines,header,open,list,read,unpackPs2,unpackPss0,pushed,md5Words,table,stage1,dirCipher,entryCipher,scheme,DEFAULT,DEFAULT7,DEFAULTS,indexKey,startValues,rotl,rotr,semanticSources,semanticScenes};
