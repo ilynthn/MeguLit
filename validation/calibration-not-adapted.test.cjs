@@ -27,6 +27,6 @@ test('timeout on an unadapted game: own text in three languages and a 申请适�
 test('the main window opens 反馈 → 游戏适配 with the game filled in, from the reader and from the game page', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8'), feedback = fs.readFileSync(path.join(__dirname, '..', 'web', 'feedback-ui.js'), 'utf8');
   assert.match(app, /invoke\('plugin:event\|listen',\{event:'adaptation-request'/);
-  assert.match(app, /addEventListener\('megulit-adaptation-request',event=>\{[^\n]*openGuide\(\{api,locale,esc,toast,version:VERSION,tab:'game',prefill:g\.title\|\|''\}\)/);
+  assert.match(app, /addEventListener\('megulit-adaptation-request',event=>\{[^\n]*openGuide\(\{api,locale,esc,toast,version:VERSION,tab:'game',prefill:g\.title\|\|'',onSent:/);
   assert.match(feedback, /if \(prefill\) game\.value = String\(prefill\)\.slice\(0, 256\);/);
 });

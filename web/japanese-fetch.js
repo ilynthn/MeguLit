@@ -4,7 +4,7 @@
    trusted one preselected) → 下载与校验 (the shared progress row) → 预览 (what changes; saves are never touched) → 备份并部署 →
    结果 (start the game, or undo). When every source fails the window lists the download sites as buttons and offers to ask for
    this work to be added. The service does all of it through jp_fetch_*; this module only asks and draws. */
-import { downloadWords, failureBox, progressRow, updateProgressRow, fromJapaneseJob, trackJapanese } from './downloads-panel.js';
+import { downloadWords, failureBox, openLogExport, progressRow, updateProgressRow, fromJapaneseJob, trackJapanese } from './downloads-panel.js';
 
 const WORDS = {
   zh: { cardTitle:'这个版本里没有日文剧本', auto:'✦ 自动获取日文数据', have:'我手上有日文原版',
@@ -19,7 +19,10 @@ const WORDS = {
     preview:p => `将替换 ${p.replace} 个文件、新增 ${p.add} 个${p.remove ? `、移走 ${p.remove} 个` : ''}。`, saves:'存档目录不会动。', backup:size => `先备份到游戏目录里的 .megulit-japanese-import，约占 ${size}。`, deploy:'备份并换成日文',
     deploying:'正在备份并写入…', done:'已换成日文，可以开始玩', launch:'启动游戏', undo:'还原成原来的版本', undone:'已还原', from:src => `已从「${src}」换成日文`,
     noneTitle:'没有自动找到日文数据', noneText:'可以到下面这些下载站搜这部作品的日文原版（生肉）。下好以后点「我手上有日文原版」选它。', request:'申请收录这部作品的日文数据', requested:'已提交，收录后会出现在资源清单里',
-    sitesNote:'这些是第三方网站，与 MeguLit 无关。', rolledBack:'部署中途出错，游戏文件已恢复原样。' },
+    sitesNote:'这些是第三方网站，与 MeguLit 无关。', rolledBack:'部署中途出错，游戏文件已恢复原样。',
+    halfTitle:'部署中途出错，没能把文件全部放回去', halfText:'游戏现在一部分换成了日文、一部分还是原样。原来的文件备份在游戏目录的 .megulit-japanese-import 文件夹里，请先别删它，也先别玩这部游戏，然后在「反馈」里提取日志发给我们。',
+    busyTitle:'游戏正在运行，或这部游戏还有别的任务没做完', busyText:'关掉游戏、等任务结束后再部署。游戏文件没有改动。',
+    changedTitle:'日文数据在你确认之后有变化，为安全没有部署', changedText:'游戏文件没有改动。请重新查找来源再试。' },
   en: { cardTitle:'This release has no Japanese script', auto:'✦ Get the Japanese data', have:'I have the Japanese original',
     why:{ 'steam-language-pack':'This is the Steam Chinese release; the Japanese script comes as a separate language pack.', 'chinese-only':'This is a fan translation; its Japanese script was replaced.', NO_JAPANESE_TEXT:'These game files contain no Japanese text.',
       PAZ_CHINESE_ONLY:'This release only ships the Chinese script; switching languages will not bring Japanese.', PAZ_ENGLISH_ONLY:'This release only ships the English script; switching languages will not bring Japanese.', PAZ_NO_JAPANESE:'This release’s archives have no Japanese script.', WAD_NO_JAPANESE:'This release only ships the Chinese script; switching languages will not bring Japanese.',
@@ -32,7 +35,10 @@ const WORDS = {
     preview:p => `${p.replace} files replaced, ${p.add} added${p.remove ? `, ${p.remove} moved aside` : ''}.`, saves:'Your save folder is not touched.', backup:size => `A backup goes to .megulit-japanese-import in the game folder, about ${size}.`, deploy:'Back up and switch to Japanese',
     deploying:'Backing up and writing…', done:'Switched to Japanese. Ready to play', launch:'Start the game', undo:'Undo, back to the previous version', undone:'Undone', from:src => `Switched to Japanese from ${src}`,
     noneTitle:'No Japanese data found automatically', noneText:'Search these download sites for the Japanese original of this work. When it is downloaded, use I have the Japanese original.', request:'Ask for this work’s Japanese data to be added', requested:'Sent. Once added it will appear in the resource list',
-    sitesNote:'Third-party sites with no connection to MeguLit.', rolledBack:'Installing failed halfway; your game files were put back as they were.' },
+    sitesNote:'Third-party sites with no connection to MeguLit.', rolledBack:'Installing failed halfway; your game files were put back as they were.',
+    halfTitle:'Installing failed halfway and not every file could be put back', halfText:'Your game is now partly switched to Japanese and partly as before. The original files are backed up in the .megulit-japanese-import folder inside the game folder: keep it, hold off playing this game, and export the logs under Feedback to send to us.',
+    busyTitle:'The game is running, or another task is still working on it', busyText:'Close the game or wait for the task to finish, then install again. Your game files were not touched.',
+    changedTitle:'The Japanese data changed after you reviewed it, so nothing was installed', changedText:'Your game files were not touched. Look for the source again and retry.' },
   ja: { cardTitle:'この版には日本語のシナリオが入っていません', auto:'✦ 日本語データを自動で取得', have:'日本語版を持っている',
     why:{ 'steam-language-pack':'Steam の中国語版です。日本語シナリオは別の言語パックです。', 'chinese-only':'有志の翻訳版で、日本語シナリオが置き換えられています。', NO_JAPANESE_TEXT:'このゲームファイルには日本語テキストがありません。',
       PAZ_CHINESE_ONLY:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_ENGLISH_ONLY:'この版は英語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_NO_JAPANESE:'この版のアーカイブには日本語シナリオがありません。', WAD_NO_JAPANESE:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。',
@@ -45,7 +51,10 @@ const WORDS = {
     preview:p => `${p.replace} 個を置き換え、${p.add} 個を追加${p.remove ? `、${p.remove} 個を退避` : ''}します。`, saves:'セーブフォルダーには触れません。', backup:size => `ゲームフォルダーの .megulit-japanese-import に約 ${size} のバックアップを取ります。`, deploy:'バックアップして日本語に切り替え',
     deploying:'バックアップして書き込み中…', done:'日本語に切り替えました。プレイできます', launch:'ゲームを起動', undo:'元の版に戻す', undone:'元に戻しました', from:src => `「${src}」から日本語に切り替え済み`,
     noneTitle:'日本語データが自動では見つかりませんでした', noneText:'次のダウンロードサイトでこの作品の日本語版を探してください。ダウンロードしたら「日本語版を持っている」で選びます。', request:'この作品の日本語データの追加をリクエスト', requested:'送信しました。追加されるとリソース一覧に出ます',
-    sitesNote:'MeguLit とは無関係の外部サイトです。', rolledBack:'配置の途中で失敗したため、ゲームファイルを元に戻しました。' }
+    sitesNote:'MeguLit とは無関係の外部サイトです。', rolledBack:'配置の途中で失敗したため、ゲームファイルを元に戻しました。',
+    halfTitle:'配置の途中で失敗し、ファイルをすべて元に戻せませんでした', halfText:'ゲームは一部だけ日本語に置き換わった状態です。元のファイルはゲームフォルダの .megulit-japanese-import にバックアップしてあります。消さずに残し、このゲームはまだ起動せず、「フィードバック」でログを書き出して送ってください。',
+    busyTitle:'ゲームが起動中か、このゲームで別の処理がまだ終わっていません', busyText:'ゲームを閉じるか処理の完了を待ってから、もう一度配置してください。ゲームファイルは変更していません。',
+    changedTitle:'確認後に日本語データが変わったため、安全のため配置していません', changedText:'ゲームファイルは変更していません。もう一度ソースを探してください。' }
 };
 export const japaneseFetchWords = locale => WORDS[locale] || WORDS.zh;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
@@ -58,9 +67,10 @@ export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave
   const why = evidence.map(e => t.why[e]).find(Boolean) || t.why.fallback;
   card.className = 'jf-card'; card.dataset.jpFetchCard = '';
   card.innerHTML = `<div class="jf-card-text"><strong>${esc(t.cardTitle)}</strong><p>${esc(why)}</p></div>
-    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button><button type="button" class="rg-cta jf-quiet" data-jf-have>${esc(t.have)}</button></div>`;
+    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button>${onHave ? `<button type="button" class="rg-cta jf-quiet" data-jf-have>${esc(t.have)}</button>` : ''}</div>`;
   card.querySelector('[data-jf-auto]').onclick = () => onAuto?.();
-  card.querySelector('[data-jf-have]').onclick = () => onHave?.();
+  /* no 我手上有日文原版 when importing is not offered for this game (already imported, or a language-switch game) */
+  if (onHave) card.querySelector('[data-jf-have]').onclick = () => onHave();
   return card;
 }
 
@@ -75,7 +85,7 @@ export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', on
   let timer = 0, alive = true, libraries = [], chosen = null, lastFind = null, deploying = false;
   const step = n => { for (const li of d.querySelectorAll('[data-jf-step]')) li.dataset.mark = +li.dataset.jfStep < n ? 'done' : +li.dataset.jfStep === n ? 'now' : ''; d.dataset.step = String(n); };
   const button = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.onclick = fn; return b; };
-  const setActions = (...list) => actions.replaceChildren(...list);
+  const setActions = (...list) => actions.replaceChildren(...list.filter(Boolean));
   const closeButton = () => button(t.close, 'secondary', () => d.close());
   const call = (op, extra = {}) => api('jp_fetch_' + op, { id, ...extra });
   d.addEventListener('close', () => { alive = false; clearTimeout(timer); d.remove(); }, { once:true });
@@ -179,15 +189,34 @@ export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', on
       try { await api('feedback_send', { kind:'game', text:`[日文数据收录] ${title} (${id})`, contact:'', lang:locale }); request.textContent = t.requested; }
       catch { request.disabled = false; }
     });
-    setActions(closeButton(), button(t.have, 'secondary', () => { d.close(); onHave?.(); }), request);
+    setActions(closeButton(), onHave && button(t.have, 'secondary', () => { d.close(); onHave(); }), request);
   }
+  /* how far a failed deploy got decides what to say: the service rolls back what it wrote, and says IMPORT_ROLLBACK_INCOMPLETE when it could not;
+     a source that changed (JP_SOURCE_CHANGED), a running game (GAME_RUNNING, reason busy) or another job (JP_BUSY) stop it before anything is written */
   function failed(reason) {
-    const box = failureBox(reason?.reasonCode ? reason.reasonCode : reason, { locale, details:reason?.details, actions:{ retry:() => findStep(), source:() => findStep() } });
-    /* the service puts the game files back from its manifest when writing fails halfway */
-    if (deploying) { const note = document.createElement('p'); note.textContent = t.rolledBack; box.querySelector('strong').after(note); deploying = false; }
+    const code = reason?.reasonCode || reason, diagnostic = String(reason?.diagnostic || ''), wrote = deploying, w = downloadWords(locale);
+    deploying = false;
+    const plain = (kind, title, text, fixes) => {
+      const box = document.createElement('div'); box.className = 'dl-fail'; box.dataset.reason = kind; box.setAttribute('role', 'alert');
+      box.innerHTML = `<strong>${esc(title)}</strong><p>${esc(text)}</p><div class="dl-fail-actions"></div>`;
+      box.querySelector('.dl-fail-actions').append(...fixes.map(([label, run]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dl-btn'; b.textContent = label; b.onclick = run; return b; }));
+      return box;
+    };
+    let box;
+    const half = wrote && diagnostic === 'IMPORT_ROLLBACK_INCOMPLETE';
+    if (half) box = plain('rollback-incomplete', t.halfTitle, t.halfText, [[w.logs, () => { d.close(); openLogExport(); }]]);
+    else if (wrote && (code === 'busy' || diagnostic === 'JP_BUSY')) box = plain('busy', t.busyTitle, t.busyText, [[w.fix.retry, () => findStep()]]);
+    else if (wrote && (code === 'changed' || diagnostic === 'JP_SOURCE_CHANGED')) box = plain('changed', t.changedTitle, t.changedText, [[w.fix.retry, () => findStep()]]);
+    else {
+      box = failureBox(code, { locale, details:reason?.details, actions:{ retry:() => findStep(), source:() => findStep() } });
+      /* only a failure inside the writing itself (a plain file error, no JP_ / IMPORT_ code) was rolled back; a named check speaks for itself */
+      if (wrote && !/^(JP|IMPORT)_/.test(diagnostic)) { const note = document.createElement('p'); note.textContent = t.rolledBack; box.querySelector('strong').after(note); }
+    }
     body.append(box);
-    setActions(closeButton(), button(t.have, 'secondary', () => { d.close(); onHave?.(); }));
+    /* a half replaced game is not a place for another import: only close, and the log button in the box */
+    setActions(closeButton(), !half && onHave && button(t.have, 'secondary', () => { d.close(); onHave(); }));
   }
+
 
   /* a job already running for this game (the window was closed mid-download) picks up where it is */
   const now = await call('status').catch(() => null);

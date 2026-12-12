@@ -339,7 +339,7 @@ export function mountDevNotice({ api, locale = 'zh', esc, toast, version = '', f
 
 /* E458 top bar 指南: everything from the start notice, any time (updates, the tutorial, a report, a game request) */
 /* chapter: the chapter of the illustrated tutorial to open on (the bookshelf opens 书架, the game library 书库与网盘) */
-export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', chapter = 'game', prefill = '' }) {
+export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', chapter = 'game', prefill = '', onSent }) {
   document.querySelector('dialog.guide-panel')?.close();
   const t = words(locale), dialog = document.createElement('dialog'), tabs = [['updates', t.tabUpdates], ['guide', t.tabGuide], ['report', t.tabReport], ['game', t.tabGame]];
   dialog.className = 'game-dialog dev-notice seed-flow guide-panel';
@@ -374,7 +374,7 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
     button.disabled = false;
     if (!dialog.isConnected) return;
     status.dataset.state = result?.ok ? 'ok' : 'bad'; status.textContent = result?.ok ? t.gameSent : t.failed;
-    if (result?.ok) game.value = '';
+    if (result?.ok) { const name = game.value; game.value = ''; onSent?.(name); }
   };
   dialog.querySelector('[data-ok]').onclick = () => dialog.close();
   /* 2026-11-12 (user: "我这里的输入栏呢") the report tab has its own text box and sends from here, no second dialog */

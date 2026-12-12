@@ -9,9 +9,9 @@ import { createDownloadStore, taskFraction } from './novel-downloads.js';
 
 const WORDS = {
   zh: { title:'下载', close:'关闭', search:'搜游戏、小说、漫画', go:'搜索', all:'全部', game:'游戏', novel:'小说', comic:'漫画', tasks:'下载任务', idle:'现在没有下载。搜一部作品，或者在游戏库「外部网站 / NAS / 网盘」里挑一个文件。',
-    steps:{ queued:'排队', download:'下载', verify:'校验', extract:'解压', deploy:'部署', done:'完成', failed:'失败', paused:'已暂停' },
+    steps:{ queued:'排队', download:'下载', verify:'校验', extract:'解压', deploy:'部署', done:'完成', failed:'失败', paused:'已暂停', review:'待确认' },
     kinds:{ game:'游戏', jp:'日文数据', book:'书架' }, volume:(n, m) => `第 ${n} / ${m} 卷`, left:s => `还剩 ${s}`, speed:'速度',
-    pause:'暂停', resume:'继续', retry:'重试', cancel:'取消', remove:'从列表移除（不删文件）', openWork:'打开作品页', openBook:'去书架阅读', install:'安装', installing:'正在安装', added:'已加入游戏库', play:'开始玩',
+    pause:'暂停', resume:'继续', retry:'重试', cancel:'取消', remove:'从列表移除（不删文件）', openWork:'打开作品页', review:'查看并部署', openBook:'去书架阅读', install:'安装', installing:'正在安装', added:'已加入游戏库', play:'开始玩',
     searching:'正在搜…', nothing:'没有找到。换个写法试试，中文名、日文名都可以。', siteFailed:site => `${site} 没有响应，其他来源的结果照常显示`, more:'更多结果',
     version:{ original:'原版', chinese:'汉化', steam:'Steam', dl:'DL 版', patch:'补丁', other:'其他' }, lang:{ ja:'日文', zh:'中文', en:'英文' }, volumes:n => `${n} 个分卷`,
     files:'文件', size:'大小', from:'来源', about:'简介', readable:'可直接读', comicTag:'漫画', addShelf:'加入书架', onShelf:'已在书架', details:'详情',
@@ -22,9 +22,9 @@ const WORDS = {
     unknown:['原因不明','请在「反馈」里点「提取日志」，把日志压缩包发到 QQ 群 1131267542，并 @lazydoll 说明「下载失败」。'], logs:'打开反馈 · 提取日志',
     entry:'下载', running:n => `${n} 个下载进行中` },
   en: { title:'Downloads', close:'Close', search:'Search games, novels, comics', go:'Search', all:'All', game:'Games', novel:'Novels', comic:'Comics', tasks:'Downloads', idle:'Nothing is downloading. Search for a work, or pick a file in Websites / NAS / Cloud drive in the library.',
-    steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused' },
+    steps:{ queued:'Queued', download:'Download', verify:'Verify', extract:'Extract', deploy:'Install', done:'Done', failed:'Failed', paused:'Paused', review:'Waiting for you' },
     kinds:{ game:'Game', jp:'Japanese data', book:'Bookshelf' }, volume:(n, m) => `volume ${n} of ${m}`, left:s => `${s} left`, speed:'Speed',
-    pause:'Pause', resume:'Resume', retry:'Retry', cancel:'Cancel', remove:'Remove from list (keeps files)', openWork:'Open the work', openBook:'Read on the shelf', install:'Install', installing:'Installing', added:'Added to the library', play:'Play',
+    pause:'Pause', resume:'Resume', retry:'Retry', cancel:'Cancel', remove:'Remove from list (keeps files)', openWork:'Open the work', review:'Review and install', openBook:'Read on the shelf', install:'Install', installing:'Installing', added:'Added to the library', play:'Play',
     searching:'Searching…', nothing:'Nothing found. Try another spelling; Chinese and Japanese titles both work.', siteFailed:site => `${site} did not answer; results from other sources are shown`, more:'More results',
     version:{ original:'Original', chinese:'Chinese patch', steam:'Steam', dl:'DL', patch:'Patch', other:'Other' }, lang:{ ja:'Japanese', zh:'Chinese', en:'English' }, volumes:n => `${n} volumes`,
     files:'Files', size:'Size', from:'From', about:'About', readable:'Readable now', comicTag:'Comic', addShelf:'Add to shelf', onShelf:'On the shelf', details:'Details',
@@ -35,9 +35,9 @@ const WORDS = {
     unknown:['Unknown cause','In Report, click Export logs, send the log package to QQ group 1131267542 and @lazydoll with “download failed”.'], logs:'Open Report · Export logs',
     entry:'Downloads', running:n => n === 1 ? '1 download running' : `${n} downloads running` },
   ja: { title:'ダウンロード', close:'閉じる', search:'ゲーム・小説・漫画を検索', go:'検索', all:'すべて', game:'ゲーム', novel:'小説', comic:'漫画', tasks:'ダウンロード', idle:'ダウンロード中のものはありません。作品を検索するか、ライブラリの「外部サイト / NAS / クラウド」でファイルを選んでください。',
-    steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止' },
+    steps:{ queued:'待機', download:'ダウンロード', verify:'検証', extract:'展開', deploy:'配置', done:'完了', failed:'失敗', paused:'一時停止', review:'確認待ち' },
     kinds:{ game:'ゲーム', jp:'日本語データ', book:'本棚' }, volume:(n, m) => `${m} 分割中 ${n} 番目`, left:s => `残り ${s}`, speed:'速度',
-    pause:'一時停止', resume:'再開', retry:'再試行', cancel:'キャンセル', remove:'一覧から外す（ファイルは残す）', openWork:'作品ページを開く', openBook:'本棚で読む', install:'インストール', installing:'インストール中', added:'ライブラリに追加しました', play:'プレイ',
+    pause:'一時停止', resume:'再開', retry:'再試行', cancel:'キャンセル', remove:'一覧から外す（ファイルは残す）', openWork:'作品ページを開く', review:'確認して配置', openBook:'本棚で読む', install:'インストール', installing:'インストール中', added:'ライブラリに追加しました', play:'プレイ',
     searching:'検索中…', nothing:'見つかりませんでした。表記を変えてみてください。中国語名・日本語名どちらでも検索できます。', siteFailed:site => `${site} が応答しません。ほかの結果は表示しています`, more:'さらに表示',
     version:{ original:'原版', chinese:'中国語化', steam:'Steam', dl:'DL 版', patch:'パッチ', other:'その他' }, lang:{ ja:'日本語', zh:'中国語', en:'英語' }, volumes:n => `${n} 分割`,
     files:'ファイル', size:'サイズ', from:'提供元', about:'紹介', readable:'すぐ読める', comicTag:'漫画', addShelf:'本棚に追加', onShelf:'本棚にあります', details:'詳細',
@@ -68,11 +68,14 @@ const JP_STEP = { idle:'queued', checking:'queued', find:'queued', queued:'queue
 export function fromJapaneseJob(j) {
   const status = j.status || j.phase || 'idle', failed = status === 'error' || status === 'failed';
   return { kind:'jp', id:j.id, title:j.title || j.name || '', step:failed ? JP_STEP[j.step] || 'download' : JP_STEP[status] || 'queued',
-    state:failed ? 'failed' : status === 'paused' ? 'paused' : status === 'done' ? 'done' : status === 'preview' ? 'paused' : 'active', received:j.received || 0, total:j.total || 0,
+    state:failed ? 'failed' : status === 'paused' ? 'paused' : status === 'done' ? 'done' : status === 'preview' ? 'review' : 'active', received:j.received || 0, total:j.total || 0,
     fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null, volume:0, volumes:0, reason:j.reasonCode || j.error || j.reason || '', details:j.details || null, gameId:j.gameId || j.id };
 }
 /* the service keeps Japanese-data jobs per game and has no list of them: the window remembers which games it started one for */
 const JP_KEY = 'megulit-jp-fetch-jobs';
+export function untrackJapanese(gameId) {
+  try { const all = JSON.parse(sessionStorage.getItem(JP_KEY) || '{}'); delete all[gameId]; sessionStorage.setItem(JP_KEY, JSON.stringify(all)); } catch {}
+}
 export function trackJapanese(gameId, title) {
   try { const all = JSON.parse(sessionStorage.getItem(JP_KEY) || '{}'); all[gameId] = title; sessionStorage.setItem(JP_KEY, JSON.stringify(all)); } catch {}
 }
@@ -159,14 +162,14 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
   const at = STEPS.indexOf(task.step);
   for (const li of row.querySelectorAll('.dl-steps li')) {
     const i = STEPS.indexOf(li.dataset.step);
-    li.dataset.mark = task.state === 'done' || i < at ? 'done' : i === at ? (task.state === 'failed' ? 'failed' : task.state === 'paused' ? 'paused' : 'now') : '';
+    li.dataset.mark = task.state === 'done' || i < at ? 'done' : i === at ? (task.state === 'failed' ? 'failed' : task.state === 'paused' || task.state === 'review' ? 'paused' : 'now') : '';
   }
   const fraction = task.state === 'done' ? 1 : task.fraction;
   const bar = row.querySelector('.dl-bar');
   bar.dataset.indeterminate = String(fraction == null && task.state === 'active');
   bar.style.setProperty('--p', String(fraction ?? 0));
   bar.setAttribute('aria-valuenow', String(Math.round((fraction ?? 0) * 100))); bar.setAttribute('aria-label', task.title);
-  const parts = [task.state === 'done' ? w.steps.done : task.state === 'paused' ? w.steps.paused : task.state === 'failed' ? w.steps.failed : w.steps[task.step]];
+  const parts = [task.state === 'done' ? w.steps.done : task.state === 'paused' ? w.steps.paused : task.state === 'review' ? w.steps.review : task.state === 'failed' ? w.steps.failed : w.steps[task.step]];
   if (task.step === 'extract' && task.volumes > 1 && task.state === 'active') parts.push(w.volume(task.volume || 1, task.volumes));
   if (task.total && task.state !== 'done') parts.push(`${human(task.received, locale)} / ${human(task.total, locale)}`);
   else if (fraction != null && task.state !== 'done') parts.push(Math.floor(fraction * 100) + '%');
@@ -179,14 +182,14 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
     fail.dataset.key = key;
     fail.replaceChildren(...(key || task.state === 'failed' ? [failureBox(task.reason, { locale, actions:on.fixes?.(task) || {}, details:task.details })] : []));
   }
-  const actions = row.querySelector('.dl-task-actions'), ops = task.state === 'active' ? ['pause'] : task.state === 'paused' ? ['resume','cancel'] : task.state === 'failed' ? ['cancel']
+  const actions = row.querySelector('.dl-task-actions'), ops = task.state === 'active' ? ['pause'] : task.state === 'paused' ? ['resume','cancel'] : task.state === 'review' ? ['review','cancel'] : task.state === 'failed' ? ['cancel']
     : task.kind === 'book' ? ['openBook','remove'] : ['openWork','remove'];
   const want = ops.filter(op => on[op]).join();
   if (actions.dataset.ops !== want) {
     actions.dataset.ops = want;
     actions.replaceChildren(...ops.filter(op => on[op]).map(op => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.op = op; b.textContent = w[op];
-      b.className = ['openWork','openBook'].includes(op) ? 'dl-btn dl-primary' : op === 'remove' || op === 'cancel' ? 'dl-btn dl-quiet' : 'dl-btn';
+      b.className = ['openWork','openBook','review'].includes(op) ? 'dl-btn dl-primary' : op === 'remove' || op === 'cancel' ? 'dl-btn dl-quiet' : 'dl-btn';
       b.onclick = async () => { b.disabled = true; try { await on[op](task); } finally { b.disabled = false; } };
       return b;
     }));
@@ -225,7 +228,7 @@ export function createTaskHub(api) {
 
 /* the top-bar entry: a download arrow; while something runs, a thin ring around it fills with the overall progress */
 let mounted = null;
-export function mountDownloadsEntry({ host, api, locale = 'zh', invoke, onOpenGame, onOpenBook }) {
+export function mountDownloadsEntry({ host, api, locale = 'zh', invoke, onOpenGame, onOpenBook, onLaunch }) {
   mounted?.stop(); mounted?.button.remove();
   const w = downloadWords(locale), button = document.createElement('button'), hub = createTaskHub(api);
   button.type = 'button'; button.className = 'top-tab dl-entry'; button.dataset.topDownloads = '';
@@ -239,13 +242,13 @@ export function mountDownloadsEntry({ host, api, locale = 'zh', invoke, onOpenGa
     button.style.setProperty('--p', String(known.length ? known.reduce((sum, t) => sum + t.fraction, 0) / known.length : 0));
     button.title = running.length ? w.running(running.length) : w.entry;
   });
-  button.onclick = () => openDownloads({ api, locale, invoke, hub, onOpenGame, onOpenBook });
+  button.onclick = () => openDownloads({ api, locale, invoke, hub, onOpenGame, onOpenBook, onLaunch });
   mounted = { button, hub, stop };
   return mounted;
 }
 
 let opened = null;
-export async function openDownloads({ api, locale = 'zh', invoke, hub = createTaskHub(api), query = '', type = 'all', onOpenGame, onOpenBook }) {
+export async function openDownloads({ api, locale = 'zh', invoke, hub = createTaskHub(api), query = '', type = 'all', onOpenGame, onOpenBook, onLaunch }) {
   if (opened?.isConnected) { opened.querySelector('[data-dl-query]').focus(); return opened; }
   const w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'dl-panel'; d.setAttribute('aria-label', w.title);
@@ -265,12 +268,14 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   });
   async function control(task, op) {
     if (task.kind === 'book') await hub.books.control(op === 'cancel' || op === 'remove' ? 'remove' : op, task.id);
+    else if (task.kind === 'jp' && task.state === 'done') untrackJapanese(task.id);
     else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : op === 'cancel' || op === 'remove' ? 'jp_fetch_cancel' : 'jp_fetch_resume', { id:task.id });
     else { if (op === 'cancel' && task.state === 'active') await call('pause', { id:task.id }); await call(op === 'cancel' || op === 'remove' ? 'dismiss' : op, { id:task.id }); }
     await hub.refresh();
   }
   const on = { pause:t => control(t, 'pause'), resume:t => control(t, 'resume'), retry:t => control(t, 'resume'), cancel:t => control(t, 'cancel'), remove:t => control(t, 'remove'),
-    openWork:t => { if (t.gameId) { d.close(); onOpenGame?.(t.gameId); } }, openBook:t => { d.close(); onOpenBook?.(t.bookId); }, fixes };
+    openWork:t => { if (t.gameId) { d.close(); onOpenGame?.(t.gameId); } }, openBook:t => { d.close(); onOpenBook?.(t.bookId); },
+    review:t => { d.close(); import('./japanese-fetch.js').then(m => m.openJapaneseFetch({ api, locale, id:t.gameId, title:t.title, onLaunch:() => onLaunch?.(t.gameId) })); }, fixes };
   /* rows are kept and updated in place, so bars ease from their last value; new rows slide in, gone rows fade out */
   const unsubscribe = hub.subscribe(tasks => {
     const seen = new Set();
