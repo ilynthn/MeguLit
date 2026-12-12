@@ -75,6 +75,20 @@ test('Reader async grant gap and wanted=false cannot authorize a prepared sessio
  hook.notify({hookSource:'通常のネイティブ本文です。',hookSourceOrigin:'live',hookSequence:hook.state.hookSequence+1});s.accept(packet(s.scope,6,'','clear'));assert.equal(hook.state.hookSource,'通常のネイティブ本文です。');
  s.accept(packet(s.scope,7,'途中の文字'));hook.stop(false);await pause(380);assert.equal(p.session.stopped,true);assert.equal(O.allowed(token,{exe:p.exe,engine:'unity',capability:'diagnostic-input'}),false);assert.notEqual(hook.state.hookSource,'途中の文字');
 });
+test('SQLite deleting its WAL/SHM file during the private grant check keeps the IL2CPP session and its lines',async t=>{
+ const f=fixture(t),token=await O.resolve(f.root,f.options),p=await L.prepare({root:f.root,exe:f.exe,ownerTestGrant:token});t.after(()=>p.session.stop());p.observeProcess(OWNER);
+ const {HookNative}=require('../core/hook-native.cjs'),hook=new HookNative({native:f.root,logs:path.join(f.root,'logs')},()=>{},()=>{});clearInterval(hook.timer);t.after(()=>hook.stop());Object.assign(hook,{target:{...OWNER},wanted:true,profileInput:f.options,trace:()=>{}});L.attach(p,hook);hook.setOwnerTestGrant(token);
+ const s=p.session.il2cpp;s.accept(packet(s.scope,1,'','hello'));s.accept(packet(s.scope,2,'最初の本文です。'));assert.equal(hook.state.hookSource,'最初の本文です。');
+ /* Reader's database checkpoints or closes while the grant is checked: the file is deleted as it is resolved. Windows then names a
+    deleted file still open elsewhere C:\$Extend\$Deleted\… (seen in the socket test above when it failed), or it is simply gone (ENOENT). */
+ const native=fs.realpathSync.native;let seq=2;
+ for(const [name,gone] of [['megulit.sqlite-shm',()=>'C:\\$Extend\\$Deleted\\000E0000002706ED1282F2D1'],['megulit.sqlite-wal',file=>{throw Object.assign(Error('ENOENT: '+file),{code:'ENOENT'});}]]){
+  const file=path.join(f.root,'data',name);fs.writeFileSync(file,'');let deleted=false;
+  fs.realpathSync.native=p=>{if(!deleted&&path.basename(String(p))===name){deleted=true;fs.rmSync(file);return gone(p);}return native(p);};
+  try{s.refresh();s.accept(packet(s.scope,++seq,name+'の後の本文です。'));}finally{fs.realpathSync.native=native;}
+  assert.equal(deleted,true);assert.equal(hook.state.hookSource,name+'の後の本文です。');assert.equal(hook.state.hookSourceOrigin,'unity-il2cpp');assert.notEqual(p.session.stopped,true);assert.equal(O.describe(token).active,true);
+ }
+});
 test('stop(false) retires prepared grant and queued source even before HookNative receives that grant',async t=>{
  const f=fixture(t),token=await O.resolve(f.root,f.options),p=await L.prepare({root:f.root,exe:f.exe,ownerTestGrant:token});p.observeProcess(OWNER);
  const {HookNative}=require('../core/hook-native.cjs'),hook=new HookNative({native:f.root,logs:path.join(f.root,'logs')},()=>{},()=>{});clearInterval(hook.timer);t.after(()=>hook.stop());Object.assign(hook,{target:{...OWNER},wanted:true,profileInput:f.options,trace:()=>{}});L.attach(p,hook);
