@@ -78,3 +78,15 @@ for(const [game,id,want] of [['STEINS;GATE','sghd','牧瀬紅莉栖'],['STEINS;G
   if(!sc.length)return;/* English install: the reader leaves it out */assert.strictEqual(gameCharset(f),id);
   let found=false,lines=0,voiced=0;for(const s of sc){const p=mages.parse(s.read());lines+=p.lines.length;voiced+=(p.voices||[]).filter(Boolean).length;if(!found&&p.lines.some(l=>l.includes(want)))found=true;}
   assert.ok(found,want);assert.ok(lines>30000,String(lines));assert.ok(voiced>10000,String(voiced));});}
+
+test('MAGES probe reports unmapped SC3 glyphs as a decoding problem, not a language verdict',t=>{
+ const game=probeFixture(t,LINES),file=path.join(game.dir,'USRDIR','script.mpk');
+ const script=sc3(Array(160).fill(LINES[0]),'sghd');
+ for(let i=script.readUInt32LE(12);i<script.length;){
+  if(script[i]===255){i++;continue;}
+  script.writeUInt16BE(0xafff,i);i+=2;
+ }
+ fs.writeFileSync(file,mpk([['STORY.SCX',script]]));
+ const r=garbro.withCached(()=>probeGame(game));
+ assert.deepEqual([r.step,r.detected,r.unsupported?.code,r.lines],['decode-suspect','mages','MAGES_UNMAPPED_GLYPHS',0]);
+});

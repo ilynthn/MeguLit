@@ -3154,7 +3154,8 @@ dialog.nv-import-dialog { width: min(520px, calc(100vw - 32px)); }
 .nr-curl-deck[hidden] { display: none; }
 .nr-curl-deck[data-landing] { pointer-events: auto; }
 .novel-reader[data-paper="night"] .nr-curl-deck { --page-curl-hi: .16; }
-.nr-curl-slot { position: absolute; top: 0; height: 100%; }
+/* 静止页的注音层也留在本页内，否则它的 z-index:4 会越过正在翻动的整页（3） */
+.nr-curl-slot { position: absolute; top: 0; height: 100%; isolation: isolate; }
 .nr-curl-slot[data-side="full"] { left: 0; width: 100%; }
 .nr-curl-slot[data-side="left"] { left: 0; width: 50%; }
 .nr-curl-slot[data-side="right"] { left: 50%; width: 50%; }

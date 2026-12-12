@@ -38,8 +38,15 @@ async function selection(source,key) {
   if (selected.dir && source.singleFile) throw error('FORMAT');
   return selected.dir || !volume(name)?[selected]:ordered(group);
 }
+// 7-Zip exposes extraction percent, not its input handle. Estimate using actual part sizes.
+function volumeAt(sizes,percent) {
+  const offset=sizes.reduce((a,b)=>a+b,0)*percent/100;
+  let end=0;
+  for (let i=0;i<sizes.length;i++) if ((end+=sizes[i])>offset) return i+1;
+  return sizes.length;
+}
 function visible(row) {
   const v=!row.dir && volume(row.name);
   return !v || v.end || v.type!=='zip'&&v.index===1;
 }
-module.exports={volume,title,siblings,ordered,selection,visible};
+module.exports={volumeAt,volume,title,siblings,ordered,selection,visible};
