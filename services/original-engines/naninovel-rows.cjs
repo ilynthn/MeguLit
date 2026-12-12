@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {add,addGroup}=require('./semantic-rows.cjs');
+const {add,addGroup,formattedSlots}=require('./semantic-rows.cjs');
 const {stripRichText,richTextColors}=require('../../core/rich-text.cjs');
-const {instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate,formattedSlots}=require('./naninovel-commands.cjs');
+const {instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate}=require('./naninovel-commands.cjs');
 const authorPrefix=/^([\p{L}_][\p{L}\p{M}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)?): /u;
 const inlineText=s=>s.replace(/\\([\\\[\]{}":])|\[([^\]\n]*)\]/g,(_,literal,command)=>
  literal??(/^br$/i.test(command.trim())?'\n':''));

@@ -2,7 +2,7 @@
 'use strict';
 // Naninovel, Scenario Scripting / Commands. Generic lines are split at
 // inline commands. A quoted @print argument is a command parameter instead.
-const {rendered}=require('./semantic-rows.cjs');
+const {rendered,formattedSlots}=require('./semantic-rows.cjs');
 
 function flag(value) {
   if (value===true || value===1 || /^(?:true|1)$/i.test(value)) return true;
@@ -89,49 +89,6 @@ function printerVisibility(e,show,id,seconds) {
   e.defaultPrinter=!id;
   const t=number(seconds);
   e.controls=[{at:0,type:show?'showWindow':'hideWindow',...(t>=0&&{fade:t+'s'})}];
-}
-
-// A slot at either end makes adjacent spaces interior to the displayed
-// line. Render the whole marked string once, then remove just the slots
-// and rebase spans in visible UTF-16 units (including slots inside ruby).
-function formattedSlots(text,slots) {
-  let mark='\ufffc';
-  while (text.includes(mark)) mark+='\uffff';
-  let raw='',pos=0;
-  for (const {start} of slots) {
-    raw+=text.slice(pos,start)+mark;
-    pos=start;
-  }
-  const out=rendered(raw+text.slice(pos)), parts=out.text.split(mark);
-  // A marker swallowed by a tag attribute is not a visible text slot.
-  if (parts.length!==slots.length+1) return rendered(text);
-  out.text=parts.join('');
-  const positions=[];
-  let at=0;
-  out.refs=slots.map(({ref},i)=>{
-    at+=parts[i].length;
-    positions.push(at+i*mark.length);
-    return {start:at,end:at,ref};
-  });
-  function visible(index) {
-    let lo=0,hi=positions.length;
-    while (lo<hi) {
-      const mid=(lo+hi)>>>1;
-      if (positions[mid]<index) lo=mid+1; else hi=mid;
-    }
-    return index-lo*mark.length;
-  }
-  for (const key of ['colors','effects','readings']) if (out[key]) {
-    out[key]=out[key].map(r=>({...r,start:visible(r.start),end:visible(r.end)})).filter(r=>r.end>r.start);
-    if (!out[key].length) delete out[key];
-  }
-  for (const c of out.controls||[]) {
-    if (positions.includes(c.at)) c.beforeRef=true;
-    c.at=visible(c.at);
-  }
-  if (out.readings) out.ruby=out.readings.map(r=>[out.text.slice(r.start,r.end),r.reading]);
-  else delete out.ruby;
-  return out;
 }
 
 // Command arguments can contain the same expression slots as generic lines.
@@ -312,4 +269,4 @@ function instruction(e,s,live=false) {
   }
 }
 
-module.exports={instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate,formattedSlots};
+module.exports={instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate};

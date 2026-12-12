@@ -78,7 +78,7 @@
 |Tanuki Engine `tanuki`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 内 BCS/GMS 表行、类型 3、唯一 %text% 和 %name% 列，■ 排除，仅正文转换反斜杠 n，engine-s2-tanuki-name、engine-s2-literal-controls|
 |`glib2`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|GLib2 共用 BCS 的 %text%/%name% 两列与换行，姓名列歧义只返正文，engine-s2-semantic、engine-s2-literal-controls|
 |Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
-|Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName、L/Tips、X/Jump 与 Select、%rbs/%dot/%co、Fungus JSON Say/Menu 和 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-native-commands、unity-fungus-events。仅证实单一本地目标|
+|Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName、L/Tips、X/Jump 与 Select、%rbs/%dot/%co、Fungus JSON Say/Menu 和 TypeTree 的指令表（详见 Fungus 行），unity-scenario-rows、unity-native-commands、unity-fungus-events，外部引用未知|
 |SystemAoi `aoi`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|AOIMY01 的 NAME 03、TEXT 02、CR 05、SELECT 07、POPUP 3C 与 SET 0A 默认值。IF/ELSEIF、GOTO/SIL_GOTO 仅绑定无额外入口的完整分支，选项目标未知。合成 MYA/MYU 见 engine-s2-bytecode、engine-s2-aoi-branches、engine-s2-aoi-controls|
 |Cyberworks (C,system) `cyberworks`|✓|△|✓|?|△|△|?|?|?|✓|△|△|?|△|?|✓|?|—|?|Arc01/04 的 a0 S 名文、FFFF 注音，a 的 M#N 43/46/109 配音、50 等待、61 清屏、78 行数、17/21 和 40/91 弹出选择坐标。8、9、10 只关联同编号完整分支，CASE 值非地址。engine-s2-bytecode、engine-s2-cyberworks、engine-s2-cyberworks-controls 合成|
 |KID Engine `kid`|✓|—|—|—|—|△|—|—|—|—|—|—|—|△|—|✓|—|—|—|SC3 的 FF 消息引用、0D 语音、01 换行、02 等待、0B 条件选项，未从问题编号推断跳转，engine-s2-kid|
@@ -106,7 +106,7 @@
 |Musica (PAZ) `musica`|✓|△|✓|?|△|△|?|✓|?|?|?|?|?|?|△|✓|✓|—|?|scr.dat 的 .message、@ 显示名、动态姓名保留引用，色码、换行与 .select，engine-s2-paz。同 PAZ 入口，仅合成夹具|
 |NEKOPACK `nekopack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|泛 NEKOPACK 识别，1–3 代不套用 NekoSDK 的 NEKOPACK4 与 ADVSCRIPT2|
 |libGDX `libgdx`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|JAR 与松散资源内编译 Ink 的 ^、glue、flg、命名目标，engine-s2-java，其他框架语法未知|
-|Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch，unity-fungus-events，外部引用未知|
+|Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say、Conversation、voiceOverClip、waitForVO、Menu.targetBlock、MenuShuffle 和 Call。unity-fungus-events、unity-fungus-conversation 与 5 个官方场景字段重建。仅证实本地唯一目标|
 |Unity (Adventure Creator) `adventurecreator`|✓|△|✓|✓|△|△|△|△|✓|✓|△|?|?|△|?|✓|△|—|?|TypeTree 的 ActionList、ActionSpeech、SpeechManager 直接引用、Conversation、AC-Ink-Integration 的 mainStory 和 lineID，unity-adventure-creator 及两份公开 Ink 示例。只追同文件引用，动态分支未知|
 |Unity (Game Creator) `gamecreator`|✓|△|?|?|?|?|?|✓|✓|?|?|?|?|?|?|△|✓|—|?|GC2 的 Content 根与子节点、NodeTypeText、NodeTypeChoice、GetStringTextArea、64 位 rid，unity-game-creator 与 Fusion、PurrNet 开发示例。仅存 Actor 引用，无可证显示名与音频|
 |O2 Engine / Novelsphere `novelsphere`|✓|△|✓|?|△|?|?|✓|✓|✓|△|✓|?|△|✓|✓|✓|—|?|Config 初始矩形、字号、颜色、粗体、o2_iscript、waitclick、name/ruby/link，web-kag-rows，限 NS KAG 源文件|
