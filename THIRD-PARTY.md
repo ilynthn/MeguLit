@@ -15,6 +15,7 @@
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
 
 - Scenario reader validation samples (format checks only, no upstream scripts or code bundled)
+  - [galgame-renpy-port (Entis)](https://github.com/chinatsu1124/galgame-renpy-port/tree/27dd66d1d1639367d6e3fd657eab11422031c731) (MIT). Checked the 1-based selection ordinals and ChkSelect control flow in `skills/galgame-renpy-port/scripts/entis/{csx,cosasm}.py`. Format facts only. No code or assets copied.
   - [Light.vn Command List](https://github.com/SoulEngineProject/Light.vn-config/tree/6a97d18c0a42a252937e1b3a7fed8072a3c4aeef) (no license found). Verified command names, argument order, text, dialogue tables and buttons in `Data/Commands.xml`. Format facts only. No code or assets copied.
   - [Light.vn English Quickstart](https://github.com/SoulEngineProject/Light.vn-wiki-en/tree/0e824f75614c97d8b698e99872650fc397eece74) (no license found). Checked script syntax against `english/tutorials/quickstart.md`. Format facts only. No code or assets copied.
   - [Light.vn Lua mogura](https://github.com/3on10/Light.vn-Lua-mogura/tree/7b11aa2367adf87c316a178dfd527ff1d5861931) (MIT). Tested display boundaries against `Scripts/mog_main.txt`. Format facts only. No code or assets copied.

@@ -185,7 +185,7 @@ function* instructions(image,pool){
   if(code===1){yield {pos:at,free:true};continue;}
   if(code===2){
    const mode=byte(),type=byte();
-   let value,ref;
+   let value,ref,slot;
    if(mode===0){
     if(type===4)value=int();
     else if(type===6)value=str();
@@ -198,10 +198,10 @@ function* instructions(image,pool){
     // Stack / this / global / data / auto. A named variable is a
     // reference. Do not display the identifier as its current value.
     if(type===6)ref=str();
-    else if(type===4)skip(4);
+    else if(type===4){const index=int();if(mode===3&&index>=0)slot=index;}
     else if(type!==1)throw new RangeError('Cotopha variable');
    }else throw new RangeError('Cotopha mode');
-   yield {pos:at,arg:true,value,ref};continue;
+   yield {pos:at,arg:true,value,ref,slot};continue;
   }
   if(code===8||code===0x11){
    // Call: mode + argc + function. ExCall: argc + immediate
@@ -223,30 +223,32 @@ function* instructions(image,pool){
     else if(type===4)skip(4);
     else throw new RangeError('Cotopha ExCall type');
    }
-   yield {pos:at,call,argc};continue;
+   yield {pos:at,call,argc,mode};continue;
   }
+  let operand,functionEntry;
   if(code===0){
    skip(1);declaration(byte());
   }else if(code===4){
-   str();
+   const name=str();
    const count=int();
    if(count===-1&&byte()===0){yield {pos:at,target:relative()};continue;} // catch offset
    else if(count<0||count>(image.length-pos)/5)throw new RangeError('Cotopha signature');
    else for(let i=0;i<count;i++)declaration(byte());
+   functionEntry=!!name;
   }else if(code===6||code===7){
-   if(code===7)byte(); // conditional flags
-   yield {pos:at,target:relative()};continue;
+   const flag=code===7?byte():undefined,target=relative();
+   yield {pos:at,code,flag,target,end:pos};continue;
   }else if(code===10){
    const type=byte();
    if(type===6)str();
    else if(type===4)skip(4);
    else throw new RangeError('Cotopha element');
-  }else if([3,9,12,13,14,0x12].includes(code))skip(1); // Store, Return and operators
+  }else if([3,9,12,13,14,0x12].includes(code))operand=byte(); // Store, Return and operators
   else if(code===0x13||code===0x14)skip(12); // member call
   else if(code!==5&&code!==11)throw new RangeError('Cotopha instruction');
   // A branch, scope change or computed expression invalidates the
   // literal argument suffix and any unfinished option group.
-  yield {pos:at};
+  yield {pos:at,code,operand,functionEntry};
  }
 }
 // EntisGLS authoring code emits one header at the start of an output
@@ -335,12 +337,17 @@ function semanticImage(b,name){
   line=null;
  }
  try{
-  const pool=constStrings(sections.conststr),entries=new Set();
-  // Backwards branches can enter the middle of a pending literal group.
-  // Collect just their byte targets instead of retaining the whole image.
-  for(const op of instructions(image,pool))if(op.target!=null&&op.target!==image.length)entries.add(op.target);
+  const pool=constStrings(sections.conststr),entries=new Map();
+  const branches=require('./entis-branches.cjs').selectionBranches(image.length,out.result().model);
+  // Index incoming edges (null for multiple sources) without retaining
+  // the whole image. Backward branches can also enter a literal group.
+  for(const op of instructions(image,pool))if(op.target!=null&&op.target!==image.length)
+   entries.set(op.target,entries.has(op.target)?null:op.pos);
   for(const op of instructions(image,pool)){
-   if(entries.delete(op.pos)){
+   const source=entries.get(op.pos);
+   branches.advance(op,source);
+   if(source!==undefined){
+    entries.delete(op.pos);
     flush();pending=[];options=[];clear=false;
    }
    if(op.free){pending.pop();continue;}
@@ -350,6 +357,7 @@ function semanticImage(b,name){
     continue;
    }
    const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
+   const slot=op.call==='StartSelect'?pending.at(-op.argc-1)?.slot:undefined;
    pending=[];
    const string=i=>typeof args[i]?.value==='string'?args[i].value:'';
    if(op.call!=='Mess'||op.argc!==1)flush(op.call==='WaitKey'&&op.argc===0,
@@ -374,11 +382,13 @@ function semanticImage(b,name){
     require('./semantic-rows.cjs').add(out.result().model,op.pos,'title',fields.text,fields);
    }else if(op.call==='ClearScreen'&&op.argc===0)clear=true;
    else if(op.call==='AddSelect'&&op.argc===2&&string(0)){
-    // The integer is a selection value, not necessarily a jump address.
+    // The integer is a registration flag, not a jump address or ordinal.
     const selection=args[1]?.value;
     options.push({...messageParts([string(0)]),...(Number.isInteger(selection)&&{selection})});
    }else if(select){
-    out.select(op.pos,options);options=[];
+    out.select(op.pos,options);
+    branches.show(op,slot,options.length);
+    options=[];
    }
   }
   if(entries.size)return null; // jumped into an operand
@@ -386,4 +396,4 @@ function semanticImage(b,name){
  flush();
  return out.result().model;
 }
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticImage),semanticImage,engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticImage),semanticVersion:'cotopha-select-v1',semanticImage,engine,parse,listNoa,readNoa,nemesis,bshf,csxLines,events,records,isCsx,exePasswords};
