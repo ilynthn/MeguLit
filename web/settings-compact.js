@@ -56,9 +56,9 @@ const SPEC={
   where:{new_game_tip:'game',xp_level_note:'game'}}},
  anki:{all:{groups:[
   {title:T('连接 Anki','Connecting to Anki','Anki との接続'),parts:[['rows',['ankiPath']],['tiles',['ankiAutoStart','ankiAutoClose','ankiHidden'],3]]},
-  {title:T('存到哪','Where cards go','保存先'),parts:[['cells',['ankiDeck','ankiModel'],2]]},
+  {title:T('存进哪个单词本','Which word book','どの単語帳に入れるか'),parts:[['rows',['ankiDeck']]]},
   {title:T('卡片带什么','What each card carries','カードの中身'),parts:[['tiles',['ankiAudio','ankiGameMedia','ankiVoiceIsolate'],3]]}],
-  more:['ankiUrl']}},
+  more:['ankiModel','ankiUrl']}},
  library:{all:{groups:[
   {title:T('去哪找游戏','Where games are found','ゲームの場所'),parts:[['rows',['steamPath','folders']]]},
   {title:T('库里显示什么','What the library shows','ライブラリの表示'),parts:[['tiles',['nsfw','spoilerTags','autoSeries','sceneShots','libraryOnly'],3],['rows',['infoSource']]]},
@@ -85,14 +85,14 @@ const SPEC={
    dep:{rubyScale:'furigana',rubyOffsetX:'furigana',rubyOffsetY:'furigana',rubyFont:'furigana',rubyOutlineWidth:'rubyOutline',rubyOutlineColor:'rubyOutline'}},
   typewriter:{hints:true,groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed'],3]]}],dep:{typewriterSpeed:'typewriter'}},
   effects:{groups:[
-   {title:T('颜色与阴影','Colours and shadow','色・影'),parts:[['cells',['textColor','readTextColor'],3],['rows',['shadow']]]},
+   {title:T('颜色与阴影','Colours and shadow','色・影'),parts:[['cells',['textColor','readTextColor','shadow'],3]]},
    {title:T('描边','Outlines','縁取り'),parts:[['tiles',['japaneseOutline','chineseOutline','englishOutline'],3],
     ['cells',['japaneseOutlineWidth','chineseOutlineWidth','englishOutlineWidth'],3],['cells',['japaneseOutlineColor','chineseOutlineColor','englishOutlineColor'],3]]}],
    seg:['shadow'],dep:{japaneseOutlineWidth:'japaneseOutline',japaneseOutlineColor:'japaneseOutline',chineseOutlineWidth:'chineseOutline',chineseOutlineColor:'chineseOutline',
     englishOutlineWidth:'englishOutline',englishOutlineColor:'englishOutline'}},
   gradient:{groups:[
-   {id:'unread',pair:true,title:T('未读文字','Unread text','未読の文字'),parts:[['tiles',['textGradient'],1],['cells',['textGradientStart','textGradientTop','textGradientBottom'],1]]},
-   {id:'read',pair:true,title:T('已读文字','Read text','既読の文字'),parts:[['tiles',['readTextGradient'],1],['cells',['readTextGradientStart','readTextGradientTop','readTextGradientBottom'],1]]}],
+   {id:'unread',pair:true,title:T('未读文字','Unread text','未読の文字'),parts:[['tiles',['textGradient'],1],['cells',['textGradientTop','textGradientBottom'],2],['cells',['textGradientStart'],1]]},
+   {id:'read',pair:true,title:T('已读文字','Read text','既読の文字'),parts:[['tiles',['readTextGradient'],1],['cells',['readTextGradientTop','readTextGradientBottom'],2],['cells',['readTextGradientStart'],1]]}],
    dep:{textGradientStart:'textGradient',textGradientTop:'textGradient',textGradientBottom:'textGradient',readTextGradientStart:'readTextGradient',readTextGradientTop:'readTextGradient',readTextGradientBottom:'readTextGradient'}}},
  /* 2026-12-07 读取与显示 = the former 内嵌与 Hook and 沉浸模式 pages (web/settings-layout.js MERGED) */
  embedding:{all:{groups:[

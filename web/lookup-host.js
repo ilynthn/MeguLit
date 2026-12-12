@@ -98,7 +98,9 @@ function mount() {
   frame.setAttribute('tabindex', '-1');
   frame.setAttribute('aria-label', 'MeguLit lookup');
   /* 层级压过全屏阅读（novel.css 里 body > .nr-host.nr-fullscreen 是 2147483000） */
-  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2147483600';
+  /* 2026-12-12（浅色主题打开书页整屏发黑）：页面还没起来时它的 :root 是 color-scheme:dark（reader.css），主界面是浅色，
+     两边不一致浏览器就给整个 iframe 垫一层不透明的深色底，盖住整本书。起来之前不画这一层，起来以后两边保持一致 */
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;padding:0;background:transparent;pointer-events:none;z-index:2147483600;visibility:hidden';
   ready = new Promise((resolve, reject) => {
     addEventListener('megulit-lookup-host', event => {
       if (!event.detail?.ready) {
@@ -107,8 +109,11 @@ function mount() {
         return;
       }
       host = frame.contentWindow.__megulitLibraryHost;
-      /* 两边配色方案不一致时浏览器会给 iframe 垫一层不透明底 */
-      frame.style.colorScheme = frame.contentDocument.documentElement.style.colorScheme || 'normal';
+      /* 两边配色方案不一致时浏览器会给 iframe 垫一层不透明底；切换明暗主题时这一层自己改配色，这里跟着改 */
+      const inner = frame.contentDocument.documentElement, scheme = () => { if (frame) frame.style.colorScheme = getComputedStyle(inner).colorScheme || 'normal'; };
+      scheme();
+      new MutationObserver(scheme).observe(inner, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+      frame.style.visibility = '';
       host.onClosed(() => { clearHighlight(); refocus(); for (const fn of closed) { try { fn(); } catch { /* 页面已经关了 */ } } });
       host.onMenuClosed?.(() => { refocus(); for (const fn of menuClosed) { try { fn(); } catch { /* 页面已经关了 */ } } });
       host.onDockBack?.(backFromDock);

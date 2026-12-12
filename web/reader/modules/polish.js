@@ -162,11 +162,15 @@
  function svg(paths){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+paths+'</svg>';}
  /* the key row under the menu title: the keys chosen in 热键 (web/hotkeys.js), written in the page language; repainted when either changes */
  function paintKeys(h){/* a host without a game has no window to bind and no line to drag over: no key row */if(window.__megulitReaderHost){h.hidden=true;h.replaceChildren();return;}const H=window.MeguHotkeys;h.innerHTML=(H?H.hintRow(window.__megulitI18n?.get?.()||'zh'):'')+'<span>拖动滑块即时预览</span><span>在台词上拖选文字：查词、加 Anki 或收藏句子</span>';}
+ /* 2026-12-12 the key row scrolls sideways when the keys do not fit (reader-panels.js): the wheel scrolls it, the end fade goes at the end */
+ function keyScroll(h){const end=()=>{const at=h.scrollLeft+h.clientWidth>=h.scrollWidth-2;if(at)h.dataset.scrolledEnd='';else delete h.dataset.scrolledEnd;};
+  h.addEventListener('scroll',end,{passive:true});h.addEventListener('wheel',event=>{if(h.scrollWidth<=h.clientWidth||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;event.preventDefault();h.scrollLeft+=event.deltaY;},{passive:false});
+  requestAnimationFrame(end);}
  const repaintKeys=()=>{for(const h of document.querySelectorAll('.megulit-menu-header small[data-mg-keys]'))paintKeys(h);};
  window.MeguHotkeys?.onChange(repaintKeys);addEventListener('megulit-language-change',repaintKeys);
  function decorate(){
   for(const b of document.querySelectorAll('.megulit-menu-tabs button[data-menu-key]:not([data-mg-icon])')){const icon=icons[b.dataset.menuKey];if(!icon)continue;b.dataset.mgIcon='1';b.insertAdjacentHTML('afterbegin',svg(icon));}
-  for(const h of document.querySelectorAll('.megulit-menu-header small:not([data-mg-keys])')){h.dataset.mgKeys='1';paintKeys(h);}
+  for(const h of document.querySelectorAll('.megulit-menu-header small:not([data-mg-keys])')){h.dataset.mgKeys='1';paintKeys(h);keyScroll(h);}
   for(const s of document.querySelectorAll('.megulit-speak-button:not([data-mg-icon])')){s.dataset.mgIcon='1';s.innerHTML=svg(speaker);}
   // Selection card: AI buttons become pills with icons and show which result is open / loading.
   for(const card of document.querySelectorAll('.megulit-selection-card')){
