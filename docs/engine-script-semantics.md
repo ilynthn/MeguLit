@@ -5,7 +5,7 @@
 **读表方式**　✓ 为所列指令和样本已支持，△ 为部分支持，— 为该路径未支持，? 为样本不足。末列给出同一行各已支持项的共同证据，可按指令和测试名定位。每个 ✓ 只针对该样本的语法，不外推到其他代际。已支持不代表默认开启。
 
 - 文、类、名、内、隐对应正文、类型、显示名、内部标识、问号遮名。类只覆盖部分类型，未凭括号、引号、音频文件名或章节标签新增心声、回想、标题、字幕、歌词判断。隐只认整名问号或明示标志
-- 声、属、色、效、注对应语音文件或 ID、明确配音角色、颜色、强调效果和 ruby。调色板索引不代表已知 RGB。效按已证实的效果标记，震动尚无可靠对照
+- 声、属、色、效、注对应语音文件或 ID、明确配音角色、颜色、强调效果和 ruby。调色板索引不代表已知 RGB。效按已证实的效果标记，RPG Maker 气泡 SH 是窗口震动，未按文字震动处理
 - 窗、框、齐、流、号对应窗口类型或窗口 ID、矩形坐标与尺寸、对齐、换行/停顿/翻页/清屏、字号。流按有证据的指令子集记录。选、跳、读、史分别为选项、目标、是否已读和是否进入 backlog。已读依赖玩家状态，静态读取不访问存档。宴只接收当前实时行的引擎布尔值，回放未给出时为 unknown
 - 样本名以 `-runtime` 结尾的在 `engine/tests/<名称>.cjs`，对应 Rust 解析器在 `engine/src`。其他测试在 `validation/<名称>.test.cjs`，“字段”为 script-fields，“事件”为 engine-semantic-events。实物均只读，合成夹具只证明断言覆盖的指令组合
 
@@ -15,7 +15,7 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
@@ -33,7 +33,7 @@
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|—|✓|✓|✓|△|—|△|△|△|✓|✓|—|—|PrintText 的 AuthorLabel/Id、PrinterId、WaitForInput、AddChoice、Text ID 对应的配音注释与 TMP，字段、naninovel-semantic-replay|
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|—|✓|✓|✓|—|—|△|△|△|✓|✓|△|—|Arg1、Voice、PageCtrl、Selection、CharaSetting、TMP，宴当前句的 hookSourceRead，字段、utage-semantic-replay|
-|RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|101 位置及姓名、401、105/405、102/402、C/FS/!、演员引用，字段和事件，色号无窗口调色板时保留索引|
+|RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、演员和变量、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、气泡 SH、AC/AR/VC/VB、KRD_Ruby，字段、事件、engine-rpg-plugins 及 MV/MZ 两个实物，语音与气泡仅夹具|
 |RPG Maker VX/XP `rgss`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，共用事件解析，事件，XP/VX 的差异仅部分覆盖|
 |Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
 |`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines 另测旧索引头像与空选项编号，非压缩旧版不推断目标|

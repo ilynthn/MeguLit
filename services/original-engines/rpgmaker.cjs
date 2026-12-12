@@ -16,6 +16,7 @@
    reads the script itself, so whatever text does arrive is matched to its Japanese line and the patch's Chinese. */
 const fs=require('node:fs'),path=require('node:path');
 const {stat}=require('./file-key.cjs');
+const plugins=require('./rpgmaker-plugins.cjs');
 const DATA_FILE=n=>/^(?:map\d+|commonevents|troops)\.json$/i.test(n);
 // The data folder of a game folder: www/data (MV) or data (MZ), recognised by System.json and MapInfos.json.
 function dataDir(dir){for(const rel of ['www/data','data','www/Data','Data']){const d=path.join(dir,rel);if(fs.existsSync(path.join(d,'System.json'))&&fs.existsSync(path.join(d,'MapInfos.json')))return d;}return '';}
@@ -23,17 +24,19 @@ const isDataDir=d=>fs.existsSync(path.join(d,'System.json'))&&fs.existsSync(path
 function readJson(buf){let t=Buffer.isBuffer(buf)?buf.toString('utf8'):String(buf);if(t.charCodeAt(0)===0xfeff)t=t.slice(1);return JSON.parse(t);}
 function actorNames(d){try{return (readJson(fs.readFileSync(path.join(d,'Actors.json')))||[]).map(a=>a&&typeof a.name==='string'?a.name:'');}catch{return [];}}
 /* Escape codes are case-insensitive in the engine (\n[3] is an actor name too). */
-function clean(text,actors=[],fields){
+function clean(text,actors=[],fields,plugin){
  let t=String(text??'');
  t=t.replace(/\\\\/g,'\u0000');
- t=t.replace(/\\N\[(\d+)\]/gi,(_,n)=>actors[+n]||'');
+ t=t.replace(/\\N\[(\d+)\]/gi,(op,n)=>actors[+n]||(fields?op:''));
  t=t.replace(/\\n(?![\[<])/g,'\n');
  const marks=[];
  let removed=0;
  t=t.replace(/\\(?:[A-Za-z]+(?:\[[^\]]*\]|<[^>]*>)?|[{}.|!><^$])/g,(op,i)=>{
-  if(fields)marks.push({op,offset:i-removed});
-  removed+=op.length;
-  return '';
+  const ruby=plugin?.ruby&&/^\\R\[([^,\]]+),([^\]]+)\]$/i.exec(op);
+  const replacement=ruby?ruby[1]:'';
+  if(fields)marks.push({op,offset:i-removed,ruby});
+  removed+=op.length-replacement.length;
+  return replacement;
  });
  const plain=t.replace(/\u0000/g,'\\').replace(/[ \t]+\n/g,'\n').trim();
  if(fields&&marks.length){
@@ -41,12 +44,43 @@ function clean(text,actors=[],fields){
   const left=t.length-t.trimStart().length;
   const gaps=[...t.matchAll(/[ \t]+(?=\n)/g)];
   let gap=0,skipped=0;
-  for(const {op,offset} of marks){
+  for(const {op,offset,ruby} of marks){
    while(gap<gaps.length&&gaps[gap].index+gaps[gap][0].length<=offset){
     if(gaps[gap].index>=left)skipped+=gaps[gap][0].length;
     gap++;
    }
    const at=Math.max(0,Math.min(plain.length,offset-left-skipped));
+   if(ruby){
+    const [,base,reading]=ruby;
+    if(plain.startsWith(base,at)){
+     (fields.ruby??=[]).push([base,reading]);
+     (fields.readings??=[]).push({start:at,end:at+base.length,reading});
+    }
+    continue;
+   }
+   if(/^\\[VNP]\[\d+\]$/i.test(op)){
+    for(let i=(fields.controls?.length||0)-1;i>=0&&fields.controls[i].at===at;i--)fields.controls[i].beforeRef=true;
+    const effects=Array.from(active.values(),({type,value})=>({type,value}));
+    (fields.refs??=[]).push({ref:op.slice(1).toUpperCase(),start:at,end:at,...(effects.length&&{effects})});
+    continue;
+   }
+   const align=plugin?.alignment.get(op.toUpperCase());
+   if(align){
+    if(at===0)fields.align=align;
+    else (fields.effects??=[]).push({type:'align',start:at,end:plain.indexOf('\n',at)<0?plain.length:plain.indexOf('\n',at),value:align});
+    continue;
+   }
+   const vertical=plugin?.vertical.get(op.toUpperCase());
+   if(vertical){
+    if(at===0)fields.window={...fields.window,verticalAlign:vertical};
+    else (fields.effects??=[]).push({type:'verticalAlign',start:at,end:plain.length,value:vertical});
+    continue;
+   }
+   const shake=plugin?.popup&&fields.window?.type==='bubble'&&/^\\SH\[(\d+)\]$/i.exec(op);
+   if(shake){
+    (fields.controls??=[]).push({at,type:'windowShake',value:shake[1]});
+    continue;
+   }
    const font=/^\\(C|FS)\[(\d+)\]$/i.exec(op);
    if(font){
     // C is a Window.png palette index. Never guess an RGB value.
@@ -66,24 +100,34 @@ function clean(text,actors=[],fields){
 }
 // Each Show Choices owns 402 arms at the same indent up to its 404.
 // A branch addresses a command in this page, not a matching label.
-function branches(list){
- const open=new Map(),targets=new Map();
+function branches(list,combine){
+ const open=new Map(),targets=new Map(),menus=new Map();
  list.forEach((cmd,i)=>{
   if(!cmd)return;
   const depth=cmd.indent??0;
   if(cmd.code===102){
    const arms=new Map();
-   targets.set(i,arms);open.set(depth,arms);
-  }else if(cmd.code===402)open.get(depth)?.set(cmd.parameters?.[0],cmd.sourceIndex??i);
-  else if(cmd.code===404)open.delete(depth);
+   const group=menus.get(i)||[i];
+   if(!menus.has(i))menus.set(i,group);
+   targets.set(i,arms);open.set(depth,{arms,group});
+  }else if(cmd.code===402)open.get(depth)?.arms.set(cmd.parameters?.[0],cmd.sourceIndex??i);
+  else if(cmd.code===404){
+   const next=list[i+1],block=open.get(depth);
+   if(combine&&block&&next?.code===102&&(next.indent??0)===depth){
+    block.group.push(i+1);menus.set(i+1,block.group);
+   }
+   open.delete(depth);
+  }
  });
- return targets;
+ return {targets,menus};
 }
 // Every message of one command list: [{kind, text, speaker}] in order. 401/405 rows after their header form one message.
-function messages(list,actors,scene){const out=[];if(!Array.isArray(list))return out;
- const targets=scene&&branches(list);
+function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list))return out;
+ const plugin=scene&&active?.size?plugins.page(active):null;
+ const {targets,menus}=scene?branches(list,plugin?.menuLabel):{};
  for(let i=0;i<list.length;i++){const c=list[i];if(!c||typeof c!=='object')continue;const p=Array.isArray(c.parameters)?c.parameters:[];
   const pos=c.sourceIndex??i;
+  plugin?.command(c.code,p);
   if(c.code===101||c.code===401&&(i===0||![101,401].includes(list[i-1]?.code))){
    const speaker=c.code===101&&typeof p[4]==='string'?clean(p[4],actors):'';const rows=[];let j=i+1;if(c.code===401)j=i;
    while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
@@ -92,18 +136,31 @@ function messages(list,actors,scene){const out=[];if(!Array.isArray(list))return
     fields.page=true;
     if([0,1,2].includes(p[3]))fields.window={position:['top','middle','bottom'][p[3]]};
     if(typeof p[4]==='string'&&/^\\N\[(\d+)\]$/i.test(p[4]))fields.speakerId=p[4].slice(3,-1);
+    if(typeof p[4]==='string'&&!speaker&&/^\\[VNP]\[\d+\]$/i.test(p[4]))fields.speakerRef=p[4].slice(1).toUpperCase();
+    plugin?.decorate(fields);
    }
-   i=j-1;const text=clean(rows.join('\n'),actors,fields);if(text)out.push({kind:'m',text,speaker});
+   i=j-1;const text=clean(rows.join('\n'),actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
+   if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){const rows=[];let j=i+1;while(j<list.length&&list[j]?.code===405){rows.push(String(list[j].parameters?.[0]??''));j++;}i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'s',text});
    scene?.message(pos,text,'',null,{window:{type:'scroll'}});continue;}
   if(c.code===102&&Array.isArray(p[0])){
-   const options=p[0].map((choice,k)=>{
-    const text=clean(choice,actors);
-    out.push({kind:'c',text});
-    return {text,target:targets?.get(i)?.get(k)};
-   });
-   scene?.select(pos,options);
+   for(const choice of p[0])out.push({kind:'c',text:clean(choice,actors)});
+   if(!scene)continue;
+   const group=menus.get(i);
+   if(group[0]!==i)continue;
+   const options=[];
+   for(const [part,index] of group.entries()){
+    const choices=list[index].parameters?.[0];
+    if(!Array.isArray(choices))continue;
+    for(const [k,choice] of choices.entries()){
+     const {text:label,...fields}=plugin?.menuLabel?plugin.menuLabel(String(choice)):{text:choice};
+     if(plugin?.menuLabel)fields.selection=part*10+k;
+     const text=clean(label,actors,fields,plugin);
+     if(text||plugin?.menuLabel)options.push({text,...fields,...(!text&&{role:'branch'}),target:targets.get(index)?.get(k)});
+    }
+   }
+   scene.select(pos,options);
   }
  }
  return out;}
@@ -115,15 +172,17 @@ function lists(name,doc){const out=[],n=name.toLowerCase();
  return out;}
 /* parse(buf): buf is either one data file wrapped by scenes() ({rpgmaker:1,name,actors,data}) or a bare data file
    (named by its own shape). lines: message texts; keys: group:kind#ordinal; groups: message count per group. */
-function parse(buf,{models}={}){
+function parse(buf,{models,active}={}){
  let doc=readJson(buf),name='',actors=[];
  if(doc&&doc.rpgmaker===1){name=doc.name;actors=doc.actors||[];doc=doc.data;}
  else name=Array.isArray(doc)?(doc.some(e=>e&&Array.isArray(e.pages))?'Troops.json':'CommonEvents.json'):'Map000.json';
  const lines=[],keys=[],speakers=[],anchors=[],groups={};
  for(const {group,list} of lists(name,doc)){
   const scene=models&&require('./scenario-events.cjs').scenario(name+'/'+group,'index');
-  const seen={};const msgs=messages(list,actors,scene);if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
-  if(scene)models.push(scene.result().model);
+  const seen={};const msgs=messages(list,actors,scene,active);
+  const model=scene?.result().model;
+  if(model&&(msgs.length||model.records.length))models.push(model);
+  if(!msgs.length)continue;anchors.push(group);groups[group]=msgs.length;
   for(const m of msgs){seen[m.kind]=(seen[m.kind]||0)+1;lines.push(m.text);keys.push(group+':'+m.kind+'#'+seen[m.kind]);speakers.push(m.speaker||'');}}
  return {lines,anchors,keys,speakers,groups};}
 const wrap=(name,file,actors)=>()=>Buffer.from(JSON.stringify({rpgmaker:1,name,actors,data:readJson(fs.readFileSync(file))}));
@@ -156,12 +215,13 @@ const rpgmaker={
   return any?list:null;},
  dataDir,clean,messages,
 };
-function eventModels(files){
+function eventModels(files,active){
  const models=[];
  for(const file of files){
-  try{parse(file.read(),{models});}catch{/* A damaged map cannot invalidate other maps. */}
+  try{parse(file.read(),{models,active});}catch{/* A damaged map cannot invalidate other maps. */}
  }
  return models;
 }
-module.exports=Object.assign(rpgmaker,{eventModels,semanticSources:rpgmaker.sources,
- semanticScenes:dir=>eventModels(rpgmaker.scenes(dir))});
+module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-1',
+ semanticSources:dir=>[...rpgmaker.sources(dir),plugins.config(dataDir(dir))].filter(Boolean),
+ semanticScenes:dir=>eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)))});

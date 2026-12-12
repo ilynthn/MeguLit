@@ -12,7 +12,12 @@ function scenario(name, targetKind){
  const model=name?{name,records:[],choices:[]}:null;
  let after=-1;
  function message(pos,text,speaker='',voice=null,fields={}){
-  if(!text)return;
+  if(!text){
+   // A variable-only message has an address, but no literal that can
+   // identify it in the hook. Never advance the dialogue cursor for it.
+   if(model&&fields.kind==='template'&&fields.refs?.length)add(model,pos,'template','',fields);
+   return;
+  }
   lines.push(text);who.push(speaker);voices.push(voice);
   if(!model)return;
   if(speaker)add(model,pos+'.name','speaker-name',speaker);
@@ -22,9 +27,12 @@ function scenario(name, targetKind){
  }
  function select(pos,options){
   if(!options.length)return;
-  choices.push({after:lines.length-1,options:options.map(o=>o.text)});
-  if(model)addGroup(model,after,options.map(({text,...fields},i)=>add(model,pos+'.'+i,'choice',text,
-   {...fields,...(fields.target!=null&&targetKind&&{targetKind})})));
+  const labels=options.filter(o=>o.role!=='branch').map(o=>o.text);
+  if(labels.length)choices.push({after:lines.length-1,options:labels});
+  if(!model)return;
+  const rows=options.map(({text,...fields},i)=>add(model,pos+'.'+i,fields.role==='branch'?'unknown':'choice',text,
+   {...fields,...(fields.target!=null&&targetKind&&{targetKind})}));
+  addGroup(model,after,rows.filter(row=>row.role!=='branch'));
  }
  function result(){
   return {lines,anchors:[],...(who.some(Boolean)&&{who}),...(voices.some(Boolean)&&{voices}),
