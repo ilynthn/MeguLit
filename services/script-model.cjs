@@ -61,9 +61,13 @@ function optionsFor(id,profile,session,exe){
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
+// A resource can be inspected offline even when no instruction displays
+// it. Only callers of read() request this extra scope.
+const resourceReaders = new Set(['vgprompter','re-pak','spike-wad','drv3']);
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
-  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':id;
+  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':
+    id==='spike-wad'?'spike-rows':id==='drv3'?'drv3-rows':id;
   // Ordinary CPK/EVB detection also covers non-story resources. Only
   // an explicit read may select an inner script by its member type.
   const reader = id==='cpk'||id==='evbox'
@@ -87,9 +91,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
-  // A VGPrompter or RE locale table can be inspected by an explicit offline
-  // read. A translated key alone cannot make it a live script reader.
-  const resources=['vgprompter','re-pak'].includes(id) && options?.resources===true;
+  const resources=resourceReaders.has(id) && options?.resources===true;
   if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>
     isBody(row) || row.official&&row.kind==='ui' || resources&&row.role==='resource'))) {
     if (force) fs.rmSync(name,{force:true});
@@ -168,7 +170,7 @@ function read(root, exe, id, profile) {
   // Keep optional offline detail in a separate cache from the installed
   // readers. Live binding must retain the established matching scope.
   return load({root,exe,id,snapshot:session?.snapshot,
-    options:['vgprompter','re-pak'].includes(id)?{resources:true}:
+    options:resourceReaders.has(id)?{resources:true}:
       id==='naninovel'?{...options,exactRid:true}:
       ['advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak','vnmaker'].includes(id)?{...options,fields:true}:options}).model;
 }

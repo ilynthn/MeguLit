@@ -197,8 +197,8 @@
 |AQUAPLUS PCK `aquaplus-pck`|✓|△|—|△|—|—|—|△|—|✓|—|—|—|△|—|✓|—|—|—|MES.BIN 连续 0F、角色槽、序号、R/c、n/k/m、FFFF FF 菜单，aquaplus-fields。c 限调色板，未知操作即停，发言类别未定|
 |Leaf PAK `leaf-pak`|✓|△|—|△|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|WAMES 的 #name 槽、%N0000、k/kr、ko，aquaplus-fields，显示名与配音归属未证|
 |RE Engine (Capcom) `re-pak`|✓|△|—|—|—|—|—|△|△|—|△|—|✓|△|—|—|—|—|—|USER.2 的 RSZ 类型与主题顺序、AA4 E01E/E00F 消息、E003 色号、E007 全屏、AA5/6 MSG、CENTER、PAGE、ICN。re-pak-fields，其余具名片段只作资源，角色和语种未证|
+|Spike Chunsoft (WAD) `spike-wad`|✓|△|—|✓|△|✓|✓|△|△|—|—|—|—|△|—|✓|✓|—|—|spike-script-fields，AGAR 中 DR1/2 LIN 02、21、08、CLT、3A/4B、25/2B、35/36 与 34，合成。角色表只确认编号、旁白与隐名，不填显示名，未识别指令时仅保留资源|
+|Spike Chunsoft (DRV3) `drv3`|✓|△|—|✓|—|✓|—|△|△|—|—|—|—|△|—|✓|△|—|△|spike-script-fields，CPK/SPC 内 WRD 的 CHN、VOI、LOG、LOC、BTN、CHK 及同名 STX，合成。JMP/JMN 独立于选择值。缺脚本只记资源，未证显示名、配音所属及选项去向|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

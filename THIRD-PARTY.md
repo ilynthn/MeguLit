@@ -15,6 +15,10 @@
 - [sax-js 1.6.1](https://github.com/isaacs/sax-js), Isaac Z. Schlueter and contributors, BlueOak-1.0.0. The WebDAV and OPDS clients share its namespace-aware XML parser. `services/vendor/sax` contains the parser and license from the npm package without modifications.
 
 - Scenario reader validation samples (format checks only, no upstream scripts or code bundled)
+  - [SpiralFramework Spiral](https://github.com/SpiralFramework/Spiral/tree/f43cfdc845deabaecfc1183a16f77370faf8ec60) (GPL-3.0). DR1 and DR2 LIN operand widths, actor IDs, selection blocks and comparison framing. Format facts only. No code or assets copied.
+  - [Harmony-Tools](https://github.com/redssu/Harmony-Tools/tree/d86d163278be8edf1594cd847b72a2ddfc2946b3) (GPL-3.0). V3 companion file naming, CHN and LOC references, CHK cases. Format facts only. No code or assets copied.
+  - [DRV3-Sharp](https://github.com/CaptainSwag101/DRV3-Sharp/tree/3155b11f225e2223dcdd4cc8555f0e051808e931) (GPL-3.0). WRD instruction and label directory formats. Format facts only. No code or assets copied.
+  - [danganronpa-v3-tools](https://github.com/wdominik/danganronpa-v3-tools/tree/bc804ee633f703184ada831dceea4a2878403657) (MIT). STX JPLL identifier and alias offsets. Format facts only. No code or assets copied.
   - [Visual Novel Maker Help](https://asset.visualnovelmaker.com/help/Message.htm) and [SceneCommand](https://asset.visualnovelmaker.com/help/data_doc/classes/SceneCommand.html) (official documentation, no code reused). Message controls, localizable strings and area settings for vnmaker-rows.cjs.
   - [Visual Novel Maker HomeEater project](https://github.com/triacontane/HomeEater/tree/fa8eec1285dcf9d7536574ce025d17a5bdc90037) (no repository license found, engine files subject to their own terms). Scene, message settings, field-lock and choice action layouts for vnmaker-rows.cjs. Format facts only. No code or assets copied.
   - [ContentSupportExamples](https://github.com/U-K-L/ContentSupportExamples/tree/3e297b40138c9bafc3396f7510bda2b59f0ec3ce) (no repository license found). VNM exported data-record and common-event links. Format facts only. No code or assets copied.
