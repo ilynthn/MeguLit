@@ -35,7 +35,8 @@ export function feedbackIssue({ kind, text, contact, lang, page }) {
   const lines = [
     kind === 'game' ? `**想玩的游戏**：${defuse(text)}` : defuse(text).split(/\r?\n/).map(l => `> ${l}`).join('\n'),
     '',
-    contact ? `联系方式：${defuse(contact)}` : '联系方式：（未留）',
+    /* from the app the contact stays in the relay's stored entry (R2 feedback/done/) for the maintainers, never in the public issue */
+    contact ? (fromApp ? '联系方式：已留，由 relay 单独保存，仅维护者可见' : `联系方式：${defuse(contact)}`) : '联系方式：（未留）',
     fromApp ? `界面语言：${lang}` : `网站语言：${lang}${page ? ` · 页面：${page}` : ''}`,
     '',
     fromApp ? `_来自 MeguLit 软件${appVersion ? ' v' + appVersion : ''}，由 relay 自动创建_` : '_来自 megulit.com 的表单，由 relay 自动创建_',

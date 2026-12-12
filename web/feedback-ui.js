@@ -15,8 +15,8 @@ import { report, historyHTML, feedbackWords, rememberFeedback } from './feedback
 const T = {
   zh: {
     kicker: '一键上传问题反馈', title: '遇到什么问题了？', hint: '写一下原因，简短或详细都可以。会和最近的日志一起直接发给作者，不需要打开 GitHub',
-    placeholder: '请写清楚完整的游戏名（不要缩写），再写遇到的问题。比如：打开《サクラノ詩》后没有翻译 / 点了某个按钮没反应 / 启动很慢……', contact: '联系方式（选填，QQ 或邮箱，方便回复你）',
-    privacy: '日志里的 Windows 用户名、用户文件夹路径、邮箱、QQ 号和令牌会先去掉', send: '上传', sending: '正在打包日志并上传…', sent: '已收到，谢谢！作者会尽快看',
+    placeholder: '请写清楚完整的游戏名（不要缩写），再写遇到的问题。比如：打开《サクラノ詩》后没有翻译 / 点了某个按钮没反应 / 启动很慢……', contact: '联系方式（选填，QQ 或邮箱，只给维护者看，不公开）',
+    privacy: '日志里的 Windows 用户名、用户文件夹和网络共享路径、网址里的账号密码、邮箱、QQ 号、令牌和提取码会先去掉；日志作为附件上传，下载链接在公开的 GitHub issue 里，30 天内可下载', send: '上传', sending: '正在打包日志并上传…', sent: '已收到，谢谢！作者会尽快看',
     sentTextOnly: '日志没传上去，但你写的原因已经收到了，谢谢！', failed: '上传失败，请稍后再试', cancel: '取消', empty: '请先写一下原因，一句话也可以',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit 还在开发中', noticeTitle2: '大部分引擎都已经适配好啦，提交游戏名之后可以先直接开玩试试',
     noticeText: '有些游戏现在还没适配好。想玩什么游戏，把名字写在下面点提交，快的话半天，最晚一周内就能支持',
@@ -28,8 +28,8 @@ const T = {
   },
   ja: {
     kicker: '不具合をまとめて送る', title: 'どんな問題がありましたか？', hint: '原因をひとこと書いてください（短くても詳しくても OK）。最近のログと一緒に作者へ直接届きます。GitHub は不要です',
-    placeholder: 'ゲームは正式名で書いてください（略称は不可）。例：『サクラノ詩』を開いても翻訳が出ない／ボタンを押しても反応しない／起動が遅い…', contact: '連絡先（任意・返信用の QQ やメール）',
-    privacy: 'ログの Windows ユーザー名、ユーザーフォルダーのパス、メールアドレス、QQ 番号、トークンは先に取り除きます', send: '送信', sending: 'ログをまとめて送信中…', sent: '受け取りました。ありがとうございます！',
+    placeholder: 'ゲームは正式名で書いてください（略称は不可）。例：『サクラノ詩』を開いても翻訳が出ない／ボタンを押しても反応しない／起動が遅い…', contact: '連絡先（任意・QQ やメール。メンテナーだけが見ます。公開されません）',
+    privacy: 'ログの Windows ユーザー名、ユーザーフォルダーとネットワーク共有のパス、URL 内のアカウントとパスワード、メールアドレス、QQ 番号、トークン、パスコードは先に取り除きます。ログは添付ファイルとしてアップロードされ、ダウンロードリンクは公開の GitHub issue に載り、30 日間ダウンロードできます', send: '送信', sending: 'ログをまとめて送信中…', sent: '受け取りました。ありがとうございます！',
     sentTextOnly: 'ログは送れませんでしたが、書いていただいた内容は届きました。ありがとうございます！', failed: '送信できませんでした。少し待ってからもう一度お試しください', cancel: 'キャンセル', empty: '原因をひとこと書いてください',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit は開発中です', noticeTitle2: 'ほとんどのエンジンはもう対応済み！ゲーム名を送ったら、まずはそのまま遊んでみてね',
     noticeText: 'まだ対応できていないゲームもあります。遊びたいゲームの名前を下に入れて送信してください。早ければ半日、遅くとも一週間以内に対応します',
@@ -41,8 +41,8 @@ const T = {
   },
   en: {
     kicker: 'Report a problem', title: 'What went wrong?', hint: 'Say what happened, briefly or in detail. It goes to the author together with recent logs; no GitHub needed',
-    placeholder: 'Name the game by its full title (no abbreviations), then the problem. For example: no translation after opening Sakura no Uta / a button does nothing / startup is slow…', contact: 'Contact (optional, QQ or e-mail, so we can reply)',
-    privacy: 'The Windows user name, user folder paths, e-mail addresses, QQ numbers and tokens are removed from the logs first', send: 'Upload', sending: 'Packing logs and uploading…', sent: 'Got it, thank you!',
+    placeholder: 'Name the game by its full title (no abbreviations), then the problem. For example: no translation after opening Sakura no Uta / a button does nothing / startup is slow…', contact: 'Contact (optional, QQ or e-mail; only the maintainers see it, never public)',
+    privacy: 'The Windows user name, user folder and network share paths, accounts and passwords in URLs, e-mail addresses, QQ numbers, tokens and share passcodes are removed from the logs first. The logs are uploaded as an attachment; the download link is in a public GitHub issue and works for 30 days', send: 'Upload', sending: 'Packing logs and uploading…', sent: 'Got it, thank you!',
     sentTextOnly: 'The logs did not go through, but what you wrote arrived. Thank you!', failed: 'Could not upload; please try again later', cancel: 'Cancel', empty: 'Please say what went wrong; one sentence is fine',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit is still in development', noticeTitle2: 'Most engines already work. After you submit a game, feel free to just start playing it',
     noticeText: 'Some games are not supported yet. Type the name of a game you want to play and submit it; it usually takes half a day, a week at most',

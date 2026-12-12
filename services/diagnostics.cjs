@@ -22,7 +22,7 @@ function identity(extra={}){
 /* Profile path → %USERPROFILE% (any slash style, JSON-escaped too), any other C:\Users\<name> → C:\Users\<user>,
    the bare user name → <user>, e-mails → <email>. */
 function scrub(text,who=identity()){
- let out=String(text??'');
+ let out=String(text??'').replace(USERINFO,'$1<user>@');
  /* HookBridge appends a JSON-escaped local preview after the metadata object. Remove the whole field before export. */
  out=out.replace(/^(\d{4}-[^\s]+ naninovel-drop \{[^\r\n]*\})\tpreview=[^\r\n]*/gm,'$1');
  out=out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!(?:exe|dll|dat|bin|ypf|xp3|int|arc|pak|pck|ain|asm|sys)\b)[A-Za-z]{2,}\b/g,'<email>');
@@ -38,14 +38,23 @@ function scrub(text,who=identity()){
 /* 2026-12-12 (Yui feedback rework) QQ numbers and access tokens, for every package and every Yui record: a QQ number only next
    to the words that name one (QQ / QQ号 / 企鹅 / uin), never a bare number, so pids, codes and timings stay; tokens by their
    well-known prefixes, after an auth header, or as the value of a token / secret / password / cookie field or URL parameter */
+/* an account in a URL (smb://bob:pw@host, https://alice:pw@host): before the e-mail rule, which would leave the user name */
+const USERINFO=/\b([a-z][a-z0-9+.-]*:\/\/)[^\s\/@"'<>]+@/gi;
 function scrubSecrets(text){
  return String(text??'')
+  .replace(USERINFO,'$1<user>@')
+  /* a network share (\\NAS-HOME\share\…, \\192.168.1.5\games), also JSON-escaped; only where a path starts (never the \\ inside C:\\Users\\… or %USERPROFILE%\\…) */
+  .replace(/(?<=^|[\s"'(\[{=,;|])(?:\\\\){1,2}[A-Za-z0-9._$-]+(?:\\{1,2}[^\s"'<>|\\]+)*/g,'<unc>')
+  /* query parameters that carry a password, a key or a session (网盘提取码 ?pwd=…) */
+  .replace(/([?&](?:pwd|passwd|pass|key|session|sessionid|session_id|sid|uid|access_key|accesskey|passcode)=)[^&#\s"'<>]+/gi,'$1<secret>')
+  /* 提取码 abcd / 访问码：abcd / 解压密码=abcd: a label, then the code */
+  .replace(/((?:提取码|访问码|提取密码|解压密码|密码|pwd|passcode)\s*(?:[:：=]|\s)\s*)[A-Za-z0-9]{2,32}(?![A-Za-z0-9])/gi,'$1<secret>')
   .replace(/((?:QQ|ＱＱ|企鹅|扣扣)\s*(?:号码?|账号|number|no\.?|id)?\s*[:：=#]?\s*)[1-9]\d{4,11}(?!\d)/gi,'$1<qq>')
   .replace(/(\buin\s*[=:]\s*)[1-9]\d{4,11}(?!\d)/gi,'$1<qq>')
   .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,})/g,'<token>')
   .replace(/(\b(?:authorization|proxy-authorization)\b["']?\s*[:=]\s*["']?(?:bearer|basic|token)?\s*)[A-Za-z0-9._~+/=-]{8,}/gi,'$1<token>')
   .replace(/(\bbearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi,'$1<token>')
-  .replace(/((?:^|[^A-Za-z0-9])(?:access_token|refresh_token|id_token|token|api[_-]?key|apikey|secret|client_secret|password|passwd|cookie|sig|signature)["']?\s*[:=]\s*["']?)[^\s"'&,;}<>]{6,}/gi,'$1<secret>');
+  .replace(/((?:^|[^A-Za-z0-9])(?:access_token|refresh_token|id_token|token|api[_-]?key|apikey|secret|client_secret|password|passwd|cookie|sig|signature)["']?\s*[:=]\s*["']?)[^\s"'&,;}<>]+/gi,'$1<secret>');
 }
 
 /* ---------- logs ---------- */

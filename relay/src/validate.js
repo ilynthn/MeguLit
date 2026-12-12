@@ -94,7 +94,7 @@ export function validateKeys(list){if(!Array.isArray(list))return null;const key
 export function validateMeta(meta){
  if(!meta||typeof meta!=='object'||Array.isArray(meta))return {ok:false,error:'INVALID_META'};
  const s=(v,max)=>typeof v==='string'?[...v].filter(ch=>{const c=ch.codePointAt(0);return c===9||c===10||c===13||c>=32&&c!==127;}).join('').slice(0,max):'';
- const value={schema:Number(meta.schema)||1,version:s(meta.version,32),game:{id:s(meta.game?.id,80),title:s(meta.game?.title,200),engine:s(meta.game?.engine,40)},os:s(meta.os,60),size:Number.isSafeInteger(meta.size)?meta.size:null,sha256:HEX64.test(String(meta.sha256||''))?meta.sha256:'',createdAt:s(meta.createdAt,40),note:s(meta.note,2000)};
+ const value={schema:Number(meta.schema)||1,version:s(meta.version,32),game:{id:s(meta.game?.id,80),title:s(meta.game?.title,200),engine:s(meta.game?.engine,40)},os:s(meta.os,60),size:Number.isSafeInteger(meta.size)?meta.size:null,sha256:HEX64.test(String(meta.sha256||''))?meta.sha256:'',createdAt:s(meta.createdAt,40),note:s(meta.note,2000),contact:s(meta.contact,120).trim()};
  if(value.version&&!/^\d+\.\d+\.\d+[a-z]?$/.test(value.version))return {ok:false,error:'INVALID_META'};
  return {ok:true,value};
 }
@@ -105,6 +105,8 @@ export function issueBody(meta,link,days){
   `- Version: ${mdText(meta.version||'?')}`,`- Game: ${mdText(meta.game.title||'?')} (${mdText(meta.game.engine||'unknown engine')})`,`- OS: ${mdText(meta.os||'?')}`,
   `- Size: ${meta.size??'?'} bytes`,`- SHA-256: \`${meta.sha256||'-'}\``,`- Created: ${mdText(meta.createdAt||'?')}`,'',
   `Download (expires in ${days} days): ${link}`];
+ /* the contact is in D1 (diagnostics.contact) for the maintainers; the public issue only says there is one */
+ if(meta.contact)lines.push('','Contact: left by the user, kept by the relay for the maintainers (not shown here).');
  if(meta.note)lines.push('','User note:','',meta.note.split(/\r?\n/).map(l=>'> '+mdText(l)).join('\n'));
  return lines.join('\n');
 }

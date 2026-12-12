@@ -96,7 +96,7 @@ const W = {
     placeholder: '说说发生了什么：做了什么操作、看到了什么、希望是什么样。截图可以直接粘贴进来',
     game: '游戏', gameNone: '不针对某个游戏', gameAuto: '已自动带上正在玩的游戏，不对可以改', gamePick: '没检测到正在玩的游戏，需要的话从列表里选',
     attach: '附上截图', attachHint: 'Ctrl+V 粘贴或拖进来，最多 3 张', remove: '移除这张截图', imageBad: '只支持图片（PNG、JPG、WebP）', imageMany: '最多附 3 张截图', drop: '松开即可附上截图',
-    contact: '联系方式（选填，QQ 或邮箱，方便回复你）',
+    contact: '联系方式（选填，QQ 或邮箱，只给维护者看，不公开）',
     yuiSeen: (what, when) => `Yui 记下了最近一次故障：${what} · ${when}，会一起附上`,
     exportTitle: '要针对修复？', exportText: `导出日志压缩包到桌面，发到 QQ 群 ${QQ_GROUP} 并 ${QQ_MENTION}`,
     privacy: '隐私说明', privacyText: 'Yui 是 MeguLit 的匿名故障统计：只在出错时发送故障类型、出错前的一步、启动后的耗时和一个匿名去重编号，不含游戏名、台词、路径或任何个人信息，同类故障会汇总到 GitHub。可以在 设置 › 账号与联网 › 匿名故障统计 里关掉。上传反馈时，日志会先脱敏。',
@@ -104,8 +104,8 @@ const W = {
     empty: '请选一个问题类型，或写一句说明',
     previewTitle: '将发送这些内容', previewLead: '确认没问题就上传。作者只用它来修这个问题',
     rows: { issues: '问题', text: '说明', game: '游戏', images: '截图', contact: '联系方式', logs: '日志包', yui: '最近故障' },
-    noText: '（没写）', noContact: '没填', images: n => n ? `${n} 张` : '没有', logs: '最近 7 天的 MeguLit 日志、版本和系统信息、游戏库列表、Yui 故障记录',
-    scrubbed: '发送前已脱敏：Windows 用户名、用户文件夹路径、邮箱、QQ 号和令牌都会去掉。联系方式只给作者看，用来回复你。',
+    noText: '（没写）', noContact: '没填', images: n => n ? `${n} 张，作为附件上传` : '没有', logs: '最近 7 天的 MeguLit 日志、版本和系统信息、游戏库列表、Yui 故障记录',
+    scrubbed: '上面就是脱敏后实际发送的内容：Windows 用户名、用户文件夹和网络共享路径、网址里的账号密码、邮箱、QQ 号、令牌和提取码都已去掉，私人网盘和 NAS 记作 private。截图和日志包作为附件上传，下载链接写在公开的 GitHub issue 里，30 天内可下载。联系方式不会写进公开 issue，只有维护者能看到。',
     sent: '已收到，谢谢！作者会尽快看', sentTextOnly: '日志没传上去，但你写的原因已经收到了，谢谢！', failed: '上传失败，请稍后再试',
     resultOk: '已收到，谢谢！', resultText: '你写的已经收到了', resultTextNote: '日志这次没传上去。需要的话，可以用下面的「导出日志」发到 QQ 群',
     ticket: t => `单号 ${t}`, noTicket: '已登记，单号稍后生成', resultNote: '提交过的反馈可以在顶栏「教程 › 问题反馈」里看到',
@@ -123,7 +123,7 @@ const W = {
     placeholder: '何をして、何が見えて、どうなってほしいかを書いてください。スクリーンショットはそのまま貼り付けられます',
     game: 'ゲーム', gameNone: '特定のゲームではない', gameAuto: 'プレイ中のゲームを自動で選びました。違えば変更できます', gamePick: 'プレイ中のゲームが見つかりません。必要なら一覧から選んでください',
     attach: 'スクリーンショットを添付', attachHint: 'Ctrl+V で貼り付けるかドラッグ。3 枚まで', remove: 'このスクリーンショットを外す', imageBad: '画像（PNG・JPG・WebP）のみ対応しています', imageMany: 'スクリーンショットは 3 枚までです', drop: '離すと添付されます',
-    contact: '連絡先（任意・返信用の QQ やメール）',
+    contact: '連絡先（任意・QQ やメール。メンテナーだけが見ます。公開されません）',
     yuiSeen: (what, when) => `Yui が直近の障害を記録しています：${what} · ${when}。一緒に添付します`,
     exportTitle: '個別に直してほしいときは', exportText: `ログの ZIP をデスクトップに書き出し、QQ グループ ${QQ_GROUP} に送って ${QQ_MENTION} をメンションしてください`,
     privacy: 'プライバシー', privacyText: 'Yui は MeguLit の匿名障害統計です。エラー時に、障害の種類・直前の処理・起動からの経過時間・匿名の重複防止 ID だけを送ります。ゲーム名、セリフ、パス、個人情報は含みません。同じ種類の障害は GitHub に集計されます。設定 › アカウントとオンライン › 匿名の障害統計 でオフにできます。報告を送るとき、ログは先に匿名化されます。',
@@ -131,8 +131,8 @@ const W = {
     empty: '種類を選ぶか、ひとこと書いてください',
     previewTitle: '送信する内容', previewLead: '問題なければ送信してください。作者はこの問題の修正にだけ使います',
     rows: { issues: '問題', text: '説明', game: 'ゲーム', images: 'スクリーンショット', contact: '連絡先', logs: 'ログ', yui: '直近の障害' },
-    noText: '（なし）', noContact: '未入力', images: n => n ? `${n} 枚` : 'なし', logs: '直近 7 日間の MeguLit ログ、バージョンと OS の情報、ゲームライブラリ一覧、Yui の障害記録',
-    scrubbed: '送信前に匿名化します：Windows のユーザー名、ユーザーフォルダーのパス、メールアドレス、QQ 番号、トークンを取り除きます。連絡先は返信のために作者だけが見ます。',
+    noText: '（なし）', noContact: '未入力', images: n => n ? `${n} 枚（添付ファイルとしてアップロード）` : 'なし', logs: '直近 7 日間の MeguLit ログ、バージョンと OS の情報、ゲームライブラリ一覧、Yui の障害記録',
+    scrubbed: '上が匿名化したあと実際に送る内容です：Windows のユーザー名、ユーザーフォルダーとネットワーク共有のパス、URL 内のアカウントとパスワード、メールアドレス、QQ 番号、トークン、パスコードを取り除き、個人のクラウドや NAS は private と記録します。スクリーンショットとログは添付ファイルとしてアップロードされ、ダウンロードリンクは公開の GitHub issue に載り、30 日間ダウンロードできます。連絡先は公開の issue に載らず、メンテナーだけが見られます。',
     sent: '受け取りました。ありがとうございます！', sentTextOnly: 'ログは送れませんでしたが、書いていただいた内容は届きました。ありがとうございます！', failed: '送信できませんでした。少し待ってからもう一度お試しください',
     resultOk: '受け取りました。ありがとうございます！', resultText: '書いた内容は届きました', resultTextNote: 'ログは今回送れませんでした。必要なら下の「ログを書き出す」で QQ グループに送ってください',
     ticket: t => `受付番号 ${t}`, noTicket: '登録しました。番号はあとで付きます', resultNote: '送った報告は、上のバーの「チュートリアル › 不具合を送る」で見られます',
@@ -150,7 +150,7 @@ const W = {
     placeholder: 'What did you do, what did you see, and what did you expect? You can paste screenshots right in',
     game: 'Game', gameNone: 'Not about one game', gameAuto: 'The game you are playing is filled in; change it if needed', gamePick: 'No game is running; pick one from the list if it is about a game',
     attach: 'Attach screenshots', attachHint: 'Paste with Ctrl+V or drop them here, up to 3', remove: 'Remove this screenshot', imageBad: 'Only pictures (PNG, JPG, WebP) can be attached', imageMany: 'Up to 3 screenshots', drop: 'Drop to attach',
-    contact: 'Contact (optional, QQ or e-mail, so we can reply)',
+    contact: 'Contact (optional, QQ or e-mail; only the maintainers see it, never public)',
     yuiSeen: (what, when) => `Yui recorded the latest failure: ${what} · ${when}. It goes with your report`,
     exportTitle: 'Need a targeted fix?', exportText: `Export a log zip to the desktop, send it to QQ group ${QQ_GROUP} and mention ${QQ_MENTION}`,
     privacy: 'Privacy', privacyText: 'Yui is MeguLit’s anonymous failure statistics: only when something fails it sends the failure type, the step before it, the time since start and an anonymous report ID; no game titles, lines, paths or personal data. Failures of one kind are summed up on GitHub. Turn it off in Settings › Account and online › Anonymous failure statistics. Logs are scrubbed before a report is sent.',
@@ -158,8 +158,8 @@ const W = {
     empty: 'Pick a problem type or write a sentence',
     previewTitle: 'This is what will be sent', previewLead: 'Send it if it looks right. The author uses it only to fix this problem',
     rows: { issues: 'Problem', text: 'Details', game: 'Game', images: 'Screenshots', contact: 'Contact', logs: 'Log package', yui: 'Latest failure' },
-    noText: '(none)', noContact: 'not given', images: n => n ? `${n}` : 'none', logs: 'MeguLit logs from the last 7 days, version and system information, the game library list, Yui’s failure records',
-    scrubbed: 'Scrubbed before sending: the Windows user name, user folder paths, e-mail addresses, QQ numbers and tokens are removed. Your contact is only for the author to reply.',
+    noText: '(none)', noContact: 'not given', images: n => n ? `${n}, uploaded as attachments` : 'none', logs: 'MeguLit logs from the last 7 days, version and system information, the game library list, Yui’s failure records',
+    scrubbed: 'Above is exactly what is sent, already scrubbed: the Windows user name, user folder and network share paths, accounts and passwords in URLs, e-mail addresses, QQ numbers, tokens and share passcodes are removed, and a private cloud drive or NAS is recorded as private. Screenshots and logs are uploaded as attachments; their download link is in a public GitHub issue and works for 30 days. Your contact is not put in the public issue; only the maintainers can see it.',
     sent: 'Got it, thank you!', sentTextOnly: 'The logs did not go through, but what you wrote arrived. Thank you!', failed: 'Could not upload; please try again later',
     resultOk: 'Got it, thank you!', resultText: 'What you wrote arrived', resultTextNote: 'The logs did not go through this time. If needed, use Export logs below and send them to the QQ group',
     ticket: t => `Ticket ${t}`, noTicket: 'Recorded; the ticket number comes later', resultNote: 'Your reports are listed under Tutorial › Report in the top bar',
@@ -210,12 +210,16 @@ export function historyHTML(locale, esc, items = feedbackHistory()) {
 /* ---- sending ---- */
 /* reason + whole-app logs (+ screenshots, the game, Yui's latest fault); → {outcome:'full'|'text'|'', ticket, url}.
    If the log upload fails, the reason alone still goes through /api/feedback, never lost. */
-export async function report({ api, reason, contact = '', locale = 'zh', version = '', game = null, images = [], fault = null }) {
-  const note = [reason, game?.title && `[游戏] ${game.title}${game.engine ? `（${game.engine}）` : ''}`, contact && `联系方式：${contact}`, faultNote(fault)].filter(Boolean).join('\n\n').slice(0, 2000);
+export const gameNote = game => game?.title ? `[游戏] ${game.title}${game.engine ? `（${game.engine}）` : ''}` : '';
+/* the note as it goes to the relay: the reason, the game and Yui's latest fault, never the contact (that goes in its own field,
+   which the relay keeps away from the public issue). note: the text the preview showed, already scrubbed by the service */
+export const joinNote = parts => parts.filter(Boolean).join('\n\n').slice(0, 2000);
+export async function report({ api, reason, note: given = null, contact = '', locale = 'zh', version = '', game = null, images = [], fault = null }) {
+  const note = given ?? joinNote([reason, gameNote(game), faultNote(fault)]);
   let why = '';
   try {
     const pack = await api('diagnostics_build_all', { version, images: images.map(i => ({ data: i.data })) });
-    const result = await api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: String(game?.id || ''), title: String(game?.title || 'MeguLit'), engine: String(game?.engine || '') }, note } });
+    const result = await api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: String(game?.id || ''), title: String(game?.title || 'MeguLit'), engine: String(game?.engine || '') }, note, contact } });
     if (result?.state === 'uploaded') return { outcome: 'full', ticket: ticketOf(result), url: String(result.issueUrl || '') };
     why = 'upload ' + String(result?.state || '') + ' ' + String(result?.error || '');
   } catch (error) { why = 'build ' + String(error?.message || error || '').slice(0, 120); /* fall through to the text-only report */ }
@@ -360,15 +364,20 @@ export function openFeedback({ api, locale = 'zh', esc, toast, version = '', iss
     send.textContent = next === 'form' ? w.next : next === 'preview' ? w.send : w.done;
   };
   const reason = () => [selected().map(id => w.issues[id]).join(' / '), text.value.trim()].filter(Boolean).join('\n\n');
-  const fillPreview = () => {
-    const g = game(), r = w.rows, ids = selected();
+  /* the preview is what goes out: the service scrubs the text, the game and Yui's fault line (site, reason code, step, time)
+     first, the window shows those very strings and sends them as the note */
+  let outgoing = null;
+  const fillPreview = async () => {
+    const g = game(), r = w.rows, ids = selected(), labels = ids.map(id => w.issues[id]).join(' / ');
+    const { texts: [said, where, yui] } = await api('feedback_scrub', { texts: [text.value.trim(), gameNote(g), faultNote(fault)] });
+    outgoing = { game: g, note: joinNote([labels, said, where, yui]) };
     const rows = [
       [r.issues, ids.length ? ids.map(id => w.issues[id]).join('、') : '—'],
-      [r.text, text.value.trim() || w.noText],
-      [r.game, g?.title || w.gameNone],
+      [r.text, said || w.noText],
+      [r.game, where || w.gameNone],
       [r.images, w.images(images.length)],
       [r.contact, contact.value.trim() || w.noContact],
-      ...(fault ? [[r.yui, `${faultLabel(fault, locale)} · ${agoText(fault.at, locale)}`]] : []),
+      ...(yui ? [[r.yui, yui]] : []),
       [r.logs, w.logs],
     ];
     $('[data-preview]').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
@@ -378,12 +387,15 @@ export function openFeedback({ api, locale = 'zh', esc, toast, version = '', iss
     if (step === 'result') { dialog.close(); return; }
     if (step === 'form') {
       if (!reason()) { say(w.empty); text.focus(); return; }
-      fillPreview(); show('preview'); send.focus(); return;
+      send.disabled = true;
+      try { await fillPreview(); } catch { say(w.failed); return; } finally { send.disabled = false; }
+      if (!dialog.isConnected) return;
+      show('preview'); send.focus(); return;
     }
     const said = $('[data-send-status]');
     send.disabled = true; cancel.disabled = true; send.setAttribute('aria-busy', 'true'); send.textContent = w.sending; said.textContent = ''; delete said.dataset.state;
-    const g = game(), ids = selected();
-    const result = await report({ api, reason: reason(), contact: contact.value.trim(), locale, version, game: g, images, fault });
+    const g = outgoing.game, ids = selected();
+    const result = await report({ api, note: outgoing.note, contact: contact.value.trim(), locale, version, game: g, images });
     if (!dialog.isConnected) return;
     send.disabled = false; cancel.disabled = false; send.removeAttribute('aria-busy');
     if (!result.outcome) { send.textContent = w.send; said.textContent = w.failed; said.dataset.state = 'bad'; return; }

@@ -91,15 +91,26 @@ function sessions(root,current=process.env.MEGULIT_YUI_SESSION){
 function before(events,index){const stage=events[index].stage;for(let i=index-1;i>=0;i--)if(events[i].stage!==stage)return events[i].stage;return 'native-entry';}
 /* ---- the fault journal ---- */
 const scrub=text=>{try{return require('./diagnostics.cjs').scrub(String(text??''));}catch{return '';}};
+/* game-acquire's rule for a raw error (no URL, path, share, user@host or credentials): one rule for both */
+const redact=text=>{try{return require('./remote-games/failure.cjs').redact(text);}catch{return '';}};
 const code=v=>/^[A-Za-z0-9_.:-]{1,80}$/.test(String(v||''))?String(v):'';
-/* a site is a public host name or a protocol, never a LAN address, a user, a path or a query */
+/* the site a download failed on, as it may go into a report: the host of a public download site game-acquire knows
+   (services/remote-games/site-index.json: the site and its download hosts) or a protocol name; anything else (a NAS, a PC
+   on the LAN, a personal DDNS name, an address the user typed) is 'private' */
+const PROTOCOLS=new Set(['smb','webdav','alist','http-index','opds','lanraragi','site-index','komga','ftp','sftp','local']);
+let publicHosts=null;
+function knownHosts(){
+ if(publicHosts)return publicHosts;publicHosts=new Set();
+ try{for(const s of require('./remote-games/site-index.json'))for(const h of [...(s.hosts||[]),...Object.values(s.downloads||{}).map(u=>{try{return new URL(u).hostname;}catch{return '';}})])if(h)publicHosts.add(h.toLowerCase().replace(/^www\./,''));}catch{}
+ return publicHosts;
+}
 function site(value){
- let host=String(value||'').trim();if(!host)return '';
- if(/^[a-z][a-z0-9+.-]*:\/\//i.test(host)){try{const u=new URL(host);host=u.hostname||u.protocol.replace(/:$/,'');}catch{return '';}}
- host=host.toLowerCase().replace(/^www\./,'').replace(/:\d+$/,'');
- if(/^[a-z][a-z0-9-]{1,30}$/.test(host)&&!host.includes('.'))return host;
- if(!/^(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}$/.test(host)||/\.(?:local|lan|home|internal|localdomain|corp)$/.test(host))return '';
- return host;
+ let host=String(value||'').trim().toLowerCase();if(!host)return '';
+ if(PROTOCOLS.has(host))return host;
+ if(/^[a-z][a-z0-9+.-]*:\/\//.test(host)){try{host=new URL(host).hostname;}catch{return 'private';}}
+ host=host.replace(/^www\./,'').replace(/:\d+$/,'');
+ for(const known of knownHosts())if(host===known||host.endsWith('.'+known))return host;
+ return 'private';
 }
 /* the download failure reason: a game-acquire reason code (disk_full) as it is, anything else (HOSTED_SPACE, ENOSPC …) classified
    by game-acquire itself (services/remote-games/failure.cjs reasonOf), never by a table of its own */
@@ -129,7 +140,7 @@ function record(root,fault={},{now=Date.now()}={}){
   const previous=stages.has(fault.previous)?String(fault.previous):type.startsWith('download-')?'download-other':type.startsWith('game-launch')||['game-crashed','game-window-timeout'].includes(type)?'launch-other':'game-running';
   const game=fault.game&&typeof fault.game==='object'?{title:scrub(String(fault.game.title||'').slice(0,120)),engine:code(fault.game.engine)}:null;
   const entry={at:new Date(now).toISOString(),type,previous,ms:Math.max(0,Math.min(86400000,Math.round(Number(fault.ms)||0))),reasonCode,
-   site:site(fault.site),stage:String(fault.stage||'').replace(/[^a-z0-9_.-]/gi,'').slice(0,40),rawError:scrub(String(fault.rawError??'').replace(/[\r\n]+/g,' ')).slice(0,400),
+   site:site(fault.site),stage:String(fault.stage||'').replace(/[^a-z0-9_.-]/gi,'').slice(0,40),rawError:redact(scrub(String(fault.rawError??'').replace(/[\r\n]+/g,' '))).slice(0,400),
    ...(game&&game.title?{game}:{}),session:String(process.env.MEGULIT_YUI_SESSION||'p'+process.pid+'-'+PROCESS_START)};
   const file=journalFile(root);fs.mkdirSync(path.dirname(file),{recursive:true});
   fs.appendFileSync(file,JSON.stringify(entry)+'\n');
@@ -215,17 +226,19 @@ async function flush(root,{fetcher=globalThis.fetch,urls,now=Date.now()}={}){
   for(const r of [...records]){
    if(controller.signal.aborted||consent(root)?.key!==grant.key)break;
    if(r.retryAt>now)continue;
-   let ok=false,reached=false;
+   let ok=false,reached=false,busy=false;
    for(const url of targets){
     try{const res=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:r.id,stage:r.stage,previous:r.previous,ms:r.ms}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
-     reached=true;let body={};try{body=await res.json();}catch{}if(res.ok&&body.ok===true){ok=true;break;}}catch{}
+     reached=true;let body={};try{body=await res.json();}catch{}if(res.ok&&body.ok===true){ok=true;break;}
+     /* rate limited or the relay is failing: this round ends here, so it never spends the IP's quota on a burst */
+     if(res.status===429||res.status>=500){busy=true;break;}}catch{}
     if(controller.signal.aborted)break;
    }
    if(controller.signal.aborted||consent(root)?.key!==grant.key)break;
    if(ok){records.splice(records.indexOf(r),1);persist();continue;}
    r.tries++;r.retryAt=now+backoff(r.tries);persist();
-   /* offline: no relay answered, the rest waits for the next round */
-   if(!reached)break;
+   /* offline (no relay answered), rate limited or failing: the rest waits for the next round */
+   if(!reached||busy)break;
   }
  }finally{active.delete(root);}
 }

@@ -156,7 +156,7 @@ test('the log package says reasonCode, site, stage and rawError where the QQ bot
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
   db.exec('CREATE TABLE games(id TEXT,title TEXT,library TEXT,original TEXT,last_launched_at INTEGER,removed_at INTEGER)');
   const user = process.env.USERNAME || os.userInfo().username;
-  Y.downloadFailure(root, { reasonCode: 'disk_full', stage: 'downloading', site: 'https://dl.example.com/a/b.7z?token=secret', rawError: `ENOSPC: no space left, write C:\\Users\\${user}\\Downloads\\x.7z`, game: { title: 'Example' } });
+  Y.downloadFailure(root, { reasonCode: 'disk_full', stage: 'downloading', site: 'https://zd.shinnku.top/file/a/b.7z?token=secret', rawError: `ENOSPC: no space left, write C:\\Users\\${user}\\Downloads\\x.7z`, game: { title: 'Example' } });
   Y.record(root, { type: 'game-crashed', previous: 'launch-window-wait', ms: 3000, reasonCode: 'GAME_PROCESS_EXITED', stage: 'window-wait', rawError: 'exit 3221225477' });
   const pack = diag.buildAll(root, db, { version: '9.9.9' });
   const entries = diag.zipEntries(fs.readFileSync(pack.path)).map(e => ({ name: e.name, text: e.data.toString('utf8') }));
@@ -164,7 +164,7 @@ test('the log package says reasonCode, site, stage and rawError where the QQ bot
   const read = bot.readPackage(entries);
   assert.equal(read.length, 1, 'one download failure, and the launch crash is not taken for one: ' + JSON.stringify(read));
   assert.equal(read[0].code, 'disk_full', 'the game-acquire reason code (services/remote-games/failure.cjs)');
-  assert.equal(read[0].site, 'dl.example.com');
+  assert.equal(read[0].site, 'zd.shinnku.top', 'a public download site game-acquire knows keeps its host');
   assert.equal(read[0].stage, 'downloading');
   assert.match(read[0].error, /ENOSPC/);
   assert.match(read[0].time, /^\d{4}-\d\d-\d\dT/);
@@ -179,6 +179,7 @@ test('a download failure in the remote game list lands in the fault journal with
   const root = fresh(t), Y = yui();
   const { Downloads } = require('../services/remote-games/downloads.cjs');
   const downloads = new Downloads(root, async () => { throw Object.assign(Error('HOSTED_NETWORK'), { code: 'ECONNRESET' }); }, () => {}, { siteOf: () => 'https://nas.example.org/dav' });
+  /* review C: a NAS the user set up is no site name in a report */
   downloads.setDestination(path.join(root, 'games'));
   downloads.start('lib1', '/Game.7z');
   await downloads.running?.done;
@@ -187,5 +188,110 @@ test('a download failure in the remote game list lands in the fault journal with
   assert.equal(entry.previous, 'download-checking');
   assert.equal(entry.reasonCode, 'network', 'the reason code the download panel shows (job.failure)');
   assert.match(entry.rawError, /HOSTED_NETWORK/);
-  assert.equal(entry.site, 'nas.example.org');
+  assert.equal(entry.site, 'private');
+});
+
+/* ---- review of #2177 (A–E): each fails on cc99f1f8f ---- */
+test('A: a download failure keeps no netdisk passcode, share account, network share or user@host in Yui records', async t => {
+  const root = fresh(t), Y = yui();
+  const { Downloads } = require('../services/remote-games/downloads.cjs');
+  const cause = 'GET https://pan.example.com/s/1x?pwd=ab12 via smb://bob:hunter2@nas/share copy \\\\NAS-HOME\\share\\x.7z as bob@nas';
+  const downloads = new Downloads(root, async () => { throw Object.assign(Error('HOSTED_NETWORK'), { code: 'ECONNRESET', last: Error(cause) }); }, () => {}, { siteOf: () => 'smb' });
+  downloads.setDestination(path.join(root, 'games'));
+  downloads.start('lib1', '/Game.7z');
+  await downloads.running?.done;
+  const [entry] = Y.journal(root), pack = Y.packageFile(root).data;
+  assert.match(entry.rawError, /HOSTED_NETWORK/);
+  for (const secret of ['ab12', 'pan.example.com', 'hunter2', 'bob', 'NAS-HOME', '@nas']) {
+    assert.ok(!entry.rawError.includes(secret), secret + ' left the journal: ' + entry.rawError);
+    assert.ok(!pack.includes(secret), secret + ' left yui/faults.json');
+  }
+  assert.equal(require('../services/remote-games/failure.cjs').redact(cause).includes('hunter2'), false, 'one rule: game-acquire\'s');
+});
+
+test('B: scrub removes network shares', () => {
+  const { scrub } = require('../services/diagnostics.cjs');
+  for (const raw of ['open \\\\NAS-HOME\\share\\games\\x.7z', 'copy \\\\192.168.1.5\\games now', '{"dir":"\\\\\\\\NAS-HOME\\\\share\\\\a"}']) {
+    const out = scrub(raw, { user: '', profile: '', names: [] });
+    assert.doesNotMatch(out, /NAS-HOME|192\.168\.1\.5|share|games\\/, raw + ' → ' + out);
+    assert.match(out, /<unc>/);
+  }
+  assert.equal(scrub('"%USERPROFILE%\\\\Desktop" D:\\Games\\a', { user: '', profile: '', names: [] }), '"%USERPROFILE%\\\\Desktop" D:\\Games\\a', 'local paths are not shares');
+});
+test('B: scrub removes the account in a URL', () => {
+  const { scrub } = require('../services/diagnostics.cjs');
+  for (const [raw, kept] of [['smb://bob:pw@host/share', 'smb://<user>@host/share'], ['https://alice:pw@host.example.com/a', 'https://<user>@host.example.com/a']]) {
+    const out = scrub(raw, { user: '', profile: '', names: [] });
+    assert.equal(out, kept);
+  }
+});
+test('B: scrub removes pwd, key, session, uid and access_key query parameters', () => {
+  const { scrub } = require('../services/diagnostics.cjs');
+  for (const name of ['pwd', 'key', 'session', 'uid', 'access_key']) {
+    const out = scrub(`https://pan.example.com/s/1x?a=1&${name}=v9z&b=2`, { user: '', profile: '', names: [] });
+    assert.equal(out, `https://pan.example.com/s/1x?a=1&${name}=<secret>&b=2`, name);
+  }
+  assert.equal(scrub('提取码 ab12 访问码：Zx9q', { user: '', profile: '', names: [] }), '提取码 <secret> 访问码：<secret>');
+  assert.equal(scrub('密码错误', { user: '', profile: '', names: [] }), '密码错误', 'words stay');
+});
+test('B: secret values of any length are removed', () => {
+  const { scrub } = require('../services/diagnostics.cjs');
+  for (const [raw, kept] of [['token=abc', 'token=<secret>'], ['password: x1', 'password: <secret>'], ['?sig=ab', '?sig=<secret>'], ['cookie=s', 'cookie=<secret>']])
+    assert.equal(scrub(raw, { user: '', profile: '', names: [] }), kept);
+});
+
+test('C: only a public download site game-acquire knows, or a protocol, is named; anything else is private', () => {
+  const Y = yui();
+  for (const [raw, kept] of [['http://bob-pc:5005/files', 'private'], ['bob-pc', 'private'], ['https://mynas.myds.me/dav', 'private'], ['192.168.1.5', 'private'], ['https://alice:pw@nas.example.org', 'private'],
+    ['https://evilshinnku.com/x', 'private'], ['https://zd.shinnku.top/file/a.7z', 'zd.shinnku.top'], ['www.shinnku.com', 'shinnku.com'], ['smb', 'smb'], ['webdav', 'webdav']])
+    assert.equal(Y.site(raw), kept, raw);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yui-site-'));
+  try { assert.equal(Y.downloadFailure(root, { reasonCode: 'network', stage: 'downloading', site: 'http://bob-pc:5005' }).site, 'private'); } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('D: the bridge scrubs the note before the upload and sends the contact apart', async t => {
+  const root = fresh(t);
+  process.env.MEGULIT_ROOT = root; t.after(() => { delete process.env.MEGULIT_ROOT; });
+  const dir = path.join(root, 'data/diagnostics'); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'MeguLit-diag-all-1.zip'); fs.writeFileSync(file, 'PK');
+  const up = require('../services/diagnostics-upload.cjs'), seen = [];
+  t.mock.method(up, 'upload', async (zip, meta) => { seen.push(meta); return { state: 'uploaded', issueUrl: 'https://github.com/o/r/issues/1', id: 'x' }; });
+  const { dispatch } = require('../services/bridge.cjs');
+  const user = process.env.USERNAME || os.userInfo().username;
+  const note = `卡在 C:\\Users\\${user}\\Games\\x 和 \\\\NAS-HOME\\share smb://bob:pw@nas QQ 12345678`;
+  await dispatch({ action: 'diagnostics_upload', path: file, meta: { version: '9.9.9', game: { title: 'Example' }, note, contact: 'QQ 12345678' } });
+  assert.equal(seen.length, 1);
+  for (const secret of [`\\Users\\${user}\\`, 'NAS-HOME', 'bob:pw', '12345678']) assert.ok(!seen[0].note.includes(secret), secret + ': ' + seen[0].note);
+  assert.equal(seen[0].contact, 'QQ 12345678', 'the contact goes to the relay in its own field');
+  const { texts } = await dispatch({ action: 'feedback_scrub', texts: [note] });
+  assert.equal(texts[0], seen[0].note, 'the preview shows the very text the upload sends');
+  assert.equal(up.requestMeta(Buffer.from('PK'), { contact: 'QQ 1' }).contact, 'QQ 1');
+});
+test('D: the relay keeps the contact out of the public issue', async () => {
+  const { validateMeta, issueBody } = await import('../relay/src/validate.js');
+  const { feedbackIssue } = await import('../relay/src/feedback.js');
+  const meta = validateMeta({ version: '1.4.40', game: { title: 'x' }, note: 'n', contact: 'QQ 12345678' });
+  assert.equal(meta.value.contact, 'QQ 12345678', 'kept for the maintainers (D1 diagnostics.contact)');
+  assert.doesNotMatch(issueBody(meta.value, 'https://relay.invalid/d', 30), /12345678/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../relay/src/worker.js'), 'utf8'), /INSERT INTO diagnostics\([^)]*contact\)/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../relay/migrations/0049_diagnostics_contact.sql'), 'utf8'), /ALTER TABLE diagnostics ADD COLUMN contact/);
+  assert.doesNotMatch(feedbackIssue({ kind: 'feedback', text: 'x', contact: 'QQ 12345678', lang: 'zh', page: 'app/1.4.40' }).body, /12345678/, 'the text-only report from the app too');
+});
+
+test('E: a 429 or 5xx ends the round; Yui has its own relay quota', async t => {
+  for (const status of [429, 503]) {
+    const root = fresh(t), Y = yui(), now = Date.now();
+    grant(root, now - 60000);
+    Y.record(root, { type: 'game-crashed', previous: 'launch-window-wait', ms: 10, reasonCode: 'A' }, { now: now - 3000 });
+    Y.record(root, { type: 'game-no-text', previous: 'game-running', ms: 70000, reasonCode: 'B' }, { now: now - 2000 });
+    Y.record(root, { type: 'download-network', previous: 'download-downloading', ms: 5, reasonCode: 'network' }, { now: now - 1000 });
+    let requests = 0;
+    await Y.flush(root, { urls: ['https://relay.invalid/api/yui', 'https://relay2.invalid/api/yui'], now, fetcher: async () => { requests++; return { ok: false, status, json: async () => ({ ok: false, error: 'RATE_LIMITED' }) }; } });
+    assert.equal(requests, 1, status + ': one request, then the round stops');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'logs/yui-outbox.json'), 'utf8')).pending.length, 3, 'nothing is lost');
+  }
+  const { yuiPost } = await import('../relay/src/yui.js'), kinds = [];
+  await yuiPost({}, {}, { readJSON: async () => ({ error: 'X' }), fail: () => false, json: v => v, hit: async (env, kind) => { kinds.push(kind); return true; } }, 'ip', new Date());
+  assert.deepEqual(kinds, ['yui'], 'not the logs upload\'s diag bucket');
+  assert.match(fs.readFileSync(path.join(__dirname, '../relay/src/worker.js'), 'utf8'), /\byui:\[\d+,3600\]/);
 });

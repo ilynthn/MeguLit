@@ -22,7 +22,8 @@ export function group(stage,previous){
  return stage+':'+(faults.has(previous)?'after-fault':PHASE[previous]||'other');
 }
 export async function yuiPost(request,env,{readJSON,fail,json,hit},ip,now){
- if(!await hit(env,'diag',ip,now.getTime()))return fail('RATE_LIMITED',429);
+ /* its own bucket (worker.js RATE.yui): a burst of failure reports never uses up the logs upload's 'diag' quota */
+ if(!await hit(env,'yui',ip,now.getTime()))return fail('RATE_LIMITED',429);
  const {value:v,error}=await readJSON(request,512);
  if(error||!v||Object.keys(v).length!==4||typeof v.id!=='string'||!/^[a-f0-9]{64}$/.test(v.id)||!faults.has(v.stage)||!stages.has(v.previous)||!Number.isSafeInteger(v.ms)||v.ms<0||v.ms>86400000)return fail('INVALID_REPORT',400);
  await env.DB.prepare('INSERT INTO yui_events(id,stage,previous,ms,grp) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(v.id,v.stage,v.previous,v.ms,group(v.stage,v.previous)).run();

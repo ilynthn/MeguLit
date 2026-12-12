@@ -14,7 +14,8 @@
      X-MeguLit-Version: <version>
      parts:
        meta  application/json  {"schema":1,"app":"MeguLit","version":"1.2.8d","game":{"id","title","engine"},
-                                "os":"10.0.26100","size":12345,"sha256":"<hex of the zip>","createdAt":"<ISO>","note":"<user text>"}
+                                "os":"10.0.26100","size":12345,"sha256":"<hex of the zip>","createdAt":"<ISO>","note":"<user text>",
+                                "contact":"<QQ or e-mail, for the maintainers only: the relay keeps it out of the issue>"}
        file  application/zip   MeguLit-diag-<game>-<stamp>.zip   (≤ 10 MB)
    Response 200/201 JSON: {"ok":true,"issueUrl":"https://github.com/<owner>/<repo>/issues/<n>","id":"<relay id>"}
    Errors: any non-2xx, or {"ok":false,"error":"<CODE>"}; 413 means too large, 429 rate limited.
@@ -33,7 +34,7 @@ function config(root){
  return {endpoint:list[0]||'',endpoints:list,token};
 }
 function requestMeta(buffer,meta={}){
- return {schema:1,app:'MeguLit',version:String(meta.version||''),game:{id:String(meta.game?.id||''),title:String(meta.game?.title||'').slice(0,200),engine:String(meta.game?.engine||'')},os:String(meta.os||require('node:os').release()),size:buffer.length,sha256:crypto.createHash('sha256').update(buffer).digest('hex'),createdAt:new Date().toISOString(),note:String(meta.note||'').slice(0,2000)};
+ return {schema:1,app:'MeguLit',version:String(meta.version||''),game:{id:String(meta.game?.id||''),title:String(meta.game?.title||'').slice(0,200),engine:String(meta.game?.engine||'')},os:String(meta.os||require('node:os').release()),size:buffer.length,sha256:crypto.createHash('sha256').update(buffer).digest('hex'),createdAt:new Date().toISOString(),note:String(meta.note||'').slice(0,2000),contact:String(meta.contact||'').slice(0,120)};
 }
 async function upload(zipPath,meta={},{root=meta.root,fetcher=globalThis.fetch}={}){
  const {endpoints,token}=config(root||path.resolve(__dirname,'..'));

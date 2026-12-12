@@ -634,8 +634,10 @@ async function dispatch(request,runtime=null) {
       case 'yui_consent':return require('./yui.cjs').status(root); /* 2026-12-12 {enabled, choice: default|on|off, latest fault} */
       case 'feedback_context':return require('./feedback.cjs').context(root,db,{current:runtime?.reader?.gameId||null});
       case 'yui_consent_set':return require('./yui.cjs').setEnabled(root,request.enabled);
-      case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:String(request.text||''),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
-      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:m.game,note:m.note},{root});}
+      /* the feedback window's preview: the very strings it then sends, scrubbed the same way as the upload below */
+      case 'feedback_scrub':{const {scrub}=require('./diagnostics.cjs');return {texts:(Array.isArray(request.texts)?request.texts:[]).slice(0,8).map(t=>scrub(String(t??'').slice(0,2000)))};}
+      case 'feedback_send':return require('./feedback.cjs').send(root,{kind:String(request.kind||''),text:require('./diagnostics.cjs').scrub(String(request.text||'')),contact:String(request.contact||''),lang:String(request.lang||'zh'),version:String(request.version||'')}); /* E394 in-app feedback through the relay */
+      case 'diagnostics_upload':{const file=require('./diagnostics.cjs').ownPackage(root,request.path),m=request.meta||{};/* the note (reason, game, Yui's fault line) is scrubbed here too, whatever the page sent; the contact goes in its own field, which the relay keeps out of the public issue */return require('./diagnostics-upload.cjs').upload(file,{version:m.version,game:m.game,note:require('./diagnostics.cjs').scrub(String(m.note||'')),contact:String(m.contact||'').slice(0,120)},{root});}
       /* 2026-11-15 学习 › 词典 「加入 Anki」: the in-game card path (reader v4 'anki') with a dictionary entry and no game context */
       case 'dictionary_anki':{if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');const word=String(request.word||'').trim().slice(0,40);if(!word)throw Error('WORD_NOT_FOUND');
         const reader=runtime.reader??=new(require('./reader.cjs').Reader)(runtime);
