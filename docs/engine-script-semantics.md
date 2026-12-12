@@ -41,7 +41,7 @@
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|✓|△|✓|✓|—|✓|PS2A 的 2152 文本窗、2153 等待、2136 历史、2212/2217 按钮与调用点 403 分派，cmvs-runtime 和 ハピメア（幸福噩梦）体验版。固定 215d/2143/2146/214f 矩形、字号、色与光标只验证夹具，PSS0 限原有名文声|
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
 |YU-RIS `yuris`|✓|△|△|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|YSTB · WORD、RETURNCODE、GOSUB 参数 22 与选项槽、注音，yuris-runtime（YPF）|
-|`malie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|EXEC · MALIE_NAME、_ms_message、07 06、语音与注音控制、FrameLayer_SendMessage，malie-runtime|
+|`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
 |`qlie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|姓名行、音轨/姓名/正文三元组、rb、n 和选择命令，qlie-runtime 和 qlie.rs 单测|
 |`nexas`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|4006f/10071、@v、@r、@n、30066/40067，nexas-runtime 和 nexas.rs 单测|
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|

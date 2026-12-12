@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Malie EXEC scenario calls and UTF-16 message controls.
-use crate::model::{Choice, ChoiceOption, Kind, Line, RubySpan, Script};
-use std::collections::HashMap;
+use crate::model::{Choice, ChoiceOption, Control, Kind, Line, MessageWindow, RubySpan, Script, VoiceTrack};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
@@ -84,8 +84,53 @@ impl<'a> Exec<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Instruction { pc:u32, arg:u32, op:u8, arity:Option<u8> }
+
+fn instructions(exec:&Exec)->Option<Vec<Instruction>> {
+    let mut code=Reader(exec.code.get(exec.start..exec.end)?);
+    let mut program=Vec::new();
+    while !code.0.is_empty() {
+        let pc=exec.end-code.0.len();
+        let op=code.take(1)?[0];
+        let arg=match op {
+            0..=3 | 8 | 12 | 13 | 45 | 49=>code.word()? as u32,
+            4 | 9 | 17 | 51=>code.take(1)?[0] as u32,
+            10=>u16::from_le_bytes(code.take(2)?.try_into().ok()?) as u32,
+            5..=7 | 11 | 14..=16 | 18..=44 | 46..=48 | 50=>0,
+            _=>return None,
+        };
+        let arity=if matches!(op,3|4) {Some(code.take(1)?[0])} else {None};
+        program.push(Instruction{pc:pc as u32,arg,op,arity});
+    }
+    Some(program)
+}
+
+// System_GetResult -> register. Each arm compares the same register to an
+// option index, skips the arm on JZ, then jumps via a one-instruction stub.
+// Unresolved entries never change the label order or the menu's partial flag.
+fn dispatch(program:&[Instruction], start:usize, count:usize)->Option<Vec<u32>> {
+    let [reg,save,pop,tail @ ..]=program.get(start..)? else {return None};
+    if (reg.op,save.op,pop.op)!=(13,7,14) {return None;}
+    let arms=tail.get(..count.checked_mul(7)?)?;
+    let end=tail.get(arms.len())?.pc;
+    let mut destinations=vec![None;count];
+    for (i,arm) in arms.chunks_exact(7).enumerate() {
+        let [slot,load,index,eq,skip,enter,jump]=arm else {return None};
+        if slot.op!=13 || slot.arg!=reg.arg || load.op!=6 || !matches!(index.op,8|13|15|17)
+            || eq.op!=37 || skip.op!=2 || skip.arg!=tail.get((i+1)*7)?.pc
+            || enter.op!=0 || enter.arg!=jump.pc || jump.op!=0
+            || (reg.pc..end).contains(&jump.arg)
+            || program.binary_search_by_key(&jump.arg,|ins|ins.pc).is_err() {return None;}
+        let target=destinations.get_mut(index.arg as usize)?;
+        if target.replace(jump.arg).is_some() {return None;}
+    }
+    destinations.into_iter().collect()
+}
+
 fn click(raw: &str) -> Option<Line> {
     let mut line = Line::default();
+    let mut voices=HashSet::new();
     let mut units = 0;
     let normalized;
     let raw = if raw.contains("\r\n") {
@@ -108,6 +153,11 @@ fn click(raw: &str) -> Option<Line> {
                 }
                 '\x08' => {
                     let (voice, rest) = chars.as_str().split_once('\0')?;
+                    // The live reader used the last voice. Keep that projection;
+                    // retain distinct tracks in the same click for offline reads.
+                    if !voice.is_empty() && voices.insert(voice) {
+                        line.voice_tracks.push(VoiceTrack{voice:voice.into(),channel:None,voice_owner:None});
+                    }
                     line.voice = Some(voice.into());
                     chars = rest.chars();
                 }
@@ -119,6 +169,7 @@ fn click(raw: &str) -> Option<Line> {
             units += c.len_utf16();
         } else { return None; }
     }
+    if line.voice_tracks.len()<2 {line.voice_tracks.clear();}
     (!line.text.trim().is_empty()).then_some(line)
 }
 
@@ -158,30 +209,125 @@ fn menu_call(args: &[Value], exec: &Exec, menu: &mut Option<Menu>) {
     }
 }
 
+// The tag() call receives a single literal tag. Do not treat this grammar as
+// message markup, or leak user-dependent settings into a later frame.
+fn attributes(mut text:&str)->Option<HashMap<&str,&str>> {
+    let mut fields=HashMap::new();
+    while !text.trim().is_empty() {
+        let (key,value)=text.trim_start().split_once('=')?;
+        let value=value.trim_start();
+        let quote=value.chars().next()?;
+        if !matches!(quote,'\''|'"') {return None;}
+        let (value,tail)=value[1..].split_once(quote)?;
+        if fields.insert(key.trim_end(),value).is_some() {return None;}
+        text=tail;
+    }
+    Some(fields)
+}
+
+#[derive(Default)]
+struct Presentation {
+    window:MessageWindow, size:Option<u32>, color:Option<String>,
+    novel_tag:bool, enable:Option<bool>, pending:VecDeque<Option<usize>>, active:Option<usize>,
+}
+
+impl Presentation {
+    fn tag(&mut self, tag:&str) {
+        let Some(body)=tag.trim().strip_prefix('<').and_then(|s|s.strip_suffix('>')) else {return;};
+        let Some((name,text))=body.trim_end_matches('/').split_once(char::is_whitespace) else {return;};
+        if !matches!(name,"message"|"msgframe") {return;}
+        let Some(attrs)=attributes(text) else {
+            if name=="message" {self.color=None;} else {self.window=MessageWindow::default();self.size=None;}
+            return;
+        };
+        if name=="message" {
+            if let Some(&value)=attrs.get("color") {
+                self.color=match value {
+                    "red"=>Some("#ff0000".into()),"white"=>Some("#ffffff".into()),_=>None,
+                };
+            }
+            return;
+        }
+        if attrs.contains_key("src") || attrs.contains_key("type") {
+            self.window=MessageWindow::default();
+            self.window.id=attrs.get("src").filter(|v|!v.is_empty()).map(|v|(*v).into());
+            self.window.kind=match attrs.get("type").copied() {
+                Some("novel")=>Some("nvl".into()),Some("normal")=>Some("adv".into()),_=>None,
+            };
+            self.size=None;
+        }
+        if let Some(&dir)=attrs.get("dir") {
+            self.window.vertical=match dir {"horizontal"=>Some(false),"vertical"=>Some(true),_=>None};
+        }
+        if let Some(n)=attrs.get("fontsize") {self.size=n.parse().ok().filter(|&v|v>0);}
+    }
+
+    fn output(&mut self,script:&mut Script) {
+        self.active=self.pending.pop_front().flatten();
+        let Some(i)=self.active else {return;};
+        let row=&mut script.lines[i];
+        if self.window!=MessageWindow::default() {row.window=Some(self.window.clone());}
+        row.size=self.size;
+        row.color=self.color.clone();
+    }
+
+    fn control(&mut self,script:&mut Script,kind:&str) {
+        let Some(i)=self.active else {return;};
+        let row=&mut script.lines[i];
+        let end=row.text.encode_utf16().count();
+        // A click separator in the message pool and _ms_pause can denote the same wait.
+        if !row.controls.iter().any(|c|c.at==end && c.kind==kind) {
+            row.controls.push(Control::new(end,kind));
+        }
+    }
+
+    fn reset_message(&mut self) {
+        self.pending.clear();
+        self.active=None;
+    }
+}
+
 pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
     let exec = Exec::read(bytes)?;
-    let mut code = Reader(exec.code.get(exec.start..exec.end)?);
+    let program=instructions(&exec)?;
+    let joins:HashSet<_>=program.iter().filter(|ins|ins.op<=2).map(|ins|ins.arg).collect();
+    let mut view=Presentation::default();
     let mut script = Script { name:name.into(),active:true,..Default::default() };
     let mut args = Vec::new();
     let mut speaker = None;
     let mut menu = None;
-    while !code.0.is_empty() {
-        let pc = exec.end - code.0.len();
-        let op = *code.take(1)?.first()?;
-        let arg = match op {
-            0..=3 | 8 | 12 | 13 | 45 | 49 => code.word()?,
-            4 | 9 | 17 | 51 => code.take(1)?[0] as usize,
-            10 => u16::from_le_bytes(code.take(2)?.try_into().ok()?) as usize,
-            5..=7 | 11 | 14..=16 | 18..=44 | 46..=48 | 50 => 0,
-            _ => return None,
-        };
+    for (i,ins) in program.iter().enumerate() {
+        let (op,pc,arg)=(ins.op,ins.pc,ins.arg as usize);
+        if joins.contains(&pc) {view=Presentation::default();}
         match op {
             3 | 4 | 45 => {
-                if op != 45 { code.take(1)?; } // Encoded call arity.
                 let last = args.last().copied().unwrap_or(Value::Unknown);
+                let arity=|n|ins.arity.is_none_or(|count|count==n);
                 match exec.functions.get(&arg).map(String::as_str) {
                     Some("MALIE_NAME") => speaker = last.string(&exec).filter(|n| !n.is_empty()),
+                    Some("tag") => {
+                        if let Some(tag)=last.string(&exec).filter(|_|arity(1)) {view.tag(&tag);}
+                        else {view=Presentation::default();}
+                    }
+                    Some("MALIE_TAG_BEGIN") => {
+                        view.novel_tag=arity(1) && last.string(&exec).as_deref()==Some("novel");
+                        view.enable=None;
+                    }
+                    Some("MALIE_TAG_PARAM") if view.novel_tag && arity(2) => {
+                        if let [value,key]=args.as_slice() {
+                            if key.string(&exec).as_deref()==Some("enable") {
+                                view.enable=value.string(&exec).and_then(|s|s.parse().ok());
+                            }
+                        }
+                    }
+                    Some("MALIE_TAG_END") if view.novel_tag => {
+                        view.window.kind=(view.enable==Some(true)).then(||"nvl".into());
+                        view.novel_tag=false;
+                    }
+                    Some("MALIE_FONTSIZE")=>view.size=None,
+                    Some("MALIE_FONTCOLOR")=>view.color=None,
                     Some("_ms_message") => {
+                        view.reset_message();
                         let who = speaker.take();
                         if let Some(raw) = last.number().and_then(|i| exec.message(i)) {
                             let mut parts=raw.split("\x07\x06").enumerate().peekable();
@@ -194,10 +340,19 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                                     if parts.peek().is_some() {
                                         line.controls.push(crate::model::Control::new(line.text.encode_utf16().count(), "wait"));
                                     }
+                                    view.pending.push_back(Some(script.lines.len()));
                                     script.lines.push(line);
-                                }
+                                } else {view.pending.push_back(None);}
                             }
                         }
+                    }
+                    Some("_ms_out") if arity(0)=>view.output(&mut script),
+                    Some("_ms_pause") if arity(0)=>{view.control(&mut script,"wait");view.active=None;}
+                    Some("_ms_page") if arity(0)=>view.control(&mut script,"page"),
+                    Some("_ms_clear")=>{
+                        if arity(0) {view.control(&mut script,"clear");}
+                        view.reset_message();
+                        speaker=None;
                     }
                     Some("out_debug") => {
                         if let Some(text) = last.string(&exec) {
@@ -207,12 +362,21 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                     }
                     Some("FrameLayer_SendMessage") => menu_call(&args,&exec,&mut menu),
                     Some("System_GetResult") => {
-                        if let Some(group) = menu.take().filter(|g| g.ready && !g.options.is_empty()) {
+                        if let Some(mut group) = menu.take().filter(|g| g.ready && !g.options.is_empty()) {
+                            if !group.partial && arity(0) {
+                                if let Some(targets)=dispatch(&program,i+1,group.options.len()) {
+                                    for (option,dest) in group.options.iter_mut().zip(targets) {
+                                        option.target=Some(format!("{name}#{dest:x}"));
+                                        option.target_kind=Some("byte");
+                                    }
+                                }
+                            }
                             script.choices.push(Choice {id:format!("{name}#{pc:x}"),after:script.lines.len() as i64-1,
                                 options:group.options,partial:group.partial});
                         }
                     }
-                    Some("_ms_clear" | "MALIE_LABLE" | "MALIE_NAME_NUM") => speaker = None,
+                    Some("MALIE_LABLE")=>{view=Presentation::default();speaker=None;}
+                    Some("MALIE_NAME_NUM")=>speaker=None,
                     _ => {}
                 }
                 args.clear();
@@ -228,7 +392,7 @@ pub fn scene(name: &str, bytes: &[u8]) -> Option<Script> {
                 });
                 args.push(value.map(Value::Number).unwrap_or(Value::Unknown));
             }
-            0..=2 | 51 => { speaker = None; menu = None; args.clear(); }
+            0..=2 | 51 => { view=Presentation::default(); speaker = None; menu = None; args.clear(); }
             _ => args.clear(),
         }
     }

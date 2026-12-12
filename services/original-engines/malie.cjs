@@ -119,5 +119,13 @@ function scenes(dir){const out=new Map();
 const engine={id:'malie',hint:'data*.dat / *.lib（exec）',scenes,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:/^exec(\.dat|\.bin)?$/i,subs:['','data','data/system']})],parse:b=>{try{return parse(b);}catch{return {lines:[],anchors:[]};}},test:n=>/^exec(\.dat|\.bin)?$/i.test(n)};
 const bridge=require('./rust-reader.cjs');
 const semanticSources=(dir,root)=>[bridge.executable(root),...scenes(dir).map(scene=>scene.source)];
-const semanticScenes=(dir,root)=>bridge.framed(root,'malie',scenes(dir));
+function semanticScenes(dir,root,options){
+ const model=bridge.framed(root,'malie',scenes(dir));
+ // Existing hook playback uses the last voice in a click. Offline there is no
+ // distinguished main track when the message lists several different voices.
+ if(!options?.live)for(const scene of model)for(const row of scene.records){
+  if(row.voiceTracks?.length>1)delete row.voice;
+ }
+ return model;
+}
 module.exports={semanticSources,semanticScenes,engine,parse,messages,clean,list,read,index,probe,schemes,camellia,cfi,readDec};
