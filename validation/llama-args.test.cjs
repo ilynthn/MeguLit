@@ -79,7 +79,11 @@ test('a start that failed is not tried first again for a while; the game being o
 });
 
 test('the settings panel says how the server runs, and when it had to fall back',async()=>{
- const src=fs.readFileSync(path.join(__dirname,'..','web','translation-settings.js'),'utf8');
- assert.match(src,/function placementLine\(runtime\)/);
- for(const word of ['全部放在显卡上','entirely on the graphics card','すべてグラフィックカード','按较小的设置启动','started with less','小さい設定で起動'])assert.ok(src.includes(word),word);
+ /* the line under the built-in runtime (web/local-model-picker.js), from the placement core/local-llm.cjs reports */
+ const tmp=fs.mkdtempSync(path.join(root,'picker-')),file=path.join(tmp,'picker.mjs');fs.copyFileSync(path.join(__dirname,'..','web','local-model-picker.js'),file);
+ const {COPY}=await import(require('node:url').pathToFileURL(file).href);
+ assert.equal(COPY.zh.placement({ngl:99,layers:48},'8k',false),'运行方式：全部放在显卡上，窗口 8k');
+ assert.equal(COPY.zh.placement({ngl:30,layers:48},'4k',true),'运行方式：显卡放 30/48 层，其余放内存，窗口 4k（显存或内存不够，按较小的设置启动）');
+ assert.equal(COPY.en.placement({ngl:0},'4k',true),'Running CPU only, 4k window (not enough memory for the first choice; started with less)');
+ assert.equal(COPY.ja.placement({ngl:99},'8k',false),'実行方法：すべてグラフィックカード、コンテキスト長 8k');
 });

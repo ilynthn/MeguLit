@@ -190,7 +190,13 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     if(target){const who=await llm.owner(target);
      if(who==='megulit')return {managed:true,running:true,loaded:llm.status().model,models:[],reachable:true};
      if(who==='none')return {managed:process.platform!=='darwin',running:false,loaded:'',models:[],reachable:false};}
-    return {managed:false,...await require('../core/local-models.cjs').list(globalThis.fetch,{provider,baseUrl})};}
+    /* 2026-12-12 the picker's second step: whether the runtime is installed, and which of its models are made for Japanese to Chinese
+       (the prompt format each takes, core/local-model-catalog.cjs) and fit this computer (from their file sizes, when it gives them) */
+    const local=require('../core/local-models.cjs'),found=await local.list(globalThis.fetch,{provider,baseUrl}),catalog=require('../core/local-model-catalog.cjs');
+    const templates=Object.fromEntries((found.models||[]).map(name=>[name,catalog.templateFor(name)]).filter(([,t])=>t));let fits={};
+    if(found.sizes)try{const advisor=require('../core/hardware-advisor.cjs'),room=advisor.available(await advisor.detect({root:this.root}),{gameRunning:!!this.reader?.gamePid});
+     fits=Object.fromEntries(Object.entries(found.sizes).map(([name,mb])=>[name,advisor.fitBySize(mb,room)]));}catch{}
+    return {managed:false,installed:local.installedApp(provider),...found,templates,fits};}
    /* 2026-11-29 which local model this computer can run, and how (core/hardware-advisor.cjs): read on this computer only, for the
       settings page's model picker. The downloaded models' own GGUF headers and sizes replace the built-in guesses. */
    case 'model_advice':{const advisor=require('../core/hardware-advisor.cjs'),store=this.models(),installed=store.status().models.filter(m=>m.installed),shapes={},sizesMB={};
