@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-13",
+  "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增外部网站/NAS/网盘入口和统一下载面板，缺日文可一键获取；书架统一书源和漫画搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
+  "text_en": "1.4.40: the game library groups series into collections with better engine detection; new external site/NAS/cloud entry and one download panel, missing Japanese data fetched in one click; one search for book sources and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；外部サイト/NAS/クラウドの入口と統一ダウンロードパネルを追加、日本語データがなければワンクリックで取得；本棚の書籍ソースと漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+ },
+ {
   "date": "2026-12-11",
   "text": "1.4.39：全屏游戏里 Alt+T 的提示词、密钥等输入框能打字了；新手引导在高缩放屏幕上不再卡住；大模型翻译时角色名按档案固定译法；游戏详情页可直接打开各引擎的名字牌、选项、回想原位显示；同作品不同发行版不再串用设置。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.39: fields in Alt+T (custom prompt, API key) can be typed into over full-screen games; the first-run tour no longer gets stuck on high-DPI screens; character names keep the profile translation with language models; the game detail page turns on in-place name plates, choices and backlog per engine; releases of the same title no longer share settings. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

@@ -3361,7 +3361,7 @@ dependencies = [
 
 [[package]]
 name = "megulit"
-version = "1.4.39"
+version = "1.4.40"
 dependencies = [
  "log",
  "serde",
