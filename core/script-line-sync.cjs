@@ -10,6 +10,16 @@ const accepts = (row, choice, selectedBody) => row
   ? isBody(row) || (choice && row.kind === 'choice')
   : selectedBody;
 
+// Ranges are measured against the displayed UTF-16 text. A zero-width
+// name immediately before a ruby moves the start, but one after it must
+// not extend the end. The cached row always retains its script offsets.
+function reproject(row,text,project) {
+  const ranges = spans => spans.map(s=>({...s,start:project(s.start,true),end:project(s.end,false)})).filter(s=>s.end>s.start);
+  return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)}),
+    ...(row.effects && {effects:ranges(row.effects)}),
+    ...(row.controls && {controls:row.controls.map(({beforeRef,...c})=>({...c,at:project(c.at,!beforeRef)}))})};
+}
+
 // Keep a sequence of literal alternatives. Independent conditions need space
 // proportional to the script, even when they allow many combinations at runtime.
 function conditional(row) {
@@ -48,10 +58,7 @@ function conditional(row) {
       }
       return offset+delta;
     }
-    const ranges = spans => spans.map(s=>({...s,start:project(s.start),end:project(s.end)})).filter(s=>s.end>s.start);
-    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)}),
-      ...(row.effects && {effects:ranges(row.effects)}),
-      ...(row.controls && {controls:row.controls.map(c=>({...c,at:project(c.at)}))})};
+    return reproject(row,text,project);
   };
 }
 
@@ -65,10 +72,11 @@ function referenced(row) {
     prev=ref.end;
   }
   parts.push(key(row.text.slice(prev)));
-  return observed=>{
+  return (observed,source)=>{
     if(!observed.startsWith(parts[0])||!observed.endsWith(parts.at(-1))||!parts.some(Boolean))return null;
     let at=parts[0].length;
     const refs=[],values=new Map();
+    let text='',from=0,offsets;
     for(const [i,{ref}] of row.refs.entries()){
       const tail=parts[i+1];
       const end=i===row.refs.length-1?observed.length-tail.length:tail?observed.indexOf(tail,at+1):-1;
@@ -76,10 +84,32 @@ function referenced(row) {
       const value=observed.slice(at,end);
       if(values.has(ref)&&values.get(ref)!==value)return null;
       values.set(ref,value);
-      refs.push({start:at,end,ref});
+      const slot=row.refs[i];
+      text+=row.text.slice(from,slot.start);
+      from=slot.end;
+      const start=text.length;
+      // Lookup ignores whitespace. Preserve internal spaces of observed
+      // names as well as authored line breaks outside the substitution.
+      if(source!==observed){
+        if(!offsets){
+          source=String(source).normalize('NFC');
+          offsets=[];
+          for(let j=0;j<source.length;j++)if(!/\s/u.test(source[j]))offsets.push(j);
+        }
+        text+=source.slice(offsets[at],offsets[end-1]+1);
+      }else text+=value;
+      refs.push({start,end:text.length,ref});
       at=end+tail.length;
     }
-    return {...row,text:observed,refs};
+    function project(offset,right){
+      let delta=0;
+      for(const [i,slot] of row.refs.entries()){
+        if(offset<slot.start||(!right&&offset===slot.start))break;
+        delta=refs[i].end-slot.end;
+      }
+      return offset+delta;
+    }
+    return {...reproject(row,text+row.text.slice(from),project),refs};
   };
 }
 
@@ -103,7 +133,7 @@ class ScriptLineSync {
         if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         if (row.refs?.length) {
-          if (isBody(row)) this.conditionals.push({match:referenced(row),position:start+row.index});
+          if (isBody(row) || row.kind==='template') this.conditionals.push({match:referenced(row),position:start+row.index});
           continue;
         }
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
@@ -150,15 +180,16 @@ class ScriptLineSync {
     const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];
     const literal = next(preferBody ? exact?.filter(c => isBody(c.row)) : exact);
     if (literal) return literal;
-    let first = null;
+    let first = null, nonBody = null;
     for (const candidate of this.conditionals) {
-      const row = candidate.match(observed);
-      if (!row || (preferBody && !isBody(row))) continue;
+      const row = candidate.match(observed,text);
+      if (!row) continue;
       const hit = {row,position:candidate.position};
+      if (preferBody && !isBody(row)) { nonBody ||= hit; continue; }
       if (hit.position >= this.position) return hit;
       first ||= hit;
     }
-    return first || next(exact) || this.comments.get(observed) || null;
+    return first || next(exact) || nonBody || this.comments.get(observed) || null;
   }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
@@ -167,7 +198,10 @@ class ScriptLineSync {
   }
   observe(text, preferBody = false) {
     const hit = this.find(text, preferBody);
-    if (isBody(hit?.row)) this.partialAnchor = this.position = hit.position;
+    if (isBody(hit?.row)) {
+      this.partialAnchor = this.position = hit.position;
+      this.currentRow = hit.row;
+    }
     return hit?.row;
   }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
@@ -181,7 +215,7 @@ class ScriptLineSync {
     const unit = g => shown(g).map(o=>key(o.text)).join('');
     const only = groups.filter(g=>{const u=unit(g);return !!u && page.length%u.length===0 && page===u.repeat(page.length/u.length);});
     if (only.length && only.every(g=>unit(g)===unit(only[0]))) {const g=only.find(x=>x.after===this.position)||only[0];return {...g,options:shown(g)};}
-    const row = this.rows[this.position];
+    const row = this.currentRow || this.rows[this.position];
     if (!isBody(row)) return null;
     const after = groups.filter(g=>g.after===this.position);
     if (after.length !== 1) return null;
@@ -228,12 +262,13 @@ class ScriptLineSync {
 }
 // Materialize missing facts only for the selected record. Keep the cached model
 // sparse and never feed the unknown sentinel into the legacy rendering fields.
-function scriptFields(row) {
+function scriptFields(row,gameRead) {
   if (!row) return null;
   const fields = {};
   for (const key of ['id','text','kind','speaker','speakerId','speakerRef','voice','voiceOwner',
     'colors','color','effects','ruby','readings','layout','window','page','pageControl',
     'target','targetKind','choiceGroup','read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
+  if (typeof gameRead === 'boolean') fields.read = gameRead;
   if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
   fields.size = row.size ?? row.layout?.size ?? 'unknown';
   fields.align = row.align ?? row.layout?.align ?? 'unknown';

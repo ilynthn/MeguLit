@@ -144,6 +144,7 @@ test('DDP3 wide names, quoted narration and runtime speaker references survive t
  const [m]=reader('ddsystem').semanticScenes?.(dir)||[];
  assert.equal(m?.name,'物語の一章');
  assert.equal(m.records[0].text,'『朝の光』');
+ assert.deepEqual(m.records[0].controls,[{at:3,type:'break'}]);
  assert.equal(m.records[1].kind,'dialogue');
  assert.equal(m.records[1].speakerRef,'hero');
  assert.equal(m.records[1].speaker,undefined);
@@ -263,4 +264,16 @@ test('Twine SugarCube separates display title and menu from passages and preserv
  assert.deepEqual(m.records.map(r=>r.text),['空は青い。','海へ','山へ','家へ']);
  assert.equal(m.choices[0].after,0);
  assert.deepEqual(m.choices[0].options.map(o=>o.target),['Sea','Hill','Home']);
+});
+
+test('DDSystem keeps breaks on the authored side of a substituted name',t=>{
+ const {buf}=wide({firstText:'\\n朝\\n\\s[_sg040]\\nです。'});
+ const dir=game(t);
+ fs.writeFileSync(path.join(dir,'story.dat'),ddp2([{data:buf,pack:true}]));
+ const [model]=reader('ddsystem').semanticScenes?.(dir)||[];
+ assert.ok(model,'missing message record');
+ const sync=new (require('../core/script-line-sync.cjs').ScriptLineSync)([model]);
+ const row=sync.observe('朝水城春です。');
+ assert.deepEqual(row?.controls,[{at:1,type:'break'},{at:4,type:'break'}]);
+ assert.equal(row.text,'朝水城春です。');
 });

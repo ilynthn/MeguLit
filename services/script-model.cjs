@@ -10,7 +10,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
-  if (['systemnnn','liar','silky','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
+  if (['systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','arcg','ddsystem','rpgmaker','rgss','wolf',...webReaders,'yarnspinner'].includes(engine)) return engine;
   if (engine==='renpy') return engine;
   if (engine==='majiro') return engine;
   if (engine==='nexas') return engine;
@@ -26,7 +26,11 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
   if (engine==='fvp') return engine;
   const framework=require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs'));
   if(framework)return framework;
-  if(engine==='unity'&&scope.requireAdapt('services/original-engines/yarnspinner.cjs').nodeFiles(path.dirname(exe)).length)return 'yarnspinner';
+  if(engine==='unity'){
+    const dir=path.dirname(exe);
+    if(scope.requireAdapt('services/original-engines/yarnspinner.cjs').nodeFiles(dir).length)return 'yarnspinner';
+    if(scope.requireAdapt('services/original-engines/aokana.cjs').probe(dir))return 'aokana';
+  }
   return null;
 }
 
@@ -39,7 +43,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const reader = webReaders.includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
     : scope.requireAdapt('services/original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update('fields-v1/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update('fields-v2/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (options) hash.update(JSON.stringify(options));
   for (const file of reader.semanticSources(dir, root, options)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));

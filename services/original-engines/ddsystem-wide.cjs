@@ -78,10 +78,10 @@ function parseWide(b,name){
   const label=split<0?'':raw.slice(0,split);
   // A variable name is resolved by the game at runtime.
   const variable=/^\\s\[([^\]]+)\]$/.exec(label);
-  const body=(split<0?raw:raw.slice(split+2)).replace(/\\n/g,'').trim();
-  const {text,refs}=substitutions(body,/\\s\[([^\]]+)\]/gi);
+  const body=(split<0?raw:raw.slice(split+2)).trim();
+  const {text,refs,controls}=substitutions(body,/\\s\[([^\]]+)\]|\\n/gi);
   out.message(pos,text,variable?'':label,voice||null,{
-   ...(refs&&{refs}),...(variable&&{speakerRef:variable[1]}),
+   ...(refs&&{refs}),...(controls&&{controls}),...(variable&&{speakerRef:variable[1]}),
   });
  }
  return out.result();

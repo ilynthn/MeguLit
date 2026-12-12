@@ -35,14 +35,20 @@ function scenario(name, targetKind){
 // Unresolved substitutions occupy a zero-width slot in the literal text.
 // The synchronizer expands its range only after observing an actual value.
 function substitutions(source, pattern){
- const refs=[];
+ const refs=[],controls=[];
  let text='',at=0;
  for(const m of source.matchAll(pattern)){
   text+=source.slice(at,m.index);
-  refs.push({start:text.length,end:text.length,ref:m[1]});
+  if(m[1]===undefined)controls.push({at:text.length,type:'break'});
+  else {
+   // A line break immediately before a name shares its offset with one
+   // immediately after it until the observed name fills this slot.
+   for(let i=controls.length-1;i>=0&&controls[i].at===text.length;i--)controls[i].beforeRef=true;
+   refs.push({start:text.length,end:text.length,ref:m[1]});
+  }
   at=m.index+m[0].length;
  }
- return {text:text+source.slice(at),...(refs.length&&{refs})};
+ return {text:text+source.slice(at),...(refs.length&&{refs}),...(controls.length&&{controls})};
 }
 function semanticReader(engine,read){
  return {

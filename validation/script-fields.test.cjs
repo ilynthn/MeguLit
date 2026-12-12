@@ -124,3 +124,52 @@ test('the field matrix covers each original engine exactly once with a status pe
  }
  assert.deepEqual([...ids],[]);
 });
+
+test('an observed name keeps script spacing, ruby offsets, colours and its following menu',()=>{
+ const row={index:0,text:'朝　と星。',kind:'dialogue',speakerRef:'hero',refs:[{start:2,end:2,ref:'hero'}],
+  readings:[{start:3,end:4,reading:'ほし'}],ruby:[['星','ほし']],
+  effects:[{start:2,end:4,type:'bold',value:'true'}],colors:[{start:3,end:4,color:'#330011'}],
+  controls:[{at:5,type:'wait'}]};
+ const menu={id:'one',after:0,options:[{text:'右へ'},{text:'左へ'}]};
+ const sync=new ScriptLineSync([{records:[row],choices:[menu]}]);
+ const observed=sync.observe('朝水城 春と星。');
+ assert.equal(observed?.text,'朝　水城 春と星。');
+ assert.deepEqual(observed.refs,[{start:2,end:6,ref:'hero'}]);
+ assert.deepEqual(observed.readings,[{start:7,end:8,reading:'ほし'}]);
+ assert.deepEqual(observed.effects,[{start:6,end:8,type:'bold',value:'true'}]);
+ assert.deepEqual(observed.colors,[{start:7,end:8,color:'#330011'}]);
+ assert.deepEqual(observed.controls,[{at:9,type:'wait'}]);
+ assert.equal(sync.optionsAfter('朝水城 春と星。右へ左へ')?.id,'one');
+ assert.equal(sync.observe('朝葵と星。').readings[0].start,4);
+ assert.equal(row.text,'朝　と星。');
+ assert.equal(row.readings[0].start,3);
+});
+
+test('a variable template is recognised on selected streams without advancing past dialogue',()=>{
+ const sync=new ScriptLineSync([{records:[
+  {index:0,text:'扉を開いた。',kind:'narration'},
+  {index:1,text:'「」を手に入れた。',kind:'template',refs:[{start:1,end:1,ref:'cself[8]'}]},
+  {index:2,text:'',kind:'template',refs:[{start:0,end:0,ref:'cself[1]'}]},
+ ]}]);
+ sync.observe('扉を開いた。');
+ const template=sync.observe('「水晶」を手に入れた。',true);
+ assert.equal(template?.kind,'template');
+ assert.equal(accepts(template,false,true),false);
+ assert.equal(sync.position,0);
+ assert.equal(sync.find('どんな文字列でも'),null);
+});
+
+test('Utage attaches only the current engine read flag to a matched script row',()=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const {replay}=require('./helpers/hook-replay.cjs');
+ const texts=['駅に着いた。','列車の扉が開いた。','夜が来た。'];
+ const model=[{records:texts.map((text,index)=>({text,index,kind:'narration'}))}];
+ const sourceCode='EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY';
+ const input=texts.map((text,index)=>({t:1000+4000*index,m:{type:'hookSource',text:text+'\n',sourceName:'Text',sourceCode,
+   ...(index!==1&&{hookSourceRead:index===0})}}));
+ const {events}=replay(input,{profile:profileFor({engine:'utage'}),model});
+ const lines=events.filter(m=>m.hookSource);
+ assert.deepEqual(lines.map(m=>m.hookSource),texts);
+ assert.deepEqual(lines.map(m=>m.hookScriptFields?.read),[true,'unknown',false]);
+ assert.ok(model[0].records.every(row=>row.read===undefined));
+});

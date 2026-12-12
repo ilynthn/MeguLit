@@ -6,7 +6,7 @@
 
 - 文、类、名、内、隐对应正文、类型、显示名、内部标识、问号遮名。类只覆盖部分类型，未凭括号、引号、音频文件名或章节标签新增心声、回想、标题、字幕、歌词判断。隐只认整名问号或明示标志
 - 声、属、色、效、注对应语音文件或 ID、明确配音角色、颜色、强调效果和 ruby。调色板索引不代表已知 RGB。效按已证实的效果标记，震动尚无可靠对照
-- 窗、框、齐、流、号对应窗口类型或窗口 ID、矩形坐标与尺寸、对齐、换行/停顿/翻页/清屏、字号。流按有证据的指令子集记录。选、跳、读、史分别为选项、目标、是否已读和是否进入 backlog。已读依赖玩家状态，静态读取不访问存档
+- 窗、框、齐、流、号对应窗口类型或窗口 ID、矩形坐标与尺寸、对齐、换行/停顿/翻页/清屏、字号。流按有证据的指令子集记录。选、跳、读、史分别为选项、目标、是否已读和是否进入 backlog。已读依赖玩家状态，静态读取不访问存档。宴只接收当前实时行的引擎布尔值，回放未给出时为 unknown
 - 样本名以 `-runtime` 结尾的在 `engine/tests/<名称>.cjs`，对应 Rust 解析器在 `engine/src`。其他测试在 `validation/<名称>.test.cjs`，“字段”为 script-fields，“事件”为 engine-semantic-events。实物均只读，合成夹具只证明断言覆盖的指令组合
 
 ## 行字段与消费边界
@@ -32,7 +32,7 @@
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|—|✓|✓|✓|△|—|△|△|△|✓|✓|—|—|PrintText 的 AuthorLabel/Id、PrinterId、WaitForInput、AddChoice、Text ID 对应的配音注释与 TMP，字段、naninovel-semantic-replay|
-|Unity (Utage) `utage`|✓|△|✓|✓|△|✓|—|✓|✓|✓|—|—|△|△|△|✓|✓|—|—|Arg1、Voice、PageCtrl、Selection、CharaSetting、TMP，字段、utage-semantic-replay|
+|Unity (Utage) `utage`|✓|△|✓|✓|△|✓|—|✓|✓|✓|—|—|△|△|△|✓|✓|△|—|Arg1、Voice、PageCtrl、Selection、CharaSetting、TMP，宴当前句的 hookSourceRead，字段、utage-semantic-replay|
 |RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|101 位置及姓名、401、105/405、102/402、C/FS/!、演员引用，字段和事件，色号无窗口调色板时保留索引|
 |RPG Maker VX/XP `rgss`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，共用事件解析，事件，XP/VX 的差异仅部分覆盖|
 |Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
@@ -46,7 +46,7 @@
 |`nexas`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|4006f/10071、@v、@r、@n、30066/40067，nexas-runtime 和 nexas.rs 单测|
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
-|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|DDWu 05.15 · 36 消息、32 分派、姓名变量引用，事件与实物静态核对|
+|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、姓名变量引用和换行，事件与实物静态核对|
 |System-NNN `systemnnn`|✓|—|—|—|—|—|—|—|—|—|—|—|—|—|—|✓|—|—|—|SPT · PRINT、LPRINT、APPEND、SELECT，字段，只有正文角色标记，发言类型未知|
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD · 1C、15、双书名号注音，字段，未确认语音和跳转|
 |`kaguya`|✓|△|✓|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|message.dat 第四版组索引及早期块，字段，独立选项表缺调用位置|
@@ -64,11 +64,11 @@
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
 |Silky's `silky`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|Silky、AI6WIN 的 0A/0B 和 AI5WIN 的 01 正文、02 系统文本，e576-silky 合成 MES，33 只压栈不分配角色|
 |codeX RScript `liar`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|[GSC 七参数 51、52、53、0E](https://github.com/TesterTesterov/gscScriptCompAndDecompiler/blob/master/gscScriptCompAndDecompiler.py)，e570-engine-readers-a 合成脚本，语音参数未确认|
+|Unity (Aokana) `aokana`|✓|△|✓|—|△|✓|—|✓|✓|—|—|—|—|△|△|✓|—|—|—|PRead 的 BS5 语言槽、voice0/1、select 与 OUTLINE、TMP，engine-unity-events 合成包，选择值不代表跳转|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AliceSoft System 3/4 `alicesoft`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |SystemAoi `aoi`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Unity (Aokana) `aokana`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`ast`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
