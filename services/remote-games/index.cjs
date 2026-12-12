@@ -6,10 +6,12 @@ const { provider, browse } = require('./providers.cjs');
 const volumes=require('./volumes.cjs');
 const { Downloads } = require('./downloads.cjs');
 const { archive, remotePath } = require('./paths.cjs');
+const { Sites } = require('./sites.cjs');
 
 class RemoteGames {
-  constructor(root, { crypt, onAdded, open = provider } = {}) {
+  constructor(root, { crypt, onAdded, open = provider, openSite } = {}) {
     this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map();
+    this.sites = new Sites(root, openSite ? { open:openSite } : {});
     this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded);
   }
   authorize(config) {
@@ -65,6 +67,9 @@ class RemoteGames {
       if (operation === 'local_archive') return this.downloads.local(request.path,request.password,request.site);
       if (operation === 'select_exe') return await this.downloads.select(request.id,request.executable);
       if (operation === 'state') return this.downloads.state();
+      if (operation === 'sites') return this.sites.state();
+      if (operation === 'sites_consent') return this.sites.consent(request.accepted);
+      if (operation === 'site_open') return this.sites.launch(request.site, request.host);
       if (operation === 'destination') return this.downloads.setDestination(request.directory);
       if (['pause','resume','dismiss'].includes(operation)) return await this.downloads.action(request.id,operation,request.password);
       if (operation === 'test' || operation === 'save') {

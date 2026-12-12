@@ -51,4 +51,16 @@ dialog.remote-connections-dialog { width: min(640px, calc(100vw - 32px)); max-wi
 .rc-result[data-state=ok] { background: color-mix(in srgb, var(--mgc-green) 14%, transparent); color: var(--mgc-green); }
 .rc-result[data-state=bad] { background: color-mix(in srgb, var(--mgc-red) 12%, transparent); color: var(--mgc-red-ink); box-shadow: inset 3px 0 0 var(--mgc-red); }
 .remote-connections-dialog .rc-actions { margin: 6px -28px 0; padding: 16px 28px; border-top: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); flex-wrap: wrap; }
+/* 2026-12-12 the games form: one paste box, the type cards folded under 高级, a quiet help link, the detected type, next-step buttons */
+.rc-advanced, .rc-help-link { align-self: flex-start; margin: 0 !important; padding: 2px 0 !important; min-height: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+  color: var(--mgc-ink-2) !important; font: 12.5px/1.5 var(--mgc-ui) !important; text-decoration: underline; text-decoration-color: var(--mgc-line); text-underline-offset: 3px; cursor: pointer; }
+.rc-advanced:hover, .rc-help-link:hover { color: var(--mgc-ink) !important; text-decoration-color: currentColor; }
+.rc-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.rc-help { display: grid; gap: 6px; margin: -6px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--mgc-ink-2);
+  background: color-mix(in srgb, var(--mgc-gold) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mgc-gold) 22%, transparent); }
+.rc-help p { margin: 0; }
+.rc-detected { margin: -6px 0 0; font-size: 13px; color: var(--mgc-green); }
+.rc-result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.rc-result-actions:empty { display: none; }
+.rc-result-actions .rc-next { min-height: 32px !important; height: 32px !important; padding: 0 14px !important; font-size: 13px !important; }
 @media (prefers-reduced-motion: reduce) { .rc-type, .rc-seg > button { transition: none; } }

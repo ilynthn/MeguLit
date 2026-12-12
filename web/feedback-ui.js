@@ -339,7 +339,7 @@ export function mountDevNotice({ api, locale = 'zh', esc, toast, version = '', f
 
 /* E458 top bar 指南: everything from the start notice, any time (updates, the tutorial, a report, a game request) */
 /* topic, step: the tutorial topic and step to open on (a 「?」 beside a page or setting, web/tutorial-help.js); chapter is no longer used */
-export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', topic = '', step = 0 }) {
+export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', topic = '', step = 0, prefill = '', onSent }) {
   document.querySelector('dialog.guide-panel')?.close();
   const t = words(locale), dialog = document.createElement('dialog'), tabs = [['updates', t.tabUpdates], ['guide', t.tabGuide], ['report', t.tabReport], ['game', t.tabGame]];
   dialog.className = 'game-dialog dev-notice seed-flow guide-panel';
@@ -361,6 +361,8 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
   show(tabs.some(([k]) => k === tab) ? tab : 'guide');
   fillUpdates(dialog, locale, api, version).then(() => { dialog.querySelector('.guide-empty').hidden = !dialog.querySelector('.dev-notice-updates').hidden; });
   const form = dialog.querySelector('[data-pane="game"] form'), game = dialog.querySelector('.dev-notice-game'), status = dialog.querySelector('[data-pane="game"] .feedback-status');
+  /* 2026-12-12 申请适配 from the game page or the reader's calibration timeout arrives with the game's name filled in */
+  if (prefill) game.value = String(prefill).slice(0, 256);
   form.onsubmit = async event => {
     event.preventDefault();
     if (!game.value.trim()) { game.focus(); return; }
@@ -371,7 +373,7 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
     button.disabled = false;
     if (!dialog.isConnected) return;
     status.dataset.state = result?.ok ? 'ok' : 'bad'; status.textContent = result?.ok ? t.gameSent : t.failed;
-    if (result?.ok) game.value = '';
+    if (result?.ok) { const name = game.value; game.value = ''; onSent?.(name); }
   };
   dialog.querySelector('[data-ok]').onclick = () => dialog.close();
   /* 2026-11-12 (user: "我这里的输入栏呢") the report tab has its own text box and sends from here, no second dialog */
