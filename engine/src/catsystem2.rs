@@ -215,7 +215,7 @@ fn pcm(args: &str, tracks: &mut Vec<VoiceTrack>) {
     let mut file=fields.next();
     let mut channel=None;
     if let Some(bank)=file.filter(|s|s.bytes().all(|b|b.is_ascii_digit())) {
-        channel=bank.parse::<u32>().ok().filter(|n|*n<=9);
+        channel=bank.parse::<u32>().ok().filter(|n|*n<=9).map(crate::model::VoiceChannel::Number);
         if channel.is_none() { tracks.clear(); return; }
         file=fields.next();
     }

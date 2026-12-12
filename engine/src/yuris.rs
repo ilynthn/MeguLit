@@ -196,7 +196,7 @@ impl Message {
         let voice=cmd.arg(22).and_then(Arg::literal).map(|v|v.into_owned());
         if n==21 {self.voice=voice.clone();}
         if !eris.channels || !(21..=30).contains(&n) {return;}
-        let channel=Some((n-20) as u32);
+        let channel=Some(crate::model::VoiceChannel::Number((n-20) as u32));
         self.tracks.retain(|v|v.channel!=channel);
         if let Some(voice)=voice.filter(|v|!v.is_empty()) {
             self.tracks.push(VoiceTrack{voice,channel,voice_owner:None});

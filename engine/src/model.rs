@@ -95,10 +95,17 @@ pub struct MessageWindow {
 
 /// Preserve the channel separately from a character the script identifies.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum VoiceChannel {
+    Number(u32),
+    Name(String),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct VoiceTrack {
     pub voice: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub channel: Option<u32>,
+    pub channel: Option<VoiceChannel>,
     #[serde(rename = "voiceOwner", skip_serializing_if = "Option::is_none")]
     pub voice_owner: Option<String>,
 }
@@ -179,6 +186,13 @@ pub struct Line {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct ChoiceOption {
     pub text: String,
+    /// Captions may use the same inline script syntax as message text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ruby: Vec<[String; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<RubySpan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Control>,
     /// The VM decides availability. Only offer this option after observing it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub conditional: bool,
@@ -263,7 +277,8 @@ mod tests {
     fn voice_tracks_preserve_distinct_channels_without_inventing_a_primary_clip() {
         let data = json!({"id":"both#0","index":0,"text":"またね","voiceTracks":[
             {"voice":"sora_001","channel":0,"voiceOwner":"sora"},
-            {"voice":"yuu_002","channel":2}
+            {"voice":"yuu_002","channel":2},
+            {"voice":"other.ogg","channel":"charOTHER"}
         ]});
         let line: Line = serde_json::from_value(data.clone()).unwrap();
         assert_eq!(serde_json::to_value(&line).unwrap(), data);

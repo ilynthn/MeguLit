@@ -78,22 +78,51 @@ const engine={
 /* E580 an archive's index without reading the whole file (the voice catalogue: voice archives are large) */
 const listFile=file=>{return list(kit.head(file,8<<20),kit.size(file));};
 const bridge=require('./rust-reader.cjs');
-function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root,{wsc=false}={}){
+function semanticSources(dir,root,{fields=false}={}){
+ const sources=[bridge.executable(root),...engine.sources(dir)];
+ if(fields){
+  const {loadEngine}=require('../../core/profiles/index.cjs');
+  for(const name of loadEngine('advhd')?.windowFiles?.(dir)||[]){
+   const file=path.join(dir,name);
+   if(!sources.includes(file))sources.push(file);
+  }
+ }
+ return sources;
+}
+
+function ws2Scenes(dir,root,scenes,fields){
+ const result=bridge.framed(root,fields?'advhd-fields':'advhd',scenes);
+ if(!fields)return result;
+ // The profile owner reads and validates the two LegacyGame.lua layers.
+ // Neither the choice buttons nor the older Rio format use those boxes.
+ const boxes=require('../../core/profiles/index.cjs').messageWindow('advhd',dir);
+ for(const scene of result)for(const row of scene.records){
+  // Even an empty, unclassifiable name plate can precede a valid 0x14.
+  if(row.kind==='unknown')row.role='body';
+  const plate=row.kind==='speaker-name';
+  if(!boxes||!plate&&row.kind!=='dialogue'&&row.kind!=='narration'&&row.role!=='body')continue;
+  const {client,x,y,w,h}=plate?boxes.speakerArea:boxes.dialogueArea;
+  row.window={type:'adv',id:plate?'Name01':'Txt01',x,y,w,h};
+  row.layout={client:[...client],x,y,w,h};
+ }
+ return result;
+}
+
+function semanticScenes(dir,root,{wsc=false,fields=false}={}){
  const scenes=engine.scenes(dir);
  // Existing AdvHD profiles opt into WS2 only. The Willadv reader can
  // handle the earlier dialects alongside WS2 without switching a Seed.
- if(!wsc)return scenes.some(s=>!WS2.test(s.name))?[]:bridge.framed(root,'advhd',scenes);
+ if(!wsc)return scenes.some(s=>!WS2.test(s.name))?[]:ws2Scenes(dir,root,scenes,fields);
  const ws2=scenes.filter(s=>WS2.test(s.name)),wide=new Map();
  if(ws2.length){
   try{
-   for(const model of bridge.framed(root,'advhd',ws2)){
+   for(const model of ws2Scenes(dir,root,ws2,fields)){
     if(!wide.has(model.name))wide.set(model.name,[]);
     wide.get(model.name).push(model);
    }
   }catch(e){if(e.code!=='ENOENT')throw e;}
  }
  const {wscScene}=require('./wsc-rows.cjs');
- return scenes.map(s=>WS2.test(s.name)?wide.get(s.name)?.shift():wscScene(s.read(),s.name)).filter(Boolean);
+ return scenes.map(s=>WS2.test(s.name)?wide.get(s.name)?.shift():wscScene(s.read(),s.name,{fields})).filter(Boolean);
 }
 module.exports={semanticSources,semanticScenes,parse,decode,list,listFile,engine};

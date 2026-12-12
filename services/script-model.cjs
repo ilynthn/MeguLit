@@ -152,10 +152,11 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
   const options=optionsFor(id,profile,session,exe);
-  // Preserve the installed Naninovel reader's matching scope. The offline
-  // option is part of the cache key and does not affect localized UI tables.
+  // Keep optional offline detail in a separate cache from the installed
+  // readers. Live binding must retain the established matching scope.
   return load({root,exe,id,snapshot:session?.snapshot,
-    options:id==='naninovel'?{...options,exactRid:true}:options}).model;
+    options:id==='naninovel'?{...options,exactRid:true}:
+      id==='advhd'||id==='willadv'?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

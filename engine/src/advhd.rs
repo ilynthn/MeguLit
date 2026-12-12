@@ -9,7 +9,7 @@ fn string(data: &[u8], start: usize) -> Option<(&[u8], usize)> {
     Some((&rest[..len], start + len + 1))
 }
 
-fn text(bytes: &[u8]) -> Option<String> { decoded(bytes, None) }
+fn text(bytes: &[u8]) -> Option<String> { decoded(bytes, None, false) }
 
 // The WillPlus 1.6 / 1.9 wide-text filters retain the first field of
 // {base:reading}, matching Rio's ruby convention. Do not infer the meaning
@@ -24,7 +24,7 @@ fn annotation(source: &str) -> Option<(&str, &str, &str)> {
     Some((base, reading, tail))
 }
 
-fn decoded(bytes: &[u8], mut line: Option<&mut Line>) -> Option<String> {
+fn decoded(bytes: &[u8], mut line: Option<&mut Line>, ruby: bool) -> Option<String> {
     let raw = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(bytes)?;
     if raw.chars().any(char::is_control) { return None; }
     let body = raw.replace("\\n", "\n").replace("\\N", "\n").replace("%N", "\n").replace("%n", "\n");
@@ -46,7 +46,7 @@ fn decoded(bytes: &[u8], mut line: Option<&mut Line>) -> Option<String> {
             rest = &rest[1..];
             continue;
         }
-        if c == '{' && braces == 0 {
+        if ruby && c == '{' && braces == 0 {
             if let (Some(row), Some((base, reading, tail))) = (line.as_deref_mut(), annotation(rest)) {
                 let start = units;
                 text.push_str(base);
@@ -65,7 +65,7 @@ fn decoded(bytes: &[u8], mut line: Option<&mut Line>) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
-fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
+fn message(data: &[u8], pos: usize, fields: bool) -> Option<(Line, usize)> {
     let (plate, end) = string(data, pos + 1)?;
     let opcode = match data.get(end..)? {
         [0x14, ..] => end,
@@ -81,7 +81,7 @@ fn message(data: &[u8], pos: usize) -> Option<(Line, usize)> {
         kind: Some(if speaker.is_some() { Kind::Dialogue } else { Kind::Narration }),
         speaker, ..Default::default()
     };
-    line.text = decoded(raw, Some(&mut line))?;
+    line.text = decoded(raw, Some(&mut line), fields)?;
     Some((line, next))
 }
 
@@ -101,6 +101,10 @@ fn menu(data: &[u8], pos: usize) -> Option<(Vec<ChoiceOption>,usize)> {
 }
 
 pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
+    scan(name, data, false)
+}
+
+fn scan(name: &str, data: &[u8], fields: bool) -> Option<Script> {
     if !name.to_ascii_lowercase().ends_with(".ws2") { return None; }
     let mut script = Script { name:name.into(),active:true,..Default::default() };
     let mut voice = None;
@@ -119,7 +123,7 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
                 }
             }
             0x15 => {
-                if let Some((mut line,next)) = message(data,pos) {
+                if let Some((mut line,next)) = message(data,pos,fields) {
                     line.id=format!("{name}#{pos:x}");
                     line.index=script.lines.len() as u32;
                     if line.speaker.is_some() { line.voice=voice.take(); }
@@ -143,6 +147,19 @@ pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
     (!script.lines.is_empty() || !script.choices.is_empty()).then_some(script)
 }
 
+mod fields;
+
+// Retain the original reader for partial script captures. In complete images
+// the eight-byte trailer is data, even when it looks like an instruction.
+pub fn scene_fields(name: &str, data: &[u8]) -> Option<Script> {
+    if !name.to_ascii_lowercase().ends_with(".ws2") { return None; }
+    if data.len() >= 9 && data[data.len() - 9] == 0xff {
+        fields::scene(name, &data[..data.len() - 8])
+    } else {
+        scan(name, data, true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,7 +170,11 @@ mod tests {
         let body = "朝{東京:とうきょう}%K%N{空:そら}%p{保留;文字}{空:}{{別:べつ}}";
         data.extend(SHIFT_JIS.encode(body).0.as_ref());
         data.push(0);
-        let script = scene("ruby.ws2", &data).unwrap();
+        let live = scene("ruby.ws2", &data).unwrap();
+        assert_eq!(live.lines[0].text, "朝{東京:とうきょう}\n{空:そら}{保留;文字}{空:}{{別:べつ}}");
+        assert!(live.lines[0].readings.is_empty());
+        assert_eq!(live.lines[0].controls[0].at, "朝{東京:とうきょう}".encode_utf16().count());
+        let script = scene_fields("ruby.ws2", &data).unwrap();
         let line = &script.lines[0];
         assert_eq!(line.text, "朝東京\n空{保留;文字}{空:}{{別:べつ}}");
         assert_eq!(line.ruby, [["東京", "とうきょう"], ["空", "そら"]]);

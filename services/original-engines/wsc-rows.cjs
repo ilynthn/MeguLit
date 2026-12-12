@@ -24,9 +24,9 @@ function formatted(source){
  return {text,...(ruby.length&&{ruby,readings}),...(controls.length&&{controls})};
 }
 
-function walk(data,name,later){
+function walk(data,name,later,details){
  const model={name,records:[],choices:[]};
- let at=0,after=-1,pending=null,voice=null,size=null;
+ let at=0,after=-1,pending=null,tracks=[],voiceEnd=-1,size=null;
  function skip(n){
   at+=n;
   if(at>data.length)throw new RangeError('WSC operand');
@@ -44,17 +44,19 @@ function walk(data,name,later){
   skip(n);
   if(data[at++]!==0)throw new RangeError('WSC terminator');
  }
- function flush(){
+ function flush(pause){
   if(!pending)return;
   const {pos,speaker,source}=pending,fields=formatted(source);
   if(speaker){
    add(model,pos+'.name','speaker-name',speaker);
    fields.speaker=speaker;
   }
-  if(voice)fields.voice=voice;
+  if(tracks.length===1)fields.voice=tracks[0].voice;
+  if(details&&tracks.length)fields.voiceTracks=tracks;
+  if(pause>=0)(fields.controls??=[]).push({at:fields.text.length,type:'pause',value:pause+'ms'});
   if(size)fields.effects=[{type:'size',value:size,start:0,end:fields.text.length}];
   after=add(model,pos,speaker?'dialogue':'narration',fields.text,fields).index;
-  pending=null;voice=null;
+  pending=null;tracks=[];
  }
  while(at<data.length){
   const pos=at,op=data[at++];
@@ -62,6 +64,14 @@ function walk(data,name,later){
   if(op===0xb6){
    if(!pending)return null;
    skip(2);pending.source+=str();continue;
+  }
+  if(details&&op===0x82){
+   // A sleep immediately following a message is measured in milliseconds.
+   // A negative operand does not specify a literal duration.
+   terminated(2);
+   flush(data.readInt16LE(pos+1));
+   tracks=[];
+   continue;
   }
   flush();
   if(op===0x41||op===0x42){
@@ -71,8 +81,12 @@ function walk(data,name,later){
    if(speaker===''||!source)return null;
    pending={pos,speaker,source};
   }else if(op===0x23){
+   const channel=data[at];
    skip(7+2*later);
-   voice=str()||null;
+   const voice=str();
+   if(!details||voiceEnd!==pos||!voice)tracks=[];
+   if(voice)tracks.push({voice,channel});
+   voiceEnd=at;
   }else if(op===0x08){
    size=({1:'large',2:'small'})[data[at]]||null;
    terminated(1);
@@ -92,11 +106,14 @@ function walk(data,name,later){
      ...(target&&{target,targetKind:'label'})}));
    }
    addGroup(model,after,options);
-   voice=null;size=null;
+   tracks=[];size=null;
   }else if(op===0xe0){
    const title=str();
    if(title)add(model,pos,'system',title,{role:'event-name'});
-   voice=null;
+   tracks=[];
+  }else if(details&&(op===0x22||op===0x26||op===0x29)){
+   // BGM stop, SE stop and SE fade use fixed operands plus a terminator.
+   terminated(op===0x26?1:3);
   }else if(op===0x21||op===0x25||op===0x46){
    // BGM, sound effect and background filenames are operands, even when
    // they resemble voice IDs or contain a message opcode.
@@ -106,7 +123,7 @@ function walk(data,name,later){
   else if(op===0x01||op===0x06||op===0x07||op===0x09||op===0x0a||op===0x04){
    if(op===0x07||op===0x09)str();
    else if(op!==0x04)terminated(op===1?9:op===6?4:0);
-   voice=null;size=null;
+   tracks=[];size=null;
   }else if(op===0xff){
    if(later)terminated(11);
    if(data.subarray(at).some(Boolean))return null;
@@ -117,12 +134,12 @@ function walk(data,name,later){
  return model.records.length?model:null;
 }
 
-function wscScene(data,name){
+function wscScene(data,name,{fields=false}={}){
  if(!/\.(?:wsc|scr)$/i.test(name))return null;
  // Choose a layout for the whole script. Never resume in a string or
  // switch dialects in the middle of an instruction.
  const read=later=>{
-  try{return walk(data,name,later);}
+  try{return walk(data,name,later,fields);}
   catch(e){if(e instanceof RangeError||e.code==='ERR_ENCODING_INVALID_ENCODED_DATA')return null;throw e;}
  };
  const early=read(0),late=read(1);

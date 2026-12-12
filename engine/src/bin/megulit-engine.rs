@@ -41,6 +41,7 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
             BufReader::new(std::fs::File::open(input)?),engine=="cmvs-fields")?,
         "softpal" => megulit_engine::framed_scenes(input,megulit_engine::softpal::scene)?,
         "advhd" => megulit_engine::framed_scenes(input,megulit_engine::advhd::scene)?,
+        "advhd-fields" => megulit_engine::framed_scenes(input,megulit_engine::advhd::scene_fields)?,
         "nscripter" => megulit_engine::nscripter::parse(BufReader::new(std::fs::File::open(input)?))?,
         "qlie" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene)?,
         "qlie-fields" => megulit_engine::framed_scenes(input,megulit_engine::qlie::scene_fields)?,
