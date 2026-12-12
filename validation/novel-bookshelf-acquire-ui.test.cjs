@@ -142,7 +142,7 @@ test('each failure reason shows its own explanation and next steps', async () =>
   const copies = await page.evaluate(() => Object.fromEntries(['zh', 'en', 'ja'].map(locale =>
     [locale, window.FAILURE_REASONS.map(reason => window.failureCopy(reason, locale))])));
   for (const [locale, list] of Object.entries(copies)) {
-    assert.equal(new Set(list.map(copy => copy.title)).size, 7, `${locale}: seven reasons, seven different titles`);
+    assert.equal(new Set(list.map(copy => copy.title)).size, 9, `${locale}: nine reasons, nine different titles`);
     assert.ok(list.every(copy => copy.text && copy.actions.length), `${locale}: every reason explains itself and offers a next step`);
   }
   const unknown = copies.zh.find(copy => copy.reason === 'unknown');

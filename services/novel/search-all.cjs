@@ -270,7 +270,8 @@ async function search(request, ctx) {
   }
 
   try {
-    const translate = source === 'syosetu' || source.startsWith('hosted:') || publicBooks.has(source);
+    /* 私有书库只在本机和用户自己的服务器之间搜，搜索词不发给 Bangumi 查原名 */
+    const translate = source === 'syosetu' || publicBooks.has(source);
     const alias = translate ? await originalTitle(query, ctx) : '';
     let result = await fetchSource(source, alias || query, ctx, ranking);
     if (alias && !result.items.length && !result.error) result = await fetchSource(source, query, ctx);

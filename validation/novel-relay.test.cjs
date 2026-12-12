@@ -73,6 +73,7 @@ test('Worker 限流、缓存、固定请求头和响应限制，拒绝重定向�
   assert.equal((await call(toc)).status, 503);
   permitted = false;
   assert.equal((await call(chapter)).status, 429);
+  assert.equal((await call(chapter)).headers.get('x-megulit-upstream'), null);
   assert.equal(requests.length, 1);
   permitted = ready = true;
   for (const [status, type, body, expected] of [[302, 'text/html', 'redirect', 302], [429, 'text/html', 'slow', 429],
@@ -80,6 +81,7 @@ test('Worker 限流、缓存、固定请求头和响应限制，拒绝重定向�
     upstream = new Response(body, { status, headers: { 'Content-Type': type, Location: 'https://example.com/' } });
     const result = await call(toc);
     assert.equal(result.status, expected);
+    assert.equal(result.headers.get('x-megulit-upstream'), status === 200 ? null : String(status), '原站的状态码带标记，中转自己的失败不带');
     assert.equal(result.headers.get('location'), null);
     assert.equal(await result.text(), '');
   }
@@ -93,7 +95,7 @@ test('中转在直连失败后启用，国内优先，代理优先级保持，�
     calls.push(init.proxy || url);
     if (url === route(toc)) {
       assert.equal(init.headers, undefined);
-      return { status, body: status === 200 ? 'ok' : '' };
+      return { status, body: status === 200 ? 'ok' : '', headers: status === 200 ? {} : { 'x-megulit-upstream': String(status) } };
     }
     throw Error('network');
   } }).get(toc, { site: SITE, headers: { Cookie: 'private' } });
@@ -103,4 +105,22 @@ test('中转在直连失败后启用，国内优先，代理优先级保持，�
   assert.deepEqual(calls.splice(0), [route(toc)]);
   await assert.rejects(get(true, 429, 'http://proxy.test'), /WEBNOVEL_RATE_LIMIT/);
   assert.deepEqual(calls, ['http://proxy.test', route(toc)]);
+});
+
+test('中转自己的 404、429、503 算这条线路不通，国内用户改走直连', async () => {
+  for (const status of [404, 429, 503]) {
+    const calls = [];
+    const result = await createFetcher({ china: true, transport: async url => {
+      calls.push(url);
+      /* 中转没部署（404）、每 IP 每分钟限 30 次（429）、全站回源间隔（503）：都不带原站标记 */
+      if (url === route(toc)) return { status, body: '', headers: {} };
+      return { status: 200, body: 'ok', headers: {} };
+    } }).get(toc, { site: SITE });
+    assert.equal(result.route, 'direct', String(status));
+    assert.equal(result.body, 'ok');
+    assert.deepEqual(calls, [route(toc), toc]);
+  }
+  /* 原站原样转回来的 404 仍然是作品不存在，不再换线路 */
+  await assert.rejects(createFetcher({ china: true, transport: async url => url === route(toc)
+    ? { status: 404, body: '', headers: { 'x-megulit-upstream': '404' } } : { status: 200, body: 'ok', headers: {} } }).get(toc, { site: SITE }), /WEBNOVEL_NOT_FOUND/);
 });

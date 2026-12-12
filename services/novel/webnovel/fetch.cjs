@@ -192,6 +192,9 @@ function createFetcher({ root, transport = httpsTransport, now = Date.now, sleep
           return { raw: response.body, route: route.name };
         }
         attempts.push({ route: route.name, state: 'failed', reason, status: response.status });
+        /* 中转自己的 404（还没部署）、429（每 IP 限流）、503（全站回源间隔）是这条线路不通，换下一条；
+           只有 Worker 标明是原站原样转回来的状态码，才按作品不存在或原站限流处理 */
+        if (route.name === 'relay' && !response.headers?.['x-megulit-upstream']) { attempts.at(-1).reason = 'relay-' + reason; continue; }
         /* 站点明确拒绝时不换线路硬闯：限流、验证页、作品不存在都直接告诉用户 */
         if (reason === 'rate') throw new RouteError('WEBNOVEL_RATE_LIMIT', { attempts });
         if (reason === 'challenge') throw new RouteError('WEBNOVEL_CHALLENGE', { attempts, url });

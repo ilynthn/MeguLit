@@ -50,6 +50,8 @@ async function scan(root, inputs) {
         files.push({ path: file, name, kind: 'comic', size, stamp: signature.digest('hex') });
       }
       for (const item of items) {
+        /* 点开头的是隐藏文件和临时链接（如解压时的 .megulit-tar-*），不当成书 */
+        if (item.name.startsWith('.')) continue;
         if (item.isDirectory() || (item.isFile() && library.kindOf(path.extname(item.name).toLowerCase()))) await walk(path.join(file, item.name));
       }
     } else if (stat.isFile()) {

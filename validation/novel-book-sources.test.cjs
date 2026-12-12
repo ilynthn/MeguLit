@@ -70,6 +70,12 @@ test('中文名先由书目回填日文原名，统一搜索与发现页共用',
   assert.deepEqual(words, [title, title]);
 });
 
+test('单独搜我的书库时搜索词不发给 Bangumi 查原名', async t => {
+  const { search } = setup(t);
+  await search('hosted:nas', cn);
+  assert.deepEqual(global.fetch.mock.calls.map(call => String(call.arguments[0])), [], '私有书库的搜索完全不联网');
+});
+
 test('Bangumi 漫画和小说按平台区分，书目与本地待读均不能直接阅读', async t => {
   const { search, call } = setup(t, undefined, [{ ...subject, platform: '漫画' }, { ...subject, id: 43 }]);
   const { items } = await search('bangumi');
@@ -136,6 +142,16 @@ for (const ext of ['rar', 'cbr', '7z']) test(ext + ' 扫描、导入、按自然
     const image = await call('novel_picture_page', { id, page });
     assert.equal(Buffer.from(image.data, 'base64').at(-1), n);
   }
+});
+
+test('扫描文件夹时跳过点开头的隐藏文件和解压临时链接', async t => {
+  const { root, call } = setup(t);
+  const folder = path.join(root, 'books');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, '本.txt'), '本文');
+  fs.copyFileSync(path.join(FIX, 'pages.rar'), path.join(folder, '.megulit-tar-0123456789abcdef.rar'));
+  fs.writeFileSync(path.join(folder, '.hidden.txt'), '隠し');
+  assert.deepEqual((await call('novel_scan', { paths: [folder] })).files.map(file => path.basename(file.path)), ['本.txt']);
 });
 
 test('损坏压缩包的导入失败项说明原因', async t => {

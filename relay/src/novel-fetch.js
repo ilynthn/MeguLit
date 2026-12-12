@@ -41,7 +41,8 @@ async function readPage(upstream, type, ttl) {
   if (upstream.status !== 200 || upstream.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== type ||
       !upstream.body || Number(upstream.headers.get('content-length')) > limit) {
     await upstream.body?.cancel().catch(() => {});
-    return deny(upstream.status === 200 ? 502 : upstream.status);
+    /* 原站自己的状态码带上标记，客户端据此区分「作品不存在、原站限流」和中转线路本身的失败 */
+    return upstream.status === 200 ? deny(502) : new Response(null, { status: upstream.status, headers: { 'X-MeguLit-Upstream': String(upstream.status) } });
   }
   const chunks = [];
   let size = 0;
