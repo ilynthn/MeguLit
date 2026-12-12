@@ -66,3 +66,50 @@ test('restore failure propagates through real Runtime.evaluate and stop cannot c
  await assert.rejects(p.hide(false),/CDP_SCRIPT_REJECTED/);assert.ok(status.some(v=>v.includes('web control failed')));
  await assert.rejects(p.stop(),/READER_STOP_INCOMPLETE/);assert.equal(c.closed,true);
 });
+
+test('#2100 an unverified launch without a PID still follows the user hide switch',async t=>{
+ const r=rig('MV',true),p=new WebTextPath({port:1});
+ p.pages.set('game',connection(r));t.after(()=>p.stop());
+ const hooks={attachTextPath(s){this.textPath=s;}};
+ require('../core/text-paths-launch.cjs').attach({path:'web',session:p,owner:{pid:null,unverified:true}},hooks);
+ await p.drawConfig({roles:true});await p.hide(true);
+ r.say('見知らぬ町');assert.equal(r.body().hidden,true);
+ p.setSurface(null);
+ r.say('遠い空');assert.equal(r.body().hidden,true);
+ await p.hide(false);
+ r.say('そのまま読む');assert.equal(r.body().hidden,false);
+});
+
+test('#2100 original stays visible until this game is above the first frame, and returns on withdrawal',async t=>{
+ const r=rig('MZ',true),p=new WebTextPath({port:1}),c=connection(r);
+ p.pages.set('game',c);t.after(()=>p.stop());
+ const owner={pid:42,started:'638850000000000002'};
+ const hooks={target:owner,attachTextPath(s){this.textPath=s;},trace(){}};
+ const reader={active:()=>true,gal:{hooks},gamePid:owner.pid,gameBirth:owner.started,
+  runtime:{config:()=>({}),services:()=>({gameEvent:async()=>{}})},
+  visualIdentity:owner.pid+'|'+owner.started,logVisibility(){},immersion:{bind(){}},emit(){}};
+ const report=(ready,started=owner.started)=>require('../services/reader.cjs').Reader.prototype.event.call(reader,
+  {type:'layerRaise',pid:42,started,above:ready,ready});
+ require('../core/text-paths-launch.cjs').attach({path:'web',session:p,owner},hooks);
+ await p.drawConfig({roles:true});await p.hide(true);
+ const ink=()=>r.c.ink.filter(row=>row[0]==='fill').map(row=>row[1]).join('');
+ r.say('最初の一行');assert.equal(ink(),'最初の一行');
+ report(true,'638850000000000001');
+ r.say('別のゲーム');assert.equal(ink(),'別のゲーム','stale confirmation with same pid');
+ report(true);
+ r.say('窓の外');assert.equal(ink(),'');assert.equal(r.body().hidden,true);
+ for(const front of [3,2]){ // ReaderLayerPolicy.Foreign, OwnHome
+  require('../services/reader.cjs').Reader.prototype.event.call(reader,
+   {type:'layerState',front,floating:false,context:true,shown:true,cover:true});
+  assert.equal(ink(),'','yielding topmost status must keep the game text hidden');
+ }
+ require('../services/reader.cjs').Reader.prototype.event.call(reader,
+  {type:'bound',bound:true,gameProcessId:owner.pid,gameStarted:owner.started,gameHwnd:'333'});
+ assert.equal(ink(),'','a second window in the same process must not reveal the current line');
+ report(false);
+ assert.equal(ink(),'窓の外','the retained bitmap is restored immediately');
+ report(true);assert.equal(r.body().hidden,false,'no retroactive hiding of the restored page');
+ r.say('次の一行');assert.equal(r.body().hidden,true);
+ await p.hide(false);report(false);report(true);
+ r.say('読取のみ');assert.equal(ink(),'読取のみ','foreground cannot override the user switch');
+});

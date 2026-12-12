@@ -234,7 +234,18 @@ class WebTextPath{
     finally{clearTimeout(timer);c.close();}
    }throw error;}}
  evaluate(c,expression){return require('./cdp-report.cjs').evaluate(c,expression).catch(error=>{this.onStatus('web control failed: '+error.message);throw error;});}
- sync(c){if(this.stopped)return Promise.resolve();return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(this.on?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (this.on?'true':'false')+');');}
+ // Standalone probes have no overlay. A library launch must wait for the
+ // matching reader window, even when the page attaches after the first raise.
+ setSurface(surface){
+  // Process queries may all fail even when CDP attached. Without a PID
+  // there is no matching surface event, so retain the user's hide setting.
+  if(this.stopped||!Number.isSafeInteger(this.owner?.pid)||this.owner.pid<=0)return;
+  const ready=!!surface&&surface.pid===this.owner.pid&&(!this.owner.started||surface.started===this.owner.started);
+  if(ready===this.surfaceReady)return;
+  this.surfaceReady=ready;
+  for(const page of this.pages.values())this.sync(page).catch(()=>{});
+ }
+ sync(c){if(this.stopped)return Promise.resolve();const hide=this.on&&this.surfaceReady!==false;return this.evaluate(c,'window.__megulitText&&(window.__megulitText.want('+JSON.stringify(this.wanted)+'),window.__megulitText.hide('+(hide?'true':'false')+'));'+(this.drawCfg?'window.__megulitRpgm&&window.__megulitRpgm.config('+JSON.stringify(this.drawCfg)+');window.__megulitText&&window.__megulitText.config&&window.__megulitText.config('+JSON.stringify(this.drawCfg)+');':'')+'window.__megulitRpgm&&window.__megulitRpgm.hide('+ (hide?'true':'false')+');');}
  /* Role permissions for the page scripts. */
  async drawConfig(cfg){const c={roles:cfg?.roles===true,...(cfg?.tyranoBacklog===true?{log:true}:{}),...(cfg?.webUiHide===true?{uiHide:true}:{}),...(cfg?.webUiHide===true&&cfg?.names===true?{names:true}:{})};if(JSON.stringify(c)===JSON.stringify(this.drawCfg))return;this.drawCfg=c;for(const p of this.pages.values())await this.sync(p);}
  async hide(on){this.on=!!on;if(this.on&&this.canary&&!this.canary.allowed('web')){this.on=false;this.onStatus('web invisible drawing off for this game (crash canary)');}

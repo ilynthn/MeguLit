@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 2026-12-12 the first experience settle over all of history (services/xp.cjs ready → settleSnapshot), in a worker
-   thread with its own connection. It opens the file itself rather than through openStore: the service thread has
-   already opened and migrated the store, and openStore's migrations and duplicate scan would write from here too.
-   synchronous=NORMAL on this connection only: in WAL a commit then does not wait for the disk, so each short batch
-   holds the store only for its writes (a slow disk had stretched one batch past 100 ms). A run lost to a power cut
-   is safe: the state is written with the last batch, and the next run finishes what is there without counting twice. */
+/* 2026-12-12 the first experience settle over all of history, computed in a worker thread (services/xp.cjs
+   startBackfill → snapshotRows). The store is opened read-only: the worker never writes to it, so it never holds the
+   write lock; it posts the rows to add and the new state back, and the service thread writes them in short batches
+   (xp.writeSnapshotPaced). It opens the file itself rather than through openStore, whose migrations and duplicate scan
+   write. */
 const {workerData,parentPort}=require('node:worker_threads');
 const {DatabaseSync}=require('node:sqlite');
-let ok=false,stats=null;
+let answer={ok:false};
 try{
- const db=new DatabaseSync(workerData.file);
- try{
-  db.exec('PRAGMA busy_timeout=3000;PRAGMA synchronous=NORMAL');
-  const xp=require('./xp.cjs');ok=xp.settleSnapshot(db,workerData.root)===true;stats=xp.snapshotStats();
- }finally{db.close();}
+ const db=new DatabaseSync(workerData.file,{readOnly:true});
+ try{db.exec('PRAGMA busy_timeout=3000');const data=require('./xp.cjs').snapshotRows(db,workerData.root);answer={ok:true,rows:data?.rows||null,state:data?.state||null};}
+ finally{db.close();}
 }catch(error){console.warn('xp backfill',error.message);}
-parentPort?.postMessage({ok,stats});
+parentPort?.postMessage(answer);

@@ -75,6 +75,10 @@ async function prepare({root,exe,profile={},title='',enabled=false,ownerTestGran
 
 /* Connect a prepared session to the hook reader (core/hook-native.cjs): records in, replacement switch and lines out. */
 function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepared.session;
+ if(prepared.path==='web'&&prepared.owner){
+  s.owner=prepared.owner;
+  s.setSurface?.(hook.readerSurface);
+ }
  let rgssShown=null;
  if(prepared.path==='rgss'&&prepared.ownerTestGrant)s.onClear=m=>{if(!rgssShown||hook.textPath!==s||hook.state?.hookSourceOrigin!=='rgss'||hook.state.hookSequence!==rgssShown.sequence||m.line!==rgssShown.line||m.text!==rgssShown.text||m.pid!==rgssShown.pid||m.birth!==rgssShown.birth)return;rgssShown=null;hook.lastSource='';hook.lastSourceAt=0;hook.pageReset?.();hook.pageText?.reset?.();hook.notify?.({hookSource:'',hookSpeaker:'',hookSourceRuby:[],hookSourceOrigin:'leave',hookSequence:(hook.state.hookSequence||0)+1,receivedText:false,hookMessage:'RGSS 原文已清空'});};
  if(prepared.path==='rgss'){s.owner=()=>hook.wanted===false||hook.disposed||hook.stopPending||hook.stopError||prepared.ownerTestGrant&&(hook.wanted!==true||hook.ownerTestGrant!==prepared.ownerTestGrant||!require('./owner-tests.cjs').allowed(prepared.ownerTestGrant,{exe:prepared.exe,engine:'rgss',capability:'roles'}))?0:hook.gamePid?.()||hook.target?.pid||0;s.ownerBirth=()=>String(hook.target?.started||hook.windowState?.gameStarted||'');}
@@ -141,7 +145,7 @@ function attach(prepared,hook){if(!prepared?.session||!hook)return;const s=prepa
   };
  }
  if(prepared.path==='unity')s.onPosition=m=>{if(hook.textPath===s)hook.emit(m);};
- s.onChars=line=>{if(prepared.path!=='rgss'||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);hook.attachTextPath?.(s);
+ s.onChars=line=>{if((prepared.path!=='rgss'&&prepared.path!=='web')||hook.textPath===s)hook.charRects(line);};s.onStatus=st=>hook.trace?.('text path '+prepared.path+': '+st);hook.attachTextPath?.(s);
  if(s.formActive){s.onFormState(true);for(const item of s.formItems.values())s.onForm(item);}
 }
 

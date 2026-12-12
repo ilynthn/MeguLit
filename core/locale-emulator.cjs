@@ -131,7 +131,7 @@ class LocaleEmulator{
   if(early){try{const child=await startProcess(early.file,early.args,path.dirname(launchExe),'LE_SPAWN_FAILED',spawn,early.env);trace('locale-early-started',{pid:child.pid});
     result=await waitForVisibleGame(async()=>{const matches=await this.processes(launchExe);return withAlso(matches.length||launchExe===exe?matches:await this.processes(exe));},{exit:()=>child.exit,helper:true,trace});
     if(fontDot)fontDot.watch(result.pid);
-    return {localeJapanese:true,localePath:s.path,gamePid:result.pid,early:true};}
+    return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{}),early:true};}
    catch(error){trace('locale-early-failed',{error:error.message});if(fontDot)fontDot.canary.exited('fontdot',0);
     /* the game did start through the launcher, its window just took longer than the wait: LEProc would start a second copy */
     if(error.message==='GAME_WINDOW_NOT_READY'){let running=[];try{running=await this.processes(launchExe);if(!running.length&&launchExe!==exe)running=await this.processes(exe);}catch{}
@@ -147,7 +147,7 @@ class LocaleEmulator{
    catch(error){const code=child.exit?.code;if(error.message!=='LE_HELPER_FAILED'||attempt>=2||!(code===3221225477||code===-1073741819))throw error;
     trace('locale-helper-retry',{code,attempt:attempt+1});await new Promise(r=>setTimeout(r,400));}
   }
-  return {localeJapanese:true,localePath:s.path,gamePid:result.pid};
+  return {localeJapanese:true,localePath:s.path,gamePid:result.pid,...(result.started?{started:result.started}:{})};
  }
 }
 module.exports={LocaleEmulator,profile,complete,x86,steamApi,recommended,RELEASE,URL};
