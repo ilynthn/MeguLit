@@ -12,6 +12,8 @@ function library(){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-engine-options-'));
  const exe=name=>{const dir=path.join(root,'games',name);fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,name+'.exe');fs.writeFileSync(file,'MZ '+name);return file;};
  const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
+  unity:{id:'unity',title:'Unity game',engine:'Unity',executable:exe('unity')},
+  artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
  return {root,games};
@@ -155,6 +157,22 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   await page.waitForFunction(()=>document.querySelector('[data-engine-option]'));
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
+
+  for(const engine of ['unity','artemis'])for(const [locale,hint] of [['zh','随页面滚动'],['ja','スクロール'],['en','scrolls']]){
+   await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
+   await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
+   await scroll();
+   const rows=await page.evaluate(()=>[...document.querySelectorAll('[data-engine-option-row]')].map(row=>{
+    const input=row.querySelector('input'),button=input.getBoundingClientRect(),box=row.getBoundingClientRect();
+    const copy=row.firstElementChild.getBoundingClientRect(),css=getComputedStyle(input);
+    return {role:input.dataset.engineOption,hint:row.querySelector('.settings-help').textContent,
+     visible:button.width>0&&button.height>0&&css.visibility==='visible'&&css.pointerEvents!=='none',
+     fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
+   }));
+   assert.deepEqual(rows.map(r=>r.role),['name','choice','log']);
+   assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
+   assert.ok(rows[2].hint.includes(hint),engine+' '+locale+' '+rows[2].hint);
+  }
 
   /* an engine without switches: no block */
   await page.evaluate(()=>window.mount('bgi','BGI','ja'));await ready();

@@ -13,6 +13,14 @@
 const fs = require('node:fs'), path = require('node:path');
 const { rectsToClient } = require('./compositor-host.cjs');
 
+/* The reader draws one span per non-blank character. Some engines supply a cell for each
+   space as well. Omit only those cells for drawing, keeping the full option hit area. */
+function extraGlyphs(item) {
+  const chars = [...item.text];
+  if (chars.length !== item.rects.length || !/[\s\u200b]/u.test(item.text)) return item;
+  return { ...item, rects: item.rects.filter((_, i) => !/[\s\u200b]/u.test(chars[i])) };
+}
+
 class OverlayPlacement {
   constructor({ root, send = () => {}, trace = () => {}, replaced = () => false, hidden = () => {}, blanking = () => false, skipping = () => false } = {}) {
     this.hidden = hidden; this.replaced = replaced; this.blanking = blanking; this.skipping = skipping; this.root = root; this.send = send; this.trace = trace; this.client = [0, 0]; this.current = null; this.on = false;
@@ -351,7 +359,7 @@ class OverlayPlacement {
     }
     const key = JSON.stringify(items);
     if (key === this.extraKey) return; this.extraKey = key;
-    this.send({ type: 'textPlaceExtra', items, client: this.client.slice() });
+    this.send({ type: 'textPlaceExtra', items: items.map(extraGlyphs), client: this.client.slice() });
     /* the choices' boxes also feed the reader's choice overlay (ruby + translation under each option) in place of the
        OCR locate, which finds nothing once the options are blank */
     const options = items.filter(i => i.kind === 'o');
@@ -367,7 +375,7 @@ class OverlayPlacement {
     if (!this.on || !Array.isArray(items) || items.length < 2) return;
     const ok = items.map(i => ({ id: 'hidden:' + i.text, kind: 'o', text: i.text, rects: i.rects })).filter(i => Array.isArray(i.rects) && i.rects.length);
     if (ok.length < 2) return;
-    this.extraKey = JSON.stringify(ok); this.send({ type: 'textPlaceExtra', items: ok, client: this.client.slice() }); this.choicesPlaced = true; this.choiceSent = true;
+    this.extraKey = JSON.stringify(ok); this.send({ type: 'textPlaceExtra', items: ok.map(extraGlyphs), client: this.client.slice() }); this.choicesPlaced = true; this.choiceSent = true;
     this.send({ type: 'placeChoiceBoxes', sw: this.client[0], sh: this.client[1], items: ok.map(i => { const r = i.rects; return { text: i.text, x0: Math.round(Math.min(...r.map(v => v[0]))), y0: Math.round(Math.min(...r.map(v => v[1]))), x1: Math.round(Math.max(...r.map(v => v[0] + v[2]))), y1: Math.round(Math.max(...r.map(v => v[1] + v[3]))) }; }) });
     this.why('hchoice:' + ok.length, 'choices from hidden lines no source carried: ' + ok.map(i => i.text).join(' / ').slice(0, 80));
   }
