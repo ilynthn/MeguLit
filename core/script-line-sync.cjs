@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {isDeepStrictEqual} = require('node:util');
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
 const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration' || row?.kind === 'monologue' ||
@@ -218,6 +219,32 @@ class ScriptLineSync {
     }
     return hit?.row;
   }
+  // A hook redraw and the next identical sentence have the same text. Keep
+  // the existing cursor for the reader, but do not claim that the text alone
+  // identified an actor or a particular recording. Likewise, either arm of
+  // an authored condition may print the same words after substitution.
+  *alternatives(row) {
+    if (!isBody(row) || this.currentRow !== row) return;
+    const start = this.position - row.index, observed = key(row.text);
+    for (const step of [-1, 1]) {
+      let adjacent = true;
+      for (let p = this.position + step; p >= start && p < this.rows.length; p += step) {
+        const other = this.rows[p];
+        if (other?.index !== p - start) break;
+        if (other.kind === 'speaker-name') continue;
+        if (!isBody(other)) break;
+        const branch = row.condition?.at != null && row.condition.at === other.condition?.at;
+        if (!adjacent && !branch) break;
+        let match;
+        if (other.refs?.length) {
+          if (branch) match = referenced(other)(observed,row.text);
+        } else if (key(other.text) === observed) match = other;
+        if (match) yield match;
+        else if (branch) adjacent = false;
+        else break;
+      }
+    }
+  }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
      option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
      the line's own words never count (「陽見さんに伝えるか、莉々子に伝えるか」 names both options one line earlier) */
@@ -276,7 +303,7 @@ class ScriptLineSync {
 }
 // Materialize missing facts only for the selected record. Keep the cached model
 // sparse and never feed the unknown sentinel into the legacy rendering fields.
-function scriptFields(row,gameRead) {
+function scriptFields(row,gameRead,sync) {
   if (!row) return null;
   const fields = {};
   for (const key of ['id','text','kind','speaker','speakerId','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
@@ -299,6 +326,12 @@ function scriptFields(row,gameRead) {
   const controls = [...(row.controls || [])];
   for (const m of (row.text || '').matchAll(/\n/g)) controls.push({at:m.index,type:'break'});
   fields.controls = controls.length ? controls.sort((a,b)=>a.at-b.at) : 'unknown';
+  for (const other of sync?.alternatives?.(row) || []) {
+    const alternative = scriptFields(other,gameRead);
+    for (const key of Object.keys(fields)) {
+      if (key !== 'text' && !isDeepStrictEqual(fields[key],alternative[key])) fields[key] = 'unknown';
+    }
+  }
   return fields;
 }
 module.exports = {ScriptLineSync,isBody,accepts,scriptFields};

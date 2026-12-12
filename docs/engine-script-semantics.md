@@ -11,12 +11,12 @@
 
 ## 行字段与消费边界
 
-沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
+沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 只确认正文，用 role=body 保留未知发言类型
-- `voice/voiceOwner` 分别记片段与有证据的归属。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。refs 保留变量插槽，观察到具体姓名后才有非零宽度
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。read 和 backlog 各自独立
-- 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、动态姓名真实赋值和播放结果
+- `voice/voiceOwner` 分别记片段与有证据的归属。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
+- 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
 
@@ -46,7 +46,7 @@
 |`nexas`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|4006f/10071、@v、@r、@n、30066/40067，nexas-runtime 和 nexas.rs 单测|
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
-|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、姓名变量引用和换行，事件与实物静态核对|
+|`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、54 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches，另有 64 个实物脚本对照|
 |System-NNN `systemnnn`|✓|—|—|—|—|—|—|—|—|—|—|—|—|—|—|✓|—|—|—|SPT · PRINT、LPRINT、APPEND、SELECT，字段，只有正文角色标记，发言类型未知|
 |`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD · 1C、15、双书名号注音，字段，未确认语音和跳转|
 |`kaguya`|✓|△|✓|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|message.dat 第四版组索引及早期块，字段，独立选项表缺调用位置|

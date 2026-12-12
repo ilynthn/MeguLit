@@ -9,7 +9,7 @@
          reference (see shs()) of count + 3 bytes at distance + 1
    DDWuHXB uses a Unicode script and an indexed message table. Older DDSx builds retain the legacy text path. */
 const fs=require('node:fs'),path=require('node:path');
-const {parseWide}=require('./ddsystem-wide.cjs');
+const {parseWide,wideDefaults}=require('./ddsystem-wide.cjs');
 const kit=require('./kit.cjs');
 const MAX_SCRIPT=64<<20;
 
@@ -63,7 +63,14 @@ const engine=kit.engine({id:'ddsystem',hint:'*.dat（DDP2 / DDP3，DDSx / DDWu �
  archives:{name:/\.dat$/i,subs:['','Data'],list:scriptList,read,sort:false},
  parse:buf=>buf.toString('latin1',0,4)==='DDWu'?parseWide(buf):{lines:kit.decodeRuns(buf),anchors:[]},test:()=>false});
 function semanticScenes(dir){
- return engine.scenes(dir).map(s=>parseWide(s.read(),s.name).model).filter(Boolean);
+ const defaults=wideDefaults(),models=[];
+ for(const s of engine.scenes(dir)){
+  const data=s.read(),model=parseWide(data,s.name).model;
+  if(model)models.push(model);
+  else defaults.inspect(data);
+ }
+ defaults.apply(models);
+ return models;
 }
 const isArchive=f=>!!list(f);
-module.exports={semanticSources:engine.sources,semanticScenes,engine,list,read,shs,decryptHxb,hxbKey,isArchive};
+module.exports={semanticVersion:'ddwu-branches-v1',semanticSources:engine.sources,semanticScenes,engine,list,read,shs,decryptHxb,hxbKey,isArchive};

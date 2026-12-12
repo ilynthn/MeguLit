@@ -189,3 +189,46 @@ test('when name slots overlap, prefer the most literal text and break ties by sc
  assert.equal(sync.observe('「夏」').index,0);
  assert.equal(first.refs[0].end,4);
 });
+
+test('text alone cannot identify a voice shared by repeated text or select a condition arm',()=>{
+ const line=(index,voice,speaker,extra={})=>({index,id:'r'+index,text:'「……」',kind:'dialogue',voice,speaker,...extra});
+ const a=line(0,'A','春'),b=line(2,'B','冬');
+ const rows=[a,{index:1,kind:'speaker-name',text:'冬'},b,{index:3,kind:'narration',text:'後で。'},line(4,'C','夏')];
+ const sync=new ScriptLineSync([{records:rows}]);
+ const observed=sync.observe(a.text);
+ const f=scriptFields(observed,true,sync);
+ assert.deepEqual([f.voice,f.speaker,f.id,f.kind,f.read],['unknown','unknown','unknown','dialogue',true]);
+ assert.equal(a.voice,'A');
+ assert.equal(scriptFields(a).speaker,'春');
+ sync.observe('後で。');
+ assert.equal(scriptFields(sync.observe(a.text),undefined,sync).voice,'C');
+ const pair=new ScriptLineSync([{records:[
+  line(0,'v1','夏',{condition:{at:5,arm:'fallthrough'},text:'「さん」',refs:[{ref:'n',start:1,end:1,defaultValue:'星'}]}),
+  line(1,'v2','夏',{condition:{at:5,arm:'jump'},text:'「星さん」'}),
+ ]}]);
+ const defaultName=scriptFields(pair.observe('「星さん」'),null,pair);
+ assert.equal(defaultName.voice,'unknown');
+ assert.equal(defaultName.condition,'unknown');
+ assert.equal(defaultName.speaker,'夏');
+ const renamed=scriptFields(pair.observe('「葵さん」'),null,pair);
+ assert.equal(renamed.voice,'v1');
+ assert.equal(renamed.condition.arm,'fallthrough');
+ assert.equal(renamed.refs[0].value,'葵');
+});
+
+test('the live hook keeps its existing display line while conflicting script-only facts remain unknown',()=>{
+ const {profileFor}=require('../core/profiles/index.cjs');
+ const {replay}=require('./helpers/hook-replay.cjs');
+ const text='次の駅に着いた。';
+ const model=[{records:['first','second'].map((voice,index)=>({index,id:voice,kind:'narration',voice,text}))}];
+ const sourceCode='EXHMXF2@UnityEngine.UI:UnityEngine.UI:Text:set_text:1:JIT:UNITY';
+ const input=[{t:1000,m:{type:'hookSource',text:text+'\n',sourceName:'Text',sourceCode,hookSourceRead:false}}];
+ const {events}=replay(input,{profile:profileFor({engine:'utage'}),model});
+ const line=events.find(m=>m.hookSource);
+ assert.equal(line?.hookSource,text);
+ assert.equal(line.hookScriptId,'first');
+ assert.equal(line.hookScriptFields?.voice,'unknown');
+ assert.equal(line.hookScriptFields?.id,'unknown');
+ assert.equal(line.hookScriptFields?.read,false);
+ assert.equal(line.hookScriptFields?.kind,'narration');
+});
