@@ -38,7 +38,7 @@ export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent
  const detail=roleHelp[locale]||roleHelp.zh;
  if(state.engine==='nscripter')w.choice=[w.choice[0],detail.select];
  if(state.engine==='kirikiri')w.choice=[w.choice[0],detail.links];
- if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis','yuris','nscripter','cmvs'].includes(state.engine))w.log=[w.log[0],detail.rows];
+ if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis','yuris','nscripter','cmvs','majiro'].includes(state.engine))w.log=[w.log[0],detail.rows];
  if(state.engine==='reallive')w.log=[w.log[0],detail.page];
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;
  const paint=()=>{

@@ -9,6 +9,8 @@ const options=require('../services/engine-options.cjs'),Profiles=require('../cor
 const {launch}=require('../services/cardinal/cdp.cjs');
 
 const cmvsVersion='8048c7615b019d3b2ef867ad2bcc108f27092c7712250794d27d33e6cd7f2930';
+const cmvs64Version='637d2928efab89e7b5fc68b2d0801cfdefbfa65558b69378580c145c52b8c05b';
+const majiroVersion='5b8e80f3aa1fb7d3ae122921c25101e65a93ef3ccf51595a50213c43c8f58742';
 const nscripterVersion='16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8';
 const realliveVersion='0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a';
 const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
@@ -23,6 +25,8 @@ function library(){
   reallive:{id:'reallive',title:'RealLive game',engine:'RealLive',executable:exe('reallive')},
   yuris:{id:'yuris',title:'YU-RIS game',engine:'YU-RIS',executable:exe('yuris')},
   cmvs:{id:'cmvs',title:'CMVS game',engine:'CMVS',executable:exe('cmvs32')},
+  cmvs64:{id:'cmvs64',title:'CMVS game',engine:'CMVS',executable:exe('cmvs64')},
+  majiro:{id:'majiro',title:'Majiro game',engine:'Majiro',executable:exe('majiro')},
   nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
   advhd:{id:'advhd',title:'Will',engine:'AdvHD / WillPlus',executable:exe('will')},
@@ -459,8 +463,16 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   await scroll();await shot('cmvs-options-before.png');
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false]]);
   versions.set(games.cmvs.executable,cmvsVersion);
-  for(const engine of ['unity','artemis','nscripter','yuris','reallive','yuzu','cmvs'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
-   await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
+  versions.set(games.cmvs64.executable,cmvs64Version);
+  versions.set(games.majiro.executable,majiroVersion);
+  const roles={
+   unity:['name','choice','log'],artemis:['name','choice','log'],nscripter:['text','choice'],
+   yuris:['text','name','choice','log'],reallive:['text','name','log'],yuzu:['text','name','choice'],
+   cmvs:['name','choice','log'],cmvs64:['name','log'],majiro:['text','name','choice','log']
+  };
+  for(const [game,expected] of Object.entries(roles))for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
+   const engine=game==='cmvs64'?'cmvs':game;
+   await page.evaluate(([id,name,lang])=>window.mount(id,name,lang),[game,engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
    const rows=await page.evaluate(()=>[...document.querySelectorAll('[data-engine-option-row]')].map(row=>{
@@ -471,11 +483,11 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='cmvs'?['name','choice','log']:engine==='yuzu'?['text','name','choice']:engine==='reallive'?['text','name','log']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),expected,game+' '+locale);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
-   if(engine==='cmvs'){
-    assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false],['choice',false],['log',false]]);
-    if(locale==='zh')await shot('cmvs-options-after.png');
+   if(engine==='cmvs'||engine==='majiro'){
+    assert.deepEqual(await page.evaluate(()=>window.state()),expected.map(role=>[role,false]));
+    if(locale==='zh')await shot(game+'-options-after.png');
    }
    if(engine==='yuzu'){
     assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['name',false],['choice',false]]);
