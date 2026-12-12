@@ -16,25 +16,34 @@ function translator(reader){
  return t;
 }
 async function ahead(reader,{count=AHEAD}={}){
+ // The previous batch belongs to the old script cursor. Do not start a second
+ // batch alongside it while its HTTP request is winding down.
+ reader?.scriptPrefetch?.cancelLocal?.();
  const provider=reader?.gal?.hooks?.originalText;if(!provider?.upcoming||!provider.fill)return 0;
  // One language per store (Chinese); an English display keeps translating line by line as before.
  if(reader.zeroLatencyEnabled?.(reader.targetLanguage())||reader.displayLanguage?.()==='en')return 0;
  const prefs=reader.prefs?.()||{};if(prefs.scriptPrefetch===false)return 0;
  const t=translator(reader);if(t.running)return 0;t.running=true;let done=0;
  try{
-  const options=require('../core/providers.cjs').resolveOptions({...prefs,translationPrompt:reader.workPrompt||'',gameMemory:reader.gameMemoryView?.()||null});
+  const {resolveOptions,localEngine}=require('../core/providers.cjs');
+  const options=resolveOptions({...prefs,translationPrompt:reader.workPrompt||'',gameMemory:reader.gameMemoryView?.()||null});
+  let cancelled=false;
+  if(localEngine(options.provider,options.baseUrl))t.cancelLocal=()=>{cancelled=true;t.service.cancelStaleLocal?.();};
+  const current=()=>!cancelled&&provider===reader.gal?.hooks?.originalText;
   // A local model is used only when it is already running; prefetch never starts a download.
   try{await reader.localReady?.(options,null,()=>false);}catch{return 0;}
   const {normalizeTranslation}=require('../core/translation-format.cjs');
   for(const item of provider.upcoming(count,options.contextLines)){
+   if(!current())break;
    if(provider.fill.has(item.text))continue;
    /* the context lines and the line itself numbered by their place in the script (core/providers.cjs observeSource), so the window
       is aligned the same way for every line of a stretch and the provider's prefix cache applies */
    t.service.clearContext?.();item.context.forEach((line,k)=>t.service.observeSource?.(line,item.contextAt?.[k]));
-   /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——」): a script line's engine tags never go to the translator */const source=require('../core/language-tracks.cjs').engineMarkup(item.text);t.service.observeSource?.(source,item.at);let text='';try{text=normalizeTranslation(await t.service.translate(source,{...options,speaker:item.speaker},()=>true));}catch{break;}
+   /* 2026-11-16 (死に逝く君、館に芽吹く憎悪: 「然后%p-1;%fMS 哥特;——」): a script line's engine tags never go to the translator */const source=require('../core/language-tracks.cjs').engineMarkup(item.text);t.service.observeSource?.(source,item.at);let text='';try{text=normalizeTranslation(await t.service.translate(source,{...options,speaker:item.speaker},current));}catch{break;}
+   if(!current())break;
    if(!text)continue;provider.fill.set(item.text,text);if(provider===reader.gal?.hooks?.originalText)reader.embedCached?.(item.text,text,{language:options.learnerLanguage==='en'?'en':'',source:'machine'});done++;
   }
- }finally{t.running=false;}
+ }finally{t.running=false;delete t.cancelLocal;}
  return done;
 }
 module.exports={ahead};
