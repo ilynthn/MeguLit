@@ -1,6 +1,6 @@
 # 剧本指令语义覆盖矩阵
 
-本表按 `services/original-engines/scenes.cjs` 的 ENGINES 和 registry.cjs 的 READERS 取并集，另列 LiveMaker 和 Ivory 独立解析模块。同一引擎的不同读取路径分行记录。这里只核对语义行，资源解包、全文索引、翻译配对、注入和实际绘制另计。共享入口的检测名包括 Adventure Creator、Game Creator、O2、NVLMaker、CloudNovel、HTMLVN、Suika 2、NVList、VNDS、pymo、PyWright、INSTEAD、AIRNovel，尚无独立事件语义证据。
+本表按 `services/original-engines/scenes.cjs` 的 ENGINES 和 registry.cjs 的 READERS 取并集，另列 LiveMaker 和 Ivory 独立解析模块。同一引擎的不同读取路径分行记录。共享读取器的剧本方言、Fungus 插件及仅有检测入口的引擎另列，行名中的短标识用于查表，未接入时不表示存在同名模块。这里只核对语义行，资源解包、全文索引、翻译配对、注入和实际绘制另计。
 
 **读表方式**　✓ 为所列指令和样本已支持，△ 为部分支持，— 为该路径未支持，? 为样本不足。末列给出同一行各已支持项的共同证据，可按指令和测试名定位。每个 ✓ 只针对该样本的语法，不外推到其他代际。已支持不代表默认开启。
 
@@ -15,7 +15,7 @@
 
 - `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
-- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。GB Studio 菜单 unit=tile 的坐标按图块记录，不当作像素。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。带引用的选项只有在本页实际出现后才匹配。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
+- `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。窗口使用 id、type、x、y、w、h，按原指令提供，GB Studio 的 unit=tile 为图块，pymo 的 unit=% 为相对画面百分比。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。带引用的选项只有在本页实际出现后才匹配。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 和 SystemAoi 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
 
 ## 逐读取器证据
@@ -28,7 +28,7 @@
 |`catsystem2`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|✓|△|✓|✓|✓|—|—|CST NAME/BODY、pcm 多声道、view、对齐 pl/pc/pr、色 c、字号 f、[字/读音]、[字/・・]、0201/0301、wait key 和菜单目标，catsystem2-runtime 与三部实包|
 |Siglus 编译 `siglus-pck`|✓|△|✓|△|△|✓|—|✓|—|✓|—|—|—|—|—|△|△|—|—|SS · 50 名字表、49 正文、KOE、调色板 17、选择分派，siglus-runtime 和 siglus.rs 单测，标志表不代表已读|
 |`majiro`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|MJO · 0840、0842 p/w/n、语音 812afdf0、ruby 调用、菜单分派，majiro-runtime 和 majiro.rs 单测|
-|AdvHD / Willadv `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 显式入口的 WSC 41/42、语音 23、02 标签、B6 续行、08 大小、E0 系统，engine-s1-wsc。旧版实物待补|
+|AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WS2 15/14、28 char、0F、%K/P/N、花括号注音，advhd-runtime 及 advhd.rs 单测。Willadv 的 WSC 见独立行|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
 |Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|—|✓|✓|✓|△|—|△|△|△|✓|✓|—|—|PrintText 的 AuthorLabel/Id、PrinterId、WaitForInput、AddChoice、Text ID 对应的配音注释与 TMP，字段、naninovel-semantic-replay|
@@ -99,9 +99,43 @@
 |GB Studio `gbstudio`|✓|△|—|—|—|—|—|—|—|—|△|△|—|△|—|✓|△|—|—|EVENT_TEXT 多页、窗口、头像、控制、EVENT_CHOICE/MENU、紧邻同变量 IF/SWITCH 和 SWITCH_SCENE，web-event-syntax、web-event-projects 及 save_point.gbsres 模板，未读 ROM|
 |`gdevelop`|✓|△|—|—|—|—|—|✓|✓|—|—|—|—|△|△|✓|✓|—|—|LoadDialogueFromJsonFile 的声明资源、Yarn 节点、条件、[[文案和目标]]、wait 与富文本，web-event-projects 及 dialogue-tree-with-yarn 的 npcs.json|
 |`construct`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|C3 清单与脚本显式绑定的 inkjs.Story，fetchJson 或 getProjectFileUrl，web-event-projects、construct-inkjs 的清单和编译夹具。未支持普通文字对象和 C2|
-|libGDX `java`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|Java / libGDX 仅 JAR 或松散资源内编译 Ink 的 ^、glue、flg 和命名目标，engine-s2-java、web-event-syntax。无通用 JVM 文本事件|
+|`java`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|Java / libGDX 仅 JAR 或松散资源内编译 Ink 的 ^、glue、flg 和命名目标，engine-s2-java、web-event-syntax。无通用 JVM 文本事件|
 |Hot Soup Processor `hsp`|✓|△|?|?|?|?|?|✓|✓|?|✓|△|?|△|✓|?|?|—|?|HSP3 AX/DPMX 的 mes、title、dialog、screen、pos、color、font、cls 和 button，后者为带 OT 目标的 UI，正文类别未知，engine-s2-hsp|
 |Adventure Game Studio `ags`|✓|△|—|✓|—|✓|✓|—|—|—|✓|△|—|△|—|—|—|—|—|SCOM v83/90 FIXUP_STRING、IMPORT、CALLEXT，Character 的 Say、Think、SayAt、DisplaySpeech 和 DisplayAtY，& 语音、[ 换行，engine-s2-ags|
+|Willadv `willadv`|✓|△|✓|—|△|✓|—|—|△|✓|—|—|—|△|△|✓|✓|—|—|WSC 41/42、语音 23、02 选项与标签、B6 续行、08 字号、E0 系统，engine-s1-wsc。旧版实物待补|
+|Musica (PAZ) `musica`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅 PAZ 容器，无指令与显示对照，不套用 minori 剧本|
+|NEKOPACK `nekopack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|泛 NEKOPACK 识别，1–3 代不套用 NekoSDK 的 NEKOPACK4 与 ADVSCRIPT2|
+|libGDX `libgdx`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|JAR 与松散资源内编译 Ink 的 ^、glue、flg、命名目标，engine-s2-java，其他框架语法未知|
+|Unity (Fungus) `fungus`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch，unity-fungus-events，外部引用未知|
+|Unity (Adventure Creator) `adventurecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
+|Unity (Game Creator) `gamecreator`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|仅共用 Unity 资源入口，缺本框架事件和显示对照，不外推 Fungus|
+|O2 Engine / Novelsphere `novelsphere`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|NVLMaker `nvlmaker`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|CloudNovel `cloudnovel`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|HTMLVN `htmlvn`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|共用 html5 资源入口，缺本框架事件与显示对照|
+|纯文本通用 `plaintext`|△|△|△|△|△|△|—|△|△|△|△|△|△|△|△|△|△|—|△|共用入口按既有语言配置选择解析器，七种语法逐项见下，plaintext-event-rows|
+|Suika 2 `suika2`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|△|—|△|△|✓|✓|—|—|说话行 *name*voice*、chapter、choose/michoose/select、反斜线 ^/#/@/p/w、翻页，plaintext-event-rows 三种封装，配音角色未知|
+|NVList `nvlist`|✓|△|✓|✓|△|✓|—|✓|✓|—|✓|—|✓|△|✓|✓|△|—|—|registerSpeaker、voice 声道、setTextMode、size/color/b、choice 赋值和相邻 jump，plaintext-event-rows，不执行动态 Lua|
+|VNDS `vnds`|✓|△|—|—|—|—|—|✓|—|—|—|—|—|△|—|✓|△|—|—|text @/~/!、cleartext、ANSI 色号、choice 后的 if selected，plaintext-event-rows，sound 未作配音|
+|pymo `pymo`|✓|△|✓|—|△|✓|—|✓|—|—|✓|✓|—|△|✓|✓|△|—|✓|#vo、#say、#waitkey、#text、#title、#sel 和 #select_text 对应 FSEL，plaintext-event-rows。百分比矩形与字号限画面文字，明确记录 #say 入历史|
+|PyWright `pywright`|✓|△|✓|✓|△|—|—|✓|—|—|✓|✓|✓|△|—|✓|✓|—|—|char/nametag、nt、textbox、{c900}、center、list/li result/showlist、textblock，plaintext-event-rows。矩形限 UI，打字音效不作配音|
+|INSTEAD `instead`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|stead3 dlg.phr、obj、别名和明确的 push/walk，plaintext-event-rows 与官方对话示例，动作和动态 Lua 未执行|
+|AIRNovel `airnovel`|✓|△|—|—|—|—|—|✓|✓|✓|△|—|△|✓|△|✓|✓|—|✓|ch text/record、current layer、span layout、r/l/p、基字《读音》、link fn/label 与 rec_ch，plaintext-event-rows，未解释自定义语音宏|
+|Light.vn `lightvn`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Kaleido ADV Workshop `kaleido`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|AZ System `azsystem`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|A98SYS (Active Soft) `a98sys`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|FW-EDITOR (Frontwing) `fweditor`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|F&C (ADVWin32 / ADVWIN / AGSI) `fcadv`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|GSD `gsd`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Godot `godot`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Unreal Engine `unreal`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Adobe AIR / Flash `flash`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|SakanaGL `sakanagl`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Valkyria `valkyria`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|RPG Developer Bakin `bakin`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Visionaire Studio `visionaire`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
+|Smile Game Builder `smilegamebuilder`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -109,7 +143,7 @@
 |RealLive `avg32`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`bluegale`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |`bruns`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Unity `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
+|Unity Capcom MSG `capcom-msg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Clickteam Fusion `clickteam`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Cocos2d `cocos`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |CRIware (CPK / AFS) `cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
@@ -139,9 +173,8 @@
 |CRIware (CPK / AFS) `mages-cpk`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`marble`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Nitroplus (NPK) `nitro-npk`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|minori / Musica `paz`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|纯文本通用 `plaintext`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Unity `pwaat`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
+|minori (PAZ) `paz`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
+|Unity PWAAT `pwaat`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |rUGP (age) `rugp`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -152,5 +185,5 @@
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |SRPG Studio `srpg`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Tmr-Hiro ADV `tmrhiro`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Unity `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
+|Unity VGPrompter `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |MonoGame / XNA `xna`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

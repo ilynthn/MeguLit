@@ -16,9 +16,11 @@ const scriptReaders=new Set([
   'unity-assets','unity-text','aoi','cyberworks','kid','yaneurao','dxlib','rpgpaper','ohrrpgce',
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
+  'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
+  if (['suika2','nvlist','vnds','pymo','pywright','instead','airnovel'].includes(engine)) return 'plaintext';
   if (engine==='willarcg') return 'arcg';
   if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
   if (engine==='wolfrpg') return 'wolf';
