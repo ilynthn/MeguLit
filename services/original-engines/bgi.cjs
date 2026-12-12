@@ -123,7 +123,7 @@ function sources(dir,options){
   for(const d of new Set([dir,...arcs.map(f=>path.dirname(f))]))programs.push(...kit.files(d,{name:/^sysprg\.arc$/i}));
   // A loose replacement makes the installed handler ambiguous. Fingerprint
   // that file too, so adding or removing it cannot reuse old service flags.
-  for(const key of ['scrmsg._bp','scrsnd._bp']){
+  for(const key of ['scrmsg._bp','scrsnd._bp','logwnd._bp']){
    const file=patches.files.get(key);
    if(file?.path)programs.push(file.path);
   }

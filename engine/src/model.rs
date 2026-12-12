@@ -124,6 +124,9 @@ pub struct TextRef {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Line {
+    /// Purpose of non-dialogue records, e.g. a write to the history buffer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refs: Vec<TextRef>,
     #[serde(rename="speakerId",skip_serializing_if = "Option::is_none")]

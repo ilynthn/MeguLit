@@ -24,14 +24,17 @@ function reader(code,start=0){
  }
  return {take,number,relative,limit,get at(){return at;}};
 }
-function registry(data,dsc){
+function program(data,dsc){
  check(data.length<=MAX_PROGRAM);
  if(data.subarray(0,15).toString('latin1')==='DSC FORMAT 1.00'){
   check(data.length>=0x220 && data.readUInt32LE(0x14)<=MAX_PROGRAM && data.readUInt32LE(0x18)<=data.readUInt32LE(0x14));
  }
  const bp=dsc(data,true);
  check(bp.readUInt32LE(0)===16&&bp.readUInt32LE(4)===bp.length-16);
- const code=bp.subarray(16), r=reader(code), handlers=new Map();
+ return bp.subarray(16);
+}
+function registry(code){
+ const r=reader(code), handlers=new Map();
  r.take(0x10,0,0,0x20,0x11);
  let table;
  // Install a code pointer at table + (token << 2).
@@ -90,6 +93,16 @@ function proves(program,token,args){
    r.relative(6);r.take(0x16);
    check(r.at===fail);
   }
+  if(token===0x14c){
+   // WindowSetFont receives local 8 for size and local 4 for bold.
+   r.number(2,4);r.take(8,2);r.number(1,2);r.number(0,1);r.take(0x20,8,1);
+   r.take(4,8,0,8,2);
+   const base=r.number(2,4),font=r.number(2,4);
+   r.take(0x20,0,3,0x20,8,1,4,4,0,8,2);
+   check(r.number(2,4)===base&&r.number(2,4)===font);
+   r.take(0x20,0,6,0x20,8,0,0,0,0x91,0x88);
+   check(r.at<=fail);
+  }
   if(token===0x14e){
    // Store (red << 16) | (green << 8) | blue.
    r.number(2,4);r.number(2,4);r.take(0x20);
@@ -104,24 +117,136 @@ function proves(program,token,args){
   return true;
  }catch{return false;}
 }
+
+// Trace the compact-VM routines used for the message log. Relative operands
+// are measured from their own opcode. Stop at return, never scan string data.
+function routine(code,start){
+ const out=[];
+ let at=start;
+ for(let n=0;n<2048;n++){
+  const pc=at,op=code[at++];
+  // Reject variable-width forms belonging to other program generations.
+  check(!(op===0x0b||op===0x0c||op===0x0f||op===0x12||
+   (op>=0x18&&op<=0x1f)||(op>=0x2c&&op<=0x2f)||op===0x3b||op===0x3c));
+  const width=op===2?4:[1,4,5,6].includes(op)?2:
+   op===0||[8,9,10,0x15].includes(op)||op>=0x80?1:0;
+  check(op!==undefined&&at+width<=code.length);
+  let arg=width?code.readUIntLE(at,width):null;
+  if(op===0x15)check(arg<=5);
+  if(op===5||op===6){
+   arg=pc+code.readInt16LE(at);
+   check(arg>=0&&arg<code.length);
+  }
+  out.push({pc,op,arg});at+=width;
+  if(op===0x17){
+   // Ignore bytes bypassed by a direct jump. These procedures use only
+   // relative destinations and have no dynamic branch table.
+   const indices=new Map(out.map((ins,i)=>[ins.pc,i])), todo=[0];
+   while(todo.length){
+    const i=todo.pop(), current=out[i];
+    check(current);
+    if(current.reachable)continue;
+    current.reachable=true;
+    if(current.op===0x14||current.op===0x15){
+     check(out[i-1]?.op===6);
+     todo.push(indices.get(out[i-1].arg));
+     if(current.op===0x14)continue;
+    }
+    if(current.op!==0x17)todo.push(i+1);
+   }
+   return out;
+  }
+ }
+ throw Error('BGI_PROGRAM_ROUTINE');
+}
+function matches(ops,start,...pattern){
+ return start>=0&&pattern.every((item,n)=>{
+  const ins=ops[start+n];
+  return ins?.reachable&&(Array.isArray(item)?ins.op===item[0]&&ins.arg===item[1]:ins.op===item);
+ });
+}
+const contains=(ops,...pattern)=>ops.some((_,n)=>matches(ops,n,...pattern));
+function logReader(code,ring,base,block,size){
+ const root=routine(code,0);
+ if(!contains(root,[2,base],[2,block],0x20,[1,size],0x60)||
+    !contains(root,[1,ring],[8,2],[0x80,0x9a]))return false;
+ // Follow the log window's calls to its record reader. Only bounded direct
+ // calls qualify. Unreferenced functions (including other rings) don't.
+ const queue=[[root,0]],seen=new Set([0]);
+ for(const [ops,depth] of queue){
+  if(contains(ops,[1,ring],[8,2],[0x80,0x9a])&&
+     contains(ops,[1,ring],[8,2],4,[8,2],[0x80,0x9d]))return true;
+  if(depth>=2)continue;
+  for(let i=0;i+1<ops.length;i++){
+   if(!matches(ops,i,6,0x16))continue;
+   const target=ops[i].arg;
+   if(seen.has(target))continue;
+   check(seen.size<48);
+   seen.add(target);
+   try{queue.push([routine(code,target),depth+1]);}catch{ /* unrelated procedure */ }
+  }
+ }
+ return false;
+}
+function provesHistory(msg,log){
+ if(!msg||!log)return false;
+ try{
+  const {code,handlers,end}=msg, entry=handlers.get(0x143);
+  check(entry>=end);
+  const calls=routine(code,entry);
+  // The two string arguments are popped into 8 (name) and 4 (body).
+  // Only a direct call with both commit flags set is a history event.
+  const i=calls.length-24;
+  check(i===22&&matches(calls,0,0x10,[0,8],0x20,0x11,2,[8,2],6,[0x15,1],1,[8,2],6,[0x15,0],
+   [0x80,0x5f],6,0x14,2,2,2,0x60,2,[0,1],[9,2]));
+  check(calls[6].arg===calls[15].pc&&calls[10].arg===calls[15].pc&&calls[13].arg===calls[4].pc);
+  check(matches(calls,i,2,[8,2],0x16,[4,8],[10,2],2,[8,2],0x16,[4,4],[10,2],
+   [4,8],[8,2],[4,4],[8,2],[0,1],[0,1],6,0x16,[0,0],0x10,[0,8],0x21,0x11,0x17));
+  check(calls[i].arg===calls[i+5].arg);
+  const writes=routine(code,calls[i+16].arg);
+  const boundaries=new Set(writes.map(x=>x.pc));
+  check(!writes.some(x=>x.op===0x14||x.op===0x16||(x.op===6&&!boundaries.has(x.arg))));
+  check(matches(writes,0,0x10,[0,84],0x20,0x11,[4,72],[10,2],[4,76],[10,2],[4,80],[10,2],[4,84],[10,2]));
+  // Find the actual record copied into the snapshot before the ring push.
+  const push=writes.findIndex(x=>x.reachable&&x.op===0x80&&x.arg===0x9c);
+  check(matches(writes,push-11,2,2,0x20,2,2,0x20,1,0x60,1,[8,2],2,[0x80,0x9c]));
+  const base=writes[push-8].arg,block=writes[push-7].arg,size=writes[push-5].arg,ring=writes[push-3].arg;
+  check(writes[push-11].arg===writes[push-1].arg&&writes[push-10].arg===block);
+  check(calls[15].arg===writes[push-1].arg&&calls[16].arg===base&&calls[17].arg>=block+size);
+  const preceding=writes.slice(0,push);
+  let previous=-1;
+  for(const slot of [84,80]){
+   const store=preceding.findIndex((_,n)=>matches(preceding,n,[2,base],[2,block],0x20,[1,1808],
+    0x20,[4,60],[8,2],0x20,[4,slot],[8,2],0x6a,[4,slot],[8,2],0x68));
+   check(store>previous);
+   previous=store;
+  }
+  return logReader(log,ring,base,block,size);
+ }catch{return false;}
+}
+
 // Flags are internal to the bgi-fields frames. Controllers with missing or
 // ambiguous registrations cannot confer any properties on script messages.
 function verifiedPrograms(files,readArc,dsc){
- if(files.length!==1||!/(?:^|[\\/])sysprg\.arc$/i.test(files[0])||kit.size(files[0])>16*1024*1024)return 0;
- const head=kit.head(files[0],16);
+ const archives=files.filter(f=>/(?:^|[\\/])sysprg\.arc$/i.test(f));
+ if(archives.length!==1||kit.size(archives[0])>16*1024*1024)return 0;
+ const blocked=new Set(files.map(f=>f.split(/[\\/]/).pop().toLowerCase()));
+ const head=kit.head(archives[0],16);
  if(head.length<16||head.readUInt32LE(12)>4096)return 0;
  let archive;
- try{archive=readArc(files[0]);}catch{return 0;}
+ try{archive=readArc(archives[0]);}catch{return 0;}
  if(!archive)return 0;
- function load(name){
+ function load(name,read=registry){
+  if(blocked.has(name))return undefined;
   const matches=archive.filter(e=>e.name.toLowerCase()===name);
-  try{if(matches.length===1)return registry(matches[0].data,dsc);}catch{}
+  try{if(matches.length===1)return read(program(matches[0].data,dsc));}catch{}
  }
  const msg=load('scrmsg._bp'), sound=load('scrsnd._bp');
  let flags=0;
  if(proves(sound,0x1a8,[['チャンネル番号',0,8],null,['ボリューム',0,129]]))flags|=1;
  if(proves(msg,0x14c,[['フォント番号',0,2],['フォントサイズ',8,201],['フォントの太さ',0,2]]))flags|=2;
  if(proves(msg,0x14e,['赤','緑','青'].map(c=>['モノローグカラー（'+c+'）',0,256])))flags|=4;
+ if(provesHistory(msg,load('logwnd._bp',code=>code)))flags|=8;
  return flags;
 }
 module.exports={verifiedPrograms};

@@ -85,7 +85,12 @@ function programs(services, fault='') {
       bytes.push(4,12,0,8,2,2,...u32(0x80),8,2,0x16);rel(6,done);bytes.push(0x15,1);
       for(const offset of [16,12,8])bytes.push(4,offset,0,8,2);
       rel(6,'sub');bytes.push(0x16);
-    }else bytes.push(0,0);
+    }else{
+      bytes.push(2,...u32(0x400),8,2,1,...u16(128),0,78,0x20,8,1,4,8,0,8,2);
+      const prop=[2,...u32(0x800),2,...u32(0x300),0x20];
+      bytes.push(...prop,0,3,0x20,8,1,4,fault==='wrong-weight'?8:4,0,8,2);
+      bytes.push(...prop,0,6,0x20,8,0,0,0,0x91,0x88);
+    }
     labels.set(done,bytes.length);
     bytes.push(0,0,0x10,0,frame,0x21,0x11,0x17);
   }
@@ -136,6 +141,111 @@ function fieldScript(){
   return Buffer.concat([head,...code.map(u32),...pool]);
 }
 
+// Log requests have text and an optional name, but no message display.
+// The companion window must read the ring that the message routine fills.
+function historyPrograms(fault=''){
+  const {u16,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  const program=bytes=>Buffer.concat([u32(16),u32(bytes.length),Buffer.alloc(8),Buffer.from(bytes)]);
+  const p=[],rel=[],labels=new Map();
+  function address(key){rel.push([p.length,key]);p.push(6,0,0);}
+  function mark(key){labels.set(key,p.length);}
+  const push=x=>[2,...u32(x)],short=x=>[1,...u16(x)],local=x=>[4,x,0,8,2];
+  const base=0x12000,record=0x3500,snapshot=0x24000,ring=444,size=2048;
+  p.push(0x10,0,0,0x20,0x11,...push(0x2000),...short(0x143),0,2,0x29,0x20);
+  address('dispatch');p.push(9,2,0x17);
+  mark('dispatch');p.push(0x10,0,8,0x20,0x11);
+  mark('retry');p.push(...push(0xa00),8,2);address('begin');p.push(0x15,1,...short(0x300),8,2);
+  address('begin');p.push(0x15,0,0x80,0x5f);address('retry');p.push(0x14);
+  mark('begin');p.push(...push(snapshot),...push(base),...push(0x5000),0x60,...push(0xa04),0,1,9,2);
+  for(const slot of [8,4])p.push(...push(0x4000),8,2,0x16,4,slot,0,10,2);
+  p.push(...local(8),...local(4),0,1,0,fault==='disabled'?0:1);address('record');
+  p.push(0x16,0,0,0x10,0,8,0x21,0x11,0x17);
+  mark('record');p.push(0x10,0,84,0x20,0x11);
+  for(const slot of [72,76,80,84])p.push(4,slot,0,10,2);
+  for(const slot of [84,fault==='wrong-text'?72:80]){
+    p.push(...push(base),...push(record),0x20,...short(1808),0x20,...local(60),0x20,...local(slot),0x6a,...local(slot),0x68);
+  }
+  p.push(...push(snapshot),...push(record),0x20,...push(base),...push(record),0x20,...short(size),0x60);
+  p.push(...short(ring),8,2,...push(snapshot),0x80,0x9c,0x10,0,84,0x21,0x11,0x17);
+  for(const [at,key] of rel)p.splice(at+1,2,...u16((labels.get(key)-at)&0xffff));
+  const reader=[0x10,0,8,0x20,0x11,4,8,0,...short(ring),8,2,0x80,0x9a,
+    ...local(8),...short(fault==='other-ring'?ring+4:ring),8,2,...local(4),0x80,0x9d,0x17];
+  const log=[0x10,0,8,0x20,0x11,...push(snapshot),...push(base),...push(record),0x20,...short(size),0x60,
+    4,4,0,...short(ring),8,2,0x80,0x9a,6,5,0,fault==='dead'?0x17:0x16,0x17,...reader];
+  return [['scrmsg._bp',program(p)],['logwnd._bp',program(log)],['scrsnd._bp',programs([0x1a8])]];
+}
+
+function logScript(){
+  const {sjis,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  const words=[],strings=[],refs=[];
+  const str=s=>{refs.push(words.length+1);strings.push(sjis(s+'\0'));words.push(3,0);};
+  function body(s){words.push(0,1,0,1,0,0,0,0);str(s);words.push(0x140);}
+  body('始まり');
+  words.push(0,120);str('hist01');words.push(0,2,0x1a8);
+  str('歴史の本文');str('記録の人');words.push(0x143);
+  words.push(2,16,0,0,0,4,0x22,0x20);str('進む');words.push(9,2,2,16,0,1,0x160);
+  str('次の記録');words.push(0,0,0x143);
+  body('次の地の文');
+  // The old wrapper heuristic accepts this direct call. A proven service
+  // must not carry it across a log request or a malformed message frame.
+  const wrappers=[];
+  for(const withLog of [true,false]){
+    str('orphan');words.push(1);wrappers.push(words.length);words.push(0,0x1a);
+    if(withLog){str('中間記録');words.push(0,0,0x143);body('別の本文');}
+    else{words.push(0,0);str('短い引数');words.push(0x140);}
+  }
+  const pc=words.length*4,exit=pc+24*4;
+  for(const i of wrappers)words[i]=pc;
+  words.push(0x10,0,8,0x20,0x11,2,4,10,2,1,exit,0x1e,0,128,2,4,8,2,0,0,0x1a8,1,exit,0x18,0x1f,0x10,0,8,0x21,0x11,0x1b);
+  const head=Buffer.alloc(32);head.write('BurikoCompiledScriptVer1.00');head.writeUInt32LE(4,28);
+  let at=words.length*4;
+  for(const [i,n] of refs.entries()){words[n]=at;at+=strings[i].length;}
+  return Buffer.concat([head,...words.map(u32),...strings]);
+}
+
+function verifyHistory(root){
+  const bgi=require('../../services/original-engines/bgi.cjs'),{read}=require('../../services/script-model.cjs');
+  const {isBody}=require('../../core/script-line-sync.cjs');
+  const game=path.join(root,'history'),exe=path.join(game,'BGI.exe'),system=path.join(game,'sysprg.arc');
+  fs.mkdirSync(game);
+  fs.writeFileSync(path.join(game,'data01000.arc'),archive([['scene',logScript()]]));
+  const live=bgi.semanticScenes(game,root)[0];
+  assert.equal(live.records.find(r=>r.text==='別の本文').voice,'orphan');
+  assert.equal(live.records.find(r=>r.text==='短い引数').voice,'orphan');
+  fs.writeFileSync(system,archive(historyPrograms()));
+  const enhanced=read(root,exe,'bgi')[0],rows=enhanced.records;
+  const logs=rows.filter(r=>r.role==='history');
+  assert.equal(logs.length,3,'log requests are retained independently of game dialogue');
+  assert.deepEqual(rows.map(r=>r.text),['始まり','歴史の本文','進む','次の記録','次の地の文','中間記録','別の本文','短い引数']);
+  assert.deepEqual(rows.map(r=>r.index),rows.map((_,i)=>i));
+  assert.deepEqual(rows.filter(isBody).map(r=>r.id),live.records.filter(isBody).map(r=>r.id));
+  assert.deepEqual(rows.filter(isBody).map(r=>r.voice),[undefined,undefined,undefined,undefined]);
+  assert.equal(rows.some(r=>r.kind==='speaker-name'||r.text==='記録の人'),false);
+  for(const r of logs){
+    assert.equal(r.kind,'system');assert.equal(isBody(r),false);
+    assert.equal(r.backlog,undefined);
+  }
+  assert.deepEqual([logs[0].speaker,logs[0].voice,logs[1].speaker],['記録の人','hist01',undefined]);
+  assert.deepEqual(logs[0].voiceTracks,[{voice:'hist01',channel:2}]);
+  assert.deepEqual(logs[2].voiceTracks,[{voice:'orphan',channel:0}]);
+  assert.equal(enhanced.choices[0].after,1);
+  assert.equal(live.choices[0].after,0);
+  assert.deepEqual(bgi.semanticScenes(game,root)[0],live);
+  const window=path.join(game,'logwnd._bp');
+  fs.writeFileSync(window,Buffer.from('replacement'));
+  const unknownWindow=read(root,exe,'bgi')[0];
+  assert.equal(unknownWindow.records.some(r=>r.role==='history'||r.voice==='orphan'),false);
+  fs.unlinkSync(window);
+  for(const fault of ['other-ring','disabled','wrong-text','dead','missing-window']){
+    let entries=historyPrograms(fault);
+    if(fault==='missing-window')entries=entries.filter(e=>e[0]!=='logwnd._bp');
+    fs.writeFileSync(system,archive(entries));
+    const partial=bgi.semanticScenes(game,root,{fields:true})[0];
+    assert.equal(partial.records.some(r=>r.role==='history'||r.voice==='orphan'),false,fault);
+    assert.equal(partial.choices[0].after,0);
+  }
+}
+
 async function verifyFields(root) {
   const bgi=require('../../services/original-engines/bgi.cjs');
   const {read}=require('../../services/script-model.cjs');
@@ -160,6 +270,8 @@ async function verifyFields(root) {
   assert.deepEqual(bgi.semanticSources(game,root,{fields:true}),[...before,system]);
   const [narration,spoken,together,separate,bad]=offline();
   assert.deepEqual([narration.size,narration.color],[32,'#123456']);
+  assert.deepEqual(narration.effects.map(({start,end,type,value})=>[start,end,type,value]),[
+    [0,1,'bold','false'],[1,2,'bold','true'],[2,4,'bold','false']]);
   assert.deepEqual([spoken.speaker,spoken.voice,spoken.voiceOwner,spoken.color,spoken.size],['？？？','a01',undefined,undefined,undefined]);
   assert.deepEqual(spoken.voiceTracks,[{voice:'a01',channel:3}]);
   assert.deepEqual(together.voiceTracks,[{voice:'b01',channel:1},{voice:'c02',channel:3}]);
@@ -175,12 +287,13 @@ async function verifyFields(root) {
   const loose=path.join(game,'scrmsg._bp');
   fs.writeFileSync(loose,Buffer.from('unknown program'));
   assert.equal(offline()[0].color,undefined);
+  assert.deepEqual(offline()[1].voiceTracks,[{voice:'a01',channel:3}]);
   assert.deepEqual(bgi.semanticSources(game,root),before);
   fs.unlinkSync(loose);
   assert.equal(offline()[0].color,'#123456');
   const {verifiedPrograms}=require('../../services/original-engines/bgi-services.cjs');
   function verify(rows){return verifiedPrograms([system],()=>rows.map(([name,data])=>({name,data})),bgi.dsc);}
-  for(const fault of ['wrong-label','jump']){
+  for(const fault of ['wrong-label','jump','wrong-weight']){
     assert.equal(verify([['scrmsg._bp',programs([0x14c,0x14e],fault)]]),4);
   }
   assert.equal(verify([['scrmsg._bp',programs([0x14c,0x14e],'order')]]),2);
@@ -206,6 +319,7 @@ async function replay() {
     fs.mkdirSync(native);fs.mkdirSync(game);
     fs.copyFileSync(process.env.TEST_ENGINE,executable(root));
     const data=require('node:zlib').gunzipSync(fs.readFileSync(path.join(__dirname,'bgi-eustia.gz')));
+    verifyHistory(root);
     await verifyFields(root);
     verifyMenuTargets(root,data);
     const header=Buffer.alloc(48);

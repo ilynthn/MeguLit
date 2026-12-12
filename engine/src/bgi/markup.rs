@@ -15,34 +15,22 @@ struct Layout<'a> {
     literal: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nested_styles_follow_displayed_utf16_offsets() {
-        let row = displayed("🌙<c112233><B>星<i>光</i></B><C aabbcc>と</c><l>空</l>色</c><cr><t3>日");
-        assert_eq!(row.text, "🌙星光と空色日");
-        let colors: Vec<_> = row.colors.iter().map(|s| (s.start, s.end, s.color.as_str())).collect();
-        assert_eq!(colors, [(2,4,"#112233"),(4,5,"#aabbcc"),(6,7,"#112233")]);
-        let styles: Vec<_> = row.effects.iter().map(|s| (s.start, s.end, s.kind.as_str())).collect();
-        assert_eq!(styles, [(2,4,"bold"),(3,4,"italic"),(5,6,"link")]);
-        let controls: Vec<_> = row.controls.iter().map(|c| (c.at,c.kind.as_str(),c.value.as_deref())).collect();
-        assert_eq!(controls, [(7,"cursor",Some("left")),(7,"delay",Some("3"))]);
+/// WindowSetFont is the initial style. Explicit <b> and </b> take effect
+/// at their own positions. Emit disjoint runs, including confirmed off runs.
+pub(super) fn apply_bold(line: &mut Line, raw: &str, enabled: bool) {
+    if enabled { line.effects = layout(raw, true).effects; }
+    let mut start = 0;
+    let mut gaps = Vec::new();
+    let length = line.text.encode_utf16().count();
+    for (next, end) in line.effects.iter().filter(|e| e.kind == "bold")
+        .map(|e| (e.start, e.end)).chain([(length, length)]) {
+        if start < next {
+            gaps.push(Effect { start, end: next, kind: "bold".into(), value: "false".into() });
+        }
+        start = end;
     }
-
-    #[test]
-    fn ruby_is_local_longest_first_and_can_be_redefined() {
-        let row = displayed("<ruby 空,そら><ruby空色,そらいろ>空色<R\tくう>空</R>空");
-        assert_eq!(row.text, "空色空空");
-        let spans: Vec<_> = row.readings.iter().map(|s| (s.start, s.end, s.reading.as_str())).collect();
-        assert_eq!(spans, [(0,2,"そらいろ"),(2,3,"くう"),(3,4,"くう")]);
-        assert!(displayed("空").readings.is_empty());
-        let broken = displayed("</><b>空</><unknown><R くう>雲");
-        assert_eq!(broken.text, "<b>空<unknown>雲");
-        assert!(broken.effects.is_empty() && broken.readings.is_empty());
-        assert_eq!(displayed("霧<未完").text,"霧<未完");
-    }
+    line.effects.extend(gaps);
+    line.effects.sort_by_key(|s| s.start);
 }
 
 const STYLES: [&str; 3] = ["bold", "italic", "link"];
@@ -160,11 +148,16 @@ impl<'a> Layout<'a> {
 }
 
 pub(super) fn displayed(raw: &str) -> Line {
+    layout(raw, false)
+}
+
+fn layout(raw: &str, bold: bool) -> Line {
     let mut rest = raw.trim();
-    if !rest.contains('<') {
+    if !bold && !rest.contains('<') {
         return Line { text: rest.into(), ..Default::default() };
     }
     let mut layout = Layout::default();
+    if bold { layout.style(0, true); }
     while let Some((before, body)) = rest.split_once('<') {
         layout.append(before);
         rest = body;
@@ -184,4 +177,48 @@ pub(super) fn displayed(raw: &str) -> Line {
     for i in 0..STYLES.len() { layout.style(i, false); }
     layout.line.effects.sort_by_key(|s| s.start);
     layout.line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_styles_follow_displayed_utf16_offsets() {
+        let row = displayed("🌙<c112233><B>星<i>光</i></B><C aabbcc>と</c><l>空</l>色</c><cr><t3>日");
+        assert_eq!(row.text, "🌙星光と空色日");
+        let colors: Vec<_> = row.colors.iter().map(|s| (s.start, s.end, s.color.as_str())).collect();
+        assert_eq!(colors, [(2,4,"#112233"),(4,5,"#aabbcc"),(6,7,"#112233")]);
+        let styles: Vec<_> = row.effects.iter().map(|s| (s.start, s.end, s.kind.as_str())).collect();
+        assert_eq!(styles, [(2,4,"bold"),(3,4,"italic"),(5,6,"link")]);
+        let controls: Vec<_> = row.controls.iter().map(|c| (c.at,c.kind.as_str(),c.value.as_deref())).collect();
+        assert_eq!(controls, [(7,"cursor",Some("left")),(7,"delay",Some("3"))]);
+    }
+
+    #[test]
+    fn window_bold_is_a_default_and_inline_changes_win() {
+        let raw = "前</b>続<b>太</b>終";
+        for (enabled, expected) in [
+            (true, vec![(0,1,"true"),(1,2,"false"),(2,3,"true"),(3,4,"false")]),
+            (false, vec![(0,2,"false"),(2,3,"true"),(3,4,"false")]),
+        ] {
+            let mut row = displayed(raw);
+            apply_bold(&mut row, raw, enabled);
+            let runs: Vec<_> = row.effects.iter().map(|e| (e.start, e.end, e.value.as_str())).collect();
+            assert_eq!(runs, expected);
+        }
+    }
+
+    #[test]
+    fn ruby_is_local_longest_first_and_can_be_redefined() {
+        let row = displayed("<ruby 空,そら><ruby空色,そらいろ>空色<R\tくう>空</R>空");
+        assert_eq!(row.text, "空色空空");
+        let spans: Vec<_> = row.readings.iter().map(|s| (s.start, s.end, s.reading.as_str())).collect();
+        assert_eq!(spans, [(0,2,"そらいろ"),(2,3,"くう"),(3,4,"くう")]);
+        assert!(displayed("空").readings.is_empty());
+        let broken = displayed("</><b>空</><unknown><R くう>雲");
+        assert_eq!(broken.text, "<b>空<unknown>雲");
+        assert!(broken.effects.is_empty() && broken.readings.is_empty());
+        assert_eq!(displayed("霧<未完").text,"霧<未完");
+    }
 }

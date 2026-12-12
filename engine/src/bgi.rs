@@ -124,7 +124,7 @@ pub fn scene_fields(name: &str, data: &[u8]) -> Option<Script> {
     let (flags, bytes) = match data.strip_prefix(b"BGIF") {
         Some(bytes) => {
             let (&flags, bytes) = bytes.split_first()?;
-            if flags & !7 != 0 { return None; }
+            if flags & !15 != 0 { return None; }
             (flags, bytes)
         }
         None => (0, data),
@@ -156,7 +156,8 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
             3 => {
                 let address = next(1)?;
                 if address>at {pool=pool.min(address);}
-                if next(2)==Some(1) && next(4)==Some(0x1a) && voice_wrapper(code,next(3)?) {
+                if flags.unwrap_or(0) & services::SOUND == 0 && next(2)==Some(1)
+                    && next(4)==Some(0x1a) && voice_wrapper(code,next(3)?) {
                     voice=literal(code,address);
                 }
                 if next(2)==Some(0x140) {
@@ -192,6 +193,7 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
                 }
                 at+=8;continue;
             }
+            0x143 if flags.is_some() => voice = None,
             0x160 => {
                 if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
                     && word(code,at-8)==Some(0) && word(code,at-4)==Some(options.len()) && !options.is_empty() {
@@ -207,6 +209,9 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
         at+=4;
     }
     // At this point the earliest string operand bounds the whole code area.
+    if let Some(flags @ 1..) = flags {
+        services::annotate(code, pool, flags, &sites, &dispatches, &mut script);
+    }
     for (menu, start) in script.choices.iter_mut().zip(dispatches) {
         if let Some(destinations) = menu_targets(&code[..pool], start, menu.options.len()) {
             for (item, offset) in menu.options.iter_mut().zip(destinations) {
@@ -214,9 +219,6 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
                 item.target_kind = Some("byte");
             }
         }
-    }
-    if let Some(flags @ 1..) = flags {
-        services::annotate(code, pool, flags, &sites, &mut script.lines);
     }
     japanese.then_some(script)
 }

@@ -1,90 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Enrich offline 0x140 sites only for signatures proven in the installation's
 //! service registry. Keep values local to a straight-line sequence of calls.
-use super::{literal, word};
-use crate::model::{Line, VoiceChannel, VoiceTrack};
+use super::{literal, markup, word};
+use crate::model::{Kind, Line, Script, VoiceChannel, VoiceTrack};
 use std::collections::{HashMap, HashSet};
 
-const SOUND: u8 = 1;
+pub(super) const SOUND: u8 = 1;
 const FONT: u8 = 2;
 const INK: u8 = 4;
+const HISTORY: u8 = 8;
 
 struct Routine<'a> {
     code: &'a [u8],
     at: usize,
     frame: usize,
     exit: usize,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn test_line(mut words: Vec<u32>, join: bool) -> Line {
-        let start = words.len()*4;
-        words.extend([0,1,0,1,0,0,0,0,3,0,0x140]);
-        let site = words.len()*4 - 4;
-        if join { words.extend([1,start as u32,0x18]); }
-        let pool = words.len()*4;
-        let mut code: Vec<_> = words.into_iter().flat_map(|n| {
-            (if n == u32::MAX {pool as u32} else {n}).to_le_bytes()
-        }).collect();
-        code.extend(b"v01\0");
-        let mut lines = [Line::default()];
-        annotate(&code, pool, SOUND|FONT|INK, &[site], &mut lines);
-        lines.into_iter().next().unwrap()
-    }
-
-    #[test]
-    fn font_choice_requires_verified_test_rejoin_and_matching_argument() {
-        let mut body=vec![0x10,0,8,0x20,0x11,2,4,10,2,1,0,0x1e];
-        for (id,size) in [(4,33),(9,51)] {
-            let first = body.len();
-            body.extend([2,4,8,2,0,id,0x30,1,0,0x19,0,0,1,0,size,0,1,0x14c,1,0,0x18]);
-            let next = body.len() as u32*4;
-            body[first+8]=next;
-            body[first+19]=next;
-        }
-        let exit=body.len() as u32*4+12;
-        body[10]=exit;
-        body.extend([1,exit,0x18,0x1f,0x10,0,8,0x21,0x11,0x1b]);
-        let test=|body:&[u32],id|test_line([body,&[0,id,1,0,0x1a,0x7f,0,77]].concat(),false).size;
-        assert_eq!(test(&body,4),Some(33));
-        assert_eq!(test(&body,9),Some(51));
-        assert_eq!(test(&body,6),None);
-        for (at,value) in [(13,8),(20,0),(22,1),(26,201),(31,0)] {
-            let mut malformed=body.clone();
-            malformed[at]=value;
-            assert_eq!(test(&malformed,4),None);
-        }
-    }
-
-    #[test]
-    fn only_own_file_slot_and_proven_single_entry_supply_a_voice_channel() {
-        for frame in [8,32] {
-            let slot=frame-4;
-            let mut routine=vec![0x10,0,frame,0x20,0x11,2,slot,10,2,1,0,0x1e];
-            if frame==32 {
-                routine.extend([2,8,2,24,9,2,0,2,0,3,2,28,8,2,2,8,8,2,0x99,2,4,2,8,8,2,0xa8,9,2]);
-            }
-            let load=routine.len()+3;
-            routine.extend([0,128,2,slot,8,2,0,5,0x1a8]);
-            let exit=routine.len() as u32*4+12;
-            routine[10]=exit;
-            routine.extend([1,exit,0x18,0x1f,0x10,0,frame,0x21,0x11,0x1b,3,u32::MAX,1,0,0x1a]);
-            let line=test_line(routine.clone(),false);
-            assert_eq!(line.voice.as_deref(),Some("v01"));
-            assert_eq!(line.voice_tracks[0].channel,Some(VoiceChannel::Number(5)));
-            assert!(test_line(routine.clone(),true).voice_tracks.is_empty());
-            routine[load]=slot+4;
-            assert!(test_line(routine,false).voice_tracks.is_empty());
-        }
-        let mut stop=vec![0,8,0,15,0,255,0x14e];
-        assert_eq!(test_line(stop.clone(),false).color.as_deref(),Some("#ff0f08"));
-        assert!(test_line(stop.clone(),true).color.is_none());
-        stop.push(0x143);
-        assert!(test_line(stop,false).color.is_none());
-    }
 }
 
 impl<'a> Routine<'a> {
@@ -151,7 +81,7 @@ impl<'a> Routine<'a> {
 
     // Match a chain of independent "if local == literal" blocks. Both
     // paths of each test must rejoin at the next test or the epilogue.
-    fn size(mut self, selector: usize) -> Option<u32> {
+    fn font(mut self, selector: usize) -> Option<(u32, bool)> {
         if self.frame != 8 { return None; }
         let mut result = None;
         for _ in 0..64 {
@@ -175,7 +105,7 @@ impl<'a> Routine<'a> {
             self.source();
             self.expect(&[1, miss, 0x18])?;
             if self.at != miss || !valid_font(index, size, weight) { return None; }
-            if selector == key && result.replace(size as u32).is_some() { return None; }
+            if selector == key && result.replace((size as u32, weight != 0)).is_some() { return None; }
             self.source();
         }
         None
@@ -189,7 +119,7 @@ fn valid_font(index: usize, size: usize, weight: usize) -> bool {
 #[derive(Default)]
 struct Context {
     ink: Option<String>,
-    size: Option<u32>,
+    font: Option<(u32, bool)>,
     tracks: Vec<VoiceTrack>,
 }
 
@@ -204,9 +134,7 @@ impl Context {
         self.tracks.push(VoiceTrack { voice, channel, voice_owner: None });
     }
 
-    fn write(&mut self, line: &mut Line, flags: u8, unnamed: bool) {
-        if unnamed { line.color = self.ink.take(); }
-        line.size = self.size;
+    fn sound(&mut self, line: &mut Line, flags: u8) {
         if flags & SOUND != 0 {
             line.voice = match self.tracks.as_slice() {
                 [only] => Some(only.voice.clone()),
@@ -215,6 +143,20 @@ impl Context {
             line.voice_tracks = std::mem::take(&mut self.tracks);
         }
     }
+}
+
+fn history_line(code: &[u8], pool: usize, address: usize, speaker: (usize, usize)) -> Option<Line> {
+    if address < pool { return None; }
+    let text = literal(code, address)?;
+    if text.is_empty() { return None; }
+    let speaker = match speaker {
+        (0, 0) => None,
+        (3, name) if name >= pool => Some(literal(code, name)?).filter(|s| !s.is_empty()),
+        _ => return None,
+    };
+    // This is a log request. Runtime state (including service 0x144) may
+    // suppress the write, so do not assert an observed backlog value.
+    Some(Line { text, speaker, role: Some("history".into()), kind: Some(Kind::System), ..Default::default() })
 }
 
 // Only the fixed-width scenario instruction family is handled here. Never
@@ -235,7 +177,8 @@ fn instructions(code: &[u8]) -> impl Iterator<Item = (usize, usize, usize)> + '_
     })
 }
 
-pub(super) fn annotate(code: &[u8], pool: usize, flags: u8, sites: &[usize], lines: &mut [Line]) {
+pub(super) fn annotate(code: &[u8], pool: usize, flags: u8, sites: &[usize], dispatches: &[usize], script: &mut Script) {
+    let mut history = Vec::new();
     let mut targets = HashSet::new();
     let mut entries = HashSet::new();
     for (at, op, arg) in instructions(&code[..pool]) {
@@ -269,10 +212,10 @@ pub(super) fn annotate(code: &[u8], pool: usize, flags: u8, sites: &[usize], lin
             (0x14e, &[(0, b), (0, g), (0, r)]) if flags & INK != 0 && r.max(g).max(b) < 256 =>
                 pending.ink = Some(format!("#{r:02x}{g:02x}{b:02x}")),
             (0x14c, &[(0, weight), (0, size), (0, font)]) if flags & FONT != 0 && valid_font(font, size, weight) =>
-                pending.size = Some(size as u32),
+                pending.font = Some((size as u32, weight != 0)),
             (0x1a, &[(0, selector), (1, addr)]) if flags & FONT != 0 && entries.contains(&addr) => {
-                match Routine::enter(&code[..pool], addr).and_then(|r| r.size(selector)) {
-                    Some(size) => pending.size = Some(size),
+                match Routine::enter(&code[..pool], addr).and_then(|r| r.font(selector)) {
+                    Some(font) => pending.font = Some(font),
                     None => pending = Context::default(),
                 }
             }
@@ -286,13 +229,113 @@ pub(super) fn annotate(code: &[u8], pool: usize, flags: u8, sites: &[usize], lin
                     None => pending = Context::default(),
                 }
             }
-            (0x140, &[(0, _), (0, _), (0, _), speaker, (3, _)]) if sites.get(next) == Some(&at) => {
-                pending.write(&mut lines[next], flags, speaker == (0, 0));
+            (0x140, &[(0, _), (0, _), (0, _), speaker, (3, address)]) if sites.get(next) == Some(&at) => {
+                let line = &mut script.lines[next];
+                if speaker == (0, 0) { line.color = pending.ink.take(); }
+                if let Some((size, bold)) = pending.font {
+                    line.size = Some(size);
+                    if let Some(raw) = literal(code, address) { markup::apply_bold(line, &raw, bold); }
+                }
+                pending.sound(line, flags);
+                pending = Context::default();
+            }
+            (0x143, &[(3, text), speaker]) if flags & HISTORY != 0 => {
+                if let Some(mut row) = history_line(code, pool, text, speaker) {
+                    row.id = format!("{}@{at:x}", script.name);
+                    pending.sound(&mut row, flags);
+                    history.push((at, row));
+                }
                 pending = Context::default();
             }
             _ => pending = Context::default(),
         }
         if sites.get(next) == Some(&at) { next += 1; }
         pushes.clear();
+    }
+    if history.is_empty() { return; }
+    // Keep byte-address identities. Only preceding log events shift the
+    // line ordinal associated with a choice.
+    for (menu, &end) in script.choices.iter_mut().zip(dispatches) {
+        menu.after += history.partition_point(|(pc, _)| *pc < end) as i64;
+    }
+    let mut logs = history.into_iter().peekable();
+    let body = std::mem::take(&mut script.lines);
+    script.lines.reserve(body.len() + logs.len());
+    for (&pc, line) in sites.iter().zip(body) {
+        while let Some((_, log)) = logs.next_if(|(at, _)| *at < pc) { script.lines.push(log); }
+        script.lines.push(line);
+    }
+    script.lines.extend(logs.map(|(_, row)| row));
+    for (index, line) in script.lines.iter_mut().enumerate() { line.index = index as u32; }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_line(mut words: Vec<u32>, join: bool) -> Line {
+        let start = words.len()*4;
+        words.extend([0,1,0,1,0,0,0,0,3,0,0x140]);
+        let site = words.len()*4 - 4;
+        if join { words.extend([1,start as u32,0x18]); }
+        let pool = words.len()*4;
+        let mut code: Vec<_> = words.into_iter().flat_map(|n| {
+            (if n == u32::MAX {pool as u32} else {n}).to_le_bytes()
+        }).collect();
+        code.extend(b"v01\0");
+        let mut script = Script { lines: vec![Line::default()], ..Default::default() };
+        annotate(&code, pool, SOUND|FONT|INK, &[site], &[], &mut script);
+        script.lines.pop().unwrap()
+    }
+
+    #[test]
+    fn font_choice_requires_verified_test_rejoin_and_matching_argument() {
+        let mut body=vec![0x10,0,8,0x20,0x11,2,4,10,2,1,0,0x1e];
+        for (id,size) in [(4,33),(9,51)] {
+            let first = body.len();
+            body.extend([2,4,8,2,0,id,0x30,1,0,0x19,0,0,1,0,size,0,1,0x14c,1,0,0x18]);
+            let next = body.len() as u32*4;
+            body[first+8]=next;
+            body[first+19]=next;
+        }
+        let exit=body.len() as u32*4+12;
+        body[10]=exit;
+        body.extend([1,exit,0x18,0x1f,0x10,0,8,0x21,0x11,0x1b]);
+        let test=|body:&[u32],id|test_line([body,&[0,id,1,0,0x1a,0x7f,0,77]].concat(),false).size;
+        assert_eq!(test(&body,4),Some(33));
+        assert_eq!(test(&body,9),Some(51));
+        assert_eq!(test(&body,6),None);
+        for (at,value) in [(13,8),(20,0),(22,1),(26,201),(31,0)] {
+            let mut malformed=body.clone();
+            malformed[at]=value;
+            assert_eq!(test(&malformed,4),None);
+        }
+    }
+
+    #[test]
+    fn only_own_file_slot_and_proven_single_entry_supply_a_voice_channel() {
+        for frame in [8,32] {
+            let slot=frame-4;
+            let mut routine=vec![0x10,0,frame,0x20,0x11,2,slot,10,2,1,0,0x1e];
+            if frame==32 {
+                routine.extend([2,8,2,24,9,2,0,2,0,3,2,28,8,2,2,8,8,2,0x99,2,4,2,8,8,2,0xa8,9,2]);
+            }
+            let load=routine.len()+3;
+            routine.extend([0,128,2,slot,8,2,0,5,0x1a8]);
+            let exit=routine.len() as u32*4+12;
+            routine[10]=exit;
+            routine.extend([1,exit,0x18,0x1f,0x10,0,frame,0x21,0x11,0x1b,3,u32::MAX,1,0,0x1a]);
+            let line=test_line(routine.clone(),false);
+            assert_eq!(line.voice.as_deref(),Some("v01"));
+            assert_eq!(line.voice_tracks[0].channel,Some(VoiceChannel::Number(5)));
+            assert!(test_line(routine.clone(),true).voice_tracks.is_empty());
+            routine[load]=slot+4;
+            assert!(test_line(routine,false).voice_tracks.is_empty());
+        }
+        let mut stop=vec![0,8,0,15,0,255,0x14e];
+        assert_eq!(test_line(stop.clone(),false).color.as_deref(),Some("#ff0f08"));
+        assert!(test_line(stop.clone(),true).color.is_none());
+        stop.push(0x143);
+        assert!(test_line(stop,false).color.is_none());
     }
 }
