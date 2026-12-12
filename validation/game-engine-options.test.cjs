@@ -107,7 +107,7 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
 
 test('CMVS history is independent of the message switch and only offered with a verified log rectangle',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const game={engine:'cmvs',executable:path.join(root,'cmvs32.exe')};
+ const game={engine:'cmvs',title:'ハピメア',executable:path.join(root,'cmvs32.exe')};
  fs.writeFileSync(game.executable,'adjacent build');
  const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
  await options.save(root,game,{log:true});
@@ -115,8 +115,11 @@ test('CMVS history is independent of the message switch and only offered with a 
  const key=cmvsVersion;
  t.mock.method(auto,'exeKey',async()=>key);
  const ED=require('../core/engine-draw.cjs');
- const profile=()=>Profiles.profileFor({engine:'cmvs',exe:game.executable,exeSha256:key,user:options.layer(root,key)});
- assert.deepEqual(await read(),{name:false,choice:false,log:false});
+ const profile=()=>Profiles.profileFor({engine:'cmvs',title:game.title,exe:game.executable,exeSha256:key,user:options.layer(root,key)});
+ assert.deepEqual(await read(),{name:true,choice:true,log:false});
+ assert.equal(ED.settings(profile()).cmvsMessage,true);
+ assert.equal(ED.settings(profile()).cmvsChoiceText,1);
+ assert.equal(ED.settings(profile()).cmvsBacklog,undefined);
  const {engineTable}=profile().draw;
  for(const patch of [{engine:'other'},{logObject:12},{logObject:'0'},{logGrid:[25,30,35,104,6]},
    {logRect:[1280,720,691,620]},{logGrid:[25,24,35,104,6,2]},{logGrid:[25,30,35,104,8,2]},
@@ -125,6 +128,9 @@ test('CMVS history is independent of the message switch and only offered with a 
   assert.equal(ED.settings({engine:'cmvs',draw}).cmvsBacklog,undefined);
  }
  await options.save(root,game,{name:false,log:true});
+ assert.deepEqual(await read(),{name:false,choice:true,log:true});
+ assert.equal(ED.settings(profile()).cmvsChoiceText,1);
+ await options.save(root,game,{choice:false});
  assert.deepEqual(await read(),{name:false,choice:false,log:true});
  const lines=[],draw=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
  assert.equal(draw.active,true);
@@ -435,6 +441,41 @@ async function detailPage(t,check){
  }finally{await browser.close();}
 }
 
+test('KiriKiri settings show an old backlog signal and allow turning it off without granting row hiding',t=>
+ detailPage(t,async({page,games,root,ready,scroll,shot})=>{
+  const ED=require('../core/engine-draw.cjs'),game=games.kirikiri,key=await auto.exeKey(root,game.executable);
+  const dir=options.dir(root),file=path.join(dir,key+'.json');
+  fs.mkdirSync(dir,{recursive:true});
+  const original=JSON.stringify({schema:1,engine:'kirikiri',settings:{draw:{backlogSignal:true,hideNames:true}}});
+  fs.writeFileSync(file,original);
+  const wire=()=>ED.krkrControlText(ED.settings(Profiles.profileFor({engine:game.engine,exe:game.executable,exeSha256:key,user:options.layer(root,key)})));
+  const reopen=async on=>{
+   await page.evaluate(()=>window.mount('kirikiri','KiriKiri','zh'));await ready();
+   await page.waitForFunction(()=>!!document.querySelector('[data-engine-option="log"]'));
+   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',on]]);
+  };
+  const flip=async on=>{
+   await page.evaluate(()=>document.querySelector('[data-engine-option="log"]').click());
+   await page.waitForFunction(want=>{
+    const input=document.querySelector('[data-engine-option="log"]');
+    return input&&!input.disabled&&input.checked===want;
+   },on);
+   await reopen(on);
+  };
+  await reopen(true);
+  await scroll();await shot('krkr-legacy-enabled.png');
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+  assert.match(wire(),/#backlog/);
+  assert.doesNotMatch(wire(),/#krkrhistory/);
+  await flip(false);
+  await scroll();await shot('krkr-legacy-disabled.png');
+  assert.doesNotMatch(wire(),/#backlog|#krkrhistory/);
+  await flip(true);
+  assert.match(wire(),/#backlog/);
+  assert.match(wire(),/#krkrhistory/);
+  assert.equal(options.layer(root,key).draw.backlogSignal,false);
+ }));
+
 test('the detail page shows the engine switches and keeps them after reopening; other engines show none',t=>
  detailPage(t,async({page,games,root,ready,scroll,shot})=>{
   await page.evaluate(()=>window.mount('kirikiri','KiriKiri','zh'));await ready();
@@ -464,11 +505,12 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',false]]);
   versions.set(games.cmvs.executable,cmvsVersion);
   versions.set(games.cmvs64.executable,cmvs64Version);
+  games.cmvs.title=games.cmvs64.title='ハピメア';
   versions.set(games.majiro.executable,majiroVersion);
   const roles={
    unity:['name','choice','log'],artemis:['name','choice','log'],nscripter:['text','choice'],
    yuris:['text','name','choice','log'],reallive:['text','name','log'],yuzu:['text','name','choice'],
-   cmvs:['name','choice','log'],cmvs64:['name','log'],majiro:['text','name','choice','log']
+   cmvs:['name','choice','log'],cmvs64:['name','choice','log'],majiro:['text','name','choice','log']
   };
   for(const [game,expected] of Object.entries(roles))for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    const engine=game==='cmvs64'?'cmvs':game;
@@ -486,7 +528,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
    assert.deepEqual(rows.map(r=>r.role),expected,game+' '+locale);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
    if(engine==='cmvs'||engine==='majiro'){
-    assert.deepEqual(await page.evaluate(()=>window.state()),expected.map(role=>[role,false]));
+    assert.deepEqual(await page.evaluate(()=>window.state()),expected.map(role=>[role,engine==='cmvs'&&role!=='log']));
     if(locale==='zh')await shot(game+'-options-after.png');
    }
    if(engine==='yuzu'){

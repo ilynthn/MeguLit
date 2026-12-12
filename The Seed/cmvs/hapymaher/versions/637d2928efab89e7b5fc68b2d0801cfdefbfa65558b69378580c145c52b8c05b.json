@@ -6,8 +6,6 @@
  "source": "official",
  "settings": {
   "draw": {
-   "cmvsMessage": false,
-   "cmvsChoiceText": null,
    "engineTable": {
     "engine": "cmvs",
     "logObject": 0,

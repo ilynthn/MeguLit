@@ -37,11 +37,14 @@ const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceH
 const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
 const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
 const cmvsRole=splitGrant('cmvsMessage',['cmvsName','cmvsChoice']);
+// The old switch only reports history visibility. Show it as enabled without
+// granting row hiding until the player explicitly turns the new switch on.
+const krkrLog=splitGrant('backlogSignal',['krkrBacklog'])('krkrBacklog');
 const yuris=Profiles.loadEngine('yuris'),cmvs=Profiles.loadEngine('cmvs'),majiro=Profiles.loadEngine('majiro');
 const ENGINES={
  catsystem2:[['text',flag('messageWindow','placement')]],
  advhd:[['text',flag('messageWindow','placement')]],
- kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
+ kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',krkrLog]],
  yuris:[['text',flag('yurisMessage')],['name',flag('yurisName'),yuris.nameLayout],
   ['choice',flag('yurisChoice'),yuris.choiceLayout],['log',flag('yurisBacklog'),yuris.logLayout]],
  cmvs:[['name',cmvsRole('cmvsName')],['choice',cmvsRole('cmvsChoice'),cmvs.choiceLayout],['log',flag('cmvsBacklog'),cmvs.logLayout]],

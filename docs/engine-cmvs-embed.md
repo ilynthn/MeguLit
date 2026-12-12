@@ -46,7 +46,7 @@ CMVS 的 ADV 层是剧本字节码。显示一句话是剧本里的一个函数�
 
 ## 名字行和选项怎么隐藏
 
-1. `draw.cmvsName` 和 `draw.cmvsChoice` 分开控制名字和选项，默认都关闭。有 `draw.cmvsChoiceText` 文本对象编号时才提供选项开关。旧版 `draw.cmvsMessage: true` 沿用两者都开的语义，第一次编辑时分开保存。上表的 x86 体验版在版本差分中关闭旧组合授权。
+1. `draw.cmvsName` 和 `draw.cmvsChoice` 分开控制名字和选项，默认都关闭。有 `draw.cmvsChoiceText` 文本对象编号时才提供选项开关。旧版 `draw.cmvsMessage: true` 沿用两者都开的语义，第一次编辑时分开保存。ハピメア（幸福噩梦）Web 体验版的 x86 和 x64 版本保留作品层的组合授权和选项对象号 1。新增回想开关独立，默认关闭。x64 名字与选项的实际绘制未验证。
 2. 内核把它写进这个游戏进程的控制文件（`%TEMP%\MeguLit\draw\<pid>.txt` 第一行 `#cfg … cmvsMessage=1 cmvsChoiceText=1`），钩子每秒读一次。
 3. 文字函数被调用时，钩子按返回地址查角色。名字同时受游戏设置和全局开关「名字牌也换成 MeguLit 的字」（`core/name-plate.cjs`）：控制文件里没有 `#names` 这一行时，名字行原样交给游戏画，也不上报，正文和选项照常处理；有这一行时，只有当它画在「正文流正被隐藏的那个文本对象」上时，才把交给引擎的字符串换成等宽空白（全角字符换全角空格，半角换空格，控制码原样保留），所以排版、居中、等待都不变。选项：对象编号等于差分里那个编号、且正文流正被隐藏时同样处理。宿主照常收到原文。
 4. 钩子上报 `ToMe_ENGINE_TEXT engine=cmvs ev=text role=name|choice id=<n> x= y= size= canvas=<宽>x<高> hidden=0|1 text=<去掉控制码和读音的文字>`，以及 `ev=gone id=<n>`。
