@@ -328,6 +328,7 @@ function scriptFields(row,gameRead,sync) {
     'command','lineId',
     'read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
   if (row.speakerTemplate) fields.speakerTemplate = row.speakerTemplate;
+  if (row.targetTemplate) fields.targetTemplate = row.targetTemplate;
   // A reset value is not evidence of the player's choice. Only the observed
   // expansion of this exact speaker slot can supply a missing display name.
   if (row.refs?.length) {

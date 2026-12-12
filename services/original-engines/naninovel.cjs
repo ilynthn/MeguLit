@@ -236,7 +236,7 @@ function semanticScenes(dir,root,table){
  for(const f of scriptFiles(dir)){
   if(/\.nani$/i.test(f)){
    const script=f.split(/[\\/]StreamingAssets[\\/]Naninovel[\\/]Scripts[\\/]/i).pop().replace(/\\/g,'/').replace(/\.nani$/i,'');
-   scenes.set(script,rows.source(script,fs.readFileSync(f,'utf8')));
+   scenes.set(script,rows.source(script,fs.readFileSync(f,'utf8'),table));
    continue;
   }
   for(const node of unityfs.read(f)){
@@ -259,7 +259,7 @@ function semanticScenes(dir,root,table){
      if(!Array.isArray(asset.playlist?.commands)||!Array.isArray(asset.lines)||
         asset.playlist.commands.some(unresolved)||asset.lines.some(unresolved))continue;
     }
-    scenes.set(asset.path,rows.playlist(asset,locales.get(asset.path)));
+    scenes.set(asset.path,rows.playlist(asset,locales.get(asset.path),table));
    }
   }
  }
@@ -271,7 +271,7 @@ const naninovel={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  sources:sourcesOf,semanticSources,semanticScenes,scriptFiles,
- semanticVersion:'naninovel-official-ui-v3',
+ semanticVersion:'naninovel-official-ui-v4',
  semanticOptions(profile){
   const t=profile?.draw?.engineTable;
   if(t?.engine==='naninovel'&&/^[\w-]+\.bundle$/i.test(t.localizedAssetBundle)&&

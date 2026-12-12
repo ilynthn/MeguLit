@@ -98,7 +98,9 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   // Only offline reads can use newly decoded scripts until the matching
   // behavior is verified in game. Keep the existing live projection and
   // include the mode in the cache key so the two never populate each other.
-  const options=['artemis','cmvs','fvp','malie','yuris','qlie','nexas'].includes(id)?{live:true}:optionsFor(id,profile,session,exe);
+  const extra=optionsFor(id,profile,session,exe);
+  const options=['artemis','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel'].includes(id)
+    ? {...extra,live:true} : extra;
   const optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
   if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.optionKey !== optionKey) {

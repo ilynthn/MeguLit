@@ -58,7 +58,7 @@ function addGroup(scene, after, rows) {
     const option = {text:row.text, target:row.target};
     // Keep visibility separate from enablement. A disabled option can still
     // be displayed, and a case value need not be a branch address.
-    for (const key of ['targetKind','langs','conditional','condition','enabledWhen','selection','refs','setExpression','returnTarget']) {
+    for (const key of ['targetKind','targetTemplate','langs','conditional','condition','enabledWhen','selection','refs','setExpression','returnTarget']) {
       if (row[key] != null) option[key] = row[key];
     }
     return option;

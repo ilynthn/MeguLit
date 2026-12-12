@@ -365,11 +365,13 @@ function foreign(dir){
 
 module.exports={
  id:'utage',
- semanticVersion:'semantic-v6',
+ semanticVersion:'semantic-v7',
  hint:'<游戏>_Data（*.book）',
  scenes:dir=>loadDir(dir).scenes.filter(s=>s.body),
  semanticSources:dir=>{const {players,bundles,loose}=ua._internal.sources(dir);return [...players,...bundles,...loose.filter(f=>SCENARIO_PATCH.test(f))];},
- semanticScenes:dir=>loadDir(dir,true).scenes.map(s=>JSON.parse(s)),
+ semanticScenes:(dir,root,options)=>options?.live
+   ? loadDir(dir).scenes.map(s=>parse(s.read()).model)
+   : loadDir(dir,true).scenes.map(s=>JSON.parse(s)),
  archives:()=>[],
  sources:dir=>loadDir(dir).sources,
  parse,
