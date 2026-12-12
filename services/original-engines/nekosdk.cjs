@@ -86,11 +86,20 @@ function scriptScene(buf,name){
   const args=argumentsAt(buf,at+n);
   if(!args)return null;
   if(display)messages.push({pos,...args});
+  else{
+   // A log entry can replay old content. Require the same name and
+   // message immediately after SHOW before assigning it to this row.
+   const previous=messages.at(-1);
+   if(previous?.end===pos&&previous.name.equals(args.name)&&previous.text.equals(args.text)){
+    previous.backlog=true;
+   }
+  }
   pos=args.end;
  }
  const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(messages.flatMap(x=>[x.name,x.text]));
  for(const m of messages){
-  scene.message(m.pos,kit.trimBoth(dec.decode(m.text).replace(/\r\n|\r/g,'\n')),kit.trimBoth(dec.decode(m.name)));
+  scene.message(m.pos,kit.trimBoth(dec.decode(m.text).replace(/\r\n|\r/g,'\n')),kit.trimBoth(dec.decode(m.name)),null,
+   m.backlog?{backlog:true}:{});
  }
  return scene.result().model;
 }

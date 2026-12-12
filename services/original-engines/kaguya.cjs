@@ -19,19 +19,45 @@
 const kit=require('./kit.cjs');
 const MAGIC='[SCR-MESSAGE]';
 /* ---- message.dat ------------------------------------------------------------------------------------------------ */
-function ver4(b){if(b.toString('latin1',0,19)!=='[SCR-MESSAGE]ver4.0'||b.length<0x15)return null;const key=b[0x13]?b[0x14]:0;let p=0x15;
+function ver4(b,semantic=false){if(b.toString('latin1',0,19)!=='[SCR-MESSAGE]ver4.0'||b.length<0x15)return null;const key=b[0x13]?b[0x14]:0;let p=0x15;
  const i32=()=>{const v=b.readInt32LE(p);p+=4;return v;},str=()=>{const n=b.readInt16LE(p);p+=2;if(n<0||p+n>b.length)throw Error('kaguya');const s=kit.xor(b.subarray(p,p+n),key);p+=n;return s;};
- const names=Array.from({length:i32()},str),choices=Array.from({length:i32()},str),count=i32();if(count<0||count>1e6)return null;const msgs=[];
- for(let i=0;i<count;i++){const n=i32();if(n<4||p+n>b.length)return null;const blk=kit.xor(b.subarray(p,p+n),key);p+=n;const tl=blk.readInt32LE(0);if(tl<0||4+tl>blk.length)return null;msgs.push(blk.subarray(4,4+tl));}
+ const table=()=>{
+  const n=i32();
+  if(semantic&&(n<0||n>(b.length-p)/2))throw Error('kaguya table');
+  return Array.from({length:n},str);
+ };
+ const names=table(),choices=table(),count=i32();if(count<0||count>1e6)return null;const msgs=[],tracks=[];
+ for(let i=0;i<count;i++){const n=i32();if(n<4||p+n>b.length)return null;const blk=kit.xor(b.subarray(p,p+n),key);p+=n;const tl=blk.readInt32LE(0);if(tl<0||4+tl>blk.length)return null;msgs.push(blk.subarray(4,4+tl));
+  if(semantic)tracks.push(blockVoices(blk,4+tl));}
  const groups=i32(),out=[];if(groups<0||groups>1e6)return null;
- for(let g=0;g<groups;g++){const ni=i32(),m=b[p++];for(let k=0;k<m;k++){const mi=i32();if(ni>=0&&names[ni])out.push({kind:'name',bytes:names[ni]});if(msgs[mi])out.push({kind:'say',bytes:msgs[mi],actor:names[ni],speakerId:ni});}}
+ for(let g=0;g<groups;g++){
+  const ni=i32(),m=b[p++];
+  if(semantic&&(ni< -1||ni>=names.length||m===undefined||p+4*m>b.length))return null;
+  for(let k=0;k<m;k++){
+   const mi=i32();
+   if(semantic&&!msgs[mi])return null;
+   if(ni>=0&&names[ni])out.push({kind:'name',bytes:names[ni]});
+   if(msgs[mi])out.push({kind:'say',bytes:msgs[mi],actor:names[ni],speakerId:ni,...(semantic&&{tracks:tracks[mi]})});
+  }
+ }
  for(const c of choices)out.push({kind:'choice',bytes:c});
  return out;}
-function early(b){if(b.toString('latin1',0,13)!==MAGIC||b.length<17)return null;const v=b[16];if(v>=0x34)return null;let p=17+(v>=3?2:1);const out=[];
+function early(b,semantic=false){if(b.toString('latin1',0,13)!==MAGIC||b.length<17)return null;const v=b[16];if(v>=0x34)return null;let p=17+(v>=3?2:1);const out=[];
  while(p+4<=b.length){const n=b.readUInt32LE(p);p+=4;if(!n)break;if(p+n>b.length)return null;const d=kit.xor(b.subarray(p,p+n),0xff);p+=n;
   const z=d.indexOf(0);if(z<0||z+1>=d.length)continue;const first=d.subarray(0,z),count=d[z+1];
   if(count===0){if(first.length)out.push({kind:'choice',bytes:first});continue;}
-  if(first.length)out.push({kind:'name',bytes:first});let q=z+2;while(q<d.length){const e=d.indexOf(0,q),s=d.subarray(q,e<0?d.length:e);if(s.length)out.push({kind:'say',bytes:s,actor:first});if(e<0)break;q=e+1;}}
+  if(first.length)out.push({kind:'name',bytes:first});
+  let q=z+2,seen=0;
+  if(semantic&&d[q]===0)q++;
+  while(q<d.length&&(!semantic||seen<count)){
+   const e=d.indexOf(0,q),s=d.subarray(q,e<0?d.length:e);
+   if(semantic&&e<0)return null;
+   if(s.length)out.push({kind:'say',bytes:s,actor:first});
+   if(e<0)break;
+   q=e+1;seen++;
+  }
+  if(semantic&&seen!==count)return null;
+ }
  return out;}
 const clean=t=>kit.trimBoth(t.replace(//g,'％').replace(/\r\n|\r/g,'\n'));
 function parse(buf){let list=null;try{list=ver4(buf)||early(buf);}catch{list=null;}if(!list)return {lines:[],anchors:[]};
@@ -55,17 +81,45 @@ const archiveList=f=>{const l=wfl(f)||link(f);return l&&l.filter(e=>!e.packed&&!
 const engine=kit.engine({id:'kaguya',hint:'message.dat',
  archives:{name:/\.arc$/i,list:f=>{const l=archiveList(f);return l&&l.some(e=>/^message\.dat$/i.test(e.name.split(/[\\/]/).pop()))?l:null;},entry:/(^|[\\/])message\.dat$/i},
  loose:{name:/^message\.dat$/i,subs:['','data','patch']},parse,test:n=>/^message\.dat$/i.test(n)});
+// The ver4 block may contain several voice names. Read complete UTF-16LE
+// units because an ASCII high byte is also zero. A truncated list cannot
+// establish which voice is unique.
+function blockVoices(block,at){
+ if(at>=block.length)return [];
+ const count=block[at++],tracks=[];
+ for(let i=0;i<count;i++){
+  const start=at;
+  while(at+2<=block.length&&block.readUInt16LE(at)!==0)at+=2;
+  if(at+2>block.length)return [];
+  const voice=require('./voice-ref.cjs').clean(block.toString('utf16le',start,at));
+  if(!voice)return [];
+  tracks.push({voice});at+=2;
+ }
+ return tracks;
+}
 function semanticScript(buf,name){
+ const v4=buf.toString('latin1',0,19)==='[SCR-MESSAGE]ver4.0';
  let list;
- try{list=ver4(buf)||early(buf);}catch{return null;}
+ try{list=v4?ver4(buf,true):early(buf,true);}catch{return null;}
  if(!list)return null;
  const scene=require('./scenario-events.cjs').scenario(name),dec=kit.decoder(list.map(x=>x.bytes));
- for(const [i,x] of list.entries()){
-  // The ver4 choices table has no insertion sites. Its storage order
-  // cannot establish that a choice occurs after the last message.
+ for(let i=0;i<list.length;){
+  const pos=i,x=list[i++];
+  if(x.kind==='choice'){
+   // Only the older stream interleaves option blocks with messages. The
+   // separate ver4 choice dictionary has no corresponding insertion sites.
+   if(v4)break;
+   const options=[x];
+   while(list[i]?.kind==='choice')options.push(list[i++]);
+   scene.select(pos,options.map(o=>({text:clean(dec.decode(o.bytes))})).filter(o=>o.text));
+   continue;
+  }
   if(x.kind!=='say')continue;
-  const speaker=x.actor?.length?clean(dec.decode(x.actor)):'';
-  scene.message(i,clean(dec.decode(x.bytes)),speaker,null,speaker&&x.speakerId>=0?{speakerId:String(x.speakerId)}:{});
+  const speaker=x.actor?.length?clean(dec.decode(x.actor)):'',tracks=x.tracks||[];
+  scene.message(pos,clean(dec.decode(x.bytes)),speaker,tracks.length===1?tracks[0].voice:null,{
+   ...(speaker&&x.speakerId>=0&&{speakerId:String(x.speakerId)}),
+   ...(tracks.length>1&&{voiceTracks:tracks}),
+  });
  }
  return scene.result().model;
 }

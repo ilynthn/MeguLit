@@ -13,30 +13,33 @@ function attrs(tag){
 function markupScene(name,blocks,{lineMode=false,n2Speaker}={}){
  const scene=scenario(name);
  let text='',who='',voice=null,owner='',window,controls=[],sequence=0;
+ function endSpeaker(){who=owner='';voice=null;}
  function flush(wait=false){
-  if(!text.trim())return;
+  if(!text.trim()){if(wait)endSpeaker();return;}
+  // The N2 comment is the display label. Without that explicit label,
+  // take the owner of the active VOICE and never the preceding owner.
+  const speaker=who||(owner&&n2Speaker?n2Speaker(owner):owner);
   if(wait)controls.push({type:'wait'});
-  scene.message(sequence++,text,who,voice,{
+  scene.message(sequence++,text,speaker,voice,{
    ...(window&&{window}),
    ...(voice&&owner&&{voiceOwner:owner}),
-   ...(voice&&!who&&{kind:'unknown',role:'body'}),
+   ...(voice&&!speaker&&{kind:'unknown',role:'body'}),
    ...(controls.length&&{controls}),
   });
-  text=who=owner='';
-  voice=null;
+  text='';
+  endSpeaker();
   controls=[];
  }
  for(const block of blocks){
   window=block.window;
-  who=owner='';
-  voice=null;
+  endSpeaker();
   controls=[];
   for(const raw of block.source.split(/\r\n?|\n/)){
    const line=raw.trim().replace(/(>)\s*\/\/.*$/,'$1');
    if(n2Speaker){
-    if(!line||/^\[[A-Za-z_]*\d+\]$/.test(line)){flush();continue;}
+    if(!line||/^\[[A-Za-z_]*\d+\]$/.test(line)){flush();endSpeaker();continue;}
     const comment=/^\/\/\s*【([^】]+)】/.exec(line);
-    if(comment){flush();who=n2Speaker(comment[1]);continue;}
+    if(comment){flush();endSpeaker();who=n2Speaker(comment[1]);continue;}
    }
    if(!line||line.startsWith('//'))continue;
    for(const m of line.matchAll(/<(R|RUBY)\s+([^>]*)>([^<]*)<\/\1>|<([^>]*)>|([^<]+)/gi)){
@@ -52,12 +55,10 @@ function markupScene(name,blocks,{lineMode=false,n2Speaker}={}){
       const a=attrs(tag);
       voice=clean(a.src);
       owner=(a.name||'').trim();
-      if(!who&&owner)who=n2Speaker?n2Speaker(owner):owner;
      }else if(cmd==='k')flush(true);
      else if(cmd==='clear'||cmd==='page'){
       flush();
-      who=owner='';
-      voice=null;
+      endSpeaker();
       controls.push({type:cmd,at:0});
      }else if(cmd==='box'){
       flush();

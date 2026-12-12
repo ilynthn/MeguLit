@@ -36,66 +36,189 @@ const clean=t=>kit.trimBoth(displayText(t));
 function parse(buf){const list=gscStrings(buf);if(!list)return {lines:[],anchors:[]};const dec=kit.decoder(list),lines=[],anchors=[];
  for(const s of list){if(!s.length)continue;if(!s.some(c=>c>=0x80)){anchors.push(s.toString('latin1'));continue;}const t=clean(dec.decode(s));if(t)lines.push(t);}
  return {lines,anchors};}
-/* gscScriptCompAndDecompiler.py CommandsLibrary, ConnectedStringsLibrary and
-   ConnectedOffsetsLibrary. The seven-word MESSAGE layout differs from the
-   six-word example in the README, so do not infer a voice slot from it. */
-const widths=new Map([[3,4],[5,4],[0x0c,8],[0x0d,4],[0x0e,58],[0x14,8],[0x1a,0],
- [0x1c,12],[0x1e,24],[0x51,28],[0x52,24],[0x53,4],[0x79,8],[0xc8,44],[0xff,20],
- [0x3500,6],[0x4800,6],[0x5400,6],[0xaa00,6],[0xf100,4]]);
-function gscScene(b,name){
- const strings=gscStrings(b);
- if(!strings)return null;
- const start=b.readInt32LE(4),end=start+b.readInt32LE(8),ops=new Map();
+/* CommandsLibrary plus the CodeX TXT, voice and textbox layouts documented
+   by LiarsoftTool and rscript2renpy. Read only declared instruction widths.
+   Older 28-byte scripts use a packed expression for the voice operand. */
+const widths=new Map([[3,4],[4,4],[5,4],[0x0c,8],[0x0d,4],[0x0e,58],[0x14,8],[0x1a,0],
+ [0x1c,12],[0x1e,24],[0x2a,8],[0x42,16],[0x43,4],[0x45,0],[0x49,12],
+ [0x51,28],[0x52,24],[0x53,4],[0x5a,12],[0x5b,20],[0x5c,8],
+ [0x5f,8],[0x60,8],[0x61,8],[0x62,8],[0x6a,20],[0x6b,12],[0x6c,16],
+ [0x79,8],[0xc8,44],[0xff,20],[0x3500,6],[0x4800,6],[0x5400,6],[0xaa00,6],[0xf100,4]]);
+function commands(b,start,end,shortMenu=false){
+ const ops=new Map();
  for(let pos=start;pos<end;){
   if(pos+2>end)return null;
-  const op=b.readUInt16LE(pos),len=widths.get(op);
+  const op=b.readUInt16LE(pos);
+  let len=widths.get(op);
+  if(start===28){
+   if(op===0x0c)len=4;
+   if(op===0x49)len=8;
+   if(op===0x0e&&shortMenu)len=46;
+  }
   if(len===undefined||pos+2+len>end)return null;
   ops.set(pos,op);
   pos+=2+len;
  }
+ return ops;
+}
+// Numeric texcolor uses the modern palette. The inline ^cg entry depends
+// on the game, so keep that selector rather than assigning a default RGB.
+const palette=['#000000','#ffffff','#79f1f2','#b73333','#ffde00','#f8b1ef','#7fdfa5','#c187f6','#faa25a'];
+const swatches={k:0,w:1,s:2,r:3,y:4,p:5,v:7,o:8};
+function gscText(raw,background){
+ const effects=[],controls=[],colors=[],readings=[],ruby=[],open=new Map();
+ let text='',at=0,align;
+ function set(type,value){
+  const prev=open.get(type),end=text.length;
+  if(prev&&end>prev.start){
+   if(type==='color')colors.push({start:prev.start,end,color:prev.value});
+   else effects.push({type,...prev,end});
+  }
+  if(value!=null)open.set(type,{value,start:end});
+  else open.delete(type);
+ }
+ function color(id){
+  const hex=id==='b'?'#2020ff':palette[swatches[id]??id];
+  set('color',hex);set('palette',hex?null:String(id));
+ }
+ if(background!=null)color(background);
+ const pattern=/\^(?:g[ \t]*-?\d+|a\d{3}|[cf][a-z]|[binm]|[dw]\d+|s\d|v-?\d+)|\|([^\[\]|\n]+)\[([^\[\]]+)\]|([^\[\]|{}\n])\[([^\[\]]+)\]|>|<$/giu;
+ for(const m of raw.matchAll(pattern)){
+  text+=raw.slice(at,m.index);at=m.index+m[0].length;
+  const token=m[0].toLowerCase(),code=token[1],value=token.slice(2);
+  if(m[1]||m[3]){
+   const base=m[1]||m[3],reading=m[2]||m[4],start=text.length;
+   text+=base;ruby.push([base,reading]);readings.push({start,end:text.length,reading});
+  }else if(token==='>')controls.push({type:'wait',at:text.length});
+  else if(code==='n')text+='\n';
+  else if(code==='m')align='center';
+  else if(code==='c')color(value);
+  else if(code==='b'||code==='i'){
+   const type=code==='b'?'bold':'italic';
+   set(type,open.has(type)?null:'true');
+  }else if(code==='f')set('font',value);
+  else if(code==='s')set('size',value==='1'?null:token);
+  else if(code==='d')set('speed',value==='1'?null:value);
+  else if(code==='w')controls.push({type:'pause',at:text.length,ms:Number(value)*100});
+  else if(code==='v')text+=value.replace(/./g,c=>String.fromCharCode(c.charCodeAt(0)+0xfee0));
+  // ^g and ^a place images. Their resource indices are not displayed.
+ }
+ text+=raw.slice(at);
+ for(const key of open.keys())set(key);
+ return {text,...(align&&{align}),...(effects.length&&{effects}),...(controls.length&&{controls}),
+  ...(colors.length&&{colors}),...(ruby.length&&{ruby,readings})};
+}
+function gscScene(b,name){
+ const strings=gscStrings(b);
+ if(!strings)return null;
+ const start=b.readInt32LE(4),end=start+b.readInt32LE(8);
+ if(start!==28&&start!==36)return null;
+ const ops=commands(b,start,end)||(start===28&&commands(b,start,end,true));
+ if(!ops)return null;
  const base=end+b.readInt32LE(12),limit=base+b.readInt32LE(16);
  for(const bytes of strings){
   const offset=bytes.byteOffset-b.byteOffset,last=offset+bytes.length;
   if(offset<base||last>=limit||b[last]!==0)return null;
  }
- const dec=kit.decoder(strings),scene=require('./scenario-events.cjs').scenario(name,'byte');
+ const {add,addGroup}=require('./semantic-rows.cjs');
+ const dec=kit.decoder(strings),model={name,records:[],choices:[]};
  function string(at){
   const index=b.readInt32LE(at),bytes=strings[index];
-  if(!bytes)return null;
-  return displayText(dec.decode(bytes));
+  return bytes?dec.decode(bytes):null;
  }
- let pending=null;
+ // E contains a signed 16-bit literal only when the indirection depth is zero.
+ const literal=at=>b.readUInt16LE(at+2)===0?b.readInt16LE(at):null;
+ const clip=at=>{
+  const id=start===28?literal(at):b.readInt32LE(at);
+  return id>0?String(id):null;
+ };
+ let pending=null,voice=null,active,after=-1;
+ const boxes=new Map();
+ function geometry(box,key){
+  if(active==null)return;
+  const window={id:active},rect=box?.[key];
+  if(box?.origin){
+   window.x=box.origin.x+(rect?.x??0);
+   window.y=box.origin.y+(rect?.y??0);
+  }
+  if(rect){window.w=rect.w;window.h=rect.h;}
+  return window;
+ }
  function flush(clear=false){
   if(!pending)return;
-  const {pos,speaker}=pending,text=kit.trimBoth(pending.text);
-  scene.message(pos,text,speaker,null,clear?{controls:[{type:'clear',at:text.length}]}:{});
+  const {pos,speaker,source,track}=pending,box=boxes.get(active);
+  if(speaker.text)add(model,pos+'.name','speaker-name',speaker.text,{...speaker,window:geometry(box,'name')});
+  const fields=gscText(source,box?.color);
+  if(clear)(fields.controls??=[]).push({type:'clear',at:fields.text.length});
+  if(fields.text){
+   if(speaker.text)fields.speaker=speaker.text;
+   if(track)fields.voice=track;
+   if(box?.size>0)fields.size=box.size;
+   if(box?.align)fields.align??=box.align;
+   if(active!=null)fields.window=geometry(box,'body');
+   after=add(model,pos,speaker.text?'dialogue':'narration',fields.text,fields).index;
+  }
   pending=null;
  }
  for(const [pos,op] of ops){
+  const arg=i=>literal(pos+2+i*4);
   if(op===0x52){
    const more=string(pos+18);
    if(!pending||more===null)return null;
-   pending.text+=more;
+   pending.source+=more;
    continue;
   }
-  flush(op===0x53);
+  flush(op===0x53&&arg(0)!=null&&(active==null||active===arg(0)));
   if(op===0x51){
-   const speaker=string(pos+18),text=string(pos+22);
-   if(speaker===null||text===null)return null;
-   pending={pos,speaker,text};
+   // Index zero explicitly suppresses the name, even if string zero is a
+   // resource. A nonliteral clip cannot inherit an earlier VOICE.
+   const speaker=b.readUInt32LE(pos+18)===0?'':string(pos+18),source=string(pos+22);
+   if(speaker===null||source===null)return null;
+   const track=b.readUInt32LE(pos+6)===0?voice:clip(pos+6);
+   pending={pos,speaker:gscText(speaker),source,track};voice=null;
   }else if(op===0x0e){
    const count=b.readInt16LE(pos+2),options=[];
    if(count<1||count>5)return null;
-   for(let i=0;i<count;i++){
-    const text=string(pos+28+4*i),target=start+b.readInt32LE(pos+8+4*i);
-    if(text===null)return null;
-    if(text.trim())options.push({text,...(ops.has(target)&&{target})});
+   if(b.readUInt32LE(pos+4)){
+    const prompt=string(pos+4);
+    if(prompt===null)return null;
+    const title=gscText(prompt);
+    if(title.text)add(model,pos+'.prompt','ui',title.text,{...title,role:'prompt'});
    }
-   scene.select(pos,options);
+   for(let i=0;i<count;i++){
+    const caption=string(pos+28+4*i),target=start+b.readInt32LE(pos+8+4*i);
+    if(caption===null)return null;
+    const fields=gscText(caption);
+    if(ops.has(target)){fields.target=target;fields.targetKind='byte';}
+    if(fields.text.trim())options.push(add(model,pos+'.'+i,'choice',fields.text,fields));
+   }
+   addGroup(model,after,options);
+   active=voice=null;boxes.clear();
+  }else if(op===0x42)voice=clip(pos+2);
+  else if(op===0x43||op===0x45)voice=null;
+  else if(op===0x2a)active=arg(0);
+  else if([0x5a,0x5b,0x5f,0x60,0x62,0x6a].includes(op)){
+   const id=arg(0);
+   if(id==null){boxes.clear();continue;}
+   const box=boxes.get(id)||{};
+   if(op===0x5f)box.color=arg(1);
+   else if(op===0x60)box.size=arg(1);
+   else if(op===0x62)box.align=['left','center','right'][arg(1)];
+   else{
+    const x=arg(1),y=arg(2),known=x!=null&&y!=null;
+    if(op===0x5a)box.origin=known?{x,y}:null;
+    else{
+     const w=arg(3),h=arg(4);
+     box[op===0x5b?'body':'name']=known&&w>0&&h>0?{x,y,w,h}:null;
+    }
+   }
+   boxes.set(id,box);
+  }else if([3,4,5,0x0c,0x0d].includes(op)){
+   active=voice=null;boxes.clear();
   }
  }
  flush();
- return scene.result().model;
+ return model;
 }
 const engine=kit.engine({id:'liar',hint:'scr.xfl（*.gsc）',
  archives:{name:/\.xfl$/i,magic:SIG,list:f=>{const l=xflList(f);return l&&l.some(e=>/\.gsc$/i.test(e.name))?l:null;},entry:/\.gsc$/i},

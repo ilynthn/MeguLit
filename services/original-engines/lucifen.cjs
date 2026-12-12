@@ -66,7 +66,17 @@ const MESSAGE=462,CHOICE=491;
 function records(b,semantic=false){if(b.length<16||!/^SOB[02]$/.test(b.toString('latin1',0,4)))return null;const relocSize=b.readUInt32LE(4),end=8+relocSize;if(end+8>b.length)return null;
  const tables=[];let p=8;for(let t=0;t<5;t++){if(p+4>end)return null;const n=b.readUInt32LE(p);p+=4;if(p+n*8>end)return null;const m=[];for(let i=0;i<n;i++,p+=8)m.push([b.readUInt32LE(p),b.readUInt32LE(p+4)]);tables.push(m);}
  const codeSize=b.readUInt32LE(end),payload=b.subarray(end+8),self=new Map(tables[4]),out=[],used=new Set();
- const arg=code=>{for(let back=4;back<32;back+=4){if(code<back)continue;const t=self.get(code-back);if(t!==undefined)return t;}return -1;};
+ // A reference for an earlier call cannot also be the omitted operand
+ // of a later one. Repeated messages can still share a resource pointer.
+ const calls=semantic?new Set([...tables[1],...tables[3]].map(([at])=>at)):null;
+ const arg=code=>{
+  for(let back=4;back<32&&code>=back;back+=4){
+   if(calls?.has(code-back))break;
+   const ref=self.get(code-back);
+   if(ref!==undefined)return ref;
+  }
+  return -1;
+ };
  for(const [code,id] of tables[1]){if(id!==MESSAGE&&id!==CHOICE)continue;const at=arg(code);if(at<codeSize||at>=payload.length||(!semantic&&used.has(at)))continue;
   if(semantic&&code+4>codeSize)return null;
   used.add(at);

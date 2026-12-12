@@ -61,7 +61,17 @@ const skip=t=>!t||t==='*'||t==='$noname$';
 const rubyless=t=>t.replace(/《([^:》]*):[^》]*》/g,'$1');
 let gameDir=null;
 function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),gameDir);if(!o)return {lines:[],anchors:[]};
- const items=[];for(const [pos,i] of o.ins.entries()){if(i.op===0x1c&&i.strs.length>=2)items.push({pos,k:'say',label:i.strs[0],text:i.strs[1]});else if(i.op===0x15)for(const s of i.strs)items.push({pos,k:'choice',text:s});}
+ const items=[];
+ for(const [pos,i] of o.ins.entries()){
+  if(i.op===0x1c&&i.strs.length>=2)items.push({pos,k:'say',label:i.strs[0],text:i.strs[1]});
+  else if(i.op===0x15)for(const s of i.strs)items.push({pos,k:'choice',text:s});
+  // The 0C save-slot title and 71 overlay are independent of the dialogue.
+  // 30's comma-separated character definition isn't a displayed name.
+  else if(scene&&i.strs.length===1){
+   if(i.op===0x0c)items.push({pos,k:'title',text:i.strs[0]});
+   if(i.op===0x71&&i.strs[0].some(c=>c>=0x80))items.push({pos,k:'ui',text:i.strs[0]});
+  }
+ }
  const dec=kit.decoder(items.flatMap(x=>[x.label,x.text].filter(Boolean))),lines=[];
  let menu=null;
  function flush(){if(menu)scene.select(menu.pos,menu.options);menu=null;}
@@ -72,12 +82,7 @@ function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffe
   const s=kit.trimBoth(rubyless(t).replace(/\r\n|\r/g,'\n'));if(!s)continue;
   lines.push(s);
   if(!scene)continue;
-  if(x.k==='choice'){
-   menu??={pos:x.pos,options:[]};
-   menu.options.push({text:s});
-   continue;
-  }
-  const label=dec.decode(x.label),ruby=[],readings=[];
+  const ruby=[],readings=[];
   let removed=0;
   kit.trimBoth(t.replace(/\r\n|\r/g,'\n')).replace(/《([^:》]*):([^》]*)》/g,(tag,base,reading,i)=>{
    const start=i-removed;
@@ -85,7 +90,14 @@ function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffe
    if(base&&reading){readings.push({start,end:start+base.length,reading});ruby.push([base,reading]);}
    return base;
   });
-  scene.message(x.pos,s,skip(label)?'':label,null,ruby.length?{readings,ruby}:{});
+  const fields=ruby.length?{readings,ruby}:{};
+  if(x.k==='choice'){
+   menu??={pos:x.pos,options:[]};
+   menu.options.push({text:s,...fields});
+  }else if(x.k==='say'){
+   const label=dec.decode(x.label);
+   scene.message(x.pos,s,skip(label)?'':label,null,fields);
+  }else require('./semantic-rows.cjs').add(scene.result().model,x.pos,x.k,s,fields);
  }
  flush();
  return {lines,anchors:[]};}

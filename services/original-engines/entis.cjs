@@ -157,8 +157,111 @@ const engine=kit.engine({id:'entis',hint:'*.noa / *.csx',
  archives:{name:/\.(noa|dat|arc)$/i,subs:['','data','Data'],entry:/\.csx$/i,list:noaList,read:(file,e)=>readNoa(file,e,e.password)},
  /* the game's one script image can sit in system\ next to the exe (ヨスガノソラ system\yosuga.csx, ハルカナソラ system\Haruka.csx) */
  loose:{name:/\.csx$/i,subs:['','script','Script','data','system','System']},parse});
-// Use the same Cotopha literal/call decoder as the text index. Do not
-// attribute a prior call's operands to a Talk with computed arguments.
+// The paired index keeps its historical event scan. Semantic records must
+// start on an instruction boundary: an object name, a floating point value
+// or a function signature can contain the same bytes as a literal and call.
+function* instructions(image,pool){
+ let pos=0;
+ const skip=n=>{pos+=n;if(pos>image.length)throw new RangeError('Cotopha operand');};
+ const byte=()=>{skip(1);return image[pos-1];};
+ const int=()=>{skip(4);return image.readInt32LE(pos-4);};
+ const str=()=>{
+  const value=literal(image,pos,pool);
+  if(!value)throw new RangeError('Cotopha literal');
+  pos=value[1];return value[0];
+ };
+ function declaration(type){
+  if(type===0)str(); // object class
+  else if(type===9)skip(4); // class table index
+  str(); // identifier
+ }
+ while(pos<image.length){
+  const at=pos,code=byte();
+  if(code===1)continue; // Free has no encoded operand
+  if(code===2){
+   const mode=byte(),type=byte();
+   let value,ref;
+   if(mode===0){
+    if(type===4)value=int();
+    else if(type===6)value=str();
+    else if(type===0)str();
+    else if(type===5||type===7)skip(8);
+    else if(type===8||type===9)skip(4);
+    else if(type===10)skip(1);
+    else if(type>3)throw new RangeError('Cotopha load type');
+   }else if(mode<=5){
+    // Stack / this / global / data / auto. A named variable is a
+    // reference. Do not display the identifier as its current value.
+    if(type===6)ref=str();
+    else if(type===4)skip(4);
+    else if(type!==1)throw new RangeError('Cotopha variable');
+   }else throw new RangeError('Cotopha mode');
+   yield {arg:true,value,ref};continue;
+  }
+  if(code===8||code===0x11){
+   // Call: mode + argc + function. ExCall: argc + immediate
+   // string/address. A numeric function address is not a name.
+   const mode=code===8?byte():null,argc=int();
+   if(argc<0||argc>image.length)throw new RangeError('Cotopha argument count');
+   let call;
+   if(code===8){
+    call=str();
+    if(![2,3,5].includes(mode))call=null;
+   }else{
+    if(byte()!==0)throw new RangeError('Cotopha ExCall mode');
+    const type=byte();
+    if(type===6)call=str();
+    else if(type===4)skip(4);
+    else throw new RangeError('Cotopha ExCall type');
+   }
+   yield {pos:at,call,argc};continue;
+  }
+  if(code===0){
+   skip(1);declaration(byte());
+  }else if(code===4){
+   str();
+   const count=int();
+   if(count===-1&&byte()===0)skip(4); // catch offset
+   else if(count<0||count>(image.length-pos)/5)throw new RangeError('Cotopha signature');
+   else for(let i=0;i<count;i++)declaration(byte());
+  }else if(code===6)skip(4); // Jump
+  else if(code===7)skip(5); // CJump
+  else if(code===10){
+   const type=byte();
+   if(type===6)str();
+   else if(type===4)skip(4);
+   else throw new RangeError('Cotopha element');
+  }else if([3,9,12,13,14,0x12].includes(code))skip(1); // Store, Return and operators
+  else if(code===0x13||code===0x14)skip(12); // member call
+  else if(code!==5&&code!==11)throw new RangeError('Cotopha instruction');
+  // A branch, scope change or computed expression invalidates the
+  // literal argument suffix and any unfinished option group.
+  yield {pos:at};
+ }
+}
+// CotophaFilter in the preserved LunaHook reader identifies \r;...;...:
+// as ruby. Build the literal text first so readings and variable slots share
+// the final UTF-16 offsets, including an annotation split over two Mess calls.
+function messageParts(parts){
+ let text='';
+ const refs=[],readings=[],ruby=[];
+ for(const part of parts){
+  if(typeof part!=='string'){
+   refs.push({start:text.length,end:text.length,ref:part.ref});continue;
+  }
+  let at=0;
+  for(const m of part.matchAll(/\\r;([^;:\r\n]+);([^;:\r\n]+):|\\n:?|\r?\n/g)){
+   text+=part.slice(at,m.index);at=m.index+m[0].length;
+   if(m[1]){
+    const start=text.length;
+    text+=m[1];ruby.push([m[1],m[2]]);
+    readings.push({start,end:text.length,reading:m[2]});
+   }else text+='\n';
+  }
+  text+=part.slice(at);
+ }
+ return {text,...(refs.length&&{refs}),...(readings.length&&{readings,ruby})};
+}
 function semanticImage(b,name){
  if(!isCsx(b))return null;
  const sections=records(b),image=sections['image   '];
@@ -166,39 +269,56 @@ function semanticImage(b,name){
  const out=require('./scenario-events.cjs').scenario(name);
  let pending=[],line=null,options=[],clear=false;
  function flush(wait=false){
-  if(line?.text){
-   const text=kit.trimBoth(line.text.replace(/\\n|\r?\n/g,'\n'));
-   out.message(line.pos,text,line.speaker,line.voice,{
-    ...(clear&&{page:true}),...(wait&&{controls:[{type:'wait',at:text.length}]}),
+  if(line?.parts.length){
+   const {pos,speaker,voice,speakerRef}=line;
+   const {text,...fields}=messageParts(line.parts);
+   out.message(pos,text,speaker,voice,{
+    ...fields,...(speakerRef&&{speakerRef}),
+    ...(line.unknown&&{kind:'unknown',role:'body'}),
+    ...(clear&&{page:true,pageControl:'ClearScreen'}),...(wait&&{controls:[{type:'wait',at:text.length}]}),
    });
    clear=false;
   }
   line=null;
  }
- for(const op of events(image,constStrings(sections.conststr))){
-  if(!op.call){
-   pending.push(op.s??op.integer);
-   if(pending.length>64)pending.shift();
-   continue;
+ try{
+  for(const op of instructions(image,constStrings(sections.conststr))){
+   if(op.arg){
+    pending.push(op);
+    if(pending.length>64)pending.shift();
+    continue;
+   }
+   const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
+   pending=[];
+   const string=i=>typeof args[i]?.value==='string'?args[i].value:'';
+   if(op.call!=='Mess'||op.argc!==1)flush(op.call==='WaitKey'&&op.argc===0);
+   if(op.call!=='AddSelect'&&op.call!=='Select')options=[];
+   if(!op.call){clear=false;continue;}
+   if(op.call==='Talk'&&op.argc===2){
+    const speaker=string(0),speakerRef=args[0]?.ref;
+    line={pos:op.pos,speaker:speaker==='地の文'?'':speaker,voice:string(1),speakerRef,parts:[],
+     unknown:typeof args[0]?.value!=='string'&&!speakerRef};
+   }else if(op.call==='Mess'&&op.argc===1){
+    line??={pos:op.pos,parts:[],unknown:true};
+    const parts=line.parts;
+    if(args[0]?.ref)parts.push({ref:args[0].ref});
+    else if(typeof args[0]?.value==='string'){
+     if(typeof parts.at(-1)==='string')parts[parts.length-1]+=string(0);
+     else parts.push(string(0));
+    }else flush();
+   }else if(op.call==='SceneTitle'&&op.argc===1&&string(0)){
+    const fields=messageParts([string(0)]);
+    require('./semantic-rows.cjs').add(out.result().model,op.pos,'title',fields.text,fields);
+   }else if(op.call==='ClearScreen'&&op.argc===0)clear=true;
+   else if(op.call==='AddSelect'&&op.argc===2&&string(0)){
+    // The integer is a selection value, not necessarily a jump address.
+    const selection=args[1]?.value;
+    options.push({...messageParts([string(0)]),...(Number.isInteger(selection)&&{selection})});
+   }else if(op.call==='Select'&&op.argc===0){
+    out.select(op.pos,options);options=[];
+   }
   }
-  const args=op.argc&&pending.length>=op.argc?pending.slice(-op.argc):[];
-  pending=[];
-  const string=i=>typeof args[i]==='string'?args[i]:'';
-  if(op.call!=='Mess')flush(op.call==='WaitKey');
-  if(op.call==='Talk'&&op.argc===2){
-   const speaker=string(0);
-   line={pos:op.pos,speaker:speaker==='地の文'?'':speaker,voice:string(1),text:''};
-  }else if(op.call==='Mess'&&op.argc===1&&string(0)){
-   line??={pos:op.pos,text:''};
-   line.text+=string(0);
-  }else if(op.call==='ClearScreen')clear=true;
-  else if(op.call==='AddSelect'&&string(0)){
-   // The integer is a selection value, not necessarily a jump address.
-   options.push({text:string(0),...(Number.isInteger(args[1])&&{selection:args[1]})});
-  }else if(op.call==='Select'){
-   out.select(op.pos,options);options=[];
-  }
- }
+ }catch(e){if(e instanceof RangeError)return null;throw e;}
  flush();
  return out.result().model;
 }

@@ -13,7 +13,7 @@
 
 沿用 `model.records`、`choices` 和 Rust Line。记录保持稀疏，匹配后由 `core/script-line-sync.cjs` 的 scriptFields 只投影一条到 hookScriptFields。缺省值为 `unknown`，未匹配则整体为 null。相邻同文或同一条件两臂都能生成本句时，无法从文字区分的字段同样返回 `unknown`，原始事件与旧显示保持不变。原有 hookSpeaker、hookSourceLayout、hookSourceReadings 等仍按原规则使用，新增状态不改变绘制，也不把内部 ID 当作隐藏名的替代值。
 
-- `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 只确认正文，用 role=body 保留未知发言类型
+- `text/kind/speaker/speakerId/speakerRef/hiddenName` 分别记录正文、类别、显示名、内部标识、动态姓名引用和遮名。保留 dialogue、narration、choice、speaker-name、ui、system、comment，另可表示 monologue、title、recollection、subtitle、lyrics、template、unknown。System-NNN 的 PRINT 在无姓名表证据时只确认正文，用 role=body 保留未知发言类型
 - `voice/voiceOwner` 分别记片段与有证据的归属。`voiceTracks` 逐轨保留文件、角色和引擎明确指定的声道等信息，多轨不强选一条。`color/colors/effects/ruby/readings` 记录整行色、分段色、效果、基字与读音对、精确注音范围。区间为最终正文的 UTF-16 半开区间。`refs` 保留变量插槽，观察到具体姓名后才有非零宽度。`defaultValue/speakerDefault` 只表示指令写入的默认值，匹配值在 `refs[].value`，不覆盖当前名字
 - `window/layout/align/size` 保留窗口和画布数据。layout 仍要求完整可信的矩形，只有逻辑位置时用 window。局部字号、对齐使用 effects。controls 的 at 为 UTF-16 偏移，page 表示页首，pageControl 保留框架控制。选项沿用 choiceGroup、target、targetKind。条件可见性由 conditional 标记，condition 保存有证据的条件，enabledWhen 单独记录启用条件。selection 仅是选择值。只有条件、没有正文的 RPG Maker 菜单分支记作 role=branch，保留目标且不产生空白选项。DDWu 的 `condition` 同时记录判定地址、表达式、分支臂、假分支目标和汇合地址，fallthrough 为真，jump 为假。read 和 backlog 各自独立
 - 对白和旁白可按 kind 区分，系统指令和标题不作为正文。显示开关和绘制改动待审阅。未验证窗口与全屏实机、运行时分支可见性、运行时改名结果和播放结果
@@ -39,7 +39,7 @@
 |`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines 另测旧索引头像与空选项编号，非压缩旧版不推断目标|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|HCB 的消息、姓名、语音与选择调用及字节地址分派，ruby，fvp-runtime 和 fvp.rs 单测|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|PS2A/PSS0 调用点的文本、姓名和语音参数、注音、选项列表，cmvs-runtime|
-|Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|—|—|—|Cotopha · Load、Talk/Mess、WaitKey、ClearScreen、AddSelect/Select，e581-engine-readers-c，选择值未当作地址|
+|Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
 |YU-RIS `yuris`|✓|△|△|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|YSTB · WORD、RETURNCODE、GOSUB 参数 22 与选项槽、注音，yuris-runtime（YPF）|
 |`malie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|EXEC · MALIE_NAME、_ms_message、07 06、语音与注音控制、FrameLayer_SendMessage，malie-runtime|
 |`qlie`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|姓名行、音轨/姓名/正文三元组、rb、n 和选择命令，qlie-runtime 和 qlie.rs 单测|
@@ -47,9 +47,9 @@
 |`mages`|✓|△|✓|△|△|✓|—|—|—|✓|—|—|—|△|—|—|—|—|—|SC3 · 01 0C Mes、01/02 名字、09/0A/0B、00 换行、语音表达式，steam-engines，只对常量角色表达式记 ID|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 36 消息、32 分派、54 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches，另有 64 个实物脚本对照|
-|System-NNN `systemnnn`|✓|—|—|—|—|—|—|—|—|—|—|—|—|—|—|✓|—|—|—|SPT · PRINT、LPRINT、APPEND、SELECT，字段，只有正文角色标记，发言类型未知|
-|`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD · 1C、15、双书名号注音，字段，未确认语音和跳转|
-|`kaguya`|✓|△|✓|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|message.dat 第四版组索引及早期块，字段，独立选项表缺调用位置|
+|System-NNN `systemnnn`|✓|△|✓|—|△|✓|—|✓|✓|✓|✓|—|—|△|—|✓|✓|—|—|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、namecol.xtx、#赤/#強/全角方括号注音，字段和 engine-s1-opcodes。无姓名表时类型未知|
+|`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD 的 1C 姓名与正文、15 菜单及双书名号注音，0C 标题、71 界面，忽略 30，字段和 engine-s1-opcodes。未确认语音和目标|
+|`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
 |Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|—|✓|—|—|—|△|—|✓|△|—|—|07th 的 OutputLine、ClearMessage、ModPlayVoiceLS、Select、SelectResult、CallSection，MGSC 132/133/149 及 24/25/28 的签名按代际校验，higurashi-event-semantics 与四章静态对照|
 |Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|—|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、条件与缩进选项，v2/v3 Program 指令、语言键、同文件 AudioClip、label 和 index 目标。yarnspinner、yarn-program、yarn-voice-events，外部资源未证|
@@ -62,17 +62,17 @@
 |`narrat`|✓|△|—|✓|—|—|—|—|—|—|—|—|—|—|—|✓|△|—|—|[talk、think、narrate、choice 和直接 jump](https://docs.narrat.dev/commands/all-commands.html)，事件，角色仅有 ID|
 |`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
-|Silky's `silky`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|Silky、AI6WIN 的 0A/0B 和 AI5WIN 的 01 正文、02 系统文本，e576-silky 合成 MES，33 只压栈不分配角色|
-|codeX RScript `liar`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|✓|—|?|[GSC 七参数 51、52、53、0E](https://github.com/TesterTesterov/gscScriptCompAndDecompiler/blob/master/gscScriptCompAndDecompiler.py)，e570-engine-readers-a 合成脚本，语音参数未确认|
+|Silky's `silky`|✓|△|?|?|?|?|?|△|?|?|?|?|?|△|?|?|?|—|?|Silky、AI6WIN 的 0A/0B、1C/1B。AI5WIN 的 01、02、13、SYS 23 色号、11 等待、10 擦除和游标复位。e576-silky、engine-s1-vm。33 仅压栈|
+|codeX RScript `liar`|✓|△|✓|?|△|✓|?|✓|✓|✓|△|✓|✓|△|✓|✓|✓|—|?|GSC 七参数 51、52、53，0E 按边界跳转，42/43 语音、2A/5A/5B/6A 框、5F/60/62 及 ^b/^i/^c 和中括号注音，engine-s1-textops、e570-engine-readers-a。动态表达式未知|
 |Unity (Aokana) `aokana`|✓|△|✓|—|△|✓|—|✓|✓|—|—|—|—|△|△|✓|—|—|—|PRead 的 BS5 语言槽、voice0/1、select 与 OUTLINE、TMP，engine-unity-events 合成包，选择值不代表跳转|
-|`nekosdk`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|?|ADVSCRIPT2 的 テキスト表示 和 ログ追加，engine-s1-longtail，排除日志副本|
+|`nekosdk`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|△|ADVSCRIPT2 テキスト表示 后紧接同姓名同正文的 ログ追加 才确认进入历史，engine-s1-longtail、engine-s1-audit|
 |`yuka`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|YKS001 的 NameOut/StrOutNWC 紧邻 StrOut/StrOutNW，engine-s1-longtail，排除 BGM|
 |LC-ScriptEngine `lcse`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|✓|?|—|?|SNX 11 推串、0D 2C 姓名与换行、4F 选择，engine-s1-longtail 含纯菜单|
-|`lucifen`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|?|?|✓|?|—|?|SOB0/2 重定位调用 462 姓名和语音、491 菜单，engine-s1-longtail 含重复指针|
+|`lucifen`|✓|△|✓|?|△|✓|?|?|?|?|?|?|?|?|?|✓|?|—|?|SOB0/2 重定位 462 姓名和语音、491 菜单，指针可复用，参数不跨调用，engine-s1-longtail、engine-s1-audit|
 |Ikura GDL `ikura`|✓|△|?|✓|?|✓|?|?|?|?|✓|?|?|△|?|?|?|—|?|ISF PM 的 04 姓名编号、13 文件、03 清屏、首字节窗口，engine-s1-longtail|
 |Stuff Script (Propeller) `stuff`|✓|△|?|?|?|?|?|?|?|?|?|?|?|?|?|△|?|—|?|MSC 0500 正文、0212 连续选项，engine-s1-longtail，未确认发言类型|
-|Nitroplus (NPK) `nitroplus-n4`|✓|△|✓|—|△|✓|✓|—|—|✓|△|—|—|△|—|—|—|—|—|NPS 的 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro|
-|Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro|
+|Nitroplus (NPK) `nitroplus-n4`|✓|△|✓|—|△|✓|✓|—|—|✓|△|—|—|△|—|—|—|—|—|NPS 的 VOICE NAME/SRC、替换与等待、R TEXT、box、k/clear/page，engine-s1-nitro、engine-s1-audit|
+|Nitroplus (NPA) `nitro-pak`|✓|△|✓|?|△|✓|✓|?|?|✓|△|?|?|△|?|?|?|—|?|PAK 中 VOICE NAME/SRC、R TEXT、box、k/clear/page，engine-s1-nitro 和共享 NPS 的 engine-s1-audit|
 |Nitroplus (NPA) `nitro-npa`|✓|△|✓|?|△|✓|✓|?|?|✓|✓|?|?|?|?|?|?|—|?|NSS 的 PRE 与 NSB 0xd8 第三参数、姓名、VOICE、RUBY，engine-s1-nitro|
 |SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|SD 0F 消息、10/11 等待、1F 语音或版本专用命令、13/14 选项、tko 索引，engine-s2-semantic，选择值非地址|
 |Tanuki Engine `tanuki`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 中的 TSV 表行、类型 3 和唯一 %text% 列，engine-s2-semantic，未推断说话人|
