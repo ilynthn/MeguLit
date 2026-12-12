@@ -79,7 +79,22 @@ function findVariants(root){
  const labels=found.map(v=>hd(v.name)?'HD版':hasHD&&found.filter(o=>!hd(o.name)).length===1?'原版':v.name);
  return found.map((v,i)=>({label:labels.filter(l=>l===labels[i]).length>1?labels[i]+' · '+v.name:labels[i],dir:v.dir,exe:v.exe}));
 }
+// Imported games can predate support for their container. Refresh only unknown
+// entries, preserving an actual successful binding and the user's chosen program.
+const refreshedEngines=new WeakMap();
+function refreshEngine(g){
+ if(g.engine||g.missing||!g.exe||!fs.existsSync(g.exe))return g;
+ const dir=path.dirname(g.exe);
+ if(!fs.existsSync(path.join(dir,'nw.pak'))&&!fs.existsSync(path.join(dir,'nw.dll')))return g;
+ const {stat}=require('../services/original-engines/file-key.cjs');
+ const stamp=[g.exe,stat(dir),stat(g.exe),stat(path.join(dir,'package.nw'))].join('|');
+ let hit=refreshedEngines.get(g);
+ if(hit?.stamp!==stamp){hit={stamp,engine:engineOf(dir)};refreshedEngines.set(g,hit);}
+ const {engine}=hit;
+ return engine?{...g,engine:engine.name,hook:g.hook==='verified'?'verified':hookState(engine)}:g;
+}
 function playableGame(g){
+ g=refreshEngine(g);
  const variants=(g.variants||[]).filter(v=>v.exe&&!isTranslated(v.exe));
  const exe=g.exe&&!isTranslated(g.exe)?g.exe:variants[0]?.exe||mainExe(g.dir||'')||g.exe||'';
  return {...g,exe,localeJapanese:recommended(g,exe),variants:variants.map(v=>({...v,localeJapanese:recommended(g,v.exe)}))};
@@ -351,7 +366,10 @@ class Library{
   }
   const latest=this.read();for(const key of ['steamPath','folders','localeAutoJapanese','localePath','autoSeries'])if(latest[key]!==undefined)state[key]=latest[key];
   const verified=new Set(latest.games.filter(g=>g.exe&&g.hook==='verified').map(g=>g.exe.toLowerCase()));
-  for(const game of games)if(game.exe&&verified.has(game.exe.toLowerCase()))game.hook='verified';
+  for(const [i,game] of games.entries()){
+   if(game.exe&&verified.has(game.exe.toLowerCase()))game.hook='verified';
+   if(game.source==='manual'&&!game.engine)games[i]=refreshEngine(game);
+  }
   lookups.save();
   state.scanVersion=5;state.games=games;this.state=state;this.write();return games.concat(skipped);
  }

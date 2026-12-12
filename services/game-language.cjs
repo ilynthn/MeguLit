@@ -5,6 +5,10 @@ const key=file=>path.normalize(file).toLowerCase();
 const isFile=file=>{try{return fs.statSync(file).isFile();}catch{return false;}};
 function localFiles(dir){try{return fs.readdirSync(dir,{withFileTypes:true}).filter(entry=>entry.isFile());}catch{return [];}}
 function get(db,id){const row=db.prepare('SELECT * FROM games WHERE id=? AND removed_at IS NULL').get(String(id));if(!row)throw Error('GAME_NOT_FOUND');return {row,original:JSON.parse(row.original||'{}')};}
+// Reusable edition evidence for the detail page and installation tools. No paths or script text leave the reader.
+function japaneseData(dir){
+ try{return require('./original-engines/spike-wad.cjs').japaneseData(dir);}catch{return null;}
+}
 function inspect(db,id,root){
  const {row,original}=get(db,id),lib=original.library||{},patch=require('./patch-swap.cjs');
  const dir=root?patch.gameDirectory(root,String(id),row.executable,lib.dir):path.dirname(row.executable);
@@ -56,9 +60,10 @@ function inspect(db,id,root){
  if(versions.ja&&versions.zh&&key(versions.ja)===key(versions.zh)&&!swap.patchedExe)delete versions[current==='zh'?'ja':'zh'];
  if(swap.patchedExe)versions.zh=swap.patchedExe;
  const swapCurrent=swap.active==='ja'&&filename!=='en'?'ja':swap.available&&swap.active==='zh'&&!current?'zh':null;
- const confirmedJapanese=!swap.issue&&(swapCurrent==='ja'&&key(swap.japaneseExecutable)===actual||
+ const evidence=japaneseData(dir);
+ const confirmedJapanese=evidence?.status!=='missing'&&!swap.issue&&(swapCurrent==='ja'&&key(swap.japaneseExecutable)===actual||
    !swap.available&&paired&&key(originalLauncher)===actual);
- return {current:swapCurrent||current,confirmedJapanese,swap:swap.available?{available:true,active:swap.active,backup:path.basename(swap.backup),exe:swap.exe,kind:swap.kind}:null,issue:swap.issue||'',windowsLaunch:require('./locale-launch.cjs').requiresAdministrator(row.executable),executable:row.executable,versions,scripts,backups,defaultOriginal:!current&&!translated&&!swap.available&&!swap.issue,requiresRestoration:(current==='zh'||translated||!!swap.issue)&&!versions.ja&&!swap.available};
+ return {...(evidence?{japaneseData:evidence}:{}),current:swapCurrent||current,confirmedJapanese,swap:swap.available?{available:true,active:swap.active,backup:path.basename(swap.backup),exe:swap.exe,kind:swap.kind}:null,issue:swap.issue||'',windowsLaunch:require('./locale-launch.cjs').requiresAdministrator(row.executable),executable:row.executable,versions,scripts,backups,defaultOriginal:evidence?.status!=='missing'&&!current&&!translated&&!swap.available&&!swap.issue,requiresRestoration:evidence?.status==='missing'||(current==='zh'||translated||!!swap.issue)&&!versions.ja&&!swap.available};
 }
 function select(db,id,language,executable,root){if(!['ja','zh'].includes(language))throw Error('INVALID_GAME_LANGUAGE');const {row,original}=get(db,id),status=inspect(db,id,root);let file=executable||status.versions[language];
  if(executable&&(typeof executable!=='string'||!path.isAbsolute(executable)||path.extname(executable).toLowerCase()!=='.exe'||!fs.statSync(executable,{throwIfNoEntry:false})?.isFile()))throw Error('INVALID_EXECUTABLE');
@@ -147,4 +152,4 @@ function originalExecutable(db,id,root,mode,executable){
  db.prepare('UPDATE games SET executable=?,original=? WHERE id=?').run(selected,JSON.stringify(original),id);
  return {directory:original.library.dir,executable:selected,blocked:false,changed:key(row.executable)!==key(selected)||blocked};
 }
-module.exports={inspect,select,languageHint,originalExecutable};
+module.exports={japaneseData,inspect,select,languageHint,originalExecutable};

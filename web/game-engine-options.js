@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 2026-12-11 游戏详情 → 引擎开关: the parts of the dialogue box this game's engine layer can hand to MeguLit (services/engine-options.cjs).
    Shown only when the engine has such switches; each change is saved for this game's program at once and holds from its next start. */
+const missingWindow={zh:'未识别到默认消息窗口',en:'No default message window was detected.',ja:'標準メッセージ枠を検出できませんでした'};
+const windowHint={
+ zh:'仅适用于已识别的默认消息窗口。移动或切换窗口样式后，文字位置可能偏移',
+ en:'Only detected default message windows are supported. Moving the window or switching styles can shift the text.',
+ ja:'検出できた標準メッセージ枠だけに対応します。枠の移動やスタイル変更で文字がずれる場合があります'
+};
 const words={
  zh:{title:'游戏设置 · 原位显示',intro:'打开的部分由 MeguLit 在原位画，游戏自己不再显示原文。只对这部游戏生效，下次启动游戏时生效。',
   names:'名字牌还要在 设置 → 游戏中 → 读取与显示 打开「名字牌也换成 MeguLit 的字」',
@@ -22,9 +28,11 @@ const words={
 export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent}){
  const w=words[locale]||words.zh;let state;
  try{state=await api('game_engine_options',{id});}catch{return;}
- if(!state?.options?.length||!host.isConnected||!isCurrent())return;
+ if((!state?.options?.length&&!state?.missingWindow)||!host.isConnected||!isCurrent())return;
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;
- const paint=()=>{panel.innerHTML=`<summary>${esc(w.title)}</summary><p class="settings-help">${esc(w.intro)}</p>${state.options.map(o=>`<label class="settings-row" data-engine-option-row="${esc(o.id)}"><div><div class="settings-label">${esc(w[o.id][0])}</div><div class="settings-help">${esc(w[o.id][1])}</div></div><input class="switch" type="checkbox" data-engine-option="${esc(o.id)}" ${o.on?'checked':''}></label>`).join('')}${state.options.some(o=>o.name)?`<p class="settings-help" data-engine-option-names>${esc(w.names)}</p>`:''}`;
+ const paint=()=>{
+  const intro=state.missingWindow?(missingWindow[locale]||missingWindow.zh):w.intro+(['catsystem2','advhd'].includes(state.engine)?' '+(windowHint[locale]||windowHint.zh):'');
+  panel.innerHTML=`<summary>${esc(w.title)}</summary><p class="settings-help">${esc(intro)}</p>${state.options.map(o=>`<label class="settings-row" data-engine-option-row="${esc(o.id)}"><div><div class="settings-label">${esc(w[o.id][0])}</div><div class="settings-help">${esc(w[o.id][1])}</div></div><input class="switch" type="checkbox" data-engine-option="${esc(o.id)}" ${o.on?'checked':''}></label>`).join('')}${state.options.some(o=>o.name)?`<p class="settings-help" data-engine-option-names>${esc(w.names)}</p>`:''}`;
   panel.querySelectorAll('[data-engine-option]').forEach(input=>input.onchange=async()=>{
    input.disabled=true;
    try{state=await api('game_engine_options_save',{id,values:{[input.dataset.engineOption]:input.checked}});if(panel.isConnected)paint();}
