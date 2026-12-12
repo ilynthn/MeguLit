@@ -217,7 +217,27 @@ pub struct Block {
     pub lines: Vec<usize>,
 }
 
+#[derive(Default)]
+pub(crate) struct Font {
+    pub size: Option<u32>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+}
+impl Font {
+    pub fn span(&self, start:usize, end:usize, out:&mut Vec<crate::model::Effect>) {
+        if start==end { return; }
+        let mut add = |kind:&str,value:String| out.push(crate::model::Effect {start,end,kind:kind.into(),value});
+        if let Some(size)=self.size {add("size",size.to_string());}
+        if let Some(b)=self.bold {add("bold",b.to_string());}
+        if let Some(b)=self.italic {add("italic",b.to_string());}
+    }
+}
+
 struct State<'m> {
+    effects: Vec<crate::model::Effect>,
+    controls: Vec<crate::model::Control>,
+    font: Font,
+    backlog: Option<bool>,
     branches: Vec<crate::model::Branch>,
     colors: Vec<crate::model::ColorSpan>,
     readings: Vec<crate::model::RubySpan>,
@@ -237,6 +257,8 @@ struct State<'m> {
 
 impl<'m> State<'m> {
     fn push_line(&mut self, text: &str, ruby: Vec<[String; 2]>, color: Option<String>) {
+        let mut effects = std::mem::take(&mut self.effects);
+        let mut controls = std::mem::take(&mut self.controls);
         let mut branches = std::mem::take(&mut self.branches);
         let mut colors = std::mem::take(&mut self.colors);
         let mut readings = std::mem::take(&mut self.readings);
@@ -252,6 +274,12 @@ impl<'m> State<'m> {
         let index = self.lines.len() as u32;
         let left = text[..text.find(t).unwrap()].encode_utf16().count();
         let length = t.encode_utf16().count();
+        for span in &mut effects {
+            span.start=span.start.saturating_sub(left).min(length);
+            span.end=span.end.saturating_sub(left).min(length);
+        }
+        effects.retain(|s| s.start<s.end);
+        for c in &mut controls { c.at=c.at.saturating_sub(left).min(length); }
         for b in &mut branches {
             b.start = b.start.saturating_sub(left).min(length);
             b.end = b.end.saturating_sub(left).min(length);
@@ -269,6 +297,7 @@ impl<'m> State<'m> {
         let color = color.filter(|_| colors.len() == 1 && colors[0].start == 0 && colors[0].end == length);
         let line = Line {
             kind: Some(if self.speaker.is_some() { crate::model::Kind::Dialogue } else { crate::model::Kind::Narration }),
+            effects, controls, backlog:self.backlog,
             branches,
             colors,
             readings,
@@ -293,6 +322,7 @@ impl<'m> State<'m> {
         self.page = true;
         self.speaker = None;
         self.color = None;
+        self.font = Font::default();
     }
 
     fn flush_choice(&mut self) {
@@ -329,6 +359,7 @@ impl<'m> State<'m> {
             }
             let start = text.encode_utf16().count();
             let end = start + s.encode_utf16().count();
+            st.font.span(start,end,&mut st.effects);
             if let Some(color) = &st.color {
                 if let Some(last) = st.colors.last_mut().filter(|c| c.end == start && &c.color == color) {
                     last.end = end;
@@ -363,7 +394,15 @@ impl<'m> State<'m> {
             at = e;
             let tag = parse_tag(body);
             let n = tag.name.to_ascii_lowercase();
+            let control = match n.as_str() {
+                "r" => Some("break"), "l" => Some("wait"), "p" => Some("page"),
+                "cm"|"ct"|"er" => Some("clear"), _ => None,
+            };
+            if let Some(kind)=control.filter(|_| self.link.is_none() && self.ns.is_none()) {
+                self.controls.push(crate::model::Control {at:text.encode_utf16().count(),kind:kind.into()});
+            }
             match n.as_str() {
+                "history" => if let Some(v)=tag.attrs.get("output") {self.backlog=v.parse().ok();},
                 "l" => {
                     let c = color_at_start.take().flatten();
                     self.push_line(&std::mem::take(&mut text), std::mem::take(&mut ruby), c);
@@ -380,11 +419,14 @@ impl<'m> State<'m> {
                 }
                 "ruby" => pending_reading = tag.attrs.get("text").cloned(),
                 "font" => {
+                    if let Some(v)=tag.attrs.get("size") {self.font.size=v.parse().ok();}
+                    if let Some(v)=tag.attrs.get("bold") {self.font.bold=v.parse().ok();}
+                    if let Some(v)=tag.attrs.get("italic") {self.font.italic=v.parse().ok();}
                     if let Some(value) = tag.attrs.get("color") {
                         self.color = color_of(value);
                     }
                 }
-                "resetfont" => self.color = None,
+                "resetfont" => { self.color = None; self.font=Font::default(); }
                 "nm" | "name" => {
                     if let Some(v) = tag.attrs.get("t").or_else(|| tag.attrs.get("text")).or_else(|| tag.attrs.get("name")) {
                         self.speaker = (!v.is_empty()).then(|| v.clone());
@@ -460,6 +502,7 @@ impl<'a> KsParser<'a> {
     pub fn parse_text(&self, name: &str, text: &str) -> (Script, Vec<Block>) {
         let mut st = State {
             branches: Vec::new(), colors: Vec::new(), readings: Vec::new(),
+            effects:Vec::new(), controls:Vec::new(), font:Font::default(), backlog:None,
             macros: self.macros,
             name: name.to_string(),
             lines: Vec::new(),

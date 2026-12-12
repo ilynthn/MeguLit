@@ -119,7 +119,7 @@ fn project_japanese(scene:&mut Script){
         row.index=after as u32;
         row.text=ja;
         // Formatting offsets belong to the source text; a different script needs its own ranges.
-        row.colors.clear();row.readings.clear();row.ruby.clear();
+        row.effects.clear();row.controls.clear();row.colors.clear();row.readings.clear();row.ruby.clear();
         true
     });
     scene.choices.retain_mut(|group|{
@@ -132,6 +132,7 @@ fn project_japanese(scene:&mut Script){
 
 #[derive(Default)]
 struct Reader<'a>{
+    speaker_id:Option<String>, voice_owner:Option<String>, font:crate::kirikiri::ks::Font, backlog:Option<bool>,
     windows: Windows,
     script:Script, macros:Option<&'a Macros>, names:HashMap<String,String>, maps:BTreeMap<String,&'a Value>,
     line:Line,pos:usize,speaker:Option<String>,color:Option<String>,reading:Option<String>,voice:Option<String>,
@@ -146,10 +147,12 @@ impl Reader<'_>{
         if !self.broken && !row.text.is_empty(){
             row.index=self.script.lines.len() as u32;
             row.id=format!("{}#{}:{}",self.script.name,self.pos,self.serial);self.serial+=1;
+            row.speaker_id=self.speaker_id.clone();row.backlog=self.backlog;
+            row.voice_owner=self.voice_owner.take();
             row.speaker=self.speaker.clone();row.voice=self.voice.take();row.kind=Some(if row.speaker.is_some(){Kind::Dialogue}else{Kind::Narration});
             row.langs.retain(|_,s|s!=&row.text);
             self.script.lines.push(row);
-        }else if self.broken{self.voice=None;}
+        }else if self.broken{self.voice=None;self.voice_owner=None;}
         self.broken=false;self.continued=false;self.reading=None;
     }
     fn group(&mut self){
@@ -170,6 +173,7 @@ impl Reader<'_>{
         else if self.line.layout!=layout{self.line.layout=None;}
         let start=self.line.text.encode_utf16().count();self.line.text.push_str(s);
         for (lang,map) in &self.maps{self.line.langs.entry(lang.clone()).or_default().push_str(map["scenario"][s].as_str().unwrap_or(s));}
+        self.font.span(start,start+s.encode_utf16().count(),&mut self.line.effects);
         if let Some(color)=&self.color{
             let end=start+s.encode_utf16().count();
             if let Some(span)=self.line.colors.last_mut().filter(|span|span.end==start && &span.color==color){span.end=end;}
@@ -181,8 +185,10 @@ impl Reader<'_>{
     }
     fn name(&mut self,key:&str){
         self.finish();self.speaker=literal(key).then(||self.names.get(key).cloned().unwrap_or_else(||key.into()));
-        self.voice=None;
+        self.speaker_id=literal(key).then(||key.into());
+        self.voice=None;self.voice_owner=None;
         if self.vo_on{if let Some((template,number))=self.auto.get_mut(key){
+            self.voice_owner=Some(key.into());
             self.voice=Some(template.replace("{number}",&number.to_string()));*number=number.saturating_add(1);
         }}
     }
@@ -193,10 +199,20 @@ impl Reader<'_>{
             "chara_new"=>{if literal(value("jname")){self.names.insert(value("name").into(),value("jname").into());}}
             "chara_ptext"=>self.name(value("name")),
             "r"=>{if !self.line.text.is_empty(){self.text(pos,"\n");self.continued=true;}}
-            "p"|"l"|"cm"|"ct"=>self.finish(),
-            "er"=>{self.finish();self.color=None;}
-            "font"=>{if t.attrs.contains_key("color"){let v=value("color");self.color=v.is_ascii().then(||color_of(v)).flatten();}}
-            "resetfont"=>self.color=None,
+            "p"|"l"|"cm"|"ct"|"er"=>{
+                let kind=match t.name.as_str() {"p"=>"page","l"=>"wait",_=>"clear"};
+                self.line.controls.push(crate::model::Control{at:self.line.text.encode_utf16().count(),kind:kind.into()});
+                self.finish();
+                if t.name=="er"{self.color=None;self.font=Default::default();}
+            }
+            "startlog"=>self.backlog=Some(true),
+            "stoplog"=>self.backlog=Some(false),
+            "font"=>{
+                if t.attrs.contains_key("size"){self.font.size=value("size").parse().ok();}
+                if t.attrs.contains_key("bold"){self.font.bold=value("bold").parse().ok();}
+                if t.attrs.contains_key("italic"){self.font.italic=value("italic").parse().ok();}
+                if t.attrs.contains_key("color"){let v=value("color");self.color=v.is_ascii().then(||color_of(v)).flatten();}}
+            "resetfont"=>{self.color=None;self.font=Default::default();}
             "ruby"=>{let r=value("text");if literal(r){
                 let base=value("str");
                 if literal(base){let start=self.line.text.encode_utf16().count();self.text(pos,base);
@@ -207,7 +223,10 @@ impl Reader<'_>{
             }}
             "voconfig"=>{if let Ok(number)=value("number").parse(){if literal(value("vostorage")){self.auto.insert(value("name").into(),(value("vostorage").into(),number));}}}
             "vostart"=>self.vo_on=true,"vostop"=>self.vo_on=false,
-            "voice"|"playvoice"=>self.voice=literal(value("storage")).then(||value("storage").into()),
+            "voice"|"playvoice"=>{
+                self.voice_owner=None;
+                self.voice=literal(value("storage")).then(||value("storage").into());
+            }
             "emb"=>self.broken=true,
             "jump"|"call"|"if"|"elsif"|"else"|"return"=>self.auto.clear(),
             "glink"|"link"=>{
@@ -319,6 +338,20 @@ mod tests {
             for s in [name,source]{input.extend_from_slice(&(s.len() as u32).to_le_bytes());input.extend_from_slice(s.as_bytes());}
         }
         parse(std::io::Cursor::new(input)).unwrap()
+    }
+
+    #[test]
+    fn tyrano_authored_name_voice_and_log_state() {
+        let input="[chara_new name=hero jname=？？？]\n[voconfig name=hero vostorage=v{number}.ogg number=7][vostart][stoplog]\n#hero\n[font size=24 bold=true]星[resetfont]空です[p]\n[startlog]\n#hero\n次[l]";
+        let scene=scripts([("scene.ks",input)]);
+        let rows=&scene[0].lines;
+        assert_eq!(rows[0].speaker.as_deref(),Some("？？？"));
+        assert_eq!(rows[0].speaker_id.as_deref(),Some("hero"));
+        assert_eq!(rows[0].voice.as_deref(),Some("v7.ogg"));
+        assert_eq!(rows[0].voice_owner.as_deref(),Some("hero"));
+        assert_eq!(rows[0].effects.len(),2);
+        assert_eq!(rows[0].controls[0].kind,"page");
+        assert_eq!((rows[0].backlog,rows[1].backlog),(Some(false),Some(true)));
     }
 
     #[test]

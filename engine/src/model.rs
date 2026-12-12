@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Dialogue, Narration, Choice, SpeakerName, Comment, Ui, System,
+    Monologue, Title, Recollection, Subtitle, Lyrics, Template,
     #[default]
     Unknown,
 }
@@ -39,10 +40,38 @@ pub struct LineLayout {
     pub align: Option<String>,
 }
 
+/// Ranges and zero-width controls use offsets in the final UTF-16 text.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Effect {
+    pub start: usize, pub end: usize,
+    #[serde(rename="type")]
+    pub kind: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Control {
+    pub at: usize,
+    #[serde(rename="type")]
+    pub kind: String,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Line {
+    #[serde(rename="speakerId",skip_serializing_if = "Option::is_none")]
+    pub speaker_id: Option<String>,
+    #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]
+    pub voice_owner: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backlog: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Control>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<LineLayout>,
     pub id: String,

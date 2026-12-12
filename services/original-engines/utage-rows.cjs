@@ -47,7 +47,7 @@ function interpret(name, sheet, cols, speakerOf, colors, translation) {
       if (speaker) add(scene,pos+'.name','speaker-name',speaker);
       const color = colors.get(actor) || colors.get(actor?'charDefault':'default');
       const line = add(scene,pos,speaker?'dialogue':'narration',raw,{
-        ...(speaker && {speaker}), ...(color && {color}), ...(get('voice') && {voice:get('voice')}),
+        ...(speaker && {speaker}), ...(actor && {speakerId:actor}), ...(color && {color}), ...(get('voice') && {voice:get('voice')}),
         ...(get('pagectrl') && {pageControl:get('pagectrl')}),
         ...langs
       });

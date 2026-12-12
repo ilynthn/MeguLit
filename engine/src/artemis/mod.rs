@@ -18,12 +18,16 @@ fn message(data: &Value, lang: &str) -> Option<Line> {
     for page in slot.items() {
         if !line.text.is_empty() { line.text.push('\n'); offset += 1; }
         let mut ink: Option<String> = None;
+        let mut sizes = vec![None::<u32>];
         let mut ruby: Option<(usize,usize,&str)> = None;
         for token in page.items() {
             if let Some(s) = token.string() {
                 let start = offset;
                 line.text.push_str(s);
                 offset += s.encode_utf16().count();
+                if let Some(n) = sizes.last().copied().flatten().filter(|_|start<offset) {
+                    line.effects.push(crate::model::Effect{start,end:offset,kind:"size".into(),value:n.to_string()});
+                }
                 if let Some(color) = &ink {
                     if let Some(span) = line.colors.last_mut().filter(|r| r.end == start && r.color == *color) {
                         span.end = offset;
@@ -31,8 +35,11 @@ fn message(data: &Value, lang: &str) -> Option<Line> {
                 }
             } else {
                 match token.tag() {
-                    Some("font") => ink = token.attr("color").and_then(crate::kirikiri::ks::color_of),
-                    Some("/font") => ink = None,
+                    Some("font") => {
+                        ink = token.attr("color").and_then(crate::kirikiri::ks::color_of);
+                        sizes.push(token.attr("size").map(|s| s.parse().ok()).unwrap_or(*sizes.last().unwrap()));
+                    }
+                    Some("/font") => {ink=None; if sizes.len()>1 {sizes.pop();}}
                     Some("ruby") => ruby = token.attr("text").map(|s| (offset,line.text.len(),s)),
                     Some("/ruby") => if let Some((start,byte,reading)) = ruby.take() {
                         if start < offset {
@@ -47,6 +54,7 @@ fn message(data: &Value, lang: &str) -> Option<Line> {
     }
     let voice = data.get("vo").and_then(|v| v.items().find(|i| i.tag() == Some("vo")));
     if let Some(v) = voice {
+        line.voice_owner = v.attr("ch").filter(|s| !s.is_empty()).map(str::to_owned);
         line.voice = v.attr("file").map(|f| v.attr("ch").filter(|s| !s.is_empty()).map_or_else(|| f.into(), |ch| format!("{ch}/{f}")));
     }
     (!line.text.trim().is_empty()).then_some(line)

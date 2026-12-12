@@ -20,8 +20,24 @@ function rendered(raw) {
     }
     offset = m.index + m[0].length;
   }
-  const {text, spans} = richTextColors(marked + source.slice(offset));
-  return {text, ...(ruby.length && {ruby, readings}), ...(spans.length && {colors:spans})};
+  const effects = [], controls = [], open = [];
+  const names = {b:'bold',i:'italic',u:'underline',size:'size',align:'align','font-weight':'weight',pos:'pos'};
+  function close(index,end) {
+    const effect = open.splice(index,1)[0];
+    if (end > effect.start) effects.push({...effect,end});
+  }
+  const {text, spans} = richTextColors(marked + source.slice(offset), (tag,at) => {
+    if (/^<page\s*\/?>$/i.test(tag)) controls.push({at,type:'page'});
+    const m = /^<(\/?)([\w-]+)(?:\s*=\s*["']?([^"'>]+?)["']?)?\s*>$/i.exec(tag);
+    const type = m && names[m[2].toLowerCase()];
+    if (!type || typeof type !== 'string') return;
+    if (m[1]) {
+      const i = open.findLastIndex(e=>e.type===type);
+      if (i >= 0) close(i,at);
+    } else open.push({type,start:at,value:m[3] ?? 'true'});
+  });
+  while (open.length) close(open.length-1,text.length);
+  return {text, ...(effects.length && {effects}), ...(controls.length && {controls}), ...(ruby.length && {ruby, readings}), ...(spans.length && {colors:spans})};
 }
 
 function add(scene, position, kind, raw, fields) {

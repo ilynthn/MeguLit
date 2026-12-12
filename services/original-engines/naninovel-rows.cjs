@@ -31,6 +31,9 @@ function rows(name,events){
    add(scene,id+':name','speaker-name',e.speaker);
    fields.speaker=e.speaker;
   }
+  if(e.speakerId)fields.speakerId=e.speakerId;
+  if(e.printer)fields.window={id:e.printer};
+  if(typeof e.waitInput==='boolean')fields.pageControl=e.waitInput?'wait':'noWait';
   if(e.target)fields.target=e.target;
   const row=add(scene,id,kind,text,fields);
   if(kind==='dialogue'||kind==='narration')lastBody=row.index;
@@ -77,7 +80,7 @@ function playlist(asset,localizations=[]){
    Object.assign(e,{kind:'choice',text:text(d.ChoiceSummary),langs:localized(d.ChoiceSummary),handler:param(d.HandlerId),target:destination(param(d.GotoPath)||param(d.GosubPath))});
   }else if(['PrintText','PrintTextModified','PrintDebateText'].includes(op)){
    const speaker=text(d.AuthorLabel)||param(d.AuthorId);
-   Object.assign(e,{speaker,text:text(d.Text),langs:localized(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
+   Object.assign(e,{speaker,speakerId:param(d.AuthorId),printer:param(d.PrinterId),waitInput:param(d.WaitForInput),text:text(d.Text),langs:localized(d.Text),kind:speaker||op==='PrintDebateText'?'dialogue':'narration',block:param(d.WaitForInput)??op!=='PrintDebateText'});
   }else if(op==='ShowToastUI'){
    e.kind='ui';e.text=text(d.Text);e.langs=localized(d.Text);
   }else if(op==='ShowUI'||op==='HideUI'){
@@ -119,14 +122,14 @@ function source(name,script){
    e.op=op;
    switch(op.toLowerCase()){
     case 'choice': Object.assign(e,{kind:'choice',text:unnamed.join(' '),handler:args.handler,target:args.goto||args.gosub});break;
-    case 'print': case 'printdebate': Object.assign(e,{kind:args.author?'dialogue':'narration',speaker:args.author,text:unnamed.join(' '),block:args.waitinput!=='false'&&args.waitinput!=='0'});break;
+    case 'print': case 'printdebate': Object.assign(e,{kind:args.author?'dialogue':'narration',speaker:args.author,speakerId:args.author,printer:args.printer,waitInput:({true:true,false:false,1:true,0:false})[args.waitinput],text:unnamed.join(' '),block:args.waitinput!=='false'&&args.waitinput!=='0'});break;
     case 'showui': case 'hideui': e.kind='ui';e.text=unnamed.join(' ');break;
     case 'goto': if(!args.if)e.jump=unnamed.join(' ');break;
     default: e.block=['stop','stopforchoice','wait','waitinput'].includes(op.toLowerCase())||args.wait==='true';
    }
   }else{
    const m=authorPrefix.exec(s);
-   Object.assign(e,{speaker:m?.[1].split('.')[0],kind:m?'dialogue':'narration',text:s.slice(m?.[0].length||0),block:true});
+   Object.assign(e,{speaker:m?.[1].split('.')[0],speakerId:m?.[1].split('.')[0],kind:m?'dialogue':'narration',text:s.slice(m?.[0].length||0),block:true});
   }
   if(['dialogue','narration','choice'].includes(e.kind))e.text=inlineText(e.text);
   events.push(e);

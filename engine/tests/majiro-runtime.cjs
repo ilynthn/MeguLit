@@ -12,6 +12,8 @@ require('./semantic-replay.cjs')('majiro',async({game,hook,refresh})=>{
   await refresh();
   const text='「今日も、バタバタしてたな……」';
   hook.emitSource(text,'live','Majiro',1);
+  assert.equal(hook.state.hookScriptFields?.speaker,'浩紀');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSpeaker,hook.state.hookSourceKind],[text,'浩紀','dialogue']);
   assert.equal(hook.scriptSync.observe('浩紀').kind,'speaker-name');
   assert.equal(hook.scriptSync.observe('家に戻ってきて、俺は少し疲れがどっときていた。').kind,'narration');

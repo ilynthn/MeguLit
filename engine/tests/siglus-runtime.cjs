@@ -37,6 +37,8 @@ test('Siglus compiled scenes reach the reader',async t=>{
     await t.test('an IF-dispatched menu keeps its real buttons and scene text',()=>{
       const body='空欄があります。';
       hook.emitSource(body,'live','SiglusEngine',1);
+      assert.equal(hook.state.hookScriptFields?.kind,'narration');
+      assert.equal(hook.state.hookScriptFields.read,'unknown');
       assert.equal(hook.state.hookSource,body);
       assert.equal(hook.state.hookSourceKind,'narration');
       assert.ok(hook.state.hookScriptId.startsWith('_00name_cng.dat#'));

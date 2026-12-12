@@ -20,6 +20,8 @@ require('./semantic-replay.cjs')('advhd',async({game,hook,refresh})=>{
   fs.writeFileSync(file,arc());await refresh(seed);
   const text='『暁斗！　外見て、外！』';
   hook.emitSource(text,'live','AdvHD',1);
+  assert.equal(hook.state.hookScriptFields?.voice,'C_HIKA_0001.OGG');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSpeaker,hook.state.hookScriptId],[text,'ひかり','yozora_com_000.ws2#966']);
   assert.equal(hook.scriptSync.observe(text).voice,'C_HIKA_0001.OGG');
   assert.equal(hook.scriptSync.observe('暁斗').kind,'speaker-name');

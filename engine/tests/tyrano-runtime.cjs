@@ -14,6 +14,8 @@ require('./semantic-replay.cjs')('tyrano',async({game,hook,refresh})=>{
   await refresh(seed);
   const prose='「……中原さんが気になるけれど」';
   hook.emitSource(prose,'live','TyranoScript',1);
+  assert.equal(hook.state.hookScriptFields?.speaker,'泉');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind,hook.state.hookSpeaker],[prose,'dialogue','泉']);
   assert.match(hook.state.hookScriptId,/^naka_main\.ks#53:/);
   assert.equal(hook.scriptSync.observe('倉田').kind,'speaker-name');

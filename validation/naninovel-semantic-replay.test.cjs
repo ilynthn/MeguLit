@@ -47,7 +47,7 @@ test('从打包的文本表、播放列表和本地化文档同步同一句话',
 test('Trial04 用同一处理器收集带和不带跳转的按钮；选项体里的等待不会拆组',()=>{
  const {playlist}=require('../services/original-engines/naninovel-rows.cjs');
  const scene=playlist(trial());
- assert.deepEqual(scene.choices.map(g=>g.options),[[{text:'矢は刺さらなかった',target:'Judge1-4-4'},{text:'戻る',target:undefined}]]);
+ assert.deepEqual(scene.choices.map(g=>g.options),[[{text:'矢は刺さらなかった',target:'Judge1-4-4',targetKind:'label'},{text:'戻る',target:undefined}]]);
 });
 test('原文的冒号、行内指令与转义括号按画面显示的正文同步',()=>{
  const {source}=require('../services/original-engines/naninovel-rows.cjs');

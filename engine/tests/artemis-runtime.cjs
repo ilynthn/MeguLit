@@ -31,7 +31,7 @@ async function replay() {
     // Inline AST layout and UTF-16 range edge cases live alongside the indexed scene.
     const inline = `astver=2.0
       ast={ a={ {"text"}, text={ vo={{"vo",ch="a",file="v01"}}, ja={
-        name={"name",name="葵"}, {"山🌟",{"font",color="0xff0044"},{"ruby",text="やま"},"山",{"/ruby"},{"/font"},"へ"}
+        name={"name",name="葵"}, {"山🌟",{"font",color="0xff0044",size="28"},{"ruby",text="やま"},"山",{"/ruby"},{"/font"},"へ"}
       },cn={{"去山上"}} }},
       -- ignored={ {"text"}, text={ ja={{"注釈だけ"}} } },
       }`;
@@ -50,6 +50,8 @@ async function replay() {
     assert.deepEqual(group.options.map(o=>[o.text,o.target]),[['好き','共通-12a'],['そうでもない','共通-12b']]);
     assert.equal(sync.observe('好き').kind,'choice');
     const row=sync.observe('去山上');
+    assert.equal(row.voiceOwner,'a');
+    assert.deepEqual(row.effects,[{type:'size',start:3,end:4,value:'28'}]);
     assert.deepEqual([row.text,row.speaker,row.voice],['山🌟山へ','葵','a/v01']);
     assert.deepEqual(row.colors,[{start:3,end:4,color:'#ff0044'}]);
     assert.deepEqual(row.readings,[{start:3,end:4,reading:'やま'}]);

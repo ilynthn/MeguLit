@@ -28,6 +28,8 @@ async function replay() {
     await bind(hook,root,exe,profile,true);
     const text='「んん～、よく寝ました」';
     hook.emitSource(text,'live','BGI',1);
+    assert.equal(hook.state.hookScriptFields?.voice,'aiy010000710');
+    assert.equal(hook.state.hookScriptFields.read,'unknown');
     assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind,hook.state.hookSpeaker],[text,'dialogue','少女']);
     assert.equal(hook.scriptSync.observe(text).voice,'aiy010000710');
     assert.equal(hook.scriptSync.observe('少女').kind,'speaker-name');

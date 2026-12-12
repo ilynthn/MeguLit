@@ -10,6 +10,8 @@ require('./semantic-replay.cjs')('fvp',async({game,hook,refresh})=>{
   await refresh(seed('irotoridori-no-sekai'));
   const speech='――皆さん、席についてください';
   hook.emitSource(speech,'live','FVP',1);
+  assert.equal(hook.state.hookScriptFields?.speaker,'担任教師');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind,hook.state.hookSpeaker],[speech,'dialogue','担任教師']);
   assert.equal(hook.scriptSync.observe('担任教師').kind,'speaker-name');
   const spoken=hook.scriptSync.observe('「違います！」');

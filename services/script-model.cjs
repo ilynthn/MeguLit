@@ -38,7 +38,7 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const reader = ['webgal','monogatari','vnmaker'].includes(id)
     ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
     : scope.requireAdapt('services/original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
+  const hash = crypto.createHash('sha256').update('fields-v1/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (options) hash.update(JSON.stringify(options));
   for (const file of reader.semanticSources(dir, root, options)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));

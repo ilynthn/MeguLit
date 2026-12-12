@@ -72,6 +72,8 @@ require('./semantic-replay.cjs')('malie',async({game,hook,refresh})=>{
   assert.deepEqual(ruby.readings,[{start:3,end:4,reading:'ノー'}]);
   const body='「――四四八」';
   hook.emitSource(body,'live','Malie',1);
+  assert.equal(hook.state.hookScriptFields?.speaker,'晶');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSourceKind,hook.state.hookSpeaker,hook.state.hookScriptId],
     ['dialogue','晶','exec.dat#4c6b/0']);
   assert.equal(hook.scriptSync.observe('晶').kind,'speaker-name');

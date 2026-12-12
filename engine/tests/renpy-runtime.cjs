@@ -11,6 +11,8 @@ function verifyJapaneseTrack(hook) {
   assert.equal(hook.scriptSync.observe('脚を引き摺る音と資料を片付ける音で、始めて講義が終ったことに気付いた。').kind,'narration');
   const greeting = 'こんにちは、授業は？';
   hook.emitSource(greeting,'live','RenPy',1);
+  assert.equal(hook.state.hookScriptFields?.speaker,'シルビー');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSpeaker,hook.state.hookSourceKind],[greeting,'シルビー','dialogue']);
   assert.equal(hook.scriptSync.observe('シルビー').kind,'speaker-name');
   const group = hook.scriptSync.choiceGroup(['今すぐ彼女に聞いてみよう']);

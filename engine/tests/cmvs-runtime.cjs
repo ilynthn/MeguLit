@@ -32,6 +32,8 @@ async function replay() {
     assert.equal(hook.semanticTranslation('sf01.cmv'),false,'movie resource must not translate');
     const line='「あとは高エネルギーで電荷がゼロになるとか。夢が広がるわよね」';
     hook.emitSource(line,'live','CMVS',1);
+    assert.equal(hook.state.hookScriptFields?.voice,'yasky032002.ogg');
+    assert.equal(hook.state.hookScriptFields.read,'unknown');
     assert.deepEqual([hook.state.hookSource,hook.state.hookSpeaker,hook.state.hookSourceKind,hook.state.hookScriptId],
       [line,'弥生','dialogue','sky032.ps3#12419@194178']);
     assert.equal(hook.scriptSync.observe(line).voice,'yasky032002.ogg');

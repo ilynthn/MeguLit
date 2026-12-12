@@ -12,6 +12,8 @@ require('./semantic-replay.cjs')('qlie',async({game,hook,refresh})=>{
   await refresh();
   const text='「あろはーおえー」';
   hook.emitSource(text,'live','QLIE',1);
+  assert.equal(hook.state.hookScriptFields?.voice,'fat_0001');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSource,hook.state.hookSourceKind,hook.state.hookSpeaker],[text,'dialogue','父']);
   const line=hook.scriptSync.observe(text);
   assert.equal(line.voice,'fat_0001');

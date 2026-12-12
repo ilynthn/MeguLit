@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+const assert=require('node:assert/strict'),test=require('node:test');
+const {scriptFields,ScriptLineSync,accepts}=require('../core/script-line-sync.cjs');
+const engine=id=>require('../services/original-engines/'+id+'.cjs');
+
+test('Utage keeps Arg1 separate from a masked display name, TMP ranges and PageCtrl',()=>{
+ const sheet={rows:[['Command','Arg1','Text','Voice','PageCtrl'],
+  ['','key','星🌠<b><size=34><ruby=ほし>星</ruby></size></b><br>空<page>','clip','Page']]};
+ const m=engine('utage-rows').interpret('scene',sheet,{hi:0,srcCol:2},()=> '？？？',new Map(),()=> '');
+ const row=m.records[1];
+ assert.equal(row.speakerId,'key');
+ const f=scriptFields(row);
+ assert.deepEqual([f.speaker,f.hiddenName,f.kind,f.voice,f.voiceOwner,f.pageControl],['？？？',true,'dialogue','clip','unknown','Page']);
+ assert.equal(f.text,'星🌠星\n空');
+ assert.deepEqual(f.controls,[{at:4,type:'break'},{at:6,type:'page'}]);
+ assert.deepEqual(f.effects,[{start:3,end:4,type:'size',value:'34'},{start:3,end:4,type:'bold',value:'true'}]);
+ assert.deepEqual(f.readings,[{start:3,end:4,reading:'ほし'}]);
+});
+
+test('Naninovel PrintText keeps the author, printer and wait separately from UI',()=>{
+ const value=v=>({hasValue:true,value:v}),str=text=>value({parts:[{text}]});
+ const m=engine('naninovel-rows').playlist({path:'n',lines:[],textMap:{idToText:{keys:[],values:[]}},
+  playlist:{commands:[{rid:1},{rid:2}]},references:{RefIds:[
+   {rid:1,type:{class:'ShowToastUI'},data:{playbackSpot:{lineIndex:0,inlineIndex:0},Text:str('通知')}},
+   {rid:2,type:{class:'PrintText'},data:{playbackSpot:{lineIndex:1,inlineIndex:0},Text:str('<i>花</i>'),
+    AuthorId:value('hero'),AuthorLabel:str('？？？'),PrinterId:value('Novel'),WaitForInput:value(false)}}]}});
+ assert.equal(m.records[2].speakerId,'hero');
+ const f=scriptFields(m.records[2]);
+ assert.deepEqual([f.speaker,f.window.id,f.pageControl,f.effects[0].type],['？？？','Novel','noWait','italic']);
+ assert.equal(accepts(m.records[0],false,true),false);
+});
+
+test('RPG Maker 101 position and 401 palette, size and controls retain offsets after actor substitution',()=>{
+ const list=[{code:101,parameters:['',0,0,2,'\\N[1]']},{code:401,parameters:['\\C[4]星🌟\\FS[32]空\\!']},
+  {code:401,parameters:['\\C[0]次\\^']}];
+ const data=[null,{id:1,list}],models=[];
+ const base=engine('rpgmaker').parse(JSON.stringify({rpgmaker:1,name:'CommonEvents.json',actors:['','春'],data}),{models});
+ assert.deepEqual(base.lines,['星🌟空\n次']);
+ const row=models?.[0].records[1];
+ assert.equal(row?.speakerId,'1');
+ const f=scriptFields(row);
+ assert.deepEqual([f.speaker,f.window.position,f.page,f.read],['春','bottom',true,'unknown']);
+ assert.deepEqual(f.effects,[{type:'palette',value:'4',start:0,end:5},{type:'size',value:'32',start:3,end:6},{type:'palette',value:'0',start:5,end:6}]);
+ assert.deepEqual(f.controls,[{type:'wait',at:4},{type:'break',at:4},{type:'noWait',at:6}]);
+});
+
+test('alternate text reprojects effects and waits, system and title records stay outside the dialogue stream',()=>{
+ const sync=new ScriptLineSync([{records:[{text:'赤い星',index:0,kind:'narration',branches:[{start:0,end:2,options:['赤い','青白い']}],
+  effects:[{start:2,end:3,type:'bold',value:'true'}],controls:[{at:3,type:'wait'}]}]}]);
+ const row=sync.observe('青白い星');
+ assert.equal(row.effects[0].start,3);
+ assert.equal(row.controls[0].at,4);
+ assert.equal(scriptFields(row).speaker,'unknown');
+ for(const kind of ['system','title','template','ui'])assert.equal(accepts({kind},false,true),false);
+ assert.equal(scriptFields(null),null);
+});

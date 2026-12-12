@@ -89,10 +89,17 @@ fn color(value: &str) -> Option<String> {
     Some(format!("#{}", expanded.to_ascii_lowercase()))
 }
 
+fn add_style(line:&mut Line, key:&str, start:usize, end:usize, value:&str) {
+    if end <= start { return; }
+    let kind = match key { "i"=>"italic","b"=>"bold","s"=>"strike","u"=>"underline",_=>key };
+    line.effects.push(crate::model::Effect {start,end,kind:kind.into(),value:value.into()});
+}
+
 fn txt(mut rest: &str) -> Option<Line> {
     let mut line = Line::default();
     let mut colors = Vec::new();
     let mut color_start = 0;
+    let mut styles: Vec<(&str,usize,&str)> = Vec::new();
     let mut ruby = None;
     let mut units = 0;
     'display: while !rest.is_empty() {
@@ -108,6 +115,18 @@ fn txt(mut rest: &str) -> Option<Line> {
         if let Some((tag, after)) = rest.strip_prefix('{').and_then(|s| s.split_once('}')) {
             rest = after;
             match tag {
+                "w" | "p" | "nw" | "fast" | "clear" => {
+                    let kind = match tag { "w" => "wait", "p" => "page", "nw" => "noWait", _ => tag };
+                    line.controls.push(crate::model::Control { at:units, kind:kind.into() });
+                }
+                "b" | "i" | "u" | "s" => styles.push((tag,units,"true")),
+                _ if tag.starts_with("size=") => styles.push(("size",units,&tag[5..])),
+                "/b" | "/i" | "/u" | "/s" | "/size" => {
+                    if let Some(i) = styles.iter().rposition(|s| s.0 == &tag[1..]) {
+                        let (key,start,value) = styles.remove(i);
+                        add_style(&mut line, key, start, units, value);
+                    }
+                }
                 "rb" => ruby = Some((line.text.len(), units)),
                 "rt" | "art" => {
                     let close = if tag == "rt" { "{/rt}" } else { "{/art}" };
@@ -142,6 +161,7 @@ fn txt(mut rest: &str) -> Option<Line> {
             line.colors.push(ColorSpan { start: color_start, end: units, color: value });
         }
     }
+    for (key,start,value) in styles { add_style(&mut line,key,start,units,value); }
     (!line.text.trim().is_empty()).then_some(line)
 }
 
@@ -225,6 +245,8 @@ fn scene(name: String, events: Vec<Event>, tracks: &Tracks, renamed_ja: &Track, 
                 };
                 let Some(mut line) = jp.and_then(txt) else { continue; };
                 line.layout=layout;
+                line.window=mode.map(|nvl| if nvl {"nvl"} else {"adv"}.into());
+                if !s.who.is_empty() && !s.who.starts_with('=') { line.speaker_id=Some(s.who.clone()); }
                 if jp != Some(&s.text) {
                     if let Some(raw) = txt(&s.text) { line.aliases.push(raw.text); }
                 }
@@ -343,6 +365,16 @@ mod tests {
         }
         assert_eq!(tutorial_layout(|s|s,"label start:\n    \"次の台詞\"").unwrap().y,585);
     }
+    #[test]
+    fn emphasis_and_pause_share_ruby_offsets() {
+        let line=txt("🌙{b}星{size=+4}空{/size}{/b}{w}です{p}").unwrap();
+        let row=serde_json::to_value(line).unwrap();
+        assert_eq!(row["effects"],serde_json::json!([
+            {"type":"size","start":3,"end":4,"value":"+4"},
+            {"type":"bold","start":2,"end":4,"value":"true"}]));
+        assert_eq!(row["controls"],serde_json::json!([{"type":"wait","at":4},{"type":"page","at":6}]));
+    }
+
     #[test]
     fn inline_markup_counts_displayed_utf16_units() {
         let line = txt("🌙{color=#f0a}{rb}月{/rb}{rt}つき{/rt}{/color}です").unwrap();

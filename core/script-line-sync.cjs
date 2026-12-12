@@ -48,7 +48,9 @@ function conditional(row) {
       return offset+delta;
     }
     const ranges = spans => spans.map(s=>({...s,start:project(s.start),end:project(s.end)})).filter(s=>s.end>s.start);
-    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)})};
+    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)}),
+      ...(row.effects && {effects:ranges(row.effects)}),
+      ...(row.controls && {controls:row.controls.map(c=>({...c,at:project(c.at)}))})};
   };
 }
 
@@ -223,4 +225,21 @@ class ScriptLineSync {
     return {...group,options:group.options.filter(o=>!o.conditional || observe(o))};
   }
 }
-module.exports = {ScriptLineSync,isBody,accepts};
+// Materialize missing facts only for the selected record. Keep the cached model
+// sparse and never feed the unknown sentinel into the legacy rendering fields.
+function scriptFields(row) {
+  if (!row) return null;
+  const fields = {};
+  for (const key of ['id','text','kind','speaker','speakerId','speakerRef','voice','voiceOwner',
+    'colors','color','effects','ruby','readings','layout','window','page','pageControl',
+    'target','targetKind','choiceGroup','read','backlog','refs','face','mode']) fields[key] = row[key] ?? 'unknown';
+  if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
+  fields.size = row.size ?? row.layout?.size ?? 'unknown';
+  fields.align = row.align ?? row.layout?.align ?? 'unknown';
+  fields.hiddenName = row.hiddenName ?? (row.speaker ? /^[?？]+$/u.test(row.speaker.trim()) : 'unknown');
+  const controls = [...(row.controls || [])];
+  for (const m of (row.text || '').matchAll(/\n/g)) controls.push({at:m.index,type:'break'});
+  fields.controls = controls.length ? controls.sort((a,b)=>a.at-b.at) : 'unknown';
+  return fields;
+}
+module.exports = {ScriptLineSync,isBody,accepts,scriptFields};

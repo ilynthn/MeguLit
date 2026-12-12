@@ -23,6 +23,8 @@ require('./semantic-replay.cjs')('nexas',async({game,hook,refresh})=>{
   await refresh(seed);
   const line='「蓮君……蓮君。わたしの声が聞こえていますか……」';
   hook.emitSource(line,'live','NeXAS',1);
+  assert.equal(hook.state.hookScriptFields?.voice,'37020000');
+  assert.equal(hook.state.hookScriptFields.read,'unknown');
   assert.deepEqual([hook.state.hookSourceKind,hook.state.hookSpeaker,hook.state.hookScriptId],['dialogue','謎の声','01_01_00.bin#237']);
   assert.equal(hook.scriptSync.observe(line).voice,'37020000');
   assert.equal(hook.scriptSync.observe('謎の声').kind,'speaker-name');

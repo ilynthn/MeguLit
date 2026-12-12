@@ -23,14 +23,46 @@ const isDataDir=d=>fs.existsSync(path.join(d,'System.json'))&&fs.existsSync(path
 function readJson(buf){let t=Buffer.isBuffer(buf)?buf.toString('utf8'):String(buf);if(t.charCodeAt(0)===0xfeff)t=t.slice(1);return JSON.parse(t);}
 function actorNames(d){try{return (readJson(fs.readFileSync(path.join(d,'Actors.json')))||[]).map(a=>a&&typeof a.name==='string'?a.name:'');}catch{return [];}}
 /* Escape codes are case-insensitive in the engine (\n[3] is an actor name too). */
-function clean(text,actors=[]){
+function clean(text,actors=[],fields){
  let t=String(text??'');
  t=t.replace(/\\\\/g,'\u0000');
  t=t.replace(/\\N\[(\d+)\]/gi,(_,n)=>actors[+n]||'');
  t=t.replace(/\\n(?![\[<])/g,'\n');
- t=t.replace(/\\[A-Za-z]+(?:\[[^\]]*\]|<[^>]*>)?/g,'');
- t=t.replace(/\\[{}.|!><^$]/g,'');
- return t.replace(/\u0000/g,'\\').replace(/[ \t]+\n/g,'\n').trim();
+ const marks=[];
+ let removed=0;
+ t=t.replace(/\\(?:[A-Za-z]+(?:\[[^\]]*\]|<[^>]*>)?|[{}.|!><^$])/g,(op,i)=>{
+  if(fields)marks.push({op,offset:i-removed});
+  removed+=op.length;
+  return '';
+ });
+ const plain=t.replace(/\u0000/g,'\\').replace(/[ \t]+\n/g,'\n').trim();
+ if(fields&&marks.length){
+  const active=new Map();
+  const left=t.length-t.trimStart().length;
+  const gaps=[...t.matchAll(/[ \t]+(?=\n)/g)];
+  let gap=0,skipped=0;
+  for(const {op,offset} of marks){
+   while(gap<gaps.length&&gaps[gap].index+gaps[gap][0].length<=offset){
+    if(gaps[gap].index>=left)skipped+=gaps[gap][0].length;
+    gap++;
+   }
+   const at=Math.max(0,Math.min(plain.length,offset-left-skipped));
+   const font=/^\\(C|FS)\[(\d+)\]$/i.exec(op);
+   if(font){
+    // C is a Window.png palette index. Never guess an RGB value.
+    const type=font[1].toUpperCase()==='C'?'palette':'size';
+    if(active.has(type))active.get(type).end=at;
+    const span={type,start:at,end:plain.length,value:font[2]};
+    active.set(type,span);
+    (fields.effects??=[]).push(span);
+   }else{
+    const type={'!':'wait','.':'shortPause','|':'longPause','^':'noWait','{':'larger','}':'smaller','>':'instant','<':'normal'}[op[1]];
+    if(type)(fields.controls??=[]).push({at,type});
+   }
+  }
+  if(fields.effects)fields.effects=fields.effects.filter(s=>s.end>s.start);
+ }
+ return plain;
 }
 // Each Show Choices owns 402 arms at the same indent up to its 404.
 // A branch addresses a command in this page, not a matching label.
@@ -55,10 +87,16 @@ function messages(list,actors,scene){const out=[];if(!Array.isArray(list))return
   if(c.code===101||c.code===401&&(i===0||![101,401].includes(list[i-1]?.code))){
    const speaker=c.code===101&&typeof p[4]==='string'?clean(p[4],actors):'';const rows=[];let j=i+1;if(c.code===401)j=i;
    while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
-   i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'m',text,speaker});
-   scene?.message(pos,text,speaker);continue;}
+   const fields=scene?{}:undefined;
+   if(scene&&c.code===101){
+    fields.page=true;
+    if([0,1,2].includes(p[3]))fields.window={position:['top','middle','bottom'][p[3]]};
+    if(typeof p[4]==='string'&&/^\\N\[(\d+)\]$/i.test(p[4]))fields.speakerId=p[4].slice(3,-1);
+   }
+   i=j-1;const text=clean(rows.join('\n'),actors,fields);if(text)out.push({kind:'m',text,speaker});
+   scene?.message(pos,text,speaker,null,fields);continue;}
   if(c.code===105){const rows=[];let j=i+1;while(j<list.length&&list[j]?.code===405){rows.push(String(list[j].parameters?.[0]??''));j++;}i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'s',text});
-   scene?.message(pos,text);continue;}
+   scene?.message(pos,text,'',null,{window:{type:'scroll'}});continue;}
   if(c.code===102&&Array.isArray(p[0])){
    const options=p[0].map((choice,k)=>{
     const text=clean(choice,actors);

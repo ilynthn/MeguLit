@@ -23,6 +23,8 @@ async function replay() {
     await bind(hooks,root,exe,profileFor({engine:'catsystem2',exe}));
     assert.equal(hooks.semanticTranslation('rdraw 20'),false,'render command must not translate');
     hooks.emitSource('「蠢货，你已经无路可逃了。」','live','CatSystem2',1);
+    assert.equal(hooks.state.hookScriptFields?.voice,'TYO_com01_034');
+    assert.equal(hooks.state.hookScriptFields.read,'unknown');
     assert.deepEqual([hooks.state.hookSource,hooks.state.hookSpeaker,hooks.state.hookSourceKind],
       ['「愚か者が、もう逃げ場はないぞ」','町長','dialogue']);
     assert.equal(hooks.scriptSync.observe('町長').kind,'speaker-name');

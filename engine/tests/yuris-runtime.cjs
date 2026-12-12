@@ -47,6 +47,7 @@ async function replay() {
     const rubyExe = path.join(rubyDir,'demo.exe'), profile = profileFor({engine:'yuris',exe:rubyExe});
     await bind(live,root,rubyExe,profile);
     live.emitSource('叶…叶じゃないか！','live','YU-RIS6',1);
+    assert.deepEqual(live.state.hookScriptFields?.readings,[{start:0,end:1,reading:'かなえ'}]);
     const firstReadings = live.state.hookSourceReadings;
     fs.copyFileSync(path.join(__dirname,'yuris-bad-update.ypf'),path.join(pac,'update1.ypf'));
     await bind(live,root,rubyExe,profile,true);
