@@ -135,6 +135,22 @@ function erisArchive(fault) {
   word('別の表');slot(75);emit('RETURNCODE');
   word('未登録');slot(74,56);emit('RETURNCODE');finish();
 
+  if(fault==='edges'){
+    const cue=k=>emit('_',arg(3,control(k))),br=()=>cue(2),end=()=>emit('RETURNCODE');
+    word('≪春／はる≫風');br();end();
+    br();word('葵「≪月／つき≫');br();word('星」');br();end();
+    br();slot();word('の≪峰／みね≫を見た。');end();
+    word('夜の');slot();br();end();
+    slot();br();word('と歩く。');end();
+    word('夜明け');br();slot();end();
+    word('夕方');cue(3);br();cue(4);end();
+    word('\n岬\n');end();
+    cue(3);br();slot();word('なら始める。');end();
+    word('未確認');cue(99);end();
+    word('型違い');emit('_',arg(1,control(2)));end();
+    br();end();finish();
+  }
+
   const ysc=Buffer.concat([header('YSCM',commands.length,16),...commands.map(c=>Buffer.from(c+'\0\0'))]);
   const ysl=Buffer.concat([header('YSLB',labels.length,1036),...labels.flatMap(([name,i,n],key)=>
     [Buffer.from([name.length]),Buffer.from(name),u32(key),u32(i),u32(n)])]);
@@ -156,6 +172,42 @@ function erisGame(root,fault){
   fs.mkdirSync(path.join(dir,'pac'),{recursive:true});
   fs.writeFileSync(path.join(dir,'pac','ysbin.ypf'),erisArchive(fault));
   return dir;
+}
+
+function verifyExplicitBreaks(root) {
+  const {read}=require('../../services/script-model.cjs');
+  const {scriptFields,ScriptLineSync}=require('../../core/script-line-sync.cjs');
+  const reader=require('../../services/original-engines/yuris.cjs');
+  const dir=erisGame(root,'edges'),exe=path.join(dir,'demo.exe');
+  const scene=scenes=>scenes?.find(s=>s.name==='yst00006.ybn');
+  const edge=scene(read(root,exe,'yuris'));
+  const rows=edge?.records.filter(r=>r.kind!=='speaker-name');
+  const br=at=>({at,type:'break'});
+  assert.deepEqual(rows?.[0]?.controls,[br(2)],'the encoded final R survives ruby removal and edge trimming');
+  assert.equal(rows.length,9,'unknown or mistyped expressions and a lone R cannot create a body');
+  const [first,quoted,leading,trailing,before,after,mixed,raw]=rows;
+  assert.deepEqual([first.text,first.readings],['春風',[{start:0,end:1,reading:'はる'}]]);
+  assert.deepEqual([quoted.speaker,quoted.text,quoted.controls,scriptFields(quoted).controls],
+    ['？？？','「月\n星」',[br(0),br(5)],[br(0),br(2),br(5)]]);
+  assert.deepEqual(leading.controls,[{...br(0),beforeRef:true}]);
+  assert.deepEqual(trailing.controls,[br(2)]);
+  const sync=new ScriptLineSync([edge]);
+  const filled=sync.observe('青葉の峰を見た。',true);
+  assert.deepEqual([filled?.controls,filled?.readings],[[br(0)],[{start:3,end:4,reading:'みね'}]]);
+  assert.deepEqual(sync.observe('夜の青葉',true)?.controls,[br(4)]);
+  // A slot on the other side of the break keeps it inside the message.
+  assert.deepEqual([before.text,before.refs[0].start,after.text,after.refs[0].start],['\nと歩く。',0,'夜明け\n',4]);
+  assert.deepEqual(scriptFields(sync.observe('青葉\nと歩く。',true)).controls,[br(2)]);
+  assert.deepEqual(scriptFields(sync.observe('夜明け\n青葉',true)).controls,[br(3)]);
+  assert.deepEqual(mixed.controls,[{at:2,type:'wait'},br(2),{at:2,type:'page'},{at:2,type:'clear'}]);
+  assert.deepEqual(sync.observe('青葉なら始める。',true)?.controls,[{at:0,type:'wait'},br(0)]);
+  assert.deepEqual([raw.text,raw.controls],['岬',undefined],'literal whitespace is not an R instruction');
+  const ordinary=scene(reader.semanticScenes(dir,root));
+  assert.deepEqual(ordinary.records.map(r=>r.text),edge.records.map(r=>r.text));
+  assert.equal(ordinary.records[0].controls,undefined);
+  const live=reader.semanticScenes(dir,root,{live:true});
+  assert.deepEqual(reader.semanticScenes(dir,root,{fields:true,live:true}),live);
+  assert.deepEqual(scene(live).records.map(r=>r.text),['岬']);
 }
 
 async function verifyEris(root) {
@@ -228,6 +280,7 @@ async function replay() {
     fs.copyFileSync(path.join(__dirname,'yuris-sample.ypf'),path.join(dir,'pac','ysbin.ypf'));
     fs.mkdirSync(path.join(root,'native'));
     fs.copyFileSync(process.env.TEST_ENGINE,path.join(root,'native',path.basename(process.env.TEST_ENGINE)));
+    verifyExplicitBreaks(root);
     await verifyEris(root);
     const exe = path.join(dir,'demo.exe'), hooks = Object.create(HookNative.prototype);
     await bind(hooks,root,exe,profileFor({engine:'yuris',exe}));

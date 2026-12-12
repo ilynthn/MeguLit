@@ -77,7 +77,7 @@ function ypfList(file){return memo(ypfMemo,file+'|'+stat(file),()=>{let fd;
   ypfOpen.add(file);let hint;try{hint=siblingMask(file);}finally{ypfOpen.delete(file);}
   return hint===undefined||hint===0xff?null:list(hint);
  }catch{return null;}finally{if(fd!==undefined)fs.closeSync(fd);}});}
-function ypfRead(file,e){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b):b;}
+function ypfRead(file,e,limit){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b,limit?{maxOutputLength:limit}:undefined):b;}
 const YST=n=>/^yst\d+\.ybn$/i.test(n);
 // Scene files of one archive, first copy of each name (a patch archive can hold a name twice; the engine takes the first).
 function ypfScenes(file){const files=ypfList(file);if(!files)return [];const seen=new Set(),out=[];
@@ -442,11 +442,57 @@ const yuris={
 yuris.audio=file=>{if(!/\.ypf$/i.test(file))return null;const l=ypfList(file);return l?l.filter(e=>/\.(?:ogg|wav)$/i.test(e.name)).map(e=>({name:e.name,read:()=>ypfRead(file,e)})):null;};
 const rustReader = require('./rust-reader.cjs');
 const writeFrame = require('./write-frame.cjs');
+// Companion sources are used only for an explicit ERIS field read.
+// Game and live indexes retain their old fingerprints.
+function companions(scenarioFile){
+ if(!scenarioFile)return [];
+ return ['script.ypf','voice.ypf','cgsys.ypf'].map(n=>path.join(path.dirname(scenarioFile),n)).filter(f=>fs.existsSync(f));
+}
+function erisConfig(scenarioFile,files){
+ const definitions=new Map(),audio=[],images=new Map();
+ const wanted=new Map([
+  ['userdefine',new Set(['キャラ名定義','キャラ番号・音声定義','立ち絵マクロ命令定義','文字定義','置換マクロ定義'])],
+  ['puserdefine',new Set(['メイン定義','フォルダ定義','システム用置換マクロ定義'])],
+  ['puserdesign',new Set(['メイン画面設計'])],
+ ]);
+ const entries=new Map();
+ for(const file of [...companions(scenarioFile),...files.filter(f=>UPDATE(path.basename(f)))]){
+  const seen=new Set();
+  for(const entry of ypfList(file)||[]){
+   const key=entry.name.replace(/\\/g,'/').toLowerCase();
+   if(seen.has(key))continue;
+   seen.add(key);
+   entries.set(key,{file,entry});
+  }
+ }
+ for(const [key,{file,entry}] of entries){
+  if(/\.(?:wav|ogg)$/.test(key))audio.push(entry);
+  if(key.endsWith('.png'))images.set(key.slice(0,-4),{file,entry});
+  const match=/^script\/([^/]+)\/([^/]+)\.txt$/.exec(key);
+  if(!match||!wanted.get(match[1])?.has(match[2])||entry.unpacked>1024*1024||entry.packed>1024*1024)continue;
+  try{
+   const data=ypfRead(file,entry,1024*1024);
+   if(data.length===entry.unpacked)definitions.set(match[2],sjis.decode(data));
+  }catch{/* A damaged optional table is not evidence of a game default. */}
+ }
+ return require('./yuris-eris-definitions.cjs').definitions(definitions,audio,key=>{
+  const source=images.get(key);
+  if(!source||source.entry.compressed||source.entry.packed<24)return;
+  try{
+   const header=kit.readAt(source.file,source.entry.offset,24);
+   if(header.toString('hex',0,16)!=='89504e470d0a1a0a0000000d49484452')return;
+   const w=header.readUInt32BE(16),h=header.readUInt32BE(20);
+   if(w&&h&&w<=0x7fffffff&&h<=0x7fffffff)return {w,h};
+  }catch{/* Keep the declared origin without inferring dimensions. */}
+ });
+}
 yuris.semanticSources = (dir,root,options) => {
  const files=yuris.sources(dir),plain=!options?.live&&!files.length&&scenarioOf(dir);
- return [rustReader.executable(root),...files,...(plain?[plain]:[])];
+ const extra=options?.fields===true&&!options.live?companions(scenarioOf(dir)):[];
+ return [rustReader.executable(root),...files,...(plain?[plain]:[]),...extra];
 };
 yuris.semanticScenes = (dir,root,options) => {
+ const fields=options?.fields===true&&!options.live;
  const files = yuris.sources(dir);
  let commands = [],labels = [];
  for (const file of files) {
@@ -459,10 +505,14 @@ yuris.semanticScenes = (dir,root,options) => {
   }
   if (table) commands = require('../story-content.cjs').yurisCommands(ypfRead(file,table));
  }
- const plain=[];
- if (!options?.live) for(const file of textScenes(scenarioOf(dir))){
+ const plain=[],archive=!options?.live&&scenarioOf(dir);
+ const config=fields&&archive&&erisConfig(archive,files);
+ if (archive) for(const file of textScenes(archive)){
   // A damaged text entry must not discard the remaining compiled scenes.
-  try { const model=scenarioModel(file); if(model.records.length)plain.push(model); }
+  try {
+   const model=config?require('./yuris-eris.cjs').model(file.name,sjis.decode(file.read()),config):scenarioModel(file);
+   if(model.records.length)plain.push(model);
+  }
   catch { continue; }
  }
  if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return plain;
@@ -477,7 +527,7 @@ yuris.semanticScenes = (dir,root,options) => {
     for (const part of parts) writeFrame(fd, part);
    }
   } finally {fs.closeSync(fd);}
-  return ['parse','yuris',input,output];
+  return ['parse',fields?'yuris-fields':'yuris',input,output];
  }).concat(plain);
 };
 module.exports=yuris;

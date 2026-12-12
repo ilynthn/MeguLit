@@ -67,7 +67,7 @@ const resourceReaders = new Set(['vgprompter','re-pak','spike-wad','drv3']);
 // These engines expose additional fields through an explicit read only.
 const fieldReaders = new Set([
   'advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak',
-  'vnmaker','ddsystem','wolf','exhibit','arcg','webgal','monogatari','majiro',
+  'vnmaker','ddsystem','wolf','exhibit','arcg','webgal','monogatari','majiro','yuris',
 ]);
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);

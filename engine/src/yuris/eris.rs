@@ -83,6 +83,7 @@ impl<'a> Command<'a> {
 #[derive(Default)]
 pub(super) struct Eris {
     pub live:bool,
+    pub fields:bool,
     pub names:HashMap<String,Option<String>>,
     pub slots:super::names::NameSlots,
     pub marks:HashSet<char>,

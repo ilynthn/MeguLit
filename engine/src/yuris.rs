@@ -167,17 +167,34 @@ impl Message {
         for (at,reference) in self.slots {
             // A name inside ruby markup, a non-literal speaker or an
             // ambiguous control boundary cannot be re-projected safely.
-            if at<prefix || at>end || self.cues.iter().any(|(pos,_)|*pos==at) {return;}
+            // R consumes a byte in self.text, so its order is unambiguous.
+            if at<prefix || at>end || self.cues.iter().any(|(pos,code)|*pos==at && *code!='R') {return;}
             let before=&body[..at-prefix];
             if before.rfind(['≪','＜'])>before.rfind(['≫','＞']) {return;}
             let p=displayed(before).text.encode_utf16().count();
             row.refs.push(TextRef {start:p,end:p,reference});
         }
+        let mut body_len=None;
         for (pos,code) in self.cues {
-            let end=pos.saturating_sub(prefix).min(body.len());
-            let index=displayed(&body[..end]).text.encode_utf16().count();
-            row.controls.push(Control::new(index,if code=='C' {"wait"} else {"page"}));
-            if code=='P' {row.controls.push(Control::new(index,"clear"));}
+            // Preserve only authored R instructions lost to edge trimming.
+            // An interior newline already emits a break in scriptFields.
+            if code=='R' && (start..end).contains(&pos) {continue;}
+            let index=if pos<=prefix {0} else if pos>=end {
+                *body_len.get_or_insert_with(||row.text.encode_utf16().count())
+            } else {displayed(&body[..pos-prefix]).text.encode_utf16().count()};
+            let mut cue=|kind| {
+                let mut control=Control::new(index,kind);
+                if eris.fields && pos<start && row.refs.first().is_some_and(|r|r.start==0) {
+                    control.before_ref=Some(true);
+                }
+                row.controls.push(control);
+            };
+            match code {
+                'R'=>cue("break"),
+                'C'=>cue("wait"),
+                'P'=>{cue("page");cue("clear");}
+                _=>{}
+            }
         }
         script.lines.push(Line {
             id:format!("{}#{at}",script.name),index:script.lines.len() as u32,
@@ -210,7 +227,10 @@ impl Message {
             _=>None,
         };
         match code {
-            Some('R')=>self.text.push('\n'),
+            Some('R')=>{
+                if eris.fields {self.cues.push((self.text.len(),'R'));}
+                self.text.push('\n');
+            }
             Some(&c @ ('C'|'P'))=>self.cues.push((self.text.len(),c)),
             _=>{
                 if let [a]=args {
@@ -284,12 +304,20 @@ fn scene(name:String,code:&[Command],eris:&Eris)->Option<Script> {
     (!script.lines.is_empty() || !script.choices.is_empty()).then_some(script)
 }
 
-pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>> {
+pub fn parse(input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>> {
+    parse_mode(input,false)
+}
+
+pub fn parse_fields(input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Error>> {
+    parse_mode(input,true)
+}
+
+fn parse_mode(mut input:impl BufRead,fields:bool)->Result<Vec<Script>,Box<dyn std::error::Error>> {
     let (commands,labels,live)=match serde_json::from_slice(&frame(&mut input)?)? {
         Header::Legacy(commands)=>(commands,Vec::new(),true),
         Header::Indexed{commands,labels}=>(commands,labels,false),
     };
-    let mut eris=Eris{live,..Default::default()};
+    let mut eris=Eris{live,fields:fields && !live,..Default::default()};
     let mut files=Vec::new();
     let mut scripts=Vec::new();
     let mut lengths=HashMap::new();

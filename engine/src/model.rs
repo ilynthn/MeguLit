@@ -54,6 +54,9 @@ pub struct Control {
     pub at: usize,
     #[serde(rename="type")]
     pub kind: String,
+    /// A zero-width variable may occupy the same offset as this control.
+    #[serde(rename="beforeRef", skip_serializing_if="Option::is_none")]
+    pub before_ref: Option<bool>,
     /// A duration carries its unit. Cursor coordinates are local to the
     /// text printer and never replace the containing window's rectangle.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -66,7 +69,7 @@ pub struct Control {
 
 impl Control {
     pub fn new(at: usize, kind: &str) -> Self {
-        Self { at, kind:kind.into(), value:None, x:None, y:None }
+        Self { at, kind:kind.into(), before_ref:None, value:None, x:None, y:None }
     }
 }
 
