@@ -472,9 +472,11 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   else for(const[ease,index]of card.buttons.map((ease,index)=>[ease,index])){
    const button=document.createElement('button');button.className='anki-rating rating-'+ease;button.dataset.ease=String(ease);button.innerHTML='<strong>'+esc([null,text.ankiAgain,text.ankiHard,
     text.ankiGood,text.ankiEasy][ease])+'</strong><small>'+esc(card.intervals[index]||'')+'</small><kbd>'+ease+'</kbd>';
-   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);const at=spot(button);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});reviewed++;drawCard(next);
-    /* 2026-12-12 经验: each card's experience rises quietly from its button; the round's total waits for the summary */
-    round.cards++;if(ease>1)round.good++;refreshXp(api,{section:'review',locale:xpLocale(),anchor:at}).then(r=>{if(r)round.gained+=r.gained||0;});
+   button.onclick=async()=>{controls.querySelectorAll('button').forEach(b=>b.disabled=true);const at=spot(button);try{const next=await api('anki_grade',{cardId:card.cardId,ease,operationId:crypto.randomUUID()});reviewed++;
+    /* 2026-12-12 经验: each card's experience rises quietly from its button; the round's total waits for the summary.
+       The card is counted before the next one is drawn, and the last card's experience is in before the summary */
+    round.cards++;if(ease>1)round.good++;const xpIn=refreshXp(api,{section:'review',locale:xpLocale(),anchor:at}).then(r=>{if(r)round.gained+=r.gained||0;},()=>{});
+    if(next?.done)await xpIn;drawCard(next);
     }catch(error){failed(error);target.querySelector('[data-reload]')?.focus();}};controls.append(button);
   }
  }

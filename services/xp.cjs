@@ -178,11 +178,24 @@ function settleGrammar(db,L,st){
 }
 
 /* ---- books: chapters left behind, books read through ----------------------------------------------------------------- */
-function settleBooks(db,L){
+function settleBooks(db,L,st){
  if(!has(db,'novel_reading_sessions'))return;const c=RULES.chapter,b=RULES.bookDone;
- const rows=db.prepare('SELECT novel_id,chapter_idx,SUM(active_seconds) s,MAX(ended_at) t FROM novel_reading_sessions WHERE chapter_idx IS NOT NULL GROUP BY novel_id,chapter_idx').all(),top=new Map();
- for(const r of rows)top.set(r.novel_id,Math.max(top.get(r.novel_id)??-1,r.chapter_idx));
- for(const r of rows)if(r.chapter_idx<top.get(r.novel_id)&&r.s>=c.minSeconds)L.grant({kind:'chapter',ref:`nc:${r.novel_id}:${r.chapter_idx}`,want:c.xp,at:r.t,work:'book:'+r.novel_id});
+ /* Time per chapter. A session row keeps only the chapter it ended in, so where the reader's lines are saved
+    (novel_reading_dialogue, with the chapter of each line) the time between one line and the next, at most 90 s,
+    goes to the chapter of the earlier line; a session without saved lines counts in the chapter it ended in.
+    Only books read since the last settle are looked at again. */
+ const since=st.bookAt||0,fresh=db.prepare('SELECT DISTINCT novel_id n FROM novel_reading_sessions WHERE ended_at>=?').all(since).map(r=>r.n);
+ st.bookAt=Math.max(since,db.prepare('SELECT COALESCE(MAX(ended_at),0) t FROM novel_reading_sessions').get().t);
+ const lines=has(db,'novel_reading_dialogue')?db.prepare('SELECT d.session_id sid,d.chapter_idx c,d.read_at a FROM novel_reading_dialogue d JOIN novel_reading_sessions s ON s.id=d.session_id WHERE s.novel_id=? AND d.chapter_idx IS NOT NULL ORDER BY d.session_id,d.read_at'):null;
+ const sessions=db.prepare('SELECT id,chapter_idx c,active_seconds s,ended_at t FROM novel_reading_sessions WHERE novel_id=? AND chapter_idx IS NOT NULL');
+ for(const n of fresh){
+  const per=new Map(),add=(ch,s,t)=>{const v=per.get(ch)||{s:0,t:0};v.s+=s;v.t=Math.max(v.t,t);per.set(ch,v);},seen=new Set();
+  const rows=lines?lines.all(n):[];
+  rows.forEach((r,i)=>{seen.add(r.sid);const next=rows[i+1];add(r.c,next?.sid===r.sid?Math.min(Math.max(0,next.a-r.a),RULES.read.lineSeconds):0,r.a);});
+  for(const s of sessions.all(n))if(seen.has(s.id))add(s.c,0,s.t);else add(s.c,s.s,s.t);
+  const top=Math.max(-1,...per.keys());
+  for(const [ch,v] of per)if(ch<top&&v.s>=c.minSeconds)L.grant({kind:'chapter',ref:`nc:${n}:${ch}`,want:c.xp,at:v.t,work:'book:'+n});
+ }
  if(has(db,'novel_progress'))for(const p of db.prepare('SELECT p.novel_id,p.updated_at,(SELECT COALESCE(SUM(active_seconds),0) FROM novel_reading_sessions s WHERE s.novel_id=p.novel_id) s FROM novel_progress p WHERE p.percent>=?').all(b.percent))
   if(p.s>=b.minSeconds&&L.grant({kind:'bookDone',ref:'nf:'+p.novel_id,want:b.xp,at:p.updated_at,work:'book:'+p.novel_id})>0)firstTime(L,'finish',p.updated_at);
 }
@@ -214,7 +227,7 @@ function settle(db,root,now=Date.now()){
    if(!st.epoch)st={epoch:t};
    const L=ledger(db);
    settleReading(db,L,st,t);settleLookups(db,L,st);settleWords(db,L);settleSentences(db,L);settleAlbum(db,L);
-   settleReviews(db,L,st);settleKana(root,L,t);settleGrammar(db,L,st);settleBooks(db,L);settleStreak(db,L,st,t);
+   settleReviews(db,L,st);settleKana(root,L,t);settleGrammar(db,L,st);settleBooks(db,L,st);settleStreak(db,L,st,t);
    if(!st.backfilled){
     /* the first settle: never below what the old level and the old 魔力 counted */
     const before=legacyXp(db,root,now),total=totalXp(db),gap=before-total;
@@ -280,7 +293,7 @@ function gameDoneCheck(db,root,p){if(!p?.id||!p.total)return null;ensure(db);if(
 /* kind: grammar (answer / find / practice / learned / clear), reveal, wordStatus, gameDone. Returns the gain and the
    new state, with levelUp when it crossed a level. */
 function award(db,root,kind,o={},now=Date.now()){
- if(!o.presettled)ready(db,root,now);ensure(db);const t=nowSec(now),before=levelState(db,root,now),g=RULES.grammar;let gained=0,bonus=0;
+ if(!o.presettled)ready(db,root,now);ensure(db);const t=nowSec(now),before=o.before||levelState(db,root,now),g=RULES.grammar;let gained=0,bonus=0;
  db.exec('SAVEPOINT xp_award');
  try{
   const L=ledger(db),id=`${t}-${Math.random().toString(36).slice(2,8)}`;
@@ -358,4 +371,4 @@ function growth(db,root,{now=Date.now()}={}){
  const perDay=new Map(db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND kind<>'carry' GROUP BY day").all(days[0]).map(r=>[r.day,r.n]));
  return {...s,todayRows:sum(dayOf(t)),weekRows:sum(week),levelUps:ups.slice(-8).reverse(),days:days.map(day=>({day,xp:perDay.get(day)||0})),rules:RULES};
 }
-module.exports={ensure,settle,ready,backfillRunning,totalFor,forStats,award,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};
+module.exports={ensure,settle,ready,backfillRunning,totalFor,forStats,award,levelState,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};

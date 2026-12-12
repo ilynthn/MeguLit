@@ -22,13 +22,15 @@ function add(db,{kind,ref='',streak=0,line=null,question=''}={},root=''){
  if(!KINDS.includes(kind))throw Error('INVALID_REWARD');
  db.exec('SAVEPOINT learning_reward');
  try{
-  ensure(db);xp.ready(db,root);const now=Math.floor(Date.now()/1000);
+  /* the level before anything of this action: marking a lesson learned writes grammar_progress first, and the
+     settle below already pays it, which the reward has to count as its own gain */
+  ensure(db);xp.ensure(db);const before=xp.levelState(db,root);xp.ready(db,root);const now=Math.floor(Date.now()/1000);
   db.prepare('INSERT INTO learning_mana(kind,points,ref,at) VALUES(?,?,?,?)').run(kind,ACTIVITY[kind],String(ref).slice(0,80),now);
   let collected=false;
   if(kind==='answer'&&line&&['history','script'].includes(line.origin)&&typeof line.text==='string'&&line.text){
    const r=db.prepare('INSERT OR IGNORE INTO learning_album(text,title,translation,point,read_at,at,game_id) VALUES(?,?,?,?,?,?,?)').run(line.text.slice(0,300),String(line.title||'').slice(0,200),String(line.translation||'').slice(0,500),String(ref).slice(0,80),Number(line.readAt)||null,now,line.gameId||null);collected=r.changes>0;}
   /* the collected line's own experience is settled from learning_album inside award() */
-  const r=xp.award(db,root,kind,{ref:String(ref).slice(0,80),streak,question:String(question||'').slice(0,120),presettled:true});
+  const r=xp.award(db,root,kind,{ref:String(ref).slice(0,80),streak,question:String(question||'').slice(0,120),presettled:true,before});
   db.exec('RELEASE learning_reward');
   return {...r,section:{id:'grammar',today:r.todayBy?.grammar||0},album:albumCount(db),collected};
  }catch(error){

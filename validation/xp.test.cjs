@@ -275,3 +275,50 @@ test('the first settle of the app\'s store runs off the service thread; pages sh
  const after=xp.state(db,root,{now:T0*1000+1000});
  assert.ok(after.total>=old);assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get());
 });
+
+/* ---- automated review on #2180 ---------------------------------------------------------------------------------------- */
+test('a chapter read inside a longer book session still gets its reward: time goes by the chapter of each line',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-86400);
+ /* one session read chapter 0 for 6 min and moved on into chapter 1: the session row only keeps chapter 1 */
+ db.prepare("INSERT INTO novel_reading_sessions(id,novel_id,title,format,started_at,ended_at,active_seconds,chapter_idx,percent) VALUES('s1','b1','本','txt',?,?,?,1,.3)").run(T0,T0+600,600);
+ const line=db.prepare("INSERT INTO novel_reading_dialogue(session_id,locator,text,read_at,chapter_idx,char_offset,page) VALUES('s1',?,?,?,?,0,0)");
+ for(let i=0;i<=6;i++)line.run('0:'+i,'行'+i,T0+i*60,0);       /* chapter 0: 6 min of lines a minute apart */
+ for(let i=0;i<4;i++)line.run('1:'+i,'行'+i,T0+400+i*60,1);
+ settle(db,root,T0+700);
+ assert.equal(kindSum(db,'chapter'),RULES.chapter.xp,'chapter 0 was left behind after 6 min');
+ assert.equal(db.prepare("SELECT ref FROM learning_xp WHERE kind='chapter'").get().ref,'nc:b1:0');
+});
+
+test('marking a grammar lesson learned shows its own gain and level-up, though the settle before it paid it',t=>{
+ const {db,root}=fresh(t);settle(db,root,T0-86400);
+ const lr=require('../services/learning-rewards.cjs');
+ /* grammar.js: grammar_learned writes the progress first, then asks for the reward */
+ /* 60 experience of reading before: the lesson's 50 crosses Lv.2 at 100 */
+ session(db,{at:T0-3600,seconds:540,characters:2100});settle(db,root,T0-1800);assert.equal(total(db),60);   /* 9 min: not yet a streak day */
+ db.prepare("INSERT INTO grammar_progress(point,learned_at,updated_at) VALUES('n5-wa',?,?)").run(T0,T0);
+ const r=lr.add(db,{kind:'learned',ref:'n5-wa'},root);
+ assert.equal(r.gained,RULES.grammar.learned+RULES.first.grammar);
+ assert.equal(r.levelUp,true,'60 + 50 is Lv.1 → Lv.2');assert.equal(r.level,2);
+});
+
+test('words the reader overlay brings in from Anki give no word experience, as on the main screen',t=>{
+ const {openStore}=require('../services/store.cjs'),sql=require('../services/legacy-reader-sql.cjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-xp-sql-'));let db=null;t.after(()=>{db?.close();fs.rmSync(root,{recursive:true,force:true});});
+ const run=(query,values)=>sql.request(root,'plugin:sql|execute',{db:'sqlite:immersion.db',query,values});
+ /* the overlay's sync gives the note's date; a word saved by the reader has none (web/reader/modules/anki-sync.js) */
+ run('INSERT INTO words (id, spelling, reading, definitions, word_type, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)',[1,'雨','あめ','[]','n',T0-30*86400]);
+ run('INSERT INTO words (id, spelling, reading, definitions, word_type, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)',[2,'空','そら','[]','n',T0-29*86400]);
+ db=openStore(root);
+ assert.equal(xp.settle(db,root,T0*1000),true);
+ assert.equal(kindSum(db,'word')+kindSum(db,'first'),0,'imported words: no 10 each, no first-word bonus');
+ run('INSERT INTO words (id, spelling, reading, definitions, word_type) VALUES ($1, $2, $3, $4, $5)',[3,'星','ほし','[]','n']);
+ xp.settle(db,root,T0*1000+1000);
+ assert.equal(kindSum(db,'word'),RULES.word.xp);assert.equal(kindSum(db,'first'),RULES.first.word);
+});
+
+test('the Anki round summary counts the last card: it is counted, and its experience in, before the end is drawn',()=>{
+ /* source order in the rating handler (the page needs a WebView and Anki to run) */
+ const src=fs.readFileSync(path.join(__dirname,'..','web','anki-review.js'),'utf8'),i=src.indexOf("api('anki_grade'"),h=src.slice(i,src.indexOf('}catch(error)',i));
+ assert.ok(h.indexOf('round.cards++')>0&&h.indexOf('round.cards++')<h.indexOf('drawCard(next)'),'the card is counted before the next card or the summary');
+ assert.ok(h.indexOf('if(next?.done)await')>0&&h.indexOf('if(next?.done)await')<h.indexOf('drawCard(next)'),'the summary waits for the last card\'s experience');
+});
