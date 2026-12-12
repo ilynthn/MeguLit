@@ -26,7 +26,7 @@ The standard say route clears a previous name on narration, and the standard men
 
 This change has inert producer/control tests only, with no new engine or Reader run
 The shared ruby-v1 parser must be merged before the new producer can pass the existing `text-paths` consumer replay
-The exact audit sources, limits, commands, dependency failure and seven capability cells are in `result.md` at the repository root
+The exact audit sources, limits, commands, dependency failure and seven capability cells are indexed in [notes/README.md](notes/README.md) (formerly `result.md` at the repository root)
 
 ## Evidence layers
 

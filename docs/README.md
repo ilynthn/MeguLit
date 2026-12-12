@@ -35,6 +35,7 @@
 - [japanese-folder-scan.md](japanese-folder-scan.md)、[original-scan-ui.md](original-scan-ui.md) 日文原版目录扫描与界面。
 - [japanese-npa-import.md](japanese-npa-import.md) 导入单个 Nitroplus 档案。
 - [probe-structure-guard.md](probe-structure-guard.md) 探针样本结构守卫。
+- [script-layout.md](script-layout.md) 剧本消息窗口的逐句排版接口（`Line.layout`）和各读取器审计；范例 [script-layout-artemis.md](script-layout-artemis.md)。给读取器加窗口坐标前读。
 - 引擎专项（每篇只对应一个引擎，改该引擎时读）：
   - Softpal：[engine-softpal-embed.md](engine-softpal-embed.md) **[权威]** 内嵌读码表：按脚本函数表认名字和正文两次调用，名字留白后由阅读层画在原位
   - CMVS：[engine-cmvs-embed.md](engine-cmvs-embed.md) **[权威]** 内嵌读码表：按脚本指令号认正文、名字行、选项，名字行和选项怎么隐藏
@@ -71,6 +72,7 @@
 - [story-pimg.md](story-pimg.md)、[story-pimg-recipes.md](story-pimg-recipes.md) PIMG 图层渲染与存档门控配方。
 - [torch-monument.md](torch-monument.md)、[torch-navigation.md](torch-navigation.md) 传火碑 3D 页面与导航。
 - [seed-receipt-ui.md](seed-receipt-ui.md) 火种回执界面。
+- [animations.md](animations.md) 桌面界面各场景的动效时长和缓动，官网动效也照它。改过渡动画时读。
 - 新手教程、设置、文库等页面暂无专门文档，直接读 `web/`。
 
 ## 服务器与官网
@@ -95,6 +97,10 @@
 - [runtime-dump-pack.md](runtime-dump-pack.md) 运行时转储冷包约定。
 - [owner-tests.md](owner-tests.md)、[owner-private-steam.md](owner-private-steam.md)、[owner-publisher-launch.md](owner-publisher-launch.md) 店主私有测试入口。
 - [rpgm-hide-proof.md](rpgm-hide-proof.md) 见上。
+
+## 会话笔记
+
+- [notes/](notes/) 各会话的引擎适配笔记（`ENGINE-ADAPTATION-NOTES-<主题>.md`）和候选报告，记录当时的证据和失败的路；索引见 [notes/README.md](notes/README.md)。只作历史证据，现状以代码为准。
 
 ## 构建、CI、发版
 

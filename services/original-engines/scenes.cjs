@@ -1048,5 +1048,5 @@ function preparing(dir){
  return encrypted?{kind:'capture'}:null;
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
-function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;let code='';try{code=e.unsupported(dir);}catch{}if(code)return {engine:e.id,code,detail:e.REASONS?.[code]||''};}return null;}
+function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;try{const code=e.unsupported(dir);if(code)return {engine:e.id,code,detail:e.unsupportedDetail?.(dir,code)||e.REASONS?.[code]||''};}catch{}}return null;}
 module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};

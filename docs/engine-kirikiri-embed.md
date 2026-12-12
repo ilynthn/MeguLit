@@ -67,7 +67,7 @@ LunaHook 这一侧的钩子按特征码找，不钉版本：`EmbedKrkrZ` 找「`
 
 ### D：没有 KAG 的 KiriKiri 2
 
-见 `side-session-notes/ENGINE-ADAPTATION-NOTES-krkr-nodraw.md`。画字对象在 Borland 寄存器调用里（`eax / edx / ecx` = this / x / y），文本在栈上；线程拆分值是 y，一页正文是一组线程
+见 [notes/ENGINE-ADAPTATION-NOTES-krkr-nodraw.md](notes/ENGINE-ADAPTATION-NOTES-krkr-nodraw.md)。画字对象在 Borland 寄存器调用里（`eax / edx / ecx` = this / x / y），文本在栈上；线程拆分值是 y，一页正文是一组线程
 
 ## 配置键和控制文件
 
