@@ -179,13 +179,24 @@ function pfsScenes(file,windowModel){let t;try{t=pfsList(file);}catch{return [];
 /* Artemis compiled .asb and plain-text .txt scenarios, after VNTranslationTools ArtemisAsbScript.cs / ArtemisTxtScript.cs (MIT, arcusmaximus).
    asb: "ASB\0\0", u32 count, items: u32 type (0 command: str name, u32 line, u32 n, n×(str key, str value); 1 label: str), str = u32 len + utf8 + NUL.
    Text = runs of print/ruby commands joined (ruby base kept), plus name / sel_text / RegisterTextToHistory attributes. */
-function parseAsb(buf){let p=9;const lines=[],anchors=[],u32=()=>{if(p+4>buf.length)throw Error('ASB_EOF');const v=buf.readUInt32LE(p);p+=4;return v;};
- const str=()=>{const n=u32();if(p+n>buf.length)throw Error('ASB_EOF');const s=buf.toString('utf8',p,p+n);p+=n+1;return s;};
+function parseAsb(buf,visit){let p=9;const lines=[],anchors=[],u32=()=>{if(p+4>buf.length)throw Error('ASB_EOF');const v=buf.readUInt32LE(p);p+=4;return v;};
+ const decoder=visit&&new TextDecoder('utf-8',{fatal:true});
+ const str=()=>{const n=u32();if(p+n>buf.length)throw Error('ASB_EOF');
+  if(visit&&(buf[p+n]!==0||buf.subarray(p,p+n).includes(0)))throw Error('ASB_STRING');
+  const s=decoder?decoder.decode(buf.subarray(p,p+n)):buf.toString('utf8',p,p+n);p+=n+1;return s;};
  const count=buf.readUInt32LE(5);let run='',inRuby=false;const flush=()=>{if(run.trim())lines.push(run);run='';};
- for(let i=0;i<count&&p<buf.length;i++){const type=u32();if(type===1){flush();anchors.push(str());continue;}if(type!==0)throw Error('ASB_ITEM');
-  const name=str();u32();const n=u32(),a={};for(let k=0;k<n;k++){const key=str();a[key]=str();}
+ if(visit&&count>500000)throw Error('ASB_COUNT');
+ for(let i=0;i<count&&(visit||p<buf.length);i++){
+  const at=p,type=u32();
+  if(type===1){flush();anchors.push(str());if(visit)visit(at,null);continue;}
+  if(type!==0)throw Error('ASB_ITEM');
+  const name=str();u32();const n=u32(),a=Object.create(null);
+  if(visit&&(!name||n>4096))throw Error('ASB_COMMAND');
+  for(let k=0;k<n;k++){const key=str();if(visit&&Object.hasOwn(a,key))throw Error('ASB_ATTR');a[key]=str();}
+  if(visit)visit(at,name,a);
   if(name==='print'){run+=a.data||'';continue;}if(name==='ruby'){inRuby=true;continue;}if(name==='/ruby'){inRuby=false;continue;}
   flush();if(name==='sel_text'&&a.text)lines.push(a.text);else if(name==='RegisterTextToHistory'&&a['1'])lines.push(a['1']);}
+ if(visit&&p!==buf.length)throw Error('ASB_TRAILING');
  flush();return {lines,anchors};}
 function parseArtemisTxt(text){const lines=[],anchors=[];let msg=[];const flush=()=>{if(msg.length)lines.push(msg.join('\n'));msg=[];};
  for(const raw of text.split(/\r?\n/)){const l=raw.replace(/\0/g,'').replace(/(\/\/|;).*/,'');if(l.startsWith('*')){flush();anchors.push(l.slice(1).trim());continue;}
@@ -1092,4 +1103,4 @@ function preparing(dir){
 }
 /* E375 why a recognised game cannot be read (an engine's own check, e.g. encrypted WOLF archives), or null. */
 function unsupportedReason(dir){for(const e of Object.values(ENGINES)){if(typeof e.unsupported!=='function')continue;try{const code=e.unsupported(dir);if(code)return {engine:e.id,code,detail:e.unsupportedDetail?.(dir,code)||e.REASONS?.[code]||''};}catch{}}return null;}
-module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};
+module.exports={layerOriginal,sceneLanguage,cxChineseOnly,cxPrepareSync,withCxProbe,ownCx,unquoteSlot,unsupportedReason,preparing,cxBuilds,chineseColumn,ENGINES,acceptsExecutable,detect,readable,read,fingerprint,parseKs,parseIet,parseAsb,parseAst,artemisPlaceholderOnly,parseRpy,pfsList,pfsRead,tlPairs,decode};

@@ -216,3 +216,120 @@ test('Artemis sources() and fingerprint track loose scenario/*.txt and .asb whil
   assert.deepStrictEqual(scenes.ENGINES.artemis.sources(gAstOnly.dir),[path.join(gAstOnly.dir,'scenario','s01.ast')]);
  }finally{gAstOnly.clean();}
 });
+
+const scripts=require('../services/script-model.cjs');
+const {isBody,scriptFields,ScriptLineSync}=require('../core/script-line-sync.cjs');
+const artReader=require('../services/original-engines/artemis.cjs');
+function commandGame(t,files){
+ const g=mkGame(dir=>fs.writeFileSync(path.join(dir,'root.pfs'),pf8(files)));
+ t.after(g.clean);
+ return {...g,model:()=>scripts.read(g.root,g.exe,'artemis')};
+}
+
+test('Artemis ASB keeps name slots, history, ruby and choices separate in offline command order',t=>{
+ const bytes=asb([
+  {label:'top'},{cmd:'name',a:{0:'H01',1:'？？？'}},{cmd:'print',a:{data:'夜🌙の'}},
+  {cmd:'ruby',a:{text:'うみ'}},{cmd:'print',a:{data:'海'}},{cmd:'/ruby'},{cmd:'print',a:{data:'だよ。'}},{cmd:'p'},
+  {cmd:'RegisterTextToHistory',a:{0:'H01',1:'履歴にだけ残す'}},
+  {cmd:'sel_text',a:{text:'戻る'}},{cmd:'sel_text',a:{text:'進む'}},
+  {label:'road'},{cmd:'print',a:{data:'ここは暗い。'}},{cmd:'p'},
+ ]);
+ const game=commandGame(t,{'scenario\\a.asb':bytes,'scenario\\b.iet':bytes});
+ const before=scenes.read('artemis',game.dir);
+ const result=game.model();
+ assert.deepStrictEqual(result?.map(m=>m.name),['a.asb','b.iet']);
+ for(const model of result){
+  assert.deepStrictEqual(model.records.map(r=>r.kind),['speaker-name','dialogue','system','choice','choice','narration']);
+  const row=scriptFields(model.records[1]);
+  assert.deepStrictEqual([row.speakerId,row.speaker,row.hiddenName,row.text],['H01','？？？',true,'夜🌙の海だよ。']);
+  assert.deepStrictEqual(row.readings,[{start:4,end:5,reading:'うみ'}]);
+  assert.deepStrictEqual(row.ruby,[['海','うみ']]);
+  assert.equal(row.backlog,'unknown');
+  assert.equal(model.records[2].backlog,true);
+  assert.equal(model.records[2].role,'history');
+  assert.ok(!isBody(model.records[2]));
+  assert.deepStrictEqual(model.choices.map(g=>[g.after,...g.options.map(o=>o.text)]),[[1,'戻る','進む']]);
+  assert.equal(scriptFields(model.records[3]).target,'unknown');
+ }
+ assert.deepStrictEqual(artReader.semanticScenes(game.dir,game.root,{live:true}),[]);
+ assert.deepStrictEqual(scenes.read('artemis',game.dir),before);
+ assert.deepStrictEqual(before[0].lines,['夜🌙の海だよ。','履歴にだけ残す','戻る','進む','ここは暗い。']);
+});
+test('Artemis SCP binds variable print, inline ruby, repeated names and voice without treating Lua, comments or macro bodies as story',t=>{
+ const text=[
+  '*start','[name 春香]','「[print data=$player]さんは[ルビ rb="海/うみ"]が好き？」[r]','次の行だよ。','',
+  '[lua]','local dialog = "これはコード"','[/lua]','[macro name="作業"]','定義内の文字','[/macro]',
+  '[var name="名前にしない" data=0]','#UI test','[夏 name="？？？" voice="vo/n01.ogg"]',
+  '「初めまして」','', '[dialog title="入力" message="設定です"]',
+  '[sel_text text="橋;の]右"] // 末尾','[sel_text text="駅へ"]','',
+  '[name $player]','「ただいま」','', '[未知マクロ]','誰かな。',
+ ].join('\r\n');
+ const game=commandGame(t,{'scenario\\script.txt':Buffer.from(text),'scenario\\noise.txt':Buffer.from('設定\n文字列\n本文\n')});
+ const models=game.model();
+ assert.deepStrictEqual(models?.map(m=>m.name),['script.txt']);
+ const [m]=models,body=m.records.filter(isBody);
+ assert.deepStrictEqual(body.map(r=>r.text),['「さんは海が好き？」\n次の行だよ。','「初めまして」','「ただいま」','誰かな。']);
+ const observed=scriptFields(new ScriptLineSync(models).observe('「凛子さんは海が好き？」\n次の行だよ。'));
+ assert.deepStrictEqual([observed.speaker,observed.refs[0].value,observed.readings[0].start,observed.controls[0].at],['春香','凛子',6,12]);
+ assert.deepStrictEqual([body[1].speakerId,body[1].speaker,body[1].voice,body[1].voiceTracks[0].file],['夏','？？？','vo/n01','vo/n01.ogg']);
+ assert.equal(body[2].speakerRef,'$player');
+ assert.equal(body[3].kind,'unknown');
+ assert.equal(m.records.find(r=>r.text==='設定です').kind,'system');
+ assert.deepStrictEqual(m.choices[0].options.map(o=>o.text),['橋;の]右','駅へ']);
+ assert.deepStrictEqual(artReader.semanticScenes(game.dir,game.root,{live:true}),[]);
+});
+test('Artemis damaged commands never contribute a prefix, invented reading, duplicated role or missing target',t=>{
+ const good=asb([{cmd:'print',a:{data:'本物ですよ。'}},{cmd:'p'}]);
+ const badCount=Buffer.from(good);badCount.writeUInt32LE(7,5);
+ const badNul=Buffer.from(good);badNul[22]=1;
+ const badUtf8=Buffer.from(good);badUtf8[badUtf8.indexOf(Buffer.from('本物'))]=0xff;
+ const names=asb([{cmd:'name',a:{0:'春'}},{cmd:'name',a:{0:'秋'}},{cmd:'print',a:{data:'二人の声'}},{cmd:'p'}]);
+ const files={'scenario\\names.asb':names,'scenario\\menu.asb':asb([{cmd:'sel_text',a:{text:'決定'}}])};
+ for(const [i,data] of [badCount,badNul,badUtf8,good.subarray(0,-1),Buffer.concat([good,Buffer.of(1)]),
+  asb([{cmd:'print',a:{data:'前半'}},{cmd:'ruby',a:{text:'よみ'}},{cmd:'print',a:{data:'読み'}}])].entries())files['bad'+i+'.asb']=data;
+ for(const [i,tag] of ['[lua]','[/lua]','[sel_text text="未閉鎖]','[sel_text text="甲" text="乙"]'].entries()){
+  files['scenario\\bad'+i+'.txt']=Buffer.from('*start\n[name 春]\n前半だよ。\n\n'+tag);
+ }
+ const models=commandGame(t,files).model();
+ assert.deepStrictEqual(models?.map(m=>m.name),['menu.asb','names.asb']);
+ assert.equal(models[0].choices[0].after,-1);
+ assert.equal(models[1].records.at(-1).kind,'unknown');
+ assert.equal(scriptFields(models[1].records.at(-1)).speaker,'unknown');
+});
+test('Artemis ASB and TXT semantic reads use the same underlying Japanese layer and never a translated command position',t=>{
+ const pack=lines=>pf8({'scenario\\s01.asb':asbScene(lines),'scenario\\s02.txt':Buffer.from(txtScene(lines))});
+ const g=mkGame(dir=>{
+  fs.writeFileSync(path.join(dir,'root.pfs'),pack(JA_LINES));
+  fs.writeFileSync(path.join(dir,'root.pfs.010'),pack(ZH_LINES));
+ });
+ t.after(g.clean);
+ const result=scripts.read(g.root,g.exe,'artemis');
+ assert.deepStrictEqual(result?.map(m=>m.records.filter(isBody).map(r=>r.text)),[JA_LINES,JA_LINES]);
+ assert.deepStrictEqual(scenes.read('artemis',g.dir).flatMap(s=>s.lines),ZH_LINES.concat(ZH_LINES));
+});
+
+test('Artemis mixed projects preserve IET destination labels even when a file contains no text command',t=>{
+ const g=commandGame(t,{
+  'scenario\\100.iet':Buffer.from('*top\n[menutxt_set text="先に進む" file="700" label="start"]'),
+  'scenario\\700.iet':Buffer.from('*start\n[var name="control" data=1]\n*next\n[file_change file="701"]'),
+  'scenario\\b.txt':Buffer.from('*top\n[name 春]\n雨が降ってるよ。\n'),
+ });
+ const result=g.model();
+ assert.deepStrictEqual(result?.map(m=>m.name),['100.iet','700.iet','b.txt']);
+ assert.deepStrictEqual(result[1].records.map(r=>r.label),['700#start','700#next']);
+ assert.equal(result[1].records.some(isBody),false);
+ assert.equal(result[2].records.at(-1).speaker,'春');
+ assert.deepStrictEqual(artReader.semanticScenes(g.dir,g.root,{live:true}),[]);
+});
+
+test('Artemis SCP nested conditions keep branch ownership without evaluating script variables',t=>{
+ const source=['*entry','[if estimate="$route==1"]','[name 春]','春の道だよ。','[else]',
+  '[loop estimate="$i < 3"]','[name 秋]','秋の道だよ。','[/loop]','[/if]','またいつか。'].join('\n');
+ const result=commandGame(t,{'scenario\\intro.iet':Buffer.from(source)}).model();
+ const rows=result?.[0].records.filter(isBody);
+ assert.deepStrictEqual(rows?.map(r=>[r.speaker,r.condition?.arm]),[['春','then'],['秋','loop'],[undefined,undefined]]);
+ assert.equal(rows[1].condition.outer.at,rows[0].condition.at);
+ assert.equal(rows[1].condition.outer.arm,'else');
+ assert.equal(rows[1].condition.expression,'$i < 3');
+ assert.equal(rows[1].conditional,true);
+});

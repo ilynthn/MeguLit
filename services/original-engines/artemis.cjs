@@ -4,6 +4,7 @@ const fs = require('node:fs'), path = require('node:path');
 const {executable,extract} = require('./rust-reader.cjs');
 const {ENGINES,decode,artemisPlaceholderOnly,sceneLanguage} = require('./scenes.cjs');
 const iet = require('./artemis-iet-rows.cjs');
+const commands = require('./artemis-commands.cjs');
 const windows = require('../../core/artemis-window.cjs');
 
 function semanticSources(dir,root,options) {
@@ -52,12 +53,28 @@ function original(dir,scenes,read) {
 
 function semanticScenes(dir,root,options) {
   const scenes = ENGINES.artemis.scenes(dir);
-  if (!options?.live && scenes.some(s=>/\.iet$/i.test(s.name))) {
-    const lib=iet.library(dir);
-    return original(dir,scenes.filter(s=>/\.iet$/i.test(s.name)),(name,b)=>iet.scene(name,decode(b),lib));
-  }
-  // ASB and plain-text scenarios have different instruction grammars.
-  if (!scenes.length || scenes.some(scene=>!scene.name.toLowerCase().endsWith('.ast'))) return [];
+  const ast=scenes.filter(s=>/\.ast$/i.test(s.name));
+  if (options?.live) return ast.length===scenes.length&&ast.length>0 ? readAst(root,ast) : [];
+  let lib;
+  const other=original(dir,scenes.filter(s=>!/\.ast$/i.test(s.name)),(name,b)=>{
+    if (b.length>32<<20) return null;
+    if (b.toString('latin1',0,5)==='ASB\0\0') return commands.scene(name,b);
+    if (/\.asb$/i.test(name)) return null;
+    const text=decode(b);
+    if (/\.iet$/i.test(name)) {
+      // A plain IET with the project's macro library has a separate grammar.
+      const model=iet.scene(name,text,lib??=iet.library(dir));
+      if (model.records.some(row=>row.kind!=='system')) return model;
+      return commands.scene(name,text)??model;
+    }
+    return commands.scene(name,text);
+  });
+  if (!ast.length||!root||!fs.existsSync(executable(root))) return other;
+  const models=new Map([...other,...readAst(root,ast)].map(model=>[model.name,model]));
+  return scenes.map(file=>models.get(file.name)).filter(Boolean);
+}
+
+function readAst(root,scenes) {
   const model = extract(root,(work,output)=>{
     const input = path.join(work,'scenes.jsonl');
     const fd = fs.openSync(input,'w');
@@ -75,4 +92,4 @@ function semanticScenes(dir,root,options) {
     .filter(row=>row.kind==='dialogue'||row.kind==='narration').map(row=>row.text)));
   return hasPlaceholders ? [] : model;
 }
-module.exports = {semanticSources,semanticScenes,semanticVersion:'artemis-iet-1'};
+module.exports = {semanticSources,semanticScenes,semanticVersion:'artemis-commands-2'};
