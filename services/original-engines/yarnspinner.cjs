@@ -127,14 +127,22 @@ function walkBundles(d,depth,out){let es;try{es=fs.readdirSync(d,{withFileTypes:
  for(const e of es){const f=path.join(d,e.name);if(e.isDirectory()){if(depth>0&&!/^(Managed|Mono|il2cpp_data|Plugins|MonoBleedingEdge|Resources)$/i.test(e.name))walkBundles(f,depth-1,out);}else if(/\.(bundle|ab|unity3d)$/i.test(e.name))out.push(f);}}
 
 const memo=new Map();
-function pickTables(locs){
+function pickTables(locs,strict=false){
  const byLocale=new Map();
  for(const loc of locs){
   const k=loc.locale.toLowerCase();
   let m=byLocale.get(k);if(!m){m=new Map();byLocale.set(k,m);}
   for(let i=0;i<loc.keys.length;i++)if(!m.has(loc.keys[i]))m.set(loc.keys[i],loc.values[i]);
  }
- return pickLocales(byLocale);
+ const picked=pickLocales(byLocale);
+ if(strict&&picked){
+  // Loose scripts carry no project reference. A reused key is authoritative
+  // only when all tables of the selected language agree on its text.
+  const {loc,map}=picked.src;
+  for(const table of locs)if(table.locale.toLowerCase()===loc)
+   for(const [i,key] of table.keys.entries())if(map.get(key)!==table.values[i])map.delete(key);
+ }
+ return picked;
 }
 function loadDir(dir,opts={}){
  const dirs=dataDirs(dir,opts.semantic&&opts.exe).filter(hasYarnHint);
@@ -151,7 +159,19 @@ function loadDir(dir,opts={}){
  const pSig=[...players,...files,...compiled].map(f=>f+'|'+stat(f)).join('\n');
  const cacheKey=opts.semantic?dir+'\0semantic\0'+(opts.exe||''):dir;
  const hit=memo.get(cacheKey);
- if(hit&&hit.pSig===pSig&&(hit.bSig===null||hit.bSig===hit.bundles.map(f=>f+'|'+stat(f)).join('\n')))return hit.data;
+ let bundles,bSig=null;
+ function listBundles(){
+  bundles=[];
+  for(const d of dirs)walkBundles(d,5,bundles);
+  bundles.sort();bSig=bundles.map(f=>f+'|'+stat(f)).join('\n');
+ }
+ if(hit&&hit.pSig===pSig){
+  if(hit.bSig===null)return hit.data;
+  // A newly installed locale changes both coverage and voice bindings.
+  // Re-stat only the old list for the legacy language-pair cache.
+  if(opts.semantic)listBundles();
+  if(hit.bSig===(opts.semantic?bSig:hit.bundles.map(f=>f+'|'+stat(f)).join('\n')))return hit.data;
+ }
 
  const deadline=opts?.deadline||Infinity;let timedOut=false;
  const locs=[],used=[];
@@ -165,10 +185,8 @@ function loadDir(dir,opts={}){
   if(count()>before)used.push(f);
  }
  /* If player assets have no YarnSpinner tables yet, search Addressables/bundles (object-table pre-check skips media bundles). */
- let bundles=[],bSig=null;
  if(!count()&&!timedOut){
-  for(const d of dirs)walkBundles(d,5,bundles);
-  bundles.sort();bSig=bundles.map(f=>f+'|'+stat(f)).join('\n');
+  if(!bundles)listBundles();
   for(const f of bundles){
    if(Date.now()>deadline){timedOut=true;break;}
    let sz=0;try{sz=fs.statSync(f).size;}catch{}if(sz<64||sz>8*256*1024*1024)continue;
@@ -180,24 +198,30 @@ function loadDir(dir,opts={}){
   }
  }
 
- const picked=pickTables(locs);
+ // 3.x stores its tables under the project, 2.x stores standalone locales.
+ const tables=projects&&(files.length||compiled.length)
+  ?[...new Set([...locs,...projects.flatMap(p=>p.tables)])]:locs;
+ const picked=pickTables(tables,opts.semantic);
  const scenes=[],foreignRows=[],models=[];
+ const sourceKeys=opts.semantic?new Set():null,names=new Map();
  for(const file of files){
   if(Date.now()>deadline){timedOut=true;break;}
   if(fs.statSync(file).size>MAX_NODE)continue;
   const source=fs.readFileSync(file,'utf8');
-  models.push(...require('./yarn-nodes.cjs').parseNodes(source,picked?.src.map,splitSpeaker,opts.semantic));
+  models.push(...require('./yarn-nodes.cjs').parseNodes(source,picked?.src.map,splitSpeaker,opts.semantic,sourceKeys,names));
   used.push(file);
  }
  if(picked&&models.length){
   // Count distinct keys so repetitions cannot inflate localization coverage.
-  const keys=new Set(models.flatMap(m=>m.records.map(r=>r.key).filter(Boolean)));
+  // An empty localized string can suppress a row but still counts as a miss.
+  const keys=sourceKeys??new Set(models.flatMap(m=>m.records.map(r=>r.key).filter(Boolean)));
   let matched=0;
   for(const key of keys)if(picked.src.map.get(key)?.trim())matched++;
   if(matched*2<=keys.size)models.length=0;
  }
+ if(opts.semantic&&!models.some(m=>m.records.some(r=>['narration','dialogue','choice'].includes(r.kind))))models.length=0;
  if(models.length){
-  const voices=opts.semantic&&require('./yarn-voices.cjs').resolve(locs,picked?.src);
+  const voices=opts.semantic&&require('./yarn-voices.cjs').resolve(tables,picked?.src);
   for(const model of models){
    const rows=model.records.filter(r=>r.kind!=='speaker-name');
    if(voices)for(const row of rows){
@@ -231,12 +255,12 @@ function loadDir(dir,opts={}){
  }
  if(projects&&!models.length){
   const {parseProgram}=require('./yarn-program.cjs'),{resolve}=require('./yarn-voices.cjs');
-  for(const [i,{program,tables}] of projects.entries()){
-   const src=pickTables(tables)?.src;
-   if(src)models.push(...parseProgram(program,src.map,resolve(tables,src),projects.length>1?'project'+i+'/':''));
+  for(const [i,{program,tables,shadows}] of projects.entries()){
+   const src=pickTables(tables,true)?.src;
+   if(src)models.push(...parseProgram(program,src.map,resolve(tables,src),projects.length>1?'project'+i+'/':'',shadows));
   }
   if(!models.length&&picked&&compiled.length){
-   const voices=resolve(locs,picked.src);
+   const voices=resolve(tables,picked.src);
    for(const file of compiled){
     if(Date.now()>deadline){timedOut=true;break;}
     try{
@@ -316,7 +340,7 @@ module.exports={
  nodeFiles,hasScenario,
  semanticScenes:(dir,_root,options)=>loadDir(dir,{semantic:true,exe:options?.exe}).models||[],
  semanticSources:(dir,_root,options)=>loadDir(dir,{semantic:true,exe:options?.exe}).sources,
- id:'yarnspinner',semanticVersion:'yarn-program-1',
+ id:'yarnspinner',semanticVersion:'yarn-program-2',
  hint:'<游戏>_Data（YarnSpinner Localization）',
  scenes:(dir,opts)=>loadDir(dir,opts).scenes,
  archives:()=>[],

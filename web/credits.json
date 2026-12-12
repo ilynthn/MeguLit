@@ -213,6 +213,8 @@
     {"name": "ElfHub", "by": "TomorrowX6", "match": ["ElfHub"], "url": "https://github.com/TomorrowX6/ElfHub"},
     {"name": "libai5", "by": "nunuhara", "match": ["libai5"], "url": "https://github.com/nunuhara/libai5"},
     {"name": "ai5-sdl2", "by": "nunuhara", "match": ["ai5-sdl2"], "url": "https://github.com/nunuhara/ai5-sdl2"},
+    {"name": "KaguyaKit", "by": "nnky5555", "match": ["KaguyaKit"], "url": "https://github.com/nnky5555/KaguyaKit-Atelier-Kaguya-Translator"},
+    {"name": "Kaguya_Tool", "by": "crskycode", "match": ["Kaguya_Tool"], "url": "https://github.com/crskycode/Kaguya_Tool"},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},

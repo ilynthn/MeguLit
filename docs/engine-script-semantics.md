@@ -49,10 +49,10 @@
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
 |`exhibit`|✓|△|✓|✓|△|—|—|—|—|△|—|—|—|△|—|✓|—|—|—|RLD 1C 名与文、15 原选项槽、1E 清屏、0C 标题、71 界面，520E001C 限 114 头与同目录唯一 defChara 30 内部名。双书名号读音按标注存，渲染未证。engine-s1-exhibit-fields、engine-s1-opcodes，声和跳未确认|
-|`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
+|`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|△|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨、F041/F040 姓名模板及单一 params.dat v05.0–05.7 默认值，早期块内菜单。engine-s1-kaguya-fields、engine-s1-audit。v4 选项表无调用点|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
 |Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|✓|✓|△|△|✓|△|—|✓|△|—|—|OutputLine 连写、ClearMessage、ModPlayVoiceLS、SetColor/Speed/DrawingPointOfMessage、align、Select/SelectResult/CallSection，MGSC 130–171 按版本验签，24/25/26/28 分支。higurashi-mgsc-parity、higurashi-event-semantics 与 13 组实物，NVL 格坐标仅随条件指令|
-|Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|—|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、条件与缩进选项，v2/v3 Program 指令、语言键、同文件 AudioClip、label 和 index 目标。yarnspinner、yarn-program、yarn-voice-events，外部资源未证|
+|Unity (Yarn Spinner) `yarnspinner`|✓|△|✓|✓|△|✓|—|✓|✓|✓|—|—|—|△|—|✓|△|—|—|.yarn 的 character、pause、when、候选组与缩进选项，v2/v3 Program、LineMetadata shadow、同文件 AudioClip、label 与 index 目标。yarn-group-parity、yarn-program、Yarn 官方 6 例，未证跨文件配音|
 |`webgal`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|say、speaker、vocal、choose 标签或场景，事件与官方示例|
 |`monogatari`|✓|△|✓|△|△|—|—|—|—|—|△|—|—|—|—|✓|△|—|—|script 数组、characters、centered/nvl、Choice.Text/Do，事件，限静态字面量|
 |`nscripter`|✓|△|✓|—|△|✓|—|✓|—|✓|—|✓|△|△|△|✓|✓|—|—|文字模式、select、语音和窗口命令，nscripter-runtime|

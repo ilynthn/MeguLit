@@ -67,15 +67,41 @@ function rawProject(buf,obj,localePattern){
  const baseLocalization=r.ptr();
  // 2.x serializes a list of Localization references, 3.x a dictionary
  // of locale codes followed by the list of references.
- let localizations;
+ let localizations,lineMetadata;
  const dict=r.copy();
  try{
   const m_keys=dict.list(dict.str,1024);
   if(m_keys.length&&m_keys.every(k=>localePattern.test(k)))
    localizations={m_keys,m_values:dict.list(dict.ptr,1024)};
  }catch{}
+ // In 3.x, LineMetadata follows the localization dictionary. Some earlier
+ // layouts end at that dictionary. Never discard a valid project on account
+ // of missing or corrupt optional metadata.
+ if(localizations)try{
+  const m_keys=dict.list(dict.str),m_values=dict.list(dict.str);
+  if(m_keys.length===m_values.length)lineMetadata={_lineMetadata:{m_keys,m_values}};
+ }catch{}
  localizations??=r.list(r.ptr,1024);
- return {compiledYarnProgram,baseLocalization,localizations};
+ return {compiledYarnProgram,baseLocalization,localizations,lineMetadata};
+}
+
+// GetShadowLineSource resolves an instruction's own ID through its metadata.
+// No title, line text or generated ID alone establishes this relationship.
+function shadowSources(project){
+ const result=new Map(),seen=new Set();
+ const table=project.lineMetadata?._lineMetadata;
+ const keys=table?.m_keys,values=table?.m_values;
+ if(!Array.isArray(keys)||!Array.isArray(values)||keys.length!==values.length)return result;
+ for(const [i,key] of keys.entries()){
+  if(seen.has(key)){result.set(key,null);continue;}
+  seen.add(key);
+  if(typeof values[i]!=='string')continue;
+  const tags=values[i].split(' ').filter(t=>t.startsWith('shadow:'));
+  if(!tags.length)continue;
+  result.set(key,tags.length===1&&tags[0].length>7?'line:'+tags[0].slice(7):null);
+ }
+ for(const [key,target] of result)if(result.has(target))result.set(key,null);
+ return result;
 }
 
 function tablesFor(project,objects,byId,readEntries,localePattern){
@@ -109,7 +135,7 @@ function collect(buf,parsed,objects,byId,projects,localePattern){
    const project=raw?rawProject(buf,objects.object(ref,114),localePattern):objects.read(ref);
    if(!Buffer.isBuffer(project?.compiledYarnProgram))continue;
    const tables=tablesFor(project,objects,byId,entries,localePattern);
-   if(tables.length)projects.push({program:Buffer.from(project.compiledYarnProgram),tables});
+   if(tables.length)projects.push({program:Buffer.from(project.compiledYarnProgram),tables,shadows:shadowSources(project)});
   }catch{} // Unsupported project layout; keep the default language-pair index.
  }
 }
