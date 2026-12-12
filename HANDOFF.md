@@ -50,6 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 引擎验收 V1 四角色防回归与 V2 会话绑定、桥重连及前台恢复 | #2071 #2099 #2100 | t3/engine-validation | 12-12 | 在做 |
 | Codex | 引擎剧本按指令读取、组选和语音映射（S1–S3） | — | t3/engine-semantics | 12-12 | 在做 |
 | Codex | 游戏库引擎检测与误报分流（普查 T1、T2） | — | t3/engine-detect | 12-12 | 在做 |
 | Codex | 引擎原位显示 R1–R5，逐角色开关、回想行和模拟器选流恢复（不含 engine-draw-gaps） | #1984 | t3/engine-placement | 12-12 | 在做 |
