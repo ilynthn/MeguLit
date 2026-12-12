@@ -39,6 +39,96 @@ function program(calls,strings,utf8=false){
   ]);
 }
 
+// CP932 with an EXTRA table. The same FUNC shape has different ids in
+// two generations. This fixture exercises a typed concatenation, not a
+// text scan: all entries share one pool and several are decoys.
+function typedFixture(earlier=false,mixed=false) {
+  const code=[],strings=['','未参照'];
+  const op=(a,b)=>code.push(word(a),word(b));
+  const push=value=>{
+    const string=typeof value==='string';
+    op(0,string?strings.push(value)-1:value);op(5,Number(string));
+  };
+  const call=(id,...args)=>{args.forEach(push);op(7,args.length*65536+id);};
+  const message=earlier?0x69:0x6f,option=earlier?0x62:0x66;
+  const concat=(prefix,body,suffix,operator=9)=>{
+    push(1);push(2);push('蓮');
+    op(0,strings.push(prefix)-1);op(4,0);
+    op(0,strings.push(body)-1);op(6,1);op(operator,1);op(4,0);
+    op(0,strings.push(suffix)-1);op(6,1);op(9,1);op(5,1);op(7,0x40000+message);
+  };
+  call(message,1,2,'','序文');
+  if(mixed)call(0x69,3,4,'','別の世代');
+  concat(earlier?'@s0410@vA1300012':'@d@m08@v12345678_a',
+    earlier?'「@r雨@あめ@」':'ABC「青@i32空」','@k');
+  if(earlier)call(0x6a,'次の行');
+  else {op(0x42,1);call(0x71,'分岐後の別人');}
+  call(option,0,'北',0);call(option,1,earlier?'@r南@みなみ@':'南',0);
+  if(!earlier)call(0x67,0,0,1,0);
+  call(earlier?0x6e:0x75,'通信中',0);
+  call(0x17,'読み込み中');
+  call(0x15,0,'完了');
+  call(0x23,'通知',0);
+  // Do not admit a second string, the wrong profile's service or an
+  // expression with a displayable "control" prefix/suffix.
+  call(earlier?0x75:0x6e,'別世代の呼出',0);
+  call(0x23,'画像名','音声名');
+  if(!earlier){call(option,1,'表示されない',0);call(0x67,0,0,1,'不正な表示引数');}
+  call(option,'番号ではない','偽の項目',0);
+  concat('本文','偽の本文','@k');concat('@m09','別の偽文','末尾');
+  concat('@m09','別の演算子','@k',11);
+  concat('@m9','欠けた引数','@k');
+  concat(earlier?'@i10':'@s1000','別の制御','@k');
+  concat('@v12345678extra','不明な音声','@k');
+  return Buffer.concat([...(earlier?[word(1),word(7),word(0x4006f)]:[word(0)]),
+    word(code.length/2),...code,word(strings.length),
+    ...strings.flatMap(text=>[sjis(text),Buffer.alloc(1)])]);
+}
+
+function verifyTypedCalls(game,dir){
+  const {read}=require('../../services/script-model.cjs');
+  const {ScriptLineSync,isBody}=require('../../core/script-line-sync.cjs');
+  const files={'extra.bin':typedFixture(),'earlier.bin':typedFixture(true),'conflict.bin':typedFixture(false,true)};
+  for(const [name,data] of Object.entries(files))fs.writeFileSync(path.join(dir,name),data);
+  const scenes=read(path.dirname(game),path.join(game,'game.exe'),'nexas');
+  const scene=name=>scenes.find(s=>s.name===name+'.bin');
+  const current=scene('extra'),old=scene('earlier');
+  const spoken=current.records.filter(isBody);
+  assert.deepEqual(spoken.map(o=>o.text),['序文','ABC「青空」']);
+  assert.deepEqual([spoken[1].speaker,spoken[1].voice,spoken[1].voiceOwner],['蓮','12345678_a','蓮']);
+  assert.deepEqual(spoken[1].controls,[
+    {at:0,type:'unknown',value:'@d'},{at:0,type:'unknown',value:'@m08'},
+    {at:5,type:'unknown',value:'@i32'},{at:7,type:'wait'},
+  ]);
+  const body=old.records.filter(isBody);
+  assert.deepEqual(body.map(o=>o.text),['序文','「雨」','次の行']);
+  assert.deepEqual([body[1].readings,body[1].voice,body[1].voiceOwner,body[1].controls],[
+    [{start:1,end:2,reading:'あめ'}],'A1300012','蓮',[{at:0,type:'unknown',value:'@s0410'},{at:3,type:'wait'}],
+  ]);
+  assert.equal(body[2].speaker,undefined);
+  assert.deepEqual([old.choices[0].after,old.choices[0].partial],[body[2].index,true]);
+  assert.deepEqual(old.choices[0].options.map(o=>[o.text,o.conditional,o.target]),
+    [['北',true,undefined],['南',true,undefined]]);
+  const sync=new ScriptLineSync([old]);
+  assert.equal(sync.choiceGroup(['南']),null);
+  assert.equal(sync.observe('次の行').id,body[2].id);
+  assert.equal(sync.optionsAfter('次の行北南'),null);
+  assert.deepEqual(sync.choiceGroup(['南']).options,[old.choices[0].options[1]]);
+  assert.deepEqual(old.choices[0].options[1].readings,[{start:0,end:1,reading:'みなみ'}]);
+  assert.equal(sync.choiceGroup(['未観測']),null);
+  for (const source of [current,old]){
+    assert.equal(source.choices.length,1);
+    assert.deepEqual(source.choices[0].options.map(o=>o.text),['北','南']);
+    const notices=source.records.filter(r=>r.kind==='system');
+    assert.deepEqual(notices.map(o=>o.text),['通信中','読み込み中','完了','通知']);
+    assert.equal(notices.some(isBody),false);
+    assert.equal(source.records.some(o=>o.text==='未参照'),false);
+  }
+  assert.deepEqual(scene('conflict').records.filter(isBody).map(r=>r.text),['序文']);
+  assert.equal(scene('conflict').records.some(r=>r.kind==='system'),false);
+  for(const name of Object.keys(files))fs.unlinkSync(path.join(dir,name));
+}
+
 function verifyFields(game,dir){
   const {read}=require('../../services/script-model.cjs');
   const fields=()=>read(path.dirname(game),path.join(game,'game.exe'),'nexas');
@@ -90,6 +180,7 @@ require('./semantic-replay.cjs')('nexas',async({game,hook,refresh})=>{
   const dir=path.join(game,'script');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir,sample.scene),excerpt());
+  verifyTypedCalls(game,dir);
   verifyFields(game,dir);
   await refresh(seed);
   const line='「蓮君……蓮君。わたしの声が聞こえていますか……」';

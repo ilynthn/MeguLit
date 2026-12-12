@@ -43,7 +43,7 @@
 |YU-RIS `yuris`|✓|△|△|✓|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|YSTB 的 YSCM、WORD、RETURNCODE、es.CHAR.NAME 及 SEARCH 验证动态姓名表和返回槽，es.SND、es.SEL.SET 验证声道与按钮。yuris-runtime 及 OZMAFIA!!（OZMAFIA!!）3,461 处姓名引用、1,218 个选项目标。0.5xx 的 VO、TXSG、SEL.GO 见 yuris-text-scenario|
 |`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
 |`qlie`|✓|△|✓|△|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|△|—|—|qlie-runtime、3 份 .s 摘录。^voicedir、％voice、rb/n、^select、gvar msg 和 scp/ts/o/p 窗口区域、pc/s/c 颜色与字号、^savetext、clk/wait。AVG 的内部名＠显示名、改名槽、^selectlabel 后的 AVG_SelectCurLabel 跳转及旧版 ResultBtnInt[0] 完整分派，仅合成|
-|`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|
+|`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 摘录和夹具。4006F/40069、10071/1006A、30066/40067、30062 候选、20023 等系统文、拼接正文、@v/r/n/h/k/t 和 m/i/s 定宽未知控制、1A9/1AA 名牌、1AB 历史、5D/5E、56。跳转段截断|
 |`mages`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|SC3 Mes、MesMain、MesCls、SetMesModeFormat、Sel/Select 后核对 ScrWork 与 JumpTable，SysSel 单列。01/02、04、09–0C、0E/0F、11/12、19/1A，steam-engines、mages-instructions。仅调色板、相对字号及模式定义，读档状态未知|
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|SCB 的 07/09/0A 页序号和分行、25 名牌和头像引用、26 场景标签、23 与 VPK 索引、24 的 @ 标签，arcg-scb、engine-arcg-controls 与实物 34,154 页，连写人名只保留合并范围|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|

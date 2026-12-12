@@ -63,12 +63,7 @@ impl Options {
     }
 }
 
-pub(super) fn scene(name:&str, data:&[u8]) -> Option<Script> {
-    if data.starts_with(b"VER") || data.get(4..7) == Some(b"VER") {return None;}
-    let head = super::word(data,0)?.checked_mul(8)?.checked_add(4)?;
-    // A small count can also be a version field. Verify both service
-    // signatures before changing the interpretation of any existing script.
-    let p = Program::read(data,head,false)?;
+pub(super) fn scene(name:&str, p:&Program) -> Option<Script> {
     if !p.has_name_service() {return None;}
     let mut script = Script {name:name.into(),active:true,..Default::default()};
     let mut menu = Options::default();

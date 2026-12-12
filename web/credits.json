@@ -224,6 +224,7 @@
     {"name": "Light.vn Lua mogura", "by": "meso (3on10)", "match": ["Light.vn Lua mogura"], "url": "https://github.com/3on10/Light.vn-Lua-mogura"},
     {"name": "galgame-renpy-port (Entis)", "by": "galgame-renpy-port contributors", "match": ["galgame-renpy-port (Entis)"], "url": "https://github.com/chinatsu1124/galgame-renpy-port"},
     {"name": "QLIE Switch Runtime", "by": "ruje0504-2", "match": ["QLIE Switch Runtime"], "url": "https://github.com/ruje0504-2/qlie-switch-runtime"},
+    {"name": "NeXAS_DX", "by": "这位同学 (Karaik)", "match": ["NeXAS_DX"], "url": "https://github.com/Karaik/NeXAS_DX"},
     {"name": "Yarn Spinner", "by": "Yarn Spinner Pty. Ltd., Secret Lab Pty. Ltd. and contributors", "match": ["Yarn Spinner"], "url": "https://github.com/YarnSpinnerTool/YarnSpinner"},
     {"name": "07th-Mod", "note": {"zh": "MGSC 剧本格式和旧版 Unity 正文组件参考", "en": "Reference for the MGSC script format and legacy Unity dialogue component", "ja": "MGSC スクリプト形式と旧 Unity の台詞コンポーネントの参照元"}, "match": ["07th-Mod Higurashi assembly reference"], "url": "https://github.com/07th-mod/higurashi-assembly"},
     {"name": "vgmstream", "note": {"zh": "语音文件格式识别", "en": "Voice file detection", "ja": "音声ファイル形式の判定"}, "match": ["vgmstream"], "url": "https://github.com/vgmstream/vgmstream"},
