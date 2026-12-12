@@ -156,3 +156,57 @@ html:not(#u):not(#v):not(#w) body dialog.dl-panel .dl-head { border: 0 !importan
 html:not(#dl1):not(#dl2):not(#dl3):not(#dl4):not(#dl5):not(#dl6):not(#dl7):not(#dl8):not(#dl9):not(#dl10) body dialog.dl-panel .dl-search input { height: 42px !important; min-height: 0 !important; padding: 0 16px 0 40px !important; border: 1px solid var(--mgc-glass-line, var(--mgc-line)) !important; border-radius: 999px !important;
   background: color-mix(in srgb, var(--mgc-ink) 5%, transparent) !important; box-shadow: none !important; outline: none !important; color: var(--mgc-ink) !important; font-size: 14px !important; }
 html:not(#dl1):not(#dl2):not(#dl3):not(#dl4):not(#dl5):not(#dl6):not(#dl7):not(#dl8):not(#dl9):not(#dl10) body dialog.dl-panel .dl-search input:focus { border-color: color-mix(in srgb, var(--mgc-gold) 55%, transparent) !important; background: color-mix(in srgb, var(--mgc-ink) 8%, transparent) !important; }
+
+/* 自动获取日文数据 (japanese-fetch.js): the card in the 换成日文 window and the six-step window */
+.jf-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 14px 0; padding: 16px 18px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--mgc-gold) 32%, transparent); background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--mgc-red) 16%, transparent), transparent 65%), color-mix(in srgb, var(--mgc-ink) 4%, transparent); }
+.jf-card-text { flex: 1 1 260px; min-width: 0; }
+.jf-card-text strong { font-size: 15px; }
+.jf-card-text p { margin: 4px 0 0; color: var(--mgc-ink-2); font-size: 13px; line-height: 1.65; }
+.jf-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.jf-card-actions .rg-cta { min-width: 0; }
+dialog.jf-dialog { width: min(600px, calc(100vw - 32px)); }
+.jf-steps { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--mgc-ink-3); }
+.jf-steps li { position: relative; padding-left: 12px; transition: color .3s ease; }
+.jf-steps li::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: color-mix(in srgb, var(--mgc-ink) 22%, transparent); transition: background-color .3s ease, box-shadow .3s ease; }
+.jf-steps li[data-mark="done"] { color: var(--mgc-ink-2); }
+.jf-steps li[data-mark="done"]::before { background: var(--mgc-gold); }
+.jf-steps li[data-mark="now"] { color: var(--mgc-ink); font-weight: 600; }
+.jf-steps li[data-mark="now"]::before { background: var(--mgc-gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mgc-gold) 25%, transparent); }
+.jf-lead { margin: 4px 0 12px; color: var(--mgc-ink-2); }
+.jf-lead:empty { display: none; }
+.jf-sources { margin: 0 0 14px; padding: 0; list-style: none; border: 1px solid var(--mgc-line-soft); border-radius: 12px; }
+.jf-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 14px; border-top: 1px solid var(--mgc-line-soft); font-size: 13px; animation: dl-row-in .3s cubic-bezier(.2, .8, .2, 1); }
+.jf-sources li:first-child { border-top: 0; }
+.jf-sources li span { flex: 1 1 auto; }
+.jf-sources li small { color: var(--mgc-ink-3); }
+.jf-sources li[data-state="pending"] small::after { content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 6px; vertical-align: -1px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: jf-spin .8s linear infinite; }
+.jf-sources li[data-state="found"] small { color: var(--mgc-gold); }
+.jf-sources li[data-state="failed"] small { color: var(--mgc-red-ink, var(--mgc-red)); }
+.jf-sources-done { opacity: .78; }
+@keyframes jf-spin { to { transform: rotate(360deg); } }
+.jf-candidates { margin: 0 0 10px; padding: 0; border: 0; display: grid; gap: 8px; }
+.jf-candidates legend { margin-bottom: 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--mgc-ink-3); }
+.jf-candidate { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--mgc-line-soft); background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
+.jf-candidate[data-checked] { border-color: color-mix(in srgb, var(--mgc-gold) 50%, transparent); background: color-mix(in srgb, var(--mgc-gold) 7%, transparent); }
+.jf-candidate span { flex: 1 1 auto; min-width: 0; display: grid; }
+.jf-candidate small { color: var(--mgc-ink-3); font-size: 12px; }
+.jf-candidate em { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 9%, transparent); color: var(--mgc-ink-2); }
+.jf-candidate em[data-trust="high"] { background: color-mix(in srgb, var(--mgc-gold) 18%, transparent); color: var(--mgc-gold); }
+.jf-note { margin: 10px 0 14px; color: var(--mgc-ink-3); font-size: 12.5px; line-height: 1.65; }
+.jf-preview p { margin: 0 0 8px; line-height: 1.7; }
+.jf-safe { color: var(--mgc-gold); font-weight: 600; }
+.jf-files { margin: 0 0 14px; padding: 8px 14px; list-style: none; max-height: 150px; overflow: auto; border-radius: 10px; background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); font-size: 12.5px; color: var(--mgc-ink-2); }
+.jf-result { display: grid; justify-items: center; gap: 6px; padding: 22px 0 18px; text-align: center; }
+.jf-check { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: color-mix(in srgb, var(--mgc-gold) 20%, transparent); color: var(--mgc-gold); font-size: 22px; animation: dl-row-in .4s cubic-bezier(.2, .8, .2, 1); }
+.jf-result strong { font-size: 16px; }
+.jf-result small { color: var(--mgc-ink-3); }
+.jf-none { margin: 4px 0 12px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); }
+.jf-none p { margin: 6px 0 10px; color: var(--mgc-ink-2); font-size: 13px; line-height: 1.7; }
+.jf-sites { display: flex; flex-wrap: wrap; gap: 6px; }
+.jf-site { height: 30px; padding: 0 12px; border: 1px solid var(--mgc-line); border-radius: 999px; background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); color: var(--mgc-ink); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }
+.jf-site:hover { border-color: color-mix(in srgb, var(--mgc-gold) 45%, transparent); }
+.jf-sites-note { display: block; margin-top: 8px; color: var(--mgc-ink-3); font-size: 12px; }
+.jf-inline { height: 28px !important; padding: 0 12px !important; font-size: 12px !important; }
+.jf-dialog .dl-task { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .jf-sources li, .jf-check { animation: none; } .jf-sources li[data-state="pending"] small::after { animation: none; } .jf-steps li, .jf-steps li::before { transition: none; } }

@@ -156,6 +156,8 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
     result.querySelector('.rc-result-actions').replaceChildren(...buttons.map(([label, run]) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary rc-next'; b.textContent = label; b.onclick = run; return b;
     }));
+    /* 2026-12-12 G12: the result sits just above the sticky button row; an error is scrolled fully into view, never left under it */
+    if (state === 'bad') requestAnimationFrame(() => result.scrollIntoView?.({ block:'nearest', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
   };
   const detected = text => { const line = form.querySelector('[data-detected]'); if (line) { line.textContent = text ? t.detected + text : ''; line.hidden = !text; } };
   function authFields() {

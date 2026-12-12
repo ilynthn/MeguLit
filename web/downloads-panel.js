@@ -56,20 +56,27 @@ const ICON = { down:'M12 4v10.5M7.5 10 12 14.5 16.5 10M5 19.5h14', close:'M6 6l1
   jp:'M4 6h9M8.5 4v2M6 6c0 4 2.5 7 6 8M11 6c-.5 3.5-2.5 6.5-6 8M14 20l3.5-9 3.5 9M15.2 17h4.6' };
 
 /* every kind of task becomes one shape: { kind, id, title, step, state, received, total, fraction, speed, eta, volume, volumes, reason, gameId, bookId } */
-const GAME_STEP = { queued:'queued', checking:'verify', downloading:'download', extracting:'extract', importing:'deploy', done:'done' };
+const GAME_STEP = { queued:'queued', checking:'queued', verifying:'verify', downloading:'download', extracting:'extract', importing:'deploy', done:'done' };
 export function fromGameJob(j) {
   const failed = j.status === 'error' || j.status === 'unrecognized';
   const step = failed ? (j.step || (j.status === 'unrecognized' ? 'deploy' : 'download')) : j.status === 'paused' ? (j.step || 'download') : GAME_STEP[j.status] || 'queued';
   return { kind:'game', id:j.id, title:j.name, step, state:failed ? 'failed' : j.status === 'paused' ? 'paused' : j.status === 'done' ? 'done' : 'active',
     received:j.received || 0, total:j.total || 0, fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null,
-    volume:j.volume || 0, volumes:j.volumes || 0, reason:j.status === 'unrecognized' ? 'NOEXE' : j.reason || '', gameId:j.gameId || '', libraryId:j.libraryId || '', path:j.path || '', directory:j.directory || '' };
+    volume:j.volume || 0, volumes:j.volumes || 0, reason:j.status === 'unrecognized' ? 'NOEXE' : j.reasonCode || j.reason || '', details:j.details || null, gameId:j.gameId || '', libraryId:j.libraryId || '', path:j.path || '', directory:j.directory || '' };
 }
-const JP_STEP = { find:'queued', queued:'queued', download:'download', verify:'verify', extract:'extract', preview:'deploy', deploy:'deploy', done:'done' };
+const JP_STEP = { idle:'queued', checking:'queued', find:'queued', queued:'queued', downloading:'download', download:'download', verifying:'verify', verify:'verify', extracting:'extract', extract:'extract', preview:'deploy', deploying:'deploy', deploy:'deploy', done:'done' };
 export function fromJapaneseJob(j) {
-  return { kind:'jp', id:j.id, title:j.title || j.name || '', step:j.phase === 'failed' ? (j.step ? JP_STEP[j.step] || 'download' : 'download') : JP_STEP[j.phase] || 'queued',
-    state:j.phase === 'failed' ? 'failed' : j.phase === 'paused' ? 'paused' : j.phase === 'done' ? 'done' : 'active', received:j.received || 0, total:j.total || 0,
-    fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null, volume:j.volume || 0, volumes:j.volumes || 0, reason:j.error || j.reason || '', gameId:j.gameId || j.id };
+  const status = j.status || j.phase || 'idle', failed = status === 'error' || status === 'failed';
+  return { kind:'jp', id:j.id, title:j.title || j.name || '', step:failed ? JP_STEP[j.step] || 'download' : JP_STEP[status] || 'queued',
+    state:failed ? 'failed' : status === 'paused' ? 'paused' : status === 'done' ? 'done' : status === 'preview' ? 'paused' : 'active', received:j.received || 0, total:j.total || 0,
+    fraction:j.total ? Math.min(1, (j.received || 0) / j.total) : null, speed:j.speed || 0, eta:j.eta ?? null, volume:0, volumes:0, reason:j.reasonCode || j.error || j.reason || '', details:j.details || null, gameId:j.gameId || j.id };
 }
+/* the service keeps Japanese-data jobs per game and has no list of them: the window remembers which games it started one for */
+const JP_KEY = 'megulit-jp-fetch-jobs';
+export function trackJapanese(gameId, title) {
+  try { const all = JSON.parse(sessionStorage.getItem(JP_KEY) || '{}'); all[gameId] = title; sessionStorage.setItem(JP_KEY, JSON.stringify(all)); } catch {}
+}
+const trackedJapanese = () => { try { return Object.entries(JSON.parse(sessionStorage.getItem(JP_KEY) || '{}')); } catch { return []; } };
 const BOOK_STEP = { queued:'queued', resolving:'queued', matching:'verify', downloading:'download', importing:'deploy', done:'done' };
 export function fromBookTask(task) {
   return { kind:'book', id:task.id, title:task.display?.title || task.title || '', step:BOOK_STEP[task.phase] || 'download',
@@ -77,8 +84,8 @@ export function fromBookTask(task) {
     received:0, total:0, fraction:taskFraction(task), speed:task.speed || 0, eta:task.eta ?? null, volume:0, volumes:0, reason:task.error || task.reason || '', bookId:task.bookId || '' };
 }
 
-const reasonCode = reason => { const raw = String(reason?.message || reason || ''); return (raw.match(/(?:HOSTED_|DOWNLOAD_|JP_FETCH_|NOVEL_)?([A-Z]+)$/)?.[1]) || ''; };
-const ALIASES = { CAPTCHA:'LOGIN', AUTH:'LOGIN', DESTINATION:'SPACE', CHANGED:'CORRUPT', SIZE:'CORRUPT', FORMAT:'CORRUPT', PARTS:'VOLUMES', MISSING:'VOLUMES', EMPTY:'NOEXE', UNRECOGNIZED:'NOEXE', TIMEOUT:'NETWORK' };
+const reasonCode = reason => { const raw = String(reason?.reasonCode || reason?.message || reason || ''); return /^[a-z_]+$/.test(raw) ? raw.toUpperCase() : (raw.match(/(?:HOSTED_|DOWNLOAD_|JP_FETCH_|NOVEL_)?([A-Z]+)$/)?.[1]) || ''; };
+const ALIASES = { DISK_FULL:'SPACE', SITE_BLOCKED:'LOGIN', VOLUMES_MISSING:'VOLUMES', NO_EXE:'NOEXE', CHANGED:'CORRUPT', CAPTCHA:'LOGIN', AUTH:'LOGIN', DESTINATION:'SPACE', CHANGED:'CORRUPT', SIZE:'CORRUPT', FORMAT:'CORRUPT', PARTS:'VOLUMES', MISSING:'VOLUMES', EMPTY:'NOEXE', UNRECOGNIZED:'NOEXE', TIMEOUT:'NETWORK' };
 export const failureKind = reason => { const code = reasonCode(reason); const known = ALIASES[code] || code; return downloadWords('zh').reasons[known] ? known : ''; };
 const human = (bytes, locale) => {
   if (!bytes) return '0 B';
@@ -94,18 +101,20 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;'
 
 /* the error box: a cause, one line of what to do, buttons that do it. actions maps a fix name to a function; an unknown cause
    always offers the log package */
-export function failureBox(reason, { locale = 'zh', actions = {} } = {}) {
+export function failureBox(reason, { locale = 'zh', actions = {}, details = null } = {}) {
   const w = downloadWords(locale), kind = failureKind(reason), box = document.createElement('div');
-  const [title, text] = kind ? w.reasons[kind] : w.unknown;
-  box.className = 'dl-fail'; box.dataset.reason = kind || 'unknown'; box.setAttribute('role', 'alert');
-  box.innerHTML = `<strong>${esc(title)}</strong><p>${esc(text)}</p><div class="dl-fail-actions"></div>`;
+  /* a cause the service names but that has no fix here (engine mismatch, game running…) shows the service's own words */
+  const named = !kind && details?.[locale] && !/^(UNKNOWN|)$/.test(reasonCode(reason));
+  const [title, text] = kind ? w.reasons[kind] : named ? [details[locale], ''] : w.unknown;
+  box.className = 'dl-fail'; box.dataset.reason = kind || (named ? 'named' : 'unknown'); box.setAttribute('role', 'alert');
+  box.innerHTML = `<strong>${esc(title)}</strong>${text ? `<p>${esc(text)}</p>` : ''}<div class="dl-fail-actions"></div>`;
   const fixes = { NETWORK:['retry'], LOGIN:['browser','retry','source'], SPACE:['space','retry'], PASSWORD:['password'], VOLUMES:['retry','source'], CORRUPT:['retry','source'], NOEXE:['exe'] }[kind] || ['retry'];
   const row = box.querySelector('.dl-fail-actions');
   for (const fix of fixes) if (actions[fix]) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'dl-btn'; b.dataset.fix = fix; b.textContent = w.fix[fix];
     b.onclick = () => fix === 'password' ? askPassword(box, w, actions.password) : actions[fix](); row.append(b);
   }
-  if (!kind) {
+  if (!kind && !named) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'dl-btn'; b.dataset.fix = 'logs'; b.textContent = w.logs;
     b.onclick = () => openLogExport(); row.append(b);
   }
@@ -168,7 +177,7 @@ export function updateProgressRow(row, task, { locale = 'zh', on = {} } = {}) {
   const fail = row.querySelector('.dl-task-fail'), key = task.state === 'failed' ? String(task.reason) : '';
   if (fail.dataset.key !== key) {
     fail.dataset.key = key;
-    fail.replaceChildren(...(key || task.state === 'failed' ? [failureBox(task.reason, { locale, actions:on.fixes?.(task) || {} })] : []));
+    fail.replaceChildren(...(key || task.state === 'failed' ? [failureBox(task.reason, { locale, actions:on.fixes?.(task) || {}, details:task.details })] : []));
   }
   const actions = row.querySelector('.dl-task-actions'), ops = task.state === 'active' ? ['pause'] : task.state === 'paused' ? ['resume','cancel'] : task.state === 'failed' ? ['cancel']
     : task.kind === 'book' ? ['openBook','remove'] : ['openWork','remove'];
@@ -192,7 +201,8 @@ export function createTaskHub(api) {
   async function refresh() {
     const [games, japanese] = await Promise.all([
       api('remote_game_library', { operation:'state' }).then(s => (s?.jobs || []).map(fromGameJob)).catch(() => []),
-      api('jp_fetch_status', { all:true }).then(s => (s?.jobs || []).map(fromJapaneseJob)).catch(() => [])]);
+      Promise.all(trackedJapanese().map(([id, title]) => api('jp_fetch_status', { id }).then(s => s && s.status !== 'idle' && s.status !== 'cancelled' ? fromJapaneseJob({ ...s, id, gameId:id, title }) : null).catch(() => null)))
+        .then(list => list.filter(Boolean))]);
     void books.refresh().catch(() => {});
     tasks = [...games, ...japanese, ...bookTasks];
     emit(); schedule();
@@ -255,7 +265,7 @@ export async function openDownloads({ api, locale = 'zh', invoke, hub = createTa
   });
   async function control(task, op) {
     if (task.kind === 'book') await hub.books.control(op === 'cancel' || op === 'remove' ? 'remove' : op, task.id);
-    else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : 'jp_fetch_resume', { id:task.id });
+    else if (task.kind === 'jp') await api(op === 'pause' ? 'jp_fetch_pause' : op === 'cancel' || op === 'remove' ? 'jp_fetch_cancel' : 'jp_fetch_resume', { id:task.id });
     else { if (op === 'cancel' && task.state === 'active') await call('pause', { id:task.id }); await call(op === 'cancel' || op === 'remove' ? 'dismiss' : op, { id:task.id }); }
     await hub.refresh();
   }

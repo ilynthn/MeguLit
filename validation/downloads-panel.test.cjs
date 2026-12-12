@@ -16,7 +16,7 @@ const PAGE = `(async () => {
     const calls = []; let ok = accepted;
     const api = async (action, req = {}) => {
       calls.push([action, req.operation || '', JSON.stringify(req)]);
-      if (action === 'jp_fetch_status') return { jobs:jp };
+      if (action === 'jp_fetch_status') return jp.find(j => j.id === req.id) || { status:'idle' };
       if (action === 'novel_downloads') return { tasks:books, concurrency:3, active:0 };
       if (action === 'novel_search_sources') return { sources:[{ id:'syosetu', name:'小説家になろう' }] };
       if (action === 'novel_search_all') return { items:[{ title:'無職転生', author:'理不尽な孫の手', kind:'novel', readable:true, task:{ source:'syosetu', id:'n9669bk' } }, { title:'ぼっち・ざ・ろっく！', author:'はまじあき', kind:'comic', task:{ source:'syosetu', id:'c1' } }] };
@@ -82,8 +82,9 @@ test('one list for every kind: real bar, the step, speed, time left and the volu
       jobs:[{ id:'g1', name:'千恋＊万花', status:'downloading', received:1.5e9, total:6e9, speed:12.5e6, eta:372 },
         { id:'g2', name:'サノバウィッチ', status:'extracting', received:4e9, total:4e9, volume:2, volumes:3 },
         { id:'g3', name:'RIDDLE JOKER', status:'done', received:3e9, total:3e9, gameId:'game-1' }],
-      jp:[{ id:'jp1', title:'喫茶ステラと死神の蝶 · 日文数据', phase:'verify', received:5, total:10 }],
+      jp:[{ id:'jp1', status:'verifying', received:5, total:10 }],
       books:[{ id:'b1', phase:'downloading', received:3, total:4, display:{ title:'無職転生' } }] });
+    sessionStorage.clear(); window.__m.trackJapanese('jp1', '喫茶ステラと死神の蝶');
     const d = await window.__m.openDownloads({ api:f.api, locale:'zh' });
     await window.__until(() => d.querySelectorAll('.dl-task').length === 5, 'five rows');
     const row = id => d.querySelector('.dl-task[data-id="' + id + '"]');
@@ -93,7 +94,7 @@ test('one list for every kind: real bar, the step, speed, time left and the volu
       g1:{ line:row('g1').querySelector('.dl-task-line').textContent, bar:row('g1').querySelector('.dl-bar').getAttribute('aria-valuenow'), marks:marks(row('g1')), ops:[...row('g1').querySelectorAll('[data-op]')].map(b => b.dataset.op) },
       g2:{ line:row('g2').querySelector('.dl-task-line').textContent, marks:marks(row('g2')) },
       g3:{ line:row('g3').querySelector('.dl-task-line').textContent, ops:[...row('g3').querySelectorAll('[data-op]')].map(b => b.textContent) },
-      jp:row('jp1').querySelector('.dl-task-line').textContent, idle:d.querySelector('[data-dl-idle]').hidden });
+      jp:row('jp1').querySelector('.dl-task-line').textContent, jpTitle:row('jp1').querySelector('strong').textContent, idle:d.querySelector('[data-dl-idle]').hidden });
   })()`));
   assert.deepEqual(out.kinds, ['game', 'game', 'game', 'jp', 'book']);
   assert.match(out.g1.line, /^下载 · 1\.4 GB \/ 5\.59 GB · 11\.9 MB\/s · 还剩 6 分钟$/);
@@ -105,6 +106,7 @@ test('one list for every kind: real bar, the step, speed, time left and the volu
   assert.match(out.g3.line, /完成 · 已加入游戏库/);
   assert.deepEqual(out.g3.ops, ['打开作品页', '从列表移除（不删文件）']);
   assert.match(out.jp, /^校验/);
+  assert.equal(out.jpTitle, '喫茶ステラと死神の蝶', 'Japanese-data jobs are asked per game the window started one for');
   assert.equal(out.idle, true);
 });
 
@@ -118,6 +120,10 @@ test('failures say why in plain words with buttons that fix it; an unknown cause
       r[code] = { reason:box.dataset.reason, title:box.querySelector('strong').textContent, fixes:[...box.querySelectorAll('[data-fix]')].map(b => b.textContent) };
     }
     for (const locale of ['en','ja']) r[locale] = window.__m.failureBox('X', { locale }).querySelector('p').textContent;
+    /* the service's own shape (failure.cjs): reasonCode in snake case, its words in details */
+    r.service = ['disk_full','site_blocked','volumes_missing','no_exe','password'].map(code => window.__m.failureBox({ reasonCode:code }, { locale:'zh' }).dataset.reason);
+    const named = window.__m.failureBox({ reasonCode:'engine_mismatch' }, { locale:'zh', details:{ zh:'引擎不匹配，未部署', en:'Engine mismatch', ja:'エンジン不一致' } });
+    r.named = { reason:named.dataset.reason, title:named.querySelector('strong').textContent, logs:!!named.querySelector('[data-fix=logs]') };
     const pw = window.__m.failureBox('HOSTED_PASSWORD', { locale:'zh', actions:{ password:v => { r.used = v; } } });
     document.body.append(pw); pw.querySelector('[data-fix=password]').click(); pw.querySelector('input').value = 'abc'; pw.querySelector('form').requestSubmit();
     const f = window.__fake({ jobs:[{ id:'u', name:'x.7z', status:'unrecognized', received:1, total:1, directory:'D:/Games/x' }] });
@@ -140,6 +146,8 @@ test('failures say why in plain words with buttons that fix it; an unknown cause
   assert.deepEqual(out.unknown.fixes, ['重试', '打开反馈 · 提取日志']);
   assert.match(out.en, /QQ group 1131267542 and @lazydoll/);
   assert.match(out.ja, /QQ グループ 1131267542.*@lazydoll/);
+  assert.deepEqual(out.service, ['SPACE', 'LOGIN', 'VOLUMES', 'NOEXE', 'PASSWORD']);
+  assert.deepEqual(out.named, { reason:'named', title:'引擎不匹配，未部署', logs:false }, 'a cause the service names is shown in its words, not as unknown');
   assert.equal(out.used, 'abc');
   assert.deepEqual(JSON.parse(out.select), { operation:'select_exe', id:'u', executable:'D:/Games/x/game.exe' });
 });

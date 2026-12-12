@@ -6,7 +6,7 @@ const web=path.join(__dirname,'../web'),read=f=>fs.readFileSync(path.join(web,f)
 const styles=[...read('index.html').matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(m=>m[1]).concat('detail-story.css');
 const template=read('game-detail.js').split(/\r?\n/).find(line=>line.startsWith(' main.innerHTML='));
 const labels=read('game-detail.js').slice(read('game-detail.js').indexOf('const labels='),read('game-detail.js').indexOf('export '));
-const original={zh:'日文原版与恢复',ja:'日本語版と復元',en:'Japanese original & restore'};
+const original={zh:'换成日文',ja:'日本語版へ',en:'Switch to Japanese'};
 const zero={zh:'零延迟翻译',ja:'ゼロ遅延翻訳',en:'Zero-latency translation'};
 const languageUI=read('game-language.js');
 const {localeToggleHTML}=vm.runInNewContext(languageUI.slice(languageUI.indexOf('const localeWords='),languageUI.indexOf('export function bindLocaleToggle')).replaceAll('export ','')+'\n({localeToggleHTML})');
@@ -15,8 +15,8 @@ const durationStart=durationSource.findIndex(line=>line.startsWith('export funct
 const durHTML=vm.runInNewContext(durationSource.slice(durationStart,durationStart+2).join('\n').replace('export ','')+'\ndurHTML');
 /* the template calls the real workTags (web/library-filters.js); loaded once before the first hero() */
 let workTags;
-function hero(locale,title){
- const context={main:{},game:{title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284},data:{counts:{sessions:57}},locale,embed:{kind:'pending'},hook:'未测',esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',localeToggleHTML,launchReason:()=>'',durHTML,number:String,workTags};
+function hero(locale,title,kind='pending'){
+ const context={main:{},game:{title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284},data:{counts:{sessions:57}},locale,embed:{kind},hook:'未测',esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',localeToggleHTML,launchReason:()=>'',durHTML,number:String,workTags};
  // The production template and its localized labels are used without starting the app or a game
  vm.runInNewContext(labels+'\nconst w=labels[locale];'+template,context);
  return context.main.innerHTML;
@@ -137,6 +137,17 @@ async function assertDetailTheme(page){
 }
 
 
+/* 2026-12-12 U2: a game no reader is adapted for says so next to 启动游戏 and offers 申请适配; an adapted or untested one does not */
+test('an unsupported or unrecognised game shows 还没适配 · 申请适配 in three languages',async()=>{
+ ({workTags}=await import(require('node:url').pathToFileURL(path.join(__dirname,'../web/library-filters.js')).href));
+ const pick=html=>(html.match(/data-detail-adapt>(.*?)<\/p>/)||[])[1]?.replace(/<[^>]+>/g,'')||'';
+ assert.equal(pick(hero('zh','A','unsupported')),'还没适配 · 申请适配');
+ assert.equal(pick(hero('zh','A','unknown')),'还没适配 · 申请适配');
+ assert.equal(pick(hero('en','A','unknown')),'Not supported yet · Request support');
+ assert.equal(pick(hero('ja','A','unsupported')),'まだ未対応 · 対応をリクエスト');
+ assert.equal(pick(hero('zh','A','pending')),'');
+ assert.equal(pick(hero('zh','A','verified')),'');
+});
 test('detail hero layout, launch motion and memories scrollbar styles',async()=>{
  ({workTags}=await import(require('node:url').pathToFileURL(path.join(__dirname,'../web/library-filters.js')).href));
  const browser=await launch({viewport:{width:1360,height:900}}),page=browser.page;

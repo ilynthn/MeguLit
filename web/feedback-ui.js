@@ -339,7 +339,7 @@ export function mountDevNotice({ api, locale = 'zh', esc, toast, version = '', f
 
 /* E458 top bar 指南: everything from the start notice, any time (updates, the tutorial, a report, a game request) */
 /* chapter: the chapter of the illustrated tutorial to open on (the bookshelf opens 书架, the game library 书库与网盘) */
-export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', chapter = 'game' }) {
+export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 'guide', chapter = 'game', prefill = '' }) {
   document.querySelector('dialog.guide-panel')?.close();
   const t = words(locale), dialog = document.createElement('dialog'), tabs = [['updates', t.tabUpdates], ['guide', t.tabGuide], ['report', t.tabReport], ['game', t.tabGame]];
   dialog.className = 'game-dialog dev-notice seed-flow guide-panel';
@@ -362,6 +362,8 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
   if (chapter !== 'game') showChapter(dialog.querySelector('.tour-gallery'), chapter);
   fillUpdates(dialog, locale, api, version).then(() => { dialog.querySelector('.guide-empty').hidden = !dialog.querySelector('.dev-notice-updates').hidden; });
   const form = dialog.querySelector('[data-pane="game"] form'), game = dialog.querySelector('.dev-notice-game'), status = dialog.querySelector('[data-pane="game"] .feedback-status');
+  /* 2026-12-12 申请适配 from the game page or the reader's calibration timeout arrives with the game's name filled in */
+  if (prefill) game.value = String(prefill).slice(0, 256);
   form.onsubmit = async event => {
     event.preventDefault();
     if (!game.value.trim()) { game.focus(); return; }

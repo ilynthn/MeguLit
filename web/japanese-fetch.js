@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 2026-12-12 自动获取日文数据 (approved by the maintainer): when this release carries no Japanese script, the 换成日文 window shows a
+   card instead of a dead end. One glass window then walks six steps: 找 (each source with its own status) → 选 (candidates, the only
+   trusted one preselected) → 下载与校验 (the shared progress row) → 预览 (what changes; saves are never touched) → 备份并部署 →
+   结果 (start the game, or undo). When every source fails the window lists the download sites as buttons and offers to ask for
+   this work to be added. The service does all of it through jp_fetch_*; this module only asks and draws. */
+import { downloadWords, failureBox, progressRow, updateProgressRow, fromJapaneseJob, trackJapanese } from './downloads-panel.js';
+
+const WORDS = {
+  zh: { cardTitle:'这个版本里没有日文剧本', auto:'✦ 自动获取日文数据', have:'我手上有日文原版',
+    why:{ 'steam-language-pack':'这是 Steam 中文版，日文剧本要另外装语言包。', 'chinese-only':'这是民间汉化包，汉化时日文剧本被替换掉了。', NO_JAPANESE_TEXT:'这份游戏文件里没有日文文本。',
+      PAZ_CHINESE_ONLY:'这个发行版只带中文剧本，切换语言拿不到日文。', PAZ_ENGLISH_ONLY:'这个发行版只带英文剧本，切换语言拿不到日文。', PAZ_NO_JAPANESE:'这个发行版的封包里没有日文剧本。', WAD_NO_JAPANESE:'这个发行版只带中文剧本，切换语言拿不到日文。',
+      fallback:'MeguLit 可以帮你找这部作品的日文数据，下载、校验后先备份再换上，随时能还原。' },
+    title:'换成日文：自动获取日文数据', steps:['找','选','下载与校验','预览','备份并部署','结果'],
+    finding:'正在找日文数据…', source:{ local:'本机附近的目录和备份', catalog:'MeguLit 资源清单', agent:'你设置的获取工具', steam:'Steam 语言包', remote:name => `网盘 / NAS：${name}` },
+    srcState:{ pending:'查找中', found:n => `找到 ${n} 个`, none:'没有找到', failed:'没能查' }, steamHint:'这是 Steam 的多语言版：在 Steam 里把游戏语言切成日文就行。', steamGo:'在 Steam 里切换',
+    pick:'选一个来源', trust:{ high:'可信', unverified:'待校验' }, go:'下载并部署', back:'上一步', cancel:'取消', close:'关闭',
+    verifyNote:'下载完会自动校验：文件哈希、解压安全检查，以及解出的剧本里确实是日文、和你的游戏是同一个发行版。不通过就不会部署。',
+    preview:p => `将替换 ${p.replace} 个文件、新增 ${p.add} 个${p.remove ? `、移走 ${p.remove} 个` : ''}。`, saves:'存档目录不会动。', backup:size => `先备份到游戏目录里的 .megulit-japanese-import，约占 ${size}。`, deploy:'备份并换成日文',
+    deploying:'正在备份并写入…', done:'已换成日文，可以开始玩', launch:'启动游戏', undo:'还原成原来的版本', undone:'已还原', from:src => `已从「${src}」换成日文`,
+    noneTitle:'没有自动找到日文数据', noneText:'可以到下面这些下载站搜这部作品的日文原版（生肉）。下好以后点「我手上有日文原版」选它。', request:'申请收录这部作品的日文数据', requested:'已提交，收录后会出现在资源清单里',
+    sitesNote:'这些是第三方网站，与 MeguLit 无关。', rolledBack:'部署中途出错，游戏文件已恢复原样。' },
+  en: { cardTitle:'This release has no Japanese script', auto:'✦ Get the Japanese data', have:'I have the Japanese original',
+    why:{ 'steam-language-pack':'This is the Steam Chinese release; the Japanese script comes as a separate language pack.', 'chinese-only':'This is a fan translation; its Japanese script was replaced.', NO_JAPANESE_TEXT:'These game files contain no Japanese text.',
+      PAZ_CHINESE_ONLY:'This release only ships the Chinese script; switching languages will not bring Japanese.', PAZ_ENGLISH_ONLY:'This release only ships the English script; switching languages will not bring Japanese.', PAZ_NO_JAPANESE:'This release’s archives have no Japanese script.', WAD_NO_JAPANESE:'This release only ships the Chinese script; switching languages will not bring Japanese.',
+      fallback:'MeguLit can look for this work’s Japanese data, download and check it, back up your files and swap it in. You can undo any time.' },
+    title:'Switch to Japanese: get the Japanese data', steps:['Find','Choose','Download & check','Preview','Back up & install','Result'],
+    finding:'Looking for Japanese data…', source:{ local:'Folders and backups on this PC', catalog:'MeguLit resource list', agent:'Your fetch tool', steam:'Steam language pack', remote:name => `Storage: ${name}` },
+    srcState:{ pending:'Searching', found:n => `${n} found`, none:'Nothing found', failed:'Could not check' }, steamHint:'This is a multi-language Steam release: switch the game language to Japanese in Steam.', steamGo:'Switch in Steam',
+    pick:'Choose a source', trust:{ high:'Trusted', unverified:'Needs checking' }, go:'Download and install', back:'Back', cancel:'Cancel', close:'Close',
+    verifyNote:'After the download it is checked: file hash, a safe unpack, and that the unpacked script really is Japanese and matches your release. If a check fails nothing is installed.',
+    preview:p => `${p.replace} files replaced, ${p.add} added${p.remove ? `, ${p.remove} moved aside` : ''}.`, saves:'Your save folder is not touched.', backup:size => `A backup goes to .megulit-japanese-import in the game folder, about ${size}.`, deploy:'Back up and switch to Japanese',
+    deploying:'Backing up and writing…', done:'Switched to Japanese. Ready to play', launch:'Start the game', undo:'Undo, back to the previous version', undone:'Undone', from:src => `Switched to Japanese from ${src}`,
+    noneTitle:'No Japanese data found automatically', noneText:'Search these download sites for the Japanese original of this work. When it is downloaded, use I have the Japanese original.', request:'Ask for this work’s Japanese data to be added', requested:'Sent. Once added it will appear in the resource list',
+    sitesNote:'Third-party sites with no connection to MeguLit.', rolledBack:'Installing failed halfway; your game files were put back as they were.' },
+  ja: { cardTitle:'この版には日本語のシナリオが入っていません', auto:'✦ 日本語データを自動で取得', have:'日本語版を持っている',
+    why:{ 'steam-language-pack':'Steam の中国語版です。日本語シナリオは別の言語パックです。', 'chinese-only':'有志の翻訳版で、日本語シナリオが置き換えられています。', NO_JAPANESE_TEXT:'このゲームファイルには日本語テキストがありません。',
+      PAZ_CHINESE_ONLY:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_ENGLISH_ONLY:'この版は英語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_NO_JAPANESE:'この版のアーカイブには日本語シナリオがありません。', WAD_NO_JAPANESE:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。',
+      fallback:'この作品の日本語データを探し、ダウンロードと検証のあと、バックアップを取ってから入れ替えます。いつでも元に戻せます。' },
+    title:'日本語版へ：日本語データを取得', steps:['探す','選ぶ','ダウンロードと検証','プレビュー','バックアップと配置','結果'],
+    finding:'日本語データを探しています…', source:{ local:'この PC の近くのフォルダーとバックアップ', catalog:'MeguLit リソース一覧', agent:'設定した取得ツール', steam:'Steam 言語パック', remote:name => `ストレージ：${name}` },
+    srcState:{ pending:'検索中', found:n => `${n} 件`, none:'見つかりません', failed:'確認できません' }, steamHint:'Steam の多言語版です。Steam でゲームの言語を日本語に切り替えてください。', steamGo:'Steam で切り替える',
+    pick:'取得元を選ぶ', trust:{ high:'信頼できる', unverified:'要検証' }, go:'ダウンロードして配置', back:'戻る', cancel:'キャンセル', close:'閉じる',
+    verifyNote:'ダウンロード後に自動で検証します：ハッシュ、安全な展開、展開したシナリオが本当に日本語で同じ版であること。通らなければ配置しません。',
+    preview:p => `${p.replace} 個を置き換え、${p.add} 個を追加${p.remove ? `、${p.remove} 個を退避` : ''}します。`, saves:'セーブフォルダーには触れません。', backup:size => `ゲームフォルダーの .megulit-japanese-import に約 ${size} のバックアップを取ります。`, deploy:'バックアップして日本語に切り替え',
+    deploying:'バックアップして書き込み中…', done:'日本語に切り替えました。プレイできます', launch:'ゲームを起動', undo:'元の版に戻す', undone:'元に戻しました', from:src => `「${src}」から日本語に切り替え済み`,
+    noneTitle:'日本語データが自動では見つかりませんでした', noneText:'次のダウンロードサイトでこの作品の日本語版を探してください。ダウンロードしたら「日本語版を持っている」で選びます。', request:'この作品の日本語データの追加をリクエスト', requested:'送信しました。追加されるとリソース一覧に出ます',
+    sitesNote:'MeguLit とは無関係の外部サイトです。', rolledBack:'配置の途中で失敗したため、ゲームファイルを元に戻しました。' }
+};
+export const japaneseFetchWords = locale => WORDS[locale] || WORDS.zh;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+const human = bytes => { if (!bytes) return '0 B'; const u = ['B','KB','MB','GB','TB'], i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toFixed(i >= 3 ? 2 : i ? 1 : 0) + ' ' + u[i]; };
+const sourceName = (t, s, libraries = []) => t.source[s] || t.source.remote(libraries.find(l => l.id === s)?.name || s);
+
+/* the card the 换成日文 window shows when the service says this release has no Japanese (jp_fetch_absence: absent true) */
+export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave }) {
+  const t = japaneseFetchWords(locale), card = document.createElement('section');
+  const why = evidence.map(e => t.why[e]).find(Boolean) || t.why.fallback;
+  card.className = 'jf-card'; card.dataset.jpFetchCard = '';
+  card.innerHTML = `<div class="jf-card-text"><strong>${esc(t.cardTitle)}</strong><p>${esc(why)}</p></div>
+    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button><button type="button" class="secondary" data-jf-have>${esc(t.have)}</button></div>`;
+  card.querySelector('[data-jf-auto]').onclick = () => onAuto?.();
+  card.querySelector('[data-jf-have]').onclick = () => onHave?.();
+  return card;
+}
+
+export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', onLaunch, onChanged, onHave }) {
+  const t = japaneseFetchWords(locale), w = downloadWords(locale), d = document.createElement('dialog');
+  d.className = 'remote-connections-dialog jf-dialog'; d.setAttribute('aria-label', t.title);
+  d.innerHTML = `<header class="rc-head"><span class="rc-kicker">${esc(title)}</span><h2>${esc(t.title)}</h2>
+    <ol class="jf-steps">${t.steps.map((s, i) => `<li data-jf-step="${i}">${esc(s)}</li>`).join('')}</ol></header>
+    <div class="rc-body"><div data-jf-body></div><div class="dialog-actions rc-actions" data-jf-actions></div></div>`;
+  document.body.append(d);
+  const body = d.querySelector('[data-jf-body]'), actions = d.querySelector('[data-jf-actions]');
+  let timer = 0, alive = true, libraries = [], chosen = null, lastFind = null, deploying = false;
+  const step = n => { for (const li of d.querySelectorAll('[data-jf-step]')) li.dataset.mark = +li.dataset.jfStep < n ? 'done' : +li.dataset.jfStep === n ? 'now' : ''; d.dataset.step = String(n); };
+  const button = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.onclick = fn; return b; };
+  const setActions = (...list) => actions.replaceChildren(...list);
+  const closeButton = () => button(t.close, 'secondary', () => d.close());
+  const call = (op, extra = {}) => api('jp_fetch_' + op, { id, ...extra });
+  d.addEventListener('close', () => { alive = false; clearTimeout(timer); d.remove(); }, { once:true });
+  d.showModal();
+
+  /* 1 找: every source has its own line; they fill in as the answer comes back */
+  async function findStep() {
+    step(0);
+    const planned = ['local','catalog','agent'];
+    body.innerHTML = `<p class="jf-lead" role="status">${esc(t.finding)}</p><ul class="jf-sources">${planned.map(s => `<li data-jf-source="${s}" data-state="pending"><span>${esc(t.source[s])}</span><small>${esc(t.srcState.pending)}</small></li>`).join('')}</ul>`;
+    setActions(button(t.cancel, 'secondary', () => d.close()));
+    libraries = await api('remote_game_library', { operation:'list' }).then(r => r?.libraries || []).catch(() => []);
+    try { lastFind = await call('find'); }
+    catch (e) { return failed(e); }
+    if (!alive) return;
+    const list = body.querySelector('.jf-sources');
+    list.replaceChildren(...lastFind.sources.map(s => {
+      const li = document.createElement('li'); li.dataset.jfSource = s.source;
+      li.dataset.state = s.action ? 'found' : s.reasonCode === 'no_match' || s.count === 0 ? 'none' : s.reasonCode ? 'failed' : 'found';
+      li.innerHTML = `<span>${esc(sourceName(t, s.source, libraries))}</span><small>${esc(s.action ? t.steamHint : li.dataset.state === 'found' ? t.srcState.found(s.count) : li.dataset.state === 'none' ? t.srcState.none : (s.details?.[locale] || t.srcState.failed))}</small>`;
+      if (s.action === 'jp_restore_steam') li.append(button(t.steamGo, 'secondary jf-inline', () => api('jp_restore_steam', { id }).catch(() => {})));
+      return li;
+    }));
+    body.querySelector('.jf-lead').textContent = '';
+    if (!lastFind.candidates.length) return nothingFound();
+    chooseStep();
+  }
+
+  /* 2 选 */
+  function chooseStep() {
+    step(1);
+    const c = lastFind.candidates;
+    chosen = lastFind.selectedId || (c.length === 1 ? c[0].candidateId : null);
+    const sources = body.querySelector('.jf-sources');
+    body.innerHTML = '';
+    if (sources) { sources.classList.add('jf-sources-done'); body.append(sources); }
+    const box = document.createElement('fieldset'); box.className = 'jf-candidates';
+    box.innerHTML = `<legend>${esc(t.pick)}</legend>` + c.map(x => `<label class="jf-candidate"><input type="radio" name="jf-pick" value="${esc(x.candidateId)}" ${x.candidateId === chosen ? 'checked' : ''}>
+      <span><strong>${esc(x.name || x.title || sourceName(t, x.source, libraries))}</strong><small>${esc([sourceName(t, x.source, libraries), x.size ? human(x.size) : '', x.release || ''].filter(Boolean).join(' · '))}</small></span>
+      <em data-trust="${esc(x.trust)}">${esc(t.trust[x.trust] || x.trust)}</em></label>`).join('');
+    const mark = () => { for (const label of box.querySelectorAll('.jf-candidate')) label.toggleAttribute('data-checked', label.querySelector('input').checked); };
+    box.onchange = () => { chosen = box.querySelector('input:checked')?.value || null; go.disabled = !chosen; mark(); };
+    const note = document.createElement('p'); note.className = 'jf-note'; note.textContent = t.verifyNote;
+    body.append(box, note); mark();
+    const go = button(t.go, 'rg-cta', async () => { go.disabled = true; try { await call('start', { candidateId:chosen }); trackJapanese(id, title); poll(); } catch (e) { go.disabled = false; failed(e); } });
+    go.disabled = !chosen;
+    setActions(button(t.cancel, 'secondary', () => d.close()), go);
+  }
+
+  /* 3 下载与校验 → 4 预览 → 5 部署 → 6 结果, driven by jp_fetch_status */
+  let row = null;
+  async function poll() {
+    clearTimeout(timer);
+    if (!alive) return;
+    let s;
+    try { s = await call('status'); } catch (e) { return failed(e); }
+    if (!alive) return;
+    const task = fromJapaneseJob({ ...s, id, title });
+    if (['checking','downloading','verifying','extracting','paused'].includes(s.status)) {
+      step(2);
+      if (!row || !body.contains(row)) { body.replaceChildren(); row = progressRow(task, { locale, on:controls }); body.append(row); const note = document.createElement('p'); note.className = 'jf-note'; note.textContent = t.verifyNote; body.append(note); }
+      else updateProgressRow(row, task, { locale, on:controls });
+      setActions(closeButton());
+      timer = setTimeout(poll, s.status === 'paused' ? 3000 : 700);
+    } else if (s.status === 'preview') previewStep(s.preview || {});
+    else if (s.status === 'deploying') { deploying = true; step(4); body.innerHTML = `<p class="jf-lead" role="status">${esc(t.deploying)}</p>`; setActions(); timer = setTimeout(poll, 600); }
+    else if (s.status === 'done') resultStep(s);
+    else if (s.status === 'error') failed(s);
+    else if (s.status === 'idle' || s.status === 'cancelled') findStep();
+  }
+  const controls = { pause:() => call('pause').then(poll), resume:() => call('resume').then(poll), cancel:() => call('cancel').then(() => d.close()), fixes:() => ({ retry:() => call('resume').then(poll) }) };
+
+  function previewStep(p) {
+    step(3);
+    const count = list => Array.isArray(list) ? list.length : +list || 0;
+    const sizes = [...(p.replace || []), ...(p.remove || [])].reduce((sum, f) => sum + (f.size || 0), 0);
+    body.innerHTML = `<div class="jf-preview"><p>${esc(t.preview({ replace:count(p.replace), add:count(p.add), remove:count(p.remove) }))}</p><p class="jf-safe">${esc(t.saves)}</p>
+      ${sizes ? `<p>${esc(t.backup(human(sizes)))}</p>` : ''}${(p.replace || []).length ? `<ul class="jf-files">${(p.replace || []).slice(0, 8).map(f => `<li>${esc(f.file || f)}</li>`).join('')}${p.replace.length > 8 ? '<li>…</li>' : ''}</ul>` : ''}</div>`;
+    const go = button(t.deploy, 'rg-cta', async () => { go.disabled = true; deploying = true; step(4); try { await call('apply', { confirmed:true }); } catch (e) { return failed(e); } poll(); });
+    setActions(button(t.cancel, 'secondary', () => call('cancel').finally(() => d.close())), go);
+  }
+  function resultStep(s) {
+    step(5);
+    for (const li of d.querySelectorAll('[data-jf-step]')) li.dataset.mark = 'done';
+    body.innerHTML = `<div class="jf-result"><span class="jf-check" aria-hidden="true">✓</span><strong>${esc(t.done)}</strong>${s.source ? `<small>${esc(t.from(sourceName(t, s.source, libraries)))}</small>` : ''}</div>`;
+    void onChanged?.();
+    const undo = button(t.undo, 'secondary', async () => { undo.disabled = true; try { await call('restore'); body.querySelector('strong').textContent = t.undone; void onChanged?.(); setActions(closeButton()); } catch (e) { undo.disabled = false; failed(e); } });
+    setActions(undo, button(t.launch, 'rg-cta', () => { d.close(); onLaunch?.(); }));
+  }
+
+  /* every source came back empty: the download sites as buttons (third-party notice first) and a request to add the work */
+  async function nothingFound() {
+    step(0);
+    const block = document.createElement('section'); block.className = 'jf-none';
+    block.innerHTML = `<strong>${esc(t.noneTitle)}</strong><p>${esc(t.noneText)}</p><div class="jf-sites" data-jf-sites></div><small class="jf-sites-note">${esc(t.sitesNote)}</small>`;
+    body.append(block);
+    const sites = await siteButtons({ api, locale });
+    block.querySelector('[data-jf-sites]').replaceChildren(...sites);
+    const request = button(t.request, 'secondary', async () => {
+      request.disabled = true;
+      try { await api('feedback_send', { kind:'game', text:`[日文数据收录] ${title} (${id})`, contact:'', lang:locale }); request.textContent = t.requested; }
+      catch { request.disabled = false; }
+    });
+    setActions(closeButton(), button(t.have, 'secondary', () => { d.close(); onHave?.(); }), request);
+  }
+  function failed(reason) {
+    const box = failureBox(reason?.reasonCode ? reason.reasonCode : reason, { locale, details:reason?.details, actions:{ retry:() => findStep(), source:() => findStep() } });
+    /* the service puts the game files back from its manifest when writing fails halfway */
+    if (deploying) { const note = document.createElement('p'); note.textContent = t.rolledBack; box.querySelector('strong').after(note); deploying = false; }
+    body.append(box);
+    setActions(closeButton(), button(t.have, 'secondary', () => { d.close(); onHave?.(); }));
+  }
+
+  /* a job already running for this game (the window was closed mid-download) picks up where it is */
+  const now = await call('status').catch(() => null);
+  if (now && now.status && !['idle','cancelled'].includes(now.status)) poll(); else findStep();
+  return d;
+}
+
+/* the download sites from the shared list (services/remote-games/download-sites.json), as buttons that open in the browser */
+export async function siteButtons({ api, locale = 'zh' }) {
+  const state = await api('remote_game_library', { operation:'sites' }).catch(() => null);
+  return (state?.sites || []).map(site => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'jf-site'; b.dataset.site = site.id; b.textContent = site.hosts[0];
+    b.onclick = async () => {
+      if (!state.accepted) { const { askSiteConsent } = await import('./remote-games.js'); if (!(state.accepted = await askSiteConsent({ api, locale }))) return; }
+      await api('remote_game_library', { operation:'site_open', site:site.id }).catch(() => {});
+    };
+    return b;
+  });
+}

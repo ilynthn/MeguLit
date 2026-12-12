@@ -153,3 +153,7 @@
 .dtv-back-art.is-crest span{position:absolute;left:50%;bottom:15%;translate:-50% 0;font:500 11px/1 var(--u-mono,monospace);letter-spacing:.42em;color:rgba(244,206,142,.75)}
 .dtv-back-art.is-crest small{position:absolute;left:12%;right:12%;bottom:9%;text-align:center;font-size:11px;color:rgba(241,224,210,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (prefers-reduced-motion:reduce){.dtv-flip{will-change:auto}}
+/* 2026-12-12 U2 还没适配 · 申请适配 under the hero actions */
+.detail-adapt{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin:6px 0 0;font-size:13px;line-height:1.6;color:var(--mgc-ink-2,#d9cfc6)}
+.detail-adapt-ask{padding:0;border:0;background:none;color:var(--mgc-gold,#e2b86c);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.detail-adapt-ask:hover{color:var(--mgc-ink,#fff)}
