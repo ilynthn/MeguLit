@@ -19,6 +19,7 @@ const scriptReaders=new Set([
   'gamemaker','clickteam','srpg','xna','director',
   'air-was','godot-dialogic','escude','gss','azsys',
   'paz','tmrhiro',
+  'bluegale','interheart','seraph','ism',
   'plaintext',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
