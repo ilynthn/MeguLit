@@ -95,4 +95,69 @@ function pages(dir){const id=String(dir).toLowerCase(),files=hfaFiles(dir),key=h
  try{for(const file of files){let list=null;try{list=hfaList(file);}catch{}if(!list)continue;
   for(const e of list)if(/\.chs$/i.test(e.name)){try{scriptPages(lenzu(hfaRead(file,e)),out);}catch{}}}}catch{}
  const result=out.known.size?out:null;pageMemo.set(id,{key,val:result});return result;}
-module.exports={hfaList,hfaRead,lenzu,clean,rubyOf,tables,tableLines,ccit,glyphs,pages,scriptPages};
+
+const chsRows=require('./hunex-rows.cjs');
+function textFields(source){
+ const ruby=[],readings=[];
+ let p=0,text='';
+ for(const m of source.matchAll(RUBY)){
+  text+=clean(source.slice(p,m.index));
+  const start=text.length;
+  text+=clean(m[1]);
+  const pair=rubyOf(m[0])[0];
+  if(pair&&text.length>start){
+   ruby.push([text.slice(start),pair[1]]);
+   readings.push({start,end:text.length,reading:pair[1]});
+  }
+  p=m.index+m[0].length;
+ }
+ text+=clean(source.slice(p));
+ return {text,...(ruby.length&&{ruby,readings})};
+}
+function semanticBundles(dir){
+ const groups=[];
+ for(const folder of [dir,path.join(dir,'data')]){
+  const t=tables(folder);
+  if(!t.ja)continue;
+  const scripts=[];
+  for(const file of hfaFiles(folder)){
+   let entries;
+   try{entries=hfaList(file);}catch{continue;}
+   for(const entry of entries||[]){
+    if(/\.chs$/i.test(entry.name)&&entry.size>0&&entry.size<=16<<20)scripts.push({file,entry});
+   }
+  }
+  if(scripts.length)groups.push({tables:t,scripts});
+ }
+ return groups;
+}
+function semanticSources(dir){
+ const files=new Set();
+ for(const group of semanticBundles(dir)){
+  for(const t of [...Object.values(group.tables),...group.scripts])files.add(t.file);
+ }
+ return [...files];
+}
+function semanticScenes(dir){
+ const models=[];
+ for(const {tables:t,scripts} of semanticBundles(dir)){
+  const ja=tableLines(t.ja);
+  if(!ja||ja.some(s=>/[\0\ufffd]/.test(s)))continue;
+  const langs={ja};
+  for(const [key,lang] of [['zc','zh-Hans'],['zt','zh-Hant'],['en','en']]){
+   const other=t[key]&&tableLines(t[key]);
+   if(other?.length===ja.length&&!other.some(s=>/[\0\ufffd]/.test(s)))langs[lang]=other;
+  }
+  for(const {file,entry} of scripts){
+   try{
+    const src=hfaRead(file,entry);
+    if(src.length<64||src.readUInt32LE(32)>16<<20)continue;
+    const name=path.basename(file)+'/'+entry.name;
+    const model=chsRows.parse(lenzu(src),name,langs,textFields);
+    if(model.records.length)models.push(model);
+   }catch{} // A bad command or table reference invalidates only this CHS.
+  }
+ }
+ return models;
+}
+module.exports={hfaList,hfaRead,lenzu,clean,rubyOf,tables,tableLines,ccit,glyphs,pages,scriptPages,semanticSources,semanticScenes};

@@ -73,22 +73,28 @@ const voiceRef=require('./voice-ref.cjs');
 /* Only message records carry language evidence. Short Japanese scenes
    can contain kanji, punctuation and occasional English but no kana. */
 const KANA=/[぀-ヿ]/;
-const messageRows=data=>kit.SJIS.decode(data).split(/\r?\n/).filter(row=>/^\.message[\t ]/.test(row));
+const isMessage=row=>/^\.message[\t ]/.test(row);
+const messageRows=data=>kit.SJIS.decode(data).split(/\r?\n/).filter(isMessage);
 // Count prose in dialogue only. Voice identifiers and two-word speaker
 // names are not language evidence, nor is an isolated English interjection.
 function fields(row){
  const sep=/^\.message *\t/.test(row)?'\t':' ',f=row.split(sep);
- return {name:f[3]||'',voice:f[2],text:f.slice(4).join(sep)};
+ return {id:f[1],name:f[3]||'',voice:f[2],text:f.slice(4).join(sep)};
 }
 const mostlyEnglish=(count,total)=>count>0&&count>=total*.6;
 const englishText=s=>/[a-z]{2,} [a-z]{2,}/i.test(s);
-function parse(data){const lines=[],voices=[],rows=messageRows(data);
- const messages=rows.map(fields).filter(m=>m.text.trim());
+function messagesOf(data,rows){
+ const records=rows.map(fields);
  if(!rows.some(r=>KANA.test(r))){
+  const messages=records.filter(m=>m.text.trim());
   const badEncoding=rows.some(r=>r.includes('\ufffd'))||kit.codepage(data)==='gbk';
-  if(badEncoding||mostlyEnglish(messages.filter(m=>englishText(m.text)).length,messages.length))return {lines,anchors:[]};
+  if(badEncoding||mostlyEnglish(messages.filter(m=>englishText(m.text)).length,messages.length))return null;
  }
- for(const m of messages){
+ return records;
+}
+function parse(data){const lines=[],voices=[];
+ for(const m of messagesOf(data,messageRows(data))||[]){
+  if(!m.text.trim())continue;
   const name=m.name,text=m.text.replace(/\\#[0-9A-Fa-f]{6}/g,'').replace(/\\n/g,'').replace(/\\[-+*A-Za-z]/g,'').trim();/* \#RRGGBB colour, \n break, \+ etc. */
   if(!text)continue;if(name){lines.push(name);voices.push(null);}lines.push(text);voices.push(voiceRef.clean(m.voice));}
  const v=voiceRef.keep(voices);return v?{lines,anchors:[],voices:v}:{lines,anchors:[]};}
@@ -136,4 +142,21 @@ const engine=kit.engine({id:'paz',hint:'scr.dat 或 scr.paz',overlay:false,
 }});
 // E450 the clips of voice.dat, for game-voice.cjs.
 function audio(file){if(!/[\\/](?:pm)?voice\.(?:dat|paz)$/i.test(file))return null;const l=list(file);return l?l.map(e=>({name:/\.\w{2,4}$/.test(e.name)?e.name:e.name+'.ogg',read:e.read})):null;}
-module.exports={SCHEMES,list,parse,engine,audio};
+const scRows=require('./paz-rows.cjs');
+function semanticScenes(dir){
+ const models=[];
+ for(const entry of engine.scenes(dir)){
+  let data;
+  try{data=entry.read();}catch{continue;}
+  if(data.length>16<<20)continue;
+  const source=kit.SJIS.decode(data);
+  if(/[\0\ufffd]/.test(source))continue;
+  const lines=source.split(/\r?\n/);
+  const records=messagesOf(data,lines.filter(isMessage));
+  if(!records||!records.length&&!lines.some(r=>/^\.select[\t ]/.test(r)&&KANA.test(r)))continue;
+  const model=scRows.parse(lines,entry.name,isMessage,records);
+  if(model.records.length)models.push(model);
+ }
+ return models;
+}
+module.exports={SCHEMES,list,parse,engine,audio,semanticScenes,semanticSources:engine.sources};

@@ -9,7 +9,7 @@
                  char name[0x18]}, names starting with "/" are folders
      payload     "ZLC2" streams (possibly layered): u32 unpacked size, then control bytes MSB first: 1 = a reference (b0 |
                  (b1 & 0xF0) << 4 back, 0 = 4096; (b1 & 0x0F) + 3 long), 0 = literal
-   The script grammar has no public description: *.scr / *.spt / *.txt entries are read with the generic Japanese-text scan
+   In the legacy index, *.scr / *.spt / *.txt entries are read with the generic Japanese-text scan
    (kit.decodeRuns, also GBK patches), so lines are approximate and pairing with a patch is by position. */
 const kit=require('./kit.cjs');
 const nameOf=b=>{const z=b.indexOf(0);return kit.cname(b);};
@@ -36,9 +36,52 @@ const isArchive=file=>{try{return !!all(file);}catch{return false;}};
 
 /* E577 ZLC2 is the distance-back LZ shared with SiglusEngine (kit.lzDistance): flags MSB first, 1 = reference */
 const ZLC2_TOKEN=(b0,b1)=>({dist:(b0|(b1&0xf0)<<4)||4096,len:(b1&0x0f)+3});
-function zlc2(src){if(src.length<8||src.toString('latin1',0,4)!=='ZLC2')return src;const n=src.readUInt32LE(4);if(n>256<<20)return src;
- return kit.lzDistance(src,n,{at:8,msb:true,refIsOne:true,token:ZLC2_TOKEN});}
-function read(file,e){let b=kit.readAt(file,e.offset,e.size);for(let i=0;i<4&&b.length>8&&b.toString('latin1',0,4)==='ZLC2';i++)b=zlc2(b);return b;}
+function zlc2(src,strict=false){if(src.length<8||src.toString('latin1',0,4)!=='ZLC2')return src;const n=src.readUInt32LE(4);
+ if(strict&&n>32<<20)throw Error('ACT_SIZE');
+ if(n>256<<20)return src;
+ return kit.lzDistance(src,n,{at:8,msb:true,refIsOne:true,strict,token:ZLC2_TOKEN});}
+function read(file,e,strict=false){let b=kit.readAt(file,e.offset,e.size);for(let i=0;i<4&&b.length>8&&b.toString('latin1',0,4)==='ZLC2';i++)b=zlc2(b,strict);return b;}
 const engine=kit.engine({id:'interheart',hint:'*.fpk（*.scr / *.spt）',archives:{name:/\.fpk$/i,list,read},parse:buf=>({lines:kit.decodeRuns(buf),anchors:[]}),test:()=>false});
 engine.heuristic=true;
-module.exports={engine,list,read,zlc2,isArchive,all};
+const path=require('node:path');
+const {parse}=require('./interheart-rows.cjs');
+const actFile=/^(?:ACT_A\.txt|ACT_A_JA\.(?:PTR|TXD)|[^\\/]+\.spt)$/i;
+function bundle(entries,file){
+ const files=new Map(),sources=[];
+ const prefix=file?path.basename(file)+'/':'';
+ let budget=128<<20;
+ for(const e of entries){
+  if(!actFile.test(e.name))continue;
+  const key=e.name.toUpperCase();
+  if(files.has(key)||e.size<1||e.size>32<<20)return null;
+  if(!file)sources.push(e.file);
+  files.set(key,{name:e.name,read(){
+   const data=file?read(file,e,true):kit.readAt(e.file,0,e.size);
+   budget-=data.length;
+   if(budget<0)throw Error('ACT_SIZE');
+   return data;
+  }});
+ }
+ if(!files.has('ACT_A.TXT')||!files.has('ACT_A_JA.PTR')||!files.has('ACT_A_JA.TXD')||files.size<4)return null;
+ return {files,prefix,sources:file?[file]:sources};
+}
+
+function bundles(dir){
+ const groups=[];
+ for(const file of kit.files(dir,{name:/\.fpk$/i})){
+  const entries=all(file);
+  if(entries)groups.push(bundle(entries,file));
+ }
+ const loose=kit.files(dir,{name:actFile,max:10000});
+ groups.push(bundle(loose.map(file=>({file,name:path.basename(file),size:kit.size(file)}))));
+ return groups.filter(Boolean);
+}
+function semanticScenes(dir){
+ const out=[];
+ for(const group of bundles(dir)){
+  try{out.push(...parse(group.files,group.prefix));}
+  catch{} // Reject an invalid UTF-8 or malformed compressed bundle as a unit.
+ }
+ return out;
+}
+module.exports={engine,list,read,zlc2,isArchive,all,semanticScenes,semanticSources:dir=>bundles(dir).flatMap(g=>g.sources)};

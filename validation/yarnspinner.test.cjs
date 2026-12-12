@@ -157,3 +157,33 @@ test('YarnSpinner non-Japanese build does not report ok',()=>{
   assert.equal(p.detected,'yarnspinner');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Yarn source orders localized lines and binds shortcut nodes, inline branches and ruby',t=>{
+ const dir=tmp('yarn-nodes-');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const source=['title: Start','---','// UI: ignored','<<set $x = "背景.png">>',
+  'A: First #line:first','-> Go #line:go','    <<jump Sea>>','-> Wait #line:wait',
+  '    A: Again #line:first','===','title: Sea','---','海だった。','==='].join('\n');
+ put(dir,{'Demo_Data/Managed/YarnSpinner.Unity.dll':'x','Demo_Data/StreamingAssets/script.yarn':source,
+  'Demo_Data/resources.assets':serializedNoTree([locMonoRaw('ja',[
+   ['line:wait','待つ'],['line:go','海へ'],['line:unused','設定画面'],['line:first','春: 空と<ruby=そら>空</ruby>。']])])});
+ const yarn=require('../services/original-engines/yarnspinner.cjs');
+ assert.deepEqual(scenes.read('yarnspinner',dir)[0].lines,['空と空。','海へ','待つ','空と空。']);
+ const [start,sea]=yarn.semanticScenes?.(dir)||[];
+ assert.deepEqual(start?.records.filter(r=>r.kind==='dialogue').map(r=>r.text),['空と空。','空と空。']);
+ assert.equal(start.records[1].speaker,'春');
+ assert.deepEqual(start.records[1].readings,[{start:2,end:3,reading:'そら'}]);
+ assert.deepEqual(start.choices[0].options.map(o=>o.target),['Sea',undefined]);
+ assert.equal(sea.records[0].text,'海だった。');
+ assert.ok(!start.records.some(r=>r.text.includes('設定画面')));
+});
+
+test('Yarn keeps Japanese localization if unrelated nodes match only half the distinct keys',t=>{
+ const dir=tmp('yarn-foreign-nodes-');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ put(dir,{'Demo_Data/Managed/YarnSpinner.Unity.dll':'x',
+  'Demo_Data/StreamingAssets/script.yarn':'title: Start\n---\nHello #line:x\nAgain #line:x\nBye #line:y\n===',
+  'Demo_Data/resources.assets':serializedNoTree([locMonoRaw('ja',[['line:x','おはよう。'],['line:z','さようなら。']])])});
+ assert.deepEqual(scenes.read('yarnspinner',dir)[0].lines,['おはよう。','さようなら。']);
+ assert.deepEqual(require('../services/original-engines/yarnspinner.cjs').semanticScenes(dir),[]);
+});

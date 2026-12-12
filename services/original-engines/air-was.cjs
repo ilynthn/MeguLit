@@ -11,7 +11,7 @@ function unpack(bytes,limit){
 // AIR package.dat: big-endian directory offset, independent raw DEFLATE streams,
 // then a compressed AMF3 dynamic object mapping names to [offset, length].
 // Only consume this shape, never instantiate objects or evaluate SWF code.
-function directory(file){
+function directory(file,branches){
  const size=fs.statSync(file).size;
  if(size<8)return [];
  const at=readAt(file,0,4).readUInt32BE();
@@ -41,7 +41,7 @@ function directory(file){
   if(byte()!==9||byte()!==5||byte()!==1)return [];
   const offset=number(),lengthInFile=number();
   if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(lengthInFile)||offset<4||lengthInFile<0||offset+lengthInFile>at)return [];
-  if(!/^[\w-]+\.was$/i.test(name)||/^(?:sys\.|ctrl_|config\.|menu\.)/i.test(name))continue;
+  if(!/^[\w-]+\.was$/i.test(name)||/^(?:config\.|menu\.)/i.test(name)||!branches&&/^(?:sys\.|ctrl_)/i.test(name))continue;
   if(names.has(name.toLowerCase())||scripts.length>=4096||lengthInFile>2<<20||(packed+=lengthInFile)>32<<20)return [];
   names.add(name.toLowerCase());scripts.push({name,offset,lengthInFile});
  }
@@ -78,9 +78,9 @@ function sources(dir){
  const file=path.join(dir,'package.dat');
  return fs.existsSync(file)&&fs.existsSync(path.join(dir,'META-INF','AIR'))?[file]:[];
 }
-function scenes(dir,{deadline=Infinity}={}){
+function scripts(dir,deadline,branches){
  const [file]=sources(dir);if(!file)return [];
- let entries;try{entries=directory(file);}catch{return [];}
+ let entries;try{entries=directory(file,branches);}catch{return [];}
  let left=64<<20;
  return entries.map(({name,offset,lengthInFile})=>{
   if(Date.now()>deadline)throw Error('BUDGET');
@@ -90,4 +90,10 @@ function scenes(dir,{deadline=Infinity}={}){
   return {name,read:()=>data};
  });
 }
-module.exports={id:'air-was',hint:'package.dat (*.was)',scenes,sources,parse,archives:()=>[],test:()=>false};
+function scenes(dir,{deadline=Infinity}={}){return scripts(dir,deadline,false);}
+function semanticScenes(dir){
+ let files;try{files=scripts(dir,Infinity,true);}catch{return [];}
+ return require('./air-was-rows.cjs').models(files);
+}
+module.exports={id:'air-was',hint:'package.dat (*.was)',scenes,sources,parse,archives:()=>[],test:()=>false,
+ semanticSources:sources,semanticScenes};

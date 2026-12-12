@@ -128,5 +128,13 @@ const engine=kit.engine({id:'nexas',hint:'script.pac（*.bin）',
  loose:{name:/\.bin$/i,subs:['script']},parse});
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){return bridge.framed(root,'nexas',engine.scenes(dir));}
+function semanticScenes(dir,root,options){
+ const scenes=bridge.framed(root,options?.live?'nexas':'nexas-fields',engine.scenes(dir));
+ // A message service establishes a body even when its actor is dynamic.
+ // Dedicated system-message services already carry kind 'system'.
+ if(!options?.live)for(const s of scenes)for(const row of s.records){
+  if(row.kind==='unknown')row.role='body';
+ }
+ return scenes;
+}
 module.exports={semanticSources,semanticScenes,engine,parse,list,read,table,clean,index};

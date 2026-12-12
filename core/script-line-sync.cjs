@@ -1,13 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+const {isDeepStrictEqual} = require('node:util');
 const key = text => String(text || '').normalize('NFC').replace(/\s+/gu,'');
 const labels = option => [option.text,...Object.values(option.langs || {})];
-const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration';
+const isBody = row => row?.kind === 'dialogue' || row?.kind === 'narration' || row?.kind === 'monologue' ||
+  (row?.kind === 'unknown' && row.role === 'body');
 const roleOf = row => isBody(row) ? 'body' : row.kind==='speaker-name' ? 'ui' : row.kind;
 const simplified = langs => langs?.['zh-Hans'] || langs?.['zh-hans'] || langs?.['zh-CN'] || langs?.['zh-cn'] || langs?.zh || '';
 const accepts = (row, choice, selectedBody) => row
   ? isBody(row) || (choice && row.kind === 'choice')
   : selectedBody;
+
+// Ranges are measured against the displayed UTF-16 text. A zero-width
+// name immediately before a ruby moves the start, but one after it must
+// not extend the end. The cached row always retains its script offsets.
+function reproject(row,text,project) {
+  const ranges = spans => spans.map(s=>({...s,start:project(s.start,true),end:project(s.end,false)})).filter(s=>s.end>s.start);
+  const cues = items => items.map(({beforeRef,...c})=>Number.isInteger(c.at)
+    ? {...c,at:project(c.at,!beforeRef)} : c);
+  return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)}),
+    ...(row.effects && {effects:ranges(row.effects)}),
+    ...(row.voiceTracks && {voiceTracks:cues(row.voiceTracks)}),
+    ...(row.controls && {controls:cues(row.controls)})};
+}
 
 // Keep a sequence of literal alternatives. Independent conditions need space
 // proportional to the script, even when they allow many combinations at runtime.
@@ -47,8 +62,97 @@ function conditional(row) {
       }
       return offset+delta;
     }
-    const ranges = spans => spans.map(s=>({...s,start:project(s.start),end:project(s.end)})).filter(s=>s.end>s.start);
-    return {...row,text,...(row.colors && {colors:ranges(row.colors)}),...(row.readings && {readings:ranges(row.readings)})};
+    return reproject(row,text,project);
+  };
+}
+
+const fixedLength = row => key(row.text).length -
+  row.refs.reduce((n,r,i) => r.joined && i && row.refs[i-1].start===r.start
+    ? n : n + key(row.text.slice(r.start,r.end)).length, 0);
+
+// A family name followed directly by a given name has an observable
+// combined span, but no observable split. Both refs point to that span.
+// Do not let a less specific template take the line (and its voice)
+// just because it can swallow the greeting as a name.
+function joinedReferences(row,parts) {
+  const slots=[];
+  // Punctuation alone cannot anchor a run of variables. Repeated keys
+  // require checking individual values, which a joined span cannot prove.
+  if (!parts.some(p=>/[\p{L}\p{N}]/u.test(p)) ||
+      new Set(row.refs.map(r=>r.ref)).size!==row.refs.length) return ()=>null;
+  for (let i=0;i<row.refs.length;i++) {
+    const first=i;
+    while(i+1<row.refs.length && !parts[i+1]) i++;
+    if (first===i) slots.push(row.refs[i]);
+    else {
+      const group=row.refs.slice(first,i+1);
+      slots.push({start:group[0].start,end:group.at(-1).end,ref:Symbol(),group});
+    }
+  }
+  const match=referenced({...row,refs:slots});
+  return (observed,source)=>{
+    const hit=match(observed,source);
+    if (!hit) return null;
+    const refs=[];
+    for (const slot of hit.refs) {
+      const {group,start,end}=slot;
+      if (!group) { refs.push(slot); continue; }
+      if (Array.from(key(hit.text.slice(start,end))).length < group.length) return null;
+      for (const r of group) refs.push({...r,start,end,joined:true});
+    }
+    return {...hit,refs};
+  };
+}
+
+// Match bounded substitutions between fixed literals. Do not backtrack across
+// possible names or treat an all-variable message as a match for arbitrary UI.
+function referenced(row) {
+  const parts=[];
+  let prev=0;
+  for(const ref of row.refs){
+    parts.push(key(row.text.slice(prev,ref.start)));
+    prev=ref.end;
+  }
+  parts.push(key(row.text.slice(prev)));
+  if (parts.slice(1,-1).includes('')) return joinedReferences(row,parts);
+  return (observed,source)=>{
+    if(!observed.startsWith(parts[0])||!observed.endsWith(parts.at(-1))||!parts.some(Boolean))return null;
+    let at=parts[0].length;
+    const refs=[],values=new Map();
+    let text='',from=0,offsets;
+    for(const [i,{ref}] of row.refs.entries()){
+      const tail=parts[i+1];
+      const end=i===row.refs.length-1?observed.length-tail.length:tail?observed.indexOf(tail,at+1):-1;
+      if(end<=at||end-at>64)return null;
+      const value=observed.slice(at,end);
+      if(values.has(ref)&&values.get(ref)!==value)return null;
+      values.set(ref,value);
+      const slot=row.refs[i];
+      text+=row.text.slice(from,slot.start);
+      from=slot.end;
+      const start=text.length;
+      // Lookup ignores whitespace. Preserve internal spaces of observed
+      // names as well as authored line breaks outside the substitution.
+      if(source!==observed){
+        if(!offsets){
+          source=String(source).normalize('NFC');
+          offsets=[];
+          for(let j=0;j<source.length;j++)if(!/\s/u.test(source[j]))offsets.push(j);
+        }
+        text+=source.slice(offsets[at],offsets[end-1]+1);
+      }else text+=value;
+      refs.push({...slot,start,end:text.length});
+      at=end+tail.length;
+    }
+    function project(offset,right){
+      let delta=0;
+      for(const [i,slot] of row.refs.entries()){
+        if(offset<slot.start||(!right&&offset===slot.start))break;
+        delta=refs[i].end-slot.end;
+      }
+      return offset+delta;
+    }
+    return {...reproject(row,text+row.text.slice(from),project),refs};
   };
 }
 
@@ -71,6 +175,13 @@ class ScriptLineSync {
         if(isBody(row)||row.kind==='choice')this.hasScriptLines=true;
         if(row.official && simplified(row.langs)) this.officialById.set(row.id,row);
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
+        if (row.refs?.length) {
+          if (isBody(row) || row.kind==='template') {
+            const literals = fixedLength(row);
+            this.conditionals.push({match:referenced(row),position:start+row.index,literals});
+          }
+          continue;
+        }
         const forms = [row.text, ...Object.values(row.langs || {}), ...(row.aliases || [])];
         for (const text of new Set(forms.map(key).filter(Boolean))) {
           if (row.kind === 'comment') {
@@ -115,15 +226,27 @@ class ScriptLineSync {
     const next = candidates => candidates?.find(c => c.position >= this.position) || candidates?.[0];
     const literal = next(preferBody ? exact?.filter(c => isBody(c.row)) : exact);
     if (literal) return literal;
-    let first = null;
+    // A short template such as 「<name>」 can absorb an entire sentence.
+    // Prefer the most literal match, then the next occurrence in script order.
+    let first = null, ahead = null, nonBody = null, best = -1;
     for (const candidate of this.conditionals) {
-      const row = candidate.match(observed);
-      if (!row || (preferBody && !isBody(row))) continue;
+      const score = candidate.literals ?? Infinity;
+      if (score < best || (score === best && ahead)) continue;
+      const row = candidate.match(observed,text);
+      if (!row) continue;
       const hit = {row,position:candidate.position};
-      if (hit.position >= this.position) return hit;
-      first ||= hit;
+      if (preferBody && !isBody(row)) { nonBody ||= hit; continue; }
+      if (score > best) {
+        first = hit;
+        ahead = null;
+        best = score;
+      }
+      if (hit.position >= this.position) {
+        if (score === Infinity) return hit;
+        ahead = hit;
+      }
     }
-    return first || next(exact) || this.comments.get(observed) || null;
+    return ahead || first || next(exact) || nonBody || this.comments.get(observed) || null;
   }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
@@ -132,8 +255,41 @@ class ScriptLineSync {
   }
   observe(text, preferBody = false) {
     const hit = this.find(text, preferBody);
-    if (isBody(hit?.row)) this.partialAnchor = this.position = hit.position;
+    if (isBody(hit?.row)) {
+      this.partialAnchor = this.position = hit.position;
+      this.currentRow = hit.row;
+    }
     return hit?.row;
+  }
+  // A hook redraw and the next identical sentence have the same text. Keep
+  // the existing cursor for the reader, but do not claim that the text alone
+  // identified an actor or a particular recording. Likewise, either arm of
+  // an authored condition may print the same words after substitution.
+  *alternatives(row) {
+    if (!isBody(row) || this.currentRow !== row) return;
+    const start = this.position - row.index, observed = key(row.text);
+    for (const step of [-1, 1]) {
+      let adjacent = true;
+      for (let p = this.position + step; p >= start && p < this.rows.length; p += step) {
+        const other = this.rows[p];
+        if (other?.index !== p - start) break;
+        if (other.kind === 'speaker-name') continue;
+        if (!isBody(other)) break;
+        const branch = row.condition?.at != null && row.condition.at === other.condition?.at;
+        if (!adjacent && !branch) break;
+        let match;
+        if (other.refs?.length) {
+          // Adjacent substitutions can hide a repeat even when their
+          // expanded text is absent from the script. A broader wildcard
+          // already lost to the more specific match in find().
+          if (branch || row.refs?.length && fixedLength(other) === fixedLength(row))
+            match = referenced(other)(observed,row.text);
+        } else if (key(other.text) === observed) match = other;
+        if (match) yield match;
+        else if (branch) adjacent = false;
+        else break;
+      }
+    }
   }
   /* the choice group the script puts right after the current line, when `text` (a side copy of the page) holds every one of its
      option labels after that line's own text (ライムライト・レモネードジャム: 「…どちらとも、余裕はなさそうだけど……。陽見さん莉々子陽見さん莉々子」);
@@ -146,7 +302,7 @@ class ScriptLineSync {
     const unit = g => shown(g).map(o=>key(o.text)).join('');
     const only = groups.filter(g=>{const u=unit(g);return !!u && page.length%u.length===0 && page===u.repeat(page.length/u.length);});
     if (only.length && only.every(g=>unit(g)===unit(only[0]))) {const g=only.find(x=>x.after===this.position)||only[0];return {...g,options:shown(g)};}
-    const row = this.rows[this.position];
+    const row = this.currentRow || this.rows[this.position];
     if (!isBody(row)) return null;
     const after = groups.filter(g=>g.after===this.position);
     if (after.length !== 1) return null;
@@ -167,12 +323,18 @@ class ScriptLineSync {
     const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
     const current=matches.find(g=>g.after===this.position);
     if(!current){
-      const partial=this.groups.filter(g=>g.partial && g.after===this.partialAnchor && g.options.some(o=>keys.some(k=>has(o,k))));
+      const expand=(option,i)=>option.refs?.length&&referenced(option)(keys[i],options[i]);
+      const partial=this.groups.filter(g=>g.partial && g.after===this.partialAnchor &&
+        g.options.some(o=>keys.some((k,i)=>o.refs?.length?expand(o,i):has(o,k))));
       if(partial.length===1){
         const known=partial[0].options.slice();
         return {...partial[0],options:options.map((text,i)=>{
-          const match=known.findIndex(option=>has(option,keys[i]));
-          return match===-1?{text,observedOnly:true}:known.splice(match,1)[0];
+          const match=known.findIndex(option=>!option.refs?.length&&has(option,keys[i]));
+          if(match!==-1)return known.splice(match,1)[0];
+          const hits=known.map((option,index)=>({index,result:expand(option,i)})).filter(h=>h.result);
+          if(hits.length!==1)return {text,observedOnly:true};
+          known.splice(hits[0].index,1);
+          return hits[0].result;
         })};
       }
       if(partial.length)return null;
@@ -191,4 +353,90 @@ class ScriptLineSync {
     return {...group,options:group.options.filter(o=>!o.conditional || observe(o))};
   }
 }
-module.exports = {ScriptLineSync,isBody,accepts};
+// Literal ranges cannot include an expansion at either edge. A slot can
+// also be the entire colored or emphasized range. Add only its own styles
+// to the reader projection, never to the model or the live paint data.
+function referenceStyles(fields) {
+  const {refs} = fields;
+  const additions = {colors:[],effects:[]};
+  function add(key,span) {
+    const spans = Array.isArray(fields[key]) ? fields[key] : [];
+    const covers = s => s.start<=span.start && s.end>=span.end &&
+      s.color===span.color && s.type===span.type && s.value===span.value;
+    if (!spans.some(covers) && !additions[key].some(covers)) additions[key].push(span);
+  }
+  for (let i=0;i<refs.length;i++) {
+    const first = i, {start,end} = refs[i];
+    if (!(end>start)) continue;
+    // Adjacent variables have a known combined extent but no known split.
+    // Only formatting shared by every part applies to the full name.
+    if (refs[i].joined) {
+      while (refs[i+1]?.joined && refs[i+1].start===start && refs[i+1].end===end) i++;
+    }
+    const styles = refs.slice(first,i+1).map(r=>{
+      const list = r.effects || [];
+      return r.color ? [...list,{type:'color',value:r.color}] : list;
+    });
+    for (const {type,value} of styles[0]) {
+      if (!styles.every(list=>list.some(s=>s.type===type && s.value===value))) continue;
+      if (type==='color') add('colors',{start,end,color:value});
+      else add('effects',{start,end,type,value});
+    }
+  }
+  for (const key of ['colors','effects']) {
+    if (!additions[key].length) continue;
+    const spans = Array.isArray(fields[key]) ? fields[key] : [];
+    fields[key] = [...spans,...additions[key]].sort((a,b)=>a.start-b.start);
+  }
+}
+// Materialize missing facts only for the selected record. Keep the cached model
+// sparse and never feed the unknown sentinel into the legacy rendering fields.
+function scriptFields(row,gameRead,sync) {
+  if (!row) return null;
+  const fields = {};
+  for (const key of ['id','text','kind','speaker','speakerId','speakerColor','speakerRef','speakerDefault','voice','voiceOwner','voiceTracks',
+    'colors','color','effects','ruby','readings','layout','window','page','pageControl',
+    'target','targetKind','choiceGroup','conditional','condition','enabledWhen','setExpression','returnTarget',
+    'command','lineId','messageSerial',
+    'read','backlog','refs','face','mode','role','selection']) fields[key] = row[key] ?? 'unknown';
+  if (row.speakerTemplate) fields.speakerTemplate = row.speakerTemplate;
+  if (row.targetTemplate) fields.targetTemplate = row.targetTemplate;
+  if (row.styleDefaults) fields.styleDefaults = row.styleDefaults;
+  if (row.recollectionId) fields.recollectionId = row.recollectionId;
+  // A reset value is not evidence of the player's choice. Only the observed
+  // expansion of this exact speaker slot can supply a missing display name.
+  if (row.refs?.length) {
+    fields.refs = row.refs.map(r => !r.joined && r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
+    if (fields.refs.some(r=>r.color || r.effects?.length)) referenceStyles(fields);
+    const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
+    if (!row.speaker && !row.speakerTemplate && observed) fields.speaker = observed.value;
+    // Composite nameplates can contain literal suffixes and repeated slots.
+    // Only resolve them from the very same line, never from a previous save.
+    if (!row.speaker && row.speakerTemplate) {
+      const used = new Map(fields.refs.filter(r => r.value).map(r => [r.ref,r.value]));
+      const {text,refs} = row.speakerTemplate;
+      if (refs.every(r => used.has(r.ref))) {
+        let name = text;
+        for (const r of refs.slice().reverse()) name = name.slice(0,r.start)+used.get(r.ref)+name.slice(r.end);
+        fields.speaker = name;
+      }
+    }
+  }
+  if (typeof gameRead === 'boolean') fields.read = gameRead;
+  if (typeof row.target === 'string' && row.target && !row.targetKind) fields.targetKind = 'label';
+  fields.size = row.size ?? row.layout?.size ?? 'unknown';
+  fields.align = row.align ?? row.layout?.align ?? 'unknown';
+  fields.hiddenName = row.hiddenName ?? (typeof fields.speaker === 'string' && fields.speaker && fields.speaker !== 'unknown'
+    ? /^[?？]+$/u.test(fields.speaker.trim()) : 'unknown');
+  const controls = [...(row.controls || [])];
+  for (const m of (row.text || '').matchAll(/\n/g)) controls.push({at:m.index,type:'break'});
+  fields.controls = controls.length ? controls.sort((a,b)=>a.at-b.at) : 'unknown';
+  for (const other of sync?.alternatives?.(row) || []) {
+    const alternative = scriptFields(other,gameRead);
+    for (const key of Object.keys(fields)) {
+      if (key !== 'text' && !isDeepStrictEqual(fields[key],alternative[key])) fields[key] = 'unknown';
+    }
+  }
+  return fields;
+}
+module.exports = {ScriptLineSync,isBody,accepts,scriptFields};

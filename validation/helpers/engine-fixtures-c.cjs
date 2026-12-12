@@ -66,7 +66,13 @@ const tform=gameKey=>Buffer.concat([Buffer.from('TPF0','latin1'),pstr('TForm1'),
 const lit=(s,pool)=>{if(pool&&pool.has(s))return Buffer.concat([u32(0x80000000),i32(pool.get(s))]);return Buffer.concat([u32(s.length),Buffer.from(s,'utf16le')]);};
 /* ops: ['s', text] Load String, ['i', n] Load Integer, ['call', name, argc] */
 function csx(ops,{pooled=[]}={}){const pool=new Map(pooled.map((s,i)=>[s,i]));const code=[];
- for(const o of ops){if(o[0]==='s')code.push(Buffer.from([2,0,6]),lit(o[1],pool));else if(o[0]==='i')code.push(Buffer.from([2,0,4]),u32(o[1]));else code.push(Buffer.from([8,5]),i32(o[2]),lit(o[1],pool));code.push(Buffer.from([1]));}
+ for(const o of ops){
+  if(o[0]==='s')code.push(Buffer.from([2,0,6]),lit(o[1],pool));
+  else if(o[0]==='i')code.push(Buffer.from([2,0,4]),u32(o[1]));
+  // Free pops the call's return value. The preceding loads must stay on
+  // the evaluation stack until the call consumes its arguments.
+  else code.push(Buffer.from([8,5]),i32(o[2]),lit(o[1],pool),Buffer.from([1]));
+ }
  const img=Buffer.concat(code),cs=Buffer.concat([i32(pooled.length),...pooled.flatMap(s=>[i32(s.length),Buffer.from(s,'utf16le'),i32(0)])]);
  const rec=(id,d)=>Buffer.concat([Buffer.from(id,'latin1'),u64(d.length),d]);
  const head=Buffer.alloc(0x40);head.write('Entis\x1a',0,'latin1');head.writeUInt32LE(0x02000100,8);head.write('Cotopha Image file',0x10,'latin1');

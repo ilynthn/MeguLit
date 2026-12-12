@@ -65,6 +65,7 @@ function readEntry(file,kind,e){const b=kit.readAt(file,e.offset,e.size);
 /* operand widths per opcode: 'z' a C string, numbers fixed bytes */
 const t=entries=>new Map(entries.map(([op,e])=>[op,e]));
 const COMMON=[[0x0a,'z'],[0x0b,'z'],[0x14,4],[0x15,4],[0x16,4],[0x17,0],[0x18,0],[0x19,4],[0x1a,4],[0x32,4],[0x33,'z'],...[0x34,0x35,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x42,0x43,0xfa,0xfb,0xfc,0xfd,0xfe,0xff].map(o=>[o,0])];
+const {ai6Scene,messageSerial}=require('./ai6-rows.cjs');
 const TABLES={
  silky:t([[0x00,0],[0x01,4],[0x02,0],[0x03,0],[0x04,0],[0x05,0],[0x06,0],[0x0c,0],[0x0d,0],[0x0e,0],[0x0f,0],[0x10,1],[0x11,0],[0x1b,4],[0x1c,1],[0x36,1],...COMMON]),
  ai6v1:t([...[0,1,2,3,4,5,6,7,8,9,0x0c,0x0d,0x0e,0x0f,0x11,0x12,0x13].map(o=>[o,0]),[0x10,1],[0x1b,1],[0x1d,0],[0x36,1],...COMMON]),
@@ -73,10 +74,34 @@ const TABLES={
 function starts(b){const out=[];if(b.length<8)return out;const n1=b.readUInt32LE(0),n2=b.readUInt32LE(4);
  if(n1<100000&&n2<100000&&8+4*(n1+n2)<=b.length)out.push({at:8+4*(n1+n2),hdr:'silky'});if(n1<100000&&4+4*n1<=b.length)out.push({at:4+4*n1,hdr:'ai6'});return out;}
 /* the version whose table walks the code to its end (a table that stops early on an unknown opcode is the wrong one) */
-function walk(b){let best=null;
+function walk(b,strict=false){let best=null;
  for(const s of starts(b))for(const [name,table] of Object.entries(TABLES)){if(s.hdr==='silky'&&name!=='silky'||s.hdr==='ai6'&&name==='silky')continue;
-  const strs=[];const end=kit.opcodeWalk(b,op=>{const e=table.get(op);return e===undefined?undefined:[e];},(op,s2)=>{for(const x of s2)strs.push({op,bytes:x});},{opWidth:1,start:s.at});
-  const score=end>=b.length?2:end/b.length;if(!best||score>best.score)best={score,name,strs};}
+  if(strict){
+   // An AI6 first offset of zero can look like the second Silky count.
+   // Header offsets are relative to the code, never decoded text bytes.
+   let valid=true;
+   for(let i=s.hdr==='silky'?8:4;i<s.at;i+=4)if(b.readUInt32LE(i)>b.length-s.at){valid=false;break;}
+   if(!valid)continue;
+  }
+  const strs=[],actions=[];
+  let complete=s.at;
+  const end=kit.opcodeWalk(b,op=>{const e=table.get(op);return e===undefined?undefined:[e];},(op,s2)=>{
+   // opcodeWalk also returns the buffer length on a truncated operand.
+   // Only an emitted instruction can advance the verified boundary.
+   if(strict){
+    const at=complete;
+    complete+=1+(s2.length?s2[0].length+1:table.get(op));
+    actions.push({op,at,end:complete});
+   }
+   for(const x of s2)strs.push({op,bytes:x});
+  },{opWidth:1,start:s.at});
+  if(strict&&(complete!==b.length||!strs.some(x=>x.op===0x0a||x.op===0x0b)&&
+     !(s.hdr==='ai6'&&actions.some(a=>a.op===0x1a)&&strs.length)))continue;
+  const score=end>=b.length?2:end/b.length;
+  // In a tie prefer an opcode and message table that agree with one
+  // another. Keep the physical indexer's version priority unchanged.
+  const verified=strict&&actions.some(a=>messageSerial(b,a,s.at,s.hdr==='silky')!=null);
+  if(!best||score>best.score||verified&&!best.verified)best={score,name,strs,...(strict&&{actions,verified})};}
  return best&&best.score===2?best:null;}
 /* Silky's packed hiragana: a byte below 0x81 stands for the two-byte Shift-JIS code 0x829E + byte */
 function unpackHiragana(b){const out=[];for(let i=0;i<b.length;i++){const c=b[i];if(c<0x81){const code=(c+0x829e)&0xffff;out.push(code>>8,code&255);}else{out.push(c);if(i+1<b.length)out.push(b[++i]);}}return Buffer.from(out);}
@@ -86,29 +111,86 @@ const AI5={
  1:{0:'',1:'S',2:'S',3:'HCG',4:'BCG',5:'CCG',6:'CBCG',7:'CBCG',8:'CFCG',9:'CBCG',0x0a:'CBCG',0x0b:'CI',0x0c:'I',0x0d:'CV',0x0e:'V',0x0f:'V',0x10:'VI',0x11:'V',0x12:'V',0x13:'B',0x14:'CI',0x15:'',0x16:'BCG'}};
 AI5[2]={...AI5[1],0x15:'CG',0x17:'I',0x18:'',0x1b:'CG',0x1c:'CI',0x1d:'CG',0x1f:'I'};
 const AI5_STRUCT={0x80:1,0xa0:1,0xc0:1,0xf5:1,0xf6:1,0xf7:1,0xf8:1,0xf1:2,0xf3:2,0xf2:4};
-function ai5Walk(b,version){let p;if(version===0){if(b.length<2)return null;p=b.readUInt16LE(0);if(p<2||p>b.length)return null;}else if(version===1)p=0;else{if(b.length<4)return null;const n=b.readUInt32LE(0);if(n>100000||4+4*n>b.length)return null;p=4+4*n;}
+function ai5Walk(b,version,actions){let p;if(version===0){if(b.length<2)return null;p=b.readUInt16LE(0);if(p<2||p>b.length)return null;}else if(version===1)p=0;else{if(b.length<4)return null;const n=b.readUInt32LE(0);if(n>100000||4+4*n>b.length)return null;p=4+4*n;}
  const T=AI5[version],out=[],need=k=>{if(p+k>b.length)throw 0;};
  const C=()=>{for(;;){need(1);const c=b[p++];if(c===0xff)return;const w=AI5_STRUCT[c];if(w){need(w);p+=w;}}};
  const S=()=>{const z=b.indexOf(0,p);if(z<0)throw 0;const s=b.subarray(p,z);p=z+1;return s;};
- try{while(p<b.length){const op=b[p++],e=T[op];if(e===undefined)return null;let text=null;
+ try{while(p<b.length){const at=p,op=b[p++],e=T[op];if(e===undefined)return null;let text=null;
   for(const c of e){if(c==='B'){need(1);p+=1;}else if(c==='H'){need(2);p+=2;}else if(c==='I'){need(4);p+=4;}else if(c==='S'){const s=S();if(op===1||op===2)text=s;}else if(c==='C')C();
    else if(c==='V'){for(;;){need(1);const d=b[p++];if(d===0)break;if(d===1)S();else if(d===2)C();else return null;}}
    else if(c==='G'){for(;;){need(1);if(!b[p++])break;C();}}
    else if(c==='F'){need(1);if(!b[p])p++;}}
+  actions?.push({op,at,end:p});
   if(text&&text.length)out.push({op,bytes:text});}}catch{return null;}
  return p===b.length?out:null;}
 /* drop the EB A1-EB AF markers of a Shift-JIS string */
 function ai5Markers(y){const o=[];for(let i=0;i<y.length;i++){const c=y[i];if(c===0xeb&&y[i+1]>=0xa1&&y[i+1]<=0xaf){i++;continue;}o.push(c);if((c>=0x81&&c<=0x9f||c>=0xe0&&c<=0xfc)&&i+1<y.length)o.push(y[++i]);}return Buffer.from(o);}
-function ai5Parse(b){for(const v of [2,0,1]){const w=ai5Walk(b,v);if(!w||!w.length)continue;
-  const bytes=w.map(x=>ai5Markers(x.bytes)),enc=kit.codepage(Buffer.concat(bytes.filter(x=>x.some(c=>c>=0x80)).slice(0,4000))),dec=new TextDecoder(enc),lines=[],anchors=[];
-  for(const y of bytes){if(!y.some(c=>c>=0x80)){anchors.push(y.toString('latin1'));continue;}const t=kit.trimBoth(dec.decode(y));if(t)lines.push(t);}
-  return {lines,anchors,version:v};}
- return null;}
+function ai5Strings(b,semantic=false){
+ for(const version of [2,0,1]){
+  const actions=semantic?[]:undefined,raw=ai5Walk(b,version,actions);
+  if(raw?.length)return {version,raw,...(actions&&{actions}),text:raw.map(x=>({...x,bytes:ai5Markers(x.bytes)}))};
+ }
+ return null;
+}
+function ai5Parse(b){
+ const script=ai5Strings(b);
+ if(!script)return null;
+ const {version,text}=script,dec=kit.decoder(text.map(x=>x.bytes)),lines=[],anchors=[];
+ for(const {bytes:y} of text){if(!y.some(c=>c>=0x80)){anchors.push(y.toString('latin1'));continue;}const t=kit.trimBoth(dec.decode(y));if(t)lines.push(t);}
+ return {lines,anchors,version};
+}
+function mesStrings(w){
+ return w.strs.map(x=>({...x,bytes:w.name==='silky'&&x.op===0x0a?unpackHiragana(x.bytes):x.bytes}));
+}
 function parse(buf){const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),w=walk(b);
  if(!w){const a=ai5Parse(b);return a?{lines:a.lines,anchors:a.anchors}:{lines:kit.decodeRuns(b),anchors:[]};}/* AI5WIN, then unknown versions: the generic scan */
- const strs=w.strs.map(x=>({...x,bytes:w.name==='silky'&&x.op===0x0a?unpackHiragana(x.bytes):x.bytes})),dec=kit.decoder(strs.map(x=>x.bytes)),lines=[],anchors=[];
+ const strs=mesStrings(w),dec=kit.decoder(strs.map(x=>x.bytes)),lines=[],anchors=[];
  for(const x of strs){if(!x.bytes.length)continue;if(!x.bytes.some(c=>c>=0x80)){anchors.push(x.bytes.toString('latin1'));continue;}const s=kit.trimBoth(dec.decode(x.bytes));if(s)lines.push(s);}
  return {lines,anchors};}
+
+function mesScene(b,name){
+ const {add}=require('./semantic-rows.cjs'),model={name,records:[],choices:[]};
+ const w=walk(b,true),script=w?{raw:w.strs,text:mesStrings(w),actions:w.actions}:ai5Strings(b,true);
+ if(!script)return null;
+ const {raw,text,actions}=script,display=new Map();
+ // The later AI6 encoding gives STLOC_VAR and MUL an extra byte.
+ // Restrict field semantics to streams compatible with the older VM.
+ if(w&&w.name!=='silky'&&!actions.some(a=>(a.op===0x10||a.op===0x36)&&a.end!==a.at+1)){
+  return ai6Scene(b,name,actions,raw);
+ }
+ for(let i=0;i<raw.length;i++){
+  if(w&&raw[i].op!==0x0a&&raw[i].op!==0x0b)continue;
+  display.set(raw[i].bytes.byteOffset-b.byteOffset-1,text[i].bytes);
+ }
+ const dec=kit.decoder([...display.values()]);
+ if(!w&&script.version>0){
+  const decoded=new Map([...display].map(([pos,bytes])=>[pos,kit.trimBoth(dec.decode(bytes))]));
+  return require('./ai5-rows.cjs').ai5Scene(b,model,actions,script.version,decoded);
+ }
+ // Silky TO_NEW_STRING and AI6 ESCAPE only join on a literal zero.
+ // AI5 v0 has its own control grammar. Leave its strings separate.
+ const newline=w?.name==='silky'?0x1c:w?0x1b:null;
+ let line,join=false;
+ function flush(){
+  if(line)add(model,line.pos,'unknown','',{text:line.text.trimEnd(),role:'body',
+   ...(line.messageSerial!=null&&{messageSerial:line.messageSerial})});
+  line=undefined;join=false;
+ }
+ for(let i=0;i<actions.length;i++){
+  const {op,at}=actions[i],bytes=display.get(at);
+  if(bytes){
+   if(!join)flush();
+   const value=kit.trimBoth(dec.decode(bytes));
+   if(!value)continue;
+   line??={pos:at,text:'',messageSerial:w&&messageSerial(b,actions[i-1],actions[0].at,w.name==='silky')};
+   line.text+=value;join=false;
+  }else if(op===newline&&b[at+1]===0&&line){
+   line.text+='\n';join=true;
+  }else flush();
+ }
+ flush();
+ return model;
+}
 
 /* ---- engine ----------------------------------------------------------------------------------------------------- */
 const MES=/\.mes$/i;
@@ -121,4 +203,4 @@ function archiveEntries(file){const a=listAny(file);if(!a)return null;const out=
  for(const e of a.list)if(MES.test(e.name))out.push({name:path.posix.basename(e.name.replace(/\\/g,'/')),read:()=>readEntry(file,a.kind,e)});
  return out.length?out:null;}
 const engine={id:'silky',hint:'mes.arc（*.mes）',scenes,archiveEntries,archives:scenes,sources:dir=>[...archives(dir),...kit.files(dir,{name:MES,subs:['','mes'],max:20000})],parse,test:n=>MES.test(n)};
-module.exports={engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,AI5};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,mesScene),engine,parse,listAny,readEntry,walk,unpackHiragana,TABLES,ai5Walk,ai5Parse,ai5DatList,AI5};

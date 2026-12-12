@@ -85,28 +85,33 @@ function messageRun(c,p,utf8){const out=[];const s=p;
   out.push(x);p++;}
  const buf=Buffer.from(out);return [utf8?buf.toString('utf8'):buf,p,p-s];}
 /* walk one SCO page: events {text:Buffer|string, kind:'text'|'choice'} and {br} / {page} markers, in code order */
-function walk(sco,{ain=null,utf8=null}={}){const c=sco,hdr=c.readUInt32LE(4),end=Math.min(c.length,c.readUInt32LE(8)||c.length),ev=[];let p=hdr,menu=false,bad=0;
+// With offsets, only trust a contiguous walk from the header. Legacy indexing
+// can still resynchronise after data or an unsupported command.
+function walk(sco,{ain=null,utf8=null}={},offsets){const c=sco,hdr=c.readUInt32LE(4),end=Math.min(c.length,c.readUInt32LE(8)||c.length),ev=[];let p=hdr,menu=false,bad=0,top;
+ if(offsets&&(hdr<16||hdr>end||end!==c.readUInt32LE(8)))return null;
  if(utf8===null)utf8=c.toString('latin1',hdr,hdr+4)==='ZU\x41\x7f';if(c.toString('latin1',hdr,hdr+4)==='ZU\x41\x7f')p+=4;
- const say=(t,kind)=>ev.push({text:t,kind:menu?'choice':kind});
- while(p<end){const top=p,b=c[p];
+ const say=(t,kind)=>ev.push({text:t,kind:menu?'choice':kind,...(offsets&&{at:top})});
+ while(p<end){top=p;const b=c[p];offsets?.add(top);
   try{
-   if(b===0x20||b>0x80){const [t,q]=messageRun(c,p,utf8);p=q;if(c[p]===0){p++;continue;}if(t.length)say(t,'text');continue;}
-   if(b===0){p++;continue;}
+   if(b===0x20||b>0x80){const [t,q]=messageRun(c,p,utf8);p=q;if(c[p]===0){offsets?.delete(top);p++;continue;}if(t.length)say(t,'text');continue;}
+   if(b===0){offsets?.delete(top);p++;continue;}
    const [cmd,len]=command(c,p);p+=len;
+   if(offsets&&menu&&(cmd===0x40||cmd===0x41||cmd===0x5d))return null;
    switch(cmd){
     case 0x21:case 0x10:case 0x11:case 0x12:case 0x13:case 0x14:case 0x15:case 0x16:case 0x17:p=cali(c,p,true);p=cali(c,p);break;
     case 0x7b:p=cali(c,p);p+=4;break;
-    case 0x40:case 0x5c:case 0x3e:p+=4;break;
+    case 0x40:case 0x5c:case 0x3e:if(offsets&&cmd===0x40)ev.push({page:true});p+=4;break;
     case 0x26:case 0x25:p=cali(c,p);break;
     case 0x3c:if(c[p]!==0||c[p+1]!==0x3c||c[p+2]!==1)throw Error('SCO_FOR');p+=7;p=cali(c,p);p=cali(c,p);p=cali(c,p);p=cali(c,p);break;
-    case 0x5d:ev.push({page:true});break;
-    case 0x24:menu=!menu;ev.push({page:true});if(menu){p+=4;/* inline item: $label text$ */const [t,q]=messageRun(c,p,utf8);if(c[q]===0x24){if(t.length)say(t,'choice');p=q+1;menu=false;ev.push({page:true});}}break;
+    case 0x5d:ev.push(offsets?{page:true,select:true}:{page:true});break;
+    case 0x24:menu=!menu;ev.push(offsets&&menu?{page:true,at:top,target:c.readUInt32LE(p)}:{page:true});
+     if(menu){p+=4;/* inline item: $label text$ */const [t,q]=messageRun(c,p,utf8);if(c[q]===0x24){if(t.length)say(t,'choice');p=q+1;menu=false;ev.push({page:true});}}break;
     case 0x23:p+=4;p=cali(c,p);break;
     case 0x7e:{const pg=c.readUInt16LE(p);p+=2;if(pg===0||pg===0xffff)p=cali(c,p);else p+=4;break;}
-    case 0x41:ev.push({page:true});break;
+    case 0x41:ev.push(offsets?{page:true,wait:true}:{page:true});break;
     case 0x52:ev.push({br:true});break;
     case MSG:{const e=c.indexOf(0,p);if(e<0)throw Error('SCO_STR');const t=c.subarray(p,e);p=e+1;if(t.length)say(utf8?t.toString('utf8'):t,'text');break;}
-    case AIN_MSG:{const id=c.readUInt32LE(p);p+=4;const m=ain?.messages?.[id];if(m&&m.length)say(m,'text');break;}
+    case AIN_MSG:{const id=c.readUInt32LE(p);p+=4;const m=ain?.messages?.[id];if(offsets&&!m)return null;if(m&&m.length)say(offsets&&utf8?m.toString('utf8'):m,'text');break;}
     case AIN_H:case AIN_HH:p+=4;p=args(c,p,'ne');break;
     case AIN_X:p+=4;p=args(c,p,'e');break;
     case DLL:{const di=c.readUInt32LE(p),fi=c.readUInt32LE(p+4);p+=8;const types=ain?.dlls?.[di]?.[fi];if(!types)throw Error('SCO_DLL');
@@ -115,7 +120,8 @@ function walk(sco,{ain=null,utf8=null}={}){const c=sco,hdr=c.readUInt32LE(4),end
     case SX:{p++;const s=CMDS[SX].sub[c[p++]];if(s===undefined)throw Error('SCO_SUB');p=args(c,p,s);break;}
     default:{const sig=CMDS[cmd];if(sig===undefined)throw Error('SCO_CMD');if(typeof sig==='string')p=args(c,p,sig);else{const s=sig.sub[c[p++]];if(s===undefined)throw Error('SCO_SUB');p=args(c,p,s);}}}
    if(p>end)break;
-  }catch{/* data in the code area or a command this table lacks: resync one byte on */p=top+1;if(++bad>4096)break;}}
+  }catch{/* data in the code area or a command this table lacks: resync one byte on */if(offsets)return null;p=top+1;if(++bad>4096)break;}}
+ if(offsets&&(p!==end||menu))return null;
  return ev;}
 /* events -> lines: a shown page (text up to A or a menu boundary) is one line; R is a line break inside it */
 function scoLines(sco,opts){const ev=walk(sco,opts),lines=[];let cur=[],kind='text';const dec=kit.SJIS;
@@ -151,16 +157,51 @@ function readAarEntry(file,e){if(e.type===2)return null;const b=kit.readAt(file,
 /* ---- engine: scenes are the SCO pages of the scenario ALDs (and loose SCO files) ------------------------------------- */
 const SCEN=/s[a-z]\.ald$/i;
 const ainMemo=new Map();
-function ain39(dir){if(ainMemo.has(dir))return ainMemo.get(dir);let a=null;for(const n of kit.names(dir))if(/\.ain$/i.test(n)){const h=kit.head(path.join(dir,n),4).toString('latin1');if(h==='AINI'||h==='AIN2'){try{a=readAin39(fs.readFileSync(path.join(dir,n)));}catch{}break;}}
- ainMemo.set(dir,a);return a;}
+function ain39(dir,fresh){if(!fresh&&ainMemo.has(dir))return ainMemo.get(dir);let a=null;for(const n of kit.names(dir))if(/\.ain$/i.test(n)){const h=kit.head(path.join(dir,n),4).toString('latin1');if(h==='AINI'||h==='AIN2'){try{a=readAin39(fs.readFileSync(path.join(dir,n)));}catch{}break;}}
+ if(!fresh)ainMemo.set(dir,a);return a;}
 let lastOpts={};
-function scenes(dir){const out=new Map(),ain=ain39(dir);const opts={ain,utf8:null};lastOpts=opts;
+function scenes(dir){return pages(dir,false);}
+function pages(dir,semantic){const out=new Map(),ain=ain39(dir,semantic);const opts={ain,utf8:null};if(!semantic)lastOpts=opts;
  for(const f of kit.files(dir,{name:/\.ald$/i,max:64})){if(!SCEN.test(f))continue;let l;try{l=listAld(f);}catch{l=null;}
   for(const e of l||[]){const name=e.name||('page'+e.link+'.sco');out.set(name.toLowerCase(),{name,read:()=>{const b=kit.readAt(f,e.offset,e.size);b.ain=opts;return b;},link:e.link});}}
  for(const f of kit.files(dir,{name:/\.sco$/i,subs:['','sco','SCO'],max:4000})){const name=path.basename(f);out.set(name.toLowerCase(),{name,read:()=>{const b=fs.readFileSync(f);b.ain=opts;return b;}});}
  /* System 3.9 without an SA archive in reach: the message table alone, in id order */
- if(!out.size&&ain?.messages?.length)out.set('system39.ain',{name:'System39.ain',read:()=>{const b=Buffer.from('MSGI');b.ain={ain,utf8:false};return b;}});
+ if(!semantic&&!out.size&&ain?.messages?.length)out.set('system39.ain',{name:'System39.ain',read:()=>{const b=Buffer.from('MSGI');b.ain={ain,utf8:false};return b;}});
  return [...out.values()].sort((a,b)=>(a.link??1e9)-(b.link??1e9)||a.name.localeCompare(b.name));}
+function semanticScenes(dir){
+ const {scenario}=require('./scenario-events.cjs'),scenes=[];
+ for(const page of pages(dir,true)){
+  const buf=page.read(),offsets=new Set();
+  const events=isSco(buf)&&walk(buf,buf.ain,offsets);
+  if(!events)continue;
+  const sc=scenario(page.name,'byte');
+  let at,text='',item=null,menuAt,options=[];
+  function flush(wait){
+   const value=text.trim();
+   if(value){
+    if(item)options.push({text:value,...(offsets.has(item.target)&&{target:item.target})});
+    // R is just a line break, including when the first line resembles a name.
+    else sc.message(at,value,'',null,{kind:'unknown',role:'body',...(wait&&{controls:[{at:value.length,type:'wait'}]})});
+   }
+   text='';item=null;
+  }
+  for(const e of events){
+   if(e.page){
+    flush(e.wait);
+    if(e.target!=null){item=e;if(!options.length)menuAt=e.at;}
+    if(e.select){sc.select(menuAt,options);options=[];}
+   }else if(e.br){if(text)text+='\n';}
+   else{
+    if(!text)at=e.at;
+    text+=typeof e.text==='string'?e.text:kit.SJIS.decode(e.text);
+   }
+  }
+  flush();
+  const {model}=sc.result();
+  if(model.records.length)scenes.push(model);
+ }
+ return scenes;
+}
 function parse(buf){try{const b=Buffer.isBuffer(buf)?buf:Buffer.from(buf),opts=buf.ain||lastOpts;
  if(isSco(b))return {lines:scoLines(b,opts),anchors:[]};
  if(b.toString('latin1',0,4)==='MSGI'&&opts.ain){const lines=[];for(const m of opts.ain.messages||[]){const t=kit.trimBoth(kit.SJIS.decode(m));if(t&&!kit.ascii(t))lines.push(t);}return {lines,anchors:[]};}
@@ -170,4 +211,4 @@ function sources(dir){return [...kit.files(dir,{name:/\.ald$/i}).filter(f=>SCEN.
 const engine={id:'alicesoft',hint:'*SA.ALD / System39.ain',scenes,archives:scenes,sources,parse,test:n=>/\.sco$/i.test(n)};
 /* a System4 folder: its script is the .ain (original-text.cjs), its .afa / .ald archives are CG and sound only */
 function system4(dir){return kit.names(dir).some(n=>/\.ain$/i.test(n)&&!['AINI','AIN2'].includes(kit.head(path.join(dir,n),4).toString('latin1')));}
-module.exports={engine,parse,listAld,listAfa,listAar,readAarEntry,readAin39,walk,scoLines,cali,system4,messageRun};
+module.exports={engine,parse,listAld,listAfa,listAar,readAarEntry,readAin39,walk,scoLines,cali,system4,messageRun,semanticSources:sources,semanticScenes};

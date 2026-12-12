@@ -39,14 +39,31 @@ function archiveKey(file,scripts){const st=require('node:fs').statSync(file),id=
 function read(file,e){const scripts=scriptsOf(file)||[e];const K=archiveKey(file,scripts);if(K===null)return Buffer.alloc(0);return tryInflate(unxor(kit.readAt(file,e.offset,e.size),(e.lo^K)>>>0))||Buffer.alloc(0);}
 
 const MSG=/^(?:【(.+?)(?:,\w+)*】)?(?:「(.+?)」?|(（(?:.+?)）?))$/;
-function message(s,out){const m=MSG.exec(s);if(!m){out.push(s);return;}if(m[1])out.push(m[1]);out.push(m[2]??m[3]);}
-function parse(buf){const text=kit.decodeText(buf),raw=[],anchors=[];
- for(const line of text.split(/\r?\n/)){if(!line.trim()||line[0]==='*'){if(line[0]==='*')anchors.push(line.trim());continue;}
-  if(line.charCodeAt(0)>0xff){message(line,raw);continue;}
-  if(/^SELECT /.test(line)){if(/^SELECT\s+(?:"[^",]+,\*\w+"[,\s]*)+$/.test(line))for(const m of line.matchAll(/"([^",]+),\*\w+"/g))raw.push(m[1]);anchors.push(line.replace(/"[^",]+,(\*\w+)"/g,'$1'));continue;}
-  if(/^(CS|MS\.HS) /.test(line)){const m=/^[A-Z0-9.]+\s+((?:(?:"[^"]+"|[^,\s]+)[,\s]*)+)$/.exec(line);if(m)for(const a of m[1].matchAll(/"([^"]+)"|([^,\s"]+)/g)){const v=a[1]??a[2];if(/[぀-ヿ一-鿿]/.test(v))message(v,raw);}anchors.push(line.split(/\s/)[0]);continue;}
+function message(s,out,scene,pos){
+ const m=MSG.exec(s);
+ if(scene)scene.message(pos,kit.trimBoth((m?m[2]??m[3]:s).replace(/\[n\]/g,'\n')),m?.[1]||'');
+ if(!m){out.push(s);return;}if(m[1])out.push(m[1]);out.push(m[2]??m[3]);}
+function readInstructions(buf,scene){const text=kit.decodeText(buf),raw=[],anchors=[];
+ for(const [pos,line] of text.split(/\r?\n/).entries()){if(!line.trim()||line[0]==='*'){if(line[0]==='*')anchors.push(line.trim());continue;}
+  if(line.charCodeAt(0)>0xff){message(line,raw,scene,pos);continue;}
+  if(/^SELECT /.test(line)){
+   const options=[];
+   if(/^SELECT\s+(?:"[^",]+,\*\w+"[,\s]*)+$/.test(line)){
+    for(const m of line.matchAll(/"([^",]+),(\*\w+)"/g)){
+     raw.push(m[1]);options.push({text:m[1],target:m[2]});
+    }
+   }
+   scene?.select(pos,options);
+   anchors.push(line.replace(/"[^",]+,(\*\w+)"/g,'$1'));continue;}
+  if(/^(CS|MS\.HS) /.test(line)){const m=/^[A-Z0-9.]+\s+((?:(?:"[^"]+"|[^,\s]+)[,\s]*)+)$/.exec(line);if(m)for(const a of m[1].matchAll(/"([^"]+)"|([^,\s"]+)/g)){const v=a[1]??a[2];if(/[぀-ヿ一-鿿]/.test(v))message(v,raw,scene,pos+'.'+a.index);}anchors.push(line.split(/\s/)[0]);continue;}
   anchors.push(line.trim());}
  const lines=raw.map(s=>kit.trimBoth(s.replace(/\[n\]/g,'\n'))).filter(Boolean);return {lines,anchors};}
+const parse=buf=>readInstructions(buf);
+function semanticScript(buf,name){
+ const scene=require('./scenario-events.cjs').scenario(name);
+ readInstructions(buf,scene);
+ return scene.result().model;
+}
 const engine=kit.engine({id:'whale',hint:'*.dat（Whale，剧本 zlib + 异或）',archives:{name:/\.dat$/i,list:scriptsOf,read,sort:false},loose:{name:/^\d{4}\.txt$/i},parse,test:n=>/^\d{4}\.txt$/i.test(n)});
 const isArchive=f=>!!scriptsOf(f);
-module.exports={engine,list,read,parse,archiveKey,unxor,COUNT_KEY,isArchive};
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticScript),semanticScript,engine,list,read,parse,archiveKey,unxor,COUNT_KEY,isArchive};

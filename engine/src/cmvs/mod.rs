@@ -37,7 +37,7 @@ fn displayed(text:&str) -> Option<Line> {
     Some(row)
 }
 
-fn scene(name:&str, data:&[u8], codec:&'static Encoding, info:Analysis) -> Option<Script> {
+fn scene(name:&str, data:&[u8], codec:&'static Encoding, info:Analysis, separate_history:bool) -> Option<Script> {
     if info.incomplete {return None;}
     let base=48+4*dword(data,16)? as usize;
     let start=base+dword(data,20)? as usize+dword(data,24)? as usize;
@@ -57,7 +57,13 @@ fn scene(name:&str, data:&[u8], codec:&'static Encoding, info:Analysis) -> Optio
             line.speaker=Some(speaker);
         }
         if !voice.is_empty() {line.voice=Some(voice);}
-        if raw.trim()!=line.text {line.aliases.push(raw.trim().into());}
+        m.fields.apply(&mut line);
+        if separate_history && m.fields.history_only {
+            line.kind=Some(Kind::System);
+            line.voice=None;
+            line.speaker=None;
+            line.aliases.clear();
+        } else if raw.trim()!=line.text {line.aliases.push(raw.trim().into());}
         let pc=at-base;
         line.id=match m.line_id {
             Some(id)=>format!("{name}#{id}@{pc}"),None=>format!("{name}@{pc}"),
@@ -67,7 +73,14 @@ fn scene(name:&str, data:&[u8], codec:&'static Encoding, info:Analysis) -> Optio
         script.lines.push(line);
     }
     for (at,labels) in info.choices {
-        let options:Option<Vec<_>>=labels.into_iter().map(|p|Some(ChoiceOption{text:displayed(&get(p)?)?.text,..Default::default()})).collect();
+        let options:Option<Vec<_>>=labels.into_iter().enumerate().map(|(index,p)|{
+            let mut item=ChoiceOption{text:displayed(&get(p)?)?.text,..Default::default()};
+            if let Some(dest)=info.targets.get(&at).and_then(|targets|targets.get(index)) {
+                item.target=Some(format!("{name}@{dest}"));
+                item.target_kind=Some("byte");
+            }
+            Some(item)
+        }).collect();
         script.choices.push(Choice{id:format!("{name}@{}/choices",at-base),
             after:positions.partition_point(|p|*p<at) as i64-1,options:options?,..Default::default()});
     }
@@ -93,16 +106,16 @@ fn pair(ja:&mut Script, zh:&Script) -> bool {
     true
 }
 
-pub fn parse(mut input:impl BufRead) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
+pub fn parse(mut input:impl BufRead, separate_history:bool) -> Result<Vec<Script>,Box<dyn std::error::Error>> {
     let mut scripts=Vec::new();
     while !input.fill_buf()?.is_empty() {
         let name=String::from_utf8(read(&mut input)?)?;
         let japanese=read(&mut input)?;
         let chinese=read(&mut input)?;
-        let Some(info)=classify(&japanese) else {continue;};
-        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS,info) else {continue;};
+        let Some(info)=bytecode::analyze(&japanese,true) else {continue;};
+        let Some(mut parsed)=scene(&name,&japanese,SHIFT_JIS,info,separate_history) else {continue;};
         if !chinese.is_empty() {
-            if let Some(translation)=classify(&chinese).and_then(|info|scene(&name,&chinese,GBK,info)) {
+            if let Some(translation)=classify(&chinese).and_then(|info|scene(&name,&chinese,GBK,info,false)) {
                 pair(&mut parsed,&translation);
             }
         }

@@ -2,6 +2,7 @@
 'use strict';
 const path=require('node:path');
 const kit=require('./kit.cjs');
+const {scenario,substitutions}=require('./scenario-events.cjs');
 
 const SCB=/\.scb$/i;
 const HEADER_SIZE=32, MAX_SIZE=64<<20, MAX_FIELD=255+8;
@@ -9,8 +10,8 @@ const PADDING=Buffer.alloc(64<<10,0xff);
 const decoder=new TextDecoder('shift_jis',{fatal:true});
 const expired=deadline=>deadline!==Infinity&&Date.now()>=deadline;
 
-function header(bytes,size){
- if(bytes.length<HEADER_SIZE||size>MAX_SIZE||bytes.toString('latin1',0,4)!=='ARCG'||
+function header(bytes,size,maxSize=MAX_SIZE){
+ if(bytes.length<HEADER_SIZE||size>maxSize||bytes.toString('latin1',0,4)!=='ARCG'||
     bytes.readUInt32LE(4)!==0x10000||bytes.readUInt16LE(16)!==1)return null;
  const index=bytes.readUInt32LE(8), length=bytes.readUInt32LE(12), count=bytes.readUInt32LE(18);
  if(index<HEADER_SIZE||length<10||index+length>size||!count)return null;
@@ -73,11 +74,59 @@ function paddingOnly(bytes,at,deadline){
  return true;
 }
 
+// A 23 instruction stores the VPK byte length and absolute offset. Resolve
+// the pair in the companion index, never by speaker or playback order.
+function voiceIndex(file){
+ const voices=new Map(),size=kit.size(file);
+ if(size<HEADER_SIZE)return voices;
+ const archive=header(kit.head(file,HEADER_SIZE),size,0xffffffff);
+ if(!archive||archive.end-archive.index>MAX_SIZE)return voices;
+ const index=kit.readAt(file,archive.index,archive.end-archive.index);
+ let at=firstEntry(index,archive);
+ if(at===null)return voices;
+ at-=archive.index;
+ for(let i=0;i<archive.count;i++){
+  const entry=entryAt(index,at,index.length,archive.index);
+  if(!entry)return new Map();
+  voices.set(entry.offset+':'+entry.size,entry.name);
+  at=entry.next;
+ }
+ return voices;
+}
+function fields(data){
+ if(!data.length||data.at(-1)!==0)return [];
+ try{return decoder.decode(data.subarray(0,-1)).split('\0');}catch{return [];}
+}
+
+// 09 carries a terminated display line. The legacy index concatenates its
+// bytes before decoding. Only keep a boundary if both interpretations agree:
+// a split Shift-JIS character or a split name must not acquire a line break.
+function pageFields(bytes,pos,parts,line,face){
+ let display=substitutions(line,/％(姓|名)％/g);
+ if(parts.length>1){
+  try{
+   const wrapped=parts.map(part=>decoder.decode(part)).join('\0').trim();
+   const split=substitutions(wrapped,/％(姓|名)％|\0/g);
+   if(split.text===display.text)display=split;
+  }catch{ /* The joined line was valid, but a fragment was not. */ }
+ }
+ const start={at:0,type:'page'};
+ if(display.refs?.[0].start===0)start.beforeRef=true;
+ return {...display,command:0x07,messageSerial:bytes.readUInt32LE(pos+2),
+  controls:[start,...(display.controls||[])],...(face&&{face:{id:face}}),
+  ...(!display.text&&display.refs&&{kind:'template'})};
+}
+
 /* A displayed page starts with command 07 and ends with 0A. Command 09 adds
    one wrapped text fragment. The 40 terminator separates scripts from tables. */
-function parse(bytes,{deadline=Infinity}={}){
- const lines=[];
- let page=null,checkAt=0;
+function parse(bytes,{deadline=Infinity,voices,name,flow}={}){
+ const out=scenario(name),sceneLabels=[];
+ const trace=name&&flow?flow.reader(bytes,out.result().model,fields):null;
+ let page=null,checkAt=0,voice=null,speaker='',face=null,pos=0,menu=null;
+ function flush(){
+  if(menu)out.select(menu.pos,menu.options);
+  menu=null;
+ }
  for(let at=0;at+2<=bytes.length;){
   if(at>=checkAt){
    if(expired(deadline))break;
@@ -86,19 +135,58 @@ function parse(bytes,{deadline=Infinity}={}){
   const width=bytes[at], opcode=bytes[at+1];
   const next=at+width;
   if(width<2||next>bytes.length)break;
+  // 2E condition blocks guard individual options in the same menu.
+  const endMenu=trace&&opcode===0x2e&&width===3&&bytes[at+2]===5;
+  if(endMenu||opcode!==0x24&&opcode!==0x2e)flush();
+  trace?.command(at,opcode,next);
   if(opcode===0x40){
-   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline))return {lines,anchors:[]};
+   if(width===3&&bytes[at+2]===0&&paddingOnly(bytes,next,deadline)){
+    const result=out.result();
+    if(sceneLabels.length)result.model.sceneLabels=sceneLabels;
+    return result;
+   }
    break;
   }
-  if(opcode===0x07)page=width===6?[]:null;
+  if(name&&opcode===0x23){
+   voice=width===22?voices?.get(bytes.readUInt32LE(at+18)+':'+bytes.readUInt32LE(at+14)):null;
+  }
+  if(name&&opcode===0x25){
+   const plate=fields(bytes.subarray(at+2,next));
+   speaker=plate[0]||'';
+   // The second field names a FACE resource, not a character or a voice.
+   face=plate.length===2&&plate[1];
+  }
+  if(name&&opcode===0x26){
+   const label=fields(bytes.subarray(at+2,next));
+   if(label.length===1&&label[0])sceneLabels.push({at,command:opcode,text:label[0]});
+  }
+  if(name&&opcode===0x24){
+   const [text,target]=fields(bytes.subarray(at+6,next));
+   if(width>6&&bytes.readUInt32LE(at+2)===0&&text&&target?.startsWith('@')){
+    menu??={pos:at,options:[]};
+    menu.options.push({text,target});
+   }else flush();
+  }
+  if(opcode===0x07){
+   if(page||width!==6){speaker='';voice=null;face=null;}
+   pos=at;page=width===6?[]:null;
+  }
   if(opcode===0x09&&page){
    const text=bytes.subarray(at+2,next-1);
-   if(width<3||bytes[next-1]!==0||text.some(value=>value<0x20))page=null;
+   if(width<3||bytes[next-1]!==0||text.some(value=>value<0x20)){
+    page=null;speaker='';voice=null;face=null;
+   }
    else page.push(text);
   }
   if(opcode===0x0a){
    const line=width===2?pageText(page):'';
-   if(line)lines.push(line);
+   if(line){
+    const variable=/^％([^％]+)％$/.exec(speaker);
+    const info=name?pageFields(bytes,pos,page,line,face):{};
+    if(variable)info.speakerRef=variable[1];
+    out.message(pos,line,variable?'':speaker,voice,info);
+   }
+   speaker='';voice=null;face=null;
    page=null;
   }
   at=next;
@@ -138,28 +226,48 @@ function sources(dir,deadline=Infinity){
  return files.length&&!expired(deadline)&&require('./registry.cjs').readersFor(dir).includes('arcg')?files:[];
 }
 
+const companion=file=>file.replace(SCB,'.vpk');
+function semanticSources(dir){
+ return sources(dir).flatMap(f=>[f,companion(f)]);
+}
+function semanticScenes(dir,root,options){
+ const fields=options?.fields===true&&!options.live;
+ return engine.scenes(dir,{semantic:true,fields}).map(s=>s.parse().model);
+}
+
 const engine={
  id:'arcg',
  hint:'*.scb (ARCG)',
  archives:()=>[],
  sources,
- scenes(dir,{deadline=Infinity}={}){
+ scenes(dir,{deadline=Infinity,semantic=false,fields=false}={}){
   const scenes=[];
+  const flow=semantic&&fields?require('./arcg-branches.cjs'):null;
   for(const file of sources(dir,deadline)){
    if(expired(deadline))break;
    const size=kit.size(file);
    if(size<HEADER_SIZE||size>MAX_SIZE)continue;
    let bytes;
    try{bytes=kit.readAt(file,0,size);}catch{continue;}
+   let voices;
+   if(semantic)try{voices=voiceIndex(companion(file));}catch{voices=new Map();}
+   // A time budget may interrupt the archive. Never expose a partial
+   // label table or allow a later duplicate to validate an earlier link.
+   const archive=flow?.archive(),pending=archive?[]:scenes;
    for(const {name,offset,size:entrySize} of entries(bytes,deadline)){
     if(expired(deadline))return scenes;
-    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline});
+    const result=parse(bytes.subarray(offset,offset+entrySize),{deadline,voices,name:semantic?name:null,flow});
+    archive?.member(name,result.model);
     if(expired(deadline))return scenes;
-    if(result.lines.length)scenes.push({name,parse:()=>result});
+    if(result.lines.length||result.choices?.length||flow&&result.model?.records.length)pending.push({name,parse:()=>result});
+   }
+   if(archive){
+    archive.finish();
+    for(const member of pending)scenes.push(member);
    }
   }
   return scenes;
  },
  parse,
 };
-module.exports={engine,matches};
+module.exports={engine,matches,semanticSources,semanticScenes,semanticVersion:'arcg-scb-2'};

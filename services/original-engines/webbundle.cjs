@@ -19,31 +19,40 @@ const decode=buf=>kit.decodeText(buf);
 /* ---- entries ---------------------------------------------------------------------------------------------------- */
 const TEXT=/\.(js|mjs|json|html?|txt|lua|plist|ya?ml|narrat|gbsproj|deck|csv|ink)$/i;
 const RAW=/\.(arcd|car)$/i;
+const PROJECT_TEXT=/\.(bitsy|gbsres|c3proj|ks|xml|project|script|gui_script)$/i;
 const MAXSIZE=32<<20;
 const SKIPDIR=/^(save|savedata|\.megulit|node_modules|locales|swiftshader|img|image|images|audio|sound|sounds|bgm|bgs|se|me|voice|movies|movie|video|videos|fonts|font|icon|icons|cg|music|sfx|textures)$/i;
 const VENDOR=/(^|\/)(jquery|moment|lodash|underscore|pixi|phaser|three|howler|vue|react|react-dom|angular|bootstrap|electron|chromium|require|babylon|createjs|easeljs|tweenjs|soundjs|preloadjs|zlib|pako|fastclick|stats|dat\.gui|libs\/[^/]+)[^/]*\.js$/i;
 function norm(n){n=String(n).replace(/\\/g,'/');let m;while((m=/^(?:resources\/app(?:\.asar)?\/|app\/|www\/|package\/|game\.love\/)/i.exec(n)))n=n.slice(m[0].length);return n;}
 const mk=(name,size,read,from,hd)=>({name:norm(name),raw:name,size,read,from,head:hd||(n=>read().subarray(0,n))});
-const memo=new Map();
+const defaultMemo=new Map();
 /* every entry (text-like or raw) of every container of a folder; cheap signals first so a plain game folder costs a readdir */
 function signals(dir){const ns=kit.names(dir);
  return ns.some(n=>/^(index\.html?|package\.json|main\.lua|conf\.lua|project\.json|data\.js|data\.json|www|resources|game|scene|story|js|scripts|src|assets|build|dist|app|ink|data)$/i.test(n)||/\.(html?|nw|love|asar|arcd|car|deck|gbsproj|gb|gbc|narrat|ink|js|json)$/i.test(n)||/^(nw|love).dll$/i.test(n)||/nvlmaker|cloudnovel|htmlvn|novelsphere/i.test(n));}
-function entries(dir,any){if(!any&&!signals(dir))return [];
- const ns=kit.names(dir),key=dir+'|'+ns.join(',')+'|'+['resources','www','game'].map(s=>{try{return fs.statSync(path.join(dir,s)).mtimeMs;}catch{return 0;}}).join(',')+'|'+ns.filter(n=>/\.(nw|love|asar|exe|arcd|car)$/i.test(n)).map(n=>{try{const s=fs.statSync(path.join(dir,n));return n+s.size+':'+s.mtimeMs;}catch{return n;}}).join(',');
- const hit=memo.get(dir);if(hit&&hit.key===key)return hit.list;
+function entries(dir,any,project=false){if(!any&&!signals(dir))return [];
+ // Project bindings can change under any subfolder. The ordinary probe
+ // key knows only the root and launch containers, not nested Lua resources.
+ const accept=n=>TEXT.test(n)||RAW.test(n)||/\.(gb|gbc)$/i.test(n)||(project&&PROJECT_TEXT.test(n));
+ const ns=kit.names(dir),key=project?null:dir+'|'+ns.join(',')+'|'+['resources','www','game'].map(s=>{try{return fs.statSync(path.join(dir,s)).mtimeMs;}catch{return 0;}}).join(',')+'|'+ns.filter(n=>/\.(nw|love|asar|exe|arcd|car)$/i.test(n)).map(n=>{try{const s=fs.statSync(path.join(dir,n));return n+s.size+':'+s.mtimeMs;}catch{return n;}}).join(',');
+ const hit=!project&&defaultMemo.get(dir);if(hit&&hit.key===key)return hit.list;
  const out=[],seen=new Set();const add=e=>{const k=e.name.toLowerCase();if(seen.has(k))return;seen.add(k);out.push(e);};
  /* loose first: loose files override archived ones */
- for(const f of kit.walk(dir,6,(n,full)=>(TEXT.test(n)||RAW.test(n)||/\.(gb|gbc)$/i.test(n)),[],SKIPDIR)){let sz=kit.size(f);if(sz<0||sz>(RAW.test(f)?64<<20:MAXSIZE))continue;
+ for(const f of kit.walk(dir,project?8:6,accept,[],SKIPDIR)){let sz=kit.size(f);if(sz<0||sz>(RAW.test(f)?64<<20:MAXSIZE))continue;
   add(mk(path.relative(dir,f),sz,()=>fs.readFileSync(f),f,n=>kit.head(f,n)));}
  const lists=[];
+ if(project)for(const n of ns)if(/\.c3p$/i.test(n))lists.push({f:path.join(dir,n),prefix:n+'/'});
  for(const base of [dir,path.join(dir,'resources')])for(const n of kit.names(base)){const f=path.join(base,n);
   if(/\.asar$/i.test(n))lists.push({f,asar:true});
   else if(/\.(nw|love)$/i.test(n))lists.push({f,zip:true});
   else if(isGameProgram(n)&&ns.some(x=>/^(nw|love)\.dll$/i.test(x)))lists.push({f,zip:true});}
  for(const c of lists){let l=null;try{l=c.asar?kit.asarList(c.f):kit.zipList(c.f);}catch{}if(!l)continue;
-  for(const e of l){if(e.encrypted||!(TEXT.test(e.name)||RAW.test(e.name)||/\.(gb|gbc)$/i.test(e.name)))continue;const sz=c.asar?e.size:e.raw;if(sz>MAXSIZE)continue;
-   const rd=c.asar?()=>kit.readAt(c.f,e.offset,e.size):()=>kit.zipRead(c.f,e);add({...mk(e.name,sz,rd,c.f,c.asar?n=>kit.readAt(c.f,e.offset,Math.min(n,e.size)):null),packed:true});}}
- memo.set(dir,{key,list:out});if(memo.size>200)memo.delete(memo.keys().next().value);return out;}
+  for(const e of l){if(e.encrypted||!accept(e.name))continue;const sz=c.asar?e.size:e.raw;if(sz>MAXSIZE)continue;
+   const rd=c.asar?()=>kit.readAt(c.f,e.offset,e.size):()=>kit.zipRead(c.f,e);add({...mk((c.prefix||'')+e.name,sz,rd,c.f,c.asar?n=>kit.readAt(c.f,e.offset,Math.min(n,e.size)):null),packed:true});}}
+ if(!project){
+  defaultMemo.set(dir,{key,list:out});
+  if(defaultMemo.size>200)defaultMemo.delete(defaultMemo.keys().next().value);
+ }
+ return out;}
 
 /* ---- text helpers ------------------------------------------------------------------------------------------------ */
 const CJK=/[぀-ヿ㐀-鿿]/;
@@ -58,13 +67,13 @@ function unesc(s,i,out){const d=s[i+1];if(d==='u'){if(s[i+2]==='{'){const e=s.in
 const JS_RE_KW=new Set('return case throw delete void typeof in instanceof new of await yield do else default'.split(' '));
 const JS_PAREN_KW=new Set(['if','while','for','with']);
 /* JavaScript string literals in order (comments and regex literals skipped; template literals taken whole) */
-function jsStrings(t){const out=[],n=t.length,pStack=[];
+function jsStrings(t,tokens){const out=[],n=t.length,pStack=[];
  let i=0,allowRe=true,kwParen=false,afterDot=false,noSlashUntil=0,noBracketFrom=0,noBracketTo=0;
  while(i<n){const c=t[i];
   if(/\s/.test(c)){i++;continue;}
   if(c==='/'&&t[i+1]==='/'){i=t.indexOf('\n',i);if(i<0)break;continue;}
   if(c==='/'&&t[i+1]==='*'){i=t.indexOf('*/',i+2);if(i<0)break;i+=2;continue;}
-  if(c==='"'||c==="'"||c==='`'){const o={s:''};let j=i+1;while(j<n&&t[j]!==c){if(t[j]==='\\'){j=unesc(t,j,o);}else if(t[j]==='\n'&&c!=='`')break;else o.s+=t[j++];}out.push(o.s);allowRe=t[j]==='\n';kwParen=false;afterDot=false;i=j+1;continue;}
+  if(c==='"'||c==="'"||c==='`'){const o={s:''};let j=i+1;while(j<n&&t[j]!==c){if(t[j]==='\\'){j=unesc(t,j,o);}else if(t[j]==='\n'&&c!=='`')break;else o.s+=t[j++];}out.push(o.s);tokens?.push({text:o.s});allowRe=t[j]==='\n';kwParen=false;afterDot=false;i=j+1;continue;}
   if(c==='/'&&allowRe&&i>=noSlashUntil&&t[i-1]!=='<'){
    let j=i+1,inClass=false,closed=false,aborted=false,classStart=-1;
    while(j<n){const d=t[j];
@@ -79,8 +88,9 @@ function jsStrings(t){const out=[],n=t.length,pStack=[];
   if((c==='+'&&t[i+1]==='+')||(c==='-'&&t[i+1]==='-')){kwParen=false;afterDot=false;i+=2;continue;}
   if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||c==='_'||c==='$'||c.charCodeAt(0)>=0x80){
    let j=i+1;while(j<n){const k=t.charCodeAt(j);if((k>=65&&k<=90)||(k>=97&&k<=122)||(k>=48&&k<=57)||k===95||k===36||(k>=0x80&&!/\s/.test(t[j])))j++;else break;}
-   const w=t.slice(i,j);allowRe=!afterDot&&JS_RE_KW.has(w);kwParen=!afterDot&&JS_PAREN_KW.has(w);afterDot=false;i=j;continue;}
+   const w=t.slice(i,j);tokens?.push(w);allowRe=!afterDot&&JS_RE_KW.has(w);kwParen=!afterDot&&JS_PAREN_KW.has(w);afterDot=false;i=j;continue;}
   if(c>='0'&&c<='9'){let j=i+1;while(j<n&&t[j]>='0'&&t[j]<='9')j++;allowRe=false;kwParen=false;afterDot=false;i=j;continue;}
+  tokens?.push(c);
   if(c==='('){pStack.push(kwParen);allowRe=true;kwParen=false;afterDot=false;i++;continue;}
   if(c===')'){allowRe=pStack.length?pStack.pop():false;kwParen=false;afterDot=false;i++;continue;}
   if(c===']'){allowRe=false;kwParen=false;afterDot=false;i++;continue;}
@@ -106,9 +116,11 @@ const simple=a=>res(a.map(clean).filter(keep));
 
 /* ---- engine specific readers ------------------------------------------------------------------------------------ */
 /* Twine 2 (published HTML <tw-storydata>/<tw-passagedata>; Harlowe, SugarCube, Snowman, Chapbook) and Twine 1 tiddlers */
-function twine(t){const lines=[],anchors=[];const passages=[];
+function twinePassages(t){const passages=[];
  for(const m of t.matchAll(/<tw-passagedata\b([^>]*)>([\s\S]*?)<\/tw-passagedata>/g)){const a=m[1],nm=/\bname="([^"]*)"/.exec(a),tg=/\btags="([^"]*)"/.exec(a);passages.push({name:ent(nm?nm[1]:''),tags:tg?tg[1]:'',text:ent(m[2])});}
  if(!passages.length)for(const m of t.matchAll(/<div\b[^>]*\btiddler="([^"]*)"[^>]*>([\s\S]*?)<\/div>/g))passages.push({name:ent(m[1]),tags:'',text:ent(m[2]).replace(/\\n/g,'\n')});
+ return passages;}
+function twine(t){const lines=[],anchors=[],passages=twinePassages(t);
  for(const p of passages){if(/\b(script|stylesheet|widget)\b/i.test(p.tags)||/^Story(Init|Script|Stylesheet)$/i.test(p.name))continue;
   let x=p.text.replace(/<<(?:link|button|linkreplace|linkappend|linkprepend)\s+(?:"([^"]*)"|'([^']*)'|\[\[([^\]|]*))[^>]*>>/g,(_,a,b,c)=>a||b||c||'')
    .replace(/<<[\s\S]*?>>/g,'').replace(/\[\[([^\]]*?)(?:\]\[[^\]]*)?\]\]/g,(_,s)=>{let l=s;let k;if((k=l.indexOf('|'))>=0)l=l.slice(0,k);else if((k=l.indexOf('->'))>=0)l=l.slice(0,k);else if((k=l.indexOf('<-'))>=0)l=l.slice(k+2);return l;})
@@ -116,20 +128,84 @@ function twine(t){const lines=[],anchors=[];const passages=[];
   const got=x.split('\n').map(clean).filter(keep);if(got.length){anchors.push(p.name);lines.push(...got);}}
  return res(lines,anchors);}
 /* WebGAL scene/*.txt: "speaker:text -args;", commands "changeBg:x;", intro:a|b; choose:text:scene|text:scene; */
-const WG_CMD=new Set('changebg changefigure bgm playeffect playvideo unlockcg unlockbgm label jumplabel callscene changescene setvar end pixiinit pixiperform setanimation settransform miniavatar getuserinput settextbox settempanimation applystyle wait filmmode showvars setcomplexanimation settransition setfilter'.split(' '));
+const WG_COMMON='changeBg changeFigure bgm playEffect playVideo unlockCg unlockBgm label jumpLabel callScene changeScene setVar end pixiInit pixiPerform setAnimation setTransform miniAvatar getUserInput setTextbox setTempAnimation applyStyle wait filmMode showVars setComplexAnimation setTransition setFilter'.split(' ');
+// The original index recognises commands regardless of case. WebGAL's
+// script registry looks up the exact key, so e.g. Wait can be a name.
+const WG_CMD=new Set(WG_COMMON.map(k=>k.toLowerCase()));
+const WG_SCRIPT=new Set([...WG_COMMON,'say','changeFigureDiff','character','intro','choose','__commment','callSteam','return']);
 function wgColon(s){for(let i=0;i<s.length;i++){if(s[i]==='\\'){i++;continue;}if(s[i]===':')return i;}return -1;}
 const wgUnesc=s=>s.replace(/\\:/g,':');
-function webgal(t){const lines=[],anchors=[],speakers=[];
- for(let raw of t.split(/\r?\n/)){raw=raw.trim();if(!raw||raw[0]===';')continue;raw=raw.replace(/;\s*$/,'');
-  const cut=/\s-[A-Za-z0-9_]+(?:[=.]\S*)?(?=\s|$)/.exec(raw);let body=cut?raw.slice(0,cut.index):raw;
-  const colon=wgColon(body);const cmd=colon>=0?body.slice(0,colon).trim():'';
-  if(WG_CMD.has(cmd.toLowerCase())){anchors.push(raw);continue;}
-  if(cmd.toLowerCase()==='intro'){for(const x of body.slice(colon+1).split('|').map(s=>clean(wgUnesc(s))))if(keep(x)){lines.push(x);speakers.push('');}continue;}
-  if(cmd.toLowerCase()==='choose'){for(const o of body.slice(colon+1).split('|')){const k=o.lastIndexOf(':'),x=clean(wgUnesc(k>=0?o.slice(0,k):o));if(keep(x)){lines.push(x);speakers.push('');}}continue;}
-  const text=clean(wgUnesc(colon>=0?body.slice(colon+1):body));if(!keep(text))continue;
-  if(colon>=0&&cmd&&keep(cmd)&&!keep(text.slice(0,1)))speakers.push(cmd);else speakers.push(colon>=0?cmd:'');
-  lines.push(text.replace(/\\n/g,'\n'));}
- return res(lines,anchors,speakers.some(Boolean)?{speakers}:{});}
+const WG_ARG=/^(?:speaker|vocal|volume|next|notend|concat|fontSize|center|left|right|reverb|transform|id|when|unlockname|figureId|animation|duration|hold|skipOff|background|align)(?:=|$)/i;
+const WG_TEXT_ARG=/^(?:clear|left13|left14|right13|right14|fontColor|backgroundColor|backgroundImage|delayTime|userForward|defaultChoose|nobreak)(?:=|$)/;
+const WG_INPUT_ARG=/^(?:title|buttonText|defaultValue|rule|ruleFlag|ruleText|ruleButtonText)(?:=|$)/;
+const WG_AUDIO=/^[^=]+\.(?:ogg|wav|mp3|m4a|flac|opus)$/i;
+// Strip recognised arguments in every projection. Only the detailed
+// reader interprets the extra layout flags. Live keeps named-vocal precedence.
+function wgLine(raw,details=false){
+ const args=[],input=/^getUserInput:/i.test(raw);
+ let end=raw.length;
+ for(let i=raw.lastIndexOf('-');i>0;i=raw.lastIndexOf('-',i-1)){
+  if(!/\s/.test(raw[i-1])||i+1>=end||/\s/.test(raw[i+1]))continue;
+  const arg=raw.slice(i+1,end);
+  if(!WG_ARG.test(arg)&&!WG_TEXT_ARG.test(arg)&&!WG_AUDIO.test(arg)&&!(input&&WG_INPUT_ARG.test(arg))){
+   // A condition can contain a negative operand, e.g. -when=x > -5.
+   if(/^\d+(?:\.\d+)?(?:\s|$)/.test(arg))continue;
+   break;
+  }
+  args.push(arg);end=i;
+  while(end>0&&/\s/.test(raw[end-1]))end--;
+ }
+ args.reverse();
+ const body=raw.slice(0,end),colon=wgColon(body),cmd=colon>=0?body.slice(0,colon).trim():'';
+ const key=details&&colon<0?body:cmd;
+ const command=details&&!WG_SCRIPT.has(key)?'':key.toLowerCase();
+ const system=details?!!command&&!['say','choose','intro'].includes(command):
+  WG_CMD.has(command)||colon<0&&/^end$/i.test(body);
+ const author=args.find(arg=>/^speaker=/i.test(arg));
+ const named=arg=>/^vocal=.+/i.test(arg);
+ const audio=details?args.find(arg=>named(arg)||WG_AUDIO.test(arg))?.replace(/^vocal=/i,''):
+  args.find(named)?.slice(6)||args.find(arg=>WG_AUDIO.test(arg));
+ let speaker;
+ if(colon>=0&&command!=='say')speaker=cmd;
+ else if(colon>=0&&!details)speaker='';
+ if(author&&(!details||speaker===undefined))speaker=author.slice(8);
+ return {command,system,value:body.slice(colon+1),args,speaker,audio};
+}
+function webgal(t,name,options){
+ if(name&&options?.fields===true&&!options.live)return require('./webgal-details.cjs').model(t,name,wgLine,wgColon);
+ const lines=[],anchors=[],speakers=[],voices=[];
+ const scene=name&&require('./scenario-events.cjs').scenario(name);
+ let speaker='';
+ function emit(pos,text,who='',voice=null){
+  if(!keep(text))return;
+  scene?.message(pos,text,who,voice);
+  lines.push(text);speakers.push(who);voices.push(voice);
+ }
+ for(let [pos,raw] of t.split(/\r?\n/).entries()){
+  raw=raw.trim();if(!raw||raw[0]===';')continue;
+  raw=raw.replace(/;\s*$/,'');
+  const {command,system,value,speaker:who,audio}=wgLine(raw);
+  if(system){anchors.push(raw);continue;}
+  if(command==='intro'){
+   value.split('|').forEach((s,i)=>emit(pos+'.'+i,clean(wgUnesc(s))));
+   continue;
+  }
+  if(command==='choose'){
+   const options=[];
+   for(const part of value.split('|')){
+    const k=wgColon(part),text=clean(wgUnesc(k<0?part:part.slice(0,k)));
+    if(!keep(text))continue;
+    options.push({text,target:k<0?undefined:wgUnesc(part.slice(k+1)).trim()});
+    lines.push(text);speakers.push('');voices.push(null);
+   }
+   scene?.select(pos,options);continue;
+  }
+  if(who!==undefined)speaker=who;
+  emit(pos,clean(wgUnesc(value)).replace(/\\n/g,'\n'),speaker,audio?audio.replace(/\.[^.]+$/,''):null);
+ }
+ if(scene)return scene.result().model;
+ return res(lines,anchors,{...(speakers.some(Boolean)&&{speakers}),...(voices.some(Boolean)&&{voices})});
+}
 /* Narrat .narrat: the first double-quoted string of a line; talk / think lines give the speaker */
 function narrat(t){const lines=[],speakers=[];
  for(const raw of t.split(/\r?\n/)){const l=raw.trim();if(!l||l.startsWith('//'))continue;const m=/"((?:[^"\\]|\\.)*)"/.exec(l);if(!m||!keep(m[1]))continue;const p=/^(?:talk|think)\s+(\S+)/.exec(l);lines.push(clean(m[1].replace(/\\n/g,'\n').replace(/\\"/g,'"')));speakers.push(p?p[1]:'');}
@@ -177,11 +253,15 @@ const KINDS={
  plist:t=>simple([...t.matchAll(/<string>([\s\S]*?)<\/string>/g)].map(m=>ent(m[1]))),
  txt:t=>simple(t.split(/\r?\n/)),yaml:t=>renjs(t),html:t=>html(t),twine:twine,webgal:webgal,narrat:narrat,ink:ink,inksrc:inksrc,bitsy:bitsy,gbs:gbs,
 };
-/* Monogatari: "y 「text」" dialogue strings in js/script.js (first ASCII word = character id) */
 function monogatari(t){const lines=[],speakers=[];
  for(const s of jsStrings(t)){if(!keep(s))continue;const m=/^([A-Za-z_][\w-]*)\s+(?=\S)/.exec(s),rest=m?s.slice(m[0].length):s,sp=m&&keep(rest)&&!/^(centered|nvl|clear|wait|show|hide|play|stop|jump|call)$/i.test(m[1])?m[1]:'';
   lines.push(clean(noTags(sp?rest:(m&&/^(centered|nvl)$/i.test(m[1])?rest:s))));speakers.push(sp);}
  return res(lines,[],speakers.some(Boolean)?{speakers}:{});}
+function monogatariScenes(t,name){
+ const tokens=[];
+ jsStrings(t,tokens);
+ return require('./monogatari-rows.cjs').models(tokens,name);
+}
 KINDS.monogatari=monogatari;
 
 /* ---- profiles ---------------------------------------------------------------------------------------------------- */
@@ -260,7 +340,7 @@ function parse(buf){buf=Buffer.isBuffer(buf)?buf:Buffer.from(buf);let kind='js',
  if(buf.length>5&&buf.toString('latin1',0,4)==='WVN\0'){const e=buf.indexOf(0,4);kind=buf.toString('latin1',4,e);body=buf.subarray(e+1);}
  try{if(kind==='rpg')return rpg(body);if(kind==='raw')return raw(body);return (KINDS[kind]||KINDS.js)(decode(body));}catch{return res([]);}}
 function actorsOf(es){const a=es.find(e=>/(^|\/)data\/Actors\.json$/i.test(e.name));try{return a?(parseJson(a.read().toString('utf8'))||[]).map(x=>x&&typeof x.name==='string'?x.name:''):[];}catch{return [];}}
-function scenesOf(id,dir,gated){const p=PROFILES[id];const es=entries(dir,!gated);if(!es.length)return [];if(gated&&!p.detect(es))return [];
+function scenesOf(id,dir,gated,project=false){const p=PROFILES[id];const es=entries(dir,!gated,project);if(!es.length)return [];if(gated&&!p.detect(es))return [];
  const actors=id==='vnmaker'?actorsOf(es):[],out=[];
  for(const e of es){const kind=p.pick(e);if(!kind)continue;
   out.push({name:e.name,read:kind==='rpg'?()=>wrap('rpg',Buffer.from(JSON.stringify({rpgmaker:1,name:path.posix.basename(e.name),actors,data:parseJson(e.read().toString('utf8'))}))):()=>wrap(kind,e.read()),_e:e});}
@@ -271,6 +351,55 @@ for(const id of Object.keys(PROFILES)){const p=PROFILES[id];
   scenes:dir=>scenesOf(id,dir,true),archives:dir=>scenesOf(id,dir,false),
   sources:dir=>{const es=entries(dir);if(!es.length||!p.detect(es))return [];return [...new Set(es.filter(e=>p.pick(e)).map(e=>e.from||e.name))].slice(0,400);},
   parse,test:n=>TEXT.test(n)};}
+for(const id of ['webgal','monogatari','vnmaker','narrat','renjs','twine']){
+ const engine=engines[id];
+ if(id==='renjs')engine.semanticVersion='renjs-2-interrupt';
+ if(id==='webgal')engine.semanticVersion='webgal-args-2';
+ if(id==='vnmaker')engine.semanticVersion='vnmaker-rpg-3';
+ const detailed=options=>options?.fields===true&&!options.live;
+ const project=options=>id==='renjs'||detailed(options)&&['vnmaker','monogatari','webgal'].includes(id);
+ engine.semanticSources=(dir,root,options)=>{
+  const es=entries(dir,false,project(options)),profile=PROFILES[id];
+  if(id==='vnmaker'&&detailed(options)){
+   const native=require('./vnmaker-rows.cjs'),list=native.projects(es);
+   if(list.length)return native.sources(list);
+  }
+  if(!profile.detect(es))return [];
+  if(id==='monogatari'&&detailed(options))return require('./monogatari-details.cjs').sources(es);
+  const used=es.filter(e=>profile.pick(e)||id==='vnmaker'&&/(^|\/)data\/Actors\.json$/i.test(e.name));
+  return [...new Set(used.map(e=>e.from||e.name))];
+ };
+ engine.semanticScenes=(dir,root,options)=>{
+  if(id==='monogatari'&&detailed(options)){
+   const es=entries(dir,false,true);
+   return PROFILES[id].detect(es)?require('./monogatari-details.cjs').models(es,jsStrings):[];
+  }
+  if(id==='vnmaker'&&detailed(options)){
+   const native=require('./vnmaker-rows.cjs'),list=native.projects(entries(dir,false,true));
+   if(list.length)return native.models(list);
+  }
+  const scenes=scenesOf(id,dir,true,project(options));
+  const {indented,sugarCube}=require('./web-scenario-rows.cjs');
+  if(id==='renjs')return require('./renjs-rows.cjs').models(scenes,s=>decode(unwrap(s).body));
+  function unwrap(s){
+   const wrapped=s.read(),end=wrapped.indexOf(0,4);
+   return {body:wrapped.subarray(end+1),kind:wrapped.toString('latin1',4,end)};
+  }
+  return scenes.flatMap(s=>{
+   const {body,kind}=unwrap(s);
+   if(id==='vnmaker'){
+    if(kind!=='rpg')return [];
+    return require('./rpgmaker.cjs').eventModels([{read:()=>body}]);
+   }
+   const source=decode(body);
+   if(id==='narrat')return indented(source,s.name);
+   if(id==='twine')return /<tw-storydata\b[^>]*\bformat="SugarCube"/i.test(source)?sugarCube(twinePassages(source),s.name):[];
+   return id==='webgal'?[webgal(source,s.name,options)]:monogatariScenes(source,s.name);
+  });
+ };
+}
 /* registry: does this folder look like engine id (detect only, no text read) */
 function probe(dir,id){try{const es=entries(dir),p=PROFILES[id];return es.length>0&&(p.probe||p.detect)(es);}catch{return false;}}
+require('./web-event-rows.cjs').install(engines,entries);
+require('./web-plugin-rows.cjs').install(engines,entries);
 module.exports={engines,PROFILES,ALIASES,probe,parse,entries,jsStrings,luaStrings,KINDS,norm};

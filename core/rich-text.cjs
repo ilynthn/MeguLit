@@ -18,7 +18,7 @@ function strip(s, sprite) {
   return sprite ? lines.replace(TAG, tag => /^<sprite\b/i.test(tag) ? sprite : '') : lines.replace(TAG, '');
 }
 // Style offsets are half-open UTF-16 ranges in the plain source, as used by String.slice.
-function richTextColors(source) {
+function richTextColors(source, onTag) {
   const stack = [], spans = [];
   let text = '';
   function append(s) {
@@ -35,6 +35,7 @@ function richTextColors(source) {
     for (const match of s.matchAll(TAG)) {
       append(s.slice(at, match.index));
       const tag = match[0];
+      onTag?.(tag, text.length);
       if (/^<\/colou?r\s*>$/i.test(tag)) stack.pop();
       else if (/^<(?:colou?r\b|#)/i.test(tag)) {
         const hex = /^<(?:colou?r\s*=\s*)?["']?#([\da-f]{6})(?:ff)?["']?\s*>$/i.exec(tag);

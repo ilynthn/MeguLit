@@ -143,7 +143,7 @@ function semanticSources(dir,root){
  }
  return files;
 }
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  if(!isTyrano(dir))return [];
  const inputs=scenes(dir),maps=new Map();
  for(const c of containers(dir)){
@@ -162,6 +162,6 @@ function semanticScenes(dir,root){
    }
   }
  }
- return bridge.framed(root,'tyrano',[...maps.values(),...inputs]);
+ return bridge.framed(root,options?.fields?'tyrano-fields':'tyrano',[...maps.values(),...inputs]);
 }
 module.exports={semanticSources,semanticScenes,engine,parse,asarList,zipList,zipRead,containers,isTyrano,isTyranoAsar,looseInInventory,scenes,exeBundles};

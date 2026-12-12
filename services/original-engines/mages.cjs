@@ -43,8 +43,8 @@ function mpkList(file){const key=file+'|'+stat(file);if(listMemo.has(key))return
  listMemo.set(key,out);if(listMemo.size>16)listMemo.delete(listMemo.keys().next().value);return out;}
 function mpkRead(file,e){const b=kit.readAt(file,e.offset,e.packed);return e.compressed?zlib.inflateSync(b):b;}
 // One SC3 string as display lines: the speaker's name (if any) and the text, with ruby pairs and unknown glyphs counted.
-function decodeString(b,q,cs){let text='',name='',miss=0;const ruby=[];
- const glyph=()=>{const i=b.readUInt16BE(q)&0x7fff;q+=2;const c=cs[i];if(c===undefined){miss++;return '';}return c;};
+function decodeString(b,q,cs,readings){let text='',name='',miss=0;const ruby=[];
+ const glyph=()=>{if(q+1>=b.length){q=b.length;miss++;return '';}const i=b.readUInt16BE(q)&0x7fff;q+=2;const c=cs[i];if(c===undefined){miss++;return '';}return c;};
  while(q<b.length&&b[q]!==0xff){const c=b[q];
   if(c>=0xb0){q++;continue;}
   if(c>=0x80){if(q+1>=b.length)break;text+=glyph();continue;}
@@ -55,7 +55,10 @@ function decodeString(b,q,cs){let text='',name='',miss=0;const ruby=[];
   else if(c===0x0c||c===0x11||c===0x12||c===0x13)q+=2;
   else if(c===9){let base='',reading='';
    while(q<b.length&&b[q]!==0x0b&&b[q]!==0xff){if(b[q]===0x0a){q++;while(q<b.length&&b[q]!==0x0b&&b[q]!==0xff){if(b[q]>=0x80)reading+=glyph();else q++;}}else if(b[q]>=0x80)base+=glyph();else q++;}
-   if(b[q]===0x0b)q++;text+=base;if(base&&reading)ruby.push([base,reading]);}
+   if(b[q]===0x0b)q++;if(base&&reading){
+    ruby.push([base,reading]);readings?.push({start:text.length,end:text.length+base.length,reading});
+   }
+   text+=base;}
  }
  return {name,text,miss,ruby};}
 /* MAGES voices. An expression is a run of tokens ending in the two bytes 00 00: a byte with 0x80 set is a number of
@@ -63,17 +66,24 @@ function decodeString(b,q,cs){let text='',name='',miss=0;const ruby=[];
    Mes (01 0C type ...) shows string lineId: type 0 = character expression, u16 lineId; types 1 and 3 put the voice
    expression first (voice, character, u16 lineId). A voice is an index into USRDIR/voice.mpk (STEINS;GATE: 7159 ->
    OKA_0102.OGG), so a line's voice reference is "mpkvoice_<index>" and audio() lists voice.mpk under those names. */
-function expr(b,q,end){const vals=[];for(let n=0;n<64&&q+1<end;n++){const t=b[q];
+function expr(b,q,end){const vals=[];let constant=true;for(let n=0;n<64&&q+1<end;n++){const t=b[q];
   if(t&0x80){const len=[1,2,3,5][(t&0x60)>>5];if(q+len>end)return null;let v=t&0x1f;if(len===2)v=b[q+1]|(t&0x1f)<<8;else if(len===3)v=b[q+1]|b[q+2]<<8|(t&0x1f)<<16;else if(len===5)v=b.readInt32LE(q+1);vals.push(v);q+=len;}
-  else{if(t===0&&b[q+1]===0)return {q:q+2,vals};q+=2;}}
+  else{if(t===0&&b[q+1]===0)return {q:q+2,vals,constant:constant&&vals.length===1};constant=false;q+=2;}}
  return null;}
 function mesVoices(b,so,nstr){const out=new Map();if(so<16)return out;const code=b.readUInt32LE(12);if(code<12||code>=so)return out;
  for(let i=code;i+3<so;i++){if(b[i]!==1||b[i+1]!==0x0c)continue;const type=b[i+2];if(type>3)continue;
   /* the lineId is the u16 after the expressions, followed by the next instruction (01 xx) */
-  for(let k=type&1?2:1;k<=3;k++){let q=i+3,first=null,ok=true;for(let j=0;j<k;j++){const r=expr(b,q,so);if(!r){ok=false;break;}if(j===0)first=r.vals;q=r.q;}
+  for(let k=type&1?2:1;k<=3;k++){let q=i+3,first=null,ok=true;for(let j=0;j<k;j++){const r=expr(b,q,so);if(!r){ok=false;break;}if(j===0)first=r;q=r.q;}
    if(!ok||q+3>so)continue;const id=b.readUInt16LE(q);if(id>=nstr||b[q+2]!==1)continue;
-   if(type&1&&first&&first.length===1&&first[0]>=0&&!out.has(id))out.set(id,'mpkvoice_'+first[0]);i=q+1;break;}}
+   const voice=type&1&&first.vals.length===1&&first.vals[0]>=0?'mpkvoice_'+first.vals[0]:null;
+   if(voice&&!out.has(id))out.set(id,voice);
+   i=q+1;break;}}
  return out;}
+// A string may be shown repeatedly with different Mes operands. The
+// original translation index stays in string-table order, this model does not.
+function semanticScript(buf,name,container){
+ return require('./mages-sc3.cjs').parse(buf,name,pickCharset,expr,container);
+}
 function parse(buf){const lines=[],ruby=[],anchors=[],voices=[];let miss=0,glyphs=0;
  if(buf.length<12||buf.toString('latin1',0,4)!=='SC3\0')return {lines,anchors,ruby,miss};
  const so=buf.readUInt32LE(4),ro=buf.readUInt32LE(8),cs=pickCharset(buf);if(so<12||ro<so||ro>buf.length)return {lines,anchors,ruby,miss};
@@ -121,4 +131,6 @@ const mages={
  patchLines:()=>null,
  _internal:{mpkList,mpkRead,decodeString,parseSc3:parse,charset,pickCharset,charsetScores,gameCharset,CHARSETS,expr,mesVoices},
 };
+Object.assign(mages,require('./scenario-events.cjs').semanticReader(mages,semanticScript),{semanticVersion:'sc3-instructions-1'});
+mages._internal.semanticScript=semanticScript;
 module.exports=mages;

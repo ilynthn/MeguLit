@@ -45,8 +45,37 @@ function readLiteral(buf, cursor, limit, nullable = false) {
   return readString(buf, cursor, limit);
 }
 
-function parseCompiled(buf, name) {
-  const b = name && require('./higurashi-rows.cjs').builder(name);
+// if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese labels.
+const languageHead=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
+function readItems(buf,start,offset,limit){
+  const cursor={offset:start+buf.readUInt32LE(offset+languageHead.length)},items=new Map();
+  if(cursor.offset<offset+languageHead.length+4||cursor.offset>=limit)return null;
+  try{
+    while(cursor.offset+4<=limit&&buf.readUInt32LE(cursor.offset)===0x00050005){
+      cursor.offset+=4;
+      const array=readString(buf,cursor,limit);
+      if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2)return null;
+      const index=buf.readInt32LE(cursor.offset+2);cursor.offset+=7;
+      if(index<0||index>=256)return null;
+      if(!items.has(array))items.set(array,[]);
+      items.get(array)[index]=readLiteral(buf,cursor,limit);
+    }
+  }catch{return null;}
+  return items;
+}
+function selectedItems(buf,offset,limit,items){
+  if(offset+12>limit||buf.readUInt16LE(offset+4)!==2||buf.readUInt16LE(offset+10)!==5)return;
+  const cursor={offset:offset+12};
+  let name;try{name=readString(buf,cursor,limit);}catch{return;}
+  // The Select operand is the entire array, not a single computed element.
+  if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2||
+     buf.readInt32LE(cursor.offset+2)!==-1||buf[cursor.offset+6]!==0)return;
+  const labels=items.get(name),count=buf.readInt32LE(offset+6);
+  if(count>0&&labels?.length===count&&labels.filter(Boolean).length===count)return labels;
+}
+function parseCompiled(buf, name, withTargets) {
+  const b = name && require('./higurashi-rows.cjs').builder(name,withTargets);
+  const events=b&&withTargets&&require('./higurashi-mgsc.cjs');
   const result = {lines: [], anchors: [], zh: []};
   if (buf.length < 20 || buf.readUInt32LE(4) !== 1) return result;
   const blockCount = buf.readUInt32LE(8);
@@ -72,44 +101,77 @@ function parseCompiled(buf, name) {
     offsets.add(buf.readUInt32LE(table + i * 4));
   }
   const ordered = [...offsets].filter(offset => offset < dataSize).sort((a, b) => a - b);
-  let outputOpcode, items;
+  const layout=events&&events.layout(buf,start,ordered,readLiteral);
+  const exits=events&&new Map();
+  let outputOpcode, items, guard;
   if(b)result.model=b.scene;
   for (let i = 0; i < ordered.length; i++) {
     const offset = start + ordered[i];
     const limit = start + (ordered[i + 1] ?? dataSize);
     // Ch.1–3 use 16 and the later engine uses 17. The overlapping commands
     // in the other layout do not have the four leading bilingual arguments.
-    if (offset + 4 > limit) continue;
-    if (b && (buf.readUInt16LE(offset)!==2 || buf.readUInt16LE(offset+2)!==outputOpcode)) b.endLine();
-    if(b && buf.readUInt16LE(offset)===3){
-      // if (GetGlobalFlag(GLanguage)==1): its false branch assigns the Japanese item labels.
-      const head=Buffer.from('03000800000006000500050009474c616e67756167650200ffffffff00020001000000','hex');
-      if(offset+head.length+4<=limit && buf.subarray(offset,offset+head.length).equals(head)){
-        cursor.offset=start+buf.readUInt32LE(offset+head.length);
-        items=new Map();
-        while(cursor.offset+4<=limit && buf.readUInt32LE(cursor.offset)===0x00050005){
-          cursor.offset+=4;
-          const array=readString(buf,cursor,limit);
-          if(cursor.offset+7>limit||buf.readUInt16LE(cursor.offset)!==2)break;
-          const index=buf.readInt32LE(cursor.offset+2);cursor.offset+=7;
-          if(index<0||index>=256)break;
-          if(!items.has(array))items.set(array,[]);
-          items.get(array)[index]=readLiteral(buf,cursor,limit);
+    if (offset + 4 > limit) {b?.clearVoice();continue;}
+    // A conditional block can end between consecutive OutputLine entries.
+    // The source reader closes the pending fragment at the same brace.
+    const exit=exits?(exits.get(offset)??(buf.readUInt16LE(offset-6)===1?exits.get(offset-6):undefined)):undefined;
+    if(exit!=null){
+      if(!exit||!b.continuous())b.endLine();
+      b.clearVoice();
+    }
+    const branch=events&&buf.readUInt16LE(offset)===3&&events.guard(buf,offset,limit,start);
+    if (b && (buf.readUInt16LE(offset)!==2 || buf.readUInt16LE(offset+2)!==outputOpcode)&&
+        (!branch?.japanese||!b.continuous())) b.endLine();
+    if(events&&buf.readUInt16LE(offset)!==2){
+      b.clearVoice();
+      if(buf.readUInt16LE(offset)===3){
+        if(branch){
+          exits.set(branch.end,branch.noElse);
+          guard={...branch,end:Math.max(branch.end,guard?.end||0)};
         }
+      }else if(buf.readUInt16LE(offset)===0){
+        b.resetStyle();guard=undefined;
       }
     }
+    if(b&&buf.readUInt16LE(offset)===3&&offset+languageHead.length+4<=limit&&
+       buf.subarray(offset,offset+languageHead.length).equals(languageHead))
+      items=readItems(buf,start,offset,limit);
     if(buf.readUInt16LE(offset)!==2)continue;
     const opcode = buf.readUInt16LE(offset + 2);
-    // Opcodes 18/21/24 are verified in the chapter 1–3 (OutputLine=16) layout.
-    if(b && outputOpcode===16){
+    // A true arm may finish with the compiler's jump over an else arm.
+    // Keep overrides in both arms conditional through their common exit.
+    if(guard?.end===limit-6&&offset+12<=limit&&buf.readUInt16LE(limit-12)===6&&buf.readUInt16LE(limit-6)===1){
+      const skip=start+buf.readUInt32LE(limit-10);
+      if(skip>=limit&&skip<=buf.length){guard.end=skip;exits.set(skip,false);}
+    }
+    if(events&&events.voiceLayout.has(opcode)){
+      events.voice(buf,offset,limit,opcode,readLiteral,b);
+      continue;
+    }
+    if(events&&opcode!==16&&opcode!==17)b.clearVoice();
+    if(events){
+      if(opcode>=6&&opcode<=9)b.resetStyle();
+      const event=events.message(buf,offset,limit,opcode,layout||outputOpcode,readLiteral,guard);
+      if(event){
+        if(event.command==='OutputLineAll')b.shared(ordered[i],event.who,event.text,event.mode);
+        else if(event.args)b.style(ordered[i],event.command,event.args,event.conditional);
+        else b.instruction(ordered[i],event.command);
+        continue;
+      }
+    }
+    // Preserve the old chapter 1–3 index in the non-semantic path.
+    if(b && !events && outputOpcode===16){
       if(opcode===outputOpcode+2){b.instruction(ordered[i],'ClearMessage');continue;}
       if(opcode===outputOpcode+5){b.instruction(ordered[i],'DisableWindow');continue;}
-      if(opcode===outputOpcode+8 && items && offset+12<=limit && buf.readUInt16LE(offset+4)===2 && buf.readUInt16LE(offset+10)===5){
-        cursor.offset=offset+12;const array=readString(buf,cursor,limit),labels=items.get(array)||[];
-        const count=buf.readInt32LE(offset+6);
-        if(count>0&&labels.length===count&&labels.filter(Boolean).length===count)b.options(ordered[i],labels);
-        items=null;continue;
+    }
+    const select=(opcode===24&&(outputOpcode===16||events&&outputOpcode==null))||
+      (events&&outputOpcode!==16&&(opcode===25||opcode===26||opcode===28));
+    if(items&&select){
+      const labels=selectedItems(buf,offset,limit,items);
+      if(labels){
+        const targets=events?events.sectionTargets(buf,start,ordered,i+1,labels.length,opcode,readLiteral):[];
+        b.options(ordered[i],labels,targets);
       }
+      items=null;continue;
     }
     if (opcode !== 16 && opcode !== 17) continue;
     cursor.offset = offset + 4;
@@ -119,7 +181,8 @@ function parseCompiled(buf, name) {
       readLiteral(buf,cursor,limit,true);
       const translated=readLiteral(buf,cursor,limit,true);
       outputOpcode=opcode;
-      b?.output(ordered[i],who,raw,translated);
+      const mode=events?events.mode(buf,cursor,limit):undefined;
+      b?.output(ordered[i],who,raw,translated,mode,opcode);
       const ja=stripStyle(raw.replace(/\\n/g,'\n'));
       const other=stripStyle(translated.replace(/\\n/g,'\n'));
       if (!ja.trim()) continue;
@@ -128,15 +191,22 @@ function parseCompiled(buf, name) {
     } catch {
       // Dynamic arguments and malformed statements have no literal pair.
       b?.endLine();
+      b?.clearVoice();
     }
   }
   return result;
 }
 
-function parse(buf,name) {
-  if(buf.toString('ascii',0,4)==='MGSC')return parseCompiled(buf,name);
-  const result=parseText(buf);
-  if(name)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name);
+function parse(buf,name,withTargets=true) {
+  const compiled=buf.toString('ascii',0,4)==='MGSC';
+  const result=compiled?parseCompiled(buf,name,withTargets):parseText(buf);
+  if(name&&!compiled)result.model=require('./higurashi-rows.cjs').parseText(buf.toString('utf8'),name,withTargets);
+  // The installed index also serializes the legacy model. Extra TMP
+  // properties from the shared renderer belong only to the opt-in model.
+  if(!withTargets&&result.model)for(const row of result.model.records){
+    delete row.effects;
+    delete row.controls;
+  }
   return result;
 }
 
@@ -190,14 +260,15 @@ function chineseScriptHint(dir) {
 }
 
 const higurashi={
- semanticVersion:'semantic-v4',
+ semanticVersion:'semantic-v7',
  id:'higurashi',hint:'StreamingAssets/Scripts, Update and compiled Higurashi scripts',
- scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name)})),
+ scenes:dir=>sourceFiles(dir).map(({file,name})=>({name,read:()=>fs.readFileSync(file),parse:()=>parse(fs.readFileSync(file),name,false)})),
  archives:()=>[],
  sources:dir=>sourceFiles(dir).map(({file})=>file),
  hasChineseScripts:dir=>sourceFiles(dir).some(({folder})=>folder==='CompiledChineseScripts'),
  semanticSources:dir=>sourceFiles(dir).map(s=>s.file),
- semanticScenes:dir=>sourceFiles(dir).map(({file,name})=>parse(fs.readFileSync(file),name).model).filter(Boolean),
+ semanticScenes:(dir,_root,options)=>sourceFiles(dir).map(({file,name})=>
+   parse(fs.readFileSync(file),name,!options?.live).model).filter(Boolean),
  chineseScriptHint,
  parse,test:()=>false,
  // A Chinese patch's text in the second slot is the translation; English is not.

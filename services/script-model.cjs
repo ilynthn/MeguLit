@@ -5,30 +5,87 @@ const {Worker, isMainThread, parentPort, workerData} = require('node:worker_thre
 const {stat} = require('./original-engines/file-key.cjs');
 const components = require('./adapt-components.cjs');
 
+const webReaders=['webgal','monogatari','vnmaker','narrat','renjs','twine','ink','bitsy','gbstudio','gdevelop','construct','html5','htmlvn','novelsphere','nvlmaker','decker','love','defold','solar2d','cocos'];
+// These ids select readers with semanticSources / semanticScenes. Keep
+// automatic discovery confined to the dedicated Unity probes below.
+const scriptReaders=new Set([
+  'systemnnn','liar','silky','aokana','whale','kaguya','exhibit','entis','mages','mages-cpk','arcg','ddsystem',
+  'rpgmaker','rgss','wolf','yarnspinner','java',...webReaders,
+  'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
+  'reallive','bgi','softpal','advhd','willadv','siglus-pck','qlie','malie','tyrano','fvp',
+  'pwaat','capcom-msg',
+  'unity-assets','unity-text','aoi','cyberworks','kid','yaneurao','dxlib','rpgpaper','ohrrpgce',
+  'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
+  'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
+  'gamemaker','clickteam','srpg','xna','director',
+  'air-was','godot-dialogic','escude','gss','azsys','lightvn','livemaker',
+  'paz','tmrhiro',
+  'bluegale','interheart','seraph','ism',
+  'avg32','marble','ast',
+  'bruns','hunex','rugp','sia','kogado','ivory-ntk',
+  'plaintext',
+  'nitroplus-n4','nitro-pak','nitro-npa','nitro-npk',
+]);
 function backend(exe, engine, scope = components.moduleScope(null)) {
-  if (engine==='renpy') return engine;
-  if (engine==='majiro') return engine;
-  if (engine==='nexas') return engine;
-  if (engine==='catsystem2') return engine;
-  if (engine==='shiinario') return engine;
-  if (['kirikiri','artemis','yuris','cmvs','nscripter','reallive','bgi'].includes(engine)) return engine;
-  if (engine==='softpal') return engine;
-  if (engine==='advhd') return engine;
+  if (['suika2','nvlist','vnds','pymo','pywright','instead','airnovel'].includes(engine)) return 'plaintext';
+  if (engine==='adventurecreator'||engine==='gamecreator') return 'unity-assets';
+  if (engine==='willarcg') return 'arcg';
+  if (engine==='musica') return 'paz';
+  if (engine==='garbro' && exe) {
+    // Ivory is registered under the archive provider. Only its script.pk
+    // signature selects NTK, never an unrelated archive from the same tool.
+    const garbro=scope.requireAdapt('services/original-engines/garbro.cjs');
+    return garbro.archives(path.dirname(exe)).some(garbro.isIvoryScript)?'ivory-ntk':null;
+  }
+  if (engine==='visualnovelmaker'||engine==='vnmaker') return 'vnmaker';
+  if (engine==='wolfrpg') return 'wolf';
   if (engine==='siglus') return 'siglus-pck';
-  if (engine==='qlie') return engine;
-  if (engine==='malie') return engine;
-  if (engine==='tyrano') return engine;
-  if (engine==='fvp') return engine;
-  return require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs')) || null;
+  if (scriptReaders.has(engine)) return engine;
+  if (engine==='libgdx') return 'java';
+  const framework=require('../core/profiles/index.cjs').unityFramework(exe, id=>scope.requireAdapt('core/profiles/engines/'+id+'.cjs'));
+  if(framework)return framework;
+  if(engine==='unity'){
+    const dir=path.dirname(exe);
+    if(scope.requireAdapt('services/original-engines/yarnspinner.cjs').hasScenario(dir,exe))return 'yarnspinner';
+    if(scope.requireAdapt('services/original-engines/aokana.cjs').probe(dir))return 'aokana';
+    return 'unity-assets';
+  }
+  return null;
 }
 
-function optionsFor(id,profile,session){
+function optionsFor(id,profile,session,exe){
+  if(id==='willadv')return {wsc:true};
+  if(id==='system4')return path.basename(exe,path.extname(exe));
+  if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
+  if(id==='unity-assets')return {exe};
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
 }
+// A resource can be inspected offline even when no instruction displays
+// it. Only callers of read() request this extra scope.
+const resourceReaders = new Set(['vgprompter','re-pak','spike-wad','drv3']);
+// These engines expose additional fields through an explicit read only.
+const fieldReaders = new Set([
+  'advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak',
+  'vnmaker','ddsystem','wolf','exhibit','arcg','webgal','monogatari','majiro','yuris',
+]);
 function load({root, exe, id, previous, force, snapshot, options}) {
-  const dir = path.dirname(exe), reader = components.moduleScope(snapshot).requireAdapt('services/original-engines/'+id+'.cjs');
-  const hash = crypto.createHash('sha256').update((reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
+  const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
+  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':
+    id==='spike-wad'?'spike-rows':id==='drv3'?'drv3-rows':id;
+  // Ordinary CPK/EVB detection also covers non-story resources. Only
+  // an explicit read may select an inner script by its member type.
+  const reader = id==='cpk'||id==='evbox'
+    ? scope.requireAdapt('services/original-engines/archive-scan.cjs').ENGINES[id]
+    : webReaders.includes(id)
+    ? scope.requireAdapt('services/original-engines/webbundle.cjs').engines[id]
+    : scope.requireAdapt('services/original-engines/'+moduleId+'.cjs');
+  // A DLL or an incomplete node file is only a hint. Validate in the worker
+  // where Yarn already loads its project while computing the source list.
+  if (id==='yarnspinner' && options?.discover && !reader.semanticScenes(dir,root,options).length) {
+    return load({root,exe,id:'unity-assets',previous,force,snapshot,options:{exe}});
+  }
+  const hash = crypto.createHash('sha256').update('fields-v2/'+(reader.semanticVersion || 'semantic-v3')+'/'+id+'/'+dir);
   if (snapshot) hash.update('/adapt-component/'+snapshot.digest);
   if (options) hash.update(JSON.stringify(options));
   for (const file of reader.semanticSources(dir, root, options)) hash.update(JSON.stringify([path.relative(dir,file),stat(file)]));
@@ -38,7 +95,10 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   const name = path.join(cache,fingerprint+'.json');
   if (!force && fs.existsSync(name)) return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))};
   const model = reader.semanticScenes(dir, root, options);
-  if (!model.some(scene=>scene.records.some(row=>row.kind==='dialogue'||row.kind==='narration'||row.official&&row.kind==='ui'))) {
+  const {isBody}=require('../core/script-line-sync.cjs');
+  const resources=resourceReaders.has(id) && options?.resources===true;
+  if (!model.some(scene=>scene.choices?.some(group=>group.options.length)||scene.records.some(row=>
+    isBody(row) || row.official&&row.kind==='ui' || resources&&row.role==='resource'))) {
     if (force) fs.rmSync(name,{force:true});
     return {fingerprint,model:null};
   }
@@ -53,7 +113,13 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
   const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
-  const options=optionsFor(id,profile,session), optionKey=JSON.stringify(options);
+  // Only offline reads can use newly decoded scripts until the matching
+  // behavior is verified in game. Keep the existing live projection and
+  // include the mode in the cache key so the two never populate each other.
+  const extra=optionsFor(id,profile,session,exe);
+  const options=['higurashi','artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel','siglus-pck'].includes(id)
+    ? {...extra,live:true} : extra;
+  const optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
   if (!binding || binding.exe !== exe || binding.id !== id || binding.session !== session || binding.optionKey !== optionKey) {
     if (binding?.exe !== exe) hooks.semanticHeld = null;
@@ -102,7 +168,16 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 }
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
-  return load({root,exe,id,snapshot:session?.snapshot,options:optionsFor(id,profile,session)}).model;
+  const options=optionsFor(id,profile,session,exe);
+  if (['kirikiri','kirikiri-cx','kirikiri-dump','kirikiri-ks','kirikiri-lang'].includes(id)) {
+    return load({root,exe,id:'kirikiri',snapshot:session?.snapshot,options:{fields:true,source:id}}).model;
+  }
+  // Keep optional offline detail in a separate cache from the installed
+  // readers. Live binding must retain the established matching scope.
+  return load({root,exe,id,snapshot:session?.snapshot,
+    options:resourceReaders.has(id)?{resources:true}:
+      id==='naninovel'?{...options,exactRid:true}:
+      fieldReaders.has(id)?{...options,fields:true}:options}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

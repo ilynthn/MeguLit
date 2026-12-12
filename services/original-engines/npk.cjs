@@ -67,4 +67,14 @@ function scriptNpk(dir){for(const sub of ['.','..']){const f=path.join(dir,sub,'
 /* E577 kit.engine: one script archive, base names, archive order */
 const engine=kit.engine({id:'nitro-npk',hint:'script.npk',overlay:false,
  archives:{find:dir=>scriptNpk(dir),list,entry:/^media\/script\/nut\/[^/]+\.nut$/i,sort:false},parse,test:n=>/\.nut$/i.test(n),extra:{_internal:{strings,clean}}});
-module.exports={KEYS,findKey,list,engine,audio};
+function semanticScenes(dir){
+ const scenes=[];
+ for(const entry of engine.scenes(dir)){
+  try{
+   const scene=require('./npk-rows.cjs').parse(entry.read(),entry.name);
+   if(scene?.records.length)scenes.push(scene);
+  }catch{} // Corrupt compressed segment. Do not search for literal markers.
+ }
+ return scenes;
+}
+module.exports={KEYS,findKey,list,engine,audio,semanticScenes,semanticSources:engine.sources};

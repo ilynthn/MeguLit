@@ -67,12 +67,14 @@ function tokens(b,h){const {info}=h,out=[];let p=h.code;
  return out;}
 /* ｛漢字／よみ｝ -> 漢字, with the reading kept */
 const RUBY=/｛([^／｝]+)／([^｝]*)｝/g;
-function parse(b){const h=header(b);if(!h)return {lines:[],anchors:[]};const {info}=h,raw=[],anchors=[];
+function messages(b){const h=header(b);if(!h)return null;const {info}=h,raw=[],anchors=[];
  for(const t of tokens(b,h)){const pe=b[t.end-1]===0?t.end-1:t.end;
-  if(info.encstr(t.op)){const s=Buffer.from(b.subarray(t.at+1,pe));for(let i=0;i<s.length;i++)s[i]=(s[i]+info.key)&255;raw.push({s,name:t.op===info.nameOp});continue;}
-  if(t.op===info.plain){raw.push({s:b.subarray(t.at+1,pe),name:false});continue;}
+  if(info.encstr(t.op)){const s=Buffer.from(b.subarray(t.at+1,pe));for(let i=0;i<s.length;i++)s[i]=(s[i]+info.key)&255;raw.push({s,name:t.op===info.nameOp,at:t.at,terminated:pe<t.end});continue;}
+  if(t.op===info.plain){raw.push({s:b.subarray(t.at+1,pe),name:false,at:t.at,terminated:pe<t.end});continue;}
   if(info.string(t.op)||info.u8str(t.op)){const s=b.subarray(info.string(t.op)?t.at+1:t.at+2,pe).toString('latin1');if(s&&kit.ascii(s))anchors.push(s);}}
- const dec=kit.decoder(raw.map(r=>r.s)),lines=[],ruby={};
+ return {info,raw,anchors};}
+function parse(b){const script=messages(b);if(!script)return {lines:[],anchors:[]};
+ const {info,raw,anchors}=script,dec=kit.decoder(raw.map(r=>r.s)),lines=[],ruby={};
  for(const r of raw){let s=dec.decode(r.s);const pairs=[...s.matchAll(RUBY)].map(m=>[m[1],m[2]]);s=kit.trimBoth(s.replace(RUBY,'$1').replace(/\\n/g,'\n'));if(!s)continue;
   if(pairs.length)ruby[lines.length]=pairs;lines.push(s);}
  return {lines,anchors,ruby,version:info.name};}
@@ -102,4 +104,20 @@ const engine=kit.engine({id:'circus',hint:'AdvData\\MES\\*.mes / *.pck',
 function probe(dir){const sub=kit.names(dir).find(n=>/^advdata$/i.test(n));const d=sub?path.join(dir,sub):dir;
  for(const f of kit.files(d,{name:/\.mes$/i,subs:['','mes','MES'],max:3}))if(isMes(kit.head(f,0x40000)))return true;
  for(const f of kit.files(d,{name:/\.(pck|dat)$/i,max:6}))if(scriptArchive(f))return true;return false;}
-module.exports={engine,parse,header,isMes,tokens,pckList,datList,list,probe,VERSIONS};
+function scriptScene(buf,name){
+ const script=messages(buf);
+ if(!script)return null;
+ const scene=require('./scenario-events.cjs').scenario(name);
+ const dec=kit.decoder(script.raw.map(row=>row.s));
+ let speaker='';
+ for(const row of script.raw){
+  if(!row.terminated)break;
+  const value=dec.decode(row.s).replace(/\\n/g,'\n').trim();
+  if(row.name){speaker=value.replace(RUBY,'$1');continue;}
+  const text=value.replace(RUBY,(_,base,reading)=>reading?'<ruby='+reading+'>'+base+'</ruby>':base);
+  scene.message(row.at,text,speaker);
+  speaker='';
+ }
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,header,isMes,tokens,pckList,datList,list,probe,VERSIONS};

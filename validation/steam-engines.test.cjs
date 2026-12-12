@@ -132,9 +132,7 @@ function sc3(strings){const cs=mages._internal.charset(),enc=t=>Buffer.concat(Ar
  const bodies=strings.map(s=>Buffer.concat([...s.map(p=>typeof p==='string'?enc(p):Buffer.from(p)),Buffer.from([0xff])]));
  const table=12,ret=table+bodies.length*4;let at=ret+4;const head=Buffer.alloc(ret+4);head.write('SC3\0',0,'latin1');head.writeUInt32LE(table,4);head.writeUInt32LE(ret,8);
  bodies.forEach((b,i)=>{head.writeUInt32LE(at,table+i*4);at+=b.length;});return Buffer.concat([head,...bodies]);}
-function mpk(files){const head=Buffer.alloc(0x40+files.length*256);head.write('MPK\0',0,'latin1');head.writeUInt16LE(2,6);head.writeUInt32LE(files.length,8);let off=head.length;
- files.forEach(([name,data],i)=>{const p=0x40+i*256;head.writeUInt32LE(i,p+4);head.writeBigUInt64LE(BigInt(off),p+8);head.writeBigUInt64LE(BigInt(data.length),p+16);head.writeBigUInt64LE(BigInt(data.length),p+24);head.write(name,p+32,'latin1');off+=data.length;});
- return Buffer.concat([head,...files.map(f=>f[1])]);}
+const {mpk}=require('./helpers/scenario-containers.cjs');
 
 test('MAGES: SC3 strings decode through the character list; speaker is its own line, ruby kept; English releases are left out',()=>{
  const dir=tmp('mg-'),filler=Array.from({length:400},()=>['「これはテストです」']);
@@ -323,4 +321,16 @@ test('only an installed Steam WAD offers the language download, even with an ext
  put(dir,{'dr1_data_jp.wad':wad({'Dr1/data/us/script/intro.lin':lin(['おはよう'])})});
  assert.equal(japaneseData(dir).status,'available');
  assert.deepEqual(japaneseData(dir).remedies,[]);
+});
+
+test('MAGES SC3 follows Mes sites, not string-table order, including repeated references and ruby',()=>{
+ const scx=sc3Voiced([['未使用です'],[[1],'まゆり',[2,0],'星',[9],'星',[10],'ほし',[11]],['朝です']],
+  [[0,null,2],[1,4,1],[3,8,1]]);
+ const m=mages._internal.semanticScript?.(scx,'demo');
+ assert.deepEqual(m?.records.map(r=>r.kind),['narration','speaker-name','dialogue','speaker-name','dialogue']);
+ assert.deepEqual(m.records.filter(r=>r.voice).map(r=>[r.text,r.voice]),[['星星','mpkvoice_4'],['星星','mpkvoice_8']]);
+ assert.deepEqual(m.records[2].readings,[{start:1,end:2,reading:'ほし'}]);
+ assert.equal(m.records[2].speaker,'まゆり');
+ assert.equal(m.records[2].speakerId,undefined);
+ assert.notEqual(m.records[2].id,m.records[4].id);
 });

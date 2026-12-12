@@ -102,13 +102,14 @@ const engine={
 };
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}
-function semanticScenes(dir,root){
+function semanticScenes(dir,root,options){
  function* programs(){
   for(const scene of engine.scenes(dir)){
    const obj=objHeader(scene.read());
    if(obj)yield {name:scene.name,read:()=>obj.code};
   }
  }
- return bridge.framed(root,'majiro',programs());
+ const fields=options?.fields===true&&!options.live;
+ return bridge.framed(root,fields?'majiro-fields':'majiro',programs());
 }
 module.exports={semanticSources,semanticScenes,engine,parse,arcList,objHeader,strings,crypt,hash32,KEY,ENC,OP};

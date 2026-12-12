@@ -45,4 +45,59 @@ const isScriptName=n=>!/^(_?varstr|_?varnum|_?cgmode|_?scrcnt|_?scenario|_?build
 const engine=kit.engine({id:'luca',hint:'files\\SCRIPT.PAK',
  archives:{name:/^script\.pak$/i,subs:['files',''],list:f=>{const l=list(f);return l&&l.length?l.filter(e=>isScriptName(e.name)):null;}},
  loose:{name:/^[A-Z0-9_]+$/,subs:['files/script']},parse,test:n=>/^[A-Z0-9_]+$/.test(n)});
-module.exports={engine,parse,list,codes};
+// The SP and LB_EN opcode lists are different. Verify both the opcode
+// (zero-based line in LuckSystem data/{SP,LB_EN}/OPCODE.txt) and all
+// parameter boundaries before assigning a format to a script.
+function message(code){
+ const sp=code.op===0x22||code.op===0x25;
+ if(!sp&&code.op!==0x1f&&code.op!==0x21)return null;
+ const choice=code.op===(sp?0x25:0x21);
+ const r=code.raw.subarray(2*Math.min(code.fixed,2)),at=choice?8:2,tail=choice?6:1;
+ if(r.length<at+2+tail)return null;
+ let text,en;
+ if(sp){
+  const end=at+2+r.readUInt16LE(at)*2;
+  if(end+tail!==r.length)return null;
+  text=r.toString('utf16le',at+2,end);
+ }else{
+  const jpEnd=r.indexOf(0,at),enEnd=r.length-tail-1;
+  if(jpEnd<at||r.indexOf(0,jpEnd+1)!==enEnd)return null;
+  try{
+   const dec=new TextDecoder('utf-8',{fatal:true});
+   text=dec.decode(r.subarray(at,jpEnd));
+   en=dec.decode(r.subarray(jpEnd+1,enEnd));
+  }catch{return null;}
+ }
+ if(!text.trim()||BAD.test(text))return null;
+ return {sp,choice,text,en,id:r.readUInt16LE(0)};
+}
+function scriptScene(buf,name){
+ const commands=codes(buf);
+ if(!commands)return null;
+ const messages=commands.map(message);
+ const formats=new Set(messages.filter(Boolean).map(m=>m.sp));
+ if(formats.size!==1)return null;
+ const scene=require('./scenario-events.cjs').scenario(name);
+ for(const [i,m] of messages.entries()){
+  if(!m)continue;
+  if(m.choice){
+   // SELECT stores the result in a variable. Its first u16 isn't a jump.
+   const options=m.text.split('$d'),en=m.en?.split('$d');
+   scene.select(i,options.map((text,j)=>({text:text.trim(),
+    ...(en?.length===options.length&&en[j]&&{langs:{en:en[j]}})})).filter(o=>o.text));
+   continue;
+  }
+  const text=m.text.trim(),controls=[];
+  for(let j=i+1;j<commands.length;j++){
+   const {op,raw,fixed}=commands[j];
+   if(raw.length!==2*Math.min(fixed,2))break;
+   if(op===(m.sp?0x23:0x20))controls.push({at:text.length,type:'clear'});
+   else if(m.sp&&op===0x24)controls.push({at:text.length,type:'wait'});
+   else break;
+  }
+  scene.message(i,text,'',m.id&&m.id!==0xffff?String(m.id):null,{kind:'unknown',role:'body',
+   ...(m.en&&{langs:{en:m.en}}),...(controls.length&&{controls})});
+ }
+ return scene.result().model;
+}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),engine,parse,list,codes};

@@ -36,9 +36,11 @@ function looseText(dir){
  return kit.files(dir,{name:scenario,subs:['TextScript','srp'],max:4096}).filter(f=>kit.size(f)<=4<<20);
 }
 /* [{name, offset, size}] of the script entries of a no-magic .pac, or null */
-function list(file){const fsz=kit.size(file);if(fsz<16)return null;const h=kit.head(file,7);if(h.length<7)return null;
+const list=file=>directory(file,false);
+function directory(file,semantic){const fsz=kit.size(file);if(fsz<16)return null;const h=kit.head(file,7);if(h.length<7)return null;
  const count=h.readInt16LE(0),nameLen=h[2],data=h.readUInt32LE(3);if(count<=0||count>100000||!nameLen||data>=fsz)return null;
- const idx7=7+(nameLen+8)*count,v=data===idx7?1:data===idx7+4*count?2:0;if(!v)return null;
+ const idx7=7+(nameLen+8)*count,v=data===idx7?1:data===idx7+4*count?2:0;
+ if(!v)return semantic?lineEntries(file,count,nameLen,data,fsz):null;
  const idx=kit.readAt(file,7,data-7),rec=nameLen+(v===1?8:12),out=[];
  for(let i=0;i<count;i++){const p=i*rec,nb=idx.subarray(p,p+nameLen),z=nb.indexOf(0),name=kit.cname(nb);
   const offset=data+(v===1?idx.readUInt32LE(p+nameLen):Number(idx.readBigInt64LE(p+nameLen))),size=idx.readUInt32LE(p+nameLen+(v===1?4:8));
@@ -47,6 +49,7 @@ function list(file){const fsz=kit.size(file);if(fsz<16)return null;const h=kit.h
  let remaining=32<<20;
  const textPack=/(?:^|[\\/])(?:srp|text(?:script)?|script)\d*\.pac$/i.test(file);
  for(const e of out){
+  if(semantic&&/\.sct$/i.test(e.name)){scripts.push({...e,format:'sct'});continue;}
   if(e.size>=10){
    const b=kit.readAt(file,e.offset,10);
    if(b.readInt16LE(4)===6&&b.readUInt32LE(6)===OP_HEADER){
@@ -96,4 +99,59 @@ const engine={...base,sources:dir=>base.sources(dir).concat(looseText(dir)),scen
  }
  return out;
 }};
-module.exports={engine,parse,list,isPac,walk};
+
+// The older SRP directory stores relative offsets only (SExtractor
+// tools/TmrHiro/pac_analysis.md). Keep this dialect out of detection.
+function lineEntries(file,count,nameLen,start,size){
+ if(start!==7+count*(nameLen+4)||!/(?:^|[\\/])srp(?:_2)?\.pac$/i.test(file))return null;
+ const index=kit.readAt(file,7,start-7),entries=[],seen=new Set();
+ if(index.length!==start-7)return null;
+ for(let i=0;i<count;i++){
+  const p=i*(nameLen+4),field=index.subarray(p,p+nameLen);
+  const name=kit.cname(field),offset=start+index.readUInt32LE(p+nameLen);
+  if(!/^[\w.-]+$/.test(name)||field.subarray(name.length).some(Boolean)||seen.has(name.toLowerCase()))return null;
+  if(offset>=size||(!i&&offset!==start)||(i&&offset<=entries[i-1].offset))return null;
+  seen.add(name.toLowerCase());
+  if(i)entries[i-1].size=offset-entries[i-1].offset;
+  entries.push({name,offset,size:size-offset,format:'line'});
+ }
+ return entries;
+}
+
+const path=require('node:path');
+const rows=require('./tmrhiro-rows.cjs');
+function semanticEntries(dir){
+ const entries=new Map(),sources=new Set();
+ function keep(file,name,size,format,offset=0){
+  if(size<2||size>16<<20)return;
+  sources.add(file);
+  const key=name.toLowerCase();
+  entries.set(key,{name,format,read:()=>kit.readAt(file,offset,size)});
+ }
+ for(const file of kit.files(dir,{name:/\.pac$/i})){
+  for(const e of directory(file,true)||[]){
+   keep(file,path.win32.basename(e.name),e.size,e.format||(e.text?'text':'pac'),e.offset);
+  }
+ }
+ for(const file of kit.files(dir,{name:/\.srp$/i,subs:['','srp']})){
+  keep(file,path.basename(file),kit.size(file),'srp');
+ }
+ for(const file of looseText(dir))keep(file,path.basename(file),kit.size(file),'text');
+ for(const file of kit.files(dir,{name:/\.sct$/i,subs:['','srp','script']})){
+  keep(file,path.basename(file),kit.size(file),'sct');
+ }
+ for(const file of kit.files(dir,{name:/\.txt$/i,subs:['script']})){
+  const header=kit.head(file,5);
+  if(header.length===5&&header[4]===0)keep(file,path.basename(file),kit.size(file),'line');
+ }
+ return {entries,sources:[...sources]};
+}
+function semanticScenes(dir){
+ const out=[],reader={textScript,walk,swapped,OP_HEADER,OP_MSG,OP_CHOICE};
+ for(const {name,format,read} of semanticEntries(dir).entries.values()){
+  const model=rows.parse(name,format,read(),reader);
+  if(model)out.push(model);
+ }
+ return out;
+}
+module.exports={engine,parse,list,isPac,walk,semanticScenes,semanticSources:dir=>semanticEntries(dir).sources};

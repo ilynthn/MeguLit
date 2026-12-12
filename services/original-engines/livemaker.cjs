@@ -61,11 +61,30 @@ function archive(source,opts){
  }catch(e){close();throw e;}
 }
 
-function expression(c){
- const count=c.count();for(let i=0;i<count;i++){const op=c.u8();if(op>20)fail('UNSUPPORTED_EXPRESSION',c.at-1);c.string();const n=c.count();if(op===11&&c.u8()>170)fail('UNSUPPORTED_FUNCTION');
-  for(let j=0;j<n;j++){const type=c.u8();if(type===0||type===4)c.string();else if(type===1)c.take(4);else if(type===2)c.take(10);else if(type===3)c.u8();else fail('UNSUPPORTED_PARAMETER');}}
+// Preserve only a direct result or a chain of local To assignments to
+// ____arg. A variable from the running VM is never a literal window name.
+function expression(c,resolve=false){
+ const count=c.count(),locals=resolve?new Map():null;
+ for(let i=0;i<count;i++){
+  const op=c.u8();if(op>20)fail('UNSUPPORTED_EXPRESSION',c.at-1);
+  const name=c.string(),n=c.count();if(op===11&&c.u8()>170)fail('UNSUPPORTED_FUNCTION');
+  let value;
+  for(let j=0;j<n;j++){
+   const type=c.u8();
+   if(type===0){const key=c.string();value=locals?.get(key);}
+   else if(type===4)value=c.string();
+   else if(type===3){const flag=c.u8();if(flag<=1)value=!!flag;}
+   else if(type===1)c.take(4);
+   else if(type===2)c.take(10);
+   else fail('UNSUPPORTED_PARAMETER');
+  }
+  if(!locals)continue;
+  if(op!==1||n!==1)value=undefined;
+  if(/^____[0-9]+$/.test(name))locals.set(name,value);
+  if(i===count-1&&name==='____arg')return value;
+ }
 }
-function tpword(buf,opts){
+function tpword(buf,opts,fields=false){
  const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l);
  if(c.take(6).toString('latin1')!=='TpWord')fail('UNSUPPORTED_TPWORD');
  const version=Number(c.take(3).toString('latin1'));if(version!==102&&version!==105)fail('UNSUPPORTED_TPWORD');
@@ -77,7 +96,14 @@ function tpword(buf,opts){
  for(let i=0;i<glyphCount;i++){
   const type=c.u8(),condition=version===105?c.i32():-1;if(condition< -1||condition>=conditions.length)fail('CONDITION_INDEX');const g={type,condition};
   if(type===1){if(version===102){g.linkName=c.string();g.link=-1;}else g.link=c.i32();g.speed=c.u32();const ch=c.take(2).readUInt16LE(),raw=Buffer.from([ch>>>8,ch&255]);g.ch=text(raw[0]?raw:raw.subarray(1));g.decorator=c.i32();if(!g.ch||g.ch.includes('\0')||g.decorator< -1||g.decorator>=decorators.length||g.link< -1||g.link>=links.length)fail('GLYPH_INDEX');if(!chars.length)start=i;chars.push(g.ch);}
-  else if(type===2){flush();c.take(version===102?1:10);}
+  else if(type===2){
+   flush();
+   if(!fields)c.take(version===102?1:10);
+   else{
+    g.align=c.u8();
+    if(version===105){g.paddingLeft=c.i32();g.paddingRight=c.i32();g.noHeight=c.u8();}
+   }
+  }
   else if(type===3){g.breakType=c.u8();if(g.breakType>3)fail('UNSUPPORTED_BREAK');if(g.breakType===0&&chars.length)chars.push('\n');else flush();}
   else if(type===4||type===5)flush();
   else if(type===6){flush();g.event=c.string();const [event,...args]=g.event.split('\r\n');if(event.replace(/^\x01/,'')==='NAMELABEL')nameLabel=event.startsWith('\x01')?null:args[0]??null;events.push({glyph:i,event:g.event});}
@@ -92,7 +118,7 @@ function tpword(buf,opts){
  }
  flush();c.end();return {version,blocks,glyphs,decorators,conditions,links,events};
 }
-function parse(buf,opts){
+function parse(buf,opts,fields=false){
  const l=limits(opts);if(!Buffer.isBuffer(buf)||buf.length>l.script)fail('SCRIPT_BUDGET');const c=new Cursor(buf,l);
  if(c.u32()!==117)fail('UNSUPPORTED_LSB_VERSION');const flags=c.u8();if(flags>4)fail('UNSUPPORTED_FLAGS');const types=c.count(64),stride=c.count(64);if(types!==64||stride!==22)fail('UNSUPPORTED_COMMAND_TABLE');const params=c.take(types*stride);
  const expressions=n=>{for(let j=0;j<n;j++)expression(c);};
@@ -105,7 +131,12 @@ function parse(buf,opts){
  const commands=[],scenarios=[];for(let i=0,n=c.count(l.commands);i<n;i++){
   const at=c.at,type=c.u8(),indent=c.u32(),mute=c.u8(),notUpdate=c.u8(),line=c.u32();if(indent>l.commands||mute>1||notUpdate>1)fail('COMMAND_HEADER');const cmd={at,type,line,indent,mute:!!mute};
   if(type===3)cmd.name=c.string();
-  else if(type===4||type===5){cmd.page=c.string();cmd.label=c.u32();if(type===5)c.string();expression(c);if(type===5)for(let j=0,k=c.count();j<k;j++)expression(c);}
+  else if(type===4||type===5){
+   cmd.page=c.string();cmd.label=c.u32();if(type===5)c.string();
+   const when=expression(c,fields);
+   if(fields&&typeof when==='boolean')cmd.enabled=when;
+   if(type===5)for(let j=0,k=c.count();j<k;j++)expression(c);
+  }
   else if(type===0||type===1||type===6||type===14)expression(c);
   else if(type===2){}
   else if(type===7){expression(c);expression(c);expression(c);}
@@ -125,7 +156,11 @@ function parse(buf,opts){
   else if(type===57)expressions(7);
   else if(type===58)expressions(2);
   else if(type===59||type===60){components(type);expression(c);expressions(c.count());}
-  else if(type===20){const size=c.count(l.script),scenario=tpword(c.take(size),opts);for(let j=0;j<4;j++)expression(c);if(!mute)scenarios.push({command:i,line,scenario});}
+  else if(type===20){
+   const size=c.count(l.script),scenario=tpword(c.take(size),opts,fields);
+   const [target,hist,wait,stop]=Array.from({length:4},()=>expression(c,fields));
+   if(!mute)scenarios.push({command:i,line,scenario,...(fields&&{target,hist,wait,stop})});
+  }
   else fail('UNSUPPORTED_COMMAND',at);
   cmd.end=c.at; // [at,end) spans the full original command, including parameters.
   commands.push(cmd);

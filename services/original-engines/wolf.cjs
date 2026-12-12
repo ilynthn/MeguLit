@@ -78,31 +78,138 @@ function codepage(bufs){const sample=bufs.slice(0,4000),sep=Buffer.from([10]);
  const all=sample.length>1?Buffer.concat(sample.flatMap((b,i)=>i?[sep,b]:[b])):sample[0]||Buffer.alloc(0);
  if(isUtf8Text(all))return 'utf-8';
  /* E577 Shift-JIS vs GBK: kit.codepage */return kit.codepage(all);}
-function clean(text){const ruby=[];let t=String(text??'').replace(/\r/g,'');
- t=t.replace(/\\r\[([^,\]]+),([^\]]+)\]/g,(_,base,reading)=>{ruby.push([base,reading]);return base;});
- t=t.replace(/\\n(?![a-z\[])/g,'\n');
- t=t.replace(/\\[a-z]+\[[^\]]*\]/gi,'').replace(/\\[A-Za-z]{1,2}[+\-]?/g,'').replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'');
- return {text:t.replace(/[ \t]+\n/g,'\n').trim(),ruby};}
+function clean(text,preserveRefs=false){
+ const ruby=[],readings=[];
+ // Keep ruby operands in place while stripping the other controls. Resolve
+ // spans against the final text, even when the same base occurs twice.
+ const source=String(text??'').replace(/\r/g,'').replace(/\\n(?![a-z\[])/g,'\n')
+  .replace(/\\(?!r\[)[a-z]+\[[^\]]*\]/gi,m=>preserveRefs&&/^\\(?:c|f|s|v|cself|self|cstr)\[/i.test(m)?m:'')
+  .replace(/\\(?!(?:r|c|f|s|v|cself|self|cstr)\[)[A-Za-z]{1,2}[+\-]?/gi,'')
+  .replace(/\\[-<>^.|!]/g,'').replace(/<[CLR]>/g,'').replace(/[ \t]+\n/g,'\n').trim();
+ let offset=0,plain='';
+ for(const match of source.matchAll(/\\r\[([^,\]]+),([^\]]+)\]/g)){
+  const [,base,reading]=match;
+  plain+=source.slice(offset,match.index);
+  readings.push({start:plain.length,end:plain.length+base.length,reading});
+  ruby.push([base,reading]);plain+=base;
+  offset=match.index+match[0].length;
+ }
+ return {text:plain+source.slice(offset),ruby,readings};
+}
+// Unicode 3.739 maps and common events store a raw LZ4 block after
+// two little-endian sizes. An unconfirmed block can be a legacy file.
+const mapHeader=Buffer.from('00000000000000000000574f4c464d00550000006700000069','hex');
+const commonHeader=Buffer.from('005700004f4c5546430093','hex');
+function unpack(buf){
+ const header=[mapHeader,commonHeader].find(h=>buf.subarray(0,h.length).equals(h));
+ if(!header)return {buf};
+ const at=header.length;
+ if(buf.length<at+8||buf.readUInt32LE(at+4)!==buf.length-at-8)return {buf};
+ const size=buf.readUInt32LE(at);
+ if(size<4||size>64*1024*1024)return {buf};
+ try{
+  const block=require('./unityfs.cjs').lz4(buf.subarray(at+8),size);
+  if(block.length===size)return {buf:block,common:header===commonHeader,unicode:true};
+ }catch{}
+ return {buf};
+}
 /* Every message / choice command in a file: {code, event, strings (raw buffers)}. */
-function scanCommands(buf){const out=[];let event=0;
+function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
+ const open=new Map();
+ let nextEvent=0;
  for(let p=0;p+12<buf.length;p++){
-  if(buf[p]===0x6f&&buf[p+1]===0x39&&buf[p+2]===0x30&&buf[p+3]===0&&buf[p+4]===0&&p+9<=buf.length){event=buf.readInt32LE(p+5);continue;}
+  if(common&&buf[p]===0x8e&&(p===4||buf[p-1]===0x92)&&
+     nextEvent<buf.readUInt32LE(0)&&buf.readUInt32LE(p+1)===nextEvent){
+   event=nextEvent++;open.clear();continue;
+  }
+  if(!common&&buf[p]===0x6f&&buf[p+1]===0x39&&buf[p+2]===0x30&&buf[p+3]===0&&buf[p+4]===0){
+   event=buf.readInt32LE(p+5);open.clear();continue;
+  }
   const argc=buf[p]-1;if(argc<0||argc>16||p+5+argc*4+2>buf.length)continue;
-  const code=buf.readInt32LE(p+1);if(code!==101&&code!==102)continue;
-  let q=p+5+argc*4;q++;const count=buf[q++];if(count<1||count>16)continue;
+  const code=buf.readInt32LE(p+1);
+  let q=p+5+argc*4;const depth=buf[q++],count=buf[q++];
+  if(unicode&&count===0&&buf[q]===0&&buf[q+1]===0){
+   // A 401 arm uses slot 2 for the first option. 499 closes this depth.
+   if(code===401&&argc===1){
+    const menu=open.get(depth),slot=buf.readInt32LE(p+5)-2;
+    if(menu&&slot===menu.targets.length&&slot<menu.strings.length)menu.targets.push(p);
+   }else if(code===499&&argc===0)open.delete(depth);
+  }
+  if((code!==101&&code!==102)||count<1||count>16)continue;
   const strings=[];let ok=true;
   for(let k=0;k<count;k++){if(q+4>buf.length){ok=false;break;}const n=buf.readInt32LE(q);q+=4;if(n<1||q+n>buf.length||buf[q+n-1]!==0){ok=false;break;}strings.push(buf.subarray(q,q+n-1));q+=n;}
   if(!ok||q>=buf.length||buf[q]>1)continue;
-  out.push({code,event,strings});p=q;}
+  const command={code,event,strings,pos:p,targets:[]};
+  if(code===102)open.set(depth,command);
+  out.push(command);p=q;}
  return out;}
 /* lines: message texts and choices; keys: event:kind#ordinal; groups: message count per event; ruby: game readings. */
-function parse(buf){const cmds=scanCommands(buf),enc=codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
- const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={};
- for(const c of cmds){const g='e'+c.event;if(!(g in groups)){groups[g]=0;anchors.push(g);}
+function parse(buf,{name,fields:details,live}={}){
+ const data=unpack(buf);
+ const extra=name&&details===true&&!live?require('./wolf-details.cjs'):null;
+ const common=data.common||!!name&&/commonevent\.dat$/i.test(name);
+ // Legacy indexes and translated maps share the same ordinals, including
+ // empty option slots. Only new Unicode files and semantic reads split faces.
+ const structured=data.unicode||!!name;
+ const pages=extra?.mapCommands(data);
+ // Preserve the old index even when a map is truncated. Only a complete
+ // page can establish new branch addresses in the offline map projection.
+ const allowTargets=!extra||!!pages||data.common;
+ const cmds=pages??scanCommands(data.buf,data);
+ const enc=data?.unicode?'utf-8':codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
+ const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={},events=new Map();
+ for(const c of cmds){
+  const g='e'+c.event;
+  if(!(g in groups)){
+   groups[g]=0;anchors.push(g);
+   if(name)events.set(g,require('./scenario-events.cjs').scenario(name+'/'+g,'byte'));
+  }
   const texts=c.code===101?[c.strings[0]]:c.strings,kind=c.code===101?'m':'c';
-  for(const raw of texts){const {text,ruby:r}=clean(td.decode(raw));if(!text&&kind==='m')continue;groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
-   lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);}}
- return {lines,anchors,keys,groups,ruby:ruby.some(Boolean)?ruby:undefined,codepage:enc};}
+  const scene=events.get(g),options=[];
+  const format=extra?{fields:true,...(kind==='c'?{carry:new Map()}:{sys:c.sys})}:undefined;
+  for(const [index,raw] of texts.entries()){
+   const source=td.decode(raw);
+   const face=structured?/^@(\d+)\r?\n/.exec(source):null;
+   const body=source.slice(face?.[0].length||0);
+   const {text,ruby:r}=clean(body);
+   if(text||kind==='c'&&!structured){
+    groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
+    lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
+   }
+   if(!scene)continue;
+   const label=kind==='m'&&/^([^\r\n\\]{1,32})\r?\n(?=[「『])/.exec(body);
+   // Restrict the existing first-line name convention to a single known
+   // string operand. A face number and a numeric variable are not names.
+   const ref=extra&&kind==='m'&&/^\\((?:s|sysS)\[\d+\]|cself\[[5-9]\])\r?\n(?=[「『])/.exec(body);
+   const variable=ref&&(common||!ref[1].startsWith('cself'))?ref:null;
+   const {text:plain,...fields}=require('./wolf-message.cjs').message(body.slice((label||variable)?.[0].length||0),format);
+   if(c.sys)extra.applySettings(fields,c.sys,kind==='c');
+   if(variable)fields.speakerRef=variable[1];
+   if(face)fields.face=Number(face[1]);
+   if(kind==='m'){
+    if((fields.refs&&!plain)||(common&&(fields.refs||fields.speakerRef)))fields.kind='template';
+    if(extra)fields.text=plain;
+    scene.message(c.pos,plain,label?.[1]||'',null,fields);
+   }else if(plain)options.push({text:plain,...fields,target:allowTargets&&c.targets.length===texts.length?c.targets[index]:undefined});
+  }
+  if(options.length){
+   scene.select(c.pos,options);
+   const initial=c.sys?.get(7);
+   // Sys7 is zero-based. A dynamic or empty slot can change which
+   // button occupies that visible position.
+   const group=scene.result().model.choices.at(-1);
+   if(initial>=0&&initial<options.length&&texts.length===options.length&&!options.some(o=>o.refs)){
+    group.initialIndex=initial;
+   }
+   if(c.cancel!=null){
+    group.cancelTarget=c.cancel;
+    group.cancelTargetKind='byte';
+   }
+  }
+ }
+ return {lines,anchors,keys,groups,ruby:ruby.some(Boolean)?ruby:undefined,codepage:enc,
+  ...(name&&{models:[...events.values()].map(e=>e.result().model)})};
+}
 
 // ---- Game folder ------------------------------------------------------------------------------------------------
 const SCENE=n=>/\.mps$/i.test(n)||/^commonevent\.dat$/i.test(n);
@@ -150,4 +257,7 @@ const wolf={
  unsupported,REASONS,
  _internal:{dxaList,dxaRead,lzDecode,scanCommands,clean,isWolf},
 };
+wolf.semanticVersion='wolf-message-2';
+wolf.semanticSources=wolf.sources;
+wolf.semanticScenes=(dir,root,options)=>wolf.scenes(dir).flatMap(s=>parse(s.read(),{name:s.name,fields:options?.fields,live:options?.live}).models);
 module.exports=wolf;

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Dialogue, Narration, Choice, SpeakerName, Comment, Ui, System,
+    Monologue, Title, Recollection, Subtitle, Lyrics, Template,
     #[default]
     Unknown,
 }
@@ -39,10 +40,126 @@ pub struct LineLayout {
     pub align: Option<String>,
 }
 
+/// Ranges and zero-width controls use offsets in the final UTF-16 text.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Effect {
+    pub start: usize, pub end: usize,
+    #[serde(rename="type")]
+    pub kind: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Control {
+    pub at: usize,
+    #[serde(rename="type")]
+    pub kind: String,
+    /// A zero-width variable may occupy the same offset as this control.
+    #[serde(rename="beforeRef", skip_serializing_if="Option::is_none")]
+    pub before_ref: Option<bool>,
+    /// A duration carries its unit. Cursor coordinates are local to the
+    /// text printer and never replace the containing window's rectangle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<i32>,
+}
+
+impl Control {
+    pub fn new(at: usize, kind: &str) -> Self {
+        Self { at, kind:kind.into(), before_ref:None, value:None, x:None, y:None }
+    }
+}
+
+/// Script window coordinates may be known before the canvas or margins.
+/// Keep those separate from a fully resolved LineLayout used for drawing.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct MessageWindow {
+    #[serde(rename="type",skip_serializing_if="Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub id: Option<String>,
+    /// Side of a chat bubble. The text within it can still be left aligned.
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub side: Option<String>,
+    /// KAG's backing buffer is independent of a line's page break flag.
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub page: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub vertical: Option<bool>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub x: Option<i32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub y: Option<i32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub w: Option<u32>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub h: Option<u32>,
+}
+
+/// Preserve the channel separately from a character the script identifies.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum VoiceChannel {
+    Number(u32),
+    Name(String),
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct VoiceTrack {
+    pub voice: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<VoiceChannel>,
+    #[serde(rename = "voiceOwner", skip_serializing_if = "Option::is_none")]
+    pub voice_owner: Option<String>,
+}
+
+/// A substitution in the final text, measured in UTF-16 code units. The
+/// range stays empty until the reader observes its value in this utterance.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct TextRef {
+    pub start: usize,
+    pub end: usize,
+    #[serde(rename = "ref")]
+    pub reference: String,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Line {
+    /// Purpose of non-dialogue records, e.g. a write to the history buffer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<TextRef>,
+    #[serde(rename="speakerId",skip_serializing_if = "Option::is_none")]
+    pub speaker_id: Option<String>,
+    /// Colour of the nameplate text, independent of message spans.
+    #[serde(rename="speakerColor",skip_serializing_if = "Option::is_none")]
+    pub speaker_color: Option<String>,
+    #[serde(rename="speakerRef",skip_serializing_if = "Option::is_none")]
+    pub speaker_ref: Option<String>,
+    #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]
+    pub voice_owner: Option<String>,
+    #[serde(rename = "voiceTracks", skip_serializing_if = "Vec::is_empty")]
+    pub voice_tracks: Vec<VoiceTrack>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<MessageWindow>,
+    /// Explicit line defaults can be known without the canvas or margins.
+    /// Inline changes still use localized Effect spans.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backlog: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Control>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<LineLayout>,
     pub id: String,
@@ -81,6 +198,24 @@ pub struct Line {
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct ChoiceOption {
     pub text: String,
+    /// Captions may use the same inline script syntax as message text.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ruby: Vec<[String; 2]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub readings: Vec<RubySpan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<Control>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<ColorSpan>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
+    /// Source expressions describe this branch. The reader never evaluates them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<String>,
+    #[serde(rename="setExpression",skip_serializing_if = "Option::is_none")]
+    pub set_expression: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<u64>,
     /// The VM decides availability. Only offer this option after observing it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub conditional: bool,
@@ -89,6 +224,8 @@ pub struct ChoiceOption {
     /// Where the option leads (label, storage or tag), when the script says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(rename="targetKind",skip_serializing_if="Option::is_none")]
+    pub target_kind: Option<&'static str>,
 }
 
 /// A choice shown after line `after` (-1: before the first line).
@@ -100,6 +237,11 @@ pub struct Choice {
     /// Some labels or visibility are resolved at runtime. Display the observed subset.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    /// Cancellation is a separate branch, never an extra visible option.
+    #[serde(rename="cancelTarget",skip_serializing_if="Option::is_none")]
+    pub cancel_target: Option<String>,
+    #[serde(rename="cancelTargetKind",skip_serializing_if="Option::is_none")]
+    pub cancel_target_kind: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -151,5 +293,45 @@ impl Extraction {
     /// Active lines in script order, the sequence a game plays through.
     pub fn active_lines(&self) -> impl Iterator<Item = &Line> {
         self.scripts.iter().filter(|s| s.active).flat_map(|s| s.lines.iter())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Line;
+    use serde_json::json;
+
+    #[test]
+    fn voice_tracks_preserve_distinct_channels_without_inventing_a_primary_clip() {
+        let data = json!({"id":"both#0","index":0,"text":"またね","voiceTracks":[
+            {"voice":"sora_001","channel":0,"voiceOwner":"sora"},
+            {"voice":"yuu_002","channel":2},
+            {"voice":"other.ogg","channel":"charOTHER"}
+        ]});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert_eq!(line.voice, None);
+    }
+
+    #[test]
+    fn cursor_coordinates_and_timed_pauses_round_trip_without_enriching_plain_clicks() {
+        let data = json!({"id":"main#4","index":4,"text":"星明かり","controls":[
+            {"at":0,"type":"cursor","x":12,"y":-3},
+            {"at":1,"type":"pause","value":"150ms"},{"at":4,"type":"wait"}
+        ]});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert_eq!(line.controls[2], super::Control::new(4,"wait"));
+    }
+
+    #[test]
+    fn authored_typography_does_not_require_a_resolved_rect() {
+        let data = json!({"id":"main#1","index":1,"text":"星空","size":28,"align":"center"});
+        let line: Line = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&line).unwrap(), data);
+        assert!(line.layout.is_none());
+        let old = json!({"id":"main#2","index":2,"text":"朝"});
+        let plain: Line = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(serde_json::to_value(plain).unwrap(), old);
     }
 }

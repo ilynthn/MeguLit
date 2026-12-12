@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Classify stack operands by the code that consumes them (RRFZ, #1394).
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+#[path = "fields.rs"]
+mod fields;
 
 pub(super) fn word(b: &[u8], i: usize) -> Option<u16> {
     Some(u16::from_le_bytes(b.get(i..i+2)?.try_into().ok()?))
@@ -63,6 +65,8 @@ struct Stop { op:u16, end:usize, dest:usize }
 struct Flow {
     targets:HashSet<usize>, calls:Vec<Call>, stops:BTreeMap<usize,Stop>,
     effects:BTreeMap<usize,u8>, frames:HashMap<usize,u32>, text_labels:BTreeMap<usize,(u32,u32)>,
+    fields:bool, inputs:HashMap<usize,Vec<Arg>>, case_vars:HashMap<usize,u32>,
+    writes:BTreeSet<usize>,
 }
 
 const DRAW:u8=1;
@@ -72,8 +76,8 @@ const BUTTON:u8=8;
 const SELECT:u8=16;
 const TEXT_OPTION:u8=32;
 
-fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
-    let mut flow=Flow::default();
+fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool, semantic:bool) -> Option<Flow> {
+    let mut flow=Flow{fields:semantic && !cvns,..Default::default()};
     flow.targets.extend(labels);
     flow.targets.insert(entry);
     let mut starts=vec![false;code.len()];
@@ -88,6 +92,13 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
             let mut frames=Vec::new();
             p=expr(code,at,0,&mut frames)?;
             if let [slot]=frames.as_slice() { flow.frames.insert(at,*slot); }
+            if flow.fields && op==0x200 && word(code,at+2)==Some(0x101)
+                && matches!(word(code,p-4),Some(0x170|0x173..=0x17e)) {
+                flow.writes.insert(at);
+            }
+            if flow.fields && op==0x200 && p==at+10 && word(code,at+2)==Some(0x108) && word(code,p)==Some(0x403) {
+                flow.case_vars.insert(p,dword(code,at+4)?);
+            }
             if word(code,p)==Some(0x430) {
                 starts[p]=true;
                 let tag=word(code,at+2)?;
@@ -110,6 +121,10 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
             if effect==TEXT_OPTION {
                 if let Some(index)=args[1].value {flow.text_labels.insert(at,(index,flow.frames[&args[0].at]));}
             } else if effect!=0 {flow.effects.insert(at,effect);}
+            if flow.fields && args.len()<=10 && (matches!(effect,DRAW|LOG|WAIT|BUTTON|SELECT)
+                || matches!(op,0x2140|0x2143..=0x2149|0x214f|0x2155|0x215d)) {
+                flow.inputs.insert(at,args.clone());
+            }
             let n=resource(op,cvns);
             if n!=0 && args.len()>=n {
                 flow.calls.push(Call{at,args:args[args.len()-n..].to_vec(),target:None});
@@ -128,6 +143,7 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
             } else if matches!(op,0x411|0x413|0x414) {
                 flow.stops.insert(at,Stop{op,end:p,dest:0});
             } else if op==0x410 {
+                if flow.fields {flow.writes.insert(at);}
                 let target=*labels.get(word(code,at+2)? as usize)?;
                 if (3..=7).contains(&args.len()) {
                     flow.calls.push(Call{at,args:std::mem::take(&mut args),target:Some(target)});
@@ -140,7 +156,11 @@ fn walk(code:&[u8], labels:&[usize], entry:usize, cvns:bool) -> Option<Flow> {
 }
 
 #[derive(Default,Clone)]
-struct Routine { argc:usize, message:bool, buttons:bool, text_options:BTreeMap<u32,Option<u32>>, cases:BTreeMap<u32,usize> }
+struct Routine {
+    argc:usize, message:bool, buttons:bool, text_options:BTreeMap<u32,Option<u32>>, cases:BTreeMap<u32,usize>,
+    sites:BTreeSet<usize>, menu_cases:BTreeSet<usize>, all_log:bool, draws_wait:bool,
+    fields:fields::Presentation,
+}
 
 impl Flow {
     fn routine(&self, code:&[u8], entry:usize, cvns:bool, fuel:&mut usize) -> Option<Routine> {
@@ -151,7 +171,10 @@ impl Flow {
             if !visited.insert((pc,flags)) {continue;}
             *fuel=fuel.checked_sub(1)?;
             let Some((&at,stop))=self.stops.range(pc..).next() else {return Some(Routine::default());};
-            for (_,e) in self.effects.range(pc..at) {flags|=e;}
+            for (&site,e) in self.effects.range(pc..at) {
+                flags|=e;
+                if self.fields {result.sites.insert(site);}
+            }
             for (_, &(index,slot)) in self.text_labels.range(pc..at) {
                 result.text_options.entry(index).and_modify(|known|{if *known!=Some(slot){*known=None;}}).or_insert(Some(slot));
             }
@@ -159,6 +182,8 @@ impl Flow {
                 0x411=>{
                     let bytes=word(code,at+2)? as usize;
                     if bytes==0 || bytes%4!=0 || (result.argc!=0 && result.argc!=bytes/4) {return Some(Routine::default());}
+                    result.all_log=(result.argc==0 || result.all_log) && flags&LOG!=0;
+                    result.draws_wait=(result.argc==0 || result.draws_wait) && (flags&DRAW==0 || flags&WAIT!=0);
                     result.argc=bytes/4;
                     result.message |= if cvns {flags&(DRAW|LOG)!=0} else {
                         (result.argc==5 && flags&LOG!=0) || (flags&DRAW!=0 && flags&(LOG|WAIT)!=0)
@@ -171,26 +196,35 @@ impl Flow {
                     if (0x401..=0x403).contains(&op) {stack.push((stop.end,flags));}
                     if op==0x403 {
                         if let Some(&slot)=self.frames.get(&stop.dest) {
+                            if self.fields {result.menu_cases.insert(at);}
                             result.cases.insert(dword(code,at+2)?,slot as usize);
                         }
                     }
                 }
             }
         }
+        if self.fields && result.message {result.fields=self.presentation(code,entry,&result);}
         Some(result)
     }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
-pub(super) struct Message {pub voice:usize,pub speaker:usize,pub line_id:Option<u32>}
+pub(super) struct Message {
+    pub voice:usize,pub speaker:usize,pub line_id:Option<u32>,
+    #[serde(skip)] pub fields:fields::Presentation,
+}
 #[derive(Default,Serialize)]
 pub struct Analysis {
     pub(super) messages:BTreeMap<usize,Message>, anchors:Vec<usize>,
     pub(super) choices:BTreeMap<usize,Vec<usize>>, pub(super) incomplete:bool,
+    #[serde(skip)] pub(super) targets:BTreeMap<usize,Vec<usize>>,
 }
 
-pub fn classify(script:&[u8]) -> Option<Analysis> {
+// Keep the physical index independent of optional scene metadata.
+pub fn classify(script:&[u8]) -> Option<Analysis> {analyze(script,false)}
+
+pub(super) fn analyze(script:&[u8], semantic:bool) -> Option<Analysis> {
     let cvns=script.starts_with(b"PSS0");
     let count=dword(script,16)? as usize;
     let size=dword(script,20)? as usize;
@@ -199,7 +233,7 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
     let labels:Vec<_>=script.get(48..base)?.chunks_exact(4)
         .map(|b|u32::from_le_bytes(b.try_into().unwrap()) as usize).collect();
     let code=script.get(base..base+size)?;
-    let flow=walk(code,&labels,dword(script,32)? as usize,cvns)?;
+    let flow=walk(code,&labels,dword(script,32)? as usize,cvns,semantic)?;
     let mut result=Analysis::default();
     let mut routines=HashMap::new();
     let mut fuel=100000;
@@ -227,13 +261,20 @@ pub fn classify(script:&[u8]) -> Option<Analysis> {
         };
         if strings_first && info.message {
             if a[..3].iter().any(|v|v.value.is_none()) {result.incomplete=true;continue;}
-            result.messages.insert(base+a[0].at,Message{voice:base+a[1].at,speaker:base+a[2].at,
+            result.messages.insert(base+a[0].at,Message{fields:info.fields,voice:base+a[1].at,speaker:base+a[2].at,
                 line_id:a.get(if a.len()==7 {6} else {4}).and_then(|v|v.value)});
         } else if choice && info.buttons {
             // The menu compares each zero-based button id and assigns its label
             // from a frame-relative string. The return address occupies the last word.
             let order:Option<Vec<_>>=(0..a.len()-1).map(|i|label_at(*info.cases.get(&(i as u32))?)).collect();
-            if let Some(labels)=order {result.choices.insert(base+call.at,labels);}
+            if let Some(labels)=order {
+                if flow.fields {
+                    if let Some(dest)=flow.choice_targets(code,info,call.at+4,labels.len()) {
+                        result.targets.insert(base+call.at,dest);
+                    }
+                }
+                result.choices.insert(base+call.at,labels);
+            }
             else {result.incomplete=true;}
         } else if strings_first && info.text_options.len()>=2 {
             let labels:Option<Vec<_>>=info.text_options.values().map(|slot|label_at((*slot)? as usize)).collect();
@@ -253,7 +294,7 @@ mod tests {
         let words: [u16; 22] = [0x400, 36, 0, 0x201, 0x122, 32, 0, 0x20f, 0x430,
             0x200, 0x100, 0, 0, 0x20f, 0x430, 0x2154, 0x411, 28, 0x2152, 0x2153, 0x411, 28];
         let code: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
-        let flow = walk(&code, &[0, 6], 0, false).unwrap();
+        let flow = walk(&code, &[0, 6], 0, false, true).unwrap();
         let mut fuel = 100;
         let dialogue = flow.routine(&code, 0, false, &mut fuel).unwrap();
         assert!(dialogue.message && dialogue.text_options.is_empty());

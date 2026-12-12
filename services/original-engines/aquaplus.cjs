@@ -167,4 +167,11 @@ aquaplus.audio=file=>{if(!/\.pak$/i.test(file))return null;let fd;try{fd=fs.open
   out.push({name,read:()=>{const d=Buffer.alloc(s),g=fs.openSync(file,'r');try{fs.readSync(g,d,0,s,o);}finally{fs.closeSync(g);}return d;}});}return out;}catch{
    return null;}finally{if(fd!==undefined)try{fs.closeSync(fd);}catch{}}};
 aquaplus._internal.sceneVoices=sceneVoices;aquaplus._internal.calls=calls;
+// Explicit offline analysis only. Keep scene discovery, indexing and
+// the existing voice-line alignment independent of the LSCR interpreter.
+aquaplus.semanticSources=(dir,root,options)=>options?.fields===true&&!options.live?aquaplus.sources(dir):[];
+aquaplus.semanticScenes=(dir,root,options)=>{
+ const [file]=aquaplus.semanticSources(dir,root,options);
+ return file?require('./aquaplus-rows.cjs').scenes(file,aquaplus._internal):[];
+};
 module.exports=aquaplus;
