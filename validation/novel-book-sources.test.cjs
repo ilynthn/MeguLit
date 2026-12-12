@@ -123,7 +123,8 @@ function tarReport(file) {
 
 for (const ext of ['rar', 'cbr', '7z']) test(ext + ' 扫描、导入、按自然顺序翻页，删除原包后仍可读', async t => {
   const { root, call } = setup(t);
-  const file = path.join(root, '本.' + ext);
+  /* 文件名有系统代码页以外的字（韩文、♡）：系统 tar 只收 ANSI 参数，以前收到的是「?」 */
+  const file = path.join(root, '本한♡.' + ext);
   fs.copyFileSync(path.join(FIX, ext === '7z' ? 'pages.7z' : 'pages.rar'), file);
   assert.equal((await call('novel_scan', { paths: [file] })).files[0].kind, 'comic');
   const result = await call('novel_import', { paths: [file] });
