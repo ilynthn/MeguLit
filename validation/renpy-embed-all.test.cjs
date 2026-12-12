@@ -11,11 +11,11 @@ const root=path.join(__dirname,'..');
 function python(){for(const [cmd,args] of [['python',['-I']],['py',['-3','-I']]]){const r=spawnSync(cmd,[...args,'-c','import sys;print(sys.version_info[0])'],{encoding:'utf8',windowsHide:true});if(r.status===0&&r.stdout.trim()==='3')return [cmd,args];}return null;}
 const py=python();
 let ran=null;
-function scenario(control){
+function scenario(control,mode=control?'--sink-roles':'--sink-full'){
  if(!control&&ran)return ran;
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'megulit-renpy-full-'));
  try{
-  const r=spawnSync(py[0],[...py[1],path.join(root,'native/renpytext/selftest/host.py'),control?'--sink-roles':'--sink-full',path.join(root,'native/MeguLitRenpy.py'),path.join(dir,'ctl.txt'),...(control?[control]:[])],{encoding:'utf8',windowsHide:true,maxBuffer:1<<20});
+  const r=spawnSync(py[0],[...py[1],path.join(root,'native/renpytext/selftest/host.py'),mode,path.join(root,'native/MeguLitRenpy.py'),path.join(dir,'ctl.txt'),...(control?[control]:[])],{encoding:'utf8',windowsHide:true,maxBuffer:1<<20});
   assert.equal(r.status,0,r.stderr);return control?JSON.parse(r.stdout):ran=JSON.parse(r.stdout);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
@@ -43,7 +43,25 @@ test('custom RenPy history follows the configured screen and grants name, captio
   assert.ok(host.tail.every(([,visible])=>visible));
  }
 });
-const records=out=>out.filter(l=>l.startsWith('ToMe_CHARS ')).map(l=>TP.parseChars(l.replace(/\x1f/g,'\n')));
+const records=out=>out.filter(l=>l.startsWith('ToMe_CHARS ')).map(l=>TP.parseChars(l));
+
+test('RenPy scrolling leaves a clipped Text native and reuses its cached render when fully visible',{skip:!py&&'no Python 3'},()=>{
+ for(const control of ['#cfg embedAll=1\r\n','#cfg renpyBacklog=1\r\n#table renpy historyScreen=story_log\r\n']){
+  const {frames,restored}=scenario(control,'--sink-scroll');
+  const expected=['native','reader','native','reader','native','native','outside',
+   'native','reader','native','reader','native','native'];
+  assert.equal(frames.length,expected.length);
+  let shown=[];
+  for(const [i,[alpha,uniform,out]] of frames.entries()){
+   const log=records(out).filter(r=>r.id?.startsWith('H:'));
+   if(log.length)shown=log.filter(r=>r.text).map(r=>r.text.replace(/\n/g,''));
+   const full=expected[i]==='reader';
+   if(expected[i]!=='outside')assert.deepEqual([alpha,uniform],full?[0,0]:[1,1],'native visibility on frame '+i);
+   assert.deepEqual(shown,full?['昔の台詞']:[],'no missing or duplicate text on frame '+i);
+  }
+  assert.equal(restored,true);
+ }
+});
 
 test('Ren\'Py embedAll: while MeguLit hides the game text the game draws none of the line, the name, the captions or the history, and never MeguLit\'s text',{skip:!py&&'no Python 3'},()=>{
  const {host}=scenario();

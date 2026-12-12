@@ -355,12 +355,61 @@ def scenario_full(fakes, ctl, out, custom=False):
     state['set_calls'] = sum(len(getattr(t, 'set_calls', [])) for t in (name, what, a, b, old, again, log_name, out_of_view, button))
 
 
-def run_sink_full(script, ctl, custom=False):
+def scroll_history(fakes, ctl, control, out):
+    renpy, store, Render, Text, Matrix, _, _, state = fakes
+    with open(ctl, 'wb') as f:
+        f.write(control.encode('utf-16'))
+    sys._megulit_renpy_ctl = ctl
+    sys._megulit_renpy_hide = lambda: True
+    custom = 'historyScreen=story_log' in control
+    screen = 'story_log' if custom else 'history'
+    sys.modules['renpy.display.screen'].get_screen = lambda key: state.get('history_screen') if key == screen else None
+    state['history_screen'] = object()
+    text = u'昔の台詞'
+    store._history_list = [types.SimpleNamespace(who=None, what=text)]
+    single, multi, missing = Text(text, 22, [text]), Text(text, 22, [text[:2], text[2:]]), Text(text, 22, [])
+    root = Render()
+    view = root.blit(Render(), (100, 50))
+    view.clipping, view.width, view.height = True, 800, 300
+    if custom:
+        view.reverse = Matrix(0.5)
+
+    # Scrolling moves a cached Text render. Inspect both GL and GL2 after the screen has been laid out.
+    original, cache = Text.render, {}
+
+    def cached(d, *a):
+        if d not in cache:
+            cache[d] = original(d, *a)
+        return cache[d]
+    Text.render = cached
+    frames = []
+    for d, positions in (
+            (single, [(100, 280)]), (single, [(100, 268)]),  # bottom edge and just inside
+            (single, [(100, -8)]), (single, [(100, 0)]),     # top edge and just inside
+            (single, [(-8, 100)]), (single, [(760, 100)]), (single, [(100, 400)]),
+            (multi, [(100, 250)]), (multi, [(100, 200)]), (multi, [(100, 250)]), (multi, [(100, 200)]),
+            (missing, [(100, 100)]), (single, [(100, 120), (100, 280)])):
+        view.children = []
+        for pos in positions:
+            view.blit(Render(d), pos)
+        start = len(out)
+        renpy.display.render.render_screen(root, 1280, 720)
+        r = cache[d]
+        frames.append([r.alpha, r.uniforms['u_renpy_alpha'], out[start:]])
+    state['history_screen'] = None
+    renpy.display.render.render_screen(root, 1280, 720)
+    return {'frames': frames, 'restored': all(r.alpha == r.uniforms['u_renpy_alpha'] == 1.0 for r in cache.values())}
+
+
+def run_sink_full(script, ctl, custom=False, scroll=False):
     fakes = install_fakes()
     out = []
     sys._megulit_renpy_sink = out.append
     src = open(script, 'rb').read().decode('utf-8')
     exec(compile(src, script, 'exec'), {'__name__': '__main__'})
+    if scroll:
+        sys.stdout.buffer.write(json.dumps(scroll_history(fakes, ctl, custom, out)).encode('utf-8'))
+        return 0
     scenario_full(fakes, ctl, out, custom)
     st = fakes[7]
     keep = ('restore_at', 'log_texts', 'tail', 'shown', 'set_calls')
@@ -476,6 +525,8 @@ if __name__ == '__main__':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3]))
     if len(sys.argv) == 5 and sys.argv[1] == '--sink-roles':
         sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4]))
+    if len(sys.argv) == 5 and sys.argv[1] == '--sink-scroll':
+        sys.exit(run_sink_full(sys.argv[2], sys.argv[3], sys.argv[4], scroll=True))
     if len(sys.argv) == 5 and sys.argv[1] == '--replay-menu':
         sys.exit(replay_menu(*sys.argv[2:]))
     if len(sys.argv) == 3 and sys.argv[1] == '--dll':

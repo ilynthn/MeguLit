@@ -232,16 +232,20 @@ def _megulit_renpy_main():
                 return u.get('u_renpy_alpha', 1.0) == 0.0
             return True
 
+        def cached_alpha(self, r, alpha):
+            # Only for renders we hid. A cached GL2 render already has the alpha shader.
+            r.alpha = alpha
+            u = getattr(r, 'uniforms', None)
+            if u and 'u_renpy_alpha' in u:
+                u['u_renpy_alpha'] = alpha
+                u['u_renpy_over'] = alpha
+
         def unhide(self):
             # MeguLit stopped asking (or went away): every Render drawn invisible is visible again, at once
             items, self.hidden = self.hidden, []
             for d, r in items:
                 try:
-                    r.alpha = 1.0
-                    u = getattr(r, 'uniforms', None)
-                    if u and 'u_renpy_alpha' in u:
-                        u['u_renpy_alpha'] = 1.0
-                        u['u_renpy_over'] = 1.0
+                    self.cached_alpha(r, 1.0)
                 except Exception:
                     pass
                 self.redraw(d)
@@ -741,18 +745,26 @@ def _megulit_renpy_main():
 
         def char_rows(self, d, x, y, rev, clip=None):
             # embedAll: the rows of a Text drawn at alpha 0, one box per character (ruby left out), the rows outside clip left out
+            layout = self.rows(d)
+            if not layout:
+                return None
             out = []
-            for top_y, chars, xs, h, ws in self.rows(d) or ():
+            for top_y, chars, xs, h, ws in layout:
                 rects = []
                 for gx, gw in zip(xs, ws):
                     px, py = (rev.transform(gx, top_y) if rev is not None else (gx, top_y))
                     qx, qy = (rev.transform(gx + gw, top_y + h) if rev is not None else (gx + gw, top_y + h))
                     rects.append((x + min(px, qx), y + min(py, qy), abs(qx - px), abs(qy - py)))
                 if not rects or len(rects) != len(chars):
-                    continue
-                if clip is not None and any(px < clip[0] or py < clip[1] or px + gw > clip[2] or py + gh > clip[3]
-                                            for px, py, gw, gh in rects):
-                    continue
+                    return None
+                if clip is not None:
+                    if all(px + gw <= clip[0] or py + gh <= clip[1] or px >= clip[2] or py >= clip[3]
+                           for px, py, gw, gh in rects):
+                        continue
+                    if any(px < clip[0] or py < clip[1] or px + gw > clip[2] or py + gh > clip[3]
+                           for px, py, gw, gh in rects):
+                        # Alpha belongs to the whole Text. Let Ren'Py clip it, including any other lines.
+                        return None
                 out.append((u''.join(chars), rects))
             return out
 
@@ -990,17 +1002,31 @@ def _megulit_renpy_main():
             if not up:
                 return
             cur = self.cur['d'] if self.cur is not None else None
-            rows = []
+            candidates, native = [], set()
             for d, x, y, rev, clip in self.walk(rv, clips=True):
                 if d is cur or d is self.who_widget:
                     continue
                 key = self.key_of(d)
                 if key and key in self.log_keys:
                     got = self.char_rows(d, x, y, rev, clip)
-                    if got:
-                        rows.append(got)
-                if len(rows) >= 64:
-                    break
+                    if got is None or (got and len(candidates) >= 64):
+                        native.add(id(d))
+                    elif got:
+                        candidates.append((id(d), got))
+            # The same Text can be placed more than once. One partial placement keeps all of it
+            # native. Update cached renders before returning the frame, even on an unchanged snapshot.
+            replace = set(k for k, _ in candidates) - native
+            hidden = set()
+            for d, r in self.hidden:
+                k = id(d)
+                if k in native:
+                    self.cached_alpha(r, 1.0)
+                elif k in replace:
+                    if not self.is_invisible(r):
+                        self.cached_alpha(r, 0.0)
+                    if self.is_invisible(r):
+                        hidden.add(k)
+            rows = [got for k, got in candidates if k in hidden]
             if rows == self.log_rows:
                 return
             self.log_rows = rows
