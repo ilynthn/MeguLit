@@ -193,12 +193,12 @@
 |KiriKiri `kirikiri-ks`|✓|△|✓|✓|△|—|—|✓|—|✓|—|—|—|△|—|—|—|—|—|XP3 加密原版的 KAG voice 宏、ctrlSpeakingPerson/nm、font、ruby、p，kirikiri-runtime 分段加密夹具，不以翻译代替日文|
 |KiriKiri `kirikiri-lang`|✓|△|✓|✓|△|—|—|✓|—|✓|△|—|—|△|—|✓|✓|—|—|XP3 语言包按成员配对，voice 宏、ctrlSpeakingPerson/nm、font、ruby、p、button，kirikiri-runtime 简繁夹具、ファタモルガーナの館（海市蜃楼之馆）21 份 KS、87 项跳转|
 |Innocent Grey (IGA) `iga`|✓|△|✓|—|△|△|—|—|—|✓|△|—|—|✓|—|✓|✓|—|✓|IGA0 的 00、＃、＄、嵌套尖括号注音、27/2A、3F、54/0E/4C、B6、1C→1D→1B 与绝对地址，iga-fields 及 start.s 反汇编的两组目标，PACKDAT 限共用子集|
+|Leaf / AQUAPLUS `aquaplus`|✓|△|✓|✓|△|✓|✓|✓|✓|✓|✓|—|—|△|△|✓|✓|—|✓|LSCR v20 的 VI 与双 fnc、130/131/133、142/144、138/139、220、B/A/F/R/W、208/209→0.7/0.16，aquaplus-fields，静态参数与直选分派。窗口背景与姓名独立，配音角色限数字槽|
+|AQUAPLUS PCK `aquaplus-pck`|✓|△|—|△|—|—|—|△|—|✓|—|—|—|△|—|✓|—|—|—|MES.BIN 连续 0F、角色槽、序号、R/c、n/k/m、FFFF FF 菜单，aquaplus-fields。c 限调色板，未知操作即停，发言类别未定|
+|Leaf PAK `leaf-pak`|✓|△|—|△|—|—|—|—|—|—|—|—|—|△|—|—|—|—|—|WAMES 的 #name 槽、%N0000、k/kr、ko，aquaplus-fields，显示名与配音归属未证|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Spike Chunsoft (DRV3) `drv3`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |FPD (fz engine) `fpd`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Leaf PAK `leaf-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |RE Engine (Capcom) `re-pak`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`rits`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Spike Chunsoft (WAD) `spike-wad`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
