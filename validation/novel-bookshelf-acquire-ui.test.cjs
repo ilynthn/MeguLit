@@ -145,6 +145,8 @@ test('each failure reason shows its own explanation and next steps', async () =>
     assert.equal(new Set(list.map(copy => copy.title)).size, 9, `${locale}: nine reasons, nine different titles`);
     assert.ok(list.every(copy => copy.text && copy.actions.length), `${locale}: every reason explains itself and offers a next step`);
   }
+  /* 各格式的上限不同（文本 64 MiB、压缩包 256 MiB、页数上限），说明里不写具体数字 */
+  for (const [locale, list] of Object.entries(copies)) assert.doesNotMatch(list.find(copy => copy.reason === 'too_large').text, /\d/, `${locale}: too_large has no numbers`);
   const unknown = copies.zh.find(copy => copy.reason === 'unknown');
   assert.match(unknown.text, /「反馈」里点「提取日志」/);
   assert.match(unknown.text, /QQ 群 1131267542/);
