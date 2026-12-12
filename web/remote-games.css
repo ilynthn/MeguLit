@@ -187,5 +187,6 @@ dialog.game-dialog .exe-card.remote-card .exe-card-icon { background: rgba(214,1
 :root[data-theme=light] dialog.game-dialog .exe-card.remote-card .exe-card-icon { background: rgba(122,88,0,.1); color: #7a5800; }
 dialog.game-dialog .exe-card.remote-card .exe-card-text small { direction: ltr; font: 12px/1.45 inherit; font-family: inherit; }
 /* 2026-12-12 G6: a file already downloaded from this connection */
-.rg-had { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); color: var(--mgc-gold); font-size: 11.5px; vertical-align: 1px; }
+.rg-had { display: inline-block; align-self: flex-start; justify-self: start; width: max-content; margin: 2px 0 0; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); color: var(--mgc-gold); font-size: 11.5px; vertical-align: 1px; }
 .rg-adding .rc-result { scroll-margin-bottom: 96px; } /* clears the sticky button row (G12) */
+.rg-job-actions .rg-cta { min-width: 0; padding: 0 18px !important; }

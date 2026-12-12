@@ -58,7 +58,7 @@ export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave
   const why = evidence.map(e => t.why[e]).find(Boolean) || t.why.fallback;
   card.className = 'jf-card'; card.dataset.jpFetchCard = '';
   card.innerHTML = `<div class="jf-card-text"><strong>${esc(t.cardTitle)}</strong><p>${esc(why)}</p></div>
-    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button><button type="button" class="secondary" data-jf-have>${esc(t.have)}</button></div>`;
+    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button><button type="button" class="rg-cta jf-quiet" data-jf-have>${esc(t.have)}</button></div>`;
   card.querySelector('[data-jf-auto]').onclick = () => onAuto?.();
   card.querySelector('[data-jf-have]').onclick = () => onHave?.();
   return card;

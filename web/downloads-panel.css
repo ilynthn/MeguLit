@@ -210,3 +210,4 @@ dialog.jf-dialog { width: min(600px, calc(100vw - 32px)); }
 .jf-inline { height: 28px !important; padding: 0 12px !important; font-size: 12px !important; }
 .jf-dialog .dl-task { margin-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .jf-sources li, .jf-check { animation: none; } .jf-sources li[data-state="pending"] small::after { animation: none; } .jf-steps li, .jf-steps li::before { transition: none; } }
+.jf-quiet { background: transparent !important; box-shadow: none !important; }
