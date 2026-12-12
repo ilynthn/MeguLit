@@ -2,33 +2,45 @@
 /* One connection form for every remote source (books and games). The type is picked from cards and the authentication from a
    segmented row; both keep a hidden input named protocol / auth, so FormData and form.elements.protocol.value stay as before. */
 const words = {
-  zh: { books:'我的书库', games:'外部网站 / NAS / 网盘', kicker:'外部连接', name:'连接名称', namePh:'留空则使用类型名', protocol:'类型', address:'地址', example:'示例', auth:'认证', none:'无需认证', basic:'用户名和密码', key:'API 密钥', username:'用户名', secret:'密码', test:'测试连接', save:'添加连接', add:'添加连接', remove:'移除', close:'关闭', cancel:'取消', connected:'连接成功', failed:'连接失败，请检查地址或服务是否可用', invalid:'请检查地址和认证信息', vault:'无法打开密钥库', insecure:'此公网地址使用未加密的 HTTP，凭据可能被读取', confirm:'允许向此地址发送并继续', working:'正在连接…', index:'HTTP 目录列表', forbidden:'服务器返回了其他站点的地址，请配置同源链接', siteIndexName:'网站文件索引', siteIndex:'这是下载站的网页，请改用网站文件索引', fixSiteIndex:'在「常用下载站」里点这个站的按钮，MeguLit 会按网站文件索引连接它。',
+  zh: { pasteLabel:'网址或地址', pastePh:'粘贴网址、网盘分享链接或 NAS 地址', advanced:'高级：手动指定类型', advancedHide:'收起：让 MeguLit 自动识别', detected:'识别为：', preset:'（常用下载站）',
+    helpLink:'不知道填什么？', helpBody:['游戏放在自己的 NAS 或另一台电脑上：填 NAS 管理页的网址（比如 http://192.168.1.10:5005），或共享文件夹的地址（比如 \\\\NAS\\Games）。','游戏来自资源站：不用填，直接点「常用下载站」里的按钮。','朋友给了一个能看到一列文件的网址：直接粘贴进来。'],
+    website:'这个网址是普通网页，没法直接列出文件', fixWebsite:'如果是下载站，试试「常用下载站」里的按钮。', needLogin:'这个地址需要登录', fixNeedLogin:'请切到「用户名和密码」，填好后再试。', siteOnly:'这个站只能在浏览器里打开', fixSiteOnly:'请用「常用下载站」里的按钮打开它。',
+    useLogin:'切到用户名和密码', showSites:'看常用下载站', retry:'重试', badAddress:'这个地址打不开', fixBadAddress:'检查网址是不是完整的，比如以 https:// 开头；共享文件夹以 \\\\ 开头。',
+    books:'我的书库', games:'外部网站 / NAS / 网盘', kicker:'外部连接', name:'连接名称', namePh:'留空则使用类型名', protocol:'类型', address:'地址', example:'示例', auth:'认证', none:'无需认证', basic:'用户名和密码', key:'API 密钥', username:'用户名', secret:'密码', test:'测试连接', save:'添加连接', add:'添加连接', remove:'移除', close:'关闭', cancel:'取消', connected:'连接成功', failed:'连接失败，请检查地址或服务是否可用', invalid:'请检查地址和认证信息', vault:'无法打开密钥库', insecure:'此公网地址使用未加密的 HTTP，凭据可能被读取', confirm:'允许向此地址发送并继续', working:'正在连接…', index:'网页文件列表', forbidden:'服务器返回了其他站点的地址，请配置同源链接', siteIndexName:'网站文件索引', siteIndex:'这是下载站的网页，请改用网站文件索引', fixSiteIndex:'在「常用下载站」里点这个站的按钮，MeguLit 会按网站文件索引连接它。',
     existing:'已添加的连接', smbNote:'使用这台电脑当前的 Windows 账户访问。共享需要密码时，先在资源管理器里打开一次这个共享并保存凭据。',
-    network:'连不上服务器', auth_:'账号或密码不对', address_:'地址格式不对', cert:'服务器证书无法验证', format:'服务器和所选类型不符', origin:'服务器跳转到了其他站点', response:'服务器返回了错误',
-    fixNetwork:'检查地址和端口；确认 NAS 或服务器已开机，并且和这台电脑在同一网络。', fixAuth:'重新输入用户名和密码。AList / OpenList 也可以改用 API 令牌。', fixAddress:'按示例填写完整地址，以 http:// 或 https:// 开头；Windows 共享以 \\\\ 开头。',
-    fixCert:'证书是自签名的或已过期。给服务器换上有效证书，或在局域网内改用 http:// 地址。', fixFormat:'确认类型选对了：AList / OpenList 填首页地址，WebDAV 地址通常以 /dav 结尾，HTTP 目录列表要填 nginx / Caddy 这类服务器自动生成的文件目录页。游戏下载站的网页不是文件目录，请改用游戏库「外部网站 / NAS / 网盘」里「常用下载站」的对应按钮。', fixOrigin:'填写浏览器里最终打开的那个地址。', fixResponse:'确认地址指向文件目录，并查看服务器日志。',
-    alist:'自建网盘程序，可挂载各家云盘，支持搜索', webdav:'群晖、威联通、Nextcloud 等 NAS 自带的文件服务', smb:'Windows 共享文件夹或 NAS 的 SMB 共享', httpIndex:'nginx、Caddy 等服务器的文件目录页面',
+    network:'连不上服务器', auth_:'账号或密码不对', address_:'地址格式不对', cert:'服务器证书无法验证', format:'这个地址和选的类型对不上', origin:'服务器跳转到了其他站点', response:'服务器返回了错误',
+    fixNetwork:'检查网址或网络，或者稍后重试。如果是自己的 NAS，确认它开着，并且和这台电脑在同一网络。', fixAuth:'重新输入用户名和密码。AList / OpenList 也可以改用 API 令牌。', fixAddress:'按示例填写完整地址，以 http:// 或 https:// 开头；Windows 共享以 \\\\ 开头。',
+    fixCert:'证书是自签名的或已过期。给服务器换上有效证书，或在局域网内改用 http:// 地址。', fixFormat:'收起「高级」让 MeguLit 自动识别，或换一种类型再试。游戏下载站请用「常用下载站」里的按钮。', fixOrigin:'填写浏览器里最终打开的那个地址。', fixResponse:'确认地址指向文件目录，并查看服务器日志。',
+    alist:'你或朋友搭的网盘聚合站，网页左下角一般写着 AList', webdav:'群晖、威联通 NAS，或坚果云这类网盘给的 WebDAV 地址', smb:'局域网里另一台电脑或 NAS 的共享文件夹，地址像 \\\\192.168.1.5\\games', httpIndex:'打开后是一列文件名、能直接点下载的网页',
     opds:'Calibre-Web、Kavita 等书库通用的目录协议', komga:'Komga 漫画与轻小说服务器', lanraragi:'LANraragi 漫画档案服务器' },
-  ja: { books:'自分の書庫', games:'外部サイト / NAS / クラウド', kicker:'外部接続', name:'接続名', namePh:'空欄なら種類名を使います', protocol:'種類', address:'アドレス', example:'例', auth:'認証', none:'認証なし', basic:'ユーザー名とパスワード', key:'API キー', username:'ユーザー名', secret:'パスワード', test:'接続テスト', save:'接続を追加', add:'接続を追加', remove:'削除', close:'閉じる', cancel:'キャンセル', connected:'接続しました', failed:'接続できません。アドレスとサーバーを確認してください', invalid:'アドレスと認証情報を確認してください', vault:'キーストアを開けません', insecure:'この公開 HTTP アドレスへの通信は暗号化されず、認証情報を読み取られる可能性があります', confirm:'このアドレスへの送信を許可して続行', working:'接続中…', index:'HTTP ディレクトリ一覧', forbidden:'サーバーが別のサイトを指定しました。同一オリジンのリンクを設定してください', siteIndexName:'サイトのファイル索引', siteIndex:'ダウンロードサイトのページです。サイトのファイル索引を使ってください', fixSiteIndex:'「よく使うダウンロードサイト」でこのサイトのボタンを押すと、サイトのファイル索引として接続します。',
+  ja: { pasteLabel:'URL またはアドレス', pastePh:'URL、クラウドの共有リンク、NAS のアドレスを貼り付け', advanced:'詳細：種類を手動で指定', advancedHide:'閉じる：MeguLit に自動判別させる', detected:'判別結果：', preset:'（よく使うダウンロードサイト）',
+    helpLink:'何を入れればいい？', helpBody:['ゲームが自分の NAS や別の PC にある：NAS の管理画面の URL（例 http://192.168.1.10:5005）か、共有フォルダーのアドレス（例 \\\\NAS\\Games）を入れます。','ダウンロードサイトのゲーム：入力は不要です。「よく使うダウンロードサイト」のボタンを押してください。','友だちからファイルの一覧が見える URL をもらった：そのまま貼り付けます。'],
+    website:'普通のウェブページなので、ファイルを一覧できません', fixWebsite:'ダウンロードサイトなら「よく使うダウンロードサイト」のボタンを試してください。', needLogin:'このアドレスはログインが必要です', fixNeedLogin:'「ユーザー名とパスワード」に切り替えて入力し、もう一度試してください。', siteOnly:'このサイトはブラウザーでしか開けません', fixSiteOnly:'「よく使うダウンロードサイト」のボタンから開いてください。',
+    useLogin:'ユーザー名とパスワードに切り替え', showSites:'ダウンロードサイトを見る', retry:'再試行', badAddress:'このアドレスは開けません', fixBadAddress:'URL が最後まで入っているか確認してください（例 https:// から）。共有フォルダーは \\\\ から始めます。',
+    books:'自分の書庫', games:'外部サイト / NAS / クラウド', kicker:'外部接続', name:'接続名', namePh:'空欄なら種類名を使います', protocol:'種類', address:'アドレス', example:'例', auth:'認証', none:'認証なし', basic:'ユーザー名とパスワード', key:'API キー', username:'ユーザー名', secret:'パスワード', test:'接続テスト', save:'接続を追加', add:'接続を追加', remove:'削除', close:'閉じる', cancel:'キャンセル', connected:'接続しました', failed:'接続できません。アドレスとサーバーを確認してください', invalid:'アドレスと認証情報を確認してください', vault:'キーストアを開けません', insecure:'この公開 HTTP アドレスへの通信は暗号化されず、認証情報を読み取られる可能性があります', confirm:'このアドレスへの送信を許可して続行', working:'接続中…', index:'Web のファイル一覧', forbidden:'サーバーが別のサイトを指定しました。同一オリジンのリンクを設定してください', siteIndexName:'サイトのファイル索引', siteIndex:'ダウンロードサイトのページです。サイトのファイル索引を使ってください', fixSiteIndex:'「よく使うダウンロードサイト」でこのサイトのボタンを押すと、サイトのファイル索引として接続します。',
     existing:'追加済みの接続', smbNote:'この PC の現在の Windows アカウントで接続します。パスワードが必要な共有は、先にエクスプローラーで一度開いて資格情報を保存してください。',
-    network:'サーバーに接続できません', auth_:'ユーザー名またはパスワードが違います', address_:'アドレスの形式が正しくありません', cert:'サーバー証明書を検証できません', format:'サーバーが選んだ種類と一致しません', origin:'サーバーが別のサイトへ転送しました', response:'サーバーがエラーを返しました',
-    fixNetwork:'アドレスとポートを確認し、NAS やサーバーが起動していて、この PC と同じネットワークにあるか確かめてください。', fixAuth:'ユーザー名とパスワードを入力し直してください。AList / OpenList は API トークンも使えます。', fixAddress:'例のとおり http:// または https:// から入力してください。Windows 共有は \\\\ から始めます。',
-    fixCert:'自己署名または期限切れの証明書です。有効な証明書に替えるか、LAN 内では http:// のアドレスを使ってください。', fixFormat:'種類を確認してください。AList / OpenList はトップページ、WebDAV は多くの場合 /dav で終わるアドレスです。HTTP ディレクトリ一覧は nginx / Caddy などが自動生成するファイル一覧ページを入力してください。ゲームのダウンロードサイトのページはファイル一覧ではないので、ライブラリの「外部サイト / NAS / クラウド」にある「よく使うダウンロードサイト」のボタンを使ってください。', fixOrigin:'ブラウザーで最終的に開くアドレスを入力してください。', fixResponse:'アドレスがファイル一覧を指しているか確認し、サーバーのログを見てください。',
-    alist:'各種クラウドをまとめられる自前ストレージ。検索に対応', webdav:'Synology、QNAP、Nextcloud などの NAS 標準のファイル共有', smb:'Windows の共有フォルダーや NAS の SMB 共有', httpIndex:'nginx や Caddy などのファイル一覧ページ',
+    network:'サーバーに接続できません', auth_:'ユーザー名またはパスワードが違います', address_:'アドレスの形式が正しくありません', cert:'サーバー証明書を検証できません', format:'このアドレスは選んだ種類と合いません', origin:'サーバーが別のサイトへ転送しました', response:'サーバーがエラーを返しました',
+    fixNetwork:'URL やネットワークを確認するか、しばらくしてから再試行してください。自分の NAS なら、電源が入っていてこの PC と同じネットワークにあるか確かめてください。', fixAuth:'ユーザー名とパスワードを入力し直してください。AList / OpenList は API トークンも使えます。', fixAddress:'例のとおり http:// または https:// から入力してください。Windows 共有は \\\\ から始めます。',
+    fixCert:'自己署名または期限切れの証明書です。有効な証明書に替えるか、LAN 内では http:// のアドレスを使ってください。', fixFormat:'「詳細」を閉じて MeguLit に自動判別させるか、別の種類で試してください。ゲームのダウンロードサイトは「よく使うダウンロードサイト」のボタンを使ってください。', fixOrigin:'ブラウザーで最終的に開くアドレスを入力してください。', fixResponse:'アドレスがファイル一覧を指しているか確認し、サーバーのログを見てください。',
+    alist:'自分や友だちが立てたクラウドまとめサイト。ページ左下にたいてい AList と書いてあります', webdav:'Synology・QNAP の NAS や、WebDAV アドレスをくれるクラウドストレージ', smb:'同じネットワークの別 PC や NAS の共有フォルダー。アドレスは \\\\192.168.1.5\\games のような形', httpIndex:'開くとファイル名が並んでいて、クリックでそのままダウンロードできるページ',
     opds:'Calibre-Web や Kavita などで使える共通の書庫プロトコル', komga:'Komga 漫画・ライトノベルサーバー', lanraragi:'LANraragi 漫画アーカイブサーバー' },
-  en: { books:'My book servers', games:'Websites / NAS / Cloud drive', kicker:'Connections', name:'Connection name', namePh:'Leave empty to use the type name', protocol:'Type', address:'Address', example:'Example', auth:'Authentication', none:'No authentication', basic:'Username and password', key:'API key', username:'Username', secret:'Password', test:'Test connection', save:'Add connection', add:'Add connection', remove:'Remove', close:'Close', cancel:'Cancel', connected:'Connected', failed:'Connection failed. Check the address and server availability', invalid:'Check the address and credentials', vault:'Could not open the key vault', insecure:'This public HTTP address uses an unencrypted connection. Credentials may be intercepted', confirm:'Allow sending to this address and continue', working:'Connecting…', index:'HTTP directory listing', forbidden:'The server returned a different origin. Configure a same-origin link', siteIndexName:'Site file index', siteIndex:'This is a download site page. Use a site file index instead', fixSiteIndex:'Click the button of this site under Download sites; MeguLit connects to it as a site file index.',
+  en: { pasteLabel:'Link or address', pastePh:'Paste a link, a cloud share link or a NAS address', advanced:'Advanced: choose the type yourself', advancedHide:'Hide: let MeguLit detect it', detected:'Detected: ', preset:' (download site)',
+    helpLink:'Not sure what to enter?', helpBody:['Games on your own NAS or another PC: enter the address of the NAS web page (e.g. http://192.168.1.10:5005) or of the shared folder (e.g. \\\\NAS\\Games).','Games from a download site: nothing to enter, click its button under Download sites.','A friend gave you a link that shows a list of files: paste it here.'],
+    website:'This link is an ordinary web page and cannot list files', fixWebsite:'If it is a download site, try its button under Download sites.', needLogin:'This address needs a login', fixNeedLogin:'Switch to Username and password, fill them in and try again.', siteOnly:'This site only opens in the browser', fixSiteOnly:'Open it with its button under Download sites.',
+    useLogin:'Use username and password', showSites:'Show download sites', retry:'Retry', badAddress:'This address does not open', fixBadAddress:'Check that the link is complete, e.g. starts with https://. A shared folder starts with \\\\.',
+    books:'My book servers', games:'Websites / NAS / Cloud drive', kicker:'Connections', name:'Connection name', namePh:'Leave empty to use the type name', protocol:'Type', address:'Address', example:'Example', auth:'Authentication', none:'No authentication', basic:'Username and password', key:'API key', username:'Username', secret:'Password', test:'Test connection', save:'Add connection', add:'Add connection', remove:'Remove', close:'Close', cancel:'Cancel', connected:'Connected', failed:'Connection failed. Check the address and server availability', invalid:'Check the address and credentials', vault:'Could not open the key vault', insecure:'This public HTTP address uses an unencrypted connection. Credentials may be intercepted', confirm:'Allow sending to this address and continue', working:'Connecting…', index:'Web file list', forbidden:'The server returned a different origin. Configure a same-origin link', siteIndexName:'Site file index', siteIndex:'This is a download site page. Use a site file index instead', fixSiteIndex:'Click the button of this site under Download sites; MeguLit connects to it as a site file index.',
     existing:'Your connections', smbNote:'Uses your current Windows account. If the share needs a password, open it once in File Explorer and save the credentials.',
-    network:'Cannot reach the server', auth_:'Wrong username or password', address_:'The address is not valid', cert:'The server certificate cannot be verified', format:'The server does not match the chosen type', origin:'The server redirected to another site', response:'The server returned an error',
-    fixNetwork:'Check the address and port, and make sure the NAS or server is on and on the same network as this PC.', fixAuth:'Enter the username and password again. AList / OpenList also accept an API token.', fixAddress:'Enter the full address as in the example, starting with http:// or https://. A Windows share starts with \\\\.',
-    fixCert:'The certificate is self-signed or expired. Install a valid certificate, or use an http:// address on your local network.', fixFormat:'Check the type: AList / OpenList takes its home page, and a WebDAV address usually ends in /dav. An HTTP listing needs the file index page a server like nginx or Caddy generates. Pages of a game download site are not a file listing: use the site button under Download sites in the Websites / NAS / Cloud drive window of the library.', fixOrigin:'Enter the address the browser finally opens.', fixResponse:'Make sure the address points at a file listing, and check the server log.',
-    alist:'Self-hosted drive that can mount cloud storage, with search', webdav:'The file service built into Synology, QNAP, Nextcloud and other NAS', smb:'A Windows shared folder or the SMB share of a NAS', httpIndex:'A file listing page from nginx, Caddy and similar servers',
+    network:'Cannot reach the server', auth_:'Wrong username or password', address_:'The address is not valid', cert:'The server certificate cannot be verified', format:'This address does not match the chosen type', origin:'The server redirected to another site', response:'The server returned an error',
+    fixNetwork:'Check the link or your network, or try again later. For your own NAS, make sure it is on and on the same network as this PC.', fixAuth:'Enter the username and password again. AList / OpenList also accept an API token.', fixAddress:'Enter the full address as in the example, starting with http:// or https://. A Windows share starts with \\\\.',
+    fixCert:'The certificate is self-signed or expired. Install a valid certificate, or use an http:// address on your local network.', fixFormat:'Hide Advanced to let MeguLit detect the type, or try another type. For a game download site use its button under Download sites.', fixOrigin:'Enter the address the browser finally opens.', fixResponse:'Make sure the address points at a file listing, and check the server log.',
+    alist:'A cloud drive hub you or a friend set up; its page usually says AList in the corner', webdav:'A Synology or QNAP NAS, or a cloud drive that gives you a WebDAV address', smb:'A shared folder on another PC or NAS at home, an address like \\\\192.168.1.5\\games', httpIndex:'A page that shows a list of file names you can click to download',
     opds:'The common catalog protocol of Calibre-Web, Kavita and others', komga:'Komga comic and light novel server', lanraragi:'LANraragi comic archive server' }
 };
 export const connectionWords = locale => words[locale] || words.zh;
 const actions = { books:'novel_hosted_library', games:'remote_game_library' };
 export const protocols = { books:{ opds:'OPDS', komga:'Komga', lanraragi:'LANraragi' },
   games:{ alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB', 'http-index':'HTTP' } };
-const examples = { alist:'http://192.168.1.10:5244', webdav:'https://nas.local:5006/dav', smb:'\\\\NAS\\Games', 'http-index':'https://files.example.com/games/',
+const examples = { alist:'http://192.168.1.10:5244', webdav:'http://192.168.1.10:5005', smb:'\\\\NAS\\Games', 'http-index':'https://example.com/games/',
   opds:'https://books.example.com/opds', komga:'https://komga.example.com', lanraragi:'http://192.168.1.10:3000' };
 const blurbs = { alist:'alist', webdav:'webdav', smb:'smb', 'http-index':'httpIndex', opds:'opds', komga:'komga', lanraragi:'lanraragi' };
 const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -46,7 +58,7 @@ export const protocolName = (group, protocol, locale) => protocol === 'http-inde
 export const protocolBlurb = (protocol, locale) => connectionWords(locale)[blurbs[protocol]] || '';
 
 const reasons = { NETWORK:['network','fixNetwork'], AUTH:['auth_','fixAuth'], ADDRESS:['address_','fixAddress'], CERT:['cert','fixCert'], FORMAT:['format','fixFormat'],
-  SITEINDEX:['siteIndex','fixSiteIndex'], ORIGIN:['origin','fixOrigin'], REDIRECT:['origin','fixOrigin'], RESPONSE:['response','fixResponse'], INSECURE:['insecure',''], VAULT:['vault',''] };
+  SITEINDEX:['siteOnly','fixSiteOnly'], WEBSITE:['website','fixWebsite'], ORIGIN:['origin','fixOrigin'], REDIRECT:['origin','fixOrigin'], RESPONSE:['response','fixResponse'], INSECURE:['insecure',''], VAULT:['vault',''] };
 const code = reason => String(reason?.message || reason).match(/HOSTED_([A-Z]+)/)?.[1];
 export function connectionError(reason, t) {
   const known = reasons[code(reason)];
@@ -95,11 +107,15 @@ function choices(name, label, options) {
   return { box, field, group, select, set };
 }
 /* The form itself, shared by the connection dialog and the storage browser. */
-/* explain(error, values) may name a better fix for this address (the storage browser points a download site's page at its button) */
-export function connectionForm(group, { api = desktopCall, locale = 'zh', protocol, onSaved, onCancel, cancelLabel, explain } = {}) {
-  const t = connectionWords(locale), call = values => api(actions[group], values);
+/* explain(error, values) may name a better fix for this address (the storage browser points a download site's page at its button).
+   2026-12-12 (user: 说明要更清楚 好多人都不知道http是啥甚至): for games the form opens on one box to paste a link into and the service
+   detects the type (protocol 'auto'); the type cards sit under 高级. describe(result, values) names what was detected, onConsent()
+   asks for the download-site notice when the service answers HOSTED_CONSENT, onSites() shows the download site buttons. */
+export function connectionForm(group, { api = desktopCall, locale = 'zh', protocol, onSaved, onCancel, cancelLabel, explain, describe, onConsent, onSites } = {}) {
+  const t = connectionWords(locale), call = values => api(actions[group], values), auto = group === 'games';
   const form = document.createElement('form');
-  form.className = 'rc-form'; form.autocomplete = 'off';
+  form.className = 'rc-form'; form.autocomplete = 'off'; form.dataset.auto = String(auto);
+  let advanced = !auto || !!protocol, loginShown = false;
   const types = choices('protocol', t.protocol, value => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'rc-type'; b.dataset.value = value; b.dataset.protocol = value; b.setAttribute('role', 'radio');
@@ -117,23 +133,31 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
   });
   auths.group.className = 'rc-seg';
   auths.box.dataset.authRow = ''; auths.box.innerHTML = `<span class="rc-label">${t.auth}</span>`; auths.box.append(auths.field, auths.group);
+  if (auto) form.insertAdjacentHTML('beforeend', `<button type="button" class="rc-advanced" data-advanced aria-expanded="false"></button>`);
   form.append(types.box);
-  form.insertAdjacentHTML('beforeend', `<label class="rc-field">${t.address}<input class="form-input" required name="address" spellcheck="false">
-    <small class="rc-hint">${t.example} <code data-example></code></small></label>
+  form.insertAdjacentHTML('beforeend', `<label class="rc-field"><span data-address-label>${t.address}</span><input class="form-input" required name="address" spellcheck="false">
+    <small class="rc-hint"><span data-example-line>${t.example} <code data-example></code></span>${auto ? `<button type="button" class="rc-help-link" data-help aria-expanded="false">${t.helpLink}</button>` : ''}</small></label>
+    ${auto ? `<div class="rc-help" data-help-body hidden>${t.helpBody.map(line => `<p>${line}</p>`).join('')}</div><p class="rc-detected" data-detected hidden></p>` : ''}
     <p class="rc-note" data-smb-note hidden>${t.smbNote}</p>
     <label class="rc-field">${t.name}<input class="form-input" name="name" maxlength="100" placeholder="${t.namePh}"></label>`);
+  /* the paste box comes first; 高级 and its type cards sit under it */
+  if (auto) form.querySelector('[data-smb-note]').before(form.querySelector('[data-advanced]'), types.box);
   form.append(auths.box);
   form.insertAdjacentHTML('beforeend', `<div class="rc-pair"><label class="rc-field">${t.username}<input class="form-input" name="username" autocomplete="off"></label>
     <label class="rc-field"><span data-secret-label></span><input class="form-input" name="secret" type="password" autocomplete="new-password"></label></div>
-    <div class="rc-result" role="status" aria-live="polite"><strong></strong><span></span></div><button type="button" class="secondary" data-consent hidden>${t.confirm}</button>
+    <div class="rc-result" role="status" aria-live="polite"><strong></strong><span></span><div class="rc-result-actions"></div></div><button type="button" class="secondary" data-consent hidden>${t.confirm}</button>
     <div class="dialog-actions rc-actions"><button type="button" class="secondary" data-cancel>${cancelLabel || t.close}</button>
     <button type="button" class="secondary" data-test>${t.test}</button><button type="submit" class="primary">${t.save}</button></div>`);
   const f = form.elements, result = form.querySelector('.rc-result'), consent = form.querySelector('[data-consent]');
   let pending = '', approved = false, busy = false;
-  const show = (state, title = '', fix = '') => {
+  const show = (state, title = '', fix = '', buttons = []) => {
     result.dataset.state = state;
     result.querySelector('strong').textContent = title; result.querySelector('span').textContent = fix;
+    result.querySelector('.rc-result-actions').replaceChildren(...buttons.map(([label, run]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary rc-next'; b.textContent = label; b.onclick = run; return b;
+    }));
   };
+  const detected = text => { const line = form.querySelector('[data-detected]'); if (line) { line.textContent = text ? t.detected + text : ''; line.hidden = !text; } };
   function authFields() {
     const mode = f.auth.value;
     auths.select(mode);
@@ -144,21 +168,31 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
     form.querySelector('.rc-pair').hidden = mode === 'none';
   }
   function protocolFields() {
-    if (!protocols[group][f.protocol.value]) f.protocol.value = Object.keys(protocols[group])[0];
+    if (!advanced) f.protocol.value = 'auto';
+    else if (!protocols[group][f.protocol.value]) f.protocol.value = Object.keys(protocols[group])[0];
     const p = f.protocol.value;
-    types.select(p);
-    auths.set(p === 'smb' ? ['none'] : ['webdav','http-index'].includes(p) ? ['none','basic'] : ['none','basic','key']);
-    auths.box.hidden = p === 'smb';
+    if (p === 'auto') for (const b of types.group.children) b.setAttribute('aria-checked','false'); else types.select(p);
+    types.box.hidden = !advanced;
+    const toggle = form.querySelector('[data-advanced]');
+    if (toggle) { toggle.textContent = advanced ? t.advancedHide : t.advanced; toggle.setAttribute('aria-expanded', String(advanced)); }
+    auths.set(p === 'smb' ? ['none'] : ['auto','webdav','http-index'].includes(p) ? ['none','basic'] : ['none','basic','key']);
+    auths.box.hidden = p === 'smb' || (p === 'auto' && !loginShown);
     form.querySelector('[data-smb-note]').hidden = p !== 'smb';
-    f.address.placeholder = examples[p] || 'https://…';
+    form.querySelector('[data-address-label]').textContent = p === 'auto' ? t.pasteLabel : t.address;
+    f.address.placeholder = p === 'auto' ? t.pastePh : examples[p] || 'https://…';
+    form.querySelector('[data-example-line]').hidden = p === 'auto';
     form.querySelector('[data-example]').textContent = examples[p] || '';
     authFields();
   }
   types.set(Object.keys(protocols[group]));
   if (protocol && protocols[group][protocol]) types.select(protocol);
+  form.querySelector('[data-advanced]')?.addEventListener('click', () => { advanced = !advanced; protocolFields(); form.dispatchEvent(new Event('input')); });
+  form.querySelector('[data-help]')?.addEventListener('click', event => {
+    const body = form.querySelector('[data-help-body]'); body.hidden = !body.hidden; event.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
+  });
   protocolFields();
   types.field.addEventListener('change', protocolFields); auths.field.addEventListener('change', authFields);
-  form.oninput = () => { pending = ''; approved = false; consent.hidden = true; show(''); };
+  form.oninput = () => { pending = ''; approved = false; consent.hidden = true; show(''); detected(''); };
   async function submit(operation) {
     if (busy || !form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
@@ -168,11 +202,25 @@ export function connectionForm(group, { api = desktopCall, locale = 'zh', protoc
       const saved = await call({ ...values, operation, allowHttp:approved });
       if (!form.isConnected) return;
       show('ok', t.connected);
+      const kind = saved?.protocol && (describe?.(saved, values) || protocolName(group, saved.protocol, locale));
+      if (kind) detected(kind);
       if (operation === 'save') {
         form.reset(); protocolFields(); approved = false; await onSaved?.(saved);
       }
     } catch (e) {
-      show('bad', connectionError(e, t), explain?.(e, values) || connectionFix(e, t));
+      const why = code(e), retry = [t.retry, () => submit(operation)];
+      if (why === 'CONSENT' && onConsent) {
+        show('');
+        busy = false; for (const control of form.elements) control.disabled = false;
+        if (await onConsent()) return await submit(operation);
+        return;
+      }
+      const login = why === 'AUTH' && f.auth.value === 'none';
+      const buttons = login ? [[t.useLogin, () => { loginShown = true; protocolFields(); auths.select('basic'); f.auth.value = 'basic'; authFields(); f.username.focus(); }]]
+        : ['WEBSITE','SITEINDEX'].includes(why) && onSites ? [[t.showSites, onSites]]
+        : why === 'NETWORK' ? [retry] : [];
+      show('bad', login ? t.needLogin : why === 'ADDRESS' && auto ? t.badAddress : connectionError(e, t),
+        explain?.(e, values) || (login ? t.fixNeedLogin : why === 'ADDRESS' && auto ? t.fixBadAddress : connectionFix(e, t)), buttons);
       if (String(e?.message || e).includes('HOSTED_INSECURE')) { pending = operation; consent.hidden = false; }
     } finally { busy = false; for (const control of form.elements) control.disabled = false; }
   }

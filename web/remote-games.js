@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { openConnections, connectionForm, connectionWords, connectionError, connectionFix, httpConsentButton, protocolIcon, protocolName, protocolBlurb, protocols } from './remote-connections.js';
 const labels = {
-  zh:{ unset:'未设置，点「更改」选择', loadFailed:'没能读取连接列表',
+  zh:{ unset:'未设置，点「更改」选择', preset:'（常用下载站）',  loadFailed:'没能读取连接列表',
     sites:'常用下载站', sitesNote:'第三方网站，与 MeguLit 无关。第一次使用前需要确认', sitesOn:'已启用。第三方网站，与 MeguLit 无关；可在 设置 → 游戏库 里撤回', galgame:'Galgame', otome:'乙女游戏', mirrors:'备用地址', opened:'已在浏览器中打开：',
     siteHint:'这是下载站 {site} 的网页，不是文件目录。请改用「常用下载站」里的「{site}」按钮。',
     consentKicker:'第三方网站', consentTitle:'使用常用下载站之前', consentPoints:['这些下载站都是第三方网站，和 MeguLit 没有任何关系。','MeguLit 不提供、不托管、也不审核其中的任何内容，只是帮你打开这些网站。','是否使用、下载什么，由你自己决定，并由你自己负责。'],
     consentNote:'确认后不再询问。可以随时在 设置 → 游戏库 → 更多 里撤回。', accept:'我已了解，开始使用', sitesRowHelp:'已同意第三方网站说明。点击撤回，下次使用会重新确认', sitesRevoked:'已撤回，下次使用常用下载站时会重新确认',
     settings:'我的书库与网盘', manage:'管理连接', search:'搜索', query:'搜索当前目录及子目录', up:'上一级', more:'继续浏览', download:'下载', location:'下载到', change:'更改', empty:'此目录没有条目', noMatch:'没有找到匹配的游戏', noSource:'添加网页目录、NAS 或网盘后即可浏览', close:'关闭', loading:'正在读取…', folder:'文件夹', archive:'压缩包', program:'程序', file:'文件', pause:'暂停', resume:'继续', dismiss:'移除任务', queued:'排队中', checking:'正在检查文件与空间', downloading:'下载中', extracting:'正在解压', importing:'正在识别', paused:'已暂停', done:'下载完成，已加入游戏库', unrecognized:'已保存，未找到可识别的游戏程序', error:'下载失败', space:'磁盘空间不足', changed:'远端文件已变更，请重试', format:'无法读取此目录或压缩包格式', limit:'条目过多，请选择更小的目录', destination:'请选择本地磁盘上的文件夹', missing:'找不到文件或连接', size:'无法确定文件大小', path:'包含无法安全保存的文件名', expired:'目录已过期，请重新搜索', emptyGame:'这个文件夹里没有文件',
     kicker:'游戏库', lede:'连上网页目录、自己的 NAS、网盘或共享文件夹，下载完会自动解压并加入游戏库；常用下载站可以一键打开', sources:'连接', add:'添加连接', emptyTitle:'还没有连接', emptyText:'连上放游戏的网页目录、NAS、自建网盘或共享文件夹，就能在这里浏览，一键下载入库。', supports:'支持的类型', crumbs:'路径', folderOffer:'这个文件夹里有游戏程序（.exe）', downloadFolder:'下载整个文件夹', retry:'重试', jobs:'下载', jobsHint:'下载完成后会自动解压并加入游戏库', cancel:'取消', remove:'移除', ok:'已连接', bad:'连接失败', busy:'正在连接', idle:'未打开', added:'已加入游戏库：', results:'搜索结果' },
-  en:{ unset:'Not set, click Change to choose', loadFailed:'Could not read your connections',
+  en:{ unset:'Not set, click Change to choose', preset:' (download site)',  loadFailed:'Could not read your connections',
     sites:'Download sites', sitesNote:'Third-party sites with no connection to MeguLit. You confirm once before first use', sitesOn:'On. Third-party sites with no connection to MeguLit; withdraw in Settings → Library', galgame:'Galgame', otome:'Otome games', mirrors:'Mirrors', opened:'Opened in your browser: ',
     siteHint:'This is a page of the download site {site}, not a file directory. Use the {site} button under Download sites instead.',
     consentKicker:'Third-party sites', consentTitle:'Before you use download sites', consentPoints:['These download sites are third-party websites. They have nothing to do with MeguLit.','MeguLit does not provide, host or review anything on them; it only opens the sites for you.','Whether to use them and what to download is your own decision and your own responsibility.'],
     consentNote:'You will not be asked again. You can withdraw this any time in Settings → Library → More.', accept:'I understand, start using them', sitesRowHelp:'You accepted the third-party site notice. Click to withdraw; you will be asked again next time', sitesRevoked:'Withdrawn. You will be asked again the next time you use a download site',
     settings:'My book servers and storage', manage:'Manage connections', search:'Search', query:'Search this folder and its subfolders', up:'Up', more:'Load more', download:'Download', location:'Download to', change:'Change', empty:'This folder is empty', noMatch:'No matching games', noSource:'Add a web directory, NAS or drive to browse its files', close:'Close', loading:'Loading…', folder:'Folder', archive:'Archive', program:'Program', file:'File', pause:'Pause', resume:'Resume', dismiss:'Dismiss transfer', queued:'Queued', checking:'Checking files and disk space', downloading:'Downloading', extracting:'Extracting', importing:'Identifying game', paused:'Paused', done:'Downloaded and added to the library', unrecognized:'Saved. No game program was identified', error:'Download failed', space:'Not enough disk space', changed:'The remote file changed. Retry the download', format:'Unsupported directory or archive format', limit:'Too many entries. Choose a smaller folder', destination:'Choose a folder on a local disk', missing:'File or connection not found', size:'Could not determine the file size', path:'A filename cannot be saved safely', expired:'Listing expired. Search again', emptyGame:'This folder contains no files',
     kicker:'Library', lede:'Connect a web directory, your own NAS, drive or shared folder. Finished downloads are extracted and added to the library; common download sites open with one click', sources:'Connections', add:'Add connection', emptyTitle:'No connections yet', emptyText:'Connect the web directory, NAS, self-hosted drive or shared folder that holds your games, then browse it here and download with one click.', supports:'Supported types', crumbs:'Path', folderOffer:'This folder contains a game program (.exe)', downloadFolder:'Download the whole folder', retry:'Retry', jobs:'Downloads', jobsHint:'Finished downloads are extracted and added to the library', cancel:'Cancel', remove:'Remove', ok:'Connected', bad:'Connection failed', busy:'Connecting', idle:'Not opened', added:'Added to the library: ', results:'Search results' },
-  ja:{ unset:'未設定です。「変更」で選んでください', loadFailed:'接続一覧を読み込めませんでした',
+  ja:{ unset:'未設定です。「変更」で選んでください', preset:'（よく使うダウンロードサイト）',  loadFailed:'接続一覧を読み込めませんでした',
     sites:'よく使うダウンロードサイト', sitesNote:'MeguLit とは無関係の外部サイトです。初回のみ確認があります', sitesOn:'有効です。MeguLit とは無関係の外部サイトです。設定 → ライブラリ で取り消せます', galgame:'ギャルゲー', otome:'乙女ゲーム', mirrors:'予備アドレス', opened:'ブラウザーで開きました：',
     siteHint:'これはダウンロードサイト {site} のページで、ファイル一覧ではありません。「よく使うダウンロードサイト」の「{site}」ボタンを使ってください。',
     consentKicker:'外部サイト', consentTitle:'ダウンロードサイトを使う前に', consentPoints:['これらのダウンロードサイトは外部のサイトで、MeguLit とは一切関係がありません。','MeguLit はサイト上の内容を提供・ホスト・審査していません。サイトを開く手伝いをするだけです。','使うかどうか、何をダウンロードするかはご自身で判断し、ご自身の責任で行ってください。'],
@@ -91,7 +91,8 @@ export async function openRemoteGames({ api, invoke, locale }) {
     const pane = $('[data-pane=add]');
     pane.querySelector('form')?.remove();
     if (next === 'add') {
-      pane.append(connectionForm('games', { api, locale, protocol, cancelLabel:t.cancel, explain:siteHint,
+      pane.append(connectionForm('games', { api, locale, protocol, cancelLabel:t.cancel, explain:siteHint, describe:siteName, onConsent:askConsent,
+        onSites:() => setMode(libraries.length ? 'sites' : 'empty'),
         onCancel:() => setMode(libraries.length ? 'browse' : 'empty'), onSaved:saved => sources(saved?.id) }));
       pane.querySelector('.rc-actions [type=submit]')?.classList.replace('primary', 'rg-cta');
       pane.querySelector('[name=address]').focus();
@@ -244,12 +245,18 @@ export async function openRemoteGames({ api, invoke, locale }) {
   /* 常用下载站: services/remote-games/sites.cjs owns the list and the consent. A site the site file index supports (connect) is
      added as a 'site-index' connection; any other opens in the browser */
   const siteHint = (e, values) => {
-    if (!/HOSTED_(FORMAT|SITEINDEX)/.test(String(e?.message || e))) return '';
+    if (!/HOSTED_(FORMAT|SITEINDEX|WEBSITE)/.test(String(e?.message || e))) return '';
     let host = '';
     try { host = new URL(values.address).hostname.replace(/^www[.]/, ''); } catch { return ''; }
     const site = siteState?.sites.find(s => s.hosts.some(h => host === h || host.endsWith('.' + h)));
     return site ? t.siteHint.replaceAll('{site}', site.hosts[0]) : '';
   };
+  const siteOf = address => {
+    let host = '';
+    try { host = new URL(address).hostname.replace(/^www[.]/, ''); } catch { return null; }
+    return siteState?.sites.find(s => s.hosts.some(h => host === h || host.endsWith('.' + h))) || null;
+  };
+  const siteName = (result, values) => { const site = result.protocol === 'site-index' && siteOf(values.address); return site ? site.hosts[0] + t.preset : ''; };
   const siteStatus = text => { for (const line of d.querySelectorAll('[data-sites-status]')) line.textContent = text; };
   function siteBlock() {
     const box = document.createElement('section'), head = document.createElement('div'), title = document.createElement('span'), note = document.createElement('small');
@@ -297,7 +304,7 @@ export async function openRemoteGames({ api, invoke, locale }) {
       box.querySelector('[data-consent-accept]').onclick = async event => {
         const control = event.currentTarget, result = box.querySelector('.rc-result');
         control.disabled = true;
-        try { await call('sites_consent', { accepted:true }); accepted = true; siteState.accepted = true; box.close(); }
+        try { await call('sites_consent', { accepted:true }); accepted = true; if (siteState) siteState.accepted = true; box.close(); }
         catch (e) { result.dataset.state = 'bad'; result.querySelector('strong').textContent = reason(e); control.disabled = false; }
       };
       box.addEventListener('close', () => { box.remove(); if (accepted) renderSites(); resolve(accepted); }, { once:true });

@@ -159,7 +159,7 @@ li[data-kind=file] { opacity: .72; }
 .rg-sites-head small { font-size: 12px; line-height: 1.5; color: var(--mgc-ink-3); }
 .rg-sites-group { font-size: 11.5px; letter-spacing: .06em; color: var(--mgc-ink-3); margin-top: 2px; }
 .rg-site-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; }
-.rg-site-list li { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rg-site-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .rg-site { display: inline-flex !important; align-items: center; gap: 6px; min-height: 32px !important; margin: 0 !important; padding: 0 12px !important; border-radius: 999px !important;
   border: 1px solid var(--mgc-line-soft) !important; background: color-mix(in srgb, var(--mgc-ink) 4%, transparent) !important; color: var(--mgc-ink) !important;
   font: 500 13px/1 var(--mgc-ui) !important; box-shadow: none !important; cursor: pointer; transition: border-color var(--mgc-t), background-color var(--mgc-t); }

@@ -123,7 +123,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
     assert.equal(r.emptyGuide,true,'no connection: the guide shows, without an empty side list');
     assert.deepEqual(r.guideKinds,['alist','webdav','smb','http-index']);
     assert.deepEqual([r.formType,r.checked],['webdav','webdav'],'a type card opens the form with that type');
-    assert.equal(r.example,'https://nas.local:5006/dav'); assert.equal(r.smbExample,'\\\\NAS\\Games'); assert.equal(r.smbAuthHidden,true);
+    assert.equal(r.example,'http://192.168.1.10:5005'); assert.equal(r.smbExample,'\\\\NAS\\Games'); assert.equal(r.smbAuthHidden,true);
     assert.deepEqual(r.typeCards,['alist','webdav','smb','http-index']); assert.equal(r.nativeSelects,0,'no native drop-down');
     assert.equal(r.insecureShown,true);
     assert.deepEqual(r.approvals,[false,true,false,true]);
