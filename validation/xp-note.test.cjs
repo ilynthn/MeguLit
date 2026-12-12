@@ -60,7 +60,8 @@ function readerFor(t,prefs){
  const folder=path.join(root,'cfg');fs.mkdirSync(folder,{recursive:true});
  if(prefs)fs.writeFileSync(path.join(folder,'native-preferences.json'),JSON.stringify(prefs));
  const db=openStore(root);db.prepare("INSERT INTO games(id,title) VALUES('g1','千恋＊万花')").run();db.close();
- t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ /* the level check starts the first experience settle in a worker (services/xp.cjs): it has the file open until done */
+ t.after(async()=>{const keep=setInterval(()=>{},50);try{await require('../services/xp.cjs').backfillRunning();}finally{clearInterval(keep);}fs.rmSync(root,{recursive:true,force:true});});
  const {Reader}=require('../services/reader.cjs'),events=[];
  const r=Object.assign(Object.create(Reader.prototype),{root,folder,closed:false,runtime:{libraryOnly:()=>false},emit:(type,e)=>events.push({type,e})});
  const read=(seconds,characters,at)=>{const db=openStore(root);try{db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences,xp_seconds) VALUES(?,?,?,?,?,1,?)').run('g1',at,at+seconds,seconds,characters,seconds);}finally{db.close();}};

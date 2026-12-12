@@ -119,6 +119,14 @@ function savedWords(db,until,content=null){
   .map(r=>({t:Number(r.created_at)||0,lemma:Content.savedLemma(r.spelling,savedPos(r.original),content?.saved?.get(String(r.spelling||'').normalize('NFKC').trim()))})).filter(w=>w.lemma);
 }
 const distinctIn=(words,from,until)=>new Set(words.filter(w=>w.t>=from&&w.t<until).map(w=>w.lemma)).size;
+/* collectStats().stats.all's characters, seconds and words, without the rest of it (about 0.5 s over 100 000 sessions):
+   services/xp.cjs counts the old level from them on each request until its first settle is done. Same sources, same
+   cut-off: every session started before now, every book day up to today, the saved words by lemma. */
+function allTimeTotals(db,now=new Date(),content=null){
+ const until=windows(now).all.until,r=db.prepare('SELECT COALESCE(SUM(characters),0) c,COALESCE(SUM(active_seconds),0) s FROM reading_sessions WHERE started_at<?').get(until);
+ const b=db.prepare('SELECT COALESCE(SUM(characters),0) c,COALESCE(SUM(seconds),0) s FROM novel_reading_days WHERE day<=?').get(dayKey(now));
+ return {characters:int(r.c+b.c),seconds:int(r.s+b.s),words:distinctIn(savedWords(db,until,content),0,until)};
+}
 function collectStats(db,now=new Date(),root='',content=null){
  const w=windows(now),out={keys:periodKeys(now),stats:{},bookReading:{},games:[]};
  const sessions=db.prepare('SELECT game_id,started_at,active_seconds,characters FROM reading_sessions WHERE started_at<?').all(w.all.until);
@@ -686,4 +694,4 @@ async function applyOnce(root,db,{locale='zh'}={},options={},pending){
 function sharingNoticeSeen(root){if(sharingMark(root))saveSharingMark(root,{notice:'seen'});return {state:'ok'};}
 
 /* forum pictures (forum.cjs) send raw WebP bytes */
-module.exports={profileLocal,featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};
+module.exports={allTimeTotals,profileLocal,featureCover,sharingDefaults,sharingChoice,sharingNoticeSeen,setBanner,removeBanner,bannerStatus,bannerImages,chip,saveProfileName,relayCall:(...a)=>call(...a),socialCall,appealProfile,cleanBio,profileGet,profileSave,profileCard,followSet,reportProfile,social,libraryTitles,REPORT_KINDS,PERIODS,METRICS,CATEGORIES,BLOCKED,cleanName,cleanTerm,collectStats,journeyTotals,collectLookups,featuredWord,tokenizeTerms,contentIndex,hotWeekKey,periodKeys,windows,longestRun,currentRun,config,join,leave,submit,fetch:fetchBoard,view,publicHash,stateFile,identity,setAvatar,removeAvatar,avatarStatus,appealAvatar,avatarImages,report,hotWords};

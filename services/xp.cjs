@@ -20,8 +20,9 @@ const nowSec=now=>Math.floor((now instanceof Date?now.getTime():Number(now)||Dat
 const has=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=?").get(name);
 const json=s=>{try{const v=JSON.parse(s||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
 
+const LEDGER='id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,section TEXT NOT NULL,grp TEXT,ref TEXT NOT NULL UNIQUE,subject TEXT,work TEXT,points INTEGER NOT NULL,at INTEGER NOT NULL,day TEXT NOT NULL';
 function ensure(db){
- db.exec(`CREATE TABLE IF NOT EXISTS learning_xp(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,section TEXT NOT NULL,grp TEXT,ref TEXT NOT NULL UNIQUE,subject TEXT,work TEXT,points INTEGER NOT NULL,at INTEGER NOT NULL,day TEXT NOT NULL);
+ db.exec(`CREATE TABLE IF NOT EXISTS learning_xp(${LEDGER});
 CREATE INDEX IF NOT EXISTS learning_xp_by_day ON learning_xp(day,grp);
 CREATE INDEX IF NOT EXISTS learning_xp_by_subject ON learning_xp(subject,at);
 CREATE INDEX IF NOT EXISTS learning_xp_by_work ON learning_xp(work);
@@ -218,54 +219,93 @@ function settleStreak(db,L,st,now){
 
 /* ---- settling --------------------------------------------------------------------------------------------------------- */
 let settling=false;
+/* one settle, on whatever learning_xp and meta are on this connection (the real tables, or settleSnapshot's copies) */
+function settleOnce(db,root,now){
+ const t=nowSec(now);let st=readState(db);
+ /* The ledger's start: grammar answers before it are settled from their history (settleGrammar), later ones are
+    awarded as they happen. Answers awarded before the first settle got through (it runs in the background, or failed
+    and tries again) are already in the ledger, so it starts no later than the first of them: counted once. */
+ if(!st.epoch){const live=db.prepare("SELECT MIN(at) t FROM learning_xp WHERE kind='grammar' AND substr(ref,1,3)='ga:'").get().t;st={epoch:live!=null?Math.min(t,live):t};}
+ const L=ledger(db);
+ settleReading(db,L,st,t);settleLookups(db,L,st);settleWords(db,L);settleSentences(db,L);settleAlbum(db,L);
+ settleReviews(db,L,st);settleKana(root,L,t);settleGrammar(db,L,st);settleBooks(db,L,st);settleStreak(db,L,st,t);
+ if(!st.backfilled){
+  /* the first settle: never below what the old level and the old 魔力 counted */
+  const before=legacyXp(db,root,now),total=totalXp(db),gap=before-total;
+  if(gap>0)L.grant({kind:'carry',ref:'carry:v1',want:gap,at:t});
+  st.backfilled=t;st.legacy=before;
+ }
+ st.readAt=t;writeState(db,st);
+}
 function settle(db,root,now=Date.now()){
- if(settling)return false;settling=true;const t=nowSec(now);
+ if(settling)return false;settling=true;
  try{
-  ensure(db);let st=readState(db);
-  db.exec('SAVEPOINT xp_settle');
-  try{
-   if(!st.epoch)st={epoch:t};
-   const L=ledger(db);
-   settleReading(db,L,st,t);settleLookups(db,L,st);settleWords(db,L);settleSentences(db,L);settleAlbum(db,L);
-   settleReviews(db,L,st);settleKana(root,L,t);settleGrammar(db,L,st);settleBooks(db,L,st);settleStreak(db,L,st,t);
-   if(!st.backfilled){
-    /* the first settle: never below what the old level and the old 魔力 counted */
-    const before=legacyXp(db,root,now),total=totalXp(db),gap=before-total;
-    if(gap>0)L.grant({kind:'carry',ref:'carry:v1',want:gap,at:t});
-    st.backfilled=t;st.legacy=before;
-   }
-   st.readAt=t;writeState(db,st);
-   db.exec('RELEASE xp_settle');return true;
-  }catch(error){try{db.exec('ROLLBACK TO xp_settle; RELEASE xp_settle');}catch{}console.warn('xp settle',error.message);return false;}
+  ensure(db);db.exec('SAVEPOINT xp_settle');
+  try{settleOnce(db,root,now);db.exec('RELEASE xp_settle');return true;}
+  catch(error){try{db.exec('ROLLBACK TO xp_settle; RELEASE xp_settle');}catch{}console.warn('xp settle',error.message);return false;}
  }finally{settling=false;}
 }
-/* what the old interface counted: the old level's reading experience plus every 魔力 point */
-let legacyDepth=0;
+/* The first settle over all of history, for the backfill worker (xp-backfill.cjs) on its own connection. In WAL one
+   writer at a time holds the store and the service thread waits for it synchronously (busy_timeout), so the long part
+   must not write: it runs in a read transaction (a snapshot of the store) on TEMP copies of learning_xp and meta, which
+   shadow the real tables on this connection. The result then goes into the real tables in short transactions of
+   `chunk` rows each, with a pause between them, the state (backfilled) with the last. Rows already there (answers awarded meanwhile, a run cut
+   short) are kept as they are; a day's reading row is replaced. A run that stops part way is finished by the next one:
+   its rows are in the copy it starts from, so nothing is counted twice. */
+function settleSnapshot(db,root,now=Date.now(),{chunk=250,pause=15}={}){
+ let rows,state;
+ db.exec('BEGIN');
+ try{
+  const copied=db.prepare('SELECT COALESCE(MAX(id),0) m FROM main.learning_xp').get().m;   /* the snapshot starts here */
+  db.exec(`CREATE TEMP TABLE learning_xp(${LEDGER});CREATE INDEX temp.learning_xp_by_day ON learning_xp(day,grp);CREATE INDEX temp.learning_xp_by_subject ON learning_xp(subject,at);
+   INSERT INTO temp.learning_xp SELECT id,kind,section,grp,ref,subject,work,points,at,day FROM main.learning_xp;
+   CREATE TEMP TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);INSERT INTO temp.meta SELECT key,value FROM main.meta;`);
+  if(readState(db).backfilled)return true;
+  settling=true;try{settleOnce(db,root,now);}finally{settling=false;}
+  rows=db.prepare("SELECT kind,section,grp,ref,subject,work,points,at,day FROM temp.learning_xp WHERE id>? OR kind='read' ORDER BY id").all(copied);
+  state=db.prepare('SELECT value FROM temp.meta WHERE key=?').get(STATE_KEY).value;
+ }finally{try{db.exec('ROLLBACK');}catch{}db.exec('DROP TABLE IF EXISTS temp.learning_xp;DROP TABLE IF EXISTS temp.meta;');}
+ const cols='(kind,section,grp,ref,subject,work,points,at,day) VALUES(?,?,?,?,?,?,?,?,?)';
+ const put=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO NOTHING`),set=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO UPDATE SET points=excluded.points,at=excluded.at`);
+ const done=db.prepare('INSERT INTO main.meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+ for(let i=0;;i+=chunk){
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   for(const r of rows.slice(i,i+chunk))(r.kind==='read'?set:put).run(r.kind,r.section,r.grp,r.ref,r.subject,r.work,r.points,r.at,r.day);
+   const last=i+chunk>=rows.length;if(last)done.run(STATE_KEY,state);
+   db.exec('COMMIT');if(last)return true;
+  }catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
+  /* a batch holds the store for a few ms; between batches a writer waiting in SQLite's busy handler (which sleeps
+     1, 2, 5, 10… ms between tries) gets its turn before the next batch takes the lock again */
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,pause);
+ }
+}
+/* what the old interface counted: the old level's reading experience (the profile's all-time characters, minutes and
+   words, leaderboard.allTimeTotals) plus every 魔力 point */
 function legacyXp(db,root,now=Date.now()){
- legacyDepth++;try{
- const all=require('./leaderboard.cjs').collectStats(db,new Date(now),root).stats?.all||{};
+ const all=require('./leaderboard.cjs').allTimeTotals(db,new Date(now));
  const mana=has(db,'learning_mana')?db.prepare('SELECT COALESCE(SUM(points),0) m FROM learning_mana').get().m:0;
  return require('./reader-class.cjs').legacyXp(all)+Math.max(0,Number(mana)||0);
- }finally{legacyDepth--;}
 }
 const totalXp=db=>db.prepare('SELECT COALESCE(SUM(points),0) n FROM learning_xp').get().n;
 /* the total for leaderboard.collectStats (stats.all.xp); nothing while a settle is itself asking for the old numbers */
-function forStats(db,root,now=Date.now()){if(settling||legacyDepth)return null;try{ready(db,root,now);return totalFor(db,root,now);}catch(error){console.warn('xp total',error.message);return null;}}
+function forStats(db,root,now=Date.now()){if(settling)return null;try{ready(db,root,now);return totalFor(db,root,now);}catch(error){console.warn('xp total',error.message);return null;}}
 /* the total every page shows. Until the first settle has gone through (it runs in the background, or it failed and will
    try again), the ledger may be partial: the old count (old level + 魔力) is the floor, so nobody is shown lower. */
 function totalFor(db,root,now=Date.now()){const t=totalXp(db);if(readState(db).backfilled)return t;try{return Math.max(t,legacyXp(db,root,now));}catch{return t;}}
 /* settle before reading. The first settle goes over all of history (about 1 s for 100 000 sessions): for the app's own
-   store it runs in a worker thread with its own connection (xp-backfill.cjs), so the service keeps answering (lines,
-   pages) meanwhile; the pages show totalFor's floor until it is done. Later settles only look at what is new. */
+   store it runs in a worker thread with its own connection (xp-backfill.cjs, settleSnapshot), which holds the write
+   lock only for short batches; the pages show totalFor's floor until it is done. Later settles only look at what is new. */
 const path=require('node:path'),fs=require('node:fs');
-let backfill=null,backfillAt=0;
+let backfill=null,failedAt=0;
 const storeFile=root=>root?path.join(root,'data','megulit.sqlite'):'';
 function startBackfill(root){
- if(backfill||Date.now()-backfillAt<60000)return backfill;backfillAt=Date.now();
+ /* after a failed run, the next try waits a minute */
+ if(backfill||Date.now()-failedAt<60000)return backfill;
  backfill=new Promise(resolve=>{
-  let worker;try{worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'xp-backfill.cjs'),{workerData:{root}});}catch(error){console.warn('xp backfill',error.message);resolve(false);return;}
+  let worker;try{worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'xp-backfill.cjs'),{workerData:{root,file:storeFile(root)}});}catch(error){console.warn('xp backfill',error.message);resolve(false);return;}
   let ok=false;worker.unref();worker.on('message',m=>{ok=m?.ok===true;});worker.on('error',error=>console.warn('xp backfill',error.message));worker.on('exit',()=>resolve(ok));
- }).finally(()=>{backfill=null;});
+ }).then(ok=>{if(!ok)failedAt=Date.now();return ok;}).finally(()=>{backfill=null;});
  return backfill;
 }
 function ready(db,root,now=Date.now()){
@@ -371,4 +411,4 @@ function growth(db,root,{now=Date.now()}={}){
  const perDay=new Map(db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND kind<>'carry' GROUP BY day").all(days[0]).map(r=>[r.day,r.n]));
  return {...s,todayRows:sum(dayOf(t)),weekRows:sum(week),levelUps:ups.slice(-8).reverse(),days:days.map(day=>({day,xp:perDay.get(day)||0})),rules:RULES};
 }
-module.exports={ensure,settle,ready,backfillRunning,totalFor,forStats,award,levelState,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};
+module.exports={ensure,settle,settleSnapshot,ready,backfillRunning,totalFor,forStats,award,levelState,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};

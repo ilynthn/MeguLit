@@ -322,3 +322,68 @@ test('the Anki round summary counts the last card: it is counted, and its experi
  assert.ok(h.indexOf('round.cards++')>0&&h.indexOf('round.cards++')<h.indexOf('drawCard(next)'),'the card is counted before the next card or the summary');
  assert.ok(h.indexOf('if(next?.done)await')>0&&h.indexOf('if(next?.done)await')<h.indexOf('drawCard(next)'),'the summary waits for the last card\'s experience');
 });
+
+/* ---- second review on #2180 ------------------------------------------------------------------------------------------ */
+test('a grammar answer given while the first settle keeps failing counts once when it finally goes through',t=>{
+ const {db,root}=fresh(t);xp.ensure(db);
+ session(db,{at:T0-86400,seconds:600,characters:1000});
+ /* the settle fails (a reading row cannot be written), the live answer goes in */
+ db.exec("CREATE TEMP TRIGGER no_read BEFORE INSERT ON learning_xp WHEN NEW.kind<>'grammar' BEGIN SELECT RAISE(ABORT,'disk full'); END");
+ assert.equal(xp.settle(db,root,T0*1000),false);
+ db.prepare("INSERT INTO grammar_answer_events(point,correct,at) VALUES('n5-wa',1,?)").run(T0+10);   /* grammar.cjs records it */
+ assert.equal(xp.award(db,root,'answer',{ref:'n5-wa',question:'q1'},(T0+10)*1000).gained,RULES.grammar.answer);
+ db.exec('DROP TRIGGER no_read');
+ assert.equal(xp.settle(db,root,(T0+100)*1000),true);
+ assert.equal(db.prepare("SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE kind='grammar'").get().n,RULES.grammar.answer,'the answer once, not once live and again from its history');
+ /* an answer from before the failed settle is history and is settled */
+ const {db:db2,root:root2}=fresh(t);xp.ensure(db2);
+ db2.prepare("INSERT INTO grammar_answer_events(point,correct,at) VALUES('n5-wa',1,?)").run(T0-50);
+ xp.award(db2,root2,'answer',{ref:'n5-ga',question:'q2'},(T0+10)*1000);
+ assert.equal(db2.prepare("SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE kind='grammar'").get().n,2*RULES.grammar.answer);
+});
+
+test('the background first settle never holds the store for long: the service thread keeps writing, each write under 100 ms',async t=>{
+ const {openStore}=require('../services/store.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-xp-lock-'));
+ const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
+ db.prepare("INSERT INTO games(id,title) VALUES('g1','x')").run();
+ const ins=db.prepare('INSERT INTO reading_sessions(game_id,started_at,ended_at,active_seconds,characters,sentences) VALUES(?,?,?,?,?,1)');
+ const look=db.prepare("INSERT INTO lookup_events(game_id,surface,occurred_at) VALUES('g1',?,?)");
+ db.exec('BEGIN');for(let i=0;i<100000;i++){const at=T0-i*900;ins.run('g1',at,at+600,600,2000);if(i%2===0)look.run('語'+(i%7),at);}db.exec('COMMIT');
+ const old=rc.legacyXp({seconds:100000*600,characters:100000*2000,words:0});
+ const started=process.hrtime.bigint();const s=xp.state(db,root,{now:T0*1000});
+ console.log(`# state while the first settle starts: ${(Number(process.hrtime.bigint()-started)/1e6).toFixed(0)} ms`);
+ assert.equal(s.total,old);const running=xp.backfillRunning();assert.ok(running,'the first settle went to a worker');
+ /* The service thread goes on writing what the reader sends (sessions, lookups) the whole time. The time a write is
+    held back by the background settle's lock is measured on its own: with busy_timeout 0 a write that finds the
+    store locked fails at once with SQLITE_BUSY and is tried again 1 ms later, as SQLite's busy handler would do, so
+    CPU load from other tests (a slow fsync, a busy runner) does not count as waiting for the lock. */
+ let done=false,worstWait=0,worst=0,writes=0,busy=0;running.then(()=>{done=true;});
+ const w=db.prepare("INSERT INTO lookup_events(game_id,surface,occurred_at) VALUES('g1','走る',?)"),sleep=new Int32Array(new SharedArrayBuffer(4));
+ db.exec('PRAGMA busy_timeout=0');t.after(()=>{try{db.exec('PRAGMA busy_timeout=3000');}catch{}});
+ const t0=Date.now();
+ while(!done&&Date.now()-t0<60000){
+  const a=process.hrtime.bigint();let blockedFrom=null;
+  for(;;){try{w.run(T0+writes);break;}catch(error){if(!/locked|busy/i.test(error.message))throw error;busy++;blockedFrom??=process.hrtime.bigint();
+   if(Number(process.hrtime.bigint()-a)/1e6>3000)throw Error('a write could not get in for 3 s');Atomics.wait(sleep,0,0,1);}}
+  const end=process.hrtime.bigint();worst=Math.max(worst,Number(end-a)/1e6);if(blockedFrom)worstWait=Math.max(worstWait,Number(end-blockedFrom)/1e6);writes++;
+  await new Promise(r=>setTimeout(r,2));
+ }
+ console.log(`# ${writes} writes during the background settle (${Date.now()-t0} ms): ${busy} found it locked, the longest wait for the lock ${worstWait.toFixed(1)} ms, the slowest write ${worst.toFixed(1)} ms`);
+ assert.equal(done,true,'the background settle finished');assert.equal(await running,true);
+ assert.ok(worstWait<100,`a write waited ${worstWait.toFixed(1)} ms for the lock`);assert.ok(worst<500,`a write took ${worst.toFixed(1)} ms`);
+ const after=xp.state(db,root,{now:T0*1000+1000});assert.ok(after.total>=old,'never below the old count');
+ assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get());
+ assert.ok(db.prepare("SELECT COUNT(*) n FROM learning_xp WHERE kind='read'").get().n>1000,'the reading history is in the ledger');
+});
+
+test('the old level\'s floor reads the same all-time numbers as the profile, without the rest of the statistics',t=>{
+ const {db,root}=fresh(t),lb=require('../services/leaderboard.cjs');
+ session(db,{at:T0-40*86400,seconds:3600,characters:20000});session(db,{at:T0-86400,seconds:900,characters:3100,game:'g2'});
+ session(db,{at:T0+3600,seconds:600,characters:999});   /* after now: not counted by either */
+ db.prepare("INSERT INTO novel_reading_days(device,book_id,day,title,seconds,characters,sentences,sessions) VALUES('d','b1',?,'本',1200,5000,10,1)").run(xp.dayOf(T0-2*86400));
+ const w=db.prepare("INSERT INTO vocabulary(id,spelling,reading,definitions,created_at,original) VALUES(?,?,?,'[]',?,'{}')");
+ w.run(1,'雨','あめ',T0-5*86400);w.run(2,'空','そら',T0-4*86400);w.run(3,'雨','あめ',T0-3*86400);
+ const all=lb.collectStats(db,new Date(T0*1000),root).stats.all,fast=lb.allTimeTotals(db,new Date(T0*1000));
+ assert.deepEqual(fast,{characters:all.characters,seconds:all.seconds,words:all.words});
+ assert.deepEqual(fast,{characters:28100,seconds:5700,words:2});
+});
