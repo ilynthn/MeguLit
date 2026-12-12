@@ -147,7 +147,7 @@
 |Rejet Engine `rejet`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
 |iFAction Game Maker `ifaction`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
 |OROCHI `orochi`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|仅有引擎识别，暂无剧本读取器|
-|`livemaker`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|VF/LSB 已能建默认索引，待接语义行|
+|`livemaker`|✓|△|✓|—|△|—|—|—|—|✓|△|△|✓|✓|—|—|—|—|✓|VF/LSB117 的 TextIns（窗口、Hist、Wait 与 StopEvent），TpWord102/105 的 NAMELABEL、文字及变量、Div、ruby、Return 和 PAUSE，engine-livemaker-fields、上游 00000001.lsb。Jump 与 Call 只作分支，不假定是菜单|
 |`gamemaker`|—|△|—|—|—|—|—|✓|—|—|—|△|✓|—|—|—|—|—|—|PUSH.s/CALL 的系统提示、draw_text 颜色和光标，engine-s2-gamemaker，仅绘字不入台词|
 |Clickteam Fusion `clickteam`|—|△|—|—|—|—|—|✓|✓|—|—|△|✓|△|✓|✓|—|—|—|PAMU/PAME 的 333D、3/81/84/88、4/80 问答、4/-83 条件，engine-s2-clickteam，多播无唯一跳转|
 |Macromedia Director `director`|—|△|—|—|—|—|—|△|△|—|△|—|△|△|△|—|—|—|—|Lctx/Lnam/Lscr，59、5D、62 写文字框，57 弹窗，engine-s2-director，均不进台词|
@@ -185,8 +185,8 @@
 |AI6WIN `ai6win`|✓|△|✓|?|△|✓|?|?|?|?|?|△|?|△|✓|✓|△|—|△|silky 的旧 AI6 指令，19 验表后识别名牌，0A/0B、1B、G0 原点、17 配音、10 字高、11 插值、23 历史、31 菜单后核对返回分支。engine-s1-silky-fields，配音人未知|
 |CRIware (CPK / AFS) `mages-cpk`|✓|△|✓|△|△|✓|✓|△|✓|✓|△|△|✓|△|△|✓|△|—|—|CPK 内复用 SC3 指令及边界，01 0C 每次独立取语音编号，按日文脚本选取，mages-instructions 合成 CPK。未证音频实体路径、外置 MSB 和实物分支|
 |HTML5 通用 `html5`|✓|△|✓|✓|△|—|—|✓|—|✓|△|△|—|—|✓|△|△|—|—|仅 Tuesday JS 的 load_story、text、text_add、name、text_panel、基字=读音、choice、show_if、go_to 与自动分支，engine-html5-tuesday 和官方导出结构。其他网页无此推断|
-|CRIware (CPK / AFS) `cpk`|✓|△|✓|✓|△|✓|—|✓|—|✓|△|—|—|△|—|△|△|—|—|CPK 仅显式读 .dtl/.dch、.was、.ks 和 .rpy，按项目传递 KAG 宏和 Ren’Py 翻译层，engine-inner-scripts 与 kirikiri-runtime 的 @UTF 合成包。其他原生格式未验证|
-|Enigma Virtual Box `evbox`|✓|△|✓|✓|△|✓|—|✓|—|—|△|—|—|△|—|△|△|—|—|EVB 仅按内嵌剧本格式读取，engine-inner-scripts 的 .dtl/.dch、颜色、voice、双跳转与 .was 消息夹具。KAG、Ren’Py 共用入口仅在 CPK 验证|
+|CRIware (CPK / AFS) `cpk`|✓|△|✓|✓|△|✓|—|✓|—|✓|△|—|—|△|—|△|△|—|—|CPK 内 .dtl/.dch、.was、.ks、.rpy 和 .lsb，仅显式读。传递 KAG 宏和 Ren’Py 翻译层，engine-inner-scripts 与 kirikiri-runtime 的 @UTF 合成包。其他原生格式未验证|
+|Enigma Virtual Box `evbox`|✓|△|✓|✓|△|✓|—|✓|—|—|△|—|—|△|—|△|△|—|—|EVB 仅按内嵌剧本格式读取，engine-inner-scripts 的 .dtl/.dch、颜色、voice、双跳转、.was 消息与 .lsb 窗口夹具。KAG、Ren’Py 入口仅在 CPK 验证|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Leaf / AQUAPLUS `aquaplus`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AQUAPLUS PCK `aquaplus-pck`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|

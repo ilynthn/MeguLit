@@ -18,7 +18,7 @@ const scriptReaders=new Set([
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'gamemaker','clickteam','srpg','xna','director',
-  'air-was','godot-dialogic','escude','gss','azsys','lightvn',
+  'air-was','godot-dialogic','escude','gss','azsys','lightvn','livemaker',
   'paz','tmrhiro',
   'bluegale','interheart','seraph','ism',
   'avg32','marble','ast',
@@ -63,7 +63,7 @@ function optionsFor(id,profile,session,exe){
 }
 function load({root, exe, id, previous, force, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
-  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id;
+  const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':id;
   // Ordinary CPK/EVB detection also covers non-story resources. Only
   // an explicit read may select an inner script by its member type.
   const reader = id==='cpk'||id==='evbox'

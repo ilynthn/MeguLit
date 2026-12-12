@@ -7,7 +7,7 @@ const bridge=require('./rust-reader.cjs');
 // scans of .txt and .scx files are never inputs to a script model.
 function accepts(name){
  if(/(?:^|[\\/])(?:saves?|cache|\.megulit)(?:[\\/]|$)/i.test(name))return false;
- return /\.(?:ks|rpy|dtl|dch|was)$/i.test(name)||/^project\.(?:binary|godot)$/i.test(name);
+ return /\.(?:ks|rpy|dtl|dch|was|lsb)$/i.test(name)||/^project\.(?:binary|godot)$/i.test(name);
 }
 
 // Ren'Py pairs tl/<language>/<primary>. An outer directory belongs to
@@ -27,6 +27,16 @@ function reader(directory){
   const entries=directory.scenes(dir).map(e=>({...e,name:e.name.replaceAll('\\','/')}));
   if(entries.length>4096)return [];
   const models=[];
+  const scripts=entries.filter(e=>/\.lsb$/i.test(e.name));
+  if(scripts.length){
+   const {semanticScript}=require('./livemaker-reader.cjs');
+   // Validate the whole LSB group as the VF reader does. A truncated
+   // sibling must not expose a partial story or silence an unrelated DTL.
+   try{
+    const group=scripts.map(e=>semanticScript(e.read(),e.name));
+    models.push(...group.filter(m=>m.records.length));
+   }catch(error){if(!error?.code?.startsWith('LIVEMAKER_'))throw error;}
+  }
   if(entries.some(e=>/\.dtl$/i.test(e.name)))models.push(...require('./godot-dialogic-rows.cjs').models(entries));
   if(entries.some(e=>/\.was$/i.test(e.name)))models.push(...require('./air-was-rows.cjs').models(entries));
   for(const [engine,ext] of [['kag',/\.ks$/i],['renpy',/\.rpy$/i]]){
@@ -38,7 +48,7 @@ function reader(directory){
   const order=new Map(entries.map((e,i)=>[e.name,i]));
   return models.sort((a,b)=>order.get(a.name)-order.get(b.name));
  }
- return {semanticSources,semanticScenes,semanticVersion:'inner-script-1'};
+ return {semanticSources,semanticScenes,semanticVersion:'inner-script-2'};
 }
 
 module.exports={accepts,reader};

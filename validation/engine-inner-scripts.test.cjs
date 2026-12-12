@@ -122,3 +122,16 @@ for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' recovers authored D
  write('aki.dch','{"@path":"res://addons/dialogic/Resources/character.gd","display_name":"秋"}');
  assert.equal(model().find(s=>s.name.endsWith('intro.dtl')).records.find(r=>r.kind==='dialogue').speaker,'秋');
 });
+
+for(const [id,pack] of Object.entries({cpk,evbox}))test(id+' uses TextIns arguments for LSB and keeps invalid LSB groups out of the dialogue stream',t=>{
+ const dir=folder(t),root=folder(t),engine=sc.ENGINES[id];
+ const bytes=fs.readFileSync(path.join(__dirname,'fixtures/livemaker/00000001.lsb'));
+ fs.writeFileSync(path.join(dir,'chapter.cpk'),pack('scene.lsb',bytes));
+ const read=()=>engine.semanticScenes?.(dir,root)??[];
+ const [s]=read();
+ assert.equal(s?.records.find(r=>r.text==='Wait for click')?.window?.id,'メッセージボックス');
+ assert.equal(s.records.filter(r=>r.backlog===true).length,6);
+ fs.writeFileSync(path.join(dir,'part.cpk'),pack('broken.lsb',bytes.subarray(0,-1)));
+ fs.writeFileSync(path.join(dir,'intro.cpk'),pack('other.dtl',Buffer.from('秋: もしもし。')));
+ assert.deepEqual(read().map(m=>m.name.split('/').at(-1)),['other.dtl']);
+});

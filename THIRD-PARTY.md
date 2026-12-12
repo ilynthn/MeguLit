@@ -1,6 +1,6 @@
 # Third-party inventory (migration work in progress)
 
-- [pylivemaker](https://github.com/pmrowla/pylivemaker/tree/ceeb12911c571fe6da77107bb0eaf7eb29594612), Peter Rowlands and tinfoil, GPL-3.0-or-later. LiveMaker VF, LSB and TpWord layouts and test fixtures. See docs/re-livemaker-reader.md and validation/fixtures/livemaker/COPYING.
+- [pylivemaker](https://github.com/pmrowla/pylivemaker/tree/ceeb12911c571fe6da77107bb0eaf7eb29594612), Peter Rowlands and tinfoil, GPL-3.0-or-later. LiveMaker VF, LSB and TpWord layouts and test fixtures. The semantic reader uses the field definitions of TextIns, Call and Jump in `src/livemaker/lsb/command.py`, To assignments in `core.py`, and glyphs, conditions, ruby and break types in `novel.py`. See docs/re-livemaker-reader.md and validation/fixtures/livemaker/COPYING.
 
 - [GARbro](https://github.com/morkt/GARbro/tree/master/ArcFormats), morkt, MIT. Legacy script archive layouts (ActiveSoft/ArcADPACK, FrontWing/ArcFLT, FC01/ArcMRG0, Valkyria/ArcODN, Gss/ArcARC, AZSys/ArcAZSys), no code copied.
 
