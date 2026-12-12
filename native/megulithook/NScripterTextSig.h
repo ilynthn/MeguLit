@@ -241,14 +241,43 @@ namespace NScripterTextSig
   }
   // one option on the game's canvas: the cell (or pixel, when negative) the routine was given, and its length in bytes
   struct Box { int x, y, w, h; };
+  // Some windowed builds clip the bottom by one menu bar without scaling
+  // the canvas. The menu metric can include its shared one-pixel border.
+  inline int VisibleHeight(int w, int h, int clientW, int clientH, int menuH)
+  {
+    if (w != clientW || clientH < 240 || clientH >= h || menuH <= 0) return h;
+    const int clipped = h - clientH;
+    return clipped == menuH || clipped == menuH - 1 ? clientH : h;
+  }
+  // The select routine measures whole two-byte cells. Even length alone also
+  // accepts pairs of ASCII letters, which do not fit these cells.
+  inline bool WholeCells(const char *text, size_t length)
+  {
+    if (!text || !length || (length & 1)) return false;
+    for (size_t i = 0; i < length; i += 2)
+    {
+      const auto a = (uint8_t)text[i], b = (uint8_t)text[i + 1];
+      if (!((a >= 0x81 && a <= 0x9f) || (a >= 0xe0 && a <= 0xfc))) return false;
+      if (b < 0x40 || b == 0x7f || b > 0xfc) return false;
+    }
+    return true;
+  }
   inline Box OptionBox(int cx, int cy, size_t bytes, int pitchX, int originX, int pitchY, int originY)
   {
+    if (pitchX < 1 || pitchX > 256 || pitchY < 1 || pitchY > 256 ||
+        cx < -8192 || cx > 8192 || cy < -8192 || cy > 8192 ||
+        originX < -8192 || originX > 8192 || originY < -8192 || originY > 8192) return {};
     Box r;
     r.x = cx < 0 ? -cx : cx * pitchX + originX;
     r.y = cy < 0 ? -cy : cy * pitchY + originY;
     r.w = (int)(bytes / 2) * pitchX;
     r.h = pitchY;
     return r;
+  }
+  inline bool Fits(const Box &b, int w, int h)
+  {
+    return w >= 320 && w <= 8192 && h >= 240 && h <= 8192 && b.w > 0 && b.h > 0 &&
+           b.x >= 0 && b.y >= 0 && b.x <= w - b.w && b.y <= h - b.h;
   }
 
   // ---- one piece of a text line ----
@@ -320,12 +349,15 @@ namespace NScripterTextSig
     *v = x;
     return true;
   }
-  // hide (optional): the same line's exact token nscripterHide=1 once: the reader is hiding the game's text now (core/engine-draw.cjs
-  // writes it only with nscripterText=1, from the reader's own switch), so every piece is left undrawn from the first one on.
-  inline bool Control(const uint8_t *b, size_t n, bool *on, Pin *pin, bool *hide = nullptr)
+  // Old profiles granted dialogue and select together. Independent permissions
+  // use a separate token so an older DLL does not accidentally hide both.
+  enum Role : unsigned { Body = 1, Options = 2 };
+  inline bool Control(const uint8_t *b, size_t n, bool *on, Pin *pin, bool *hide = nullptr, unsigned *roles = nullptr)
   {
     *on = false; *pin = Pin{};
     if (hide) *hide = false;
+    if (roles) *roles = 0;
+    unsigned mask = 0;
     bool hideCfg = false; int hideSeen = 0;
     char text[4096]; size_t len = 0;
     const bool wide = (n >= 2 && b[0] == 0xff && b[1] == 0xfe) || (n >= 2 && b[1] == 0);
@@ -352,11 +384,16 @@ namespace NScripterTextSig
         {
           while (t < l && (text[t] == ' ' || text[t] == '\t')) t++;
           size_t u = t; while (u < l && text[u] != ' ' && text[u] != '\t') u++;
-          if (u - t >= 14 && !memcmp(text + t, "nscripterText=", 14)) { seen++; cfg = u - t == 15 && text[t + 14] == '1'; }
+          if (u - t >= 14 && !memcmp(text + t, "nscripterText=", 14)) { seen++; if (u - t == 15 && text[t + 14] == '1') mask = Body | Options; }
+          else if (u - t >= 15 && !memcmp(text + t, "nscripterRoles=", 15))
+          {
+            seen++;
+            if (u - t == 16 && text[t + 15] >= '1' && text[t + 15] <= '3') mask = text[t + 15] - '0';
+          }
           else if (u - t >= 14 && !memcmp(text + t, "nscripterHide=", 14)) { hideSeen++; hideCfg = u - t == 15 && text[t + 14] == '1'; }
           t = u;
         }
-        if (seen != 1) cfg = false;
+        cfg = seen == 1 && mask != 0;
       }
       else if (l - a >= 16 && !memcmp(text + a, "#table nscripter", 16) && (l - a == 16 || text[a + 16] == ' '))
       {
@@ -383,6 +420,7 @@ namespace NScripterTextSig
     }
     if (tables > 1 || tableBad) { *pin = Pin{}; return false; }
     *on = cfg;
+    if (roles && cfg) *roles = mask;
     if (hide) *hide = cfg && hideSeen == 1 && hideCfg;
     return true;
   }

@@ -23,6 +23,13 @@ function layerRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&
 function viaRoles(v){const r=Array.isArray(v)?v.filter(s=>typeof s==='string'&&VIA_ROLE.test(s)).slice(0,16):[];return r.length?{viaRoles:r}:{};}/* none = the settings as before */
 /* draw.cmvsMessage (+ draw.cmvsChoiceText): CMVS name row and choice labels (native/megulithook/CmvsMessage.h); none = the settings as before */
 function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!==true)return {};const t=Profiles.get(profile,'draw.cmvsChoiceText',null);return {cmvsMessage:true,...(Number.isInteger(t)&&t>=0&&t<=11?{cmvsChoiceText:t}:{})};}
+/* Keep the old wire token for old profiles. A DLL that predates the separate
+   grants must not interpret a single grant as permission to hide both. */
+function nscripter(profile){
+ if(Profiles.get(profile,'draw.nscripterText',false)===true)return {nscripterText:true};
+ const roles=(Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|(Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0);
+ return roles?{nscripterText:true,nscripterRoles:roles}:{};
+}
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
 function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames',[]);return {
  clear:Profiles.get(profile,'page.reportClear',false)===true,
@@ -39,7 +46,7 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...(Profiles.get(profile,'draw.unityBacklog',false)===true?{unityBacklog:true}:{}),
  ...(Profiles.get(profile,'draw.unityChoiceHide',false)===true?{unityChoiceHide:true}:{}),
  ...(Profiles.get(profile,'draw.unityNameHide',false)===true?{unityNameHide:true}:{}),
- ...(Profiles.get(profile,'draw.nscripterText',false)===true?{nscripterText:true}:{}),
+ ...nscripter(profile),
  ...(Profiles.get(profile,'draw.softpalMessage',false)===true?{softpalMessage:true}:{}),
  ...(Profiles.get(profile,'draw.hideNames',false)===true?{hideNames:true}:{}),
  ...(Profiles.get(profile,'draw.krkrLinkHide',false)===true?{krkrLinkHide:true}:{}),
@@ -80,7 +87,7 @@ function krkrControlText(cfg){
   +(cfg.unityBacklog===true?' unityBacklog=1':'')
   +(cfg.unityChoiceHide===true?' unityChoiceHide=1':cfg.unityChoiceBoxes===true?' unityChoiceBoxes=1':'')
   +(cfg.unityNameHide===true?' unityNameHide=1':'')
-  +(cfg.nscripterText===true?' nscripterText=1':'')
+  +(cfg.nscripterText===true?(cfg.nscripterRoles?' nscripterRoles='+cfg.nscripterRoles:' nscripterText=1'):'')
   +(cfg.nscripterText===true&&cfg.nscripterHide===true?' nscripterHide=1':'')
   +(cfg.softpalMessage===true?' softpalMessage=1':'')
   +(cfg.embedAll===true?' embedAll=1':'')

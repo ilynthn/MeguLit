@@ -2,7 +2,7 @@
 
 NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行）没有公开源码，每部游戏带的构建都不一样。这份表按构建记录：文本从哪里进、正文 / 选项 / 回想各在哪个例程、MeguLit 在哪里读和隐藏、验证到哪一步。ONScripter 系（SDL，开源重写）是另一套二进制，见文末
 
-相关代码：`native/megulithook/NScripterTextSig.h`（按结构找例程 + 一段正文的语法，纯字节）、`native/megulithook/NScripterText.h`（运行时钩子）、`tools/engine-sigs/nscripter-text.cjs`（同一算法的 JS 版，夹具和测试用它）。开关是 `draw.nscripterText`（内核和 NScripter 引擎层都默认关，完整 MeguLit 下逐构建实机通过前由游戏差分打开；打开后钩子 DLL 按结构找例程，找不到的构建不挂任何钩子）
+相关代码：`native/megulithook/NScripterTextSig.h`（按结构找例程 + 一段正文的语法，纯字节）、`native/megulithook/NScripterText.h`（运行时钩子）、`tools/engine-sigs/nscripter-text.cjs`（同一算法的 JS 版，夹具和测试用它）。正文和标准文字选项分别使用 `draw.nscripterBody` 和 `draw.nscripterChoice`，旧的 `draw.nscripterText` 仍允许两者（内核和 NScripter 引擎层都默认关，完整 MeguLit 下逐构建实机通过前由游戏差分打开；打开后钩子 DLL 按结构找例程，找不到的构建不挂任何钩子）
 
 ## 引擎怎么显示一行正文
 
@@ -58,17 +58,19 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 
 | 项 | 读取点 | 隐藏 / 写回 | 清页 | 状态 |
 |---|---|---|---|---|
-| 正文 | show 入口，`[esp+4]` 是这一段。流名 `NScripter`，角色 = 正文，文本 = 去掉文本行指令和注音读音后的字。位置：同一入口按引擎自己的算法读笔位（`列 × 横距 + 横原点`，`行 × 纵距 + 纵原点`，游戏画布像素）、画面宽高和字高，文字发出去之前先报 `ToMe_NSCRIPTER_POS`，内核转成 `nscripter_adv_v1` 画布位置，阅读层不用校准就把这一句放在游戏原本要画的地方。竖排（开关不为 0）不报 | 阅读层在隐藏时（内核在控制文件第一行写 `nscripterHide=1`，跟着用户的隐藏开关走，0.25 秒内生效），从第一段起每一段都不画，不等桥选流、也不等桥的答复：这一段原样交给引擎，只把 show 里装着 TextOutA 的寄存器换成一个什么都不画的函数，注音例程从 show 进来时把它那次 TextOutA 的长度改成 0。等待、换页、文字速度、回想日志都照引擎自己的走。桥回空白时同样不画。桥回别的（原样放行：快进、标签、用户要看原文；或译文）都交给游戏照原样画：这一段从不改写，所以任何代码页、任何长度都不会弄坏它的等待和换页。嵌入译文不由这里写 | 引擎自己清页；每一段进 show 时先恢复成「画」，再按隐藏开关和答复决定 | 见下节 |
+| 正文 | show 入口，`[esp+4]` 是这一段。流名 `NScripter`，角色 = 正文，文本 = 去掉文本行指令和注音读音后的字。位置：同一入口按引擎自己的算法读笔位（`列 × 横距 + 横原点`，`行 × 纵距 + 纵原点`，游戏画布像素）、画面宽高和字高，文字发出去之前先报 `ToMe_NSCRIPTER_POS`，内核转成 `nscripter_adv_v1` 画布位置，阅读层不用校准就把这一句放在游戏原本要画的地方。竖排（开关不为 0）不报 | 阅读层在隐藏时（内核在控制文件第一行写 `nscripterHide=1`，跟着用户的隐藏开关走，0.25 秒内生效），从第一段起每一段都不画，不等桥选流、也不等桥的答复：这一段原样交给引擎，只把 show 里装着 TextOutA 的寄存器换成一个什么都不画的函数，注音例程从 show 进来时把它那次 TextOutA 的长度改成 0。等待、换页、文字速度、回想日志都照引擎自己的走。桥回空白时再核对一次隐藏开关，切回原文或校准后到达的空白答复不能再次隐藏。桥回别的（原样放行：快进、标签、用户要看原文；或译文）都交给游戏照原样画：这一段从不改写，所以任何代码页、任何长度都不会弄坏它的等待和换页。嵌入译文不由这里写 | 引擎自己清页；每一段进 show 时先恢复成「画」，再按隐藏开关和答复决定 | 见下节 |
 | 名字 | 引擎没有名字框，名字写在正文里（如「【戦人】」或对话的引号前） | 随正文 | — | 不单独处理 |
-| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。含单字节字符的选项、超过 16 项或 120 字节的菜单不动 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
+| 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
-| 回想 | 回想界面例程从日志取页 | 不在源头隐藏：回想没有共用的阅读层通道之前，源头隐藏只会让玩家什么也看不到。正文隐藏不改日志，所以回想里是原文 | — | **未做**（等共用通道） |
+| 回想 | 内置回想界面例程从日志取页。2009-05 构建的样本另用 `getlog` 取记录、`logsp` 自绘翻页 | 正文隐藏不改日志，回想页继续显示原文。两条路径都还缺可见行的坐标和撤销事件 | — | **未做** |
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
 
-快进：源头不画不看桥的答复，快进中的每一段也不画。但桥的快进规则（E320）仍把这些句子当原样放行，阅读层就不知道停下的那句要它来画。#2079 的 `hide.skipHidden` 合并后，在 `core/profiles/engines/nscripter.cjs` 把 `^NScripter$` 加进去，桥在快进中也按隐藏答复，停下那句由阅读层画出来；不用改 E320。
+打开正文后，桥忽略窗口菜单和转码产生的副本，保持 `NScripter` 正文流，并用 `skipHidden` 在快进时继续隐藏。只开标准选项时仅排除转码流，防止多条标签连成一句正文。两项都关时沿用原来的选流规则。
 
-控制文件（`%TEMP%\MeguLit\draw\<pid>.txt`）第一行带 `nscripterText=1` 才装钩子；可选的 `#table nscripter show=<hex> glyph= ruby= rubyGlyph=`（版本层 `draw.engineTable`）把构建钉死，和签名找到的不一致就不装。日志（hook-diagnostics.log）：
+2009-05 构建在带系统菜单的 640×461 客户区内画 640×480 的画布，下侧裁去菜单高度，文字坐标不缩放。仅当当前窗口有菜单、客户区等宽且高度差符合系统菜单高度（含共享边框）时，上报可见高度，避免阅读层二次缩放。保留其他分辨率和全屏的原始画布。
+
+控制文件（`%TEMP%\MeguLit\draw\<pid>.txt`）第一行带 `nscripterRoles=1`（正文）、`2`（标准选项）或 `3`（两者）才装钩子。旧的 `nscripterText=1` 相当于两者，设置中第一次单独切换时拆分。两个标记混用、重复或非法值都不开。新配置不向旧 DLL 发送总开关，避免只开一项却把两项都留白；可选的 `#table nscripter show=<hex> glyph= ruby= rubyGlyph=`（版本层 `draw.engineTable`）把构建钉死，和签名找到的不一致就不装。日志（hook-diagnostics.log）：
 
 ```
 ToMe_NSCRIPTER found: show=26340 glyph=26ab5 reg=7 ruby=1db00 rubyGlyph=1defe     找到例程（每个 NScripter 游戏一行）

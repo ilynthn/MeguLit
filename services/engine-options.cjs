@@ -35,13 +35,14 @@ function splitGrant(legacy,keys){
 const webUi=splitGrant('webUiHide',['webNameHide','webChoiceHide']);
 const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceHide')],['log',flag(log)]];
 const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
+const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
 const ENGINES={
  kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
  yuris:[['text',flag('yurisMessage')]],
  cmvs:[['name',flag('cmvsMessage')]],
  softpal:[['name',flag('softpalMessage')]],
  majiro:[['text',flag('majiroMessage')]],
- nscripter:[['text',flag('nscripterText')]],
+ nscripter:[['text',nscripterRole('nscripterBody')],['choice',nscripterRole('nscripterChoice')]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
  reallive:[['text',bit(1,true)],['name',bit(2,true)]],
  artemis:[['name',layers('name')],['choice',layers('choice')],['log',flag('artemisBacklog')]],

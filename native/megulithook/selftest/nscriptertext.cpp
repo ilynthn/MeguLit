@@ -157,6 +157,23 @@ int main()
     Check(!hiding("#cfg nscripterText=0 nscripterHide=1\r\n") && !hiding("#cfg nscripterHide=1\r\n"), "never without nscripterText=1");
     Check(!hiding("#cfg nscripterText=1 nscripterHide=1 nscripterHide=1\r\n") && !hiding("#cfg nscripterText=1 nscripterHide=10\r\n") && !hiding("#cfg nscripterText=1\r\nnscripterHide=1\r\n"), "only the exact token once, on the #cfg line");
   }
+  {
+    auto granted = [&](const std::string &tokens) {
+      auto b = Wide("#cfg " + tokens + " nscripterHide=1\r\n");
+      bool hide = false; unsigned roles = 99;
+      Check(Control(b.data(), b.size(), &on, &pin, &hide, &roles) && (roles != 0) == on && hide == on, "hide only granted roles");
+      return roles;
+    };
+    Check(granted("nscripterRoles=1") == Body && granted("nscripterRoles=2") == Options, "text and choices separately");
+    Check(granted("nscripterText=1") == (Body | Options) && granted("nscripterRoles=3") == (Body | Options), "old and new combined grant");
+    Check(!granted("nscripterText=1 nscripterRoles=1") && !granted("nscripterRoles=2 nscripterRoles=1"), "mixed or repeated grants refused");
+    Check(!granted("nscripterRoles=10") && !granted("nscripterRoles=4") && !granted("nscripterRoles=0"), "invalid grants refused");
+    Check(WholeCells("\x82\xcd\x82\xa2", 4) && !WholeCells("OK", 2) && !WholeCells("\x82\xcd!!", 4) && !WholeCells("\x82\x7f", 2), "do not blank half-width or broken option labels");
+    Check(Fits({600, 450, 40, 30}, 640, 480) && !Fits({601, 450, 40, 30}, 640, 480) && !Fits({600, 451, 40, 30}, 640, 480), "only complete labels on the canvas");
+    Check(!Fits(OptionBox(-1, 2, 6, 0x1000000, 0, 26, 0), 800, 600), "reject bad grid pitch before coordinate multiplication");
+    Check(VisibleHeight(640, 480, 640, 461, 20) == 461 && VisibleHeight(640, 480, 640, 460, 20) == 460, "window menu clips the canvas without zoom");
+    Check(VisibleHeight(640, 480, 640, 461, 0) == 480 && VisibleHeight(640, 480, 800, 461, 20) == 480 && VisibleHeight(640, 480, 640, 360, 20) == 480, "preserve the native canvas for a resized client or no menu");
+  }
   printf("NScripter text: %d failure(s)\n", Failures);
   return Failures;
 }

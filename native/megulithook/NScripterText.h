@@ -3,7 +3,7 @@
 // and the line left undrawn at its source when MeguLit asks for it (docs/engine-nscripter-embed.md).
 //
 // Nothing is hooked until this process's control file (%TEMP%\MeguLit\draw\<pid>.txt, core/engine-draw.cjs) says
-// nscripterText=1, the key draw.nscripterText of the game's profile (off in the kernel). The routines are found by
+// nscripterRoles=1..3 or the legacy nscripterText=1 (off in the kernel). The routines are found by
 // structure (NScripterTextSig.h); a build whose text routine is not found exactly once is left alone.
 //
 // Hooks, once asked for:
@@ -33,7 +33,7 @@ namespace NScripterText
   constexpr size_t MaxPiece = 3000; // the routine copies a piece into 3000 bytes of its own
   inline NScripterTextSig::Found F;
   inline uint32_t Base = 0;
-  inline volatile LONG Started = 0, On = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0;
+  inline volatile LONG Started = 0, On = 0, ChoiceOn = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0;
   inline long NotDrawn = 0;
   inline DWORD Said = 0;
   inline NScripterTextSig::Choice C;
@@ -41,8 +41,9 @@ namespace NScripterText
   constexpr int MaxOptions = 16, MaxOption = 120; // bytes of one option; a longer menu is left to the game
   struct Menu
   {
-    bool open, hide; int n, placed; long id;
-    const char *texts[MaxOptions]; char blank[MaxOptions][MaxOption + 2]; bool told[MaxOptions], shown[MaxOptions];
+    bool open; int n; long id;
+    const char *texts[MaxOptions]; char blank[MaxOptions][MaxOption + 2];
+    struct Row { bool shown, blanked; NScripterTextSig::Box box; int w, h; } rows[MaxOptions];
   };
   inline Menu M = {};
   inline uintptr_t SelectReturn = 0;
@@ -62,6 +63,13 @@ namespace NScripterText
   // for the line: nscripter_adv_v1, canvas pixels with the canvas size). Horizontal text only; anything implausible says nothing.
   inline long PosLine = 0;
   inline int Int(uint32_t a) { return *(volatile const int *)(uintptr_t)a; }
+  inline int CanvasHeight(int w, int h)
+  {
+    HWND window = GetActiveWindow();
+    RECT client;
+    if (!window || !GetMenu(window) || !GetClientRect(window, &client)) return h;
+    return NScripterTextSig::VisibleHeight(w, h, client.right, client.bottom, GetSystemMetrics(SM_CYMENU));
+  }
   inline void Position(long chars)
   {
     const auto &p = F.pen;
@@ -69,7 +77,7 @@ namespace NScripterText
     __try
     {
       if (Int(p.tate)) return;
-      const int w = Int(p.canvasW), h = Int(p.canvasW + 4), px = Int(p.pitchX), py = Int(p.pitchY), size = Int(p.fontH);
+      const int w = Int(p.canvasW), h = CanvasHeight(w, Int(p.canvasW + 4)), px = Int(p.pitchX), py = Int(p.pitchY), size = Int(p.fontH);
       const int x = Int(p.col) * px + Int(p.originX), y = Int(p.row) * py + Int(p.originY);
       if (w < 320 || w > 8192 || h < 240 || h > 8192 || px <= 0 || py <= 0 || size <= 0 || size > 256 || x < 0 || y < 0 || x >= w || y >= h) return;
       const long right = x + chars * px;
@@ -104,6 +112,13 @@ namespace NScripterText
   inline void Answer(hook_context *s, TextBuffer buffer, HookParam *)
   {
     if (!InterlockedCompareExchange(&On, 0, 0)) return;
+    // An in-flight blank reply must not re-enable hiding after the user
+    // showed the original or started measuring it.
+    if (!InterlockedCompareExchange(&SourceHide, 0, 0))
+    {
+      InterlockedExchange(&Hidden, 0);
+      return;
+    }
     const uint8_t *piece;
     const size_t n = PieceOf(s, &piece);
     if (!n) return;
@@ -146,7 +161,7 @@ namespace NScripterText
 
   inline std::string Utf8(const char *text, int bytes)
   {
-    const int n = MultiByteToWideChar(932, 0, text, bytes, nullptr, 0);
+    const int n = MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, text, bytes, nullptr, 0);
     if (n <= 0) return {};
     std::wstring w(n, L'\0');
     MultiByteToWideChar(932, 0, text, bytes, &w[0], n);
@@ -160,7 +175,7 @@ namespace NScripterText
   inline void SelectEnter(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
   {
     M.open = false;
-    if (!InterlockedCompareExchange(&On, 0, 0)) return;
+    if (!InterlockedCompareExchange(&ChoiceOn, 0, 0)) return;
     const int n = (int)s->stack[1];
     auto texts = (const char **)s->stack[4];
     if (n < 1 || n > MaxOptions || !texts) return;
@@ -169,12 +184,12 @@ namespace NScripterText
     {
       const size_t len = texts[i] ? strnlen(texts[i], MaxOption + 1) : 0;
       if (!len || len > MaxOption || (len & 1)) return; // an option is two-byte characters; anything else is left to the game
+      if (!NScripterTextSig::WholeCells(texts[i], len)) return;
       m.texts[i] = texts[i];
       for (size_t k = 0; k < len; k += 2) { m.blank[i][k] = (char)0x81; m.blank[i][k + 1] = (char)0x40; }
       m.blank[i][len] = 0;
     }
     m.open = true;
-    m.hide = InterlockedCompareExchange(&SourceHide, 0, 0) != 0;
     m.n = n;
     m.id = ++MenuSeq;
     M = m;
@@ -191,27 +206,34 @@ namespace NScripterText
     int i = 0;
     while (i < M.n && M.texts[i] != text) i++;
     if (i == M.n) return;
-    if (!M.told[i])
+    const bool hide = InterlockedCompareExchange(&ChoiceOn, 0, 0) && InterlockedCompareExchange(&SourceHide, 0, 0);
+    auto &row = M.rows[i];
+    const int w = Int(C.screenH - 4), h = CanvasHeight(w, Int(C.screenH));
+    const int bytes = (int)strlen(text);
+    const auto b = NScripterTextSig::OptionBox(*(const int *)s->stack[2], *(const int *)s->stack[3], bytes, Int(C.pitchX), Int(C.originX), Int(C.pitchY), Int(C.originY));
+    // Never blank a label the reader cannot place. A bad label must not
+    // change the draw decision for the other labels on a highlight redraw.
+    if (!NScripterTextSig::Fits(b, w, h))
     {
-      M.told[i] = true;
-      const int w = *(const int *)(uintptr_t)(C.screenH - 4), h = *(const int *)(uintptr_t)C.screenH;
-      const auto b = NScripterTextSig::OptionBox(*(const int *)s->stack[2], *(const int *)s->stack[3], strlen(text), *(const int *)(uintptr_t)C.pitchX, *(const int *)(uintptr_t)C.originX, *(const int *)(uintptr_t)C.pitchY, *(const int *)(uintptr_t)C.originY);
-      // a canvas or a box that makes no sense: this menu is left to the game from here on
-      if (w < 320 || w > 8192 || h < 240 || h > 8192 || b.w <= 0 || b.h <= 0 || b.x < 0 || b.y < 0 || b.x > w || b.y > h) { M.hide = false; M.open = M.placed > 0; if (!M.open) return; }
-      else
-      {
-        M.placed++;
-        M.shown[i] = true;
-        // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
-        Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (int)(strlen(text) / 2), w, h, M.hide ? 1 : 0, Utf8(text, (int)strlen(text)).c_str());
-      }
+      if (row.shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
+      row = {};
+      return;
     }
-    if (M.hide) s->stack[1] = (uintptr_t)M.blank[i];
+    if (!row.shown || row.blanked != hide || row.w != w || row.h != h ||
+        b.x != row.box.x || b.y != row.box.y || b.w != row.box.w || b.h != row.box.h)
+    {
+      const auto label = Utf8(text, bytes);
+      if (label.empty()) return;
+      row = {true, hide, b, w, h};
+      // one character a cell: the row's size is the grid's horizontal pitch, so the reader's boxes cover the option's cells
+      Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s%ld.%d x=%d y=%d size=%d canvas=%dx%d hidden=%d text=%s", M.id % 100000, i, b.x, b.y, b.w / (bytes / 2), w, h, hide ? 1 : 0, label.c_str());
+    }
+    if (hide) s->stack[1] = (uintptr_t)M.blank[i];
   }
   // select returned (through SelectLeave): the options are gone
   inline void __cdecl SelectLeft()
   {
-    if (M.open) for (int i = 0; i < M.n; i++) if (M.shown[i]) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
+    if (M.open) for (int i = 0; i < M.n; i++) if (M.rows[i].shown) Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s%ld.%d", M.id % 100000, i);
     M.open = false;
   }
   static __declspec(naked) void SelectLeave()
@@ -226,7 +248,7 @@ namespace NScripterText
     }
   }
 
-  inline bool ReadControl(bool *on, NScripterTextSig::Pin *pin, bool *hide)
+  inline bool ReadControl(bool *on, NScripterTextSig::Pin *pin, bool *hide, unsigned *roles)
   {
     wchar_t tmp[MAX_PATH], file[MAX_PATH + 64];
     const DWORD n = GetTempPathW(MAX_PATH, tmp);
@@ -238,7 +260,7 @@ namespace NScripterText
     DWORD got = 0;
     const bool ok = ReadFile(h, bytes, sizeof bytes, &got, nullptr) != FALSE;
     CloseHandle(h);
-    return ok && NScripterTextSig::Control(bytes, got, on, pin, hide);
+    return ok && NScripterTextSig::Control(bytes, got, on, pin, hide, roles);
   }
   inline bool Install()
   {
@@ -279,7 +301,8 @@ namespace NScripterText
     {
       bool on = false, hide = false;
       NScripterTextSig::Pin pin;
-      bool want = ReadControl(&on, &pin, &hide) && on;
+      unsigned roles = 0;
+      bool want = ReadControl(&on, &pin, &hide, &roles) && on;
       if (want && !NScripterTextSig::Agrees(pin, F, Base))
       {
         if (!differs) Msg::Log("ToMe_NSCRIPTER off: the version table differs from this build (show=%x glyph=%x ruby=%x rubyGlyph=%x)", F.show - Base, F.glyph - Base, F.ruby - Base, F.rubyGlyph - Base);
@@ -292,9 +315,11 @@ namespace NScripterText
         failed = !installed;
         Msg::Log(installed ? "ToMe_NSCRIPTER on: show=%x glyph=%x reg=%d ruby=%x rubyGlyph=%x" : "ToMe_NSCRIPTER off: hooks not installed (show=%x glyph=%x reg=%d ruby=%x rubyGlyph=%x)", F.show - Base, F.glyph - Base, F.glyphReg, F.ruby - Base, F.rubyGlyph - Base);
       }
-      InterlockedExchange(&On, want && installed);
+      const bool body = want && installed && (roles & NScripterTextSig::Body);
+      InterlockedExchange(&On, body);
+      InterlockedExchange(&ChoiceOn, want && installed && (roles & NScripterTextSig::Options));
       InterlockedExchange(&SourceHide, want && installed && hide);
-      if (!(want && installed)) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
+      if (!body || !hide) { InterlockedExchange(&Hidden, 0); InterlockedExchange(&RubyHidden, 0); }
       Sleep(250); // the user's hide switch reaches the game within a quarter second
     }
   }

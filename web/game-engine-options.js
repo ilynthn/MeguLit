@@ -20,9 +20,9 @@ const words={
 };
 
 const roleHelp={
- zh:{links:'只接管独立文字层上的链接选项，点击区域不变',rows:'在游戏回想页的原位置显示能定位的文字，随页面滚动'},
- en:{links:'Draw link choices only on a separate text layer. Click targets stay in place.',rows:'Show supported backlog entries at their original positions as the page scrolls.'},
- ja:{links:'独立した文字レイヤー上のリンク選択肢だけを描画します。クリック範囲は変わりません',rows:'位置を取得できる履歴を元の位置に表示し、スクロールに合わせて移動します'}
+ zh:{select:'只接管标准文字选项，游戏自绘的按钮不变',links:'只接管独立文字层上的链接选项，点击区域不变',rows:'在游戏回想页的原位置显示能定位的文字，随页面滚动'},
+ en:{select:'Show standard text choices in place. Custom buttons stay as drawn by the game.',links:'Draw link choices only on a separate text layer. Click targets stay in place.',rows:'Show supported backlog entries at their original positions as the page scrolls.'},
+ ja:{select:'標準の選択肢だけを表示します。独自に描画されるボタンは変更しません',links:'独立した文字レイヤー上のリンク選択肢だけを描画します。クリック範囲は変わりません',rows:'位置を取得できる履歴を元の位置に表示し、スクロールに合わせて移動します'}
 };
 
 export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent}){
@@ -30,6 +30,7 @@ export async function mountEngineOptions({host,api,id,locale,esc,toast,isCurrent
  try{state=await api('game_engine_options',{id});}catch{return;}
  if(!state?.options?.length||!host.isConnected||!isCurrent())return;
  const detail=roleHelp[locale]||roleHelp.zh;
+ if(state.engine==='nscripter')w.choice=[w.choice[0],detail.select];
  if(state.engine==='kirikiri')w.choice=[w.choice[0],detail.links];
  if(['kirikiri','renpy','tyrano','rpgmaker','unity','artemis'].includes(state.engine))w.log=[w.log[0],detail.rows];
  const panel=document.createElement('details');panel.className='panel detail-technical detail-engine-options';panel.open=true;panel.dataset.engineOptions=state.engine;

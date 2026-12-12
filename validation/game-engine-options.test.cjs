@@ -14,6 +14,7 @@ function library(){
  const games={kirikiri:{id:'kirikiri',title:'KiriKiri game',engine:'KiriKiri',executable:exe('krkr')},
   unity:{id:'unity',title:'Unity game',engine:'Unity',executable:exe('unity')},
   artemis:{id:'artemis',title:'Artemis game',engine:'Artemis',executable:exe('artemis')},
+  nscripter:{id:'nscripter',title:'NScripter game',engine:'NScripter',executable:exe('nscr')},
   siglus:{id:'siglus',title:'Siglus game',engine:'SiglusEngine',executable:exe('siglus')},
   bgi:{id:'bgi',title:'BGI game',engine:'BGI',executable:exe('bgi')}};
  return {root,games};
@@ -46,6 +47,35 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
  assert.deepEqual(await state(game,{choice:false}),{name:false,choice:false,log:true});
  assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
+});
+
+test('NScripter grants the selected role only and keeps old combined profiles until the first edit',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const executable=path.join(root,'nscr.exe'),game={engine:'nscripter',executable};
+ fs.writeFileSync(executable,'nscripter');
+ const key=await auto.exeKey(root,executable);
+ const switches=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ const control=hide=>{
+  const profile=Profiles.profileFor({engine:game.engine,exe:executable,user:options.layer(root,key)});
+  const ED=require('../core/engine-draw.cjs'),lines=[];
+  const d=new ED.EngineDraw({profile,hiding:hide,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+  d.stop();return lines[0]||'';
+ };
+ assert.deepEqual(await switches(),{text:false,choice:false});
+ assert.equal(control(true),'');
+ fs.mkdirSync(options.dir(root),{recursive:true});
+ fs.writeFileSync(path.join(options.dir(root),key+'.json'),JSON.stringify({schema:1,engine:game.engine,settings:{draw:{nscripterText:true}}}));
+ assert.deepEqual(await switches(),{text:true,choice:true});
+ assert.match(control(true),/ nscripterText=1 nscripterHide=1/);
+ await options.save(root,game,{text:false});
+ assert.deepEqual(await switches(),{text:false,choice:true});
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=2 nscripterHide=1\r\n');
+ assert.doesNotMatch(control(false),/nscripterHide|nscripterText/);
+ await options.save(root,game,{text:true,choice:false});
+ assert.deepEqual(await switches(),{text:true,choice:false});
+ assert.equal(control(true),'#cfg roles=0 embed=0 zh=1 nscripterRoles=1 nscripterHide=1\r\n');
+ await options.save(root,game,{choice:true});assert.match(control(true),/ nscripterRoles=3 /);
+ await options.save(root,game,{text:false,choice:false});assert.equal(control(true),'');
 });
 
 test('web and RenPy engines keep old combined grants and independently store speaker, choices and backlog',async t=>{
@@ -158,7 +188,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
-  for(const engine of ['unity','artemis'])for(const [locale,hint] of [['zh','随页面滚动'],['ja','スクロール'],['en','scrolls']]){
+  for(const engine of ['unity','artemis','nscripter'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
    await scroll();
@@ -169,9 +199,12 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      visible:button.width>0&&button.height>0&&css.visibility==='visible'&&css.pointerEvents!=='none',
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
-   assert.deepEqual(rows.map(r=>r.role),['name','choice','log']);
+   const standard=engine==='nscripter';
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
-   assert.ok(rows[2].hint.includes(hint),engine+' '+locale+' '+rows[2].hint);
+   const copy=rows[standard?1:2].hint;
+   assert.ok(copy.includes(standard?select:hint),engine+' '+locale+' '+copy);
+   if(standard&&locale==='zh')await shot('nscripter-options-after.png');
   }
 
   /* an engine without switches: no block */

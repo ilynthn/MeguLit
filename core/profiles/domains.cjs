@@ -128,6 +128,8 @@ const DOMAINS={
  'draw.rpgmBacklog':{bool:true},
  'draw.yurisMessage':{bool:true,layer:'version'},
  'draw.nscripterText':{bool:true},
+ 'draw.nscripterBody':{bool:true},
+ 'draw.nscripterChoice':{bool:true},
  'draw.embedAll':{bool:true},
  'draw.renpyNameHide':{bool:true},
  'draw.renpyChoiceHide':{bool:true},
