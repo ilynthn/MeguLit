@@ -60,7 +60,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 游戏库系列合集重做：按 VNDB 前作／续作／FD 关系分系列，同作品多版本归一，自动合集名不再取单个安装的名字（修 verify1428 泄漏名），正式版不收代理测试副本；合集卡和合集页重新设计 | #2178 | t3/game-collection-redesign | 12-12 | PR 已开，CI 中 |
 | 魚魚棟 · Claude | 主界面浅色主题全面检查：对比度、顶栏、书籍详情、历史、复习空状态、弹窗毛玻璃 | #2185 | t3/light-theme-polish | 12-12 | PR 待 CI |
 | Codex | 书架统一搜索、网文中转与公开书源、漫画归类和压缩包导入后端 | — | t3/bookshelf-sources | 12-12 | 草稿 #2158，等界面接续 |
-| 魚魚棟 · Claude | 书架界面接续：搜索按可读程度分组、导入前确认卷册、按原因给下一步、排行页 | — | t3/bookshelf-sources | 12-12 | 等 CI #2158 |
+| 魚魚棟 · Claude | 书架界面接续：搜索按可读程度分组、导入前确认卷册、按原因给下一步、排行页 | — | t3/bookshelf-sources | 12-12 | 等合并 #2158 |
 | Codex | 引擎验收 V1 四角色防回归与 V2 会话绑定、桥重连及前台恢复 | #2071 #2099 #2100 | t3/engine-validation | 12-12 | 等 CI #2162 |
 | Codex | 引擎剧本按指令读取、组选和语音映射（S1–S3） | — | t3/engine-semantics | 12-12 | 等 CI #2160 |
 | Codex | 游戏库引擎检测与误报分流（普查 T1、T2） | — | t3/engine-detect | 12-12 | 等 CI #2159 |
