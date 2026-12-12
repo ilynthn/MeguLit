@@ -121,7 +121,7 @@
 |PyWright `pywright`|✓|△|✓|✓|△|—|—|✓|—|—|✓|✓|✓|△|—|✓|✓|—|—|char/nametag、nt、textbox、{c900}、center、list/li result/showlist、textblock，plaintext-event-rows。矩形限 UI，打字音效不作配音|
 |INSTEAD `instead`|✓|△|—|—|—|—|—|—|—|—|—|—|—|△|—|✓|△|—|—|stead3 dlg.phr、obj、别名和明确的 push/walk，plaintext-event-rows 与官方对话示例，动作和动态 Lua 未执行|
 |AIRNovel `airnovel`|✓|△|—|—|—|—|—|✓|✓|✓|△|—|△|✓|△|✓|✓|—|✓|ch text/record、current layer、span layout、r/l/p、基字《读音》、link fn/label 与 rec_ch，plaintext-event-rows，未解释自定义语音宏|
-|Light.vn `lightvn`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|vndat 脚本的默认索引，未接语义行|
+|Light.vn `lightvn`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|✓|✓|✓|✓|✓|△|—|✓|VNDAT 的 textbox/useTextbox、标准姓名宏、ruby、字体样式、换行/等待/清除、backlogAddLines、voice/autoVoice、CSV 列与 unique_id、btnText 和等待按钮组。engine-lightvn-controls 与 Lua mogura 示例。自定义宏、语音归属和加密包未验证|
 |Kaleido ADV Workshop `kaleido`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|registry 的识别入口尚无对应语义读取器，检测结果不证明读码能力|
 |AZ System `azsys`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|—|—|—|ASB 的 07 操作数和已核对的 1F/1D、11、1C、1B/16、1E/1B 消息与菜单，engine-s2-azsys，跳转待证|
 |A98SYS (Active Soft) `a98sys`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|已能读出部分包内资源，尚未验证显示指令|

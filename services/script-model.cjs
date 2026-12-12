@@ -18,7 +18,7 @@ const scriptReaders=new Set([
   'alicesoft','system4','eagls','circus','eushully','pjadv','stcm2','luca','hsp','ags',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'gamemaker','clickteam','srpg','xna','director',
-  'air-was','godot-dialogic','escude','gss','azsys',
+  'air-was','godot-dialogic','escude','gss','azsys','lightvn',
   'paz','tmrhiro',
   'bluegale','interheart','seraph','ism',
   'avg32','marble','ast',
