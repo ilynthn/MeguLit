@@ -154,3 +154,25 @@ test('a line rendered on the back page moves to its front twin after the transit
  const g=fixture(),other={height:200,textLayer:{opacity:128}};g.st.kag={back:{messages:[{}]},fore:{messages:[other]}};g.st.trDone(g.renderer(g.layer));g.layer=other;g.st.trHide();
  assert.equal(other.textLayer.opacity,128,'a layer that is not the twin is not hidden');assert.ok(g.out.some(s=>/hidden=0 .*n=0/.test(s)),'and the line is retired as before');
 });
+
+test('#1124 #1125 advance → give way → same page redrawn → native choices: one visible Japanese copy',()=>{
+ const {HookNative}=require('../core/hook-native.cjs'),{OverlayPlacement}=require('../core/overlay-placement.cjs');
+ const f=fixture(),sent=[],placement=new OverlayPlacement({send:m=>sent.push(m)});
+ placement.configure({textRenderer:'compositor'},{bound:true,clientWidth:640,clientHeight:480});
+ const hook=Object.assign(Object.create(HookNative.prototype),{drawLog(){},engineDrawLine(){},gamePid:()=>123,now:()=>1,emit:m=>placement.hook(m)});
+ const draw=text=>f.st.trDone({textLayer:f.layer.textLayer,getCharacters:()=>[...text].map((text,i)=>({text,x:20*i,y:0,cw:20,size:24}))});
+ const check=(body,hidden)=>{
+  for(const raw of f.out.splice(0))hook.charRects(raw);
+  assert.equal(f.layer.textLayer.opacity,hidden?0:192);
+  const last=sent.filter(m=>m.type==='textPlace').at(-1);
+  if(hidden){assert.equal(last.text,body);assert.equal(last.rects.length,[...body].length);}
+  else assert.ok(last.gone||!last.hidden,'native glyphs have no duplicate reader glyphs');
+ };
+ f.layer.textLayer.opacity=192;
+ for(const body of ['今日は曇りだ。','明日は晴れる。','窓を閉めた。']){
+  draw(body);check(body,true);
+  f.st.hideOn=()=>false;f.st.trHide();check(body,false);
+  f.st.hideOn=()=>true;draw(body);check(body,true);
+ }
+ f.layer.numLinks=2;draw('戻る進む');check('',false);
+});

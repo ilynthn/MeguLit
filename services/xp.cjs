@@ -248,48 +248,59 @@ function settle(db,root,now=Date.now()){
   catch(error){try{db.exec('ROLLBACK TO xp_settle; RELEASE xp_settle');}catch{}console.warn('xp settle',error.message);return false;}
  }finally{settling=false;}
 }
-/* The first settle over all of history, for the backfill worker (xp-backfill.cjs) on its own connection. In WAL one
-   writer at a time holds the store and the service thread waits for it synchronously (busy_timeout), so the long part
-   must not write: it runs in a read transaction (a snapshot of the store) on TEMP copies of learning_xp and meta, which
-   shadow the real tables on this connection. The result then goes into the real tables in short transactions, each
-   closed after `budget` ms of writing (or `chunk` rows), with a pause between them, the state (backfilled) with the
-   last. The worker's connection does not wait for the disk on these commits (xp-backfill.cjs, synchronous=NORMAL),
-   so a slow disk does not lengthen the time the lock is held. Rows already there (answers awarded meanwhile, a run cut
-   short) are kept as they are; a day's reading row is replaced. A run that stops part way is finished by the next one:
-   its rows are in the copy it starts from, so nothing is counted twice. */
-let snapshotStats=null;
-function settleSnapshot(db,root,now=Date.now(),{chunk=250,budget=5,pause=50}={}){
- let rows,state;
+/* ---- the first settle in the background ---------------------------------------------------------------------------- */
+/* The first settle over all of history (about 1 s for 100 000 sessions) is done in two steps, so that it never has a
+   second thread writing to the store at the same time as the service:
+   1. snapshotRows, in the worker (xp-backfill.cjs) on its own connection: the whole settle in a read transaction (a
+      snapshot of the store) on TEMP copies of learning_xp and meta, which shadow the real tables on that connection.
+      It writes nothing to the store; it hands back the rows to add and the new state.
+   2. writeSnapshot / writeSnapshotPaced, on the service thread: those rows into the store in short transactions (about
+      `budget` ms of writing, at most `chunk` rows), the state (backfilled) with the last. Paced, the service's event
+      loop runs between batches, so its own writes never wait for a lock held by the backfill. (With the worker writing
+      too, CI's slow disks held a service write back 109–257 ms; two writers can only take turns at the WAL lock.)
+   Rows already there (answers awarded meanwhile, a run cut short) are kept; a day's reading row is replaced. A run that
+   stops part way is finished by the next one: its rows are in the copy that one starts from, so nothing counts twice. */
+function snapshotRows(db,root,now=Date.now()){
  db.exec('BEGIN');
  try{
   const copied=db.prepare('SELECT COALESCE(MAX(id),0) m FROM main.learning_xp').get().m;   /* the snapshot starts here */
   db.exec(`CREATE TEMP TABLE learning_xp(${LEDGER});CREATE INDEX temp.learning_xp_by_day ON learning_xp(day,grp);CREATE INDEX temp.learning_xp_by_subject ON learning_xp(subject,at);
    INSERT INTO temp.learning_xp SELECT id,kind,section,grp,ref,subject,work,points,at,day FROM main.learning_xp;
    CREATE TEMP TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);INSERT INTO temp.meta SELECT key,value FROM main.meta;`);
-  if(readState(db).backfilled)return true;
+  if(readState(db).backfilled)return null;
   settling=true;try{settleOnce(db,root,now);}finally{settling=false;}
-  rows=db.prepare("SELECT kind,section,grp,ref,subject,work,points,at,day FROM temp.learning_xp WHERE id>? OR kind='read' ORDER BY id").all(copied);
-  state=db.prepare('SELECT value FROM temp.meta WHERE key=?').get(STATE_KEY).value;
+  return {rows:db.prepare("SELECT kind,section,grp,ref,subject,work,points,at,day FROM temp.learning_xp WHERE id>? OR kind='read' ORDER BY id").all(copied),
+   state:db.prepare('SELECT value FROM temp.meta WHERE key=?').get(STATE_KEY).value};
  }finally{try{db.exec('ROLLBACK');}catch{}db.exec('DROP TABLE IF EXISTS temp.learning_xp;DROP TABLE IF EXISTS temp.meta;');}
- const cols='(kind,section,grp,ref,subject,work,points,at,day) VALUES(?,?,?,?,?,?,?,?,?)';
- const put=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO NOTHING`),set=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO UPDATE SET points=excluded.points,at=excluded.at`);
- const done=db.prepare('INSERT INTO main.meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
- const clock=()=>performance.now();let i=0,batches=0,longest=0,span=0;
- for(;;){
-  const asked=clock();db.exec('BEGIN IMMEDIATE');const held=clock(),until=i+chunk;
-  try{
-   while(i<rows.length&&i<until){const r=rows[i++];(r.kind==='read'?set:put).run(r.kind,r.section,r.grp,r.ref,r.subject,r.work,r.points,r.at,r.day);if(clock()-held>=budget)break;}
-   const last=i>=rows.length;if(last)done.run(STATE_KEY,state);
-   db.exec('COMMIT');batches++;longest=Math.max(longest,clock()-held);span=Math.max(span,clock()-asked);
-   if(last){snapshotStats={rows:rows.length,batches,longestHoldMs:Math.round(longest*10)/10,longestSpanMs:Math.round(span*10)/10};return true;}
-  }catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
-  /* A batch holds the store for about 5 ms; the pause after it is longer than one retry of a waiting writer. SQLite's
-     busy handler sleeps 1, 2, 5, 10… ms between tries, and on Windows a sleep lasts at least one timer tick (~15.6 ms):
-     with a 15 ms pause a waiting write could wake each time into the next batch and miss it again and again (CI: one
-     write held back 109–215 ms). Now a write that finds a batch writing gets in on its next try. */
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,pause);
- }
 }
+let snapshotStats=null;
+const round1=n=>Math.round(n*10)/10;
+/* one short transaction of the rows from `at`; returns where the next one starts (rows.length when done) */
+function writeBatch(db,{rows,state},at,{chunk,budget},stats){
+ const cols='(kind,section,grp,ref,subject,work,points,at,day) VALUES(?,?,?,?,?,?,?,?,?)',clock=()=>performance.now();
+ const put=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO NOTHING`),set=db.prepare(`INSERT INTO main.learning_xp${cols} ON CONFLICT(ref) DO UPDATE SET points=excluded.points,at=excluded.at`);
+ const asked=clock();db.exec('BEGIN IMMEDIATE');const held=clock();let i=at;
+ try{
+  while(i<rows.length&&i<at+chunk){const r=rows[i++];(r.kind==='read'?set:put).run(r.kind,r.section,r.grp,r.ref,r.subject,r.work,r.points,r.at,r.day);if(clock()-held>=budget)break;}
+  if(i>=rows.length)db.prepare('INSERT INTO main.meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(STATE_KEY,state);
+  const wrote=clock();db.exec('COMMIT');const end=clock();
+  stats.batches++;stats.longestWaitMs=Math.max(stats.longestWaitMs,round1(held-asked));stats.longestWriteMs=Math.max(stats.longestWriteMs,round1(wrote-held));
+  stats.longestCommitMs=Math.max(stats.longestCommitMs,round1(end-wrote));stats.longestHoldMs=Math.max(stats.longestHoldMs,round1(end-held));
+ }catch(error){try{db.exec('ROLLBACK');}catch{}throw error;}
+ return i;
+}
+const newStats=rows=>({rows,batches:0,longestWaitMs:0,longestWriteMs:0,longestCommitMs:0,longestHoldMs:0});
+function writeSnapshot(db,data,{chunk=250,budget=5}={}){
+ const stats=newStats(data.rows.length);let i=0;do{i=writeBatch(db,data,i,{chunk,budget},stats);}while(i<data.rows.length);snapshotStats=stats;return true;
+}
+/* the same, a batch at a time with the event loop running in between (the service thread) */
+async function writeSnapshotPaced(db,data,{chunk=250,budget=5,pause=15}={}){
+ const stats=newStats(data.rows.length);let i=0;
+ do{i=writeBatch(db,data,i,{chunk,budget},stats);if(i<data.rows.length)await new Promise(r=>setTimeout(r,pause));}while(i<data.rows.length);
+ snapshotStats=stats;return true;
+}
+/* both steps on one connection, one after the other (tests, and a store without a worker) */
+function settleSnapshot(db,root,now=Date.now(),opts={}){const data=snapshotRows(db,root,now);return data?writeSnapshot(db,data,opts):true;}
 /* what the old interface counted: the old level's reading experience (the profile's all-time characters, minutes and
    words, leaderboard.allTimeTotals) plus every 魔力 point */
 function legacyXp(db,root,now=Date.now()){
@@ -303,19 +314,30 @@ function forStats(db,root,now=Date.now()){if(settling)return null;try{ready(db,r
 /* the total every page shows. Until the first settle has gone through (it runs in the background, or it failed and will
    try again), the ledger may be partial: the old count (old level + 魔力) is the floor, so nobody is shown lower. */
 function totalFor(db,root,now=Date.now()){const t=totalXp(db);if(readState(db).backfilled)return t;try{return Math.max(t,legacyXp(db,root,now));}catch{return t;}}
-/* settle before reading. The first settle goes over all of history (about 1 s for 100 000 sessions): for the app's own
-   store it runs in a worker thread with its own connection (xp-backfill.cjs, settleSnapshot), which holds the write
-   lock only for short batches; the pages show totalFor's floor until it is done. Later settles only look at what is new. */
+/* settle before reading. For the app's own store the first settle runs in the background (snapshotRows in a worker,
+   writeSnapshotPaced here); the pages show totalFor's floor until it is done. Later settles only look at what is new. */
 const path=require('node:path'),fs=require('node:fs');
 let backfill=null,failedAt=0,lastBackfill=null;
 const storeFile=root=>root?path.join(root,'data','megulit.sqlite'):'';
+/* the worker's answer: {ok, rows, state}; rows null when the store was settled already */
+function computeInWorker(root){
+ return new Promise(resolve=>{
+  let worker,answer=null;
+  try{worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'xp-backfill.cjs'),{workerData:{root,file:storeFile(root)}});}catch(error){console.warn('xp backfill',error.message);resolve(null);return;}
+  worker.unref();worker.on('message',m=>{answer=m;});worker.on('error',error=>console.warn('xp backfill',error.message));worker.on('exit',()=>resolve(answer));
+ });
+}
 function startBackfill(root){
  /* after a failed run, the next try waits a minute */
  if(backfill||Date.now()-failedAt<60000)return backfill;
- backfill=new Promise(resolve=>{
-  let worker;try{worker=new (require('node:worker_threads').Worker)(path.join(__dirname,'xp-backfill.cjs'),{workerData:{root,file:storeFile(root)}});}catch(error){console.warn('xp backfill',error.message);resolve(false);return;}
-  let ok=false;worker.unref();worker.on('message',m=>{ok=m?.ok===true;lastBackfill=m?.stats||null;});worker.on('error',error=>console.warn('xp backfill',error.message));worker.on('exit',()=>resolve(ok));
- }).then(ok=>{if(!ok)failedAt=Date.now();return ok;}).finally(()=>{backfill=null;});
+ backfill=(async()=>{
+  const answer=await computeInWorker(root);if(!answer?.ok)return false;if(!answer.rows)return true;
+  /* a connection of its own for the batches: no wait for the disk on each commit (synchronous=NORMAL; the state goes
+     with the last batch, and a run lost to a power cut is finished by the next one) */
+  const {DatabaseSync}=require('node:sqlite'),db=new DatabaseSync(storeFile(root));
+  try{db.exec('PRAGMA busy_timeout=3000;PRAGMA synchronous=NORMAL');await writeSnapshotPaced(db,{rows:answer.rows,state:answer.state});lastBackfill=snapshotStats;return true;}
+  finally{db.close();}
+ })().catch(error=>{console.warn('xp backfill',error.message);return false;}).then(ok=>{if(!ok)failedAt=Date.now();return ok;}).finally(()=>{backfill=null;});
  return backfill;
 }
 function ready(db,root,now=Date.now()){
@@ -324,7 +346,7 @@ function ready(db,root,now=Date.now()){
  return settle(db,root,now);
 }
 const backfillRunning=()=>backfill;
-/* the last background run's batches: how many rows, how many short transactions, the longest the lock was held */
+/* the last background run's batches: rows, transactions, and the longest wait for the lock, writing, commit and hold */
 const backfillStats=()=>lastBackfill;
 
 /* A game counts as read through only on MeguLit's own record, never on the game's save (a downloaded all-CG save would
@@ -423,4 +445,4 @@ function growth(db,root,{now=Date.now()}={}){
  const perDay=new Map(db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND kind<>'carry' GROUP BY day").all(days[0]).map(r=>[r.day,r.n]));
  return {...s,todayRows:sum(dayOf(t)),weekRows:sum(week),levelUps:ups.slice(-8).reverse(),days:days.map(day=>({day,xp:perDay.get(day)||0})),rules:RULES};
 }
-module.exports={ensure,settle,settleSnapshot,snapshotStats:()=>snapshotStats,ready,backfillRunning,backfillStats,totalFor,forStats,award,levelState,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};
+module.exports={ensure,settle,settleSnapshot,snapshotRows,writeSnapshot,writeSnapshotPaced,snapshotStats:()=>snapshotStats,ready,backfillRunning,backfillStats,totalFor,forStats,award,levelState,gameDoneCheck,gameReadEnough,state,growth,workXp,sessionXp,legacyXp,totalXp,dayReadingXp,tiered,dayOf,KANA_ROWS};

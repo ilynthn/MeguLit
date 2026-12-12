@@ -83,6 +83,9 @@ test('the shared game window maps back to a single library entry even without sa
 });
 
 const launches=[
+ ['slow engine window after launcher exit',{late:true}],
+ ['launcher exited without an engine',{late:true,absent:true}],
+ ['another game selected during startup',{superseded:true}],
  ['direct wheel', {languages:['jp'],direct:true}],
  ['direct wheel with Japanese locale', {languages:['jp'],direct:true,localeMode:'japanese',method:'locale'}],
  ['wrapper without language argument', {}],
@@ -140,7 +143,8 @@ for(const [mode,options] of launches)test('launch monitors and binds the engine:
  });
  t.mock.method(processes,'gameProcesses',async(_root,exe)=>{
   queries.push(exe);
-  return queries.length<3?[]:[{pid:exe===target||exe===shadow?42:41,visible:true}];
+  if(options.superseded)runtime.bindGeneration=2;
+  return options.absent||queries.length<3?[]:[{pid:exe===target||exe===shadow?42:41,visible:!options.late,started:"638850000000000001"}];
  });
  t.mock.method(processes,'shellOpen',async(_root,exe)=>record('shell',exe));
  t.mock.method(readiness,'startProcess',async(exe,args,cwd)=>{
@@ -154,8 +158,25 @@ for(const [mode,options] of launches)test('launch monitors and binds the engine:
   bindLaunched(pid){record('bind',pid);},
   library(){return {locale:{async launch(exe,{args,alsoExe}){record('locale',exe,args,alsoExe);return {gamePid:42};}}};}
  };
+ if(options.late){
+  const messages=[];
+  runtime.reader={gal:{send:m=>messages.push(m)}};
+  await assert.rejects(launch(db,game.id,runtime,windowsLaunch),/GAME_WINDOW_NOT_READY/);
+  if(options.absent){
+   assert.ok(messages.some(m=>m.type==='enterGame'&&m.cancel));
+   return;
+  }
+  assert.ok(calls.some(([key,,opts])=>key==='prepare'&&opts?.enter));
+  assert.ok(!messages.some(m=>m.type==='enterGame'&&m.cancel),'#2071 still-running game must enter when its window appears');
+  return;
+ }
  const result=await launch(db,game.id,runtime,windowsLaunch);
  assert.equal(result.action,method==='focus'?'focused':'launched');
+ if(options.superseded){
+  assert.equal(calls.filter(([key])=>key==='prepare').length,1);
+  assert.equal(calls.filter(([key])=>key==='bind').length,0);
+  return;
+ }
  const executable=direct?target:launcher,args=direct?['-language=jp','-wheel=message']:[];
  const expectedLaunch={
   start:[['start',executable,args,dir]],

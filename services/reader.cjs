@@ -58,7 +58,28 @@ class Reader{
   if(this.hotkeyBind&&(message.type==='bound'||message.type==='error'))require('./bind-hotkey.cjs').follow(this,message,e=>this.emit('reader-event',e),this.uiLanguage());
   if(message.type==='ready'||Array.isArray(message.windows))require('./bind-hotkey.cjs').startupScan(this,message,e=>this.emit('reader-event',e),this.uiLanguage(),()=>{const db=openStore(this.root);try{return db.prepare("SELECT id,title,executable FROM games WHERE removed_at IS NULL AND executable<>''").all();}finally{db.close();}});
   /* the hook's own inferences (left the dialogue screen) obey the same freeze as the screen probes */if(this.gal?.hooks&&!this.gal.hooks.contextFrozen)this.gal.hooks.contextFrozen=()=>this.immersion?.frozen?.()===true;
-  if(message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
+  if(hooks){
+   const target=hooks.target;
+   if(message.type==='bound'&&message.gameProcessId){
+    this.firstLayout=false;
+    this.logVisibility({type:'gameBound',pid:message.gameProcessId,started:visualBirth});
+   }
+   if(target&&!this.firstLayout&&message.layout?.clientWidth>0&&message.layout.clientHeight>0){
+    this.firstLayout=true;
+    this.logVisibility({type:'firstLayout',pid:target.pid,started:target.started});
+   }
+   const changedOwner=message.type==='bound'&&message.gameProcessId&&
+    (hooks.readerSurface?.pid!==message.gameProcessId||hooks.readerSurface?.started!==visualBirth);
+   if(message.bound===false||message.type==='gameClosed'||changedOwner){
+    hooks.readerSurface=null;
+    hooks.textPath?.setSurface?.(null);
+   }else if(message.type==='layerRaise'&&typeof message.ready==='boolean'&&target&&
+            message.pid===target.pid&&message.started===target.started){
+    hooks.readerSurface=message.ready&&message.above?{pid:target.pid,started:target.started}:null;
+    hooks.textPath?.setSurface?.(hooks.readerSurface);
+   }
+  }
+  if(message.type==='firstGameFrame'||message.type==='layerState'||message.type==='layerRaise'){this.logVisibility(message);return;}
   if(message.type==='sentenceHideObservation'){const row=this.sentenceMarks?.rows.get(message.episode);if(row)row.original=message.original;return;}
   if(message.type==='readerContext'){this.immersion?.context(message.active);this.logVisibility({type:'readerContext',active:message.active});return;}
   if(message.type==='readerPointer'){const relay=require('./reader-pointer-relay.cjs');this.emit('reader-pointer-input',relay.relayPoint(message,this.pageRatio));relay.relayLog(this.root,message,this.pageRatio);return;}
