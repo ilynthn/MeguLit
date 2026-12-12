@@ -81,15 +81,42 @@ function wantNode(head){
  return maxEnd||false;
 }
 
+// Both indexes read the same bounded sources. Only the default index scans
+// untyped strings. Semantic readers receive the serialized records themselves.
+function visitSources(src,deadline,{player,bundle,loose,want=wantNode}){
+ for(const f of src.players){
+  if(Date.now()>deadline)return false;
+  try{
+   const size=fs.statSync(f).size;
+   if(size&&size<=MAX_NODE*4)player(fs.readFileSync(f),f);
+  }catch{}
+ }
+ for(const f of src.bundles){
+  if(Date.now()>deadline)return false;
+  let nodes;
+  try{nodes=ufs.readMatchingNodes(f,want,MAX_NODE);}catch{continue;}
+  for(const node of nodes||[])try{bundle(node.data,f,node.name);}catch{}
+ }
+ for(const f of src.loose){
+  if(Date.now()>deadline)return false;
+  try{
+   const size=fs.statSync(f).size;
+   if(size<8||size>16<<20)continue;
+   const buf=fs.readFileSync(f);
+   if(hasScriptText(buf,400000))loose(buf,f);
+  }catch{}
+ }
+ return true;
+}
+
 const memo=new Map();
 function index(dir,opts={}){const key=dir;const src=sources(dir);
  const sig=[...src.players,...src.bundles,...src.loose,...src.cat].map(f=>f+'|'+stat(f)).join('\n');
  const hit=memo.get(key);if(hit&&hit.sig===sig)return hit.scenes;
- const deadline=opts?.deadline||Infinity;let timedOut=false;
  const scenes=new Map();const add=(e,from)=>{let k=e.name.toLowerCase(),n=1,base=k;while(scenes.has(k))k=base+'~'+(++n);scenes.set(k,{name:e.name,read:()=>e.bytes,from,kind:e.kind});};
  const metadata=new Map(src.players.filter(f=>path.basename(f).toLowerCase()==='globalgamemanagers.assets').map(f=>[path.dirname(f),f]));
  const scripts=new Map(),protectedCat=protectedScenes(src.cat);
- for(const f of src.players){if(Date.now()>deadline){timedOut=true;break;}let sz=0;try{sz=fs.statSync(f).size;}catch{}if(sz>MAX_NODE*4||!sz)continue;let buf;try{buf=fs.readFileSync(f);}catch{continue;}
+ const complete=visitSources(src,opts?.deadline||Infinity,{player(buf,f){
   const folder=path.dirname(f),meta=metadata.get(folder);
   if(meta&&!scripts.has(folder)){
    scripts.set(folder,null);
@@ -97,12 +124,13 @@ function index(dir,opts={}){const key=dir;const src=sources(dir);
     scripts.set(folder,{i2:unityScript.scriptIds(data),ui:protectedCat?unityScript.scriptIds(data,uiClasses):null});}}catch{}
   }
   const ids=scripts.get(folder);
-  try{for(const e of entriesOf(buf,path.basename(f),ids?.i2,ids?.ui,protectedCat))add(e,f);}catch{}}
- if(!timedOut)for(const f of src.bundles){if(Date.now()>deadline){timedOut=true;break;}
-  let nodes;try{nodes=ufs.readMatchingNodes(f,wantNode,MAX_NODE);}catch{nodes=null;}if(!nodes)continue;
-  for(const node of nodes){try{for(const e of entriesOf(node.data,path.basename(f).replace(/_[0-9a-f]{32}\.bundle$/i,''),null,null,protectedCat))add(e,f);}catch{}}}
- if(!timedOut)for(const f of src.loose){if(Date.now()>deadline){timedOut=true;break;}let sz=0;try{sz=fs.statSync(f).size;}catch{}if(sz<8||sz>16<<20)continue;let buf;try{buf=fs.readFileSync(f);}catch{continue;}if(hasScriptText(buf,400000))add({name:path.basename(f).replace(/\.[^.]+$/,''),bytes:buf},f);}
- const list=[...scenes.values()].sort((a,b)=>a.name.localeCompare(b.name));if(!timedOut){memo.set(key,{sig,scenes:list});if(memo.size>6)memo.delete(memo.keys().next().value);}return list;}
+  for(const e of entriesOf(buf,path.basename(f),ids?.i2,ids?.ui,protectedCat))add(e,f);
+ },bundle(buf,f){
+  for(const e of entriesOf(buf,path.basename(f).replace(/_[0-9a-f]{32}\.bundle$/i,''),null,null,protectedCat))add(e,f);
+ },loose(buf,f){
+  add({name:path.basename(f).replace(/\.[^.]+$/,''),bytes:buf},f);
+ }});
+ const list=[...scenes.values()].sort((a,b)=>a.name.localeCompare(b.name));if(complete){memo.set(key,{sig,scenes:list});if(memo.size>6)memo.delete(memo.keys().next().value);}return list;}
 
 /* ---- text → lines ------------------------------------------------------------------------------------------------ */
 const speakerLike=s=>s.length<=24&&!/[。！？!?…「」『』]/.test(s);
@@ -129,41 +157,60 @@ function csvLines(text){const rows=text.split(/\r?\n/).filter(Boolean);if(rows.l
 function textLines(text){return text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>=2&&CJK.test(l)&&!/^(\/\/|#|;)/.test(l)&&!noise(l)).map(l=>({text:l,speaker:''}));}
 const clean=t=>t.replace(/<br\s*\/?>|\\n|\[n\]/gi,'\n').replace(/<\/?(?:color|size|b|i|ruby|rt|sprite)[^>]*>/gi,'').replace(/\[rb,([^,\]]*),[^\]]*\]/g,'$1').trim();
 // These TextAssets store one displayed message between MesSta and MesEnd, sometimes across several lines.
+const mesRuby=/%rbs([^%{}\n]+?)\{([^%{}\n]+)\}%rbe|%rbs([^%()\n]+?)\(([^%()\n]+)\)%rbe/g;
 function messageText(text, readings){
- return clean(text.replace(/%rbs([^%{}\n]+?)\{([^%{}\n]+)\}%rbe|%rbs([^%()\n]+?)\(([^%()\n]+)\)%rbe/g,
+ return clean(text.replace(mesRuby,
   (_,base,reading,altBase,altReading)=>{
    if(readings)readings.push([base||altBase,reading||altReading]);
    return base||altBase;
   }).replace(/%dot\(([^()]*)\)/g,'$1').replace(/%co\d+|%coe|%hos|%hoe/g,''));
 }
-function messageBlocks(text){
- const messages=[];
- let speaker='',parts=null,complete=false,cjk=0,letters=0;
+function messageBlocks(text,name){
+ const messages=[],pending=[];
+ let speaker='',parts=null,complete=false,cjk=0,letters=0,pos=0;
  function flush(){
   if(parts&&parts.length){
-   const readings=[],line=messageText(parts.join('\n'),readings);
-   if(CJK.test(line))cjk++;
-   if(/\p{L}/u.test(line))letters++;
-   messages.push({line,speaker,readings});
+   const source=parts.join('\n'),readings=[],line=messageText(source,readings);
+   if(name)pending.push({line,speaker,source,pos});
+   else messages.push({line,speaker,readings});
    parts.length=0;
   }
  }
- for(const raw of text.split(/\r?\n/)){
+ for(const [i,raw] of text.split(/\r?\n/).entries()){
   const line=raw.trim();
-  const name=/^#MesName\((.*)\)$/.exec(line);
-  if(name){flush();speaker=messageText(name[1]).replace(/@s/g,' ');}
-  else if(/^#MesSta\(.*\)$/.test(line)){flush();parts=[];}
-  else if(line==='#MesEnd()'&&parts){flush();complete=true;}
+  const who=/^#MesName\((.*)\)$/.exec(line);
+  if(who){flush();speaker=messageText(who[1]).replace(/@s/g,' ');pos=i;}
+  else if(/^#MesSta\(.*\)$/.test(line)){
+   if(name)pending.length=0;
+   else flush();
+   parts=[];pos=i;
+  }else if(line==='#MesEnd()'&&parts){
+   flush();complete=true;
+   // The legacy pairing index also counts loose lines. In the event model
+   // commit each transaction at MesEnd, discarding incomplete blocks.
+   if(name){for(const msg of pending)messages.push(msg);pending.length=0;parts=null;}
+  }
   else if(parts&&line&&!/^(#|\/\/|;)/.test(line))parts.push(line);
  }
- flush();
+ if(!name)flush();
  if(!complete||!messages.length)return null;
+ for(const {line} of messages){
+  if(CJK.test(line))cjk++;
+  if(/\p{L}/u.test(line))letters++;
+ }
+ const model=name&&require('./scenario-events.cjs').scenario(name);
  const lines=[],speakers=[],ruby=[];
  for(const msg of messages){
   // Keep pauses such as 「……」 in CJK scripts. The same player can carry a separate English copy.
   if(!CJK.test(msg.line)&&!(cjk>0&&cjk*2>=letters&&/^[\p{P}\p{S}\s]+$/u.test(msg.line)))continue;
+  if(model){
+   const {text,effects}=require('./unity-scenario-rows.cjs').mesMarkup(msg.source,mesRuby);
+   model.message(msg.pos,text,msg.speaker,null,effects?{effects}:{});
+   continue;
+  }
   lines.push(msg.line);speakers.push(msg.speaker);ruby.push(msg.readings.length?msg.readings:null);
  }
+ if(model)return model.result().model;
  const result={lines,anchors:[],speakers};
  if(ruby.some(Boolean))result.ruby=ruby;
  return result;
@@ -208,7 +255,17 @@ function originalLines(dir){
  // Serialized objects can repeat the same resource label in hundreds of places.
  return japanese.size>unknown.size?result:null;
 }
+function semanticSources(dir){
+ const s=sources(dir);
+ return [...s.players,...s.bundles,...s.loose];
+}
+function semanticScenes(dir){
+ const reader=require('./unity-scenario-rows.cjs').collector(messageBlocks);
+ visitSources(sources(dir),Infinity,reader);
+ return reader.models;
+}
 module.exports={id:'unity-assets',hint:'<游戏>_Data（TextAsset / MonoBehaviour / AssetBundle）',
+ semanticSources,semanticScenes,
  unsupported:dir=>fs.existsSync(path.join(dir,'CatSystem'))&&dataDirs(dir).length&&protectedScenes(catArchives(dir))?'CATSYSTEM_CSTX_ENCRYPTED':'',
  scenes:(dir,opts)=>index(dir,opts),archives:()=>[],sources:dir=>{const s=sources(dir);return [...s.players,...s.bundles,...s.loose,...s.cat];},
  parse,originalLines,patchLines:require('./fill.cjs').patchLines,test:()=>false,_internal:{entriesOf,jsonLines,csvLines,sources,wantNode,KANA}};

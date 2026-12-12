@@ -13,6 +13,7 @@ const scriptReaders=new Set([
   'rpgmaker','rgss','wolf','yarnspinner',...webReaders,
   'renpy','majiro','nexas','catsystem2','shiinario','kirikiri','artemis','yuris','cmvs','nscripter',
   'reallive','bgi','softpal','advhd','siglus-pck','qlie','malie','tyrano','fvp',
+  'unity-assets','unity-text',
   'nekosdk','yuka','lcse','lucifen','ikura','stuff','slg','tanuki','glib2',
   'nitroplus-n4','nitro-pak','nitro-npa',
 ]);
@@ -28,6 +29,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
     const dir=path.dirname(exe);
     if(scope.requireAdapt('services/original-engines/yarnspinner.cjs').nodeFiles(dir).length)return 'yarnspinner';
     if(scope.requireAdapt('services/original-engines/aokana.cjs').probe(dir))return 'aokana';
+    return 'unity-assets';
   }
   return null;
 }

@@ -22,7 +22,7 @@
 
 |引擎及读取器|文|类|名|内|隐|声|属|色|效|注|窗|框|齐|流|号|选|跳|读|史|指令与样本|
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-|KiriKiri / KAG `kirikiri`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|△|—|✓|△|✓|✓|—|✓|KAG · current/position、voice、nm、font、ruby、r/l/p/cm、history output、button/target，kirikiri-runtime 与 ks.rs 单测|
+|KiriKiri / KAG `kirikiri`|✓|△|✓|—|△|✓|—|✓|✓|✓|△|△|—|✓|△|✓|✓|—|✓|KAG 的 current/position、voice、nm、font、ruby、r/l/p/cm、history output、button/target，kirikiri-runtime 与 ks.rs 同名宏测试，ファタモルガーナの館（海市蜃楼之馆）21 剧本行序和姓名对照|
 |`artemis`|✓|△|✓|—|△|✓|△|✓|—|✓|—|—|—|—|△|✓|✓|—|—|AST · text/ja、name、vo.file/ch、font、ruby、select.file，artemis-runtime|
 |BGI / Ethornell `bgi`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|Buriko · 0x140、姓名槽、语音包装调用、R、0x160，bgi-runtime（bgi-eustia.gz）|
 |`catsystem2`|✓|△|✓|—|△|✓|—|—|✓|✓|—|—|—|△|—|✓|✓|—|—|CST · NAME、BODY、语音命令、[字/读音]、[字/・・]、换行、菜单目标，catsystem2-runtime 和 catsystem2.rs 单测|
@@ -36,7 +36,7 @@
 |RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|101 位置及姓名、401、105/405、102/402、C/FS/!、演员引用，字段和事件，色号无窗口调色板时保留索引|
 |RPG Maker VX/XP `rgss`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，共用事件解析，事件，XP/VX 的差异仅部分覆盖|
 |Visual Novel Maker `vnmaker`|✓|△|✓|—|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|NW 包内 MZ 型地图的 101/401、102/402，事件，其他事件系统缺样|
-|`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines，非压缩旧版不推断目标|
+|`wolf`|✓|△|✓|—|△|—|—|△|—|✓|—|—|—|△|△|✓|✓|—|—|3.739 的 101/102、401、499、反斜线 r、头像、c/f 色号字号和变量模板，rpg-engines 另测旧索引头像与空选项编号，非压缩旧版不推断目标|
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|✓|✓|—|—|HCB 的消息、姓名、语音与选择调用及字节地址分派，ruby，fvp-runtime 和 fvp.rs 单测|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|—|—|△|—|—|—|PS2A/PSS0 调用点的文本、姓名和语音参数、注音、选项列表，cmvs-runtime|
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|—|—|—|Cotopha · Load、Talk/Mess、WaitKey、ClearScreen、AddSelect/Select，e581-engine-readers-c，选择值未当作地址|
@@ -77,6 +77,8 @@
 |SLG System `slg`|✓|△|✓|?|△|△|?|?|?|?|?|?|?|△|?|✓|?|—|?|SD 0F 消息、10/11 等待、1F 语音或版本专用命令、13/14 选项、tko 索引，engine-s2-semantic，选择值非地址|
 |Tanuki Engine `tanuki`|✓|?|?|?|?|?|?|?|?|?|?|?|?|△|?|?|?|—|?|TArc 中的 TSV 表行、类型 3 和唯一 %text% 列，engine-s2-semantic，未推断说话人|
 |`glib2`|✓|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|GLib2 中的 BCS/GMS 表行、类型 3 和唯一 %text 列，engine-s2-semantic，未推断说话人|
+|Unity 文本资源 `unity-text`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|△|—|—|—|—|—|※ 语言槽的【姓名】只作用一行、rb 与 n，匿名句类型保留未知，unity-scenario-rows|
+|Unity 资产 `unity-assets`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|—|—|△|△|✓|△|—|—|MesSta/MesName/%rbs/%dot/%co、Fungus JSON Say/Menu 与 TypeTree Block.commandList、Say.character、voiceOverClip、Menu.targetBlock、wi、punch 等，unity-scenario-rows、unity-fungus-events。只解析本地引用，不把音效当配音|
 |`adapter-pack`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Adventure Game Studio `ags`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |AliceSoft System 3/4 `alicesoft`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
@@ -149,8 +151,6 @@
 |`stcm2`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |System4 (AliceSoft) `system4`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
 |Tmr-Hiro ADV `tmrhiro`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|
-|Unity 资产 `unity-assets`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
-|Unity 文本资源 `unity-text`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |Unity `vgprompter`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |MonoGame / XNA `xna`|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|—|未接语义行|
 |`yaneurao`|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|?|—|?|缺指令与显示对照|

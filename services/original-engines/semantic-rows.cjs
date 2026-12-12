@@ -54,7 +54,16 @@ function addGroup(scene, after, rows) {
     row.choiceGroup = id;
     if (typeof row.target === 'string' && row.target) row.targetKind ??= 'label';
   }
-  scene.choices.push({id, after, options:rows.map(({text,target,targetKind,langs}) => ({text,target,...(targetKind&&{targetKind}),...(langs&&{langs})}))});
+  const options = rows.map(row => {
+    const option = {text:row.text, target:row.target};
+    // Keep visibility separate from enablement. A disabled option can still
+    // be displayed, and a case value need not be a branch address.
+    for (const key of ['targetKind','langs','conditional','condition','enabledWhen','selection']) {
+      if (row[key] != null) option[key] = row[key];
+    }
+    return option;
+  });
+  scene.choices.push({id, after, options});
 }
 
 module.exports = {add, addGroup, rendered, unityRuby};
