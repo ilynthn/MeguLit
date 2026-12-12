@@ -48,7 +48,7 @@
 |Will ARCG `arcg`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|—|—|✓|✓|—|—|SCB · 07/09/0A、25、23 与 VPK 索引、24 的 @ 标签，arcg-scb 与实物静态核对|
 |`ddsystem`|✓|△|✓|—|△|✓|—|—|—|—|—|—|—|△|—|✓|✓|—|—|DDWu 05.15 的 ENTER 36 消息与序号、32 分派、READSTR 与 STRSET 字符串初值、27/29 双分支和独立语音，事件、engine-s2-extras、engine-s2-dd-branches、engine-s2-dd-controls。64 个实物脚本中 807 句含 833 个引用，运行时读色未知|
 |System-NNN `systemnnn`|✓|△|✓|—|△|✓|△|✓|✓|✓|✓|✓|△|✓|—|✓|✓|—|△|SPT 的 PRINT、LPRINT、APPEND、SELECT、CASE、VOICE、窗口 54、标题 51、字号 5F、charaname 与 namecol、init2、codeByte、#赤/#強/全角方括号注音，字段、engine-s1-opcodes、engine-s1-nnn-fields 合成包。无姓名表时类型未知，语音归属仅取不冲突的角色表，messageSerial 不代表已读|
-|`exhibit`|✓|△|✓|—|△|—|—|—|—|✓|—|—|—|—|—|✓|—|—|—|RLD 的 1C 姓名与正文、15 菜单及双书名号注音，0C 标题、71 界面，忽略 30，字段和 engine-s1-opcodes。未确认语音和目标|
+|`exhibit`|✓|△|✓|✓|△|—|—|—|—|△|—|—|—|△|—|✓|—|—|—|RLD 1C 名与文、15 原选项槽、1E 清屏、0C 标题、71 界面，520E001C 限 114 头与同目录唯一 defChara 30 内部名。双书名号读音按标注存，渲染未证。engine-s1-exhibit-fields、engine-s1-opcodes，声和跳未确认|
 |`kaguya`|✓|△|✓|✓|△|✓|—|—|—|—|—|—|—|—|—|△|—|—|—|message.dat v4 组索引、UTF-16 多轨，早期块内菜单，字段、engine-s1-opcodes 和 engine-s1-audit。v4 独立选项表无调用位置|
 |`whale`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|△|—|✓|✓|—|—|脚本的姓名框、[n]、SELECT 的星号标签，字段、e660-f4b-engines|
 |Unity 07th `higurashi`|✓|△|✓|—|△|✓|✓|✓|✓|✓|△|△|✓|△|—|✓|△|—|—|OutputLine 连写、ClearMessage、ModPlayVoiceLS、SetColor/Speed/DrawingPointOfMessage、align、Select/SelectResult/CallSection，MGSC 130–171 按版本验签，24/25/26/28 分支。higurashi-mgsc-parity、higurashi-event-semantics 与 13 组实物，NVL 格坐标仅随条件指令|
@@ -63,7 +63,7 @@
 |`renjs`|✓|△|✓|✓|△|—|—|△|△|—|—|—|—|△|—|△|△|—|—|[Setup 的 displayName、says、text、bold、color、pause、choice 和直接 scene](https://renjs.net/docs-page.html)，事件，角色音效不作语音|
 |Twine / SugarCube `twine`|✓|△|—|—|—|—|—|—|—|—|—|—|—|—|—|△|△|—|—|[SugarCube 的 StoryDisplayTitle、StoryMenu 和静态链接](https://www.motoslave.net/sugarcube/2/docs/)，事件，普通段落不推断说话人|
 |Silky's `silky`|✓|△|?|?|?|?|?|△|?|?|?|?|?|△|?|?|?|—|?|Silky、AI6WIN 的 0A/0B、1C/1B。AI5WIN 的 01、02、13、SYS 23 色号、11 等待、10 擦除和游标复位。e576-silky、engine-s1-vm。33 仅压栈|
-|codeX RScript `liar`|✓|△|✓|?|△|✓|?|✓|✓|✓|△|✓|✓|△|✓|✓|✓|—|?|GSC 七参数 51、52、53，0E 按边界跳转，42/43 语音、2A/5A/5B/6A 框、5F/60/62 及 ^b/^i/^c 和中括号注音，engine-s1-textops、e570-engine-readers-a。动态表达式未知|
+|codeX RScript `liar`|✓|△|✓|?|△|✓|?|✓|✓|✓|△|✓|✓|△|✓|✓|△|—|?|GSC 51/52/53 等待、0E 及 D2–D5 菜单、R0 直接比较后有效跳转，42/43、2A/5A/5B/6A 窗、5F–62/6B/6C、^b/^i/^c/^s 和注音。engine-s1-codex-fields、engine-s1-textops，动态值未知|
 |Unity (Aokana) `aokana`|✓|△|✓|—|△|✓|—|✓|✓|—|—|—|—|△|△|✓|—|—|—|PRead 的 BS5 语言槽、voice0/1、select 与 OUTLINE、TMP，engine-unity-events 合成包，选择值不代表跳转|
 |`nekosdk`|✓|△|✓|?|△|?|?|?|?|?|?|?|?|△|?|?|?|—|△|ADVSCRIPT2 テキスト表示 后紧接同姓名同正文的 ログ追加 才确认进入历史，engine-s1-longtail、engine-s1-audit|
 |`yuka`|✓|△|✓|—|△|—|—|—|—|—|—|—|—|—|—|—|—|—|—|YKS001 的 NameOut/StrOutNWC 紧邻 StrOut/StrOutNW，engine-s1-longtail，排除 BGM|

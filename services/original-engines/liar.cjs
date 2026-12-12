@@ -39,19 +39,24 @@ function parse(buf){const list=gscStrings(buf);if(!list)return {lines:[],anchors
 /* CommandsLibrary plus the CodeX TXT, voice and textbox layouts documented
    by LiarsoftTool and rscript2renpy. Read only declared instruction widths.
    Older 28-byte scripts use a packed expression for the voice operand. */
-const widths=new Map([[3,4],[4,4],[5,4],[0x0c,8],[0x0d,4],[0x0e,58],[0x14,8],[0x1a,0],
+const widths=new Map([[3,4],[4,4],[5,4],[8,0],[0x0c,8],[0x0d,4],[0x0e,58],[0x0f,48],[0x10,4],[0x14,8],[0x1a,0],
  [0x1c,12],[0x1e,24],[0x2a,8],[0x42,16],[0x43,4],[0x45,0],[0x49,12],
- [0x51,28],[0x52,24],[0x53,4],[0x5a,12],[0x5b,20],[0x5c,8],
- [0x5f,8],[0x60,8],[0x61,8],[0x62,8],[0x6a,20],[0x6b,12],[0x6c,16],
- [0x79,8],[0xc8,44],[0xff,20],[0x3500,6],[0x4800,6],[0x5400,6],[0xaa00,6],[0xf100,4]]);
+ [0x51,28],[0x52,24],[0x53,4],[0x5a,12],[0x5b,20],[0x5c,8],[0x5d,8],[0x5e,4],
+ [0x5f,8],[0x60,8],[0x61,8],[0x62,8],[0x63,12],[0x64,12],[0x66,4],[0x67,8],[0x68,16],
+ [0x6a,20],[0x6b,12],[0x6c,16],
+ [0x78,8],[0x79,8],[0xc8,44],[0xd2,8],[0xd3,16],[0xd4,4],[0xd5,12],[0xff,20]]);
 function commands(b,start,end,shortMenu=false){
  const ops=new Map();
  for(let pos=start;pos<end;){
   if(pos+2>end)return null;
   const op=b.readUInt16LE(pos);
-  let len=widths.get(op);
+  // VM commands use two 16-bit operands for a transfer, three for a
+  // binary operation. None of these words is a string-table pointer.
+  const family=op>>>12;
+  let len=family?(family===15?4:6):widths.get(op);
   if(start===28){
-   if(op===0x0c)len=4;
+   if(op===0x0c||op===0x0f)len=4;
+   if(op>=0xd2&&op<=0xd5)return null;
    if(op===0x49)len=8;
    if(op===0x0e&&shortMenu)len=46;
   }
@@ -65,9 +70,9 @@ function commands(b,start,end,shortMenu=false){
 // on the game, so keep that selector rather than assigning a default RGB.
 const palette=['#000000','#ffffff','#79f1f2','#b73333','#ffde00','#f8b1ef','#7fdfa5','#c187f6','#faa25a'];
 const swatches={k:0,w:1,s:2,r:3,y:4,p:5,v:7,o:8};
-function gscText(raw,background){
+function gscText(source,box){
  const effects=[],controls=[],colors=[],readings=[],ruby=[],open=new Map();
- let text='',at=0,align;
+ let text='',align;
  function set(type,value){
   const prev=open.get(type),end=text.length;
   if(prev&&end>prev.start){
@@ -81,30 +86,45 @@ function gscText(raw,background){
   const hex=id==='b'?'#2020ff':palette[swatches[id]??id];
   set('color',hex);set('palette',hex?null:String(id));
  }
- if(background!=null)color(background);
- const pattern=/\^(?:g[ \t]*-?\d+|a\d{3}|[cf][a-z]|[binm]|[dw]\d+|s\d|v-?\d+)|\|([^\[\]|\n]+)\[([^\[\]]+)\]|([^\[\]|{}\n])\[([^\[\]]+)\]|>|<$/giu;
- for(const m of raw.matchAll(pattern)){
-  text+=raw.slice(at,m.index);at=m.index+m[0].length;
-  const token=m[0].toLowerCase(),code=token[1],value=token.slice(2);
-  if(m[1]||m[3]){
-   const base=m[1]||m[3],reading=m[2]||m[4],start=text.length;
-   text+=base;ruby.push([base,reading]);readings.push({start,end:text.length,reading});
-  }else if(token==='>')controls.push({type:'wait',at:text.length});
-  else if(code==='n')text+='\n';
-  else if(code==='m')align='center';
-  else if(code==='c')color(value);
-  else if(code==='b'||code==='i'){
-   const type=code==='b'?'bold':'italic';
-   set(type,open.has(type)?null:'true');
-  }else if(code==='f')set('font',value);
-  else if(code==='s')set('size',value==='1'?null:token);
-  else if(code==='d')set('speed',value==='1'?null:value);
-  else if(code==='w')controls.push({type:'pause',at:text.length,ms:Number(value)*100});
-  else if(code==='v')text+=value.replace(/./g,c=>String.fromCharCode(c.charCodeAt(0)+0xfee0));
-  // ^g and ^a place images. Their resource indices are not displayed.
+ if(box?.color!=null)color(box.color);
+ for(const type of ['fontIndex','lineSpacing','tracking']){
+  if(box?.[type]!=null)set(type,String(box[type]));
  }
- text+=raw.slice(at);
+ const pattern=/\^(?:g[ \t]*-?\d+|a\d{3}|[cf][a-z]|[binm]|[dw]\d+|s\d|v-?\d+)|\|([^\[\]|\n]+)\[([^\[\]]+)\]|([^\[\]|{}\n])\[([^\[\]]+)\]|>|<$/giu;
+ // Each TXT/TXA can independently request interaction. Parse pieces
+ // separately so an operand cannot complete a ruby or escape in the next.
+ for(const {raw,wait} of typeof source==='string'?[{raw:source}]:source){
+  let at=0;
+  for(const m of raw.matchAll(pattern)){
+   text+=raw.slice(at,m.index);at=m.index+m[0].length;
+   const token=m[0].toLowerCase(),code=token[1],value=token.slice(2);
+   if(m[1]||m[3]){
+    const base=m[1]||m[3],reading=m[2]||m[4],start=text.length;
+    text+=base;ruby.push([base,reading]);readings.push({start,end:text.length,reading});
+   }else if(token==='>'){set('speed',null);controls.push({type:'wait',at:text.length});}
+   else if(token==='<'){set('speed',null);controls.push({type:'noWait',at:text.length});}
+   else if(code==='n')text+='\n';
+   else if(code==='m')align='center';
+   else if(code==='c')color(value);
+   else if(code==='b'||code==='i'){
+    const type=code==='b'?'bold':'italic';
+    set(type,open.has(type)?null:'true');
+   }else if(code==='f'){set('fontIndex',null);set('font',value);}
+   else if(code==='s')set('sizeDelta',value==='1'?null:String((Number(value)-1)*10));
+   else if(code==='d')set('speed',value==='1'?null:value);
+   else if(code==='w')controls.push({type:'pause',at:text.length,ms:Number(value)*100});
+   else if(code==='v')text+=value.replace(/./g,c=>String.fromCharCode(c.charCodeAt(0)+0xfee0));
+   else if(code==='g'||code==='a')controls.push({type:'image',at:text.length,value:token});
+  }
+  text+=raw.slice(at);
+  if(wait&&!/[<>]$/.test(raw))controls.push({type:'wait',at:text.length});
+ }
  for(const key of open.keys())set(key);
+ for(const {start,end} of readings){
+  for(const type of ['rubyFontIndex','rubySize','rubyOffset']){
+   if(box?.[type]!=null)effects.push({type,value:String(box[type]),start,end});
+  }
+ }
  return {text,...(align&&{align}),...(effects.length&&{effects}),...(controls.length&&{controls}),
   ...(colors.length&&{colors}),...(ruby.length&&{ruby,readings})};
 }
@@ -120,7 +140,7 @@ function gscScene(b,name){
   const offset=bytes.byteOffset-b.byteOffset,last=offset+bytes.length;
   if(offset<base||last>=limit||b[last]!==0)return null;
  }
- const {add,addGroup}=require('./semantic-rows.cjs');
+ const {add}=require('./semantic-rows.cjs');
  const dec=kit.decoder(strings),model={name,records:[],choices:[]};
  function string(at){
   const index=b.readInt32LE(at),bytes=strings[index];
@@ -132,6 +152,7 @@ function gscScene(b,name){
   const id=start===28?literal(at):b.readInt32LE(at);
   return id>0?String(id):null;
  };
+ const menus=require('./liar-gsc.cjs').menuReader(b,model,ops,start,string,literal,gscText);
  let pending=null,voice=null,active,after=-1;
  const boxes=new Map();
  function geometry(box,key){
@@ -144,19 +165,31 @@ function gscScene(b,name){
   if(rect){window.w=rect.w;window.h=rect.h;}
   return window;
  }
- function flush(clear=false){
+ function flush(clear=false,pause=null){
   if(!pending)return;
   const {pos,speaker,source,track}=pending,box=boxes.get(active);
   if(speaker.text)add(model,pos+'.name','speaker-name',speaker.text,{...speaker,window:geometry(box,'name')});
-  const fields=gscText(source,box?.color);
+  const fields=gscText(source,box);
   if(clear)(fields.controls??=[]).push({type:'clear',at:fields.text.length});
+  if(pause>0)(fields.controls??=[]).push({type:'pause',at:fields.text.length,ms:pause*100});
   if(fields.text){
    if(speaker.text)fields.speaker=speaker.text;
+   else if(speaker.controls?.length===1&&speaker.controls[0].type==='image'){
+    // An image in the explicit name slot identifies its resource only.
+    // A ^g in the body or a caption can be ordinary inline artwork.
+    fields.speakerRef=speaker.controls[0].value;
+   }
    if(track)fields.voice=track;
    if(box?.size>0)fields.size=box.size;
+   if(box?.origin&&box.wait){
+    for(const cue of fields.controls||[])if(cue.type==='wait'){
+     cue.x=box.origin.x+box.wait.x;
+     cue.y=box.origin.y+box.wait.y;
+    }
+   }
    if(box?.align)fields.align??=box.align;
    if(active!=null)fields.window=geometry(box,'body');
-   after=add(model,pos,speaker.text?'dialogue':'narration',fields.text,fields).index;
+   after=add(model,pos,speaker.text||fields.speakerRef?'dialogue':'narration','',fields).index;
   }
   pending=null;
  }
@@ -165,55 +198,53 @@ function gscScene(b,name){
   if(op===0x52){
    const more=string(pos+18);
    if(!pending||more===null)return null;
-   pending.source+=more;
+   pending.source.push({raw:more,wait:start===36&&arg(5)});
    continue;
   }
-  flush(op===0x53&&arg(0)!=null&&(active==null||active===arg(0)));
+  flush(op===0x53&&arg(0)!=null&&(active==null||active===arg(0)),op===0x0d?arg(0):null);
   if(op===0x51){
    // Index zero explicitly suppresses the name, even if string zero is a
    // resource. A nonliteral clip cannot inherit an earlier VOICE.
    const speaker=b.readUInt32LE(pos+18)===0?'':string(pos+18),source=string(pos+22);
    if(speaker===null||source===null)return null;
    const track=b.readUInt32LE(pos+6)===0?voice:clip(pos+6);
-   pending={pos,speaker:gscText(speaker),source,track};voice=null;
+   const parts=[{raw:source,wait:start===36&&arg(6)}];
+   pending={pos,speaker:gscText(speaker),source:parts,track};voice=null;
   }else if(op===0x0e){
-   const count=b.readInt16LE(pos+2),options=[];
-   if(count<1||count>5)return null;
-   if(b.readUInt32LE(pos+4)){
-    const prompt=string(pos+4);
-    if(prompt===null)return null;
-    const title=gscText(prompt);
-    if(title.text)add(model,pos+'.prompt','ui',title.text,{...title,role:'prompt'});
-   }
-   for(let i=0;i<count;i++){
-    const caption=string(pos+28+4*i),target=start+b.readInt32LE(pos+8+4*i);
-    if(caption===null)return null;
-    const fields=gscText(caption);
-    if(ops.has(target)){fields.target=target;fields.targetKind='byte';}
-    if(fields.text.trim())options.push(add(model,pos+'.'+i,'choice',fields.text,fields));
-   }
-   addGroup(model,after,options);
+   if(!menus.select(pos,after))return null;
+   menus.reset();
    active=voice=null;boxes.clear();
-  }else if(op===0x42)voice=clip(pos+2);
-  else if(op===0x43||op===0x45)voice=null;
+  }else if(op>=0xd2&&op<=0xd5){
+   if(!menus.command(pos,op,after,arg))return null;
+   if(op===0xd5)voice=null;
+  }else if(op===0x42)voice=arg(1)===999?null:clip(pos+2);
+  else if(op===0x43||op===0x45||op===0x0d)voice=null;
   else if(op===0x2a)active=arg(0);
-  else if([0x5a,0x5b,0x5f,0x60,0x62,0x6a].includes(op)){
+  else if([0x5a,0x5b,0x5f,0x60,0x61,0x62,0x64,0x6a,0x6b,0x6c].includes(op)){
    const id=arg(0);
    if(id==null){boxes.clear();continue;}
    const box=boxes.get(id)||{};
    if(op===0x5f)box.color=arg(1);
    else if(op===0x60)box.size=arg(1);
-   else if(op===0x62)box.align=['left','center','right'][arg(1)];
-   else{
+   else if(op===0x61)box.fontIndex=arg(1);
+   else if(op===0x62){
+    const mode=arg(1);
+    box.align=mode==null?null:mode===1?'center':mode===2?'right':'left';
+   }else if(op===0x6b){
+    box.lineSpacing=arg(1);box.tracking=arg(2);
+   }else if(op===0x6c){
+    box.rubyFontIndex=arg(1);box.rubySize=arg(2);box.rubyOffset=arg(3);
+   }else{
     const x=arg(1),y=arg(2),known=x!=null&&y!=null;
-    if(op===0x5a)box.origin=known?{x,y}:null;
+    if(op===0x5a||op===0x64)box[op===0x5a?'origin':'wait']=known?{x,y}:null;
     else{
      const w=arg(3),h=arg(4);
      box[op===0x5b?'body':'name']=known&&w>0&&h>0?{x,y,w,h}:null;
     }
    }
    boxes.set(id,box);
-  }else if([3,4,5,0x0c,0x0d].includes(op)){
+  }else if([3,4,5,8,0x0c,0x0f,0x10,0xc8].includes(op)){
+   menus.reset();
    active=voice=null;boxes.clear();
   }
  }

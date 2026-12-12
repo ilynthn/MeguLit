@@ -49,7 +49,7 @@ function walk(b){if(b.length<0x14||b.toString('latin1',1,4)!=='DLR')return null;
  for(let n=0;n<count;n++){if(p+4>b.length)return null;const w=b.readUInt32LE(p),ints=(w>>>16)&0xff,ns=(w>>>24)&0xf;p+=4;if(p+ints*4>b.length)return null;
   const iv=[];for(let i=0;i<ints;i++)iv.push(b.readInt32LE(p+i*4));p+=ints*4;const strs=[];
   for(let i=0;i<ns;i++){const z=b.indexOf(0,p);if(z<0)return null;strs.push(b.subarray(p,z));p=z+1;}
-  out.push({op:w&0xffff,ints:iv,strs});}
+  out.push({op:w&0xffff,variant:w>>>28,ints:iv,strs});}
  return p===b.length?out:null;}
 let lastSeed=null;
 /* the plain script bytes and its instructions: plain first, then the seed that worked last, then every known seed */
@@ -60,11 +60,29 @@ function open(buf,dir){const tries=[null,lastSeed,...SEEDS].filter((s,i,a)=>(s!=
 const skip=t=>!t||t==='*'||t==='$noname$';
 const rubyless=t=>t.replace(/《([^:》]*):[^》]*》/g,'$1');
 let gameDir=null;
-function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),gameDir);if(!o)return {lines:[],anchors:[]};
+function annotated(value){
+ const ruby=[],readings=[];
+ let removed=0;
+ const text=kit.trimBoth(value.replace(/\r\n?|\n/g,'\n')).replace(/《([^:》]*):([^》]*)》/g,(tag,base,reading,i)=>{
+  const start=i-removed;
+  removed+=tag.length-base.length;
+  if(base&&reading){
+   readings.push({start,end:start+base.length,reading});ruby.push([base,reading]);
+  }
+  return base;
+ });
+ return {text,...(ruby.length&&{readings,ruby})};
+}
+function readInstructions(buf,scene,settings){
+ const o=open(Buffer.isBuffer(buf)?buf:Buffer.from(buf),settings?.dir??gameDir);
+ if(!o)return {lines:[],anchors:[]};
  const items=[];
  for(const [pos,i] of o.ins.entries()){
   if(i.op===0x1c&&i.strs.length>=2)items.push({pos,k:'say',label:i.strs[0],text:i.strs[1]});
-  else if(i.op===0x15)for(const s of i.strs)items.push({pos,k:'choice',text:s});
+  // Preserve the original string slot. A nearby integer need not be a jump.
+  else if(i.op===0x15){
+   for(const [selection,text] of i.strs.entries())items.push({pos,k:'choice',text,selection});
+  }
   // The 0C save-slot title and 71 overlay are independent of the dialogue.
   // 30's comma-separated character definition isn't a displayed name.
   else if(scene&&i.strs.length===1){
@@ -82,25 +100,29 @@ function readInstructions(buf,scene){const o=open(Buffer.isBuffer(buf)?buf:Buffe
   const s=kit.trimBoth(rubyless(t).replace(/\r\n|\r/g,'\n'));if(!s)continue;
   lines.push(s);
   if(!scene)continue;
-  const ruby=[],readings=[];
-  let removed=0;
-  kit.trimBoth(t.replace(/\r\n|\r/g,'\n')).replace(/《([^:》]*):([^》]*)》/g,(tag,base,reading,i)=>{
-   const start=i-removed;
-   removed+=tag.length-base.length;
-   if(base&&reading){readings.push({start,end:start+base.length,reading});ruby.push([base,reading]);}
-   return base;
-  });
-  const fields=ruby.length?{readings,ruby}:{};
+  const cmd=o.ins[x.pos],fields={...annotated(t),command:cmd.op};
   if(x.k==='choice'){
    menu??={pos:x.pos,options:[]};
-   menu.options.push({text:s,...fields});
+   menu.options.push({...fields,selection:x.selection});
   }else if(x.k==='say'){
-   const label=dec.decode(x.label);
-   scene.message(x.pos,s,skip(label)?'':label,null,fields);
-  }else require('./semantic-rows.cjs').add(scene.result().model,x.pos,x.k,s,fields);
+   const label=dec.decode(x.label),plate=skip(label)?null:annotated(label);
+   const next=o.ins[x.pos+1];
+   if(next?.op===0x1e&&!next.ints.length&&!next.strs.length){
+    fields.controls=[{type:'clear',at:fields.text.length}];
+   }
+   // 0x520e001c identifies the actor in integer slot zero. Older
+   // seven-integer messages and the displayed label are independent.
+   if(cmd.variant===5&&cmd.ints.length===14&&cmd.strs.length===2&&o.bytes.readUInt32LE(8)===0x114){
+    const key=settings?.characters?.get(cmd.ints[0]);
+    if(key)fields.speakerId=key;
+   }
+   scene.message(x.pos,fields.text,plate?.text||'',null,fields);
+   if(plate?.text&&scene.result().model)Object.assign(scene.result().model.records.at(-2),plate);
+  }else require('./semantic-rows.cjs').add(scene.result().model,x.pos,x.k,'',fields);
  }
  flush();
- return {lines,anchors:[]};}
+ return {lines,anchors:[]};
+}
 /* titles that encrypt their scripts with a seed not in the table: say so */
 function looksRld(buf){return buf.length>=0x14&&buf.toString('latin1',1,4)==='DLR';}
 const parse=buf=>readInstructions(buf);
@@ -108,9 +130,42 @@ const engine=kit.engine({id:'exhibit',hint:'rld\*.rld',loose:{name:/\.rld$/i,sub
 const baseScenes=engine.scenes;engine.scenes=dir=>{gameDir=dir;return baseScenes(dir);};
 engine.unsupported=dir=>{let seen=false;for(const s of engine.scenes(dir).slice(0,40)){let b;try{b=s.read();}catch{continue;}if(!looksRld(b))continue;seen=true;if(open(b,dir))return '';}return seen?'EXHIBIT_SEED':'';};
 engine.REASONS={EXHIBIT_SEED:'这个 ExHIBIT 游戏的 rld 脚本用了按作品不同的种子加密，种子不在已知表里，暂时读不了'};
-function semanticScript(buf,name){
+function semanticScript(buf,name,settings){
  const scene=require('./scenario-events.cjs').scenario(name);
- readInstructions(buf,scene);
+ readInstructions(buf,scene,settings);
  return scene.result().model;
 }
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,semanticScript),semanticScript,engine,parse,keyTable,crypt,walk,open,key0,seedsFromExe};
+// Only the explicit defChara table in this script's own directory can
+// establish the internal name. Never join character data on display text.
+function actorTable(file,dir){
+ const names=new Map();
+ if(!file||kit.size(file)>4<<20)return names;
+ const o=open(require('node:fs').readFileSync(file),dir);
+ if(!o||o.bytes.readUInt32LE(8)!==0x114)return names;
+ const bytes=o.ins.filter(i=>i.op===0x30&&i.strs.length===1).map(i=>i.strs[0]);
+ const dec=kit.decoder(bytes);
+ for(const data of bytes){
+  const fields=dec.decode(data).split(',');
+  if(fields.length!==14||!/^\d+$/.test(fields[0])||!/^\d*$/.test(fields[1])||!/^\d*$/.test(fields[2]))continue;
+  const id=Number(fields[0]),name=fields[3].trim();
+  if(id<=0||id>0x7fffffff)continue;
+  const unknown=skip(name)||/^[?？]+$/.test(name)||name.includes('\ufffd');
+  names.set(id,names.has(id)||unknown?null:name);
+ }
+ return names;
+}
+function semanticScenes(dir){
+ const path=require('node:path'),scripts=new Map(),tables=new Map(),cache=new Map();
+ // kit.engine resolves duplicate loose filenames in source order.
+ for(const file of engine.sources(dir)){
+  const base=path.basename(file).toLowerCase(),folder=path.dirname(file);
+  scripts.set(base,folder);
+  if(base==='defchara.rld')tables.set(folder,tables.has(folder)?null:file);
+ }
+ return baseScenes(dir).map(scene=>{
+  const folder=scripts.get(scene.name.toLowerCase());
+  if(!cache.has(folder))cache.set(folder,actorTable(tables.get(folder),dir));
+  return semanticScript(scene.read(),scene.name,{dir,characters:cache.get(folder)});
+ }).filter(model=>model.records.length);
+}
+module.exports={semanticSources:engine.sources,semanticScenes,semanticScript,engine,parse,keyTable,crypt,walk,open,key0,seedsFromExe};
