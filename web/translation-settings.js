@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 export const translationKind=provider=>['google','microsoft'].includes(provider)?'free':['sakura','llamacpp','ollama','lmstudio','localapi'].includes(provider)?'local':'api';
 export const managedLocal=provider=>['sakura','llamacpp'].includes(provider);
+/* 2026-12-12 连接设置 → API 地址 under a model server on this computer: what an empty field means there and what goes in it, not the
+   cloud wording (「留空使用官方地址」, a relay's address). Empty is the runtime's default address (core/engines.cjs), which the requests
+   extend with /chat/completions, so a typed address ends in /v1 */
+export const LOCAL_ADDRESS={
+ builtin:{hint:{zh:'留空用 MeguLit 自带的 llama.cpp',en:'Empty uses the llama.cpp built into MeguLit',ja:'空欄で MeguLit 内蔵の llama.cpp'},
+  help:{zh:'留空用 MeguLit 自带的；填地址则改用另一台电脑上的 llama.cpp 或 Sakura 服务',en:'Leave empty to use the one built into MeguLit; enter an address to use a llama.cpp or Sakura server on another computer instead',ja:'空欄なら MeguLit 内蔵のものを使います。アドレスを入れると、別のパソコンの llama.cpp や Sakura サーバーを使います'}},
+ ollama:{hint:{zh:'http://127.0.0.1:11434/v1',en:'http://127.0.0.1:11434/v1',ja:'http://127.0.0.1:11434/v1'},
+  help:{zh:'Ollama 在本机默认端口运行时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）',en:'Leave empty while Ollama runs on this computer on its default port; if it is on another computer or uses another port, enter its address (ending in /v1)',ja:'Ollama がこのパソコンの既定ポートで動いていれば空欄のまま。別のパソコンにある場合やポートを変えた場合はそのアドレスを入力（/v1 で終わる形）'}},
+ lmstudio:{hint:{zh:'http://127.0.0.1:1234/v1',en:'http://127.0.0.1:1234/v1',ja:'http://127.0.0.1:1234/v1'},
+  help:{zh:'LM Studio 在本机默认端口开着服务时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）',en:'Leave empty while LM Studio serves on this computer on its default port; if it is on another computer or uses another port, enter its address (ending in /v1)',ja:'LM Studio がこのパソコンの既定ポートでサーバーを動かしていれば空欄のまま。別のパソコンにある場合やポートを変えた場合はそのアドレスを入力（/v1 で終わる形）'}},
+ custom:{hint:{zh:'http://127.0.0.1:5000/v1',en:'http://127.0.0.1:5000/v1',ja:'http://127.0.0.1:5000/v1'},
+  help:{zh:'填你的 OpenAI 兼容服务的地址（以 /v1 结尾）；留空用 http://127.0.0.1:5000/v1',en:'The address of your OpenAI-compatible server (ending in /v1); empty uses http://127.0.0.1:5000/v1',ja:'OpenAI 互換サーバーのアドレス（/v1 で終わる形）。空欄なら http://127.0.0.1:5000/v1'}}};
 /* 2026-11-29 long context: what one translated line costs with the chosen context, shown under the context sliders.
    2026-12-08 (owner: 「限制 token 每家根本不一样消耗多少 你咋知道翻译句子耗费多少 token 呢」): a line is counted in characters, which
    are exact for every engine: the instructions, the line and the JSON around them, the previous lines up to the character budget
@@ -94,6 +106,7 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
     so its radios belong to no form (form=) and its events stay out of autosave. */
  const panel=document.createElement('section');panel.className='local-models';panel.hidden=true;
  const row=name=>form.elements.namedItem(name)?.closest('.settings-row');const addressNote=document.createElement('small');addressNote.className='settings-help';
+  const baseHelp=row('baseUrl').querySelector('.setting-description .settings-help'),cloudHelp=baseHelp?.textContent||'';let cloudHint=null;
   row('baseUrl').querySelector('.setting-description').append(addressNote);
  /* 2026-11-21 模型名: known names of the engine as a datalist; the field stays free text and a saved name is kept */
  const modelList=document.createElement('datalist');modelList.id='megulit-model-list';model.after(modelList);model.setAttribute('list',modelList.id);
@@ -140,10 +153,13 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
   model.value=draft?.model??meta.model??'';}showModels(Array.isArray(meta.models)?meta.models:[]);
   /* the first time, the picker is made after this runs (web/settings.js enhanceSelects): fill it once it exists */
   if(!reset)setTimeout(()=>showModels(shownNames,shownLocked),0);
-  base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl);addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
+  base.readOnly=!meta.editable;const isDefault=base.value===(meta.defaultBaseUrl||meta.baseUrl)||!!meta.runtime&&!base.value;addressNote.textContent=isDefault?({zh:'默认地址，已自动填写，通常无需修改',en:'Default URL, filled automatically; usually no changes needed',
    ja:'既定の URL を自動入力しています。通常は変更不要です'})[locale]:({zh:'当前使用自定义地址',en:'Using a custom URL',ja:'カスタム URL を使用中'})[locale];const mt=['google','microsoft','bing','deepl',
    'baiduapi','youdaoapi','tencentapi','aliyunapi','caiyunapi','xiaoniu','googleapi','yandexapi'].includes(provider.value);
-  const runtime=meta.runtime||null,elsewhere=runtime==='builtin'&&!isDefault&&!!base.value;
+  const runtime=meta.runtime||null,elsewhere=runtime==='builtin'&&!isDefault&&!!base.value,where=runtime&&LOCAL_ADDRESS[runtime];
+  /* the cloud placeholder comes from web/settings-fold.js once the field is drawn; it is put back for a hosted engine */
+  if(where){if(cloudHint===null)cloudHint=base.placeholder;base.placeholder=where.hint[locale]||where.hint.zh;if(baseHelp)baseHelp.textContent=where.help[locale]||where.help.zh;}
+  else{if(cloudHint!==null)base.placeholder=cloudHint;if(baseHelp)baseHelp.textContent=cloudHelp;}
   /* a model on this computer is chosen in the picker above; the prompt
      format only for a runtime of the user's own (MeguLit's own server follows the model it runs). A built-in engine pointed at another
      address is a server of the user's own: its model and, for llama.cpp, its format are typed as before */

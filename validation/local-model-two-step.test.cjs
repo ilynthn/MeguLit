@@ -67,7 +67,8 @@ test('settings page: runtime first, then the model, with what each needs and the
      cards:[...document.querySelectorAll('.tr-card[data-runtime]')].map(b=>[b.dataset.runtime,b.querySelector('.tr-card-name').textContent,b.querySelector('.tr-card-tag').textContent,b.getAttribute('aria-pressed')]),
      rows:[...(panel?.querySelectorAll('.lm-row')||[])].map(r=>({id:r.dataset.id||r.dataset.name,text:r.textContent,fit:r.querySelector('.lm-fit')?.textContent||'',current:r.getAttribute('aria-current')==='true'})),
      groups:[...(panel?.querySelectorAll('.lm-group')||[])].map(h=>h.textContent),body:panel?.querySelector('.lm-body')?.textContent||'',
-     modelRow:!!rowOf('model')&&!rowOf('model').hidden,promptRow:!!rowOf('localPrompt')&&!rowOf('localPrompt').hidden,now:document.querySelector('.tr-now')?.textContent||''};})()`);
+     modelRow:!!rowOf('model')&&!rowOf('model').hidden,promptRow:!!rowOf('localPrompt')&&!rowOf('localPrompt').hidden,now:document.querySelector('.tr-now')?.textContent||'',
+     address:[v('baseUrl').placeholder,rowOf('baseUrl')?.querySelector('.setting-description .settings-help')?.textContent||'']};})()`);
   try {
     await d.service.call({ action: 'settings_save', scope: 'translation', values: { provider: 'deepseek' } });
     await open();
@@ -77,6 +78,10 @@ test('settings page: runtime first, then the model, with what each needs and the
     assert.deepEqual(p.cards.map(c => c.slice(0, 3)), [['builtin', '内置 llama.cpp', '自带'], ['ollama', 'Ollama', '运行中'], ['lmstudio', 'LM Studio', '未安装'], ['custom', '自定义地址', '']]);
     assert.equal(p.panel, false, 'no model step for a hosted engine');
     assert.doesNotMatch(await d.evaluate("document.querySelector('.tr-engines').textContent"), /约 8GB 显存/);
+    /* the address field of a hosted engine speaks of the official address and a relay */
+    await until("document.querySelector('[name=baseUrl]').placeholder!==''");
+    const cloud = (await page()).address;
+    assert.equal(cloud[0], '留空使用官方地址'); assert.match(cloud[1], /中转站/);
 
     /* the built-in runtime: the recommended files for this card, each with its video memory and whether it fits */
     await click('.tr-card[data-runtime=builtin]');
@@ -88,6 +93,8 @@ test('settings page: runtime first, then the model, with what each needs and the
     assert.match(p.rows[0].text, /Sakura-GalTransl 14B v3\.8推荐14B · IQ4_XS · 7\.6 GBGalgame提示词 GalTranslCC BY-NC-SA 4\.0显存 10 GB能跑下载并使用/);
     assert.match(p.rows[1].text, /轻小说提示词 Sakura v1\.0/);
     assert.deepEqual([p.modelRow, p.promptRow], [false, false], 'the model is picked above; the built-in server follows the model it runs');
+    /* each runtime's address field says what empty means there and what to type instead, not the cloud wording */
+    assert.deepEqual(p.address, ['留空用 MeguLit 自带的 llama.cpp', '留空用 MeguLit 自带的；填地址则改用另一台电脑上的 llama.cpp 或 Sakura 服务']);
     await click('.lm-panel [data-act=more]');
     await until("document.querySelectorAll('.lm-panel .lm-row').length===" + catalog.MODELS.length);
     p = await page();
@@ -110,6 +117,7 @@ test('settings page: runtime first, then the model, with what each needs and the
     await until("document.querySelector('.lm-panel').dataset.runtime==='ollama'&&document.querySelectorAll('.lm-panel .lm-row').length===3");
     p = await page();
     assert.equal(p.provider, 'ollama');
+    assert.deepEqual(p.address, ['http://127.0.0.1:11434/v1', 'Ollama 在本机默认端口运行时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）']);
     assert.match(p.state, /运行中 · 端口 11434 · 已加载 qwen2\.5:7b/);
     assert.deepEqual(p.groups, ['适合日译中', '其他模型']);
     assert.deepEqual(p.rows.map(r => r.id), ['sakura-14b-qwen2.5-v1.0:iq4xs', 'hf.co/SakuraLLM/Sakura-GalTransl-7B-v3.7:IQ4_XS', 'qwen2.5:7b']);
@@ -128,6 +136,7 @@ test('settings page: runtime first, then the model, with what each needs and the
     await click('.tr-card[data-runtime=lmstudio]');
     await until("document.querySelector('.lm-panel').dataset.runtime==='lmstudio'&&!!document.querySelector('.lm-panel .lm-guide')");
     p = await page();
+    assert.deepEqual(p.address, ['http://127.0.0.1:1234/v1', 'LM Studio 在本机默认端口开着服务时留空；装在别的电脑或改过端口时填它的地址（以 /v1 结尾）']);
     assert.match(p.body, /还没装 LM Studio/); assert.match(p.body, /SakuraLLM\/Sakura-GalTransl-14B-v3\.8/); assert.match(p.body, /IQ4_XS/);
     assert.ok(await d.evaluate("!!document.querySelector('.lm-panel [data-act=open][data-url=\"https://lmstudio.ai/\"]')"));
 
@@ -136,6 +145,11 @@ test('settings page: runtime first, then the model, with what each needs and the
     await until("document.querySelector('.lm-panel').dataset.runtime==='custom'&&document.querySelectorAll('.lm-panel .lm-row').length===1");
     p = await page();
     assert.equal(p.provider, 'localapi'); assert.match(p.rows[0].text, /提示词 Sakura v0\.9/);
+    assert.deepEqual(p.address, ['http://127.0.0.1:5000/v1', '填你的 OpenAI 兼容服务的地址（以 /v1 结尾）；留空用 http://127.0.0.1:5000/v1']);
+    /* back on a hosted engine, its own wording comes back */
+    await click('.tr-card[data-engine=deepseek]');
+    await until("document.querySelector('[name=provider]').value==='deepseek'");
+    assert.deepEqual((await page()).address, cloud);
 
     /* a Sakura model run in Ollama before the update, still on the chat prompt: said, with a way to follow the model */
     await d.go('home', '', 1500); /* the page saves what it shows when it is left; the old setting is written after that */
