@@ -64,6 +64,11 @@ pub struct MessageWindow {
     pub kind: Option<String>,
     #[serde(skip_serializing_if="Option::is_none")]
     pub id: Option<String>,
+    /// KAG's backing buffer is independent of a line's page break flag.
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub page: Option<String>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub vertical: Option<bool>,
     #[serde(skip_serializing_if="Option::is_none")]
     pub x: Option<i32>,
     #[serde(skip_serializing_if="Option::is_none")]

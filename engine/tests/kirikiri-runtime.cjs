@@ -26,7 +26,30 @@ async function replay() {
       '星🌟[history output=false][font size=36 bold=true color="0xff0044"][ruby text="ほし"]星[resetfont]空[l]',
       '[button graphic="選択ライン" target=*メルに会いに行く enterse="button" clickse="click"]',
       '[button graphic="選択ライン" target=*東洋の男に会いに行く enterse="button" clickse="click"]',
-      '[s]'
+      '[s]',
+      '@macro name=playvoice',
+      '@ctrlSpeakingPerson speaker=actor4',
+      '@hisout txt="- ？？？ -"',
+      '@endmacro',
+      '@cm',
+      '@current layer=message2',
+      '@position left=20 top=40 width=400 height=120',
+      '@position left=25',
+      '@deffont size=18',
+      '@font size=28 shadow=true edge=true',
+      '@style align=center',
+      '[playvoice storage=not-a-clip]別の人の声だ。[l]',
+      '@current layer=message2 page=back',
+      '@position left=90 height=240 vertical=true',
+      '@font size=32',
+      '@style align=bottom',
+      '裏の層だ。[l]',
+      '@current layer=message2',
+      'もう一度表へ。[l]',
+      '@er',
+      '消去した後。[l]',
+      '@ct',
+      '最初の層。[l]'
     ].join('\n');
     fs.writeFileSync(path.join(dir, 'scene.ks'), '\uFEFF'+story);
     const exe = path.join(dir, 'Game.exe'), hooks = Object.create(HookNative.prototype);
@@ -52,6 +75,32 @@ async function replay() {
     assert.deepEqual(group.options.map(o=>o.text), ['メルに会いに行く','東洋の男に会いに行く']);
     assert.equal(group.after, body.index);
     assert.ok(body.id.includes('scene.ks'));
+    // A game can use command lines for the definition and bracket calls
+    // for its use. Keep the authored name hidden and the two buffers apart.
+    const fields = row => require('../../core/script-line-sync.cjs').scriptFields(row);
+    const masked = fields(sync.observe('別の人の声だ。'));
+    assert.equal(masked.speaker, '？？？');
+    assert.equal(masked.hiddenName, true);
+    assert.equal(masked.speakerId, 'actor4');
+    assert.equal(masked.voice, 'unknown');
+    assert.equal(masked.align, 'center');
+    assert.equal(masked.size, 28);
+    assert.deepEqual(masked.window,{id:'message2',x:25,y:40,w:400,h:120});
+    assert.deepEqual(masked.effects.map(e=>e.type),['size','shadow','outline']);
+    const back = fields(sync.observe('裏の層だ。'));
+    assert.equal(back.align, 'bottom');
+    assert.equal(back.size, 32);
+    assert.deepEqual(back.window,{id:'message2',page:'back',vertical:true,x:90,h:240});
+    const front = fields(sync.observe('もう一度表へ。'));
+    assert.equal(front.align, 'center');
+    assert.equal(front.size, 28);
+    assert.equal(front.window.y, 40);
+    const cleared = fields(sync.observe('消去した後。'));
+    assert.equal(cleared.speakerId, 'unknown');
+    assert.equal(cleared.align, 'unknown');
+    assert.equal(cleared.size, 18);
+    assert.deepEqual(cleared.window, front.window);
+    assert.equal(fields(sync.observe('最初の層。')).window.id, 'message0');
   } finally {
     fs.rmSync(root, {recursive:true, force:true});
   }
