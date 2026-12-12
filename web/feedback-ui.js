@@ -10,13 +10,13 @@ import { successHTML, guideHTML, GUIDE } from './guide-content.js';
 import { fillGuideLevel } from './guide-levels.js';
 import { bindGallery, showChapter } from './onboarding-gallery.js';
 import { seedPageHTML, seedWords, seedSeen, markSeedSeen, fillSeedCount } from './the-seed.js';
-import { feedbackIssueLabels } from './first-player.js';
+import { report, historyHTML, feedbackWords, rememberFeedback } from './feedback-window.js';
 
 const T = {
   zh: {
     kicker: '一键上传问题反馈', title: '遇到什么问题了？', hint: '写一下原因，简短或详细都可以。会和最近的日志一起直接发给作者，不需要打开 GitHub',
     placeholder: '请写清楚完整的游戏名（不要缩写），再写遇到的问题。比如：打开《サクラノ詩》后没有翻译 / 点了某个按钮没反应 / 启动很慢……', contact: '联系方式（选填，QQ 或邮箱，方便回复你）',
-    privacy: '日志里的 Windows 用户名和邮箱会先去掉', send: '上传', sending: '正在打包日志并上传…', sent: '已收到，谢谢！作者会尽快看',
+    privacy: '日志里的 Windows 用户名、用户文件夹路径、邮箱、QQ 号和令牌会先去掉', send: '上传', sending: '正在打包日志并上传…', sent: '已收到，谢谢！作者会尽快看',
     sentTextOnly: '日志没传上去，但你写的原因已经收到了，谢谢！', failed: '上传失败，请稍后再试', cancel: '取消', empty: '请先写一下原因，一句话也可以',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit 还在开发中', noticeTitle2: '大部分引擎都已经适配好啦，提交游戏名之后可以先直接开玩试试',
     noticeText: '有些游戏现在还没适配好。想玩什么游戏，把名字写在下面点提交，快的话半天，最晚一周内就能支持',
@@ -29,7 +29,7 @@ const T = {
   ja: {
     kicker: '不具合をまとめて送る', title: 'どんな問題がありましたか？', hint: '原因をひとこと書いてください（短くても詳しくても OK）。最近のログと一緒に作者へ直接届きます。GitHub は不要です',
     placeholder: 'ゲームは正式名で書いてください（略称は不可）。例：『サクラノ詩』を開いても翻訳が出ない／ボタンを押しても反応しない／起動が遅い…', contact: '連絡先（任意・返信用の QQ やメール）',
-    privacy: 'ログの Windows ユーザー名とメールアドレスは先に取り除きます', send: '送信', sending: 'ログをまとめて送信中…', sent: '受け取りました。ありがとうございます！',
+    privacy: 'ログの Windows ユーザー名、ユーザーフォルダーのパス、メールアドレス、QQ 番号、トークンは先に取り除きます', send: '送信', sending: 'ログをまとめて送信中…', sent: '受け取りました。ありがとうございます！',
     sentTextOnly: 'ログは送れませんでしたが、書いていただいた内容は届きました。ありがとうございます！', failed: '送信できませんでした。少し待ってからもう一度お試しください', cancel: 'キャンセル', empty: '原因をひとこと書いてください',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit は開発中です', noticeTitle2: 'ほとんどのエンジンはもう対応済み！ゲーム名を送ったら、まずはそのまま遊んでみてね',
     noticeText: 'まだ対応できていないゲームもあります。遊びたいゲームの名前を下に入れて送信してください。早ければ半日、遅くとも一週間以内に対応します',
@@ -42,7 +42,7 @@ const T = {
   en: {
     kicker: 'Report a problem', title: 'What went wrong?', hint: 'Say what happened, briefly or in detail. It goes to the author together with recent logs; no GitHub needed',
     placeholder: 'Name the game by its full title (no abbreviations), then the problem. For example: no translation after opening Sakura no Uta / a button does nothing / startup is slow…', contact: 'Contact (optional, QQ or e-mail, so we can reply)',
-    privacy: 'The Windows user name and e-mail addresses are removed from the logs first', send: 'Upload', sending: 'Packing logs and uploading…', sent: 'Got it, thank you!',
+    privacy: 'The Windows user name, user folder paths, e-mail addresses, QQ numbers and tokens are removed from the logs first', send: 'Upload', sending: 'Packing logs and uploading…', sent: 'Got it, thank you!',
     sentTextOnly: 'The logs did not go through, but what you wrote arrived. Thank you!', failed: 'Could not upload; please try again later', cancel: 'Cancel', empty: 'Please say what went wrong; one sentence is fine',
     noticeKicker: 'notice', noticeTag: 'megulit · in development', noticeTitle: 'MeguLit is still in development', noticeTitle2: 'Most engines already work. After you submit a game, feel free to just start playing it',
     noticeText: 'Some games are not supported yet. Type the name of a game you want to play and submit it; it usually takes half a day, a week at most',
@@ -59,141 +59,8 @@ export async function sendFeedback({ api, kind, text, contact = '', locale = 'zh
   try { return await api('feedback_send', { kind, text, contact, lang: locale, version }); } catch { return { ok: false, error: 'NETWORK' }; }
 }
 
-/* reason + whole-app logs; resolves 'full', 'text' (logs failed, reason sent) or '' (nothing sent) */
-async function report({ api, reason, contact, locale, version }) {
-  const note = (contact ? `${reason}\n\n联系方式：${contact}` : reason).slice(0, 2000);
-  let why = '';
-  try {
-    const pack = await api('diagnostics_build_all', { version });
-    const result = await api('diagnostics_upload', { path: pack.path, meta: { version, game: { id: '', title: 'MeguLit', engine: '' }, note } });
-    if (result?.state === 'uploaded') return 'full';
-    why = 'upload ' + String(result?.state || '') + ' ' + String(result?.error || '');
-  } catch (error) { why = 'build ' + String(error?.message || error || '').slice(0, 120); /* fall through to the text-only report */ }
-  /* E423 say why the logs did not go up, so a text-only report can still be diagnosed */
-  const text = await sendFeedback({ api, kind: 'feedback', text: `${reason}
-
-[日志未上传：${why.trim()}]`, contact, locale, version });
-  return text?.ok ? 'text' : '';
-}
-
-/* 2026-11-27 (user: 就单纯加个提取日志的按钮吧 说明是 针对修复 QQ群内专用) 提取日志: the same scrubbed whole-app package,
-   saved on the desktop (services/log-export.cjs) for the reader to send to the QQ group by hand; nothing is uploaded */
-const EXPORT = {
-  zh: { button: '提取日志', note: '针对修复 · QQ群内专用', working: '正在提取日志…', ask: '遇到了什么问题？', askHint: '会写进压缩包里的「问题说明.txt」，也会加进文件名', askPlaceholder: '例：点读层不显示 / 读音错了', askEmpty: '请先写一下遇到的问题，一句话也可以', go: '提取', cancel: '取消', saved: name => `日志已保存到桌面：${name}，发到 QQ 群里给作者，发完可以删掉`, reveal: '打开所在文件夹',
-    revealMissing: '日志包已经不在桌面了，可能被移动或删掉了', revealFailed: name => `没能打开文件夹，日志包在桌面上：${name}`,
-    failed: why => `提取日志失败：${why}`, reasons: { desktop: '找不到桌面文件夹', denied: '没有权限写入桌面（可能被安全软件拦住了）', full: '磁盘空间不足', busy: '桌面上的文件正被占用，请稍后再试', build: '打包日志时出错', other: '未知错误' } },
-  ja: { button: 'ログを書き出す', note: '修正用・QQグループ専用', working: 'ログを書き出しています…', ask: 'どんな問題がありましたか？', askHint: 'ZIP の中の「问题说明.txt」とファイル名に入ります', askPlaceholder: '例：タップ読みレイヤーが出ない／読みが間違っている', askEmpty: '問題をひとこと書いてください', go: '書き出す', cancel: 'キャンセル', saved: name => `ログをデスクトップに保存しました：${name}。QQ グループで作者に送ってください。送ったら削除して大丈夫です`, reveal: 'フォルダーを開く',
-    revealMissing: 'ログファイルがデスクトップに見つかりません。移動または削除された可能性があります', revealFailed: name => `フォルダーを開けませんでした。ログファイルはデスクトップにあります：${name}`,
-    failed: why => `ログを書き出せませんでした：${why}`, reasons: { desktop: 'デスクトップのフォルダーが見つかりません', denied: 'デスクトップに書き込む権限がありません（セキュリティソフトにブロックされた可能性があります）', full: 'ディスクの空き容量が足りません', busy: 'デスクトップのファイルが使用中です。少し待ってからお試しください', build: 'ログをまとめる途中でエラーが起きました', other: '不明なエラー' } },
-  en: { button: 'Export logs', note: 'For fixes · QQ group only', working: 'Exporting logs…', ask: 'What went wrong?', askHint: 'It goes into the note file inside the zip and into the file name', askPlaceholder: 'e.g. the lookup layer does not show / wrong reading', askEmpty: 'Please say what went wrong; one sentence is fine', go: 'Export', cancel: 'Cancel', saved: name => `Logs saved to the desktop: ${name}. Send it to the author in the QQ group; you can delete it afterwards`, reveal: 'Open folder',
-    revealMissing: 'The log package is no longer on the desktop; it may have been moved or deleted', revealFailed: name => `Couldn't open the folder. The log package is on your desktop: ${name}`,
-    failed: why => `Could not export the logs: ${why}`, reasons: { desktop: 'the Desktop folder was not found', denied: 'no permission to write to the Desktop (security software may have blocked it)', full: 'the disk is full', busy: 'a file on the Desktop is in use; try again shortly', build: 'packing the logs failed', other: 'unknown error' } },
-};
-export const exportWords = locale => EXPORT[locale] || EXPORT.zh;
-/* the service error (a code, sometimes with a short detail) → why, in the reader's language */
-export function exportReason(error, locale = 'zh') {
-  const raw = String(error?.message || error || ''), r = exportWords(locale).reasons;
-  const why = /DESKTOP_NOT_FOUND|ENOENT/.test(raw) ? r.desktop : /EACCES|EPERM/.test(raw) ? r.denied : /ENOSPC/.test(raw) ? r.full : /EBUSY|DESKTOP_NAME_TAKEN/.test(raw) ? r.busy : /LOG_BUILD_FAILED/.test(raw) ? r.build : r.other;
-  const code = (/[A-Z][A-Z_]{3,}/.exec(raw) || [''])[0];
-  return code && why === r.other ? `${why}（${code}）` : why;
-}
-/* asks for the problem (required); resolves the trimmed text, or '' when cancelled */
-export function askProblem({ locale = 'zh', esc, initial = '' }) {
-  const w = exportWords(locale), ask = document.createElement('dialog');
-  ask.className = 'game-dialog feedback-dialog feedback-export-ask';
-  ask.innerHTML = `<div class="game-dialog-head"><span class="game-dialog-kicker">${esc(w.note)}</span><h2>${esc(w.ask)}</h2><p>${esc(w.askHint)}</p></div>
-<input class="feedback-contact" data-problem maxlength="300" placeholder="${esc(w.askPlaceholder)}">
-<p class="feedback-status" role="status" aria-live="polite"></p>
-<div class="dialog-actions"><button type="button" class="text-button" data-ask-cancel>${esc(w.cancel)}</button><button type="button" class="primary" data-ask-go>${esc(w.go)}</button></div>`;
-  document.body.append(ask);
-  const input = ask.querySelector('[data-problem]'), status = ask.querySelector('.feedback-status');
-  input.value = initial;
-  return new Promise(resolve => {
-    let answer = '';
-    ask.addEventListener('close', () => { ask.remove(); resolve(answer); }, { once: true });
-    const go = () => { const value = input.value.trim(); if (!value) { status.textContent = w.askEmpty; status.dataset.state = 'bad'; input.focus(); return; } answer = value; ask.close(); };
-    ask.querySelector('[data-ask-go]').onclick = go;
-    ask.querySelector('[data-ask-cancel]').onclick = () => ask.close();
-    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
-    ask.showModal(); input.focus();
-  });
-}
-export async function exportLogs({ api, locale = 'zh', version = '', problem = '' }) {
-  const w = exportWords(locale);
-  try { const result = await api('logs_export_desktop', { problem, version }); return { ok: true, name: result.name, path: result.path, text: w.saved(result.name) }; }
-  catch (error) { return { ok: false, text: w.failed(exportReason(error, locale)) }; }
-}
-
-export function openFeedback({ api, locale = 'zh', esc, toast, version = '' }) {
-  const t = words(locale), dialog = document.createElement('dialog');
-  const [issueLabel, issueHint, issueEmpty] = ({
-    zh: ['遇到的问题（可多选）', '选择问题类型，或在下方补充说明。提交时会附上最近的日志', '请至少选一个问题，或写一句说明'],
-    ja: ['不具合の種類（複数選択可）', '該当する不具合を選ぶか、下に詳しく書いてください。最近のログも一緒に送られます', '不具合を選ぶか、状況をひとこと書いてください'],
-    en: ['What went wrong? Select all that apply', 'Select the problems you encountered or add details below. Recent logs are included with your report.', 'Select at least one problem or tell us what happened.'],
-  })[locale] || ['遇到的问题（可多选）', t.hint, t.empty];
-  dialog.className = 'game-dialog feedback-dialog';
-  dialog.innerHTML = `<div class="game-dialog-head"><span class="game-dialog-kicker">${esc(t.kicker)}</span><h2>${esc(t.title)}</h2><p>${esc(issueHint)}</p></div>
-<fieldset class="feedback-issues"><legend>${esc(issueLabel)}</legend><div class="feedback-issue-options">${feedbackIssueLabels(locale).map(label=>`<button type="button" class="feedback-issue" aria-pressed="false">${esc(label)}</button>`).join('')}</div></fieldset>
-<label><input type="checkbox" data-yui disabled> ${esc(({zh:'允许 Yui 自动发送故障类型、上一阶段、启动耗时和匿名去重编号，同类故障会汇总到 GitHub',ja:'Yui に障害の種類、直前の処理、起動からの経過時間、匿名の重複防止 ID の自動送信を許可する（GitHub に種類別に集計）',en:'Allow Yui to send failure types, preceding stages, elapsed startup time and anonymous report IDs for automatic summaries on GitHub'})[locale])}</label>
-<textarea class="feedback-text" rows="6" maxlength="1800" placeholder="${esc(t.placeholder)}"></textarea>
-<input class="feedback-contact" maxlength="120" placeholder="${esc(t.contact)}">
-<p class="feedback-privacy">${esc(t.privacy)}</p>
-<p class="feedback-status" role="status" aria-live="polite"></p>
-<p class="feedback-export-result" role="status" aria-live="polite" hidden><span></span> <button type="button" class="text-button" data-export-reveal hidden>${esc(exportWords(locale).reveal)}</button></p>
-<div class="dialog-actions"><span class="feedback-export"><button type="button" class="text-button" data-export>${esc(exportWords(locale).button)}</button><small>${esc(exportWords(locale).note)}</small></span><button type="button" class="text-button" data-cancel>${esc(t.cancel)}</button><button type="button" class="primary" data-send>${esc(t.send)}</button></div>`;
-  document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  dialog.showModal();
-  const text = dialog.querySelector('.feedback-text'), contact = dialog.querySelector('.feedback-contact'), status = dialog.querySelector('.feedback-status'), send = dialog.querySelector('[data-send]');
-  const toggle=dialog.querySelector('[data-yui]');
-  Promise.resolve().then(()=>api('yui_consent')).then(v=>{toggle.checked=v.enabled===true;toggle.disabled=false;}).catch(()=>{});
-  toggle.onchange=async()=>{const enabled=toggle.checked;toggle.disabled=true;try{await api('yui_consent_set',{enabled});}catch{toggle.checked=!enabled;toast?.(t.failed);}finally{toggle.disabled=false;}};
-  const issues = [...dialog.querySelectorAll('.feedback-issue')];
-  for (const issue of issues) issue.onclick = () => issue.setAttribute('aria-pressed', String(issue.getAttribute('aria-pressed') !== 'true'));
-  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
-  const exportButton = dialog.querySelector('[data-export]'), exportResult = dialog.querySelector('.feedback-export-result'), reveal = dialog.querySelector('[data-export-reveal]');
-  exportButton.onclick = async () => {
-    const w = exportWords(locale);
-    const typed = [issues.filter(issue => issue.getAttribute('aria-pressed') === 'true').map(issue => issue.textContent).join(' / '), text.value.trim()].filter(Boolean).join(' / ');
-    const problem = await askProblem({ locale, esc, initial: typed.slice(0, 300) });
-    if (!problem || !dialog.isConnected) return;
-    exportButton.disabled = true; exportButton.textContent = w.working; reveal.hidden = true;
-    const result = await exportLogs({ api, locale, version, problem });
-    if (!dialog.isConnected) return;
-    exportButton.disabled = false; exportButton.textContent = w.button;
-    exportResult.hidden = false; exportResult.dataset.state = result.ok ? 'ok' : 'bad'; exportResult.firstElementChild.textContent = result.text;
-    reveal.hidden = !result.ok;
-    reveal.disabled = false;
-    reveal.onclick = result.ok ? async function revealFile() {
-      reveal.disabled = true;
-      let state = 'ok', message = result.text;
-      try { await api('logs_export_reveal', { path: result.path }); }
-      catch (error) {
-        state = 'bad';
-        message = /LOG_EXPORT_NOT_FOUND|DESKTOP_NOT_FOUND/.test(error?.message || error)
-          ? w.revealMissing : w.revealFailed(result.name);
-      }
-      if (!dialog.isConnected || reveal.hidden || reveal.onclick !== revealFile) return;
-      exportResult.dataset.state = state;
-      exportResult.firstElementChild.textContent = message;
-      reveal.disabled = false;
-    } : null;
-  };
-  send.onclick = async () => {
-    const selected = issues.filter(issue => issue.getAttribute('aria-pressed') === 'true').map(issue => issue.textContent);
-    const reason = [selected.join(' / '), text.value.trim()].filter(Boolean).join('\n\n');
-    if (!reason) { status.textContent = issueEmpty; status.dataset.state = 'bad'; text.focus(); return; }
-    send.disabled = true; for (const issue of issues) issue.disabled = true;
-    send.textContent = t.sending; status.textContent = ''; delete status.dataset.state;
-    const outcome = await report({ api, reason, contact: contact.value.trim(), locale, version });
-    if (!dialog.isConnected) return;
-    send.textContent = t.send;
-    if (outcome) { toast && toast(outcome === 'full' ? t.sent : t.sentTextOnly); dialog.close(); return; }
-    send.disabled = false; for (const issue of issues) issue.disabled = false;
-    status.textContent = t.failed; status.dataset.state = 'bad';
-  };
-  text.focus();
-}
+/* 2026-12-12 the feedback window, the export helpers and the report itself moved to feedback-window.js (redesign + Yui) */
+export { openFeedback, exportWords, exportReason, askProblem, exportLogs } from './feedback-window.js';
 
 /* E416 every start (once per launch), with the website's recent adaptations (megulit.com/assets/updates.json) */
 let shownThisLaunch = false;
@@ -348,7 +215,7 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
 <nav class="guide-tabs" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" data-tab="${k}">${esc(v)}</button>`).join('')}</nav>
 <div class="dev-notice-scroll" data-pane="updates"><ul class="dev-notice-updates" hidden></ul><p class="dev-notice-updates-note" hidden></p><p class="guide-empty">${esc(t.noUpdates)}</p></div>
 <div class="dev-notice-scroll" data-pane="guide">${guideHTML(locale, esc)}</div>
-<div class="dev-notice-scroll" data-pane="report"><p class="dev-notice-text">${esc(t.reportText)}</p><textarea class="feedback-text" rows="6" maxlength="1800" placeholder="${esc(t.placeholder)}"></textarea><input class="feedback-contact" maxlength="120" placeholder="${esc(t.contact)}"><p class="feedback-privacy">${esc(t.privacy)}</p><p class="feedback-status" role="status" aria-live="polite"></p><div class="dev-notice-actions"><button type="button" class="primary" data-report>${esc(t.send)}</button></div></div>
+<div class="dev-notice-scroll" data-pane="report"><p class="dev-notice-text">${esc(t.reportText)}</p><textarea class="feedback-text" rows="6" maxlength="1800" placeholder="${esc(t.placeholder)}"></textarea><input class="feedback-contact" maxlength="120" placeholder="${esc(t.contact)}"><p class="feedback-privacy">${esc(t.privacy)}</p><p class="feedback-status" role="status" aria-live="polite"></p><div class="dev-notice-actions"><button type="button" class="primary" data-report>${esc(t.send)}</button></div><div data-feedback-history>${historyHTML(locale, esc)}</div></div>
 <div class="dev-notice-scroll" data-pane="game"><p class="dev-notice-text">${esc(t.gameText)}</p><form class="dev-notice-form"><input class="dev-notice-game" maxlength="256" placeholder="${esc(t.gamePlaceholder)}"><button type="submit" class="primary">${esc(t.submit)}</button></form><p class="dev-notice-rule">${esc(t.gameRule)}</p><p class="feedback-status" role="status" aria-live="polite"></p></div>
 <div class="dev-notice-actions"><button type="button" class="secondary" data-ok>${esc(t.close)}</button></div>`;
   document.body.append(dialog);
@@ -381,10 +248,14 @@ export function openGuide({ api, locale = 'zh', esc, toast, version = '', tab = 
     const value = reason.value.trim();
     if (!value) { said.textContent = t.empty; said.dataset.state = 'bad'; reason.focus(); return; }
     send.disabled = true; send.textContent = t.sending; said.textContent = ''; delete said.dataset.state;
-    const outcome = await report({ api, reason: value, contact: reach.value.trim(), locale, version });
+    const { outcome, ticket } = await report({ api, reason: value, contact: reach.value.trim(), locale, version });
     if (!dialog.isConnected) return;
     send.disabled = false; send.textContent = t.send;
-    if (outcome) { said.dataset.state = 'ok'; said.textContent = outcome === 'full' ? t.sent : t.sentTextOnly; reason.value = ''; toast && toast(said.textContent); return; }
+    if (outcome) {
+      rememberFeedback({ at: new Date().toISOString(), ticket, logs: outcome === 'full', issues: [], game: '' });
+      pane.querySelector('[data-feedback-history]').innerHTML = historyHTML(locale, esc);
+      said.dataset.state = 'ok'; said.textContent = (outcome === 'full' ? t.sent : t.sentTextOnly) + (ticket ? ` · ${feedbackWords(locale).ticket(ticket)}` : ''); reason.value = ''; toast && toast(outcome === 'full' ? t.sent : t.sentTextOnly); return;
+    }
     said.textContent = t.failed; said.dataset.state = 'bad';
   };
   dialog.showModal();

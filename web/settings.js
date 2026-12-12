@@ -11,6 +11,7 @@ import {enhanceSelects} from './select-control.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
 import {mountAdaptComponents} from './adapt-component-settings.js';
+import {mountYuiSetting} from './yui-setting.js';
 import {discoverMessages, mountNovelSourceSettings} from './novel-discover.js';
 let stopPacks=()=>{};
 const categoryStateKey='megulit-settings-open-categories';
@@ -130,7 +131,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
  const form=content.querySelector('#advanced-settings-form');mountSettingsPreview({content,section,values,locale,readerLayout:data.readerLayout,api});
  /* 学习目标 (web/learning-goal.js) follows the two kinds of review; its holder is placed now, so a page switch before the import lands leaves it detached */
  if(section==='study'){const goal=document.createElement('section');goal.className='sc-block';goal.dataset.block='learning-goal';form.after(goal);import('./learning-goal.js').then(m=>m.mountGoalSettings({target:goal,api,esc,toast,locale})).catch(()=>{});}
- if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
+ if(section==='online'){mountAdaptComponents({form,api,locale,toast,failed:text.serviceFailed});mountYuiSetting({form,api,locale,esc,toast});const box=document.createElement('section');box.className='sc-block';box.dataset.block='account';form.before(box);
   renderAccount({target:box,api,locale,esc,toast}).then(()=>{if(block==='account')showBlock(content,block);}).catch(()=>toast(text.serviceFailed));}
  mountPathPickers({form,fields,invoke,locale,toast,macHost:data.macHost});
  const showPage=()=>{form.querySelectorAll('[data-page-panel]').forEach(panel=>panel.hidden=panel.dataset.pagePanel!==activePage);form.querySelectorAll('[data-page]').forEach(button=>button.setAttribute('aria-selected',

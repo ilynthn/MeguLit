@@ -33,7 +33,19 @@ function scrub(text,who=identity()){
  const folder=profile.length>3?profile.split(/[\\/]+/).pop():'';
  for(const name of [who.user,folder,...(who.names||[])].map(v=>String(v||'').trim()).filter(v=>v.length>=2&&!/^(?:user|admin|administrator)$/i.test(v)))
   out=out.replace(new RegExp('(^|[^\\p{L}\\p{N}_])'+escapeRe(name)+'(?=$|[^\\p{L}\\p{N}_])','giu'),'$1<user>');
- return out;
+ return scrubSecrets(out);
+}
+/* 2026-12-12 (Yui feedback rework) QQ numbers and access tokens, for every package and every Yui record: a QQ number only next
+   to the words that name one (QQ / QQ号 / 企鹅 / uin), never a bare number, so pids, codes and timings stay; tokens by their
+   well-known prefixes, after an auth header, or as the value of a token / secret / password / cookie field or URL parameter */
+function scrubSecrets(text){
+ return String(text??'')
+  .replace(/((?:QQ|ＱＱ|企鹅|扣扣)\s*(?:号码?|账号|number|no\.?|id)?\s*[:：=#]?\s*)[1-9]\d{4,11}(?!\d)/gi,'$1<qq>')
+  .replace(/(\buin\s*[=:]\s*)[1-9]\d{4,11}(?!\d)/gi,'$1<qq>')
+  .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,})/g,'<token>')
+  .replace(/(\b(?:authorization|proxy-authorization)\b["']?\s*[:=]\s*["']?(?:bearer|basic|token)?\s*)[A-Za-z0-9._~+/=-]{8,}/gi,'$1<token>')
+  .replace(/(\bbearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi,'$1<token>')
+  .replace(/((?:^|[^A-Za-z0-9])(?:access_token|refresh_token|id_token|token|api[_-]?key|apikey|secret|client_secret|password|passwd|cookie|sig|signature)["']?\s*[:=]\s*["']?)[^\s"'&,;}<>]{6,}/gi,'$1<secret>');
 }
 
 /* ---------- logs ---------- */
@@ -148,7 +160,7 @@ function build(root,db,id,options={}){
    MAX_LINES lines, plus a short library overview, all scrubbed the same way. For a problem with one game the per-game
    package above is sharper; this one is for "something is wrong and I don't know where". */
 const ALL_MAX_FILES=24,ALL_MAX_AGE_MS=7*24*3600*1000;
-function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[]}={}){
+function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[],images=[]}={}){
  const dir=path.join(root,'logs');let names=[];
  try{names=fs.readdirSync(dir).filter(n=>/\.log$/i.test(n)).map(n=>{let st=null;try{st=fs.statSync(path.join(dir,n));}catch{}return st&&st.isFile()?{n,t:st.mtimeMs}:null;}).filter(Boolean).filter(f=>now.getTime()-f.t<=ALL_MAX_AGE_MS).sort((a,b)=>b.t-a.t).slice(0,ALL_MAX_FILES).map(f=>f.n);}catch{}
  const files=[],logInfo={};
@@ -158,9 +170,13 @@ function collectAll(root,db,{version='',now=new Date(),who=identity(),extra=[]}=
  if(marked.length)files.push({name:'sentence-marks.json',kind:'info',data:JSON.stringify({schema:1,games:marked},null,2)});
  /* log-export.cjs: the reader's own description (问题说明.txt), scrubbed like everything else */
  for(const f of extra)files.push({name:String(f.name),kind:'note',data:scrub(f.data,who)});
+ /* 2026-12-12 Yui's fault journal in one standard file (services/yui.cjs packageFile: reasonCode, siteId, stage, rawError for QQ
+    bot), and the screenshots the reader attached in the feedback window (feedbackImages: PNG / JPEG / WebP, checked there) */
+ try{const y=require('./yui.cjs').packageFile(root,{now:now.getTime()});files.push({name:y.name,kind:'info',data:scrub(y.data,who)});}catch{}
+ for(const image of images)files.push({name:'screenshots/'+String(image.name),kind:'image',data:image.data});
  const info={schema:1,yui:require('./yui.cjs').sessions(root),kind:'all',createdAt:now.toISOString(),megulit:{version:String(version||'')},os:osInfo(),games,logs:logInfo};
  files.unshift({name:'info.json',data:scrub(JSON.stringify(info,null,2),who),kind:'info'});
- const readme=['MeguLit diagnostic package (whole app)','','Created: '+now.toISOString(),'',...files.map(f=>`${f.name}  ${f.kind==='log'?'last lines of this log':f.kind==='note'?'what the user wrote about the problem':'MeguLit version, OS and the library'}`),'','Privacy: the Windows user name and profile paths are replaced by placeholders and e-mail addresses are removed.'].join('\n');
+ const readme=['MeguLit diagnostic package (whole app)','','Created: '+now.toISOString(),'',...files.map(f=>`${f.name}  ${f.kind==='log'?'last lines of this log':f.kind==='note'?'what the user wrote about the problem':f.kind==='image'?'a screenshot the user attached':f.name==='yui/faults.json'?'recent failures recorded by Yui (type, stage, reason code, site, scrubbed error)':'MeguLit version, OS and the library'}`),'','Privacy: the Windows user name and profile paths are replaced by placeholders; e-mail addresses, QQ numbers and access tokens are removed.'].join('\n');
  files.push({name:'README.txt',data:scrub(readme,who),kind:'readme'});
  return {files,info};
 }
@@ -168,11 +184,11 @@ function buildAll(root,db,options={}){
  const now=options.now||new Date(),{files,info}=collectAll(root,db,{...options,now}),dir=path.join(root,'data','diagnostics');fs.mkdirSync(dir,{recursive:true});
  const file=path.join(dir,`MeguLit-diag-all-${stamp(now)}.zip`),buffer=zip(files,now),temporary=file+'.tmp';fs.writeFileSync(temporary,buffer);fs.renameSync(temporary,file);
  prune(dir,20);
- return {path:file,name:path.basename(file),bytes:buffer.length,game:{id:'',title:'MeguLit',engine:''},version:info.megulit.version,entries:files.map(f=>({name:f.name,kind:f.kind,bytes:Buffer.byteLength(String(f.data)),preview:f.kind==='info'||f.kind==='note'?String(f.data).slice(0,6000):undefined}))};
+ return {path:file,name:path.basename(file),bytes:buffer.length,game:{id:'',title:'MeguLit',engine:''},version:info.megulit.version,entries:files.map(f=>({name:f.name,kind:f.kind,bytes:Buffer.isBuffer(f.data)?f.data.length:Buffer.byteLength(String(f.data)),preview:f.kind==='info'||f.kind==='note'?String(f.data).slice(0,6000):undefined}))};
 }
 /* keep the newest packages only */
 function prune(dir,keep){try{const zips=fs.readdirSync(dir).filter(n=>/^MeguLit-diag-.*\.zip$/.test(n)).map(n=>({n,t:fs.statSync(path.join(dir,n)).mtimeMs})).sort((a,b)=>b.t-a.t);for(const z of zips.slice(keep))fs.rmSync(path.join(dir,z.n),{force:true});}catch{}}
 /* Only packages MeguLit itself wrote may be revealed or uploaded. */
 function ownPackage(root,file){const dir=path.resolve(root,'data','diagnostics'),resolved=path.resolve(String(file||''));if(path.dirname(resolved).toLowerCase()!==dir.toLowerCase()||!/^MeguLit-diag-.*\.zip$/i.test(path.basename(resolved))||!fs.existsSync(resolved))throw Error('DIAGNOSTICS_NOT_FOUND');return resolved;}
 
-module.exports={ms,build,buildAll,collectAll,collect,scrub,identity,zip,zipEntries,crc32,runWindows,launchEntries,lastLaunch,filterLines,lineTime,ownPackage,hookStreams,LOGS,MAX_LINES};
+module.exports={ms,build,buildAll,collectAll,collect,scrub,scrubSecrets,identity,zip,zipEntries,crc32,runWindows,launchEntries,lastLaunch,filterLines,lineTime,ownPackage,hookStreams,LOGS,MAX_LINES};

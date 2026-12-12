@@ -20,8 +20,9 @@ const api = async (action, params) => {
   switch (action) {
     case 'logs_export_desktop': case 'logs_export_reveal': return window.logService(action, params);
     case 'diagnostics_build_all': return {path: 'diagnostics.zip'};
-    case 'diagnostics_upload': return {state: window.textOnly ? 'failed' : 'uploaded'};
+    case 'diagnostics_upload': return window.textOnly ? {state: 'failed'} : {state: 'uploaded', issueUrl: 'https://github.com/o/r/issues/4321', id: 'abc'};
     case 'feedback_send': return {ok: true};
+    case 'feedback_context': return {game: {id: '7', title: 'サクラノ詩', engine: 'kirikiri'}, games: [{id: '7', title: 'サクラノ詩', engine: 'kirikiri'}, {id: '8', title: '千恋＊万花', engine: 'yuris'}], yui: {enabled: true, choice: 'default', latest: {type: 'game-crashed', at: new Date().toISOString(), reasonCode: 'GAME_PROCESS_EXITED'}}};
     case 'site_updates': return [];
     case 'adaptation_overview': return {games: [{id: '7', title: 'Example', reading: 'no-text', zeroLatency: 'none'}]};
     case 'adapter_probe_status': return {state: 'done', total: 1, done: 1};
@@ -87,8 +88,8 @@ test('feedback actions and manual adaptation in Edge', async t => {
       await open('feedback', locale);
       fs.writeFileSync(file, 'fixture');
       await page.evaluate(() => { document.querySelector('.feedback-text').value = 'example'; });
+      /* the window's own type and text name the problem: no second question */
       await click('[data-export]');
-      await click('[data-ask-go]');
       await page.waitForFunction(() => !document.querySelector('[data-export-reveal]').hidden);
     };
     const readResult = () => page.evaluate(() => document.querySelector('.feedback-export-result span').innerText);
@@ -122,6 +123,8 @@ test('feedback actions and manual adaptation in Edge', async t => {
             window.textOnly = textOnly;
             document.querySelector('.feedback-text').value = 'example';
             await document.querySelector(button).onclick();
+            /* the feedback window shows what will be sent first; the second press sends */
+            if (button === '[data-send]') await document.querySelector(button).onclick();
             await import('./adapter-probe-ui.js');
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             return {message: messages[0], probes: calls.filter(([action]) => action === 'adapter_probe_start')};
@@ -131,6 +134,44 @@ test('feedback actions and manual adaptation in Edge', async t => {
         });
       }
     }
+    await t.test('the window: no Yui checkbox, the game filled in, the hint follows the type, a preview, then the ticket', async () => {
+      await open('feedback');
+      await page.waitForFunction(() => document.querySelector('[data-game]').value === '7');
+      const state = await page.evaluate(async () => {
+        const d = document.querySelector('dialog.fb-sheet');
+        const out = {checkboxes: d.querySelectorAll('input[type=checkbox]').length, yuiText: /Yui/.test(d.querySelector('.fb-body').innerText.replace(d.querySelector('[data-yui-seen]').innerText, '')),
+          game: d.querySelector('[data-game]').selectedOptions[0].textContent, seen: d.querySelector('[data-yui-seen]').hidden ? '' : d.querySelector('[data-yui-seen]').innerText,
+          groups: [...d.querySelectorAll('.fb-group-name')].map(n => n.textContent), icons: d.querySelectorAll('.fb-chip svg').length, chips: d.querySelectorAll('.fb-chip').length,
+          export: d.querySelector('.fb-export').innerText};
+        d.querySelector('[data-issue="choices"]').click();
+        out.hint = d.querySelector('.feedback-text').placeholder;
+        d.querySelector('[data-game]').value = '8';
+        d.querySelector('.feedback-text').value = '第二章的选项没有翻译';
+        await d.querySelector('[data-send]').onclick();
+        out.preview = d.querySelector('[data-step="preview"]').hidden ? '' : d.querySelector('[data-preview]').innerText;
+        out.scrubbed = d.querySelector('.fb-scrubbed').innerText;
+        calls.length = 0;
+        await d.querySelector('[data-send]').onclick();
+        out.ticket = d.querySelector('[data-result-ticket]').innerText;
+        out.upload = calls.find(([action]) => action === 'diagnostics_upload')?.[1];
+        out.history = JSON.parse(localStorage.getItem('megulit.feedbackHistory') || '[]')[0];
+        return out;
+      });
+      assert.equal(state.checkboxes, 0, 'no checkbox of any kind');
+      assert.equal(state.yuiText, false, 'no Yui consent text in the window');
+      assert.equal(state.game, 'サクラノ詩');
+      assert.match(state.seen, /Yui 记下了最近一次故障：游戏闪退（GAME_PROCESS_EXITED）/);
+      assert.deepEqual(state.groups, ['启动和运行', '台词与翻译', '其他']);
+      assert.equal(state.icons, state.chips);
+      assert.match(state.export, /1131267542/);assert.match(state.export, /@lazydoll/);
+      assert.equal(state.hint, '是哪个场景的选项？截一张图会很有帮助');
+      assert.match(state.preview, /选项没翻译/);assert.match(state.preview, /千恋＊万花/);assert.match(state.preview, /第二章的选项没有翻译/);
+      assert.match(state.scrubbed, /QQ 号/);
+      assert.equal(state.ticket, '单号 #4321');
+      assert.equal(state.upload.meta.game.title, '千恋＊万花');
+      assert.match(state.upload.meta.note, /\[Yui\] game-crashed/);
+      assert.equal(state.history.ticket, '#4321');
+    });
     await t.test('the library overview still starts a manual check', async () => {
       await open('library');
       await click('[data-probe="7"]');
