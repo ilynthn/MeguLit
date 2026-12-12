@@ -8,6 +8,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const options=require('../services/engine-options.cjs'),Profiles=require('../core/profiles/index.cjs'),auto=require('../core/auto-profile.cjs');
 const {launch}=require('../services/cardinal/cdp.cjs');
 
+const nscripterVersion='16788a182f59f624f8f8e9ccf8e70acdaee45b25c0885b06434cb29476a492b8';
 const realliveVersion='0075c027058b0c2f68d486e730fb5fe7948f979452518cc13d28b2b860364f9a';
 const yurisVersion='00f499857bd9190de75345880ea4b3ac4c56dbdd6cd924d5b20a1311440fade0';
 const {cs2,legacy}=require('./helpers/message-window-fixtures.cjs');
@@ -96,6 +97,42 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
  assert.deepEqual(await state(game,{name:false,log:true}),{name:false,choice:true,log:true});
  assert.deepEqual(await state(game,{choice:false}),{name:false,choice:false,log:true});
  assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
+});
+
+test('NScripter logsp only on measured builds, independent of the two legacy roles',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'nscripter',executable:path.join(root,'game.exe')};
+ fs.writeFileSync(game.executable,'adjacent build');
+ const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ await options.save(root,game,{log:true});
+ assert.deepEqual(await read(),{text:false,choice:false});
+ const key=nscripterVersion;
+ t.mock.method(auto,'exeKey',async()=>key);
+ assert.deepEqual(await read(),{text:false,choice:false,log:false});
+ const ED=require('../core/engine-draw.cjs'),{HookNative}=require('../core/hook-native.cjs');
+ const profile=()=>Profiles.profileFor({engine:game.engine,exe:game.executable,exeSha256:key,user:options.layer(root,key)});
+ const lines=[];
+ const d=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+ assert.equal(d.active,false);
+ await options.save(root,game,{log:true});
+ assert.deepEqual(await read(),{text:false,choice:false,log:true});
+ d.setProfile(profile());
+ assert.match(lines.at(-1),/ nscripterRoles=4 nscripterHide=1\r\n#table nscripter .*logSprite=301/);
+ const cfg=HookNative.prototype.bridgeProfile.call({profile:profile()});
+ assert.equal(cfg.keepGameDialogue,true);
+ assert.ok(cfg.keepStream.some(re=>new RegExp(re).test('NScripter')));
+ assert.equal(cfg.skipHidden?.some(re=>new RegExp(re).test('NScripter'))===true,false);
+ for(const name of ['MultiByteToWideChar','WideCharToMultiByte','DrawTextExW'])assert.ok(cfg.autoSelectSkip.some(r=>new RegExp(r).test(name)));
+ d.setHiding(false);
+ assert.doesNotMatch(lines.at(-1),/nscripterHide=1/);
+ assert.match(lines.at(-1),/ nscripterRoles=4\r\n/);
+ await options.save(root,game,{text:true,choice:true});
+ d.setProfile(profile());
+ assert.match(lines.at(-1),/ nscripterRoles=7\r\n/);
+ await options.save(root,game,{log:false});
+ assert.deepEqual(await read(),{text:true,choice:true,log:false});
+ d.setProfile(profile());assert.match(lines.at(-1),/ nscripterRoles=3\r\n/);
+ d.stop();
 });
 
 test('YU-RIS plate and SET choices need their own switches, version layout and permission to hide',async t=>{
@@ -362,8 +399,8 @@ test('the detail page shows the engine switches and keeps them after reopening; 
   assert.deepEqual(await page.evaluate(()=>window.state()),[['name',true],['choice',false],['log',false]]);
   assert.equal(await page.evaluate(()=>document.querySelector('.detail-engine-options summary').textContent),'Game settings · Drawn in place');
 
-  const keyOf=auto.exeKey;
-  t.mock.method(auto,'exeKey',(base,file)=>file===games.reallive.executable?Promise.resolve(realliveVersion):file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
+  const keyOf=auto.exeKey;let measuredLog=false;
+  t.mock.method(auto,'exeKey',(base,file)=>measuredLog&&file===games.nscripter.executable?Promise.resolve(nscripterVersion):file===games.reallive.executable?Promise.resolve(realliveVersion):file===games.yuris.executable?Promise.resolve(yurisVersion):keyOf(base,file));
   for(const engine of ['unity','artemis','nscripter','yuris','reallive','yuzu'])for(const [locale,hint,select] of [['zh','随页面滚动','标准文字选项'],['ja','スクロール','標準の選択肢'],['en','scrolls','standard text choices']]){
    await page.evaluate(([id,lang])=>window.mount(id,id,lang),[engine,locale]);await ready();
    await page.waitForFunction(id=>document.querySelector('[data-engine-options]')?.dataset.engineOptions===id,engine);
@@ -387,6 +424,28 @@ test('the detail page shows the engine switches and keeps them after reopening; 
    const copy=rows.at(-1).hint;
    assert.ok(copy.includes(standard?select:engine==='reallive'?({zh:'恢复当前页',ja:'現在のページ',en:'current page'})[locale]:hint),engine+' '+locale+' '+copy);
    if((standard||engine==='yuris'||engine==='reallive')&&locale==='zh')await shot(engine+'-options-after.png');
+  }
+  // Same settings page, build with a scripted logsp layout. Toggle just
+  // that permission and verify the controls survive a locale switch.
+  measuredLog=true;
+  for(const [lang,description] of [['zh','随页面滚动'],['ja','スクロール'],['en','scrolls']]){
+   await page.evaluate(l=>window.mount('nscripter','nscripter',l),lang);await ready();
+   await page.waitForFunction(()=>!!document.querySelector('[data-engine-option="log"]'));
+   await scroll();
+   assert.deepEqual(await page.evaluate(()=>window.state()),[['text',false],['choice',false],['log',lang!=='zh']]);
+   const log=await page.evaluate(()=>{
+    const input=document.querySelector('[data-engine-option="log"]'),row=input.closest('[data-engine-option-row]');
+    const box=input.getBoundingClientRect(),style=getComputedStyle(input);
+    return {hint:row.querySelector('.settings-help').textContent,
+     fits:box.width>0&&box.height>0&&box.left>=row.firstElementChild.getBoundingClientRect().right-1&&box.right<=row.getBoundingClientRect().right+1,
+     clickable:style.visibility==='visible'&&style.pointerEvents!=='none'&&!input.disabled};
+   });
+   assert.ok(log.fits&&log.clickable&&log.hint.includes(description),JSON.stringify(log));
+   if(lang==='zh'){
+    await page.evaluate(()=>document.querySelector('[data-engine-option="log"]').click());
+    await page.waitForFunction(()=>window.state()[2][1]&&!document.querySelector('[data-engine-option="log"]').disabled);
+    await scroll();await shot('nscripter-log-after.png');
+   }
   }
   await page.evaluate(()=>window.mount('advhd','AdvHD / WillPlus','zh'));await ready();
   await page.waitForFunction(()=>document.querySelector('[data-engine-option="text"]'));

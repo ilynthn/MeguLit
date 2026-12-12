@@ -375,6 +375,7 @@ module.exports={
   nscripterText:false, // legacy grant for both the dialogue and standard select menus
   nscripterBody:false,
   nscripterChoice:false,
+  nscripterBacklog:false, // a measured logsp sprite, independent of dialogue and choices
   /* draw.embed / draw.embedTranslation (the game drew MeguLit's ruby and Chinese) are gone: the game never draws MeguLit's text
      (owner 2026-12-10). A diff that still carries them has them dropped by core/profiles/domains.cjs clean() */
   /* 2026-12-08 / 12-10 (owner: 「对话框里不要出现任何游戏原文」, 「游戏永远不画 MeguLit 的字」; Ren'Py, native/MeguLitRenpy.py) while the

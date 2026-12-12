@@ -62,7 +62,8 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 | 名字 | 引擎没有名字框，名字写在正文里（如「【戦人】」或对话的引号前） | 随正文 | — | 不单独处理 |
 | 选项（select / selgosub / selnum） | select 入口：`[esp+4]` 项数、`[esp+16]` 各项字符串的指针数组；它每画一项调一次 cell（`[esp+4]` 字串、`[esp+8]` / `[esp+12]` 指向格子坐标，负数是像素） | 获得选项权限且阅读层在隐藏时（`nscripterHide=1`）：cell 收到的字串换成等长全角空白（select 的命中区按字数算，不变），每一项按格子换算出画布位置后报一行不分引擎的 `ToMe_ENGINE_TEXT engine=nscripter ev=text role=choice id=s<菜单>.<序号> x= y= size= canvas=WxH hidden=1 text=`（#2072，`core/engine-text-rows.cjs`），阅读层经 `hookGlyphExtra placed`（#2065）在原位画。没在隐藏时照报 `hidden=0`，阅读层不画第二遍。菜单含单字节或损坏的标签、超过 16 项或每项 120 字节时不动。单项越出画布时该项交回游戏，高亮重画时复核权限和位置 | select 返回时每一项报 `ev=gone`（入口处把返回地址换成一小段转发） | 见下节 |
 | 选项（csel） | 剧本用文字精灵自己画，每部作品不同 | 未做 | — | 未做 |
-| 回想 | 内置回想界面例程从日志取页。2009-05 构建的样本另用 `getlog` 取记录、`logsp` 自绘翻页 | 正文隐藏不改日志，回想页继续显示原文。两条路径都还缺可见行的坐标和撤销事件 | — | **未做** |
+| 脚本回想 | 2009-05 构建的样本用 `getlog` 取记录、`logsp` 画到精灵。版本表指定 `logSprite` | 只对能完整定位的整页向绘制例程传等格空白副本，原记录不改。阅读层按 `role=log` 逐行画 | 同一精灵重画时先撤销旧行。`vsp` 负责显隐，`csp` 删除单个或全部时撤销 | 见下节 |
+| 内置回想 | `systemcall lookback` 的模态循环 | 保留原字 | — | **未做** |
 
 第一轮实机（12-08）看到海猫的第一段原文漏出：这一段建出了桥里的 `NScripter` 流，桥只等已选中的流，所以没人答它，照常画了。现在由 `nscripterHide` 决定，不再依赖选流（`validation/engine-draw-nscripter-text.test.cjs`「第一段也不画」）。
 
@@ -70,7 +71,7 @@ NScripter（高橋直樹的 nscr.exe，各作品把它改名后随游戏发行�
 
 2009-05 构建在带系统菜单的 640×461 客户区内画 640×480 的画布，下侧裁去菜单高度，文字坐标不缩放。仅当当前窗口有菜单、客户区等宽且高度差符合系统菜单高度（含共享边框）时，上报可见高度，避免阅读层二次缩放。保留其他分辨率和全屏的原始画布。
 
-控制文件（`%TEMP%\MeguLit\draw\<pid>.txt`）第一行带 `nscripterRoles=1`（正文）、`2`（标准选项）或 `3`（两者）才装钩子。旧的 `nscripterText=1` 相当于两者，设置中第一次单独切换时拆分。两个标记混用、重复或非法值都不开。新配置不向旧 DLL 发送总开关，避免只开一项却把两项都留白；可选的 `#table nscripter show=<hex> glyph= ruby= rubyGlyph=`（版本层 `draw.engineTable`）把构建钉死，和签名找到的不一致就不装。日志（hook-diagnostics.log）：
+控制文件（`%TEMP%\MeguLit\draw\<pid>.txt`）第一行的 `nscripterRoles` 按位组合正文 `1`、标准选项 `2`、脚本回想 `4`。旧的 `nscripterText=1` 只相当于正文和标准选项，设置中第一次单独切换时拆分。两个标记混用、重复或非法值都不开。新配置不向旧 DLL 发送总开关，避免只开一项却把两项都留白；可选的 `#table nscripter show=<hex> glyph= ruby= rubyGlyph=`（版本层 `draw.engineTable`）把构建钉死，和签名找到的不一致就不装。日志（hook-diagnostics.log）：
 
 ```
 ToMe_NSCRIPTER found: show=26340 glyph=26ab5 reg=7 ruby=1db00 rubyGlyph=1defe     找到例程（每个 NScripter 游戏一行）
@@ -85,6 +86,12 @@ ToMe_ENGINE_TEXT engine=nscripter ev=gone id=s1.0                               
 ```
 
 选项例程的找法：cell 里「格子 → 像素」那段换算（先 x 后 y，除了五个全局量的地址，两个构建字节相同）定位 cell 和窗口格子的全局量；select 是调用 cell 至少三次、自己以 `ret 10h` 返回的那一个（它没有异常帧，起点取 16 字节对齐的 `sub esp,imm32`）。
+
+### 脚本回想的识别与换行
+
+- `draw.nscripterBacklog` 默认关闭，只有已核对的程序版本和脚本精灵才提供这个选项。精灵编号用十进制，范围为 0 至 999。2009-05 样本用 301。只开回想时，正文流继续读取，游戏保留正文
+- 在 `logsp` 生成精灵的调用处核对坐标、行列数、字体、横排间距与禁则表。按脚本换行和实际列宽分行，避免在行首放句号、行尾放前引号。只接管完整的双字节横排文字。遇到分隔线、控制指令、竖排、越界或不能完整解码的行时将整页留给游戏
+- 收起当前句与绘制回想行分开处理。打开回想时即使某页由游戏自绘，当前句也保持收起。脚本翻页时撤下旧行，返回正文时撤下全部回想字框。撤销隐藏后已经生成的精灵要等下一次原生重画才恢复，此前保留阅读层文字
 
 ## 验证
 

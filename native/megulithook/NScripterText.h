@@ -3,7 +3,7 @@
 // and the line left undrawn at its source when MeguLit asks for it (docs/engine-nscripter-embed.md).
 //
 // Nothing is hooked until this process's control file (%TEMP%\MeguLit\draw\<pid>.txt, core/engine-draw.cjs) says
-// nscripterRoles=1..3 or the legacy nscripterText=1 (off in the kernel). The routines are found by
+// nscripterRoles=1..7 or the legacy nscripterText=1 (off in the kernel). The routines are found by
 // structure (NScripterTextSig.h); a build whose text routine is not found exactly once is left alone.
 //
 // Hooks, once asked for:
@@ -25,6 +25,9 @@
 // Switched off again (key gone, control file gone), the hooks stay and pass everything through.
 #pragma once
 #include "NScripterTextSig.h"
+#ifndef _WIN64
+#include "NScripterLog.h"
+#endif
 namespace NScripterText
 {
 #ifdef _WIN64
@@ -33,7 +36,7 @@ namespace NScripterText
   constexpr size_t MaxPiece = 3000; // the routine copies a piece into 3000 bytes of its own
   inline NScripterTextSig::Found F;
   inline uint32_t Base = 0;
-  inline volatile LONG Started = 0, On = 0, ChoiceOn = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0;
+  inline volatile LONG Started = 0, On = 0, LogRead = 0, ChoiceOn = 0, Hidden = 0, RubyHidden = 0, SourceHide = 0;
   inline long NotDrawn = 0;
   inline DWORD Said = 0;
   inline NScripterTextSig::Choice C;
@@ -95,7 +98,8 @@ namespace NScripterText
   inline void Show(hook_context *s, HookParam *, TextBuffer *buffer, uintptr_t *role)
   {
     InterlockedExchange(&Hidden, 0);
-    if (!InterlockedCompareExchange(&On, 0, 0)) return;
+    const bool body = InterlockedCompareExchange(&On, 0, 0) != 0;
+    if (!body && !InterlockedCompareExchange(&LogRead, 0, 0)) return;
     const uint8_t *piece;
     const size_t n = PieceOf(s, &piece);
     if (!n) return;
@@ -104,8 +108,13 @@ namespace NScripterText
     if (!t || NScripterTextSig::Blank(text, t)) return;
     // the reader is hiding: this piece is not drawn, whatever stream the bridge has selected yet (the first piece of a process makes
     // the stream and is never waited for); a translation the bridge writes back is drawn again (Answer)
-    if (InterlockedCompareExchange(&SourceHide, 0, 0)) { InterlockedExchange(&Hidden, 1); Count((long)(t / 2)); }
-    Position((long)(t / 2));
+    // History on its own still needs a real scenario stream. Only the
+    // dialogue grant may withdraw the glyphs and ask for placement.
+    if (body)
+    {
+      if (InterlockedCompareExchange(&SourceHide, 0, 0)) { InterlockedExchange(&Hidden, 1); Count((long)(t / 2)); }
+      Position((long)(t / 2));
+    }
     buffer->from(std::string((const char *)text, t));
     *role = Engine::ScenarioRole;
   }
@@ -169,6 +178,78 @@ namespace NScripterText
     std::string out(m, '\0');
     if (m) WideCharToMultiByte(CP_UTF8, 0, w.data(), n, &out[0], m, nullptr, nullptr);
     return out;
+  }
+  inline NScripterLog::Sites LogSites = {};
+  // A single grant snapshot avoids pairing the previous page's permission
+  // with a new sprite number. Zero disables observation. Sprites are 0..999.
+  constexpr LONG LogHide = 0x400;
+  inline volatile LONG LogGrant = 0;
+  inline int LogId = -1, LogRows = 0;
+  inline bool LogShown = false;
+  inline NScripterLog::Page LogPage = {};
+  inline void LogVisibility(bool show)
+  {
+    if (LogShown == show) return;
+    LogShown = show;
+    Msg::Log(show ? "ToMe_ENGINE_LOG engine=nscripter ev=open" : "ToMe_ENGINE_LOG engine=nscripter ev=close");
+    for (int i = 0; i < LogRows; i++)
+      Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=show id=b%d.%d value=%d", LogId, i, show ? 1 : 0);
+  }
+  inline void DropLogRows()
+  {
+    for (int i = 0; i < LogRows; i++)
+      Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=gone id=b%d.%d", LogId, i);
+    LogRows = 0;
+  }
+  inline void LogClear(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    if (LogId < 0 || ((int)s->eax != LogId && (int)s->eax != -1)) return;
+    DropLogRows();
+    LogVisibility(false);
+    LogId = -1;
+  }
+  inline void LogShow(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    if (LogId >= 0 && (int)s->esi == LogId) LogVisibility(s->eax != 0);
+  }
+  inline void LogDraw(hook_context *s, HookParam *, TextBuffer *, uintptr_t *)
+  {
+    if (s->stack[0] != LogSites.caller) return;
+    const LONG grant = InterlockedCompareExchange(&LogGrant, 0, 0);
+    const int id = (int)s->stack[2];
+    if (id < 0 || id >= 1000 || (id != LogId && id + 1 != (grant & ~LogHide))) return;
+    // A new page replaces the previous sprite without a csp in between.
+    // Report its lifetime even on pages left entirely to the interpreter.
+    DropLogRows();
+    LogId = id;
+    LogVisibility(true);
+    if (grant != ((id + 1) | LogHide)) return;
+    const auto &p = F.pen;
+    const auto &l = LogSites;
+    const char *text = (const char *)s->stack[1];
+    if (!text || Int(p.tate)) return;
+    const int w = Int(p.canvasW), h = CanvasHeight(w, Int(p.canvasW + 4));
+    NScripterLog::Grid g = {Int(l.x + id * 4), Int(l.y + id * 4), Int(p.pitchX), Int(p.pitchY),
+                                 Int(l.fontW), Int(p.fontH), Int(l.cols), Int(l.lines), w, h};
+    if (*(const uint8_t *)(uintptr_t)l.noWrapRules != 1)
+    {
+      g.noStart = (const char *)(uintptr_t)l.noStart;
+      g.noEnd = (const char *)(uintptr_t)l.noEnd;
+    }
+    if (!NScripterLog::Layout(g, text, (int)strnlen(text, NScripterLog::MaxBytes + 1), LogPage)) return;
+    std::string labels[NScripterLog::MaxRows];
+    for (int i = 0; i < LogPage.count; i++)
+    {
+      const auto &r = LogPage.rows[i];
+      labels[i] = Utf8(text + r.start, r.bytes);
+      if (labels[i].empty()) return;
+    }
+    if (grant != InterlockedCompareExchange(&LogGrant, 0, 0)) return;
+    for (int i = 0; i < LogPage.count; i++)
+      Msg::Log("ToMe_ENGINE_TEXT engine=nscripter ev=text role=log id=b%d.%d x=%d y=%d size=%d canvas=%dx%d hidden=1 text=%s",
+               id, i, g.x, LogPage.rows[i].y, g.pitchX, w, h, labels[i].c_str());
+    LogRows = LogPage.count;
+    s->stack[1] = (uintptr_t)LogPage.blank;
   }
   static void SelectLeave();
   // entry of select(this, count, x, y, texts): [esp] return address, [esp+4] count, [esp+16] the options
@@ -294,9 +375,22 @@ namespace NScripterText
     }
     return true;
   }
+  inline bool InstallLog()
+  {
+    HookParam clear;
+    clear.address = LogSites.clear;
+    clear.type = USING_STRING | NO_CONTEXT;
+    clear.text_fun = LogClear;
+    HookParam visible = clear, draw = clear;
+    visible.address = LogSites.visibility;
+    visible.text_fun = LogShow;
+    draw.address = LogSites.draw;
+    draw.text_fun = LogDraw;
+    return NewHook(clear, "NScripterCsp") && NewHook(visible, "NScripterVsp") && NewHook(draw, "NScripterLogsp");
+  }
   inline DWORD WINAPI Watch(void *)
   {
-    bool installed = false, failed = false, differs = false;
+    bool installed = false, failed = false, differs = false, logInstalled = false, logTried = false;
     for (;;)
     {
       bool on = false, hide = false;
@@ -315,7 +409,17 @@ namespace NScripterText
         failed = !installed;
         Msg::Log(installed ? "ToMe_NSCRIPTER on: show=%x glyph=%x reg=%d ruby=%x rubyGlyph=%x" : "ToMe_NSCRIPTER off: hooks not installed (show=%x glyph=%x reg=%d ruby=%x rubyGlyph=%x)", F.show - Base, F.glyph - Base, F.glyphReg, F.ruby - Base, F.rubyGlyph - Base);
       }
+      const bool observe = want && installed && pin.logSprite >= 0 && LogSites.draw;
+      if (observe && !logTried)
+      {
+        logTried = true;
+        logInstalled = InstallLog();
+        if (!logInstalled) Msg::Log("ToMe_NSCRIPTER logsp off: sprite hooks not installed");
+      }
+      const LONG log = hide && (roles & NScripterTextSig::Backlog) ? LogHide : 0;
+      InterlockedExchange(&LogGrant, observe && logInstalled ? ((pin.logSprite + 1) | log) : 0);
       const bool body = want && installed && (roles & NScripterTextSig::Body);
+      InterlockedExchange(&LogRead, observe && logInstalled && (roles & NScripterTextSig::Backlog));
       InterlockedExchange(&On, body);
       InterlockedExchange(&ChoiceOn, want && installed && (roles & NScripterTextSig::Options));
       InterlockedExchange(&SourceHide, want && installed && hide);
@@ -352,6 +456,7 @@ namespace NScripterText
         }
       if (!nslots) { *why = "no TextOutA import"; return false; }
       if (!NScripterTextSig::Find(windows, count, slots, nslots, &F, why)) return false;
+      LogSites = NScripterLog::Find(windows, count, Base, nt->OptionalHeader.SizeOfImage, F);
       const char *choice = nullptr;
       HasChoice = NScripterTextSig::FindChoice(windows, count, &C, &choice);
       ChoiceWhy = HasChoice ? "" : choice ? choice : "";

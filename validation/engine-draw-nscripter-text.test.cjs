@@ -80,6 +80,18 @@ test('JS 与原生是同一套：指令集、表长、注音例程范围', () =>
  assert.match(read('native/megulithook/selftest/run.cmd'),/run-nscripter\.cmd/);
 });
 
+test('NScripter logsp requires an explicit role and a usable sprite. The old grant never hides the backlog',()=>{
+ const t={"engine":"nscripter","show":"29880","glyph":"2a4b6","ruby":"20e20","rubyGlyph":"2121e","logSprite":301};
+ const cfg=(draw,engineTable=t)=>ED.settings(Profiles.profileFor({engine:'nscripter',official:{draw:{engineTable,...draw}}}));
+ assert.equal(require('../core/profiles/defaults.cjs').draw.nscripterBacklog,false);
+ assert.equal(cfg({nscripterText:true}).nscripterRoles,undefined);
+ assert.equal(cfg({nscripterText:true,nscripterBacklog:true}).nscripterRoles,7);
+ assert.equal(cfg({nscripterBody:true,nscripterBacklog:true}).nscripterRoles,5);
+ assert.equal(cfg({nscripterChoice:true,nscripterBacklog:true}).nscripterRoles,6);
+ for(const patch of [{logSprite:-1},{logSprite:1000},{logSprite:'301'},{glyph:'?'},{show:'26340'},{engine:'other'}])
+  assert.equal(cfg({nscripterBacklog:true},{...t,...patch}).nscripterText,undefined);
+});
+
 function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.push(ED.krkrControlText(cfg,entries));},stop(){this.stops++;}};return t;}
 /* not live-checked in the full app for every build yet: off in the kernel and in the NScripter engine layer; the owner switches it
    on per game (the game's diff: draw.nscripterText) for the live test */
@@ -152,7 +164,10 @@ test('原生：控制文件没要之前不装钩子；只在显示这一段时�
  const answer=src.slice(src.indexOf('inline void Answer('),src.indexOf('// right after `mov r32'));
  const blank=answer.slice(answer.indexOf('if (NScripterTextSig::Blank(buffer.data, buffer.size))'),answer.indexOf('// anything but blanks'));
  assert.match(blank,/InterlockedExchange\(&Hidden, 1\)/);assert.doesNotMatch(blank,/s->stack\[1\]\s*=/,'hiding never rewrites the piece');assert.match(blank,/return;\s*\}\s*$/);
- assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*if \(!InterlockedCompareExchange\(&On, 0, 0\)\) return;/,'every piece starts visible');
+ assert.match(src,/InterlockedExchange\(&Hidden, 0\);\s*const bool body = InterlockedCompareExchange\(&On, 0, 0\) != 0;\s*if \(!body && !InterlockedCompareExchange\(&LogRead, 0, 0\)\) return;/,'every piece starts visible');
+ assert.match(src,/if \(body\)\s*\{\s*if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\)/,'history alone must never suppress a dialogue glyph');
+ assert.match(src,/const bool observe = want && installed && pin\.logSprite >= 0 && LogSites\.draw;\s*if \(observe && !logTried\)[\s\S]*?logInstalled = InstallLog\(\);/);
+ assert.match(read('native/megulithook/build-x86.cmd'),/NScripterLog\.h/);
  /* the ruby routine is shared with the lookback: hidden only when the text routine called it */
  assert.match(src,/from >= F\.show && from < F\.end/);
  assert.match(src,/const bool body = want && installed && \(roles & NScripterTextSig::Body\);/);
@@ -188,7 +203,7 @@ test('笔位进内核：变成阅读层不用校准就能放的画布位置（ns
  assert.match(read('native/HookBridge.cs'),/StartsWith\("ToMe_NSCRIPTER_POS ",StringComparison\.Ordinal\)\)return s\.Length<=200\?new\{type="hookNscripterPos",line=s\}:null;/);
  const rt=read('native/megulithook/NScripterText.h');
  assert.match(rt,/if \(Int\(p\.tate\)\) return;/,'vertical text says nothing');
- assert.match(rt,/Position\(\(long\)\(t \/ 2\)\);\s*buffer->from/,'the place goes out before the text');
+ assert.match(rt,/if \(body\)\s*\{[^]*?Position\(\(long\)\(t \/ 2\)\);\s*\}\s*buffer->from/,'the dialogue grant sends its place before the text');
 });
 
 /* 2026-12-08 live (うみねこのなく頃に（海猫鸣泣之时）EP1, first round): the first piece 「…………また。」 was drawn by the game. It made the
@@ -225,7 +240,8 @@ test('关掉「隐藏游戏原文」：控制文件不带 nscripterHide=1，这�
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'read',showOriginal:false}),false,'read mode');
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'embed',showOriginal:true}),false,'a calibration measures the original');
  assert.equal(HookNative.nscripterHiding({enabled:false,hookHide:true}),false,'not bound / not replacing');
- assert.match(read('core/hook-native.cjs'),/this\.hidingWanted=HookNative\.nscripterHiding\(\{enabled,hookHide:preferences\.hookHide,hookProfile:preferences\.hookProfile,showOriginal\}\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
+ assert.match(read('core/hook-native.cjs'),/this\.hidingWanted=HookNative\.nscripterHiding\(\{enabled,hookHide:preferences\.hookHide,hookProfile:preferences\.hookProfile,showOriginal,rendererReady\}\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
+ assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,rendererReady:false}),false,'no renderer available for this page');
  const t=recorder(),draw=new ED.EngineDraw({profile:nsOn(),transport:t,hiding:HookNative.nscripterHiding({enabled:true,hookHide:false})});
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n'],'the routine draws: no nscripterHide');draw.stop();
  /* native: an answer that is not blanks hands the piece back to the game */

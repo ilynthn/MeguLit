@@ -139,6 +139,7 @@ const settingNames = {
  'draw.nscripterText':'NScripter 正文和标准选项一起接管（旧设置）',
  'draw.nscripterBody':'NScripter 正文在引擎显示处读取、隐藏时不画',
  'draw.nscripterChoice':'NScripter 标准选项由阅读层原位显示',
+ 'draw.nscripterBacklog':'NScripter 回想页由阅读层逐行原位显示',
  "draw.renpyNameHide":"Ren'Py 阅读层原位显示名字牌",
  "draw.renpyChoiceHide":"Ren'Py 阅读层原位显示选项",
  "draw.renpyBacklog":"Ren'Py 阅读层原位显示回想",

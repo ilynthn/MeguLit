@@ -334,7 +334,7 @@ namespace NScripterTextSig
   // On only when the first complete line is "#cfg ..." with the exact token nscripterText=1 once. A "#table nscripter
   // show=<hex rva> glyph= ruby= rubyGlyph=" line (draw.engineTable of the version layer) pins the build: it must be complete
   // and agree with what the signature found, or the hooks stay off. No table = the signature alone.
-  struct Pin { bool has = false; uint32_t show = 0, glyph = 0, ruby = 0, rubyGlyph = 0; };
+  struct Pin { bool has = false; uint32_t show = 0, glyph = 0, ruby = 0, rubyGlyph = 0; int logSprite = -1; };
   inline bool Hex(const char *s, size_t n, uint32_t *v)
   {
     if (!n || n > 8) return false;
@@ -351,7 +351,7 @@ namespace NScripterTextSig
   }
   // Old profiles granted dialogue and select together. Independent permissions
   // use a separate token so an older DLL does not accidentally hide both.
-  enum Role : unsigned { Body = 1, Options = 2 };
+  enum Role : unsigned { Body = 1, Options = 2, Backlog = 4 };
   inline bool Control(const uint8_t *b, size_t n, bool *on, Pin *pin, bool *hide = nullptr, unsigned *roles = nullptr)
   {
     *on = false; *pin = Pin{};
@@ -388,7 +388,7 @@ namespace NScripterTextSig
           else if (u - t >= 15 && !memcmp(text + t, "nscripterRoles=", 15))
           {
             seen++;
-            if (u - t == 16 && text[t + 15] >= '1' && text[t + 15] <= '3') mask = text[t + 15] - '0';
+            if (u - t == 16 && text[t + 15] >= '1' && text[t + 15] <= '7') mask = text[t + 15] - '0';
           }
           else if (u - t >= 14 && !memcmp(text + t, "nscripterHide=", 14)) { hideSeen++; hideCfg = u - t == 15 && text[t + 14] == '1'; }
           t = u;
@@ -410,6 +410,20 @@ namespace NScripterTextSig
             uint32_t v = 0; const size_t k = q - t; const bool hex = Hex(text + q + 1, u - q - 1, &v);
             auto key = [&](const char *name, uint32_t *to, unsigned bit) { if (k == strlen(name) && !memcmp(text + t, name, k)) { if (!hex || (got & bit)) tableBad = true; *to = v; got |= bit; } };
             key("show", &p.show, 1); key("glyph", &p.glyph, 2); key("ruby", &p.ruby, 4); key("rubyGlyph", &p.rubyGlyph, 8);
+            if (k == 9 && !memcmp(text + t, "logSprite", 9))
+            {
+              // Sprite indices in scripts are decimal. All other keys above are RVAs.
+              if (p.logSprite >= 0 || u <= q + 1 || u - q > 4) tableBad = true;
+              else
+              {
+                p.logSprite = 0;
+                for (size_t j = q + 1; j < u; j++)
+                {
+                  if (text[j] < '0' || text[j] > '9') { tableBad = true; break; }
+                  p.logSprite = 10 * p.logSprite + text[j] - '0';
+                }
+              }
+            }
           }
           t = u;
         }
@@ -419,6 +433,7 @@ namespace NScripterTextSig
       a = e + 1;
     }
     if (tables > 1 || tableBad) { *pin = Pin{}; return false; }
+    if ((mask & Backlog) && pin->logSprite < 0) cfg = false;
     *on = cfg;
     if (roles && cfg) *roles = mask;
     if (hide) *hide = cfg && hideSeen == 1 && hideCfg;

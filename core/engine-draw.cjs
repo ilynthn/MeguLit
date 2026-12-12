@@ -26,8 +26,11 @@ function cmvsMessage(profile){if(Profiles.get(profile,'draw.cmvsMessage',false)!
 /* Keep the old wire token for old profiles. A DLL that predates the separate
    grants must not interpret a single grant as permission to hide both. */
 function nscripter(profile){
- if(Profiles.get(profile,'draw.nscripterText',false)===true)return {nscripterText:true};
- const roles=(Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|(Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0);
+ const legacy=Profiles.get(profile,'draw.nscripterText',false)===true;
+ const log=Profiles.get(profile,'draw.nscripterBacklog',false)===true&&Profiles.loadEngine('nscripter').logLayout(profile.draw);
+ if(legacy&&!log)return {nscripterText:true};
+ const roles=(legacy||Profiles.get(profile,'draw.nscripterBody',false)===true?1:0)|
+  (legacy||Profiles.get(profile,'draw.nscripterChoice',false)===true?2:0)|(log?4:0);
  return roles?{nscripterText:true,nscripterRoles:roles}:{};
 }
 /* one key per line: an engine PR adds its own line (and its own line in krkrControlText / active) */
