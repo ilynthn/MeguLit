@@ -19,6 +19,7 @@
 - 修复卷页时注音穿透纸背；Alt+T 只在窗口模式借用输入焦点，全屏时会提示限制
 - 换句时取消过期的本地翻译，重复乱码不再进入译文缓存
 - 修复文字渐变预览里假名变暗和正文跨行渐变
+- 部分 DDSystem、WOLF 3.739 游戏的剧本读得更全，补上漏掉的对白和选项，原文里少混控制码；支持按 Yarn 剧本顺序读台词和选项；修复 WebGAL 原文里负数被截断、颜色和清屏指令混进台词
 
 ## 修复
 - 令牌每日轮换时并发请求不再把设备登出
@@ -49,6 +50,7 @@
 - Furigana no longer shows through the back of a turning page; Alt+T borrows input focus only in windowed mode and explains the full-screen limit
 - Stale local translations are cancelled when the line changes, so repeated garbage no longer enters the translation cache
 - Fixes dimmed kana and cross-line gradients in the text gradient preview
+- Some DDSystem and WOLF 3.739 games read their scripts more completely, recovering missed lines and choices with fewer control codes in the original; Yarn scripts are read in order for lines and choices; fixes WebGAL lines losing negative numbers or picking up color and clear-screen commands
 
 ## Fixes
 - Concurrent requests during the daily token rotation no longer sign the device out
