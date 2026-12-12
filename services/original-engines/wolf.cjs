@@ -165,44 +165,18 @@ function parse(buf,{name}={}){
    const face=structured?/^@(\d+)\r?\n/.exec(source):null;
    const body=source.slice(face?.[0].length||0);
    const {text,ruby:r}=clean(body);
-   if(!text&&(kind==='m'||structured))continue;
-   groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
-   lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
+   if(text||kind==='c'&&!structured){
+    groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
+    lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
+   }
    if(!scene)continue;
    const label=kind==='m'&&/^([^\r\n\\]{1,32})\r?\n(?=[「『])/.exec(body);
-   const display=clean(body.slice(label?.[0]?.length||0),true);
-   const fields={};
-   const controls=/\\(c|f|s|v|cself|self|cstr)\[([^\]]*)\]/gi;
-   const project=i=>display.text.slice(0,i).replace(controls,'').length;
-   const active=new Map(),refs=[],effects=[];
-   let removed=0;
-   const plain=display.text.replace(controls,(op,cmd,arg,i)=>{
-    const start=i-removed;
-    removed+=op.length;
-    if(/^[cf]$/i.test(cmd)){
-     const type=cmd.toLowerCase()==='c'?'palette':'size';
-     if(active.has(type))active.get(type).end=start;
-     active.delete(type);
-     if(/^\d+$/.test(arg)){
-      const span={type,value:arg,start};
-      effects.push(span);active.set(type,span);
-     }
-    }else refs.push({start,end:start,ref:op.slice(1)});
-    return '';
-   });
-   for(const span of active.values())span.end=plain.length;
-   if(effects.length)fields.effects=effects.filter(s=>s.end>s.start);
+   const {text:plain,...fields}=require('./wolf-message.cjs').message(body.slice(label?.[0]?.length||0));
    if(face)fields.face=Number(face[1]);
-   if(refs.length){
-    fields.refs=refs;
-    if(kind==='m'&&(data.common||/commonevent\.dat$/i.test(name)))fields.kind='template';
-   }
-   if(display.ruby.length){
-    fields.ruby=display.ruby;
-    fields.readings=display.readings.map(s=>({...s,start:project(s.start),end:project(s.end)}));
-   }
-   if(kind==='m')scene.message(c.pos,plain,label?.[1]||'',null,fields);
-   else options.push({text:plain,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
+   if(kind==='m'){
+    if(fields.refs&&(!plain||data.common||/commonevent\.dat$/i.test(name)))fields.kind='template';
+    scene.message(c.pos,plain,label?.[1]||'',null,fields);
+   }else if(plain)options.push({text:plain,...fields,target:c.targets.length===texts.length?c.targets[index]:undefined});
   }
   if(options.length)scene?.select(c.pos,options);
  }
@@ -256,6 +230,7 @@ const wolf={
  unsupported,REASONS,
  _internal:{dxaList,dxaRead,lzDecode,scanCommands,clean,isWolf},
 };
+wolf.semanticVersion='wolf-message-2';
 wolf.semanticSources=wolf.sources;
 wolf.semanticScenes=dir=>wolf.scenes(dir).flatMap(s=>parse(s.read(),{name:s.name}).models);
 module.exports=wolf;

@@ -92,11 +92,26 @@ function clean(text,actors=[],fields,plugin){
    }else{
     const type={'!':'wait','.':'shortPause','|':'longPause','^':'noWait','{':'larger','}':'smaller','>':'instant','<':'normal'}[op[1]];
     if(type)(fields.controls??=[]).push({at,type});
+    else plugin?.format?.(op,at,active,fields,plain.length);
    }
   }
   if(fields.effects)fields.effects=fields.effects.filter(s=>s.end>s.start);
  }
  return plain;
+}
+// Both a native MZ name box and a message plugin may have a suffix
+// around a player variable. Never show the suffix alone as the name.
+function messageSpeaker(raw,actors,fields){
+ if(typeof raw!=='string'||!raw)return '';
+ if(!fields)return clean(raw,actors);
+ const info={},text=clean(raw,actors,info);
+ const actor=/^\\N\[(\d+)\]$/i.exec(raw);
+ if(actor)fields.speakerId=actor[1];
+ if(!info.refs?.length)return text;
+ if(info.refs.length===1)fields.speakerRef=info.refs[0].ref;
+ if(text||info.refs.length>1)fields.speakerTemplate={text,refs:info.refs};
+ fields.kind='dialogue';
+ return '';
 }
 // Each Show Choices owns 402 arms at the same indent up to its 404.
 // A branch addresses a command in this page, not a matching label.
@@ -129,21 +144,39 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
   const pos=c.sourceIndex??i;
   plugin?.command(c.code,p);
   if(c.code===101||c.code===401&&(i===0||![101,401].includes(list[i-1]?.code))){
-   const speaker=c.code===101&&typeof p[4]==='string'?clean(p[4],actors):'';const rows=[];let j=i+1;if(c.code===401)j=i;
-   while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
    const fields=scene?{}:undefined;
+   let speaker=c.code===101?messageSpeaker(p[4],actors,fields):'';const rows=[];let j=i+1;if(c.code===401)j=i;
+   while(j<list.length&&list[j]?.code===401){rows.push(String(list[j].parameters?.[0]??''));j++;}
    if(scene&&c.code===101){
     fields.page=true;
     if([0,1,2].includes(p[3]))fields.window={position:['top','middle','bottom'][p[3]]};
-    if(typeof p[4]==='string'&&/^\\N\[(\d+)\]$/i.test(p[4]))fields.speakerId=p[4].slice(3,-1);
-    if(typeof p[4]==='string'&&!speaker&&/^\\[VNP]\[\d+\]$/i.test(p[4]))fields.speakerRef=p[4].slice(1).toUpperCase();
+    if(typeof p[0]==='string'&&p[0]&&Number.isInteger(p[1])&&p[1]>=0)fields.face={file:p[0],index:p[1]};
     plugin?.decorate(fields);
    }
-   i=j-1;const text=clean(rows.join('\n'),actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
+   let raw=rows.join('\n');
+   if(plugin?.nameBox&&c.code===101){
+    const box=plugin.nameBox(raw,fields);
+    raw=box.text;
+    if(box.name&&!p[4])speaker=messageSpeaker(box.name,actors,fields);
+   }
+   i=j-1;const text=clean(raw,actors,fields,plugin);if(text)out.push({kind:'m',text,speaker});
+   // RPG escapes have already been consumed. An escaped name-box marker
+   // (\\n<...>) must survive the shared renderer's literal \n expansion.
+   if(plugin?.nameBox&&text.includes('\\n'))fields.text=text;
    if(!text&&fields?.refs)fields.kind='template';
    scene?.message(pos,text,speaker,null,fields);continue;}
-  if(c.code===105){const rows=[];let j=i+1;while(j<list.length&&list[j]?.code===405){rows.push(String(list[j].parameters?.[0]??''));j++;}i=j-1;const text=clean(rows.join('\n'),actors);if(text)out.push({kind:'s',text});
-   scene?.message(pos,text,'',null,{window:{type:'scroll'}});continue;}
+  if(c.code===105){
+   const rows=[];
+   while(list[i+1]?.code===405)rows.push(String(list[++i].parameters?.[0]??''));
+   const window={type:'scroll'};
+   if(Number.isInteger(p[0]))window.speed=p[0];
+   if(typeof p[1]==='boolean')window.noFast=p[1];
+   const fields=scene?{window}:undefined;
+   const text=clean(rows.join('\n'),actors,fields,plugin);
+   if(text)out.push({kind:'s',text});
+   if(!text&&fields?.refs)fields.kind='template';
+   scene?.message(pos,text,'',null,fields);continue;
+  }
   if(c.code===102&&Array.isArray(p[0])){
    for(const choice of p[0])out.push({kind:'c',text:clean(choice,actors)});
    if(!scene)continue;
@@ -156,8 +189,8 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
     for(const [k,choice] of choices.entries()){
      const {text:label,...fields}=plugin?.menuLabel?plugin.menuLabel(String(choice)):{text:choice};
      if(plugin?.menuLabel)fields.selection=part*10+k;
-     const text=clean(label,actors,fields,plugin);
-     if(text||plugin?.menuLabel)options.push({text,...fields,...(!text&&{role:'branch'}),target:targets.get(index)?.get(k)});
+     const text=clean(plugin?plugin.choice(label,fields):label,actors,fields,plugin);
+     if(text||plugin?.menuLabel||fields.role==='branch')options.push({text,...fields,...(!text&&{role:'branch'}),target:targets.get(index)?.get(k)});
     }
    }
    scene.select(pos,options);
@@ -222,6 +255,6 @@ function eventModels(files,active){
  }
  return models;
 }
-module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-1',
+module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-2',
  semanticSources:dir=>[...rpgmaker.sources(dir),plugins.config(dataDir(dir))].filter(Boolean),
  semanticScenes:dir=>eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)))});

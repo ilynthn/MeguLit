@@ -117,5 +117,16 @@ function patchLines(base,found){const byName=new Map();
 const engine={id:'rgss',hint:'Game.rgss3a / .rgss2a / .rgssad（或 Data\\*.rvdata2）',scenes,archives:()=>[],
  sources:dir=>[...kit.files(dir,{name:/\.rgss(?:ad|2a|3a)$/i}),...kit.files(dir,{name:DATA,subs:['Data','data',''],max:20000})],
  parse,test:n=>SCENE.test(n),patchLines};
+function semanticSources(dir){
+ const file=require('./rgss-message.cjs').loose(dir);
+ const sources=engine.sources(dir);
+ if(file)sources.push(file);
+ return sources;
+}
+function semanticScenes(dir){
+ const files=scenes(dir),ace=f=>/\.rvdata2$/i.test(f.name);
+ const active=files.some(ace)&&require('./rgss-message.cjs').plugins(dir,kit.files(dir,{name:/\.rgss3a$/i}),list,read);
+ return files.flatMap(f=>rpgmaker.eventModels([f],ace(f)?active:null));
+}
 module.exports={engine,list,read,decrypt,marshal,plain,xpLists,parse,step,
- semanticSources:engine.sources,semanticScenes:dir=>rpgmaker.eventModels(scenes(dir))};
+ semanticVersion:'rgss-message-2',semanticSources,semanticScenes};
