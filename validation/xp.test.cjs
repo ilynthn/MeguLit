@@ -387,3 +387,24 @@ test('the old level\'s floor reads the same all-time numbers as the profile, wit
  assert.deepEqual(fast,{characters:all.characters,seconds:all.seconds,words:all.words});
  assert.deepEqual(fast,{characters:28100,seconds:5700,words:2});
 });
+
+/* ---- third review on #2180 ------------------------------------------------------------------------------------------- */
+test('a background first settle cut short and run again ends where one whole run does: the streak keeps counting',t=>{
+ const build=()=>{const f=fresh(t);for(let d=40;d>=1;d--)session(f.db,{at:T0-d*86400,seconds:1200,characters:0});xp.ensure(f.db);return f;};
+ const opts={chunk:5,pause:0},now=T0*1000;
+ const whole=build();assert.equal(xp.settleSnapshot(whole.db,whole.root,now,opts),true);
+ const sum=(db,kind)=>kind?kindSum(db,kind):total(db);
+ /* the same history, cut after the 11th streak day is written (the state comes with the last batch, so it is not there) */
+ const cut=build();
+ cut.db.exec("CREATE TEMP TRIGGER cut AFTER INSERT ON main.learning_xp WHEN (SELECT COUNT(*) FROM main.learning_xp WHERE kind='streak')>=11 BEGIN SELECT RAISE(ABORT,'cut short'); END");
+ assert.throws(()=>xp.settleSnapshot(cut.db,cut.root,now,opts),/cut short/);
+ assert.equal(cut.db.prepare("SELECT COUNT(*) n FROM learning_xp WHERE kind='streak'").get().n,10);
+ assert.equal(cut.db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get(),undefined);
+ cut.db.exec('DROP TRIGGER cut');assert.equal(xp.settleSnapshot(cut.db,cut.root,now,opts),true);
+ assert.equal(sum(cut.db,'streak'),sum(whole.db,'streak'),'the streak bonus');
+ assert.equal(sum(cut.db),sum(whole.db),'the total');
+ /* and later settles go on from the same state */
+ session(whole.db,{at:T0+3600,seconds:1200,characters:0});session(cut.db,{at:T0+3600,seconds:1200,characters:0});
+ xp.settle(whole.db,whole.root,(T0+7200)*1000);xp.settle(cut.db,cut.root,(T0+7200)*1000);
+ assert.equal(sum(cut.db,'streak'),sum(whole.db,'streak'));assert.equal(sum(whole.db,'streak')-2575,Math.min(RULES.streak.max,RULES.streak.base+RULES.streak.perDay*41));
+});

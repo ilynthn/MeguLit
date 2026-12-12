@@ -210,8 +210,11 @@ function settleStreak(db,L,st,now){
  for(const r of db.prepare("SELECT day,SUM(points) n FROM learning_xp WHERE day>=? AND section NOT IN ('read','bonus') GROUP BY day").all(dayOf(Math.max(0,since))))if(r.n>=s.studyXp)qualifies.add(r.day);
  const today=dayOf(now);
  for(const day of [...qualifies].filter(d=>d<=today).sort()){
-  if(L.seen('st:'+day)){continue;}
+  /* days the state has counted already; a day in the ledger but not in the state (a background first settle cut short
+     before its state was written, settleSnapshot) still moves the run on, it is only not given again */
+  if(st.streakLast&&day<=st.streakLast)continue;
   const prev=st.streakLast,next=prev?dayOf(dayStart(prev)+36*3600):'';st.streakRun=prev&&next===day?(st.streakRun||0)+1:1;st.streakLast=day;
+  if(L.seen('st:'+day))continue;
   L.grant({kind:'streak',ref:'st:'+day,want:Math.min(s.max,s.base+s.perDay*st.streakRun),at:Math.min(dayStart(day)+86399,now)});
  }
  st.streakDay=today;
