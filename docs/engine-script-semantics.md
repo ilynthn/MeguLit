@@ -31,7 +31,7 @@
 |AdvHD / WillPlus `advhd`|✓|△|✓|—|△|✓|—|—|△|✓|✓|✓|—|△|△|✓|✓|—|—|WS2 版本 1–3 的 15/14、28 char、0F+02/06/07、%K/P/N、正文和选项注音，LegacyGame.lua 的 Txt01/Name01 夹具，advhd-runtime、advhd/fields.rs。实包缺窗口文件|
 |Ren'Py `renpy`|✓|△|△|△|△|✓|—|✓|✓|✓|✓|✓|△|△|△|✓|✓|—|—|Say、Character、voice、rb/rt、color、b/i/size、w/p、menu、screen，renpy-runtime 和 renpy/mod.rs 单测，布局限可静态解析的窗口|
 |TyranoScript `tyrano`|✓|△|△|✓|△|✓|✓|✓|✓|✓|—|✓|—|△|△|✓|✓|—|✓|chara_new、voconfig、font、ruby、position、p/l/er、glink、stoplog/startlog，tyrano-runtime 与 tyrano.rs 单测，配音归属限自动配音|
-|Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|△|PrintText/Printer、PlayVoice、Add/ClearChoice、ClearBacklog、WaitMode、配音注释、TMP，unity-framework-fields、unity-branch-controls、naninovel-semantic-replay。离线保留 64 位 rid、raw.parts 和嵌套回调，拒绝重复引用|
+|Unity (Naninovel) `naninovel`|✓|△|△|✓|△|△|△|✓|✓|✓|△|△|△|△|△|✓|✓|—|△|PrintText/Printer、PlayVoice、Add/ClearChoice、ClearBacklog、WaitMode、配音注释、TMP。离线保留 64 位 rid、raw.parts、嵌套回调与同打印机 Append，跨 Wait 延续样式。unity-framework-fields、naninovel-template-parity、443 场实包。|
 |Unity (Utage) `utage`|✓|△|✓|✓|△|✓|△|✓|✓|✓|△|△|△|△|△|✓|✓|△|△|Arg1、Voice/WaitSound、PageCtrl、WindowType、Init/Show/HideMessageWindow、Selection、CharaSetting、TMP、hookSourceRead，unity-framework-fields、unity-branch-controls、utage-semantic-replay|
 |RPG Maker MV/MZ `rpgmaker`|✓|△|✓|△|△|✓|—|△|△|✓|△|△|✓|△|△|✓|✓|—|△|101/401、105/405、102/402、C/FS/!、演员/变量、MPP_ChoiceEX、MessagePosition、Lunatlazur_BackLog、MZ PLAY_VOICE、MV SV_PLAY_VOICE、气泡、KRD_Ruby、TKM_ChoiceList、kz_PictureChoices、YEP 名牌、字形和停顿，engine-rpg-plugins、rpg-plugin-fields 和两部实物，配音与气泡仅夹具|
 |RPG Maker VX/XP `rgss`|✓|△|✓|△|△|—|—|△|△|—|△|—|—|△|△|✓|✓|—|—|XP 首行 101 展开、401、102/402，VX Ace 的 Scripts.rvdata2 中 Main 之前注册 YEA-MessageSystem，NC/N5、AF、FZ/FB/FI/FR、W。事件及 rgss-message 压缩和散装夹具|

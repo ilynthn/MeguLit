@@ -91,13 +91,56 @@ function printerVisibility(e,show,id,seconds) {
   e.controls=[{at:0,type:show?'showWindow':'hideWindow',...(t>=0&&{fade:t+'s'})}];
 }
 
+// A slot at either end makes adjacent spaces interior to the displayed
+// line. Render the whole marked string once, then remove just the slots
+// and rebase spans in visible UTF-16 units (including slots inside ruby).
+function formattedSlots(text,slots) {
+  let mark='\ufffc';
+  while (text.includes(mark)) mark+='\uffff';
+  let raw='',pos=0;
+  for (const {start} of slots) {
+    raw+=text.slice(pos,start)+mark;
+    pos=start;
+  }
+  const out=rendered(raw+text.slice(pos)), parts=out.text.split(mark);
+  // A marker swallowed by a tag attribute is not a visible text slot.
+  if (parts.length!==slots.length+1) return rendered(text);
+  out.text=parts.join('');
+  const positions=[];
+  let at=0;
+  out.refs=slots.map(({ref},i)=>{
+    at+=parts[i].length;
+    positions.push(at+i*mark.length);
+    return {start:at,end:at,ref};
+  });
+  function visible(index) {
+    let lo=0,hi=positions.length;
+    while (lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if (positions[mid]<index) lo=mid+1; else hi=mid;
+    }
+    return index-lo*mark.length;
+  }
+  for (const key of ['colors','effects','readings']) if (out[key]) {
+    out[key]=out[key].map(r=>({...r,start:visible(r.start),end:visible(r.end)})).filter(r=>r.end>r.start);
+    if (!out[key].length) delete out[key];
+  }
+  for (const c of out.controls||[]) {
+    if (positions.includes(c.at)) c.beforeRef=true;
+    c.at=visible(c.at);
+  }
+  if (out.readings) out.ruby=out.readings.map(r=>[out.text.slice(r.start,r.end),r.reading]);
+  else delete out.ruby;
+  return out;
+}
+
 // Command arguments can contain the same expression slots as generic lines.
 // A path or a wait mode is opaque until the runtime supplies every value.
 function expressionTemplate(value) {
   if (typeof value!=='string'||!value.includes('{')) return;
   const parsed={};
   inlined(parsed,value,false);
-  if (parsed.refs) return {text:rendered(parsed.text).text,refs:parsed.refs};
+  if (parsed.refs) return {text:parsed.display.text,refs:parsed.refs};
 }
 function setNameplate(e,template) {
   e.speaker=e.speakerRef=e.speakerTemplate=undefined;
@@ -113,7 +156,7 @@ function printParams(e,args) {
   if ('as' in args) {
     const label={};
     inlined(label,args.as,false);
-    if (label.refs) setNameplate(e,{text:rendered(label.text).text,refs:label.refs});
+    if (label.refs) setNameplate(e,{text:label.display.text,refs:label.refs});
     else {
       e.speaker=label.text;
       e.speakerRef=e.speakerTemplate=undefined;
@@ -133,14 +176,18 @@ function printParams(e,args) {
   if (flag(args.nowait)) e.waitInput=false;
 }
 function inlined(e,raw,commands=true) {
-  const controls=[], effects=[], tracks=[];
+  const controls=[], effects=[], tracks=[],slots=[];
   let text='', pos=0, start=0;
+  function offset(end=text.length) {
+    const prefix=text.slice(0,end)+'\ufffc';
+    const refs=slots.filter(slot=>slot.start<=end);
+    return (refs.length?formattedSlots(prefix,refs):rendered(prefix)).text.length-1;
+  }
   // Expressions remain opaque. Never run a scenario function to learn its value.
   const tokens=/\\([\\\[\]{}":])|\[((?:\\.|[^\]\\\n])*)\]|\{((?:[^{}"\\]|\\.|"(?:\\.|[^"\\])*")*)\}/g;
   for (const m of raw.matchAll(tokens)) {
     if (m[1] || (!commands && m[2]!=null)) continue;
     const part=raw.slice(pos,m.index).replace(/\\([\\\[\]{}":])/g,'$1');
-    const offset=()=>rendered(text+'\ufffc').text.length-1;
     if (part) start=text.length;
     text+=part;
     pos=m.index+m[0].length;
@@ -148,9 +195,11 @@ function inlined(e,raw,commands=true) {
       const ref=m[3].trim(), label=/^"((?:\\.|[^"\\])*)"$/.exec(ref);
       if (label) text+=label[1].replace(/\\(["\\])/g,'$1');
       else if (ref) {
-        const at=offset();
-        for (const c of [...controls,...tracks]) if (c.at===at) c.beforeRef=true;
-        (e.refs??=[]).push({ref,start:at,end:at});
+        if (controls.length||tracks.length) {
+          const at=offset();
+          for (const c of [...controls,...tracks]) if (c.at===at) c.beforeRef=true;
+        }
+        slots.push({ref,start:text.length});
       }
       continue;
     }
@@ -169,12 +218,16 @@ function inlined(e,raw,commands=true) {
     } else if (op==='<') {
       printParams(e,args);
       if (args.speed && Number.isFinite(+args.speed)) {
-        const begin=rendered(text.slice(0,start)+'\ufffc').text.length-1, end=offset();
+        const begin=offset(start), end=offset();
         if (end>begin) effects.push({type:'speed',value:args.speed,start:begin,end});
       }
     }
   }
   e.text=text+raw.slice(pos).replace(/\\([\\\[\]{}":])/g,'$1');
+  if (slots.length) {
+    e.display=formattedSlots(e.text,slots);
+    e.refs=e.display.refs;
+  }
   if (controls.length) e.controls=controls;
   if (effects.length) e.effects=effects;
   if (tracks.length) e.tracks=tracks;
@@ -259,4 +312,4 @@ function instruction(e,s,live=false) {
   }
 }
 
-module.exports={instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate};
+module.exports={instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate,formattedSlots};

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-const {add,addGroup,rendered}=require('./semantic-rows.cjs');
-const {stripRichText}=require('../../core/rich-text.cjs');
-const {instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate}=require('./naninovel-commands.cjs');
+const {add,addGroup}=require('./semantic-rows.cjs');
+const {stripRichText,richTextColors}=require('../../core/rich-text.cjs');
+const {instruction,inlined,flag,literal,position,voice,delay,clearChoice,printerVisibility,setNameplate,formattedSlots}=require('./naninovel-commands.cjs');
 const authorPrefix=/^([\p{L}_][\p{L}\p{M}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)?): /u;
 const inlineText=s=>s.replace(/\\([\\\[\]{}":])|\[([^\]\n]*)\]/g,(_,literal,command)=>
  literal??(/^br$/i.test(command.trim())?'\n':''));
@@ -54,6 +54,40 @@ function finish(row,e){
   (row.effects??=[]).push({type:'speed',value:String(e.speed),start:0,end:row.text.length});
 }
 
+// A generic line can compile to Print, Wait, Append, ... with a final
+// Append that only closes a TMP span and waits for input. Keep command
+// positions intact, carrying open spans only across that exact sequence.
+function continuationStyles(events){
+ const open=[];
+ let previous;
+ for(const e of events){
+  const same=previous&&previous.line===e.line&&previous.depth===e.depth&&!e.condition;
+  if(same&&(e.op==='Wait'||e.op==='WaitForInput'))continue;
+  const print=e.kind==='dialogue'||e.kind==='narration';
+  if(!print||e.condition||e.dynamicPrinter||e.display){
+   open.length=0;
+   previous=undefined;
+   continue;
+  }
+  if(!same||!e.append||e.reset||e.printer!==previous.printer)open.length=0;
+  previous=e;
+  const raw=e.text||'';
+  if(open.length)e.text=open.map(t=>t.tag).join('')+raw;
+  if(!raw.includes('<'))continue;
+  let closed=false;
+  const {text}=richTextColors(raw,tag=>{
+   const m=/^<(\/?)(size|color|colour|b|i|u|align|font-weight|pos)(?:=[^<>]+)?\s*>$/i.exec(tag);
+   if(!m)return;
+   const name=m[2].toLowerCase().replace('colour','color');
+   if(m[1]){
+    const i=open.findLastIndex(t=>t.name===name);
+    if(i>=0){open.splice(i,1);closed=true;}
+   }else if(open.length<64)open.push({name,tag});
+  });
+  if(e.append&&closed&&!text.trim()&&!e.speaker&&!e.speakerId)e.formatOnly=true;
+ }
+}
+
 function rows(name,events,live){
  const scene={name,records:[],choices:[]},groups=new Map(),parents=[];
  const windowOf=windows();
@@ -87,6 +121,7 @@ function rows(name,events,live){
   // Retain the choices shown before @clearChoice as a separate group. A
   // targeted clear must not split other handlers' menus.
   if(e.clearChoices)flush(depth,e.handler||'');
+  if(e.formatOnly)kind='system';
   const body=kind==='dialogue'||kind==='narration';
   if(depth!==previousDepth)previous=undefined;
   if(depth!==previousDepth||e.condition)pending=[];
@@ -94,7 +129,7 @@ function rows(name,events,live){
   const fields={};
   if(e.op)fields.command=e.op;
   if(e.langs){fields.langs=e.langs;fields.official=true;}
-  if(e.append){
+  if(e.append&&!e.formatOnly){
    e.speaker=previous?.speaker;
    e.speakerId=previous?.speakerId;
    e.speakerRef=previous?.speakerRef;
@@ -109,7 +144,7 @@ function rows(name,events,live){
   if(e.speakerRef)fields.speakerRef=e.speakerRef;
   if(e.speakerTemplate)fields.speakerTemplate=e.speakerTemplate;
   if(e.selection)fields.selection=e.selection;
-  if(e.refs)fields.refs=e.refs;
+  if(e.display)Object.assign(fields,e.display);
   if(e.track){
    fields.voice=e.track.voice;
    if(e.track.voiceOwner)fields.voiceOwner=e.track.voiceOwner;
@@ -121,7 +156,7 @@ function rows(name,events,live){
    if(body)audio(fields,e,e.controls?.some(c=>c.type==='stopVoice'&&c.at===0)?[]:pending);
    pending=[];
   }
-  windowOf(e,depth,fields,body);
+  windowOf(e,depth,fields,body||e.formatOnly);
   if(typeof e.waitInput==='boolean')fields.pageControl=e.waitInput?'wait':'noWait';
   if(e.target){fields.target=e.target;fields.targetKind='label';}
   if(e.targetTemplate)fields.targetTemplate=e.targetTemplate;
@@ -129,7 +164,7 @@ function rows(name,events,live){
   if(e.setExpression)fields.setExpression=e.setExpression;
   if(flag(e.lock)===true)fields.enabledWhen=false;
   else if(typeof e.lock==='string'&&e.lock&&flag(e.lock)===undefined)fields.enabledWhen='!('+e.lock+')';
-  const row=add(scene,id,kind,text,fields);
+  const row=add(scene,id,kind,e.display?'':text,fields);
   finish(row,e);
   previous=body?row:undefined;
   if(body)lastBody=row.index;
@@ -175,14 +210,15 @@ function playlist(asset,localizations=[],options){
   const refs=[];
   for(const part of parts){
    if(part.expression){
-    const at=body?rendered(text+'\ufffc').text.length-1:text.length;
-    refs.push({ref:part.expression,start:at,end:at});
+    refs.push({ref:part.expression,start:text.length,end:text.length});
    }else if(part.id){
     if(!texts.has(part.id))return;
     text+=texts.get(part.id);
    }else text+=part.text||'';
   }
-  return {text,refs};
+  if(!body)return {text,refs};
+  const display=formattedSlots(text,refs);
+  return {text,display,refs:display.refs};
  }
  function message(p){
   return template(p,true)||{text:text(p),langs:localized(p)};
@@ -229,7 +265,7 @@ function playlist(asset,localizations=[],options){
    }
    const dynamicAuthor=template(d.AuthorId),speakerId=dynamicAuthor?undefined:literal(param(d.AuthorId));
    const label=template(d.AuthorLabel,true);
-   if(label)setNameplate(e,{text:rendered(label.text).text,refs:label.refs});
+   if(label?.refs)setNameplate(e,{text:label.display.text,refs:label.refs});
    else e.speaker=d.AuthorLabel?.hasValue?text(d.AuthorLabel):speakerId;
    const waitInput=flag(param(d.WaitForInput));
    Object.assign(e,{speakerId,voiceIds:voiceIds(d.Text),printer:param(d.PrinterId),dynamicPrinter:!!template(d.PrinterId),waitInput,
@@ -288,6 +324,7 @@ function playlist(asset,localizations=[],options){
   }
  }
  events.sort((a,b)=>a.line-b.line);
+ if(!live)continuationStyles(events);
  return rows(asset.path,events,live);
 }
 
