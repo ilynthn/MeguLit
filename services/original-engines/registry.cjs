@@ -71,7 +71,7 @@ const ENGINES=[
     f.sub('data',/^scenario$/i)&&(f.has(/^tyrano$/i)||f.has(/^index\.html$/i))
     ||f.sub('resources',/^app\.asar$/i)&&(f.peek('resources/app.asar',/data\/scenario|"scenario"/,65536)||f.inspect(tyrano.isTyranoAsar))
     ||f.has(/^package\.nw$/i)&&!f.sub('www',/./)
-    ||f.inspect(dir=>tyrano.legacyExeBundles(dir,f.names).length>0)},
+    ||f.inspect(dir=>tyrano.exeBundles(dir,f.names).length>0)},
  /* E569 engines MeguLit reads but did not recognise (the library showed them as unknown): FAVORITE FVP (<name>.hcb),
     Innocent Grey IGA, Musica PAZ (ぱれっと: scr.dat + sys.dat + st/bg.dat), Bruns (scene/*.bso), HuneX (.hfa),
     Majiro archives under any name */

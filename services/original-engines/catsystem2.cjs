@@ -61,7 +61,7 @@ function kif(file,nameKey=null){const key=file+'|'+stat(file)+'|'+nameKey;if(mem
    if(bf)[off,size]=bf.decrypt((off+i)>>>0,size);
    if(off+size>total)throw Error('CS2_INVALID_KIF');
    const name=encrypted?(nameKey===null?'':decipherName(dir.subarray(p,p+0x40),twister((nameKey+i)>>>0)())):dir.toString('latin1',p,p+0x40).replace(/\0.*$/s,'');
-   list.push({index:i,name,read:()=>{const b=Buffer.alloc(size),f=fs.openSync(file,'r');try{fs.readSync(f,b,0,size,off);}finally{fs.closeSync(f);}if(bf)bf.decryptBuffer(b);return b;}});}}
+   list.push({index:i,name,size,read:()=>{const b=Buffer.alloc(size),f=fs.openSync(file,'r');try{fs.readSync(f,b,0,size,off);}finally{fs.closeSync(f);}if(bf)bf.decryptBuffer(b);return b;}});}}
  finally{fs.closeSync(fd);}
  memo.set(key,list);return list;}
 
