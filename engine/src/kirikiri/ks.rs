@@ -410,9 +410,12 @@ impl<'m> State<'m> {
             if let Some(kind)=control.filter(|_| self.link.is_none() && self.ns.is_none()) {
                 self.controls.push(crate::model::Control {at:text.encode_utf16().count(),kind:kind.into()});
             }
+            // These optional tags can be game-defined macros. In that case let
+            // the macro arm below handle the speaker/colour, even for empty bodies.
+            let builtin = || !self.macros.contains_key(&n);
             match n.as_str() {
-                "current" => self.current=literal("layer").cloned(),
-                "position" => {
+                "current" if builtin() => self.current=literal("layer").cloned(),
+                "position" if builtin() => {
                     let id=if tag.attrs.contains_key("layer") {literal("layer")} else {self.current.as_ref()};
                     if let Some(id)=id {
                         self.windows.insert(id.clone(),crate::model::MessageWindow {
@@ -425,10 +428,10 @@ impl<'m> State<'m> {
                         });
                     } else { self.windows.clear(); }
                 }
-                "voice" | "vo" | "playvoice" => {
+                "voice" | "vo" | "playvoice" if builtin() => {
                     self.voice=literal("storage").or_else(||literal("file")).or_else(||literal("s")).cloned();
                 }
-                "history" => if let Some(v)=tag.attrs.get("output") {self.backlog=v.parse().ok();},
+                "history" if builtin() => if let Some(v)=tag.attrs.get("output") {self.backlog=v.parse().ok();},
                 "l" => {
                     let c = color_at_start.take().flatten();
                     self.push_line(&std::mem::take(&mut text), std::mem::take(&mut ruby), c);
@@ -643,6 +646,31 @@ mod tests {
 
     fn parse(text: &str, macros: &HashMap<String, MacroInfo>) -> Script {
         KsParser { macros }.parse_text("t.ks", text).0
+    }
+
+    #[test]
+    fn game_macros_override_optional_voice_window_and_history_tags() {
+        let mut macros = HashMap::new();
+        collect_macros(
+            "[macro name=voice][hisout txt=\"- 男の声 -\"][endmacro]\n\
+             [macro name=vo][name text=女の声][endmacro]\n\
+             [macro name=playvoice][name text=少年][endmacro]\n\
+             [macro name=current][name text=春][endmacro]\n\
+             [macro name=position][name text=夏][endmacro]\n\
+             [macro name=history][name text=秋][endmacro]",
+            &mut macros,
+        );
+        let script = parse(
+            "[Voice storage=other]「誰だ？」[p][cm]\n[vo]「私」[p][cm]\n\
+             [playvoice]「僕も」[p][cm]\n[current layer=message0]「一」[p][cm]\n\
+             [position left=5]「二」[p][cm]\n[history output=false]「三」[p][cm]",
+            &macros,
+        );
+        let speakers: Vec<_> = script.lines.iter().map(|l| l.speaker.as_deref()).collect();
+        assert_eq!(speakers, ["男の声", "女の声", "少年", "春", "夏", "秋"].map(Some));
+        assert!(script.lines.iter().all(|l| l.voice.is_none() && l.window.is_none() && l.backlog.is_none()));
+        let plain = parse("[voice storage=clip]「誰だ？」[p]", &HashMap::new());
+        assert_eq!(plain.lines[0].voice.as_deref(), Some("clip"));
     }
 
     #[test]

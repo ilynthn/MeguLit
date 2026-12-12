@@ -285,6 +285,30 @@ test('WOLF 3.739 decompresses map and common event blocks and follows 401 arms b
  const header=id=>Buffer.concat([Buffer.from([0x8e]),i32(id),Buffer.alloc(12)]);
  const common=packed('005700004f4c5546430093',Buffer.concat([i32(2),header(0),part,Buffer.from([0x92]),header(1),part]));
  assert.deepEqual(wolf.parse(common).anchors,['e0','e1']);
+ const toSecond=Buffer.concat([i32(1),header(0),command(101,[],['@1\n始まり。']),
+  command(102,[2],['\\s[0]','戻る']),first]);
+ const faces=packed('005700004f4c5546430093',Buffer.concat([toSecond,second]));
+ assert.deepEqual(wolf.parse(faces).lines,['始まり。','戻る']);
+ assert.equal(wolf.parse(faces,{name:'common'}).models[0].choices[0].options[0].target,toSecond.length);
+});
+
+test('WOLF legacy indexes preserve @N and empty choice slots when pairing translations',t=>{
+ const menu=(message,second)=>common([cmd(101,[],['@1\n'+message]),cmd(102,[2],['\\s[0]',second])]);
+ const bytes=menu('おはよう。','戻る'),name='CommonEvent.dat';
+ const scene={name,...wolf.parse(bytes)};
+ assert.deepEqual(scene.lines,['@1\nおはよう。','','戻る']);
+ assert.deepEqual(scene.keys,['e0:m#1','e0:c#1','e0:c#2']);
+ assert.deepEqual(scene.groups,{e0:3});
+ const dir=tmp();
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ fs.writeFileSync(path.join(dir,name),menu('早上好。','返回'));
+ const [paired]=wolf.patchLines([scene],{dirs:[dir]});
+ assert.deepEqual(paired.lines,['@1\n早上好。','','返回']);
+ assert.equal(paired.lines[paired.keys.indexOf('e0:c#2')],'返回');
+ const semantic=wolf.parse(bytes,{name});
+ assert.deepEqual(semantic.lines,['おはよう。','戻る']);
+ assert.equal(semantic.models[0].records[0].face,1);
+ assert.deepEqual(semantic.models[0].choices[0].options.map(o=>o.text),['戻る']);
 });
 
 test('WOLF separates common templates, faces, literal speakers and empty variable choices',()=>{

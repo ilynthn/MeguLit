@@ -146,6 +146,9 @@ function scanCommands(buf,{common,unicode}={}){const out=[];let event=0;
 /* lines: message texts and choices; keys: event:kind#ordinal; groups: message count per event; ruby: game readings. */
 function parse(buf,{name}={}){
  const data=unpack(buf);
+ // Legacy indexes and translated maps share the same ordinals, including
+ // empty option slots. Only new Unicode files and semantic reads split faces.
+ const structured=data.unicode||!!name;
  const cmds=scanCommands(data.buf,data);
  const enc=data?.unicode?'utf-8':codepage(cmds.flatMap(c=>c.strings)),td=new TextDecoder(enc);
  const lines=[],keys=[],ruby=[],groups={},anchors=[],seen={},events=new Map();
@@ -159,10 +162,10 @@ function parse(buf,{name}={}){
   const scene=events.get(g),options=[];
   for(const [index,raw] of texts.entries()){
    const source=td.decode(raw);
-   const face=/^@(\d+)\r?\n/.exec(source);
+   const face=structured?/^@(\d+)\r?\n/.exec(source):null;
    const body=source.slice(face?.[0].length||0);
    const {text,ruby:r}=clean(body);
-   if(!text)continue;
+   if(!text&&(kind==='m'||structured))continue;
    groups[g]++;const k=g+':'+kind;seen[k]=(seen[k]||0)+1;
    lines.push(text);keys.push(k+'#'+seen[k]);ruby.push(r.length?r:null);
    if(!scene)continue;
