@@ -223,6 +223,9 @@ test('PAZ probe distinguishes absent, truncated, unknown scheme, non-Japanese an
  fs.writeFileSync(file,zh);assert.deepEqual(probe(),['PAZ_CHINESE_ONLY','chinese-build']);
  fs.writeFileSync(file,archive(Buffer.from('.message\t1\t\t\tThe train is coming.\n'.repeat(25))));
  assert.deepEqual(probe(),['PAZ_ENGLISH_ONLY','not-japanese']);
+ fs.writeFileSync(file,archive(Buffer.from('.message\t1\t\t\tThe train is coming.\n')));
+ assert.equal(scenes.readable('paz',dir),false);
+ assert.deepEqual(probe(),['PAZ_ENGLISH_ONLY','not-japanese']);
  fs.writeFileSync(file,archive(Buffer.from('invalid script')));assert.deepEqual(probe(),['PAZ_NO_MESSAGES','parse-failed']);
  fs.writeFileSync(file,zh.subarray(0,45));assert.deepEqual(probe(),['PAZ_INVALID_INDEX','parse-failed']);
  const unknown=Buffer.from(zh);unknown.fill(0xaa,36,52);fs.writeFileSync(file,unknown);

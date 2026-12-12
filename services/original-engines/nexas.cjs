@@ -35,7 +35,7 @@ const {stat}=require('./file-key.cjs'),listed=new Map();
 function list(file){const stamp=stat(file),old=listed.get(file);if(old?.stamp===stamp)return old.entries;
  const entries=index(file);listed.set(file,{stamp,entries});return entries;}
 function read(file,e){const b=kit.readAt(file,e.offset,e.size);if(!e.type||(e.type===4||e.type===7)&&e.size===e.unpacked)return b;
- switch(e.type){case 1:return kit.lzss(b,e.unpacked);case 2:return kit.huffman(b,e.unpacked,{order:'msb'});case 3:case 4:return kit.inflate(b);
+ switch(e.type){case 1:return kit.lzss(b,e.unpacked);case 2:return kit.huffman(b,e.unpacked,{order:'msb'});case 3:case 4:return kit.inflate(b,Math.min(64<<20,Math.max(1,e.unpacked)));case 5:return b;
   default:try{const r=kit.unpackAny(b,Math.max(e.unpacked,1));return r&&r.length?r:b;}catch{return b;}}}
 
 /* ---- .bin --------------------------------------------------------------------------------------------------------- */
@@ -68,9 +68,26 @@ function parse(buf){const t=table(buf);if(!t)return {lines:[],anchors:[]};
 
 /* update*.pac sorts after script.pac, so a patched script replaces the original (kit.engine keeps the last one) */
 const archives=dir=>kit.files(dir,{name:/^(script|update\d*)\.pac$/i}).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+function scripts(file){
+ const entries=list(file);if(!entries)return null;
+ // Only try extensionless members in scenario packs. Require the full VER
+ // layout, without feeding media or arbitrary extensionless data to parse().
+ let left=32<<20,attempts=4096;
+ const out=entries.filter(e=>{
+  if(/\.bin$/i.test(e.name))return true;
+  if(path.posix.extname(e.name)||e.size>4<<20||e.unpacked>4<<20||e.unpacked<24||--attempts<0)return false;
+  if((left-=Math.max(e.unpacked,e.size))<0)return false;
+  try{
+   const b=read(file,e);
+   if(b.length!==e.unpacked||!(b.toString('latin1',0,3)==='VER'||b[0]===9&&b.toString('latin1',4,7)==='VER'))return false;
+   return table(b)?.utf8===true;
+  }catch{return false;}
+ });
+ return out.length?out:null;
+}
 function unsupported(dir){
  const packs=archives(dir);
- if(kit.files(dir,{name:/\.bin$/i,subs:['script',''],max:1}).length)return '';
+ if(kit.files(dir,{name:/\.bin$/i,subs:['script'],max:1}).length)return '';
  if(!packs.length){
   const [thumb]=kit.files(dir,{name:/^thumbnail\.pac$/i});
   return thumb&&list(thumb)?'NEXAS_MISSING_SCRIPT':'';
@@ -79,10 +96,10 @@ function unsupported(dir){
  if(!base||!/^PAC[^ K]/.test(kit.head(base,4).toString('latin1')))return '';
  const entries=list(base);
  if(!entries)return 'NEXAS_INVALID_INDEX';
- return packs.some(f=>list(f)?.some(e=>/\.bin$/i.test(e.name)))?'':'NEXAS_NO_BIN';
+ return packs.some(scripts)?'':'NEXAS_NO_BIN';
 }
 const engine=kit.engine({id:'nexas',hint:'script.pac（*.bin）',
- extra:{unsupported},archives:{find:archives,list:f=>{const l=list(f);return l&&l.some(e=>/\.bin$/i.test(e.name))?l:null;},read,entry:/\.bin$/i},
+ extra:{unsupported},archives:{find:archives,list:scripts,read},
  loose:{name:/\.bin$/i,subs:['script']},parse});
 const bridge=require('./rust-reader.cjs');
 function semanticSources(dir,root){return [bridge.executable(root),...engine.sources(dir)];}

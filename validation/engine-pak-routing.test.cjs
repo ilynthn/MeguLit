@@ -50,10 +50,10 @@ function re(files){
 test('RE excludes plain USR settings, media and invalid records, retains the complete control stream',t=>{
  const dir=game(t),file=path.join(dir,'re_chunk_000.pak');
  const usr=t=>Buffer.concat([Buffer.from('USR\0'),Buffer.alloc(12),Buffer.from(t,'utf16le')]);
- const body=usr('今日もあの子に\x06会えるかな。\x1b'),ui=usr('あかるさを変更する\0');
+ const body=usr('今日もあの子に\x06会えるかな。\x1bいいよ。\0'),ui=usr('あかるさを変更する\0');
  fs.writeFileSync(file,re([ui,body,Buffer.concat([Buffer.from('RIFF'),body])]));
- assert.deepEqual(sc.read('re-pak',dir).flatMap(s=>s.lines),['今日もあの子に会えるかな。']);
- assert.deepEqual(sc.ENGINES['re-pak'].scenes(dir).find(s=>s.read().equals(body)).read(),body);
+ assert.deepEqual(sc.read('re-pak',dir).flatMap(s=>s.lines),['今日もあの子に会えるかな。','いいよ。']);
+ assert.ok(sc.ENGINES['re-pak'].scenes(dir).some(s=>s.read().equals(body)));
  fs.writeFileSync(file,re([ui]));assert.equal(sc.readable('re-pak',dir),false);
  fs.writeFileSync(file,re([body]).subarray(0,-3));assert.equal(sc.readable('re-pak',dir),false);
 });

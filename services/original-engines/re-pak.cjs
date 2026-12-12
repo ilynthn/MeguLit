@@ -38,16 +38,16 @@ function userEntries(dir){const files=paks(dir);if(!files.length)return [];const
  out.sort((a,b)=>b.size-a.size||a.hash.localeCompare(b.hash));memo.set(key,out);return out;}
 const TEXT=/[　-ヿ一-鿿！-ﾟ‐-‧×]/;
 function parse(data){if(data.toString('latin1',0,4)!=='USR\0')return {lines:[],anchors:[]};const lines=[];let cur='',message=false;
- const flush=()=>{const s=cur.trim();/* Japanese lines carry hiragana; this also leaves out the package's Chinese and binary noise */if(message&&/[ぁ-ん]{2}/.test(s))lines.push(s);cur='';message=false;};
+ const flush=()=>{const s=cur.trim();/* Japanese lines carry hiragana; this also leaves out the package's Chinese and binary noise */if(/[ぁ-ん]{2}/.test(s))lines.push(s);cur='';};
  for(let i=0;i+1<data.length;i+=2){const c=data.readUInt16LE(i),ch=String.fromCharCode(c);
   if(TEXT.test(ch)){cur+=ch;continue;}
   if(cur&&(c===6||c===8||c===10||(c>=0xe000&&c<=0xf8ff))){if(c!==10)message=true;continue;}
   // Plain NUL-separated strings occur in settings tables as well. Look for
   // the message breaks, pauses or terminators of the story stream.
-  if(c>=0x1b&&c<=0x1d)message=true;
+  if(cur&&c>=0x1b&&c<=0x1d)message=true;
   if(cur)flush();}
  if(cur)flush();
- return {lines:lines.filter(l=>l.length>=2),anchors:[]};}
+ return {lines:message?lines:[],anchors:[]};}
 const engine={
  id:'re-pak',hint:'re_chunk_000.pak',
  scenes(dir){return userEntries(dir).map(e=>({name:e.hash+'.user',read:()=>read(e)}));},

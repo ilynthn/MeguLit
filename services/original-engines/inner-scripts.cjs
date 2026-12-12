@@ -5,7 +5,8 @@ const kit=require('./kit.cjs');
 // Dispatch only script resources, leaving SC3/DRV3 archives to their own readers.
 function accepts(e){
  const n=e.name.replace(/\\/g,'/');
- if(e.size>=16<<20||e.extract>=16<<20||e.stored>=16<<20)return false;
+ if(!n||n.includes('\0')||/(?:^|\/)\.\.(?:\/|$)/.test(n))return false;
+ if(!Number.isSafeInteger(e.size)||e.size<=0||e.size>=16<<20||e.extract>=16<<20||e.stored>=16<<20)return false;
  if(/(?:^|\/)(?:readme|license|credits|help|ui|gui|menu|system|sys|config|settings?|title|options?|fonts?|audio|sound|voice|movies?|images?)(?:[./_-]|$)/i.test(n))return false;
  return /\.(?:ks|rpy|lsb|dtl|was)$/i.test(n)||/\.txt$/i.test(n)&&(!n.includes('/')||/(?:^|\/)(?:scenario|story|dialog(?:ue)?|script|text)s?\//i.test(n));
 }
@@ -27,6 +28,7 @@ function parse(bytes,name){
 function engine({id,hint,name,magic,subs,list,read}){
  const base=kit.engine({id,hint,archives:{name,magic,subs,keepPath:true,read,list(file){
   const entries=list(file)?.filter(accepts);
+  if(entries?.length>4096||entries?.reduce((n,e)=>n+Math.max(e.size||0,e.extract||0,e.stored||0),0)>64<<20)return null;
   return entries?.length?entries:null;
  }},parse:()=>({lines:[],anchors:[]}),overlay:false});
  const scenes=dir=>base.scenes(dir).map(s=>({...s,parse:()=>parse(s.read(),s.name)}));

@@ -75,7 +75,7 @@ const voiceRef=require('./voice-ref.cjs');
 const KANA=/[぀-ヿ]/;
 const messageRows=data=>kit.SJIS.decode(data).split(/\r?\n/).filter(row=>/^\.message[\t ]/.test(row));
 function parse(data){const lines=[],voices=[],rows=messageRows(data);
- if(!rows.some(r=>KANA.test(r))&&(rows.length>=20||rows.some(r=>/[^\x00-\x7f]/.test(r))))return {lines,anchors:[]};
+ if(!rows.some(r=>KANA.test(r))&&(rows.length>=20||rows.some(r=>/[^\x00-\x7f]|[a-z]{2,} [a-z]{2,}/i.test(r.slice(9)))))return {lines,anchors:[]};
  for(const row of rows){
   const separator=/^\.message *\t/.test(row)?'\t':' ',f=row.split(separator);
   const name=f[3]||'',text=f.slice(4).join(separator).replace(/\\#[0-9A-Fa-f]{6}/g,'').replace(/\\n/g,'').replace(/\\[-+*A-Za-z]/g,'').trim();/* \#RRGGBB colour, \n break, \+ etc. */

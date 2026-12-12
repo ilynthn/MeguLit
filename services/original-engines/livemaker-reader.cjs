@@ -18,7 +18,10 @@ function isArchive(file){
 }
 function sources(dir){
  return fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&/\.(lsb|dat|ext|exe)$/i.test(e.name))
-  .map(e=>path.join(dir,e.name)).filter(f=>script(f)||isArchive(f)).sort();
+  .map(e=>path.join(dir,e.name)).filter(f=>{
+   if(script(f))return true;
+   try{return isArchive(f);}catch{return false;}
+  }).sort();
 }
 function parse(bytes){
  const {lines,anchors,blocks}=vf.parse(bytes);

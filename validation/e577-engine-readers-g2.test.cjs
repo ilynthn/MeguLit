@@ -409,3 +409,12 @@ test('NeXAS probe separates missing scenarios, unknown entries and low kana evid
   assert.equal(classify({engines:[{id:'nexas',lines,japaneseLines}],inventory:{archives:[]}}).step,'decode-suspect');
  }
 });
+
+test('NeXAS validates a VER script without a BIN suffix and keeps raw voice and ruby commands',t=>{
+ const dir=tmp(t),body=F.nexasBin(['@vtest01@r明日@あした@も晴れだね。'],{layout:'ver'});
+ F.writeTree(dir,{'Script.pac':F.nexasPac({'opening':body,'voice.ogg':body,'bad':body.subarray(0,-6)},{index:'old',type:0})});
+ assert.equal(scenes.detect(dir),'nexas');
+ assert.deepEqual(scenes.read('nexas',dir).flatMap(s=>s.lines),['明日も晴れだね。']);
+ assert.deepEqual(scenes.ENGINES.nexas.scenes(dir)[0].read(),body);
+ assert.equal(scenes.unsupportedReason(dir),null);
+});

@@ -35,7 +35,7 @@ const ENGINES=[
  /* E582 Entis GLS: .noa archives, or Cotopha images (.csx) left loose */
  {name:'Entis / Cotopha',hook:true,test:f=>f.has(/\.noa$/i)||f.magicAny(/\.csx$/i,'Entis\x1a')},
  {name:'NScripter',hook:true,test:f=>f.has(/^(arc\.nsa|nscript\.dat|00\.txt|0\.txt)$/i)},
- /* LiveMaker 2/3: game.dat (or an .ext beside the exe) is a "vff" archive */
+ /* LiveMaker VF archives may be appended to the executable. */
  {name:'LiveMaker',hook:true,test:f=>f.has(/\.lsb$/i)||f.has(/^live\.dll$/i)||f.probe(/\.(dat|ext|exe)$/i,require('./livemaker-reader.cjs').isArchive)},
  /* E643 Propeller's .mpk (index offset first, XORed names) before MAGES, whose test takes any .mpk (MAGES archives start "MPK\0") */
  {name:'Stuff Script (Propeller)',hook:null,test:f=>f.probe(/\.mpk$/i,p=>{const l=require('./stuff.cjs').list(p);return !!l&&l.some(e=>/\.msc$/i.test(e.name));})||f.sub('msc',/\.msc$/i)},
@@ -131,7 +131,7 @@ const ENGINES=[
  {name:'Seraph',hook:null,test:f=>f.has(/^(archpac|scnpac)\.dat$/i)},
  {name:'ISM',hook:null,test:f=>f.magicAny(/\.isa$/i,'ISM ARCHIVED')},
  /* E610 a game shipped inside an Enigma Virtual Box container (an 'EVB\0' header in a .cpk/.dat/.bin/.pak): only the evbox scan reads it */
- {name:'Enigma Virtual Box',hook:null,generic:true,test:f=>f.magicAny(/\.(cpk|dat|bin|pak)$/i,'EVB\0')},
+ {name:'Enigma Virtual Box',hook:null,generic:true,test:f=>f.magicAny(/\.(cpk|dat|bin|pak|exe)$/i,'EVB\0')||f.magicAny(/\.(cpk|dat|bin|pak)$/i,'EVB ')},
  {name:'GLib2',hook:null,test:f=>f.has(/\.g2$/i)&&f.has(/\.stx$/i)},
  {name:'ExHIBIT',hook:null,test:f=>f.has(/\.rld$/i)||f.sub('dat',/\.rld$/i)||f.sub('rld',/\.rld$/i)},
  {name:'SakanaGL',hook:null,test:f=>f.has(/^sakanagl\.dll$/i)},

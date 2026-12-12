@@ -12,7 +12,11 @@ function scripts(dir){
    if(!story(e.name))continue;
    if(e.encrypted)throw Error('LIGHTVN_ENCRYPTED_SCRIPT');
    if(e.comp>4<<20||e.raw>4<<20||(total+=e.raw)>32<<20||out.length>=4096)throw Error('LIGHTVN_SCRIPT_BUDGET');
-   out.push({name:e.name,read:()=>kit.zipRead(file,e)});
+   out.push({name:e.name,read(){
+    const data=kit.zipRead(file,e);
+    if(data.length!==e.raw)throw Error('LIGHTVN_INVALID_SIZE');
+    return data;
+   }});
   }
  }
  return out;

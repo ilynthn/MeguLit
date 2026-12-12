@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 // Plain Pak v3–7 and legacy locres. Never resolve any path from the index on disk.
-const path=require('node:path'),crypto=require('node:crypto'),kit=require('./kit.cjs');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),kit=require('./kit.cjs');
 const hash=b=>crypto.createHash('sha1').update(b).digest();
 const utf8=new TextDecoder('utf-8',{fatal:true}),utf16=new TextDecoder('utf-16le',{fatal:true});
 function cursor(b){
@@ -25,7 +25,9 @@ function cursor(b){
 }
 function sources(dir){
  const subs=['','Content/Paks','Paks'];
- for(const n of kit.names(dir).slice(0,128)){
+ for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+  if(!entry.isDirectory()||subs.length>=128)continue;
+  const n=entry.name;
   if(!/^(engine|save.*|backup.*|\..*)$/i.test(n))subs.push(path.join(n,'Content','Paks'));
  }
  return kit.files(dir,{name:/\.pak$/i,subs}).filter(f=>kit.tail(f,44).toString('hex',0,4)==='e1126f5a');
