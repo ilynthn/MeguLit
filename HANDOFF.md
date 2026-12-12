@@ -50,6 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 网站文件索引后端、真红小站浏览搜索与下载 | — | t3/website-file-index-download | 12-12 | 在做 |
 | Codex | 网文卷页注音随纸遮挡、全屏阅读层文本框中文组字与焦点归还 | — | t3/reader-ruby-flip-ime-focus | 12-12 | 等 CI #2156 |
 | Codex | CatSystem2、AdvHD 原位显示，Artemis x64 和 PPSSPP 卡死核查 | — | t3/engine-draw-gaps | 12-12 | 在做 |
 | Codex | 修复本地翻译快速换句积压、重复乱码与机翻缓存污染 | — | t3/local-translation-reader-fixes | 12-12 | 等 CI #2155 |
