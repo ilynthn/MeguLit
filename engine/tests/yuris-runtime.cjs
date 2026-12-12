@@ -92,7 +92,8 @@ function erisArchive(fault) {
 
   call('es.CHAR.NAME.MARK.SET',arg(3,lit('「'),21));
   call('es.CHAR.NAME',arg(3,lit('葵'),21),arg(3,lit('？？？'),22));
-  call('es.CHAR.NAME',arg(3,lit('空'),21),arg(3,lit(''),22));
+  call('es.CHAR.NAME',arg(3,lit('空'),21),arg(3,lit(''),22),arg(1,num(55),5));
+  if(fault==='duplicate')call('es.CHAR.NAME',arg(3,lit('空'),21),arg(3,lit(''),22),arg(1,num(56),5));
   label('es.SEL.BTN.SEL.ON');
   set('INT',1,int(9),at('@',1,num(1)));
   set('LET',3,str(10),at('$',90,int(9)));
@@ -114,6 +115,26 @@ function erisArchive(fault) {
     });
   }
   emit('RETURN');finish();
+
+  // CHAR.NAME stores display and PINT5 in parallel; CHAR.NAME.SEARCH
+  // returns either the static display or the string at that slot.
+  label('es.CHAR.NAME');
+  const counter=Buffer.concat([at('@',35,num(0)),num(1),op('-')]);
+  set('LET',3,at('$',23,counter),at('$',2,num(2)));
+  set('LET',1,at('@',24,counter),at('@',1,num(5)));emit('RETURN');
+  label('es.CHAR.NAME.SEARCH');
+  set('STR',3,str(31),at('$',23,int(10)));
+  const field=at('@',fault==='mismatch'?25:24,int(10));
+  branch(Buffer.concat([field,num(0),op('Z')]),()=>set('LET',3,str(31),at('$',74,field)));
+  emit('RETURN',arg(1,int(10)),arg(1,int(11)),arg(3,str(fault==='return'?32:31)));finish();
+
+  const slot=(bank=74,n=55)=>emit('_',arg(3,at('$',bank,num(n))));
+  word('空「詠');slot();word('≪星／ほし≫');emit('_',arg(3,control(2)));word('今');slot();word('。」');emit('RETURNCODE');
+  slot();word('の朝だ。');emit('RETURNCODE');
+  word('葵「');slot();word('だ」');emit('RETURNCODE');
+  word('別の表');slot(75);emit('RETURNCODE');
+  word('未登録');slot(74,56);emit('RETURNCODE');finish();
+
   const ysc=Buffer.concat([header('YSCM',commands.length,16),...commands.map(c=>Buffer.from(c+'\0\0'))]);
   const ysl=Buffer.concat([header('YSLB',labels.length,1036),...labels.flatMap(([name,i,n],key)=>
     [Buffer.from([name.length]),Buffer.from(name),u32(key),u32(i),u32(n)])]);
@@ -141,7 +162,31 @@ async function verifyEris(root) {
   const {read}=require('../../services/script-model.cjs');
   const {scriptFields}=require('../../core/script-line-sync.cjs');
   const dir=erisGame(root),exe=path.join(dir,'demo.exe');
-  const [scene,menu]=read(root,exe,'yuris');
+  const [scene,menu,,dynamicScene]=read(root,exe,'yuris');
+  assert.ok(dynamicScene,'a registered player slot should preserve the whole message');
+  const dynamicRows=dynamicScene.records.filter(r=>r.kind!=='speaker-name');
+  assert.equal(dynamicRows.length,3);
+  const [first,leading,masked]=dynamicRows;
+  const ref='V$74[55]';
+  assert.deepEqual([first.text,first.speakerId,first.speakerRef,first.speaker,first.refs],
+    ['「詠星\n今。」','空',ref,undefined,[{start:2,end:2,ref},{start:5,end:5,ref}]]);
+  assert.equal(scriptFields(first).speaker,'unknown');
+  const {ScriptLineSync}=require('../../core/script-line-sync.cjs');
+  const sync=new ScriptLineSync([dynamicScene]);
+  assert.equal(sync.observe('「詠海星\n今山。」',true),undefined);
+  const filled=sync.observe('「詠海星\n今海。」',true);
+  assert.deepEqual([filled.id,scriptFields(filled).speaker,filled.readings,filled.refs],
+    [first.id,'海',[{start:3,end:4,reading:'ほし'}],[{start:2,end:3,ref},{start:6,end:7,ref}]]);
+  assert.equal(scriptFields(first).speaker,'unknown','the archived slot is unchanged');
+  assert.deepEqual([leading.id,leading.refs,sync.observe('青 葉の朝だ。',true)?.text],
+    ['yst00005.ybn#8',[{start:0,end:0,ref}],'青 葉の朝だ。']);
+  assert.equal(masked.speakerRef,undefined);
+  assert.equal(scriptFields(sync.observe('「海だ」',true)).speaker,'？？？');
+  for(const fault of ['mismatch','duplicate','return']){
+    const bad=read(root,path.join(erisGame(root,fault),'demo.exe'),'yuris');
+    assert(!bad.some(s=>s.name==='yst00005.ybn'),fault);
+    assert.equal(bad[0].records.at(-1).speakerRef,undefined);
+  }
   const [name,line,body,dynamic]=scene.records;
   assert.deepEqual([name.text,line.speaker,line.speakerId],['？？？','？？？','葵']);
   assert.equal(scriptFields(line).hiddenName,true);
@@ -151,7 +196,8 @@ async function verifyEris(root) {
     ['narration','春\n夏秋冬',undefined,[{voice:'left',channel:1},{voice:'right',channel:2}],
       [{at:1,type:'break'},{at:3,type:'wait'},{at:4,type:'page'},{at:4,type:'clear'}]]);
   assert.equal(scene.records.length,4,'an unresolved _ expression is not a partial line');
-  assert.deepEqual([dynamic.speakerId,dynamic.speaker,dynamic.text],['空',undefined,'「夜」']);
+  assert.deepEqual([dynamic.speakerId,dynamic.speakerRef,dynamic.speaker,dynamic.text],['空',ref,undefined,'「夜」']);
+  assert.equal(scriptFields(dynamic).speaker,'unknown','earlier observations cannot fill a different line');
   assert.deepEqual(menu.choices[0].options,[
     {text:'北',target:'North',targetKind:'label'},{text:'南',target:'South',targetKind:'label'}
   ]);
@@ -167,6 +213,7 @@ async function verifyEris(root) {
   const hit=live.scriptSync.observe('葵「海だ」');
   assert.deepEqual([hit.speaker,hit.voice,hit.id],['葵','spoken','yst00000.ybn#3']);
   assert.equal(live.scriptSync.observe('春\n夏秋冬'),undefined);
+  assert.equal(live.scriptSync.observe('青葉の朝だ。',true),undefined);
 }
 
 // OZMAFIA!!, Japanese update1, yst00108.ybn SHA-256

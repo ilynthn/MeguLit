@@ -103,12 +103,26 @@ pub struct VoiceTrack {
     pub voice_owner: Option<String>,
 }
 
+/// A substitution in the final text, measured in UTF-16 code units. The
+/// range stays empty until the reader observes its value in this utterance.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct TextRef {
+    pub start: usize,
+    pub end: usize,
+    #[serde(rename = "ref")]
+    pub reference: String,
+}
+
 /// One shown line. `id` is stable for a given release: `<script>#<index>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Line {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<TextRef>,
     #[serde(rename="speakerId",skip_serializing_if = "Option::is_none")]
     pub speaker_id: Option<String>,
+    #[serde(rename="speakerRef",skip_serializing_if = "Option::is_none")]
+    pub speaker_ref: Option<String>,
     #[serde(rename="voiceOwner",skip_serializing_if = "Option::is_none")]
     pub voice_owner: Option<String>,
     #[serde(rename = "voiceTracks", skip_serializing_if = "Vec::is_empty")]

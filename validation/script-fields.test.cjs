@@ -244,3 +244,25 @@ test('the live hook keeps its existing display line while conflicting script-onl
  assert.equal(line.hookScriptFields?.read,false);
  assert.equal(line.hookScriptFields?.kind,'narration');
 });
+
+test('repeated dynamic dialogue keeps shared substitutions but never assigns an ambiguous clip',()=>{
+ const row=(index,voice,text='「、行こう」')=>({index,id:'r'+index,kind:'dialogue',text,voice,
+  speakerRef:'player',refs:[{start:1,end:1,ref:'player'}]});
+ const sync=new ScriptLineSync([{records:[row(0,'a'),row(1,'b'),row(2,'c','「」')]}]);
+ const hit=sync.observe('「春、行こう」',true);
+ assert.equal(hit?.voice,'a');
+ const fields=scriptFields(hit,undefined,sync);
+ assert.deepEqual([fields.speaker,fields.refs[0].value,fields.id,fields.voice],['春','春','unknown','unknown']);
+ const single=new ScriptLineSync([{records:[row(0,'exact'),row(1,'wildcard','「」')]}]);
+ assert.equal(scriptFields(single.observe('「春、行こう」',true),undefined,single).voice,'exact');
+});
+
+test('a partly observed composite nameplate is never reduced to the first slot',()=>{
+ const target={kind:'dialogue',index:0,text:'が来た。',refs:[{start:0,end:0,ref:'first'}],
+  speakerRef:'first',speakerTemplate:{text:'・',refs:[{start:0,end:0,ref:'first'},{start:1,end:1,ref:'second'}]}};
+ const sync=new ScriptLineSync([{records:[target]}]);
+ const hit=sync.observe('春が来た。');
+ const projected=scriptFields?.(hit)??hit;
+ assert.equal(projected?.speaker,'unknown');
+ assert.equal(projected.refs[0].value,'春');
+});

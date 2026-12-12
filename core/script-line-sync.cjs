@@ -66,6 +66,9 @@ function conditional(row) {
   };
 }
 
+const fixedLength = row => key(row.text).length -
+  row.refs.reduce((n,r) => n + key(row.text.slice(r.start,r.end)).length, 0);
+
 // Match bounded substitutions between fixed literals. Do not backtrack across
 // possible names or treat an all-variable message as a match for arbitrary UI.
 function referenced(row) {
@@ -138,7 +141,7 @@ class ScriptLineSync {
         if (row.kind !== 'comment' && row.branches?.length) this.conditionals.push({match:conditional(row),position:start+row.index});
         if (row.refs?.length) {
           if (isBody(row) || row.kind==='template') {
-            const literals = key(row.text).length - row.refs.reduce((n,r) => n + key(row.text.slice(r.start,r.end)).length, 0);
+            const literals = fixedLength(row);
             this.conditionals.push({match:referenced(row),position:start+row.index,literals});
           }
           continue;
@@ -240,7 +243,11 @@ class ScriptLineSync {
         if (!adjacent && !branch) break;
         let match;
         if (other.refs?.length) {
-          if (branch) match = referenced(other)(observed,row.text);
+          // Adjacent substitutions can hide a repeat even when their
+          // expanded text is absent from the script. A broader wildcard
+          // already lost to the more specific match in find().
+          if (branch || row.refs?.length && fixedLength(other) === fixedLength(row))
+            match = referenced(other)(observed,row.text);
         } else if (key(other.text) === observed) match = other;
         if (match) yield match;
         else if (branch) adjacent = false;
@@ -326,7 +333,7 @@ function scriptFields(row,gameRead,sync) {
   if (row.refs?.length) {
     fields.refs = row.refs.map(r => r.end > r.start ? {...r,value:row.text.slice(r.start,r.end)} : r);
     const observed = row.speakerRef && fields.refs.find(r => r.ref === row.speakerRef && r.value);
-    if (!row.speaker && observed) fields.speaker = observed.value;
+    if (!row.speaker && !row.speakerTemplate && observed) fields.speaker = observed.value;
     // Composite nameplates can contain literal suffixes and repeated slots.
     // Only resolve them from the very same line, never from a previous save.
     if (!row.speaker && row.speakerTemplate) {

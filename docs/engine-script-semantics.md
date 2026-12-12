@@ -40,7 +40,7 @@
 |FVP (FAVORITE) `fvp`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|△|✓|✓|✓|—|△|HCB 姓名板的 3/5 参数、TextPrint/Size/Pos/Buff/Color/Function、HistorySet，fvp-runtime、8,001 句实包，扩展字段限离线读取|
 |CMVS (Purple Software) `cmvs`|✓|△|✓|—|△|✓|—|✓|—|✓|△|✓|—|✓|△|✓|✓|—|✓|PS2A 的 2152 文本窗、2153 等待、2136 历史、2212/2217 按钮与调用点 403 分派，cmvs-runtime 和 ハピメア（幸福噩梦）体验版。固定 215d/2143/2146/214f 矩形、字号、色与光标只验证夹具，PSS0 限原有名文声|
 |Entis / Cotopha `entis`|✓|△|✓|—|△|✓|—|—|—|✓|—|—|—|△|—|✓|—|—|—|Cotopha 的 Load、Call/ExCall、Talk/Mess、SceneTitle、WaitKey、ClearScreen、AddSelect/Select 和反斜线 r 注音，e581-engine-readers-c、engine-s1-textops。选择值未当作地址|
-|YU-RIS `yuris`|✓|△|△|✓|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|YSTB 按 YSCM、WORD、RETURNCODE、es.CHAR.NAME 和标记表拆名，es.SND 和 es.SEL.SET 核验通道与按钮，yuris-runtime，OZMAFIA!!（OZMAFIA!!）1,218 个目标。0.5xx 的 VO、TXSG、SEL.GO 见 yuris-text-scenario。PSTR2 空时不拿身份槽替代显示名|
+|YU-RIS `yuris`|✓|△|△|✓|△|✓|—|—|—|✓|—|—|—|△|—|✓|△|—|—|YSTB 的 YSCM、WORD、RETURNCODE、es.CHAR.NAME 及 SEARCH 验证动态姓名表和返回槽，es.SND、es.SEL.SET 验证声道与按钮。yuris-runtime 及 OZMAFIA!!（OZMAFIA!!）3,461 处姓名引用、1,218 个选项目标。0.5xx 的 VO、TXSG、SEL.GO 见 yuris-text-scenario|
 |`malie`|✓|△|✓|—|△|✓|—|✓|—|✓|△|—|—|✓|✓|✓|✓|—|—|EXEC 的 MALIE_NAME、07 06/08、msgframe、message color、_ms_out/pause/page/clear、FrameLayer_SendMessage 与 System_GetResult 分派。malie-runtime 及同摘要的 EXEC 实物。多轨和受损分派只验证夹具|
 |`qlie`|✓|△|✓|—|△|✓|✓|△|△|✓|△|✓|—|△|△|✓|—|—|—|qlie-runtime 及 3 份 .s 摘录。^voicedir、三元组、％voice、rb/n、^select，gvar msg + scp/ts/o/p 给出窗口和文本区，pc/s/c 限等宽字号及通道无歧义色，^savetext 单列 UI|
 |`nexas`|✓|△|✓|✓|△|✓|✓|—|—|✓|—|—|—|△|—|✓|—|—|△|nexas-runtime 实物片段和双段夹具。4006f/10071、@v/r/n/h/k/t、30066/40067，1A9/1AA 内部键与显示名，1AB 同文历史、5D/5E、56，选择值不充当目标|

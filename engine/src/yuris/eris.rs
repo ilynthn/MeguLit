@@ -84,6 +84,7 @@ impl<'a> Command<'a> {
 pub(super) struct Eris {
     pub live:bool,
     pub names:HashMap<String,Option<String>>,
+    pub slots:super::names::NameSlots,
     pub marks:HashSet<char>,
     pub inline:HashMap<Vec<u8>,char>,
     pub labels:HashSet<String>,
@@ -104,6 +105,7 @@ impl Eris {
             } else if cmd.calls("es.CHAR.NAME") {
                 let Some(key)=cmd.arg(21).and_then(Arg::literal).filter(|k|!k.is_empty()) else {continue};
                 let shown=cmd.arg(22).and_then(Arg::literal).filter(|s|!s.is_empty()).map(|s|s.into_owned());
+                self.slots.declare(&key,cmd);
                 self.names.entry(key.into_owned())
                     .and_modify(|old|if *old!=shown {*old=None;}).or_insert(shown);
             }
@@ -115,6 +117,8 @@ impl Eris {
         let Some(end)=code.iter().position(|c|c.name=="RETURN") else {return};
         let body=&code[..end];
         match name {
+            "ES.CHAR.NAME"=>self.slots.register(body),
+            "ES.CHAR.NAME.SEARCH"=>self.slots.search(start,&code[..=end]),
             "ES.TX.CRPREPLACE"=>self.replacements(body),
             "ES.SEL.BTN.SEL.ON"=>self.button(body),
             "ES.SND"=>self.channels=channel_map(body,start).is_some(),

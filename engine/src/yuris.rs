@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! YSTB compiled instructions, identified by this release's YSCM command table.
 mod eris;
+mod names;
 mod selection;
 use eris::{Eris,Header};
 use std::collections::{HashMap,HashSet};
-use crate::model::{Choice, ChoiceOption, Control, Kind, Line, RubySpan, Script, VoiceTrack};
+use crate::model::{Choice, ChoiceOption, Control, Kind, Line, RubySpan, Script, TextRef, VoiceTrack};
 use encoding_rs::SHIFT_JIS;
 use std::borrow::Cow;
 use std::io::BufRead;
@@ -84,6 +85,7 @@ struct Message {
     voice: Option<String>,
     tracks:Vec<VoiceTrack>,
     cues:Vec<(usize,char)>,
+    slots:Vec<(usize,String)>,
 }
 
 // Both bracket styles are stripped by Yuris6Clean before it sends the source
@@ -123,8 +125,13 @@ fn displayed(mut source: &str) -> Line {
 impl Message {
     fn finish(self, script:&mut Script, eris:&Eris) {
         let Some(at)=self.at else {return};
-        let shown=self.text.trim();
-        if self.dynamic || shown.is_empty() {return;}
+        if self.dynamic || self.text.trim().is_empty() {return;}
+        // Whitespace next to an unresolved edge slot belongs to the line.
+        let start=self.text.len()-self.text.trim_start().len();
+        let end=self.text.trim_end().len();
+        let start=self.slots.first().map_or(start,|(pos,_)|start.min(*pos));
+        let end=self.slots.last().map_or(end,|(pos,_)|end.max(*pos));
+        let shown=&self.text[start..end];
         // Preserve the established hook spelling. Offline, ERIS can explicitly
         // register both the script name and the name drawn on the name plate.
         let quote=shown.find('「').filter(|_|shown.ends_with('」'));
@@ -146,6 +153,9 @@ impl Message {
             // Keep the internal key without inventing a displayed name.
             speaker_id.as_ref().and_then(|id|eris.names.get(id)?.clone())
         } else {legacy.map(|(_,name)|name)};
+        let speaker_ref=if speaker.is_none() {
+            speaker_id.as_deref().and_then(|key|eris.slots.speaker(key))
+        } else {None};
         let body=&shown[offset..];
         let mut row=displayed(body);
         let kind=if offset!=0 || quote==Some(0) {Kind::Dialogue} else {Kind::Narration};
@@ -153,7 +163,16 @@ impl Message {
             let alias=format!("{key}{}",row.text);
             if !row.aliases.contains(&alias) {row.aliases.push(alias);}
         }
-        let prefix=self.text.len()-self.text.trim_start().len()+offset;
+        let prefix=start+offset;
+        for (at,reference) in self.slots {
+            // A name inside ruby markup, a non-literal speaker or an
+            // ambiguous control boundary cannot be re-projected safely.
+            if at<prefix || at>end || self.cues.iter().any(|(pos,_)|*pos==at) {return;}
+            let before=&body[..at-prefix];
+            if before.rfind(['≪','＜'])>before.rfind(['≫','＞']) {return;}
+            let p=displayed(before).text.encode_utf16().count();
+            row.refs.push(TextRef {start:p,end:p,reference});
+        }
         for (pos,code) in self.cues {
             let end=pos.saturating_sub(prefix).min(body.len());
             let index=displayed(&body[..end]).text.encode_utf16().count();
@@ -162,7 +181,7 @@ impl Message {
         }
         script.lines.push(Line {
             id:format!("{}#{at}",script.name),index:script.lines.len() as u32,
-            kind:Some(kind),speaker,speaker_id,voice:self.voice,voice_tracks:self.tracks,..row
+            kind:Some(kind),speaker,speaker_id,speaker_ref,voice:self.voice,voice_tracks:self.tracks,..row
         });
     }
 
@@ -185,7 +204,7 @@ impl Message {
         self.voice=match self.tracks.as_slice() {[one]=>Some(one.voice.clone()),_=>None};
     }
 
-    fn expression(&mut self,args:&[Arg],eris:&Eris) {
+    fn expression(&mut self,args:&[Arg],eris:&Eris,at:usize) {
         let code=match args {
             [a] if a.kind==3 && !eris.live=>eris.inline.get(a.data),
             _=>None,
@@ -193,7 +212,18 @@ impl Message {
         match code {
             Some('R')=>self.text.push('\n'),
             Some(&c @ ('C'|'P'))=>self.cues.push((self.text.len(),c)),
-            _=>self.dynamic=true,
+            _=>{
+                if let [a]=args {
+                    if !eris.live && a.kind==3 && a.id==0 {
+                        if let Some(reference)=eris.slots.body(a) {
+                            self.at.get_or_insert(at);
+                            self.slots.push((self.text.len(),reference));
+                            return;
+                        }
+                    }
+                }
+                self.dynamic=true;
+            }
         }
     }
 }
@@ -238,7 +268,7 @@ fn scene(name:String,code:&[Command],eris:&Eris)->Option<Script> {
                 }
                 message.dynamic=true;
             }
-            "_"=>message.expression(&cmd.args,eris),
+            "_"=>message.expression(&cmd.args,eris,at),
             "RETURNCODE"=>std::mem::take(&mut message).finish(&mut script,eris),
             "GOSUB" if cmd.calls("es.SND")=>message.sound(cmd,eris),
             "GOSUB" if cmd.calls("es.SEL.SET")=>selection(code,at,&mut script,eris),
@@ -289,7 +319,7 @@ pub fn parse(mut input:impl BufRead)->Result<Vec<Script>,Box<dyn std::error::Err
         let key=label.label.to_ascii_uppercase();
         if ambiguous.contains(&key) || !lengths.get(&label.script).is_some_and(|&n|label.index<n) {continue;}
         eris.labels.insert(label.label);
-        if matches!(key.as_str(),"ES.TX.CRPREPLACE"|"ES.SEL.BTN.SEL.ON"|"ES.SND") {
+        if matches!(key.as_str(),"ES.CHAR.NAME"|"ES.CHAR.NAME.SEARCH"|"ES.TX.CRPREPLACE"|"ES.SEL.BTN.SEL.ON"|"ES.SND") {
             locations.entry(label.script).or_default().push((key,label.index));
         }
     }
