@@ -36,9 +36,11 @@ const webUi=splitGrant('webUiHide',['webNameHide','webChoiceHide']);
 const webOptions=log=>[['name',webUi('webNameHide')],['choice',webUi('webChoiceHide')],['log',flag(log)]];
 const renpyRole=splitGrant('embedAll',['renpyNameHide','renpyChoiceHide','renpyBacklog']);
 const nscripterRole=splitGrant('nscripterText',['nscripterBody','nscripterChoice']);
+const yuris=Profiles.loadEngine('yuris');
 const ENGINES={
  kirikiri:[['name',flag('hideNames')],['choice',flag('krkrLinkHide')],['log',flag('krkrBacklog')]],
- yuris:[['text',flag('yurisMessage')],['log',flag('yurisBacklog'),Profiles.loadEngine('yuris').logLayout]],
+ yuris:[['text',flag('yurisMessage')],['name',flag('yurisName'),yuris.nameLayout],
+  ['choice',flag('yurisChoice'),yuris.choiceLayout],['log',flag('yurisBacklog'),yuris.logLayout]],
  cmvs:[['name',flag('cmvsMessage')]],
  softpal:[['name',flag('softpalMessage')]],
  majiro:[['text',flag('majiroMessage')]],

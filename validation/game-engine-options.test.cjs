@@ -51,6 +51,45 @@ test('KAG log and Artemis auto roles can be toggled separately without granting 
  assert.deepEqual(await state(games.kirikiri,{log:true}),{name:false,choice:false,log:true});
 });
 
+test('YU-RIS plate and SET choices need their own switches, version layout and permission to hide',async t=>{
+ const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const game={engine:'yuris',executable:path.join(root,'game.exe')};
+ fs.writeFileSync(game.executable,'another build');
+ const read=async()=>Object.fromEntries((await options.read(root,game)).options.map(o=>[o.id,o.on]));
+ assert.deepEqual(await read(),{text:false});
+ t.mock.method(auto,'exeKey',async()=>yurisVersion);
+ assert.deepEqual(await read(),{text:false,name:false,choice:false,log:false});
+ const ED=require('../core/engine-draw.cjs'),names=require('../core/name-plate.cjs'),{HookNative}=require('../core/hook-native.cjs');
+ const profile=()=>Profiles.profileFor({engine:'yuris',exeSha256:yurisVersion,user:options.layer(root,yurisVersion)});
+ const lines=[],ed=new ED.EngineDraw({profile:profile(),hiding:true,transport:{write:c=>lines.push(ED.krkrControlText(c)),stop(){}}});
+ for(const role of ['name','choice']){
+  await options.save(root,game,{name:role==='name',choice:role==='choice'});
+  assert.deepEqual(await read(),{text:false,name:role==='name',choice:role==='choice',log:false});
+  const p=profile();
+  assert.equal(HookNative.prototype.bridgeProfile.call({profile:p}).keepGameDialogue,true);
+  ed.setProfile(names.profile(p,false));
+  assert.ok(!ed.cfg.yurisName,'global name switch off');
+  ed.setProfile(names.profile(p,true));
+  assert.match(lines.at(-1),role==='name'?/ yurisName=1/:/ yurisChoice=1/);
+  assert.doesNotMatch(lines.at(-1),role==='name'?/yurisChoice=|yurisMessage=|yurisBacklog=/:/yurisName=|yurisMessage=|yurisBacklog=/);
+  ed.setHiding(false);
+  assert.match(lines.at(-1),/ yurisKeep=1/);
+  ed.setHiding(true);
+  assert.doesNotMatch(lines.at(-1),/ yurisKeep=/);
+ }
+ const d={...profile().draw,yurisName:true,namePlates:true};
+ for(const [key,slot] of [['nameFile','yurisName'],['nameAt','yurisName'],['choiceLayer','yurisChoice'],['choiceTarget','yurisChoice'],['canvas','yurisChoice']]){
+  const partial={...d.engineTable};delete partial[key];
+  assert.ok(!ED.settings({draw:{...d,engineTable:partial}})[slot],key);
+ }
+ await options.save(root,game,{choice:false,text:true});
+ ed.setProfile(names.profile(profile(),true));
+ assert.doesNotMatch(lines.at(-1),/yurisName=|yurisChoice=/);
+ ed.setHiding(false);
+ assert.match(lines.at(-1),/ yurisKeep=1/,'explicitly keeping the source takes precedence over an embed reply');
+ ed.stop();
+});
+
 test('YU-RIS offers rows only for a known layout and grants backlog independently of dialogue',async t=>{
  const {root}=library();t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const game={engine:'yuris',executable:path.join(root,'game.exe')};
@@ -59,10 +98,10 @@ test('YU-RIS offers rows only for a known layout and grants backlog independentl
  assert.deepEqual(await flags(),{text:false});
  const key=yurisVersion;
  t.mock.method(auto,'exeKey',async()=>key);
- assert.deepEqual(await flags(),{text:false,log:false});
+ assert.deepEqual(await flags(),{text:false,name:false,choice:false,log:false});
  const ED=require('../core/engine-draw.cjs'),profile=()=>Profiles.profileFor({engine:game.engine,exeSha256:key,user:options.layer(root,key)});
  await options.save(root,game,{log:true});
- assert.deepEqual(await flags(),{text:false,log:true});
+ assert.deepEqual(await flags(),{text:false,name:false,choice:false,log:true});
  const {HookNative}=require('../core/hook-native.cjs');
  const bridge=()=>HookNative.prototype.bridgeProfile.call({profile:profile()});
  assert.equal(bridge().keepGameDialogue,true,'the generic glyph path must leave the line in place');
@@ -75,6 +114,7 @@ test('YU-RIS offers rows only for a known layout and grants backlog independentl
  assert.doesNotMatch(lines.at(-1),/yurisLogHide=1/);
  await options.save(root,game,{text:true,log:false});
  assert.equal(bridge().keepGameDialogue,undefined,'dialogue is independent');
+ assert.ok(skipped('YU-RIS')&&skipped('YU-RIS2'),'a save preview cannot precede dialogue either');
  engine.setProfile(profile());engine.setHiding(true);
  assert.match(lines.at(-1),/ yurisMessage=1/);
  assert.doesNotMatch(lines.at(-1),/yurisBacklog=1|yurisLogHide=1/);
@@ -239,7 +279,7 @@ test('the detail page shows the engine switches and keeps them after reopening; 
      fits:copy.right<=button.left+1&&button.right<=box.right+1&&button.top>=box.top&&button.bottom<=box.bottom+1};
    }));
    const standard=engine==='nscripter';
-   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuris'?['text','log']:['name','choice','log']);
+   assert.deepEqual(rows.map(r=>r.role),standard?['text','choice']:engine==='yuris'?['text','name','choice','log']:['name','choice','log']);
    assert.ok(rows.every(r=>r.visible&&r.fits),JSON.stringify(rows));
    const copy=rows.at(-1).hint;
    assert.ok(copy.includes(standard?select:hint),engine+' '+locale+' '+copy);

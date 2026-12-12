@@ -355,6 +355,8 @@ module.exports={
      backlog never hold the original (native/megulithook/YurisMessage.h, control file '#cfg ... yurisMessage=1', stream
      EmbedYURISMessage; docs/engine-yuris-embed.md); false = the kernel: the register streams (YU-RIS6 / EmbedYURIS6) as before */
   yurisMessage:false,
+  // ERIS picture name plate and SET button labels each need a known version layout.
+  yurisName:false,yurisChoice:false,
   // ERIS log layers only, with the version's canvas, layer and label table. Does not grant dialogue write-back.
   yurisBacklog:false,
   /* 2026-12-08 (NScripter, the original nscr.exe builds: うみねこのなく頃に（海猫鸣泣之时）, ほたるゆき -SnowSky Edition-): the dialogue is

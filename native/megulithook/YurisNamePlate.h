@@ -9,7 +9,8 @@
    type table is cleared; the table is filled again for every instruction), so the layer is made without the picture and
    the plate stays empty. The name is handed to the reader as an engine text row (core/engine-text-rows.cjs):
      ToMe_ENGINE_TEXT engine=yuris ev=text role=name id=name x= y= size= canvas=<w>x<h> hidden=1 text=<UTF-8>
-   centred on nameAt like the game centres the picture. Only while the current line is covered (hidden, or written back).
+   centred on nameAt like the game centres the picture. Legacy tables follow the current line. With nameMode=separate,
+   the name grant and a matching speaker and file are required.
    Pure: no hooks here, native/megulithook/selftest/yurismessage.cpp runs the same code. */
 #include <windows.h>
 #include <cstdint>
@@ -18,7 +19,7 @@
 #include <string>
 
 namespace YurisNamePlate {
-struct Config { bool on = false; unsigned op = 0, file = 0; char layer[32] = {0}; int x = 0, y = 0, size = 0, w = 0, h = 0; };
+struct Config { bool on = false, separate = false; unsigned op = 0, file = 0; char layer[32] = {0}; int x = 0, y = 0, size = 0, w = 0, h = 0; };
 
 static bool Pair(const std::string &v, int *a, int *b) {
   size_t comma = v.find(','); if (comma == std::string::npos || !comma || comma + 1 >= v.size()) return false;
@@ -40,7 +41,8 @@ static bool Parse(const std::string &line, Config *c) {
     std::string token = line.substr(begin, end - begin); begin = end;
     size_t eq = token.find('='); if (eq == std::string::npos) continue;
     std::string k = token.substr(0, eq), v = token.substr(eq + 1); int n = 0;
-    if (k == "nameCg") { if (!Number(v, 0, 255, &n)) return false; out.op = (unsigned)n; fields |= 1; }
+    if (k == "nameMode") { if (v != "separate") return false; out.separate = true; }
+    else if (k == "nameCg") { if (!Number(v, 0, 255, &n)) return false; out.op = (unsigned)n; fields |= 1; }
     else if (k == "nameFile") { if (!Number(v, 1, 255, &n)) return false; out.file = (unsigned)n; fields |= 2; }
     else if (k == "nameLayer") {
       if (v.empty() || v.size() >= sizeof out.layer) return false;
@@ -101,6 +103,7 @@ static std::string Row(const Config &c, const std::string &nameUtf8) {
     at += n;
   }
   if (text.empty() || text.size() > 200) return std::string();
+  if (c.separate && (c.x < width / 2 || c.y < c.size / 2 || c.x - width / 2 + width > c.w || c.y - c.size / 2 + c.size > c.h)) return {};
   char head[200];
   _snprintf_s(head, sizeof head, _TRUNCATE, "ToMe_ENGINE_TEXT engine=yuris ev=text role=name id=name x=%d y=%d size=%d canvas=%dx%d hidden=1 text=",
               c.x - width / 2, c.y - c.size / 2, c.size, c.w, c.h);
@@ -110,13 +113,13 @@ static const char *const Gone = "ToMe_ENGINE_TEXT engine=yuris ev=gone id=name";
 /* At the CG instruction, its arguments evaluated: is this the name plate's picture load? Then the file is taken out (its
    slot in the type table cleared) and its path handed back. types / values are the engine's argument tables (one byte per
    argument number: the slot in the value table, 0 = not given). */
-static bool Take(const Config &c, unsigned char *types, const char *const *values, size_t limit, std::string *file) {
+static bool Take(const Config &c, unsigned char *types, const char *const *values, size_t limit, std::string *file, bool clear = true) {
   if (!c.on || c.file >= 256) return false;
   unsigned layer = types[0], at = types[c.file];
   if (!layer || layer >= limit || !at || at >= limit || !values[layer] || !values[at]) return false;
   if (strcmp(values[layer], c.layer)) return false;
   if (file) *file = std::string(values[at], strnlen(values[at], 260));
-  types[c.file] = 0;
+  if (clear) types[c.file] = 0;
   return true;
 }
 /* Where a handler's arguments are evaluated and it goes on: `mov eax, <op>; call <evaluate>; movsx eax, al; test eax, eax`

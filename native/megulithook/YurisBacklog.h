@@ -17,6 +17,8 @@
 namespace YurisBacklog {
 struct Config {
   bool on = false; char open[48] = {0}, close[48] = {0};
+  // The same evaluated GOSUB table describes choice buttons independently of history.
+  bool choices = false; char choiceLayer[32] = {0}, target[24] = {0};
   bool rows = false; int cg = -1, w = 0, h = 0;
   char layer[24] = {0}, draw[48] = {0}, ready[48] = {0};
 };
@@ -29,7 +31,7 @@ static bool Label(const std::string &v, char *out, size_t cap) {
 }
 // one "#table yuris ..." line (ASCII): both labels or nothing; the line's other fields are other features'
 static bool Parse(const std::string &line, Config *c) {
-  Config out; int fields = 0, layout = 0; bool valid = true;
+  Config out; int fields = 0, layout = 0, buttons = 0; bool valid = true, canvas = false, choices = true;
   if (line.compare(0, 13, "#table yuris ")) return false;
   for (size_t begin = 13; begin < line.size();) {
     while (begin < line.size() && line[begin] == ' ') begin++;
@@ -43,13 +45,18 @@ static bool Parse(const std::string &line, Config *c) {
     else if (k == "logLayer") { valid &= !(layout & 2) && Label(v, out.layer, sizeof out.layer); layout |= 2; }
     else if (k == "logDraw") { valid &= !(layout & 4) && Label(v, out.draw, sizeof out.draw); layout |= 4; }
     else if (k == "logReady") { valid &= !(layout & 8) && Label(v, out.ready, sizeof out.ready); layout |= 8; }
-    else if (k == "canvas") { valid &= !(layout & 16) && YurisNamePlate::Pair(v, &out.w, &out.h); layout |= 16; }
+    else if (k == "canvas") { canvas = !(layout & 16) && YurisNamePlate::Pair(v, &out.w, &out.h); layout |= 16; }
+    else if (k == "choiceLayer") { choices &= !(buttons & 1) && Label(v, out.choiceLayer, sizeof out.choiceLayer); buttons |= 1; }
+    else if (k == "choiceTarget") { choices &= !(buttons & 2) && Label(v, out.target, sizeof out.target); buttons |= 2; }
   }
-  if (fields != 3 || !_stricmp(out.open, out.close)) return false;
-  out.rows = valid && layout == 31 && out.w >= 320 && out.w <= 8192 && out.h >= 240 && out.h <= 8192 &&
+  canvas = canvas && out.w >= 320 && out.w <= 8192 && out.h >= 240 && out.h <= 8192;
+  out.choices = choices && canvas && buttons == 3;
+  out.on = fields == 3 && _stricmp(out.open, out.close);
+  if (!out.on && !out.choices) return false;
+  out.rows = out.on && valid && layout == 31 && canvas &&
              _stricmp(out.draw, out.ready) && _stricmp(out.draw, out.open) && _stricmp(out.draw, out.close) &&
              _stricmp(out.ready, out.open) && _stricmp(out.ready, out.close);
-  out.on = true; *c = out; return true;
+  *c = out; return true;
 }
 // the control file (UTF-16LE): its "#table yuris" line, anywhere
 static Config FromControl(const unsigned char *raw, size_t bytes) {

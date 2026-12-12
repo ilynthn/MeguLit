@@ -101,7 +101,7 @@ test('draw.yurisMessage: off by default, version layer, only a seed that sets it
  const off=new ED.EngineDraw({profile:P.profileFor({engine:'yuris'}),transport:{write:()=>assert.fail('nothing to write'),stop(){}}});
  assert.equal(off.active,false);assert.doesNotMatch(ED.krkrControlText(off.cfg,new Map()),/yurisMessage/);
  const profile=structuredClone(P.profileFor({engine:'yuris'}));profile.draw.yurisMessage=true;const writes=[];
- const on=new ED.EngineDraw({profile,transport:{write:c=>writes.push(c),stop(){}}});
+ const on=new ED.EngineDraw({profile,hiding:true,transport:{write:c=>writes.push(c),stop(){}}});
  assert.equal(on.active,true);assert.match(ED.krkrControlText(writes.at(-1),new Map()),/^#cfg roles=0 embed=0 zh=1 yurisMessage=1\r\n/);
 });
 
@@ -115,7 +115,7 @@ test('the name plate data of a version reaches the control file as the yuris tab
  const cleaned=D.clean({draw:{yurisMessage:true,engineTable:table}});assert.deepEqual(cleaned.rejected,[]);
  assert.equal(D.layerOf('draw.engineTable'),'version');
  const profile=structuredClone(P.profileFor({engine:'yuris'}));profile.draw.yurisMessage=true;profile.draw.engineTable=cleaned.value.draw.engineTable;const writes=[];
- new ED.EngineDraw({profile,transport:{write:c=>writes.push(c),stop(){}}});
+ new ED.EngineDraw({profile,hiding:true,transport:{write:c=>writes.push(c),stop(){}}});
  assert.equal(ED.krkrControlText(writes.at(-1),new Map()).split('\r\n').slice(0,2).join('\n'),
   '#cfg roles=0 embed=0 zh=1 yurisMessage=1\n#table yuris nameCg=1 nameLayer=_NAMETMP nameFile=29 nameAt=168,403 nameSize=24 canvas=800,600');
 });
@@ -128,7 +128,7 @@ test('the backlog labels of a version reach the control file as the yuris table 
  assert.equal(P.profileFor({engine:'yuris'}).draw.engineTable,null,'no YU-RIS game has a table unless its version diff gives one');
  const cleaned=D.clean({draw:{yurisMessage:true,engineTable:{engine:'yuris',logOpen:'ES.LOG.INIT',logClose:'ES.LOG.END'}}});assert.deepEqual(cleaned.rejected,[]);
  const profile=structuredClone(P.profileFor({engine:'yuris'}));profile.draw.yurisMessage=true;profile.draw.engineTable=cleaned.value.draw.engineTable;const writes=[];
- new ED.EngineDraw({profile,transport:{write:c=>writes.push(c),stop(){}}});
+ new ED.EngineDraw({profile,hiding:true,transport:{write:c=>writes.push(c),stop(){}}});
  assert.equal(ED.krkrControlText(writes.at(-1),new Map()).split('\r\n').slice(0,2).join('\n'),'#cfg roles=0 embed=0 zh=1 yurisMessage=1\n#table yuris logOpen=ES.LOG.INIT logClose=ES.LOG.END');
 });
 
@@ -146,7 +146,8 @@ test('the hook: armed from Yuris.cpp, built with the DLL, quiet register streams
  assert.match(src,/YurisMessage::Arm\(processStartAddress, codepage, Yuris6Clean, &YurisDraw::Installed, &YurisDraw::HideWanted\)/);
  assert.match(src,/if \(ok && !exact474\)/,'the exact euphoria HD 0.474 draw adapter keeps its build');
  assert.equal((src.match(/YurisMessage::Owns\(\)/g)||[]).length,2,'YU-RIS6 and EmbedYURIS6 stay quiet');
- assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(!On \|\| !\(Roles & Body\) \|\| !Read\(&c\)\) return;/,'without the dialogue grant every message passes untouched');
+ assert.match(hook,/yurisMessage=1/);assert.match(hook,/"EmbedYURISMessage"/);assert.match(hook,/if \(Roles & Body\) buffer->from\(c\.text, \*c\.length\);/,'only a dialogue grant exposes the message stream');
+ assert.match(hook,/if \(!On \|\| \(Roles & Keep\) \|\| !\(Roles & Body\) \|\| !Append/,'a secondary role or keep request cannot blank dialogue');;
  assert.match(read('native/megulithook/build-x86.cmd'),/YurisMessage\.h YurisMessageSig\.h YurisMessageHide\.h/);
  assert.match(read('native/megulithook/selftest/run.cmd'),/yurismessage\.cpp/);
 });

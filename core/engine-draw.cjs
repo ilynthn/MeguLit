@@ -58,6 +58,8 @@ function settings(profile){const frames=Profiles.get(profile,'choice.pageFrames'
  ...Object.fromEntries(RENPY_ROLES.filter(key=>Profiles.get(profile,'draw.'+key,false)===true).map(key=>[key,true])),
  ...(Profiles.get(profile,'draw.embedAll',false)===true?{embedAll:true}:{}),
  ...(Profiles.get(profile,'draw.yurisMessage',false)===true?{yurisMessage:true}:{}),
+ ...(profile?.draw?.yurisName===true&&profile.draw.namePlates===true&&Profiles.loadEngine('yuris').nameLayout(profile.draw)?{yurisName:true}:{}),
+ ...(profile?.draw?.yurisChoice===true&&Profiles.loadEngine('yuris').choiceLayout(profile.draw)?{yurisChoice:true}:{}),
  ...(profile?.draw?.yurisBacklog===true&&Profiles.loadEngine('yuris').logLayout(profile.draw)?{yurisBacklog:true}:{}),
  ...sourceHide(Profiles.get(profile,'draw.sourceHide',0)),/* SiglusEngine / RealLive: the engine leaves a role's glyphs undrawn (docs/engine-siglus-embed.md) */
  ...withTable(tableLine(Profiles.get(profile,'draw.engineTable',null))),
@@ -94,6 +96,9 @@ function krkrControlText(cfg){
   +(cfg.embedAll===true?' embedAll=1':'')
   +RENPY_ROLES.filter(k=>cfg[k]===true).map(k=>' '+k+'=1').join('')
   +(cfg.yurisMessage===true?' yurisMessage=1':'')
+  +(cfg.yurisName===true?' yurisName=1':'')
+  +(cfg.yurisChoice===true?' yurisChoice=1':'')
+  +(cfg.yurisKeep===true?' yurisKeep=1':'')
   +(cfg.yurisBacklog===true?' yurisBacklog=1'+(cfg.yurisLogHide===true?' yurisLogHide=1':''):'')
   +(cfg.sourceHide>0?' srcHide='+cfg.sourceHide:'')
  ];
@@ -161,6 +166,7 @@ class EngineDraw{
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
   if(c.unityChoiceHide&&!this.hiding){delete c.unityChoiceHide;c.unityChoiceBoxes=true;}
+  if(!this.hiding&&(c.yurisMessage||c.yurisName||c.yurisChoice))c.yurisKeep=true;
   if(c.yurisBacklog===true&&this.hiding)c.yurisLogHide=true;
   if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
@@ -179,7 +185,7 @@ class EngineDraw{
   ||this.cfg.nscripterText===true
   ||this.cfg.softpalMessage===true
   ||this.cfg.hideNames===true
-  ||this.cfg.yurisMessage===true||this.cfg.yurisBacklog===true
+  ||this.cfg.yurisMessage===true||this.cfg.yurisName===true||this.cfg.yurisChoice===true||this.cfg.yurisBacklog===true
   ||this.cfg.krkrLinkHide===true
   ||this.cfg.backlogSignal===true
   ||this.cfg.embedAll===true||RENPY_ROLES.some(k=>this.cfg[k]===true)

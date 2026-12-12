@@ -2,15 +2,27 @@
 'use strict';
 /* Engine diff: YU-RIS (ysbin / *.ypf). Only keys of core/profiles/defaults.cjs that every YU-RIS game needs and no other engine does;
    one game's fix goes to its seed. */
+function canvas(t){return t?.engine==='yuris'&&Array.isArray(t.canvas)&&t.canvas.length===2
+ &&t.canvas.every((n,i)=>Number.isInteger(n)&&n>=(i?240:320)&&n<=8192);}
+const label=(s,limit)=>typeof s==='string'&&s.length<limit&&/^[\w.-]+$/.test(s);
 module.exports={
  engine:'yuris',
+ nameLayout(draw){
+  const t=draw?.engineTable;
+  return canvas(t)&&t.nameMode==='separate'&&Number.isInteger(t.nameCg)&&t.nameCg>=0&&t.nameCg<=255
+   &&Number.isInteger(t.nameFile)&&t.nameFile>=1&&t.nameFile<=255&&label(t.nameLayer,32)
+   &&Number.isInteger(t.nameSize)&&t.nameSize>=8&&t.nameSize<=200&&Array.isArray(t.nameAt)&&t.nameAt.length===2
+   &&t.nameAt.every((n,i)=>Number.isInteger(n)&&n>=0&&n<t.canvas[i]);
+ },
+ choiceLayout(draw){
+  const t=draw?.engineTable;
+  return canvas(t)&&label(t.choiceLayer,32)&&label(t.choiceTarget,24);
+ },
  logLayout(draw){
   const t=draw?.engineTable;
-  if(t?.engine!=='yuris'||!Number.isInteger(t.logCg)||t.logCg<0||t.logCg>255||!Array.isArray(t.canvas)||t.canvas.length!==2)return false;
+  if(!canvas(t)||!Number.isInteger(t.logCg)||t.logCg<0||t.logCg>255)return false;
   const labels=[t.logOpen,t.logClose,t.logDraw,t.logReady];
-  return t.canvas.every((n,i)=>Number.isInteger(n)&&n>=(i?240:320)&&n<=8192)
-   &&typeof t.logLayer==='string'&&/^[\w.-]{1,23}$/.test(t.logLayer)
-   &&labels.every(s=>typeof s==='string'&&/^[\w.-]{1,47}$/.test(s))&&new Set(labels.map(s=>s.toUpperCase())).size===4;
+  return label(t.logLayer,24)&&labels.every(s=>label(s,48))&&new Set(labels.map(s=>s.toUpperCase())).size===4;
  },
  settings:{
   source:{scriptSemantics:true},

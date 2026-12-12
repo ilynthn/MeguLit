@@ -14,6 +14,17 @@
     "logLayer": "LOGTX",
     "logDraw": "ES.LOG.DRAW",
     "logReady": "ES.LOG.LOOP",
+    "nameMode": "separate",
+    "nameCg": 1,
+    "nameLayer": "_NAMETMP",
+    "nameFile": 29,
+    "nameAt": [
+     168,
+     403
+    ],
+    "nameSize": 24,
+    "choiceLayer": "ES.SEL.TIP.TX",
+    "choiceTarget": "BT.OFF",
     "canvas": [
      800,
      600
@@ -30,5 +41,5 @@
   "head": "37678e3df50e2ee46da0e0c1e34151ca9402be3bf98d5debe5474a4eee790408",
   "pe": "1.0.0.0@4dc98131"
  },
- "rev": 2
+ "rev": 3
 }
