@@ -52,3 +52,30 @@ test('with Anki not reachable the word book and template pickers say so and offe
  const said=await until('the check result',`document.querySelector('.anki-check-result[data-state=bad]')?.textContent||''`);
  assert.match(said,/没连上 Anki：Anki 没有打开，或者 Anki 里还没装 AnkiConnect 插件/);
 });
+
+test('with Anki running the word book and template pickers list what Anki has',async t=>{
+ /* a stand-in AnkiConnect on a local port: the decks and note types the pickers should offer */
+ const http=require('node:http');const asked=[];
+ const anki=http.createServer((req,res)=>{let body='';req.on('data',d=>body+=d).on('end',()=>{const {action}=JSON.parse(body||'{}');asked.push(action);
+  const result={version:6,deckNames:['MeguLit','日本語::N2'],modelNames:['MeguLit','Basic']}[action]??null;res.setHeader('content-type','application/json');res.end(JSON.stringify({result,error:null}));});});
+ await new Promise(r=>anki.listen(0,'127.0.0.1',r));
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-anki-plain-on-'));const root=path.join(temp,'root');fs.mkdirSync(root);
+ const service=startService(root);let web,edge;
+ t.after(async()=>{await edge?.stop();web?.close();await service.stop();anki.close();await sleep(300);fs.rmSync(temp,{recursive:true,force:true,maxRetries:3,retryDelay:200});});
+ await service.call({action:'settings_save',scope:'anki',values:{ankiUrl:`http://127.0.0.1:${anki.address().port}/`,ankiAutoStart:false,ankiPath:'',ankiDeck:'日本語::N2'}});
+ assert.deepEqual(await service.call({action:'anki_choices'}),{connected:true,decks:['MeguLit','日本語::N2'],models:['MeguLit','Basic']},'the service answers anki_choices');
+ web=await startWeb(service);
+ try{edge=await startEdge(path.join(temp,'edge'));}catch(error){if(error.message==='EDGE_NOT_FOUND')return t.skip('Edge unavailable');throw error;}
+ const {evaluate}=edge;
+ const until=async(what,expr,ms=60000)=>{const end=Date.now()+ms;for(;;){const v=await evaluate(expr).catch(()=>false);if(v)return v;assert.ok(Date.now()<end,what);await sleep(200);}};
+ await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);await sleep(1200);
+ await evaluate(`(()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});return 1;})()`);
+ await until('the settings tab',`(()=>{const b=[...document.querySelectorAll('button,a')].find(e=>/^(设置|Settings)$/.test(e.textContent.trim()));if(!b)return false;b.click();return true;})()`);
+ await until('Anki 制卡',`(()=>{const b=document.querySelector('.settings-nav [data-section=anki]');if(!b)return false;b.click();return true;})()`);
+ const pickers=await until('the pickers',`(()=>{const c=document.querySelector('.main .settings-content'),deck=c?.querySelector('select[data-anki-pick=ankiDeck]'),model=c?.querySelector('select[data-anki-pick=ankiModel]');
+  if(!deck||!model||deck.disabled)return false;const list=s=>[...s.options].map(o=>o.textContent.trim());return {deck:list(deck),chosen:deck.value,model:list(model),offline:!!c.querySelector('[data-anki-offline]')};})()`);
+ assert.deepEqual(pickers.deck.slice(0,2),['MeguLit','日本語::N2']);assert.match(pickers.deck.at(-1),/新建/);
+ assert.equal(pickers.chosen,'日本語::N2','the saved word book is the one shown');
+ assert.deepEqual(pickers.model.slice(0,2),['MeguLit','Basic']);
+ assert.equal(pickers.offline,false,'no 「连接 Anki」 hint while Anki answers');
+});
