@@ -195,7 +195,12 @@ function messages(list,actors,scene,active){const out=[];if(!Array.isArray(list)
      const {text:label,...fields}=plugin?.menuLabel?plugin.menuLabel(String(choice)):{text:choice};
      if(plugin?.menuLabel)fields.selection=part*10+k;
      const text=clean(plugin?plugin.choice(label,fields):label,actors,fields,plugin);
-     if(text||fields.refs||plugin?.menuLabel||fields.role==='branch')options.push({text,...fields,...(!text&&!fields.refs&&{role:'branch'}),target:targets.get(index)?.get(k)});
+     // Keep the indexed actor label as a reference. A bare variable with
+     // no known label remains a branch so it cannot hide a sibling on load.
+     const hasLabel=text||fields.refs?.every(slot=>slot.defaultValue);
+     if(hasLabel||plugin?.menuLabel||fields.role==='branch'){
+      options.push({text,...fields,...(!hasLabel&&{role:'branch'}),target:targets.get(index)?.get(k)});
+     }
     }
    }
    scene.select(pos,options);
@@ -260,6 +265,6 @@ function eventModels(files,active){
  }
  return models;
 }
-module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-3',
+module.exports=Object.assign(rpgmaker,{eventModels,semanticVersion:'rpg-plugins-4',
  semanticSources:dir=>[...rpgmaker.sources(dir),plugins.config(dataDir(dir))].filter(Boolean),
  semanticScenes:dir=>eventModels(rpgmaker.scenes(dir),plugins.enabled(dataDir(dir)))});

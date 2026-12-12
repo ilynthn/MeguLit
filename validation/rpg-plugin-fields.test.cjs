@@ -210,3 +210,19 @@ test('RPG Maker actor-only templates and options keep their original slots and b
  assert.equal(group.options[0].refs[0].ref,'N[1]');
  assert.deepEqual(g.index(),before);
 });
+
+test('MPP variable-only branches retain their target without displacing a visible choice at a direct menu entry',t=>{
+ const g=game(t,[...say('選んで。'),...menu('\\V[20]','if(s[3])帰る')],[plugin('MPP_ChoiceEX')]);
+ const before=g.index(),scene=g.read();
+ assert.ok(scene?.records?.length);
+ const sync=new ScriptLineSync([scene]);
+ // On loading a save at the menu the preceding line wasn't observed.
+ const direct=sync.choiceGroup(['帰る']);
+ assert.deepEqual(direct?.options.map(o=>[o.text,o.target]),[['帰る',4]]);
+ assert.equal(scene.choices[0].id,scene.name+'@2.1');
+ const branch=scene.records.find(r=>r.lineId==='2.0');
+ assert.deepEqual([branch.kind,branch.role,branch.refs[0].ref,branch.target,branch.targetKind],
+  ['unknown','branch','V[20]',3,'index']);
+ assert.equal(branch.choiceGroup,undefined);
+ assert.deepEqual(g.index(),before);
+});
