@@ -560,7 +560,11 @@
   function drawExtras() {
     let layer = document.getElementById('megulit-place-extras');
     if (typing && (!on || page || extras.items.some(i => i.kind === 'b') || readerLine() === typing.text.replace(/\s/g, ''))) typePreview(null);
-    const preview = typing && !document.body.classList.contains('megulit-gal-zh-only') && !b.textPlaceUsesDialogueArea() ? typing : null;
+    // A single dialogue surface can turn pages faster than the sentence stream.
+    // Show that draw only until its own tokens arrive. Never queue a skipped page.
+    const ahead = on && !page && !drawnByGame && line?.currentOnly && !line.cleared && !extras.items.some(i => i.kind === 'b') &&
+      readerLine() !== line.text.replace(/\s/g, '') ? { kind: 'l', text: line.text, rects: line.rects, client: line.client } : null;
+    const preview = (typing || ahead) && !document.body.classList.contains('megulit-gal-zh-only') && !b.textPlaceUsesDialogueArea() ? (typing || ahead) : null;
     document.body.classList.toggle('megulit-typing', !!preview);
     const all = preview ? extras.items.concat(preview) : extras.items.concat(orphanItems());
     const key = on ? JSON.stringify(extras) + JSON.stringify(orphans) + (preview ? JSON.stringify(preview) : '') + innerWidth + 'x' + innerHeight + JSON.stringify(b.galLayoutInfo?.() || null) : '';
@@ -1026,7 +1030,8 @@
     if (line.cleared) {
       gameDrawn();
       release(true);
-      document.body.classList.toggle('megulit-place-gone', readerLine() === line.text);
+      const shown = readerLine();
+      document.body.classList.toggle('megulit-place-gone', shown === line.text || shown === line.retiredReader);
       return;
     }
     if (line.fallback) {
@@ -1257,7 +1262,7 @@
       { ...typing, text: m.text, rects: m.rects, client: m.client } : null);
     if (m?.clearedFallback) {
       drawnByGame = '';
-      line = { cleared: true, fallback: true, text: [...String(m.text)].filter(c => !blank(c)).join('') };
+      line = { cleared: true, fallback: true, retiredReader: m.currentOnly === true ? readerLine() : null, text: [...String(m.text)].filter(c => !blank(c)).join('') };
       retireBand(line.text);
       schedule(); return;
     }
@@ -1275,8 +1280,8 @@
     if (cur && nt.length > cur.length && nt.endsWith(cur)) { document.body.classList.add('megulit-place-gone'); line = null; schedule(); return; } }
     document.body.classList.remove('megulit-place-gone'); if (m?.clear) line = null; else if (m?.text && (m.fallback || Array.isArray(m.rects))) {
       const text = String(m.text);
-      if (!m.fallback && line && !line.nativeCells && line.text !== text) noteReplaced(line);
-      line = { text, engine: m.engine, frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
+      if (!m.fallback && line && !line.currentOnly && !line.nativeCells && line.text !== text) noteReplaced(line);
+      line = { text, engine: m.engine, currentOnly: m.currentOnly === true && !m.fallback && Array.isArray(m.rects), frameLayout: m.frameLayout, previousCells: Array.isArray(m.previousCells) ? m.previousCells : null, nativeCells: Array.isArray(m.nativeCells) && m.nativeCells.length === [...text].length ? m.nativeCells : null, fallback: m.fallback === true, approx: m.approx === true, rects: m.rects, client: Array.isArray(m.client) ? m.client : [innerWidth, innerHeight] };
     } schedule(); };
   const pageGone = () => { for (const n of document.querySelectorAll('.megulit-old-line')) n.remove(); clones.clear(); document.body.classList.remove('megulit-place-asleep'); };
   /* 2026-11-15 `elsewhere` (core/overlay-placement.cjs page()): the layer is not armed and another path hides the game's

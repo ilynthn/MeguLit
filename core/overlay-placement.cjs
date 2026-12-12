@@ -102,7 +102,8 @@ class OverlayPlacement {
           this.why('gone:' + id, 'gone: line ' + (Number(m.line) || 0) + ' cleared by the game');
           // A closed window can keep the exact same reader sentence until
           // it is opened again. Retire its hit targets as well as the boxes.
-          this.send({ type: 'textPlace', gone: true, ...(m.retire === true && { clearedFallback: true }), text: this.current.text });
+          this.send({ type: 'textPlace', gone: true, text: this.current.text,
+            ...(m.retire === true && { clearedFallback: true }), ...(this.current.currentOnly && { currentOnly: true }) });
           this.rowsCleared(id);
         }
         return;
@@ -160,7 +161,7 @@ class OverlayPlacement {
       if (m.engine === 'gpu') this.gpuHiding = Date.now();
       else this.engineHidden = true;
       this.visibleKey = ''; this.why('placed:' + id + ':' + rects.length, 'placed: line ' + (Number(m.line) || 0) + ', ' + rects.length + ' characters, first box ' + (rects[0] ? [].concat(rects[0]).map(v => Math.round(Number(v) || 0)).join(',') : '-') + ' in client ' + this.client.join('x'));
-      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...style });
+      this.emitLine({ id, engine: m.engine, text, rects, client: this.client.slice(), ...(m.currentOnly === true && { currentOnly: true }), ...style });
       if (m.engine !== 'gpu') this.rows({ id, text: flat.join(''), rects: this.current && !this.current.fallback && this.current.id === id ? this.current.rects : null });
     }
   }

@@ -215,6 +215,7 @@ test('yuzu 快速存读档确认框不留正文和名字热区，取消回原页
  const last=type=>events.findLast(e=>e.type===type);
  send(body);send({role:'n',text:'紅',rows:[1,0,0]});
  const before=last('textPlace');
+ assert.equal(before.currentOnly,true,'intermediate pages do not remain as earlier untaken lines');
  send({confirmation:true});
  assert.equal(last('textPlace')?.clearedFallback,true);
  assert.deepEqual(last('textPlaceExtra').items,[]);

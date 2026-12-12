@@ -7,7 +7,7 @@ const {OverlayPlacement}=require('../core/overlay-placement.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 const {formatChars}=require('../core/text-paths.cjs');
 
-test('Typewriter pens paint until the full sentence arrives without claiming a partial source',async t=>{
+async function penView(t){
  const browser=await launch({viewport:{width:800,height:600}});
  const {page}=browser;t.after(()=>browser.close());
  await page.evaluate(()=>{
@@ -29,6 +29,32 @@ test('Typewriter pens paint until the full sentence arrives without claiming a p
   return [getComputedStyle(box.firstChild).visibility,row?.textContent||'',
     [...(row||box).children].map(el=>Math.round(el.getBoundingClientRect().x))];
  },msg);
+ return {sent,claimed,placement,show};
+}
+
+test('Only the current game line stays during a skip even when the reader is a sentence behind',async t=>{
+ const {sent,placement,show}=await penView(t);
+ let n=0;
+ const frame=async (text,x)=>{
+  placement.hook({type:'hookCharRects',engine:'yuzu',currentOnly:true,line:++n,hidden:true,sw:800,sh:600,
+   text,rects:[...text].map((_,i)=>[x+25*i,484,25,25])});
+  return show(sent.at(-1));
+ };
+ assert.deepEqual(await frame('朝日',64),['hidden','朝日',[64,89]]);
+ assert.deepEqual(await frame('夕方',146),['hidden','夕方',[146,171]]);
+ assert.deepEqual(await show({tokens:'朝日'}),['hidden','夕方',[146,171]]);
+ assert.deepEqual(await show({tokens:'夕方'}),['visible','',[146,171]]);
+ assert.deepEqual(await frame('夜',73),['hidden','夜',[73]]);
+ placement.hook({type:'hookCharRects',engine:'yuzu',line:n,retire:true,hidden:false,text:'',rects:[]});
+ assert.deepEqual((await show(sent.at(-1))).slice(0,2),['hidden','']);
+ assert.deepEqual((await show({tokens:'夜'})).slice(0,2),['hidden','']);
+ assert.deepEqual((await show({tokens:'別の画面'})).slice(0,2),['visible','']);
+ assert.deepEqual(await frame('夜',90),['hidden','夜',[90]]);
+ assert.deepEqual(await show({tokens:'夜'}),['visible','',[90]]);
+});
+
+test('Typewriter pens paint until the full sentence arrives without claiming a partial source',async t=>{
+ const {sent,claimed,placement,show}=await penView(t);
  const line={type:'hookCharRects',line:2,engine:'reallive',hidden:true,sw:800,sh:600,viewport:[0,0,0,0],text:'朝日',rects:[[64,484,25,25],[89,484,25,25]]};
  placement.hook({...line,typing:true,text:'朝',rects:line.rects.slice(0,1)});
  assert.deepEqual(await show(sent.at(-1)),['hidden','朝',[64]]);

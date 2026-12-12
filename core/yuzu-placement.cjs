@@ -172,7 +172,7 @@ function receive(h,m){
  }
  const item=current[m.role]=m.role==='n'
   ?{type:'hookGlyphExtra',id:NAME,kind:'n',state:'placed',text:m.text,rects,canvas:[sw,sh]}
-  :{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects,sw,sh,hidden:true};
+  :{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects,sw,sh,hidden:true,currentOnly:true};
  if(!current.hidden)show(h,item);
 }
 module.exports={options,settings,sync,measure,receive,reset};
