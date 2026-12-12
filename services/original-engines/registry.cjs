@@ -8,6 +8,37 @@
    Moved verbatim from core/library.cjs (the tests and listing() are unchanged). */
 const fs=require('node:fs'),path=require('node:path');
 const tyrano=require('./tyrano.cjs');
+const {isGameProgram}=require('../../core/launcher-language.cjs');
+
+// Runtime names and archive extensions overlap. Only promote a family to a more
+// specific engine when the game program and its companion resources are present.
+const program=f=>f.names.some(name=>/\.exe$/i.test(name)&&isGameProgram(name)&&f.isFile(name));
+// The readers also probe unpacked scripts with no executable. A directory with
+// only installer/patch programs is a different case.
+const gameOrScripts=f=>!f.has(/\.exe$/i)||program(f);
+const rpgCore=f=>['js','www/js'].some(rel=>f.sub(rel,/^(rpg_core|rmmz_core)\.js$/i));
+const npkFile=p=>require('../../core/nitroplus-npk.cjs').isNpk2(require('./kit.cjs').head(p,32));
+function rioPair(f){
+ if(!f.has(/\.rio$/i))return false;
+ const names=new Set(f.names.map(n=>n.toLowerCase()));
+ for(const n of names)if(n.endsWith('.rio')&&(names.has(n+'.ici')||names.has(n+'.ini')||names.has(n.slice(0,-4)+'.ici')))return true;
+ return false;
+}
+const yox=f=>f.sub('base',/^script\.dat$/i)&&f.sub('base',/^config\.dat$/i)&&
+ f.sub('base',/^graphic\.dat$/i)&&f.sub('base',/^ui\.dat$/i)&&program(f);
+const ciel=f=>f.sub('sys',/^kidoku\.dat$/i)&&f.has(/^(?:sys|msg|bg)\.arc$/i)&&program(f);
+// 2XT and 2RM ship identical PAC2 names and MovieTexture.dll. The four trial
+// programs put their UTF-16 ProductName within the last 4 KiB. With no exact
+// version string, leave the package to the PJADV rule below.
+function pencil(name){
+ const fields=['','\0'].map(padding=>Buffer.from('ProductName\0'+padding+name+'\0','utf16le'));
+ return {name,hook:null,test:f=>f.has(/^movietexture\.dll$/i)&&f.magic(/^archive\.dat$/i,'GAMEDAT PAC2')&&
+  f.probe(/\.exe$/i,p=>{
+   if(!isGameProgram(path.basename(p)))return false;
+   const tail=require('./kit.cjs').tail(p,65536);
+   return fields.some(field=>tail.includes(field));
+  })};
+}
 
 // Engine signatures, checked in the game folder (and one level of data folders). hook: LunaHook reads the text.
 const ENGINES=[
@@ -45,11 +76,14 @@ const ENGINES=[
  {name:'Spike Chunsoft (WAD)',hook:null,test:f=>f.magic(/\.wad$/i,'AGAR')},
  {name:'Light.vn',hook:true,test:f=>f.has(/\.vndat$/i)},
  {name:'minori (PAZ)',hook:true,test:f=>f.has(/^(scr|sys)\.paz$/i)},
- {name:'Nitroplus (NPK)',hook:true,test:f=>f.has(/^(script|system)\.npk$/i)},
+ {name:'Nitroplus (Diesel / NPK)',hook:true,test:f=>f.has(/^mware\.dll$/i)&&f.has(/^dx\.npk$/i)&&
+    f.has(/^system\.npk$/i)&&f.probe(/^script\.npk$/i,npkFile)&&program(f)},
+ {name:'Nitroplus (NPK)',hook:true,test:f=>f.probe(/^(script|system)\.npk$/i,npkFile)&&gameOrScripts(f)},
  // Older Nitroplus titles (装甲悪鬼村正, 沙耶の唄, スマガ…) pack scripts as nss.npa / system.npa (user report 2026-11-09).
  {name:'Nitroplus (NPA)',hook:true,test:f=>f.has(/^(nss|system|cg|sound)\.npa$/i)||f.names.filter(n=>/\.npa$/i.test(n)).length>=2},
  {name:"Ren'Py",hook:true,test:f=>f.has(/^renpy$/i)||f.sub('game',/\.rp[ay]c?$/i)},
- /* E610 F1 bundled assets (web / NW.js / Electron / zip): webbundle.cjs profiles. Before TyranoScript, whose package.nw clause would otherwise claim any NW.js bundle */
+ /* E610 F1 bundled assets (web / NW.js / Electron / zip): webbundle.cjs profiles. */
+ {name:'GameCreator',hook:null,generic:true,test:f=>f.sub('asset',/^assetList\.json$/i)&&f.sub('asset',/^_titles$/i)&&f.sub('asset',/^audio$/i)&&program(f)},
  {name:'Visual Novel Maker',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'vnmaker'))},
  {name:'Twine / SugarCube',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'twine'))},
  {name:'WebGAL',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'webgal'))},
@@ -67,11 +101,10 @@ const ENGINES=[
  {name:'Defold',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'defold'))},
  {name:'Corona / Solar2D',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'solar2d'))},
  /* E567 TyranoScript: loose scripts, Electron ASAR, NW.js archives and executables with appended bundles. */
- {name:'TyranoScript',hook:true,test:f=>
-    f.sub('data',/^scenario$/i)&&(f.has(/^tyrano$/i)||f.has(/^index\.html$/i))
-    ||f.sub('resources',/^app\.asar$/i)&&(f.peek('resources/app.asar',/data\/scenario|"scenario"/,65536)||f.inspect(tyrano.isTyranoAsar))
-    ||f.has(/^package\.nw$/i)&&!f.sub('www',/./)
-    ||f.inspect(dir=>tyrano.exeBundles(dir,f.names).length>0)},
+ {name:'TyranoScript',hook:true,test:f=>(
+    f.sub('resources',/^app\.asar$/i)&&f.inspect(tyrano.isTyranoAsar)
+    ||(f.sub('data',/^scenario$/i)||f.has(/^nw\.(dll|pak)$/i)||f.has(/^package\.nw$/i)||f.sub('resources',/^app$/i)||f.sub('www',/^tyrano$/i))
+      &&!rpgCore(f)&&(tyrano.looseInInventory(f)||f.inspect(tyrano.isTyrano)))&&gameOrScripts(f)},
  /* E569 engines MeguLit reads but did not recognise (the library showed them as unknown): FAVORITE FVP (<name>.hcb),
     Innocent Grey IGA, Musica PAZ (ぱれっと: scr.dat + sys.dat + st/bg.dat), Bruns (scene/*.bso), HuneX (.hfa),
     Majiro archives under any name */
@@ -97,7 +130,14 @@ const ENGINES=[
  {name:'Tmr-Hiro ADV',hook:null,test:f=>f.probe(/\.pac$/i,p=>require('./tmrhiro.cjs').isPac(p))},
  /* E700 FPD containers (fz engine: Fate/stay night REMASTERED obb/*.bin) */
  {name:'FPD (fz engine)',hook:null,test:f=>f.inspect(dir=>require('./fpd.cjs').archives(dir).length>0)},
- {name:'Interheart (FPK)',hook:null,test:f=>f.magicAny(/\.fpk$/i,'FPK 2.00')||f.probe(/\.fpk$/i,p=>require('./interheart.cjs').isArchive(p))},
+ // LunaHook's class AGES7 matches these Mk2 installations as well. A real FPD header above takes precedence.
+ {name:'AGES Mk2',hook:null,test:f=>f.has(/^erc_nospfx\.dll$/i)&&f.sub('obb',/^pack\.bin$/i)&&
+    f.has(/^fzmedia-win64vc14-release-dynamic\.dll$/i)&&f.has(/^boot\.dat$/i)&&program(f)},
+ {name:'PIX STUDIO',hook:null,test:f=>f.has(/^pix\.bin$/i)&&f.has(/^(?!pix\.bin$).+\.bin$/i)&&
+    f.probe(/^pix\.xml$/i,p=>/<description>\s*PIX GAME STUDIO\s*<\/description>|extension=["']pixsave["']/i.test(require('./kit.cjs').head(p,4096).toString('latin1')))&&program(f)},
+ {name:'SystemC',hook:null,test:f=>f.has(/^syscfg\.exe$/i)&&f.has(/^chip\.fpk$/i)&&f.has(/^kg\.fpk$/i)&&
+    f.probe(/^data\.fpk$/i,p=>require('./interheart.cjs').isArchive(p))&&program(f)},
+ {name:'Interheart (FPK)',hook:null,test:f=>(f.magicAny(/\.fpk$/i,'FPK 2.00')||f.probe(/\.fpk$/i,p=>require('./interheart.cjs').isArchive(p)))&&gameOrScripts(f)},
  {name:'NekoSDK',hook:null,test:f=>f.magicAny(/\.pak$/i,'NEKOPACK4')||f.probe(/\.dat$/i,p=>require('./nekosdk.cjs').isArchive(p))},
  {name:'KaGuYa',hook:null,test:f=>f.has(/\.ari$/i)&&f.has(/\.arc$/i)||f.peek('message.dat',/^\[SCR-MESSAGE\]/,16)||f.peek('params.dat',/^\[SCR-PARAMS\]/,16)||f.magicAny(/\.arc$/i,'WFL1')||f.magicAny(/\.arc$/i,'LINK')},
  {name:'Lucifen',hook:null,test:f=>f.magicAny(/\.lpk$/i,'LPK1')},
@@ -105,7 +145,10 @@ const ENGINES=[
  {name:'Luca System',hook:null,test:f=>f.sub('files',/^script\.pak$/i)},
  {name:'NEKOPACK',hook:null,test:f=>f.magicAny(/\.(dat|pak)$/i,'NEKOPACK')},
  {name:'Marble',hook:null,test:f=>f.has(/\.mbl$/i)},
- {name:'rUGP (age)',hook:null,test:f=>f.has(/^rugp.*\.exe$/i)||f.has(/^ages3rest\.dll$/i)||f.has(/\.rio$/i)&&f.has(/\.rio\.(ici|ini)$/i)||f.magicAny(/\.rio$/i,'\xcd\x32\x6e\x59')},
+ {name:'rUGP (AGES 7.0)',hook:null,test:f=>f.has(/^ages3rest\.dll$/i)&&f.has(/^ages_uwpf\.dll$/i)&&
+    f.has(/^ages_screensv\.dll$/i)&&rioPair(f)&&program(f)},
+ {name:'rUGP (age)',hook:null,test:f=>(rioPair(f)||f.magicAny(/\.rio$/i,'\xcd\x32\x6e\x59')||
+    f.has(/^rugp.*\.exe$/i)||f.has(/\.rio$/i)&&f.has(/^ages3rest\.dll$/i))&&gameOrScripts(f)},
  /* E620 the F2 plain-text script family (Suika 2, NVList, VNDS, PyMO …): fingerprints are data in plaintext-profiles.json */
  ...require('./plaintext.cjs').RAW.profiles.filter(p=>p.match).map(p=>({name:p.engine,hook:null,test:f=>require('./plaintext.cjs').matches(f,p.id)})),
  /* E660–E669 F4b proprietary engines (research: H:\MeguLit-Work\f4b, notes E660–E669). Readers: Circus (adv32) and Whale
@@ -122,6 +165,10 @@ const ENGINES=[
  {name:'F&C (ADVWin32 / ADVWIN / AGSI)',hook:null,test:f=>f.magicAny(/\.mrg$/i,'MRG\0')||f.magicAny(/\.mrg$/i,'mrg0')||f.names.some(n=>/^dt0.*\.bdt$/i.test(n))},
  {name:'GSD',hook:null,test:f=>f.magicAny(/\.bin$/i,'LSDARC V.100')||f.magicAny(/\.bmz$/i,'ZLC3')},
  {name:'BlueGale',hook:null,test:f=>f.names.some(n=>/\.snn$/i.test(n)&&f.has(new RegExp('^'+n.slice(0,-4).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\.inx$','i')))},
+ {name:'Yeti/Regista Engine',hook:null,test:f=>f.sub('data',/^sn\.bin$/i)&&f.sub('data',/^sys\.cpk$/i)&&
+    f.sub('data',/^bg\.cpk$/i)&&f.sub('data',/^vo\.cpk$/i)&&program(f)},
+ {name:'Media.Vision Game Library',hook:null,generic:true,test:f=>f.sub('gamedata',/^app_0\.dx11\.mvgl$/i)&&
+    f.sub('gamedata',/^boot\.json$/i)&&f.sub('gamedata',/^app_0_sound\.dx11\.cpk$/i)&&program(f)},
  {name:'CRIware (CPK / AFS)',hook:null,generic:true,test:f=>f.magicAny(/\.cpk$/i,'CPK ')||f.magicAny(/\.afs$/i,'AFS\0')},
  {name:'Godot',hook:null,generic:true,test:f=>f.magicAny(/\.pck$/i,'GDPC')},
  {name:'Unreal Engine',hook:null,generic:true,test:f=>f.has(/^engine$/i)&&f.names.some(n=>/\.exe$/i.test(n))&&f.sub('engine',/^(binaries|content)$/i)},
@@ -143,12 +190,29 @@ const ENGINES=[
  // More engines (user, 2026-11-09). Signatures are files only these engines ship; text reading goes through the
  // general hook and is confirmed on first play (hook:null) until a game of that engine is verified.
  {name:'Escude',hook:true,test:f=>f.magic(/^script\.bin$/i,'ESC-ARC')||f.has(/^script\.bin$/i)&&f.has(/^(gpr|evt|st)\.bin$/i)},
+ {name:'DebonosuFactory',hook:null,test:f=>f.has(/^lua5\.1\.dll$/i)&&f.has(/^bmp\.pak$/i)&&f.has(/^mesh\.pak$/i)&&f.has(/^game\.pak$/i)&&program(f)},
+ {name:'Yox ADV+++',hook:null,test:yox},
+ {name:'Ivory',hook:null,test:f=>(f.has(/^script\.pk$/i)||f.sub('misc',/^script\.pk$/i))&&program(f)&&
+    f.inspect(dir=>['script.pk','misc/script.pk'].some(n=>require('./garbro.cjs').isIvoryScript(path.join(dir,n))))},
+ pencil('2XT - Pencil Adventure Engine'),
+ pencil('2RM - Adventure Engine'),
  /* E569 PJADV is Pajamas Adventure System: its GAMEDAT PAC / PAC2 archives go by other names too (data1.dat …) */
- {name:'PJADV',hook:null,test:f=>f.magicAny(/\.(dat|pak)$/i,'GAMEDAT PAC')||f.has(/^textdata\.bin$/i)&&f.has(/^scenario\.dat$/i)},
+ {name:'PJADV',hook:null,test:f=>(f.magicAny(/\.(dat|pak)$/i,'GAMEDAT PAC')||f.has(/^textdata\.bin$/i)&&f.has(/^scenario\.dat$/i))&&gameOrScripts(f)},
  /* E640–E654 family F4a (round two): engines with public tools or GARbro formats */
  {name:'SLG System',hook:null,test:f=>f.magicAny(/\.szs$/i,'SZS')||f.has(/\.spd$/i)&&f.magicAny(/\.spl$/i,'SFP\0')},
  {name:'STCM2',hook:null,test:f=>f.probe(/\.(dat|bin)$|^[^.]+$/i,p=>require('./stcm2.cjs').isStcm(p),8)},
  {name:'Willadv',hook:null,test:f=>f.has(/\.arc$/i)&&f.inspect(dir=>require('./advhd.cjs').engine.sources(dir).length>0)},
+ {name:'Ciel',hook:null,test:ciel},
+ // The installer sits one level above Module. Identify the game next to its data files.
+ {name:'Rejet Engine',hook:null,test:f=>f.has(/^gd\.dat$/i)&&
+    f.has(/^pf\.dat$/i)&&f.has(/^sd\.dat$/i)&&program(f)&&f.inspect(dir=>{
+     if(!/^module$/i.test(path.basename(dir)))return false;
+     const resources=listing(path.join(dir,'../Resource'));
+     return resources.has(/^Scenario\.rpd$/i)&&resources.has(/^Layout\.rpd$/i)&&resources.has(/^Object\.rpd$/i);
+    })},
+ {name:'iFAction Game Maker',hook:null,generic:true,test:f=>f.has(/^ifcon$/i)&&f.has(/^ifdll\.dll$/i)&&f.has(/^clearscript\.dll$/i)&&program(f)},
+ {name:'OROCHI',hook:null,generic:true,test:f=>f.has(/^beast64\.dll$/i)&&f.has(/^bink2w64\.dll$/i)&&
+    program(f)&&f.inspect(dir=>/^bin$/i.test(path.basename(dir))&&fs.existsSync(path.join(dir,'../finalizedWin64/GxMizuchi/media/mswin/d3d11')))},
  {name:'Tanuki Engine',hook:null,test:f=>f.magicAny(/\.tac$/i,'TArc')},
  {name:'Yaneurao',hook:null,test:f=>f.magicAny(/\.dat$/i,'yanepk')||f.magicAny(/\.sda$/i,'SQDARC')},
  {name:'Rits',hook:null,test:f=>f.probe(/\.saf$/i,p=>!!require('./archive-scan.cjs').safList(p))},
@@ -159,7 +223,8 @@ const ENGINES=[
  {name:'Wolf RPG',hook:true,generic:true,test:f=>f.has(/\.wolf$/i)||f.sub('Data',/\.wolf$/i)||f.sub('Data',/^BasicData$/i)||f.has(/^gamepro\.exe$/i)&&f.has(/^data$/i)},
  /* E375 RPG Maker MV (www/js, www/data) and MZ (js/rmmz_core.js, data/System.json) run in NW.js. hook:null: LunaHook has no
     reliable hook for Chromium's V8 strings; the script (data JSON) is still read for zero-latency translation. */
- {name:'RPG Maker MV/MZ',hook:null,generic:true,test:f=>f.sub('js',/^(rpg_core|rmmz_core)\.js$/i)||f.sub('www',/^js$/i)&&f.has(/^package\.json$/i)||f.sub('data',/^MapInfos\.json$/i)&&f.sub('data',/^System\.json$/i)&&f.has(/^(game|nw)\.exe$/i)},
+ {name:'RPG Maker MV/MZ',hook:null,generic:true,test:f=>rpgCore(f)&&gameOrScripts(f)||
+    f.has(/^(www|data)$/i)&&program(f)&&f.inspect(dir=>!!require('./rpgmaker.cjs').dataDir(dir))},
  /* E574 also an unpacked XP / VX / VX Ace game: Data\*.rxdata / .rvdata / .rvdata2 beside Game.exe */
  {name:'RPG Maker VX/XP',hook:true,generic:true,test:f=>f.has(/\.rgss(3a|2a|ad)$/i)||f.sub('Data',/^(?:map\d+|system)\.r(?:x|v)data2?$/i)&&f.has(/^game\.exe$/i)},
  /* E630–E639 F3 game-maker binaries (services/original-engines/makers.cjs). Exe-appended data is told by the PE overlay
@@ -184,7 +249,7 @@ const ENGINES=[
  {name:'Unity (Utage)',hook:null,test:f=>f.managed(/^Utage/i)},
  {name:'Unity (Naninovel)',hook:null,test:f=>f.managed(/^Naninovel/i)},
  {name:'Unity (Yarn Spinner)',hook:null,test:f=>f.managed(/^YarnSpinner/i)},
- {name:'Unity (Game Creator)',hook:null,test:f=>f.managed(/^GameCreator/i)},
+ {name:'Unity (Game Creator)',hook:null,test:f=>f.managed(/^GameCreator(?:\..+)?\.dll$/i)},
  {name:'Unity (Adventure Creator)',hook:null,test:f=>f.managed(/^AC(\.|Runtime)|AdventureCreator/i)},
  {name:'Unity (Aokana)',hook:null,test:f=>f.inspect(dir=>require('./aokana.cjs').probe(dir))},
  {name:'DxLib',hook:true,generic:true,test:f=>f.has(/\.dxa$/i)},
@@ -197,7 +262,7 @@ const ENGINES=[
  {name:'NVLMaker',hook:null,generic:true,test:f=>f.names.some(n=>/nvlmaker/i.test(n))},
  {name:'CloudNovel',hook:null,generic:true,test:f=>f.names.some(n=>/cloudnovel/i.test(n))},
  {name:'HTMLVN',hook:null,generic:true,test:f=>f.names.some(n=>/htmlvn/i.test(n))},
- {name:'HTML5 / Electron / NW.js',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'html5'))},
+ {name:'HTML5 / Electron / NW.js',hook:null,generic:true,test:f=>f.inspect(dir=>require('./webbundle.cjs').probe(dir,'html5'))&&gameOrScripts(f)},
  // Keep SIA after established folder matches so any existing PAC match, including SoftPal, NeXAS and Tmr-Hiro PACs, takes priority.
  {name:'SIA-Soft',hook:null,test:f=>f.has(/^1055\.exe$/i)&&f.inspect(require('./sia.cjs').probe)},
  // Preserve established engine fingerprints when a folder also ships an ARCG side archive.
@@ -227,6 +292,9 @@ const READERS={"BGI / Ethornell":["bgi"],
  "Spike Chunsoft (WAD)":["spike-wad"],"Spike Chunsoft (DRV3)":["drv3"],"CRIware (CPK / AFS)":["mages-cpk","cpk"],
  "minori (PAZ)":["paz"],
  "Nitroplus (NPK)":["nitroplus-n4","nitro-npk"],
+ "Nitroplus (Diesel / NPK)":["nitroplus-n4","nitro-npk"],
+ "SystemC":["interheart"],"2XT - Pencil Adventure Engine":["pjadv"],"2RM - Adventure Engine":["pjadv"],
+ "Ivory":["garbro"],"rUGP (AGES 7.0)":["rugp"],
  "Nitroplus (NPA)":["nitro-pak","nitro-npa"],
  "Ren'Py":["renpy"],
  "TyranoScript":["tyrano"],
@@ -296,7 +364,19 @@ const READERS={"BGI / Ethornell":["bgi"],
 for(const p of require('./plaintext.cjs').RAW.profiles)READERS[p.engine]=p.detectOnly?[]:['plaintext'];
 for(const e of ENGINES)e.readers=READERS[e.name]||[];
 
-function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const cache={};
+function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const cache=Object.create(null);
+ const isFile=name=>{try{return fs.statSync(path.join(dir,name)).isFile();}catch{return false;}};
+ const sub=(rel,re)=>{
+  let entries=names,key='';
+  for(const part of rel.split('/')){
+   const real=entries.find(n=>n.toLowerCase()===part.toLowerCase());
+   if(!real)return false;
+   key=key?key+'/'+real:real;
+   if(!(key in cache))try{cache[key]=fs.readdirSync(path.join(dir,key));}catch{cache[key]=[];}
+   entries=cache[key];
+  }
+  return entries.some(n=>re.test(n));
+ };
  // magic: the first file matching re starts with these bytes (archives that share a common extension).
  const magic=(re,head)=>{const n=names.find(x=>re.test(x));if(!n)return false;try{const fd=fs.openSync(path.join(dir,n),'r'),b=Buffer.alloc(head.length);try{fs.readSync(fd,b,0,b.length,0);}finally{fs.closeSync(fd);}return b.toString('latin1')===head;}catch{return false;}};
  // managed: a Unity build's <Name>_Data/Managed holds an assembly matching re (the VN framework inside Unity).
@@ -306,7 +386,10 @@ function listing(dir){let names=[];try{names=fs.readdirSync(dir);}catch{}const c
  const peek=(rel,re,n=4096)=>{try{const fd=fs.openSync(path.join(dir,rel),'r'),b=Buffer.alloc(n);let got;try{got=fs.readSync(fd,b,0,n,0);}finally{fs.closeSync(fd);}return re.test(b.toString('latin1',0,got));}catch{return false;}};
  /* E585 probe: one of the first few files matching re passes a structure check (archives with no magic: Tmr-Hiro .pac, Interheart .fpk, NekoSDK .dat) */
  const probe=(re,check,max=4)=>names.filter(x=>re.test(x)).slice(0,max).some(n=>{try{return !!check(path.join(dir,n));}catch{return false;}});
- return {dir,names,magic,magicAny,peek,probe,managed,inspect:fn=>fn(dir),has:re=>names.some(n=>re.test(n)),sub:(name,re)=>{const real=names.find(n=>n.toLowerCase()===name.toLowerCase());if(!real)return false;if(!(real in cache))try{cache[real]=fs.readdirSync(path.join(dir,real));}catch{cache[real]=[];}return cache[real].some(n=>re.test(n));}};}
+ return {dir,names,isFile,sub,magic,magicAny,peek,probe,managed,inspect:fn=>fn(dir),has:re=>names.some(n=>re.test(n))};}
+// Both listing() and the bounded folder diagnostic supply an inventory. Rules
+// can query names, files, subdirectories and headers directly. Access paths only
+// inside probe/inspect callbacks, which the diagnostic disables to bound its scan.
 function identify(f){return ENGINES.find(e=>e.test(f))||null;}
 function engineOf(dir){return identify(listing(dir));}
 /* the readers to try first for a folder: those of the engine the fingerprints name */
@@ -321,6 +404,8 @@ function lunaHook(dir){if(!lunaRules)try{lunaRules=require('./lunahook-fingerpri
  const seg=s=>new RegExp('^'+s.replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*')+'$','i');
  const has=target=>{const parts=String(target).split(/[\\/]+/).filter(Boolean);let dirs=[dir];
   for(let i=0;i<parts.length;i++){const re=seg(parts[i]),next=[];for(const d of dirs)for(const n of list(d))if(re.test(n))next.push(path.join(d,n));if(!next.length)return false;dirs=next.slice(0,16);}return true;};
- const out=[];for(const r of lunaRules){const t=r.targets||[];const ok=r.check==='FILE'?has(t[0]):r.check==='FILE_ANY'?t.some(has):r.check==='FILE_ALL'?t.length>0&&t.every(has):false;if(ok)out.push({cls:r.cls,arch:r.arch});}
+ const out=[];for(const r of lunaRules){const t=r.targets||[];const ok=r.check==='FILE'?has(t[0]):r.check==='FILE_ANY'?t.some(has):r.check==='FILE_ALL'?t.length>0&&t.every(has):false;
+  if(!ok||r.cls==='YOX'&&!yox(listing(dir)))continue;
+  out.push({cls:r.cls,arch:r.arch});}
  return out;}
 module.exports={ENGINES,READERS,listing,identify,engineOf,readersFor,lunaHook};

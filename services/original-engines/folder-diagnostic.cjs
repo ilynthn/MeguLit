@@ -111,6 +111,7 @@ function inspectFolder(dir, { progress = () => {}, budgetMs = 45000 } = {}) {
   // unpack archives, start helpers or access caches, so only name and header checks run here.
   const known = identify({
     names: root.map(entry => entry.name),
+    isFile: name => files.has(name.toLowerCase()),
     has: test => root.some(entry => test.test(entry.name)),
     sub: (rel, test) => childNames(rel).some(name => test.test(name)),
     managed: test => assemblyNames.some(name => test.test(name) || test.test(name.replace(/^Elringus\./i, ''))),
