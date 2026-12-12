@@ -50,6 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 引擎剧本按指令读取、组选和语音映射（S1–S3） | — | t3/engine-semantics | 12-12 | 在做 |
 | Codex | 游戏库引擎检测与误报分流（普查 T1、T2） | — | t3/engine-detect | 12-12 | 在做 |
 | Codex | 引擎解码 D1–D4 诊断、变体与资源读取 | #1840–1842 #1938 #1663 #1993 #1743 | t3/engine-decode | 12-12 | 在做 |
 | Codex | 网站文件索引后端、真红小站浏览搜索与下载 | — | t3/website-file-index-download | 12-12 | 在做 |
