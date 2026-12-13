@@ -28,7 +28,7 @@ public static partial class HookBridge {
   var story = new ThreadParam {processId=Pid,addr=0x43b350,ctx2=1};
   OnCreate(code,name,story,true);
   Select(story.Key());
-  // The first three clicks flush individually. Only the last two callbacks share a flush.
+  // The first three clicks flush individually. The last flush can replay prior clicks.
   string[] starts = test=="closed" ? new[]{"「話はおしまい。」"} : new[]{"「やっぱり……いい女には、","たばこと","屋上と"};
   for(int i=0;i<starts.Length;i++){
    EmbedBatch.Add(starts[i], DateTime.UtcNow.AddMilliseconds(-4900+i*1600));
@@ -40,9 +40,14 @@ public static partial class HookBridge {
   if(test=="mismatch")b="別のせりふだね』";
   if(test=="skip")SkipHeld=true;
   DateTime now = DateTime.UtcNow;
-  EmbedBatch.Add(a,now.AddMilliseconds(test=="stale"?-750:-50));
-  EmbedBatch.Add(b,now);
-  OnOutput(code,name,story,(test=="unknown"?"未記録":"")+a+b);
+  var tail = new List<string>{a,b};
+  if(test=="resend")tail[0]=starts[2];
+  if(test=="resendMore")tail.Insert(0,starts[2]);
+  if(test=="resendTwo")tail.InsertRange(0,new[]{starts[1],starts[2]});
+  if(test=="differentPrefix")tail.InsertRange(0,new[]{"空と",starts[2]});
+  for(int i=0;i<tail.Count;i++)
+   EmbedBatch.Add(tail[i],now.AddMilliseconds((i+1-tail.Count)*(test=="stale"?750:50)));
+  OnOutput(code,name,story,(test=="unknown"?"未記録":"")+String.Concat(tail));
   DrainOutput();
   Console.Write(output.ToString());
  }

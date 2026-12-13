@@ -226,17 +226,29 @@ public sealed class EmbedSourceBatch{
   return output;
  }
  // Only the end of an already open quote. Earlier clicks prove the opening mark,
- // but only the current flush is passed on; SentencePieces owns earlier text.
+ // but only new callbacks are passed on; SentencePieces owns earlier text.
  static readonly char[] QuoteMarks={'「','『','」','』'};
- public bool ClosesQuotedTail(string output,DateTime now){
+ public bool ClosesQuotedTail(string output,DateTime now,ref string final){
   if(String.IsNullOrEmpty(output))return false;
   char end=output[output.Length-1];
   if((end!='」'&&end!='』')||output.IndexOfAny(QuoteMarks)!=output.Length-1)return false;
   var tail=Recent(now);
   if(tail.Count<2||String.Concat(tail)!=output||new HashSet<string>(tail).Count!=tail.Count)return false;
-  for(int i=PageLines.Count-tail.Count-1;i>=0&&(now-PageTimes[i]).TotalSeconds<=15;i--){
+  int first=PageLines.Count-tail.Count;
+  for(int i=first-1;i>=0&&(now-PageTimes[i]).TotalSeconds<=15;i--){
    string piece=PageLines[i];int mark=piece.LastIndexOfAny(QuoteMarks);
-   if(mark>=0)return mark==0&&piece[0]==(end=='」'?'「':'『');
+   if(mark>=0){
+    if(mark!=0||piece[0]!=(end=='」'?'「':'『'))return false;
+    // A flush can begin by resending the last click(s). The callbacks in tail
+    // are distinct, so only one prefix can equal the preceding exact suffix.
+    int overlap=tail.IndexOf(PageLines[first-1])+1;
+    if(overlap>0&&first-overlap>i){
+     for(int k=0;k<overlap;k++)if(PageLines[first-overlap+k]!=tail[k]){overlap=0;break;}
+     tail.RemoveRange(0,overlap);
+    }
+    final=String.Concat(tail);
+    return true;
+   }
    if(piece.EndsWith("。")||piece.EndsWith("！")||piece.EndsWith("？"))return false;
   }
   return false;

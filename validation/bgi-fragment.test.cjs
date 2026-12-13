@@ -34,6 +34,17 @@ test('BGI 1.647 retains both callbacks ending the same spoken quotation', t => {
   assert.deepEqual(events.filter(e=>e.hookSource).map(e=>e.hookSource), parts.map((_,i)=>parts.slice(0,i+1).join('')));
   assert.deepEqual(messages.map(m=>m.text),parts);
   assert.equal(messages.at(-1).parts,undefined,'the two callbacks are not separate pages');
+  for (const scenario of ['resend','resendMore','resendTwo']) {
+    const resent = flush(scenario);
+    const expected = [...parts.slice(0,3), scenario === 'resend' ? 'ヒラヒラ服だわね……」' : parts[3]];
+    const result = replay(resent.map((m,i) => ({m,t:1000+i*1600})),{profile,name:'BGI.exe'});
+    assert.deepEqual(result.events.filter(e=>e.hookSource).map(e=>e.hookSource),
+      expected.map((_,i)=>expected.slice(0,i+1).join('')),scenario);
+    assert.deepEqual(resent.map(m=>m.text),expected,scenario);
+    assert.equal(resent.at(-1).parts,undefined,scenario);
+  }
+  assert.equal(flush('differentPrefix').at(-1).text,'空と屋上と'+parts[3],
+    'one matching callback inside a new phrase is not a replayed prefix');
   const off = profileFor({engine:'bgi'});
   assert.equal(flush('live',off).at(-1).text, 'ヒラヒラ服だわね……」');
   for (const scenario of ['skip','closed','new','repeat','other','unknown','stale','mismatch']) {
