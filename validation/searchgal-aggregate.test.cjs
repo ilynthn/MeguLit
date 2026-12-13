@@ -96,7 +96,7 @@ test('the service answers through the storage window: project link, consent, a d
   const service = new RemoteGames(root, { crypt, searchgal:{ address }, open:async () => { throw Error('HOSTED_NETWORK'); } });
   let page = await service.handle({ operation:'aggregate_search', query:'千恋万花' });
   assert.equal(page.project, 'https://github.com/Moe-Sakura/SearchGal');
-  assert.equal(CONFIG.address, 'https://cf.api.searchgal.top', 'the public instance is the default; searchgal.json can point elsewhere');
+  assert.equal(CONFIG.address, 'https://searchgal.megulit.com', 'MeguLit runs its own unmodified SearchGal instance (the public one blocks non-browser clients); searchgal.json can point elsewhere');
   while (!page.done) page = await service.handle({ operation:'aggregate_search', cursor:page.cursor });
   await assert.rejects(service.handle({ operation:'aggregate_download', url:SHINNKU }), /HOSTED_CONSENT/, 'nothing third-party is touched before the notice');
   await service.handle({ operation:'sites_consent', accepted:true });
