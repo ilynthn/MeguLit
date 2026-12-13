@@ -8,7 +8,7 @@
 
 <div align="center">
 
-<img src="docs/assets/logo.png" width="480" alt="MeguLit">
+<img src="docs/assets/logo.webp" width="480" alt="MeguLit">
 
 <h3>Click any word in a Japanese visual novel to look it up — translation and furigana right beside the original</h3>
 <h3>在 Galgame 里点哪个词查哪个词，翻译和注音就在原文旁边</h3>
@@ -28,7 +28,7 @@
 
 <br>
 
-<img src="docs/images/readme/home.jpg" width="900" alt="MeguLit 首页">
+<img src="docs/images/readme/home.webp" width="900" alt="MeguLit 首页">
 
 </div>
 
@@ -59,6 +59,186 @@
 界面有简体中文、English、日本語。主要面向学日语的中文 / 英文用户，反过来用日语学中文或英文也可以
 
 <a id="zh-new"></a>
+
+## 功能展示
+
+下面都是 MeguLit 当前版本的界面截图，用的是开发者自己电脑上的真实数据：游戏库、书架、学习记录、等级和 Anki 牌组都是平时在用的，成人向作品不入镜。阅读层和 Alt+T 两张是真实的阅读层页面叠在 CLANNAD（クラナド）的实机画面上，台词和译文来自开发者的阅读记录
+
+### 首页
+
+<img src="docs/images/readme/home.webp" width="100%" alt="首页">
+
+- 当天的问候、等级、学习活动日历和累计阅读
+- 中间是你选的作品卡片，旁边竖排放着从这部作品里挑的台词；右下一排缩略图换作品
+- 顶栏下面两颗胶囊：**The Seed** 讲怎么共享适配，**QQ 交流群** 点开有二维码
+
+### 游戏库
+
+<img src="docs/images/readme/library.webp" width="100%" alt="游戏库：同系列作品归成合集">
+
+<img src="docs/images/readme/library-filters.webp" width="100%" alt="游戏库筛选面板">
+
+- 扫描文件夹和 Steam，自动认出日文原版 EXE。同系列作品按 VNDB 的关联归成一个合集，合集名就是系列名
+- 筛选按品牌、类型、题材、时长、年代、游玩状态、是否已适配、引擎、有没有中文，可以多选，每项写着有几部，没网也能筛
+- 引擎看程序、封包头和剧本资源来认。多轨道、无限墙、列表三种视图，右上角一点就换
+
+### 游戏获取
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/game-acquire.webp" alt="外部网站 / NAS / 网盘"></td>
+<td width="50%"><img src="docs/images/readme/downloads.webp" alt="下载面板"></td>
+</tr>
+</table>
+
+<img src="docs/images/readme/japanese-fetch.webp" width="100%" alt="汉化版向导：在本机找到日文原版程序">
+
+- **外部网站 / NAS / 网盘**：粘贴网址、网盘分享链接或 NAS 地址，MeguLit 自己认出类型；常用下载站有现成的按钮。在里面浏览、搜索、下载，下完自动解压、加入游戏库，账号密码加密保存
+- **下载面板**：顶栏的下载按钮打开。游戏压缩包、日文数据、书架的下载都在这一处，每条按「排队 · 下载 · 校验 · 解压 · 部署」走，能暂停、继续、取消；上面一个搜索框能同时搜游戏、小说和漫画
+- **缺日文一键获取**：游戏里没有日文数据时（比如只装了中文的 Steam 版），详情页写明该去哪找，点「自动获取日文数据」，MeguLit 会查本机附近的目录和备份、MeguLit 资源清单和你设置的获取工具，列出找到的来源让你选。下载后先校验哈希、解压安全，并确认解出的剧本确实是日文、和你的游戏是同一个发行版，不通过就不部署；部署前原文件先备份，可以还原。还没适配的游戏会直接告诉你。截图里是汉化版向导：MeguLit 认出 OZMAFIA!! 装的是汉化版，在同一个目录找到了日文原版程序，点「改用日文程序启动」就行
+
+### 游戏详情
+
+<img src="docs/images/readme/game-detail.webp" width="100%" alt="游戏详情">
+
+- 标题下面是认出的引擎、类型、题材和游玩时长；右边是累计阅读、关联单词、读过的字数
+- 简介、Bangumi / 2DFan / 批評空間 / VNDB / Steam 的评分、阅读记录、关联单词、收录的句子和游戏档案（角色表、术语表）
+- 启动游戏、零延迟翻译、换成日文、「游戏设置 · 原位显示」都在这里
+
+### 书架
+
+<img src="docs/images/readme/bookshelf.webp" width="100%" alt="书架">
+
+<img src="docs/images/readme/book-search.webp" width="100%" alt="书架统一搜索">
+
+- 小说和漫画放在一起，顶上的切换按全部 / 小说 / 漫画看，旁边是筛选、最近阅读和封面视图
+- 搜索框常驻：本地书、成为小说家吧的网文、自建书库（OPDS、Komga、LANraragi）、漫画官方免费章节和书目一起搜，同一部作品归成一组，每个版本标着「在书架上」「可直接读」「需要网络环境」「只有书目」，按卷排开
+- EPUB、PDF、TXT 和 ZIP、CBZ、CBR、RAR、7Z 漫画直接读，压缩包不用先解压；整个文件夹拖进来就导入
+- 下载进度显示在封面上，下载管理器能集中暂停、继续、重试
+
+### 发现、书籍详情和小说阅读器
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/discover.webp" alt="发现"></td>
+<td width="50%"><img src="docs/images/readme/book-detail.webp" alt="书籍详情"></td>
+</tr>
+</table>
+
+<img src="docs/images/readme/novel-reader.webp" width="100%" alt="小说阅读器：真实书本模式，正文带注音">
+
+- **发现**：图书目录（书名、作者或 ISBN）、排行（成为小说家吧日榜 / 周榜 / 月榜、青空文库、少年ジャンプ＋的官方免费章节）、成为小说家吧（用中文书名也能搜到日文原作，自动配中文版）和我的书库；点开就能读，或者导入书架
+- **书籍详情**：镭射互动卡封面，中文、日文、英文读者社区的评分和短评，可以一键翻译
+- **网文对照**：日文原文每段下面紧跟着中文，章节标题也有译名。中文来自网文中转自动配对的人工译本，也可以导入自己手上的汉化（TXT / EPUB / DOCX），都没有时用你配置的翻译 API
+- **阅读器**：真实书本、瀑布流、普通文档三种模式，竖排横排、翻页方向、10 套阅读主题都能选；点词查词，拖一段翻译
+- **漫画**：点哪个字查哪个词；日文原版和汉化版逐页对照，按住随时切换
+
+### 阅读层
+
+<img src="docs/images/readme/reader.webp" width="100%" alt="阅读层：CLANNAD 里的注音、译文和点读卡">
+
+两种显示方式，都不抢焦点，点它也不会让剧情往下走
+
+- **原位显示**：游戏原来的文字位置只留空，MeguLit 在同一个位置画原文、注音和译文；名字牌、选项、回想也能这样画（按游戏在设置里打开）
+- **阅读层**：浮在游戏上面，原位画不了的游戏用它；胶囊可以拖到游戏窗口外面
+
+- **注音**优先用游戏自带的 ruby，没有再用词典和上下文
+- **点读**：点一下查单词，拖一段查短语，离线词典；口语缩约和方言也认。点读卡里能听发音、加生词本、做 Anki 卡片
+- **选项译文**：选项也带注音和译文，两样都能单独调
+- **分角色字色**：台词按说话人上色，可以给每个角色单独改色
+- 翻译支持 DeepL、Bing、Google、Gemini、DeepSeek、Sakura、Ollama 和 OpenAI 兼容接口，密钥加密存在本地；大模型翻译会带上游戏档案，角色译名前后一致
+- 有配音的句子播游戏原声，没配音的才用本地 TTS
+- 指针停在 MeguLit 的任何界面上时，滚轮、点击和按键都不会传到游戏
+
+### Alt+T 面板
+
+<img src="docs/images/readme/altt.webp" width="100%" alt="Alt+T 面板">
+
+游戏里按 <kbd>Alt</kbd> + <kbd>T</kbd> 呼出，再按一下收起。左边按翻译、文字、校准、内嵌、学习、语音、记录、外观、热键分页；滑杆旁边可以直接输入数字。外观页顶上三张卡是 Alt+T 菜单、对话记录、点读弹窗的实时缩略图，点哪张就调哪张。热键都能在设置里改
+
+### 学习
+
+<img src="docs/images/readme/learning-review.webp" width="100%" alt="复习：接上 Anki 背自己读过的句子">
+
+<sub>复习页接着 Anki 背卡：卡片按你自己牌组的模板显示（截图里是一张 JLPT 单词卡，例句带注音和译文），底下四个评分按钮；顶上是当前等级和今天得的经验</sub>
+
+- **复习**：直接用 Anki 的卡片和调度，评分写回 Anki；连不上时有「重新连接 Anki」，写明连不上的原因
+- **五十音**：平 / 片假名，清音、浊音、半浊音、拗音和特殊音；点格子看笔顺、发音要点和易混字。详见 [五十音](#zh-kana)
+- **语法**：从 N5 一路到 N0，例句取自你读过的台词；可以定目标（比如一年后考 N3）
+- **单词、句子、读过的词、词典、回收站**：查过的词进生词本，一键制卡会带上游戏截图和原声
+- **成长、学习统计**：等级和经验的来源；阅读字数、时长、查词、日历、每部作品的阅读量
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/learning-kana.webp" alt="五十音"></td>
+<td width="50%"><img src="docs/images/readme/learning-grammar.webp" alt="语法"></td>
+</tr>
+</table>
+
+Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiConnect，并在后台启动 Anki、不弹窗口。「历史」页记着每次阅读玩了多久、读了多少字，还有读过的每一句原文和译文
+
+### 个人主页和等级
+
+<img src="docs/images/readme/profile.webp" width="100%" alt="个人主页资料卡">
+
+<img src="docs/images/readme/level.webp" width="100%" alt="学习 → 成长：等级和经验来源">
+
+- 资料卡：背景图、头像、等级、统计和最喜欢的游戏，直接在卡片上点着改
+- 在排行榜、交流区点别人的头像，能看对方公开的资料卡；不想公开就在「共享与隐私」里关掉，关的时候能马上看到别人看到的样子
+- 等级是一条成长线：首页、学习页、语法页和个人主页是同一个等级。「学习 → 成长」里能看到今天和本周的经验从哪来、最近两周的走势和每种学习的每日上限：读游戏和书、查词加词、Anki 复习、五十音、语法都算，每种来源每天有上限，刷不动
+
+### 日报
+
+<img src="docs/images/readme/daily.webp" width="100%" alt="日报：Galgame 新闻和今日热词">
+
+每天一份：**Galgame**、**动画漫画**和**轻小说**三个分类，右边是从日本搜索趋势里挑出的 20 个每日热词，点一个词直接看释义和例句，也能做成 Anki 卡片
+
+### 社区
+
+<img src="docs/images/readme/community.webp" width="100%" alt="社区：轻小说排行（Bangumi）">
+
+分成**阅读榜**、**每周热词**、**Gal / 轻小说 / 乙游**三个作品榜（数据来自 VNDB、Bangumi、AniList）、**关注**和**交流**，也能提交「适配请求」。不登录也能看，登录后才能上榜和发言
+
+### 教程中心和页面引导
+
+<img src="docs/images/readme/tutorial.webp" width="100%" alt="教程中心">
+
+- 顶栏「教程」打开教程中心：按第一次使用、阅读层、翻译、查词、Anki、书架、缺日文数据、常见问题分组，每条写着要几秒；能搜，比如搜「没有字」「Anki」。点开一条，左边播放真实窗口的演示，右边是分步说明，「带我做一遍」会在真实页面上一步步高亮，学会了点「我学会了」打勾
+- 每个页面右上角都有「?」，随时打开这一页的讲解；第一次进入新页面会问一句要不要看 30 秒引导，可以「不再提示」
+- 第一次进游戏有 16 步新手引导：校准当前句、拖动文本框、改字号和颜色、点词查词，每步亲手点一次
+
+### 工具
+
+<img src="docs/images/readme/tools.webp" width="100%" alt="工具页">
+
+修复、清理和备份工具都在这里，按「修复游戏」「清理与空间」等用途分组。每张卡写清做什么、什么时候用、会动哪些东西、能不能撤销；顶上一排「遇到问题」按症状直接跳到对应的工具，比如「游戏里没有字」「读到的是中文或英文」「硬盘空间不够」
+
+### 设置
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/settings-dark.webp" alt="设置：深色主题"></td>
+<td width="50%"><img src="docs/images/readme/settings-light.webp" alt="设置：浅色主题"></td>
+</tr>
+</table>
+
+- 左边按用途分成外观、游戏中、翻译与查词、学习、书架与游戏库、账号与数据六组；顶上的搜索框支持拼音，搜到会跳过去并闪一下那一项
+- 看不出效果的设置都有即时预览；有取色、撤销，也能按游戏单独设置
+- 深色和浅色两套主题，每一页都调过
+
+### 传火碑
+
+一座石砌的 3D 教堂，碑立在中央，刻着为各部作品分享过校准的玩家署名。场景跟着电脑的时间走：白天有日光，黄昏点起火把，夜里有月光。滚轮拉近拉远，按住拖动换角度；离开页面就释放显存
+
+### 账号和自动更新
+
+- 桌面端和官网都能设置、修改密码；收藏的句子、单词本和阅读进度会同步到个人主页
+- **自动更新**：每次启动联网检查一次，有新版本在后台下载，下完先校验，再由你选「重启并更新」或「稍后」；也可以随时到「关于」页点「检查更新」。只替换程序文件，游戏库、学习记录和设置都会保留
+- **关于**页有一键上传问题反馈、更新日志和 QQ 交流群入口
+
+<br>
+
+<a id="zh-kana"></a>
 
 ## 最近更新
 
@@ -195,186 +375,6 @@
 
 <br>
 
-## 功能展示
-
-下面都是 MeguLit 当前版本的界面截图。作品、书、账号和新闻都是演示用的虚构数据
-
-### 首页
-
-<img src="docs/images/readme/home.jpg" width="100%" alt="首页">
-
-- 当天的问候、等级、学习活动日历和累计阅读
-- 中间是你选的作品卡片，旁边竖排放着从这部作品里挑的台词；右下一排缩略图换作品
-- 顶栏下面两颗胶囊：**The Seed** 讲怎么共享适配，**QQ 交流群** 点开有二维码
-
-### 游戏库
-
-<img src="docs/images/readme/library.jpg" width="100%" alt="游戏库：同系列作品归成合集">
-
-<img src="docs/images/readme/library-filters.jpg" width="100%" alt="游戏库筛选面板">
-
-- 扫描文件夹和 Steam，自动认出日文原版 EXE。同系列作品按 VNDB 的关联归成一个合集，合集名就是系列名
-- 筛选按品牌、类型、题材、时长、年代、游玩状态、是否已适配、引擎、有没有中文，可以多选，每项写着有几部，没网也能筛
-- 引擎看程序、封包头和剧本资源来认。多轨道、无限墙、列表三种视图，右上角一点就换
-
-### 游戏获取
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/game-acquire.jpg" alt="外部网站 / NAS / 网盘"></td>
-<td width="50%"><img src="docs/images/readme/downloads.jpg" alt="下载面板"></td>
-</tr>
-</table>
-
-<img src="docs/images/readme/japanese-fetch.jpg" width="100%" alt="缺日文数据时一键获取">
-
-- **外部网站 / NAS / 网盘**：粘贴网址、网盘分享链接或 NAS 地址，MeguLit 自己认出类型；常用下载站有现成的按钮。在里面浏览、搜索、下载，下完自动解压、加入游戏库，账号密码加密保存
-- **下载面板**：顶栏的下载按钮打开。游戏压缩包、日文数据、书架的下载都在这一处，每条按「排队 · 下载 · 校验 · 解压 · 部署」走，能暂停、继续、取消；上面一个搜索框能同时搜游戏、小说和漫画
-- **缺日文一键获取**：游戏里没有日文数据时（比如只装了中文的 Steam 版），详情页写明该去哪找，点「自动获取日文数据」，MeguLit 会查本机附近的目录和备份、MeguLit 资源清单和你设置的获取工具，列出找到的来源让你选。下载后先校验哈希、解压安全，并确认解出的剧本确实是日文、和你的游戏是同一个发行版，不通过就不部署；部署前原文件先备份，可以还原。还没适配的游戏会直接告诉你
-
-### 游戏详情
-
-<img src="docs/images/readme/game-detail.jpg" width="100%" alt="游戏详情">
-
-- 标题下面是认出的引擎、类型、题材和游玩时长；右边是累计阅读、关联单词、读过的字数
-- 简介、Bangumi / 2DFan / 批評空間 / VNDB / Steam 的评分、阅读记录、关联单词、收录的句子和游戏档案（角色表、术语表）
-- 启动游戏、零延迟翻译、换成日文、「游戏设置 · 原位显示」都在这里
-
-### 书架
-
-<img src="docs/images/readme/bookshelf.jpg" width="100%" alt="书架">
-
-<img src="docs/images/readme/book-search.jpg" width="100%" alt="书架统一搜索">
-
-- 小说和漫画放在一起，顶上的切换按全部 / 小说 / 漫画看，旁边是筛选、最近阅读和封面视图
-- 搜索框常驻：本地书、成为小说家吧的网文、自建书库（OPDS、Komga、LANraragi）、漫画官方免费章节和书目一起搜，同一部作品归成一组，每个版本标着「在书架上」「可直接读」「需要网络环境」「只有书目」，按卷排开
-- EPUB、PDF、TXT 和 ZIP、CBZ、CBR、RAR、7Z 漫画直接读，压缩包不用先解压；整个文件夹拖进来就导入
-- 下载进度显示在封面上，下载管理器能集中暂停、继续、重试
-
-### 发现、书籍详情和小说阅读器
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/discover.jpg" alt="发现"></td>
-<td width="50%"><img src="docs/images/readme/book-detail.jpg" alt="书籍详情"></td>
-</tr>
-</table>
-
-<img src="docs/images/readme/novel-reader.jpg" width="100%" alt="小说阅读器：日中对照">
-
-- **发现**：图书目录（书名、作者或 ISBN）、排行（成为小说家吧日榜 / 周榜 / 月榜、青空文库、少年ジャンプ＋的官方免费章节）、成为小说家吧（用中文书名也能搜到日文原作，自动配中文版）和我的书库；点开就能读，或者导入书架
-- **书籍详情**：镭射互动卡封面，中文、日文、英文读者社区的评分和短评，可以一键翻译
-- **网文对照**：日文原文每段下面紧跟着中文，章节标题也有译名。中文来自网文中转自动配对的人工译本，也可以导入自己手上的汉化（TXT / EPUB / DOCX），都没有时用你配置的翻译 API
-- **阅读器**：真实书本、瀑布流、普通文档三种模式，竖排横排、翻页方向、10 套阅读主题都能选；点词查词，拖一段翻译
-- **漫画**：点哪个字查哪个词；日文原版和汉化版逐页对照，按住随时切换
-
-### 阅读层
-
-<img src="docs/images/readme/reader.jpg" width="100%" alt="阅读层：注音、译文、选项译文和点读卡">
-
-两种显示方式，都不抢焦点，点它也不会让剧情往下走
-
-- **原位显示**：游戏原来的文字位置只留空，MeguLit 在同一个位置画原文、注音和译文；名字牌、选项、回想也能这样画（按游戏在设置里打开）
-- **阅读层**：浮在游戏上面，原位画不了的游戏用它；胶囊可以拖到游戏窗口外面
-
-- **注音**优先用游戏自带的 ruby，没有再用词典和上下文
-- **点读**：点一下查单词，拖一段查短语，离线词典；口语缩约和方言也认。点读卡里能听发音、加生词本、做 Anki 卡片
-- **选项译文**：选项也带注音和译文，两样都能单独调
-- **分角色字色**：台词按说话人上色，可以给每个角色单独改色
-- 翻译支持 DeepL、Bing、Google、Gemini、DeepSeek、Sakura、Ollama 和 OpenAI 兼容接口，密钥加密存在本地；大模型翻译会带上游戏档案，角色译名前后一致
-- 有配音的句子播游戏原声，没配音的才用本地 TTS
-- 指针停在 MeguLit 的任何界面上时，滚轮、点击和按键都不会传到游戏
-
-### Alt+T 面板
-
-<img src="docs/images/readme/altt.jpg" width="100%" alt="Alt+T 面板">
-
-游戏里按 <kbd>Alt</kbd> + <kbd>T</kbd> 呼出，再按一下收起。左边按翻译、文字、校准、内嵌、学习、语音、记录、外观、热键分页；滑杆旁边可以直接输入数字。外观页顶上三张卡是 Alt+T 菜单、对话记录、点读弹窗的实时缩略图，点哪张就调哪张。热键都能在设置里改
-
-### 学习
-
-<img src="docs/images/readme/learning-review.jpg" width="100%" alt="复习：接上 Anki 背自己读过的句子">
-
-<sub>复习页接着 Anki 背卡：原句带注音、词义和译文，底下四个评分按钮；顶上是当前等级和今天得的经验</sub>
-
-- **复习**：直接用 Anki 的卡片和调度，评分写回 Anki；连不上时有「重新连接 Anki」，写明连不上的原因
-- **五十音**：平 / 片假名，清音、浊音、半浊音、拗音和特殊音；点格子看笔顺、发音要点和易混字。详见 [五十音](#zh-kana)
-- **语法**：从 N5 一路到 N0，例句取自你读过的台词；可以定目标（比如一年后考 N3）
-- **单词、句子、读过的词、词典、回收站**：查过的词进生词本，一键制卡会带上游戏截图和原声
-- **成长、学习统计**：等级和经验的来源；阅读字数、时长、查词、日历、每部作品的阅读量
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/learning-kana.jpg" alt="五十音"></td>
-<td width="50%"><img src="docs/images/readme/learning-grammar.jpg" alt="语法"></td>
-</tr>
-</table>
-
-Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiConnect，并在后台启动 Anki、不弹窗口。「历史」页记着每次阅读玩了多久、读了多少字，还有读过的每一句原文和译文
-
-### 个人主页和等级
-
-<img src="docs/images/readme/profile.jpg" width="100%" alt="个人主页资料卡">
-
-<img src="docs/images/readme/level.jpg" width="100%" alt="学习 → 成长：等级和经验来源">
-
-- 资料卡：背景图、头像、等级、统计和最喜欢的游戏，直接在卡片上点着改
-- 在排行榜、交流区点别人的头像，能看对方公开的资料卡；不想公开就在「共享与隐私」里关掉，关的时候能马上看到别人看到的样子
-- 等级是一条成长线：首页、学习页、语法页和个人主页是同一个等级。「学习 → 成长」里能看到今天和本周的经验从哪来、最近两周的走势和每种学习的每日上限：读游戏和书、查词加词、Anki 复习、五十音、语法都算，每种来源每天有上限，刷不动
-
-### 日报
-
-<img src="docs/images/readme/daily.jpg" width="100%" alt="日报：Galgame 新闻和今日热词">
-
-每天一份：**Galgame**、**动画漫画**和**轻小说**三个分类，右边是从日本搜索趋势里挑出的 20 个每日热词，点一个词直接看释义和例句，也能做成 Anki 卡片
-
-### 社区
-
-<img src="docs/images/readme/community.jpg" width="100%" alt="社区：作品榜">
-
-登录账号后可以参与：**阅读榜**、**作品榜**（VNDB、Bangumi）、**每周热词**、**交流**，也能提交「适配请求」。不登录也能看
-
-### 教程中心和页面引导
-
-<img src="docs/images/readme/tutorial.jpg" width="100%" alt="教程中心">
-
-- 顶栏「教程」打开教程中心：按第一次使用、阅读层、翻译、查词、Anki、书架、缺日文数据、常见问题分组，每条写着要几秒；能搜，比如搜「没有字」「Anki」。点开一条，左边播放真实窗口的演示，右边是分步说明，「带我做一遍」会在真实页面上一步步高亮，学会了点「我学会了」打勾
-- 每个页面右上角都有「?」，随时打开这一页的讲解；第一次进入新页面会问一句要不要看 30 秒引导，可以「不再提示」
-- 第一次进游戏有 16 步新手引导：校准当前句、拖动文本框、改字号和颜色、点词查词，每步亲手点一次
-
-### 工具
-
-<img src="docs/images/readme/tools.jpg" width="100%" alt="工具页">
-
-修复、清理和备份工具都在这里，按「修复游戏」「清理与空间」等用途分组。每张卡写清做什么、什么时候用、会动哪些东西、能不能撤销；顶上一排「遇到问题」按症状直接跳到对应的工具，比如「游戏里没有字」「读到的是中文或英文」「硬盘空间不够」
-
-### 设置
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/settings-dark.jpg" alt="设置：深色主题"></td>
-<td width="50%"><img src="docs/images/readme/settings-light.jpg" alt="设置：浅色主题"></td>
-</tr>
-</table>
-
-- 左边按用途分成外观、游戏中、翻译与查词、学习、书架与游戏库、账号与数据六组；顶上的搜索框支持拼音，搜到会跳过去并闪一下那一项
-- 看不出效果的设置都有即时预览；有取色、撤销，也能按游戏单独设置
-- 深色和浅色两套主题，每一页都调过
-
-### 传火碑
-
-一座石砌的 3D 教堂，碑立在中央，刻着为各部作品分享过校准的玩家署名。场景跟着电脑的时间走：白天有日光，黄昏点起火把，夜里有月光。滚轮拉近拉远，按住拖动换角度；离开页面就释放显存
-
-### 账号和自动更新
-
-- 桌面端和官网都能设置、修改密码；收藏的句子、单词本和阅读进度会同步到个人主页
-- **自动更新**：每次启动联网检查一次，有新版本在后台下载，下完先校验，再由你选「重启并更新」或「稍后」；也可以随时到「关于」页点「检查更新」。只替换程序文件，游戏库、学习记录和设置都会保留
-- **关于**页有一键上传问题反馈、更新日志和 QQ 交流群入口
-
-<br>
-
-<a id="zh-kana"></a>
-
 ## 五十音
 
 给零基础的人：先认得每一个假名，再到游戏里把它读出来
@@ -438,7 +438,7 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 <div align="center">
 
-<a href="The%20Seed"><img src="docs/assets/the-seed.jpg" width="900" alt="The Seed"></a>
+<a href="The%20Seed"><img src="docs/assets/the-seed.webp" width="900" alt="The Seed"></a>
 
 </div>
 
@@ -635,6 +635,114 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 - **Getting games**: scans your PC and Steam, and downloads from your own NAS, cloud drive or common download sites; missing Japanese data can be fetched in one click
 - **Beyond games**: a bookshelf for Japanese light novels, web novels and manga (side by side with Chinese), daily Galgame and light-novel news, and a community with charts and weekly hot words
 
+### Features
+
+All screenshots are MeguLit's current interface on the developer's own real data: the game library, bookshelf, learning records, level and Anki decks in everyday use, with adult titles kept out of frame. The reading layer and Alt+T shots are the real reading-layer page over a real in-game CLANNAD frame, with a line and translation from the developer's reading history.
+
+**Home**: greeting, level, learning calendar and total reading; the card of the work you picked with lines from it; the **The Seed** and **QQ group** capsules
+
+<img src="docs/images/readme/home.webp" width="100%" alt="Home">
+
+**Game library**: scans folders and Steam and finds the Japanese original EXE. Series are grouped into collections; filter by brand, genre, theme, length, year, play status, adaptation, engine and whether Chinese is available, with counts, offline too
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/library.webp" alt="Game library"></td>
+<td width="50%"><img src="docs/images/readme/library-filters.webp" alt="Library filters"></td>
+</tr>
+</table>
+
+**Getting games**: browse, search and download from your NAS, cloud drive or a download site; every download (games, Japanese data, books) in one panel, each going through queue · download · verify · extract · deploy; one-click fetch when a game has no Japanese data: MeguLit lists the sources it found, verifies the download (hash, safe extraction, really Japanese and the same release) before deploying, and backs up the original files
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/game-acquire.webp" alt="External sites / NAS / cloud"></td>
+<td width="50%"><img src="docs/images/readme/downloads.webp" alt="Download panel"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/japanese-fetch.webp" alt="Chinese-build guide: the Japanese original found on this PC"></td>
+</tr>
+</table>
+
+**Game detail**: synopsis, ratings and short reviews from several sites, reading history, words, saved lines and the game profile; launch, switch to Japanese and draw-in-place settings
+
+<img src="docs/images/readme/game-detail.webp" width="100%" alt="Game detail">
+
+**Bookshelf**: novels and manga together. One search covers local books, public Japanese sources, self-hosted libraries and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/bookshelf.webp" alt="Bookshelf"></td>
+<td width="50%"><img src="docs/images/readme/book-search.webp" alt="Unified search"></td>
+</tr>
+</table>
+
+**Discover, book detail and the novel reader**: catalog search, rankings (Shousetsuka ni Narou, Aozora Bunko, official free manga chapters), Japanese originals found by Chinese title, and your own library, read at once or imported; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (an automatically paired human translation, your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/discover.webp" alt="Discover"></td>
+<td width="50%"><img src="docs/images/readme/book-detail.webp" alt="Book detail"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/novel-reader.webp" alt="Novel reader in book mode, with furigana"></td>
+</tr>
+</table>
+
+**Reading layer and Alt+T**: furigana (the game's own ruby first), click-to-look-up (colloquial and dialect forms too), translated choices, per-speaker colours, drawn in place or floating over the game. <kbd>Alt</kbd> + <kbd>T</kbd> opens the in-game panel; its Appearance page shows live thumbnails of each panel
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/reader.webp" alt="Reading layer on CLANNAD: furigana, translation and the lookup card"></td>
+<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T panel"></td>
+</tr>
+</table>
+
+**Learning**: Anki review with Anki's own scheduler, kana (including yoon and special sounds), grammar N5–N0 with examples from lines you have read, word lists, statistics
+
+<table>
+<tr>
+<td colspan="2"><img src="docs/images/readme/learning-review.webp" alt="Review"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/readme/learning-kana.webp" alt="Kana"></td>
+<td width="50%"><img src="docs/images/readme/learning-grammar.webp" alt="Grammar"></td>
+</tr>
+</table>
+
+**Profile and level**: a profile card with your banner, avatar, level, stats and favourite games, edited in place; others' public cards can be viewed. One level track across Home, Learning, Grammar and the profile; Learning → Growth shows where today's experience came from and each activity's daily cap
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/profile.webp" alt="Profile card"></td>
+<td width="50%"><img src="docs/images/readme/level.webp" alt="Learning → Growth: level and where experience comes from"></td>
+</tr>
+</table>
+
+**Daily and community**: Galgame, anime/manga and light-novel news with 20 hot words a day; reading and work charts, weekly hot words, discussion and adaptation requests
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/daily.webp" alt="Daily"></td>
+<td width="50%"><img src="docs/images/readme/community.webp" alt="Community: light novel ranking (Bangumi)"></td>
+</tr>
+</table>
+
+**Tutorial center, Tools and Settings**: the tutorial center (grouped topics with a demo, steps and a "Show me" tour on the real page) and a "?" on every page; Tools grouped by purpose, each card saying what it changes and whether it can be undone; Settings in six groups with pinyin search and live previews, in dark and light themes
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/tutorial.webp" alt="Tutorial center"></td>
+<td width="50%"><img src="docs/images/readme/tools.webp" alt="Tools"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/readme/settings-dark.webp" alt="Settings, dark theme"></td>
+<td width="50%"><img src="docs/images/readme/settings-light.webp" alt="Settings, light theme"></td>
+</tr>
+</table>
+
+Also: the **Torch monument (传火碑)**, a 3D page with the names of players who shared calibrations, and a web profile that syncs favourites, word lists and progress.
+
 ### Recent updates
 
 **1.4.41 (current, hotfix)**
@@ -677,114 +785,6 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 </details>
 
 Older updates: [Releases](https://github.com/ilynthn/MeguLit/releases)
-
-### Features
-
-All screenshots are MeguLit's current interface with invented demo data (works, books, account and news).
-
-**Home**: greeting, level, learning calendar and total reading; the card of the work you picked with lines from it; the **The Seed** and **QQ group** capsules
-
-<img src="docs/images/readme/home.jpg" width="100%" alt="Home">
-
-**Game library**: scans folders and Steam and finds the Japanese original EXE. Series are grouped into collections; filter by brand, genre, theme, length, year, play status, adaptation, engine and whether Chinese is available, with counts, offline too
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/library.jpg" alt="Game library"></td>
-<td width="50%"><img src="docs/images/readme/library-filters.jpg" alt="Library filters"></td>
-</tr>
-</table>
-
-**Getting games**: browse, search and download from your NAS, cloud drive or a download site; every download (games, Japanese data, books) in one panel, each going through queue · download · verify · extract · deploy; one-click fetch when a game has no Japanese data: MeguLit lists the sources it found, verifies the download (hash, safe extraction, really Japanese and the same release) before deploying, and backs up the original files
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/game-acquire.jpg" alt="External sites / NAS / cloud"></td>
-<td width="50%"><img src="docs/images/readme/downloads.jpg" alt="Download panel"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/readme/japanese-fetch.jpg" alt="Fetch Japanese data"></td>
-</tr>
-</table>
-
-**Game detail**: synopsis, ratings and short reviews from several sites, reading history, words, saved lines and the game profile; launch, switch to Japanese and draw-in-place settings
-
-<img src="docs/images/readme/game-detail.jpg" width="100%" alt="Game detail">
-
-**Bookshelf**: novels and manga together. One search covers local books, public Japanese sources, self-hosted libraries and manga, grouped by volume. EPUB, PDF, TXT and ZIP / CBZ / CBR / RAR / 7Z manga open directly, archives without unpacking
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/bookshelf.jpg" alt="Bookshelf"></td>
-<td width="50%"><img src="docs/images/readme/book-search.jpg" alt="Unified search"></td>
-</tr>
-</table>
-
-**Discover, book detail and the novel reader**: catalog search, rankings (Shousetsuka ni Narou, Aozora Bunko, official free manga chapters), Japanese originals found by Chinese title, and your own library, read at once or imported; book details show a holographic cover and CN/JP/EN community ratings. Web novels are paired with a Chinese line under each Japanese paragraph (an automatically paired human translation, your own TXT / EPUB / DOCX, or your translation API). Book, scroll and document modes, vertical or horizontal text, 10 reading themes
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/discover.jpg" alt="Discover"></td>
-<td width="50%"><img src="docs/images/readme/book-detail.jpg" alt="Book detail"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/readme/novel-reader.jpg" alt="Novel reader, Japanese and Chinese side by side"></td>
-</tr>
-</table>
-
-**Reading layer and Alt+T**: furigana (the game's own ruby first), click-to-look-up (colloquial and dialect forms too), translated choices, per-speaker colours, drawn in place or floating over the game. <kbd>Alt</kbd> + <kbd>T</kbd> opens the in-game panel; its Appearance page shows live thumbnails of each panel
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/reader.jpg" alt="Reading layer"></td>
-<td width="50%"><img src="docs/images/readme/altt.jpg" alt="Alt+T panel"></td>
-</tr>
-</table>
-
-**Learning**: Anki review with Anki's own scheduler, kana (including yoon and special sounds), grammar N5–N0 with examples from lines you have read, word lists, statistics
-
-<table>
-<tr>
-<td colspan="2"><img src="docs/images/readme/learning-review.jpg" alt="Review"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/readme/learning-kana.jpg" alt="Kana"></td>
-<td width="50%"><img src="docs/images/readme/learning-grammar.jpg" alt="Grammar"></td>
-</tr>
-</table>
-
-**Profile and level**: a profile card with your banner, avatar, level, stats and favourite games, edited in place; others' public cards can be viewed. One level track across Home, Learning, Grammar and the profile; Learning → Growth shows where today's experience came from and each activity's daily cap
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/profile.jpg" alt="Profile card"></td>
-<td width="50%"><img src="docs/images/readme/level.jpg" alt="Learning → Growth: level and where experience comes from"></td>
-</tr>
-</table>
-
-**Daily and community**: Galgame, anime/manga and light-novel news with 20 hot words a day; reading and work charts, weekly hot words, discussion and adaptation requests
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/daily.jpg" alt="Daily"></td>
-<td width="50%"><img src="docs/images/readme/community.jpg" alt="Community"></td>
-</tr>
-</table>
-
-**Tutorial center, Tools and Settings**: the tutorial center (grouped topics with a demo, steps and a "Show me" tour on the real page) and a "?" on every page; Tools grouped by purpose, each card saying what it changes and whether it can be undone; Settings in six groups with pinyin search and live previews, in dark and light themes
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/tutorial.jpg" alt="Tutorial center"></td>
-<td width="50%"><img src="docs/images/readme/tools.jpg" alt="Tools"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/readme/settings-dark.jpg" alt="Settings, dark theme"></td>
-<td width="50%"><img src="docs/images/readme/settings-light.jpg" alt="Settings, light theme"></td>
-</tr>
-</table>
-
-Also: the **Torch monument (传火碑)**, a 3D page with the names of players who shared calibrations, and a web profile that syncs favourites, word lists and progress.
 
 ### Install
 
@@ -845,6 +845,114 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 - **ゲームを手に入れる**：PC と Steam をスキャンし、自分の NAS・クラウド・よく使うダウンロードサイトから直接ダウンロード。日本語データがなければワンクリックで取得
 - **ゲーム以外**：本棚で日本語のライトノベル・Web 小説・漫画を日中対訳で、日報でギャルゲーとラノベのニュース、コミュニティで作品ランキングと毎週のホットワード
 
+### 機能紹介
+
+スクリーンショットはすべて現在の MeguLit の画面で、開発者のパソコンにある実データ（普段使っているゲームライブラリ・本棚・学習記録・レベル・Anki デッキ）を使っています。成人向け作品は写していません。リーディングレイヤーと Alt+T の 2 枚は、実際のリーディングレイヤーのページを CLANNAD（クラナド）の実機画面に重ねたもので、台詞と訳文は開発者の読書記録から取っています
+
+**ホーム**：あいさつ、レベル、学習カレンダー、累計読書。選んだ作品のカードとその台詞。**The Seed** と **QQ グループ**のカプセル
+
+<img src="docs/images/readme/home.webp" width="100%" alt="ホーム">
+
+**ゲームライブラリ**：フォルダと Steam をスキャンして日本語原版の EXE を自動認識。シリーズはコレクションにまとまり、ブランド・ジャンル・テーマ・長さ・年代・プレイ状況・対応状況・エンジン・中国語の有無で件数付きの絞り込み（オフラインでも可）
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/library.webp" alt="ゲームライブラリ"></td>
+<td width="50%"><img src="docs/images/readme/library-filters.webp" alt="絞り込み"></td>
+</tr>
+</table>
+
+**ゲームを手に入れる**：NAS・クラウド・ダウンロードサイトを閲覧・検索・ダウンロード。ダウンロードは 1 つのパネルに。日本語データがなければワンクリックで取得。見つかった入手先を一覧にし、ハッシュ・安全な展開・本当に日本語で同じリリースかを確認してから配置し、元のファイルはバックアップして元に戻せます
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/game-acquire.webp" alt="外部サイト / NAS / クラウド"></td>
+<td width="50%"><img src="docs/images/readme/downloads.webp" alt="ダウンロードパネル"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/japanese-fetch.webp" alt="中国語版ガイド：PC 内の日本語版プログラムを検出"></td>
+</tr>
+</table>
+
+**ゲーム詳細**：あらすじ、各サイトの評価と短評、読書記録、単語、保存した台詞、ゲーム資料。起動・日本語に切り替え・元の位置に表示の設定もここから
+
+<img src="docs/images/readme/game-detail.webp" width="100%" alt="ゲーム詳細">
+
+**本棚**：小説と漫画を一緒に。ローカルの本・公開の日本語書籍ソース・自前の書庫・漫画をまとめて検索し、巻ごとにまとめて表示。EPUB・PDF・TXT と ZIP / CBZ / CBR / RAR / 7Z の漫画をそのまま開け、圧縮ファイルは展開不要
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/bookshelf.webp" alt="本棚"></td>
+<td width="50%"><img src="docs/images/readme/book-search.webp" alt="統合検索"></td>
+</tr>
+</table>
+
+**発見・書籍詳細・小説リーダー**：書誌検索、ランキング（小説家になろう・青空文庫・少年ジャンプ＋の公式無料話）、中国語タイトルからの原作検索、自前の書庫。すぐ読むか本棚へ。書籍詳細はホロカバーと日中英コミュニティの評価。Web 小説は日本語の段落ごとに中国語訳が下に並びます（自動で対応づけた人手翻訳、手持ちの TXT / EPUB / DOCX、または翻訳 API）。本・スクロール・文書の 3 モード、縦書き横書き、10 種の読書テーマ
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/discover.webp" alt="発見"></td>
+<td width="50%"><img src="docs/images/readme/book-detail.webp" alt="書籍詳細"></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/readme/novel-reader.webp" alt="小説リーダー（本モード・ルビ付き）"></td>
+</tr>
+</table>
+
+**リーディングレイヤーと Alt+T**：ふりがな（ゲーム本来のルビを優先）、クリックで辞書（口語・方言にも対応）、選択肢の訳文、話者ごとの文字色。元の位置に描くか、ゲームの上に重ねて表示。<kbd>Alt</kbd> + <kbd>T</kbd> でゲーム内パネル、外観ページでは各パネルのライブサムネイルを確認できます
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/reader.webp" alt="CLANNAD でのリーディングレイヤー：ルビ・訳文・辞書カード"></td>
+<td width="50%"><img src="docs/images/readme/altt.webp" alt="Alt+T パネル"></td>
+</tr>
+</table>
+
+**学習**：Anki 本来のスケジューラによる復習、五十音（拗音・特殊音を含む）、読んだ台詞を例文にした文法 N5–N0、単語帳、統計
+
+<table>
+<tr>
+<td colspan="2"><img src="docs/images/readme/learning-review.webp" alt="復習"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/readme/learning-kana.webp" alt="五十音"></td>
+<td width="50%"><img src="docs/images/readme/learning-grammar.webp" alt="文法"></td>
+</tr>
+</table>
+
+**プロフィールとレベル**：背景・アバター・レベル・統計・好きなゲームのプロフィールカードをその場で編集。他の人の公開カードも見られます。レベルはホーム・学習・文法・プロフィールで共通の 1 本。「学習 → 成長」で今日の経験値の内訳と活動ごとの 1 日の上限を確認できます
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/profile.webp" alt="プロフィールカード"></td>
+<td width="50%"><img src="docs/images/readme/level.webp" alt="学習 → 成長：レベルと経験値の内訳"></td>
+</tr>
+</table>
+
+**日報とコミュニティ**：ギャルゲー・アニメ漫画・ライトノベルのニュースと毎日 20 語のホットワード。読書ランキング・作品ランキング・毎週のホットワード・交流・対応リクエスト
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/daily.webp" alt="日報"></td>
+<td width="50%"><img src="docs/images/readme/community.webp" alt="コミュニティ：ライトノベルランキング（Bangumi）"></td>
+</tr>
+</table>
+
+**チュートリアル・ツール・設定**：チュートリアルセンター（分類別のトピックに実画面のデモと手順、実際の画面で案内する「一緒にやってみる」）と各ページの「?」。ツールは用途別で、何が変わるか・元に戻せるかをカードごとに明記。設定は 6 グループ、ピンイン検索とリアルタイムプレビュー付きで、ダーク・ライト両テーマ
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme/tutorial.webp" alt="チュートリアル"></td>
+<td width="50%"><img src="docs/images/readme/tools.webp" alt="ツール"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/readme/settings-dark.webp" alt="設定（ダーク）"></td>
+<td width="50%"><img src="docs/images/readme/settings-light.webp" alt="設定（ライト）"></td>
+</tr>
+</table>
+
+ほかに、キャリブレーションを共有したプレイヤーの名が刻まれた 3D ページ **伝火碑（でんかひ）**、お気に入り・単語帳・進捗が同期される Web プロフィールもあります
+
 ### 最近の更新
 
 **1.4.41（現在のバージョン・ホットフィックス）**
@@ -887,114 +995,6 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 </details>
 
 それ以前の更新：[Releases](https://github.com/ilynthn/MeguLit/releases)
-
-### 機能紹介
-
-スクリーンショットはすべて現在の MeguLit の画面で、作品・本・アカウント・ニュースは架空のデモデータです
-
-**ホーム**：あいさつ、レベル、学習カレンダー、累計読書。選んだ作品のカードとその台詞。**The Seed** と **QQ グループ**のカプセル
-
-<img src="docs/images/readme/home.jpg" width="100%" alt="ホーム">
-
-**ゲームライブラリ**：フォルダと Steam をスキャンして日本語原版の EXE を自動認識。シリーズはコレクションにまとまり、ブランド・ジャンル・テーマ・長さ・年代・プレイ状況・対応状況・エンジン・中国語の有無で件数付きの絞り込み（オフラインでも可）
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/library.jpg" alt="ゲームライブラリ"></td>
-<td width="50%"><img src="docs/images/readme/library-filters.jpg" alt="絞り込み"></td>
-</tr>
-</table>
-
-**ゲームを手に入れる**：NAS・クラウド・ダウンロードサイトを閲覧・検索・ダウンロード。ダウンロードは 1 つのパネルに。日本語データがなければワンクリックで取得。見つかった入手先を一覧にし、ハッシュ・安全な展開・本当に日本語で同じリリースかを確認してから配置し、元のファイルはバックアップして元に戻せます
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/game-acquire.jpg" alt="外部サイト / NAS / クラウド"></td>
-<td width="50%"><img src="docs/images/readme/downloads.jpg" alt="ダウンロードパネル"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/readme/japanese-fetch.jpg" alt="日本語データの自動取得"></td>
-</tr>
-</table>
-
-**ゲーム詳細**：あらすじ、各サイトの評価と短評、読書記録、単語、保存した台詞、ゲーム資料。起動・日本語に切り替え・元の位置に表示の設定もここから
-
-<img src="docs/images/readme/game-detail.jpg" width="100%" alt="ゲーム詳細">
-
-**本棚**：小説と漫画を一緒に。ローカルの本・公開の日本語書籍ソース・自前の書庫・漫画をまとめて検索し、巻ごとにまとめて表示。EPUB・PDF・TXT と ZIP / CBZ / CBR / RAR / 7Z の漫画をそのまま開け、圧縮ファイルは展開不要
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/bookshelf.jpg" alt="本棚"></td>
-<td width="50%"><img src="docs/images/readme/book-search.jpg" alt="統合検索"></td>
-</tr>
-</table>
-
-**発見・書籍詳細・小説リーダー**：書誌検索、ランキング（小説家になろう・青空文庫・少年ジャンプ＋の公式無料話）、中国語タイトルからの原作検索、自前の書庫。すぐ読むか本棚へ。書籍詳細はホロカバーと日中英コミュニティの評価。Web 小説は日本語の段落ごとに中国語訳が下に並びます（自動で対応づけた人手翻訳、手持ちの TXT / EPUB / DOCX、または翻訳 API）。本・スクロール・文書の 3 モード、縦書き横書き、10 種の読書テーマ
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/discover.jpg" alt="発見"></td>
-<td width="50%"><img src="docs/images/readme/book-detail.jpg" alt="書籍詳細"></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/images/readme/novel-reader.jpg" alt="小説リーダー（日中対訳）"></td>
-</tr>
-</table>
-
-**リーディングレイヤーと Alt+T**：ふりがな（ゲーム本来のルビを優先）、クリックで辞書（口語・方言にも対応）、選択肢の訳文、話者ごとの文字色。元の位置に描くか、ゲームの上に重ねて表示。<kbd>Alt</kbd> + <kbd>T</kbd> でゲーム内パネル、外観ページでは各パネルのライブサムネイルを確認できます
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/reader.jpg" alt="リーディングレイヤー"></td>
-<td width="50%"><img src="docs/images/readme/altt.jpg" alt="Alt+T パネル"></td>
-</tr>
-</table>
-
-**学習**：Anki 本来のスケジューラによる復習、五十音（拗音・特殊音を含む）、読んだ台詞を例文にした文法 N5–N0、単語帳、統計
-
-<table>
-<tr>
-<td colspan="2"><img src="docs/images/readme/learning-review.jpg" alt="復習"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/readme/learning-kana.jpg" alt="五十音"></td>
-<td width="50%"><img src="docs/images/readme/learning-grammar.jpg" alt="文法"></td>
-</tr>
-</table>
-
-**プロフィールとレベル**：背景・アバター・レベル・統計・好きなゲームのプロフィールカードをその場で編集。他の人の公開カードも見られます。レベルはホーム・学習・文法・プロフィールで共通の 1 本。「学習 → 成長」で今日の経験値の内訳と活動ごとの 1 日の上限を確認できます
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/profile.jpg" alt="プロフィールカード"></td>
-<td width="50%"><img src="docs/images/readme/level.jpg" alt="学習 → 成長：レベルと経験値の内訳"></td>
-</tr>
-</table>
-
-**日報とコミュニティ**：ギャルゲー・アニメ漫画・ライトノベルのニュースと毎日 20 語のホットワード。読書ランキング・作品ランキング・毎週のホットワード・交流・対応リクエスト
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/daily.jpg" alt="日報"></td>
-<td width="50%"><img src="docs/images/readme/community.jpg" alt="コミュニティ"></td>
-</tr>
-</table>
-
-**チュートリアル・ツール・設定**：チュートリアルセンター（分類別のトピックに実画面のデモと手順、実際の画面で案内する「一緒にやってみる」）と各ページの「?」。ツールは用途別で、何が変わるか・元に戻せるかをカードごとに明記。設定は 6 グループ、ピンイン検索とリアルタイムプレビュー付きで、ダーク・ライト両テーマ
-
-<table>
-<tr>
-<td width="50%"><img src="docs/images/readme/tutorial.jpg" alt="チュートリアル"></td>
-<td width="50%"><img src="docs/images/readme/tools.jpg" alt="ツール"></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/images/readme/settings-dark.jpg" alt="設定（ダーク）"></td>
-<td width="50%"><img src="docs/images/readme/settings-light.jpg" alt="設定（ライト）"></td>
-</tr>
-</table>
-
-ほかに、キャリブレーションを共有したプレイヤーの名が刻まれた 3D ページ **伝火碑（でんかひ）**、お気に入り・単語帳・進捗が同期される Web プロフィールもあります
 
 ### インストール
 
@@ -1054,7 +1054,7 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 <br>
 
-<img src="docs/assets/sponsor/support-card.png" width="680" alt="支付宝 / 微信赞赏码">
+<img src="docs/assets/sponsor/support-card.webp" width="680" alt="支付宝 / 微信赞赏码">
 
 <br><br>
 
