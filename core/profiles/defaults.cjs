@@ -147,6 +147,8 @@ module.exports={
   revealWholeLine:false,
   // Observe recovery after input only on engines with no dialogue visibility event.
   probeDialogRecovery:false,
+  // Verify a return from a hidden scene against the original content area.
+  sceneAspectReturn:false,
   // Let the engine recognize backlog pages replayed on a secondary text stream.
   sideBacklog:false,
   /* 2026-11-29 (Ciel, 群友: 上一句不刷走) the text stream's own page rules (core/page-text.cjs: a page drawn again, a sentence continued after a
