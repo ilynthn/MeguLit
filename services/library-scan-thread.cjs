@@ -6,8 +6,9 @@
    minutes in all. Every page request waited behind it: a settings save never came back, so no other settings page or top tab opened
    (both wait for the save), and the 游戏内面板 preview never drew (it waits for ui_state and the game picture).
    The scan itself is unchanged (core/library.cjs Library.scan); only the thread is another one. Its network requests (VNDB, covers) are
-   still made by the service thread's fetch, so they go where they always went and stop when the scan is stopped. The worker writes
-   library.json as the scan always did; the caller's Library then reads the result back. */
+   still made by the service thread's fetch, so they go where they always went and stop when the scan is stopped. library.json has one
+   writer, the service thread (review of #2210): the worker does not write it, it sends the scanned games back and the caller's Library
+   writes them, on the same thread as a settings save, so a setting saved while the scan finishes is kept. */
 const {Worker,isMainThread,workerData,parentPort}=require('node:worker_threads');
 
 if(!isMainThread&&workerData?.job==='library-scan'){
@@ -25,10 +26,10 @@ if(!isMainThread&&workerData?.job==='library-scan'){
   if(reply.error)waiting.reject(Object.assign(Error(reply.error.message),{name:reply.error.name}));
   else waiting.resolve(new Response([101,204,205,304].includes(reply.status)?null:reply.body,{status:reply.status,statusText:reply.statusText,headers:reply.headers}));});
  (async()=>{
-  const {Library}=require('../core/library.cjs'),library=new Library(require('../core/layout.cjs'));
-  if(workerData.state)library.state=workerData.state;
+  const {Library,libraryScanFields}=require('../core/library.cjs'),library=new Library(require('../core/layout.cjs'));
+  if(workerData.state)library.state=workerData.state;let wrote=false;library.write=()=>wrote=true;
   await library.scan(progress=>parentPort.postMessage({progress}),{...workerData.options,signal:abort.signal});
-  parentPort.postMessage({done:{aborted:abort.signal.aborted,lookups:library.lookups||0,unconfirmed:library.unconfirmed||[],confirmedFolderMatches:[...(library.confirmedFolderMatches||[])]}});
+  parentPort.postMessage({done:{state:wrote?Object.fromEntries([...libraryScanFields].map(key=>[key,library.state[key]])):undefined,lookups:library.lookups||0,unconfirmed:library.unconfirmed||[],confirmedFolderMatches:[...(library.confirmedFolderMatches||[])]}});
  })().catch(error=>parentPort.postMessage({error:String(error?.message||error)}));
 }
 
@@ -54,7 +55,7 @@ function scanLibrary(library,progress=()=>{},{signal,...options}={}){
    if(message.progress){progress(message.progress);return;}
    if(message.error){finish(reject,Error(message.error));return;}
    const done=message.done;if(!done)return;
-   if(!done.aborted){const {Library}=require('../core/library.cjs'),saved=new Library(require('../core/layout.cjs'));library.state=saved.state;library.persisted=saved.persisted;}
+   if(done.state){Object.assign(library.state,done.state);library.write();}
    library.lookups=done.lookups;library.unconfirmed=done.unconfirmed;library.confirmedFolderMatches=new Set(done.confirmedFolderMatches);
    finish(resolve);});
   worker.on('error',error=>finish(reject,error));
