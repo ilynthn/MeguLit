@@ -1,9 +1,9 @@
 [
  {
   "date": "2026-12-13",
-  "text": "1.4.41：修复扫描游戏库时设置页切不走、游戏内面板预览消失（扫描改到后台线程）；NScripter 阅读窗口模式不隐藏原文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
-  "text_en": "1.4.41: fixes Settings pages that would not switch and the in-game panel preview vanishing while the library scans (the scan now runs in the background); NScripter reader-window mode not hiding the original. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
-  "text_ja": "1.4.41：ライブラリのスキャン中に設定ページが切り替わらない・ゲーム内パネルのプレビューが消える問題を修正（スキャンをバックグラウンドへ）；NScripter のリーダーウィンドウで原文が隠れない問題を修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+  "text": "1.4.41：修复扫描游戏库时设置页切不走、游戏内面板预览消失（扫描改到后台线程）；旧 BGI 回想后字体名混进正文；NScripter 阅读窗口模式不隐藏原文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
+  "text_en": "1.4.41: fixes Settings pages that would not switch and the in-game panel preview vanishing while the library scans (the scan now runs in the background); a font name leaking into old BGI text after the backlog; NScripter reader-window mode not hiding the original. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.41：ライブラリのスキャン中に設定ページが切り替わらない・ゲーム内パネルのプレビューが消える問題を修正（スキャンをバックグラウンドへ）；旧 BGI でバックログ後にフォント名が本文に混ざる問題、NScripter のリーダーウィンドウで原文が隠れない問題を修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
  },
  {
   "date": "2026-12-13",
