@@ -23,6 +23,19 @@ function layers(role){
   return {layerRoles:[...keep]};
  }};
 }
+// A pre-split grant only covered IET scripts. Never convert an inactive grant
+// into a new explicit permission when saving a different role.
+function artemisDraw(draw,folder){
+ const roles=draw.layerRoles,engine=Profiles.loadEngine('artemis');
+ const old=roles.includes('auto')&&!engine.layerRoles(folder,false)?.length;
+ const oldLog=draw.artemisBacklog&&!roles.includes('auto-log')&&!roles.some(r=>r.endsWith('=log'))&&!engine.backlogRoles(folder,false).length;
+ return {...draw,layerRoles:old?roles.filter(r=>r!=='auto'):roles,artemisBacklog:draw.artemisBacklog&&!oldLog};
+}
+const artemisLog={read:d=>d.artemisBacklog,write(on,d){
+ const roles=d.layerRoles.filter(r=>r!=='auto-log');
+ if(on)roles.push('auto-log');
+ return {artemisBacklog:on,layerRoles:roles};
+}};
 // Preserve the other roles when one part of a legacy combined permission changes.
 function splitGrant(legacy,keys){
  const enabled=d=>d[legacy]===true&&(legacy!=='webUiHide'||d.roles===true);
@@ -55,7 +68,7 @@ const ENGINES={
   ['log',flag('nscripterBacklog'),Profiles.loadEngine('nscripter').logLayout]],
  siglus:[['text',bit(1)],['name',bit(2)],['choice',bit(4)],['log',bit(8)]],
  reallive:[['text',bit(1,true)],['name',bit(2,true)],['log',flag('realliveBacklog'),Profiles.loadEngine('reallive').logLayout]],
- artemis:[['name',layers('name')],['choice',layers('choice')],['log',flag('artemisBacklog')]],
+ artemis:[['name',layers('name')],['choice',layers('choice')],['log',artemisLog]],
  unity:[['name',flag('unityNameHide')],['choice',flag('unityChoiceHide')],['log',flag('unityBacklog')]],
  rpgmaker:webOptions('rpgmBacklog'),
  tyrano:webOptions('tyranoBacklog'),
@@ -84,7 +97,10 @@ function optionsFor(game){
 }
 async function keyOf(root,game){return auto.exeKey(root,game.executable);}
 /* the profile this game runs with as far as the library knows (engine layer, built-in Seed of this exe), the user layer on top */
-function effective(game,key,user){return Profiles.profileFor({engine:game.engine,exe:game.executable,title:game.title,exeSha256:key,user:user||undefined});}
+function effective(game,key,user){
+ const profile=Profiles.profileFor({engine:game.engine,exe:game.executable,title:game.title,exeSha256:key,user:user||undefined});
+ return profile.engine==='artemis'&&game.executable?{...profile,draw:artemisDraw(profile.draw,path.dirname(game.executable))}:profile;
+}
 
 function missingWindow(engine,game){return ['advhd','catsystem2'].includes(engine)&&(!game.executable||!Profiles.messageWindow(engine,path.dirname(game.executable)));}
 /* {engine, options:[{id, on, name}]}; an engine without switches has options [] */
@@ -98,6 +114,7 @@ async function save(root,game,values){const {engine,list}=optionsFor(game);if(!l
  const key=await keyOf(root,game);if(!key)throw Error('GAME_NOT_FOUND');
  const stored=load(root,key),settings=structuredClone(stored?.settings||{});
  const profile=effective(game,key,stored?.settings);
+ if(engine==='artemis'&&settings.draw?.layerRoles)settings.draw.layerRoles=profile.draw.layerRoles;
  for(const [id,rule,supported] of list){
   if(typeof values?.[id]!=='boolean'||supported&&!supported(profile.draw))continue;
   const group=rule.group||'draw',current={...profile[group],...settings[group]};

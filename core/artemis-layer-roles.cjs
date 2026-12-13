@@ -90,17 +90,17 @@ function luaBacklog(dir){
  return roles;
 }
 const IET=['system/adv_gptran.lua','system/adv_talk_name.lua','system/adv_select_win.lua'];
-module.exports=function layerRoles(dir){
- try{const files=scripts(dir,IET);return files?iet(files):luaRoles(dir);}catch{return null;}
+module.exports=function layerRoles(dir,allowLua=true){
+ try{const files=scripts(dir,IET);return files?iet(files):allowLua?luaRoles(dir):null;}catch{return null;}
 };
 module.exports.iet=iet;
 
 /* The IET backlog builds its parent window, repeated row, name and body in separate
    functions. Resolve only that layout when the player asks to replace the history. */
-module.exports.backlog=function backlog(dir){
+module.exports.backlog=function backlog(dir,allowLua=true){
  const layout='system/mode_backlog.lua',numbers='system/adv_gptran.lua';
  try{
-  const files=scripts(dir,[layout,numbers]);if(!files)return luaBacklog(dir);
+  const files=scripts(dir,[layout,numbers]);if(!files)return allowLua?luaBacklog(dir):[];
   const root=constant(lua(files.get(numbers)),'POSZ_BACKLOG');
   const source=lua(files.get(layout));
   const compact=fn=>body(source,fn).replace(/\s+/g,'');

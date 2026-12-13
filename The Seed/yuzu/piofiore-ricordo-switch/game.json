@@ -1,0 +1,29 @@
+{
+ "schema": "megulit.game-diff",
+ "version": 1,
+ "key": "740a8e98a3e5a82b0d012126faaa8388b6ee915744ec1f62fc51ba3ca7a7b489",
+ "layer": "game",
+ "source": "official",
+ "mode": "hide",
+ "settings": {},
+ "engine": "yuzu",
+ "prints": {
+  "title": "f1b8ee22ee45b3ef49beb2119823fec17bc3da77d4553d2b24ee25e26c492733"
+ },
+ "seedFormat": 1,
+ "status": "skeleton",
+ "slug": "piofiore-ricordo-switch",
+ "builds": [],
+ "rev": 1,
+ "ext": {
+  "yuzuPlacement": {
+   "title": "01005F700DC56000",
+   "canvas": [960, 540],
+   "text": [48, 54, 25.6, 32],
+   "name": [92, -12, 24, 24],
+   "choice": [480, 277, 80, 30.72],
+   "choiceOffset": 0.35,
+   "choiceSource": "EXBVXN0@8002BE90:JIT:YUZU"
+  }
+ }
+}
