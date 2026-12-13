@@ -12,6 +12,7 @@ const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
+ 'page.sideBacklog':{bool:true,layer:'game'},
  'source.ocrDialogue':{bool:true},
  'source.ocrScenePages':{bool:true,layer:'game'},
  'source.inlineColors':{bool:true},

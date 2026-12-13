@@ -39,6 +39,19 @@ function library(t) {
 }
 const rel = (id, relation) => ({ id, relation, relation_official: true });
 
+test('series planning checks a shared Steam marker once per scan, then reads it anew', t => {
+  const f = library(t);
+  for (let i = 0; i < 12; i++) f.folder('g' + i, '作品' + i, 'game' + i + '/game.exe', '');
+  const marker = path.join(f.root, 'GAL', 'steam_appid.txt');
+  const stat = t.mock.method(fs, 'statSync');
+  const reads = () => stat.mock.calls.filter(call => call.arguments[0] === marker).length;
+  const { plan } = require('../services/series-relations.cjs');
+  plan(f.db, f.root);
+  assert.equal(reads(), 1);
+  plan(f.db, f.root);
+  assert.equal(reads(), 2);
+});
+
 /* The Shell (殻ノ少女) as VNDB links it: v810 → v5922 → v17012; FLOWERS is the same brand and no relation */
 function theShell(t) {
   const f = library(t);
