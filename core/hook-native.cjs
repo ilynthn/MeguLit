@@ -139,6 +139,7 @@ class HookNative{
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};if(this.profile?.diagnostics?.gpuDrawProbe===false)profile.gpuDrawProbe=false;
   Object.assign(profile,require('./naninovel-ui-source.cjs').bridgeSettings(this.profile));
+  if(this.profile?.engine==='bgi'&&this.profile.source?.bgiQuoteSpans===true)profile.bgiQuoteSpans=true;
   if(this.configuredTextTarget)profile.textTarget='unityTmp';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
