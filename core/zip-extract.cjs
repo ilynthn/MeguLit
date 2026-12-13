@@ -17,6 +17,17 @@ async function openSource(source){
  return {size:async()=>(await fd.stat()).size,read:(pos,len)=>readAt(fd,pos,len),close:()=>fd.close()};
 }
 
+/* the central directory's records: one entry per file, with Zip64 sizes resolved */
+function central(cd,count,cdOff){const list=[];let p=0;
+  for(let n=0;n<count&&p+46<=cd.length;n++){if(cd.readUInt32LE(p)!==0x02014b50)break;
+   const flag=cd.readUInt16LE(p+8),method=cd.readUInt16LE(p+10),nameLen=cd.readUInt16LE(p+28),extraLen=cd.readUInt16LE(p+30),commentLen=cd.readUInt16LE(p+32);
+   let csize=cd.readUInt32LE(p+20),usize=cd.readUInt32LE(p+24),local=cd.readUInt32LE(p+42);
+   const name=decodeName(cd.subarray(p+46,p+46+nameLen),flag),extra=cd.subarray(p+46+nameLen,p+46+nameLen+extraLen);
+   for(let e=0;e+4<=extra.length;){const id=extra.readUInt16LE(e),len=extra.readUInt16LE(e+2);if(id===1){let q=e+4;
+     if(usize===0xFFFFFFFF){usize=Number(extra.readBigUInt64LE(q));q+=8;}if(csize===0xFFFFFFFF){csize=Number(extra.readBigUInt64LE(q));q+=8;}if(local===0xFFFFFFFF){local=Number(extra.readBigUInt64LE(q));}}e+=4+len;}
+   const crc=cd.readUInt32LE(p+16);list.push({name,flag,method,csize,usize,local,crc,boundary:cdOff});p+=46+nameLen+extraLen+commentLen;}
+ return {list,end:p};}
+
 async function entries(source,{maxIndex=Infinity,maxEntries=Infinity}={}){
  const file=await openSource(source);
  try{const size=await file.size(),tailLen=Math.min(size,65557),tail=await file.read(size-tailLen,tailLen);
@@ -28,16 +39,22 @@ async function entries(source,{maxIndex=Infinity,maxEntries=Infinity}={}){
   const bounded=Number.isFinite(maxIndex);
   if(cdSize>maxIndex||count>maxEntries)throw Error('IMPORT_NPA_LIMIT');
   if(bounded&&(!Number.isSafeInteger(cdOff)||!Number.isSafeInteger(cdSize)||!Number.isSafeInteger(count)||cdOff<0||cdOff+cdSize>size-tailLen+eocd))throw Error('IMPORT_EXTRACT_FAILED');
-  const cd=await file.read(cdOff,cdSize),list=[];let p=0;
-  for(let n=0;n<count&&p+46<=cd.length;n++){if(cd.readUInt32LE(p)!==0x02014b50)break;
-   const flag=cd.readUInt16LE(p+8),method=cd.readUInt16LE(p+10),nameLen=cd.readUInt16LE(p+28),extraLen=cd.readUInt16LE(p+30),commentLen=cd.readUInt16LE(p+32);
-   let csize=cd.readUInt32LE(p+20),usize=cd.readUInt32LE(p+24),local=cd.readUInt32LE(p+42);
-   const name=decodeName(cd.subarray(p+46,p+46+nameLen),flag),extra=cd.subarray(p+46+nameLen,p+46+nameLen+extraLen);
-   for(let e=0;e+4<=extra.length;){const id=extra.readUInt16LE(e),len=extra.readUInt16LE(e+2);if(id===1){let q=e+4;
-     if(usize===0xFFFFFFFF){usize=Number(extra.readBigUInt64LE(q));q+=8;}if(csize===0xFFFFFFFF){csize=Number(extra.readBigUInt64LE(q));q+=8;}if(local===0xFFFFFFFF){local=Number(extra.readBigUInt64LE(q));}}e+=4+len;}
-   const crc=cd.readUInt32LE(p+16);list.push({name,flag,method,csize,usize,local,crc,boundary:cdOff});p+=46+nameLen+extraLen+commentLen;}
+  const {list,end:p}=central(await file.read(cdOff,cdSize),count,cdOff);
   if(bounded&&(list.length!==count||p!==cdSize))throw Error('IMPORT_EXTRACT_FAILED');
   return list;}finally{await file.close();}
+}
+
+/* The same list read at once, for the quick restore check (core/overlay-patch.cjs: a patch's own restore pack).
+   null when the file is not a plain zip (no directory, Zip64, or a directory over the limit). */
+function entriesSync(file,{maxIndex=4<<20}={}){
+ const fd=fs.openSync(file,'r');
+ try{const size=fs.fstatSync(fd).size,tail=Buffer.alloc(Math.min(size,65557));fs.readSync(fd,tail,0,tail.length,size-tail.length);
+  let eocd=-1;for(let i=tail.length-22;i>=0;i--)if(tail.readUInt32LE(i)===0x06054b50){eocd=i;break;}
+  if(eocd<0)return null;
+  const count=tail.readUInt16LE(eocd+10),cdSize=tail.readUInt32LE(eocd+12),cdOff=tail.readUInt32LE(eocd+16);
+  if(cdOff===0xFFFFFFFF||count===0xFFFF||cdSize>maxIndex||cdOff+cdSize>size)return null;
+  const cd=Buffer.alloc(cdSize);fs.readSync(fd,cd,0,cdSize,cdOff);return central(cd,count,cdOff).list;}
+ finally{fs.closeSync(fd);}
 }
 
 async function readMember(source,e,max){
@@ -91,4 +108,4 @@ async function extract(file,dest,{list,verify=false,signal}={}){
  return list.length;
 }
 
-module.exports={entries,extract,decodeName,readMember};
+module.exports={entries,entriesSync,extract,decodeName,readMember};

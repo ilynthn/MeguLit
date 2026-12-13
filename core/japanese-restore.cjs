@@ -209,14 +209,18 @@ function detect(gameDir,options={}){
  if(siglus&&!siglus.japaneseTables)return {state:'none',adapter:'siglus-dbs',reason:'NO_JAPANESE_TEXT'};
  if(siglus)return {state:'already',adapter:'siglus-dbs'};
  /* E595 a Chinese patch over the Japanese release in this folder: not "already Japanese" (core/overlay-patch.cjs) */
- {const ov=require('./overlay-patch.cjs').detect(gameDir);if(ov.translated)return {state:'restorable',adapter:'overlay-patch',files:ov.overlays.length,overlays:ov.overlays.map(o=>o.file),evidence:ov.evidence,cells:0,pending:ov.overlays.length,manifest:null};}
- {const ls=langSwitch().detect(gameDir,options);if(ls.state!=='none')return ls;}
+ const ov=require('./overlay-patch.cjs').detect(gameDir),n=ov.overlays.length+ov.backups.length+ov.packs.length;
+ /* 2026-12-14 the patch's uninstall program that cannot be read as an archive: named in every answer from here on,
+    so the dialog can say MeguLit will not run it */
+ const noted=r=>ov.uninstallers.length?{...r,uninstallers:ov.uninstallers}:r;
+ if(ov.translated)return noted({state:'restorable',adapter:'overlay-patch',files:n,overlays:ov.overlays.map(o=>o.file),backups:ov.backups.map(b=>({file:b.file,from:b.from})),packs:ov.packs.map(p=>p.archive),evidence:ov.evidence,cells:0,pending:n,manifest:null});
+ {const ls=langSwitch().detect(gameDir,options);if(ls.state!=='none')return noted(ls);}
  /* E591 Artemis multi-language: an added archive picks the Japanese text (core/artemis-language.cjs) */
- {const ar=artemis().detect(gameDir);if(ar.state!=='none')return ar;}
+ {const ar=artemis().detect(gameDir);if(ar.state!=='none')return noted(ar);}
  const names=fs.readdirSync(gameDir);
  const localeSets=names.filter(n=>/^(scene|gameexe)(jp|ja|en|zh|cn|tw)?\.(pck|dat)$/i.test(n)||/_(jp|ja)\.(xp3|pck|arc|dat)$/i.test(n));
- if(localeSets.length)return {state:'unsupported',reason:'LOCALE_FILE_SET',files:localeSets};
- return {state:'none'};
+ if(localeSets.length)return noted({state:'unsupported',reason:'LOCALE_FILE_SET',files:localeSets});
+ return noted({state:'none'});
 }
 
 /* Native first (the same GameProcess.exe launch and patch-swap use): a cold PowerShell start under build or render load

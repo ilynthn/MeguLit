@@ -96,4 +96,26 @@ const extract = (archive, directory, { signal, exclusive = false } = {}) => with
 const inventory = (archive, signal) => withPlainPaths(archive, '', (file, _, cwd) => run(['--numeric-owner', '-tvf', file], signal, undefined, cwd));
 // Read regular members in archive order without writing untrusted member names to disk.
 const contents = (archive, maxBytes, signal) => withPlainPaths(archive, '', (file, _, cwd) => run(['-xOf', file], signal, maxBytes, cwd));
-module.exports = { extract, inventory, contents };
+// The quick restore check (core/patch-pack.cjs) reads a pack at once. The archive is tar's standard input, so its
+// path, whatever script it is in, never passes through tar's argument list.
+function runSync(archive, args, maxBuffer) {
+  const fd = fs.openSync(archive, 'r');
+  try {
+    return execFileSync(fs.existsSync(windowsTar) ? windowsTar : 'tar', args, { stdio:[fd, 'pipe', 'ignore'], windowsHide:true, maxBuffer,
+      timeout:20000, env:{ ...process.env, LC_ALL:'C' } });
+  } finally { fs.closeSync(fd); }
+}
+// Regular members as { name, size }; null when tar cannot read the file as an archive.
+function inventorySync(archive) {
+  let listing;
+  try { listing = runSync(archive, ['--numeric-owner', '-tvf', '-'], 16 * 1024 ** 2).toString('utf8'); } catch { return null; }
+  const out = [];
+  for (const line of listing.trimEnd().split(/\r?\n/)) {
+    const row = /^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$/.exec(line);
+    if (row && row[1] === '-' && !/ link to | -> /.test(row[3])) out.push({ name:row[3], size:Number(row[2]) });
+  }
+  return out;
+}
+// The named members' bytes, one after another in the archive's order.
+const contentsSync = (archive, members, maxBytes) => runSync(archive, ['-xOf', '-', ...members], maxBytes + 1);
+module.exports = { extract, inventory, contents, inventorySync, contentsSync };

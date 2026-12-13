@@ -27,6 +27,11 @@ Object.assign(WORDS.zh,{unknown:'任务未完成，请重新查询进度或查�
 WORDS.zh.errors.ORIGINAL_SCAN_NOT_STARTED='后台已确认这次任务未启动，可以重试';WORDS.en.errors.ORIGINAL_SCAN_NOT_STARTED='The backend confirmed this request never started; you can retry';WORDS.ja.errors.ORIGINAL_SCAN_NOT_STARTED='今回の処理が開始されていないことを確認しました。再試行できます';
 WORDS.zh.errors.EMBEDDED_REQUEST_LIMIT='这次扫描服务的任务数已满，本次任务未启动，请重启应用后重新扫描';WORDS.en.errors.EMBEDDED_REQUEST_LIMIT='This scanning session has reached its task limit. This request never started; restart the app before scanning again';WORDS.ja.errors.EMBEDDED_REQUEST_LIMIT='このスキャンサービスの処理数が上限に達しました。今回は開始されていません。アプリを再起動してからスキャンしてください';
 WORDS.zh.capacityPending='扫描服务的任务数已满，请重新查询，确认这次任务是否启动';WORDS.en.capacityPending='The scanning service has reached its task limit. Check progress again to confirm whether this request started';WORDS.ja.capacityPending='スキャンサービスの処理数が上限に達しました。進行状況を再確認し、今回の処理が開始されたか確認してください';
+/* a patch kept the Japanese files beside the game: the scan says what the quick check says, and where the button is */
+const keptList=(names,total,more)=>names.slice(0,3).join('、')+(total>3?more(total):'');
+WORDS.zh.kept=(names,total)=>'汉化补丁把日文原件留在了游戏目录里（'+keptList(names,total,n=>' 等 '+n+' 个')+'）。点「恢复日文」就能换回日文，随时可以还原';
+WORDS.en.kept=(names,total)=>'The translation patch kept the Japanese files in the game folder ('+keptList(names,total,n=>' and '+(n-3)+' more').replaceAll('、',', ')+'). Choose Restore Japanese to put them back; undo any time';
+WORDS.ja.kept=(names,total)=>'中国語パッチが日本語の元ファイルをゲームフォルダーに残しています（'+keptList(names,total,n=>' など '+n+' 個')+'）。「日本語に戻す」で日本語に戻せます。いつでも元に戻せます';
 export const originalScanWords=locale=>WORDS[locale]||WORDS.zh;
 const count=value=>Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
 const byteCount=value=>Number.isSafeInteger(value)&&value>=0;
@@ -46,7 +51,9 @@ export function normalizeOriginalScanPreview(result){
  if(diagnostic&&(result.canRestore||result.scanToken!==''||typeof result.partial!=='boolean'||typeof result.engine!=='string'||result.engine.length>128||(result.state==='read-only')!==(c.japaneseLines>0)))fail('ORIGINAL_SCAN_PROTOCOL');
  if(!Array.isArray(result.sources)||result.sources.length>128||!diagnostic&&!result.sources.length)fail('ORIGINAL_SCAN_PROTOCOL');
  const sources=result.sources.map(s=>{if(!s||typeof s.path!=='string'||!s.path||s.path.length>4096||!Number.isSafeInteger(s.bytes)||s.bytes<0||typeof s.sha256!=='string'||!/^[0-9a-f]{64}$/i.test(s.sha256))fail('ORIGINAL_SCAN_PROTOCOL');return Object.freeze({path:s.path,bytes:s.bytes,sha256:s.sha256});});
- return Object.freeze({state:result.state,japanese:c.japaneseLines,local:c.localTranslations,missing:c.missingTranslations,
+ const kept=diagnostic&&Object.hasOwn(result,'kept')?result.kept:[];
+ if(!Array.isArray(kept)||kept.length>64||kept.some(name=>typeof name!=='string'||!name||name.length>4096)||kept.length&&(!count(result.keptTotal)||result.keptTotal<kept.length))fail('ORIGINAL_SCAN_PROTOCOL');
+ return Object.freeze({kept:Object.freeze([...kept]),keptTotal:kept.length?result.keptTotal:0,state:result.state,japanese:c.japaneseLines,local:c.localTranslations,missing:c.missingTranslations,
   canRestore:result.state==='restorable'&&result.canRestore,scanToken:result.canRestore?result.scanToken:'',sources:Object.freeze(sources),
   engine:typeof result.engine==='string'?result.engine.slice(0,128):'',partial:diagnostic&&result.partial});
 }
@@ -60,7 +67,7 @@ export function originalScanPresentation(state={},locale='zh'){
  const ready=valid&&!diagnostic&&p.japanese>0&&p.local>0&&p.canRestore===true;
  const showResult=valid&&['preview','confirm','applying','applied'].includes(phase),writing=state.operation==='restore'||state.operation==='undo';
  const status=t[phase]||t.unknown;
- const reportStatus=phase==='preview'&&valid?[diagnostic?t.diagnostic[p.state]:status,p.engine].filter(Boolean).join(' · '):status;
+ const reportStatus=phase==='preview'&&valid?(diagnostic&&p.kept?.length?t.kept(p.kept,p.keptTotal):[diagnostic?t.diagnostic[p.state]:status,p.engine].filter(Boolean).join(' · ')):status;
  const progress=state.progress;
  const knownProgress=!!progress&&count(progress.done)&&count(progress.total)&&progress.total>0&&progress.done<=progress.total;
  return {phase,lead:t.lead,status:phase==='error'?(state.pendingJob&&state.error==='EMBEDDED_REQUEST_LIMIT'?t.capacityPending:t.errors[ERROR_ALIASES[state.error]||state.error]||t.unknown):phase==='idle'&&!hasGame?t.pick:phase==='applying'&&state.operation==='undo'?t.undoing:reportStatus,

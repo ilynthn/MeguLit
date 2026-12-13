@@ -76,7 +76,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
         const r=jr.detect(dir,lsOptions);if(imported&&(imported.state==='imported'||['none','unsupported'].includes(r.state)))return imported;
         if(r.state==='already'&&r.adapter==='siglus-dbs')return {...r,state:'resources'};
         /* Cached script indexes and reading history cannot establish what the selected launcher loads now. */
-        if(['none','unsupported'].includes(r.state)){const tl=require('../core/translated-launcher.cjs').inspect(row.executable);if(tl.translated)return {state:'translated',executable:row.executable,original:tl.original};}
+        if(['none','unsupported'].includes(r.state)){const tl=require('../core/translated-launcher.cjs').inspect(row.executable);if(tl.translated)return {state:'translated',executable:row.executable,original:tl.original,...(r.uninstallers?{uninstallers:r.uninstallers}:{})};}
         return r;}
        if(request.action==='jp_import_apply'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.apply(dir,row.executable,request.source);importedExecutable(db,id,r.exe,'ja');try{r.sourceHidden=require('./import-source.cjs').link(db,id,String(request.source||'')).length;}catch{}return withPatch(r);}
        if(request.action==='jp_restore_undo'&&imported?.state==='imported'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.restore(dir);if(!r.skipped.length)importedExecutable(db,id,r.exe,'zh');return r;}
