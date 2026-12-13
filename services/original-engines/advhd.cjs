@@ -71,13 +71,38 @@ const engine={
  scenes:dir=>archives(dir).flatMap(scenesIn).sort((a,b)=>a.name.localeCompare(b.name)),
  archives:dir=>archives(dir).flatMap(scenesIn),
  sources:archives,
+ voiceScenes,
  /* the .wsc grammar first, the .ws2 one when it finds nothing */
  parse:buf=>{const r=parse(buf);if(r.lines.length)return r;return parseWs2(Buffer.isBuffer(buf)?buf:Buffer.from(buf));},test:n=>/\.ws[c2]$/i.test(n),
  _internal:{list,decode,listV2,v2Index,parseWs2},
 };
 /* E580 an archive's index without reading the whole file (the voice catalogue: voice archives are large) */
-const listFile=file=>{return list(kit.head(file,8<<20),kit.size(file));};
+const listFile=file=>list(kit.head(file,8<<20),kit.size(file))||v2Index(file);
 const bridge=require('./rust-reader.cjs');
+// The saved-line scan has no active instruction ID. Only index a WS2
+// line if its normalised text unambiguously names one recording.
+function voiceScenes(dir,root,keyOf){
+ const scripts=engine.scenes(dir);
+ if(!scripts.length||scripts.some(s=>!WS2.test(s.name))||!fs.existsSync(bridge.executable(root)))return;
+ const clean=require('./voice-ref.cjs').clean,byText=new Map(),counts=new Map();
+ for(const {name} of scripts)counts.set(name,(counts.get(name)||0)+1);
+ for(const scene of ws2Records(root,scripts)){
+  for(const row of scene.records){
+   if(row.kind!=='dialogue'&&row.kind!=='narration')continue;
+   const key=keyOf(row.text);
+   if(!key)continue;
+   const ref=clean(row.voice);
+   // Missing evidence, conflicting lines and simultaneous tracks are
+   // unknown, not silent. A silent key would delete an existing recording.
+   const known=row.voice ? ref&&row.voiceTracks?.length===1&&row.voiceTracks[0].voice===row.voice : !row.voiceTracks?.length;
+   if(counts.get(scene.name)!==1||!known||byText.has(key)&&byText.get(key)?.ref!==ref)byText.set(key,null);
+   else byText.set(key,{text:row.text,ref});
+  }
+ }
+ // Partial text may be a different take, including one rejected above.
+ const rows=[...byText.values()].filter(Boolean);
+ return [{exactVoice:true,lines:rows.map(r=>r.text),voices:rows.map(r=>r.ref)}];
+}
 function semanticSources(dir,root,{fields=false}={}){
  const sources=[bridge.executable(root),...engine.sources(dir)];
  if(fields){
@@ -90,9 +115,16 @@ function semanticSources(dir,root,{fields=false}={}){
  return sources;
 }
 
+function ws2Records(root,scenes,fields=false){
+ return bridge.framed(root,fields?'advhd-fields':'advhd',scenes);
+}
 function ws2Scenes(dir,root,scenes,fields){
- const result=bridge.framed(root,fields?'advhd-fields':'advhd',scenes);
- if(!fields)return result;
+ const result=ws2Records(root,scenes,fields);
+ if(!fields){
+  // The live projection continues to expose only the last playback cue.
+  for(const scene of result)for(const row of scene.records)if(row.voiceTracks)delete row.voiceTracks;
+  return result;
+ }
  // The profile owner reads and validates the two LegacyGame.lua layers.
  // Neither the choice buttons nor the older Rio format use those boxes.
  const boxes=require('../../core/profiles/index.cjs').messageWindow('advhd',dir);

@@ -108,12 +108,21 @@ fn scan(name: &str, data: &[u8], fields: bool) -> Option<Script> {
     if !name.to_ascii_lowercase().ends_with(".ws2") { return None; }
     let mut script = Script { name:name.into(),active:true,..Default::default() };
     let mut voice = None;
+    // Preserve the last clip for live reading. The saved-line index also
+    // needs proof of a single valid track, which older readers lack.
+    let mut tracks = Some(Vec::new());
     let mut pos = 0;
     while pos < data.len() {
         match data[pos] {
             0x28 if data[pos+1..].starts_with(b"char") => {
-                if let Some((_, end)) = string(data,pos+1) {
+                if let Some((channel, end)) = string(data,pos+1) {
                     if let Some((file,next)) = string(data,end) {
+                        if !fields {
+                            tracks = tracks.and_then(|mut pending| {
+                                pending.push(fields::track(channel, file)?);
+                                Some(pending)
+                            });
+                        }
                         if let Ok(s) = std::str::from_utf8(file) {
                             if s.to_ascii_lowercase().ends_with(".ogg") {
                                 voice = Some(s.to_owned()); pos=next; continue;
@@ -127,17 +136,18 @@ fn scan(name: &str, data: &[u8], fields: bool) -> Option<Script> {
                     line.id=format!("{name}#{pos:x}");
                     line.index=script.lines.len() as u32;
                     if line.speaker.is_some() { line.voice=voice.take(); }
+                    line.voice_tracks = tracks.replace(Vec::new()).unwrap_or_default();
                     voice=None;
                     script.lines.push(line); pos=next; continue;
                 }
             }
             0x14 => {
-                if data.get(pos+5..pos+10)==Some(b"char\0") { voice=None; }
+                if data.get(pos+5..pos+10)==Some(b"char\0") { voice=None; tracks=Some(Vec::new()); }
             }
             0x0f => {
                 if let Some((options,next))=menu(data,pos) {
                     script.choices.push(Choice { id:format!("{name}#{pos:x}/menu"),after:script.lines.len() as i64-1,options,..Default::default() });
-                    voice=None; pos=next; continue;
+                    voice=None; tracks=Some(Vec::new()); pos=next; continue;
                 }
             }
             _=>{}
@@ -163,6 +173,24 @@ pub fn scene_fields(name: &str, data: &[u8]) -> Option<Script> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regular_scan_keeps_playback_tracks_between_messages_only() {
+        let body = b"\x15%LFY\0\x14\0\0\0\0char\0body\0";
+        let mut data = b"\x28charX\0x.ogg\0\x28charY\0y.OGG\0".to_vec();
+        data.extend(body);
+        data.extend(b"\x28charZ\0z.ogg\0");
+        data.extend(body);
+        data.extend(body);
+        let script = scene("tracks.ws2", &data).unwrap();
+        let lines = script.lines;
+        assert_eq!(lines[0].voice.as_deref(), Some("y.OGG"));
+        assert_eq!(lines[0].voice_tracks.iter().map(|t| t.voice.as_str()).collect::<Vec<_>>(), ["x.ogg", "y.OGG"]);
+        assert_eq!(lines[1].voice_tracks.len(), 1);
+        assert_eq!(lines[1].voice_tracks[0].voice, "z.ogg");
+        assert!(lines[2].voice_tracks.is_empty());
+        assert!(lines[2].voice.is_none());
+    }
 
     #[test]
     fn message_ruby_uses_visible_offsets_and_preserves_unconfirmed_forms() {

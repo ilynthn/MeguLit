@@ -202,7 +202,7 @@ fn menu(input: &mut Cursor<'_>, entries: &mut HashSet<usize>) -> Option<Vec<Choi
     (!options.is_empty()).then_some(options)
 }
 
-fn track(channel: &[u8], file: &[u8]) -> Option<VoiceTrack> {
+pub(super) fn track(channel: &[u8], file: &[u8]) -> Option<VoiceTrack> {
     let key = channel.strip_prefix(b"char")?;
     if key.is_empty() || !key.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_') { return None; }
     let file = SHIFT_JIS.decode_without_bom_handling_and_without_replacement(file)?;
