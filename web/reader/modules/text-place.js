@@ -437,7 +437,23 @@
     for (const [key,value] of Object.entries({left:l+'px',width:width+'px','max-width':width+'px',height:'auto',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     // A large manual font may need extra rows before the translation arrives.
     // Only the Japanese determines the initial anchor of this sentence.
-    const jpHeight = sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+    const measureBody = () => sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+    let jpHeight = measureBody();
+    // A tall message would otherwise move up through the game's name plate.
+    // Fit only this sentence in the authored body; the next starts at full size.
+    if (fitBottom != null && jpHeight > maxY - t && prefs.autoScale !== false &&
+        prefs.sizeSource !== 'user' && !prefs.anchorDY && !authoredStep) {
+      const plate = b.gameReferenceRect(window.MeguLitProfile.get('placement.speakerArea'), client);
+      if (plate && l < plate.right && l + width > plate.left && plate.bottom <= t && plate.bottom > maxY - jpHeight) {
+        const base = parseFloat(getComputedStyle(sentence).fontSize);
+        // Use the measured height, including ruby room, and respect the Japanese size minimum.
+        const size = Math.floor(base * height / jpHeight);
+        if (size >= 14 && size < base) {
+          set(win,'--megulit-band-jp-size',size+'px');
+          jpHeight = measureBody();
+        }
+      }
+    }
     const bandTop = clamp(t, minY, maxY - jpHeight);
     set(win,'top',bandTop+'px');
     set(win,'max-height',Math.max(height, maxY - bandTop)+'px');
