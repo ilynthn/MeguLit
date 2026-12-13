@@ -93,7 +93,9 @@ public class GalWindowBridge {
     static volatile bool Recovering;static int ObservedEpoch;
     static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
     static DateTime ConfirmObservationAt;
+    static bool SceneBackEnabled;
     static void BindCapture(IntPtr target){
+        SceneBackEnabled=false;
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
         Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
     }
@@ -677,7 +679,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
         else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));}
-        else if(type=="captureProfile"){if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));}
+        else if(type=="captureProfile"){
+            SceneBackEnabled=Bool(d,"sceneBack");
+            lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
+            if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
+        }
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="menuVisibility"){
@@ -740,7 +746,15 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             MediaWork(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneFrame(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
                 try{Emit(new{type="sceneFrame",id=id,jpeg=jpeg,score=score,topHash=hash});}catch{}});}
         else if(type=="sceneProbe"){string id=Str(d,"id");IntPtr target=Target;
-            MediaWork(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom);}catch{}
+            Action<System.Drawing.Bitmap> sampled=null;
+            if(SceneBackEnabled&&Bool(d,"settled")&&Schedule!=null){
+                var owner=Schedule;int epoch=owner.Epoch;
+                sampled=image=>{lock(Scene){
+                    if(SceneBackEnabled&&Target==target&&Schedule==owner&&epoch==owner.Epoch&&!owner.Paused&&!owner.ChoicesVisible)
+                        Scene.SettledFrame(image);
+                }};
+            }
+            MediaWork(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom,sampled);}catch{}
                 try{Emit(new{type="sceneProbe",id=id,topHash=hash});}catch{}});}
         else if(type=="mediaClip"){string id=Str(d,"id");long from=(long)Num(d,"from",0),to=(long)Num(d,"to",0);bool shot=Bool(d,"screenshot");IntPtr target=Target;
             MediaWork(delegate{string wav="",jpeg="";bool voiced=false;try{var voice=GameAudio.Voice(Audio.Range(from,to));if(voice!=null){voiced=true;wav=Convert.ToBase64String(GameAudio.Wav(voice));}
@@ -1039,8 +1053,19 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         bool foregroundGame=TranslationMode&&Target!=IntPtr.Zero&&IsWindow(Target)&&!IsIconic(Overlay)&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);
         Layer=DecideLayer();
         ReaderInputTick(foregroundGame);
-        bool sceneInput=foregroundGame&&!MenuOpen&&!LookupOpen&&((GetAsyncKeyState(0x01)<0||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer()||GetAsyncKeyState(0x1B)<0||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0);
-        if(sceneInput&&!ReaderMenuDown){GameUi.Clear();lock(Scene){Scene.Input();Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}}ReaderMenuDown=sceneInput;
+        // Reuse the scene input edge. Right click and Escape can close the
+        // backlog, but neither completes a line or advances the reader.
+        bool sceneInput=false,sceneBack=false;
+        if(foregroundGame&&!MenuOpen&&!LookupOpen){
+            bool left=GetAsyncKeyState(0x01)<0;
+            if((left||GetAsyncKeyState(0x02)<0)&&!ReaderOwnsPointer()){sceneInput=true;sceneBack=!left;}
+            else{sceneBack=GetAsyncKeyState(0x1B)<0;sceneInput=sceneBack||GetAsyncKeyState(0x20)<0||GetAsyncKeyState(0x0D)<0;}
+        }
+        if(sceneInput&&!ReaderMenuDown){
+            GameUi.Clear();lock(Scene){Scene.Input();Recovering=Schedule!=null&&Schedule.MayRecover&&Scene.AwaitingChange;}if(Schedule!=null){Schedule.Next();Schedule.Search(Recovering);}
+            if(sceneBack&&SceneBackEnabled&&CoverEnabled&&!IsIconic(Target))Emit(new{type="sceneBack"});
+        }
+        ReaderMenuDown=sceneInput;
 
         Rect uiRect;var uiOrigin=new Point();
         if(Target!=IntPtr.Zero&&GetClientRect(Target,out uiRect)&&ClientToScreen(Target,ref uiOrigin))GameUi.Tick(Target,new System.Drawing.Rectangle(uiOrigin.X,uiOrigin.Y,uiRect.Right,uiRect.Bottom),foregroundGame&&!MenuOpen&&!LookupOpen&&!IsIconic(Target));
