@@ -1,4 +1,5 @@
 # HANDOFF：谁等 CI #2037什么
+| 魚魚棟 · Claude | 游戏库合集卡封面和单作卡统一为同一个 3:4 封面矩形、标题行对齐；合集后层卡片重做为不被裁切的真实叠卡，悬停扇开 | — | t3/library-cover-size-stack | 12-14 | 进行中 |
 
 
 多人（RRF| 魚魚棟 · Claude | 个人主页 Discord 式资料卡：自定义背景、互看资料卡、设置分组、登录用户默认共享（1.4.32） | — | t3/profile-sharing-redesign-1 | 12-05 | 等 CI #1836 |
