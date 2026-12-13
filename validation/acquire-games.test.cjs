@@ -54,7 +54,8 @@ test('recorded directory and native search stay inside the selected subtree, con
   s.sites.accepted=()=>false;
   await assert.rejects(s.handle({operation:'browse',libraryId}),/HOSTED_CONSENT/);
   await assert.rejects(s.handle({operation:'test',...config}),/HOSTED_CONSENT/);
-  assert.equal(calls.length,4);
+  /* one of them reads the site root once for its section names (site-index.cjs tags) */
+  assert.equal(calls.length,5);
 });
 test('local zip is installed once, preserves source and uses the archive title',async t=>{
   const root=temp(t), s=new RemoteGames(root);
@@ -291,12 +292,12 @@ test('CLI lists without transfer and resolves all volumes before extracting to -
   fs.writeFileSync(path.join(root,'story.txt'),Buffer.alloc(5000,65));
   require('node:child_process').execFileSync(seven,['a','-v96b',zipFile,'story.txt'],{cwd:root,windowsHide:true});
   const parts=fs.readdirSync(root).filter(f=>f.startsWith('Story.7z.')).map(name=>({
-    name,path:'/galgame0/'+name,size:fs.statSync(path.join(root,name)).size
+    name,path:'/galgame0/'+name,size:fs.statSync(path.join(root,name)).size,tags:[{kind:'raw'},{text:'生肉硬盘集合'}]
   }));
   assert.ok(parts.length>1);
   const transferred=[];
   const open=async()=>({site:'shinnku',singleFile:true,urlFor:key=>address+key,
-    async *search(){ yield {...parts[0],path:'/shinnku/zd/Story.7z.001'}; yield* parts; },
+    async *search(){ yield {...parts[0],path:'/shinnku/zd/Story.7z.001',tags:[{kind:'translated'},{text:'新win汉化'}]}; yield* parts; },
     async *list(){yield* parts;},
     async file(row){
       const data=fs.readFileSync(path.join(root,row.name));

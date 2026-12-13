@@ -26,11 +26,13 @@ function identities(root) {
 function describe(source,libraryId,row,lookup) {
   const name=row.title||title(row.name),url=source.urlFor(row.path);
   const version=[...row.name.matchAll(/汉化|漢化|中文|原版|日文|Steam|(?:^|\W)DL\b|补丁|patch|HD版|v\d+(?:\.\d+)+/gi)].map(m=>m[0].replace(/^\W(?=DL)/i,''));
+  /* the section the site files this under (site-index.cjs tags: 生肉硬盘集合 is raw, 前win汉化 translated) */
+  const kind=row.tags?.find(t=>t.kind)?.kind;
   const language=/汉化|漢化|中文/.test(row.name)?'zh':/原版|日文/.test(row.name)?'ja':
-    url.includes('/galgame0/')?'ja':/\/shinnku\/(?:0\/win|zd)\//.test(url)?'zh':null;
+    kind==='raw'?'ja':kind==='translated'?'zh':null;
   const v=volume(row.name);
   return {site:source.site,libraryId,path:row.path,title:name,version:row.version||version.join(' ') || row.name,
-    language:row.language||language,platform:row.platform||[],size:row.size,volumes:v&&!v.end?{type:v.type,index:v.index}:null,
+    language:row.language||language,tags:row.tags||[],platform:row.platform||[],size:row.size,volumes:v&&!v.end?{type:v.type,index:v.index}:null,
     cover:row.cover||null,sourceUrl:url,vndbId:null,workId:null,...(row.vndbId?{vndbId:row.vndbId,workId:row.vndbId}:lookup.get(norm(name)))};
 }
 async function detail(service,libraryId,key) {
