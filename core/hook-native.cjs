@@ -399,7 +399,8 @@ class HookNative{
    /* 2026-12-06 the script played a video the game's seed has a subtitle track for (core/movie-track.cjs) */
    if(m.type==='hookCue'){this.movieCue(m);return;}
    if(m.type==='hookWriteback'){
-    this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true};
+    this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true,
+     at:this.now(),sequence:this.state.hookSequence};
     return;
    }
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
@@ -1377,6 +1378,19 @@ class HookNative{
   return Profiles.get(this.profile,'page.filterHookRedraws',false)===true&&(!page||page.engine==='krkr');
  }
  pageScriptParts(text){return HookNative.flat(text)?this.originalText?.pageParts?.(text)||[]:[];}
+ // A recent A, B, A, B can be a load followed by a genuine advance. Only
+ // the selected stream's current successful writeback can challenge a redraw.
+ confirmedScriptAdvance(text,origin,m){
+  const reply=this.writeback,age=this.now()-reply?.at;
+  if((origin||m?.origin||'live')!=='live'||m?.type!=='hookSource'||m.hookActive!==true||m.bridgeSerial!==this.serial||
+     !this.enabled||this.preferences?.hookHide===false||!reply?.replaced||reply.serial!==this.serial||
+     reply.sequence!==this.state.hookSequence||!(age>=0&&age<=1000))return false;
+  if(!m.sourceCode||m.sourceCode!==this.lastSourceStream||!this.lastSource||this.state.hookSource!==this.lastSource||
+     !reply.stream||this.selectedId&&this.selectedId!==reply.stream||
+     !this.state.hookThreads?.some(t=>t.selected&&t.id===reply.stream&&t.code===m.sourceCode&&t.name===m.sourceName))return false;
+  if(reply.text!==cleanSource(text).replace(/\s+/g,'')||this.originalText?.kind!=='patch')return false;
+  return this.originalText.pageNext?.(this.lastSource,text)===true;
+ }
  flushPageBetween(K,current,next){
   if(!this.lastSource||!this.originalText?.pageBetween)return;
   const pending=[...K.held,...K.lines.values()].filter(h=>(h.text||h.hookText)&&(!h.line||h===current||!h.ended&&h.line<current.line));
@@ -1834,7 +1848,18 @@ class HookNative{
     if(this.windowState?.bound&&!this.originalReplaced())engine='saya-script-read';
    }
   }
-  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);if(paged){const P=this.pageText||(this.pageText=new PageText());/* page.textPages true: the engine declares a text page (no guess from resends) */P.declared=Profiles.get(this.profile,'page.textPages',null)===true;if(!authored){const r=P.take(text,this.now());if(r.drop){this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}}}
+  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);
+  if(paged){
+   const P=this.pageText||(this.pageText=new PageText());
+   // An engine can declare a text page without waiting for resends.
+   P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
+   if(!authored){
+    const advance=!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
+    const r=P.take(text,this.now(),advance);
+    if(r.drop){this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
+    if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
+   }
+  }
   if(!row){const sp=splitSpeaker(text,this.knownSpeakers);if(sp.name){this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}text=sp.text;}}
   if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';

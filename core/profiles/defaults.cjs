@@ -172,6 +172,8 @@ module.exports={
   holdMs:null,
   // A message layer may replay its page through the hook after a separate dialogue line has already been drawn.
   filterHookRedraws:false,
+  // A just-hidden script successor can recur after loading the previous line.
+  recoverScriptAdvance:false,
   hookAnnotationPatterns:[],
   ocrNotice:null,/* Confirmed image text, identified by separate OCR fragments in this build. */
   /* a page line takes the held hook line its drawn text shows (equal, inside, or an effect frame's shuffled characters), a clean

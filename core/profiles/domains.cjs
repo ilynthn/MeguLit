@@ -60,6 +60,7 @@ const DOMAINS={
  'page.revealWholeLine':{bool:true,layer:'game'},
  'page.keepHeld':{bool:true},
  'page.filterHookRedraws':{bool:true},
+ 'page.recoverScriptAdvance':{bool:true,layer:'version'},
  'page.hookAnnotationPatterns':{regexList:{max:16,chars:100}},
  'page.ocrNotice':{ocrNotice:true,nullable:true,layer:'version'},
  'page.skipMergedTail':{number:[20,400],nullable:true,int:true},
