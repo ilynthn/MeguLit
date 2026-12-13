@@ -177,9 +177,9 @@ function reconcile(root,items,options={}){
   try{const result=work();db.exec('COMMIT');return result;}
   catch(error){db.exec('ROLLBACK');throw error;}
  }
- function finish(result){
+ function finish(result,known=null){
   if(result.added)try{require('./library-dedupe.cjs').dedupe(db,root);}catch(error){console.warn('library dedupe',error.message);}
-  require('./series.cjs').autoGroup(db,root);
+  require('./series.cjs').autoGroup(db,root,known);
   return result;
  }
  async function scan(){
@@ -218,7 +218,8 @@ function reconcile(root,items,options={}){
    }finally{db.exec('DROP TABLE temp.games; DROP TABLE temp.scan_base');}
   }
  }
- if(options.responsive)return scan().then(finish).finally(()=>db.close());
+ /* the games' work ids for the 合集 are judged a slice at a time first (series.cjs gameWorks), not in finish's one pass */
+ if(options.responsive)return scan().then(async result=>finish(result,await require('./series.cjs').gameWorks(root,db))).finally(()=>db.close());
  try{return finish(transaction(()=>batch(reconcileGames(db,root,items,options),Infinity,new Map()).value));}finally{db.close();}
 }
 module.exports={reconcile,matchGame,activeGameForProgram,signature};
