@@ -18,4 +18,92 @@ function logLayout(draw){
   a+max<=w&&b+nh<=h&&q>=8&&q<=128&&min>=q&&max>=min&&(max-min)%q===0&&nh>=q&&
   t.ink[0]>0&&t.ink[0]<t.ink[1]&&t.ink[1]+4===t.ink[2]&&t.sites.every(n=>n>0)&&new Set(t.sites).size===3;
 }
-module.exports = {engine:'reallive',logLayout,settings:{source:{scriptSemantics:true}}};
+
+// The measured K_NONE callers report a menu, but closing one can restore a
+// cached image without emitting a single character. A load repaints the name
+// or starts a new page instead. Never answer that repaint with the old line.
+function menuObserver(gal,profile){
+ if(!(profile.draw?.sourceHide&1)||!logLayout(profile.draw))return null;
+ const {hamming}=require('../../../services/scene-shots.cjs');
+ const {MATCH}=require('../../../services/sentence-scenes.cjs');
+ const {rememberName}=require('../../engine-text-rows.cjs');
+ const h=gal.hooks;
+ // Saving a slot can repaint the list immediately, then blend out for
+ // almost a second. Only an existing thread report after the transition
+ // can spend the one scheduled frame. A click alone proves nothing.
+ const SETTLE_MS=1200;
+ let line,menu=false,backlog=false,retire;
+ const valid=s=>s&&line===s&&gal.backlogObserver===observe&&!gal.stopped&&
+  h.state.hookSequence===s.seq&&h.hidingWanted&&!h.engineLog?.open&&
+  !gal.visualSkip&&!h.skipKey&&!h.skipBurst?.held&&!h.calibrating;
+ observe.probe=()=>{
+  const s=line;
+  if(!menu&&valid(s))return hash=>{if(!menu&&valid(s))s.hash=hash;};
+ };
+ observe.line=hasPicture=>{
+  // A sentence save has first claim on the single per-page hash slot.
+  if(hasPicture||!line||line.asked||gal.visualPaused)return;
+  const accept=observe.probe();
+  if(!accept)return;
+  line.asked=true;
+  gal.sceneProbe(true).then(frame=>{if(frame?.topHash)accept(frame.topHash);}).catch(()=>{});
+ };
+ observe.log=()=>{
+  if(backlog)return ()=>{};
+  if(!menu)return;
+  const s=line;
+  // Reuse the existing hidden-frame capture. A menu is not a clean picture.
+  return hash=>{if(menu&&valid(s)&&s.hash&&hamming(s.hash,hash)>MATCH)s.away=true;};
+ };
+ async function check(s){
+  s.pending=false;s.busy=true;
+  try{
+   const frame=await gal.sceneFrame();
+   // The right-click popup differs from the game by just two hash bits.
+   if(!menu||!valid(s)||s.pending||!frame?.topHash||frame.topHash!==s.hash)return;
+   menu=false;line=null;
+   retire=s.name?.();
+   // Keep the reference for another menu on this same line, never its
+   // previous away evidence or a pending input.
+   line={seq:s.seq,hash:s.hash,name:s.name,asked:true};
+   h.dialogState(true);
+   h.emit({type:'hookDialog',engine:'reallive',visible:true,reason:'scene-return'});
+  }catch{}finally{s.busy=false;}
+ }
+ function observe(m){
+  if(m.type==='hookDialog'&&m.reason!=='scene-return'){
+   retire?.();retire=null;
+   menu=false;
+   if(m.engine==='reallive'&&m.reason==='backlog'){
+    backlog=m.visible===false;
+    if(line&&!backlog)line.name=rememberName(h,'reallive');
+    return;
+   }
+   menu=m.engine==='reallive'&&m.visible===false;
+   if(!menu||backlog){line=null;return;}
+   // Unlike the blinking message sprites on other engines, these callers
+   // are menu draws, with the speaker row already removed.
+   m.settled=true;
+   return;
+  }
+  if(gal.visualSkip||h.skipKey||h.skipBurst?.held||h.calibrating||m.hookActive===false||
+     m.hookRecovering||m.hookChoices?.items?.length||m.type==='dialogScene'||
+     m.type==='hookCharRects'||!backlog&&m.type==='hookGlyphExtra'&&m.state==='placed'){
+   line=null;return;
+  }
+  if(m.hookSource!==undefined){
+   if(line&&m.hookSequence===line.seq)return;
+   line=null;
+   if(!gal.visualPaused&&m.hookActive&&m.hookSource?.trim()&&Number.isSafeInteger(m.hookSequence)&&
+      !['history','ocr'].includes(m.hookSourceOrigin)){
+    line={seq:m.hookSequence,name:rememberName(h,'reallive')};
+   }
+   return;
+  }
+  if(!menu||!line?.away||!valid(line))return;
+  if(m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true)line.pending=h.now()+SETTLE_MS;
+  if(line.pending&&Array.isArray(m.hookThreads)&&!line.busy&&h.now()>=line.pending)check(line);
+ }
+ return observe;
+}
+module.exports = {engine:'reallive',logLayout,menuObserver,settings:{source:{scriptSemantics:true}}};

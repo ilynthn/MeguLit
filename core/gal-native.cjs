@@ -264,7 +264,8 @@ class GalNative {
       // the normal input cadence. Engine defaults retain their existing timing.
       this.recoverHiddenScene=recovery&&!defaultRecovery;
       this.sceneRecovery=false;
-      this.backlogObserver=recovery&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
+      this.backlogObserver=this.recoverHiddenScene&&engine?.menuObserver?engine.menuObserver(this,profile):
+       recovery&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
       const client=profile?.placement?.dialogueArea?.client;
       this.sceneOptions={...(this.backlogObserver&&{sceneBack:true})};
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
@@ -318,7 +319,9 @@ class GalNative {
     const sceneRead=this.hooks.profile?.source?.ocrScenePages===true;
     const pictureScene=!!flags.dialogScene&&(artPages||sceneRead)&&!flags.skip&&!flags.burst&&!flags.fullscreenMenu;
     const readScene=pictureScene&&sceneRead;
-    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene));
+    // A dialogue-only game has no art scan to run. Keep it paused, but
+    // leave the scheduled scene comparison available on explicit opt-in.
+    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene&&!this.recoverHiddenScene));
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;
