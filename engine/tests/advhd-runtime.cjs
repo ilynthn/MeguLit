@@ -90,8 +90,17 @@ function checkCommands(game){
     audio('charY','y1.OGG'),speech('%LF雪','「そうだね！一緒に行こう」%K'),
     audio('charA','a1.ogg'),speech('%LF葵','「そうだね」%K'),
     audio('charY','y2.ogg'),speech('%LF雪','「そうだね！」%K'),
-    speech('','朝だ。%K')]);
-  fs.writeFileSync(path.join(game,'Rio.arc'),arc({'multi.ws2':samples(data),'scene.ws2':samples(spoken)}));
+    speech('','朝だ。%K'),b(0xff),Buffer.alloc(8)]);
+  // A jump can reach the name plate without executing the preceding cue.
+  const take=audio('charA','a1.ogg');
+  const back=Buffer.concat([take,speech('%LF葵','「駅へ行こう」'),b(0x06),F.u32(take.length),b(0xff),Buffer.alloc(8)]);
+  const ruby=Buffer.concat([
+    audio('charY','y2.ogg'),speech('%LF雪','「{雪:ゆき}が降る」'),
+    audio('charA','a1.ogg'),speech('%LF葵','「{霧:きり}だ」'),
+    audio('charY','y1.ogg'),speech('%LF雪','「霧だ」'),b(0xff),Buffer.alloc(8)]);
+  const partial=Buffer.concat([take,speech('%LF葵','「まだ途中だ」')]);
+  fs.writeFileSync(path.join(game,'Rio.arc'),arc({'multi.ws2':samples(data),'scene.ws2':samples(spoken),
+    'back.ws2':samples(back),'ruby.ws2':samples(ruby),'partial.ws2':samples(partial)}));
   fs.writeFileSync(path.join(game,'Voice.arc'),arc({'y1.ogg':samples(clip),'a1.ogg':samples(clip),'y2.ogg':samples(clip)}));
   const recorded=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16,2)]);
   for(const s of ['そうだね！一緒に行こう','そうだね'])assert.ok(voice.remember(root,s,recorded));
@@ -104,7 +113,8 @@ function checkCommands(game){
     assert.deepEqual(voice.find(root,'そうだね！一緒に行こう')?.data,recorded);
   } finally {bridge.framed=framed;}
   const scan=voice.scan(root,game);
-  assert.deepEqual([scan.engine,scan.found],['advhd',1]);
+  assert.deepEqual(['駅へ行こう','雪が降る','霧だ','まだ途中だ'].map(s=>!!voice.find(root,s)),[false,true,false,false]);
+  assert.deepEqual([scan.engine,scan.found],['advhd',2]);
   assert.deepEqual(voice.find(root,'「そうだね！一緒に行こう」')?.data,clip);
   assert.deepEqual(voice.find(root,'そうだね')?.data,recorded);
   for(const s of ['朝だ。',live.text])assert.equal(voice.find(root,s),null);

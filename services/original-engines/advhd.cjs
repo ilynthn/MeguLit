@@ -86,15 +86,17 @@ function voiceScenes(dir,root,keyOf){
  if(!scripts.length||scripts.some(s=>!WS2.test(s.name))||!fs.existsSync(bridge.executable(root)))return;
  const clean=require('./voice-ref.cjs').clean,byText=new Map(),counts=new Map();
  for(const {name} of scripts)counts.set(name,(counts.get(name)||0)+1);
- for(const scene of ws2Records(root,scripts)){
+ // The field reader checks instruction boundaries and branch targets and
+ // projects ruby onto the same visible base text as the saved sentence.
+ for(const scene of bridge.framed(root,'advhd-fields',scripts)){
   for(const row of scene.records){
-   if(row.kind!=='dialogue'&&row.kind!=='narration')continue;
+   if(row.kind!=='dialogue'&&row.kind!=='narration'&&row.kind!=='unknown')continue;
    const key=keyOf(row.text);
    if(!key)continue;
    const ref=clean(row.voice);
    // Missing evidence, conflicting lines and simultaneous tracks are
    // unknown, not silent. A silent key would delete an existing recording.
-   const known=row.voice ? ref&&row.voiceTracks?.length===1&&row.voiceTracks[0].voice===row.voice : !row.voiceTracks?.length;
+   const known=row.kind==='dialogue'&&ref&&row.voiceTracks?.length===1&&row.voiceTracks[0].voice===row.voice;
    if(counts.get(scene.name)!==1||!known||byText.has(key)&&byText.get(key)?.ref!==ref)byText.set(key,null);
    else byText.set(key,{text:row.text,ref});
   }
@@ -115,16 +117,9 @@ function semanticSources(dir,root,{fields=false}={}){
  return sources;
 }
 
-function ws2Records(root,scenes,fields=false){
- return bridge.framed(root,fields?'advhd-fields':'advhd',scenes);
-}
 function ws2Scenes(dir,root,scenes,fields){
- const result=ws2Records(root,scenes,fields);
- if(!fields){
-  // The live projection continues to expose only the last playback cue.
-  for(const scene of result)for(const row of scene.records)if(row.voiceTracks)delete row.voiceTracks;
-  return result;
- }
+ const result=bridge.framed(root,fields?'advhd-fields':'advhd',scenes);
+ if(!fields)return result;
  // The profile owner reads and validates the two LegacyGame.lua layers.
  // Neither the choice buttons nor the older Rio format use those boxes.
  const boxes=require('../../core/profiles/index.cjs').messageWindow('advhd',dir);
