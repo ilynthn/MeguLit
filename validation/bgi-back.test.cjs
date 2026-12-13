@@ -134,6 +134,77 @@ test('a scene back input checks the backlog on the next report without advancing
  clearTimeout(gal.artScanTimer);
 });
 
+const nextLines=['駅前の時計を見た。','急いで家まで走った。','もう日が暮れていた。'];
+const packet='　'+nextLines.join('　');
+function skipSession({on=true,initial='　以前の場面。',lines=[current,...nextLines]}={}){
+ const {h,events,emit,asks}=session({clearSkippedLine:on});
+ let now=10000;
+ h.now=()=>now;
+ const code='EXHSXN8:20@1000:game.exe';
+ const source=text=>{now+=2000;h.sourcePage({type:'hookSource',sourceName:'EmbedBGI',sourceCode:code,hookActive:true,text},'game.exe');};
+ const report=(sample,side={})=>h.notify({hookThreads:[
+  {name:'EmbedBGI',id:'1000:0:1',code,selected:true,sample:'　'+current},
+  {name:'EmbedBGI',id:'1000:0:0',code,selected:false,sample,...side}
+ ]});
+ h.setScriptModel([{records:lines.map((text,index)=>({text,index,kind:'narration'}))}]);
+ source(current);
+ report(initial);
+ return {h,events,emit,asks,source,report};
+}
+
+test('native skip clears the old dialogue once when the side stream advances through consecutive script lines',()=>{
+ const {h,events,emit,source,report,asks}=skipSession();
+ const before=asks.length;
+ emit(input);
+ report('　以前の場面。');
+ assert.equal(h.state.hookSource,current);
+ report(packet);
+ assert.equal(h.state.hookSource,'','the old dialogue must not remain over the choice page');
+ report(packet);
+ assert.equal(h.scriptSync.position,0,'the side stream never becomes a reading source');
+ assert.equal(asks.length,before);
+ assert.ok(!h.state.hookChoices);
+ source(nextLines[0]);
+ assert.deepEqual(events.filter(m=>typeof m.hookSource==='string').map(m=>m.hookSource),[current,'',nextLines[0]]);
+});
+
+test('a redraw, prefetch, two-line box or ambiguous script cannot retract a live line',()=>{
+ assert.equal(profileFor(edition).page.clearSkippedLine,false);
+ assert.equal(require('../core/profiles/domains.cjs').layerOf('page.clearSkippedLine'),'version');
+ for(const [opts,action] of [
+  [{on:false},s=>{s.emit(input);s.report(packet);}],
+  [{},s=>s.report(packet)],
+  [{initial:packet},s=>{s.emit(input);s.report(packet);}],
+  [{initial:packet},s=>{s.emit(input);s.report(packet+'　まだ雨だった。');}],
+  [{},s=>{s.emit({type:'sceneBack'});s.report(packet);}],
+  [{},s=>{s.emit(input);s.emit({type:'sceneBack'});s.report(packet);}],
+  [{},s=>{s.emit(input);s.report('　'+current+'　'+nextLines[0]);}],
+  [{},s=>{s.emit(input);s.report('　'+nextLines.slice(0,2).join('　'));}],
+  [{},s=>{s.emit(input);s.report('　'+nextLines.slice(0,2).join('　')+'　見覚えのない文。');}],
+  [{},s=>{s.emit(input);s.report('　夜が明けた。　外に出かけた。　'+current);}],
+  [{},s=>{s.emit(input);s.report(packet,{id:'2000:0:0'});}],
+  [{},s=>{s.emit(input);s.report(packet,{code:'another'});}],
+  [{},s=>{s.emit(input);s.report('　別の画面。');s.report(packet);}],
+  [{lines:[current,...nextLines,nextLines[1]]},s=>{s.emit(input);s.report(packet);}],
+  [{},s=>{s.emit(input);s.emit({type:'dialogScene',visible:false});s.report(packet);}],
+  [{},s=>{s.emit(input);s.h.setScriptModel(null);s.report(packet);}]
+ ]){
+  const s=skipSession(opts);
+  action(s);
+  assert.equal(s.h.state.hookSource,current);
+ }
+});
+
+test('a truncated third narration confirms the skip without overriding a newer source',()=>{
+ const {h,emit,report}=skipSession();
+ emit(input);
+ report(packet.slice(0,-5)+'…');
+ assert.equal(h.state.hookSource,'');
+ const newer=skipSession();
+ newer.emit(input);newer.source(nextLines[0]);newer.report(packet);
+ assert.equal(newer.h.state.hookSource,nextLines[0]);
+});
+
 function closingQuote(){
  const {SentencePieces}=require('../core/sentence-pieces.cjs');
  const early='2c5e9cdcdc3c74fe',history='76767457552c545e',stable='3c5258dc6c5c745e';
