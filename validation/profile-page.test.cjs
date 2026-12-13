@@ -100,6 +100,9 @@ test('the card is edited in place on the page and saves the same values; the swi
  const {browser,fake}=await openApp(t);
  await browser.evaluate(`(async()=>{__quiet();await window.__megulitTest.navigate('home');__quiet();document.querySelector('[data-top-me]').click();await __profile();return 1;})()`);
  const saves=()=>fake.calls.filter(c=>c.action==='leaderboard_profile_save').map(({bio,favorites,public:open})=>({bio,favorites:favorites.map(f=>f.title),public:open}));
+ /* 2026-12-13 (CI of d1ce7c2b8: the second save was not there yet) the card shows a change before its save is back (PR #1853),
+    so the save can reach the service after the card has changed: what was saved is read once the saves have come in */
+ const saved=async count=>{const deadline=Date.now()+20000;while(saves().length<count){if(Date.now()>deadline)assert.fail(`${saves().length} of ${count} saves reached the service`);await new Promise(r=>setTimeout(r,50));}return saves();};
 
  /* the signature: click, type, Enter; the card shows it at once */
  const bio=await browser.evaluate(`(async()=>{const card=document.querySelector('#main .pcard');card.querySelector('[data-bio-edit]').click();
@@ -112,7 +115,7 @@ test('the card is edited in place on the page and saves the same values; the swi
   const option=await __wait(()=>[...document.querySelectorAll('.select-popup [role=option]')].find(b=>b.textContent==='Beta'),'Beta in the list');option.click();
   await __wait(()=>card.querySelectorAll('[data-cover-title]').length===2,'two games on the card');return [...card.querySelectorAll('[data-cover-title]')].map(li=>li.dataset.coverTitle);})()`);
  assert.deepEqual(games,['Alpha','Beta']);
- assert.deepEqual(saves(),[{bio:'一日一爆裂',favorites:['Alpha'],public:true},{bio:'一日一爆裂',favorites:['Alpha','Beta'],public:true}],'each save keeps the other parts as last saved');
+ assert.deepEqual(await saved(2),[{bio:'一日一爆裂',favorites:['Alpha'],public:true},{bio:'一日一爆裂',favorites:['Alpha','Beta'],public:true}],'each save keeps the other parts as last saved');
  assert.deepEqual(fake.calls.filter(c=>c.action==='leaderboard_profile_save').at(-1).favorites,[{title:'Alpha',vndb:''},{title:'Beta',vndb:''}],'the games keep their stored shape');
 
  /* the banner: pick, crop 3:1, upload as WebP; the card shows it */
@@ -125,6 +128,7 @@ test('the card is edited in place on the page and saves the same values; the swi
  assert.match(sent?.data||'',/^data:image\/webp;base64,/,'the banner goes up as WebP, as before');
  assert.equal(banner,sent.data,'the card shows the banner at once');
 
+ const beforeSwitch=saves().length;
  /* what others see: turning the card's switch off veils the parts it hides and the row says 仅自己; 别人看到的 draws the
     card as a visitor gets it */
  const seen=await browser.evaluate(`(async()=>{const page=document.querySelector('#main .profile-page'),pill=name=>page.querySelector('[name='+name+']').closest('.settings-row').querySelector('.pp-see')?.textContent;
@@ -139,7 +143,7 @@ test('the card is edited in place on the page and saves the same values; the swi
   return {before,off,visitor,after:{card:page.dataset.seeCard,pill:pill('profilePublic')}};})()`);
  assert.deepEqual(seen,{before:{card:'on',pill:'公开',games:'公开'},off:{card:'off',pill:'仅自己',veiled:true},
   visitor:{body:'none',note:'block',edit:false},after:{card:'on',pill:'公开'}});
- assert.deepEqual(saves().slice(-2).map(s=>s.public),[false,true],'the switch saves through the same store as the card');
+ assert.deepEqual((await saved(beforeSwitch+2)).slice(beforeSwitch).map(s=>s.public),[false,true],'the switch saves through the same store as the card');
 });
 
 test('another reader\'s 个人主页 is the same page, read-only',{skip:!hasEdge,timeout:300000},async t=>{
