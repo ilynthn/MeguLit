@@ -114,6 +114,77 @@ fn menu_targets(code: &[u8], start: usize, count: usize) -> Option<Vec<usize>> {
     Some(targets)
 }
 
+// Select 0x168 takes an array of {button ID, x, y, caption}, not the
+// flat string array of 0x160. Work backwards from the consumer: no previous
+// menu or store across a branch may complete a partially populated table.
+fn record_options(code: &[u8], pool: usize, at: usize, body_end: Option<usize>) -> Option<Vec<ChoiceOption>> {
+    let ops = code.get(..pool)?;
+    let has = |pc, words: &[usize]| words.iter().enumerate()
+        .all(|(i, &v)| word(ops, pc + 4*i) == Some(v));
+    let statement = |pc: usize| {
+        pc.checked_sub(12).filter(|&p| word(ops, p) == Some(0x7f)
+            && word(ops, p+4).is_some_and(|s| s >= pool)).unwrap_or(pc)
+    };
+    let preceding = |pc: usize, words: &[usize]| {
+        pc.checked_sub(4 * words.len()).filter(|&p| has(p, words)).map(statement)
+    };
+    let mut pc = at.checked_sub(16)?;
+    let base = word(ops, pc+4)?;
+    let count = word(ops, pc+12)?;
+    if !has(pc, &[2, base, 0, count]) || count < 2 || count > pc / (4 * 60) { return None; }
+    // Store the result in a local, assign it to a previously pushed
+    // destination, or compare it with zero and branch immediately.
+    match word(ops, at+4)? {
+        2 if has(at+12, &[10,2]) => {}
+        9 if word(ops, at+8) == Some(2) => {
+            pc = pc.checked_sub(8)?;
+            if word(ops, pc) != Some(2) { return None; }
+        }
+        0 if has(at+4, &[0,0,0x30,1]) && has(at+24, &[0x19,0]) => {
+            let miss = word(ops, at+20)?;
+            if miss <= at+32 || miss % 4 != 0 || word(ops, miss).is_none() { return None; }
+        }
+        _ => return None,
+    }
+    // The menu setup (0x164) can be on either side of the table.
+    // No unrelated calls or jumps may intervene before the select.
+    pc = statement(pc);
+    let mut setup_before = false;
+    if let Some(start) = preceding(pc, &[0x164]) {
+        pc = preceding(start, &[0,1,0x16c]).unwrap_or(start);
+    } else {
+        pc = preceding(pc, &[0,1,0x16c]).or_else(|| preceding(pc, &[0x151]))?;
+        if let Some(start) = preceding(pc, &[0x164]) { pc = start; }
+        else { setup_before = true; }
+    }
+    let mut ids = std::collections::HashSet::new();
+    let mut options = Vec::new();
+    for ordinal in (0..count).rev() {
+        for (offset, op) in [(12,3), (8,0), (4,0), (0,3)] {
+            let store = pc.checked_sub(60)?;
+            if !has(store, &[2,base,0,ordinal,0,16,0x22,0x20,0,offset,0x20,op])
+                || !has(store+52, &[9,2]) { return None; }
+            if op == 3 {
+                let address = word(ops, store+48)?;
+                if address < pool { return None; }
+                let text = literal(code, address).filter(|s| !s.trim().is_empty())?;
+                if offset == 12 {
+                    options.push(ChoiceOption { text, ..Default::default() });
+                } else if !ids.insert(text) { return None; }
+            }
+            pc = statement(store);
+        }
+    }
+    if setup_before { pc = preceding(pc, &[0x164])?; }
+    // Without an uninterrupted path from the message, offer only the
+    // options actually seen by the reader.
+    if body_end != Some(pc) {
+        for option in &mut options { option.conditional = true; }
+    }
+    options.reverse();
+    Some(options)
+}
+
 pub fn scene(name: &str, data: &[u8]) -> Option<Script> {
     read(name, data, None)
 }
@@ -141,6 +212,7 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
     let mut options = Vec::new();
     let mut menu_base = None;
     let mut dispatches = Vec::new();
+    let mut body_end = None;
     let mut voice = None;
     let mut japanese = false;
     let mut sites = Vec::new();
@@ -148,7 +220,9 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
         let op = word(code,at)?;
         let next = |n:usize| word(code,at+n*4);
         match op {
-            0 | 1 | 2 | 8 | 9 | 10 => {at+=8;continue;}
+            // jcc carries its own condition word. Treating 0 as the next
+            // push would swallow the first instruction of a menu branch.
+            0 | 1 | 2 | 8 | 9 | 10 | 0x19 => {at+=8;continue;}
             0x7f => { // Source filename and source line, never drawn.
                 if let Some(addr) = next(1).filter(|&v| v>at) {pool=pool.min(addr);}
                 at+=12; continue;
@@ -176,6 +250,7 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
                         line.kind=Some(if line.speaker.is_some(){Kind::Dialogue}else{Kind::Narration});
                         line.voice=voice.take();
                         if flags.unwrap_or(0) != 0 { sites.push(at + 8); }
+                        body_end = Some(at + 12);
                         script.lines.push(line);
                     }
                 }
@@ -194,12 +269,17 @@ fn read(name: &str, data: &[u8], flags: Option<u8>) -> Option<Script> {
                 at+=8;continue;
             }
             0x143 if flags.is_some() => voice = None,
-            0x160 => {
-                if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
+            0x160 | 0x168 => {
+                let menu = if op == 0x168 {
+                    record_options(code, pool, at, body_end)
+                } else if at>=16 && word(code,at-16)==Some(2) && word(code,at-12)==menu_base
                     && word(code,at-8)==Some(0) && word(code,at-4)==Some(options.len()) && !options.is_empty() {
+                    Some(std::mem::take(&mut options))
+                } else { None };
+                if let Some(items) = menu {
                     dispatches.push(at + 4);
                     script.choices.push(Choice{id:format!("{name}@{at:x}/choices"),after:script.lines.len() as i64-1,
-                        options:std::mem::take(&mut options),..Default::default()});
+                        options:items,..Default::default()});
                 }
                 options.clear();menu_base=None;
             }
