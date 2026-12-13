@@ -50,7 +50,7 @@ test('a registered Anki takes precedence over a copy inside MeguLit',t=>{
  assert.ok(queries.mock.callCount()>0);
 });
 
-test('a manually placed Anki is found at either MeguLit location without a registry entry',t=>{
+test('a manually placed Anki is found at either MeguLit location without a registry entry',async t=>{
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-local-anki-'));
  t.after(()=>fs.rmSync(scratch,{recursive:true,force:true}));
  const source=path.join(scratch,'original'),target=path.join(scratch,'moved');
@@ -71,5 +71,6 @@ test('a manually placed Anki is found at either MeguLit location without a regis
  t.mock.method(fs,'readFileSync',(file,...args)=>
   typeof file==='string' && /[\\/]Anki\.lnk$/i.test(file)?Buffer.alloc(0):read(file,...args));
  const {Runtime}=require('../services/runtime.cjs');
- assert.equal(new Runtime(target).ankiProcess().find(),movedExe);
+ /* AnkiProcess.find asks the cold look without holding the service thread (core/anki-process.cjs locate) */
+ assert.equal(await new Runtime(target).ankiProcess().find(),movedExe);
 });
