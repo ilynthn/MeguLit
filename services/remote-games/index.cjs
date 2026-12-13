@@ -46,9 +46,9 @@ class RemoteGames {
         if (row.done) { this.pages.delete(id); return { items, cursor:null }; }
         if (!row.value) { directories++; continue; }
         if (!volumes.visible(row.value)) continue;
-        const { path,name,dir,size,time } = row.value;
+        const { path,name,dir,size,time,tags } = row.value;
         const job=this.downloads.existing(request.libraryId,path);
-        items.push({ path,name,dir,size,...(job?{downloadStatus:job.status,gameId:job.gameId}:{}),modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
+        items.push({ path,name,dir,size,...(tags?.length?{tags}:{}),...(job?{downloadStatus:job.status,gameId:job.gameId}:{}),modified:time ?? null,kind:dir ? 'folder' : archive(name) ? 'archive' : /\.exe$/i.test(name) ? 'program' : 'file' });
       }
       page.at = Date.now();
       return { items, cursor:id };

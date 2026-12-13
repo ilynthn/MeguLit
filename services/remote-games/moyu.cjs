@@ -3,6 +3,14 @@
 const {error}=require('../remote-connections.cjs');
 const {entry,remotePath}=require('./paths.cjs');
 const clean=s=>String(s||'').replace(/&amp;/g,'&').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').trim().slice(0,150);
+/* the site's own resource fields, as its search API returns them: language (its list: zh-Hans zh-Hant ja en other) and type
+   (manual ai machine_polishing machine save crack fix mod r18 decensor image other). Each known value becomes a tag the window
+   names in three languages; other and anything new is left out. A Chinese resource is translated, a Japanese one raw. */
+const LANGUAGES={'zh-Hans':'translated','zh-Hant':'translated',ja:'raw',en:null};
+const TYPES=['manual','ai','machine_polishing','machine','save','crack','fix','mod','r18','decensor','image'];
+const tags=r=>[
+  ...(Array.isArray(r.language)?r.language:[]).filter(l=>Object.hasOwn(LANGUAGES,l)).map(code=>({group:'language',code,...(LANGUAGES[code]?{kind:LANGUAGES[code]}:{})})),
+  ...(Array.isArray(r.type)?r.type:[]).filter(x=>TYPES.includes(x)).map(code=>({group:'type',code}))];
 function open({site,base,root,get,network,httpFile,signal}) {
   const urlFor=key=>{
     const id=base||remotePath(key).split('/')[1];
@@ -54,7 +62,7 @@ function open({site,base,root,get,network,httpFile,signal}) {
         const hash=r.patch?.effective_banner_hash,vndbId=r.patch?.vndb_id;
         const size=/^([\d.]+)\s*(B|KB|MB|GB)$/i.exec(r.size||'');
         yield {path:'/'+r.id,name:clean(r.name)||title,title,dir:true,version:['patch',...r.type||[]].join(' '),
-          language:r.language?.[0]||null,platform:r.platform||[],vndbId:/^v\d+$/.test(vndbId)?vndbId:null,
+          language:r.language?.[0]||null,platform:r.platform||[],tags:tags(r),vndbId:/^v\d+$/.test(vndbId)?vndbId:null,
           cover:/^[a-f0-9]{64}$/.test(hash)?site.cover+hash.slice(0,2)+'/'+hash.slice(2,4)+'/'+hash+'.webp':null,
           size:size?Math.round(Number(size[1])*1024**['B','KB','MB','GB'].indexOf(size[2].toUpperCase())):null};
       }

@@ -46,6 +46,28 @@ function records(html,field) {
   if (!rows) throw error('FORMAT');
   return { rows,slug };
 }
+/* The site's own name for each section is the link text of that directory on its root page (shinnku: 前win汉化, 新win汉化, 生肉硬盘集合…).
+   A row carries that name as its tag, and the name says whether the section is raw (生肉) or translated (汉化). A section the page
+   does not name has no tag: nothing is inferred from file names here. Names are read once an hour per site. */
+const sectionNames = new Map();
+const kindOf = text => /生肉/.test(text) ? 'raw' : /[汉漢]化|熟肉/.test(text) ? 'translated' : null;
+function sections(html,site) {
+  const names=new Map();
+  for (const m of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (!m[1].startsWith(site.root+'/')) continue;
+    let dir;
+    try { dir=decodeURIComponent(m[1].slice(site.root.length+1)); } catch { continue; }
+    const text=m[2].replace(/<!--[\s\S]*?-->/g,'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+    if (site.directories.includes(dir) && text && text.length<=40) names.set(dir,text);
+  }
+  return names;
+}
+function sectionTags(names,full) {
+  const dir=[...names.keys()].filter(d=>full===d || full.startsWith(d+'/')).sort((a,b)=>b.length-a.length)[0];
+  if (!dir) return [];
+  const text=names.get(dir),kind=kindOf(text);
+  return kind ? [{kind},{text}] : [{text}];
+}
 const next = new Map();
 async function throttle(site,signal) {
   const at=Math.max(Date.now(),next.get(site.id)||0);
@@ -61,36 +83,41 @@ function open(config,signal,httpFile,transport) {
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
   if (site.id==='moyu') return require('./moyu.cjs').open({site,base,root,get,network,httpFile,signal});
-  const item=(key,name,dir,info)=>entry(key,name,dir,info?.file_size,info?.upload_timestamp,info?.upload_timestamp);
+  const named=html=>{ const names=sections(html,site); sectionNames.set(root,{at:Date.now(),names}); return names; };
+  const names=async()=>{ const hit=sectionNames.get(root); return hit && Date.now()-hit.at<3600000 ? hit.names : named(await get(root)); };
+  const item=(key,name,dir,info,names)=>{
+    const row=entry(key,name,dir,info?.file_size,info?.upload_timestamp,info?.upload_timestamp);
+    return row && {...row,tags:sectionTags(names,absolute(row.path))};
+  };
   return {
     site:site.id, urlFor, singleFile:true,
     async *list(key) {
       const dir=absolute(key), prefix=dir?dir+'/':'';
       const children=site.directories.filter(d=>d.startsWith(prefix));
       if (children.length) {
-        const html=await get(root), seen=new Set();
+        const html=await get(root), seen=new Set(), sectioned=named(html);
         for (const d of children) {
           if (!html.includes('href="'+site.root+'/'+d+'"')) continue;
           const name=d.slice(prefix.length).split('/')[0];
-          if (!seen.has(name)) yield entry(key,name,true);
+          if (!seen.has(name)) yield item(key,name,true,null,sectioned);
           seen.add(name);
         }
         if (!seen.size) throw error('FORMAT');
         return;
       }
       if (!site.directories.some(d=>dir===d || dir.startsWith(d+'/'))) throw error('PATH');
-      const {rows,slug}=records(await get(urlFor(key)),site.listing.field);
+      const {rows,slug}=records(await get(urlFor(key)),site.listing.field), sectioned=await names();
       if (!Array.isArray(slug) || slug.join('/')!==dir) throw error('FORMAT');
       for (const row of rows) {
         if (![site.listing.folder,site.listing.file].includes(row?.type)) continue;
-        const value=item(key,row.name,row.type===site.listing.folder,row.info);
+        const value=item(key,row.name,row.type===site.listing.folder,row.info,sectioned);
         if (value) yield value;
       }
     },
     async *search(parent,query) {
       const rule=site.search,url=new URL(rule.route,root);
       url.searchParams.set(rule.query,query);
-      const folder=absolute(parent), prefix=folder?folder+'/':'';
+      const folder=absolute(parent), prefix=folder?folder+'/':'', sectioned=await names();
       for (const row of records(await get(url.href),rule.field).rows) {
         const p=row?.info?.file_path;
         if (typeof p!=='string') continue;
@@ -101,7 +128,7 @@ function open(config,signal,httpFile,transport) {
         const key='/'+full.slice(base?base.length+1:0);
         try { remotePath(key); } catch { continue; }
         const i=key.lastIndexOf('/');
-        yield item(key.slice(0,i)||'/',key.slice(i+1),false,row.info);
+        yield item(key.slice(0,i)||'/',key.slice(i+1),false,row.info,sectioned);
       }
     },
     async file(row) {

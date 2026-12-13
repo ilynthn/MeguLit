@@ -28,9 +28,11 @@ async function run(args,open=provider) {
   const config={protocol:'site-index',address:'https://www.shinnku.com/',auth:'none'};
   try {
     const source=await open(config,AbortSignal.timeout(20000));
+    // raw = the site files it under a section it names 生肉 (site-index.cjs tags)
+    const raw=row=>row.tags.some(t=>t.kind==='raw');
     const items=(await searchSource(source,source.site,query))
-      .filter(row=>!v.raw||row.path.startsWith('/galgame0/'))
-      .map((row,i)=>({...row,pick:i+1,raw:row.path.startsWith('/galgame0/')}));
+      .filter(row=>!v.raw||raw(row))
+      .map((row,i)=>({...row,pick:i+1,raw:raw(row)}));
     if (!v.pick) return {ok:true,items};
     const selected=items[Number(v.pick)-1];
     if (!selected) return {ok:false,reasonCode:'missing',detail:'没有对应的版本序号',items};
