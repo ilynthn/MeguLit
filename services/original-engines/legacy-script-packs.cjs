@@ -157,4 +157,4 @@ const valkyria=engine({id:'valkyria',hint:'*.odn',name:/\.odn$/i,list(file){
  if(e.encrypted)for(let i=0;i<b.length;i++)b[i]^=~e.offset-i;
  return b;
 }});
-module.exports={a98sys,fc01,fweditor,gsd,azsys,valkyria};
+module.exports={a98sys,fc01,fweditor,gsd,azsys,valkyria,sakanagl:require('./sakanagl.cjs')};
