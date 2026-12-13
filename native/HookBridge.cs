@@ -2076,10 +2076,11 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     pass-through was taken back every line was still handed to the font layer (GlyphLine on each source): log "glyph hide line seq=5 ...
     placed=0 requested=2", "seq=7 placed=1 requested=1". It went on serving blank glyphs into the engine's cache and reporting places of
     one or two characters, which the reader took for the line's place. A writable stream whose glyphs leak is written back hidden and
-    has nothing for the font layer to do. */
- static bool GlyphLeakStandDown(Candidate c){return GlyphPassLeaked&&c!=null&&c.embed&&!c.hideOnly;}
+    has nothing for the font layer to do. A profile that declines the trial must also leave the probe disarmed: otherwise a
+    later backlog or menu can be the first caller to request the same glyphs. Already proven and read-only layers still work. */
+ static bool GlyphLineStandDown(Candidate c){return c!=null&&c.embed&&!c.hideOnly&&(GlyphPassLeaked||!ProfileGlyphTrial&&!GlyphProven);}
  static bool GlyphWanted(){lock(Gate){Candidate c;return !GpuSact2Ready&&!HookTarget.ChineseText&&!GlyphCached&&Enabled&&(ReplacementEnabled||ProbeWanted)&&Selected!=""&&Candidates.TryGetValue(Selected,out c)&&(c.gdiProbe||GlyphAll||RememberedHide(c));}}
- static bool GlyphLeakDown(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLeakStandDown(c);}}
+ static bool GlyphLineDisabled(){lock(Gate){Candidate c;return Selected!=""&&Candidates.TryGetValue(Selected,out c)&&GlyphLineStandDown(c);}}
  /* 2026-11-15 (user, 沙耶の唄: 「保存了设置的游戏从开游戏开始就绑定，第一句就替换」): a stream the front end selects with replacement on that cannot
     write back (a hide-only stream remembered from an earlier run) is hidden by the glyph / GPU layers from its first line; the probe is not
     needed again, and switching it off no longer leaves the original on screen. */
@@ -2251,7 +2252,7 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
    /* dot mode owns the cache itself (the compositor replaces the dots): no verdict there */
    GlyphProven=true;GlyphAllFailed=false;GlyphPassLeaked=false;GlyphLeakLines=0;GlyphMode="dot";GlyphDots("cache seq=15 missing=3 of 3");if(GlyphPassLeaked)return false;
    /* after the verdict a writable stream is not handed to the font layer; a stream that cannot write back still is */
-   if(GlyphLeakStandDown(new Candidate{embed=true}))return false;GlyphPassLeaked=true;if(!GlyphLeakStandDown(new Candidate{embed=true})||GlyphLeakStandDown(new Candidate{embed=true,hideOnly=true})||GlyphLeakStandDown(new Candidate{embed=false})||GlyphLeakStandDown(null))return false;
+   if(GlyphLineStandDown(new Candidate{embed=true}))return false;GlyphPassLeaked=true;if(!GlyphLineStandDown(new Candidate{embed=true})||GlyphLineStandDown(new Candidate{embed=true,hideOnly=true})||GlyphLineStandDown(new Candidate{embed=false})||GlyphLineStandDown(null))return false;
    return true;}catch{return false;}finally{GlyphProven=p;GdiFontSeen=g;GlyphAllFailed=f;GlyphCached=c;GlyphAllNoted=n;GlyphPassLeaked=l;GlyphAllFailedVersion=fv;GlyphVersion=gv;GlyphLeakLines=ll;GlyphFile=file;GlyphMode=mode;}}
  static void GlyphAllProof(string by){if(GlyphProven||GlyphPassLeaked)return;GlyphProven=true;GlyphAllFailed=false;Diagnostic("glyph pass-through proven ("+by+"): the font layer handles this game's glyphs");}
  static void GlyphAllNote(string why){if(GlyphAllNoted)return;GlyphAllNoted=true;Diagnostic("glyph pass-through off: "+why+"; lines are written back hidden");}
@@ -2610,9 +2611,16 @@ static void SyncNameSpan(){if(Pid==0)return;try{if(NameSpanMap==null){/* also wi
    /* hide.glyphTrial=false: GDI glyphs seen (a menu bar), yet no trial line; the kernel rule comes back when the profile leaves it out */
    GlyphCached=false;GlyphProven=false;GlyphAllFailed=false;GlyphAllFailedVersion=-1;GlyphTrialText=null;GdiFontSeen=true;
    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{\"glyphTrial\":false}"));if(ProfileGlyphTrial||GlyphAllOk("七行目。")||GlyphTrialText!=null)return false;
+   /* A blanked line must not arm the first glyph probe against a later redraw of the backlog. */
+   var writable=new Candidate{embed=true};
+   if(!GlyphLineStandDown(writable)||GlyphLineStandDown(new Candidate{embed=false})||
+      GlyphLineStandDown(new Candidate{embed=true,hideOnly=true})||GlyphLineStandDown(null))return false;
+   GlyphProven=true;if(GlyphLineStandDown(writable)||!GlyphAllOk("七行目。"))return false;
+   GlyphProven=false;
    ApplyProfile(Json.Deserialize<Dictionary<string,object>>("{}"));if(!ProfileGlyphTrial||!GlyphAllOk("七行目。")||GlyphTrialText!="七行目。")return false;
+   if(GlyphLineStandDown(writable))return false;
    return true;}catch{return false;}finally{GlyphProven=p;GdiFontSeen=g;GlyphAllFailed=f;GlyphCached=c;GlyphAllNoted=n;GlyphAllFailedVersion=fv;GlyphVersion=gv;GlyphTrialAt=ta;GlyphTrialText=tt;GlyphFile=file;}}
- static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}bool first=false;lock(Gate){if(Selected!="")first=DialogueHideReady.Add(Selected);}if(first)ThreadPool.QueueUserWorkItem(_=>Probe());if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLeakDown()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
+ static void GlyphLine(string text){FlushFit();if(GpuLittlecheeseLine(text))return;if(!HideDialogueLine(text)){GlyphOff();return;}bool first=false;lock(Gate){if(Selected!="")first=DialogueHideReady.Add(Selected);}if(first)ThreadPool.QueueUserWorkItem(_=>Probe());if(HookTarget.ChineseText){GlyphOff();return;}if(SkipHeld){GlyphOff();return;}/* 2026-11-15 a line no one can read stays the game's own (EmbedTextPolicy.Unreadable) */string selCode;lock(Gate){Candidate sc;selCode=Selected!=""&&Candidates.TryGetValue(Selected,out sc)?sc.code:"";}if(EmbedTextPolicy.Unreadable(text)&&SelectedReadableRun<2&&!EmbedTextPolicy.EngineText(selCode)){Diagnostic("unreadable line left to the game chars="+(text??"").Length);GlyphOff();return;}GpuLine(text);if(GlyphWanted()&&!GlyphLineDisabled()){lock(GlyphGate){GlyphSent=true;}GlyphSend("LINE "+System.Text.RegularExpressions.Regex.Replace(text??"",@"[\r\n\u2028\u2029]+"," "));}else GlyphFontOff();}
  /* 2026-11-15 (沙耶の唄: every LINE to the GPU layer was followed by OFF): a game whose glyphs the font layer cannot blank (GlyphCached, learned
     once and saved) turned the font layer off per line through GlyphOff, which also disarmed layer 4. Only the font layer goes off here. */
  static void GlyphFontOff(){bool was;lock(GlyphGate){was=GlyphSent;GlyphSent=false;}if(was)GlyphSend("OFF");}
