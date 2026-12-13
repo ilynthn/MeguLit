@@ -611,7 +611,21 @@ test('网文对照阅读页：三种读法、翻页方向、竖横排、分页�
     await ev(`book().jumpTo(${middle})`);
     const remembered = await ev('book().state()');
     assert.ok(remembered.offset > 0, '记下了这一片在段落里的字偏移');
-    await ev('mount(0)');
+    /* 重排已经把原文块号换成带插图的块号，但画面还是旧页码。这时让补译先于插图尺寸回来。 */
+    await ev(`(() => {
+      const ImageCtor = window.Image;
+      window.pendingPictures = [];
+      window.Image = function () {
+        const img = new ImageCtor();
+        Object.defineProperty(img, 'src', { set(src) { pendingPictures.push(() => img.setAttribute('src', src)); } });
+        return img;
+      };
+      window.resumePictures = () => { window.Image = ImageCtor; pendingPictures.forEach(load => load()); };
+      window.beforeReopen = calls.length;
+      return openReader(0);
+    })()`);
+    await waitFor(() => ev(`pendingPictures.length > 0 && calls.slice(beforeReopen).some(([action]) => action === 'novel_translate')`), '重开后插图排版期间未收到补译');
+    await ev('resumePictures()');
     /* 重开时译文是异步回来的（服务端有缓存，这里是替身）：回来后重排仍停在记住的那一片 */
     await waitFor(() => ev(`book().pagesText().join('').includes('推开门后')`), '重开后未排入译文');
     state = await ev('settle()');
