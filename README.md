@@ -24,7 +24,7 @@
 [![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
 
-**[下载 v1.4.42](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+**[下载 v1.4.43](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
 
 <br>
 
@@ -237,7 +237,14 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 ## 最近更新
 
-### 1.4.42（当前版本）
+### 1.4.43（当前版本）
+
+- 「换成日文」能认出汉化补丁留在游戏目录里的日文原版（备份文件夹、改名备份、还原包），一键放回，随时可以还原
+- 作品页确认没有日文时，一键找日文原版（生肉）换进游戏，换完删掉下载包
+- 外部网站窗口新增聚合搜索，下载站结果标出生肉 / 熟肉；作品页引擎可以点开看「引擎百科」
+- 修好真红小站生肉下载；游戏库合集和单个游戏封面统一大小
+
+### 1.4.42
 
 - 阅读层字号跟着游戏画面的大小走，译文不再盖住游戏下方的操作栏
 - 原声匹配更准：AdvHD 新版语音包能读了，保存的句子能对上 AdvHD、YU-RIS 的原声，RealLive 同一句话在不同场景里不再串音
@@ -742,7 +749,14 @@ Also: the **Torch monument (传火碑)**, a 3D page with the names of players wh
 
 ### Recent updates
 
-**1.4.42 (current)**
+**1.4.43 (current)**
+
+- Switch to Japanese finds the Japanese originals a translation patch left in the game folder (backup folder, renamed copies, restore packs) and puts them back, with undo
+- When a game has no Japanese script, one click fetches the Japanese release and swaps it in, then deletes the download
+- Aggregate search in the external sites window, raw / translated tags on download results, and an engine wiki on the game page
+- shinnku raw downloads work again; collection and single-game covers are the same size
+
+**1.4.42**
 
 - The reader font follows the size of the game picture, so translations no longer cover the control bar
 - Better voice matching: newer AdvHD voice packs, saved lines in AdvHD and YU-RIS, and no more mixed-up recordings for repeated lines in RealLive
@@ -954,7 +968,14 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 最近の更新
 
-**1.4.42（現在のバージョン）**
+**1.4.43（現在のバージョン）**
+
+- 「日本語版へ」が翻訳パッチの残した日本語の元ファイル（バックアップフォルダ・リネーム・復元パック）を見つけて戻せるように。元に戻すことも可能
+- 日本語シナリオがない作品は、ワンクリックで日本語版を取得して差し替え、ダウンロードは削除
+- 外部サイトの横断検索、ダウンロード結果の生 / 翻訳タグ、作品ページのエンジン百科を追加
+- shinnku の生データのダウンロードを修正。コレクションと単体の表紙サイズを統一
+
+**1.4.42**
 
 - 読書レイヤーの文字サイズがゲーム画面の大きさに合わせて変わり、訳文が操作バーを隠さないように
 - ボイス照合を改善：AdvHD の新しいボイスパックに対応、保存した文を AdvHD・YU-RIS の原音声と照合、RealLive で同じ台詞の取り違えを解消
