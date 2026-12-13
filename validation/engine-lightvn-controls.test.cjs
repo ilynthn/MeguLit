@@ -26,6 +26,46 @@ function read(t,lines,extra,flagged){
 }
 const macros={'Scripts/system/macros.txt':'マクロ "~【(.*)】" "~スクリプト system/textbox.txt name $1"'};
 
+test('Light.vn Simple discovers a loose story and its referenced table, preserving waits and append boundaries',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),registry=require('../services/original-engines/registry.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lightvn-simple-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ function put(file,data){
+  const target=path.join(dir,file);
+  fs.mkdirSync(path.dirname(target),{recursive:true});
+  fs.writeFileSync(target,data);
+ }
+ const start='Scripts/start0.txt',project='_export/app_html5/project.json';
+ const metadata={engineDir:'./data_vn/_frameworks/cocos2d-html5',jsList:['./data_vn/_src/CmdHandlerText.js','./data_vn/_src/CmdHandlerScript.js']};
+ put(project,JSON.stringify(metadata));
+ put(start,['栞 first','文字窓 msg 30 300 80 500 150 face.ttf 22','使用文字窓 msg',
+  '"夜だ。','.星が出た。\\w','~文字色 255 255 255','-"光る。\\w','~台詞情報種類 jap','台詞情報新文章 lines.csv next'].join('\n'));
+ put('Scripts/lines.csv','unique_id,jap\nnext,行こう。\nother,選ばれない。');
+ for(const n of ['system/menu','saves/old','backup/intro','logs/day','title'])put('Scripts/'+n+'.txt','"表示しない。');
+ const read=()=>{const id=sc.detect(dir);return id?sc.read(id,dir):[];};
+ const lines=['夜だ。\n星が出た。','光る。','行こう。'];
+ assert.deepEqual(read().map(s=>[s.name,s.lines]),[[start,lines]]);
+ assert.deepEqual(registry.readersFor(dir),['lightvn']);
+ const overlay=new Map([[start.toLowerCase(),Buffer.from('"天黑了。\\w')]]);
+ assert.deepEqual(sc.read('lightvn',dir,overlay)[0].lines,['天黑了。']);
+ const model=reader.semanticScenes(dir)[0].records.filter(isBody);
+ assert.deepEqual(model.map(r=>r.text),lines);
+ assert.equal(model[0].window.id,'msg');assert.equal(model[1].mode,'append');
+ const before=sc.fingerprint('lightvn',dir);
+ put('Scripts/lines.csv','unique_id,jap\nnext,帰ろう。');
+ assert.notEqual(sc.fingerprint('lightvn',dir),before);
+ assert.equal(read()[0].lines.at(-1),'帰ろう。');
+ put(project,JSON.stringify({...metadata,jsList:[]}));
+ assert.equal(sc.readable('lightvn',dir),false);
+ put(project,'{');assert.equal(sc.readable('lightvn',dir),false);
+ put(project,JSON.stringify(metadata));
+ put('book.vndat',zip({[start]:'"本編の台詞。'}));
+ assert.deepEqual(read().flatMap(s=>s.lines),['本編の台詞。']);
+ put('book.vndat',zip({[start]:'"読めない。'},{flagged:[start]}));
+ assert.equal(sc.readable('lightvn',dir),false);
+ assert.equal(reader.unsupported(dir),'LIGHTVN_ENCRYPTED_SCRIPT');
+});
+
 test('Light.vn uses an activated textbox, bound name macro, UTF-16 ruby, inline effects and statement order',t=>{
  const lines=[
   'スクリプト system/macros.txt',

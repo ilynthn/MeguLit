@@ -74,7 +74,8 @@ const ENGINES=[
  /* Spike Chunsoft SDL2 ports (Steam ダンガンロンパ 1・2): AGAR .wad archives */
  {name:'Spike Chunsoft (DRV3)',hook:null,test:f=>f.has(/^dangan3win\.exe$/i)},/* E700 CRI CPK + SPC / STX */
  {name:'Spike Chunsoft (WAD)',hook:null,test:f=>f.magic(/\.wad$/i,'AGAR')},
- {name:'Light.vn',hook:true,test:f=>f.has(/\.vndat$/i)},
+ {name:'Light.vn',hook:true,test:f=>f.has(/\.vndat$/i)||
+    f.has(/^_export$/i)&&f.sub('Scripts',/^start0\.txt$/i)&&f.inspect(dir=>!!require('./lightvn.cjs').project(dir))},
  {name:'minori (PAZ)',hook:true,test:f=>f.has(/^(scr|sys)\.paz$/i)},
  {name:'Nitroplus (Diesel / NPK)',hook:true,test:f=>f.has(/^mware\.dll$/i)&&f.has(/^dx\.npk$/i)&&
     f.has(/^system\.npk$/i)&&f.probe(/^script\.npk$/i,npkFile)&&program(f)},
