@@ -342,7 +342,7 @@ test('a grammar answer given while the first settle keeps failing counts once wh
  assert.equal(db2.prepare("SELECT COALESCE(SUM(points),0) n FROM learning_xp WHERE kind='grammar'").get().n,2*RULES.grammar.answer);
 });
 
-test('the background first settle never holds the store for long: the service thread keeps writing, each write under 100 ms',async t=>{
+test('the background first settle never holds the store while the service runs: its writes get in at once, between the batches',async t=>{
  const {openStore}=require('../services/store.cjs'),root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-xp-lock-'));
  const db=openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});
  db.prepare("INSERT INTO games(id,title) VALUES('g1','x')").run();
@@ -353,25 +353,30 @@ test('the background first settle never holds the store for long: the service th
  const started=process.hrtime.bigint();const s=xp.state(db,root,{now:T0*1000});
  console.log(`# state while the first settle starts: ${(Number(process.hrtime.bigint()-started)/1e6).toFixed(0)} ms`);
  assert.equal(s.total,old);const running=xp.backfillRunning();assert.ok(running,'the first settle went to a worker');
- /* The service thread goes on writing what the reader sends (sessions, lookups) the whole time. The time a write is
-    held back by the background settle's lock is measured on its own: with busy_timeout 0 a write that finds the
-    store locked fails at once with SQLITE_BUSY and is tried again 1 ms later, as SQLite's busy handler would do, so
-    CPU load from other tests (a slow fsync, a busy runner) does not count as waiting for the lock. */
- let done=false,worstWait=0,worst=0,writes=0,busy=0;running.then(()=>{done=true;});
- const w=db.prepare("INSERT INTO lookup_events(game_id,surface,occurred_at) VALUES('g1','走る',?)"),sleep=new Int32Array(new SharedArrayBuffer(4));
+ /* The service thread goes on writing what the reader sends (sessions, lookups) the whole time. What is checked does
+    not depend on the machine's speed (a slow disk on CI once made one plain commit take 532.8 ms, with no lock in the
+    way): with busy_timeout 0 a write that finds the store locked fails at once with SQLITE_BUSY, so every write must
+    get in on its first try (the backfill never keeps its transaction open while the event loop runs), and the ledger
+    the service sees before its writes must show the backfill part way, more than once (it is written in many short
+    transactions with the service's writes in between, not in one long one). */
+ let done=false,worst=0,writes=0,busy=0;running.then(()=>{done=true;});
+ const w=db.prepare("INSERT INTO lookup_events(game_id,surface,occurred_at) VALUES('g1','走る',?)"),ledger=db.prepare('SELECT COUNT(*) n FROM learning_xp');
+ const seen=new Set();
  db.exec('PRAGMA busy_timeout=0');t.after(()=>{try{db.exec('PRAGMA busy_timeout=3000');}catch{}});
- const t0=Date.now();
+ const before=ledger.get().n,t0=Date.now();
  while(!done&&Date.now()-t0<60000){
-  const a=process.hrtime.bigint();let blockedFrom=null;
-  for(;;){try{w.run(T0+writes);break;}catch(error){if(!/locked|busy/i.test(error.message))throw error;busy++;blockedFrom??=process.hrtime.bigint();
-   if(Number(process.hrtime.bigint()-a)/1e6>3000)throw Error('a write could not get in for 3 s');Atomics.wait(sleep,0,0,1);}}
-  const end=process.hrtime.bigint();worst=Math.max(worst,Number(end-a)/1e6);if(blockedFrom)worstWait=Math.max(worstWait,Number(end-blockedFrom)/1e6);writes++;
+  seen.add(ledger.get().n);const a=process.hrtime.bigint();
+  try{w.run(T0+writes);}catch(error){if(!/locked|busy/i.test(error.message))throw error;busy++;break;}
+  worst=Math.max(worst,Number(process.hrtime.bigint()-a)/1e6);writes++;
   await new Promise(r=>setTimeout(r,2));
  }
- console.log(`# ${writes} writes during the background settle (${Date.now()-t0} ms): ${busy} found it locked, the longest wait for the lock ${worstWait.toFixed(1)} ms, the slowest write ${worst.toFixed(1)} ms`);
+ console.log(`# ${writes} writes during the background settle (${Date.now()-t0} ms): ${busy} found it locked, the slowest write ${worst.toFixed(1)} ms`);
+ assert.equal(busy,0,'a service write found the store locked by the background settle');
  assert.equal(done,true,'the background settle finished');assert.equal(await running,true);
  const bs=xp.backfillStats();console.log(`# the backfill wrote ${bs.rows} rows in ${bs.batches} transactions on the service thread; the longest: wait for the lock ${bs.longestWaitMs} ms, writing ${bs.longestWriteMs} ms, COMMIT ${bs.longestCommitMs} ms, held ${bs.longestHoldMs} ms`);
- assert.ok(worstWait<100,`a write waited ${worstWait.toFixed(1)} ms for the lock`);assert.ok(worst<500,`a write took ${worst.toFixed(1)} ms`);
+ const final=ledger.get().n,between=[...seen].filter(n=>n>before&&n<final);
+ assert.ok(bs.batches>1,'the backfill is written in more than one transaction');
+ assert.ok(between.length>=2,`the service wrote between the backfill's transactions (ledger sizes seen: ${[...seen].join(', ')} of ${final})`);
  const after=xp.state(db,root,{now:T0*1000+1000});assert.ok(after.total>=old,'never below the old count');
  assert.ok(db.prepare("SELECT 1 FROM meta WHERE key='xp-state'").get());
  assert.ok(db.prepare("SELECT COUNT(*) n FROM learning_xp WHERE kind='read'").get().n>1000,'the reading history is in the ledger');
