@@ -41,3 +41,36 @@ test('Godot ignores encrypted, truncated and media-only packs',t=>{
   fs.writeFileSync(file,bytes);assert.equal(sc.readable('godot-dialogic',dir),false);
  }
 });
+
+test('Dialogic discovers loose timelines in an application and indexes only visible story text',t=>{
+ const dir=folder(t),put=(n,s)=>fs.writeFileSync(path.join(dir,n),s);
+ const app='config_version=5\n[application]\nrun/main_scene="res://main.tscn"\n';
+ const plugin='[dialogic]\ndirectories/dch_directory={\n"Hero": "res://guest.dch"\n}\n';
+ const text='[text_input text="名前を入力"]\nHero: [b]おはよう。[/b] #id:3\n- 東\n\tjump Sun\n{who}、ここよ。\n雪です。';
+ for(const name of ['addons','saves','backup']){
+  fs.mkdirSync(path.join(dir,name));put(name+'/demo.dtl',story);
+ }
+ put('chapter.dtl',text);
+ put('guest.dch','{"@path":"res://addons/dialogic/Resources/character.gd","display_name":"夏"}');
+ put('project.godot',app+plugin);
+ const read=()=>{const id=sc.detect(dir);return id?sc.read(id,dir):[];};
+ const first=read();
+ assert.deepEqual(first.map(e=>[e.name,e.lines,e.who]),[['chapter.dtl',['おはよう。','雪です。'],['夏','']]]);
+ assert.deepEqual(require('../services/original-engines/registry.cjs').readersFor(dir),['godot-dialogic']);
+ const fingerprint=sc.fingerprint('godot-dialogic',dir);
+ put('chapter.dtl',text+'\nまたね。');
+ assert.notEqual(sc.fingerprint('godot-dialogic',dir),fingerprint);
+ assert.equal(read()[0].lines.at(-1),'またね。');
+ put('project.godot',app+'; res://addons/dialogic/plugin.cfg');assert.equal(sc.readable('godot-dialogic',dir),false);
+ put('project.godot',plugin);assert.equal(sc.readable('godot-dialogic',dir),false);
+ for(const marker of ['[autoload]\nDialogic="*res://addons/dialogic/Core/DialogicGameHandler.gd"',
+  '[editor_plugins]\nenabled=PackedStringArray("res://addons/dialogic/plugin.cfg")']){
+  put('project.godot',app+marker);assert.equal(sc.readable('godot-dialogic',dir),true);
+ }
+ put('project.godot',app+plugin);
+ put('game.pck','GDPC');assert.equal(sc.readable('godot-dialogic',dir),false);
+ put('game.pck',pack(2,[['chapter.dtl','本編。']]));
+ assert.deepEqual(read().flatMap(s=>s.lines),['本編。']);
+ put('game.pck',pack(2,[['chapter.dtl','非公開。']],{flags:1}));
+ assert.equal(sc.readable('godot-dialogic',dir),false);
+});

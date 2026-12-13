@@ -170,7 +170,8 @@ const ENGINES=[
  {name:'Media.Vision Game Library',hook:null,generic:true,test:f=>f.sub('gamedata',/^app_0\.dx11\.mvgl$/i)&&
     f.sub('gamedata',/^boot\.json$/i)&&f.sub('gamedata',/^app_0_sound\.dx11\.cpk$/i)&&program(f)},
  {name:'CRIware (CPK / AFS)',hook:null,generic:true,test:f=>f.magicAny(/\.cpk$/i,'CPK ')||f.magicAny(/\.afs$/i,'AFS\0')},
- {name:'Godot',hook:null,generic:true,test:f=>f.magicAny(/\.pck$/i,'GDPC')||f.probe(/\.exe$/i,require('./godot-dialogic.cjs').region)},
+ {name:'Godot',hook:null,generic:true,test:f=>f.magicAny(/\.pck$/i,'GDPC')||f.probe(/\.exe$/i,require('./godot-dialogic.cjs').region)||
+    f.probe(/^project\.godot$/i,require('./godot-dialogic.cjs').application)},
  {name:'Unreal Engine',hook:null,generic:true,test:f=>f.has(/^engine$/i)&&f.names.some(n=>/\.exe$/i.test(n))&&f.sub('engine',/^(binaries|content)$/i)},
  /* E601 Capcom RE Engine (逆転裁判456 王泥喜セレクション): read by re-pak.cjs but had no fingerprint, so it showed as unknown */
  {name:'RE Engine (Capcom)',hook:null,generic:true,test:f=>f.has(/^re_chunk_000\.pak$/i)},
