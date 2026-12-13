@@ -3,6 +3,8 @@
 // E215.4 (user): Anki has to be open for mining. MeguLit can find it, start it together with MeguLit, keep its window
 // out of the taskbar, and close it again on exit. Only an Anki that MeguLit started is ever closed, and only through
 // a normal WM_CLOSE to Anki's main window, so Anki saves its collection the normal way. Nothing is killed.
+/* tests never start the Anki of the PC they run on (tools/no-real-anki.cjs); loaded before spawn is taken from child_process */
+if(process.env.NODE_TEST_CONTEXT)require('../tools/no-real-anki.cjs');
 const fs=require('node:fs'),path=require('node:path'),{spawn,execFile}=require('node:child_process');
 const {Anki}=require('./anki.cjs');
 
