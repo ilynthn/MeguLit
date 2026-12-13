@@ -1,24 +1,8 @@
 <div align="center">
 
-<a href="The%20Seed"><img src="docs/assets/the-seed.jpg" width="900" alt="The Seed"></a>
+<a href="https://megulit.com"><img src="docs/assets/megulit-shot03.webp" width="900" alt="MeguLit：点一下 Galgame 文字框里的词，读音、释义和 Anki 按钮就出现在原文旁边"></a>
 
 </div>
-
-> [!NOTE]
-> **The Seed**
->
-> 以前一直想用一套通用内核适配所有游戏，结果修好一个，另一个游戏就又出问题了，来回很多遍都搞不好，很折磨人
->
-> 所以换个做法：MeguLit 的内核和各引擎的画字函数管大框架，每个游戏、每个版本单独一份差分，这就是 The Seed
->
-> - 几 KB 的纯数据，没有代码，也不会带你电脑上的路径和个人信息
-> - 每个游戏只动自己那份，互不打扰。做好了的就是做好了，以后更新也不会被连累
-> - 认 exe、封包、剧本指纹、Steam / VNDB 编号，补丁版、汉化版、不同发行版都能找到自己那颗
-> - 玩的时候一直在自检，丢句、没选项、原文没藏住就先退回读模式并上报，我们把那份差分修好，热更新送到大家手上
->
-> 现在 [`The Seed/`](The%20Seed) 里已经种下了一百多部游戏。读取、自动回传和热更新从 1.4.22 起已经上线，大家玩得越多，长出来的就越多
->
-> <sub>名字致敬《刀剑神域》里的 The Seed；共享的思路致敬当年大家在论坛上互相贴的 Textractor 钩子码 · Named after <i>Sword Art Online</i>'s The Seed; the sharing idea is a nod to the Textractor hook codes people used to post for each other · 名前は『ソードアート・オンライン』の The Seed から。共有の発想は、かつて皆で貼り合った Textractor のフックコードへのオマージュ</sub>
 
 <br>
 
@@ -52,6 +36,30 @@
 
 > [!WARNING]
 > 还在积极开发中，功能、数据格式和界面随时可能变 &nbsp;·&nbsp; Still in active development &nbsp;·&nbsp; 開発中です
+
+<br>
+
+<div align="center">
+
+<a href="The%20Seed"><img src="docs/assets/the-seed.jpg" width="900" alt="The Seed"></a>
+
+</div>
+
+> [!NOTE]
+> **The Seed**
+>
+> 以前一直想用一套通用内核适配所有游戏，结果修好一个，另一个游戏就又出问题了，来回很多遍都搞不好，很折磨人
+>
+> 所以换个做法：MeguLit 的内核和各引擎的画字函数管大框架，每个游戏、每个版本单独一份差分，这就是 The Seed
+>
+> - 几 KB 的纯数据，没有代码，也不会带你电脑上的路径和个人信息
+> - 每个游戏只动自己那份，互不打扰。做好了的就是做好了，以后更新也不会被连累
+> - 认 exe、封包、剧本指纹、Steam / VNDB 编号，补丁版、汉化版、不同发行版都能找到自己那颗
+> - 玩的时候一直在自检，丢句、没选项、原文没藏住就先退回读模式并上报，我们把那份差分修好，热更新送到大家手上
+>
+> 现在 [`The Seed/`](The%20Seed) 里已经种下了一百多部游戏。读取、自动回传和热更新从 1.4.22 起已经上线，大家玩得越多，长出来的就越多
+>
+> <sub>名字致敬《刀剑神域》里的 The Seed；共享的思路致敬当年大家在论坛上互相贴的 Textractor 钩子码 · Named after <i>Sword Art Online</i>'s The Seed; the sharing idea is a nod to the Textractor hook codes people used to post for each other · 名前は『ソードアート・オンライン』の The Seed から。共有の発想は、かつて皆で貼り合った Textractor のフックコードへのオマージュ</sub>
 
 <br>
 
