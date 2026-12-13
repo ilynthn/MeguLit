@@ -96,6 +96,41 @@ function recorder(){const t={writes:[],stops:0,write(cfg,entries){this.writes.pu
 /* not live-checked in the full app for every build yet: off in the kernel and in the NScripter engine layer; the owner switches it
    on per game (the game's diff: draw.nscripterText) for the live test */
 const nsOn=()=>Profiles.profileFor({engine:'nscripter',exe:'Neutral.exe',official:{draw:{nscripterText:true}}});
+test('NScripter 阅读窗口只隐藏已接管的正文，切换绘制模式时选项和回想跟随原位绘制',t=>{
+ const {HookNative}=require('../core/hook-native.cjs');
+ const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ns-window-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const h=new HookNative(tmp,()=>{}),wire=recorder();
+ clearInterval(h.timer);
+ const profile=draw=>Profiles.profileFor({engine:'nscripter',official:{draw}});
+ h.profile=nsOn();
+ const state={gameProcessId:42,gameHwnd:'1',bound:true};
+ Object.assign(h,{pid:42,started:'',drawPid:42,process:{},send(){},trace(){},ownTextFn:()=>h.preferences.textRenderer==='compositor'});
+ t.mock.method(ED,'KrkrTransport',function(){return wire;});
+ h.ensureEngineDraw(42);
+ const render=(prefs={},extra={})=>{
+  h.configure({textRenderer:'overlay',hookProfile:'embed',hookHide:true,bindEnabled:true,hookAutoStart:true,...prefs},{...state,...extra});
+  return wire.writes.at(-1);
+ };
+ assert.match(render(),/ nscripterRoles=1 nscripterHide=1/);
+ assert.match(render({textRenderer:'compositor'}),/ nscripterText=1 nscripterHide=1/);
+ const engineTable={engine:'nscripter',show:'29880',glyph:'2a4b6',ruby:'20e20',rubyGlyph:'2121e',logSprite:301};
+ h.profile=profile({nscripterBody:true,nscripterChoice:true,nscripterBacklog:true,engineTable});
+ h.engineDraw.setProfile(h.profile);
+ assert.match(wire.writes.at(-1),/ nscripterRoles=7 nscripterHide=1/);
+ assert.match(render(),/ nscripterRoles=1 nscripterHide=1/);
+ h.ensureEngineDraw(43);
+ assert.match(wire.writes.at(-1),/ nscripterRoles=1 nscripterHide=1/);
+ for(const [prefs,extra] of [[{hookHide:false}],[{hookProfile:'read'}],[{},{bound:false}],[{},{coverEnabled:false}]])
+  assert.doesNotMatch(render(prefs,extra),/nscripterHide/);
+ h.preflight=true;
+ assert.doesNotMatch(render(),/nscripterHide/);
+ h.preflight=false;
+ h.profile=profile({nscripterChoice:true});
+ h.engineDraw.setProfile(h.profile);
+ assert.doesNotMatch(render(),/nscripterHide/);
+ assert.match(render({textRenderer:'compositor'}),/ nscripterRoles=2 nscripterHide=1/);
+});
 test('NScripter 正文开启时菜单先到不抢正文，快进停下仍由阅读层显示。选项转码副本不当成一句正文',()=>{
  const {HookNative}=require('../core/hook-native.cjs');
  const settings=draw=>HookNative.prototype.bridgeProfile.call({profile:Profiles.profileFor({engine:'nscripter',user:{draw}})});
@@ -218,10 +253,6 @@ test('第一段也不画：读者在隐藏时控制文件带 nscripterHide=1，�
  assert.deepEqual(t.writes.slice(1),['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n','#cfg roles=0 embed=0 zh=1 nscripterText=1 nscripterHide=1\r\n'],'Alt+H off: the game draws again; on: undrawn again');
  for(const engine of ['kirikiri','unity','siglus']){const r=recorder(),d=new ED.EngineDraw({profile:Profiles.profileFor({engine,exe:'Neutral.exe'}),transport:r,hiding:true});assert.deepEqual(r.writes,[],engine);assert.equal(r.stops,1,engine);d.setHiding(false);}
  assert.equal(ED.krkrControlText({roles:false,embed:false,zh:true,nscripterHide:true},new Map()),'#cfg roles=0 embed=0 zh=1\r\n','never without nscripterText');
- /* the kernel hands its hiding decision to the control file at every configure, and to a new game process at once */
- const hn=read('core/hook-native.cjs');
- assert.match(hn,/this\.hidingWanted=HookNative\.nscripterHiding\([^)]*\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
- assert.match(hn,/new ED\.EngineDraw\(\{profile,transport:new ED\.KrkrTransport\(pid\),hiding:this\.hidingWanted===true\}\)/);
  /* the routine: hidden at entry when asked, before any answer of the bridge; a translation written back is drawn */
  const rt=read('native/megulithook/NScripterText.h');
  assert.match(rt,/if \(InterlockedCompareExchange\(&SourceHide, 0, 0\)\) \{ InterlockedExchange\(&Hidden, 1\);/);
@@ -240,7 +271,6 @@ test('关掉「隐藏游戏原文」：控制文件不带 nscripterHide=1，这�
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'read',showOriginal:false}),false,'read mode');
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,hookProfile:'embed',showOriginal:true}),false,'a calibration measures the original');
  assert.equal(HookNative.nscripterHiding({enabled:false,hookHide:true}),false,'not bound / not replacing');
- assert.match(read('core/hook-native.cjs'),/this\.hidingWanted=HookNative\.nscripterHiding\(\{enabled,hookHide:preferences\.hookHide,hookProfile:preferences\.hookProfile,showOriginal,rendererReady\}\);this\.engineDraw\?\.setHiding\?\.\(this\.hidingWanted\);/);
  assert.equal(HookNative.nscripterHiding({enabled:true,hookHide:true,rendererReady:false}),false,'no renderer available for this page');
  const t=recorder(),draw=new ED.EngineDraw({profile:nsOn(),transport:t,hiding:HookNative.nscripterHiding({enabled:true,hookHide:false})});
  assert.deepEqual(t.writes,['#cfg roles=0 embed=0 zh=1 nscripterText=1\r\n'],'the routine draws: no nscripterHide');draw.stop();

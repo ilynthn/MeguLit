@@ -194,6 +194,7 @@ static volatile bool ProfileEmulatorGuestWrite;
  static string GuestTitle="";
  static readonly Dictionary<ulong,GuestSite> GuestSites=new Dictionary<ulong,GuestSite>();
  static Dictionary<string,object> GuestTitles=new Dictionary<string,object>();
+ static Dictionary<string,object> GuestChoiceSources;
  static bool GuestAllowed(GuestSite site){
   object roles;
   return site==null?ProfileEmulatorGuestWrite:site.title==GuestTitle&&GuestTitles.TryGetValue(site.title,out roles)&&
@@ -379,6 +380,7 @@ static volatile bool ProfileEmulatorGuestWrite;
    var titles=d!=null&&d.TryGetValue("yuzuTitles",out av)?av as Dictionary<string,object>:null;
    if(was==ProfileEmulatorGuestWrite&&GuestTitles.Count==0&&titles==null)return;
    GuestTitles=titles??new Dictionary<string,object>();
+   GuestChoiceSources=d!=null&&d.TryGetValue("yuzuChoiceSources",out av)?av as Dictionary<string,object>:null;
    foreach(var pair in Candidates){
     Candidate c=pair.Value;
     if(!c.guestWriter)continue;
@@ -1591,7 +1593,8 @@ static bool GdiProbeable(Candidate c){return c!=null&&!c.embed&&!ConversionHook(
     Emit(new{type="hookGuestPlace",title=guest.title,role="t",restored=true,text});
     guest.returning=false;
    }
-   if(code=="EXBVXN0@8002BE90:JIT:YUZU"&&name==GuestTitle&&name=="01005F700DC56000"){
+   object source;
+   if(name==GuestTitle&&GuestChoiceSources!=null&&GuestChoiceSources.TryGetValue(name,out source)&&code==source as string){
     // The script command batches every label twice. Only a confirmed
     // display renderer owns choices, never this auxiliary stream.
     foreach(var site in GuestSites.Values)if(site.role=="o"&&GuestAllowed(site))return;

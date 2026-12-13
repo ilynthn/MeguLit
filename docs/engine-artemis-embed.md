@@ -61,7 +61,7 @@ Artemis 的 ADV 层是脚本（Lua，或 IET 标签脚本）。所有文字都�
 | IET ADV 库（ピオフィオーレの晩鐘 -Ricordo- 等移植作） | `system/adv_gptran.lua` 的 `POSZ_NAME_WIN`、`POSZ_SELECT_WIN`；`adv_talk_name.lua` 把名字排进 `root_id..".1"`；`adv_select_win.lua` 的按钮 `"%d.%d"` 和文字层 `"%s.1.%d"` | `<名字窗口>.1=name`、`<选项窗口>.*.1.*=choice` |
 | 标准 Lua 框架（`system/msg/message.lua` 的 `mw_getmsgid`、`system/adv/select.lua`） | 核对 Windows 窗口表、初始化和实际绘字函数 | 按 `game.mwid` 构造名字层，按窗口表中的 select 编号找普通和选中态的选项层 |
 
-设置页分别写入 `auto-name` 和 `auto-choice`，旧配置 `auto` 保留两项。标准 Lua 框架按角色核对脚本，某一项对不上就不接管该项。回想另由 `draw.artemisBacklog` 控制，仅在 `view_backlog` 从缓存按行打印时读取名字、正文和存在的副文本层。已核对脚本和回放，实机未验证。
+旧配置 `auto` 和单独的 `draw.artemisBacklog` 只识别 IET 脚本。设置页分别写入 `auto-name` 和 `auto-choice`，主动开启回想时同时写入 `draw.artemisBacklog` 和 `auto-log`。标准 Lua 框架按这些逐项授权核对脚本，某一项对不上就不接管该项。回想仅在 `view_backlog` 从缓存按行打印时读取名字、正文和存在的副文本层。已核对脚本和回放，实机未验证。
 
 ### 给一部游戏找层号
 

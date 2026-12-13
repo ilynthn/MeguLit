@@ -59,6 +59,23 @@ function switchPlacement(){
   emit(m){if(m.type==='hookCharRects')place.hook(m);if(m.type==='hookGlyphExtra')place.extras(host.state.hookGlyphExtras);if(m.type==='hookDialog')events.push(m);}});
  return {host,title,prefs,place,events};
 }
+test('yuzu 位置和选项副本只跟随当前作品差分，未登记的标题不接管',t=>{
+ const seed=require('../core/profiles/seed.cjs'),yuzu=require('../core/yuzu-placement.cjs');
+ const {host,title}=switchPlacement(),alternate='0100000000000001';
+ const fixture={games:[{engine:'yuzu',ext:{yuzuPlacement:{
+  title:alternate,canvas:[640,360],text:[10,12,20,24],name:[5,6,16,16],choice:[320,150,50,20],
+  choiceOffset:0.5,choiceSource:'EXBVXN0@80000001:JIT:YUZU'
+ }}}]};
+ t.mock.method(seed,'seeds',()=>fixture);
+ assert.deepEqual(yuzu.options(title),[]);
+ host.profile.draw={yuzuChoiceTitles:[title,alternate]};
+ assert.deepEqual(host.bridgeProfile().yuzuTitles,{[alternate]:'o'});
+ assert.deepEqual(host.bridgeProfile().yuzuChoiceSources,{[alternate]:'EXBVXN0@80000001:JIT:YUZU'});
+ const box={title:alternate,role:'t',x:5,y:10,view:[1280,720,0,0,1280,720],text:'星',rows:[1,0,0]};
+ assert.deepEqual(yuzu.measure(box).rects,[[30,44,40,40]]);
+ assert.deepEqual(yuzu.measure({...box,role:'o',x:0,y:2}).rects,[[620,180,40,40]]);
+ assert.equal(yuzu.measure({...box,title}),undefined);
+});
 test('yuzu 游戏位置来自当页的对白框，正文换行、名字换边并在下一页分别撤销',()=>{
  const {host,title,prefs,place,events}=switchPlacement();
  assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'tn'});
@@ -104,6 +121,7 @@ test('yuzu 选项按按钮摆放，高亮不重复，进出回想保留同组，
  assert.equal(host.bridgeProfile().yuzuTitles?.[title]?.includes('o')??false,false);
  host.profile.draw={yuzuChoiceTitles:[title]};
  assert.deepEqual(host.bridgeProfile().yuzuTitles,{[title]:'o'});
+ assert.deepEqual(host.bridgeProfile().yuzuChoiceSources,{[title]:'EXBVXN0@8002BE90:JIT:YUZU'});
  host.profile.draw.yuzuChoiceTitles=[];
  label(0,'選ぶ');
  assert.deepEqual(buttons(),[]);
@@ -271,6 +289,10 @@ test('yuzu 同一页进出回想两次，旧句在回想中不可点击，回来
  }finally{await browser.close();}
 });
 
+test('yuzu 仅在选项绘制授权期间忽略差分指定的重复命令',()=>{
+ const seen=blankReply('EXBVXN0@800141D0:JIT:YUZU','「明日、出かけよう」',false,'choice-source');
+ assert.deepEqual(seen,[false,true,true]);
+});
 test('yuzu 选项两路只接受显示副本，在首个按钮前单独授权，原命令和其它参数没有写权限',()=>{
  const {result,trace}=blankReply('EXBVXN0@800141D0:JIT:YUZU','台詞です。',false,'options');
  assert.deepEqual(result,['---','ab-','ab-','---','ab-']);

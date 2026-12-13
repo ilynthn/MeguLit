@@ -2,13 +2,27 @@
 'use strict';
 // A Switch title shares its emulator executable (and user layer) with every
 // other title. Version and row identity are checked in YuzuGuestText.h.
-// These offsets in the game's 960 x 540 canvas apply to its ADV window only.
-const layouts=new Map([
- ['01005F700DC56000',{text:[48,54,25.6,32],name:[92,-12,24,24],choice:[480,277,80,30.72]}]
-]);
+// Index by the guest title, never the host exe. Rebuild when Seed reloads.
+const Seed=require('./profiles/seed.cjs');
+const indexes=new WeakMap();
+function layouts(){
+ const seed=Seed.seeds();
+ if(indexes.has(seed))return indexes.get(seed);
+ const index=new Map();
+ const tuple=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
+ for(const game of seed.games){
+  const p=game.ext?.yuzuPlacement;
+  if(game.engine!=='yuzu'||!p||!/^[A-F0-9]{16}$/.test(p.title)||!tuple(p.canvas,2)||!p.canvas.every(n=>n>0)||
+     ![p.text,p.name,p.choice].every(a=>tuple(a,4)&&a[2]>0&&a[3]>0)||!Number.isFinite(p.choiceOffset)||
+     typeof p.choiceSource!=='string'||!p.choiceSource)continue;
+  index.set(p.title,p);
+ }
+ indexes.set(seed,index);
+ return index;
+}
 const NAME=91000001,CHOICE=NAME+1;
 function options(title){
- if(!layouts.has(title))return [];
+ if(!layouts().has(title))return [];
  const byTitle=key=>({
   read:d=>Array.isArray(d[key])&&d[key].includes(title),
   write:(on,d)=>({[key]:on?[...new Set([...(d[key]||[]),title])]: (d[key]||[]).filter(t=>t!==title)})
@@ -19,7 +33,7 @@ function settings(h){
  const d=h.profile?.draw;
  if(!d||(!d.yuzuTextTitles?.length&&!d.yuzuNameTitles?.length&&!d.yuzuChoiceTitles?.length)||!h.hidingWanted||h.preflight||h.ownTextFn?.()!==true)return;
  const titles={};
- for(const title of layouts.keys()){
+ for(const title of layouts().keys()){
   let roles='';
   if(d.yuzuTextTitles?.includes(title))roles+='t';
   if(h.namePlateHideWanted()&&d.yuzuNameTitles?.includes(title))roles+='n';
@@ -28,21 +42,28 @@ function settings(h){
  }
  if(Object.keys(titles).length)return titles;
 }
+function bridgeSettings(h){
+ const yuzuTitles=settings(h);
+ if(!yuzuTitles)return;
+ const sources={};
+ for(const [title,roles] of Object.entries(yuzuTitles))if(roles.includes('o'))sources[title]=layouts().get(title).choiceSource;
+ return Object.keys(sources).length?{yuzuTitles,yuzuChoiceSources:sources}:{yuzuTitles};
+}
 function sync(h){
- const titles=settings(h),key=titles?JSON.stringify(titles):'';
+ const titles=bridgeSettings(h),key=titles?JSON.stringify(titles):'';
  if((h.guestSettings||'')===key)return;
  h.guestSettings=key;
  if(h.process)h.send({type:'profile',...h.bridgeProfile()});
 }
 function measure(m){
- const table=layouts.get(m.title),name=m.role==='n',choice=m.role==='o';
+ const table=layouts().get(m.title),name=m.role==='n',choice=m.role==='o';
  if(!table||(!name&&!choice&&m.role!=='t')||!Array.isArray(m.view)||m.view.length!==6||!m.view.every(Number.isInteger))return;
  const [w,h,left,top,width,height]=m.view;
  if(w<320||h<180||w>16384||h>16384||left<0||top<0||width<w*.75||height<h*.75||left+width>w||top+height>h)return;
  const {x,y,rows,text}=m;
  if(!Number.isInteger(x)||!Number.isInteger(y)||!Array.isArray(rows)||rows.length!==3||!rows.every(n=>Number.isInteger(n)&&n>=0&&n<=24)||
     !rows[0]||(!rows[1]&&rows[2])||(name&&(rows[1]||rows[0]>6))||typeof text!=='string'||[...text].length!==rows[0]+rows[1]+rows[2])return;
- const scale=Math.min(width/960,height/540),ox=left+(width-960*scale)/2,oy=top+(height-540*scale)/2;
+ const [cw,ch]=table.canvas,scale=Math.min(width/cw,height/ch),ox=left+(width-cw*scale)/2,oy=top+(height-ch*scale)/2;
  const [dx,dy,cell,step]=choice?table.choice:name?table.name:table.text,rects=[];
  let startX=x+dx,startY=y+dy,size=cell;
  if(choice){
@@ -51,11 +72,11 @@ function measure(m){
   if(y<2||y>4||x<0||x>=y||rows[1]||rows[0]>14)return;
   size=step;
   startX=dx-size*rows[0]/2;
-  startY=dy+cell*(x-0.35*y)-size/2;
+  startY=dy+cell*(x-table.choiceOffset*y)-size/2;
  }
  for(let i=0;i<3;i++)for(let j=0;j<rows[i];j++){
   const u=startX+j*size,v=startY+i*step;
-  if(u<0||v<0||u+size>960||v+size>540)return;
+  if(u<0||v<0||u+size>cw||v+size>ch)return;
   rects.push([ox+u*scale,oy+v*scale,size*scale,size*scale].map(Math.round));
  }
  return {rects,sw:w,sh:h};
@@ -152,7 +173,7 @@ function receive(h,m){
   return;
  }
  if(m.restored===true){
-  if(m.role==='t'&&layouts.has(m.title)&&!page?.t&&!page?.hidden&&canRestore(h)&&
+  if(m.role==='t'&&layouts().has(m.title)&&!page?.t&&!page?.hidden&&canRestore(h)&&
      typeof m.text==='string'&&m.text.length<=72&&m.text.trim()&&!settings(h)?.[m.title]?.includes('t'))
    show(h,{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects:[],hidden:false,restored:true});
   return;
@@ -175,4 +196,4 @@ function receive(h,m){
   :{type:'hookCharRects',engine:'yuzu',role:'line',text:m.text,rects,sw,sh,hidden:true,currentOnly:true};
  if(!current.hidden)show(h,item);
 }
-module.exports={options,settings,sync,measure,receive,reset};
+module.exports={options,settings,bridgeSettings,sync,measure,receive,reset};

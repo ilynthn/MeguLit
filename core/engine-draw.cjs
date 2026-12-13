@@ -179,7 +179,7 @@ class KrkrTransport{
 
 /* One game process. `transport` = {write(cfg), stop()} */
 class EngineDraw{
- constructor({profile,transport,hiding=false}){this.hiding=hiding===true;this.cfg=this.make(profile);this.transport=transport;this.sync();}
+ constructor({profile,transport,hiding=false,nscripterBodyOnly=false}){this.hiding=hiding===true;this.nscripterBodyOnly=nscripterBodyOnly;this.cfg=this.make(profile);this.transport=transport;this.sync();}
  /* the reader's hiding state rides along for an engine DLL that leaves the line undrawn at its source (NScripter): from the first
     line of a process, before the bridge has selected any stream; off again at once when the user shows the game's text */
  make(profile){this.profile=profile;const c=settings(profile);if(!this.hiding)delete c.unityBacklog;
@@ -190,9 +190,17 @@ class EngineDraw{
   if((c.majiroRows&1)&&!this.hiding)delete c.majiroMessage;
   if(c.cmvsBacklog===true&&this.hiding)c.cmvsLogHide=true;
   if(c.realliveBacklog===true&&this.hiding)c.realliveLogHide=true;
-  if(c.nscripterText===true&&this.hiding)c.nscripterHide=true;return c;}
+  if(c.nscripterText===true&&this.hiding){
+   // One hide flag applies to every requested role. The legacy token includes choices.
+   if(!this.nscripterBodyOnly)c.nscripterHide=true;
+   else if((c.nscripterRoles??3)&1){c.nscripterRoles=1;c.nscripterHide=true;}
+  }
+  return c;}
  setProfile(profile){if(this.closed)return;const c=this.make(profile);if(JSON.stringify(c)===JSON.stringify(this.cfg))return;this.cfg=c;this.sync();}
- setHiding(on){if(this.closed||this.hiding===(on===true))return;this.hiding=on===true;this.setProfile(this.profile);}
+ setHiding(on,nscripterBodyOnly=false){
+  if(this.closed||this.hiding===(on===true)&&this.nscripterBodyOnly===nscripterBodyOnly)return;
+  this.hiding=on===true;this.nscripterBodyOnly=nscripterBodyOnly;this.setProfile(this.profile);
+ }
  get active(){return !this.closed&&(this.cfg.roles||this.cfg.clear
   ||this.cfg.advhdInput===true
   ||this.cfg.spikechunsoftInput===true
