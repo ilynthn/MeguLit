@@ -27,18 +27,38 @@ function reader(t, model) {
   return {h,emit:text=>h.emitSource(text,'live','',0,{type:'hookSource'})};
 }
 
-test('a complete two-button menu excludes a third route from the same prompt', t=>{
-  const large = [...options,{text:'街へ',target:'town'}];
-  const {h,emit}=reader(t,[scene('routes',[lead],[large,options])]);
-  emit(lead.text);
-  emit(labels.join('\n'));
-  assert.deepEqual(h.state.hookChoices?.items.map(o=>[o.text,o.choiceGroup,o.target]),
-    [['山へ','routes1','hill'],['海へ','routes1','sea']]);
-  assert.equal(h.scriptSync.choiceGroup(labels).id,'routes0');
+const large=[...options,{text:'街へ',target:'town'}];
+const small=options.map(o=>({...o,target:'different-'+o.target}));
+for(const together of [false,true]){
+  test('a split menu keeps all three routes before and after the last packet'+(together?' with a redrawn prompt':''),t=>{
+    const {h,emit}=reader(t,[scene('routes',[lead],[large,small])]);
+    const shown=()=>h.state.hookChoices?.items.map(o=>[o.text,o.choiceGroup,o.target]);
+    const expected=[['山へ','routes0','hill'],['海へ','routes0','sea'],['街へ','routes0','town']];
+    emit(lead.text);
+    const seq=h.state.hookSequence;
+    if (together) {
+      emit('街へ');
+      assert.deepEqual(shown(),expected);
+    }
+    emit((together?lead.text+'\n':'')+'山へ\n海へ');
+    assert.deepEqual(shown(),expected);
+    emit('街へ');
+    assert.deepEqual(shown(),expected);
+    assert.equal(h.state.hookSequence,seq);
+    assert.equal(h.scriptSync.choiceGroup(labels).id,'routes0');
+  });
+}
+
+test('a repeated prompt cannot select a shorter group when a longer menu still fits the packets',t=>{
+  const here=scene('here',[lead,name,prompt,name,prompt],[small]);
+  const {h,emit}=reader(t,[here,scene('else',[prompt],[large])]);
+  emit(lead.text);emit(prompt.text);emit('山へ\n海へ');
+  assert.equal(h.state.hookChoices?.items,undefined);
+  assert.equal(h.scriptSync.currentRow.id,'here/2');
 });
 
 const other=scene('other',[prompt],[options.map(o=>({...o,target:'other'}))]);
-test('a complete menu identifies a repeated prompt without advancing the line or choosing its recording', t=>{
+test('a unique lead and matching static labels identify a repeated prompt without advancing the line or choosing its recording', t=>{
   const here=scene('here',[lead,name,{...prompt,voice:'first'},name,{...prompt,voice:'second'}]);
   const {h,emit}=reader(t,[other,here]);
   emit(lead.text);
@@ -70,6 +90,7 @@ test('ambiguous predecessors, interrupted repeats and incomplete observations gi
   assert.equal(panel(rows,labels,[options,options]),null);
   assert.equal(panel(rows,labels,[[...options,{text:'街へ'}]]),null);
   assert.equal(panel(rows,labels,[options.map(o=>({...o,conditional:true}))]),null);
+  assert.equal(panel(rows,labels,[options],[lead.text],scene('else',[prompt],[small.map(o=>({...o,conditional:true}))])),null);
   for (const next of [{...prompt,speaker:'凛'},{...prompt,condition:{at:1}},
       {...prompt,hiddenName:true},{...prompt,text:'どうする ？'}]) {
     assert.equal(panel([lead,name,prompt,name,next]),null);

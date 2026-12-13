@@ -358,46 +358,38 @@ class ScriptLineSync {
       keys.every(k=>group.options.some(o=>key(o.langs?.[lang]||o.text)===k)));
     return group.options.map(o=>o.langs?.[lang]||o.text);
   }
-  // A redraw and a second identical line share the cursor. A unique preceding
-  // line can anchor that run, but only a complete menu can identify its end.
-  // Never advance the cursor or transfer a voice from the following line.
-  completePanel(options,matches) {
+  // Hook packets can stop partway through a menu. Keep any group located by
+  // the cursor. For an unresolved repeated prompt only the preceding line
+  // distinguishes routes, and all candidates must agree on the static labels.
+  repeatedPromptGroup(options,matches) {
     const row=this.currentRow, seen=new Set(options);
     if (!row || this.partialAnchor!==this.position || seen.size!==options.length) return null;
+    if (!matches.every(g=>g.options.length===seen.size && new Set(g.options.map(o=>o.text)).size===seen.size &&
+        g.options.every(o=>!o.conditional && !o.refs?.length && seen.has(o.text)))) return null;
     let after=Infinity;
     for (const g of this.groups) if (g.after>=this.position && g.after<after) after=g.after;
-    const local=matches.filter(g=>g.after===after);
-    if (!local.length || local.some(g=>g.options.some(o=>o.conditional || o.refs?.length))) return null;
-    if (after!==this.position) {
-      if (this.groups.filter(g=>g.after===after).length!==1) return null;
-      const start=this.position-row.index;
-      const at=i=>this.rows[i]?.index===i-start ? this.rows[i] : null;
-      const literal=r=>r && !r.condition && !r.conditional && !r.branches?.length && !r.refs?.length;
-      const named=i=>at(i)?.kind==='speaker-name' && literal(at(i)) && at(i).text===row.speaker;
-      const same=r=>literal(r) && r.kind==='dialogue' && !r.hiddenName && !r.speakerRef && !r.speakerTemplate &&
-        r.speaker===row.speaker && r.speakerId===row.speakerId && r.text===row.text;
-      const prev=this.position-(named(this.position-1)?2:1), lead=at(prev);
-      if (!row.speaker || row.speaker==='unknown' || /^[?？]+$/u.test(row.speaker) || !same(row) ||
-          prev!==this.previousPosition || !isBody(lead) || !literal(lead) || this.byText.get(key(lead.text))?.length!==1) return null;
-      let pos=this.position;
-      while (pos<after) {
-        if (named(pos+1)) pos++;
-        if (!same(at(++pos))) return null;
-      }
-      if (pos!==after) return null;
+    const local=matches.find(g=>g.after===after);
+    if (!local || after===this.position || this.groups.filter(g=>g.after===after).length!==1) return null;
+    const start=this.position-row.index;
+    const at=i=>this.rows[i]?.index===i-start ? this.rows[i] : null;
+    const literal=r=>r && !r.condition && !r.conditional && !r.branches?.length && !r.refs?.length;
+    const named=i=>at(i)?.kind==='speaker-name' && literal(at(i)) && at(i).text===row.speaker;
+    const same=r=>literal(r) && r.kind==='dialogue' && !r.hiddenName && !r.speakerRef && !r.speakerTemplate &&
+      r.speaker===row.speaker && r.speakerId===row.speakerId && r.text===row.text;
+    const prev=this.position-(named(this.position-1)?2:1), lead=at(prev);
+    if (!row.speaker || row.speaker==='unknown' || /^[?？]+$/u.test(row.speaker) || !same(row) ||
+        prev!==this.previousPosition || !isBody(lead) || !literal(lead) || this.byText.get(key(lead.text))?.length!==1) return null;
+    let pos=this.position;
+    while (pos<after) {
+      if (named(pos+1)) pos++;
+      if (!same(at(++pos))) return null;
     }
-    const full=local.filter(g=>g.options.length===seen.size && g.options.every(o=>seen.has(o.text)) &&
-      new Set(g.options.map(o=>o.text)).size===seen.size);
-    return full.length===1 ? full[0] : null;
+    return pos===after ? local : null;
   }
   choiceGroup(options,reading=false) {
     const keys = options.map(key);
     const has=(option,k)=>!!k&&labels(option).some(text=>key(text)===k);
     const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
-    if (reading && options.length>1 && matches.length>1) {
-      const full=this.completePanel(options,matches);
-      if (full) return full;
-    }
     const current=matches.find(g=>g.after===this.position);
     if(!current){
       const expand=(option,i)=>option.refs?.length&&referenced(option)(keys[i],options[i]);
@@ -415,6 +407,7 @@ class ScriptLineSync {
         })};
       }
       if(partial.length)return null;
+      if(reading && options.length>1 && matches.length>1)return this.repeatedPromptGroup(options,matches);
     }
     const group=current || (matches.length===1 ? matches[0] : null);
     if (!group?.options.some(o=>o.conditional)) return group;
