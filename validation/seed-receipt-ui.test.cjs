@@ -129,6 +129,11 @@ test('the receipt names both settings from a verified opening notice',async t=>{
 });
 
 for(const [key,labels] of [
+ ['placement.fitDialogueArea',[
+  ['zh','按游戏画面缩放字号并将译文限制在对话区底边以上：开启','按游戏画面缩放字号并将译文限制在对话区底边以上：关闭'],
+  ['en','Scale text to the game image and keep translations above the dialogue area’s lower edge = On','Scale text to the game image and keep translations above the dialogue area’s lower edge = Off'],
+  ['ja','ゲーム画面に合わせて文字を拡縮し、訳文を会話欄の下端より上に収める = オン','ゲーム画面に合わせて文字を拡縮し、訳文を会話欄の下端より上に収める = オフ'],
+ ]],
  ['placement.scriptLayout',[
   ['zh','使用剧本指定的逐句排版：开启','使用剧本指定的逐句排版：关闭'],
   ['en','Use the layout specified by the script for each line = On','Use the layout specified by the script for each line = Off'],

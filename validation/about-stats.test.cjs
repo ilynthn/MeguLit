@@ -10,7 +10,12 @@ const at=(y,m,d,h=12)=>Math.floor(new Date(y,m-1,d,h).getTime()/1000);
 const NOW=new Date(2026,10,20,20,0,0);/* a day on which nothing was read or looked up */
 function fixture(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-about-'));
- process.env.MEGULIT_ROOT=root;const db=store.openStore(root);t.after(()=>{db.close();fs.rmSync(root,{recursive:true,force:true});});return {root,db};
+ process.env.MEGULIT_ROOT=root;const db=store.openStore(root);
+ /* CI 2026-12-13 (#2232, EBUSY unlink megulit.sqlite): the stats start the 经验值 ledger's first settle in the background
+    (services/xp.cjs startBackfill: a worker, then a connection of its own on this root's megulit.sqlite). Removing the folder
+    while that run still had the file open failed. The run is waited for first, as xp-note.test.cjs does; the worker is
+    unref'd, so a timer keeps the test alive meanwhile. */
+ t.after(async()=>{const keep=setInterval(()=>{},50);try{await require('../services/xp.cjs').backfillRunning();}finally{clearInterval(keep);}db.close();fs.rmSync(root,{recursive:true,force:true});});return {root,db};
 }
 function seed(db,{seconds=[1800,2400]}={}){
  db.prepare("INSERT INTO games(id,title) VALUES('g1','ATRI'),('g2','千恋＊万花')").run();

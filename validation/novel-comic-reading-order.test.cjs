@@ -177,7 +177,18 @@ test('未装识别模型时扫描页不给出通用 OCR 拼的句子，装好后
     const sentences = `[...new Set([...document.querySelectorAll('.nv-comic-line-hit')].map(button => button.ariaLabel))]`;
     const status = `document.querySelector('[data-comic-status]').textContent`;
 
-    await waitForReader(browser, `${sentences}.length > 0 || ${status} === '此设备需要本地日语识别组件'`);
+    /* CI 2026-12-13 (#2246): the first page had 5 s (waitForReader) for pdf.js and its worker to load, the page to be drawn and
+       its text and recognition to be asked; on a busy runner the status still said 正在识别本页日文… or nothing yet. The test now
+       waits for the page's recognition to end: the status leaves 正在识别本页日文… (and empty: no page shown yet), or a sentence is
+       shown. Which way it ended is asserted below. The 30 s bound only names the state if it never ends. */
+    const ended = await browser.evaluate(`new Promise(resolve => {
+      const state = () => { const text = document.querySelector('[data-comic-status]')?.textContent || ''; return {
+        status: text, sentences: ${sentences}.length, ended: ${sentences}.length > 0 || (!!text && text !== '正在识别本页日文…') }; };
+      const check = () => { const now = state(); if (now.ended) { watch.disconnect(); clearTimeout(timer); resolve(now); } };
+      const watch = new MutationObserver(check), timer = setTimeout(() => { watch.disconnect(); resolve(state()); }, 30000);
+      watch.observe(document, { subtree:true, childList:true, characterData:true, attributes:true }); check();
+    })`);
+    assert.deepEqual(ended, { status:'此设备需要本地日语识别组件', sentences:0, ended:true }, '没有识别模型时本页提示下载识别组件');
     assert.deepEqual(await browser.evaluate(sentences), [], '没有识别模型时不显示通用 OCR 拼出的句子');
     assert.equal(generalRequests, 0, '扫描页不再交给通用 OCR');
     assert.equal(await browser.evaluate(`document.querySelector('[data-comic-model]').hidden`), false, '提供下载识别模型的按钮');

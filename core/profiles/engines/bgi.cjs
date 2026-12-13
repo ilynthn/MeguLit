@@ -122,27 +122,29 @@ module.exports={
    const selected=threads?.find(t=>t.selected&&t.name===dialogue&&t.id.endsWith(':1'));
    const sample=selected&&threads.find(t=>t.name===dialogue&&t.id===selected.id.slice(0,-1)+'0')?.sample;
    const reverse=[];
-   let highlighted=false;
    for(let i=entries.length-1;i>=0;i--){
     const body=entries[i].replace(/^【[^】\r\n]{1,16}】/u,'');
     const rows=glued(body,keys);
     if(i===entries.length-1&&rows?.at(-1)!==keys.at(-1))return false;
+    // At the turn the first copy can end the reverse pass and the second
+    // can start the forward pass. Test that boundary before folding a pair.
+    const forwardStart=i;
     const pair=entries[i]===entries[i-1]&&body!==entries[i]&&/^「.+」$/su.test(body);
-    if(pair){highlighted=true;i--;}
+    if(pair)i--;
     // An earlier voiced sentence can be incomplete in the live stream.
     // Ignore only an identical named pair, never count it as a match.
     if(!rows?.length&&!pair)return false;
     if(rows?.length){
      seenEntries.add(rows.join(''));
      for(const row of rows)if(row.length>=minLength)matched.add(row);
-     reverse.push(entries[i]);
     }
+    // A live name plate can also be drawn twice. Collapse the pair for
+    // comparison, but require a separate newest-first pass in every case.
+    reverse.push(entries[i]);
     if(seenEntries.size>=3&&matched.size>=2){
-     if(highlighted)return true;
-     if(reverse.length===3){
-      const pass=reverse.join('');
-      if(entries.slice(0,i).join('').startsWith(pass)||sample?.startsWith(pass)&&!side.text.startsWith(pass))return true;
-     }
+     const pass=reverse.join('');
+     return entries.slice(0,forwardStart).join('').startsWith(pass)||
+      !!sample?.startsWith(pass)&&!side.text.startsWith(pass);
     }
    }
    return false;

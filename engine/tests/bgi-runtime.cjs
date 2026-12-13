@@ -7,6 +7,80 @@ const {HookNative} = require('../../core/hook-native.cjs');
 const {bind} = require('../../services/script-model.cjs');
 const {executable} = require('../../services/original-engines/rust-reader.cjs');
 
+// A record menu has four stores per option. The ID and two button coordinates
+// are not captions, and a record is not a choice until select consumes its array.
+function verifyRecordMenus(root) {
+  const {framed}=require('../../services/original-engines/rust-reader.cjs');
+  const {ScriptLineSync}=require('../../core/script-line-sync.cjs');
+  const {sjis,u32}=require('../../validation/helpers/engine-fixtures-f4a.cjs');
+  function scene(name) {
+    const code=[],pool=[],refs=[],base=0x90;
+    function ref(text){refs.push(code.length);pool.push(sjis(text+'\0'));code.push(0);}
+    function source(){if(name!=='direct'){code.push(0x7f);ref('scene.bss');code.push(0x168);}}
+    function body(text){code.push(0,1,0,1,0,0,0,0,3);ref(text);code.push(0x140);}
+    body('どこに行こうか？');
+    const gate=code.length+3;
+    if(name==='gated'||name==='branch')code.push(0,1,1,0,0x19,0);
+    if(name==='before'||name==='pause')code.push(0x164);
+    if(name!=='branch'){
+      const labels=name==='single'?['森へ行く']:['森へ行く','湖へ行く'];
+      for(const [i,label] of labels.entries()){
+        const fields=['area'+(name==='same-id'?0:i),80,100+80*i,label];
+        for(const [j,value] of fields.entries()){
+          source();
+          code.push(2,name==='other-array'&&i&&j===2?base+4:base,0,name==='gap'&&i?2:i,0,
+            name==='stride'?12:16,0x22,0x20,0,name==='offset'&&j===3?8:4*j,0x20);
+          if(typeof value==='string'){
+            if(name==='bad-ref'&&j===3)code.push(3,0xffffffff);
+            else{code.push(3);ref(name==='empty'&&i&&j===3?'':value);}
+          }else code.push(name==='variable'&&j===1?2:0,value);
+          code.push(9,2);
+        }
+      }
+      source();
+      if(!['before','pause','no-setup'].includes(name)){code.push(0x164);source();}
+      if(name==='pause'){code.push(0x151);source();}
+      else if(name!=='direct'){code.push(0,1,0x16c);source();}
+      if(name==='interrupted')body('途中の台詞');
+      if(name==='assign')code.push(2,8);
+      code.push(2,name==='wrong-base'?base+4:base,0,name==='count'?3:labels.length,name==='chapter'?0x169:0x168);
+      if(name==='assign')code.push(9,2);
+      else if(name==='direct')code.push(0,0,0x30,1,code.length*4+28+44,0x19,0);
+      else if(name!=='unused')code.push(2,12,10,2);
+      if(name==='gated')code[gate]=code.length*4;
+    }
+    body('進んだ。');
+    if(name==='branch')code[gate]=code.length*4;
+    code.push(0x11);
+    const head=Buffer.alloc(32);head.write('BurikoCompiledScriptVer1.00');head.writeUInt32LE(4,28);
+    let addr=code.length*4;
+    for(const [i,at] of refs.entries()){code[at]=addr;addr+=pool[i].length;}
+    return Buffer.concat([head,...code.map(u32),...pool]);
+  }
+  const valid=['local','direct','assign','before','pause','gated'];
+  const invalid=['chapter','stride','offset','other-array','gap','same-id','variable','bad-ref',
+    'empty','interrupted','wrong-base','count','unused','single','no-setup','branch'];
+  for(const mode of ['bgi','bgi-fields']){
+    const rows=framed(root,mode,[...valid,...invalid].map(name=>({name,read:()=>scene(name)})));
+    assert.deepEqual(rows.map(s=>s.name),[...valid,...invalid]);
+    for(const s of rows){
+      if(invalid.includes(s.name)){
+        assert.deepEqual(s.choices,[],s.name);
+        assert.equal(s.records.at(-1).text,'進んだ。');
+        continue;
+      }
+      assert.deepEqual(s.records.map(r=>r.text),['どこに行こうか？','森へ行く','湖へ行く','進んだ。'],s.name);
+      assert.deepEqual(s.choices.map(g=>g.after),[0]);
+      assert.ok(s.choices[0].options.every(o=>!o.target));
+      const sync=new ScriptLineSync([s]);
+      sync.observe('どこに行こうか？');
+      assert.equal(sync.choiceGroup(['area0']),null);
+      assert.deepEqual(sync.choiceGroup(['森へ行く']).options.map(o=>o.text),
+        s.name==='gated'?['森へ行く']:['森へ行く','湖へ行く']);
+    }
+  }
+}
+
 // Original code and string offsets in aiy00060, SHA-256
 // 5a2e135ef62e6f4ce5ab2281afae1a3ade0c4666aa2391932cb8a5e2092a5e80.
 // Three short message sites, their callable voice wrapper and one two-way choice.
@@ -14,6 +88,7 @@ const {executable} = require('../../services/original-engines/rust-reader.cjs');
 // The replay fixture keeps the original 0x160 menu but removes both
 // branches. Fill a short section of that padding with synthetic dispatches.
 function verifyMenuTargets(root,data) {
+  verifyRecordMenus(root);
   const {framed}=require('../../services/original-engines/rust-reader.cjs');
   const start=0x85f0+4, base=28+data.readUInt32LE(28);
   assert.equal(data.readUInt32LE(base+start-4),0x160);
