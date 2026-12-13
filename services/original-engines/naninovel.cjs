@@ -271,7 +271,7 @@ const naninovel={
   return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));},
  archives:()=>[],
  sources:sourcesOf,semanticSources,semanticScenes,scriptFiles,
- semanticVersion:'naninovel-official-ui-v5',
+ semanticVersion:'naninovel-official-ui-v6',
  semanticOptions(profile){
   const t=profile?.draw?.engineTable;
   if(t?.engine==='naninovel'&&/^[\w-]+\.bundle$/i.test(t.localizedAssetBundle)&&

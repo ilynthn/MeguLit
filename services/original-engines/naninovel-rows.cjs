@@ -105,7 +105,11 @@ function rows(name,events,live){
   let {kind}=e;
   if(kind==='comment'){add(scene,id,kind,text);continue;}
   // Indented choice bodies run after selection. A wait in one cannot display its parent's pending choices.
-  while(parents.length&&parents.at(-1).depth>=depth)parents.pop();
+  while(parents.length&&parents.at(-1).depth>=depth){
+   const callback=parents.pop();
+   // Sibling menus cannot follow a line that only runs after picking one arm.
+   if(!live)lastBody=callback.after;
+  }
   const parent=parents.at(-1);
   if(!live&&parent&&!parent.nested){
    // A nested callback takes precedence over goto/gosub/set on @choice.
@@ -172,7 +176,7 @@ function rows(name,events,live){
    const key=JSON.stringify([depth,e.handler||'']);
    if(!groups.has(key))groups.set(key,{depth,handler:e.handler||'',after:lastBody,rows:[]});
    groups.get(key).rows.push(row);
-   parents.push({row,depth});
+   parents.push({row,depth,after:lastBody});
   }else if(jump&&parent?.depth===depth-1&&!parent.ambiguous&&!parent.row.target&&!parent.row.targetTemplate){
    if(e.jump){parent.row.target=e.jump;parent.row.targetKind='label';}
    else if(e.targetTemplate)parent.row.targetTemplate=e.targetTemplate;
