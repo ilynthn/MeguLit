@@ -53,7 +53,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 |---|---|---|---|---|---|
 | 魚魚棟 · Claude | 引擎百科：作品页「技术资料 → 游戏引擎」点开引擎卡，工具页加引擎百科列表（资料来自 Galgame-Engine-Collect，CC BY-NC-SA 4.0），卡上写 MeguLit 支持程度 | — | t3/engine-encyclopedia | 12-14 | 等 CI #2272 |
 | 魚魚棟 · Claude | 真红小站生肉（galgame0）下载点了就报「账号或密码不对」：改走站点签名路由拿预签名链接、过期重签；公开下载站被拒/限流按真实原因提示 | — | t3/fix-shinnku-download-signature | 12-14 | 等合并 #2269 |
-| 魚魚棟 · Claude | 外部网站 / NAS / 网盘窗口加「聚合搜索」：调 SearchGal 公开 SSE 接口（地址可配），按站点分组显示平台标签三语胶囊，单站报错只在本组提示；真红小站结果走下载面板，其他站在内置网页窗口打开 | — | t3/searchgal-aggregate-search | 12-14 | 在做 |
+| 魚魚棟 · Claude | 外部网站 / NAS / 网盘窗口加「聚合搜索」：调 SearchGal 公开 SSE 接口（地址可配），按站点分组显示平台标签三语胶囊，单站报错只在本组提示；真红小站结果走下载面板，其他站在内置网页窗口打开 | — | t3/searchgal-aggregate-search | 12-14 | 等 CI #2273 |
 | 魚魚棟 · Claude | 外部网站 / NAS / 网盘窗口搜索结果显示站点自带的标签（真红小站分区名、moyu 的类型和语言），生肉、熟肉不同颜色 | — | t3/site-search-tags | 12-14 | 等 CI #2270 |
 | 魚魚棟 · Claude | 作品页确认没有日文剧本时一键换成生肉：免责确认后从常用下载站找日文原版，下载校验、备份替换日文剧本和数据，删掉下载包和临时文件 | — | t3/raw-japanese-one-click | 12-14 | 等 CI #2271（叠在 #2270 上） |
 | Codex | 下载面板后端、日文任务汇总与阅读器申请转发 | — | t3/download-panel-backend | 12-12 | 等 CI #2184 |
