@@ -45,6 +45,8 @@ module.exports={
   utageMarkup:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
+  // EmbedBGI can finish a spoken line in several callbacks within the same flush.
+  bgiQuoteSpans:false,
   artemisIetPages:false,
   /* 2026-12-08 emulators (yuzu family, PPSSPP, Vita3K, PCSX2): in hide mode the hook writes the blanked line into the game's own string
      in the emulated machine (native/megulithook/GuestText.h). Not yet seen in the full MeguLit on a real game, so off: an emulator
