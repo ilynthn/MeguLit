@@ -280,3 +280,5 @@ E194: pip 26.3 (MIT), verified official PyPI wheel bundled under runtime/wheels;
 ### 7-Zip
 
 [7-Zip](https://www.7-zip.org/)（Igor Pavlov，验证版本 26.01）以 [GNU LGPL 及部分 BSD、unRAR 限制](https://www.7-zip.org/license.txt) 发布。游戏获取和适配工具通过 core/seven-zip.cjs 调用本机安装的命令行程序，处理分卷和加密压缩包，未复制源码或分发二进制。
+
+[SearchGal](https://github.com/Moe-Sakura/SearchGal/tree/dcdd5efdbb3a37a1668020de3717914993990510)（Moe-Sakura 及贡献者）以 [AGPL-3.0](https://github.com/Moe-Sakura/SearchGal/blob/dcdd5efdbb3a37a1668020de3717914993990510/LICENSE) 发布。游戏库「外部网站 / NAS / 网盘」窗口的聚合搜索调用其公开服务（默认 https://cf.api.searchgal.top，地址在 services/remote-games/searchgal.json），只发送搜索词；按其 README「API 文档」「标签说明」两节读取返回的行格式和平台标签。只调用其公开服务，未使用其代码。落点：services/remote-games/searchgal.cjs、web/remote-aggregate.js。

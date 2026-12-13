@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { mountAggregate, aggregateWords } from './remote-aggregate.js';
 import { openConnections, connectionForm, connectionWords, connectionError, connectionFix, httpConsentButton, protocolIcon, protocolName, protocolBlurb, protocols } from './remote-connections.js';
 const labels = {
   zh:{ unset:'未设置，点「更改」选择', preset:'（常用下载站）',  loadFailed:'没能读取连接列表',
@@ -74,20 +75,22 @@ export function askSiteConsent({ api, locale }) {
   });
 }
 export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
-  const t = labels[locale] || labels.zh, c = connectionWords(locale);
+  const t = labels[locale] || labels.zh, c = connectionWords(locale), aw = aggregateWords(locale);
   const call = (operation, params = {}) => api('remote_game_library', { operation, ...params });
   const d = document.createElement('dialog');
+  const searchIcon = glyph('M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20', 16);
   d.className = 'remote-games-dialog'; d.setAttribute('aria-label',c.games);
   const kinds = Object.keys(protocols.games).map(p => `<li><button type="button" class="rg-kind" data-kind-start="${p}"><span class="rc-type-icon">${protocolIcon(p)}</span>
     <span><strong>${protocolName('games',p,locale)}</strong><small>${protocolBlurb(p,locale)}</small></span></button></li>`).join('');
   d.innerHTML = `<header class="rg-head"><span class="rg-kicker">${t.kicker}</span><h2>${c.games}</h2><p>${t.lede}</p></header>
     <div class="rg-body"><aside class="rg-side"><span class="rg-label">${t.sources}</span><div class="rg-sources" data-sources></div>
-      <button type="button" class="rg-add" data-add>${glyph(shapes.plus,16)}<span>${t.add}</span></button><button type="button" class="rg-add rg-sites-link" data-show-sites hidden>${glyph(shapes.globe,16)}<span>${t.sites}</span></button><button type="button" class="rg-manage" data-manage>${t.manage}</button></aside>
+      <button type="button" class="rg-add" data-add>${glyph(shapes.plus,16)}<span>${t.add}</span></button><button type="button" class="rg-add rg-sites-link" data-show-sites hidden>${glyph(shapes.globe,16)}<span>${t.sites}</span></button><button type="button" class="rg-add rg-sites-link" data-show-aggregate>${searchIcon}<span>${aw.entry}</span></button><button type="button" class="rg-manage" data-manage>${t.manage}</button></aside>
     <section class="rg-main">
-      <div class="rg-pane rg-empty" data-pane="empty" hidden><span class="rg-empty-mark">${protocolIcon('alist')}</span><h3>${t.emptyTitle}</h3><p>${t.emptyText}</p><div class="rg-sites-slot" data-sites-slot></div>
+      <div class="rg-pane rg-empty" data-pane="empty" hidden><span class="rg-empty-mark">${protocolIcon('alist')}</span><h3>${t.emptyTitle}</h3><p>${t.emptyText}</p><button type="button" class="ag-entry" data-show-aggregate>${searchIcon}<span><strong>${aw.entry}</strong><small>${aw.entryHelp}</small></span></button><div class="rg-sites-slot" data-sites-slot></div>
         <span class="rg-label">${t.supports}</span><ul class="rg-kinds">${kinds}</ul><button type="button" class="rg-cta" data-start>${t.add}</button></div>
       <div class="rg-pane rg-status" data-pane="loading" hidden><p>${t.loading}</p></div>
       <div class="rg-pane rg-status" data-pane="failed" hidden><div data-load-problem></div></div>
+      <div class="rg-pane" data-pane="aggregate" hidden></div>
       <div class="rg-pane rg-sites-pane" data-pane="sites" hidden><div class="rg-sites-slot" data-sites-slot></div></div>
       <div class="rg-pane rg-adding" data-pane="add" hidden><h3>${t.add}</h3></div>
       <div class="rg-pane rg-browse" data-pane="browse" hidden><div class="rg-bar"><nav class="rg-crumbs" data-path aria-label="${t.crumbs}"></nav>
@@ -101,7 +104,7 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
       <button type="button" data-close class="secondary">${t.close}</button></footer>`;
   const $ = selector => d.querySelector(selector), query = $('input[type=search]');
   const notice = $('[data-notice]'), rows = $('.remote-entries'), more = $('[data-more]'), sourceList = $('[data-sources]');
-  let folder = '/', cursor = null, view = 0, timer, poll = 0, current = '', libraries = [], mode = '', siteState = null;
+  let folder = '/', cursor = null, view = 0, timer, poll = 0, current = '', libraries = [], mode = '', siteState = null, aggregate = null;
   const health = new Map(), seen = new Map();
   const reason = e => {
     const code = String(e?.message || e).match(/HOSTED_([A-Z]+)/)?.[1];
@@ -111,7 +114,12 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
   function setMode(next, protocol) {
     mode = next; d.dataset.mode = next;
     for (const pane of d.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== next;
-    $('.rg-side').hidden = !libraries.length; $('.rg-body').toggleAttribute('data-no-side', !libraries.length);
+    /* 聚合搜索 runs edge to edge: the connection column steps aside */
+    const side = !!libraries.length && next !== 'aggregate';
+    $('.rg-side').hidden = !side; $('.rg-body').toggleAttribute('data-no-side', !side);
+    for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.setAttribute('aria-pressed', String(next === 'aggregate'));
+    if (next === 'aggregate') { aggregate ??= mountAggregate($('[data-pane=aggregate]'), { api, locale, invoke, askConsent:() => siteState?.accepted || askConsent(),
+      onBack:() => setMode(libraries.length ? 'browse' : 'empty'), onDownload:aggregateStarted }); aggregate.focus(); }
     $('[data-show-sites]').hidden = !siteState?.sites.length; $('[data-show-sites]').setAttribute('aria-pressed', String(next === 'sites'));
     const pane = $('[data-pane=add]');
     pane.querySelector('form')?.remove();
@@ -373,8 +381,15 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     catch (e) { problem(e); }
   };
   $('[data-close]').onclick = () => d.close();
-  d.addEventListener('close',() => { clearTimeout(timer); ++view; ++poll; d.remove(); },{ once:true });
+  d.addEventListener('close',() => { clearTimeout(timer); ++view; ++poll; aggregate?.close(); d.remove(); },{ once:true });
   $('[data-show-sites]').onclick = () => setMode('sites');
+  for (const entry of d.querySelectorAll('[data-show-aggregate]')) entry.onclick = () => setMode('aggregate');
+  /* a 聚合搜索 result the site file index downloads: its connection may be new, the job shows here and in the download panel */
+  async function aggregateStarted() {
+    ({ libraries } = await call('list')); renderSources(); await updateJobs();
+    const { openDownloads } = await import('./downloads-panel.js');
+    await openDownloads({ api, locale, invoke, onOpenGame:onOpenGame && (id => { d.close(); onOpenGame(id); }) });
+  }
   document.body.append(d); d.showModal();
   /* 2026-12-12 (user screenshot): every pane used to be visible until the connection list came back, so a slow or failed list
      showed the guide, the add heading and the search box at once and the pane could not scroll */

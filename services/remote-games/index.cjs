@@ -9,8 +9,8 @@ const { archive, remotePath } = require('./paths.cjs');
 const { Sites } = require('./sites.cjs');
 
 class RemoteGames {
-  constructor(root, { crypt, onAdded, open = provider, openSite } = {}) {
-    this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map();
+  constructor(root, { crypt, onAdded, open = provider, openSite, searchgal } = {}) {
+    this.root = root; this.crypt = crypt; this.open = open; this.pages = new Map(); this.searchgal = searchgal;
     this.sites = new Sites(root, openSite ? { open:openSite } : {});
     this.downloads = new Downloads(root, (id, signal) => this.open(this.config(id), signal), onAdded, { siteOf:id => { const c = this.config(id); return c.protocol === 'smb' ? 'smb' : c.address || c.protocol; } });
   }
@@ -77,6 +77,7 @@ class RemoteGames {
         return operation==='save'?connections.save(this.root,config,this.crypt):{connected:true,protocol:config.protocol};
       }
       if (operation==='search') return await require('./search.cjs').search(this,request);
+      if (/^aggregate_(search|cancel|download)$/.test(operation)) return await require('./searchgal.cjs').handle(this,request);
       if (operation==='detail') return await require('./search.cjs').detail(this,libraryId,request.path);
       if (operation === 'browse') return await this.page(request);
       const config = operation==='remove'?connections.load(this.root,libraryId,this.crypt):this.config(libraryId);

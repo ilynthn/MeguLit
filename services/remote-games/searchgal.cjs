@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 聚合搜索 (2026-12-14, approved by the maintainer): one search across the Galgame sites SearchGal indexes, through its public
+   search service (Moe-Sakura/SearchGal, AGPL-3.0; none of its code is used, see THIRD-PARTY.md). Only the keyword is sent.
+   The address lives in searchgal.json, so an instance MeguLit runs itself can replace the public one.
+   The service answers one JSON object per line: {total}, then {progress, result?:{name, color, tags, items, error}} as each
+   site finishes, then {done}. This module owns reading that stream into per-site groups, and deciding which results the site
+   file index downloads directly (site-index.cjs resolve: a shinnku file page); the window only asks and draws. */
+const { randomUUID } = require('node:crypto');
+const connections = require('../remote-connections.cjs');
+const siteIndex = require('./site-index.cjs');
+const { archive } = require('./paths.cjs');
+const CONFIG = require('./searchgal.json');
+
+/* the README's tag table (标签说明) plus OnlinePlay, which its platform list uses; anything else is not shown */
+const TAGS = new Set(['NoReq','Login','LoginPay','LoginRep','SuDrive','NoSplDrive','SplDrive','MixDrive','BTmag','magic','OnlinePlay']);
+const LIMIT = { groups:100, items:60, line:1 << 20, wait:10000, idle:120000, total:120000, sessions:4 };
+
+function direct(href) {
+  try {
+    const { site, base } = siteIndex.resolve(href);
+    return base && archive(base.slice(base.lastIndexOf('/') + 1)) ? { site:site.id, host:site.hosts[0], path:'/' + base } : null;
+  } catch { return null; }
+}
+function group(result) {
+  if (!result || typeof result.name !== 'string' || !result.name.trim()) return null;
+  const items = (Array.isArray(result.items) ? result.items : []).flatMap(item => {
+    let url;
+    try { url = new URL(item?.url); } catch { return []; }
+    if (!['https:','http:'].includes(url.protocol) || url.username || url.password || typeof item.name !== 'string' || !item.name.trim()) return [];
+    return [{ name:item.name.trim().slice(0, 300), url:url.href, direct:!!direct(url.href) }];
+  }).slice(0, LIMIT.items);
+  const error = typeof result.error === 'string' && result.error.trim() ? result.error.trim().slice(0, 300) : null;
+  if (!items.length && !error) return null;
+  return { name:result.name.trim().slice(0, 80), tags:(Array.isArray(result.tags) ? result.tags : []).filter(tag => TAGS.has(tag)), items, error };
+}
+
+class Aggregate {
+  constructor({ address = CONFIG.address } = {}) { this.address = address; this.sessions = new Map(); }
+  host() { try { return new URL(this.address).host; } catch { return String(this.address); } }
+  start(query) {
+    const keyword = String(query || '').trim().slice(0, 100);
+    if (!keyword) throw connections.error('FORMAT');
+    for (const [id, s] of this.sessions) if (Date.now() - s.at > LIMIT.idle) this.cancel(id);
+    if (this.sessions.size >= LIMIT.sessions) this.cancel(this.sessions.keys().next().value);
+    const id = randomUUID();
+    const s = { groups:[], sent:0, total:null, completed:0, done:false, error:null, at:Date.now(), version:0, seen:0, wake:null, controller:new AbortController() };
+    this.sessions.set(id, s);
+    void this.read(s, keyword);
+    return id;
+  }
+  changed(s) { s.version++; s.wake?.(); }
+  async read(s, keyword) {
+    const timer = setTimeout(() => { s.error ??= { code:'TIMEOUT' }; s.controller.abort(); }, LIMIT.total);
+    try {
+      const base = this.address.replace(/\/?$/, '/');
+      const response = await connections.client({ address:base, auth:'none', protocol:'searchgal' }).stream(new URL('gal', base).href, {
+        method:'POST', payload:new URLSearchParams({ game:keyword }).toString(), credentials:false, signal:s.controller.signal,
+        headers:{ 'Content-Type':'application/x-www-form-urlencoded; charset=utf-8', Accept:'text/event-stream', 'User-Agent':'MeguLit (+https://github.com/ilynthn/MeguLit)' } });
+      if (!response.ok) { response.body.destroy(); s.error = { code:'STATUS', status:response.status }; return; }
+      let buffer = '', started = false;
+      const decoder = new TextDecoder();
+      const take = line => {
+        const text = line.trim().replace(/^data:\s?/, '');
+        if (!text) return;
+        let event;
+        try { event = JSON.parse(text); } catch { event = null; }
+        if (!event || typeof event !== 'object') { if (!started) throw connections.error('RESPONSE'); return; }
+        if (!started && !('total' in event)) throw connections.error('RESPONSE');
+        started = true;
+        if (Number.isSafeInteger(event.total)) s.total = event.total;
+        if (Number.isSafeInteger(event.progress?.completed)) s.completed = event.progress.completed;
+        const found = event.result && group(event.result);
+        if (found && s.groups.length < LIMIT.groups) s.groups.push(found);
+        if (event.done === true) s.done = true;
+        this.changed(s);
+      };
+      for await (const chunk of response.body) {
+        buffer += decoder.decode(chunk, { stream:true });
+        if (buffer.length > LIMIT.line) throw connections.error('RESPONSE');
+        const lines = buffer.split('\n'); buffer = lines.pop();
+        for (const line of lines) take(line);
+        if (s.done) break;
+      }
+      take(buffer + decoder.decode());
+      if (!started) throw connections.error('RESPONSE');
+      if (!s.done) s.error ??= { code:'INTERRUPTED' };
+    } catch (e) {
+      if (!s.error && !s.controller.signal.aborted) s.error = { code:/HOSTED_(RESPONSE|CERT)/.test(e?.message) ? e.message.slice(7) : s.version ? 'INTERRUPTED' : 'NETWORK' };
+    } finally {
+      clearTimeout(timer); s.controller.abort(); s.done = true; this.changed(s);
+    }
+  }
+  /* long poll: answers as soon as something new arrived (a site finished), or after LIMIT.wait with only the progress */
+  async next(id) {
+    const s = this.sessions.get(id);
+    if (!s || s.wake) throw connections.error('EXPIRED');
+    if (s.version === s.seen && !s.done) await new Promise(resolve => { const timer = setTimeout(resolve, LIMIT.wait); s.wake = () => { clearTimeout(timer); resolve(); }; });
+    s.wake = null; s.at = Date.now(); s.seen = s.version;
+    const groups = s.groups.slice(s.sent); s.sent = s.groups.length;
+    if (s.done) this.sessions.delete(id);
+    return { groups, total:s.total, completed:s.completed, done:s.done, error:s.error && { ...s.error, host:this.host() }, cursor:s.done ? null : id };
+  }
+  cancel(id) {
+    const s = this.sessions.get(id);
+    this.sessions.delete(id);
+    if (s) { s.controller.abort(); s.wake?.(); }
+    return { cancelled:!!s };
+  }
+}
+
+/* a direct result is downloaded through the site file index: the site's connection is reused (or added, as its 常用下载站 button
+   would) and the job joins the existing download queue */
+function download(service, href, locale) {
+  if (service.sites?.accepted() !== true) throw connections.error('CONSENT');
+  const target = direct(String(href || ''));
+  if (!target) throw connections.error('ADDRESS');
+  const same = ({ id }) => {
+    try { const { site, base } = siteIndex.resolve(connections.load(service.root, id, service.crypt).address); return site.id === target.site && !base; }
+    catch { return false; }
+  };
+  const libraryId = connections.list(service.root, ['site-index']).find(same)?.id ||
+    connections.save(service.root, { protocol:'site-index', address:'https://' + target.host + '/', name:target.host.replace(/^www\./, ''), auth:'none', locale }, service.crypt).id;
+  return { libraryId, job:service.downloads.start(libraryId, target.path, { install:true }) };
+}
+
+async function handle(service, request) {
+  const aggregate = service.aggregate ??= new Aggregate(service.searchgal);
+  const { operation } = request;
+  if (operation === 'aggregate_search') {
+    const cursor = request.cursor || aggregate.start(request.query);
+    return { ...(await aggregate.next(cursor)), project:CONFIG.project };
+  }
+  if (operation === 'aggregate_cancel') return aggregate.cancel(request.cursor);
+  if (operation === 'aggregate_download') return download(service, request.url, request.locale);
+  throw connections.error('FORMAT');
+}
+module.exports = { Aggregate, handle, download, direct, group, TAGS, CONFIG };
