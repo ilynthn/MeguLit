@@ -272,7 +272,7 @@ const ENGINES=[
 const READERS={
  'Unreal Engine':['ue-locres'],
  'A98SYS (Active Soft)':['a98sys'],'F&C (ADVWin32 / ADVWIN / AGSI)':['fc01'],'FW-EDITOR (Frontwing)':['fweditor'],
- GSD:['gsd'],'AZ System':['azsys'],Valkyria:['valkyria'],
+ GSD:['gsd'],'AZ System':['azsys'],Valkyria:['valkyria'],SakanaGL:['sakanagl'],
  'Light.vn':['lightvn'],Godot:['godot-dialogic'],"Adobe AIR / Flash":["air-was"],LiveMaker:["livemaker"],"BGI / Ethornell":["bgi"],
  "YU-RIS":["yuris"],
  "KiriKiri":["kirikiri-lang","kirikiri","kirikiri-cx","kirikiri-dump","kirikiri-ks"],
