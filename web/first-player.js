@@ -62,6 +62,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     if(value==='naninovel')value='Naninovel';
    }
    if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
+   if(key==='page.sideBacklog')return locale==='ja'?'補助テキストから履歴画面を検出して本文を隠す = '+(value?'オン':'オフ'):'Hide dialogue when a secondary text stream shows the backlog = '+(value?'On':'Off');
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
    if(key==='page.ocrNotice')key=locale==='ja'?'確認済みの起動時の注意事項':'Verified opening notice';
    if(key==='page.ocrNotice.anchors')key=locale==='ja'?'起動時の注意事項の OCR 照合語句':'Opening notice OCR anchors';

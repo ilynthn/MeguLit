@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-// BGI1 installs the Windows conversion hooks alongside its character hook.
-// Once the latter has the dialogue, conversions of history entries and font
-// names must not take over. Versions with only a conversion hook still need it.
+// Newer hooks also use the name BGI. Only the affected game's Seed opts in.
 module.exports={
  engine:'bgi',
- settings:{source:{scriptSemantics:true,keepStream:['^BGI$']}},
+ settings:{source:{scriptSemantics:true}},
  // Without glyph boxes, only a page made of distinct, already displayed
  // sentences is evidence. A single line drawn twice is common during play.
  backlogPage(dialogue,side,recent,glued,minLength){

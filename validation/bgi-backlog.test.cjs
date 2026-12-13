@@ -9,7 +9,50 @@ const {HookNative} = require('../core/hook-native.cjs');
 const {profileFor} = require('../core/profiles/index.cjs');
 const {replay} = require('./helpers/hook-replay.cjs');
 
-const profile = profileFor({engine:'bgi'});
+const retail = {engine:'bgi',exeSha256:require('../The Seed/bgi/aiyoku-no-eustia/game.json').builds[0]};
+const profile = profileFor(retail);
+test('a newer BGI stream with the same name can still switch and does not hide on a side page', () => {
+ const newer = profileFor({engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json').builds[0]});
+ const host = new HookNative({},()=>{}), requests = [];
+ host.profile = newer;
+ host.process = {};
+ host.trace = () => {};
+ host.send = m => requests.push(m.id);
+ host.state.hookThreads = [{id:'story',name:'BGI',selected:true},{id:'next',name:'EmbedBGI'}];
+ host.select('next');
+ assert.deepEqual(requests,['next']);
+ const lines = ['遠くに街が見える。','夜が明けてきた。'];
+ const messages = [...lines.map(text=>({type:'hookSource',sourceName:'BGI',text})),
+  {type:'hookAuxText',sourceName:'WideCharToMultiByte',text:lines.join('')}];
+ const {events} = replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile:newer,name:'BGI.exe'});
+ assert.deepEqual(events.filter(e=>e.type==='hookDialog'),[]);
+});
+
+test('a game can opt out of the BGI side-stream backlog rule without changing the dialogue stream', () => {
+ const off = profileFor({...retail,user:{page:{sideBacklog:false}}});
+ const lines = ['遠くに街が見える。','夜が明けてきた。'];
+ const messages = [...lines.map(text=>({type:'hookSource',sourceName:'BGI',text})),
+  {type:'hookAuxText',sourceName:'WideCharToMultiByte',text:lines.join('')}];
+ const {events} = replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile:off,name:'BGI.exe'});
+ assert.deepEqual(events.filter(e=>e.type==='hookDialog'),[]);
+ assert.deepEqual(events.filter(e=>e.hookSource).map(e=>e.hookSource),lines);
+ assert.equal(profileFor({}).page.sideBacklog,false);
+ assert.equal(profile.page.sideBacklog,true);
+ assert.equal(off.page.sideBacklog,false);
+ assert.deepEqual(off.source.keepStream,profile.source.keepStream);
+});
+
+test('a redraw with an inline speaker restores the same body without publishing it twice', () => {
+ const first = '空が明るくなった。', body = '「やがて夜が明けた。」';
+ const story = text => ({type:'hookSource',sourceName:'BGI',text});
+ const spoken = '【太郎】'+body;
+ const messages = [story(first),story(spoken),
+  {type:'hookAuxText',sourceName:'WideCharToMultiByte',text:first+body},story(spoken)];
+ const {events} = replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile,name:'BGI.exe'});
+ assert.deepEqual(events.filter(e=>e.type==='hookDialog').map(e=>e.visible),[false,true]);
+ assert.deepEqual(events.filter(e=>e.hookSource).map(e=>e.hookSource),[first,body]);
+});
+
 test('a page of old BGI lines hides the reader until the current dialogue is drawn again', () => {
  const lines = ['遠くに街が見える。','《特別被災地区》──','通称《牢獄》。'];
  const story = text => ({type:'hookSource',sourceName:'BGI',text});

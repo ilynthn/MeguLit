@@ -818,8 +818,8 @@ class HookNative{
     game holds it (several lines, the current line among them: TMP set_text of the whole page) is that evidence: the game pages,
     and a page that holds the current line but no longer the one before it was turned before this line. Any engine. */
  auxPage(m){try{
-  if(!this.pastScreen&&!this.skipKey&&!this.calibrating&&this.profile?.engine==='bgi'&&
-     Profiles.loadEngine('bgi').backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE)){
+  if(!this.pastScreen&&!this.skipKey&&!this.calibrating&&this.profile?.page?.sideBacklog===true&&
+     Profiles.loadEngine(this.profile.engine)?.backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE)){
    this.pastScreen={resumeSource:this.dialogueHook,hidden:true};
    this.clearChoices('game screen of past lines');
    this.emit({type:'hookDialog',engine:'pastlines',visible:false});
@@ -1091,8 +1091,6 @@ class HookNative{
      The hook gets this text already as UTF-16 (the game converted it with the system code page), so the hook's own code page
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
   if(m.sourceName&&m.origin!=='history')this.dialogueHook=String(m.sourceName);
-  // Closing the log can redraw the same sentence. Restore it before duplicate suppression.
-  if(m.sourceName&&m.sourceName===this.pastScreen?.resumeSource&&m.origin!=='history')this.pastScreenAux(m.text);
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
   const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
   if(!semanticBody&&typeof m.text==='string'){const stream=name||m.sourceCode||m.sourceName||'';const fixed=(this.codepage||(this.codepage=new (require('./text-sanity.cjs').StreamCodepage)())).fix(stream,m.text);if(fixed.locked)this.trace('stream locked as '+fixed.pair+' '+JSON.stringify(String(stream).slice(0,60)));if(fixed.unreadable){this.trace('source dropped unreadable ('+this.codepage.mode(stream)+') '+JSON.stringify(m.text.slice(0,20)));return;}if(fixed.repaired){this.trace('source repaired '+fixed.pair+' '+JSON.stringify(fixed.text.slice(0,20)));m={...m,text:fixed.text};}}
@@ -1786,6 +1784,11 @@ class HookNative{
   /* last guard before the reader: every path (native line, merged batch, skip burst) draws a sentence once and no stage note */
   /* 2026-11-19 names glued while skipping (謎の男謎の男…美亜美亜) are the last name */{const nm=LineOnce.nameStack(text);if(nm){this.speaker={text:nm,at:this.now()};this.noteSpeaker(nm);this.trace('name stack kept last name '+JSON.stringify(nm));return;}}
   {const bare=LineOnce.stripStageNotes(text,this.captionOptions());if(bare!==text){if(!bare.trim()){this.trace('drop stage note '+JSON.stringify(String(text).slice(0,40)));return;}text=bare;}const once=LineOnce.collapse(text);if(once.collapsed){this.trace('emit repeat collapsed chars='+text.length+'->'+once.text.length);text=once.text;}}
+  }
+  // The log may close by redrawing the same line. Compare the displayed body
+  // before PageText.take drops the redraw, keeping the original for pagination.
+  if(authority?.sourceName&&authority.sourceName===this.pastScreen?.resumeSource&&origin!=='history'){
+   this.pastScreenAux(row?text:splitSpeaker(text,this.knownSpeakers).text);
   }
   /* 2026-11-20 core/page-text.cjs: the page drawn again is nothing new; the page plus a new part is the new part */
   if(origin!=='ocr'&&require('./saya-page-ocr.cjs').legacyExe(this.target?.name)){
