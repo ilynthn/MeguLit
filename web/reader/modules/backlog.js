@@ -48,7 +48,7 @@
   const speaker=script?live.name:text===b.hookSourceText&&!split(text).name&&typeof b.hookSpeaker==='string'?b.hookSpeaker:'';
   if(last&&norm(last.src)===norm(text)&&(!script||last.scriptReading&&(last.name||'')===speaker))return;
   // A legacy comma-ended fragment can grow. Distinct script instructions stay separate.
-  if(last&&!script&&!last.scriptReading&&/[、，,]$/.test(last.src.trim())&&norm(text).startsWith(norm(last.src))){
+  if(last&&!script&&!last.scriptReading&&/[、，,]$/.test(String(last.src).trim())&&norm(text).startsWith(norm(last.src))){
    last.src=text;last.tr='';last.at=Date.now();persist();refreshLog();return;
   }
   entries.push({src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})});
