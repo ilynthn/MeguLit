@@ -59,8 +59,7 @@ function coldCandidates(env=process.env,root=''){
 }
 function find(configured,env=process.env,exists=file=>{try{return fs.statSync(file).isFile();}catch{return false;}},root=''){
  if(process.platform==='darwin')return require('./macos/anki.cjs').findApp(configured,env);
- for(const file of candidates(configured,env))if(exists(file))return file;
- if(coldHit&&exists(coldHit))return coldHit;
+ const known=knownPlace(configured,env,exists);if(known)return known;
  const local=root?ankiFolder(root).toLowerCase():'';
  for(const file of coldCandidates(env,root))if(exists(file)){
   // A manually placed copy belongs to this root and should not be cached across relocations.
@@ -68,6 +67,24 @@ function find(configured,env=process.env,exists=file=>{try{return fs.statSync(fi
   return file;
  }
  return '';
+}
+// Anki where it usually is: the configured path, the default folders, or where the last registry or shortcut look found it.
+function knownPlace(configured,env=process.env,exists=file=>{try{return fs.statSync(file).isFile();}catch{return false;}}){
+ for(const file of candidates(configured,env))if(exists(file))return file;
+ return coldHit&&exists(coldHit)?coldHit:'';
+}
+/* 2026-12-13 find without holding the thread (Anki auto start and 重新连接 run on the service thread): when Anki is not where it
+   usually is, find reads the registry and Start menu shortcuts through reg.exe and PowerShell, about 4 s on a desk PC; that look
+   runs in a worker thread, and the place it finds is kept here as find keeps it */
+function locate(configured,env=process.env,root=''){
+ if(process.platform==='darwin')return Promise.resolve(find(configured,env,undefined,root));
+ const known=knownPlace(configured,env);if(known)return Promise.resolve(known);
+ return new Promise(resolve=>{
+  const {Worker}=require('node:worker_threads');
+  const worker=new Worker("const {parentPort,workerData:w}=require('node:worker_threads'),m=require(w.module);const file=m.find(w.configured,w.env,undefined,w.root);parentPort.postMessage({file,cold:m.knownPlace('',{})});",{eval:true,workerData:{module:__filename,configured,env:{...env},root}});
+  worker.once('message',({file,cold})=>{if(cold)coldHit=cold;resolve(file||'');worker.terminate();});
+  worker.once('error',()=>resolve(''));worker.once('exit',()=>resolve(''));
+ });
 }
 // AnkiConnect is an Anki add-on (code 2055492159). Without it MeguLit cannot add cards even when Anki is open.
 function addonEntryExists(dir){try{return fs.statSync(path.join(dir,'__init__.py')).isFile();}catch{return false;}}
@@ -202,7 +219,7 @@ function windows(mode){
 class AnkiProcess{
  constructor({root='',config,log=()=>{},anki=new Anki(),windowControl=windows,portOwners=listeners,killer=kill,running=ankiRunning,ankiPids=ankiProcesses,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),spawner=spawn,watcher=null,now=Date.now}={}){this.portOwners=portOwners;this.killer=killer;this.running=running;this.ankiPids=ankiPids;this.wait=wait;this.windows=windowControl;this.spawner=spawner;this.watcherFactory=watcher;this.now=now;this.root=root;this.config=config;this.log=log;this.anki=anki;this.started=false;this.hidden=false;this.starting=null;this.startGen=0;}
  async online(){try{await this.anki.call(this.config(),'version');return true;}catch{return false;}}
- find(){return find(this.config().ankiPath,process.env,undefined,this.root);}
+ find(){return locate(this.config().ankiPath,process.env,this.root);}
  stopWatch(){this.watcher?.kill?.();this.watcher=null;}
  async start({source='launch'}={}){
   // A service start is always hidden, including callers with pre-existing preferences.
@@ -217,8 +234,8 @@ class AnkiProcess{
     if(this.started&&this.hidden)await this.hideOwned();
     return {running:true,started:false};
    }
-   const alreadyRunning=!!this.running();
-   const exe=alreadyRunning?'':this.find();
+   const alreadyRunning=!!await this.running();
+   const exe=alreadyRunning?'':await this.find();
    if(!alreadyRunning&&!exe)throw Error('ANKI_EXECUTABLE_MISSING');
    if(!alreadyRunning){
     hideStarted=true;this.hidden=true;
@@ -263,13 +280,13 @@ class AnkiProcess{
   for(const p of others)if(this.killer(p.pid)){killed.push(p.name||String(p.pid));this.log('[MeguLit] closed '+(p.name||p.pid)+' (pid '+p.pid+') holding AnkiConnect port '+port);}
   if(killed.length){for(let i=0;i<8;i++){await this.wait(500);if(await this.online())return {running:true,repaired:true,killed};}}
   // Cold start: a running Anki whose AnkiConnect failed to bind (or hangs) is closed the normal way first.
-  const anki=(await this.portOwners(port)).some(isAnki)||this.running();
+  const anki=(await this.portOwners(port)).some(isAnki)||await this.running();
   if(anki&&!this.started)throw Error('ANKI_CLOSE_REQUIRED');
   this.startGen++;this.starting=null;
   if(anki){
    await this.windows('close');
-   for(let i=0;i<30&&this.running();i++)await this.wait(500);
-   if(this.running()){
+   for(let i=0;i<30&&await this.running();i++)await this.wait(500);
+   if(await this.running()){
     await this.show();
     this.log('[MeguLit] Anki did not close for a cold restart; shown for user');
     throw Error('ANKI_CLOSE_REQUIRED');
@@ -288,8 +305,8 @@ class AnkiProcess{
     say exactly why when it does not come: no Anki, no AnkiConnect, its port held by another program, or a timeout */
  async reconnect({timeout=10000,installed=ankiConnectInstalled}={}){
   if(await this.online())return {connected:true,started:false};
-  const deadline=this.now()+timeout,running=!!this.running();
-  if(!running&&!this.find())throw Error('ANKI_EXECUTABLE_MISSING');
+  const deadline=this.now()+timeout,running=!!await this.running();
+  if(!running&&!await this.find())throw Error('ANKI_EXECUTABLE_MISSING');
   if(installed()===false)throw Error('ANKI_CONNECT_MISSING');
   const port=portOf(this.config().ankiUrl),owners=await Promise.resolve(this.portOwners(port)).catch(()=>[]);
   if((owners||[]).some(p=>p.pid!==process.pid&&!isAnki(p)))throw Error('ANKI_PORT_TAKEN');
@@ -339,9 +356,9 @@ class AnkiProcess{
    if(!close){if(this.hidden||owned&&this.config().ankiHidden)await this.show();else this.stopWatch();return {closed:false};}
    const quiet=this.hidden||this.config().ankiHidden;const sent=await this.windows('close');
    const deadline=this.now()+4500;
-   for(let i=0;i<40&&this.now()<deadline&&(await this.online()||this.running());i++){if(quiet&&this.hidden&&!this.watcher)await this.windows('hideall');await this.wait(400);}
+   for(let i=0;i<40&&this.now()<deadline&&(await this.online()||await this.running());i++){if(quiet&&this.hidden&&!this.watcher)await this.windows('hideall');await this.wait(400);}
    this.hidden=false;
-   if(await this.online()||this.running()){await this.show();this.log('[MeguLit] Anki did not close; shown again');return {closed:false};}
+   if(await this.online()||await this.running()){await this.show();this.log('[MeguLit] Anki did not close; shown again');return {closed:false};}
    this.log('[MeguLit] closed Anki started by MeguLit (windows='+sent+')');return {closed:true};
   }catch(error){this.log('[MeguLit] Anki close failed '+error.message);try{await this.show();}catch{this.stopWatch();}return {closed:false};}
   finally{this.stopWatch();}
@@ -352,9 +369,13 @@ class AnkiProcess{
 // Anki's add-on folder under its AnkiWeb code. Anki must be closed so it does not overwrite the folder; an existing
 // install is never replaced.
 const ANKICONNECT_CODE='2055492159';
-function ankiRunning(){if(ankiProcesses().length)return true;try{return /^"?(anki|ankiw)\.exe"?,/im.test(require('node:child_process').execFileSync('tasklist',['/fo','csv','/nh'],{encoding:'utf8',windowsHide:true,timeout:5000}));}catch{return false;}}
+/* 2026-12-13 (CI: a ui_state waited 10 s while the library scanned) asked without holding the thread: Anki auto start runs this
+   on the service thread 1.5 s after the service starts, and the PowerShell and tasklist it runs took 10 s and more on a busy PC,
+   while every page request (a settings save, the 游戏内面板 preview) waited behind it. */
+const output=(file,args,timeout)=>new Promise(resolve=>execFile(file,args,{encoding:'utf8',windowsHide:true,timeout},(error,stdout)=>resolve(error?'':String(stdout||''))));
+async function ankiRunning(){if((await ankiProcesses()).length)return true;return /^"?(anki|ankiw)\.exe"?,/im.test(await output('tasklist',['/fo','csv','/nh'],5000));}
 // Anki 25.x runs as pythonw.exe from its own venv, which tasklist names only "pythonw.exe"; find those by path.
-function ankiProcesses(){try{const out=require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Get-Process -ErrorAction SilentlyContinue|Where-Object{$_.Path -and ($_.ProcessName -match '^ankiw?$' -or $_.Path -match 'AnkiProgramFiles')}|ForEach-Object{$_.Id}"],{encoding:'utf8',windowsHide:true,timeout:15000});return out.split(/\r?\n/).map(Number).filter(n=>n>4);}catch{return [];}}
+async function ankiProcesses(){const out=await output('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Get-Process -ErrorAction SilentlyContinue|Where-Object{$_.Path -and ($_.ProcessName -match '^ankiw?$' -or $_.Path -match 'AnkiProgramFiles')}|ForEach-Object{$_.Id}"],15000);return out.split(/\r?\n/).map(Number).filter(n=>n>4);}
 // locate: the Anki program MeguLit can find (the configured path first). Without Anki2 that tells "never started"
 // from "not installed", which needs a different hint.
 /* fresh: Anki was just installed and has not started yet (one-click install): the add-on goes in before its first start,
@@ -364,8 +385,8 @@ async function installAnkiConnect(env=process.env,{locate=()=>find('',env),fresh
  if(!env.APPDATA)throw Error('ANKI_ADDON_FOLDER_MISSING');
  const base=path.join(env.APPDATA,'Anki2','addons21'),target=path.join(base,ANKICONNECT_CODE);
  if(ankiConnectInstalled(env))return {installed:true,already:true};
- if(!fs.existsSync(path.join(env.APPDATA,'Anki2'))){if(!locate())throw Error('ANKI_NOT_INSTALLED');if(!fresh)throw Error('ANKI_NEVER_STARTED');}
- if(running())throw Error('ANKI_RUNNING');
+ if(!fs.existsSync(path.join(env.APPDATA,'Anki2'))){if(!await locate())throw Error('ANKI_NOT_INSTALLED');if(!fresh)throw Error('ANKI_NEVER_STARTED');}
+ if(await running())throw Error('ANKI_RUNNING');
  let response,bytes;
  try{
   response=await fetcher('https://ankiweb.net/shared/download/'+ANKICONNECT_CODE+'?v=2.1&p=250900',{redirect:'follow',signal:AbortSignal.timeout(60000),headers:{'User-Agent':'MeguLit'}});
@@ -383,7 +404,7 @@ async function installAnkiConnect(env=process.env,{locate=()=>find('',env),fresh
   staging=fs.mkdtempSync(path.join(base,'.megulit-addon-'));
   fs.cpSync(out,staging,{recursive:true,force:true});
   if(ankiConnectInstalled(env))return {installed:true,already:true};
-  if(running())throw Error('ANKI_RUNNING');
+  if(await running())throw Error('ANKI_RUNNING');
   const existing=fs.lstatSync(target,{throwIfNoEntry:false});
   if(existing){
    if(addonEntryExists(target))return {installed:true,already:true};
@@ -400,4 +421,4 @@ async function installAnkiConnect(env=process.env,{locate=()=>find('',env),fresh
   return {installed:true,path:target};
  }finally{fs.rmSync(work,{recursive:true,force:true});if(staging)fs.rmSync(staging,{recursive:true,force:true});}
 }
-module.exports={AnkiProcess,find,candidates,ankiFolder,coldCandidates,shortcutTarget,ankiConnectInstalled,installAnkiConnect,ankiRunning,windows,listeners,isAnki,portOf};
+module.exports={AnkiProcess,find,knownPlace,locate,candidates,ankiFolder,coldCandidates,shortcutTarget,ankiConnectInstalled,installAnkiConnect,ankiRunning,windows,listeners,isAnki,portOf};
