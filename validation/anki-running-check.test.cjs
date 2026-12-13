@@ -43,3 +43,34 @@ test('a page request is answered while MeguLit looks for an Anki outside its usu
   assert.deepEqual(order,['page request answered','Anki look done'],`${name}: the page request waited for the look for Anki`);
  }
 });
+
+/* review of #2234: the asks take seconds now that they do not hold the thread, and a start used to look at its turn only before
+   them. MeguLit closed a few seconds after it opened (stop) still started a hidden Anki that stayed open; 重新连接 Anki (repair)
+   while the start-up start was asking started two. A start whose turn was taken meanwhile now starts nothing. */
+test('closing MeguLit or reconnecting while the start-up start is still looking for Anki starts at most one Anki, and none after closing',async()=>{
+ const rig=()=>{
+  const looks=[],spawned=[];
+  const p=runner({running:async()=>false,anki:{call:async()=>{if(!spawned.length)throw Error('ANKI_OFFLINE');return 6;}},watcher:()=>({kill(){}}),
+   spawner:exe=>{spawned.push(exe);return {pid:4321,once(event,fn){if(event==='spawn')queueMicrotask(fn);},unref(){}};}});
+  /* the look for Anki answers when the test says so */
+  p.find=()=>new Promise(resolve=>looks.push(resolve));
+  const found=()=>{for(const answer of looks.splice(0))answer('C:\\Anki\\anki.exe');};
+  const looking=async count=>{while(looks.length<count)await new Promise(r=>setImmediate(r));};
+  return {p,spawned,found,looking};
+ };
+
+ /* closed while the start-up start is looking */
+ {const {p,spawned,found,looking}=rig();
+  const startup=p.auto();await looking(1);
+  await p.stop();found();
+  const result=await startup;
+  assert.deepEqual(spawned,[],`closing MeguLit left no Anki started (${JSON.stringify(result)})`);}
+
+ /* 重新连接 while the start-up start is looking: one Anki, the reconnect's */
+ {const {p,spawned,found,looking}=rig();
+  const startup=p.auto();await looking(1);
+  const repair=p.repair();await looking(2);found();
+  const [first,second]=await Promise.all([startup,repair]);
+  assert.equal(spawned.length,1,`one Anki started, not ${spawned.length} (${JSON.stringify([first,second])})`);
+  assert.equal(second.running,true,'the reconnect connected');}
+});

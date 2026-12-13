@@ -253,6 +253,8 @@ class AnkiProcess{
    }
    const alreadyRunning=!!await this.running();
    const exe=alreadyRunning?'':await this.find();
+   /* both asks above take seconds: a stop() or repair() made meanwhile has taken over, and this start must not start Anki too */
+   if(gen!==this.startGen)throw Error('ANKI_OFFLINE');
    if(!alreadyRunning&&!exe)throw Error('ANKI_EXECUTABLE_MISSING');
    if(!alreadyRunning){
     hideStarted=true;this.hidden=true;
