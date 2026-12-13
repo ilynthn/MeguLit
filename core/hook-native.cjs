@@ -829,7 +829,7 @@ class HookNative{
     and a page that holds the current line but no longer the one before it was turned before this line. Any engine. */
  auxPage(m){try{
   if(!this.pastScreen&&!this.skipKey&&!this.calibrating&&this.profile?.page?.sideBacklog===true&&
-     Profiles.loadEngine(this.profile.engine)?.backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE)){
+     Profiles.loadEngine(this.profile.engine)?.backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE,this.state.hookThreads)){
    this.pastScreen={resumeSource:this.dialogueHook,hidden:true};
    this.clearChoices('game screen of past lines');
    this.emit({type:'hookDialog',engine:'pastlines',visible:false});

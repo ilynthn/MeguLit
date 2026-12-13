@@ -17,6 +17,7 @@ function replay(file,{name='game.exe',profile=null,model=null}={}){
  try{
   for(const {t,m} of rows){runUntil(t);
    if(m.type==='hookSource')h.sourcePage(m,name);
+   else if(m.type==='hookThreads')h.state.hookThreads=m.hookThreads;
    else if(m.type==='hookAuxText')h.auxText(m);
    else if(m.type==='hookPageText')h.auxPage(m);
    else if(m.type==='hookName'){const n=String(m.text||'').trim();if(n)h.speaker={text:n,at:now};}
