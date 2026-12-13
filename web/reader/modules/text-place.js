@@ -250,7 +250,8 @@
       const rb = rowRect(), top = Math.max(0, cy0);
       if (rb.height > 0 && rb.bottom > bottom && bottom > top) {
         const jp = sentence.getBoundingClientRect(), gap = Math.max(4, tr.height * .2);
-        const upperEdge = Math.min(bottom, jp.top - gap), lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
+        const upperEdge = b.translationUpperEdge(Math.min(bottom, jp.top - gap), rb, gap);
+        const lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
         const aboveRoom = Math.floor(upperEdge - top), belowRoom = Math.floor(bottom - lowerEdge);
         /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off
            the translation keeps the user's size under its Japanese and scrolls there wherever one row fits inside the game; only
@@ -381,6 +382,14 @@
     const x = client.left + (client.width - ref[0] * scale) / 2, y = client.top + (client.height - ref[1] * scale) / 2;
     return {left:x + region.x * scale, top:y + region.y * scale,
       right:x + (region.x + region.w) * scale, bottom:y + (region.y + region.h) * scale, scale};
+  };
+  // The game's name may already have advanced while the previous translation is still visible.
+  // Anchored and fixed dialogue use the same reserved area for an above-line translation.
+  b.translationUpperEdge = (edge, row, gap) => {
+    const area = window.MeguLitProfile?.get?.('placement.speakerArea');
+    const plate = area && b.gameReferenceRect(area);
+    return plate && row.left < plate.right && row.right > plate.left &&
+      edge > plate.top - gap && edge - row.height < plate.bottom + gap ? plate.top - gap : edge;
   };
   function placeBand(win, sentence, region, text) {
     const client = b.gameArea?.(), rect = b.gameReferenceRect(region, client);

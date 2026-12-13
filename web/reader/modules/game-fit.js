@@ -175,11 +175,8 @@
        const row=parseFloat(w.getComputedStyle(cn).lineHeight)||base*min;
        if(below>=row)cap=below;
        else {
-        let upperEdge=Math.min(limit,win.querySelector('.sentence-text').getBoundingClientRect().top-MARGIN);
-        // The game's name may already have advanced while the previous translation is still visible.
-        const plate=b.gameReferenceRect?.(w.MeguLitProfile?.get?.('placement.speakerArea'));
-        if(plate&&full.left<plate.right&&full.right>plate.left&&upperEdge>plate.top-MARGIN&&upperEdge-full.height<plate.bottom+MARGIN)
-         upperEdge=plate.top-MARGIN;
+        const edge=Math.min(limit,win.querySelector('.sentence-text').getBoundingClientRect().top-MARGIN);
+        const upperEdge=b.translationUpperEdge?.(edge,full,MARGIN)??edge;
         const above=Math.max(0,Math.floor(upperEdge-Math.max(0,client.top)-MARGIN));
         /* (with 译文超出窗口边缘自动缩小 off the translation keeps the user's size and, where one row fits under its Japanese, scrolls
            there: the branch above. Where not even one row fits inside the game it goes above, never out of the window) */
