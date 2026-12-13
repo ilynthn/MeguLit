@@ -115,7 +115,10 @@ function libraryGames(db, root, known = null) {
 /* 2026-12-13 (CI #2244: reader_status took 2.1 s as a 576-game scan finished) every game's work is judged on the disk (Seed
    profiles, steam_appid.txt, the program's own stats), and autoGroup did it for the whole library in one synchronous pass, after
    each scan and after each game's VNDB details: page requests waited behind it. The same judgement, a slice of games at a time,
-   the service free between slices; group() then uses these and judges only rows that changed since. */
+   the service free between slices; group() then uses these and judges only rows that changed since. A change made only on the
+   disk while the slices run (a steam_appid.txt, a Seed profile update) leaves the row and its key as they were, so that game keeps
+   the work judged before it; the next autoGroup judges it again and puts it right. Equal to the single pass otherwise:
+   validation/series-sliced-works.test.cjs. */
 async function workIds(db, root, { slice = 12 } = {}) {
   const { setImmediate: nextTurn } = require('node:timers/promises');
   const workId = require('./game-metadata.cjs').workId;
