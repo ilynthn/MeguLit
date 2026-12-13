@@ -817,7 +817,15 @@ class HookNative{
     page rules (core/page-text.cjs) never knew it was a page game. Another stream of the same game that carries the text box as the
     game holds it (several lines, the current line among them: TMP set_text of the whole page) is that evidence: the game pages,
     and a page that holds the current line but no longer the one before it was turned before this line. Any engine. */
- auxPage(m){try{const P=this.pageText;if(this.higurashiSourceActive()||this.calibrating||!P||typeof m?.text!=='string'||!m.text.includes(String.fromCharCode(10)))return;
+ auxPage(m){try{
+  if(!this.pastScreen&&!this.skipKey&&!this.calibrating&&this.profile?.engine==='bgi'&&
+     Profiles.loadEngine('bgi').backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE)){
+   this.pastScreen={resumeSource:this.dialogueHook,hidden:true};
+   this.clearChoices('game screen of past lines');
+   this.emit({type:'hookDialog',engine:'pastlines',visible:false});
+   return;
+  }
+  const P=this.pageText;if(this.higurashiSourceActive()||this.calibrating||!P||typeof m?.text!=='string'||!m.text.includes(String.fromCharCode(10)))return;
   const raw=m.text.replace(/<[^>]*>/g,''),k=HookNative.flat(raw),R=this.hookRecent||[],cur=R.length?R[R.length-1].key:'';if(cur.length<2||!k.includes(cur))return;
   const prev=R.length>=2?R[R.length-2].key:'';
   /* One wrapped sentence (TextRender during calibration) is still ADV. Start a page only when the other stream
@@ -1083,6 +1091,8 @@ class HookNative{
      The hook gets this text already as UTF-16 (the game converted it with the system code page), so the hook's own code page
      setting cannot help: each stream is judged by its text and locked once it is clearly one or the other. */
   if(m.sourceName&&m.origin!=='history')this.dialogueHook=String(m.sourceName);
+  // Closing the log can redraw the same sentence. Restore it before duplicate suppression.
+  if(m.sourceName&&m.sourceName===this.pastScreen?.resumeSource&&m.origin!=='history')this.pastScreenAux(m.text);
   if(m.sourceName==='PyUnicode_Format'){m=RenpyAdvSource.source(this,m,name);if(!m)return;}
   const semanticBody=this.scriptSync && require('./script-line-sync.cjs').isBody(this.scriptSync.find(m.text)?.row);
   if(!semanticBody&&typeof m.text==='string'){const stream=name||m.sourceCode||m.sourceName||'';const fixed=(this.codepage||(this.codepage=new (require('./text-sanity.cjs').StreamCodepage)())).fix(stream,m.text);if(fixed.locked)this.trace('stream locked as '+fixed.pair+' '+JSON.stringify(String(stream).slice(0,60)));if(fixed.unreadable){this.trace('source dropped unreadable ('+this.codepage.mode(stream)+') '+JSON.stringify(m.text.slice(0,20)));return;}if(fixed.repaired){this.trace('source repaired '+fixed.pair+' '+JSON.stringify(fixed.text.slice(0,20)));m={...m,text:fixed.text};}}
