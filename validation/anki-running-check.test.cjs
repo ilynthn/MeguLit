@@ -31,8 +31,10 @@ test('a page request is answered while MeguLit checks whether Anki runs',{skip:p
 });
 
 test('a page request is answered while MeguLit looks for an Anki outside its usual folders',{skip:process.platform!=='win32'&&'the look is the Windows one',timeout:120000},async t=>{
- /* the usual folders are empty, so the look goes on to the registry and the Start menu (read only) */
- const empty=fs.mkdtempSync(path.join(os.tmpdir(),'megu-anki-none-')),keys=['LOCALAPPDATA','ProgramFiles','ProgramFiles(x86)','ProgramW6432'],saved=keys.map(k=>process.env[k]);
+ /* every folder the look reads is an empty one of the test's own (review of #2234: no real user folder is read): the usual
+    folders (LOCALAPPDATA, Program Files), the Start menu (APPDATA, ProgramData) and Scoop (USERPROFILE). WINDIR stays, so the
+    look asks the registry through reg.exe (read only): that ask is the slow part a page request must not wait for */
+ const empty=fs.mkdtempSync(path.join(os.tmpdir(),'megu-anki-none-')),keys=['LOCALAPPDATA','ProgramFiles','ProgramFiles(x86)','ProgramW6432','APPDATA','ProgramData','USERPROFILE'],saved=keys.map(k=>process.env[k]);
  for(const k of keys)process.env[k]=empty;
  t.after(()=>{keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i];});fs.rmSync(empty,{recursive:true,force:true});});
  for(const [name,check] of checks){
