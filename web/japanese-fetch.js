@@ -12,7 +12,7 @@ const WORDS = {
       PAZ_CHINESE_ONLY:'这个发行版只带中文剧本，切换语言拿不到日文。', PAZ_ENGLISH_ONLY:'这个发行版只带英文剧本，切换语言拿不到日文。', PAZ_NO_JAPANESE:'这个发行版的封包里没有日文剧本。', WAD_NO_JAPANESE:'这个发行版只带中文剧本，切换语言拿不到日文。',
       fallback:'MeguLit 可以帮你找这部作品的日文数据，下载、校验后先备份再换上，随时能还原。' },
     title:'换成日文：自动获取日文数据', steps:['找','选','下载与校验','预览','备份并部署','结果'],
-    finding:'正在找日文数据…', source:{ local:'本机附近的目录和备份', catalog:'MeguLit 资源清单', agent:'你设置的获取工具', steam:'Steam 语言包', remote:name => `网盘 / NAS：${name}` },
+    finding:'正在找日文数据…', source:{ local:'本机附近的目录和备份', catalog:'MeguLit 资源清单', agent:'你设置的获取工具', steam:'Steam 语言包', sites:'常用下载站的生肉（第三方网站）', remote:name => `网盘 / NAS：${name}` },
     srcState:{ pending:'查找中', found:n => `找到 ${n} 个`, none:'没有找到', failed:'没能查' }, steamHint:'这是 Steam 的多语言版：在 Steam 里把游戏语言切成日文就行。', steamGo:'在 Steam 里切换',
     pick:'选一个来源', trust:{ high:'可信', unverified:'待校验' }, go:'下载并部署', back:'上一步', cancel:'取消', close:'关闭',
     verifyNote:'下载完会自动校验：文件哈希、解压安全检查，以及解出的剧本里确实是日文、和你的游戏是同一个发行版。不通过就不会部署。',
@@ -28,7 +28,7 @@ const WORDS = {
       PAZ_CHINESE_ONLY:'This release only ships the Chinese script; switching languages will not bring Japanese.', PAZ_ENGLISH_ONLY:'This release only ships the English script; switching languages will not bring Japanese.', PAZ_NO_JAPANESE:'This release’s archives have no Japanese script.', WAD_NO_JAPANESE:'This release only ships the Chinese script; switching languages will not bring Japanese.',
       fallback:'MeguLit can look for this work’s Japanese data, download and check it, back up your files and swap it in. You can undo any time.' },
     title:'Switch to Japanese: get the Japanese data', steps:['Find','Choose','Download & check','Preview','Back up & install','Result'],
-    finding:'Looking for Japanese data…', source:{ local:'Folders and backups on this PC', catalog:'MeguLit resource list', agent:'Your fetch tool', steam:'Steam language pack', remote:name => `Storage: ${name}` },
+    finding:'Looking for Japanese data…', source:{ local:'Folders and backups on this PC', catalog:'MeguLit resource list', agent:'Your fetch tool', steam:'Steam language pack', sites:'Raw Japanese releases on download sites (third-party)', remote:name => `Storage: ${name}` },
     srcState:{ pending:'Searching', found:n => `${n} found`, none:'Nothing found', failed:'Could not check' }, steamHint:'This is a multi-language Steam release: switch the game language to Japanese in Steam.', steamGo:'Switch in Steam',
     pick:'Choose a source', trust:{ high:'Trusted', unverified:'Needs checking' }, go:'Download and install', back:'Back', cancel:'Cancel', close:'Close',
     verifyNote:'After the download it is checked: file hash, a safe unpack, and that the unpacked script really is Japanese and matches your release. If a check fails nothing is installed.',
@@ -44,7 +44,7 @@ const WORDS = {
       PAZ_CHINESE_ONLY:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_ENGLISH_ONLY:'この版は英語シナリオだけで、言語を切り替えても日本語は出ません。', PAZ_NO_JAPANESE:'この版のアーカイブには日本語シナリオがありません。', WAD_NO_JAPANESE:'この版は中国語シナリオだけで、言語を切り替えても日本語は出ません。',
       fallback:'この作品の日本語データを探し、ダウンロードと検証のあと、バックアップを取ってから入れ替えます。いつでも元に戻せます。' },
     title:'日本語版へ：日本語データを取得', steps:['探す','選ぶ','ダウンロードと検証','プレビュー','バックアップと配置','結果'],
-    finding:'日本語データを探しています…', source:{ local:'この PC の近くのフォルダーとバックアップ', catalog:'MeguLit リソース一覧', agent:'設定した取得ツール', steam:'Steam 言語パック', remote:name => `ストレージ：${name}` },
+    finding:'日本語データを探しています…', source:{ local:'この PC の近くのフォルダーとバックアップ', catalog:'MeguLit リソース一覧', agent:'設定した取得ツール', steam:'Steam 言語パック', sites:'ダウンロードサイトの日本語原版（外部サイト）', remote:name => `ストレージ：${name}` },
     srcState:{ pending:'検索中', found:n => `${n} 件`, none:'見つかりません', failed:'確認できません' }, steamHint:'Steam の多言語版です。Steam でゲームの言語を日本語に切り替えてください。', steamGo:'Steam で切り替える',
     pick:'取得元を選ぶ', trust:{ high:'信頼できる', unverified:'要検証' }, go:'ダウンロードして配置', back:'戻る', cancel:'キャンセル', close:'閉じる',
     verifyNote:'ダウンロード後に自動で検証します：ハッシュ、安全な展開、展開したシナリオが本当に日本語で同じ版であること。通らなければ配置しません。',
@@ -74,7 +74,55 @@ export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave
   return card;
 }
 
-export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', onLaunch, onChanged, onHave }) {
+/* 2026-12-14 一键换成生肉 (approved by the maintainer): the game page offers this only when the scan is sure this release has no
+   Japanese script (jp_fetch_absence absent: true; unsure is not enough). Clicking asks the third-party notice first, every time;
+   only after the user agrees does the same window as above look, with the download sites added as a source (find: sites). */
+const RAW = {
+  zh:{ button:'一键换成生肉', hint:'从常用下载站找这部作品的日文原版（生肉），只换上日文剧本和数据，先备份，随时能还原',
+    kicker:'第三方网站', title:'换成生肉之前', points:['生肉从常用下载站下载。这些下载站都是第三方网站，和 MeguLit 没有任何关系。',
+      'MeguLit 不提供、不托管、也不审核这些文件，只是帮你找到、下载并校验。','下载和使用这些文件是你自己的决定，由你自己负责。',
+      '替换前会先备份游戏目录里被换掉的文件，存档不会动；替换完会删掉下载的压缩包和解压出来的临时文件，以后还原只用这份备份。'],
+    accept:'我已了解，同意并继续', cancel:'取消' },
+  en:{ button:'Switch to the raw Japanese release', hint:'Find this work’s Japanese original on download sites, swap in only its Japanese script and data after a backup, undo any time',
+    kicker:'Third-party sites', title:'Before switching to the Japanese original', points:['The Japanese original is downloaded from download sites. They are third-party websites with nothing to do with MeguLit.',
+      'MeguLit does not provide, host or review these files; it only finds, downloads and checks them for you.','Downloading and using them is your own decision and your own responsibility.',
+      'The game files that get replaced are backed up first and your saves are not touched; afterwards the downloaded archive and its unpacked copy are deleted, and undo uses only the backup.'],
+    accept:'I understand, agree and continue', cancel:'Cancel' },
+  ja:{ button:'日本語原版に切り替える', hint:'ダウンロードサイトでこの作品の日本語原版を探し、バックアップしてから日本語シナリオとデータだけを入れ替えます。いつでも元に戻せます',
+    kicker:'外部サイト', title:'日本語原版に切り替える前に', points:['日本語原版はダウンロードサイトから取得します。これらは外部のサイトで、MeguLit とは一切関係がありません。',
+      'MeguLit はこれらのファイルを提供・ホスト・審査していません。探してダウンロードし、検証するだけです。','ダウンロードと利用はご自身の判断で、ご自身の責任で行ってください。',
+      '置き換えるゲームファイルは先にバックアップし、セーブには触れません。終わったらダウンロードした圧縮ファイルと展開した一時ファイルを削除します。元に戻すときはバックアップだけを使います。'],
+    accept:'理解しました。同意して続ける', cancel:'キャンセル' }
+};
+export const rawSwitchWords = locale => RAW[locale] || RAW.zh;
+/* the third-party notice for this flow; true only when the user agreed (which also records the download-site consent the service checks) */
+export function askRawConsent({ api, locale = 'zh' }) {
+  const r = rawSwitchWords(locale);
+  return new Promise(resolve => {
+    const box = document.createElement('dialog');
+    let agreed = false;
+    box.className = 'remote-connections-dialog rg-consent jf-raw-consent'; box.setAttribute('aria-label', r.title);
+    box.innerHTML = `<header class="rc-head"><span class="rc-kicker">${esc(r.kicker)}</span><h2>${esc(r.title)}</h2></header>
+      <div class="rc-body"><ul class="rg-consent-points">${r.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><p class="jf-consent-error" role="alert" hidden></p>
+      <div class="dialog-actions rc-actions"><button type="button" class="secondary" data-raw-cancel>${esc(r.cancel)}</button><button type="button" class="rg-cta" data-raw-accept>${esc(r.accept)}</button></div></div>`;
+    box.querySelector('[data-raw-cancel]').onclick = () => box.close();
+    box.querySelector('[data-raw-accept]').onclick = async event => {
+      const control = event.currentTarget, error = box.querySelector('.jf-consent-error');
+      control.disabled = true;
+      try { await api('remote_game_library', { operation:'sites_consent', accepted:true }); agreed = true; box.close(); }
+      catch (e) { error.hidden = false; error.textContent = String(e?.message || e); control.disabled = false; }
+    };
+    box.addEventListener('close', () => { box.remove(); resolve(agreed); }, { once:true });
+    document.body.append(box); box.showModal();
+  });
+}
+/* the game page button: notice first, then the window with the download sites as a source */
+export async function switchToRaw(options) {
+  if (!await askRawConsent(options)) return null;
+  return openJapaneseFetch({ ...options, sites:true });
+}
+
+export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', onLaunch, onChanged, onHave, sites = false }) {
   const t = japaneseFetchWords(locale), w = downloadWords(locale), d = document.createElement('dialog');
   d.className = 'remote-connections-dialog jf-dialog'; d.setAttribute('aria-label', t.title);
   d.innerHTML = `<header class="rc-head"><span class="rc-kicker">${esc(title)}</span><h2>${esc(t.title)}</h2>
@@ -94,11 +142,11 @@ export async function openJapaneseFetch({ api, locale = 'zh', id, title = '', on
   /* 1 找: every source has its own line; they fill in as the answer comes back */
   async function findStep() {
     step(0);
-    const planned = ['local','catalog','agent'];
+    const planned = ['local','catalog','agent',...(sites ? ['sites'] : [])];
     body.innerHTML = `<p class="jf-lead" role="status">${esc(t.finding)}</p><ul class="jf-sources">${planned.map(s => `<li data-jf-source="${s}" data-state="pending"><span>${esc(t.source[s])}</span><small>${esc(t.srcState.pending)}</small></li>`).join('')}</ul>`;
     setActions(button(t.cancel, 'secondary', () => d.close()));
     libraries = await api('remote_game_library', { operation:'list' }).then(r => r?.libraries || []).catch(() => []);
-    try { lastFind = await call('find'); }
+    try { lastFind = await call('find', sites ? { sites:true } : {}); }
     catch (e) { return failed(e); }
     if (!alive) return;
     const list = body.querySelector('.jf-sources');

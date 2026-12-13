@@ -102,6 +102,12 @@ export async function renderGamePage({main,id,tab:startTab='',api,locale,text,es
  main.querySelector('[data-back]').onclick=onBack;main.querySelector('[data-edit]').onclick=()=>onEdit(id);
  const originalButton=main.querySelector('[data-jp-restore]'),warning=main.querySelector('[data-warn-restore]');
  if(originalButton)originalButton.onclick=openOriginal;
+ /* 2026-12-14 一键换成生肉 (japanese-fetch.js): offered only when the scan is sure this release has no Japanese script */
+ if(originalButton&&game.available)api('jp_fetch_absence',{id}).then(async a=>{if(a?.absent!==true||isCurrent?.()===false||!originalButton.isConnected)return;
+  const m=await import('./japanese-fetch.js'),r=m.rawSwitchWords(locale),b=document.createElement('button');
+  b.type='button';b.className='detail-tool detail-raw';b.dataset.jpRaw='';b.title=r.hint;b.setAttribute('aria-haspopup','dialog');b.textContent=r.button;
+  b.onclick=()=>m.switchToRaw({api,locale,id,title:game.title,onLaunch:()=>onLaunch(id),onChanged:onOriginalChanged});
+  if(originalButton.isConnected)originalButton.after(b);}).catch(()=>{});
  if(warning)warning.onclick=event=>{event.preventDefault();openOriginal();};
  const launchButton=main.querySelector('.detail-launch[data-play]');
  /* 2026-12-12 U2: 还没适配 · 申请适配 next to 启动游戏; once asked it shows the date */

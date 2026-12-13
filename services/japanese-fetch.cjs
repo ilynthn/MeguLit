@@ -35,6 +35,32 @@ async function validateSource(row,source,candidate) {
   const {root:unused,...summary}=preview;
   return {root,summary,stamp:digest(JSON.stringify([summary,checks]))};
 }
+/* 2026-12-14 一键换成生肉: the download sites the site file index reads (remote-games/site-index.json). A game site (a patch site
+   such as moyu is not one) is searched with the work's names, Japanese-script names first; a row counts only when the site files it
+   under a section it names 生肉 (the row's tags, site-index.cjs), and only a single-file archive, since one file is downloaded.
+   Searched only when the user asked for this in the window (request.sites) after the third-party notice; whether the archive
+   really is this release in Japanese is decided by validateSource after the download, as for every other source. */
+async function siteRows(root,row,original,signal) {
+  if (!new (require('./remote-games/sites.cjs').Sites)(root).accepted()) throw connections.error('CONSENT');
+  const {provider}=require('./remote-games/providers.cjs'),{searchSource}=require('./remote-games/search.cjs'),{volume}=require('./remote-games/volumes.cjs');
+  const japanese=s=>/[぀-ヿ]/.test(s)?1:0;
+  const names=[...new Set([original.vndbTitle,row.title,...(Array.isArray(original.titleAliases)?original.titleAliases:[])]
+    .map(s=>String(s||'').trim()).filter(s=>s.length>=2))].sort((a,b)=>japanese(b)-japanese(a)).slice(0,3);
+  const rows=[];
+  for (const site of require('./remote-games/site-index.json').filter(s=>!s.browserOnly)) {
+    const address='https://'+site.hosts[0]+site.root,source=await provider({protocol:'site-index',address,auth:'none'},signal);
+    if (source.patch) continue;
+    for (const name of names) {
+      const found=(await searchSource(source,site.id,name)).filter(r=>{
+        const file=r.path.slice(r.path.lastIndexOf('/')+1),v=volume(file);
+        return r.tags.some(t=>t.kind==='raw') && (!v||v.end);
+      });
+      for (const r of found.slice(0,10)) rows.push({site:site.id,address,path:r.path,name:r.path.slice(r.path.lastIndexOf('/')+1),size:r.size,release:r.version});
+      if (found.length) break;
+    }
+  }
+  return rows;
+}
 async function find(root,row,db,options={}) {
   const original=JSON.parse(row.original||'{}'),dir=path.dirname(row.executable);
   const vndbId=require('./game-metadata.cjs').workId(root,row,original);
@@ -45,7 +71,7 @@ async function find(root,row,db,options={}) {
   const collect=async (source,read)=>{
     try {
       const rows=await read();
-      for (const entry of rows) add({...entry,source,trust:source==='agent'?'unverified':'high'});
+      for (const entry of rows) add({...entry,source,trust:['agent','sites'].includes(source)?'unverified':'high'});
       sources.push({source,count:rows.length,...(!rows.length?{reasonCode:'no_match'}:{})});
     } catch(e) { sources.push({source,...failure(root,e)}); }
   };
@@ -69,9 +95,11 @@ async function find(root,row,db,options={}) {
       return rows;
     }));
   }
+  if (options.sites) pending.push(collect('sites',()=>siteRows(root,row,original,AbortSignal.timeout(30000))));
   await Promise.all(pending);
-  const trusted=candidates.filter(c=>c.trust==='high');
-  return {candidates,sources,info,local,selectedId:trusted.length===1?trusted[0].candidateId:null};
+  /* a trusted source wins; with none, a single raw archive from the download sites is preselected (checked after the download) */
+  const trusted=candidates.filter(c=>c.trust==='high'),pick=trusted.length?trusted:candidates.filter(c=>c.source==='sites');
+  return {candidates,sources,info,local,selectedId:pick.length===1?pick[0].candidateId:null};
 }
 async function prepare(root,row,job,signal) {
   const c=job.candidate,dir=job.dir;
@@ -79,11 +107,13 @@ async function prepare(root,row,job,signal) {
   let file=c.file;
   if (!file) {
     let remote;
-    if (c.libraryId) {
-      const source=await require('./remote-games/providers.cjs').provider(connections.load(root,c.libraryId),signal);
+    if (c.libraryId || c.address) {
+      if (c.address && !new (require('./remote-games/sites.cjs').Sites)(root).accepted()) throw connections.error('CONSENT');
+      const config=c.libraryId?connections.load(root,c.libraryId):{protocol:'site-index',address:c.address,auth:'none'};
+      const source=await require('./remote-games/providers.cjs').provider(config,signal);
       remote=await source.file(await require('./remote-games/downloads.cjs').findItem(source,c.path));
     }
-    const dest=path.join(dir,digest(c.sha256||c.libraryId+c.path)+'.'+(c.format||path.extname(c.name).slice(1)));
+    const dest=path.join(dir,digest(c.sha256||(c.libraryId||c.address)+c.path)+'.'+(c.format||path.extname(c.name).slice(1)));
     const size=remote?.size??c.size;
     const part=dest+'.part';
     await space(dir,size-fast.savedBytes(part,size));
@@ -145,7 +175,7 @@ class FetchJobs {
     const dir=path.join(root,'cache','jp-fetch',digest(id)),save=path.join(dir,'job.json');
     if (op==='absence') return require('../core/japanese-absence.cjs').inspect(root,db,row);
     if (op==='find') {
-      const result=await find(root,row,db);
+      const result=await find(root,row,db,{sites:request.sites===true});
       this.options.set(id,result.candidates);
       return {...result,candidates:result.candidates.map(({urls,file,...publicInfo})=>publicInfo)};
     }
@@ -187,8 +217,12 @@ class FetchJobs {
     if (!job || job.state.status==='cancelled') throw Error('JP_JOB_MISSING');
     if (op==='start'||op==='resume') {
       const ac=new AbortController(); job.ac=ac;
-      job.running=prepare(root,row,job,ac.signal).catch(e=>{
-        job.state=ac.signal.aborted?{status:'paused'}:{status:'error',...failure(root,e)};
+      /* paused keeps the partial download to resume; a failure removes what was downloaded and unpacked (the per-game cache only:
+         a local archive the user chose lives elsewhere), so nothing half done stays behind. Trying again starts from the beginning. */
+      job.running=prepare(root,row,job,ac.signal).catch(async e=>{
+        if (ac.signal.aborted) { job.state={status:'paused'}; return; }
+        job.state={status:'error',...failure(root,e)};
+        await fsp.rm(dir,{recursive:true,force:true,maxRetries:3});
       }).finally(()=>{job.running=null; job.ac=null;});
       return state(job);
     }
@@ -199,8 +233,10 @@ class FetchJobs {
         if (job.stamp!==check.stamp) throw Error('JP_SOURCE_CHANGED');
         const result=await dispatch('jp_import_apply',job.source);
         job.state={status:'done',result};
-        await fsp.rm(dir,{recursive:true,force:true}).catch(()=>{});
       } catch(e) { job.state={status:'error',...failure(root,e)}; }
+      /* the Japanese files are now in the game folder and the originals in its .megulit-japanese-import backup, which is all undo
+         needs: the downloaded archive and its unpacked copy go either way (after a failure the game files were rolled back) */
+      await fsp.rm(dir,{recursive:true,force:true,maxRetries:3});
       return state(job);
     }
     throw Error('JP_CONFIRM_REQUIRED');
