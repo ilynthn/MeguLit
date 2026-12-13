@@ -32,7 +32,7 @@ function inline(raw){
   // conditional rendering until an observed line binds the slot.
   if(m[4]||/^if\s+\{/.test(m[2])){p.variable(m[0]);continue;}
   const tag=/^(\/?)([\w+]+)(?:[\s=](.*))?$/.exec(m[2]);
-  if(!tag)continue;
+  if(!tag){p.append(m[0]);continue;}
   const [,close,name]=tag,arg=tag[3]?.trim(),type=styles.get(name);
   if(type){
    if(close)p.close(type);
@@ -50,6 +50,7 @@ function inline(raw){
    if(name==='n'){p.control('page');p.control('clear');}
   }else if(name==='pause')p.control('pause',duration(arg));
   else if(controls.has(name))p.control(name,arg==null?{}:{value:arg});
+  else p.append(m[0]); // Literal inline brackets, e.g. [To be continued].
  }
  p.append(body.slice(offset));
  const result=p.done();
@@ -187,7 +188,10 @@ function timeline(bytes,name,names){
    continue;
   }
   if(value.startsWith('res://')||/^\[(?:background|audio|voice|sound|music|setting|text_input)\s/.test(value))continue;
-  const actor=/^(?:"([^"\n]+)"|([^:\s()\\]+))(?:\s*\(([^)\n]*)\))?\s*:\s*/.exec(value);
+  let actor=/^(?:"([^"\n]+)"|([^:\s()\\]+))(?:\s*\(([^)\n]*)\))?\s*:\s*/.exec(value);
+  // Without a separator, only a declared or explicitly marked actor is
+  // unambiguous. Preserve literal times and URLs in ordinary narration.
+  if(actor&&!/\s$/.test(actor[0])&&!actor[1]&&!actor[3]&&actor[2]!=='_'&&!names?.has(actor[2]))actor=null;
   const id=actor?.[1]||actor?.[2],person=role(id,names);
   const text=value.slice(actor?.[0].length||0).replace(/^\\(?=[#\-a-zA-Z])/,'');
   const content=inline(text);
@@ -203,8 +207,8 @@ function timeline(bytes,name,names){
  return scene.records.length?scene:null;
 }
 
-function models(items){
- const names=characters(items),out=[];
+function models(items,names=characters(items)){
+ const out=[];
  for(const e of items){
   if(!/\.dtl$/i.test(e.name))continue;
   try{

@@ -3,6 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const godot=require('../services/original-engines/godot-dialogic.cjs');
+const sc=require('../services/original-engines/scenes.cjs');
 const scripts=require('../services/script-model.cjs');
 const {scriptFields,ScriptLineSync}=require('../core/script-line-sync.cjs');
 
@@ -54,6 +55,24 @@ const source=[
  '[voice path="res://cv/002.ogg"]','[wait time="0.2" hide_text="true"]','_: 夜が来た。','[audio path="res://BGM.ogg"]',
  '"風 の 人": 明日も。','[voice path="res://cv/lost.ogg"]','label Bye (別れ)','外は雨だ。',
 ].join('\n');
+for(const v of [2,3])test('GDPC v'+v+' and loose Dialogic share the visible index, cast names and replacements',t=>{
+ const {game,write}=project(t),name='dialog/intro.dtl',file='cast/guest.dch';
+ const text=[source,'[custom arg="ui"]','[text_input text="入力"]','- 東','\tjump east',
+  '夏: 頑張れ、{name}。','[i]今は[/i]まだ。','夏: [i][b][また明日]','12:30です。','夏:[b][The end][/b]'].join('\n');
+ const common={[file]:character('夏子'),[name]:text};
+ write('project.godot','config_version=5\n[application]\nrun/main_scene="res://main.tscn"\n'+
+  '[dialogic]\ndirectories/dch_directory={\n"夏": "res://cast/guest.dch"\n}\n');
+ for(const [key,data] of Object.entries(common))write(key,data);
+ const index=overlay=>sc.read('godot-dialogic',game,overlay).map(s=>[s.name,s.lines,s.who]);
+ const loose=index();
+ write(v===2?'story.pck':'game.exe',pck(v,{'project.binary':settings('夏',file),...common}));
+ assert.deepEqual(index(),loose);
+ assert.deepEqual(loose,[[name,['雨の音','夜が来た。','明日も。','外は雨だ。','今はまだ。','[また明日]','12:30です。','[The end]'],
+  ['夏子','','風 の 人','','','夏子','','夏子']]]);
+ assert.deepEqual(index(new Map([[name,Buffer.from('夏: [color=red]下雨了。[/color] #id:4')]])),
+  [[name,['下雨了。'],['夏子']]]);
+});
+
 for(const v of [2,3])test('GDPC v'+v+' resolves Dialogic name remaps, formatting and only the immediately preceding voice',t=>{
  const {game,write,read}=project(t);
  write(v===2?'story.pck':'game.exe',pck(v,{'project.binary':settings('夏','cast/guest.dch'),
