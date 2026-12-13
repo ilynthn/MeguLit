@@ -57,9 +57,12 @@ test('settings page: runtime first, then the model, with what each needs and the
   const until = async (js, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await d.evaluate(js).catch(() => false)) return; await sleep(150); } throw new Error('timed out waiting for ' + js); };
   const click = sel => d.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
   const open = async () => {
-    await d.go('home', '', 800); await d.go('settings', '', 2500);
-    const nav = t => d.evaluate(`(()=>{const el=[...document.querySelectorAll('button,a,[role=button],li,div')].reverse().find(e=>e.children.length<4&&e.textContent.trim().startsWith(${JSON.stringify(t)}));el&&el.click();})()`);
-    await nav('翻译与查词'); await sleep(1000); await nav('翻译');
+    /* CI 2026-12-14 (#2254): 翻译与查词 and 翻译 were clicked by their text after fixed pauses (2.5 s, 1 s). When settings_get took
+       longer, the settings page was still its spinner, both clicks found nothing, and the page stayed on 外观 while the cards were
+       waited for. The 翻译 button is clicked once the settings page has drawn it. */
+    await d.go('home', '', 800); await d.go('settings', '', 0);
+    await until("!!document.querySelector('.settings-nav [data-section=translation]')");
+    await click('.settings-nav [data-section=translation]');
     await until("!!document.querySelector('.tr-card[data-runtime=builtin]')");
   };
   const page = () => d.evaluate(`(()=>{const f=document.querySelector('.settings-content form')||document,v=n=>document.querySelector('[name='+n+']'),panel=document.querySelector('.lm-panel'),rowOf=n=>v(n)?.closest('.settings-row');

@@ -79,9 +79,13 @@ test('settings page: the model field has labels meant for a model; a local model
  const fixtures={local_models:req=>/192\.168\./.test(req.baseUrl||'')?{managed:false,local:false,reachable:false,models:[],loaded:''}:req.provider==='ollama'?{managed:false,local:true,reachable:true,models:['llama3:8b','gemma2:9b'],loaded:'llama3:8b'}:req.provider==='lmstudio'?{managed:false,local:true,reachable:false,models:[],loaded:''}:req.provider==='llamacpp'?{managed:false,local:false,reachable:false,models:[],loaded:''}:{managed:true,running:true,loaded:'Galtransl-v4-4B-2601-Q5_K_S.gguf',models:[],reachable:true}};
  const d=await openDemo({fixtures});
  try{
-  await d.go('settings','',2500);
-  const click=t=>d.evaluate(`(()=>{const el=[...document.querySelectorAll('button,a,[role=button],li,div')].reverse().find(e=>e.children.length<4&&e.textContent.trim().startsWith(${JSON.stringify(t)}));el&&el.click();})()`);
-  await click('翻译与查词');await sleep(1200);await click('翻译');await sleep(1800);
+  /* the 翻译 button once the settings page has drawn it, and the page once it shows the model field (not clicked by text after fixed
+     pauses: a slow settings_get left the page a spinner and both clicks found nothing, as in local-model-two-step.test.cjs) */
+  const until=async(js,ms=20000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await d.evaluate(js).catch(()=>false))return;await sleep(150);}throw new Error('timed out waiting for '+js);};
+  await d.go('settings','',0);
+  await until("!!document.querySelector('.settings-nav [data-section=translation]')");
+  await d.evaluate("document.querySelector('.settings-nav [data-section=translation]').click()");
+  await until("!!document.querySelector('.settings-nav [data-section=translation].active')&&!!document.querySelector('[name=model]')?.closest('.font-control')?.querySelector('select')");
   const first=await d.evaluate("[...(document.querySelector('[name=model]').closest('.font-control')?.querySelector('select')?.options||[])].map(o=>o.textContent)");
   assert.equal(first[0],'引擎默认','labels meant for a model from the first time the page opens, not the font picker\'s');assert.ok(!first.includes('系统默认'));
   const pick=(p,base)=>d.evaluate(`(async()=>{document.querySelector('[data-kind=local]')?.click();await new Promise(r=>setTimeout(r,300));const s=document.querySelector('[name=provider]');s.value=${JSON.stringify(p)};s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,600));
