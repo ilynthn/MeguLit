@@ -43,7 +43,7 @@ class Runtime {
   const {signal}=this.libraryNetworkAbort??=new AbortController();
   const run=async()=>{this.libraryNetworkWaiting=false;if(this.stopped)return;
    const library=new(require('../core/library.cjs').Library)(require('../core/layout.cjs'));
-   await library.scan(()=>{},{incremental:options?.incremental===true,network:true,signal});
+   /* off the service thread (services/library-scan-thread.cjs) */await require('./library-scan-thread.cjs').scanLibrary(library,()=>{},{incremental:options?.incremental===true,network:true,signal});
    if(this.stopped)return;
    const result=await this.reconcileLibrary(library,{signal,confirmedFolderMatches:library.confirmedFolderMatches});
    if(this.stopped)return;
@@ -153,7 +153,7 @@ case 'library_scan':{this.libraryScans??=new(require('./library-scan.cjs').Libra
     if(this.stopped)throw Error('RUNTIME_STOPPED');
     const library=this.library(),{signal}=this.libraryNetworkAbort??=new AbortController();
     library.state=state;
-    await library.scan(progress=>this.emit('library-progress',progress),{...options,network:false,signal});
+    await require('./library-scan-thread.cjs').scanLibrary(library,progress=>this.emit('library-progress',progress),{...options,network:false,signal});
     if(this.stopped)throw Error('RUNTIME_STOPPED');
     const result=await this.reconcileLibrary(library,{signal,restoreRemoved:!options.incremental,confirmedFolderMatches:library.confirmedFolderMatches});
     if(this.stopped)throw Error('RUNTIME_STOPPED');
