@@ -11,8 +11,71 @@ const {replay} = require('./helpers/hook-replay.cjs');
 
 const retail = {engine:'bgi',exeSha256:require('../The Seed/bgi/aiyoku-no-eustia/game.json').builds[0]};
 const profile = profileFor(retail);
+const hd = {engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json').builds[0]};
+const hdBacklog = profileFor({...hd,user:{page:{sideBacklog:true}}});
+const storyHD = text => ({type:'hookSource',sourceName:'EmbedBGI',text});
+const sideHD = (text,role=0) => ({type:'hookAuxText',sourceName:'EmbedBGI',role,text});
+function playHD(messages,profile=hdBacklog){
+ const {events,times}=replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile,name:'BGI.exe'});
+ return {
+  dialogs:events.flatMap((e,i)=>e.type==='hookDialog'?[[times[i],e.visible]]:[]),
+  sources:events.filter(e=>e.hookSource).map(e=>e.hookSource)
+ };
+}
+
+test('EmbedBGI hides the last reader line on a replayed page and restores a redraw without duplicating it',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。'];
+ const page=sideHD('　'+lines.join('　'));
+ const messages=[...lines.map(storyHD),page,page,storyHD(lines.at(-1))];
+ assert.deepEqual(playHD(messages),{dialogs:[[7000,false],[11000,true]],sources:lines});
+ assert.deepEqual(playHD(messages,profileFor({...hd,user:{page:{sideBacklog:false}}})).dialogs,[]);
+ assert.equal(profileFor({engine:'bgi'}).page.sideBacklog,false);
+});
+
+test('EmbedBGI can verify the end of a backlog page after a repeated voiced entry',()=>{
+ const lines=['雪が降り始めた。','駅の前は静かだった。','今日は帰ろう。'];
+ const voiced='【春】「ずっと前から\nここで待っていた。」';
+ const page=sideHD(voiced.repeat(2)+'　'+lines.join('　'));
+ const next='次の電車が来た。';
+ assert.deepEqual(playHD([...lines.map(storyHD),page,storyHD(next)]),
+  {dialogs:[[7000,false],[9000,true]],sources:[...lines,next]});
+});
+
+test('EmbedBGI accepts the bridge multiline page channel and keeps the configured side-stream gate',()=>{
+ const lines=['山の稜線が明るくなった。','朝霧に町が隠れていた。'];
+ const voice='【春】「遠い山の向こう側から\n小さな光が見え始めた。」';
+ const page={type:'hookPageText',sourceName:'EmbedBGI',text:(voice.repeat(2)+'　'+lines.join('　')).repeat(3)};
+ assert.ok(page.text.length>200);
+ const messages=[...lines.map(storyHD),page,storyHD(lines.at(-1))];
+ assert.deepEqual(playHD(messages),{dialogs:[[5000,false],[7000,true]],sources:lines});
+ for(const other of [{...page,sourceName:'BGI'},{...page,role:2},{...page,type:'hookAuxText'}]){
+  assert.deepEqual(playHD([...lines.map(storyHD),other]).dialogs,[]);
+ }
+ assert.deepEqual(playHD(messages,profileFor({...hd,user:{page:{sideBacklog:false}}})).dialogs,[]);
+});
+
+test('EmbedBGI skips the two identical voice passes of an incomplete source without counting them as evidence',()=>{
+ const known='「見つけた。」',partial='「あの日から光を探した。」',long='霧のなかに明かりが見える。',short='朝の空。';
+ const duplicate='【春】「あの日からずっと\n光を探した。」';
+ const tail=duplicate.repeat(2)+'　'+long+'　'+short;
+ const messages=[known,partial,long,short].map(storyHD);
+ const page=sideHD(('【春】'+known).repeat(2)+tail);
+ assert.deepEqual(playHD([...messages,page,storyHD(short)]).dialogs,[[9000,false],[11000,true]]);
+ assert.deepEqual(playHD([...messages,sideHD(tail)]).dialogs,[]);
+ assert.deepEqual(playHD([...messages,sideHD(page.text.replace(duplicate,'【春】「別の内容だ。」'))]).dialogs,[]);
+});
+
+test('EmbedBGI requires the original side role and distinct recent dialogue including the current line',()=>{
+ const lines=['海が見えてきた。','青空が広がった。','もうすぐ着く。'];
+ const page='　'+lines.join('　');
+ const others=[sideHD(page,2),sideHD(page,3),{...sideHD(page),sourceName:'BGI'},
+  sideHD('　'+lines.slice(0,2).join('　')),sideHD(('　'+lines.at(-1)).repeat(3)),
+  sideHD('　知らない台詞。　'+lines.at(-1)),sideHD(page+'　設定を変える。')];
+ assert.deepEqual(playHD([...lines.map(storyHD),...others]),{dialogs:[],sources:lines});
+});
+
 test('a newer BGI stream with the same name can still switch and does not hide on a side page', () => {
- const newer = profileFor({engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json').builds[0]});
+ const newer = profileFor(hd);
  const host = new HookNative({},()=>{}), requests = [];
  host.profile = newer;
  host.process = {};
