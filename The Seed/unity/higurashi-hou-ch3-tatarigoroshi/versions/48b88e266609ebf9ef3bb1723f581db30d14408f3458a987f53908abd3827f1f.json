@@ -4,7 +4,11 @@
  "key": "48b88e266609ebf9ef3bb1723f581db30d14408f3458a987f53908abd3827f1f",
  "layer": "version",
  "source": "official",
- "settings": {},
+ "settings": {
+  "source": {
+   "scriptReading": true
+  }
+ },
  "exe": "HigurashiEp03.exe",
  "engine": "unity",
  "app": "diff-maker/5",
@@ -14,5 +18,5 @@
   "head": "ea7cdcda07ce60935c23887ea68bb9e5e912cd55e241413e8f717a9eb28b91c2",
   "pe": "5.4.0.57205@57842852"
  },
- "rev": 1
+ "rev": 2
 }
