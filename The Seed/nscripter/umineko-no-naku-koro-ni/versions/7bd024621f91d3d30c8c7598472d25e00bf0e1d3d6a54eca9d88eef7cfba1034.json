@@ -6,6 +6,7 @@
  "source": "official",
  "settings": {
   "source": {
+   "scriptReading": true,
    "artemisQuoteSpans": false,
    "autoSelectSkip": []
   },
@@ -28,5 +29,5 @@
   "head": "5e7b1d2a35ae4d70628518b0206a22306cb137b91ad726cfb71f5730e717f7f7",
   "pe": "0.0.0.0@46114c47"
  },
- "rev": 1
+ "rev": 2
 }
