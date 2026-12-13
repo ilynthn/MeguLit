@@ -1,5 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
+// During native SKIP the selected scenario stream can stop while another
+// context of that same hook draws the next several indented narrations.
+function sideSample(h){
+ const threads=h.state.hookThreads;
+ const selected=threads?.find(t=>t.selected);
+ if(selected?.name!=='EmbedBGI'||!selected.code||selected.code!==h.lastSourceStream||
+    !/^[0-9a-f]+:0:1$/i.test(selected.id)||selected.sample?.trim()!==h.lastSource)return;
+ const id=selected.id.slice(0,-1)+'0';
+ return threads.find(t=>!t.selected&&t.id===id&&t.code===selected.code&&t.name===selected.name&&typeof t.sample==='string');
+}
+
+function skipped(h,line,m){
+ if(m.type==='sceneBack'||m.type==='readerInput'&&m.complete){
+  const side=m.type==='readerInput'&&sideSample(h);
+  line.beforeSkip=side&&{side,sync:h.scriptSync};
+  return false;
+ }
+ const before=line.beforeSkip;
+ if(!before||!Array.isArray(m.hookThreads))return false;
+ const side=sideSample(h);
+ if(side?.id===before.side.id&&side.sample===before.side.sample)return false;
+ line.beforeSkip=null;
+ if(side?.id!==before.side.id||before.sync!==h.scriptSync)return false;
+ const sync=h.scriptSync,row=sync?.currentRow;
+ if(!row||row!==sync.rows[sync.position]||row.text!==h.lastSource||h.state.hookSource!==row.text)return false;
+ const next=sync.rows[sync.position+1],after=sync.rows[sync.position+2],third=sync.rows[sync.position+3];
+ // No recurring text, scene boundaries, substitutions or partial matches.
+ if(![row,next,after,third].every((r,i)=>r?.kind==='narration'&&r.index===row.index+i&&
+    !r.conditional&&!r.branches?.length&&!r.refs?.length&&sync.byText.get(r.text)?.length===1))return false;
+ // A two-line box can be redrawn in one call. Require both following
+ // sentences in full and a third entry, even in a truncated stream sample.
+ const prefix='　'+next.text+'　'+after.text+'　';
+ if(before.side.sample.startsWith(prefix)||!side.sample.startsWith(prefix)||side.sample.includes(row.text))return false;
+ const tail=side.sample.slice(prefix.length);
+ return tail.startsWith(third.text)||tail.length>1&&tail.endsWith('…')&&third.text.startsWith(tail.slice(0,-1));
+}
+
 // Newer hooks also use the name BGI. Only the affected game's Seed opts in.
 module.exports={
  engine:'bgi',
@@ -78,6 +115,12 @@ module.exports={
     return;
    }
    const input=m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true;
+   if(line&&h.profile?.page?.clearSkippedLine===true&&valid(line)&&!h.pastScreen&&!gal.visualPaused&&
+      h.state.hookSourceOrigin==='live'&&skipped(h,line,m)){
+    h.lastSource='';h.lastSourceAt=0;h.sentencePieces?.reset();
+    h.notify({hookSource:'',hookSpeaker:'',hookSourceOrigin:'leave',hookSequence:line.seq+1});
+    return;
+   }
    if(line?.probeAt!==undefined&&!line.hash){
     if(input||gal.visualPaused||!valid(line)){line=null;return;}
     if(!line.asked&&Array.isArray(m.hookThreads)&&h.now()>=line.probeAt)probe();

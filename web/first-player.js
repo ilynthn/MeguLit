@@ -70,6 +70,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='page.sceneAspectReturn')key=locale==='ja'?'元の画面比率で本文への復帰を確認':'Check for a return to dialogue at the original aspect ratio';
    if(key==='page.recoverScriptAdvance')return locale==='ja'?'ロード後に台本で確認した次の行を再表示 = '+(value?'オン':'オフ'):'Restore the next scripted line after loading = '+(value?'On':'Off');
    if(key==='page.sideBacklog')return locale==='ja'?'補助テキストから履歴画面を検出して本文を隠す = '+(value?'オン':'オフ'):'Hide dialogue when a secondary text stream shows the backlog = '+(value?'On':'Off');
+   if(key==='page.clearSkippedLine')return locale==='ja'?'補助テキストと台本でスキップを確認したら前の本文を隠す = '+(value?'オン':'オフ'):'Hide old dialogue when the secondary stream and script confirm a skip = '+(value?'On':'Off');
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';
    if(key==='page.ocrNotice')key=locale==='ja'?'確認済みの起動時の注意事項':'Verified opening notice';
    if(key==='page.ocrNotice.anchors')key=locale==='ja'?'起動時の注意事項の OCR 照合語句':'Opening notice OCR anchors';

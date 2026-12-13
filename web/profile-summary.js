@@ -52,6 +52,7 @@ const settingNames = {
  'page.probeDialogRecovery':'输入后检查游戏对话框是否重新出现',
  'page.sceneAspectReturn':'按原画面比例确认是否已返回正文',
  'page.sideBacklog':'从辅助文本流识别回想页并收起正文',
+ 'page.clearSkippedLine':'辅助文本流与剧本确认快进后收起旧正文',
  'page.effectFrames':'将重复绘制识别为文字特效帧',
  'page.textPages':'整页式文本框（开：前几句留在同一页；关：对话框一次一句；不设：看文本流是否整页重发）',
  'page.presentation':'正文排版',
