@@ -62,7 +62,7 @@ ${sheets.map(file => `<link rel="stylesheet" href="/${file}">`).join('')}
   window.fixtureReady=true;
 </script>`;
 
-test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', { skip: !edge && 'Edge not installed' }, async t => {
+test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', { skip: !edge && 'Edge not installed', timeout: 180000 }, async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-bangumi-ui-'));
   const server = http.createServer((request, response) => {
     if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -80,6 +80,10 @@ test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   browser = await startEdge(path.join(temp, 'browser'));
   await browser.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 680, deviceScaleFactor: 1, mobile: false });
+  /* 2026-12-13 (CI of #2227: 「Expected visible state: window.fixtureReady」) the page's twelve style sheets and its modules took
+     longer than the 2 s that visible() looks for on a busy runner. The fixture's script runs before the page's load event, so the
+     test waits for that event, as long as it takes, and the fixture must be ready then. */
+  const loaded = new Promise(resolve => browser.on('Page.loadEventFired', resolve));
   await browser.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
   async function visible(expression) {
     for (let i = 0; i < 70; i++) {
@@ -88,7 +92,8 @@ test('书架可主动重试 Bangumi，短评按需加载且失败后能重试', 
     }
     assert.fail('Expected visible state: ' + expression);
   }
-  await visible('window.fixtureReady');
+  await loaded;
+  assert.equal(await browser.evaluate('window.fixtureReady === true'), true, 'the fixture page ran its script');
   if (process.env.MEGULIT_BANGUMI_SCREENSHOT) {
     const shot = await browser.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(process.env.MEGULIT_BANGUMI_SCREENSHOT, Buffer.from(shot.data, 'base64'));
