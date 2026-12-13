@@ -60,6 +60,7 @@ const settingNames = {
  'page.engineRows':'按引擎行坐标逐行排版',
  'page.keepHeld':'保留超时未配对的台词',
  'page.filterHookRedraws':'过滤已显示的台词重绘',
+ 'page.recoverScriptAdvance':'读档后恢复剧本确认的下一句',
  'page.hookAnnotationPatterns':'抓字附加标记清理规则',
  'page.ocrNotice':'已核对的开场注意事项',
  'page.ocrNotice.anchors':'开场注意事项的识别锚点',
