@@ -6,6 +6,27 @@ const ref=require('../services/original-engines/voice-ref.cjs'),scenes=require('
 const gv=require('../services/game-voice.cjs');
 const OGG=Buffer.concat([Buffer.from('OggS','latin1'),Buffer.alloc(40,1)]);
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'megulit-voice-'));
+test('RealLive saves only confirmed references, keeping recordings on unvoiced or uncertain lines',t=>{
+ const root=tmp(),dir=path.join(root,'game');
+ t.after(()=>{gv._reset();fs.rmSync(root,{recursive:true,force:true});});
+ fs.mkdirSync(dir);
+ const line=(text,voice)=>({kind:'dialogue',text,voice});
+ const records=[line('音声あり','10001'),line('無音の台詞'),line('不明な台詞','unknown'),
+  line('句読点違い','10001'),line('句読点違い。'),line('異なる録音','10001'),line('異なる録音。','10002')];
+ const keep=['無音の台詞','不明な台詞','句読点違い','異なる録音'];
+ for(const text of keep)assert.ok(gv.remember(root,text,OGG));
+ const scan=rows=>ref.exactScenes([{records:rows}],gv.keyOf,v=>/^\d+$/.test(v)?'koe:'+v:null);
+ const scenes=scan(records);
+ gv.scan(root,dir,{engine:'reallive',scenes});
+ gv._reset();
+ for(const text of keep){
+  assert.equal(gv.verdict(root,text),'unknown',text);
+  assert.equal(gv.find(root,text)?.source,'runtime',text);
+  assert.deepEqual(gv.find(root,text).data,OGG);
+ }
+ assert.deepEqual(scenes,[{exactVoice:true,lines:['音声あり'],voices:['koe:10001']}]);
+ assert.deepEqual(scan([line('無音の台詞')]),[{exactVoice:true,lines:[],voices:[]}]);
+});
 test('AdvHD v2 的当前句原声按 UTF-16 目录和相对偏移取回，旧 ARC 与损坏目录分开处理',t=>{
  const root=tmp(),dir=path.join(root,'game'),file=path.join(dir,'Voice.arc');
  t.after(()=>{gv._reset();fs.rmSync(root,{recursive:true,force:true});});

@@ -24,7 +24,7 @@ const SCAN_VERSION=2;
 /* 2026-11-15 saved-line voice (user: a CV line of 沙耶の唄 played an AI voice): an engine reader that learned to pair
    voices after its games were scanned raises its revision here; only those games are scanned again (on their next
    start, or when one of their saved lines is played). Hits of an older revision stay valid. */
-const ENGINE_REV={'nitroplus-n4':1,advhd:1};
+const ENGINE_REV={'nitroplus-n4':1,advhd:1,reallive:1};
 /* 2026-11-15 (user: 有的例句和原配音不一致) quiet keys: the lines a game's script plays no voice for, and the pieces of a
    voiced line that the game shows one at a time (沙耶の唄 sy010: 「俺だって解らない。…思う。<k>お前だって…わけないよ」 is one
    clip, 3/003002; the second piece arrived as its own line and a card cut the game sound after it, music and no voice).
@@ -79,6 +79,10 @@ function catalog(dir){const map=new Map(),koe=new Map(),hashed=new Map(),add=(na
   if(low.endsWith('.arc')){const l=arcList(file);if(l)for(const e of l)if(AUDIO.test(e.name))add(e.name,()=>slice(file,e.offset,e.size));continue;}
   /* archives an engine reader knows: each lists its clips as {name, read} */
   if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk)$/.test(low)){let l=null;for(const m of PROVIDERS){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read);continue;}
+  if(low.endsWith('.nwk')){
+   try{for(const e of require('./original-engines/reallive-nwk.cjs').clips(file))if(!koe.has(e.id))koe.set(e.id,e.read);}catch{}
+   continue;
+  }
   if(low.endsWith('.ovk')){const m=/(\d+)\.ovk$/.exec(low),l=ovkList(file);if(m&&l)for(const e of l){const id=Number(m[1])*100000+e.id;koe.set(id,()=>slice(file,e.offset,e.size));}continue;}}
  return {map,koe,hashed,get(ref){if(/^koe:\d+$/.test(ref))return koe.get(Number(ref.slice(4)))||null;const r=String(ref).toLowerCase();return map.get(r)||(r.includes('/')?map.get(r.slice(r.lastIndexOf('/')+1)):null)||(hashed.size?hashedClip(hashed,r):null)||null;}};}
 /* the paths a voice name may be stored under: as written, or in a folder named by its prefix (sf0001 -> sf/sf0001,
