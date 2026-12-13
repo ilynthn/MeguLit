@@ -13,7 +13,7 @@ function region(file){
  const end=size-12,start=end-Number(tail.readBigUInt64LE());
  return start>=2&&end-start>=40&&kit.readAt(file,start,4).toString('latin1')==='GDPC'?{start,end}:null;
 }
-function sources(dir){
+function packs(dir){
  return kit.files(dir,{name:/\.(?:exe|pck)$/i}).filter(region);
 }
 function entries(file,characters=false){
@@ -47,12 +47,32 @@ function packed(files,characters){
  const sets=files.map(f=>{try{return entries(f,characters);}catch{return [];}}).filter(a=>a.some(e=>/\.dtl$/i.test(e.name)));
  return sets.length===1?sets[0]:[];
 }
-function scenes(dir){return packed(sources(dir),false);}
-
-function loose(dir){
+// Explicit semantic reads also accept minimal editor projects. Automatic
+// discovery requires a runnable project with a Dialogic plugin marker.
+function projectFile(file,application){
+ const size=kit.size(file);
+ if(size<0||size>4<<20)return false;
+ const text=kit.head(file,65536).toString('utf8');
+ if(!/(?:^\[dialogic\]\s*$|res:\/\/addons\/dialogic\/(?:plugin\.cfg|Core\/DialogicGameHandler\.gd))/m.test(text))return false;
+ if(!application)return true;
+ if(!/^config_version=5\s*$/m.test(text))return false;
+ let section='',main=false,plugin=false;
+ for(const line of text.split(/\r?\n/)){
+  if(line.startsWith('['))section=line.trim();
+  if(section==='[application]'&&/^run\/main_scene="(?:res:\/\/[^"\r\n]+\.t?scn|uid:\/\/[a-z0-9]+)"\s*$/.test(line))main=true;
+  if(section==='[dialogic]'||
+    section==='[editor_plugins]'&&/^enabled=.*"res:\/\/addons\/dialogic\/plugin\.cfg"/.test(line)||
+    section==='[autoload]'&&/^Dialogic="\*?res:\/\/addons\/dialogic\/Core\/DialogicGameHandler\.gd"/.test(line))plugin=true;
+ }
+ return main&&plugin;
+}
+const application=file=>projectFile(file,true);
+function loose(dir,app=false){
  const project=path.join(dir,'project.godot');
- if(kit.size(project)>4<<20||!/(?:^\[dialogic\]\s*$|res:\/\/addons\/dialogic\/(?:plugin\.cfg|Core\/DialogicGameHandler\.gd))/m.test(kit.head(project,65536).toString('utf8')))return [];
- const files=kit.walk(dir,6,n=>/\.(?:dtl|dch)$/i.test(n),[],/^(?:\.|addons$|user$|saves?$|savedata$|logs?$|cache$)/i);
+ if(!projectFile(project,app))return [];
+ if(app&&kit.names(dir).some(f=>/\.pck$/i.test(f)))return [];
+ const skip=/^(?:\.|addons$|user$|saves?$|savedata$|logs?$|cache$)/i;
+ const files=kit.walk(dir,6,n=>/\.(?:dtl|dch)$/i.test(n),[],{test:n=>skip.test(n)||kit.backupDirectory(n)});
  if(files.length>4096||!files.some(f=>/\.dtl$/i.test(f)))return [];
  let total=0;
  const items=[];
@@ -63,12 +83,35 @@ function loose(dir){
  }
  return items;
 }
+function sources(dir){
+ const files=packs(dir);
+ return files.length?files:loose(dir,true).map(e=>e.file);
+}
+function scenes(dir){
+ const files=packs(dir);
+ if(files.length)return packed(files,false);
+ const items=loose(dir,true);
+ if(!items.length)return [];
+ const names=require('./godot-dialogic-characters.cjs').characters(items);
+ const {timeline}=require('./godot-dialogic-rows.cjs');
+ return items.filter(e=>/\.dtl$/i.test(e.name)).map(e=>{
+  // Resolve character remaps and formatting with the same event parser
+  // used for semantic reads. Do not index unresolved variable fragments.
+  function project(bytes){
+   const rows=timeline(bytes,e.name,names)?.records.filter(r=>
+    (r.kind==='dialogue'||r.kind==='narration')&&!r.refs?.length)||[];
+   const who=rows.map(r=>r.speaker||'');
+   return {lines:rows.map(r=>r.text),anchors:[],...(who.some(Boolean)&&{who})};
+  }
+  return {...e,parse:()=>project(e.read()),parseReplacement:project};
+ });
+}
 function semanticSources(dir){
- const files=sources(dir);
+ const files=packs(dir);
  return files.length?files:loose(dir).map(e=>e.file);
 }
 function semanticScenes(dir){
- const files=sources(dir);
+ const files=packs(dir);
  const items=files.length?packed(files,true):loose(dir);
  return require('./godot-dialogic-rows.cjs').models(items);
 }
@@ -85,5 +128,5 @@ function parse(bytes){
  }
  return {lines,anchors,...(who.some(Boolean)?{who}:{})};
 }
-module.exports={id:'godot-dialogic',hint:'GDPC / Dialogic (*.dtl)',sources,scenes,parse,region,archives:()=>[],test:()=>false,
+module.exports={id:'godot-dialogic',hint:'GDPC / Dialogic (*.dtl)',sources,scenes,parse,region,application,archives:()=>[],test:()=>false,
  semanticSources,semanticScenes};

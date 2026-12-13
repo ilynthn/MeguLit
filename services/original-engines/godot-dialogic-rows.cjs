@@ -217,4 +217,4 @@ function models(items){
  return out;
 }
 const parse=(bytes,name)=>models([{name,read:()=>bytes}])[0]||null;
-module.exports={models,parse};
+module.exports={models,parse,timeline};
