@@ -48,7 +48,8 @@ async function unpack(command,archive,output,{signal,password,site,check,space,o
   };
   // With encrypted headers 7-Zip prints the password prompt before the technical listing.
   const listing=(await run(['l','-slt','-ba'])).replace(/^\s*Enter password \(will not be echoed\):\s*/i,'');
-  const members=listing.trimEnd().split(/\r?\n\r?\n/);
+  // Only the line breaks at the end go: the last field of the last member may be empty ("Volume Index = ", "Block = ").
+  const members=listing.replace(/[\r\n]+$/,'').split(/\r?\n\r?\n/);
   if (members.length>100000) throw Error('HOSTED_LIMIT');
   let total=0;
   for (const member of members) {

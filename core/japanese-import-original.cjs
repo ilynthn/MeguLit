@@ -63,7 +63,14 @@ async function unpack(gameDir,archive){
  const staging=path.join(gameDir,STAGING_DIR),stamp=path.join(staging,'.source.json'),key=JSON.stringify({archive:path.resolve(archive).toLowerCase(),size:s.size,mtime:s.mtimeMs});
  try{if(fs.readFileSync(stamp,'utf8')===key)return path.join(staging,'files');}catch{}
  await fsp.rm(staging,{recursive:true,force:true});await fsp.mkdir(path.join(staging,'files'),{recursive:true});
- try{await require('../services/remote-games/install.cjs').unpack(archive,path.basename(archive),path.join(staging,'files'));}
+ /* 2026-12-14 a patch's restore program that is a self-extracting archive: the archive appended to it is copied out
+    and unpacked; the program itself is never started (core/patch-pack.cjs) */
+ let pack=archive;
+ try{
+  if(/\.exe$/i.test(archive)){const found=require('./patch-pack.cjs').embedded(archive);if(!found)throw Error('IMPORT_EXTRACT_FAILED');
+   pack=path.join(staging,'pack.'+found.ext);await require('node:stream/promises').pipeline(fs.createReadStream(archive,{start:found.at}),fs.createWriteStream(pack,{flags:'wx'}));}
+  await require('../services/remote-games/install.cjs').unpack(pack,path.basename(pack),path.join(staging,'files'));
+  if(pack!==archive)await fsp.rm(pack,{force:true});}
  catch(error){await fsp.rm(staging,{recursive:true,force:true});throw /^(IMPORT_|HOSTED_SPACE)/.test(error?.message)?error:Object.assign(Error('IMPORT_EXTRACT_FAILED'),{detail:String(error?.message||error).slice(0,300)});}
  await fsp.writeFile(stamp,key);return path.join(staging,'files');}
 

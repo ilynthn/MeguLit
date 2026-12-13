@@ -14,8 +14,10 @@
    patch: script.pak / system.pak / system.dll replaced, the originals in bakup\). Three ways a patch leaves them:
    - a backup folder (bak, bakup, backup, 备份, 原版, 还原 …) that mirrors the replaced files
    - a renamed copy next to the replaced file (X.bak, X.orig, X.old, X_bak.ext, and X.bak for X.ext)
-   - its own restore pack (还原 / 恢复 / restore / uninstall / 原版 … .zip) holding the replaced files; a .7z or .rar
-     is taken by its name (还原 / 恢复 / 备份 / restore / uninstall) and checked when it is unpacked
+   - its own restore pack (还原 / 恢复 / restore / uninstall / 原版 … .zip / .7z / .rar) holding the replaced files, or
+     a program of that kind (uninstall.exe, 卸载.exe, 还原.exe) that is a self-extracting archive. The pack's
+     directory is read (core/patch-pack.cjs); the program is never started. One that cannot be read as an archive
+     (NSIS, Inno Setup) is only named, so the dialog can say MeguLit will not run it
    A copy counts when its content differs from the file in use. The folder must also show a translation, so the
    backups an official updater leaves are never taken for one: a name that says 汉化 / 中文 / chs, a text file beside
    the game that speaks of the translation, or the kept copy reading as Japanese where the file in use reads as Chinese.
@@ -28,7 +30,8 @@ const NAMED=/汉化|漢化|中文|简体|繁體|簡體|(?:^|[^a-z])(?:chs|cht)(?
 const KEPT_DIR=/bak|back[ _-]?up|bkup|(?:^|[^a-z])(?:old|orig(?:inal)?|restore|uninstall)(?![a-z])|备份|備份|原版|原文件|原档|原檔|还原|還原|恢复|恢復|日文|日版|日本語|バックアップ/i;
 const KEPT_EXT=/\.(?:bak\d*|backup|bk|orig|org|old|原版|备份|備份)$/i;
 const KEPT_INFIX=/^(.+?)[ ._-]*[[(（]?(?:bak|backup|orig|original|old|备份|備份|原版)[\])）]?(\.[^.]+)$/i;
-const PACK=/\.(?:zip|7z|rar)$/i,PACK_NAME=/还原|還原|恢复|恢復|卸载|卸載|原版|日文|备份|備份|restore|uninstall|back[ _-]?up|bak/i,PACK_SURE=/还原|還原|恢复|恢復|卸载|卸載|备份|備份|restore|uninstall|back[ _-]?up/i;
+const PACK=/\.(?:zip|7z|rar)$/i,PACK_NAME=/还原|還原|恢复|恢復|卸载|卸載|原版|日文|备份|備份|restore|uninstall|back[ _-]?up|bak/i;
+const UNINSTALLER=/卸载|卸載|还原|還原|恢复|恢復|復元|アンインストール|uninst|unins\d|restore/i;
 const HIRA=/[ぁ-ゖ]/g,HANS=/[一-鿿]/g,TEXT_PER_KB=20,MAX_KEPT=2000;
 function importer(){return require('./japanese-import-original.cjs');}
 const stat=f=>{try{return fs.statSync(f);}catch{return null;}};
@@ -91,7 +94,7 @@ function standsFor(name,lower){
 function list(dir){try{return fs.readdirSync(dir,{withFileTypes:true});}catch{return [];}}
 /* the Japanese files a patch kept: {file (the one in use), from (the kept copy), both relative to the game folder} */
 function keptFiles(gameDir){
- const {walk,skipDir,skipFile,protectedPath}=importer()._internal,out=new Map(),packs=[];
+ const {walk,skipDir,skipFile,protectedPath}=importer()._internal,out=new Map(),packs=[],uninstallers=[];
  const add=(file,from,kind)=>{const key=file.toLowerCase();if(out.size>=MAX_KEPT||out.has(key)||protectedPath(file)||skipFile(path.basename(file)))return;
   if(differs(path.join(gameDir,from),path.join(gameDir,file)))out.set(key,{file,from,size:stat(path.join(gameDir,from))?.size||0,kind});};
  const renamed=(rel,entries)=>{const lower=new Map(entries.filter(e=>e.isFile()).map(e=>[e.name.toLowerCase(),e.name]));
@@ -100,29 +103,28 @@ function keptFiles(gameDir){
  for(const d of dirs.filter(d=>KEPT_DIR.test(d.name))){let files=[];try{files=walk(path.join(gameDir,d.name),MAX_KEPT);}catch{}
   for(const rel of files)if(stat(path.join(gameDir,rel))?.isFile())add(rel,path.join(d.name,rel),'folder');}
  renamed('',top);for(const d of dirs.filter(d=>!KEPT_DIR.test(d.name)))renamed(d.name,list(path.join(gameDir,d.name)));
- /* a restore pack: a zip's directory names the files and their checksums; 7z and rar are opened when the user restores */
- for(const e of top.filter(e=>e.isFile()&&PACK.test(e.name)&&PACK_NAME.test(e.name.replace(PACK,'')))){
-  if(!/\.zip$/i.test(e.name)){if(PACK_SURE.test(e.name.replace(PACK,'')))packs.push({archive:e.name,files:[]});continue;}
-  let entries=null;try{entries=require('./zip-extract.cjs').entriesSync(path.join(gameDir,e.name));}catch{}
-  const files=[];
-  for(const z of entries||[]){const parts=z.name.replace(/\\/g,'/').split('/').filter(Boolean);if(z.name.endsWith('/')||!parts.length||parts.includes('..'))continue;
+ /* a restore pack, or a program that is one: its members that the game has under the same name with other content */
+ for(const e of top.filter(e=>e.isFile())){const exe=/\.exe$/i.test(e.name);
+  if(exe?!UNINSTALLER.test(e.name.replace(/\.exe$/i,'')):!(PACK.test(e.name)&&PACK_NAME.test(e.name.replace(PACK,''))))continue;
+  const files=require('./patch-pack.cjs').changed(path.join(gameDir,e.name),name=>{
+   const parts=name.replace(/\\/g,'/').split('/').filter(Boolean);if(!parts.length||parts.includes('..'))return null;
    const rel=[parts,parts.slice(1)].map(p=>p.join(path.sep)).find(r=>r&&stat(path.join(gameDir,r))?.isFile());
-   if(!rel||out.has(rel.toLowerCase())||protectedPath(rel)||skipFile(path.basename(rel)))continue;
-   const s=stat(path.join(gameDir,rel));if(s.size===z.usize&&(s.size>64<<20||require('node:zlib').crc32(fs.readFileSync(path.join(gameDir,rel)))===z.crc))continue;
-   files.push(rel);}
-  if(files.length)packs.push({archive:e.name,files});}
- return {files:[...out.values()],packs};
+   return !rel||out.has(rel.toLowerCase())||protectedPath(rel)||skipFile(path.basename(rel))?null:{rel,file:path.join(gameDir,rel)};});
+  if(files?.length)packs.push({archive:e.name,files});else if(exe)uninstallers.push(e.name);}
+ return {files:[...out.values()],packs,uninstallers};
 }
 /* the replaced files with a Japanese copy kept beside them, when the folder shows a translation */
 function kept(gameDir,names){
- if(fs.existsSync(path.join(gameDir,importer().BACKUP_DIR)))return {backups:[],packs:[],evidence:[]}; /* already put back by the import */
- const found=keptFiles(gameDir);if(!found.files.length&&!found.packs.length)return {backups:[],packs:[],evidence:[]};
+ const none={backups:[],packs:[],uninstallers:[],evidence:[]};
+ if(fs.existsSync(path.join(gameDir,importer().BACKUP_DIR)))return none; /* already put back by the import */
+ const found=keptFiles(gameDir);if(!found.files.length&&!found.packs.length&&!found.uninstallers.length)return none;
  const evidence=[],backups=[];
  if(NAMED.test(path.basename(gameDir))||names.some(n=>NAMED.test(n)))evidence.push('marked');
  if(spoken(gameDir,names))evidence.push('readme');
  for(const f of found.files){const text=compare(path.join(gameDir,f.from),path.join(gameDir,f.file));if(text==='reversed')continue;
   if(text&&!evidence.includes(text))evidence.push(text);backups.push(f);}
- return evidence.length?{backups,packs:found.packs,evidence}:{backups:[],packs:[],evidence:[]};
+ /* a program that cannot be read is named only where the folder itself shows a translation */
+ return evidence.length?{backups,packs:found.packs,uninstallers:evidence.some(e=>e==='marked'||e==='readme')?found.uninstallers:[],evidence}:none;
 }
 function overlaid(gameDir,names){
  const none={overlays:[],release:[],evidence:[]};
@@ -147,8 +149,8 @@ function overlaid(gameDir,names){
  return {overlays:out,release,evidence};
 }
 function detect(gameDir){
- gameDir=path.resolve(String(gameDir||''));let names=[];try{names=fs.readdirSync(gameDir);}catch{return {translated:false,overlays:[],backups:[],packs:[]};}
+ gameDir=path.resolve(String(gameDir||''));let names=[];try{names=fs.readdirSync(gameDir);}catch{return {translated:false,overlays:[],backups:[],packs:[],uninstallers:[]};}
  const o=overlaid(gameDir,names),k=kept(gameDir,names);
- return {translated:o.overlays.length+k.backups.length+k.packs.length>0,overlays:o.overlays,backups:k.backups,packs:k.packs,release:o.release,evidence:[...new Set([...o.evidence,...k.evidence])]};
+ return {translated:o.overlays.length+k.backups.length+k.packs.length>0,overlays:o.overlays,backups:k.backups,packs:k.packs,uninstallers:k.uninstallers,release:o.release,evidence:[...new Set([...o.evidence,...k.evidence])]};
 }
 module.exports={detect,_internal:{xp3Chinese,reading,standsFor}};

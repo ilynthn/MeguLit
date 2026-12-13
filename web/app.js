@@ -724,6 +724,11 @@ const keptWords={
  en:n=>'This is a Chinese build: '+((n.backups||[]).length?'the patch replaced '+keptSome(n.backups.map(b=>b.file),', ',c=>' and '+(c-4)+' more')+' and kept the Japanese files in the game folder ('+keptSome(keptPlaces(n),', ',c=>' and '+(c-4)+' more')+')':'the patch ships its own restore pack '+keptSome(n.packs||[],', ',c=>' and '+(c-4)+' more'))+'. Restore Japanese moves the Chinese files now in use into the MeguLit backup folder, then copies the Japanese files back; the patch\'s own backup is left as it is. Undo any time',
  ja:n=>'中国語版です：'+((n.backups||[]).length?'中国語パッチが '+keptSome(n.backups.map(b=>b.file),'、',c=>' など '+c+' 個')+' を置き換え、日本語の元ファイルをゲームフォルダーに残しています（'+keptSome(keptPlaces(n),'、',c=>' など '+c+' か所')+'）':'中国語パッチに復元用パック '+keptSome(n.packs||[],'、',c=>' など '+c+' 個')+' が付いています')+'。「日本語に戻す」で今の中国語ファイルを MeguLit のバックアップへ移し、日本語の元ファイルをコピーして戻します。パッチ自身のバックアップはそのまま残り、いつでも元に戻せます'};
 const keptAny=n=>(n.backups||[]).length+(n.packs||[]).length>0;
+/* the patch's uninstall or restore program that is not a readable archive (NSIS, Inno Setup): never started by MeguLit */
+const uninstallerWords={
+ zh:n=>'补丁带了卸载程序（'+keptSome(n.uninstallers,'、',c=>' 等 '+c+' 个')+'），MeguLit 不会运行它，也读不出里面的文件。要换回日文可以自己运行它，或者导入日文原版',
+ en:n=>'The patch came with an uninstaller ('+keptSome(n.uninstallers,', ',c=>' and '+(c-4)+' more')+'). MeguLit will not run it and cannot read files out of it. To go back to Japanese, run it yourself or import the Japanese original',
+ ja:n=>'パッチにアンインストーラー（'+keptSome(n.uninstallers,'、',c=>' など '+c+' 個')+'）が付いています。MeguLit はこれを実行せず、中のファイルも読み出せません。日本語に戻すには自分で実行するか、日本語の原版を取り込んでください'};
  const w={zh:{title:'换成日文',search:'搜索游戏',nomatch:'没有匹配的游戏',sub:'只给汉化版、英文版这类非日文版本用，日文原版不用点。游戏里还留着日文数据时，把显示的文字换回日文。会先备份，可以随时还原。请先关闭游戏',pick:'选择游戏',none:'游戏库里没有找到带日文数据的游戏',check:'检测中…',apply:'恢复日文',
   undo:'还原',close:'关闭',working:'处理中…',
   st:{'steam-guide':n=>(lsWords[locale]||lsWords.zh).steam(n),'first-run':n=>(lsWords[locale]||lsWords.zh).firstRun(n),restorable:n=>n.adapter==='overlay-patch'?keptAny(n)?keptWords.zh(n):'这是汉化版（汉化补丁 '+(n.overlays||[]).join('、')+' 覆盖在原版上）。点「恢复日文」会先把汉化补丁移到 MeguLit 的备份文件夹，原版日文就会生效，随时可以还原':n.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).restorable(n):n.adapter==='yuris-update'?'可以恢复：找到汉化补丁 '+n.files+' 个，会移到备份里，游戏改读自带的日文剧本':'可以恢复：'+n.files+' 个文件，'+n.cells.toLocaleString()+' 处文字',applied:n=>n?.adapter==='language-switch'?(lsWords[locale]||lsWords.zh).applied(n):'已经恢复为日文',
@@ -798,6 +803,7 @@ const keptAny=n=>(n.backups||[]).length+(n.packs||[]).length>0;
  const zeroNote=r=>r?.patch?({zh:'；被换下的汉化补丁已用作零延迟翻译',en:'; the translation patch that was moved aside now gives zero-latency translation',ja:'。外した中国語パッチをゼロ遅延翻訳に使います'})[locale]||'':'';
  const show=async()=>{const expected=id;if(!d.open)return;applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;const status=body.querySelector('[data-jr-status]');status.dataset.state='checking';status.textContent=t.check;
   try{const r=await restoreApi('jp_restore_detect',{id});if(!d.open||id!==expected)return;status.dataset.state=t.st[r.state]?r.state:'none';status.textContent=(t.st[r.state]||t.st.none)(r);
+   if(r.uninstallers?.length)status.textContent+=({zh:'。',en:'. ',ja:'。'})[locale]+(uninstallerWords[locale]||uninstallerWords.zh)(r);
    /* 2026-12-12 U5: the Steam note only where Steam matters; J: a release without Japanese gets the 自动获取日文数据 card, not a dead end */
    const keyNote=d.querySelector('.tool-key-note');if(only&&keyNote)keyNote.hidden=!(r.appid||r.adapter==='language-switch'||r.state==='steam-guide'||r.state==='steam-language-pack');
    body.querySelector('[data-jp-fetch-card]')?.remove();
