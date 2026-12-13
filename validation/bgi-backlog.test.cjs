@@ -76,6 +76,21 @@ test('EmbedBGI also receives both draw directions in one history batch',()=>{
  assert.deepEqual(playHD([...lines.map(storyHD),page(forward+forward)]).dialogs,[]);
 });
 
+for(const names of [['春','春','春'],['春','夏','秋']]){
+ test(`EmbedBGI keeps both sides of the named history seam (${names.join(',')})`,()=>{
+  const lines=['「春の朝だった。」','「窓の外は雨だった。」','「濡れた道を歩いた。」'];
+  const entries=lines.map((s,i)=>'【'+names[i]+'】'+s);
+  const reverse=[...entries].reverse().join('');
+  for(const extra of [-1,0,1,2]){
+   const forward=entries.map((s,i)=>s.repeat(i===extra?2:1)).join('');
+   const text=reverse+forward;
+   for(const page of [sideHD(text),{type:'hookPageText',sourceName:'EmbedBGI',text}]){
+    assert.deepEqual(playHD([...lines.map(storyHD),page]).dialogs,[[7000,false]]);
+   }
+  }
+ });
+}
+
 for(const doubled of [0,1,2]){
  test(`EmbedBGI keeps a named box when entry ${doubled+1} is drawn twice without a reverse pass`,()=>{
   const lines=['「春の朝だった。」','「窓の外は雨だった。」','「濡れた道を歩いた。」'];

@@ -34,6 +34,9 @@ module.exports={
     const body=entries[i].replace(/^【[^】\r\n]{1,16}】/u,'');
     const rows=glued(body,keys);
     if(i===entries.length-1&&rows?.at(-1)!==keys.at(-1))return false;
+    // At the turn the first copy can end the reverse pass and the second
+    // can start the forward pass. Test that boundary before folding a pair.
+    const forwardStart=i;
     const pair=entries[i]===entries[i-1]&&body!==entries[i]&&/^「.+」$/su.test(body);
     if(pair)i--;
     // An earlier voiced sentence can be incomplete in the live stream.
@@ -48,7 +51,7 @@ module.exports={
     reverse.push(entries[i]);
     if(seenEntries.size>=3&&matched.size>=2){
      const pass=reverse.join('');
-     return entries.slice(0,i).join('').startsWith(pass)||
+     return entries.slice(0,forwardStart).join('').startsWith(pass)||
       !!sample?.startsWith(pass)&&!side.text.startsWith(pass);
     }
    }
