@@ -4,6 +4,91 @@
 module.exports={
  engine:'bgi',
  settings:{source:{scriptSemantics:true}},
+ // EmbedBGI can restore a cached picture on BACK without redrawing any
+ // text. Compare only the top of the game frame, outside the dialogue box.
+ backlogObserver(gal){
+  const {hamming}=require('../../../services/scene-shots.cjs');
+  const {MATCH}=require('../../../services/sentence-scenes.cjs');
+  const h=gal.hooks;
+  let line;
+  const valid=s=>line===s&&gal.backlogObserver===observe&&!gal.stopped&&
+   h.state.hookSequence===s.seq&&h.dialogueHook==='EmbedBGI'&&!h.skipKey&&!h.skipBurst?.held&&!h.calibrating&&
+   !gal.visualSkip&&h.pastScreen===s.screen;
+  // Only use the hash slot when a sentence save has no picture to attach.
+  // Otherwise a save itself can supply the live hash for this exact sentence.
+  observe.probe=()=>{
+   const s=line;
+   if(s&&!s.screen&&valid(s))return hash=>{if(valid(s)&&!s.screen)s.hash=hash;};
+  };
+  function probe(){
+   const accept=observe.probe();
+   if(!accept)return;
+   line.asked=true;
+   gal.sceneProbe().then(frame=>{if(frame?.topHash)accept(frame.topHash);}).catch(()=>{});
+  }
+  observe.line=(hasPicture,settle)=>{
+   if(hasPicture||!line||line.hash||line.asked||line.probeAt!==undefined||gal.visualPaused)return;
+   // A growing quote may finish while the background is still moving.
+   // Spend its one hash on the first existing report after the scene settles.
+   const text=h.state.hookSource;
+   if(/[」』]\s*$/u.test(text)&&h.sentencePieces?.piecesOf(text))line.probeAt=h.now()+settle;
+   else probe();
+  };
+  observe.log=()=>{
+   if(!h.pastScreen?.hidden||h.pastScreen.resumeSource!=='EmbedBGI')return;
+   const s=line;
+   return hash=>{if(s?.hash&&valid(s)&&hamming(s.hash,hash)>MATCH)s.log=hash;};
+  };
+  async function check(s){
+   s.pending=false;s.busy=true;
+   try{
+    const frame=await gal.sceneFrame();
+    if(!valid(s)||!frame?.topHash||s.pending)return;
+    const hash=frame.topHash;
+    if(hamming(s.hash,hash)<=MATCH&&hamming(s.log,hash)>MATCH){
+     s.hash=hash;h.pastScreen=null;
+     h.trace('game screen of past lines left: dialogue scene restored');
+     h.emit({type:'hookDialog',engine:'pastlines',visible:true});
+    }
+   }catch{}finally{s.busy=false;}
+  }
+  function observe(m){
+   if(gal.visualSkip||h.skipKey||h.skipBurst?.held||h.calibrating||h.dialogueHook!=='EmbedBGI'||m.hookActive===false||
+      m.hookRecovering||m.hookChoices?.items?.length||m.type==='dialogScene'){line=null;return;}
+   if(m.type==='hookDialog'&&(m.engine!=='pastlines'||m.visible!==false)){
+    // A player can read the log again without advancing the sentence.
+    line=m.engine==='pastlines'&&m.visible===true&&!h.pastScreen&&line?.screen&&line.hash?
+     {seq:line.seq,hash:line.hash,screen:h.pastScreen}:null;
+    return;
+   }
+   if(m.hookSource!==undefined){
+    if(line&&m.hookSequence===line.seq)return;
+    line=null;
+    if(!gal.visualPaused&&m.hookActive&&m.hookSource?.trim()&&Number.isSafeInteger(m.hookSequence)&&
+       !['history','ocr'].includes(m.hookSourceOrigin)){
+     line={seq:m.hookSequence,screen:h.pastScreen};
+    }
+    return;
+   }
+   const input=m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true;
+   if(line?.probeAt!==undefined&&!line.hash){
+    if(input||gal.visualPaused||!valid(line)){line=null;return;}
+    if(!line.asked&&Array.isArray(m.hookThreads)&&h.now()>=line.probeAt)probe();
+   }
+   if(!line?.hash)return;
+   if(m.type==='hookDialog'&&h.pastScreen?.hidden&&h.pastScreen.resumeSource==='EmbedBGI'){
+    line.screen=h.pastScreen;
+   }else if(line.log&&valid(line)){
+    // Input arms one sample on the next existing thread report. Neither
+    // a click nor the report itself is evidence that the log closed.
+    if(input)line.pending=true;
+    if(line.pending&&Array.isArray(m.hookThreads)&&!line.busy){
+     check(line);
+    }
+   }
+  }
+  return observe;
+ },
  // Without glyph boxes, only a page made of distinct, already displayed
  // sentences is evidence. A single line drawn twice is common during play.
  backlogPage(dialogue,side,recent,glued,minLength){

@@ -72,6 +72,7 @@ class GalNative {
       /* Cardinal's tape: the session's bridge records, in memory, for the replay after the session (core/cardinal/tape.cjs) */
       cardinalTape.record('gwb',message);
       this.visualEvent(message);
+      if(message.type==='sceneBack')return;
       if(message.type==='hookVisual'){this.controller.visual(message);return;}
       if(message.type==='readerPointer'||message.type==='firstGameFrame'||message.type==='hostFrame'||message.type==='readerContext'||message.type==='layerState'||message.type==='layerRaise'){this.onEvent(message);return;}
       if(message.type==='clientShot'){const pending=this.mediaPending?.get('c'+message.id);if(pending){this.mediaPending.delete('c'+message.id);pending(message);}return;}
@@ -256,8 +257,17 @@ class GalNative {
     if(m.gameProfile||m.type==='bound'&&m.bound){
       const profile=m.gameProfile||this.hooks?.profile;
       const profiles=require('./profiles/index.cjs');
-      this.send({type:'captureProfile',recovery:!!profile?.engine&&profiles.loadEngine(profiles.engineId(profile.engine))?.settings?.page?.probeDialogRecovery===true});
+      const engine=profile?.engine&&profiles.loadEngine(profiles.engineId(profile.engine));
+      const defaultRecovery=engine?.settings?.page?.probeDialogRecovery===true;
+      const recovery=(profile?.page?.probeDialogRecovery??defaultRecovery)===true;
+      // A version can request observation of a hidden scene without changing
+      // the normal input cadence. Engine defaults retain their existing timing.
+      this.recoverHiddenScene=recovery&&!defaultRecovery;
+      this.sceneRecovery=false;
+      this.backlogObserver=recovery&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
+      this.send({type:'captureProfile',recovery:recovery&&defaultRecovery,...(this.backlogObserver&&{sceneBack:true})});
     }
+    if(m.bound===false||m.type==='gameClosed'){this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
       clearTimeout(this.artScanTimer);
       this.visualFlags={};this.visualPaused=false;this.visualPage=null;
@@ -319,6 +329,14 @@ class GalNative {
     }
     const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox&&artPages)&&
       (m.type==='dialogScene'&&m.visible===false||m.type==='hookDialog'&&m.visible===false||m.type==='readerInput'&&m.complete);
+    if(this.recoverHiddenScene){
+      const recovery=!skip&&!!(flags.dialogScene||flags.dialogBox);
+      if(recovery!==this.sceneRecovery){
+        this.sceneRecovery=recovery;
+        this.send({type:'captureProfile',recovery,...(this.backlogObserver&&{sceneBack:true})});
+      }
+    }
+    this.backlogObserver?.(m);
     if(paused&&!pictureBoundary)return;
     if(pictureBoundary)boundary=true;
     const line=m.hookActive===true&&m.hookSource?.trim()&&m.hookSourceOrigin!=='history'&&m.hookSourceOrigin!=='ocr'&&

@@ -27,10 +27,20 @@ function parse(original){try{const v=JSON.parse(original||'{}');return v&&typeof
 function sceneOf(original){const s=(typeof original==='string'?parse(original):original||{}).scene;
  return s&&validFile(s.file)&&HASH.test(String(s.hash||''))&&Number.isFinite(Number(s.at))?{file:s.file,hash:s.hash,at:Number(s.at)}:null;}
 
+function hasPicture(reader){
+ const scene=reader?.sentenceScene;
+ return !!(reader?.gameId&&scene?.gameId===reader.gameId&&scene.jpeg&&HASH.test(String(scene.topHash||'')));
+}
+
 /* Called by the reader for every new line (hidden=false: the box is there) and every box visibility change. */
 async function remember(reader,{hidden=false}={},settle=SETTLE){
  if(!reader)return;
- if(!hidden){reader.sentenceSceneHidden=false;reader.sentenceSceneEpoch=(reader.sentenceSceneEpoch||0)+1;return;}
+ if(!hidden){
+  reader.sentenceSceneHidden=false;reader.sentenceSceneEpoch=(reader.sentenceSceneEpoch||0)+1;
+  // A later save needs the one native hash slot if there is a picture to attach.
+  reader.gal?.backlogObserver?.line?.(hasPicture(reader),settle);
+  return;
+ }
  reader.sentenceSceneHidden=true;
  try{
   const gal=reader.gal,gameId=reader.gameId;if(!gameId||typeof gal?.sceneFrame!=='function')return;
@@ -40,9 +50,12 @@ async function remember(reader,{hidden=false}={},settle=SETTLE){
   try{
    const epoch=reader.sentenceSceneEpoch||0,still=()=>reader.sentenceSceneHidden===true&&(reader.sentenceSceneEpoch||0)===epoch&&reader.gameId===gameId;
    await new Promise(r=>setTimeout(r,settle));if(!still())return;
+   const log=gal.backlogObserver?.log?.();
    const frame=await gal.sceneFrame();
    /* the box came back (even briefly) while the capture ran: the frame may show it, so it is dropped */
    if(!still()||!frame?.jpeg||!HASH.test(String(frame.topHash||''))||!(Number(frame.score)>0))return;
+   // A verified log page is evidence for BACK, never a clean scene.
+   if(log){log(frame.topHash);return;}
    reader.sentenceScene={jpeg:String(frame.jpeg),topHash:frame.topHash,at:Date.now(),gameId};
   }finally{state.busy=false;}
  }catch{}
@@ -52,10 +65,12 @@ async function remember(reader,{hidden=false}={},settle=SETTLE){
 async function attach(reader,id,{open}={}){
  try{
   const n=Number(id),latest=reader?.sentenceScene,gameId=reader?.gameId,gal=reader?.gal;
-  if(!Number.isSafeInteger(n)||!latest||!gameId||latest.gameId!==gameId||typeof gal?.sceneProbe!=='function')return null;
-  if(!HASH.test(String(latest.topHash||''))||!latest.jpeg||!enabled(reader.root))return null;
+  if(!Number.isSafeInteger(n)||!hasPicture(reader)||typeof gal?.sceneProbe!=='function'||!enabled(reader.root))return null;
+  const observe=gal.backlogObserver?.probe?.();
   const probe=await gal.sceneProbe();
-  if(!probe||!HASH.test(String(probe.topHash||''))||hamming(probe.topHash,latest.topHash)>MATCH)return null;
+  if(!probe||!HASH.test(String(probe.topHash||'')))return null;
+  observe?.(probe.topHash);
+  if(hamming(probe.topHash,latest.topHash)>MATCH)return null;
   const db=(open||require('./store.cjs').openStore)(reader.root);
   try{
    const row=db.prepare('SELECT id,game_id,original FROM saved_sentences WHERE id=?').get(n);
