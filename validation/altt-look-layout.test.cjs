@@ -43,14 +43,18 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   const fullWidth=await cdp.evaluate(`(async()=>{
    const dialog=document.querySelector('.megulit-cn-dialog[open]');
    // The host region can delay the unfold. The menu clears its inline opacity
-   // on animationend, including its own reduced-motion completion path.
+   // on animationend, including its own reduced-motion completion path. It ends
+   // its opening within about 1.2 s (menu-layout.js, interaction.js); a menu
+   // that has not after 5 s fails here instead of hanging the evaluate.
    if(dialog.style.opacity==='0')await new Promise(resolve=>{
     const finished=new MutationObserver(()=>{
      if(dialog.style.opacity==='0')return;
-     finished.disconnect();resolve();
+     finished.disconnect();clearTimeout(timer);resolve();
     });
     finished.observe(dialog,{attributes:true,attributeFilter:['style']});
+    const timer=setTimeout(()=>{finished.disconnect();resolve();},5000);
    });
+   if(dialog.style.opacity==='0')return false;
    return dialog.getBoundingClientRect().width>=dialog.offsetWidth-1;
   })()`);
   assert.ok(fullWidth,'menu finished opening');
@@ -124,11 +128,17 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
      panels as it lays out the cards, and the menu's opening asks for focus for its first frames. That focus left this page: the field
      lost it and the typed 12 and the Enter went into the cards' page. The field is typed into here while that page opens its menu
      again: closed with toggleGalMenu, opened with openSettings, what toggleGalMenu opens it with (a second toggleGalMenu within 180 ms of
-     the first is ignored, gal.js; on CI 2026-12-13 that left the menu closed). */
+     the first is ignored, gal.js; on CI 2026-12-13 that left the menu closed).
+     CI 2026-12-14 (#2273 shard 7, CDP_TIMEOUT Runtime.evaluate after 150 s): the close went through toggleGalMenu too. The cards page
+     opens its menu with toggleGalMenu (panel-preview.js cells), and the wait below ends as soon as that menu is open: a close sent
+     within 180 ms of that opening was ignored and the menu stayed open, so waiting for it to close never ended. The close is the
+     menu's own cancel, what toggleGalMenu sends to an open menu, and the wait for it is bounded. */
   const real=`document.querySelector('.megulit-cn-dialog[open] .megulit-look-real')`;
   assert.ok(await appear(cdp,`${real}?.contentWindow?.__megulitPanelPreview?.ready&&${real}.contentDocument.querySelector('.megulit-cn-dialog[open]')`),'the cards page has opened its menu');
   const kept=await cdp.evaluate(`(async()=>{const w=${real}.contentWindow,b=w.__megulitChinese,frame=()=>new Promise(r=>requestAnimationFrame(r));
-   b.toggleGalMenu();while(w.document.querySelector('.megulit-cn-dialog[open]'))await frame();
+   w.document.querySelector('.megulit-cn-dialog[open]:not([data-leaving])').dispatchEvent(new w.Event('cancel',{cancelable:true}));
+   for(let i=0;i<600&&w.document.querySelector('.megulit-cn-dialog[open]');i++)await frame();
+   if(w.document.querySelector('.megulit-cn-dialog[open]'))return ['the cards page menu did not close'];
    const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=card][data-num-key=border]');n.focus();n.select();
    w.localStorage.setItem('megulit-menu-tab','translate');b.openSettings();
    for(let i=0;i<600&&!w.document.querySelector('.megulit-cn-dialog[open]');i++)await frame();
