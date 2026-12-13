@@ -743,6 +743,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
       const found = place ? ordIn(after, place) : -1;
       return found < 0 ? null : { ord: found, offset: place.offset || 0 };
     };
+    /* 后补的插图会改变块序号。setContent 在等插图尺寸前就已换算锚点，
+       这时页码仍旧，补译重排也要沿用新锚点，不能再按打开时的旧块号定位。 */
+    if (typeof restoring?.at === 'object') restoring = null;
     await book.setContent(html, 'keep', remap);
     /* 翻过页了，记下的那一处不再用 */
     if (part.place && book && book.state().moves !== part.openedMoves) part.place = null;
