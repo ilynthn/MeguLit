@@ -39,6 +39,10 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const labels=({en:['Applied this session','Retained local settings','None'],ja:['今回適用','保持したローカル設定','なし']})[locale]||['本次应用','保留的本机设置','无'];
   const settings=keys=>keys.map(key=>{let value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
+   if(key==='placement.fitDialogueArea'){
+    key=locale==='ja'?'ゲーム画面に合わせて文字を拡縮し、訳文を会話欄の下端より上に収める':'Scale text to the game image and keep translations above the dialogue area’s lower edge';
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    if(key==='placement.scriptLayout'){
     key=locale==='ja'?'台詞ごとにスクリプト指定のレイアウトを使う':'Use the layout specified by the script for each line';
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
