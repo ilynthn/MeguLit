@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-14 聚合搜索 (web/remote-aggregate.js): inside the 外部网站 / NAS / 网盘 window, edge to edge. One card per site in a
+   grid that fills the width; SearchGal's platform tags are small capsules (green: no gate / full speed, gold: needs a proxy,
+   payment or a throttled drive). A site that failed keeps its card and says why in red. */
+.ag-pane { display: flex; flex-direction: column; gap: 10px; padding: 16px 24px 22px; }
+.ag-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ag-search { display: flex; gap: 10px; flex: 1 1 420px; min-width: 260px; }
+.ag-search input { flex: 1; min-width: 0; min-height: 44px; font-size: 15px; }
+.ag-search .rg-cta { min-width: 112px; }
+.ag-credit { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--mgc-ink-3); }
+.remote-games-dialog .ag-link { display: inline !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+  color: var(--mgc-red-ink) !important; font: inherit !important; font-weight: 600 !important; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ag-status { margin: 0; font-size: 13px; color: var(--mgc-ink-2); font-variant-numeric: tabular-nums; }
+.ag-status:empty, .ag-pane [data-ag-problem]:empty { display: none; }
+.ag-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.ag-group { display: grid; gap: 8px; min-width: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--mgc-line-soft);
+  background: color-mix(in srgb, var(--mgc-ink) 3%, transparent); animation: ag-in .2s var(--mgc-ease, ease) both; }
+.ag-group[data-result=failed] { background: color-mix(in srgb, var(--mgc-red) 6%, transparent); border-color: color-mix(in srgb, var(--mgc-red) 22%, transparent); }
+.ag-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.ag-site { font-size: 14.5px; letter-spacing: .02em; }
+.ag-count { font-size: 12px; color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
+.ag-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ag-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 18px; white-space: nowrap;
+  background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink-2); }
+.ag-tag[data-tone=good] { background: color-mix(in srgb, var(--mgc-green) 15%, transparent); color: var(--mgc-green); }
+.ag-tag[data-tone=warn] { background: color-mix(in srgb, var(--mgc-gold) 16%, transparent); color: var(--mgc-gold); }
+.ag-items { list-style: none; display: grid; gap: 2px; margin: 0; padding: 0; }
+.remote-games-dialog .ag-item { display: flex !important; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0 !important; padding: 6px 8px !important;
+  border: 0 !important; border-radius: 9px !important; background: transparent !important; box-shadow: none !important; color: var(--mgc-ink) !important;
+  font: inherit !important; font-size: 13.5px !important; text-align: start; cursor: pointer; transition: background-color var(--mgc-t, .15s); }
+.remote-games-dialog .ag-item:hover { background: var(--mgc-tint) !important; }
+.remote-games-dialog .ag-item:focus-visible { outline: 2px solid var(--mgc-red-ink); outline-offset: 1px; }
+.remote-games-dialog .ag-item:disabled { opacity: .55; cursor: progress; }
+.ag-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.ag-action { flex: none; font-size: 12px; color: var(--mgc-ink-3); }
+.ag-item[data-direct=true] .ag-action { color: var(--mgc-green); font-weight: 600; }
+.ag-site-error { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--mgc-red-ink); overflow-wrap: anywhere; }
+.ag-line { margin: 0; font-size: 12px; color: var(--mgc-ink-2); }
+.ag-line:empty { display: none; }
+/* the entry on the empty window, above the 常用下载站 block */
+.remote-games-dialog .ag-entry { display: flex !important; align-items: center; gap: 12px; width: min(720px, 100%); min-height: 56px; margin: 0 0 14px !important; padding: 10px 16px !important;
+  border-radius: 14px !important; border: 1px solid var(--mgc-glass-line, var(--mgc-line-soft)) !important; background: var(--mgc-glass, transparent) !important; color: var(--mgc-ink) !important;
+  font: inherit !important; text-align: start; cursor: pointer; transition: border-color var(--mgc-t, .15s), background-color var(--mgc-t, .15s); }
+.remote-games-dialog .ag-entry:hover { border-color: color-mix(in srgb, var(--mgc-red) 45%, transparent) !important; }
+.ag-entry svg { flex: none; color: var(--mgc-red-ink); }
+.ag-entry span { display: grid; gap: 2px; }
+.ag-entry strong { font-size: 14px; }
+.ag-entry small { font-size: 12px; color: var(--mgc-ink-3); }
+@keyframes ag-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .ag-group { animation: none; } }
