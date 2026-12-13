@@ -3,7 +3,7 @@
 const sites = require('./site-index.json');
 const { setTimeout: delay } = require('node:timers/promises');
 const { entry, remotePath, relativeURL } = require('./paths.cjs');
-const { error, client } = require('../remote-connections.cjs');
+const { error, client, refusal } = require('../remote-connections.cjs');
 
 function resolve(address) {
   const url = new URL(address);
@@ -82,6 +82,17 @@ function open(config,signal,httpFile,transport) {
   const urlFor=key=>relativeURL(root,'/'+absolute(key)).href;
   const network=address=>transport || client({address,auth:'none',protocol:'site-index',publicOnly:true},s=>throttle(site,s||signal));
   const get=async (url,accept='text/html')=>(await network(root).request(url,{signal,accept})).bytes.toString('utf8');
+  // The site's own signing route answers with a redirect to a presigned storage link (shinnku: Backblaze B2, valid 4 hours).
+  async function signedLink(rule,key,name,s) {
+    const res=await network(root).stream(new URL(rule.route+key.split('/').map(encodeURIComponent).join('/'),root).href,{credentials:false,follow:false,signal:s});
+    res.body.destroy();
+    if (![301,302,303,307,308].includes(res.status)) throw error(res.ok?'FORMAT':refusal(res.status,true));
+    let url;
+    try { url=new URL(res.headers.get('location')); } catch { throw error('FORMAT'); }
+    if (url.protocol!=='https:' || url.username || url.password || url.hash || !url.searchParams.has('X-Amz-Signature') ||
+        !rule.hosts.some(h=>url.hostname===h || url.hostname.endsWith('.'+h)) || decodeURIComponent(url.pathname.split('/').pop())!==name) throw error('FORMAT');
+    return url.href;
+  }
   if (site.id==='moyu') return require('./moyu.cjs').open({site,base,root,get,network,httpFile,signal});
   const named=html=>{ const names=sections(html,site); sectionNames.set(root,{at:Date.now(),names}); return names; };
   const names=async()=>{ const hit=sectionNames.get(root); return hit && Date.now()-hit.at<3600000 ? hit.names : named(await get(root)); };
@@ -132,6 +143,12 @@ function open(config,signal,httpFile,transport) {
       }
     },
     async file(row) {
+      const full=absolute(row.path), rule=Object.entries(site.signed||{}).find(([dir])=>full.startsWith(dir))?.[1];
+      if (rule) {
+        const sign=s=>signedLink(rule,full,row.name,s||signal);
+        const net={stream:(href,options)=>network(new URL(href).origin).stream(href,options)};
+        return httpFile(net,await sign(),{...row,website:true,credentials:false,sign},signal);
+      }
       const page=await get(urlFor(row.path));
       const allowed=Object.entries(site.downloads).find(([dir])=>absolute(row.path).startsWith(dir))?.[1];
       for (const m of page.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>/gi)) {
