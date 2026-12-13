@@ -679,7 +679,11 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         }
         else if(type=="visualPage"){if(Schedule!=null){if(Bool(d,"settled")){Recovering=false;Schedule.Search(false);if(PageLocate!=null)PageLocate.ClearScannedText();}Schedule.Next();}}
         else if(type=="choicePanel"){if(Schedule!=null)Schedule.ChoicePanel(Bool(d,"visible"));}
-        else if(type=="captureProfile"){SceneBackEnabled=Bool(d,"sceneBack");if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));}
+        else if(type=="captureProfile"){
+            SceneBackEnabled=Bool(d,"sceneBack");
+            lock(Scene)Scene.ReferenceAspect=Num(d,"sceneAspect",0);
+            if(Schedule!=null)Schedule.Recovery(Bool(d,"recovery"));
+        }
         else if(type=="hookVerify"){if(HookVerifier!=null)HookVerifier.Request(Target,d);}
         else if(type=="choiceLocate"){object list;var options=ChoiceCaptions(d.TryGetValue("options",out list)?list as System.Collections.ArrayList:null);if(PageLocate!=null&&Target!=IntPtr.Zero)PageLocate.RequestChoices(Target,options,Bool(d,"loose"));}
         else if(type=="menuVisibility"){

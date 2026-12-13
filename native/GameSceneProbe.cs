@@ -30,6 +30,12 @@ public sealed class GameSceneProbe : IDisposable {
  const int RecentMs=1000;
  DateTime tickedAt;
  int[] last, baseline, lastBox, baseBox;
+ int[] lastView,baseView;
+ Size lastClient,baseClient;
+ double referenceAspect;
+ public double ReferenceAspect {
+  set{if(value!=referenceAspect){referenceAspect=value;lastView=baseView=null;}}
+ }
  DateTime inputAt, next, candidateAt;
  bool hidden,boxHidden;
  DateTime boxAt;
@@ -43,11 +49,12 @@ public sealed class GameSceneProbe : IDisposable {
  public bool Full=true, Box;
  public bool AwaitingChange { get { return baseline!=null; } }
 
- public void Reset(){last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
+ public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
  public void Input(DateTime at){
   if(hidden||baseline!=null||last==null)return;
+  baseView=lastView;baseClient=lastClient;
   baseline=last;baseBox=lastBox;inputAt=at;changed=seen=0;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;
  }
  public static double Difference(int[] a,int[] b){return Difference(a,b,108);}
@@ -81,6 +88,20 @@ public sealed class GameSceneProbe : IDisposable {
   }finally{image.UnlockBits(data);}
   return cells;
  }
+ // Keep the same grid in reference-canvas coordinates on the existing frame.
+ // A wider or taller client alone is not evidence of black bars.
+ int[] ViewCells(Bitmap image,int[] full){
+  if(!(referenceAspect>0))return null;
+  int w=image.Width,h=image.Height;
+  int cw=(int)Math.Round(Math.Min(w,h*referenceAspect)),ch=(int)Math.Round(Math.Min(h,w/referenceAspect));
+  int x=(w-cw)/2,y=(h-ch)/2;
+  if(x==0&&y==0)return full;
+  for(int i=1;i<8;i++){
+   int px=x>0?x/2:w*i/8,py=y>0?y/2:h*i/8;
+   if(((image.GetPixel(px,py).ToArgb()|image.GetPixel(w-1-px,h-1-py).ToArgb())&0xffffff)!=0)return null;
+  }
+  return Cells(image,new Rectangle(x+cw/10,y+ch/9,cw*8/10,ch*5/9),Rows);
+ }
  // One decision step on a game picture (client size). Returns false to hide, true to show again, null for no change.
  public bool? Step(Bitmap image,DateTime now){
   int w=image.Width,h=image.Height;
@@ -88,10 +109,15 @@ public sealed class GameSceneProbe : IDisposable {
   var box=Cells(image,new Rectangle(w/10,h*7/10,w*8/10,h/4),BoxRows);
   if(pixels==null||box==null)return null;
   last=pixels;lastBox=box;
+  lastClient=image.Size;lastView=ViewCells(image,pixels);
   if(baseline==null)return null;
   seen++;
   double delta=Difference(baseline,pixels);
   if(hidden){
+   // Only a full-scene return across aspect ratios needs the aligned view.
+   // Keep the original hide tests and the separate text-window test unchanged.
+   if(!boxHidden&&baseView!=null&&lastView!=null&&(long)baseClient.Width*h!=(long)baseClient.Height*w)
+    delta=Difference(baseView,lastView);
    /* a hidden text window comes back: the box band looks as it did before the input again */
    returned=(boxHidden?Difference(baseBox,box,BandCell):delta)<=Returned?returned+1:0;
    if(returned>=2){Box=boxHidden;Reason=boxHidden?"text window back":"scene back";Line();return true;}

@@ -265,7 +265,10 @@ class GalNative {
       this.recoverHiddenScene=recovery&&!defaultRecovery;
       this.sceneRecovery=false;
       this.backlogObserver=recovery&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
-      this.send({type:'captureProfile',recovery:recovery&&defaultRecovery,...(this.backlogObserver&&{sceneBack:true})});
+      const client=profile?.placement?.dialogueArea?.client;
+      this.sceneOptions={...(this.backlogObserver&&{sceneBack:true})};
+      if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
+      this.send({type:'captureProfile',recovery:recovery&&defaultRecovery,...this.sceneOptions});
     }
     if(m.bound===false||m.type==='gameClosed'){this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
@@ -333,7 +336,7 @@ class GalNative {
       const recovery=!skip&&!!(flags.dialogScene||flags.dialogBox);
       if(recovery!==this.sceneRecovery){
         this.sceneRecovery=recovery;
-        this.send({type:'captureProfile',recovery,...(this.backlogObserver&&{sceneBack:true})});
+        this.send({type:'captureProfile',recovery,...this.sceneOptions});
       }
     }
     this.backlogObserver?.(m);
