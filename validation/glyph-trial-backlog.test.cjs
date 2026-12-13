@@ -16,20 +16,23 @@ test('no glyph trial leaves a later backlog free to draw the same characters aft
  compileRoslyn(['/nologo','/codepage:65001','/langversion:5','/main:GlyphTrialReplay','/out:'+exe,
   ...['System','System.Core','System.Drawing','System.Web.Extensions','System.Windows.Forms'].map(name=>'/reference:'+name+'.dll'),
   path.join(__dirname,'helpers','GlyphTrialReplay.cs'),...sources.map(n=>path.join(__dirname,'../native',n+'.cs'))]);
- function probe(name,input,stream='writable'){
+ const cases=[];
+ function probe(name,input,expected,stream='writable'){
   const host=new HookNative({},()=>{});
   host.profile=profileFor(input);
-  return execFileSync(exe,[name,JSON.stringify(host.bridgeProfile()),stream],{
-   cwd:root,windowsHide:true,timeout:15000,encoding:'utf8',env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root}
-  }).trim().split(/\r?\n/).at(-1);
+  cases.push({name,profile:JSON.stringify(host.bridgeProfile()),stream,expected});
  }
  for(const [engine,fixture,hook] of [['advhd',legacy,'EmbedWillplusW1'],['catsystem2',cs2,'EmbedCS2']]){
   const folder=path.join(root,engine);
   fs.mkdirSync(folder);fixture(folder);
-  assert.equal(probe(hook,{engine,folder,user:{placement:{messageWindow:true}}}),'off',engine);
-  assert.equal(probe(hook,{engine,folder}),'armed',engine);
+  probe(hook,{engine,folder,user:{placement:{messageWindow:true}}},'off');
+  probe(hook,{engine,folder},'armed');
  }
  const bgi={engine:'bgi',user:{hide:{glyphTrial:false}}};
- assert.equal(probe('EmbedBGI',bgi),'off');
- for(const stream of ['proven','readonly','hideOnly'])assert.equal(probe('EmbedBGI',bgi,stream),'armed',stream);
+ probe('EmbedBGI',bgi,'off');
+ for(const stream of ['proven','readonly','hideOnly'])probe('EmbedBGI',bgi,'armed',stream);
+ const result=execFileSync(exe,cases.flatMap(c=>[c.name,c.profile,c.stream]),{
+  cwd:root,windowsHide:true,timeout:60000,encoding:'utf8',env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root}
+ }).trim().split(/\r?\n/);
+ assert.deepEqual(result,cases.map(c=>c.expected));
 });
