@@ -62,7 +62,15 @@ test('Dialogic discovers loose timelines in an application and indexes only visi
  assert.notEqual(sc.fingerprint('godot-dialogic',dir),fingerprint);
  assert.equal(read()[0].lines.at(-1),'またね。');
  put('project.godot',app+'; res://addons/dialogic/plugin.cfg');assert.equal(sc.readable('godot-dialogic',dir),false);
- put('project.godot',plugin);assert.equal(sc.readable('godot-dialogic',dir),false);
+ for(const invalid of [
+  app.replace('config_version=5\n',''),
+  app.replace('config_version=5','config_version=4'),
+  app.replace('run/main_scene="res://main.tscn"\n','')
+ ]){
+  put('project.godot',invalid+plugin);
+  assert.notEqual(sc.detect(dir),'godot-dialogic',invalid);
+  assert.equal(sc.readable('godot-dialogic',dir),false,invalid);
+ }
  for(const marker of ['[autoload]\nDialogic="*res://addons/dialogic/Core/DialogicGameHandler.gd"',
   '[editor_plugins]\nenabled=PackedStringArray("res://addons/dialogic/plugin.cfg")']){
   put('project.godot',app+marker);assert.equal(sc.readable('godot-dialogic',dir),true);
