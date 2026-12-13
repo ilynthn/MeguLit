@@ -45,16 +45,11 @@
 
 ## 它做什么
 
-你照常玩日文原版，MeguLit 在旁边帮你读
+玩日文原版 Galgame 的时候开着它。屏幕上正在显示的台词，它直接从游戏里读出来，不靠截图识字，所以不会认错字，然后在旁边标上假名、配上翻译。哪个词不认识，就在游戏画面上点一下，读音和意思马上出来，点了也不会翻到下一句。游戏装了汉化补丁的话，译文直接用汉化组的。
 
-- **点读**：直接点游戏里的词，读音、释义马上出来；拖一段查短语。点了不会推进剧情
-- **原文**：直接从游戏里读出正在显示的台词，不截图、不 OCR，字不会认错
-- **翻译和注音**：写在原文旁边，或者画在游戏原来的文本框位置。装过汉化补丁的话，直接用汉化组的译文，一句不等
-- **AI 讲解**：选中词或整句，让 AI 讲语法和语境
-- **声音**：有配音的句子播游戏原声，没配音的才用本地语音
-- **学习**：查过的词进生词本，一键做成带截图和原声的 Anki 卡片；零基础可以从五十音和语法课开始，复习、查词、读书都记经验，升级是一条线
-- **找游戏**：扫描本机和 Steam，也能从自己的 NAS、网盘和常用下载站直接下载；游戏里没有日文数据时一键获取
-- **游戏之外**：书架里读日文轻小说、网文和漫画（日中对照），日报看 Galgame 和轻小说新闻，社区里有作品榜、每周热词和交流
+看不懂的句子可以让 AI 讲讲语法；有配音的句子能重播原声。查过的词都记在生词本里，想背就一键做成 Anki 卡，卡上带截图和原声。完全零基础也能用，里面有五十音和语法课。
+
+游戏库会自己扫本机和 Steam，也能从 NAS、网盘和常用的下载站拉游戏。不玩游戏的时候，书架上有日文轻小说、网文和漫画，日报会推 Galgame 和轻小说的新闻。
 
 界面有简体中文、English、日本語。主要面向学日语的中文 / 英文用户，反过来用日语学中文或英文也可以
 
@@ -624,16 +619,11 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 
 # English
 
-**You play the Japanese original. MeguLit reads along with you.**
+Keep MeguLit open while you play a Japanese visual novel. It reads the line on screen straight out of the game, without screenshots or OCR, so it never gets a character wrong, and puts furigana and a translation beside it. Click any word you don't know on the game screen and its reading and meaning come up; clicking never advances the story. If the game has a translation patch installed, MeguLit uses that translation.
 
-- **Click to look up**: click any word in the game for its reading and meaning, drag for a phrase. Clicking never advances the story
-- **Original text**: read straight from the game, no screenshots or OCR, so no misread characters
-- **Translation and furigana**: drawn beside the original, or in the game's own text box position. If you have a translation patch installed, its wording is used with zero delay
-- **AI explanations**: select a word or line and ask about grammar and context
-- **Voice**: voiced lines play the game's own voice; local speech only fills in unvoiced lines
-- **Learning**: looked-up words go to a word list and become Anki cards with a screenshot and the original audio; beginners can start with kana and grammar lessons. Reviews, look-ups and reading all earn experience on one level track
-- **Getting games**: scans your PC and Steam, and downloads from your own NAS, cloud drive or common download sites; missing Japanese data can be fetched in one click
-- **Beyond games**: a bookshelf for Japanese light novels, web novels and manga (side by side with Chinese), daily Galgame and light-novel news, and a community with charts and weekly hot words
+Ask the AI about a sentence that doesn't make sense, replay a voiced line, and turn the words you looked up into Anki cards with a screenshot and the original voice clip. If you're starting from zero, there are kana and grammar lessons too.
+
+It finds your games on the PC and in Steam, and can download from your own NAS, cloud drive or the usual download sites. When you're not playing, there's a bookshelf of Japanese light novels, web novels and manga, and a daily news page for visual novels and light novels.
 
 ### Features
 
@@ -834,16 +824,11 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 # 日本語
 
-**日本語の原版をそのまま遊び、MeguLit が横で読むのを手伝います**
+日本語のギャルゲーを遊ぶときに横で開いておくツールです。画面に出ている台詞をゲームから直接読み取るので（スクショや OCR は使わないので文字を読み違えません）、その横にふりがなと訳文を付けます。分からない単語はゲーム画面の上でクリックすれば読みと意味が出て、クリックしてもシナリオは進みません。翻訳パッチが入っていれば、訳文はそのパッチのものを使います。
 
-- **クリックで辞書**：ゲーム内の単語をクリックすると読みと意味がすぐ出ます。ドラッグでフレーズも。クリックしてもシナリオは進みません
-- **原文**：ゲームから直接テキストを取得。スクショも OCR も使わないので読み違いがありません
-- **翻訳とふりがな**：原文の横、またはゲーム本来のテキスト枠の位置に表示します。翻訳パッチがあれば、その訳を待ち時間なしで使います
-- **AI 解説**：単語や一文を選んで文法やニュアンスを質問
-- **音声**：ボイス付きの文はゲーム本来のボイスを再生。ボイスのない文だけローカル音声で補います
-- **学習**：調べた単語は単語帳へ。スクショと原音付きの Anki カードも作れます。五十音と文法講座もあり、復習・辞書・読書がすべて 1 本のレベルの経験値になります
-- **ゲームを手に入れる**：PC と Steam をスキャンし、自分の NAS・クラウド・よく使うダウンロードサイトから直接ダウンロード。日本語データがなければワンクリックで取得
-- **ゲーム以外**：本棚で日本語のライトノベル・Web 小説・漫画を日中対訳で、日報でギャルゲーとラノベのニュース、コミュニティで作品ランキングと毎週のホットワード
+分からない一文は AI に文法を聞けますし、ボイス付きの台詞は原音で聞き直せます。調べた単語は単語帳に残り、スクショと原音付きの Anki カードにもできます。ゼロから始める人向けに五十音と文法の講座もあります。
+
+ゲームは PC と Steam から自動で見つけ、自分の NAS やクラウド、よく使うダウンロードサイトからも入れられます。ゲームをしないときは、本棚で日本語のライトノベル・Web 小説・漫画を読んだり、日報でギャルゲーとラノベのニュースを見たりできます。
 
 ### 機能紹介
 
