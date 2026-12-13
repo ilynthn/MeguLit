@@ -140,6 +140,11 @@ const engine={
  scenes(dir){const f=seenFile(dir);return f?scenesIn(f,keyFor(dir)):[];},
  archives(dir){const f=seenFile(dir);return f?scenesIn(f,keyFor(dir)):[];},
  sources:dir=>{const f=seenFile(dir);return f?[f]:[];},
+ voiceScenes(dir,root,keyOf){
+  if(!fs.existsSync(rustReader.executable(root)))return;
+  return require('./voice-ref.cjs').exactScenes(semanticScenes(dir,root),keyOf,
+   voice=>/^\d+$/.test(voice)?'koe:'+voice:null);
+ },
  parse,test:n=>/^seen\d{4}$/i.test(n),
 };
 const rustReader = require('./rust-reader.cjs');

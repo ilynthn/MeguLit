@@ -3,7 +3,7 @@
 use crate::frame::read;
 use crate::model::{Choice, ChoiceOption, ColorSpan, Kind, Line, RubySpan, Script};
 use encoding_rs::SHIFT_JIS;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::BufRead;
 
 struct Cursor<'a> {
@@ -121,19 +121,24 @@ impl<'a> Cursor<'a> {
         Some(options)
     }
 
-    fn jump(&mut self, module: u8, op: u16, count: u16) -> Option<()> {
+    fn target(&mut self, targets: &mut BTreeSet<usize>) -> Option<()> {
+        targets.insert(u32::from_le_bytes(self.take(4)?.try_into().ok()?) as usize);
+        Some(())
+    }
+
+    fn jump(&mut self, module: u8, op: u16, count: u16, targets: &mut BTreeSet<usize>) -> Option<()> {
         match (module, op) {
-            (1, 0 | 5) | (5 | 6, 1 | 5) => { self.take(4)?; }
+            (1, 0 | 5) | (5 | 6, 1 | 5) => { self.target(targets)?; }
             (1, 1 | 2 | 6 | 7 | 16) | (5, 2 | 6 | 7) | (6, 0 | 2 | 6 | 7 | 16) => {
                 self.args()?;
-                self.take(4)?;
+                self.target(targets)?;
             }
             (_, 3 | 4 | 8 | 9) => {
                 self.expression()?;
                 self.consume(b'{')?;
                 for _ in 0..count {
                     if matches!(op, 4 | 9) { self.group(b'(', b')')?; }
-                    self.take(4)?;
+                    self.target(targets)?;
                 }
                 self.consume(b'}')?;
             }
@@ -224,6 +229,9 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
     let mut script = Script { name, active: true, archive: "Seen.txt".into(), ..Default::default() };
     let mut message = Message::default();
     let mut page_color = None;
+    let mut targets = BTreeSet::new();
+    let mut voice_at = 0;
+    let mut spoken = Vec::new();
     while let Some(byte) = cursor.peek() {
         let at = cursor.at;
         match byte {
@@ -239,7 +247,7 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
                 match (kind, module, op) {
                     (0, 1 | 5 | 6, _) => {
                         message.finish(&mut script);
-                        cursor.jump(module, op, count)?;
+                        cursor.jump(module, op, count, &mut targets)?;
                     }
                     (0, 2, 0..=3 | 16) => {
                         message.finish(&mut script);
@@ -248,7 +256,13 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
                     }
                     (1, 23, 0 | 1 | 7..=10) => {
                         message.finish(&mut script);
-                        message.line.voice = number(cursor.args()?).map(|n| n.to_string());
+                        let args = cursor.args()?;
+                        // Only literal operands establish a clip. A computed
+                        // ID may also start with a literal integer.
+                        if args.len() == usize::from(count) * 6 && args.chunks_exact(6).all(|a| a.starts_with(b"$\xff")) {
+                            voice_at = at;
+                            message.line.voice = number(args).filter(|&n| n >= 0).map(|n| n.to_string());
+                        }
                     }
                     (0, 3, 105) => {
                         let args = cursor.args()?;
@@ -277,11 +291,20 @@ fn scene(name: String, bytes: &[u8], colors: &HashMap<i32, String>) -> Option<Sc
             }
             _ => {
                 let text = cursor.text()?;
+                if message.line.voice.is_some() && !text.trim().is_empty() {
+                    spoken.push((script.lines.len(), voice_at + 1..cursor.at));
+                }
                 message.append(at, &text, page_color);
             }
         }
     }
     message.finish(&mut script);
+    // A target between the koe instruction and any part of the line can
+    // bypass that instruction. Check after decoding so backward jumps and
+    // all arms of jump tables count too. Entering koe itself is safe.
+    for (index, span) in spoken {
+        if targets.range(span).next().is_some() { script.lines[index].voice = None; }
+    }
     Some(script)
 }
 
@@ -302,6 +325,66 @@ pub fn parse(mut input: impl BufRead) -> Result<Vec<Script>, Box<dyn std::error:
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn koe(id: i32) -> Vec<u8> {
+        [b"#\x01\x17\x00\x00\x01\x00\x00($\xff".as_slice(), &id.to_le_bytes(), b")"].concat()
+    }
+
+    fn take(code: &[u8]) -> Option<String> {
+        let mut script = scene("SEEN".into(), code, &HashMap::new()).unwrap();
+        assert_eq!(script.lines.len(), 1);
+        script.lines.pop().unwrap().voice
+    }
+
+    #[test]
+    fn a_join_does_not_pick_the_lexically_last_voice() {
+        // if (...) { koe(11); goto body; } else { koe(12); } body:
+        let mut code = b"#\0\x01\x01\0\x01\0\0($\xc8)".to_vec();
+        let other = (code.len() + 4 + koe(11).len() + 12) as u32;
+        let body = other + koe(12).len() as u32;
+        code.extend(other.to_le_bytes());
+        code.extend(koe(11));
+        code.extend(b"#\0\x01\0\0\0\0\0");
+        code.extend(body.to_le_bytes());
+        code.extend(koe(12));
+        code.extend(b"@\x01\0Hello");
+        assert_eq!(take(&code), None);
+        // A target at the voice instruction itself still executes it.
+        code[other as usize - 4..other as usize].copy_from_slice(&other.to_le_bytes());
+        assert_eq!(take(&code).as_deref(), Some("12"));
+    }
+
+    #[test]
+    fn later_jump_tables_can_enter_a_spoken_line_after_its_voice() {
+        for module in [1, 5, 6] {
+            for op in [3, 4, 8, 9] {
+                let mut code = koe(12);
+                let body = code.len() as u32;
+                code.extend(b"Hello");
+                code.extend([b'#', 0, module, op, 0, 2, 0, 0, b'$', 0xc8, b'{']);
+                for target in [0, body] {
+                    if matches!(op, 4 | 9) { code.extend(b"()"); }
+                    code.extend(target.to_le_bytes());
+                }
+                code.push(b'}');
+                assert_eq!(take(&code), None, "module {module}, opcode {op}");
+            }
+        }
+    }
+
+    #[test]
+    fn conditional_flow_or_an_unproven_koe_operand_leaves_no_reference() {
+        for command in [
+            b"#\0\x01\x02\0\x01\0\0($\xc8)\0\0\0\0".as_slice(),
+            b"#\x01\x17\x00\x00\x01\0\0($\xff\x0c\0\0\0\\\0$\xff\x01\0\0\0)",
+            b"#\x01\x17\x00\x00\x01\0\0($\xc8)",
+            b"#\x01\x17\x00\x00\x01\0\0($\0[$\xff\x0c\0\0\0])",
+            b"#\x01\x17\xff\x00\x01\0\0($\xff\x0c\0\0\0)",
+        ] {
+            let code = [koe(11).as_slice(), command, b"Hello"].concat();
+            assert_eq!(take(&code), None);
+        }
+    }
+
     #[test]
     fn color_survives_source_locations_and_voice() {
         let sample = include_bytes!("../../tests/reallive-ruby.bin");

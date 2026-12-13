@@ -26,4 +26,24 @@ function inLine(line){let found=null;for(const m of String(line).matchAll(/\[[^\
 function tracker(){let pending=null;return {see(cmd){const v=typeof cmd==='string'?inLine(cmd):null;if(v)pending=v;return v;},set(v){if(v)pending=v;},take(){const v=pending;pending=null;return v;}};}
 // A voices array is kept only when some line has one.
 const keep=v=>v&&v.some(Boolean)?v:undefined;
-module.exports={fromTag,inLine,tracker,clean,bare,keep,VOICE_TAG};
+// A saved line has no instruction ID. A single lookup key must agree
+// across all script occurrences, including silence and missing clips.
+function exactScenes(scenes,keyOf,resolve=clean){
+ const keys=new Map();
+ for(const scene of scenes)for(const row of scene.records){
+  if(row.kind!=='dialogue'&&row.kind!=='narration')continue;
+  const tracks=row.voiceTracks;
+  const key=keyOf(row.text);
+  if(!key)continue;
+  const ref=row.voice&&row.voice!=='unknown'?resolve(row.voice):null;
+  // Even one unvoiced occurrence rules out a text-only match. Never emit
+  // it as a silent key: a scan would then delete the player’s recording.
+  if(!ref||(tracks?.length&&(tracks.length!==1||tracks[0].voice!==row.voice))||
+     row.refs?.length||row.branches?.length||
+     keys.has(key)&&keys.get(key)?.ref!==ref)keys.set(key,null);
+  else keys.set(key,{text:row.text,ref});
+ }
+ const rows=[...keys.values()].filter(Boolean);
+ return [{exactVoice:true,lines:rows.map(r=>r.text),voices:rows.map(r=>r.ref)}];
+}
+module.exports={fromTag,inLine,tracker,clean,bare,keep,VOICE_TAG,exactScenes};
