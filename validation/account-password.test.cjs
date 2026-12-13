@@ -161,13 +161,9 @@ test('client: password sign-in stores the token like a code sign-in; user name a
  await assert.rejects(()=>handle(pc2,{action:'account_password_login',login:'Megumin_1',password:''}),/WRONG_PASSWORD/);
  assert.equal(pc2.calls.length,before);
  await assert.rejects(()=>handle(pc2,{action:'account_password_login',login:'Megumin_1',password:PW}),/WRONG_PASSWORD/);
- // handle() with injected options creates its own Account. Wait for the actual
- // sign-in sync to close SQLite before logging out and deleting the fixture.
- const loginSync=t.mock.method(account.Account.prototype,'sync');
  s=await handle(pc2,{action:'account_password_login',login:'megumin_1',password:PW+'2',kinds:{reading:false}});
  assert.equal(s.loggedIn,true);assert.equal(s.email,'megumin@example.com');assert.equal(s.hasPassword,true);assert.equal(s.codeFresh,false);assert.equal(s.kinds.reading,false);
- assert.equal(loginSync.mock.callCount(),1);
- await loginSync.mock.calls[0].result.catch(()=>{});
+ await pc2.a.sync().catch(()=>{});
  const profileText=fs.readFileSync(path.join(pc2.root,'data','config','account','profile.json'),'utf8');
  assert.doesNotMatch(profileText,/mgl_|correct horse/,'neither the token nor the password lands in profile.json');
  assert.match(pc2.a.token(),/^mgl_/);

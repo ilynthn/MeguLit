@@ -99,14 +99,12 @@ function workName(entries, editionTitle = value => clean(value)) {
 
 function libraryGames(db, root) {
   const workId = require('./game-metadata.cjs').workId;
-  const rows = db.prepare('SELECT * FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all();
-  // Share parent-folder and hash-file stats only for this synchronous pass.
-  return require('../core/request-cache.cjs').within(() => rows.map(row => {
+  return db.prepare('SELECT * FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all().map(row => {
     const o = parse(row);
     let vid = '';
     try { vid = workId(root, row, o) || ''; } catch {}
     return { row, o, vid };
-  }));
+  });
 }
 function workRows(db, ids) {
   const out = new Map();
