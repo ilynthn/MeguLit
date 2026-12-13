@@ -123,7 +123,7 @@ test('a CI shard runs an indirect browser fixture without competing test-file wo
     .replace(/^ {10}/gm, '').replaceAll('$' + '{{ matrix.shard }}', '1')
     .replaceAll('$' + '{{ strategy.job-total }}', String(shardCount)));
   fs.writeFileSync(path.join(dir, 'native/Build-HookBridge.ps1'), '');
-  for (const name of ['test-shards.cjs', 'test-file-times.mjs', 'no-live-relay.cjs']) {
+  for (const name of ['test-shards.cjs', 'test-file-times.mjs', 'no-live-relay.cjs', 'no-real-anki.cjs']) {
     fs.copyFileSync(path.join(root, 'tools', name), path.join(dir, 'tools', name));
   }
 

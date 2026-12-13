@@ -940,7 +940,7 @@ class Matcher{
  moveTo(i,sure=true){this.last=i;if(sure)this.maybe=null;(this.recent||(this.recent=[])).push(i);if(this.recent.length>8)this.recent.shift();}
  recentPick(found){for(const a of [...(this.recent||[])].reverse()){if(a===this.last)continue;const c=found.filter(c=>c[0]>a&&c[0]-a<=400).sort((x,y)=>x[0]-y[0]);if(c.length)return {c:c[0],method:'recent'};}
   const near=found.filter(c=>c[0]<this.last&&this.last-c.at(-1)<=60).sort((x,y)=>y[0]-x[0]);return near.length?{c:near[0],method:'near-back'}:null;}
- match(text){
+ match(text,options){
   const input=this.prepare(text),s=matchKey(input);if(!s)return {status:'none',method:'empty'};const starts=new Set();for(let k=Math.min(4,s.length);k>=1;k--)for(const i of this.heads.get(s.slice(0,k))||[])if(s.startsWith(this.normalized[i]))starts.add(i);
   let found=[...starts].map(i=>this.cover(i,s,input)).filter(Boolean);if(!found.length)return {status:'none',method:'no-cover'};
   // Two source rows can look the same after expanding the display escapes. Prefer the captured spelling.
@@ -970,7 +970,7 @@ class Matcher{
    open=method==='guess'||method==='position'&&cont.length>1;}
   if(open){this.moveTo(pick.at(-1),false);this.maybe=(method==='guess'&&!cont.length?found:cont).map(c=>c.at(-1));}else if(method!=='same-text')this.moveTo(pick.at(-1));const named=SPEAKER.test(norm(text)),original=pick.map((i,k)=>{const o=inlineTags(this.og[i]??'');return k||named||!SPEAKER.test(norm(this.rt[i]))?o:o.replace(/^[\s　]*/,'').replace(SPEAKER,'');}),already=pick.every(i=>this.isUntranslated(this.rt[i],this.og[i]));
   if(original.some(t=>!t.trim()))return {status:'uncertain',method:'empty-original',indices:pick};
-  return {status,method,indices:pick,japanese:original.join('\n'),captured:text,alreadyJapanese:already};
+  return {status,method,indices:pick,japanese:original.join(options?.separator??'\n'),captured:text,alreadyJapanese:already};
  }
 }
 // The provider the hook pipeline consults for one running executable, or null when nothing reliable is set up.
@@ -1314,12 +1314,12 @@ function staticProvider(root,executable,opts={}){
     return group.length===options.length&&new Set(group).size===group.length&&group.every(text=>live.has(text))?group:null;
    },
    matchedBody:text=>roles?.[m.last]==='b'&&norm(rt[m.last])===norm(prepare(text)),
-   resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:text=>withColor(withSpeaker(withRuby(resolveLine(text)),who),colors)};
+   resolveChoice:choice(rt,patched?m.og:[],roles,rtIndex.roles,aliases),pageParts:text=>m.pageParts(text),pageNext:(previous,text)=>m.pageNext(previous,text),pageBetween:(previous,packet,next)=>m.pageBetween(previous,packet,next),resolve:(text,options)=>withColor(withSpeaker(withRuby(resolveLine(text,options)),who),colors)};
   if(state.runtime.engine==='nitro-pak'&&require('../core/saya-page-ocr.cjs').legacyExe(path.basename(executable))){
    let lookup;
    api.sayaPageLine=(text,mode)=>(lookup??=require('../core/saya-page-ocr.cjs').scriptLookup(rt))(text,mode);
   }
-  function resolveLine(text){const r=withLayout(m.match(text),m);if(r.japanese===undefined)return r;
+  function resolveLine(text,options){const r=withLayout(m.match(text,options),m);if(r.japanese===undefined)return r;
     // E449 lines the release leaves in Japanese take the filled translation written for them (fill.cjs), marked filled.
     /* line by line: the patch's line, else its filled translation, else the line translated ahead (script-prefetch keeps
        each script line on its own, so a capture of two lines in one box finds them; a patched line keeps its wording) */

@@ -19,7 +19,7 @@ const threads={type:'hook',hookThreads:[{name:'EmbedBGI',selected:true}]};
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function session(opts={},frames=[log,back],body=current){
  const recent=['夜が明けた。','外に出かけた。',body];
- const profile=profileFor({...edition,user:{page:{probeDialogRecovery:true,sideBacklog:true,...opts}}});
+ const profile=profileFor({...edition,user:{page:{sceneAspectReturn:true,sideBacklog:true,...opts}}});
  const sent=[],events=[],asks=[];let sampled=false;
  const gal=Object.assign(Object.create(GalNative.prototype),{
   send:m=>sent.push(m),artScan:()=>{},sceneProbe:async()=>{asks.push('probe');return {topHash:page};},
@@ -35,6 +35,9 @@ function session(opts={},frames=[log,back],body=current){
  emit({gameProfile:profile});
  const line=()=>h.notify({hookActive:true,hookSource:body,hookSequence:3});
  const open=async()=>{
+  // The short history sends its reverse pass as the role-0 thread sample.
+  h.state.hookThreads=[{name:'EmbedBGI',id:'100:0:1',selected:true},
+   {name:'EmbedBGI',id:'100:0:0',sample:'　'+[...recent].reverse().join('　')}];
   h.auxPage({type:'hookAuxText',sourceName:'EmbedBGI',role:0,text:'　'+recent.join('　')});
   if(gal.backlogObserver&&h.pastScreen?.hidden)await scenes.remember(reader,{hidden:true},0);
  };
@@ -45,7 +48,7 @@ test('a confirmed scene return retires the missing marker from before the settin
  const {Reader}=require('../services/reader.cjs');
  const {Immersion}=require('../core/immersion.cjs');
  for(const enabled of [false,true]){
-  const {gal,emit}=session({probeDialogRecovery:enabled});
+  const {gal,emit}=session({sceneAspectReturn:enabled,probeDialogRecovery:!enabled});
   let now=10000;
   const changes=[],im=new Immersion(m=>changes.push(m.dialogVisible),()=>now);
   const config={immersion:true,dialogDetection:'marker'};
@@ -91,9 +94,32 @@ test('a hidden menu alone arms native recovery, skip and normal play leave the o
  assert.deepEqual(permissions(),[false,true,false,true,false]);
  clearTimeout(gal.artScanTimer);
  for(const [gameProfile,recovery] of [[profileFor(edition),false],[{engine:'bruns'},true],
-  [profileFor({engine:'bruns',user:{page:{probeDialogRecovery:false}}}),false],[{engine:'unknown'},false]]){
+  [profileFor({engine:'bruns',user:{page:{probeDialogRecovery:false}}}),true],[{engine:'unknown'},false]]){
   emit({gameProfile});assert.deepEqual(sent.at(-1),{type:'captureProfile',recovery});
  }
+});
+
+test('engine-only input probes and opted-in scene returns do not enable one another',()=>{
+ const {gal,emit,sent}=session({sceneAspectReturn:false,probeDialogRecovery:true});
+ assert.equal(profileFor(edition).page.sceneAspectReturn,false);
+ emit({type:'dialogScene',visible:false});
+ assert.deepEqual(sent.filter(m=>m.type==='captureProfile'),[{type:'captureProfile',recovery:false}]);
+ assert.equal(gal.recoverHiddenScene,false);
+ assert.equal(gal.backlogObserver,null);
+ clearTimeout(gal.artScanTimer);
+});
+
+test('BACK restores the reader after the native scene probe also hides the open backlog',async()=>{
+ const {gal,events,line,open,emit,h}=session({probeDialogRecovery:true});
+ line();await settle();await open();await settle();
+ emit({type:'dialogScene',visible:false,box:false});
+ assert.ok(h.pastScreen?.hidden);
+ emit({type:'sceneBack'});emit(threads);await settle();
+ assert.deepEqual(events.filter(m=>m.type==='hookDialog').map(m=>m.visible),[false,true]);
+ assert.deepEqual(events.filter(m=>m.type==='dialogScene').map(m=>m.visible),[false,true]);
+ assert.equal(gal.visualPaused,false);
+ assert.deepEqual(events.filter(m=>m.hookSource).map(m=>m.hookSource),[current]);
+ clearTimeout(gal.artScanTimer);
 });
 
 test('a confirmed return reveals the existing line just once, scrolling or playing a voice never does',async()=>{
@@ -217,7 +243,7 @@ test('an input or a line change also invalidates a closing quote probe in flight
 });
 
 test('only an opted-in backlog observer requests scene back input from the bridge',()=>{
- for(const opts of [{},{sideBacklog:false},{probeDialogRecovery:false}]){
+ for(const opts of [{},{sideBacklog:false},{sceneAspectReturn:false}]){
   const {sent,gal,emit}=session(opts);
   const enabled=!Object.keys(opts).length;
   emit({type:'dialogScene',visible:false,box:false});
@@ -229,7 +255,7 @@ test('only an opted-in backlog observer requests scene back input from the bridg
 });
 
 test('a disabled option, a non-target stream or an unconfirmed page never starts recovery',async()=>{
- for(const opt of [{sideBacklog:false},{probeDialogRecovery:false},{stream:'BGI'}]){
+ for(const opt of [{sideBacklog:false},{sceneAspectReturn:false},{stream:'BGI'}]){
   const {h,asks,line,open,emit}=session(opt);
   if(opt.stream)h.dialogueHook=opt.stream;
   line();await settle();await open();emit(input);emit(threads);await settle();

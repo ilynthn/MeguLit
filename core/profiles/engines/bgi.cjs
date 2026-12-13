@@ -48,13 +48,20 @@ module.exports={
     if(hamming(s.hash,hash)<=MATCH&&hamming(s.log,hash)>MATCH){
      s.hash=hash;h.pastScreen=null;
      h.trace('game screen of past lines left: dialogue scene restored');
+     // The native scene probe can hide this same log independently.
+     // Release its hide only after the original scene has been verified.
+     if(gal.visualFlags?.dialogScene)h.emit({type:'dialogScene',visible:true,box:false,reason:'backlog return'});
      h.emit({type:'hookDialog',engine:'pastlines',visible:true});
     }
    }catch{}finally{s.busy=false;}
   }
   function observe(m){
    if(gal.visualSkip||h.skipKey||h.skipBurst?.held||h.calibrating||h.dialogueHook!=='EmbedBGI'||m.hookActive===false||
-      m.hookRecovering||m.hookChoices?.items?.length||m.type==='dialogScene'){line=null;return;}
+      m.hookRecovering||m.hookChoices?.items?.length){line=null;return;}
+   if(m.type==='dialogScene'){
+    if(m.box||!line?.screen||!valid(line))line=null;
+    return;
+   }
    if(m.type==='hookDialog'&&(m.engine!=='pastlines'||m.visible!==false)){
     // A player can read the log again without advancing the sentence.
     line=m.engine==='pastlines'&&m.visible===true&&!h.pastScreen&&line?.screen&&line.hash?
@@ -89,9 +96,16 @@ module.exports={
   }
   return observe;
  },
+ // A growing quote can span several voice cues. Preserve authored breaks inside
+ // each translation, but don't add a page break between fragments of one line.
+ patchSeparator(text,source){
+  if(source?.bgiQuoteSpans!==true)return;
+  const {open}=require('../../translation-format.cjs').dialogueEdges(text.trim());
+  if(open==='「'||open==='『')return '';
+ },
  // Without glyph boxes, only a page made of distinct, already displayed
  // sentences is evidence. A single line drawn twice is common during play.
- backlogPage(dialogue,side,recent,glued,minLength){
+ backlogPage(dialogue,side,recent,glued,minLength,threads){
   if(dialogue==='EmbedBGI'){
    // HookBridge sends a longer multiline batch as hookPageText without
    // a role. A regular auxiliary message still needs the observed role.
@@ -100,23 +114,36 @@ module.exports={
    // EmbedBGI lays out its backlog in reading order, with indented
    // narration and bracketed name plates. A voiced entry above the
    // visible tail may be rendered twice (normal and highlighted).
-   // A live text box can show two sentences together. Require a third
-   // distinct entry, independent of how many fragments form each entry.
+   // The live box can accumulate any number of sentences. History alone
+   // draws newest first, then in reading order. The first pass may only
+   // be visible in the role-0 thread sample (truncated at 100 characters).
    const keys=recent.map(r=>r.key),matched=new Set(),seenEntries=new Set();
    const entries=side.text.split(/(?=　|【)/u);
+   const selected=threads?.find(t=>t.selected&&t.name===dialogue&&t.id.endsWith(':1'));
+   const sample=selected&&threads.find(t=>t.name===dialogue&&t.id===selected.id.slice(0,-1)+'0')?.sample;
+   const reverse=[];
+   let highlighted=false;
    for(let i=entries.length-1;i>=0;i--){
     const body=entries[i].replace(/^【[^】\r\n]{1,16}】/u,'');
     const rows=glued(body,keys);
     if(i===entries.length-1&&rows?.at(-1)!==keys.at(-1))return false;
+    const pair=entries[i]===entries[i-1]&&body!==entries[i]&&/^「.+」$/su.test(body);
+    if(pair){highlighted=true;i--;}
     // An earlier voiced sentence can be incomplete in the live stream.
     // Ignore only an identical named pair, never count it as a match.
-    if(!rows?.length){
-     if(entries[i]===entries[i-1]&&body!==entries[i]){i--;continue;}
-     return false;
+    if(!rows?.length&&!pair)return false;
+    if(rows?.length){
+     seenEntries.add(rows.join(''));
+     for(const row of rows)if(row.length>=minLength)matched.add(row);
+     reverse.push(entries[i]);
     }
-    seenEntries.add(rows.join(''));
-    for(const row of rows)if(row.length>=minLength)matched.add(row);
-    if(seenEntries.size>=3&&matched.size>=2)return true;
+    if(seenEntries.size>=3&&matched.size>=2){
+     if(highlighted)return true;
+     if(reverse.length===3){
+      const pass=reverse.join('');
+      if(entries.slice(0,i).join('').startsWith(pass)||sample?.startsWith(pass)&&!side.text.startsWith(pass))return true;
+     }
+    }
    }
    return false;
   }

@@ -15,6 +15,10 @@ const hd = {engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json')
 const hdBacklog = profileFor({...hd,user:{page:{sideBacklog:true}}});
 const storyHD = text => ({type:'hookSource',sourceName:'EmbedBGI',text});
 const sideHD = (text,role=0) => ({type:'hookAuxText',sourceName:'EmbedBGI',role,text});
+const reverseHD = sample => ({type:'hookThreads',hookThreads:[
+ {id:'100:0:1',name:'EmbedBGI',selected:true},
+ {id:'100:0:0',name:'EmbedBGI',sample}
+]});
 function playHD(messages,profile=hdBacklog){
  const {events,times}=replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile,name:'BGI.exe'});
  return {
@@ -34,13 +38,42 @@ test('EmbedBGI keeps two sentences displayed together in the current text box',(
  }
 });
 
+for(const count of [3,4,5])for(const resend of [false,true]){
+ test(`EmbedBGI keeps ${count} sentences in one box (${resend?'resent after each line':'single batch'})`,()=>{
+  const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。','青い傘を広げた。','電車の音が遠ざかった。'].slice(0,count);
+  for(const named of [false,true])for(const long of [false,true]){
+   const sources=named?lines.map(s=>'「'+s+'」'):lines, messages=[];
+   for(const [i,s] of sources.entries()){
+    messages.push(storyHD(s));
+    if(resend||i===count-1){
+     const text=sources.slice(0,i+1).map(t=>(named?'【春】':'　')+t).join('');
+     messages.push(reverseHD(text),long?{type:'hookPageText',sourceName:'EmbedBGI',text}:sideHD(text));
+    }
+   }
+   assert.deepEqual(playHD(messages),{dialogs:[],sources});
+  }
+ });
+}
+
 test('EmbedBGI hides the last reader line on a replayed page and restores a redraw without duplicating it',()=>{
  const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。'];
  const page=sideHD('　'+lines.join('　'));
- const messages=[...lines.map(storyHD),page,page,storyHD(lines.at(-1))];
- assert.deepEqual(playHD(messages),{dialogs:[[7000,false],[11000,true]],sources:lines});
+ const reverse=reverseHD('　'+[...lines].reverse().join('　'));
+ const messages=[...lines.map(storyHD),reverse,page,page,storyHD(lines.at(-1))];
+ assert.deepEqual(playHD(messages),{dialogs:[[9000,false],[13000,true]],sources:lines});
+ reverse.hookThreads[1].id='200:0:0';
+ assert.deepEqual(playHD(messages).dialogs,[]);
+ reverse.hookThreads[1].id='100:0:0';
  assert.deepEqual(playHD(messages,profileFor({...hd,user:{page:{sideBacklog:false}}})).dialogs,[]);
  assert.equal(profileFor({engine:'bgi'}).page.sideBacklog,false);
+});
+
+test('EmbedBGI also receives both draw directions in one history batch',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。','青い傘を広げた。'];
+ const forward='　'+lines.join('　'),reverse='　'+[...lines].reverse().join('　');
+ const page=text=>({type:'hookPageText',sourceName:'EmbedBGI',text});
+ assert.deepEqual(playHD([...lines.map(storyHD),page(reverse+forward)]).dialogs,[[9000,false]]);
+ assert.deepEqual(playHD([...lines.map(storyHD),page(forward+forward)]).dialogs,[]);
 });
 
 test('EmbedBGI can verify the end of a backlog page after a repeated voiced entry',()=>{

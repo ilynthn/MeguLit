@@ -4,6 +4,9 @@ use crate::model::{Choice, ChoiceOption, Control, Kind, Line, MessageWindow, Rub
 use encoding_rs::SHIFT_JIS;
 use std::collections::{HashMap, HashSet};
 
+mod geometry;
+pub use geometry::classify;
+
 #[derive(Clone, Copy)]
 struct Op { at:usize, tag:u8, arg:usize, end:usize }
 
@@ -324,6 +327,7 @@ fn shared_buffer(f:&[Op],prints:&HashMap<usize,HashSet<i32>>)->Option<Presentati
 
 #[derive(Default)]
 struct Roles {
+    displayed_plates: HashSet<usize>,
     message:HashSet<usize>, speaker:HashMap<usize,Speaker>,
     presentation:HashMap<usize,Presentation>,
     options:HashSet<usize>, select:HashSet<usize>, story:HashSet<usize>,
@@ -439,6 +443,7 @@ fn roles(b:&[u8],code:&[Op],sys:&[(&str,u8)],extended:bool)->Option<Roles>{
     for (&addr,f) in &funcs {
         if f.iter().any(|o|o.tag==2 && roles.message.contains(&o.arg)){roles.story.insert(addr);}
     }
+    roles.displayed_plates=displayed;
     Some(roles)
 }
 

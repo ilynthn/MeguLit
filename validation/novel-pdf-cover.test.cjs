@@ -130,6 +130,7 @@ test('斜排校订和分词使用同一组四角坐标',async()=>{
 
 test('桌面桥接保留扫描页的原始清晰度，只提高 PDF 识别请求上限', {timeout:60000}, async t => {
   const root=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-pdf-ipc-'));
+  require('./helpers/test-service-root.cjs').quietAnki(root);
   const child=spawn(process.execPath,[path.join(__dirname,'../services/server.cjs')],{
     cwd:path.join(__dirname,'..'),env:{...process.env,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},
     stdio:['pipe','pipe','pipe'],windowsHide:true

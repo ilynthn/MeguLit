@@ -12,6 +12,7 @@ const DOMAINS={
  'input.keepPhysicalWheelOutsideLookup':{bool:true},
  'diagnostics.gpuDrawProbe':{enum:[true]}, // Only the local session may disable the draw probe.
  'page.probeDialogRecovery':{bool:true},
+ 'page.sceneAspectReturn':{bool:true},
  'page.sideBacklog':{bool:true,layer:'game'},
  'source.ocrDialogue':{bool:true},
  'source.ocrScenePages':{bool:true,layer:'game'},
@@ -28,6 +29,7 @@ const DOMAINS={
  'source.artemisIetPages':{bool:true,layer:'version'},
  'source.emulatorGuestWrite':{bool:true},
  'source.artemisDialogLayer':{number:[0,2147483647],nullable:true,int:true,layer:'version'},
+ 'source.bgiQuoteSpans':{bool:true,layer:'version'},
  'source.artemisQuoteSpans':{bool:true,layer:'version'},
  'source.autoSelectSkip':{regexList:{max:16,chars:100},layer:'version'},
  'source.uiTextRoute':{enum:[null,'naninovel'],layer:'game'},
@@ -59,6 +61,7 @@ const DOMAINS={
  'page.revealWholeLine':{bool:true,layer:'game'},
  'page.keepHeld':{bool:true},
  'page.filterHookRedraws':{bool:true},
+ 'page.recoverScriptAdvance':{bool:true,layer:'version'},
  'page.hookAnnotationPatterns':{regexList:{max:16,chars:100}},
  'page.ocrNotice':{ocrNotice:true,nullable:true,layer:'version'},
  'page.skipMergedTail':{number:[20,400],nullable:true,int:true},

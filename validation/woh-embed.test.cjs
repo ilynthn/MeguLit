@@ -77,9 +77,17 @@ test("E323: the wait marker moving up the page is the game's page turn; moving d
 
 // Per-sentence indents and the flow page's visible leading blank are compared glyph by glyph in e416-bgi-dialogue.test.cjs.
 test("E323 wiring: marker on the current line, box probes off on a flow page",()=>{
- const wait=read('web/reader/modules/wait-marker.js'),imm=read('core/immersion.cjs'),view=read('web/reader/modules/island-page.js');
+ const wait=read('web/reader/modules/wait-marker.js'),view=read('web/reader/modules/island-page.js');
  assert.match(wait,/\.megulit-island-pair\.megulit-island-current/);
- assert.match(imm,/source\(text,engine,origin\)\{const flow=engine==='nvl';/);assert.match(imm,/scene\(visible,why='scene'\)\{[^\n]*if\(this\.isFlow\(\)\)\{/);assert.match(imm,/autoBox\(visible\)\{[^}]*\|\|this\.isFlow\(\)\)return;/);
+ const {Immersion}=require('../core/immersion.cjs'),visibility=[];
+ let now=5000;
+ const im=new Immersion(m=>visibility.push(m.dialogVisible),()=>now);
+ im.configure({immersion:true,dialogDetection:'marker'});im.bind('woh');
+ im.source('　静かな朝が来た。','nvl');now+=1000;im.tick();
+ im.scene(false);im.autoBox(false);now+=2000;im.tick();
+ assert.equal(im.isFlow(),true);
+ assert.ok(!visibility.includes(false));
+ assert.ok(!im.sceneHidden&&!im.hiddenByAuto);
  assert.match(view,/\.megulit-island-flow \.sentence-text\[data-megulit-native-breaks\]\{white-space:pre-wrap!important/,"a paragraph with the game's own breaks still wraps at the box width");
  assert.doesNotMatch(view,/--megulit-gal-gap'\)\)\|\|8/,'the slider gap is not added between lines');
 });
