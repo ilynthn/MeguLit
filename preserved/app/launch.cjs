@@ -256,7 +256,7 @@ async function injectPage(target) {
         // The engine holds loaded model files open: stop it, delete only that voice's model, then restart and refresh.
         case 'voicePackRemove':{await services.stopSpeech();try{result=voicePack.remove(String(a.uuid||''));}finally{try{await services.ensureSpeech(v4.aivisUrl,v4.aivisGpu);services.rememberSpeakers(await speech.speakers(v4));}catch(e){log('Voice pack: speaker refresh failed: '+e.message);}}break;}
         case 'ankiStatus':result=await anki.status(v4);break;
-        case 'ankiFind':result={path:ankiRunner.find()};break;
+        case 'ankiFind':result={path:await ankiRunner.find()};break;
         case 'preview':{const speaker=Number(a.speaker),text=typeof a.text==='string'?a.text.trim().slice(0,200):'';if(!Number.isSafeInteger(speaker)||speaker<0||!text)throw Error('无效的试听参数');await services.ensureSpeech(v4.aivisUrl,v4.aivisGpu);result=await speech.synthesize({surface:text,reading:'',pitch:[]},{...v4,aivisSpeaker:speaker,aivisSpeed:Number.isFinite(Number(a.speed))?Number(a.speed):v4.aivisSpeed});break;}
         case 'ankiStats':{
           const linked=new Set((Array.isArray(a.linked)?a.linked:[]).map(Number));const notes=await anki.stats(v4);let resolved=0;
@@ -267,7 +267,7 @@ async function injectPage(target) {
         case 'ankiLaunch':{
           const launch=await ankiRunner.start({source:'legacy-reader'});
           const info=await anki.status(v4);
-          result=launch.started?{launched:true,path:ankiRunner.find(),version:info.version}:{running:true,version:info.version};break;}
+          result=launch.started?{launched:true,path:await ankiRunner.find(),version:info.version}:{running:true,version:info.version};break;}
         case 'word':case 'speak':case 'anki':case 'prefetch':{
           if(typeof a.text!=='string'||a.text.length>4000||!Number.isSafeInteger(a.start)||!Number.isSafeInteger(a.end)||a.start<0||a.end<=a.start||a.end>[...a.text].length)throw Error('无效词条范围');
           const word=await localLearning.word(a,a.entryId);{/* The game's own ruby for this word (per work) beats the dictionary guess. */const dict=galNative?.gameRuby?.dict(galNative?.styleSync?.profileKey)||{},game=dict[word.surface];if(typeof game==='string'&&game){word.reading=game;word.ambiguous=false;word.pitch=[];word.pitchSource='游戏原文注音';}}if(a.pitchChoice!==undefined){if(!word.pitch.includes(a.pitchChoice))throw Error('所选音调不在 UniDic 候选中');word.pitch=[a.pitchChoice];}

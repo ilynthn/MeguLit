@@ -303,10 +303,11 @@ jobs:
           $env:TEMP = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:TEMP -PathType Container)) { throw 'Could not resolve test temp directory' }
           $env:TMP = $env:TEMP
-          # Every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs).
-          # Set here, not on the job: actions/checkout also runs node, before the file exists.
+          # Every node process in the test run refuses api / cn-api.megulit.com (tools/no-live-relay.cjs) and never starts the
+          # PC's Anki (tools/no-real-anki.cjs). Set here, not on the job: actions/checkout also runs node, before the files exist.
           $guard = (Resolve-Path tools/no-live-relay.cjs).Path.Replace([char]92, [char]47)  # NODE_OPTIONS reads backslashes inside quotes as escapes
-          $env:NODE_OPTIONS = "--require `"$guard`""
+          $ankiGuard = (Resolve-Path tools/no-real-anki.cjs).Path.Replace([char]92, [char]47)
+          $env:NODE_OPTIONS = "--require `"$guard`" --require `"$ankiGuard`""
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             $memoryMiB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
             Write-Host "Test runner: $([Environment]::ProcessorCount) logical CPUs, $memoryMiB MiB RAM"

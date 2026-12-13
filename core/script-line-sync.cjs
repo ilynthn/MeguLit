@@ -289,13 +289,14 @@ class ScriptLineSync {
   }
   readingPanel(labels) {
     if (!labels.length) return null;
-    const group=this.choiceGroup(labels);
+    const group=this.choiceGroup(labels,true);
     if (!group || group.options.length<2 || labels.length===1 && (!this.currentRow || group.after!==this.position)) return null;
     return {options:group.options.map(o=>o.text),display:this.displayOptions(group,labels),group};
   }
   observe(text, preferBody = false) {
     const hit = this.find(text, preferBody);
     if (isBody(hit?.row)) {
+      if (hit.position !== this.position) this.previousPosition = this.partialAnchor;
       this.partialAnchor = this.position = hit.position;
       this.currentRow = hit.row;
     }
@@ -357,7 +358,35 @@ class ScriptLineSync {
       keys.every(k=>group.options.some(o=>key(o.langs?.[lang]||o.text)===k)));
     return group.options.map(o=>o.langs?.[lang]||o.text);
   }
-  choiceGroup(options) {
+  // Hook packets can stop partway through a menu. Keep any group located by
+  // the cursor. For an unresolved repeated prompt only the preceding line
+  // distinguishes routes, and all candidates must agree on the static labels.
+  repeatedPromptGroup(options,matches) {
+    const row=this.currentRow, seen=new Set(options);
+    if (!row || this.partialAnchor!==this.position || seen.size!==options.length) return null;
+    if (!matches.every(g=>g.options.length===seen.size && new Set(g.options.map(o=>o.text)).size===seen.size &&
+        g.options.every(o=>!o.conditional && !o.refs?.length && seen.has(o.text)))) return null;
+    let after=Infinity;
+    for (const g of this.groups) if (g.after>=this.position && g.after<after) after=g.after;
+    const local=matches.find(g=>g.after===after);
+    if (!local || after===this.position || this.groups.filter(g=>g.after===after).length!==1) return null;
+    const start=this.position-row.index;
+    const at=i=>this.rows[i]?.index===i-start ? this.rows[i] : null;
+    const literal=r=>r && !r.condition && !r.conditional && !r.branches?.length && !r.refs?.length;
+    const named=i=>at(i)?.kind==='speaker-name' && literal(at(i)) && at(i).text===row.speaker;
+    const same=r=>literal(r) && r.kind==='dialogue' && !r.hiddenName && !r.speakerRef && !r.speakerTemplate &&
+      r.speaker===row.speaker && r.speakerId===row.speakerId && r.text===row.text;
+    const prev=this.position-(named(this.position-1)?2:1), lead=at(prev);
+    if (!row.speaker || row.speaker==='unknown' || /^[?？]+$/u.test(row.speaker) || !same(row) ||
+        prev!==this.previousPosition || !isBody(lead) || !literal(lead) || this.byText.get(key(lead.text))?.length!==1) return null;
+    let pos=this.position;
+    while (pos<after) {
+      if (named(pos+1)) pos++;
+      if (!same(at(++pos))) return null;
+    }
+    return pos===after ? local : null;
+  }
+  choiceGroup(options,reading=false) {
     const keys = options.map(key);
     const has=(option,k)=>!!k&&labels(option).some(text=>key(text)===k);
     const matches = this.groups.filter(g=>!g.partial && keys.length && keys.every(k=>g.options.some(o=>has(o,k))));
@@ -378,6 +407,7 @@ class ScriptLineSync {
         })};
       }
       if(partial.length)return null;
+      if(reading && options.length>1 && matches.length>1)return this.repeatedPromptGroup(options,matches);
     }
     const group=current || (matches.length===1 ? matches[0] : null);
     if (!group?.options.some(o=>o.conditional)) return group;
