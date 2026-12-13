@@ -134,7 +134,16 @@ async function plan(gameDir,source,executable,{archiveOnly=false,dataOnly=false}
  const info=await sourceRoot(gameDir,source,dataOnly),{root,staged}=info;
  if(info.overlay){
   const exe=launcherLanguage(executable)==='en'?preferJapaneseLauncher([executable],localLaunchers(path.dirname(executable))):'';
-  return {gameDir,root:gameDir,staged:false,replace:[],add:[],remove:info.overlay.overlays.map(o=>({file:o.file,size:o.size})),
+  /* 2026-12-14 the Japanese files the patch kept beside the game are copied over the ones in use (the patch's own
+     backup stays); a restore pack is unpacked first and only its files that differ are taken */
+  const replace=info.overlay.backups.map(b=>({file:b.file,from:path.join(gameDir,b.from),size:b.size})),taken=new Set(replace.map(r=>r.file.toLowerCase()));
+  for(const pack of info.overlay.packs){
+   const base=await unpack(gameDir,path.join(gameDir,pack.archive)),from=matchRoot(base,gameDir,1);if(!from)continue;
+   const mine=new Map(walk(gameDir).map(r=>[r.toLowerCase(),r]));
+   for(const rel of walk(from)){const target=mine.get(rel.toLowerCase()),file=path.join(from,rel);
+    if(target&&!taken.has(target.toLowerCase())&&!(await same(file,path.join(gameDir,target)))){taken.add(target.toLowerCase());replace.push({file:target,from:file,size:stat(file).size,staged:true});}}
+   break;}
+  return {gameDir,root:gameDir,staged:false,replace,add:[],remove:info.overlay.overlays.map(o=>({file:o.file,size:o.size})),
    exe:exe?path.relative(gameDir,exe):'',overlay:true};}
  /* E409: Steam Saya + the 2003 Japanese script.pak: port the Japanese script into this build's script.npk instead */
  const saya=!dataOnly&&require('./saya-script-port.cjs').detect(gameDir,info.base);if(saya)return {gameDir,port:saya};
@@ -184,7 +193,7 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
   if(s.cab){await fsp.mkdir(s.target,{recursive:true});try{await require('./installshield.cjs').extract(s.cab,s.target);}catch(error){await fsp.rm(s.target,{recursive:true,force:true});throw /^IMPORT_/.test(error?.message)?error:Object.assign(Error('IMPORT_INSTALLER_UNSUPPORTED'),{detail:String(error?.message||error).slice(0,300)});}await fsp.rm(path.join(path.resolve(gameDir),STAGING_DIR),{recursive:true,force:true});}
   else if(s.move){try{await fsp.rename(s.root,s.target);}catch{await fsp.cp(s.root,s.target,{recursive:true});}await fsp.rm(path.join(path.resolve(gameDir),STAGING_DIR),{recursive:true,force:true});}
   return {separate:true,installed:s.target,exe:path.join(s.target,s.exe),imported:0,replaced:0,added:0,removed:0};}
- if(!p.replace.length&&!p.add.length&&!p.remove.length)throw Error('NOTHING_TO_IMPORT');
+ if(!p.replace.length&&!p.add.length&&!p.remove.length){if(p.overlay)cleanup(p.gameDir);throw Error(p.overlay?'NOTHING_TO_RESTORE':'NOTHING_TO_IMPORT');}
  const changes=[...p.replace,...p.remove,...p.add];
  for(const r of changes){
   if(protectedPath(r.file))throw Error('IMPORT_UNSAFE_PATH');
@@ -206,7 +215,7 @@ async function apply(gameDir,source,previousExe='',{archiveToken,beforeWrite,dat
     }
     done.push(entry);
     if(kind!=='remove'){
-     await place(r.from,target,p.staged);
+     await place(r.from,target,r.staged??p.staged);
      const current=await fsp.stat(target);
      Object.assign(entry,{size:current.size,mtime:current.mtimeMs,patchedSha256:await hashFile(target)});
     }
@@ -281,4 +290,4 @@ function archiveStamp(executable,manifest){
   return JSON.stringify([manifest.indexSha256,stamp(executable),stamp(path.join(dir,file)),stamp(path.join(dir,BACKUP_DIR,'pairs.json'))]);
  }catch{return 'stale';}
 }
-module.exports={separateLauncher,preview,discoverArchive,apply,restore,cleanup,readManifest,archiveManifest,localArchive,archiveStamp,ADAPTER,_internal:{matchRoot,walk,OVERRIDE}};
+module.exports={separateLauncher,preview,discoverArchive,apply,restore,cleanup,readManifest,archiveManifest,localArchive,archiveStamp,ADAPTER,BACKUP_DIR,_internal:{matchRoot,walk,OVERRIDE,skipDir,skipFile,protectedPath}};

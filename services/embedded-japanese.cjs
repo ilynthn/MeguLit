@@ -54,14 +54,20 @@ function coverage(plan){
  return {tables:plan.tables,rows:rows.length,japaneseLines:rows.length,kanaLines:rows.filter(r=>/[ぁ-ゖァ-ヺ]/.test(r.japanese)).length,localTranslations:rows.filter(r=>r.chinese).length,missingTranslations:rows.filter(r=>!r.chinese).length,voicedLines:rows.filter(r=>r.voice).length,ambiguousJapaneseKeys:[...byText.values()].filter(values=>values.size>1).length};
 }
 function summary(plan){const counts=coverage(plan);return {state:'restorable',adapter:ADAPTER,engine:'Unity (Utage)',scanToken:plan.token,canRestore:plan.writes.length>0,sources:plan.sources,coverage:counts,warnings:counts.missingTranslations?['MISSING_LOCAL_TRANSLATIONS']:[],readBytes:plan.readBytes};}
+/* 2026-12-14 the scan agrees with the quick check: when no script could be restored from the folder's own data but a
+   patch kept the Japanese files beside the game (core/overlay-patch.cjs), the result names them */
+function withKept(dir,result){
+ const found=require('../core/overlay-patch.cjs').detect(dir),kept=[...found.backups.map(b=>b.from),...found.packs.map(p=>p.archive)];
+ return kept.length?{...result,kept:kept.slice(0,64),keptTotal:kept.length}:result;
+}
 function scan(dir,options={}){
  dir=fs.realpathSync(dir);const m=backupManifest(dir),hasBackup=fs.existsSync(folder(dir));
  if(m?.adapter===ADAPTER){const ok=valid(dir,m);return {state:ok?'applied':'stale',adapter:ADAPTER,engine:'Unity (Utage)',scanToken:m.scanToken,canRestore:false,sources:m.sources.map(s=>({path:target(dir,s.file),bytes:s.bytes,sha256:s.sha256})),coverage:m.coverage,warnings:ok?[]:['SOURCE_CHANGED']};}
  if(hasBackup&&!['siglus-dbs','yuris-update'].includes(m?.adapter))return {state:'unsupported',adapter:ADAPTER,canRestore:false,scanToken:'',sources:[],coverage:{tables:0,rows:0,japaneseLines:0,localTranslations:0,missingTranslations:0},warnings:['EMBEDDED_CONFLICT']};
  const folderScan=inspectFolder(dir,options);
- if(hasBackup||!folderScan.tryUtage)return folderScan.diagnose();
+ if(hasBackup||!folderScan.tryUtage)return withKept(dir,folderScan.diagnose());
  try{return summary(engine.plan(dir,{...options,budgetMs:folderScan.remainingMs()}));}
- catch(error){return folderScan.diagnose(/^EMBEDDED_[A-Z_]+$/.test(error.message)?error.message:'EMBEDDED_SOURCE_UNREADABLE');}
+ catch(error){return withKept(dir,folderScan.diagnose(/^EMBEDDED_[A-Z_]+$/.test(error.message)?error.message:'EMBEDDED_SOURCE_UNREADABLE'));}
 }
 function io(){
  const j=require('../core/japanese-restore.cjs')._internal,check=()=>{const pid=Number(process.env.MEGULIT_EMBEDDED_OWNER_PID||0);if(pid>0)try{process.kill(pid,0);}catch{throw Error('EMBEDDED_OWNER_GONE');}};
