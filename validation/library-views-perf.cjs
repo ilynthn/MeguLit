@@ -103,6 +103,10 @@ async function connect(child,profile){
     whole node --test run sat until the job's 30-minute limit. Every call now fails after CDP_MS, and a closed socket or
     stop() fails whatever is still waiting. */
  const fail=err=>{for(const w of waits.values())w[1](err);waits.clear();};ws.onclose=()=>fail(Error('CDP_CLOSED'));
+ /* 2026-12-14 (CI shard 3 of #2274, edge-eval-page-errors.test.cjs ran into its 60 s limit with no step named): a page whose
+    renderer dies never answers the calls it holds. Chromium says so with Inspector.targetCrashed and keeps the socket open,
+    so nothing above ended the wait before CDP_MS (150 s on a runner, past most tests' own limit). */
+ events.on('Inspector.targetCrashed',()=>fail(Error('CDP_TARGET_CRASHED')));
  const send=(method,params={},ms=CDP_MS)=>new Promise((res,rej)=>{const id=next++,t=setTimeout(()=>{if(waits.delete(id))rej(Error('CDP_TIMEOUT '+method));},ms);
   waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);}]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
  /* 2026-12-08 (CI shard 3 of #2072, profile-avatar-dialog.test.cjs): import() reported only "Failed to fetch dynamically
