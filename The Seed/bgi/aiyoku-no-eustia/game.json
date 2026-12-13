@@ -6,12 +6,16 @@
  "source": "official",
  "mode": "hide",
  "settings": {
+  "source": {
+   "keepStream": ["^BGI$"]
+  },
   "placement": {
    "lineOffsetY": 0,
    "drawWhileBlanking": false,
    "translationGrowsDown": false
   },
   "page": {
+   "sideBacklog": true,
    "pairByDrawn": false,
    "keepHeld": false
   },
@@ -63,5 +67,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 1
+ "rev": 2
 }
