@@ -7,6 +7,60 @@ const {HookNative} = require('../../core/hook-native.cjs');
 const {profileFor} = require('../../core/profiles/index.cjs');
 const {bind} = require('../../services/script-model.cjs');
 
+// Synthetic NWK bank. Two runs of 256 copies fill the first mono block.
+// The tail tests positive and negative deltas, wide delta, reset and runs.
+function voiceArchive() {
+  const block=hex=>Buffer.concat([Buffer.from('6400'+hex,'hex'),Buffer.alloc(42)]);
+  const first=block('f83ffe0f'),last=block('1150e005fc02011f00');
+  const header=Buffer.alloc(52),size=header.length+first.length+last.length;
+  header.writeUInt16LE(1);header.writeUInt16LE(16,2);
+  [44100,5,1,2,1044,size,522,512,10,last.length,52,52+first.length].forEach((n,i)=>header.writeUInt32LE(n,4+i*4));
+  const index=Buffer.alloc(16);
+  [1,size,16,17].forEach((n,i)=>index.writeUInt32LE(n,i*4));
+  return Buffer.concat([index,header,first,last]);
+}
+
+function checkVoice(root,dir,text) {
+  const gv=require('../../services/game-voice.cjs');
+  const folder=path.join(dir,'koe'),file=path.join(folder,'z0629.nwk');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(file,voiceArchive());
+  gv.scan(root,dir,{engine:'reallive'});
+  assert.equal(gv.entry(root,text)?.ref,'koe:62900017');
+  const clip=gv.find(root,text);
+  assert.equal(clip.mime,'audio/wav');
+  assert.equal(clip.data.readUInt32LE(24),44100);
+  assert.equal(clip.data.readUInt32LE(40),1044);
+  assert.deepEqual(Array.from({length:522},(_,i)=>clip.data.readInt16LE(44+2*i)),
+    [...Array(512).fill(100),108,100,612,0,-16,-16,-16,-16,-16,-16]);
+  // Same normalised words in the saved-line index cannot resolve a take.
+  // The other take need not be present in the local voice archive.
+  const reader=require('../../services/original-engines/rust-reader.cjs'),extract=reader.extract;
+  const spoken=(body,voice)=>({kind:'dialogue',text:body,voice});
+  try {
+    reader.extract=()=>[{records:[
+      spoken('同じ台詞。','62900017'),spoken('同じ台詞！','62900018'),
+      spoken('無声の台詞','62900017'),spoken('無声の台詞。'),
+      spoken('同じ台詞。続きだ','62900017'),
+      spoken('同じ音声','62900017'),spoken('同じ音声。','62900017'),
+    ]}];
+    gv.scan(root,dir,{engine:'reallive'});
+    assert.equal(gv.entry(root,'同じ台詞'),null);
+    assert.equal(gv.verdict(root,'無声の台詞'),'unknown');
+    assert.equal(gv.entry(root,'同じ音声')?.ref,'koe:62900017');
+  } finally {reader.extract=extract;}
+  const misplaced=voiceArchive();misplaced.writeUInt32LE(3,8);
+  fs.writeFileSync(file,misplaced);
+  assert.equal(gv.catalog(dir).get('koe:62900017'),null);
+  const bad=voiceArchive();bad.writeUInt32LE(4,16+8);
+  fs.writeFileSync(file,bad);
+  assert.equal(gv.catalog(dir).get('koe:62900017'),null);
+  const short=voiceArchive();short.writeUInt32LE(52+45,16+48);
+  fs.writeFileSync(file,short);
+  assert.equal(gv.catalog(dir).get('koe:62900017')?.()??null,null);
+  gv._reset();
+}
+
 // 智代アフター ～It's a Wonderful Life～（智代后记）, SEEN0628 bytecode SHA-256
 // 2e117a5333ac56eea4aacb14ae870d7bf6294e2fa3095f2d1cf7a6695dd78fdd
 // Bytes [1308,1712), [17404,17468) and the compiler footer, unchanged inside a rebuilt Seen.txt.
@@ -29,6 +83,7 @@ async function replay() {
     const sync = hook.scriptSync;
     assert.equal(sync.observe('俺は子供のように、自慢してしまっていた。').kind,'narration');
     const text = '「じゃあ、今日はひとり立ち祝いか」';
+    checkVoice(root,dir,text);
     const line = sync.observe('【智代】'+text);
     assert.deepEqual([line.kind,line.text,line.speaker,line.voice,line.id],['dialogue',text,'智代','62900017','SEEN0628#354']);
     assert.equal(sync.observe('智代').kind,'speaker-name');
