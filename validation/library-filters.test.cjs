@@ -256,10 +256,10 @@ test('筛选面板：展开收起有过渡，已选条件在顶部能单独移�
   await until("document.querySelectorAll('.lf-applied .lf-tag').length===1", '移除一个标签');
   assert.deepEqual(await tags(), ['brand:p1']);
   assert.equal(await edge.evaluate("document.querySelector('.lf-toggle small').textContent"), '1', '漏斗按钮上是生效的条件数');
-  /* 收起：先进入退场状态，过渡结束后才藏起来；中途再点能转回来 */
-  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
-  assert.equal(await state(), 'closing', '收起先走退场过渡');
-  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
+  /* 收起：先进入退场状态，过渡结束后才藏起来；中途再点能转回来。
+     CI 2026-12-14 (#2254)：点击和读状态原来是两次 evaluate，CI 上两次之间隔得比退场过渡（160/200 ms，最迟 340 ms）还久，读到的已经是
+     收起后的 hidden。现在点击、读状态、再点一次放在页面的同一个任务里，过渡不可能在中间走完。 */
+  assert.equal(await edge.evaluate("(()=>{const toggle=document.querySelector('.field-search .lf-toggle'),p=document.querySelector('.lf-panel');toggle.click();const s=p.hidden?'hidden':p.dataset.lfState;toggle.click();return s;})()"), 'closing', '收起先走退场过渡');
   await until("document.querySelector('.lf-panel').dataset.lfState==='open'", '退场途中再点又展开');
   await edge.evaluate("document.querySelector('.lf-panel [data-lf-tab]').focus();document.querySelector('.lf-panel [data-lf-tab]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));1");
   await until("document.querySelector('.lf-panel').hidden", 'Esc 关闭');
