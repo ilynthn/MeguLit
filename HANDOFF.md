@@ -50,6 +50,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| Codex | 旧 BGI 回想退场与正文选流，核对旧 Majiro 完整版 | #2203 | t3/fix-bgi-backlog-font | 12-13 | 在做 |
 | Codex | #2175 后续，Switch 作品差分、NScripter 阅读窗口和 Artemis 旧开关 | — | t3/2175-review-fixes | 12-13 | 在做 |
 | 魚魚棟 · Claude | 设置 → 翻译 → 连接设置（API 地址、模型名称、API 密钥）在窄窗口（900/760 宽）下挤压溢出：按卡片宽度改为上下排列 | — | t3/settings-api-key-responsive-layout | 12-13 | PR #2202 等 CI |
 | Codex | 下载面板后端、日文任务汇总与阅读器申请转发 | — | t3/download-panel-backend | 12-12 | 等 CI #2184 |
