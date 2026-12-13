@@ -33,6 +33,27 @@ test('scan and find: a voice in a folder is copied out once, a runtime clip neve
 test('catalog: RealLive/Siglus .ovk clips are numbered file*100000+id',()=>{
  const dir=tmp();const h=Buffer.alloc(4+16);h.writeUInt32LE(1,0);h.writeUInt32LE(OGG.length,4);h.writeUInt32LE(20,8);h.writeUInt32LE(7,12);
  fs.writeFileSync(path.join(dir,'z0414.ovk'),Buffer.concat([h,OGG]));const c=gv.catalog(dir);assert.deepEqual(c.get('koe:41400007')(),OGG);assert.equal(c.get('koe:1'),null);});
+test('当前句的 RealLive 和 Siglus 数字原声编号播放 OVK，其他引擎保留数字文件名',t=>{
+ const root=tmp(),dir=path.join(root,'game'),text='声が聞こえる。';
+ t.after(()=>{gv._reset();fs.rmSync(root,{recursive:true,force:true});});
+ fs.mkdirSync(dir);
+ const header=Buffer.alloc(20);
+ header.writeUInt32LE(1,0);header.writeUInt32LE(OGG.length,4);header.writeUInt32LE(20,8);header.writeUInt32LE(47,12);
+ fs.writeFileSync(path.join(dir,'0711.ovk'),Buffer.concat([header,OGG]));
+ const loose=Buffer.concat([OGG,Buffer.from('loose')]);
+ fs.writeFileSync(path.join(dir,'71100047.ogg'),loose);
+ function reader(id,voice){
+  return {gal:{hooks:{semanticBinding:{id,exe:path.join(dir,'game.exe')},
+   state:{hookActive:true,hookScriptReading:true,hookSource:text,hookScriptFields:{text,voice}}}}};
+ }
+ for(const id of ['reallive','siglus-pck']){
+  const active=reader(id,'71100047');
+  assert.deepEqual(gv.find(root,text,active)?.data,OGG,id);
+  assert.equal(gv.voiceState(root,text,active),'ok');
+  assert.equal(gv.find(root,text,reader(id,'71100048')),null);
+ }
+ assert.deepEqual(gv.find(root,text,reader('kirikiri','71100047'))?.data,loose);
+});
 test('kind: only clips a browser plays',()=>{assert.equal(gv.kind(OGG).ext,'.ogg');assert.equal(gv.kind(Buffer.alloc(20)),null);});
 test('npk: <voice src> goes with the spoken line',()=>{const npk=require('../services/original-engines/npk.cjs');
  const s="\r\n//【女】\r\n<voice name='a' src='voice/a00/2000010c16'>\r\n「起立」\r\n",b=Buffer.alloc(8+Buffer.byteLength(s));b.writeUInt32LE(0x08000010,0);b.writeUInt32LE(Buffer.byteLength(s),4);b.write(s,8);
