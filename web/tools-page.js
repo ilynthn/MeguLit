@@ -5,7 +5,9 @@
    jumps there instead of a second copy. The one new tool is the cache cleaner (services/tools-cache.cjs): sizes first,
    the user ticks, a second confirmation, then the freed space. Search and a short "common problems" row sit on top. */
 
-const GROUPS=['repair','space','diagnose','env','data'];
+import {engineWikiPageHTML,mountEngineWiki} from './engine-wiki.js';
+
+const GROUPS=['repair','space','diagnose','env','data','reference'];
 /* run: what the card's button does; link: the tool lives elsewhere and the card only jumps there */
 export const TOOLS=[
  {id:'jp-restore',group:'repair',run:'japaneseRestore',tags:['files','undo']},
@@ -19,7 +21,9 @@ export const TOOLS=[
  {id:'update',group:'env',run:'about',tags:['readonly','link']},
  {id:'backup',group:'data',run:'settings:data',tags:['undo','link']},
  {id:'reset',group:'data',run:'settings:data',tags:['confirm','undo','link']},
- {id:'uninstall',group:'data',run:'about',tags:['confirm','link']}
+ {id:'uninstall',group:'data',run:'about',tags:['confirm','link']},
+ /* 2026-12-14 引擎百科 (web/engine-wiki.js): the list page opens in place of this page */
+ {id:'engine-wiki',group:'reference',run:'engineWiki',tags:['readonly']}
 ];
 export const CACHE_KINDS=['online','cg','voice','script','webview','downloads','temp','diagnostics'];
 
@@ -27,7 +31,7 @@ const T={
  zh:{
   title:'工具',lede:'MeguLit 自带的修复、清理和备份工具都在这里。每张卡写清楚它做什么、什么时候用、会动哪些东西、能不能撤销。',
   search:'搜索工具，比如「缓存」「Anki」「日文」',empty:'没有匹配的工具，换个词试试',faq:'遇到问题',
-  groups:{repair:['修复游戏','游戏读不到、读错，或者库里少了游戏'],space:['清理与空间','看看 MeguLit 占了多少地方，把能重新生成的删掉'],diagnose:['诊断与反馈','弄清楚为什么没字，或者把问题交给我们'],env:['连接与更新','Anki 和 MeguLit 自己的版本'],data:['数据与备份','换电脑、重装之前先来这里']},
+  groups:{repair:['修复游戏','游戏读不到、读错，或者库里少了游戏'],space:['清理与空间','看看 MeguLit 占了多少地方，把能重新生成的删掉'],diagnose:['诊断与反馈','弄清楚为什么没字，或者把问题交给我们'],env:['连接与更新','Anki 和 MeguLit 自己的版本'],data:['数据与备份','换电脑、重装之前先来这里'],reference:['资料','游戏引擎的来历和 MeguLit 对它的支持']},
   facts:{when:'什么时候用',touches:'会动什么',undo:'能撤销吗'},
   tags:{files:'改游戏文件',undo:'可以撤销',safe:'只增不删',readonly:'只看不改',confirm:'会先确认',link:'跳转'},
   faqs:[['游戏里没有字','adaptation'],['读到的是中文或英文','jp-restore'],['新装的游戏没出现','rescan'],['硬盘空间不够','cache'],['Anki 连不上','anki'],['要换电脑或重装','backup'],['想反馈问题','feedback']],
@@ -43,7 +47,8 @@ const T={
    update:{name:'版本和更新',what:'看看现在的版本，检查有没有新版本。小更新会在后台热更新。',when:'群里说有新版本了，或者想确认更新有没有装上',touches:'检查不改东西；安装更新会替换 MeguLit 程序文件，不动你的数据',undo:'热更新出问题会自动回滚到上一个版本',go:'去关于页检查更新',phase:{idle:'已是最新或还没检查',available:'有新版本可以更新',downloading:'正在下载更新',ready:'更新已下载，重启后安装',installing:'正在安装更新',installed:'更新已装好',error:'上次更新没成功'},current:'当前版本'},
    backup:{name:'备份和恢复',what:'把游戏库、单词、阅读记录、设置和图片打包成一个备份文件，换电脑时导回来。',when:'换电脑、重装系统、或者大改设置之前',touches:'导出只是生成一个 .megulitbak 文件；导入会替换当前的数据和设置，替换前会先把旧数据另存',undo:'导入前的旧数据保存在 MeguLit 的 migration 文件夹里',go:'去设置 › 数据'},
    reset:{name:'重置全部设置',what:'把所有设置恢复成默认值，游戏库和学习数据不受影响。',when:'设置改乱了，界面或阅读层表现奇怪，想从头来',touches:'只改设置文件，重置前自动备份最近 5 次',undo:'能。重置后可以一键撤销',go:'去设置 › 数据'},
-   uninstall:{name:'卸载 MeguLit',what:'把 MeguLit 和它对游戏做过的改动一起清理掉，可以选择保留数据。',when:'不再使用，或者想彻底重装',touches:'删除 MeguLit 文件夹、快捷方式，并把游戏文件夹里改过的地方恢复原样',undo:'不能撤销；选了保留数据的话，重装后数据还在',go:'去关于页'}
+   uninstall:{name:'卸载 MeguLit',what:'把 MeguLit 和它对游戏做过的改动一起清理掉，可以选择保留数据。',when:'不再使用，或者想彻底重装',touches:'删除 MeguLit 文件夹、快捷方式，并把游戏文件夹里改过的地方恢复原样',undo:'不能撤销；选了保留数据的话，重装后数据还在',go:'去关于页'},
+   'engine-wiki':{name:'引擎百科',what:'查常见 galgame 引擎是谁做的、开不开源、能不能免费用，代表作和解包工具，以及 MeguLit 对它支持到哪一步。',when:'想知道一部游戏的引擎是什么来头，或者想找它的解包工具',touches:'只看资料，不动任何文件',undo:'不用撤销',go:'打开引擎百科'}
   },
   cache:{
    scanning:'正在计算各类缓存的大小…',scanFail:'没算出来，稍后再试',clearFail:'清理没完成，稍后再试',total:'可清理',user:'你的数据',userNote:'存档、单词、设置等，不会清理',none:'没有可以清理的缓存',
@@ -67,7 +72,7 @@ const T={
  en:{
   title:'Tools',lede:'The repair, cleanup and backup tools that come with MeguLit. Each card says what it does, when to use it, what it touches and whether it can be undone.',
   search:'Search tools, e.g. “cache”, “Anki”, “Japanese”',empty:'No tool matches; try another word',faq:'Common problems',
-  groups:{repair:['Fix a game','A game is not read, read wrongly, or missing from the library'],space:['Cleanup and space','See how much room MeguLit takes and remove what it can rebuild'],diagnose:['Diagnose and report','Find out why there is no text, or hand the problem to us'],env:['Connections and updates','Anki and MeguLit’s own version'],data:['Data and backup','Start here before moving to a new PC or reinstalling']},
+  groups:{repair:['Fix a game','A game is not read, read wrongly, or missing from the library'],space:['Cleanup and space','See how much room MeguLit takes and remove what it can rebuild'],diagnose:['Diagnose and report','Find out why there is no text, or hand the problem to us'],env:['Connections and updates','Anki and MeguLit’s own version'],data:['Data and backup','Start here before moving to a new PC or reinstalling'],reference:['Reference','Where game engines come from and how MeguLit supports them']},
   facts:{when:'When to use',touches:'What it touches',undo:'Can it be undone'},
   tags:{files:'Changes game files',undo:'Undoable',safe:'Only adds',readonly:'Read only',confirm:'Asks first',link:'Opens elsewhere'},
   faqs:[['No text in the game','adaptation'],['Text comes out in Chinese or English','jp-restore'],['A new game is missing','rescan'],['Running out of disk space','cache'],['Anki will not connect','anki'],['Moving to a new PC','backup'],['Report a problem','feedback']],
@@ -83,7 +88,8 @@ const T={
    update:{name:'Version and updates',what:'See the current version and check for a newer one. Small updates install in the background.',when:'Someone says a new version is out, or you want to confirm an update went in',touches:'Checking changes nothing; installing replaces MeguLit’s program files, never your data',undo:'A hot update that goes wrong rolls back to the previous version by itself',go:'Check on the About page',phase:{idle:'Up to date or not checked yet',available:'A new version is available',downloading:'Downloading an update',ready:'Update downloaded; installs on restart',installing:'Installing an update',installed:'Update installed',error:'The last update failed'},current:'Current version'},
    backup:{name:'Back up and restore',what:'Pack the library, words, reading history, settings and pictures into one backup file and bring it back on another PC.',when:'Before moving to a new PC, reinstalling Windows, or a big settings change',touches:'Export only writes a .megulitbak file; import replaces the current data and settings after saving the old data aside',undo:'The data from before an import is kept in MeguLit’s migration folder',go:'Settings › Data'},
    reset:{name:'Reset all settings',what:'Put every setting back to its default; the library and learning data are not affected.',when:'Settings got tangled and the app or reader behaves oddly',touches:'Only the settings files; the last 5 resets are backed up automatically',undo:'Yes. A reset can be undone in one click',go:'Settings › Data'},
-   uninstall:{name:'Uninstall MeguLit',what:'Remove MeguLit together with the changes it made to games, optionally keeping your data.',when:'You no longer use it, or want a clean reinstall',touches:'Deletes the MeguLit folder and shortcuts and restores what it changed in game folders',undo:'Cannot be undone; with “keep data” your data is still there after a reinstall',go:'Go to About'}
+   uninstall:{name:'Uninstall MeguLit',what:'Remove MeguLit together with the changes it made to games, optionally keeping your data.',when:'You no longer use it, or want a clean reinstall',touches:'Deletes the MeguLit folder and shortcuts and restores what it changed in game folders',undo:'Cannot be undone; with “keep data” your data is still there after a reinstall',go:'Go to About'},
+   'engine-wiki':{name:'Engine encyclopedia',what:'Who made the common visual novel engines, whether they are open source or free to use, well-known games and unpacking tools, and how far MeguLit supports each one.',when:'You want to know where a game’s engine comes from, or look for its unpacking tool',touches:'Read only; changes no files',undo:'Nothing to undo',go:'Open the encyclopedia'}
   },
   cache:{
    scanning:'Measuring each cache…',scanFail:'Could not measure; try again later',clearFail:'Clearing did not finish; try again later',total:'Can be cleared',user:'Your data',userNote:'Saves, words, settings and so on; never cleared',none:'Nothing to clear',
@@ -107,7 +113,7 @@ const T={
  ja:{
   title:'ツール',lede:'MeguLit に付いている修復・お掃除・バックアップのツールです。各カードに、何をするか、いつ使うか、何を変えるか、元に戻せるかを書いています。',
   search:'ツールを検索（例：「キャッシュ」「Anki」「日本語」）',empty:'一致するツールがありません。別の言葉で試してください',faq:'困ったとき',
-  groups:{repair:['ゲームを直す','ゲームが読めない・読み違える、ライブラリにない'],space:['お掃除と容量','MeguLit の使用容量を確認し、作り直せるものを消します'],diagnose:['診断と報告','文字が出ない理由を調べる、または問題を送る'],env:['接続と更新','Anki と MeguLit 本体のバージョン'],data:['データとバックアップ','PC の買い替えや再インストールの前に']},
+  groups:{repair:['ゲームを直す','ゲームが読めない・読み違える、ライブラリにない'],space:['お掃除と容量','MeguLit の使用容量を確認し、作り直せるものを消します'],diagnose:['診断と報告','文字が出ない理由を調べる、または問題を送る'],env:['接続と更新','Anki と MeguLit 本体のバージョン'],data:['データとバックアップ','PC の買い替えや再インストールの前に'],reference:['資料','ゲームエンジンの素性と MeguLit の対応状況']},
   facts:{when:'使うとき',touches:'変わるもの',undo:'元に戻せる？'},
   tags:{files:'ゲームのファイルを変更',undo:'元に戻せる',safe:'追加のみ',readonly:'見るだけ',confirm:'先に確認',link:'移動'},
   faqs:[['ゲームに文字が出ない','adaptation'],['中国語・英語が読み取られる','jp-restore'],['新しいゲームが出てこない','rescan'],['ディスクの空きが足りない','cache'],['Anki につながらない','anki'],['PC を買い替える','backup'],['問題を報告したい','feedback']],
@@ -123,7 +129,8 @@ const T={
    update:{name:'バージョンと更新',what:'今のバージョンを確認し、新しい版があるか調べます。小さな更新はバックグラウンドで入ります。',when:'新しい版が出たと聞いた、更新が入ったか確かめたいとき',touches:'確認だけなら何も変わりません。更新は MeguLit のプログラムを置き換え、データには触れません',undo:'ホットアップデートで問題が出たら自動で前の版に戻ります',go:'情報ページで確認',phase:{idle:'最新、またはまだ確認していません',available:'新しいバージョンがあります',downloading:'更新をダウンロード中',ready:'ダウンロード済み、再起動で入ります',installing:'更新をインストール中',installed:'更新が入りました',error:'前回の更新に失敗しました'},current:'現在のバージョン'},
    backup:{name:'バックアップと復元',what:'ライブラリ、単語、読書記録、設定、画像を一つのファイルにまとめ、別の PC で戻せます。',when:'PC の買い替え、Windows の再インストール、大きな設定変更の前',touches:'書き出しは .megulitbak ファイルを作るだけ。読み込みは今のデータと設定を置き換え、その前に古いデータを別に保存します',undo:'読み込み前のデータは MeguLit の migration フォルダに残ります',go:'設定 › データ'},
    reset:{name:'設定をすべてリセット',what:'すべての設定を初期値に戻します。ライブラリと学習データは変わりません。',when:'設定がこじれて、画面やリーダーの様子がおかしいとき',touches:'設定ファイルだけ。直近 5 回分を自動でバックアップします',undo:'できます。リセット後にワンクリックで取り消せます',go:'設定 › データ'},
-   uninstall:{name:'MeguLit をアンインストール',what:'MeguLit と、ゲームに加えた変更をまとめて片付けます。データは残すこともできます。',when:'使わなくなった、またはきれいに入れ直したいとき',touches:'MeguLit フォルダとショートカットを消し、ゲームフォルダの変更を元に戻します',undo:'取り消せません。「データを残す」を選べば、入れ直してもデータは残ります',go:'情報ページへ'}
+   uninstall:{name:'MeguLit をアンインストール',what:'MeguLit と、ゲームに加えた変更をまとめて片付けます。データは残すこともできます。',when:'使わなくなった、またはきれいに入れ直したいとき',touches:'MeguLit フォルダとショートカットを消し、ゲームフォルダの変更を元に戻します',undo:'取り消せません。「データを残す」を選べば、入れ直してもデータは残ります',go:'情報ページへ'},
+   'engine-wiki':{name:'エンジン事典',what:'よく使われるノベルゲームエンジンの作者、オープンソースか、無料で使えるか、代表作と展開ツール、そして MeguLit がどこまで対応しているか。',when:'ゲームのエンジンの素性を知りたいとき、展開ツールを探したいとき',touches:'見るだけで、ファイルは変更しません',undo:'取り消すものはありません',go:'エンジン事典を開く'}
   },
   cache:{
    scanning:'キャッシュごとの容量を計算中…',scanFail:'計算できませんでした。少し後でもう一度',clearFail:'消しきれませんでした。少し後でもう一度',total:'消せる容量',user:'あなたのデータ',userNote:'セーブ、単語、設定など。消しません',none:'消せるキャッシュはありません',
@@ -155,7 +162,7 @@ export function formatBytes(bytes,locale='zh'){
 /* every language's words, so an English word finds the card in a Chinese window */
 /* extra search words that are in no card text */
 const KEYWORDS={cache:'webview temp tmp disk space 磁盘 硬盘 空间 临时 容量 キャッシュ 容量 ディスク',anki:'ankiconnect 8765',update:'version hot update 热更新 版本 アップデート',feedback:'log logs bug crash 日志 闪退 ログ',adaptation:'probe hook 探针 引擎 engine プローブ',
- 'jp-restore':'chinese english steam 中文 英文 汉化 日文 日本語',packs:'tts runtime 组件 朗读 读音 辞書',backup:'export import 导出 导入 迁移 搬家 バックアップ',reset:'default 默认 初期化',library:'hidden 隐藏 非表示',rescan:'scan 扫描 スキャン',uninstall:'remove 删除 削除'};
+ 'jp-restore':'chinese english steam 中文 英文 汉化 日文 日本語',packs:'tts runtime 组件 朗读 读音 辞書',backup:'export import 导出 导入 迁移 搬家 バックアップ',reset:'default 默认 初期化',library:'hidden 隐藏 非表示',rescan:'scan 扫描 スキャン',uninstall:'remove 删除 削除','engine-wiki':'engine wiki krkr kirikiri 吉里吉里 解包 unpack 開源 开源 エンジン'};
 const haystack=id=>(Object.values(T).map(w=>{const t=w.tools[id];return [t.name,t.what,t.when].join(' ');}).join(' ')+' '+(KEYWORDS[id]||'')+(id==='cache'?' '+Object.values(T).map(w=>Object.values(w.cache.kinds).map(k=>k[0]).join(' ')).join(' '):'')).toLowerCase();
 
 function cardHTML(tool,w,esc){
@@ -215,6 +222,8 @@ export function mountTools(main,{api,locale,esc,toast,version='',hooks={}}){
   rescan:async button=>{const t=w.tools.rescan;button.disabled=true;status('rescan',t.busy,'busy');
    try{const r=await hooks.rescan();status('rescan',t.done(Number(r?.added)||0),'ok');}catch{status('rescan',t.fail,'error');}finally{button.disabled=false;}},
   adaptation:()=>hooks.openAdaptation?.(),
+  engineWiki:()=>{main.innerHTML=engineWikiPageHTML(locale,esc);main.scrollTop=0;window.scrollTo?.(0,0);
+   mountEngineWiki(main.querySelector('.ew-page'),{api,locale,esc,onBack:()=>{main.innerHTML=toolsPageHTML(locale,esc);mountTools(main,{api,locale,esc,toast,version,hooks});}});},
   feedback:()=>hooks.openFeedback?.(),
   about:()=>hooks.openAbout?.(),
   'anki-reconnect':async button=>{const t=w.tools.anki;const all=page.querySelectorAll('[data-tool-id=anki] .tk-go');all.forEach(b=>b.disabled=true);status('anki',t.busy,'busy');

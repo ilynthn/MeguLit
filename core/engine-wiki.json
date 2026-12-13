@@ -1,0 +1,872 @@
+{
+ "source": {
+  "project": "Galgame-Engine-Collect",
+  "author": "2439905184",
+  "url": "https://github.com/2439905184/Galgame-Engine-Collect",
+  "commit": "436a621aa2400d0c5c53a3cdb6da6cae6a09bbc2",
+  "files": [
+   "table.md",
+   "各大引擎代表游戏.md",
+   "unpack.md",
+   "tools.md"
+  ],
+  "license": "CC BY-NC-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "language": "zh-CN",
+  "notice": "Engine data from Galgame-Engine-Collect by 2439905184, CC BY-NC-SA 4.0. Converted by tools/gen-engine-wiki.cjs; this file stays under CC BY-NC-SA 4.0.",
+  "changes": [
+   "rows of the four files merged per engine; spellings of the same engine (krkr / krkr2, nnnConfig / NNNConfig, two FelineSystem2 rows) kept in names",
+   "open source and free use read as yes / no / unknown; longer cells kept word for word as a note",
+   "display names: Ren's py shown as Ren'Py, krkr as KiriKiri (krkr), the Majiro and Malie cells by the engine name (the original cell stays in names)",
+   "links split out of the cells; 未知 and 无 left empty; 位置 in the Valkyria author cell read as 未知",
+   "engine: the MeguLit engine id, added by MeguLit from its own alias table (not part of the source)"
+  ]
+ },
+ "engines": [
+  {
+   "key": "nscripter",
+   "name": "nscripter",
+   "engine": "nscripter",
+   "author": [
+    "高桥直树"
+   ],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "www.nscripter.com",
+     "u": "https://www.nscripter.com"
+    }
+   ],
+   "games": [
+    [
+     "noesis诉说谎言的记忆"
+    ]
+   ],
+   "unpack": [
+    [
+     "crass或者 ",
+     {
+      "t": "NasOut",
+      "u": "http://nscripter.insani.org/downloads/nsaout.zip"
+     }
+    ]
+   ]
+  },
+  {
+   "key": "catsystem2",
+   "name": "catSystem2",
+   "engine": "catsystem2",
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "cs2.suki.jp",
+     "u": "http://cs2.suki.jp/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "monogatari",
+   "name": "Monogatari",
+   "engine": "monogatari",
+   "author": [
+    {
+     "t": "github.com/Monogatari/Monogatari/graphs/contributors",
+     "u": "https://github.com/Monogatari/Monogatari/graphs/contributors"
+    }
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "monogatari.io",
+     "u": "https://monogatari.io/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "renpy",
+   "name": "Ren'Py",
+   "names": [
+    "Ren's py",
+    "renpy"
+   ],
+   "engine": "renpy",
+   "author": [
+    {
+     "t": "github.com/renpytom",
+     "u": "https://github.com/renpytom"
+    }
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "www.renpy.org",
+     "u": "https://www.renpy.org/"
+    }
+   ],
+   "games": [
+    [
+     {
+      "t": "心跳文学部",
+      "u": "https://bgm.tv/subject/228086"
+     }
+    ],
+    [
+     "片轮少女"
+    ]
+   ],
+   "unpack": []
+  },
+  {
+   "key": "novelty",
+   "name": "novelty",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "www.visualnovelty.com/index.html",
+     "u": "http://www.visualnovelty.com/index.html"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "bkengine",
+   "name": "bkengine",
+   "author": [],
+   "open": {
+    "value": "no",
+    "note": "闭源（底层基于cocos-2dx）"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "bakery.moe",
+     "u": "https://bakery.moe/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "aquaavgengine",
+   "name": "AquaAvgEngine",
+   "author": [
+    "MethodBox"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/Project-MethodBox/AquaAvgFramework",
+     "u": "https://github.com/Project-MethodBox/AquaAvgFramework"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "ringengine",
+   "name": "Ring-engine",
+   "author": [
+    "YYF233333"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/YYF233333/Ring-engine",
+     "u": "https://github.com/YYF233333/Ring-engine"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "felinesystem2",
+   "name": "FelineSystem2",
+   "author": [
+    "kokseen1"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/kokseen1/FelineSystem2",
+     "u": "https://github.com/kokseen1/FelineSystem2"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "naninovel",
+   "name": "Naninovel",
+   "engine": "naninovel",
+   "author": [],
+   "open": {
+    "value": "no",
+    "note": "否（收费）"
+   },
+   "free": {
+    "value": "no"
+   },
+   "sites": [
+    {
+     "t": "assetstore.unity.com/packages/tools/game-toolkits/naninovel-visual-novel-engine-135453",
+     "u": "https://assetstore.unity.com/packages/tools/game-toolkits/naninovel-visual-novel-engine-135453"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "cglagame",
+   "name": "cGlagame",
+   "author": [
+    "初爱游戏"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "初爱游戏.top",
+     "u": "https://初爱游戏.top"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "ifvn",
+   "name": "ifvn",
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "unknown"
+   },
+   "sites": [
+    {
+     "t": "www.cedong.com.cn/down/download_vn.html",
+     "u": "http://www.cedong.com.cn/down/download_vn.html"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "humigal",
+   "name": "HumiGal",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "humigal.com/n",
+     "u": "https://humigal.com/n/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "lightvn",
+   "name": "Light.vn",
+   "engine": "lightvn",
+   "author": [
+    "日本人"
+   ],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "lightvn.net",
+     "u": "https://lightvn.net/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "oice",
+   "name": "oice",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "oice.com",
+     "u": "https://oice.com/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "豆腐",
+   "name": "豆腐",
+   "author": [],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "doufu.moe",
+     "u": "https://doufu.moe/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "utage",
+   "name": "utage",
+   "engine": "utage",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "unknown"
+   },
+   "sites": [
+    {
+     "t": "assetstore.unity.com/packages/tools/game-toolkits/utage4-for-unity-text-adventure-game-engine-version4-266447",
+     "u": "https://assetstore.unity.com/packages/tools/game-toolkits/utage4-for-unity-text-adventure-game-engine-version4-266447"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "malie",
+   "name": "Malie",
+   "names": [
+    "フリーウェア版「Malie ver4.4」"
+   ],
+   "engine": "malie",
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "web.archive.org/web/20191203192939/http://www.light.gr.jp/light/download/freeware.html",
+     "u": "https://web.archive.org/web/20191203192939/http://www.light.gr.jp/light/download/freeware.html"
+    },
+    {
+     "t": "游戏引擎下载",
+     "u": "https://wwzs.lanzouu.com/ie45G384sked"
+    },
+    {
+     "t": "游戏sample数据",
+     "u": "https://wwzs.lanzouu.com/ijCDj384skod"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "末语",
+   "name": "末语引擎",
+   "author": [
+    "Icemic"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "momoyu.ink",
+     "u": "https://momoyu.ink/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "visiongal",
+   "name": "VisionGal",
+   "author": [],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "darlingzerox.github.io/VisionGalDoc",
+     "u": "https://darlingzerox.github.io/VisionGalDoc/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "majiro",
+   "name": "Majiro",
+   "names": [
+    "Majiro引擎（琉璃交错 ~妹物语～ ）"
+   ],
+   "engine": "majiro",
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "suika3",
+   "name": "suika3",
+   "author": [
+    "awemorris"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/suika3-community/suika3",
+     "u": "https://github.com/suika3-community/suika3"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "artimeowaigalgamemaker",
+   "name": "ArtiMeow-AIGalGameMaker",
+   "author": [],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/B5-Software/ArtiMeow-AIGalGameMaker",
+     "u": "https://github.com/B5-Software/ArtiMeow-AIGalGameMaker"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "advjs",
+   "name": "Advjs",
+   "author": [
+    "云游军"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/YunYouJun/advjs",
+     "u": "https://github.com/YunYouJun/advjs"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "iga0",
+   "name": "IGA0",
+   "author": [
+    {
+     "t": "Noesis社",
+     "u": "https://bgm.tv/person/7715"
+    },
+    "（封包格式：.iga，底层依赖DirectX-3D-9）"
+   ],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "no"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "suikastudio",
+   "name": "suika-studio",
+   "author": [
+    "awemorris"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/awemorris/suika-studio-2002",
+     "u": "https://github.com/awemorris/suika-studio-2002"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "projectdvn",
+   "name": "project DVN+",
+   "author": [],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/ProjectDVN/dvn",
+     "u": "https://github.com/ProjectDVN/dvn"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "nnnconfig",
+   "name": "NNNConfig",
+   "names": [
+    "NNNConfig",
+    "nnnConfig"
+   ],
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "no",
+    "note": "商业私有引擎"
+   },
+   "sites": [],
+   "games": [
+    [
+     "プリンセスＸ体験版"
+    ],
+    [
+     "狂之血 SaDistic BlooD"
+    ]
+   ],
+   "unpack": []
+  },
+  {
+   "key": "favorite",
+   "name": "FAVORITE",
+   "engine": "fvp",
+   "author": [
+    "xmoezzz"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/xmoezzz/rfvp",
+     "u": "https://github.com/xmoezzz/rfvp"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "ngal",
+   "name": "ngal",
+   "author": [
+    "nasyt233"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "crates.io/crates/ngal",
+     "u": "https://crates.io/crates/ngal"
+    },
+    {
+     "t": "github.com/nasyt233/ngal",
+     "u": "https://github.com/nasyt233/ngal"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "novelrt",
+   "name": "NovelRT",
+   "author": [
+    "novelrt"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/novelrt/NovelRT",
+     "u": "https://github.com/novelrt/NovelRT"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "voidnovelengine",
+   "name": "VoidNovelEngine",
+   "author": [
+    "VoidmatrixHeathcliff"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "github.com/VoidmatrixHeathcliff/VoidNovelEngine",
+     "u": "https://github.com/VoidmatrixHeathcliff/VoidNovelEngine"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "valkyria",
+   "name": "Valkyria",
+   "engine": "valkyria",
+   "author": [],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "no"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "cmvs",
+   "name": "cmvs",
+   "engine": "cmvs",
+   "author": [
+    "紫社(purple Software)"
+   ],
+   "open": {
+    "value": "no"
+   },
+   "free": {
+    "value": "no"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "sakiengine",
+   "name": "SakiEngine",
+   "author": [
+    "戴夫邻居史蒂夫"
+   ],
+   "open": {
+    "value": "yes"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [
+    {
+     "t": "sakiengine.aimes-soft.com",
+     "u": "https://sakiengine.aimes-soft.com/"
+    }
+   ],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "artemis",
+   "name": "Artemis Engine",
+   "engine": "artemis",
+   "author": [],
+   "open": {
+    "value": "no",
+    "note": "Artemis Engine 是闭源的跨平台视觉小说／冒险游戏引擎，用简易脚本组织纸芝居式演出，并内嵌 Lua 以编写更复杂的逻辑。官方说明称同一套脚本可在 Windows、iOS、Android 上运行，另有 WebAssembly 浏览器版；商用授权还可覆盖 PlayStation 4 与 Nintendo Switch。文件结构接近吉里吉里。"
+   },
+   "free": {
+    "value": "yes"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": []
+  },
+  {
+   "key": "kirikiri",
+   "name": "KiriKiri (krkr)",
+   "names": [
+    "krkr2",
+    "krkr"
+   ],
+   "engine": "kirikiri",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "unknown"
+   },
+   "sites": [],
+   "games": [
+    [
+     "这里没有格林达姆"
+    ]
+   ],
+   "unpack": [
+    [
+     "crass"
+    ]
+   ]
+  },
+  {
+   "key": "musica",
+   "name": "musica(minori社)",
+   "author": [],
+   "open": {
+    "value": "unknown"
+   },
+   "free": {
+    "value": "unknown"
+   },
+   "sites": [],
+   "games": [],
+   "unpack": [
+    [
+     {
+      "t": "fuckpaz",
+      "u": "https://wwbme.lanzouu.com/ilE5B3s8cvoh"
+     },
+     {
+      "t": "源码",
+      "u": "https://github.com/Inori/FuckGalEngine/tree/master/Minori/Minori/fuckpaz"
+     }
+    ]
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "name": "ineditor",
+   "links": [
+    {
+     "t": "www.cnblogs.com/bl4nk/archive/2011/08/12/2909128.html",
+     "u": "https://www.cnblogs.com/bl4nk/archive/2011/08/12/2909128.html"
+    },
+    {
+     "t": "codeberg.org/2439905184/ineditorByAmaF",
+     "u": "https://codeberg.org/2439905184/ineditorByAmaF"
+    },
+    {
+     "t": "github.com/2439905184/ineditorByAmaF",
+     "u": "https://github.com/2439905184/ineditorByAmaF"
+    }
+   ]
+  }
+ ]
+}
