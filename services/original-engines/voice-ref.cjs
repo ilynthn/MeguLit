@@ -30,20 +30,19 @@ const keep=v=>v&&v.some(Boolean)?v:undefined;
 // across all script occurrences, including silence and missing clips.
 function exactScenes(scenes,keyOf,resolve=clean){
  const keys=new Map();
- let voiced=false;
  for(const scene of scenes)for(const row of scene.records){
   if(row.kind!=='dialogue'&&row.kind!=='narration')continue;
   const tracks=row.voiceTracks;
-  if(row.voice||tracks?.length)voiced=true;
   const key=keyOf(row.text);
   if(!key)continue;
-  const ref=row.voice?resolve(row.voice):null;
-  if((row.voice&&!ref)||(tracks?.length&&(tracks.length!==1||tracks[0].voice!==row.voice))||
+  const ref=row.voice&&row.voice!=='unknown'?resolve(row.voice):null;
+  // Even one unvoiced occurrence rules out a text-only match. Never emit
+  // it as a silent key: a scan would then delete the player’s recording.
+  if(!ref||(tracks?.length&&(tracks.length!==1||tracks[0].voice!==row.voice))||
      row.refs?.length||row.branches?.length||
      keys.has(key)&&keys.get(key)?.ref!==ref)keys.set(key,null);
   else keys.set(key,{text:row.text,ref});
  }
- if(!voiced)return;
  const rows=[...keys.values()].filter(Boolean);
  return [{exactVoice:true,lines:rows.map(r=>r.text),voices:rows.map(r=>r.ref)}];
 }
