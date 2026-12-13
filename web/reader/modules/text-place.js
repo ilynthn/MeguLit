@@ -354,8 +354,17 @@
   }
   const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.(readerLine()) || window.MeguLitProfile?.get?.('placement.dialogueArea');
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
+  let fitBottom = null;
+  b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
+  function clearBandFit(win) {
+    if (fitBottom == null) return;
+    win.style.removeProperty('--megulit-gal-jp-size');
+    win.style.removeProperty('--megulit-gal-cn-size');
+    fitBottom = null;
+  }
   function clearBand() {
     if (!bandWindow) return;
+    clearBandFit(bandWindow);
     bandWindow.classList.remove('megulit-dialogue-band', 'megulit-anchor-window');
     for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-align','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
     bandWindow = null;
@@ -398,6 +407,17 @@
     body.classList.remove('megulit-cleared-translation');
     if (!native && cur) drawn(cur);
     const prefs = b.galPreferences?.() || {};
+    // A fixed dialogue area uses the image inside the letterbox. Only this band inherits its font sizes.
+    // Measured and per-line script boxes keep their own metrics even when the profile also has a fixed area.
+    if (window.MeguLitProfile?.get?.('placement.fitDialogueArea') === true &&
+        region === window.MeguLitProfile.get('placement.dialogueArea')) {
+      const [w,h] = region.client;
+      const scale = window.MeguLitGameStyle.gameScaleFor({settings:prefs, bound:true, dpr:1,
+        layout:{clientWidth:w * rect.scale, clientHeight:h * rect.scale}});
+      set(win,'--megulit-gal-jp-size',(prefs.japaneseSize * scale).toFixed(2)+'px');
+      set(win,'--megulit-gal-cn-size',(prefs.translationSize * scale).toFixed(2)+'px');
+      fitBottom = bottom;
+    } else clearBandFit(win);
     const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
     const width = right - left, height = bottom - top;
     const l = clamp(left + (Number(prefs.anchorDX) || 0) * client.width / 100, minX, maxX - width);

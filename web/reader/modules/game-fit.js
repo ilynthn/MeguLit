@@ -276,7 +276,8 @@
     wrapWidth(win,info,dpr);
     const engineBox=win.matches(measured);
     const inset=engineBox?Math.max(MARGIN,parseFloat(w.getComputedStyle(win).paddingInlineStart)||0):MARGIN;
-    fitTranslation(win.querySelector('.megulit-cn-output'),Math.min(client.bottom,w.innerHeight)-inset,win,client,engineBox);return;
+    const limit=Math.min(Math.min(client.bottom,w.innerHeight)-inset,b.textPlaceDialogueBottom?.(win)??Infinity);
+    fitTranslation(win.querySelector('.megulit-cn-output'),limit,win,client,engineBox);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};

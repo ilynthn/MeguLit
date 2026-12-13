@@ -105,6 +105,8 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  // In a fixed reference area, scale the text to the game image and fit translations above the area's bottom.
+  fitDialogueArea:false,
   // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
   messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
