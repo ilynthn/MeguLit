@@ -44,6 +44,7 @@ const CASES=[
   setup(){const s=library('start');s.extra={};return s;},
   async run(s){
    const t0=performance.now();
+   require('../../validation/helpers/test-service-root.cjs').quietAnki(s.root);
    const child=spawn(process.execPath,['--no-warnings',path.join(repo,'services','server.cjs')],{cwd:repo,env:{...process.env,MEGULIT_ROOT:s.root,MEGULIT_RELAY_BASE:'off'},stdio:['pipe','pipe','ignore'],windowsHide:true});
    let buffer='';const waits=new Map();
    child.stdout.on('data',d=>{buffer+=d;let i;while((i=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);try{const m=JSON.parse(line);waits.get(m.id)?.(m);}catch{}}});

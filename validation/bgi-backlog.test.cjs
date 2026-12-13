@@ -11,8 +11,143 @@ const {replay} = require('./helpers/hook-replay.cjs');
 
 const retail = {engine:'bgi',exeSha256:require('../The Seed/bgi/aiyoku-no-eustia/game.json').builds[0]};
 const profile = profileFor(retail);
+const hd = {engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json').builds[0]};
+const hdBacklog = profileFor({...hd,user:{page:{sideBacklog:true}}});
+const storyHD = text => ({type:'hookSource',sourceName:'EmbedBGI',text});
+const sideHD = (text,role=0) => ({type:'hookAuxText',sourceName:'EmbedBGI',role,text});
+const reverseHD = sample => ({type:'hookThreads',hookThreads:[
+ {id:'100:0:1',name:'EmbedBGI',selected:true},
+ {id:'100:0:0',name:'EmbedBGI',sample}
+]});
+function playHD(messages,profile=hdBacklog){
+ const {events,times}=replay(messages.map((m,i)=>({m,t:1000+i*2000})),{profile,name:'BGI.exe'});
+ return {
+  dialogs:events.flatMap((e,i)=>e.type==='hookDialog'?[[times[i],e.visible]]:[]),
+  sources:events.filter(e=>e.hookSource).map(e=>e.hookSource)
+ };
+}
+
+test('EmbedBGI keeps two sentences displayed together in the current text box',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。'];
+ const box='　'+lines.join('　');
+ for(const sources of [lines,['昨日は晴れていた。',...lines]]){
+  for(const text of [box,box+box,'　'+lines[0]+box,'　'+sources.slice(0,-1).join('')+'　'+lines[1]]){
+   const messages=[...sources.map(storyHD),sideHD(text)];
+   assert.deepEqual(playHD(messages),{dialogs:[],sources});
+  }
+ }
+});
+
+for(const count of [3,4,5])for(const resend of [false,true]){
+ test(`EmbedBGI keeps ${count} sentences in one box (${resend?'resent after each line':'single batch'})`,()=>{
+  const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。','青い傘を広げた。','電車の音が遠ざかった。'].slice(0,count);
+  for(const named of [false,true])for(const long of [false,true]){
+   const sources=named?lines.map(s=>'「'+s+'」'):lines, messages=[];
+   for(const [i,s] of sources.entries()){
+    messages.push(storyHD(s));
+    if(resend||i===count-1){
+     const text=sources.slice(0,i+1).map(t=>(named?'【春】':'　')+t).join('');
+     messages.push(reverseHD(text),long?{type:'hookPageText',sourceName:'EmbedBGI',text}:sideHD(text));
+    }
+   }
+   assert.deepEqual(playHD(messages),{dialogs:[],sources});
+  }
+ });
+}
+
+test('EmbedBGI hides the last reader line on a replayed page and restores a redraw without duplicating it',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。'];
+ const page=sideHD('　'+lines.join('　'));
+ const reverse=reverseHD('　'+[...lines].reverse().join('　'));
+ const messages=[...lines.map(storyHD),reverse,page,page,storyHD(lines.at(-1))];
+ assert.deepEqual(playHD(messages),{dialogs:[[9000,false],[13000,true]],sources:lines});
+ reverse.hookThreads[1].id='200:0:0';
+ assert.deepEqual(playHD(messages).dialogs,[]);
+ reverse.hookThreads[1].id='100:0:0';
+ assert.deepEqual(playHD(messages,profileFor({...hd,user:{page:{sideBacklog:false}}})).dialogs,[]);
+ assert.equal(profileFor({engine:'bgi'}).page.sideBacklog,false);
+});
+
+test('EmbedBGI also receives both draw directions in one history batch',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。','青い傘を広げた。'];
+ const forward='　'+lines.join('　'),reverse='　'+[...lines].reverse().join('　');
+ const page=text=>({type:'hookPageText',sourceName:'EmbedBGI',text});
+ assert.deepEqual(playHD([...lines.map(storyHD),page(reverse+forward)]).dialogs,[[9000,false]]);
+ assert.deepEqual(playHD([...lines.map(storyHD),page(forward+forward)]).dialogs,[]);
+});
+
+for(const names of [['春','春','春'],['春','夏','秋']]){
+ test(`EmbedBGI keeps both sides of the named history seam (${names.join(',')})`,()=>{
+  const lines=['「春の朝だった。」','「窓の外は雨だった。」','「濡れた道を歩いた。」'];
+  const entries=lines.map((s,i)=>'【'+names[i]+'】'+s);
+  const reverse=[...entries].reverse().join('');
+  for(const extra of [-1,0,1,2]){
+   const forward=entries.map((s,i)=>s.repeat(i===extra?2:1)).join('');
+   const text=reverse+forward;
+   for(const page of [sideHD(text),{type:'hookPageText',sourceName:'EmbedBGI',text}]){
+    assert.deepEqual(playHD([...lines.map(storyHD),page]).dialogs,[[7000,false]]);
+   }
+  }
+ });
+}
+
+for(const doubled of [0,1,2]){
+ test(`EmbedBGI keeps a named box when entry ${doubled+1} is drawn twice without a reverse pass`,()=>{
+  const lines=['「春の朝だった。」','「窓の外は雨だった。」','「濡れた道を歩いた。」'];
+  const text=lines.map((s,i)=>('【春】'+s).repeat(i===doubled?2:1)).join('');
+  for(const m of [sideHD(text),{type:'hookPageText',sourceName:'EmbedBGI',text}]){
+   assert.deepEqual(playHD([...lines.map(storyHD),m]),{dialogs:[],sources:lines});
+  }
+ });
+}
+
+test('EmbedBGI can verify the end of a backlog page after a repeated voiced entry',()=>{
+ const lines=['雪が降り始めた。','駅の前は静かだった。','今日は帰ろう。'];
+ const voiced='【春】「ずっと前から\nここで待っていた。」';
+ const page=sideHD('　'+[...lines].reverse().join('　')+voiced.repeat(2)+'　'+lines.join('　'));
+ const next='次の電車が来た。';
+ assert.deepEqual(playHD([...lines.map(storyHD),page,storyHD(next)]),
+  {dialogs:[[7000,false],[9000,true]],sources:[...lines,next]});
+});
+
+test('EmbedBGI accepts the bridge multiline page channel and keeps the configured side-stream gate',()=>{
+ const lines=['鳥の声が聞こえてきた。','山の稜線が明るくなった。','朝霧に町が隠れていた。'];
+ const voice='【春】「遠い山の向こう側から\n小さな光が見え始めた。」';
+ const page={type:'hookPageText',sourceName:'EmbedBGI',text:'　'+[...lines].reverse().join('　')+
+  voice.repeat(2)+'　山の向こうから聞こえてきた足音が次第に大きくなり、町の灯りがひとつずつ消えていった。'+voice.repeat(2)+'　'+lines.join('　')};
+ assert.ok(page.text.length>200);
+ const messages=[...lines.map(storyHD),page,storyHD(lines.at(-1))];
+ assert.deepEqual(playHD(messages),{dialogs:[[7000,false],[9000,true]],sources:lines});
+ for(const other of [{...page,sourceName:'BGI'},{...page,role:2},{...page,type:'hookAuxText'}]){
+  assert.deepEqual(playHD([...lines.map(storyHD),other]).dialogs,[]);
+ }
+ assert.deepEqual(playHD(messages,profileFor({...hd,user:{page:{sideBacklog:false}}})).dialogs,[]);
+});
+
+test('EmbedBGI skips the two identical voice passes of an incomplete source without counting them as evidence',()=>{
+ const known='「見つけた。」',partial='「あの日から光を探した。」',long='霧のなかに明かりが見える。',short='朝の空。';
+ const duplicate='【春】「あの日からずっと\n光を探した。」';
+ const tail=duplicate.repeat(2)+'　'+long+'　'+short;
+ const messages=[known,partial,long,short].map(storyHD);
+ const reverse='　'+short+'　'+long+duplicate+'【春】'+known;
+ const page=sideHD(reverse+('【春】'+known).repeat(2)+tail);
+ assert.deepEqual(playHD([...messages,page,storyHD(short)]).dialogs,[[9000,false],[11000,true]]);
+ assert.deepEqual(playHD([...messages,sideHD(reverse+tail)]).dialogs,[]);
+ assert.deepEqual(playHD([...messages,sideHD(('【春】'+known).repeat(2)+tail)]).dialogs,[]);
+ assert.deepEqual(playHD([...messages,sideHD(page.text.replace(duplicate,'【春】「別の内容だ。」'))]).dialogs,[]);
+});
+
+test('EmbedBGI requires the original side role and distinct recent dialogue including the current line',()=>{
+ const lines=['海が見えてきた。','青空が広がった。','もうすぐ着く。'];
+ const page='　'+lines.join('　');
+ const others=[sideHD(page,2),sideHD(page,3),{...sideHD(page),sourceName:'BGI'},
+  sideHD('　'+lines.slice(0,2).join('　')),sideHD(('　'+lines.at(-1)).repeat(3)),
+  sideHD('　知らない台詞。　'+lines.at(-1)),sideHD(page+'　設定を変える。')];
+ assert.deepEqual(playHD([...lines.map(storyHD),...others]),{dialogs:[],sources:lines});
+});
+
 test('a newer BGI stream with the same name can still switch and does not hide on a side page', () => {
- const newer = profileFor({engine:'bgi',exeSha256:require('../The Seed/bgi/subahibi/game.json').builds[0]});
+ const newer = profileFor(hd);
  const host = new HookNative({},()=>{}), requests = [];
  host.profile = newer;
  host.process = {};

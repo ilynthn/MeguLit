@@ -250,7 +250,8 @@
       const rb = rowRect(), top = Math.max(0, cy0);
       if (rb.height > 0 && rb.bottom > bottom && bottom > top) {
         const jp = sentence.getBoundingClientRect(), gap = Math.max(4, tr.height * .2);
-        const upperEdge = Math.min(bottom, jp.top - gap), lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
+        const upperEdge = b.translationUpperEdge(Math.min(bottom, jp.top - gap), rb, gap);
+        const lowerEdge = Math.max(top, rb.top, jp.bottom + gap);
         const aboveRoom = Math.floor(upperEdge - top), belowRoom = Math.floor(bottom - lowerEdge);
         /* 2026-12-06 (owner: 「给译文加个滚轮可以上下滚不就行了 不使用自适应的话 这全游戏通用吧」): with 译文超出窗口边缘自动缩小 off
            the translation keeps the user's size under its Japanese and scrolls there wherever one row fits inside the game; only
@@ -354,8 +355,17 @@
   }
   const dialogueArea = () => window.__megulitTextPosition?.dialogueArea?.(readerLine()) || window.MeguLitProfile?.get?.('placement.dialogueArea');
   b.textPlaceUsesDialogueArea = () => on && anchorMode && !!dialogueArea();
+  let fitBottom = null;
+  b.textPlaceDialogueBottom = win => win === bandWindow ? fitBottom : null;
+  function clearBandFit(win) {
+    if (fitBottom == null) return;
+    win.style.removeProperty('--megulit-gal-jp-size');
+    win.style.removeProperty('--megulit-gal-cn-size');
+    fitBottom = null;
+  }
   function clearBand() {
     if (!bandWindow) return;
+    clearBandFit(bandWindow);
     bandWindow.classList.remove('megulit-dialogue-band', 'megulit-anchor-window');
     for (const key of ['left','top','right','bottom','width','max-width','height','max-height','margin','--megulit-dialogue-pitch','--megulit-band-align','--megulit-band-jp-size','--megulit-band-ruby-room']) bandWindow.style.removeProperty(key);
     bandWindow = null;
@@ -372,6 +382,14 @@
     const x = client.left + (client.width - ref[0] * scale) / 2, y = client.top + (client.height - ref[1] * scale) / 2;
     return {left:x + region.x * scale, top:y + region.y * scale,
       right:x + (region.x + region.w) * scale, bottom:y + (region.y + region.h) * scale, scale};
+  };
+  // The game's name may already have advanced while the previous translation is still visible.
+  // Anchored and fixed dialogue use the same reserved area for an above-line translation.
+  b.translationUpperEdge = (edge, row, gap) => {
+    const area = window.MeguLitProfile?.get?.('placement.speakerArea');
+    const plate = area && b.gameReferenceRect(area);
+    return plate && row.left < plate.right && row.right > plate.left &&
+      edge > plate.top - gap && edge - row.height < plate.bottom + gap ? plate.top - gap : edge;
   };
   function placeBand(win, sentence, region, text) {
     const client = b.gameArea?.(), rect = b.gameReferenceRect(region, client);
@@ -398,6 +416,17 @@
     body.classList.remove('megulit-cleared-translation');
     if (!native && cur) drawn(cur);
     const prefs = b.galPreferences?.() || {};
+    // A fixed dialogue area uses the image inside the letterbox. Only this band inherits its font sizes.
+    // Measured and per-line script boxes keep their own metrics even when the profile also has a fixed area.
+    if (window.MeguLitProfile?.get?.('placement.fitDialogueArea') === true &&
+        region === window.MeguLitProfile.get('placement.dialogueArea')) {
+      const [w,h] = region.client;
+      const scale = window.MeguLitGameStyle.gameScaleFor({settings:prefs, bound:true, dpr:1,
+        layout:{clientWidth:w * rect.scale, clientHeight:h * rect.scale}});
+      set(win,'--megulit-gal-jp-size',(prefs.japaneseSize * scale).toFixed(2)+'px');
+      set(win,'--megulit-gal-cn-size',(prefs.translationSize * scale).toFixed(2)+'px');
+      fitBottom = bottom;
+    } else clearBandFit(win);
     const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
     const width = right - left, height = bottom - top;
     const l = clamp(left + (Number(prefs.anchorDX) || 0) * client.width / 100, minX, maxX - width);
@@ -417,7 +446,23 @@
     for (const [key,value] of Object.entries({left:l+'px',width:width+'px','max-width':width+'px',height:'auto',right:'auto',bottom:'auto',margin:'0'})) set(win,key,value);
     // A large manual font may need extra rows before the translation arrives.
     // Only the Japanese determines the initial anchor of this sentence.
-    const jpHeight = sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+    const measureBody = () => sentence.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+    let jpHeight = measureBody();
+    // A tall message would otherwise move up through the game's name plate.
+    // Fit only this sentence in the authored body; the next starts at full size.
+    if (fitBottom != null && jpHeight > maxY - t && prefs.autoScale !== false &&
+        prefs.sizeSource !== 'user' && !prefs.anchorDY && !authoredStep) {
+      const plate = b.gameReferenceRect(window.MeguLitProfile.get('placement.speakerArea'), client);
+      if (plate && l < plate.right && l + width > plate.left && plate.bottom <= t && plate.bottom > maxY - jpHeight) {
+        const base = parseFloat(getComputedStyle(sentence).fontSize);
+        // Use the measured height, including ruby room, and respect the Japanese size minimum.
+        const size = Math.floor(base * height / jpHeight);
+        if (size >= 14 && size < base) {
+          set(win,'--megulit-band-jp-size',size+'px');
+          jpHeight = measureBody();
+        }
+      }
+    }
     const bandTop = clamp(t, minY, maxY - jpHeight);
     set(win,'top',bandTop+'px');
     set(win,'max-height',Math.max(height, maxY - bandTop)+'px');

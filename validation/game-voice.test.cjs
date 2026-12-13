@@ -6,6 +6,24 @@ const ref=require('../services/original-engines/voice-ref.cjs'),scenes=require('
 const gv=require('../services/game-voice.cjs');
 const OGG=Buffer.concat([Buffer.from('OggS','latin1'),Buffer.alloc(40,1)]);
 const tmp=()=>fs.mkdtempSync(path.join(os.tmpdir(),'megulit-voice-'));
+test('AdvHD v2 的当前句原声按 UTF-16 目录和相对偏移取回，旧 ARC 与损坏目录分开处理',t=>{
+ const root=tmp(),dir=path.join(root,'game'),file=path.join(dir,'Voice.arc');
+ t.after(()=>{gv._reset();fs.rmSync(root,{recursive:true,force:true});});
+ fs.mkdirSync(dir);
+ const {u32,willArc}=require('./helpers/engine-fixtures-f4a.cjs');
+ const prefix=Buffer.from('other');
+ const index=Buffer.concat([u32(prefix.length),u32(0),Buffer.from('音声.txt\0','utf16le'),
+  u32(OGG.length),u32(prefix.length),Buffer.from('Cue_0001.ogg\0','utf16le')]);
+ const archive=Buffer.concat([u32(2),u32(index.length),index,prefix,OGG]);
+ fs.writeFileSync(file,archive);
+ fs.writeFileSync(path.join(dir,'Old.arc'),willArc({OGG:{old001:OGG}}));
+ const text='「声だよ」',reader={gal:{hooks:{semanticBinding:{id:'advhd',exe:path.join(dir,'AdvHD.exe')},
+  state:{hookActive:true,hookScriptReading:true,hookSource:text,hookScriptFields:{text,voice:'CUE_0001.OGG'}}}}};
+ assert.deepStrictEqual(gv.find(root,text,reader)?.data,OGG);
+ assert.deepStrictEqual(gv.catalog(dir).get('old001')(),OGG);
+ fs.writeFileSync(file,archive.subarray(0,-1));
+ assert.equal(gv.catalog(dir).get('cue_0001'),null);
+});
 test('voice-ref: KAG voice tags and name macros give the voice name',()=>{
  assert.equal(ref.fromTag('@voice storage=a001'),'a001');assert.equal(ref.fromTag('[vo s="voice/b02.ogg"]'),'voice/b02');
  assert.equal(ref.fromTag('[playvoice file=MENO_00001.ogg]'),'MENO_00001');assert.equal(ref.fromTag('[nm t="名" s=c03]'),'c03');

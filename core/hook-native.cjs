@@ -139,6 +139,7 @@ class HookNative{
  /* the part of the profile the bridge reads; keys left at null (kernel rule) are not sent */
  bridgeProfile(){const t=this.profile?.hide?.engineTrial||{},out={};for(const k of ['enabled','unconfirmedLines','clickMs','skipAside'])if(t[k]!==null&&t[k]!==undefined)out[k]=t[k];const profile={engineTrial:out};if(this.profile?.diagnostics?.gpuDrawProbe===false)profile.gpuDrawProbe=false;
   Object.assign(profile,require('./naninovel-ui-source.cjs').bridgeSettings(this.profile));
+  if(this.profile?.engine==='bgi'&&this.profile.source?.bgiQuoteSpans===true)profile.bgiQuoteSpans=true;
   if(this.configuredTextTarget)profile.textTarget='unityTmp';
   if(this.profile?.engine==='cmvs'&&this.profile.hide?.gpuBodyRecheck===true)profile.gpuBodyRecheck=true;
   /* 2026-12-06 (WHITE ALBUM2) this game's text never goes through Windows glyph calls: no pass-through trial line (native/HookBridge.cs GlyphAllOk) */
@@ -398,7 +399,8 @@ class HookNative{
    /* 2026-12-06 the script played a video the game's seed has a subtitle track for (core/movie-track.cjs) */
    if(m.type==='hookCue'){this.movieCue(m);return;}
    if(m.type==='hookWriteback'){
-    this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true};
+    this.writeback={serial,stream:m.stream,text:cleanSource(m.text).replace(/\s+/g,''),replaced:m.replaced===true,
+     at:this.now(),sequence:this.state.hookSequence};
     return;
    }
    if(m.type==='hookGlyphDots'){this.glyphDots(m);this.glyphColorFlush();return;}
@@ -528,11 +530,16 @@ class HookNative{
    no other form is tried for it (「え？」 is not the line え？) */const near=x=>from<0||!Array.isArray(x?.indices)||!x.indices.length||x.method==='position'||x.method==='anchored'||x.indices[0]>=from-12&&x.indices[0]-from<=400,gap=x=>Array.isArray(x?.indices)&&x.indices.length&&from>=0?(x.indices[0]>from?x.indices[0]-from:1e6+from-x.indices[0]):0,weakOf=x=>ok(x)&&provider.save&&(x.method==='guess'||x.method==='near-back'||!near(x)),farOf=x=>weakOf(x)||ok(x)&&provider.save&&gap(x)>12&&gap(x)<1e6;
    /* 2026-11-21 (pairing self-test read in script order: 「ああ――」 #487 got the translation of #131, 「此処」 #244 that of #115): a line found in
    several places is kept only while the reading position is still on it; once another line was read, the same words are looked up again
-   at the new position (a line the same everywhere is kept as before; a line found once is kept while it is near the reading position) */if(this.sourceCache.has(key)&&this.sourceCache.get(key).provider===provider){const c=this.sourceCache.get(key).r,at=typeof provider.position==='function'?provider.position():null;if(at==null||c.method==='same-text'||!Array.isArray(c.indices)||c.indices.at(-1)===at||c.method==='unique'&&near(c))return c;}const before=provider.save?.();let r=provider.resolve(text);/* 2026-11-21 (千恋＊万花 中文版 r34: 「？？？　例のイベントって？」 missed the patch while the lines around it paired): the hook line can carry the
+   at the new position (a line the same everywhere is kept as before; a line found once is kept while it is near the reading position) */if(this.sourceCache.has(key)&&this.sourceCache.get(key).provider===provider){const c=this.sourceCache.get(key).r,at=typeof provider.position==='function'?provider.position():null;if(at==null||c.method==='same-text'||!Array.isArray(c.indices)||c.indices.at(-1)===at||c.method==='unique'&&near(c))return c;}
+   const resolve=value=>{
+    const separator=provider.kind==='patch'?Profiles.loadEngine(this.profile?.engine)?.patchSeparator?.(value,this.profile.source):undefined;
+    return separator===undefined?provider.resolve(value):provider.resolve(value,{separator});
+   };
+   const before=provider.save?.();let r=resolve(text);/* 2026-11-21 (千恋＊万花 中文版 r34: 「？？？　例のイベントって？」 missed the patch while the lines around it paired): the hook line can carry the
    speaker the script keeps apart (？？？ / a name and a full-width space, inside or before the bracket, or 【name】); an unsure match is looked up again without it */
    const located=r?.method==='untranslated'&&Array.isArray(r.indices)&&r.indices.length&&near(r);
    if(!located&&(!ok(r)||farOf(r))){const first=ok(r)?r:null,after=provider.save?.();let weak=null,best=first&&!weakOf(first)?{r:first,state:after}:null;
-    for(const v of HookNative.speakerless(text)){if(before!==undefined)provider.load?.(before);const r2=provider.resolve(v);if(!ok(r2)){/* the line found right at the reading position, left in Japanese by the table (素晴らしき日々 「何それ？」 #18679), is that line, not a bare 何それ？ elsewhere */if(r2?.method==='untranslated'&&provider.save&&Array.isArray(r2.indices)&&r2.indices.length&&gap(r2)<=12&&(!best||gap(r2)<gap(best.r)))best={r:r2,state:provider.save?.()};continue;}if(weakOf(r2)){weak??={r:r2,state:provider.save?.()};continue;}if(before===undefined){best={r:r2};break;}if(!best||gap(r2)<gap(best.r))best={r:r2,state:provider.save?.()};}
+    for(const v of HookNative.speakerless(text)){if(before!==undefined)provider.load?.(before);const r2=resolve(v);if(!ok(r2)){/* the line found right at the reading position, left in Japanese by the table (素晴らしき日々 「何それ？」 #18679), is that line, not a bare 何それ？ elsewhere */if(r2?.method==='untranslated'&&provider.save&&Array.isArray(r2.indices)&&r2.indices.length&&gap(r2)<=12&&(!best||gap(r2)<gap(best.r)))best={r:r2,state:provider.save?.()};continue;}if(weakOf(r2)){weak??={r:r2,state:provider.save?.()};continue;}if(before===undefined){best={r:r2};break;}if(!best||gap(r2)<gap(best.r))best={r:r2,state:provider.save?.()};}
     if(best){if(best.r!==first&&ok(best.r))this.trace?.('patch matched without the speaker prefix');r=best.r;if(best.state!==undefined)provider.load?.(best.state);}else if(first){r=first;provider.load?.(after);}else if(weak){r=weak.r;provider.load?.(weak.state);}else if(after!==undefined)provider.load?.(after);}
    // Format the matched pair before the push, pull and learning paths consume it. The provider keeps its raw lookup text.
    if(ok(r)){
@@ -822,7 +829,7 @@ class HookNative{
     and a page that holds the current line but no longer the one before it was turned before this line. Any engine. */
  auxPage(m){try{
   if(!this.pastScreen&&!this.skipKey&&!this.calibrating&&this.profile?.page?.sideBacklog===true&&
-     Profiles.loadEngine(this.profile.engine)?.backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE)){
+     Profiles.loadEngine(this.profile.engine)?.backlogPage?.(this.dialogueHook,m,this.hookRecent||[],HookNative.glued,GLUED_SENTENCE,this.state.hookThreads)){
    this.pastScreen={resumeSource:this.dialogueHook,hidden:true};
    this.clearChoices('game screen of past lines');
    this.emit({type:'hookDialog',engine:'pastlines',visible:false});
@@ -1371,6 +1378,19 @@ class HookNative{
   return Profiles.get(this.profile,'page.filterHookRedraws',false)===true&&(!page||page.engine==='krkr');
  }
  pageScriptParts(text){return HookNative.flat(text)?this.originalText?.pageParts?.(text)||[]:[];}
+ // A recent A, B, A, B can be a load followed by a genuine advance. Only
+ // the selected stream's current successful writeback can challenge a redraw.
+ confirmedScriptAdvance(text,origin,m){
+  const reply=this.writeback,age=this.now()-reply?.at;
+  if((origin||m?.origin||'live')!=='live'||m?.type!=='hookSource'||m.hookActive!==true||m.bridgeSerial!==this.serial||
+     !this.enabled||this.preferences?.hookHide===false||!reply?.replaced||reply.serial!==this.serial||
+     reply.sequence!==this.state.hookSequence||!(age>=0&&age<=1000))return false;
+  if(!m.sourceCode||m.sourceCode!==this.lastSourceStream||!this.lastSource||this.state.hookSource!==this.lastSource||
+     !reply.stream||this.selectedId&&this.selectedId!==reply.stream||
+     !this.state.hookThreads?.some(t=>t.selected&&t.id===reply.stream&&t.code===m.sourceCode&&t.name===m.sourceName))return false;
+  if(reply.text!==cleanSource(text).replace(/\s+/g,'')||this.originalText?.kind!=='patch')return false;
+  return this.originalText.pageNext?.(this.lastSource,text)===true;
+ }
  flushPageBetween(K,current,next){
   if(!this.lastSource||!this.originalText?.pageBetween)return;
   const pending=[...K.held,...K.lines.values()].filter(h=>(h.text||h.hookText)&&(!h.line||h===current||!h.ended&&h.line<current.line));
@@ -1789,7 +1809,8 @@ class HookNative{
    }
    text=packet.source;
   }
-  const row=this.scriptSync?.observe(text,selected);
+  const named=packet?.named;
+  const row=this.scriptSync?.observe(text,selected,named,packet?.conflict);
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
@@ -1828,11 +1849,23 @@ class HookNative{
     if(this.windowState?.bound&&!this.originalReplaced())engine='saya-script-read';
    }
   }
-  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);if(paged){const P=this.pageText||(this.pageText=new PageText());/* page.textPages true: the engine declares a text page (no guess from resends) */P.declared=Profiles.get(this.profile,'page.textPages',null)===true;if(!authored){const r=P.take(text,this.now());if(r.drop){this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}}}
+  const paged=!higurashi&&!row&&!sideBody&&!nativeLine&&!scriptStep&&!this.flowPage&&!['saya-page-ocr','saya-script-read'].includes(engine);
+  if(paged){
+   const P=this.pageText||(this.pageText=new PageText());
+   // An engine can declare a text page without waiting for resends.
+   P.declared=Profiles.get(this.profile,'page.textPages',null)===true;
+   if(!authored){
+    const advance=!preview&&this.profile?.page?.recoverScriptAdvance===true?()=>this.confirmedScriptAdvance(text,origin,authority):null;
+    const r=P.take(text,this.now(),advance);
+    if(r.drop){this.trace('page text: '+r.drop+' '+JSON.stringify(String(text).slice(0,40)));return;}
+    if(r.page){this.trace('page text: new part after '+r.page+' shown lines');text=r.text;}
+   }
+  }
   if(!row){const sp=splitSpeaker(text,this.knownSpeakers);if(sp.name){this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}text=sp.text;}}
   if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
+  const nextSpeaker=(named||packet?.conflict) && row.text===this.state.hookSource && row.id!==this.state.hookScriptId && row.speaker!==this.state.hookSpeaker;
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';
-  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
+  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&!nextSpeaker&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
    if(packet?.labels.length&&origin!=='history')this.showScriptOptions(packet.labels);
    this.trace('source duplicate ignored chars='+text.length);return;
   }
@@ -1853,7 +1886,7 @@ class HookNative{
    this.speaker=higurashi.speaker?{text:higurashi.speaker,at:this.now()}:null;
   }
   const gameRead=selected&&(origin||'live')==='live'&&typeof authority.hookSourceRead==='boolean'?authority.hookSourceRead:null;
-  const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,this.scriptSync);
+  const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,named?null:this.scriptSync);
   const matched=reading&&fields?.text===text;
   let speaker=matched ? (fields.speaker==='unknown'?'':fields.speaker) : row?.speaker||'';
   if(this.scriptSync&&!row&&!preview)this.scriptSync.partialAnchor=null;

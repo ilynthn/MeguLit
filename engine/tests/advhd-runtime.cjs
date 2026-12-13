@@ -10,7 +10,7 @@ function arc(samples=fixture){
     const data=Buffer.alloc(Math.max(...slices.map(([at,v])=>at+Buffer.from(v,'base64').length)));
     for(const [at,v] of slices)Buffer.from(v,'base64').copy(data,at);
     index.push(F.u32(data.length),F.u32(offset),Buffer.from(name+'\0','utf16le'));
-    chunks.push(data.map(b=>(b<<2)|(b>>6)));offset+=data.length;
+    chunks.push(/\.ws2$/i.test(name)?data.map(b=>(b<<2)|(b>>6)):data);offset+=data.length;
   }
   const directory=Buffer.concat(index);
   return Buffer.concat([F.u32(chunks.length),F.u32(directory.length),directory,...chunks]);
@@ -79,6 +79,49 @@ function checkCommands(game){
   assert.ok(!before.some(r=>r.text===blank.text));
   assert.equal(live.voice,'y1.ogg');assert.equal(live.voiceTracks,undefined);
   assert.equal(live.window,undefined);
+  // The saved-line index has only text. It cannot choose a track or
+  // distinguish two takes of the same normalised words.
+  const voice=require('../../services/game-voice.cjs');
+  const clip=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16,1)]);
+  const samples=bytes=>({slices:[[0,bytes.toString('base64')]]});
+  const spoken=Buffer.concat([
+    // A literal in the preceding sentence is not a second playback command.
+    speech('','文字列 (char は本文だ。%K'),
+    audio('charY','y1.OGG'),speech('%LF雪','「そうだね！一緒に行こう」%K'),
+    audio('charA','a1.ogg'),speech('%LF葵','「そうだね」%K'),
+    audio('charY','y2.ogg'),speech('%LF雪','「そうだね！」%K'),
+    speech('','朝だ。%K'),b(0xff),Buffer.alloc(8)]);
+  // A jump can reach the name plate without executing the preceding cue.
+  const take=audio('charA','a1.ogg');
+  const back=Buffer.concat([take,speech('%LF葵','「駅へ行こう」'),b(0x06),F.u32(take.length),b(0xff),Buffer.alloc(8)]);
+  const ruby=Buffer.concat([
+    audio('charY','y2.ogg'),speech('%LF雪','「{雪:ゆき}が降る」'),
+    audio('charA','a1.ogg'),speech('%LF葵','「{霧:きり}だ」'),
+    audio('charY','y1.ogg'),speech('%LF雪','「霧だ」'),b(0xff),Buffer.alloc(8)]);
+  const partial=Buffer.concat([take,speech('%LF葵','「まだ途中だ」')]);
+  fs.writeFileSync(path.join(game,'Rio.arc'),arc({'multi.ws2':samples(data),'scene.ws2':samples(spoken),
+    'back.ws2':samples(back),'ruby.ws2':samples(ruby),'partial.ws2':samples(partial)}));
+  fs.writeFileSync(path.join(game,'Voice.arc'),arc({'y1.ogg':samples(clip),'a1.ogg':samples(clip),'y2.ogg':samples(clip)}));
+  const recorded=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16,2)]);
+  for(const s of ['そうだね！一緒に行こう','そうだね'])assert.ok(voice.remember(root,s,recorded));
+  // Older readers return only the last clip. It cannot certify one track.
+  const bridge=require('../../services/original-engines/rust-reader.cjs'),framed=bridge.framed;
+  const legacy=reader.semanticScenes(game,root);
+  try {
+    bridge.framed=()=>legacy;
+    assert.equal(voice.scan(root,game).found,0);
+    assert.deepEqual(voice.find(root,'そうだね！一緒に行こう')?.data,recorded);
+  } finally {bridge.framed=framed;}
+  const scan=voice.scan(root,game);
+  assert.deepEqual(['駅へ行こう','雪が降る','霧だ','まだ途中だ'].map(s=>!!voice.find(root,s)),[false,true,false,false]);
+  assert.deepEqual([scan.engine,scan.found],['advhd',2]);
+  assert.deepEqual(voice.find(root,'「そうだね！一緒に行こう」')?.data,clip);
+  assert.deepEqual(voice.find(root,'そうだね')?.data,recorded);
+  for(const s of ['朝だ。',live.text])assert.equal(voice.find(root,s),null);
+  const saved=voice.gameFor(root,exe);
+  assert.equal(voice.stale({...saved,rev:0}),true);
+  assert.equal(voice.stale(saved),false);
+  fs.writeFileSync(path.join(game,'Rio.arc'),arc({'multi.ws2':samples(data)}));
   const archive=path.join(game,'Old.arc');
   fs.writeFileSync(archive,F.willArc({WSC:{older:F.wsc('葵','「またね」','日が暮れた。')}}));
   assert.equal(read(root,exe,'advhd'),null);

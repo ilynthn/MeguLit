@@ -45,6 +45,8 @@ module.exports={
   utageMarkup:false,
   /* Artemis64x: retain a quoted message split across one callback batch; only a measured version opts in. */
   artemisQuoteSpans:false,
+  // EmbedBGI can finish a spoken line in several callbacks within the same flush.
+  bgiQuoteSpans:false,
   artemisIetPages:false,
   /* 2026-12-08 emulators (yuzu family, PPSSPP, Vita3K, PCSX2): in hide mode the hook writes the blanked line into the game's own string
      in the emulated machine (native/megulithook/GuestText.h). Not yet seen in the full MeguLit on a real game, so off: an emulator
@@ -105,6 +107,8 @@ module.exports={
   firstLineAnchor:null,
   /* Dialogue body in reference canvas pixels. It follows the aspect-preserving game viewport. */
   dialogueArea:null,
+  // In a fixed reference area, scale the text to the game image and fit translations above the area's bottom.
+  fitDialogueArea:false,
   // Use both authored text layers and prefer existing dialogue write-back over a trial glyph line.
   messageWindow:false,
   scriptLayout:false, // Use the text window authored for the active script record.
@@ -170,6 +174,8 @@ module.exports={
   holdMs:null,
   // A message layer may replay its page through the hook after a separate dialogue line has already been drawn.
   filterHookRedraws:false,
+  // A just-hidden script successor can recur after loading the previous line.
+  recoverScriptAdvance:false,
   hookAnnotationPatterns:[],
   ocrNotice:null,/* Confirmed image text, identified by separate OCR fragments in this build. */
   /* a page line takes the held hook line its drawn text shows (equal, inside, or an effect frame's shuffled characters), a clean

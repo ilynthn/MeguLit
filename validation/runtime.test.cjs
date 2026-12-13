@@ -4,6 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {openStore}=require('../services/store.cjs');
 test('persistent service correlates parallel requests, survives errors, and exits on owner shutdown',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-runtime-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));openStore(root).close();
+ require('./helpers/test-service-root.cjs').quietAnki(root);
  const child=spawn(process.execPath,[path.resolve(__dirname,'../services/server.cjs')],{env:{...process.env,TOME_FINAL_ROOT:root},windowsHide:true,stdio:['pipe','pipe','pipe']});t.after(()=>{if(child.exitCode===null)child.kill();});
  const pending=new Map();let id=0;const lines=readline.createInterface({input:child.stdout});lines.on('line',line=>{const message=JSON.parse(line);pending.get(message.id)?.(message);pending.delete(message.id);});
  const request=(action,values={})=>new Promise((resolve,reject)=>{const serial=++id,timer=setTimeout(()=>{pending.delete(serial);reject(Error('service timeout'));},10000);pending.set(serial,result=>{clearTimeout(timer);resolve(result);});child.stdin.write(JSON.stringify({id:serial,request:{action,...values}})+'\n');});
