@@ -5,10 +5,24 @@ const assert=require('node:assert/strict');
 const {GalNative}=require('../core/gal-native.cjs');
 const {Immersion}=require('../core/immersion.cjs');
 const {profileFor}=require('../core/profiles/index.cjs');
+const edition={engine:'reallive',exeSha256:require('../The Seed/reallive/tomoyo-after-it-s-a-wonderful-life/game.json').builds[0]};
+
+test('a BGI backlog or an unmeasured RealLive layout still pauses comparisons on a hidden scene',()=>{
+ for(const engine of ['bgi','reallive']){
+  const profile=profileFor({engine,user:{draw:{sourceHide:3},page:{sceneAspectReturn:true,sideBacklog:true}}});
+  const sent=[],gal=Object.assign(Object.create(GalNative.prototype),{send:m=>sent.push(m),hooks:{profile}});
+  gal.visualEvent({gameProfile:profile});
+  if(engine==='bgi')assert.ok(gal.backlogObserver);
+  gal.visualEvent({type:'dialogScene',visible:false});
+  assert.deepEqual(sent.filter(m=>m.type==='visualActivity').at(-1),{type:'visualActivity',paused:true,skip:true},engine);
+  assert.equal(sent.filter(m=>m.type==='captureProfile').at(-1).recovery,false,engine);
+  clearTimeout(gal.artScanTimer);
+ }
+});
 
 test('a settings return on a dialogue-only game can restore the line without enabling art scans',()=>{
  for(const enabled of [true,false]){
-  const profile=profileFor({engine:'reallive',user:{page:{probeDialogRecovery:enabled}}});
+  const profile=profileFor({...edition,user:{draw:{sourceHide:3},page:{sceneAspectReturn:enabled,probeDialogRecovery:!enabled}}});
   const sent=[],shown=[];
   const gal=Object.assign(Object.create(GalNative.prototype),{send:m=>sent.push(m),hooks:{profile,lastSource:'おはよう。'}});
   const im=new Immersion(m=>shown.push(m.dialogVisible));

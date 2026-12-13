@@ -28,10 +28,10 @@ function menuObserver(gal,profile){
  const {MATCH}=require('../../../services/sentence-scenes.cjs');
  const {rememberName}=require('../../engine-text-rows.cjs');
  const h=gal.hooks;
- // Saving a slot can repaint the list immediately, then blend out for
- // almost a second. Only an existing thread report after the transition
- // can spend the one scheduled frame. A click alone proves nothing.
- const SETTLE_MS=1200;
+ // An animated menu may never settle. Limit capture work per input, not
+ // the duration of the transition. Exhaustion never confirms a return.
+ const MAX_FRAMES=8;
+ observe.probeWhileHidden=true;
  let line,menu=false,backlog=false,retire;
  const valid=s=>s&&line===s&&gal.backlogObserver===observe&&!gal.stopped&&
   h.state.hookSequence===s.seq&&h.hidingWanted&&!h.engineLog?.open&&
@@ -56,11 +56,22 @@ function menuObserver(gal,profile){
   return hash=>{if(menu&&valid(s)&&s.hash&&hamming(s.hash,hash)>MATCH)s.away=true;};
  };
  async function check(s){
-  s.pending=false;s.busy=true;
+  const attempt=s.pending;
+  s.busy=true;
   try{
-   const frame=await gal.sceneFrame();
+   const frame=await gal.sceneProbe(false,true);
+   if(!menu||!valid(s)||s.pending!==attempt)return;
+   // Wait for consecutive reports to agree, even if a single frame
+   // during a blend happened to match. A stable menu needs fresh input.
+   const hash=frame?.topHash;
+   if(!hash||hash!==attempt.last){
+    attempt.last=hash;
+    if(--attempt.remaining===0)s.pending=null;
+    return;
+   }
+   s.pending=null;
    // The right-click popup differs from the game by just two hash bits.
-   if(!menu||!valid(s)||s.pending||!frame?.topHash||frame.topHash!==s.hash)return;
+   if(hash!==s.hash)return;
    menu=false;line=null;
    retire=s.name?.();
    // Keep the reference for another menu on this same line, never its
@@ -68,7 +79,7 @@ function menuObserver(gal,profile){
    line={seq:s.seq,hash:s.hash,name:s.name,asked:true};
    h.dialogState(true);
    h.emit({type:'hookDialog',engine:'reallive',visible:true,reason:'scene-return'});
-  }catch{}finally{s.busy=false;}
+  }catch{if(s.pending===attempt)s.pending=null;}finally{s.busy=false;}
  }
  function observe(m){
   if(m.type==='hookDialog'&&m.reason!=='scene-return'){
@@ -76,7 +87,7 @@ function menuObserver(gal,profile){
    menu=false;
    if(m.engine==='reallive'&&m.reason==='backlog'){
     backlog=m.visible===false;
-    if(line&&!backlog)line.name=rememberName(h,'reallive');
+    if(line)line={seq:line.seq,hash:line.hash,asked:line.asked,name:backlog?null:rememberName(h,'reallive')};
     return;
    }
    menu=m.engine==='reallive'&&m.visible===false;
@@ -101,8 +112,8 @@ function menuObserver(gal,profile){
    return;
   }
   if(!menu||!line?.away||!valid(line))return;
-  if(m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true)line.pending=h.now()+SETTLE_MS;
-  if(line.pending&&Array.isArray(m.hookThreads)&&!line.busy&&h.now()>=line.pending)check(line);
+  if(m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true)line.pending={remaining:MAX_FRAMES};
+  if(line.pending&&Array.isArray(m.hookThreads)&&!line.busy)check(line);
  }
  return observe;
 }

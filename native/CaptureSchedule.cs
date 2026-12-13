@@ -38,6 +38,7 @@ internal sealed class CaptureSchedule : IDisposable {
  }
  public static uint Owner(IntPtr window){uint pid;GetWindowThreadProcessId(window,out pid);return pid;}
  public void Bind(){
+  returnFrames=null;
   // The owner resets cooldowns for a new binding. Epoch zero means unbound.
   for(int i=0;i<32;i++){state.Write(Header+i*Slot,0);state.Write(Header+i*Slot+4,0);state.Write(Header+i*Slot+8,0L);}
   state.Write(4,0);state.Write(8,false);state.Write(12,false);state.Write(16,0L);state.Write(24,false);state.Write(0,Math.Abs(Epoch)+1);
@@ -71,6 +72,18 @@ internal sealed class CaptureSchedule : IDisposable {
  public bool MayRecover{get{return state.ReadBoolean(8);}}
  // A previous page may still be capturing when the new page's worker arrives.
  readonly System.Collections.Generic.HashSet<Tuple<Use,int>> pending=new System.Collections.Generic.HashSet<Tuple<Use,int>>();
+ // A menu dismissal can take several reports. One input advances Epoch;
+ // unrelated captures keep their ordinary single-frame limit.
+ FrameGroup returnFrames;
+ public bool ProbeReturn(Func<bool> capture){
+  FrameGroup group;
+  lock(pending){
+   int epoch=Epoch;
+   if(returnFrames==null||returnFrames.Epoch!=epoch)returnFrames=new FrameGroup(epoch,8);
+   group=returnFrames;
+  }
+  return Run(Use.Sentence,capture,group:group,current:()=>state.ReadInt32(4)==3&&!ChoicesVisible);
+ }
  public bool Run(Use use,Func<bool> capture,bool recovery=false,Func<bool> current=null,FrameGroup group=null,bool retryCurrent=false) {
   int epoch=Epoch,delay;
   do {
