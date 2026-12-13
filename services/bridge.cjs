@@ -811,7 +811,8 @@ async function dispatch(request,runtime=null) {
             if(lib?.appid&&vndb!==lib.vndbId&&['folder','manual'].includes(lib.source)&&!require('../core/library.cjs').steamAppidFor(executable)){
               lib.appid=null;lib.vndbSteamAppid=null;
             }}
-          original.library={...original.library,exe:executable,executableSignature:require('./library.cjs').signature(executable)};
+          /* executableChosen: the user picked this program; a folder scan that still finds the old folder keeps it (services/library.cjs) */
+          original.library={...original.library,exe:executable,executableChosen:true,executableSignature:require('./library.cjs').signature(executable)};
           db.prepare('UPDATE games SET title=?,executable=?,original=? WHERE id=?').run(title,executable,JSON.stringify(original),existing.id);
           require('./series.cjs').autoGroup(db,root);runtime?.metadata().enqueue([existing.id],vndbChanged);require('./torch-receive.cjs').enqueue(root,[existing.id],{force:true,priority:'user'});return {id:existing.id,vndbChanged};
         }
