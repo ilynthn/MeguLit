@@ -322,7 +322,9 @@ test('high display scaling (QQ 2026-12-10, 新手引导卡在第一步): at 1080
    const layout={clientX:game.x,clientY:game.y,clientWidth:game.w,clientHeight:game.h,magpie:false,readerX:game.x+100,readerY:game.y+game.h-160,readerWidth:game.w-200,readerHeight:120,
     workBottom:H-taskbar,workX:0,workY:0,workWidth:W,workHeight:H-taskbar,surfaceWidth:W,surfaceHeight:H};
    await cdp.send('Emulation.setDeviceMetricsOverride',{width:Math.round(W/dpr),height:Math.round(H/dpr),deviceScaleFactor:dpr,mobile:false});
-   await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify(layout)});`});
+   /* over a game the menu opens folded until the bridge confirms the window region (menu-layout.js, interaction.js); here the
+      test confirms it when it wants, so the steps below see the menu folded and then unfolded every time */
+   await launch('pid1|a',{before:`window.__megulitChinese.galLayout(${JSON.stringify(layout)});window.__megulitWaitForSurface=(node,ready)=>{window.__confirmRegion=ready;};`});
    assert.equal(await cdp.evaluate('devicePixelRatio'),dpr);
    assert.equal(await step(),'capsule',label+': the tour starts');
    /* skipOk: the card does not cover the lit place, 跳过教程 is on the screen and takes the click */
@@ -330,7 +332,15 @@ test('high display scaling (QQ 2026-12-10, 新手引导卡在第一步): at 1080
    const x=(r.hole.left+r.hole.right)/2,y=(r.hole.top+r.hole.bottom)/2;
    assert.equal(await cdp.evaluate(`!!document.elementFromPoint(${x},${y})?.closest('#mg-cap')`),true,label+': the capsule, not the card, is under the pointer at its middle');
    await click(SCREEN,label+': the lit capsule',r.hole);assert.equal(await step(),'hotkey',label+': clicking the capsule moves the tour on');
-   await click(SCREEN,label+': 跳过教程',(await rects()).skip);assert.equal(await tour(),null,label+': 跳过教程 ends the tour');
+   /* CI 2026-12-13 (1080p at 175%): the tour placed 跳过教程 beside the folded menu, a 17 px strip; when the menu unfolded over it, it
+      slid away, and a click aimed at it landed on the menu. It is placed beside the menu's open size from the start. */
+   assert.equal(await cdp.evaluate(`!!document.querySelector('.megulit-cn-dialog[open]')?.dataset.surfacePending`),true,label+': the menu is still folded');
+   const folded=await skipOk(SCREEN,label+' (menu folded)');
+   await cdp.evaluate(`(()=>{window.__confirmRegion();return new Promise(done=>{const d=document.querySelector('.megulit-cn-dialog[open]'),look=()=>!d.dataset.surfacePending&&!d.classList.contains('megulit-menu-enter')&&!d.getAnimations().length?done(1):requestAnimationFrame(look);look();});})()`);
+   await sleep(400);/* the tour places its card and 跳过教程 again every 120 ms */
+   const unfolded=await skipOk(SCREEN,label+' (menu open)');
+   assert.deepEqual(unfolded.skip,folded.skip,label+': 跳过教程 stays where it was when the menu unfolds');
+   await click(SCREEN,label+': 跳过教程',unfolded.skip);assert.equal(await tour(),null,label+': 跳过教程 ends the tour');
   });
  }
 });

@@ -93,6 +93,13 @@
  const PAD=6;
  let cur=null;
  const dialog=()=>document.querySelector('.megulit-cn-dialog[open]');
+ /* where the menu stands once it has opened. Over a game it opens folded (menu-layout.js: scale 1 .03 until the bridge confirms
+    the window region, 700 ms at most) and then unfolds; its drawn box was a 17 px strip, so the card and 跳过教程 were placed
+    beside the strip and jumped once the menu unfolded over them, and a click aimed at 跳过教程 landed on the menu (CI
+    2026-12-13, 1080p at 175%). offsetLeft/Top of a fixed element are viewport coordinates and ignore the scale, as in interaction.js. */
+ const menuBox=()=>{const d=dialog();if(!d)return null;
+  if(d.offsetParent===null&&getComputedStyle(d).position==='fixed'){const left=d.offsetLeft,top=d.offsetTop,width=d.offsetWidth,height=d.offsetHeight;return {left,top,width,height,right:left+width,bottom:top+height};}
+  return d.getBoundingClientRect();};
  const menuTab=()=>dialog()?.querySelector('.megulit-menu-tabs [aria-selected="true"]')?.dataset.menuKey||'';
  const visible=el=>{if(!el||el.closest('[hidden]'))return null;
   /* the capsule is laid out at its open size and clipped: light the shape that is drawn */
@@ -186,7 +193,7 @@
   let cw=card.offsetWidth,ch=card.offsetHeight;
   const clampX=x=>Math.max(S.left+M,Math.min(x,SR-cw-M)),clampY=y=>Math.max(S.top+M,Math.min(y,SB-ch-M));
   let x=S.left+(S.width-cw)/2,y=S.top+(S.height-ch)/2;
-  if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2,d=dialog()?.getBoundingClientRect();
+  if(r){const cx=r.x+r.w/2,cy=r.y+r.h/2,d=menuBox();
    const options=()=>{const o=[[clampX(cx-cw/2),r.y+r.h+G,SB-r.y-r.h-G>=ch+M],[clampX(cx-cw/2),r.y-G-ch,r.y-G-ch>=S.top+M],[r.x-G-cw,clampY(cy-ch/2),r.x-G-cw>=S.left+M],[r.x+r.w+G,clampY(cy-ch/2),SR-r.x-r.w-G-cw>=M]];
     if(d&&d.width)o.unshift([d.left-G-cw,clampY(cy-ch/2),d.left-G-cw>=S.left+M],[d.right+G,clampY(cy-ch/2),SR-d.right-G-cw>=M]);return o;};
    /* never over the lit place: beside the menu the card is centred on the lit place's height and used to cover the capsule */
@@ -204,7 +211,7 @@
      place, the card or the menu sits in the middle of that row, in the free stretch of the row nearest the middle. Its size follows the
      monitor (CSS px, so the DPI scale is already in). */
   const skip=root.querySelector('.mg-tour-skip'),u=Math.max(15,Math.min(22,S.width/110,S.height/60));skip.style.setProperty('--mg-tour-skip',u.toFixed(1)+'px');
-  const sw=skip.offsetWidth,sh=skip.offsetHeight,gap=Math.round(u*1.6),mid=S.left+S.width/2,menu=dialog()?.getBoundingClientRect(),P=8;
+  const sw=skip.offsetWidth,sh=skip.offsetHeight,gap=Math.round(u*1.6),mid=S.left+S.width/2,menu=menuBox(),P=8;
   const avoid=[r&&{left:r.x,top:r.y,right:r.x+r.w,bottom:r.y+r.h},{left:x,top:y,right:x+cw,bottom:y+ch},menu&&menu.width&&menu].filter(Boolean);
   const spot=sy=>{let free=[[S.left+M,SR-M]];
    for(const a of avoid)if(sy<a.bottom+P&&sy+sh>a.top-P)free=free.flatMap(([l,h])=>[[l,Math.min(h,a.left-P)],[Math.max(l,a.right+P),h]]).filter(([l,h])=>h-l>=sw);
