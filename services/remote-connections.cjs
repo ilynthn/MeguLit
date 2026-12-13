@@ -121,11 +121,17 @@ function hasUrlCredential(url, protocol) {
   return /\/(?:api\/opds|opds\/v\d+\/key)\/[^/]+/i.test(pathname);
 }
 
+// A public download site has no account to get wrong: it refused the request, or it is busy.
+function refusal(status, publicSite) {
+  if (publicSite) return [401, 403].includes(status) ? 'REFUSED' : [429, 503].includes(status) ? 'BUSY' : 'RESPONSE';
+  return [401, 403, 429].includes(status) ? 'AUTH' : 'RESPONSE';
+}
+
 function client(config, beforeRequest) {
   const origin = new URL(config.address);
   async function stream(href, options = {}, redirects = 0) {
     const url = sameOrigin(config.address, href);
-    const { method = 'GET', headers: extra, payload, credentials = true, signal } = options;
+    const { method = 'GET', headers: extra, payload, credentials = true, signal, follow = true } = options;
     const headers = { ...extra };
     if (beforeRequest) {
       await beforeRequest(signal);
@@ -162,7 +168,7 @@ function client(config, beforeRequest) {
         error(/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(e.code || '') ? 'CERT' : 'NETWORK')));
       req.end(payload);
     });
-    if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
+    if (follow && [301, 302, 303, 307, 308].includes(res.statusCode)) {
       res.destroy();
       if (redirects >= 4 || !res.headers.location) throw error('REDIRECT');
       const next = sameOrigin(config.address, res.headers.location, url.href);
@@ -179,7 +185,7 @@ function client(config, beforeRequest) {
       headers: { Accept: accept, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       signal: signal || AbortSignal.timeout(max > 4 * 1024 * 1024 ? 180000 : 20000) });
     try {
-      if (!res.ok) throw error([401, 403, 429].includes(res.status) ? 'AUTH' : 'RESPONSE');
+      if (!res.ok) throw error(refusal(res.status, config.publicOnly));
       const total = Number(res.headers.get('content-length')) || 0;
       if (total > max) throw error('SIZE');
       onProgress?.(0, total);
@@ -200,5 +206,5 @@ function client(config, beforeRequest) {
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };
 }
-module.exports = { siteSupported, client, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
+module.exports = { siteSupported, client, refusal, settings, list, save, load, remove, allowHttp, sameOrigin, error, books, games };
 

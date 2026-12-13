@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path');
 const causes=[
   ['cancelled',null,'任务已取消','Cancelled','キャンセルしました'],
   ['disk_full',/ENOSPC|EDQUOT|SQLITE_FULL|disk is full|no space left|not enough space on the disk|_SPACE\b|DISK_FULL/i,'磁盘空间不足','Not enough disk space','ディスクの空き容量が不足しています'],
-  ['site_blocked',/HOSTED_(ORIGIN|REDIRECT|SITEINDEX)|(?:^|[\s_])(?:HTML|401|403|429)\b|CHALLENGE|CAPTCHA|RATE_LIMIT|DOWNLOAD_LIMIT|AUTH|WEB_REQUIRED|LOGIN|FORBIDDEN|WEB(?:SITE)?_REFUSED|_BLOCKED|_DENIED|_INSECURE|_VAULT/i,'站点要求验证或拒绝访问，请用浏览器打开','Access restricted. Open the site in a browser','サイトがアクセスを制限しています。ブラウザーで開いてください'],
+  ['site_blocked',/HOSTED_(ORIGIN|REDIRECT|SITEINDEX|REFUSED)|(?:^|[\s_])(?:HTML|401|403|429)\b|CHALLENGE|CAPTCHA|RATE_LIMIT|DOWNLOAD_LIMIT|AUTH|WEB_REQUIRED|LOGIN|FORBIDDEN|WEB(?:SITE)?_REFUSED|_BLOCKED|_DENIED|_INSECURE|_VAULT/i,'站点要求验证或拒绝访问，请用浏览器打开','Access restricted. Open the site in a browser','サイトがアクセスを制限しています。ブラウザーで開いてください'],
   ['needs_proxy',/PROXY|(?:^|[\s_])451\b/,'请检查代理设置','Check proxy settings','プロキシ設定を確認してください'],
   ['password',/PASSWORD|ENCRYPTED/i,'压缩包需要正确的密码','Enter the correct archive password','正しいパスワードを入力してください'],
   ['volumes_missing',/VOLUMES|missing volume|unexpected end of archive/i,'分卷不完整，请补齐后重试','Missing archive volumes','分割ファイルが不足しています'],
@@ -22,7 +22,7 @@ const causes=[
   ['busy',/GAME_RUNNING|JP_BUSY|EBUSY/,'文件正在使用中，请关闭相关程序或等待任务完成','Close the program using the file or wait for the task','ファイルを使用中のアプリを閉じるか、処理の完了をお待ちください'],
   ['incompatible',/JP_|IMPORT_|GAME_RUNNING|ALREADY_IMPORTED/,'游戏正在运行或数据与当前版本不匹配','Game running or incompatible data','ゲーム実行中またはデータが一致しません'],
   ['consent',/CONSENT/,'请先确认第三方站点声明','Confirm the third-party disclaimer first','第三者サイトの注意事項を確認してください'],
-  ['limit',/HOSTED_LIMIT|IMPORT_NPA_LIMIT/,'文件数量或请求次数超限','Too many files or requests','ファイル数またはリクエスト数が上限を超えました'],
+  ['limit',/HOSTED_(LIMIT|BUSY)|IMPORT_NPA_LIMIT/,'文件数量或请求次数超限','Too many files or requests','ファイル数またはリクエスト数が上限を超えました'],
   ['unknown',null,'操作失败，请提取日志查看详情','Operation failed. Export logs for details','操作に失敗しました。ログを確認してください']
 ];
 const reasonCodes=Object.freeze(causes.map(([code])=>code));
