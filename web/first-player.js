@@ -55,6 +55,7 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
    if(key==='source.ocrScenePages')key=locale==='ja'?'会話枠のない場面の画像文字を OCR で読む':'Read picture text with OCR while the dialogue box is away';
    if(key==='source.ocrDialogue')key=locale==='ja'?'OCRで認識した文字を台詞として使用':'Use OCR text as dialogue';
    if(key==='source.scriptSemantics')return locale==='ja'?'スクリプト意味解析 = '+(value?'オン':'オフ'):'Script semantics = '+(value?'On':'Off');
+   if(key==='source.scriptReading')return locale==='ja'?'台本の名前・選択肢・ルビ・音声を使う = '+(value?'オン':'オフ'):'Use script names, choices, ruby and voice = '+(value?'On':'Off');
    if(key==='draw.catalogFacingPages')key=locale==='ja'?'図鑑を見開きで表示':'Use a two-page catalog layout';
    if(key==='page.revealWholeLine')key=locale==='ja'?'台詞を受け取ったら一文ずつ一括表示':'Show complete dialogue lines immediately';
    if(key==='source.uiTextRoute'){

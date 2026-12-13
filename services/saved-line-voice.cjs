@@ -33,16 +33,16 @@ async function attach({root,db:open,reader},id,text){
   const openDb=open||(()=>require('./store.cjs').openStore(root));
   let row,exe;{const db=openDb();try{row=db.prepare('SELECT id,game_id,text,original FROM saved_sentences WHERE id=?').get(n);exe=row?exeOf(db,row.game_id):'';}finally{db.close();}}
   if(!row)return null;const had=voiceOf(row.original);if(had&&had.kind!=='none')return had;text=String(text||row.text);
-  const cue=(!row.game_id||String(reader?.gameId)===String(row.game_id))&&gv().current(reader,text);
-  let voice=cue ? (gv().clip(root,cue.game,cue.ref,false,cue.dir) ? {kind:'scan',g:cue.game,ref:cue.ref} : null)
-    : fromIndex(root,n,text),heard=null;
+  const cue=(!row.game_id||String(reader?.gameId)===String(row.game_id))?gv().current(reader,text):undefined;
+  let voice=cue===undefined?fromIndex(root,n,text):null,heard=null;
+  if(cue&&gv().clip(root,cue.game,cue.ref,false,cue.dir))voice={kind:'scan',g:cue.game,ref:cue.ref};
   /* not in the index: cut it from the game's sound now (the line is on screen, its voice just played; the ring keeps
      two minutes, so this comes before any scan) */
   if(!voice&&reader?.gal&&typeof reader.gal.gameMedia==='function'&&(!row.game_id||String(reader.gameId||'')===String(row.game_id))){
    const m=await reader.gal.gameMedia(text,Date.now(),false).catch(()=>null);
    if(m?.matched&&m.audio?.data){const b=Buffer.from(m.audio.data,'base64');if(gv().recordedFits(root,text,b))heard=b;}}
   /* an index that is out of date for this game's engine: scan it, then look again; the script's clip wins */
-  if(!cue&&!voice&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))voice=fromIndex(root,n,text);
+  if(cue===undefined&&!voice&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))voice=fromIndex(root,n,text);
   if(!voice&&heard){const file=keepFile(root,n,heard);if(file)voice={kind:'file',file,from:'capture'};}
   voice=voice||{kind:'none',at:Date.now()};
   const db=openDb();try{write(db,n,voice);}finally{db.close();}return voice;

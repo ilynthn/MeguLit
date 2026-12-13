@@ -273,6 +273,15 @@ class ScriptLineSync {
       if (hits?.every(c=>c.row.kind==='choice')) labels.push(line);
       else body.push(line);
     }
+    // Route labels can be character names. Require the adjacent line
+    // itself to confirm which name belongs to this packet.
+    if (body.length>1) for (const i of [0,body.length-1]) {
+      const name=key(body[i]);
+      if (!this.byText.get(name)?.some(c=>c.row.kind==='speaker-name')) continue;
+      const source=(i===0?body.slice(1):body.slice(0,-1)).join('\n');
+      const row=this.find(source,true)?.row;
+      if (isBody(row)&&key(row.speaker)===name) return {source,labels};
+    }
     if (body.length===lines.length) return null;
     const source=body.join('\n');
     if (body.length && !isBody(this.find(source,true)?.row)) return null;

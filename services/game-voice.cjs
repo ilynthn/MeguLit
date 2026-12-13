@@ -158,10 +158,13 @@ function refresh(root,game){const k=gameKey(game.dir),until=refreshing.get(k)||0
 // The same words can be recorded more than once. Use only the active
 // binding's reference, never a file path supplied by the page. Do not
 // rewrite the shared text index when the player advances or loads a save.
+// undefined means no current cue. null means the script identified a
+// conflict, so even a matching text index cannot select the right take.
 function current(reader,text){
  const h=reader?.gal?.hooks,s=h?.state,b=h?.semanticBinding,f=s?.hookScriptFields;
  if(!s?.hookScriptReading||!s.hookActive||!b?.exe||!f||s.hookSource!==f.text||
     f.text.trim()!==String(text||'').trim()||h.semanticPending||s.hookSourcePreview)return;
+ if(f.voice==='unknown'&&(f.id==='unknown'||Array.isArray(f.voiceTracks)&&f.voiceTracks.length>1))return null;
  if(typeof f.voice!=='string'||!f.voice||f.voice==='unknown')return;
  const ref=b.id==='siglus-pck'&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
   f.voice.replace(/\\/g,'/').replace(AUDIO,'').split('/').slice(-2).join('/');
@@ -170,6 +173,7 @@ function current(reader,text){
 }
 function find(root,text,reader){
  const cue=current(reader,text);
+ if(cue===null)return null;
  if(cue)return clip(root,cue.game,cue.ref,false,cue.dir);
  const k=keyOf(text);if(!k)return null;const hit=lines(root).lines[k];if(!hit)return null;const [g,ref,ext]=hit;
  if(ref!=='runtime'){const game=lines(root).games[g];if(game&&game.v!==SCAN_VERSION){try{refresh(root,game);}catch{}return null;}}
@@ -224,6 +228,7 @@ function clipState(root,g,ref){const dir=path.join(cacheDir(root),String(g));for
 /* What playing this text's game voice would give: 'ok', null (no game voice known) or why the known one cannot play */
 function voiceState(root,text,reader){
  const cue=current(reader,text);
+ if(cue===null)return null;
  if(cue){
   try{if(catalogFor(cue.dir).get(cue.ref))return 'ok';}catch{}
   return clipState(root,cue.game,cue.ref);

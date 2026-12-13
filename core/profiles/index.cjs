@@ -51,7 +51,7 @@ function unityFramework(exe,load=loadEngine){return ['utage','higurashi','nanino
 function frameworkFor(label,parent,seedFramework){
  const name=String(label||'').trim().toLowerCase();
  const qualified=/^([a-z0-9]+)\s*\(([a-z0-9 ]+)\)$/.exec(name);
- const id=qualified?.[2].replace(/ /g,'')||((name&&name!==parent)?name:seedFramework);
+ const id=(qualified?.[2]||((name&&name!==parent)?name:seedFramework))?.replace(/ /g,'');
  if(!/^[a-z0-9]{2,40}$/.test(id||''))return null;
  const framework=loadEngine(id);
  return framework?.parent===parent?framework:null;

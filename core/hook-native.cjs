@@ -932,7 +932,7 @@ class HookNative{
  scriptOptionsAfterLine(text){if(!this.scriptSync||!this.profile?.source?.scriptReading&&Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
   const group=this.scriptSync.optionsAfter(text);if(!group)return false;const options=group.options.map(o=>o.text);
   /* a side text gives its choice once: the line after the player picked must not bring it back */if(this.lastAuxText?.text===text)this.lastAuxText=null;
-  this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options});return true;}
+  this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});return true;}
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
   if(!options){this.trace('choice candidates too few n='+(this.choice?.items.length||0));return;}
@@ -949,17 +949,23 @@ class HookNative{
   }
   const next=group||options;
   const displayed=scriptPanel?.display||(scriptGroup?this.scriptSync.displayOptions(scriptGroup,options):next);
+  // Keep the instruction attached to its ordered label as geometry arrives.
+  // A button measured first need not be the first option in the script.
+  const scriptItems=confirmed&&this.profile?.source?.scriptReading&&scriptGroup
+   ? scriptGroup.options.map(({text,target,targetKind})=>({text,choiceGroup:scriptGroup.id,
+     ...(target!=null&&{target}),...(targetKind&&{targetKind})})) : null;
+  const groupChanged=this.choiceScriptItems?.[0]?.choiceGroup!==scriptItems?.[0]?.choiceGroup;
   this.semanticPartialLabels=confirmed&&scriptGroup?.partial?
    new Set(scriptGroup.options.filter(option=>option.observedOnly).map(option=>HookNative.flat(option.text))):null;
-  if(!buttons&&!resetButtons&&confirmed===!!this.state.hookChoices?.scriptGroup&&
+  if(!buttons&&!resetButtons&&!groupChanged&&confirmed===!!this.state.hookChoices?.scriptGroup&&
      this.choiceOptions?.length===next.length&&next.every((text,i)=>text===this.choiceOptions[i]&&displayed[i]===this.choiceDisplayOptions[i]))return;
-  this.choiceOptions=next;this.choiceDisplayOptions=displayed;this.choiceRound=round;
+  this.choiceOptions=next;this.choiceDisplayOptions=displayed;this.choiceScriptItems=scriptItems;this.choiceRound=round;
   if(buttons&&confirmed){
    const remaining=buttons.slice();
    const items=group.map((text,i)=>{
     const index=remaining.findIndex(button=>button.text===this.choiceDisplayOptions[i]);
     const button=index<0?null:remaining.splice(index,1)[0];
-    return {text,box:button?.box,...(button&&button.text!==text&&{displayText:button.text})};
+    return {...scriptItems?.[i],text,box:button?.box,...(button&&button.text!==text&&{displayText:button.text})};
    });
    clearTimeout(this.choiceTimer);
    (this.choice||(this.choice=this.newChoiceCapture())).active=true;
@@ -969,11 +975,11 @@ class HookNative{
   if(typeof this.locateChoices!=='function'){this.trace('choice locate unavailable');return;}
   const shown=this.state.hookChoices;
   const panelChanged=(scriptPanel||scriptGroup||this.naninovelOptions)&&shown?.scriptGroup&&
-   (resetButtons||shown.items.length!==group.length||group.some((text,i)=>shown.items[i].text!==text));
+   (resetButtons||groupChanged||shown.items.length!==group.length||group.some((text,i)=>shown.items[i].text!==text));
   if(confirmed&&(!shown?.scriptGroup||panelChanged)){
    (this.choice||(this.choice=this.newChoiceCapture())).active=true;
    this.trace('choice group confirmed, awaiting native rectangles');
-   this.notify({hookChoices:{items:group.map(text=>({text})),geometryPending:true,scriptGroup:true,at:this.now()}});
+   this.notify({hookChoices:{items:scriptItems||group.map(text=>({text})),geometryPending:true,scriptGroup:true,at:this.now()}});
   }
   this.trace('choice locate round='+round+' options='+JSON.stringify(this.choiceOptions));
   this.locateChoices(this.choiceDisplayOptions,!!group);
@@ -994,7 +1000,7 @@ class HookNative{
     const displayed=this.choiceDisplayOptions?.[index]||text;
     const i=remaining.findIndex(box=>box.text===displayed||box.text===text);
     /* the game's caption is not the option itself (a Chinese build restored to Japanese): the overlay shows the option beside it */
-    return i<0?null:{...remaining.splice(i,1)[0],text,...(displayed!==text&&{displayText:displayed})};
+    return i<0?null:{...this.choiceScriptItems?.[index],...remaining.splice(i,1)[0],text,...(displayed!==text&&{displayText:displayed})};
    });
    const missingSymbols=this.profile?.source?.artemisIetPages&&ordered.some(Boolean)&&ordered.every((box,i)=>
     box||SYMBOL_OPTION.test(this.choiceOptions[i])&&m.missed?.includes(this.choiceDisplayOptions[i]));
@@ -1009,7 +1015,7 @@ class HookNative{
   }
   else if(this.choice?.active)this.clearChoices('choices no longer on screen');}
  /* 2026-11-13 the choice detector also knows the names learned from bare name lines (CLANNAD 「朋也」) */newChoiceCapture(){const C=new ChoiceCapture(()=>this.now());C.extraNames=()=>this.knownSpeakers||[];return C;}
- clearChoices(why,keep=0,line=''){this.naninovelOptions=null;this.semanticPartialLabels=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
+ clearChoices(why,keep=0,line=''){this.naninovelOptions=null;this.semanticPartialLabels=null;clearTimeout(this.choiceTimer);const shown=!!this.choice?.active||!!this.state.hookChoices;this.choice?.reset(keep,line);this.choiceOptions=null;this.choiceDisplayOptions=null;this.choiceScriptItems=null;/* 2026-11-13 candidates that came with the line itself are asked for again */if(keep&&this.choice?.items.length){this.choiceTimer=setTimeout(()=>this.requestChoices(0),450);this.choiceTimer.unref?.();}if(!shown)return;this.trace('choice cleared: '+why);this.notify({hookChoices:null});}
  /* E542 (user, CLANNAD HD prologue: one sentence per click, but eight sentences arrived as one line): HookBridge marks an
     output that is exactly several separate engine callbacks with parts (oldest first) and partsAgeMs. Only the first part
     is shown; each advance input of the player (click / Space / Enter in the game, readerInput) shows the next. Inputs made
@@ -1085,7 +1091,9 @@ class HookNative{
     /* 2026-12-01 制服カノジョ3（制服女友3）: 「メイクもばっちり！\n　とびきりの…」 and 「彼女たちは…発信する、\n『制服カノジョプロジェクト』の…」 are one script line each,
        but the second row starts with 　 or 『 and the box kept only it. A box the bound script holds whole (the name box taken off above)
        is that line (source.scriptWholeBox, the Utage engine layer) */
-    const whole=this.profile?.source?.scriptWholeBox===true&&!!this.scriptSync&&box.includes('\n')&&require('./script-line-sync.cjs').isBody(this.scriptSync.find(box)?.row);
+    const reading=this.profile?.source?.scriptReading===true;
+    const whole=(reading||this.profile?.source?.scriptWholeBox===true)&&!!this.scriptSync&&box.includes('\n')&&
+      (require('./script-line-sync.cjs').isBody(this.scriptSync.find(box)?.row)||reading&&!!this.scriptSync.readingPacket(box));
     this.unityBox.feed(code,box,{m,name},whole);return;
    }
   }
@@ -1750,7 +1758,7 @@ class HookNative{
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
   if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});
-  if(this.semanticPartialLabels)this.clearChoices('script menu model changed');
+  if(this.semanticPartialLabels||this.choiceScriptItems)this.clearChoices('script menu model changed');
   const model=scripts?new (require('./script-line-sync.cjs').ScriptLineSync)(scripts.scripts||scripts):null;
   // A game may supply menu strings without supplying a script that can identify dialogue.
   this.menuTranslations=model?.officialById.size&&!model.hasScriptLines?model:null;
@@ -1763,22 +1771,29 @@ class HookNative{
   if(!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text)))return false;
   return accepts(row,choice,selectedBody);
  }
+ showScriptOptions(labels){
+  const panel=this.scriptSync.readingPanel(labels);
+  if(panel)this.requestChoices(0,false,null,panel);
+ }
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
   const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
   const packet=reading?this.scriptSync.readingPacket(text):null;
-  if(packet)text=packet.source;
+  if(packet){
+   if(!packet.source){
+    if(packet.panel)this.requestChoices(0,false,null,packet.panel);
+    else if(packet.labels.length)this.showScriptOptions(packet.labels);
+    this.notify({hookObservationKind:packet.labels.length?'choice':'speaker-name'});
+    return;
+   }
+   text=packet.source;
+  }
   const row=this.scriptSync?.observe(text,selected);
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
-   if(reading&&(packet&&!text||row?.kind==='choice')){
-    const panel=packet?.panel||this.scriptSync.readingPanel(packet?.labels||[text]);
-    if(panel)this.requestChoices(0,false,null,panel);
-    this.notify({hookObservationKind:row?.kind||(packet.labels.length?'choice':'speaker-name')});
-    return;
-   }
+   if(reading&&row?.kind==='choice')this.showScriptOptions([text]);
    if(observedOption||!accepts(row,false,selected)){
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
@@ -1817,7 +1832,10 @@ class HookNative{
   if(!row){const sp=splitSpeaker(text,this.knownSpeakers);if(sp.name){this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}text=sp.text;}}
   if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';
-  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){this.trace('source duplicate ignored chars='+text.length);return;}
+  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
+   if(packet?.labels.length&&origin!=='history')this.showScriptOptions(packet.labels);
+   this.trace('source duplicate ignored chars='+text.length);return;
+  }
   // E247 (user: a game settings screen looped its prompts into the text bar): when lines already shown in the last
   // 8 s keep coming back (two or more repeats), the stream is cycling menu/system text; drop it until an unseen line.
   if(!higurashi&&!row&&!nativeLine&&!scriptStep&&(origin||'live')==='live'){const now=this.now(),L=this.loopGuard||(this.loopGuard={seen:[],repeats:[],looping:false});L.seen=L.seen.filter(x=>now-x.at<8000);L.repeats=L.repeats.filter(t=>now-t<8000);
@@ -1868,10 +1886,7 @@ class HookNative{
    ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:fields}:{}),
    ...(matched||this.state.hookScriptReading?{hookScriptReading:!!matched}:{}),
    ...readState,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,...(speakerColors||this.state.hookUseSpeakerColors?{hookUseSpeakerColors:speakerColors}:{}),hookSpeakerPlate:this.speakerPlate(speaker),hookScriptColor:readInk||(row?(row.color||''):this.scriptColor(text)),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceReadings:matched?(Array.isArray(fields.readings)?fields.readings:[]):row?.readings||[],hookSourceRuby:matched?(Array.isArray(fields.ruby)?fields.ruby:[]):row?(row.ruby||[]):this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
-  if(packet?.labels.length){
-   const panel=this.scriptSync.readingPanel(packet.labels);
-   if(panel)this.requestChoices(0,false,null,panel);
-  }
+  if(packet?.labels.length)this.showScriptOptions(packet.labels);
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
  }
