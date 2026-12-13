@@ -1809,7 +1809,8 @@ class HookNative{
    }
    text=packet.source;
   }
-  const row=this.scriptSync?.observe(text,selected);
+  const named=packet?.named;
+  const row=this.scriptSync?.observe(text,selected,named,packet?.conflict);
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
@@ -1862,8 +1863,9 @@ class HookNative{
   }
   if(!row){const sp=splitSpeaker(text,this.knownSpeakers);if(sp.name){this.speaker={text:sp.name,at:this.now()};this.noteSpeaker(sp.name);if(!sp.text.trim()){this.trace('speaker name split from the text flow');return;}text=sp.text;}}
   if(!engine&&!nativeLine&&this.flowPage)engine='nvl';
+  const nextSpeaker=(named||packet?.conflict) && row.text===this.state.hookSource && row.id!==this.state.hookScriptId && row.speaker!==this.state.hookSpeaker;
   const takesOverSayaPage=this.state.hookSourceEngine==='saya-page-ocr'&&origin!=='ocr'&&origin!=='history';
-  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
+  if((origin==='history'&&this.state.receivedText)||(!higurashi&&!nativeLine&&!scriptStep&&!takesOverSayaPage&&!nextSpeaker&&this.sameAsLast(text)&&!(this.profile?.placement?.scriptLayout && row?.id && row.id!==this.state.hookScriptId)&&this.state.hookActive&&this.state.receivedText&&!this.state.hookRecovering)){
    if(packet?.labels.length&&origin!=='history')this.showScriptOptions(packet.labels);
    this.trace('source duplicate ignored chars='+text.length);return;
   }
@@ -1884,7 +1886,7 @@ class HookNative{
    this.speaker=higurashi.speaker?{text:higurashi.speaker,at:this.now()}:null;
   }
   const gameRead=selected&&(origin||'live')==='live'&&typeof authority.hookSourceRead==='boolean'?authority.hookSourceRead:null;
-  const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,this.scriptSync);
+  const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,named?null:this.scriptSync);
   const matched=reading&&fields?.text===text;
   let speaker=matched ? (fields.speaker==='unknown'?'':fields.speaker) : row?.speaker||'';
   if(this.scriptSync&&!row&&!preview)this.scriptSync.partialAnchor=null;
