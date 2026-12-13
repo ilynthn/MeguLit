@@ -11,11 +11,13 @@ module.exports={
    // HookBridge sends a longer multiline batch as hookPageText without
    // a role. A regular auxiliary message still needs the observed role.
    const page=side.type==='hookPageText'&&side.role===undefined;
-   if(side.sourceName!==dialogue||!page&&side.role!==0||recent.length<2)return false;
+   if(side.sourceName!==dialogue||!page&&side.role!==0||recent.length<3)return false;
    // EmbedBGI lays out its backlog in reading order, with indented
    // narration and bracketed name plates. A voiced entry above the
    // visible tail may be rendered twice (normal and highlighted).
-   const keys=recent.map(r=>r.key),matched=new Set();
+   // A live text box can show two sentences together. Require a third
+   // distinct entry, independent of how many fragments form each entry.
+   const keys=recent.map(r=>r.key),matched=new Set(),seenEntries=new Set();
    const entries=side.text.split(/(?=　|【)/u);
    for(let i=entries.length-1;i>=0;i--){
     const body=entries[i].replace(/^【[^】\r\n]{1,16}】/u,'');
@@ -27,8 +29,9 @@ module.exports={
      if(entries[i]===entries[i-1]&&body!==entries[i]){i--;continue;}
      return false;
     }
+    seenEntries.add(rows.join(''));
     for(const row of rows)if(row.length>=minLength)matched.add(row);
-    if(matched.size>=2)return true;
+    if(seenEntries.size>=3&&matched.size>=2)return true;
    }
    return false;
   }

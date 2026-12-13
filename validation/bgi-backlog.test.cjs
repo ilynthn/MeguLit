@@ -23,6 +23,17 @@ function playHD(messages,profile=hdBacklog){
  };
 }
 
+test('EmbedBGI keeps two sentences displayed together in the current text box',()=>{
+ const lines=['春の朝だった。','窓の外は雨だった。'];
+ const box='　'+lines.join('　');
+ for(const sources of [lines,['昨日は晴れていた。',...lines]]){
+  for(const text of [box,box+box,'　'+lines[0]+box,'　'+sources.slice(0,-1).join('')+'　'+lines[1]]){
+   const messages=[...sources.map(storyHD),sideHD(text)];
+   assert.deepEqual(playHD(messages),{dialogs:[],sources});
+  }
+ }
+});
+
 test('EmbedBGI hides the last reader line on a replayed page and restores a redraw without duplicating it',()=>{
  const lines=['春の朝だった。','窓の外は雨だった。','濡れた道を歩いた。'];
  const page=sideHD('　'+lines.join('　'));
@@ -42,12 +53,12 @@ test('EmbedBGI can verify the end of a backlog page after a repeated voiced entr
 });
 
 test('EmbedBGI accepts the bridge multiline page channel and keeps the configured side-stream gate',()=>{
- const lines=['山の稜線が明るくなった。','朝霧に町が隠れていた。'];
+ const lines=['鳥の声が聞こえてきた。','山の稜線が明るくなった。','朝霧に町が隠れていた。'];
  const voice='【春】「遠い山の向こう側から\n小さな光が見え始めた。」';
  const page={type:'hookPageText',sourceName:'EmbedBGI',text:(voice.repeat(2)+'　'+lines.join('　')).repeat(3)};
  assert.ok(page.text.length>200);
  const messages=[...lines.map(storyHD),page,storyHD(lines.at(-1))];
- assert.deepEqual(playHD(messages),{dialogs:[[5000,false],[7000,true]],sources:lines});
+ assert.deepEqual(playHD(messages),{dialogs:[[7000,false],[9000,true]],sources:lines});
  for(const other of [{...page,sourceName:'BGI'},{...page,role:2},{...page,type:'hookAuxText'}]){
   assert.deepEqual(playHD([...lines.map(storyHD),other]).dialogs,[]);
  }
