@@ -20,6 +20,10 @@ const storage={get length(){return memory.size;},key:i=>[...memory.keys()][i]??n
  setItem:(k,v)=>{memory.set(String(k),String(v));},removeItem:k=>{memory.delete(String(k));},clear:()=>memory.clear()};
 Object.defineProperty(window,'localStorage',{configurable:true,get:()=>storage});
 Object.defineProperty(window,'sessionStorage',{configurable:true,get:()=>storage});
+/* 焦点也不拿（CI 2026-12-13 #2234，Alt+T 外观：键入的数值按 Enter 没生效）：这一页盖在卡片上、本来就点不到，可面板打开时会要焦点
+   （对话框打开时浏览器自己把焦点给它，菜单前几帧还会 focus() 面板，对话记录 focus() 它的列表）。这一页拿到焦点，外面那一页正在输入的
+   数值框就丢了焦点，之后打的字和 Enter 都进了这一页。整页 inert：什么都拿不到焦点，也不接点击和选择，画出来的样子不变。 */
+document.documentElement.inert=true;
 
 const NOW=Date.now();
 /* 对话记录里的几句：说话人一行、台词一行（backlog.js 的 megulit-backlog-session 格式） */
