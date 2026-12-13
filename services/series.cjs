@@ -14,7 +14,8 @@ function assign(db,id,ids,source='manual',evidence=''){seriesRow(db,id);const ga
  if(old?.series_id===id){if(source==='manual')db.prepare("UPDATE series_memberships SET source='manual' WHERE game_id=?").run(game.id);continue;}db.prepare('INSERT INTO series_memberships(game_id,series_id,custom_order,source,evidence) VALUES(?,?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET series_id=excluded.series_id,custom_order=excluded.custom_order,source=excluded.source,evidence=excluded.evidence,story_order=NULL,release_order=NULL').run(game.id,
  id,++order,source,evidence);if(source==='manual')db.prepare('DELETE FROM series_overrides WHERE game_id=?').run(game.id);db.prepare('DELETE FROM series_suggestions WHERE game_id=?').run(game.id);
  }db.prepare('UPDATE series SET updated_at=? WHERE id=?').run(now(),id);return {id};}
-function autoGroup(db,root){const enabled=require('./store.cjs').readJSON(path.join(root,'data/config/library.json')).autoSeries!==false;if(!enabled)return {assigned:0,
+/* known: the library's work ids judged beforehand, a slice at a time (gameWorks) */
+function autoGroup(db,root,known=null){const enabled=require('./store.cjs').readJSON(path.join(root,'data/config/library.json')).autoSeries!==false;if(!enabled)return {assigned:0,
  suggested:0};return transaction(db,()=>{let assigned=0,suggested=0;db.exec('DELETE FROM series_suggestions');
  const series=db.prepare('SELECT * FROM series').all();for(const game of db.prepare('SELECT * FROM games WHERE removed_at IS NULL').all()){
  if(db.prepare('SELECT game_id FROM series_memberships WHERE game_id=?').get(game.id)||db.prepare('SELECT blocked FROM series_overrides WHERE game_id=?').get(game.id)?.blocked)continue;
@@ -26,7 +27,14 @@ function autoGroup(db,root){const enabled=require('./store.cjs').readJSON(path.j
  row.id,[game.id],'automatic',c.evidence);assigned++;break;}db.prepare('INSERT OR REPLACE INTO series_suggestions VALUES(?,?,?,?)').run(game.id,c.key,c.evidence,
  c.confidence);suggested++;}}
  /* 2026-12-12 works VNDB links as one series (前作・续作・FD) become one 合集 (services/series-relations.cjs) */
- assigned+=require('./series-relations.cjs').group(db,root);return {assigned,suggested};});}
+ assigned+=require('./series-relations.cjs').group(db,root,known);return {assigned,suggested};});}
+/* the work ids for autoGroup, judged with the service free between slices (series-relations.cjs workIds); null when 合集 are not made
+   automatically. db: a connection to read the games with, else one of its own */
+async function gameWorks(root,db=null){
+ if(require('./store.cjs').readJSON(path.join(root,'data/config/library.json')).autoSeries===false)return null;
+ const own=!db;db??=require('./store.cjs').openStore(root);
+ try{return await require('./series-relations.cjs').workIds(db,root);}finally{if(own)db.close();}
+}
 function coverData(root,file){if(!file||path.basename(file)!==file)return '';try{const source=path.join(root,'data/assets/series',file);return require('./assets.cjs').preview(source);
  }catch{return '';}}
 /* the work a member belongs to (its installs are versions of one work) and the language of its text: the page shows one entry
@@ -80,4 +88,4 @@ function handle(db,root,r){if(r.action==='series_state')return snapshot(db,root)
    r.key);db.prepare('DELETE FROM series_suggestions WHERE game_id=? AND series_key=?').run(r.gameId,r.key);}return {saved:true};}
   throw Error('UNKNOWN_SERIES_ACTION');
  });}
-module.exports={handle,snapshot,autoGroup};
+module.exports={handle,snapshot,autoGroup,gameWorks};
