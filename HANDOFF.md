@@ -1,4 +1,5 @@
 # HANDOFF：谁等 CI #2037什么
+| 魚魚棟 · Claude | 引擎百科：作品页「技术资料 → 游戏引擎」点开引擎卡，工具页加引擎百科列表（资料来自 Galgame-Engine-Collect，CC BY-NC-SA 4.0），卡上写 MeguLit 支持程度 | — | t3/engine-encyclopedia | 12-14 | 在做 |
 
 多人（RRF| 魚魚棟 · Claude | 个人主页 Discord 式资料卡：自定义背景、互看资料卡、设置分组、登录用户默认共享（1.4.32） | — | t3/profile-sharing-redesign-1 | 12-05 | 等 CI #1836 |
 Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不撞车、不重复修，所有人共用这一份登记表。
