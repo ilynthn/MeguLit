@@ -85,6 +85,7 @@ test('port 10101 held by another program: no engine is spawned and the reason is
 test('the service bridge passes the speech reason to the page instead of SERVICE_FAILED; speech_status is not ready',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-aivis-bridge-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:150}));
  require('../services/store.cjs').openStore(root).close();
+ require('./helpers/test-service-root.cjs').quietAnki(root);
  const child=spawn(process.execPath,[path.resolve(__dirname,'../services/server.cjs')],{env:{...process.env,TOME_FINAL_ROOT:root,MEGULIT_ROOT:root},windowsHide:true,stdio:['pipe','pipe','pipe']});
  t.after(()=>{if(child.exitCode===null)child.kill();});
  const pending=new Map();let id=0;readline.createInterface({input:child.stdout}).on('line',line=>{let m;try{m=JSON.parse(line);}catch{return;}pending.get(m.id)?.(m);pending.delete(m.id);});

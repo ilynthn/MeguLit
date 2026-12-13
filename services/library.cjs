@@ -128,7 +128,9 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
   if(saved.appid&&(saved.vndbSteamAppid===saved.appid||original.vndbManual===saved.vndbId))next.appid=saved.appid;
  }
  const selected=existing&&saved.contentLanguage&&saved.languageExecutables?.[saved.contentLanguage];
- const preserve=existing&&((saved.originalExecutableVerified&&fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
+ /* the program the user picked in 编辑游戏 (executableChosen) is what 启动游戏 starts: the old folder's versions still match the
+    scan to this game, and the scanned program does not replace it while it exists */
+ const preserve=existing&&(((saved.originalExecutableVerified||saved.executableChosen)&&fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
  const executable=preserve?existing.executable:item.exe||existing?.executable||'';
  if(preserve){original.library.dir=saved.dir;original.library.exe=executable;original.library.contentLanguage=saved.contentLanguage;}
  if(!item.missing&&executable&&item.source!=='steam'){
@@ -175,9 +177,9 @@ function reconcile(root,items,options={}){
   try{const result=work();db.exec('COMMIT');return result;}
   catch(error){db.exec('ROLLBACK');throw error;}
  }
- function finish(result){
+ function finish(result,known=null){
   if(result.added)try{require('./library-dedupe.cjs').dedupe(db,root);}catch(error){console.warn('library dedupe',error.message);}
-  require('./series.cjs').autoGroup(db,root);
+  require('./series.cjs').autoGroup(db,root,known);
   return result;
  }
  async function scan(){
@@ -216,7 +218,8 @@ function reconcile(root,items,options={}){
    }finally{db.exec('DROP TABLE temp.games; DROP TABLE temp.scan_base');}
   }
  }
- if(options.responsive)return scan().then(finish).finally(()=>db.close());
+ /* the games' work ids for the 合集 are judged a slice at a time first (series.cjs gameWorks), not in finish's one pass */
+ if(options.responsive)return scan().then(async result=>finish(result,await require('./series.cjs').gameWorks(root,db))).finally(()=>db.close());
  try{return finish(transaction(()=>batch(reconcileGames(db,root,items,options),Infinity,new Map()).value));}finally{db.close();}
 }
 module.exports={reconcile,matchGame,activeGameForProgram,signature};

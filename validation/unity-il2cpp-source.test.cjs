@@ -55,14 +55,20 @@ test('fragmented socket to real HookNative to Reader, clear, translation/lookup 
  reader.runtime.services=()=>({gameEvent:async()=>{}});reader.immersion={source:()=>{},currentText:''};reader.gal={send:()=>{}};reader.translation={translate:async text=>text+' translated fixture'};
  const {HookNative}=require('../core/hook-native.cjs'),hook=new HookNative({native:f.root,logs:path.join(f.root,'logs')},m=>reader.event(m),()=>{},Date.now);clearInterval(hook.timer);t.after(()=>hook.stop());hook.trace=()=>{};hook.target={...OWNER};hook.wanted=true;hook.profileInput=f.options;hook.profile=require('../core/profiles/index.cjs').profileFor(f.options);hook.setOwnerTestGrant(token);L.attach(p,hook);
  assert.equal(p.session.canSource(OWNER),true,JSON.stringify(O.describe(token)));
+ /* CI 2026-12-13 (#2232): the test slept 40 ms after each write and then looked at the hook; on a busy runner packet 4 had not
+    been read off the socket yet (hookSourceOrigin still 'leave'). It now waits for the session to have taken each packet
+    (its own il2cpp.accept, which hands the line to HookNative before it returns). */
+ const il2cpp=p.session.il2cpp,take=il2cpp.accept.bind(il2cpp),taken=new Set(),waiting=[];
+ il2cpp.accept=line=>{try{return take(line);}finally{taken.add(Number(String(line).slice(I.PREFIX.length).split('\t')[1]));for(const w of waiting.splice(0))w();}};
+ const accepted=seq=>new Promise(function check(resolve){if(taken.has(seq))resolve();else waiting.push(()=>check(resolve));});
  const sock=net.connect(p.session.server.address().port,'127.0.0.1');t.after(()=>sock.destroy());let controls='';sock.setEncoding('utf8');sock.on('data',d=>controls+=d);await new Promise(r=>sock.once('connect',r));
- sock.setNoDelay(true);sock.write(packet(p.session.il2cpp.scope,1,'','hello')+'\n');for(let n=0;n<50&&!/SOURCE [a-f0-9]{32} 1/.test(controls);n++)await pause(10);assert.match(controls,/SOURCE [a-f0-9]{32} 1/);assert.doesNotMatch(controls,/HIDE|DRAW|WANT/);
- const raw=Buffer.from(packet(p.session.il2cpp.scope,2,'これは試験の本文です。')+'\n');for(let n=0;n<raw.length;n+=3)sock.write(raw.subarray(n,n+3));await pause(60);
+ sock.setNoDelay(true);sock.write(packet(p.session.il2cpp.scope,1,'','hello')+'\n');await new Promise(resolve=>{const on=()=>{if(/SOURCE [a-f0-9]{32} 1/.test(controls)){sock.off('data',on);resolve();}};sock.on('data',on);on();});assert.match(controls,/SOURCE [a-f0-9]{32} 1/);assert.doesNotMatch(controls,/HIDE|DRAW|WANT/);
+ const raw=Buffer.from(packet(p.session.il2cpp.scope,2,'これは試験の本文です。')+'\n');for(let n=0;n<raw.length;n+=3)sock.write(raw.subarray(n,n+3));await accepted(2);
  const shown=events.filter(e=>e.type==='reader-event'&&e.m.hookSourceOrigin==='unity-il2cpp');assert.equal(shown.length,1);assert.equal(shown[0].m.hookSource,'これは試験の本文です。');
  assert.equal((await reader.message({id:1,text:shown[0].m.hookSource})).replies[0].args[1],'これは試験の本文です。 translated fixture');
  assert.equal((await reader.message({type:'learningRequest',id:2,command:'lookup_exact',args:{text:'試験',start:0,end:2}})).replies[0].args[1].text,'試験');
- sock.write(packet(p.session.il2cpp.scope,3,'','clear')+'\n');await pause(40);assert.equal(hook.state.hookSource,'');assert.equal(hook.state.hookSourceOrigin,'leave');
- sock.write(packet(p.session.il2cpp.scope,4,'これは試験の本文です。')+'\n');await pause(40);assert.equal(hook.state.hookSourceOrigin,'unity-il2cpp');
+ sock.write(packet(p.session.il2cpp.scope,3,'','clear')+'\n');await accepted(3);assert.equal(hook.state.hookSource,'');assert.equal(hook.state.hookSourceOrigin,'leave');
+ sock.write(packet(p.session.il2cpp.scope,4,'これは試験の本文です。')+'\n');await accepted(4);assert.equal(hook.state.hookSourceOrigin,'unity-il2cpp');
  const owned=hook.il2cppShown.authority;O.revoke(token);await pause(40);assert.equal(hook.state.hookSource,'');hook.source(owned,owned.sourceName);hook.emitSource(owned.text,'unity-il2cpp','',0,owned);assert.equal(hook.state.hookSource,'');
 });
 test('Reader async grant gap and wanted=false cannot authorize a prepared session; unrelated native source survives clear',async t=>{

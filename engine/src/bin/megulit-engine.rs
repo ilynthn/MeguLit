@@ -2,6 +2,7 @@
 //! megulit-engine CLI: read a game folder offline and print its lines as JSON.
 //!
 //!   megulit-engine dump <game folder> [--out file.json] [--stats] [--only archive.xp3 ...] [--fields | --scn-fields]
+//!   megulit-engine classify fvp < game.hcb  (local text surfaces, not screen positions)
 //!
 //! Exit codes: 0 lines found, 2 folder not recognised, 3 recognised but no lines (the caller falls back to the
 //! old flow), 1 usage or I/O error. Output never contains local paths.
@@ -81,10 +82,16 @@ fn parse(engine: &str, input: &str, output: &str) -> Result<(), Box<dyn std::err
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args == ["classify", "cmvs"] {
+    if args == ["classify", "cmvs"] || args == ["classify", "fvp"] {
         let mut bytes = Vec::new();
         if std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut bytes).is_err() { return ExitCode::FAILURE; }
-        return match serde_json::to_writer(std::io::stdout().lock(), &megulit_engine::cmvs::classify(&bytes)) {
+        let out = std::io::stdout().lock();
+        let written = if args[1] == "fvp" {
+            serde_json::to_writer(out, &megulit_engine::fvp::classify(&bytes))
+        } else {
+            serde_json::to_writer(out, &megulit_engine::cmvs::classify(&bytes))
+        };
+        return match written {
             Ok(()) => ExitCode::SUCCESS, Err(_) => ExitCode::FAILURE,
         };
     }

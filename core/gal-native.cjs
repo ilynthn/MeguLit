@@ -258,17 +258,15 @@ class GalNative {
       const profile=m.gameProfile||this.hooks?.profile;
       const profiles=require('./profiles/index.cjs');
       const engine=profile?.engine&&profiles.loadEngine(profiles.engineId(profile.engine));
-      const defaultRecovery=engine?.settings?.page?.probeDialogRecovery===true;
-      const recovery=(profile?.page?.probeDialogRecovery??defaultRecovery)===true;
-      // A version can request observation of a hidden scene without changing
-      // the normal input cadence. Engine defaults retain their existing timing.
-      this.recoverHiddenScene=recovery&&!defaultRecovery;
-      this.sceneRecovery=false;
-      this.backlogObserver=recovery&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
+      // The engine's ordinary input probes are independent of scene returns.
+      this.engineRecovery=engine?.settings?.page?.probeDialogRecovery===true;
+      this.sceneRecovery=this.engineRecovery;
+      this.recoverHiddenScene=profile?.page?.sceneAspectReturn===true;
+      this.backlogObserver=this.recoverHiddenScene&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
       const client=profile?.placement?.dialogueArea?.client;
       this.sceneOptions={...(this.backlogObserver&&{sceneBack:true})};
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
-      this.send({type:'captureProfile',recovery:recovery&&defaultRecovery,...this.sceneOptions});
+      this.send({type:'captureProfile',recovery:this.sceneRecovery,...this.sceneOptions});
     }
     if(m.bound===false||m.type==='gameClosed'){this.backlogObserver=null;this.recoverHiddenScene=false;}
     if(m.type==='bound'||m.bound===false){
@@ -332,7 +330,7 @@ class GalNative {
     }
     const pictureBoundary=paused&&!skip&&(pictureScene||hiddenBox&&artPages)&&
       (m.type==='dialogScene'&&m.visible===false||m.type==='hookDialog'&&m.visible===false||m.type==='readerInput'&&m.complete);
-    if(this.recoverHiddenScene){
+    if(this.recoverHiddenScene&&!this.engineRecovery){
       const recovery=!skip&&!!(flags.dialogScene||flags.dialogBox);
       if(recovery!==this.sceneRecovery){
         this.sceneRecovery=recovery;

@@ -895,7 +895,7 @@ class Reader{
   if(action==='localeStatus')return this.runtime.library().locale.status(true);
   if(action==='localeInstall')return this.runtime.library().locale.install();
   if(action==='ankiStatus')return new(require('../core/anki.cjs').Anki)().status(config);
-  if(action==='ankiFind')return {path:this.findAnki()};
+  if(action==='ankiFind')return {path:await this.findAnki()};
   /* 2026-11-28 owner (anki 软件老是显示出来): the in-game 启动 Anki goes through AnkiProcess like every other start: it
      never brings a running Anki forward, and an Anki it starts stays hidden or minimized without taking the foreground */
   if(action==='ankiLaunch'){

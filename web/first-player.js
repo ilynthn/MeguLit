@@ -39,6 +39,10 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
   const labels=({en:['Applied this session','Retained local settings','None'],ja:['今回適用','保持したローカル設定','なし']})[locale]||['本次应用','保留的本机设置','无'];
   const settings=keys=>keys.map(key=>{let value=application.values?.[key];
    if(chinese)return chineseProfileSetting(key,value);
+   if(key==='placement.fitDialogueArea'){
+    key=locale==='ja'?'ゲーム画面に合わせて文字を拡縮し、訳文を会話欄の下端より上に収める':'Scale text to the game image and keep translations above the dialogue area’s lower edge';
+    if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
+   }
    if(key==='placement.scriptLayout'){
     key=locale==='ja'?'台詞ごとにスクリプト指定のレイアウトを使う':'Use the layout specified by the script for each line';
     if(typeof value==='boolean')value=locale==='ja'?(value?'オン':'オフ'):(value?'On':'Off');
@@ -63,6 +67,8 @@ export function mountFirstPlayer({host,id,api,locale,esc,isCurrent=()=>true,plac
     if(value==='naninovel')value='Naninovel';
    }
    if(key==='page.probeDialogRecovery')key=locale==='ja'?'入力後に会話ウィンドウの再表示を確認':'Check whether the dialogue box reappears after input';
+   if(key==='page.sceneAspectReturn')key=locale==='ja'?'元の画面比率で本文への復帰を確認':'Check for a return to dialogue at the original aspect ratio';
+   if(key==='page.recoverScriptAdvance')return locale==='ja'?'ロード後に台本で確認した次の行を再表示 = '+(value?'オン':'オフ'):'Restore the next scripted line after loading = '+(value?'On':'Off');
    if(key==='page.sideBacklog')return locale==='ja'?'補助テキストから履歴画面を検出して本文を隠す = '+(value?'オン':'オフ'):'Hide dialogue when a secondary text stream shows the backlog = '+(value?'On':'Off');
    if(key==='page.clearSkippedLine')return locale==='ja'?'補助テキストと台本でスキップを確認したら前の本文を隠す = '+(value?'オン':'オフ'):'Hide old dialogue when the secondary stream and script confirm a skip = '+(value?'On':'Off');
    if(key==='source.inlineColors')key=locale==='ja'?'台詞内の文字色を同期':'Sync colours within dialogue';

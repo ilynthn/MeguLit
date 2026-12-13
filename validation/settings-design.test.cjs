@@ -107,7 +107,7 @@ test('the settings search is a glass pill with a shortcut, a red focus and a cle
   const key=bar.querySelector('.ssb-key'),clear=bar.querySelector('.ssb-clear'),content=document.querySelector('.settings-content');
   const look=()=>{const st=getComputedStyle(field),r=field.getBoundingClientRect();return {radius:parseFloat(st.borderTopLeftRadius)>=r.height/2-1,width:Math.round(r.width),
    inputFrame:getComputedStyle(s).borderTopWidth,shadow:st.boxShadow};};
-  const rest=look();document.body.focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));await __sleep(250);
+  const rest=look();document.body.focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}));/* CI 2026-12-13 (#2251): read 250 ms after the focus, the pill's .2 s box-shadow transition had only begun on a busy runner (it starts at the next style update, not at the focus). The look is read once the pill's own transitions have ended. */getComputedStyle(field).boxShadow;await Promise.all(field.getAnimations().map(a=>a.finished));
   const ctrlF=document.activeElement===s,focus=look();s.blur();document.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true,cancelable:true}));const slash=document.activeElement===s;
   const hintEmpty=key.checkVisibility()&&!clear.checkVisibility();s.value='字体';s.dispatchEvent(new Event('input'));const hits=document.querySelectorAll('.settings-search-results [data-result]').length;
   const typed={hint:key.checkVisibility(),clear:clear.checkVisibility()};s.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));

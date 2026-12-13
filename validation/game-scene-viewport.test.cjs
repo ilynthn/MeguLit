@@ -7,7 +7,7 @@ const {GalNative}=require('../core/gal-native.cjs');
 
 function captures(active,client){
  const sent=[],gal={hooks:{},send:m=>sent.push(m)};
- const gameProfile={engine:'unknown',source:{ocrScenePages:true},page:{probeDialogRecovery:active},
+ const gameProfile={engine:'unknown',source:{ocrScenePages:true},page:{sceneAspectReturn:active},
   placement:{dialogueArea:{client,x:20,y:650,w:900,h:250}}};
  gal.hooks.profile=gameProfile;
  const send=m=>GalNative.prototype.visualEvent.call(gal,m);
