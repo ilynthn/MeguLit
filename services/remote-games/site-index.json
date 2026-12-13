@@ -6,7 +6,8 @@
     "directories": ["shinnku/0/win", "shinnku/zd", "shinnku/0/apk", "shinnku/0/ons", "shinnku/0/krkr", "shinnku/0/tools", "galgame0"],
     "listing": {"field":"inode", "folder":"folder", "file":"file"},
     "search": {"route":"/search", "query":"q", "field":"answer", "paths":{"合集系列/浮士德galgame游戏合集/":"galgame0/", "0/":"shinnku/0/", "zd/":"shinnku/zd/"}},
-    "downloads": {"shinnku/":"https://zd.shinnku.top/file/shinnku/", "galgame0/":"https://galgamedownload.date/"},
+    "downloads": {"shinnku/":"https://zd.shinnku.top/file/shinnku/"},
+    "signed": {"galgame0/": {"route":"/api/r2/download-url/", "hosts":["backblazeb2.com"]}},
     "intervalMs": 1000
   },
   {

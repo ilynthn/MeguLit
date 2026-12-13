@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
-const { client, sameOrigin, error } = require('../remote-connections.cjs');
+const { client, sameOrigin, error, refusal } = require('../remote-connections.cjs');
 const { remotePath, relativeURL, entry } = require('./paths.cjs');
 const { directoryIndex, webdav } = require('./catalogs.cjs');
 const davProps = '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/><D:getetag/></D:prop></D:propfind>';
@@ -43,23 +43,30 @@ function smb(config) {
 }
 
 // Learn the actual byte length and validator before reserving storage or reopening any .part file.
+// info.sign: the link is a presigned GET that expires. HEAD is not signed, and a refused request gets a fresh link once.
 async function httpFile(net, url, info, signal) {
+  let current = url;
   const get = async options => {
-    const res=await net.stream(url, { credentials:info.credentials, ...options });
+    let res=await net.stream(current, { credentials:info.credentials, ...options });
+    if (info.sign && [401,403].includes(res.status)) {
+      res.body.destroy();
+      current = await info.sign(options.signal);
+      res = await net.stream(current, { credentials:info.credentials, ...options });
+    }
     if (info.website && res.ok && /^(?:text\/html|application\/(?:json|xhtml))/i.test(res.headers.get('content-type')||'')) {
-      res.body.destroy(); throw Object.assign(error('AUTH'),{fatal:true});
+      res.body.destroy(); throw Object.assign(error('REFUSED'),{fatal:true});
     }
     return res;
   };
-  let res = await get({ method:'HEAD', signal });
-  let size = res.headers.get('content-length');
-  if (res.status === 405 || res.status === 501 || (res.ok && size == null)) {
-    res.body.destroy();
+  let res = info.sign ? null : await get({ method:'HEAD', signal });
+  let size = res?.headers.get('content-length');
+  if (!res || res.status === 405 || res.status === 501 || (res.ok && size == null)) {
+    res?.body.destroy();
     res = await get({ headers:{ Range:'bytes=0-0' }, signal });
     size = res.status === 206 ? /\/(\d+)$/.exec(res.headers.get('content-range') || '')?.[1] : res.headers.get('content-length');
   }
   res.body.destroy();
-  if (!res.ok) throw error([401,403,429].includes(res.status) ? 'AUTH' : 'RESPONSE');
+  if (!res.ok) throw error(refusal(res.status, info.website));
   if (size == null) size = info.size;
   if (size == null || !Number.isSafeInteger(Number(size)) || Number(size) < 0) throw error('SIZE');
   if (info.size != null && Number(size) !== info.size) throw error('CHANGED');

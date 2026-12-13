@@ -222,12 +222,14 @@ test('Moyu homepage, public resource search, patch details and allowlisted ZIP a
 test('website installation transfers the selected archive only, cleans up and remembers a dismissed success',async t=>{
   const root=temp(t),payload=zip({'game.exe':Buffer.alloc(210000),'data.xp3':'story'});
   const html=fixture('root').toString().replaceAll('README.md','Example.zip').replace('":84','":'+payload.length);
-  const link='https://galgamedownload.date/test/Example.zip';
+  const link='https://galgame-1.s3.us-west-004.backblazeb2.com/test/Example.zip?X-Amz-Signature=a';
   let requests=0;
   const s=new RemoteGames(root,{crypt,open:(cfg,signal)=>provider(cfg,signal,{
     async request(url) { return {bytes:Buffer.from(url===address?html:'<a href="'+link+'">Download</a>')}; },
     async stream(url,opts) {
-      assert.equal(url,link); assert.equal(opts.credentials,false);
+      assert.equal(opts.credentials,false);
+      if (url==='https://www.shinnku.com/api/r2/download-url/galgame0/Example.zip') return {status:302,ok:false,headers:new Headers({location:link}),body:{destroy(){}}};
+      assert.equal(url,link);
       if (opts.method!=='HEAD') requests++;
       const range=/bytes=(\d+)-(\d*)/.exec(opts.headers?.Range);
       const a=Number(range?.[1]||0),b=Math.min(Number(range?.[2]||payload.length-1),payload.length-1);
@@ -263,22 +265,24 @@ test('connection errors distinguish failed requests, access control, missing pag
     await assert.rejects(service.handle({operation:'test',address:'https://example.org/'+error}),{message:'HOSTED_'+reason});
 });
 
-test('raw file page reuses its published link once and stops at the anonymous 403',async t=>{
+test('raw file signs its link again once and stops at a second 403',async t=>{
   const called=[];
   const source=await provider(config,null,{
-    request:async()=>({bytes:fixture('raw')}),
+    request:async()=>{ throw Error('the raw file page is not needed'); },
     stream:async(url,opts)=>{
       called.push(new URL(url).hostname);
       assert.equal(opts.credentials,false);
-      return {status:403,ok:false,headers:new Headers(),body:require('node:stream').Readable.from(['missing_sig'])};
+      if (url.includes('/api/r2/download-url/')) return {status:302,ok:false,headers:new Headers({location:'https://galgame-1.s3.us-west-004.backblazeb2.com/README.md?X-Amz-Signature=a'}),body:{destroy(){}}};
+      return {status:403,ok:false,headers:new Headers(),body:require('node:stream').Readable.from(['denied'])};
     }
   });
   const item={path:'/README.md',name:'README.md',size:84};
   await assert.rejects(source.file(item),err=>{
+    assert.equal(err.message,'HOSTED_REFUSED');
     assert.equal(require('../services/remote-games/failure.cjs').failure(temp(t),err).reasonCode,'site_blocked');
     return true;
   });
-  assert.deepEqual(called,['galgamedownload.date']);
+  assert.deepEqual(called,['www.shinnku.com','galgame-1.s3.us-west-004.backblazeb2.com','www.shinnku.com','galgame-1.s3.us-west-004.backblazeb2.com']);
 });
 test('CLI lists without transfer and resolves all volumes before extracting to --out with 7-Zip',async t=>{
   const {run}=require('../tools/shinnku-fetch.cjs'),seven=require('../core/seven-zip.cjs').sevenZip();
