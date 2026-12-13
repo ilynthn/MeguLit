@@ -127,6 +127,40 @@ function project(t,lines,settings={},clips=[]){
  if(clips.length)archive(dir,'voice',Object.fromEntries(clips.map(key=>[key,Buffer.from('OggS')])));
  return dir;
 }
+test('ERIS saved voices require a literal VO immediately before the message',t=>{
+ const gv=require('../services/game-voice.cjs');
+ const dir=project(t,['\\VO("dir\\clip")','変数の声。','\\VO("x(/clip")','式の声。',
+  '\\VO(dir\\clip)','未確定の声。','\\VO(name(clip))','式の続き。',
+  '\\VO(clip)','\\FACE(顔)','顔を変えた。','\\VO(clip)','\\AC(0)','待ち時間。',
+  '\\VO(clip)','\\GO(end)','別の場面。','\\VO(clip)','確かな声。']);
+ // This text-only archive has no YSCM and needs no native reader.
+ const recorded=Buffer.from('OggS-original-recording'),clip=Buffer.from('OggS-script-recording');
+ fs.writeFileSync(path.join(dir,'clip.ogg'),clip);
+ const uncertain=['変数の声。','式の声。','未確定の声。','式の続き。','顔を変えた。','待ち時間。','別の場面。'];
+ for(const text of uncertain)assert.ok(gv.remember(dir,text,recorded));
+ gv.scan(dir,dir,{engine:'yuris'});
+ assert.deepEqual(uncertain.map(text=>[text,gv.verdict(dir,text),gv.find(dir,text)?.source]),
+  uncertain.map(text=>[text,'unknown','runtime']));
+ for(const text of uncertain)assert.deepEqual(gv.find(dir,text)?.data,recorded);
+ assert.deepEqual(gv.find(dir,'確かな声。')?.data,clip);
+ gv._reset();
+});
+
+test('ERIS saved voices do not use a partial scenario when a compiled reader is missing',t=>{
+ const gv=require('../services/game-voice.cjs'),text='両方の場面。';
+ const dir=project(t,['\\VO(clip)',text]);
+ const table=Buffer.concat([Buffer.alloc(16),ascii('WORD\0\0RETURNCODE\0\0')]);
+ table.write('YSCM');table.writeUInt32LE(2,8);
+ archive(dir,'ysbin',{'ysbin\\yst00000.ybn':emptyYstb(),'ysbin\\ysc.ybn':table});
+ const recorded=Buffer.from('OggS-original-recording');
+ fs.writeFileSync(path.join(dir,'clip.ogg'),Buffer.from('OggS-script-recording'));
+ assert.ok(gv.remember(dir,text,recorded));
+ gv.scan(dir,dir,{engine:'yuris'});
+ assert.equal(gv.verdict(dir,text),'unknown');
+ assert.deepEqual(gv.find(dir,text)?.data,recorded);
+ gv._reset();
+});
+
 const actors='script\\userdefine\\キャラ名定義.txt';
 const main='script\\puserdefine\\メイン定義.txt';
 const screen='script\\puserdesign\\メイン画面設計.txt';

@@ -167,6 +167,26 @@ function erisArchive(fault) {
     br();end();finish();
   }
 
+  if(fault==='voices'){
+    const a='cv_scene_main001_1x_0010',b='cv_scene_main001_1x_0020';
+    // Separate YSTB files: a join without playback on one path, a second
+    // entry at WORD, and a dynamic channel alongside a proven clip.
+    branch(int(7),()=>play(21,a));
+    word('条件の後。');emit('RETURNCODE');finish();
+    play(21,a);emit('GOTO',arg(3,lit('Join')));
+    label('Other');play(21,b);label('Join');
+    word('合流した。');emit('RETURNCODE');finish();
+    play(21,a);call('es.SND',arg(1,num(22),1),arg(3,str(17),22));
+    word('変数の音。');emit('RETURNCODE');
+    play(21,b);call('es.SND',arg(1,int(8),1),arg(3,lit(a),22));
+    word('行き先も変わる。');emit('RETURNCODE');
+    label('New');play(21,a);word('次は確かだ。');emit('RETURNCODE');finish();
+  }
+  if(fault==='bank'){
+    play(21,'spoken');play(30,'other');
+    word('未確認の音。');emit('RETURNCODE');finish();
+  }
+
   const ysc=Buffer.concat([header('YSCM',commands.length,16),...commands.map(c=>Buffer.from(c+'\0\0'))]);
   const ysl=Buffer.concat([header('YSLB',labels.length,1036),...labels.flatMap(([name,i,n],key)=>
     [Buffer.from([name.length]),Buffer.from(name),u32(key),u32(i),u32(n)])]);
@@ -194,12 +214,29 @@ function verifyRecordedLines(root) {
   const gv=require('../../services/game-voice.cjs'),dir=erisGame(root,'voices');
   const data=Buffer.from('OggS-sample-recording');
   for(const index of [1,2,3,4,5])fs.writeFileSync(path.join(dir,'cv_scene_main001_1x_00'+index+'0.ogg'),data);
+  const recorded=Buffer.from('OggS-original-recording');
+  const uncertain=['条件の後。','合流した。','変数の音。','行き先も変わる。'];
+  for(const text of uncertain)assert.ok(gv.remember(root,text,recorded));
   gv.scan(root,dir,{engine:'yuris'});
+  assert.deepEqual(uncertain.map(text=>[text,gv.verdict(root,text),gv.find(root,text)?.source]),
+    uncertain.map(text=>[text,'unknown','runtime']));
+  for(const text of uncertain)assert.deepEqual(gv.find(root,text)?.data,recorded);
+  assert.deepEqual(gv.find(root,'次は確かだ。')?.data,data);
   assert.deepEqual(gv.find(root,'始まりの朝だ。')?.data,data);
   assert.equal(gv.entry(root,'同じ台詞'),null);
   assert.equal(gv.verdict(root,'無声の台詞'),'unknown');
   assert.equal(gv.entry(root,'別の録音だ'),null);
   assert.equal(gv.entry(root,'また会おう')?.ref,'cv_scene_main001_1x_0050');
+  const bank=erisGame(root,'bank'),text='未確認の音。';
+  fs.writeFileSync(path.join(bank,'spoken.ogg'),data);
+  assert.ok(gv.remember(root,text,recorded));
+  gv.scan(root,bank,{engine:'yuris'});
+  assert.equal(gv.verdict(root,text),'unknown');
+  assert.deepEqual(gv.find(root,text)?.data,recorded);
+  // A missing executable must not fall through to the text-only scanner
+  // that cannot see branch entries in a compiled game.
+  const reader=require('../../services/original-engines/yuris.cjs');
+  assert.deepEqual(reader.voiceScenes(dir,dir,gv.keyOf),[{exactVoice:true,lines:[],voices:[]}]);
   gv._reset();
 }
 

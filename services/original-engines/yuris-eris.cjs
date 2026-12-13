@@ -95,7 +95,7 @@ function special(scene,pos,op,args){
   }
  }
 }
-function model(name,source,config){
+function model(name,source,config,{savedVoice=false}={}){
  const scene={name,records:[],choices:[]},pending={tracks:new Map()};
  let menu={},auto={},after=-1;
  function reset(){
@@ -120,9 +120,13 @@ function model(name,source,config){
   if(voice){
    const channel=+(voice[1]||1),key=literal(args[0]);
    pending.tracks.delete(channel);
-   if(args.length&&key!=='')pending.tracks.set(channel,args.length===1&&key?config.track(key,channel):null);
+   if(savedVoice&&(!key||/[\\()]/.test(key)))pending.tracks.set(channel,null);
+   else if(args.length&&key!=='')pending.tracks.set(channel,args.length===1&&key?config.track(key,channel):null);
    continue;
   }
+  // A text-only lookup cannot prove a VO across another command. The
+  // instruction-aware field view still reports portraits and active tracks.
+  if(savedVoice)pending.tracks.clear();
   if(op==='FACE'){
    const key=literal(args[0]);
    pending.face=key?{key}:undefined;
