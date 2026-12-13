@@ -413,7 +413,7 @@ function parse(source,name,lookup){
  return model;
 }
 
-function models(scenes,resources){
+function sceneReader(resources){
  const cache=new Map();
  function lookup(file){
   if(!literal(file)||/(^|[\\/])\.\.?([\\/]|$)/.test(file))return;
@@ -430,6 +430,9 @@ function models(scenes,resources){
   cache.set(key,result);
   return result;
  }
- return scenes.map(s=>parse(decodeText(s.read()),s.name,lookup)).filter(m=>m.records.length);
+ return s=>parse(decodeText(s.read()),s.name,lookup);
 }
-module.exports={models};
+function models(scenes,resources){
+ return scenes.map(sceneReader(resources)).filter(m=>m.records.length);
+}
+module.exports={models,sceneReader};
