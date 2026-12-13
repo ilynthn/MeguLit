@@ -54,6 +54,22 @@ function erisArchive(fault) {
   }
   const control=k=>Buffer.concat([at('$',22,num(1)),at('$',22,num(k)),op('+')]);
   const play=(n,v)=>call('es.SND',arg(1,num(n),1),arg(3,lit(v),22));
+  if(fault==='voices'){
+    const say=(text,voice)=>{
+      if(voice)play(21,voice);
+      word(text);emit('RETURNCODE');
+    };
+    say('始まりの朝だ。','cv_scene_main001_1x_0010');
+    say('同じ台詞。','cv_scene_main001_1x_0020');
+    say('同じ台詞！','cv_scene_main001_1x_0030');
+    say('同じ台詞。続きだ','cv_scene_main001_1x_0040');
+    say('無声の台詞','cv_scene_main001_1x_0020');
+    say('無声の台詞。');
+    say('別の録音だ','cv_scene_main001_1x_0020');
+    say('別の録音だ。','missing');
+    say('また会おう','cv_scene_main001_1x_0050');
+    say('また会おう。','cv_scene_main001_1x_0050');
+  }
   play(21,'first');play(21,'spoken');play(11,'effect');
   word('葵「≪海／うみ≫だ」');emit('RETURNCODE');
   play(21,'left');play(22,'right');
@@ -174,6 +190,19 @@ function erisGame(root,fault){
   return dir;
 }
 
+function verifyRecordedLines(root) {
+  const gv=require('../../services/game-voice.cjs'),dir=erisGame(root,'voices');
+  const data=Buffer.from('OggS-sample-recording');
+  for(const index of [1,2,3,4,5])fs.writeFileSync(path.join(dir,'cv_scene_main001_1x_00'+index+'0.ogg'),data);
+  gv.scan(root,dir,{engine:'yuris'});
+  assert.deepEqual(gv.find(root,'始まりの朝だ。')?.data,data);
+  assert.equal(gv.entry(root,'同じ台詞'),null);
+  assert.equal(gv.verdict(root,'無声の台詞'),'unknown');
+  assert.equal(gv.entry(root,'別の録音だ'),null);
+  assert.equal(gv.entry(root,'また会おう')?.ref,'cv_scene_main001_1x_0050');
+  gv._reset();
+}
+
 function verifyExplicitBreaks(root) {
   const {read}=require('../../services/script-model.cjs');
   const {scriptFields,ScriptLineSync}=require('../../core/script-line-sync.cjs');
@@ -280,6 +309,7 @@ async function replay() {
     fs.copyFileSync(path.join(__dirname,'yuris-sample.ypf'),path.join(dir,'pac','ysbin.ypf'));
     fs.mkdirSync(path.join(root,'native'));
     fs.copyFileSync(process.env.TEST_ENGINE,path.join(root,'native',path.basename(process.env.TEST_ENGINE)));
+    verifyRecordedLines(root);
     verifyExplicitBreaks(root);
     await verifyEris(root);
     const exe = path.join(dir,'demo.exe'), hooks = Object.create(HookNative.prototype);

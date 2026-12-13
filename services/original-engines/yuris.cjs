@@ -408,6 +408,10 @@ const yuris={
  scenes:dir=>[...selectScenes(yuris.sources(dir)),...textScenes(scenarioOf(dir))],
  archives:dir=>updates(dir).reverse().flatMap(ypfScenes),
  sources:dir=>{const base=ysbinOf(dir),text=scenarioOf(dir);return base?[base,...updates(dir),...(text?[text]:[])]:[];},
+ voiceScenes(dir,root,keyOf){
+  if(!fs.existsSync(rustReader.executable(root)))return;
+  return require('./voice-ref.cjs').exactScenes(yuris.semanticScenes(dir,root,{fields:true}),keyOf);
+ },
  parse,test:()=>false,
  // The patch: update*.ypf in the patch folders (the latest update first), decoded with the loader's table when there is one.
  // A patched scene counts when it has as many text lines and the same anchors as the running one.
