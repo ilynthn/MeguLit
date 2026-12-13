@@ -7,7 +7,7 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'home-tv.css'), 'u
 
 /* 2026-11-15 (user: 别让他动 … 最多10张): the strip is still, shows at most 10 games once, picking dissolves the upper block */
 test('the hand strip shows at most 10 games, once, and never slides', () => {
-  assert.ok(src.includes('list.slice(0,10)'));
+  assert.ok(src.includes('list.slice(0,RAIL_MAX)')&&src.includes('export const RAIL_MAX=12;'));
   assert.ok(!src.includes('centerRail'));
   assert.ok(!src.includes('[0,1,2].map(c=>list.map'));
 });

@@ -24,7 +24,7 @@ const SCAN_VERSION=2;
 /* 2026-11-15 saved-line voice (user: a CV line of 沙耶の唄 played an AI voice): an engine reader that learned to pair
    voices after its games were scanned raises its revision here; only those games are scanned again (on their next
    start, or when one of their saved lines is played). Hits of an older revision stay valid. */
-const ENGINE_REV={'nitroplus-n4':1};
+const ENGINE_REV={'nitroplus-n4':1,advhd:1};
 /* 2026-11-15 (user: 有的例句和原配音不一致) quiet keys: the lines a game's script plays no voice for, and the pieces of a
    voiced line that the game shows one at a time (沙耶の唄 sy010: 「俺だって解らない。…思う。<k>お前だって…わけないよ」 is one
    clip, 3/003002; the second piece arrived as its own line and a card cut the game sound after it, music and no voice).
@@ -122,12 +122,13 @@ function recordedFits(root,text,audio){if(typeof audio==='string')audio=Buffer.f
 // Scan one game: every line whose script names a voice that the folder really holds. Returns counts per engine.
 function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/scenes.cjs');
  const id=engine||sc.detect(dir);if(!id)return {engine:null,lines:0,voiced:0,found:0};
- const list=scenes||sc.read(id,dir),cat=catalogFor(dir),g=gameKey(dir),data=lines(root),missing=new Set();
+ const list=scenes||sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir),cat=catalogFor(dir),g=gameKey(dir),data=lines(root),missing=new Set();
  /* E461 a scan replaces what an earlier scan of this game gave (a reader fixed since may pair lines differently); clips
     kept while the game ran stay */
  for(const [k,v] of Object.entries(data.lines))if(v[0]===g&&v[1]!=='runtime')delete data.lines[k];let total=0,voiced=0,found=0;
  const said=new Set(),silent=new Set(),parts=new Set(),partRef=new Map();
- for(const s of list){const v=s.voices||[];for(let i=0;i<(s.lines||[]).length;i++){total++;{const kl=keyOf(s.lines[i]);if(kl){if(v[i]){said.add(kl);for(const pk of pieceKeys(s.lines[i])){parts.add(pk);if(!partRef.has(pk)&&cat.get(v[i]))partRef.set(pk,v[i]);}}else if(JAPANESE.test(s.lines[i]))silent.add(kl);}}if(!v[i])continue;voiced++;if(!cat.get(v[i])){if(!/^koe:/.test(v[i]))missing.add(v[i].slice(v[i].lastIndexOf('/')+1)); /* E461 a cold run looks files up by name */continue;}found++;const k=keyOf(s.lines[i]);if(!k)continue;/* 2026-11-15 the script's own clip replaces a clip cut from the game sound */if(!data.lines[k]||data.lines[k][1]==='runtime')data.lines[k]=[g,v[i]];
+ for(const s of list){const v=s.voices||[];for(let i=0;i<(s.lines||[]).length;i++){total++;{const kl=keyOf(s.lines[i]);if(kl){if(v[i]){said.add(kl);if(!s.exactVoice)for(const pk of pieceKeys(s.lines[i])){parts.add(pk);if(!partRef.has(pk)&&cat.get(v[i]))partRef.set(pk,v[i]);}}else if(JAPANESE.test(s.lines[i]))silent.add(kl);}}if(!v[i])continue;voiced++;if(!cat.get(v[i])){if(!/^koe:/.test(v[i]))missing.add(v[i].slice(v[i].lastIndexOf('/')+1)); /* E461 a cold run looks files up by name */continue;}found++;const k=keyOf(s.lines[i]);if(!k)continue;/* 2026-11-15 the script's own clip replaces a clip cut from the game sound */if(!data.lines[k]||data.lines[k][1]==='runtime')data.lines[k]=[g,v[i]];
+  if(s.exactVoice)continue;
   /* a speech spread over several script lines (an open 「 closed later) is shown as one: key the whole of it too */
   let whole=s.lines[i];for(let j=i+1;j<s.lines.length&&j<i+8&&!v[j]&&/^[「『]/.test(whole)&&!/[」』]$/.test(whole);j++)whole+=s.lines[j];if(whole!==s.lines[i]){const kw=keyOf(whole);if(kw&&!data.lines[kw])data.lines[kw]=[g,v[i]];}}}
  /* engines whose voices are numbered in a separate source (Siglus Scene.pck) give text and voice pairs directly */
