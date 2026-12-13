@@ -11,6 +11,9 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs','./original-engines/ddsystem.cjs','./original-engines/arcg.cjs'];
 const DIR_PROVIDERS=['./original-engines/naninovel-voice.cjs'];
+// BGI is an original-text adapter outside the general scenes registry.
+const bgiVoice=require('./original-engines/bgi-voice.cjs');
+function voiceEngine(dir){return bgiVoice.sources(dir)?'bgi':require('./original-engines/scenes.cjs').detect(dir);}
 const AUDIO=/\.(?:ogg|opus|wav|mp3|m4a)$/i;
 const sha1=s=>crypto.createHash('sha1').update(s).digest('hex');
 // The text key: NFKC, no spaces or markup, no speaker name before a quote, no outer quote marks.
@@ -58,6 +61,8 @@ const slice=(file,offset,size)=>require('./original-engines/kit.cjs').readAt(fil
    folder's clip even when another folder holds a file of the same name; a bare name still finds the first one. */
 function catalog(dir){const map=new Map(),koe=new Map(),hashed=new Map(),add=(name,read)=>{const k=base(name);if(!k)return;if(!map.has(k))map.set(k,read);
   const parts=String(name).replace(/\\/g,'/').split('/');if(parts.length>1){const fk=parts[parts.length-2].toLowerCase()+'/'+k;if(!map.has(fk))map.set(fk,read);}};
+ const bgi=bgiVoice.catalog(dir);
+ if(bgi)return {map,koe,hashed,get:ref=>bgi.get(String(ref).toLowerCase())};
  const xp3=require('./original-engines/xp3.cjs');
  // clips a cold run read through the game (voice-cold.cjs) come first: they are what the game itself plays
  let cold=[];try{cold=require('./voice-cold.cjs').outDirs(dir);}catch{}
@@ -125,8 +130,9 @@ function recordedFits(root,text,audio){if(typeof audio==='string')audio=Buffer.f
  const sec=seconds(audio),n=norm(text).length;if(sec===null||!n)return sec!==null||!!kind(audio);return sec>=Math.min(0.6,n*0.05)&&sec<=2.5+n*0.45;}
 // Scan one game: every line whose script names a voice that the folder really holds. Returns counts per engine.
 function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/scenes.cjs');
- const id=engine||sc.detect(dir);if(!id)return {engine:null,lines:0,voiced:0,found:0};
- const list=scenes||sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir),cat=catalogFor(dir),g=gameKey(dir),data=lines(root),missing=new Set();
+ const id=engine||voiceEngine(dir);if(!id)return {engine:null,lines:0,voiced:0,found:0};
+ const list=scenes||(id==='bgi'?bgiVoice.scenes(dir,root):sc.ENGINES[id]?.voiceScenes?.(dir,root,keyOf)||sc.read(id,dir));
+ const cat=catalogFor(dir),g=gameKey(dir),data=lines(root),missing=new Set();
  /* E461 a scan replaces what an earlier scan of this game gave (a reader fixed since may pair lines differently); clips
     kept while the game ran stay */
  for(const [k,v] of Object.entries(data.lines))if(v[0]===g&&v[1]!=='runtime')delete data.lines[k];let total=0,voiced=0,found=0;
@@ -146,7 +152,7 @@ function scan(root,dir,{engine,scenes}={}){const sc=require('./original-engines/
   if(set.size)for(const [k,v] of Object.entries(data.lines))if(v[1]==='runtime'&&set.has(k)){delete data.lines[k];try{fs.unlinkSync(path.join(cacheDir(root),'runtime',k+(v[2]||'.wav')));}catch{}}}
  data.games[g]={...data.games[g],v:SCAN_VERSION,rev:ENGINE_REV[id]||0,q:QUIET_REV,dir:path.resolve(dir),engine:id,scanned:Date.now(),lines:total,voiced,found,missing:missing.size};save(root);return {engine:id,lines:total,voiced,found,missing:[...missing]};}
 // A game folder as the player picks it: the game may sit one or two folders down (an unpacked release).
-function gameDir(dir,depth=2){const sc=require('./original-engines/scenes.cjs');let id=null;try{id=sc.detect(dir);}catch{}if(id)return {dir,engine:id};if(depth<=0)return null;
+function gameDir(dir,depth=2){let id=null;try{id=voiceEngine(dir);}catch{}if(id)return {dir,engine:id};if(depth<=0)return null;
  let list=[];try{list=fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isDirectory()&&!/^(?:savedata|save|\.megulit)/i.test(e.name));}catch{}
  for(const e of list){const hit=gameDir(path.join(dir,e.name),depth-1);if(hit)return hit;}return null;}
 // Keep a clip recorded while the game ran for this line (runtime source). Never replaces a scanned voice.

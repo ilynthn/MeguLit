@@ -9,6 +9,7 @@ pub(super) const SOUND: u8 = 1;
 const FONT: u8 = 2;
 const INK: u8 = 4;
 const HISTORY: u8 = 8;
+const DIRECT_VOICE: u8 = 16;
 
 struct Routine<'a> {
     code: &'a [u8],
@@ -135,7 +136,7 @@ impl Context {
     }
 
     fn sound(&mut self, line: &mut Line, flags: u8) {
-        if flags & SOUND != 0 {
+        if flags & SOUND != 0 || !self.tracks.is_empty() {
             line.voice = match self.tracks.as_slice() {
                 [only] => Some(only.voice.clone()),
                 _ => None,
@@ -219,6 +220,8 @@ pub(super) fn annotate(code: &[u8], pool: usize, flags: u8, sites: &[usize], dis
                     None => pending = Context::default(),
                 }
             }
+            (0x1a5, &[(3, file)]) if flags & DIRECT_VOICE != 0 && file >= pool =>
+                pending.play(code, file, 0),
             (0x1a8, &[(0, volume), (3, file), (0, channel)]) if flags & SOUND != 0 && file >= pool && volume <= 128 && channel < 8 =>
                 pending.play(code, file, channel as u32),
             (0x1a, &[(3, file), (1, addr)]) if flags & SOUND != 0 && file >= pool && entries.contains(&addr) => {
