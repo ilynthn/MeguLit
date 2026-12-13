@@ -62,11 +62,14 @@
 
 ## 最近更新
 
-### 1.4.41（即将发布 · 热修）
+### 1.4.41（当前版本 · 热修）
 
-- 扫描很大的游戏文件夹时，设置页不再卡住、能照常切换；游戏内面板的预览不再消失。扫描挪到了后台线程
+- 扫描游戏库时，设置页能照常切换、顶栏能点，「游戏内面板」的预览不再消失：扫描挪到了后台线程
+- 穢翼のユースティア（秽翼的尤斯蒂娅）从回想退出后，阅读层正文不再变成字体名「ＭＳ 明朝」；回想打开时阅读层先让开
+- NScripter 游戏选「阅读窗口」时重新隐藏游戏原文
+- Artemis 的旧开关只对原本适用的游戏生效，不再影响其他 Artemis 游戏
 
-### 1.4.40（当前版本）
+### 1.4.40
 
 **游戏库和找游戏**
 
@@ -634,11 +637,14 @@ GPL-3.0-or-later，见 [LICENSE](LICENSE)；第三方组件按各自许可证，
 
 ### Recent updates
 
-**1.4.41 (upcoming hotfix)**
+**1.4.41 (current, hotfix)**
 
-- Scanning a very large game folder no longer freezes the Settings page, and the in-game panel previews no longer disappear. The scan now runs on a background thread
+- While the game library scans, Settings pages switch, the top bar responds and the in-game panel preview stays: the scan now runs on a background thread
+- Aiyoku no Eustia: the reader text no longer turns into the font name 「ＭＳ 明朝」 after the backlog, and the reader steps aside while the backlog is open
+- NScripter games hide the original text again in reader-window mode
+- The old Artemis switch applies only to the games it was meant for
 
-**1.4.40 (current)**
+**1.4.40**
 
 - **Game library**: works in the same series are grouped into a collection named after the series (from VNDB relations). Engine detection looks at the program, archive headers and script resources, so web shells and patches are no longer misread
 - **Getting games**: a new "External sites / NAS / cloud" entry (paste a URL, share link or NAS address; common download sites have ready-made buttons) and one download panel with progress, pause, resume and cancel. When a game has no Japanese data, its detail page says where to find it and offers "Fetch Japanese data automatically"; games not adapted yet say so
@@ -841,11 +847,14 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 最近の更新
 
-**1.4.41（近日公開・ホットフィックス）**
+**1.4.41（現在のバージョン・ホットフィックス）**
 
-- 大きなゲームフォルダーをスキャンしている間も設定画面が固まらず、ゲーム内パネルのプレビューも消えないように。スキャンをバックグラウンドのスレッドに移しました
+- ゲームライブラリのスキャン中も設定画面を切り替えられ、上部バーも反応し、ゲーム内パネルのプレビューも消えないように。スキャンをバックグラウンドのスレッドに移しました
+- 穢翼のユースティア：バックログを閉じた後に本文がフォント名「ＭＳ 明朝」になる問題を修正。バックログを開いている間は読書レイヤーがよけます
+- NScripter のゲームで「読書ウィンドウ」を選ぶと原文が再び隠れるように
+- Artemis の旧スイッチは本来の対象のゲームだけに効くように
 
-**1.4.40（現在のバージョン）**
+**1.4.40**
 
 - **ゲームライブラリ**：VNDB の関連から同じシリーズをまとめ、シリーズ名のコレクションに。エンジン判定はプログラム・アーカイブヘッダー・スクリプトを見るようになり、Web シェルやパッチを誤判定しません
 - **ゲームを手に入れる**：「外部サイト / NAS / クラウド」の入口（URL・共有リンク・NAS のアドレスを貼るだけ、よく使うダウンロードサイトはボタンで）と、進捗・一時停止・再開・キャンセルができる統一ダウンロードパネル。日本語データがないゲームは詳細ページに入手先と「日本語データを自動取得」ボタン。未対応のゲームはそう表示します
