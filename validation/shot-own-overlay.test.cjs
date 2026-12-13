@@ -24,9 +24,16 @@ test('saved pictures and automatic captures use the game window as their pixel s
  assert.match(blt,/src=GetDC\(hwnd\)/);
  assert.doesNotMatch(blt,/GetDC\(IntPtr\.Zero\)/);
  for(const [name,entry] of Object.entries({Screenshot:'Picture',ClientShot:'ScheduledBlt',SceneShot:'ScheduledBlt',SceneFrame:'ScheduledBlt',SceneProbe:'ScheduledBlt'})){
-  const body=audio.split(new RegExp('public static (?:string|bool) '+name+'\\('))[1].split(/\n (?:public )?static /)[0];
-  assert.ok(body.includes('GameCapture.'+entry+'(target,image)'),name);
+  /* every overload either takes the picture itself through the entry or hands over to another overload of the same name */
+  const bodies=audio.split(new RegExp('public static (?:string|bool) '+name+'\\(')).slice(1).map(s=>s.split(/\n (?:public )?static /)[0]);
+  assert.ok(bodies.some(b=>b.includes('GameCapture.'+entry+'(target,image)')),name);
+  for(const b of bodies)assert.ok(b.includes('GameCapture.'+entry+'(target,image)')||new RegExp('return '+name+'\\(').test(b),name+' overload');
  }
+ /* the RealLive menu-return frame group runs only the capture SceneProbe hands it (ScheduledBlt), never its own */
+ const schedule=read('native/CaptureSchedule.cs'),probeReturn=schedule.split('public bool ProbeReturn(Func<bool> capture){')[1].split(/\n public /)[0];
+ assert.match(probeReturn,/return Run\(Use\.Sentence,capture,group:group,/);
+ assert.doesNotMatch(probeReturn,/GameCapture\.|Into\(|ScreenBlt\(/);
+ assert.match(audio,/Func<bool> capture=\(\)=>GameCapture\.ScheduledBlt\(target,image\);\s+if\(!\(returnCheck\?schedule\.ProbeReturn\(capture\):schedule\.Run\(CaptureSchedule\.Use\.Hash,capture\)\)\)return "";/);
  assert.doesNotMatch(audio,/GameCapture\.(Into|ScreenInto)\(/,'GameAudio pictures never use a path that may read the screen');
  assert.ok(!fs.existsSync(path.join(root,'native/ReaderScreenshot.cs')),'the screen-copy Anki picture is gone');
  assert.doesNotMatch(bridge,/ReaderScreenshot|readerScreenshot/);
