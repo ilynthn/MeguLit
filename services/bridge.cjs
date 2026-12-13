@@ -644,6 +644,9 @@ async function dispatch(request,runtime=null) {
       case 'diagnostics_reveal':{const file=require('./diagnostics.cjs').ownPackage(root,request.path);require('../core/explorer.cjs').reveal(file,spawn);return {ok:true};}
       case 'diagnostics_build_all':return require('./diagnostics.cjs').buildAll(root,db,{version:String(request.version||'').slice(0,40),images:require('./feedback.cjs').images(request.images)}); /* E394 whole-app package from About */
       /* Tools page cache cleaner (services/tools-cache.cjs): a game, an update or the Anki install in flight keeps its caches */
+      /* 2026-12-14 引擎百科 (services/engine-wiki.cjs): the list, or the card of one game's engine label; links open only when the data holds them */
+      case 'engine_wiki':{const wiki=require('./engine-wiki.cjs');return typeof request.engine==='string'?wiki.forEngine(request.engine):wiki.list();}
+      case 'engine_wiki_open':return require('./engine-wiki.cjs').open(request.url);
       case 'tools_cache_scan':case 'tools_cache_clear':{const tc=require('./tools-cache.cjs'),busy=tc.busyState({gamePid:runtime?.reader?.gamePid});
         return request.action==='tools_cache_scan'?tc.scan(root,{busy}):tc.clear(root,{ids:request.ids,confirmed:request.confirmed===true,busy});}
       case 'logs_export_desktop':return require('./log-export.cjs').exportToDesktop(root,db,{problem:String(request.problem||''),version:String(request.version||'').slice(0,40)}); /* 提取日志: whole-app package on the desktop for the QQ group */
