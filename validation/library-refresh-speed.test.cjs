@@ -11,6 +11,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spa
 const GAMES=24;
 
 function service(root,signal,onProgress){
+ require('./helpers/test-service-root.cjs').quietAnki(root);
  const child=spawn(process.execPath,['--require',require.resolve('./helpers/slow-network.cjs'),require.resolve('../services/server.cjs')],{
   windowsHide:true,stdio:['pipe','pipe','inherit','ipc'],signal,env:{...process.env,MEGULIT_ROOT:root,MEGULIT_WORK:root}});
  const waits=new Map(),events=[],lookup=Promise.withResolvers();

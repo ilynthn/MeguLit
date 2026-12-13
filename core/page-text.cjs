@@ -30,7 +30,7 @@ class PageText {
      declares its text page (page.textPages true, `declared`) is one from its first line, whatever it has sent */
   get pages() { return this.declared === true || this.paging === true; }
   /* what part of `text` is new: { drop: reason } or { text } (the new part, original spacing kept) */
-  take(text, now = Date.now()) {
+  take(text, now = Date.now(), confirmedAdvance) {
     const raw = String(text || ''), k = key(raw);
     this.recent = this.recent.filter(r => now - r.at < RECENT_MS);
     if (!k || !this.recent.length) return { text: raw };
@@ -59,7 +59,8 @@ class PageText {
       if (newest && (k.length >= 6 || now - this.recent[lastPart].at < 650)) return this.ended = true, { drop: 'current line again' };
       /* one earlier line alone again: the current line is another one, and it was shown only a moment ago */
       /* (only the line just before: a game started again from the title shows its first lines again, and they are read) */
-      if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS) return { drop: 'earlier line drawn again' };
+      if (lastPart === this.recent.length - 2 && k.length >= 6 && now - this.recent[lastPart].at < REDRAW_MS &&
+          !confirmedAdvance?.()) return { drop: 'earlier line drawn again' };
       return { text: raw };
     }
     /* the page so far, then the new part: a page of at least one whole earlier line of some length */

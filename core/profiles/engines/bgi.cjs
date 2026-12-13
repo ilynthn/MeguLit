@@ -4,6 +4,13 @@
 module.exports={
  engine:'bgi',
  settings:{source:{scriptSemantics:true}},
+ // A growing quote can span several voice cues. Preserve authored breaks inside
+ // each translation, but don't add a page break between fragments of one line.
+ patchSeparator(text,source){
+  if(source?.bgiQuoteSpans!==true)return;
+  const {open}=require('../../translation-format.cjs').dialogueEdges(text.trim());
+  if(open==='「'||open==='『')return '';
+ },
  // Without glyph boxes, only a page made of distinct, already displayed
  // sentences is evidence. A single line drawn twice is common during play.
  backlogPage(dialogue,side,recent,glued,minLength){
