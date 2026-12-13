@@ -52,6 +52,11 @@ public sealed class GameSceneProbe : IDisposable {
  public void Reset(){ReferenceAspect=0;last=null;baseline=null;lastBox=null;baseBox=null;changed=returned=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Line(){baseline=null;baseBox=null;changed=returned=seen=0;hidden=boxHidden=false;inputAt=DateTime.MinValue;candidateAt=DateTime.MinValue;boxAt=DateTime.MinValue;}
  public void Input(){Input(DateTime.UtcNow);}
+ // The first observation of a line can still show the previous animation.
+ // Reuse a settled probe only until the next input freezes the comparison.
+ public void SettledFrame(Bitmap image){
+  if(!hidden&&baseline==null)Step(image,DateTime.UtcNow);
+ }
  public void Input(DateTime at){
   if(hidden||baseline!=null||last==null)return;
   baseView=lastView;baseClient=lastClient;

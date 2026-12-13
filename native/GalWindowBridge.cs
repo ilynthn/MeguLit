@@ -746,7 +746,15 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             MediaWork(delegate{string jpeg="",hash="";double score=0;try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))jpeg=GameAudio.SceneFrame(target,rect.Right,rect.Bottom,out score,out hash);}catch{}
                 try{Emit(new{type="sceneFrame",id=id,jpeg=jpeg,score=score,topHash=hash});}catch{}});}
         else if(type=="sceneProbe"){string id=Str(d,"id");IntPtr target=Target;
-            MediaWork(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom);}catch{}
+            Action<System.Drawing.Bitmap> sampled=null;
+            if(SceneBackEnabled&&Bool(d,"settled")&&Schedule!=null){
+                var owner=Schedule;int epoch=owner.Epoch;
+                sampled=image=>{lock(Scene){
+                    if(SceneBackEnabled&&Target==target&&Schedule==owner&&epoch==owner.Epoch&&!owner.Paused&&!owner.ChoicesVisible)
+                        Scene.SettledFrame(image);
+                }};
+            }
+            MediaWork(delegate{string hash="";try{Rect rect;if(target!=IntPtr.Zero&&GetClientRect(target,out rect))hash=GameAudio.SceneProbe(target,rect.Right,rect.Bottom,sampled);}catch{}
                 try{Emit(new{type="sceneProbe",id=id,topHash=hash});}catch{}});}
         else if(type=="mediaClip"){string id=Str(d,"id");long from=(long)Num(d,"from",0),to=(long)Num(d,"to",0);bool shot=Bool(d,"screenshot");IntPtr target=Target;
             MediaWork(delegate{string wav="",jpeg="";bool voiced=false;try{var voice=GameAudio.Voice(Audio.Range(from,to));if(voice!=null){voiced=true;wav=Convert.ToBase64String(GameAudio.Wav(voice));}

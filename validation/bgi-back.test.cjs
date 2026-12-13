@@ -116,6 +116,19 @@ function closingQuote(){
  return {...s,stable,probes,report:elapsed=>{now=1000+elapsed;s.emit(threads);}};
 }
 
+test('only the settled quote probe shares its one frame with the native scene comparison',async()=>{
+ for(const [s,settled] of [[session(),false],[closingQuote(),true]]){
+  s.gal.sceneProbe=GalNative.prototype.sceneProbe;
+  s.line();s.report?.(1154);s.report?.(3161);
+  const requests=s.sent.filter(m=>m.type==='sceneProbe');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].settled,settled?true:undefined);
+  s.gal.mediaPending.get('p'+requests[0].id)({topHash:page});
+  await settle();
+  clearTimeout(s.gal.artScanTimer);
+ }
+});
+
 test('a closing BGI quotation gets one settled reference instead of the transition frame',async()=>{
  const {line,report,open,emit,events,probes,stable,gal}=closingQuote();
  line();report(80);report(1154);report(3161);await settle();

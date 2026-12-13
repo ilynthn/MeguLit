@@ -24,7 +24,7 @@ module.exports={
    const accept=observe.probe();
    if(!accept)return;
    line.asked=true;
-   gal.sceneProbe().then(frame=>{if(frame?.topHash)accept(frame.topHash);}).catch(()=>{});
+   gal.sceneProbe(line.probeAt!==undefined).then(frame=>{if(frame?.topHash)accept(frame.topHash);}).catch(()=>{});
   }
   observe.line=(hasPicture,settle)=>{
    if(hasPicture||!line||line.hash||line.asked||line.probeAt!==undefined||gal.visualPaused)return;

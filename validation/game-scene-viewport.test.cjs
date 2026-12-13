@@ -37,6 +37,6 @@ test('the same scene returns across pillarbox and letterbox changes, never on th
    {windowsHide:true});
   const run=enabled=>execFileSync(exe,[String(captures(enabled,[1280,960])[0].sceneAspect||0)],
    {windowsHide:true,encoding:'utf8',timeout:15000}).trim();
-  assert.equal(run(false),'hidden hidden hidden hidden');
-  assert.equal(run(true),'restored restored restored hidden');
+  assert.equal(run(false),'hidden hidden hidden hidden hidden');
+  assert.equal(run(true),'restored restored restored hidden restored');
  });

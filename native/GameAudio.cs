@@ -158,8 +158,15 @@ public sealed class GameAudio:IDisposable{
    using(var m=new MemoryStream()){small.Save(m,codec,ps);return Convert.ToBase64String(m.ToArray());}}}
  public static string SceneFrame(IntPtr target,int width,int height,out double score,out string topHash){score=0;topHash="";if(target==IntPtr.Zero||width<64||height<64)return "";
   using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Sentence,()=>GameCapture.ScheduledBlt(target,image)))return "";return SceneFrameOf(image,out score,out topHash);}}
- public static string SceneProbe(IntPtr target,int width,int height){if(target==IntPtr.Zero||width<64||height<64)return "";
-  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Hash,()=>GameCapture.ScheduledBlt(target,image)))return "";return TopHashOf(image);}}
+ public static string SceneProbe(IntPtr target,int width,int height,Action<Bitmap> sampled){if(target==IntPtr.Zero||width<64||height<64)return "";
+  using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){
+   if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Hash,()=>GameCapture.ScheduledBlt(target,image)))return "";
+   string hash=TopHashOf(image);
+   if(hash!=""&&sampled!=null)sampled(image);
+   return hash;
+  }
+ }
+ public static string SceneProbe(IntPtr target,int width,int height){return SceneProbe(target,width,height,null);}
  static int Distance(string a,string b){if(a.Length!=16||b.Length!=16)return 64;ulong x=Convert.ToUInt64(a,16)^Convert.ToUInt64(b,16);int n=0;while(x!=0){n+=(int)(x&1);x>>=1;}return n;}
  /* --scene-frame-self-test, offline (no window): a drawn scene and the same scene with a dialogue box over its bottom
     third give the same top hash; another scene does not; a flat (fade) frame gives no hash and no JPEG; the JPEG is
