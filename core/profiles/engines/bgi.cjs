@@ -48,13 +48,20 @@ module.exports={
     if(hamming(s.hash,hash)<=MATCH&&hamming(s.log,hash)>MATCH){
      s.hash=hash;h.pastScreen=null;
      h.trace('game screen of past lines left: dialogue scene restored');
+     // The native scene probe can hide this same log independently.
+     // Release its hide only after the original scene has been verified.
+     if(gal.visualFlags?.dialogScene)h.emit({type:'dialogScene',visible:true,box:false,reason:'backlog return'});
      h.emit({type:'hookDialog',engine:'pastlines',visible:true});
     }
    }catch{}finally{s.busy=false;}
   }
   function observe(m){
    if(gal.visualSkip||h.skipKey||h.skipBurst?.held||h.calibrating||h.dialogueHook!=='EmbedBGI'||m.hookActive===false||
-      m.hookRecovering||m.hookChoices?.items?.length||m.type==='dialogScene'){line=null;return;}
+      m.hookRecovering||m.hookChoices?.items?.length){line=null;return;}
+   if(m.type==='dialogScene'){
+    if(m.box||!line?.screen||!valid(line))line=null;
+    return;
+   }
    if(m.type==='hookDialog'&&(m.engine!=='pastlines'||m.visible!==false)){
     // A player can read the log again without advancing the sentence.
     line=m.engine==='pastlines'&&m.visible===true&&!h.pastScreen&&line?.screen&&line.hash?
