@@ -6,9 +6,13 @@ const {zip}=require('./helpers/engine-fixtures.cjs');
 const reader=require('../services/original-engines/lightvn.cjs');
 const {isBody,scriptFields,ScriptLineSync}=require('../core/script-line-sync.cjs');
 
-function game(t,lines,extra={},flagged=[]){
+function folder(t){
  const dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||os.tmpdir(),'lightvn-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ return dir;
+}
+function game(t,lines,extra={},flagged=[]){
+ const dir=folder(t);
  const file=path.join(dir,'game.vndat'),story='Scripts/chapter/day.txt';
  const bytes=zip({[story]:lines.join('\r\n'),...extra},{flagged});
  fs.writeFileSync(file,bytes);
@@ -26,10 +30,8 @@ function read(t,lines,extra,flagged){
 }
 const macros={'Scripts/system/macros.txt':'マクロ "~【(.*)】" "~スクリプト system/textbox.txt name $1"'};
 
-test('Light.vn Simple discovers a loose story and its referenced table, preserving waits and append boundaries',t=>{
- const sc=require('../services/original-engines/scenes.cjs'),registry=require('../services/original-engines/registry.cjs');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lightvn-simple-'));
- t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+function simple(t){
+ const dir=folder(t);
  function put(file,data){
   const target=path.join(dir,file);
   fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -38,6 +40,12 @@ test('Light.vn Simple discovers a loose story and its referenced table, preservi
  const start='Scripts/start0.txt',project='_export/app_html5/project.json';
  const metadata={engineDir:'./data_vn/_frameworks/cocos2d-html5',jsList:['./data_vn/_src/CmdHandlerText.js','./data_vn/_src/CmdHandlerScript.js']};
  put(project,JSON.stringify(metadata));
+ return {dir,put,start,project,metadata};
+}
+
+test('Light.vn Simple discovers a loose story and its referenced table, preserving waits and append boundaries',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),registry=require('../services/original-engines/registry.cjs');
+ const {dir,put,start,project,metadata}=simple(t);
  put(start,['栞 first','文字窓 msg 30 300 80 500 150 face.ttf 22','使用文字窓 msg',
   '"夜だ。','.星が出た。\\w','~文字色 255 255 255','-"光る。\\w','~台詞情報種類 jap','台詞情報新文章 lines.csv next'].join('\n'));
  put('Scripts/lines.csv','unique_id,jap\nnext,行こう。\nother,選ばれない。');
@@ -64,6 +72,81 @@ test('Light.vn Simple discovers a loose story and its referenced table, preservi
  put('book.vndat',zip({[start]:'"読めない。'},{flagged:[start]}));
  assert.equal(sc.readable('lightvn',dir),false);
  assert.equal(reader.unsupported(dir),'LIGHTVN_ENCRYPTED_SCRIPT');
+});
+
+test('Light.vn packaged and loose scripts expose the same waits, append, speaker and selected CSV rows',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),{dir,put,start}=simple(t);
+ const files={...macros,[start]:['script system/macros.txt','~【春】','"夜だ。','.星が見える。\\w',
+  '-"続き。\\w','~textTableColumn jap','textTableLine lines.csv hello','"またね。'].join('\n'),
+  'Scripts/lines.csv':'unique_id,jap\nbye,違う。\nhello,おはよう。'};
+ for(const [file,source] of Object.entries(files))put(file,source);
+ const lines=['夜だ。\n星が見える。','続き。','おはよう。','またね。'];
+ for(const packed of [false,true]){
+  if(packed)put('book.vndat',zip(files));
+  const [scene]=sc.read('lightvn',dir);
+  assert.deepEqual(scene.lines,lines);
+  assert.equal(scene.who[0],'春');
+  assert.deepEqual(reader.semanticScenes(dir)[0].records.filter(isBody).map(r=>r.text),lines);
+ }
+ assert.deepEqual(reader.parse(Buffer.from(files[start])).lines,[lines[0],lines[1],lines[3]]);
+});
+
+test('Light.vn keeps known text around a variable without inventing its value',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),{dir,put,start}=simple(t);
+ put(start,'"今日は{{hero}}と歩こう。\\w\n"{{unknown}}\\w\n"また明日。');
+ assert.deepEqual(sc.read('lightvn',dir)[0].lines,['今日はと歩こう。','また明日。']);
+ const models=reader.semanticScenes(dir);
+ assert.deepEqual(models[0].records[0].refs,[{ref:'hero',start:3,end:3}]);
+ assert.equal(new ScriptLineSync(models).find('今日は春と歩こう。').row.text,'今日は春と歩こう。');
+});
+
+test('Light.vn replacement bytes alone never inherit a table from the running game',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),{dir,put,start}=simple(t);
+ const commands='\n~textTableColumn jap\ntextTableLine lines.csv 0';
+ put(start,'"はじめ。'+commands);
+ put('Scripts/lines.csv','jap\n古い台詞。');
+ const overlay=new Map([[start.toLowerCase(),Buffer.from('"开场。'+commands)]]);
+ assert.deepEqual(sc.read('lightvn',dir,overlay)[0].lines,['开场。']);
+});
+
+test('Light.vn imports a table-only patch by scenario command and unique_id, including a packed patch',t=>{
+ const {buildPatch}=require('../services/original-text.cjs');
+ const name='Scripts/story/lines.csv',commands=['"おはよう。','~textTableColumn jap','textTableLine story/lines.csv two','"またね。'];
+ const {dir,story}=game(t,commands,{[name]:'unique_id,jap\none,ひとつ。\ntwo,ふたつ。'});
+ const patch=folder(t),csv='unique_id,jap\ntwo,第二句。\none,第一句。';
+ const apply=()=>buildPatch({runtime:{engine:'lightvn',file:dir}},patch);
+ fs.mkdirSync(path.dirname(path.join(patch,name)),{recursive:true});
+ fs.writeFileSync(path.join(patch,name),csv);
+ const loose=apply();
+ assert.deepEqual(loose.script.lines,['おはよう。','第二句。','またね。']);
+ assert.equal(loose.sections[0].keyed,true);
+ const file=path.join(patch,'update.vndat');
+ const replacement=['"早安。',...commands.slice(1,3),'"再见。'].join('\n');
+ fs.writeFileSync(file,zip({[story]:replacement,[name]:csv.replace('第二句','另一句')}));
+ const packed=apply();
+ assert.deepEqual(packed.script.lines,['早安。','另一句。','再见。']);
+ assert.equal(packed.sections[0].keyed,false);
+ fs.writeFileSync(file,zip({[story]:replacement,[name]:csv},{flagged:[name]}));
+ assert.throws(apply,/PATCH_SCRIPT_NOT_FOUND/);
+ fs.writeFileSync(file,zip({[story]:replacement.replace('two','one'),[name]:csv}));
+ assert.throws(apply,/PATCH_SCRIPT_NOT_FOUND/);
+});
+
+test('Light.vn reports over-budget entries and still reads other scripts in either layout',t=>{
+ const sc=require('../services/original-engines/scenes.cjs'),{dir,put,start}=simple(t);
+ const large=Buffer.alloc((4<<20)+1),files={[start]:'"まだ読める。','Scripts/aaa.csv':large,'Scripts/bbb.txt':large};
+ for(const [file,source] of Object.entries(files))put(file,source);
+ for(const packed of [false,true]){
+  if(packed)put('book.vndat',zip(files));
+  assert.deepEqual(sc.read('lightvn',dir).flatMap(s=>s.lines),['まだ読める。']);
+  assert.deepEqual(reader.semanticScenes(dir).map(s=>s.records[0].text),['まだ読める。']);
+  assert.equal(reader.unsupported(dir),'LIGHTVN_SCRIPT_BUDGET');
+ }
+ put('book.vndat',zip({[start]:large}));
+ assert.equal(sc.readable('lightvn',dir),false);
+ assert.equal(sc.unsupportedReason(dir)?.code,'LIGHTVN_SCRIPT_BUDGET');
+ put('book.vndat',zip({[start]:'textTableColumn jap\ntextTableLine huge.csv 0','Scripts/huge.csv':'jap\n'+','.repeat(500001)}));
+ assert.equal(sc.unsupportedReason(dir)?.code,'LIGHTVN_SCRIPT_BUDGET');
 });
 
 test('Light.vn uses an activated textbox, bound name macro, UTF-16 ruby, inline effects and statement order',t=>{

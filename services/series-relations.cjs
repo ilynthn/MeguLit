@@ -97,16 +97,47 @@ function workName(entries, editionTitle = value => clean(value)) {
   return editionTitle((plain || entries[0])?.row.title) || '';
 }
 
-function libraryGames(db, root) {
+/* what a game's work is judged from (game-detail.cjs workIdentity keys its answers the same way) */
+const workKey = row => JSON.stringify([row.executable, row.title, row.original || '']);
+/* known: work ids judged beforehand (workIds below); a row changed since then is judged again here */
+function libraryGames(db, root, known = null) {
   const workId = require('./game-metadata.cjs').workId;
   const rows = db.prepare('SELECT * FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all();
   // Share parent-folder and hash-file stats only for this synchronous pass.
   return require('../core/request-cache.cjs').within(() => rows.map(row => {
-    const o = parse(row);
+    const o = parse(row), kept = known?.get(row.id);
     let vid = '';
-    try { vid = workId(root, row, o) || ''; } catch {}
+    if (kept && kept.key === workKey(row)) vid = kept.vid;
+    else try { vid = workId(root, row, o) || ''; } catch {}
     return { row, o, vid };
   }));
+}
+/* 2026-12-13 (CI #2244: reader_status took 2.1 s as a 576-game scan finished) every game's work is judged on the disk (Seed
+   profiles, steam_appid.txt, the program's own stats), and autoGroup did it for the whole library in one synchronous pass, after
+   each scan and after each game's VNDB details: page requests waited behind it. The same judgement, a slice of games at a time,
+   the service free between slices; group() then uses these and judges only rows that changed since. A change made only on the
+   disk while the slices run (a steam_appid.txt, a Seed profile update) leaves the row and its key as they were, so that game keeps
+   the work judged before it; the next autoGroup judges it again and puts it right. Equal to the single pass otherwise:
+   validation/series-sliced-works.test.cjs. */
+async function workIds(db, root, { slice = 12 } = {}) {
+  const { setImmediate: nextTurn } = require('node:timers/promises');
+  const workId = require('./game-metadata.cjs').workId;
+  const rows = db.prepare('SELECT * FROM games WHERE removed_at IS NULL AND hidden_at IS NULL').all();
+  const known = new Map();
+  let i = 0;
+  while (i < rows.length) {
+    const deadline = performance.now() + slice;
+    require('../core/request-cache.cjs').within(() => {
+      do {
+        const row = rows[i++];
+        let vid = '';
+        try { vid = workId(root, row, parse(row)) || ''; } catch {}
+        known.set(row.id, { key: workKey(row), vid });
+      } while (i < rows.length && performance.now() < deadline);
+    });
+    if (i < rows.length) await nextTurn();
+  }
+  return known;
 }
 function workRows(db, ids) {
   const out = new Map();
@@ -122,8 +153,8 @@ function partBase(title) {
 }
 
 /* [{key, works:[[game entries of one work]...]}] for every series of two or more works in the library */
-function plan(db, root) {
-  const games = libraryGames(db, root);
+function plan(db, root, known = null) {
+  const games = libraryGames(db, root, known);
   const byWork = new Map();
   for (const g of games) { const key = g.vid || 'game:' + g.row.id; if (!byWork.has(key)) byWork.set(key, []); byWork.get(key).push(g); }
   const meta = workRows(db, [...byWork.keys()].filter(key => /^v\d+$/.test(key)));
@@ -177,13 +208,13 @@ function nameFor(works) {
 }
 
 /* run inside series.cjs autoGroup's transaction */
-function group(db, root) {
+function group(db, root, known = null) {
   let assigned = 0;
   const member = db.prepare('SELECT m.*,s.source series_source,s.recognition_key series_key FROM series_memberships m JOIN series s ON s.id=m.series_id WHERE m.game_id=?');
   const blocked = id => !!db.prepare('SELECT blocked FROM series_overrides WHERE game_id=?').get(id)?.blocked;
   const ignored = (id, key) => !!db.prepare('SELECT 1 FROM series_ignored WHERE game_id=? AND series_key=?').get(id, key);
   const versionsOnly = m => m && m.series_source === 'automatic' && String(m.series_key || '').startsWith('work:');
-  for (const series of plan(db, root)) {
+  for (const series of plan(db, root, known)) {
     const entries = series.works.flatMap(work => work.games.map(g => ({ ...g, work, m: member.get(g.row.id) })));
     /* where the series already lives: the 合集 (other than a versions-of-one-work one) holding most of its works */
     const homes = new Map();
@@ -244,4 +275,4 @@ function rename(db, root) {
   }
 }
 
-module.exports = { group, plan, seriesName, workName, stemOf, LINKS };
+module.exports = { group, plan, workIds, seriesName, workName, stemOf, LINKS };

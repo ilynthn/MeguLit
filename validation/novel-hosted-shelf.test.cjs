@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const test = require('node:test');
 const { listenWeb, startEdge } = require('./library-views-perf.cjs');
-const { waitForReader } = require('./helpers/novel-reader-test.cjs');
+const { openReaderFixture, waitForReader } = require('./helpers/novel-reader-test.cjs');
 const { openStore } = require('../services/store.cjs');
 const { dispatch } = require('../services/novel/index.cjs');
 
@@ -19,7 +19,9 @@ const js = [
   'window.dropPaths = paths => callbacks.get(listeners.get("tauri://drag-drop"))({payload:{paths}});',
   'window.__TAURI_INTERNALS__ = {transformCallback(fn){const id=callbacks.size+1;callbacks.set(id,fn);return id}};',
   'async function invoke(cmd,args){if(cmd.endsWith("|listen")){listeners.set(args.event,args.handler);return args.handler}return []}',
-  'async function api(action,params){const r=await fetch("/api",{method:"POST",body:JSON.stringify({action,...params})});const v=await r.json();if(v.error)throw Error(v.error);return v.data}',
+  /* the page's requests that have been answered, for the test to wait on (window.answered("novel_shelf")) */
+  'const done=new Set();window.answered=action=>done.has(action)||new Promise(resolve=>addEventListener("fixture-answered",function on(e){if(e.detail===action){removeEventListener("fixture-answered",on);resolve(true)}}));',
+  'async function api(action,params){const r=await fetch("/api",{method:"POST",body:JSON.stringify({action,...params})});const v=await r.json();done.add(action);dispatchEvent(new CustomEvent("fixture-answered",{detail:action}));if(v.error)throw Error(v.error);return v.data}',
   'await mountNovel(document.querySelector("#main"),{api,invoke,esc:s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll(String.fromCharCode(34),"&quot;"),locale:"en",toast:()=>{},isCurrent:()=>true});'
 ].join('\n');
 
@@ -91,7 +93,12 @@ test('shelf accepts a dropped directory, offers a private library beside local m
     }
   });
   await listenWeb(server); browser = await startEdge(path.join(dir, 'edge'));
-  await browser.send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port });
+  /* CI 2026-12-13 (#2237): the shelf has to be drawn within waitForReader's 5 s of the navigation, which also held loading
+     novel-page.js and its imports and the shelf's first read; on a busy runner it was not, "Reader did not reach
+     [data-nv-go-local]". The test now waits for the page itself: the fixture module, which awaits mountNovel, and the answer to
+     the shelf's read; the empty shelf is drawn when that answer comes. */
+  await openReaderFixture(browser, 'http://127.0.0.1:' + server.address().port, '/fixture.mjs');
+  await browser.evaluate('window.answered("novel_shelf")');
   await waitForReader(browser, '!!document.querySelector("[data-nv-go-local]")');
   await browser.evaluate('window.dropPaths(' + JSON.stringify([folder]) + ')');
   await waitForReader(browser, '!!document.querySelector("[data-nv-book]")');

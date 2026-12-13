@@ -56,9 +56,9 @@ function start(root,{runtime=null,fetcher=fetch,install=runInstaller,china=inChi
  if(job)return status();
  state={phase:'downloading',received:0,total:PACKAGE.size,error:''};
  job=(async()=>{try{
-   if(!find()){const file=await download(root,fetcher);state.phase='installing';await install(root,file);}
+   if(!await find()){const file=await download(root,fetcher);state.phase='installing';await install(root,file);}
    state.phase='connecting';
-   if(!find())throw Error('ANKI_EXECUTABLE_MISSING');
+   if(!await find())throw Error('ANKI_EXECUTABLE_MISSING');
    const runner=runtime?.ankiProcess?.();
    if(typeof runner?.online==='function'&&await runner.online()){log(root,'already online');state.phase='done';log(root,'done');return;}
    try{

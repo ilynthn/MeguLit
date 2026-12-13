@@ -41,10 +41,15 @@ let live=null;
 export function cleanShowcase(value){const v=value&&typeof value==='object'?value:{},ids=list=>Array.isArray(list)?[...new Set(list.filter(x=>typeof x==='string'&&x.length<200))].slice(0,
  500):[];return {mode:v.mode==='pick'?'pick':'auto',order:ids(v.order),pinned:ids(v.pinned),hidden:ids(v.hidden)};}
 
-export function showcaseGames(games,setting){const sc=cleanShowcase(setting),available=games.filter(g=>g.available!==false&&!sc.hidden.includes(g.id)),by=id=>available.find(g=>g.id===id),
+/* 2026-12-13 (user: 右下角多放点游戏啊) the strip holds as many covers as fit its width at full size, up to RAIL_MAX (12; a hand picked by hand stays at most HAND_MAX); the rest are hidden, never shrunk or wrapped */
+export function railCount(width,basis,gap,max){if(!(width>0)||!(basis>0))return 1;return Math.max(1,Math.min(max,Math.floor((width+gap)/(basis+gap))));}
+function fitRail(rail){const track=rail?.firstElementChild,chips=track?[...track.querySelectorAll('.tv-chip')]:[];if(!chips.length)return;const cs=getComputedStyle(track),n=railCount(track.clientWidth,
+ parseFloat(getComputedStyle(chips[0]).flexBasis)||chips[0].offsetWidth,parseFloat(cs.columnGap)||0,chips.length);chips.forEach((b,i)=>{b.hidden=i>=n;});}
+export const RAIL_MAX=12;
+export function showcaseGames(games,setting,max=HAND_MAX){const sc=cleanShowcase(setting),available=games.filter(g=>g.available!==false&&!sc.hidden.includes(g.id)),by=id=>available.find(g=>g.id===id),
  when=g=>g.lastLaunchedAt||g.lastPlayedAt||0,recent=[...available].sort((a,b)=>when(b)-when(a)),pinned=sc.pinned.map(by).filter(Boolean);
  if(sc.mode==='pick'){const picked=sc.order.map(by).filter(Boolean);if(picked.length)return [...pinned,...picked.filter(g=>!pinned.includes(g))].slice(0,HAND_MAX);}
- return [...pinned,...recent.filter(g=>!pinned.includes(g))].slice(0,HAND_MAX);}
+ return [...pinned,...recent.filter(g=>!pinned.includes(g))].slice(0,max);}
 
 function palette(game){if(palettes.has(game.id))return Promise.resolve(palettes.get(game.id));const fallback=['#d05b34','#edb56e','#3b4a8c'];if(!game.cover)return Promise.resolve(fallback);
  return new Promise(done=>{const img=new Image();img.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d',{willReadFrequently:true});
@@ -316,7 +321,7 @@ export function homeTVSignature(model){return JSON.stringify([model.games.map(g=
 export function renderHomeTV(main,ctx){
  stopHomeTV();
  const {model,api,locale,esc,icon,number,duration,relativeTime,navigate,onLaunch,onDetail,onAdd,greeting,savePreferences,toast}=ctx,w=copy[locale]||copy.zh;
- let shownLines=[],setting=cleanShowcase(model.preferences.homeShowcase),list=showcaseGames(model.games,setting),cur=0,token=0,shown=null;/* 2026-12-05 (user: 双击抽卡为什么只会出现手牌里有的 不是应该从游戏库抽吗) the draw takes from the whole library, moved or deleted games included; games hidden in the library or from the home showcase stay out */const drawPool=()=>model.games.filter(g=>!g.hidden&&!setting.hidden.includes(g.id));let pool=drawPool();const
+ let shownLines=[],setting=cleanShowcase(model.preferences.homeShowcase),list=showcaseGames(model.games,setting,RAIL_MAX),cur=0,token=0,shown=null;/* 2026-12-05 (user: 双击抽卡为什么只会出现手牌里有的 不是应该从游戏库抽吗) the draw takes from the whole library, moved or deleted games included; games hidden in the library or from the home showcase stay out */const drawPool=()=>model.games.filter(g=>!g.hidden&&!setting.hidden.includes(g.id));let pool=drawPool();const
   randomGame=()=>{const rest=pool.filter(g=>g!==shown);return rest[Math.floor(Math.random()*rest.length)]||pool[0];};
  const date=new Date().toLocaleDateString({zh:'zh-CN',ja:'ja-JP',en:'en-US'}[locale],{month:'long',day:'numeric',weekday:'long'});
  const mins=s=>{const m=Math.floor((s||0)/60);return m>=60?`${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`:`${m}m`;};
@@ -393,12 +398,12 @@ export function renderHomeTV(main,ctx){
  /* 2026-11-15 (user: 当前卡要在牌的正中间，两边都有牌) the strip is the library three times in a row and the current card is the one in the middle copy, so cards stand on both sides of it whichever game is current; the track element stays, so the strip slides from where it was */
  function rail(){const r=$('.tv-rail');let track=r.firstElementChild;if(!track){track=document.createElement('div');track.className='tv-rail-in';r.append(track);}
   /* 2026-11-15 (user: 我不是要固定第四张 别让他动 … 最多10张) the strip never moves: the 10 most recent games, one copy, no sliding; picking only highlights the card in place while the cover, title, lines and figures above dissolve */
-  const shownList=list.slice(0,10),key=shownList.map(g=>g.id).join('|')+'|'+setting.pinned.join(',');
+  const shownList=list.slice(0,RAIL_MAX),key=shownList.map(g=>g.id).join('|')+'|'+setting.pinned.join(',');
   if(track.dataset.key!==key){track.dataset.key=key;const chip=(g,i)=>`<button class="tv-chip" data-i="${i}" title="${esc(g.title)}" aria-label="${esc(g.title)}" style="--dur:${DUR}ms">${g.cover?`<img src="${esc(g.cover)}" alt="">`:''}${setting.pinned.includes(g.id)?'<span class="pin"></span>':''}<span class="bar"></span></button>`;
    track.innerHTML=shownList.map(chip).join('');
    track.querySelectorAll('.tv-chip').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.i;if(list[i]&&list[i]!==shown)paint(i,true,'fade');}));}
-  track.querySelectorAll('.tv-chip').forEach((b,i)=>b.classList.toggle('on',list[i]===shown));}
- function commit(){model.preferences.homeShowcase=setting;savePreferences({homeShowcase:setting});const id=shown?.id;list=showcaseGames(model.games,setting);pool=drawPool();
+  track.querySelectorAll('.tv-chip').forEach((b,i)=>b.classList.toggle('on',list[i]===shown));fitRail(r);}
+ function commit(){model.preferences.homeShowcase=setting;savePreferences({homeShowcase:setting});const id=shown?.id;list=showcaseGames(model.games,setting,RAIL_MAX);pool=drawPool();
   paint(Math.max(0,list.findIndex(g=>g.id===id)),false);}
  /* 2026-11-13 (user: "不要全部作品 … 把＋卡移到最右边 不要是卡牌了 鼠标放上去再出来") the hand editor is a tab docked on the right edge that slides out
     on hover and tucks back; it opens a window where the library's games are ticked into or out of the hand (home-picker.js) */
@@ -433,7 +438,7 @@ export function renderHomeTV(main,ctx){
  /* 2026-11-13 (user) every layer has its own depth: the far headline picture drifts against the pointer, near ones (cards, figures, rail, bottom bar) lead it */
  {const L=(sel,z)=>{const el=$(sel);return el?{el,z}:null;};live.depth=createDepth(root,{canvas,planes,layers:[L('.tv-left',7),L('.tv-figs',8),
   L('.tv-rail',24),L('.tv-dialog',5),L('.tv-title',9),L('.tv-marks',3),L('.tv-cshadow',-22)].filter(Boolean)});}
- const onResize=()=>{if(live&&live.root===root){fitLeft(root);}else removeEventListener('resize',onResize);};addEventListener('resize',onResize);
+ const onResize=()=>{if(live&&live.root===root){fitLeft(root);fitRail($('.tv-rail'));}else removeEventListener('resize',onResize);};addEventListener('resize',onResize);
  live.cardTilts=[...root.querySelectorAll('.tv-cover,.tv-heat-card')].map(el=>cardify(el,{spin:el.classList.contains('tv-cover')}));
  const coverEl=$('.tv-cover');let clickTimer=0,pressAt=0,pressXY=[0,0];coverEl.setAttribute('aria-label',w.coverHint);const pop=document.createElement('div');pop.className='tv-pop';
   pop.innerHTML=`<div class="tv-pop-head"><strong lang="ja"></strong><p class="tv-pop-when"><b></b><span></span></p></div><p><i class="m1"></i><b>${w.tipClick}</b><span>${w.tipDetail}</span></p><p><i class="m2"></i><b>${w.tipDbl}</b><span>${w.tipDraw}</span></p>`;popHead(pop.querySelector('.tv-pop-head'),coverEl,w);root.appendChild(pop);
