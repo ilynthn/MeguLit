@@ -158,9 +158,12 @@ public sealed class GameAudio:IDisposable{
    using(var m=new MemoryStream()){small.Save(m,codec,ps);return Convert.ToBase64String(m.ToArray());}}}
  public static string SceneFrame(IntPtr target,int width,int height,out double score,out string topHash){score=0;topHash="";if(target==IntPtr.Zero||width<64||height<64)return "";
   using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Sentence,()=>GameCapture.ScheduledBlt(target,image)))return "";return SceneFrameOf(image,out score,out topHash);}}
- public static string SceneProbe(IntPtr target,int width,int height,Action<Bitmap> sampled){if(target==IntPtr.Zero||width<64||height<64)return "";
+ public static string SceneProbe(IntPtr target,int width,int height,Action<Bitmap> sampled){return SceneProbe(target,width,height,sampled,false);}
+ public static string SceneProbe(IntPtr target,int width,int height,Action<Bitmap> sampled,bool returnCheck){if(target==IntPtr.Zero||width<64||height<64)return "";
   using(var image=new Bitmap(width,height,PixelFormat.Format32bppRgb)){
-   if(!CaptureSchedule.For(target).Run(CaptureSchedule.Use.Hash,()=>GameCapture.ScheduledBlt(target,image)))return "";
+   var schedule=CaptureSchedule.For(target);
+   Func<bool> capture=()=>GameCapture.ScheduledBlt(target,image);
+   if(!(returnCheck?schedule.ProbeReturn(capture):schedule.Run(CaptureSchedule.Use.Hash,capture)))return "";
    string hash=TopHashOf(image);
    if(hash!=""&&sampled!=null)sampled(image);
    return hash;

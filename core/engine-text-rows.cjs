@@ -95,4 +95,18 @@ function reset(h){
  for(const id of S.placed)h.glyphExtra({type:'hookGlyphExtra',state:'gone',id});
  h.engineTextRows=null;
 }
-module.exports={receive,reset,parse,boxes,canvasReader,MAX};
+/* A menu can remove an explicitly hidden name before a cached frame returns.
+   Keep the row in this owner. A later native name always takes precedence. */
+function rememberName(h,engine){
+ const s=h.engineTextRows;
+ if(!s)return;
+ const names=[...s.rows].filter(([key,t])=>t.engine===engine&&t.role==='name'&&s.placed.has(s.ids.get(key)));
+ if(names.length!==1)return;
+ const [key,t]=names[0];
+ return ()=>{
+  if(h.engineTextRows!==s||s.rows.size)return;
+  s.rows.set(key,t);publish(h,s,key);
+  return ()=>{if(h.engineTextRows===s&&s.rows.get(key)===t)drop(h,s,key);};
+ };
+}
+module.exports={receive,reset,parse,boxes,canvasReader,rememberName,MAX};

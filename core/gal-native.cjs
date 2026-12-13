@@ -246,8 +246,9 @@ class GalNative {
   /* one lossless BGRA frame of the game window: {width,height,data} or null (placement locating, core/glyph-locate-host.cjs) */
   rawFrame(scriptRowConfirm){const dir=require('node:path').join(this.layout.cache||require('node:os').tmpdir(),'glyph-locate');try{fs.mkdirSync(dir,{recursive:true});}catch{}const file=require('node:path').join(dir,process.pid+'-'+((this.rawSerial=(this.rawSerial||0)+1)%4)+'.megulit-frame');const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete('r'+id);resolve(null);},5000);timer.unref?.();map.set('r'+id,m=>{clearTimeout(timer);if(!m.ok||!(m.width>0)||!(m.height>0)){resolve(null);return;}try{const data=fs.readFileSync(file);try{fs.unlinkSync(file);}catch{}resolve(data.length===m.width*m.height*4?{width:m.width,height:m.height,clientOrigin:m.clientOrigin,data}:null);}catch{resolve(null);}});this.send({type:'rawFrame',id,file,scriptRowConfirm});});}
   sceneFrame(){return this.sceneAsk('sceneFrame','f',m=>m.jpeg&&/^[0-9a-f]{16}$/.test(String(m.topHash||''))?{jpeg:m.jpeg,topHash:String(m.topHash),score:Number(m.score)||0}:null);}
-  sceneProbe(settled=false){return this.sceneAsk('sceneProbe','p',m=>/^[0-9a-f]{16}$/.test(String(m.topHash||''))?{topHash:String(m.topHash)}:null,settled);}
-  sceneAsk(type,prefix,shape,settled){const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(prefix+id);resolve(null);},5000);timer.unref?.();map.set(prefix+id,m=>{clearTimeout(timer);resolve(shape(m));});this.send({type,id,...(settled===true&&{settled:true})});});}
+  sceneProbe(settled=false,returnCheck=false){return this.sceneAsk('sceneProbe','p',m=>/^[0-9a-f]{16}$/.test(String(m.topHash||''))?{topHash:String(m.topHash)}:null,
+    returnCheck?{returnCheck:true}:settled?{settled:true}:undefined);}
+  sceneAsk(type,prefix,shape,options){const id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(prefix+id);resolve(null);},5000);timer.unref?.();map.set(prefix+id,m=>{clearTimeout(timer);resolve(shape(m));});this.send({type,id,...options});});}
   gameFrame(){const now=Date.now(),id=String(++this.mediaSerial||(this.mediaSerial=1));return new Promise(resolve=>{const map=this.mediaPending||(this.mediaPending=new Map());const timer=setTimeout(()=>{map.delete(id);resolve('');},4000);timer.unref?.();map.set(id,m=>{clearTimeout(timer);resolve(m.jpeg||'');});this.send({type:'mediaClip',id,from:now,to:now,screenshot:true});});}
   /* 2026-11-12 art scan (OCR read path, PageLocator.Scan): on while the game is bound and no hook line is current; sent only when it changes */
   // A page can be reported by the engine and by a completed advance. Wait for
@@ -262,7 +263,8 @@ class GalNative {
       this.engineRecovery=engine?.settings?.page?.probeDialogRecovery===true;
       this.sceneRecovery=this.engineRecovery;
       this.recoverHiddenScene=profile?.page?.sceneAspectReturn===true;
-      this.backlogObserver=this.recoverHiddenScene&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
+      this.backlogObserver=this.recoverHiddenScene&&engine?.menuObserver?engine.menuObserver(this,profile):
+       this.recoverHiddenScene&&profile?.page?.sideBacklog===true?engine?.backlogObserver?.(this):null;
       const client=profile?.placement?.dialogueArea?.client;
       this.sceneOptions={...(this.backlogObserver&&{sceneBack:true})};
       if(this.recoverHiddenScene&&client?.[0]>0&&client[1]>0)this.sceneOptions.sceneAspect=client[0]/client[1];
@@ -316,7 +318,9 @@ class GalNative {
     const sceneRead=this.hooks.profile?.source?.ocrScenePages===true;
     const pictureScene=!!flags.dialogScene&&(artPages||sceneRead)&&!flags.skip&&!flags.burst&&!flags.fullscreenMenu;
     const readScene=pictureScene&&sceneRead;
-    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene));
+    // A dialogue-only game has no art scan to run. Keep it paused, but
+    // leave the scheduled scene comparison available on explicit opt-in.
+    const skip=!!(flags.skip||flags.burst||(flags.dialogScene&&!flags.fullscreenMenu&&!pictureScene&&!this.backlogObserver?.probeWhileHidden));
     const hiddenBox=!skip&&!!(flags.hookDialog||flags.dialogBox||flags.fullscreenMenu);
     if(paused!==!!this.visualPaused||skip!==!!this.visualSkip||hiddenBox!==!!this.visualHiddenBox||pictureScene!==!!this.visualPictureScene||readScene!==!!this.visualReadScene){
       this.visualPictureScene=pictureScene;

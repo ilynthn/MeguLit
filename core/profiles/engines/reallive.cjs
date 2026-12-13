@@ -18,4 +18,103 @@ function logLayout(draw){
   a+max<=w&&b+nh<=h&&q>=8&&q<=128&&min>=q&&max>=min&&(max-min)%q===0&&nh>=q&&
   t.ink[0]>0&&t.ink[0]<t.ink[1]&&t.ink[1]+4===t.ink[2]&&t.sites.every(n=>n>0)&&new Set(t.sites).size===3;
 }
-module.exports = {engine:'reallive',logLayout,settings:{source:{scriptSemantics:true}}};
+
+// The measured K_NONE callers report a menu, but closing one can restore a
+// cached image without emitting a single character. A load repaints the name
+// or starts a new page instead. Never answer that repaint with the old line.
+function menuObserver(gal,profile){
+ if(!(profile.draw?.sourceHide&1)||!logLayout(profile.draw))return null;
+ const {hamming}=require('../../../services/scene-shots.cjs');
+ const {MATCH}=require('../../../services/sentence-scenes.cjs');
+ const {rememberName}=require('../../engine-text-rows.cjs');
+ const h=gal.hooks;
+ // An animated menu may never settle. Limit capture work per input, not
+ // the duration of the transition. Exhaustion never confirms a return.
+ const MAX_FRAMES=8;
+ observe.probeWhileHidden=true;
+ let line,menu=false,backlog=false,retire;
+ const valid=s=>s&&line===s&&gal.backlogObserver===observe&&!gal.stopped&&
+  h.state.hookSequence===s.seq&&h.hidingWanted&&!h.engineLog?.open&&
+  !gal.visualSkip&&!h.skipKey&&!h.skipBurst?.held&&!h.calibrating;
+ observe.probe=()=>{
+  const s=line;
+  if(!menu&&valid(s))return hash=>{if(!menu&&valid(s))s.hash=hash;};
+ };
+ observe.line=hasPicture=>{
+  // A sentence save has first claim on the single per-page hash slot.
+  if(hasPicture||!line||line.asked||gal.visualPaused)return;
+  const accept=observe.probe();
+  if(!accept)return;
+  line.asked=true;
+  gal.sceneProbe(true).then(frame=>{if(frame?.topHash)accept(frame.topHash);}).catch(()=>{});
+ };
+ observe.log=()=>{
+  if(backlog)return ()=>{};
+  if(!menu)return;
+  const s=line;
+  // Reuse the existing hidden-frame capture. A menu is not a clean picture.
+  return hash=>{if(menu&&valid(s)&&s.hash&&hamming(s.hash,hash)>MATCH)s.away=true;};
+ };
+ async function check(s){
+  const attempt=s.pending;
+  s.busy=true;
+  try{
+   const frame=await gal.sceneProbe(false,true);
+   if(!menu||!valid(s)||s.pending!==attempt)return;
+   // Wait for consecutive reports to agree, even if a single frame
+   // during a blend happened to match. A stable menu needs fresh input.
+   const hash=frame?.topHash;
+   if(!hash||hash!==attempt.last){
+    attempt.last=hash;
+    if(--attempt.remaining===0)s.pending=null;
+    return;
+   }
+   s.pending=null;
+   // The right-click popup differs from the game by just two hash bits.
+   if(hash!==s.hash)return;
+   menu=false;line=null;
+   retire=s.name?.();
+   // Keep the reference for another menu on this same line, never its
+   // previous away evidence or a pending input.
+   line={seq:s.seq,hash:s.hash,name:s.name,asked:true};
+   h.dialogState(true);
+   h.emit({type:'hookDialog',engine:'reallive',visible:true,reason:'scene-return'});
+  }catch{if(s.pending===attempt)s.pending=null;}finally{s.busy=false;}
+ }
+ function observe(m){
+  if(m.type==='hookDialog'&&m.reason!=='scene-return'){
+   retire?.();retire=null;
+   menu=false;
+   if(m.engine==='reallive'&&m.reason==='backlog'){
+    backlog=m.visible===false;
+    if(line)line={seq:line.seq,hash:line.hash,asked:line.asked,name:backlog?null:rememberName(h,'reallive')};
+    return;
+   }
+   menu=m.engine==='reallive'&&m.visible===false;
+   if(!menu||backlog){line=null;return;}
+   // Unlike the blinking message sprites on other engines, these callers
+   // are menu draws, with the speaker row already removed.
+   m.settled=true;
+   return;
+  }
+  if(gal.visualSkip||h.skipKey||h.skipBurst?.held||h.calibrating||m.hookActive===false||
+     m.hookRecovering||m.hookChoices?.items?.length||m.type==='dialogScene'||
+     m.type==='hookCharRects'||!backlog&&m.type==='hookGlyphExtra'&&m.state==='placed'){
+   line=null;return;
+  }
+  if(m.hookSource!==undefined){
+   if(line&&m.hookSequence===line.seq)return;
+   line=null;
+   if(!gal.visualPaused&&m.hookActive&&m.hookSource?.trim()&&Number.isSafeInteger(m.hookSequence)&&
+      !['history','ocr'].includes(m.hookSourceOrigin)){
+    line={seq:m.hookSequence,name:rememberName(h,'reallive')};
+   }
+   return;
+  }
+  if(!menu||!line?.away||!valid(line))return;
+  if(m.type==='sceneBack'||m.type==='readerInput'&&m.complete===true)line.pending={remaining:MAX_FRAMES};
+  if(line.pending&&Array.isArray(m.hookThreads)&&!line.busy)check(line);
+ }
+ return observe;
+}
+module.exports = {engine:'reallive',logLayout,menuObserver,settings:{source:{scriptSemantics:true}}};
