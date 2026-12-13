@@ -123,13 +123,14 @@ test('Alt+T 外观: grouped by panel, every slider typed or dragged, preview fol
   /* CI 2026-12-13 (#2234: 'Enter applies the value' read 20.4, the dragged value, not the typed 12): the cards' page opens its own
      panels as it lays out the cards, and the menu's opening asks for focus for its first frames. That focus left this page: the field
      lost it and the typed 12 and the Enter went into the cards' page. The field is typed into here while that page opens its menu
-     again, the same opening (web/reader/panel-preview.js open('menu')). */
+     again: closed with toggleGalMenu, opened with openSettings, what toggleGalMenu opens it with (a second toggleGalMenu within 180 ms of
+     the first is ignored, gal.js; on CI 2026-12-13 that left the menu closed). */
   const real=`document.querySelector('.megulit-cn-dialog[open] .megulit-look-real')`;
   assert.ok(await appear(cdp,`${real}?.contentWindow?.__megulitPanelPreview?.ready&&${real}.contentDocument.querySelector('.megulit-cn-dialog[open]')`),'the cards page has opened its menu');
   const kept=await cdp.evaluate(`(async()=>{const w=${real}.contentWindow,b=w.__megulitChinese,frame=()=>new Promise(r=>requestAnimationFrame(r));
    b.toggleGalMenu();while(w.document.querySelector('.megulit-cn-dialog[open]'))await frame();
    const n=document.querySelector('.megulit-cn-dialog[open] [data-num-panel=card][data-num-key=border]');n.focus();n.select();
-   w.localStorage.setItem('megulit-menu-tab','translate');b.toggleGalMenu();
+   w.localStorage.setItem('megulit-menu-tab','translate');b.openSettings();
    for(let i=0;i<600&&!w.document.querySelector('.megulit-cn-dialog[open]');i++)await frame();
    /* the opening asks for the panel's focus for up to 40 frames */
    for(let i=0;i<45;i++)await frame();
