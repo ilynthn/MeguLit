@@ -1,6 +1,12 @@
 [
  {
   "date": "2026-12-13",
+  "text": "1.4.41：修复扫描游戏库时设置页切不走、游戏内面板预览消失（扫描改到后台线程）；秽翼的尤斯蒂娅回想后字体名混进正文；NScripter 阅读窗口模式不隐藏原文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
+  "text_en": "1.4.41: fixes Settings pages that would not switch and the in-game panel preview vanishing while the library scans (the scan now runs in the background); a font name leaking into Aiyoku no Eustia text after the backlog; NScripter reader-window mode not hiding the original. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.41：ライブラリのスキャン中に設定ページが切り替わらない・ゲーム内パネルのプレビューが消える問題を修正（スキャンをバックグラウンドへ）；穢翼のユースティアでバックログ後にフォント名が本文に混ざる問題、NScripter のリーダーウィンドウで原文が隠れない問題を修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+ },
+ {
+  "date": "2026-12-13",
   "text": "1.4.40：游戏库按系列归合集、引擎识别更准；新增外部网站/NAS/网盘入口和统一下载面板，缺日文可一键获取；书架统一书源和漫画搜索；新增教程中心和页面引导；浅色主题和设置页重做；Unity、Artemis、TyranoScript V4 选项回想原位显示；修复读档丢句和令牌轮换登出。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复",
   "text_en": "1.4.40: the game library groups series into collections with better engine detection; new external site/NAS/cloud entry and one download panel, missing Japanese data fetched in one click; one search for book sources and manga; tutorial center and page tours; light theme and Settings reworked; Unity, Artemis and TyranoScript V4 choices and backlog drawn in place; fixes lost lines after loading and sign-outs during token rotation. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
   "text_ja": "1.4.40：ゲームライブラリをシリーズごとにまとめ、エンジン判定を改善；外部サイト/NAS/クラウドの入口と統一ダウンロードパネルを追加、日本語データがなければワンクリックで取得；本棚の書籍ソースと漫画を一括検索；チュートリアルとページ案内を追加；ライトテーマと設定画面を作り直し；Unity・Artemis・TyranoScript V4 の選択肢とバックログを元の位置に表示；ロード後に台詞が抜ける問題とトークン更新時のログアウトを修正。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
