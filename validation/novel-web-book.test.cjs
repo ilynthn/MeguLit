@@ -13,6 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { listenWeb, startEdge, png } = require('./library-views-perf.cjs');
+const { pageDone } = require('./helpers/novel-web-page.cjs');
 
 const web = path.join(__dirname, '..', 'web');
 const edgeInstalled = [process.env.MEGULIT_EDGE, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
@@ -237,18 +238,6 @@ window.prefs = () => JSON.parse(localStorage.getItem('megulit-novel-web') || '{}
 window.prefsPlace = () => JSON.parse(localStorage.getItem('megulit-novel-web-place') || '{}')[work.ja.id]?.ord;
 window.done = true;
 `;
-
-/* 2026-12-08 (CI, #2040: 「EVAL: TypeError: window.mount is not a function」 on a busy runner). Each test waited at most 5 s
-   (200 × 25 ms) for the page script above to finish and then went on as if it had: a page still loading its modules failed
-   on the first call into it. The tests wait for window.done itself now; a page that never gets there fails here, saying
-   so, instead of at some later call. */
-async function pageDone(ev, ms = 60000) {
-  const end = Date.now() + ms;
-  while (!(await ev('window.done === true'))) {
-    if (Date.now() > end) throw Error('novel-web-book test page did not finish loading in ' + ms + ' ms (document ' + await ev('document.readyState') + ')');
-    await new Promise(resolve => setTimeout(resolve, 25));
-  }
-}
 
 /* the reader iframe boots every reader module: on a CI runner sharing the machine with other Edge shards that took over 12 s (shard 7 of #2161), so CI waits up to 60 s; the test checks the order of events, not the boot time */
 const READER_BOOT_TRIES = process.env.CI ? 2000 : 400;
