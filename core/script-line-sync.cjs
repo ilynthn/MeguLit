@@ -11,6 +11,12 @@ const accepts = (row, choice, selectedBody) => row
   ? isBody(row) || (choice && row.kind === 'choice')
   : selectedBody;
 
+// A name in a selected packet is evidence only for literal, visible script rows.
+const fixedName = row => !row.hiddenName && !row.speakerRef && !row.speakerTemplate &&
+  !row.refs?.length && !row.branches?.length && !row.condition && !row.conditional;
+const hasActor = row => row?.kind==='dialogue' && row.speaker && row.speaker!=='unknown' &&
+  !/^[?？]+$/u.test(row.speaker) && fixedName(row);
+
 // Ranges are measured against the displayed UTF-16 text. A zero-width
 // name immediately before a ruby moves the start, but one after it must
 // not extend the end. The cached row always retains its script offsets.
@@ -257,12 +263,31 @@ class ScriptLineSync {
   // Keep an authored multiline sentence whole. Only separate widgets
   // identified by this script, never infer names from quotes or length.
   readingPacket(text) {
-    if (typeof text!=='string' || !text.includes('\n') || this.byText.get(key(text))?.some(c=>isBody(c.row))) return null;
+    if (typeof text!=='string' || !text.includes('\n')) return null;
+    const whole=key(text), authored=this.byText.get(whole)?.filter(c=>isBody(c.row));
+    // Preserve authored line breaks. Joining a name and a line can also
+    // collide with an unrelated single-line sentence from a different actor.
+    const literal=authored?.flatMap(({row})=>[row.text,...Object.values(row.langs||{})]).filter(t=>key(t)===whole);
+    if (literal?.some(t=>t.includes('\n'))) return null;
     const lines=text.split(/\r?\n/).filter(s=>s.trim());
     if (lines.length<2) return null;
+    // A name plus a line may also be an alias. Never split a button pair.
+    const buttons=lines.every(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'));
+    if (lines.length===2 && !buttons) {
+      const names=lines.filter(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='speaker-name' && c.row.text===line));
+      if (names.length===1) {
+        const source=lines.find(line=>line!==names[0]);
+        const speaker=names[0];
+        const named=!literal?.length && this.namedRepeat(source,speaker);
+        if (named) return {source,labels:[],named};
+        if (this.conflictingTake(source,speaker,literal?.length?text:source))
+          return {source,labels:[],conflict:speaker};
+      }
+    }
+    if (authored?.length) return null;
     // A button can be a character name or share its label with a resource.
     // Resolve the complete screen before classifying individual lines.
-    if (lines.every(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) {
+    if (buttons) {
       const panel=this.readingPanel(lines);
       if (panel) return {source:'',labels:lines,panel};
     }
@@ -293,24 +318,68 @@ class ScriptLineSync {
     if (!group || group.options.length<2 || labels.length===1 && (!this.currentRow || group.after!==this.position)) return null;
     return {options:group.options.map(o=>o.text),display:this.displayOptions(group,labels),group};
   }
-  observe(text, preferBody = false) {
-    const hit = this.find(text, preferBody);
+  observe(text, preferBody = false, named = null, conflict = null) {
+    // The observed words and name are known, the script position is not.
+    // No row id or cue: scriptFields suppresses text-index voice fallback.
+    if (conflict) {
+      this.namedAnchor=undefined;
+      this.partialAnchor=null;
+      return {kind:'dialogue',text,speaker:conflict};
+    }
+    const hit = named || this.find(text, preferBody);
+    this.namedAnchor = named?.position;
     if (isBody(hit?.row)) {
       this.partialAnchor = this.position = hit.position;
       this.currentRow = hit.row;
     }
     return hit?.row;
   }
+  namedAt(row,position) {
+    const name=this.rows[position-1];
+    return name?.kind==='speaker-name' && name.index===row.index-1 &&
+      name.text===row.speaker && fixedName(name);
+  }
+  conflictingTake(source,speaker,lookup) {
+    const hit=this.find(lookup,true), row=hit?.row;
+    if (!hasActor(row)) return false;
+    // The last occurrence can survive loss of the anchor after an unknown
+    // line. A duplicate in another scene then rules out even a same-name cue.
+    if (row.speaker===speaker && !(this.position===hit.position && this.partialAnchor===null)) return false;
+    return this.byText.get(key(source))?.some(({row:r,position})=>
+      r!==row && hasActor(r) && r.text===source && r.speaker===speaker && this.namedAt(r,position));
+  }
+  // Keep the normal lookup's scene and run. A visible speaker in the same
+  // packet may identify one take, never a different spelling or a branch.
+  namedRepeat(source,speaker) {
+    const hit=this.find(source,true), row=hit?.row;
+    if (!isBody(row) || row.text!==source) return null;
+    const run=[row,...this.alternatives(row,hit.position)];
+    if (run.length<2 || run.some(r=>!hasActor(r) || r.text!==source)) return null;
+    const matches=run.filter(r=>r.speaker===speaker);
+    if (matches.length!==1 || matches[0].index<row.index) return null;
+    const match=matches[0];
+    // The same actor can repeat the line in another scene. Require a local
+    // observation before treating this occurrence as a particular recording.
+    if (this.byText.get(key(source))?.some(c=>isBody(c.row) && c.row!==match && c.row.speaker===speaker)) {
+      const previous=hit.position-(this.rows[hit.position-1]?.kind==='speaker-name'?2:1);
+      if (this.namedAnchor!==hit.position &&
+          (previous<hit.position-row.index || this.partialAnchor!==previous)) return null;
+    }
+    const position=hit.position+match.index-row.index;
+    if (!this.namedAt(match,position)) return null;
+    return {row:match,position};
+  }
   // A hook redraw and the next identical sentence have the same text. Keep
   // the existing cursor for the reader, but do not claim that the text alone
   // identified an actor or a particular recording. Likewise, either arm of
   // an authored condition may print the same words after substitution.
-  *alternatives(row) {
-    if (!isBody(row) || this.currentRow !== row) return;
-    const start = this.position - row.index, observed = key(row.text);
+  *alternatives(row,position) {
+    if (!isBody(row) || (position==null && this.currentRow !== row)) return;
+    position ??= this.position;
+    const start = position - row.index, observed = key(row.text);
     for (const step of [-1, 1]) {
       let adjacent = true;
-      for (let p = this.position + step; p >= start && p < this.rows.length; p += step) {
+      for (let p = position + step; p >= start && p < this.rows.length; p += step) {
         const other = this.rows[p];
         if (other?.index !== p - start) break;
         if (other.kind === 'speaker-name') continue;
