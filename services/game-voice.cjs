@@ -166,7 +166,7 @@ function current(reader,text){
     f.text.trim()!==String(text||'').trim()||h.semanticPending||s.hookSourcePreview)return;
  if(f.voice==='unknown'&&(f.id==='unknown'||Array.isArray(f.voiceTracks)&&f.voiceTracks.length>1))return null;
  if(typeof f.voice!=='string'||!f.voice||f.voice==='unknown')return;
- const ref=b.id==='siglus-pck'&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
+ const ref=(b.id==='reallive'||b.id==='siglus-pck')&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
   f.voice.replace(/\\/g,'/').replace(AUDIO,'').split('/').slice(-2).join('/');
  const dir=path.dirname(b.exe);
  return {game:gameKey(dir),ref,dir};
