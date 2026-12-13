@@ -54,6 +54,22 @@ function erisArchive(fault) {
   }
   const control=k=>Buffer.concat([at('$',22,num(1)),at('$',22,num(k)),op('+')]);
   const play=(n,v)=>call('es.SND',arg(1,num(n),1),arg(3,lit(v),22));
+  if(fault==='voices'){
+    const say=(text,voice)=>{
+      if(voice)play(21,voice);
+      word(text);emit('RETURNCODE');
+    };
+    say('始まりの朝だ。','cv_scene_main001_1x_0010');
+    say('同じ台詞。','cv_scene_main001_1x_0020');
+    say('同じ台詞！','cv_scene_main001_1x_0030');
+    say('同じ台詞。続きだ','cv_scene_main001_1x_0040');
+    say('無声の台詞','cv_scene_main001_1x_0020');
+    say('無声の台詞。');
+    say('別の録音だ','cv_scene_main001_1x_0020');
+    say('別の録音だ。','missing');
+    say('また会おう','cv_scene_main001_1x_0050');
+    say('また会おう。','cv_scene_main001_1x_0050');
+  }
   play(21,'first');play(21,'spoken');play(11,'effect');
   word('葵「≪海／うみ≫だ」');emit('RETURNCODE');
   play(21,'left');play(22,'right');
@@ -151,6 +167,26 @@ function erisArchive(fault) {
     br();end();finish();
   }
 
+  if(fault==='voices'){
+    const a='cv_scene_main001_1x_0010',b='cv_scene_main001_1x_0020';
+    // Separate YSTB files: a join without playback on one path, a second
+    // entry at WORD, and a dynamic channel alongside a proven clip.
+    branch(int(7),()=>play(21,a));
+    word('条件の後。');emit('RETURNCODE');finish();
+    play(21,a);emit('GOTO',arg(3,lit('Join')));
+    label('Other');play(21,b);label('Join');
+    word('合流した。');emit('RETURNCODE');finish();
+    play(21,a);call('es.SND',arg(1,num(22),1),arg(3,str(17),22));
+    word('変数の音。');emit('RETURNCODE');
+    play(21,b);call('es.SND',arg(1,int(8),1),arg(3,lit(a),22));
+    word('行き先も変わる。');emit('RETURNCODE');
+    label('New');play(21,a);word('次は確かだ。');emit('RETURNCODE');finish();
+  }
+  if(fault==='bank'){
+    play(21,'spoken');play(30,'other');
+    word('未確認の音。');emit('RETURNCODE');finish();
+  }
+
   const ysc=Buffer.concat([header('YSCM',commands.length,16),...commands.map(c=>Buffer.from(c+'\0\0'))]);
   const ysl=Buffer.concat([header('YSLB',labels.length,1036),...labels.flatMap(([name,i,n],key)=>
     [Buffer.from([name.length]),Buffer.from(name),u32(key),u32(i),u32(n)])]);
@@ -172,6 +208,36 @@ function erisGame(root,fault){
   fs.mkdirSync(path.join(dir,'pac'),{recursive:true});
   fs.writeFileSync(path.join(dir,'pac','ysbin.ypf'),erisArchive(fault));
   return dir;
+}
+
+function verifyRecordedLines(root) {
+  const gv=require('../../services/game-voice.cjs'),dir=erisGame(root,'voices');
+  const data=Buffer.from('OggS-sample-recording');
+  for(const index of [1,2,3,4,5])fs.writeFileSync(path.join(dir,'cv_scene_main001_1x_00'+index+'0.ogg'),data);
+  const recorded=Buffer.from('OggS-original-recording');
+  const uncertain=['条件の後。','合流した。','変数の音。','行き先も変わる。'];
+  for(const text of uncertain)assert.ok(gv.remember(root,text,recorded));
+  gv.scan(root,dir,{engine:'yuris'});
+  assert.deepEqual(uncertain.map(text=>[text,gv.verdict(root,text),gv.find(root,text)?.source]),
+    uncertain.map(text=>[text,'unknown','runtime']));
+  for(const text of uncertain)assert.deepEqual(gv.find(root,text)?.data,recorded);
+  assert.deepEqual(gv.find(root,'次は確かだ。')?.data,data);
+  assert.deepEqual(gv.find(root,'始まりの朝だ。')?.data,data);
+  assert.equal(gv.entry(root,'同じ台詞'),null);
+  assert.equal(gv.verdict(root,'無声の台詞'),'unknown');
+  assert.equal(gv.entry(root,'別の録音だ'),null);
+  assert.equal(gv.entry(root,'また会おう')?.ref,'cv_scene_main001_1x_0050');
+  const bank=erisGame(root,'bank'),text='未確認の音。';
+  fs.writeFileSync(path.join(bank,'spoken.ogg'),data);
+  assert.ok(gv.remember(root,text,recorded));
+  gv.scan(root,bank,{engine:'yuris'});
+  assert.equal(gv.verdict(root,text),'unknown');
+  assert.deepEqual(gv.find(root,text)?.data,recorded);
+  // A missing executable must not fall through to the text-only scanner
+  // that cannot see branch entries in a compiled game.
+  const reader=require('../../services/original-engines/yuris.cjs');
+  assert.deepEqual(reader.voiceScenes(dir,dir,gv.keyOf),[{exactVoice:true,lines:[],voices:[]}]);
+  gv._reset();
 }
 
 function verifyExplicitBreaks(root) {
@@ -280,6 +346,7 @@ async function replay() {
     fs.copyFileSync(path.join(__dirname,'yuris-sample.ypf'),path.join(dir,'pac','ysbin.ypf'));
     fs.mkdirSync(path.join(root,'native'));
     fs.copyFileSync(process.env.TEST_ENGINE,path.join(root,'native',path.basename(process.env.TEST_ENGINE)));
+    verifyRecordedLines(root);
     verifyExplicitBreaks(root);
     await verifyEris(root);
     const exe = path.join(dir,'demo.exe'), hooks = Object.create(HookNative.prototype);

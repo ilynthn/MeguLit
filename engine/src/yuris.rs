@@ -84,6 +84,7 @@ struct Message {
     dynamic: bool,
     voice: Option<String>,
     tracks:Vec<VoiceTrack>,
+    uncertain_voice:bool,
     cues:Vec<(usize,char)>,
     slots:Vec<(usize,String)>,
 }
@@ -123,9 +124,10 @@ fn displayed(mut source: &str) -> Line {
 }
 
 impl Message {
-    fn finish(self, script:&mut Script, eris:&Eris) {
+    fn finish(mut self, script:&mut Script, eris:&Eris) {
         let Some(at)=self.at else {return};
         if self.dynamic || self.text.trim().is_empty() {return;}
+        if self.uncertain_voice {self.clear_voice();}
         // Whitespace next to an unresolved edge slot belongs to the line.
         let start=self.text.len()-self.text.trim_start().len();
         let end=self.text.trim_end().len();
@@ -202,6 +204,11 @@ impl Message {
         });
     }
 
+    fn clear_voice(&mut self) {
+        self.voice=None;
+        self.tracks.clear();
+    }
+
     fn sound(&mut self, cmd:&Command, eris:&Eris) {
         if eris.live {
             if cmd.args.iter().any(|a|a.id==1 && a.data==[b'B',1,0,21]) {
@@ -209,14 +216,20 @@ impl Message {
             }
             return;
         }
-        let Some(n)=cmd.arg(1).and_then(Arg::number) else {return};
-        let voice=cmd.arg(22).and_then(Arg::literal).map(|v|v.into_owned());
-        if n==21 {self.voice=voice.clone();}
-        if !eris.channels || !(21..=30).contains(&n) {return;}
+        let mode=cmd.arg(1).and_then(Arg::number);
+        if mode.is_some_and(|n|!(21..=30).contains(&n)) {return;}
+        // An unresolved playback could replace or accompany another channel.
+        // Keep the text as negative evidence for a saved-line lookup.
+        let Some((n,voice))=mode.filter(|&n|n==21 || eris.channels)
+            .zip(cmd.arg(22).and_then(Arg::literal)) else {
+            self.uncertain_voice=true;
+            return;
+        };
+        if !eris.channels {self.voice=Some(voice.into_owned());return;}
         let channel=Some(crate::model::VoiceChannel::Number((n-20) as u32));
         self.tracks.retain(|v|v.channel!=channel);
-        if let Some(voice)=voice.filter(|v|!v.is_empty()) {
-            self.tracks.push(VoiceTrack{voice,channel,voice_owner:None});
+        if !voice.is_empty() {
+            self.tracks.push(VoiceTrack{voice:voice.into_owned(),channel,voice_owner:None});
         }
         self.voice=match self.tracks.as_slice() {[one]=>Some(one.voice.clone()),_=>None};
     }
@@ -271,10 +284,12 @@ fn selection(code:&[Command],at:usize,script:&mut Script,eris:&Eris) {
         after:script.lines.len() as i64-1,options,..Default::default()});
 }
 
-fn scene(name:String,code:&[Command],eris:&Eris)->Option<Script> {
+fn scene(name:String,code:&[Command],eris:&Eris,entries:Option<&HashSet<usize>>)->Option<Script> {
     let mut script=Script{name,active:true,..Script::default()};
     let mut message=Message::default();
     for (at,cmd) in code.iter().enumerate() {
+        // A jump can enter here without executing the preceding es.SND.
+        if entries.is_some_and(|sites|sites.contains(&at)) {message.clear_voice();}
         match cmd.name {
             "WORD"=>{
                 message.at.get_or_insert(at);
@@ -295,8 +310,7 @@ fn scene(name:String,code:&[Command],eris:&Eris)->Option<Script> {
             "IF"|"ELSE"|"ELSEIF"|"IFEND"|"GOTO"|"RETURN"|"GO"=>{
                 if cmd.name=="GO" && eris.live {continue;}
                 if message.at.is_some() {message.dynamic=true;}
-                message.voice=None;
-                message.tracks.clear();
+                message.clear_voice();
             }
             _=>{}
         }
@@ -328,7 +342,7 @@ fn parse_mode(mut input:impl BufRead,fields:bool)->Result<Vec<Script>,Box<dyn st
         // their streaming memory use and do not apply any offline metadata.
         if live {
             if let Some(code)=file.decode(&commands,true) {
-                if let Some(parsed)=scene(file.name.clone(),&code,&eris) {scripts.push(parsed);}
+                if let Some(parsed)=scene(file.name.clone(),&code,&eris,None) {scripts.push(parsed);}
             }
             continue;
         }
@@ -338,6 +352,7 @@ fn parse_mode(mut input:impl BufRead,fields:bool)->Result<Vec<Script>,Box<dyn st
     // A release can put the ERIS libraries after its scenarios. Gather only
     // declared helpers and standalone character definitions before projecting.
     let mut locations=HashMap::<u16,Vec<_>>::new();
+    let mut entries=HashMap::<u16,HashSet<usize>>::new();
     let mut unique=HashSet::new();
     let mut ambiguous=HashSet::new();
     for label in &labels {
@@ -345,7 +360,10 @@ fn parse_mode(mut input:impl BufRead,fields:bool)->Result<Vec<Script>,Box<dyn st
     }
     for label in labels {
         let key=label.label.to_ascii_uppercase();
-        if ambiguous.contains(&key) || !lengths.get(&label.script).is_some_and(|&n|label.index<n) {continue;}
+        if !lengths.get(&label.script).is_some_and(|&n|label.index<n) {continue;}
+        // Duplicate label names cannot prove a helper, but each is a possible entry.
+        entries.entry(label.script).or_default().insert(label.index);
+        if ambiguous.contains(&key) {continue;}
         eris.labels.insert(label.label);
         if matches!(key.as_str(),"ES.CHAR.NAME"|"ES.CHAR.NAME.SEARCH"|"ES.TX.CRPREPLACE"|"ES.SEL.BTN.SEL.ON"|"ES.SND") {
             locations.entry(label.script).or_default().push((key,label.index));
@@ -364,7 +382,8 @@ fn parse_mode(mut input:impl BufRead,fields:bool)->Result<Vec<Script>,Box<dyn st
     }
     for file in files {
         if let Some(code)=file.decode(&commands,live) {
-            if let Some(parsed)=scene(file.name.clone(),&code,&eris) {scripts.push(parsed);}
+            let sites=file.number().and_then(|id|entries.get(&id));
+            if let Some(parsed)=scene(file.name.clone(),&code,&eris,sites) {scripts.push(parsed);}
         }
     }
     Ok(scripts)

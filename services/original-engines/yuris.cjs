@@ -408,6 +408,9 @@ const yuris={
  scenes:dir=>[...selectScenes(yuris.sources(dir)),...textScenes(scenarioOf(dir))],
  archives:dir=>updates(dir).reverse().flatMap(ypfScenes),
  sources:dir=>{const base=ysbinOf(dir),text=scenarioOf(dir);return base?[base,...updates(dir),...(text?[text]:[])]:[];},
+ voiceScenes(dir,root,keyOf){
+  return require('./voice-ref.cjs').exactScenes(yuris.semanticScenes(dir,root,{fields:true,savedVoice:true}),keyOf);
+ },
  parse,test:()=>false,
  // The patch: update*.ypf in the patch folders (the latest update first), decoded with the loader's table when there is one.
  // A patched scene counts when it has as many text lines and the same anchors as the running one.
@@ -510,12 +513,15 @@ yuris.semanticScenes = (dir,root,options) => {
  if (archive) for(const file of textScenes(archive)){
   // A damaged text entry must not discard the remaining compiled scenes.
   try {
-   const model=config?require('./yuris-eris.cjs').model(file.name,sjis.decode(file.read()),config):scenarioModel(file);
+   const model=config?require('./yuris-eris.cjs').model(file.name,sjis.decode(file.read()),config,options):scenarioModel(file);
    if(model.records.length)plain.push(model);
   }
   catch { continue; }
  }
  if (!commands.includes('WORD') || !commands.includes('RETURNCODE')) return plain;
+ // In a mixed release an unread compiled occurrence can contradict a text
+ // scene. Do not infer a unique saved voice from just one side.
+ if(options?.savedVoice&&!fs.existsSync(rustReader.executable(root)))return [];
  return rustReader.extract(root,(work,output)=>{
   const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
   try {
