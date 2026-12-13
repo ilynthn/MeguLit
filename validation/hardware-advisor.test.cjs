@@ -147,7 +147,7 @@ test('serverArgs reads what is free right before the start: less free video memo
 /* the real probe (PowerShell compiles core/hardware-probe.cs; read-only, hidden, about 1 s) through the service's model_advice */
 test('model_advice: the service detects this computer and recommends, through the real probe',{skip:process.platform!=='win32',timeout:60000},async t=>{
  const {spawn}=require('node:child_process'),readline=require('node:readline');
- const root=fs.mkdtempSync(path.join(tmp,'service-'));require('../services/store.cjs').openStore(root).close();
+ const root=fs.mkdtempSync(path.join(tmp,'service-'));require('../services/store.cjs').openStore(root).close();require('./helpers/test-service-root.cjs').quietAnki(root);
  const child=spawn(process.execPath,[path.resolve(__dirname,'../services/server.cjs')],{env:{...process.env,TOME_FINAL_ROOT:root,MEGULIT_ROOT:root,MEGULIT_RELAY_BASE:'off'},windowsHide:true,stdio:['pipe','pipe','pipe']});t.after(()=>{if(child.exitCode===null)child.kill();});
  const pending=new Map();let id=0;readline.createInterface({input:child.stdout}).on('line',line=>{try{const m=JSON.parse(line);pending.get(m.id)?.(m);pending.delete(m.id);}catch{}});
  const request=(action,values={})=>new Promise((resolve,reject)=>{const serial=++id,timer=setTimeout(()=>reject(Error('service timeout')),40000);pending.set(serial,r=>{clearTimeout(timer);resolve(r);});child.stdin.write(JSON.stringify({id:serial,request:{action,...values}})+'\n');});

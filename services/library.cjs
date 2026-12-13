@@ -128,7 +128,9 @@ function* reconcileGames(db,root,items,{restoreRemoved=false,confirmedFolderMatc
   if(saved.appid&&(saved.vndbSteamAppid===saved.appid||original.vndbManual===saved.vndbId))next.appid=saved.appid;
  }
  const selected=existing&&saved.contentLanguage&&saved.languageExecutables?.[saved.contentLanguage];
- const preserve=existing&&((saved.originalExecutableVerified&&fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
+ /* the program the user picked in 编辑游戏 (executableChosen) is what 启动游戏 starts: the old folder's versions still match the
+    scan to this game, and the scanned program does not replace it while it exists */
+ const preserve=existing&&(((saved.originalExecutableVerified||saved.executableChosen)&&fs.existsSync(existing.executable))||selected&&canonical(saved.dir)===canonical(item.dir));
  const executable=preserve?existing.executable:item.exe||existing?.executable||'';
  if(preserve){original.library.dir=saved.dir;original.library.exe=executable;original.library.contentLanguage=saved.contentLanguage;}
  if(!item.missing&&executable&&item.source!=='steam'){

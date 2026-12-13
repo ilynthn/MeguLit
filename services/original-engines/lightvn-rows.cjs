@@ -144,13 +144,14 @@ function content(raw,base={},controls=[]){
 
 // A scenario table is a named column, not a list of dialogue candidates.
 // The first data record is row zero. Repeated unique_ids are ambiguous.
-function table(source){
+function table(source,onBudget){
  if(!source)return;
  const field=/(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/gy;
  const rows=[];let row=[],count=0;
  while(field.lastIndex<source.length){
   const m=field.exec(source);
-  if(!m||++count>500000)return;
+  if(!m)return;
+  if(++count>500000){onBudget();return;}
   row.push(m[1]==null?m[2]:m[1].replace(/""/g,'"'));
   if(m[3]!==','){rows.push(row);row=[];}
  }
@@ -159,6 +160,7 @@ function table(source){
  const id=columns.indexOf('unique_id'),ids=new Map();
  if(id>=0)for(const [i,r] of rows.entries())if(r[id])ids.set(r[id],ids.has(r[id])?null:i);
  return {index:key=>/^\d{1,8}$/.test(key)?+key:ids.get(key),
+  identity:index=>ids.get(rows[index]?.[id])===index?rows[index][id]:index,
   read:(index,column)=>rows[index]?.length===columns.length?rows[index][columns.indexOf(column)]:undefined};
 }
 function tables(lookup){
@@ -177,7 +179,7 @@ function tables(lookup){
   // A one-off explicit lookup does not prove where an implicit read
   // would continue. Only advance a registered sequential cursor.
   if(key==null)cursor.set(data,index+1);else cursor.delete(data);
-  return {raw,box:toBox?value(args[0]):null};
+  return {raw,box:toBox?value(args[0]):null,tableRef:[file.replace(/\\/g,'/').toLowerCase(),data.identity(index)]};
  }
  return {read,reset(){column=null;cursor.clear();}};
 }
@@ -271,13 +273,14 @@ function parse(source,name,lookup){
   active={};windows.clear();
   explicit=backlog=autoWait=autoNewline=undefined;
  }
- function say(pos,raw,fresh,cmd,box,wait){
+ function say(pos,raw,fresh,cmd,box,wait,tableRef){
   const current=box?windows.get(box)||{}:active;
   const controls=[];
   if(fresh&&!explicit)controls.push({at:0,type:'page'},{at:0,type:'clear'});
   else if(clear)controls.push({at:0,type:'clear'});
   clear=false;
   const body={...content(raw,current,controls),command:cmd};
+  if(tableRef)body.tableRef=tableRef;
   if(current.window)body.window=current.window;
   if(current.align)body.align=current.align;
   if(!fresh||explicit)body.mode='append';
@@ -351,7 +354,7 @@ function parse(source,name,lookup){
    }
   }else if(['textTableColumn','textTableLoad','textTableLine','textTableLineCont'].includes(cmd)){
    const cell=table.read(cmd,args);
-   if(cell)say(pos,cell.raw,cmd==='textTableLine',cmd,cell.box,false);
+   if(cell)say(pos,cell.raw,cmd==='textTableLine',cmd,cell.box,false,cell.tableRef);
    else if(cmd!=='textTableColumn'&&cmd!=='textTableLoad'){last=null;pending=shown=undefined;}
   }else if(cmd==='macro'){
    nameMacro(macros,args);
@@ -394,7 +397,7 @@ function parse(source,name,lookup){
   if(fresh||append){
    flush();
    line={pos:step.pos,raw:'',fresh,cmd:fresh?'"':'-"'};
-   t=t.slice(fresh?1:2);
+   t=t.slice(fresh?1:2).replace(/"$/,'');
   }
   if(!t&&!fresh&&!append){
    if(autoWait===2&&!blank)flush(true);
@@ -413,7 +416,7 @@ function parse(source,name,lookup){
  return model;
 }
 
-function sceneReader(resources){
+function sceneReader(resources,onBudget=()=>{}){
  const cache=new Map();
  function lookup(file){
   if(!literal(file)||/(^|[\\/])\.\.?([\\/]|$)/.test(file))return;
@@ -425,12 +428,19 @@ function sceneReader(resources){
    if(data&&key==='scripts/system/macros.txt'){
     result=new Set();
     for(const {words} of statements(data))if(words&&command(words[0])==='macro')nameMacro(result,words.slice(1));
-   }else if(data&&key.endsWith('.csv'))result=table(data);
+   }else if(data&&key.endsWith('.csv'))result=table(data,onBudget);
   }catch{}
   cache.set(key,result);
   return result;
  }
- return s=>parse(decodeText(s.read()),s.name,lookup);
+ return s=>{
+  try{return parse(decodeText(s.read()),s.name,lookup);}
+  catch(error){
+   if(error.message!=='LIGHTVN_SCRIPT_BUDGET')throw error;
+   onBudget();
+   return {name:s.name,records:[],choices:[]};
+  }
+ };
 }
 function models(scenes,resources){
  return scenes.map(sceneReader(resources)).filter(m=>m.records.length);
