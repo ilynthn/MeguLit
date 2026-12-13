@@ -1,16 +1,34 @@
+## 新增与改进
+- 阅读层字号跟着游戏画面的大小走，译文不再盖住游戏下方的操作栏
+- 首页右下角的游戏封面按窗口宽度放满一行，最多 12 张，窄窗口少放几张，不再挤压
+- 原声匹配：AdvHD 新版语音包能读了；保存的句子能对上 AdvHD、YU-RIS 的原声；RealLive 按剧本编号播放原声，同一句话在不同场景里不再串音；同一句台词出现多次时，按说话人区分录音
+- ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）Steam 第 2 至 8 章、ひぐらしのなく頃に奉+（寒蝉鸣泣之时 奉+）、うみねこのなく頃に（海猫鸣泣之时）EP1：阅读层的姓名、注音和选项直接取自剧本，带引号的旁白不再被当成说话人
+- 能直接读取剧本的引擎多了 Light.vn、Godot Dialogic 和 SakanaGL
+
 ## 修复
-- 扫描游戏库期间，设置页切不到别的页面、顶栏点了没反应，「游戏内面板」的预览消失：游戏库扫描改到后台线程，扫描时界面照常响应
-- 穢翼のユースティア（秽翼的尤斯蒂娅）进回想再退出后，阅读层正文变成字体名「ＭＳ 明朝」；回想打开时阅读层先让开
-- NScripter 游戏选「阅读窗口」时重新隐藏游戏原文
-- Artemis 旧开关只对原本适用的游戏生效，不再影响其他 Artemis 游戏
+- 作品页按钮行排乱：「换成日文」被拉满一行、「日文区域启动」开关被挤到第二行
+- 外观设置的卡片预览会抢走焦点；新手引导的「跳过教程」按钮会跳动
+- 游戏库很大时，计算系列合集会让界面卡一下
+- 改过启动程序的游戏，重新扫描后又被换回原来那个
+- 关掉字形试探后，回想页的文字仍会被误藏
+- 读档后再次出现的下一句、连续重复提问后的选项，阅读层显示错乱
 
 本版本仅在开发者本地运行测试过，实际使用中如果还有问题，欢迎在「关于 → 一键上传问题反馈」告诉我们，会持续跟进修复 (´･ω･`)
 
 ---
+## New and improved
+- The reader's font size now follows the size of the game picture, so translations no longer cover the game's control bar
+- The home page's bottom-right cover row fills the window width with up to 12 covers, and shows fewer on narrow windows instead of squeezing them
+- Voice matching: the newer AdvHD voice packs can be read; saved lines are matched to the original voice in AdvHD and YU-RIS; RealLive plays voice by script number, so the same line in different scenes no longer gets the wrong recording; when a line appears more than once, recordings are told apart by speaker
+- Higurashi no Naku Koro ni Hou (Steam chapters 2 to 8), Higurashi no Naku Koro ni Hou+ and Umineko no Naku Koro ni EP1: names, furigana and choices in the reader now come straight from the script, and quoted narration is no longer taken for a speaker
+- Scripts can now be read directly from Light.vn, Godot Dialogic and SakanaGL games
+
 ## Fixes
-- While the game library was scanning, Settings pages would not switch, the top bar did nothing and the in-game panel preview vanished; the scan now runs on a background thread and the interface stays responsive
-- In 穢翼のユースティア (Aiyoku no Eustia), the reader text no longer turns into the font name 「ＭＳ 明朝」 after the backlog, and the reader steps aside while the backlog is open
-- NScripter games hide the original text again in reader-window mode
-- The old Artemis switch applies only to the games it was meant for and no longer affects other Artemis games
+- The game page's button row was out of place: Switch to Japanese stretched across the row and the Japanese locale switch was pushed to a second line
+- The card preview in Appearance settings took focus; the Skip tutorial button in the onboarding jumped
+- Grouping series in a large game library briefly froze the interface
+- A game whose launch program you had changed was switched back after a rescan
+- With glyph probing off, text on backlog pages was still hidden by mistake
+- The line shown again after loading a save, and choices after a repeated question, showed up wrong in the reader
 
 Tested only on the developer's machine so far; if anything still goes wrong, tell us via About → Report a problem and we will keep fixing it (´･ω･`)
