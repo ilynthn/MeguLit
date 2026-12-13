@@ -20,6 +20,42 @@ function voiceArchive() {
   return Buffer.concat([index,header,first,last]);
 }
 
+// Pass literal, computed, variable, unknown and silent lines through the
+// production Rust reader before scanning a bank with a usable clip.
+function checkUncertainVoice(root,dir) {
+  const gv=require('../../services/game-voice.cjs');
+  const {engine}=require('../../services/original-engines/reallive.cjs'),scenes=engine.scenes;
+  const literal=Buffer.from('24ff31c7bf03','hex'); // 62900017
+  const command=(op,args)=>Buffer.concat([Buffer.from([35,1,23,op,0,1,0,0,40]),args,Buffer.from([41])]);
+  const voice=command(0,literal);
+  const branch=Buffer.from([35,0,1,1,0,1,0,0,40,36,200,41,0,0,0,0]);
+  branch.writeUInt32LE(branch.length+voice.length,branch.length-4); // may skip koe
+  const cues=[
+    voice,
+    command(0,Buffer.concat([literal,Buffer.from([92,0,36,255,1,0,0,0])])),
+    command(0,Buffer.from([36,200])),
+    command(254,literal),
+    Buffer.alloc(0),
+    Buffer.concat([branch,voice]),
+  ];
+  const texts=['ああ','いい','うう','ええ','おお','がが'];
+  const recording=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(40,7)]);
+  try {
+    engine.scenes=()=>cues.map((cue,i)=>({
+      name:'SEEN000'+i,read:()=>Buffer.concat([cue,Buffer.from([130,160+2*i,130,160+2*i])])
+    }));
+    for(const text of texts.slice(1))assert.ok(gv.remember(root,text,recording));
+    gv.scan(root,dir,{engine:'reallive'});
+    gv._reset();
+    assert.equal(gv.entry(root,texts[0])?.ref,'koe:62900017');
+    for(const text of texts.slice(1)){
+      assert.equal(gv.verdict(root,text),'unknown',text);
+      assert.equal(gv.find(root,text)?.source,'runtime',text);
+      assert.deepEqual(gv.find(root,text).data,recording);
+    }
+  } finally {engine.scenes=scenes;}
+}
+
 function checkVoice(root,dir,text) {
   const gv=require('../../services/game-voice.cjs');
   const folder=path.join(dir,'koe'),file=path.join(folder,'z0629.nwk');
@@ -49,6 +85,7 @@ function checkVoice(root,dir,text) {
     assert.equal(gv.verdict(root,'無声の台詞'),'unknown');
     assert.equal(gv.entry(root,'同じ音声')?.ref,'koe:62900017');
   } finally {reader.extract=extract;}
+  checkUncertainVoice(root,dir);
   const misplaced=voiceArchive();misplaced.writeUInt32LE(3,8);
   fs.writeFileSync(file,misplaced);
   assert.equal(gv.catalog(dir).get('koe:62900017'),null);
