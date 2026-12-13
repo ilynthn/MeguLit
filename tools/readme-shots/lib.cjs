@@ -41,10 +41,13 @@ const COVER_JS=`(g=>{const W=480,H=680,c=new OffscreenCanvas(W,H),x=c.getContext
 const REAL_FROM=process.env.README_REAL_FROM||'';
 /* with real data these answers come from the copied data, not from a fixture; network pages (daily, community, torch, seed catalogue) keep theirs */
 const REAL_LOCAL=/^(home|game_detail|learning_activity|kana_progress|kana_progress_save|kana_game_words|grammar_report|statistics|history)$/;
+/* the per-page 「第一次来…要不要看 30 秒引导」 prompt is not part of any page shown here */
+const QUIET_TUTORIAL={tutorial_state:async()=>({v:1,done:{},ever:{},step:{},asked:{},quiet:true})};
 async function openDemo({fixtures={},games=GAMES,hash='%7B%7D',theme='dark',locale='zh',keepDialogs=false,after}={}){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-readme-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  if(REAL_FROM){const src=path.join(REAL_FROM,'data'),dst=path.join(root,'data');fs.mkdirSync(dst,{recursive:true});
   for(const name of fs.readdirSync(src)){if(/^(megulit.sqlite.*|preferences.json|ui-state.json|kana-progress.json|learning-level.json|grammar-.*.json|config|assets|cache)$/.test(name))fs.cpSync(path.join(src,name),path.join(dst,name),{recursive:true});}}
+ fixtures={...QUIET_TUTORIAL,...fixtures};
  const service=startService(root);const real=service.call;
  const devOf={},nameOf={};
  /* every answer that could carry a local path or the account is rewritten here */

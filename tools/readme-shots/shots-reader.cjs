@@ -94,7 +94,7 @@ async function altt(d){
 async function main(){
  const d=await openDemo({games:[],fixtures:{}});
  try{
-  const todo=[['altt',altt]].filter(([n])=>run(n));
+  const todo=[['reader',reader],['altt',altt]].filter(([n])=>run(n));
   for(const [n,fn] of todo){await fn(d);console.log(await d.shot(n));}
  }finally{await d.close();}
 }
