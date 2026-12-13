@@ -50,10 +50,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | 1.4.40 设置页切不走、游戏内面板预览消失：游戏库扫描卡住服务线程，扫描移到工作线程 | — | t3/settings-navigation-preview-fix | 12-13 | 等 CI #2210 |
-| Codex | CI 偶发失败修复（合集识别、登录测试 SQLite 占用、网文重排位置） | — | t3/ci-scan-account-novel-restore | 12-13 | 等 CI #2214 |
-| Codex | 旧 BGI 回想退场与正文选流，核对旧 Majiro 完整版 | #2203 | t3/fix-bgi-backlog-font | 12-13 | 等 CI #2207 |
-| 魚魚棟 · Claude | 设置 → 翻译 → 连接设置（API 地址、模型名称、API 密钥）在窄窗口（900/760 宽）下挤压溢出：按卡片宽度改为上下排列 | — | t3/settings-api-key-responsive-layout | 12-13 | PR #2202 等 CI |
 | Codex | 下载面板后端、日文任务汇总与阅读器申请转发 | — | t3/download-panel-backend | 12-12 | 等 CI #2184 |
 | 魚魚棟 · Claude | 设置 → 翻译 → 本地模型重做为两步：先选运行环境（内置 llama.cpp / Ollama / LM Studio / 自定义地址）再选模型；模型清单数据文件（Sakura/GalTransl 各版本量化、显存、提示词格式、许可证），按显存推荐并标能跑/勉强/不够，旧设置自动迁移 | — | t3/local-model-settings-redesign | 12-12 | 等 CI #2181 |
 | 魚魚棟 · Claude | 等级统一为一条成长线：语法页去掉红魔族/魔力/RANK 改用个人主页同一个 Lv 和经验；新经验服务按学习行为加经验（阅读、查词、加词、Anki、五十音、语法等，每日上限防刷），各学习板块、首页、详情页、历史、阅读层升级提示都显示同一等级，新增「成长」页 | — | t3/unify-learning-levels | 12-12 | 在做 |
@@ -65,20 +61,12 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 主界面浅色主题全面检查：对比度、顶栏、书籍详情、历史、复习空状态、弹窗毛玻璃 | #2185 | t3/light-theme-polish | 12-12 | CI 全绿待合 |
 | Codex | 书架统一搜索、网文中转与公开书源、漫画归类和压缩包导入后端 | — | t3/bookshelf-sources | 12-12 | 草稿 #2158，等界面接续 |
 | 魚魚棟 · Claude | 书架界面接续：搜索按可读程度分组、导入前确认卷册、按原因给下一步、排行页 | — | t3/bookshelf-sources | 12-12 | 等合并 #2158 |
-| Codex | 引擎验收 V1 四角色防回归与 V2 会话绑定、桥重连及前台恢复 | #2071 #2099 #2100 | t3/engine-validation | 12-12 | 等 CI #2162 |
-| Codex | 引擎剧本按指令读取、组选和语音映射（S1–S3） | — | t3/engine-semantics | 12-12 | 等 CI #2160 |
-| Codex | 游戏库引擎检测与误报分流（普查 T1、T2） | — | t3/engine-detect | 12-12 | 等 CI #2159 |
-| Codex | 引擎解码 D1–D4 诊断、变体与资源读取 | #1840–1842 #1938 #1663 #1993 #1743 | t3/engine-decode | 12-12 | 草稿 #2174，等 CI 和评审 |
 | Codex | 网站文件索引后端、真红小站浏览搜索与下载 | — | t3/website-file-index-download | 12-12 | 等 CI #2172 |
 | Codex | 网文卷页注音随纸遮挡、全屏阅读层文本框中文组字与焦点归还 | — | t3/reader-ruby-flip-ime-focus | 12-12 | 等 CI #2156 |
-| Codex | CatSystem2、AdvHD 原位显示，TyranoScript 读取、WAD 日文检测，Artemis x64 与 PPSSPP 核查 | — | t3/engine-draw-gaps | 12-12 | 等 CI #2157 |
 | Codex | 修复本地翻译快速换句积压、重复乱码与机翻缓存污染 | — | t3/local-translation-reader-fixes | 12-12 | 等 CI #2155 |
-| Codex | 引擎后端原文隐藏与阅读层原位显示（Unity、CatSystem2、AdvHD、Artemis、TyranoScript V4、PPSSPP） | — | t3/engine-reader-in-place | 12-11 | #2151 等 CI |
 | Codex | 修复 BGI 撤权自测和网文侧栏测试偶发失败 | — | t3/fix-test-race-flakes | 12-11 | 等 CI #2150 |
-| Codex | relay 游戏层按作品和引擎隔离 | — | t3/relay-engine-layer-isolation | 12-11 | 等 CI #2145 |
 | Codex | 新手引导切换游戏进程后续接当前步骤 | — | t3/persist-tour-progress | 12-11 | 等 CI #2144 |
 | 魚魚棟 · Claude | 高缩放下新手引导点不动：卡片放不下时盖住要点的胶囊；按键中继换算改用页面自己的 devicePixelRatio；reader-pointer.log 记中继收到时间和事件循环延迟 | — | t3/onboarding-video-step-stall | 12-11 | 等 CI #2147 |
-| 魚魚棟 · Codex | Siglus Steam 仅安装中文剧本时的日语下载指引 | — | t3/siglus-language-package-detection | 12-11 | 等评审 #2143 |
 | Codex | 游戏档案固定译名随正文、名字牌和假名别名进入模型请求 | — | t3/bangumi-character-name-consistency | 12-11 | 等 CI #2140 |
 | 魚魚棟 · Claude | 全屏游戏上 Alt+T 提示词框打不进字（接手上条排查：已实机复现，键盘留在全屏游戏上） | — | t3/alt-t-prompt-input-fix | 12-11 | 等 Claude 审 #2146 |
 | 魚魚棟 · Claude | Ren'Py 引擎完美内嵌（6.x / 7.x Python 2 / 8.x）：在 Text 排版入口写回 MeguLit 文字，说话人名字、正文、选项、回想界面都不露原文；按版本细分读码表（docs/engine-renpy-embed.md） | — | t3/renpy-engine-embed | 12-08 | 在做 |
@@ -89,7 +77,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架里外观设置不生效（点读框、Alt+T 一直实色）、语音页音量/语速滑条太短 | — | t3/reader-controls-appearance | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架阅读页控件合并：底部胶囊和右下角阅读菜单合成一套 | — | t3/shelf-reader-controls | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架网文阅读页 ✦ 点读与翻译设置做进右侧侧栏二级菜单，不再弹悬浮面板 | — | t3/reader-settings-submenu | 12-06 | 在做 |
-| 魚魚棟 · Claude | 设置页信息架构与设计规范：导航按用途六组、每页页头写管什么与生效位置、旧位置跳转、搜索带路径、统一按钮；随后叠 PR 套用到辞典/查词/语音/复习/阅读历史/Anki/游戏库/书源/备份/账号各页并加即时预览 | — | t3/settings-ia-spec（#1966）、t3/settings-pages-apply（#1969，叠在 #1966 上） | 12-07 | 在做 |
 | 魚魚棟 · Claude | 点读卡顶部操作区重排、整句结构拆解改紧凑（游戏和书架共用） | — | t3/lookup-card-layout | 12-06 | 在做 |
 | 魚魚棟 · Claude | 「发现」书页导入书架 + 待读书（#1889）；哔哩轻小说正文「中文版没读到」修复（#1892）；去掉单独哔哩来源、作品等待页 / 作品页 / 配对卡 / 目录重排（#1900）；哔哩验证码后备（#1904） | — | t3/discover-book-import-flow、t3/linovelib-chapter-language、t3/discover-web-redesign、t3/linovelib-captcha | 12-06 | 在做 |
 | 魚魚棟 · Claude | 书架统一搜索 + 下载管理：书架搜索框同时搜本地、联网书源、自建书库，同一作品按来源/版本分组显示；点本地直接读、点联网直接导入，封面 iOS 式进度环，书架出现占位；工具栏下载管理器（并行、暂停/取消/重试、重启后恢复） | — | t3/unified-book-search（#1905 草稿，叠在 #1895 #1889 上）、t3/unified-book-downloads（#1906 草稿，叠在 #1905 上） | 12-06 | 等依赖合并 |
@@ -110,7 +97,6 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 模拟器实验：Switch 模拟器（Eden/Ryubing）里读对话文本 + 换成等长空白隐藏原文、选项照常；样本 一部 Switch 乙游 + 海猫 Switch 版（DS 下… | — | exp/emulator-hook | 11-27 | 暂停：磁盘（E 盘剩余空间不足；adapt 下的 swit… |
 | 魚魚棟 · Claude | 设置去掉「Hook 模式」下拉（读取原文/内嵌/euphoria 0.474/关闭），只留内嵌；旧存的 read/off 一次性迁移为 embed | — | t3/hide-hook-mode-setting | 12-08 | 在做 |
 | Codex | 清理游戏绘制 MeguLit 文字的原生及页面残留，写回只留隐藏原文 | — | t3/remove-game-text-rendering | 12-11 | 等审 #2142 |
-| Codex | 剧本语义接入实时阅读、Naninovel 选择前文锚点与缺样核验 | — | t3/semantic-reader-naninovel-anchor | 12-13 | 等 CI #2217 |
 
 | 魚魚棟 · Claude | 引擎内嵌：YU-RIS 在 RETURNCODE 指令处读整句、隐藏在画字入口、译文由引擎的 WORD 代码写回，选项读取点（#2027 草稿，等实机截图）；YU-RIS 0.5xx 明文剧本和 YPF 0x1F4（#2063）；BGI 零售版语音例程和读码表（#2049 草稿） | — | t3/yuris-bgi-engine-embed、t3/yuris-text-scenario、t3/bgi-engine-embed | 12-08 | 等 CI #2063；#2027 #2049 在做 |
 | 魚魚棟 · Claude | 引擎内嵌：NScripter（原版 nscr.exe 各版本）在解释器把正文行送进文字缓冲、select / csel 选项、lookback 回想的指令处写回 MeguLit 文字（默认不挂，seed 打开）；读码表 docs/engine-nscripter-embed.md；样本 うみねこのなく頃に（海猫鸣泣之时）EP1、ほたるゆき -SnowSky Edition-；只动 NScripter 自己的钩子文件，不碰 #1919 / #1923 的剧本逐句窗口 | — | t3/nscripter-engine-embed | 12-08 | 在做 |
