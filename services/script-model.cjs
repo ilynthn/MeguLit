@@ -56,7 +56,7 @@ function backend(exe, engine, scope = components.moduleScope(null)) {
 function optionsFor(id,profile,session,exe){
   if(id==='willadv')return {wsc:true};
   if(id==='system4')return path.basename(exe,path.extname(exe));
-  if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'&&!profile.source?.scriptReading};
+  if(id==='yarnspinner')return {exe,discover:profile?.engine==='unity'};
   if(id==='unity-assets')return {exe};
   if(id==='nscripter')return profile?.source?.scriptSpeakerCommentPrefix || '';
   if(id==='naninovel')return (session || components.moduleScope(null)).requireAdapt('services/original-engines/naninovel.cjs').semanticOptions?.(profile);
@@ -117,11 +117,8 @@ function detailOptions(id,options) {
 
 function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
-  let id = exe && profile?.source?.scriptSemantics
+  const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
-  // A library label based on a Yarn DLL does not validate another Unity
-  // scenario in the same folder. The ordinary Unity probe is unchanged.
-  if(id && id!=='yarnspinner' && profile.source.scriptReading && profile.layers?.split('+').includes('engine-yarnspinner'))id=null;
   // An opted-in reader uses the same instruction projection as read().
   // Keep the legacy binding and its cache key intact for other profiles.
   const extra=optionsFor(id,profile,session,exe);

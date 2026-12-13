@@ -3,6 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const scripts=require('../services/script-model.cjs');
+const {profileFor}=require('../core/profiles/index.cjs');
 const {scriptFields,ScriptLineSync,isBody}=require('../core/script-line-sync.cjs');
 const {ENGINES,parseIet}=require('../services/original-engines/scenes.cjs');
 const reader=require('../services/original-engines/artemis.cjs');
@@ -62,7 +63,7 @@ test('IET batches retain script order, voice tracks, window placement, condition
  assert.equal(parseIet(source).roles,'bbcbb'); // default reads only the first command of a line
  assert.deepEqual(reader.semanticScenes(dir,root,{live:true}),[]);
  const hooks={setScriptModel(s){this.model=s;}};
- await scripts.bind(hooks,root,exe,{engine:'artemis',source:{scriptSemantics:true}});
+ await scripts.bind(hooks,root,exe,profileFor({engine:'Artemis'}));
  assert.equal(hooks.model,null);
  assert.deepEqual(model().records.filter(isBody).map(r=>r.id),rows.map(r=>r.id));
 });

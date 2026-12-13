@@ -1,22 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* RRFZ #1176: the log fills its old lines in the background (backlog.js askMissing -> translateGuard). Those requests were written into the live
    dialogue history, so the next game line sent to an LLM had two old narration lines as its "previous" context. They are detached now. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Reader}=require('../services/reader.cjs'),{createTranslationService}=require('../core/providers.cjs');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+// Exercise the installed callbacks, including the same dialogue resolver used
+// for restored entries. No browser storage, clipboard or network is accessed.
+function loadLog(rows){
+ const sent=[],writes=[],bridge={};
+ const key='megulit-backlog-session';
+ const storage={getItem:k=>k===key?JSON.stringify(rows):null,removeItem(){},
+  setItem(k,value){if(k===key)writes.push(JSON.parse(value));}};
+ const context=require('node:vm').createContext({
+  window:{__megulitChinese:bridge,__megulitTranslateRequest:payload=>sent.push(JSON.parse(payload))},
+  document:{documentElement:{},body:{},head:{append(){}},createElement:()=>({}),querySelector:()=>null,addEventListener(){}},
+  MutationObserver:class{observe(){}},localStorage:storage,sessionStorage:storage,addEventListener(){},
+  setTimeout(fn){fn();return 1;},clearTimeout(){}
+ });
+ for(const file of ['hook-reader','backlog'])require('node:vm').runInContext(read('web/reader/modules/'+file+'.js'),context);
+ return {sent,writes,entries:Array.from(bridge.backlogEntries()),ask:bridge.backlogAskMissing,translated:bridge.backlogTranslated};
+}
 test('the log asks its missing lines detached with each saved speaker',()=>{
- const log=read('web/reader/modules/backlog.js');
- const ask=/function askMissing\(\)[^]*?(?=\s*function scheduleAsk)/.exec(log);
- assert.ok(ask,'askMissing found');
- const run=new Function('entries','split','send',
-  'let askTimer;const cfg={showTr:true},b={},asked=new Set(),norm=t=>t;'+ask[0]+';askMissing();');
- const sent=[];
- run([{src:'また明日',name:'アカネ'},{src:'「待って」'},{src:'今の台詞'}],
-  src=>({text:src,name:src==='「待って」'?'ハル':''}),message=>sent.push(message));
+ const {sent,ask}=loadLog([{src:'また明日',name:'アカネ'},{src:'ハル\n「待って」'},{src:'今の台詞'}]);
+ ask();
  assert.deepEqual(sent,[
   {type:'translateGuard',text:'「待って」',speaker:'ハル',detached:true},
   {type:'translateGuard',text:'また明日',speaker:'アカネ',detached:true}
  ]);
+});
+test('restored script lines keep narration and named dialogue separate from the same quoted words',()=>{
+ const {sent,writes,ask,translated}=loadLog([
+  {src:'「春」',tr:''},{src:'本には「春」',scriptReading:true,tr:''},
+  {src:'題は「春」',scriptReading:true,name:'葵',tr:''},{src:'今の台詞'}
+ ]);
+ ask();
+ assert.deepEqual(sent.map(m=>[m.text,m.speaker]),[['題は「春」','葵'],['本には「春」',''],['「春」','']]);
+ translated('本には「春」','书中写着春',true);
+ assert.deepEqual(writes[0].slice(0,3).map(e=>e.tr),['','书中写着春','']);
 });
 const guard=async(message)=>{
  const r=Object.create(Reader.prototype),seen=[];
@@ -51,14 +72,10 @@ test('a detached old line does not push the recent lines out of the next request
 });
 /* RRFZ #1176: an older copy of a repeated line was never filled, because the newer translated copy stopped the search */
 test('a fill for a repeated line skips translated copies and reaches the older empty one',()=>{
- const log=read('web/reader/modules/backlog.js'),m=/function translated\(src,text,keep\)\{[^]*?refreshLog\(\);\}\}/.exec(log);
- assert.ok(m,'translated() found');
- const make=new Function('entries','norm','split','persist','refreshLog',m[0]+'\nreturn translated;');
- const entries=[{src:'「はい」',tr:''},{src:'「違う」',tr:'不对'},{src:'「はい」',tr:'是的'}];
- let saved=0;const translated=make(entries,t=>t,t=>({text:t}),()=>saved++,()=>{});
+ const {entries,writes,translated}=loadLog([{src:'「はい」',tr:''},{src:'「違う」',tr:'不对'},{src:'「はい」',tr:'是的'}]);
  translated('「はい」','是的',true);
  assert.deepEqual(entries.map(e=>e.tr),['是的','不对','是的']);
- assert.equal(saved,1);
+ assert.equal(writes.length,1);
  translated('「はい」','好',true);
  assert.deepEqual(entries.map(e=>e.tr),['是的','不对','是的'],'keep: nothing translated is overwritten');
  translated('「はい」','好');
@@ -66,12 +83,10 @@ test('a fill for a repeated line skips translated copies and reaches the older e
 });
 /* RRFZ #1289: with keep, every empty copy of a repeated line in the window is filled, not only the newest empty one */
 test('a kept fill reaches every empty copy of a repeated line and saves once',()=>{
- const log=read('web/reader/modules/backlog.js'),m=/function translated\(src,text,keep\)\{[^]*?refreshLog\(\);\}\}/.exec(log);
- const make=new Function('entries','norm','split','persist','refreshLog',m[0]+'\nreturn translated;');
- const entries=[{src:'「はい」',tr:''},{src:'「はい」',tr:''},{src:'「違う」',tr:'不对'},{src:'「はい」',tr:'是的'},{src:'「はい」',tr:''}];
- let saved=0;make(entries,t=>t,t=>({text:t}),()=>saved++,()=>{})('「はい」','是',true);
+ const {entries,writes,translated}=loadLog([{src:'「はい」',tr:''},{src:'「はい」',tr:''},{src:'「違う」',tr:'不对'},{src:'「はい」',tr:'是的'},{src:'「はい」',tr:''}]);
+ translated('「はい」','是',true);
  assert.deepEqual(entries.map(e=>e.tr),['是','是','不对','是的','是']);
- assert.equal(saved,1);
- saved=0;make(entries,t=>t,t=>({text:t}),()=>saved++,()=>{})('「無い」','无',true);
- assert.equal(saved,0,'nothing to fill, nothing saved');
+ assert.equal(writes.length,1);
+ translated('「無い」','无',true);
+ assert.equal(writes.length,1,'nothing to fill, nothing saved');
 });

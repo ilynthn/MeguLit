@@ -3,7 +3,7 @@
 // Newer hooks also use the name BGI. Only the affected game's Seed opts in.
 module.exports={
  engine:'bgi',
- settings:{source:{scriptSemantics:true,scriptReading:true}},
+ settings:{source:{scriptSemantics:true}},
  // Without glyph boxes, only a page made of distinct, already displayed
  // sentences is evidence. A single line drawn twice is common during play.
  backlogPage(dialogue,side,recent,glued,minLength){

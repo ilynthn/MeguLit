@@ -929,7 +929,7 @@ class HookNative{
     from a side copy of the page, go to the choice layer as that group */
  /* source.arrowSoundCaptions (core/profiles/defaults.cjs) for LineOnce.stripStageNotes / language-tracks soundCaption */
  captionOptions(){return {arrowCaptions:Profiles.get(this.profile,'source.arrowSoundCaptions',false)===true};}
- scriptOptionsAfterLine(text){if(!this.scriptSync||!this.profile?.source?.scriptReading&&Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
+ scriptOptionsAfterLine(text){if(!this.scriptSync||Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
   const group=this.scriptSync.optionsAfter(text);if(!group)return false;const options=group.options.map(o=>o.text);
   /* a side text gives its choice once: the line after the player picked must not bring it back */if(this.lastAuxText?.text===text)this.lastAuxText=null;
   this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options,group});return true;}

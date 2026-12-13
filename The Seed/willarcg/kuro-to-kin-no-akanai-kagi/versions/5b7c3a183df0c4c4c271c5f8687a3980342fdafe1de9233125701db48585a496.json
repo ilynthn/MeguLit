@@ -6,7 +6,9 @@
  "source": "official",
  "settings": {
   "source": {
-   "artemisQuoteSpans": false
+   "artemisQuoteSpans": false,
+   "scriptSemantics": true,
+   "scriptReading": true
   },
   "draw": {
    "advhdInput": false,
@@ -27,5 +29,5 @@
   "head": "7d4333104e7cdcd10c1a78e48e554164aac9a00ff5e52a5ae7ddc2efbd8cd0fe",
   "pe": "1.0.0.0@4ce12607"
  },
- "rev": 1
+ "rev": 2
 }

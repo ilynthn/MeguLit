@@ -26,7 +26,7 @@
  }
  window.MeguLitTypewriter?.bindBridge(b);
  // Speaker metadata belongs in LOG; the reading overlay and its character indexes contain only dialogue.
- b.splitDialogue=(src,message)=>{if(message?.hookScriptReading&&message.hookScriptFields?.text===src)return {name:message.hookSpeaker||'',text:src};
+ b.splitDialogue=(src,message)=>{if(message?.hookScriptReading&&message.hookScriptFields?.text===src)return {name:message.hookSpeaker||'',text:src,scriptReading:true};
   const value=String(src||''),trimmed=value.trim();
   let m=/^【([^【】\r\n]{1,40})】\s*([「『][\s\S]*)$/.exec(trimmed);if(m)return {name:m[1].trim(),text:m[2]};
   const lines=trimmed.split(/\r?\n/);if(lines.length>=2&&lines[0].length<=12&&!/[「『（(。、]/.test(lines[0])&&/^[「『（(]/.test(lines[1].trim()))return {name:lines[0].trim(),text:lines.slice(1).join('\n').trim()};
@@ -68,7 +68,12 @@
  let continued=null,boxCleared=false,speaker='',lineSpeaker='';const flat=v=>String(v||'').replace(/[\s　]+/g,'');
  const openLine=v=>{const t=String(v||'').replace(/\s+$/,'');if(!t)return false;return Math.max(t.lastIndexOf('「'),t.lastIndexOf('『'))>Math.max(t.lastIndexOf('」'),t.lastIndexOf('』'));};
  const grows=(old,next)=>{const a=flat(old),c=flat(next);return !!a&&c.length>a.length&&c.startsWith(a)&&openLine(old);};const HIDDEN_HOLD_MS=800,RELEASE_MS=3000,GONE=/^(?:window|scene|engine)$/;
- const previous=b.galStatus;b.galStatus=m=>{if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
+ const previous=b.galStatus;b.galStatus=m=>{
+  const dialogue=typeof m.hookSource==='string'?b.splitDialogue(m.hookSource,m):null;
+  // LOG can be notified synchronously by a page, or later by the rendered line.
+  if(m.type==='gameClosed'||m.hookActive===false||m.hookSource===null||m.hookScriptReading===false)b.hookScriptDialogue=null;
+  else if(dialogue)b.hookScriptDialogue=dialogue.scriptReading?dialogue:null;
+  if(!replaying)previous(m);if((m.dialogVisible===false&&GONE.test(String(m.reason||'')))||m.type==='gameClosed'||m.hookSource===null)boxCleared=true;if(typeof m.dialogVisible==='boolean'){if(m.dialogVisible){hiddenAt=0;const h=held,n=heldKeys.size;held=null;heldKeys=new Set();if(h&&n===1&&Date.now()-h.at<=RELEASE_MS){replaying=true;try{b.galStatus(h.m);}finally{replaying=false;}}}else hiddenAt=GONE.test(String(m.reason||''))?(hiddenAt||Date.now()):0;}if(typeof m.hookSourceRead==='boolean')document.body.classList.toggle('megulit-line-read',m.hookSourceRead);if(b.islandPage?.accept(m,dialogue)){active=recovering=false;text='';resetPage();root?.remove();root=null;return;}
   if(m.type==='gameClosed'||m.hookSource===null){colorSpans=emptyColors;held=null;heldKeys=new Set();hiddenAt=0;speaker=lineSpeaker='';continued=null;document.body.classList.toggle('megulit-line-read',false);resetPage();text='';}
   if(m.hookActive===false||m.hookSource===''){
    lineFields=null;
@@ -79,7 +84,7 @@
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
-  if(typeof m.hookSource==='string'){const dialogue=b.splitDialogue(m.hookSource,m),next=m.hookScriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
+  if(dialogue){const next=dialogue.scriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
    const hasInk=colorSpans.length||lineSpeaker;
    if(old&&old!==text&&(hasInk||lineFields))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,

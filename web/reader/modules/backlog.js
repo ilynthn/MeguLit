@@ -37,17 +37,42 @@
  let entries=[];try{const saved=JSON.parse(store().getItem(KEY)||sessionStorage.getItem(KEY)||'[]');if(Array.isArray(saved))entries=saved.filter(e=>e&&typeof e.src==='string').slice(-cfg.max).map(e=>({...e,tr:normalizeTranslation(e.tr)}));}catch{}
  let saveTimer=0;const persist=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{store().setItem(KEY,JSON.stringify(entries));(cfg.keep?sessionStorage:localStorage).removeItem(KEY);}catch{}},300);};
  const norm=v=>String(v||'').replace(/\s+/g,'');
- function record(src){const body=String(src||'').trim(),raw=b.hookActive&&typeof b.hookSourceText==='string'&&norm(split(b.hookSourceText).text)===norm(body)?b.hookSourceText:body;const text=raw.trim();if(!text)return;const last=entries.at(-1);if(last&&norm(last.src)===norm(text))return;/* 2026-11-20 (CHAOS;CHILD, core/page-text.cjs) the rest of a sentence the last entry left open with a comma: that entry, grown, not a second one */if(last&&/[、，,]$/.test(String(last.src).trim())&&norm(text).startsWith(norm(last.src))&&norm(text)!==norm(last.src)){last.src=text;last.tr='';last.at=Date.now();persist();refreshLog();return;}const speaker=raw===b.hookSourceText&&!split(text).name&&typeof b.hookSpeaker==='string'?b.hookSpeaker:'';entries.push(speaker?{src:text,tr:'',at:Date.now(),name:speaker}:{src:text,tr:'',at:Date.now()});if(entries.length>cfg.max)entries.splice(0,entries.length-cfg.max);persist();refreshLog();scheduleAsk();}
- function translated(src,text,keep){const key=norm(split(src).text);let changed=false;for(let i=entries.length-1;i>=Math.max(0,entries.length-200);i--)if(norm(split(entries[i].src).text)===key){if(keep&&entries[i].tr)continue;entries[i].tr=String(text||'');changed=true;if(!keep)break;}if(changed){persist();refreshLog();}}
+ // Keep only the resolved name and body. A confirmed empty name is narration,
+ // including after a restart or a late name event from a different widget.
+ function dialogueOf(e){return e.scriptReading||e.name?{name:e.name||'',text:e.src}:split(e.src);}
+ function record(src){
+  const body=String(src||'').trim();if(!body)return;
+  const live=b.hookActive&&typeof b.hookSourceText==='string'&&(b.hookScriptDialogue||split(b.hookSourceText));
+  const current=live&&norm(live.text)===norm(body),script=current&&live.scriptReading;
+  const text=current?b.hookSourceText.trim():body,last=entries.at(-1);
+  const speaker=script?live.name:text===b.hookSourceText&&!split(text).name&&typeof b.hookSpeaker==='string'?b.hookSpeaker:'';
+  if(last&&norm(last.src)===norm(text)&&(!script||last.scriptReading&&(last.name||'')===speaker))return;
+  // A legacy comma-ended fragment can grow. Distinct script instructions stay separate.
+  if(last&&!script&&!last.scriptReading&&/[、，,]$/.test(last.src.trim())&&norm(text).startsWith(norm(last.src))){
+   last.src=text;last.tr='';last.at=Date.now();persist();refreshLog();return;
+  }
+  entries.push({src:text,tr:'',at:Date.now(),...(speaker&&{name:speaker}),...(script&&{scriptReading:true})});
+  if(entries.length>cfg.max)entries.splice(0,entries.length-cfg.max);persist();refreshLog();scheduleAsk();
+ }
+ function translated(src,text,keep){
+  const raw=norm(src),recent=entries.slice(-200);
+  const key=recent.some(e=>(e.scriptReading||e.name)&&norm(e.src)===raw)?raw:norm(split(src).text);
+  let changed=false;
+  for(let i=recent.length-1;i>=0;i--){
+   const e=recent[i];if(keep&&e.tr||norm(dialogueOf(e).text)!==key)continue;
+   e.tr=String(text||'');changed=true;if(!keep)break;
+  }
+  if(changed){persist();refreshLog();}
+ }
  const source=b.onSourceText;b.onSourceText=text=>{source?.(text);record(text);};
  /* the speaker drawn just after its line (core noteAuxName) names the newest row when that row is still the current line */
- const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=entries.at(-1);if(!e||e.name||split(e.src).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(split(e.src).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
+ const lateSpeaker=b.onLateSpeaker;b.onLateSpeaker=name=>{lateSpeaker?.(name);const e=entries.at(-1);if(!e||e.scriptReading||dialogueOf(e).name||typeof b.hookSourceText!=='string'||norm(split(b.hookSourceText).text)!==norm(dialogueOf(e).text))return;e.name=String(name).slice(0,24);persist();refreshLog();};
  if(b.sourceText)record(b.sourceText);
  // Page translation (ISLAND) delivers per sentence instead of through b.current.
  b.backlogTranslated=translated;const deliver=b.deliver;b.deliver=(id,text,error,message)=>{const src=b.current;deliver?.(id,text,error,message);if(!error&&id===b.serial&&src&&typeof text==='string'&&text.trim())translated(src,text);};
  /* #1129: a line the log holds without a translation (narration the reader never asked for, a line skipped past, an answer that came late) is filled: every late or fallback answer lands in the log, and the missing ones are asked by their text (the reader's translateGuard) */
  const backfill=b.deliverBackfill;b.deliverBackfill=(source,text,kind,context)=>{backfill?.(source,text,kind,context);if(typeof text==='string'&&text.trim()&&source&&b.acceptTranslationTarget?.(context)!==false)translated(source,text,kind!=='better');};
- var asked=new Set(),askTimer=0;function askMissing(){askTimer=0;if(!cfg.showTr||b.isEnabled?.()===false||b.isTranslationVisible?.()===false)return;let n=0;for(let i=entries.length-2;i>=Math.max(0,entries.length-40)&&n<6;i--){const e=entries[i];if(e.tr)continue;const row=split(e.src),t=row.text.trim(),k=norm(t);if(!t||t.length>4000||asked.has(k))continue;asked.add(k);if(asked.size>400)asked.delete(asked.values().next().value);n++;send({type:'translateGuard',text:t,speaker:e.name||row.name,detached:true});}/* a full batch: the next six are asked a moment later, until none is missing (Codex #1176) */if(n>=6)scheduleAsk(4000);}
+ var asked=new Set(),askTimer=0;function askMissing(){askTimer=0;if(!cfg.showTr||b.isEnabled?.()===false||b.isTranslationVisible?.()===false)return;let n=0;for(let i=entries.length-2;i>=Math.max(0,entries.length-40)&&n<6;i--){const e=entries[i];if(e.tr)continue;const row=dialogueOf(e),t=row.text.trim(),k=norm(t);if(!t||t.length>4000||asked.has(k))continue;asked.add(k);if(asked.size>400)asked.delete(asked.values().next().value);n++;send({type:'translateGuard',text:t,speaker:row.name,detached:true});}/* a full batch: the next six are asked a moment later, until none is missing (Codex #1176) */if(n>=6)scheduleAsk(4000);}
  function scheduleAsk(ms){clearTimeout(askTimer);askTimer=setTimeout(askMissing,ms||3000);}b.backlogAskMissing=askMissing;
  b.backlogEntries=()=>entries.slice();
  // "司\n「……」" (BGI and many engines put the speaker on its own line) or "司「……」": speaker and line apart.
@@ -61,7 +86,7 @@
  // the speaker inline (user, 2026-11-14). Such an entry is shown as one row per speaker mark; translations pair up line
  // by line when the counts match, otherwise the whole translation stays under the last row. The stored entry is unchanged.
  const MARK=/(?=[\[【][^\[\]【】\n]{1,12}[\]】])/;
- function pieces(entry){const parts=String(entry.src||'').split(MARK).map(x=>x.trim()).filter(Boolean);if(parts.length<2)return [[entry,true]];
+ function pieces(entry){if(entry.scriptReading)return [[entry,true]];const parts=String(entry.src||'').split(MARK).map(x=>x.trim()).filter(Boolean);if(parts.length<2)return [[entry,true]];
   const tr=String(entry.tr||'').split('\n').map(x=>x.trim()).filter(Boolean),pair=tr.length===parts.length;
   return parts.map((src,i)=>{const last=i===parts.length-1,tx=pair?tr[i]:last?entry.tr:'';return [{...entry,src,tr:tx,trElsewhere:!tx&&!!entry.tr},last];});}
 
@@ -183,7 +208,7 @@
  const pad=n=>String(n).padStart(2,'0');const clock=at=>{const d=new Date(at);return pad(d.getHours())+':'+pad(d.getMinutes());};
  // Without a search the original is laid out as char tokens, so selecting a word opens the same local lookup card.
  function highlight(node,text){node.textContent='';if(!query){if(node.classList.contains('megulit-log-src'))node.append(...[...text].map((c,i)=>{const span=document.createElement('span');span.className='char-token';span.dataset.index=String(i);span.textContent=c;return span;}));else node.textContent=text;return;}const lower=text.toLowerCase(),q=query.toLowerCase();let i=0,j;while((j=lower.indexOf(q,i))>=0){node.append(text.slice(i,j));const m=document.createElement('mark');m.className='megulit-log-hit';m.textContent=text.slice(j,j+q.length);node.append(m);i=j+q.length;}node.append(text.slice(i));}
- function item(entry,latest,sample){const s=split(entry.src);if(!s.name&&entry.name)s.name=entry.name;const it=document.createElement('div');it.className='megulit-log-item';if(latest)it.dataset.latest='';
+ function item(entry,latest,sample){const s=dialogueOf(entry);const it=document.createElement('div');it.className='megulit-log-item';if(latest)it.dataset.latest='';
   const name=document.createElement('div');name.className='megulit-log-name';if(s.name){const n=document.createElement('b');n.textContent=s.name;n.title=s.name;name.append(n);}else{const n=document.createElement('i');n.textContent=t('narration');name.append(n);}
   const body=document.createElement('div');body.className='megulit-log-body';const src=document.createElement('div');src.className='megulit-log-src';src.lang='ja';src.__logText=s.text;highlight(src,s.text);const tr=document.createElement('div');tr.className='megulit-log-tr';
   if(entry.tr)highlight(tr,entry.tr);else if(entry.trElsewhere)tr.hidden=true;else{tr.dataset.missing='';tr.textContent=latest&&!sample&&b.isEnabled?.()?t('pending'):t('none');}body.append(src,tr);
@@ -303,7 +328,7 @@
   const [width,wOut]=range('width',520,1400,10,v=>v+'px'),[height,hOut]=range('height',40,100,1,v=>v+'%'),[opacity,oOut]=range('opacity',50,100,1,v=>v+'%');
   const max=el('select');for(const n of [100,300,500,1000,2000])max.add(new Option(String(n),String(n)));max.value=String(cfg.max);max.onchange=()=>{cfg.max=Number(max.value);if(entries.length>cfg.max){entries.splice(0,entries.length-cfg.max);persist();}changed();};
   const actions=el('div','megulit-log-actions-row'),copyAll=el('button',null,t('copyAll')),clear=el('button',null,t('clear'));copyAll.type=clear.type='button';
-  copyAll.onclick=()=>{const text=entries.map(e=>{const s=split(e.src);if(!s.name&&e.name)s.name=e.name;return (s.name?s.name+'：':'')+s.text+(e.tr?'\n'+e.tr:'');}).join('\n\n');try{navigator.clipboard.writeText(text);copyAll.textContent=t('copied');setTimeout(()=>{copyAll.textContent=t('copyAll');},1400);}catch{}};
+  copyAll.onclick=()=>{const text=entries.map(e=>{const s=dialogueOf(e);return (s.name?s.name+'：':'')+s.text+(e.tr?'\n'+e.tr:'');}).join('\n\n');try{navigator.clipboard.writeText(text);copyAll.textContent=t('copied');setTimeout(()=>{copyAll.textContent=t('copyAll');},1400);}catch{}};
   let armed=0;clear.onclick=()=>{if(Date.now()-armed>3000){armed=Date.now();clear.textContent=t('confirmClear');setTimeout(()=>{clear.textContent=t('clear');},3000);return;}entries=[];persist();clear.textContent=t('cleared');if(panel)render();};
   actions.append(copyAll,clear);
   box.append(h,note,openBtn,el('h4',null,t('preview')),preview,

@@ -20,6 +20,47 @@ async function openReader(cdp,server,list){
  await cdp.send('Page.addScriptToEvaluateOnNewDocument',{source:stubFor(list)});
  await openAppPage(cdp, 'reader', `http://127.0.0.1:${server.address().port}/reader/index.html`);
 }
+test('LOG keeps script narration, names and full translation keys when the live line changes',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-script-')),cdp=await startEdge(temp),server=await serve();
+ try{
+  await openReader(cdp,server,[]);
+  const out=await cdp.evaluate(`(async()=>{
+   const wait=ms=>new Promise(r=>setTimeout(r,ms)),b=window.__megulitChinese,sent=[];
+   window.__megulitMode.set('translation');
+   window.__megulitTranslateRequest=m=>sent.push(JSON.parse(m));
+   let sequence=0,copy='';
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>{copy=t;}}});
+   function read(text,name){
+    b.galStatus({hookActive:true,hookSource:text,hookSequence:++sequence,hookSpeaker:name,hookScriptReading:true,
+     hookScriptFields:{text,kind:name?'dialogue':'narration',speaker:name||'unknown'}});
+    b.onSourceText(text);
+   }
+   read('本には「春」','');
+   b.onLateSpeaker('推測名');
+   read('題は「春」','葵');
+   read('【序章】今日は【晴れ】','');
+   read('次の行へ','');
+   b.backlogAskMissing();
+   const asked=sent.filter(m=>m.type==='translateGuard'&&m.detached).map(m=>[m.text,m.speaker]);
+   b.deliverBackfill('本には「春」','书中写着春','guard',null);
+   b.openBacklog();await wait(350);
+   const rows=[...document.querySelectorAll('.megulit-backlog .megulit-log-item')].map(r=>[
+     r.querySelector('.megulit-log-name b')?.textContent||'',r.querySelector('.megulit-log-src').textContent]);
+   b.closeBacklog();
+   // ui-behavior removes buttons starting with "Copy" or "复制". Use the available Japanese action.
+   window.__megulitI18n.set('ja');
+   const menu=document.createElement('div');menu.className='megulit-cn-dialog';
+   menu.innerHTML='<div data-menu-category="log"></div>';document.body.prepend(menu);await wait(50);
+   const btn=[...menu.querySelectorAll('button')].find(x=>x.textContent==='全件コピー');
+   btn.click();
+   return {rows,asked,copy,translations:b.backlogEntries().map(e=>e.tr)};
+  })()`);
+  assert.deepEqual(out.rows,[['','本には「春」'],['葵','題は「春」'],['','【序章】今日は【晴れ】'],['','次の行へ']]);
+  assert.deepEqual(out.asked,[['【序章】今日は【晴れ】',''],['題は「春」','葵'],['本には「春」','']]);
+  assert.deepEqual(out.translations,['书中写着春','','','']);
+  assert.equal(out.copy,'本には「春」\n书中写着春\n\n葵：題は「春」\n\n【序章】今日は【晴れ】\n\n次の行へ');
+ }finally{server.close();await cdp.stop();}
+});
 test('the log asks for lines without a translation and keeps late answers',{skip:!hasEdge&&'Edge not installed',timeout:60000},async()=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-log-missing-')),cdp=await startEdge(temp),server=await serve();
  try{

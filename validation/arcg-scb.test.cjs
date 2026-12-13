@@ -204,6 +204,28 @@ const menuHeader=frame(0x24,Buffer.from('5b8400b40000004600','hex'));
 const menu=(...entries)=>[flag(13),menuHeader,...entries,frame(0x3e,string('AutoSave')),flag(5)];
 const detail=dir=>require('../services/original-engines/arcg.cjs').semanticScenes?.(dir,null,{fields:true})||[];
 
+test('only the replayed Will ARCG version binds the guarded menu, with a reversible reading switch',async t=>{
+ const {root,dir}=setup(t),exe=path.join(dir,'blackgold.exe');
+ const {profileFor}=require('../core/profiles/index.cjs'),scripts=require('../services/script-model.cjs');
+ const exeSha256='5b7c3a183df0c4c4c271c5f8687a3980342fdafe1de9233125701db48585a496';
+ const input={engine:'Will ARCG',exe},profile=profileFor({...input,exeSha256});
+ const intro=scene(page('朝だ。'),...menu(button('行く','@next'),testOp(17,'>=',14),button('待つ','@stay'),flag(4),button('戻る','@stay')));
+ fs.writeFileSync(path.join(dir,'game.scb'),scb([['intro',intro],['stay',scene(page('夜だ。'))],['next',scene(page('昼だ。'))]]));
+ const hooks={setScriptModel(model){this.model=model;}};
+ for(const other of [profileFor(input),profileFor({...input,exeSha256:'1'.repeat(64)})]){
+  await scripts.bind(hooks,root,exe,other);
+  assert.equal(hooks.model,null);
+ }
+ assert.equal(profile.match,'exe');
+ assert.equal(profile.source.scriptReading,true);
+ await scripts.bind(hooks,root,exe,profile);
+ const options=()=>hooks.model[0].choices[0].options;
+ assert.equal(options()[1].conditional,true);
+ const off=profileFor({...input,exeSha256,user:{source:{scriptReading:false}}});
+ await scripts.bind(hooks,root,exe,off,false,true);
+ assert.equal(options()[1].conditional,undefined);
+});
+
 test('SCB offline menus keep comparisons on the guarded button, never on a neighbour or the preceding page',t=>{
  const {root,dir,executable}=setup(t);
  const intro=page('朝だ。'),one=button('行く','@next'),two=button('待つ','@stay'),three=button('戻る','@stay');
