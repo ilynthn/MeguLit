@@ -26,6 +26,8 @@ module.exports={
      capture while a scene hides the dialogue box */
   ocrScenePages:false,
   scriptSemantics:false,
+  // Use the matched instruction's name, options, voice and ruby in the reader.
+  scriptReading:false,
   /* 2026-12-05 (ライムライト・レモネードジャム（聚光灯下的青柠恋曲）: 「お？　おかえり」→→走る／道／靴（男）【遅い】) sound captions that open with two
      arrows and end in 【…】 are no line, alone or glued to one (core/line-once.js stripStageNotes, core/language-tracks.cjs
      soundCaption); false = the kernel: only ■-style stage notes */

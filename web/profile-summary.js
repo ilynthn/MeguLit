@@ -13,6 +13,7 @@ const settingNames = {
  'source.ocrDialogue':'将 OCR 识别的文字用作台词',
  'source.ocrScenePages':'对话框不在时用 OCR 读画面里的图片文字',
  'source.scriptSemantics':'剧本语义判断',
+ 'source.scriptReading':'按剧本显示姓名、选项和注音并关联原声',
  'source.arrowSoundCaptions':'双箭头开头的音效字幕不当台词',
  'source.uiTextRoute':'只读界面文本来源',
  'source.inlineColors':'同步正文中的局部字色',

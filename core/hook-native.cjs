@@ -197,7 +197,7 @@ class HookNative{
   // this occurrence of the line, even when the next one has the same text.
   if(this.state.hookScriptFields&&!('hookScriptFields' in v)&&
     (v.hookActive===false||'hookSource' in v&&(!v.hookSource||v.hookSource!==this.state.hookSource||
-     'hookSequence' in v&&v.hookSequence!==this.state.hookSequence)))v={...v,hookScriptFields:null};
+     'hookSequence' in v&&v.hookSequence!==this.state.hookSequence)))v={...v,hookScriptFields:null,...(this.state.hookScriptReading&&{hookScriptReading:false})};
   if('hookSource' in v&&!('hookSourceColors' in v)&&this.state.hookSourceColors?.length)v={...v,hookSourceColors:v.hookSource===this.state.hookSource?this.state.hookSourceColors:[]};if(Object.entries(v).every(([k,value])=>this.state[k]===value))return;this.state={...this.state,...v};this.emit({type:'hook',...v});}
  /* 2026-11-21 (owner, test pack v5 ファタモルガーナの館 03:32:53Z: 「校准当前句」 gave way to measure the original, the measurement was
     cancelled and the hide never came back: the Japanese gone, the original showing, the calibration stuck at 正在测量当前句…).
@@ -929,14 +929,14 @@ class HookNative{
     from a side copy of the page, go to the choice layer as that group */
  /* source.arrowSoundCaptions (core/profiles/defaults.cjs) for LineOnce.stripStageNotes / language-tracks soundCaption */
  captionOptions(){return {arrowCaptions:Profiles.get(this.profile,'source.arrowSoundCaptions',false)===true};}
- scriptOptionsAfterLine(text){if(!this.scriptSync||Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
+ scriptOptionsAfterLine(text){if(!this.scriptSync||!this.profile?.source?.scriptReading&&Profiles.get(this.profile,'choice.scriptOptionsAfterLine',false)!==true)return false;
   const group=this.scriptSync.optionsAfter(text);if(!group)return false;const options=group.options.map(o=>o.text);
   /* a side text gives its choice once: the line after the player picked must not bring it back */if(this.lastAuxText?.text===text)this.lastAuxText=null;
   this.trace('choice options after the script line '+JSON.stringify(options));this.requestChoices(0,false,null,{options,display:options});return true;}
  requestChoices(round,resetButtons=false,buttons=null,scriptPanel=null){if(this.state.hookChoices?.buttonGeometry&&!resetButtons)return;
   const options=scriptPanel?.display||this.naninovelOptions||this.choiceFilter(round>0&&this.choiceOptions?this.choiceOptions:this.choice?.options());
   if(!options){this.trace('choice candidates too few n='+(this.choice?.items.length||0));return;}
-  const scriptGroup=this.scriptSync?.choiceGroup(options);
+  const scriptGroup=scriptPanel?.group||this.scriptSync?.choiceGroup(options);
   if(this.scriptSync&&!scriptGroup&&!scriptPanel){
    if(this.naninovelOptions&&this.state.hookChoices?.scriptGroup)this.clearChoices('panel outside script choices');
    return;
@@ -1749,6 +1749,7 @@ class HookNative{
   const serial=this.serial,t=setTimeout(()=>{this.placedWait.delete(f);if(serial!==this.serial||seen())return;const B=this.hiddenBatch||(this.hiddenBatch={items:[],timer:null});B.items.push({text,rects:info?.rects||null});clearTimeout(B.timer);B.timer=setTimeout(()=>{const items=B.items.splice(0);if(serial!==this.serial)return;const boxed=items.filter(i=>Array.isArray(i.rects)&&i.rects.length);if(items.length>=2&&boxed.length===items.length&&items.every(i=>!HookNative.interleaved?.(i.text,Profiles.get(this.profile,'choice.contentInterleave',false)===true))&&HookNative.choiceShape(items,this.lastDialogRects)){this.trace('placement lines without a source line, taken as '+items.length+' options');try{this.onHiddenChoices?.(items);}catch{}return;}for(const i of items){if(Array.isArray(i.rects)&&i.rects.length)this.lastDialogRects=i.rects;this.trace('placement line without a source line, delivered from the placement chars='+HookNative.flat(i.text).length);/* r34: 4 of the 8 misses were script lines delivered from the placement, which never went through the pairing (no patch-text); they do now */try{this.originalTextFor(i.text);}catch{}this.deliverSource(i.text,'placement');}},200);B.timer.unref?.();},450);t.unref?.();this.placedWait.set(f,t);if(this.placedWait.size>16){const k=this.placedWait.keys().next().value;clearTimeout(this.placedWait.get(k));this.placedWait.delete(k);}}
  giveWay(ms){this.send({type:'engineGiveWay',ms:Math.max(0,Math.min(10000,Number(ms)||3000))});}
  setScriptModel(scripts){
+  if(this.state?.hookScriptReading)this.notify({hookScriptReading:false,hookScriptFields:null});
   if(this.semanticPartialLabels)this.clearChoices('script menu model changed');
   const model=scripts?new (require('./script-line-sync.cjs').ScriptLineSync)(scripts.scripts||scripts):null;
   // A game may supply menu strings without supplying a script that can identify dialogue.
@@ -1765,10 +1766,19 @@ class HookNative{
  emitSource(text,origin,engine='',nativeLine=0,authority,preview=false){if(require('./source-gates.cjs').blocks(this,authority,origin,require))return;
   if(this.semanticPending){this.semanticHeld=[text,origin,engine,nativeLine,authority,preview];return;}
   const selected=selectedHook(authority);
+  const reading=this.scriptSync&&this.profile?.source?.scriptReading===true;
+  const packet=reading?this.scriptSync.readingPacket(text):null;
+  if(packet)text=packet.source;
   const row=this.scriptSync?.observe(text,selected);
   if(this.scriptSync){
    const {accepts,isBody}=require('./script-line-sync.cjs');
    const observedOption=!isBody(row)&&this.semanticPartialLabels?.has(HookNative.flat(text));
+   if(reading&&(packet&&!text||row?.kind==='choice')){
+    const panel=packet?.panel||this.scriptSync.readingPanel(packet?.labels||[text]);
+    if(panel)this.requestChoices(0,false,null,panel);
+    this.notify({hookObservationKind:row?.kind||(packet.labels.length?'choice':'speaker-name')});
+    return;
+   }
    if(observedOption||!accepts(row,false,selected)){
     this.notify({hookObservationKind:row?.kind||(observedOption?'choice':'unknown')});return;
    }
@@ -1824,7 +1834,10 @@ class HookNative{
    if(!continues)this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same:higurashi.samePage&&this.lastSourceStream===this.sourceStream,at:this.now()});
    this.speaker=higurashi.speaker?{text:higurashi.speaker,at:this.now()}:null;
   }
-  let speaker=row?.speaker||'';
+  const gameRead=selected&&(origin||'live')==='live'&&typeof authority.hookSourceRead==='boolean'?authority.hookSourceRead:null;
+  const fields=require('./script-line-sync.cjs').scriptFields(row,gameRead,this.scriptSync);
+  const matched=reading&&fields?.text===text;
+  let speaker=matched ? (fields.speaker==='unknown'?'':fields.speaker) : row?.speaker||'';
   if(this.scriptSync&&!row&&!preview)this.scriptSync.partialAnchor=null;
   if(!sideBody){
    this.beforeDialogue?.({hookSequence:(this.state.hookSequence||0)+1,hookSource:text,hookSourceOrigin:origin,hookSourceContinues:continues});
@@ -1846,15 +1859,19 @@ class HookNative{
     spans=[...(this.state.hookSourceColors||[]),...added.map(s=>({...s,start:s.start+offset,end:s.end+offset}))];
    }
   }
-  const gameRead=selected&&(origin||'live')==='live'&&typeof authority.hookSourceRead==='boolean'?authority.hookSourceRead:null;
   const readState=gameRead!==null?{hookSourceRead:gameRead,hookSourceReadOrigin:'engine'}:
    typeof this.state.hookSourceRead==='boolean'?{hookSourceRead:null,hookSourceReadOrigin:''}:{};
   const readInk=gameRead===true&&/^#[\da-f]{6}$/i.test(authority.hookReadColor||'')?authority.hookReadColor:'';
   const matchedWindow=authority?.[MATCHED_WINDOW];
   const sourceLayout=this.profile?.placement?.scriptLayout?(row?.layout??(matchedWindow?.text===text?matchedWindow.layout:null)):null;
   this.lastSource=text;this.lastSourceAt=this.now();/* #468 the lines the game's own text gave (never an OCR line): an OCR reading of the same page is refused (ocrLineRefused) */if(origin!=='ocr'){const R=this.hookRecent||(this.hookRecent=[]);R.push({key:HookNative.flat(text),at:this.now()});if(R.length>24)R.shift();}if(!sideBody)this.notePastLine(text,origin);this.palFlush?.();this.lastSourceStream=this.sourceStream||'';this.trace('source chars='+text.length+' sequence='+((this.state.hookSequence||0)+1));this.textEffectsLine(text,this.fxNext===true||origin==='placement');if(paged){/* the reader keeps the page's earlier lines above this one while the page stays (web hook-reader.js); never for an engine that declares its text box holds one sentence (page.textPages false; 2026-11-29 Ciel: the scene buffer sent again made the page rules stack six lines) */if(!continues&&this.pageText.pages&&Profiles.get(this.profile,'page.textPages',true)!==false){const same=this.pageText.samePage(this.now());this.pageSaidSame=same;this.emit({type:'hookPage',engine:'text',line:(this.state.hookSequence||0)+1,same,at:this.now()});}this.pageText.shown(part,text,this.now());}this.notify({...(this.lineUnreadable?(this.lineUnreadable=false,{hookLineUnreadable:false}):{}),hookActive:true,...(origin==='ocr'||engine==='saya-page-ocr'?{}:{processAttached:true,streamSelected:true,hookRecovering:false}),hookSource:text,hookSourceLayout:sourceLayout,
-   ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:require('./script-line-sync.cjs').scriptFields(row,gameRead,this.scriptSync)}:{}),
-   ...readState,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,...(speakerColors||this.state.hookUseSpeakerColors?{hookUseSpeakerColors:speakerColors}:{}),hookSpeakerPlate:this.speakerPlate(speaker),hookScriptColor:readInk||(row?(row.color||''):this.scriptColor(text)),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceReadings:row?.readings||[],hookSourceRuby:row?(row.ruby||[]):this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
+   ...(this.scriptSync||this.state.hookScriptFields?{hookScriptFields:fields}:{}),
+   ...(matched||this.state.hookScriptReading?{hookScriptReading:!!matched}:{}),
+   ...readState,...(spans.length||this.state.hookSourceColors?.length?{hookSourceColors:spans}:{}),...(preview||this.state.hookSourcePreview?{hookSourcePreview:preview}:{}),hookSpeaker:speaker,...(speakerColors||this.state.hookUseSpeakerColors?{hookUseSpeakerColors:speakerColors}:{}),hookSpeakerPlate:this.speakerPlate(speaker),hookScriptColor:readInk||(row?(row.color||''):this.scriptColor(text)),...(this.scriptSync&&{hookSourceKind:row?.kind||'unknown',hookObservationKind:row?.kind||'unknown',hookScriptId:row?.id||''}),hookSourceEngine:engine,hookFlowGrid:engine==='nvl'?(this.flowGridName||''):'',...(()=>{const f=engine==='nvl'?this.flowLayout(text):null;/* E410 */return {hookFlowPageStart:f?.pageStart===true,hookFlowRow:f?.row||'',hookSourceIndex:Number.isSafeInteger(f?.index)?f.index:-1};})(),hookSourceContinues:continues,hookSourceLine:nativeLine,hookSourceOrigin:origin||'live',hookSourceReadings:matched?(Array.isArray(fields.readings)?fields.readings:[]):row?.readings||[],hookSourceRuby:matched?(Array.isArray(fields.ruby)?fields.ruby:[]):row?(row.ruby||[]):this.sourceRuby?.get(text)||[],hookSequence:(this.state.hookSequence||0)+1,receivedText:!!text.trim(),hookMessage:engine==='saya-page-ocr'?'画面文字已匹配原版剧本':origin==='ocr'?'已读取画面文字':text.trim()?'已收到真实游戏台词':'收到空文本信号'});
+  if(packet?.labels.length){
+   const panel=this.scriptSync.readingPanel(packet.labels);
+   if(panel)this.requestChoices(0,false,null,panel);
+  }
   if(authority?.streamSelection)authority.streamSelection.shownSequence=this.state.hookSequence;
   this.il2cppShown=require('./unity-il2cpp-source.cjs').tagged(authority)?{authority,sequence:this.state.hookSequence}:null;
  }

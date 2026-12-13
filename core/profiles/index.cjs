@@ -19,6 +19,9 @@ const ALIASES={'bgi':'bgi','ethornell':'bgi','bgi/ethornell':'bgi','yuris':'yuri
 /* 2026-12-10 seed engine folders the adapter names apart from the library's engine names (tools/megulit-adapter/engines.cjs ALIAS):
    The Seed/nitropak/ is the library's "Nitroplus (NPA)" */
 ALIASES.nitropak='nitroplus';
+ALIASES.kag='kirikiri';
+ALIASES.wolfrpg='wolf';
+ALIASES.arcg='willarcg';
 Object.assign(ALIASES,{rgss:'rgss',rgss1:'rgss',rgss2:'rgss',rgss3:'rgss',rgss13:'rgss',rpgmakerxp:'rgss',rpgmakervx:'rgss',rpgmakervxace:'rgss',rpgmakervxxp:'rgss'});
 /* program names many unrelated games share: they count as a weak sign only */
 const GENERIC_EXE=new Set(['game.exe','bgi.exe','siglusengine.exe','advhd.exe','malie.exe','cs2.exe','start.exe','launcher.exe','system.exe','reallive.exe','krkr.exe','krkrz.exe','tvpwin32.exe','nscripter.exe','nscr.exe','gamepro.exe','main.exe','play.exe','run.exe','setup.exe','config.exe','avg32.exe','sys4.exe','system4.exe','livemaker.exe','windows.exe','nw.exe','ruby.exe','soft.exe','pal.exe','renpy.exe','python.exe','cmvs32.exe','cmvs64.exe','cmvs.exe','siglusengine_steam.exe']);
@@ -47,8 +50,8 @@ function unityFramework(exe,load=loadEngine){return ['utage','higurashi','nanino
 // when only the parent engine or the executable is known at startup.
 function frameworkFor(label,parent,seedFramework){
  const name=String(label||'').trim().toLowerCase();
- const qualified=/^([a-z0-9]+)\s*\(([a-z0-9]+)\)$/.exec(name);
- const id=qualified?.[2]||((name&&name!==parent)?name:seedFramework);
+ const qualified=/^([a-z0-9]+)\s*\(([a-z0-9 ]+)\)$/.exec(name);
+ const id=qualified?.[2].replace(/ /g,'')||((name&&name!==parent)?name:seedFramework);
  if(!/^[a-z0-9]{2,40}$/.test(id||''))return null;
  const framework=loadEngine(id);
  return framework?.parent===parent?framework:null;

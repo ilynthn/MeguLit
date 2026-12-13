@@ -109,15 +109,21 @@ function load({root, exe, id, previous, force, snapshot, options}) {
   return {fingerprint,model};
 }
 
+function detailOptions(id,options) {
+  if(id==='kirikiri')return {fields:true,source:id};
+  if(id==='naninovel')return {...options,exactRid:true};
+  return fieldReaders.has(id)?{...options,fields:true}:options;
+}
+
 function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
   const session = components.forGame(exe);
   const id = exe && profile?.source?.scriptSemantics
     ? (profile.engine==='unity' && profile.source.uiTextRoute==='naninovel' ? 'naninovel' : backend(exe,profile.engine,session)) : null;
-  // Only offline reads can use newly decoded scripts until the matching
-  // behavior is verified in game. Keep the existing live projection and
-  // include the mode in the cache key so the two never populate each other.
+  // An opted-in reader uses the same instruction projection as read().
+  // Keep the legacy binding and its cache key intact for other profiles.
   const extra=optionsFor(id,profile,session,exe);
-  const options=['higurashi','artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel','siglus-pck'].includes(id)
+  const options=profile?.source?.scriptReading===true ? detailOptions(id,extra)
+    : ['higurashi','artemis','catsystem2','cmvs','fvp','malie','yuris','qlie','nexas','utage','naninovel','siglus-pck'].includes(id)
     ? {...extra,live:true} : extra;
   const optionKey=JSON.stringify(options);
   let binding = hooks.semanticBinding;
@@ -169,15 +175,11 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false) {
 function read(root, exe, id, profile) {
   const session=components.forGame(exe);
   const options=optionsFor(id,profile,session,exe);
-  if (['kirikiri','kirikiri-cx','kirikiri-dump','kirikiri-ks','kirikiri-lang'].includes(id)) {
+  if (['kirikiri-cx','kirikiri-dump','kirikiri-ks','kirikiri-lang'].includes(id)) {
     return load({root,exe,id:'kirikiri',snapshot:session?.snapshot,options:{fields:true,source:id}}).model;
   }
-  // Keep optional offline detail in a separate cache from the installed
-  // readers. Live binding must retain the established matching scope.
   return load({root,exe,id,snapshot:session?.snapshot,
-    options:resourceReaders.has(id)?{resources:true}:
-      id==='naninovel'?{...options,exactRid:true}:
-      fieldReaders.has(id)?{...options,fields:true}:options}).model;
+    options:resourceReaders.has(id)?{resources:true}:detailOptions(id,options)}).model;
 }
 if (!isMainThread && workerData?.id && workerData.exe) parentPort.postMessage(load(workerData));
 module.exports = {bind,read,backend};

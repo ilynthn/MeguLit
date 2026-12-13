@@ -13,7 +13,7 @@ module.exports={
  /* 2026-12-08 the game's canvas, for the name and choice rows the hook places in canvas pixels (core/engine-text-rows.cjs) */
  canvas:dir=>require('../../artemis-canvas.cjs')(dir),
  settings:{
-  source:{scriptSemantics:true,embedGlyphPieces:['^Artemis2$']},
+  source:{scriptSemantics:true,scriptReading:true,embedGlyphPieces:['^Artemis2$']},
   /* 2026-12-06 (owner, ピオフィオーレの晩鐘 -Ricordo-（晚钟物语）: 「译文怎么飞上面去了」): the Artemis message box sits at the bottom with the
      characters above it; a translation moved above its Japanese lands on the portraits and the name plate */
   /* the IET ADV library moves its text window with the speaker's place: each script page carries its window (core/artemis-window.cjs);

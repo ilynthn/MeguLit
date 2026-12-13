@@ -918,7 +918,7 @@ class Reader{
     /* E454 (player: the card's voice carried long stretches of BGM): the voice file the script names for this line comes
        first, it is the clean voice alone; the clip recorded from the game's sound (trimmed to the spoken run) is next,
        then one kept while the game ran */
-    let voice=null;try{voice=require('./game-voice.cjs').find(this.root,args.text);}catch{}
+    let voice=null;try{voice=require('./game-voice.cjs').find(this.root,args.text,this);}catch{}
     const asAudio=v=>({data:v.data.toString('base64'),ext:require('./game-voice.cjs').kind(v.data).ext});
     if(voice?.source==='scan'){extra.sentenceAudio=asAudio(voice);extra.gameAudio=true;}
     /* 2026-11-15 (user: 有的例句和原配音不一致) a clip cut from the game sound only when the script does not say the line is

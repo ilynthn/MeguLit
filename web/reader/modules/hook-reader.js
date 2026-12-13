@@ -26,7 +26,8 @@
  }
  window.MeguLitTypewriter?.bindBridge(b);
  // Speaker metadata belongs in LOG; the reading overlay and its character indexes contain only dialogue.
- b.splitDialogue=src=>{const value=String(src||''),trimmed=value.trim();
+ b.splitDialogue=(src,message)=>{if(message?.hookScriptReading&&message.hookScriptFields?.text===src)return {name:message.hookSpeaker||'',text:src};
+  const value=String(src||''),trimmed=value.trim();
   let m=/^【([^【】\r\n]{1,40})】\s*([「『][\s\S]*)$/.exec(trimmed);if(m)return {name:m[1].trim(),text:m[2]};
   const lines=trimmed.split(/\r?\n/);if(lines.length>=2&&lines[0].length<=12&&!/[「『（(。、]/.test(lines[0])&&/^[「『（(]/.test(lines[1].trim()))return {name:lines[0].trim(),text:lines.slice(1).join('\n').trim()};
   m=/^([^\s「『（(]{1,10})([「『][\s\S]*[」』])$/.exec(trimmed);if(m)return {name:m[1],text:m[2]};
@@ -78,7 +79,7 @@
   if(typeof m.hookActive==='boolean')active=m.hookActive;if(typeof m.hookRecovering==='boolean')recovering=m.hookRecovering;
   if(typeof m.hookSourceEngine==='string'&&m.hookSourceEngine!==engine){if(engine)resetPage();engine=m.hookSourceEngine;}
   if(typeof m.hookSource==='string'&&hiddenAt&&Date.now()-hiddenAt>=HIDDEN_HOLD_MS&&m.hookSource!==text){held={m,at:Date.now()};heldKeys.add(m.hookSource);b.hookHiddenHeld=(b.hookHiddenHeld||0)+1;return;}
-  if(typeof m.hookSource==='string'){const next=once(b.splitDialogue(m.hookSource).text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
+  if(typeof m.hookSource==='string'){const dialogue=b.splitDialogue(m.hookSource,m),next=m.hookScriptReading?dialogue.text:once(dialogue.text),old=text,oldSequence=sequence;sequence=Number.isSafeInteger(m.hookSequence)?m.hookSequence:next===text?sequence:sequence+1;/* the same line redrawn from its start (a shorter piece of what is shown) keeps the whole line: nothing is cut, nothing typed again */{const k=window.MeguLitLineOnce?.key||(v=>String(v||'').replace(/[\s　]+/g,''));text=sequence===oldSequence&&old&&k(next)&&k(next).length<k(old).length&&k(old).startsWith(k(next))?old:next;}
    for(const key of pageMetadata.keys())if(!page.includes(key)&&key!==pending?.previous)pageMetadata.delete(key);
    const hasInk=colorSpans.length||lineSpeaker;
    if(old&&old!==text&&(hasInk||lineFields))pageMetadata.set(old,{spans:colorSpans,offset:colorOffset,
@@ -93,7 +94,7 @@
     colorOffset=m.hookSource.lastIndexOf(text);
     colorSpans=colorOffset>=0&&Array.isArray(m.hookSourceColors)?m.hookSourceColors:emptyColors;
    }
-   {const who=String(m.hookSpeaker||b.splitDialogue(m.hookSource).name),before=flat(old),after=flat(text);
+   {const who=String(m.hookSpeaker||dialogue.name),before=flat(old),after=flat(text);
     const appended=Number(m.hookSourceContinues)>0&&before&&after.length>before.length&&after.startsWith(before);
     if(sequence===oldSequence){}else if(!boxCleared&&!(who&&speaker&&who!==speaker)&&(appended||grows(old,text)))continued=sequence;else continued=null;
     lineSpeaker=who;if(who)speaker=who;boxCleared=false;}
@@ -105,8 +106,7 @@
  // Current native coordinates describe the current line. Earlier page lines occupy space above it in the DOM.
  b.pagePositionReady=()=>!pending;
  b.hookPageLines=()=>page.slice();
- // Supply the reader and placement modules with authored values without
- // applying them to ink, the nameplate or the measured dialogue rectangle.
+ // Expose the same matched fields for the current and earlier page lines.
  b.hookLineFields=(line=text)=>{
   if(!text)return null;
   if(line===text)return lineFields;

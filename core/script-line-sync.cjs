@@ -253,6 +253,37 @@ class ScriptLineSync {
     const rows = this.byText.get(key(text));
     return !!rows && rows.every(c => c.row.kind === 'speaker-name');
   }
+  // A selected text stream may deliver several widgets in one packet.
+  // Keep an authored multiline sentence whole. Only separate widgets
+  // identified by this script, never infer names from quotes or length.
+  readingPacket(text) {
+    if (typeof text!=='string' || !text.includes('\n') || this.byText.get(key(text))?.some(c=>isBody(c.row))) return null;
+    const lines=text.split(/\r?\n/).filter(s=>s.trim());
+    if (lines.length<2) return null;
+    // A button can be a character name or share its label with a resource.
+    // Resolve the complete screen before classifying individual lines.
+    if (lines.every(line=>this.byText.get(key(line))?.some(c=>c.row.kind==='choice'))) {
+      const panel=this.readingPanel(lines);
+      if (panel) return {source:'',labels:lines,panel};
+    }
+    const labels=[],body=[];
+    for (const line of lines) {
+      const hits=this.byText.get(key(line));
+      if (hits?.every(c=>c.row.kind==='speaker-name')) continue;
+      if (hits?.every(c=>c.row.kind==='choice')) labels.push(line);
+      else body.push(line);
+    }
+    if (body.length===lines.length) return null;
+    const source=body.join('\n');
+    if (body.length && !isBody(this.find(source,true)?.row)) return null;
+    return {source,labels};
+  }
+  readingPanel(labels) {
+    if (!labels.length) return null;
+    const group=this.choiceGroup(labels);
+    if (!group || group.options.length<2 || labels.length===1 && (!this.currentRow || group.after!==this.position)) return null;
+    return {options:group.options.map(o=>o.text),display:this.displayOptions(group,labels),group};
+  }
   observe(text, preferBody = false) {
     const hit = this.find(text, preferBody);
     if (isBody(hit?.row)) {

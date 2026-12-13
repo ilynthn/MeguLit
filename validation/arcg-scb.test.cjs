@@ -155,6 +155,14 @@ test('ARCG stops reading a scene when its budget expires in the padding',t=>{
  assert.deepEqual(engine.parse(body,{deadline:1}).lines,[]);
 });
 
+test('the voice catalog reads a named Ogg clip from the VPK companion',t=>{
+ const {dir}=setup(t),data=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16)]);
+ fs.writeFileSync(path.join(dir,'game.vpk'),scb([['000042',data]]));
+ const cat=require('../services/game-voice.cjs').catalog(dir);
+ assert.deepEqual(cat.get('000042')?.(),data);
+ assert.equal(cat.get('000043'),null);
+});
+
 test('SCB binds one speaker and one VPK entry to a wrapped page and keeps choice-only scenes',t=>{
  const {dir}=setup(t);
  const field=s=>Buffer.concat([kit.encodeSjis(s),Buffer.from([0])]);

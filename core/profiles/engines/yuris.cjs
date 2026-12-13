@@ -25,7 +25,7 @@ module.exports={
   return label(t.logLayer,24)&&labels.every(s=>label(s,48))&&new Set(labels.map(s=>s.toUpperCase())).size===4;
  },
  settings:{
-  source:{scriptSemantics:true},
+  source:{scriptSemantics:true,scriptReading:true},
   /* #1143 (euphoria HD) and E334 (女装山脈): with Ctrl held the script stream hands over every skipped line as one text; an ADV box shows
      at most about 90 characters, so a merged text with no speaker change keeps its last sentences up to that */
   page:{skipMergedTail:90},

@@ -7,7 +7,7 @@ module.exports={
  windowFiles:dir=>['config/startup.xml','config.int','fes.int',...require('node:fs').readdirSync(dir).filter(n=>/^(?:image\d*\.int|.+\.exe)$/i.test(n)).sort()],
  messageWindow:dir=>require('../../../services/original-engines/catsystem2-window.cjs')(dir),
  settings:{
-  source:{scriptSemantics:true},
+  source:{scriptSemantics:true,scriptReading:true},
   /* ISLAND 2026-11-27: the select command's records (「0 com01_selC_1 俺は俺だ」, one per option) come on the source stream; they are the
      choice (core/select-records.cjs), never dialogue */
   choice:{selectRecords:true},

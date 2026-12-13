@@ -52,6 +52,19 @@ test('the reader keeps exact line metadata from hook replay, with UI and titles 
 const line=(text,hookSequence,id)=>({hookSource:text,hookSequence,hookSourceEngine:'fixture',
   ...(id&&{hookScriptFields:{text,kind:'narration',id,window:{id}}})});
 
+test('a matched narrative quote is displayed intact, with no inferred speaker in the reader',()=>{
+ const {bridge:b}=reader(),text='本には「春」とある';
+ const quoted='本には「春」';
+ b.galStatus({...line(quoted,1,'n'),hookScriptReading:true,hookSpeaker:''});
+ assert.equal(b.hookReaderStatus().chars,quoted.length);
+ assert.equal(b.hookLineSpeaker(quoted),'');
+ assert.equal(b.hookLineFields(quoted)?.id,'n');
+ b.galStatus({...line(text,2,'q'),hookScriptReading:true,hookSpeaker:'葵'});
+ assert.equal(b.hookLineSpeaker(text),'葵');
+ b.galStatus({...line(quoted,3,'legacy'),hookScriptReading:false});
+ assert.equal(b.hookLineSpeaker('「春」'),'本には');
+});
+
 test('page lookups use the actual display text and sequence, including redraws and page turns',()=>{
   const {bridge:b}=reader();
   b.galStatus(line('最初の一行',1,'a'));
