@@ -71,7 +71,17 @@ class Immersion{
  /* E578 (live beta39, ダストマニア, immersion off): the player hid the game's text window and MeguLit's line stayed on the bare
     picture. The text window is followed whatever the immersion switch says; a flow page has no text window. */
  window(visible,why='window'){if(typeof visible!=='boolean'||this.isFlow())return;if(this.frozen())return this.refuse('window',visible,why);this.windowHidden=!visible;if(!visible){this.pending=null;this.set(false,why,'window');}else if(!this.sceneHidden&&this.skipAt==null)this.set(true,'','window');}
- scene(visible,why='scene'){if(!this.enabled||typeof visible!=='boolean')return;if(this.frozen())return this.refuse('scene',visible,why);if(this.isFlow()){if(this.sceneHidden){this.sceneHidden=false;if(this.skipAt==null)this.set(true,'','scene');}return;}this.sceneHidden=!visible;if(!visible){this.pending=null;this.resumeAt=0;this.set(false,why,'scene');}else if(this.skipAt==null)this.set(true,'','scene');}
+ scene(visible,why='scene',recover=false){
+  if(!this.enabled||typeof visible!=='boolean')return;
+  if(this.frozen())return this.refuse('scene',visible,why);
+  if(this.isFlow()){if(this.sceneHidden){this.sceneHidden=false;if(this.skipAt==null)this.set(true,'','scene');}return;}
+  // The marker disappeared on the way into the menu. Its old timeout
+  // cannot disprove a confirmed return. Keep the live presence signal.
+  if(recover&&visible&&this.sceneHidden){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}
+  this.sceneHidden=!visible;
+  if(!visible){this.pending=null;this.resumeAt=0;this.set(false,why,'scene');}
+  else if(this.skipAt==null)this.set(true,'','scene');
+ }
  /* E323: a flow page (WoH) has no dialogue box; the box probes (auto box, scene) hid and showed the layer at random there. */
  source(text,engine,origin){const flow=engine==='nvl';if(flow&&this.sceneHidden){this.sceneHidden=false;this.hiddenByMarker=false;this.hiddenByAuto=false;}this.flow=flow;if(this.sceneHidden&&text===this.currentText)return;/* E282 (user: 爱上火车 kept the layer on the title screen): KiriKiri redraws hand the same line over again and again; only a different line restarts the line timers */if(engine!=='cs2'&&typeof text==='string'&&text.trim()&&text===this.currentText&&this.now()-this.lineAt<60000)return;if(engine==='cs2'&&typeof text==='string'){if(text===this.engineText)return;this.engineText=text;}if(engine==='cs2'){this.engineSignal=true;this.pending=null;}if(typeof text==='string'&&text.trim()){this.pending=null;this.resetLine();this.currentText=text;this.lineLength=[...text].length;this.lineReadyAt=this.lineAt+Math.min(15000,Math.max(0,(this.lineLength-40)*35));this.sceneHidden=false;if(this.skipAt==null)this.showWhenDrawn();}else if(typeof text==='string'&&text==='')this.evidence(false,origin==='leave'?'leave':'hook');}
  /* E277 (user, 2026-11-09): the hook often reads the next line while the game is still in a transition or on a black

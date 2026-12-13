@@ -41,6 +41,41 @@ function session(opts={},frames=[log,back],body=current){
  return {gal,h,sent,events,asks,emit,line,open,profile,reader};
 }
 
+test('a confirmed scene return retires the missing marker from before the settings page',()=>{
+ const {Reader}=require('../services/reader.cjs');
+ const {Immersion}=require('../core/immersion.cjs');
+ for(const enabled of [false,true]){
+  const {gal,emit}=session({probeDialogRecovery:enabled});
+  let now=10000;
+  const changes=[],im=new Immersion(m=>changes.push(m.dialogVisible),()=>now);
+  const config={immersion:true,dialogDetection:'marker'};
+  const reader=Object.assign(Object.create(Reader.prototype),{
+   root,gal,immersion:im,active:()=>true,logVisibility(){},emit(){},
+   runtime:{config:()=>config,services:()=>({gameEvent:async()=>{}})}
+  });
+  const feed=m=>{emit(m);reader.event(m);};
+  const step=ms=>{now+=ms;im.tick();};
+  const lost=()=>{
+   feed({type:'markerPresence',present:true});
+   im.input();
+   feed({type:'markerPresence',present:false});
+   step(605);
+  };
+  im.configure(config);im.source(current);step(800);
+  lost();
+  assert.deepEqual(changes,[false]);
+  step(1002);feed({type:'dialogScene',visible:false,box:false});
+  step(7404);feed({type:'dialogScene',visible:true,box:false});
+  step(85);step(9000);
+  assert.deepEqual(changes,enabled?[false,true]:[false,true,false]);
+  if(enabled){
+   lost();
+   assert.deepEqual(changes,[false,true,false],'a fresh marker loss must still hide the line');
+  }
+  clearTimeout(gal.artScanTimer);
+ }
+});
+
 test('a hidden menu alone arms native recovery, skip and normal play leave the original budget intact',()=>{
  const {gal,sent,emit,profile}=session();
  assert.equal(profile.source.ocrScenePages,true);
