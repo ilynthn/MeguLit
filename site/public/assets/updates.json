@@ -1,5 +1,11 @@
 [
  {
+  "date": "2026-12-14",
+  "text": "1.4.42：修复作品页按钮排乱；阅读层字号跟随游戏画面，不再盖住操作栏；AdvHD、YU-RIS、RealLive 原声匹配更准；寒蝉鸣泣之时 奉、海猫鸣泣之时 EP1 的姓名、注音和选项直接取自剧本；首页封面放满一行。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
+  "text_en": "1.4.42: fixes the game page button row; the reader font follows the game picture and no longer covers the control bar; better voice matching for AdvHD, YU-RIS and RealLive; names, furigana and choices from the script for Higurashi Hou and Umineko EP1; a full row of covers on the home page. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",
+  "text_ja": "1.4.42：作品ページのボタン配置を修正；読書レイヤーの文字サイズがゲーム画面に合わせて変わり、操作バーを隠さないように；AdvHD・YU-RIS・RealLive のボイス照合を改善；ひぐらし奉・うみねこ EP1 で名前・ふりがな・選択肢をシナリオから取得；ホームの表紙を一列いっぱいに。開発者の環境でのみテスト済みです。問題があれば「情報 → 問題を報告」からお知らせください"
+ },
+ {
   "date": "2026-12-13",
   "text": "1.4.41：修复扫描游戏库时设置页切不走、游戏内面板预览消失（扫描改到后台线程）；秽翼的尤斯蒂娅回想后字体名混进正文；NScripter 阅读窗口模式不隐藏原文。仅在开发者本地测试过，如还有问题请在「关于 → 一键上传问题反馈」告诉我们",
   "text_en": "1.4.41: fixes Settings pages that would not switch and the in-game panel preview vanishing while the library scans (the scan now runs in the background); a font name leaking into Aiyoku no Eustia text after the backlog; NScripter reader-window mode not hiding the original. Tested only on the developer's machine; if anything goes wrong, tell us via About → Report a problem",

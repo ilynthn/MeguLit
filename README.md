@@ -24,7 +24,7 @@
 [![Sponsor](https://img.shields.io/badge/%E2%99%A1-Sponsor-c8323c?style=flat-square)](https://github.com/sponsors/ilynthn)
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-1131267542-c8323c?style=flat-square)](https://qm.qq.com/q/C95LXYb5Sg)
 
-**[下载 v1.4.41](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
+**[下载 v1.4.42](https://github.com/ilynthn/MeguLit/releases/latest)** &nbsp;·&nbsp; **[官网 megulit.com](https://megulit.com)** &nbsp;·&nbsp; [简体中文](#zh) &nbsp;·&nbsp; [English](#en) &nbsp;·&nbsp; [日本語](#ja) &nbsp;·&nbsp; [常见问题](#faq) &nbsp;·&nbsp; [The Seed](#zh-seed) &nbsp;·&nbsp; [QQ 群 1131267542](#zh-qq) &nbsp;·&nbsp; [更新日志](https://github.com/ilynthn/MeguLit/releases) &nbsp;·&nbsp; [♡ 赞赏](#support)
 
 <br>
 
@@ -237,7 +237,14 @@ Anki 需要自己安装 Anki 和 AnkiConnect，MeguLit 可以一键装好 AnkiCo
 
 ## 最近更新
 
-### 1.4.41（当前版本 · 热修）
+### 1.4.42（当前版本）
+
+- 阅读层字号跟着游戏画面的大小走，译文不再盖住游戏下方的操作栏
+- 原声匹配更准：AdvHD 新版语音包能读了，保存的句子能对上 AdvHD、YU-RIS 的原声，RealLive 同一句话在不同场景里不再串音
+- ひぐらしのなく頃に奉（寒蝉鸣泣之时 奉）、うみねこのなく頃に（海猫鸣泣之时）EP1：姓名、注音和选项直接取自剧本
+- 首页右下角的封面按窗口宽度放满一行；作品页按钮行不再排乱
+
+### 1.4.41
 
 - 扫描游戏库时，设置页能照常切换、顶栏能点，「游戏内面板」的预览不再消失：扫描挪到了后台线程
 - 穢翼のユースティア（秽翼的尤斯蒂娅）从回想退出后，阅读层正文不再变成字体名「ＭＳ 明朝」；回想打开时阅读层先让开
@@ -735,7 +742,14 @@ Also: the **Torch monument (传火碑)**, a 3D page with the names of players wh
 
 ### Recent updates
 
-**1.4.41 (current, hotfix)**
+**1.4.42 (current)**
+
+- The reader font follows the size of the game picture, so translations no longer cover the control bar
+- Better voice matching: newer AdvHD voice packs, saved lines in AdvHD and YU-RIS, and no more mixed-up recordings for repeated lines in RealLive
+- Higurashi no Naku Koro ni Hou and Umineko no Naku Koro ni EP1: names, furigana and choices come straight from the script
+- The home page cover row fills the window width; the game page button row is back in place
+
+**1.4.41**
 
 - While the game library scans, Settings pages switch, the top bar responds and the in-game panel preview stays: the scan now runs on a background thread
 - Aiyoku no Eustia: the reader text no longer turns into the font name 「ＭＳ 明朝」 after the backlog, and the reader steps aside while the backlog is open
@@ -940,7 +954,14 @@ GPL-3.0-or-later · [LICENSE](LICENSE) · [THIRD-PARTY.md](THIRD-PARTY.md)
 
 ### 最近の更新
 
-**1.4.41（現在のバージョン・ホットフィックス）**
+**1.4.42（現在のバージョン）**
+
+- 読書レイヤーの文字サイズがゲーム画面の大きさに合わせて変わり、訳文が操作バーを隠さないように
+- ボイス照合を改善：AdvHD の新しいボイスパックに対応、保存した文を AdvHD・YU-RIS の原音声と照合、RealLive で同じ台詞の取り違えを解消
+- ひぐらしのなく頃に奉・うみねこのなく頃に EP1：名前・ふりがな・選択肢をシナリオから直接取得
+- ホームの表紙を横幅いっぱいに並べ、作品ページのボタン配置を修正
+
+**1.4.41**
 
 - ゲームライブラリのスキャン中も設定画面を切り替えられ、上部バーも反応し、ゲーム内パネルのプレビューも消えないように。スキャンをバックグラウンドのスレッドに移しました
 - 穢翼のユースティア：バックログを閉じた後に本文がフォント名「ＭＳ 明朝」になる問題を修正。バックログを開いている間は読書レイヤーがよけます
