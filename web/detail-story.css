@@ -32,6 +32,9 @@
  .main[data-kids~="dtv-bg"] .detail-title>.detail-action-strip{grid-column:1/-1!important;grid-row:6/-1!important;display:grid;grid-template-rows:subgrid;min-width:0}
  .main[data-kids~="dtv-bg"] .detail-action-strip>.detail-actions{display:grid!important;grid-row:1/3;grid-template-rows:subgrid;grid-template-columns:repeat(4,max-content) minmax(max-content,1fr);align-items:center!important;column-gap:8px!important;row-gap:0!important;margin:0!important;padding:4px 3px 0!important;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
  .main[data-kids~="dtv-bg"] .detail-actions>.detail-locale{justify-self:start}
+ /* the tutorial's 「?」 (web/tutorial-help.js) is put after 启动游戏 as one more item: it gets its own column, so 换成日文 keeps its width and the switch stays on the first row */
+ .main[data-kids~="dtv-bg"] .detail-action-strip>.detail-actions:has(>.tut-help){grid-template-columns:repeat(5,max-content) minmax(max-content,1fr)}
+ .main[data-kids~="dtv-bg"] .detail-actions>.tut-help{margin-inline-start:-2px}
  .main[data-kids~="dtv-bg"] .detail-actions>button{flex:none;height:auto!important;min-height:40px!important;padding:8px 13px!important;white-space:nowrap!important;letter-spacing:normal!important;font-size:14px!important}
  .main[data-kids~="dtv-bg"] .detail-actions>button:is([data-edit],.detail-tool){min-height:48px!important;border-radius:10px!important}
  .main[data-kids~="dtv-bg"] .detail-actions>button[data-edit]{padding-inline:18px!important}
@@ -90,13 +93,13 @@
 }
 @container detail-hero (min-width:1180px){
  .main .detail-locale-help{
-  grid-column:5/-1;position:static;inline-size:auto;margin-inline-start:6px;
+  grid-column:-2/-1;position:static;inline-size:auto;margin-inline-start:6px;
  }
 }
 @media(max-width:1100px){
  @container detail-hero (min-width:960px){
   .main .detail-locale-help{
-   grid-column:5/-1;position:static;inline-size:auto;margin-inline-start:6px;
+   grid-column:-2/-1;position:static;inline-size:auto;margin-inline-start:6px;
   }
  }
 }

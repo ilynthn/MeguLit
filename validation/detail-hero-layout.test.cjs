@@ -211,6 +211,24 @@ test('detail hero layout, launch motion and memories scrollbar styles',async()=>
     }
    }
   }
+  /* 2026-12-14 owner screenshot (沙耶の唄 page, 1920 wide): the tutorial's 「?」 that web/tutorial-help.js puts after 启动游戏 took a
+     grid column, so 换成日文 was stretched across the row and the 日文区域启动 switch fell to the second row under the 「?」 tooltip */
+  for(const width of [1920,1360,1101]){
+   await page.c.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);const q=document.createElement('button');q.type='button';q.className='tut-help';main.querySelector('.detail-launch').after(q);},hero('zh','沙耶の唄'));
+   await page.evaluate(()=>document.fonts.ready.then(()=>true));
+   const row=await page.evaluate(()=>{
+    const r=s=>document.querySelector(s).getBoundingClientRect().toJSON(),mid=b=>(b.top+b.bottom)/2;
+    const launch=r('.detail-launch'),help=r('.detail-actions>.tut-help'),jp=r('[data-jp-restore]'),toggle=r('.detail-locale'),caption=r('.detail-locale-help');
+    return {launch:mid(launch),help:mid(help),toggle:mid(toggle),toggleBottom:toggle.bottom,toggleLeft:toggle.left,jpWidth:jp.width,jpRight:jp.right,captionTop:caption.top};
+   });
+   const tag=width+' with the tutorial 「?」';
+   assert.ok(Math.abs(row.help-row.launch)<=1,tag+' the 「?」 sits beside 启动游戏');
+   assert.ok(Math.abs(row.toggle-row.launch)<=1,tag+' 日文区域启动 stays on the first row '+JSON.stringify(row));
+   assert.ok(row.jpWidth<=160,tag+' 换成日文 keeps the width of its label '+row.jpWidth);
+   assert.ok(row.toggleLeft>=row.jpRight,tag+' the switch follows 换成日文');
+   assert.ok(row.captionTop>=row.toggleBottom,tag+' the caption is below the switch');
+  }
   await assertMemoriesScrollbars(page);
   await assertDetailTheme(page);
  }finally{await browser.close();console.log('Detail layout headless browser closed: '+browser.pid);}
