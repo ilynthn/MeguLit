@@ -72,6 +72,30 @@ test('Naninovel source and serialized projections agree on TMP ruby and pages ar
 const print=(line,i,text,fields={})=>['PrintTextModified',line,i,{Text:str(text),PrinterId:val('Main'),
  Append:val(Number(i>0)),WaitForInput:val(0),ResetPrinter:val(0),...fields}];
 const wait=(line,i)=>['Wait',line,i,{WaitMode:val('0.25')}];
+test('Naninovel consecutive menus use the outer prompt, never the last selected callback',()=>{
+ const menu=(start,labels)=>[
+  ...labels.flatMap((label,i)=>{
+   const line=start+i*3;
+   return [['AddChoice',line,0,{ChoiceSummary:str(label)}],
+    print(line+1,0,label+'を選んだ',{indent:1}),
+    ['GotoModified',line+2,0,{indent:1,Path:val('Route'+line)}]];
+  }),['Stop',start+9,0,{}]
+ ];
+ const scene=program([print(0,0,'道を選ぶ'),...menu(1,['東','西','南']),...menu(11,['海','山','川'])]);
+ assert.deepEqual(scene.choices.map(g=>[scene.records[g.after].text,g.options.map(o=>o.text)]),
+  [['道を選ぶ',['東','西','南']],['道を選ぶ',['海','山','川']]]);
+ assert.deepEqual(scene.choices[0].options.map(o=>o.target),['Route1','Route4','Route7']);
+});
+
+test('Naninovel nested prompts stay inside their callback and an outer line replaces the prompt',()=>{
+ const scene=source('Paths',[
+  '@choice "出発"','    行き先は？','    @choice "海"','        到着した','    @stop',
+  '@stop','@choice "戻る"','@stop','次の道は？','@choice "山"'
+ ].join('\n'));
+ const prompts=Object.fromEntries(scene.choices.map(g=>[g.options[0].text,scene.records[g.after]?.text]));
+ assert.deepEqual(prompts,{'出発':undefined,'海':'行き先は？','戻る':undefined,'山':'次の道は？'});
+});
+
 test('Naninovel PrintTextModified carries the opened size over waits, a closing-only Append is a control',()=>{
  const ops=[print(4,0,'<size=1.25em>夜'),wait(4,1),print(4,2,'が'),wait(4,3),
   print(4,4,'来た。'),wait(4,5),print(4,6,'</size>',{WaitForInput:val(1)}),

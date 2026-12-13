@@ -17,6 +17,7 @@ const DOMAINS={
  'source.ocrScenePages':{bool:true,layer:'game'},
  'source.inlineColors':{bool:true},
  'source.scriptSemantics':{bool:true,layer:'game'},
+ 'source.scriptReading':{bool:true,layer:'game'},
  'source.arrowSoundCaptions':{bool:true},
  'source.scriptSpeakerCommentPrefix':{enum:['',';＜'],layer:'game'},
  'source.speakerColors':{bool:true},

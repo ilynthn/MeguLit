@@ -9,7 +9,7 @@
    A line is found by its text alone, so the learning page, saved sentences, grammar examples and Anki cards all
    reach it without knowing which game it came from. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs'];
+const PROVIDERS=['./original-engines/npk.cjs','./original-engines/catsystem2.cjs','./original-engines/yuris.cjs','./original-engines/fvp.cjs','./original-engines/iga.cjs','./original-engines/paz.cjs','./original-engines/aquaplus.cjs','./original-engines/mages.cjs','./original-engines/aokana.cjs','./original-engines/ddsystem.cjs','./original-engines/arcg.cjs'];
 const DIR_PROVIDERS=['./original-engines/naninovel-voice.cjs'];
 const AUDIO=/\.(?:ogg|opus|wav|mp3|m4a)$/i;
 const sha1=s=>crypto.createHash('sha1').update(s).digest('hex');
@@ -78,7 +78,7 @@ function catalog(dir){const map=new Map(),koe=new Map(),hashed=new Map(),add=(na
    for(const e of audio)if(!e.encrypted||open||cx)add(e.name,()=>xp3.read(file,e,open?null:cx));continue;}
   if(low.endsWith('.arc')){const l=arcList(file);if(l)for(const e of l)if(AUDIO.test(e.name))add(e.name,()=>slice(file,e.offset,e.size));continue;}
   /* archives an engine reader knows: each lists its clips as {name, read} */
-  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz)$/.test(low)){let l=null;for(const m of PROVIDERS){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read);continue;}
+  if(/[.](?:npk|ypf|int|bin|pak|dat|pck|iga|mpk|paz|vpk)$/.test(low)){let l=null;for(const m of PROVIDERS){try{l=require(m).audio?.(file);}catch{}if(l&&l.length)break;}if(l)for(const e of l)add(e.name,e.read);continue;}
   if(low.endsWith('.ovk')){const m=/(\d+)\.ovk$/.exec(low),l=ovkList(file);if(m&&l)for(const e of l){const id=Number(m[1])*100000+e.id;koe.set(id,()=>slice(file,e.offset,e.size));}continue;}}
  return {map,koe,hashed,get(ref){if(/^koe:\d+$/.test(ref))return koe.get(Number(ref.slice(4)))||null;const r=String(ref).toLowerCase();return map.get(r)||(r.includes('/')?map.get(r.slice(r.lastIndexOf('/')+1)):null)||(hashed.size?hashedClip(hashed,r):null)||null;}};}
 /* the paths a voice name may be stored under: as written, or in a folder named by its prefix (sf0001 -> sf/sf0001,
@@ -155,16 +155,36 @@ function flush(root){save(root);}
 const REFRESH_COOLDOWN_MS=10*60*1000;
 const refreshing=new Map();
 function refresh(root,game){const k=gameKey(game.dir),until=refreshing.get(k)||0;if(until===Infinity||Date.now()<until||!fs.existsSync(game.dir))return;refreshing.set(k,Infinity);scanInWorker(root,game.dir,msg=>{if(msg?.g&&msg?.r)refreshing.delete(k);else refreshing.set(k,Date.now()+REFRESH_COOLDOWN_MS);});}
-function find(root,text){const k=keyOf(text);if(!k)return null;const hit=lines(root).lines[k];if(!hit)return null;const [g,ref,ext]=hit;
+// The same words can be recorded more than once. Use only the active
+// binding's reference, never a file path supplied by the page. Do not
+// rewrite the shared text index when the player advances or loads a save.
+// undefined means no current cue. null means the script identified a
+// conflict, so even a matching text index cannot select the right take.
+function current(reader,text){
+ const h=reader?.gal?.hooks,s=h?.state,b=h?.semanticBinding,f=s?.hookScriptFields;
+ if(!s?.hookScriptReading||!s.hookActive||!b?.exe||!f||s.hookSource!==f.text||
+    f.text.trim()!==String(text||'').trim()||h.semanticPending||s.hookSourcePreview)return;
+ if(f.voice==='unknown'&&(f.id==='unknown'||Array.isArray(f.voiceTracks)&&f.voiceTracks.length>1))return null;
+ if(typeof f.voice!=='string'||!f.voice||f.voice==='unknown')return;
+ const ref=b.id==='siglus-pck'&&/^\d+$/.test(f.voice)?'koe:'+f.voice:
+  f.voice.replace(/\\/g,'/').replace(AUDIO,'').split('/').slice(-2).join('/');
+ const dir=path.dirname(b.exe);
+ return {game:gameKey(dir),ref,dir};
+}
+function find(root,text,reader){
+ const cue=current(reader,text);
+ if(cue===null)return null;
+ if(cue)return clip(root,cue.game,cue.ref,false,cue.dir);
+ const k=keyOf(text);if(!k)return null;const hit=lines(root).lines[k];if(!hit)return null;const [g,ref,ext]=hit;
  if(ref!=='runtime'){const game=lines(root).games[g];if(game&&game.v!==SCAN_VERSION){try{refresh(root,game);}catch{}return null;}}
  if(ref==='runtime'&&quiet(root).has(k)){delete lines(root).lines[k];try{save(root);fs.unlinkSync(runtimeFile(root,k,ext));}catch{}return null;}
  if(ref==='runtime'){try{const data=fs.readFileSync(path.join(cacheDir(root),'runtime',k+(ext||'.wav')));const t=kind(data);return t?{data,mime:t.mime,source:'runtime'}:null;}catch{return null;}}
  return clip(root,g,ref,hit[3]==='estimated');}
 /* 2026-11-15 one scanned clip by its game key and script reference (a saved line keeps these): from the cache, else read
    out of the game's archive and cached */
-function clip(root,g,ref,estimated=false){const more=estimated?{estimated:true}:{};
+function clip(root,g,ref,estimated=false,activeDir){const more=estimated?{estimated:true}:{};
  const dir=path.join(cacheDir(root),g);for(const e of ['.ogg','.wav','.mp3','.m4a']){try{const data=fs.readFileSync(path.join(dir,sha1(ref)+e));const t=kind(data);if(t)return {data,mime:t.mime,source:'scan',...more};}catch{}}
- const game=lines(root).games[g];if(!game)return null;let data;try{data=catalogFor(game.dir).get(ref)?.();}catch{}const t=kind(data);if(!t)return null;
+ const gameDir=activeDir||lines(root).games[g]?.dir;if(!gameDir)return null;let data;try{data=catalogFor(gameDir).get(ref)?.();}catch{}const t=kind(data);if(!t)return null;
  try{fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,sha1(ref)+t.ext),data);}catch{}return {data,mime:t.mime,source:'scan',...more};}
 // The index entry for a line: {key, game, ref, ext, estimated} or null (no clip read).
 function entry(root,text){const k=keyOf(text);if(!k)return null;const hit=lines(root).lines[k];if(!hit)return null;return {key:k,game:hit[0],ref:hit[1],ext:hit[2]||null,estimated:hit[3]==='estimated'};}
@@ -206,8 +226,15 @@ function clipState(root,g,ref){const dir=path.join(cacheDir(root),String(g));for
  const game=lines(root).games[g];if(!game?.dir||!fs.existsSync(game.dir))return 'GAME_VOICE_GONE';if(game.v!==SCAN_VERSION)return 'GAME_VOICE_STALE';
  let read=null;try{read=catalogFor(game.dir).get(ref);}catch{}return read?'ok':'GAME_VOICE_GONE';}
 /* What playing this text's game voice would give: 'ok', null (no game voice known) or why the known one cannot play */
-function voiceState(root,text){const hit=entry(root,text);if(!hit)return null;
+function voiceState(root,text,reader){
+ const cue=current(reader,text);
+ if(cue===null)return null;
+ if(cue){
+  try{if(catalogFor(cue.dir).get(cue.ref))return 'ok';}catch{}
+  return clipState(root,cue.game,cue.ref);
+ }
+ const hit=entry(root,text);if(!hit)return null;
  if(hit.ref==='runtime')return !quiet(root).has(hit.key)&&recordingExists(runtimeFile(root,hit.key,hit.ext))?'ok':null;
  return clipState(root,hit.game,hit.ref);}
 function has(root,text){return voiceState(root,text)==='ok';}
-module.exports={clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,seconds,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};
+module.exports={current,clipState,voiceState,refreshStale,verdict,recordedFits,recordingExists,seconds,pieceKeys,QUIET_REV,flush,hashedPaths,scanLater,norm,keyOf,kind,catalog,arcList,ovkList,scan,gameDir,remember,find,has,gameKey,clip,entry,runtimeFile,gameFor,ensureScanned,stale,ENGINE_REV,_reset(){memo=null;quietMemo=null;catalogs.clear();}};

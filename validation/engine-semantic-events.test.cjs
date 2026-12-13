@@ -137,6 +137,20 @@ test('the opt-in script model dispatches readers by their profile names',()=>{
   assert.equal(backend('game.exe',name),id);
 });
 
+test('DDP3 voice references resolve compressed Ogg members by wide name, excluding scripts',t=>{
+ const dir=game(t),data=Buffer.concat([Buffer.from('OggS'),Buffer.alloc(16)]);
+ for(const [name,raw] of [['v001',data],['text',Buffer.from('DDWuHXB')]]){
+  const label=Buffer.from(name+'\0','utf16le'),head=Buffer.alloc(40),entry=Buffer.alloc(17+label.length);
+  head.write('DDP3');head.writeUInt32LE(1,4);head.writeUInt32LE(entry.length,32);head.writeUInt32LE(40,36);
+  entry[0]=entry.length;entry.writeUInt32LE(40+entry.length,1);entry.writeUInt32LE(raw.length,5);
+  entry.writeUInt32LE(raw.length+1,9);label.copy(entry,17);
+  fs.writeFileSync(path.join(dir,name+'.dat'),Buffer.concat([head,entry,Buffer.from([raw.length-1]),raw]));
+ }
+ const cat=require('../services/game-voice.cjs').catalog(dir);
+ assert.deepEqual(cat.get('v001')?.(),data);
+ assert.equal(cat.get('text'),null);
+});
+
 test('DDP3 wide names, quoted narration and runtime speaker references survive the archive',t=>{
  const dir=game(t),{buf}=wide({firstText:'『朝の\\n光』',who:'\\s[hero]'});
  const label=Buffer.from('物語の一章\0','utf16le'),head=Buffer.alloc(40),entry=Buffer.alloc(17+label.length);

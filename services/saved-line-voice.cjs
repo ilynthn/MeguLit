@@ -33,14 +33,16 @@ async function attach({root,db:open,reader},id,text){
   const openDb=open||(()=>require('./store.cjs').openStore(root));
   let row,exe;{const db=openDb();try{row=db.prepare('SELECT id,game_id,text,original FROM saved_sentences WHERE id=?').get(n);exe=row?exeOf(db,row.game_id):'';}finally{db.close();}}
   if(!row)return null;const had=voiceOf(row.original);if(had&&had.kind!=='none')return had;text=String(text||row.text);
-  let voice=fromIndex(root,n,text),heard=null;
+  const cue=(!row.game_id||String(reader?.gameId)===String(row.game_id))?gv().current(reader,text):undefined;
+  let voice=cue===undefined?fromIndex(root,n,text):null,heard=null;
+  if(cue&&gv().clip(root,cue.game,cue.ref,false,cue.dir))voice={kind:'scan',g:cue.game,ref:cue.ref};
   /* not in the index: cut it from the game's sound now (the line is on screen, its voice just played; the ring keeps
      two minutes, so this comes before any scan) */
   if(!voice&&reader?.gal&&typeof reader.gal.gameMedia==='function'&&(!row.game_id||String(reader.gameId||'')===String(row.game_id))){
    const m=await reader.gal.gameMedia(text,Date.now(),false).catch(()=>null);
    if(m?.matched&&m.audio?.data){const b=Buffer.from(m.audio.data,'base64');if(gv().recordedFits(root,text,b))heard=b;}}
   /* an index that is out of date for this game's engine: scan it, then look again; the script's clip wins */
-  if(!voice&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))voice=fromIndex(root,n,text);
+  if(cue===undefined&&!voice&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))voice=fromIndex(root,n,text);
   if(!voice&&heard){const file=keepFile(root,n,heard);if(file)voice={kind:'file',file,from:'capture'};}
   voice=voice||{kind:'none',at:Date.now()};
   const db=openDb();try{write(db,n,voice);}finally{db.close();}return voice;
@@ -53,14 +55,14 @@ function read(root,voice,text){if(!voice)return null;
  return null;}
 /* The game voice for a sentence: a saved line (id) by its kept record, then the line index by text; a saved line whose
    game index is stale is scanned first. A found voice is written back into the saved row (older saved lines). */
-async function play(root,{id,text,db:open}={}){
+async function play(root,{id,text,db:open,reader}={}){
  const openDb=open||(()=>require('./store.cjs').openStore(root));const n=savedId(id);
  let row=null,exe='';if(Number.isSafeInteger(n)){const db=openDb();try{row=db.prepare('SELECT id,game_id,text,original FROM saved_sentences WHERE id=?').get(n)||null;exe=row?exeOf(db,row.game_id):'';}finally{db.close();}}
  text=String(text||row?.text||'').trim();
  if(row){const rec=voiceOf(row.original),kept=read(root,rec,text);if(kept)return kept;
   /* 2026-11-15 a kept recorded clip that does not fit this line: removed, the record cleared (looked up again below) */
   if(rec?.kind==='file'){release(root,row.original);const db=openDb();try{write(db,row.id,{kind:'none',at:Date.now(),dropped:rec.from||'file'});}finally{db.close();}}}
- const found=()=>{const v=gv().find(root,text);return v?{...v,source:'game',origin:v.source}:null;};
+ const found=()=>{const v=gv().find(root,text,id==null?reader:null);return v?{...v,source:'game',origin:v.source}:null;};
  let v=text?found():null;
  if(!v&&row&&exe&&await gv().ensureScanned(root,exe).catch(()=>false))v=found();
  if(v&&row){try{const rec=fromIndex(root,row.id,text);if(rec){const db=openDb();try{write(db,row.id,rec);}finally{db.close();}}}catch{}}
@@ -70,7 +72,7 @@ async function play(root,{id,text,db:open}={}){
 function has(root,items,options){return states(root,items,options).map(s=>s==='ok');}
 /* Per item: 'ok' (the game voice plays), null (none known) or why the known voice cannot play (game-voice clipState:
    GAME_VOICE_GONE, GAME_VOICE_STALE). 2026-11-28: a kept scan record of an uninstalled game is not a voice. */
-function states(root,items,{db:open}={}){
+function states(root,items,{db:open,reader}={}){
  const list=Array.isArray(items)?items.slice(0,500):[],rows=new Map();
  const ids=[...new Set(list.map(x=>savedId(x?.id)).filter(Number.isSafeInteger))];
  if(ids.length){const db=(open||(()=>require('./store.cjs').openStore(root)))();try{
@@ -80,11 +82,11 @@ function states(root,items,{db:open}={}){
   const row=rows.get(savedId(item?.id)),voice=voiceOf(row?.original),text=String(item?.text||row?.text||'').trim();
   if(voice?.kind==='scan'&&voice.g&&voice.ref){const s=gv().clipState(root,String(voice.g),String(voice.ref));if(s==='ok'||!text)return s;const t=gv().voiceState(root,text);return t==='ok'?t:s;}
   if(voice?.kind==='file'&&typeof voice.file==='string'&&FILE.test(voice.file)&&gv().recordingExists(path.join(DIR(root),voice.file))&&(!text||gv().verdict(root,text)==='unknown'))return 'ok';
-  return text?gv().voiceState(root,text):null;
+  return text?gv().voiceState(root,text,item?.id==null?reader:null):null;
  });}
 /* After play() gave nothing: why the game voice this line has could not play, or null when it has none. A clip the index
    says is there but whose bytes are no audio a browser plays is GAME_VOICE_UNREADABLE. */
-function why(root,{id,text,db}={}){const s=states(root,[{id:id??null,text:String(text||'')}],{db})[0];return s==='ok'?'GAME_VOICE_UNREADABLE':s;}
+function why(root,{id,text,db,reader}={}){const s=states(root,[{id:id??null,text:String(text||'')}],{db,reader})[0];return s==='ok'?'GAME_VOICE_UNREADABLE':s;}
 // A removed saved line takes its kept clip with it.
 function release(root,original){const v=voiceOf(original);if(v?.kind==='file'&&FILE.test(String(v.file||'')))try{fs.unlinkSync(path.join(DIR(root),v.file));}catch{}}
 module.exports={attach,play,has,states,why,read,release,voiceOf};

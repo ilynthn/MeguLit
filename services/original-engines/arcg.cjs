@@ -76,8 +76,8 @@ function paddingOnly(bytes,at,deadline){
 
 // A 23 instruction stores the VPK byte length and absolute offset. Resolve
 // the pair in the companion index, never by speaker or playback order.
-function voiceIndex(file){
- const voices=new Map(),size=kit.size(file);
+function voiceEntries(file){
+ const voices=[],size=kit.size(file);
  if(size<HEADER_SIZE)return voices;
  const archive=header(kit.head(file,HEADER_SIZE),size,0xffffffff);
  if(!archive||archive.end-archive.index>MAX_SIZE)return voices;
@@ -87,11 +87,20 @@ function voiceIndex(file){
  at-=archive.index;
  for(let i=0;i<archive.count;i++){
   const entry=entryAt(index,at,index.length,archive.index);
-  if(!entry)return new Map();
-  voices.set(entry.offset+':'+entry.size,entry.name);
+  if(!entry)return [];
+  voices.push(entry);
   at=entry.next;
  }
  return voices;
+}
+function voiceIndex(file){
+ return new Map(voiceEntries(file).map(e=>[e.offset+':'+e.size,e.name]));
+}
+function audio(file){
+ if(!/\.vpk$/i.test(file))return;
+ return voiceEntries(file).filter(e=>e.size<=MAX_SIZE).map(e=>({
+  name:e.name,read:()=>kit.readAt(file,e.offset,e.size)
+ }));
 }
 function fields(data){
  if(!data.length||data.at(-1)!==0)return [];
@@ -270,4 +279,4 @@ const engine={
  },
  parse,
 };
-module.exports={engine,matches,semanticSources,semanticScenes,semanticVersion:'arcg-scb-2'};
+module.exports={engine,matches,semanticSources,semanticScenes,audio,semanticVersion:'arcg-scb-2'};

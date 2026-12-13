@@ -74,7 +74,7 @@
    const layout=m.hookSourceLayout;
    scriptBox=m.hookSource && m.hookActive!==false && layout && [layout.x,layout.y,layout.w,layout.h,...(Array.isArray(layout.client)?layout.client:[])].every(unit) &&
     layout.w>0 && layout.h>0 && layout.client?.length===2 && layout.client.every(n=>n>0) ? layout : null;
-   const body=scriptBox && (b.splitDialogue?.(m.hookSource).text ?? m.hookSource);
+   const body=scriptBox && (b.splitDialogue?.(m.hookSource,m).text ?? m.hookSource);
    scriptText=body ? body.replace(/[\s\u200b\ufeff]/gu,'') : '';
    b.textPlaceLayoutChanged?.();
   }

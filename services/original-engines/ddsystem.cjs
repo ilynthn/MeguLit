@@ -41,24 +41,30 @@ function list(file){const sz=kit.size(file);if(sz<0x30)return null;const h=kit.r
 function read(file,e){const raw=kit.readAt(file,e.offset,e.size);return decryptHxb(e.packed?shs(raw,e.unpacked):raw);}
 // Media packs can hold thousands of entries. Probe only their prefixes
 // with one open descriptor, and decode the name according to the script.
-function scriptList(file){
+function members(file,audioOnly){
  const entries=list(file);
  if(!entries)return null;
  const fd=fs.openSync(file,'r'),prefix=Buffer.alloc(32);
  try{
-  const scripts=[];
+  const selected=[];
   for(const e of entries){
    if(e.size>MAX_SCRIPT||e.unpacked>MAX_SCRIPT)continue;
    const length=fs.readSync(fd,prefix,0,Math.min(e.size,prefix.length),e.offset);
    const raw=prefix.subarray(0,length),h=e.packed?shs(raw,7):raw;
+   if(audioOnly){
+    if(e.wideName&&h.toString('latin1',0,4)==='OggS')selected.push({name:e.wideName,read:()=>read(file,e)});
+    continue;
+   }
    if(h.toString('latin1',0,7)==='DDWuHXB'){
     if(e.wideName)e.name=e.wideName;
    }else if(h.toString('latin1',0,4)!=='DDSx')continue;
-   scripts.push(e);
+   selected.push(e);
   }
-  return scripts.length?scripts:null;
+  return selected.length?selected:null;
  }finally{fs.closeSync(fd);}
 }
+const scriptList=file=>members(file,false);
+const audio=file=>/\.dat$/i.test(file)&&members(file,true);
 const engine=kit.engine({id:'ddsystem',hint:'*.dat（DDP2 / DDP3，DDSx / DDWu 剧本）',
  archives:{name:/\.dat$/i,subs:['','Data'],list:scriptList,read,sort:false},
  parse:buf=>buf.toString('latin1',0,4)==='DDWu'?parseWide(buf):{lines:kit.decodeRuns(buf),anchors:[]},test:()=>false});
@@ -73,4 +79,4 @@ function semanticScenes(dir,root,options){
  return models;
 }
 const isArchive=f=>!!list(f);
-module.exports={semanticVersion:'ddwu-instructions-v2',semanticSources:engine.sources,semanticScenes,engine,list,read,shs,decryptHxb,hxbKey,isArchive};
+module.exports={semanticVersion:'ddwu-instructions-v2',semanticSources:engine.sources,semanticScenes,engine,list,read,audio,shs,decryptHxb,hxbKey,isArchive};
