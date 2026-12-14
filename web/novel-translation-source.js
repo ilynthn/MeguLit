@@ -43,6 +43,10 @@ export function apiRefusal(error) {
   return code ? code.toLowerCase() : '';
 }
 
+/* 翻译设置（引擎、模型、密钥）保存后设置页在 window 上发这个事件（web/settings.js、web/translation-settings.js）。阅读页停在后台
+   （进设置时不卸载，回来接着读），收到后把「没配 / 被拒」清掉，当前这一话重新请求 */
+export const TRANSLATION_SETTINGS_SAVED = 'megulit:translation-settings-saved';
+
 /* 阅读器里和来源有关的文字（三语）。trGoogle 盖掉阅读器原来的「谷歌翻译」：免费机翻要标明是机翻 */
 export const sourceText = {
   zh: { trGoogle: '机翻（谷歌）', trApi: 'API 翻译', trAuto: '自动', noTranslation: '这本书没有汉化，也还没有配置翻译 API，所以不显示译文。',
