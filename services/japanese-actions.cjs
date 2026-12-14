@@ -40,7 +40,8 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        }});
        const jobService=require('./embedded-japanese-jobs.cjs'),knownRequest=request.action==='jp_restore_undo'?jobService.known(id,request.requestId):null;
        if(request.action==='jp_restore_undo'&&(require('./embedded-japanese.cjs').manifest(dir)||knownRequest&&!knownRequest.legacy&&knownRequest.operation==='undo'))return jobService.start(id,dir,{operation:'undo',requestId:String(request.requestId||''),onDone:()=>runtime?.reader?.refreshTextSource?.()});
-       const perform=async()=>{
+       const requestDb=db;
+       const perform=async(report=()=>{},db=requestDb)=>{
        /* E525 Steam store languages (cached by the Chinese-build guide, fetched in the background when missing) */
        const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions=require('./japanese-restore-options.cjs').forExecutable(row.executable);if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
        if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const child=spawn('explorer.exe',['steam://nav/games/details/'+steamApp.appid],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true,appid:steamApp.appid};}
@@ -48,7 +49,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        const imported=ji.detect(dir,row.executable),jio=require('../core/japanese-import-original.cjs'),generic=jio.readManifest(dir)?.adapter===jio.ADAPTER;
        /* E328 after the game is switched to Japanese, the files moved aside are the translation patch: build the
           zero-latency translation from them at once and report whether it worked */
-       const withPatch=async r=>({...r,patch:await pairRestoredTranslation(id,runtime)});
+       const withPatch=async r=>{report({phase:'pair'});return {...r,patch:await pairRestoredTranslation(id,runtime)};};
        /* E327 import from a Japanese original the user has: folder, program or archive; preview first, then apply */
        if(request.action==='jp_import_preview'){
         if(request.discoverArchive===true)return jio.discoverArchive(dir,row.executable);
@@ -61,7 +62,7 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        if(request.action==='jp_import_apply'&&(imported?.state!=='importable'||request.archiveToken||!/\.exe$/i.test(String(request.source||'')))){
         const beforeWrite=()=>{if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');};
         beforeWrite();
-        return jio.apply(dir,String(request.source||''),row.executable,{archiveToken:request.archiveToken,beforeWrite,dataOnly}).then(r=>{
+        return jio.apply(dir,String(request.source||''),row.executable,{archiveToken:request.archiveToken,beforeWrite,dataOnly,onProgress:report}).then(r=>{
          if(r.archive){let patch=false;try{runtime?.reader?.refreshTextSource?.();const paired=jio.localArchive(row.executable);
           patch=scriptActivity({hasPairs:paired?.coverage.paired>0,perGame:true}).active;}catch{}
           return {...r,patch};}
@@ -81,12 +82,17 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        if(request.action==='jp_import_apply'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.apply(dir,row.executable,request.source);importedExecutable(db,id,r.exe,'ja');try{r.sourceHidden=require('./import-source.cjs').link(db,id,String(request.source||'')).length;}catch{}return withPatch(r);}
        if(request.action==='jp_restore_undo'&&imported?.state==='imported'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');const r=ji.restore(dir);if(!r.skipped.length)importedExecutable(db,id,r.exe,'zh');return r;}
        /* E595 a Chinese patch over the release: turned off by the import's backed-up remove step (undo = jp_restore_undo) */
-       if(request.action==='jp_restore_apply'&&jr.detect(dir,lsOptions).adapter==='overlay-patch'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');return jio.apply(dir,dir,row.executable).then(r=>{if(changedFiles(r))importedExecutable(db,id,r.exe||row.executable,'ja');return withPatch({...r,applied:r.imported,cells:0});});}
+       if(request.action==='jp_restore_apply'&&jr.detect(dir,lsOptions).adapter==='overlay-patch'){if(jr._internal.gameRunning(dir))throw Error('GAME_RUNNING');return jio.apply(dir,dir,row.executable,{onProgress:report}).then(r=>{if(changedFiles(r))importedExecutable(db,id,r.exe||row.executable,'ja');return withPatch({...r,applied:r.imported,cells:0});});}
        return request.action==='jp_restore_apply'?withPatch(jr.apply(dir,lsOptions)):jr.restore(dir,lsOptions);
        };
        if(!['jp_restore_apply','jp_restore_undo','jp_import_apply'].includes(request.action))return perform();
-       return jobService.runLegacy(id,dir,{operation:request.action==='jp_restore_undo'?'undo':'restore',requestId:request.requestId},async()=>{
-        const result=await perform();if(request.action==='jp_restore_undo')runtime?.reader?.refreshTextSource?.();return result;
+       /* the request's database closes as soon as dispatch answers (bridge.cjs, E456); a write that goes on in the background
+          records the program and language on a connection of its own, closed when the job ends */
+       const background=request.background===true&&!dataOnly;
+       return jobService.runLegacy(id,dir,{operation:request.action==='jp_restore_undo'?'undo':'restore',requestId:request.requestId,background},async report=>{
+        const jobDb=background?require('./store.cjs').openStore(root):requestDb;
+        try{const result=await perform(report,jobDb);if(request.action==='jp_restore_undo')runtime?.reader?.refreshTextSource?.();return result;}
+        finally{if(jobDb!==requestDb)jobDb.close();}
        });}
       default:throw Error('UNKNOWN_ACTION');
     }
