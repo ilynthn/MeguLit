@@ -1,0 +1,33 @@
+{
+  "kun-next": {
+    "work": "^/([0-9a-f]{8})$",
+    "id": "^[0-9a-f]{8}$",
+    "title": "h2,h3,h4",
+    "list": "/galgame",
+    "search": { "path": "/search", "input": "input", "submit": "搜索" },
+    "detail": "/{id}?tab=resources",
+    "card": "button[aria-label^='下载']",
+    "name": "h3, p",
+    "reveal": "获取下载链接",
+    "redirect": "url",
+    "size": "(\\d+(?:\\.\\d+)?)\\s*(KB|MB|GB|TB)\\b",
+    "code": "(?:提取码|访问码)\\s*[:：]?\\s*([^\\s,，]+)",
+    "password": "解压(?:码|密码)\\s*[:：]?\\s*([^\\s,，]+)",
+    "tags": { "raw": "生肉|日本語|日语", "translated": "简体中文|繁體中文|繁体中文|汉化|官中|机翻" }
+  },
+  "kungal": {
+    "work": "^/galgame/(\\d+)$",
+    "id": "^\\d+$",
+    "title": "h2",
+    "list": "/galgame",
+    "search": { "path": "/search", "input": "input[type=text]" },
+    "detail": "/galgame/{id}?tab=resource",
+    "card": "button[aria-label='获取资源']",
+    "name": "p.font-medium",
+    "label": "div.flex-wrap.gap-1\\.5 > span",
+    "size": "(\\d+(?:\\.\\d+)?)\\s*(KB|MB|GB|TB)\\b",
+    "code": "(?:提取码|访问码)\\s*[:：]?\\s*([^\\s,，]+)",
+    "password": "解压(?:码|密码)\\s*[:：]?\\s*([^\\s,，]+)",
+    "tags": { "raw": "生肉|日本語|日语", "translated": "简体中文|繁體中文|繁体中文|汉化|官中|机翻" }
+  }
+}

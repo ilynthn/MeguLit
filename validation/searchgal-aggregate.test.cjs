@@ -115,7 +115,7 @@ test('the service answers through the storage window: project link, consent, a d
 
 const PAGES = JSON.stringify([
   { groups:[{ name:'真红小站', tags:['NoReq','SuDrive'], items:[{ name:'千恋＊万花（生肉）', url:SHINNKU, direct:true }], error:null }], total:5, completed:1, done:false, error:null, cursor:'c1', project:'https://github.com/Moe-Sakura/SearchGal' },
-  { groups:[{ name:'鲲Galgame', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.kungal.com/galgame/1', direct:false }], error:null },
+  { groups:[{ name:'鲲Galgame', tags:['NoReq','magic','SplDrive'], items:[{ name:'千恋＊万花', url:'https://www.kungal.com/topic/1', direct:false }, { name:'千恋＊万花（作品）', url:'https://www.kungal.com/galgame/1', direct:false }], error:null },
     { name:'量子ACG', tags:['Login','LoginRep'], items:[], error:'HTTP 503' }], total:5, completed:5, done:true, error:null, cursor:null, project:'https://github.com/Moe-Sakura/SearchGal' }
 ]);
 test('window: 聚合搜索 entry, cards by site with tag capsules in three languages, quiet line for failed sites, download queue and web window', { skip:!edge }, async t => {
@@ -132,11 +132,15 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     const out = {};
     for (const locale of ['zh','en','ja']) {
       document.querySelectorAll('dialog').forEach(d => { try { d.close(); } catch {} d.remove(); });
-      let accepted = false, failing = false; const calls = [], invoked = [], pages = ${PAGES};
+      let accepted = false, failing = false; const calls = [], invoked = [], pages = ${PAGES}, libraries = [];
       const api = async (action, req) => {
-        calls.push(req.operation === 'aggregate_search' ? [req.operation, req.query ?? null, req.cursor ?? null] : [req.operation, req.url ?? null]);
+        calls.push(req.operation === 'aggregate_search' ? [req.operation, req.query ?? null, req.cursor ?? null] : [req.operation, req.url ?? req.address ?? req.path ?? null]);
         switch (req.operation) {
-          case 'list': return { libraries:[] };
+          case 'list': return { libraries };
+          /* the service: a work on a site read by rules is a folder of the game library, any other page the built-in window */
+          case 'site_page': return req.url.includes('/galgame/') ? { route:{ address:'https://www.kungal.com/', name:'www.kungal.com', hosts:['www.kungal.com', 'kungal.org'], path:'/1' } } : { opened:true, url:req.url };
+          case 'save': libraries.push({ id:'k1', name:req.name, protocol:'site-index' }); return libraries[0];
+          case 'browse': return { items:[], cursor:null };
           case 'state': return { jobs:[], destination:'D:/Games' };
           case 'sites': return { sites:[], accepted };
           case 'sites_consent': accepted = req.accepted; return { accepted };
@@ -170,14 +174,15 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       r.quietSites = [...quiet.querySelectorAll('.ag-quiet-site')].map(li => [li.dataset.site, li.dataset.result, [...li.querySelectorAll('.ag-tag')].map(p => [p.textContent, p.dataset.tone]), li.querySelector('.ag-site-error')?.textContent || null]);
       r.status = d.querySelector('[data-ag-status]').textContent;
       r.wide = Math.round(d.querySelector('.ag-groups').getBoundingClientRect().width) >= Math.round(d.querySelector('.rg-body').getBoundingClientRect().width) - 60;
-      /* a page result asks the third-party notice first, then opens in the web window */
-      const kungal = d.querySelector('.ag-group[data-site="鲲Galgame"] .ag-item');
+      /* a page result asks the third-party notice first, then opens in MeguLit's built-in window (the service), never a desktop web view */
+      const [kungal, kungalWork] = d.querySelectorAll('.ag-group[data-site="鲲Galgame"] .ag-item');
       kungal.click();
       await until(() => document.querySelector('dialog.rg-consent[open]'), 'consent');
-      r.beforeConsent = invoked.filter(c => c[0] === 'site_page_open').length;
+      r.beforeConsent = calls.filter(c => c[0] === 'site_page').length;
       document.querySelector('dialog.rg-consent [data-consent-accept]').click();
-      await until(() => invoked.some(c => c[0] === 'site_page_open'), 'web window');
-      r.opened = invoked.filter(c => c[0] === 'site_page_open');
+      await until(() => calls.some(c => c[0] === 'site_page'), 'MeguLit window');
+      r.opened = calls.filter(c => c[0] === 'site_page');
+      r.invoked = invoked.filter(c => /site_page|open/.test(c[0]));
       r.openedLine = d.querySelector('.ag-group[data-site="鲲Galgame"] .ag-line').textContent;
       /* a direct result joins the queue and the download panel opens */
       d.querySelector('.ag-group[data-site="真红小站"] .ag-item').click();
@@ -192,6 +197,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
       r.problem = [d.querySelector('.ag-problem strong').textContent, d.querySelector('.ag-problem p').textContent, d.querySelectorAll('.ag-group').length];
       d.querySelector('[data-ag-back]').click();
       await until(() => d.dataset.mode === 'empty', 'back');
+      /* a work on kungal: the game library shows it as a folder, no window */
+      kungalWork.click();
+      await until(() => d.dataset.mode === 'browse' && calls.some(c => c[0] === 'browse'), 'the work as a folder');
+      r.routed = calls.filter(c => ['site_page', 'save', 'browse'].includes(c[0])).slice(1);
+      r.invokedAfter = invoked.filter(c => /site_page|open/.test(c[0]));
       d.close();
       out[locale] = r;
     }
@@ -199,11 +209,11 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
   })()`));
   const words = {
     zh:{ entry:'聚合搜索', tags:[['免登录','good'],['需魔法','warn'],['限速盘','warn']], login:[['需登录','plain'],['需回复','plain']], actions:['下载','打开网页'], status:'搜了 5 个站，2 个站有结果', quiet:'1 个站出错',
-      error:'这个站这次没搜成：HTTP 503', credit:/搜索结果来自 SearchGal[\s\S]*只把搜索词发给它/, opened:'已在网页窗口打开：千恋＊万花', problem:'连不上 SearchGal（cf.api.searchgal.top）' },
+      error:'这个站这次没搜成：HTTP 503', credit:/搜索结果来自 SearchGal[\s\S]*只把搜索词发给它/, opened:'已在 MeguLit 窗口中打开：千恋＊万花', problem:'连不上 SearchGal（cf.api.searchgal.top）' },
     en:{ entry:'Search all sites', tags:[['No login','good'],['Needs proxy','warn'],['Throttled drive','warn']], login:[['Login','plain'],['Reply to unlock','plain']], actions:['Download','Open page'], status:'Searched 5 sites, 2 with results', quiet:'1 site failed',
-      error:'This site could not be searched: HTTP 503', credit:/Results come from SearchGal[\s\S]*only your search words/, opened:'Opened in the web window: 千恋＊万花', problem:'Cannot reach SearchGal (cf.api.searchgal.top)' },
+      error:'This site could not be searched: HTTP 503', credit:/Results come from SearchGal[\s\S]*only your search words/, opened:'Opened in a MeguLit window: 千恋＊万花', problem:'Cannot reach SearchGal (cf.api.searchgal.top)' },
     ja:{ entry:'まとめて検索', tags:[['ログイン不要','good'],['プロキシが必要','warn'],['速度制限あり','warn']], login:[['要ログイン','plain'],['返信で解放','plain']], actions:['ダウンロード','ページを開く'], status:'5 サイトを検索、2 サイトで見つかりました', quiet:'1 サイトでエラー',
-      error:'このサイトは検索できませんでした：HTTP 503', credit:/検索結果は SearchGal[\s\S]*検索語だけ/, opened:'Web ウィンドウで開きました：千恋＊万花', problem:'SearchGal（cf.api.searchgal.top）につながりません' } };
+      error:'このサイトは検索できませんでした：HTTP 503', credit:/検索結果は SearchGal[\s\S]*検索語だけ/, opened:'MeguLit のウィンドウで開きました：千恋＊万花', problem:'SearchGal（cf.api.searchgal.top）につながりません' } };
   for (const [locale, r] of Object.entries(out)) {
     const w = words[locale];
     assert.equal(r.entry, w.entry, locale);
@@ -219,7 +229,10 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.equal(r.groups[0].error, null);
     assert.equal(r.status, w.status);
     assert.equal(r.beforeConsent, 0, 'nothing opens before the notice');
-    assert.deepEqual(r.opened, [['site_page_open','https://www.kungal.com/galgame/1']]);
+    assert.deepEqual(r.opened, [['site_page','https://www.kungal.com/topic/1']]);
+    assert.deepEqual(r.routed, [['site_page','https://www.kungal.com/galgame/1'], ['save','https://www.kungal.com/'], ['browse','/1']], 'the work opens as its folder on the site’s connection');
+    assert.deepEqual(r.invokedAfter, []);
+    assert.deepEqual(r.invoked, [], 'no desktop window or system browser');
     assert.equal(r.openedLine, w.opened);
     assert.deepEqual(r.download, [['aggregate_download', SHINNKU]]);
     assert.equal(r.askedAgain, false);
