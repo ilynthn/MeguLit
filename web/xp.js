@@ -56,6 +56,14 @@ export function xpBarHTML(s,{locale='zh',esc=plain,section='',extra='',compact=f
 ${compact?'':`<span class="xp-today"><small>${esc(todayLabel)}</small> <b data-xp-today>+${f.format(today)}</b>${sec?.capped?` <small class="xp-full">${esc(w.full)}</small>`:''}</span>`}
 ${ctx&&!compact?`<span class="xp-ctx" data-xp-ctx>${esc(ctx)}</span>`:''}${extra}${compact?'':`<button type="button" class="xp-more" data-xp-growth>${esc(w.growth)}</button>`}</div>`;
 }
+/* 2026-12-14 owner (这个学习界面常驻的成长窗口也不该一直这样在哪都挂最上面 非常丑): on the learning tabs the level no longer
+   hangs over every tab as a full-width bar. It sits on the 成长 tab itself, Lv and a hairline to the next level, the numbers
+   in its tooltip; a gain still floats up where it was earned and a new level still gets its moment (applyXp updates it as a bar). */
+const tabTitle=(s,l,el,f,w)=>`Lv.${s.level} ${rankTitle(s.level,l,el)} · ${s.locked?classWords(l).due:`${f.format(s.into||0)} / ${f.format(s.need||0)} ${w.xp}`} · ${w.today} +${f.format(s.today||0)}`;
+export function xpTabHTML(s,{locale='zh',esc=plain}={}){
+ if(!s||!(s.level>0))return '';const w=xpWords(locale),f=nf(locale),l=lang(locale),el=SCHOOLS[s.element]?s.element:'',pct=s.locked?100:Math.max(0,Math.min(100,(s.into||0)/(s.need||1)*100));
+ return `<span class="xp-tab" data-xp-bar data-xp-tab data-section="" title="${esc(tabTitle(s,l,el,f,w))}"><b>Lv.<span data-xp-level>${s.level}</span></b><i class="xp-tab-meter" aria-hidden="true"><i data-xp-fill style="--p:${pct.toFixed(1)}%"></i></i></span>`;
+}
 /* fetch and draw the bar into a holder element; returns the state */
 export async function mountXpBar(holder,{api,locale,esc,section='',extra='',compact=false}={}){
  if(!holder)return null;let s=null;try{s=await api('xp_state',{section});}catch{return null;}
@@ -71,6 +79,7 @@ export function applyXp(r,{locale='zh',anchor=null,openProfile=null}={}){
   const rk=bar.querySelector('[data-xp-rank]');if(rk)rk.textContent=rankTitle(r.level,lang(locale),SCHOOLS[r.element]?r.element:'');
   const fill=bar.querySelector('[data-xp-fill]');if(fill)fill.style.setProperty('--p',(r.locked?100:Math.min(100,(r.into||0)/(r.need||1)*100)).toFixed(1)+'%');
   const num=bar.querySelector('[data-xp-num]');if(num&&!r.locked)num.textContent=`${f.format(r.into||0)} / ${f.format(r.need||0)} ${w.xp}`;
+  if(bar.hasAttribute('data-xp-tab'))bar.title=tabTitle(r,lang(locale),SCHOOLS[r.element]?r.element:'',f,w);
   const td=bar.querySelector('[data-xp-today]'),sec=bar.dataset.section;if(td)td.textContent='+'+f.format(sec&&sec!=='trash'?(r.todayBy?.[sec]??r.section?.today??0):r.today||0);
  });
  if(anchor&&r.gained>0)floatXp(anchor,r.gained,{locale,bonus:r.bonus});

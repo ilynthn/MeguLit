@@ -158,29 +158,28 @@
  /* every rule sits under ten ids: the menu's shared control layers (controls-b.js, eight ids; reader-panels.js, nine) restyle each button, heading and label in it */
  const A='html'+Array.from({length:10},(_,i)=>':not(#mga'+(i+1)+')').join('')+' body';
  const ankiStyle=el('style');ankiStyle.textContent=`
- ${A} .megulit-v4-settings .megulit-anki-note{display:block;margin:0 0 14px;font-size:12.5px;line-height:1.6;color:var(--mg-sub,#9aa)}
- ${A} .mg-anki-link{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 12px;margin:0 0 20px;padding:14px 14px 14px 16px;border-radius:16px;border:1px solid var(--mg-line,#444);
-  background:linear-gradient(180deg,color-mix(in srgb,var(--mg-text,#eee) 7%,transparent),color-mix(in srgb,var(--mg-text,#eee) 2.5%,transparent));box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent)}
- ${A} .mg-anki-dot{width:9px;height:9px;border-radius:50%;background:var(--mg-sub,#999);box-shadow:0 0 0 4px color-mix(in srgb,var(--mg-sub,#999) 16%,transparent);align-self:start;margin-top:6px}
+ ${A} .megulit-v4-settings .megulit-anki-note{display:block;margin:0 0 14px;font-size:12.5px;line-height:1.6;color:var(--megulit-picture-muted,var(--mg-sub,#9aa))}
+ ${A} .mg-anki-link{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 12px;margin:0 0 24px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+ ${A} .mg-anki-dot{width:9px;height:9px;border-radius:50%;background:var(--megulit-picture-muted,var(--mg-sub,#999));box-shadow:0 0 0 4px color-mix(in srgb,var(--megulit-picture-muted,var(--mg-sub,#999)) 16%,transparent);align-self:start;margin-top:6px}
  ${A} .mg-anki-link[data-state=ok] .mg-anki-dot{background:#45c47f;box-shadow:0 0 0 4px color-mix(in srgb,#45c47f 20%,transparent)}
  ${A} .mg-anki-link[data-state=off] .mg-anki-dot{background:#e3804f;box-shadow:0 0 0 4px color-mix(in srgb,#e3804f 20%,transparent)}
  ${A} .mg-anki-link:is([data-state=busy],[data-state=checking]) .mg-anki-dot{animation:mg-anki-pulse 1.2s ease-in-out infinite}
  @keyframes mg-anki-pulse{50%{opacity:.3}}
  @media (prefers-reduced-motion:reduce){${A} .mg-anki-link .mg-anki-dot{animation:none!important}}
  ${A} .mg-anki-link-text{display:flex;flex-direction:column;gap:3px;min-width:0}
- ${A} .mg-anki-link-text strong{font-size:14px;font-weight:700;color:var(--mg-text,#eee)}
- ${A} .mg-anki-link-text small{font-size:12px!important;line-height:1.6!important;color:var(--mg-sub,#999)!important;overflow-wrap:anywhere}
+ ${A} .mg-anki-link-text strong{font-size:14px;font-weight:700;color:var(--megulit-picture-text,var(--mg-text,#eee))}
+ ${A} .mg-anki-link-text small{font-size:12px!important;line-height:1.6!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important;overflow-wrap:anywhere}
  ${A} .megulit-v4-settings .mg-anki-btn[hidden],${A} .mg-anki-link-text small[hidden]{display:none!important}
  ${A} .mg-anki-link-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
  ${A} .mg-anki-link[data-state=off] .mg-anki-link-actions{grid-column:2/4;justify-content:flex-start;margin-top:6px}
  ${A} .megulit-v4-settings .mg-anki-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:36px;margin:0!important;padding:0 20px!important;border-radius:999px!important;
-  border:1px solid color-mix(in srgb,var(--mg-text,#eee) 18%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--mg-text,#eee) 12%,transparent),color-mix(in srgb,var(--mg-text,#eee) 4%,transparent))!important;
-  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);color:var(--mg-text,#eee)!important;font-size:13px!important;font-weight:600!important;line-height:1!important;letter-spacing:.03em;white-space:nowrap;cursor:pointer;
+  border:1px solid color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 18%,transparent)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 12%,transparent),color-mix(in srgb,var(--megulit-picture-text,var(--mg-text,#eee)) 4%,transparent))!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);color:var(--megulit-picture-text,var(--mg-text,#eee))!important;font-size:13px!important;font-weight:600!important;line-height:1!important;letter-spacing:.03em;white-space:nowrap;cursor:pointer;
   box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent),0 8px 22px rgb(0 0 0/.18)!important;transition:border-color .15s,background-color .15s,box-shadow .15s,transform .15s}
  ${A} .megulit-v4-settings .mg-anki-btn.mg-anki-primary{border-color:color-mix(in srgb,var(--mg-accent,#c8384c) 50%,transparent)!important;
   background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent,#c8384c) 30%,transparent),color-mix(in srgb,var(--mg-accent,#c8384c) 12%,transparent))!important;
   box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 18%,transparent),0 8px 24px color-mix(in srgb,var(--mg-accent,#c8384c) 26%,transparent)!important}
- ${A} .megulit-v4-settings .mg-anki-btn:hover:not(:disabled){color:var(--mg-text,#eee)!important;border-color:color-mix(in srgb,var(--mg-accent,#c8384c) 60%,transparent)!important;
+ ${A} .megulit-v4-settings .mg-anki-btn:hover:not(:disabled){color:var(--megulit-picture-text,var(--mg-text,#eee))!important;border-color:color-mix(in srgb,var(--mg-accent,#c8384c) 60%,transparent)!important;
   background:linear-gradient(180deg,color-mix(in srgb,var(--mg-accent,#c8384c) 26%,transparent),color-mix(in srgb,var(--mg-accent,#c8384c) 10%,transparent))!important;
   box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 20%,transparent),0 10px 28px color-mix(in srgb,var(--mg-accent,#c8384c) 24%,transparent)!important}
  ${A} .megulit-v4-settings .mg-anki-btn:active:not(:disabled){transform:scale(.97)}
@@ -188,23 +187,22 @@
  ${A} .megulit-v4-settings .mg-anki-btn:disabled{opacity:.6;cursor:progress}
  ${A} .megulit-v4-settings .mg-anki-btn.mg-anki-quiet{min-height:32px;padding:0 15px!important;font-size:12px!important;box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent)!important}
  ${A} .megulit-v4-settings .mg-anki-row{display:block;margin:0 0 18px}
- ${A} .megulit-v4-settings .mg-anki-label{display:block;margin:0 0 7px;font-size:13px;font-weight:600;color:var(--mg-text,#eee)}
- ${A} .megulit-v4-settings .mg-anki-hint{display:block;margin:6px 0 0!important;font-size:12px!important;line-height:1.6!important;color:var(--mg-sub,#999)!important}
+ ${A} .megulit-v4-settings .mg-anki-label{display:block;margin:0 0 7px;font-size:13px;font-weight:600;color:var(--megulit-picture-text,var(--mg-text,#eee))}
+ ${A} .megulit-v4-settings .mg-anki-hint{display:block;margin:6px 0 0!important;font-size:12px!important;line-height:1.6!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important}
  ${A} .megulit-v4-settings .mg-anki-group{margin:0 0 6px}
- ${A} .megulit-v4-settings .mg-anki-group h5{margin:10px 0 0!important;font:700 13px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:.02em!important;color:var(--mg-text,#eee)!important}
+ ${A} .megulit-v4-settings .mg-anki-group h5{margin:10px 0 0!important;font:700 13px/1.4 "Microsoft YaHei UI",sans-serif!important;letter-spacing:.02em!important;color:var(--megulit-picture-text,var(--mg-text,#eee))!important}
  ${A} .megulit-v4-settings label.mg-anki-switch{display:flex!important;align-items:center;gap:16px!important;margin:0;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--mg-line,#444) 70%,transparent)}
  ${A} .megulit-v4-settings label.mg-anki-switch:last-child{border-bottom:0}
  ${A} .mg-anki-switch .mg-anki-words{flex:1;min-width:0}
  ${A} .megulit-v4-settings .mg-anki-switch .mg-anki-label{margin:0}
  ${A} .megulit-v4-settings .mg-anki-switch .mg-anki-hint{margin-top:3px!important}
  ${A} .megulit-v4-settings .mg-anki-switch>input{flex:none;margin:0 0 0 auto!important}
- ${A} .mg-anki-switch.mg-anki-idle .mg-anki-words{opacity:.5}
  ${A} .mg-anki-inline{display:flex;gap:8px;align-items:center}
  ${A} .megulit-v4-settings .mg-anki-inline input{flex:1;min-width:0}
  ${A} .megulit-v4-settings details.mg-anki-more{margin:4px 0 10px!important}
  ${A} .megulit-v4-settings .mg-anki-more>.mg-anki-row:first-of-type{margin-top:16px}
  ${A} .megulit-v4-settings .mg-anki-more>.mg-anki-row:last-child{margin-bottom:4px}
- ${A} .megulit-v4-settings .mg-anki-status{min-height:18px;font-size:12px!important;color:var(--mg-sub,#999)!important}
+ ${A} .megulit-v4-settings .mg-anki-status{min-height:18px;font-size:12px!important;color:var(--megulit-picture-muted,var(--mg-sub,#999))!important}
  ${A} .megulit-v4-settings .mg-anki-status[data-t=saved]{color:#45c47f!important}`;document.head.append(ankiStyle);
  function ankiSection(section,fields,status){
   const lang=()=>{const l=(window.__megulitI18n?.get?.()||'zh').slice(0,2);return ANKI_WORDS[l]?l:'zh';},words=()=>ANKI_WORDS[lang()];
