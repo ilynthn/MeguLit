@@ -126,3 +126,4 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 书架小说阅读器版心改 Van de Graaf 边距：上 48 下 96 外 64、中缝 64，关闭按钮退到外边距 | — | t3/novel-reader-margins | 12-14 | 等 CI #2314 |
 | 魚魚棟 · Claude | 网文阅读页：翻译 API 拒绝了密钥 / 余额不足时整话每段「这段没取到译文 · 点一下重试」、不说原因；汉化话名不带卷名看着像配错（無職転生 第十二話 ↔ 书籍版第 2 卷第一话） | — | t3/fix-novel-bilibili-translation-match | 12-14 | 等 CI #2305 |
 | 魚魚棟 · Claude | 网格与版式审计落地：全站令牌（4px、字阶、12 栏）+ 输入框/按钮统一、去 HUD 尖角；学习/历史/作品页/设置/社区/统计子标签栏统一组件；每页字阶与行高、分隔线改间距、页边对齐 60/1476（不碰游戏库外壳、详情页、Alt+T、外部网站、换成日文、小说阅读器） | — | t3/grid-layout-audit-batches | 12-14 | 在做 |
+| 魚魚棟 · Claude | 关闭首页（Alt+F4 / 任务栏）后 MeguLit 不退出、再次启动只弹 WebView2 报错：首页所有关闭方式走同一路径 | — | t3/webview2-show-running-recovery | 12-14 | 等 CI #2318 |
