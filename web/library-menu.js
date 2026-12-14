@@ -13,7 +13,7 @@ export function closeLibraryMenu() {
   if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
 }
 
-export function openLibraryMenu({ items, onPick, anchor = null, at = null, label = '', esc, icon = () => '' }) {
+export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop = false, label = '', esc, icon = () => '' }) {
   closeLibraryMenu();
   const menu = document.createElement('div');
   menu.className = 'lm-menu';
@@ -25,14 +25,19 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, label
   const controller = new AbortController(), signal = controller.signal;
   open = { menu, controller, returnTo: document.activeElement };
 
-  /* 位置：右键在指针处，按钮在按钮上下；都夹在窗口里 */
-  const box = menu.getBoundingClientRect(), pad = 8;
+  /* 位置：右键在指针处，按钮在按钮上下（drop：小按钮的下拉，在按钮下方、右边对齐）；都夹在窗口里 */
+  const box = { width: menu.offsetWidth, height: menu.offsetHeight }, pad = 8; /* offset 尺寸不受进场缩放影响 */
   let x, y;
   if (at) { x = at.x; y = at.y; }
   else {
     const r = anchor.getBoundingClientRect();
-    x = r.left; y = r.top - box.height - pad;
-    if (y < pad) y = r.bottom + pad;
+    if (drop) {
+      x = r.right - box.width; y = r.bottom + 4;
+      if (y + box.height > innerHeight - pad) y = r.top - box.height - 4;
+    } else {
+      x = r.left; y = r.top - box.height - pad;
+      if (y < pad) y = r.bottom + pad;
+    }
   }
   x = Math.max(pad, Math.min(innerWidth - box.width - pad, x));
   y = Math.max(pad, Math.min(innerHeight - box.height - pad, y));
