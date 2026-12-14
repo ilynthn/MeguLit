@@ -722,7 +722,10 @@ const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,dura
  onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
- stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast});
+ stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,
+ gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
+ seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
+ hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}});
 /* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
    (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
 function openInLibrary(item){
@@ -1115,6 +1118,8 @@ function closeContextMenu(){contextMenu?.remove();contextMenu=null;}
 document.addEventListener('contextmenu',event=>{
   event.preventDefault();closeContextMenu();
   if(route==='torch')return;
+  /* the library manage view has its own menu for games and books (web/library-manage.js) */
+  if(event.target.closest?.('#library-results.lib-manage [data-drag]'))return;
   const card=event.target.closest('[data-game],[data-edit],[data-launch]');
   const id=card?.dataset.game||card?.dataset.edit||card?.dataset.launch||event.target.closest('.hero')?.querySelector('[data-launch]')?.dataset.launch;
   const items=id?[
