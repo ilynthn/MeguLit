@@ -176,16 +176,17 @@ export async function mountNovel(main, ctx) {
   page.innerHTML = `
     <div class="nv-toolbar" data-nv-toolbar>
       <div class="nv-actions">
+        <button type="button" class="nv-tool nv-shelf-back" data-nv-shelf-back>${icon('back')}<span>${esc(w.back)}</span></button>
         <div class="nv-search" role="search">
           ${icon('search')}
           <input type="search" data-nv-search placeholder="${esc(w.shelfSearch)}" aria-label="${esc(w.shelfSearch)}" autocomplete="off" spellcheck="false">
           <button type="button" class="nv-tool nv-clear" data-nv-clear hidden aria-label="${esc(w.clearSearch)}" title="${esc(w.clearSearch)}">${icon('clear')}</button>
+          <div class="nv-browse" data-nv-browse hidden><p class="nv-browse-hint">${esc(w.browseHint)}</p><span class="nv-browse-label">${esc(w.browseLabel)}</span><div class="nv-browse-list" data-nv-browse-list></div></div>
         </div>
         <button type="button" class="nv-tool nv-choice" data-nv-sort popovertarget="nv-sort-options"></button>
         <button type="button" class="nv-tool nv-choice" data-nv-view popovertarget="nv-view-options"></button>
         <span class="nv-toolbar-gap" aria-hidden="true"></span>
         <button type="button" class="nv-tool nv-import" data-nv-add>${icon('add')}<span>${esc(w.importFiles)}</span></button>
-        <button type="button" class="nv-tool nv-discover" data-nv-discover></button>
       </div>
       <fieldset id="nv-sort-options" class="nv-sort-options" popover aria-label="${esc(w.sortBooks)}">
         ${options('sort', sortKeys, w.sort, sort)}
@@ -256,7 +257,11 @@ export async function mountNovel(main, ctx) {
   const viewButton = page.querySelector('[data-nv-view]');
   const viewOptions = page.querySelector('#nv-view-options');
   const addButton = toolbar.querySelector('[data-nv-add]');
-  const discoverButton = toolbar.querySelector('[data-nv-discover]');
+  /* 2026-12-14 (owner: 搜索功能就应该直接集成进这个搜索框): the search box is the one way in. Typing searches the shelf and the
+     online sources together (novel-search.js); focusing it empty drops down a short list of places to browse (发现), and the
+     discover page has 返回书架 in the toolbar where the old 「搜索小说漫画」 button was */
+  const shelfBack = toolbar.querySelector('[data-nv-shelf-back]');
+  const browse = toolbar.querySelector('[data-nv-browse]');
   /* 下载管理器：有任务时出现在「导入本地文件」左边（novel-download-panel.js） */
   const downloadManager = createDownloadManager({ api, esc, locale, downloads, onOpenBook: openShelfBook, openSettings, toast });
   addButton.before(downloadManager.button);
@@ -307,7 +312,7 @@ export async function mountNovel(main, ctx) {
     sortButton.hidden = false;
     toolbar.dataset.tab = tab;
     toolbar.dataset.view = tab === 'discover' ? 'discover' : view;
-    updateDiscoverButton();
+    browse.hidden = true;
     updateSortOptions();
     paint();
     if (next === 'shelf' && !targetId) addButton.focus();
@@ -315,7 +320,25 @@ export async function mountNovel(main, ctx) {
   }
 
   addButton.onclick = () => navigateShelf('local');
-  discoverButton.onclick = () => navigateShelf(tab === 'discover' ? 'shelf' : 'discover');
+  shelfBack.onclick = () => navigateShelf('shelf');
+  const hubName = id => id === 'hosted' ? [hostedText.title, hostedText.hint] : id === 'ranking' ? rankingLabels(locale).tab : webText.hub[id];
+  browse.querySelector('[data-nv-browse-list]').innerHTML = hubSources.map(id => `<button type="button" class="nv-browse-item" data-nv-browse-source="${id}">
+    <strong>${esc(hubName(id)[0])}</strong><small>${esc(hubName(id)[1])}</small></button>`).join('');
+  const browseWanted = () => document.activeElement === search && !search.value.trim() && tab === 'shelf' && !bookId && !reading;
+  const syncBrowse = () => { browse.hidden = !browseWanted(); };
+  /* a press inside the list keeps the focus in the search box, so the list does not close under the pointer */
+  browse.addEventListener('pointerdown', event => event.preventDefault());
+  browse.addEventListener('click', event => {
+    const choice = event.target.closest('[data-nv-browse-source]');
+    if (!choice) return;
+    hubSource = choice.dataset.nvBrowseSource;
+    persistChoice(HUB_KEY, hubSource);
+    browse.hidden = true;
+    search.blur();
+    navigateShelf('discover');
+  });
+  search.addEventListener('focus', syncBrowse);
+  search.addEventListener('blur', () => { browse.hidden = true; });
   function filterShelf() {
     if (tab !== 'shelf') return;
     cancelCollectionMotion();
@@ -401,14 +424,6 @@ export async function mountNovel(main, ctx) {
       if (text) text.textContent = downloadText[task.phase] || '';
     }
   }
-  /* 在发现页上这个按钮就是「返回书架」，位置不变 */
-  function updateDiscoverButton() {
-    const onDiscovery = tab === 'discover';
-    discoverButton.innerHTML = onDiscovery ? `${icon('back')}<span>${esc(w.back)}</span>` : `<span class="nv-spark" aria-hidden="true">✦</span><span>${esc(w.findBooks)}</span>`;
-    discoverButton.title = onDiscovery ? w.back : w.findBooksHint;
-    discoverButton.classList.toggle('nv-primary-tool', !onDiscovery);
-  }
-  updateDiscoverButton();
   /* 「发现」的关键词各来源共用：换来源不用重输 */
   function setDiscoverQuery(next) {
     if (next === discoverState.query) return false;
@@ -418,11 +433,12 @@ export async function mountNovel(main, ctx) {
     updateSortOptions();
     return true;
   }
-  search.addEventListener('input', filterShelf);
+  search.addEventListener('input', () => { filterShelf(); syncBrowse(); });
   clear.onclick = () => {
     search.value = '';
     filterShelf();
     search.focus();
+    syncBrowse();
   };
   search.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !event.isComposing && search.value) {
@@ -430,6 +446,7 @@ export async function mountNovel(main, ctx) {
       event.stopPropagation();
       search.value = '';
       filterShelf();
+      syncBrowse();
     }
   });
 

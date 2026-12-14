@@ -143,8 +143,8 @@ test('发现页：自定义书源是小说家吧时图书目录和「成为小�
   };
   const openDiscover = async hub => {
     await run(`await mountShelf(${JSON.stringify(hub)}); return true;`);
-    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-discover]"))');
-    await run('document.querySelector(".nv-toolbar [data-nv-discover]").click(); return true;');
+    await until('Boolean(document.querySelector(".nv-toolbar [data-nv-browse-source]"))');
+    await run('(document.querySelector(`.nv-toolbar [data-nv-browse-source="${localStorage.getItem("megulit-novel-hub")}"]`) || document.querySelector(".nv-toolbar [data-nv-browse-source]")).click(); return true;');
     await until('Boolean(document.querySelector("[data-hub-search]"))');
   };
   /* 一张卡是图还是书名卡：有封面的放图，没封面的只有书名 */

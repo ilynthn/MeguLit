@@ -17,7 +17,7 @@ const T = {
     model: '本地翻译模型', rec: '推荐', install: '一键安装并使用', mirror: '下载来源', check: '检查 Anki 连接', connected: 'Anki 已连接', deck: '卡组', row: '设置项',
     learn: { review: '复习', kana: '五十音', grammar: '语法', words: '单词', sentences: '句子', readwords: '读过的词', dictionary: '词典', trash: '回收站', statistics: '学习统计' },
     levels: ['入门', 'N5', 'N4', 'N3'], due: '今天到期 12', ankiSet: 'Anki 设置', show: '显示答案', grade: ['重来', '困难', '良好', '简单'], level: '等级', exp: '经验',
-    importBtn: '导入本地文件', discover: '搜索小说漫画', sources: ['图书目录', '成为小说家吧', '哔哩轻小说', '我的书库'], addShelf: '加入书架', srcSet: '书源设置', drop: '把书或文件夹拖到这里', watch: '监视文件夹', manage: '管理连接', online: '在线阅读',
+    importBtn: '导入本地文件', discover: '搜书名、作者，书架和在线书源一起找', sources: ['图书目录', '成为小说家吧', '哔哩轻小说', '我的书库'], addShelf: '加入书架', srcSet: '书源设置', drop: '把书或文件夹拖到这里', watch: '监视文件夹', manage: '管理连接', online: '在线阅读',
     comicMode: '原图点读', report: '反馈', extract: '提取日志', upload: '上传', problem: '遇到什么问题了？', zip: 'MeguLit日志.zip', chat: ['魔女之旅 第二章 没有字', '[截图]', 'MeguLit日志.zip'], want: '想玩的游戏', submit: '提交',
     ankiDl: '下载 Anki', addon: '获取插件', code: '代码', restart: '重启 Anki', study: '学习', tool: '换成日文', blackHint: '画面黑了，声音还在', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '输入法：全屏下不能组字，可以粘贴' },
   en: { game: 'Sakura no Yakusoku', name: 'Haruka', menuTabs: { translate: 'Translate', text: 'Text', calibrate: 'Calibration', embed: 'Embedding', study: 'Study', voice: 'Voice', log: 'Log', hotkeys: 'Hotkeys' },
@@ -31,7 +31,7 @@ const T = {
     model: 'Local translation model', rec: 'Recommended', install: 'Install and use', mirror: 'Download source', check: 'Check the Anki connection', connected: 'Anki connected', deck: 'Deck', row: 'Setting',
     learn: { review: 'Review', kana: 'Kana', grammar: 'Grammar', words: 'Words', sentences: 'Sentences', readwords: 'From reading', dictionary: 'Dictionary', trash: 'Recycle bin', statistics: 'Statistics' },
     levels: ['Beginner', 'N5', 'N4', 'N3'], due: '12 due today', ankiSet: 'Anki settings', show: 'Show answer', grade: ['Again', 'Hard', 'Good', 'Easy'], level: 'Level', exp: 'XP',
-    importBtn: 'Import files', discover: 'Find novels & manga', sources: ['Book catalog', 'Syosetu', 'Linovelib', 'My libraries'], addShelf: 'Add to shelf', srcSet: 'Book source settings', drop: 'Drop books or folders here', watch: 'Watch folder', manage: 'Manage connections', online: 'Read online',
+    importBtn: 'Import files', discover: 'Search your shelf and online', sources: ['Book catalog', 'Syosetu', 'Linovelib', 'My libraries'], addShelf: 'Add to shelf', srcSet: 'Book source settings', drop: 'Drop books or folders here', watch: 'Watch folder', manage: 'Manage connections', online: 'Read online',
     comicMode: 'Look up on image', report: 'Report', extract: 'Extract logs', upload: 'Upload', problem: 'What went wrong?', zip: 'MeguLit-logs.zip', chat: ['No text in chapter 2', '[screenshot]', 'MeguLit-logs.zip'], want: 'Request a game', submit: 'Submit',
     ankiDl: 'Download Anki', addon: 'Get Add-ons', code: 'Code', restart: 'Restart Anki', study: 'Study now', tool: 'Switch to Japanese', blackHint: 'Black picture, the sound still plays', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: 'Full screen: no IME composing, paste works' },
   ja: { game: '桜の約束', name: '春香', menuTabs: { translate: '翻訳', text: '文字', calibrate: '調整', embed: '埋め込み', study: '学習', voice: '音声', log: 'ログ', hotkeys: 'ホットキー' },
@@ -45,7 +45,7 @@ const T = {
     model: 'ローカル翻訳モデル', rec: 'おすすめ', install: 'インストールして使う', mirror: 'ダウンロード元', check: 'Anki との接続を確認', connected: 'Anki に接続済み', deck: 'デッキ', row: '設定項目',
     learn: { review: '復習', kana: '五十音', grammar: '文法', words: '単語', sentences: '例文', readwords: '読んだ語彙', dictionary: '辞書', trash: 'ごみ箱', statistics: '学習統計' },
     levels: ['入門', 'N5', 'N4', 'N3'], due: '今日の期限 12', ankiSet: 'Anki 設定', show: '答えを表示', grade: ['もう一度', '難しい', '正解', '簡単'], level: 'レベル', exp: '経験値',
-    importBtn: 'ファイルを読み込む', discover: '小説・漫画を探す', sources: ['書籍カタログ', '小説家になろう', '哔哩軽小説', 'マイライブラリ'], addShelf: '本棚に追加', srcSet: '書籍ソース設定', drop: '本やフォルダーをここへ', watch: 'フォルダーを監視', manage: '接続を管理', online: 'オンラインで読む',
+    importBtn: 'ファイルを読み込む', discover: '書名・著者で検索（本棚とオンライン）', sources: ['書籍カタログ', '小説家になろう', '哔哩軽小説', 'マイライブラリ'], addShelf: '本棚に追加', srcSet: '書籍ソース設定', drop: '本やフォルダーをここへ', watch: 'フォルダーを監視', manage: '接続を管理', online: 'オンラインで読む',
     comicMode: '原画で辞書引き', report: '不具合報告', extract: 'ログを取り出す', upload: '送信', problem: 'どんな問題がありましたか？', zip: 'MeguLitログ.zip', chat: ['2 章で文字が出ない', '[スクショ]', 'MeguLitログ.zip'], want: '遊びたいゲーム', submit: '送信',
     ankiDl: 'Anki をダウンロード', addon: 'アドオンを取得', code: 'コード', restart: 'Anki を再起動', study: '勉強する', tool: '日本語版へ', blackHint: '画面が真っ黒、音は鳴っている', mojibake: '縺薙ｓ縺ｫ縺｡縺ｯ', backTitle: 'タイトルに戻りますか？', ime: '全画面では IME 変換不可・貼り付けは可' },
 };
@@ -132,7 +132,7 @@ function novel(t, s, f) {
   if (s === 'discover') return `<nav class="td-tabs"${d('sources', f)}>${t.sources.map((x, i) => `<span${i === 1 ? ' aria-current="true"' : ''}${i === 3 ? d('connect', f) : ''}>${esc(x)}</span>`).join('')}<em></em><span${d('settings', f)}>${esc(t.srcSet)}</span></nav>
 <div class="td-results">${['転生したら魔女だった件', '星降る夜の図書館', '雨音の街で'].map((x, i) => `<div><i style="--td-h:${[350, 200, 20][i]}"></i><b>${esc(x)}</b><button class="td-btn"${i === 0 ? d('add', f) : i === 1 ? d('online', f) : ''}>${esc(i === 1 ? t.online : t.addShelf)}</button></div>`).join('')}</div>`;
   if (s === 'import') return `<div class="td-drop"${d('drop', f)}>⇣ ${esc(t.drop)}<small>EPUB · PDF · CBZ · ZIP · TXT</small></div><button class="td-btn"${d('watch', f)}>${esc(t.watch)}</button>`;
-  return `<div class="td-toolbar"><span class="td-search">⌕</span><em></em><button class="td-btn"${d('import', f)}>${esc(t.importBtn)}</button><button class="td-btn td-primary"${d('discover', f)}>✦ ${esc(t.discover)}</button></div>
+  return `<div class="td-toolbar"><span class="td-search"${d('discover', f)}>⌕ ${esc(t.discover)}</span><em></em><button class="td-btn"${d('import', f)}>${esc(t.importBtn)}</button></div>
 <div class="td-grid td-books">${covers.slice(1).map((c, i) => `<div class="td-cover" style="--td-h:${[30, 200, 330, 260, 120][i]}"><b>${esc(c)}</b></div>`).join('')}</div>`;
 }
 function reader(t, s, f) {
