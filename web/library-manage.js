@@ -12,6 +12,7 @@ import { appliedFilters, removeFilter, clearFilters, toggleFilter, filterOptions
 import { embedStatus } from './embed-status.js';
 import { plainCover } from './novel-shelf.js';
 import { BOOK_PREFIX } from './library-items.js';
+import { openLibraryMenu, closeLibraryMenu } from './library-menu.js';
 
 /* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
 if (typeof document !== 'undefined' && !document.querySelector('link[data-library-manage]')) {
@@ -30,13 +31,13 @@ const W = {
   zh: {
     views: { manage: '管理', tracks: '多轨道', wall: '无限墙', list: '简单网格' },
     viewTitle: '视图', viewSetting: '打开游戏库时用', viewHelp: '默认是「管理」：左边按最近游玩分组的列表，右边最近在读和全部游戏。另外三种照旧可选',
-    home: '首页', scopes: { all: '全部', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
+    home: '首页', scopes: { all: '全部', games: '游戏', books: '书', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
     groups: { recent: '最近', never: '还没玩过', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
     sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
     groupings: { none: '不分组', play: '按最近游玩', kind: '按类型', engine: '按引擎', series: '按合集' },
     sortBy: '排序', groupBy: '分组', layout: '展示方式', grid: '网格', rows: '列表', size: '封面大小',
     shelf: '最近在读', shelfPrev: '往前', shelfNext: '往后', all: '全部', results: '搜索结果', clear: '清空条件',
-    add: '添加游戏', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
+    add: '添加', addGame: '添加游戏', addBook: '导入书', findBook: '找书', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
     hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度（按栏对齐）',
     read: '阅读', chars: '已读字数', words: '生词', last: '上次打开', adapt: '状态', title: '名称', author: '作者',
     series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, missing: '未安装', empty: '没有符合条件的作品', progress: percent => `读到 ${percent}%`, unopened: '还没打开',
@@ -47,13 +48,13 @@ const W = {
   en: {
     views: { manage: 'Manage', tracks: 'Tracks', wall: 'Infinite wall', list: 'Grid' },
     viewTitle: 'View', viewSetting: 'Open the library in', viewHelp: 'Manage is the default: a list grouped by when you last played on the left, recent reads and every game on the right. The other three are still here',
-    home: 'Home', scopes: { all: 'Everything', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
+    home: 'Home', scopes: { all: 'Everything', games: 'Games', books: 'Books', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
     groups: { recent: 'Recent', never: 'Not played yet', year: year => String(year), loose: 'Not in a collection', noEngine: 'Engine unknown', all: '' },
     sorts: { name: 'Name', recent: 'Last played', time: 'Reading time', added: 'Recently added', year: 'Release year', chars: 'Characters read', words: 'Words learned' },
     groupings: { none: 'No groups', play: 'By last played', kind: 'By type', engine: 'By engine', series: 'By collection' },
     sortBy: 'Sort', groupBy: 'Group', layout: 'Layout', grid: 'Grid', rows: 'List', size: 'Cover size',
     shelf: 'Reading lately', shelfPrev: 'Back', shelfNext: 'Forward', all: 'Everything', results: 'Search results', clear: 'Clear filters',
-    add: 'Add a game', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
+    add: 'Add', addGame: 'Add a game', addBook: 'Import books', findBook: 'Find books', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
     hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list (snaps to columns)',
     read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last opened', adapt: 'Status', title: 'Name', author: 'Author',
     series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, missing: 'Not installed', empty: 'Nothing matches', progress: percent => `${percent}% read`, unopened: 'Not opened yet',
@@ -64,13 +65,13 @@ const W = {
   ja: {
     views: { manage: '管理', tracks: 'マルチトラック', wall: '無限ウォール', list: '一覧' },
     viewTitle: '表示', viewSetting: 'ライブラリを開くときの表示', viewHelp: '既定は「管理」：左に最後に遊んだ時期ごとのリスト、右に最近読んだ作品とすべてのゲーム。ほかの 3 つも選べます',
-    home: 'ホーム', scopes: { all: 'すべて', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
+    home: 'ホーム', scopes: { all: 'すべて', games: 'ゲーム', books: '本', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
     groups: { recent: '最近', never: '未プレイ', year: year => `${year} 年`, loose: 'コレクション外', noEngine: 'エンジン不明', all: '' },
     sorts: { name: '名前', recent: '最後にプレイ', time: '読書時間', added: '追加が新しい順', year: '発売年', chars: '読んだ文字数', words: '単語数' },
     groupings: { none: 'グループなし', play: '最後にプレイ', kind: '種類別', engine: 'エンジン別', series: 'コレクション別' },
     sortBy: '並べ替え', groupBy: 'グループ', layout: '表示', grid: 'グリッド', rows: 'リスト', size: '表紙サイズ',
     shelf: '最近読んだ作品', shelfPrev: '前へ', shelfNext: '次へ', all: 'すべて', results: '検索結果', clear: '条件を解除',
-    add: 'ゲームを追加', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
+    add: '追加', addGame: 'ゲームを追加', addBook: '本を取り込む', findBook: '本を探す', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
     hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（列に揃います）',
     read: '読書', chars: '文字数', words: '単語', last: '前回開いた日', adapt: '状態', title: '名前', author: '著者',
     series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, missing: '未インストール', empty: '条件に合う作品はありません', progress: percent => `${percent}% 読了`, unopened: 'まだ開いていません',
@@ -125,7 +126,7 @@ const svg = (d, size = 16) => `<svg class="icon" viewBox="0 0 24 24" width="${si
 const ICON = {
   chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
-  home: 'M4 11.5L12 5l8 6.5M6.5 10v9h11v-9', side: 'M4.5 5.5h15v13h-15zM9.5 5.5v13', check: 'M6 12.5l4 4 8-9', spark: 'M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z'
+  home: 'M4 11.5L12 5l8 6.5M6.5 10v9h11v-9', search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l4.5 4.5', side: 'M4.5 5.5h15v13h-15zM9.5 5.5v13', check: 'M6 12.5l4 4 8-9', spark: 'M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z'
 };
 
 /* 封面是 data: 地址，不进 HTML：等它滚进视口附近再设 src（懒加载），上百部时首屏只解码看得见的那些。 */
@@ -144,6 +145,7 @@ export function createManageView(env) {
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false;
   const finds = {};
   const cleanup = () => {
+    closeLibraryMenu();
     stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
     if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
   };
@@ -255,7 +257,7 @@ export function createManageView(env) {
       + `<div class="lm-side-top"><button type="button" class="lm-home${isDetail() ? '' : ' is-current'}" data-home${isDetail() ? '' : ' aria-current="page"'}>${svg(ICON.home)}<span>${esc(w.home)}</span></button><button type="button" class="lm-icon mg-btn-icon" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.side)}</button></div>`
       + `<div class="lm-side-scope"><select class="lm-scope" aria-label="${esc(w.all)}">${options(SCOPES, scopeLabels, prefs.scope)}</select><small class="lm-side-count">${sideGames.length}</small></div>`
       + `<div class="lm-list" role="navigation">${dynamicGroups}${playGroups || (dynamicGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
-      + `<div class="lm-side-foot"><button type="button" class="lm-foot mg-btn" data-add>${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-foot mg-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.downloads)}</span></button></div>`
+      + `<div class="lm-side-foot"><button type="button" class="lm-foot mg-btn" data-add aria-haspopup="menu">${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-foot mg-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.downloads)}</span></button></div>`
       + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
       + `<div class="lm-main" data-layout="${prefs.layout}" style="grid-column:${span + 1} / -1;--lm-cover:${COVER_SIZES[prefs.size]}px">${isDetail() ? '<div class="lm-detail"></div>' : home}</div>`
       + (overlay ? overlayHTML(w, esc, locale, span) : '');
@@ -369,7 +371,13 @@ export function createManageView(env) {
       }
       if (data.removeDynamic) { prefs.dynamic = prefs.dynamic.filter(one => one.id !== data.removeDynamic); rerender(); return; }
       if (data.layout) { prefs.layout = data.layout; rerender(); return; }
-      if ('add' in data) { env.onAdd(); return; }
+      /* 添加：游戏、导入书、去书源找书（后两个是书架页面的导入和发现） */
+      if ('add' in data) {
+        const words = manageWords(env.locale());
+        openLibraryMenu({ anchor: target, label: words.add, esc: env.esc, icon: name => name ? svg(ICON[name]) : '', onPick: kind => env.onAdd(kind),
+          items: [{ id: 'game', label: words.addGame, icon: 'plus' }, { id: 'book', label: words.addBook, icon: 'down' }, { id: 'find', label: words.findBook, icon: 'search' }] });
+        return;
+      }
       if ('downloads' in data) { env.onDownloads(); return; }
       if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
       if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
@@ -470,7 +478,9 @@ export function createManageView(env) {
 
   /* preset：从旧入口（作品页、书的详情）跳进来时，先定好选中项，下一次 render 就显示它（还没有详情组件时不生效） */
   return { render, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item, from) => select(host, item, from), current: () => current,
-    preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; } };
+    preset: item => { current = item && detailProvider?.canShow(item) ? item : null; return !!current; },
+    /* 旧「书架」入口跳进来时左栏下拉定在「书」 */
+    setScope: scope => { if (SCOPES.includes(scope)) { prefs.scope = scope; remember(); } } };
 }
 
 /* 设置 → 游戏库：选视图（接在游戏库设置后面、「更多」前面）。和胶囊里的 LED 开关写同一个键（megulit-library-view），两边一致。 */
@@ -488,6 +498,8 @@ export function mountLibraryViewSetting(content, { locale, esc, enhance, current
   enhance(tile);
   tile.querySelector('[data-library-view]').addEventListener('change', event => {
     try { localStorage.setItem(LIBRARY_VIEW_KEY, event.target.value); localStorage.setItem('megulit-library-wall', event.target.value === 'list' ? 'off' : 'on'); } catch {}
+    /* 顶栏跟着变：管理视图里「游戏库」「书架」合成一个入口（app.js syncTopTabs） */
+    dispatchEvent(new Event('megulit:library-view'));
   });
   return tile;
 }

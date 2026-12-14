@@ -2112,6 +2112,8 @@ export async function mountNovel(main, ctx) {
     return true;
   };
 
-  paint();
+  /* 统一库「添加」菜单的导入书 / 找书直接打开这两页（app.js 的 novel/local、novel/discover） */
+  if (ctx.initialTab === 'discover' || ctx.initialTab === 'local') navigateShelf(ctx.initialTab);
+  else paint();
   return dispose;
 }

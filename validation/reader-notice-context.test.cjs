@@ -14,7 +14,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),CI=!!(process.env.CI||process.e
 const hasEdge=[process.env.MEGULIT_EDGE,'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe','C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].some(p=>p&&fs.existsSync(p));
 const SEEN=`(()=>{const p=document.querySelector('#reader-notice'),r=p.getBoundingClientRect(),m=document.querySelector('#main').getBoundingClientRect();
  return {shown:r.width>0&&r.height>0&&getComputedStyle(p).visibility!=='hidden',bottom:r.bottom,mainTop:m.top,title:p.querySelector('.reader-notice-title').textContent,detail:p.querySelector('.reader-notice-detail')?.textContent||''};})()`;
-const go=route=>`(async()=>{await window.__megulitTest.navigate(${JSON.stringify(route)});await new Promise(r=>setTimeout(r,400));return 1;})()`;
+/* the bookshelf page itself: since 2026-12-15 a plain navigate('novel') lands in the library (the 书架 tab is folded into it), so the page is opened the way the tours open it */
+const go=route=>`(async()=>{await window.__megulitGo(${JSON.stringify(route)});await new Promise(r=>setTimeout(r,400));return 1;})()`;
 async function withApp(call,run){
  const temp=fs.mkdtempSync(path.join(process.env.MEGULIT_WORK||os.tmpdir(),'megulit-reader-notice-context-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,cdp;
