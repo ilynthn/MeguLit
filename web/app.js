@@ -21,7 +21,9 @@ import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
 import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
 import {resolveLibraryView} from './library-manage-model.js';
-import {createManageView} from './library-manage.js';
+import {createManageView,canShowLibraryDetail} from './library-manage.js';
+import {bookItem,itemState,stateItem} from './library-items.js';
+import {searchTerms,matchesBookSearch} from './book-search.js';
 import {driftFilter} from './library-drift.js';
 import {createLibraryRefresh} from './library-refresh.js';
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
@@ -303,7 +305,7 @@ function shell(){
   if(!window.__megulitAdaptListen){window.__megulitAdaptListen=true;addEventListener('megulit-adaptation-request',event=>{const g=event.detail||{};/* from the reader the main window may be hidden behind the game (hide_home): bring it up first, as the reader notice does */if(!document.hasFocus())invoke('window_action',{action:'show_home'}).catch(()=>{});/* 已申请 is remembered only once the request was really sent */openGuide({api,locale,esc,toast,version:VERSION,tab:'game',prefill:g.title||'',onSent:()=>{if(g.gameId)try{const all=JSON.parse(localStorage.getItem('megulit-adapt-requested')||'{}');all[g.gameId]=Date.now();localStorage.setItem('megulit-adapt-requested',JSON.stringify(all));}catch{}}});});
    const cb=window.__TAURI_INTERNALS__?.transformCallback(response=>dispatchEvent(new CustomEvent('megulit-adaptation-request',{detail:response?.payload||{}})));if(cb!==undefined)invoke('plugin:event|listen',{event:'adaptation-request',target:{kind:'Any'},handler:cb}).catch(()=>{});}
   /* 2026-12-12 下载 (approved by the maintainer): one panel for game, Japanese-data and bookshelf downloads; the top-bar entry carries a progress ring while something runs */
-  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>navigate('novel',id?'book:'+id:'')});}).catch(()=>{});}
+  {const util=document.querySelector('.top-tabs-util');if(util)import('./downloads-panel.js').then(m=>{util.querySelector('[data-top-downloads]')?.remove();m.mountDownloadsEntry({host:util,api,invoke,locale,onLaunch:id=>startGame(id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},onOpenBook:id=>id?openBookPage(id):navigate('novel','')});}).catch(()=>{});}
   if(model.preferences.homeBackground)api('background').then(image=>{if(!backgroundPreview)applyBackground(image);}).catch(()=>{});
   document.querySelector('#reader-notice button').onclick=event=>retryReader(event.currentTarget);
   document.querySelector('[data-reader-dismiss]').onclick=()=>{readerDismissed=readerError;placeReaderNotice();};
@@ -481,6 +483,8 @@ let libraryMotion=null;
 const loadLibraryMotion=()=>import('./library-switch-motion.js').then(m=>libraryMotion=m).catch(()=>null);
 function library(){
   const main=document.querySelector('#main');
+  /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
+  libraryBooksAsked=false;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
@@ -688,11 +692,28 @@ function animateFeatureCard(card,from,bounds){
 }
 let stopSimpleGrid=()=>{};
 /* the manage view (default): sidebar, shelf and grid drawn by web/library-manage.js; the wall and the simple grid stop first */
-const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,
- filtered:()=>libraryEntries(model,search,true,libraryFilter).games,searched:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
- onOpenGame:id=>gameDetail(id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
- onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot)});
+
+/* 2026-12-14 unified library: the books of the bookshelf service (api('novel_shelf'), mapped by web/library-items.js) sit in the same list and grid.
+   Asked once each time the library page is opened; the bookshelf's own search rule (web/book-search.js) picks them */
+let libraryBooks=[],libraryBooksAsked=false,libraryPreset;
+const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
+const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
+ filtered:()=>[...libraryEntries(model,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:()=>[...libraryEntries(model,search,true).games,...libraryBooksMatching(false)],labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+ onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot)});
+/* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
+   (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
+function openInLibrary(item){
+  if(libraryView()!=='manage'||!canShowLibraryDetail(item))return false;
+  const host=document.querySelector('#library-results.lib-manage');
+  if(route==='library'&&host){manageUI.select(host,item);return true;}
+  libraryPreset=item;navigate('library').then(()=>pageNav.replace(itemState(item)));return true;
+}
+const openBookPage=id=>{if(!openInLibrary({type:'book',id}))navigate('novel','book:'+id);};
 function renderManage(host){
+  if(!libraryBooksAsked){libraryBooksAsked=true;api('novel_shelf').then(shelf=>{libraryBooks=(shelf?.books||[]).map(bookItem);
+    if(route==='library'&&document.querySelector('#library-results.lib-manage'))renderGames();}).catch(()=>{});}
+  pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');return true;});
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
   main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
@@ -1038,7 +1059,7 @@ async function elevationPrompt(){
  bindElevationAction(dialog,api,state,w);
 }
 window.addEventListener('megulit:hook-permission',()=>{elevationPrompt().catch(()=>{});});
-function gameDetail(id){if(!model.games.some(game=>game.id===id))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
+function gameDetail(id){if(!model.games.some(game=>game.id===id))return;if(openInLibrary({type:'game',id}))return;gameOrigin=route==='home'?'home':route==='series'?'series':'library';selectedGameId=id;navigate('game');
  }
 
 const libraryActions={
@@ -1186,7 +1207,7 @@ async function history(token){
   target.innerHTML=historyHTML(items,{mode:subtab,locale,text,esc,icon,duration,datetime,number,games:model.games,cover,empty});
   attachGameActions(target);
   for(const button of target.querySelectorAll('[data-history-book]'))button.onclick=()=>{
-    navigate('novel','book:'+button.dataset.historyBook);
+    openBookPage(button.dataset.historyBook);
   };
   const stopCovers=mountBookCovers(target,getCover);
   const stopTranslations=subtab==='dialogue'&&mountHistoryTranslations({
@@ -1261,7 +1282,7 @@ async function learning(token){
   if(subtab==='sentences'){try{const {mountSentences}=await import('./sentences-page.js');if(token!==pageToken)return;await mountSentences(target,{api,locale,esc,
    toast,errorMessage,empty,emptyLabel:text.emptySentences,readTime,datetime,icon,isCurrent:()=>token===pageToken,rerender:()=>renderRoute(),lookup:word=>{pendingDictionaryQuery=word;
    navigate('learning','dictionary');},openGame:(id,opts)=>{gameOrigin='library';selectedGameId=id;gameTab=opts?.tab||'';navigate('game');},
-   openBook:id=>navigate('novel','book:'+id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
+   openBook:id=>openBookPage(id),games:model.games,cover});}catch(error){learningFailed(target,error,token);
    }if(token===pageToken)commit();return;}
   /* 2026-11-15 单词 = the game page's 关联单词 layout (detail-collect.js mountWords) over every game; status picker and delete live in the
      detail column, 常查单词 is one of the filters */
@@ -1271,7 +1292,7 @@ async function learning(token){
     studyWordsUnmount=mountWords(target,{scope:'all',words:data.words||[],lookupOnly:data.lookupOnly||[],counts:data.counts,locale,esc,state:studyWordsState,animate:true,
      onLookup:word=>{pendingDictionaryQuery=word;navigate('learning','dictionary');},
      onGame:id=>{gameOrigin='library';selectedGameId=id;navigate('game');},
-     onBook:id=>navigate('novel','book:'+id),
+     onBook:id=>openBookPage(id),
      onStatus:async(word,status)=>{try{const r=await api('set_word_status',{id:word.id,status});if(r?.xp)import('./xp.js').then(m=>m.applyXp(r.xp,{locale,openProfile:()=>navigate('profile')})).catch(()=>{});}catch(error){toast(errorMessage(error));throw error;}},
      onDelete:(word,done)=>confirmDelete(word,{onDone:done}),enhance:enhanceSelects,canLaunch:false,
      peek:word=>api('dictionary',{query:word,source:'local'}).then(r=>r?.[0]||null)});}

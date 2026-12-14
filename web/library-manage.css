@@ -77,7 +77,8 @@
 
 /* ── 主区 ── */
 .lm-show-side { flex: none; }
-.lm-detail { min-height: 100%; }
+/* 右栏详情的宿主容器：占主区那几栏，自己滚动；里面画什么由详情组件（registerLibraryDetail）决定 */
+.lm-detail { min-height: 100%; container-type: inline-size; }
 .lm-main { grid-column: 4 / -1; grid-row: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 48px; scrollbar-gutter: stable; }
 .lm-row-head { display: flex; align-items: center; gap: 16px; min-height: 36px; margin: 0 0 16px; }
 .lm-row-head h2 { margin: 0; display: flex; align-items: baseline; gap: 8px; font: 600 20px/28px var(--mgc-serif, serif); color: var(--mgc-ink, #f0e5da); letter-spacing: .02em; }
@@ -175,6 +176,13 @@
 .lm-dot.is-ok { background: var(--mgc-green, #5fb98a); box-shadow: 0 0 8px -1px color-mix(in srgb, var(--mgc-green, #5fb98a) 70%, transparent); }
 .lm-dot.is-wait { background: var(--lm-gold); }
 .lm-dot.is-no { background: var(--mgc-red, #c8323c); }
+/* 书：类型点用暖白的空心圈，和游戏的适配状态点区分开 */
+.lm-dot.is-book { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--mgc-ink, #f0e5da) 70%, transparent); }
+/* 没有封面的书：书架的布面封面（.nv-spine）填满封面格；左栏的小图里不写字，只留颜色 */
+.lm-cover > .lm-spine { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.lm-thumb > .lm-spine { border-radius: inherit; }
+.lm-thumb > .lm-spine > * { display: none; }
+.lm-thumb > .lm-spine::before { display: none; }
 
 /* 列表：名称 | 适配 | 上次游玩 | 阅读 | 字数 | 生词；数值右对齐、等宽数字 */
 .lm-rows { display: flex; flex-direction: column; }

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/* 统一库（游戏库 + 书架）：书架服务的书和游戏在同一个左栏和网格里，类型（Galgame / 乙女 / 小说 / 漫画）是一等维度；
+   右栏详情由注册进来的详情组件原地显示，‹ › 按选中历史走。
+   最后一个测试让真实的服务和 web/ 在无头 Edge 里运行（临时数据目录，作品和书是虚构的，书架由测试代答，不联网）；没装 Edge 时跳过。 */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { openAppPage } = require('./helpers/edge-page-ready.cjs');
+const { startService, startWeb, startEdge } = require('./library-views-perf.cjs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
+const web = file => import(pathToFileURL(path.join(__dirname, '..', 'web', file)).href);
+const NOW = new Date(2026, 11, 14, 12).getTime() / 1000;
+
+const BOOKS = [
+  { id: 'novel-aaaaaaaaaaaaaaaa', title: '坊っちゃん', author: '夏目漱石', aliases: ['Botchan'], classification: { kind: 'novel' }, format: 'epub', lastOpenedAt: NOW - 3600, addedAt: NOW - 86400, cover: '', progress: { percent: 0.42 } },
+  { id: 'novel-bbbbbbbbbbbbbbbb', title: '鋼の街', author: '', classification: { kind: 'comic' }, format: 'pdf', lastOpenedAt: null, addedAt: NOW - 86400, cover: '', progress: null }
+];
+
+test('书进库：字段对应、类型取书架的分类、搜索用书架的规则', async () => {
+  const { bookItem, stateItem, itemState } = await web('library-items.js');
+  const { searchTerms, matchesBookSearch } = await web('book-search.js');
+  const [novel, comic] = BOOKS.map(bookItem);
+  assert.deepEqual([novel.id, novel.bookId, novel.kind, novel.isBook, novel.lastPlayedAt, novel.progress, novel.opened], ['book:novel-aaaaaaaaaaaaaaaa', 'novel-aaaaaaaaaaaaaaaa', 'novel', true, NOW - 3600, 0.42, true]);
+  assert.deepEqual([comic.kind, comic.lastPlayedAt, comic.opened], ['comic', null, false]);
+  assert.equal(matchesBookSearch(novel, searchTerms('ＢＯＴＣＨＡＮ')), true, '别名、全角大写也能搜到');
+  assert.equal(matchesBookSearch(novel, searchTerms('漱石 坊')), true, '每个词都要出现');
+  assert.equal(matchesBookSearch(comic, searchTerms('漱石')), false);
+  assert.deepEqual(stateItem(itemState({ type: 'book', id: 'novel-aaaaaaaaaaaaaaaa' })), { type: 'book', id: 'novel-aaaaaaaaaaaaaaaa' });
+  assert.equal(itemState(null), null);
+  assert.equal(stateItem({ library: 'bogus' }), null);
+});
+
+test('类型是一等维度：筛选分类、侧栏下拉、按类型分组都认书；游戏才有的条件不放书进来', async () => {
+  const { bookItem } = await web('library-items.js');
+  const { gameFacets, passesFilters } = await web('library-filters.js');
+  const { scopePasses, groupEntries, gridEntries, groupByKind } = await web('library-manage-model.js');
+  const games = [
+    { id: 'g', title: 'Gal', engine: 'KiriKiri', available: true, work: { genres: ['drama'], themes: [], developers: [] } },
+    { id: 'o', title: 'Oto', engine: 'Unity', available: false, work: { genres: ['otome'], themes: [], developers: [] } }
+  ];
+  const [novel, comic] = BOOKS.map(bookItem);
+  const all = [...games, novel, comic];
+  assert.deepEqual(all.map(item => gameFacets(item, NOW).kind[0]), ['gal', 'otome', 'novel', 'comic']);
+  assert.deepEqual(gameFacets(novel, NOW).engine, []);
+  assert.deepEqual(all.filter(item => passesFilters(item, { kind: ['novel', 'comic'] }, NOW)).map(item => item.id), [novel.id, comic.id]);
+  assert.deepEqual(all.filter(item => passesFilters(item, { installed: ['yes'] }, NOW)).map(item => item.id), ['g'], '勾了「已安装」书不在结果里');
+  assert.deepEqual(all.filter(item => scopePasses(item, 'comic', new Set(), NOW)).map(item => item.id), [comic.id]);
+  assert.deepEqual(all.filter(item => scopePasses(item, 'installed', new Set(), NOW)).map(item => item.id), ['g']);
+  assert.deepEqual(all.filter(item => scopePasses(item, 'playing', new Set(), NOW)).map(item => item.id), [novel.id], '最近打开过的书算在读');
+  const entries = gridEntries(all, null, 'recent', 'en');
+  assert.deepEqual(entries.map(entry => [entry.id, entry.type]), [[novel.id, 'book'], ['g', 'game'], ['o', 'game'], [comic.id, 'book']]);
+  assert.deepEqual(groupEntries(entries, 'kind', { now: NOW }).map(group => [group.kind, group.entries.map(entry => entry.id)]),
+    [['gal', ['g']], ['otome', ['o']], ['novel', [novel.id]], ['comic', [comic.id]]]);
+  assert.deepEqual(groupByKind(all, NOW, 'en').map(group => group.key), ['kind:gal', 'kind:otome', 'kind:novel', 'kind:comic']);
+});
+
+async function openLibrary(t) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-unified-library-')), root = path.join(temp, 'root');
+  fs.mkdirSync(root);
+  {
+    const store = require('../services/store.cjs');
+    const db = store.openStore(root);
+    for (const [id, title] of [['game-a', '霧の館'], ['game-b', '春風のソナタ']]) db.prepare('INSERT INTO games(id,title,original) VALUES(?,?,?)').run(id, title, JSON.stringify({ library: { engine: 'KiriKiri' } }));
+    db.close();
+  }
+  const service = startService(root), real = service.call;
+  service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
+    : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+  let server, edge;
+  t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
+    try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
+  server = await startWeb(service);
+  edge = await startEdge(path.join(temp, 'edge'));
+  await openAppPage(edge, 'home', `http://127.0.0.1:${server.address().port}/#%7B%7D`);
+  const until = async (js, what) => {
+    for (let i = 0; i < 80; i++) { if (await edge.evaluate(js).catch(() => false)) return; await sleep(250); }
+    assert.fail('没有等到：' + what);
+  };
+  await until('!!window.__megulitTest', '页面就绪');
+  return { edge, until };
+}
+
+test('统一库页面：书和游戏在同一个列表里；注册详情组件后右栏原地显示，‹ › 按选中历史走', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+  const { edge, until } = await openLibrary(t);
+  const side = "[...document.querySelectorAll('#library-results .lm-side .lm-item')].map(item=>item.dataset.openBook||item.dataset.openGame)";
+  const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId)";
+  await edge.evaluate("localStorage.removeItem('megulit-library-view');localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
+  await until(`${grid}.length===4`, '网格里两部游戏两本书');
+  assert.deepEqual((await edge.evaluate(side)).sort(), ['game-a', 'game-b', 'novel-aaaaaaaaaaaaaaaa', 'novel-bbbbbbbbbbbbbbbb']);
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-book-id=\"novel-aaaaaaaaaaaaaaaa\"] .lm-meta').textContent"), '小说读到 42%');
+  assert.equal(await edge.evaluate("!!document.querySelector('#library-results [data-book-id=\"novel-bbbbbbbbbbbbbbbb\"] .lm-cover .nv-spine')"), true, '没有封面的书用书架的布面封面');
+
+  const pick = (selector, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results ${selector}');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+  await pick('.lm-scope', 'comic');
+  await until(`${grid}.join()==='novel-bbbbbbbbbbbbbbbb'`, '左栏下拉选「漫画」');
+  await pick('.lm-scope', 'all');
+  await pick('select[data-pref="grouping"]', 'kind');
+  await until("[...document.querySelectorAll('#library-results .lm-side .lm-group-head span')].map(n=>n.textContent).join('/')==='Galgame/小说/漫画'", '左栏跟着按类型分组');
+  assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-section-head span')].map(n=>n.textContent).join('/')"), 'Galgame/小说/漫画');
+
+  const type = word => edge.evaluate(`(()=>{const input=document.querySelector('#game-search');input.value=${JSON.stringify(word)};input.dispatchEvent(new Event('input'));return 1;})()`);
+  await type('漱石');
+  await until(`${grid}.join()==='novel-aaaaaaaaaaaaaaaa'`, '搜作者搜到书');
+  await type('');
+  await until(`${grid}.length===4`, '清空搜索');
+
+  /* 详情组件（书架 / 详情会话的共享组件）注册进来：只认书和 game-a，挂载时写一行字，卸载时记一笔 */
+  await edge.evaluate(`import('./library-manage.js').then(m=>{window.__unmounted=[];window.__unregister=m.registerLibraryDetail({canShow:item=>item.type==='book'||item.id==='game-a',
+    mount:(box,item,{back})=>{box.innerHTML='<p class="probe">'+item.type+':'+item.id+'</p><button class="probe-back">back</button>';box.querySelector('.probe-back').onclick=back;return()=>window.__unmounted.push(item.id);}});return 1;})`);
+  await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-book=\"novel-aaaaaaaaaaaaaaaa\"]').click();1");
+  await until("document.querySelector('#library-results .lm-detail .probe')?.textContent==='book:novel-aaaaaaaaaaaaaaaa'", '点左栏的书，右栏原地显示');
+  assert.equal(await edge.evaluate("window.__megulitRoute().route"), 'library', '没有离开库页');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-book=\"novel-aaaaaaaaaaaaaaaa\"]').getAttribute('aria-current')"), 'true');
+  await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-game=\"game-a\"]').click();1");
+  await until("document.querySelector('#library-results .lm-detail .probe')?.textContent==='game:game-a'", '换成游戏');
+  assert.deepEqual(await edge.evaluate('window.__unmounted'), ['novel-aaaaaaaaaaaaaaaa'], '换条目前先卸载上一项');
+
+  await edge.evaluate("document.querySelector('[data-nav-step=\"-1\"]').click();1");
+  await until("document.querySelector('#library-results .lm-detail .probe')?.textContent==='book:novel-aaaaaaaaaaaaaaaa'", '‹ 回到上一个选中的书');
+  await edge.evaluate("document.querySelector('[data-nav-step=\"-1\"]').click();1");
+  await until(`!document.querySelector('#library-results .lm-detail')&&${grid}.length===4`, '再 ‹ 回到首页网格');
+  await edge.evaluate("document.querySelector('[data-nav-step=\"1\"]').click();1");
+  await until("document.querySelector('#library-results .lm-detail .probe')?.textContent==='book:novel-aaaaaaaaaaaaaaaa'", '› 又到那本书');
+  await edge.evaluate("document.querySelector('#library-results .probe-back').click();1");
+  await until(`!document.querySelector('#library-results .lm-detail')&&${grid}.length===4`, '详情里的返回回到首页');
+
+  /* 详情组件不认的条目（game-b）照旧打开作品页 */
+  await edge.evaluate("document.querySelector('#library-results .lm-side [data-open-game=\"game-b\"]').click();1");
+  await until("window.__megulitRoute().route==='game'", '不认的条目打开作品页');
+});
