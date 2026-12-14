@@ -108,7 +108,7 @@ async function connect(child,profile){
     so nothing above ended the wait before CDP_MS (150 s on a runner, past most tests' own limit). */
  events.on('Inspector.targetCrashed',()=>fail(Error('CDP_TARGET_CRASHED')));
  const send=(method,params={},ms=CDP_MS)=>new Promise((res,rej)=>{const id=next++,t=setTimeout(()=>{if(waits.delete(id))rej(Error('CDP_TIMEOUT '+method));},ms);
-  waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);}]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
+  waits.set(id,[v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);},method,Date.now()]);try{ws.send(JSON.stringify({id,method,params}));}catch(e){waits.delete(id);clearTimeout(t);rej(e);}});
  /* 2026-12-08 (CI shard 3 of #2072, profile-avatar-dialog.test.cjs): import() reported only "Failed to fetch dynamically
     imported module: .../profile-page.js". Chromium gives that same text for a 404, a 500, a reset connection, a cut-off body
     or a wrong MIME type on any module in the graph, so the failure could not be traced. The page logs which resource failed
@@ -118,7 +118,9 @@ async function connect(child,profile){
   if(r.exceptionDetails){const logged=pageErrors.slice(from);throw Error('EVAL: '+(r.exceptionDetails.exception?.description||r.exceptionDetails.text)+(logged.length?' | page errors: '+logged.join(' ; '):''));}return r.result.value;};
  const stop=stopLayoutBrowser(ws,child);
  try{await send('Page.enable');await send('Runtime.enable');await send('Log.enable');await send('Emulation.setDeviceMetricsOverride',{width:Number(String(arg('size','1920x1080')).split('x')[0]),height:Number(String(arg('size','1920x1080')).split('x')[1]),deviceScaleFactor:1,mobile:false});}catch(error){await stop();throw error;}
- const api={send,evaluate,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
+ /* the calls still unanswered, oldest first, with how long each has waited: a test about to run out of time can say where */
+ const pending=()=>[...waits.values()].map(w=>({method:w[2],ms:Date.now()-w[3]}));
+ const api={send,evaluate,pending,on:events.on.bind(events),set onEvent(f){globalThis.__cdpEvent=f;},get onEvent(){return globalThis.__cdpEvent;},stop:()=>{fail(Error('CDP_STOPPED'));return stop();}};return api;}
 
 
 /* tiny PNG writer: a vertical two-colour gradient cover */
