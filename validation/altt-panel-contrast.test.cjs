@@ -623,16 +623,17 @@ if (require.main === module) {
    assert.deepEqual(failures,[],`${themeMode} panel text below 4.5:1:\n${failures.join('\n')}`);
   }
  }));
- test('dark grey and dark blue pictures stay within a few RGB levels of the original',options,() => withReader(async (cdp,load) => {
+ /* 2026-12-14: the picture surface is opaque; the picture shows at the panel's strength over the ink backing (rgb 10) whatever the game */
+ test('dark grey and dark blue pictures show at the panel strength over the ink backing',options,() => withReader(async (cdp,load) => {
   const opacity = () => cdp.evaluate(`Number(getComputedStyle(document.querySelector('${menu} .megulit-menu-bg')).opacity)`);
   const savedLow = {[backgroundKey]:JSON.stringify({panels:{menu:{alpha:30,dim:0,blur:0,saturate:100}}})};
   await load({...white,state:savedLow});
   await openMenu(cdp);
   const brightOpacity = await opacity();
   for (const [home,alpha,expected] of [
-   [[48,48,48],30,[48,48,48]],
-   [[10,21,80],30,[37,40,58]],
-   [[10,21,80],100,[10,20,79]],
+   [[48,48,48],30,[21,21,21]],
+   [[10,21,80],30,[10,13,31]],
+   [[10,21,80],100,[10,21,80]],
   ]) {
    const state = {[backgroundKey]:JSON.stringify({panels:{menu:{alpha,dim:0,blur:0,saturate:100}}})};
    await load({home,backdrop:'#303030',state});

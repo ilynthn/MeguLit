@@ -57,6 +57,7 @@ test('Alt+T draws the full header accent without measuring its hidden header', {
   })()`);
   assert.equal(result.reads,0,'opening must not measure a header inside the transparent form');
   assert.ok(Math.abs(result.left)<1&&Math.abs(result.width)<1,'the accent spans the header');
-  assert.ok(Math.abs(result.top+1)<1&&Math.abs(result.height-2)<1,'two-pixel accent on the bottom border');
+  /* 2026-12-14: a one-pixel hairline on the header's bottom edge (it no longer reaches over the content) */
+  assert.ok(Math.abs(result.top+1)<1&&Math.abs(result.height-1)<1,'one-pixel hairline on the bottom edge');
  }finally{await cdp?.stop();server?.close();server?.closeAllConnections();fs.rmSync(temp,{recursive:true,force:true});}
 });
