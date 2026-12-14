@@ -273,7 +273,8 @@ export async function openRemoteGames({ api, invoke, locale, onOpenGame }) {
     if (tags) desc.append(tags);
     desc.append(meta); li.append(mark, desc);
     if (!item.dir && jobState.some(j => j.status === 'done' && j.libraryId === current && j.name === item.name)) { const tag = document.createElement('span'); tag.className = 'rg-had'; tag.textContent = t.downloaded; desc.querySelector('strong, .remote-folder')?.after(tag); }
-    if (item.kind !== 'file') {
+    /* a folder opens; a whole folder is downloaded only from the offer above, when it holds a game program */
+    if (!item.dir && item.kind !== 'file') {
       const get = button('', event => download(event.currentTarget,item.path), 'secondary rg-dl rg-compact');
       get.innerHTML = glyph(shapes.download, 16) + `<span>${t.download}</span>`; get.setAttribute('aria-label', t.download + ' · ' + item.name);
       li.append(get);
