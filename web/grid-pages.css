@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 2026-12-15 (grid audit, batches E + G) page edges and type for the pages built on the main area's own padding:
+   learning, statistics, history, about, community, daily and tools. Their content now starts on the first column line
+   (x 60 at 1536) and ends on the last (x 1476): the main area's padding is the page margin on the left and the page
+   margin less the 16px scrollbar on the right, and the old 1400px centred cap (grimoire.css, unify.css) is gone, so the
+   12 columns of app.css's tokens are the content box itself. Narrow pages take the middle 10 columns.
+   Type keeps to the scale: notes 12/20, body 14/24, subheads 17/28, titles 22/32, figures 30/40; hairlines between rows
+   become spacing. The library, bookshelf, work/book detail pages, Alt+T and the reader are left alone.
+   One root of sixteen ids wins over the older layers (unify.css two, theme.css five, subtabs.css fifteen). */
+html:not(#gp1):not(#gp2):not(#gp3):not(#gp4):not(#gp5):not(#gp6):not(#gp7):not(#gp8):not(#gp9):not(#gp10):not(#gp11):not(#gp12):not(#gp13):not(#gp14):not(#gp15):not(#gp16) body .workspace>.main:is([data-route=learning],[data-route=statistics],[data-route=history],[data-route=about],[data-route=leaderboard],[data-route=daily],[data-route=tools]){
+ padding-left:var(--page-margin);padding-right:calc(var(--page-margin) - 16px);
+ &>:not(.dtv-bg,.dtv-marks,.tk-page){max-width:none;margin-left:0;margin-right:0}
+ & #learning-content,& .stg{max-width:none!important;margin-inline:0}
+
+ /* history: the day in columns 1-2, the sessions in 3-12; a session is a row, a day is a group (16 between rows,
+    32 between days), no ruled lines. The theme panel behind the list bleeds a gutter past the column lines so the
+    text inside stays on them */
+ & .history-journal{grid-template-columns:calc(2 * var(--col) + var(--gutter)) minmax(0,1fr)!important;column-gap:var(--gutter)!important;width:auto!important;max-width:none!important;margin:0 calc(-1 * var(--gutter))!important;padding:16px var(--gutter) 48px!important}
+ & .history-day{padding:0!important;border-top:0!important;gap:4px}
+ & .history-day:not(:first-child),& .history-day:not(:first-child)+:is(.history-session,.history-dialogue){margin-top:32px!important}
+ /* a day with two sessions or more spans their rows, so its numeral does not stretch the first one */
+ & .history-day:has(+:is(.history-session,.history-dialogue)+:is(.history-session,.history-dialogue)){grid-row:span 2}
+ & .history-day b{font-size:64px;line-height:64px}
+ & .history-day :is(span,small){font-size:12px;line-height:20px;letter-spacing:.08em}
+ & :is(.history-session,.history-dialogue){border-top:0!important}
+ & .history-session{padding:8px 0!important;gap:var(--gutter)}
+ & .history-dialogue{padding:8px 0!important}
+ & .history-game strong{font-size:17px;line-height:28px}
+ & .history-game time{font-size:12px;line-height:20px;letter-spacing:.08em}
+ & .history-metrics{grid-template-columns:repeat(3,var(--col))!important;gap:0 var(--gutter)}
+ & .history-metrics>div{padding:0!important;border-left:0!important}
+ & .history-metrics dt{font-size:12px;line-height:20px;letter-spacing:.08em}
+ & .history-metrics dd{font-size:22px!important;line-height:32px}
+ & .history-dialogue header{margin-bottom:8px;font-size:12px;line-height:20px;letter-spacing:.08em}
+ & .dialogue-source{font-size:17px;line-height:28px}
+ & .dialogue-translation{margin-top:8px;padding-top:0;border-top:0;font-size:14px;line-height:24px}
+ & .es-history{grid-template-columns:calc(2 * var(--col) + var(--gutter)) minmax(0,1fr);gap:0 var(--gutter);max-width:none;margin:24px 0 48px;padding:0;border-top:0}
+ & .es-day{gap:4px}
+ & .es-day span{font-size:14px;line-height:24px}
+ & .es-day small{font-size:12px;line-height:20px}
+ & .es-label{margin:32px 0 8px;font-size:12px;line-height:20px}
+ & .es-games{gap:var(--gutter);border-top:0}
+ & .es-game{padding:8px 0;border-bottom:0;border-radius:8px}
+
+ /* growth: full width under the level bar, four cards of three columns, the experience table striped instead of ruled */
+ & .xp-growth{max-width:none;margin:0;padding:0 0 48px;gap:var(--gutter)}
+ & .xp-growth-head h2{margin:0 0 8px;font-size:22px;line-height:32px}
+ & .xp-growth-head p{font-size:14px;line-height:24px}
+ & .xp-growth-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gutter)}
+ & .xp-card{padding:16px 24px;border-radius:var(--r-card)}
+ & .xp-card h3{margin:0 0 8px;font-size:17px;line-height:28px}
+ & .xp-card h3 b{font-size:17px}
+ & :is(.xp-src,.xp-ups){gap:8px}
+ & :is(.xp-src li,.xp-ups li,.xp-none){font-size:14px;line-height:24px}
+ & :is(.xp-src b,.xp-ups b,.xp-ups small){font-size:12px}
+ & .xp-ups li{gap:12px}
+ & .xp-how table{font-size:14px;line-height:24px}
+ & .xp-how :is(th,td){padding:8px 16px;border:0!important}
+ & .xp-how thead th{font-size:12px;line-height:20px}
+ & .xp-how tbody tr:nth-child(odd)>*{background:color-mix(in srgb,var(--g-t1,#f1e0d2) 3%,transparent)}
+ & .xp-how tbody tr>:first-child{border-radius:8px 0 0 8px}
+ & .xp-how tbody tr>:last-child{border-radius:0 8px 8px 0}
+
+ /* community: the category row is the page's first row like every sub-tab bar; my figures four to a row */
+ & .leaderboard-page{padding:24px 0 48px}
+ & .lb-tiles{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:var(--gutter);margin-top:8px}
+ & .leaderboard-page .lb-tile{gap:8px;padding:16px 24px;border-radius:var(--r-card)}
+ & .leaderboard-page .lb-tile small{font-size:12px;line-height:20px;letter-spacing:.08em}
+ & .leaderboard-page .lb-tile strong{font-size:30px;line-height:40px}
+
+ /* daily: the paper keeps its columns; only its edges move to the page margin */
+ & .dl{padding-top:24px}
+
+ /* tools: a narrow page in the middle ten columns, cards a gutter apart */
+ & .tk-page{max-width:var(--span-10);margin-left:auto;margin-right:auto;padding:0 0 64px}
+ & .tk-grid{gap:var(--gutter)}
+}
+@media (max-width:1099px){
+ html:not(#gp1):not(#gp2):not(#gp3):not(#gp4):not(#gp5):not(#gp6):not(#gp7):not(#gp8):not(#gp9):not(#gp10):not(#gp11):not(#gp12):not(#gp13):not(#gp14):not(#gp15):not(#gp16) body .workspace>.main{
+  & .history-journal,& .es-history{grid-template-columns:minmax(0,1fr)!important}
+  & .xp-growth-grid,& .lb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  & .tk-page{max-width:none}
+ }
+}
