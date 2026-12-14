@@ -13,20 +13,20 @@ const PROFILE_ANSWER=JSON.stringify({characters:[{name:'雪菜',reading:'せつ�
  terms:[{ja:'峰城大付属',reading:'ほうじょうだいふぞく',zh:'峰城大附属',kind:'org'}],style:'第三人称，轻小说口吻，口语化',genre:'青春恋爱'});
 
 /* 假翻译服务：记下每个请求的 body；档案请求回 PROFILE_ANSWER，翻译请求（几段一起）按原文回中文；
-   fail(n)：之后第 n 个翻译请求回 HTTP 500 */
+   fail(n,status)：之后第 n 个翻译请求回 HTTP status（默认 500） */
 const GENERATE=/建立「书本档案」/;
 function fakeService(){
- const requests=[];let failOn=0,seen=0;
+ const requests=[];let failOn=0,seen=0,failStatus=500;
  const fetcher=async(url,init)=>{
   const body=JSON.parse(init.body);requests.push({url,body});
   const user=body.messages.at(-1).content;
   let reply;
   if(GENERATE.test(body.messages[0].content))reply='```json\n'+PROFILE_ANSWER+'\n```';
-  else{if(++seen===failOn)return {ok:false,status:500,json:async()=>({})};
+  else{if(++seen===failOn)return {ok:false,status:failStatus,json:async()=>({})};
    const asked=JSON.parse(user);reply=JSON.stringify({translations:asked.paragraphs.map(p=>ZH[p]||'未知')});}
   return {ok:true,status:200,json:async()=>({choices:[{message:{content:reply}}],usage:{prompt_tokens:10,completion_tokens:5}})};
  };
- return {requests,fetcher,fail(n){failOn=seen+n;}};
+ return {requests,fetcher,fail(n,status=500){failOn=seen+n;failStatus=status;}};
 }
 let n=0;
 function context(fake,{provider='deepseek',keyed=true}={}){
@@ -147,6 +147,19 @@ test('API 中途失败：没取到的段回空、不写进缓存，下次照常�
  assert.deepEqual(JSON.parse(translations(fake).at(-1).body.messages.at(-1).content).paragraphs,items.slice(12).map(x=>x.text),'没取到的 2 段重新请求，不是缓存里的空串');
  fake.fail(1);
  await assert.rejects(bookTranslate.translate(ctx,request([{i:20,text:'まったく新しい段落。'}],{chapter:'ep9'})),/NOVEL_TRANSLATION_FAILED/,'一段都没取到：报错，界面给重试');
+});
+
+test('API 拒绝了密钥 / 余额不足：错误码写明原因（只有错误码能传到页面），阅读器整章提示而不是每段「重试」',async()=>{
+ /* 2026-12-14 無職転生（无职转生）第十二話：DeepSeek 密钥被 401 拒绝，服务端只报 NOVEL_TRANSLATION_FAILED，页面每段都是「这段没取到译文」 */
+ const {apiRefusal}=await import('../web/novel-translation-source.js');
+ for(const [status,code,reason] of [[401,'NOVEL_TRANSLATION_FAILED_KEY','key'],[403,'NOVEL_TRANSLATION_FAILED_KEY','key'],[402,'NOVEL_TRANSLATION_FAILED_BALANCE','balance'],[500,'NOVEL_TRANSLATION_FAILED','']]){
+  const fake=fakeService(),ctx=context(fake);
+  fake.fail(1,status);
+  const error=await bookTranslate.translate(ctx,request([{i:0,text:PARAGRAPHS[0]}]),{wait:0}).then(()=>null,e=>e);
+  assert.equal(error?.message,code,'HTTP '+status);
+  assert.match(code,/^[A-Z_]+$/,'服务端只把 [A-Z_] 的错误码传给页面');
+  assert.equal(apiRefusal(error),reason,'HTTP '+status+' 在阅读器里算'+(reason||'临时失败（每段重试）'));
+ }
 });
 
 test('档案写不进去也算一次尝试：两次后一天内不再花钱重试',async()=>{

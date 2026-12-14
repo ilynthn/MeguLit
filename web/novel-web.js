@@ -9,7 +9,7 @@ import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
 import { isLinovelibChallenge, solveLinovelibChallenge } from './novel-captcha.js';
 import { createImporter, importMessages, isImported } from './novel-web-import.js';
-import { chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
+import { apiRefusal, chooseSource, humanAligned, sourceText } from './novel-translation-source.js';
 import { openBookArchive } from './book-archive.js';
 
 const PREFS_KEY = 'megulit-novel-web';
@@ -368,6 +368,9 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   const sourceWords = sourceText[locale] || sourceText.zh;
   /* 服务端说没配翻译 API 之前先按配了算（novel_translate 回 NOVEL_TRANSLATION_API_NOT_CONFIGURED 再改） */
   let apiConfigured = true;
+  /* 翻译 API 拒绝了请求（密钥无效 / 余额不足，apiRefusal）：'key' | 'balance'。和没配一样不再送 API，提示写清原因 */
+  let apiRefused = '';
+  const apiUsable = () => apiConfigured && !apiRefused;
   const bookOf = () => ({ source: 'syosetu', work: String(work.ja.id).toLowerCase() });
   const heroWork = item => ({ source: 'syosetu', id: item.id, title: item.title, author: item.author });
   const back = label => `<button type="button" class="nw-back" data-nw-back>‹ ${esc(label || w.back)}</button>`;
@@ -987,6 +990,14 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const match = work.chapters?.[index];
     return work.zh && match && match.zh !== null ? work.zh.chapters[match.zh]?.title || '' : '';
   };
+  /* 汉化那一话所在的卷（去掉卷名前面重复的书名）。哔哩多是书籍版，每卷从第一话重新数：网络版「第十二話」就是书籍版第 2 卷的
+     「第一话」。章首只写「第一话」看着像配错了（2026-12-14 無職転生），和日文一侧一样把卷名写在上面 */
+  const zhVolumeOf = index => {
+    const match = work.chapters?.[index];
+    const volume = work.zh && match && match.zh !== null ? String(work.zh.chapters[match.zh]?.volume || '').trim() : '';
+    const book = String(work.zh?.title || '').trim();
+    return book && volume.startsWith(book) ? volume.slice(book.length).trim() : volume;
+  };
 
   /* 这一话用哪种译文（一话只用一种，不混排；web/novel-translation-source.js）：
      这本书选了 API 翻译 → 整话 API；选了哔哩汉化 → 这一话汉化完美对齐就用汉化，对不齐时 apiFallback 开着整话改用 API
@@ -999,7 +1010,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const hasZh = Boolean(result.zh);
     if (hasZh && aligned(result)) return 'linovelib';
     if (!prefs.apiFallback) return 'none';
-    const { source } = chooseSource({ human: false, humanAvailable: hasZh && usable(result), api: apiConfigured });
+    const { source } = chooseSource({ human: false, humanAvailable: hasZh && usable(result), api: apiUsable() });
     return source === 'edition' ? 'linovelib' : source === 'api' ? 'megulit' : 'none';
   }
   /* 这一话本该走 API：书选了 API，或哔哩汉化对不齐且没关「整话改用 API」 */
@@ -1009,10 +1020,12 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
      truncated（汉化没取全）/ unfiltered（没筛过的页面）时这份汉化连「对不齐也先凑合显示」都不算，edition（版本不同）才算 */
   const aligned = result => humanAligned({ available: Boolean(result?.zh), complete: result?.zh?.complete, stats: result?.align?.stats, perfect: result?.align?.perfect });
   const usable = result => !['none', 'truncated', 'unfiltered'].includes(result?.align?.reason);
-  const sourceNotice = result => !apiConfigured && wantsApiChapter(result);
+  const sourceNotice = result => !apiUsable() && wantsApiChapter(result);
+  const noticeText = result => apiRefused ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey']
+    : result.zh ? sourceWords.partialEdition : sourceWords.noTranslation;
   const needsTranslation = row => /[\p{L}\p{N}]/u.test(row.ja?.text || '');
   /* 这一行要不要送 API：这一话的来源是 API */
-  const wantsApi = (row, source) => needsTranslation(row) && apiConfigured && source === 'megulit';
+  const wantsApi = (row, source) => needsTranslation(row) && apiUsable() && source === 'megulit';
   /* API 这次没给这一段：不存空串，留一个「点一下重试」的小提示；位置变了（再次看到它）时自动重试 */
   const failedAt = new WeakMap();
   const apiLine = row => {
@@ -1073,13 +1086,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     const parts = [], keys = [];
     const push = (html, key = null) => { parts.push(html); keys.push(key); };
     const chapter = work.ja.chapters[index];
-    const zhTitle = zhTitleOf(index);
-    /* 章首：卷名、日文话名、中文话名；对照统计在目录抽屉的「汉化对应」里 */
-    push(`<header class="nwb-chapter-head">${chapter.volume ? `<small>${esc(chapter.volume)}</small>` : ''}<h2 lang="ja">${esc(chapter.title)}</h2>${zhTitle ? `<p lang="zh-CN">${esc(zhTitle)}</p>` : ''}</header>`);
+    const zhTitle = zhTitleOf(index), zhVolume = zhTitle ? zhVolumeOf(index) : '';
+    /* 章首：卷名、日文话名、汉化的卷名和话名；对照统计在目录抽屉的「汉化对应」里 */
+    push(`<header class="nwb-chapter-head">${chapter.volume ? `<small>${esc(chapter.volume)}</small>` : ''}<h2 lang="ja">${esc(chapter.title)}</h2>${zhTitle ? `<p lang="zh-CN">${zhVolume ? `<span data-zh-volume>${esc(zhVolume)} · </span>` : ''}${esc(zhTitle)}</p>` : ''}</header>`);
     if (!result.zh && result.zhError) push(`<p class="nw-error">${esc(w.zhError + explain(w, result.zhError))}</p>`);
     const source = chapterSource(result);
     /* 没有能用的译文来源：说清楚、给「去配置」，不拿机翻补 */
-    if (sourceNotice(result)) push(`<p class="nw-api-notice" data-lookup-skip>${esc(result.zh ? sourceWords.partialEdition : sourceWords.noTranslation)}${openSettings ? ` <button type="button" class="nw-link" data-nw-configure>${esc(sourceWords.configure)}</button>` : ''}</p>`);
+    if (sourceNotice(result)) push(`<p class="nw-api-notice" data-lookup-skip>${esc(noticeText(result))}${openSettings ? ` <button type="button" class="nw-link" data-nw-configure>${esc(sourceWords.configure)}</button>` : ''}</p>`);
     result.align.rows.forEach((row, i) => {
       if (row.t === 'br') { push('<div class="nw-br"></div>'); return; }
       if (row.t === 'img') {
@@ -1142,7 +1155,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   let engine = null;
   function scheduleFill() { clearTimeout(fillTimer); fillTimer = setTimeout(fillMissing, 120); }
   async function fillMissing() {
-    if (prefs.lang === 'ja' || !apiConfigured || !reading?.parts.length || !book) return;
+    if (prefs.lang === 'ja' || !apiUsable() || !reading?.parts.length || !book) return;
     if (apiFilling) { fillAgain = true; return; }
     apiFilling = true;
     const ticket = request;
@@ -1159,12 +1172,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
             if (answer?.engine?.provider) engine = answer.engine;
           } catch (error) {
             if (String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) apiConfigured = false;
+            apiRefused ||= apiRefusal(error);
           } finally { batch.forEach(({ row }) => translating.delete(row)); }
           if (!alive || !reading?.parts.includes(part)) return;
           /* 没取到的段不存空串：记下失败时的位置，界面给「点一下重试」，换了位置再看到时自动重试 */
           batch.forEach(({ row }, n) => {
             const text = String(texts?.[n] || '');
-            if (text) { translations.set(row, text); failedAt.delete(row); } else if (apiConfigured) failedAt.set(row, anchor);
+            if (text) { translations.set(row, text); failedAt.delete(row); } else if (apiUsable()) failedAt.set(row, anchor);
           });
           rerender();
           if (!texts || ticket !== request) return;
