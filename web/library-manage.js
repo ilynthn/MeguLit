@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* 游戏库「管理」视图（默认视图，统一库的骨架）：左栏列表 + 右栏（首页概览 / 选中条目的详情）。
+   2026-12-14 (owner: 我们现在的这个gal管理界面实在是太丑了 根本不好用 我觉得是时候默认用steam的形式来管理游戏了 /
+   一定要好好设计 全面参考steam但是不要全抄 steam的筛选和展示功能做的确实是非常好): 取它「左栏列表 + 右栏货架和网格 + 多栏筛选浮层 +
+   动态合集」的管理结构，外观仍是 MeguLit 的暗色毛玻璃、金红点缀、圆角胶囊。
+   网格：12 栏、栏间距 24、外边距 32、基本单位 4px；左栏占 2–5 栏（拖动只能落在栏线上，默认 3），右栏占其余；封面网格左右边落在栏线上。
+   搜索沿用顶部的搜索胶囊（#game-search，冻结设计；「一个框搜所有」也改在它上面），胶囊里的筛选按钮在这个视图里打开下面的多栏浮层。
+   筛选条件的解释在 library-filters.js（唯一归属），这里只排版；分组、排序、合并、栏线吸附在 library-manage-model.js。
+   右栏详情：由共享详情组件渲染（书架 / 详情会话），这里只给宿主容器，接口见 registerLibraryDetail；还没有注册时点条目照旧打开作品页。 */
+import { LIBRARY_VIEW_KEY, LIBRARY_VIEWS, SCOPES, SORTS, GROUPINGS, COVER_SIZES, clampCoverSize, groupByPlay, playGroupName, gridEntries, groupEntries, scopePasses, snapSpan, SIDE_SPANS } from './library-manage-model.js';
+import { appliedFilters, removeFilter, clearFilters, toggleFilter, filterOptions, filterSnapshot, applyFilters, passesFilters, filterValueName, filterMessages } from './library-filters.js';
+import { embedStatus } from './embed-status.js';
+
+/* 样式随模块进来（不改 index.html）：app.js 启动时就 import 这个模块，进游戏库之前样式已经在了 */
+if (typeof document !== 'undefined' && !document.querySelector('link[data-library-manage]')) {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet'; link.href = 'library-manage.css'; link.dataset.libraryManage = '';
+  document.head.append(link);
+}
+
+const W = {
+  zh: {
+    views: { manage: '管理', tracks: '多轨道', wall: '无限墙', list: '简单网格' },
+    viewTitle: '视图', viewSetting: '打开游戏库时用', viewHelp: '默认是「管理」：左边按最近游玩分组的列表，右边最近在读和全部游戏。另外三种照旧可选',
+    home: '首页', scopes: { all: '全部游戏', installed: '已安装', verified: '内嵌已验证', playing: '最近在玩', collections: '在合集里' },
+    groups: { recent: '最近', never: '还没玩过', year: year => `${year} 年`, loose: '没有归入合集', noEngine: '引擎未知', all: '' },
+    sorts: { name: '名称', recent: '最近游玩', time: '阅读时长', added: '最近添加', year: '发行年份', chars: '已读字数', words: '生词数' },
+    groupings: { none: '不分组', play: '按最近游玩', engine: '按引擎', series: '按合集' },
+    sortBy: '排序', groupBy: '分组', layout: '展示方式', grid: '网格', rows: '列表', size: '封面大小',
+    shelf: '最近在读', shelfPrev: '往前', shelfNext: '往后', all: '全部游戏', results: '搜索结果', clear: '清空条件',
+    add: '添加游戏', downloads: '下载', collapse: name => `收起「${name}」`, expand: name => `展开「${name}」`,
+    hideSide: '收起左栏', showSide: '展开左栏', resize: '拖动调整左栏宽度（按栏对齐）',
+    read: '阅读', chars: '已读字数', words: '生词', last: '上次游玩', adapt: '适配', title: '名称',
+    series: count => `系列 · ${count} 部作品`, versions: count => `同一作品 · ${count} 个版本`, missing: '未安装', empty: '没有符合条件的游戏',
+    filters: '筛选', match: count => `${count} 部符合`, saveDynamic: '存为动态合集', dynamicName: '合集名称', save: '保存', cancel: '取消',
+    dynamicDefault: '我的筛选', removeDynamic: name => `删除动态合集「${name}」`, dynamic: '动态合集', find: name => `输入${name}…`, none: '没有可选的',
+    groupNames: { kind: '分类', play: '游玩状态', time: '阅读时长', installed: '安装', source: '来源', adapt: 'MeguLit 支持', chinese: '语言与汉化', length: '作品长度', year: '年代', tags: '类型与题材', brand: '品牌 / 社团', engine: '引擎' }
+  },
+  en: {
+    views: { manage: 'Manage', tracks: 'Tracks', wall: 'Infinite wall', list: 'Grid' },
+    viewTitle: 'View', viewSetting: 'Open the library in', viewHelp: 'Manage is the default: a list grouped by when you last played on the left, recent reads and every game on the right. The other three are still here',
+    home: 'Home', scopes: { all: 'All games', installed: 'Installed', verified: 'In-game verified', playing: 'Playing lately', collections: 'In a collection' },
+    groups: { recent: 'Recent', never: 'Not played yet', year: year => String(year), loose: 'Not in a collection', noEngine: 'Engine unknown', all: '' },
+    sorts: { name: 'Name', recent: 'Last played', time: 'Reading time', added: 'Recently added', year: 'Release year', chars: 'Characters read', words: 'Words learned' },
+    groupings: { none: 'No groups', play: 'By last played', engine: 'By engine', series: 'By collection' },
+    sortBy: 'Sort', groupBy: 'Group', layout: 'Layout', grid: 'Grid', rows: 'List', size: 'Cover size',
+    shelf: 'Reading lately', shelfPrev: 'Back', shelfNext: 'Forward', all: 'All games', results: 'Search results', clear: 'Clear filters',
+    add: 'Add a game', downloads: 'Downloads', collapse: name => `Collapse ${name}`, expand: name => `Expand ${name}`,
+    hideSide: 'Hide the list', showSide: 'Show the list', resize: 'Drag to resize the list (snaps to columns)',
+    read: 'Reading', chars: 'Characters', words: 'Words', last: 'Last played', adapt: 'Support', title: 'Name',
+    series: count => `Series · ${count} works`, versions: count => `One work · ${count} versions`, missing: 'Not installed', empty: 'No game matches',
+    filters: 'Filters', match: count => count === 1 ? '1 game matches' : `${count} games match`, saveDynamic: 'Save as dynamic collection', dynamicName: 'Collection name', save: 'Save', cancel: 'Cancel',
+    dynamicDefault: 'My filter', removeDynamic: name => `Delete dynamic collection ${name}`, dynamic: 'Dynamic collection', find: name => `Type a ${name.toLowerCase()}…`, none: 'Nothing to pick',
+    groupNames: { kind: 'Type', play: 'Play state', time: 'Reading time', installed: 'Installed', source: 'Source', adapt: 'MeguLit support', chinese: 'Language', length: 'Length', year: 'Release', tags: 'Genres and themes', brand: 'Brand', engine: 'Engine' }
+  },
+  ja: {
+    views: { manage: '管理', tracks: 'マルチトラック', wall: '無限ウォール', list: '一覧' },
+    viewTitle: '表示', viewSetting: 'ライブラリを開くときの表示', viewHelp: '既定は「管理」：左に最後に遊んだ時期ごとのリスト、右に最近読んだ作品とすべてのゲーム。ほかの 3 つも選べます',
+    home: 'ホーム', scopes: { all: 'すべてのゲーム', installed: 'インストール済み', verified: 'ゲーム内表示 検証済み', playing: '最近プレイ中', collections: 'コレクション内' },
+    groups: { recent: '最近', never: '未プレイ', year: year => `${year} 年`, loose: 'コレクション外', noEngine: 'エンジン不明', all: '' },
+    sorts: { name: '名前', recent: '最後にプレイ', time: '読書時間', added: '追加が新しい順', year: '発売年', chars: '読んだ文字数', words: '単語数' },
+    groupings: { none: 'グループなし', play: '最後にプレイ', engine: 'エンジン別', series: 'コレクション別' },
+    sortBy: '並べ替え', groupBy: 'グループ', layout: '表示', grid: 'グリッド', rows: 'リスト', size: '表紙サイズ',
+    shelf: '最近読んだ作品', shelfPrev: '前へ', shelfNext: '次へ', all: 'すべてのゲーム', results: '検索結果', clear: '条件を解除',
+    add: 'ゲームを追加', downloads: 'ダウンロード', collapse: name => `「${name}」を閉じる`, expand: name => `「${name}」を開く`,
+    hideSide: 'リストを隠す', showSide: 'リストを表示', resize: 'ドラッグでリストの幅を変更（列に揃います）',
+    read: '読書', chars: '文字数', words: '単語', last: '前回のプレイ', adapt: '対応', title: '名前',
+    series: count => `シリーズ · ${count} 作品`, versions: count => `同じ作品 · ${count} バージョン`, missing: '未インストール', empty: '条件に合うゲームはありません',
+    filters: '絞り込み', match: count => `${count} 本が該当`, saveDynamic: 'ダイナミックコレクションとして保存', dynamicName: 'コレクション名', save: '保存', cancel: 'キャンセル',
+    dynamicDefault: 'マイフィルター', removeDynamic: name => `ダイナミックコレクション「${name}」を削除`, dynamic: 'ダイナミックコレクション', find: name => `${name}を入力…`, none: '選べる項目がありません',
+    groupNames: { kind: '種類', play: 'プレイ状況', time: '読書時間', installed: 'インストール', source: '入手元', adapt: 'MeguLit 対応', chinese: '言語と中国語版', length: '作品の長さ', year: '年代', tags: 'ジャンルと題材', brand: 'ブランド', engine: 'エンジン' }
+  }
+};
+export const manageWords = locale => W[locale] || W.zh;
+
+/* 浮层四栏：等宽，每栏三组。前三栏是勾选项，最后一栏是可输入查找的（选项多：类型题材、品牌、引擎）。 */
+const OVERLAY = [
+  [{ id: 'kind', facets: ['kind'] }, { id: 'play', facets: ['play'] }, { id: 'time', facets: ['time'] }],
+  [{ id: 'installed', facets: ['installed'] }, { id: 'source', facets: ['source'] }, { id: 'adapt', facets: ['adapt'] }],
+  [{ id: 'chinese', facets: ['chinese'] }, { id: 'length', facets: ['length'] }, { id: 'year', facets: ['year'] }],
+  [{ id: 'tags', facets: ['genres', 'themes'], input: true }, { id: 'brand', facets: ['brand'], input: true }, { id: 'engine', facets: ['engine'], input: true }]
+];
+
+/* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
+const STORE = 'megulit-library-manage';
+const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 2, collapsed: [], span: 3, sideHidden: false, dynamic: [] };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+  if (SCOPES.includes(saved.scope)) prefs.scope = saved.scope;
+  if (SORTS.includes(saved.sort)) prefs.sort = saved.sort;
+  if (GROUPINGS.includes(saved.grouping)) prefs.grouping = saved.grouping;
+  if (saved.layout === 'grid' || saved.layout === 'rows') prefs.layout = saved.layout;
+  if (saved.size != null) prefs.size = clampCoverSize(saved.size);
+  if (Array.isArray(saved.collapsed)) prefs.collapsed = saved.collapsed.filter(key => typeof key === 'string').slice(0, 60);
+  if (SIDE_SPANS.includes(saved.span)) prefs.span = saved.span;
+  prefs.sideHidden = saved.sideHidden === true;
+  if (Array.isArray(saved.dynamic)) prefs.dynamic = saved.dynamic.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string' && item.filters && typeof item.filters === 'object').slice(0, 50);
+} catch {}
+const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch {} };
+/* 离开（去作品页）再回来，滚动位置都还在 */
+const scrolls = { side: 0, main: 0, shelf: 0 };
+
+/* 右栏详情的宿主接口（统一库：书架 / 详情会话的共享详情组件注册进来）：
+   registerLibraryDetail({ canShow(item) -> bool, mount(container, item, { locale, back }) -> 卸载函数 })，item = { type: 'game' | 'book', id }。
+   注册以后点左栏条目不再跳页，详情挂在右栏的 .lm-detail 里；回首页或换条目前先调用上一次的卸载函数。返回值用来取消注册。 */
+let detailProvider = null;
+export function registerLibraryDetail(provider) {
+  detailProvider = provider;
+  return () => { if (detailProvider === provider) detailProvider = null; };
+}
+
+/* 没有封面时显示的字：标题里第一个字母或数字（跳过 [GAME] 这类括号） */
+const initial = title => (String(title || '').match(/[\p{L}\p{N}]/u) || [''])[0].toLocaleUpperCase();
+const svg = (d, size = 16) => `<svg class="icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = {
+  chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
+  grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
+  home: 'M4 11.5L12 5l8 6.5M6.5 10v9h11v-9', side: 'M4.5 5.5h15v13h-15zM9.5 5.5v13', check: 'M6 12.5l4 4 8-9', spark: 'M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z'
+};
+
+/* 封面是 data: 地址，不进 HTML：等它滚进视口附近再设 src（懒加载），上百部时首屏只解码看得见的那些。 */
+function lazyCovers(root, scroller, coverOf) {
+  const load = img => { const src = coverOf(img.dataset.cover); img.removeAttribute('data-cover'); if (src) img.src = src; else img.closest('.lm-thumb,.lm-cover')?.classList.add('lm-blank'); };
+  if (typeof IntersectionObserver !== 'function') { root.querySelectorAll('img[data-cover]').forEach(load); return () => {}; }
+  const io = new IntersectionObserver(items => { for (const item of items) if (item.isIntersecting) { io.unobserve(item.target); load(item.target); } }, { root: scroller, rootMargin: '480px 0px' });
+  root.querySelectorAll('img[data-cover]').forEach(img => io.observe(img));
+  return () => io.disconnect();
+}
+
+/* env: model, locale, esc, icon, duration, number, relativeTime, search, filter（libraryFilter）, filtered（搜索 + 筛选下的游戏）,
+   searched（只按搜索词，筛选浮层的计数用它）, labels, enhance, selected（最近打开的作品 id）, onOpenGame, onOpenSeries, onAdd, onDownloads,
+   onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults */
+export function createManageView(env) {
+  let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false;
+  const finds = {};
+  const cleanup = () => {
+    stop.forEach(fn => fn()); stop = []; controller?.abort(); controller = null;
+    if (unmountDetail) { try { unmountDetail(); } catch {} unmountDetail = null; }
+  };
+  const isDetail = () => !!(current && detailProvider?.canShow(current));
+
+  function render(host) {
+    const main = host.querySelector('.lm-main'), side = host.querySelector('.lm-list'), shelf = host.querySelector('.lm-shelf-row');
+    if (main && !host.querySelector('.lm-detail')) scrolls.main = main.scrollTop;
+    if (side) scrolls.side = side.scrollTop;
+    if (shelf) scrolls.shelf = shelf.scrollLeft;
+    const focus = host.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+    cleanup();
+    const locale = env.locale(), w = manageWords(locale), esc = env.esc, model = env.model();
+    const now = Date.now() / 1000;
+    const collections = model.collections || { series: [], memberships: [] };
+    const collected = new Set((collections.memberships || []).map(m => m.gameId));
+    const covers = new Map(model.games.map(game => [game.id, game.cover || '']));
+    const searching = !!env.search().trim(), narrowed = searching || env.filter.active() || prefs.scope !== 'all';
+    const inScope = game => scopePasses(game, prefs.scope, collected, now);
+    const games = env.filtered().filter(inScope);
+    const searchedIds = new Set(env.searched().map(game => game.id));
+    const selected = current?.type === 'game' ? current.id : env.selected();
+    const span = prefs.sideHidden ? 0 : prefs.span;
+
+    /* ── 左栏：首页、范围、动态合集、按最近游玩分组的紧凑列表、添加和下载。勾选筛选时列表跟着变。 ── */
+    const item = game => `<li><button type="button" class="lm-item${game.id === selected ? ' is-current' : ''}${game.available ? '' : ' is-missing'}" data-open-game="${esc(game.id)}" title="${esc(game.title)}"${game.id === selected ? ' aria-current="true"' : ''}><span class="lm-thumb"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-name">${esc(game.title)}</span></button></li>`;
+    const group = (key, name, list, extra = '') => {
+      const closed = prefs.collapsed.includes(key);
+      return `<section class="lm-group" data-group="${esc(key)}"${closed ? ' data-closed' : ''}><div class="lm-group-bar"><button type="button" class="lm-group-head" data-toggle-group="${esc(key)}" aria-expanded="${!closed}" aria-label="${esc(closed ? w.expand(name) : w.collapse(name))}">${svg(ICON.chevron, 14)}<span>${esc(name)}</span><small>${list.length}</small></button>${extra}</div>`
+        + `<ul class="lm-items" role="list"${closed ? ' hidden' : ''}>${list.map(item).join('')}</ul></section>`;
+    };
+    const dynamicGroups = prefs.dynamic.map(collection => {
+      const list = model.games.filter(game => passesFilters(game, collection.filters, now) && scopePasses(game, collection.scope || 'all', collected, now) && (!searching || searchedIds.has(game.id)));
+      return group('dyn:' + collection.id, collection.name, list, `<button type="button" class="lm-group-remove" data-remove-dynamic="${esc(collection.id)}" aria-label="${esc(w.removeDynamic(collection.name))}" title="${esc(w.removeDynamic(collection.name))}">${svg(ICON.close, 12)}</button>`);
+    }).join('');
+    const sideGames = games.slice();
+    const playGroups = groupByPlay(sideGames, now, locale).map(entry => group(entry.key, playGroupName(entry.key, locale, w.groups), entry.games)).join('');
+    const options = (list, labels, chosen) => list.map(key => `<option value="${key}"${key === chosen ? ' selected' : ''}>${esc(labels[key])}</option>`).join('');
+
+    /* ── 右栏首页：最近在读货架 + 全部游戏 ── */
+    const recent = narrowed ? [] : model.games.filter(game => game.lastPlayedAt).sort((a, b) => b.lastPlayedAt - a.lastPlayedAt).slice(0, 8);
+    const stat = (label, value) => `<span class="lm-stat"><span>${esc(label)}</span><b>${value}</b></span>`;
+    const shelfHTML = recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
+      + `<div class="lm-shelf-row">${recent.map(game => `<button type="button" class="lm-recent" data-open-game="${esc(game.id)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-recent-body"><strong>${esc(game.title)}</strong><small class="lm-when">${esc(env.relativeTime(game.lastPlayedAt))}</small><span class="lm-stats">${stat(w.read, esc(env.duration(game.readingSeconds)))}${stat(w.chars, esc(env.number(game.characters || 0)))}${stat(w.words, esc(env.number(game.learnedWords || 0)))}</span></span></button>`).join('')}</div></section>` : '';
+    const entries = gridEntries(games, collections, prefs.sort, locale, true);
+    const groups = groupEntries(entries, prefs.grouping, { now, locale, collections, games });
+    const count = games.length;
+    const chips = appliedFilters(env.searched(), env.labels(), locale);
+    const chipHTML = (prefs.scope !== 'all' || chips.length) ? `<div class="lm-chips" role="group" aria-label="${esc(w.clear)}">${prefs.scope !== 'all' ? `<button type="button" class="lm-chip" data-scope-clear>${esc(w.scopes[prefs.scope])}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>` : ''}${chips.map(chip => `<button type="button" class="lm-chip" data-chip-facet="${esc(chip.facet)}" data-chip-key="${esc(chip.key)}"><span>${esc(chip.facetName)}</span>${esc(chip.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}<button type="button" class="lm-chip-clear" data-chips-clear>${esc(w.clear)}</button></div>` : '';
+    const adaptOf = game => embedStatus(game, locale);
+    const tone = kind => kind === 'verified' || kind === 'supported' ? 'ok' : kind === 'unsupported' ? 'no' : 'wait';
+    const card = entry => {
+      if (entry.type === 'series') {
+        const lead = entry.games.find(game => game.available && game.cover) || entry.games.find(game => game.cover) || entry.games[0];
+        const size = entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length);
+        return `<div class="lm-card is-series" data-series-id="${esc(entry.series.id)}"><button type="button" class="lm-card-hit" data-open-series="${esc(entry.series.id)}" aria-label="${esc(entry.title + ' · ' + size)}"><span class="lm-cover lm-stack" data-initial="${esc(initial(entry.title))}"><i aria-hidden="true"></i><i aria-hidden="true"></i><img data-cover="${esc(lead.id)}" alt="" decoding="async"><span class="lm-badge">${env.icon('layers')}${entry.versions ? entry.games.length : entry.works || entry.games.length}</span></span><span class="lm-title">${esc(entry.title)}</span><span class="lm-meta">${esc(size)}</span></button></div>`;
+      }
+      const game = entry.game, adapt = adaptOf(game);
+      return `<div class="lm-card${game.available ? '' : ' is-missing'}" data-member-id="${esc(game.id)}"><button type="button" class="lm-card-hit" data-open-game="${esc(game.id)}" aria-label="${esc(game.title)}"><span class="lm-cover" data-initial="${esc(initial(game.title))}"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-title">${esc(game.title)}</span><span class="lm-meta"><i class="lm-dot is-${tone(adapt.kind)}" title="${esc(adapt.tooltip || adapt.label)}"></i>${esc(game.available ? adapt.label : w.missing)}${game.readingSeconds ? `<span class="lm-time">${esc(env.duration(game.readingSeconds))}</span>` : ''}</span></button></div>`;
+    };
+    const row = entry => {
+      const isSeries = entry.type === 'series', game = isSeries ? (entry.games.find(one => one.cover) || entry.games[0]) : entry.game, adapt = isSeries ? null : adaptOf(game);
+      const open = isSeries ? `data-open-series="${esc(entry.series.id)}"` : `data-open-game="${esc(game.id)}"`;
+      return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}><span class="lm-thumb"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : (game.engine || ''))}</small></span>`
+        + `<span class="lm-col lm-col-adapt">${adapt ? `<i class="lm-dot is-${tone(adapt.kind)}"></i>${esc(game.available ? adapt.label : w.missing)}` : ''}</span><span class="lm-col lm-num">${entry.lastPlayedAt ? esc(env.relativeTime(entry.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">${esc(env.duration(entry.readingSeconds))}</span><span class="lm-col lm-num">${esc(env.number(entry.characters || 0))}</span><span class="lm-col lm-num">${esc(env.number(entry.learnedWords || 0))}</span></button>`;
+    };
+    const head = `<div class="lm-row lm-row-labels" aria-hidden="true"><span></span><span class="lm-row-title">${esc(w.title)}</span><span class="lm-col lm-col-adapt">${esc(w.adapt)}</span><span class="lm-col lm-num">${esc(w.last)}</span><span class="lm-col lm-num">${esc(w.read)}</span><span class="lm-col lm-num">${esc(w.chars)}</span><span class="lm-col lm-num">${esc(w.words)}</span></div>`;
+    const groupLabel = entry => entry.label != null ? (entry.label || w.groups.noEngine) : entry.key === 'all' ? '' : entry.key === 'loose' ? w.groups.loose : playGroupName(entry.key, locale, w.groups);
+    const body = groups.map(entry => {
+      const label = groupLabel(entry), items = entry.entries;
+      return `<section class="lm-section" data-section="${esc(entry.key)}">${label ? `<h3 class="lm-section-head"><span>${esc(label)}</span><small>${items.length}</small></h3>` : ''}${prefs.layout === 'rows' ? `<div class="lm-rows">${items.map(row).join('')}</div>` : `<div class="lm-grid">${items.map(card).join('')}</div>`}</section>`;
+    }).join('');
+    const showSide = prefs.sideHidden ? `<button type="button" class="lm-icon mg-btn-icon lm-show-side" data-side-toggle aria-label="${esc(w.showSide)}" title="${esc(w.showSide)}">${svg(ICON.side)}</button>` : '';
+    const home = `${shelfHTML}<header class="lm-row-head lm-toolbar">${showSide}<h2>${esc(searching ? w.results : prefs.scope === 'all' ? w.all : w.scopes[prefs.scope])}<small>${count}</small></h2>`
+      + `<span class="lm-tools"><label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
+      + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`
+      + `<span class="lm-seg mg-seg" role="radiogroup" aria-label="${esc(w.layout)}"><button type="button" role="radio" data-layout="grid" aria-checked="${prefs.layout === 'grid'}" aria-label="${esc(w.grid)}" title="${esc(w.grid)}">${svg(ICON.grid)}</button><button type="button" role="radio" data-layout="rows" aria-checked="${prefs.layout === 'rows'}" aria-label="${esc(w.rows)}" title="${esc(w.rows)}">${svg(ICON.rows)}</button></span>`
+      + `<label class="lm-size"${prefs.layout === 'rows' ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span><input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}"></label></span></header>`
+      + chipHTML + (prefs.layout === 'rows' && entries.length ? head : '')
+      + (entries.length ? body : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`);
+
+    host.style.setProperty('--lm-span', String(span));
+    host.classList.toggle('lm-side-hidden', prefs.sideHidden);
+    host.innerHTML = (prefs.sideHidden ? '' : `<aside class="lm-side" aria-label="${esc(w.all)}" style="grid-column:1 / span ${span}">`
+      + `<div class="lm-side-top"><button type="button" class="lm-home${isDetail() ? '' : ' is-current'}" data-home${isDetail() ? '' : ' aria-current="page"'}>${svg(ICON.home)}<span>${esc(w.home)}</span></button><button type="button" class="lm-icon mg-btn-icon" data-side-toggle aria-label="${esc(w.hideSide)}" title="${esc(w.hideSide)}">${svg(ICON.side)}</button></div>`
+      + `<div class="lm-side-scope"><select class="lm-scope" aria-label="${esc(w.all)}">${options(SCOPES, w.scopes, prefs.scope)}</select><small class="lm-side-count">${sideGames.length}</small></div>`
+      + `<div class="lm-list" role="navigation">${dynamicGroups}${playGroups || (dynamicGroups ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
+      + `<div class="lm-side-foot"><button type="button" class="lm-foot mg-btn" data-add>${svg(ICON.plus)}<span>${esc(w.add)}</span></button><button type="button" class="lm-foot mg-btn" data-downloads>${svg(ICON.down)}<span>${esc(w.downloads)}</span></button></div>`
+      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_SPANS[0]}" aria-valuemax="${SIDE_SPANS.at(-1)}" aria-valuenow="${span}" aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`)
+      + `<div class="lm-main" data-layout="${prefs.layout}" style="grid-column:${span + 1} / -1;--lm-cover:${COVER_SIZES[prefs.size]}px">${isDetail() ? '<div class="lm-detail"></div>' : home}</div>`
+      + (overlay ? overlayHTML(w, esc, locale, span) : '');
+
+    env.enhance(host);
+    const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
+    if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id)));
+    stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id)));
+    if (isDetail()) {
+      const box = mainEl.querySelector('.lm-detail');
+      box.dataset.type = current.type; box.dataset.id = current.id;
+      const result = detailProvider.mount(box, { ...current }, { locale, back: () => select(host, null) });
+      unmountDetail = typeof result === 'function' ? result : null;
+    } else mainEl.scrollTop = scrolls.main;
+    if (sideEl) sideEl.scrollTop = scrolls.side;
+    if (shelfEl) shelfEl.scrollLeft = scrolls.shelf;
+    /* 从作品页回来：选中的那一项不在视野里就把它挪进来 */
+    const chosen = sideEl?.querySelector('.lm-item.is-current');
+    if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
+    if (focus) restoreFocus(host, focus);
+    bind(host);
+  }
+
+  /* ── 筛选浮层：四栏等宽，组标题一级、勾选项一级；底部是符合数、清空、存为动态合集 ── */
+  function overlayHTML(w, esc, locale, span) {
+    const text = filterMessages(locale);
+    const list = env.searched();
+    const { total, facets } = filterOptions(list, filterSnapshot());
+    const byKey = new Map(facets.map(facet => [facet.key, facet]));
+    const nameOf = (facet, key) => filterValueName(facet, key, list, env.labels(), locale);
+    const checks = group => {
+      const facet = byKey.get(group.facets[0]);
+      const items = facet?.options || [];
+      return items.length ? items.map(option => `<button type="button" role="checkbox" class="lm-check" aria-checked="${option.selected}" data-filter-facet="${esc(facet.key)}" data-filter-key="${esc(option.key)}"><i aria-hidden="true">${svg(ICON.check, 12)}</i><span>${esc(nameOf(facet.key, option.key))}</span><small>${option.count}</small></button>`).join('')
+        : `<p class="lm-none">${esc(w.none)}</p>`;
+    };
+    const finder = group => {
+      const all = group.facets.flatMap(key => (byKey.get(key)?.options || []).map(option => ({ ...option, facet: key, name: nameOf(key, option.key) })));
+      const chosen = all.filter(option => option.selected);
+      const term = (finds[group.id] || '').trim().toLocaleLowerCase();
+      const hits = term ? all.filter(option => !option.selected && option.name.toLocaleLowerCase().includes(term)).slice(0, 6) : all.filter(option => !option.selected).slice(0, 4);
+      return `<input class="lm-find" type="search" data-find="${group.id}" value="${esc(finds[group.id] || '')}" placeholder="${esc(w.find(w.groupNames[group.id]))}" aria-label="${esc(w.groupNames[group.id])}">`
+        + (chosen.length ? `<span class="lm-picked">${chosen.map(option => `<button type="button" class="lm-chip" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}">${esc(option.name)}<i aria-hidden="true">${svg(ICON.close, 12)}</i></button>`).join('')}</span>` : '')
+        + `<span class="lm-hits">${hits.map(option => `<button type="button" class="lm-hit" data-filter-facet="${esc(option.facet)}" data-filter-key="${esc(option.key)}"><span>${esc(option.name)}</span><small>${option.count}</small></button>`).join('') || (all.length ? '' : `<p class="lm-none">${esc(w.none)}</p>`)}</span>`;
+    };
+    const columns = OVERLAY.map(column => `<div class="lm-fcol">${column.map(group => `<section class="lm-fgroup" data-fgroup="${group.id}"><h4>${esc(w.groupNames[group.id])}</h4>${group.input ? finder(group) : checks(group)}</section>`).join('')}</div>`).join('');
+    const active = env.filter.active();
+    const foot = naming
+      ? `<form class="lm-name-form"><input class="lm-name-input" name="name" required maxlength="60" autocomplete="off" placeholder="${esc(w.dynamicName)}" aria-label="${esc(w.dynamicName)}" value="${esc(w.dynamicDefault)}"><button type="submit" class="mg-btn-primary lm-save">${svg(ICON.spark)}<span>${esc(w.save)}</span></button><button type="button" class="mg-btn" data-name-cancel>${esc(w.cancel)}</button></form>`
+      : `<span class="lm-total" role="status">${esc(w.match(total))}</span>${active ? `<button type="button" class="lm-chip-clear" data-chips-clear>${esc(w.clear)}</button>` : ''}<button type="button" class="mg-btn lm-save-dynamic" data-save-dynamic${active ? '' : ' disabled'}>${svg(ICON.spark)}<span>${esc(w.saveDynamic)}</span></button>`;
+    return `<div class="lm-filters" role="dialog" aria-label="${esc(text.filter)}" style="grid-column:${span + 1} / -1"><div class="lm-fcols">${columns}</div><footer class="lm-ffoot">${foot}</footer></div>`;
+  }
+
+  function restoreFocus(host, data) {
+    const pick = data.filterFacet ? `[data-filter-facet="${CSS.escape(data.filterFacet)}"][data-filter-key="${CSS.escape(data.filterKey || '')}"]`
+      : data.find ? `[data-find="${CSS.escape(data.find)}"]` : data.openGame ? `.lm-list [data-open-game="${CSS.escape(data.openGame)}"]`
+      : data.toggleGroup ? `[data-toggle-group="${CSS.escape(data.toggleGroup)}"]` : data.layout ? `[data-layout="${CSS.escape(data.layout)}"]` : null;
+    const node = pick && host.querySelector(pick);
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    if (data.find && node.setSelectionRange) node.setSelectionRange(node.value.length, node.value.length);
+  }
+
+  function select(host, item) {
+    if (item && !detailProvider?.canShow(item)) return false;
+    current = item;
+    render(host);
+    return true;
+  }
+
+  function openGame(host, id) {
+    remember();
+    if (select(host, { type: 'game', id })) return;
+    env.onOpenGame(id);
+  }
+
+  function bind(host) {
+    controller = new AbortController();
+    const signal = controller.signal;
+    const rerender = () => { remember(); render(host); };
+    host.addEventListener('click', event => {
+      const target = event.target.closest('button');
+      if (!target || !host.contains(target)) return;
+      const data = target.dataset;
+      if (data.openGame) { openGame(host, data.openGame); return; }
+      if (data.openSeries) { remember(); env.onOpenSeries(data.openSeries); return; }
+      if ('home' in data) { select(host, null); return; }
+      if ('sideToggle' in data) { prefs.sideHidden = !prefs.sideHidden; rerender(); host.querySelector('[data-side-toggle]')?.focus(); return; }
+      if (data.toggleGroup) {
+        const key = data.toggleGroup, closed = prefs.collapsed.includes(key), words = manageWords(env.locale());
+        prefs.collapsed = closed ? prefs.collapsed.filter(one => one !== key) : [...prefs.collapsed, key];
+        remember();
+        const section = target.closest('.lm-group'), list = section.querySelector('.lm-items'), name = target.querySelector('span')?.textContent || key;
+        section.toggleAttribute('data-closed', !closed);
+        list.hidden = !closed;
+        target.setAttribute('aria-expanded', String(closed));
+        target.setAttribute('aria-label', closed ? words.collapse(name) : words.expand(name));
+        return;
+      }
+      if (data.removeDynamic) { prefs.dynamic = prefs.dynamic.filter(one => one.id !== data.removeDynamic); rerender(); return; }
+      if (data.layout) { prefs.layout = data.layout; rerender(); return; }
+      if ('add' in data) { env.onAdd(); return; }
+      if ('downloads' in data) { env.onDownloads(); return; }
+      if (data.shelf) { const shelf = host.querySelector('.lm-shelf-row'); shelf?.scrollBy({ left: Number(data.shelf) * shelf.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+      if ('scopeClear' in data) { prefs.scope = 'all'; rerender(); return; }
+      if (data.chipFacet) { removeFilter(data.chipFacet, data.chipKey); remember(); env.onChange(); return; }
+      if (data.filterFacet) { toggleFilter(data.filterFacet, data.filterKey); if (target.classList.contains('lm-hit')) finds[target.closest('[data-fgroup]')?.dataset.fgroup] = ''; remember(); env.onChange(); return; }
+      if ('chipsClear' in data) { prefs.scope = 'all'; clearFilters(); remember(); env.onChange(); return; }
+      if ('saveDynamic' in data) { naming = true; render(host); host.querySelector('.lm-name-input')?.select(); return; }
+      if ('nameCancel' in data) { naming = false; render(host); host.querySelector('[data-save-dynamic]')?.focus(); }
+    }, { signal });
+    host.addEventListener('submit', event => {
+      if (!event.target.matches('.lm-name-form')) return;
+      event.preventDefault();
+      const name = event.target.elements.name.value.trim();
+      if (!name) return;
+      const id = 'd' + Date.now().toString(36);
+      prefs.dynamic = [...prefs.dynamic, { id, name, filters: filterSnapshot(), scope: prefs.scope }];
+      prefs.collapsed = prefs.collapsed.filter(key => key !== 'dyn:' + id);
+      naming = false; overlay = false;
+      rerender();
+    }, { signal });
+    host.addEventListener('change', event => {
+      const target = event.target;
+      if (target.matches('.lm-scope')) { prefs.scope = target.value; rerender(); return; }
+      if (target.dataset.pref) { prefs[target.dataset.pref] = target.value; rerender(); }
+    }, { signal });
+    host.addEventListener('input', event => {
+      const target = event.target;
+      if (target.dataset.find) { finds[target.dataset.find] = target.value; render(host); return; }
+      if (target.matches('.lm-size input')) {
+        prefs.size = clampCoverSize(target.value);
+        host.querySelector('.lm-main').style.setProperty('--lm-cover', COVER_SIZES[prefs.size] + 'px');
+        remember();
+      }
+    }, { signal });
+    host.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && overlay) {
+        if (event.target.dataset?.find && event.target.value) return;
+        event.stopPropagation(); overlay = false; naming = false; render(host); return;
+      }
+      /* 左栏：上下键在看得见的条目之间走，Home / End 到头尾；有右栏详情时走到哪显示哪 */
+      const at = event.target.closest?.('.lm-item');
+      if (at && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const items = [...host.querySelectorAll('.lm-items:not([hidden]) .lm-item')], index = items.indexOf(at);
+        const next = event.key === 'Home' ? items[0] : event.key === 'End' ? items.at(-1) : items[Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))];
+        if (!next || next === at) return;
+        next.focus();
+        next.scrollIntoView({ block: 'nearest' });
+        if (detailProvider?.canShow({ type: 'game', id: next.dataset.openGame })) { select(host, { type: 'game', id: next.dataset.openGame }); host.querySelector(`.lm-list [data-open-game="${CSS.escape(next.dataset.openGame)}"]`)?.focus(); }
+        return;
+      }
+      const handle = event.target.closest?.('.lm-resize');
+      if (handle && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        const next = Math.max(SIDE_SPANS[0], Math.min(SIDE_SPANS.at(-1), prefs.span + (event.key === 'ArrowRight' ? 1 : -1)));
+        if (next !== prefs.span) { prefs.span = next; rerender(); host.querySelector('.lm-resize')?.focus(); }
+      }
+    }, { signal });
+    /* 拖左栏右边：只落在栏线上（2–5 栏），松手存下 */
+    const handle = host.querySelector('.lm-resize');
+    handle?.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      const box = host.getBoundingClientRect(), style = getComputedStyle(host);
+      const left = box.left + parseFloat(style.paddingLeft), inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const gutter = parseFloat(style.columnGap) || 24, column = (inner - gutter * 11) / 12;
+      const side = host.querySelector('.lm-side'), main = host.querySelector('.lm-main'), filters = host.querySelector('.lm-filters');
+      let span = prefs.span;
+      const move = e => {
+        const next = snapSpan(e.clientX - left, column, gutter);
+        if (next === span) return;
+        span = next;
+        side.style.gridColumn = `1 / span ${span}`; main.style.gridColumn = `${span + 1} / -1`; if (filters) filters.style.gridColumn = `${span + 1} / -1`;
+        handle.setAttribute('aria-valuenow', String(span));
+      };
+      const up = () => { handle.removeEventListener('pointermove', move); handle.classList.remove('is-dragging'); if (span !== prefs.span) { prefs.span = span; rerender(); } };
+      handle.classList.add('is-dragging');
+      handle.addEventListener('pointermove', move, { signal });
+      handle.addEventListener('pointerup', up, { once: true, signal });
+      handle.addEventListener('pointercancel', up, { once: true, signal });
+    }, { signal });
+    /* 点浮层外面收起（胶囊里的筛选按钮自己切换） */
+    if (overlay) document.addEventListener('pointerdown', event => {
+      const box = host.querySelector('.lm-filters');
+      if (!box || box.contains(event.target) || event.target.closest?.('.lf-toggle, .select-popup')) return;
+      overlay = false; naming = false; render(host);
+    }, { signal, capture: true });
+  }
+
+  /* 胶囊里的筛选按钮：在管理视图里开关多栏浮层 */
+  function toggleFilters(host, open = !overlay) {
+    overlay = open; naming = false;
+    render(host);
+    if (overlay) host.querySelector('.lm-filters [data-filter-facet], .lm-filters .lm-find')?.focus({ preventScroll: true });
+    return overlay;
+  }
+
+  return { render, dispose: cleanup, toggleFilters, isFiltersOpen: () => overlay, select: (host, item) => select(host, item), current: () => current };
+}
+
+/* 设置 → 游戏库：选视图（接在游戏库设置后面、「更多」前面）。和胶囊里的 LED 开关写同一个键（megulit-library-view），两边一致。 */
+export function mountLibraryViewSetting(content, { locale, esc, enhance, current }) {
+  const w = manageWords(locale);
+  const block = document.createElement('section');
+  block.className = 'sc-block';
+  block.dataset.block = 'library-view';
+  block.innerHTML = `<h3 class="sc-title">${esc(w.viewTitle)}</h3><label class="settings-row sc-tile"><span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span><small class="sc-sub">${esc(w.viewHelp)}</small></span><select data-library-view aria-label="${esc(w.viewSetting)}">${LIBRARY_VIEWS.map(view => `<option value="${view}"${view === current ? ' selected' : ''}>${esc(w.views[view])}</option>`).join('')}</select></label>`;
+  content.append(block);
+  enhance(block);
+  block.querySelector('[data-library-view]').addEventListener('change', event => {
+    try { localStorage.setItem(LIBRARY_VIEW_KEY, event.target.value); localStorage.setItem('megulit-library-wall', event.target.value === 'list' ? 'off' : 'on'); } catch {}
+  });
+  return block;
+}

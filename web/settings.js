@@ -12,6 +12,8 @@ import {renderAccount,accountLabel} from './account-ui.js';
 import {profileLabel} from './profile-settings.js';
 
 import {enhanceSelects} from './select-control.js';
+import {mountLibraryViewSetting} from './library-manage.js';
+import {resolveLibraryView} from './library-manage-model.js';
 import {configureSpeech} from './speech-settings.js';
 import {mountRuntimePacks} from './runtime-packs.js';
 import {mountAdaptComponents} from './adapt-component-settings.js';
@@ -176,6 +178,7 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   mountHomeBackground({content,form,controls,toggle,api,locale,toast,failed:text.serviceFailed,onSaved,homeContext});
  }
  if(section==='library'){
+  /* 2026-12-14 which library view (manage is the default; web/library-manage.js) */mountLibraryViewSetting(content,{locale,esc,enhance:enhanceSelects,current:resolveLibraryView(key=>localStorage.getItem(key))});
   /* 2026-12-07 the rest of the page: 我的网盘 / NAS (moved here from 我的书库与网盘) and 已隐藏游戏 as entry rows under 更多 */
   {const more=document.createElement('section');more.className='sc-block';more.dataset.block='remote-games';more.innerHTML=`<h3 class="sc-title">${{zh:'更多',en:'More',ja:'その他'}[locale]}</h3>`;content.append(more);
    const hidden=mountHiddenGames({content:more,api,locale,esc,toast,onSaved,text});mountRemoteSettings(more,{api,locale,esc,heading:false},['games']).then(()=>more.append(hidden)).catch(()=>{});}

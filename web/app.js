@@ -20,6 +20,8 @@ import {historyEmpty,sentencesEmpty,trashEmpty,reviewRest} from './empty-states.
 import {readTime} from './read-time.js';
 import {createSeriesLibrary,libraryEntries} from './series-library.js';
 import {libraryFilter,mountLibraryFilters,workTags} from './library-filters.js';
+import {resolveLibraryView} from './library-manage-model.js';
+import {createManageView} from './library-manage.js';
 import {driftFilter} from './library-drift.js';
 import {createLibraryRefresh} from './library-refresh.js';
 import {mountSettingsAutosave,leaveSettings,flushSettings} from './settings-autosave.js';
@@ -64,8 +66,10 @@ let pendingDictionaryQuery=''; /* 学习 → 句子: a word clicked there opens 
 /* v1.1.6 (user: coming back to Settings started from scratch): the last section is remembered, also across restarts */
 let settingsSection=(()=>{try{return localStorage.getItem('megulit-settings-section')||'';}catch{return '';}})(),settingsProfile='';
 const LIBRARY_WALL_KEY='megulit-library-wall',LIBRARY_VIEW_KEY='megulit-library-view';
-/* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on) */
-const libraryView=()=>{const v=localStorage.getItem(LIBRARY_VIEW_KEY);return v==='wall'||v==='list'||v==='tracks'?v:localStorage.getItem(LIBRARY_WALL_KEY)==='off'?'list':'wall';};
+/* 2026-11-13 three library views: wall (infinite wall), list (simple grid), tracks (the search's multi-track orbit, always on)
+   2026-12-14 a fourth, manage (sidebar + shelf + grid, web/library-manage.js), is the default for anyone who never picked a view;
+   a stored pick (either key) is kept (library-manage-model.js resolveLibraryView) */
+const libraryView=()=>resolveLibraryView(key=>localStorage.getItem(key));
 let libraryBusy=false,navigationTicket=0;
 /* the library shows a narrowed set (a search word or a filter): the wall gives way to the orbit, the tracks keep only what matches */
 const libraryNarrowed=()=>!!search.trim()||libraryFilter.active();let libraryFilters=null;let libraryOnline=null;
@@ -468,7 +472,7 @@ async function startGame(id,button){
 }
 
 const seriesUI=createSeriesLibrary({enhance:enhanceSelects,model:()=>model,locale:()=>locale,text:()=>text,esc,icon,api,invoke,card,modal,duration,number,relativeTime,search:()=>search,filter:()=>libraryFilter,
- toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
+ toast,bindGames:attachGameActions,onLibraryRendered:showLibraryResults,onSelectionDone:()=>{if(route==='library'&&libraryView()==='manage')renderGames();},refresh:async()=>{model=await api('home');},libraryView:()=>libraryView(),openSeries:id=>{selectedSeriesId=id;navigate('series');},back:()=>navigate('library'),reload:async()=>{
  model=await api('home');const main=document.querySelector('#main'),scroll=main.scrollTop;if(route==='library')renderGames();else if(route==='series')seriesUI.renderDetail(main,
  selectedSeriesId);main.scrollTop=scroll;}});
 /* The view switch and the library entrance live in library-switch-motion.js. Once it has loaded, opening the library starts
@@ -480,8 +484,10 @@ function library(){
   main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
-  const viewLabels={wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
+  const viewLabels={manage:{zh:'管理',en:'Manage',ja:'管理'},wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
   /* 2026-11-13 (user): the switch is three LEDs; each click lights one more (1 tracks, 2 infinite wall, 3 simple grid), all three lit -> back to one */
+  /* 2026-12-14 the manage view (the default) lights no LED; the switch goes on to the three cover views from it. It is picked again
+     in 设置 → 游戏库 → 游戏库视图 (web/library-manage.js mountLibraryViewSetting) */
   const viewOrder=['tracks','wall','list'];
   const showView=view=>{const label=viewLabels[view][locale]||viewLabels[view].zh,lit=viewOrder.indexOf(view)+1;wallToggle.dataset.view=view;wallToggle.dataset.lit=String(lit);wallToggle.setAttribute('aria-checked',String(view!=='list'));wallToggle.setAttribute('aria-label',label);wallToggle.title=label;};
   wallToggle.type='button';wallToggle.className='library-wall-toggle library-view-leds';wallToggle.innerHTML='<i></i><i></i><i></i>';loadLibraryMotion();
@@ -493,6 +499,8 @@ function library(){
     const from=libraryView(),view=viewOrder[(viewOrder.indexOf(from)+1)%3];
     localStorage.setItem(LIBRARY_VIEW_KEY,view);localStorage.setItem(LIBRARY_WALL_KEY,view==='list'?'off':'on');
     showView(view);
+    /* the manage view is a different page layout, not a cover arrangement: no shared-element switch into or out of it */
+    if(from==='manage'){renderGames();return;}
     if(motion)motion.switchLibrary(view,()=>renderGamesNow('plain'),from).catch(()=>renderGamesNow('plain'));else renderGames();
   };
 
@@ -510,7 +518,8 @@ function library(){
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
    onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
-  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames()});
+  libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
+   /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
   input.addEventListener('focus',searchAppearance);
   input.addEventListener('blur',searchAppearance);
@@ -535,7 +544,8 @@ function library(){
      (libraryIn: the wall gathers, the list and the tracks arrive like the end of a view switch), and covers that are still
      loading fade in once decoded */
   /* hidden from the first paint (cards start at opacity 0) and revealed only once each card holds its start frame, so the laid-out view never flashes */
-  if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
+  if(libraryView()==='manage'){const h=document.querySelector('#library-results');if(h&&!matchMedia('(prefers-reduced-motion: reduce)').matches){h.classList.add('lm-entering');setTimeout(()=>h.classList.remove('lm-entering'),700);}}
+  else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&libraryMotion){const h=document.querySelector('#library-results');if(h)libraryMotion.libraryIn(h,libraryView());}
   else if(!libraryNarrowed()&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const h0=document.querySelector('#library-results'),view=libraryView();
    h0?.classList.add('lib-entering');const reveal=()=>document.querySelector('#library-results')?.classList.remove('lib-entering');setTimeout(reveal,900);requestAnimationFrame(()=>requestAnimationFrame(async()=>{
    try{const m=await import('./library-switch-motion.js');const h=document.querySelector('#library-results');if(h&&route==='library'&&libraryView()===view)m.libraryIn(h,view);}catch{}finally{
@@ -548,6 +558,7 @@ function renderGames(){
   const host=document.querySelector('#library-results');if(!host)return;
   if(libraryFilters&&host.isConnected)libraryFilters.update();
   if(gameTransition){gameTransition.cancel();gameTransition=null;}
+  if(libraryView()==='manage'&&!host.classList.contains('lib-selecting'))return renderManage(host);
   /* multi-track view: library-drift.js carries every cover from where it is, so the render is a plain one */
   if(libraryView()==='tracks'&&host.classList.contains('field-drift')){
     let ids=null;if(libraryNarrowed()){const e=libraryEntries(model,search,false,libraryFilter);ids=[...e.series.map(s=>'s:'+s.id),...e.games.map(g=>g.id)];}
@@ -676,9 +687,24 @@ function animateFeatureCard(card,from,bounds){
    easing:'cubic-bezier(.22,.72,.24,1)'});
 }
 let stopSimpleGrid=()=>{};
+/* the manage view (default): sidebar, shelf and grid drawn by web/library-manage.js; the wall and the simple grid stop first */
+const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,
+ filtered:()=>libraryEntries(model,search,true,libraryFilter).games,searched:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
+ onOpenGame:id=>gameDetail(id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+ onChange:()=>renderGames(),noResults:()=>text.noResults});
+function renderManage(host){
+  stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
+  const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
+  main?.classList.remove('field-single','field-selecting');main?.classList.add('field-list','field-manage');
+  manageUI.render(host);
+}
 function showLibraryResults(grid,selecting){
+  /* leaving the multi-select (or any plain re-render) while the manage view is chosen draws the manage view again */
+  if(!selecting&&libraryView()==='manage'){renderManage(grid.parentElement);return;}
+  manageUI.dispose();
   stopSimpleGrid();stopSimpleGrid=()=>{};
   const host=grid.parentElement,main=host.closest('.main');
+  host.classList.remove('lib-manage');main.classList.remove('field-manage');
   const view=libraryView(),wall=!selecting&&view!=='list';
   host.classList.toggle('lib-field',wall);
   host.classList.toggle('lib-list',!wall);
