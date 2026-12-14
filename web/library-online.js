@@ -24,7 +24,7 @@ export const libraryOnlineWords = locale => WORDS[locale] || WORDS.zh;
    games-kind name for it */
 export const registerLibraryProvider = provider => registerSearchProvider({ kind:'games', ...provider });
 
-export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount, onSeeAll, onOpenGame }) {
+export function mountLibraryOnline({ main, pod, api, invoke, locale, kinds = 'games', localCount, onSeeAll, onOpenGame }) {
   const w = libraryOnlineWords(locale), aw = aggregateWords(locale);
   const panel = document.createElement('section');
   panel.className = 'lo-panel'; panel.hidden = true; panel.dataset.libraryOnline = '';
@@ -64,7 +64,7 @@ export function mountLibraryOnline({ main, pod, api, invoke, locale, localCount,
   toggle.onclick = () => { chosen = !open(); paintState(); };
   $('[data-lo-all]').onclick = () => onSeeAll?.(words);
   function failLine(text) { fails.hidden = false; fails.textContent = fails.textContent ? fails.textContent + '；' + text : text; }
-  const runner = createSearchAll({ api, invoke, locale, kinds:'games',
+  const runner = createSearchAll({ api, invoke, locale, kinds,
     onStart:(next, count) => { words = next; chosen = null; panel.hidden = false; main.classList.add('lo-on');
       results.reset(); pending = count; progress = null; fails.hidden = true; fails.textContent = ''; paintState(); settle(); },
     onGroups:groups => { results.add(groups); paintState(); },
