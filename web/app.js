@@ -294,6 +294,7 @@ function shell(){
    if(choice.remember)values.closeAsk=false;model.preferences=await api('save_preferences',{values});}await invoke('window_action',{action:button.dataset.window});
    }catch(error){toast(errorMessage(error));}}));
   document.querySelectorAll('[data-route]').forEach(button=>button.addEventListener('click',()=>{navigate(button.dataset.route);}));
+  syncTopTabs();
   /* 2026-11-27 a small red dot on 教程 until the 新手引导 has been seen once (the reader marks it in ui-state.json) */
   api('ui_state').then(v=>{try{if(JSON.parse(v?.['megulit-onboarding']||v?.['tomoyo-onboarding']/* @legacy-tomoyo */||'{}').seen!==true)document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}catch{document.querySelector('[data-top-guide]')?.setAttribute('data-new','');}}).catch(()=>{});
   document.querySelector('[data-top-guide]')?.addEventListener('click',()=>{document.querySelector('[data-top-guide]')?.removeAttribute('data-new');api('onboarding_seen').catch(()=>{});openGuide({api,locale,esc,toast,version:VERSION});});
@@ -485,7 +486,7 @@ function library(){
   const main=document.querySelector('#main');
   /* manage view: books are asked again on each visit; the right pane opens on the item ‹ › brought back, the one an old entry point asked for, or Home */
   libraryBooksAsked=false;{const back=pageNav.take();manageUI.preset(back?stateItem(back.state):libraryPreset||null);libraryPreset=undefined;}
-  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${text.searchGames}" aria-label="${text.searchGames}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
+  main.innerHTML=heading(text.library,`<span class="lib-left"></span><input id="game-search" type="search" placeholder="${librarySearchLabel()}" aria-label="${librarySearchLabel()}" value="${esc(search)}"><button class="icon-button" id="refresh-library" aria-label="${libraryCopy().refresh}" title="${libraryCopy().refresh}" aria-busy="${libraryBusy}" ${libraryBusy?'disabled':''}>${icon('refresh')}</button><button class="icon-button" id="library-settings" aria-label="${libraryCopy().settings}" title="${libraryCopy().settings}">${icon('settings')}</button><button class="icon-button" id="adaptation-overview" aria-label="${esc(overviewLabel(locale))}" title="${esc(overviewLabel(locale))}">${icon('stats')}</button><button class="icon-button" id="torch-entry" aria-label="${torchLabel()}" title="${torchLabel()}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.4 1.4 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .6-2.2 2-3.6zM8.5 21v-9a3.5 3.5 0 0 1 7 0v9M6.5 21h11M10.5 14.5h3M10.5 17.5h3"/></svg></button><button class="icon-button" id="select-games" aria-label="${text.series.select}" title="${text.series.select}">${icon('multiselect')}</button><button class="icon-button" id="remote-storage" aria-label="${remoteStorageCopy().label}" title="${remoteStorageCopy().tip}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg></button><button class="icon-button" id="add-game" aria-label="${text.addGame}">${icon('plus')}</button>`)+`<div id="library-results"></div>`;
   const input=main.querySelector('#game-search');
   const wallToggle=document.createElement('button');
   const viewLabels={manage:{zh:'管理',en:'Manage',ja:'管理'},wall:{zh:'无限墙',en:'Infinite wall',ja:'無限ウォール'},list:{zh:'列表',en:'Grid',ja:'一覧'},tracks:{zh:'多轨道',en:'Tracks',ja:'マルチトラック'}};
@@ -502,7 +503,7 @@ function library(){
     if(motion?.isBusy())return;
     const from=libraryView(),view=viewOrder[(viewOrder.indexOf(from)+1)%3];
     localStorage.setItem(LIBRARY_VIEW_KEY,view);localStorage.setItem(LIBRARY_WALL_KEY,view==='list'?'off':'on');
-    showView(view);
+    showView(view);syncTopTabs();
     /* the manage view is a different page layout, not a cover arrangement: no shared-element switch into or out of it */
     if(from==='manage'){renderGames();return;}
     if(motion)motion.switchLibrary(view,()=>renderGamesNow('plain'),from).catch(()=>renderGamesNow('plain'));else renderGames();
@@ -700,7 +701,8 @@ let libraryBooks=[],libraryBooksAsked=false,libraryPreset;
 const libraryBooksMatching=filtered=>{const terms=searchTerms(search);return libraryBooks.filter(book=>matchesBookSearch(book,terms)&&(!filtered||!libraryFilter.active()||libraryFilter.passes(book)));};
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:()=>[...libraryEntries(model,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:()=>[...libraryEntries(model,search,true).games,...libraryBooksMatching(false)],labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
+
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot)});
 /* old entry points (a game's page, a book's page) open the item in the library's right pane once a detail component that shows it is registered
    (web/library-manage.js registerLibraryDetail); until then they keep opening their own pages */
@@ -1640,12 +1642,12 @@ async function renderRouteNow(){
      const hall=await torchMonument.openTorchMonument({api,locale,esc,toast,mount:main,onContextLost:()=>showFailure(Error('Torch WebGL context lost'))});
      if(!hall||token!==pageToken)return;
     }else if(route==='home')home();else if(route==='library'){library();}else if(route==='novel'){
-     const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1];
+     const retained=parkedNovel,initialBookId=/^book:(novel-[a-f0-9]{16})$/.exec(subtab)?.[1],initialTab=['discover','local'].includes(subtab)?subtab:'';
      parkedNovel=null;
      if(!initialBookId&&retained?.resumeReader(main)) stopDetailPage=retained;
      else {
       retained?.();
-      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,initialBookId,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
+      const novelCleanup=await mountNovel(main,{api,invoke,locale,text,esc,toast,initialBookId,initialTab,isCurrent:()=>route==='novel',navigate,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}});
       if(token===pageToken)stopDetailPage=novelCleanup;
       else novelCleanup?.();
      }
@@ -1687,13 +1689,23 @@ function stepNavigation(step){const target=navIndex+step,entry=navStack[target];
  if(samePage&&pageNav.apply(pageState)){updateNavButtons();return;}if(!samePage)pageNav.expect(pageState);
  selectedGameId=entry.game;selectedSeriesId=entry.series;gameOrigin=entry.origin;navigate(entry.route,entry.subtab,true);}
 /* 2026-12-12 the spotlight tour opens the page of its step and asks which page is shown (web/tutorial-tour.js) */
-window.__megulitGo=(next,tab)=>navigate(next,tab||'');window.__megulitRoute=()=>({route,tab:subtab});
+window.__megulitGo=(next,tab)=>navigate(next,tab||'',false,{direct:true});window.__megulitRoute=()=>({route,tab:subtab});
 window.__megulitOpenLookup=word=>{pendingDictionaryQuery=String(word||'').slice(0,40);navigate('learning','dictionary');};
-async function navigate(next,tab='',replay=false){if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+/* 2026-12-15 (owner: 不该再分两个) the top bar's 游戏库 and 书架 are one entry in the manage view (the unified library): the 书架 tab is hidden,
+   the library tab is named for both, and the bookshelf's own route without a sub-page lands in the library on 书. The bookshelf's import
+   (novel/local), discovery (novel/discover), a book's page and the reader keep their pages; the tours reach them directly (__megulitGo) */
+const libraryMerged=()=>libraryView()==='manage';
+const libraryTabLabel={zh:'作品库',en:'Library',ja:'ライブラリ'};
+const librarySearchLabel=()=>libraryMerged()?({zh:'搜索游戏和书',en:'Search games and books',ja:'ゲームと本を検索'})[locale]||'搜索游戏和书':text.searchGames;
+function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector('.top-tabs-main [data-route="novel"]'),lib=document.querySelector('.top-tabs-main [data-route="library"]');
+  if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
+  if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
+addEventListener('megulit:library-view',()=>syncTopTabs());
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
- }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
+ }else navStack[navIndex]=entry;}updateNavButtons();document.querySelectorAll('[data-route]').forEach(button=>{if(button.dataset.route===route||(route==='game'||route==='series')&&button.dataset.route==='library'||route==='statistics'&&button.dataset.route==='learning'||route==='novel'&&button.dataset.route==='library'&&libraryMerged()||route==='torch'&&button.dataset.route==='library')button.setAttribute('aria-current',
  'page');else button.removeAttribute('aria-current');});
  {const me=document.querySelector('[data-top-me]');if(me){if(route==='profile'&&!subtab)me.setAttribute('aria-current','page');else me.removeAttribute('aria-current');}}renderRoute();
  /* 2026-12-12 the tutorial's 「?」 and first-visit question follow the page (web/tutorial-help.js) */
