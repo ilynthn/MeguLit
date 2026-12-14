@@ -1842,7 +1842,7 @@ test('阅读设置（Aa）：一级一屏放下不用滚；原来的设置都还
       for (const page of ['layout', 'themes', 'keys']) { drawer().querySelector('[data-nwb-page="' + page + '"]').click(); await wait(420); take(); drawer().querySelector('[data-nwb-sub-back]').click(); await wait(420); }
       drawer().querySelector('[data-nwb-goto-bilingual]').click(); await wait(300); take();
       return [...seen].sort(); })()`);
-    assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontRuby', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'rubyShow', 'rubySize', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'track', 'trSize', 'turn', 'view', 'writing'],
+    assert.deepEqual(found, ['cols', 'fallback', 'fontJa', 'fontRuby', 'fontZh', 'importFont', 'indent', 'keys', 'lang', 'lh', 'margin', 'mode', 'mtLight', 'pageSize', 'para', 'resetAll', 'rubyShow', 'rubySize', 'size', 'source', 'theme', 'themeImport', 'themeNew', 'trSize', 'track', 'turn', 'view', 'writing'],
       '主题、字号、模式、方向、页面大小、每屏页数、四项版式、恢复默认、缩进、正文 / 注音 / 译文的字体和大小、显示注音、导入字体、新建 / 导入主题、快捷键、语言、主次、本书译文、对不齐时整话 API、机翻状态灯都在，而且看得见');
     assert.equal(await ev(`document.activeElement?.closest('[data-nwb-mg-native]') ? 1 : 0`), 1, '从 Aa 底部的链接过来，焦点落在译文页的第一个控件上');
     await shot('bilingual-page');
