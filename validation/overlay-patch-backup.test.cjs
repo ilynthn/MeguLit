@@ -96,6 +96,8 @@ function rar(files){
 }
 /* a Windows program (headers and one section, nothing that runs) with data appended after it, as a self-extracting
    archive or an installer is built */
+/* an Inno Setup uninstall log's header: signature, app id, app name */
+function innoLog(app){const b=Buffer.alloc(448);b.write('Inno Setup Uninstall Log (b)',0,'latin1');b.write(app,64,'utf8');b.write(app,192,'utf8');return b;}
 function program(...appended){
  const head=Buffer.alloc(512),section=Buffer.alloc(512,0xcc);
  head.write('MZ');head.writeUInt32LE(64,60);head.write('PE\0\0',64,'latin1');head.writeUInt16LE(0x14c,68);head.writeUInt16LE(1,70);
@@ -161,14 +163,17 @@ test('an uninstaller that is not an archive is named and left alone; the dialog 
  /* NSIS: flags, EF BE AD DE "NullsoftInst", sizes, one compressed stream */
  const nsis=program(Buffer.from('00000000efbeadde','hex'),Buffer.from('NullsoftInst'),Buffer.alloc(8),require('node:crypto').randomBytes(4096));
  const bare=program(),before={'script.pak':'CHINESE SCRIPT','voice.pak':'VOICE'};
- const g=game('作品 汉化版',{...EXE,...before,'uninstall.exe':nsis,'unins000.exe':bare});
- const d=ov.detect(g);assert.equal(d.translated,false,'nothing to put back');assert.deepEqual(d.uninstallers.sort(),['unins000.exe','uninstall.exe']);
- const r=jr.detect(g);assert.equal(r.state,'none');assert.deepEqual(r.uninstallers.sort(),['unins000.exe','uninstall.exe']);
+ /* the patch's own: its name says so, or Inno Setup installed it after the game (unins001 beside unins000) */
+ const g=game('作品 汉化版',{...EXE,...before,'卸载汉化补丁.exe':nsis,'unins000.exe':bare,'unins000.dat':innoLog('作品'),'unins001.exe':bare,'unins001.dat':innoLog('作品')});
+ const d=ov.detect(g);assert.equal(d.translated,false,'nothing to put back');assert.deepEqual(d.uninstallers.sort(),['unins001.exe','卸载汉化补丁.exe']);
+ const r=jr.detect(g);assert.equal(r.state,'none');assert.deepEqual(r.uninstallers.sort(),['unins001.exe','卸载汉化补丁.exe']);
  await assert.rejects(jio.preview(g,g,path.join(g,'game.exe')),/IMPORT_SOURCE_SAME_FOLDER/);
- for(const [f,c] of Object.entries(before))assert.equal(read(g,f).toString(),c);assert.deepEqual(read(g,'uninstall.exe'),nsis);
+ for(const [f,c] of Object.entries(before))assert.equal(read(g,f).toString(),c);assert.deepEqual(read(g,'卸载汉化补丁.exe'),nsis);
+ /* a lone Inno Setup uninstaller is the patch's when its log names the patch */
+ assert.deepEqual(ov.detect(game('作品 汉化版',{...EXE,...before,'unins000.exe':bare,'unins000.dat':innoLog('作品 汉化补丁')})).uninstallers,['unins000.exe']);
  /* beside a backup folder it is still named, and the backup is what gets put back */
- const both=game('作品 汉化版',{...EXE,...before,'bak/script.pak':'JP SCRIPT','卸载.exe':nsis});
- const rb=jr.detect(both);assert.equal(rb.state,'restorable');assert.deepEqual(rb.uninstallers,['卸载.exe']);assert.deepEqual(rb.packs,[]);
+ const both=game('作品 汉化版',{...EXE,...before,'bak/script.pak':'JP SCRIPT','汉化卸载.exe':nsis});
+ const rb=jr.detect(both);assert.equal(rb.state,'restorable');assert.deepEqual(rb.uninstallers,['汉化卸载.exe']);assert.deepEqual(rb.packs,[]);
  /* a game's own uninstaller, with no sign of a translation, is not spoken of; nor is a program not named as one */
  assert.equal(jr.detect(game('Game',{...EXE,...before,'unins000.exe':bare,'uninstall.exe':nsis})).uninstallers,undefined);
  const launcher=game('作品 汉化版',{...EXE,...before,'launcher.exe':program(sevenZip({'script.pak':Buffer.from('JP SCRIPT')}))});
@@ -176,9 +181,21 @@ test('an uninstaller that is not an archive is named and left alone; the dialog 
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8'),from=app.indexOf('const keptSome='),to=app.indexOf(" const w={zh:{title:",from);
  const words=new Function(app.slice(from,to)+';return uninstallerWords;')();
  const said=['zh','en','ja'].map(locale=>words[locale](r));
- for(const s of said){assert.match(s,/uninstall\.exe/);assert.match(s,/unins000\.exe/);assert.doesNotMatch(s,/undefined/);}
+ for(const s of said){assert.match(s,/卸载汉化补丁\.exe/);assert.match(s,/unins001\.exe/);assert.doesNotMatch(s,/undefined/);}
  assert.match(said[0],/补丁带了卸载程序.*MeguLit 不会运行它/);assert.match(said[1],/MeguLit will not run it/);assert.match(said[2],/MeguLit はこれを実行せず/);
  assert.ok(app.includes("if(r.uninstallers?.length)status.textContent+="),'the dialog adds it to the status');
+});
+
+/* 2026-12-14, OZMAFIA!!（OZMAFIA!!）with a fan patch: unins000.exe and unins000.dat in the folder are the 2013 Japanese
+   installer's (its log lists ozmafia.exe and pac\ysbin.ypf). The folder says 汉化版, so the dialog told the player the patch had
+   an uninstaller and to run it to go back to Japanese; running it removes the whole game. */
+test('the game\'s own uninstaller in a translated folder is never offered as the patch\'s',windows,async()=>{
+ const nsis=program(Buffer.from('00000000efbeadde','hex'),Buffer.from('NullsoftInst'),Buffer.alloc(8),require('node:crypto').randomBytes(4096));
+ const g=game('OZMAFIA!! 汉化版',{...EXE,'ozmafia_cn.exe':Buffer.alloc(1000),'pac/update1.ypf':'CN','unins000.exe':program(),'unins000.dat':innoLog('Ozmafia!!'),'uninst.exe':nsis,'卸载.exe':nsis});
+ assert.deepEqual(ov.detect(g).uninstallers,[]);
+ assert.equal(jr.detect(g).uninstallers,undefined,'the dialog does not tell the player to run it');
+ const {found,patchActive}=require('../services/cn-version-guide.cjs').scanRestore(g,path.join(g,'ozmafia_cn.exe'));
+ assert.ok(!found.some(f=>f.kind==='uninstaller'||f.reveal),'the Chinese-build guide does not point at it either: '+JSON.stringify(found));assert.equal(patchActive,false);
 });
 
 test('not a translation: an updater\'s backups, a copy kept the other way round, a copy equal to the file in use',async()=>{
