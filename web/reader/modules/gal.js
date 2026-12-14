@@ -1020,8 +1020,8 @@
       <div class="megulit-cn-grid"><label><input name="galJapaneseBold" type="checkbox">日文加粗</label><label><input name="galChineseBold" type="checkbox">中文加粗</label><label title="译文默认模糊，鼠标移上去才显示"><input name="galTranslationBlur" type="checkbox">译文模糊（悬停显示）</label></div>
       <label><input name="galTypewriter" type="checkbox">文字逐字显示</label>
       <label>速度（字/秒）<input name="galTypewriterSpeed" type="number" min="5" max="120" step="1"></label>
-      <label title="假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入">注音渐入（ms）<input name="galRubyFade" type="number" min="0" max="1000" step="10"></label>
       <small>点游戏或按空格补全当前句；按住 Ctrl 快速显示</small>
+      <label title="假名注音随底字渐入的时长；0 为直接出现，关闭逐字显示时整句一起渐入">注音渐入（ms）<input name="galRubyFade" type="number" min="0" max="1000" step="10"></label>
       <label>显示内容<select name="galDisplay"><option value="bilingual">日文＋假名／中文</option><option value="japanese">仅日文＋假名</option><option value="chinese">仅中文 · 接近汉化版</option><option value="bilingual-en">日文＋假名／英文</option><option value="english">仅英文</option><option value="none">不显示（只看游戏文本框）</option></select></label>
       <label><input name="galTranslationInline" type="checkbox"> 中文紧随日文</label>
       <label title="日文不换行；一行放不下时整行缩小字号"><input name="galJapaneseOneLine" type="checkbox"> 日文原文只占一行</label>
