@@ -520,7 +520,8 @@ function library(){
   pod.append(left,input,right);main.append(pod);main.classList.add('field-page');
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
   libraryOnline?.close();libraryOnline=null;
-  import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
+  import('./library-online.js').then(m=>{if(!input.isConnected)return;/* the unified library (manage view) holds books too: their matches count as local results, and book sources (kind 'books' in search-all.js) search along */
+   libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length+(libraryView()==='manage'?libraryBooksMatching(true).length:0);},
    onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
