@@ -9,6 +9,7 @@
    所有站共用这一份代码，每站只是数据；规则读不了的站不在这里，常用下载站按钮在内置窗口里打开它（sites.cjs）。 */
 const presets = require('./site-rules.json');
 const { error } = require('../remote-connections.cjs');
+const { driveOf, FILE } = require('./drives.cjs');
 const { remotePath } = require('./paths.cjs');
 
 const clean = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150);
@@ -153,6 +154,11 @@ function fields(rules, text, fallback) {
   };
 }
 
+/* a resource's link stays the same for a while, and some sites count every reveal (otoame lets a visitor see about five a day):
+   listing a resource and downloading from it reuse one reveal */
+const revealed = new Map();
+const REVEAL_TTL = 20 * 60000;
+
 function open({ site, root, browser, signal }) {
   if (!browser) throw error('SITEINDEX');
   const rules = rulesOf(site);
@@ -165,49 +171,83 @@ function open({ site, root, browser, signal }) {
     if (!result || result.error) throw error(result?.error || 'FORMAT');
     return result;
   };
+  /* /作品/资源/文件：文件是网盘分享里的第几个（f0、f1…），或 page（网盘页本身，窗口里下载） */
   const work = key => {
-    const [id, resource, extra] = remotePath(key).split('/').slice(1);
-    if (!id || !new RegExp(rules.id).test(id) || extra != null || (resource != null && !/^[0-9a-f]{8}(?:-\d+)?$/.test(resource))) throw error('PATH');
-    return { id, resource };
+    const [id, resource, item, extra] = remotePath(key).split('/').slice(1);
+    if (!id || !new RegExp(rules.id).test(id) || extra != null || (resource != null && !/^[0-9a-f]{8}(?:-\d+)?$/.test(resource))
+      || (item != null && !/^(?:page|f\d{1,3})$/.test(item))) throw error('PATH');
+    return { id, resource, item };
   };
   const detail = id => rules.detail.replace('{id}', encodeURIComponent(id));
   const works = rows => rows.map(r => ({ path:'/' + r.id, name:clean(r.title) || r.id, dir:true, size:null })).filter(r => work(r.path));
+  /* a resource is a folder: opening it reveals its link and lists what the drive holds (drives.cjs) */
   async function resources(id) {
     const { rows } = await page(detail(id), CARDS);
     return rows.map((r, i) => {
       const { size, tags } = fields(rules, r.text);
-      return { path:'/' + id + '/' + r.key, name:clean(r.name || r.text.split('\n').find(Boolean)) || String(i + 1), dir:false, size, tags, kind:'resource' };
+      return { path:'/' + id + '/' + r.key, name:clean(r.name || r.text.split('\n').find(Boolean)) || String(i + 1), dir:true, size, tags };
     });
+  }
+  async function reveal(id, resource) {
+    const key = site.id + '\n' + id + '\n' + resource, hit = revealed.get(key);
+    if (hit && Date.now() - hit.at < REVEAL_TTL) return hit;
+    const found = await page(detail(id), REVEAL, { key:resource });
+    const link = found.links[0];
+    const all = fields(rules, found.text, site.archivePassword), own = link ? fields(rules, link.text) : {};
+    const entry = { at:Date.now(), link, name:clean(found.name || found.text.split('\n').find(Boolean)) || id,
+      code:link ? own.code : all.code, password:own.password || all.password, drive:link ? driveOf(link.href) : null };
+    revealed.set(key, entry);
+    if (revealed.size > 200) revealed.delete(revealed.keys().next().value);
+    return entry;
+  }
+  /* the drive's files; a drive that cannot be read (expired share, a site change) is the share page itself */
+  async function driveFiles(entry) {
+    if (!entry.drive) return null;
+    /* in name order, so part1 of a split archive comes before part2 (drives list them in upload order) */
+    entry.files ??= (await entry.drive.files(browser, entry.code, signal).catch(() => null))
+      ?.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric:true })) || null;
+    return entry.files?.length ? entry.files : null;
+  }
+  async function contents(id, resource) {
+    const entry = await reveal(id, resource), files = await driveFiles(entry), base = '/' + id + '/' + resource;
+    if (files) return files.map((file, i) => ({ path:base + '/f' + i, name:clean(file.name) || entry.name, dir:false, size:file.size ?? null,
+      kind:/\.(?:exe|msi)$/i.test(file.name) ? 'program' : FILE.test(file.name) ? 'archive' : 'drive' }));
+    const host = entry.link ? new URL(entry.drive?.href || entry.link.href).hostname : new URL(await origin()).hostname;
+    return [{ path:base + '/page', name:host, dir:false, size:null, kind:'page' }];
   }
   return {
     site:site.id, browser:true, singleFile:true,
     urlFor:key => (live || root) + detail(work(key).id),
     async *list(key) {
       if (key === '/') { yield* works((await page(rules.list, LIST)).rows); return; }
-      const { id, resource } = work(key);
-      if (resource != null) throw error('PATH');
-      yield* await resources(id);
+      const { id, resource, item } = work(key);
+      if (item != null) throw error('PATH');
+      yield* resource != null ? await contents(id, resource) : await resources(id);
     },
     async *search(parent, query) {
       if (parent === '/') { yield* works((await page(rules.search.path, LIST, { query })).rows); return; }
       const needle = query.toLowerCase();
-      for (const row of await resources(work(parent).id)) if (row.name.toLowerCase().includes(needle)) yield row;
+      const { id, resource, item } = work(parent);
+      if (item != null) throw error('PATH');
+      for (const row of resource != null ? await contents(id, resource) : await resources(id)) if (row.name.toLowerCase().includes(needle)) yield row;
     },
     async file() { throw error('FORMAT'); },
-    /* the download itself (downloads.cjs viaBrowser): reveal the resource's link, open it in the download window, follow the
-       download the user starts there. No link (the site wants an account for it): the resource page itself, same window. */
+    /* the download itself (downloads.cjs viaBrowser). A file the drive hands out directly is downloaded by the hidden session, no
+       window. Otherwise (the drive wants an account, a drive MeguLit does not read, no link at all) the share page or the resource
+       page opens in the download window, and the download the user starts there is followed. */
     async fetch(key, { signal:stop, onProgress } = {}) {
-      const { id, resource } = work(key);
+      const { id, resource, item } = work(key);
       if (!resource) throw error('PATH');
-      const found = await page(detail(id), REVEAL, { key:resource });
-      const link = found.links[0];
-      const all = fields(rules, found.text, site.archivePassword), own = link ? fields(rules, link.text) : {};
-      const info = { code:link ? own.code : all.code, password:own.password || all.password };
-      const name = clean(found.name || found.text.split('\n').find(Boolean)) || id;
-      const target = link?.href || (await origin()) + detail(id);
+      const entry = await reveal(id, resource);
+      const files = item && item !== 'page' ? await driveFiles(entry) : null;
+      const file = files?.[Number(item?.slice(1))];
+      if (item && item !== 'page' && !file) throw error('MISSING');
+      const name = file ? clean(file.name) || entry.name : entry.name;
       onProgress?.({ received:0, total:0, name });
-      const capture = await browser.download(target, { title:browser.text('download', name, info.code), signal:stop, onProgress });
-      return { file:capture.file, name:capture.name, password:info.password };
+      const direct = file && await entry.drive.url(browser, entry.code, file, stop).catch(() => null);
+      const capture = direct ? await browser.fetchFile(direct, { signal:stop, onProgress })
+        : await browser.download(entry.drive?.href || entry.link?.href || (await origin()) + detail(id), { title:browser.text('download', name, entry.code), signal:stop, onProgress });
+      return { file:capture.file, name:capture.name, password:entry.password };
     }
   };
 }

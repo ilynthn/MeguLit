@@ -41,7 +41,7 @@ class SiteBrowser {
       try { binary = this.binary(); } catch { throw error('BROWSER'); }
       const browser = await this.start(binary, launchArgs(this.profiles[kind]), kind === 'window' ? { visible:true, app:true } : { visible:false });
       if (kind === 'hidden' && this.cookies.length) await browser.restoreCookies(this.cookies).catch(() => {});
-      if (kind === 'window') this.watch(browser);
+      this.watch(browser);
       this[kind] = browser;
       return browser;
     })();
@@ -62,7 +62,7 @@ class SiteBrowser {
       this.captures.set(guid, capture);
       const waiter = this.waiters.shift();
       if (waiter) waiter(capture); else this.onCapture(capture);
-      void browser.hide().catch(() => {});
+      if (browser === this.window) void browser.hide().catch(() => {});
     });
     browser.on('Browser.downloadProgress', ({ guid, receivedBytes, totalBytes, state }) => {
       const capture = this.captures.get(guid);
@@ -76,6 +76,7 @@ class SiteBrowser {
       for (const [guid, capture] of this.captures) { this.captures.delete(guid); capture.settle.reject(error('CANCELLED')); }
       for (const waiter of this.waiters.splice(0)) waiter(null);
       if (this.window === browser) this.window = null;
+      if (this.hidden === browser) this.hidden = null;
     });
   }
   /* a login made in the window goes on with the hidden session: only that site's cookies, and never Cloudflare's clearance,
@@ -158,6 +159,30 @@ class SiteBrowser {
       .finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
     if (!capture) throw error('CANCELLED');
     return this.follow(capture, { signal, onProgress });
+  }
+  /* a file the drive hands out directly (a share's own download link): downloaded by the hidden session, no window at all */
+  fetchFile(url, { signal, onProgress = () => {} } = {}) {
+    let claim;
+    const claimed = new Promise(resolve => { claim = resolve; });
+    const drop = () => { const i = this.waiters.indexOf(claim); if (i >= 0) this.waiters.splice(i, 1); };
+    const start = this.queue.then(async () => {
+      signal?.throwIfAborted();
+      const browser = await this.session('hidden');
+      this.waiters.push(claim);
+      const result = await browser.navigate(url);
+      if (result?.errorText && !result.isDownload) { drop(); throw error(/PROXY|TUNNEL/.test(result.errorText) ? 'PROXY' : 'NETWORK'); }
+    });
+    this.queue = start.catch(() => {});
+    return start.then(async () => {
+      let timer, onAbort;
+      const capture = await Promise.race([claimed, new Promise((_, reject) => {
+        timer = setTimeout(() => { drop(); reject(error('FORMAT')); }, 60000);
+        onAbort = () => { drop(); reject(signal.reason); };
+        signal?.addEventListener('abort', onAbort, { once:true });
+      })]).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
+      if (!capture) throw error('CANCELLED');
+      return this.follow(capture, { signal, onProgress });
+    });
   }
   /* the window goes away once nothing in it belongs to a download any more */
   async idle() {

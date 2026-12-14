@@ -144,7 +144,7 @@ function kunSite(t) {
   // like kungal, the site lists the most recently touched resource first: every visit shows them the other way round
   const cards = [
     `<div class="card"><div><span>PC游戏</span><span>生肉</span><span>日本語</span></div>
-      <div><p>[PC-JP]ペット探偵Y's</p><div><span>发布者</span><div class="links" data-pan="s1" data-code="abcd"></div><button aria-label="下载 Galgame 资源">↓</button></div></div></div>`,
+      <div><p>[PC-JP]ペット探偵Y's</p><div><span>发布者</span><div class="links" data-pan="/s/Kf3Share" data-code="abcd"></div><button aria-label="下载 Galgame 资源">↓</button></div></div></div>`,
     `<div class="card"><div><span>简体中文</span></div><div><h3>【汉化】宠物侦探</h3><div class="links" data-pan="s2" data-code="wxyz"></div><button aria-label="下载 Galgame 资源">↓</button></div></div>`];
   let visits = 0;
   const server = http.createServer((req, res) => {
@@ -162,9 +162,19 @@ function kunSite(t) {
       <script>for (const b of document.querySelectorAll('button[aria-label]')) b.onclick = () => {
         const links = b.previousElementSibling, { pan, code } = links.dataset;
         links.innerHTML = '<span>链接 #1 · 4KB</span><button>获取下载链接</button>';
-        links.querySelector('button').onclick = () => { links.innerHTML += '<p>提取码 ' + code + ' 解压码 megu</p><a href="/redirect?url=' + encodeURIComponent(location.origin + '/pan/' + pan) + '">网盘</a>'; };
+        links.querySelector('button').onclick = () => { links.innerHTML += '<p>提取码 ' + code + ' 解压码 megu</p><a href="/redirect?url=' + encodeURIComponent(location.origin + (pan[0] === '/' ? pan : '/pan/' + pan)) + '">网盘</a>'; };
       };</script>`));
     if (/^\/pan\/s[12]$/.test(url.pathname)) return send(page('网盘', `<a id="dl" href="/files/game.zip">下载</a>`));
+    // a Cloudreve v3 share (TouchGal 资源盘 runs one): its files and their download links are a public API, behind the share's code
+    const share = (code, data) => send(JSON.stringify({ code, data, msg:'' }), 'application/json');
+    if (url.pathname === '/s/Kf3Share') return send(page('资源盘', '<div id="app"></div>'));
+    if (url.pathname === '/api/v3/share/info/Kf3Share') return url.searchParams.get('password') === 'abcd'
+      ? share(0, { key:'Kf3Share', locked:false, is_dir:true, source:{ name:'ペット探偵', size:0 } }) : share(40019, null);
+    // listed folder first, the way the drive answers; MeguLit lists by name
+    if (url.pathname === '/api/v3/share/list/Kf3Share/') return share(0, { objects:[{ type:'dir', name:'tools', size:0 }, { type:'file', name:'game.zip', size:archive.length }] });
+    if (url.pathname === '/api/v3/share/list/Kf3Share/tools/') return share(0, { objects:[{ type:'file', name:'readme.txt', size:5 }] });
+    if (url.pathname === '/api/v3/share/download/Kf3Share' && req.method === 'PUT')
+      return share(0, url.searchParams.get('path') === '/game.zip' ? '/files/game.zip' : '/files/none');
     if (url.pathname === '/files/game.zip') { res.writeHead(200, { 'Content-Type':'application/zip', 'Content-Disposition':'attachment; filename="game.zip"', 'Content-Length':archive.length }); return res.end(archive); }
     res.writeHead(404); res.end();
   });
@@ -174,7 +184,7 @@ function kunSite(t) {
   }));
 }
 
-test('按规则读站：作品列表、资源条目（站点写的名字和生肉/汉化标签）、站内搜索，下载由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
+test('按规则读站：作品列表、资源条目（站点写的名字和生肉/汉化标签）、站内搜索；网盘文件原生列出、不开窗口直接下载，读不了的网盘才在窗口里下载，都由 MeguLit 接管并解压', { skip:!edgeBinary }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'site-browser-live-')), origin = await kunSite(t);
   const { SiteBrowser } = require('../services/remote-games/site-browser.cjs');
   const { startBrowser } = require('../services/browser/session.cjs');
@@ -183,8 +193,11 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   const destination = path.join(root, 'games');
   // the test never shows a window on the desktop: the "window" runs headless too, the user's click is a page script. A local
   // page has no Cloudflare check, so the sessions skip reading the browser's own User-Agent (one Edge start fewer)
-  const browser = new SiteBrowser(root, { binary:() => edgeBinary, start:(binary, args, options) => startBrowser(binary, args, { ...options, visible:false, agent:'probe' }),
-    folder:() => path.join(destination, '.megulit-browser') });
+  const windows = [];
+  const browser = new SiteBrowser(root, { binary:() => edgeBinary, start:(binary, args, options) => {
+    if (options.visible) windows.push('window');
+    return startBrowser(binary, args, { ...options, visible:false, agent:'probe' });
+  }, folder:() => path.join(destination, '.megulit-browser') });
   // the browsers first: they hold their profiles until they exit
   t.after(async () => { await browser.close(); fs.rmSync(root, { recursive:true, force:true, maxRetries:20, retryDelay:250 }); });
   const site = { id:'fixture', rules:'kun-next', archivePassword:'' };
@@ -193,8 +206,8 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
 
   assert.deepEqual((await all(source.list('/'))).map(r => [r.path, r.name, r.dir]), [['/0a1b2c3d', 'ペット探偵Y’s', true], ['/1b2c3d4e', '海之声', true]]);
   const resources = await all(source.list('/0a1b2c3d'));
-  assert.deepEqual(resources.map(r => [r.name, r.tags, r.kind]),
-    [["[PC-JP]ペット探偵Y's", [{ kind:'raw' }], 'resource'], ['【汉化】宠物侦探', [{ kind:'translated' }], 'resource']]);
+  assert.deepEqual(resources.map(r => [r.name, r.tags, r.dir]),
+    [["[PC-JP]ペット探偵Y's", [{ kind:'raw' }], true], ['【汉化】宠物侦探', [{ kind:'translated' }], true]], 'a resource is a folder: what its drive holds');
   for (const r of resources) assert.match(r.path, /^\/0a1b2c3d\/[0-9a-f]{8}$/, 'a resource is known by what it is, not where it sits');
   const again = await all(source.list('/0a1b2c3d'));
   assert.deepEqual(again.map(r => r.path), resources.map(r => r.path).reverse(), 'the site turned the list round; the keys went with the resources');
@@ -203,10 +216,30 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   fs.mkdirSync(destination, { recursive:true });
   const downloads = new Downloads(root, async () => source, () => {}, { extractOnly:true, follow:(capture, options) => browser.follow(capture, options) });
   downloads.setDestination(destination);
+  const finished = async id => {
+    for (let i = 0; i < 150 && !['done', 'error', 'unrecognized'].includes(downloads.jobs.find(j => j.id === id)?.status); i++) await new Promise(r => setTimeout(r, 100));
+    return downloads.state().jobs.find(j => j.id === id);
+  };
+
+  // a drive MeguLit reads (a Cloudreve share): the resource folder lists the drive's files, and a file downloads with no window
+  const raw = resources.find(r => r.name.startsWith('[PC-JP]'));
+  const held = await all(source.list(raw.path));
+  assert.deepEqual(held.map(r => [r.path, r.name, r.size, r.kind]),
+    [[raw.path + '/f0', 'game.zip', held[0].size, 'archive'], [raw.path + '/f1', 'tools readme.txt', 5, 'drive']]);
+  assert.ok(held[0].size > 0, 'the drive’s own file size');
+  const native = await finished(downloads.start('fixture', held[0].path).id);
+  assert.equal(native.status, 'done', JSON.stringify(native));
+  assert.ok(fs.existsSync(path.join(native.directory, 'Fixture', 'game.exe')), 'downloaded and extracted');
+  assert.deepEqual(windows, [], 'no window opened: the share’s file went straight into the download panel');
+  fs.rmSync(native.directory, { recursive:true, force:true });
+
+  // a drive MeguLit does not read: the folder holds the share page, which downloads through the window
+  const translated = resources.find(r => r.name === '【汉化】宠物侦探');
+  assert.deepEqual((await all(source.list(translated.path))).map(r => [r.path, r.name, r.kind]), [[translated.path + '/page', '127.0.0.1', 'page']]);
   // listed in one order, downloaded from a page in the other: still the resource the user picked
   const picked = again[0];
   assert.equal(picked.name, '【汉化】宠物侦探');
-  const job = downloads.start('fixture', picked.path);
+  const job = downloads.start('fixture', picked.path + '/page');
   // the user clicks 下载 on the drive page MeguLit opened for this resource
   for (let i = 0; i < 100 && !(await browser.window?.evaluate('location.pathname').catch(() => ''))?.startsWith('/pan/'); i++) await new Promise(r => setTimeout(r, 100));
   assert.equal(await browser.window.evaluate('location.pathname'), '/pan/s2', 'the picked resource’s drive link, opened in the MeguLit window');
@@ -219,8 +252,7 @@ test('按规则读站：作品列表、资源条目（站点写的名字和生�
   assert.equal(await browser.window.evaluate('document.title'), '第二个标题');
   assert.equal(await browser.window.evaluate('[...document.querySelectorAll("title")].map(t => t.textContent).join()'), '第二个标题', 'the page still answers');
   await browser.window.evaluate('document.getElementById("dl").click()');
-  for (let i = 0; i < 150 && !['done', 'error', 'unrecognized'].includes(downloads.jobs[0].status); i++) await new Promise(r => setTimeout(r, 100));
-  const done = downloads.state().jobs.find(j => j.id === job.id);
+  const done = await finished(job.id);
   assert.equal(done.status, 'done', JSON.stringify(done));
   assert.equal(done.name, 'game.zip');
   assert.ok(fs.existsSync(path.join(done.directory, 'Fixture', 'game.exe')), 'extracted into the download folder');
