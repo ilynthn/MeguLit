@@ -429,14 +429,18 @@ export function createManageView(env) {
 /* 设置 → 游戏库：选视图（接在游戏库设置后面、「更多」前面）。和胶囊里的 LED 开关写同一个键（megulit-library-view），两边一致。 */
 export function mountLibraryViewSetting(content, { locale, esc, enhance, current }) {
   const w = manageWords(locale);
-  const block = document.createElement('section');
-  block.className = 'sc-block';
-  block.dataset.block = 'library-view';
-  block.innerHTML = `<h3 class="sc-title">${esc(w.viewTitle)}</h3><label class="settings-row sc-tile"><span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span><small class="sc-sub">${esc(w.viewHelp)}</small></span><select data-library-view aria-label="${esc(w.viewSetting)}">${LIBRARY_VIEWS.map(view => `<option value="${view}"${view === current ? ' selected' : ''}>${esc(w.views[view])}</option>`).join('')}</select></label>`;
-  content.append(block);
-  enhance(block);
-  block.querySelector('[data-library-view]').addEventListener('change', event => {
+  /* 一格开关大小的选择，放进「库里显示什么」那组开关的空位（5 个开关 3 栏，第 6 格本来空着），页面不因此变长（settings-pages-apply.test.cjs 限 340px）。
+     没有 name：设置表单不存它，选了直接写 megulit-library-view。找不到那组时接在页面最后 */
+  const tile = document.createElement('label');
+  tile.className = 'settings-row sc-tile lm-view-tile';
+  tile.dataset.block = 'library-view';
+  tile.title = w.viewHelp;
+  tile.innerHTML = `<span class="setting-description"><span class="settings-label">${esc(w.viewSetting)}</span></span><select data-library-view aria-label="${esc(w.viewSetting)}">${LIBRARY_VIEWS.map(view => `<option value="${view}"${view === current ? ' selected' : ''}>${esc(w.views[view])}</option>`).join('')}</select>`;
+  const tiles = content.querySelector('form [name="libraryOnly"]')?.closest('.sc-tiles');
+  if (tiles) tiles.append(tile); else content.append(tile);
+  enhance(tile);
+  tile.querySelector('[data-library-view]').addEventListener('change', event => {
     try { localStorage.setItem(LIBRARY_VIEW_KEY, event.target.value); localStorage.setItem('megulit-library-wall', event.target.value === 'list' ? 'off' : 'on'); } catch {}
   });
-  return block;
+  return tile;
 }
