@@ -78,6 +78,7 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
       await until(()=>d.dataset.mode==='browse' && d.querySelector('.remote-entries li'),'browse after save');
       const source=d.querySelector('[data-source=drive]');
       r.source=[source?.getAttribute('aria-pressed'), source?.dataset.state, visible(d.querySelector('.rg-side'))];
+      r.folderRow=[...d.querySelectorAll('.remote-entries li')].map(li=>[li.dataset.kind,!!li.querySelector('.rg-dl')]);
       [...d.querySelectorAll('.remote-entries .remote-folder')].find(b=>b.textContent==='Games').click();
       await until(()=>d.querySelectorAll('.remote-entries li').length===3,'folder listing');
       r.crumbs=[...d.querySelectorAll('[data-path] .rg-crumb')].map(n=>[n.textContent,n.tagName,n.hasAttribute('aria-current')]);
@@ -129,6 +130,8 @@ test('storage browser: empty guide leads to the add form, breadcrumbs go back up
     assert.deepEqual(r.approvals,[false,true,false,true]);
     assert.deepEqual(r.source,['true','ok',true],'the saved connection is listed, selected and marked connected');
     assert.deepEqual(r.crumbs,[['Fixture NAS','BUTTON',false],['Games','SPAN',true]]);
+    // 2026-12-14 owner: shinnku's top folders (shinnku, galgame0) each had a 下载 button; a folder is opened, not downloaded
+    assert.deepEqual(r.folderRow,[['folder',false]]);
     assert.deepEqual(r.kinds,[['archive',true,true],['program',true,true],['file',true,false]]);
     assert.match(r.meta,/3(\.00)? GiB · 2026[/.]11[/.]30|11\/30\/2026/);
     assert.equal(r.folderOffer,true,'a folder with an .exe offers to download the whole folder');
