@@ -231,7 +231,7 @@ test('focusSentence clears previous search query so focused sentence is visible 
             await mountNovel(mount,{initialBookId:id,locale:'zh',esc:window.__esc,invoke:async()=>{},toast:()=>{},
               api:async action=>action==='novel_detail'?{book,chapters:[]}:{}});
           }else{
-            mount.innerHTML='<div class="game-detail-hero"><div class="detail-cover" style="width:140px;height:200px"></div></div>';
+            mount.innerHTML='<section class="dh"><div class="detail-cover" style="width:140px;height:200px"></div></section>';
           }
         }
         await window.__mountSentences(mount,{
@@ -243,7 +243,7 @@ test('focusSentence clears previous search query so focused sentence is visible 
         });
         const tile = mount.querySelector('[data-sp-'+kind+']');
         const destination = kind === 'book'
-          ? '[data-nv-detail-id="work"] .nv-detail-cover :is(img, .nv-spine)' : '.game-detail-hero .detail-cover';
+          ? '[data-nv-detail-id="work"] .nv-detail-cover :is(img, .nv-spine)' : '.dh .detail-cover';
         return new Promise(resolve => {
           let ghost, landed = false;
           const observer = new MutationObserver(records => {

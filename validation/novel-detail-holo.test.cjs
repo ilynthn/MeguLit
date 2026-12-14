@@ -117,7 +117,8 @@ test('书籍详情页：封面是跟随鼠标的镭射卡，评分不摆没收�
 
   const header = await browser.evaluate(`(() => {
     const read = document.querySelector('[data-nv-read]');
-    return { text: read.textContent, at: read.dataset.nvAt, after: getComputedStyle(read, '::after').content,
+    /* the shared head (detail-head.js) draws where you are as the quiet second half of the capsule */
+    return { text: read.textContent, at: read.dataset.nvAt, after: getComputedStyle(read.querySelector('.dh-at'), '::before').content,
       enhanced: Boolean(document.querySelector('.nv-category-edit .select-control .select-trigger')) };
   })()`);
   assert.deepEqual(header, { text: '继续阅读', at: '第 42 话', after: '"第 42 话"', enhanced: true }, '继续阅读标出读到第几话，分类用美化下拉');

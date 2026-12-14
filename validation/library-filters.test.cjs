@@ -192,7 +192,7 @@ test('详情页：作品资料还没取到时没有类型标签，资料更新�
   await until("!!document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]')", '游戏库列出这部作品');
   assert.equal(await edge.evaluate("document.querySelectorAll('#library-results .library-card-genres').length"), 0);
   await edge.evaluate("document.querySelector('#library-results [data-member-id=\"game-x\"] [data-game]').click();1");
-  await until("!!document.querySelector('.detail-title h1')", '详情页');
+  await until("!!document.querySelector('.dh .dh-name')", '详情页');
   assert.equal(await edge.evaluate("document.querySelectorAll('.detail-work-tags li').length"), 0, '资料没到时没有标签');
   arrived.resolve();
   await until("document.querySelectorAll('.detail-work-tags li').length>0", '资料到了以后标签出现');
