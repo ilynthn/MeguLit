@@ -55,7 +55,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）Steam 版：阅读层、翻译、记录带着 <CLT 4>…<CLT> 显示控制码（QQ 群友日志）；Spike Chunsoft 引擎层 source.stripCodes 剥掉 | — | t3/danganronpa-clt-tag-strip | 12-15 | 等 CI #2325 |
-| 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal 的作品、资源和站内搜索，下载在无地址栏的 MeguLit 窗口里由 MeguLit 接管进下载面板；规则读不了的站和聚合搜索「打开网页」也只开 MeguLit 窗口，不再跳系统浏览器；书架网页书源下一个 PR | — | t3/download-sites-inline-browser | 12-15 | 在做 |
+| 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal 的作品、资源和站内搜索，下载在无地址栏的 MeguLit 窗口里由 MeguLit 接管进下载面板；规则读不了的站和聚合搜索「打开网页」也只开 MeguLit 窗口，不再跳系统浏览器；书架网页书源下一个 PR | — | t3/download-sites-inline-browser | 12-15 | 等 CI #2328（书源下一个 PR） |
 | 魚魚棟 · Claude | CI 偶发：阅读页语音预热测试轮询 300 次就用页面，页面没就绪时报 __megulitLibraryHost is not defined；改为等页面自己的就绪信号或启动错误 | — | t3/fix-ci-flaky-speech-warmup-ready | 12-14 | 等 CI #2321 |
 | 魚魚棟 · Claude | 一个框搜所有：游戏库和书架主搜索框输入后本地在前、在线（SearchGal / 下载站 / 书源）接在同一结果区；书架去掉独立「搜索小说漫画」按钮和两个「?」；「外部网站 / NAS / 网盘」的聚合搜索页和添加/管理连接重做（不再叠弹窗） | — | t3/shelf-search-unify-online | 12-14 | PR #2315 待审 |
 | 魚魚棟 · Claude | 沙耶の唄（沙耶之歌）汉化版开内嵌与恢复日文后双语：零延迟翻译配不出汉化译文、汉化版无日文原文、恢复后读不到正文 | — | t3/fix-zero-latency-after-restore | 12-14 | 待审 #2295：两种状态零延迟配对+阅读层显示日文原文（汉化版经页面 OCR），撤销恢复复原；隐藏桌面两方向实测，本体前台与隐藏原文未实机验证 |
