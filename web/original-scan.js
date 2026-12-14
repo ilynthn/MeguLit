@@ -245,8 +245,11 @@ export function mountOriginalScanView(container,{locale='zh',actions={},compact=
   buttons.cancel.hidden=!v.canCancel;buttons.cancel.disabled=v.cancelPending;
   buttons.restore.hidden=!v.showRestore;buttons.restore.disabled=!v.canRestore;
   buttons.confirm.hidden=!v.showConfirm;buttons.confirm.disabled=!v.canConfirm;buttons.back.hidden=!v.showConfirm;
-  /* compact: only the counts of what the check found; the window says what they mean */
-  if(compact){section.hidden=!(v.progressVisible||v.showCounts);for(const selector of ['[data-os-sources]','[data-os-local]','[data-os-missing]','[data-os-blocked]'])node(selector).hidden=true;}
+  /* compact: only the counts of what the check found; the window says what they mean. A status read that failed leaves the
+     job waiting for refresh() (#2301 review): then its one retry button shows here (the window's status line says why) */
+  if(compact){const stuck=v.phase==='error'&&state.pendingJob===true;section.hidden=!(v.progressVisible||v.showCounts||stuck);
+   for(const selector of ['[data-os-sources]','[data-os-local]','[data-os-missing]','[data-os-blocked]'])node(selector).hidden=true;
+   node('.jr-folder-scan-actions').hidden=!stuck;if(stuck)for(const name of ['cancel','restore','back','confirm'])buttons[name].hidden=true;}
  }
  render({phase:'idle'});
  return {render,dispose(){disposed=true;section.remove();}};

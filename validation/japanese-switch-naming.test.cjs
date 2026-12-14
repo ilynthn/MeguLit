@@ -29,6 +29,6 @@ test('the Steam note only for Steam releases; no hard-coded site names; a releas
   assert.match(app, /if\(only&&keyNote\)keyNote\.hidden=!\(r\.appid\|\|r\.adapter==='language-switch'/);
   assert.doesNotMatch(app, /JP_SOURCE_SITE|lzacg\.cc/);
   /* 2026-12-14: a release the quick check knows nothing about is first checked folder-deep, then gets the card */
-  assert.match(app, /if\(r\.state==='none'&&r\.reason!=='NO_JAPANESE_TEXT'\)void checkFolder\(r,expected,status\);\s*else if\(\['translated-only','importable','none'\]\.includes\(r\.state\)\)offerJapanese\(r,expected,status\);/);
+  assert.match(app, /if\(\['none','translated-only','importable'\]\.includes\(r\.state\)&&r\.reason!=='NO_JAPANESE_TEXT'\)void checkFolder\(r,expected,status\);\s*else if\(\['translated-only','importable','none'\]\.includes\(r\.state\)\)offerJapanese\(r,expected,status\);/);
   assert.match(app, /const offerJapanese=\(r,expected,status\)=>import\('\.\/japanese-fetch\.js'\)/);
 });

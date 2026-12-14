@@ -40,7 +40,8 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        }});
        const jobService=require('./embedded-japanese-jobs.cjs'),knownRequest=request.action==='jp_restore_undo'?jobService.known(id,request.requestId):null;
        if(request.action==='jp_restore_undo'&&(require('./embedded-japanese.cjs').manifest(dir)||knownRequest&&!knownRequest.legacy&&knownRequest.operation==='undo'))return jobService.start(id,dir,{operation:'undo',requestId:String(request.requestId||''),onDone:()=>runtime?.reader?.refreshTextSource?.()});
-       const perform=async(report=()=>{})=>{
+       const requestDb=db;
+       const perform=async(report=()=>{},db=requestDb)=>{
        /* E525 Steam store languages (cached by the Chinese-build guide, fetched in the background when missing) */
        const steamApp=require('../core/game-language-switch.cjs')._internal.steamApp(dir),lsOptions=require('./japanese-restore-options.cjs').forExecutable(row.executable);if(steamApp){try{const net=require('./cn-version-guide.cjs').online(root,{appid:steamApp.appid});if(net.state==='done'&&typeof net.steamJapanese==='boolean')lsOptions.steamJapanese=net.steamJapanese;}catch{}}
        if(request.action==='jp_restore_steam'){if(!steamApp)throw Error('NOT_STEAM');const child=spawn('explorer.exe',['steam://nav/games/details/'+steamApp.appid],{windowsHide:true,detached:true,stdio:'ignore'});child.on('error',()=>{});child.unref();return {ok:true,appid:steamApp.appid};}
@@ -85,8 +86,13 @@ async function handle(db,root,request,runtime,{require,fs,path,spawn,importedExe
        return request.action==='jp_restore_apply'?withPatch(jr.apply(dir,lsOptions)):jr.restore(dir,lsOptions);
        };
        if(!['jp_restore_apply','jp_restore_undo','jp_import_apply'].includes(request.action))return perform();
-       return jobService.runLegacy(id,dir,{operation:request.action==='jp_restore_undo'?'undo':'restore',requestId:request.requestId,background:request.background===true&&!dataOnly},async report=>{
-        const result=await perform(report);if(request.action==='jp_restore_undo')runtime?.reader?.refreshTextSource?.();return result;
+       /* the request's database closes as soon as dispatch answers (bridge.cjs, E456); a write that goes on in the background
+          records the program and language on a connection of its own, closed when the job ends */
+       const background=request.background===true&&!dataOnly;
+       return jobService.runLegacy(id,dir,{operation:request.action==='jp_restore_undo'?'undo':'restore',requestId:request.requestId,background},async report=>{
+        const jobDb=background?require('./store.cjs').openStore(root):requestDb;
+        try{const result=await perform(report,jobDb);if(request.action==='jp_restore_undo')runtime?.reader?.refreshTextSource?.();return result;}
+        finally{if(jobDb!==requestDb)jobDb.close();}
        });}
       default:throw Error('UNKNOWN_ACTION');
     }

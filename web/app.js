@@ -2,7 +2,7 @@ import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps}
 import {openPlayReader} from './library-mode.js';
 import {MARK,stateKey,withOldNames} from './reader/storage-names.js';
 import './idle-gate.js';
-import {mountOriginalScan,originalScanWords,restoreEstimate} from './original-scan.js';
+import {mountOriginalScan,originalScanPresentation,originalScanWords,restoreEstimate} from './original-scan.js';
 import {mountOriginalExecutable,originalLabel} from './game-language.js';
 import {openDiscInstall,discImagePaths,bindDiscDrop} from './disc-install.js';
 import {fitLibraryGrid} from './library-grid-fit.js';
@@ -804,7 +804,10 @@ const uninstallerWords={
  d.addEventListener('click',event=>{if((scanFlow?.busy()||legacyBusy)&&event.target.closest?.('[data-jr-import-panel],[data-jr-auto-undo],[data-jr-auto-off]')){event.preventDefault();event.stopImmediatePropagation();}},true);
  d.addEventListener('close',()=>{void scanFlow?.dispose();if(detailChanged)Promise.resolve(only.onChanged?.()).catch(()=>fail(Error('ORIGINAL_SCAN_REFRESH_FAILED')));},{once:true});
  const autoLine=on=>{const line=body.querySelector('[data-jr-auto]');if(line)line.style.display=on?'':'none';};
- const writing=state=>{const status=body.querySelector('[data-jr-status]');if(!status||state.phase!=='applying')return;status.dataset.state='checking';status.textContent=state.operation==='undo'?osw.undoing:osw.applying;
+ const writing=state=>{const status=body.querySelector('[data-jr-status]');if(!status)return;
+  /* a status read that failed: this line says why instead of still saying 正在…, and the folder view below offers the retry */
+  if(state.phase==='error'&&state.pendingJob){status.dataset.state='none';status.textContent=originalScanPresentation(state,locale).status;return;}
+  if(state.phase!=='applying')return;status.dataset.state='checking';status.textContent=state.operation==='undo'?osw.undoing:osw.applying;
   applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;body.querySelector('[data-jp-fetch-card]')?.remove();autoLine(false);};
  scanFlow=mountOriginalScan(slot,{api,locale,compact:true,onState:state=>{refreshLocks();writing(state);},onRefreshError:code=>fail(Error(code)),onApplied:async()=>{await restoreChanged();model=await api('home');if(!d.open&&only)await only.onChanged?.();await show();refreshLocks();}});
 
@@ -826,8 +829,8 @@ const uninstallerWords={
    try{scanning=scanFlow.scan();preview=await scanning;}catch{preview=null;}finally{scanning=null;}
    if(preview===false)return;if(!(preview?.canRestore&&preview.local>0))checked.set(expected,preview);}
   if(!d.open||id!==expected)return;
-  if(preview?.canRestore&&preview.local>0){scanFound(preview,status);return;}
-  status.dataset.state='none';status.textContent=preview?.state==='read-only'?fw.readOnly(preview.japanese):t.st.none(r);offerJapanese(r,expected,status);};
+  if(preview?.canRestore&&preview.local>0){importBtn.hidden=true;scanFound(preview,status);return;}
+  status.dataset.state='none';status.textContent=preview?.state==='read-only'?fw.readOnly(preview.japanese):(t.st[r.state]||t.st.none)(r);offerJapanese(r,expected,status);};
  const scanFound=(preview,status)=>{status.dataset.state='restorable';scanReady=true;applyBtn.hidden=false;
   status.textContent=fw.found(preview.japanese)+fw.sep+(restoreEstimate(preview.sources.reduce((sum,f)=>sum+2*f.bytes,0),locale)||osw.quick);refreshLocks();};
  const show=async()=>{const expected=id;if(!d.open)return;scanReady=false;applyBtn.hidden=undoBtn.hidden=importBtn.hidden=steamBtn.hidden=true;const status=body.querySelector('[data-jr-status]');status.dataset.state='checking';status.textContent=t.check;
@@ -838,7 +841,9 @@ const uninstallerWords={
    const keyNote=d.querySelector('.tool-key-note');if(only&&keyNote)keyNote.hidden=!(r.appid||r.adapter==='language-switch'||r.state==='steam-guide'||r.state==='steam-language-pack');
    body.querySelector('[data-jp-fetch-card]')?.remove();
    if(r.state==='restorable')status.textContent+=fw.sep+(restoreEstimate(r.bytes,locale)||osw.quick);
-   if(r.state==='none'&&r.reason!=='NO_JAPANESE_TEXT')void checkFolder(r,expected,status);
+   /* translated-only and importable rest on the program's name alone (a _chs launcher) while the folder can still hold the
+      Japanese script (#2301 review): the folder is checked for them too */
+   if(['none','translated-only','importable'].includes(r.state)&&r.reason!=='NO_JAPANESE_TEXT')void checkFolder(r,expected,status);
    else if(['translated-only','importable','none'].includes(r.state))offerJapanese(r,expected,status);
    if(r.chinese){
     const c=r.chinese;

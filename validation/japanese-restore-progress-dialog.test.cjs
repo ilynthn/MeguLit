@@ -41,6 +41,8 @@ async function api(action,p={}){window.calls.push([action,{...p}]);
  if(action==='jp_restore_scan'){const j={jobId:'scan-'+Object.keys(window.jobs).length,requestId:p.requestId,operation:'scan',state:'running',cancellable:true,progress:{phase:'reading',file:'fixture/data.bin',bytes:4096},step:0};window.jobs[j.jobId]=j;return view(j);}
  if(action==='jp_restore_scan_cancel'){const j=window.jobs[p.jobId];j.state='cancelled';j.cancellable=false;return view(j);}
  if(action==='jp_restore_apply')return write(p,'restore');if(action==='jp_restore_undo')return write(p,'undo');
+ /* fx.failStatus: that many status reads of a restore fail in transport, as when the service connection drops once */
+ if(action==='jp_restore_scan_status'&&p.jobId&&window.jobs[p.jobId]?.operation!=='scan'&&window.fx.failStatus>0){window.fx.failStatus--;throw Error('BRIDGE_DISCONNECTED');}
  if(action==='jp_restore_scan_status'){let j=p.jobId?window.jobs[p.jobId]:p.requestId?Object.values(window.jobs).find(x=>x.requestId===p.requestId):Object.values(window.jobs).reverse().find(x=>x.operation!=='scan'&&x.state==='running');
   if(!j)return p.requestId?{state:'cancelled',retired:true,notStarted:true,requestId:p.requestId,operation:p.operation}:{state:'idle',active:false};advance(j);return view(j);}
  throw Error('FIXTURE_UNEXPECTED_'+action);}
@@ -135,6 +137,42 @@ test('restoring shows real progress and the time left, closing the window does n
   await page.evaluate(() => { window.fx.release = true; });
   await page.waitForFunction(() => window.notices.length > 0, null, { timeout: 15000 });
   assert.match((await page.evaluate(() => window.notices))[0], /已恢复 10 个文件/, 'the result arrives although the first window was closed');
+  assert.deepEqual(errors, []);
+});
+
+test('#2301 review: a status read that fails while restoring shows the error and one retry button, which picks the restore up again', async () => {
+  await open({ failStatus: 1, detect: { state: 'restorable', adapter: 'overlay-patch', files: 3, overlays: ['patch4.xp3'], backups: [], packs: [], cells: 0, bytes: 1536 * MB } });
+  await page.waitForFunction(() => /预计/.test(document.querySelector('dialog[open] [data-jr-status]')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  await page.locator('dialog[open] [data-jr-apply]').click();
+  const retry = page.locator('dialog[open] .jr-folder-scan [data-os-scan]');
+  await retry.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+  await shot('status-failed-zh');
+  assert.equal(await retry.isVisible(), true, 'a retry button is there after the failed read');
+  assert.equal(await retry.isEnabled(), true);
+  assert.match(await status(), /任务未完成/, 'the window says what went wrong instead of still saying the restore is going on');
+  await retry.click();
+  await page.waitForFunction(() => /\/ 10 个文件/.test(document.querySelector('dialog[open] [data-os-progress-text]')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  assert.match(await page.locator('dialog[open] [data-os-progress-text]').textContent(), /\/ 10 个文件/, 'the retry follows the same restore');
+  assert.equal(await retry.isVisible(), false, 'the retry button goes away once the read works');
+  assert.equal((await calls('jp_restore_apply')).length, 1, 'retrying reads the job again, it does not start a second restore');
+  await page.evaluate(() => { window.fx.release = true; });
+  await page.waitForFunction(() => window.notices.length > 0, null, { timeout: 15000 });
+  assert.match((await page.evaluate(() => window.notices))[0], /已恢复 10 个文件/);
+  assert.deepEqual(errors, []);
+});
+
+test('#2301 review: a release called translated-only from its _chs program name still has its folder checked, and a Japanese script found there is restored', async () => {
+  await open({ detect: { state: 'translated-only' }, absence: { absent: true, evidence: [] }, release: true,
+    scan: { state: 'restorable', adapter: 'utage-embedded', canRestore: true, scanToken: 'c'.repeat(64), coverage: { japaneseLines: 36, localTranslations: 35, missingTranslations: 1 }, sources: [{ path: 'StreamingAssets/book.bytes', bytes: 2 * MB, sha256: 'a'.repeat(64) }] } });
+  await page.waitForFunction(() => /找到了日文剧本/.test(document.querySelector('dialog[open] [data-jr-status]')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  assert.equal((await calls('jp_restore_scan')).length, 1, 'the folder is checked');
+  assert.match(await status(), /找到了日文剧本（36 句）/);
+  assert.equal(await visible('[data-jr-apply]'), true, 'one 恢复日文 button');
+  assert.equal(await page.locator('dialog[open] [data-jp-fetch-card]').count(), 0, 'no 换生肉 card for a folder that has the Japanese script');
+  await page.locator('dialog[open] [data-jr-apply]').click();
+  await page.waitForFunction(() => window.notices.length > 0, null, { timeout: 15000 });
+  const [apply] = await calls('jp_restore_apply');
+  assert.equal(apply.embedded, true); assert.equal(apply.scanToken, 'c'.repeat(64));
   assert.deepEqual(errors, []);
 });
 
