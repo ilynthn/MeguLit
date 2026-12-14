@@ -156,6 +156,11 @@ test('the game page offers the button only for a sure absence; the third-party n
       await renderGamePage({ main:document.querySelector('main'), locale, id:'g1', api, esc:s => String(s ?? ''), icon:() => '', cover:() => '', number:String, datetime:String, relativeTime:() => '', isCurrent:() => true,
         onBack:empty, onRemove:empty, onEdit:empty, onLaunch:empty, toast:empty });
       await until(() => calls.some(c => c[0] === 'jp_fetch_absence'), 'absence asked');
+      /* 12-14 (CI of #2297): the page loads japanese-fetch.js and its imports only after a sure absence, and on a busy runner that
+         took longer than the fixed 300 ms this used to wait, so a button that was on its way read as missing. A sure absence now waits
+         for the button itself; the other answers keep the pause, with the module already loaded so a wrong button would be in by then. */
+      if (absent === true) return until(() => document.querySelector('[data-jp-raw]'), 'raw button');
+      await import('/japanese-fetch.js');
       await new Promise(res => setTimeout(res, 300));
       return document.querySelector('[data-jp-raw]');
     };
