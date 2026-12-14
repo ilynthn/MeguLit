@@ -141,7 +141,21 @@
  // Values restored by code do not fire input events: refresh on every value assignment and when sliders are added,
  // so a freshly opened menu never shows the 50% default fill for a moment. The interval stays as a fallback.
  {const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');if(desc?.set&&!HTMLInputElement.prototype.__mgFillPatched){Object.defineProperty(HTMLInputElement.prototype,'value',{...desc,set(v){desc.set.call(this,v);if(this.type==='range')fill(this);}});HTMLInputElement.prototype.__mgFillPatched=true;}}
- new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches?.('input[type=range]'))fill(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])fill(i);}}).observe(document.documentElement,{childList:true,subtree:true});
+ /* 2026-12-14 (owner: 「滑条精准到小数点后两位就可以了」; the bubble over 背景模糊 read 25.9649122807018): no reader slider moves
+    finer than 0.01. One made with step any (or a finer step) gets step 0.01 here as it enters the page or changes, so its value, its
+    bubble, its own number and what is saved carry two decimals at most. The arrow keys keep the step any moved it by: 1% of the
+    range (Page Up / Page Down 10%). */
+ const FINEST=.01;
+ function snapStep(input){if(input.type!=='range')return;const s=(input.getAttribute('step')||'').trim(),n=Number(s);
+  if(!/^any$/i.test(s)&&!(Number.isFinite(n)&&n>0&&n<FINEST))return;input.dataset.mgFine='';input.step=String(FINEST);}
+ const snapAll=n=>{if(n.matches?.('input[type=range]'))snapStep(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])snapStep(i);};
+ snapAll(document.documentElement);
+ document.addEventListener('keydown',e=>{const i=e.target,k=e.key;if(i?.type!=='range'||!i.matches('[data-mg-fine]')||i.disabled||!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down))$/.test(k))return;
+  e.preventDefault();const min=Number(i.min||0),max=i.max===''?100:Number(i.max),unit=Math.max(FINEST,Math.round(max-min)/100)*(k.startsWith('Page')?10:1),dir=/Right|Up/.test(k)?1:-1;
+  const v=Math.min(max,Math.max(min,Number(i.value)+dir*unit));if(String(v)===i.value)return;i.value=String(Math.round(v*100)/100);
+  i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));},true);
+ new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'){snapStep(r.target);continue;}for(const n of r.addedNodes)if(n.nodeType===1){snapAll(n);if(n.matches?.('input[type=range]'))fill(n);for(const i of n.querySelectorAll?.('input[type=range]')||[])fill(i);}}})
+  .observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['step','type']});
  (window.__megulitReaderIntervals?.set||setInterval)(()=>{for(const r of document.querySelectorAll('input[type=range]'))fill(r);},400);
  // While dragging, a small bubble follows the thumb with the live value.
  /* 2026-12-06 (QQ, 1.4.35, Alt+T 校准: dragging 文字换行宽度 showed its number on the 文本框上边距 row): the bubble stands above the
@@ -149,7 +163,7 @@
     value (output.megulit-slider-value, every Alt+T slider) shows it there only; a slider without one keeps the bubble. */
  const bubble=document.createElement('div');bubble.className='mg-bubble';let dragging=null;
  const ownValue=input=>!!input.closest('label')?.querySelector('output.megulit-slider-value');
- function format(input){const v=Number(input.value),step=Number(input.step)||1;return step<1?v.toFixed(Math.min(2,String(step).split('.')[1]?.length||2)):String(v);}
+ function format(input){return String(Math.round(Number(input.value)*100)/100);}
  function place(input){const host=input.closest('dialog[open]')||document.body;if(host&&bubble.parentNode!==host)host.appendChild(bubble);const r=input.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),pct=max>min?(Number(input.value)-min)/(max-min):0,thumb=6;bubble.style.left=(r.left+thumb/2+pct*(r.width-thumb))+'px';bubble.style.top=(r.top+r.height/2-12)+'px';bubble.textContent=format(input);}
  document.addEventListener('pointerdown',e=>{if(e.target?.type!=='range'||e.target.disabled||ownValue(e.target))return;dragging=e.target;requestAnimationFrame(()=>{place(dragging);bubble.classList.add('mg-on');});},true);
  document.addEventListener('input',e=>{if(e.target===dragging)requestAnimationFrame(()=>dragging&&place(dragging));},true);
