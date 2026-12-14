@@ -45,7 +45,7 @@ const W = {
     dynamicDefault: '我的筛选', removeDynamic: name => `删除动态收藏夹「${name}」`, dynamic: '动态收藏夹',
     volumes: count => `${count} 卷`, newFolder: '新建收藏夹', folderName: '收藏夹名称', folderDefault: '新收藏夹', openFolder: name => `在右边看「${name}」`, folderMenu: name => `「${name}」的操作`,
     rename: '重命名', deleteFolder: '删除收藏夹', deleteAsk: name => `删除「${name}」？里面的游戏和书不会删`, dropHint: '把游戏或书拖到这里',
-    added: name => `已加入「${name}」`, already: name => `已经在「${name}」里了`, removed: name => `已移出「${name}」`, deleted: name => `已删除收藏夹「${name}」`, failed: '没能保存，再试一次', find: name => `输入${name}…`, none: '没有可选的',
+    added: name => `已加入「${name}」`, already: name => `已经在「${name}」里了`, removed: name => `已移出「${name}」`, deleted: name => `已删除收藏夹「${name}」`, failed: '没能保存，再试一次', picked: count => `已选 ${count} 项`, selection: '选中的作品', addToFolder: '加入收藏夹…', removeFrom: name => `从「${name}」移出`, hide: '隐藏', clearPicked: '取消选择', pickFolder: '加入哪个收藏夹', newFolderWith: '新建收藏夹放进去', details: '查看详情', open: '打开', addedMany: (count, name) => `已把 ${count} 项加入「${name}」`, removedMany: (count, name) => `已把 ${count} 项移出「${name}」`, find: name => `输入${name}…`, none: '没有可选的',
     groupNames: { kind: '分类', play: '游玩状态', time: '阅读时长', installed: '安装', source: '来源', adapt: 'MeguLit 支持', chinese: '语言与汉化', length: '作品长度', year: '年代', tags: '类型与题材', brand: '品牌 / 社团', engine: '引擎' }
   },
   en: {
@@ -65,7 +65,7 @@ const W = {
     dynamicDefault: 'My filter', removeDynamic: name => `Delete smart folder ${name}`, dynamic: 'Smart folder',
     volumes: count => count === 1 ? '1 volume' : `${count} volumes`, newFolder: 'New folder', folderName: 'Folder name', folderDefault: 'New folder', openFolder: name => `Show ${name}`, folderMenu: name => `Options for ${name}`,
     rename: 'Rename', deleteFolder: 'Delete folder', deleteAsk: name => `Delete ${name}? The games and books in it stay in your library`, dropHint: 'Drag games or books here',
-    added: name => `Added to ${name}`, already: name => `Already in ${name}`, removed: name => `Removed from ${name}`, deleted: name => `Deleted the folder ${name}`, failed: 'Could not save. Try again', find: name => `Type a ${name.toLowerCase()}…`, none: 'Nothing to pick',
+    added: name => `Added to ${name}`, already: name => `Already in ${name}`, removed: name => `Removed from ${name}`, deleted: name => `Deleted the folder ${name}`, failed: 'Could not save. Try again', picked: count => `${count} selected`, selection: 'Selected items', addToFolder: 'Add to folder…', removeFrom: name => `Remove from ${name}`, hide: 'Hide', clearPicked: 'Clear selection', pickFolder: 'Add to which folder', newFolderWith: 'New folder with these', details: 'Details', open: 'Open', addedMany: (count, name) => `Added ${count} items to ${name}`, removedMany: (count, name) => `Removed ${count} items from ${name}`, find: name => `Type a ${name.toLowerCase()}…`, none: 'Nothing to pick',
     groupNames: { kind: 'Type', play: 'Play state', time: 'Reading time', installed: 'Installed', source: 'Source', adapt: 'MeguLit support', chinese: 'Language', length: 'Length', year: 'Release', tags: 'Genres and themes', brand: 'Brand', engine: 'Engine' }
   },
   ja: {
@@ -85,7 +85,7 @@ const W = {
     dynamicDefault: 'マイフィルター', removeDynamic: name => `スマートフォルダ「${name}」を削除`, dynamic: 'スマートフォルダ',
     volumes: count => `${count} 巻`, newFolder: '新しいフォルダ', folderName: 'フォルダ名', folderDefault: '新しいフォルダ', openFolder: name => `「${name}」を右に表示`, folderMenu: name => `「${name}」の操作`,
     rename: '名前を変更', deleteFolder: 'フォルダを削除', deleteAsk: name => `「${name}」を削除しますか？中のゲームや本は消えません`, dropHint: 'ゲームや本をここにドラッグ',
-    added: name => `「${name}」に追加しました`, already: name => `もう「${name}」に入っています`, removed: name => `「${name}」から外しました`, deleted: name => `フォルダ「${name}」を削除しました`, failed: '保存できませんでした。もう一度お試しください', find: name => `${name}を入力…`, none: '選べる項目がありません',
+    added: name => `「${name}」に追加しました`, already: name => `もう「${name}」に入っています`, removed: name => `「${name}」から外しました`, deleted: name => `フォルダ「${name}」を削除しました`, failed: '保存できませんでした。もう一度お試しください', picked: count => `${count} 件を選択中`, selection: '選択した作品', addToFolder: 'フォルダに追加…', removeFrom: name => `「${name}」から外す`, hide: '非表示', clearPicked: '選択を解除', pickFolder: 'どのフォルダに追加しますか', newFolderWith: '新しいフォルダに入れる', details: '詳細を見る', open: '開く', addedMany: (count, name) => `${count} 件を「${name}」に追加しました`, removedMany: (count, name) => `${count} 件を「${name}」から外しました`, find: name => `${name}を入力…`, none: '選べる項目がありません',
     groupNames: { kind: '種類', play: 'プレイ状況', time: '読書時間', installed: 'インストール', source: '入手元', adapt: 'MeguLit 対応', chinese: '言語と中国語版', length: '作品の長さ', year: '年代', tags: 'ジャンルと題材', brand: 'ブランド', engine: 'エンジン' }
   }
 };
@@ -139,7 +139,7 @@ const ICON = {
   chevron: 'M8 10l4 4 4-4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', plus: 'M12 5v14M5 12h14', down: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z', rows: 'M4.5 6.5h15M4.5 12h15M4.5 17.5h15', close: 'M7 7l10 10M17 7L7 17',
   home: 'M4 11.5L12 5l8 6.5M6.5 10v9h11v-9', search: 'M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l4.5 4.5', side: 'M4.5 5.5h15v13h-15zM9.5 5.5v13', check: 'M6 12.5l4 4 8-9', spark: 'M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z',
-  folder: 'M4.5 7.5v10.5h15V9.5h-7.6l-2-2z', more: 'M5.5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M16.5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0'
+  folder: 'M4.5 7.5v10.5h15V9.5h-7.6l-2-2z', eyeOff: 'M4 4l16 16M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.7 9.7 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.6M6.4 6.4A13 13 0 0 0 2.5 12c1 2.5 4.5 7 9.5 7 1.6 0 3.1-.4 4.4-1.1', more: 'M5.5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M16.5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0'
 };
 
 /* 封面是 data: 地址，不进 HTML：等它滚进视口附近再设 src（懒加载），上百部时首屏只解码看得见的那些。 */
@@ -157,7 +157,7 @@ function lazyCovers(root, scroller, coverOf) {
    onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults */
 export function createManageView(env) {
   /* opened：主区只看一个收藏夹或一摞书（{ kind: 'folder' | 'stack', id }）；editing：左栏正在新建 / 改名 / 确认删除的收藏夹 */
-  let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null;
+  let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false, opened = null, editing = null, picked = new Set(), pickFrom = null;
   const finds = {};
   let savingDynamic = false;
   const cleanup = () => {
@@ -290,12 +290,12 @@ export function createManageView(env) {
       }
       if (entry.type === 'book') {
         const book = entry.game;
-        return `<button type="button" class="lm-row is-book" ${opener(book)}><span class="lm-thumb">${picture(book)}</span><span class="lm-row-title"><b>${esc(book.title)}</b><small>${esc(book.author)}</small></span>`
+        return `<button type="button" class="lm-row is-book" ${opener(book)} draggable="true" data-drag="${esc(itemKey(book))}"><span class="lm-thumb">${picture(book)}</span><span class="lm-row-title"><b>${esc(book.title)}</b><small>${esc(book.author)}</small></span>`
           + `<span class="lm-col lm-col-adapt"><i class="lm-dot is-book"></i>${esc(kindName(book.kind))} · ${esc(bookState(book))}</span><span class="lm-col lm-num">${book.lastPlayedAt ? esc(env.relativeTime(book.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">—</span><span class="lm-col lm-num">—</span><span class="lm-col lm-num">—</span></button>`;
       }
       const isSeries = entry.type === 'series', game = isSeries ? (entry.games.find(one => one.cover) || entry.games[0]) : entry.game, adapt = isSeries ? null : adaptOf(game);
       const open = isSeries ? `data-open-series="${esc(entry.series.id)}"` : `data-open-game="${esc(game.id)}"`;
-      return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}><span class="lm-thumb"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : (game.engine || ''))}</small></span>`
+      return `<button type="button" class="lm-row${!isSeries && !game.available ? ' is-missing' : ''}" ${open}${isSeries ? '' : ` draggable="true" data-drag="${esc(itemKey(game))}"`}><span class="lm-thumb"><img data-cover="${esc(game.id)}" alt="" decoding="async"></span><span class="lm-row-title"><b>${esc(entry.title)}</b><small>${esc(isSeries ? (entry.versions ? w.versions(entry.games.length) : w.series(entry.works || entry.games.length)) : (game.engine || ''))}</small></span>`
         + `<span class="lm-col lm-col-adapt">${adapt ? `<i class="lm-dot is-${tone(adapt.kind)}"></i>${esc(game.available ? adapt.label : w.missing)}` : ''}</span><span class="lm-col lm-num">${entry.lastPlayedAt ? esc(env.relativeTime(entry.lastPlayedAt)) : '—'}</span><span class="lm-col lm-num">${esc(env.duration(entry.readingSeconds))}</span><span class="lm-col lm-num">${esc(env.number(entry.characters || 0))}</span><span class="lm-col lm-num">${esc(env.number(entry.learnedWords || 0))}</span></button>`;
     };
     const head = `<div class="lm-row lm-row-labels" aria-hidden="true"><span></span><span class="lm-row-title">${esc(w.title)}</span><span class="lm-col lm-col-adapt">${esc(w.adapt)}</span><span class="lm-col lm-num">${esc(w.last)}</span><span class="lm-col lm-num">${esc(w.read)}</span><span class="lm-col lm-num">${esc(w.chars)}</span><span class="lm-col lm-num">${esc(w.words)}</span></div>`;
@@ -328,6 +328,7 @@ export function createManageView(env) {
     const mainEl = host.querySelector('.lm-main'), sideEl = host.querySelector('.lm-list'), shelfEl = host.querySelector('.lm-shelf-row');
     if (sideEl) stop.push(lazyCovers(host.querySelector('.lm-side'), sideEl, id => covers.get(id)));
     stop.push(lazyCovers(mainEl, mainEl, id => covers.get(id)));
+    markPicked(host);
     if (isDetail()) {
       const box = mainEl.querySelector('.lm-detail');
       box.dataset.type = current.type; box.dataset.id = current.id;
@@ -421,6 +422,12 @@ export function createManageView(env) {
       const target = event.target.closest('button');
       if (!target || !host.contains(target)) return;
       const data = target.dataset;
+      if (data.drag && (event.ctrlKey || event.metaKey || event.shiftKey)) { event.preventDefault(); pick(host, target, event.shiftKey); return; }
+      if (data.drag && picked.size) { picked.clear(); markPicked(host); }
+      if ('pickedAdd' in data) { chooseFolder(host, [...picked], { anchor: target }); return; }
+      if ('pickedRemove' in data) { removeFromFolder(host, opened.id, [...picked]); return; }
+      if ('pickedHide' in data) { hideGames([...picked]); return; }
+      if ('pickedClear' in data) { picked.clear(); markPicked(host); return; }
       if (data.openGame) { openGame(host, data.openGame); return; }
       if (data.openBook) { openBook(host, data.openBook); return; }
       if (data.openSeries) { remember(); env.onOpenSeries(data.openSeries); return; }
@@ -469,8 +476,9 @@ export function createManageView(env) {
       if (!name) return;
       const words = manageWords(env.locale()), form = event.target.dataset.folderForm;
       if (form) {
-        const done = form === 'new' ? env.collectionCall('library_collection_create', { name, items: [] }) : env.collectionCall('library_collection_rename', { id: editing.id, name });
-        done.then(() => { editing = null; render(host); }, () => env.toast?.(words.failed));
+        const done = form === 'new' ? env.collectionCall('library_collection_create', { name, items: editing?.items || [] }) : env.collectionCall('library_collection_rename', { id: editing.id, name });
+        const items = editing?.items || [];
+        done.then(() => { editing = null; if (items.length) { picked.clear(); env.toast?.(words.addedMany(items.length, name)); } render(host); }, () => env.toast?.(words.failed));
         return;
       }
       /* 先记下提交时的条件。导入快照发出以后再写本机，新增项会落在快照外，等迁入完成就消失。 */
@@ -507,6 +515,12 @@ export function createManageView(env) {
     }, { signal });
     host.addEventListener('keydown', event => {
       if (event.key === 'Escape' && editing) { event.stopPropagation(); editing = null; render(host); return; }
+      const typing = event.target.matches?.('input, select, textarea');
+      if (!typing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && event.target.closest?.('.lm-main') && !host.querySelector('.lm-detail')) {
+        event.preventDefault(); host.querySelectorAll('.lm-main [data-drag]').forEach(node => picked.add(node.dataset.drag)); markPicked(host); return;
+      }
+      if (event.key === 'Escape' && picked.size && !overlay) { event.stopPropagation(); picked.clear(); markPicked(host); return; }
+      if (!typing && picked.size && (event.key === 'Delete' || event.key === 'Backspace') && openManual() && event.target.closest?.('.lm-main')) { event.preventDefault(); removeFromFolder(host, opened.id, [...picked]); return; }
       const inFolder = event.target.closest?.('.lm-group[data-droppable] .lm-item');
       if (inFolder && (event.key === 'Delete' || event.key === 'Backspace')) {
         event.preventDefault();
@@ -546,7 +560,8 @@ export function createManageView(env) {
     host.addEventListener('dragstart', event => {
       const from = event.target.closest?.('[data-drag]');
       if (!from || !env.collectionCall) return;
-      event.dataTransfer.setData(DRAG, from.dataset.drag); event.dataTransfer.effectAllowed = 'copy';
+      const keys = picked.has(from.dataset.drag) && picked.size > 1 ? [...picked] : [from.dataset.drag];
+      event.dataTransfer.setData(DRAG, keys.join('\n')); event.dataTransfer.effectAllowed = 'copy';
       host.classList.add('lm-dragging');
     }, { signal });
     host.addEventListener('dragend', () => { host.classList.remove('lm-dragging'); clearDrop(); }, { signal });
@@ -561,7 +576,15 @@ export function createManageView(env) {
       const to = dropTarget(event), key = event.dataTransfer.getData(DRAG);
       if (!to || !key) return;
       event.preventDefault(); clearDrop(); host.classList.remove('lm-dragging');
-      addToFolder(host, to.dataset.folder, [key]);
+      addToFolder(host, to.dataset.folder, key.split('\n'));
+    }, { signal });
+    host.addEventListener('contextmenu', event => {
+      const from = event.target.closest?.('[data-drag]');
+      if (!from || !host.contains(from)) return;
+      event.preventDefault();
+      const key = from.dataset.drag, at = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null;
+      if (!picked.has(key) && picked.size) { picked.clear(); markPicked(host); }
+      itemMenu(host, picked.size > 1 ? [...picked] : [key], at ? { at } : { anchor: from });
     }, { signal });
     /* 拖左栏右边：只落在栏线上（2–5 栏），松手存下 */
     const handle = host.querySelector('.lm-resize');
@@ -604,7 +627,87 @@ export function createManageView(env) {
   function addToFolder(host, id, keys) {
     const words = manageWords(env.locale()), name = folderName(id);
     return env.collectionCall('library_collection_add', { id, items: keys })
-      .then(result => { env.toast?.(result?.added ? words.added(name) : words.already(name)); render(host); }, () => env.toast?.(words.failed));
+      .then(result => { env.toast?.(!result?.added ? words.already(name) : keys.length > 1 ? words.addedMany(result.added, name) : words.added(name)); picked.clear(); render(host); }, () => env.toast?.(words.failed));
+  }
+  /* 选择：Ctrl/⌘ 点加减一项；Shift 点从上次点的那项连到这项（同一块里，按看到的顺序） */
+  function pick(host, target, range) {
+    const key = target.dataset.drag, area = target.closest('.lm-main, .lm-list');
+    const keys = area ? [...area.querySelectorAll('[data-drag]')].map(node => node.dataset.drag) : [key];
+    const from = range && pickFrom ? keys.indexOf(pickFrom) : -1;
+    if (from >= 0) { const to = keys.indexOf(key); keys.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(one => picked.add(one)); }
+    else if (picked.has(key)) picked.delete(key);
+    else picked.add(key);
+    if (from < 0) pickFrom = key;
+    markPicked(host);
+  }
+  /* 选中的作品标出来，主区底下浮一条操作栏（加入收藏夹 / 移出 / 隐藏 / 取消）；看不见的不再算选中 */
+  function markPicked(host) {
+    const shown = new Set([...host.querySelectorAll('[data-drag]')].map(node => node.dataset.drag));
+    for (const key of picked) if (!shown.has(key)) picked.delete(key);
+    host.querySelectorAll('[data-drag]').forEach(node => node.classList.toggle('is-picked', picked.has(node.dataset.drag)));
+    const main = host.querySelector('.lm-main');
+    let bar = host.querySelector('.lm-picked-bar');
+    if (!picked.size || !main || host.querySelector('.lm-detail')) { bar?.remove(); return; }
+    const w = manageWords(env.locale()), esc = env.esc, folder = openManual();
+    if (!bar) { bar = document.createElement('div'); bar.className = 'lm-picked-bar'; bar.setAttribute('role', 'toolbar'); bar.innerHTML = '<span class="lm-picked-count" role="status"></span><span class="lm-picked-tools"></span>'; main.append(bar); }
+    bar.setAttribute('aria-label', w.selection);
+    bar.querySelector('.lm-picked-count').textContent = w.picked(picked.size);
+    const games = [...picked].every(key => key.startsWith('game:'));
+    bar.querySelector('.lm-picked-tools').innerHTML = (env.collectionCall ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-add aria-haspopup="menu">${svg(ICON.folder, 16)}<span>${esc(w.addToFolder)}</span></button>` : '')
+      + (folder ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-remove>${esc(w.removeFrom(folder.name))}</button>` : '')
+      + (games && env.hideGames ? `<button type="button" class="mg-btn lm-picked-btn" data-picked-hide>${esc(w.hide)}</button>` : '')
+      + `<button type="button" class="lm-icon mg-btn-icon" data-picked-clear aria-label="${esc(w.clearPicked)}" title="${esc(w.clearPicked)}">${svg(ICON.close)}</button>`;
+  }
+  /* 右边打开的是手动收藏夹时返回它（能移出） */
+  function openManual() {
+    if (opened?.kind !== 'folder') return null;
+    const folder = env.libraryCollections?.()?.collections.find(one => one.id === opened.id);
+    return folder && !folder.dynamic ? folder : null;
+  }
+  function removeFromFolder(host, id, keys) {
+    const words = manageWords(env.locale()), name = folderName(id);
+    env.collectionCall('library_collection_remove', { id, items: keys })
+      .then(() => { env.toast?.(keys.length > 1 ? words.removedMany(keys.length, name) : words.removed(name)); picked.clear(); render(host); }, () => env.toast?.(words.failed));
+  }
+  function hideGames(keys) {
+    picked.clear();
+    env.hideGames(keys.filter(key => key.startsWith('game:')).map(key => key.slice(5)));
+  }
+  /* 加入哪个收藏夹：列出手动收藏夹，最后是「新建收藏夹放进去」 */
+  function chooseFolder(host, keys, place) {
+    const words = manageWords(env.locale()), table = env.libraryCollections?.()?.collections || [];
+    const manual = table.filter(one => !one.dynamic);
+    openLibraryMenu({ ...place, drop: !!place.anchor, label: words.pickFolder, esc: env.esc, icon: key => key ? svg(ICON[key]) : '',
+      items: [...manual.map(one => ({ id: one.id, label: one.name, icon: 'folder' })), ...(manual.length ? ['sep'] : []), { id: '', label: words.newFolderWith, icon: 'plus' }],
+      onPick: id => {
+        if (id) { addToFolder(host, id, keys); return; }
+        editing = { mode: 'new', items: keys }; render(host); host.querySelector('.lm-folder-form input')?.select();
+      } });
+  }
+  /* 右键菜单：一项时是这部作品能做的事，多项时是整批能做的事 */
+  function itemMenu(host, keys, place) {
+    const words = manageWords(env.locale()), one = keys.length === 1 ? keys[0] : null;
+    const id = one?.replace(/^(game|book):/, ''), book = one?.startsWith('book:'), game = one?.startsWith('game:');
+    const actions = game ? env.gameActions?.(id) || {} : {}, folder = openManual();
+    const runs = new Map(), entry = (key, label, icon, run, danger = false) => { runs.set(key, run); return { id: key, label, icon, danger }; };
+    const head = one ? [
+      ...(actions.start ? [entry('start', actions.start.label, 'play', actions.start.run)] : []),
+      entry('open', book ? words.open : words.details, book ? 'learning' : 'game', () => book ? openBook(host, id) : openGame(host, id)),
+      ...(actions.edit ? [entry('edit', actions.edit.label, 'edit', actions.edit.run)] : [])
+    ] : [];
+    const games = keys.every(key => key.startsWith('game:'));
+    const sort = [
+      ...(env.collectionCall ? [entry('folder', words.addToFolder, 'folder', () => chooseFolder(host, keys, place))] : []),
+      ...(games && env.addToSeries ? [entry('series', env.seriesLabel(), 'layers', () => env.addToSeries(keys.map(key => key.slice(5))))] : []),
+      ...(folder ? [entry('remove', words.removeFrom(folder.name), 'close', () => removeFromFolder(host, folder.id, keys))] : [])
+    ];
+    const tail = [
+      ...(games && env.hideGames ? [entry('hide', words.hide, 'eyeOff', () => hideGames(keys))] : []),
+      ...(actions.remove ? [entry('delete', actions.remove.label, 'trash', actions.remove.run, true)] : []),
+      ...(one ? [] : [entry('clear', words.clearPicked, 'close', () => { picked.clear(); markPicked(host); })])
+    ];
+    const items = [head, sort, tail].filter(list => list.length).flatMap((list, index) => index ? ['sep', ...list] : list);
+    openLibraryMenu({ ...place, label: one ? '' : words.picked(keys.length), esc: env.esc, icon: key => ICON[key] ? svg(ICON[key]) : key ? env.icon(key) : '', items, onPick: key => runs.get(key)?.() });
   }
   function deleteFolder(host, id) {
     const words = manageWords(env.locale()), name = folderName(id);

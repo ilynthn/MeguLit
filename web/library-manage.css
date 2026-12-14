@@ -323,3 +323,17 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
 /* 一摞书：最上面一本没有封面时用书架的布面封面，和单本书一样 */
 .lm-stack > .lm-spine { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 @media (prefers-reduced-motion: reduce) { .lm-group-tool { transition: none; } }
+/* 多选：Ctrl/⌘ 点、Shift 连选、Ctrl+A。选中的封面里画一圈金边（卡片会裁掉外描边）、右上角一个金色勾；行和左栏条目铺一层金色 */
+.lm-card-hit.is-picked .lm-cover::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--lm-gold), inset 0 0 0 5px rgb(0 0 0 / .35); background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2712%27 cy=%2712%27 r=%2712%27 fill=%27%23d6a434%27/%3E%3Cpath d=%27M7 12.5l3.5 3.5 6.5-7%27 fill=%27none%27 stroke=%27%23191315%27 stroke-width=%272.4%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") top 8px right 8px / 24px 24px no-repeat; }
+.lm-row.is-picked, .lm-item.is-picked { background: color-mix(in srgb, var(--lm-gold) 16%, transparent); box-shadow: inset 2px 0 0 var(--lm-gold); }
+/* 选中时主区底下的操作栏：毛玻璃胶囊，贴着主区底边 */
+.lm-picked-bar { position: sticky; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 24px auto 0; padding: 8px 8px 8px 20px;
+  border-radius: 999px; background: linear-gradient(160deg, color-mix(in srgb, var(--mgc-plate-hi, #2a2023) 86%, transparent), color-mix(in srgb, var(--mgc-plate, #191315) 92%, transparent));
+  -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / .7), inset 0 0 0 1px color-mix(in srgb, var(--lm-gold) 32%, transparent); animation: lm-menu-in 160ms var(--lm-ease); }
+.lm-picked-count { margin-right: 8px; color: var(--lm-gold); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lm-picked-tools { display: flex; align-items: center; gap: 8px; }
+.lm-picked-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; white-space: nowrap; }
+.lm-picked-btn .icon { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .lm-picked-bar { animation: none; } }
