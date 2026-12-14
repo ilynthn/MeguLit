@@ -211,21 +211,20 @@ test('detail hero layout, launch motion and memories scrollbar styles',async()=>
     }
    }
   }
-  /* 2026-12-14 owner screenshot (沙耶の唄 page, 1920 wide): the tutorial's 「?」 that web/tutorial-help.js puts after 启动游戏 took a
-     grid column, so 换成日文 was stretched across the row and the 日文区域启动 switch fell to the second row under the 「?」 tooltip */
+  /* 2026-12-14 owner (沙耶の唄 page): the tutorial's 「?」 does not belong in the action row (太丑了 很奇怪); the game page's tour
+     still offers itself on the first visit and the topic is in 教程. The real web/tutorial-help.js decorates the page as the app does. */
+  await page.evaluate(async()=>{const m=await import('https://detail.invalid/tutorial-help.js');m.bindHelp({locale:'zh',route:()=>({route:'game'})});window.__decorateHelp=m.decorate;return 1;});
   for(const width of [1920,1360,1101]){
    await page.c.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);const q=document.createElement('button');q.type='button';q.className='tut-help';main.querySelector('.detail-launch').after(q);},hero('zh','沙耶の唄'));
+   await page.evaluate(html=>{const main=document.querySelector('main');main.innerHTML=html;decoratePrimaryButtons(main);window.__decorateHelp(document);},hero('zh','沙耶の唄'));
    await page.evaluate(()=>document.fonts.ready.then(()=>true));
    const row=await page.evaluate(()=>{
     const r=s=>document.querySelector(s).getBoundingClientRect().toJSON(),mid=b=>(b.top+b.bottom)/2;
-    const launch=r('.detail-launch'),help=r('.detail-actions>.tut-help'),jp=r('[data-jp-restore]'),toggle=r('.detail-locale'),caption=r('.detail-locale-help');
-    return {helpW:help.width,helpH:help.height,launch:mid(launch),help:mid(help),toggle:mid(toggle),toggleBottom:toggle.bottom,toggleLeft:toggle.left,jpWidth:jp.width,jpRight:jp.right,captionTop:caption.top};
+    const launch=r('.detail-launch'),jp=r('[data-jp-restore]'),toggle=r('.detail-locale'),caption=r('.detail-locale-help');
+    return {help:document.querySelectorAll('main .tut-help').length,launch:mid(launch),toggle:mid(toggle),toggleBottom:toggle.bottom,toggleLeft:toggle.left,jpWidth:jp.width,jpRight:jp.right,captionTop:caption.top};
    });
-   const tag=width+' with the tutorial 「?」';
-   assert.ok(Math.abs(row.help-row.launch)<=1,tag+' the 「?」 sits beside 启动游戏');
-   /* 2026-12-14 owner screenshot: the action buttons' 40px height and 8px 13px padding made the 「?」 a 26×40 oval */
-   assert.ok(row.helpW===row.helpH&&row.helpW<=24,tag+' the 「?」 is a small round mark '+row.helpW+'×'+row.helpH);
+   const tag=String(width);
+   assert.equal(row.help,0,tag+' no tutorial 「?」 in the game page hero');
    assert.ok(Math.abs(row.toggle-row.launch)<=1,tag+' 日文区域启动 stays on the first row '+JSON.stringify(row));
    assert.ok(row.jpWidth<=160,tag+' 换成日文 keeps the width of its label '+row.jpWidth);
    assert.ok(row.toggleLeft>=row.jpRight,tag+' the switch follows 换成日文');

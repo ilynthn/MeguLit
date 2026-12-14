@@ -16,7 +16,6 @@ const LEARN_TOPIC = { review: 'anki-review', kana: 'kana', grammar: 'grammar', w
 const SECTION_TOPIC = { text: ['text-style', 0], embedding: ['hide-original', 0], position: ['calibrate', 0], panels: ['capsule', 2], hotkeys: ['hotkey-conflict', 1], translation: ['cloud-translate', 0],
   dictionary: ['click-lookup', 0], lookup: ['lookup-window', 0], speech: ['sentences', 2], study: ['anki-review', 0], anki: ['anki-connect', 0], library: ['add-local', 4], 'novel-sources': ['shelf-search', 1], data: ['per-game', 3], general: ['capsule', 0] };
 export const ANCHORS = [
-  { route: 'game', where: 'main .detail-launch', topic: ['launch', 1] },
   { route: 'novel', where: 'main [data-nv-discover]', topic: ['shelf-search', 0] },
   { route: 'novel', where: 'main [data-nv-add]', topic: ['shelf-import', 0] },
   { route: 'learning', where: 'main .tabs', into: true, topic: () => { const tab = document.querySelector('main .tabs [data-tab][aria-selected=true],main .tabs [data-tab][aria-current],main .tabs [data-tab].active')?.dataset.tab; return [LEARN_TOPIC[tab] || 'words', 0]; } },
