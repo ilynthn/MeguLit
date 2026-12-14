@@ -58,7 +58,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 阅读层译文守卫竞态：CPU 紧张时 600 ms 补问先于该行 220 ms 延迟请求发出，带着上一行序号（translation-guard.test.cjs 偶发） | — | t3/fix-translation-guard-race | 12-15 | 等 CI #2336 |
 | 魚魚棟 · Claude | ハミダシクリエイティブ（常轨脱离Creative）隐藏原文后阅读层只画出最后一个字（「い」/「是的」）：Artemis2 字形片段被当成行，整句被截成最后一字 | — | t3/alt-t-hide-original-partial-lines | 12-15 | 等 CI #2335 |
 | 魚魚棟 · Claude | ダンガンロンパ 希望の学園と絶望の高校生（弹丸论破 希望的学园和绝望的高中生）Steam 版：阅读层、翻译、记录带着 <CLT 4>…<CLT> 显示控制码（QQ 群友日志）；Spike Chunsoft 引擎层 source.stripCodes 剥掉 | — | t3/danganronpa-clt-tag-strip | 12-15 | 等 CI #2325 |
-| 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal 的作品、资源和站内搜索，下载在无地址栏的 MeguLit 窗口里由 MeguLit 接管进下载面板；规则读不了的站和聚合搜索「打开网页」也只开 MeguLit 窗口，不再跳系统浏览器；书架网页书源下一个 PR | — | t3/download-sites-inline-browser | 12-15 | 等 CI #2328、#2331（书架网页入口，叠在 #2328 上） |
+| 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal；资源打开是网盘里的文件（TouchGal 资源盘等 Cloudreve 直接下载不开窗口，夸克列文件、下载时窗口登录），聚合搜索和主搜索框网页结果不跳系统浏览器；书架网页读成原生目录/正文，网文进阅读器，只在验证时弹窗 | — | t3/download-sites-inline-browser | 12-15 | 等 CI #2328、#2331（书架网页原生界面，叠在 #2328 上） |
 | 魚魚棟 · Claude | CI 偶发：阅读页语音预热测试轮询 300 次就用页面，页面没就绪时报 __megulitLibraryHost is not defined；改为等页面自己的就绪信号或启动错误 | — | t3/fix-ci-flaky-speech-warmup-ready | 12-14 | 等 CI #2321 |
 | 魚魚棟 · Claude | 一个框搜所有：游戏库和书架主搜索框输入后本地在前、在线（SearchGal / 下载站 / 书源）接在同一结果区；书架去掉独立「搜索小说漫画」按钮和两个「?」；「外部网站 / NAS / 网盘」的聚合搜索页和添加/管理连接重做（不再叠弹窗） | — | t3/shelf-search-unify-online | 12-14 | PR #2315 待审 |
 | 魚魚棟 · Claude | Nitroplus（system.dll 一代）引擎层隐藏原文：沙耶の唄（沙耶之歌）汉化版与恢复日文后开隐藏时正文仍压在阅读层下 | — | t3/nitro-engine-hide | 12-15 | 待审 #2346：画字例程入口按打字机分支认出正文、换全角空格，引擎层开 draw.sourceHide=1，实机两种状态已过 |
