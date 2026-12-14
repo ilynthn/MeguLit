@@ -1691,7 +1691,13 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     assert.equal(await asked('1'), 1, '被拒一次就不再请求');
     found = await ev(lines);
     assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), 'API 不能用时这一话先显示对不齐的汉化：' + [...new Set(found)]);
-    await ev('window.apiRefused = null; 1');
+    /* 改好密钥（设置页保存翻译设置时发 megulit:translation-settings-saved）：阅读页停在后台没卸载，回来要重新请求、出现 API 译文 */
+    await ev(`window.apiRefused = null; dispatchEvent(new CustomEvent('megulit:translation-settings-saved')); 1`);
+    await waitApi();
+    assert.ok(await asked('1') > 1, '设置改过后重新请求');
+    assert.equal(await ev(`!!document.querySelector('.nwb .nw-api-notice')`), false, '提示去掉');
+    found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'megulit'), '设置改好后这一话整话 API：' + [...new Set(found)]);
     /* 7. 网络版第十二話 = 书籍版第 2 卷第一话：汉化话名前写上它所在的卷（去掉重复的书名），不再只写「第一话」看着像配错 */
     await ev('mount(1)');
     await shot('source-zh-volume');

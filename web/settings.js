@@ -242,14 +242,16 @@ const sectionName=id=>pageName(id,locale)||(id==='hotkeys'?{zh:'热键',en:'Hotk
   for(const [scope,part] of parts){const key=JSON.stringify(part);if(scopes.length>1&&sent.get(scope)===key)continue;
   const result=await api('settings_save',{scope,values:part,profile});sent.set(scope,key);scopeBar?.mark(Object.keys(part));if(['background',
   'panels'].includes(scope)){const ui=await api('ui_state');for(const[key,value]of Object.entries(ui))localStorage.setItem(key,value);}delete main.__settingsData;
-  await onSaved({...result,scope});}}});
+  await onSaved({...result,scope});if(scope==='translation')dispatchEvent(new CustomEvent('megulit:translation-settings-saved'));}}});
  stopHistory();const history=mountSettingsHistory({form,key:section+'|'+(scoped?profile||'':''),host:headTools,locale,esc,label:name=>fields.find(f=>f.key===name)?.label?.[locale]||name});stopHistory=()=>history.stop();
  content.querySelector('#save-translation-key')?.addEventListener('click',async event=>{
   const element=content.querySelector('#translation-key');if(!element.value)return toast(labels.keyRequired);const button=event.currentTarget;button.disabled=true;
   try{await saveTranslationKey();toast(labels.keySaved);}catch(error){toast(text.serviceFailed);}finally{button.disabled=false;}
  });
  async function saveTranslationKey(){const element=content.querySelector('#translation-key');await api('save_key',{provider:form.elements.namedItem('provider').value,baseUrl:form.elements.namedItem('baseUrl').value,apiKey:element.value});element.value='';
-  element.placeholder='••••••••';keyTest?.keySaved();}
+  element.placeholder='••••••••';keyTest?.keySaved();
+  /* 书架阅读页停在后台：密钥被拒后改好了，回去就重新翻译（web/novel-translation-source.js TRANSLATION_SETTINGS_SAVED） */
+  dispatchEvent(new CustomEvent('megulit:translation-settings-saved'));}
 }
 
 function mountHiddenGames({content,api,locale,esc,toast,onSaved,text}){

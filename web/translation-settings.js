@@ -181,8 +181,8 @@ export function configureTranslation({content,form,data,locale,api,esc,toast}){
  provider.addEventListener('change',()=>{kind=translationKind(provider.value);apply(true);});base.addEventListener('input',()=>drafts.set(provider.value,
   {baseUrl:base.value,model:model.value}));base.addEventListener('change',()=>apply(false));model.addEventListener('input',()=>drafts.set(provider.value,{baseUrl:base.value,model:model.value}));apply(false);
  async function saveCurrent(){const values={};for(const field of data.fields.filter(f=>f.scope==='translation')){const input=form.elements.namedItem(field.key);if(!input)continue;
-  values[field.key]=field.type==='boolean'?input.checked:field.type==='number'?Number(input.value):input.value;}return api('settings_save',{scope:'translation',
-  values});}
+  values[field.key]=field.type==='boolean'?input.checked:field.type==='number'?Number(input.value):input.value;}const result=await api('settings_save',{scope:'translation',
+  values});dispatchEvent(new CustomEvent('megulit:translation-settings-saved'));return result;}
  /* loaded when the page is built, not with the module: the tests that read this file's helpers load it from a data: URL. The runtime
     cards (web/translation-engines.js) say what this computer has of each runtime. */
  let picker=null,gone=false;

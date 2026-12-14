@@ -5,7 +5,7 @@ import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 import { lookupHost, sentenceAt } from './lookup-host.js';
-import { apiRefusal, chooseSource, sourceText } from './novel-translation-source.js';
+import { TRANSLATION_SETTINGS_SAVED, apiRefusal, chooseSource, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
@@ -2462,6 +2462,14 @@ export async function openReader(host, ctx) {
     else if (event.key === 'End') { event.preventDefault(); goTo(pages - 1); }
   }
   addEventListener('keydown', onKey);
+  /* 翻译设置改过（比如被拒后换了密钥）：重新按配了算，清掉失败记号和关掉的提示，这一页重新请求 */
+  const onTranslationSettings = () => {
+    apiConfigured = true; apiRefused = ''; noticeDismissed = ''; reportedTranslationError = undefined; failedKeys.clear();
+    if (!chapter || !alive) return;
+    withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
+    scheduleTranslation();
+  };
+  addEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings);
   host.addEventListener('reader-visibilitychange', () => {
     resetReadingView();
     if (!host.inert) { scheduleRuby(); return; }
@@ -2530,6 +2538,7 @@ export async function openReader(host, ctx) {
     clearInterval(flushTimer);
     clearInterval(tickTimer);
     removeEventListener('keydown', onKey);
+    removeEventListener(TRANSLATION_SETTINGS_SAVED, onTranslationSettings);
     removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     themeObserver.disconnect();
