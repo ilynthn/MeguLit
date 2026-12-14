@@ -42,6 +42,7 @@ async function openLibrary(t) {
   const remote = async request => {
     const op = request.operation;
     if (op === 'aggregate_search' || op === 'search') calls.push([op, request.query ?? null, request.cursor ?? null, Date.now()]);
+    if (op === 'site_page') calls.push([op, request.url]);
     switch (op) {
       case 'list': return { libraries: [] };
       case 'state': return { jobs: [], destination: 'Games' };
@@ -126,9 +127,10 @@ test('游戏库主搜索框：本地立刻出、在线各路同时搜各自显�
   await edge.evaluate(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] [data-ag-more]').click();1`);
   await until(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"]').hasAttribute('data-expanded') && !${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-drawer').inert`, '抽屉打开');
 
-  /* 点一条网页结果：走外部网站窗口原来的流程（这里已经同意过第三方提示），在网页窗口打开 */
+  /* 点一条网页结果：走外部网站窗口原来的流程（这里已经同意过第三方提示），交给服务在 MeguLit 窗口里打开，不开系统浏览器 */
   await edge.evaluate(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-item').click();1`);
-  await until(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-line').textContent.includes('已在网页窗口打开')`, '在网页窗口打开');
+  await until(`${panel}.querySelector('.ag-group[data-site="鲲Galgame"] .ag-line').textContent.includes('已在 MeguLit 窗口中打开')`, '在 MeguLit 窗口打开');
+  assert.equal(calls.filter(c => c[0] === 'site_page').length, 1, 'the page went to the service, not a desktop command');
 
   /* 一路失败：只占一行，另一路和本地照常 */
   state.siteIndex = 'down';

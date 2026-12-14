@@ -221,9 +221,9 @@ test('window: 聚合搜索 entry, cards by site with tag capsules in three langu
     assert.equal(r.wide, true, 'the results span the window');
     assert.match(r.credit, w.credit);
     assert.deepEqual(r.searches, [['aggregate_search','千恋万花',null],['aggregate_search',null,'c1']]);
-    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['真红小站','found'],['鲲Galgame','found']], 'only sites with results get a card');
-    assert.deepEqual(r.groups[1].tags, w.tags, locale + ' capsules');
-    assert.deepEqual([r.groups[0].items[0].slice(1), r.groups[1].items[0].slice(1)], [[w.actions[0], ''], [w.actions[1], '']], 'the row says download or open page by its icon, with no text in the row');
+    assert.deepEqual(r.groups.map(g => [g.site, g.state]), [['鲲Galgame','found'],['真红小站','found']], 'only sites with results get a card, the one with more results first');
+    assert.deepEqual(r.groups[0].tags, w.tags, locale + ' capsules');
+    assert.deepEqual([r.groups[1].items[0].slice(1), r.groups[0].items[0].slice(1)], [[w.actions[0], ''], [w.actions[1], '']], 'the row says download or open page by its icon, with no text in the row');
     assert.deepEqual(r.quiet, [w.quiet, false], 'the failed site is one folded line, closed until asked');
     assert.deepEqual(r.quietSites, [['量子ACG', 'failed', w.login, w.error]], 'opened, the line says why');
     assert.equal(r.groups[0].error, null);
