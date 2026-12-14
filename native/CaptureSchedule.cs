@@ -133,3 +133,40 @@ internal sealed class CaptureSchedule : IDisposable {
  }
  public void Dispose(){state.Dispose();map.Dispose();turn.Dispose();}
 }
+
+// The frames the bridge's own probes (scene change, dialog box, wait marker) get, one decision per bridge tick
+// (GalWindowBridge.ObserveWindow). #1562: a page gets one frame and an input four, 825 ms apart while the scene probe
+// waits for its change, so a line that only sits there costs no capture.
+/* 2026-12-14 (owner, WHITE ALBUM2（白色相簿2）: 「沉浸式自动隐藏megulit文本怎么又开始不隐藏了」, the prologue's text went away
+   and the title card came up under MeguLit's line). Immersion's default detection is the game's wait marker: it shows the line
+   is waiting once the line has finished typing, and its leaving after a click means the dialogue is gone. The marker probe
+   reads only these frames since #1562, and they were all taken before the marker appeared (it needs two pictures in a row to
+   count it, six to count it gone), so it never reported a marker and the layer never hid. While a wait-marker probe wants
+   pictures, the page is watched every WatchMs on its own slot (a BitBlt of the client area, as the scene probe read every
+   170 ms before #1562); everything else keeps the #1562 budget. */
+internal sealed class ObservationPlan {
+ public const int WatchMs=100;
+ int observed;
+ CaptureSchedule.FrameGroup scene,watch;
+ DateTime confirmAt,watchAt;
+ public void Reset(){observed=0;scene=watch=null;confirmAt=watchAt=DateTime.MinValue;}
+ // Whether to take a frame now, for which use and frame group. recovery: a scene-return probe, outside the page's group.
+ public bool Take(int epoch,bool recovery,bool watchMarker,DateTime now,out CaptureSchedule.Use use,out CaptureSchedule.FrameGroup group,out bool first){
+  use=CaptureSchedule.Use.Scene;group=null;first=false;
+  if(recovery||epoch!=observed||scene==null||scene.Remaining>0&&now>=confirmAt){
+   first=epoch!=observed;
+   if(first||scene==null)scene=new CaptureSchedule.FrameGroup(epoch,4);
+   observed=epoch;confirmAt=DateTime.MaxValue;
+   group=recovery?null:scene;
+   watchAt=now.AddMilliseconds(WatchMs);
+   return true;
+  }
+  if(!watchMarker||now<watchAt)return false;
+  watchAt=now.AddMilliseconds(WatchMs);
+  if(watch==null||watch.Epoch!=epoch)watch=new CaptureSchedule.FrameGroup(epoch,int.MaxValue);
+  use=CaptureSchedule.Use.Marker;group=watch;
+  return true;
+ }
+ // A scene frame that leaves the scene probe waiting for a change asks for the next one 825 ms later.
+ public void Confirm(DateTime now){confirmAt=now.AddMilliseconds(825);}
+}

@@ -722,7 +722,7 @@ class Reader{
     const ratio=require('./reader-pointer-relay.cjs').validRatio(Number(r.dpr));if(ratio)this.pageRatio=ratio;
     const grip=r.lookupGrip,lookupGrip=validRect(grip?.area)&&Array.isArray(grip.controls)&&grip.controls.length<=64&&grip.controls.every(validRect)?grip:null;
     const keepPhysicalWheelOutsideLookup=g?.hooks?.profile?.input?.keepPhysicalWheelOutsideLookup===true;
-    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
+    g?.send({type:'hitRegions',regions:r.regions,menuOpen:r.menuOpen===true,...(Number.isSafeInteger(r.serial)&&r.serial>0?{serial:r.serial}:{}),lookupDrag:Number.isSafeInteger(r.lookupDrag)?r.lookupDrag:0,lookupGrip,...(keepPhysicalWheelOutsideLookup?{keepPhysicalWheelOutsideLookup}: {})});break;
    }
    case 'galGlass':if(Array.isArray(r.rects)&&r.rects.length<=16&&r.rects.every(x=>[x.x,x.y,x.width,x.height].every(Number.isFinite)))g?.send({type:'glass',rects:r.rects,radius:Number(r.radius)||18});break;
    case 'galToggleCover':g?.send({type:'toggleCover'});break;

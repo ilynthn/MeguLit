@@ -7,22 +7,27 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
  'use strict';
  const rate=v=>Math.max(5,Math.min(120,Number(v)||35));
- function createReveal({now=()=>performance.now(),schedule=setTimeout,cancel=clearTimeout,update=()=>{},done=()=>{}}={}){
-  let timer=null,serial=0,total=0,shown=0,base=0,started=0,speed=35,running=false;
+ /* gate(shown,want,whole): how far the reveal may go now (2026-12-14: a glyph waits until the window region can show it, see
+    web/reader/modules/interaction.js __megulitPaintable). whole: the rest of the line appears together, or not yet. While held,
+    the typing clock stands still, so the next glyphs keep their pace instead of jumping in at once. */
+ function createReveal({now=()=>performance.now(),schedule=setTimeout,cancel=clearTimeout,update=()=>{},done=()=>{},gate=null}={}){
+  let timer=null,serial=0,total=0,shown=0,base=0,started=0,speed=35,running=false,whole=false;
   const clear=()=>{if(timer!==null)cancel(timer);timer=null;};
   const paint=count=>{if(count!==shown){shown=count;update(shown,total);}};
+  const allow=want=>gate&&want>shown?Math.max(shown,Math.min(want,gate(shown,want,whole))):want;
   function tick(id){timer=null;if(!running||id!==serial)return;
-   paint(Math.min(total,base+Math.floor(Math.max(0,now()-started)*speed/1000)));
+   const want=whole?total:Math.min(total,base+Math.floor(Math.max(0,now()-started)*speed/1000)),allowed=allow(want);
+   paint(allowed);if(allowed<want&&!whole){base=shown;started=now();}
    if(shown>=total){running=false;done();return;}
    timer=schedule(()=>tick(id),Math.min(50,1000/speed));
   }
   return {
    start(length,{speed:next=35,instant=false,from=0}={}){
-    clear();serial++;total=Math.max(0,Math.floor(Number(length)||0));shown=base=Math.max(0,Math.min(total,Math.floor(Number(from)||0)));speed=rate(next);started=now();running=shown<total&&!instant;
-    if(instant)shown=total;update(shown,total);
+    clear();serial++;total=Math.max(0,Math.floor(Number(length)||0));shown=base=Math.max(0,Math.min(total,Math.floor(Number(from)||0)));speed=rate(next);started=now();whole=!!instant;
+    if(whole)shown=allow(total);running=shown<total;update(shown,total);
     if(running){const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}else done();
    },
-   finish(){if(!running)return;clear();serial++;running=false;paint(total);done();},
+   finish(){if(!running)return;whole=true;if(allow(total)<total){clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));return;}clear();serial++;running=false;paint(total);done();},
    stop(){clear();serial++;running=false;},
    setSpeed(next){speed=rate(next);if(running){base=shown;started=now();clear();const id=serial;timer=schedule(()=>tick(id),Math.min(50,1000/speed));}},
    status:()=>({running,shown,total,speed})
@@ -42,7 +47,7 @@
   ensureStyle();stop(element);nodes=[...nodes];from=Math.max(0,Math.min(nodes.length,Math.floor(Number(from)||0)));let painted=from;
   for(const [i,node]of nodes.entries())node.classList.toggle('megulit-typewriter-pending',i>=from);
   const state={controller:null,started:root.performance?.now?.()||0};
-  state.controller=createReveal({schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
+  state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitPaintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
     for(let i=painted;i<count;i++)nodes[i].classList.remove('megulit-typewriter-pending');
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);

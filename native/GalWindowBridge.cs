@@ -90,14 +90,14 @@ public class GalWindowBridge {
     static IntPtr OriginalRegion;
     [DllImport("user32.dll")]static extern int GetWindowRgn(IntPtr window,IntPtr region);
     static CaptureSchedule Schedule;
-    static volatile bool Recovering;static int ObservedEpoch;
-    static CaptureSchedule.FrameGroup SceneFrames,ScriptRowFrames;
-    static DateTime ConfirmObservationAt;
+    static volatile bool Recovering;
+    static CaptureSchedule.FrameGroup ScriptRowFrames;
+    static readonly ObservationPlan ProbeFrames=new ObservationPlan();
     static bool SceneBackEnabled;
     static void BindCapture(IntPtr target){
         SceneBackEnabled=false;
         CaptureSchedule.Diagnostic=s=>Emit(new{type="pageLocateStatus",status=s});
-        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ObservedEpoch=0;Recovering=false;
+        Schedule=CaptureSchedule.For(target);Schedule.Bind();Glass.Scheduler=Schedule;ProbeFrames.Reset();Recovering=false;
     }
     static GameHookVerifier HookVerifier;
     static bool DialogVisible=true,VisualDetection,SceneDetection,ReaderMenuDown;static readonly GameSceneProbe Scene=new GameSceneProbe();static readonly GameUiLayer GameUi=new GameUiLayer();static DialogDetector Dialog=new DialogDetector();
@@ -174,6 +174,12 @@ public class GalWindowBridge {
         Glass.Set(boxes,(int)Num(d,"radius",0));}
     /* E533: Pass = painted (inside the window region) but never takes the pointer: art-text translations over game buttons */sealed class HitRegion{public Rect Bounds;public bool Pass;public bool Menu;public bool Lookup;public bool Relay;public bool NativeSpot;}
     static readonly List<HitRegion> HitRegions=new List<HitRegion>();static string RegionKey="";static int LookupDragRegion;
+    /* 2026-12-14 (WHITE ALBUM2, owner: 「文字出来的时候会有一两秒或者更久只显示一半」): the page reveals a glyph only once the window region
+       that holds it is live. WebView2 paints only inside the current region and does not repaint a glyph it drew while clipped when the
+       region later grows, so a line that reached past the previous line's region showed the top half of its glyphs until something else
+       repainted them. Every hit-region set carries the page's serial; once it is the window region (or already was), it is acknowledged. */
+    static int HitSerial,AckedHitSerial;
+    static void AckHits(){if(HitSerial<=0||HitSerial==AckedHitSerial)return;AckedHitSerial=HitSerial;Emit(new{type="hitRegionsApplied",serial=HitSerial});}
     static bool KeepPhysicalWheelOutsideLookup;
     static ReaderPointerGate.LookupGrip LookupGrip;
     static bool ReadHitBounds(Dictionary<string,object> value,out Rect bounds){
@@ -207,7 +213,7 @@ public class GalWindowBridge {
         if(GetWindowRect(Overlay,out wr)&&ClientToScreen(Overlay,ref co)){dx=Math.Max(0,Math.Min(64,co.X-wr.Left));dy=Math.Max(0,Math.Min(64,co.Y-wr.Top));}
         width+=dx;height+=dy;
         string key=width+":"+height+":"+dx+":"+dy+":"+(LookupDragRegion>0?"lookup-drag":String.Join(";",HitRegions.ConvertAll(h=>h.Bounds.Left+","+h.Bounds.Top+","+h.Bounds.Right+","+h.Bounds.Bottom)));
-        if(key==RegionKey)return;
+        if(key==RegionKey){AckHits();return;}
         IntPtr region=LookupDragRegion>0?CreateRectRgn(0,0,width,height):CreateRectRgn(0,0,0,0);
         if(LookupDragRegion==0)foreach(var hit in HitRegions){var h=hit.Bounds;var rect=Clip(new Rect(h.Left+dx,h.Top+dy,h.Right+dx,h.Bottom+dy),width,height);
             if(rect.Right<=rect.Left||rect.Bottom<=rect.Top)continue;
@@ -220,7 +226,7 @@ public class GalWindowBridge {
         // marked themselves occluded and paused or blanked their video. A region that is never a single rectangle is
         // skipped by that check: one transparent corner pixel is added (or cut out when the region already covers it).
         Rect box;if(GetRgnBox(region,out box)==2&&width>2&&height>2){bool covers=box.Right>=width&&box.Bottom>=height;IntPtr corner=CreateRectRgn(width-1,height-1,width,height);try{CombineRgn(region,region,corner,covers?4:2);}finally{DeleteObject(corner);}}
-        if(SetWindowRgn(Overlay,region,true)!=0)RegionKey=key;else DeleteObject(region);
+        if(SetWindowRgn(Overlay,region,true)!=0){RegionKey=key;AckHits();}else DeleteObject(region);
     }
 
     static Rect LastRect; static bool HasLastRect;
@@ -790,7 +796,7 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
             // hide and reappear once (with the Windows open animation) on the first menu after start.
             bool keepGame=FullscreenTarget()&&GetAncestor(GetForegroundWindow(),3)==GetAncestor(Target,3);if(!IsWindowVisible(Overlay))ShowWindow(Overlay,keepGame?4:5);if(!keepGame&&GetAncestor(GetForegroundWindow(),3)!=GetAncestor(Overlay,3))SetForegroundWindow(Overlay);IsShown=true;MenuFocusPending=false;}}}
         else if(type=="typing")ReaderTyping(Bool(d,"active"));
-        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
+        else if(type=="hitRegions"){MenuRegionReady=Bool(d,"menuOpen");HitSerial=(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"serial",0)));KeepPhysicalWheelOutsideLookup=Bool(d,"keepPhysicalWheelOutsideLookup");HitRegions.Clear();object regions;if(d.TryGetValue("regions",out regions)&&regions is System.Collections.ArrayList){foreach(object item in (System.Collections.ArrayList)regions){var rect=item as Dictionary<string,object>;Rect bounds;if(HitRegions.Count>=256)break;if(ReadHitBounds(rect,out bounds))HitRegions.Add(new HitRegion{Bounds=bounds,Pass=Bool(rect,"pass"),Menu=Bool(rect,"menu"),Lookup=Bool(rect,"lookup"),Relay=Bool(rect,"relay"),NativeSpot=Bool(rect,"nativeSpot")});}}
             LookupGrip=ReadLookupGrip(d);
             LookupDragRegion=TranslationMode&&HitRegions.Exists(h=>h.Lookup)?(int)Math.Max(0,Math.Min(Int32.MaxValue,Num(d,"lookupDrag",0))):0;
             RegionAckPending=MenuRegionReady;
@@ -998,17 +1004,14 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
         if(schedule.Paused&&!recovery)return;
         if(recovery&&!schedule.RecoveryDue)return;
         if(Interlocked.CompareExchange(ref ObservationBusy,1,0)!=0)return;
-        if(!recovery&&epoch==ObservedEpoch&&(SceneFrames.Remaining==0||DateTime.UtcNow<ConfirmObservationAt)){
+        CaptureSchedule.Use use;CaptureSchedule.FrameGroup group;bool first;
+        if(!ProbeFrames.Take(epoch,recovery,WaitMarker!=null&&WaitMarker.WantsPicture,DateTime.UtcNow,out use,out group,out first)){
             Interlocked.Exchange(ref ObservationBusy,0);return;
         }
-        bool first=epoch!=ObservedEpoch;
-        if(first)SceneFrames=new CaptureSchedule.FrameGroup(epoch,4);
-        ObservedEpoch=epoch;
-        ConfirmObservationAt=DateTime.MaxValue;
-        var group=recovery?null:SceneFrames;
+        bool watch=use==CaptureSchedule.Use.Marker;
         var game=TrackedGame;int framePid=game==null?0:game.Id;long started=TrackedGameStarted;
         new Thread(delegate(){
-            try{schedule.Run(CaptureSchedule.Use.Scene,delegate{
+            try{schedule.Run(use,delegate{
                 using(var frame=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
                     if(!GameCapture.ScheduledBlt(window,frame))return false;
                     if(Schedule!=schedule||schedule.Epoch!=epoch)return true;
@@ -1028,13 +1031,13 @@ static Rect SurfaceBounds(Rect reader,Rect game,System.Drawing.Rectangle scan){r
                         finally{GameCapture.Observation=null;}
                     }
                     // One input may need a changed frame, 800 ms of stability, and a final scene decision.
-                    if(confirm)ConfirmObservationAt=DateTime.UtcNow.AddMilliseconds(825);
+                    if(confirm&&!watch)ProbeFrames.Confirm(DateTime.UtcNow);
                     if(WaitMarker!=null&&WaitMarker.WantsPicture){
                         var previous=Interlocked.Exchange(ref MarkerObservation,(System.Drawing.Bitmap)frame.Clone());if(previous!=null)previous.Dispose();
                     }
                 }
                 return true;
-            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:true);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
+            },recovery,current:()=>Schedule==schedule&&schedule.Epoch==epoch,group:group,retryCurrent:!watch);}finally{Interlocked.Exchange(ref ObservationBusy,0);}
         }){IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="MeguLit dialog observation"}.Start();
     }
     static void MarkerTick(int width,int height,bool visible,int dx,int dy){
