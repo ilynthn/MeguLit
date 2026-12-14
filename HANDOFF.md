@@ -61,7 +61,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 | 魚魚棟 · Claude | 下载站做成 shinnku 式原生目录：后台浏览器会话按站点规则读 otoame / touchgal / kungal 的作品、资源和站内搜索，下载在无地址栏的 MeguLit 窗口里由 MeguLit 接管进下载面板；规则读不了的站和聚合搜索「打开网页」也只开 MeguLit 窗口，不再跳系统浏览器；书架网页书源下一个 PR | — | t3/download-sites-inline-browser | 12-15 | 等 CI #2328、#2331（书架网页入口，叠在 #2328 上） |
 | 魚魚棟 · Claude | CI 偶发：阅读页语音预热测试轮询 300 次就用页面，页面没就绪时报 __megulitLibraryHost is not defined；改为等页面自己的就绪信号或启动错误 | — | t3/fix-ci-flaky-speech-warmup-ready | 12-14 | 等 CI #2321 |
 | 魚魚棟 · Claude | 一个框搜所有：游戏库和书架主搜索框输入后本地在前、在线（SearchGal / 下载站 / 书源）接在同一结果区；书架去掉独立「搜索小说漫画」按钮和两个「?」；「外部网站 / NAS / 网盘」的聚合搜索页和添加/管理连接重做（不再叠弹窗） | — | t3/shelf-search-unify-online | 12-14 | PR #2315 待审 |
-| 魚魚棟 · Claude | 沙耶の唄（沙耶之歌）汉化版开内嵌与恢复日文后双语：零延迟翻译配不出汉化译文、汉化版无日文原文、恢复后读不到正文 | — | t3/fix-zero-latency-after-restore | 12-14 | 待审 #2295：两种状态零延迟配对+阅读层显示日文原文（汉化版经页面 OCR），撤销恢复复原；隐藏桌面两方向实测，本体前台与隐藏原文未实机验证 |
+| 魚魚棟 · Claude | Nitroplus（system.dll 一代）引擎层隐藏原文：沙耶の唄（沙耶之歌）汉化版与恢复日文后开隐藏时正文仍压在阅读层下 | — | t3/nitro-engine-hide | 12-15 | 待审 #2346：画字例程入口按打字机分支认出正文、换全角空格，引擎层开 draw.sourceHide=1，实机两种状态已过 |
 | 魚魚棟 · Claude | 作品页「换成日文」：恢复时显示真实进度和预计剩余时间、不锁弹窗；扫描并进恢复，打开即判断能否恢复；找不到日文剧本时说明原因并引导一键换生肉/外部下载站；Steam 版自带日文资源直接还原 | — | t3/restore-japanese-progress-scan | 12-14 | 等 CI #2301 |
 | 魚魚棟 · Claude | 引擎百科：作品页「技术资料 → 游戏引擎」点开引擎卡，工具页加引擎百科列表（资料来自 Galgame-Engine-Collect，CC BY-NC-SA 4.0），卡上写 MeguLit 支持程度 | — | t3/engine-encyclopedia | 12-14 | 等 CI #2272 |
 | 魚魚棟 · Claude | 真红小站生肉（galgame0）下载点了就报「账号或密码不对」：改走站点签名路由拿预签名链接、过期重签；公开下载站被拒/限流按真实原因提示 | — | t3/fix-shinnku-download-signature | 12-14 | 等合并 #2269 |
