@@ -34,7 +34,8 @@
  .main[data-kids~="dtv-bg"] .detail-actions>.detail-locale{justify-self:start}
  /* the tutorial's 「?」 (web/tutorial-help.js) is put after 启动游戏 as one more item: it gets its own column, so 换成日文 keeps its width and the switch stays on the first row */
  .main[data-kids~="dtv-bg"] .detail-action-strip>.detail-actions:has(>.tut-help){grid-template-columns:repeat(5,max-content) minmax(max-content,1fr)}
- .main[data-kids~="dtv-bg"] .detail-actions>.tut-help{margin-inline-start:-2px}
+ /* the 「?」 stays the small round mark it is everywhere else: the action buttons' height and padding above skip it (2026-12-14 owner: it was a 26×40 oval) */
+ .main[data-kids~="dtv-bg"] .detail-actions>button.tut-help{align-self:center;justify-self:start;width:22px!important;height:22px!important;min-width:22px!important;min-height:0!important;padding:0!important;margin-inline-start:-2px!important;border-radius:50%!important;font-size:12px!important}
  .main[data-kids~="dtv-bg"] .detail-actions>button{flex:none;height:auto!important;min-height:40px!important;padding:8px 13px!important;white-space:nowrap!important;letter-spacing:normal!important;font-size:14px!important}
  .main[data-kids~="dtv-bg"] .detail-actions>button:is([data-edit],.detail-tool){min-height:48px!important;border-radius:10px!important}
  .main[data-kids~="dtv-bg"] .detail-actions>button[data-edit]{padding-inline:18px!important}
