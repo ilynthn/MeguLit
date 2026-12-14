@@ -21,6 +21,7 @@ import { createUnifiedSearch } from './novel-search.js';
 import { createDownloadStore, downloadLabels, ringHtml, taskActive, updateRing } from './novel-downloads.js';
 import { createDownloadManager } from './novel-download-panel.js';
 import { mountRanking, rankingLabels } from './novel-ranking.js';
+import { searchTerms, matchesBookSearch } from './book-search.js';
 import { detailHeadHTML, detailStickyHTML, bindDetailHead } from './detail-head.js';
 
 /* the book's head (detail-head.js, 2026-12-14): the numbers and the chapter menu */
@@ -87,7 +88,6 @@ function readShelfLayout() {
   }
 }
 
-const normalizeSearch = value => String(value ?? '').normalize('NFKC').toLowerCase();
 
 /* 拖放：WebView2 的 File 带绝对路径（同 disc-install.js 的做法） */
 
@@ -895,11 +895,8 @@ export async function mountNovel(main, ctx) {
     }
     /* 空书架收起的工具栏在书架有书时放回来：监视文件夹、书库等直接重画书架的路径不经过 paint() */
     toolbar.hidden = false;
-    const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
-    const scope = new Map(books.filter(book => {
-      const text = normalizeSearch([book.title, book.author, ...(book.aliases || []), ...(book.editions || []).map(edition => edition.title)].join(' '));
-      return terms.every(term => text.includes(term));
-    }).map(book => [book.id, classesOf(book)]));
+    const terms = searchTerms(query);
+    const scope = new Map(books.filter(book => matchesBookSearch(book, terms)).map(book => [book.id, classesOf(book)]));
     if (!collection) {
       const pending = books.some(book => scope.has(book.id) && (book.collection
         ? book.collection.books.some(id => shelved.get(id)?.classificationPending) : book.classificationPending));
