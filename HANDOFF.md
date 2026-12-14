@@ -54,7 +54,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
-| 魚魚棟 · Claude | CI 偶发修根因：一键换生肉界面测试固定等 300 ms 取按钮（改为等按钮出现）；游戏库大库扫描收尾 autoGroup 每个游戏重复 require 和重复规范化合集名单，卡住 reader_status 2.8 s | — | t3/fix-ci-flaky-raw-japanese-reader-status | 12-14 | 在做 |
+| 魚魚棟 · Claude | CI 偶发修根因：一键换生肉界面测试固定等 300 ms 取按钮（改为等按钮出现）；游戏库大库扫描收尾 autoGroup 每个游戏重复 require 和重复规范化合集名单，卡住 reader_status 2.8 s；IL2CPP 测试清理时经验值后台结算仍占着 sqlite | — | t3/fix-ci-flaky-raw-japanese-reader-status | 12-14 | 等 CI #2306 |
 | 魚魚棟 · Claude | 一个框搜所有：游戏库和书架主搜索框输入后本地在前、在线（SearchGal / 下载站 / 书源）接在同一结果区；书架去掉独立「搜索小说漫画」按钮和两个「?」；「外部网站 / NAS / 网盘」的聚合搜索页和添加/管理连接重做（不再叠弹窗） | — | t3/shelf-search-unify-online | 12-14 | 在做 |
 | 魚魚棟 · Claude | 沙耶の唄（沙耶之歌）汉化版恢复日文后：零延迟翻译配不出汉化译文（剧本按 Shift-JIS 读了 GBK 汉化剧本、整本行数对不上）；恢复后读不到正文 | — | t3/fix-zero-latency-after-restore | 12-14 | 草稿 #2295：零延迟翻译已修；读不到正文待实机 |
 | 魚魚棟 · Claude | 作品页「换成日文」：恢复时显示真实进度和预计剩余时间、不锁弹窗；扫描并进恢复，打开即判断能否恢复；找不到日文剧本时说明原因并引导一键换生肉/外部下载站；Steam 版自带日文资源直接还原 | — | t3/restore-japanese-progress-scan | 12-14 | 等 CI #2301 |
