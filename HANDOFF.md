@@ -52,6 +52,7 @@ Z、魚魚棟的 Claude 会话、其他 agent）同时在修 MeguLit，为了不
 
 | 谁 | 做什么 | issue | 分支 | 开始 | 状态 |
 |---|---|---|---|---|---|
+| 魚魚棟 · Claude | 作品页「换成日文」：恢复时显示真实进度和预计剩余时间、不锁弹窗；扫描并进恢复，打开即判断能否恢复；找不到日文剧本时说明原因并引导一键换生肉/外部下载站；Steam 版自带日文资源直接还原 | — | t3/restore-japanese-progress-scan | 12-14 | 在做 |
 | 魚魚棟 · Claude | 引擎百科：作品页「技术资料 → 游戏引擎」点开引擎卡，工具页加引擎百科列表（资料来自 Galgame-Engine-Collect，CC BY-NC-SA 4.0），卡上写 MeguLit 支持程度 | — | t3/engine-encyclopedia | 12-14 | 等 CI #2272 |
 | 魚魚棟 · Claude | 真红小站生肉（galgame0）下载点了就报「账号或密码不对」：改走站点签名路由拿预签名链接、过期重签；公开下载站被拒/限流按真实原因提示 | — | t3/fix-shinnku-download-signature | 12-14 | 等合并 #2269 |
 | 魚魚棟 · Claude | 外部网站 / NAS / 网盘窗口加「聚合搜索」：调 SearchGal 公开 SSE 接口（地址可配），按站点分组显示平台标签三语胶囊，单站报错只在本组提示；真红小站结果走下载面板，其他站在内置网页窗口打开 | — | t3/searchgal-aggregate-search | 12-14 | 等 CI #2273 |
