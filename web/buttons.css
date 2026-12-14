@@ -94,13 +94,15 @@ html:not(#mgb1):not(#mgb2):not(#mgb3):not(#mgb4):not(#mgb5):not(#mgb6):not(#mgb7
 }
 
 /* ---------- segmented: one pill frame, the chosen segment is the warm glass pill ---------- */
-& body :is(.mg-seg,.stg-rs,.tv-mode,.dl-filters,.gm-levels,.sp-read,.stg-tabs):not(.titlebar *){
+& body :is(.mg-seg,.stg-rs,.tv-mode,.dl-filters,.gm-levels,.sp-read,.stg-tabs,.lb-seg[data-lb-group=period]):not(.titlebar *){
  gap:2px!important;padding:3px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill-quiet)!important;
  &>button{border:1px solid transparent!important;border-radius:var(--mgc-btn-r)!important;background:transparent!important;color:var(--mgc-btn-ink-2)!important;min-height:28px}
  &>button:first-child{border-left:1px solid transparent!important}
  &>button:hover:not(:disabled){background:var(--mgc-btn-fill-quiet)!important;color:var(--mgc-btn-ink)!important}
  &>button:is(.active,.on,.is-on,[aria-pressed=true],[aria-selected=true],[aria-checked=true]){border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-btn-ink)!important;box-shadow:var(--mgc-btn-shadow-hot)!important}
 }
+/* 2026-12-14 grid audit: the community 本周 / 本月 / 全部 switch was a square slanted HUD bar; it is a period switch like 统计 年 / 月 */
+& body .lb-seg[data-lb-group=period]{clip-path:none!important;&>button{clip-path:none!important}}
 & body .gm-hud .gm-level{border-radius:var(--mgc-btn-r)!important;
  &.active{border-color:var(--mgc-btn-line-hot)!important;background:var(--mgc-btn-fill-hot)!important;color:var(--mgc-btn-ink)!important}}
 /* ---------- dropdowns in Settings: the rounded field corner instead of the 2px plate edge; a panel that asks for pills keeps them ---------- */

@@ -79,7 +79,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &:disabled{opacity:.35!important}
 }
 /* text links */
-& body :is(.gm-link,.tv-heatlink,.tv-daily,.tv-close,.link-button):not(.titlebar *){
+& body :is(.gm-link,.tv-heatlink,.tv-close,.link-button):not(.titlebar *){
  background-image:linear-gradient(var(--mgc-red),var(--mgc-red))!important;background-size:0 1px!important;background-position:0 100%!important;background-repeat:no-repeat!important;
  text-decoration:none!important;transition:background-size .5s var(--mgc-ease),color var(--mgc-t)!important;
  &:hover{background-size:100% 1px!important}
@@ -125,7 +125,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 /* ---------- settings side nav: a hairline spine, the current item gets the red rule and the diamond ---------- */
 & body .main .settings-nav{
  /* 11-30 (user: 左侧菜单字太小太丑) group titles: readable UI type, no mono caps */
- & .settings-category>summary{font:600 15px/1.35 var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none;color:var(--mgc-ink-2)!important;padding:12px 12px!important;border-radius:var(--mgc-r)!important;background:transparent!important}
+ & .settings-category>summary{font:600 15px/1.35 var(--mgc-ui)!important;letter-spacing:.02em!important;text-transform:none;color:var(--mgc-ink-2)!important;padding:12px 12px!important;border-radius:8px!important;background:transparent!important}
  & .settings-category>summary:hover{color:var(--mgc-ink)!important}
  /* 2026-11-14 (user): one selected item only, no diamond. The highlight lives on the group's spine itself: the spine
     segment beside the active item turns red (2px, centred on the 1px spine so they read as one line), plus a soft red wash.
@@ -173,7 +173,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 /* 11-27: grimoire-controls.css also skins checkboxes (paper-coloured ::after masked by a check icon); on top of the 4x9 border-check below that mask squeezed the tick into a white blob in the corner, so the ::after drops background and mask here */
 & body :is(.main,dialog,.dev-notice) input[type=checkbox]:not(.switch):not(:has(+.review-switch)){
  appearance:none!important;-webkit-appearance:none!important;flex:none;width:17px!important;height:17px!important;margin:0;padding:0!important;min-width:17px!important;min-height:17px!important;box-sizing:border-box!important;vertical-align:middle;
- border:1px solid color-mix(in srgb,var(--mgc-ink) 45%,transparent)!important;border-radius:1px!important;background:var(--mgc-well)!important;cursor:pointer;transition:all var(--mgc-t) var(--mgc-ease)!important;
+ border:1px solid color-mix(in srgb,var(--mgc-ink) 45%,transparent)!important;border-radius:4px!important;background:var(--mgc-well)!important;cursor:pointer;transition:all var(--mgc-t) var(--mgc-ease)!important;
  &::after{content:""!important;position:absolute!important;left:50%!important;top:50%!important;width:4px!important;height:9px!important;margin:0!important;border:solid #fff!important;border-width:0 1.8px 1.8px 0!important;background:transparent!important;-webkit-mask:none!important;mask:none!important;transform:translate(-50%,-62%) rotate(45deg) scale(0)!important;transition:transform var(--mgc-t) var(--mgc-ease)!important}
  &:hover:not(:disabled){border-color:var(--mgc-ink)!important}
  &:checked{background:var(--mgc-red)!important;border-color:var(--mgc-red)!important}
@@ -193,7 +193,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 /* ---------- text fields, settings search, select trigger ---------- */
 & body :is(.settings-content,.lookup-form,.page-tools,.input-group,dialog,.dev-notice-form,.key-panel) :is(input:not([type=range]):not([type=color]):not([type=checkbox]):not([type=radio]):not(#game-search),textarea):not(.field-search *):not(.tv-search *):not(.sc-search *),
 & body :is(.settings-search,.select-trigger){
- border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background-color:var(--mgc-well)!important;color:var(--mgc-ink)!important;box-shadow:none!important;
+ border:1px solid var(--mgc-line)!important;border-radius:var(--r-pill)!important;background-color:var(--mgc-well)!important;color:var(--mgc-ink)!important;box-shadow:none!important;
  font-family:var(--mgc-ui)!important;transition:border-color var(--mgc-t),background-color var(--mgc-t)!important;
  &::placeholder{color:var(--mgc-ink-3)!important}
  &:hover:not(:disabled){border-color:color-mix(in srgb,var(--mgc-ink) 40%,transparent)!important}
@@ -202,11 +202,13 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
  &[aria-invalid=true],&.invalid,&.is-error{border-color:var(--mgc-red)!important}
 }
 & body .select-trigger{
+ border-radius:var(--r-card)!important;
  &::after{border-color:var(--mgc-ink-2)!important;transition:transform var(--mgc-t) var(--mgc-ease)!important}
  &[aria-expanded=true]{border-color:var(--mgc-ink)!important;background-color:color-mix(in srgb,var(--mgc-ink) 10%,var(--mgc-well))!important}
  &[aria-expanded=true]::after{border-color:var(--mgc-ink)!important}
 }
-& body .settings-content .settings-row .setting-slider input[type=number],& body .settings-content .settings-row>input[type=number]{border-radius:var(--mgc-r)!important;font-family:var(--mgc-mono)!important}
+& body .settings-content .settings-row .setting-slider input[type=number],& body .settings-content .settings-row>input[type=number]{border-radius:var(--r-pill)!important;font-family:var(--mgc-mono)!important}
+& body :is(.settings-content,.lookup-form,.page-tools,.input-group,dialog,.dev-notice-form,.key-panel) textarea{border-radius:var(--r-card)!important}
 
 /* ---------- slider: a 2px rail, crimson travelled, diamond thumb ---------- */
 & body :is(.settings-content,.megulit-crop,.panel,dialog,.main) input[type=range]{
@@ -220,7 +222,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 
 /* ---------- popups: select list, context menu, settings search results ---------- */
 & body :is(.select-popup,.context-menu,.settings-search-results){
- border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background:var(--mgc-plate)!important;box-shadow:var(--mgc-shadow)!important;padding:6px!important;
+ border:1px solid var(--mgc-line)!important;border-radius:var(--r-card)!important;background:color-mix(in srgb,var(--mgc-plate) 92%,transparent)!important;-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--mgc-shadow)!important;padding:6px!important;
  &>button,& button{position:relative;border:0!important;border-radius:0!important;background:transparent!important;color:var(--mgc-ink)!important;font-family:var(--mgc-ui)!important;transition:background-color .15s!important}
  &>button::before,& button::before{content:""!important;position:absolute!important;left:0!important;top:7px!important;bottom:7px!important;width:2px!important;background:var(--mgc-red)!important;transform:scaleY(0)!important;transition:transform var(--mgc-t) var(--mgc-ease)!important;display:block!important;opacity:1!important}
  &>button:hover,& button:hover,&>button:focus-visible{background:var(--mgc-plate-hi)!important}
@@ -234,8 +236,8 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
 /* ---------- small marks: kbd, guide badge ---------- */
 & body :is(.guide-panel,.dev-notice,.main,dialog) kbd{
  display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:1px solid color-mix(in srgb,var(--mgc-ink) 35%,transparent)!important;border-bottom-width:2px!important;
- border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em;box-shadow:none!important}
-& body .settings-guide .guide-badge{border:1px solid var(--mgc-line)!important;border-radius:var(--mgc-r)!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.14em}
+ border-radius:4px!important;background:transparent!important;color:var(--mgc-ink)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.06em;box-shadow:none!important}
+& body .settings-guide .guide-badge{border:1px solid var(--mgc-line)!important;border-radius:var(--r-pill)!important;background:transparent!important;color:var(--mgc-ink-2)!important;font:500 11px/1 var(--mgc-mono)!important;letter-spacing:.14em}
 
 /* ---------- progress bars that use the shared bar tokens ---------- */
 & body{--t-bar-h:4px;--t-bar-fill:var(--mgc-red);--t-bar-track:var(--mgc-line)}
