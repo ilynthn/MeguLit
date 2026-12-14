@@ -66,9 +66,12 @@ export function snapSpan(offset, columnWidth, gutter) {
 
 /* 侧栏顶部的下拉：先是条目类型（统一库：Galgame / 乙女 / 小说 / 漫画），再是范围；单选，和筛选浮层（library-filters.js）叠加。
    值都取自 gameFacets，解释只有一处。书没有安装、适配，范围选这些时不在结果里。 */
-export const SCOPES = ['all', ...KINDS, 'installed', 'verified', 'playing', 'collections'];
+/* games / books 是两大类（顶栏合并后旧的「书架」入口跳进来就是 books） */
+export const SCOPES = ['all', 'games', 'gal', 'otome', 'books', 'novel', 'comic', 'installed', 'verified', 'playing', 'collections'];
 export function scopePasses(game, scope, collected, now = Date.now() / 1000) {
   if (!scope || scope === 'all') return true;
+  if (scope === 'games') return !game.isBook;
+  if (scope === 'books') return !!game.isBook;
   if (KINDS.includes(scope)) return gameFacets(game, now).kind.includes(scope);
   if (game.isBook) return scope === 'playing' && gameFacets(game, now).play.includes('recent');
   if (scope === 'installed') return !!game.available;

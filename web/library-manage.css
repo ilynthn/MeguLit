@@ -274,3 +274,22 @@ html:not(#lm1):not(#lm2):not(#lm3):not(#lm4):not(#lm5):not(#lm6):not(#lm7):not(#
   background: var(--mgc-btn-fill-quiet, transparent)!important; color: var(--mgc-ink)!important; font: 500 14px/20px var(--mgc-ui, inherit)!important; }
 .lm-save { min-height: 36px !important; padding: 0 20px !important; font-size: 13px !important; }
 @media (prefers-reduced-motion: reduce) { .lm-filters { animation: none; } }
+
+/* ── 弹出菜单（左栏「添加」、条目右键）：毛玻璃圆角面板，挂在 body 上 ── */
+.lm-menu { position: fixed; z-index: 1000; min-width: 192px; max-width: 320px; padding: 8px; display: flex; flex-direction: column; gap: 4px;
+  border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--mgc-plate-hi, #2a2023) 86%, transparent), color-mix(in srgb, var(--mgc-plate, #191315) 92%, transparent));
+  -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / .7), inset 0 0 0 1px var(--mgc-glass-line, color-mix(in srgb, #fff 12%, transparent));
+  animation: lm-menu-in 160ms cubic-bezier(.2, .8, .2, 1); }
+.lm-menu-item { appearance: none; display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: none;
+  color: var(--mgc-ink, #f0e5da); font: 500 13px/20px var(--mgc-ui, inherit); text-align: left; cursor: pointer; }
+.lm-menu-item .icon { flex: none; width: 16px; height: 16px; color: var(--mgc-ink-2, #c9bbb0); }
+.lm-menu-item small { margin-left: auto; padding-left: 16px; color: var(--mgc-ink-3, #8f8178); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lm-menu-item:is(:hover, :focus-visible) { outline: none; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, transparent); }
+.lm-menu-item:is(:hover, :focus-visible) .icon { color: var(--g-gold, #e6c27a); }
+.lm-menu-item.is-danger { color: color-mix(in srgb, var(--mgc-red, #c8323c) 55%, var(--mgc-ink, #f0e5da)); }
+.lm-menu-item.is-danger .icon { color: inherit; }
+.lm-menu-item[disabled] { opacity: .4; cursor: default; }
+.lm-menu hr { height: 1px; margin: 4px 8px; border: 0; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 10%, transparent); }
+@keyframes lm-menu-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .lm-menu { animation: none; } }

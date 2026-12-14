@@ -431,16 +431,17 @@ test('the top bar 教程 opens the tutorial center; 进游戏后带我走一遍 
   let state=null;for(let i=0;i<40&&!state?.replay;i++){await sleep(150);try{state=JSON.parse(JSON.parse(fs.readFileSync(uiFile,'utf8'))['megulit-onboarding']);}catch{}}
   assert.equal(state?.replay,true,'进游戏后带我走一遍 is saved in ui-state.json for the next game');
   assert.equal(state?.from,'calibrate','from the step the topic is about');assert.equal(state?.shown,2,'the launch count is kept');
-  /* the first visit to the bookshelf: one quiet line asks about its tour, once */
+  /* the first visit to the bookshelf: one quiet line asks about its tour, once (the 书架 tab is folded into the library tab in the manage
+     view since 2026-12-15, so the bookshelf page is opened directly, the way its tours open it) */
   /* a fresh root also has the first-run panels (正在开发中 → The Seed → 教程): the question waits until no dialog is open */
   for(let i=0;i<4;i++){await cdp.evaluate(`(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());return 1;})()`);await sleep(500);}
   const ask=()=>cdp.evaluate(`(e=>e?e.querySelector('p').textContent:'')(document.querySelector('.tut-ask:not(.tut-ask-out)'))`);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);
+  await cdp.evaluate(`window.__megulitGo('novel','')`);
   let line='';for(let i=0;i<40&&!line;i++){await sleep(150);line=await ask();}
   assert.match(line,/第一次来「书架」[\s\S]*30 秒引导/,'the first visit to the bookshelf asks once: '+await cdp.evaluate(`JSON.stringify([location.hash.slice(0,40),[...document.querySelectorAll('dialog[open]')].map(d=>d.className+'#'+d.id)])`));
   await cdp.evaluate(`document.querySelector('.tut-ask [data-ask="later"]').click()`);await sleep(400);
   await cdp.evaluate(`document.querySelector('.top-tab[data-route="home"]').click()`);await sleep(600);
-  await cdp.evaluate(`document.querySelector('.top-tab[data-route="novel"]').click()`);await sleep(1600);
+  await cdp.evaluate(`window.__megulitGo('novel','')`);await sleep(1600);
   assert.equal(await ask(),'','the second visit says nothing');
   const progress=JSON.parse(fs.readFileSync(path.join(root,'data','tutorial-progress.json'),'utf8'));
   assert.equal(progress.asked.novel,1,'and that it asked is kept by the service, not in the page');
