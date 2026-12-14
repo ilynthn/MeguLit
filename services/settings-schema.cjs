@@ -57,7 +57,7 @@ for(const[key,zh,en,ja]of [
   'ふりがなの縁取り'],['autoScale','随游戏窗口缩放','Scale with game window','ゲーム画面に合わせて拡縮'],['textGradient','未读文字渐变','Unread text gradient','未読文字のグラデーション'],['readTextGradient',
   '已读文字渐变','Read text gradient','既読文字のグラデーション']])bool('text',key,zh,en,ja);
 for(const[key,zh,en,ja,min,max,step]of [
- ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['japaneseSize','日文字号','Japanese size','日本語のサイズ',14,60,1],['translationSize','译文字号','Translation size',
+ ['typewriterSpeed','逐字显示速度','Typewriter speed','文字送り速度',5,120,1],['rubyFade','注音渐入（毫秒）','Furigana fade-in (ms)','ふりがなのフェードイン（ミリ秒）',0,1000,10],['japaneseSize','日文字号','Japanese size','日本語のサイズ',14,60,1],['translationSize','译文字号','Translation size',
   '翻訳のサイズ',12,60,1],['rubyScale','注音大小','Furigana size','ふりがなのサイズ',.2,.85,.01],['rubyOffsetX','注音横向偏移','Furigana horizontal offset','ふりがなの左右位置',-40,40,1],['rubyOffsetY',
   '注音纵向偏移','Furigana vertical offset','ふりがなの上下位置',-100,100,1],['lineHeight','日文行距调整','Japanese line spacing','日本語の行間',-1.9,4,.05],['japaneseSpacingPx','日文字距','Japanese letter spacing',
   '日本語の字間',-15,25,.5],['chineseSpacingPx','译文字距','Translation letter spacing','翻訳の字間',-15,25,.5],['translationLineHeight','译文行距','Translation line spacing','訳文の行間',

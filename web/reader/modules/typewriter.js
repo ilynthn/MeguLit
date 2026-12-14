@@ -33,23 +33,27 @@
    status:()=>({running,shown,total,speed})
   };
  }
- let enabled=true,speed=35,skipping=false,styleInstalled=false;
+ let enabled=true,speed=35,fade=0,skipping=false,styleInstalled=false;
  const active=new Map();
  function ensureStyle(){
   if(styleInstalled||!root.document)return;const host=root.document.head||root.document.documentElement;if(!host)return;
-  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity 70ms linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}';host.appendChild(style);styleInstalled=true;
+  const style=root.document.createElement('style');style.textContent='.megulit-typewriter-pending{opacity:0!important;pointer-events:none!important;transition:none!important}[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:opacity 70ms linear}[data-megulit-revealed]:not([data-megulit-typing=true]) .char-token,[data-megulit-revealed]:not([data-megulit-typing=true])>.megulit-translation-char{transition-property:none!important}@media (prefers-reduced-motion:reduce){[data-megulit-typing=true] .char-token,[data-megulit-typing=true]>*{transition:none}}[data-megulit-typing=true]>.megulit-inline-wait{visibility:hidden!important}.megulit-reveal-fade{animation:megulit-reveal-fade var(--megulit-ruby-fade,160ms) ease-out}@keyframes megulit-reveal-fade{from{opacity:0}}@media (prefers-reduced-motion:reduce){.megulit-reveal-fade{animation:none}}';host.appendChild(style);styleInstalled=true;
  }
  function stop(element){const state=active.get(element);if(!state)return;state.controller.stop();active.delete(element);}
  function finishAll(native=false){const now=root.performance?.now?.()||0;for(const state of [...active.values()])if(!native||now-state.started>=120)state.controller.finish();}
  function stopAll(){for(const [element,state]of active){state.controller.stop();delete element.dataset.megulitTyping;}active.clear();}
  /* from: the first characters are already on screen (the same line grew or was corrected): they stay shown and the typing goes on after them */
+ /* 2026-12-14 (owner: 「直接闪现出来看着很不舒服」): with the typewriter off, the characters a line shows at once fade in together with their
+    readings over the Alt+T fade (gal.js --megulit-ruby-fade), instead of appearing in one frame. Ctrl skipping and callers that ask for
+    the whole line at once (recovery, page.revealWholeLine) still show it at once. */
  function reveal(element,nodes,{instant=false,from=0}={}){
   ensureStyle();stop(element);nodes=[...nodes];from=Math.max(0,Math.min(nodes.length,Math.floor(Number(from)||0)));let painted=from;
-  for(const [i,node]of nodes.entries())node.classList.toggle('megulit-typewriter-pending',i>=from);
+  const fadeIn=fade>0&&!enabled&&!skipping&&!instant;
+  for(const [i,node]of nodes.entries()){node.classList.toggle('megulit-typewriter-pending',i>=from);if(i>=from)node.classList.remove('megulit-reveal-fade');}
   const state={controller:null,started:root.performance?.now?.()||0};
   state.controller=createReveal({gate(shown,want,whole){const paintable=root.__megulitPaintable;if(!paintable)return want;let i=shown;while(i<want&&paintable(nodes[i]))i++;return whole&&i<want?shown:i;},schedule:root.requestAnimationFrame?fn=>root.requestAnimationFrame(()=>fn()):undefined,cancel:root.cancelAnimationFrame?id=>root.cancelAnimationFrame(id):undefined,
    update(count,total){
-    for(let i=painted;i<count;i++)nodes[i].classList.remove('megulit-typewriter-pending');
+    for(let i=painted;i<count;i++){nodes[i].classList.remove('megulit-typewriter-pending');if(fadeIn){const node=nodes[i];node.classList.add('megulit-reveal-fade');node.addEventListener('animationend',e=>{if(e.target===node&&e.animationName==='megulit-reveal-fade')node.classList.remove('megulit-reveal-fade');});}}
     painted=count;element.dataset.megulitTyping=String(count<total);if(count===0||count===total)root.dispatchEvent?.(new root.CustomEvent('megulit-reveal-progress',{detail:{typing:count<total}}));element.dataset.megulitRevealed=String(count);
     root.__megulitHitRegionsRefresh?.();
    },
@@ -62,7 +66,7 @@
   element.replaceChildren(...nodes);reveal(element,nodes,{instant,from});
  }
  function configure(options={}){
-  const next=options.enabled!==false,newSpeed=rate(options.speed);
+  const next=options.enabled!==false,newSpeed=rate(options.speed);fade=Math.max(0,Math.min(1000,Number(options.fade)||0));
   if(enabled&&!next)finishAll();enabled=next;
   if(newSpeed!==speed){speed=newSpeed;for(const state of active.values())state.controller.setSpeed(speed);}
  }

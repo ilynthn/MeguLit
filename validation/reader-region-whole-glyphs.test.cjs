@@ -24,6 +24,19 @@ const line = '「お前だけじゃないって。\nほら、ここにはまだ�
 async function run(page, typewriter) {
   return page.evaluate(async ({owner, typewriter, previous, line}) => {
     const b = window.__megulitChinese, send = window.readerEvent, LATE = 240;
+    // Sudachi stand-in: these words with their readings, every other character on its own.
+    const words = [['離', 'はな'], ['俺', 'おれ'], ['残', 'のこ'], ['前', 'まえ'], ['三人', 'さんにん']];
+    const kata = s => s.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+    b.localTokenize = async text => {
+      const out = [];
+      for (let i = 0; i < text.length;) {
+        const hit = words.find(([word]) => text.startsWith(word, i));
+        if (hit) { out.push({surface:hit[0], reading:kata(hit[1]), pos:'名詞', source:'SudachiDict Full'}); i += hit[0].length; continue; }
+        const c = text[i++];
+        out.push(c === '\n' ? {surface:c, reading:'', pos:'空白'} : {surface:c, reading:/[\u3041-\u30ff]/.test(c) ? kata(c) : '', pos:'助詞', source:'SudachiDict Full'});
+      }
+      return out;
+    };
     // The bridge: a region becomes the window's LATE ms after the page sent it, then it is acknowledged.
     const native = {regions:[]};
     const forward = window.__megulitTranslateRequest;
@@ -43,8 +56,8 @@ async function run(page, typewriter) {
     b.galStatus?.({bound:true, interfaceMode:'translation', dialogVisible:true, hookActive:true});
     b.applyGalPreferences({...owner, typewriter}, {persist:false});
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    const source = (text, sequence, ruby) => send({hookActive:true, hookSource:text, hookSequence:sequence, hookSourceOrigin:'live', hookSourceRuby:ruby});
-    source(previous, 1, [['離', 'はな'], ['俺', 'おれ'], ['残', 'のこ']]);
+    const source = (text, sequence) => send({hookActive:true, hookSource:text, hookSequence:sequence, hookSourceOrigin:'live'});
+    source(previous, 1);
     await new Promise(resolve => setTimeout(resolve, 900));
     const scale = devicePixelRatio || 1;
     const covered = rect => {
@@ -57,7 +70,8 @@ async function run(page, typewriter) {
     };
     const screen = new Map(), half = new Map();
     let last = new Map();
-    source(line, 2, [['前', 'まえ'], ['三人', 'さんにん']]);
+    source(line, 2);
+    const readings = () => [...document.querySelectorAll('.megulit-hook-reader .megulit-ruby-base')].map(n => n.dataset.megulitReading);
     const start = performance.now();
     while (performance.now() - start < 1400) {
       await frame();
@@ -74,7 +88,7 @@ async function run(page, typewriter) {
       last = opacity;
     }
     const tokens = [...document.querySelectorAll('.megulit-hook-reader .sentence-text .char-token')].filter(token => token.textContent.trim());
-    return {text:tokens.map(token => token.textContent).join(''), half:[...half.values()],
+    return {text:tokens.map(token => token.textContent).join(''), readings:readings(), half:[...half.values()],
       whole:tokens.every(token => screen.get(token) === 1 && Number(getComputedStyle(token).opacity) === 1)};
   }, {owner, typewriter, previous, line});
 }
@@ -113,6 +127,7 @@ test('a new line that reaches past the previous window region never shows half g
       'glyphs shown cut by the window region');
     for (const [label, r] of Object.entries(results)) {
       assert.equal(r.text, text, label);
+      assert.deepEqual(r.readings, ['まえ', 'さんにん'], `${label}: the line carries its readings`);
       assert.ok(r.whole, `${label}: the whole line ends up on screen`);
     }
   } finally { await browser.close(); }

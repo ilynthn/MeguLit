@@ -170,7 +170,7 @@
    const blurL=byName(general,'galTranslationBlur')?.closest('label');
    const hots=[...general.querySelectorAll(':scope>small.megulit-hotkey-hint')];
    if(hots.length){const m=mk('div','megulit-ac-mode');m.append(...hots);general.after(m);}
-   grp(bold,[bold]);grp(pair,[pair,hintA]);grp(disp,[disp]);
+   grp(bold,[bold]);grp(pair,[pair,hintA,byName(general,'galRubyFade')?.closest('label')]);grp(disp,[disp]);
    /* 2026-12-14 (owner: 「莫名其妙四个按钮一个一行」): the layout switches are one group under 显示内容 */
    const inl=byName(general,'galTranslationInline')?.closest('label');grp(inl,[inl,au&&au.closest('label')||au]);if(inl)inl.parentElement.classList.add('megulit-ac-switches');}
   {const sw=general.querySelector(':scope>.megulit-ac-switches');if(sw)for(const l of general.querySelectorAll(':scope>label:has(>input[type=checkbox])'))sw.append(l);}

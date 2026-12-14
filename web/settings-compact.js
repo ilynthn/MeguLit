@@ -83,7 +83,7 @@ const SPEC={
    {parts:[['tiles',['furigana'],3],['cells',['rubyScale','rubyOffsetX','rubyOffsetY'],3],['cells',['rubyFont'],3]]},
    {title:T('注音描边','Furigana outline','ふりがなの縁取り'),parts:[['tiles',['rubyOutline'],3],['cells',['rubyOutlineWidth','rubyOutlineColor'],3]]}],
    dep:{rubyScale:'furigana',rubyOffsetX:'furigana',rubyOffsetY:'furigana',rubyFont:'furigana',rubyOutlineWidth:'rubyOutline',rubyOutlineColor:'rubyOutline'}},
-  typewriter:{hints:true,groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed'],3]]}],dep:{typewriterSpeed:'typewriter'}},
+  typewriter:{hints:true,groups:[{parts:[['tiles',['typewriter'],3],['cells',['typewriterSpeed','rubyFade'],3]]}],dep:{typewriterSpeed:'typewriter'}},
   effects:{groups:[
    {title:T('颜色与阴影','Colours and shadow','色・影'),parts:[['cells',['textColor','readTextColor','shadow'],3]]},
    {title:T('描边','Outlines','縁取り'),parts:[['tiles',['japaneseOutline','chineseOutline','englishOutline'],3],
