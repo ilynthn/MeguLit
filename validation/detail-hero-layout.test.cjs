@@ -220,10 +220,12 @@ test('detail hero layout, launch motion and memories scrollbar styles',async()=>
    const row=await page.evaluate(()=>{
     const r=s=>document.querySelector(s).getBoundingClientRect().toJSON(),mid=b=>(b.top+b.bottom)/2;
     const launch=r('.detail-launch'),help=r('.detail-actions>.tut-help'),jp=r('[data-jp-restore]'),toggle=r('.detail-locale'),caption=r('.detail-locale-help');
-    return {launch:mid(launch),help:mid(help),toggle:mid(toggle),toggleBottom:toggle.bottom,toggleLeft:toggle.left,jpWidth:jp.width,jpRight:jp.right,captionTop:caption.top};
+    return {helpW:help.width,helpH:help.height,launch:mid(launch),help:mid(help),toggle:mid(toggle),toggleBottom:toggle.bottom,toggleLeft:toggle.left,jpWidth:jp.width,jpRight:jp.right,captionTop:caption.top};
    });
    const tag=width+' with the tutorial 「?」';
    assert.ok(Math.abs(row.help-row.launch)<=1,tag+' the 「?」 sits beside 启动游戏');
+   /* 2026-12-14 owner screenshot: the action buttons' 40px height and 8px 13px padding made the 「?」 a 26×40 oval */
+   assert.ok(row.helpW===row.helpH&&row.helpW<=24,tag+' the 「?」 is a small round mark '+row.helpW+'×'+row.helpH);
    assert.ok(Math.abs(row.toggle-row.launch)<=1,tag+' 日文区域启动 stays on the first row '+JSON.stringify(row));
    assert.ok(row.jpWidth<=160,tag+' 换成日文 keeps the width of its label '+row.jpWidth);
    assert.ok(row.toggleLeft>=row.jpRight,tag+' the switch follows 换成日文');
