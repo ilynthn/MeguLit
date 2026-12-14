@@ -72,7 +72,12 @@ async function openLibrary(t) {
   }
   const service = startService(root), real = service.call;
   service.call = (request, ms) => request?.action === 'novel_shelf' ? Promise.resolve({ books: BOOKS, collections: [], totals: {}, categoryLabels: {} })
-    : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms) : real(request, ms);
+    : request?.action === 'game_enrich' ? real({ ...request, action: 'game_detail' }, ms)
+    /* 主框的在线搜索（search-all.js）由测试代答，不联网：SearchGal 回一个站，已接入的下载站没有结果 */
+    : request?.action === 'remote_game_library' ? Promise.resolve(request.operation === 'aggregate_search'
+      ? { groups: [{ name: '真红小站', tags: [], items: [{ name: request.query, url: 'https://example.invalid/a', direct: false }], error: null }], total: 1, completed: 1, done: true, error: null, cursor: null }
+      : request.operation === 'search' ? { items: [], errors: [], done: true, cursor: null } : {})
+    : real(request, ms);
   let server, edge;
   t.after(async () => { await edge?.stop(); server?.close(); await service.stop().catch(() => {}); await sleep(300);
     try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {} });
@@ -108,6 +113,9 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   const type = word => edge.evaluate(`(()=>{const input=document.querySelector('#game-search');input.value=${JSON.stringify(word)};input.dispatchEvent(new Event('input'));return 1;})()`);
   await type('漱石');
   await until(`${grid}.join()==='novel-aaaaaaaaaaaaaaaa'`, '搜作者搜到书');
+  /* 只有书对上时，书也算本地结果：在线那部分收成一行，不自己展开盖住书 */
+  await until("document.querySelector('#library-results .lm-online [data-library-online]')?.dataset.state==='found'", '在线结果到了');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results [data-library-online]').hasAttribute('data-open')"), false, '本地有书对上，在线收着');
   await type('');
   await until(`${grid}.length===4`, '清空搜索');
 
