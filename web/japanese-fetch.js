@@ -61,14 +61,25 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;'
 const human = bytes => { if (!bytes) return '0 B'; const u = ['B','KB','MB','GB','TB'], i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))); return (bytes / 1024 ** i).toFixed(i >= 3 ? 2 : i ? 1 : 0) + ' ' + u[i]; };
 const sourceName = (t, s, libraries = []) => t.source[s] || t.source.remote(libraries.find(l => l.id === s)?.name || s);
 
-/* the card the 换成日文 window shows when the service says this release has no Japanese (jp_fetch_absence: absent true) */
-export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave }) {
-  const t = japaneseFetchWords(locale), card = document.createElement('section');
-  const why = evidence.map(e => t.why[e]).find(Boolean) || t.why.fallback;
+/* 2026-12-14 (owner: when no Japanese script is found, point to the raw Japanese release): the card says where to get it.
+   onRaw (only when the service is sure: jp_fetch_absence absent true) takes the place of the automatic search with the
+   download sites included, the same 一键换成生肉 as the game page; onSites opens the 外部网站 / NAS / 网盘 window (SearchGal). */
+const GUIDE = {
+  zh:{ guide:'可以换成这部作品的日文原版（生肉）：一键从常用下载站换，或者自己去下载站 / SearchGal 搜，下好后选「我手上有日文原版」导入。', sites:'去下载站搜' },
+  en:{ guide:'Switch to this work’s Japanese original instead: in one step from the download sites, or search the sites / SearchGal yourself and import it with I have the Japanese original.', sites:'Search download sites' },
+  ja:{ guide:'この作品の日本語原版に切り替えられます。ダウンロードサイトからワンステップで入れ替えるか、サイトや SearchGal で探してダウンロードし、「日本語版を持っている」で取り込んでください。', sites:'ダウンロードサイトで探す' }
+};
+export const japaneseGuideWords = locale => GUIDE[locale] || GUIDE.zh;
+/* the card the 换成日文 window shows when this release has no Japanese script */
+export function japaneseFetchCard({ locale = 'zh', evidence = [], onAuto, onHave, onRaw, onSites }) {
+  const t = japaneseFetchWords(locale), g = japaneseGuideWords(locale), card = document.createElement('section');
+  /* with the guide line the general fallback would say the same twice */
+  const why = evidence.map(e => t.why[e]).find(Boolean) || (onRaw || onSites ? '' : t.why.fallback);
   card.className = 'jf-card'; card.dataset.jpFetchCard = '';
-  card.innerHTML = `<div class="jf-card-text"><strong>${esc(t.cardTitle)}</strong><p>${esc(why)}</p></div>
-    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(t.auto)}</button>${onHave ? `<button type="button" class="rg-cta jf-quiet" data-jf-have>${esc(t.have)}</button>` : ''}</div>`;
-  card.querySelector('[data-jf-auto]').onclick = () => onAuto?.();
+  card.innerHTML = `<div class="jf-card-text"><strong>${esc(t.cardTitle)}</strong>${why ? `<p>${esc(why)}</p>` : ''}${onRaw || onSites ? `<p data-jf-guide>${esc(g.guide)}</p>` : ''}</div>
+    <div class="jf-card-actions"><button type="button" class="rg-cta" data-jf-auto>${esc(onRaw ? '✦ ' + rawSwitchWords(locale).button : t.auto)}</button>${onSites ? `<button type="button" class="rg-cta jf-quiet" data-jf-sites>${esc(g.sites)}</button>` : ''}${onHave ? `<button type="button" class="rg-cta jf-quiet" data-jf-have>${esc(t.have)}</button>` : ''}</div>`;
+  card.querySelector('[data-jf-auto]').onclick = () => (onRaw || onAuto)?.();
+  if (onSites) card.querySelector('[data-jf-sites]').onclick = () => onSites();
   /* no 我手上有日文原版 when importing is not offered for this game (already imported, or a language-switch game) */
   if (onHave) card.querySelector('[data-jf-have]').onclick = () => onHave();
   return card;
