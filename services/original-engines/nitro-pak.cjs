@@ -32,27 +32,46 @@ function scriptPak(dir){const f=path.join(dir,'script.pak');try{const l=list(f);
    lines as the original in only 459 of 469 screens and a whole-file count never matched. Screens (<clear>) are kept one
    for one, so a patch's script is paired screen by screen: a screen with the same number of lines takes the patch's,
    any other keeps the running Japanese lines (translated ahead like an unpatched line). */
-function screens(t){return t.split(/<clear>/i).map(block=>parseText(block).lines);}
+function screens(t){return t.split(/<clear>/i).map(parseText);}
+const scripts=file=>(list(file)||[]).filter(e=>/\.txt$/i.test(e.name));
+const byName=file=>new Map(scripts(file).map(e=>[path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase(),e]));
+const samePak=(a,b)=>path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
 function patchLines(base,found){
  const running=scriptPak(found.running);if(!running)return null;
  for(const dir of found.dirs){
-  const file=scriptPak(dir);if(!file||path.resolve(file).toLowerCase()===path.resolve(running).toLowerCase())continue;
-  const theirs=new Map((list(file)||[]).filter(e=>/\.txt$/i.test(e.name)).map(e=>[path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase(),e]));
-  const ours=new Map(list(running).filter(e=>/\.txt$/i.test(e.name)).map(e=>[path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase(),e]));
+  const file=scriptPak(dir);if(!file||samePak(file,running))continue;
+  const theirs=byName(file),ours=byName(running);
   let any=false;
   const out=base.map(scene=>{
    const zh=theirs.get(scene.name.toLowerCase()),ja=ours.get(scene.name.toLowerCase());if(!zh||!ja)return scene;
    const a=screens(decode(ja.read())),b=screens(decode(zh.read()));if(a.length!==b.length)return scene;
-   const lines=a.flatMap((block,i)=>b[i].length===block.length?b[i]:block);
+   const lines=a.flatMap((block,i)=>(b[i].lines.length===block.lines.length?b[i]:block).lines);
    if(lines.length!==scene.lines.length)return scene;
    any=true;return {...scene,patched:true,lines};});
   if(any)return out;
  }
  return null;
 }
+/* 2026-12-14 the other way round: the Chinese build running, the Japanese script.pak kept aside (its bakup folder). A whole-file
+   count drifted after the first moved wait and the pairing was refused as unrelated text (26 of 100 sampled), so Japanese
+   lines are put in the running order screen by screen; a screen whose line counts differ gives its lines no original. */
+function realign(loc,ain,runtime,runningDir){
+ const running=scriptPak(runningDir),own=fs.statSync(loc.target,{throwIfNoEntry:false})?.isFile()?loc.target:scriptPak(loc.target);
+ if(!running||!own||samePak(running,own))return ain;
+ const japanese=byName(own),lines=[],ruby=[];
+ for(const e of scripts(running)){
+  const zh=screens(decode(e.read())),ja=japanese.get(path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase());
+  const js=ja?screens(decode(ja.read())):null,same=js?.length===zh.length;
+  zh.forEach((block,i)=>{const o=same&&js[i].lines.length===block.lines.length?js[i]:null;
+   block.lines.forEach((_,k)=>{lines.push(o?o.lines[k]:'');ruby.push(o?o.ruby[k]:null);});});
+ }
+ return lines.length===runtime.lines.length?{...ain,lines,ruby:ruby.some(Boolean)?ruby:undefined,structure:runtime.structure,realigned:true}:ain;
+}
 /* E577 kit.engine: one script archive, base names, archive order */
-const engine=kit.engine({id:'nitro-pak',hint:'script.pak',overlay:false,archives:{find:dir=>scriptPak(dir),list,entry:/\.txt$/i,sort:false},parse,test:n=>/\.txt$/i.test(n),extra:{patchLines}});
+const engine=kit.engine({id:'nitro-pak',hint:'script.pak',overlay:false,archives:{find:dir=>scriptPak(dir),list,entry:/\.txt$/i,sort:false},parse,test:n=>/\.txt$/i.test(n),extra:{patchLines,realign}});
 function scriptScene(buf,name){
  return require('./nitro-script-rows.cjs').markupScene(name,[{source:decode(buf)}]);
 }
-module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine};
+/* core/hook-codepage.cjs: the Chinese build's script is GBK and so is what the game hands its ANSI text calls */
+function codepage(dir){const file=scriptPak(dir),entry=file&&scripts(file)[0];return entry?kit.codepage(entry.read()):'';}
+module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine,codepage};

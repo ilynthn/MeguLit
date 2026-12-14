@@ -49,13 +49,15 @@ const zh = {
   months: '这样度过了三个月。哭啊哭得，现在只有厌恶留了下来。',
   task: '这是个难题。若不能解决的话我会被再一次送回医院里吧。',
 };
-// The second screen of the patch joins two waits into one: that screen cannot pair line for line.
+// The second screen of the patch joins two waits into one: that screen cannot pair line for line. The later screens are the
+// rest of the night, one line each (a Japanese backup is taken for one only with 50 Japanese lines or more).
+const nights = Array.from({ length: 60 }, (_, i) => [`第${i + 1}夜、僕は${i + 1}個の肉塊を数えて、また眠れなかった。`, `第${i + 1}夜，我数了${i + 1}个肉块，又没能睡着。`]);
 const japaneseScript = ['<BACKGROUND SRC="ba01me0">', '<VOICE NAME="青海" SRC="2\\000104">' + noise + '<k>',
   ...['intro', 'friend', 'past', 'table', 'hold'].map(k => '　' + ja[k] + '<k>'), '<clear>', '<box type="9">',
-  '　' + ja.months + '<k>', '　' + ja.task + '<k>', '<clear>'].join('\r\n');
+  '　' + ja.months + '<k>', '　' + ja.task + '<k>', '<clear>', ...nights.map(([line]) => '　' + line + '<k>\r\n<clear>')].join('\r\n');
 const chineseScript = ['<BACKGROUND SRC="ba01me0">', '<VOICE NAME="青海" SRC="2\\000104">' + noise + '<k>',
   ...['intro', 'friend', 'past', 'table', 'hold'].map(k => '　　' + zh[k] + '<k>'), '<clear>', '<box type="9">',
-  '　　' + zh.months + '\r\n　　' + zh.task + '<k>', '<k>', '<clear>'].join('\r\n');
+  '　　' + zh.months + '\r\n　　' + zh.task + '<k>', '<k>', '<clear>', ...nights.map(([, line]) => '　　' + line + '<k>\r\n<clear>')].join('\r\n');
 
 function chineseGame(id) {
   const dir = path.join(root, 'games', id);
@@ -119,11 +121,109 @@ test('after restoring the Japanese files, zero-latency translation pairs the Chi
 test('undoing the restore brings the Chinese build back as it was', async () => {
   const id = 'saya-undo';
   const { dir, executable } = chineseGame(id);
-  const before = (await api('text_source_status', { id, passive: true })).status;
+  const { hookCodepage } = require('../core/hook-codepage.cjs');
+  const active = (await api('text_source_activity', { id, discover: true })).active;
+  const before = (await api('text_source_status', { id, passive: true }));
+  assert.equal(hookCodepage(executable), 936);
   await importer.apply(dir, dir, executable);
   assert.equal((await api('text_source_activity', { id, discover: true })).active, true);
+  assert.equal(hookCodepage(executable), 932, 'the Japanese files are read as Shift-JIS');
   importer.restore(dir);
+  assert.equal(hookCodepage(executable), 936, 'the Chinese files back, GBK again');
   assert.equal(fs.existsSync(path.join(dir, importer.BACKUP_DIR)), false);
-  assert.equal((await api('text_source_status', { id, passive: true })).status, before);
-  assert.equal((await api('text_source_activity', { id })).active, false);
+  assert.equal((await api('text_source_activity', { id, discover: true })).active, active);
+  const after = await api('text_source_status', { id, passive: true });
+  assert.deepEqual([after.status, after.mode], [before.status, before.mode]);
+});
+
+/* 2026-12-14 the restored game in the owner's run (hook log 09:31-09:34): the bridge picked MultiByteToWideChar, which only ever
+   carries the font name 「ＭＳ Ｐゴシック」; each line of the story came on lstrlenA, CharNextA and GetGlyphOutlineA beside it,
+   so Alt+T said 「尚未读到正文」 and the reader showed nothing. Replay of those streams: the reader must get the story. */
+test('after restoring the Japanese files, the reader gets the story from the stream that carries the script, not the font name', async t => {
+  const id = 'saya-streams';
+  const { dir, executable } = chineseGame(id);
+  await importer.apply(dir, dir, executable);
+  // the game's script is read when its zero-latency source is found, as on launch
+  assert.equal((await api('text_source_activity', { id, discover: true })).active, true);
+  const { HookNative } = require('../core/hook-native.cjs');
+  const { profileFor } = require('../core/profiles/index.cjs');
+  const profile = profileFor({ engine: 'nitropak', exeSha256: require('../The Seed/nitropak/saya-no-uta-jp/game.json').builds[0] });
+  const events = [], sent = [], timers = [];
+  // a clock the replay moves: one page every three seconds, the reader's timers run on it
+  let now = 1000;
+  const realSet = global.setTimeout, realClear = global.clearTimeout;
+  global.setTimeout = (fn, ms) => { const t = { at: now + (ms || 0), fn, unref() {} }; timers.push(t); return t; };
+  global.clearTimeout = t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); };
+  t.after(() => { global.setTimeout = realSet; global.clearTimeout = realClear; });
+  const wait = ms => { const end = now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const next = timers[0]; if (!next || next.at > end) break; timers.shift(); now = next.at; next.fn(); } now = end; };
+  const h = new HookNative({ native: __dirname, hook: __dirname, logs: path.join(root, 'no-log') }, m => events.push(m), () => {}, () => now);
+  h.trace = () => {}; h.setProfile(profile); h.process = {}; h.send = m => sent.push(m); h.target = { name: 'saya.exe' };
+  h.originalText = require('../services/original-text.cjs').provider(root, executable);
+  const font = 'ＭＳ Ｐゴシック';
+  let selected = 'mbtwc';
+  for (const key of ['intro', 'friend', 'past', 'table', 'hold']) {
+    const line = '　　' + ja[key];
+    // as the bridge lists them: the selected stream first, the latest text of each as its sample
+    h.state.hookThreads = [
+      { id: 'mbtwc', name: 'UserHook45', sample: font, selected: selected === 'mbtwc' },
+      { id: 'lstrlenA', name: 'UserHook25', sample: line + line, selected: selected === 'lstrlenA' },
+      { id: 'lstrlenA2', name: 'UserHook25', sample: line, selected: selected === 'lstrlenA2' },
+      { id: 'charNext', name: 'UserHook18', sample: line.slice(2, -1), selected: selected === 'charNext' },
+      { id: 'paths', name: 'UserHook48', sample: 'C:\\Windows\\Fonts\\msgothic.ttc', selected: selected === 'paths' },
+    ];
+    // the bridge message handler: the stream picks run after each thread list
+    if (!h.foreignPick()) h.scriptStreamPick?.();
+    const pick = sent.filter(m => m.type === 'select').at(-1);
+    if (pick) selected = pick.id;
+    h.sourcePage({ type: 'hookSource', sourceName: selected, text: selected === 'mbtwc' ? font : h.state.hookThreads.find(t => t.id === selected).sample }, 'saya.exe');
+    wait(3000);
+  }
+  const sources = events.filter(e => typeof e.hookSource === 'string' && e.hookSource).map(e => e.hookSource.trim());
+  assert.ok(sources.includes(ja.table) && sources.includes(ja.hold), 'the story reaches the reader: ' + JSON.stringify(sources));
+  assert.ok(!sources.includes(font), 'the font name is never a line');
+  const paired = events.filter(e => e.type === 'hookPatchTranslation').map(e => [String(e.japanese).trim(), String(e.chinese).trim()]);
+  assert.ok(paired.some(([j, c]) => j === ja.hold && c === zh.hold), 'shown with the patch\'s Chinese: ' + JSON.stringify(paired));
+});
+
+/* 2026-12-14 the Chinese build itself (owner, 12-13 17:01): its Japanese script.pak sat in bakup/, but a whole-file pairing drifted
+   after the first moved wait and was refused (unrelated text), so the reader had no Japanese line and passed the raw script
+   chunks the hook read as Shift-JIS. Screen by screen, each Chinese line the game shows reaches the reader as its Japanese line. */
+test('the Chinese build pairs its Japanese backup screen by screen and the reader shows the Japanese line', async t => {
+  const id = 'saya-chinese';
+  const { executable } = chineseGame(id);
+  assert.equal((await api('text_source_activity', { id, discover: true })).active, true);
+  const status = await api('text_source_status', { id, passive: true });
+  assert.equal(status.status, 'ready');
+  assert.equal(status.mode, 'original');
+  const reader = require('../services/original-text.cjs').provider(root, executable);
+  assert.equal(reader.resolve(zh.intro).japanese, ja.intro);
+  assert.equal(reader.resolve(zh.months).japanese, undefined, 'a screen the patch reflowed has no line-for-line original');
+
+  const { HookNative } = require('../core/hook-native.cjs');
+  const { profileFor } = require('../core/profiles/index.cjs');
+  const events = [], timers = [];
+  let now = 1000;
+  const realSet = global.setTimeout, realClear = global.clearTimeout;
+  global.setTimeout = (fn, ms) => { const x = { at: now + (ms || 0), fn, unref() {} }; timers.push(x); return x; };
+  global.clearTimeout = x => { const i = timers.indexOf(x); if (i >= 0) timers.splice(i, 1); };
+  t.after(() => { global.setTimeout = realSet; global.clearTimeout = realClear; });
+  const wait = ms => { const end = now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const next = timers[0]; if (!next || next.at > end) break; timers.shift(); now = next.at; next.fn(); } now = end; };
+  const h = new HookNative({ native: __dirname, hook: __dirname, logs: path.join(root, 'no-log') }, m => events.push(m), () => {}, () => now);
+  h.trace = () => {}; h.target = { name: 'saya.exe' };
+  h.setProfile(profileFor({ engine: 'nitropak', exeSha256: require('../The Seed/nitropak/saya-no-uta-jp/game.json').builds[0] }));
+  h.originalText = reader;
+  // the hook reads the game's ANSI text calls as GBK, the code page of its script (read as Shift-JIS they were lost)
+  assert.equal(require('../core/hook-codepage.cjs').hookCodepage(executable), 936);
+  // lstrlenA in the Chinese build: the whole script block first, then each line
+  h.sourcePage({ type: 'hookSource', sourceName: 'lstrlenA', text: chineseScript.slice(0, 200) }, 'saya.exe');
+  wait(3000);
+  for (const key of ['intro', 'friend', 'past', 'table', 'hold']) {
+    h.sourcePage({ type: 'hookSource', sourceName: 'lstrlenA', text: '　　' + zh[key] }, 'saya.exe');
+    wait(3000);
+  }
+  const sources = events.filter(e => typeof e.hookSource === 'string' && e.hookSource).map(e => e.hookSource.trim());
+  assert.ok(sources.includes(ja.table) && sources.includes(ja.hold), 'the Japanese lines reach the reader: ' + JSON.stringify(sources));
+  assert.ok(!sources.some(s => /<|BACKGROUND/.test(s)), 'no raw script markup is a line');
+  const paired = events.filter(e => e.type === 'hookPatchTranslation').map(e => [String(e.japanese).trim(), String(e.chinese).trim()]);
+  assert.ok(paired.some(([j, c]) => j === ja.hold && c === zh.hold), 'shown with the patch\'s Chinese: ' + JSON.stringify(paired));
 });

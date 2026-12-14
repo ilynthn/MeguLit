@@ -29,6 +29,9 @@
   "safeMode": {
    "effectJudge": false
   },
+  "source": {
+   "scriptStreamPick": true
+  },
   "lang": {
    "ja": {
     "annotation": "ruby"
