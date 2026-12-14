@@ -17,8 +17,12 @@ const catalog=[{key:'rance',name:'Rance',originalName:'ランスシリーズ',de
  ]}];
 function normalized(value){return String(value||'').normalize('NFKC').toLowerCase().replace(/\.exe$/,'').replace(/(?:\[[^\]]*(?:汉化|漢化|中文|日文|english|japanese|chs|cht|jp|patch)[^\]]*\]|【[^】]*(?:汉化|漢化|中文|日文|english|japanese|chs|cht|jp|patch)[^】]*】)/gi,'').replace(/(?:汉化版|漢化版|中文版|日文版|日本語版|重制版|重製版|remastered|remake|english patch|japanese edition|\b(?:chs|cht|jpn|jp)\b)/gi,'').replace(/[\s\p{P}\p{S}]+/gu,'');}
 function texts(game){let original={};try{original=typeof game.original==='string'?JSON.parse(game.original):game.original||{};}catch{}const lib=original.library||{},media=original.media||{};return [...new Set([game.title,...(lib.names||[]),...(game.aliases||[]),media.title,media.original_title,require('node:path').win32.basename(lib.dir||''),require('node:path').win32.basename(game.executable||lib.exe||'')].filter(v=>typeof v==='string'&&v.trim()))];}
+/* 2026-12-14 (CI of #2299: reader_status waited 2.8 s at the end of a 576-game scan) the catalog's ~80 names were normalized again for
+   every game, so the library scan's autoGroup ran some 46 000 normalizations in one synchronous transaction. They are normalized once. */
+const catalogNames=new Map();
+const namesOf=rule=>{if(!catalogNames.has(rule))catalogNames.set(rule,new Set([...rule.titles,...rule.aliases].map(normalized)));return catalogNames.get(rule);};
 function recognize(game,existing=[]){const values=texts(game),result=[];
- for(const rule of catalog){const names=new Set([...rule.titles,...rule.aliases].map(normalized));let exact=values.find(v=>names.has(normalized(v)));if(exact){result.push({key:rule.key,confidence:.99,evidence:exact,rule});continue;}
+ for(const rule of catalog){const names=namesOf(rule);let exact=values.find(v=>names.has(normalized(v)));if(exact){result.push({key:rule.key,confidence:.99,evidence:exact,rule});continue;}
   const hint=values.find(v=>/(?:^|[^a-z])rance(?:[^a-z]|$)|^(?:ランス|兰斯|蘭斯)|^戦国ランス|^战国兰斯/i.test(v));if(hint)result.push({key:rule.key,confidence:.55,evidence:hint,rule});
  }
  // User aliases are explicit identity hints, not a license to group every substring.
