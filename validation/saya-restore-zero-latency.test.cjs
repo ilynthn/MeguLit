@@ -227,3 +227,26 @@ test('the Chinese build pairs its Japanese backup screen by screen and the reade
   const paired = events.filter(e => e.type === 'hookPatchTranslation').map(e => [String(e.japanese).trim(), String(e.chinese).trim()]);
   assert.ok(paired.some(([j, c]) => j === ja.hold && c === zh.hold), 'shown with the patch\'s Chinese: ' + JSON.stringify(paired));
 });
+
+test('in the Chinese build the page read by OCR is shown as its Japanese line, with the patch\'s Chinese', async () => {
+  // Live (hidden desktop, 2026-12-14): the patched system.dll hands no whole line to any hooked call, so the reader's only
+  // source in this build is the bound window's OCR page (core/saya-page-ocr.cjs); that page is the patch's Chinese.
+  const id = 'saya-chinese-ocr';
+  const { executable } = chineseGame(id);
+  assert.equal((await api('text_source_activity', { id, discover: true })).active, true);
+  const reader = require('../services/original-text.cjs').provider(root, executable);
+  const { HookNative } = require('../core/hook-native.cjs');
+  const events = [];
+  const h = new HookNative({ native: __dirname, hook: __dirname, logs: path.join(root, 'no-log') }, m => events.push(m), () => {}, () => 100000);
+  h.trace = () => {}; h.target = { name: 'saya.exe' }; h.windowState = { bound: true };
+  h.originalText = reader;
+  // what OCR made of the box: the last line, wrapped into two rows, with two characters misread
+  const rows = [{ text: '被抱住的缘故，沙耶用眼', x: 40, y: 420, w: 700, h: 24 }, { text: '珠向上凝視着我。', x: 40, y: 450, w: 400, h: 24 }];
+  h.sayaOcrGroup({ source: 'ocr', id: 1, visible: true, text: rows.map(r => r.text).join(''), rows, sh: 600 });
+  h.sayaOcr.flush();
+  const sources = events.filter(e => typeof e.hookSource === 'string' && e.hookSource);
+  assert.deepEqual(sources.map(e => e.hookSource.trim()), [ja.hold], 'the reader shows the Japanese line, not the Chinese read');
+  assert.equal(sources[0].hookSourceEngine, 'saya-page-ocr');
+  const paired = events.filter(e => e.type === 'hookPatchTranslation').map(e => [String(e.japanese).trim(), String(e.chinese).trim()]);
+  assert.deepEqual(paired, [[ja.hold, zh.hold]], 'with the patch\'s Chinese as its translation');
+});
