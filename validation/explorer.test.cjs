@@ -32,19 +32,7 @@ test('the browser gets the whole address in quotes',()=>{
  }
  const s=start();assert.throws(()=>browse('not an address',s.spawn),{code:'ERR_INVALID_URL'});assert.equal(s.calls.length,0);
 });
-test('the novel pages open through the given address',t=>{
- const s=start();t.mock.method(require('node:child_process'),'spawn',s.spawn);
- for(const file of ['webnovel/index.cjs','source/book-site.cjs'])delete require.cache[require.resolve('../services/novel/'+file)];
- const webnovel=require('../services/novel/webnovel/index.cjs'),site=require('../services/novel/source/book-site.cjs');
- assert.deepEqual(webnovel.open({url:'https://www.bing.com/search?q=a,b'}),{opened:true});
- assert.deepEqual(s.calls.pop().args,['"https://www.bing.com/search?q=a,b"']);
- const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-explorer-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const origin='https://books.example.org';const config=path.join(root,'data','config','novel-discover.json');fs.mkdirSync(path.dirname(config),{recursive:true});fs.writeFileSync(config,JSON.stringify({origin}));
- assert.deepEqual(site.openSite({url:origin+'/s/key?a=b'},{root}),{opened:true});
- assert.deepEqual(s.calls.pop().args,['"'+origin+'/s/key?a=b"']);
- assert.throws(()=>site.openSite({url:origin+'/other'},{root}),/BOOK_SITE_INVALID_ORIGIN/);
- assert.equal(s.calls.length,0);
-});
+/* the shelf's pages open in a MeguLit window, not through explorer.exe: validation/shelf-pages-window.test.cjs */
 test('a path that would end the quotes starts nothing',()=>{
  for(const run of [reveal,open]){const s=start();assert.throws(()=>run('C:\\a" /root,"C:\\b',s.spawn),/INVALID_PATH/);assert.equal(s.calls.length,0);}
 });

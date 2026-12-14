@@ -7,7 +7,6 @@ const os = require('node:os');
 const https = require('node:https');
 const dns = require('node:dns/promises');
 const { BlockList } = require('node:net');
-const { spawn } = require('node:child_process');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { SecretStore } = require('../../../core/secrets.cjs');
@@ -384,8 +383,7 @@ function openSite(request, { root }) {
   configuredOrigin(readConfig(root), url.origin);
   if (url.username || url.password ||
       !/^\/(?:$|s\/|book\/)/.test(url.pathname)) throw Error('BOOK_SITE_INVALID_ORIGIN');
-  require('../../../core/explorer.cjs').browse(url, spawn);
-  return { opened: true };
+  return require('../pages.cjs').open(root, url.href, request.locale);
 }
 
 async function profile(config, cookie) {

@@ -528,13 +528,12 @@ async function image(root, request, options) {
   } catch (error) { return failure(error); }
 }
 
-/* 只打开两个书源的页面和浏览器搜索页 */
+/* 只打开两个书源的页面和站外搜索页，在 MeguLit 窗口里（services/browser/page-window.cjs），不交给系统浏览器 */
 const OPENABLE = /^https:\/\/(?:ncode\.syosetu\.com|syosetu\.com|www\.linovelib\.com|www\.bing\.com\/search)(?:[/?]|$)/;
-function open(request) {
+function open(request, root) {
   const url = String(request.url || '');
   if (!OPENABLE.test(url) && !require('../source/jump-plus.cjs').episode.test(url)) throw Error('URL_NOT_ALLOWED');
-  require('../../../core/explorer.cjs').browse(url, require('node:child_process').spawn);
-  return { opened: true };
+  return require('../pages.cjs').open(root, url, request.locale);
 }
 
 async function test(root, request, options) {

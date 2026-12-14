@@ -3,6 +3,7 @@
 
 const { createHash } = require('node:crypto');
 const { startBrowser } = require('../../browser/session.cjs');
+const { windowTitle } = require('../../browser/titles.cjs');
 const { attachEditionAliases } = require('../editions.cjs');
 const { searchKey } = require('../search-titles.cjs');
 const { publicLookup, requestStream } = require('./book-site.cjs');
@@ -55,7 +56,8 @@ async function ensureBrowser(state, options, visible = false) {
   if (state.browser && !state.browser.exited() && (state.browser.visible || !visible)) return state.browser;
   state.opening = (async () => {
     await state.browser?.close().catch(() => {});
-    const browser = await startBrowser(options.binary, options.args, { visible });
+    // the window is a MeguLit window (no address bar, no tabs), its title says why it is there
+    const browser = await startBrowser(options.binary, options.args, { visible, app: visible });
     try {
       // Session-only cookies from a verification window the user has since closed.
       if (state.cookies.length) await browser.restoreCookies(state.cookies);
@@ -323,6 +325,7 @@ async function beginAuth(state, options, reason, query) {
   const origin = new URL(options.url).origin;
   const book = state.items.get(String(query.bookId || ''));
   const authUrl = sameSite(query.authUrl, options.url);
+  await browser.title(windowTitle('verify', query.locale, new URL(options.url).hostname)).catch(() => {});
   if (authUrl && authUrl !== options.url) await browser.navigate(authUrl).catch(() => {});
   await browser.show().catch(() => {});
   const deadline = Date.now() + 10 * 60_000;
@@ -372,6 +375,7 @@ async function handle(options, input) {
   }
   if (operation === 'openBrowser') {
     const browser = await ensureBrowser(state, options, true);
+    await browser.title(windowTitle('site', input.locale, new URL(options.url).hostname)).catch(() => {});
     await browser.show().catch(() => {});
     if (input.bookId && state.items.get(input.bookId)?.url) await browser.navigate(state.items.get(input.bookId).url);
     return { opened: true };

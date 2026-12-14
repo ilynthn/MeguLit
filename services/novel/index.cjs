@@ -268,7 +268,10 @@ async function invoke(request, ctx) {
     case 'novel_web_zh_pages':
       return webnovel.savePages(root, request);
     case 'novel_web_open':
-      return webnovel.open(request);
+      return webnovel.open(request, root);
+    /* 书架里「在原站打开」：MeguLit 窗口，不是系统浏览器 */
+    case 'novel_page_open':
+      return require('./pages.cjs').open(root, request.url, request.locale);
     case 'novel_source_test':
       return pick().test(request, ctx);
     case 'novel_discover':

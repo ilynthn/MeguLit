@@ -11,17 +11,11 @@ const fs = require('node:fs'), path = require('node:path');
 const { startBrowser } = require('../browser/session.cjs');
 const { browserPath, launchArgs, initializeProfile } = require('../browser/profile.cjs');
 const { error } = require('../remote-connections.cjs');
+const { windowTitle } = require('../browser/titles.cjs');
 
 const CHALLENGE = /just a moment|attention required|checking your browser|请稍候|請稍候/i;
 const WAIT = { verify:5 * 60000, download:20 * 60000 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms).unref?.());
-const words = {
-  verify:{ zh:host => `需要在 ${host} 完成验证 · MeguLit`, en:host => `Verify on ${host} · MeguLit`, ja:host => `${host} で認証してください · MeguLit` },
-  download:{ zh:(name, code) => `在 MeguLit 中下载：${name}${code ? `（提取码 ${code}）` : ''}`,
-    en:(name, code) => `Download in MeguLit: ${name}${code ? ` (code ${code})` : ''}`, ja:(name, code) => `MeguLit でダウンロード：${name}${code ? `（パスワード ${code}）` : ''}` },
-  site:{ zh:host => `${host} · MeguLit`, en:host => `${host} · MeguLit`, ja:host => `${host} · MeguLit` }
-};
-
 class SiteBrowser {
   constructor(root, { start = startBrowser, binary = () => browserPath(), folder, onCapture = () => {}, locale = () => 'zh' } = {}) {
     this.root = root; this.start = start; this.binary = binary; this.onCapture = onCapture; this.locale = locale;
@@ -30,7 +24,7 @@ class SiteBrowser {
     this.hidden = null; this.window = null; this.opening = {}; this.queue = Promise.resolve();
     this.captures = new Map(); this.waiters = []; this.cookies = [];
   }
-  text(kind, ...values) { return (words[kind][this.locale()] || words[kind].zh)(...values); }
+  text(kind, ...values) { return windowTitle(kind, this.locale(), ...values); }
   async session(kind) {
     const current = this[kind];
     if (current && !current.exited()) return current;
