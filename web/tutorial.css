@@ -322,14 +322,14 @@ html body .tut-tour .tut-bubble .tut-skip{box-shadow:none;padding:0 8px}
 html body .tut-tour .tut-bubble button[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.tut-shade,.tut-ring,.tut-bubble{transition:none;animation:none}}
 
-/* the 「?」 beside a page's controls and settings */
+/* the 「?」 beside a page's controls and settings: 2026-12-14 owner (这个问号按钮就丑的没边) a quiet hairline mark in the text colour, no gold disc; it lights only on hover */
 /* raised past controls-b.css, which squares every button inside a settings card */
-html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{appearance:none!important;display:inline-grid!important;place-items:center;flex:none!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:0!important;margin:0 0 0 6px!important;padding:0!important;border:0!important;border-radius:50%!important;vertical-align:middle;
- background:color-mix(in srgb,var(--gold-accent,#edb56e) 12%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold-accent,#edb56e) 45%,transparent)!important;color:var(--gold-accent,#edb56e)!important;font:700 12px/1 system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;cursor:help;opacity:.78;transition:opacity .16s ease,background-color .16s ease,transform .12s ease}
-html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:hover{opacity:1;background:color-mix(in srgb,var(--gold-accent,#edb56e) 24%,transparent)!important}
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{appearance:none!important;display:inline-grid!important;place-items:center;flex:none!important;width:16px!important;height:16px!important;min-width:16px!important;min-height:0!important;margin:0 0 0 6px!important;padding:0!important;border:0!important;border-radius:50%!important;vertical-align:middle;
+ background:transparent!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 32%,transparent)!important;color:color-mix(in srgb,var(--g-t1,#f1e0d2) 52%,transparent)!important;font:500 11px/1 system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;cursor:help;opacity:1;transition:opacity .16s ease,background-color .16s ease,transform .12s ease}
+html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:hover{color:var(--g-t1,#f1e0d2)!important;background:color-mix(in srgb,var(--g-t1,#f1e0d2) 10%,transparent)!important}
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:active{transform:scale(.92)}
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help:focus-visible{outline:2px solid color-mix(in srgb,var(--gold-accent,#edb56e) 70%,transparent)!important;outline-offset:2px;opacity:1}
-:root[data-theme=light]:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{color:#8a4b12!important;background:rgba(237,181,110,.18)!important;box-shadow:inset 0 0 0 1px rgba(138,75,18,.35)!important}
+:root[data-theme=light]:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help{color:rgba(60,40,30,.5)!important;background:transparent!important}
 /* the glyph is drawn here: the button has no text, so a title it sits in reads as just its name */
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body button.tut-help::before{content:'?'}
 html:not(#t1):not(#t2):not(#t3):not(#t4):not(#t5):not(#t6):not(#t7):not(#t8):not(#t9):not(#t10) body :is(.sc-page-title,.panel-title) > button.tut-help{margin-left:10px!important;vertical-align:middle}
