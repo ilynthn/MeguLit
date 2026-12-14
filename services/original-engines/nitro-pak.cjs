@@ -16,17 +16,43 @@ function list(file){let b;try{b=fs.readFileSync(file);}catch{return null;}if(b.l
  return out;}
 /* The scenario (script/<title>.txt in script.pak) is markup: <k> waits for a click, <clear> clears the box,
    <R TEXT="よみ">漢字</R> is ruby, <VOICE NAME="名前" ...> names the speaker. Text between waits is one line.
-   (沙耶の唄 writes what the hero hears from the "monsters" as deliberately garbled katakana; it is kept as is.) */
-function parse(data){const t=sj.decode(data),lines=[],ruby=[];
+   (沙耶の唄 writes what the hero hears from the "monsters" as deliberately garbled katakana; it is kept as is.)
+   2026-12-14 its Chinese patch keeps the same markup in GBK; read as Shift-JIS it lost a sixth of its lines and could
+   never pair after the Japanese files were put back, so the code page is chosen per script (kit.codepage). */
+const decode=data=>new TextDecoder(kit.codepage(data)).decode(data);
+function parseText(t){const lines=[],ruby=[];
  for(const part of t.split(/<k>|<clear>|<page>/i)){const name=(part.match(/<VOICE[^>]*NAME="([^"]*)"/i)||[])[1];
   const pairs=[...part.matchAll(/<R TEXT="([^"]*)">([\s\S]*?)<\/R>/gi)].filter(m=>m[1]&&m[2]).map(m=>[m[2],m[1]]);
   const text=part.replace(/<R TEXT="[^"]*">([\s\S]*?)<\/R>/gi,'$1').replace(/<[^>]*>/g,'').replace(/[\r\n]+/g,'').replace(/^[　\s]+|[　\s]+$/g,'');
   if(!text||!/[ぁ-ゖァ-ヺ一-龯]/.test(text))continue;if(name){lines.push(name);ruby.push(null);}lines.push(text);ruby.push(pairs.length?pairs:null);}
  return {lines,anchors:[],ruby};}
+const parse=data=>parseText(decode(data));
 function scriptPak(dir){const f=path.join(dir,'script.pak');try{const l=list(f);if(l&&l.some(e=>/\.txt$/i.test(e.name)))return f;}catch{}return null;}
+/* 2026-12-14 沙耶の唄（沙耶之歌）汉化版: the translation moves some waits (<k>) inside a screen, so its script has as many
+   lines as the original in only 459 of 469 screens and a whole-file count never matched. Screens (<clear>) are kept one
+   for one, so a patch's script is paired screen by screen: a screen with the same number of lines takes the patch's,
+   any other keeps the running Japanese lines (translated ahead like an unpatched line). */
+function screens(t){return t.split(/<clear>/i).map(block=>parseText(block).lines);}
+function patchLines(base,found){
+ const running=scriptPak(found.running);if(!running)return null;
+ for(const dir of found.dirs){
+  const file=scriptPak(dir);if(!file||path.resolve(file).toLowerCase()===path.resolve(running).toLowerCase())continue;
+  const theirs=new Map((list(file)||[]).filter(e=>/\.txt$/i.test(e.name)).map(e=>[path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase(),e]));
+  const ours=new Map(list(running).filter(e=>/\.txt$/i.test(e.name)).map(e=>[path.posix.basename(e.name.replace(/\\/g,'/')).toLowerCase(),e]));
+  let any=false;
+  const out=base.map(scene=>{
+   const zh=theirs.get(scene.name.toLowerCase()),ja=ours.get(scene.name.toLowerCase());if(!zh||!ja)return scene;
+   const a=screens(decode(ja.read())),b=screens(decode(zh.read()));if(a.length!==b.length)return scene;
+   const lines=a.flatMap((block,i)=>b[i].length===block.length?b[i]:block);
+   if(lines.length!==scene.lines.length)return scene;
+   any=true;return {...scene,patched:true,lines};});
+  if(any)return out;
+ }
+ return null;
+}
 /* E577 kit.engine: one script archive, base names, archive order */
-const engine=kit.engine({id:'nitro-pak',hint:'script.pak',overlay:false,archives:{find:dir=>scriptPak(dir),list,entry:/\.txt$/i,sort:false},parse,test:n=>/\.txt$/i.test(n)});
+const engine=kit.engine({id:'nitro-pak',hint:'script.pak',overlay:false,archives:{find:dir=>scriptPak(dir),list,entry:/\.txt$/i,sort:false},parse,test:n=>/\.txt$/i.test(n),extra:{patchLines}});
 function scriptScene(buf,name){
- return require('./nitro-script-rows.cjs').markupScene(name,[{source:sj.decode(buf)}]);
+ return require('./nitro-script-rows.cjs').markupScene(name,[{source:decode(buf)}]);
 }
 module.exports={...require('./scenario-events.cjs').semanticReader(engine,scriptScene),list,parse,engine};
