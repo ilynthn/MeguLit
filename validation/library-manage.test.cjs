@@ -151,7 +151,7 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await until(`${cards}.length===3`, '管理视图的网格列出三部作品');
   assert.equal(await edge.evaluate("document.querySelector('#library-results').classList.contains('lib-manage')"), true, '默认是管理视图');
   assert.equal(await edge.evaluate(`${side}.length`), 3, '侧栏也列出三部');
-  assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-group-head')].map(head=>head.textContent).join('|').includes('还没玩过')"), true, '侧栏按游玩分组，三部都还没玩过');
+  assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-group-head')].map(head=>head.textContent).join('|').includes('还没开始')"), true, '侧栏按游玩分组，三部都还没开始（书也在这一组，2026-12-15 从「还没玩过」改名）');
 
   const sizes = await edge.evaluate("[...document.querySelectorAll('#library-results .lm-grid .lm-cover')].map(cover=>{const r=cover.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height);})");
   assert.equal(new Set(sizes).size, 1, '封面统一尺寸：' + sizes.join(','));
@@ -174,11 +174,11 @@ test('游戏库页面：没选过视图时打开就是侧栏 + 主区，封面�
   await edge.evaluate("document.querySelector('#library-results [data-save-dynamic]').click();1");
   await until("!!document.querySelector('#library-results .lm-name-input')", '起名输入框');
   await edge.evaluate("(()=>{const input=document.querySelector('#library-results .lm-name-input');input.value='有中文的';input.form.requestSubmit();return 1;})()");
-  await until("!!document.querySelector('#library-results .lm-side [data-group^=\"dyn:\"]')", '侧栏出现动态合集');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-side [data-group^=\"dyn:\"] .lm-group-head').textContent.includes('有中文的')"), true);
+  await until("!!document.querySelector('#library-results .lm-side [data-folder]')", '侧栏出现动态收藏夹（2026-12-15 起存进收藏夹表，组的 key 从 dyn: 改成 col:，统一用 data-folder 找）');
+  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-side [data-folder] .lm-group-head').textContent.includes('有中文的')"), true);
 
   await edge.evaluate("document.querySelector('#library-results [data-chips-clear]').click();1");
   await until(`${cards}.length===3`, '清除条件后三部都回来');
-  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-side [data-group^=\"dyn:\"] .lm-item')].map(item=>item.dataset.openGame).sort()"),
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-side [data-folder] .lm-item')].map(item=>item.dataset.openGame).sort()"),
     ['game-a', 'game-c'], '动态合集按存下的条件列，不跟当前筛选走');
 });

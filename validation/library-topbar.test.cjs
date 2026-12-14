@@ -66,8 +66,9 @@ test('顶栏：管理视图里只有一个「作品库」，旧书架入口进�
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索游戏和书');
 
   await edge.evaluate("document.querySelector('#library-results [data-add]').click();1");
-  await until("document.querySelectorAll('.lm-menu .lm-menu-item').length===3", '添加菜单');
-  assert.equal(await edge.evaluate("[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(b=>b.textContent).join()"), '添加游戏,导入书,找书');
+  await until("document.querySelectorAll('.lm-menu .lm-menu-item').length>=3", '添加菜单');
+  /* 统一库阶段 3 起最后多一项「新建收藏夹」（收藏夹表取到时才有） */
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(b=>b.textContent).slice(0,3).join()"), '添加游戏,导入书,找书');
   assert.equal(await edge.evaluate("document.activeElement.dataset.menu"), 'game', '焦点在第一项');
   await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));document.activeElement.click();1");
   await until("JSON.stringify(window.__megulitRoute())===JSON.stringify({route:'novel',tab:'local'})", '导入书打开书架的导入页');
