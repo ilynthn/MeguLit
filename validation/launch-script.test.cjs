@@ -36,7 +36,8 @@ function fixture(t){
  return {root,dir,exe,write,compiled:WIN&&fs.existsSync(CSC)};
 }
 const shortcut=(file,{target,args='',cwd=''})=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
- '$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK_FILE);$s.TargetPath=$env:LNK_TARGET;$s.Arguments=$env:LNK_ARGS;$s.WorkingDirectory=$env:LNK_CWD;$s.Save()'],
+ /* only the parts given are set: WScript.Shell refuses an empty one on some Windows builds (CI: 「Value does not fall within the expected range」) */
+ "$ErrorActionPreference='Stop';$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK_FILE);$s.TargetPath=$env:LNK_TARGET;if($env:LNK_ARGS){$s.Arguments=$env:LNK_ARGS};if($env:LNK_CWD){$s.WorkingDirectory=$env:LNK_CWD};$s.Save()"],
  {windowsHide:true,env:{...process.env,LNK_FILE:file,LNK_TARGET:target,LNK_ARGS:args,LNK_CWD:cwd}});
 const readOut=async(file,timeout=20000)=>{const end=Date.now()+timeout;while(Date.now()<end){try{const text=fs.readFileSync(file,'utf8');if(/pid=\d+/.test(text))return Object.fromEntries(text.trim().split(/\r?\n/).map(l=>[l.slice(0,l.indexOf('=')),l.slice(l.indexOf('=')+1)]));}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('the stand-in game never ran');};
 const save=(root,request)=>{const r=spawnSync(process.execPath,['-e',"require('./services/bridge.cjs').dispatch(JSON.parse(process.argv[1])).then(v=>{process.stdout.write(JSON.stringify(v));process.exit(0)},e=>{process.stdout.write('ERR '+e.message);process.exit(1);})",
