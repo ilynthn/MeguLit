@@ -67,7 +67,7 @@ const rowsFor = chapter => {
 const titles = ['プロローグ', '第一話　春の窓', '第二話　古い地図', '第三話　雨の日'];
 const zhTitles = ['序章', '第一话 春天的窗', '第二话 旧地图', '第三话 下雨天'];
 const work = { ja: { id: 'n9999zz', title: '窓辺の図書館', author: '作者', chapters: titles.map((title, i) => ({ id: String(i + 1), title, volume: '第一章　図書館の朝' })) },
-  zh: { id: '77', title: '窗边的图书馆', chapters: zhTitles.map((title, i) => ({ id: String(100 + i), title, volume: '第一卷' })) },
+  zh: { id: '77', title: '窗边的图书馆', chapters: zhTitles.map((title, i) => ({ id: String(100 + i), title, volume: '窗边的图书馆 1 图书馆的早晨' })) },
   chapters: titles.map((_, i) => ({ zh: i, sure: true, score: 1 })), shelfId: 'novel-0123456789abcdef' };
 const api = async (action, args) => {
   window.calls.push([action, args]);
@@ -114,6 +114,7 @@ const api = async (action, args) => {
     if (window.holdTranslate) await window.holdTranslate;
     if (window.failTranslate) throw Error('offline');
     if (window.apiMissing) throw Error('NOVEL_TRANSLATION_API_NOT_CONFIGURED');
+    if (window.apiRefused) throw Error(window.apiRefused);
     return { texts: args.items.map(({ text }) => {
       if (text === '別の版で補う一文。') return '新配对的句子。';
       const k = JA.findIndex(ja => text.startsWith(ja));
@@ -1613,7 +1614,8 @@ test('语言显示：只看中文时中文是正文字号和颜色；中日是�
    （一话里不混排、也不留只有日文的空缺）；选了 API 时整本走 API。旧设置里本来就不要机翻的迁成「仅汉化」：对不齐的那一话只显示日文、
    不调任何翻译接口。夹具：第一、二话有一段没有汉化（对不齐），第三、四话整话对得上。 */
 test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 API、选 API 整本 API、仅汉化不调翻译', { skip: !edgeInstalled && 'Edge not installed', timeout: 180000 }, async () => {
-  await withReader('source', async ({ ev, wait }) => {
+  await withReader('source', async ({ browser, ev, wait }) => {
+    const shot = shotOf(browser, ev);
     const lines = `(async () => { await new Promise(r => setTimeout(r, 30)); const found = []; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); for (const p of document.querySelectorAll('.nwb-book .nw-zh[data-from]')) found.push(p.dataset.from); } book().jumpTo(0); return found; })()`;
     const asked = chapter => ev(`calls.filter(([a, p]) => a === 'novel_translate' && p.chapter === '${chapter}').length`);
     const waitApi = async () => {
@@ -1675,6 +1677,25 @@ test('本书译文：哔哩汉化对齐的话用汉化、对不齐的话整话 A
     await waitFor(() => ev(`!!document.querySelector('.nwb .nw-api-notice')`), '未出现配置 API 的提示');
     assert.equal(await ev(`calls.filter(([a]) => a === 'daily_translate').length`), 0, '不退回免费机翻');
     await ev('window.apiMissing = false; 1');
+    /* 6. 2026-12-14 無職転生（无职转生）第十二話：翻译 API 拒绝了密钥（DeepSeek 401）。原来每一段下面都是「这段没取到译文 · 点一下重试」、
+       不说原因；现在整话一条提示写明是密钥的问题，不在段落下挂重试，也不再反复请求；汉化对不齐的这一话先显示汉化 */
+    await ev(`localStorage.clear(); window.apiRefused = 'NOVEL_TRANSLATION_FAILED_KEY'; calls.length = 0; 1`);
+    await ev('mount(0)');
+    await waitFor(() => ev(`!!document.querySelector('.nwb .nw-api-notice')`), 'API 拒绝了密钥：没有整话提示');
+    await ev('settle()');
+    await shot('source-api-refused');
+    assert.match(await ev(`document.querySelector('.nwb .nw-api-notice').textContent`), /密钥无效/, '提示写明原因');
+    const retries = await ev(`(() => { let n = 0; const { pages } = book().state(); for (let i = 0; i < pages; i += 2) { book().jumpTo(i); n += document.querySelectorAll('.nwb-book [data-nw-retry]').length; } book().jumpTo(0); return n; })()`);
+    assert.equal(retries, 0, '段落下面没有「点一下重试」');
+    await wait(400);
+    assert.equal(await asked('1'), 1, '被拒一次就不再请求');
+    found = await ev(lines);
+    assert.ok(found.length > 10 && found.every(id => id === 'linovelib'), 'API 不能用时这一话先显示对不齐的汉化：' + [...new Set(found)]);
+    await ev('window.apiRefused = null; 1');
+    /* 7. 网络版第十二話 = 书籍版第 2 卷第一话：汉化话名前写上它所在的卷（去掉重复的书名），不再只写「第一话」看着像配错 */
+    await ev('mount(1)');
+    await shot('source-zh-volume');
+    assert.equal(await ev(`document.querySelector('.nwb-chapter-head p[lang="zh-CN"]').textContent`), '1 图书馆的早晨 · 第一话 春天的窗', '汉化话名带卷名');
   });
 });
 

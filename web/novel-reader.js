@@ -5,7 +5,7 @@ import { createReaderCurl, stopReaderTurn, turnReaderPage } from './novel-reader
 import { bindReaderGlass } from './novel-reader-glass.js';
 import { baseNodes, baseRanges, baseTextHit, passageBetween, selectionBoxes } from './novel-reader-selection.js';
 import { lookupHost, sentenceAt } from './lookup-host.js';
-import { chooseSource, sourceText } from './novel-translation-source.js';
+import { apiRefusal, chooseSource, sourceText } from './novel-translation-source.js';
 import { bookRef, openBookArchive } from './book-archive.js';
 
 /* 文库阅读器：CSS 多栏分页（横排 / 竖排）+ 滚动模式，排版面板、目录、书签、进度与阅读事件。
@@ -152,6 +152,8 @@ export async function openReader(host, ctx) {
   let appliedLocal;
   /* 自动选来源时：服务端说没配翻译 API 之前先按配了算（novel_translate 回 NOVEL_TRANSLATION_API_NOT_CONFIGURED 再改） */
   let apiConfigured = true;
+  /* 翻译 API 拒绝了请求（密钥无效 / 余额不足，apiRefusal）：'key' | 'balance'。和没配一样不再自动送 API，提示写清原因 */
+  let apiRefused = '';
   let noticeDismissed = '';
 
   host.innerHTML = `
@@ -1361,7 +1363,7 @@ export async function openReader(host, ctx) {
      翻译 API，没配 API 就不显示译文、提示去配置，不再退回免费机翻。对齐那边给出本章 perfect:false 时这一章不算能对齐。 */
   const sourceChoice = () => chooseSource({
     choice: Object.hasOwn(translationModes, prefs.translationSource) ? prefs.translationSource : 'auto',
-    human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured,
+    human: hasLocalEdition() && currentChapter?.perfect !== false, humanAvailable: hasLocalEdition(), api: apiConfigured && !apiRefused,
     /* 付费 API 只自动用在日文书上；英文书等照旧用免费机翻 */
     japanese: isJapaneseBook() || !bookLang.trim() });
   const translationMode = () => sourceChoice().source;
@@ -1410,7 +1412,8 @@ export async function openReader(host, ctx) {
     const kind = bilingualEnabled() && notice === 'configure' ? (source === 'none' || source === 'api' ? 'noTranslation' : 'partialEdition') : '';
     box.hidden = !kind || noticeDismissed === kind;
     if (box.hidden) return;
-    box.innerHTML = `<p>${esc(sourceWords[kind])}</p><div>${openSettings ? `<button type="button" data-nr-configure>${esc(sourceWords.configure)}</button>` : ''}<button type="button" data-nr-dismiss>${esc(sourceWords.dismiss)}</button></div>`;
+    const text = apiRefused ? sourceWords[apiRefused === 'balance' ? 'refusedBalance' : 'refusedKey'] : sourceWords[kind];
+    box.innerHTML = `<p>${esc(text)}</p><div>${openSettings ? `<button type="button" data-nr-configure>${esc(sourceWords.configure)}</button>` : ''}<button type="button" data-nr-dismiss>${esc(sourceWords.dismiss)}</button></div>`;
     box.querySelector('[data-nr-configure]')?.addEventListener('click', () => { void exit(); openSettings('translation'); });
     box.querySelector('[data-nr-dismiss]').addEventListener('click', () => { noticeDismissed = kind; box.hidden = true; });
   }
@@ -1458,9 +1461,12 @@ export async function openReader(host, ctx) {
     failedKeys.delete(machineKey('api', chapter, Number(button.dataset.nrRetry)));
     void translateVisible();
   }, true);
+  /* 没配 API，或 API 拒绝了请求（每一段都会一样失败）：不在每段下挂「重试」，改成整章的提示 */
   function apiUnavailable(error) {
-    if (!String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) return false;
-    apiConfigured = false;
+    const refused = apiRefusal(error);
+    if (!refused && !String(error?.message || error).includes('NOVEL_TRANSLATION_API_NOT_CONFIGURED')) return false;
+    if (refused) apiRefused = refused;
+    else apiConfigured = false;
     withParagraphAnchor(() => { configureTranslationLayout(); return putTranslations(); }, true);
     requestLocalPaint();
     return true;
