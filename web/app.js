@@ -517,7 +517,7 @@ function library(){
   /* 2026-12-14 (owner: 主要搜索框可以同时调用在线搜索): the same box searches SearchGal and the connected download sites too (library-online.js) */
   libraryOnline?.close();libraryOnline=null;
   import('./library-online.js').then(m=>{if(!input.isConnected)return;libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,localCount:()=>{const e=libraryEntries(model,search,false,libraryFilter);return e.games.length+e.series.length;},
-   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
+   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
    /* the manage view opens its own multi-column filter sheet from this button */intercept:()=>{const h=document.querySelector('#library-results.lib-manage');if(!h||libraryView()!=='manage')return false;manageUI.toggleFilters(h);return true;}});
   const searchAppearance=()=>main.classList.toggle('searching',document.activeElement===input||!!input.value);
@@ -691,7 +691,7 @@ let stopSimpleGrid=()=>{};
 const manageUI=createManageView({model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,
  filtered:()=>libraryEntries(model,search,true,libraryFilter).games,searched:()=>libraryEntries(model,search,true).games,labels:()=>model.workLabels,enhance:enhanceSelects,selected:()=>selectedGameId,
  onOpenGame:id=>gameDetail(id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>editGame(),onDownloads:()=>document.querySelector('[data-top-downloads]')?.click(),
- onChange:()=>renderGames(),noResults:()=>text.noResults});
+ onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot)});
 function renderManage(host){
   stopSimpleGrid();stopSimpleGrid=()=>{};stopField();
   const main=host.closest('.main');host.classList.remove('lib-field','lib-list','lib-selecting','bp-has','bp-layers');host.classList.add('lib-manage');
@@ -701,7 +701,7 @@ function renderManage(host){
 function showLibraryResults(grid,selecting){
   /* leaving the multi-select (or any plain re-render) while the manage view is chosen draws the manage view again */
   if(!selecting&&libraryView()==='manage'){renderManage(grid.parentElement);return;}
-  manageUI.dispose();
+  manageUI.dispose();libraryOnline?.dock(null);
   stopSimpleGrid();stopSimpleGrid=()=>{};
   const host=grid.parentElement,main=host.closest('.main');
   host.classList.remove('lib-manage');main.classList.remove('field-manage');
