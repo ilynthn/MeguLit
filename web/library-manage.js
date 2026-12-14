@@ -128,7 +128,7 @@ function lazyCovers(root, scroller, coverOf) {
 }
 
 /* env: model, locale, esc, icon, duration, number, relativeTime, search, filter（libraryFilter）, filtered（搜索 + 筛选下的游戏）,
-   searched（只按搜索词，筛选浮层的计数用它）, labels, enhance, selected（最近打开的作品 id）, onOpenGame, onOpenSeries, onAdd, onDownloads,
+   searched（只按搜索词，筛选浮层的计数用它）, labels, enhance, selected（最近打开的作品 id）, onOpenGame, onOpenSeries, onAdd, onDownloads, onRender（画完，交出在线结果的位置）,
    onChange（条件变了，重画；顺带刷新胶囊上的筛选数字）, noResults */
 export function createManageView(env) {
   let stop = [], controller = null, current = null, unmountDetail = null, overlay = false, naming = false;
@@ -212,7 +212,7 @@ export function createManageView(env) {
       + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`
       + `<span class="lm-seg mg-seg" role="radiogroup" aria-label="${esc(w.layout)}"><button type="button" role="radio" data-layout="grid" aria-checked="${prefs.layout === 'grid'}" aria-label="${esc(w.grid)}" title="${esc(w.grid)}">${svg(ICON.grid)}</button><button type="button" role="radio" data-layout="rows" aria-checked="${prefs.layout === 'rows'}" aria-label="${esc(w.rows)}" title="${esc(w.rows)}">${svg(ICON.rows)}</button></span>`
       + `<label class="lm-size"${prefs.layout === 'rows' ? ' hidden' : ''}><span class="lm-sr">${esc(w.size)}</span><input type="range" min="0" max="${COVER_SIZES.length - 1}" step="1" value="${prefs.size}" aria-label="${esc(w.size)}" title="${esc(w.size)}"></label></span></header>`
-      + chipHTML + (prefs.layout === 'rows' && entries.length ? head : '')
+      + chipHTML + '<div class="lm-online"></div>' + (prefs.layout === 'rows' && entries.length ? head : '')
       + (entries.length ? body : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`);
 
     host.style.setProperty('--lm-span', String(span));
@@ -242,6 +242,8 @@ export function createManageView(env) {
     const chosen = sideEl?.querySelector('.lm-item.is-current');
     if (chosen) { const a = chosen.getBoundingClientRect(), b = sideEl.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) chosen.scrollIntoView({ block: 'center' }); }
     if (focus) restoreFocus(host, focus);
+    /* 主框的在线搜索（library-online.js / search-all.js）放进 .lm-online（没在搜时它是空的）；看详情时没有这一格 */
+    env.onRender?.(host.querySelector('.lm-online'));
     bind(host);
   }
 
