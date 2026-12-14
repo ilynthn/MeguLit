@@ -35,7 +35,7 @@ test('everything on auto leaves the translation styling alone and keeps the old 
   applyType(root, base(typeDefaults()), 'ja');
   for (const name of ['--nr-tr-font', '--nr-tr-size', '--nr-tr-weight', '--nr-tr-lh', '--nr-tr-track', '--nr-track']) assert.equal(root.vars.has(name), false, name);
   assert.equal(root.vars.get('--nr-weight'), '400');
-  assert.equal(root.vars.get('--nr-lh'), '1.95');
+  assert.equal(root.vars.get('--nr-lh'), '1.8947', '19px × 1.95 落到 4px 网格上的 36px');
   assert.match(root.vars.get('--nr-font'), /Noto Serif SC/);
   const bold = fakeRoot();
   applyType(bold, { ...base(typeDefaults()), paper: 'bold' }, 'ja');
@@ -51,7 +51,7 @@ test('each language writes its own variables: the Japanese set to the text, the 
   applyType(root, base(type), 'ja');
   assert.match(root.vars.get('--nr-font'), /Yu Mincho/);
   assert.equal(root.vars.get('--nr-weight'), '500');
-  assert.equal(root.vars.get('--nr-lh'), '2.2');
+  assert.equal(root.vars.get('--nr-lh'), '2.1053', '19px × 2.2 落到 4px 网格上的 40px');
   assert.equal(root.vars.get('--nr-track'), '0.1em');
   assert.match(root.vars.get('--nr-tr-font'), /MeguLit Sans/);
   assert.equal(root.vars.get('--nr-tr-size'), '15px');

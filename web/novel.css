@@ -1579,7 +1579,7 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   min-height: 0;
   overflow: hidden;
   /* 页边距同时受"比例"和"最大正文宽度"约束：宽屏上不会拉出一行 60 字 */
-  padding: 30px max(var(--nr-pad), calc((100% - 940px) / 2)) 24px;
+  padding: 48px max(var(--nr-pad), calc((100% - 36 * var(--nr-size)) / 2)) 96px;
 }
 .novel-reader[data-dir="v"] .nr-stage { padding: var(--nr-pad) 30px var(--nr-pad) 24px; }
 .novel-reader[data-mode="scroll"] .nr-stage { overflow-y: auto; }
@@ -1602,10 +1602,11 @@ html:not(#mgc1):not(#mgc2):not(#mgc3):not(#mgc4):not(#mgc5):not(#mgc6):not(#mgc7
   column-width: auto !important;
   column-gap: 0 !important;
   transform: none !important;
-  max-width: 44em;
+  max-width: 36em;
   margin: 0 auto;
 }
-.novel-reader[data-mode="scroll"] .nr-stage { padding: 28px 24px 48px; }
+/* 滚动读：单页版心，左右相等、上 48 下 96，一行最多约 36 字 */
+.novel-reader[data-mode="scroll"] .nr-stage { padding: 48px 64px 96px; }
 
 /* ---- 点击翻页热区 ---- */
 .nr-zone {
@@ -2057,7 +2058,8 @@ body.nv-reading-body {
   --nr-pressed: #e6d5c4;
   --nr-accent-ui: #844831;
   --nr-focus: #996747;
-  --nr-control-right: clamp(14px, 2.7vw, 40px);
+  /* 关闭和菜单按钮放在外边距里（距窗口右缘 16），不压在正文上 */
+  --nr-control-right: 16px;
   --nr-control-vertical: clamp(14px, 3vh, 32px);
   --nr-control-size: 46px;
   --nr-menu-gap: 10px;

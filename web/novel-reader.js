@@ -26,7 +26,11 @@ function rubyLines(rects, vertical) {
 }
 
 const PREFS_KEY = 'megulit-novel-reader';
-const GAP = 48;
+/* 版心（Van de Graaf 的屏幕版，单位 16）：上 48、下 96、外 64；双页时两页各留内边 32，中缝 64。
+   每栏最多约 36 个字，窗口再宽，多出来的宽度加到外边，不拉长一行。窗口矮时上下按比例收，下边始终是上边的两倍 */
+const GAP = 64;
+const MARGIN = { top: 48, bottom: 96, outer: 64 };
+const MAX_LINE_EM = 36;
 const DRAWER_KEYS = { t: 'toc', b: 'marks', n: 'notes', a: 'type' };
 const DEFAULTS = { size: 19, lineHeight: 1.95, pad: 6, font: 'serif', paper: 'cream', dir: 'h', spread: 'auto', ruby: 'auto',
   turn: 'slide', fullscreen: false, bilingual: false, translationSource: 'auto', type: typeDefaults() };
@@ -284,15 +288,16 @@ export async function openReader(host, ctx) {
       observeFigures(viewport);
       return;
     }
-    /* 铺满：左右只留用户设的页边距，不再把正文压到 940px */
-    const padX = Math.max(18, (stageW * prefs.pad) / 100);
-    const padY = 26;
-    stage.style.padding = `${Math.round(padY)}px ${Math.round(padX)}px`;
+    /* 单页：一栏；双页：两栏并排，中缝 GAP。auto：去掉外边后够宽就双页，窄窗自动回到单页 */
+    const outer = Math.min(MARGIN.outer, Math.max(16, Math.round(stageW * .05)));
+    const room = stageW - 2 * outer;
+    const perPage = prefs.spread === 'auto' ? (room >= 1000 ? 2 : 1) : prefs.spread === 'double' ? 2 : 1;
+    const column = Math.floor(Math.min(MAX_LINE_EM * prefs.size, (room - GAP * (perPage - 1)) / perPage));
+    const padX = Math.max(outer, Math.floor((stageW - column * perPage - GAP * (perPage - 1)) / 2));
+    const top = Math.min(MARGIN.top, Math.round(stage.clientHeight * .06 / 4) * 4);
+    stage.style.padding = `${top}px ${padX}px ${Math.min(MARGIN.bottom, top * 2)}px`;
     const W = viewport.clientWidth;
     const H = viewport.clientHeight;
-    /* 单页：一栏占满；双页：两栏并排，中间留装订线 */
-    /* auto：窗口够宽就双页（每栏约 40 字），窄窗自动回到单页 */
-    const perPage = prefs.spread === 'auto' ? (W >= 1000 ? 2 : 1) : prefs.spread === 'double' ? 2 : 1;
     const columnW = (W - GAP * (perPage - 1)) / perPage;
     setTranslationCapacity(columnW);
     pictureWidth = columnW;
@@ -2169,6 +2174,7 @@ export async function openReader(host, ctx) {
     if (!exiting && root.style.getPropertyValue('--nr-size') !== size) {
       const anchor = offsetOfPage();
       root.style.setProperty('--nr-size', size);
+      applyType(root, prefs, bookLang);
       relayout(anchor);
     }
     savePrefs(prefs);
