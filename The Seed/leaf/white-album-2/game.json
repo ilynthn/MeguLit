@@ -12,7 +12,8 @@
   "placement": {
    "lineOffsetY": 0,
    "drawWhileBlanking": false,
-   "translationGrowsDown": false
+   "translationGrowsDown": false,
+   "translationAbove": false
   },
   "page": {
    "textPages": false,
@@ -68,5 +69,5 @@
  "sourceLangs": [
   "ja"
  ],
- "rev": 4
+ "rev": 5
 }
